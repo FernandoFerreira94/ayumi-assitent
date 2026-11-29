@@ -1,14 +1,15 @@
 "use client";
 
 import { useEffect, useRef, type ReactNode } from "react";
-import { canSkip, dotStates, type EntryStep } from "./steps";
+import { canSkip, DOT_STEPS, dotStates, type DotStep, type EntryStep } from "./steps";
 
-/** Os 4 pontinhos de progresso: o da tela atual é alongado, os de trás ficam cheios. */
-function Dots({ step }: { step: EntryStep }) {
-  const states = dotStates(step);
+/** Pontinhos de progresso: o da tela atual é alongado, os de trás ficam cheios. */
+function Dots({ step, dots }: { step: EntryStep; dots: readonly DotStep[] }) {
+  const states = dotStates(step, dots);
   const at = states.indexOf("now");
+  const total = dots.length;
   return (
-    <ol className="flex items-center gap-1.5" aria-label={at >= 0 ? `Passo ${at + 1} de 4` : "Passos concluídos"}>
+    <ol className="flex items-center gap-1.5" aria-label={at >= 0 ? `Passo ${at + 1} de ${total}` : "Passos concluídos"}>
       {states.map((s, i) => (
         <li
           key={i}
@@ -28,6 +29,8 @@ function Dots({ step }: { step: EntryStep }) {
  */
 export function EntryScreen({
   step,
+  dots = DOT_STEPS,
+  align = "center",
   title,
   text,
   onSkip,
@@ -36,6 +39,9 @@ export function EntryScreen({
   actions,
 }: {
   step: EntryStep;
+  dots?: readonly DotStep[];
+  /** Formulário longo (Seu salão) começa no topo; o restante centra a arte. */
+  align?: "center" | "start";
   title: string;
   text?: string;
   onSkip?: () => void;
@@ -48,9 +54,9 @@ export function EntryScreen({
     heading.current?.focus({ preventScroll: true });
   }, [step, title]);
   return (
-    <main className="mx-auto flex min-h-dvh w-full max-w-md flex-col px-5 pb-[calc(env(safe-area-inset-bottom)+20px)] pt-[calc(env(safe-area-inset-top)+16px)]">
+    <main className="entry-main mx-auto flex min-h-dvh w-full max-w-md flex-col px-5 pt-[calc(env(safe-area-inset-top)+16px)]">
       <div className="flex h-11 items-center justify-between">
-        {step === "done" ? <span /> : <Dots step={step} />}
+        {step === "done" ? <span /> : <Dots step={step} dots={dots} />}
         {onSkip && canSkip(step) ? (
           <button type="button" onClick={onSkip} className="min-h-11 rounded-full px-4 text-sm font-bold text-muted">
             {skipLabel}
@@ -65,8 +71,12 @@ export function EntryScreen({
         </h1>
         {text ? <p className="text-[15px] font-semibold leading-snug text-muted">{text}</p> : null}
       </header>
-      <div className="grid flex-1 content-center justify-items-center gap-4 py-5">{children}</div>
-      <div className="grid gap-2">{actions}</div>
+      <div
+        className={`grid flex-1 justify-items-center gap-4 py-5 ${align === "start" ? "content-start" : "content-center"}`}
+      >
+        {children}
+      </div>
+      <div className="entry-dock grid gap-2">{actions}</div>
     </main>
   );
 }

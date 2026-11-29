@@ -22,10 +22,10 @@ const FIELD_ERRORS: Record<string, string> = {
 };
 
 /**
- * Meu perfil > Endereço: mostra o endereço do estúdio e abre um sheet para cadastrar/editar com busca de CEP.
+ * Endereço do estúdio: cartão em Meu perfil, ou bloco compacto na entrada (mesmo sheet de CEP).
  * Vai no convite que a cliente salva na agenda, no evento do Google e nas mensagens ({endereco} e {mapa}).
  */
-export function AddressCard({ initial }: { initial: StudioAddress }) {
+export function AddressCard({ initial, compact = false }: { initial: StudioAddress; compact?: boolean }) {
   const side = useSheetSide();
   const [open, setOpen] = useState(false);
   const [saved, setSaved] = useState(initial);
@@ -87,40 +87,55 @@ export function AddressCard({ initial }: { initial: StudioAddress }) {
     setOpen(v);
   }
 
-  return (
-    <div className="glass grid gap-4 rounded-[1.75rem] px-5 py-4">
-      <div className="grid gap-1">
-        <TileTitle as="h2" icon="map" tint="pink">
-          Endereço do estúdio
-        </TileTitle>
-        <p className="text-sm font-semibold text-muted">
-          Vai no horário que a cliente salva na agenda dela (iPhone e Google) e pode entrar nas mensagens do WhatsApp
-          com {"{endereco}"} e {"{mapa}"}.
-        </p>
-      </div>
+  const status = line ? (
+    <div className="grid gap-2 rounded-2xl bg-soft px-4 py-3">
+      <p className="text-base font-bold leading-6">{line}</p>
+      {compact ? null : (
+        <a
+          href={mapsUrl(line)}
+          target="_blank"
+          rel="noopener noreferrer"
+          className="inline-flex min-h-11 items-center gap-1.5 text-sm font-bold text-primary-text"
+        >
+          <Icon name="external" size={16} />
+          Ver no mapa
+        </a>
+      )}
+    </div>
+  ) : (
+    <p className="rounded-2xl bg-wait-bg px-4 py-3 text-sm font-semibold text-wait">
+      Nenhum endereço cadastrado ainda. Sem ele, a cliente não vê onde fica o estúdio no convite.
+    </p>
+  );
 
-      {line ? (
-        <div className="grid gap-2 rounded-2xl bg-soft px-4 py-3">
-          <p className="text-base font-bold leading-6">{line}</p>
-          <a
-            href={mapsUrl(line)}
-            target="_blank"
-            rel="noopener noreferrer"
-            className="inline-flex min-h-11 items-center gap-1.5 text-sm font-bold text-primary-text"
-          >
-            <Icon name="external" size={16} />
-            Ver no mapa
-          </a>
-        </div>
+  return (
+    <div className={compact ? "grid gap-1 text-sm font-bold" : "glass grid gap-4 rounded-[1.75rem] px-5 py-4"}>
+      {compact ? (
+        <span>Endereço do estúdio</span>
       ) : (
-        <p className="rounded-2xl bg-wait-bg px-4 py-3 text-sm font-semibold text-wait">
-          Nenhum endereço cadastrado ainda. Sem ele, a cliente não vê onde fica o estúdio no convite.
-        </p>
+        <div className="grid gap-1">
+          <TileTitle as="h2" icon="map" tint="pink">
+            Endereço do estúdio
+          </TileTitle>
+          <p className="text-sm font-semibold text-muted">
+            Vai no horário que a cliente salva na agenda dela (iPhone e Google) e pode entrar nas mensagens do WhatsApp
+            com {"{endereco}"} e {"{mapa}"}.
+          </p>
+        </div>
       )}
 
+      {status}
+
       <Drawer.Root direction={side} repositionInputs={false} open={open} onOpenChange={openSheet}>
-        <Drawer.Trigger className="btn-tint min-h-12 w-full rounded-full px-4 text-base font-bold">
-          {line ? "Editar endereço" : "Cadastrar endereço"}
+        <Drawer.Trigger
+          className={`inline-flex min-h-12 w-full items-center justify-center gap-2 rounded-full px-4 text-base font-bold ${compact ? "btn-glass" : "btn-tint"}`}
+        >
+          {line ? "Editar endereço" : (
+            <>
+              {compact ? <Icon name="map" size={18} /> : null}
+              Cadastrar endereço
+            </>
+          )}
         </Drawer.Trigger>
         <Drawer.Portal>
           <Drawer.Overlay className="fixed inset-0 z-40 bg-black/25" />

@@ -4,17 +4,57 @@ import { getDb, withTenant } from "@/db/client";
 import { workingHours } from "@/db/schema";
 import { getHours } from "@/features/hours/core";
 import type { Day } from "@/features/hours/slots";
+import { isProfileComplete, shouldEnterEntry } from "./profile";
 import { ENTRY_DEFAULT_WEEK } from "./hours";
 
+export type EntryStatus = { onboardingPending: boolean; profileComplete: boolean };
+
 /**
- * A entrada ainda vale para esta pessoa? Sim enquanto não terminou a entrada nem o tour: quem já viu o tour
- * (conta antiga) nunca cai nela, mesmo sem o marcador novo.
+ * Estado da entrada: a sequência de Horários/permissões ainda não terminou (`onboardingPending`) e/ou
+ * faltam os dados obrigatórios do salão (`profileComplete`). Sem vínculo, não empurra para a entrada.
  */
-export async function onboardingPending(userId: string): Promise<boolean> {
-  const rows = await getDb().execute<{ pending: boolean }>(
-    sql`select (onboarding_done_at is null and tour_done_at is null) as pending from memberships where user_id = ${userId} limit 1`,
+export async function entryStatus(userId: string): Promise<EntryStatus> {
+  const rows = await getDb().execute<{
+    onboarding_pending: boolean;
+    owner_name: string | null;
+    name: string | null;
+    business_phone: string | null;
+    segments: string[] | null;
+  }>(
+    sql`select
+      (m.onboarding_done_at is null and m.tour_done_at is null) as onboarding_pending,
+      t.owner_name,
+      t.name,
+      t.business_phone,
+      t.segments
+    from memberships m
+    join tenants t on t.id = m.tenant_id
+    where m.user_id = ${userId}
+    limit 1`,
   );
-  return rows[0]?.pending === true;
+  const r = rows[0];
+  if (!r) return { onboardingPending: false, profileComplete: true };
+  return {
+    onboardingPending: r.onboarding_pending === true,
+    profileComplete: isProfileComplete({
+      ownerName: r.owner_name,
+      name: r.name,
+      businessPhone: r.business_phone,
+      segments: r.segments,
+    }),
+  };
+}
+
+/** A entrada ainda vale (passos de Horários/permissões não terminados). */
+export async function onboardingPending(userId: string): Promise<boolean> {
+  const s = await entryStatus(userId);
+  return s.onboardingPending;
+}
+
+/** Deve abrir /primeiro-acesso: entrada incompleta ou perfil obrigatório faltando (também contas antigas). */
+export async function entryPending(userId: string): Promise<boolean> {
+  const s = await entryStatus(userId);
+  return shouldEnterEntry(s.onboardingPending, s.profileComplete);
 }
 
 /** Expediente para a tela de Horários: o que já foi salvo, ou o padrão da entrada (seg–sex, 9h–18h, almoço 12h–13h). */

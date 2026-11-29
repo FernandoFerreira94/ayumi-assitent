@@ -6,34 +6,84 @@ import { tenants } from "@/db/schema";
 import { IphoneCalendarBody } from "@/features/settings/connection-bodies";
 import { isGoogleCalendarConnected } from "@/features/google/server";
 import { EntryFlow } from "@/features/onboarding/EntryFlow";
-import { entryHours, onboardingPending } from "@/features/onboarding/server";
+import { entryHours, entryStatus } from "@/features/onboarding/server";
+import { shouldEnterEntry, startEntryAt } from "@/features/onboarding/profile";
+import { maskCep } from "@/features/salon/address";
+import { splitOwnerName } from "@/features/salon/owner-name";
+import { firstName } from "@/lib/names";
+import type { Segment } from "@/features/salon/schema";
+import { suggestBusinessPhone } from "@/features/salon/whatsapp-phone";
+import { maskPhone } from "@/lib/phone";
 import { requireTenant } from "@/lib/tenant";
 
 export const metadata: Metadata = { title: "Primeiro acesso" };
 
 /**
- * Entrada de primeiro acesso: Horários → Avisos → Agenda → Localização → Tudo pronto. Fica fora do layout do app
- * (sem barra de abas) e o layout do app manda para cá quem ainda não fez. `?etapa=agenda` é a volta do Google.
+ * Entrada de primeiro acesso: Você → Seu salão → Horários → Avisos → Agenda → Localização → Tudo pronto.
+ * Fica fora do layout do app (sem barra de abas). Contas antigas com perfil incompleto só veem Você e Seu salão.
+ * `?etapa=agenda` é a volta do Google.
  */
 export default async function PrimeiroAcessoPage({ searchParams }: PageProps<"/primeiro-acesso">) {
   const { userId, userName, tenantId } = await requireTenant();
-  if (!(await onboardingPending(userId))) redirect("/agenda");
+  const status = await entryStatus(userId);
+  if (!shouldEnterEntry(status.onboardingPending, status.profileComplete)) redirect("/agenda");
   const { etapa } = await searchParams;
   const [googleConnected, week, [salon]] = await Promise.all([
     isGoogleCalendarConnected(tenantId),
     entryHours(tenantId),
-    getDb().select({ locationSource: tenants.locationSource }).from(tenants).where(eq(tenants.id, tenantId)),
+    getDb()
+      .select({
+        name: tenants.name,
+        ownerName: tenants.ownerName,
+        businessPhone: tenants.businessPhone,
+        instance: tenants.whatsappInstance,
+        segments: tenants.segments,
+        locationSource: tenants.locationSource,
+        cep: tenants.addressCep,
+        street: tenants.addressStreet,
+        number: tenants.addressNumber,
+        complement: tenants.addressComplement,
+        district: tenants.addressDistrict,
+        city: tenants.addressCity,
+        state: tenants.addressState,
+      })
+      .from(tenants)
+      .where(eq(tenants.id, tenantId)),
   ]);
+  const phone = salon?.businessPhone ?? (await suggestBusinessPhone(salon?.instance ?? null));
+  const fromOwner = splitOwnerName(salon?.ownerName);
+  const fromGoogle = splitOwnerName(userName);
+  const person = {
+    firstName: fromOwner.first || fromGoogle.first,
+    lastName: fromOwner.first ? fromOwner.last : fromGoogle.last,
+  };
   const backFromGoogle = etapa === "agenda";
   return (
     <EntryFlow
-      firstName={userName.trim().split(/\s+/)[0] || "você"}
+      firstName={firstName(salon?.ownerName) || firstName(userName) || "você"}
+      person={person}
+      salon={{
+        name: salon?.name ?? "",
+        businessPhone: phone ? maskPhone(phone.replace(/^\+55/, "")) : "",
+        phoneFromWhatsapp: !salon?.businessPhone && !!phone,
+        segments: (salon?.segments ?? []) as Segment[],
+      }}
+      address={{
+        cep: maskCep(salon?.cep ?? ""),
+        street: salon?.street ?? "",
+        number: salon?.number ?? "",
+        complement: salon?.complement ?? "",
+        district: salon?.district ?? "",
+        city: salon?.city ?? "",
+        state: salon?.state ?? "",
+      }}
+      profileComplete={status.profileComplete}
+      onboardingPending={status.onboardingPending}
       initialWeek={week}
       googleConnected={googleConnected}
       locationOn={salon?.locationSource === "device"}
       publicKey={process.env.NEXT_PUBLIC_VAPID_PUBLIC_KEY ?? null}
-      startAt={backFromGoogle ? "calendar" : "hours"}
-      // Voltou do Google e a agenda não ficou ligada: erro do Google ou caixa da agenda desmarcada
+      startAt={startEntryAt({ backFromGoogle, profileComplete: status.profileComplete })}
       googleFailed={backFromGoogle && !googleConnected}
       iphoneCard={<IphoneCalendarBody tenantId={tenantId} google={googleConnected} />}
     />
