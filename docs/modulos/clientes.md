@@ -6,7 +6,7 @@
 - `features/clients/actions.ts`: `createClient`, `updateClient`, `deleteClient`, `loadClientCard`.
 - `features/clients/core.ts`: `insertClient`, `searchClients`, `updateClientRow`, `deleteClientRow`, `clientSummary`.
 - UI: `ClientRow.tsx` (cartão grande, abre conversa), `ClientSearch.tsx` (troca `?q=` sem Enter/reload), `NewClientSheet.tsx`.
-- `features/contacts/*`: `parse.ts` (vCard/CSV, dedup por telefone), `google.ts` (People API; 401/403 = reconectar), `core.markExisting`/`importClients`, `actions.previewFromFile`/`previewFromGoogle`/`previewFromDevice`/`importSelected`, `ImportSheet.tsx`. Agenda do celular: `features/native/device-contacts*` (plugin `@capacitor-community/contacts`; botão só aparece com o plugin no APK); `NewClientSheet` tem "Escolher da agenda do celular".
+- `features/contacts/*`: `parse.ts` (vCard/CSV, dedup por telefone), `google.ts` (People API; 401/403 = reconectar), `core.markExisting`/`importClients`, `actions.previewFromFile`/`previewFromGoogle`/`previewFromDevice`/`importSelected`, `ImportSheet.tsx`. Agenda do celular: `features/native/device-contacts*` (plugin `@capacitor-community/contacts`; botão só aparece com o plugin no APK); `NewClientSheet` tem "Escolher da agenda do celular". iPhone fora do app da loja (Safari/PWA): link de texto "Como exportar os contatos do iPhone" abre o passo a passo do .vcf (`contacts/iphone-guide.tsx`, StepGuide de 6 passos); no app da loja no iPhone, permissão negada mostra o "Como liberar". Quem mostra o quê: `contacts/platform.ts` (`contactsHelpFor`). Arquivo > 2 MB = `FILE_TOO_LARGE` (cliente e servidor); `serverActions.bodySizeLimit` = 3mb no `next.config.ts`.
 - Tela: `app/(app)/clientes`.
 
 ## Dados
