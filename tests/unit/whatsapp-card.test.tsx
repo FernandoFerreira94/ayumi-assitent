@@ -1,13 +1,14 @@
-import { render, screen } from "@testing-library/react";
+import { act, render, screen } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
-import { describe, expect, it, vi } from "vitest";
+import { afterEach, describe, expect, it, vi } from "vitest";
 import { WhatsAppCard } from "@/features/whatsapp/WhatsAppCard";
-import { startWhatsappPairing, whatsappStatus } from "@/features/whatsapp/actions";
+import { renewWhatsappPairing, startWhatsappPairing, whatsappStatus } from "@/features/whatsapp/actions";
 
 vi.mock("next/navigation", () => ({ useRouter: () => ({ refresh: vi.fn() }) }));
 vi.mock("@/features/whatsapp/actions", () => ({
   whatsappStatus: vi.fn(),
   startWhatsappPairing: vi.fn(),
+  renewWhatsappPairing: vi.fn(),
   disconnectWhatsapp: vi.fn(),
 }));
 
@@ -55,5 +56,85 @@ describe("WhatsAppCard", () => {
     expect(screen.getByRole("radio", { name: "Android" })).toHaveAttribute("aria-checked", "true");
     expect(screen.getByText("Dispositivos conectados", { selector: "b" })).toBeTruthy();
     expect(screen.queryByText("Aparelhos conectados", { selector: "b" })).toBeNull();
+  });
+});
+
+describe("WhatsAppCard: timer do código e Gerar novo código", () => {
+  let clock = 1_700_000_000_000;
+  afterEach(() => vi.restoreAllMocks());
+
+  /** Avança o relógio do aparelho e simula a volta do app para a frente (o iPhone congela timers). */
+  function passa(ms: number) {
+    clock += ms;
+    act(() => {
+      document.dispatchEvent(new Event("visibilitychange"));
+    });
+  }
+
+  async function comCodigo() {
+    vi.spyOn(Date, "now").mockImplementation(() => clock);
+    vi.mocked(startWhatsappPairing).mockResolvedValue({
+      ok: true,
+      data: { pairingCode: "ABCD1234", qr: null },
+    } as never);
+    vi.mocked(whatsappStatus).mockResolvedValue({ ok: true, data: { state: "connecting" } } as never);
+    render(<WhatsAppCard initial="other" profilePhone="(11) 98765-4321" />);
+    await ligar();
+    await userEvent.click(screen.getByRole("button", { name: "Gerar código de conexão" }));
+  }
+
+  it("mostra o prazo em role=timer, fora de aria-live, e o card não é mais uma região viva", async () => {
+    await comCodigo();
+    const timer = screen.getByRole("timer");
+    expect(timer).toHaveAttribute("aria-live", "off");
+    expect(timer).toHaveTextContent("Vale por mais 0:40");
+    expect(timer.closest("[aria-live='polite']")).toBeNull();
+    expect(screen.getByRole("status")).toHaveTextContent("");
+    expect(screen.getByRole("button", { name: "Copiar código" })).toBeEnabled();
+    expect(screen.getByRole("button", { name: "Gerar novo código" })).toBeEnabled();
+  });
+
+  it("perto de vencer avisa uma vez; vencido risca o código, desativa Copiar e destaca Gerar novo código", async () => {
+    await comCodigo();
+    passa(31_000);
+    expect(screen.getByRole("timer")).toHaveTextContent("Vence em 0:09");
+    expect(screen.getByRole("status")).toHaveTextContent("Faltam 10 segundos");
+
+    passa(10_000);
+    expect(screen.getByRole("timer")).toHaveTextContent("Código vencido");
+    expect(screen.getByRole("status")).toHaveTextContent("O código venceu. Toque em Gerar novo código");
+    expect(screen.getByLabelText("Código vencido A B C D 1 2 3 4")).toHaveClass("line-through");
+    expect(screen.getByRole("button", { name: "Copiar código" })).toBeDisabled();
+    expect(screen.getByRole("button", { name: "Gerar novo código" })).toHaveClass("btn-tint");
+  });
+
+  it("Gerar novo código: carregando e desativado, depois código novo com o prazo reiniciado", async () => {
+    await comCodigo();
+    passa(45_000);
+    let resolve!: (v: unknown) => void;
+    vi.mocked(renewWhatsappPairing).mockReturnValue(new Promise((r) => (resolve = r)) as never);
+    await userEvent.click(screen.getByRole("button", { name: "Gerar novo código" }));
+
+    const busy = screen.getByRole("button", { name: "Gerando código…" });
+    expect(busy).toBeDisabled();
+    expect(busy).toHaveAttribute("aria-busy", "true");
+    expect(screen.getByRole("button", { name: "Copiar código" })).toBeDisabled();
+    expect(renewWhatsappPairing).toHaveBeenCalledWith("(11) 98765-4321", "ABCD1234");
+    expect(renewWhatsappPairing).toHaveBeenCalledTimes(1);
+
+    await act(async () => resolve({ ok: true, data: { pairingCode: "WXYZ9876", qr: null } }));
+    expect(screen.getByLabelText("Código W X Y Z 9 8 7 6")).toBeTruthy();
+    expect(screen.getByRole("timer")).toHaveTextContent("Vale por mais 0:40");
+    expect(screen.getByRole("button", { name: "Copiar código" })).toBeEnabled();
+  });
+
+  it("erro ao gerar: caixa de erro com Tentar de novo e o código antigo vale como vencido", async () => {
+    await comCodigo();
+    vi.mocked(renewWhatsappPairing).mockResolvedValue({ ok: false, code: "WHATSAPP_UNAVAILABLE" } as never);
+    await userEvent.click(screen.getByRole("button", { name: "Gerar novo código" }));
+    expect(screen.getByRole("alert")).toHaveTextContent("Não conseguimos falar com o WhatsApp agora");
+    expect(screen.getByRole("button", { name: "Tentar de novo" })).toHaveClass("btn-tint");
+    expect(screen.getByRole("timer")).toHaveTextContent("Código vencido");
+    expect(screen.getByRole("button", { name: "Copiar código" })).toBeDisabled();
   });
 });
