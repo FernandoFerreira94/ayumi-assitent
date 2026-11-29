@@ -31,7 +31,8 @@ import { hhmm } from "./timeline";
 import type { ServiceOption } from "./options";
 import { METHOD_LABEL, PAYMENT_METHODS, type PaymentMethod } from "./payment";
 import { centsToField, fieldToCents } from "./PaymentFields";
-import { applyDiscount, parseDiscount, type DiscountKind } from "./pricing";
+import { applyDiscount, parseDiscount, parseExtraCents, type DiscountKind } from "./pricing";
+import { canApplyExtra, ExtraFields } from "./ExtraFields";
 import { endTime } from "./duration";
 import { DurationStepper } from "./DurationStepper";
 
@@ -116,6 +117,8 @@ export function BookingSteps(p: BookingStepsProps) {
   const [notes, setNotes] = useState("");
   /** Duração ajustada no "Tudo certo?" (null = a do catálogo). Trocar os serviços volta ao padrão. */
   const [dur, setDur] = useState<number | null>(null);
+  /** Extra (prancha D1): valor digitado ("20,50") e descrição opcional; só soma no total */
+  const [extra, setExtra] = useState({ raw: "", label: "" });
   const [conflict, setConflict] = useState<{ key: string; hit: { at: string; label: string } | null } | null>(null);
   const [extras, setExtras] = useState<BookingExtras | null>(null);
   const [promos, setPromos] = useState<RunningPromotion[]>([]);
@@ -210,7 +213,11 @@ export function BookingSteps(p: BookingStepsProps) {
     promoOn ? { kind: "brl", value: promo.offCents } : discount === "invalid" ? null : discount,
   );
   const { discountCents } = priced;
-  const { totalCents, owedCents } = totalWithSession(priced.totalCents, picked, pkgOn ? pkgPick : null);
+  const withSession = totalWithSession(priced.totalCents, picked, pkgOn ? pkgPick : null);
+  // Extra soma depois do desconto e do pacote (mesma conta do servidor)
+  const extraCents = parseExtraCents(extra.raw) ?? 0;
+  const totalCents = withSession.totalCents + extraCents;
+  const owedCents = withSession.owedCents + extraCents;
   // Pega a pausa (ex.: almoço): aviso e confirmação antes de salvar (não impede)
   const pause = time ? pauseOverlap({ date, time, minutes, week: p.week }) : null;
   const pickKey = `${date}|${time}|${minutes}`;
@@ -303,6 +310,8 @@ export function BookingSteps(p: BookingStepsProps) {
       <input type="hidden" name="discountKind" value={kind} />
       <input type="hidden" name="discountValue" value={kind ? raw : ""} />
       <input type="hidden" name="durationMin" value={durChanged ? String(dur) : ""} />
+      <input type="hidden" name="extraValue" value={extraCents ? extra.raw : ""} />
+      <input type="hidden" name="extraLabel" value={extraCents ? extra.label.trim() : ""} />
       <input type="hidden" name="notes" value={notes} />
       {promoOn ? <input type="hidden" name="usePromotion" value="1" /> : null}
       {pkgPick && !usePkg ? <input type="hidden" name="usePackage" value="0" /> : null}
@@ -416,6 +425,9 @@ export function BookingSteps(p: BookingStepsProps) {
                 onDuration={(m) => setDur(m === catalogMinutes ? null : m)}
                 conflict={conflictHit}
                 subtotal={subtotal}
+                extra={extra}
+                extraCents={extraCents}
+                onExtra={setExtra}
                 discountCents={discountCents}
                 discountLabel={
                   promoOn
@@ -530,6 +542,12 @@ export function BookingSteps(p: BookingStepsProps) {
               <span className="tabular-nums">
                 {time}–{endTime(time, minutes)}
               </span>
+            </p>
+          ) : null}
+          {extraCents ? (
+            <p className="flex justify-between gap-2 text-sm font-semibold">
+              <span className="truncate">{extra.label.trim() || "Extra"}</span>
+              <span className="tabular-nums">+ {formatBRL(extraCents)}</span>
             </p>
           ) : null}
           {discountCents ? (
@@ -999,6 +1017,10 @@ function ReviewStep(props: {
   /** Próximo horário ocupado que a duração nova atravessa */
   conflict: { at: string; label: string } | null;
   subtotal: number;
+  /** Extra digitado (valor e descrição) e os centavos já lidos */
+  extra: { raw: string; label: string };
+  extraCents: number;
+  onExtra: (e: { raw: string; label: string }) => void;
   discountCents: number;
   discountLabel: string | null;
   totalCents: number;
@@ -1028,7 +1050,7 @@ function ReviewStep(props: {
   fieldErr: { code: ErrorCode; field?: string } | null;
 }) {
   const { pay, totalCents } = props;
-  const [sheet, setSheet] = useState<"discount" | "deposit" | "full" | "preview" | null>(
+  const [sheet, setSheet] = useState<"extra" | "discount" | "deposit" | "full" | "preview" | null>(
     props.depositError ? "deposit" : props.discountInvalid && props.kind ? "discount" : null,
   );
   const [showNotes, setShowNotes] = useState(!!props.notes);
@@ -1064,6 +1086,12 @@ function ReviewStep(props: {
           >
             Trocar serviços
           </button>
+          {props.extraCents ? (
+            <p className="flex justify-between gap-3 py-0.5 text-sm font-semibold">
+              <span className="truncate">{props.extra.label.trim() || "Extra"}</span>
+              <span className="tabular-nums">+ {formatBRL(props.extraCents)}</span>
+            </p>
+          ) : null}
           {props.discountCents ? (
             <p className="flex justify-between py-0.5 text-sm font-semibold text-ok">
               <span>Desconto{props.discountLabel ? ` ${props.discountLabel}` : ""}</span>
@@ -1167,6 +1195,12 @@ function ReviewStep(props: {
 
       <div className="grid gap-2 pt-3">
         <OptionButton
+          icon="+"
+          label={props.extraCents ? "Extra" : "+ Adicionar extra"}
+          value={props.extraCents ? `+ ${formatBRL(props.extraCents)}` : null}
+          onClick={() => setSheet("extra")}
+        />
+        <OptionButton
           icon="%"
           label="Desconto"
           value={props.discountCents ? `− ${formatBRL(props.discountCents)}` : null}
@@ -1228,6 +1262,12 @@ function ReviewStep(props: {
         </p>
       ) : null}
 
+      <ExtraSheet
+        open={sheet === "extra"}
+        onOpenChange={(o) => setSheet(o ? "extra" : null)}
+        saved={props.extraCents ? props.extra : null}
+        onSave={props.onExtra}
+      />
       <DiscountSheet
         open={sheet === "discount"}
         onOpenChange={(o) => setSheet(o ? "discount" : null)}
@@ -1499,6 +1539,69 @@ function DiscountSheet({
           − {formatBRL(discountCents)} · fica <b className="text-lg text-primary-text">{formatBRL(totalCents)}</b>
         </p>
       ) : null}
+    </OptionSheet>
+  );
+}
+
+/** Folha do extra (prancha D1), no padrão da DiscountSheet: descrição opcional + valor em R$ que só aceita números. */
+function ExtraSheet({
+  open,
+  onOpenChange,
+  saved,
+  onSave,
+}: {
+  open: boolean;
+  onOpenChange: (o: boolean) => void;
+  /** Extra já aplicado (null = ainda não tem) */
+  saved: { raw: string; label: string } | null;
+  onSave: (e: { raw: string; label: string }) => void;
+}) {
+  const [draft, setDraft] = useState(saved ?? { raw: "", label: "" });
+  const [wasOpen, setWasOpen] = useState(open);
+  if (open !== wasOpen) {
+    setWasOpen(open);
+    if (open) setDraft(saved ?? { raw: "", label: "" });
+  }
+  return (
+    <OptionSheet
+      open={open}
+      onOpenChange={onOpenChange}
+      title="Extra"
+      description="Soma no total deste agendamento. O valor do serviço não muda."
+      footer={
+        <div className="flex gap-2">
+          {saved ? (
+            <button
+              type="button"
+              onClick={() => {
+                onSave({ raw: "", label: "" });
+                onOpenChange(false);
+              }}
+              className="btn-glass min-h-13 flex-1 rounded-full font-bold"
+            >
+              Remover extra
+            </button>
+          ) : null}
+          <button
+            type="button"
+            disabled={!canApplyExtra(draft.raw)}
+            onClick={() => {
+              onSave({ raw: draft.raw, label: draft.label.trim() });
+              onOpenChange(false);
+            }}
+            className="btn-tint min-h-13 flex-1 rounded-full font-bold disabled:opacity-50"
+          >
+            Aplicar
+          </button>
+        </div>
+      }
+    >
+      <ExtraFields
+        label={draft.label}
+        raw={draft.raw}
+        onLabel={(label) => setDraft((d) => ({ ...d, label }))}
+        onRaw={(raw) => setDraft((d) => ({ ...d, raw }))}
+      />
     </OptionSheet>
   );
 }

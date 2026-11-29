@@ -35,7 +35,7 @@ import {
 import { PAYMENT_METHODS, parsePayment } from "./payment";
 import { dayVersion } from "./version";
 import { bookingOptions, type BookingOptions } from "./options";
-import { parseDiscount } from "./pricing";
+import { parseDiscount, parseExtraCents } from "./pricing";
 import { firstConflict, isDuration, parseDurationField } from "./duration";
 import { appointmentInput, STATUSES } from "./schema";
 
@@ -246,6 +246,19 @@ export async function createAppointment(_prev: ActionResult<{ id: string }> | nu
   // Duração ajustada no "Tudo certo?" (vazio = soma do catálogo); só muda o término, não o valor
   const durationMin = parseDurationField(formData.get("durationMin"));
   if (durationMin === "invalid") return fail("VALIDATION", "durationMin");
+  // Extra: só dígitos e vírgula (até 2 casas); vazio ou zero = sem extra
+  const extraRaw = String(formData.get("extraValue") ?? "").trim();
+  if (extraRaw && !/^\d{1,5}(,\d{0,2})?$/.test(extraRaw)) return fail("VALIDATION", "extraValue");
+  const extraCents = parseExtraCents(extraRaw);
+  const extra = extraCents
+    ? {
+        cents: extraCents,
+        label:
+          String(formData.get("extraLabel") ?? "")
+            .trim()
+            .slice(0, 60) || null,
+      }
+    : null;
   const notes =
     String(formData.get("notes") ?? "")
       .trim()
@@ -264,6 +277,7 @@ export async function createAppointment(_prev: ActionResult<{ id: string }> | nu
         ...parsed.data,
         discount,
         durationMin,
+        extra,
         notes,
         payment,
         depositRequestCents,

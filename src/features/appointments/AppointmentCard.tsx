@@ -35,7 +35,9 @@ type Props = {
   price: string;
   status: Status;
   /** Desconto dado e observação: ficam à vista para lembrar o motivo do valor. */
-  discount?: { label: string; from: string; off: string } | null;
+  discount?: { label: string; from: string; off: string; to?: string } | null;
+  /** Extra do agendamento ("Hidratação" + R$ 20,00), já somado no valor */
+  extra?: { label: string | null; value: string } | null;
   notes?: string | null;
   /** Pagamento da cliente (selo que abre a folha de marcar). Sem = não mostra. */
   payment?: PaymentView | null;
@@ -81,7 +83,7 @@ const LABEL: Record<Status, string> = {
   reschedule_requested: "Quer remarcar",
 };
 
-export function AppointmentCard({ id, time, date, start: startHHMM, minutes, clientId, clientName, clientPhone, serviceId, serviceName, price, status, discount, notes, payment, session, inSheet = false, past = false, autoDone = false, onSettled }: Props) {
+export function AppointmentCard({ id, time, date, start: startHHMM, minutes, clientId, clientName, clientPhone, serviceId, serviceName, price, status, discount, extra, notes, payment, session, inSheet = false, past = false, autoDone = false, onSettled }: Props) {
   const [pending, start] = useTransition();
   const [busy, setBusy] = useState<Status | null>(null);
   const open = status === "pending_confirmation" || status === "confirmed" || status === "reschedule_requested";
@@ -194,7 +196,22 @@ export function AppointmentCard({ id, time, date, start: startHHMM, minutes, cli
       ) : null}
       {discount ? (
         <p className="rounded-xl bg-ok-bg px-3 py-2 text-sm font-semibold text-ok">
-          Desconto de {discount.label}: <s>{discount.from}</s> − {discount.off} = {price}
+          Desconto de {discount.label}: <s>{discount.from}</s> − {discount.off} = {discount.to ?? price}
+        </p>
+      ) : null}
+      {extra ? (
+        <p className="flex justify-between gap-3 rounded-xl bg-soft px-3 py-2 text-sm font-semibold">
+          <span className="min-w-0 truncate">
+            {extra.label ? (
+              <>
+                <span className="text-muted">Extra: </span>
+                {extra.label}
+              </>
+            ) : (
+              "Extra"
+            )}
+          </span>
+          <span className="tabular-nums">+ {extra.value}</span>
         </p>
       ) : null}
       {notes ? (

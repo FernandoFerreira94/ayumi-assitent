@@ -239,6 +239,7 @@ function toItem(e: HistoryEvent, now: Date): HistoryItem {
     if (e.packageName) tags.push({ text: `Plano: ${e.packageName}`, tone: "info" });
     if (e.promotionName) tags.push({ text: `Promoção: ${e.promotionName}`, tone: "info" });
     else if (e.discountCents > 0) tags.push({ text: `Desconto ${formatBRL(e.discountCents)}`, tone: "info" });
+    if (e.extraCents > 0) tags.push({ text: `${e.extraLabel || "Extra"} + ${formatBRL(e.extraCents)}`, tone: "info" });
     const future = e.at > now;
     return {
       ...base,

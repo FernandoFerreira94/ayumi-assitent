@@ -81,10 +81,13 @@ export async function DaySchedule({
       r.discountCents > 0
         ? {
             label: r.discountKind === "pct" ? `${r.discountValue}%` : formatBRL(r.discountCents),
-            from: formatBRL(r.priceCents + r.discountCents),
+            // O extra soma depois do desconto: a conta do desconto é só sobre os serviços
+            from: formatBRL(r.priceCents + r.discountCents - r.extraCents),
             off: formatBRL(r.discountCents),
+            to: formatBRL(r.priceCents - r.extraCents),
           }
         : null,
+    extra: r.extraCents > 0 ? { label: r.extraLabel, value: formatBRL(r.extraCents) } : null,
     notes: r.notes,
     payment: paymentView(r),
     session: parseSessionUse(r.session),

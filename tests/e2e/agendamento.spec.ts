@@ -155,3 +155,59 @@ test("ajusta a duração no Tudo certo?: término muda, valor não, e avisa conf
   // Gravou a duração: o bloco vai das 09:00 às 10:30
   await expect(page.getByRole("button", { name: /Ana Lima, Escova, 09:00 a 10:30/ })).toBeVisible();
 });
+
+test("extra no Tudo certo?: só números, soma no total, aparece no card e no histórico", async ({ page }) => {
+  await prepara(page);
+  let dia = addDays(todayStr(), 1);
+  if (new Date(`${dia}T12:00:00Z`).getUTCDay() === 0) dia = addDays(dia, 1);
+  await page.goto(`/calendario?d=${dia}`);
+  const sheet = page.getByRole("dialog", { name: "Novo agendamento" });
+  await page.getByRole("button", { name: "Agendar", exact: true }).first().click();
+  await preencheAgendar(page, { cliente: /Ana Lima/, servicos: [/Escova/], hora: "14:00" });
+
+  // Sem extra: botão tracejado com "Opcional"
+  await sheet.getByRole("button", { name: /\+ Adicionar extra/ }).click();
+  const folha = page.getByRole("dialog", { name: "Extra" });
+  const aplicar = folha.getByRole("button", { name: "Aplicar" });
+  const valor = folha.getByRole("textbox", { name: "Valor do extra em reais" });
+  await expect(aplicar).toBeDisabled();
+  // Letras não entram; vírgula com até 2 casas
+  await valor.pressSequentially("ab2c0,5x55");
+  await expect(valor).toHaveValue("20,55");
+  await valor.fill("0");
+  await expect(aplicar).toBeDisabled();
+  await valor.fill("20");
+  await folha.getByRole("textbox", { name: /Descrição/ }).fill("Hidratação");
+  await aplicar.click();
+
+  // Resumo: Escova R$ 80 + Hidratação R$ 20 − desconto R$ 10 = R$ 90
+  await expect(sheet.getByRole("button", { name: /Extra.*\+ R\$\s20,00/ })).toBeVisible();
+  await page.getByRole("button", { name: /^Desconto/ }).click();
+  const desc = page.getByRole("dialog", { name: "Desconto" });
+  await desc.getByRole("button", { name: "Em R$" }).click();
+  await desc.getByLabel("Desconto em reais").fill("10");
+  await desc.getByRole("button", { name: "Aplicar" }).click();
+  await expect(sheet.getByText("Hidratação").first()).toBeVisible();
+  await expect(sheet.getByText("R$ 90,00").first()).toBeVisible();
+
+  await sheet.getByRole("button", { name: "Agendar", exact: true }).click();
+  await expect(page.getByRole("heading", { name: /Agendado/ })).toBeVisible();
+  await page.getByRole("button", { name: "Fechar" }).click();
+
+  // Card: valor final e a linha do extra
+  await page.getByRole("button", { name: /Ana Lima, Escova, 14:00/ }).click();
+  await expect(page.getByText(/Extra:\s*Hidratação/)).toBeVisible();
+  await expect(page.getByText("+ R$ 20,00").first()).toBeVisible();
+  await expect(page.getByText("R$ 90,00").first()).toBeVisible();
+  await page.keyboard.press("Escape");
+
+  // Histórico da cliente
+  await page.goto("/clientes");
+  const cartao = page.getByRole("dialog", { name: "Ana Lima" });
+  await expect(async () => {
+    await page.getByRole("button", { name: /^Ana Lima/ }).click({ timeout: 1000 });
+    await expect(cartao).toBeVisible({ timeout: 1000 });
+  }).toPass();
+  await cartao.getByRole("button", { name: "Histórico" }).click();
+  await expect(page.getByRole("dialog", { name: "Histórico de Ana" }).getByText("Hidratação + R$ 20,00")).toBeVisible();
+});

@@ -16,6 +16,9 @@ export type VisitEvent = {
   service: string;
   priceCents: number;
   discountCents: number;
+  /** Extra do atendimento (migration 0068); 0 = sem extra */
+  extraCents: number;
+  extraLabel: string | null;
   paidCents: number;
   depositRequestedCents: number | null;
   packageName: string | null;
@@ -64,6 +67,8 @@ function visits(tx: Tx, clientId: string, filter: HistoryFilter, c: Cursor | nul
       service: serviceLabel,
       priceCents: appointments.priceCents,
       discountCents: appointments.discountCents,
+      extraCents: appointments.extraCents,
+      extraLabel: appointments.extraLabel,
       paidCents: paidCentsSql,
       depositRequestedCents: appointments.depositRequestedCents,
       packageName: clientPackages.name,
