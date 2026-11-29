@@ -14,4 +14,9 @@ describe("toCsv", () => {
   it("lista vazia vira só o BOM", () => {
     expect(toCsv([])).toBe("﻿");
   });
+  it("lista vazia ainda traz o BOM e o cabeçalho", () => {
+    expect(toCsv([], ["nome", "telefone", "email", "observacoes"])).toBe(
+      "﻿nome;telefone;email;observacoes",
+    );
+  });
 });
