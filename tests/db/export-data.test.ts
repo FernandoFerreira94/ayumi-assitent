@@ -7,7 +7,7 @@ const d = url ? describe : describe.skip;
 
 d("exportar meus dados (Postgres real)", () => {
   let admin: ReturnType<typeof postgres>;
-  let A: string, B: string;
+  let A: string, B: string, C: string;
   let exportTenantData: typeof import("@/features/salon/export-data").exportTenantData;
 
   beforeAll(async () => {
@@ -16,6 +16,7 @@ d("exportar meus dados (Postgres real)", () => {
     await admin`truncate tenants cascade`;
     [{ id: A }] = await admin`insert into tenants (name) values ('Estúdio A') returning id`;
     [{ id: B }] = await admin`insert into tenants (name) values ('Estúdio B') returning id`;
+    [{ id: C }] = await admin`insert into tenants (name) values ('Estúdio C') returning id`;
 
     const [{ id: ana }] =
       await admin`insert into clients (tenant_id,name,phone_e164,email) values (${A},'Ana Souza','+5511977775555','ana@t.test') returning id`;
@@ -50,5 +51,12 @@ d("exportar meus dados (Postgres real)", () => {
     expect(files.despesas).toContain("150,00");
     expect(files.despesas).toContain("alicate");
     expect(files.despesas).not.toContain("sala");
+  });
+
+  it("estúdio sem clientes, agendamentos ou despesas ainda traz o cabeçalho", async () => {
+    const files = await exportTenantData(C);
+    expect(files.clientes).toBe("﻿nome;telefone;email;observacoes");
+    expect(files.agendamentos).toBe("﻿inicio;cliente;servicos;valor;status");
+    expect(files.despesas).toBe("﻿data;valor;categoria;nota");
   });
 });

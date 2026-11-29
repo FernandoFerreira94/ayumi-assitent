@@ -33,7 +33,7 @@ export async function exportTenantData(tenantId: string): Promise<ExportFiles> {
   }));
   const reais = (c: number) => (c / 100).toFixed(2).replace(".", ",");
   return {
-    clientes: toCsv(data.cli),
+    clientes: toCsv(data.cli, ["nome", "telefone", "email", "observacoes"]),
     agendamentos: toCsv(
       data.ag.map((a) => ({
         inicio: a.inicio.toISOString(),
@@ -42,9 +42,11 @@ export async function exportTenantData(tenantId: string): Promise<ExportFiles> {
         valor: reais(a.valorCentavos),
         status: a.status,
       })),
+      ["inicio", "cliente", "servicos", "valor", "status"],
     ),
     despesas: toCsv(
       data.desp.map((d) => ({ data: String(d.data), valor: reais(d.valorCentavos), categoria: d.categoria, nota: d.nota })),
+      ["data", "valor", "categoria", "nota"],
     ),
   };
 }
