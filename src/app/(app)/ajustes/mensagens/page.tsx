@@ -19,7 +19,7 @@ export default async function MensagensPage() {
   ]);
   return (
     <PageShell back backHref="/ajustes" title="Mensagens">
-      <div className="grid gap-3">
+      <div className="grid min-w-0 gap-3">
         <section id="mensagens" aria-label="Mensagens no WhatsApp" className="scroll-mt-6">
           <MessagesForm settings={messages} salonName={salon?.name ?? ""} address={salon?.address ?? ""} />
         </section>
