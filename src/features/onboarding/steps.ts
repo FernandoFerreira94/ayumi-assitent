@@ -1,13 +1,15 @@
 /**
- * Entrada de primeiro acesso: Horários → Avisos → Agenda → Localização → Tudo pronto.
+ * Entrada de primeiro acesso: Você → Seu salão → Horários → Avisos → Agenda → Localização → Tudo pronto.
  * Só funções puras (ordem, pulo de tela, progresso): a tela e as permissões ficam em EntryFlow.
  */
-export type EntryStep = "hours" | "push" | "calendar" | "location" | "done";
+export type EntryStep = "you" | "salon" | "hours" | "push" | "calendar" | "location" | "done";
 
-export const ENTRY_ORDER: readonly EntryStep[] = ["hours", "push", "calendar", "location", "done"];
+export const ENTRY_ORDER: readonly EntryStep[] = ["you", "salon", "hours", "push", "calendar", "location", "done"];
 
-/** Telas que ganham um pontinho de progresso (o resumo final não). */
-export const DOT_STEPS = ["hours", "push", "calendar", "location"] as const;
+/** Telas que ganham um pontinho (o resumo final não). Conta nova: 6. Só o perfil (conta antiga): 2. */
+export const DOT_STEPS = ["you", "salon", "hours", "push", "calendar", "location"] as const;
+export const PROFILE_DOTS = ["you", "salon"] as const;
+export type DotStep = (typeof DOT_STEPS)[number];
 
 /**
  * Avisos neste aparelho: `on` já ligado · `ask` dá para pedir · `denied` bloqueado antes ·
@@ -21,6 +23,8 @@ export type EntryFacts = {
   googleConnected: boolean;
   /** Localização do celular já ligada para o estúdio. */
   locationOn: boolean;
+  /** Nome, sobrenome, salão, telefone e segmento já preenchidos (endereço não conta). */
+  profileComplete: boolean;
 };
 
 /** Tela que não precisa aparecer porque o que ela pede já está resolvido (ou não existe neste aparelho). */
@@ -32,6 +36,9 @@ export function isSkipped(step: EntryStep, facts: EntryFacts): boolean {
       return facts.googleConnected;
     case "location":
       return facts.locationOn;
+    case "you":
+    case "salon":
+      return facts.profileComplete;
     default:
       return false;
   }
@@ -49,17 +56,17 @@ export function nextStep(step: EntryStep, facts: EntryFacts): EntryStep {
   return next ? resolveStep(next, facts) : "done";
 }
 
-/** Horários não tem "Pular": a agenda depende deles. O resumo final também não. */
+/** Você, Seu salão, Horários e o resumo não têm "Pular". */
 export function canSkip(step: EntryStep): boolean {
   return step === "push" || step === "calendar" || step === "location";
 }
 
 export type DotState = "now" | "done" | "next";
 
-/** Estado de cada um dos 4 pontinhos para a tela atual (telas puladas contam como feitas). */
-export function dotStates(step: EntryStep): DotState[] {
-  const at = DOT_STEPS.indexOf(step as (typeof DOT_STEPS)[number]);
-  return DOT_STEPS.map((_, i) => (at < 0 || i < at ? "done" : i === at ? "now" : "next"));
+/** Estado de cada pontinho para a tela atual (telas puladas contam como feitas). */
+export function dotStates(step: EntryStep, dots: readonly DotStep[] = DOT_STEPS): DotState[] {
+  const at = dots.indexOf(step as DotStep);
+  return dots.map((_, i) => (at < 0 || i < at ? "done" : i === at ? "now" : "next"));
 }
 
 /** Resultado de cada tela, para o resumo final. */

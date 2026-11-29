@@ -2466,6 +2466,22 @@ html[data-kb] .tabbar {
   pointer-events: none;
 }
 
+/* Entrada (/primeiro-acesso): o rodapé sobe com o teclado; a arte some para o campo caber. */
+.entry-main {
+  padding-bottom: calc(env(safe-area-inset-bottom, 0px) + 20px + var(--kb));
+  transition: padding-bottom var(--kb-dur) var(--kb-ease);
+}
+.entry-dock {
+  position: sticky;
+  bottom: 0;
+  z-index: 1;
+  padding-top: 12px;
+  background: linear-gradient(to top, var(--bg) 70%, color-mix(in srgb, var(--bg) 0%, transparent));
+}
+html[data-kb] .entry-art {
+  display: none;
+}
+
 /* Campos de texto: sem rolagem do vidro por trás nem zoom do iOS (nunca menos de 16px).
    Em base: um text-lg/xl explícito ainda vence; o que herda tamanho pequeno do pai sobe para 16px. */
 @layer base {

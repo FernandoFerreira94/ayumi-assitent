@@ -6,7 +6,8 @@ import { getDb } from "@/db/client";
 import { tenants } from "@/db/schema";
 import { fail, ok, type ActionResult } from "@/lib/errors";
 import { requireTenant } from "@/lib/tenant";
-import { aiSettingsInput, salonInput } from "./schema";
+import { joinOwnerName } from "./owner-name";
+import { aiSettingsInput, onboardingSalonInput, personNameInput, salonInput } from "./schema";
 import { adminFromEnv } from "@/features/messaging/evolution-admin";
 import { revokeGoogleOfUser } from "@/features/google/server";
 import { DELETE_CONFIRM, deleteAccountData } from "./delete-account";
@@ -37,6 +38,39 @@ export async function saveSalon(_prev: ActionResult | null, form: FormData): Pro
       })
       .where(eq(tenants.id, tenantId));
     revalidatePath("/", "layout");
+    return ok();
+  } catch {
+    return fail("UNKNOWN");
+  }
+}
+
+/** Dados da entrada (Você + Seu salão): nome e sobrenome viram `owner_name`; telefone é obrigatório. */
+export async function saveOnboardingSalon(form: FormData): Promise<ActionResult> {
+  const { tenantId } = await requireTenant();
+  const person = personNameInput.safeParse({
+    firstName: form.get("firstName") ?? "",
+    lastName: form.get("lastName") ?? "",
+  });
+  if (!person.success) return fail("VALIDATION", String(person.error.issues[0]?.path[0] ?? "firstName"));
+  const p = onboardingSalonInput.safeParse({
+    name: form.get("name") ?? "",
+    ownerName: joinOwnerName(person.data.firstName, person.data.lastName),
+    businessPhone: form.get("businessPhone") ?? "",
+    segments: form.getAll("segments"),
+  });
+  if (!p.success) return fail("VALIDATION", String(p.error.issues[0]?.path[0] ?? ""));
+  try {
+    await getDb()
+      .update(tenants)
+      .set({
+        name: p.data.name,
+        ownerName: p.data.ownerName,
+        businessPhone: p.data.businessPhone,
+        segments: p.data.segments,
+      })
+      .where(eq(tenants.id, tenantId));
+    revalidatePath("/", "layout");
+    revalidatePath("/perfil");
     return ok();
   } catch {
     return fail("UNKNOWN");
