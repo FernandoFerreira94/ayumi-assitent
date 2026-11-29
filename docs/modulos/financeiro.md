@@ -12,7 +12,7 @@
 
 ## Ligações
 - **Usa:** appointments (status e valores com desconto), services.
-- Sem uso por outros módulos.
+- **Usado por:** Meu perfil > Baixar meus dados monta o demonstrativo de gastos e lucro no `despesas.csv` (receita = concluídos; ver [perfil-ajustes.md](perfil-ajustes.md)).
 
 ## Tablet/desktop (18/11)
 - `PageShell wide`; no `lg` duas colunas. Coluna nova (só `md+`): **Últimos 6 meses** (`MonthlyBars.tsx`, recebido x gastos, um eixo, hover com saldo, clique abre o mês, tabela sr-only), **Quem mais trouxe no mês** (top 5 concluídos) e **Faltas no mês** (% sobre concluído + faltou, valor perdido). Regras puras em `insights.ts` (`monthsUpTo`, `byMonth`, `topClients`, `noShows`; testes em `tests/unit/finance-insights.test.ts`). Ganhos mostra "mês anterior" no `md+`.
