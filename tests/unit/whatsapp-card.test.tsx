@@ -48,8 +48,8 @@ describe("WhatsAppCard", () => {
     await ligar();
     await userEvent.click(screen.getByRole("button", { name: "Gerar código de conexão" }));
 
-    // jsdom não é Android: começa no iPhone
-    expect(screen.getByRole("radio", { name: "iPhone" })).toHaveAttribute("aria-checked", "true");
+    // jsdom não é Android: começa no iPhone (a tela do código só aparece depois da resposta do action)
+    expect(await screen.findByRole("radio", { name: "iPhone" })).toHaveAttribute("aria-checked", "true");
     expect(screen.getByText("Aparelhos conectados", { selector: "b" })).toBeTruthy();
 
     await userEvent.click(screen.getByRole("radio", { name: "Android" }));
@@ -81,6 +81,8 @@ describe("WhatsAppCard: timer do código e Gerar novo código", () => {
     render(<WhatsAppCard initial="other" profilePhone="(11) 98765-4321" />);
     await ligar();
     await userEvent.click(screen.getByRole("button", { name: "Gerar código de conexão" }));
+    // Espera a resposta do action virar a tela do código (no CI pode levar mais de um tick)
+    await screen.findByRole("timer");
   }
 
   it("mostra o prazo em role=timer, fora de aria-live, e o card não é mais uma região viva", async () => {
@@ -115,7 +117,7 @@ describe("WhatsAppCard: timer do código e Gerar novo código", () => {
     vi.mocked(renewWhatsappPairing).mockReturnValue(new Promise((r) => (resolve = r)) as never);
     await userEvent.click(screen.getByRole("button", { name: "Gerar novo código" }));
 
-    const busy = screen.getByRole("button", { name: "Gerando código…" });
+    const busy = await screen.findByRole("button", { name: "Gerando código…" });
     expect(busy).toBeDisabled();
     expect(busy).toHaveAttribute("aria-busy", "true");
     expect(screen.getByRole("button", { name: "Copiar código" })).toBeDisabled();
@@ -123,7 +125,7 @@ describe("WhatsAppCard: timer do código e Gerar novo código", () => {
     expect(renewWhatsappPairing).toHaveBeenCalledTimes(1);
 
     await act(async () => resolve({ ok: true, data: { pairingCode: "WXYZ9876", qr: null } }));
-    expect(screen.getByLabelText("Código W X Y Z 9 8 7 6")).toBeTruthy();
+    expect(await screen.findByLabelText("Código W X Y Z 9 8 7 6")).toBeTruthy();
     expect(screen.getByRole("timer")).toHaveTextContent("Vale por mais 0:40");
     expect(screen.getByRole("button", { name: "Copiar código" })).toBeEnabled();
   });
@@ -132,8 +134,8 @@ describe("WhatsAppCard: timer do código e Gerar novo código", () => {
     await comCodigo();
     vi.mocked(renewWhatsappPairing).mockResolvedValue({ ok: false, code: "WHATSAPP_UNAVAILABLE" } as never);
     await userEvent.click(screen.getByRole("button", { name: "Gerar novo código" }));
-    expect(screen.getByRole("alert")).toHaveTextContent("Não conseguimos falar com o WhatsApp agora");
-    expect(screen.getByRole("button", { name: "Tentar de novo" })).toHaveClass("btn-tint");
+    expect(await screen.findByRole("alert")).toHaveTextContent("Não conseguimos falar com o WhatsApp agora");
+    expect(await screen.findByRole("button", { name: "Tentar de novo" })).toHaveClass("btn-tint");
     expect(screen.getByRole("timer")).toHaveTextContent("Código vencido");
     expect(screen.getByRole("button", { name: "Copiar código" })).toBeDisabled();
   });
