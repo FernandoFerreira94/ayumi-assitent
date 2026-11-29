@@ -6,23 +6,64 @@ import { SidePanelClose, sheetClass, useSheetSide } from "@/components/ui/Adapti
 import { notify } from "@/components/feedback/toast";
 import type { ActionResult } from "@/lib/errors";
 import { maskPhone } from "@/lib/phone";
-import { useDeviceContacts, ContactsDenied, readDeviceContacts } from "@/features/native/device-contacts";
+import { Icon } from "@/components/ui/Icon";
+import { StepGuide } from "@/components/ui/StepGuide";
+import { PrimaryButton } from "@/features/onboarding/EntryScreen";
+import {
+  useContactsHelp,
+  useDeviceContacts,
+  ContactsDenied,
+  readDeviceContacts,
+} from "@/features/native/device-contacts";
 import { importSelected, previewFromDevice, previewFromFile, previewFromGoogle } from "./actions";
 import type { Preview } from "./core";
+import { ALLOW_CONTACTS_STEPS, IPHONE_CONTACTS_STEPS } from "./iphone-guide";
+import { MAX_FILE_BYTES } from "./schema";
 
 type PreviewRes = ActionResult<{ list: Preview; ignored: number }>;
 
 const btn =
   "glass min-h-12 w-full rounded-2xl px-4 py-2 text-left font-bold transition-transform active:scale-[0.99] disabled:opacity-60";
 
+/** Link só de texto (prancha C1): sem fundo nem borda, alvo de 44 px pelo padding. */
+function IphoneGuideLink({ onClick }: { onClick: () => void }) {
+  return (
+    <button
+      type="button"
+      onClick={onClick}
+      className="inline-flex min-h-11 items-center gap-1 justify-self-start px-1 py-2.5 text-[15px] font-bold text-primary-text underline underline-offset-3"
+    >
+      Como exportar os contatos do iPhone
+      <svg
+        viewBox="0 0 24 24"
+        width={16}
+        height={16}
+        fill="none"
+        stroke="currentColor"
+        strokeWidth={2.6}
+        strokeLinecap="round"
+        strokeLinejoin="round"
+        aria-hidden="true"
+      >
+        <path d="M9 5l7 7-7 7" />
+      </svg>
+    </button>
+  );
+}
+
 export function ImportSheet() {
   const side = useSheetSide();
   const device = useDeviceContacts();
+  const help = useContactsHelp();
   const [open, setOpen] = useState(false);
   const [list, setList] = useState<Preview | null>(null);
   const [ignored, setIgnored] = useState(0);
   const [source, setSource] = useState<"google" | "file" | "device">("file");
   const [picked, setPicked] = useState<Set<string>>(new Set());
+  /** "guide": passo a passo do .vcf (iPhone fora do app da loja). */
+  const [view, setView] = useState<"options" | "guide">("options");
+  /** App da loja no iPhone: a permissão de contatos foi negada; mostra o "Como liberar". */
+  const [denied, setDenied] = useState(false);
   const [pending, start] = useTransition();
   const fileRef = useRef<HTMLInputElement>(null);
 
@@ -31,6 +72,13 @@ export function ImportSheet() {
     setList(null);
     setIgnored(0);
     setPicked(new Set());
+    setView("options");
+    setDenied(false);
+  }
+
+  function openGuide() {
+    reset();
+    setView("guide");
   }
 
   function receive(res: PreviewRes, retry: () => void) {
@@ -58,20 +106,34 @@ export function ImportSheet() {
       } catch (e) {
         if (e instanceof ContactsDenied) {
           notify.warning("Sem acesso aos contatos", "Libere em Ajustes do celular → Bubbly → Contatos.");
+          if (help === "ios-native") setDenied(true);
         } else {
           notify.error("UNKNOWN", fromDevice);
         }
         return;
       }
+      setDenied(false);
       receive(await previewFromDevice(rows), fromDevice);
     });
   }
 
   function fromFile(file: File) {
     setSource("file");
+    // Confere antes de enviar: não sobe 2 MB à toa e o aviso é o de arquivo (o servidor confere de novo).
+    if (file.size > MAX_FILE_BYTES) return void notify.error("FILE_TOO_LARGE");
     const fd = new FormData();
     fd.set("file", file);
-    start(async () => receive(await previewFromFile(fd), () => fromFile(file)));
+    const retry = () => fromFile(file);
+    start(async () => {
+      let res: PreviewRes;
+      try {
+        res = await previewFromFile(fd);
+      } catch {
+        // Falha de rede ou envio recusado antes da action (limite do corpo): aviso em vez de quebrar a folha.
+        return void notify.error("NETWORK", retry);
+      }
+      receive(res, retry);
+    });
   }
 
   function doImport() {
@@ -87,6 +149,8 @@ export function ImportSheet() {
     });
   }
 
+  const guide = view === "guide" && !list;
+  const deniedCard = denied && !list;
   const fresh = (list ?? []).filter((c) => !c.exists);
   const allOn = fresh.length > 0 && fresh.every((c) => picked.has(c.phone));
 
@@ -118,12 +182,71 @@ export function ImportSheet() {
         <Drawer.Overlay className="fixed inset-0 z-40 bg-black/25" />
         <Drawer.Content className={sheetClass(side, "fixed inset-x-0 bottom-0 mx-auto max-h-[85dvh] max-w-[520px] rounded-t-3xl px-5 pb-[max(env(safe-area-inset-bottom),20px)] pt-4 outline-none", "sheet z-50 flex flex-col")}>
 <SidePanelClose />
-          <Drawer.Title className="pb-1 text-xl font-bold">Importar clientes</Drawer.Title>
+          {guide ? (
+            <div className="flex items-center gap-1.5 pb-1">
+              <button
+                type="button"
+                onClick={() => setView("options")}
+                aria-label="Voltar para as opções"
+                className="-ml-3 grid size-11 place-content-center rounded-full text-primary-text"
+              >
+                <Icon name="arrowLeft" size={22} />
+              </button>
+              <Drawer.Title className="text-xl font-bold">Contatos do iPhone</Drawer.Title>
+            </div>
+          ) : (
+            <Drawer.Title className="pb-1 text-xl font-bold">Importar clientes</Drawer.Title>
+          )}
           <Drawer.Description className="pb-4 text-sm font-semibold text-muted">
-            {list ? "Escolha quem entra na sua lista." : "Traga seus contatos sem digitar um por um."}
+            {guide
+              ? "Seus contatos ficam no iPhone. Em 6 passos você traz para cá."
+              : list
+                ? "Escolha quem entra na sua lista."
+                : "Traga seus contatos sem digitar um por um."}
           </Drawer.Description>
+          <input
+            ref={fileRef}
+            type="file"
+            accept=".vcf,.csv,text/vcard,text/csv"
+            className="hidden"
+            aria-label="Arquivo de contatos"
+            onChange={(e) => {
+              const f = e.target.files?.[0];
+              e.target.value = "";
+              if (f) fromFile(f);
+            }}
+          />
 
-          {!list ? (
+          {guide ? (
+            <div className="-mx-1 grid min-h-0 gap-3 overflow-y-auto px-1" aria-busy={pending}>
+              <StepGuide steps={IPHONE_CONTACTS_STEPS} label="Como trazer os contatos do iPhone" />
+              <div className="grid gap-1">
+                <PrimaryButton onClick={() => fileRef.current?.click()} busy={pending}>
+                  {pending ? null : <Icon name="download" size={22} />}
+                  {pending ? "Lendo o arquivo…" : "Escolher o arquivo"}
+                </PrimaryButton>
+                <a
+                  href="https://www.icloud.com/contacts/"
+                  target="_blank"
+                  rel="noopener noreferrer"
+                  className="grid min-h-11 place-content-center rounded-full px-4 text-center text-sm font-bold text-primary-text"
+                >
+                  Sem o iPhone à mão? Use o icloud.com
+                </a>
+              </div>
+            </div>
+          ) : deniedCard ? (
+            <div className="grid min-h-0 gap-3 overflow-y-auto" aria-busy={pending}>
+              <p role="alert" className="rounded-2xl bg-wait-bg px-4 py-3 text-sm font-semibold text-wait">
+                <b>Sem acesso aos contatos.</b> O iPhone só libera se você permitir.
+              </p>
+              <StepGuide steps={ALLOW_CONTACTS_STEPS} label="Como liberar os contatos" />
+              <PrimaryButton onClick={fromDevice} busy={pending}>
+                {pending ? null : <Icon name="refresh" size={22} />}
+                {pending ? "Lendo a agenda…" : "Tentar de novo"}
+              </PrimaryButton>
+            </div>
+          ) : !list ? (
             <div className="grid gap-2" aria-busy={pending}>
               {device && (
                 <button type="button" className={btn} onClick={fromDevice} disabled={pending}>
@@ -141,18 +264,7 @@ export function ImportSheet() {
                 De um arquivo (.vcf ou .csv)
                 <span className="block text-sm font-semibold text-muted">Exportado do celular ou de planilha</span>
               </button>
-              <input
-                ref={fileRef}
-                type="file"
-                accept=".vcf,.csv,text/vcard,text/csv"
-                className="hidden"
-                aria-label="Arquivo de contatos"
-                onChange={(e) => {
-                  const f = e.target.files?.[0];
-                  e.target.value = "";
-                  if (f) fromFile(f);
-                }}
-              />
+              {help === "ios-web" && <IphoneGuideLink onClick={openGuide} />}
             </div>
           ) : list.length === 0 ? (
             <div className="grid gap-3">
@@ -166,9 +278,15 @@ export function ImportSheet() {
                   exporte em icloud.com (Contatos → Exportar vCard) e use “De um arquivo”.
                 </p>
               )}
+              {source === "file" && help === "ios-web" && (
+                <p className="rounded-[20px] bg-soft px-4 py-3 text-sm font-semibold text-primary-text">
+                  Confira se exportou <b>Todos os Contatos</b> e se os números têm DDD.
+                </p>
+              )}
               <button type="button" className={btn} onClick={reset}>
                 Voltar
               </button>
+              {help === "ios-web" && <IphoneGuideLink onClick={openGuide} />}
             </div>
           ) : (
             <>

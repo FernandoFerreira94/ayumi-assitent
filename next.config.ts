@@ -55,6 +55,9 @@ const nextConfig: NextConfig = {
     ];
   },
   env: { NEXT_PUBLIC_BUILD_ID: BUILD_ID },
+  // Padrão é 1 MB por Server Action: um .vcf de 1-2 MB (contatos com foto) quebrava antes de chegar no
+  // previewFromFile. 3 MB cobre o arquivo de 2 MB (MAX_FILE_BYTES) + o envelope do multipart.
+  experimental: { serverActions: { bodySizeLimit: "3mb" } },
   cacheComponents: true,
   partialPrefetching: true,
   turbopack: {

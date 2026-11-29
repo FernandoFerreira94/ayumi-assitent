@@ -13,6 +13,7 @@ export const importInput = z
   .min(1)
   .max(MAX_CANDIDATES);
 
+/** Teto do .vcf/.csv (o texto de FILE_TOO_LARGE diz "2 MB"). O bodySizeLimit das Server Actions no next.config cobre isso. */
 export const MAX_FILE_BYTES = 2 * 1024 * 1024;
 
 /** Linhas cruas da agenda do celular (app da loja); o servidor normaliza como no arquivo. */

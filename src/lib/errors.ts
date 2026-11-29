@@ -10,6 +10,7 @@ export const ERROR_MESSAGES = {
   NAME_TAKEN: "Já existe um com esse nome aqui. Escolha outro.",
   CATEGORY_NOT_EMPTY: "Mova ou exclua os serviços antes de excluir a categoria.",
   IMAGE_TOO_LARGE: "A imagem é grande demais. Tente uma foto menor.",
+  FILE_TOO_LARGE: "O arquivo passou de 2 MB. Contatos com foto pesam mais.",
   NOT_ALLOWED: "Esta conta não tem acesso.",
   VALIDATION: "Confira os campos destacados.",
   NO_SHOW_TOO_EARLY: "Só dá para marcar falta depois do horário do atendimento.",
