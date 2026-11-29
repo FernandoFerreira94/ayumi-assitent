@@ -52,7 +52,7 @@ describe("Evolution (WhatsApp)", () => {
 });
 
 import { evolutionAdmin, WhatsAppAdminError } from "@/features/messaging/evolution-admin";
-import { instanceName, startPairing } from "@/features/whatsapp/core";
+import { instanceName, renewPairing } from "@/features/whatsapp/core";
 
 describe("Evolution admin", () => {
   const json = (status: number, body?: unknown) => ({ ok: status < 300, status, json: async () => body }) as Response;
@@ -104,15 +104,15 @@ describe("Evolution admin", () => {
     const admin = {
       create: vi.fn(),
       pair: vi.fn().mockResolvedValue({ pairingCode: "XXXX1111" }),
-      state: vi.fn(),
+      state: vi.fn().mockResolvedValue("none"),
       logout: vi.fn(),
       remove: vi.fn(),
       number: vi.fn(),
       setWebhook: vi.fn(),
     };
-    expect(await startPairing(admin, id, "123")).toEqual({ ok: false, reason: "phone" });
+    expect(await renewPairing(admin, id, "123")).toEqual({ ok: false, reason: "phone" });
     expect(admin.create).not.toHaveBeenCalled();
-    expect(await startPairing(admin, id, "(11) 98765-4321")).toEqual({
+    expect(await renewPairing(admin, id, "(11) 98765-4321")).toEqual({
       ok: true,
       instance: "studio-123e4567e89b12d3",
       pairingCode: "XXXX1111",
