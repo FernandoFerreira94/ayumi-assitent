@@ -2,6 +2,7 @@ import { expect, test } from "@playwright/test";
 import { randomUUID } from "node:crypto";
 import { hashPassword } from "better-auth/crypto";
 import postgres from "postgres";
+import { perfilCompleto } from "./perfil-salao";
 
 test("sem sessão, a agenda manda para o login", async ({ page }) => {
   await page.goto("/agenda");
@@ -51,7 +52,9 @@ test.describe("login por e-mail e senha", () => {
     await sql`insert into "user" (id, name, email, "emailVerified") values (${uid}, 'Yumi', ${email}, true)`;
     await sql`insert into account (id, "accountId", "providerId", "userId", password)
       values (${randomUUID()}, ${uid}, 'credential', ${uid}, ${await hashPassword("senha-segura-123")})`;
-    const [{ id: tid }] = await sql`insert into tenants (name) values ('Estúdio Senha') returning id`;
+    const p = perfilCompleto("Yumi");
+    const [{ id: tid }] = await sql`insert into tenants (name, owner_name, business_phone, segments)
+      values ('Estúdio Senha', ${p.ownerName}, ${p.businessPhone}, ${p.segments}) returning id`;
     await sql`insert into memberships (user_id, tenant_id, tour_done_at) values (${uid}, ${tid}, now())`;
     await sql.end();
   });
@@ -85,7 +88,9 @@ test.describe("sair e entrar de novo", () => {
     await sql`insert into "user" (id, name, email, "emailVerified") values (${uid}, 'Yumi', ${email}, true)`;
     await sql`insert into account (id, "accountId", "providerId", "userId", password)
       values (${randomUUID()}, ${uid}, 'credential', ${uid}, ${await hashPassword("senha-segura-123")})`;
-    const [{ id: tid }] = await sql`insert into tenants (name) values ('Estúdio Sair') returning id`;
+    const p = perfilCompleto("Yumi");
+    const [{ id: tid }] = await sql`insert into tenants (name, owner_name, business_phone, segments)
+      values ('Estúdio Sair', ${p.ownerName}, ${p.businessPhone}, ${p.segments}) returning id`;
     await sql`insert into memberships (user_id, tenant_id, tour_done_at) values (${uid}, ${tid}, now())`;
     await sql.end();
   });
@@ -136,7 +141,9 @@ test.describe("esqueci a senha", () => {
     const db = postgres(process.env.DATABASE_URL!, { max: 1 });
     const uid = randomUUID();
     await db`insert into "user" (id, name, email, "emailVerified") values (${uid}, 'Yumi', ${email}, true)`;
-    const [{ id: tid }] = await db`insert into tenants (name) values ('Estúdio Esqueci') returning id`;
+    const p = perfilCompleto("Yumi");
+    const [{ id: tid }] = await db`insert into tenants (name, owner_name, business_phone, segments)
+      values ('Estúdio Esqueci', ${p.ownerName}, ${p.businessPhone}, ${p.segments}) returning id`;
     await db`insert into memberships (user_id, tenant_id, tour_done_at) values (${uid}, ${tid}, now())`;
     await db.end();
 
