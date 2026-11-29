@@ -19,6 +19,7 @@ import { totalWithSession } from "@/features/wallet/session-use";
 import { pickPromotion } from "@/features/wallet/promotions";
 import { toInstant, todayStr } from "@/lib/dates";
 import { fail, ok, type ActionResult } from "@/lib/errors";
+import { isDuration } from "./duration";
 import { canMarkNoShow } from "./no-show";
 import type { PaymentInput } from "./payment";
 import { applyDiscount, type Discount } from "./pricing";
@@ -47,6 +48,8 @@ export type BookingInput = {
   /** Forma antiga (um serviço só). */
   serviceId?: string;
   discount?: Discount | null;
+  /** Duração ajustada para este atendimento (min); sem ela, a soma do catálogo. Não muda o valor. */
+  durationMin?: number | null;
   /** Observação livre, ex.: motivo do desconto. */
   notes?: string | null;
   /** Já pagou ao agendar (tudo ou só o sinal, `amountCents`); a forma é opcional. */
@@ -113,7 +116,8 @@ export async function insertAppointment(
   // pausado ou excluído não entra em agendamento novo
   if (!list) return fail("VALIDATION", "serviceIds");
   if (!cli) return fail("VALIDATION", "clientId");
-  const durationMin = list.reduce((m, x) => m + x.durationMin, 0);
+  if (input.durationMin != null && !isDuration(input.durationMin)) return fail("VALIDATION", "durationMin");
+  const durationMin = input.durationMin ?? list.reduce((m, x) => m + x.durationMin, 0);
   // Um intervalo só, no fim: o maior entre os serviços escolhidos
   const bufferMin = Math.max(...list.map((x) => x.bufferMin));
   const startsAt = toInstant(input.date, input.time);

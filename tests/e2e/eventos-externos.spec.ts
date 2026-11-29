@@ -40,7 +40,7 @@ test("evento do iPhone aparece cinza, mostra a origem e vira agendamento", async
   // Tudo veio preenchido: abre direto no resumo
   await expect(form.getByRole("heading", { name: "Tudo certo?" })).toBeVisible();
   await expect(form.getByRole("button", { name: /^Cliente: Maria Souza/ })).toBeVisible();
-  await expect(form.getByRole("button", { name: /^Quando: .* às 14:00/ })).toBeVisible();
+  await expect(form.getByRole("button", { name: /^Quando: .* 14:00–/ })).toBeVisible();
   await expect(form.getByText("Corte", { exact: true })).toBeVisible();
   await form.getByRole("button", { name: "Agendar", exact: true }).click();
   await expect(page.getByRole("heading", { name: "Agendado, sem lembrete" })).toBeVisible();
