@@ -7,7 +7,7 @@ import { tenants } from "@/db/schema";
 import { adminFromEnv, WhatsAppAdminError, type WaState } from "@/features/messaging/evolution-admin";
 import { fail, ok, type ActionResult } from "@/lib/errors";
 import { requireTenant } from "@/lib/tenant";
-import { currentState, startPairing } from "./core";
+import { currentState, renewOnce, renewPairing } from "./core";
 import { ensureWebhook } from "./webhook";
 
 /** Registra o motivo técnico (sem segredos) para o erro genérico mostrado à usuária ser diagnosticável. */
@@ -38,22 +38,51 @@ export async function whatsappStatus(): Promise<ActionResult<{ state: WaState }>
   }
 }
 
-export async function startWhatsappPairing(
+/** Código de pareamento (8 letras/números): só para comparar com o novo; nada disso vai para a Evolution. */
+const CODE_RE = /^[A-Z0-9-]{4,16}$/i;
+
+type PairingData = { pairingCode: string; qr: string | null; connected?: boolean };
+
+/**
+ * Código de pareamento sempre novo (o timer da tela conta a partir de quando ele chega). Se a instância
+ * ainda estava em "connecting" de uma tentativa anterior, a Evolution devolveria o código guardado, que
+ * pode estar perto de vencer ou ser de outro número: por isso também passa pelo logout antes.
+ */
+async function freshCode(
+  action: string,
   phone: string,
-): Promise<ActionResult<{ pairingCode: string; qr: string | null }>> {
+  previousCode?: string | null,
+): Promise<ActionResult<PairingData>> {
   const { tenantId } = await requireTenant();
   const admin = adminFromEnv();
   if (!admin) return fail("WHATSAPP_UNAVAILABLE");
+  const previous = typeof previousCode === "string" && CODE_RE.test(previousCode) ? previousCode : null;
   try {
-    const r = await startPairing(admin, tenantId, String(phone ?? ""));
-    if (!r.ok) return fail("VALIDATION", "phone");
+    const r = await renewOnce(tenantId, () => renewPairing(admin, tenantId, String(phone ?? ""), { previous }));
+    if (!r.ok) {
+      // Conectou enquanto a dona pedia o código: não derruba a conexão, só avisa a tela
+      if (r.reason === "open") return ok({ pairingCode: "", qr: null, connected: true });
+      return fail("VALIDATION", "phone");
+    }
     await getDb().update(tenants).set({ whatsappInstance: r.instance }).where(eq(tenants.id, tenantId));
     await ensureWebhook(admin, r.instance);
     return ok({ pairingCode: r.pairingCode, qr: r.qr });
   } catch (e) {
-    logWaError("pairing", e);
+    logWaError(action, e);
     return fail(e instanceof WhatsAppAdminError ? "WHATSAPP_UNAVAILABLE" : "UNKNOWN");
   }
+}
+
+export async function startWhatsappPairing(phone: string): Promise<ActionResult<PairingData>> {
+  return freshCode("pairing", phone);
+}
+
+/** "Gerar novo código": encerra a sessão de pareamento da instância do estúdio e pede outro código. */
+export async function renewWhatsappPairing(
+  phone: string,
+  previousCode?: string | null,
+): Promise<ActionResult<PairingData>> {
+  return freshCode("renew", phone, previousCode);
 }
 
 export async function disconnectWhatsapp(): Promise<ActionResult> {
