@@ -44,3 +44,22 @@ test("Mensagens: salvar volta para a lista de Ajustes", async ({ page }) => {
   await page.getByRole("button", { name: "Salvar mensagens" }).click();
   await expect(page).toHaveURL(/\/ajustes$/);
 });
+
+test.describe("prévia das mensagens com endereço", () => {
+  // O link do mapa é uma URL longa sem espaço; no celular ela estourava a largura da tela
+  test.use({
+    studioAddress: "Rua das Flores, 123, Sala 4, Jardim Primavera, São José dos Campos - SP, 12200-000",
+    viewport: { width: 375, height: 812 },
+  });
+
+  test("a prévia com o link do mapa não estoura a largura no celular", async ({ page }) => {
+    await page.goto("/ajustes/mensagens");
+    await expect(page.getByRole("heading", { name: "Mensagens no WhatsApp" })).toBeVisible();
+    await expect(page.getByText(/google\.com\/maps/)).toBeVisible();
+    const { scrollWidth, clientWidth } = await page.evaluate(() => ({
+      scrollWidth: document.documentElement.scrollWidth,
+      clientWidth: document.documentElement.clientWidth,
+    }));
+    expect(scrollWidth, `estouro horizontal: ${scrollWidth}px > ${clientWidth}px`).toBeLessThanOrEqual(clientWidth);
+  });
+});

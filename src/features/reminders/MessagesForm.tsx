@@ -89,7 +89,7 @@ export function MessagesForm({
   const salon: SalonMessageOpts = { name: salonName, fullName, address };
 
   return (
-    <form action={action} className="glass grid gap-5 rounded-[1.75rem] px-5 py-4">
+    <form action={action} className="glass grid min-w-0 gap-5 rounded-[1.75rem] px-5 py-4">
       <div className="grid gap-1">
         <TileTitle as="h2" icon="chat" tint="green">
           Mensagens no WhatsApp
@@ -364,7 +364,7 @@ function TemplateField({
   }
 
   return (
-    <div className="grid gap-2">
+    <div className="grid min-w-0 gap-2">
       <label className="grid gap-1 text-sm font-bold">
         {label}
         <textarea
@@ -402,7 +402,7 @@ function TemplateField({
       <div className="grid gap-1">
         <p className="text-xs font-bold uppercase tracking-wide text-muted">{previewLabel}</p>
         <p
-          className="whitespace-pre-wrap rounded-2xl rounded-tr-sm bg-chat-out px-4 py-3 text-sm font-semibold leading-5"
+          className="min-w-0 whitespace-pre-wrap break-words rounded-2xl rounded-tr-sm bg-chat-out px-4 py-3 text-sm font-semibold leading-5"
           aria-live="polite"
         >
           {preview(template)}
@@ -410,7 +410,7 @@ function TemplateField({
         {extraPreview ? (
           <>
             <p className="pt-1 text-xs font-bold uppercase tracking-wide text-muted">{extraPreview.label}</p>
-            <p className="whitespace-pre-wrap rounded-2xl rounded-tr-sm bg-chat-out px-4 py-3 text-sm font-semibold leading-5">
+            <p className="min-w-0 whitespace-pre-wrap break-words rounded-2xl rounded-tr-sm bg-chat-out px-4 py-3 text-sm font-semibold leading-5">
               {extraPreview.render(template)}
             </p>
           </>
