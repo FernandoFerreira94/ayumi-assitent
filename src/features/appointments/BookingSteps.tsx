@@ -506,7 +506,7 @@ export function BookingSteps(p: BookingStepsProps) {
             <button
               type="submit"
               disabled={p.working || !clientId || !picked.length || !time || !!conflictHit}
-              className="btn-tint flex min-h-13 w-full items-center justify-center rounded-full px-5 font-bold"
+              className="btn-tint flex min-h-13 w-full items-center justify-center rounded-full px-5 font-bold disabled:opacity-50"
             >
               Agendar
             </button>
