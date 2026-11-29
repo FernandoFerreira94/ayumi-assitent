@@ -1,36 +1,49 @@
 import { asc, eq, isNull } from "drizzle-orm";
 import { withTenant } from "@/db/client";
-import { appointments, clients, expenses, services } from "@/db/schema";
-import { serviceLabel } from "@/features/appointments/core";
+import { appointments, clients, expenses, services, tenants } from "@/db/schema";
+import { receivedCents, serviceLabel } from "@/features/appointments/core";
 import { toCsv } from "./export-csv";
+import { buildDespesasDemonstrativo } from "./export-demonstrativo";
 
 export type ExportFiles = { clientes: string; agendamentos: string; despesas: string };
 
 /** Três planilhas CSV só com os dados deste estúdio (LGPD, portabilidade). */
-export async function exportTenantData(tenantId: string): Promise<ExportFiles> {
-  const data = await withTenant(tenantId, async (tx) => ({
-    cli: await tx
-      .select({ nome: clients.name, telefone: clients.phoneE164, email: clients.email, observacoes: clients.notes })
-      .from(clients)
-      .where(isNull(clients.anonymizedAt))
-      .orderBy(asc(clients.name)),
-    ag: await tx
+export async function exportTenantData(tenantId: string, now = new Date()): Promise<ExportFiles> {
+  const data = await withTenant(tenantId, async (tx) => {
+    const [salon] = await tx
       .select({
-        inicio: appointments.startsAt,
-        cliente: clients.name,
-        servicos: serviceLabel,
-        valorCentavos: appointments.priceCents,
-        status: appointments.status,
+        name: tenants.name,
+        ownerName: tenants.ownerName,
+        businessPhone: tenants.businessPhone,
+        segments: tenants.segments,
       })
-      .from(appointments)
-      .innerJoin(clients, eq(clients.id, appointments.clientId))
-      .innerJoin(services, eq(services.id, appointments.serviceId))
-      .orderBy(asc(appointments.startsAt)),
-    desp: await tx
-      .select({ data: expenses.spentOn, valorCentavos: expenses.amountCents, categoria: expenses.category, nota: expenses.note })
-      .from(expenses)
-      .orderBy(asc(expenses.spentOn)),
-  }));
+      .from(tenants)
+      .where(eq(tenants.id, tenantId));
+    return {
+      salon,
+      cli: await tx
+        .select({ nome: clients.name, telefone: clients.phoneE164, email: clients.email, observacoes: clients.notes })
+        .from(clients)
+        .where(isNull(clients.anonymizedAt))
+        .orderBy(asc(clients.name)),
+      ag: await tx
+        .select({
+          inicio: appointments.startsAt,
+          cliente: clients.name,
+          servicos: serviceLabel,
+          valorCentavos: appointments.priceCents,
+          status: appointments.status,
+        })
+        .from(appointments)
+        .innerJoin(clients, eq(clients.id, appointments.clientId))
+        .innerJoin(services, eq(services.id, appointments.serviceId))
+        .orderBy(asc(appointments.startsAt)),
+      desp: await tx
+        .select({ data: expenses.spentOn, valorCentavos: expenses.amountCents, categoria: expenses.category, nota: expenses.note })
+        .from(expenses)
+        .orderBy(asc(expenses.spentOn)),
+    };
+  });
   const reais = (c: number) => (c / 100).toFixed(2).replace(".", ",");
   return {
     clientes: toCsv(data.cli, ["nome", "telefone", "email", "observacoes"]),
@@ -44,9 +57,20 @@ export async function exportTenantData(tenantId: string): Promise<ExportFiles> {
       })),
       ["inicio", "cliente", "servicos", "valor", "status"],
     ),
-    despesas: toCsv(
-      data.desp.map((d) => ({ data: String(d.data), valor: reais(d.valorCentavos), categoria: d.categoria, nota: d.nota })),
-      ["data", "valor", "categoria", "nota"],
-    ),
+    despesas: buildDespesasDemonstrativo({
+      studio: data.salon?.name ?? "",
+      ownerName: data.salon?.ownerName ?? null,
+      businessPhone: data.salon?.businessPhone ?? null,
+      segments: data.salon?.segments ?? [],
+      now,
+      doneStartsAt: data.ag.filter((a) => a.status === "done").map((a) => a.inicio),
+      expenses: data.desp.map((d) => ({
+        spentOn: d.data,
+        amountCents: d.valorCentavos,
+        category: d.categoria,
+        note: d.nota,
+      })),
+      receitaCents: receivedCents(data.ag.map((a) => ({ priceCents: a.valorCentavos, status: a.status }))),
+    }),
   };
 }
