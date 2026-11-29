@@ -3,6 +3,7 @@ import { createHmac, randomUUID } from "node:crypto";
 import type { BrowserContext } from "@playwright/test";
 import postgres from "postgres";
 import { expect, test } from "./fixtures";
+import { perfilCompleto } from "./perfil-salao";
 
 // O servidor de teste sobe com ADMIN_USER_IDS=e2e-admin (playwright.config.ts).
 const ADMIN = "e2e-admin";
@@ -142,7 +143,9 @@ test("suporte: o salão escreve, o dono responde e o salão vê a resposta no Pa
   await sql`insert into "user" (id, name, email, "emailVerified") values (${uid}, 'Ana', ${uid + "@e2e.test"}, true)`;
   await sql`insert into session (id, "expiresAt", token, "userId") values (${randomUUID()}, now() + interval '1 day', ${token}, ${uid})`;
   const salonName = `Salão Suporte ${uid.slice(0, 6)}`;
-  const [{ id: tid }] = await sql`insert into tenants (name) values (${salonName}) returning id`;
+  const p = perfilCompleto("Ana");
+  const [{ id: tid }] = await sql`insert into tenants (name, owner_name, business_phone, segments)
+    values (${salonName}, ${p.ownerName}, ${p.businessPhone}, ${p.segments}) returning id`;
   await sql`insert into memberships (user_id, tenant_id, tour_done_at) values (${uid}, ${tid}, now())`;
   await sql.end();
   const sig = createHmac("sha256", process.env.BETTER_AUTH_SECRET!).update(token).digest("base64");
