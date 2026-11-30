@@ -13,6 +13,7 @@ import { sessionUseText, type SessionUse } from "@/features/wallet/session-use";
 import type { ActionResult } from "@/lib/errors";
 import { updateStatus } from "./actions";
 import { EditAppointmentSheet } from "./EditAppointmentSheet";
+import { EditDetailsSheet } from "./EditDetailsSheet";
 import { canMarkNoShow, noShowHint } from "./no-show";
 import type { PaymentView } from "./payment";
 import { PaymentSheet } from "./PaymentSheet";
@@ -254,6 +255,7 @@ export function AppointmentCard({ id, time, date, start: startHHMM, minutes, cli
               <ChatGlyph />
               Mensagem no WhatsApp
             </ChatSheet>
+            <EditDetailsSheet id={id} clientName={clientName} start={startHHMM} nested={inSheet} triggerClassName={`${btn} btn-glass`} />
             <button
               type="button"
               aria-expanded={more}
@@ -316,6 +318,10 @@ export function AppointmentCard({ id, time, date, start: startHHMM, minutes, cli
               <ChatGlyph />
               Mensagem no WhatsApp
             </ChatSheet>
+            {/* Concluído: dá para ajustar observação e duração (o valor já entrou no caixa) */}
+            {status === "done" ? (
+              <EditDetailsSheet id={id} clientName={clientName} start={startHHMM} nested={inSheet} triggerClassName={`${btn} btn-glass`} />
+            ) : null}
             {/* Concluído (pelo sistema ou sem querer) ainda pode virar falta, cancelamento ou outro horário */}
             {status === "done" ? (
               <button

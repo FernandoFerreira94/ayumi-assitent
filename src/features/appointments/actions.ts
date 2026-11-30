@@ -9,7 +9,7 @@ import { fail, ok, type ActionResult } from "@/lib/errors";
 import { requireTenant } from "@/lib/tenant";
 import { getWalletSettings } from "@/features/wallet/core";
 import { syncAppointmentSafe } from "@/features/google/server";
-import { sendBookingMessage } from "@/features/messaging/booking-send";
+import { sendBookingMessage, type BookingMessageResult } from "@/features/messaging/booking-send";
 import { sendRescheduleNotice } from "@/features/messaging/reschedule-send";
 import type { RescheduleNoticeResult } from "@/features/messaging/reschedule-result";
 import { messagingForInstance } from "@/features/messaging/evolution";
@@ -26,7 +26,9 @@ import {
   afterPaymentChange,
   depositPending,
   editAppointment,
+  editDetails,
   insertAppointment,
+  loadDetails,
   listDay,
   moveAppointment,
   setPayment,
@@ -386,6 +388,75 @@ export async function editAppointmentAction(input: {
     const sync = await syncAppointmentSafe(tenantId, id);
     const notice = res.data.moved && notify !== false ? await notifyReschedule(tenantId, id) : null;
     return ok({ sync, notice });
+  } catch {
+    return fail("UNKNOWN");
+  }
+}
+
+/** Dados da folha "Editar" (duração, desconto, valor adicional, observação). */
+export async function loadAppointmentDetails(
+  id: string,
+): Promise<ActionResult<NonNullable<Awaited<ReturnType<typeof loadDetails>>>>> {
+  const { tenantId } = await requireTenant();
+  if (!z.string().uuid().safeParse(id).success) return fail("VALIDATION");
+  try {
+    const d = await withTenant(tenantId, (tx) => loadDetails(tx, id));
+    return d ? ok(d) : fail("NOT_FOUND");
+  } catch {
+    return fail("UNKNOWN");
+  }
+}
+
+const detailsInput = z.object({
+  id: z.string().uuid(),
+  durationMin: z.number().int().refine(isDuration),
+  discountKind: z.enum(["pct", "brl"]).nullable(),
+  discountRaw: z.string().max(20),
+  extraRaw: z.string().max(20),
+  extraLabel: z.string().max(200),
+  notes: z.string().max(2000),
+  clientId: z.string().uuid().optional(),
+  serviceIds: z.array(z.string().uuid()).min(1).max(5).optional(),
+  /** Mandar o resumo do agendamento atualizado à cliente (padrão: não) */
+  notify: z.boolean().optional(),
+});
+
+/**
+ * "Editar" pelo card: muda cliente, serviços, duração, desconto, valor adicional e observação. Não muda o início
+ * nem manda nada para a cliente (WhatsApp); o Google só é atualizado se o evento mudou (fim, cliente, serviços).
+ */
+export async function editAppointmentDetailsAction(
+  input: z.input<typeof detailsInput>,
+): Promise<ActionResult<{ sync: SyncResult | null; message: BookingMessageResult | null }>> {
+  const { tenantId } = await requireTenant();
+  const p = detailsInput.safeParse(input);
+  if (!p.success) return fail("VALIDATION", String(p.error.issues[0]?.path[0] ?? ""));
+  const discount = parseDiscount(p.data.discountKind, p.data.discountRaw);
+  if (discount === "invalid") return fail("VALIDATION", "discountValue");
+  const extraCents = p.data.extraRaw.trim() ? parseExtraCents(p.data.extraRaw) : null;
+  try {
+    const res = await withTenant(tenantId, (tx) =>
+      editDetails(tx, tenantId, p.data.id, {
+        durationMin: p.data.durationMin,
+        discount,
+        extra: extraCents ? { cents: extraCents, label: p.data.extraLabel.trim().slice(0, 60) || null } : null,
+        notes: p.data.notes.trim().slice(0, 300) || null,
+        clientId: p.data.clientId,
+        serviceIds: p.data.serviceIds,
+      }),
+    );
+    if (!res.ok) return res;
+    revalidatePath("/agenda");
+    revalidatePath("/agendamentos");
+    revalidatePath("/pendencias");
+    revalidatePath("/calendario");
+    revalidatePath("/financeiro");
+    // Google: o evento mostra serviço, cliente e término (valor e observação não aparecem lá)
+    const needsSync = res.data.endsMoved || res.data.clientChanged || res.data.servicesChanged;
+    const sync = needsSync ? await syncAppointmentSafe(tenantId, p.data.id) : null;
+    // Só se a dona ligou o "Avisar": o mesmo texto de agendamento (Ajustes > Mensagens), já com o que mudou
+    const message = p.data.notify ? await sendBookingMessage(tenantId, p.data.id) : null;
+    return ok({ sync, message });
   } catch {
     return fail("UNKNOWN");
   }
