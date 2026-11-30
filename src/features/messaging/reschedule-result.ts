@@ -3,6 +3,7 @@
  * sent = a cliente recebeu; unchanged = o horário é o que ela já conhece (ex.: arrastou e desfez);
  * none = nada pendente (já saiu, outro aparelho mandou, atendimento passou ou foi cancelado);
  * off = aviso desligado em Ajustes; opted_out = a cliente respondeu SAIR; no_whatsapp = estúdio sem WhatsApp;
+ * no_phone = a cliente não tem telefone cadastrado (ex.: marca pelo Instagram);
  * offline = WhatsApp desconectado; invalid_number = número sem WhatsApp; retry = falha temporária, o app tenta de
  * novo em alguns minutos; error = falha inesperada.
  */
@@ -13,6 +14,7 @@ export type RescheduleNoticeResult =
   | "off"
   | "opted_out"
   | "no_whatsapp"
+  | "no_phone"
   | "offline"
   | "invalid_number"
   | "retry"
@@ -43,6 +45,12 @@ export function rescheduleNoticeToast(r: RescheduleNoticeResult | null | undefin
         kind: "info",
         title: "Sem aviso no WhatsApp",
         description: `${name} pediu para não receber mensagens automáticas`,
+      };
+    case "no_phone":
+      return {
+        kind: "info",
+        title: "Sem WhatsApp",
+        description: `${name} não tem telefone cadastrado. Avise do novo horário por onde vocês conversam`,
       };
     default:
       return null;

@@ -82,7 +82,7 @@ export function ChatSheet({
 }: {
   clientId: string;
   clientName: string;
-  /** Já formatado para exibir, ex.: (11) 98765-4321. */
+  /** Já formatado para exibir, ex.: (11) 98765-4321. Vazio = cliente sem telefone (só lê a conversa). */
   phone: string;
   nested?: boolean;
   triggerClassName?: string;
@@ -223,7 +223,7 @@ export function ChatSheet({
             <div className="mt-2 min-w-0">
               <Drawer.Title className="truncate font-bold leading-5">{clientName}</Drawer.Title>
               <Drawer.Description className="text-xs font-semibold text-muted">
-                {phone} · pelo WhatsApp do salão
+                {phone ? `${phone} · pelo WhatsApp do salão` : "Sem WhatsApp cadastrado"}
               </Drawer.Description>
             </div>
           </header>
@@ -300,35 +300,45 @@ export function ChatSheet({
             <div ref={end} />
           </div>
 
-          <form
-            onSubmit={send}
-            className="flex items-end gap-2 px-2 pt-2 pb-[max(env(safe-area-inset-bottom),10px)] [html[data-kb]_&]:pb-2"
-          >
-            <textarea
-              value={text}
-              onChange={(e) => {
-                setText(e.target.value);
-                // Cresce com o texto até umas 5 linhas, como o campo do WhatsApp
-                e.target.style.height = "auto";
-                e.target.style.height = `${Math.min(e.target.scrollHeight, 128)}px`;
-              }}
-              rows={1}
-              maxLength={MAX_MESSAGE}
-              aria-label={`Mensagem para ${clientName}`}
-              placeholder="Mensagem"
-              className="min-h-11 flex-1 resize-none rounded-3xl bg-surface px-4 py-2.5 text-base leading-6 shadow-sm focus:outline-none"
-            />
-            <button
-              type="submit"
-              disabled={!text.trim()}
-              aria-label="Enviar"
-              className="grid size-11 shrink-0 place-content-center rounded-full bg-chat-send text-white shadow-sm transition-transform active:scale-95 disabled:opacity-60"
+          {/* Cliente sem telefone (ex.: marca pelo Instagram): mostra a conversa antiga, mas não deixa escrever */}
+          {!phone ? (
+            <p
+              role="note"
+              className="mx-3 mt-2 mb-[max(env(safe-area-inset-bottom),12px)] rounded-2xl bg-surface px-4 py-3 text-center text-sm font-semibold text-muted shadow-sm"
             >
-              <svg viewBox="0 0 24 24" className="size-5" fill="currentColor" aria-hidden="true">
-                <path d="M3.4 20.4 21 12 3.4 3.6l-.01 6.53L15 12 3.39 13.87z" />
-              </svg>
-            </button>
-          </form>
+              Sem WhatsApp. Adicione o telefone na ficha da cliente para mandar mensagens por aqui.
+            </p>
+          ) : (
+            <form
+              onSubmit={send}
+              className="flex items-end gap-2 px-2 pt-2 pb-[max(env(safe-area-inset-bottom),10px)] [html[data-kb]_&]:pb-2"
+            >
+              <textarea
+                value={text}
+                onChange={(e) => {
+                  setText(e.target.value);
+                  // Cresce com o texto até umas 5 linhas, como o campo do WhatsApp
+                  e.target.style.height = "auto";
+                  e.target.style.height = `${Math.min(e.target.scrollHeight, 128)}px`;
+                }}
+                rows={1}
+                maxLength={MAX_MESSAGE}
+                aria-label={`Mensagem para ${clientName}`}
+                placeholder="Mensagem"
+                className="min-h-11 flex-1 resize-none rounded-3xl bg-surface px-4 py-2.5 text-base leading-6 shadow-sm focus:outline-none"
+              />
+              <button
+                type="submit"
+                disabled={!text.trim()}
+                aria-label="Enviar"
+                className="grid size-11 shrink-0 place-content-center rounded-full bg-chat-send text-white shadow-sm transition-transform active:scale-95 disabled:opacity-60"
+              >
+                <svg viewBox="0 0 24 24" className="size-5" fill="currentColor" aria-hidden="true">
+                  <path d="M3.4 20.4 21 12 3.4 3.6l-.01 6.53L15 12 3.39 13.87z" />
+                </svg>
+              </button>
+            </form>
+          )}
         </Drawer.Content>
       </Drawer.Portal>
     </Root>

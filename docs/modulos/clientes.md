@@ -10,7 +10,7 @@
 - Tela: `app/(app)/clientes`.
 
 ## Dados
-- `clients` (nome, telefone E.164 único por estúdio, e-mail opcional). E-mail recebe o convite do Google Agenda.
+- `clients` (nome, telefone E.164 **opcional** e único por estúdio, `instagram` opcional, e-mail opcional). E-mail recebe o convite do Google Agenda.
 
 ## Ligações
 - **Usa:** appointments (resumo/histórico), messaging (conversa no cartão), google (token para contatos).
@@ -66,3 +66,11 @@
 - Confirmação em folha: `actions.previewDeleteClients` → `core.bulkDeletePreview` (quantas saem de vez, quantas têm histórico e viram "Cliente removida", quantas têm horário marcado; o horário fica na agenda, sem lembrete). Exclusão: `actions.deleteClients` → `core.deleteClientRows`, cada cliente num savepoint com a mesma regra de `deleteClientRow`; devolve `{removed, anonymized, failed}`. Até `BULK_DELETE_MAX` = 200 por chamada (`clients/schema.ts`); a tela manda em partes.
 - **Sem limite de 200:** `searchClients` traz todas (lista, filtros e seletores do agendar). As seções por letra usam `content-visibility: auto` para não desenhar o que está fora da tela.
 - Testes: `tests/db/clients-delete.test.ts` (lote + outro salão), `tests/e2e/clientes.spec.ts`.
+
+## Cliente sem telefone e Instagram (30/11)
+
+- Migration `0070_client_optional_phone.sql`: `phone_e164` aceita null (o único por estúdio continua; nulls não colidem) e coluna `instagram` (o @ sem arroba). `clients/schema.ts`: telefone vazio = sem telefone; `normalizeInstagram` aceita "@maria", "maria" ou o link do perfil.
+- Telas: `ContactFields.tsx` (`PhoneField` "WhatsApp (opcional)" com dica, `InstagramField` com @ desenhado) na Nova cliente e no Editar. Lista mostra telefone, senão `@insta`, senão "Sem WhatsApp" (`contactHint`); ficha mostra `ContactLine` (telefone ou "Sem WhatsApp" · @ com link · e-mail). Busca acha pelo @. Para exibir telefone guardado use `lib/phone.phoneLabel` (null/`anon:` = "").
+- Sem telefone nada tenta sair: lembrete e 2º aviso não reservam o horário (`phone_e164 is null` junto do SAIR em `reminders/core` e `nudge`), mensagem do agendamento/cancelamento/sinal = pulada, remarcação devolve `no_phone` (toast "Sem WhatsApp"), mensagem manual = `NO_PHONE`. `ChatSheet` com `phone=""` mostra a conversa antiga e troca o campo por um aviso. Agendar: seletor mostra "Sem WhatsApp", resumo troca a prévia por aviso e "Pedir à cliente" diz para combinar o Pix por fora; card/edição escondem "Avisar a cliente no WhatsApp".
+- Importação (vCard/CSV/Google/agenda) continua exigindo telefone: é a chave de duplicidade.
+- Testes: `tests/unit/clients-schema.test.ts`, `tests/db/client-no-phone.test.ts`, `tests/e2e/clientes.spec.ts`.

@@ -30,6 +30,7 @@ export async function sendClientMessage(clientId: string, text: string): Promise
       return { cli: c, limited: c ? await overDailyLimit(tx) : false };
     });
     if (!cli) return fail("NOT_ALLOWED");
+    if (!cli.phone) return fail("NO_PHONE");
     if (limited) return fail("RATE_LIMITED");
     const [t] = await getDb().select({ i: tenants.whatsappInstance }).from(tenants).where(eq(tenants.id, tenantId));
     // Só pelo WhatsApp do próprio estúdio (sem instância, sendDirect devolve WHATSAPP_OFFLINE)
@@ -75,7 +76,7 @@ export async function loadChatClient(clientId: string): Promise<ActionResult<{ n
       tx.select({ name: clients.name, phone: clients.phoneE164 }).from(clients).where(eq(clients.id, id.data)),
     );
     if (!cli) return fail("NOT_ALLOWED");
-    return ok({ name: cli.name, phone: maskPhone(cli.phone) });
+    return ok({ name: cli.name, phone: cli.phone ? maskPhone(cli.phone) : "" });
   } catch {
     return fail("UNKNOWN");
   }

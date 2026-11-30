@@ -16,7 +16,7 @@ import { freeSlots, weekdayOf } from "@/features/hours/slots";
 import { daysBetween } from "@/features/returns/rules";
 import { listBookable } from "@/features/services/core";
 import { addDays, dayRange, formatShortDate, todayStr } from "@/lib/dates";
-import { maskPhone } from "@/lib/phone";
+import { phoneLabel } from "@/lib/phone";
 import { confirmations, deltaPct, pickNext, sameDayPrevMonth } from "./rules";
 
 const sum = (rows: { priceCents: number; status: Parameters<typeof receivedCents>[0][number]["status"] }[]) => ({
@@ -74,7 +74,7 @@ export const loadDashboard = cache(async (tenantId: string, date: string) => {
         appointmentId: r.id,
         clientId: r.clientId,
         clientName: r.clientName,
-        phone: maskPhone(r.clientPhone.replace(/^\+55/, "")),
+        phone: phoneLabel(r.clientPhone),
         serviceId: r.serviceId,
         serviceName: r.serviceName,
         serviceColor: r.serviceColor,
@@ -131,7 +131,7 @@ export const loadDashboard = cache(async (tenantId: string, date: string) => {
         appointmentId: r.appointmentId,
         clientId: r.clientId,
         name: r.name,
-        phone: maskPhone(r.phoneE164.replace(/^\+55/, "")),
+        phone: phoneLabel(r.phoneE164),
         service: r.service,
         dayLabel: formatShortDate(r.due!),
         lateDays: daysBetween(r.due!, today),

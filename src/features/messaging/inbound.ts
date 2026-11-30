@@ -193,7 +193,8 @@ export async function handleInbound(msg: InboundText, deps: InboundDeps): Promis
       .from(clients)
       .where(inArray(clients.phoneE164, phoneCandidates(msg.phoneDigits)))
       .limit(1);
-    const cli = found[0];
+    // Achada pelo telefone: aqui ele nunca é null (cliente sem telefone não manda nem recebe WhatsApp)
+    const cli = found[0] as { id: string; name: string; phone: string } | undefined;
     // Número que não é cliente: não guarda nada (é conversa particular da dona)
     if (!cli) return { kind: "skip", reason: "client" } as const;
 

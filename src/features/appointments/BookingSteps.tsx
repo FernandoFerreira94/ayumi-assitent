@@ -28,7 +28,7 @@ import { bookingConflict, bookingExtras, bookingSlots, type BookingExtras } from
 import { daySpan, OUTSIDE_HOURS, outsideHours, pauseOverlap, pauseWarning } from "./agenda-grid";
 import { PauseConfirm } from "./PauseConfirm";
 import { hhmm } from "./timeline";
-import type { ServiceOption } from "./options";
+import type { ClientOption, ServiceOption } from "./options";
 import { METHOD_LABEL, PAYMENT_METHODS, type PaymentMethod } from "./payment";
 import { centsToField, fieldToCents } from "./PaymentFields";
 import { applyDiscount, parseDiscount, parseExtraCents, type DiscountKind } from "./pricing";
@@ -69,7 +69,7 @@ type Pay = { choice: "none" | "request" | "deposit" | "full"; amount: string; me
 
 export type BookingStepsProps = {
   formDomId: string;
-  clients: PickerOption[];
+  clients: ClientOption[];
   services: ServiceOption[];
   date: string;
   time?: string;
@@ -255,7 +255,8 @@ export function BookingSteps(p: BookingStepsProps) {
     pay.choice === "full" ? "1" : pay.choice === "request" ? "request" : pay.choice === "deposit" ? "deposit" : "";
   // Prévia do WhatsApp: mesma função que monta a mensagem de verdade
   const preview = (() => {
-    if (!client || !picked.length || !time || !isDateStr(date)) return null;
+    // Sem telefone: nada sai no WhatsApp, então não há prévia
+    if (!client || client.noPhone || !picked.length || !time || !isDateStr(date)) return null;
     return bookingText(
       {
         client: client.label,
@@ -1005,7 +1006,7 @@ function OptionSheet({
 /** Passo 4: resumo com o total grande; desconto, sinal, "já pagou", observação e prévia são opcionais. */
 function ReviewStep(props: {
   headRef: React.RefObject<HTMLHeadingElement | null>;
-  client: PickerOption | null;
+  client: ClientOption | null;
   date: string;
   time: string;
   picked: ServiceOption[];
@@ -1245,7 +1246,12 @@ function ReviewStep(props: {
         ) : (
           <OptionButton icon="✎" label="Observação" value={null} onClick={() => setShowNotes(true)} />
         )}
-        {props.preview ? (
+        {props.client?.noPhone ? (
+          <p role="note" className="rounded-2xl bg-soft px-4 py-3 text-sm font-semibold text-muted">
+            <b className="text-fg">Sem WhatsApp.</b> {first} não recebe confirmação nem lembretes. Avise por onde vocês
+            conversam.
+          </p>
+        ) : props.preview ? (
           <button
             type="button"
             onClick={() => setSheet("preview")}
@@ -1284,6 +1290,7 @@ function ReviewStep(props: {
         depositPct={props.depositPct}
         pay={pay}
         pixKey={props.pixKey}
+        noPhone={!!props.client?.noPhone}
         serverError={props.depositError}
         onSave={props.setPay}
       />
@@ -1613,6 +1620,7 @@ function DepositSheet({
   depositPct,
   pay,
   pixKey,
+  noPhone,
   serverError,
   onSave,
 }: {
@@ -1622,6 +1630,8 @@ function DepositSheet({
   depositPct: number;
   pay: Pay;
   pixKey: string | null;
+  /** Cliente sem telefone: o pedido não vai no WhatsApp, a dona combina o Pix por fora */
+  noPhone: boolean;
   serverError: boolean;
   onSave: (p: Pay) => void;
 }) {
@@ -1730,8 +1740,10 @@ function DepositSheet({
           </div>
           {draft.choice === "request" ? (
             <p className="pt-4 text-center text-sm font-semibold text-muted">
-              Vai no WhatsApp {pixKey ? "com a sua chave Pix" : "(cadastre a chave Pix em Ajustes › Pagamentos)"}. Fica{" "}
-              <b className="text-wait">a receber</b> até você marcar &quot;Sinal recebido&quot;.
+              {noPhone
+                ? "Ela não tem WhatsApp: combine o Pix por onde vocês conversam."
+                : `Vai no WhatsApp ${pixKey ? "com a sua chave Pix" : "(cadastre a chave Pix em Ajustes › Pagamentos)"}.`}{" "}
+              Fica <b className="text-wait">a receber</b> até você marcar &quot;Sinal recebido&quot;.
             </p>
           ) : (
             <div className="pt-4">
