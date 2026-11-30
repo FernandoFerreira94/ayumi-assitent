@@ -19,7 +19,7 @@ import { bookingOptions } from "@/features/appointments/options";
 import { searchClients } from "@/features/clients/core";
 import { listBookable } from "@/features/services/core";
 import { addDays, dayRange, formatBRL, todayStr } from "@/lib/dates";
-import { maskPhone } from "@/lib/phone";
+import { phoneLabel } from "@/lib/phone";
 
 /** Semanas carregadas antes e depois da semana do dia escolhido. */
 const WEEK_RADIUS = 5;
@@ -71,7 +71,7 @@ export async function DaySchedule({
     id: r.id,
     clientId: r.clientId,
     clientName: r.clientName,
-    clientPhone: maskPhone(r.clientPhone.replace(/^\+55/, "")),
+    clientPhone: phoneLabel(r.clientPhone),
     serviceId: r.serviceId,
     serviceName: r.serviceName,
     price: formatBRL(r.priceCents),

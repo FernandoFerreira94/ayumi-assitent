@@ -25,7 +25,7 @@ import { NewClientSheet } from "@/features/clients/NewClientSheet";
 import { ClientRow } from "@/features/clients/ClientRow";
 import { ClientSearch } from "@/features/clients/ClientSearch";
 import { groupByLetter } from "@/lib/groupByLetter";
-import { maskPhone } from "@/lib/phone";
+import { phoneLabel } from "@/lib/phone";
 import { requireTenant } from "@/lib/tenant";
 
 export const metadata: Metadata = { title: "Clientes" };
@@ -51,7 +51,8 @@ export default async function ClientesPage({ searchParams }: PageProps<"/cliente
     id: c.id,
     name: c.name,
     email: c.email,
-    phone: maskPhone(c.phoneE164.replace(/^\+55/, "")),
+    phone: phoneLabel(c.phoneE164),
+    instagram: c.instagram,
     optedOut: !!c.optedOutAt,
   });
   const summary = {
@@ -64,7 +65,7 @@ export default async function ClientesPage({ searchParams }: PageProps<"/cliente
     appointmentId: r.appointmentId,
     clientId: r.clientId,
     name: r.name,
-    phone: maskPhone(r.phoneE164.replace(/^\+55/, "")),
+    phone: phoneLabel(r.phoneE164),
     service: r.service,
     dayLabel: formatShortDate(r.due!),
     lateDays: daysBetween(r.due!, today),

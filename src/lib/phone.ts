@@ -19,3 +19,8 @@ export function toE164(value: string): string | null {
   if (d.startsWith("55") && (d.length === 12 || d.length === 13)) d = d.slice(2);
   return d.length === 10 || d.length === 11 ? `+55${d}` : null;
 }
+
+/** Telefone guardado (E.164) para mostrar: "(11) 98765-4321". Cliente sem telefone = "". */
+export function phoneLabel(e164: string | null | undefined): string {
+  return e164 && e164.startsWith("+") ? maskPhone(e164.replace(/^\+55/, "")) : "";
+}

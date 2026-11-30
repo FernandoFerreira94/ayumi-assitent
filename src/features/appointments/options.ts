@@ -1,12 +1,14 @@
 import type { PickerOption } from "@/components/ui/LetterPicker";
 import { formatBRL } from "@/lib/dates";
 import type { Day } from "@/features/hours/slots";
-import { maskPhone } from "@/lib/phone";
+import { phoneLabel } from "@/lib/phone";
 
 /** Serviço no seletor, com valor e duração para a folha mostrar o total antes de agendar. */
 export type ServiceOption = PickerOption & { priceCents: number; durationMin: number };
+/** Cliente no seletor; `noPhone` = sem WhatsApp (não recebe confirmação, lembrete nem Pix). */
+export type ClientOption = PickerOption & { noPhone?: boolean };
 export type BookingOptions = {
-  clients: PickerOption[];
+  clients: ClientOption[];
   services: ServiceOption[];
   /** Expediente da semana (só na folha do "Novo"), para avisar horário fora dele. */
   week?: Day[];
@@ -16,11 +18,16 @@ export type BookingOptions = {
 
 /** Clientes e serviços no formato do seletor da folha "Novo agendamento". */
 export function bookingOptions(
-  clients: { id: string; name: string; phoneE164: string }[],
+  clients: { id: string; name: string; phoneE164: string | null; instagram?: string | null }[],
   services: { id: string; name: string; priceCents: number; durationMin: number }[],
 ): BookingOptions {
   return {
-    clients: clients.map((c) => ({ id: c.id, label: c.name, hint: maskPhone(c.phoneE164.replace(/^\+55/, "")) })),
+    clients: clients.map((c) => ({
+      id: c.id,
+      label: c.name,
+      hint: phoneLabel(c.phoneE164) || (c.instagram ? `@${c.instagram} · sem WhatsApp` : "Sem WhatsApp"),
+      ...(phoneLabel(c.phoneE164) ? {} : { noPhone: true }),
+    })),
     services: services.map((s) => ({
       id: s.id,
       label: s.name,

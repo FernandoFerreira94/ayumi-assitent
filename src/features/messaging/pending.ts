@@ -19,7 +19,7 @@ export async function sendPendingReplies(tx: Tx, port: MessagingPort, now: Date)
     tenant_id: string;
     client_id: string;
     stored: string;
-    phone: string;
+    phone: string | null;
     name: string;
     status: string;
     starts_at: string | Date;
@@ -54,7 +54,8 @@ export async function sendPendingReplies(tx: Tx, port: MessagingPort, now: Date)
         replies: { confirm: r.reply_confirm, reschedule: r.reply_reschedule, cancel: r.reply_cancel },
       },
     );
-    if (body === null) continue;
+    // Telefone tirado da ficha depois da resposta: não tem para onde mandar
+    if (body === null || !r.phone) continue;
     if (run.offline) {
       await restore(tx, r.id, r.stored);
       run.failed++;

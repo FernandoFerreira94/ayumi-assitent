@@ -9,8 +9,8 @@ import { openNewAppointment } from "@/features/appointments/QuickBook";
 import { openReturnPrompt } from "@/features/returns/ReturnPrompt";
 import { ChatGlyph, ChatSheet } from "@/features/messaging/ChatSheet";
 import { ClientPackages, ClientWallet } from "@/features/wallet/ClientWallet";
-import { messageFor, type ActionResult } from "@/lib/errors";
-import { maskPhone } from "@/lib/phone";
+import type { ActionResult } from "@/lib/errors";
+import { InstagramField, PhoneField } from "./ContactFields";
 import { deleteClient, loadClientCard, updateClient, type ClientCard } from "./actions";
 import { formatBRL } from "@/lib/dates";
 import { useClientSelection } from "./ClientsDesk";
@@ -26,7 +26,43 @@ const RIGHT_W = BTN * 2; // Editar + Excluir
 const SNAP = 36;
 const CLOSE_EVENT = "ayumi:swipe-close";
 
-export type Client = { id: string; name: string; phone: string; email: string | null; optedOut?: boolean };
+export type Client = {
+  id: string;
+  name: string;
+  /** Formatado para exibir; "" = sem telefone (ex.: marca pelo Instagram) */
+  phone: string;
+  /** @ sem a arroba, ou null */
+  instagram?: string | null;
+  email: string | null;
+  optedOut?: boolean;
+};
+
+/** Linha curta da lista: telefone, senão o @ do Instagram, senão "Sem WhatsApp". */
+export const contactHint = (c: Pick<Client, "phone" | "instagram">) =>
+  c.phone || (c.instagram ? `@${c.instagram}` : "Sem WhatsApp");
+
+/** Contatos no topo da ficha: telefone (ou "Sem WhatsApp"), @ do Instagram com link para o perfil e e-mail. */
+export function ContactLine({ client }: { client: Client }) {
+  return (
+    <>
+      {client.phone || "Sem WhatsApp"}
+      {client.instagram ? (
+        <>
+          {" · "}
+          <a
+            href={`https://instagram.com/${encodeURIComponent(client.instagram)}`}
+            target="_blank"
+            rel="noopener noreferrer"
+            className="font-bold text-primary-text underline-offset-2 hover:underline"
+          >
+            @{client.instagram}
+          </a>
+        </>
+      ) : null}
+      {client.email ? ` · ${client.email}` : ""}
+    </>
+  );
+}
 
 const icon = {
   viewBox: "0 0 24 24",
@@ -135,7 +171,7 @@ export function ClientRow({
           <CheckMark on={on} />
           <span className="min-w-0 flex-1">
             <span className="block truncate font-bold">{client.name}</span>
-            <span className="block text-sm font-semibold text-muted">{client.phone}</span>
+            <span className="block truncate text-sm font-semibold text-muted">{contactHint(client)}</span>
           </span>
         </button>
       </li>
@@ -230,7 +266,7 @@ export function ClientRow({
           className="min-w-0 flex-1 rounded-2xl py-3 pl-4 text-left transition-transform active:scale-[0.99]"
         >
           <span className="block truncate font-bold">{client.name}</span>
-          <span className="block text-sm font-semibold text-muted">{client.phone}</span>
+          <span className="block truncate text-sm font-semibold text-muted">{contactHint(client)}</span>
           {meta ? <span className="hidden truncate text-xs font-semibold text-muted lg:block">{meta}</span> : null}
         </button>
         <ChatSheet
@@ -319,42 +355,8 @@ export function EditSheet({
                 </span>
               ) : null}
             </label>
-            <label className="grid gap-1 text-sm font-bold">
-              WhatsApp
-              <input
-                name="phone"
-                inputMode="tel"
-                autoComplete="off"
-                required
-                value={phone}
-                onChange={(e) => setPhone(maskPhone(e.target.value))}
-                className={input}
-                aria-invalid={err?.field === "phone"}
-              />
-              {err?.field === "phone" ? (
-                <span role="alert" className="text-xs text-primary-text">
-                  {err.code === "PHONE_EXISTS" ? messageFor("PHONE_EXISTS") : "Telefone inválido"}
-                </span>
-              ) : null}
-            </label>
-            <label className="grid gap-1 text-sm font-bold">
-              E-mail (opcional)
-              <input
-                name="email"
-                type="email"
-                inputMode="email"
-                autoComplete="off"
-                defaultValue={client.email ?? ""}
-                placeholder="maria@email.com"
-                className={input}
-                aria-invalid={err?.field === "email"}
-              />
-              {err?.field === "email" ? (
-                <span role="alert" className="text-xs text-primary-text">
-                  E-mail inválido
-                </span>
-              ) : null}
-            </label>
+            <PhoneField phone={phone} setPhone={setPhone} err={err} />
+            <InstagramField defaultValue={client.instagram ?? ""} err={err} />
             <SubmitButton pendingLabel="Salvando…">Salvar</SubmitButton>
           </form>
         </Drawer.Content>
@@ -469,8 +471,7 @@ function CardSheet({
           <SidePanelClose />
           <Drawer.Title className="text-xl font-bold">{client.name}</Drawer.Title>
           <Drawer.Description className="pb-4 text-sm font-semibold text-muted">
-            {client.phone}
-            {client.email ? ` · ${client.email}` : ""}
+            <ContactLine client={client} />
           </Drawer.Description>
           <ClientCardContent
             client={client}

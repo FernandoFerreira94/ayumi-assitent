@@ -61,6 +61,8 @@ export async function sendDepositNotice(
         .set({ status: "confirmed" })
         .where(and(eq(appointments.id, appointmentId), eq(appointments.status, "pending_confirmation")));
     if (a.optedOut) return "opted_out";
+    // Cliente sem telefone: o sinal confirma o horário, mas não há para onde mandar o recibo
+    if (!a.phone) return "none";
     const text = depositReceivedText({ client: a.client, service: a.service, startsAt: a.startsAt, receivedCents: a.paid }, now);
     try {
       const res = await port.sendText(a.phone, text);

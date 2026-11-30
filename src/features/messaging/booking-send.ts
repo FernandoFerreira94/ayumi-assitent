@@ -74,7 +74,8 @@ export async function sendBookingMessage(
         .where(eq(appointments.id, appointmentId)),
     );
     // Cliente respondeu SAIR: nada automático. Horário que já passou (atendimento lançado depois) não avisa ninguém
-    if (!a || a.optedOut || a.startsAt <= now) return "skipped";
+    // Sem telefone (cliente do Instagram): não tem para onde mandar
+    if (!a || !a.phone || a.optedOut || a.startsAt <= now) return "skipped";
     if (a.status !== "pending_confirmation" && a.status !== "confirmed") return "skipped";
     // Sinal pedido que o crédito da cliente ainda não cobriu: vai com o valor e o Pix
     const left = a.depositRequestedCents && a.paidCents < a.depositRequestedCents ? a.depositRequestedCents - a.paidCents : 0;

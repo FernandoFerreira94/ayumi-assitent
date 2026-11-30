@@ -153,6 +153,7 @@ export function NextClient({ next, isToday }: { next: Dashboard["next"]; isToday
           start={formatTime(next.startsAt)}
           minutes={Math.round((next.endsAt.getTime() - next.startsAt.getTime()) / 60_000)}
           nested={false}
+          noPhone={!next.phone}
           triggerClassName={`${btn} btn-glass`}
         />
       </div>

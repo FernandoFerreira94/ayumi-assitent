@@ -11,7 +11,7 @@ import { countPendencias, listPendencias } from "@/features/appointments/pendenc
 import { RetrySyncButton } from "@/features/google/RetrySyncButton";
 import { isGoogleConnected } from "@/features/google/server";
 import { formatBRL, formatTime, todayStr } from "@/lib/dates";
-import { maskPhone } from "@/lib/phone";
+import { phoneLabel } from "@/lib/phone";
 import { requireTenant } from "@/lib/tenant";
 
 export const metadata: Metadata = { title: "Pendências" };
@@ -45,7 +45,7 @@ export default async function PendenciasPage() {
       minutes={Math.round((r.endsAt.getTime() - r.startsAt.getTime()) / 60_000)}
       clientId={r.clientId}
       clientName={r.clientName}
-      clientPhone={maskPhone(r.clientPhone.replace(/^\+55/, ""))}
+      clientPhone={phoneLabel(r.clientPhone)}
       serviceId={r.serviceId}
       serviceName={r.serviceName}
       price={formatBRL(r.priceCents)}

@@ -99,7 +99,8 @@ export function AppointmentCard({ id, time, date, start: startHHMM, minutes, cli
   const [now, setNow] = useState(() => Date.now());
   const noShowOk = canMarkNoShow(startsAt, new Date(now));
   // Aviso de cancelamento só faz sentido antes do horário
-  const canTell = !past && startMs > now;
+  // Sem telefone (cliente do Instagram): nada para avisar no WhatsApp
+  const canTell = !past && startMs > now && !!clientPhone;
   useEffect(() => {
     const wait = startMs - Date.now();
     // setTimeout não aguenta esperas longas; para outro dia a tela já terá sido aberta de novo
@@ -279,6 +280,7 @@ export function AppointmentCard({ id, time, date, start: startHHMM, minutes, cli
                 start={startHHMM}
                 minutes={minutes}
                 nested={inSheet}
+                noPhone={!clientPhone}
                 triggerClassName={`${btn} ${status === "reschedule_requested" ? "btn-tint" : "btn-glass"}`}
               />
               <button

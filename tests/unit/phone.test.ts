@@ -17,3 +17,12 @@ describe("toE164", () => {
   it("não duplica o 55", () => expect(toE164("+55 11 98765-0000")).toBe("+5511987650000"));
   it("recusa número incompleto", () => expect(toE164("(11) 9876")).toBeNull());
 });
+
+describe("phoneLabel", () => {
+  it("mostra o telefone guardado e vazio para quem não tem", async () => {
+    const { phoneLabel } = await import("@/lib/phone");
+    expect(phoneLabel("+5511987654321")).toBe("(11) 98765-4321");
+    expect(phoneLabel(null)).toBe("");
+    expect(phoneLabel("anon:123")).toBe("");
+  });
+});

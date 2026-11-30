@@ -22,7 +22,13 @@ export async function exportTenantData(tenantId: string, now = new Date()): Prom
     return {
       salon,
       cli: await tx
-        .select({ nome: clients.name, telefone: clients.phoneE164, email: clients.email, observacoes: clients.notes })
+        .select({
+          nome: clients.name,
+          telefone: clients.phoneE164,
+          instagram: clients.instagram,
+          email: clients.email,
+          observacoes: clients.notes,
+        })
         .from(clients)
         .where(isNull(clients.anonymizedAt))
         .orderBy(asc(clients.name)),

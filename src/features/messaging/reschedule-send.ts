@@ -82,6 +82,8 @@ export async function sendRescheduleNotice(
       if (!t?.on) return "off";
       // Cliente respondeu SAIR: nada automático
       if (a.optedOut) return "opted_out";
+      // Cliente sem telefone (ex.: marca pelo Instagram): não tem para onde mandar
+      if (!a.phone) return "no_phone";
       // Estúdio sem WhatsApp do próprio número: não envia
       if (!port) return "no_whatsapp";
       const body = rescheduleText(a, now, {

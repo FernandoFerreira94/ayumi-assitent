@@ -15,7 +15,14 @@ export async function insertClient(
     const row = await tx.transaction(async (sp) => {
       const [r] = await sp
         .insert(clients)
-        .values({ tenantId, name: input.name, phoneE164: input.phone, email: input.email, notes: input.notes })
+        .values({
+          tenantId,
+          name: input.name,
+          phoneE164: input.phone ?? null,
+          instagram: input.instagram ?? null,
+          email: input.email,
+          notes: input.notes,
+        })
         .returning({ id: clients.id });
       return r;
     });
@@ -32,7 +39,11 @@ export async function searchClients(tx: Tx, q: string) {
   const term = q.trim().replace(/[%_\\]/g, "\\$&");
   const digits = q.replace(/\D/g, "");
   const filter = term
-    ? or(ilike(clients.name, `%${term}%`), digits ? ilike(clients.phoneE164, `%${digits}%`) : undefined)
+    ? or(
+        ilike(clients.name, `%${term}%`),
+        digits ? ilike(clients.phoneE164, `%${digits}%`) : undefined,
+        ilike(clients.instagram, `%${term.replace(/^@/, "")}%`),
+      )
     : undefined;
   // Anonimizadas (excluídas com histórico) não aparecem em listas nem seletores
   return (
@@ -56,7 +67,13 @@ export async function updateClientRow(tx: Tx, id: string, input: ClientInput): P
     const rows = await tx.transaction(async (sp) =>
       sp
         .update(clients)
-        .set({ name: input.name, phoneE164: input.phone, email: input.email ?? null })
+        .set({
+          name: input.name,
+          phoneE164: input.phone ?? null,
+          instagram: input.instagram ?? null,
+          // E-mail não é mais pedido nas folhas: o que já está salvo continua (só o Google Agenda usa)
+          ...(input.email !== undefined ? { email: input.email } : {}),
+        })
         .where(eq(clients.id, id))
         .returning({ id: clients.id }),
     );
@@ -94,7 +111,14 @@ export async function deleteClientRow(tx: Tx, id: string): Promise<ActionResult>
   await tx.delete(unclearReplies).where(eq(unclearReplies.clientId, id));
   await tx
     .update(clients)
-    .set({ name: "Cliente removida", phoneE164: anonPhone(id), email: null, notes: null, anonymizedAt: new Date() })
+    .set({
+      name: "Cliente removida",
+      phoneE164: anonPhone(id),
+      instagram: null,
+      email: null,
+      notes: null,
+      anonymizedAt: new Date(),
+    })
     .where(eq(clients.id, id));
   return ok();
 }

@@ -132,7 +132,10 @@ export const clients = pgTable(
       .notNull()
       .references(() => tenants.id, { onDelete: "cascade" }),
     name: text("name").notNull(),
-    phoneE164: text("phone_e164").notNull(),
+    /** WhatsApp em E.164; null = cliente sem telefone (ex.: marca pelo Instagram), não recebe mensagem */
+    phoneE164: text("phone_e164"),
+    /** @ do Instagram sem a arroba (opcional) */
+    instagram: text("instagram"),
     notes: text("notes"),
     email: text("email"),
     /** Excluída com histórico: nome "Cliente removida", telefone `anon:<id>`, sem contato (LGPD) */

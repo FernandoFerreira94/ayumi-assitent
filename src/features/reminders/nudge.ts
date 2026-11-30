@@ -70,7 +70,7 @@ export async function claimNudges(tx: Tx, now: Date, hours: number, firstOn = tr
               and created_at <= starts_at - make_interval(hours => ${hours}))
           )
           and starts_at > ${iso} and starts_at <= ${until}
-          and client_id not in (select id from clients where opted_out_at is not null)
+          and client_id not in (select id from clients where opted_out_at is not null or phone_e164 is null)
         for update skip locked)
       returning id, tenant_id, client_id, starts_at, service_id, price_cents, client_package_id, status, deposit_requested_cents)
     select c.id, c.tenant_id, c.client_id, c.starts_at, c.price_cents,

@@ -53,6 +53,8 @@ export async function sendCancelNotice(
       .where(eq(appointments.id, appointmentId));
     if (!a || a.status !== "cancelled" || a.startsAt <= now) return "none";
     if (a.optedOut) return "opted_out";
+    // Cliente sem telefone (ex.: marca pelo Instagram): não tem para onde mandar
+    if (!a.phone) return "none";
     const [t] = await tx
       .select({
         name: tenants.name,

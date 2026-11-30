@@ -7,7 +7,7 @@ import { listAhead } from "@/features/appointments/agendamentos";
 import { DepositAgenda, type AgendaItem } from "@/features/appointments/DepositAgenda";
 import { isGroup, isPeriod } from "@/features/appointments/deposit-list";
 import { paymentView } from "@/features/appointments/payment";
-import { maskPhone } from "@/lib/phone";
+import { phoneLabel } from "@/lib/phone";
 import { requireTenant } from "@/lib/tenant";
 
 export const metadata: Metadata = { title: "Agendamentos" };
@@ -29,7 +29,7 @@ export default async function AgendamentosPage({
     minutes: Math.round((r.endsAt.getTime() - r.startsAt.getTime()) / 60_000),
     clientId: r.clientId,
     clientName: r.clientName,
-    clientPhone: maskPhone(r.clientPhone.replace(/^\+55/, "")),
+    clientPhone: phoneLabel(r.clientPhone),
     serviceId: r.serviceId,
     serviceName: r.serviceName,
     priceCents: r.priceCents,
