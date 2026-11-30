@@ -10,6 +10,7 @@ import { Switch } from "@/components/ui/Switch";
 import { groupByLetter } from "@/lib/groupByLetter";
 import { addDays, formatBRL, isDateStr, toInstant, todayStr } from "@/lib/dates";
 import { messageFor, type ErrorCode } from "@/lib/errors";
+import { maskMoney } from "@/lib/money";
 import { timeOptions } from "@/lib/time-grid";
 import { weekdayOf, type Day } from "@/features/hours/slots";
 import { formatDuration } from "@/features/services/catalog";
@@ -1717,12 +1718,13 @@ function DepositSheet({
               R$
             </span>
             <input
-              inputMode="decimal"
+              inputMode="numeric"
               autoComplete="off"
               aria-label="Valor do sinal"
               aria-invalid={bad || serverError || undefined}
               value={draft.amount}
-              onChange={(e) => setDraft({ ...draft, amount: e.target.value })}
+              placeholder="0,00"
+              onChange={(e) => setDraft({ ...draft, amount: maskMoney(e.target.value) })}
               className="min-h-15 w-full rounded-2xl border border-line bg-surface pl-12 pr-4 text-center text-3xl font-bold tabular-nums text-primary-text"
             />
           </label>

@@ -112,11 +112,17 @@ test("pedir sinal ao agendar: fica a receber até marcar Sinal recebido", async 
   await selo.click();
   const folha = page.getByRole("dialog", { name: /Pagamento de Bia/ });
   // abre no sinal com o valor pedido
-  await expect(folha.getByLabel("Valor do sinal")).toHaveValue("30,00");
+  const valor = folha.getByLabel("Valor do sinal");
+  await expect(valor).toHaveValue("30,00");
+  // Só números e a vírgula entra sozinha: apaga e digita 3500 = 35,00 (letras somem)
+  await valor.clear();
+  await expect(valor).toHaveValue("");
+  await valor.pressSequentially("3a5x00");
+  await expect(valor).toHaveValue("35,00");
   await folha.getByRole("button", { name: "Pix" }).click();
   await folha.getByRole("button", { name: "Salvar" }).click();
   await expect(page.getByText("Sinal marcado")).toBeVisible();
-  await expect(page.getByRole("button", { name: /Sinal R\$\s30,00 · falta R\$\s50,00/ })).toBeVisible();
+  await expect(page.getByRole("button", { name: /Sinal R\$\s35,00 · falta R\$\s45,00/ })).toBeVisible();
 });
 
 test("cancelar o que já foi pago vira crédito, que dá para devolver na ficha", async ({ page }) => {

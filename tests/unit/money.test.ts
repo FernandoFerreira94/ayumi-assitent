@@ -24,3 +24,11 @@ describe("maskMoney", () => {
     expect(r.price).toBe(123456);
   });
 });
+
+describe("maskMoney: campo do sinal", () => {
+  it("apagar até só zeros esvazia o campo (não trava em 0,00)", () => {
+    expect(maskMoney("0,0")).toBe("");
+    expect(maskMoney("0,00")).toBe("");
+  });
+  it("digita 3000 e vira 30,00", () => expect(maskMoney("3000")).toBe("30,00"));
+});
