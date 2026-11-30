@@ -10,6 +10,8 @@ import { InstallGuide } from "@/features/install/InstallGuide";
 import { isNativeShell } from "@/features/install/platform";
 import { authClient } from "@/lib/auth-client";
 import { ERROR_MESSAGES } from "@/lib/errors";
+import { PRIVACY_URL, TERMS_URL } from "@/lib/legal";
+import { PASSWORD_MAX, PASSWORD_MIN } from "@/lib/password";
 import { LOGIN_INPUT as input, PasswordInput } from "./PasswordInput";
 
 /** E-mail fora da lista de acesso (piloto): explica o que fazer, em vez de só "sem acesso". */
@@ -29,16 +31,22 @@ export function authErrorText(code: string | null | undefined): string | null {
   if (c.includes("TOO_MANY") || c.includes("LOCKED"))
     return "Muitas tentativas. Entre de novo com a senha daqui a 15 minutos.";
   if (c.includes("TWO_FACTOR_COOKIE")) return "O tempo para digitar o código acabou. Entre de novo com a senha.";
+  if (c.includes("EMAIL_NOT_VERIFIED")) return "Confirme seu e-mail para entrar. Mandamos um link novo agora.";
+  if (c.includes("TOKEN_EXPIRED") || c === "INVALID_TOKEN" || c === "USER_NOT_FOUND")
+    return "Este link de confirmação venceu ou já foi usado. Entre com e-mail e senha para receber outro.";
   return "Não foi possível entrar. Tente de novo.";
 }
 
-// Conta nova só pelo Google (e-mail já verificado por ele); e-mail e senha só para entrar.
+// Conta nova pelo Google (e-mail já verificado por ele) ou por e-mail e senha ("signup"), que só abre depois de
+// confirmar o e-mail pelo link ("check").
 // "code": conta com 2FA (só o dono do produto) pede o código do app autenticador depois da senha.
 // "forgot"/"sent": esqueci a senha (link por e-mail, que leva para /redefinir-senha).
-type View = "start" | "email" | "code" | "forgot" | "sent";
+type View = "start" | "email" | "signup" | "check" | "code" | "forgot" | "sent";
 const HEAD: Record<View, [string, string]> = {
   start: ["Que bom te ver!", "Entre para abrir sua agenda."],
   email: ["Entrar com e-mail", "Use o e-mail e a senha da sua conta."],
+  signup: ["Criar sua conta", "Leva um minuto. Depois é só confirmar o e-mail."],
+  check: ["Confirme seu e-mail", "Falta só um toque para abrir sua conta."],
   code: ["Código de acesso", "Digite os 6 números do app autenticador."],
   forgot: ["Esqueceu a senha?", "Mandamos um link para você criar uma nova."],
   sent: ["Confira seu e-mail", "Se existir conta com esse e-mail, o link chega em instantes."],
@@ -47,6 +55,10 @@ const HEAD: Record<View, [string, string]> = {
 /** Cada toque no Bubbly é a próxima reação desta lista, em ordem; só movimento, sem legenda. */
 const REACTIONS = ["pulo", "gelatina", "piscadinha", "coracoes", "bolhinhas", "rodopio"] as const;
 const REACT_MS = 1300;
+/** Espera para reenviar o e-mail de confirmação. */
+const RESEND_WAIT_S = 60;
+/** Para onde o link de confirmação volta: com sessão, o /login leva ao Painel; com erro, mostra o aviso aqui. */
+const VERIFY_CALLBACK = "/login?confirmado=1";
 /** Quanto tempo a Bolha fica preocupada depois de um erro. */
 const WORRY_MS = 2200;
 
@@ -90,6 +102,7 @@ export function LoginForm() {
   const [focus, setFocus] = useState<"text" | "password" | null>(null);
   const [typed, setTyped] = useState(0);
   const [showPass, setShowPass] = useState(false);
+  const [wait, setWait] = useState(0);
   const [reaction, setReaction] = useState<{ n: number; k: (typeof REACTIONS)[number] } | null>(null);
   const taps = useRef(0);
 
@@ -107,6 +120,12 @@ export function LoginForm() {
     const id = setTimeout(() => setReaction(null), REACT_MS);
     return () => clearTimeout(id);
   }, [reaction]);
+  // Contagem para liberar o "Reenviar e-mail"
+  useEffect(() => {
+    if (wait <= 0) return;
+    const id = setTimeout(() => setWait((w) => w - 1), 1000);
+    return () => clearTimeout(id);
+  }, [wait]);
   useEffect(() => {
     if (!worriedAt) return;
     const id = setTimeout(() => setWorriedAt(0), WORRY_MS);
@@ -171,13 +190,74 @@ export function LoginForm() {
     setPendingEmail(true);
     setError(null);
     try {
-      const res = await authClient.signIn.email({ email, password });
-      if (res.error) return fail(authErrorText(res.error.code ?? res.error.message));
+      const res = await authClient.signIn.email({ email, password, callbackURL: VERIFY_CALLBACK });
+      if (res.error) {
+        // Senha certa, e-mail ainda não confirmado: o servidor já mandou outro link
+        if ((res.error.code ?? "").toUpperCase().includes("EMAIL_NOT_VERIFIED")) {
+          go("check");
+          setWait(RESEND_WAIT_S);
+          notify.info("Mandamos um link novo para confirmar seu e-mail.");
+          return;
+        }
+        return fail(authErrorText(res.error.code ?? res.error.message));
+      }
       if (res.data && "twoFactorRedirect" in res.data && res.data.twoFactorRedirect) return go("code");
       setSuccess(true);
       notify.success("Pronto! Entrando");
       // Navegação completa: o /entrar lê a sessão nova e leva ao Painel (ou ao /admin, se for o dono)
       window.location.replace("/entrar");
+    } catch {
+      fail(ERROR_MESSAGES.NETWORK);
+    } finally {
+      setPendingEmail(false);
+    }
+  }
+
+  async function submitSignup(e: React.FormEvent<HTMLFormElement>) {
+    e.preventDefault();
+    const fd = new FormData(e.currentTarget);
+    const name = String(fd.get("name") ?? "").trim();
+    const typed = String(fd.get("email") ?? "").trim();
+    const password = String(fd.get("new-password") ?? "");
+    setEmail(typed);
+    if (name.length < 2) return fail("Digite seu nome.");
+    if (!/^\S+@\S+\.\S+$/.test(typed)) return fail("Digite um e-mail válido, como voce@salao.com.br.");
+    if (password.length < PASSWORD_MIN) return fail(`A senha precisa ter pelo menos ${PASSWORD_MIN} caracteres.`);
+    if (password.length > PASSWORD_MAX) return fail(`A senha pode ter no máximo ${PASSWORD_MAX} caracteres.`);
+    (document.activeElement as HTMLElement | null)?.blur();
+    setPendingEmail(true);
+    setError(null);
+    try {
+      // Resposta igual para e-mail novo e e-mail que já tem conta (a dona recebe aviso por e-mail)
+      const res = await authClient.signUp.email({ name, email: typed, password, callbackURL: VERIFY_CALLBACK });
+      if (res.error) {
+        if (res.error.status === 429) return fail("Muitos pedidos seguidos. Espere alguns minutos e tente de novo.");
+        return fail(authErrorText(res.error.code ?? res.error.message));
+      }
+      go("check");
+      setWait(RESEND_WAIT_S);
+    } catch {
+      fail(ERROR_MESSAGES.NETWORK);
+    } finally {
+      setPendingEmail(false);
+    }
+  }
+
+  async function resend() {
+    if (wait > 0 || busy) return;
+    setPendingEmail(true);
+    setError(null);
+    try {
+      const res = await authClient.sendVerificationEmail({ email, callbackURL: VERIFY_CALLBACK });
+      if (res.error) {
+        return fail(
+          res.error.status === 429
+            ? "Muitos pedidos seguidos. Espere alguns minutos e tente de novo."
+            : ERROR_MESSAGES.UNKNOWN,
+        );
+      }
+      setWait(RESEND_WAIT_S);
+      notify.success("E-mail reenviado");
     } catch {
       fail(ERROR_MESSAGES.NETWORK);
     } finally {
@@ -361,7 +441,15 @@ export function LoginForm() {
             Continuar com e-mail
           </button>
           <p className="text-center text-sm font-semibold text-muted">
-            Primeira vez? Entre com o Google e sua conta é criada na hora.
+            Primeira vez?{" "}
+            <button
+              type="button"
+              onClick={() => go("signup")}
+              disabled={busy}
+              className="min-h-11 font-bold text-primary-text underline-offset-4 hover:underline"
+            >
+              Criar conta
+            </button>
           </p>
           <InstallGuide compact />
         </div>
@@ -447,6 +535,116 @@ export function LoginForm() {
             Entra pelo Google? Use o botão do Google, não precisa de senha.
           </p>
         </form>
+      ) : view === "signup" ? (
+        <form
+          key="signup"
+          onSubmit={submitSignup}
+          noValidate
+          className={`login-view grid gap-3 ${worried ? "login-shake" : ""}`}
+        >
+          {back}
+          <div className="grid gap-1">
+            <label htmlFor="name" className="pl-1.5 text-xs font-bold text-muted">
+              Seu nome
+            </label>
+            <input
+              id="name"
+              name="name"
+              required
+              autoComplete="name"
+              autoCapitalize="words"
+              maxLength={80}
+              placeholder="Como você quer ser chamada"
+              autoFocus
+              className={input}
+              {...textField}
+            />
+          </div>
+          <div className="grid gap-1">
+            <label htmlFor="signup-email" className="pl-1.5 text-xs font-bold text-muted">
+              E-mail
+            </label>
+            <input
+              id="signup-email"
+              name="email"
+              type="email"
+              required
+              autoComplete="email"
+              inputMode="email"
+              placeholder="voce@salao.com.br"
+              defaultValue={email}
+              className={input}
+              {...textField}
+            />
+          </div>
+          <PasswordInput
+            id="new-password"
+            label="Crie uma senha"
+            autoComplete="new-password"
+            placeholder={`Pelo menos ${PASSWORD_MIN} caracteres`}
+            meter
+            show={showPass}
+            onToggle={() => setShowPass((v) => !v)}
+            onFocusChange={(f) => setFocus(f ? "password" : null)}
+          />
+          <SubmitButton pending={pendingEmail} disabled={busy} pendingLabel="Criando…">
+            Criar conta
+          </SubmitButton>
+          <p className="text-center text-xs font-semibold text-muted">
+            Ao criar a conta, você aceita os{" "}
+            <a href={TERMS_URL} className="font-bold text-primary-text">
+              Termos de uso
+            </a>{" "}
+            e a{" "}
+            <a href={PRIVACY_URL} className="font-bold text-primary-text">
+              Privacidade
+            </a>
+            .
+          </p>
+          <p className="text-center text-sm font-semibold text-muted">
+            Já tem conta?{" "}
+            <button
+              type="button"
+              onClick={() => go("email")}
+              className="min-h-11 font-bold text-primary-text underline-offset-4 hover:underline"
+            >
+              Entrar
+            </button>
+          </p>
+        </form>
+      ) : view === "check" ? (
+        <div key="check" className="login-view grid gap-3">
+          <div className="grid gap-1.5 rounded-2xl bg-soft px-4 py-3.5 text-sm font-semibold text-primary-text">
+            <p>
+              Mandamos um link para <strong className="break-all">{email}</strong>. Toque nele para abrir sua conta: o
+              link vale por 24 horas.
+            </p>
+            <p className="font-medium">Não chegou? Olhe a caixa de spam ou Promoções.</p>
+          </div>
+          <SubmitButton
+            type="button"
+            onClick={resend}
+            pending={pendingEmail}
+            disabled={busy || wait > 0}
+            pendingLabel="Reenviando…"
+          >
+            {wait > 0 ? `Reenviar em ${wait}s` : "Reenviar e-mail"}
+          </SubmitButton>
+          <button
+            type="button"
+            onClick={() => go("email")}
+            className="flex min-h-11 items-center justify-center text-sm font-bold text-muted"
+          >
+            Já confirmei, quero entrar
+          </button>
+          <button
+            type="button"
+            onClick={() => go("signup")}
+            className="flex min-h-11 items-center justify-center text-sm font-bold text-muted"
+          >
+            Usar outro e-mail
+          </button>
+        </div>
       ) : view === "sent" ? (
         <div key="sent" className="login-view grid gap-3">
           <div className="grid gap-1.5 rounded-2xl bg-soft px-4 py-3.5 text-sm font-semibold text-primary-text">
@@ -514,7 +712,15 @@ export function LoginForm() {
             Entrar
           </SubmitButton>
           <p className="text-center text-sm font-semibold text-muted">
-            Ainda não tem conta? Volte e entre com o Google.
+            Ainda não tem conta?{" "}
+            <button
+              type="button"
+              onClick={() => go("signup")}
+              disabled={busy}
+              className="min-h-11 font-bold text-primary-text underline-offset-4 hover:underline"
+            >
+              Criar conta
+            </button>
           </p>
         </form>
       )}

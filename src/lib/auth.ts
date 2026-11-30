@@ -6,12 +6,30 @@ import { oneTimeToken } from "better-auth/plugins/one-time-token";
 import { twoFactor } from "better-auth/plugins/two-factor";
 import { Pool } from "pg";
 import { isPlatformAdmin } from "@/features/admin/access";
-import { resetPasswordEmail, RESET_LINK_MINUTES } from "@/features/auth/emails";
+import {
+  existingAccountEmail,
+  resetPasswordEmail,
+  RESET_LINK_MINUTES,
+  VERIFY_LINK_HOURS,
+  verifyEmailEmail,
+} from "@/features/auth/emails";
 import { CALENDAR_SCOPE, CONTACTS_SCOPE } from "@/features/google/scope";
 import { isEmailAllowed } from "./allowed-emails";
 import { sendEmail } from "./email";
 
 const pool = new Pool({ connectionString: process.env.DATABASE_URL });
+
+/** No máximo 5 e-mails de confirmação por endereço a cada hora (ninguém lota a caixa de alguém pedindo de vários IPs). */
+const mailLog = new Map<string, number[]>();
+function allowMailTo(email: string, now = Date.now()) {
+  const key = email.toLowerCase();
+  const recent = (mailLog.get(key) ?? []).filter((t) => now - t < 60 * 60 * 1000);
+  if (recent.length >= 5) return false;
+  recent.push(now);
+  mailLog.set(key, recent);
+  if (mailLog.size > 5000) mailLog.clear();
+  return true;
+}
 
 async function alertSignup() {
   try {
@@ -27,16 +45,38 @@ async function alertSignup() {
   }
 }
 
+/** Reenvia o link de confirmação (mesmo caminho do botão "Reenviar e-mail"). Nunca lança. */
+async function resendVerification(email: string) {
+  try {
+    await auth.api.sendVerificationEmail({ body: { email, callbackURL: "/login?confirmado=1" } });
+  } catch {
+    // extra: a tela já responde igual
+  }
+}
+
 export const auth = betterAuth({
   database: pool,
   baseURL: process.env.BETTER_AUTH_URL,
   secret: process.env.BETTER_AUTH_SECRET,
-  // E-mail e senha só para ENTRAR: conta nova nasce pelo Google (e-mail verificado por ele). Sem verificação de
-  // e-mail, cadastro por senha deixaria alguém criar conta com o e-mail de outra pessoa e manter acesso depois
-  // que ela entrasse pelo Google. A senha é criada em Ajustes > Calendários (setPassword) por quem já entrou.
+  // Cadastro por e-mail e senha (30/11) com e-mail CONFIRMADO: sem confirmar, a conta não entra (requireEmailVerification).
+  // Isso fecha o golpe de criar conta com o e-mail de outra pessoa: sem acesso à caixa dela, a conta nunca abre, e
+  // se a dona entrar depois pelo Google a senha do intruso é apagada (databaseHooks.account.create.before).
+  // ALLOWED_EMAILS continua valendo (hook before de /sign-up/email + user.create.before).
   emailAndPassword: {
     enabled: true,
-    disableSignUp: true,
+    requireEmailVerification: true,
+    // E-mail que já tem conta: a resposta é igual à de conta nova (não denuncia quem é cliente) e a dona recebe aviso
+    onExistingUserSignUp: async ({ user }) => {
+      // Conta ainda não confirmada (perdeu o link e se cadastrou de novo): manda outro link de confirmação
+      if (!user.emailVerified) {
+        void resendVerification(user.email);
+        return;
+      }
+      if (!allowMailTo(user.email)) return;
+      void sendEmail(existingAccountEmail(user.email, user.name, process.env.BETTER_AUTH_URL ?? "")).catch(
+        () => undefined,
+      );
+    },
     minPasswordLength: 8,
     // Esqueci a senha: link de uso único que vale 30 min. A resposta é a mesma exista ou não a conta (o Better Auth
     // simula o caminho), e o envio não é esperado para o tempo de resposta também não denunciar.
@@ -55,6 +95,19 @@ export const auth = betterAuth({
         if ((r.rows[0]?.n ?? 0) > 3) return;
         await sendEmail(resetPasswordEmail(user.email, user.name, url));
       })().catch(() => undefined);
+    },
+  },
+  emailVerification: {
+    sendOnSignUp: true,
+    // Tentou entrar sem ter confirmado (senha certa): manda outro link e a tela avisa
+    sendOnSignIn: true,
+    // Tocou no link: já entra (e o /login leva ao Painel)
+    autoSignInAfterVerification: true,
+    expiresIn: VERIFY_LINK_HOURS * 60 * 60,
+    sendVerificationEmail: async ({ user, url }) => {
+      // Link é um JWT (não fica no banco): o teto por conta é em memória (1 processo web). Além do limite por IP.
+      if (!allowMailTo(user.email)) return;
+      void sendEmail(verifyEmailEmail(user.email, user.name, url)).catch(() => undefined);
     },
   },
   socialProviders: {
@@ -79,6 +132,9 @@ export const auth = betterAuth({
     customRules: {
       "/request-password-reset": { window: 600, max: 3 },
       "/reset-password": { window: 900, max: 10 },
+      // Cadastro: 5 a cada 10 min; reenviar a confirmação: 3 a cada 10 min
+      "/sign-up/email": { window: 600, max: 5 },
+      "/send-verification-email": { window: 600, max: 3 },
     },
   },
   session: { expiresIn: 60 * 60 * 24 * 30, updateAge: 60 * 60 * 24 },
@@ -94,6 +150,25 @@ export const auth = betterAuth({
               s.userAgent ?? null,
             ])
             .catch(() => undefined);
+        },
+      },
+    },
+    account: {
+      create: {
+        // Conta criada por e-mail e senha e NUNCA confirmada + a dona do e-mail entra pelo Google (que confirma o
+        // e-mail e liga as duas): a senha veio de quem não provou ser dona do e-mail, então sai, com as sessões.
+        before: async (account) => {
+          if (account.providerId === "credential") return;
+          const r = await pool.query<{ emailVerified: boolean }>(
+            `select "emailVerified" from "user" where id = $1`,
+            [account.userId],
+          );
+          if (r.rows[0] && !r.rows[0].emailVerified) {
+            await pool.query(`delete from account where "userId" = $1 and "providerId" = 'credential'`, [
+              account.userId,
+            ]);
+            await pool.query(`delete from session where "userId" = $1`, [account.userId]);
+          }
         },
       },
     },
@@ -133,6 +208,15 @@ export const auth = betterAuth({
   // senha ficam abertas (quem chega nelas já passou pela senha e tem o cookie de 2FA assinado).
   hooks: {
     before: createAuthMiddleware(async (ctx) => {
+      // Cadastro por e-mail: fora da lista do piloto, avisa na hora (sem isso o Better Auth responderia "confira
+      // seu e-mail" e nada chegaria). A lista é do piloto; não há dado de cliente para proteger aqui.
+      if (ctx.path === "/sign-up/email") {
+        const email = (ctx.body as { email?: unknown } | undefined)?.email;
+        if (!isEmailAllowed(typeof email === "string" ? email : null)) {
+          throw new APIError("FORBIDDEN", { message: "NOT_ALLOWED", code: "NOT_ALLOWED" });
+        }
+        return;
+      }
       // Token de uso único só existe para o login do app da loja (features/native/handoff.ts), chamado pelo servidor.
       // Pela rede essas rotas não existem: o token nunca sai do servidor.
       if (ctx.path.startsWith("/one-time-token/")) {

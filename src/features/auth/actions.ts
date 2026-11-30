@@ -49,6 +49,10 @@ export async function resetPasswordAndSignIn(
       throw e;
     }
 
+    // O link chegou na caixa do e-mail: isso confirma o e-mail (conta criada por senha e nunca confirmada passa a
+    // entrar, e o cadastro de um intruso com esse e-mail perde a senha dele, trocada agora).
+    await getDb().execute(sql`update "user" set "emailVerified" = true where email = ${email} and not "emailVerified"`);
+
     const res = await auth.api.signInEmail({ body: { email, password }, headers: await headers() });
     return ok({ twoFactor: !!(res && "twoFactorRedirect" in res && res.twoFactorRedirect) });
   } catch (e) {
