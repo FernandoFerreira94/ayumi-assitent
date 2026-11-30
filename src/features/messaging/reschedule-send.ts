@@ -9,6 +9,7 @@ import { MessagingOfflineError, MessagingRejectedError, sendFailReason, type Mes
 import { recordMessage } from "./store";
 import { paidCentsSql } from "@/features/wallet/core";
 import type { RescheduleNoticeResult } from "./reschedule-result";
+import { mapLinkUrl } from "@/features/salon/map-link";
 
 /** Falha temporária (rede, 5xx): o aviso volta para a fila e o worker tenta de novo depois deste tempo. */
 export const RETRY_MS = 5 * 60_000;
@@ -91,6 +92,7 @@ export async function sendRescheduleNotice(
         name: t.name,
         fullName: t.fullName,
         address: t.address,
+        mapUrl: mapLinkUrl(tenantId),
       });
       // Horário novo já dentro da janela do 1º aviso: este aviso vale como o 1º (pede a confirmação com 1/2/3),
       // senão o worker mandaria o lembrete logo em seguida

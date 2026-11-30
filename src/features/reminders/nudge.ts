@@ -12,6 +12,7 @@ import { secondReminderText } from "./text";
 
 import { isQuietHour } from "./quiet";
 import { errCode } from "@/lib/log";
+import { mapLinkUrl } from "@/features/salon/map-link";
 
 export { isQuietHour, QUIET_FROM_HOUR, QUIET_UNTIL_HOUR } from "./quiet";
 
@@ -141,7 +142,7 @@ export async function sendNudges(tx: Tx, port: MessagingPort, now: Date): Promis
           deposit: a.depositLeft > 0 ? { cents: a.depositLeft, pixKey: salon?.pixKey } : null,
         },
         now,
-        salon,
+        salon && { ...salon, mapUrl: mapLinkUrl(a.tenantId) },
         a.confirmed,
       );
       const { id } = await port.sendText(a.phone, text);

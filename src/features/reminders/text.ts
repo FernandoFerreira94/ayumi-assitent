@@ -92,6 +92,8 @@ export type SalonMessageOpts = {
   fullName?: boolean;
   /** Linha pronta do endereço do estúdio (Ajustes > Endereço); vazio = {endereco} e {mapa} somem */
   address?: string | null;
+  /** Link curto do mapa do estúdio (features/salon/map-link); vazio = link do Google Maps com o endereço */
+  mapUrl?: string | null;
 };
 
 /** Sem endereço cadastrado, a linha que só tinha {endereco}/{mapa} (e emoji/pontuação) sai inteira. */
@@ -127,7 +129,7 @@ function fill(rawTemplate: string, a: MessageData, salon: SalonMessageOpts, day:
     valor: a.priceCents == null ? "" : formatBRL(a.priceCents),
     salao: salon.name?.trim() || "",
     endereco: address,
-    mapa: address ? mapsUrl(address) : "",
+    mapa: address ? salon.mapUrl || mapsUrl(address) : "",
   };
   return template
     .replace(/\{(\w+)\}/g, (whole, key: string) => (key in values ? values[key as Var] : whole))
