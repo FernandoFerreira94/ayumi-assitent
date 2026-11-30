@@ -1,6 +1,6 @@
 import "server-only";
 import { eq } from "drizzle-orm";
-import { getDb } from "@/db/client";
+import { getDb, withTenant } from "@/db/client";
 import { tenants } from "@/db/schema";
 import { IphoneCalendarCard } from "@/features/calendar-feed/IphoneCalendarCard";
 import { listIcloudCalendars } from "@/features/calendar-feed/icloud-server";
@@ -9,6 +9,8 @@ import { isGoogleConnected } from "@/features/google/server";
 import { LocationToggle } from "@/features/owner-notices/LocationToggle";
 import { PushToggle } from "@/features/push/PushToggle";
 import { shellStatus } from "@/features/shell/status";
+import { groupsBrief } from "@/features/reminders/center";
+import { getMessageSettings } from "@/features/reminders/core";
 import { WhatsAppCard } from "@/features/whatsapp/WhatsAppCard";
 import { maskPhone } from "@/lib/phone";
 import { getSession } from "@/lib/session";
@@ -19,15 +21,16 @@ import { getSession } from "@/lib/session";
  */
 
 export async function WhatsAppBody({ tenantId }: { tenantId: string }) {
-  const [{ whatsapp }, [t]] = await Promise.all([
+  const [{ whatsapp }, [t], messages] = await Promise.all([
     shellStatus(tenantId),
     getDb().select({ phone: tenants.businessPhone }).from(tenants).where(eq(tenants.id, tenantId)),
+    withTenant(tenantId, (tx) => getMessageSettings(tx)),
   ]);
   // Telefone do Meu perfil (E.164) vem como sugestão no campo do número ao conectar
   const profilePhone = t?.phone ? maskPhone(t.phone.replace(/^\+55/, "")) : "";
   return (
     <section id="whatsapp" aria-label="WhatsApp" className="scroll-mt-6">
-      <WhatsAppCard initial={whatsapp} profilePhone={profilePhone} />
+      <WhatsAppCard initial={whatsapp} profilePhone={profilePhone} messages={groupsBrief(messages)} />
     </section>
   );
 }

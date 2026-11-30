@@ -127,3 +127,25 @@ export function offLine(off: MessageKey[]): string {
   const list = names.length === 1 ? names[0] : `${names.slice(0, -1).join(", ")} e ${names.at(-1)}`;
   return `${names.length === 1 ? "Desligada" : "Desligadas"}: ${list}`;
 }
+
+/** Um grupo da Central resumido para o aviso antes de conectar o WhatsApp (dados prontos para o cliente). */
+export type GroupBrief = { title: string; icon: IconName; tint: Tint; on: number; total: number; edited: boolean };
+
+/** O que vai sair assim que o WhatsApp conectar: por grupo, quantas ligadas e se tem texto da dona. */
+export function groupsBrief(s: MessageSettings): GroupBrief[] {
+  return MESSAGE_GROUPS.map((g) => ({
+    title: g.title,
+    icon: g.icon,
+    tint: g.tint,
+    on: g.keys.filter((k) => isOn(k, s)).length,
+    total: g.keys.length,
+    edited: g.keys.some((k) => isEdited(k, s)),
+  }));
+}
+
+/** Selo do grupo: "Ligada", "Ligadas", "1 de 2 ligadas", "Desligada" ou "Desligadas". */
+export function briefBadge({ on, total }: Pick<GroupBrief, "on" | "total">): string {
+  if (on === total) return total > 1 ? "Ligadas" : "Ligada";
+  if (on === 0) return total > 1 ? "Desligadas" : "Desligada";
+  return `${on} de ${total} ligadas`;
+}
