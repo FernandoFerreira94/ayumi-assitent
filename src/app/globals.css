@@ -2810,6 +2810,100 @@ textarea {
   }
 }
 
+/* Menu do avatar do menu lateral (SideNavProfile): cartão de vidro no top layer, sem escurecer a tela.
+   Largo: abre acima do avatar e cresce de baixo; trilho: ao lado, cresce da esquerda. */
+.profile-menu {
+  position: fixed;
+  inset: auto auto 0 0;
+  width: min(320px, calc(100vw - 24px));
+  max-height: calc(100dvh - 24px);
+  margin: 0;
+  padding: 0;
+  overflow-y: auto;
+  color: var(--fg);
+  border-radius: 24px;
+  background: linear-gradient(180deg, rgba(255, 255, 255, 0.94), rgba(255, 255, 255, 0.86));
+  border: 1px solid var(--glass-line);
+  box-shadow:
+    0 0 0 1px var(--line),
+    0 24px 48px -12px rgba(40, 24, 110, 0.32),
+    0 2px 6px rgba(40, 24, 110, 0.12);
+  backdrop-filter: var(--glass-blur);
+  -webkit-backdrop-filter: var(--glass-blur);
+  transform-origin: 24px 100%;
+}
+.profile-menu[data-side="right"] {
+  transform-origin: 0 calc(100% - 24px);
+}
+.profile-menu::backdrop {
+  background: transparent;
+}
+.profile-menu[open] {
+  animation: profile-menu-in 0.22s var(--ease);
+}
+@keyframes profile-menu-in {
+  from {
+    opacity: 0;
+    transform: scale(0.94) translateY(6px);
+  }
+}
+.profile-menu-item {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  min-height: 46px;
+  padding: 6px 10px;
+  border-radius: 14px;
+  font-size: 15px;
+  font-weight: 600;
+  transition: background-color 0.15s var(--ease);
+}
+.profile-menu-item:hover,
+.profile-menu-item:focus-visible {
+  background: var(--soft);
+  outline: none;
+}
+.profile-menu-item:focus-visible {
+  box-shadow: 0 0 0 2px var(--primary) inset;
+}
+.profile-menu-icon {
+  display: grid;
+  flex: none;
+  place-content: center;
+  width: 34px;
+  height: 34px;
+  border-radius: 11px;
+  color: var(--primary-text);
+  background: var(--soft);
+}
+.profile-menu-item:hover .profile-menu-icon:not(.bg-fail-bg) {
+  background: var(--surface);
+}
+.profile-menu-avatar {
+  width: 48px;
+  height: 48px;
+  font-size: 17px;
+}
+.kbd-key {
+  display: inline-grid;
+  place-content: center;
+  min-width: 24px;
+  padding: 1px 7px;
+  border: 1px solid var(--line);
+  border-bottom-width: 2px;
+  border-radius: 7px;
+  font: inherit;
+  font-size: 12px;
+  font-weight: 700;
+  color: var(--muted);
+  background: var(--surface);
+}
+@media (prefers-reduced-motion: reduce) {
+  .profile-menu[open] {
+    animation: none;
+  }
+}
+
 /* Painel lateral das folhas (tablet e desktop): borda e sombra do lado esquerdo em vez do topo. */
 @media (min-width: 48rem) {
   .sheet[data-vaul-drawer-direction="right"] {

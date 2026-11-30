@@ -125,6 +125,26 @@ const PATHS = {
     </>
   ),
   chat: <path d="M4.5 19.5l1.2-3.6A8 8 0 1 1 8.6 19Z" />,
+  user: (
+    <>
+      <circle cx="12" cy="8" r="4" />
+      <path d="M4 21c0-4.4 3.6-7 8-7s8 2.6 8 7" />
+    </>
+  ),
+  help: (
+    <>
+      <path d="M4.5 19.5l1.2-3.6A8 8 0 1 1 8.6 19Z" />
+      <path d="M10 9.6a2.2 2.2 0 0 1 4.2.9c0 1.4-2.2 1.9-2.2 3.1M12 16.3h.01" />
+    </>
+  ),
+  keyboard: (
+    <>
+      <rect x="2.5" y="6" width="19" height="12.5" rx="3" />
+      <path d="M6.5 10h.01M10 10h.01M14 10h.01M17.5 10h.01M7.5 14.5h9" />
+    </>
+  ),
+  chevronUp: <path d="M6 15l6-6 6 6" />,
+  logout: <path d="M15 4h3a2 2 0 0 1 2 2v12a2 2 0 0 1-2 2h-3M10 17l-5-5 5-5M5 12h11" />,
   message: (
     <>
       <rect x="3" y="5" width="18" height="14" rx="3.5" />
