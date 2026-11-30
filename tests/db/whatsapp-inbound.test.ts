@@ -491,5 +491,15 @@ d("resposta da cliente pelo WhatsApp (Postgres real)", () => {
       await handleInbound(m("vocês trabalham no sábado?"), ai);
       expect(sent).toHaveLength(0);
     });
+
+    it("teto de custo: o modelo lê no máximo 3 mensagens da cliente por lembrete", async () => {
+      await fresh();
+      await admin`delete from messages where client_id = ${C} and direction = 'in'`;
+      const calls = vi.fn(async () => ({ intent: "other", confidence: 1 }) as never);
+      const counted = { ...ai, classify: calls };
+      for (const t of ["hmm", "deixa eu ver", "talvez", "vou checar"]) await handleInbound(m(t), counted);
+      expect(calls).toHaveBeenCalledTimes(3);
+      expect((await apptRow()).status).toBe("pending_confirmation");
+    });
   });
 });

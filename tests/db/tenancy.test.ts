@@ -42,6 +42,21 @@ d("multitenancy e agenda (Postgres real)", () => {
     expect(asA).toHaveLength(1);
   });
 
+  it("toda tabela com tenant_id tem RLS forçada e policy por estúdio; memberships fora do alcance do app", async () => {
+    // Trava para tabela nova: esquecer a RLS deixaria um salão ver o dado de outro
+    const rows = await admin<{ table: string; rls: boolean; forced: boolean; policies: number }[]>`
+      select c.relname as table, c.relrowsecurity as rls, c.relforcerowsecurity as forced,
+             (select count(*)::int from pg_policies p where p.schemaname = 'public' and p.tablename = c.relname) as policies
+      from pg_class c join pg_namespace n on n.oid = c.relnamespace
+      where n.nspname = 'public' and c.relkind = 'r' and c.relname <> 'memberships'
+        and exists (select 1 from information_schema.columns k
+                    where k.table_schema = 'public' and k.table_name = c.relname and k.column_name = 'tenant_id')`;
+    expect(rows.length).toBeGreaterThan(20);
+    expect(rows.filter((r) => !r.rls || !r.forced || r.policies === 0).map((r) => r.table)).toEqual([]);
+    const [{ can }] = await admin`select has_table_privilege('app_user', 'memberships', 'select') as can`;
+    expect(can).toBe(false);
+  });
+
   it("sem estúdio ativo não retorna nada", async () => {
     const rows = await withTenant("00000000-0000-0000-0000-000000000000", (tx) => tx.select().from(schema.clients));
     expect(rows).toHaveLength(0);

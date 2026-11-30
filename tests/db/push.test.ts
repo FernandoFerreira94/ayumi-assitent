@@ -79,4 +79,18 @@ d("push (Postgres real)", () => {
     await withTenant(A, (tx) => core.removeSubscription(tx, "pu1", "https://push.test/2"));
     expect(await withTenant(A, (tx) => core.hasSubscription(tx, "pu1"))).toBe(false);
   });
+
+  it("mesmo aparelho trocando de conta: o aviso passa a ser só do estúdio novo", async () => {
+    const { saveDeviceSubscription } = await import("@/features/push/claim");
+    const dev = { endpoint: "https://push.test/aparelho", p256dh: "p", auth: "a" };
+    await saveDeviceSubscription(A, "pu1", dev);
+    // Outra conta entra no mesmo celular e liga os avisos
+    await saveDeviceSubscription(B, "pu2", dev);
+    const rows = await admin`select tenant_id from push_subscriptions where endpoint = ${dev.endpoint}`;
+    expect(rows.map((r) => r.tenant_id)).toEqual([B]);
+    expect(await withTenant(A, (tx) => core.hasSubscription(tx, "pu1"))).toBe(false);
+    // Repetir no mesmo estúdio não apaga nada
+    await saveDeviceSubscription(B, "pu2", dev);
+    expect(await withTenant(B, (tx) => core.hasSubscription(tx, "pu2"))).toBe(true);
+  });
 });

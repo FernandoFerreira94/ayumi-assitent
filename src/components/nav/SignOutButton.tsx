@@ -2,6 +2,7 @@
 
 import { useState } from "react";
 import { notify } from "@/components/feedback/toast";
+import { disablePushOnSignOut } from "@/features/push/enable";
 import { authClient } from "@/lib/auth-client";
 
 /**
@@ -10,6 +11,8 @@ import { authClient } from "@/lib/auth-client";
  * que saiu). O reload zera tudo e a próxima conta começa limpa. Devolve false (e avisa) se a rede falhar.
  */
 export async function signOutAndReload(): Promise<boolean> {
+  // Antes de sair (ainda logada): o aviso deste aparelho não fica preso ao estúdio
+  await disablePushOnSignOut();
   const res = await authClient.signOut().catch(() => null);
   if (!res || res.error) {
     notify.error("NETWORK");

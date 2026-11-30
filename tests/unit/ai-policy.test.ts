@@ -8,12 +8,21 @@ const ctx = (over: Partial<AiContext> = {}): AiContext => ({
   ownerWroteRecently: false,
   autoRepliesLast24h: 0,
   alreadyHandedOff: false,
+  answersSinceQuestion: 1,
   ...over,
 });
 const says = (v: AiVerdict | null) => vi.fn(async () => v);
 const silentToOwner = (guess: string | null = null) => ({ action: "silent", guess, quiet: false });
 
 describe("planAiReply (silêncio por padrão)", () => {
+  it("teto de custo: o modelo lê no máximo 3 respostas por pergunta; da 4ª em diante a dona lê", async () => {
+    const third = says({ intent: "confirm", confidence: 0.95 });
+    expect(await planAiReply(ctx({ answersSinceQuestion: 3 }), third)).toMatchObject({ action: "apply" });
+    const fourth = says({ intent: "confirm", confidence: 0.95 });
+    expect(await planAiReply(ctx({ answersSinceQuestion: 4 }), fourth)).toEqual(silentToOwner());
+    expect(fourth).not.toHaveBeenCalled();
+  });
+
   it("confirma sozinha com confiança >= 0.9", async () => {
     expect(await planAiReply(ctx(), says({ intent: "confirm", confidence: 0.9 }))).toEqual({
       action: "apply",

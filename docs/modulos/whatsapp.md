@@ -37,7 +37,7 @@
 - "Gerar código de conexão" e "Gerar novo código" passam por `renewPairing`: com a instância em `connecting`, `/instance/connect` devolve o código guardado (nem troca de número), então faz logout, espera fechar, conecta de novo e repete o connect até vir um código diferente do anterior (ou `WHATSAPP_UNAVAILABLE`). Instância já `open` não é derrubada (a tela vai para Conectado). `renewOnce` junta cliques simultâneos do mesmo estúdio. Testes: `tests/unit/whatsapp-renew.test.ts`, `whatsapp-pairing-timer.test.ts`, `whatsapp-card.test.tsx`.
 - Testes: `tests/db/whatsapp-inbound.test.ts`, `tests/e2e/mensagem.spec.ts`, `tests/unit/whatsapp-replies.test.ts`, `ai-policy.test.ts`, `evolution.test.ts`, `send-direct.test.ts`, `notifications.test.ts`.
 - SAIR/VOLTAR no webhook: ver `lembretes.md` (opt-out). Cartão da cliente mostra "Não recebe lembretes automáticos".
-- Limites (`messaging/quota.ts`): 150 mensagens manuais por dia por estúdio (`sendClientMessage` → `RATE_LIMITED`); texto da cliente para a IA cortado em 500 caracteres e regras da dona em 1.000. Constantes viram limite por plano na cobrança.
+- Limites (`messaging/quota.ts`): 150 mensagens manuais por dia por estúdio (`sendClientMessage` → `RATE_LIMITED`); texto da cliente para a IA cortado em 500 caracteres e regras da dona em 1.000. Teto de custo da IA (30/11): o modelo lê no máximo 3 mensagens da cliente por pergunta (`AI_MAX_READS_PER_QUESTION`, contadas desde o lembrete em `inbound.ts`); da 4ª em diante a dona lê. Constantes viram limite por plano na cobrança.
 
 ## Silêncio por padrão (23/11, casos reais)
 
