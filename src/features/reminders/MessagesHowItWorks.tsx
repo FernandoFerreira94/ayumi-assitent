@@ -16,7 +16,7 @@ const TOPICS = [
   },
   {
     title: "1º e 2º aviso",
-    text: "Um texto só para todas as clientes. O fim é do app: quem ainda não confirmou recebe “Pode me confirmar?” e as opções 1 Confirmado, 2 Reagendar e 3 Cancelar; quem já confirmou recebe “Te espero com carinho!”. Com os dois avisos desligados, ela recebe só a mensagem do agendamento.",
+    text: "Um texto só para todas as clientes. O fim é do app: quem ainda não confirmou recebe “Pode me confirmar?” e as opções 1 Confirmado, 2 Reagendar e 3 Cancelar; quem já confirmou recebe só o seu texto. Com os dois avisos desligados, ela recebe só a mensagem do agendamento.",
   },
   {
     title: "Remarcação",

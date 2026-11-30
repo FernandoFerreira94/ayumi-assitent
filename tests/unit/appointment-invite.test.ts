@@ -87,7 +87,8 @@ describe("mensagem de agendamento sem link da agenda", () => {
   const eve = new Date("2026-11-10T15:00:00Z");
   it("padrão: termina no texto, sem link", () => {
     const t = bookingText(a, eve);
-    expect(t).toMatch(/Te espero com carinho!$/);
+    expect(t).toMatch(/14:30$/);
+    expect(t).not.toMatch(/carinho/i);
     expect(t).not.toContain("agenda:");
   });
   it("texto já salvo com {agenda} numa linha só: a linha some", () =>

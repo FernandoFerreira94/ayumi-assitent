@@ -12,21 +12,19 @@ import { addDays, formatBRL, formatTime, todayStr } from "@/lib/dates";
  * no 1º aviso. Sem endereço cadastrado, as linhas 📍/🗺️ somem.
  */
 export const DEFAULT_BOOKING =
-  "Oi! Seu horário de {servico} está agendado 💜\n📅 {dia}\n🕒 {hora}\n📍 {endereco}\n🗺️ {mapa}\n\nTe espero com carinho!";
+  "Oi! Seu horário de {servico} está agendado 💜\n📅 {dia}\n🕒 {hora}\n📍 {endereco}\n🗺️ {mapa}";
 /** Ao agendar com sinal pedido: o horário fica reservado e o sinal confirma (o bloco do sinal vem logo abaixo). */
 export const DEFAULT_BOOKING_DEPOSIT =
   "Oi! Reservei seu horário de {servico} 💜\n📅 {dia}\n🕒 {hora}\n📍 {endereco}\n🗺️ {mapa}";
 /**
  * 1º aviso: um texto só para todas. O fim é do app: quem não confirmou recebe "Pode me confirmar?" e as opções;
- * quem já confirmou (ou tem sinal pendente) recebe "Te espero com carinho! 💜" só no texto padrão.
+ * quem já confirmou (ou tem sinal pendente) recebe só o texto, sem despedida.
  */
 export const DEFAULT_REMINDER = "Oi! Passando para lembrar do seu horário de {servico} {dia} às {hora} 😊";
 /** 2º aviso: mesmo jeito do 1º (o fim muda sozinho conforme a cliente já confirmou). */
 export const DEFAULT_SECOND = "Oi! Passando para lembrar do seu horário de {servico} {dia} às {hora} 😊";
 /** Fim automático dos avisos para quem ainda não confirmou (antes das opções). */
 export const ASK_TAIL = "Pode me confirmar?";
-/** Fim automático dos avisos para quem já confirmou ou tem sinal pendente (só no texto padrão). */
-export const WAIT_TAIL = "Te espero com carinho! 💜";
 
 export const TEMPLATE_MAX = 600;
 export const REMINDER_VARS = ["nome", "servico", "dia", "hora", "valor", "salao", "endereco", "mapa"] as const;
@@ -174,13 +172,12 @@ export function bookingText(a: MessageData, now: Date, salon: SalonMessageOpts =
 
 /** Texto salvo antes de 30/11 terminava em "Pode me confirmar?": o app tira só na hora de montar (o salvo não muda). */
 const ASK_END = /[ \t]*\n*[ \t]*pode me confirmar\s*\?*\s*$/i;
-const WAIT_END = /te espero com carinho\s*!?\s*(💜)?\s*$/iu;
 
 /**
  * Lembrete (1º e 2º aviso): o texto igual para todas e o fim do app. Quem ainda não confirmou recebe
  * "Pode me confirmar?" e as opções 1/2/3 (sempre, mesmo com texto da dona: é por elas que a resposta é entendida).
- * Quem já confirmou (ou tem sinal pendente) recebe "Te espero com carinho! 💜" só no texto padrão: texto da dona sai
- * como ela escreveu (30/11: a despedida dela e a do app saíam juntas). Sinal pendente só lembra o horário, sem
+ * Quem já confirmou (ou tem sinal pendente) recebe só o texto, sem despedida do app (30/11: a dona pediu mensagem
+ * direta, sem "com carinho"; antes a despedida do app saía junto da dela). Sinal pendente só lembra o horário, sem
  * cobrar o sinal nem pedir 1/2/3: quem confirma é o sinal, e a dona pode já ter recebido sem marcar no app.
  */
 function reminderBody(
@@ -193,9 +190,8 @@ function reminderBody(
 ) {
   const ask = !confirmed && !a.deposit?.cents;
   const own = (raw?.trim() || fallback).replace(ASK_END, "").trimEnd();
-  const custom = own !== fallback.replace(ASK_END, "").trimEnd();
   // Texto que já pergunta ("confirma às 14h?") não ganha outra pergunta; as opções vêm do mesmo jeito
-  const tail = ask ? (own.endsWith("?") ? "" : ASK_TAIL) : custom || WAIT_END.test(own) ? "" : WAIT_TAIL;
+  const tail = ask && !own.endsWith("?") ? ASK_TAIL : "";
   const text = fill(own, a, salon, dayWord(a.startsAt, now));
   // Texto de uma linha: o fim vai na mesma frase; texto em várias linhas: numa linha própria
   const withTail = !tail ? text : text.includes("\n") ? `${text}\n${tail}` : `${text} ${tail}`;
@@ -247,13 +243,13 @@ export function cancelText(a: MessageData & { creditCents?: number }, now: Date,
 
 /** Sinal recebido (a dona marcou "Sinal recebido" com "Avisar a cliente" ligado). Confirma o horário; não pede resposta. */
 export function depositReceivedText(a: MessageData & { receivedCents: number }, now: Date): string {
-  return `Recebi seu sinal de ${formatBRL(a.receivedCents)} 💜\nSeu horário de ${a.service} ${slotLabel(a.startsAt, now)} está confirmado. Te espero com carinho!`;
+  return `Recebi seu sinal de ${formatBRL(a.receivedCents)} 💜\nSeu horário de ${a.service} ${slotLabel(a.startsAt, now)} está confirmado.`;
 }
 
 /** Respostas a 1/2/3 (Ajustes > Mensagens > Respostas da cliente): sem nome e na 1ª pessoa, como os avisos. */
 export type ReplyKind = "confirm" | "reschedule" | "cancel";
 export const DEFAULT_REPLY: Record<ReplyKind, string> = {
-  confirm: "Prontinho! Seu horário de {dia} às {hora} está confirmado 💜 Te espero com carinho!",
+  confirm: "Prontinho! Seu horário de {dia} às {hora} está confirmado.",
   reschedule:
     "Recebi seu pedido para remarcar o horário de {dia} às {hora}. Já te chamo por aqui com as opções de horário 💜",
   cancel: "Recebi seu pedido para cancelar o horário de {dia} às {hora}. Já te chamo por aqui para finalizarmos 💜",

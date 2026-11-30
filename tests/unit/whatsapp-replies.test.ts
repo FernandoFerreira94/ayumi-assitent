@@ -153,7 +153,7 @@ describe("resposta automática ao lembrete", () => {
   const eve = new Date("2026-11-10T15:00:00Z");
   it("confirmar agradece sem o nome da cliente e com o horário", () => {
     expect(replyText("confirm", { startsAt: start }, eve)).toBe(
-      "Prontinho! Seu horário de amanhã às 14:00 está confirmado 💜 Te espero com carinho!",
+      "Prontinho! Seu horário de amanhã às 14:00 está confirmado.",
     );
   });
   it("cancelar e remarcar dizem que recebeu o pedido, na 1ª pessoa, sem cancelar nada", () => {
