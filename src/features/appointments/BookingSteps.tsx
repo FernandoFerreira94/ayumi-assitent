@@ -1569,7 +1569,7 @@ function ExtraSheet({
       title="Valor adicional"
       description="Soma no total deste agendamento. O valor do serviço não muda."
       footer={
-        <div className="flex gap-2">
+        <div className="flex flex-col-reverse gap-2 sm:flex-row">
           {saved ? (
             <button
               type="button"
@@ -1577,7 +1577,7 @@ function ExtraSheet({
                 onSave({ raw: "", label: "" });
                 onOpenChange(false);
               }}
-              className="btn-glass min-h-13 flex-1 rounded-full font-bold"
+              className="btn-glass min-h-13 w-full rounded-full font-bold sm:flex-1"
             >
               Remover valor adicional
             </button>
@@ -1589,7 +1589,7 @@ function ExtraSheet({
               onSave({ raw: draft.raw, label: draft.label.trim() });
               onOpenChange(false);
             }}
-            className="btn-tint min-h-13 flex-1 rounded-full font-bold disabled:opacity-50"
+            className="btn-tint min-h-13 w-full rounded-full font-bold disabled:opacity-50 sm:flex-1"
           >
             Aplicar
           </button>
