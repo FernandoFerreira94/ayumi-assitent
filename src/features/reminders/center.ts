@@ -37,11 +37,7 @@ export const MESSAGE_NAME: Record<MessageKey, string> = {
 /** O que a cliente deixa de receber: aparece ao desativar e no editor desligado. */
 export const OFF_CONSEQUENCE: Record<MessageKey, string> = {
   booking:
-<<<<<<< HEAD
     "A cliente não recebe nada quando você marca. Se você pedir sinal, a mensagem com o valor e o Pix continua saindo. O 1º aviso continua saindo, se estiver ligado.",
-=======
-    "A cliente não recebe nada quando você marca. Se você pedir sinal, ela também fica sem o Pix por aqui. O 1º aviso continua saindo, se estiver ligado.",
->>>>>>> 9d483f6965a2b7cd89333af74715d217681cf2f8
   first:
     "A cliente não recebe o lembrete nem o pedido para confirmar o horário. Se o 2º aviso estiver ligado, ele vira o único lembrete.",
   second: "A cliente não recebe o lembrete perto do horário.",
