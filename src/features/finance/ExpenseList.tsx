@@ -49,7 +49,7 @@ function Row({ e }: { e: ExpenseRow }) {
 
 export function ExpenseList({ rows }: { rows: ExpenseRow[] }) {
   return (
-    <ul className="grid divide-y divide-line/60">
+    <ul className="grid grid-cols-1 divide-y divide-line/60">
       {rows.map((e) => (
         <Row key={e.id} e={e} />
       ))}

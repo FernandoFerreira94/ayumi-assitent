@@ -24,7 +24,8 @@ import { requireTenant } from "@/lib/tenant";
 
 export const metadata: Metadata = { title: "Financeiro" };
 
-const card = "glass grid gap-3 rounded-[1.75rem] px-5 py-4";
+// grid-cols-1 = minmax(0,1fr): sem isso a coluna "auto" cresce até o texto mais longo e a tela passa da largura no celular
+const card = "glass grid min-w-0 grid-cols-1 gap-3 rounded-[1.75rem] px-5 py-4";
 const h2 = "text-sm font-bold uppercase tracking-wide text-muted";
 
 const Chevron = ({ dir }: { dir: "l" | "r" }) => (
@@ -72,7 +73,7 @@ export default async function FinanceiroPage({ searchParams }: PageProps<"/finan
 
   return (
     <PageShell wide title="Financeiro" subtitle={label}>
-      <nav aria-label="Mês" className={`${card} mb-4 grid-cols-[auto_1fr_auto] items-center py-2`}>
+      <nav aria-label="Mês" className="glass mb-4 grid grid-cols-[auto_minmax(0,1fr)_auto] items-center gap-3 rounded-[1.75rem] px-5 py-2">
         <Link
           href={`/financeiro?m=${shiftMonth(ym, -1)}`}
           scroll={false}
@@ -92,7 +93,7 @@ export default async function FinanceiroPage({ searchParams }: PageProps<"/finan
         </Link>
       </nav>
 
-      <div className="grid gap-4 lg:grid-cols-2 lg:items-start">
+      <div className="grid grid-cols-1 gap-4 lg:grid-cols-2 lg:items-start">
         <section aria-label="Resumo" className={`${card} lg:col-span-2`}>
           <div>
             <p className="flex items-center gap-1.5 text-xs font-bold uppercase tracking-wide text-muted">
@@ -143,7 +144,7 @@ export default async function FinanceiroPage({ searchParams }: PageProps<"/finan
         </div>
 
         {/* Coluna da esquerda (tablet/desktop): evolução, quem mais trouxe e faltas */}
-        <div className="hidden gap-4 md:grid">
+        <div className="hidden min-w-0 grid-cols-1 gap-4 md:grid">
           <section aria-labelledby="seis-meses" className={card}>
             <h2 id="seis-meses" className={h2}>
               Últimos 6 meses
@@ -204,7 +205,7 @@ export default async function FinanceiroPage({ searchParams }: PageProps<"/finan
           </section>
         </div>
 
-        <div className="grid gap-4">
+        <div className="grid min-w-0 grid-cols-1 gap-4">
           <section aria-labelledby="pagamentos" className={card}>
             <div className="flex items-center gap-2">
               <h2 id="pagamentos" className={`${h2} flex-1`}>

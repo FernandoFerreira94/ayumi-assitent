@@ -111,14 +111,14 @@ export default async function ClientesPage({ searchParams }: PageProps<"/cliente
               />
             )
           ) : filter ? (
-            <ul className="grid gap-2">
+            <ul className="grid grid-cols-1 gap-2">
               {list.map((c) => (
                 <ClientRow key={c.id} client={view(c)} meta={statsLine(stats.get(c.id), now)} />
               ))}
             </ul>
           ) : (
             // Como os Contatos do iPhone: uma seção por letra, com o rótulo fixo no topo enquanto rola
-            <div className="grid gap-3">
+            <div className="grid grid-cols-1 gap-3">
               {groupByLetter(list.map((c) => ({ label: c.name, c }))).map((g) => (
                 // Com muitas clientes, o navegador só desenha as letras que estão perto da tela
                 <section
@@ -132,7 +132,7 @@ export default async function ClientesPage({ searchParams }: PageProps<"/cliente
                   >
                     {g.letter}
                   </h2>
-                  <ul className="grid gap-2">
+                  <ul className="grid grid-cols-1 gap-2">
                     {g.items.map(({ c }) => (
                       <ClientRow key={c.id} client={view(c)} meta={statsLine(stats.get(c.id), now)} />
                     ))}
