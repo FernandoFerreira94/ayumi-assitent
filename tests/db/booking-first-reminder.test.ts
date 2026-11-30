@@ -83,6 +83,18 @@ d("confirmação do agendamento x 1º aviso (Postgres real)", () => {
     await admin`update appointments set status = 'cancelled' where id = ${id}`;
   });
 
+  it("mensagem ao agendar desligada, mas com sinal pendente: sai como antes, com o valor do sinal", async () => {
+    const { sendBookingMessage } = await import("@/features/messaging/booking-send");
+    await admin`update tenants set booking_notice = false where id = ${T}`;
+    const id = await appt(72);
+    await admin`update appointments set deposit_requested_cents = 3000 where id = ${id}`;
+    sent.length = 0;
+    expect(await sendBookingMessage(T, id, now)).toBe("sent");
+    expect(sent[0]).toContain("falta só o sinal de");
+    await admin`update tenants set booking_notice = true where id = ${T}`;
+    await admin`update appointments set status = 'cancelled' where id = ${id}`;
+  });
+
   it("agendou para daqui a dias: confirmação sem opções; o 1º aviso sai no tempo dele", async () => {
     const { sendBookingMessage } = await import("@/features/messaging/booking-send");
     const id = await appt(72);
