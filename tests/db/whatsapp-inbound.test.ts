@@ -246,7 +246,7 @@ d("resposta da cliente pelo WhatsApp (Postgres real)", () => {
     expect((await admin`select pending_reply from appointments where id = ${A}`)[0].pending_reply).toBe("@confirm");
     const six = new Date("2026-11-11T09:00:00Z");
     expect(await withTenant(T, (tx) => sendPendingReplies(tx, deps.portFor(), six))).toMatchObject({ sent: 1 });
-    const body = "Prontinho! Seu horário de hoje às 10:00 está confirmado 💜 Te espero com carinho!";
+    const body = "Prontinho! Seu horário de hoje às 10:00 está confirmado.";
     expect(sent).toEqual([`+5511987655555|${body}`]);
     expect((await admin`select pending_reply from appointments where id = ${A}`)[0].pending_reply).toBeNull();
     expect(

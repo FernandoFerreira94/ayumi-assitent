@@ -336,11 +336,10 @@ function previewFor(key: MessageKey, template: string, salon: SalonMessageOpts, 
 }
 
 /** Partes que o app completa sozinho (não editáveis): aparecem na prévia com 🔒. */
-function lockedPart(key: MessageKey, confirmed: boolean, custom: boolean): string | null {
+function lockedPart(key: MessageKey, confirmed: boolean): string | null {
   if (key === "first" || key === "second") {
-    // Texto da dona sai como ela escreveu para quem já confirmou (a despedida do app só vai no texto padrão)
-    if (confirmed) return custom ? null : "Te espero com carinho! 💜";
-    return "Pode me confirmar? + opções 1 Confirmado, 2 Reagendar, 3 Cancelar";
+    // Quem já confirmou recebe só o texto da dona, sem nada automático
+    return confirmed ? null : "Pode me confirmar? + opções 1 Confirmado, 2 Reagendar, 3 Cancelar";
   }
   if (key === "booking") return "Sinal e Pix, recibo de pagamento e sessão do pacote entram sozinhos quando houver";
   if (key === "reschedule") return "“O que você já pagou continua valendo” entra sozinho quando houver pagamento";
@@ -606,7 +605,7 @@ function EditorForm({
     k === "replies"
       ? replyText(tab, SAMPLE, sampleNow, { ...salon, replies: { [tab]: current } })
       : previewFor(k, current, salon, confirmed);
-  const locked = lockedPart(k, confirmed, k !== "replies" && current.trim() !== "" && current.trim() !== fallbackOf(k));
+  const locked = lockedPart(k, confirmed);
   const dayWordWarning = repeatsDayWord(current);
 
   return (
