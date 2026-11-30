@@ -30,14 +30,46 @@ test("clicar em entrar mostra o carregamento", async ({ page }) => {
   await expect(page.getByRole("button", { name: "Abrindo o Google…" })).toBeDisabled();
 });
 
-test("não existe cadastro por e-mail (conta nova só pelo Google)", async ({ page, request }) => {
-  await page.goto("/login");
-  await expect(page.getByRole("button", { name: "Criar conta com e-mail" })).toHaveCount(0);
-  const r = await request.post("/api/auth/sign-up/email", {
-    data: { name: "Intrusa", email: "novo@e2e.test", password: "senha-segura-123" },
-    headers: { origin: "http://localhost:3100" },
+test.describe("cadastro por e-mail e senha", () => {
+  const email = "novo@e2e.test"; // liberado em ALLOWED_EMAILS no playwright.config
+
+  test("cria a conta e pede para confirmar o e-mail; sem confirmar não entra", async ({ page }) => {
+    // Só este teste usa o e-mail liberado (os outros rodam em paralelo e não mexem nele)
+    const sql = postgres(process.env.DATABASE_URL!, { max: 1 });
+    await sql`delete from "user" where email = ${email}`;
+    await sql.end();
+    await page.goto("/login");
+    await page.getByRole("button", { name: "Criar conta" }).click();
+    await page.getByLabel("Seu nome").fill("Ana");
+    await page.getByLabel("E-mail").fill(email);
+    await page.getByLabel("Crie uma senha").fill("senha-segura-123");
+    await page.getByRole("button", { name: "Criar conta" }).click();
+    await expect(page.getByRole("heading", { name: "Confirme seu e-mail" })).toBeVisible();
+    await expect(page.getByText(email)).toBeVisible();
+    await expect(page.getByRole("button", { name: /Reenviar em \d+s/ })).toBeDisabled();
+
+    await page.getByRole("button", { name: "Já confirmei, quero entrar" }).click();
+    await page.getByLabel("E-mail").fill(email);
+    await page.getByLabel("Senha", { exact: true }).fill("senha-segura-123");
+    await page.getByRole("button", { name: "Entrar", exact: true }).click();
+    await expect(page.getByRole("heading", { name: "Confirme seu e-mail" })).toBeVisible();
+    await expect(page).toHaveURL(/\/login/);
   });
-  expect(r.ok()).toBe(false);
+
+  test("e-mail fora da lista do piloto avisa na hora", async ({ page }) => {
+    await page.goto("/login");
+    await page.getByRole("button", { name: "Criar conta" }).click();
+    await page.getByLabel("Seu nome").fill("Intrusa");
+    await page.getByLabel("E-mail").fill("fora@e2e.test");
+    await page.getByLabel("Crie uma senha").fill("senha-segura-123");
+    await page.getByRole("button", { name: "Criar conta" }).click();
+    await expect(page.getByText("Este e-mail ainda não está liberado no app.", { exact: false }).first()).toBeVisible();
+  });
+
+  test("link de confirmação vencido volta para o login com aviso", async ({ page }) => {
+    await page.goto("/login?confirmado=1&error=TOKEN_EXPIRED");
+    await expect(page.getByText("Este link de confirmação venceu", { exact: false }).first()).toBeVisible();
+  });
 });
 
 test.describe("login por e-mail e senha", () => {

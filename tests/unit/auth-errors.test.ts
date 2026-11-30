@@ -8,6 +8,9 @@ describe("mensagens de erro do login", () => {
     ["INVALID_EMAIL_OR_PASSWORD", "E-mail ou senha incorretos."],
     ["USER_ALREADY_EXISTS", "Este e-mail já tem conta. Entre com a senha."],
     ["PASSWORD_TOO_SHORT", "A senha precisa ter pelo menos 8 caracteres."],
+    ["EMAIL_NOT_VERIFIED", "Confirme seu e-mail para entrar. Mandamos um link novo agora."],
+    ["TOKEN_EXPIRED", "Este link de confirmação venceu ou já foi usado. Entre com e-mail e senha para receber outro."],
+    ["INVALID_TOKEN", "Este link de confirmação venceu ou já foi usado. Entre com e-mail e senha para receber outro."],
     ["algo_estranho", "Não foi possível entrar. Tente de novo."],
   ])("%s", (code, text) => expect(authErrorText(code)).toBe(text));
   it("sem código não mostra nada", () => expect(authErrorText(null)).toBeNull());
