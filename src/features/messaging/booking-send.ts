@@ -49,8 +49,6 @@ export async function sendBookingMessage(
       })
       .from(tenants)
       .where(eq(tenants.id, tenantId));
-    // Desligada em Ajustes > Mensagens: nada sai ao agendar (o 1º aviso continua, se estiver ligado)
-    if (t && !t.on) return "skipped";
     // Só pelo WhatsApp do próprio estúdio: sem instância, não envia
     const port = t?.instance ? messagingForInstance(t.instance) : null;
     if (!port) return "skipped";
@@ -80,6 +78,9 @@ export async function sendBookingMessage(
     if (a.status !== "pending_confirmation" && a.status !== "confirmed") return "skipped";
     // Sinal pedido que o crédito da cliente ainda não cobriu: vai com o valor e o Pix
     const left = a.depositRequestedCents && a.paidCents < a.depositRequestedCents ? a.depositRequestedCents - a.paidCents : 0;
+    // Desligada em Ajustes > Mensagens: nada sai ao agendar (o 1º aviso continua, se estiver ligado). Sinal pendente
+    // fica como antes: a mensagem com o valor e o Pix sai mesmo assim, senão a cliente não tem como pagar
+    if (t && !t.on && !left) return "skipped";
     // Pix "copia e cola" com o valor: vai sozinho numa 2ª mensagem (null = chave não reconhecida; só a chave em texto)
     const code = left ? pixCopyPaste({ key: t?.pixKey, name: t?.name, city: t?.city, cents: left }) : null;
     const deposit = left ? { cents: left, pixKey: t?.pixKey, copyPaste: !!code } : null;
