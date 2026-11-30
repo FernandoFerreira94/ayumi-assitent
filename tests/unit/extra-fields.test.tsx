@@ -17,9 +17,9 @@ function Harness() {
   );
 }
 
-const valor = () => screen.getByRole("textbox", { name: "Valor do extra em reais" }) as HTMLInputElement;
+const valor = () => screen.getByRole("textbox", { name: "Valor adicional em reais" }) as HTMLInputElement;
 
-describe("ExtraFields (folha Extra do agendar)", () => {
+describe("ExtraFields (folha Valor adicional do agendar)", () => {
   it("teclado decimal e Aplicar desabilitado com vazio ou zero", async () => {
     render(<Harness />);
     expect(valor().getAttribute("inputmode")).toBe("decimal");

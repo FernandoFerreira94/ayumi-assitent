@@ -166,10 +166,10 @@ test("extra no Tudo certo?: só números, soma no total, aparece no card e no hi
   await preencheAgendar(page, { cliente: /Ana Lima/, servicos: [/Escova/], hora: "14:00" });
 
   // Sem extra: botão tracejado com "Opcional"
-  await sheet.getByRole("button", { name: /\+ Adicionar extra/ }).click();
-  const folha = page.getByRole("dialog", { name: "Extra" });
+  await sheet.getByRole("button", { name: /\+ Valor adicional/ }).click();
+  const folha = page.getByRole("dialog", { name: "Valor adicional" });
   const aplicar = folha.getByRole("button", { name: "Aplicar" });
-  const valor = folha.getByRole("textbox", { name: "Valor do extra em reais" });
+  const valor = folha.getByRole("textbox", { name: "Valor adicional em reais" });
   await expect(aplicar).toBeDisabled();
   // Letras não entram; vírgula com até 2 casas
   await valor.pressSequentially("ab2c0,5x55");
@@ -181,7 +181,7 @@ test("extra no Tudo certo?: só números, soma no total, aparece no card e no hi
   await aplicar.click();
 
   // Resumo: Escova R$ 80 + Hidratação R$ 20 − desconto R$ 10 = R$ 90
-  await expect(sheet.getByRole("button", { name: /Extra.*\+ R\$\s20,00/ })).toBeVisible();
+  await expect(sheet.getByRole("button", { name: /Valor adicional.*\+ R\$\s20,00/ })).toBeVisible();
   await page.getByRole("button", { name: /^Desconto/ }).click();
   const desc = page.getByRole("dialog", { name: "Desconto" });
   await desc.getByRole("button", { name: "Em R$" }).click();
@@ -196,7 +196,7 @@ test("extra no Tudo certo?: só números, soma no total, aparece no card e no hi
 
   // Card: valor final e a linha do extra
   await page.getByRole("button", { name: /Ana Lima, Escova, 14:00/ }).click();
-  await expect(page.getByText(/Extra:\s*Hidratação/)).toBeVisible();
+  await expect(page.getByText(/Valor adicional:\s*Hidratação/)).toBeVisible();
   await expect(page.getByText("+ R$ 20,00").first()).toBeVisible();
   await expect(page.getByText("R$ 90,00").first()).toBeVisible();
   await page.keyboard.press("Escape");

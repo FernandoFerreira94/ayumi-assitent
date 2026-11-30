@@ -204,11 +204,11 @@ export function AppointmentCard({ id, time, date, start: startHHMM, minutes, cli
           <span className="min-w-0 truncate">
             {extra.label ? (
               <>
-                <span className="text-muted">Extra: </span>
+                <span className="text-muted">Valor adicional: </span>
                 {extra.label}
               </>
             ) : (
-              "Extra"
+              "Valor adicional"
             )}
           </span>
           <span className="tabular-nums">+ {extra.value}</span>
