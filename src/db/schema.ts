@@ -414,9 +414,33 @@ export const expenses = pgTable(
     /** Um dos EXPENSE_CATEGORIES de features/finance/expenses */
     category: text("category").notNull(),
     note: text("note"),
+    /** Lançado por uma despesa fixa (null = lançado à mão) */
+    recurringId: uuid("recurring_id").references(() => recurringExpenses.id, { onDelete: "set null" }),
     createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
   },
   (t) => [index("expenses_tenant_spent").on(t.tenantId, t.spentOn)],
+);
+
+/** Despesa fixa: vira um gasto do mês sozinha (features/finance/recurring). */
+export const recurringExpenses = pgTable(
+  "recurring_expenses",
+  {
+    id: uuid("id").primaryKey().defaultRandom(),
+    tenantId: uuid("tenant_id")
+      .notNull()
+      .references(() => tenants.id, { onDelete: "cascade" }),
+    name: text("name").notNull(),
+    amountCents: integer("amount_cents").notNull(),
+    category: text("category").notNull(),
+    /** 1–31; em mês mais curto vale o último dia */
+    dueDay: smallint("due_day").notNull(),
+    status: text("status").notNull().default("active").$type<"active" | "paused" | "ended">(),
+    /** 1º dia do último mês já lançado (YYYY-MM-01) */
+    lastMonth: date("last_month", { mode: "string" }),
+    createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
+    updatedAt: timestamp("updated_at", { withTimezone: true }).notNull().defaultNow(),
+  },
+  (t) => [index("recurring_expenses_tenant_status").on(t.tenantId, t.status)],
 );
 
 /** Listas de vagas salvas (Vagas > Personalizada): nome + filtros, para reutilizar. */

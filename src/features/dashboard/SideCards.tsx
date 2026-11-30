@@ -105,7 +105,7 @@ export function ShortcutsCard({ today }: { today: string }) {
         <NewBookingButton />
         <NewBlockSheet date={today} />
         <NewClientSheet />
-        <NewExpenseSheet date={today} />
+        <NewExpenseSheet date={today} today={today} />
       </div>
     </section>
   );

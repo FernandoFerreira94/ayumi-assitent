@@ -6,9 +6,12 @@ import { Icon } from "@/components/ui/Icon";
 import { PageShell } from "@/components/ui/PageShell";
 import { withTenant } from "@/db/client";
 import { listDay } from "@/features/appointments/core";
-import { ExpenseList } from "@/features/finance/ExpenseList";
+import { ExpenseGroups } from "@/features/finance/ExpenseGroups";
 import { expenseSlices, listExpenses } from "@/features/finance/expenses";
 import { NewExpenseSheet } from "@/features/finance/NewExpenseSheet";
+import { RecurringCard } from "@/features/finance/RecurringCard";
+import { listRecurring } from "@/features/finance/recurring";
+import { launchRecurringOnOpen } from "@/features/finance/recurring-run";
 import { isMonth, monthRange, shiftMonth } from "@/features/finance/period";
 import { ServicePie } from "@/features/finance/ServicePie";
 import { summarize } from "@/features/finance/summary";
@@ -53,14 +56,18 @@ export default async function FinanceiroPage({ searchParams }: PageProps<"/finan
   // Tablet/desktop: os 6 meses até o escolhido (uma consulta para o período todo)
   const months = monthsUpTo(ym, 6);
   const first = monthRange(months[0]);
-  const { rows, spent, history, historySpent, cash, policy } = await withTenant(tenantId, async (tx) => ({
+  // Mês atual: garante as despesas fixas do mês mesmo se o worker não rodou na virada
+  if (ym === today.slice(0, 7)) await launchRecurringOnOpen(tenantId);
+  const { rows, spent, history, historySpent, cash, policy, fixed } = await withTenant(tenantId, async (tx) => ({
     rows: await listDay(tx, range),
     cash: await cashInRange(tx, range),
     policy: await getWalletSettings(tx),
     spent: await listExpenses(tx, dates[0], dates[1]),
     history: await listDay(tx, [first.range[0], range[1]]),
     historySpent: await listExpenses(tx, first.dates[0], dates[1]),
+    fixed: await listRecurring(tx),
   }));
+  const molds = Object.fromEntries(fixed.map((f) => [f.id, f.amountCents]));
   const points = byMonth(months, history, historySpent);
   const prev = points[points.length - 2];
   const top = topClients(rows);
@@ -73,7 +80,10 @@ export default async function FinanceiroPage({ searchParams }: PageProps<"/finan
 
   return (
     <PageShell wide title="Financeiro" subtitle={label}>
-      <nav aria-label="Mês" className="glass mb-4 grid grid-cols-[auto_minmax(0,1fr)_auto] items-center gap-3 rounded-[1.75rem] px-5 py-2">
+      <nav
+        aria-label="Mês"
+        className="glass mb-4 grid grid-cols-[auto_minmax(0,1fr)_auto] items-center gap-3 rounded-[1.75rem] px-5 py-2"
+      >
         <Link
           href={`/financeiro?m=${shiftMonth(ym, -1)}`}
           scroll={false}
@@ -140,7 +150,7 @@ export default async function FinanceiroPage({ searchParams }: PageProps<"/finan
 
         {/* Logo abaixo do saldo: lançar gasto é a ação principal da tela */}
         <div className="lg:col-span-2">
-          <NewExpenseSheet date={sheetDate} />
+          <NewExpenseSheet date={sheetDate} today={today} />
         </div>
 
         {/* Coluna da esquerda (tablet/desktop): evolução, quem mais trouxe e faltas */}
@@ -206,6 +216,10 @@ export default async function FinanceiroPage({ searchParams }: PageProps<"/finan
         </div>
 
         <div className="grid min-w-0 grid-cols-1 gap-4">
+          <section aria-labelledby="fixas" className={card}>
+            <RecurringCard rows={fixed} today={today} viewing={ym} />
+          </section>
+
           <section aria-labelledby="pagamentos" className={card}>
             <div className="flex items-center gap-2">
               <h2 id="pagamentos" className={`${h2} flex-1`}>
@@ -238,25 +252,33 @@ export default async function FinanceiroPage({ searchParams }: PageProps<"/finan
             )}
           </section>
 
-          <section aria-labelledby="por-categoria" className={card}>
-            <h2 id="por-categoria" className={h2}>
-              Gastos por categoria
-            </h2>
+          {/* Gráfico + acordeão por categoria num cartão só: com muitos gastos a tela não vira uma lista sem fim */}
+          <section aria-labelledby="lancamentos" className={card}>
+            <div className="flex items-baseline gap-2">
+              <h2 id="lancamentos" className={`${h2} flex-1`}>
+                Gastos do mês
+              </h2>
+              {spent.length ? (
+                <span className="text-xs font-semibold text-muted">
+                  {spent.length} {spent.length === 1 ? "lançamento" : "lançamentos"}
+                </span>
+              ) : null}
+            </div>
             {spentCents === 0 ? (
               <p className="py-4 text-center text-sm font-semibold text-muted">Nenhum gasto lançado nesse mês.</p>
             ) : (
-              <ServicePie slices={expenseSlices(spent)} total={spentCents} label="gasto" palette="expense" />
+              <>
+                <ServicePie
+                  slices={expenseSlices(spent)}
+                  total={spentCents}
+                  label="gasto"
+                  palette="expense"
+                  legend={false}
+                />
+                <ExpenseGroups rows={spent} molds={molds} />
+              </>
             )}
           </section>
-
-          {spent.length ? (
-            <section aria-labelledby="lancamentos" className={card}>
-              <h2 id="lancamentos" className={h2}>
-                Gastos lançados
-              </h2>
-              <ExpenseList rows={spent} />
-            </section>
-          ) : null}
         </div>
       </div>
     </PageShell>
