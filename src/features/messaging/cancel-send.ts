@@ -54,9 +54,17 @@ export async function sendCancelNotice(
     if (!a || a.status !== "cancelled" || a.startsAt <= now) return "none";
     if (a.optedOut) return "opted_out";
     const [t] = await tx
-      .select({ name: tenants.name, fullName: tenants.clientNameFull, template: tenants.cancelTemplate, address: tenants.address })
+      .select({
+        name: tenants.name,
+        fullName: tenants.clientNameFull,
+        template: tenants.cancelTemplate,
+        address: tenants.address,
+        on: tenants.cancelNotice,
+      })
       .from(tenants)
       .where(eq(tenants.id, tenantId));
+    // Aviso de cancelamento desligado em Ajustes > Mensagens (depois de cancelar): não manda
+    if (t && !t.on) return "none";
     // O que ela já tinha pago e virou crédito vai numa linha; sinal retido nunca aparece (é conversa da dona)
     const creditCents = await creditFromAppointment(tx, appointmentId);
     const text = cancelText({ ...a, creditCents }, now, {

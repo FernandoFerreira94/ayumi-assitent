@@ -463,23 +463,29 @@ export async function updateStatus(
   status: string,
   /** Cancelar: avisar a cliente no WhatsApp (sai depois do Desfazer) */
   notifyClient = false,
-): Promise<ActionResult<{ sync: SyncResult; wallet: Outcome | null }>> {
+): Promise<ActionResult<{ sync: SyncResult; wallet: Outcome | null; told: boolean }>> {
   const { tenantId, userId } = await requireTenant();
   const p = z
     .object({ id: z.string().uuid(), status: z.enum(STATUSES), notifyClient: z.boolean() })
     .safeParse({ id, status, notifyClient });
   if (!p.success) return fail("VALIDATION");
   try {
-    const res = await withTenant(tenantId, (tx) =>
-      setStatus(tx, p.data.id, p.data.status, new Date(), userId, p.data.notifyClient),
-    );
+    let told = false;
+    const res = await withTenant(tenantId, async (tx) => {
+      // Aviso de cancelamento desligado em Ajustes > Mensagens: o "Avisar a cliente" desta vez não manda nada
+      if (p.data.notifyClient) {
+        const [t] = await tx.select({ on: tenants.cancelNotice }).from(tenants).where(eq(tenants.id, tenantId));
+        told = t?.on !== false;
+      }
+      return setStatus(tx, p.data.id, p.data.status, new Date(), userId, told);
+    });
     if (!res.ok) return res;
     revalidatePath("/agenda");
     revalidatePath("/agendamentos");
     revalidatePath("/calendario");
     revalidatePath("/pendencias");
     revalidatePath("/clientes");
-    return ok({ sync: await syncAppointmentSafe(tenantId, p.data.id), wallet: res.data.wallet });
+    return ok({ sync: await syncAppointmentSafe(tenantId, p.data.id), wallet: res.data.wallet, told });
   } catch {
     return fail("UNKNOWN");
   }

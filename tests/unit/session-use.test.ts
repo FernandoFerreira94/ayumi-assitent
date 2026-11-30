@@ -76,7 +76,7 @@ describe("uso do pacote (agendar, cartão e mensagens)", () => {
     const rem = reminderText({ ...a, session: { n: 3, total: 6 } }, now);
     // a linha vem antes das opções 1/2/3
     expect(rem.indexOf(line)).toBeGreaterThan(0);
-    expect(rem.indexOf(line)).toBeLessThan(rem.indexOf("1 - Confirmo"));
+    expect(rem.indexOf(line)).toBeLessThan(rem.indexOf("1 - Confirmado"));
     expect(secondReminderText({ ...a, session: { n: 3, total: 6 } }, now, {}, true)).toContain(line);
   });
 });

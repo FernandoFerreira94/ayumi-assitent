@@ -110,7 +110,7 @@ export function AppointmentCard({ id, time, date, start: startHHMM, minutes, cli
   function change(next: Status, undoTo?: Status, notifyClient = false) {
     setBusy(next);
     start(async () => {
-      const res: ActionResult<{ sync: SyncResult; wallet: Outcome | null }> = await updateStatus(id, next, notifyClient);
+      const res: ActionResult<{ sync: SyncResult; wallet: Outcome | null; told: boolean }> = await updateStatus(id, next, notifyClient);
       setBusy(null);
       if (!res.ok) {
         notify.error(res.code, () => change(next, undoTo, notifyClient));
@@ -124,7 +124,7 @@ export function AppointmentCard({ id, time, date, start: startHHMM, minutes, cli
           cancelReturnPrompt(id);
           change(undoTo);
         };
-        const told = notifyClient ? ". A cliente recebe o aviso no WhatsApp" : "";
+        const told = res.data.told ? ". A cliente recebe o aviso no WhatsApp" : "";
         const toastId = notify.undoable(UNDO_TEXT[next] + walletNote(res.data.wallet) + told, undo, undefined, next === "done" ? "success" : "warning");
         // Concluiu: pergunta se já marca o retorno (só abre se o serviço tem retorno)
         if (next === "done") openReturnPrompt({ appointmentId: id, undo, toastId });

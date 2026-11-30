@@ -67,6 +67,16 @@ export const tenants = pgTable("tenants", {
   rescheduleTemplate: text("reschedule_template"),
   /** Texto do aviso de cancelamento; null = o padrão do app */
   cancelTemplate: text("cancel_template"),
+  /** Mensagem ao agendar ligada (Ajustes > Mensagens, padrão ligado) */
+  bookingNotice: boolean("booking_notice").notNull().default(true),
+  /** Aviso de cancelamento ligado; desligado, o "Avisar a cliente" do cancelar não manda nada */
+  cancelNotice: boolean("cancel_notice").notNull().default(true),
+  /** Resposta automática quando a cliente responde 1, 2 ou 3 (padrão ligado) */
+  replyNotice: boolean("reply_notice").notNull().default(true),
+  /** Textos das respostas a 1 (Confirmado), 2 (Reagendar) e 3 (Cancelar); null = o padrão do app */
+  replyConfirmTemplate: text("reply_confirm_template"),
+  replyRescheduleTemplate: text("reply_reschedule_template"),
+  replyCancelTemplate: text("reply_cancel_template"),
   /** SHA-256 do token do link de calendário assinado (Calendário do iPhone); null = link desligado */
   calendarTokenHash: text("calendar_token_hash").unique(),
   /** No link do calendário, título sem o nome da cliente (só o serviço) */
