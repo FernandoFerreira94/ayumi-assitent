@@ -52,9 +52,8 @@ export async function googleStaticMap(address: string, env = process.env, fetchI
 /** Uma chamada ao Google por endereço por dia em cada processo (cada envio com link pede a prévia de novo). */
 const mapCache = new Map<string, { png: Buffer; until: number }>();
 
-/** Cartão de reserva (1200x630) do link {mapa}, sem chave do Google: pino, nome e endereço do estúdio. */
+/** Cartão de reserva (1200x630) do link {mapa}, sem chave do Google: pino e nome do estúdio (o endereço já vai no texto da mensagem). */
 export async function studioMapImage(info: { name: string; address: string }, headers: Record<string, string> = {}) {
-  const long = info.address.length > 70;
   const loaded = await loadFonts().catch(() => {
     fonts = null; // sem a fonte a prévia sai com a padrão, e tenta de novo na próxima
     return [];
@@ -94,14 +93,11 @@ export async function studioMapImage(info: { name: string; address: string }, he
       <div style={{ display: "flex", flexDirection: "column", flex: 1, minWidth: 0 }}>
         <div style={{ fontSize: 30, fontWeight: 700, color: ROXO, letterSpacing: 1 }}>COMO CHEGAR</div>
         <div style={{ fontSize: 64, fontWeight: 700, lineHeight: 1.1, marginTop: 12 }}>{info.name || "Estúdio"}</div>
-        <div style={{ fontSize: long ? 32 : 38, lineHeight: 1.35, color: "#5B5480", marginTop: 20 }}>
-          {info.address}
-        </div>
         <div
           style={{
             display: "flex",
             alignSelf: "flex-start",
-            marginTop: 36,
+            marginTop: 40,
             background: ROXO,
             color: "#FFFFFF",
             fontSize: 30,
