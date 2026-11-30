@@ -546,7 +546,7 @@ export function BookingSteps(p: BookingStepsProps) {
           ) : null}
           {extraCents ? (
             <p className="flex justify-between gap-2 text-sm font-semibold">
-              <span className="truncate">{extra.label.trim() || "Extra"}</span>
+              <span className="truncate">{extra.label.trim() || "Valor adicional"}</span>
               <span className="tabular-nums">+ {formatBRL(extraCents)}</span>
             </p>
           ) : null}
@@ -1079,16 +1079,9 @@ function ReviewStep(props: {
               <span className="tabular-nums">{formatBRL(s.priceCents)}</span>
             </p>
           ))}
-          <button
-            type="button"
-            onClick={() => props.onEdit(1)}
-            className="min-h-11 text-sm font-bold text-primary-text"
-          >
-            Trocar serviços
-          </button>
           {props.extraCents ? (
             <p className="flex justify-between gap-3 py-0.5 text-sm font-semibold">
-              <span className="truncate">{props.extra.label.trim() || "Extra"}</span>
+              <span className="truncate">{props.extra.label.trim() || "Valor adicional"}</span>
               <span className="tabular-nums">+ {formatBRL(props.extraCents)}</span>
             </p>
           ) : null}
@@ -1098,6 +1091,13 @@ function ReviewStep(props: {
               <span className="tabular-nums">−{formatBRL(props.discountCents)}</span>
             </p>
           ) : null}
+          <button
+            type="button"
+            onClick={() => props.onEdit(1)}
+            className="min-h-11 text-sm font-bold text-primary-text"
+          >
+            Trocar serviços
+          </button>
         </div>
         <p
           className="mt-1 flex items-baseline justify-between border-t border-dashed border-line pt-2"
@@ -1196,7 +1196,7 @@ function ReviewStep(props: {
       <div className="grid gap-2 pt-3">
         <OptionButton
           icon="+"
-          label={props.extraCents ? "Extra" : "+ Adicionar extra"}
+          label={props.extraCents ? "Valor adicional" : "+ Valor adicional"}
           value={props.extraCents ? `+ ${formatBRL(props.extraCents)}` : null}
           onClick={() => setSheet("extra")}
         />
@@ -1566,10 +1566,10 @@ function ExtraSheet({
     <OptionSheet
       open={open}
       onOpenChange={onOpenChange}
-      title="Extra"
+      title="Valor adicional"
       description="Soma no total deste agendamento. O valor do serviço não muda."
       footer={
-        <div className="flex gap-2">
+        <div className="flex flex-col-reverse gap-2 sm:flex-row">
           {saved ? (
             <button
               type="button"
@@ -1577,9 +1577,9 @@ function ExtraSheet({
                 onSave({ raw: "", label: "" });
                 onOpenChange(false);
               }}
-              className="btn-glass min-h-13 flex-1 rounded-full font-bold"
+              className="btn-glass min-h-13 w-full rounded-full font-bold sm:flex-1"
             >
-              Remover extra
+              Remover valor adicional
             </button>
           ) : null}
           <button
@@ -1589,7 +1589,7 @@ function ExtraSheet({
               onSave({ raw: draft.raw, label: draft.label.trim() });
               onOpenChange(false);
             }}
-            className="btn-tint min-h-13 flex-1 rounded-full font-bold disabled:opacity-50"
+            className="btn-tint min-h-13 w-full rounded-full font-bold disabled:opacity-50 sm:flex-1"
           >
             Aplicar
           </button>

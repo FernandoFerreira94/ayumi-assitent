@@ -225,7 +225,7 @@ export const appointments = pgTable(
     discountCents: integer("discount_cents").notNull().default(0),
     /** Extra do agendamento em centavos (migration 0068); já somado em price_cents. 0 = sem extra */
     extraCents: integer("extra_cents").notNull().default(0),
-    /** Descrição opcional do extra (até 60 caracteres); vazio mostra "Extra" */
+    /** Descrição opcional do extra (até 60 caracteres); vazio mostra "Valor adicional" */
     extraLabel: text("extra_label"),
     /** Observação livre (ex.: motivo do desconto), até 300 caracteres */
     notes: text("notes"),

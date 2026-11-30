@@ -8,7 +8,7 @@ const field = "min-h-12 w-full rounded-2xl border border-line bg-surface px-4 te
 export const EXTRA_LABEL_MAX = 60;
 
 /**
- * Campos da folha "Extra" do agendar (prancha D1, ajuste do Fernando): descrição opcional e valor em R$ que só
+ * Campos da folha "Valor adicional" do agendar (prancha D1, ajuste do Fernando): descrição opcional e valor em R$ que só
  * aceita dígitos e vírgula (até 2 casas), com o teclado decimal do iPhone. Sem estado de "texto inválido":
  * letras nem entram. O Aplicar da folha usa `parseExtraCents` (vazio ou zero = desabilitado).
  */
@@ -51,7 +51,7 @@ export function ExtraFields({
             value={raw}
             onChange={(e) => onRaw(sanitizeMoneyInput(e.target.value))}
             placeholder="0,00"
-            aria-label="Valor do extra em reais"
+            aria-label="Valor adicional em reais"
             className="min-w-0 flex-1 bg-transparent text-center text-2xl font-bold tabular-nums outline-none"
           />
         </span>
