@@ -17,7 +17,10 @@ export default function LoginPage() {
         <LoginForm />
       </Suspense>
       <LaunchNotice className="mt-6" />
-      <nav className="flex justify-center gap-5 pt-6 text-xs font-semibold text-muted">
+      <p className="pt-6 text-center text-xs text-muted">
+        Ao entrar, você concorda com os Termos de uso e a Política de Privacidade.
+      </p>
+      <nav className="flex justify-center gap-5 pt-2 text-xs font-semibold text-muted">
         <a href={PRIVACY_URL} className="min-h-11 content-center">Privacidade</a>
         <a href={TERMS_URL} className="min-h-11 content-center">Termos de uso</a>
       </nav>
