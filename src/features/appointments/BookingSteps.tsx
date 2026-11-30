@@ -78,7 +78,7 @@ export type BookingStepsProps = {
   clientId?: string;
   serviceIds?: string[];
   fromBlockId?: string;
-  /** Abre o cadastro de cliente por cima do agendar ("Não achou? Nova cliente"). */
+  /** Abre o cadastro de cliente por cima do agendar ("Nova cliente"). */
   onNewClient?: () => void;
   week?: Day[] | null;
   depositPct: number;
@@ -645,7 +645,7 @@ function ClientStep({
           className="mt-1 inline-flex min-h-11 items-center gap-1.5 text-sm font-bold text-primary-text"
         >
           <Icon name="plus" size={16} />
-          Não achou? Nova cliente
+          Nova cliente
         </button>
       ) : null}
       {recents.length ? (

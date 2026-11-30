@@ -243,7 +243,7 @@ test("agendar: sem cliente, 'Nova cliente' cadastra na própria folha e já segu
   if (shots) await page.screenshot({ path: `${shots}/agendar-3-cliente-escolhida.png` });
 });
 
-test("agendar: 'Não achou? Nova cliente' aparece no 'Para quem?' e cadastra sem sair", async ({ page }) => {
+test("agendar: link '+ Nova cliente' aparece no 'Para quem?' e cadastra sem sair", async ({ page }) => {
   const shots = process.env.SHOTS_DIR;
   if (shots)
     await page.addInitScript(() =>
@@ -260,7 +260,7 @@ test("agendar: 'Não achou? Nova cliente' aparece no 'Para quem?' e cadastra sem
   const sheet = page.getByRole("dialog", { name: "Novo agendamento" });
   await expect(sheet.getByRole("heading", { name: "Para quem?" })).toBeVisible();
   if (shots) await page.screenshot({ path: `${shots}/agendar-2-para-quem.png` });
-  await sheet.getByRole("button", { name: "Não achou? Nova cliente" }).click();
+  await sheet.getByRole("button", { name: "Nova cliente" }).click();
   const nova = page.getByRole("dialog", { name: "Nova cliente" });
   await nova.getByLabel("Nome").fill("Carla Insta");
   await nova.getByRole("button", { name: "Salvar" }).click();
