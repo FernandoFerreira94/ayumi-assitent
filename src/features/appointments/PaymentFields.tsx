@@ -4,6 +4,7 @@ import { useState } from "react";
 import { Icon } from "@/components/ui/Icon";
 import { DEFAULT_POLICY, suggestedDeposit } from "@/features/wallet/rules";
 import { formatBRL } from "@/lib/dates";
+import { maskMoney } from "@/lib/money";
 import { METHOD_LABEL, PAYMENT_METHODS, type PaymentMethod } from "./payment";
 import { parseDiscount } from "./pricing";
 
@@ -15,8 +16,8 @@ export type PaymentChoice = "none" | "deposit" | "full";
 /** `request`: no "Sinal" da folha de agendar, pedir à cliente (padrão) em vez de "já recebi". */
 export type PaymentPick = { choice: PaymentChoice; method: PaymentMethod | null; amount: string; request?: boolean };
 
-/** "30,00" a partir de centavos, para o campo do sinal. */
-export const centsToField = (cents: number) => (cents / 100).toFixed(2).replace(".", ",");
+/** "30,00" (ou "1.234,00") a partir de centavos, para o campo do sinal: o mesmo formato da máscara. */
+export const centsToField = (cents: number) => maskMoney(String(Math.round(cents)));
 /** Centavos do campo do sinal; null se vazio ou inválido. */
 export function fieldToCents(raw: string): number | null {
   const v = parseDiscount("brl", raw);
@@ -49,6 +50,8 @@ export function PaymentFields({
   paidBefore?: number;
 }) {
   const [own, setOwn] = useState<PaymentPick>({ choice: "none", method: null, amount: "", request: true });
+  // Depois de mexer no valor, o campo vazio fica vazio (não volta a sugestão no meio da digitação)
+  const [typed, setTyped] = useState(false);
   const v = value ?? own;
   const set = (next: PaymentPick) => {
     setOwn(next);
@@ -56,7 +59,7 @@ export function PaymentFields({
   };
   const suggested = Math.max(paidBefore, suggestedDeposit(totalCents, depositPct));
   // Campo vazio usa a sugestão (ela muda junto com os serviços escolhidos)
-  const amount = v.amount || (suggested ? centsToField(suggested) : "");
+  const amount = v.amount || (typed || !suggested ? "" : centsToField(suggested));
   const depositCents = fieldToCents(amount);
   const bad = amountError || (v.choice === "deposit" && amount !== "" && depositCents === null);
   const rest = depositCents !== null && totalCents > 0 ? Math.max(0, totalCents - depositCents) : null;
@@ -93,7 +96,8 @@ export function PaymentFields({
         <button
           type="button"
           aria-pressed={v.choice === "deposit"}
-          onClick={() => set({ ...v, choice: "deposit" })}
+          // grava a sugestão que aparece no campo, para salvar o mesmo valor que a pessoa vê
+          onClick={() => set({ ...v, choice: "deposit", amount: v.amount || amount })}
           className={chip}
         >
           Sinal
@@ -132,12 +136,17 @@ export function PaymentFields({
                 R$
               </span>
               <input
-                inputMode="decimal"
+                inputMode="numeric"
                 autoComplete="off"
                 aria-label="Valor do sinal"
                 aria-invalid={bad}
                 value={amount}
-                onChange={(e) => set({ ...v, amount: e.target.value })}
+                placeholder="0,00"
+                onChange={(e) => {
+                  // Só números; a vírgula entra sozinha (digita 3000, vira 30,00)
+                  setTyped(true);
+                  set({ ...v, amount: maskMoney(e.target.value) });
+                }}
                 className={`min-h-12 w-full rounded-full border bg-surface pl-11 pr-4 text-right text-base font-bold tabular-nums ${
                   bad ? "border-fail" : "border-line"
                 }`}
