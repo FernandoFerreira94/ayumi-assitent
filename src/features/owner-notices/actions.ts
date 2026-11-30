@@ -8,10 +8,10 @@ import { tenants } from "@/db/schema";
 import { sendToAll } from "@/features/push/core";
 import { pushFromEnv } from "@/features/push/webpush";
 import { fail, ok, type ActionResult } from "@/lib/errors";
-import { requireTenant } from "@/lib/tenant";
+import { findTenantId, requireTenant } from "@/lib/tenant";
 import { loadNotice as load, mascotTitle, testNotice } from "./core";
 import { mascotsOf } from "./mascots";
-import { UF_NAMES } from "./weather";
+import { type Coords, geocodeCity, UF_NAMES } from "./weather";
 
 async function salonOf(tenantId: string) {
   const [s] = await getDb()
@@ -62,6 +62,24 @@ export async function loadNotice(id: string) {
     return n ? ok({ ...n, salon: (await salonOf(tenantId))?.name ?? "" }) : fail("NOT_FOUND");
   } catch {
     return fail("UNKNOWN");
+  }
+}
+
+/**
+ * Lugar do estúdio para o clima da Bolha quando o aparelho não libera a localização (o PWA do iPhone esquece a
+ * permissão a cada abertura): as coordenadas salvas ou, sem elas, a cidade/UF do perfil. null = não dá para saber.
+ * Nunca redireciona: a Bolha também aparece no /admin, onde o dono não tem estúdio.
+ */
+export async function salonWeatherCoords(): Promise<Coords | null> {
+  try {
+    const tenantId = await findTenantId();
+    if (!tenantId) return null;
+    const s = await salonOf(tenantId);
+    if (!s) return null;
+    if (s.latitude != null && s.longitude != null) return { latitude: s.latitude, longitude: s.longitude };
+    return s.city && s.state ? await geocodeCity(s.city, s.state) : null;
+  } catch {
+    return null;
   }
 }
 

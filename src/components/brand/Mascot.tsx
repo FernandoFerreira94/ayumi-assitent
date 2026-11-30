@@ -128,8 +128,8 @@ export function Mascot({
   // A data de hoje só é lida no aparelho: páginas geradas no build não ficam presas na data do build
   const today = useSyncExternalStore(noop, todayStr, () => null);
   const season = seasonProp !== undefined ? seasonProp : size >= 48 && today ? seasonOn(today) : null;
-  // A data ganha da roupa do clima
-  const weather = season ? undefined : weatherProp;
+  // A data ganha da roupa do clima, menos da chuva: o guarda-chuva aparece junto com o enfeite
+  const weather = season && weatherProp !== "rain" ? undefined : weatherProp;
   const extra = season ? seasonLayers(season, id) : null;
   const chosen = useMascotKind();
   const kind = kindProp ?? chosen;

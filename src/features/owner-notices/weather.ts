@@ -102,8 +102,16 @@ export async function forecastToday(c: Coords, f: typeof fetch = fetch): Promise
   }
 }
 
-/** Tempo deste momento: escolhe a roupa da Bolha e uma das falas do balão. */
-export type WeatherNow = { code: number; temp: number; isDay: boolean };
+/**
+ * Tempo deste momento: escolhe a roupa da Bolha e uma das falas do balão. `rainSoon`: chance alta de chuva
+ * nesta hora ou na próxima (o código do modelo às vezes diz "nublado" com chuva caindo).
+ */
+export type WeatherNow = { code: number; temp: number; isDay: boolean; rainSoon?: boolean };
+
+/** Chance de chuva (%) a partir da qual a Bolha já sai de guarda-chuva. */
+const RAIN_SOON = 70;
+/** Código WMO de chuva fraca: usado quando chove agora (mm medidos) mas o código diz outra coisa. */
+const LIGHT_RAIN = 61;
 
 const isWet = (code: number) => (code >= 51 && code <= 67) || (code >= 80 && code <= 82) || code >= 95;
 const isSnow = (code: number) => (code >= 71 && code <= 77) || code === 85 || code === 86;
@@ -113,7 +121,7 @@ const isSnow = (code: number) => (code >= 71 && code <= 77) || code === 85 || co
  * depois frio e calor; óculos de sol só de dia com céu aberto. undefined = desenho de sempre.
  */
 export function outfitFor(n: WeatherNow): "rain" | "cold" | "hot" | "sun" | undefined {
-  if (isWet(n.code)) return "rain";
+  if (isWet(n.code) || n.rainSoon) return "rain";
   if (isSnow(n.code) || n.temp <= 15) return "cold";
   if (n.temp >= 30) return "hot";
   if (n.isDay && n.code <= 1) return "sun";
@@ -130,11 +138,12 @@ export async function forecastNow(
   f: typeof fetch = fetch,
 ): Promise<{ now: WeatherNow; today: Forecast } | null> {
   try {
-    const url = `https://api.open-meteo.com/v1/forecast?latitude=${c.latitude}&longitude=${c.longitude}&current=weather_code,temperature_2m,is_day&daily=weather_code,temperature_2m_min,temperature_2m_max,precipitation_probability_max&timezone=auto&forecast_days=1`;
+    const url = `https://api.open-meteo.com/v1/forecast?latitude=${c.latitude}&longitude=${c.longitude}&current=weather_code,temperature_2m,is_day,precipitation&hourly=precipitation_probability&forecast_hours=2&daily=weather_code,temperature_2m_min,temperature_2m_max,precipitation_probability_max&timezone=auto&forecast_days=1`;
     const res = await f(url, { signal: AbortSignal.timeout(TIMEOUT) });
     if (!res.ok) return null;
     const data = (await res.json()) as {
-      current?: { weather_code?: number; temperature_2m?: number; is_day?: number };
+      current?: { weather_code?: number; temperature_2m?: number; is_day?: number; precipitation?: number };
+      hourly?: { precipitation_probability?: (number | null)[] };
       daily?: {
         weather_code?: number[];
         temperature_2m_min?: number[];
@@ -148,8 +157,11 @@ export async function forecastNow(
     const [dCode, min, max] = [d?.weather_code?.[0], d?.temperature_2m_min?.[0], d?.temperature_2m_max?.[0]];
     if (code === undefined || temp === undefined || dCode === undefined || min === undefined || max === undefined)
       return null;
+    // Chovendo agora (mm medidos) vale como chuva, mesmo se o código do modelo disser "nublado"
+    const wetNow = (cur?.precipitation ?? 0) > 0 && !isWet(code);
+    const chance = Math.max(0, ...(data.hourly?.precipitation_probability ?? []).map((p) => p ?? 0));
     return {
-      now: { code, temp, isDay: cur?.is_day !== 0 },
+      now: { code: wetNow ? LIGHT_RAIN : code, temp, isDay: cur?.is_day !== 0, rainSoon: chance >= RAIN_SOON },
       today: { code: dCode, min, max, rain: d?.precipitation_probability_max?.[0] ?? 0 },
     };
   } catch {

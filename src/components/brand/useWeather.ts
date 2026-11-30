@@ -2,12 +2,14 @@
 
 import { useSyncExternalStore } from "react";
 import { currentPosition, locationGranted } from "@/features/owner-notices/device-location";
-import { forecastNow, type Forecast, type WeatherNow } from "@/features/owner-notices/weather";
+import { salonWeatherCoords } from "@/features/owner-notices/actions";
+import { type Coords, forecastNow, type Forecast, type WeatherNow } from "@/features/owner-notices/weather";
 
 /**
  * Clima do lugar do aparelho para a Bolha (roupa e falas do balão). Uma busca só para a tela toda (sidebar e
- * Painel leem a mesma), guardada no aparelho por 30 min. Só usa a localização se a permissão já foi dada no
- * onboarding: nunca abre o pedido sozinho. Sem permissão ou sem rede, fica null e a Bolha sai como sempre.
+ * Painel leem a mesma), guardada no aparelho por 30 min. Usa a localização do aparelho só se a permissão já foi
+ * dada (nunca abre o pedido sozinho); sem ela (o PWA do iPhone esquece a permissão a cada abertura), usa o lugar
+ * do estúdio. Sem lugar nenhum ou sem rede, fica null e a Bolha sai como sempre.
  */
 export type Weather = { now: WeatherNow; today: Forecast };
 
@@ -32,15 +34,24 @@ function cached(): Weather | null {
   }
 }
 
+/** Posição do aparelho (se liberada) ou, na falta, o lugar do estúdio. */
+async function whereAmI(): Promise<Coords | null> {
+  if (await locationGranted()) {
+    const pos = await currentPosition().catch(() => null);
+    if (pos) return { latitude: pos.coords.latitude, longitude: pos.coords.longitude };
+  }
+  return salonWeatherCoords().catch(() => null);
+}
+
 async function load() {
   if (loading) return;
   loading = true;
   try {
     const hit = cached();
     if (hit) return set(hit);
-    if (!(await locationGranted())) return;
-    const { coords } = await currentPosition();
-    const w = await forecastNow({ latitude: coords.latitude, longitude: coords.longitude });
+    const coords = await whereAmI();
+    if (!coords) return;
+    const w = await forecastNow(coords);
     if (!w) return;
     localStorage.setItem(KEY, JSON.stringify({ at: Date.now(), w }));
     set(w);
