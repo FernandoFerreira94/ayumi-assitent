@@ -86,14 +86,86 @@ test("Faltou fica desligado antes do horário, com a dica", async ({ page }) => 
 
 test("Faltou mostra Desfazer e volta ao status anterior", async ({ page }) => {
   await prepara(page);
-  // Só dá para marcar falta depois do horário: agenda num dia que já passou
+  // Só dá para marcar falta depois do horário: agenda num dia que já passou.
+  // Ao abrir a agenda o sistema conclui o que já terminou, então a falta sai pelo "Trocar status".
   const dia = addDays(todayStr(), -1);
   await agenda(page, dia, "10:00");
+  await page.reload();
 
   await page.getByRole("button", { name: /Ana Lima, Escova, 10:00/ }).click();
-  await page.getByRole("button", { name: "Mais ações" }).click();
+  await expect(page.getByText("Escova · Concluído pelo sistema").first()).toBeVisible();
+  await page.getByRole("button", { name: "Trocar status" }).click();
   await page.getByRole("button", { name: "Faltou" }).click();
   await expect(page.getByText("Marcado como faltou")).toBeVisible();
   await page.getByRole("button", { name: "Desfazer" }).click();
-  await expect(page.getByText("Aguardando confirmação").first()).toBeVisible();
+  // Volta a concluído (o Faltou fecha a ficha; o aviso confirma) e a troca feita pela dona tira o "pelo sistema"
+  await expect(page.getByText("Concluído", { exact: true }).first()).toBeVisible();
+  await page.getByRole("button", { name: /Ana Lima, Escova, 10:00/ }).click();
+  await expect(page.getByText("Escova · Concluído", { exact: true }).first()).toBeVisible();
+});
+
+test("Editar muda valor adicional, desconto e observação sem mandar mensagem", async ({ page }) => {
+  await prepara(page);
+  const dia = addDays(todayStr(), 4);
+  await agenda(page, dia, "15:00");
+
+  await page.getByRole("button", { name: /Ana Lima, Escova, 15:00/ }).click();
+  await page.getByRole("button", { name: "Editar" }).click();
+  const folha = page.getByRole("dialog", { name: "Editar Ana" });
+  await expect(folha.getByText("Total")).toBeVisible();
+  await folha.getByRole("button", { name: "Em %" }).click();
+  await folha.getByLabel("Desconto em porcentagem").fill("10");
+  await folha.getByLabel("Valor adicional em reais").fill("20");
+  await folha.getByPlaceholder("Ex.: desconto de aniversário").fill("Cliente antiga");
+  // R$ 80 − 10% + R$ 20 = R$ 92
+  await expect(folha.getByText("R$ 92,00")).toBeVisible();
+  await folha.getByRole("button", { name: "Aumentar 15 minutos" }).click();
+  await expect(folha.getByText("15:00 às 16:15")).toBeVisible();
+  // O aviso à cliente vem sempre desligado; a dona liga se precisar
+  const aviso = folha.getByRole("switch", { name: "Avisar a cliente no WhatsApp" });
+  await expect(aviso).toHaveAttribute("aria-checked", "false");
+  await folha.getByRole("button", { name: "Salvar" }).click();
+  await expect(page.getByText("Agendamento atualizado")).toBeVisible();
+  await expect(page.getByText("Ana não recebe mensagem por isso.")).toBeVisible();
+
+  // O cartão aberto já mostra o que mudou (a agenda revalida)
+  await expect(page.getByText("Cliente antiga").first()).toBeVisible();
+  await expect(page.getByText("+ R$ 20,00").first()).toBeVisible();
+});
+
+test("Editar troca a cliente e o serviço do agendamento", async ({ page }) => {
+  await prepara(page);
+  // Segunda cliente e segundo serviço
+  await page.goto("/clientes");
+  await page.getByRole("button", { name: "Nova cliente" }).click();
+  await page.getByLabel("Nome").fill("Bia Souza");
+  await page.getByLabel("WhatsApp").fill("11987651111");
+  await page.getByRole("button", { name: "Salvar" }).click();
+  await expect(page.getByText("Cliente cadastrada")).toBeVisible();
+  await page.goto("/servicos");
+  await page.getByRole("button", { name: "Criar serviço" }).click();
+  await page.getByRole("dialog").getByRole("textbox", { name: "Nome", exact: true }).fill("Hidratação");
+  await page.getByRole("dialog").getByRole("textbox", { name: /Preço/ }).fill("40,00");
+  await page.getByRole("dialog").getByRole("button", { name: "Criar serviço" }).click();
+  await expect(page.getByText("Serviço criado")).toBeVisible();
+
+  const dia = addDays(todayStr(), 5);
+  await agenda(page, dia, "10:00");
+  await page.getByRole("button", { name: /Ana Lima, Escova, 10:00/ }).click();
+  await page.getByRole("button", { name: "Editar", exact: true }).click();
+  const folha = page.getByRole("dialog", { name: "Editar Ana" });
+
+  await folha.getByRole("button", { name: "Cliente", exact: true }).click();
+  await page.getByRole("button", { name: /Bia Souza/ }).click();
+  await folha.getByRole("button", { name: /Adicionar serviço/ }).click();
+  await folha.getByRole("button", { name: "Serviço 2" }).click();
+  await page.getByRole("button", { name: /Hidratação/ }).click();
+  // R$ 80 + R$ 40 = R$ 120; 1h + 1h
+  await expect(folha.getByText("R$ 120,00")).toBeVisible();
+  await expect(folha.getByRole("switch", { name: "Avisar a cliente no WhatsApp" })).toHaveAttribute("aria-checked", "false");
+  await expect(folha.getByText("10:00 às 12:00")).toBeVisible();
+  await folha.getByRole("button", { name: "Salvar" }).click();
+  await expect(page.getByText("Agendamento atualizado")).toBeVisible();
+  await expect(page.getByText("Bia Souza").first()).toBeVisible();
+  await expect(page.getByText("Escova + Hidratação").first()).toBeVisible();
 });

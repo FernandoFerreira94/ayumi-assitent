@@ -1,9 +1,11 @@
 "use client";
 
+import dynamic from "next/dynamic";
 import { useEffect, useId, useRef, useState } from "react";
 import { Drawer } from "vaul";
-import { SidePanelClose, sheetClass, useSheetSide } from "@/components/ui/AdaptiveSheet";
+import { SHEET_SCROLL, SidePanelClose, sheetClass, useSheetSide } from "@/components/ui/AdaptiveSheet";
 import type { PickerOption } from "@/components/ui/LetterPicker";
+import { Icon } from "@/components/ui/Icon";
 import { LoadingRegion, Skeleton } from "@/components/ui/Skeleton";
 import { formatBRL, formatDayTitle } from "@/lib/dates";
 import { notify } from "@/components/feedback/toast";
@@ -13,9 +15,15 @@ import { whatsappStatus } from "@/features/whatsapp/actions";
 import { DEFAULT_POLICY } from "@/features/wallet/rules";
 import { BookingOverlay, type Booking, type Step } from "./BookingOverlay";
 import { BookingSteps } from "./BookingSteps";
+import { NewClientSheet } from "@/features/clients/NewClientSheet";
 import type { ServiceOption } from "./options";
 import { warnSync } from "./sync-warning";
-import { createAppointment } from "./actions";
+import { createAppointment, loadBookingOptions } from "./actions";
+
+/** Só carrega quando a dona toca em "Criar serviço" (caso raro): não pesa na folha de agendar. */
+const ServiceForm = dynamic(() => import("@/features/services/ServiceForm").then((m) => m.ServiceForm), {
+  loading: () => <Skeleton className="h-64 w-full rounded-2xl" />,
+});
 
 /** Mesmo com resposta instantânea a Bolha trabalha um pouco, para a tela não piscar. */
 const MIN_MS = 900;
@@ -44,12 +52,12 @@ function flash(id: string) {
 
 export function NewAppointmentSheet({
   date,
-  clients,
-  services,
+  clients: clientsProp,
+  services: servicesProp,
   openKey,
   time,
   timeTapped = true,
-  clientId,
+  clientId: clientIdProp,
   serviceIds,
   fromBlockId,
   week,
@@ -88,14 +96,60 @@ export function NewAppointmentSheet({
   const [formKey, setFormKey] = useState(0);
   const runId = useRef(0);
   const lastData = useRef<FormData | null>(null);
+  /** Serviços recarregados depois de criar o primeiro aqui mesmo (a lista que veio estava vazia). */
+  const [fresh, setFresh] = useState<ServiceOption[] | null>(null);
+  /** Formulário de "Criar serviço" aberto dentro da folha, no lugar do aviso. */
+  const [creating, setCreating] = useState(false);
+  const [serviceKey, setServiceKey] = useState(0);
+  const [reloading, setReloading] = useState(false);
+  /** "Nova cliente" aberta por cima do agendar; ao salvar, a lista é recarregada e a cliente já vem escolhida. */
+  const [newClient, setNewClient] = useState(false);
+  const [freshClients, setFreshClients] = useState<PickerOption[] | null>(null);
+  const [pickedClient, setPickedClient] = useState<string | null>(null);
   const [prevKey, setPrevKey] = useState(openKey);
   if (openKey !== prevKey) {
     setPrevKey(openKey);
     setOpen(true);
     setBooking(null);
+    setFresh(null);
+    setCreating(false);
+    setNewClient(false);
+    setFreshClients(null);
+    setPickedClient(null);
   }
+  const services = fresh && fresh.length > 0 ? fresh : servicesProp;
+  const clients = freshClients ?? clientsProp;
+  const clientId = pickedClient ?? clientIdProp;
   const loading = clients === null || services === null;
   const missing = !loading && (clients.length === 0 || services.length === 0);
+  const noServices = !loading && services.length === 0;
+  const noClients = !loading && clients.length === 0;
+
+  /** Cliente cadastrada aqui: busca a lista de novo e já deixa a cliente escolhida (pula o "Para quem?"). */
+  async function clientCreated(id: string) {
+    const res = await loadBookingOptions();
+    if (!res.ok) {
+      notify.error(res.code, () => void clientCreated(id));
+      return;
+    }
+    setFreshClients(res.data.clients);
+    setPickedClient(id);
+  }
+
+  /** Serviço criado aqui: busca a lista de novo e, se já dá para agendar, a folha vira o agendar. */
+  async function reloadServices() {
+    setReloading(true);
+    const res = await loadBookingOptions();
+    setReloading(false);
+    if (!res.ok) {
+      notify.error(res.code, () => void reloadServices());
+      return;
+    }
+    setFresh(res.data.services);
+    setCreating(false);
+    if (res.data.services.length === 0)
+      notify.info("Serviço fora do agendar", 'Ligue "Disponível para agendar" no serviço para escolher aqui.');
+  }
   // O botão Agendar fica fora do <form> (no rodapé fixo) e aponta para ele pelo id
   const formDomId = useId();
   const working = booking !== null && booking.result === null;
@@ -268,12 +322,71 @@ export function NewAppointmentSheet({
                   </div>
                 </LoadingRegion>
               </div>
+            ) : missing && creating && noServices ? (
+              // Cria o serviço aqui mesmo, sem sair do agendar; ao salvar volta para o agendar já com ele
+              <div className={`${SHEET_SCROLL} pt-6`}>
+                <button
+                  type="button"
+                  onClick={() => setCreating(false)}
+                  className="mb-2 inline-flex min-h-11 items-center gap-1 text-sm font-bold text-primary"
+                >
+                  <span aria-hidden="true">‹</span>
+                  Voltar
+                </button>
+                <p className="text-xl font-bold">Novo serviço</p>
+                <p className="pb-4 pt-1 text-sm font-semibold text-muted">
+                  Preencha nome, duração e preço. Depois é só escolher no agendar.
+                </p>
+                {reloading ? (
+                  <LoadingRegion label="Atualizando serviços">
+                    <div className="grid gap-3">
+                      <Skeleton className="h-12 w-full rounded-2xl" />
+                      <Skeleton className="h-13 w-full rounded-2xl" />
+                    </div>
+                  </LoadingRegion>
+                ) : (
+                  <ServiceForm
+                    key={serviceKey}
+                    services={[]}
+                    onSaved={() => void reloadServices()}
+                    onDuplicate={() => undefined}
+                    onDelete={() => undefined}
+                  />
+                )}
+              </div>
             ) : missing ? (
               <div className="px-5 pt-6 pb-[max(env(safe-area-inset-bottom),20px)] md:px-0">
                 <p className="text-xl font-bold">Novo agendamento</p>
                 <p className="pt-1 text-sm font-semibold text-muted">
-                  Cadastre ao menos uma cliente (em Clientes) e um serviço (em Serviços).
+                  {noServices && noClients
+                    ? "Para agendar, cadastre ao menos um serviço e uma cliente (em Clientes)."
+                    : noServices
+                      ? "Para agendar, cadastre ao menos um serviço."
+                      : "Cadastre ao menos uma cliente (em Clientes)."}
                 </p>
+                {noClients ? (
+                  <button
+                    type="button"
+                    onClick={() => setNewClient(true)}
+                    className="btn-tint mt-5 inline-flex min-h-12 w-full items-center justify-center gap-2 rounded-full px-6 text-base font-bold"
+                  >
+                    <Icon name="plus" size={18} />
+                    Nova cliente
+                  </button>
+                ) : null}
+                {noServices ? (
+                  <button
+                    type="button"
+                    onClick={() => {
+                      setServiceKey((k) => k + 1);
+                      setCreating(true);
+                    }}
+                    className="btn-tint mt-5 inline-flex min-h-12 w-full items-center justify-center gap-2 rounded-full px-6 text-base font-bold"
+                  >
+                    <Icon name="plus" size={18} />
+                    Criar serviço
+                  </button>
+                ) : null}
               </div>
             ) : (
               // Fica montado por trás da Bolha: se der erro, a folha volta preenchida
@@ -288,6 +401,7 @@ export function NewAppointmentSheet({
                 clientId={clientId}
                 serviceIds={serviceIds}
                 fromBlockId={fromBlockId}
+                onNewClient={() => setNewClient(true)}
                 week={week}
                 depositPct={depositPct ?? DEFAULT_POLICY.depositPct}
                 working={working}
@@ -296,6 +410,16 @@ export function NewAppointmentSheet({
               />
             )}
           </div>
+          {/* Cadastro de cliente por cima do agendar: ao salvar, a cliente já vem escolhida */}
+          {!loading ? (
+            <NewClientSheet
+              nested
+              trigger={false}
+              open={newClient}
+              onOpenChange={setNewClient}
+              onCreated={(id) => void clientCreated(id)}
+            />
+          ) : null}
           {booking ? (
             <BookingOverlay
               booking={booking}

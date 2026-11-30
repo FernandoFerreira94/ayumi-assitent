@@ -16,7 +16,7 @@
 
 ## Dados
 
-- `appointments` (status, `starts_at`/`ends_at`, preço/desconto, `notes`, `google_event_id`, `reminder_sent_at`, `ai_handoff_at`...), `appointment_services` (multi-serviço, valor cheio de cada um), `blocks` (`source` = `app` | `google` | `icloud`; os de fora são só leitura, cinza com ícone de origem; `converted_at` = virou atendimento e não ocupa mais).
+- `appointments` (status, `starts_at`/`ends_at`, preço/desconto, extra (`extra_cents`/`extra_label`, 0068), `notes`, `google_event_id`, `reminder_sent_at`, `ai_handoff_at`...), `appointment_services` (multi-serviço, valor cheio de cada um), `blocks` (`source` = `app` | `google` | `icloud`; os de fora são só leitura, cinza com ícone de origem; `converted_at` = virou atendimento e não ocupa mais).
 - Status: `pending_confirmation`, `confirmed`, `cancelled`, `done`, `no_show`, `reschedule_requested` (cliente pediu para remarcar; horário segue reservado até a dona decidir).
 
 ## Ligações
@@ -26,13 +26,13 @@
 
 ## Fluxo de agendar
 
-`createAppointment` valida (zod) → `withTenant` → `insertAppointment` (`lockTenant` serializa agendamento/bloqueio do estúdio; `overlapsBlock` → `SLOT_TAKEN`) → `revalidatePath('/agenda','/calendario')` → sync Google → mensagem de agendamento no WhatsApp (com o link do convite .ics) → overlay mostra cada etapa só quando o servidor responde.
+`createAppointment` valida (zod) → `withTenant` → `insertAppointment` (`lockTenant` serializa agendamento/bloqueio do estúdio; `overlapsBlock` → `SLOT_TAKEN`) → `revalidatePath('/agenda','/calendario')` → sync Google → mensagem de agendamento no WhatsApp (sem link de agenda desde 26/11) → overlay mostra cada etapa só quando o servidor responde.
 
 ## Convite para a agenda da cliente (16/11)
 
-- A mensagem de agendamento leva "📲 Salve na sua agenda: <link>" no fim, ou onde a dona puser `{agenda}` no texto (Ajustes > Mensagens). Sem `BETTER_AUTH_URL`/segredo, sai sem o link.
+- 26/11: o link saiu das mensagens de agendamento e de remarcação. Textos já salvos com `{agenda}` perdem a chave (`text.dropAgendaKey`: a linha só com ela some; no meio da frase, só a chave). O gerador do .ics e a rota abaixo continuam no código, sem uso nas mensagens.
 - Link: `/api/agenda/convite/<token>.ics` (`calendar-feed/invite-token.ts`): token = ids do estúdio e do agendamento + HMAC do `BETTER_AUTH_SECRET` (12 bytes). Sem nome/telefone; não dá para montar o link de outro agendamento. Inválido, apagado ou 7 dias após o fim: 404 igual.
-- ICS (`ics.inviteIcs`, montado em `calendar-feed/invite.ts`): título "Serviço · Estúdio", endereço do estúdio em LOCATION, alarme 2h antes, UID fixo `invite-<id>@bubbly`, SEQUENCE = segundos desde a criação e DTSTAMP/LAST-MODIFIED = agora (sempre a versão mais nova; mesmo UID substitui o evento salvo). Cancelado = `STATUS:CANCELLED`, sem alarme. Remarcou/cancelou: o mesmo link já serve o novo estado; ao remarcar, o aviso no WhatsApp leva o link de novo ("Atualize na sua agenda"), e abrir atualiza o evento salvo (mesmo UID). Cancelar não manda mensagem.
+- ICS (`ics.inviteIcs`, montado em `calendar-feed/invite.ts`): título "Serviço · Estúdio", endereço do estúdio em LOCATION, alarme 2h antes, UID fixo `invite-<id>@bubbly`, SEQUENCE = segundos desde a criação e DTSTAMP/LAST-MODIFIED = agora (sempre a versão mais nova; mesmo UID substitui o evento salvo). Cancelado = `STATUS:CANCELLED`, sem alarme. Remarcou/cancelou: o mesmo link já serve o novo estado (mesmo UID atualiza o evento salvo).
 
 ## Retorno ao concluir (16/11)
 
@@ -54,6 +54,22 @@
 - Regras puras em `appointments/deposit-list.ts`: `depositGroup` (a partir do `paymentView`: sinal pago, sinal pedido, sem sinal, pago), `summarize`, `inPeriod` (Hoje, 7 dias, Próximos + busca sem acento), `byDay`, `dayHeading`.
 - UI `DepositAgenda.tsx`: 4 caixas de resumo que também filtram, período, busca, lista por dia; tocar abre o `AppointmentCard` numa folha (Sinal recebido, Confirmar etc.). `?periodo=` e `?sinal=` (deposit|requested|none|paid) abrem filtrado; a URL acompanha sem recarregar.
 - Ações da agenda revalidam `/agendamentos` junto com `/agenda`. Testes: `tests/unit/deposit-list.test.ts`, `tests/e2e/agendamentos.spec.ts`.
+
+## Conclusão automática (24/11)
+
+- `core.autoConcludePast`: aguardando/confirmado cujo fim passou (últimos `AUTO_DONE_LOOKBACK_DAYS` = 7 dias) vira concluído pelo mesmo `setStatus` do botão (baixa do resto com data = fim do atendimento, retorno, pacote). "Pediu para remarcar" fica para a dona. Sem WhatsApp. `for update skip locked` evita conclusão dupla.
+- Roda no worker (fila `auto-done`, a cada 5 min, `auto-done-run.runAutoDone`) e ao abrir `/agenda` e `/calendario` (`concludePastOnOpen`, falha não derruba a tela).
+- Coluna `appointments.auto_done_at` (migration 0064): cartão mostra "Concluído pelo sistema"; qualquer `setStatus` ou remarcação zera.
+- Concluído ganha "Trocar status" no `AppointmentCard` (Remarcar, Faltou, Cancelar). Remarcar um concluído anula a baixa automática e o retorno (`editAppointment`). Teste: `tests/db/auto-done.test.ts`.
+
+## Editar pelo cartão (30/11)
+
+- 30/11 (2ª parte): a folha também troca a **cliente** (`LetterPicker`) e os **serviços** (até 5, "Adicionar serviço"/"Tirar"). Serviços novos: preço e duração de hoje do catálogo (duração volta à soma e dá para ajustar), desconto refeito sobre o subtotal novo, adicional mantido, buffer = maior entre eles, promoção solta. Travas (`identityLock`): pacote trava cliente e serviço (`PACKAGE_LOCKED`); qualquer linha no extrato (`client_ledger`) ou `paid_at` trava a cliente (`CLIENT_LOCKED_PAID`); valor novo ainda passa por `moneyLock`. Trocar a cliente: zera o estado de mensagens (`SCHEDULE_RESET`, menos em concluído), limpa aviso de remarcação pendente e `notified_starts_at = início`, **sem enviar nada**; o lembrete sai no horário normal. Google é atualizado se término, cliente ou serviços mudaram. Cuidado: no `editDetails` (select sem join) o id da linha vai como parâmetro no subselect do extrato, senão o drizzle escreve `"id"` solto.
+- **Avisar a cliente (30/11):** a folha tem o switch "Avisar {nome} no WhatsApp", **sempre desligado ao abrir**. Ligado, `editAppointmentDetailsAction({ notify })` chama `sendBookingMessage` (o texto de agendamento de Ajustes > Mensagens, já com serviço/valor/dia novos; `skipped` se SAIR, sem WhatsApp ou horário passado) e o toast diz se saiu, falhou ou não pôde.
+- Botão **Editar** no `AppointmentCard` (ao lado de "Mensagem no WhatsApp"; em concluído também) abre `EditDetailsSheet` (vaul, direita no desktop): duração (`DurationStepper`, só o término muda), desconto (Sem / Em % / Em R$), valor adicional (`ExtraFields`) e observação, com o total novo. Dia/horário/serviço continuam no **Remarcar** (o único que avisa a cliente).
+- Dados ao abrir: `actions.loadAppointmentDetails` → `core.loadDetails` (sempre do banco). Salvar: `editAppointmentDetailsAction` → `core.editDetails`. Regras puras em `appointments/edit-details.ts`: `priceAfterEdit` (tira desconto/adicional antigos e põe os novos sobre o subtotal = total − adicional + desconto; com pacote o desconto não muda) e `moneyLock` (valor travado se concluído `PRICE_LOCKED_DONE`, marcado pago `PRICE_LOCKED_PAID`, ou abaixo do já pago `PRICE_BELOW_PAID`). Cancelado/faltou não editam.
+- Não manda WhatsApp, não muda status nem lembrete. Google só é atualizado se o término mudou (o `sendUpdates=all` mandaria e-mail à cliente com e-mail à toa). Mexer no desconto tira a promoção (a vaga volta). Sinal pedido ≥ total novo é limpo. Duração confere `overlapsBlock` + exclusão (`SLOT_TAKEN`).
+- `version.ts` passou a incluir a observação. Testes: `tests/unit/edit-details.test.ts`, `tests/db/edit-details.test.ts`, e2e em `agenda-dia.spec.ts`.
 
 ## Cuidados
 
@@ -86,6 +102,9 @@
 ## Agendar em 4 passos (23/11)
 
 - `BookingSteps` (dentro de `NewAppointmentSheet`, mesma Órbita e mesmo `createAppointment`, campos do form iguais): **Para quem?** (busca 16px, recentes de `bookingExtras.recentClientIds`, lista por letra com índice; tocou, avança) → **Qual serviço?** (cartões, até 5, total e duração no rodapé; com 1 serviço só, avança) → **Quando?** (faixa de 14 dias + "Outro dia"; horários livres de `bookingSlots(date, serviceIds)` = `freeSlots` com soma das durações + maior intervalo, grade de 15 min; "Outro horário" abre o seletor livre com aviso de fora do expediente/pausa) → **Tudo certo?** (resumo editável, total grande; Desconto, Sinal (Sem/Pedir à cliente/Já recebi), Já pagou tudo, Observação e prévia do WhatsApp = `bookingText`, cada um num diálogo; promoção com interruptor; `PauseConfirm` no rodapé).
+- **Duração ajustável no Tudo certo?** (prancha D1, 29/11): `DurationStepper` (− / + de 15 em 15 min, 15 min a 8h, `duration.ts`) começa na soma do catálogo e mostra "Voltar ao padrão" quando muda; o Quando vira `Ter, 2/12 · 14:00–15:30`. Só muda o término: o valor do serviço não muda. Vai no form como `durationMin` (vazio = catálogo) e `insertAppointment` grava em `ends_at` (sem coluna nova; `appointment_services.duration_min` continua a do catálogo). Os horários livres do Quando? usam a duração corrente (`bookingSlots(date, ids, durationMin)`). Com a duração mudada, `bookingConflict` confere o próximo atendimento/bloqueio (mesma regra do servidor: com o intervalo; terminar quando o próximo começa não é conflito; ignora o evento que está virando agendamento) e mostra aviso âmbar com Agendar desabilitado. Trocar os serviços volta ao padrão. Remarcar mantém a duração gravada (`editAppointment` usa `ends_at − starts_at`).
+- **Valor adicional** (D1, migration `0068_appointment_extra`): no Tudo certo?, `OptionButton` "+ Valor adicional" (preenchido: "Valor adicional" e a pílula, o mesmo peso do Desconto) abre `ExtraSheet` (padrão da `DiscountSheet`; `ExtraFields` só aceita dígitos e vírgula, 2 casas, `inputMode="decimal"`, `aria-label` "Valor adicional em reais"; Aplicar desabilitado com vazio/zero; "Remover valor adicional"). No resumo (mobile e desktop) a ordem é Serviço → Valor adicional → Desconto → Trocar serviços → Total. Form: `extraValue`/`extraLabel`. `insertAppointment` grava `extra_cents`/`extra_label` e `price_cents` = serviço − desconto (só sobre os serviços) ± pacote + extra, então Financeiro, listas, export e WhatsApp já somam o extra. Card do dia mostra "Valor adicional: Hidratação + R$ 20,00" e o histórico da cliente ganha a tag. Trocar o serviço no editar mantém o extra somado. Na pizza do Financeiro o extra é dividido entre os serviços na proporção (`splitTotal`).
+- Sem serviço que dê para agendar (25/11): a folha mostra o aviso com o botão **Criar serviço**, que abre o `services/ServiceForm` dentro da própria folha (sem sair do agendar; cliente/dia/horário pré-escolhidos continuam). Ao salvar, `loadBookingOptions` recarrega os serviços e a folha vira o agendar. Vale para o "Novo" do nav (`QuickBook`, Vagas, Clientes) e para a Agenda (`AgendaDay`). Sem cliente continua só o aviso.
 - Pula o que veio escolhido: cliente (ficha), serviços (Vagas/retorno), horário tocado (`timeTapped`). O horário do botão Agendar da agenda é só sugestão (`timeTapped=false`): o "Quando?" aparece com ele marcado. Erro do servidor volta ao passo do campo (`SLOT_TAKEN` → Quando?).
 - Desktop/tablet: painel de 720 px com a coluna "Resumo" sempre à vista. Passo novo desliza (`.bk-step`, sem animação com movimento reduzido) e recebe o foco.
 - Testes: `tests/e2e/agendar.ts` (`preencheAgendar`) usado pelos specs que agendam; `agendamento.spec.ts` cobre os passos, horários livres e o diálogo de desconto.

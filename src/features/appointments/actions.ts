@@ -9,7 +9,7 @@ import { fail, ok, type ActionResult } from "@/lib/errors";
 import { requireTenant } from "@/lib/tenant";
 import { getWalletSettings } from "@/features/wallet/core";
 import { syncAppointmentSafe } from "@/features/google/server";
-import { sendBookingMessage } from "@/features/messaging/booking-send";
+import { sendBookingMessage, type BookingMessageResult } from "@/features/messaging/booking-send";
 import { sendRescheduleNotice } from "@/features/messaging/reschedule-send";
 import type { RescheduleNoticeResult } from "@/features/messaging/reschedule-result";
 import { messagingForInstance } from "@/features/messaging/evolution";
@@ -19,14 +19,26 @@ import { listBookable } from "@/features/services/core";
 import { getHours } from "@/features/hours/core";
 import { convertExternalBlock, listBlocks } from "@/features/blocks/core";
 import { forceSyncExternalCalendars } from "@/features/blocks/external-sync";
-import { dayRange, isDateStr, toInstant, todayStr } from "@/lib/dates";
+import { dayRange, formatTime, isDateStr, toInstant, todayStr } from "@/lib/dates";
 import { freeSlots, weekdayOf } from "@/features/hours/slots";
 import type { Outcome } from "@/features/wallet/rules";
-import { editAppointment, insertAppointment, listDay, moveAppointment, setPayment, setStatus } from "./core";
+import {
+  afterPaymentChange,
+  depositPending,
+  editAppointment,
+  editDetails,
+  insertAppointment,
+  loadDetails,
+  listDay,
+  moveAppointment,
+  setPayment,
+  setStatus,
+} from "./core";
 import { PAYMENT_METHODS, parsePayment } from "./payment";
 import { dayVersion } from "./version";
 import { bookingOptions, type BookingOptions } from "./options";
-import { parseDiscount } from "./pricing";
+import { parseDiscount, parseExtraCents } from "./pricing";
+import { firstConflict, isDuration, parseDurationField } from "./duration";
 import { appointmentInput, STATUSES } from "./schema";
 
 class RollbackWith extends Error {
@@ -52,15 +64,18 @@ export async function loadBookingOptions(): Promise<ActionResult<BookingOptions>
 
 /**
  * Horários livres do dia para os serviços escolhidos (passo "Quando?" do agendar): soma das durações + o maior
- * intervalo, mesma conta do agendar. `closed` = dia sem expediente.
+ * intervalo, mesma conta do agendar. `closed` = dia sem expediente. `durationMin` = duração ajustada no
+ * "Tudo certo?" (no lugar da soma do catálogo).
  */
 export async function bookingSlots(
   date: string,
   serviceIds: string[],
+  durationMin?: number | null,
 ): Promise<ActionResult<{ slots: string[]; closed: boolean }>> {
   const { tenantId } = await requireTenant();
   const ids = z.array(z.string().uuid()).min(1).max(5).safeParse(serviceIds);
   if (!isDateStr(date) || !ids.success) return fail("VALIDATION");
+  if (durationMin != null && !isDuration(durationMin)) return fail("VALIDATION");
   try {
     return ok(
       await withTenant(tenantId, async (tx) => {
@@ -68,7 +83,8 @@ export async function bookingSlots(
         const week = await getHours(tx);
         const day = week[weekdayOf(date)];
         if (!list.length || !day) return { slots: [], closed: !day };
-        const durationMin = list.reduce((n, s) => n + s.durationMin, 0) + Math.max(...list.map((s) => s.bufferMin));
+        const length = durationMin ?? list.reduce((n, s) => n + s.durationMin, 0);
+        const withBuffer = length + Math.max(...list.map((s) => s.bufferMin));
         const range = dayRange(date);
         const [appts, blks] = await Promise.all([listDay(tx, range), listBlocks(tx, range)]);
         const busy = [...appts.map((x) => ({ startsAt: x.startsAt, endsAt: x.blockedUntil })), ...blks];
@@ -76,12 +92,64 @@ export async function bookingSlots(
         const slots = freeSlots({
           date,
           day,
-          durationMin,
+          durationMin: withBuffer,
           busy,
           stepMin: 15,
           notBefore: date === todayStr(now) ? now : undefined,
         });
         return { slots, closed: false };
+      }),
+    );
+  } catch {
+    return fail("UNKNOWN");
+  }
+}
+
+/**
+ * Duração ajustada no "Tudo certo?": o atendimento (com o intervalo do fim) atravessa o próximo horário ocupado?
+ * Mesma regra de ocupação do agendar (atendimentos e bloqueios). `ignoreBlockId` = evento de fora que vira este
+ * agendamento ("Transformar em agendamento"). null = cabe.
+ */
+export async function bookingConflict(input: {
+  date: string;
+  time: string;
+  serviceIds: string[];
+  durationMin: number;
+  ignoreBlockId?: string | null;
+}): Promise<ActionResult<{ at: string; label: string } | null>> {
+  const { tenantId } = await requireTenant();
+  const p = z
+    .object({
+      date: z.string().refine(isDateStr),
+      time: z.string().regex(/^([01]\d|2[0-3]):[0-5]\d$/),
+      serviceIds: z.array(z.string().uuid()).min(1).max(5),
+      durationMin: z.number().refine(isDuration),
+      ignoreBlockId: z.string().uuid().nullish(),
+    })
+    .safeParse(input);
+  if (!p.success) return fail("VALIDATION");
+  const { date, time, serviceIds, durationMin, ignoreBlockId } = p.data;
+  try {
+    return ok(
+      await withTenant(tenantId, async (tx) => {
+        const list = (await listBookable(tx)).filter((s) => serviceIds.includes(s.id));
+        const bufferMin = list.length ? Math.max(...list.map((s) => s.bufferMin)) : 0;
+        const startsAt = toInstant(date, time);
+        const blockedUntil = new Date(startsAt.getTime() + (durationMin + bufferMin) * 60_000);
+        // O dia todo e o seguinte (atendimento que passa da meia-noite)
+        const range: [Date, Date] = [dayRange(date)[0], new Date(dayRange(date)[1].getTime() + 86_400_000)];
+        const [appts, blks] = await Promise.all([listDay(tx, range), listBlocks(tx, range)]);
+        const hit = firstConflict(startsAt, blockedUntil, [
+          ...appts.map((x) => ({
+            startsAt: x.startsAt,
+            endsAt: x.blockedUntil,
+            label: `${x.clientName.trim().split(/\s+/)[0]}, ${x.serviceName}`,
+          })),
+          ...blks
+            .filter((b) => b.id !== ignoreBlockId)
+            .map((b) => ({ startsAt: b.startsAt, endsAt: b.endsAt, label: b.reason?.trim() || "Bloqueio" })),
+        ]);
+        return hit ? { at: formatTime(hit.startsAt), label: hit.label } : null;
       }),
     );
   } catch {
@@ -177,6 +245,22 @@ export async function createAppointment(_prev: ActionResult<{ id: string }> | nu
   if (!parsed.success) return fail("VALIDATION", String(parsed.error.issues[0]?.path[0] ?? ""));
   const discount = parseDiscount(formData.get("discountKind"), formData.get("discountValue"));
   if (discount === "invalid") return fail("VALIDATION", "discountValue");
+  // Duração ajustada no "Tudo certo?" (vazio = soma do catálogo); só muda o término, não o valor
+  const durationMin = parseDurationField(formData.get("durationMin"));
+  if (durationMin === "invalid") return fail("VALIDATION", "durationMin");
+  // Extra: só dígitos e vírgula (até 2 casas); vazio ou zero = sem extra
+  const extraRaw = String(formData.get("extraValue") ?? "").trim();
+  if (extraRaw && !/^\d{1,5}(,\d{0,2})?$/.test(extraRaw)) return fail("VALIDATION", "extraValue");
+  const extraCents = parseExtraCents(extraRaw);
+  const extra = extraCents
+    ? {
+        cents: extraCents,
+        label:
+          String(formData.get("extraLabel") ?? "")
+            .trim()
+            .slice(0, 60) || null,
+      }
+    : null;
   const notes =
     String(formData.get("notes") ?? "")
       .trim()
@@ -194,6 +278,8 @@ export async function createAppointment(_prev: ActionResult<{ id: string }> | nu
       const r = await insertAppointment(tx, tenantId, {
         ...parsed.data,
         discount,
+        durationMin,
+        extra,
         notes,
         payment,
         depositRequestCents,
@@ -307,6 +393,75 @@ export async function editAppointmentAction(input: {
   }
 }
 
+/** Dados da folha "Editar" (duração, desconto, valor adicional, observação). */
+export async function loadAppointmentDetails(
+  id: string,
+): Promise<ActionResult<NonNullable<Awaited<ReturnType<typeof loadDetails>>>>> {
+  const { tenantId } = await requireTenant();
+  if (!z.string().uuid().safeParse(id).success) return fail("VALIDATION");
+  try {
+    const d = await withTenant(tenantId, (tx) => loadDetails(tx, id));
+    return d ? ok(d) : fail("NOT_FOUND");
+  } catch {
+    return fail("UNKNOWN");
+  }
+}
+
+const detailsInput = z.object({
+  id: z.string().uuid(),
+  durationMin: z.number().int().refine(isDuration),
+  discountKind: z.enum(["pct", "brl"]).nullable(),
+  discountRaw: z.string().max(20),
+  extraRaw: z.string().max(20),
+  extraLabel: z.string().max(200),
+  notes: z.string().max(2000),
+  clientId: z.string().uuid().optional(),
+  serviceIds: z.array(z.string().uuid()).min(1).max(5).optional(),
+  /** Mandar o resumo do agendamento atualizado à cliente (padrão: não) */
+  notify: z.boolean().optional(),
+});
+
+/**
+ * "Editar" pelo card: muda cliente, serviços, duração, desconto, valor adicional e observação. Não muda o início
+ * nem manda nada para a cliente (WhatsApp); o Google só é atualizado se o evento mudou (fim, cliente, serviços).
+ */
+export async function editAppointmentDetailsAction(
+  input: z.input<typeof detailsInput>,
+): Promise<ActionResult<{ sync: SyncResult | null; message: BookingMessageResult | null }>> {
+  const { tenantId } = await requireTenant();
+  const p = detailsInput.safeParse(input);
+  if (!p.success) return fail("VALIDATION", String(p.error.issues[0]?.path[0] ?? ""));
+  const discount = parseDiscount(p.data.discountKind, p.data.discountRaw);
+  if (discount === "invalid") return fail("VALIDATION", "discountValue");
+  const extraCents = p.data.extraRaw.trim() ? parseExtraCents(p.data.extraRaw) : null;
+  try {
+    const res = await withTenant(tenantId, (tx) =>
+      editDetails(tx, tenantId, p.data.id, {
+        durationMin: p.data.durationMin,
+        discount,
+        extra: extraCents ? { cents: extraCents, label: p.data.extraLabel.trim().slice(0, 60) || null } : null,
+        notes: p.data.notes.trim().slice(0, 300) || null,
+        clientId: p.data.clientId,
+        serviceIds: p.data.serviceIds,
+      }),
+    );
+    if (!res.ok) return res;
+    revalidatePath("/agenda");
+    revalidatePath("/agendamentos");
+    revalidatePath("/pendencias");
+    revalidatePath("/calendario");
+    revalidatePath("/financeiro");
+    // Google: o evento mostra serviço, cliente e término (valor e observação não aparecem lá)
+    const needsSync = res.data.endsMoved || res.data.clientChanged || res.data.servicesChanged;
+    const sync = needsSync ? await syncAppointmentSafe(tenantId, p.data.id) : null;
+    // Só se a dona ligou o "Avisar": o mesmo texto de agendamento (Ajustes > Mensagens), já com o que mudou
+    const message = p.data.notify ? await sendBookingMessage(tenantId, p.data.id) : null;
+    return ok({ sync, message });
+  } catch {
+    return fail("UNKNOWN");
+  }
+}
+
 /** Manda o aviso de remarcação pendente pelo WhatsApp do próprio estúdio. Nunca lança. */
 async function notifyReschedule(tenantId: string, id: string): Promise<RescheduleNoticeResult> {
   try {
@@ -334,6 +489,8 @@ const paymentInput = z.object({
   method: z.enum(PAYMENT_METHODS).nullable().optional(),
   /** Sinal (parte do total), em centavos; sem = pagou tudo */
   amountCents: z.number().int().positive().max(10_000_000).nullable().optional(),
+  /** Sinal pedido que agora foi recebido: avisar a cliente no WhatsApp (sai depois do Desfazer) */
+  notifyClient: z.boolean().optional(),
 });
 
 /** Marca ou desmarca o pagamento da cliente (no detalhe do atendimento ou no Financeiro). */
@@ -342,19 +499,24 @@ export async function updatePayment(input: {
   paid: boolean;
   method?: string | null;
   amountCents?: number | null;
+  notifyClient?: boolean;
 }): Promise<ActionResult> {
   const { tenantId, userId } = await requireTenant();
   const p = paymentInput.safeParse(input);
   if (!p.success) return fail("VALIDATION");
   try {
-    const res = await withTenant(tenantId, (tx) =>
-      setPayment(
+    const res = await withTenant(tenantId, async (tx) => {
+      const wasPending = await depositPending(tx, p.data.id);
+      const r = await setPayment(
         tx,
         p.data.id,
         p.data.paid ? { method: p.data.method ?? null, amountCents: p.data.amountCents ?? null } : null,
         userId,
-      ),
-    );
+      );
+      // Sinal pedido coberto agora: confirma o horário e, com o aviso ligado, a cliente recebe "Recebi seu sinal"
+      if (r.ok) await afterPaymentChange(tx, p.data.id, wasPending, p.data.notifyClient === true);
+      return r;
+    });
     if (!res.ok) return res;
     revalidatePath("/agenda");
     revalidatePath("/agendamentos");
@@ -372,23 +534,29 @@ export async function updateStatus(
   status: string,
   /** Cancelar: avisar a cliente no WhatsApp (sai depois do Desfazer) */
   notifyClient = false,
-): Promise<ActionResult<{ sync: SyncResult; wallet: Outcome | null }>> {
+): Promise<ActionResult<{ sync: SyncResult; wallet: Outcome | null; told: boolean }>> {
   const { tenantId, userId } = await requireTenant();
   const p = z
     .object({ id: z.string().uuid(), status: z.enum(STATUSES), notifyClient: z.boolean() })
     .safeParse({ id, status, notifyClient });
   if (!p.success) return fail("VALIDATION");
   try {
-    const res = await withTenant(tenantId, (tx) =>
-      setStatus(tx, p.data.id, p.data.status, new Date(), userId, p.data.notifyClient),
-    );
+    let told = false;
+    const res = await withTenant(tenantId, async (tx) => {
+      // Aviso de cancelamento desligado em Ajustes > Mensagens: o "Avisar a cliente" desta vez não manda nada
+      if (p.data.notifyClient) {
+        const [t] = await tx.select({ on: tenants.cancelNotice }).from(tenants).where(eq(tenants.id, tenantId));
+        told = t?.on !== false;
+      }
+      return setStatus(tx, p.data.id, p.data.status, new Date(), userId, told);
+    });
     if (!res.ok) return res;
     revalidatePath("/agenda");
     revalidatePath("/agendamentos");
     revalidatePath("/calendario");
     revalidatePath("/pendencias");
     revalidatePath("/clientes");
-    return ok({ sync: await syncAppointmentSafe(tenantId, p.data.id), wallet: res.data.wallet });
+    return ok({ sync: await syncAppointmentSafe(tenantId, p.data.id), wallet: res.data.wallet, told });
   } catch {
     return fail("UNKNOWN");
   }

@@ -36,7 +36,15 @@ export const expenseInput = z.object({
 });
 export type ExpenseInput = z.output<typeof expenseInput>;
 
-export type ExpenseRow = { id: string; spentOn: string; amountCents: number; category: string; note: string | null };
+export type ExpenseRow = {
+  id: string;
+  spentOn: string;
+  amountCents: number;
+  category: string;
+  note: string | null;
+  /** Lançado por uma despesa fixa */
+  recurringId: string | null;
+};
 
 /** Gastos com data entre `from` (inclusive) e `to` (exclusivo), YYYY-MM-DD; os mais recentes primeiro. */
 export const listExpenses = (tx: Tx, from: string, to: string): Promise<ExpenseRow[]> =>
@@ -47,6 +55,7 @@ export const listExpenses = (tx: Tx, from: string, to: string): Promise<ExpenseR
       amountCents: expenses.amountCents,
       category: expenses.category,
       note: expenses.note,
+      recurringId: expenses.recurringId,
     })
     .from(expenses)
     .where(and(gte(expenses.spentOn, from), lt(expenses.spentOn, to)))
@@ -61,8 +70,31 @@ export const insertExpense = (tx: Tx, tenantId: string, v: ExpenseInput) =>
     note: v.note ?? null,
   });
 
+/** Muda um gasto já lançado (num gasto de despesa fixa, só aquele mês; o molde não muda). */
+export const updateExpense = (tx: Tx, id: string, v: ExpenseInput) =>
+  tx
+    .update(expenses)
+    .set({ spentOn: v.spentOn, amountCents: v.amount, category: v.category, note: v.note ?? null })
+    .where(eq(expenses.id, id))
+    .returning({ id: expenses.id });
+
 export const removeExpense = (tx: Tx, id: string) =>
   tx.delete(expenses).where(eq(expenses.id, id)).returning({ id: expenses.id });
+
+export type ExpenseGroup = { category: string; label: string; cents: number; rows: ExpenseRow[] };
+
+/** Gastos agrupados por categoria, a de maior total primeiro (lista em acordeão do Financeiro). */
+export function groupByCategory(rows: ExpenseRow[]): ExpenseGroup[] {
+  const by = new Map<string, ExpenseGroup>();
+  for (const r of rows) {
+    const key = EXPENSE_CATEGORIES.some(([v]) => v === r.category) ? r.category : "outros";
+    const g = by.get(key) ?? { category: key, label: categoryLabel(key), cents: 0, rows: [] };
+    g.cents += r.amountCents;
+    g.rows.push(r);
+    by.set(key, g);
+  }
+  return [...by.values()].sort((a, b) => b.cents - a.cents);
+}
 
 /** Pizza dos gastos por categoria, no mesmo formato da dos serviços (até 5 fatias + Outros). */
 export function expenseSlices(rows: Pick<ExpenseRow, "category" | "amountCents">[]): Slice[] {

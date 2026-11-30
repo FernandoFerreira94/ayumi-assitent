@@ -6,11 +6,11 @@
 - `features/clients/actions.ts`: `createClient`, `updateClient`, `deleteClient`, `loadClientCard`.
 - `features/clients/core.ts`: `insertClient`, `searchClients`, `updateClientRow`, `deleteClientRow`, `clientSummary`.
 - UI: `ClientRow.tsx` (cartão grande, abre conversa), `ClientSearch.tsx` (troca `?q=` sem Enter/reload), `NewClientSheet.tsx`.
-- `features/contacts/*`: `parse.ts` (vCard/CSV, dedup por telefone), `google.ts` (People API; 401/403 = reconectar), `core.markExisting`/`importClients`, `actions.previewFromFile`/`previewFromGoogle`/`previewFromDevice`/`importSelected`, `ImportSheet.tsx`. Agenda do celular: `features/native/device-contacts*` (plugin `@capacitor-community/contacts`; botão só aparece com o plugin no APK); `NewClientSheet` tem "Escolher da agenda do celular".
+- `features/contacts/*`: `parse.ts` (vCard/CSV, dedup por telefone), `google.ts` (People API; 401/403 = reconectar), `core.markExisting`/`importClients`, `actions.previewFromFile`/`previewFromGoogle`/`previewFromDevice`/`importSelected`, `ImportSheet.tsx`. Agenda do celular: `features/native/device-contacts*` (plugin `@capacitor-community/contacts`; botão só aparece com o plugin no APK); `NewClientSheet` tem "Escolher da agenda do celular". iPhone fora do app da loja (Safari/PWA): link de texto "Como exportar os contatos do iPhone" abre o passo a passo do .vcf (`contacts/iphone-guide.tsx`, StepGuide de 6 passos); no app da loja no iPhone, permissão negada mostra o "Como liberar". Quem mostra o quê: `contacts/platform.ts` (`contactsHelpFor`). Arquivo > 2 MB = `FILE_TOO_LARGE` (cliente e servidor); `serverActions.bodySizeLimit` = 3mb no `next.config.ts`.
 - Tela: `app/(app)/clientes`.
 
 ## Dados
-- `clients` (nome, telefone E.164 único por estúdio, e-mail opcional). E-mail recebe o convite do Google Agenda.
+- `clients` (nome, telefone E.164 **opcional** e único por estúdio, `instagram` opcional, e-mail só vindo de importação). E-mail recebe o convite do Google Agenda.
 
 ## Ligações
 - **Usa:** appointments (resumo/histórico), messaging (conversa no cartão), google (token para contatos).
@@ -52,3 +52,27 @@
 - Regras puras e textos em `clients/history-rules.ts` (status, cor, "Sinal R$ X · falta R$ Y", nome do movimento: Sinal/Pagamento/Pagou o pacote X/Virou crédito…). Ação `actions.loadClientHistory(id, filtro, cursor)`: resumo só na 1ª página; cliente de outro salão = `NOT_FOUND` (RLS).
 - Sem migration. "Remarcou" não tem registro próprio no banco (só o status "Pediu para remarcar"); se quiser no histórico, precisa de log de eventos.
 - Testes: `tests/unit/client-history.test.ts`, `tests/db/client-history.test.ts` (filtros, paginação sem pular, anulação, isolamento), `tests/e2e/historico.spec.ts`.
+
+## Total de clientes (25/11)
+
+- Topo de `/clientes` (celular e desktop): `clients/ClientCount.tsx` mostra o total em destaque ("128 clientes no total"); com busca ou filtro vira "12 de 128 clientes".
+- `clients/core.countClients`: um `count(*)` sem as anonimizadas; o salão vem do RLS (`withTenant`). O tile "Clientes" do resumo no desktop usa o mesmo número.
+- Testes: `tests/db/tenancy.test.ts` (isolamento + anonimizada), `tests/e2e/clientes.spec.ts`.
+
+## Seleção e exclusão em lote (25/11)
+
+- Botão **Selecionar** no topo (celular e desktop) liga o modo seleção (`clients/BulkSelect.tsx`: `BulkProvider`, `SelectButton`, `BulkHeader`, `BulkBar`). Cada linha vira um marcador (`ClientRow` com `role="checkbox"`, sem deslizar nem abrir ficha); "Selecionar todas (N)" vale para a lista de agora (busca/filtro); escolhidas que saem da lista pela busca não são excluídas.
+- A barra de ações entra no lugar da barra de abas (`html[data-select] .tabbar` no globals.css); no desktop fica presa embaixo da coluna da lista. Ações em `ACTIONS` (hoje só Excluir).
+- Confirmação em folha: `actions.previewDeleteClients` → `core.bulkDeletePreview` (quantas saem de vez, quantas têm histórico e viram "Cliente removida", quantas têm horário marcado; o horário fica na agenda, sem lembrete). Exclusão: `actions.deleteClients` → `core.deleteClientRows`, cada cliente num savepoint com a mesma regra de `deleteClientRow`; devolve `{removed, anonymized, failed}`. Até `BULK_DELETE_MAX` = 200 por chamada (`clients/schema.ts`); a tela manda em partes.
+- **Sem limite de 200:** `searchClients` traz todas (lista, filtros e seletores do agendar). As seções por letra usam `content-visibility: auto` para não desenhar o que está fora da tela.
+- Testes: `tests/db/clients-delete.test.ts` (lote + outro salão), `tests/e2e/clientes.spec.ts`.
+
+## Cliente sem telefone e Instagram (30/11)
+
+- Migration `0070_client_optional_phone.sql`: `phone_e164` aceita null (o único por estúdio continua; nulls não colidem) e coluna `instagram` (o @ sem arroba). `clients/schema.ts`: telefone vazio = sem telefone; `normalizeInstagram` aceita "@maria", "maria" ou o link do perfil.
+- Telas: `ContactFields.tsx` (`PhoneField` "WhatsApp (opcional)" com dica, `InstagramField` com @ desenhado) na Nova cliente e no Editar. Lista mostra telefone, senão `@insta`, senão "Sem WhatsApp" (`contactHint`); ficha mostra `ContactLine` (telefone ou "Sem WhatsApp" · @ com link · e-mail). Busca acha pelo @. Para exibir telefone guardado use `lib/phone.phoneLabel` (null/`anon:` = "").
+- Sem telefone nada tenta sair: lembrete e 2º aviso não reservam o horário (`phone_e164 is null` junto do SAIR em `reminders/core` e `nudge`), mensagem do agendamento/cancelamento/sinal = pulada, remarcação devolve `no_phone` (toast "Sem WhatsApp"), mensagem manual = `NO_PHONE`. `ChatSheet` com `phone=""` mostra a conversa antiga e troca o campo por um aviso. Agendar: seletor mostra "Sem WhatsApp", resumo troca a prévia por aviso e "Pedir à cliente" diz para combinar o Pix por fora; card/edição escondem "Avisar a cliente no WhatsApp".
+- Importação (vCard/CSV/Google/agenda) continua exigindo telefone: é a chave de duplicidade.
+- Testes: `tests/unit/clients-schema.test.ts`, `tests/db/client-no-phone.test.ts`, `tests/e2e/clientes.spec.ts`.
+- 30/11: campo E-mail saiu das folhas Nova cliente e Editar (pedido do usuário). `updateClientRow` só mexe no e-mail se vier no input, então o que já está salvo (e o convite do Google Agenda) continua.
+- 30/11 (agendar): `NewClientSheet` aceita uso controlado (`open`/`onOpenChange`, `nested`, `trigger={false}`, `onCreated(id)`). Na folha de agendar (`NewAppointmentSheet`): link **"Nova cliente"** no passo "Para quem?" (`BookingSteps.onNewClient`) e botão "Nova cliente" no estado sem clientes; ao salvar recarrega `loadBookingOptions`, a cliente já vem escolhida e o fluxo pula para o serviço. Teste: `tests/e2e/agendamento.spec.ts`.

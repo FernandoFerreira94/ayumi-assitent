@@ -19,9 +19,11 @@ import { totalWithSession } from "@/features/wallet/session-use";
 import { pickPromotion } from "@/features/wallet/promotions";
 import { toInstant, todayStr } from "@/lib/dates";
 import { fail, ok, type ActionResult } from "@/lib/errors";
+import { isDuration } from "./duration";
 import { canMarkNoShow } from "./no-show";
 import type { PaymentInput } from "./payment";
 import { applyDiscount, type Discount } from "./pricing";
+import { canEditDetails, identityLock, moneyLock, priceAfterEdit, sameServices, servicesSubtotal } from "./edit-details";
 import type { Status } from "./schema";
 
 /** Nome dos serviços do atendimento ("Escova + Hidratação"); sem a lista nova, o serviço principal. */
@@ -47,6 +49,10 @@ export type BookingInput = {
   /** Forma antiga (um serviço só). */
   serviceId?: string;
   discount?: Discount | null;
+  /** Extra (valor a mais em centavos + descrição opcional); soma no total, não na duração. */
+  extra?: { cents: number; label: string | null } | null;
+  /** Duração ajustada para este atendimento (min); sem ela, a soma do catálogo. Não muda o valor. */
+  durationMin?: number | null;
   /** Observação livre, ex.: motivo do desconto. */
   notes?: string | null;
   /** Já pagou ao agendar (tudo ou só o sinal, `amountCents`); a forma é opcional. */
@@ -113,7 +119,8 @@ export async function insertAppointment(
   // pausado ou excluído não entra em agendamento novo
   if (!list) return fail("VALIDATION", "serviceIds");
   if (!cli) return fail("VALIDATION", "clientId");
-  const durationMin = list.reduce((m, x) => m + x.durationMin, 0);
+  if (input.durationMin != null && !isDuration(input.durationMin)) return fail("VALIDATION", "durationMin");
+  const durationMin = input.durationMin ?? list.reduce((m, x) => m + x.durationMin, 0);
   // Um intervalo só, no fim: o maior entre os serviços escolhidos
   const bufferMin = Math.max(...list.map((x) => x.bufferMin));
   const startsAt = toInstant(input.date, input.time);
@@ -134,7 +141,12 @@ export async function insertAppointment(
   );
   const { discountCents } = priced;
   // a sessão cobre 1 serviço do pacote (o mais caro entre os agendados) e entra pelo valor da sessão
-  const { totalCents, owedCents: owed } = totalWithSession(priced.totalCents, list, pick);
+  const withSession = totalWithSession(priced.totalCents, list, pick);
+  // Extra: soma no total (e no que a cliente paga); o pacote e o desconto não cobrem
+  const extraCents = input.extra && input.extra.cents > 0 ? input.extra.cents : 0;
+  if (extraCents >= 10_000_000) return fail("VALIDATION", "extraValue");
+  const totalCents = withSession.totalCents + extraCents;
+  const owed = withSession.owedCents + extraCents;
   // Sinal nunca passa do que falta; sem valor = pagou tudo
   const paidNow = input.payment ? Math.min(owed, input.payment.amountCents ?? owed) : 0;
   // Sinal pedido: nunca o total (aí é "a pagar"); sem nada a pagar (pacote cobre tudo), não pede
@@ -158,6 +170,8 @@ export async function insertAppointment(
           discountKind: discount?.kind ?? null,
           discountValue: discount?.value ?? null,
           discountCents,
+          extraCents,
+          extraLabel: extraCents ? input.extra?.label?.trim().slice(0, 60) || null : null,
           promotionId: promo?.id ?? null,
           notes: input.notes || null,
           // Sinal (menos que o total) não marca como pago: fica "Sinal R$ X · falta R$ Y"
@@ -244,6 +258,8 @@ export async function setStatus(
   createdBy?: string | null,
   /** Cancelar avisando a cliente no WhatsApp ("Avisar a cliente?", ligado por padrão na tela) */
   notifyClient = false,
+  /** Data da baixa ao concluir (a conclusão automática usa o fim do atendimento, não a hora da rodada) */
+  paidAt?: Date,
 ): Promise<ActionResult<{ wallet: Outcome | null }>> {
   const [before] = await tx
     .select({ startsAt: appointments.startsAt, status: appointments.status })
@@ -262,6 +278,8 @@ export async function setStatus(
         .set({
           status,
           ...returnFields,
+          // Troca de status (da dona ou o Desfazer) tira o "Concluído pelo sistema"; a conclusão automática regrava depois
+          autoDoneAt: null,
           ...(CLOSED.has(status) ? { pendingReply: null } : {}),
           // Aviso de cancelamento: só para horário futuro; qualquer outro status (Desfazer) cancela o aviso
           cancelNoticeAt:
@@ -290,6 +308,7 @@ export async function setStatus(
           amountCents: rest,
           method: a.paymentMethod,
           reason: AUTO_DONE_REASON,
+          occurredAt: paidAt,
         });
     } else await reverseAppointmentPayments(tx, id, createdBy, { onlyAuto: true, reason: "Saiu de concluído" });
     // Cancelar/faltar: o pago vira crédito (ou o sinal fica); voltar desfaz
@@ -373,6 +392,50 @@ export async function setPayment(
   return ok();
 }
 
+/** O aviso de sinal recebido espera o Desfazer da folha de pagamento antes de poder sair (o worker manda). */
+export const DEPOSIT_WAIT_MS = 15_000;
+
+/** Sinal pedido e ainda não coberto pelo que já foi pago (crédito, sinal, pagamento). */
+export async function depositPending(tx: Tx, id: string): Promise<boolean> {
+  const [a] = await tx
+    .select({ requested: appointments.depositRequestedCents, paid: paidCentsSql })
+    .from(appointments)
+    .where(eq(appointments.id, id));
+  return !!a?.requested && a.paid < a.requested;
+}
+
+/**
+ * Depois de mexer no pagamento. Se o sinal pedido acabou de ser coberto num horário futuro, o horário fica
+ * confirmado (quem confirma é o sinal): com "Avisar a cliente" o worker confirma e manda o aviso depois do Desfazer;
+ * sem aviso, confirma na hora. Qualquer outra mudança (inclusive o Desfazer) cancela o aviso pendente.
+ */
+export async function afterPaymentChange(
+  tx: Tx,
+  id: string,
+  wasPending: boolean,
+  notifyClient: boolean,
+  now = new Date(),
+): Promise<void> {
+  const [a] = await tx
+    .select({ status: appointments.status, startsAt: appointments.startsAt })
+    .from(appointments)
+    .where(eq(appointments.id, id));
+  const covered =
+    !!a &&
+    wasPending &&
+    !(await depositPending(tx, id)) &&
+    a.startsAt > now &&
+    (a.status === "pending_confirmation" || a.status === "confirmed");
+  if (covered && !notifyClient && a.status === "pending_confirmation") {
+    await tx.update(appointments).set({ status: "confirmed", depositNoticeAt: null }).where(eq(appointments.id, id));
+    return;
+  }
+  await tx
+    .update(appointments)
+    .set({ depositNoticeAt: covered && notifyClient ? new Date(now.getTime() + DEPOSIT_WAIT_MS) : null })
+    .where(eq(appointments.id, id));
+}
+
 /**
  * O horário mudou: tudo o que a cliente respondeu ou recebeu valia para o horário antigo. Volta a aguardar
  * confirmação e zera 1º e 2º aviso, "não respondeu", resposta, pedido de cancelar, conversa passada à dona e
@@ -389,7 +452,40 @@ export const SCHEDULE_RESET = {
   cancelAskedAt: null,
   aiHandoffAt: null,
   pendingReply: null,
+  autoDoneAt: null,
 };
+
+/** Só conclui sozinho o que terminou nestes dias: o atraso antigo (antes da função existir) fica para a dona. */
+export const AUTO_DONE_LOOKBACK_DAYS = 7;
+const AUTO_DONE_OPEN: Status[] = ["pending_confirmation", "confirmed"];
+
+/**
+ * Conclui o que já terminou e ninguém fechou (aguardando ou confirmado), do jeito do "Concluir" da tela: baixa do
+ * que faltava (na data do fim), retorno, pacote. "Pediu para remarcar" fica para a dona. Nada sai no WhatsApp.
+ * Roda no worker (5 min) e ao abrir a agenda; `skip locked` evita que os dois concluam o mesmo atendimento.
+ */
+export async function autoConcludePast(tx: Tx, now: Date = new Date()): Promise<number> {
+  const since = new Date(now.getTime() - AUTO_DONE_LOOKBACK_DAYS * 86_400_000);
+  const due = await tx
+    .select({ id: appointments.id, endsAt: appointments.endsAt })
+    .from(appointments)
+    .where(
+      and(
+        inArray(appointments.status, AUTO_DONE_OPEN),
+        lt(appointments.endsAt, now),
+        gte(appointments.endsAt, since),
+      ),
+    )
+    .for("update", { skipLocked: true });
+  let done = 0;
+  for (const a of due) {
+    const r = await setStatus(tx, a.id, "done", now, null, false, a.endsAt);
+    if (!r.ok) continue;
+    await tx.update(appointments).set({ autoDoneAt: now }).where(eq(appointments.id, a.id));
+    done++;
+  }
+  return done;
+}
 
 /**
  * Muda começo e fim de um atendimento (arrastar na agenda). Com o aviso esperando o Desfazer ("later"), o estado das
@@ -466,6 +562,8 @@ export async function editAppointment(
       endsAt: appointments.endsAt,
       serviceId: appointments.serviceId,
       priceCents: appointments.priceCents,
+      extraCents: appointments.extraCents,
+      status: appointments.status,
     })
     .from(appointments)
     .where(eq(appointments.id, id));
@@ -478,7 +576,8 @@ export async function editAppointment(
     const [svc] = await tx.select().from(services).where(eq(services.id, input.serviceId));
     if (!svc || !svc.active || !svc.bookable) return fail("VALIDATION", "serviceId");
     durationMs = svc.durationMin * 60_000;
-    priceCents = svc.priceCents;
+    // o extra é do atendimento (não do serviço): continua somado
+    priceCents = svc.priceCents + a.extraCents;
     newService = svc;
   }
   const startsAt = toInstant(input.date, input.time);
@@ -507,13 +606,237 @@ export async function editAppointment(
               }
             : {}),
           ...(moved ? { ...SCHEDULE_RESET, ...noticeFields(notice, startsAt) } : {}),
+          // Remarcar um concluído ("Trocar status"): o retorno marcado ao concluir não vale mais
+          ...(moved && a.status === "done" ? { returnDueOn: null, returnSkippedAt: null } : {}),
         })
         .where(eq(appointments.id, id)),
     );
+    // ...e a baixa automática do concluir é anulada, como em qualquer saída de concluído
+    if (moved && a.status === "done")
+      await reverseAppointmentPayments(tx, id, null, { onlyAuto: true, reason: "Saiu de concluído" });
     if (newService) await writeServices(tx, tenantId, id, [newService]);
     return ok({ moved });
   } catch (e) {
     if (pgCode(e) === "23P01") return fail("SLOT_TAKEN", "time");
+    throw e;
+  }
+}
+
+/** O que a folha "Editar" precisa para abrir preenchida (e saber o que está travado). */
+export async function loadDetails(tx: Tx, id: string) {
+  const [a] = await tx
+    .select({
+      status: appointments.status,
+      startsAt: appointments.startsAt,
+      endsAt: appointments.endsAt,
+      clientId: appointments.clientId,
+      clientName: clients.name,
+      serviceId: appointments.serviceId,
+      priceCents: appointments.priceCents,
+      discountKind: appointments.discountKind,
+      discountValue: appointments.discountValue,
+      discountCents: appointments.discountCents,
+      extraCents: appointments.extraCents,
+      extraLabel: appointments.extraLabel,
+      notes: appointments.notes,
+      paidAt: appointments.paidAt,
+      paidCents: paidCentsSql,
+      ledgerRows: sql<number>`(select count(*) from client_ledger l where l.appointment_id = ${appointments.id})`.mapWith(Number),
+      packaged: sql<boolean>`${appointments.clientPackageId} is not null`,
+      promotionId: appointments.promotionId,
+      catalogMin: sql<number | null>`(select sum(x.duration_min) from appointment_services x where x.appointment_id = ${appointments.id})`.mapWith(
+        (v) => (v == null ? null : Number(v)),
+      ),
+    })
+    .from(appointments)
+    .innerJoin(clients, eq(clients.id, appointments.clientId))
+    .where(eq(appointments.id, id));
+  if (!a) return null;
+  const parts = await tx
+    .select({
+      id: appointmentServices.serviceId,
+      name: services.name,
+      priceCents: appointmentServices.priceCents,
+      durationMin: appointmentServices.durationMin,
+    })
+    .from(appointmentServices)
+    .innerJoin(services, eq(services.id, appointmentServices.serviceId))
+    .where(eq(appointmentServices.appointmentId, id))
+    .orderBy(asc(appointmentServices.position));
+  // Agendamentos antigos não têm a lista: vale o serviço principal
+  const current = parts.length
+    ? parts
+    : await tx
+        .select({ id: services.id, name: services.name, priceCents: services.priceCents, durationMin: services.durationMin })
+        .from(services)
+        .where(eq(services.id, a.serviceId));
+  return {
+    clientId: a.clientId,
+    clientName: a.clientName,
+    currentServices: current,
+    /** Cliente ou serviço travados (pacote; pagamento no extrato) */
+    clientLocked: a.packaged || a.ledgerRows > 0 || a.paidAt !== null,
+    servicesLocked: a.packaged,
+    status: a.status as Status,
+    durationMin: Math.round((a.endsAt.getTime() - a.startsAt.getTime()) / 60_000),
+    catalogMin: a.catalogMin,
+    subtotalCents: servicesSubtotal(a),
+    priceCents: a.priceCents,
+    discount: a.discountKind && a.discountValue != null ? { kind: a.discountKind as Discount["kind"], value: a.discountValue } : null,
+    discountCents: a.discountCents,
+    extraCents: a.extraCents,
+    extraLabel: a.extraLabel,
+    notes: a.notes,
+    paid: a.paidAt !== null,
+    paidCents: a.paidCents,
+    packaged: a.packaged,
+    promotion: a.promotionId !== null,
+  };
+}
+
+export type DetailsInput = {
+  /** Duração em minutos (múltiplo de 15); muda só o término. */
+  durationMin: number;
+  discount: Discount | null;
+  extra: { cents: number; label: string | null } | null;
+  notes: string | null;
+  /** Outra cliente (sem pagamento no extrato e fora de pacote). Sem = a mesma. */
+  clientId?: string;
+  /** Outros serviços, na ordem (1 a 5); trazem preço e duração atuais do catálogo. Sem = os mesmos. */
+  serviceIds?: string[];
+};
+
+/**
+ * Edita os detalhes (duração, desconto, valor adicional, observação) sem mexer no início nem no status.
+ * Não manda WhatsApp: o horário que a cliente conhece não muda. Devolve `endsMoved` para a tela saber se
+ * vale atualizar o Google (o fim aparece no evento; valor e observação não).
+ */
+export async function editDetails(
+  tx: Tx,
+  tenantId: string,
+  id: string,
+  input: DetailsInput,
+): Promise<ActionResult<{ endsMoved: boolean; priceCents: number; clientChanged: boolean; servicesChanged: boolean }>> {
+  const [a] = await tx
+    .select({
+      status: appointments.status,
+      startsAt: appointments.startsAt,
+      endsAt: appointments.endsAt,
+      bufferMin: appointments.bufferMin,
+      clientId: appointments.clientId,
+      serviceId: appointments.serviceId,
+      priceCents: appointments.priceCents,
+      discountKind: appointments.discountKind,
+      discountValue: appointments.discountValue,
+      discountCents: appointments.discountCents,
+      extraCents: appointments.extraCents,
+      paidAt: appointments.paidAt,
+      paidCents: paidCentsSql,
+      // id da linha como parâmetro: sem join, o drizzle escreveria "id" solto (e valeria o do extrato)
+      ledgerRows: sql<number>`(select count(*) from client_ledger l where l.appointment_id = ${id})`.mapWith(Number),
+      packaged: sql<boolean>`${appointments.clientPackageId} is not null`,
+      depositRequestedCents: appointments.depositRequestedCents,
+    })
+    .from(appointments)
+    .where(eq(appointments.id, id));
+  if (!a) return fail("NOT_FOUND");
+  if (!canEditDetails(a.status)) return fail("NOT_ALLOWED");
+  if (!isDuration(input.durationMin)) return fail("VALIDATION", "durationMin");
+  const extraCents = input.extra && input.extra.cents > 0 ? input.extra.cents : 0;
+  if (extraCents >= 10_000_000) return fail("VALIDATION", "extraValue");
+
+  // Cliente: outra cliente do estúdio (a RLS já esconde as de outros estúdios)
+  const clientChanged = !!input.clientId && input.clientId !== a.clientId;
+  if (clientChanged) {
+    const [cli] = await tx.select({ id: clients.id }).from(clients).where(eq(clients.id, input.clientId!));
+    if (!cli) return fail("VALIDATION", "clientId");
+  }
+  // Serviços: só conta como troca se a lista mudou (na ordem)
+  const savedIds = (
+    await tx
+      .select({ id: appointmentServices.serviceId })
+      .from(appointmentServices)
+      .where(eq(appointmentServices.appointmentId, id))
+      .orderBy(asc(appointmentServices.position))
+  ).map((r) => r.id);
+  const currentIds = savedIds.length ? savedIds : [a.serviceId];
+  const wantIds = input.serviceIds?.length ? [...new Set(input.serviceIds)] : currentIds;
+  if (wantIds.length > 5) return fail("VALIDATION", "serviceIds");
+  const servicesChanged = !sameServices(wantIds, currentIds);
+  const idLock = identityLock({
+    packaged: a.packaged,
+    ledgerRows: a.ledgerRows,
+    paidAt: a.paidAt,
+    changesClient: clientChanged,
+    changesServices: servicesChanged,
+  });
+  if (idLock) return fail(idLock, clientChanged ? "clientId" : "serviceIds");
+  const list = servicesChanged ? await bookableServices(tx, wantIds) : null;
+  if (servicesChanged && !list) return fail("VALIDATION", "serviceIds");
+
+  // Com pacote o desconto fica como está (a sessão já mexeu no valor)
+  const sameDiscount =
+    a.packaged ||
+    ((input.discount?.kind ?? null) === a.discountKind && (input.discount?.value ?? null) === a.discountValue);
+  const discount = a.packaged ? null : input.discount;
+  // Serviços novos: o subtotal vem do catálogo de agora e o desconto é refeito sobre ele
+  const subtotal = list ? list.reduce((c, x) => c + x.priceCents, 0) : null;
+  const next = priceAfterEdit(a, { discount, extraCents }, a.packaged, subtotal);
+  const lock = moneyLock({
+    status: a.status,
+    oldPriceCents: a.priceCents,
+    newPriceCents: next.priceCents,
+    paidAt: a.paidAt,
+    paidCents: a.paidCents,
+  });
+  if (lock) return fail(lock, "price");
+  const endsAt = new Date(a.startsAt.getTime() + input.durationMin * 60_000);
+  const endsMoved = endsAt.getTime() !== a.endsAt.getTime();
+  const bufferMin = list ? Math.max(...list.map((x) => x.bufferMin)) : a.bufferMin;
+  if (endsMoved || bufferMin !== a.bufferMin) {
+    await lockTenant(tx, tenantId);
+    if (await overlapsBlock(tx, a.startsAt, new Date(endsAt.getTime() + bufferMin * 60_000)))
+      return fail("SLOT_TAKEN", "durationMin");
+  }
+  try {
+    await tx.transaction(async (sp) => {
+      await sp
+        .update(appointments)
+        .set({
+          endsAt,
+          priceCents: next.priceCents,
+          extraCents,
+          extraLabel: extraCents ? input.extra?.label?.trim().slice(0, 60) || null : null,
+          notes: input.notes?.trim().slice(0, 300) || null,
+          ...(list ? { serviceId: list[0]!.id, bufferMin } : {}),
+          // Desconto mexido à mão, ou serviços novos: a vaga da promoção volta
+          ...(sameDiscount && !list
+            ? {}
+            : {
+                discountKind: discount?.kind ?? null,
+                discountValue: discount?.value ?? null,
+                discountCents: next.discountCents,
+                promotionId: null,
+              }),
+          // Outra cliente: ela ainda não recebeu nada. O lembrete sai no horário normal (nada é enviado agora)
+          // e o aviso de remarcação pendente da cliente antiga não vale mais.
+          ...(clientChanged
+            ? {
+                clientId: input.clientId!,
+                ...(a.status === "done" ? {} : SCHEDULE_RESET),
+                rescheduleNoticeAt: null,
+                notifiedStartsAt: a.startsAt,
+              }
+            : {}),
+          // Sinal pedido nunca é o total: se o total caiu até ele, vira "a pagar"
+          ...(a.depositRequestedCents && a.depositRequestedCents >= next.priceCents ? { depositRequestedCents: null } : {}),
+        })
+        .where(eq(appointments.id, id));
+      if (list) await writeServices(sp, tenantId, id, list);
+    });
+    return ok({ endsMoved, priceCents: next.priceCents, clientChanged, servicesChanged });
+  } catch (e) {
+    if (pgCode(e) === "23P01") return fail("SLOT_TAKEN", "durationMin");
     throw e;
   }
 }
@@ -536,11 +859,14 @@ export function listDay(tx: Tx, [from, to]: [Date, Date]) {
       discountKind: appointments.discountKind,
       discountValue: appointments.discountValue,
       discountCents: appointments.discountCents,
+      extraCents: appointments.extraCents,
+      extraLabel: appointments.extraLabel,
       notes: appointments.notes,
       paidAt: appointments.paidAt,
       paymentMethod: appointments.paymentMethod,
       paidCents: paidCentsSql,
       depositRequestedCents: appointments.depositRequestedCents,
+      autoDoneAt: appointments.autoDoneAt,
       session: sessionUseSql(appointments.id, appointments.clientPackageId, appointments.startsAt),
       serviceParts,
     })

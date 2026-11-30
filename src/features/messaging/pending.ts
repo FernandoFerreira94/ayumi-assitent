@@ -19,11 +19,16 @@ export async function sendPendingReplies(tx: Tx, port: MessagingPort, now: Date)
     tenant_id: string;
     client_id: string;
     stored: string;
-    phone: string;
+    phone: string | null;
     name: string;
     status: string;
     starts_at: string | Date;
     full_name: boolean;
+    salon: string | null;
+    reply_on: boolean;
+    reply_confirm: string | null;
+    reply_reschedule: string | null;
+    reply_cancel: string | null;
   }>(sql`
     with claimed as (
       update appointments a set pending_reply = null
@@ -31,17 +36,26 @@ export async function sendPendingReplies(tx: Tx, port: MessagingPort, now: Date)
       where a.id = p.id
       returning a.id, a.tenant_id, a.client_id, a.status, a.starts_at, p.pending_reply as stored)
     select c.id, c.tenant_id, c.client_id, c.stored, c.status, c.starts_at, cl.phone_e164 as phone, cl.name,
-      t.client_name_full as full_name
+      t.client_name_full as full_name, t.name as salon, t.reply_notice as reply_on,
+      t.reply_confirm_template as reply_confirm, t.reply_reschedule_template as reply_reschedule,
+      t.reply_cancel_template as reply_cancel
     from claimed c join clients cl on cl.id = c.client_id join tenants t on t.id = c.tenant_id`);
   const run: PendingRun = { sent: 0, failed: 0, offline: false };
   for (const r of due) {
     // Montada agora: "hoje/amanhã" certo e nada sai se o horário mudou desde a resposta da cliente
     const body = pendingText(
       r.stored,
-      { status: r.status, startsAt: new Date(r.starts_at), clientName: r.name, fullName: r.full_name },
+      { status: r.status, startsAt: new Date(r.starts_at), client: r.name },
       now,
+      {
+        name: r.salon,
+        fullName: r.full_name,
+        replyOn: r.reply_on,
+        replies: { confirm: r.reply_confirm, reschedule: r.reply_reschedule, cancel: r.reply_cancel },
+      },
     );
-    if (body === null) continue;
+    // Telefone tirado da ficha depois da resposta: não tem para onde mandar
+    if (body === null || !r.phone) continue;
     if (run.offline) {
       await restore(tx, r.id, r.stored);
       run.failed++;

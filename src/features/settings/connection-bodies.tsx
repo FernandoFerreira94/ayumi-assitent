@@ -1,13 +1,16 @@
 import "server-only";
 import { eq } from "drizzle-orm";
-import { getDb } from "@/db/client";
+import { getDb, withTenant } from "@/db/client";
 import { tenants } from "@/db/schema";
 import { IphoneCalendarCard } from "@/features/calendar-feed/IphoneCalendarCard";
+import { listIcloudCalendars } from "@/features/calendar-feed/icloud-server";
 import { GoogleCard } from "@/features/google/GoogleCard";
 import { isGoogleConnected } from "@/features/google/server";
 import { LocationToggle } from "@/features/owner-notices/LocationToggle";
 import { PushToggle } from "@/features/push/PushToggle";
 import { shellStatus } from "@/features/shell/status";
+import { groupsBrief } from "@/features/reminders/center";
+import { getMessageSettings } from "@/features/reminders/core";
 import { WhatsAppCard } from "@/features/whatsapp/WhatsAppCard";
 import { maskPhone } from "@/lib/phone";
 import { getSession } from "@/lib/session";
@@ -18,15 +21,16 @@ import { getSession } from "@/lib/session";
  */
 
 export async function WhatsAppBody({ tenantId }: { tenantId: string }) {
-  const [{ whatsapp }, [t]] = await Promise.all([
+  const [{ whatsapp }, [t], messages] = await Promise.all([
     shellStatus(tenantId),
     getDb().select({ phone: tenants.businessPhone }).from(tenants).where(eq(tenants.id, tenantId)),
+    withTenant(tenantId, (tx) => getMessageSettings(tx)),
   ]);
   // Telefone do Meu perfil (E.164) vem como sugestão no campo do número ao conectar
   const profilePhone = t?.phone ? maskPhone(t.phone.replace(/^\+55/, "")) : "";
   return (
     <section id="whatsapp" aria-label="WhatsApp" className="scroll-mt-6">
-      <WhatsAppCard initial={whatsapp} profilePhone={profilePhone} />
+      <WhatsAppCard initial={whatsapp} profilePhone={profilePhone} messages={groupsBrief(messages)} />
     </section>
   );
 }
@@ -40,7 +44,14 @@ export async function CalendarsBody({
   googleResult?: unknown;
   googleError?: unknown;
 }) {
-  const [google, session] = await Promise.all([isGoogleConnected(tenantId), getSession()]);
+  const [google, session, [sync]] = await Promise.all([
+    isGoogleConnected(tenantId),
+    getSession(),
+    getDb()
+      .select({ at: tenants.googleSyncedAt, count: tenants.googleEventCount, error: tenants.googleSyncError })
+      .from(tenants)
+      .where(eq(tenants.id, tenantId)),
+  ]);
   return (
     <>
       <section id="google" aria-label="Google Agenda" className="scroll-mt-6">
@@ -49,6 +60,7 @@ export async function CalendarsBody({
           failed={googleResult === "erro" || !!googleError}
           errorCode={typeof googleError === "string" ? googleError.slice(0, 60) : undefined}
           email={session?.user.email}
+          status={sync ? { syncedAt: sync.at?.toISOString() ?? null, count: sync.count, error: sync.error } : undefined}
         />
       </section>
       <IphoneCalendarBody tenantId={tenantId} google={google} />
@@ -58,15 +70,17 @@ export async function CalendarsBody({
 
 /** Cartão do Calendário do iPhone (também usado na entrada de primeiro acesso). */
 export async function IphoneCalendarBody({ tenantId, google }: { tenantId: string; google: boolean }) {
-  const [salon] = await getDb()
-    .select({
-      calendarOn: tenants.calendarTokenHash,
-      calendarHideNames: tenants.calendarHideNames,
-      calendarFetchedAt: tenants.calendarFetchedAt,
-      icloudOn: tenants.icloudCalendarUrl,
-    })
-    .from(tenants)
-    .where(eq(tenants.id, tenantId));
+  const [[salon], icloud] = await Promise.all([
+    getDb()
+      .select({
+        calendarOn: tenants.calendarTokenHash,
+        calendarHideNames: tenants.calendarHideNames,
+        calendarFetchedAt: tenants.calendarFetchedAt,
+      })
+      .from(tenants)
+      .where(eq(tenants.id, tenantId)),
+    listIcloudCalendars(tenantId),
+  ]);
   return (
     <section id="iphone" aria-label="Calendário do iPhone" className="scroll-mt-6">
       <IphoneCalendarCard
@@ -74,7 +88,7 @@ export async function IphoneCalendarBody({ tenantId, google }: { tenantId: strin
         hideNames={salon?.calendarHideNames ?? false}
         subscribed={!!salon?.calendarOn && !!salon.calendarFetchedAt}
         googleConnected={google}
-        icloudOn={!!salon?.icloudOn}
+        icloudCalendars={icloud}
       />
     </section>
   );

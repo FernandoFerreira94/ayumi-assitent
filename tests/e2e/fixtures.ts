@@ -2,19 +2,36 @@
 import { createHmac, randomUUID } from "node:crypto";
 import { test as base, expect } from "@playwright/test";
 import postgres from "postgres";
+import { perfilCompleto } from "./perfil-salao";
 
 // Cria usuário + sessão direto no banco e injeta o cookie assinado do Better Auth.
-export const test = base.extend<{ tourDone: boolean }>({
+export const test = base.extend<{
+  tourDone: boolean;
+  entradaFeita: boolean;
+  perfilSalao: boolean;
+  studioAddress: string;
+}>({
   // A maioria dos testes já entra com a entrada e o tour vistos; o spec do tour liga com test.use({ tourDone: false })
   tourDone: [true, { option: true }],
-  context: async ({ context, tourDone }, use) => {
+  // Entrada (Horários/avisos) concluída e dados do salão preenchidos; primeiro-acesso.spec.ts desliga para testar a entrada
+  entradaFeita: [true, { option: true }],
+  perfilSalao: [true, { option: true }],
+  // Endereço do estúdio (Ajustes > Mensagens): a prévia troca {mapa} por um link longo do Google Maps
+  studioAddress: ["", { option: true }],
+  context: async ({ context, tourDone, entradaFeita, perfilSalao, studioAddress }, use) => {
     const sql = postgres(process.env.DATABASE_URL!, { max: 1 });
     const uid = randomUUID();
     const token = randomUUID().replace(/-/g, "");
     await sql`insert into "user" (id, name, email, "emailVerified") values (${uid}, 'E2E', ${uid + "@e2e.test"}, true)`;
     await sql`insert into session (id, "expiresAt", token, "userId") values (${randomUUID()}, now() + interval '1 day', ${token}, ${uid})`;
-    const [{ id: tid }] = await sql`insert into tenants (name) values ('Estúdio E2E') returning id`;
-    await sql`insert into memberships (user_id, tenant_id, tour_done_at, onboarding_done_at) values (${uid}, ${tid}, ${tourDone ? new Date() : null}, now())`;
+    const p = perfilSalao ? perfilCompleto("E2E") : { ownerName: null, businessPhone: null, segments: [] };
+    const [{ id: tid }] = studioAddress
+      ? await sql`insert into tenants (name, owner_name, business_phone, segments, address)
+          values ('Estúdio E2E', ${p.ownerName}, ${p.businessPhone}, ${p.segments}, ${studioAddress}) returning id`
+      : await sql`insert into tenants (name, owner_name, business_phone, segments)
+          values ('Estúdio E2E', ${p.ownerName}, ${p.businessPhone}, ${p.segments}) returning id`;
+    await sql`insert into memberships (user_id, tenant_id, tour_done_at, onboarding_done_at)
+      values (${uid}, ${tid}, ${tourDone ? new Date() : null}, ${entradaFeita ? new Date() : null})`;
     await sql.end();
     const sig = createHmac("sha256", process.env.BETTER_AUTH_SECRET!).update(token).digest("base64");
     await context.addCookies([

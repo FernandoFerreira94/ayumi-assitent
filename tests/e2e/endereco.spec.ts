@@ -1,12 +1,10 @@
 import { expect, test } from "./fixtures";
 
-test("Endereço do estúdio: atalho de Ajustes leva ao Meu perfil, cadastra no sheet e volta na lista", async ({
-  page,
-}) => {
+test("Endereço do estúdio: não aparece em Ajustes, cadastra no Meu perfil pelo sheet", async ({ page }) => {
   await page.goto("/ajustes");
-  await expect(page.locator("#ajuste-endereco")).toContainText("Cadastrar");
-  await page.locator("#ajuste-endereco").click();
-  await expect(page).toHaveURL(/\/perfil#endereco$/);
+  await expect(page.getByRole("heading", { level: 1 })).toBeVisible();
+  await expect(page.locator("#ajuste-endereco")).toHaveCount(0);
+  await page.goto("/perfil#endereco");
   await expect(page.getByRole("heading", { level: 1, name: "Meu perfil" })).toBeVisible();
 
   await page.getByRole("button", { name: "Cadastrar endereço" }).click();
@@ -26,8 +24,6 @@ test("Endereço do estúdio: atalho de Ajustes leva ao Meu perfil, cadastra no s
   const line = "Rua das Flores, 430, Sala 2 - Centro, São José dos Campos - SP, 12245-000";
   await expect(page.getByText(line)).toBeVisible();
   await expect(page.getByRole("link", { name: "Ver no mapa" })).toHaveAttribute("href", /google\.com\/maps/);
-  await page.goto("/ajustes");
-  await expect(page.locator("#ajuste-endereco")).toContainText("Rua das Flores, 430");
 });
 
 test("Endereço: campo obrigatório vazio mostra o erro e não fecha o sheet", async ({ page }) => {
@@ -40,11 +36,21 @@ test("Endereço: campo obrigatório vazio mostra o erro e não fecha o sheet", a
   await expect(sheet.getByRole("alert")).toHaveText("Digite o CEP com 8 números.");
 });
 
-test("Mensagens: salvar volta para a lista de Ajustes", async ({ page }) => {
-  await page.goto("/ajustes/mensagens");
-  await expect(page.getByRole("textbox", { name: "Texto do agendamento confirmado" })).toHaveValue(
-    /^Oi! Seu agendamento/,
-  );
-  await page.getByRole("button", { name: "Salvar mensagens" }).click();
-  await expect(page).toHaveURL(/\/ajustes$/);
+test.describe("prévia das mensagens com endereço", () => {
+  // O link do mapa é uma URL longa sem espaço; no celular ela estourava a largura da tela
+  test.use({
+    studioAddress: "Rua das Flores, 123, Sala 4, Jardim Primavera, São José dos Campos - SP, 12200-000",
+    viewport: { width: 375, height: 812 },
+  });
+
+  test("a prévia com o link do mapa não estoura a largura no celular", async ({ page }) => {
+    await page.goto("/ajustes/mensagens");
+    await page.getByRole("button", { name: "Editar Agendamento" }).click();
+    await expect(page.getByRole("dialog").getByText(/google\.com\/maps/)).toBeVisible();
+    const { scrollWidth, clientWidth } = await page.evaluate(() => ({
+      scrollWidth: document.documentElement.scrollWidth,
+      clientWidth: document.documentElement.clientWidth,
+    }));
+    expect(scrollWidth, `estouro horizontal: ${scrollWidth}px > ${clientWidth}px`).toBeLessThanOrEqual(clientWidth);
+  });
 });

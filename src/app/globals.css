@@ -1566,6 +1566,42 @@ button {
     transform: scale(0.6) translateX(-10px);
   }
 }
+/*
+ * Balão do Painel com "corrente" de luz: a borda é um degradê girando nas cores do mascote escolhido
+ * (--m-rim-0 a 4: roxo, lilás, rosa, framboesa e violeta na Bolha). O fundo pinta só o miolo (padding-box)
+ * e o degradê aparece na faixa da borda transparente. Com movimento reduzido, a borda fica parada.
+ */
+@property --speech-angle {
+  syntax: "<angle>";
+  inherits: false;
+  initial-value: 0deg;
+}
+.speech-glow {
+  border: 2px solid transparent;
+  background:
+    linear-gradient(var(--surface), var(--surface)) padding-box,
+    conic-gradient(
+        from var(--speech-angle),
+        var(--m-rim-0),
+        var(--m-rim-1),
+        var(--m-rim-2),
+        var(--m-rim-3),
+        var(--m-rim-4),
+        var(--m-rim-0)
+      )
+      border-box;
+  animation: speech-current 3.5s linear infinite;
+}
+.speech-glow.speech-pop {
+  animation:
+    speech-pop 0.42s var(--spring) both,
+    speech-current 3.5s linear infinite;
+}
+@keyframes speech-current {
+  to {
+    --speech-angle: 360deg;
+  }
+}
 /* Rosca dos ganhos do dia: o arco cresce ao abrir */
 .earn-arc {
   transition: stroke-dasharray 0.6s var(--ease);
@@ -1578,6 +1614,8 @@ button {
 }
 @media (prefers-reduced-motion: reduce) {
   .speech-pop,
+  .speech-glow,
+  .speech-glow.speech-pop,
   .earn-arc {
     animation: none;
     transition: none;
@@ -2428,6 +2466,22 @@ html[data-kb] .tabbar {
   pointer-events: none;
 }
 
+/* Entrada (/primeiro-acesso): o rodapé sobe com o teclado; a arte some para o campo caber. */
+.entry-main {
+  padding-bottom: calc(env(safe-area-inset-bottom, 0px) + 20px + var(--kb));
+  transition: padding-bottom var(--kb-dur) var(--kb-ease);
+}
+.entry-dock {
+  position: sticky;
+  bottom: 0;
+  z-index: 1;
+  padding-top: 12px;
+  background: linear-gradient(to top, var(--bg) 70%, color-mix(in srgb, var(--bg) 0%, transparent));
+}
+html[data-kb] .entry-art {
+  display: none;
+}
+
 /* Campos de texto: sem rolagem do vidro por trás nem zoom do iOS (nunca menos de 16px).
    Em base: um text-lg/xl explícito ainda vence; o que herda tamanho pequeno do pai sobe para 16px. */
 @layer base {
@@ -2672,7 +2726,9 @@ textarea {
     font-weight: 700;
     color: var(--on-primary);
     background: linear-gradient(135deg, var(--accent), var(--primary));
-    box-shadow: 0 0 0 2px var(--surface), 0 0 0 3px color-mix(in srgb, var(--primary) 25%, transparent);
+    box-shadow:
+      0 0 0 2px var(--surface),
+      0 0 0 3px color-mix(in srgb, var(--primary) 25%, transparent);
   }
 }
 @keyframes sidenav-icon-pop {
@@ -2750,6 +2806,100 @@ textarea {
   .sidenav-count,
   .sidenav-link[aria-current="page"] .sidenav-icon,
   .sidenav-link[aria-current="page"] > span > svg {
+    animation: none;
+  }
+}
+
+/* Menu do avatar do menu lateral (SideNavProfile): cartão de vidro no top layer, sem escurecer a tela.
+   Largo: abre acima do avatar e cresce de baixo; trilho: ao lado, cresce da esquerda. */
+.profile-menu {
+  position: fixed;
+  inset: auto auto 0 0;
+  width: min(320px, calc(100vw - 24px));
+  max-height: calc(100dvh - 24px);
+  margin: 0;
+  padding: 0;
+  overflow-y: auto;
+  color: var(--fg);
+  border-radius: 24px;
+  background: linear-gradient(180deg, rgba(255, 255, 255, 0.94), rgba(255, 255, 255, 0.86));
+  border: 1px solid var(--glass-line);
+  box-shadow:
+    0 0 0 1px var(--line),
+    0 24px 48px -12px rgba(40, 24, 110, 0.32),
+    0 2px 6px rgba(40, 24, 110, 0.12);
+  backdrop-filter: var(--glass-blur);
+  -webkit-backdrop-filter: var(--glass-blur);
+  transform-origin: 24px 100%;
+}
+.profile-menu[data-side="right"] {
+  transform-origin: 0 calc(100% - 24px);
+}
+.profile-menu::backdrop {
+  background: transparent;
+}
+.profile-menu[open] {
+  animation: profile-menu-in 0.22s var(--ease);
+}
+@keyframes profile-menu-in {
+  from {
+    opacity: 0;
+    transform: scale(0.94) translateY(6px);
+  }
+}
+.profile-menu-item {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  min-height: 46px;
+  padding: 6px 10px;
+  border-radius: 14px;
+  font-size: 15px;
+  font-weight: 600;
+  transition: background-color 0.15s var(--ease);
+}
+.profile-menu-item:hover,
+.profile-menu-item:focus-visible {
+  background: var(--soft);
+  outline: none;
+}
+.profile-menu-item:focus-visible {
+  box-shadow: 0 0 0 2px var(--primary) inset;
+}
+.profile-menu-icon {
+  display: grid;
+  flex: none;
+  place-content: center;
+  width: 34px;
+  height: 34px;
+  border-radius: 11px;
+  color: var(--primary-text);
+  background: var(--soft);
+}
+.profile-menu-item:hover .profile-menu-icon:not(.bg-fail-bg) {
+  background: var(--surface);
+}
+.profile-menu-avatar {
+  width: 48px;
+  height: 48px;
+  font-size: 17px;
+}
+.kbd-key {
+  display: inline-grid;
+  place-content: center;
+  min-width: 24px;
+  padding: 1px 7px;
+  border: 1px solid var(--line);
+  border-bottom-width: 2px;
+  border-radius: 7px;
+  font: inherit;
+  font-size: 12px;
+  font-weight: 700;
+  color: var(--muted);
+  background: var(--surface);
+}
+@media (prefers-reduced-motion: reduce) {
+  .profile-menu[open] {
     animation: none;
   }
 }
@@ -2850,4 +3000,14 @@ textarea {
   .bk-step[data-in] {
     animation: none;
   }
+}
+
+/* Modo seleção em /clientes (features/clients/BulkSelect): a barra de ações entra no lugar da barra de abas */
+.bulkbar {
+  bottom: max(12px, calc(env(safe-area-inset-bottom) - 10px));
+}
+html[data-select] .tabbar {
+  opacity: 0;
+  translate: 0 24px;
+  pointer-events: none;
 }

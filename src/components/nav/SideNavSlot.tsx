@@ -1,5 +1,7 @@
 // src/components/nav/SideNavSlot.tsx
 import { Suspense } from "react";
+// Default import: o bundler só garante o export default de JSON
+import pkg from "../../../package.json";
 import { getMenuData } from "./menu-data";
 import { SideNav } from "./SideNav";
 
@@ -12,6 +14,10 @@ async function SideNavWithData() {
       pendencias={m.pendencias}
       attention={m.whatsapp === "other"}
       isAdmin={m.isAdmin}
+      userEmail={m.userEmail}
+      whatsapp={m.whatsapp}
+      supportUnread={m.supportUnread}
+      version={pkg.version}
     />
   );
 }

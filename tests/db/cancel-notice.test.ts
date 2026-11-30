@@ -68,6 +68,17 @@ d("aviso de cancelamento no WhatsApp (Postgres real)", () => {
     ).toHaveLength(0);
   });
 
+  it("aviso de cancelamento desligado na Central de mensagens: nada sai, mesmo já marcado", async () => {
+    const { withTenant, setStatus, sendDueCancelNotices } = await lib();
+    sent.length = 0;
+    const id = await appt(70);
+    await withTenant(T, (tx) => setStatus(tx, id, "cancelled", now, null, true));
+    await admin`update tenants set cancel_notice = false where id = ${T}`;
+    await withTenant(T, (tx) => sendDueCancelNotices(tx, T, port, later));
+    expect(sent).toHaveLength(0);
+    await admin`update tenants set cancel_notice = true where id = ${T}`;
+  });
+
   it("cliente que pediu SAIR não recebe", async () => {
     const { withTenant, setStatus, sendDueCancelNotices } = await lib();
     sent.length = 0;

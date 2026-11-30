@@ -74,7 +74,7 @@ d("resposta da cliente pelo WhatsApp (Postgres real)", () => {
     const [a] = await admin`select status, reply_at from appointments where id = ${A}`;
     expect(a.status).toBe("confirmed");
     expect(a.reply_at).not.toBeNull();
-    expect(sent.at(-1)).toContain("+5511987655555|Oba, Bia! Seu horário de amanhã às 10:00 está confirmado");
+    expect(sent.at(-1)).toContain("+5511987655555|Prontinho! Seu horário de amanhã às 10:00 está confirmado");
     const conv = await admin`select direction, kind, intent from messages where client_id = ${C} order by created_at`;
     expect(conv.map((m) => `${m.direction}:${m.kind}:${m.intent ?? ""}`)).toEqual([
       "in:client:confirm",
@@ -109,7 +109,7 @@ d("resposta da cliente pelo WhatsApp (Postgres real)", () => {
     admin`update appointments set reply_at = null, status = ${status}::appointment_status where id = ${A}`;
   const apptRow = async () => (await admin`select status from appointments where id = ${A}`)[0];
 
-  it("texto livre pedindo cancelar não muda nada nem responde: só o '2' vale", async () => {
+  it("texto livre pedindo cancelar não muda nada nem responde: só o '3' vale", async () => {
     await reopen();
     await admin`update appointments set ai_handoff_at = null where id = ${A}`;
     sent.length = 0;
@@ -120,7 +120,7 @@ d("resposta da cliente pelo WhatsApp (Postgres real)", () => {
     });
     expect((await apptRow()).status).toBe("pending_confirmation");
     expect(sent).toHaveLength(0);
-    expect(await handleInbound(msg("m3b", "2"), deps)).toMatchObject({ intent: "cancel", appointmentId: A });
+    expect(await handleInbound(msg("m3b", "3"), deps)).toMatchObject({ intent: "cancel", appointmentId: A });
     expect((await apptRow()).status).toBe("reschedule_requested");
     expect(sent[0]).toContain("Recebi seu pedido para cancelar o horário de amanhã às 10:00");
     await admin`update appointments set ai_handoff_at = null where id = ${A}`;
@@ -149,12 +149,37 @@ d("resposta da cliente pelo WhatsApp (Postgres real)", () => {
     expect((await apptRow()).status).toBe("pending_confirmation");
   });
 
-  it("'3' pede para remarcar sem mexer no horário e recebe a mesma resposta", async () => {
+  it("'2' pede para remarcar sem mexer no horário e recebe a mesma resposta", async () => {
     await reopen("confirmed");
     sent.length = 0;
-    expect(await handleInbound(msg("m4", "3"), deps)).toMatchObject({ intent: "reschedule" });
+    expect(await handleInbound(msg("m4", "2"), deps)).toMatchObject({ intent: "reschedule" });
     expect((await apptRow()).status).toBe("reschedule_requested");
     expect(sent[0]).toContain("Recebi seu pedido para remarcar o horário de amanhã às 10:00");
+  });
+
+  it("aviso enviado com a ordem antiga (2 Cancelar): o '2' continua sendo cancelar", async () => {
+    await reopen();
+    sent.length = 0;
+    await admin`insert into messages (tenant_id, client_id, appointment_id, direction, kind, body, created_at)
+      values (${T}, ${C}, ${A}, 'out', 'reminder', ${"Oi!\n\nResponda com o número:\n1 - Confirmo\n2 - Cancelar\n3 - Reagendar"}, ${new Date(now.getTime() - 60_000).toISOString()})`;
+    expect(await handleInbound(msg("lg1", "2"), deps)).toMatchObject({ intent: "cancel", appointmentId: A });
+    expect(sent[0]).toContain("Recebi seu pedido para cancelar");
+    await admin`delete from messages where appointment_id = ${A} and kind = 'reminder'`;
+  });
+
+  it("respostas com texto da dona; desligadas, o pedido vale mas nada é respondido", async () => {
+    await reopen();
+    sent.length = 0;
+    await admin`update tenants set reply_confirm_template = 'Oba, {nome}! Até {dia} às {hora}' where id = ${T}`;
+    expect(await handleInbound(msg("rp1", "1"), deps)).toMatchObject({ intent: "confirm" });
+    expect(sent[0]).toBe("+5511987655555|Oba, Bia! Até amanhã às 10:00");
+    await reopen();
+    sent.length = 0;
+    await admin`update tenants set reply_notice = false where id = ${T}`;
+    expect(await handleInbound(msg("rp2", "1"), deps)).toMatchObject({ intent: "confirm" });
+    expect((await apptRow()).status).toBe("confirmed");
+    expect(sent).toHaveLength(0);
+    await admin`update tenants set reply_notice = true, reply_confirm_template = null where id = ${T}`;
   });
 
   it("a dona escreveu depois do lembrete: '2' ou 'sim' respondem a ela, não mexem no horário", async () => {
@@ -221,7 +246,7 @@ d("resposta da cliente pelo WhatsApp (Postgres real)", () => {
     expect((await admin`select pending_reply from appointments where id = ${A}`)[0].pending_reply).toBe("@confirm");
     const six = new Date("2026-11-11T09:00:00Z");
     expect(await withTenant(T, (tx) => sendPendingReplies(tx, deps.portFor(), six))).toMatchObject({ sent: 1 });
-    const body = "Oba, Bia! Seu horário de hoje às 10:00 está confirmado 💜 Te espero com carinho!";
+    const body = "Prontinho! Seu horário de hoje às 10:00 está confirmado.";
     expect(sent).toEqual([`+5511987655555|${body}`]);
     expect((await admin`select pending_reply from appointments where id = ${A}`)[0].pending_reply).toBeNull();
     expect(
@@ -375,7 +400,7 @@ d("resposta da cliente pelo WhatsApp (Postgres real)", () => {
       });
       expect(sent).toHaveLength(0);
       expect((await apptRow()).status).toBe("confirmed");
-      expect(await handleInbound(m("3"), ai)).toMatchObject({ intent: "reschedule" });
+      expect(await handleInbound(m("2"), ai)).toMatchObject({ intent: "reschedule" });
       expect((await apptRow()).status).toBe("reschedule_requested");
     });
 

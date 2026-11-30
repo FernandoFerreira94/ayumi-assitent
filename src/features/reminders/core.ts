@@ -1,14 +1,16 @@
-import { eq, sql } from "drizzle-orm";
+import { and, count, eq, ne, sql } from "drizzle-orm";
 import type { Tx } from "@/db/client";
 import { sessionUseSql } from "@/features/wallet/packages";
+import { paidCentsOf } from "@/features/wallet/core";
 import { parseSessionUse, type SessionUse } from "@/features/wallet/session-use";
-import { tenants } from "@/db/schema";
+import { messages, tenants } from "@/db/schema";
 import type { MessagingPort } from "@/features/messaging/port";
 import { MessagingOfflineError, MessagingRejectedError, sendFailReason } from "@/features/messaging/port";
 import { recordMessage } from "@/features/messaging/store";
 import { isQuietHour } from "./quiet";
-import { reminderText } from "./text";
+import { OPT_OUT_HINT, reminderText } from "./text";
 import { errCode } from "@/lib/log";
+import { mapLinkUrl } from "@/features/salon/map-link";
 
 export { reminderText } from "./text";
 
@@ -26,6 +28,10 @@ type Due = {
   priceCents: number;
   /** Sessão de pacote deste horário ("3 de 6"); null = não usa pacote */
   session: SessionUse | null;
+  /** Já confirmado (a dona marcou ou a cliente respondeu antes): o 1º aviso vai só como lembrete, sem 1/2/3 */
+  confirmed: boolean;
+  /** Sinal pedido que ainda falta (centavos); 0 = nada pendente */
+  depositLeft: number;
 };
 
 /** 1º aviso só até 2 h antes do horário. */
@@ -49,6 +55,8 @@ export async function claimDue(tx: Tx, now: Date, hours = DEFAULT_REMINDER_HOURS
     service: string;
     price_cents: number;
     session: unknown;
+    confirmed: boolean;
+    deposit_left: number;
   }>(sql`
     with claimed as (
       update appointments set reminder_sent_at = ${now.toISOString()}
@@ -57,11 +65,13 @@ export async function claimDue(tx: Tx, now: Date, hours = DEFAULT_REMINDER_HOURS
         where reminder_sent_at is null
           and status in ('pending_confirmation','confirmed')
           and starts_at > ${from.toISOString()} and starts_at <= ${until.toISOString()}
-          and client_id not in (select id from clients where opted_out_at is not null)
+          and client_id not in (select id from clients where opted_out_at is not null or phone_e164 is null)
         for update skip locked)
-      returning id, tenant_id, starts_at, client_id, service_id, price_cents, client_package_id)
+      returning id, tenant_id, starts_at, client_id, service_id, price_cents, client_package_id, status, deposit_requested_cents)
     select c.id, c.tenant_id, c.client_id, c.starts_at, c.price_cents,
-      ${sessionUseSql(sql`c.id`, sql`c.client_package_id`, sql`c.starts_at`)} as session, cl.name as client, cl.phone_e164 as phone, s.name as service
+      ${sessionUseSql(sql`c.id`, sql`c.client_package_id`, sql`c.starts_at`)} as session, cl.name as client, cl.phone_e164 as phone, s.name as service,
+      c.status = 'confirmed' as confirmed,
+      greatest(coalesce(c.deposit_requested_cents, 0) - ${paidCentsOf(sql`c.id`)}, 0) as deposit_left
     from claimed c join clients cl on cl.id = c.client_id join services s on s.id = c.service_id
     order by c.starts_at`);
   return rows.map((r) => ({
@@ -74,6 +84,8 @@ export async function claimDue(tx: Tx, now: Date, hours = DEFAULT_REMINDER_HOURS
     service: r.service,
     priceCents: Number(r.price_cents),
     session: parseSessionUse(r.session),
+    confirmed: r.confirmed === true,
+    depositLeft: Number(r.deposit_left ?? 0),
   }));
 }
 
@@ -107,6 +119,7 @@ export async function sendReminders(tx: Tx, port: MessagingPort, now: Date): Pro
       fullName: tenants.clientNameFull,
       address: tenants.address,
       packageLine: tenants.packageLine,
+      pixKey: tenants.pixKey,
     })
     .from(tenants);
   const failedIds: string[] = [];
@@ -119,7 +132,18 @@ export async function sendReminders(tx: Tx, port: MessagingPort, now: Date): Pro
       continue;
     }
     try {
-      const text = reminderText({ ...a, session: salon?.packageLine ? a.session : null }, now, salon);
+      const reminder = reminderText(
+        {
+          ...a,
+          session: salon?.packageLine ? a.session : null,
+          deposit: a.depositLeft > 0 ? { cents: a.depositLeft, pixKey: salon?.pixKey } : null,
+        },
+        now,
+        salon && { ...salon, mapUrl: mapLinkUrl(a.tenantId) },
+        a.confirmed,
+      );
+      // Mensagem ao agendar desligada (ou não saiu): o 1º aviso é a 1ª automática e leva a dica do SAIR
+      const text = (await firstAutomatic(tx, a.clientId)) ? `${reminder}\n\n${OPT_OUT_HINT}` : reminder;
       const { id } = await port.sendText(a.phone, text);
       sent++;
       // Entra na conversa da cliente. Num savepoint e fora do catch de envio: se gravar falhar,
@@ -138,7 +162,9 @@ export async function sendReminders(tx: Tx, port: MessagingPort, now: Date): Pro
         )
         .catch((e) => console.error(JSON.stringify({ level: "warn", msg: "reminder_record_failed", ...errCode(e) })));
     } catch (e) {
-      console.error(JSON.stringify({ level: "warn", msg: "reminder_send_failed", appointment: a.id, reason: sendFailReason(e) }));
+      console.error(
+        JSON.stringify({ level: "warn", msg: "reminder_send_failed", appointment: a.id, reason: sendFailReason(e) }),
+      );
       // Recusado (número sem WhatsApp): fica marcado como tentado e não volta para a fila, senão repete a cada 5 min
       if (e instanceof MessagingRejectedError) rejected++;
       else failedIds.push(a.id);
@@ -147,6 +173,15 @@ export async function sendReminders(tx: Tx, port: MessagingPort, now: Date): Pro
   }
   await release(tx, failedIds);
   return { sent, failed: failedIds.length + rejected, offline };
+}
+
+/** A cliente ainda não recebeu nenhuma mensagem automática deste estúdio (a dica do SAIR vai uma vez). */
+export async function firstAutomatic(tx: Tx, clientId: string): Promise<boolean> {
+  const [{ before }] = await tx
+    .select({ before: count() })
+    .from(messages)
+    .where(and(eq(messages.clientId, clientId), eq(messages.direction, "out"), ne(messages.kind, "manual")));
+  return before === 0;
 }
 
 export const getReminderHours = async (tx: Tx) =>
@@ -162,61 +197,99 @@ export async function getReminderSettings(tx: Tx): Promise<ReminderSettings> {
   return { first: row?.first ?? true, hours: row?.hours ?? DEFAULT_REMINDER_HOURS, secondHours: row?.second ?? null };
 }
 
-/** Tudo do cartão "Mensagens no WhatsApp" de Ajustes: avisos, os três textos e como chamar a cliente. */
+/** As mensagens da Central (Ajustes > Mensagens), na ordem da jornada. */
+export const MESSAGE_KEYS = ["booking", "first", "second", "reschedule", "cancel", "replies"] as const;
+export type MessageKey = (typeof MESSAGE_KEYS)[number];
+
+/** Tudo da Central de mensagens: liga/desliga e texto de cada uma, horas dos avisos e como chamar a cliente. */
 export type MessageSettings = ReminderSettings & {
   fullName: boolean;
+  /** Linha "Sessão 3 de 6 do seu pacote" na confirmação e nos avisos (ligada por padrão) */
+  packageLine: boolean;
+  bookingOn: boolean;
   bookingTemplate: string | null;
   reminderTemplate: string | null;
   secondTemplate: string | null;
-  /** Aviso à cliente quando a dona remarca (ligado por padrão) e o texto dele (null = padrão) */
   rescheduleOn: boolean;
   rescheduleTemplate: string | null;
-  /** Linha "Sessão 3 de 6 do seu pacote" na confirmação e nos avisos (ligada por padrão) */
-  packageLine: boolean;
+  cancelOn: boolean;
+  cancelTemplate: string | null;
+  replyOn: boolean;
+  replyConfirm: string | null;
+  replyReschedule: string | null;
+  replyCancel: string | null;
+};
+
+const COLUMNS = {
+  first: tenants.firstReminder,
+  hours: tenants.reminderHours,
+  secondHours: tenants.secondReminderHours,
+  fullName: tenants.clientNameFull,
+  packageLine: tenants.packageLine,
+  bookingOn: tenants.bookingNotice,
+  bookingTemplate: tenants.bookingTemplate,
+  reminderTemplate: tenants.reminderTemplate,
+  secondTemplate: tenants.secondReminderTemplate,
+  rescheduleOn: tenants.rescheduleNotice,
+  rescheduleTemplate: tenants.rescheduleTemplate,
+  cancelOn: tenants.cancelNotice,
+  cancelTemplate: tenants.cancelTemplate,
+  replyOn: tenants.replyNotice,
+  replyConfirm: tenants.replyConfirmTemplate,
+  replyReschedule: tenants.replyRescheduleTemplate,
+  replyCancel: tenants.replyCancelTemplate,
+} as const;
+
+const FALLBACK: MessageSettings = {
+  first: true,
+  hours: DEFAULT_REMINDER_HOURS,
+  secondHours: null,
+  fullName: false,
+  packageLine: true,
+  bookingOn: true,
+  bookingTemplate: null,
+  reminderTemplate: null,
+  secondTemplate: null,
+  rescheduleOn: true,
+  rescheduleTemplate: null,
+  cancelOn: true,
+  cancelTemplate: null,
+  replyOn: true,
+  replyConfirm: null,
+  replyReschedule: null,
+  replyCancel: null,
 };
 
 export async function getMessageSettings(tx: Tx): Promise<MessageSettings> {
-  const [row] = await tx
-    .select({
-      first: tenants.firstReminder,
-      hours: tenants.reminderHours,
-      second: tenants.secondReminderHours,
-      fullName: tenants.clientNameFull,
-      booking: tenants.bookingTemplate,
-      reminder: tenants.reminderTemplate,
-      secondTemplate: tenants.secondReminderTemplate,
-      rescheduleOn: tenants.rescheduleNotice,
-      rescheduleTemplate: tenants.rescheduleTemplate,
-      packageLine: tenants.packageLine,
-    })
-    .from(tenants);
-  return {
-    first: row?.first ?? true,
-    hours: row?.hours ?? DEFAULT_REMINDER_HOURS,
-    secondHours: row?.second ?? null,
-    fullName: row?.fullName ?? false,
-    bookingTemplate: row?.booking ?? null,
-    reminderTemplate: row?.reminder ?? null,
-    secondTemplate: row?.secondTemplate ?? null,
-    rescheduleOn: row?.rescheduleOn ?? true,
-    rescheduleTemplate: row?.rescheduleTemplate ?? null,
-    packageLine: row?.packageLine ?? true,
-  };
+  const [row] = await tx.select(COLUMNS).from(tenants);
+  return row ? { ...FALLBACK, ...row } : FALLBACK;
 }
 
-export const saveMessageSettings = (tx: Tx, tenantId: string, s: MessageSettings) =>
-  tx
-    .update(tenants)
-    .set({
-      firstReminder: s.first,
-      reminderHours: s.hours,
-      secondReminderHours: s.secondHours,
-      clientNameFull: s.fullName,
-      bookingTemplate: s.bookingTemplate,
-      reminderTemplate: s.reminderTemplate,
-      secondReminderTemplate: s.secondTemplate,
-      rescheduleNotice: s.rescheduleOn,
-      rescheduleTemplate: s.rescheduleTemplate,
-      packageLine: s.packageLine,
-    })
-    .where(eq(tenants.id, tenantId));
+/** Grava só o que mudou (uma mensagem por vez na Central). */
+export async function saveMessageSettings(tx: Tx, tenantId: string, patch: Partial<MessageSettings>) {
+  const keys = (Object.keys(patch) as (keyof MessageSettings)[]).filter((k) => patch[k] !== undefined);
+  if (!keys.length) return;
+  const set = Object.fromEntries(keys.map((k) => [COLUMN_FIELD[k], patch[k]]));
+  await tx.update(tenants).set(set).where(eq(tenants.id, tenantId));
+}
+
+/** Nome do campo do Drizzle para cada chave (o mesmo de `tenants`). */
+const COLUMN_FIELD: Record<keyof MessageSettings, keyof typeof tenants.$inferInsert> = {
+  first: "firstReminder",
+  hours: "reminderHours",
+  secondHours: "secondReminderHours",
+  fullName: "clientNameFull",
+  packageLine: "packageLine",
+  bookingOn: "bookingNotice",
+  bookingTemplate: "bookingTemplate",
+  reminderTemplate: "reminderTemplate",
+  secondTemplate: "secondReminderTemplate",
+  rescheduleOn: "rescheduleNotice",
+  rescheduleTemplate: "rescheduleTemplate",
+  cancelOn: "cancelNotice",
+  cancelTemplate: "cancelTemplate",
+  replyOn: "replyNotice",
+  replyConfirm: "replyConfirmTemplate",
+  replyReschedule: "replyRescheduleTemplate",
+  replyCancel: "replyCancelTemplate",
+};

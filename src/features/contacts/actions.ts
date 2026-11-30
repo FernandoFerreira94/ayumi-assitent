@@ -30,7 +30,7 @@ export async function previewFromFile(fd: FormData): Promise<ActionResult<Previe
   const { tenantId } = await requireTenant();
   const file = fd.get("file");
   if (!(file instanceof File) || file.size === 0) return fail("VALIDATION", "file");
-  if (file.size > MAX_FILE_BYTES) return fail("IMAGE_TOO_LARGE", "file");
+  if (file.size > MAX_FILE_BYTES) return fail("FILE_TOO_LARGE", "file");
   try {
     return await toPreview(tenantId, parseContactsFile(file.name, await readText(file)));
   } catch {

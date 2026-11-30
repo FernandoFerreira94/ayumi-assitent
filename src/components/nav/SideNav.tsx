@@ -5,9 +5,10 @@ import Link from "next/link";
 import { usePathname } from "next/navigation";
 import { openNewAppointment } from "@/features/appointments/QuickBook";
 import { NAV_ICONS } from "./nav-icons";
+import type { WhatsAppState } from "@/features/shell/status";
 import { ADMIN_NAV_ITEM, NAV_ITEMS, isNavActive, type NavIconKey, type NavItem } from "./nav-items";
 import { SideNavBrand } from "./SideNavBrand";
-import { SideNavSignOut } from "./SideNavSignOut";
+import { SideNavProfile } from "./SideNavProfile";
 import { useNavIndicator } from "./useNavIndicator";
 
 function NavIcon({ name }: { name: NavIconKey }) {
@@ -34,9 +35,13 @@ function NavIcon({ name }: { name: NavIconKey }) {
 export function SideNav({
   studioName,
   userName = null,
+  userEmail = null,
   pendencias,
   attention = false,
   isAdmin = false,
+  whatsapp = "unavailable",
+  supportUnread = 0,
+  version,
 }: {
   studioName: string | null;
   /** Nome de quem está logado, embaixo de "bubbly". Vazio = linha some. */
@@ -45,10 +50,14 @@ export function SideNav({
   /** Uma conexão pede ação (WhatsApp caiu): ponto âmbar em Ajustes. */
   attention?: boolean;
   isAdmin?: boolean;
+  userEmail?: string | null;
+  whatsapp?: WhatsAppState;
+  /** Respostas do suporte não lidas (número no item do menu do avatar). */
+  supportUnread?: number;
+  version?: string;
 }) {
   const pathname = usePathname();
   const navRef = useNavIndicator<HTMLElement>(pathname);
-  const salon = studioName ?? "Meu salão";
 
   const link = (item: NavItem) => {
     const on = isNavActive(pathname, item.href);
@@ -103,20 +112,14 @@ export function SideNav({
           </ul>
         </>
       ) : null}
-      <Link
-        href="/perfil"
-        title="Perfil e conta"
-        aria-current={isNavActive(pathname, "/perfil") ? "page" : undefined}
-        className="sidenav-link sidenav-profile"
-      >
-        <span aria-hidden="true" className="sidenav-avatar">
-          {salon.charAt(0).toUpperCase()}
-        </span>
-        <span className="sr-only xl:not-sr-only xl:grid xl:min-w-0 xl:leading-tight">
-          <span className="truncate font-bold">{salon}</span> <span className="text-xs text-muted">Perfil e conta</span>
-        </span>
-      </Link>
-      <SideNavSignOut />
+      <SideNavProfile
+        userName={userName}
+        userEmail={userEmail}
+        studioName={studioName}
+        whatsapp={whatsapp}
+        supportUnread={supportUnread}
+        version={version}
+      />
     </nav>
   );
 }

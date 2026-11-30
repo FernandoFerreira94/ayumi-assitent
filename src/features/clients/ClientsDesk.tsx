@@ -4,7 +4,7 @@ import Link from "next/link";
 import { createContext, useContext, useState } from "react";
 import { Icon } from "@/components/ui/Icon";
 import { useMediaQuery } from "@/lib/use-media";
-import { ClientCardContent, DeleteSheet, EditSheet, useClientCard, type Client } from "./ClientRow";
+import { ClientCardContent, ContactLine, DeleteSheet, EditSheet, useClientCard, type Client } from "./ClientRow";
 import { CLIENT_FILTERS, type ClientFilter } from "./filters";
 
 /** Desktop (lg do Tailwind): a ficha fica aberta ao lado da lista em vez de abrir em folha. */
@@ -76,8 +76,7 @@ function ClientPanel({ client, onGone }: { client: Client; onGone: () => void })
         <div className="min-w-0 flex-1">
           <h2 className="truncate text-xl font-bold">{client.name}</h2>
           <p className="truncate text-sm font-semibold text-muted">
-            {client.phone}
-            {client.email ? ` · ${client.email}` : ""}
+            <ContactLine client={client} />
           </p>
         </div>
         <button

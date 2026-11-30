@@ -5,19 +5,47 @@ import { Drawer } from "vaul";
 import { SidePanelClose, sheetClass, useSheetSide } from "@/components/ui/AdaptiveSheet";
 import { SubmitButton } from "@/components/feedback/SubmitButton";
 import { notify } from "@/components/feedback/toast";
-import { messageFor, type ActionResult } from "@/lib/errors";
+import type { ActionResult } from "@/lib/errors";
 import { maskPhone, toE164 } from "@/lib/phone";
 import { useDeviceContacts, ContactsDenied, pickDeviceContact } from "@/features/native/device-contacts";
 import { createClient } from "./actions";
+import { InstagramField, PhoneField } from "./ContactFields";
 
 const input = "min-h-13 w-full rounded-2xl border px-4 text-base font-semibold";
 
-export function NewClientSheet() {
+/**
+ * "Nova cliente" numa folha; `label` troca o texto do botão (ex.: "Cadastrar cliente" no estado vazio de Planos).
+ * Dentro de outra folha (ex.: o agendar) vem controlada de fora: `open`/`onOpenChange`, `nested`, sem botão
+ * (`trigger={false}`), e `onCreated` recebe o id da cliente recém-cadastrada.
+ */
+export function NewClientSheet({
+  label = "Nova cliente",
+  open: controlledOpen,
+  onOpenChange,
+  nested = false,
+  trigger = true,
+  onCreated,
+}: {
+  label?: string;
+  open?: boolean;
+  onOpenChange?: (open: boolean) => void;
+  nested?: boolean;
+  trigger?: boolean;
+  onCreated?: (id: string) => void;
+} = {}) {
   const side = useSheetSide();
   const device = useDeviceContacts();
-  const [open, setOpen] = useState(false);
+  const [ownOpen, setOwnOpen] = useState(false);
+  const open = controlledOpen ?? ownOpen;
+  const setOpen = (v: boolean) => {
+    if (controlledOpen === undefined) setOwnOpen(v);
+    onOpenChange?.(v);
+  };
+  const Root = nested ? Drawer.NestedRoot : Drawer.Root;
   const [name, setName] = useState("");
   const [phone, setPhone] = useState("");
+  /** Muda a cada cadastro salvo: limpa os campos não controlados (Instagram) */
+  const [formKey, setFormKey] = useState(0);
 
   async function fromAgenda() {
     try {
@@ -39,6 +67,8 @@ export function NewClientSheet() {
       setOpen(false);
       setName("");
       setPhone("");
+      setFormKey((k) => k + 1);
+      onCreated?.(res.data.id);
     } else if (res.code !== "VALIDATION" && res.code !== "PHONE_EXISTS") {
       notify.error(res.code);
     }
@@ -48,22 +78,24 @@ export function NewClientSheet() {
   const err = state && !state.ok ? state : null;
 
   return (
-    <Drawer.Root direction={side} repositionInputs={false} open={open} onOpenChange={setOpen}>
-      <Drawer.Trigger className="btn-tint flex min-h-12 items-center justify-center gap-2 rounded-full px-4 text-sm font-bold">
-        <svg
-          viewBox="0 0 24 24"
-          className="size-5"
-          fill="none"
-          stroke="currentColor"
-          strokeWidth="2.1"
-          strokeLinecap="round"
-          aria-hidden="true"
-        >
-          <circle cx="10" cy="8" r="4" />
-          <path d="M3 20c1.3-3.6 3.9-5.5 7-5.5 1.3 0 2.5.3 3.5.9M18 14v6M15 17h6" />
-        </svg>
-        Nova cliente
-      </Drawer.Trigger>
+    <Root direction={side} repositionInputs={false} open={open} onOpenChange={setOpen}>
+      {trigger ? (
+        <Drawer.Trigger className="btn-tint flex min-h-12 items-center justify-center gap-2 rounded-full px-4 text-sm font-bold">
+          <svg
+            viewBox="0 0 24 24"
+            className="size-5"
+            fill="none"
+            stroke="currentColor"
+            strokeWidth="2.1"
+            strokeLinecap="round"
+            aria-hidden="true"
+          >
+            <circle cx="10" cy="8" r="4" />
+            <path d="M3 20c1.3-3.6 3.9-5.5 7-5.5 1.3 0 2.5.3 3.5.9M18 14v6M15 17h6" />
+          </svg>
+          {label}
+        </Drawer.Trigger>
+      ) : null}
       <Drawer.Portal>
         <Drawer.Overlay className="fixed inset-0 z-40 bg-black/25" />
         <Drawer.Content
@@ -76,7 +108,7 @@ export function NewClientSheet() {
           <SidePanelClose />
           <Drawer.Title className="pb-1 text-xl font-bold">Nova cliente</Drawer.Title>
           <Drawer.Description className="pb-4 text-sm font-semibold text-muted">
-            Nome e WhatsApp são suficientes.
+            Só o nome é obrigatório. Sem WhatsApp, ela não recebe lembretes.
           </Drawer.Description>
           {device && (
             <button
@@ -106,49 +138,12 @@ export function NewClientSheet() {
                 </span>
               ) : null}
             </label>
-            <label className="grid gap-1 text-sm font-bold">
-              WhatsApp
-              <input
-                name="phone"
-                inputMode="tel"
-                autoComplete="off"
-                required
-                value={phone}
-                onChange={(e) => setPhone(maskPhone(e.target.value))}
-                placeholder="(11) 98765-4321"
-                className={input}
-                aria-invalid={err?.field === "phone"}
-              />
-              {err?.field === "phone" ? (
-                <span role="alert" className="text-xs text-primary-text">
-                  {err.code === "PHONE_EXISTS" ? messageFor("PHONE_EXISTS") : "Telefone inválido"}
-                </span>
-              ) : null}
-            </label>
-            <label className="grid gap-1 text-sm font-bold">
-              E-mail (opcional)
-              <input
-                name="email"
-                type="email"
-                inputMode="email"
-                autoComplete="off"
-                placeholder="maria@email.com"
-                className={input}
-                aria-invalid={err?.field === "email"}
-              />
-              <span className="text-xs font-semibold text-muted">
-                Com e-mail, ela recebe o convite na agenda do Google.
-              </span>
-              {err?.field === "email" ? (
-                <span role="alert" className="text-xs text-primary-text">
-                  E-mail inválido
-                </span>
-              ) : null}
-            </label>
+            <PhoneField phone={phone} setPhone={setPhone} err={err} />
+            <InstagramField key={formKey} err={err} />
             <SubmitButton pendingLabel="Salvando…">Salvar</SubmitButton>
           </form>
         </Drawer.Content>
       </Drawer.Portal>
-    </Drawer.Root>
+    </Root>
   );
 }

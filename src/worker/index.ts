@@ -5,6 +5,8 @@ import { runReminders } from "@/features/reminders/run";
 import { pushFromEnv } from "@/features/push/webpush";
 import { runOwnerNotices } from "@/features/owner-notices/run";
 import { runRetention } from "@/features/retention/run";
+import { runAutoDone } from "@/features/appointments/auto-done-run";
+import { runRecurringExpenses } from "@/features/finance/recurring-run";
 import { collectDigest, notifyAdmins } from "@/features/admin/alerts";
 import { digestAlert } from "@/features/admin/alerts-text";
 import { adminIds } from "@/features/admin/access";
@@ -20,6 +22,8 @@ const PUSH_QUEUE = "push-pendencias";
 const NOTICES_QUEUE = "owner-notices";
 const RETENTION_QUEUE = "retention";
 const ADMIN_DIGEST_QUEUE = "admin-digest";
+const AUTO_DONE_QUEUE = "auto-done";
+const RECURRING_QUEUE = "recurring-expenses";
 const log = ({
   level,
   msg,
@@ -57,6 +61,21 @@ async function main() {
     if (!push) return log({ level: "warn", msg: "owner_notices_skipped", reason: "VAPID não configurado" });
     const r = await runOwnerNotices(push);
     if (r.kinds.length || r.failed) log({ level: r.failed ? "warn" : "info", msg: "owner_notices_run", ...r });
+  });
+  // Conclui sozinho o que já terminou e ninguém fechou ("Concluído pelo sistema"); não manda WhatsApp
+  await boss.createQueue(AUTO_DONE_QUEUE);
+  await boss.schedule(AUTO_DONE_QUEUE, "*/5 * * * *");
+  await boss.work(AUTO_DONE_QUEUE, async () => {
+    const r = await runAutoDone();
+    if (r.done || r.failed) log({ level: r.failed ? "warn" : "info", msg: "auto_done_run", ...r });
+  });
+  // Despesas fixas do mês. Roda todo dia (não só no dia 1): se o worker estiver fora na virada, lança no dia seguinte.
+  // Idempotente (cursor last_month); abrir o Financeiro também garante o mês.
+  await boss.createQueue(RECURRING_QUEUE);
+  await boss.schedule(RECURRING_QUEUE, "10 3 * * *"); // 00:10 BRT
+  await boss.work(RECURRING_QUEUE, async () => {
+    const r = await runRecurringExpenses();
+    if (r.launched || r.failed) log({ level: r.failed ? "warn" : "info", msg: "recurring_expenses_run", ...r });
   });
   // Limpeza diária (LGPD/Marco Civil): registro de acesso > 200 dias e conversas > 12 meses
   await boss.createQueue(RETENTION_QUEUE);

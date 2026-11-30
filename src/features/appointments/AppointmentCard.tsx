@@ -13,6 +13,7 @@ import { sessionUseText, type SessionUse } from "@/features/wallet/session-use";
 import type { ActionResult } from "@/lib/errors";
 import { updateStatus } from "./actions";
 import { EditAppointmentSheet } from "./EditAppointmentSheet";
+import { EditDetailsSheet } from "./EditDetailsSheet";
 import { canMarkNoShow, noShowHint } from "./no-show";
 import type { PaymentView } from "./payment";
 import { PaymentSheet } from "./PaymentSheet";
@@ -35,7 +36,9 @@ type Props = {
   price: string;
   status: Status;
   /** Desconto dado e observação: ficam à vista para lembrar o motivo do valor. */
-  discount?: { label: string; from: string; off: string } | null;
+  discount?: { label: string; from: string; off: string; to?: string } | null;
+  /** Extra do agendamento ("Hidratação" + R$ 20,00), já somado no valor */
+  extra?: { label: string | null; value: string } | null;
   notes?: string | null;
   /** Pagamento da cliente (selo que abre a folha de marcar). Sem = não mostra. */
   payment?: PaymentView | null;
@@ -45,6 +48,8 @@ type Props = {
   inSheet?: boolean;
   /** Já passou (Pendências → Para fechar): a ação principal é Concluir, mesmo sem confirmação. */
   past?: boolean;
+  /** Concluído sozinho pelo sistema: o cartão avisa para a dona conferir. */
+  autoDone?: boolean;
   /**
    * Chamado quando Cancelar, Faltou ou Concluir dá certo. A folha da agenda fecha aqui: com ela aberta,
    * o fundo do vaul fica por cima do toast e o Desfazer não recebe o toque.
@@ -79,7 +84,7 @@ const LABEL: Record<Status, string> = {
   reschedule_requested: "Quer remarcar",
 };
 
-export function AppointmentCard({ id, time, date, start: startHHMM, minutes, clientId, clientName, clientPhone, serviceId, serviceName, price, status, discount, notes, payment, session, inSheet = false, past = false, onSettled }: Props) {
+export function AppointmentCard({ id, time, date, start: startHHMM, minutes, clientId, clientName, clientPhone, serviceId, serviceName, price, status, discount, extra, notes, payment, session, inSheet = false, past = false, autoDone = false, onSettled }: Props) {
   const [pending, start] = useTransition();
   const [busy, setBusy] = useState<Status | null>(null);
   const open = status === "pending_confirmation" || status === "confirmed" || status === "reschedule_requested";
@@ -94,7 +99,8 @@ export function AppointmentCard({ id, time, date, start: startHHMM, minutes, cli
   const [now, setNow] = useState(() => Date.now());
   const noShowOk = canMarkNoShow(startsAt, new Date(now));
   // Aviso de cancelamento só faz sentido antes do horário
-  const canTell = !past && startMs > now;
+  // Sem telefone (cliente do Instagram): nada para avisar no WhatsApp
+  const canTell = !past && startMs > now && !!clientPhone;
   useEffect(() => {
     const wait = startMs - Date.now();
     // setTimeout não aguenta esperas longas; para outro dia a tela já terá sido aberta de novo
@@ -106,7 +112,7 @@ export function AppointmentCard({ id, time, date, start: startHHMM, minutes, cli
   function change(next: Status, undoTo?: Status, notifyClient = false) {
     setBusy(next);
     start(async () => {
-      const res: ActionResult<{ sync: SyncResult; wallet: Outcome | null }> = await updateStatus(id, next, notifyClient);
+      const res: ActionResult<{ sync: SyncResult; wallet: Outcome | null; told: boolean }> = await updateStatus(id, next, notifyClient);
       setBusy(null);
       if (!res.ok) {
         notify.error(res.code, () => change(next, undoTo, notifyClient));
@@ -120,7 +126,7 @@ export function AppointmentCard({ id, time, date, start: startHHMM, minutes, cli
           cancelReturnPrompt(id);
           change(undoTo);
         };
-        const told = notifyClient ? ". A cliente recebe o aviso no WhatsApp" : "";
+        const told = res.data.told ? ". A cliente recebe o aviso no WhatsApp" : "";
         const toastId = notify.undoable(UNDO_TEXT[next] + walletNote(res.data.wallet) + told, undo, undefined, next === "done" ? "success" : "warning");
         // Concluiu: pergunta se já marca o retorno (só abre se o serviço tem retorno)
         if (next === "done") openReturnPrompt({ appointmentId: id, undo, toastId });
@@ -140,7 +146,7 @@ export function AppointmentCard({ id, time, date, start: startHHMM, minutes, cli
         <p className="text-sm font-bold">{price}</p>
       </div>
       <p className="text-sm font-semibold text-muted">
-        {serviceName} · {LABEL[status]}
+        {serviceName} · {status === "done" && autoDone ? "Concluído pelo sistema" : LABEL[status]}
       </p>
       {payment && status !== "cancelled" && status !== "no_show" ? (
         <PaymentSheet
@@ -149,6 +155,7 @@ export function AppointmentCard({ id, time, date, start: startHHMM, minutes, cli
           price={price}
           payment={payment}
           nested={inSheet}
+          canNotify={canTell}
           triggerClassName={`flex min-h-11 items-center gap-2 rounded-xl px-3 text-left text-sm font-bold ${
             payment.state === "unpaid"
               ? "bg-soft text-primary-text"
@@ -191,7 +198,22 @@ export function AppointmentCard({ id, time, date, start: startHHMM, minutes, cli
       ) : null}
       {discount ? (
         <p className="rounded-xl bg-ok-bg px-3 py-2 text-sm font-semibold text-ok">
-          Desconto de {discount.label}: <s>{discount.from}</s> − {discount.off} = {price}
+          Desconto de {discount.label}: <s>{discount.from}</s> − {discount.off} = {discount.to ?? price}
+        </p>
+      ) : null}
+      {extra ? (
+        <p className="flex justify-between gap-3 rounded-xl bg-soft px-3 py-2 text-sm font-semibold">
+          <span className="min-w-0 truncate">
+            {extra.label ? (
+              <>
+                <span className="text-muted">Valor adicional: </span>
+                {extra.label}
+              </>
+            ) : (
+              "Valor adicional"
+            )}
+          </span>
+          <span className="tabular-nums">+ {extra.value}</span>
         </p>
       ) : null}
       {notes ? (
@@ -234,6 +256,7 @@ export function AppointmentCard({ id, time, date, start: startHHMM, minutes, cli
               <ChatGlyph />
               Mensagem no WhatsApp
             </ChatSheet>
+            <EditDetailsSheet id={id} clientName={clientName} start={startHHMM} nested={inSheet} triggerClassName={`${btn} btn-glass`} />
             <button
               type="button"
               aria-expanded={more}
@@ -257,6 +280,7 @@ export function AppointmentCard({ id, time, date, start: startHHMM, minutes, cli
                 start={startHHMM}
                 minutes={minutes}
                 nested={inSheet}
+                noPhone={!clientPhone}
                 triggerClassName={`${btn} ${status === "reschedule_requested" ? "btn-tint" : "btn-glass"}`}
               />
               <button
@@ -287,54 +311,110 @@ export function AppointmentCard({ id, time, date, start: startHHMM, minutes, cli
               )}
             </div>
           ) : null}
-          {asking ? (
-            <div
-              id={`cancelar-${id}`}
-              role="alertdialog"
-              aria-labelledby={`cancelar-t-${id}`}
-              className="grid gap-3 rounded-2xl bg-fail-bg p-3"
-            >
-              <p id={`cancelar-t-${id}`} className="font-bold text-fail">
-                Cancelar o horário de {clientName} às {time}?
-              </p>
-              {canTell ? (
-                <label className="flex items-center justify-between gap-3 text-sm font-semibold">
-                  <span>Avisar a cliente no WhatsApp</span>
-                  <Switch checked={tellClient} onChange={setTellClient} label="Avisar a cliente no WhatsApp" />
-                </label>
-              ) : null}
-              <div className="flex flex-wrap gap-2">
-                <button
-                  type="button"
-                  disabled={pending}
-                  onClick={() => {
-                    setAsking(false);
-                    change("cancelled", status, canTell && tellClient);
-                  }}
-                  className={`${btn} bg-fail text-white`}
-                >
-                  Cancelar horário
-                </button>
-                <button
-                  type="button"
-                  // Foco no "Voltar": um toque sem querer não cancela
-                  autoFocus
-                  onClick={() => setAsking(false)}
-                  className={`${btn} btn-glass`}
-                >
-                  Voltar
-                </button>
-              </div>
-            </div>
-          ) : null}
         </>
       ) : (
         /* Concluído, faltou ou cancelado: ainda dá para falar com a cliente */
-        <ChatSheet nested={inSheet} clientId={clientId} clientName={clientName} phone={clientPhone} triggerClassName={`${btn} ${CHAT_BUTTON}`}>
-          <ChatGlyph />
-          Mensagem no WhatsApp
-        </ChatSheet>
+        <>
+          <div className="flex flex-wrap gap-2">
+            <ChatSheet nested={inSheet} clientId={clientId} clientName={clientName} phone={clientPhone} triggerClassName={`${btn} ${CHAT_BUTTON}`}>
+              <ChatGlyph />
+              Mensagem no WhatsApp
+            </ChatSheet>
+            {/* Concluído: dá para ajustar observação e duração (o valor já entrou no caixa) */}
+            {status === "done" ? (
+              <EditDetailsSheet id={id} clientName={clientName} start={startHHMM} nested={inSheet} triggerClassName={`${btn} btn-glass`} />
+            ) : null}
+            {/* Concluído (pelo sistema ou sem querer) ainda pode virar falta, cancelamento ou outro horário */}
+            {status === "done" ? (
+              <button
+                type="button"
+                aria-expanded={more}
+                aria-controls={`trocar-${id}`}
+                onClick={() => setMore((v) => !v)}
+                className={`${btn} btn-glass`}
+              >
+                <Icon name="more" size={18} />
+                Trocar status
+              </button>
+            ) : null}
+          </div>
+          {status === "done" && more ? (
+            <div id={`trocar-${id}`} className="flex flex-wrap gap-2">
+              <EditAppointmentSheet
+                id={id}
+                clientName={clientName}
+                serviceId={serviceId}
+                serviceName={serviceName}
+                date={date}
+                start={startHHMM}
+                minutes={minutes}
+                nested={inSheet}
+                triggerClassName={`${btn} btn-glass`}
+              />
+              <button
+                type="button"
+                disabled={pending || !noShowOk}
+                onClick={() => change("no_show", status)}
+                className={`${btn} btn-glass`}
+              >
+                <Icon name="userX" size={18} />
+                {busy === "no_show" ? "Salvando…" : "Faltou"}
+              </button>
+              <button
+                type="button"
+                disabled={pending}
+                aria-expanded={asking}
+                aria-controls={`cancelar-${id}`}
+                onClick={() => setAsking(true)}
+                className={`${btn} btn-glass`}
+              >
+                <Icon name="close" size={18} />
+                {busy === "cancelled" ? "Cancelando…" : "Cancelar"}
+              </button>
+            </div>
+          ) : null}
+        </>
       )}
+      {asking ? (
+        <div
+          id={`cancelar-${id}`}
+          role="alertdialog"
+          aria-labelledby={`cancelar-t-${id}`}
+          className="grid gap-3 rounded-2xl bg-fail-bg p-3"
+        >
+          <p id={`cancelar-t-${id}`} className="font-bold text-fail">
+            Cancelar o horário de {clientName} às {time}?
+          </p>
+          {canTell ? (
+            <label className="flex items-center justify-between gap-3 text-sm font-semibold">
+              <span>Avisar a cliente no WhatsApp</span>
+              <Switch checked={tellClient} onChange={setTellClient} label="Avisar a cliente no WhatsApp" />
+            </label>
+          ) : null}
+          <div className="flex flex-wrap gap-2">
+            <button
+              type="button"
+              disabled={pending}
+              onClick={() => {
+                setAsking(false);
+                change("cancelled", status, canTell && tellClient);
+              }}
+              className={`${btn} bg-fail text-white`}
+            >
+              Cancelar horário
+            </button>
+            <button
+              type="button"
+              // Foco no "Voltar": um toque sem querer não cancela
+              autoFocus
+              onClick={() => setAsking(false)}
+              className={`${btn} btn-glass`}
+            >
+              Voltar
+            </button>
+          </div>
+        </div>
+      ) : null}
     </li>
   );
 }

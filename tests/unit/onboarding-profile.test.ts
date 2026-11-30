@@ -1,0 +1,57 @@
+import { describe, expect, it } from "vitest";
+import { continuesToHours, isProfileComplete, shouldEnterEntry, startEntryAt } from "@/features/onboarding/profile";
+
+const complete = {
+  ownerName: "Carla Mendes",
+  name: "Studio Carla",
+  businessPhone: "+5512987654321",
+  segments: ["nail_designer"],
+};
+
+describe("isProfileComplete", () => {
+  it("está completo com nome e sobrenome, salão, telefone e segmento; endereço não conta", () => {
+    expect(isProfileComplete(complete)).toBe(true);
+  });
+
+  it("falta quando não tem sobrenome, telefone, segmento ou nome do salão", () => {
+    expect(isProfileComplete({ ...complete, ownerName: "Carla" })).toBe(false);
+    expect(isProfileComplete({ ...complete, ownerName: null })).toBe(false);
+    expect(isProfileComplete({ ...complete, businessPhone: null })).toBe(false);
+    expect(isProfileComplete({ ...complete, segments: [] })).toBe(false);
+    expect(isProfileComplete({ ...complete, name: "A" })).toBe(false);
+  });
+
+  it("conta antiga só com o nome provisório do salão ainda não está completa", () => {
+    expect(
+      isProfileComplete({
+        ownerName: null,
+        name: "Estúdio de Carla Mendes",
+        businessPhone: null,
+        segments: [],
+      }),
+    ).toBe(false);
+  });
+});
+
+describe("quem entra no fluxo", () => {
+  it("conta completa (já fez a entrada e tem os dados) pula as telas", () => {
+    expect(shouldEnterEntry(false, true)).toBe(false);
+    expect(startEntryAt({ backFromGoogle: false, profileComplete: true })).toBe("hours");
+  });
+
+  it("conta antiga sem os dados entra em Você e não segue para Horários", () => {
+    expect(shouldEnterEntry(false, false)).toBe(true);
+    expect(startEntryAt({ backFromGoogle: false, profileComplete: false })).toBe("you");
+    expect(continuesToHours(false)).toBe(false);
+  });
+
+  it("conta nova incompleta faz o fluxo inteiro a partir de Você", () => {
+    expect(shouldEnterEntry(true, false)).toBe(true);
+    expect(startEntryAt({ backFromGoogle: false, profileComplete: false })).toBe("you");
+    expect(continuesToHours(true)).toBe(true);
+  });
+
+  it("volta do Google cai na Agenda, mesmo com perfil incompleto", () => {
+    expect(startEntryAt({ backFromGoogle: true, profileComplete: false })).toBe("calendar");
+  });
+});

@@ -125,6 +125,26 @@ const PATHS = {
     </>
   ),
   chat: <path d="M4.5 19.5l1.2-3.6A8 8 0 1 1 8.6 19Z" />,
+  user: (
+    <>
+      <circle cx="12" cy="8" r="4" />
+      <path d="M4 21c0-4.4 3.6-7 8-7s8 2.6 8 7" />
+    </>
+  ),
+  help: (
+    <>
+      <path d="M4.5 19.5l1.2-3.6A8 8 0 1 1 8.6 19Z" />
+      <path d="M10 9.6a2.2 2.2 0 0 1 4.2.9c0 1.4-2.2 1.9-2.2 3.1M12 16.3h.01" />
+    </>
+  ),
+  keyboard: (
+    <>
+      <rect x="2.5" y="6" width="19" height="12.5" rx="3" />
+      <path d="M6.5 10h.01M10 10h.01M14 10h.01M17.5 10h.01M7.5 14.5h9" />
+    </>
+  ),
+  chevronUp: <path d="M6 15l6-6 6 6" />,
+  logout: <path d="M15 4h3a2 2 0 0 1 2 2v12a2 2 0 0 1-2 2h-3M10 17l-5-5 5-5M5 12h11" />,
   message: (
     <>
       <rect x="3" y="5" width="18" height="14" rx="3.5" />
@@ -199,6 +219,7 @@ const PATHS = {
     </>
   ),
   arrowRight: <path d="M4.5 12h15M14 6.5l5.5 5.5-5.5 5.5" />,
+  arrowLeft: <path d="M19.5 12h-15M10 6.5L4.5 12l5.5 5.5" />,
   lock: (
     <>
       <rect x="4.5" y="10.5" width="15" height="10" rx="3" />
@@ -244,7 +265,22 @@ const PATHS = {
       <circle cx="17" cy="17" r="2.3" />
     </>
   ),
+  home: <path d="M4 10.5 12 4l8 6.5V19a1.5 1.5 0 0 1-1.5 1.5H15v-6h-6v6H5.5A1.5 1.5 0 0 1 4 19Z" />,
+  bolt: <path d="M13 3 5 13.5h6L10 21l8-10.5h-6Z" />,
+  box: (
+    <>
+      <path d="M4 7.5 12 4l8 3.5v9L12 20l-8-3.5Z" />
+      <path d="M4 7.5l8 3.5 8-3.5M12 11v9" />
+    </>
+  ),
   stop: <rect x="6" y="6" width="12" height="12" rx="2.5" />,
+  pencil: <path d="M4.5 19.5l1-4.2L15.8 5a2.1 2.1 0 0 1 3 3L8.7 18.5l-4.2 1ZM13.8 7l3 3" />,
+  trash: (
+    <>
+      <path d="M4.5 6.5h15M9.5 6.5V5a1.5 1.5 0 0 1 1.5-1.5h2A1.5 1.5 0 0 1 14.5 5v1.5" />
+      <path d="M6.5 6.5l.8 12a2 2 0 0 0 2 1.9h5.4a2 2 0 0 0 2-1.9l.8-12M10 10.5v6M14 10.5v6" />
+    </>
+  ),
 } satisfies Record<string, ReactNode>;
 
 export type IconName = keyof typeof PATHS;

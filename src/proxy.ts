@@ -16,7 +16,8 @@ export function proxy(request: NextRequest) {
   const logged = !!getSessionCookie(request);
   const { pathname, searchParams } = request.nextUrl;
   // Páginas públicas (Google OAuth exige as legais; nova senha vem do link do e-mail): abertas com ou sem login
-  if (PUBLIC_PATHS.has(pathname)) return NextResponse.next();
+  // /mapa/<token>: link {mapa} da mensagem, aberto pela cliente (e pela prévia do WhatsApp) sem login
+  if (PUBLIC_PATHS.has(pathname) || pathname.startsWith("/mapa/")) return NextResponse.next();
   if (pathname.startsWith("/login") && searchParams.get("sessao") === "invalida") {
     const res = NextResponse.next();
     for (const { name } of request.cookies.getAll()) {

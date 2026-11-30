@@ -1,5 +1,5 @@
 // src/lib/shortcuts.ts
-export type Shortcut = "novo" | "buscar" | "hoje" | "anterior" | "proximo";
+export type Shortcut = "novo" | "buscar" | "hoje" | "anterior" | "proximo" | "ajuda";
 
 type KeyInfo = { key: string; ctrlKey: boolean; metaKey: boolean; altKey: boolean; target: EventTarget | null };
 
@@ -16,6 +16,8 @@ export function shortcutFor(e: KeyInfo): Shortcut | null {
       return "novo";
     case "/":
       return "buscar";
+    case "?":
+      return "ajuda";
     case "t":
     case "T":
       return "hoje";

@@ -18,5 +18,62 @@ test("o previsto da agenda abre o Financeiro, que troca de mês e lança um gast
   await page.getByRole("combobox", { name: "Categoria" }).selectOption("aluguel");
   await page.getByRole("button", { name: "Lançar", exact: true }).click();
   await expect(page.getByText("Gasto lançado", { exact: true })).toBeVisible();
-  await expect(page.getByText("Aluguel · ", { exact: false }).first()).toBeVisible();
+  // Lista em acordeão por categoria: abre Aluguel e vê o gasto
+  const grupo = page.getByRole("button", { name: /Aluguel\s*1 gasto/ });
+  await expect(grupo).toHaveAttribute("aria-expanded", "false");
+  await grupo.click();
+  await expect(grupo).toHaveAttribute("aria-expanded", "true");
+  await expect(page.getByRole("button", { name: /Editar Aluguel, R\$\s150,00/ })).toBeVisible();
+});
+
+test("despesa fixa: cria pelo Repetir todo mês, ajusta só o mês e pausa", async ({ page }) => {
+  await page.goto("/financeiro");
+  await page.getByRole("button", { name: "Lançar gasto" }).click();
+  await page.getByLabel("Valor (R$)").fill("120000");
+  await page.getByRole("combobox", { name: "Categoria" }).selectOption("aluguel");
+  await page.getByRole("switch", { name: "Repetir todo mês" }).click();
+  await page.getByLabel("Nome").fill("Aluguel do salão");
+  await page.getByRole("combobox", { name: "Vence todo dia" }).selectOption("31");
+  await page.getByRole("button", { name: "Salvar despesa fixa" }).click();
+  await expect(page.getByText("Despesa fixa salva", { exact: true })).toBeVisible();
+
+  // Caixa das fixas com o total do mês e o selo de lançadas
+  const fixas = page.locator("section", { has: page.getByRole("heading", { name: "Despesas fixas" }) });
+  await expect(fixas.getByText(/lançadas/)).toBeVisible();
+  await expect(
+    fixas.getByRole("button", { name: /Editar Aluguel do salão, R\$\s1\.200,00, todo dia 31/ }),
+  ).toBeVisible();
+
+  // Já entrou no mês atual com o selo Fixa; ajusta só este mês
+  await page.getByRole("button", { name: /Aluguel\s*1 gasto/ }).click();
+  await page
+    .getByRole("button", { name: /Editar Aluguel do salão, R\$\s1\.200,00/ })
+    .last()
+    .click();
+  await expect(page.getByText("Muda só este mês")).toBeVisible();
+  await page.getByLabel("Valor deste mês (R$)").fill("125000");
+  await page.getByRole("button", { name: "Salvar este mês" }).click();
+  await expect(page.getByText(/Valor de .+ ajustado/)).toBeVisible();
+  // O molde não mudou
+  await expect(fixas.getByRole("button", { name: /R\$\s1\.200,00/ })).toBeVisible();
+
+  // Pausa
+  await fixas.getByRole("button", { name: /Editar Aluguel do salão/ }).click();
+  await page.getByRole("button", { name: "Pausar" }).click();
+  await expect(page.getByText("Despesa fixa pausada", { exact: true })).toBeVisible();
+  await expect(fixas.getByText("Pausada")).toBeVisible();
+});
+
+test("gasto com texto longo sem espaços não estoura a largura da tela", async ({ page }) => {
+  await page.goto("/financeiro");
+  await page.getByRole("button", { name: "Lançar gasto" }).click();
+  await page.getByLabel("Valor (R$)").fill("15000");
+  await page.getByLabel(/Observação|Nota/).fill("A".repeat(70));
+  await page.getByRole("button", { name: "Lançar", exact: true }).click();
+  await expect(page.getByText("Gasto lançado", { exact: true })).toBeVisible();
+  const { sw, cw } = await page.evaluate(() => ({
+    sw: document.documentElement.scrollWidth,
+    cw: document.documentElement.clientWidth,
+  }));
+  expect(sw).toBeLessThanOrEqual(cw);
 });

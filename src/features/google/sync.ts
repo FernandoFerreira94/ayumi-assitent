@@ -24,6 +24,7 @@ export async function syncAppointment(tx: Tx, port: CalendarPort | null, appoint
       eventId: appointments.googleEventId,
       client: clients.name,
       phone: clients.phoneE164,
+      instagram: clients.instagram,
       email: clients.email,
       service: serviceLabel,
       tz: tenants.timezone,
@@ -38,7 +39,8 @@ export async function syncAppointment(tx: Tx, port: CalendarPort | null, appoint
 
   const event = {
     summary: `${a.service} — ${a.client}`,
-    description: `WhatsApp: ${a.phone}`,
+    // Sem telefone (cliente do Instagram): mostra o @ ou nada, nunca "WhatsApp: null"
+    description: a.phone ? `WhatsApp: ${a.phone}` : a.instagram ? `Instagram: @${a.instagram}` : "",
     startsAt: a.startsAt,
     endsAt: a.endsAt,
     timeZone: a.tz,

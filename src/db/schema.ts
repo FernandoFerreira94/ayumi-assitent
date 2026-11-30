@@ -65,14 +65,32 @@ export const tenants = pgTable("tenants", {
   packageLine: boolean("package_line").notNull().default(true),
   /** Texto do aviso de remarcação; null = o padrão do app */
   rescheduleTemplate: text("reschedule_template"),
+  /** Texto do aviso de cancelamento; null = o padrão do app */
+  cancelTemplate: text("cancel_template"),
+  /** Mensagem ao agendar ligada (Ajustes > Mensagens, padrão ligado) */
+  bookingNotice: boolean("booking_notice").notNull().default(true),
+  /** Aviso de cancelamento ligado; desligado, o "Avisar a cliente" do cancelar não manda nada */
+  cancelNotice: boolean("cancel_notice").notNull().default(true),
+  /** Resposta automática quando a cliente responde 1, 2 ou 3 (padrão ligado) */
+  replyNotice: boolean("reply_notice").notNull().default(true),
+  /** Textos das respostas a 1 (Confirmado), 2 (Reagendar) e 3 (Cancelar); null = o padrão do app */
+  replyConfirmTemplate: text("reply_confirm_template"),
+  replyRescheduleTemplate: text("reply_reschedule_template"),
+  replyCancelTemplate: text("reply_cancel_template"),
   /** SHA-256 do token do link de calendário assinado (Calendário do iPhone); null = link desligado */
   calendarTokenHash: text("calendar_token_hash").unique(),
   /** No link do calendário, título sem o nome da cliente (só o serviço) */
   calendarHideNames: boolean("calendar_hide_names").notNull().default(false),
   /** Última leitura do link pelo calendário (iPhone); null = link novo ainda não assinado */
   calendarFetchedAt: timestamp("calendar_fetched_at", { withTimezone: true }),
-  /** Link público (webcal/https) de um calendário do iCloud, lido só para trazer eventos; null = desligado. Nunca logar. */
+  /** Antigo link único do iCloud. Sem uso desde a 0061: os links ficam em icloud_calendars. */
   icloudCalendarUrl: text("icloud_calendar_url"),
+  /** Última leitura do Google Agenda que deu certo (linha de status em Ajustes) */
+  googleSyncedAt: timestamp("google_synced_at", { withTimezone: true }),
+  /** Eventos que vieram na última leitura do Google */
+  googleEventCount: integer("google_event_count"),
+  /** null = ok; "reconnect" = entrar de novo no Google; "failed" = outra falha */
+  googleSyncError: text("google_sync_error").$type<"reconnect" | "failed">(),
   /** Horas antes do horário do segundo aviso (para quem não respondeu); null = só um aviso */
   secondReminderHours: integer("second_reminder_hours").default(3),
   /** Antigo interruptor de valor. Sem uso: o valor agora é a chave {valor} no texto de agendamento */
@@ -114,7 +132,10 @@ export const clients = pgTable(
       .notNull()
       .references(() => tenants.id, { onDelete: "cascade" }),
     name: text("name").notNull(),
-    phoneE164: text("phone_e164").notNull(),
+    /** WhatsApp em E.164; null = cliente sem telefone (ex.: marca pelo Instagram), não recebe mensagem */
+    phoneE164: text("phone_e164"),
+    /** @ do Instagram sem a arroba (opcional) */
+    instagram: text("instagram"),
     notes: text("notes"),
     email: text("email"),
     /** Excluída com histórico: nome "Cliente removida", telefone `anon:<id>`, sem contato (LGPD) */
@@ -205,12 +226,20 @@ export const appointments = pgTable(
     rescheduleNoticeAt: timestamp("reschedule_notice_at", { withTimezone: true }),
     /** Aviso de cancelamento pendente: sai a partir daqui (depois do Desfazer); null = nada a mandar */
     cancelNoticeAt: timestamp("cancel_notice_at", { withTimezone: true }),
+    /** Aviso de sinal recebido pendente: sai (e confirma o horário) a partir daqui, depois do Desfazer */
+    depositNoticeAt: timestamp("deposit_notice_at", { withTimezone: true }),
+    /** Mensagem de agendamento que falhou por instabilidade: o worker tenta de novo a partir daqui */
+    bookingRetryAt: timestamp("booking_retry_at", { withTimezone: true }),
     /** Horário que a cliente conhece (da última mensagem); igual ao atual = não há o que avisar */
     notifiedStartsAt: timestamp("notified_starts_at", { withTimezone: true }),
     /** Desconto do agendamento: "pct" (value = %) ou "brl" (value = centavos). price_cents já vem descontado. */
     discountKind: text("discount_kind").$type<"pct" | "brl">(),
     discountValue: integer("discount_value"),
     discountCents: integer("discount_cents").notNull().default(0),
+    /** Extra do agendamento em centavos (migration 0068); já somado em price_cents. 0 = sem extra */
+    extraCents: integer("extra_cents").notNull().default(0),
+    /** Descrição opcional do extra (até 60 caracteres); vazio mostra "Valor adicional" */
+    extraLabel: text("extra_label"),
     /** Observação livre (ex.: motivo do desconto), até 300 caracteres */
     notes: text("notes"),
     /** Data prevista do retorno, gravada ao concluir (menor retorno entre os serviços); null = sem retorno */
@@ -227,6 +256,8 @@ export const appointments = pgTable(
     promotionId: uuid("promotion_id"),
     /** Sinal pedido à cliente ao agendar, em centavos (migration 0055); só vira caixa ao marcar recebido */
     depositRequestedCents: integer("deposit_requested_cents"),
+    /** Concluído sozinho pelo sistema depois do fim (migration 0064); a dona trocar o status zera */
+    autoDoneAt: timestamp("auto_done_at", { withTimezone: true }),
     createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
   },
   (t) => [index("appointments_tenant_start").on(t.tenantId, t.startsAt)],
@@ -267,7 +298,29 @@ export const blocks = pgTable("blocks", {
   externalUid: text("external_uid"),
   /** Evento de fora que virou atendimento: escondido e não ocupa mais o horário. */
   convertedAt: timestamp("converted_at", { withTimezone: true }),
+  /** Calendário do iCloud de onde veio (cada calendário só refaz os seus). */
+  icloudCalendarId: uuid("icloud_calendar_id").references(() => icloudCalendars.id, { onDelete: "cascade" }),
 });
+
+/** Calendários do iCloud lidos pelo link público (um por calendário: Pessoal, Trabalho…). Link nunca vai para a tela. */
+export const icloudCalendars = pgTable(
+  "icloud_calendars",
+  {
+    id: uuid("id").primaryKey().defaultRandom(),
+    tenantId: uuid("tenant_id")
+      .notNull()
+      .references(() => tenants.id, { onDelete: "cascade" }),
+    url: text("url").notNull(),
+    /** Nome lido do próprio calendário (X-WR-CALNAME) */
+    name: text("name"),
+    eventCount: integer("event_count").notNull().default(0),
+    syncedAt: timestamp("synced_at", { withTimezone: true }),
+    /** null = ok; senão o tipo do erro da última leitura */
+    syncError: text("sync_error").$type<"not_found" | "failed" | "too_big" | "not_calendar">(),
+    createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
+  },
+  (t) => [unique("icloud_calendars_tenant_id_url_key").on(t.tenantId, t.url)],
+);
 
 export const workingHours = pgTable(
   "working_hours",
@@ -361,9 +414,33 @@ export const expenses = pgTable(
     /** Um dos EXPENSE_CATEGORIES de features/finance/expenses */
     category: text("category").notNull(),
     note: text("note"),
+    /** Lançado por uma despesa fixa (null = lançado à mão) */
+    recurringId: uuid("recurring_id").references(() => recurringExpenses.id, { onDelete: "set null" }),
     createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
   },
   (t) => [index("expenses_tenant_spent").on(t.tenantId, t.spentOn)],
+);
+
+/** Despesa fixa: vira um gasto do mês sozinha (features/finance/recurring). */
+export const recurringExpenses = pgTable(
+  "recurring_expenses",
+  {
+    id: uuid("id").primaryKey().defaultRandom(),
+    tenantId: uuid("tenant_id")
+      .notNull()
+      .references(() => tenants.id, { onDelete: "cascade" }),
+    name: text("name").notNull(),
+    amountCents: integer("amount_cents").notNull(),
+    category: text("category").notNull(),
+    /** 1–31; em mês mais curto vale o último dia */
+    dueDay: smallint("due_day").notNull(),
+    status: text("status").notNull().default("active").$type<"active" | "paused" | "ended">(),
+    /** 1º dia do último mês já lançado (YYYY-MM-01) */
+    lastMonth: date("last_month", { mode: "string" }),
+    createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
+    updatedAt: timestamp("updated_at", { withTimezone: true }).notNull().defaultNow(),
+  },
+  (t) => [index("recurring_expenses_tenant_status").on(t.tenantId, t.status)],
 );
 
 /** Listas de vagas salvas (Vagas > Personalizada): nome + filtros, para reutilizar. */
@@ -502,6 +579,8 @@ export const promotions = pgTable("promotions", {
   maxClients: smallint("max_clients"),
   paused: boolean("paused").notNull().default(false),
   endedAt: timestamp("ended_at", { withTimezone: true }),
+  /** excluída pela dona depois de usada: some da lista e para de valer; a linha fica para o histórico (0062) */
+  deletedAt: timestamp("deleted_at", { withTimezone: true }),
   createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
 });
 

@@ -1,5 +1,6 @@
 import { describe, expect, it } from "vitest";
-import { phoneFromWhatsapp, salonInput } from "@/features/salon/schema";
+import { onboardingSalonInput, personNameInput, phoneFromWhatsapp, salonInput } from "@/features/salon/schema";
+import { joinOwnerName } from "@/features/salon/owner-name";
 
 describe("phoneFromWhatsapp", () => {
   it("normaliza o número do WhatsApp e devolve o 9 do celular", () => {
@@ -24,5 +25,35 @@ describe("salonInput", () => {
     expect(salonInput.parse({ ...base, ...seg }).businessPhone).toBeNull();
     expect(salonInput.parse({ ...base, ...seg, businessPhone: "(11) 98765-4321" }).businessPhone).toBe("+5511987654321");
     expect(salonInput.safeParse({ ...base, ...seg, businessPhone: "9876" }).success).toBe(false);
+  });
+});
+
+describe("personNameInput", () => {
+  it("exige nome e sobrenome", () => {
+    expect(personNameInput.safeParse({ firstName: "", lastName: "Mendes" }).success).toBe(false);
+    expect(personNameInput.safeParse({ firstName: "Carla", lastName: "" }).success).toBe(false);
+    expect(personNameInput.safeParse({ firstName: "Carla", lastName: "Mendes" }).success).toBe(true);
+  });
+});
+
+describe("onboardingSalonInput", () => {
+  const base = {
+    name: "Studio Carla",
+    ownerName: "Carla Mendes",
+    businessPhone: "(12) 98765-4321",
+    segments: ["nail_designer"],
+  };
+  it("exige telefone, nome completo e segmento", () => {
+    expect(onboardingSalonInput.safeParse(base).success).toBe(true);
+    expect(onboardingSalonInput.parse(base).businessPhone).toBe("+5512987654321");
+    expect(onboardingSalonInput.parse(base).ownerName).toBe("Carla Mendes");
+    expect(onboardingSalonInput.safeParse({ ...base, businessPhone: "" }).success).toBe(false);
+    expect(onboardingSalonInput.safeParse({ ...base, ownerName: "Carla" }).success).toBe(false);
+    expect(onboardingSalonInput.safeParse({ ...base, segments: [] }).success).toBe(false);
+    expect(onboardingSalonInput.safeParse({ ...base, name: "" }).success).toBe(false);
+  });
+
+  it("o nome juntado dos dois campos passa na validação", () => {
+    expect(onboardingSalonInput.safeParse({ ...base, ownerName: joinOwnerName("Carla", "Mendes") }).success).toBe(true);
   });
 });

@@ -13,6 +13,41 @@ test("menu lateral no lugar da barra do rodapé", async ({ page }) => {
   await expect(nav.getByRole("link", { name: "Vagas" })).toHaveAttribute("aria-current", "page");
 });
 
+test("avatar do menu lateral abre o cartão do perfil; Sair pede confirmação", async ({ page }) => {
+  await page.goto("/agenda");
+  const nav = page.getByRole("navigation", { name: "Navegação principal" });
+  await nav.getByRole("button", { name: /Perfil e conta/ }).click();
+  const menu = page.getByRole("dialog", { name: "Perfil e conta" });
+  await expect(menu).toBeVisible();
+  // O cartão fica inteiro na tela, colado no menu lateral
+  const box = (await menu.boundingBox())!;
+  const vp = page.viewportSize()!;
+  expect(box.y).toBeGreaterThanOrEqual(0);
+  expect(box.y + box.height).toBeLessThanOrEqual(vp.height);
+  await expect(menu.getByRole("link", { name: /Meu perfil/ })).toHaveAttribute("href", "/perfil");
+
+  await page.keyboard.press("Escape");
+  await expect(menu).toBeHidden();
+
+  await nav.getByRole("button", { name: /Perfil e conta/ }).click();
+  await menu.getByRole("button", { name: /Sair da conta/ }).click();
+  const confirm = page.getByRole("dialog", { name: "Sair da conta?" });
+  await expect(confirm).toBeVisible();
+  await confirm.getByRole("button", { name: "Cancelar" }).click();
+  await expect(confirm).toBeHidden();
+});
+
+test("? abre a lista de atalhos do teclado", async ({ page }) => {
+  await page.goto("/agenda");
+  const dialog = page.getByRole("dialog", { name: "Atalhos do teclado" });
+  await expect(async () => {
+    await page.keyboard.press("?");
+    await expect(dialog).toBeVisible({ timeout: 1000 });
+  }).toPass();
+  await dialog.getByRole("button", { name: "Fechar" }).click();
+  await expect(dialog).toBeHidden();
+});
+
 test("a coluna não fica presa nos 520 px do celular", async ({ page }) => {
   await page.goto("/ajustes");
   // boundingBox não espera: sem isto, pegar o <main> no meio da troca do loading dá null
@@ -159,6 +194,15 @@ test("Planos no menu lateral: números lado a lado e as três abas", async ({ pa
   await page.goto("/agenda");
   await page.getByRole("navigation", { name: "Navegação principal" }).getByRole("link", { name: "Planos" }).click();
   await expect(page).toHaveURL(/\/planos$/);
+  // Conta nova não tem serviço: Planos mostra só o aviso, e cadastrar por ele libera o resumo e as abas
+  await expect(page.getByRole("region", { name: "Cadastre um serviço primeiro" })).toBeVisible();
+  await expect(page.getByRole("region", { name: "Resumo dos planos" })).toBeHidden();
+  await page.getByRole("button", { name: "Cadastrar serviço" }).click();
+  await page.getByRole("dialog").getByRole("textbox", { name: "Nome", exact: true }).fill("Esmaltação");
+  await page.getByRole("dialog").getByRole("textbox", { name: /Preço/ }).fill("45,00");
+  await page.getByRole("dialog").getByRole("button", { name: "Criar serviço" }).click();
+  await expect(page.getByText("Serviço criado")).toBeVisible();
+  await expect(page.getByRole("region", { name: "Cadastre uma cliente" })).toBeVisible();
   await expect(page.getByRole("region", { name: "Resumo dos planos" })).toContainText("clientes com pacote");
   await expect(page.getByText("Nenhuma cliente com pacote em uso")).toBeVisible();
   await page.getByRole("tab", { name: "Promoções" }).click();

@@ -10,6 +10,7 @@ describe("shortcutFor", () => {
     ["n", "novo"],
     ["N", "novo"],
     ["/", "buscar"],
+    ["?", "ajuda"],
     ["t", "hoje"],
     ["ArrowLeft", "anterior"],
     ["ArrowRight", "proximo"],

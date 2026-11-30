@@ -4,11 +4,13 @@ import { useRouter } from "next/navigation";
 import { useCallback, useEffect, useState, useSyncExternalStore, type ReactNode } from "react";
 import { Mascot } from "@/components/brand/Mascot";
 import { notify } from "@/components/feedback/toast";
+import { LaunchNotice } from "@/features/launch/LaunchNotice";
 import { Icon } from "@/components/ui/Icon";
 import { authClient } from "@/lib/auth-client";
 import type { Day } from "@/features/hours/slots";
 import { useInstall } from "@/features/install/useInstall";
 import { detectPlatform } from "@/features/install/platform";
+import { isNativeShell } from "@/features/install/platform";
 import { nativePushPlatform } from "@/features/native/push";
 import { locationGranted } from "@/features/owner-notices/device-location";
 import { enableDeviceLocation } from "@/features/owner-notices/enable-location";
@@ -17,8 +19,14 @@ import { usePushState } from "@/features/push/use-push-state";
 import { finishOnboarding } from "./actions";
 import { CalendarArt, PushArt, WeatherArt } from "./EntryArt";
 import { EntryHours } from "./EntryHours";
+import { EntrySalon } from "./EntrySalon";
+import { EntryYou } from "./EntryYou";
+import { continuesToHours } from "./profile";
 import { EntryScreen, Fine, LinkButton, Note, PrimaryButton } from "./EntryScreen";
 import { describeHours } from "./hours";
+import type { StudioAddress } from "@/features/salon/address";
+import type { Segment } from "@/features/salon/schema";
+import { firstName } from "@/lib/names";
 import {
   nextStep,
   resolveStep,
@@ -54,7 +62,12 @@ function usePhoneWord() {
 type Sub = "main" | "iphone";
 
 export function EntryFlow({
-  firstName,
+  firstName: initialFirstName,
+  person: initialPerson,
+  salon: initialSalon,
+  address,
+  profileComplete,
+  onboardingPending,
   initialWeek,
   googleConnected,
   locationOn,
@@ -64,12 +77,17 @@ export function EntryFlow({
   iphoneCard,
 }: {
   firstName: string;
+  person: { firstName: string; lastName: string };
+  salon: { name: string; businessPhone: string; phoneFromWhatsapp: boolean; segments: Segment[] };
+  address: StudioAddress;
+  profileComplete: boolean;
+  onboardingPending: boolean;
   initialWeek: Day[];
   googleConnected: boolean;
   locationOn: boolean;
   publicKey: string | null;
   /** Depois do Google a página volta direto para a Agenda. */
-  startAt: "hours" | "calendar";
+  startAt: EntryStep;
   googleFailed: boolean;
   /** Passo a passo do Calendário do iPhone (o mesmo cartão de Ajustes › Calendários). */
   iphoneCard: ReactNode;
@@ -81,17 +99,21 @@ export function EntryFlow({
   const [sub, setSub] = useState<Sub>("main");
   const [week, setWeek] = useState<Day[]>(initialWeek);
   const [locationNow, setLocationNow] = useState(locationOn);
+  const [person, setPerson] = useState(initialPerson);
+  const [greetName, setGreetName] = useState(initialFirstName);
+  const [salonName, setSalonName] = useState(initialSalon.name);
   const [results, setResults] = useState<EntryResults>({ push: "skipped", calendar: "skipped", location: "skipped" });
-  const facts: EntryFacts = { push, googleConnected, locationOn: locationNow };
+  const profileOnly = !continuesToHours(onboardingPending);
+  const facts: EntryFacts = { push, googleConnected, locationOn: locationNow, profileComplete };
 
   // Só sai da tela `from` se ainda for ela: evita pular duas telas quando o estado do aparelho muda no meio
   const advance = useCallback(
     (from: EntryStep, patch?: Partial<EntryResults>, over?: Partial<EntryFacts>) => {
       if (patch) setResults((r) => ({ ...r, ...patch }));
       setSub("main");
-      setStep((s) => (s === from ? nextStep(from, { push, googleConnected, locationOn: locationNow, ...over }) : s));
+      setStep((s) => (s === from ? nextStep(from, { push, googleConnected, locationOn: locationNow, profileComplete, ...over }) : s));
     },
-    [push, googleConnected, locationNow],
+    [push, googleConnected, locationNow, profileComplete],
   );
 
   // Voltou do Google já com a agenda aceita (ou o aparelho já tinha tudo): não mostra a tela à toa
@@ -101,6 +123,40 @@ export function EntryFlow({
 
   return (
     <>
+      {shown === "you" && (
+        <EntryYou
+          initial={person}
+          profileOnly={profileOnly}
+          onContinue={(next) => {
+            setPerson(next);
+            setGreetName(firstName(next.firstName) || greetName);
+            advance("you");
+          }}
+        />
+      )}
+      {shown === "salon" && (
+        <EntrySalon
+          person={person}
+          initial={{
+            name: initialSalon.name,
+            businessPhone: initialSalon.businessPhone,
+            segments: initialSalon.segments,
+          }}
+          address={address}
+          phoneFromWhatsapp={initialSalon.phoneFromWhatsapp}
+          profileOnly={profileOnly}
+          onBack={() => setStep("you")}
+          onSaved={(name) => {
+            setSalonName(name);
+            setGreetName(firstName(person.firstName) || greetName);
+            if (profileOnly) {
+              router.replace("/agenda");
+              return;
+            }
+            advance("salon");
+          }}
+        />
+      )}
       {shown === "hours" && (
         <EntryHours
           initial={initialWeek}
@@ -136,7 +192,8 @@ export function EntryFlow({
       )}
       {shown === "done" && (
         <DoneScreen
-          firstName={firstName}
+          firstName={greetName}
+          salonName={salonName}
           hours={describeHours(week)}
           rows={summaryRows(results, facts)}
           onGo={async () => {
@@ -239,6 +296,16 @@ function CalendarScreen({ failed, onIphone, onSkip }: { failed: boolean; onIphon
 
   async function connect() {
     setBusy(true);
+    // App da loja: liga pelo navegador do sistema (o Google não abre na WebView) e volta para esta etapa
+    if (isNativeShell(navigator.userAgent)) {
+      const { startNativeGoogleLink } = await import("@/features/native/google-login");
+      const opened = await startNativeGoogleLink("/primeiro-acesso?etapa=agenda", () => setBusy(false));
+      if (!opened) {
+        setBusy(false);
+        notify.error("NETWORK", () => void connect());
+      }
+      return;
+    }
     const { error } = await authClient.linkSocial({
       provider: "google",
       callbackURL: "/primeiro-acesso?etapa=agenda",
@@ -372,11 +439,13 @@ function LocationScreen({ phone, onDone }: { phone: string; onDone: (r: "on" | "
 
 function DoneScreen({
   firstName,
+  salonName,
   hours,
   rows,
   onGo,
 }: {
   firstName: string;
+  salonName: string;
   hours: string;
   rows: ReturnType<typeof summaryRows>;
   onGo: () => Promise<unknown>;
@@ -387,6 +456,7 @@ function DoneScreen({
     void finishOnboarding().catch(() => undefined);
   }, []);
   const icons = { push: "bell", calendar: "calendar", location: "map" } as const;
+  const salonLabel = salonName.trim() || "Salvo";
   return (
     <EntryScreen
       step="done"
@@ -410,11 +480,13 @@ function DoneScreen({
     >
       <Mascot size={120} mood="happy" idle />
       <ul className="glass grid w-full gap-1 rounded-[1.75rem] p-3">
+        <SummaryItem icon="scissors" label="Salão" status={salonLabel} ok />
         <SummaryItem icon="clock" label="Horários" status={hours} ok />
         {rows.map((r) => (
           <SummaryItem key={r.key} icon={icons[r.key]} label={r.label} status={r.status} ok={r.ok} />
         ))}
       </ul>
+      <LaunchNotice className="w-full" />
     </EntryScreen>
   );
 }
@@ -425,7 +497,7 @@ function SummaryItem({
   status,
   ok,
 }: {
-  icon: "clock" | "bell" | "calendar" | "map";
+  icon: "clock" | "bell" | "calendar" | "map" | "scissors";
   label: string;
   status: string;
   ok: boolean;

@@ -13,6 +13,8 @@ type Row = {
   serviceName: string;
   paidAt?: Date | null;
   paidCents?: number;
+  /** Observação do atendimento (o "Editar" muda sem mexer em valor nem horário) */
+  notes?: string | null;
 };
 type Block = { id: string; startsAt: Date; endsAt: Date; reason: string | null };
 
@@ -20,7 +22,7 @@ export function dayVersion(rows: Row[], blocks: Block[]): string {
   const parts = [
     ...rows.map(
       (r) =>
-        `a|${r.id}|${r.startsAt.getTime()}|${r.endsAt.getTime()}|${r.priceCents}|${r.status}|${r.clientName}|${r.serviceName}|${r.paidAt ? "p" : ""}${r.paidCents ?? ""}`,
+        `a|${r.id}|${r.startsAt.getTime()}|${r.endsAt.getTime()}|${r.priceCents}|${r.status}|${r.clientName}|${r.serviceName}|${r.paidAt ? "p" : ""}${r.paidCents ?? ""}${r.notes ? `|n${r.notes.length}:${r.notes}` : ""}`,
     ),
     ...blocks.map((b) => `b|${b.id}|${b.startsAt.getTime()}|${b.endsAt.getTime()}|${b.reason ?? ""}`),
   ].sort();

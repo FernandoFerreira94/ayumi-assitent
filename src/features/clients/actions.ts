@@ -6,11 +6,19 @@ import { fail, ok, type ActionResult } from "@/lib/errors";
 import { visitHistory } from "@/features/returns/rules";
 import { formatBRL, formatDayTitle, formatMonthYear, formatShortDate, formatTime, todayStr } from "@/lib/dates";
 import { requireTenant } from "@/lib/tenant";
-import { clientSummary, deleteClientRow, HISTORY, insertClient, updateClientRow } from "./core";
+import {
+  bulkDeletePreview,
+  clientSummary,
+  deleteClientRow,
+  deleteClientRows,
+  HISTORY,
+  insertClient,
+  updateClientRow,
+} from "./core";
 import { clientMoves } from "@/features/wallet/core";
 import { clientPackageList } from "@/features/wallet/packages";
 import { walletBalance, walletStatement } from "@/features/wallet/rules";
-import { clientInput } from "./schema";
+import { BULK_DELETE_MAX, clientInput } from "./schema";
 import { clientHistoryPage, clientHistorySummary, type HistoryEvent } from "./history";
 import {
   attendanceRate,
@@ -31,13 +39,15 @@ export async function createClient(_prev: ActionResult<{ id: string }> | null, f
   const parsed = clientInput.safeParse({
     name: formData.get("name") ?? "",
     phone: formData.get("phone") ?? "",
+    instagram: formData.get("instagram") ?? "",
     email: formData.get("email") ?? undefined,
     notes: formData.get("notes") ?? undefined,
   });
   if (!parsed.success) return fail("VALIDATION", String(parsed.error.issues[0]?.path[0] ?? ""));
   try {
     const res = await withTenant(tenantId, (tx) => insertClient(tx, tenantId, parsed.data));
-    if (res.ok) revalidatePath("/clientes");
+    // Planos também lista as clientes (vender pacote)
+    if (res.ok) for (const p of ["/clientes", "/planos"]) revalidatePath(p);
     return res;
   } catch {
     return fail("UNKNOWN");
@@ -49,6 +59,7 @@ export async function updateClient(id: string, _prev: ActionResult | null, formD
   const parsed = clientInput.safeParse({
     name: formData.get("name") ?? "",
     phone: formData.get("phone") ?? "",
+    instagram: formData.get("instagram") ?? "",
     email: formData.get("email") ?? undefined,
   });
   if (!parsed.success) return fail("VALIDATION", String(parsed.error.issues[0]?.path[0] ?? ""));
@@ -67,6 +78,41 @@ export async function deleteClient(id: string): Promise<ActionResult> {
     const res = await withTenant(tenantId, (tx) => deleteClientRow(tx, id));
     if (res.ok) revalidatePath("/clientes");
     return res;
+  } catch {
+    return fail("UNKNOWN");
+  }
+}
+
+const UUID = /^[0-9a-f-]{36}$/i;
+const validIds = (ids: unknown): ids is string[] =>
+  Array.isArray(ids) &&
+  ids.length > 0 &&
+  ids.length <= BULK_DELETE_MAX &&
+  ids.every((id) => typeof id === "string" && UUID.test(id));
+
+export type BulkDeletePreview = { found: number; anonymize: number; future: number };
+
+/** Para o diálogo de confirmação: quantas saem de vez, quantas viram "Cliente removida". */
+export async function previewDeleteClients(ids: string[]): Promise<ActionResult<BulkDeletePreview>> {
+  const { tenantId } = await requireTenant();
+  if (!validIds(ids)) return fail("VALIDATION");
+  try {
+    return ok(await withTenant(tenantId, (tx) => bulkDeletePreview(tx, [...new Set(ids)])));
+  } catch {
+    return fail("UNKNOWN");
+  }
+}
+
+export type BulkDeleteResult = { removed: number; anonymized: number; failed: number };
+
+/** Exclusão em lote (até BULK_DELETE_MAX por vez), com resultado parcial. */
+export async function deleteClients(ids: string[]): Promise<ActionResult<BulkDeleteResult>> {
+  const { tenantId } = await requireTenant();
+  if (!validIds(ids)) return fail("VALIDATION");
+  try {
+    const res = await withTenant(tenantId, (tx) => deleteClientRows(tx, ids));
+    if (res.removed + res.anonymized > 0) revalidatePath("/clientes");
+    return ok(res);
   } catch {
     return fail("UNKNOWN");
   }
@@ -106,7 +152,9 @@ export async function loadClientCard(id: string): Promise<ActionResult<ClientCar
       HISTORY,
     );
     return ok({
-      next: s.next ? { when: `${day(s.next.startsAt)} às ${formatTime(s.next.startsAt)}`, service: s.next.service } : null,
+      next: s.next
+        ? { when: `${day(s.next.startsAt)} às ${formatTime(s.next.startsAt)}`, service: s.next.service }
+        : null,
       last: s.last ? day(s.last.startsAt) : null,
       visits: s.visits,
       spentCents: s.spentCents,
@@ -125,7 +173,11 @@ export async function loadClientCard(id: string): Promise<ActionResult<ClientCar
           : null,
       wallet: {
         balanceCents: walletBalance(moves),
-        moves: walletStatement(moves).map((m) => ({ day: formatShortDate(todayStr(m.at)), label: m.label, cents: m.cents })),
+        moves: walletStatement(moves).map((m) => ({
+          day: formatShortDate(todayStr(m.at)),
+          label: m.label,
+          cents: m.cents,
+        })),
       },
       packages: pkgs
         .filter((p) => p.left > 0 && !p.expired)
@@ -189,13 +241,17 @@ function toItem(e: HistoryEvent, now: Date): HistoryItem {
     if (e.packageName) tags.push({ text: `Plano: ${e.packageName}`, tone: "info" });
     if (e.promotionName) tags.push({ text: `Promoção: ${e.promotionName}`, tone: "info" });
     else if (e.discountCents > 0) tags.push({ text: `Desconto ${formatBRL(e.discountCents)}`, tone: "info" });
+    if (e.extraCents > 0) tags.push({ text: `${e.extraLabel || "Valor adicional"} + ${formatBRL(e.extraCents)}`, tone: "info" });
     const future = e.at > now;
     return {
       ...base,
       kind: "visit",
       title: e.service,
       detail: e.notes,
-      badge: { text: future && e.status !== "cancelled" ? `Marcado · ${STATUS_LABEL[e.status]}` : STATUS_LABEL[e.status], tone: statusTone(e.status, future) },
+      badge: {
+        text: future && e.status !== "cancelled" ? `Marcado · ${STATUS_LABEL[e.status]}` : STATUS_LABEL[e.status],
+        tone: statusTone(e.status, future),
+      },
       tags,
       amount: formatBRL(e.priceCents),
       amountTone: e.status === "cancelled" || e.status === "no_show" ? "muted" : null,

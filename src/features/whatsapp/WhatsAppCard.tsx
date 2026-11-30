@@ -5,12 +5,16 @@ import { useEffect, useState, useSyncExternalStore, useTransition } from "react"
 import { notify } from "@/components/feedback/toast";
 import { maskPhone } from "@/lib/phone";
 import { QrImage } from "./QrImage";
-import { disconnectWhatsapp, startWhatsappPairing, whatsappStatus } from "./actions";
-import { TileTitle } from "@/components/ui/Icon";
+import { disconnectWhatsapp, renewWhatsappPairing, startWhatsappPairing, whatsappStatus } from "./actions";
+import { Icon, TileTitle } from "@/components/ui/Icon";
 import { StepGuide } from "@/components/ui/StepGuide";
 import { Switch } from "@/components/ui/Switch";
 import { detectPlatform } from "@/features/install/platform";
 import { pairingSteps, type PhoneOs } from "./pairing-guide";
+import { pairingExpiresAt, pairingTimer, useNow, type PairingPhase } from "./pairing-timer";
+import { messageFor } from "@/lib/errors";
+import type { GroupBrief } from "@/features/reminders/center";
+import { WhatsAppWarning, reviewedThisVisit } from "./WhatsAppWarning";
 
 type View = "connected" | "disconnected" | "pairing" | "unavailable";
 
@@ -20,15 +24,24 @@ const detectOs = (): PhoneOs =>
   detectPlatform(navigator.userAgent, navigator.maxTouchPoints) === "android" ? "android" : "ios";
 
 const POLL_MS = 3000;
-const POLL_MAX = 60; // ~3 minutos
+const POLL_MAX = 60; // ~3 minutos por código
+
+/** Anúncio único para o leitor de tela em cada mudança de fase (o número que corre não é lido). */
+const PHASE_ANNOUNCE: Partial<Record<PairingPhase, string>> = {
+  ending: "Faltam 10 segundos",
+  expired: "O código venceu. Toque em Gerar novo código",
+};
 
 export function WhatsAppCard({
   initial,
   profilePhone = "",
+  messages = [],
 }: {
   initial: "open" | "other" | "unavailable";
   /** Telefone comercial do Meu perfil, já com máscara: vem pronto no campo do número (editável). */
   profilePhone?: string;
+  /** Central de mensagens resumida por grupo: o aviso antes de conectar mostra o que vai sair. */
+  messages?: GroupBrief[];
 }) {
   const router = useRouter();
   const [view, setView] = useState<View>(
@@ -40,14 +53,25 @@ export function WhatsAppCard({
   const [pending, start] = useTransition();
   /** Primeiro toque em Desconectar só pergunta: os lembretes param de sair. */
   const [confirming, setConfirming] = useState(false);
-  /** O código passou do prazo sem conectar: a tela diz isso, em vez de um erro genérico. */
-  const [expired, setExpired] = useState(false);
+  /** Quando o código na tela deixa de valer (relógio do aparelho, com margem). */
+  const [expiresAt, setExpiresAt] = useState<number | null>(null);
+  /** "Gerar novo código" falhou: o código anterior já não vale (a instância pode ter saído). */
+  const [renewFailed, setRenewFailed] = useState(false);
+  const [renewing, startRenew] = useTransition();
   /** Interruptor ligado antes de conectar: mostra o campo do número e o botão que gera o código. */
   const [wantsOn, setWantsOn] = useState(false);
+  /** Aviso antes de conectar: as mensagens já saem assim que o WhatsApp conectar. */
+  const [warning, setWarning] = useState(false);
   /** Sistema do celular do WhatsApp: vem do aparelho em uso, mas dá para trocar (o WhatsApp do estúdio pode estar em outro). */
   const [picked, setOs] = useState<PhoneOs | null>(null);
   const detected = useSyncExternalStore(noSubscribe, detectOs, () => "ios" as const);
   const os = picked ?? detected;
+  const now = useNow(view === "pairing" && expiresAt !== null);
+  const timer = expiresAt === null ? null : pairingTimer(expiresAt, now);
+  const phase: PairingPhase | null = renewFailed ? "expired" : (timer?.phase ?? null);
+  const dead = phase === "expired";
+  // A região de anúncio só muda de texto quando muda a fase: o leitor ouve uma vez, nunca o segundo a segundo.
+  const announce = !renewing && phase ? (PHASE_ANNOUNCE[phase] ?? "") : "";
 
   // Já conectado ao abrir: confere uma vez em silêncio. whatsappStatus religa o webhook se faltar (número
   // conectado antes de existir o webhook), para as respostas das clientes chegarem ao app.
@@ -55,9 +79,9 @@ export function WhatsAppCard({
     if (initial === "open") void whatsappStatus().catch(() => null);
   }, [initial]);
 
-  // Enquanto mostra o código, acompanha o estado até conectar (ou expirar).
+  // Enquanto mostra o código, acompanha o estado até conectar (por código: um novo recomeça a contagem).
   useEffect(() => {
-    if (view !== "pairing") return;
+    if (view !== "pairing" || expiresAt === null) return;
     let tries = 0;
     let alive = true;
     const id = setInterval(async () => {
@@ -69,15 +93,22 @@ export function WhatsAppCard({
         notify.success("WhatsApp conectado");
         router.refresh();
       } else if (tries >= POLL_MAX) {
-        setView("disconnected");
-        setExpired(true);
+        // Muito depois de vencer: para de perguntar; a tela segue em "Código vencido" com o botão de gerar outro
+        clearInterval(id);
       }
     }, POLL_MS);
     return () => {
       alive = false;
       clearInterval(id);
     };
-  }, [view, router]);
+  }, [view, router, expiresAt]);
+
+  function showCode(pairingCode: string, nextQr: string | null) {
+    setCode(pairingCode);
+    setQr(nextQr);
+    setRenewFailed(false);
+    setExpiresAt(pairingExpiresAt(Date.now()));
+  }
 
   function generate() {
     start(async () => {
@@ -87,10 +118,34 @@ export function WhatsAppCard({
         else notify.error(res.code, generate);
         return;
       }
-      setExpired(false);
-      setCode(res.data.pairingCode);
-      setQr(res.data.qr);
+      if (res.data.connected) {
+        setView("connected");
+        notify.success("WhatsApp conectado");
+        router.refresh();
+        return;
+      }
+      showCode(res.data.pairingCode, res.data.qr);
       setView("pairing");
+    });
+  }
+
+  function renew() {
+    if (renewing) return;
+    startRenew(async () => {
+      const res = await renewWhatsappPairing(phone, code).catch(() => null);
+      if (!res?.ok) {
+        setRenewFailed(true);
+        notify.error(res?.code ?? "WHATSAPP_UNAVAILABLE", renew);
+        return;
+      }
+      if (res.data.connected) {
+        setView("connected");
+        notify.success("WhatsApp conectado");
+        router.refresh();
+        return;
+      }
+      showCode(res.data.pairingCode, res.data.qr);
+      notify.success("Código novo gerado");
     });
   }
 
@@ -157,29 +212,128 @@ export function WhatsAppCard({
       </div>
     );
 
+  const copyButton = (
+    <button
+      type="button"
+      className={`${btn} flex items-center justify-center gap-1.5 whitespace-nowrap px-3`}
+      disabled={dead || renewing}
+      onClick={() =>
+        navigator.clipboard.writeText(code).then(
+          () => notify.success("Código copiado"),
+          () => notify.error("CLIPBOARD"),
+        )
+      }
+    >
+      <Icon name="copy" size={16} />
+      Copiar código
+    </button>
+  );
+
   if (view === "pairing")
     return (
-      <div className={`${box} grid gap-3`} aria-live="polite">
+      <div className={`${box} grid gap-3`}>
         <p className="font-bold">Escaneie o QR code ou digite o código</p>
-        {qr ? <QrImage value={qr} /> : null}
-        <p
-          className="text-center text-3xl font-bold tracking-[0.2em] text-primary-text"
-          aria-label={`Código ${code.split("").join(" ")}`}
-        >
-          {code}
+        {renewing ? (
+          <div className="mx-auto size-64 rounded-2xl bg-soft" aria-hidden="true" />
+        ) : qr ? (
+          <div className="relative mx-auto">
+            <div className={dead ? "opacity-20 blur-[1.5px]" : undefined}>
+              <QrImage value={qr} />
+            </div>
+            {dead ? (
+              <p className="absolute inset-0 grid place-content-center justify-items-center gap-1.5 text-center text-sm font-bold">
+                <Icon name="clock" size={28} />
+                QR vencido
+              </p>
+            ) : null}
+          </div>
+        ) : null}
+        {renewing ? (
+          <div className="mx-auto h-9 w-60 rounded-xl bg-soft" aria-hidden="true" />
+        ) : (
+          <p
+            className={`text-center text-3xl font-bold tracking-[0.2em] ${
+              dead ? "text-muted line-through decoration-2 opacity-60" : "text-primary-text"
+            }`}
+            aria-label={`${dead ? "Código vencido" : "Código"} ${code.split("").join(" ")}`}
+          >
+            {code}
+          </p>
+        )}
+        {renewing ? (
+          <div className="grid gap-1.5">
+            <p className="flex items-center gap-1.5 text-sm font-bold text-muted">
+              <Icon name="clock" size={16} />
+              Gerando um código novo…
+            </p>
+            <div className="h-1.5 rounded-full bg-line" />
+          </div>
+        ) : timer ? (
+          <div role="timer" aria-live="off" className="grid gap-1.5">
+            <p
+              className={`flex items-center gap-1.5 text-sm font-bold ${
+                dead ? "text-muted" : phase === "ending" ? "text-wait" : ""
+              }`}
+            >
+              <Icon name={phase === "ending" ? "alert" : "clock"} size={16} />
+              {dead ? (
+                "Código vencido"
+              ) : (
+                <span>
+                  {phase === "ending" ? "Vence em " : "Vale por mais "}
+                  <span className="tabular-nums">{timer.clock}</span>
+                </span>
+              )}
+            </p>
+            <div className="h-1.5 overflow-hidden rounded-full bg-line">
+              <div
+                className={`h-full rounded-full transition-[width] duration-1000 ease-linear motion-reduce:transition-none ${
+                  phase === "ending" ? "bg-wait" : "bg-primary"
+                }`}
+                style={{ width: `${dead ? 0 : Math.round(timer.progress * 100)}%` }}
+              />
+            </div>
+          </div>
+        ) : null}
+        {renewFailed && !renewing ? (
+          <p
+            role="alert"
+            className="flex items-start gap-2 rounded-2xl bg-fail-bg px-4 py-3 text-sm font-bold text-fail"
+          >
+            <Icon name="alert" size={18} />
+            <span>{messageFor("WHATSAPP_UNAVAILABLE")}</span>
+          </p>
+        ) : null}
+        {dead && !renewing ? (
+          <>
+            <button
+              type="button"
+              onClick={renew}
+              className="btn-tint flex min-h-12 items-center justify-center gap-2 rounded-full px-4 font-bold"
+            >
+              <Icon name="refresh" size={20} />
+              {renewFailed ? "Tentar de novo" : "Gerar novo código"}
+            </button>
+            {copyButton}
+          </>
+        ) : (
+          <div className="grid grid-cols-2 gap-2">
+            {copyButton}
+            <button
+              type="button"
+              onClick={renew}
+              disabled={renewing}
+              aria-busy={renewing}
+              className={`${btn} flex items-center justify-center gap-1.5 whitespace-nowrap px-3`}
+            >
+              {renewing ? <span className="spin" aria-hidden="true" /> : <Icon name="refresh" size={16} />}
+              {renewing ? "Gerando código…" : "Gerar novo código"}
+            </button>
+          </div>
+        )}
+        <p className="sr-only" aria-live="polite" role="status">
+          {announce}
         </p>
-        <button
-          type="button"
-          className={btn}
-          onClick={() =>
-            navigator.clipboard.writeText(code).then(
-              () => notify.success("Código copiado"),
-              () => notify.error("CLIPBOARD"),
-            )
-          }
-        >
-          Copiar código
-        </button>
         <div
           className="grid grid-cols-2 gap-1 rounded-full bg-soft p-1"
           role="radiogroup"
@@ -213,7 +367,7 @@ export function WhatsAppCard({
       </div>
     );
 
-  const open = wantsOn || expired;
+  const open = wantsOn;
   return (
     <div className={`${box} grid gap-3`}>
       <div className="flex items-center justify-between gap-3">
@@ -226,19 +380,23 @@ export function WhatsAppCard({
           </p>
         </div>
         <Switch
-          checked={open}
+          checked={open || warning}
           onChange={(on) => {
-            setWantsOn(on);
-            if (!on) setExpired(false);
+            if (on && !reviewedThisVisit()) setWarning(true);
+            else setWantsOn(on);
           }}
           label="WhatsApp"
         />
       </div>
-      {expired ? (
-        <p role="alert" className="rounded-2xl bg-soft px-4 py-3 text-sm font-semibold">
-          O código expirou antes de conectar. Gere outro e digite no WhatsApp logo em seguida.
-        </p>
-      ) : null}
+      <WhatsAppWarning
+        open={warning}
+        groups={messages}
+        onClose={() => setWarning(false)}
+        onContinue={() => {
+          setWarning(false);
+          setWantsOn(true);
+        }}
+      />
       {open ? (
         <>
           <input

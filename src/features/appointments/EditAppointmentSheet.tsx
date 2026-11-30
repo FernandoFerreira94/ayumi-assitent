@@ -33,6 +33,7 @@ export function EditAppointmentSheet({
   minutes,
   nested,
   triggerClassName,
+  noPhone = false,
 }: {
   id: string;
   clientName: string;
@@ -45,6 +46,8 @@ export function EditAppointmentSheet({
   minutes?: number;
   nested: boolean;
   triggerClassName: string;
+  /** Cliente sem telefone: não há aviso no WhatsApp para ligar */
+  noPhone?: boolean;
 }) {
   const side = useSheetSide();
   const [open, setOpen] = useState(false);
@@ -92,7 +95,7 @@ export function EditAppointmentSheet({
         single: multi && form.get("serviceId") !== "keep",
         date: String(form.get("date")),
         time: String(form.get("time")),
-        notify: notifyClient,
+        notify: notifyClient && !noPhone,
       }).catch(() => null);
       if (!res?.ok) {
         setError(res && !res.ok ? res.code : "NETWORK");
@@ -118,7 +121,9 @@ export function EditAppointmentSheet({
           <div className={SHEET_SCROLL}>
             <Drawer.Title className="pb-1 text-xl font-bold">Editar {clientName.split(/\s+/)[0]}</Drawer.Title>
             <Drawer.Description className="pb-4 text-sm font-semibold text-muted">
-              Mudou o horário? Ela recebe o aviso no WhatsApp e confirma o horário novo.
+              {noPhone
+                ? "Ela não tem WhatsApp: avise do novo horário por onde vocês conversam."
+                : "Mudou o horário? Ela recebe o aviso no WhatsApp e confirma o horário novo."}
             </Drawer.Description>
             <form
               id={formId}
@@ -191,12 +196,19 @@ export function EditAppointmentSheet({
                   {pauseWarning(pause)}. Dá para salvar mesmo assim.
                 </p>
               ) : null}
-              <div className="flex min-h-11 items-center justify-between gap-3">
-                <span className="text-sm font-bold">
-                  Avisar {clientName.split(/\s+/)[0]} no WhatsApp
-                </span>
-                <Switch checked={notifyClient} onChange={setNotifyClient} label="Avisar a cliente no WhatsApp" />
-              </div>
+              {noPhone ? (
+                <p role="note" className="rounded-2xl bg-soft px-4 py-3 text-sm font-semibold text-muted">
+                  <b className="text-fg">Sem WhatsApp.</b> Avise {clientName.split(/\s+/)[0]} do novo horário por onde
+                  vocês conversam.
+                </p>
+              ) : (
+                <div className="flex min-h-11 items-center justify-between gap-3">
+                  <span className="text-sm font-bold">
+                    Avisar {clientName.split(/\s+/)[0]} no WhatsApp
+                  </span>
+                  <Switch checked={notifyClient} onChange={setNotifyClient} label="Avisar a cliente no WhatsApp" />
+                </div>
+              )}
               {error ? (
                 <p role="alert" className="rounded-2xl bg-fail-bg px-4 py-3 text-sm font-semibold text-fail">
                   {messageFor(error)}

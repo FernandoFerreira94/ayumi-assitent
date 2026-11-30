@@ -1,4 +1,3 @@
-import { clientCall } from "@/features/reminders/text";
 /** O que a cliente quis dizer ao responder o lembrete. */
 export type Intent = "confirm" | "cancel" | "reschedule";
 
@@ -42,14 +41,19 @@ const HEDGE =
   /\b(mas|porem|talvez|se der|se puder|acho que|nao sei|depende|duvida|atras\w*|adiantar|vou ver|deixa eu ver|te (aviso|falo|retorno|confirmo)|depois|ainda|mais (tarde|cedo)|\d+ ?(h|hr|hrs|horas?|min|minutos?))\b/;
 // O número só vale sozinho ("2", "opção 2"): em "posso ir às 2?" ele é hora, não opção
 const OPTION = /^(opcao |numero )?([123]|um|dois|tres)$/;
+/** Ordem dos avisos desde 30/11: 1 Confirmado, 2 Reagendar, 3 Cancelar (reminders/text.OPTIONS). */
 const BY_OPTION: Record<string, Intent> = {
   "1": "confirm",
   um: "confirm",
-  "2": "cancel",
-  dois: "cancel",
-  "3": "reschedule",
-  tres: "reschedule",
+  "2": "reschedule",
+  dois: "reschedule",
+  "3": "cancel",
+  tres: "cancel",
 };
+/** Ordem antiga (2 Cancelar, 3 Reagendar): vale para quem responde a um aviso enviado antes da troca. */
+const BY_OPTION_LEGACY: Record<string, Intent> = { ...BY_OPTION, "2": "cancel", dois: "cancel", "3": "reschedule", tres: "reschedule" };
+/** O aviso enviado usava a ordem antiga das opções? (o texto gravado na conversa diz) */
+export const legacyOptions = (sentBody: string | null | undefined) => !!sentBody && /\b2 - Cancelar\b/.test(sentBody);
 /** A cliente respondeu só com o número da opção ("2", "opção 2"): é a única forma de cancelar/remarcar sem pergunta. */
 export const isOptionReply = (raw: string) => OPTION.test(plain(raw.trim()));
 
@@ -62,14 +66,14 @@ const EMOJI_NOISE = /[\u{1F3FB}-\u{1F3FF}️‍\s]/gu;
  * clara: o resultado muda o status do agendamento e responde à cliente, então dúvida, negação,
  * pedido misto ("sim, cancela o outro") ou conversa voltam null e ficam para a dona ler e decidir.
  */
-export function parseIntent(raw: string): Intent | null {
+export function parseIntent(raw: string, legacy = false): Intent | null {
   const trimmed = raw.trim();
   if (THUMBS.test(trimmed.replace(EMOJI_NOISE, ""))) return "confirm";
   const t = plain(trimmed);
   // Texto longo costuma ser conversa (pergunta, recado): melhor a dona ler do que o sistema adivinhar
   if (!t || t.split(" ").length > 12) return null;
   const option = OPTION.exec(t);
-  if (option) return BY_OPTION[option[2]];
+  if (option) return (legacy ? BY_OPTION_LEGACY : BY_OPTION)[option[2]];
   if (NEGATED_ACTION.test(t)) return null;
   // "posso cancelar?", "você cancelou meu outro horário?": pergunta sobre cancelar não é pedido
   if (trimmed.includes("?") && /\b(cancel|desmarc)\w*/.test(t) && !/\b(remarc|reagend)\w*/.test(t)) return null;
@@ -110,19 +114,6 @@ export function parseOptOut(raw: string): "stop" | "resume" | null {
 export const OPT_OUT_TEXT =
   "Pronto, você não recebe mais lembretes automáticos por aqui. Se mudar de ideia, é só responder VOLTAR.";
 export const OPT_IN_TEXT = "Pronto, os lembretes automáticos voltaram. Para parar, responda SAIR.";
-
-/**
- * Única resposta automática à resposta do lembrete. Confirmar agradece; cancelar ou remarcar não muda
- * nada sozinho: diz que recebeu o pedido e que a profissional continua a conversa.
- */
-export function ackText(intent: Intent, clientName: string, fullName = false, when?: string | null): string {
-  const first = clientCall(clientName, fullName);
-  const slot = when ? ` de ${when}` : "";
-  if (intent === "confirm") return `Oba, ${first}! Seu horário${slot} está confirmado 💜 Te espero com carinho!`;
-  if (intent === "cancel")
-    return `Tudo bem, ${first}! Recebi seu pedido para cancelar o horário${slot}. A profissional vai falar com você por aqui para finalizar 💜`;
-  return `Tudo bem, ${first}! Recebi seu pedido para remarcar o horário${slot}. A profissional vai te chamar por aqui com as opções de horário 💜`;
-}
 
 /**
  * Números possíveis de um telefone brasileiro vindo do WhatsApp: o WhatsApp às vezes manda

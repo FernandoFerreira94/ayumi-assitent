@@ -19,7 +19,7 @@ import { bookingOptions } from "@/features/appointments/options";
 import { searchClients } from "@/features/clients/core";
 import { listBookable } from "@/features/services/core";
 import { addDays, dayRange, formatBRL, todayStr } from "@/lib/dates";
-import { maskPhone } from "@/lib/phone";
+import { phoneLabel } from "@/lib/phone";
 
 /** Semanas carregadas antes e depois da semana do dia escolhido. */
 const WEEK_RADIUS = 5;
@@ -71,7 +71,7 @@ export async function DaySchedule({
     id: r.id,
     clientId: r.clientId,
     clientName: r.clientName,
-    clientPhone: maskPhone(r.clientPhone.replace(/^\+55/, "")),
+    clientPhone: phoneLabel(r.clientPhone),
     serviceId: r.serviceId,
     serviceName: r.serviceName,
     price: formatBRL(r.priceCents),
@@ -81,13 +81,17 @@ export async function DaySchedule({
       r.discountCents > 0
         ? {
             label: r.discountKind === "pct" ? `${r.discountValue}%` : formatBRL(r.discountCents),
-            from: formatBRL(r.priceCents + r.discountCents),
+            // O extra soma depois do desconto: a conta do desconto é só sobre os serviços
+            from: formatBRL(r.priceCents + r.discountCents - r.extraCents),
             off: formatBRL(r.discountCents),
+            to: formatBRL(r.priceCents - r.extraCents),
           }
         : null,
+    extra: r.extraCents > 0 ? { label: r.extraLabel, value: formatBRL(r.extraCents) } : null,
     notes: r.notes,
     payment: paymentView(r),
     session: parseSessionUse(r.session),
+    autoDone: r.status === "done" && r.autoDoneAt !== null,
   }));
   const blocks = dayBlocks.map((b) => {
     const external: ExternalSource | undefined = b.source === "google" || b.source === "icloud" ? b.source : undefined;

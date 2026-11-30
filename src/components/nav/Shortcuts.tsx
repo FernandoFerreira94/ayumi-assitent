@@ -6,8 +6,9 @@ import { useEffect } from "react";
 import { openNewAppointment } from "@/features/appointments/QuickBook";
 import { isDateStr, todayStr } from "@/lib/dates";
 import { shiftDay, shortcutFor } from "@/lib/shortcuts";
+import { openShortcutsHelp } from "./ShortcutsDialog";
 
-/** Atalhos das pranchas: N novo agendamento, / busca, ← → dia anterior/seguinte e T hoje no Painel. */
+/** Atalhos das pranchas: N novo agendamento, / busca, ← → dia anterior/seguinte e T hoje no Painel, ? lista. */
 export function Shortcuts() {
   const router = useRouter();
   const pathname = usePathname();
@@ -22,6 +23,11 @@ export function Shortcuts() {
       if (s === "novo") {
         e.preventDefault();
         openNewAppointment();
+        return;
+      }
+      if (s === "ajuda") {
+        e.preventDefault();
+        openShortcutsHelp();
         return;
       }
       if (s === "buscar") {

@@ -3,16 +3,16 @@
 **Finalidade:** previsto e recebido por período (mês), despesas lançadas pela dona e pizza de serviços/gastos. Na aba aparece como "Finanças".
 
 ## Arquivos
-- `features/finance/summary.ts` (totais a partir dos agendamentos; usa valor cheio de cada serviço em `appointment_services`), `period.ts`, `expenses.ts`, `actions.createExpense`/`deleteExpense`.
+- `features/finance/summary.ts` (totais a partir dos agendamentos; usa valor cheio de cada serviço em `appointment_services`), `period.ts`, `expenses.ts`, `recurring.ts`, `actions.createExpense`/`editExpense`/`deleteExpense`/`editRecurring`/`setRecurringStatus`.
 - UI: `ServicePie.tsx` (paleta própria validada, tema claro), `ExpenseList.tsx`, `NewExpenseSheet.tsx`. Tela: `app/(app)/financeiro`.
 - Também usa `appointments/core.forecastCents`/`receivedCents`.
 
 ## Dados
-- `expenses` (centavos, categoria, data), lê `appointments`/`appointment_services`.
+- `expenses` (centavos, categoria, data, `recurring_id`), `recurring_expenses`; lê `appointments`/`appointment_services`.
 
 ## Ligações
 - **Usa:** appointments (status e valores com desconto), services.
-- Sem uso por outros módulos.
+- **Usado por:** Meu perfil > Baixar meus dados monta o demonstrativo de gastos e lucro no `despesas.csv` (receita = concluídos; ver [perfil-ajustes.md](perfil-ajustes.md)).
 
 ## Tablet/desktop (18/11)
 - `PageShell wide`; no `lg` duas colunas. Coluna nova (só `md+`): **Últimos 6 meses** (`MonthlyBars.tsx`, recebido x gastos, um eixo, hover com saldo, clique abre o mês, tabela sr-only), **Quem mais trouxe no mês** (top 5 concluídos) e **Faltas no mês** (% sobre concluído + faltou, valor perdido). Regras puras em `insights.ts` (`monthsUpTo`, `byMonth`, `topClients`, `noShows`; testes em `tests/unit/finance-insights.test.ts`). Ganhos mostra "mês anterior" no `md+`.
@@ -23,7 +23,17 @@
 - Não muda Ganhos/Previsto: recebido continua = concluído.
 - 19/11 (carteira PR 2): "Entrou no caixa" (`wallet/core.cashInRange`, pela data do pagamento) e sinal: A pagar soma o que falta, "Adiantado e sinais" soma o que já entrou; **A receber** desconta o já pago (`paidCents`). Ver [carteira.md](carteira.md). "Como funciona" (regras do dinheiro da cliente) ao lado de "Pagamentos das clientes".
 
+## Despesas fixas (30/11)
+- Molde em `recurring_expenses` (nome, valor, categoria, `due_day` 1–31, `status` active/paused/ended, `last_month`). Gasto lançado leva `expenses.recurring_id` (selo **Fixa**). Migration 0071.
+- Regras em `finance/recurring.ts`: `launchMonth` lança **só o mês atual** (sem retroativo) com a data do vencimento (dia 31 → último dia do mês). Idempotente: o UPDATE do cursor `last_month` e o INSERT vão na mesma transação; rodar 2x (ou em paralelo) não duplica e apagar o gasto do mês não faz ele voltar.
+- Quem lança: job `recurring-expenses` do worker (00:10 BRT, todo dia) e `recurring-run.launchRecurringOnOpen` ao abrir o Financeiro no mês atual. Criar a fixa já lança o mês atual.
+- Editar a fixa vale para os próximos meses; "Mudar também em <mês>" atualiza o lançado do mês. Pausar não lança; retomar lança só o mês atual. Encerrada não volta (histórico fica).
+- UI: `RecurringCard.tsx` (caixa + Ver todas + editar/pausar/encerrar), chave "Repetir todo mês" no `NewExpenseSheet`, `EditExpenseSheet.tsx` (editar/apagar qualquer gasto; num gasto Fixa muda só aquele mês, `actions.editExpense`).
+- Lista: "Gastos do mês" = pizza sem legenda + acordeão por categoria (`ExpenseGroups.tsx`, `expenses.groupByCategory`), barra na cor da fatia, 8 por categoria + "Mostrar mais". Ícone/cor por categoria em `category-ui.ts`.
+- Testes: `tests/unit/finance-recurring.test.ts`, `tests/db/recurring-expenses.test.ts`, e2e em `financeiro.spec.ts`.
+
 ## Cuidados
 - Previsto = tudo que não foi cancelado nem faltou (`no_show`); recebido = só `done`; o resumo mostra **A receber** = previsto − recebido (`summary.pending`, 19/11), para não repetir o valor de Ganhos (`appointments/core.forecastCents`/`receivedCents`). Remarcado transfere sem duplicar. Mudança em status ou desconto mexe aqui.
 - Dinheiro sempre em centavos.
 - Testes: `tests/e2e/financeiro.spec.ts`, `tests/db/expenses.test.ts`, `tests/unit/finance.test.ts`, `pricing.test.ts`.
+- Largura no celular: todo grid de coluna única usa `grid-cols-1` (minmax(0,1fr)); sem isso um texto longo sem espaço (nota do gasto, nome do serviço) alarga a tela inteira.

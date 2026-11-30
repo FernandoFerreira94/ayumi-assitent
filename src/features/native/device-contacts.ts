@@ -2,6 +2,7 @@
 
 import { Capacitor } from "@capacitor/core";
 import { useSyncExternalStore } from "react";
+import { contactsHelpFor, type ContactsHelp } from "@/features/contacts/platform";
 import { contactName, flattenContacts, type DeviceRaw } from "./device-contacts-core";
 
 /**
@@ -51,4 +52,18 @@ const noop = () => () => {};
 /** true só no app da loja com o plugin; no servidor (e na 1ª renderização) é false, sem diferença de HTML. */
 export function useDeviceContacts(): boolean {
   return useSyncExternalStore(noop, canUseDeviceContacts, () => false);
+}
+
+function readContactsHelp(): ContactsHelp {
+  return contactsHelpFor({
+    userAgent: navigator.userAgent,
+    maxTouchPoints: navigator.maxTouchPoints ?? 0,
+    native: Capacitor.isNativePlatform(),
+    nativePlatform: Capacitor.getPlatform(),
+  });
+}
+
+/** Ajuda da folha Importar: passo a passo do .vcf (iPhone fora do app) ou "Como liberar" (app da loja no iPhone). */
+export function useContactsHelp(): ContactsHelp {
+  return useSyncExternalStore(noop, readContactsHelp, () => "none");
 }

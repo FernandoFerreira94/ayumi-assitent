@@ -4,11 +4,9 @@ import { bookingText } from "@/features/messaging/booking";
 const a = { client: "Maria Silva", service: "Gel", startsAt: new Date("2026-11-11T17:30:00Z"), priceCents: 12050 }; // 14:30 BRT, quarta
 const eve = new Date("2026-11-10T15:00:00Z");
 
-describe("mensagem de agendamento confirmado", () => {
-  it("diz que deu certo, o dia e o horário, sem valor no texto padrão", () => {
-    expect(bookingText(a, eve)).toBe(
-      "Oi! Seu agendamento de Gel está confirmado 💜\n📅 amanhã, dia 11/11\n🕒 14:30\n\nTe esperamos com carinho!",
-    );
+describe("mensagem ao agendar", () => {
+  it("diz agendado (não confirmado: quem confirma é a cliente), o dia e o horário, sem valor", () => {
+    expect(bookingText(a, eve)).toBe("Oi! Seu horário de Gel está agendado 💜\n📅 amanhã, dia 11/11\n🕒 14:30");
     expect(bookingText(a, eve)).not.toMatch(/R\$/);
   });
   it("o valor entra só quando a dona põe {valor} no texto", () => {
@@ -33,7 +31,7 @@ describe("mensagem de agendamento confirmado", () => {
   it("texto padrão já traz o endereço e o mapa quando o estúdio tem endereço", () => {
     const address = "Rua A, 430 - Centro, São José dos Campos - SP, 12245-000";
     expect(bookingText(a, eve, { address })).toBe(
-      `Oi! Seu agendamento de Gel está confirmado 💜\n📅 amanhã, dia 11/11\n🕒 14:30\n📍 ${address}\n🗺️ https://www.google.com/maps/search/?api=1&query=${encodeURIComponent(address)}\n\nTe esperamos com carinho!`,
+      `Oi! Seu horário de Gel está agendado 💜\n📅 amanhã, dia 11/11\n🕒 14:30\n📍 ${address}\n🗺️ https://www.google.com/maps/search/?api=1&query=${encodeURIComponent(address)}`,
     );
   });
   it("sem endereço cadastrado, a linha do {endereco}/{mapa} some inteira", () => {
@@ -43,16 +41,49 @@ describe("mensagem de agendamento confirmado", () => {
       "Fica em , perto do mercado",
     );
   });
-  it("sinal pedido vai com valor e Pix, mesmo com texto editado, antes do link do convite", () => {
-    const t = bookingText({ ...a, deposit: { cents: 3000, pixKey: "salao@pix.com" }, calendarUrl: "https://x/c" }, eve, {
+  it("sinal pedido vai com valor e Pix no fim, mesmo com texto editado", () => {
+    const t = bookingText({ ...a, deposit: { cents: 3000, pixKey: "salao@pix.com" } }, eve, {
       template: "Oi, {nome}!",
     });
-    expect(t).toMatch(/^Oi, Maria!\n\nPara garantir o seu horário, o sinal é de R\$\s30,00\.\nPix: salao@pix\.com\n/);
-    expect(t.indexOf("Pix:")).toBeLessThan(t.indexOf("📲"));
+    expect(t).toMatch(/^Oi, Maria!\n\nPara confirmar, falta só o sinal de R\$\s30,00\.\nPix: salao@pix\.com\n/);
+    expect(t).toMatch(/comprovante por aqui 😊$/);
   });
   it("sem chave Pix, pede o sinal sem a linha do Pix", () => {
     const t = bookingText({ ...a, deposit: { cents: 3000, pixKey: null } }, eve);
-    expect(t).toContain("o sinal é de");
+    expect(t).toContain("falta só o sinal de");
     expect(t).not.toContain("Pix:");
+    expect(t).not.toContain("comprovante");
+    expect(t).toMatch(/Já te passo por aqui como fazer o pagamento 😊$/);
+  });
+  it("com sinal pendente, o texto padrão diz Reservei e não diz agendado nem confirmado", () => {
+    const t = bookingText({ ...a, deposit: { cents: 3000, pixKey: "x" } }, eve);
+    expect(t.startsWith("Oi! Reservei seu horário de Gel 💜")).toBe(true);
+    expect(t).not.toMatch(/agendado|confirmado|Te espero/);
+    expect(t).toMatch(/Pode me mandar o comprovante por aqui/);
+  });
+  it("pago ao agendar ganha a linha do recibo; sem sinal pendente", () => {
+    expect(bookingText({ ...a, paid: { cents: 3000, full: false } }, eve)).toMatch(
+      /✅ Sinal de R\$\s30,00 recebido\.$/,
+    );
+    expect(bookingText({ ...a, paid: { cents: 12050, full: true } }, eve)).toMatch(/✅ Pagamento recebido\.$/);
+  });
+});
+
+describe("sinal nos avisos e sinal recebido", () => {
+  const start = a.startsAt;
+  it("1º e 2º aviso com sinal pendente só lembram o horário: sem cobrar o sinal e sem 1/2/3", async () => {
+    const { reminderText, secondReminderText } = await import("@/features/reminders/text");
+    const dep = { ...a, deposit: { cents: 3000, pixKey: "salao@pix.com" } };
+    for (const t of [reminderText(dep, eve), secondReminderText(dep, eve)]) {
+      expect(t).not.toMatch(/sinal|Pix/i);
+      expect(t).not.toContain("Responda com o número");
+      expect(t).not.toContain("Pode me confirmar");
+    }
+  });
+  it("sinal recebido confirma com o valor e o horário", async () => {
+    const { depositReceivedText } = await import("@/features/reminders/text");
+    expect(depositReceivedText({ ...a, startsAt: start, receivedCents: 3000 }, eve)).toMatch(
+      /^Recebi seu sinal de R\$\s30,00 💜\nSeu horário de Gel amanhã às 14:30 está confirmado\.$/,
+    );
   });
 });

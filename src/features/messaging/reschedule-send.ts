@@ -2,13 +2,14 @@ import { and, eq, isNotNull, lte, sql } from "drizzle-orm";
 import type { Tx } from "@/db/client";
 import { appointments, clients, services, tenants } from "@/db/schema";
 import { SCHEDULE_RESET, serviceLabel } from "@/features/appointments/core";
-import { inviteUrl } from "@/features/calendar-feed/invite-token";
 import { OPTIONS, rescheduleText } from "@/features/reminders/text";
 import { DEFAULT_REMINDER_HOURS } from "@/features/reminders/core";
 import { log, errCode } from "@/lib/log";
 import { MessagingOfflineError, MessagingRejectedError, sendFailReason, type MessagingPort } from "./port";
 import { recordMessage } from "./store";
+import { paidCentsSql } from "@/features/wallet/core";
 import type { RescheduleNoticeResult } from "./reschedule-result";
+import { mapLinkUrl } from "@/features/salon/map-link";
 
 /** Falha temporária (rede, 5xx): o aviso volta para a fila e o worker tenta de novo depois deste tempo. */
 export const RETRY_MS = 5 * 60_000;
@@ -52,6 +53,7 @@ export async function sendRescheduleNotice(
         notifiedStartsAt: appointments.notifiedStartsAt,
         status: appointments.status,
         priceCents: appointments.priceCents,
+        paidCents: paidCentsSql,
       })
       .from(appointments)
       .innerJoin(clients, eq(clients.id, appointments.clientId))
@@ -81,13 +83,16 @@ export async function sendRescheduleNotice(
       if (!t?.on) return "off";
       // Cliente respondeu SAIR: nada automático
       if (a.optedOut) return "opted_out";
+      // Cliente sem telefone (ex.: marca pelo Instagram): não tem para onde mandar
+      if (!a.phone) return "no_phone";
       // Estúdio sem WhatsApp do próprio número: não envia
       if (!port) return "no_whatsapp";
-      const body = rescheduleText({ ...a, calendarUrl: inviteUrl(tenantId, appointmentId) }, now, {
+      const body = rescheduleText(a, now, {
         template: t.template,
         name: t.name,
         fullName: t.fullName,
         address: t.address,
+        mapUrl: mapLinkUrl(tenantId),
       });
       // Horário novo já dentro da janela do 1º aviso: este aviso vale como o 1º (pede a confirmação com 1/2/3),
       // senão o worker mandaria o lembrete logo em seguida

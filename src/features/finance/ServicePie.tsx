@@ -13,6 +13,10 @@ const PALETTES = {
 } as const;
 const OTHER = "#898781";
 
+/** Cor da fatia `i` (a mesma do gráfico), para quem desenha a lista fora dele. */
+export const sliceColor = (palette: keyof typeof PALETTES, s: Slice, i: number) =>
+  s.name === "Outros" ? OTHER : (PALETTES[palette][i] ?? OTHER);
+
 const R = 80;
 const r = 54;
 const pct = (part: number, total: number) => `${Math.round((part / total) * 100)}%`;
@@ -35,23 +39,25 @@ export function ServicePie({
   total,
   label,
   palette = "income",
+  legend = true,
 }: {
   slices: Slice[];
   total: number;
   label: string;
   palette?: keyof typeof PALETTES;
+  /** false quando a lista com os valores vem logo abaixo (ex.: acordeão dos gastos) */
+  legend?: boolean;
 }) {
   const [sel, setSel] = useState<number | null>(null);
   const pick = (i: number) => setSel((s) => (s === i ? null : i));
-  const slots = PALETTES[palette];
-  const colorOf = (s: Slice, i: number) => (s.name === "Outros" ? OTHER : (slots[i] ?? OTHER));
+  const colorOf = (s: Slice, i: number) => sliceColor(palette, s, i);
   // Ângulo final de cada fatia = soma acumulada das fatias até ela
   const ends = slices.map((_, i) => (slices.slice(0, i + 1).reduce((t, x) => t + x.cents, 0) / total) * Math.PI * 2);
   const arcs = ends.map((a1, i) => ({ a0: i ? ends[i - 1] : 0, a1 }));
   const focus = sel === null ? null : slices[sel];
 
   return (
-    <div className="grid gap-4">
+    <div className="grid grid-cols-1 gap-4">
       {slices.length >= 1 ? (
         <svg viewBox="0 0 200 200" className="mx-auto w-52" role="img" aria-label={`Divisão de ${label}`}>
           {slices.map((s, i) => (
@@ -76,23 +82,29 @@ export function ServicePie({
           </text>
         </svg>
       ) : null}
-      <ul className="grid gap-1">
-        {slices.map((s, i) => (
-          <li key={s.name}>
-            <button
-              type="button"
-              onClick={() => pick(i)}
-              aria-pressed={sel === i}
-              className={`flex min-h-11 w-full items-center gap-3 rounded-full px-3 text-left ${sel === i ? "bg-soft" : ""}`}
-            >
-              <span aria-hidden="true" className="size-3 shrink-0 rounded-full" style={{ background: colorOf(s, i) }} />
-              <span className="flex-1 truncate font-bold">{s.name}</span>
-              <span className="text-sm font-bold tabular-nums">{formatBRL(s.cents)}</span>
-              <span className="w-10 text-right text-xs font-bold tabular-nums text-muted">{pct(s.cents, total)}</span>
-            </button>
-          </li>
-        ))}
-      </ul>
+      {legend ? (
+        <ul className="grid grid-cols-1 gap-1">
+          {slices.map((s, i) => (
+            <li key={s.name}>
+              <button
+                type="button"
+                onClick={() => pick(i)}
+                aria-pressed={sel === i}
+                className={`flex min-h-11 w-full items-center gap-3 rounded-full px-3 text-left ${sel === i ? "bg-soft" : ""}`}
+              >
+                <span
+                  aria-hidden="true"
+                  className="size-3 shrink-0 rounded-full"
+                  style={{ background: colorOf(s, i) }}
+                />
+                <span className="min-w-0 flex-1 truncate font-bold">{s.name}</span>
+                <span className="text-sm font-bold tabular-nums">{formatBRL(s.cents)}</span>
+                <span className="w-10 text-right text-xs font-bold tabular-nums text-muted">{pct(s.cents, total)}</span>
+              </button>
+            </li>
+          ))}
+        </ul>
+      ) : null}
     </div>
   );
 }

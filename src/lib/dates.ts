@@ -1,4 +1,6 @@
 // Brasil não tem horário de verão desde 2019: o estúdio usa UTC-3 fixo (America/Sao_Paulo).
+import { firstName } from "@/lib/names";
+
 const OFFSET = "-03:00";
 const TZ = "America/Sao_Paulo";
 
@@ -45,7 +47,7 @@ export function greeting(now: Date, name?: string | null): string {
   const hour =
     Number(new Intl.DateTimeFormat("en-US", { timeZone: TZ, hour: "numeric", hour12: false }).format(now)) % 24;
   const base = hour >= 5 && hour < 12 ? "Bom dia" : hour >= 12 && hour < 18 ? "Boa tarde" : "Boa noite";
-  const first = name?.trim().split(/\s+/)[0];
+  const first = firstName(name);
   return first ? `${base}, ${first}` : base;
 }
 
