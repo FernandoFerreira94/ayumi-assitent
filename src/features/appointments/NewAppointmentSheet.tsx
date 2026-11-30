@@ -15,6 +15,7 @@ import { whatsappStatus } from "@/features/whatsapp/actions";
 import { DEFAULT_POLICY } from "@/features/wallet/rules";
 import { BookingOverlay, type Booking, type Step } from "./BookingOverlay";
 import { BookingSteps } from "./BookingSteps";
+import { NewClientSheet } from "@/features/clients/NewClientSheet";
 import type { ServiceOption } from "./options";
 import { warnSync } from "./sync-warning";
 import { createAppointment, loadBookingOptions } from "./actions";
@@ -51,12 +52,12 @@ function flash(id: string) {
 
 export function NewAppointmentSheet({
   date,
-  clients,
+  clients: clientsProp,
   services: servicesProp,
   openKey,
   time,
   timeTapped = true,
-  clientId,
+  clientId: clientIdProp,
   serviceIds,
   fromBlockId,
   week,
@@ -101,6 +102,10 @@ export function NewAppointmentSheet({
   const [creating, setCreating] = useState(false);
   const [serviceKey, setServiceKey] = useState(0);
   const [reloading, setReloading] = useState(false);
+  /** "Nova cliente" aberta por cima do agendar; ao salvar, a lista é recarregada e a cliente já vem escolhida. */
+  const [newClient, setNewClient] = useState(false);
+  const [freshClients, setFreshClients] = useState<PickerOption[] | null>(null);
+  const [pickedClient, setPickedClient] = useState<string | null>(null);
   const [prevKey, setPrevKey] = useState(openKey);
   if (openKey !== prevKey) {
     setPrevKey(openKey);
@@ -108,12 +113,28 @@ export function NewAppointmentSheet({
     setBooking(null);
     setFresh(null);
     setCreating(false);
+    setNewClient(false);
+    setFreshClients(null);
+    setPickedClient(null);
   }
   const services = fresh && fresh.length > 0 ? fresh : servicesProp;
+  const clients = freshClients ?? clientsProp;
+  const clientId = pickedClient ?? clientIdProp;
   const loading = clients === null || services === null;
   const missing = !loading && (clients.length === 0 || services.length === 0);
   const noServices = !loading && services.length === 0;
   const noClients = !loading && clients.length === 0;
+
+  /** Cliente cadastrada aqui: busca a lista de novo e já deixa a cliente escolhida (pula o "Para quem?"). */
+  async function clientCreated(id: string) {
+    const res = await loadBookingOptions();
+    if (!res.ok) {
+      notify.error(res.code, () => void clientCreated(id));
+      return;
+    }
+    setFreshClients(res.data.clients);
+    setPickedClient(id);
+  }
 
   /** Serviço criado aqui: busca a lista de novo e, se já dá para agendar, a folha vira o agendar. */
   async function reloadServices() {
@@ -127,7 +148,7 @@ export function NewAppointmentSheet({
     setFresh(res.data.services);
     setCreating(false);
     if (res.data.services.length === 0)
-      notify.info("Serviço fora do agendar", "Ligue \"Disponível para agendar\" no serviço para escolher aqui.");
+      notify.info("Serviço fora do agendar", 'Ligue "Disponível para agendar" no serviço para escolher aqui.');
   }
   // O botão Agendar fica fora do <form> (no rodapé fixo) e aponta para ele pelo id
   const formDomId = useId();
@@ -343,6 +364,16 @@ export function NewAppointmentSheet({
                       ? "Para agendar, cadastre ao menos um serviço."
                       : "Cadastre ao menos uma cliente (em Clientes)."}
                 </p>
+                {noClients ? (
+                  <button
+                    type="button"
+                    onClick={() => setNewClient(true)}
+                    className="btn-tint mt-5 inline-flex min-h-12 w-full items-center justify-center gap-2 rounded-full px-6 text-base font-bold"
+                  >
+                    <Icon name="plus" size={18} />
+                    Nova cliente
+                  </button>
+                ) : null}
                 {noServices ? (
                   <button
                     type="button"
@@ -370,6 +401,7 @@ export function NewAppointmentSheet({
                 clientId={clientId}
                 serviceIds={serviceIds}
                 fromBlockId={fromBlockId}
+                onNewClient={() => setNewClient(true)}
                 week={week}
                 depositPct={depositPct ?? DEFAULT_POLICY.depositPct}
                 working={working}
@@ -378,6 +410,16 @@ export function NewAppointmentSheet({
               />
             )}
           </div>
+          {/* Cadastro de cliente por cima do agendar: ao salvar, a cliente já vem escolhida */}
+          {!loading ? (
+            <NewClientSheet
+              nested
+              trigger={false}
+              open={newClient}
+              onOpenChange={setNewClient}
+              onCreated={(id) => void clientCreated(id)}
+            />
+          ) : null}
           {booking ? (
             <BookingOverlay
               booking={booking}

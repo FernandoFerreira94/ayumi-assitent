@@ -13,11 +13,35 @@ import { InstagramField, PhoneField } from "./ContactFields";
 
 const input = "min-h-13 w-full rounded-2xl border px-4 text-base font-semibold";
 
-/** "Nova cliente" numa folha; `label` troca o texto do botão (ex.: "Cadastrar cliente" no estado vazio de Planos). */
-export function NewClientSheet({ label = "Nova cliente" }: { label?: string } = {}) {
+/**
+ * "Nova cliente" numa folha; `label` troca o texto do botão (ex.: "Cadastrar cliente" no estado vazio de Planos).
+ * Dentro de outra folha (ex.: o agendar) vem controlada de fora: `open`/`onOpenChange`, `nested`, sem botão
+ * (`trigger={false}`), e `onCreated` recebe o id da cliente recém-cadastrada.
+ */
+export function NewClientSheet({
+  label = "Nova cliente",
+  open: controlledOpen,
+  onOpenChange,
+  nested = false,
+  trigger = true,
+  onCreated,
+}: {
+  label?: string;
+  open?: boolean;
+  onOpenChange?: (open: boolean) => void;
+  nested?: boolean;
+  trigger?: boolean;
+  onCreated?: (id: string) => void;
+} = {}) {
   const side = useSheetSide();
   const device = useDeviceContacts();
-  const [open, setOpen] = useState(false);
+  const [ownOpen, setOwnOpen] = useState(false);
+  const open = controlledOpen ?? ownOpen;
+  const setOpen = (v: boolean) => {
+    if (controlledOpen === undefined) setOwnOpen(v);
+    onOpenChange?.(v);
+  };
+  const Root = nested ? Drawer.NestedRoot : Drawer.Root;
   const [name, setName] = useState("");
   const [phone, setPhone] = useState("");
   /** Muda a cada cadastro salvo: limpa os campos não controlados (Instagram) */
@@ -44,6 +68,7 @@ export function NewClientSheet({ label = "Nova cliente" }: { label?: string } = 
       setName("");
       setPhone("");
       setFormKey((k) => k + 1);
+      onCreated?.(res.data.id);
     } else if (res.code !== "VALIDATION" && res.code !== "PHONE_EXISTS") {
       notify.error(res.code);
     }
@@ -53,22 +78,24 @@ export function NewClientSheet({ label = "Nova cliente" }: { label?: string } = 
   const err = state && !state.ok ? state : null;
 
   return (
-    <Drawer.Root direction={side} repositionInputs={false} open={open} onOpenChange={setOpen}>
-      <Drawer.Trigger className="btn-tint flex min-h-12 items-center justify-center gap-2 rounded-full px-4 text-sm font-bold">
-        <svg
-          viewBox="0 0 24 24"
-          className="size-5"
-          fill="none"
-          stroke="currentColor"
-          strokeWidth="2.1"
-          strokeLinecap="round"
-          aria-hidden="true"
-        >
-          <circle cx="10" cy="8" r="4" />
-          <path d="M3 20c1.3-3.6 3.9-5.5 7-5.5 1.3 0 2.5.3 3.5.9M18 14v6M15 17h6" />
-        </svg>
-        {label}
-      </Drawer.Trigger>
+    <Root direction={side} repositionInputs={false} open={open} onOpenChange={setOpen}>
+      {trigger ? (
+        <Drawer.Trigger className="btn-tint flex min-h-12 items-center justify-center gap-2 rounded-full px-4 text-sm font-bold">
+          <svg
+            viewBox="0 0 24 24"
+            className="size-5"
+            fill="none"
+            stroke="currentColor"
+            strokeWidth="2.1"
+            strokeLinecap="round"
+            aria-hidden="true"
+          >
+            <circle cx="10" cy="8" r="4" />
+            <path d="M3 20c1.3-3.6 3.9-5.5 7-5.5 1.3 0 2.5.3 3.5.9M18 14v6M15 17h6" />
+          </svg>
+          {label}
+        </Drawer.Trigger>
+      ) : null}
       <Drawer.Portal>
         <Drawer.Overlay className="fixed inset-0 z-40 bg-black/25" />
         <Drawer.Content
@@ -117,6 +144,6 @@ export function NewClientSheet({ label = "Nova cliente" }: { label?: string } = 
           </form>
         </Drawer.Content>
       </Drawer.Portal>
-    </Drawer.Root>
+    </Root>
   );
 }
