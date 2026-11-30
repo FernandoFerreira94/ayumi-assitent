@@ -23,7 +23,7 @@ import { isDuration } from "./duration";
 import { canMarkNoShow } from "./no-show";
 import type { PaymentInput } from "./payment";
 import { applyDiscount, type Discount } from "./pricing";
-import { canEditDetails, moneyLock, priceAfterEdit, servicesSubtotal } from "./edit-details";
+import { canEditDetails, identityLock, moneyLock, priceAfterEdit, sameServices, servicesSubtotal } from "./edit-details";
 import type { Status } from "./schema";
 
 /** Nome dos serviços do atendimento ("Escova + Hidratação"); sem a lista nova, o serviço principal. */
@@ -629,6 +629,9 @@ export async function loadDetails(tx: Tx, id: string) {
       status: appointments.status,
       startsAt: appointments.startsAt,
       endsAt: appointments.endsAt,
+      clientId: appointments.clientId,
+      clientName: clients.name,
+      serviceId: appointments.serviceId,
       priceCents: appointments.priceCents,
       discountKind: appointments.discountKind,
       discountValue: appointments.discountValue,
@@ -638,6 +641,7 @@ export async function loadDetails(tx: Tx, id: string) {
       notes: appointments.notes,
       paidAt: appointments.paidAt,
       paidCents: paidCentsSql,
+      ledgerRows: sql<number>`(select count(*) from client_ledger l where l.appointment_id = ${appointments.id})`.mapWith(Number),
       packaged: sql<boolean>`${appointments.clientPackageId} is not null`,
       promotionId: appointments.promotionId,
       catalogMin: sql<number | null>`(select sum(x.duration_min) from appointment_services x where x.appointment_id = ${appointments.id})`.mapWith(
@@ -645,9 +649,34 @@ export async function loadDetails(tx: Tx, id: string) {
       ),
     })
     .from(appointments)
+    .innerJoin(clients, eq(clients.id, appointments.clientId))
     .where(eq(appointments.id, id));
   if (!a) return null;
+  const parts = await tx
+    .select({
+      id: appointmentServices.serviceId,
+      name: services.name,
+      priceCents: appointmentServices.priceCents,
+      durationMin: appointmentServices.durationMin,
+    })
+    .from(appointmentServices)
+    .innerJoin(services, eq(services.id, appointmentServices.serviceId))
+    .where(eq(appointmentServices.appointmentId, id))
+    .orderBy(asc(appointmentServices.position));
+  // Agendamentos antigos não têm a lista: vale o serviço principal
+  const current = parts.length
+    ? parts
+    : await tx
+        .select({ id: services.id, name: services.name, priceCents: services.priceCents, durationMin: services.durationMin })
+        .from(services)
+        .where(eq(services.id, a.serviceId));
   return {
+    clientId: a.clientId,
+    clientName: a.clientName,
+    currentServices: current,
+    /** Cliente ou serviço travados (pacote; pagamento no extrato) */
+    clientLocked: a.packaged || a.ledgerRows > 0 || a.paidAt !== null,
+    servicesLocked: a.packaged,
     status: a.status as Status,
     durationMin: Math.round((a.endsAt.getTime() - a.startsAt.getTime()) / 60_000),
     catalogMin: a.catalogMin,
@@ -671,6 +700,10 @@ export type DetailsInput = {
   discount: Discount | null;
   extra: { cents: number; label: string | null } | null;
   notes: string | null;
+  /** Outra cliente (sem pagamento no extrato e fora de pacote). Sem = a mesma. */
+  clientId?: string;
+  /** Outros serviços, na ordem (1 a 5); trazem preço e duração atuais do catálogo. Sem = os mesmos. */
+  serviceIds?: string[];
 };
 
 /**
@@ -683,13 +716,15 @@ export async function editDetails(
   tenantId: string,
   id: string,
   input: DetailsInput,
-): Promise<ActionResult<{ endsMoved: boolean; priceCents: number }>> {
+): Promise<ActionResult<{ endsMoved: boolean; priceCents: number; clientChanged: boolean; servicesChanged: boolean }>> {
   const [a] = await tx
     .select({
       status: appointments.status,
       startsAt: appointments.startsAt,
       endsAt: appointments.endsAt,
       bufferMin: appointments.bufferMin,
+      clientId: appointments.clientId,
+      serviceId: appointments.serviceId,
       priceCents: appointments.priceCents,
       discountKind: appointments.discountKind,
       discountValue: appointments.discountValue,
@@ -697,6 +732,8 @@ export async function editDetails(
       extraCents: appointments.extraCents,
       paidAt: appointments.paidAt,
       paidCents: paidCentsSql,
+      // id da linha como parâmetro: sem join, o drizzle escreveria "id" solto (e valeria o do extrato)
+      ledgerRows: sql<number>`(select count(*) from client_ledger l where l.appointment_id = ${id})`.mapWith(Number),
       packaged: sql<boolean>`${appointments.clientPackageId} is not null`,
       depositRequestedCents: appointments.depositRequestedCents,
     })
@@ -707,12 +744,44 @@ export async function editDetails(
   if (!isDuration(input.durationMin)) return fail("VALIDATION", "durationMin");
   const extraCents = input.extra && input.extra.cents > 0 ? input.extra.cents : 0;
   if (extraCents >= 10_000_000) return fail("VALIDATION", "extraValue");
+
+  // Cliente: outra cliente do estúdio (a RLS já esconde as de outros estúdios)
+  const clientChanged = !!input.clientId && input.clientId !== a.clientId;
+  if (clientChanged) {
+    const [cli] = await tx.select({ id: clients.id }).from(clients).where(eq(clients.id, input.clientId!));
+    if (!cli) return fail("VALIDATION", "clientId");
+  }
+  // Serviços: só conta como troca se a lista mudou (na ordem)
+  const savedIds = (
+    await tx
+      .select({ id: appointmentServices.serviceId })
+      .from(appointmentServices)
+      .where(eq(appointmentServices.appointmentId, id))
+      .orderBy(asc(appointmentServices.position))
+  ).map((r) => r.id);
+  const currentIds = savedIds.length ? savedIds : [a.serviceId];
+  const wantIds = input.serviceIds?.length ? [...new Set(input.serviceIds)] : currentIds;
+  if (wantIds.length > 5) return fail("VALIDATION", "serviceIds");
+  const servicesChanged = !sameServices(wantIds, currentIds);
+  const idLock = identityLock({
+    packaged: a.packaged,
+    ledgerRows: a.ledgerRows,
+    paidAt: a.paidAt,
+    changesClient: clientChanged,
+    changesServices: servicesChanged,
+  });
+  if (idLock) return fail(idLock, clientChanged ? "clientId" : "serviceIds");
+  const list = servicesChanged ? await bookableServices(tx, wantIds) : null;
+  if (servicesChanged && !list) return fail("VALIDATION", "serviceIds");
+
   // Com pacote o desconto fica como está (a sessão já mexeu no valor)
   const sameDiscount =
     a.packaged ||
     ((input.discount?.kind ?? null) === a.discountKind && (input.discount?.value ?? null) === a.discountValue);
   const discount = a.packaged ? null : input.discount;
-  const next = priceAfterEdit(a, { discount, extraCents }, a.packaged);
+  // Serviços novos: o subtotal vem do catálogo de agora e o desconto é refeito sobre ele
+  const subtotal = list ? list.reduce((c, x) => c + x.priceCents, 0) : null;
+  const next = priceAfterEdit(a, { discount, extraCents }, a.packaged, subtotal);
   const lock = moneyLock({
     status: a.status,
     oldPriceCents: a.priceCents,
@@ -723,14 +792,15 @@ export async function editDetails(
   if (lock) return fail(lock, "price");
   const endsAt = new Date(a.startsAt.getTime() + input.durationMin * 60_000);
   const endsMoved = endsAt.getTime() !== a.endsAt.getTime();
-  if (endsMoved) {
+  const bufferMin = list ? Math.max(...list.map((x) => x.bufferMin)) : a.bufferMin;
+  if (endsMoved || bufferMin !== a.bufferMin) {
     await lockTenant(tx, tenantId);
-    if (await overlapsBlock(tx, a.startsAt, new Date(endsAt.getTime() + a.bufferMin * 60_000)))
+    if (await overlapsBlock(tx, a.startsAt, new Date(endsAt.getTime() + bufferMin * 60_000)))
       return fail("SLOT_TAKEN", "durationMin");
   }
   try {
-    await tx.transaction((sp) =>
-      sp
+    await tx.transaction(async (sp) => {
+      await sp
         .update(appointments)
         .set({
           endsAt,
@@ -738,21 +808,33 @@ export async function editDetails(
           extraCents,
           extraLabel: extraCents ? input.extra?.label?.trim().slice(0, 60) || null : null,
           notes: input.notes?.trim().slice(0, 300) || null,
-          ...(sameDiscount
+          ...(list ? { serviceId: list[0]!.id, bufferMin } : {}),
+          // Desconto mexido à mão, ou serviços novos: a vaga da promoção volta
+          ...(sameDiscount && !list
             ? {}
             : {
                 discountKind: discount?.kind ?? null,
                 discountValue: discount?.value ?? null,
                 discountCents: next.discountCents,
-                // desconto mexido à mão: a vaga da promoção volta
                 promotionId: null,
               }),
+          // Outra cliente: ela ainda não recebeu nada. O lembrete sai no horário normal (nada é enviado agora)
+          // e o aviso de remarcação pendente da cliente antiga não vale mais.
+          ...(clientChanged
+            ? {
+                clientId: input.clientId!,
+                ...(a.status === "done" ? {} : SCHEDULE_RESET),
+                rescheduleNoticeAt: null,
+                notifiedStartsAt: a.startsAt,
+              }
+            : {}),
           // Sinal pedido nunca é o total: se o total caiu até ele, vira "a pagar"
           ...(a.depositRequestedCents && a.depositRequestedCents >= next.priceCents ? { depositRequestedCents: null } : {}),
         })
-        .where(eq(appointments.id, id)),
-    );
-    return ok({ endsMoved, priceCents: next.priceCents });
+        .where(eq(appointments.id, id));
+      if (list) await writeServices(sp, tenantId, id, list);
+    });
+    return ok({ endsMoved, priceCents: next.priceCents, clientChanged, servicesChanged });
   } catch (e) {
     if (pgCode(e) === "23P01") return fail("SLOT_TAKEN", "durationMin");
     throw e;

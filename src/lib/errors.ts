@@ -44,6 +44,8 @@ export const ERROR_MESSAGES = {
   PRICE_LOCKED_DONE: "Atendimento concluído: o valor já entrou no caixa. Dá para mudar só a observação e a duração.",
   PRICE_LOCKED_PAID: "Está marcado como pago. Para mudar o valor, desmarque o pagamento no selo verde antes.",
   PRICE_BELOW_PAID: "O valor novo fica abaixo do que ela já pagou. Ajuste o valor ou devolva a diferença antes.",
+  PACKAGE_LOCKED: "Agendado pelo pacote: a cliente e o serviço ficam como estão.",
+  CLIENT_LOCKED_PAID: "Esse agendamento já tem pagamento registrado. Desfaça o pagamento antes de trocar a cliente.",
   NETWORK: "Sem conexão. Verifique a internet e tente de novo.",
   UNKNOWN: "Algo deu errado do nosso lado. Tente de novo em instantes.",
 } as const;

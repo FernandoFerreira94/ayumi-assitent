@@ -126,6 +126,42 @@ test("Editar muda valor adicional, desconto e observação sem mandar mensagem",
   await expect(page.getByText("Ana não recebe mensagem por isso.")).toBeVisible();
 
   // O cartão aberto já mostra o que mudou (a agenda revalida)
-  await expect(page.getByText("Cliente antiga")).toBeVisible();
+  await expect(page.getByText("Cliente antiga").first()).toBeVisible();
   await expect(page.getByText("+ R$ 20,00")).toBeVisible();
+});
+
+test("Editar troca a cliente e o serviço do agendamento", async ({ page }) => {
+  await prepara(page);
+  // Segunda cliente e segundo serviço
+  await page.goto("/clientes");
+  await page.getByRole("button", { name: "Nova cliente" }).click();
+  await page.getByLabel("Nome").fill("Bia Souza");
+  await page.getByLabel("WhatsApp").fill("11987651111");
+  await page.getByRole("button", { name: "Salvar" }).click();
+  await expect(page.getByText("Cliente cadastrada")).toBeVisible();
+  await page.goto("/servicos");
+  await page.getByRole("button", { name: "Criar serviço" }).click();
+  await page.getByRole("dialog").getByRole("textbox", { name: "Nome", exact: true }).fill("Hidratação");
+  await page.getByRole("dialog").getByRole("textbox", { name: /Preço/ }).fill("40,00");
+  await page.getByRole("dialog").getByRole("button", { name: "Criar serviço" }).click();
+  await expect(page.getByText("Serviço criado")).toBeVisible();
+
+  const dia = addDays(todayStr(), 5);
+  await agenda(page, dia, "10:00");
+  await page.getByRole("button", { name: /Ana Lima, Escova, 10:00/ }).click();
+  await page.getByRole("button", { name: "Editar", exact: true }).click();
+  const folha = page.getByRole("dialog", { name: "Editar Ana" });
+
+  await folha.getByRole("button", { name: "Cliente", exact: true }).click();
+  await page.getByRole("button", { name: /Bia Souza/ }).click();
+  await folha.getByRole("button", { name: /Adicionar serviço/ }).click();
+  await folha.getByRole("button", { name: "Serviço 2" }).click();
+  await page.getByRole("button", { name: /Hidratação/ }).click();
+  // R$ 80 + R$ 40 = R$ 120; 1h + 1h
+  await expect(folha.getByText("R$ 120,00")).toBeVisible();
+  await expect(folha.getByText("10:00 às 12:00")).toBeVisible();
+  await folha.getByRole("button", { name: "Salvar" }).click();
+  await expect(page.getByText("Agendamento atualizado")).toBeVisible();
+  await expect(page.getByText("Bia Souza").first()).toBeVisible();
+  await expect(page.getByText("Escova + Hidratação").first()).toBeVisible();
 });

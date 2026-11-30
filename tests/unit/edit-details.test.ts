@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { canEditDetails, moneyLock, priceAfterEdit, servicesSubtotal } from "@/features/appointments/edit-details";
+import { canEditDetails, identityLock, moneyLock, priceAfterEdit, sameServices, servicesSubtotal } from "@/features/appointments/edit-details";
 
 // O print do usuário: serviço R$ 60, 15% de desconto (R$ 9), + R$ 50 de adicional = R$ 101
 const cur = { priceCents: 10100, discountCents: 900, extraCents: 5000 };
@@ -41,5 +41,29 @@ describe("Editar agendamento: travas do caixa", () => {
     expect(canEditDetails("cancelled")).toBe(false);
     expect(canEditDetails("no_show")).toBe(false);
     expect(canEditDetails("done")).toBe(true);
+  });
+});
+
+describe("Editar agendamento: cliente e serviços", () => {
+  it("serviços novos refazem o desconto sobre o subtotal novo e mantêm o adicional", () => {
+    // 15% de R$ 120 = R$ 18; 120 − 18 + 50 = 152
+    expect(priceAfterEdit(cur, { discount: { kind: "pct", value: 15 }, extraCents: 5000 }, false, 12000)).toEqual({
+      discountCents: 1800,
+      priceCents: 15200,
+    });
+  });
+  it("pacote trava cliente e serviço; pagamento no extrato trava só a cliente", () => {
+    const base = { packaged: false, ledgerRows: 0, paidAt: null, changesClient: false, changesServices: false };
+    expect(identityLock({ ...base, packaged: true, changesClient: true })).toBe("PACKAGE_LOCKED");
+    expect(identityLock({ ...base, packaged: true, changesServices: true })).toBe("PACKAGE_LOCKED");
+    expect(identityLock({ ...base, ledgerRows: 2, changesClient: true })).toBe("CLIENT_LOCKED_PAID");
+    expect(identityLock({ ...base, paidAt: new Date(), changesClient: true })).toBe("CLIENT_LOCKED_PAID");
+    expect(identityLock({ ...base, ledgerRows: 2, changesServices: true })).toBeNull();
+    expect(identityLock({ ...base, packaged: true, ledgerRows: 2 })).toBeNull();
+  });
+  it("compara a lista de serviços na ordem", () => {
+    expect(sameServices(["a", "b"], ["a", "b"])).toBe(true);
+    expect(sameServices(["a", "b"], ["b", "a"])).toBe(false);
+    expect(sameServices(["a"], ["a", "b"])).toBe(false);
   });
 });

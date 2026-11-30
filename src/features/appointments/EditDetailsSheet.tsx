@@ -5,12 +5,14 @@ import { Drawer } from "vaul";
 import { SHEET_SCROLL, SidePanelClose, sheetClass, useSheetSide } from "@/components/ui/AdaptiveSheet";
 import { notify } from "@/components/feedback/toast";
 import { Icon } from "@/components/ui/Icon";
+import { LetterPicker, type PickerOption } from "@/components/ui/LetterPicker";
 import { formatBRL } from "@/lib/dates";
 import { messageFor, type ErrorCode } from "@/lib/errors";
-import { editAppointmentDetailsAction, loadAppointmentDetails } from "./actions";
+import { editAppointmentDetailsAction, loadAppointmentDetails, loadBookingOptions } from "./actions";
 import { DurationStepper } from "./DurationStepper";
 import { endTime } from "./duration";
-import { moneyLock, priceAfterEdit } from "./edit-details";
+import { moneyLock, priceAfterEdit, sameServices } from "./edit-details";
+import type { ServiceOption } from "./options";
 import { ExtraFields } from "./ExtraFields";
 import { parseDiscount, parseExtraCents, type DiscountKind } from "./pricing";
 import { warnSync } from "./sync-warning";
@@ -54,6 +56,10 @@ export function EditDetailsSheet({
   const [extraLabel, setExtraLabel] = useState("");
   const [extraRaw, setExtraRaw] = useState("");
   const [notes, setNotes] = useState("");
+  const [clientId, setClientId] = useState("");
+  /** Serviços escolhidos; `key` mantém cada seletor no lugar ao tirar um do meio. */
+  const [rows, setRows] = useState<{ key: number; id: string }[]>([]);
+  const [opts, setOpts] = useState<{ clients: PickerOption[]; services: ServiceOption[] } | null>(null);
   const [error, setError] = useState<ErrorCode | null>(null);
   const [pending, startTransition] = useTransition();
 
@@ -65,15 +71,23 @@ export function EditDetailsSheet({
     setExtraLabel(d.extraLabel ?? "");
     setExtraRaw(d.extraCents ? centsRaw(d.extraCents) : "");
     setNotes(d.notes ?? "");
+    setClientId(d.clientId);
+    setRows(d.currentServices.map((x, i) => ({ key: i, id: x.id })));
   }
 
   function load() {
     setLoadError(null);
-    void loadAppointmentDetails(id)
+    void Promise.all([loadAppointmentDetails(id), loadBookingOptions()])
       .catch(() => null)
-      .then((r) => {
-        if (r?.ok) fill(r.data);
-        else setLoadError(r && !r.ok ? r.code : "NETWORK");
+      .then((both) => {
+        const [r, o] = both ?? [null, null];
+        if (r?.ok && o?.ok) {
+          setOpts({ clients: o.data.clients, services: o.data.services });
+          fill(r.data);
+        } else {
+          const bad = r && !r.ok ? r : o && !o.ok ? o : null;
+          setLoadError(bad ? bad.code : "NETWORK");
+        }
       });
   }
 
@@ -87,6 +101,35 @@ export function EditDetailsSheet({
     }
   }
 
+  // Seletores: cliente e serviços do cadastro (+ o que já está no agendamento, mesmo pausado ou excluído da lista)
+  const clientOptions = opts && data && !opts.clients.some((c) => c.id === data.clientId)
+    ? [...opts.clients, { id: data.clientId, label: data.clientName }]
+    : (opts?.clients ?? []);
+  const serviceOptions: ServiceOption[] = opts && data
+    ? [
+        ...opts.services,
+        ...data.currentServices
+          .filter((x) => !opts.services.some((o) => o.id === x.id))
+          .map((x) => ({ id: x.id, label: x.name, hint: formatBRL(x.priceCents), priceCents: x.priceCents, durationMin: x.durationMin })),
+      ]
+    : [];
+  const chosenIds = [...new Set(rows.map((r) => r.id).filter(Boolean))];
+  const currentIds = data ? data.currentServices.map((x) => x.id) : [];
+  const servicesChanged = !!data && chosenIds.length > 0 && !sameServices(chosenIds, currentIds);
+  const clientChanged = !!data && !!clientId && clientId !== data.clientId;
+  const picked = chosenIds.map((cid) => serviceOptions.find((o) => o.id === cid));
+  const newSubtotal = servicesChanged && picked.every(Boolean) ? picked.reduce((c, x) => c + x!.priceCents, 0) : null;
+  const newCatalogMin = newSubtotal !== null ? picked.reduce((c, x) => c + x!.durationMin, 0) : null;
+  const catalogMin = newCatalogMin ?? data?.catalogMin ?? null;
+  /** Trocou os serviços: a duração segue a soma do catálogo dos novos (dá para ajustar de novo depois). */
+  function setServiceRows(next: { key: number; id: string }[]) {
+    setRows(next);
+    const ids = [...new Set(next.map((r) => r.id).filter(Boolean))];
+    const opt = ids.map((x) => serviceOptions.find((o) => o.id === x));
+    if (ids.length && opt.every(Boolean) && !sameServices(ids, currentIds))
+      setDuration(opt.reduce((c, x) => c + x!.durationMin, 0));
+    else if (data && sameServices(ids, currentIds)) setDuration(data.durationMin);
+  }
   const discount = kind ? parseDiscount(kind, discountRaw) : null;
   const badDiscount = discount === "invalid";
   const extraCents = parseExtraCents(extraRaw) ?? 0;
@@ -95,6 +138,7 @@ export function EditDetailsSheet({
         { priceCents: data.priceCents, discountCents: data.discountCents, extraCents: data.extraCents },
         { discount: badDiscount ? null : discount, extraCents },
         data.packaged,
+        newSubtotal,
       )
     : null;
   const lock =
@@ -109,6 +153,7 @@ export function EditDetailsSheet({
       : null;
   // Concluído ou pago: os campos de valor nem abrem (o aviso explica o porquê)
   const moneyFrozen = !!data && (data.status === "done" || data.paid);
+  const subtotalNow = newSubtotal ?? data?.subtotalCents ?? 0;
   const changedTotal = !!data && !!next && next.priceCents !== data.priceCents;
 
   function submit() {
@@ -123,6 +168,8 @@ export function EditDetailsSheet({
         extraRaw,
         extraLabel,
         notes,
+        ...(clientChanged ? { clientId } : {}),
+        ...(servicesChanged ? { serviceIds: chosenIds } : {}),
       }).catch(() => null);
       if (!res?.ok) {
         setError(res && !res.ok ? res.code : "NETWORK");
@@ -153,7 +200,7 @@ export function EditDetailsSheet({
           <div className={SHEET_SCROLL}>
             <Drawer.Title className="pb-1 text-xl font-bold">Editar {first}</Drawer.Title>
             <Drawer.Description className="pb-4 text-sm font-semibold text-muted">
-              Duração, valores e observação. {first} não recebe mensagem; para mudar dia ou horário, use Remarcar.
+              Cliente, serviços, duração, valores e observação. Ninguém recebe mensagem; para mudar dia ou horário, use Remarcar.
             </Drawer.Description>
 
             {loadError ? (
@@ -178,10 +225,94 @@ export function EditDetailsSheet({
                 className="grid gap-3"
               >
                 <div className={section}>
+                  {data.clientLocked ? <span className={heading}>Cliente</span> : null}
+                  {data.clientLocked ? (
+                    <p className="flex items-start gap-2 text-sm font-semibold">
+                      <Icon name="lock" size={18} />
+                      <span>
+                        <b>{data.clientName}</b>
+                        <span className="block text-muted">
+                          {data.packaged
+                            ? "Agendado pelo pacote: a cliente fica como está."
+                            : "Já tem pagamento registrado. Desfaça o pagamento antes de trocar a cliente."}
+                        </span>
+                      </span>
+                    </p>
+                  ) : (
+                    <LetterPicker
+                      name={`edit-cliente-${id}`}
+                      label="Cliente"
+                      placeholder="Escolher cliente"
+                      options={clientOptions}
+                      defaultId={data.clientId}
+                      onChange={setClientId}
+                    />
+                  )}
+                  {clientChanged ? (
+                    <p className="text-xs font-semibold text-muted">
+                      A nova cliente não recebe mensagem agora; o lembrete sai no horário normal e volta a aguardar
+                      confirmação.
+                    </p>
+                  ) : null}
+                </div>
+
+                <div className={section}>
+                  {data.servicesLocked ? <span className={heading}>Serviços</span> : null}
+                  {data.servicesLocked ? (
+                    <p className="flex items-start gap-2 text-sm font-semibold">
+                      <Icon name="lock" size={18} />
+                      <span>
+                        <b>{data.currentServices.map((x) => x.name).join(" + ")}</b>
+                        <span className="block text-muted">Agendado pelo pacote: o serviço fica como está.</span>
+                      </span>
+                    </p>
+                  ) : (
+                    <>
+                      {rows.map((r, i) => (
+                        <LetterPicker
+                          key={r.key}
+                          name={`edit-servico-${id}-${r.key}`}
+                          label={rows.length > 1 ? `Serviço ${i + 1}` : "Serviço"}
+                          placeholder="Escolher serviço"
+                          options={serviceOptions}
+                          defaultId={r.id}
+                          onChange={(sid) => setServiceRows(rows.map((x) => (x.key === r.key ? { ...x, id: sid } : x)))}
+                          aside={
+                            rows.length > 1 ? (
+                              <button
+                                type="button"
+                                onClick={() => setServiceRows(rows.filter((x) => x.key !== r.key))}
+                                className="min-h-11 px-2 text-sm font-bold text-primary-text"
+                              >
+                                Tirar
+                              </button>
+                            ) : undefined
+                          }
+                        />
+                      ))}
+                      {rows.length < 5 ? (
+                        <button
+                          type="button"
+                          onClick={() => setServiceRows([...rows, { key: Math.max(-1, ...rows.map((r) => r.key)) + 1, id: "" }])}
+                          className="btn-glass min-h-11 justify-self-start rounded-full px-4 text-sm font-bold"
+                        >
+                          <span aria-hidden="true">+ </span>Adicionar serviço
+                        </button>
+                      ) : null}
+                      {servicesChanged ? (
+                        <p className="text-xs font-semibold text-muted">
+                          Vale o preço de hoje do cadastro. O desconto é refeito sobre os serviços novos.
+                        </p>
+                      ) : null}
+                    </>
+                  )}
+                </div>
+
+                <div className={section}>
                   <DurationStepper
                     minutes={duration}
-                    changed={data.catalogMin != null && duration !== data.catalogMin}
-                    onChange={(m) => setDuration(m ?? data.catalogMin ?? data.durationMin)}
+    changed={catalogMin != null && duration !== catalogMin}
+                    onChange={(m) => setDuration(m ?? catalogMin ?? data.durationMin)}
                   />
                   <p className="text-sm font-semibold text-muted">
                     {start} às <b className="text-fg">{endTime(start, duration)}</b>
@@ -248,7 +379,7 @@ export function EditDetailsSheet({
                                 </p>
                               ) : next.discountCents ? (
                                 <p className="text-sm font-semibold text-muted">
-                                  Serviços {formatBRL(data.subtotalCents)} − {formatBRL(next.discountCents)}
+                                  Serviços {formatBRL(subtotalNow)} − {formatBRL(next.discountCents)}
                                 </p>
                               ) : null}
                             </>
@@ -310,7 +441,7 @@ export function EditDetailsSheet({
 
                 <button
                   type="submit"
-                  disabled={pending || badDiscount || !!lock || (!!kind && !discountRaw)}
+                  disabled={pending || badDiscount || !!lock || (!!kind && !discountRaw) || rows.some((r) => !r.id)}
                   className="btn-tint mt-1 flex min-h-13 items-center justify-center gap-2 rounded-full px-5 font-bold disabled:opacity-60"
                 >
                   {pending ? <span className="spin" aria-hidden="true" /> : null}

@@ -415,11 +415,13 @@ const detailsInput = z.object({
   extraRaw: z.string().max(20),
   extraLabel: z.string().max(200),
   notes: z.string().max(2000),
+  clientId: z.string().uuid().optional(),
+  serviceIds: z.array(z.string().uuid()).min(1).max(5).optional(),
 });
 
 /**
- * "Editar" pelo card: muda duração, desconto, valor adicional e observação. Não muda o início nem o status e
- * não manda nada para a cliente (WhatsApp); o Google só é atualizado se o fim mudou.
+ * "Editar" pelo card: muda cliente, serviços, duração, desconto, valor adicional e observação. Não muda o início
+ * nem manda nada para a cliente (WhatsApp); o Google só é atualizado se o evento mudou (fim, cliente, serviços).
  */
 export async function editAppointmentDetailsAction(
   input: z.input<typeof detailsInput>,
@@ -437,6 +439,8 @@ export async function editAppointmentDetailsAction(
         discount,
         extra: extraCents ? { cents: extraCents, label: p.data.extraLabel.trim().slice(0, 60) || null } : null,
         notes: p.data.notes.trim().slice(0, 300) || null,
+        clientId: p.data.clientId,
+        serviceIds: p.data.serviceIds,
       }),
     );
     if (!res.ok) return res;
@@ -445,7 +449,9 @@ export async function editAppointmentDetailsAction(
     revalidatePath("/pendencias");
     revalidatePath("/calendario");
     revalidatePath("/financeiro");
-    return ok({ sync: res.data.endsMoved ? await syncAppointmentSafe(tenantId, p.data.id) : null });
+    // Google: o evento mostra serviço, cliente e término (valor e observação não aparecem lá)
+    const needsSync = res.data.endsMoved || res.data.clientChanged || res.data.servicesChanged;
+    return ok({ sync: needsSync ? await syncAppointmentSafe(tenantId, p.data.id) : null });
   } catch {
     return fail("UNKNOWN");
   }

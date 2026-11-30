@@ -7,7 +7,7 @@ const d = url ? describe : describe.skip;
 
 d("Editar agendamento: duração, valores e observação (Postgres real)", () => {
   let admin: ReturnType<typeof postgres>;
-  let T: string, svc: string, cli: string;
+  let T: string, svc: string, svc2: string, cli: string, cli2: string;
   let withTenant: typeof import("@/db/client").withTenant;
   let editDetails: typeof import("@/features/appointments/core").editDetails;
 
@@ -19,8 +19,12 @@ d("Editar agendamento: duração, valores e observação (Postgres real)", () =>
     [{ id: T }] = await admin`insert into tenants (name) values ('Estúdio E') returning id`;
     [{ id: svc }] =
       await admin`insert into services (tenant_id,name,duration_min,price_cents) values (${T},'Esmaltação',60,6000) returning id`;
+    [{ id: svc2 }] =
+      await admin`insert into services (tenant_id,name,duration_min,price_cents) values (${T},'Hidratação',30,4000) returning id`;
     [{ id: cli }] =
       await admin`insert into clients (tenant_id,name,phone_e164) values (${T},'Ana','+5511977770001') returning id`;
+    [{ id: cli2 }] =
+      await admin`insert into clients (tenant_id,name,phone_e164) values (${T},'Bia','+5511977770002') returning id`;
   });
   afterAll(async () => admin.end());
 
@@ -46,7 +50,7 @@ d("Editar agendamento: duração, valores e observação (Postgres real)", () =>
   it("muda valores e observação sem mexer em início, status nem lembrete", async () => {
     const id = await insert("2030-02-10T12:00:00Z");
     const res = await edit(id, { discount: { kind: "brl", value: 1000 }, extra: { cents: 2000, label: "Francesinha" }, notes: "Trouxe o esmalte" });
-    expect(res).toEqual({ ok: true, data: { endsMoved: false, priceCents: 7000 } });
+    expect(res).toMatchObject({ ok: true, data: { endsMoved: false, priceCents: 7000 } });
     const [row] = await admin`select price_cents, discount_kind, discount_value, discount_cents, extra_cents, extra_label,
       notes, status, reminder_sent_at, starts_at from appointments where id = ${id}`;
     expect(row).toMatchObject({
@@ -90,5 +94,31 @@ d("Editar agendamento: duração, valores e observação (Postgres real)", () =>
     expect(await edit(asked, { discount: { kind: "pct", value: 100 }, extra: null })).toMatchObject({ ok: true });
     const [row] = await admin`select deposit_requested_cents, price_cents from appointments where id = ${asked}`;
     expect(row).toEqual({ deposit_requested_cents: null, price_cents: 0 });
+  });
+
+  it("troca os serviços: preço do catálogo, desconto refeito, adicional mantido e lista nova", async () => {
+    const id = await insert("2030-02-14T12:00:00Z");
+    await admin`insert into appointment_services (appointment_id,tenant_id,service_id,position,price_cents,duration_min)
+      values (${id},${T},${svc},0,6000,60)`;
+    // Esmaltação 60 + Hidratação 40 = 100; −15% = 85; + 50 de adicional = 135
+    const res = await edit(id, { serviceIds: [svc, svc2], durationMin: 90 });
+    expect(res).toMatchObject({ ok: true, data: { servicesChanged: true, priceCents: 13500 } });
+    const parts = await admin`select service_id from appointment_services where appointment_id = ${id} order by position`;
+    expect(parts.map((r) => r.service_id)).toEqual([svc, svc2]);
+    const [row] = await admin`select service_id, price_cents, discount_cents, promotion_id from appointments where id = ${id}`;
+    expect(row).toMatchObject({ service_id: svc, price_cents: 13500, discount_cents: 1500, promotion_id: null });
+  });
+
+  it("troca a cliente: zera o estado das mensagens, sem aviso pendente; trava com pagamento no extrato", async () => {
+    const id = await insert("2030-02-15T12:00:00Z");
+    await admin`update appointments set reply_at = now(), reschedule_notice_at = now() where id = ${id}`;
+    expect(await edit(id, { clientId: cli2 })).toMatchObject({ ok: true, data: { clientChanged: true } });
+    const [row] = await admin`select client_id, status, reminder_sent_at, reply_at, reschedule_notice_at from appointments where id = ${id}`;
+    expect(row).toMatchObject({ client_id: cli2, status: "pending_confirmation", reminder_sent_at: null, reply_at: null, reschedule_notice_at: null });
+
+    const paid = await insert("2030-02-15T15:00:00Z");
+    await admin`insert into client_ledger (tenant_id, client_id, appointment_id, kind, amount_cents, method)
+      values (${T},${cli},${paid},'payment',3000,'pix')`;
+    expect(await edit(paid, { clientId: cli2 })).toMatchObject({ ok: false, code: "CLIENT_LOCKED_PAID" });
   });
 });
