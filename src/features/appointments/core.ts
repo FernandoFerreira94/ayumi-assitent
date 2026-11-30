@@ -19,6 +19,7 @@ import { totalWithSession } from "@/features/wallet/session-use";
 import { pickPromotion } from "@/features/wallet/promotions";
 import { toInstant, todayStr } from "@/lib/dates";
 import { fail, ok, type ActionResult } from "@/lib/errors";
+import { isDuration } from "./duration";
 import { canMarkNoShow } from "./no-show";
 import type { PaymentInput } from "./payment";
 import { applyDiscount, type Discount } from "./pricing";
@@ -47,6 +48,10 @@ export type BookingInput = {
   /** Forma antiga (um serviço só). */
   serviceId?: string;
   discount?: Discount | null;
+  /** Extra (valor a mais em centavos + descrição opcional); soma no total, não na duração. */
+  extra?: { cents: number; label: string | null } | null;
+  /** Duração ajustada para este atendimento (min); sem ela, a soma do catálogo. Não muda o valor. */
+  durationMin?: number | null;
   /** Observação livre, ex.: motivo do desconto. */
   notes?: string | null;
   /** Já pagou ao agendar (tudo ou só o sinal, `amountCents`); a forma é opcional. */
@@ -113,7 +118,8 @@ export async function insertAppointment(
   // pausado ou excluído não entra em agendamento novo
   if (!list) return fail("VALIDATION", "serviceIds");
   if (!cli) return fail("VALIDATION", "clientId");
-  const durationMin = list.reduce((m, x) => m + x.durationMin, 0);
+  if (input.durationMin != null && !isDuration(input.durationMin)) return fail("VALIDATION", "durationMin");
+  const durationMin = input.durationMin ?? list.reduce((m, x) => m + x.durationMin, 0);
   // Um intervalo só, no fim: o maior entre os serviços escolhidos
   const bufferMin = Math.max(...list.map((x) => x.bufferMin));
   const startsAt = toInstant(input.date, input.time);
@@ -134,7 +140,12 @@ export async function insertAppointment(
   );
   const { discountCents } = priced;
   // a sessão cobre 1 serviço do pacote (o mais caro entre os agendados) e entra pelo valor da sessão
-  const { totalCents, owedCents: owed } = totalWithSession(priced.totalCents, list, pick);
+  const withSession = totalWithSession(priced.totalCents, list, pick);
+  // Extra: soma no total (e no que a cliente paga); o pacote e o desconto não cobrem
+  const extraCents = input.extra && input.extra.cents > 0 ? input.extra.cents : 0;
+  if (extraCents >= 10_000_000) return fail("VALIDATION", "extraValue");
+  const totalCents = withSession.totalCents + extraCents;
+  const owed = withSession.owedCents + extraCents;
   // Sinal nunca passa do que falta; sem valor = pagou tudo
   const paidNow = input.payment ? Math.min(owed, input.payment.amountCents ?? owed) : 0;
   // Sinal pedido: nunca o total (aí é "a pagar"); sem nada a pagar (pacote cobre tudo), não pede
@@ -158,6 +169,8 @@ export async function insertAppointment(
           discountKind: discount?.kind ?? null,
           discountValue: discount?.value ?? null,
           discountCents,
+          extraCents,
+          extraLabel: extraCents ? input.extra?.label?.trim().slice(0, 60) || null : null,
           promotionId: promo?.id ?? null,
           notes: input.notes || null,
           // Sinal (menos que o total) não marca como pago: fica "Sinal R$ X · falta R$ Y"
@@ -548,6 +561,7 @@ export async function editAppointment(
       endsAt: appointments.endsAt,
       serviceId: appointments.serviceId,
       priceCents: appointments.priceCents,
+      extraCents: appointments.extraCents,
       status: appointments.status,
     })
     .from(appointments)
@@ -561,7 +575,8 @@ export async function editAppointment(
     const [svc] = await tx.select().from(services).where(eq(services.id, input.serviceId));
     if (!svc || !svc.active || !svc.bookable) return fail("VALIDATION", "serviceId");
     durationMs = svc.durationMin * 60_000;
-    priceCents = svc.priceCents;
+    // o extra é do atendimento (não do serviço): continua somado
+    priceCents = svc.priceCents + a.extraCents;
     newService = svc;
   }
   const startsAt = toInstant(input.date, input.time);
@@ -624,6 +639,8 @@ export function listDay(tx: Tx, [from, to]: [Date, Date]) {
       discountKind: appointments.discountKind,
       discountValue: appointments.discountValue,
       discountCents: appointments.discountCents,
+      extraCents: appointments.extraCents,
+      extraLabel: appointments.extraLabel,
       notes: appointments.notes,
       paidAt: appointments.paidAt,
       paymentMethod: appointments.paymentMethod,

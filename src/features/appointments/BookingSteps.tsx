@@ -24,14 +24,17 @@ import {
   type PickedSession,
 } from "@/features/wallet/session-use";
 import { bestPromotion } from "@/features/wallet/promotion-rules";
-import { bookingExtras, bookingSlots, type BookingExtras } from "./actions";
+import { bookingConflict, bookingExtras, bookingSlots, type BookingExtras } from "./actions";
 import { daySpan, OUTSIDE_HOURS, outsideHours, pauseOverlap, pauseWarning } from "./agenda-grid";
 import { PauseConfirm } from "./PauseConfirm";
 import { hhmm } from "./timeline";
 import type { ServiceOption } from "./options";
 import { METHOD_LABEL, PAYMENT_METHODS, type PaymentMethod } from "./payment";
 import { centsToField, fieldToCents } from "./PaymentFields";
-import { applyDiscount, parseDiscount, type DiscountKind } from "./pricing";
+import { applyDiscount, parseDiscount, parseExtraCents, type DiscountKind } from "./pricing";
+import { canApplyExtra, ExtraFields } from "./ExtraFields";
+import { endTime } from "./duration";
+import { DurationStepper } from "./DurationStepper";
 
 /**
  * Agendar em 4 passos curtos, uma pergunta por vez (prancha aprovada em 23/11): Para quem? → Qual serviço? →
@@ -112,6 +115,11 @@ export function BookingSteps(p: BookingStepsProps) {
   const [raw, setRaw] = useState("");
   const [pay, setPay] = useState<Pay>({ choice: "none", amount: "", method: null });
   const [notes, setNotes] = useState("");
+  /** Duração ajustada no "Tudo certo?" (null = a do catálogo). Trocar os serviços volta ao padrão. */
+  const [dur, setDur] = useState<number | null>(null);
+  /** Extra (prancha D1): valor digitado ("20,50") e descrição opcional; só soma no total */
+  const [extra, setExtra] = useState({ raw: "", label: "" });
+  const [conflict, setConflict] = useState<{ key: string; hit: { at: string; label: string } | null } | null>(null);
   const [extras, setExtras] = useState<BookingExtras | null>(null);
   const [promos, setPromos] = useState<RunningPromotion[]>([]);
   const [usePromo, setUsePromo] = useState(true);
@@ -188,7 +196,9 @@ export function BookingSteps(p: BookingStepsProps) {
   const client = p.clients.find((c) => c.id === clientId) ?? null;
   const picked = serviceIds.map((id) => p.services.find((s) => s.id === id)).filter((s) => s !== undefined);
   const subtotal = picked.reduce((c, s) => c + s.priceCents, 0);
-  const minutes = picked.reduce((m, s) => m + s.durationMin, 0);
+  const catalogMinutes = picked.reduce((m, s) => m + s.durationMin, 0);
+  const minutes = dur ?? catalogMinutes;
+  const durChanged = dur !== null && dur !== catalogMinutes;
   const discount = parseDiscount(kind, raw);
   // Promoção valendo: só sem desconto digitado (não somam); o servidor confere a vaga e se a cliente já usou
   // Pacote da cliente que cobre um dos serviços: mesma regra do servidor (session-use.chooseSession)
@@ -203,7 +213,11 @@ export function BookingSteps(p: BookingStepsProps) {
     promoOn ? { kind: "brl", value: promo.offCents } : discount === "invalid" ? null : discount,
   );
   const { discountCents } = priced;
-  const { totalCents, owedCents } = totalWithSession(priced.totalCents, picked, pkgOn ? pkgPick : null);
+  const withSession = totalWithSession(priced.totalCents, picked, pkgOn ? pkgPick : null);
+  // Extra soma depois do desconto e do pacote (mesma conta do servidor)
+  const extraCents = parseExtraCents(extra.raw) ?? 0;
+  const totalCents = withSession.totalCents + extraCents;
+  const owedCents = withSession.owedCents + extraCents;
   // Pega a pausa (ex.: almoço): aviso e confirmação antes de salvar (não impede)
   const pause = time ? pauseOverlap({ date, time, minutes, week: p.week }) : null;
   const pickKey = `${date}|${time}|${minutes}`;
@@ -215,6 +229,27 @@ export function BookingSteps(p: BookingStepsProps) {
     !!time &&
     isDateStr(date) &&
     outsideHours({ start: startMin, end: startMin + Math.max(minutes, 1) }, daySpan(p.week[weekdayOf(date)]));
+
+  // Duração mudada: confere se o atendimento (com o intervalo) atravessa o próximo horário ocupado
+  const conflictKey = durChanged && time && isDateStr(date) ? `${date}|${time}|${serviceIds.join(",")}|${minutes}` : "";
+  useEffect(() => {
+    if (!conflictKey) return;
+    let alive = true;
+    const [d, t, ids, m] = conflictKey.split("|");
+    void bookingConflict({
+      date: d!,
+      time: t!,
+      serviceIds: ids!.split(","),
+      durationMin: Number(m),
+      ignoreBlockId: p.fromBlockId ?? null,
+    })
+      .then((r) => alive && r.ok && setConflict({ key: conflictKey, hit: r.data }))
+      .catch(() => {});
+    return () => {
+      alive = false;
+    };
+  }, [conflictKey, p.fromBlockId]);
+  const conflictHit = conflictKey && conflict?.key === conflictKey ? conflict.hit : null;
 
   const paidField =
     pay.choice === "full" ? "1" : pay.choice === "request" ? "request" : pay.choice === "deposit" ? "deposit" : "";
@@ -257,6 +292,7 @@ export function BookingSteps(p: BookingStepsProps) {
           if (canContinue(step)) go(nextAfter(step));
           return;
         }
+        if (conflictHit) return;
         if (pause && pauseOk !== pickKey) return setAskPause(true);
         p.onSubmit(new FormData(e.currentTarget));
       }}
@@ -273,6 +309,9 @@ export function BookingSteps(p: BookingStepsProps) {
       <input type="hidden" name="time" value={time} />
       <input type="hidden" name="discountKind" value={kind} />
       <input type="hidden" name="discountValue" value={kind ? raw : ""} />
+      <input type="hidden" name="durationMin" value={durChanged ? String(dur) : ""} />
+      <input type="hidden" name="extraValue" value={extraCents ? extra.raw : ""} />
+      <input type="hidden" name="extraLabel" value={extraCents ? extra.label.trim() : ""} />
       <input type="hidden" name="notes" value={notes} />
       {promoOn ? <input type="hidden" name="usePromotion" value="1" /> : null}
       {pkgPick && !usePkg ? <input type="hidden" name="usePackage" value="0" /> : null}
@@ -340,6 +379,7 @@ export function BookingSteps(p: BookingStepsProps) {
                 value={serviceIds}
                 onChange={(ids) => {
                   setServiceIds(ids);
+                  setDur(null);
                   // Só existe um serviço: escolheu, avança
                   if (p.services.length === 1 && ids.length === 1) go(nextAfter(1));
                 }}
@@ -352,6 +392,7 @@ export function BookingSteps(p: BookingStepsProps) {
                 time={time}
                 serviceIds={serviceIds}
                 minutes={minutes}
+                durationMin={durChanged ? dur : null}
                 custom={custom}
                 outside={outside}
                 pauseText={pause ? pauseWarning(pause) : null}
@@ -379,7 +420,14 @@ export function BookingSteps(p: BookingStepsProps) {
                 date={date}
                 time={time}
                 picked={picked}
+                minutes={minutes}
+                durChanged={durChanged}
+                onDuration={(m) => setDur(m === catalogMinutes ? null : m)}
+                conflict={conflictHit}
                 subtotal={subtotal}
+                extra={extra}
+                extraCents={extraCents}
+                onExtra={setExtra}
                 discountCents={discountCents}
                 discountLabel={
                   promoOn
@@ -469,8 +517,8 @@ export function BookingSteps(p: BookingStepsProps) {
           ) : (
             <button
               type="submit"
-              disabled={p.working || !clientId || !picked.length || !time}
-              className="btn-tint flex min-h-13 w-full items-center justify-center rounded-full px-5 font-bold"
+              disabled={p.working || !clientId || !picked.length || !time || !!conflictHit}
+              className="btn-tint flex min-h-13 w-full items-center justify-center rounded-full px-5 font-bold disabled:opacity-50"
             >
               Agendar
             </button>
@@ -491,7 +539,15 @@ export function BookingSteps(p: BookingStepsProps) {
           {time ? (
             <p className="flex justify-between text-sm font-semibold">
               <span>{shortDay(date)}</span>
-              <span className="tabular-nums">{time}</span>
+              <span className="tabular-nums">
+                {time}–{endTime(time, minutes)}
+              </span>
+            </p>
+          ) : null}
+          {extraCents ? (
+            <p className="flex justify-between gap-2 text-sm font-semibold">
+              <span className="truncate">{extra.label.trim() || "Extra"}</span>
+              <span className="tabular-nums">+ {formatBRL(extraCents)}</span>
             </p>
           ) : null}
           {discountCents ? (
@@ -720,6 +776,7 @@ function WhenStep({
   time,
   serviceIds,
   minutes,
+  durationMin,
   custom,
   outside,
   pauseText,
@@ -734,6 +791,8 @@ function WhenStep({
   time: string;
   serviceIds: string[];
   minutes: number;
+  /** Duração ajustada no "Tudo certo?" (null = a do catálogo): os horários livres usam a corrente. */
+  durationMin: number | null;
   custom: boolean;
   outside: boolean;
   pauseText: string | null;
@@ -746,20 +805,20 @@ function WhenStep({
   const start = date < today ? date : today;
   const days = Array.from({ length: 14 }, (_, i) => addDays(start, i));
   const [retry, setRetry] = useState(0);
-  const key = `${date}|${serviceIds.join(",")}|${retry}`;
+  const key = `${date}|${serviceIds.join(",")}|${durationMin ?? ""}|${retry}`;
   // Resposta marcada com o pedido: trocar de dia mostra o carregando até chegar a do dia novo
   const [res, setRes] = useState<
     { key: string; list: string[]; closed: boolean } | { key: string; error: true } | null
   >(null);
   useEffect(() => {
     let alive = true;
-    bookingSlots(date, serviceIds)
+    bookingSlots(date, serviceIds, durationMin)
       .then((r) => alive && setRes(r.ok ? { key, list: r.data.slots, closed: r.data.closed } : { key, error: true }))
       .catch(() => alive && setRes({ key, error: true }));
     return () => {
       alive = false;
     };
-  }, [key, date, serviceIds]);
+  }, [key, date, serviceIds, durationMin]);
   const current = res?.key === key ? res : null;
   const slots = current && "error" in current ? "error" : null;
   const ready = current && !("error" in current) ? current : null;
@@ -950,7 +1009,18 @@ function ReviewStep(props: {
   date: string;
   time: string;
   picked: ServiceOption[];
+  /** Duração corrente do atendimento e se ela é diferente da do catálogo */
+  minutes: number;
+  durChanged: boolean;
+  /** Nova duração; a do catálogo volta ao padrão */
+  onDuration: (min: number | null) => void;
+  /** Próximo horário ocupado que a duração nova atravessa */
+  conflict: { at: string; label: string } | null;
   subtotal: number;
+  /** Extra digitado (valor e descrição) e os centavos já lidos */
+  extra: { raw: string; label: string };
+  extraCents: number;
+  onExtra: (e: { raw: string; label: string }) => void;
   discountCents: number;
   discountLabel: string | null;
   totalCents: number;
@@ -980,7 +1050,7 @@ function ReviewStep(props: {
   fieldErr: { code: ErrorCode; field?: string } | null;
 }) {
   const { pay, totalCents } = props;
-  const [sheet, setSheet] = useState<"discount" | "deposit" | "full" | "preview" | null>(
+  const [sheet, setSheet] = useState<"extra" | "discount" | "deposit" | "full" | "preview" | null>(
     props.depositError ? "deposit" : props.discountInvalid && props.kind ? "discount" : null,
   );
   const [showNotes, setShowNotes] = useState(!!props.notes);
@@ -996,7 +1066,12 @@ function ReviewStep(props: {
       />
       <div className="glass grid gap-1 rounded-2xl px-4 py-3">
         <EditLine label="Cliente" value={props.client?.label ?? "—"} onEdit={() => props.onEdit(0)} />
-        <EditLine label="Quando" value={`${shortDay(props.date)} às ${props.time}`} onEdit={() => props.onEdit(2)} />
+        <EditLine
+          label="Quando"
+          value={`${shortDay(props.date)} · ${props.time}–${endTime(props.time, props.minutes)}`}
+          onEdit={() => props.onEdit(2)}
+        />
+        <DurationStepper minutes={props.minutes} changed={props.durChanged} onChange={props.onDuration} />
         <div className="mt-1 border-t border-line pt-2">
           {props.picked.map((s) => (
             <p key={s.id} className="flex justify-between gap-3 py-0.5 text-sm font-semibold">
@@ -1011,6 +1086,12 @@ function ReviewStep(props: {
           >
             Trocar serviços
           </button>
+          {props.extraCents ? (
+            <p className="flex justify-between gap-3 py-0.5 text-sm font-semibold">
+              <span className="truncate">{props.extra.label.trim() || "Extra"}</span>
+              <span className="tabular-nums">+ {formatBRL(props.extraCents)}</span>
+            </p>
+          ) : null}
           {props.discountCents ? (
             <p className="flex justify-between py-0.5 text-sm font-semibold text-ok">
               <span>Desconto{props.discountLabel ? ` ${props.discountLabel}` : ""}</span>
@@ -1026,6 +1107,18 @@ function ReviewStep(props: {
           <b className="text-3xl tabular-nums tracking-tight text-primary-text">{formatBRL(totalCents)}</b>
         </p>
       </div>
+      {props.conflict ? (
+        <p
+          role="alert"
+          className="mt-2 flex items-start gap-2 rounded-2xl bg-wait-bg px-4 py-3 text-sm font-semibold text-wait"
+        >
+          <Icon name="alert" size={18} />
+          <span>
+            Esse horário esbarra no próximo: {props.conflict.label} às {props.conflict.at}. Diminua a duração ou escolha
+            outro horário.
+          </span>
+        </p>
+      ) : null}
       {props.outside ? (
         <p
           role="status"
@@ -1102,6 +1195,12 @@ function ReviewStep(props: {
 
       <div className="grid gap-2 pt-3">
         <OptionButton
+          icon="+"
+          label={props.extraCents ? "Extra" : "+ Adicionar extra"}
+          value={props.extraCents ? `+ ${formatBRL(props.extraCents)}` : null}
+          onClick={() => setSheet("extra")}
+        />
+        <OptionButton
           icon="%"
           label="Desconto"
           value={props.discountCents ? `− ${formatBRL(props.discountCents)}` : null}
@@ -1163,6 +1262,12 @@ function ReviewStep(props: {
         </p>
       ) : null}
 
+      <ExtraSheet
+        open={sheet === "extra"}
+        onOpenChange={(o) => setSheet(o ? "extra" : null)}
+        saved={props.extraCents ? props.extra : null}
+        onSave={props.onExtra}
+      />
       <DiscountSheet
         open={sheet === "discount"}
         onOpenChange={(o) => setSheet(o ? "discount" : null)}
@@ -1434,6 +1539,69 @@ function DiscountSheet({
           − {formatBRL(discountCents)} · fica <b className="text-lg text-primary-text">{formatBRL(totalCents)}</b>
         </p>
       ) : null}
+    </OptionSheet>
+  );
+}
+
+/** Folha do extra (prancha D1), no padrão da DiscountSheet: descrição opcional + valor em R$ que só aceita números. */
+function ExtraSheet({
+  open,
+  onOpenChange,
+  saved,
+  onSave,
+}: {
+  open: boolean;
+  onOpenChange: (o: boolean) => void;
+  /** Extra já aplicado (null = ainda não tem) */
+  saved: { raw: string; label: string } | null;
+  onSave: (e: { raw: string; label: string }) => void;
+}) {
+  const [draft, setDraft] = useState(saved ?? { raw: "", label: "" });
+  const [wasOpen, setWasOpen] = useState(open);
+  if (open !== wasOpen) {
+    setWasOpen(open);
+    if (open) setDraft(saved ?? { raw: "", label: "" });
+  }
+  return (
+    <OptionSheet
+      open={open}
+      onOpenChange={onOpenChange}
+      title="Extra"
+      description="Soma no total deste agendamento. O valor do serviço não muda."
+      footer={
+        <div className="flex gap-2">
+          {saved ? (
+            <button
+              type="button"
+              onClick={() => {
+                onSave({ raw: "", label: "" });
+                onOpenChange(false);
+              }}
+              className="btn-glass min-h-13 flex-1 rounded-full font-bold"
+            >
+              Remover extra
+            </button>
+          ) : null}
+          <button
+            type="button"
+            disabled={!canApplyExtra(draft.raw)}
+            onClick={() => {
+              onSave({ raw: draft.raw, label: draft.label.trim() });
+              onOpenChange(false);
+            }}
+            className="btn-tint min-h-13 flex-1 rounded-full font-bold disabled:opacity-50"
+          >
+            Aplicar
+          </button>
+        </div>
+      }
+    >
+      <ExtraFields
+        label={draft.label}
+        raw={draft.raw}
+        onLabel={(label) => setDraft((d) => ({ ...d, label }))}
+        onRaw={(raw) => setDraft((d) => ({ ...d, raw }))}
+      />
     </OptionSheet>
   );
 }

@@ -55,3 +55,40 @@ export function splitTotal(totalCents: number, parts: { name: string; cents: num
   }
   return out;
 }
+
+/** Extra do agendamento (prancha D1): um valor a mais em R$, com descrição opcional. Só soma no valor. */
+export type Extra = { cents: number; label: string | null };
+/** Teto do extra: menos de R$ 100.000 (mesmo teto do desconto em R$). */
+const EXTRA_MAX_INT_DIGITS = 5;
+
+/**
+ * Filtra o que a pessoa digita no valor do extra: só dígitos e uma vírgula, no máximo 2 casas.
+ * Letras e símbolos somem ao digitar; o ponto vira vírgula (teclado decimal do iPhone em inglês).
+ */
+export function sanitizeMoneyInput(raw: string) {
+  const text = raw.replace(/\./g, ",").replace(/[^\d,]/g, "");
+  const comma = text.indexOf(",");
+  const int = (comma === -1 ? text : text.slice(0, comma)).slice(0, EXTRA_MAX_INT_DIGITS);
+  if (comma === -1) return int;
+  const dec = text
+    .slice(comma + 1)
+    .replace(/,/g, "")
+    .slice(0, 2);
+  return `${int || "0"},${dec}`;
+}
+
+/** Centavos do valor já filtrado; vazio ou zero = sem extra (null). */
+export function parseExtraCents(raw: string): number | null {
+  const text = sanitizeMoneyInput(raw);
+  if (!text || text === ",") return null;
+  const [int = "", dec = ""] = text.split(",");
+  const cents = Number(int || "0") * 100 + Number(dec.padEnd(2, "0"));
+  return cents > 0 ? cents : null;
+}
+
+/** Total do agendamento: serviço(s) − desconto (desconto só sobre os serviços) + extra. */
+export function bookingTotal(subtotalCents: number, discount: Discount | null, extraCents = 0) {
+  const { discountCents, totalCents } = applyDiscount(subtotalCents, discount);
+  const extra = Math.max(extraCents, 0);
+  return { discountCents, extraCents: extra, totalCents: totalCents + extra };
+}

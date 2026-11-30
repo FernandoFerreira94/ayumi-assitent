@@ -69,7 +69,9 @@ export type AgendaAppointment = Span & {
   /** Cor que a profissional escolheu para o serviço (lav, rosa, mel, verde, lilas, azul). */
   color: string;
   /** Desconto dado neste agendamento, já formatado para exibir. */
-  discount: { label: string; from: string; off: string } | null;
+  discount: { label: string; from: string; off: string; to?: string } | null;
+  /** Extra deste agendamento (migration 0068), já formatado; null = sem extra. */
+  extra?: { label: string | null; value: string } | null;
   notes: string | null;
   payment: PaymentView;
   /** Sessão de pacote deste horário ("Sessão 3 de 6 · restam 3"); null = não usa pacote. */
@@ -693,6 +695,7 @@ export function AgendaDay({
                   price={detailAppt.price}
                   status={detailAppt.status}
                   discount={detailAppt.discount}
+                  extra={detailAppt.extra}
                   notes={detailAppt.notes}
                   payment={detailAppt.payment}
                   session={detailAppt.session}

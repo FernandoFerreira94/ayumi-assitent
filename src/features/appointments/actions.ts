@@ -19,7 +19,7 @@ import { listBookable } from "@/features/services/core";
 import { getHours } from "@/features/hours/core";
 import { convertExternalBlock, listBlocks } from "@/features/blocks/core";
 import { forceSyncExternalCalendars } from "@/features/blocks/external-sync";
-import { dayRange, isDateStr, toInstant, todayStr } from "@/lib/dates";
+import { dayRange, formatTime, isDateStr, toInstant, todayStr } from "@/lib/dates";
 import { freeSlots, weekdayOf } from "@/features/hours/slots";
 import type { Outcome } from "@/features/wallet/rules";
 import {
@@ -35,7 +35,8 @@ import {
 import { PAYMENT_METHODS, parsePayment } from "./payment";
 import { dayVersion } from "./version";
 import { bookingOptions, type BookingOptions } from "./options";
-import { parseDiscount } from "./pricing";
+import { parseDiscount, parseExtraCents } from "./pricing";
+import { firstConflict, isDuration, parseDurationField } from "./duration";
 import { appointmentInput, STATUSES } from "./schema";
 
 class RollbackWith extends Error {
@@ -61,15 +62,18 @@ export async function loadBookingOptions(): Promise<ActionResult<BookingOptions>
 
 /**
  * Horários livres do dia para os serviços escolhidos (passo "Quando?" do agendar): soma das durações + o maior
- * intervalo, mesma conta do agendar. `closed` = dia sem expediente.
+ * intervalo, mesma conta do agendar. `closed` = dia sem expediente. `durationMin` = duração ajustada no
+ * "Tudo certo?" (no lugar da soma do catálogo).
  */
 export async function bookingSlots(
   date: string,
   serviceIds: string[],
+  durationMin?: number | null,
 ): Promise<ActionResult<{ slots: string[]; closed: boolean }>> {
   const { tenantId } = await requireTenant();
   const ids = z.array(z.string().uuid()).min(1).max(5).safeParse(serviceIds);
   if (!isDateStr(date) || !ids.success) return fail("VALIDATION");
+  if (durationMin != null && !isDuration(durationMin)) return fail("VALIDATION");
   try {
     return ok(
       await withTenant(tenantId, async (tx) => {
@@ -77,7 +81,8 @@ export async function bookingSlots(
         const week = await getHours(tx);
         const day = week[weekdayOf(date)];
         if (!list.length || !day) return { slots: [], closed: !day };
-        const durationMin = list.reduce((n, s) => n + s.durationMin, 0) + Math.max(...list.map((s) => s.bufferMin));
+        const length = durationMin ?? list.reduce((n, s) => n + s.durationMin, 0);
+        const withBuffer = length + Math.max(...list.map((s) => s.bufferMin));
         const range = dayRange(date);
         const [appts, blks] = await Promise.all([listDay(tx, range), listBlocks(tx, range)]);
         const busy = [...appts.map((x) => ({ startsAt: x.startsAt, endsAt: x.blockedUntil })), ...blks];
@@ -85,12 +90,64 @@ export async function bookingSlots(
         const slots = freeSlots({
           date,
           day,
-          durationMin,
+          durationMin: withBuffer,
           busy,
           stepMin: 15,
           notBefore: date === todayStr(now) ? now : undefined,
         });
         return { slots, closed: false };
+      }),
+    );
+  } catch {
+    return fail("UNKNOWN");
+  }
+}
+
+/**
+ * Duração ajustada no "Tudo certo?": o atendimento (com o intervalo do fim) atravessa o próximo horário ocupado?
+ * Mesma regra de ocupação do agendar (atendimentos e bloqueios). `ignoreBlockId` = evento de fora que vira este
+ * agendamento ("Transformar em agendamento"). null = cabe.
+ */
+export async function bookingConflict(input: {
+  date: string;
+  time: string;
+  serviceIds: string[];
+  durationMin: number;
+  ignoreBlockId?: string | null;
+}): Promise<ActionResult<{ at: string; label: string } | null>> {
+  const { tenantId } = await requireTenant();
+  const p = z
+    .object({
+      date: z.string().refine(isDateStr),
+      time: z.string().regex(/^([01]\d|2[0-3]):[0-5]\d$/),
+      serviceIds: z.array(z.string().uuid()).min(1).max(5),
+      durationMin: z.number().refine(isDuration),
+      ignoreBlockId: z.string().uuid().nullish(),
+    })
+    .safeParse(input);
+  if (!p.success) return fail("VALIDATION");
+  const { date, time, serviceIds, durationMin, ignoreBlockId } = p.data;
+  try {
+    return ok(
+      await withTenant(tenantId, async (tx) => {
+        const list = (await listBookable(tx)).filter((s) => serviceIds.includes(s.id));
+        const bufferMin = list.length ? Math.max(...list.map((s) => s.bufferMin)) : 0;
+        const startsAt = toInstant(date, time);
+        const blockedUntil = new Date(startsAt.getTime() + (durationMin + bufferMin) * 60_000);
+        // O dia todo e o seguinte (atendimento que passa da meia-noite)
+        const range: [Date, Date] = [dayRange(date)[0], new Date(dayRange(date)[1].getTime() + 86_400_000)];
+        const [appts, blks] = await Promise.all([listDay(tx, range), listBlocks(tx, range)]);
+        const hit = firstConflict(startsAt, blockedUntil, [
+          ...appts.map((x) => ({
+            startsAt: x.startsAt,
+            endsAt: x.blockedUntil,
+            label: `${x.clientName.trim().split(/\s+/)[0]}, ${x.serviceName}`,
+          })),
+          ...blks
+            .filter((b) => b.id !== ignoreBlockId)
+            .map((b) => ({ startsAt: b.startsAt, endsAt: b.endsAt, label: b.reason?.trim() || "Bloqueio" })),
+        ]);
+        return hit ? { at: formatTime(hit.startsAt), label: hit.label } : null;
       }),
     );
   } catch {
@@ -186,6 +243,22 @@ export async function createAppointment(_prev: ActionResult<{ id: string }> | nu
   if (!parsed.success) return fail("VALIDATION", String(parsed.error.issues[0]?.path[0] ?? ""));
   const discount = parseDiscount(formData.get("discountKind"), formData.get("discountValue"));
   if (discount === "invalid") return fail("VALIDATION", "discountValue");
+  // Duração ajustada no "Tudo certo?" (vazio = soma do catálogo); só muda o término, não o valor
+  const durationMin = parseDurationField(formData.get("durationMin"));
+  if (durationMin === "invalid") return fail("VALIDATION", "durationMin");
+  // Extra: só dígitos e vírgula (até 2 casas); vazio ou zero = sem extra
+  const extraRaw = String(formData.get("extraValue") ?? "").trim();
+  if (extraRaw && !/^\d{1,5}(,\d{0,2})?$/.test(extraRaw)) return fail("VALIDATION", "extraValue");
+  const extraCents = parseExtraCents(extraRaw);
+  const extra = extraCents
+    ? {
+        cents: extraCents,
+        label:
+          String(formData.get("extraLabel") ?? "")
+            .trim()
+            .slice(0, 60) || null,
+      }
+    : null;
   const notes =
     String(formData.get("notes") ?? "")
       .trim()
@@ -203,6 +276,8 @@ export async function createAppointment(_prev: ActionResult<{ id: string }> | nu
       const r = await insertAppointment(tx, tenantId, {
         ...parsed.data,
         discount,
+        durationMin,
+        extra,
         notes,
         payment,
         depositRequestCents,

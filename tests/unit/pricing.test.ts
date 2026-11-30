@@ -1,5 +1,12 @@
 import { describe, expect, it } from "vitest";
-import { applyDiscount, parseDiscount, splitTotal } from "@/features/appointments/pricing";
+import {
+  applyDiscount,
+  bookingTotal,
+  parseDiscount,
+  parseExtraCents,
+  sanitizeMoneyInput,
+  splitTotal,
+} from "@/features/appointments/pricing";
 
 describe("desconto do agendamento", () => {
   it("aplica % e R$ sem passar do subtotal", () => {
@@ -35,5 +42,42 @@ describe("desconto do agendamento", () => {
     expect(off[0]!.cents).toBeGreaterThan(off[1]!.cents);
     expect(splitTotal(100, [{ name: "A", cents: 0 }])).toEqual([{ name: "A", cents: 100 }]);
     expect(splitTotal(100, [])).toEqual([]);
+  });
+});
+
+describe("extra do agendamento (prancha D1)", () => {
+  it("só deixa dígitos e uma vírgula, com até 2 casas", () => {
+    expect(sanitizeMoneyInput("20")).toBe("20");
+    expect(sanitizeMoneyInput("abc")).toBe("");
+    expect(sanitizeMoneyInput("2a0b")).toBe("20");
+    expect(sanitizeMoneyInput("R$ 20,5")).toBe("20,5");
+    expect(sanitizeMoneyInput("20,555")).toBe("20,55");
+    expect(sanitizeMoneyInput("20,5,5")).toBe("20,55");
+    expect(sanitizeMoneyInput(",5")).toBe("0,5");
+    expect(sanitizeMoneyInput("20.5")).toBe("20,5");
+    expect(sanitizeMoneyInput("-20")).toBe("20");
+    expect(sanitizeMoneyInput("1234567")).toBe("12345");
+  });
+
+  it("vazio ou zero é sem extra", () => {
+    expect(parseExtraCents("")).toBeNull();
+    expect(parseExtraCents("0")).toBeNull();
+    expect(parseExtraCents("0,00")).toBeNull();
+    expect(parseExtraCents(",")).toBeNull();
+    expect(parseExtraCents("20")).toBe(2000);
+    expect(parseExtraCents("20,5")).toBe(2050);
+    expect(parseExtraCents("0,05")).toBe(5);
+  });
+
+  it("total = serviço + extra − desconto (o desconto é só sobre os serviços)", () => {
+    expect(bookingTotal(8000, { kind: "brl", value: 1000 }, 2000)).toEqual({
+      discountCents: 1000,
+      extraCents: 2000,
+      totalCents: 9000,
+    });
+    expect(bookingTotal(8000, { kind: "pct", value: 10 }, 2000).totalCents).toBe(9200);
+    expect(bookingTotal(8000, null)).toEqual({ discountCents: 0, extraCents: 0, totalCents: 8000 });
+    expect(bookingTotal(8000, { kind: "brl", value: 9000 }, 2000).totalCents).toBe(2000);
+    expect(bookingTotal(8000, null, -500).totalCents).toBe(8000);
   });
 });
