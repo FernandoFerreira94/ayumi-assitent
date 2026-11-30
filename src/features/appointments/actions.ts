@@ -26,7 +26,9 @@ import {
   afterPaymentChange,
   depositPending,
   editAppointment,
+  editDetails,
   insertAppointment,
+  loadDetails,
   listDay,
   moveAppointment,
   setPayment,
@@ -386,6 +388,64 @@ export async function editAppointmentAction(input: {
     const sync = await syncAppointmentSafe(tenantId, id);
     const notice = res.data.moved && notify !== false ? await notifyReschedule(tenantId, id) : null;
     return ok({ sync, notice });
+  } catch {
+    return fail("UNKNOWN");
+  }
+}
+
+/** Dados da folha "Editar" (duração, desconto, valor adicional, observação). */
+export async function loadAppointmentDetails(
+  id: string,
+): Promise<ActionResult<NonNullable<Awaited<ReturnType<typeof loadDetails>>>>> {
+  const { tenantId } = await requireTenant();
+  if (!z.string().uuid().safeParse(id).success) return fail("VALIDATION");
+  try {
+    const d = await withTenant(tenantId, (tx) => loadDetails(tx, id));
+    return d ? ok(d) : fail("NOT_FOUND");
+  } catch {
+    return fail("UNKNOWN");
+  }
+}
+
+const detailsInput = z.object({
+  id: z.string().uuid(),
+  durationMin: z.number().int().refine(isDuration),
+  discountKind: z.enum(["pct", "brl"]).nullable(),
+  discountRaw: z.string().max(20),
+  extraRaw: z.string().max(20),
+  extraLabel: z.string().max(200),
+  notes: z.string().max(2000),
+});
+
+/**
+ * "Editar" pelo card: muda duração, desconto, valor adicional e observação. Não muda o início nem o status e
+ * não manda nada para a cliente (WhatsApp); o Google só é atualizado se o fim mudou.
+ */
+export async function editAppointmentDetailsAction(
+  input: z.input<typeof detailsInput>,
+): Promise<ActionResult<{ sync: SyncResult | null }>> {
+  const { tenantId } = await requireTenant();
+  const p = detailsInput.safeParse(input);
+  if (!p.success) return fail("VALIDATION", String(p.error.issues[0]?.path[0] ?? ""));
+  const discount = parseDiscount(p.data.discountKind, p.data.discountRaw);
+  if (discount === "invalid") return fail("VALIDATION", "discountValue");
+  const extraCents = p.data.extraRaw.trim() ? parseExtraCents(p.data.extraRaw) : null;
+  try {
+    const res = await withTenant(tenantId, (tx) =>
+      editDetails(tx, tenantId, p.data.id, {
+        durationMin: p.data.durationMin,
+        discount,
+        extra: extraCents ? { cents: extraCents, label: p.data.extraLabel.trim().slice(0, 60) || null } : null,
+        notes: p.data.notes.trim().slice(0, 300) || null,
+      }),
+    );
+    if (!res.ok) return res;
+    revalidatePath("/agenda");
+    revalidatePath("/agendamentos");
+    revalidatePath("/pendencias");
+    revalidatePath("/calendario");
+    revalidatePath("/financeiro");
+    return ok({ sync: res.data.endsMoved ? await syncAppointmentSafe(tenantId, p.data.id) : null });
   } catch {
     return fail("UNKNOWN");
   }

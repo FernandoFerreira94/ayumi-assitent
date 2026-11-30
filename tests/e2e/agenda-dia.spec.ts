@@ -103,3 +103,29 @@ test("Faltou mostra Desfazer e volta ao status anterior", async ({ page }) => {
   await page.getByRole("button", { name: /Ana Lima, Escova, 10:00/ }).click();
   await expect(page.getByText("Escova · Concluído", { exact: true }).first()).toBeVisible();
 });
+
+test("Editar muda valor adicional, desconto e observação sem mandar mensagem", async ({ page }) => {
+  await prepara(page);
+  const dia = addDays(todayStr(), 4);
+  await agenda(page, dia, "15:00");
+
+  await page.getByRole("button", { name: /Ana Lima, Escova, 15:00/ }).click();
+  await page.getByRole("button", { name: "Editar" }).click();
+  const folha = page.getByRole("dialog", { name: "Editar Ana" });
+  await expect(folha.getByText("Total")).toBeVisible();
+  await folha.getByRole("button", { name: "Em %" }).click();
+  await folha.getByLabel("Desconto em porcentagem").fill("10");
+  await folha.getByLabel("Valor adicional em reais").fill("20");
+  await folha.getByPlaceholder("Ex.: desconto de aniversário").fill("Cliente antiga");
+  // R$ 80 − 10% + R$ 20 = R$ 92
+  await expect(folha.getByText("R$ 92,00")).toBeVisible();
+  await folha.getByRole("button", { name: "Aumentar 15 minutos" }).click();
+  await expect(folha.getByText("15:00 às 16:15")).toBeVisible();
+  await folha.getByRole("button", { name: "Salvar" }).click();
+  await expect(page.getByText("Agendamento atualizado")).toBeVisible();
+  await expect(page.getByText("Ana não recebe mensagem por isso.")).toBeVisible();
+
+  // O cartão aberto já mostra o que mudou (a agenda revalida)
+  await expect(page.getByText("Cliente antiga")).toBeVisible();
+  await expect(page.getByText("+ R$ 20,00")).toBeVisible();
+});

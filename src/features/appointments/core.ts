@@ -23,6 +23,7 @@ import { isDuration } from "./duration";
 import { canMarkNoShow } from "./no-show";
 import type { PaymentInput } from "./payment";
 import { applyDiscount, type Discount } from "./pricing";
+import { canEditDetails, moneyLock, priceAfterEdit, servicesSubtotal } from "./edit-details";
 import type { Status } from "./schema";
 
 /** Nome dos serviços do atendimento ("Escova + Hidratação"); sem a lista nova, o serviço principal. */
@@ -617,6 +618,143 @@ export async function editAppointment(
     return ok({ moved });
   } catch (e) {
     if (pgCode(e) === "23P01") return fail("SLOT_TAKEN", "time");
+    throw e;
+  }
+}
+
+/** O que a folha "Editar" precisa para abrir preenchida (e saber o que está travado). */
+export async function loadDetails(tx: Tx, id: string) {
+  const [a] = await tx
+    .select({
+      status: appointments.status,
+      startsAt: appointments.startsAt,
+      endsAt: appointments.endsAt,
+      priceCents: appointments.priceCents,
+      discountKind: appointments.discountKind,
+      discountValue: appointments.discountValue,
+      discountCents: appointments.discountCents,
+      extraCents: appointments.extraCents,
+      extraLabel: appointments.extraLabel,
+      notes: appointments.notes,
+      paidAt: appointments.paidAt,
+      paidCents: paidCentsSql,
+      packaged: sql<boolean>`${appointments.clientPackageId} is not null`,
+      promotionId: appointments.promotionId,
+      catalogMin: sql<number | null>`(select sum(x.duration_min) from appointment_services x where x.appointment_id = ${appointments.id})`.mapWith(
+        (v) => (v == null ? null : Number(v)),
+      ),
+    })
+    .from(appointments)
+    .where(eq(appointments.id, id));
+  if (!a) return null;
+  return {
+    status: a.status as Status,
+    durationMin: Math.round((a.endsAt.getTime() - a.startsAt.getTime()) / 60_000),
+    catalogMin: a.catalogMin,
+    subtotalCents: servicesSubtotal(a),
+    priceCents: a.priceCents,
+    discount: a.discountKind && a.discountValue != null ? { kind: a.discountKind as Discount["kind"], value: a.discountValue } : null,
+    discountCents: a.discountCents,
+    extraCents: a.extraCents,
+    extraLabel: a.extraLabel,
+    notes: a.notes,
+    paid: a.paidAt !== null,
+    paidCents: a.paidCents,
+    packaged: a.packaged,
+    promotion: a.promotionId !== null,
+  };
+}
+
+export type DetailsInput = {
+  /** Duração em minutos (múltiplo de 15); muda só o término. */
+  durationMin: number;
+  discount: Discount | null;
+  extra: { cents: number; label: string | null } | null;
+  notes: string | null;
+};
+
+/**
+ * Edita os detalhes (duração, desconto, valor adicional, observação) sem mexer no início nem no status.
+ * Não manda WhatsApp: o horário que a cliente conhece não muda. Devolve `endsMoved` para a tela saber se
+ * vale atualizar o Google (o fim aparece no evento; valor e observação não).
+ */
+export async function editDetails(
+  tx: Tx,
+  tenantId: string,
+  id: string,
+  input: DetailsInput,
+): Promise<ActionResult<{ endsMoved: boolean; priceCents: number }>> {
+  const [a] = await tx
+    .select({
+      status: appointments.status,
+      startsAt: appointments.startsAt,
+      endsAt: appointments.endsAt,
+      bufferMin: appointments.bufferMin,
+      priceCents: appointments.priceCents,
+      discountKind: appointments.discountKind,
+      discountValue: appointments.discountValue,
+      discountCents: appointments.discountCents,
+      extraCents: appointments.extraCents,
+      paidAt: appointments.paidAt,
+      paidCents: paidCentsSql,
+      packaged: sql<boolean>`${appointments.clientPackageId} is not null`,
+      depositRequestedCents: appointments.depositRequestedCents,
+    })
+    .from(appointments)
+    .where(eq(appointments.id, id));
+  if (!a) return fail("NOT_FOUND");
+  if (!canEditDetails(a.status)) return fail("NOT_ALLOWED");
+  if (!isDuration(input.durationMin)) return fail("VALIDATION", "durationMin");
+  const extraCents = input.extra && input.extra.cents > 0 ? input.extra.cents : 0;
+  if (extraCents >= 10_000_000) return fail("VALIDATION", "extraValue");
+  // Com pacote o desconto fica como está (a sessão já mexeu no valor)
+  const sameDiscount =
+    a.packaged ||
+    ((input.discount?.kind ?? null) === a.discountKind && (input.discount?.value ?? null) === a.discountValue);
+  const discount = a.packaged ? null : input.discount;
+  const next = priceAfterEdit(a, { discount, extraCents }, a.packaged);
+  const lock = moneyLock({
+    status: a.status,
+    oldPriceCents: a.priceCents,
+    newPriceCents: next.priceCents,
+    paidAt: a.paidAt,
+    paidCents: a.paidCents,
+  });
+  if (lock) return fail(lock, "price");
+  const endsAt = new Date(a.startsAt.getTime() + input.durationMin * 60_000);
+  const endsMoved = endsAt.getTime() !== a.endsAt.getTime();
+  if (endsMoved) {
+    await lockTenant(tx, tenantId);
+    if (await overlapsBlock(tx, a.startsAt, new Date(endsAt.getTime() + a.bufferMin * 60_000)))
+      return fail("SLOT_TAKEN", "durationMin");
+  }
+  try {
+    await tx.transaction((sp) =>
+      sp
+        .update(appointments)
+        .set({
+          endsAt,
+          priceCents: next.priceCents,
+          extraCents,
+          extraLabel: extraCents ? input.extra?.label?.trim().slice(0, 60) || null : null,
+          notes: input.notes?.trim().slice(0, 300) || null,
+          ...(sameDiscount
+            ? {}
+            : {
+                discountKind: discount?.kind ?? null,
+                discountValue: discount?.value ?? null,
+                discountCents: next.discountCents,
+                // desconto mexido à mão: a vaga da promoção volta
+                promotionId: null,
+              }),
+          // Sinal pedido nunca é o total: se o total caiu até ele, vira "a pagar"
+          ...(a.depositRequestedCents && a.depositRequestedCents >= next.priceCents ? { depositRequestedCents: null } : {}),
+        })
+        .where(eq(appointments.id, id)),
+    );
+    return ok({ endsMoved, priceCents: next.priceCents });
+  } catch (e) {
+    if (pgCode(e) === "23P01") return fail("SLOT_TAKEN", "durationMin");
     throw e;
   }
 }

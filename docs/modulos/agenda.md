@@ -62,6 +62,13 @@
 - Coluna `appointments.auto_done_at` (migration 0064): cartão mostra "Concluído pelo sistema"; qualquer `setStatus` ou remarcação zera.
 - Concluído ganha "Trocar status" no `AppointmentCard` (Remarcar, Faltou, Cancelar). Remarcar um concluído anula a baixa automática e o retorno (`editAppointment`). Teste: `tests/db/auto-done.test.ts`.
 
+## Editar pelo cartão (30/11)
+
+- Botão **Editar** no `AppointmentCard` (ao lado de "Mensagem no WhatsApp"; em concluído também) abre `EditDetailsSheet` (vaul, direita no desktop): duração (`DurationStepper`, só o término muda), desconto (Sem / Em % / Em R$), valor adicional (`ExtraFields`) e observação, com o total novo. Dia/horário/serviço continuam no **Remarcar** (o único que avisa a cliente).
+- Dados ao abrir: `actions.loadAppointmentDetails` → `core.loadDetails` (sempre do banco). Salvar: `editAppointmentDetailsAction` → `core.editDetails`. Regras puras em `appointments/edit-details.ts`: `priceAfterEdit` (tira desconto/adicional antigos e põe os novos sobre o subtotal = total − adicional + desconto; com pacote o desconto não muda) e `moneyLock` (valor travado se concluído `PRICE_LOCKED_DONE`, marcado pago `PRICE_LOCKED_PAID`, ou abaixo do já pago `PRICE_BELOW_PAID`). Cancelado/faltou não editam.
+- Não manda WhatsApp, não muda status nem lembrete. Google só é atualizado se o término mudou (o `sendUpdates=all` mandaria e-mail à cliente com e-mail à toa). Mexer no desconto tira a promoção (a vaga volta). Sinal pedido ≥ total novo é limpo. Duração confere `overlapsBlock` + exclusão (`SLOT_TAKEN`).
+- `version.ts` passou a incluir a observação. Testes: `tests/unit/edit-details.test.ts`, `tests/db/edit-details.test.ts`, e2e em `agenda-dia.spec.ts`.
+
 ## Cuidados
 
 - **Faltou só depois do início** (19/11): `appointments/no-show.ts` (`canMarkNoShow`). `core.setStatus` recusa `no_show` antes de `starts_at` com `NO_SHOW_TOO_EARLY` (vale para `updateStatus` e o lote). No `AppointmentCard` (agenda, Pendências, detalhe, celular e desktop) o botão fica desligado com "Faltou: disponível a partir das HH:MM" e liga sozinho na hora.

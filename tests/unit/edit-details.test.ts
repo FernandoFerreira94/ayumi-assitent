@@ -1,0 +1,45 @@
+import { describe, expect, it } from "vitest";
+import { canEditDetails, moneyLock, priceAfterEdit, servicesSubtotal } from "@/features/appointments/edit-details";
+
+// O print do usuário: serviço R$ 60, 15% de desconto (R$ 9), + R$ 50 de adicional = R$ 101
+const cur = { priceCents: 10100, discountCents: 900, extraCents: 5000 };
+
+describe("Editar agendamento: valor", () => {
+  it("subtotal dos serviços sai do total", () => {
+    expect(servicesSubtotal(cur)).toBe(6000);
+  });
+
+  it("troca desconto e adicional sobre o valor dos serviços", () => {
+    expect(priceAfterEdit(cur, { discount: { kind: "pct", value: 10 }, extraCents: 2000 }, false)).toEqual({
+      discountCents: 600,
+      priceCents: 7400,
+    });
+    expect(priceAfterEdit(cur, { discount: null, extraCents: 0 }, false)).toEqual({ discountCents: 0, priceCents: 6000 });
+    // desconto em R$ nunca passa dos serviços
+    expect(priceAfterEdit(cur, { discount: { kind: "brl", value: 99999 }, extraCents: 0 }, false).priceCents).toBe(0);
+  });
+
+  it("com pacote o desconto fica, só o adicional muda", () => {
+    expect(priceAfterEdit(cur, { discount: null, extraCents: 1000 }, true)).toEqual({ discountCents: 900, priceCents: 6100 });
+  });
+});
+
+describe("Editar agendamento: travas do caixa", () => {
+  const base = { status: "confirmed", oldPriceCents: 10100, paidAt: null, paidCents: 0 };
+  it("valor igual sempre passa (observação, duração)", () => {
+    expect(moneyLock({ ...base, status: "done", newPriceCents: 10100, paidAt: new Date() })).toBeNull();
+  });
+  it("concluído e pago travam o valor", () => {
+    expect(moneyLock({ ...base, status: "done", newPriceCents: 9000 })).toBe("PRICE_LOCKED_DONE");
+    expect(moneyLock({ ...base, newPriceCents: 12000, paidAt: new Date() })).toBe("PRICE_LOCKED_PAID");
+  });
+  it("com sinal o total não fica abaixo do pago", () => {
+    expect(moneyLock({ ...base, paidCents: 3000, newPriceCents: 2000 })).toBe("PRICE_BELOW_PAID");
+    expect(moneyLock({ ...base, paidCents: 3000, newPriceCents: 3000 })).toBeNull();
+  });
+  it("cancelado e faltou não editam", () => {
+    expect(canEditDetails("cancelled")).toBe(false);
+    expect(canEditDetails("no_show")).toBe(false);
+    expect(canEditDetails("done")).toBe(true);
+  });
+});
