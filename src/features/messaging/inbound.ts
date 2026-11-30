@@ -336,7 +336,7 @@ export async function handleInbound(msg: InboundText, deps: InboundDeps): Promis
     }
 
     // Contexto para a IA (só quando as regras não entenderam e a IA está ligada)
-    let ai: { ownerWroteRecently: boolean; autoRepliesLast24h: number } | null = null;
+    let ai: { ownerWroteRecently: boolean; autoRepliesLast24h: number; answersSinceQuestion: number } | null = null;
     if (target && !ruleIntent && t.aiEnabled) {
       const [{ owner }] = await tx
         .select({ owner: sql<number>`count(*)::int` })
@@ -360,7 +360,14 @@ export async function handleInbound(msg: InboundText, deps: InboundDeps): Promis
             gte(messages.createdAt, hoursAgo(24)),
           ),
         );
-      ai = { ownerWroteRecently: owner > 0, autoRepliesLast24h: auto };
+      // Teto de custo: quantas mensagens a cliente já mandou desde a pergunta (esta inclusa)
+      const [{ answers }] = await tx
+        .select({ answers: sql<number>`count(*)::int` })
+        .from(messages)
+        .where(
+          and(eq(messages.clientId, cli.id), eq(messages.direction, "in"), gte(messages.createdAt, target.since)),
+        );
+      ai = { ownerWroteRecently: owner > 0, autoRepliesLast24h: auto, answersSinceQuestion: Math.max(answers, 1) };
     }
     return { kind: "reply", client: cli, messageId, target, ruleIntent, ai, ambiguous } as const;
   });

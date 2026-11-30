@@ -9,6 +9,11 @@ export const AI_MIN_CONFIDENCE = 0.9;
 export const AI_MAX_CHARS = 1000;
 /** No máximo 3 respostas automáticas por cliente a cada 24h. */
 export const AI_MAX_REPLIES_24H = 3;
+/**
+ * Teto de custo por estúdio: o modelo lê no máximo 3 mensagens da cliente por pergunta (lembrete). Da 4ª em diante
+ * a dona lê. Como cada horário tem no máximo 2 perguntas, o gasto com IA acompanha o número de agendamentos.
+ */
+export const AI_MAX_READS_PER_QUESTION = 3;
 /** Se a profissional escreveu nas últimas 12h, a IA fica quieta. */
 export const OWNER_QUIET_HOURS = 12;
 /** A cliente pode corrigir a resposta até 2h depois de ter respondido ao lembrete. */
@@ -41,6 +46,8 @@ export type AiContext = {
   autoRepliesLast24h: number;
   /** A dona já foi avisada de que esta pergunta precisa dela */
   alreadyHandedOff: boolean;
+  /** Mensagens da cliente desde a pergunta, contando esta */
+  answersSinceQuestion: number;
 };
 
 /**
@@ -66,6 +73,7 @@ export async function planAiReply(ctx: AiContext, classify: () => Promise<AiVerd
   if (ctx.media) return tellOwner(null);
   if (ctx.text.length > AI_MAX_CHARS || !looksLikeAnswer(ctx.text))
     return { action: "silent", guess: null, quiet: true };
+  if (ctx.answersSinceQuestion > AI_MAX_READS_PER_QUESTION) return tellOwner(null);
 
   const verdict = await classify();
   const intent = asIntent(verdict);

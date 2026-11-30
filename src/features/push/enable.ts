@@ -1,7 +1,14 @@
 import type { ErrorCode } from "@/lib/errors";
 import { emitPushChanged } from "@/features/settings/live-events";
-import { nativePushPlatform, PushDenied, registerNativePush, unregisterNativePush } from "@/features/native/push";
-import { subscribeNativePush, subscribePush } from "./actions";
+import {
+  nativePushPlatform,
+  PushDenied,
+  registerNativePush,
+  savedToken,
+  unregisterNativePush,
+} from "@/features/native/push";
+import { subscribeNativePush, subscribePush, unsubscribePush } from "./actions";
+import { nativeEndpoint } from "./native-core";
 
 export type EnablePushResult =
   | { ok: true }
@@ -51,4 +58,28 @@ export async function enablePush(publicKey: string | null): Promise<EnablePushRe
   } catch (e) {
     return e instanceof PushDenied ? { ok: false, reason: "denied" } : { ok: false, reason: "error", code: "NETWORK" };
   }
+}
+
+/**
+ * Ao sair da conta: desliga o aviso deste aparelho (no servidor e no aparelho). Sem isso o estúdio continuaria
+ * mandando avisos para um celular onde agora pode estar outra conta. Nunca trava a saída: falha ou demora
+ * (2 s) só segue; a inscrição esquecida no servidor é tomada pelo estúdio novo quando ele ligar os avisos.
+ */
+export async function disablePushOnSignOut(): Promise<void> {
+  const work = async () => {
+    const platform = nativePushPlatform();
+    if (platform) {
+      const token = savedToken();
+      if (token) await unsubscribePush(nativeEndpoint(platform, token)).catch(() => null);
+      await unregisterNativePush();
+      return;
+    }
+    if (!("serviceWorker" in navigator)) return;
+    const reg = await navigator.serviceWorker.getRegistration();
+    const sub = await reg?.pushManager.getSubscription();
+    if (!sub) return;
+    await unsubscribePush(sub.endpoint).catch(() => null);
+    await sub.unsubscribe();
+  };
+  await Promise.race([work().catch(() => undefined), new Promise((r) => setTimeout(r, 2_000))]);
 }
