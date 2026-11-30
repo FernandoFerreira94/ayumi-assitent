@@ -36,6 +36,7 @@ import {
   DEFAULT_RESCHEDULE,
   DEFAULT_SECOND,
   reminderText,
+  repeatsDayWord,
   replyText,
   rescheduleText,
   secondReminderText,
@@ -335,11 +336,12 @@ function previewFor(key: MessageKey, template: string, salon: SalonMessageOpts, 
 }
 
 /** Partes que o app completa sozinho (não editáveis): aparecem na prévia com 🔒. */
-function lockedPart(key: MessageKey, confirmed: boolean): string | null {
-  if (key === "first" || key === "second")
-    return confirmed
-      ? "Te espero com carinho! 💜"
-      : "Pode me confirmar? + opções 1 Confirmado, 2 Reagendar, 3 Cancelar";
+function lockedPart(key: MessageKey, confirmed: boolean, custom: boolean): string | null {
+  if (key === "first" || key === "second") {
+    // Texto da dona sai como ela escreveu para quem já confirmou (a despedida do app só vai no texto padrão)
+    if (confirmed) return custom ? null : "Te espero com carinho! 💜";
+    return "Pode me confirmar? + opções 1 Confirmado, 2 Reagendar, 3 Cancelar";
+  }
   if (key === "booking") return "Sinal e Pix, recibo de pagamento e sessão do pacote entram sozinhos quando houver";
   if (key === "reschedule") return "“O que você já pagou continua valendo” entra sozinho quando houver pagamento";
   if (key === "cancel") return "A linha do crédito entra sozinha quando o que ela pagou vira crédito";
@@ -604,7 +606,8 @@ function EditorForm({
     k === "replies"
       ? replyText(tab, SAMPLE, sampleNow, { ...salon, replies: { [tab]: current } })
       : previewFor(k, current, salon, confirmed);
-  const locked = lockedPart(k, confirmed);
+  const locked = lockedPart(k, confirmed, k !== "replies" && current.trim() !== "" && current.trim() !== fallbackOf(k));
+  const dayWordWarning = repeatsDayWord(current);
 
   return (
     <form action={action} className={`${SHEET_SCROLL} grid content-start gap-3`} noValidate>
@@ -665,6 +668,12 @@ function EditorForm({
         invalid={err === "template"}
         onReset={() => setCurrent(k === "replies" ? DEFAULT_REPLY[tab] : fallbackOf(k))}
       />
+      {dayWordWarning ? (
+        <p role="status" className="rounded-2xl bg-wait-bg px-3.5 py-2.5 text-sm font-semibold text-wait">
+          O {"{dia}"} já escreve “hoje”, “amanhã” ou a data. Tire o “hoje”/“amanhã” do texto para não repetir (e não
+          ficar errado no aviso da véspera).
+        </p>
+      ) : null}
 
       {reminder ? (
         <Segmented

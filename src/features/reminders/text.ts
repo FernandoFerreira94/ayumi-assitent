@@ -17,15 +17,15 @@ export const DEFAULT_BOOKING =
 export const DEFAULT_BOOKING_DEPOSIT =
   "Oi! Reservei seu horário de {servico} 💜\n📅 {dia}\n🕒 {hora}\n📍 {endereco}\n🗺️ {mapa}";
 /**
- * 1º aviso: um texto só para todas. O fim é do app (`withAsk`): quem não confirmou recebe "Pode me confirmar?" e as
- * opções; quem já confirmou (ou tem sinal pendente) recebe "Te espero com carinho! 💜".
+ * 1º aviso: um texto só para todas. O fim é do app: quem não confirmou recebe "Pode me confirmar?" e as opções;
+ * quem já confirmou (ou tem sinal pendente) recebe "Te espero com carinho! 💜" só no texto padrão.
  */
 export const DEFAULT_REMINDER = "Oi! Passando para lembrar do seu horário de {servico} {dia} às {hora} 😊";
 /** 2º aviso: mesmo jeito do 1º (o fim muda sozinho conforme a cliente já confirmou). */
 export const DEFAULT_SECOND = "Oi! Passando para lembrar do seu horário de {servico} {dia} às {hora} 😊";
 /** Fim automático dos avisos para quem ainda não confirmou (antes das opções). */
 export const ASK_TAIL = "Pode me confirmar?";
-/** Fim automático dos avisos para quem já confirmou ou tem sinal pendente. */
+/** Fim automático dos avisos para quem já confirmou ou tem sinal pendente (só no texto padrão). */
 export const WAIT_TAIL = "Te espero com carinho! 💜";
 
 export const TEMPLATE_MAX = 600;
@@ -63,6 +63,13 @@ function dayLabel(startsAt: Date, now: Date): string {
   const weekday = new Intl.DateTimeFormat("pt-BR", { timeZone: "America/Sao_Paulo", weekday: "long" }).format(startsAt);
   return `${weekday}, dia ${dm}`;
 }
+
+/**
+ * Texto com {dia} e "hoje"/"amanhã" escritos à mão: o {dia} já vira essa palavra ("é hoje: hoje às 9h"), e no aviso
+ * da véspera um "hoje" fixo fica errado. A Central avisa a dona.
+ */
+export const repeatsDayWord = (template: string) =>
+  /\{dia\}/.test(template) && /(^|[^\p{L}])(hoje|amanh[ãa])(?![\p{L}])/iu.test(template);
 
 /** "amanhã às 14:00" ou "dia 20/11 às 09:30": o horário nas respostas automáticas, sem deixar dúvida. */
 export const slotLabel = (startsAt: Date, now: Date) => `${dayWord(startsAt, now)} às ${formatTime(startsAt)}`;
@@ -168,16 +175,25 @@ const ASK_END = /[ \t]*\n*[ \t]*pode me confirmar\s*\?*\s*$/i;
 const WAIT_END = /te espero com carinho\s*!?\s*(💜)?\s*$/iu;
 
 /**
- * Lembrete (1º e 2º aviso): o texto da dona igual para todas e o fim do app. Quem ainda não confirmou recebe
- * "Pode me confirmar?" e as opções 1/2/3. Quem já confirmou recebe "Te espero com carinho! 💜". Sinal pendente só
- * lembra o horário, sem cobrar o sinal nem pedir 1/2/3: quem confirma é o sinal, e a dona pode já ter recebido sem
- * marcar no app (cobrar de novo vira contestação). Se o texto dela já termina com o mesmo fim, não repete.
+ * Lembrete (1º e 2º aviso): o texto igual para todas e o fim do app. Quem ainda não confirmou recebe
+ * "Pode me confirmar?" e as opções 1/2/3 (sempre, mesmo com texto da dona: é por elas que a resposta é entendida).
+ * Quem já confirmou (ou tem sinal pendente) recebe "Te espero com carinho! 💜" só no texto padrão: texto da dona sai
+ * como ela escreveu (30/11: a despedida dela e a do app saíam juntas). Sinal pendente só lembra o horário, sem
+ * cobrar o sinal nem pedir 1/2/3: quem confirma é o sinal, e a dona pode já ter recebido sem marcar no app.
  */
-function reminderBody(template: string, a: MessageData, now: Date, salon: SalonMessageOpts, confirmed: boolean) {
+function reminderBody(
+  raw: string | null | undefined,
+  fallback: string,
+  a: MessageData,
+  now: Date,
+  salon: SalonMessageOpts,
+  confirmed: boolean,
+) {
   const ask = !confirmed && !a.deposit?.cents;
-  const own = template.replace(ASK_END, "").trimEnd();
+  const own = (raw?.trim() || fallback).replace(ASK_END, "").trimEnd();
+  const custom = own !== fallback.replace(ASK_END, "").trimEnd();
   // Texto que já pergunta ("confirma às 14h?") não ganha outra pergunta; as opções vêm do mesmo jeito
-  const tail = ask ? (own.endsWith("?") ? "" : ASK_TAIL) : WAIT_END.test(own) ? "" : WAIT_TAIL;
+  const tail = ask ? (own.endsWith("?") ? "" : ASK_TAIL) : custom || WAIT_END.test(own) ? "" : WAIT_TAIL;
   const text = fill(own, a, salon, dayWord(a.startsAt, now));
   // Texto de uma linha: o fim vai na mesma frase; texto em várias linhas: numa linha própria
   const withTail = !tail ? text : text.includes("\n") ? `${text}\n${tail}` : `${text} ${tail}`;
@@ -187,20 +203,15 @@ function reminderBody(template: string, a: MessageData, now: Date, salon: SalonM
 
 /** 1º aviso (pede a confirmação a quem ainda não confirmou). */
 export function reminderText(a: MessageData, now: Date, salon: SalonMessageOpts = {}, confirmed = false): string {
-  return reminderBody(salon.template?.trim() || DEFAULT_REMINDER, a, now, salon, confirmed);
+  return reminderBody(salon.template, DEFAULT_REMINDER, a, now, salon, confirmed);
 }
 
 /**
  * 2º aviso: lembrete perto do horário. Quem ainda não confirmou recebe as opções 1/2/3 no fim; quem já
  * confirmou recebe só o lembrete (com o padrão do app, sem o "Pode me confirmar?"). Nunca cancela sozinho.
  */
-export function secondReminderText(
-  a: MessageData,
-  now: Date,
-  salon: SalonMessageOpts = {},
-  confirmed = false,
-): string {
-  return reminderBody(salon.template?.trim() || DEFAULT_SECOND, a, now, salon, confirmed);
+export function secondReminderText(a: MessageData, now: Date, salon: SalonMessageOpts = {}, confirmed = false): string {
+  return reminderBody(salon.template, DEFAULT_SECOND, a, now, salon, confirmed);
 }
 
 /** Aviso de remarcação (sai quando a dona muda o dia/horário). Sem endereço cadastrado, a linha 📍 some. */
@@ -208,7 +219,11 @@ export const DEFAULT_RESCHEDULE =
   "Oi! Seu horário de {servico} foi remarcado 💜\n📅 {dia}\n🕒 {hora}\n📍 {endereco}\n\nQualquer dúvida, é só me chamar!";
 
 /** Aviso de remarcação. Não pede resposta (o lembrete do horário novo pede). */
-export function rescheduleText(a: MessageData & { paidCents?: number }, now: Date, salon: SalonMessageOpts = {}): string {
+export function rescheduleText(
+  a: MessageData & { paidCents?: number },
+  now: Date,
+  salon: SalonMessageOpts = {},
+): string {
   const raw = salon.template?.trim() || DEFAULT_RESCHEDULE;
   // Já pagou algo (sinal): avisa que continua valendo
   const template = a.paidCents ? `${raw}\n\nO que você já pagou continua valendo para o novo horário 💜` : raw;
@@ -237,7 +252,8 @@ export function depositReceivedText(a: MessageData & { receivedCents: number }, 
 export type ReplyKind = "confirm" | "reschedule" | "cancel";
 export const DEFAULT_REPLY: Record<ReplyKind, string> = {
   confirm: "Prontinho! Seu horário de {dia} às {hora} está confirmado 💜 Te espero com carinho!",
-  reschedule: "Recebi seu pedido para remarcar o horário de {dia} às {hora}. Já te chamo por aqui com as opções de horário 💜",
+  reschedule:
+    "Recebi seu pedido para remarcar o horário de {dia} às {hora}. Já te chamo por aqui com as opções de horário 💜",
   cancel: "Recebi seu pedido para cancelar o horário de {dia} às {hora}. Já te chamo por aqui para finalizarmos 💜",
 };
 export type ReplyTemplates = Partial<Record<ReplyKind, string | null>>;
