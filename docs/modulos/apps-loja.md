@@ -47,6 +47,7 @@ O Google não deixa entrar dentro da WebView. Fluxo (`features/native/handoff-co
 - iPhone só no Codemagic (sem Mac).
 
 ## Cuidados
+- Android pede só `ACCESS_COARSE_LOCATION` (30/11): o app só usa cidade/estado (clima e feriados, `enableHighAccuracy: false`). Não volte com `ACCESS_FINE_LOCATION`: o Play exige declaração de por que a exata é necessária.
 - Regra de loja: o app **não vende nada** (sem preço, botão de assinar ou link de pagamento) quando `isNativeShell`; assinatura só no site (Apple 3.1.3(f)). **Atenção (17/11):** a decisão de 16/11 de cobrança híbrida (compra dentro do app pela Apple/Google, mais cara, + site com Mercado Pago) muda esta regra quando o billing chegar; até lá ela vale como está.
 - Web Push não funciona na WebView do iPhone: no app o push é sempre nativo.
 - Teclado: a WebView não é o Safari; conferir as regras de teclado do iPhone (`KeyboardWatcher`) no TestFlight antes de mexer.
