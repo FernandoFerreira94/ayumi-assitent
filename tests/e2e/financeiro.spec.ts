@@ -20,3 +20,17 @@ test("o previsto da agenda abre o Financeiro, que troca de mês e lança um gast
   await expect(page.getByText("Gasto lançado", { exact: true })).toBeVisible();
   await expect(page.getByText("Aluguel · ", { exact: false }).first()).toBeVisible();
 });
+
+test("gasto com texto longo sem espaços não estoura a largura da tela", async ({ page }) => {
+  await page.goto("/financeiro");
+  await page.getByRole("button", { name: "Lançar gasto" }).click();
+  await page.getByLabel("Valor (R$)").fill("15000");
+  await page.getByLabel(/Observação|Nota/).fill("A".repeat(70));
+  await page.getByRole("button", { name: "Lançar", exact: true }).click();
+  await expect(page.getByText("Gasto lançado", { exact: true })).toBeVisible();
+  const { sw, cw } = await page.evaluate(() => ({
+    sw: document.documentElement.scrollWidth,
+    cw: document.documentElement.clientWidth,
+  }));
+  expect(sw).toBeLessThanOrEqual(cw);
+});

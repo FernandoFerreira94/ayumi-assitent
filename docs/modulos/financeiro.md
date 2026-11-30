@@ -27,3 +27,4 @@
 - Previsto = tudo que não foi cancelado nem faltou (`no_show`); recebido = só `done`; o resumo mostra **A receber** = previsto − recebido (`summary.pending`, 19/11), para não repetir o valor de Ganhos (`appointments/core.forecastCents`/`receivedCents`). Remarcado transfere sem duplicar. Mudança em status ou desconto mexe aqui.
 - Dinheiro sempre em centavos.
 - Testes: `tests/e2e/financeiro.spec.ts`, `tests/db/expenses.test.ts`, `tests/unit/finance.test.ts`, `pricing.test.ts`.
+- Largura no celular: todo grid de coluna única usa `grid-cols-1` (minmax(0,1fr)); sem isso um texto longo sem espaço (nota do gasto, nome do serviço) alarga a tela inteira.

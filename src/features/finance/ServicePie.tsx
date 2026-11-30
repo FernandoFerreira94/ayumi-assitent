@@ -51,7 +51,7 @@ export function ServicePie({
   const focus = sel === null ? null : slices[sel];
 
   return (
-    <div className="grid gap-4">
+    <div className="grid grid-cols-1 gap-4">
       {slices.length >= 1 ? (
         <svg viewBox="0 0 200 200" className="mx-auto w-52" role="img" aria-label={`Divisão de ${label}`}>
           {slices.map((s, i) => (
@@ -76,7 +76,7 @@ export function ServicePie({
           </text>
         </svg>
       ) : null}
-      <ul className="grid gap-1">
+      <ul className="grid grid-cols-1 gap-1">
         {slices.map((s, i) => (
           <li key={s.name}>
             <button
@@ -86,7 +86,7 @@ export function ServicePie({
               className={`flex min-h-11 w-full items-center gap-3 rounded-full px-3 text-left ${sel === i ? "bg-soft" : ""}`}
             >
               <span aria-hidden="true" className="size-3 shrink-0 rounded-full" style={{ background: colorOf(s, i) }} />
-              <span className="flex-1 truncate font-bold">{s.name}</span>
+              <span className="min-w-0 flex-1 truncate font-bold">{s.name}</span>
               <span className="text-sm font-bold tabular-nums">{formatBRL(s.cents)}</span>
               <span className="w-10 text-right text-xs font-bold tabular-nums text-muted">{pct(s.cents, total)}</span>
             </button>
