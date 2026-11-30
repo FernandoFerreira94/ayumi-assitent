@@ -78,6 +78,8 @@ export type BookingStepsProps = {
   clientId?: string;
   serviceIds?: string[];
   fromBlockId?: string;
+  /** Abre o cadastro de cliente por cima do agendar ("Não achou? Nova cliente"). */
+  onNewClient?: () => void;
   week?: Day[] | null;
   depositPct: number;
   working: boolean;
@@ -372,6 +374,7 @@ export function BookingSteps(p: BookingStepsProps) {
                   setClientId(id);
                   go(nextAfter(0));
                 }}
+                onNewClient={p.onNewClient}
               />
             ) : step === 1 ? (
               <ServiceStep
@@ -601,12 +604,14 @@ function ClientStep({
   recentIds,
   value,
   onPick,
+  onNewClient,
 }: {
   headRef: React.RefObject<HTMLHeadingElement | null>;
   clients: PickerOption[];
   recentIds: string[];
   value: string;
   onPick: (id: string) => void;
+  onNewClient?: () => void;
 }) {
   const [query, setQuery] = useState("");
   const q = query.trim().toLocaleLowerCase("pt-BR");
@@ -633,6 +638,16 @@ function ClientStep({
         aria-label="Buscar cliente"
         className={field}
       />
+      {onNewClient ? (
+        <button
+          type="button"
+          onClick={onNewClient}
+          className="mt-1 inline-flex min-h-11 items-center gap-1.5 text-sm font-bold text-primary-text"
+        >
+          <Icon name="plus" size={16} />
+          Não achou? Nova cliente
+        </button>
+      ) : null}
       {recents.length ? (
         <section aria-label="Recentes" className="pt-4">
           <p className="pb-2 text-xs font-bold uppercase tracking-wide text-muted">Recentes</p>
