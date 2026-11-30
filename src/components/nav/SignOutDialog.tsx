@@ -1,0 +1,59 @@
+"use client";
+
+import { type RefObject, useState } from "react";
+import { useCloseOnHide } from "@/lib/use-close-on-hide";
+import { signOutAndReload } from "./SignOutButton";
+
+/**
+ * "Sair da conta?" no meio da tela (tablet e desktop), com o foco no Cancelar. Quem abre chama
+ * `dialogRef.current.showModal()`: o menu do avatar (SideNavProfile) e o pé do menu do /admin (SideNavSignOut).
+ */
+export function SignOutDialog({ dialogRef }: { dialogRef: RefObject<HTMLDialogElement | null> }) {
+  const [busy, setBusy] = useState(false);
+  useCloseOnHide(dialogRef);
+  const close = () => dialogRef.current?.close();
+
+  return (
+    <dialog
+      ref={dialogRef}
+      aria-labelledby="signout-title"
+      onClick={(e) => {
+        if (e.target === e.currentTarget && !busy) close();
+      }}
+      className="notif-dialog"
+    >
+      <div className="notif-panel grid w-[min(92vw,380px)] gap-4 rounded-[28px] p-6">
+        <div className="grid gap-1">
+          <h2 id="signout-title" className="text-xl font-bold">
+            Sair da conta?
+          </h2>
+          <p className="text-[15px] font-semibold text-muted">
+            Para voltar, você entra de novo com o Google ou o e-mail.
+          </p>
+        </div>
+        <div className="flex gap-2">
+          <button
+            type="button"
+            // Foco no Cancelar: Enter sem querer não sai da conta
+            autoFocus
+            onClick={close}
+            className="min-h-11 flex-1 rounded-full border border-line bg-surface font-bold"
+          >
+            Cancelar
+          </button>
+          <button
+            type="button"
+            disabled={busy}
+            onClick={async () => {
+              setBusy(true);
+              if (!(await signOutAndReload())) setBusy(false);
+            }}
+            className="min-h-11 flex-1 rounded-full bg-fail font-bold text-white disabled:opacity-60"
+          >
+            {busy ? "Saindo…" : "Sair"}
+          </button>
+        </div>
+      </div>
+    </dialog>
+  );
+}
