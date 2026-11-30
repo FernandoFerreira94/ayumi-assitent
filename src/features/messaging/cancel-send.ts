@@ -8,6 +8,7 @@ import { MessagingOfflineError, MessagingRejectedError, sendFailReason, type Mes
 import { recordMessage } from "./store";
 import { nextSendable } from "@/features/reminders/quiet";
 import { creditFromAppointment } from "@/features/wallet/core";
+import { mapLinkUrl } from "@/features/salon/map-link";
 
 const RETRY_MS = 5 * 60_000;
 
@@ -64,6 +65,7 @@ export async function sendCancelNotice(
       fullName: t?.fullName,
       template: t?.template,
       address: t?.address,
+      mapUrl: mapLinkUrl(tenantId),
     });
     try {
       const res = await port.sendText(a.phone, text);

@@ -15,6 +15,7 @@ import { OPT_OUT_HINT, OPTIONS } from "@/features/reminders/text";
 import { asFirstReminder } from "./reschedule-send";
 import { pixCopyPaste } from "@/features/wallet/pix-brcode";
 import { nextSendable } from "@/features/reminders/quiet";
+import { mapLinkUrl } from "@/features/salon/map-link";
 
 export const BOOKING_RETRY_MS = 5 * 60_000;
 /** Depois disso a mensagem de agendamento não é mais tentada (o 1º aviso cobre). */
@@ -89,6 +90,7 @@ export async function sendBookingMessage(
       name: t?.name,
       fullName: t?.fullName,
       address: t?.address,
+      mapUrl: mapLinkUrl(tenantId),
     });
     // Agendou já dentro da janela do 1º aviso: esta mensagem vale como o 1º aviso (pede a confirmação com 1/2/3),
     // senão o worker mandaria o lembrete minutos depois da confirmação
