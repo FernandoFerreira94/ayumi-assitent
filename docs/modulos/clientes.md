@@ -10,7 +10,7 @@
 - Tela: `app/(app)/clientes`.
 
 ## Dados
-- `clients` (nome, telefone E.164 **opcional** e único por estúdio, `instagram` opcional, e-mail opcional). E-mail recebe o convite do Google Agenda.
+- `clients` (nome, telefone E.164 **opcional** e único por estúdio, `instagram` opcional, e-mail só vindo de importação). E-mail recebe o convite do Google Agenda.
 
 ## Ligações
 - **Usa:** appointments (resumo/histórico), messaging (conversa no cartão), google (token para contatos).
@@ -74,3 +74,4 @@
 - Sem telefone nada tenta sair: lembrete e 2º aviso não reservam o horário (`phone_e164 is null` junto do SAIR em `reminders/core` e `nudge`), mensagem do agendamento/cancelamento/sinal = pulada, remarcação devolve `no_phone` (toast "Sem WhatsApp"), mensagem manual = `NO_PHONE`. `ChatSheet` com `phone=""` mostra a conversa antiga e troca o campo por um aviso. Agendar: seletor mostra "Sem WhatsApp", resumo troca a prévia por aviso e "Pedir à cliente" diz para combinar o Pix por fora; card/edição escondem "Avisar a cliente no WhatsApp".
 - Importação (vCard/CSV/Google/agenda) continua exigindo telefone: é a chave de duplicidade.
 - Testes: `tests/unit/clients-schema.test.ts`, `tests/db/client-no-phone.test.ts`, `tests/e2e/clientes.spec.ts`.
+- 30/11: campo E-mail saiu das folhas Nova cliente e Editar (pedido do usuário). `updateClientRow` só mexe no e-mail se vier no input, então o que já está salvo (e o convite do Google Agenda) continua.

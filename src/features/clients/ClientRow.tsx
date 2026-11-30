@@ -357,24 +357,6 @@ export function EditSheet({
             </label>
             <PhoneField phone={phone} setPhone={setPhone} err={err} />
             <InstagramField defaultValue={client.instagram ?? ""} err={err} />
-            <label className="grid gap-1 text-sm font-bold">
-              E-mail (opcional)
-              <input
-                name="email"
-                type="email"
-                inputMode="email"
-                autoComplete="off"
-                defaultValue={client.email ?? ""}
-                placeholder="maria@email.com"
-                className={input}
-                aria-invalid={err?.field === "email"}
-              />
-              {err?.field === "email" ? (
-                <span role="alert" className="text-xs text-primary-text">
-                  E-mail inválido
-                </span>
-              ) : null}
-            </label>
             <SubmitButton pendingLabel="Salvando…">Salvar</SubmitButton>
           </form>
         </Drawer.Content>
