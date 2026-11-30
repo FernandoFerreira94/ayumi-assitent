@@ -5,6 +5,7 @@ import { Drawer } from "vaul";
 import { SHEET_SCROLL, SidePanelClose, sheetClass, useSheetSide } from "@/components/ui/AdaptiveSheet";
 import { notify } from "@/components/feedback/toast";
 import { Icon } from "@/components/ui/Icon";
+import { Switch } from "@/components/ui/Switch";
 import { LetterPicker, type PickerOption } from "@/components/ui/LetterPicker";
 import { formatBRL } from "@/lib/dates";
 import { messageFor, type ErrorCode } from "@/lib/errors";
@@ -57,6 +58,8 @@ export function EditDetailsSheet({
   const [extraRaw, setExtraRaw] = useState("");
   const [notes, setNotes] = useState("");
   const [clientId, setClientId] = useState("");
+  /** Mandar à cliente o resumo atualizado no WhatsApp: sempre desligado ao abrir, a dona liga se precisar */
+  const [notifyClient, setNotifyClient] = useState(false);
   /** Serviços escolhidos; `key` mantém cada seletor no lugar ao tirar um do meio. */
   const [rows, setRows] = useState<{ key: number; id: string }[]>([]);
   const [opts, setOpts] = useState<{ clients: PickerOption[]; services: ServiceOption[] } | null>(null);
@@ -97,6 +100,7 @@ export function EditDetailsSheet({
     // Sempre do banco: o valor pode ter mudado por outra folha (pagamento, remarcar)
     if (next) {
       setData(null);
+      setNotifyClient(false);
       load();
     }
   }
@@ -170,13 +174,19 @@ export function EditDetailsSheet({
         notes,
         ...(clientChanged ? { clientId } : {}),
         ...(servicesChanged ? { serviceIds: chosenIds } : {}),
+        notify: notifyClient,
       }).catch(() => null);
       if (!res?.ok) {
         setError(res && !res.ok ? res.code : "NETWORK");
         return;
       }
       if (res.data.sync) warnSync(res.data.sync);
-      notify.success("Agendamento atualizado", `${first} não recebe mensagem por isso.`);
+      const who = (clientOptions.find((c) => c.id === clientId)?.label ?? clientName).trim().split(/\s+/)[0] || "a cliente";
+      if (!notifyClient) notify.success("Agendamento atualizado", `${who} não recebe mensagem por isso.`);
+      else if (res.data.message === "sent") notify.success("Agendamento atualizado", `${who} recebeu o resumo no WhatsApp.`);
+      else if (res.data.message === "failed")
+        notify.warning("Atualizado, mas a mensagem não saiu", `Avise ${who} pelo WhatsApp. Confira a conexão em Ajustes.`);
+      else notify.success("Agendamento atualizado", `Mensagem não enviada: ${who} não pode receber agora (sem WhatsApp, SAIR ou horário que já passou).`);
       setOpen(false);
     });
   }
@@ -200,7 +210,7 @@ export function EditDetailsSheet({
           <div className={SHEET_SCROLL}>
             <Drawer.Title className="pb-1 text-xl font-bold">Editar {first}</Drawer.Title>
             <Drawer.Description className="pb-4 text-sm font-semibold text-muted">
-              Cliente, serviços, duração, valores e observação. Ninguém recebe mensagem; para mudar dia ou horário, use Remarcar.
+              Cliente, serviços, duração, valores e observação. A cliente só recebe mensagem se você ligar o aviso abaixo; para mudar dia ou horário, use Remarcar.
             </Drawer.Description>
 
             {loadError ? (
@@ -250,8 +260,8 @@ export function EditDetailsSheet({
                   )}
                   {clientChanged ? (
                     <p className="text-xs font-semibold text-muted">
-                      A nova cliente não recebe mensagem agora; o lembrete sai no horário normal e volta a aguardar
-                      confirmação.
+                      O agendamento volta a aguardar confirmação e o lembrete da nova cliente sai no horário normal.
+                      Para avisar agora, ligue o aviso no fim da folha.
                     </p>
                   ) : null}
                 </div>
@@ -431,6 +441,17 @@ export function EditDetailsSheet({
                     {data.paidCents > 0 ? <span className="text-xs">Já recebido {formatBRL(data.paidCents)}</span> : null}
                   </span>
                   <b className="text-2xl tabular-nums text-primary-text">{formatBRL(next.priceCents)}</b>
+                </div>
+
+                <div className="flex min-h-11 items-center justify-between gap-3 rounded-2xl border border-line bg-surface px-4 py-2">
+                  <span className="grid text-sm font-bold">
+                    Avisar {(clientOptions.find((c) => c.id === clientId)?.label ?? clientName).trim().split(/\s+/)[0]} no WhatsApp
+                    <span className="text-xs font-semibold text-muted">
+                      Manda o resumo do agendamento com o que mudou (serviço, dia, horário e valor, como em Ajustes &gt;
+                      Mensagens). Desligado por padrão.
+                    </span>
+                  </span>
+                  <Switch checked={notifyClient} onChange={setNotifyClient} label="Avisar a cliente no WhatsApp" />
                 </div>
 
                 {error || lock ? (

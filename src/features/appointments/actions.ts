@@ -9,7 +9,7 @@ import { fail, ok, type ActionResult } from "@/lib/errors";
 import { requireTenant } from "@/lib/tenant";
 import { getWalletSettings } from "@/features/wallet/core";
 import { syncAppointmentSafe } from "@/features/google/server";
-import { sendBookingMessage } from "@/features/messaging/booking-send";
+import { sendBookingMessage, type BookingMessageResult } from "@/features/messaging/booking-send";
 import { sendRescheduleNotice } from "@/features/messaging/reschedule-send";
 import type { RescheduleNoticeResult } from "@/features/messaging/reschedule-result";
 import { messagingForInstance } from "@/features/messaging/evolution";
@@ -417,6 +417,8 @@ const detailsInput = z.object({
   notes: z.string().max(2000),
   clientId: z.string().uuid().optional(),
   serviceIds: z.array(z.string().uuid()).min(1).max(5).optional(),
+  /** Mandar o resumo do agendamento atualizado à cliente (padrão: não) */
+  notify: z.boolean().optional(),
 });
 
 /**
@@ -425,7 +427,7 @@ const detailsInput = z.object({
  */
 export async function editAppointmentDetailsAction(
   input: z.input<typeof detailsInput>,
-): Promise<ActionResult<{ sync: SyncResult | null }>> {
+): Promise<ActionResult<{ sync: SyncResult | null; message: BookingMessageResult | null }>> {
   const { tenantId } = await requireTenant();
   const p = detailsInput.safeParse(input);
   if (!p.success) return fail("VALIDATION", String(p.error.issues[0]?.path[0] ?? ""));
@@ -451,7 +453,10 @@ export async function editAppointmentDetailsAction(
     revalidatePath("/financeiro");
     // Google: o evento mostra serviço, cliente e término (valor e observação não aparecem lá)
     const needsSync = res.data.endsMoved || res.data.clientChanged || res.data.servicesChanged;
-    return ok({ sync: needsSync ? await syncAppointmentSafe(tenantId, p.data.id) : null });
+    const sync = needsSync ? await syncAppointmentSafe(tenantId, p.data.id) : null;
+    // Só se a dona ligou o "Avisar": o mesmo texto de agendamento (Ajustes > Mensagens), já com o que mudou
+    const message = p.data.notify ? await sendBookingMessage(tenantId, p.data.id) : null;
+    return ok({ sync, message });
   } catch {
     return fail("UNKNOWN");
   }

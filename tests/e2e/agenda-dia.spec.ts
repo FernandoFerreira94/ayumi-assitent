@@ -121,13 +121,16 @@ test("Editar muda valor adicional, desconto e observação sem mandar mensagem",
   await expect(folha.getByText("R$ 92,00")).toBeVisible();
   await folha.getByRole("button", { name: "Aumentar 15 minutos" }).click();
   await expect(folha.getByText("15:00 às 16:15")).toBeVisible();
+  // O aviso à cliente vem sempre desligado; a dona liga se precisar
+  const aviso = folha.getByRole("switch", { name: "Avisar a cliente no WhatsApp" });
+  await expect(aviso).toHaveAttribute("aria-checked", "false");
   await folha.getByRole("button", { name: "Salvar" }).click();
   await expect(page.getByText("Agendamento atualizado")).toBeVisible();
   await expect(page.getByText("Ana não recebe mensagem por isso.")).toBeVisible();
 
   // O cartão aberto já mostra o que mudou (a agenda revalida)
   await expect(page.getByText("Cliente antiga").first()).toBeVisible();
-  await expect(page.getByText("+ R$ 20,00")).toBeVisible();
+  await expect(page.getByText("+ R$ 20,00").first()).toBeVisible();
 });
 
 test("Editar troca a cliente e o serviço do agendamento", async ({ page }) => {
@@ -159,6 +162,7 @@ test("Editar troca a cliente e o serviço do agendamento", async ({ page }) => {
   await page.getByRole("button", { name: /Hidratação/ }).click();
   // R$ 80 + R$ 40 = R$ 120; 1h + 1h
   await expect(folha.getByText("R$ 120,00")).toBeVisible();
+  await expect(folha.getByRole("switch", { name: "Avisar a cliente no WhatsApp" })).toHaveAttribute("aria-checked", "false");
   await expect(folha.getByText("10:00 às 12:00")).toBeVisible();
   await folha.getByRole("button", { name: "Salvar" }).click();
   await expect(page.getByText("Agendamento atualizado")).toBeVisible();
