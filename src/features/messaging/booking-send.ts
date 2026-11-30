@@ -49,6 +49,8 @@ export async function sendBookingMessage(
       })
       .from(tenants)
       .where(eq(tenants.id, tenantId));
+    // Desligada em Ajustes > Mensagens: nada sai ao agendar (o 1º aviso continua, se estiver ligado)
+    if (t && !t.on) return "skipped";
     // Só pelo WhatsApp do próprio estúdio: sem instância, não envia
     const port = t?.instance ? messagingForInstance(t.instance) : null;
     if (!port) return "skipped";

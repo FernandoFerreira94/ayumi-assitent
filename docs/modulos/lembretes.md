@@ -63,7 +63,11 @@
 ## Central de mensagens (30/11, migration `0069`)
 - Tela `/ajustes/mensagens` = `MessagesCenter`: resumo "X de 6 mensagens ativas", preferências (Nome, Pacote) num sheet, 4 grupos (Ao agendar; Lembretes; Mudanças no horário; Respostas da cliente) com contador, linha com ponto verde/cinza + selo Ativa/Desativada (+ "Editada") + switch. Desligar abre a confirmação com o que a cliente perde (`center.OFF_CONSEQUENCE`). Editor em sheet (painel à direita no tablet/desktop) com prévia, partes automáticas marcadas com cadeado e "Restaurar padrão".
 - Colunas novas em `tenants`: `booking_notice`, `cancel_notice`, `reply_notice` (padrão true) e `reply_confirm_template`/`reply_reschedule_template`/`reply_cancel_template` (null = `text.DEFAULT_REPLY`). Nenhum texto salvo foi alterado pela migration.
+<<<<<<< HEAD
 - Mensagem ao agendar desligada: `booking-send` devolve `skipped` (com sinal pendente sai como antes, com valor e Pix); o 1º aviso sai no tempo dele e, se for a 1ª automática, leva a dica do SAIR (`core.firstAutomatic`).
+=======
+- Mensagem ao agendar desligada: `booking-send` devolve `skipped`; o 1º aviso sai no tempo dele e, se for a 1ª automática, leva a dica do SAIR (`core.firstAutomatic`).
+>>>>>>> 9d483f6965a2b7cd89333af74715d217681cf2f8
 - Cancelamento desligado: `updateStatus` ignora o "Avisar a cliente" (devolve `told: false`, o toast não promete aviso) e `cancel-send` não manda mesmo se já marcado.
 - Respostas desligadas: o pedido (1/2/3) vale, mas nada é respondido (nem guardado para as 6h; `pending-rules.pendingText` devolve null). Texto via `text.replyText(kind, ...)` com {nome} {dia} {hora} {salao}.
 - **1º e 2º aviso = um texto só** (`text.reminderBody`): o fim é do app. Não confirmou → " Pode me confirmar?" + opções; já confirmou ou sinal pendente → " Te espero com carinho! 💜". Texto salvo que termina em "Pode me confirmar?" não repete (tira só na hora de montar); texto que já termina com "?" não ganha a pergunta; texto que já termina em "Te espero com carinho" não repete. `DEFAULT_REMINDER_CONFIRMED`/`DEFAULT_SECOND_CONFIRMED` saíram.
