@@ -265,6 +265,14 @@ const PATHS = {
       <circle cx="17" cy="17" r="2.3" />
     </>
   ),
+  home: <path d="M4 10.5 12 4l8 6.5V19a1.5 1.5 0 0 1-1.5 1.5H15v-6h-6v6H5.5A1.5 1.5 0 0 1 4 19Z" />,
+  bolt: <path d="M13 3 5 13.5h6L10 21l8-10.5h-6Z" />,
+  box: (
+    <>
+      <path d="M4 7.5 12 4l8 3.5v9L12 20l-8-3.5Z" />
+      <path d="M4 7.5l8 3.5 8-3.5M12 11v9" />
+    </>
+  ),
   stop: <rect x="6" y="6" width="12" height="12" rx="2.5" />,
   pencil: <path d="M4.5 19.5l1-4.2L15.8 5a2.1 2.1 0 0 1 3 3L8.7 18.5l-4.2 1ZM13.8 7l3 3" />,
   trash: (
