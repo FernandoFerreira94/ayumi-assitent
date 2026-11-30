@@ -13,6 +13,8 @@ import { detectPlatform } from "@/features/install/platform";
 import { pairingSteps, type PhoneOs } from "./pairing-guide";
 import { pairingExpiresAt, pairingTimer, useNow, type PairingPhase } from "./pairing-timer";
 import { messageFor } from "@/lib/errors";
+import type { GroupBrief } from "@/features/reminders/center";
+import { WhatsAppWarning, reviewedThisVisit } from "./WhatsAppWarning";
 
 type View = "connected" | "disconnected" | "pairing" | "unavailable";
 
@@ -33,10 +35,13 @@ const PHASE_ANNOUNCE: Partial<Record<PairingPhase, string>> = {
 export function WhatsAppCard({
   initial,
   profilePhone = "",
+  messages = [],
 }: {
   initial: "open" | "other" | "unavailable";
   /** Telefone comercial do Meu perfil, já com máscara: vem pronto no campo do número (editável). */
   profilePhone?: string;
+  /** Central de mensagens resumida por grupo: o aviso antes de conectar mostra o que vai sair. */
+  messages?: GroupBrief[];
 }) {
   const router = useRouter();
   const [view, setView] = useState<View>(
@@ -55,6 +60,8 @@ export function WhatsAppCard({
   const [renewing, startRenew] = useTransition();
   /** Interruptor ligado antes de conectar: mostra o campo do número e o botão que gera o código. */
   const [wantsOn, setWantsOn] = useState(false);
+  /** Aviso antes de conectar: as mensagens já saem assim que o WhatsApp conectar. */
+  const [warning, setWarning] = useState(false);
   /** Sistema do celular do WhatsApp: vem do aparelho em uso, mas dá para trocar (o WhatsApp do estúdio pode estar em outro). */
   const [picked, setOs] = useState<PhoneOs | null>(null);
   const detected = useSyncExternalStore(noSubscribe, detectOs, () => "ios" as const);
@@ -372,8 +379,24 @@ export function WhatsAppCard({
             {open ? "Digite o número do estúdio para gerar o código." : "Ligue para enviar lembretes às clientes."}
           </p>
         </div>
-        <Switch checked={open} onChange={(on) => setWantsOn(on)} label="WhatsApp" />
+        <Switch
+          checked={open || warning}
+          onChange={(on) => {
+            if (on && !reviewedThisVisit()) setWarning(true);
+            else setWantsOn(on);
+          }}
+          label="WhatsApp"
+        />
       </div>
+      <WhatsAppWarning
+        open={warning}
+        groups={messages}
+        onClose={() => setWarning(false)}
+        onContinue={() => {
+          setWarning(false);
+          setWantsOn(true);
+        }}
+      />
       {open ? (
         <>
           <input

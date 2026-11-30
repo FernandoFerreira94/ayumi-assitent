@@ -12,10 +12,67 @@ vi.mock("@/features/whatsapp/actions", () => ({
   disconnectWhatsapp: vi.fn(),
 }));
 
+// Celular: o aviso abre como folha (vaul); jsdom não tem captura de ponteiro, que o vaul chama ao tocar
+Element.prototype.setPointerCapture ??= () => {};
+Element.prototype.releasePointerCapture ??= () => {};
+window.matchMedia ??= ((q: string) =>
+  ({
+    matches: false,
+    media: q,
+    addEventListener() {},
+    removeEventListener() {},
+    addListener() {},
+    removeListener() {},
+  }) as unknown as MediaQueryList) as typeof window.matchMedia;
+
+const REVIEWED = "bubbly:whatsapp-msgs-reviewed";
+const numero = (hidden = false) => screen.queryByRole("textbox", { name: "Número do WhatsApp do estúdio", hidden });
+
+/** Fluxo de conectar sem o aviso (já revisou as mensagens nesta visita): o aviso tem os próprios testes. */
 async function ligar() {
+  sessionStorage.setItem(REVIEWED, "1");
   await userEvent.click(screen.getByRole("switch", { name: "WhatsApp" }));
+  sessionStorage.clear();
   return screen.getByRole("textbox", { name: "Número do WhatsApp do estúdio" }) as HTMLInputElement;
 }
+
+const brief = [{ title: "Lembretes", icon: "clock", tint: "orange", on: 1, total: 2, edited: true }] as const;
+
+describe("WhatsAppCard: aviso antes de conectar", () => {
+  async function abrir() {
+    sessionStorage.clear();
+    render(<WhatsAppCard initial="other" messages={[...brief]} />);
+    await userEvent.click(screen.getByRole("switch", { name: "WhatsApp" }));
+  }
+
+  it("mostra o que vai sair e ainda não pede o número", async () => {
+    await abrir();
+    expect(await screen.findByText("1 de 2 ligadas")).toBeTruthy();
+    expect(screen.getByText("Seu texto")).toBeTruthy();
+    expect(numero(true)).toBeNull();
+  });
+
+  it("fechar no X não liga", async () => {
+    await abrir();
+    await userEvent.click(await screen.findByRole("button", { name: "Fechar" }));
+    expect(numero(true)).toBeNull();
+  });
+
+  it("Já revisei, conectar segue para o número", async () => {
+    await abrir();
+    await userEvent.click(await screen.findByRole("button", { name: "Já revisei, conectar" }));
+    expect(numero(true)).toBeTruthy();
+  });
+
+  it("Revisar mensagens leva à Central e não repete o aviso na visita", async () => {
+    await abrir();
+    const review = await screen.findByRole("link", { name: "Revisar mensagens" });
+    expect(review.getAttribute("href")).toBe("/ajustes/mensagens");
+    await userEvent.click(review);
+    expect(sessionStorage.getItem(REVIEWED)).toBe("1");
+    sessionStorage.clear();
+  });
+});
 
 describe("WhatsAppCard", () => {
   it("traz o telefone do perfil no campo e deixa trocar", async () => {
