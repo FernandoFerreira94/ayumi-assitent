@@ -1,5 +1,5 @@
-import { slotLabel } from "@/features/reminders/text";
-import { ackText, type Intent } from "./replies";
+import { replyText, type ReplyTemplates, type SalonMessageOpts } from "@/features/reminders/text";
+import type { Intent } from "./replies";
 
 /**
  * Cancelar e remarcar não mexem no horário sozinhos: os dois viram "quer remarcar" e a profissional
@@ -22,12 +22,15 @@ export const pendingMarker = (intent: Intent) => `@${intent}`;
  */
 export function pendingText(
   stored: string,
-  a: { status: string; startsAt: Date },
+  a: { status: string; startsAt: Date; client?: string },
   now: Date,
+  salon: SalonMessageOpts & { replies?: ReplyTemplates; replyOn?: boolean } = {},
 ): string | null {
+  // Respostas desligadas depois que a cliente escreveu à noite: não sai mais
+  if (salon.replyOn === false) return null;
   if (!stored.startsWith("@")) return stored;
   const intent = stored.slice(1) as Intent;
   if (!INTENTS.includes(intent)) return null;
   if (a.status !== STATUS_FOR[intent] || a.startsAt <= now) return null;
-  return ackText(intent, slotLabel(a.startsAt, now));
+  return replyText(intent, a, now, salon);
 }

@@ -1,11 +1,11 @@
 # Lembretes (1º e 2º aviso, não respondeu)
 
-**Finalidade:** o worker manda o 1º aviso (padrão 24 h antes) e o 2º aviso (padrão 3 h) pelo WhatsApp, respeitando horário de silêncio, e avisa a dona quando a cliente não respondeu. A dona edita os textos (agendamento, 1º, 2º e aviso ao remarcar, que pode ser desligado) e as horas em Ajustes > Mensagens.
+**Finalidade:** o worker manda o 1º aviso (padrão 24 h antes) e o 2º aviso (padrão 3 h) pelo WhatsApp, respeitando horário de silêncio, e avisa a dona quando a cliente não respondeu. A dona liga/desliga e edita as mensagens na **Central de mensagens** (Ajustes > Mensagens, 30/11): Agendamento, 1º e 2º aviso, Remarcação, Cancelamento e Respostas da cliente.
 
 ## Arquivos
 - `features/reminders/run.ts` (`runReminders`: todos os estúdios; erro de um não para os outros).
 - `core.ts`: `claimDue`/`release` (claim para não mandar duas vezes), `sendReminders`, `getReminderSettings`, `getMessageSettings`, `saveMessageSettings`.
-- `nudge.ts` (2º aviso, `isQuietHour`, `claimNudges`), `no-reply.ts` (`claimNoReplies`, `notifyNoReplies`), `text.ts` (modelos com `{chaves}`: nome, servico, dia, hora, valor, salao, endereco, mapa; desde 23/11 os padrões não têm `{nome}`, a dona põe se quiser; o de agendamento traz 📍 `{endereco}` e 🗺️ `{mapa}`, que somem sem endereço), `actions.saveMessages` (texto igual ao padrão vira null; salvar volta para `/ajustes`), `MessagesForm.tsx`.
+- `nudge.ts` (2º aviso, `isQuietHour`, `claimNudges`), `no-reply.ts` (`claimNoReplies`, `notifyNoReplies`), `text.ts` (modelos com `{chaves}`: nome, servico, dia, hora, valor, salao, endereco, mapa; desde 23/11 os padrões não têm `{nome}`, a dona põe se quiser; o de agendamento traz 📍 `{endereco}` e 🗺️ `{mapa}`, que somem sem endereço), `actions.ts` (`setMessageOn`, `saveMessage`, `saveMessagePrefs`; texto igual ao padrão vira null), `center.ts` (grupos, nomes, consequência de desligar, contador; puro), `MessagesCenter.tsx` (tela).
 - Worker: `src/worker/index.ts`, fila a cada 5 min.
 
 ## Dados
@@ -59,3 +59,13 @@
 - Aviso de cancelamento editável em Ajustes > Mensagens ("Ao cancelar", `tenants.cancel_template`, null = `DEFAULT_CANCEL`). Linha automática quando o que a cliente pagou virou crédito (`wallet/core.creditFromAppointment`): "O valor de R$ X que você já tinha pago ficou como crédito…". Sinal retido nunca aparece.
 - Remarcação com algo pago: linha "O que você já pagou continua valendo para o novo horário 💜".
 - 1ª mensagem automática que a cliente recebe do estúdio (sem nenhuma mensagem de saída não manual antes) ganha "Se preferir não receber lembretes, é só responder SAIR." (`text.OPT_OUT_HINT`, só na mensagem de agendamento).
+
+## Central de mensagens (30/11, migration `0069`)
+- Tela `/ajustes/mensagens` = `MessagesCenter`: resumo "X de 6 mensagens ativas", preferências (Nome, Pacote) num sheet, 4 grupos (Ao agendar; Lembretes; Mudanças no horário; Respostas da cliente) com contador, linha com ponto verde/cinza + selo Ativa/Desativada (+ "Editada") + switch. Desligar abre a confirmação com o que a cliente perde (`center.OFF_CONSEQUENCE`). Editor em sheet (painel à direita no tablet/desktop) com prévia, partes automáticas marcadas com cadeado e "Restaurar padrão".
+- Colunas novas em `tenants`: `booking_notice`, `cancel_notice`, `reply_notice` (padrão true) e `reply_confirm_template`/`reply_reschedule_template`/`reply_cancel_template` (null = `text.DEFAULT_REPLY`). Nenhum texto salvo foi alterado pela migration.
+- Mensagem ao agendar desligada: `booking-send` devolve `skipped`; o 1º aviso sai no tempo dele e, se for a 1ª automática, leva a dica do SAIR (`core.firstAutomatic`).
+- Cancelamento desligado: `updateStatus` ignora o "Avisar a cliente" (devolve `told: false`, o toast não promete aviso) e `cancel-send` não manda mesmo se já marcado.
+- Respostas desligadas: o pedido (1/2/3) vale, mas nada é respondido (nem guardado para as 6h; `pending-rules.pendingText` devolve null). Texto via `text.replyText(kind, ...)` com {nome} {dia} {hora} {salao}.
+- **1º e 2º aviso = um texto só** (`text.reminderBody`): o fim é do app. Não confirmou → " Pode me confirmar?" + opções; já confirmou ou sinal pendente → " Te espero com carinho! 💜". Texto salvo que termina em "Pode me confirmar?" não repete (tira só na hora de montar); texto que já termina com "?" não ganha a pergunta; texto que já termina em "Te espero com carinho" não repete. `DEFAULT_REMINDER_CONFIRMED`/`DEFAULT_SECOND_CONFIRMED` saíram.
+- **Opções trocadas (pedido do usuário 30/11):** 1 Confirmado, 2 Reagendar, 3 Cancelar (`text.OPTIONS`, `replies.BY_OPTION`). Resposta a aviso enviado antes da troca segue a ordem antiga: `inbound` lê o último `messages.kind = reminder` do horário e `replies.legacyOptions` vê "2 - Cancelar".
+- Fora da Central (por decisão): sinal recebido e partes de sinal/Pix do agendamento (automáticas, como antes); aviso SAIR/VOLTAR e Pix copia e cola (fixos).

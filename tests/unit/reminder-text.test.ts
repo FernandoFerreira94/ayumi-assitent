@@ -7,17 +7,35 @@ describe("texto do lembrete", () => {
   it("diz amanhã, sem o nome no texto padrão, e dá as opções 1, 2 e 3", () => {
     const t = reminderText({ client: "Maria Silva", service: "Gel", startsAt: start }, eve);
     expect(t.split("\n")[0]).toBe("Oi! Passando para lembrar do seu horário de Gel amanhã às 14:30 😊 Pode me confirmar?");
-    expect(t).toContain("1 - Confirmo\n2 - Cancelar\n3 - Reagendar");
+    expect(t).toContain("1 - Confirmado\n2 - Reagendar\n3 - Cancelar");
   });
-  it("quem já confirmou recebe só o lembrete, sem pedir confirmação de novo", async () => {
-    const { DEFAULT_REMINDER } = await import("@/features/reminders/text");
+  it("quem já confirmou recebe o mesmo texto com o fim do app, sem pedir confirmação de novo", () => {
     const a = { client: "Bia", service: "Gel", startsAt: start };
     expect(reminderText(a, eve, {}, true)).toBe(
-      "Oi! Passando para lembrar do seu horário de Gel amanhã às 14:30. Te espero com carinho! 💜",
+      "Oi! Passando para lembrar do seu horário de Gel amanhã às 14:30 😊 Te espero com carinho! 💜",
     );
-    expect(reminderText(a, eve, { template: DEFAULT_REMINDER }, true)).not.toContain("Pode me confirmar");
-    // Texto da dona é respeitado, só sem as opções
-    expect(reminderText(a, eve, { template: "Até {hora}!" }, true)).toBe("Até 14:30!");
+    // Texto da dona vale para todas (caso da Fernanda): só o fim muda
+    expect(reminderText(a, eve, { template: "Até {hora}!" }, true)).toBe("Até 14:30! Te espero com carinho! 💜");
+    expect(reminderText(a, eve, { template: "Até {hora}!" })).toMatch(/^Até 14:30! Pode me confirmar\?\n/);
+  });
+  it("texto salvo antes da troca, com 'Pode me confirmar?' no fim, não repete a pergunta e não muda no banco", () => {
+    const a = { client: "Bia", service: "Gel", startsAt: start };
+    const old = "Oi {nome}! Amanhã tem {servico} às {hora} 💅 Pode me confirmar?";
+    const ask = reminderText(a, eve, { template: old });
+    expect(ask.split("\n")[0]).toBe("Oi Bia! Amanhã tem Gel às 14:30 💅 Pode me confirmar?");
+    expect(ask.match(/Pode me confirmar/g)).toHaveLength(1);
+    expect(reminderText(a, eve, { template: old }, true)).toBe("Oi Bia! Amanhã tem Gel às 14:30 💅 Te espero com carinho! 💜");
+  });
+  it("texto que já pergunta ou já se despede não ganha o fim repetido", () => {
+    const a = { client: "Bia", service: "Gel", startsAt: start };
+    expect(reminderText(a, eve, { template: "Confirma {hora}?" }).split("\n")[0]).toBe("Confirma 14:30?");
+    expect(reminderText(a, eve, { template: "Até {hora}. Te espero com carinho!" }, true)).toBe(
+      "Até 14:30. Te espero com carinho!",
+    );
+  });
+  it("sinal pendente: só lembra, sem opções e sem cobrar", () => {
+    const t = reminderText({ client: "Bia", service: "Gel", startsAt: start, deposit: { cents: 3000 } }, eve);
+    expect(t).toBe("Oi! Passando para lembrar do seu horário de Gel amanhã às 14:30 😊 Te espero com carinho! 💜");
   });
   it("diz hoje quando é no mesmo dia", () => {
     expect(reminderText({ client: "Bia", service: "Gel", startsAt: start }, new Date("2026-11-11T12:00:00Z"))).toContain("hoje às 14:30");
@@ -27,8 +45,8 @@ describe("texto do lembrete", () => {
       template: "{salao}: {nome}, seu {servico} é {dia} às {hora}. {desconhecida}",
       name: "Studio Yumi",
     });
-    expect(t.split("\n")[0]).toBe("Studio Yumi: Bia, seu Gel é amanhã às 14:30. {desconhecida}");
-    expect(t.endsWith("3 - Reagendar")).toBe(true);
+    expect(t.split("\n")[0]).toBe("Studio Yumi: Bia, seu Gel é amanhã às 14:30. {desconhecida} Pode me confirmar?");
+    expect(t.endsWith("3 - Cancelar")).toBe(true);
   });
   it("texto em branco volta ao padrão", () => {
     expect(reminderText({ client: "Bia", service: "Gel", startsAt: start }, eve, { template: "   " })).toContain("Passando para lembrar");
@@ -40,7 +58,7 @@ describe("2º aviso e escolhas da dona", () => {
     const { secondReminderText } = await import("@/features/reminders/text");
     const t = secondReminderText({ client: "Bia Souza", service: "Gel", startsAt: start }, eve);
     expect(t.split("\n")[0]).toBe("Oi! Passando para lembrar do seu horário de Gel amanhã às 14:30 😊 Pode me confirmar?");
-    expect(t.endsWith("3 - Reagendar")).toBe(true);
+    expect(t.endsWith("3 - Cancelar")).toBe(true);
   });
   it("2º aviso para quem já confirmou: só lembra, sem as opções 1/2/3", async () => {
     const { secondReminderText, DEFAULT_SECOND } = await import("@/features/reminders/text");
@@ -49,9 +67,9 @@ describe("2º aviso e escolhas da dona", () => {
     expect(t).toBe("Oi! Passando para lembrar do seu horário de Gel amanhã às 14:30 😊 Te espero com carinho! 💜");
     expect(t).not.toContain("Responda com o número");
     // Texto padrão antigo salvo no banco também vira o lembrete sem pergunta
-    expect(secondReminderText(a, eve, { template: DEFAULT_SECOND }, true)).not.toContain("Pode me confirmar");
-    // Texto da dona é respeitado, só sem as opções
-    expect(secondReminderText(a, eve, { template: "Até {hora}, {nome}!" }, true)).toBe("Até 14:30, Bia!");
+    expect(secondReminderText(a, eve, { template: `${DEFAULT_SECOND} Pode me confirmar?` }, true)).not.toContain("Pode me confirmar");
+    // Texto da dona é respeitado, sem as opções e com o fim do app
+    expect(secondReminderText(a, eve, { template: "Até {hora}, {nome}!" }, true)).toBe("Até 14:30, Bia! Te espero com carinho! 💜");
   });
   it("2º aviso aceita o texto da dona", async () => {
     const { secondReminderText } = await import("@/features/reminders/text");
@@ -60,7 +78,7 @@ describe("2º aviso e escolhas da dona", () => {
   });
   it("{valor} sai vazio quando não há valor e com R$ quando há", () => {
     const tpl = { template: "Valor: {valor}" };
-    expect(reminderText({ client: "Bia", service: "Gel", startsAt: start }, eve, tpl).split("\n")[0]).toBe("Valor:");
+    expect(reminderText({ client: "Bia", service: "Gel", startsAt: start }, eve, tpl).split("\n")[0]).toBe("Valor: Pode me confirmar?");
     expect(reminderText({ client: "Bia", service: "Gel", startsAt: start, priceCents: 9000 }, eve, tpl)).toMatch(/Valor: R\$\s90,00/);
   });
   it("nome do contato inteiro quando a dona escolhe", () => {

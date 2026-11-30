@@ -1,11 +1,21 @@
 import { describe, expect, it } from "vitest";
-import { ackText, parseIntent, parseOptOut, parseUpsert, phoneCandidates } from "@/features/messaging/replies";
+import { replyText } from "@/features/reminders/text";
+import { legacyOptions, parseIntent, parseOptOut, parseUpsert, phoneCandidates } from "@/features/messaging/replies";
 
 describe("resposta ao lembrete", () => {
-  it("entende as opções numeradas", () => {
+  it("entende as opções numeradas (desde 30/11: 1 Confirmado, 2 Reagendar, 3 Cancelar)", () => {
     expect(parseIntent("1")).toBe("confirm");
-    expect(parseIntent(" 2 ")).toBe("cancel");
-    expect(parseIntent("Opção 3")).toBe("reschedule");
+    expect(parseIntent(" 2 ")).toBe("reschedule");
+    expect(parseIntent("Opção 3")).toBe("cancel");
+  });
+  it("aviso enviado antes da troca vale a ordem antiga (2 Cancelar, 3 Reagendar)", () => {
+    const old = "Oi!\n\nResponda com o número:\n1 - Confirmo\n2 - Cancelar\n3 - Reagendar";
+    expect(legacyOptions(old)).toBe(true);
+    expect(legacyOptions("Responda com o número:\n1 - Confirmado\n2 - Reagendar\n3 - Cancelar")).toBe(false);
+    expect(legacyOptions(null)).toBe(false);
+    expect(parseIntent("2", true)).toBe("cancel");
+    expect(parseIntent("três", true)).toBe("reschedule");
+    expect(parseIntent("1", true)).toBe("confirm");
   });
   it("entende o jeito que a cliente fala", () => {
     for (const t of ["ok", "Sim!", "confirmo", "Confirmado 💜", "pode ser", "vou sim", "👍", "✅"])
@@ -86,8 +96,8 @@ describe("resposta ao lembrete", () => {
       "1️⃣",
     ])
       expect(parseIntent(t), t).toBe("confirm");
-    expect(parseIntent("dois")).toBe("cancel");
-    expect(parseIntent("três")).toBe("reschedule");
+    expect(parseIntent("dois")).toBe("reschedule");
+    expect(parseIntent("três")).toBe("cancel");
   });
   it("perguntas e assuntos soltos não mexem no agendamento", () => {
     for (const t of ["quanto custa?", "onde fica?", "posso ir às 16h?", "tô doente", "bom dia", "obrigada", "kkk", "?"])
@@ -139,19 +149,27 @@ describe("motivo que impede de ir", () => {
 });
 
 describe("resposta automática ao lembrete", () => {
-  it("confirmar agradece sem o nome da cliente", () => {
-    expect(ackText("confirm")).toBe("Prontinho! Seu horário está confirmado 💜 Te espero com carinho!");
+  const start = new Date("2026-11-11T17:00:00Z"); // 14:00 em São Paulo
+  const eve = new Date("2026-11-10T15:00:00Z");
+  it("confirmar agradece sem o nome da cliente e com o horário", () => {
+    expect(replyText("confirm", { startsAt: start }, eve)).toBe(
+      "Prontinho! Seu horário de amanhã às 14:00 está confirmado 💜 Te espero com carinho!",
+    );
   });
   it("cancelar e remarcar dizem que recebeu o pedido, na 1ª pessoa, sem cancelar nada", () => {
     for (const intent of ["cancel", "reschedule"] as const) {
-      const t = ackText(intent, "amanhã às 14:00");
+      const t = replyText(intent, { startsAt: start }, eve);
       expect(t).toContain("o horário de amanhã às 14:00");
       expect(t).toContain("Já te chamo por aqui");
       expect(t).not.toMatch(/profissional|cancelei|cancelado/i);
     }
   });
-  it("confirmar com o horário não deixa dúvida", () => {
-    expect(ackText("confirm", "amanhã às 14:00")).toContain("Seu horário de amanhã às 14:00 está confirmado");
+  it("usa o texto da dona para cada resposta, e o padrão quando em branco", () => {
+    const replies = { confirm: "Oba, {nome}! Te vejo {dia} às {hora}", cancel: "  " };
+    expect(replyText("confirm", { startsAt: start, client: "Bia Souza" }, eve, { replies })).toBe(
+      "Oba, Bia! Te vejo amanhã às 14:00",
+    );
+    expect(replyText("cancel", { startsAt: start }, eve, { replies })).toContain("Recebi seu pedido para cancelar");
   });
 });
 

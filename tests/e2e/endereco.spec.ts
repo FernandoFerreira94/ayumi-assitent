@@ -36,15 +36,6 @@ test("Endereço: campo obrigatório vazio mostra o erro e não fecha o sheet", a
   await expect(sheet.getByRole("alert")).toHaveText("Digite o CEP com 8 números.");
 });
 
-test("Mensagens: salvar volta para a lista de Ajustes", async ({ page }) => {
-  await page.goto("/ajustes/mensagens");
-  await expect(page.getByRole("textbox", { name: "Texto ao agendar" })).toHaveValue(
-    /^Oi! Seu horário de \{servico\} está agendado/,
-  );
-  await page.getByRole("button", { name: "Salvar mensagens" }).click();
-  await expect(page).toHaveURL(/\/ajustes$/);
-});
-
 test.describe("prévia das mensagens com endereço", () => {
   // O link do mapa é uma URL longa sem espaço; no celular ela estourava a largura da tela
   test.use({
@@ -54,8 +45,8 @@ test.describe("prévia das mensagens com endereço", () => {
 
   test("a prévia com o link do mapa não estoura a largura no celular", async ({ page }) => {
     await page.goto("/ajustes/mensagens");
-    await expect(page.getByRole("heading", { name: "Mensagens no WhatsApp" })).toBeVisible();
-    await expect(page.getByText(/google\.com\/maps/)).toBeVisible();
+    await page.getByRole("button", { name: "Editar Agendamento" }).click();
+    await expect(page.getByRole("dialog").getByText(/google\.com\/maps/)).toBeVisible();
     const { scrollWidth, clientWidth } = await page.evaluate(() => ({
       scrollWidth: document.documentElement.scrollWidth,
       clientWidth: document.documentElement.clientWidth,

@@ -65,6 +65,24 @@ d("confirmação do agendamento x 1º aviso (Postgres real)", () => {
     expect(sent).toHaveLength(1);
   });
 
+  it("mensagem ao agendar desligada: nada sai ao agendar e o 1º aviso sai depois, com a dica do SAIR", async () => {
+    const { sendBookingMessage } = await import("@/features/messaging/booking-send");
+    const { sendReminders } = await import("@/features/reminders/core");
+    const { withTenant } = await import("@/db/client");
+    await admin`delete from messages where client_id = ${C}`;
+    await admin`update tenants set booking_notice = false where id = ${T}`;
+    const id = await appt(5);
+    sent.length = 0;
+    expect(await sendBookingMessage(T, id, now)).toBe("skipped");
+    expect(sent).toHaveLength(0);
+    const port = { sendText: async (_: string, t: string) => (sent.push(t), { id: "r-off" }) };
+    expect(await withTenant(T, (tx) => sendReminders(tx, port, now))).toMatchObject({ sent: 1 });
+    expect(sent[0]).toContain("Responda com o número:");
+    expect(sent[0]).toMatch(/responder SAIR\.$/);
+    await admin`update tenants set booking_notice = true where id = ${T}`;
+    await admin`update appointments set status = 'cancelled' where id = ${id}`;
+  });
+
   it("agendou para daqui a dias: confirmação sem opções; o 1º aviso sai no tempo dele", async () => {
     const { sendBookingMessage } = await import("@/features/messaging/booking-send");
     const id = await appt(72);
