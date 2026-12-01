@@ -1351,6 +1351,15 @@ button {
   background: linear-gradient(160deg, var(--primary) 0%, var(--svc-lilas) 55%, #b9a6ff 100%);
   color: #fff;
 }
+/* Cartões do que o sistema faz, abaixo da Bolha: vidro claro sobre o lavanda, sem chamar mais atenção que ela */
+.login-feature {
+  padding: 14px 16px;
+  border: 1px solid rgba(255, 255, 255, 0.28);
+  border-radius: 20px;
+  background: rgba(255, 255, 255, 0.14);
+  backdrop-filter: blur(10px);
+  -webkit-backdrop-filter: blur(10px);
+}
 .login-hop {
   display: inline-block;
   transform-origin: 50% 100%;
