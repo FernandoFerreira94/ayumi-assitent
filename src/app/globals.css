@@ -2607,7 +2607,8 @@ textarea {
 }
 
 /* ── Menu lateral (tablet e desktop). Trilho de ícones até 1279 px; com nomes a partir de 1280 px. ──
-   Vidro claro com um véu lavanda no topo; a pílula da tela atual (.sidenav-indicator, medida em
+   Painel de vidro arredondado, solto 12 px da borda, com um véu lavanda no topo. Telas em categorias com título
+   (.sidenav-label; no trilho vira um tracinho); só a lista (.sidenav-scroll) rola. A pílula da tela atual (.sidenav-indicator, medida em
    useNavIndicator) desliza de item em item; ícone dá um leve empurrão no hover e um "pop" ao acender. */
 .sidenav,
 .sidenav-placeholder {
@@ -2620,31 +2621,71 @@ textarea {
   .sidenav-placeholder {
     display: block;
     flex: none;
-    width: 76px;
+    width: calc(88px + env(safe-area-inset-left));
   }
   .sidenav {
+    --sidenav-gap: 12px;
     position: sticky;
-    top: 0;
+    top: max(env(safe-area-inset-top), var(--sidenav-gap));
     z-index: 1;
     flex: none;
     display: flex;
     flex-direction: column;
     align-items: center;
     gap: 4px;
-    width: calc(76px + env(safe-area-inset-left));
-    height: 100dvh;
+    width: 76px;
+    height: calc(
+      100dvh - max(env(safe-area-inset-top), var(--sidenav-gap)) - max(env(safe-area-inset-bottom), var(--sidenav-gap))
+    );
+    margin: max(env(safe-area-inset-top), var(--sidenav-gap)) 0 max(env(safe-area-inset-bottom), var(--sidenav-gap))
+      calc(var(--sidenav-gap) + env(safe-area-inset-left));
+    overflow: hidden;
+    padding: 14px 0;
+    border-radius: 26px;
+    background:
+      radial-gradient(120% 220px at 0% 0%, color-mix(in srgb, var(--primary) 12%, transparent), transparent 70%),
+      var(--glass-body);
+    -webkit-backdrop-filter: var(--glass-blur);
+    backdrop-filter: var(--glass-blur);
+    border: 1px solid var(--glass-line);
+    box-shadow: var(--glass-rim), var(--glass-drop);
+  }
+  /* Só a lista de telas rola; as bordas somem num degradê para não cortar seco */
+  .sidenav-scroll {
+    position: relative;
+    flex: 1 1 auto;
+    min-height: 0;
+    width: 100%;
     overflow-x: hidden;
     overflow-y: auto;
     scrollbar-width: none;
-    padding: max(env(safe-area-inset-top), 14px) 0 max(env(safe-area-inset-bottom), 16px) env(safe-area-inset-left);
-    background:
-      radial-gradient(120% 220px at 0% 0%, color-mix(in srgb, var(--primary) 13%, transparent), transparent 70%),
-      linear-gradient(180deg, color-mix(in srgb, var(--surface) 92%, var(--soft)), var(--surface));
-    border-right: 1px solid var(--line);
-    box-shadow: 1px 0 0 rgba(255, 255, 255, 0.7) inset;
+    padding-bottom: 8px;
+    -webkit-mask-image: linear-gradient(transparent, #000 8px, #000 calc(100% - 14px), transparent);
+    mask-image: linear-gradient(transparent, #000 8px, #000 calc(100% - 14px), transparent);
   }
-  .sidenav::-webkit-scrollbar {
+  .sidenav-scroll::-webkit-scrollbar {
     display: none;
+  }
+  .sidenav-group {
+    position: relative;
+    z-index: 1;
+    margin-top: 6px;
+  }
+  .sidenav-group + .sidenav-group {
+    padding-top: 4px;
+  }
+  /* Trilho: o título da categoria vira um tracinho (o texto continua para o leitor de tela) */
+  .sidenav-label {
+    width: 24px;
+    height: 1px;
+    margin: 0 auto 6px;
+    overflow: hidden;
+    font-size: 0;
+    background: var(--line);
+  }
+  .sidenav-group:first-child .sidenav-label {
+    visibility: hidden;
+    margin-bottom: 0;
   }
   /* Pílula da tela atual: atrás dos links (z 0), desliza com mola curta */
   .sidenav-indicator {
@@ -2679,7 +2720,7 @@ textarea {
     background: var(--primary);
     opacity: 0;
   }
-  .sidenav[data-ind-ready] .sidenav-indicator {
+  [data-ind-ready] > .sidenav-indicator {
     transition:
       transform 0.42s var(--spring),
       width 0.3s var(--ease),
@@ -2692,7 +2733,7 @@ textarea {
     display: flex;
     align-items: center;
     gap: 10px;
-    margin: 0 0 14px;
+    margin: 0 0 12px;
     padding: 4px;
     border-radius: 18px;
     color: var(--fg);
@@ -2774,8 +2815,9 @@ textarea {
     outline-offset: 2px;
   }
   .sidenav-new {
+    flex: none;
     width: 44px;
-    margin-bottom: 10px;
+    margin-bottom: 4px;
     color: var(--on-primary);
     background: linear-gradient(135deg, color-mix(in srgb, var(--primary) 82%, #fff), var(--primary));
     box-shadow:
@@ -2820,7 +2862,12 @@ textarea {
     border-top: 1px solid var(--line);
   }
   .sidenav-profile {
-    margin: auto 12px 0;
+    flex: none;
+    margin: 8px 12px 0;
+  }
+  /* Menu do /admin (sem categorias): a lista fica direto no painel e o "Voltar" desce para o pé */
+  .sidenav > .sidenav-list + .sidenav-profile {
+    margin-top: auto;
   }
   /* Sair: logo abaixo do perfil, em rosa (ação de saída, não de navegação) */
   .sidenav-signout {
@@ -2855,15 +2902,51 @@ textarea {
 }
 @media (min-width: 80rem) {
   .sidenav-placeholder {
-    width: 248px;
+    width: calc(260px + env(safe-area-inset-left));
   }
   .sidenav {
     align-items: stretch;
-    width: calc(248px + env(safe-area-inset-left));
-    padding-inline: calc(16px + env(safe-area-inset-left)) 16px;
+    width: 248px;
+    padding: 16px 14px 14px;
+    border-radius: 28px;
   }
   .sidenav-brand {
-    margin-bottom: 18px;
+    margin-bottom: 14px;
+  }
+  /* Respiro lateral para a pílula (e a barrinha dela) não serem cortadas pela rolagem */
+  .sidenav-scroll {
+    margin-inline: -6px;
+    padding-inline: 6px;
+    width: auto;
+  }
+  .sidenav-group {
+    margin-top: 12px;
+  }
+  .sidenav-group + .sidenav-group {
+    padding-top: 12px;
+    border-top: 1px solid color-mix(in srgb, var(--line) 80%, transparent);
+  }
+  .sidenav-label,
+  .sidenav-group:first-child .sidenav-label {
+    visibility: visible;
+    width: auto;
+    height: auto;
+    margin: 0;
+    padding: 0 12px 6px;
+    overflow: visible;
+    font-size: 11px;
+    font-weight: 700;
+    line-height: 1.3;
+    letter-spacing: 0.09em;
+    text-transform: uppercase;
+    color: color-mix(in srgb, var(--muted) 85%, var(--primary));
+    background: none;
+  }
+  /* "Novo agendamento" + N cabem numa linha só nos 220 px úteis do painel */
+  .sidenav-new {
+    gap: 8px;
+    padding-inline: 10px;
+    font-size: 15px;
   }
   .sidenav-indicator::before {
     opacity: 1;
@@ -2906,7 +2989,7 @@ textarea {
   }
 }
 @media (prefers-reduced-motion: reduce) {
-  .sidenav[data-ind-ready] .sidenav-indicator,
+  [data-ind-ready] > .sidenav-indicator,
   .sidenav-link,
   .sidenav-new,
   .sidenav-icon,
