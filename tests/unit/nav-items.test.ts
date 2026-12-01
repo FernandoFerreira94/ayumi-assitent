@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { NAV_ITEMS, isNavActive } from "@/components/nav/nav-items";
+import { NAV_GROUPS, NAV_ITEMS, isNavActive } from "@/components/nav/nav-items";
 
 describe("isNavActive", () => {
   it.each([
@@ -13,19 +13,26 @@ describe("isNavActive", () => {
 });
 
 describe("NAV_ITEMS", () => {
-  it("tem as 10 telas na ordem das pranchas", () => {
+  it("tem as 10 telas na ordem das categorias", () => {
     expect(NAV_ITEMS.map((i) => i.label)).toEqual([
       "Painel",
-      "Calendário",
-      "Finanças",
-      "Clientes",
-      "Planos",
-      "Serviços",
-      "Vagas",
-      "Agendamentos",
       "Pendências",
+      "Calendário",
+      "Agendamentos",
+      "Vagas",
+      "Clientes",
+      "Serviços",
+      "Planos",
+      "Finanças",
       "Ajustes",
     ]);
-    expect(NAV_ITEMS.filter((i) => i.group === "main")).toHaveLength(4);
+  });
+
+  it("cada tela está numa categoria e os itens de uma categoria ficam juntos", () => {
+    const ids = NAV_GROUPS.map((g) => g.id);
+    const order = NAV_ITEMS.map((i) => ids.indexOf(i.group));
+    expect(order).not.toContain(-1);
+    expect(order).toEqual([...order].sort((a, b) => a - b));
+    expect(NAV_GROUPS.map((g) => g.label)).toEqual(["Início", "Agenda", "Negócio", "Conta"]);
   });
 });

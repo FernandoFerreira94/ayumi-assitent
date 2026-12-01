@@ -6,7 +6,7 @@ import { usePathname } from "next/navigation";
 import { openNewAppointment } from "@/features/appointments/QuickBook";
 import { NAV_ICONS } from "./nav-icons";
 import type { WhatsAppState } from "@/features/shell/status";
-import { ADMIN_NAV_ITEM, NAV_ITEMS, isNavActive, type NavIconKey, type NavItem } from "./nav-items";
+import { ADMIN_NAV_ITEM, NAV_GROUPS, NAV_ITEMS, isNavActive, type NavIconKey, type NavItem } from "./nav-items";
 import { SideNavBrand } from "./SideNavBrand";
 import { SideNavProfile } from "./SideNavProfile";
 import { useNavIndicator } from "./useNavIndicator";
@@ -29,8 +29,10 @@ function NavIcon({ name }: { name: NavIconKey }) {
 }
 
 /**
- * Navegação do tablet e do desktop. De 768 a 1279 px é um trilho de ícones (76 px; o nome fica no title e no leitor
- * de tela); a partir de 1280 px mostra os nomes (248 px). No celular fica escondida: quem navega é a barra do rodapé.
+ * Navegação do tablet e do desktop: um painel de vidro arredondado, solto da borda. De 768 a 1279 px é um trilho de
+ * ícones (76 px; o nome fica no title e no leitor de tela); a partir de 1280 px mostra os nomes (248 px).
+ * As telas vêm em categorias (NAV_GROUPS) com título; no trilho o título vira um tracinho. Só a lista rola: topo,
+ * Novo agendamento e perfil ficam sempre à vista. No celular fica escondida: quem navega é a barra do rodapé.
  */
 export function SideNav({
   studioName,
@@ -57,7 +59,7 @@ export function SideNav({
   version?: string;
 }) {
   const pathname = usePathname();
-  const navRef = useNavIndicator<HTMLElement>(pathname);
+  const listRef = useNavIndicator<HTMLDivElement>(pathname);
 
   const link = (item: NavItem) => {
     const on = isNavActive(pathname, item.href);
@@ -85,33 +87,39 @@ export function SideNav({
     );
   };
 
+  const adminLink = (
+    <li>
+      <Link href={ADMIN_NAV_ITEM.href} prefetch={false} title="Painel do dono" className="sidenav-link">
+        <NavIcon name={ADMIN_NAV_ITEM.icon} />
+        <span className="sr-only xl:not-sr-only xl:flex-1">{ADMIN_NAV_ITEM.label}</span>
+      </Link>
+    </li>
+  );
+
   return (
-    <nav ref={navRef} aria-label="Navegação principal" data-tour="sidenav" className="sidenav">
-      <span aria-hidden="true" className="sidenav-indicator" />
+    <nav aria-label="Navegação principal" data-tour="sidenav" className="sidenav">
       <SideNavBrand href="/agenda" label="Bubbly, início" subtitle={userName} />
       <button type="button" className="sidenav-new" title="Novo agendamento (N)" onClick={() => openNewAppointment()}>
         <NavIcon name="novo" />
-        <span className="sr-only xl:not-sr-only xl:flex-1 xl:text-left">Novo agendamento</span>
+        <span className="sr-only xl:not-sr-only xl:flex-1 xl:whitespace-nowrap xl:text-left">Novo agendamento</span>
         <kbd aria-hidden="true" className="sidenav-kbd">
           N
         </kbd>
       </button>
-      <ul className="sidenav-list">{NAV_ITEMS.filter((i) => i.group === "main").map(link)}</ul>
-      <hr className="sidenav-sep" />
-      <ul className="sidenav-list">{NAV_ITEMS.filter((i) => i.group === "more").map(link)}</ul>
-      {isAdmin ? (
-        <>
-          <hr className="sidenav-sep" />
-          <ul className="sidenav-list">
-            <li>
-              <Link href={ADMIN_NAV_ITEM.href} prefetch={false} title="Painel do dono" className="sidenav-link">
-                <NavIcon name={ADMIN_NAV_ITEM.icon} />
-                <span className="sr-only xl:not-sr-only xl:flex-1">{ADMIN_NAV_ITEM.label}</span>
-              </Link>
-            </li>
-          </ul>
-        </>
-      ) : null}
+      <div ref={listRef} className="sidenav-scroll">
+        <span aria-hidden="true" className="sidenav-indicator" />
+        {NAV_GROUPS.map((g) => (
+          <div key={g.id} role="group" aria-labelledby={`sidenav-g-${g.id}`} className="sidenav-group">
+            <p id={`sidenav-g-${g.id}`} className="sidenav-label">
+              {g.label}
+            </p>
+            <ul className="sidenav-list">
+              {NAV_ITEMS.filter((i) => i.group === g.id).map(link)}
+              {g.id === "conta" && isAdmin ? adminLink : null}
+            </ul>
+          </div>
+        ))}
+      </div>
       <SideNavProfile
         userName={userName}
         userEmail={userEmail}
