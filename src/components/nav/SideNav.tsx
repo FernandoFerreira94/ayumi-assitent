@@ -109,10 +109,10 @@ export function SideNav({
       <div ref={listRef} className="sidenav-scroll">
         <span aria-hidden="true" className="sidenav-indicator" />
         {NAV_GROUPS.map((g) => (
-          <div key={g.id} role="group" aria-labelledby={`sidenav-g-${g.id}`} className="sidenav-group">
-            <p id={`sidenav-g-${g.id}`} className="sidenav-label">
-              {g.label}
-            </p>
+          // Sem role="group"/aria-label: "Início" viraria um 2º rótulo na página e brigaria com o campo Início
+          // dos formulários (getByLabel). O título fica como texto lido antes da lista.
+          <div key={g.id} className="sidenav-group">
+            <p className="sidenav-label">{g.label}</p>
             <ul className="sidenav-list">
               {NAV_ITEMS.filter((i) => i.group === g.id).map(link)}
               {g.id === "conta" && isAdmin ? adminLink : null}

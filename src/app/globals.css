@@ -2656,7 +2656,7 @@ textarea {
   .sidenav-group + .sidenav-group {
     padding-top: 4px;
   }
-  /* Trilho: o título da categoria vira um tracinho (o texto fica para o leitor de tela via aria-labelledby) */
+  /* Trilho: o título da categoria vira um tracinho (o texto continua para o leitor de tela) */
   .sidenav-label {
     width: 24px;
     height: 1px;
