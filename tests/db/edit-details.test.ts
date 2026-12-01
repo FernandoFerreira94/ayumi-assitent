@@ -36,15 +36,25 @@ d("Editar agendamento: duração, valores e observação (Postgres real)", () =>
       values (${T},${cli},${svc},${start},${end},10100,${status},now(),'pct',15,900,5000) returning id`;
     return id as string;
   };
-  const edit = (id: string, input: Partial<Parameters<typeof editDetails>[3]> = {}) =>
+  const edit = (
+    id: string,
+    input: Partial<Parameters<typeof editDetails>[3]> = {},
+    notice?: Parameters<typeof editDetails>[4],
+  ) =>
     withTenant(T, (tx) =>
-      editDetails(tx, T, id, {
-        durationMin: 60,
-        discount: { kind: "pct", value: 15 },
-        extra: { cents: 5000, label: null },
-        notes: null,
-        ...input,
-      }),
+      editDetails(
+        tx,
+        T,
+        id,
+        {
+          durationMin: 60,
+          discount: { kind: "pct", value: 15 },
+          extra: { cents: 5000, label: null },
+          notes: null,
+          ...input,
+        },
+        notice,
+      ),
     );
 
   it("muda valores e observação sem mexer em início, status nem lembrete", async () => {
@@ -120,5 +130,33 @@ d("Editar agendamento: duração, valores e observação (Postgres real)", () =>
     await admin`insert into client_ledger (tenant_id, client_id, appointment_id, kind, amount_cents, method)
       values (${T},${cli},${paid},'payment',3000,'pix')`;
     expect(await edit(paid, { clientId: cli2 })).toMatchObject({ ok: false, code: "CLIENT_LOCKED_PAID" });
+  });
+
+  it("muda dia e horário: zera as mensagens; sem aviso por padrão, aviso pendente só se a dona escolheu", async () => {
+    const id = await insert("2030-02-16T12:00:00Z");
+    const res = await edit(id, { startsAt: new Date("2030-02-17T13:00:00Z") });
+    expect(res).toMatchObject({ ok: true, data: { moved: true } });
+    const [row] = await admin`select starts_at, ends_at, status, reminder_sent_at, reschedule_notice_at, notified_starts_at
+      from appointments where id = ${id}`;
+    expect(new Date(row.starts_at).toISOString()).toBe("2030-02-17T13:00:00.000Z");
+    expect(new Date(row.ends_at).toISOString()).toBe("2030-02-17T14:00:00.000Z");
+    expect(row).toMatchObject({ status: "pending_confirmation", reminder_sent_at: null, reschedule_notice_at: null });
+    // "Salvar sem avisar": o horário novo passa a ser o que vale, nada fica pendente
+    expect(new Date(row.notified_starts_at).toISOString()).toBe("2030-02-17T13:00:00.000Z");
+
+    const told = await insert("2030-02-18T12:00:00Z");
+    expect(await edit(told, { startsAt: new Date("2030-02-18T15:00:00Z") }, "now")).toMatchObject({ ok: true });
+    const [t] = await admin`select reschedule_notice_at, notified_starts_at from appointments where id = ${told}`;
+    expect(t.reschedule_notice_at).not.toBeNull();
+    // A cliente conhece o horário antigo: o aviso diz o novo
+    expect(new Date(t.notified_starts_at).toISOString()).toBe("2030-02-18T12:00:00.000Z");
+  });
+
+  it("dia/horário: recusa em cima de outro atendimento e em concluído", async () => {
+    const id = await insert("2030-02-19T12:00:00Z");
+    await insert("2030-02-19T15:00:00Z");
+    expect(await edit(id, { startsAt: new Date("2030-02-19T15:00:00Z") })).toMatchObject({ ok: false, code: "SLOT_TAKEN" });
+    const done = await insert("2030-02-20T12:00:00Z", "done");
+    expect(await edit(done, { startsAt: new Date("2030-02-20T15:00:00Z") })).toMatchObject({ ok: false, code: "NOT_ALLOWED" });
   });
 });

@@ -255,7 +255,7 @@ export function AppointmentCard({ id, time, date, start: startHHMM, minutes, cli
               <ChatGlyph />
               Mensagem no WhatsApp
             </ChatSheet>
-            <EditDetailsSheet id={id} clientName={clientName} start={startHHMM} nested={inSheet} triggerClassName={`${btn} btn-glass`} />
+            <EditDetailsSheet id={id} clientName={clientName} date={date} start={startHHMM} nested={inSheet} triggerClassName={`${btn} btn-glass`} />
             <button
               type="button"
               aria-expanded={more}
@@ -321,7 +321,7 @@ export function AppointmentCard({ id, time, date, start: startHHMM, minutes, cli
             </ChatSheet>
             {/* Concluído: dá para ajustar observação e duração (o valor já entrou no caixa) */}
             {status === "done" ? (
-              <EditDetailsSheet id={id} clientName={clientName} start={startHHMM} nested={inSheet} triggerClassName={`${btn} btn-glass`} />
+              <EditDetailsSheet id={id} clientName={clientName} date={date} start={startHHMM} nested={inSheet} triggerClassName={`${btn} btn-glass`} />
             ) : null}
             {/* Concluído (pelo sistema ou sem querer) ainda pode virar falta, cancelamento ou outro horário */}
             {status === "done" ? (

@@ -129,10 +129,11 @@ test("Editar muda valor adicional, desconto e observação sem mandar mensagem",
   await expect(folha.getByText("R$ 92,00")).toBeVisible();
   await folha.getByRole("button", { name: "Aumentar 15 minutos" }).click();
   await expect(folha.getByText("15:00 às 16:15")).toBeVisible();
-  // O aviso à cliente vem sempre desligado; a dona liga se precisar
-  const aviso = folha.getByRole("switch", { name: "Avisar a cliente no WhatsApp" });
-  await expect(aviso).toHaveAttribute("aria-checked", "false");
+  // Sem interruptor: ao salvar, pergunta se avisa (nada marcado)
+  await expect(folha.getByRole("switch", { name: "Avisar a cliente no WhatsApp" })).toHaveCount(0);
   await folha.getByRole("button", { name: "Salvar" }).click();
+  await expect(folha.getByRole("alertdialog", { name: "Avisar Ana do que mudou?" })).toBeVisible();
+  await folha.getByRole("button", { name: "Salvar sem avisar" }).click();
   await expect(page.getByText("Agendamento atualizado")).toBeVisible();
   await expect(page.getByText("Ana não recebe mensagem por isso.")).toBeVisible();
 
@@ -170,10 +171,31 @@ test("Editar troca a cliente e o serviço do agendamento", async ({ page }) => {
   await page.getByRole("button", { name: /Hidratação/ }).click();
   // R$ 80 + R$ 40 = R$ 120; 1h + 1h
   await expect(folha.getByText("R$ 120,00")).toBeVisible();
-  await expect(folha.getByRole("switch", { name: "Avisar a cliente no WhatsApp" })).toHaveAttribute("aria-checked", "false");
   await expect(folha.getByText("10:00 às 12:00")).toBeVisible();
   await folha.getByRole("button", { name: "Salvar" }).click();
+  await folha.getByRole("button", { name: "Salvar sem avisar" }).click();
   await expect(page.getByText("Agendamento atualizado")).toBeVisible();
   await expect(page.getByText("Bia Souza").first()).toBeVisible();
   await expect(page.getByText("Escova + Hidratação").first()).toBeVisible();
+});
+
+test("Editar muda o dia e o horário e pergunta se avisa a cliente", async ({ page }) => {
+  await prepara(page);
+  const dia = addDays(todayStr(), 6);
+  await agenda(page, dia, "09:00");
+  await page.getByRole("button", { name: /Ana Lima, Escova, 09:00/ }).click();
+  await page.getByRole("button", { name: "Editar", exact: true }).click();
+  const folha = page.getByRole("dialog", { name: "Editar Ana" });
+  await expect(folha.getByText("Total")).toBeVisible();
+  await expect(folha.getByLabel("Dia")).toHaveValue(dia);
+  await folha.getByLabel("Horário").selectOption("14:00");
+  await expect(folha.getByText("14:00 às 15:00")).toBeVisible();
+  await folha.getByRole("button", { name: "Salvar" }).click();
+  await expect(folha.getByRole("alertdialog", { name: "Avisar Ana do novo horário?" })).toBeVisible();
+  // Voltar não salva nada
+  await folha.getByRole("button", { name: "Voltar" }).click();
+  await folha.getByRole("button", { name: "Salvar" }).click();
+  await folha.getByRole("button", { name: "Salvar sem avisar" }).click();
+  await expect(page.getByText("Agendamento atualizado")).toBeVisible();
+  await expect(page.getByText("14:00 · Ana Lima")).toBeVisible();
 });
