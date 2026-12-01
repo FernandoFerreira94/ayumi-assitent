@@ -88,6 +88,7 @@ test("cria categoria de gasto sem sair da folha, escolhe o dia no calendário e 
   await page.getByRole("button", { name: "Nova" }).click();
   await page.getByLabel("Nova categoria").fill("Cursos");
   await page.getByRole("radio", { name: "Verde" }).click();
+  await page.getByRole("radio", { name: "Tesoura" }).click();
   await page.getByRole("button", { name: "Criar", exact: true }).click();
   await expect(page.getByText("Categoria “Cursos” criada")).toBeVisible();
   await expect(page.getByRole("radio", { name: "Cursos" })).toHaveAttribute("aria-checked", "true");

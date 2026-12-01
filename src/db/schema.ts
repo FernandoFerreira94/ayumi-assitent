@@ -429,6 +429,7 @@ export const expenseCategories = pgTable("expense_categories", {
     .references(() => tenants.id, { onDelete: "cascade" }),
   name: text("name").notNull(),
   tint: text("tint").notNull().default("blue"),
+  icon: text("icon").notNull().default("sparkles"),
   createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
 });
 

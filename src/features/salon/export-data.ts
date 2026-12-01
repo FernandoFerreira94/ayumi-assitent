@@ -54,7 +54,12 @@ export async function exportTenantData(tenantId: string, now = new Date()): Prom
         .from(expenses)
         .orderBy(asc(expenses.spentOn)),
       cats: await tx
-        .select({ id: expenseCategories.id, name: expenseCategories.name, tint: expenseCategories.tint })
+        .select({
+          id: expenseCategories.id,
+          name: expenseCategories.name,
+          tint: expenseCategories.tint,
+          icon: expenseCategories.icon,
+        })
         .from(expenseCategories),
     };
   });

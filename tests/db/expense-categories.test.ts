@@ -25,11 +25,11 @@ d("categorias de gasto do salão (Postgres real)", () => {
   });
   afterAll(async () => admin.end());
 
-  const name = (n: string, tint = "teal") => cat.categoryNameInput.parse({ name: n, tint });
+  const name = (n: string, tint = "teal", icon = "scissors") => cat.categoryNameInput.parse({ name: n, tint, icon });
 
   it("cria, não repete nome (nem das padrão) e cada salão só vê as suas", async () => {
     const row = await withTenant(A, (tx) => cat.insertCategory(tx, A, name("  Cursos  ")));
-    expect(row).toMatchObject({ name: "Cursos", tint: "teal" });
+    expect(row).toMatchObject({ name: "Cursos", tint: "teal", icon: "scissors" });
     expect(await withTenant(A, (tx) => cat.insertCategory(tx, A, name("cursos")))).toBe("DUPLICATE");
     expect(await withTenant(A, (tx) => cat.insertCategory(tx, A, name("Aluguel")))).toBe("DUPLICATE");
     // B pode ter uma com o mesmo nome e não enxerga a de A
@@ -60,7 +60,7 @@ d("categorias de gasto do salão (Postgres real)", () => {
         "2026-11",
       ),
     );
-    expect(await withTenant(A, (tx) => cat.renameCategory(tx, c.id, name("Reparos", "red")))).toBe(true);
+    expect(await withTenant(A, (tx) => cat.renameCategory(tx, c.id, name("Reparos", "red", "bolt")))).toBe(true);
     const cats = await withTenant(A, (tx) => cat.loadCategories(tx));
     const rows = await withTenant(A, (tx) => fin.listExpenses(tx, "2026-11-01", "2026-12-01"));
     expect(fin.groupByCategory(rows, cats).map((g) => g.label)).toContain("Reparos");

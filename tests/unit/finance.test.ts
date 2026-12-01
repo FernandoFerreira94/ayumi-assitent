@@ -93,8 +93,8 @@ describe("categorias de gasto", () => {
   it("padrão primeiro, as do salão em ordem e Outros por último; id sumido vira Outros", async () => {
     const { catalog, findCat, isCategoryId } = await import("@/features/finance/category-ui");
     const cats = catalog([
-      { id: "6f1b0c3e-0000-4000-8000-000000000002", name: "Viagem", tint: "teal" },
-      { id: "6f1b0c3e-0000-4000-8000-000000000001", name: "Cursos", tint: "x" },
+      { id: "6f1b0c3e-0000-4000-8000-000000000002", name: "Viagem", tint: "teal", icon: "map" },
+      { id: "6f1b0c3e-0000-4000-8000-000000000001", name: "Cursos", tint: "x", icon: "nao-existe" },
     ]);
     expect(cats.map((c) => c.label)).toEqual([
       "Produtos",
@@ -106,7 +106,8 @@ describe("categorias de gasto", () => {
       "Viagem",
       "Outros",
     ]);
-    expect(cats[5]).toMatchObject({ custom: true, tint: "blue" });
+    expect(cats[5]).toMatchObject({ custom: true, tint: "blue", icon: "sparkles" });
+    expect(cats[6]).toMatchObject({ icon: "map", tint: "teal" });
     expect(findCat(cats, "apagada").id).toBe("outros");
     expect(isCategoryId("aluguel")).toBe(true);
     expect(isCategoryId("6f1b0c3e-0000-4000-8000-000000000001")).toBe(true);

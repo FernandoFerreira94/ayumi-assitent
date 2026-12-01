@@ -5,6 +5,8 @@ CREATE TABLE expense_categories (
   tenant_id uuid NOT NULL REFERENCES tenants(id) ON DELETE CASCADE,
   name text NOT NULL CHECK (length(name) BETWEEN 1 AND 24),
   tint text NOT NULL DEFAULT 'blue' CHECK (tint IN ('green', 'blue', 'lavender', 'pink', 'orange', 'red', 'teal')),
+  -- Nome de um desenho de components/ui/Icon (a ação confere a lista CUSTOM_ICONS)
+  icon text NOT NULL DEFAULT 'sparkles' CHECK (icon ~ '^[a-zA-Z]{1,24}$'),
   created_at timestamptz NOT NULL DEFAULT now()
 );
 CREATE UNIQUE INDEX expense_categories_tenant_name ON expense_categories (tenant_id, lower(name));

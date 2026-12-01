@@ -33,7 +33,7 @@
 - Testes: `tests/unit/finance-recurring.test.ts`, `tests/db/recurring-expenses.test.ts`, e2e em `financeiro.spec.ts`.
 
 ## Categorias de gasto e campos redondos (01/12)
-- 6 padrão no código (`category-ui.ts`: `BUILTIN_CATEGORIES`, fixas) + até 20 do salão em `expense_categories` (nome 1–24, sem repetir nem com as padrão, cor `tint`; ícone fixo `sparkles`). Migration 0072.
+- 6 padrão no código (`category-ui.ts`: `BUILTIN_CATEGORIES`, fixas) + até 20 do salão em `expense_categories` (nome 1–24, sem repetir nem com as padrão, cor `tint`, `icon`; ícone escolhido de `CUSTOM_ICONS` (20 desenhos do Icon.tsx; padrão `sparkles`)). Migration 0072.
 - `expenses.category`/`recurring_expenses.category` guardam o id padrão ou o uuid (CHECK no banco); as ações conferem com `categoryExists` (RLS esconde as de outro salão). Nome resolvido na leitura (`catalog` + `findCat`): renomear vale para todo o histórico, gráfico e demonstrativo exportado; id sumido vira "Outros".
 - Excluir com gastos/fixas: move para a categoria escolhida (padrão Outros) na mesma transação (`removeCategory`).
 - UI: `CategoryField.tsx` (quadradinhos, "Nova" ali mesmo, "Editar" em folha aninhada), `DueDayField.tsx` (vencimento 1–31) e `components/ui/DateField.tsx` (Hoje/Ontem/Outro dia + calendário que abre dentro da folha). Sem `<select>`/`<input type=date>` nativo no Financeiro.

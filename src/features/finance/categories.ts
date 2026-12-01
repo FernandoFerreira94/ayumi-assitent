@@ -3,6 +3,7 @@ import { and, asc, eq, ne, sql } from "drizzle-orm";
 import type { Tx } from "@/db/client";
 import { expenseCategories, expenses, recurringExpenses } from "@/db/schema";
 import {
+  CUSTOM_ICONS,
   CUSTOM_TINTS,
   MAX_CUSTOM,
   NAME_MAX,
@@ -15,7 +16,12 @@ import {
 /** Categorias criadas pelo salão (RLS: só as do salão da transação). */
 export const listCustomCategories = (tx: Tx): Promise<CustomCategoryRow[]> =>
   tx
-    .select({ id: expenseCategories.id, name: expenseCategories.name, tint: expenseCategories.tint })
+    .select({
+      id: expenseCategories.id,
+      name: expenseCategories.name,
+      tint: expenseCategories.tint,
+      icon: expenseCategories.icon,
+    })
     .from(expenseCategories)
     .orderBy(asc(expenseCategories.name));
 
@@ -29,6 +35,7 @@ export const categoryNameInput = z.object({
     .transform((v) => v.replace(/\s+/g, " "))
     .pipe(z.string().min(1, "Dê um nome").max(NAME_MAX, `Até ${NAME_MAX} letras`)),
   tint: z.enum(CUSTOM_TINTS).default("blue"),
+  icon: z.enum(CUSTOM_ICONS).default("sparkles"),
 });
 export type CategoryNameInput = z.output<typeof categoryNameInput>;
 
@@ -72,17 +79,22 @@ export async function insertCategory(
   if (await nameTaken(tx, v.name)) return "DUPLICATE";
   const [row] = await tx
     .insert(expenseCategories)
-    .values({ tenantId, name: v.name, tint: v.tint })
-    .returning({ id: expenseCategories.id, name: expenseCategories.name, tint: expenseCategories.tint });
+    .values({ tenantId, name: v.name, tint: v.tint, icon: v.icon })
+    .returning({
+      id: expenseCategories.id,
+      name: expenseCategories.name,
+      tint: expenseCategories.tint,
+      icon: expenseCategories.icon,
+    });
   return row;
 }
 
-/** Renomeia (e troca a cor): o nome novo aparece em todo o histórico, porque o gasto guarda só o id. */
+/** Renomeia (e troca cor e desenho): o nome novo aparece em todo o histórico, porque o gasto guarda só o id. */
 export async function renameCategory(tx: Tx, id: string, v: CategoryNameInput): Promise<true | CategoryError> {
   if (await nameTaken(tx, v.name, id)) return "DUPLICATE";
   const rows = await tx
     .update(expenseCategories)
-    .set({ name: v.name, tint: v.tint })
+    .set({ name: v.name, tint: v.tint, icon: v.icon })
     .where(eq(expenseCategories.id, id))
     .returning({ id: expenseCategories.id });
   return rows.length ? true : "NOT_FOUND";

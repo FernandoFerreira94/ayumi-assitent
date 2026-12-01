@@ -29,16 +29,41 @@ export const isCategoryId = (id: string) => isBuiltin(id) || UUID.test(id);
 /** Cores que a dona escolhe para uma categoria nova (cinza fica só para "Outros"). */
 export const CUSTOM_TINTS = ["blue", "pink", "lavender", "orange", "green", "teal", "red"] as const satisfies Tint[];
 export type CustomTint = (typeof CUSTOM_TINTS)[number];
-/** Categoria criada usa sempre o mesmo desenho; a cor é o que diferencia. */
-export const CUSTOM_ICON: IconName = "sparkles";
+/** Desenhos que a dona escolhe para uma categoria nova (só os da biblioteca do app, Icon.tsx). */
+export const CUSTOM_ICONS = [
+  "sparkles",
+  "scissors",
+  "box",
+  "home",
+  "bolt",
+  "users",
+  "user",
+  "megaphone",
+  "wallet",
+  "coins",
+  "ticket",
+  "percent",
+  "phone",
+  "message",
+  "map",
+  "compass",
+  "calendar",
+  "clock",
+  "shield",
+  "lock",
+] as const satisfies IconName[];
+export type CustomIcon = (typeof CUSTOM_ICONS)[number];
+export const CUSTOM_ICON: CustomIcon = "sparkles";
 export const MAX_CUSTOM = 20;
 export const NAME_MAX = 24;
 
 /** Categoria pronta para a tela: padrão ou criada pelo salão. */
 export type ExpenseCat = { id: string; label: string; icon: IconName; tint: Tint; custom: boolean };
-export type CustomCategoryRow = { id: string; name: string; tint: string };
+export type CustomCategoryRow = { id: string; name: string; tint: string; icon: string };
 
 const tintOf = (t: string): Tint => ((CUSTOM_TINTS as readonly string[]).includes(t) ? (t as Tint) : "blue");
+const iconOf = (i: string): CustomIcon =>
+  (CUSTOM_ICONS as readonly string[]).includes(i) ? (i as CustomIcon) : CUSTOM_ICON;
 
 /** Padrão (sem "Outros") + as do salão em ordem alfabética + "Outros" por último. */
 export function catalog(custom: CustomCategoryRow[]): ExpenseCat[] {
@@ -52,7 +77,7 @@ export function catalog(custom: CustomCategoryRow[]): ExpenseCat[] {
     ...BUILTIN_CATEGORIES.filter(([v]) => v !== "outros").map(([v, l]) => builtin(v, l)),
     ...[...custom]
       .sort((a, b) => a.name.localeCompare(b.name, "pt-BR"))
-      .map((c) => ({ id: c.id, label: c.name, icon: CUSTOM_ICON, tint: tintOf(c.tint), custom: true })),
+      .map((c) => ({ id: c.id, label: c.name, icon: iconOf(c.icon), tint: tintOf(c.tint), custom: true })),
     builtin("outros", "Outros"),
   ];
 }

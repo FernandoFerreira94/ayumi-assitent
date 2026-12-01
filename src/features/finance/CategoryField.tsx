@@ -3,16 +3,19 @@
 import { useEffect, useId, useMemo, useRef, useState } from "react";
 import { Drawer } from "vaul";
 import { SidePanelClose, sheetClass, useSheetSide } from "@/components/ui/AdaptiveSheet";
-import { Icon, IconTile, type Tint } from "@/components/ui/Icon";
+import { Icon, IconTile, type IconName, type Tint } from "@/components/ui/Icon";
 import { notify } from "@/components/feedback/toast";
 import { messageFor } from "@/lib/errors";
 import { createCategory, deleteCategory, editCategory, getCategoryUsage, listCategories } from "./actions";
 import {
+  CUSTOM_ICON,
+  CUSTOM_ICONS,
   CUSTOM_TINTS,
   MAX_CUSTOM,
   NAME_MAX,
   catalog,
   type CustomCategoryRow,
+  type CustomIcon,
   type CustomTint,
   type ExpenseCat,
 } from "./category-ui";
@@ -26,6 +29,28 @@ const DOT: Record<CustomTint, string> = {
   green: "#25B864",
   teal: "#1FA9B8",
   red: "#E5484D",
+};
+const ICON_NAME: Record<CustomIcon, string> = {
+  sparkles: "Brilho",
+  scissors: "Tesoura",
+  box: "Caixa",
+  home: "Casa",
+  bolt: "Raio",
+  users: "Pessoas",
+  user: "Pessoa",
+  megaphone: "Megafone",
+  wallet: "Carteira",
+  coins: "Moedas",
+  ticket: "Ingresso",
+  percent: "Porcentagem",
+  phone: "Telefone",
+  message: "Mensagem",
+  map: "Mapa",
+  compass: "Bússola",
+  calendar: "Calendário",
+  clock: "Relógio",
+  shield: "Escudo",
+  lock: "Cadeado",
 };
 const TINT_NAME: Record<CustomTint, string> = {
   blue: "Azul",
@@ -60,6 +85,38 @@ function TintPicker({ value, onChange }: { value: CustomTint; onChange: (t: Cust
   );
 }
 
+/** Escolha do desenho: a mesma biblioteca de ícones do app, no tamanho de toque (44px). */
+function IconPicker({
+  value,
+  tint,
+  onChange,
+}: {
+  value: CustomIcon;
+  tint: CustomTint;
+  onChange: (i: CustomIcon) => void;
+}) {
+  return (
+    <div role="radiogroup" aria-label="Ícone" className="grid grid-cols-5 gap-2">
+      {CUSTOM_ICONS.map((i) => (
+        <button
+          key={i}
+          type="button"
+          role="radio"
+          aria-checked={value === i}
+          aria-label={ICON_NAME[i]}
+          onClick={() => onChange(i)}
+          className={`grid size-11 place-content-center justify-self-center rounded-2xl transition-colors ${
+            value === i ? "text-white shadow-[0_0_0_2.5px_var(--primary)]" : "bg-white text-fg active:bg-soft"
+          }`}
+          style={value === i ? { background: DOT[tint] } : undefined}
+        >
+          <Icon name={i as IconName} size={22} />
+        </button>
+      ))}
+    </div>
+  );
+}
+
 /** Nome + cor, usado para criar (no seletor) e para renomear (na lista de Editar). */
 function NameForm({
   title,
@@ -69,13 +126,14 @@ function NameForm({
   onCancel,
 }: {
   title: string;
-  initial?: { name: string; tint: CustomTint };
+  initial?: { name: string; tint: CustomTint; icon: CustomIcon };
   submitLabel: string;
-  onSubmit: (name: string, tint: CustomTint) => Promise<string | null>;
+  onSubmit: (name: string, tint: CustomTint, icon: CustomIcon) => Promise<string | null>;
   onCancel: () => void;
 }) {
   const [name, setName] = useState(initial?.name ?? "");
   const [tint, setTint] = useState<CustomTint>(initial?.tint ?? "blue");
+  const [icon, setIcon] = useState<CustomIcon>(initial?.icon ?? CUSTOM_ICON);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const ref = useRef<HTMLInputElement>(null);
@@ -89,7 +147,7 @@ function NameForm({
   const submit = async () => {
     if (!name.trim()) return setError("Dê um nome para a categoria.");
     setBusy(true);
-    setError(await onSubmit(name, tint));
+    setError(await onSubmit(name, tint, icon));
     setBusy(false);
   };
 
@@ -119,6 +177,7 @@ function NameForm({
           className={field}
         />
       </label>
+      <IconPicker value={icon} tint={tint} onChange={setIcon} />
       <TintPicker value={tint} onChange={setTint} />
       {error ? (
         <p role="alert" className="text-sm font-semibold text-fail">
@@ -222,13 +281,13 @@ function ManageSheet({
                     <div className="py-2">
                       <NameForm
                         title="Nome da categoria"
-                        initial={{ name: c.label, tint: c.tint as CustomTint }}
+                        initial={{ name: c.label, tint: c.tint as CustomTint, icon: c.icon as CustomIcon }}
                         submitLabel="Salvar"
                         onCancel={() => setEditing(null)}
-                        onSubmit={async (name, tint) => {
-                          const res = await editCategory(c.id, name, tint);
+                        onSubmit={async (name, tint, icon) => {
+                          const res = await editCategory(c.id, name, tint, icon);
                           if (!res.ok) return messageFor(res.code);
-                          onRenamed({ id: c.id, name: name.trim().replace(/\s+/g, " "), tint });
+                          onRenamed({ id: c.id, name: name.trim().replace(/\s+/g, " "), tint, icon });
                           notify.success("Categoria salva");
                           setEditing(null);
                           return null;
@@ -418,8 +477,8 @@ export function CategoryField({
             title="Nova categoria"
             submitLabel="Criar"
             onCancel={() => setCreating(false)}
-            onSubmit={async (n, tint) => {
-              const res = await createCategory(n, tint);
+            onSubmit={async (n, tint, icon) => {
+              const res = await createCategory(n, tint, icon);
               if (!res.ok) return messageFor(res.code);
               setCustom((list) => [...list.filter((c) => c.id !== res.data.id), res.data]);
               setValue(res.data.id);

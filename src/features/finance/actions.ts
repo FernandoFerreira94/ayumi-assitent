@@ -144,9 +144,13 @@ const categoryFail = (e: "DUPLICATE" | "LIMIT" | "NOT_FOUND") =>
   e === "DUPLICATE" ? fail("NAME_TAKEN", "name") : e === "LIMIT" ? fail("EXPENSE_CATEGORY_LIMIT") : fail("NOT_FOUND");
 
 /** Cria uma categoria de gasto do salão, de dentro do seletor (a folha não fecha). */
-export async function createCategory(name: string, tint: string): Promise<ActionResult<CustomCategoryRow>> {
+export async function createCategory(
+  name: string,
+  tint: string,
+  icon: string,
+): Promise<ActionResult<CustomCategoryRow>> {
   const { tenantId } = await requireTenant();
-  const p = categoryNameInput.safeParse({ name, tint });
+  const p = categoryNameInput.safeParse({ name, tint, icon });
   if (!p.success) return fail("VALIDATION", "name");
   try {
     const row = await withTenant(tenantId, (tx) => insertCategory(tx, tenantId, p.data));
@@ -158,11 +162,11 @@ export async function createCategory(name: string, tint: string): Promise<Action
   }
 }
 
-/** Renomeia ou troca a cor de uma categoria criada (vale para todo o histórico). */
-export async function editCategory(id: string, name: string, tint: string): Promise<ActionResult> {
+/** Renomeia ou troca cor e desenho de uma categoria criada (vale para todo o histórico). */
+export async function editCategory(id: string, name: string, tint: string, icon: string): Promise<ActionResult> {
   const { tenantId } = await requireTenant();
   const i = z.string().uuid().safeParse(id);
-  const p = categoryNameInput.safeParse({ name, tint });
+  const p = categoryNameInput.safeParse({ name, tint, icon });
   if (!i.success) return fail("VALIDATION");
   if (!p.success) return fail("VALIDATION", "name");
   try {
