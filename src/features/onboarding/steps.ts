@@ -72,7 +72,8 @@ export function dotStates(step: EntryStep, dots: readonly DotStep[] = DOT_STEPS)
 /** Resultado de cada tela, para o resumo final. */
 export type EntryResults = {
   push: "on" | "denied" | "skipped";
-  calendar: "google" | "iphone" | "skipped";
+  /** `bubbly`: escolheu usar só a agenda do Bubbly, sem ligar a do celular (escolha válida, não pendência). */
+  calendar: "google" | "iphone" | "bubbly" | "skipped";
   location: "on" | "denied" | "skipped";
 };
 
@@ -82,7 +83,13 @@ export function summaryRows(results: EntryResults, facts: EntryFacts): SummaryRo
   const push =
     facts.push === "on" || results.push === "on" ? "Ligados" : results.push === "denied" ? "Bloqueados" : "Pulados";
   const googleOn = facts.googleConnected || results.calendar === "google";
-  const calendar = googleOn ? "Conectado" : results.calendar === "iphone" ? "Calendário do iPhone" : "Pulada";
+  const calendar = googleOn
+    ? "Conectado"
+    : results.calendar === "iphone"
+      ? "Calendário do iPhone"
+      : results.calendar === "bubbly"
+        ? "Só a do Bubbly"
+        : "Pulada";
   const locationOn = facts.locationOn || results.location === "on";
   return [
     { key: "push", label: "Avisos", status: push, ok: push === "Ligados" },
@@ -90,7 +97,7 @@ export function summaryRows(results: EntryResults, facts: EntryFacts): SummaryRo
       key: "calendar",
       label: googleOn ? "Google Agenda" : "Agenda",
       status: calendar,
-      ok: googleOn || results.calendar === "iphone",
+      ok: googleOn || results.calendar === "iphone" || results.calendar === "bubbly",
     },
     {
       key: "location",

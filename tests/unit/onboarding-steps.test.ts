@@ -109,6 +109,14 @@ describe("summaryRows", () => {
     expect(rows.map((r) => r.status)).toEqual(["Bloqueados", "Calendário do iPhone", "Bloqueada"]);
   });
 
+  it("usar só a agenda do Bubbly é escolha feita, não pendência", () => {
+    const rows = summaryRows(
+      { push: "skipped", calendar: "bubbly", location: "skipped" },
+      { push: "ask", googleConnected: false, locationOn: false, profileComplete: true },
+    );
+    expect(rows[1]).toMatchObject({ label: "Agenda", status: "Só a do Bubbly", ok: true });
+  });
+
   it("telas puladas por já estarem resolvidas contam como ligadas", () => {
     const rows = summaryRows(
       { push: "skipped", calendar: "skipped", location: "skipped" },
