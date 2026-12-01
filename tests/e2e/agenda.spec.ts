@@ -45,7 +45,6 @@ test("cria serviço, cliente e agendamento; avisa conflito; cancela com desfazer
   // Na linha do dia, tocar no bloco abre as ações
   await bloco.click();
   // Cancelar pergunta se avisa a cliente (nada marcado; foco no Voltar) e tem o Desfazer
-  await page.getByRole("button", { name: "Mais ações" }).click();
   await page.getByRole("button", { name: "Cancelar" }).click();
   await expect(page.getByRole("alertdialog", { name: /Cancelar o horário de Maria Silva/ })).toBeVisible();
   await expect(page.getByRole("button", { name: "Voltar" })).toBeFocused();

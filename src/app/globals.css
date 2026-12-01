@@ -166,6 +166,24 @@ body::before {
   transform: scale(0.96);
 }
 
+/* Ações do cartão do agendamento: texto em preto, só o ícone colorido */
+.btn-glass.action-tile {
+  color: var(--fg);
+}
+.action-tile svg {
+  color: var(--primary-text);
+}
+.action-tile.is-chat svg {
+  color: var(--chat-send);
+}
+.action-tile.is-danger svg {
+  color: var(--fail);
+}
+.btn-glass.action-tile.is-highlight {
+  background: var(--soft);
+  border-color: color-mix(in srgb, var(--primary) 35%, transparent);
+}
+
 /* Avatar do header: iniciais sobre o degradê lavanda → rosa da marca */
 .avatar {
   background: linear-gradient(135deg, var(--m-rim-4), var(--accent));

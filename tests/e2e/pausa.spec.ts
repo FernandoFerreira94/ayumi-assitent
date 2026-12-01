@@ -62,7 +62,6 @@ test("agendar na pausa do almoço avisa e pede confirmação, sem impedir", asyn
 
   // Remarcar avisa do mesmo jeito
   await page.getByRole("button", { name: /Ana Lima, Escova, 12:00/ }).click();
-  await page.getByRole("button", { name: "Mais ações" }).click();
   await page.getByRole("button", { name: "Remarcar" }).click();
   const folha = page.getByRole("dialog", { name: /Editar Ana/ });
   await expect(folha.getByText(/pega sua pausa/)).toBeVisible();
