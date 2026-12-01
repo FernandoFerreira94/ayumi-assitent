@@ -10,7 +10,7 @@ const d = url ? describe : describe.skip;
 // vai para o console.
 const EMAIL = "cadastro@t.test";
 const FORA = "fora-da-lista@t.test";
-const PASS = "senha-forte-123";
+const PASS = "Senha-forte-123!";
 
 d("cadastro por e-mail e senha (Postgres real)", () => {
   let db: ReturnType<typeof postgres>;
@@ -99,5 +99,12 @@ d("cadastro por e-mail e senha (Postgres real)", () => {
     // eslint-disable-next-line @typescript-eslint/no-explicit-any
     await auth.options.databaseHooks!.account!.create!.before!({ providerId: "google", userId: id } as any);
     expect((await db`select 1 from account where "userId" = ${id} and "providerId" = 'credential'`).length).toBe(1);
+  });
+
+  it("o servidor recusa senha sem maiúscula, número ou símbolo", async () => {
+    for (const weak of ["senha-forte-123", "SenhaForte123", "Senha-forte-x"]) {
+      const res = await auth.api.signUpEmail({ body: { name: "Ana", email: EMAIL, password: weak }, asResponse: true });
+      expect(res.status).toBe(400);
+    }
   });
 });

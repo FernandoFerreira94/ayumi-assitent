@@ -43,7 +43,7 @@ test.describe("cadastro por e-mail e senha", () => {
     await page.getByRole("button", { name: "Criar conta" }).click();
     await page.getByLabel("Seu nome").fill("Ana");
     await page.getByLabel("E-mail").fill(email);
-    await page.getByLabel("Crie uma senha").fill("senha-segura-123");
+    await page.getByLabel("Crie uma senha").fill("Senha-segura-123!");
     await page.getByRole("button", { name: "Criar conta" }).click();
     await expect(page.getByRole("heading", { name: "Confirme seu e-mail" })).toBeVisible();
     await expect(page.getByText(email)).toBeVisible();
@@ -51,7 +51,7 @@ test.describe("cadastro por e-mail e senha", () => {
 
     await page.getByRole("button", { name: "Já confirmei, quero entrar" }).click();
     await page.getByLabel("E-mail").fill(email);
-    await page.getByLabel("Senha", { exact: true }).fill("senha-segura-123");
+    await page.getByLabel("Senha", { exact: true }).fill("Senha-segura-123!");
     await page.getByRole("button", { name: "Entrar", exact: true }).click();
     await expect(page.getByRole("heading", { name: "Confirme seu e-mail" })).toBeVisible();
     await expect(page).toHaveURL(/\/login/);
@@ -62,7 +62,7 @@ test.describe("cadastro por e-mail e senha", () => {
     await page.getByRole("button", { name: "Criar conta" }).click();
     await page.getByLabel("Seu nome").fill("Intrusa");
     await page.getByLabel("E-mail").fill("fora@e2e.test");
-    await page.getByLabel("Crie uma senha").fill("senha-segura-123");
+    await page.getByLabel("Crie uma senha").fill("Senha-segura-123!");
     await page.getByRole("button", { name: "Criar conta" }).click();
     await expect(page.getByText("Este e-mail ainda não está liberado no app.", { exact: false }).first()).toBeVisible();
   });
@@ -139,7 +139,9 @@ test.describe("sair e entrar de novo", () => {
   // Bug: sair com o menu aberto deixava o <dialog> modal vivo na tela escondida e o login não respondia ao toque
   test("sai pelo menu e entra com outra conta sem fechar o app", async ({ page }) => {
     // IP próprio: o limite de login por IP (3 a cada 10 s) não pode somar os logins dos outros testes
-    await page.setExtraHTTPHeaders({ "x-forwarded-for": `10.9.${Math.floor(Math.random() * 250)}.${Math.floor(Math.random() * 250)}` });
+    await page.setExtraHTTPHeaders({
+      "x-forwarded-for": `10.9.${Math.floor(Math.random() * 250)}.${Math.floor(Math.random() * 250)}`,
+    });
     await page.goto("/login");
     await entrar(page);
     await page.getByRole("button", { name: "Abrir menu" }).click();
@@ -196,13 +198,13 @@ test.describe("esqueci a senha", () => {
 
     await page.goto(link);
     await expect(page).toHaveURL(/\/redefinir-senha\?token=/);
-    await page.getByLabel("Nova senha").fill("nova-senha-forte-1");
+    await page.getByLabel("Nova senha").fill("Nova-senha-forte-1!");
     await page.getByLabel("Repita a senha").fill("outra-coisa");
     await page.getByRole("button", { name: "Salvar e entrar" }).click();
     await expect(page.getByText("As duas senhas não são iguais.")).toBeVisible();
 
-    await page.getByLabel("Nova senha").fill("nova-senha-forte-1");
-    await page.getByLabel("Repita a senha").fill("nova-senha-forte-1");
+    await page.getByLabel("Nova senha").fill("Nova-senha-forte-1!");
+    await page.getByLabel("Repita a senha").fill("Nova-senha-forte-1!");
     await page.getByRole("button", { name: "Salvar e entrar" }).click();
     await expect(page).toHaveURL(/\/agenda/);
 
