@@ -8,7 +8,7 @@
 - Também usa `appointments/core.forecastCents`/`receivedCents`.
 
 ## Dados
-- `expenses` (centavos, categoria, data, `recurring_id`), `recurring_expenses`; lê `appointments`/`appointment_services`.
+- `expenses` (centavos, categoria, data, `recurring_id`), `recurring_expenses`, `expense_categories` (criadas pelo salão, RLS); lê `appointments`/`appointment_services`.
 
 ## Ligações
 - **Usa:** appointments (status e valores com desconto), services.
@@ -31,6 +31,12 @@
 - UI: `RecurringCard.tsx` (caixa + Ver todas + editar/pausar/encerrar), chave "Repetir todo mês" no `NewExpenseSheet`, `EditExpenseSheet.tsx` (editar/apagar qualquer gasto; num gasto Fixa muda só aquele mês, `actions.editExpense`).
 - Lista: "Gastos do mês" = pizza sem legenda + acordeão por categoria (`ExpenseGroups.tsx`, `expenses.groupByCategory`), barra na cor da fatia, 8 por categoria + "Mostrar mais". Ícone/cor por categoria em `category-ui.ts`.
 - Testes: `tests/unit/finance-recurring.test.ts`, `tests/db/recurring-expenses.test.ts`, e2e em `financeiro.spec.ts`.
+
+## Categorias de gasto e campos redondos (01/12)
+- 6 padrão no código (`category-ui.ts`: `BUILTIN_CATEGORIES`, fixas) + até 20 do salão em `expense_categories` (nome 1–24, sem repetir nem com as padrão, cor `tint`, `icon`; ícone escolhido de `CUSTOM_ICONS` (20 desenhos do Icon.tsx; padrão `sparkles`)). Migration 0072.
+- `expenses.category`/`recurring_expenses.category` guardam o id padrão ou o uuid (CHECK no banco); as ações conferem com `categoryExists` (RLS esconde as de outro salão). Nome resolvido na leitura (`catalog` + `findCat`): renomear vale para todo o histórico, gráfico e demonstrativo exportado; id sumido vira "Outros".
+- Excluir com gastos/fixas: move para a categoria escolhida (padrão Outros) na mesma transação (`removeCategory`).
+- UI: `CategoryField.tsx` (quadradinhos, "Nova" ali mesmo, "Editar" em folha aninhada), `DueDayField.tsx` (vencimento 1–31) e `components/ui/DateField.tsx` (Hoje/Ontem/Outro dia + calendário que abre dentro da folha). Sem `<select>`/`<input type=date>` nativo no Financeiro.
 
 ## Cuidados
 - Previsto = tudo que não foi cancelado nem faltou (`no_show`); recebido = só `done`; o resumo mostra **A receber** = previsto − recebido (`summary.pending`, 19/11), para não repetir o valor de Ganhos (`appointments/core.forecastCents`/`receivedCents`). Remarcado transfere sem duplicar. Mudança em status ou desconto mexe aqui.

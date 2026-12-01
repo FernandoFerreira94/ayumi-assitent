@@ -88,3 +88,41 @@ describe("resumo do ganho", () => {
     expect(s.slices.at(-1)!.cents).toBe(500 + 400);
   });
 });
+
+describe("categorias de gasto", () => {
+  it("padrão primeiro, as do salão em ordem e Outros por último; id sumido vira Outros", async () => {
+    const { catalog, findCat, isCategoryId } = await import("@/features/finance/category-ui");
+    const cats = catalog([
+      { id: "6f1b0c3e-0000-4000-8000-000000000002", name: "Viagem", tint: "teal", icon: "map" },
+      { id: "6f1b0c3e-0000-4000-8000-000000000001", name: "Cursos", tint: "x", icon: "nao-existe" },
+    ]);
+    expect(cats.map((c) => c.label)).toEqual([
+      "Produtos",
+      "Aluguel",
+      "Contas",
+      "Equipe",
+      "Marketing",
+      "Cursos",
+      "Viagem",
+      "Outros",
+    ]);
+    expect(cats[5]).toMatchObject({ custom: true, tint: "blue", icon: "sparkles" });
+    expect(cats[6]).toMatchObject({ icon: "map", tint: "teal" });
+    expect(findCat(cats, "apagada").id).toBe("outros");
+    expect(isCategoryId("aluguel")).toBe(true);
+    expect(isCategoryId("6f1b0c3e-0000-4000-8000-000000000001")).toBe(true);
+    expect(isCategoryId("luxo")).toBe(false);
+    expect(expenseSlices([{ category: "6f1b0c3e-0000-4000-8000-000000000002", amountCents: 300 }], cats)).toEqual([
+      { name: "Viagem", cents: 300 },
+    ]);
+  });
+
+  it("grade do calendário: semanas inteiras de domingo a sábado", async () => {
+    const { monthGrid } = await import("@/components/ui/DateField");
+    const dez = monthGrid("2026-12");
+    expect(dez).toHaveLength(35);
+    expect(dez[0]).toEqual({ date: "2026-11-29", inMonth: false });
+    expect(dez[2]).toEqual({ date: "2026-12-01", inMonth: true });
+    expect(dez.filter((d) => d.inMonth)).toHaveLength(31);
+  });
+});

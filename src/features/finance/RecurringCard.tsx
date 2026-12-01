@@ -11,9 +11,10 @@ import { formatBRL, formatMonthYear } from "@/lib/dates";
 import { messageFor, type ActionResult } from "@/lib/errors";
 import { maskMoney } from "@/lib/money";
 import { editRecurring, setRecurringStatus } from "./actions";
-import { categoryUi } from "./category-ui";
-import { EXPENSE_CATEGORIES } from "./expenses";
-import { DAYS, NewExpenseSheet, input } from "./NewExpenseSheet";
+import { CategoryField } from "./CategoryField";
+import { catalog, findCat, type CustomCategoryRow, type ExpenseCat } from "./category-ui";
+import { DueDayField } from "./DueDayField";
+import { NewExpenseSheet, input } from "./NewExpenseSheet";
 import { allLaunched, dueLabel, monthlyTotal, type RecurringRow, type RecurringStatus } from "./recurring";
 
 /** Quantas aparecem no cartão; o resto fica em "Ver todas". */
@@ -33,8 +34,8 @@ function StatusChip({ status }: { status: RecurringStatus }) {
   );
 }
 
-function Row({ r, onOpen }: { r: RecurringRow; onOpen: (r: RecurringRow) => void }) {
-  const ui = categoryUi(r.category);
+function Row({ r, cats, onOpen }: { r: RecurringRow; cats: ExpenseCat[]; onOpen: (r: RecurringRow) => void }) {
+  const ui = findCat(cats, r.category);
   return (
     <li className={r.status === "ended" ? "opacity-60" : ""}>
       <button
@@ -61,7 +62,18 @@ function Row({ r, onOpen }: { r: RecurringRow; onOpen: (r: RecurringRow) => void
  * Caixa "Despesas fixas" do Financeiro: total por mês das ativas em destaque, as maiores e "Ver todas".
  * Tocar numa fixa abre a folha de editar (valor, dia, pausar, encerrar).
  */
-export function RecurringCard({ rows, today, viewing }: { rows: RecurringRow[]; today: string; viewing: string }) {
+export function RecurringCard({
+  rows,
+  today,
+  viewing,
+  categories,
+}: {
+  rows: RecurringRow[];
+  today: string;
+  viewing: string;
+  categories: CustomCategoryRow[];
+}) {
+  const cats = catalog(categories);
   const [listOpen, setListOpen] = useState(false);
   const [editing, setEditing] = useState<RecurringRow | null>(null);
   const ym = today.slice(0, 7);
@@ -93,7 +105,7 @@ export function RecurringCard({ rows, today, viewing }: { rows: RecurringRow[]; 
           </p>
           <ul className="-mx-2 grid grid-cols-1">
             {preview.map((r) => (
-              <Row key={r.id} r={r} onOpen={open} />
+              <Row key={r.id} r={r} cats={cats} onOpen={open} />
             ))}
           </ul>
         </>
@@ -103,7 +115,7 @@ export function RecurringCard({ rows, today, viewing }: { rows: RecurringRow[]; 
         </p>
       )}
       <div className="flex flex-wrap items-center gap-2">
-        <NewExpenseSheet date={today} today={today} recurring />
+        <NewExpenseSheet date={today} today={today} recurring categories={categories} />
         {rows.length > preview.length ? (
           <button
             type="button"
@@ -115,8 +127,8 @@ export function RecurringCard({ rows, today, viewing }: { rows: RecurringRow[]; 
         ) : null}
       </div>
 
-      <AllSheet open={listOpen} onOpenChange={setListOpen} rows={rows} onPick={open} />
-      <EditRecurringSheet row={editing} ym={ym} onClose={() => setEditing(null)} />
+      <AllSheet open={listOpen} onOpenChange={setListOpen} rows={rows} cats={cats} onPick={open} />
+      <EditRecurringSheet row={editing} ym={ym} categories={categories} onClose={() => setEditing(null)} />
     </>
   );
 }
@@ -125,11 +137,13 @@ function AllSheet({
   open,
   onOpenChange,
   rows,
+  cats,
   onPick,
 }: {
   open: boolean;
   onOpenChange: (o: boolean) => void;
   rows: RecurringRow[];
+  cats: ExpenseCat[];
   onPick: (r: RecurringRow) => void;
 }) {
   const side = useSheetSide();
@@ -158,7 +172,7 @@ function AllSheet({
           <div className={SHEET_SCROLL}>
             <ul className="-mx-2 grid grid-cols-1">
               {rows.map((r) => (
-                <Row key={r.id} r={r} onOpen={onPick} />
+                <Row key={r.id} r={r} cats={cats} onOpen={onPick} />
               ))}
             </ul>
           </div>
@@ -168,7 +182,17 @@ function AllSheet({
   );
 }
 
-function EditRecurringSheet({ row, ym, onClose }: { row: RecurringRow | null; ym: string; onClose: () => void }) {
+function EditRecurringSheet({
+  row,
+  ym,
+  categories,
+  onClose,
+}: {
+  row: RecurringRow | null;
+  ym: string;
+  categories: CustomCategoryRow[];
+  onClose: () => void;
+}) {
   const side = useSheetSide();
   const [shown, setShown] = useState(row);
   const [amount, setAmount] = useState("");
@@ -250,28 +274,8 @@ function EditRecurringSheet({ row, ym, onClose }: { row: RecurringRow | null; ym
                     autoComplete="off"
                   />
                 </label>
-                <div className="grid grid-cols-[minmax(0,1fr)_minmax(0,1fr)] gap-3">
-                  <label className="grid gap-1 text-sm font-bold">
-                    Vence todo dia
-                    <select name="dueDay" defaultValue={shown.dueDay} className={input}>
-                      {DAYS.map((d) => (
-                        <option key={d} value={d}>
-                          {d}
-                        </option>
-                      ))}
-                    </select>
-                  </label>
-                  <label className="grid gap-1 text-sm font-bold">
-                    Categoria
-                    <select name="category" defaultValue={shown.category} className={input}>
-                      {EXPENSE_CATEGORIES.map(([v, label]) => (
-                        <option key={v} value={v}>
-                          {label}
-                        </option>
-                      ))}
-                    </select>
-                  </label>
-                </div>
+                <CategoryField custom={categories} defaultId={shown.category} />
+                <DueDayField defaultValue={shown.dueDay} />
                 <label className="grid gap-1 text-sm font-bold">
                   Nome
                   <input

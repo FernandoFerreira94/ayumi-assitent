@@ -5,6 +5,16 @@ import { z } from "zod";
 import { withTenant } from "@/db/client";
 import { fail, ok, type ActionResult } from "@/lib/errors";
 import { requireTenant } from "@/lib/tenant";
+import {
+  categoryExists,
+  categoryNameInput,
+  categoryUsage,
+  insertCategory,
+  listCustomCategories,
+  removeCategory,
+  renameCategory,
+} from "./categories";
+import type { CustomCategoryRow } from "./category-ui";
 import { expenseInput, insertExpense, removeExpense, updateExpense } from "./expenses";
 import {
   createRecurring,
@@ -29,7 +39,12 @@ export async function createExpense(_prev: ActionResult | null, fd: FormData): P
   });
   if (!parsed.success) return fail("VALIDATION", fieldOf(parsed.error));
   try {
-    await withTenant(tenantId, (tx) => insertExpense(tx, tenantId, parsed.data));
+    const saved = await withTenant(tenantId, async (tx) => {
+      if (!(await categoryExists(tx, parsed.data.category))) return false;
+      await insertExpense(tx, tenantId, parsed.data);
+      return true;
+    });
+    if (!saved) return fail("VALIDATION", "category");
     revalidatePath("/financeiro");
     return ok();
   } catch {
@@ -50,7 +65,10 @@ export async function editExpense(_prev: ActionResult | null, fd: FormData): Pro
   if (!id.success) return fail("VALIDATION");
   if (!parsed.success) return fail("VALIDATION", fieldOf(parsed.error));
   try {
-    const rows = await withTenant(tenantId, (tx) => updateExpense(tx, id.data, parsed.data));
+    const rows = await withTenant(tenantId, async (tx) =>
+      (await categoryExists(tx, parsed.data.category)) ? updateExpense(tx, id.data, parsed.data) : null,
+    );
+    if (!rows) return fail("VALIDATION", "category");
     if (!rows.length) return fail("NOT_FOUND");
     revalidatePath("/financeiro");
     return ok();
@@ -82,11 +100,13 @@ async function saveRecurring(tenantId: string, fd: FormData, id: string | null):
   if (!parsed.success) return fail("VALIDATION", fieldOf(parsed.error));
   const ym = currentMonth();
   try {
-    const found = await withTenant(tenantId, async (tx) =>
-      id
+    const found = await withTenant(tenantId, async (tx) => {
+      if (!(await categoryExists(tx, parsed.data.category))) return "category" as const;
+      return id
         ? updateRecurring(tx, id, parsed.data, fd.get("alsoMonth") === "on" ? ym : null)
-        : (await createRecurring(tx, tenantId, parsed.data, ym), true),
-    );
+        : (await createRecurring(tx, tenantId, parsed.data, ym), true);
+    });
+    if (found === "category") return fail("VALIDATION", "category");
     if (!found) return fail("NOT_FOUND");
     revalidatePath("/financeiro");
     return ok();
@@ -115,6 +135,82 @@ export async function setRecurringStatus(id: string, status: RecurringStatus): P
     if (!found) return fail("NOT_FOUND");
     revalidatePath("/financeiro");
     return ok();
+  } catch {
+    return fail("UNKNOWN");
+  }
+}
+
+const categoryFail = (e: "DUPLICATE" | "LIMIT" | "NOT_FOUND") =>
+  e === "DUPLICATE" ? fail("NAME_TAKEN", "name") : e === "LIMIT" ? fail("EXPENSE_CATEGORY_LIMIT") : fail("NOT_FOUND");
+
+/** Cria uma categoria de gasto do salão, de dentro do seletor (a folha não fecha). */
+export async function createCategory(
+  name: string,
+  tint: string,
+  icon: string,
+): Promise<ActionResult<CustomCategoryRow>> {
+  const { tenantId } = await requireTenant();
+  const p = categoryNameInput.safeParse({ name, tint, icon });
+  if (!p.success) return fail("VALIDATION", "name");
+  try {
+    const row = await withTenant(tenantId, (tx) => insertCategory(tx, tenantId, p.data));
+    if (typeof row === "string") return categoryFail(row);
+    revalidatePath("/financeiro");
+    return ok(row);
+  } catch {
+    return fail("UNKNOWN");
+  }
+}
+
+/** Renomeia ou troca cor e desenho de uma categoria criada (vale para todo o histórico). */
+export async function editCategory(id: string, name: string, tint: string, icon: string): Promise<ActionResult> {
+  const { tenantId } = await requireTenant();
+  const i = z.string().uuid().safeParse(id);
+  const p = categoryNameInput.safeParse({ name, tint, icon });
+  if (!i.success) return fail("VALIDATION");
+  if (!p.success) return fail("VALIDATION", "name");
+  try {
+    const r = await withTenant(tenantId, (tx) => renameCategory(tx, i.data, p.data));
+    if (r !== true) return categoryFail(r);
+    revalidatePath("/financeiro");
+    return ok();
+  } catch {
+    return fail("UNKNOWN");
+  }
+}
+
+/** Quantos gastos e fixas usam a categoria (a folha pergunta para onde mover antes de excluir). */
+export async function getCategoryUsage(id: string): Promise<ActionResult<{ expenses: number; recurring: number }>> {
+  const { tenantId } = await requireTenant();
+  const i = z.string().uuid().safeParse(id);
+  if (!i.success) return fail("VALIDATION");
+  try {
+    return ok(await withTenant(tenantId, (tx) => categoryUsage(tx, i.data)));
+  } catch {
+    return fail("UNKNOWN");
+  }
+}
+
+/** Exclui uma categoria criada, movendo os gastos e as fixas dela para `moveTo` (padrão: Outros). */
+export async function deleteCategory(id: string, moveTo = "outros"): Promise<ActionResult> {
+  const { tenantId } = await requireTenant();
+  const p = z.object({ id: z.string().uuid(), moveTo: z.string().min(1).max(40) }).safeParse({ id, moveTo });
+  if (!p.success) return fail("VALIDATION");
+  try {
+    const r = await withTenant(tenantId, (tx) => removeCategory(tx, p.data.id, p.data.moveTo));
+    if (r !== true) return categoryFail(r);
+    revalidatePath("/financeiro");
+    return ok();
+  } catch {
+    return fail("UNKNOWN");
+  }
+}
+
+/** Categorias criadas pelo salão, para os seletores fora do Financeiro (ex.: atalho do Painel). */
+export async function listCategories(): Promise<ActionResult<CustomCategoryRow[]>> {
+  const { tenantId } = await requireTenant();
+  try {
+    return ok(await withTenant(tenantId, (tx) => listCustomCategories(tx)));
   } catch {
     return fail("UNKNOWN");
   }
