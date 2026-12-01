@@ -86,13 +86,19 @@ function GoogleG() {
   );
 }
 
-export function LoginForm() {
+/** Desktop: a Bolha grande do painel pula; no celular ela flutua acima do título. */
+const STARS = [
+  { d: "M80 60Q84 84 108 88Q84 92 80 116Q76 92 52 88Q76 84 80 60Z", c: "login-star" },
+  { d: "M450 120Q453 138 471 141Q453 144 450 162Q447 144 429 141Q447 138 450 120Z", c: "login-star login-star-pink" },
+  { d: "M420 330Q423 346 439 349Q423 352 420 368Q417 352 401 349Q417 346 420 330Z", c: "login-star login-star-light" },
+];
+
+/** `children`: o que vai abaixo do formulário (aviso de lançamento e links legais), na coluna do formulário. */
+export function LoginForm({ children }: { children?: React.ReactNode }) {
   const router = useRouter();
   const params = useSearchParams();
   // ?criar=1 vem do "Testar grátis" do site: abre direto no cadastro (cadastro público desde 01/12/2026)
-  const [view, setView] = useState<View>(
-    params.get("esqueci") ? "forgot" : params.get("criar") ? "signup" : "start",
-  );
+  const [view, setView] = useState<View>(params.get("esqueci") ? "forgot" : params.get("criar") ? "signup" : "start");
   // E-mail digitado numa tela já vem preenchido na outra (entrar ↔ esqueci a senha)
   const [email, setEmail] = useState("");
   const [pendingGoogle, setPendingGoogle] = useState(false);
@@ -359,374 +365,409 @@ export function LoginForm() {
     </button>
   );
 
+  const mascotKey = reaction?.n ?? (success ? "ok" : worried ? worriedAt : "idle");
+  const sparkles =
+    reaction?.k === "coracoes" || reaction?.k === "bolhinhas" ? (
+      <span key={reaction.n} className="pointer-events-none absolute inset-0" aria-hidden="true">
+        {Array.from({ length: 8 }, (_, i) => (
+          <i
+            key={i}
+            className={reaction.k === "coracoes" ? "login-heart" : "login-bubble"}
+            style={{ left: `${i % 2 ? 72 + (i % 3) * 6 : 12 + (i % 3) * 6}%`, animationDelay: `${i * 70}ms` }}
+          />
+        ))}
+      </span>
+    ) : null;
+
   return (
-    <div className="grid gap-5">
-      <div className="grid justify-items-center gap-0.5 text-center">
-        <div className="relative">
+    <div className="lg:grid lg:min-h-dvh lg:grid-cols-2 lg:gap-6 lg:p-6">
+      {/* Painel só no desktop: a mesma Bolha do formulário, grande, reagindo ao que se digita */}
+      <section className="login-panel hidden lg:flex" aria-label="Bubbly">
+        <h1 className="text-[2.25rem]" aria-label="bubbly">
+          <Wordmark className="!text-white" />
+        </h1>
+        <div className="relative my-auto grid justify-items-center">
+          <svg className="login-stars" viewBox="0 0 520 420" aria-hidden="true">
+            {STARS.map((s) => (
+              <path key={s.d} d={s.d} className={s.c} />
+            ))}
+          </svg>
           <button
             type="button"
             onClick={tapMascot}
             aria-label="Bubbly, toque para brincar"
             className="login-mascot relative grid justify-items-center rounded-3xl"
           >
-            <span key={reaction?.n ?? (success ? "ok" : worried ? worriedAt : "idle")} className={motion}>
-              <Mascot
-                kind="bolha"
-                mood={mood}
-                look={look}
-                size={view === "start" ? 148 : 104}
-                className="transition-[width,height] duration-300"
-              />
+            <span key={mascotKey} className={motion === "mascot-float" ? "login-hop" : motion}>
+              <Mascot kind="bolha" mood={mood} look={look} size={233} />
             </span>
-            <span className="login-shadow" aria-hidden="true" />
+            <span className="login-panel-shadow" aria-hidden="true" />
           </button>
-          {reaction?.k === "coracoes" || reaction?.k === "bolhinhas" ? (
-            <span key={reaction.n} className="pointer-events-none absolute inset-0" aria-hidden="true">
-              {Array.from({ length: 8 }, (_, i) => (
-                <i
-                  key={i}
-                  className={reaction.k === "coracoes" ? "login-heart" : "login-bubble"}
-                  style={{ left: `${i % 2 ? 72 + (i % 3) * 6 : 12 + (i % 3) * 6}%`, animationDelay: `${i * 70}ms` }}
-                />
-              ))}
-            </span>
+          {sparkles}
+        </div>
+      </section>
+
+      <div className="mx-auto flex min-h-dvh w-full max-w-md flex-col justify-center px-6 pb-[max(env(safe-area-inset-bottom),24px)] pt-[max(env(safe-area-inset-top),24px)] lg:min-h-0">
+        <div className="grid gap-5">
+          <div className="grid justify-items-center gap-0.5 text-center">
+            <div className="relative lg:hidden">
+              <button
+                type="button"
+                onClick={tapMascot}
+                aria-label="Bubbly, toque para brincar"
+                className="login-mascot relative grid justify-items-center rounded-3xl"
+              >
+                <span key={mascotKey} className={motion}>
+                  <Mascot
+                    kind="bolha"
+                    mood={mood}
+                    look={look}
+                    size={view === "start" ? 148 : 104}
+                    className="transition-[width,height] duration-300"
+                  />
+                </span>
+                <span className="login-shadow" aria-hidden="true" />
+              </button>
+              {sparkles}
+            </div>
+            <h1 className="mt-1 text-[2.25rem] lg:hidden" aria-label="bubbly">
+              <Wordmark />
+            </h1>
+            <h2 className="mt-1.5 text-xl font-bold">{HEAD[view][0]}</h2>
+            <p className="text-sm font-semibold text-muted">{HEAD[view][1]}</p>
+          </div>
+
+          {error ? (
+            <p role="alert" className="rounded-2xl bg-fail-bg px-4 py-3 text-sm font-semibold text-fail">
+              {error}
+            </p>
           ) : null}
+
+          {view === "start" ? (
+            <div key="start" className="login-view grid gap-3">
+              <SubmitButton
+                type="button"
+                onClick={google}
+                pending={pendingGoogle}
+                disabled={busy}
+                pendingLabel="Abrindo o Google…"
+              >
+                <span className="flex items-center gap-2.5">
+                  {/* O "G" do Google pede fundo branco; no botão lavanda ele vai num círculo */}
+                  <span className="grid size-7 place-items-center rounded-full bg-white">
+                    <GoogleG />
+                  </span>
+                  Entrar com Google
+                </span>
+              </SubmitButton>
+              <button
+                type="button"
+                onClick={() => go("email")}
+                disabled={busy}
+                className="flex min-h-13 items-center justify-center gap-2.5 rounded-2xl bg-soft px-5 font-bold text-primary-text"
+              >
+                <svg
+                  viewBox="0 0 24 24"
+                  className="size-5"
+                  fill="none"
+                  stroke="currentColor"
+                  strokeWidth="2"
+                  strokeLinecap="round"
+                  strokeLinejoin="round"
+                  aria-hidden="true"
+                >
+                  <rect x="3" y="5" width="18" height="14" rx="4" />
+                  <path d="m4 7 8 6 8-6" />
+                </svg>
+                Continuar com e-mail
+              </button>
+              <p className="text-center text-sm font-semibold text-muted">
+                Primeira vez?{" "}
+                <button
+                  type="button"
+                  onClick={() => go("signup")}
+                  disabled={busy}
+                  className="min-h-11 font-bold text-primary-text underline-offset-4 hover:underline"
+                >
+                  Criar conta
+                </button>
+              </p>
+              <InstallGuide compact />
+            </div>
+          ) : view === "code" ? (
+            <form
+              key="code"
+              onSubmit={submitCode}
+              noValidate
+              className={`login-view grid gap-3 ${worried ? "login-shake" : ""}`}
+            >
+              {back}
+              <div className="grid gap-1">
+                <label htmlFor="code" className="pl-1.5 text-xs font-bold text-muted">
+                  Código
+                </label>
+                <input
+                  id="code"
+                  name="code"
+                  required
+                  autoComplete="one-time-code"
+                  inputMode="numeric"
+                  maxLength={11}
+                  placeholder="000000"
+                  autoFocus
+                  className={`${input} text-center tracking-[0.3em]`}
+                  {...textField}
+                />
+              </div>
+              <SubmitButton pending={pendingEmail} disabled={busy} pendingLabel="Conferindo…">
+                Confirmar
+              </SubmitButton>
+              <p className="text-center text-sm font-semibold text-muted">
+                Sem o celular? Use um dos códigos de recuperação.
+              </p>
+            </form>
+          ) : view === "forgot" ? (
+            <form
+              key="forgot"
+              onSubmit={submitForgot}
+              noValidate
+              className={`login-view grid gap-3 ${worried ? "login-shake" : ""}`}
+            >
+              <button
+                type="button"
+                onClick={() => go("email")}
+                className="flex min-h-11 items-center gap-1 self-start text-sm font-bold text-muted"
+              >
+                <svg
+                  viewBox="0 0 24 24"
+                  className="size-[18px]"
+                  fill="none"
+                  stroke="currentColor"
+                  strokeWidth="2.2"
+                  strokeLinecap="round"
+                  aria-hidden="true"
+                >
+                  <path d="m15 18-6-6 6-6" />
+                </svg>
+                Voltar
+              </button>
+              <div className="grid gap-1">
+                <label htmlFor="forgot-email" className="pl-1.5 text-xs font-bold text-muted">
+                  E-mail da conta
+                </label>
+                <input
+                  id="forgot-email"
+                  name="email"
+                  type="email"
+                  required
+                  autoComplete="username"
+                  inputMode="email"
+                  placeholder="voce@salao.com.br"
+                  defaultValue={email}
+                  autoFocus
+                  className={input}
+                  {...textField}
+                />
+              </div>
+              <SubmitButton pending={pendingEmail} disabled={busy} pendingLabel="Enviando…">
+                Enviar link
+              </SubmitButton>
+              <p className="text-center text-sm font-semibold text-muted">
+                Entra pelo Google? Use o botão do Google, não precisa de senha.
+              </p>
+            </form>
+          ) : view === "signup" ? (
+            <form
+              key="signup"
+              onSubmit={submitSignup}
+              noValidate
+              className={`login-view grid gap-3 ${worried ? "login-shake" : ""}`}
+            >
+              {back}
+              <div className="grid gap-1">
+                <label htmlFor="name" className="pl-1.5 text-xs font-bold text-muted">
+                  Seu nome
+                </label>
+                <input
+                  id="name"
+                  name="name"
+                  required
+                  autoComplete="name"
+                  autoCapitalize="words"
+                  maxLength={80}
+                  placeholder="Como você quer ser chamada"
+                  autoFocus
+                  className={input}
+                  {...textField}
+                />
+              </div>
+              <div className="grid gap-1">
+                <label htmlFor="signup-email" className="pl-1.5 text-xs font-bold text-muted">
+                  E-mail
+                </label>
+                <input
+                  id="signup-email"
+                  name="email"
+                  type="email"
+                  required
+                  autoComplete="email"
+                  inputMode="email"
+                  placeholder="voce@salao.com.br"
+                  defaultValue={email}
+                  className={input}
+                  {...textField}
+                />
+              </div>
+              <PasswordInput
+                id="new-password"
+                label="Crie uma senha"
+                autoComplete="new-password"
+                placeholder={`Pelo menos ${PASSWORD_MIN} caracteres`}
+                meter
+                show={showPass}
+                onToggle={() => setShowPass((v) => !v)}
+                onFocusChange={(f) => setFocus(f ? "password" : null)}
+              />
+              <SubmitButton pending={pendingEmail} disabled={busy} pendingLabel="Criando…">
+                Criar conta
+              </SubmitButton>
+              <p className="text-center text-xs font-semibold text-muted">
+                Ao criar a conta, você aceita os{" "}
+                <a href={TERMS_URL} className="font-bold text-primary-text">
+                  Termos de uso
+                </a>{" "}
+                e a{" "}
+                <a href={PRIVACY_URL} className="font-bold text-primary-text">
+                  Privacidade
+                </a>
+                .
+              </p>
+              <p className="text-center text-sm font-semibold text-muted">
+                Já tem conta?{" "}
+                <button
+                  type="button"
+                  onClick={() => go("email")}
+                  className="min-h-11 font-bold text-primary-text underline-offset-4 hover:underline"
+                >
+                  Entrar
+                </button>
+              </p>
+            </form>
+          ) : view === "check" ? (
+            <div key="check" className="login-view grid gap-3">
+              <div className="grid gap-1.5 rounded-2xl bg-soft px-4 py-3.5 text-sm font-semibold text-primary-text">
+                <p>
+                  Mandamos um link para <strong className="break-all">{email}</strong>. Toque nele para abrir sua conta:
+                  o link vale por 24 horas.
+                </p>
+                <p className="font-medium">Não chegou? Olhe a caixa de spam ou Promoções.</p>
+              </div>
+              <SubmitButton
+                type="button"
+                onClick={resend}
+                pending={pendingEmail}
+                disabled={busy || wait > 0}
+                pendingLabel="Reenviando…"
+              >
+                {wait > 0 ? `Reenviar em ${wait}s` : "Reenviar e-mail"}
+              </SubmitButton>
+              <button
+                type="button"
+                onClick={() => go("email")}
+                className="flex min-h-11 items-center justify-center text-sm font-bold text-muted"
+              >
+                Já confirmei, quero entrar
+              </button>
+              <button
+                type="button"
+                onClick={() => go("signup")}
+                className="flex min-h-11 items-center justify-center text-sm font-bold text-muted"
+              >
+                Usar outro e-mail
+              </button>
+            </div>
+          ) : view === "sent" ? (
+            <div key="sent" className="login-view grid gap-3">
+              <div className="grid gap-1.5 rounded-2xl bg-soft px-4 py-3.5 text-sm font-semibold text-primary-text">
+                <p>
+                  Enviamos para <strong className="break-all">{email}</strong>. O link vale por 30 minutos e só funciona
+                  uma vez.
+                </p>
+                <p className="font-medium">Não chegou? Olhe a caixa de spam ou Promoções.</p>
+              </div>
+              <SubmitButton type="button" onClick={() => go("email")} pendingLabel="Voltando…">
+                Voltar para entrar
+              </SubmitButton>
+              <button
+                type="button"
+                onClick={() => go("forgot")}
+                className="flex min-h-11 items-center justify-center text-sm font-bold text-muted"
+              >
+                Usar outro e-mail
+              </button>
+            </div>
+          ) : (
+            <form
+              key={view}
+              onSubmit={submitEmail}
+              noValidate
+              className={`login-view grid gap-3 ${worried ? "login-shake" : ""}`}
+            >
+              {back}
+              <div className="grid gap-1">
+                <label htmlFor="email" className="pl-1.5 text-xs font-bold text-muted">
+                  E-mail
+                </label>
+                <input
+                  id="email"
+                  name="email"
+                  type="email"
+                  required
+                  autoComplete="username"
+                  inputMode="email"
+                  placeholder="voce@salao.com.br"
+                  defaultValue={email}
+                  autoFocus
+                  className={input}
+                  {...textField}
+                />
+              </div>
+              <PasswordInput
+                id="password"
+                label="Senha"
+                autoComplete="current-password"
+                placeholder="Sua senha"
+                show={showPass}
+                onToggle={() => setShowPass((v) => !v)}
+                onFocusChange={(f) => setFocus(f ? "password" : null)}
+              />
+              <button
+                type="button"
+                onClick={() => go("forgot")}
+                disabled={busy}
+                className="-mt-1 flex min-h-11 items-center self-end justify-self-end px-1.5 text-sm font-bold text-primary-text"
+              >
+                Esqueci minha senha
+              </button>
+              <SubmitButton pending={pendingEmail} disabled={busy} pendingLabel="Entrando…">
+                Entrar
+              </SubmitButton>
+              <p className="text-center text-sm font-semibold text-muted">
+                Ainda não tem conta?{" "}
+                <button
+                  type="button"
+                  onClick={() => go("signup")}
+                  disabled={busy}
+                  className="min-h-11 font-bold text-primary-text underline-offset-4 hover:underline"
+                >
+                  Criar conta
+                </button>
+              </p>
+            </form>
+          )}
         </div>
-        <h1 className="mt-1 text-[2.25rem]" aria-label="bubbly">
-          <Wordmark />
-        </h1>
-        <h2 className="mt-1.5 text-xl font-bold">{HEAD[view][0]}</h2>
-        <p className="text-sm font-semibold text-muted">{HEAD[view][1]}</p>
+        {children}
       </div>
-
-      {error ? (
-        <p role="alert" className="rounded-2xl bg-fail-bg px-4 py-3 text-sm font-semibold text-fail">
-          {error}
-        </p>
-      ) : null}
-
-      {view === "start" ? (
-        <div key="start" className="login-view grid gap-3">
-          <SubmitButton
-            type="button"
-            onClick={google}
-            pending={pendingGoogle}
-            disabled={busy}
-            pendingLabel="Abrindo o Google…"
-          >
-            <span className="flex items-center gap-2.5">
-              {/* O "G" do Google pede fundo branco; no botão lavanda ele vai num círculo */}
-              <span className="grid size-7 place-items-center rounded-full bg-white">
-                <GoogleG />
-              </span>
-              Entrar com Google
-            </span>
-          </SubmitButton>
-          <button
-            type="button"
-            onClick={() => go("email")}
-            disabled={busy}
-            className="flex min-h-13 items-center justify-center gap-2.5 rounded-2xl bg-soft px-5 font-bold text-primary-text"
-          >
-            <svg
-              viewBox="0 0 24 24"
-              className="size-5"
-              fill="none"
-              stroke="currentColor"
-              strokeWidth="2"
-              strokeLinecap="round"
-              strokeLinejoin="round"
-              aria-hidden="true"
-            >
-              <rect x="3" y="5" width="18" height="14" rx="4" />
-              <path d="m4 7 8 6 8-6" />
-            </svg>
-            Continuar com e-mail
-          </button>
-          <p className="text-center text-sm font-semibold text-muted">
-            Primeira vez?{" "}
-            <button
-              type="button"
-              onClick={() => go("signup")}
-              disabled={busy}
-              className="min-h-11 font-bold text-primary-text underline-offset-4 hover:underline"
-            >
-              Criar conta
-            </button>
-          </p>
-          <InstallGuide compact />
-        </div>
-      ) : view === "code" ? (
-        <form
-          key="code"
-          onSubmit={submitCode}
-          noValidate
-          className={`login-view grid gap-3 ${worried ? "login-shake" : ""}`}
-        >
-          {back}
-          <div className="grid gap-1">
-            <label htmlFor="code" className="pl-1.5 text-xs font-bold text-muted">
-              Código
-            </label>
-            <input
-              id="code"
-              name="code"
-              required
-              autoComplete="one-time-code"
-              inputMode="numeric"
-              maxLength={11}
-              placeholder="000000"
-              autoFocus
-              className={`${input} text-center tracking-[0.3em]`}
-              {...textField}
-            />
-          </div>
-          <SubmitButton pending={pendingEmail} disabled={busy} pendingLabel="Conferindo…">
-            Confirmar
-          </SubmitButton>
-          <p className="text-center text-sm font-semibold text-muted">
-            Sem o celular? Use um dos códigos de recuperação.
-          </p>
-        </form>
-      ) : view === "forgot" ? (
-        <form
-          key="forgot"
-          onSubmit={submitForgot}
-          noValidate
-          className={`login-view grid gap-3 ${worried ? "login-shake" : ""}`}
-        >
-          <button
-            type="button"
-            onClick={() => go("email")}
-            className="flex min-h-11 items-center gap-1 self-start text-sm font-bold text-muted"
-          >
-            <svg
-              viewBox="0 0 24 24"
-              className="size-[18px]"
-              fill="none"
-              stroke="currentColor"
-              strokeWidth="2.2"
-              strokeLinecap="round"
-              aria-hidden="true"
-            >
-              <path d="m15 18-6-6 6-6" />
-            </svg>
-            Voltar
-          </button>
-          <div className="grid gap-1">
-            <label htmlFor="forgot-email" className="pl-1.5 text-xs font-bold text-muted">
-              E-mail da conta
-            </label>
-            <input
-              id="forgot-email"
-              name="email"
-              type="email"
-              required
-              autoComplete="username"
-              inputMode="email"
-              placeholder="voce@salao.com.br"
-              defaultValue={email}
-              autoFocus
-              className={input}
-              {...textField}
-            />
-          </div>
-          <SubmitButton pending={pendingEmail} disabled={busy} pendingLabel="Enviando…">
-            Enviar link
-          </SubmitButton>
-          <p className="text-center text-sm font-semibold text-muted">
-            Entra pelo Google? Use o botão do Google, não precisa de senha.
-          </p>
-        </form>
-      ) : view === "signup" ? (
-        <form
-          key="signup"
-          onSubmit={submitSignup}
-          noValidate
-          className={`login-view grid gap-3 ${worried ? "login-shake" : ""}`}
-        >
-          {back}
-          <div className="grid gap-1">
-            <label htmlFor="name" className="pl-1.5 text-xs font-bold text-muted">
-              Seu nome
-            </label>
-            <input
-              id="name"
-              name="name"
-              required
-              autoComplete="name"
-              autoCapitalize="words"
-              maxLength={80}
-              placeholder="Como você quer ser chamada"
-              autoFocus
-              className={input}
-              {...textField}
-            />
-          </div>
-          <div className="grid gap-1">
-            <label htmlFor="signup-email" className="pl-1.5 text-xs font-bold text-muted">
-              E-mail
-            </label>
-            <input
-              id="signup-email"
-              name="email"
-              type="email"
-              required
-              autoComplete="email"
-              inputMode="email"
-              placeholder="voce@salao.com.br"
-              defaultValue={email}
-              className={input}
-              {...textField}
-            />
-          </div>
-          <PasswordInput
-            id="new-password"
-            label="Crie uma senha"
-            autoComplete="new-password"
-            placeholder={`Pelo menos ${PASSWORD_MIN} caracteres`}
-            meter
-            show={showPass}
-            onToggle={() => setShowPass((v) => !v)}
-            onFocusChange={(f) => setFocus(f ? "password" : null)}
-          />
-          <SubmitButton pending={pendingEmail} disabled={busy} pendingLabel="Criando…">
-            Criar conta
-          </SubmitButton>
-          <p className="text-center text-xs font-semibold text-muted">
-            Ao criar a conta, você aceita os{" "}
-            <a href={TERMS_URL} className="font-bold text-primary-text">
-              Termos de uso
-            </a>{" "}
-            e a{" "}
-            <a href={PRIVACY_URL} className="font-bold text-primary-text">
-              Privacidade
-            </a>
-            .
-          </p>
-          <p className="text-center text-sm font-semibold text-muted">
-            Já tem conta?{" "}
-            <button
-              type="button"
-              onClick={() => go("email")}
-              className="min-h-11 font-bold text-primary-text underline-offset-4 hover:underline"
-            >
-              Entrar
-            </button>
-          </p>
-        </form>
-      ) : view === "check" ? (
-        <div key="check" className="login-view grid gap-3">
-          <div className="grid gap-1.5 rounded-2xl bg-soft px-4 py-3.5 text-sm font-semibold text-primary-text">
-            <p>
-              Mandamos um link para <strong className="break-all">{email}</strong>. Toque nele para abrir sua conta: o
-              link vale por 24 horas.
-            </p>
-            <p className="font-medium">Não chegou? Olhe a caixa de spam ou Promoções.</p>
-          </div>
-          <SubmitButton
-            type="button"
-            onClick={resend}
-            pending={pendingEmail}
-            disabled={busy || wait > 0}
-            pendingLabel="Reenviando…"
-          >
-            {wait > 0 ? `Reenviar em ${wait}s` : "Reenviar e-mail"}
-          </SubmitButton>
-          <button
-            type="button"
-            onClick={() => go("email")}
-            className="flex min-h-11 items-center justify-center text-sm font-bold text-muted"
-          >
-            Já confirmei, quero entrar
-          </button>
-          <button
-            type="button"
-            onClick={() => go("signup")}
-            className="flex min-h-11 items-center justify-center text-sm font-bold text-muted"
-          >
-            Usar outro e-mail
-          </button>
-        </div>
-      ) : view === "sent" ? (
-        <div key="sent" className="login-view grid gap-3">
-          <div className="grid gap-1.5 rounded-2xl bg-soft px-4 py-3.5 text-sm font-semibold text-primary-text">
-            <p>
-              Enviamos para <strong className="break-all">{email}</strong>. O link vale por 30 minutos e só funciona uma
-              vez.
-            </p>
-            <p className="font-medium">Não chegou? Olhe a caixa de spam ou Promoções.</p>
-          </div>
-          <SubmitButton type="button" onClick={() => go("email")} pendingLabel="Voltando…">
-            Voltar para entrar
-          </SubmitButton>
-          <button
-            type="button"
-            onClick={() => go("forgot")}
-            className="flex min-h-11 items-center justify-center text-sm font-bold text-muted"
-          >
-            Usar outro e-mail
-          </button>
-        </div>
-      ) : (
-        <form
-          key={view}
-          onSubmit={submitEmail}
-          noValidate
-          className={`login-view grid gap-3 ${worried ? "login-shake" : ""}`}
-        >
-          {back}
-          <div className="grid gap-1">
-            <label htmlFor="email" className="pl-1.5 text-xs font-bold text-muted">
-              E-mail
-            </label>
-            <input
-              id="email"
-              name="email"
-              type="email"
-              required
-              autoComplete="username"
-              inputMode="email"
-              placeholder="voce@salao.com.br"
-              defaultValue={email}
-              autoFocus
-              className={input}
-              {...textField}
-            />
-          </div>
-          <PasswordInput
-            id="password"
-            label="Senha"
-            autoComplete="current-password"
-            placeholder="Sua senha"
-            show={showPass}
-            onToggle={() => setShowPass((v) => !v)}
-            onFocusChange={(f) => setFocus(f ? "password" : null)}
-          />
-          <button
-            type="button"
-            onClick={() => go("forgot")}
-            disabled={busy}
-            className="-mt-1 flex min-h-11 items-center self-end justify-self-end px-1.5 text-sm font-bold text-primary-text"
-          >
-            Esqueci minha senha
-          </button>
-          <SubmitButton pending={pendingEmail} disabled={busy} pendingLabel="Entrando…">
-            Entrar
-          </SubmitButton>
-          <p className="text-center text-sm font-semibold text-muted">
-            Ainda não tem conta?{" "}
-            <button
-              type="button"
-              onClick={() => go("signup")}
-              disabled={busy}
-              className="min-h-11 font-bold text-primary-text underline-offset-4 hover:underline"
-            >
-              Criar conta
-            </button>
-          </p>
-        </form>
-      )}
     </div>
   );
 }

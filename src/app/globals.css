@@ -1317,6 +1317,95 @@ button {
   border-radius: 50%;
   background: rgba(23, 20, 43, 0.08);
 }
+/* Olhos da Bolha piscam no login (celular e painel do desktop) */
+.login-mascot .mascot-blink {
+  transform-box: fill-box;
+  transform-origin: center;
+  animation: mascot-blink 4s ease-in-out infinite;
+}
+/* Desktop: painel lavanda com a Bolha grande pulando (35px) e três estrelas com brilho */
+.login-panel {
+  position: relative;
+  overflow: hidden;
+  flex-direction: column;
+  padding: 48px;
+  border-radius: 36px;
+  background: linear-gradient(160deg, var(--primary) 0%, var(--svc-lilas) 55%, #b9a6ff 100%);
+  color: #fff;
+}
+.login-hop {
+  display: inline-block;
+  transform-origin: 50% 100%;
+  animation: login-hop 2.4s cubic-bezier(0.4, 0, 0.2, 1) infinite;
+}
+@keyframes login-hop {
+  0%,
+  100% {
+    transform: translateY(0) scale(1.06, 0.94);
+  }
+  18% {
+    transform: translateY(0) scale(0.94, 1.06);
+  }
+  45% {
+    transform: translateY(-35px);
+  }
+  72% {
+    transform: translateY(0) scale(1.08, 0.92);
+  }
+  86% {
+    transform: none;
+  }
+}
+.login-panel-shadow {
+  width: 150px;
+  height: 16px;
+  margin-top: 6px;
+  border-radius: 50%;
+  background: #2a1a8a;
+  opacity: 0.28;
+  filter: blur(8px);
+  animation: login-panel-shadow 2.4s cubic-bezier(0.4, 0, 0.2, 1) infinite;
+}
+@keyframes login-panel-shadow {
+  0%,
+  72%,
+  100% {
+    transform: scaleX(1);
+    opacity: 0.28;
+  }
+  45% {
+    transform: scaleX(0.75);
+    opacity: 0.16;
+  }
+}
+.login-stars {
+  position: absolute;
+  inset: -40px -60px;
+  width: calc(100% + 120px);
+  height: calc(100% + 80px);
+  pointer-events: none;
+}
+.login-star {
+  fill: #b9a6ff;
+  filter: drop-shadow(0 0 6px rgba(255, 255, 255, 0.85));
+  transform-box: fill-box;
+  transform-origin: center;
+  animation: login-star 3s ease-in-out infinite;
+}
+.login-star-pink {
+  fill: var(--accent);
+  animation-delay: -1s;
+}
+.login-star-light {
+  fill: #f1edff;
+  animation-delay: -2s;
+}
+@keyframes login-star {
+  50% {
+    transform: scale(0.8);
+    opacity: 0.7;
+  }
+}
 .mascot-think {
   animation: mascot-think 1.2s ease-in-out infinite;
 }
@@ -1650,6 +1739,10 @@ button {
   .login-heart,
   .login-bubble,
   .login-view,
+  .login-hop,
+  .login-panel-shadow,
+  .login-star,
+  .login-mascot .mascot-blink,
   .mascot-work,
   .booking-check circle,
   .booking-check path,
