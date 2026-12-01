@@ -163,25 +163,64 @@ test("Editar soma valor adicional em atendimento pago: sai de Pago e a diferenç
 
   await page.getByRole("button", { name: "Editar" }).click();
   const folha = page.getByRole("dialog", { name: "Editar Bia" });
-  await expect(folha.getByText(/O que você somar fica a receber/)).toBeVisible();
+  await expect(folha.getByText(/Pago · R\$\s80,00/)).toBeVisible();
+  await folha.getByRole("button", { name: /^Adicional/ }).click();
   // Máscara de reais: 2000 vira 20,00
   await folha.getByLabel("Valor adicional em reais").pressSequentially("2000");
   await expect(folha.getByLabel("Valor adicional em reais")).toHaveValue("20,00");
   await folha.getByRole("textbox", { name: /Descrição/ }).fill("Hidratação");
   await expect(folha.getByText("R$ 100,00")).toBeVisible();
-  await expect(folha.getByText(/R\$\s20,00 a receber/)).toBeVisible();
-  if (process.env.PRINTS) {
-    await folha.getByText(/O que você somar fica a receber/).scrollIntoViewIfNeeded();
-    await page.screenshot({ path: `${process.env.PRINTS}/celular-1-aviso.png` });
-    await folha.getByText(/R\$\s20,00 a receber/).scrollIntoViewIfNeeded();
-    await page.screenshot({ path: `${process.env.PRINTS}/celular-2-total.png` });
-  }
+  await expect(folha.getByText(/Sai de Pago: R\$\s20,00 ficam a receber/)).toBeVisible();
   await folha.getByRole("button", { name: "Salvar" }).click();
   // Mudou o total: pergunta se avisa a cliente
   await folha.getByRole("button", { name: "Salvar sem avisar" }).click();
   await expect(page.getByText(/Saiu de Pago: falta receber R\$\s20,00\. Bia não recebe mensagem/)).toBeVisible();
-  if (process.env.PRINTS) await page.screenshot({ path: `${process.env.PRINTS}/celular-3-salvo.png` });
 
   // O que ela pagou continua no extrato e o resto aparece para receber
   await expect(page.getByRole("button", { name: /Sinal R\$\s80,00 · falta R\$\s20,00/ }).first()).toBeVisible();
+});
+
+test("Editar baixa o valor de um pago: a diferença vira crédito da cliente, sem travar", async ({ page }) => {
+  await prepara(page);
+  const dia = addDays(todayStr(), 4);
+  await agenda(page, dia, "10:00", true);
+  await page.getByRole("button", { name: /Bia Souza, Escova, 10:00/ }).click();
+  await page.getByRole("button", { name: "Editar" }).click();
+  const folha = page.getByRole("dialog", { name: "Editar Bia" });
+  if (process.env.PRINTS) {
+    await expect(folha.getByText(/Pago · R\$\s80,00/)).toBeVisible();
+    await page.screenshot({ path: `${process.env.PRINTS}/1-editar.png` });
+  }
+  await folha.getByRole("button", { name: /^Desconto/ }).click();
+  await folha.getByRole("button", { name: "Em R$" }).click();
+  await folha.getByLabel("Desconto em reais").pressSequentially("2000");
+  const credito = folha.getByRole("region", { name: "Crédito da cliente" });
+  await expect(credito).toContainText(/R\$\s20,00 viram crédito de Bia/);
+  await expect(folha.getByText("R$ 60,00", { exact: true })).toBeVisible();
+  // Escolher devolver muda o texto; voltar para crédito
+  await credito.getByRole("button", { name: "Devolver agora" }).click();
+  await expect(credito).toContainText(/R\$\s20,00 voltam para Bia/);
+  await credito.getByRole("button", { name: "Deixar como crédito" }).click();
+  if (process.env.PRINTS) {
+    await credito.scrollIntoViewIfNeeded();
+    await page.screenshot({ path: `${process.env.PRINTS}/2-credito.png` });
+  }
+  await folha.getByRole("button", { name: "Salvar" }).click();
+  await folha.getByRole("button", { name: "Salvar sem avisar" }).click();
+  await expect(page.getByText(/R\$\s20,00 viraram crédito de Bia\. Bia não recebe mensagem/)).toBeVisible();
+  if (process.env.PRINTS) await page.screenshot({ path: `${process.env.PRINTS}/3-salvo.png` });
+
+  await page.goto("/clientes");
+  const cartao = page.getByRole("dialog", { name: "Bia Souza" });
+  await expect(async () => {
+    await page.getByRole("button", { name: /^Bia Souza/ }).click({ timeout: 1000 });
+    await expect(cartao).toBeVisible({ timeout: 1000 });
+  }).toPass();
+  const carteira = cartao.getByRole("region", { name: "Crédito da cliente" });
+  await expect(carteira).toContainText(/R\$\s20,00/);
+  await expect(carteira).toContainText("Valor do atendimento baixou");
+  if (process.env.PRINTS) {
+    await carteira.scrollIntoViewIfNeeded();
+    await page.screenshot({ path: `${process.env.PRINTS}/4-ficha.png` });
+  }
 });
