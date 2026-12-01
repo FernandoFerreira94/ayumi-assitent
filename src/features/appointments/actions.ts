@@ -315,13 +315,17 @@ export async function createAppointment(_prev: ActionResult<{ id: string }> | nu
   }
 }
 
-/** Remarca pelo arraste: novo começo (HH:MM) e duração em minutos, de 15 em 15. */
+/**
+ * Remarca pelo arraste: novo começo (HH:MM) e duração em minutos, de 15 em 15. A cliente só recebe o aviso se a dona
+ * escolheu "Avisar" na pergunta que abre ao soltar (padrão: não avisa).
+ */
 export async function rescheduleAppointment(
   id: string,
   date: string,
   time: string,
   durationMin: number,
-): Promise<ActionResult<{ sync: SyncResult; moved: boolean }>> {
+  notifyClient = false,
+): Promise<ActionResult<{ sync: SyncResult; moved: boolean; notice: RescheduleNoticeResult | null }>> {
   const { tenantId } = await requireTenant();
   const p = z
     .object({
@@ -334,19 +338,23 @@ export async function rescheduleAppointment(
         .min(15)
         .max(12 * 60)
         .multipleOf(15),
+      notifyClient: z.boolean(),
     })
-    .safeParse({ id, date, time, durationMin });
+    .safeParse({ id, date, time, durationMin, notifyClient });
   if (!p.success) return fail("VALIDATION");
   const startsAt = toInstant(p.data.date, p.data.time);
   const endsAt = new Date(startsAt.getTime() + p.data.durationMin * 60_000);
   try {
-    const res = await withTenant(tenantId, (tx) => moveAppointment(tx, tenantId, p.data.id, startsAt, endsAt, "later"));
+    const res = await withTenant(tenantId, (tx) =>
+      moveAppointment(tx, tenantId, p.data.id, startsAt, endsAt, p.data.notifyClient ? "now" : "skip"),
+    );
     if (!res.ok) return res;
     revalidatePath("/agenda");
     revalidatePath("/agendamentos");
     revalidatePath("/calendario");
-    // O aviso à cliente espera o Desfazer: a tela chama flushRescheduleNotice depois (moved diz se vale esperar)
-    return ok({ sync: await syncAppointmentSafe(tenantId, p.data.id), moved: res.data.moved });
+    const sync = await syncAppointmentSafe(tenantId, p.data.id);
+    const notice = res.data.moved && p.data.notifyClient ? await notifyReschedule(tenantId, p.data.id) : null;
+    return ok({ sync, moved: res.data.moved, notice });
   } catch {
     return fail("UNKNOWN");
   }
@@ -358,7 +366,7 @@ const editInput = z.object({
   date: z.string().refine(isDateStr),
   time: z.string().regex(/^([01]\d|2[0-3]):[0-5]\d$/),
   single: z.boolean().optional(),
-  /** false = a dona não quer avisar a cliente desta vez */
+  /** true = a dona escolheu avisar a cliente; sem = não avisa (nada sai sem ela escolher) */
   notify: z.boolean().optional(),
 });
 
@@ -370,7 +378,7 @@ export async function editAppointmentAction(input: {
   time: string;
   /** Tinha vários serviços e a pessoa escolheu um só. */
   single?: boolean;
-  /** Avisar a cliente no WhatsApp se o horário mudou (padrão sim). */
+  /** Avisar a cliente no WhatsApp se o horário mudou (padrão não: a dona escolhe a cada vez). */
   notify?: boolean;
 }): Promise<ActionResult<{ sync: SyncResult; notice: RescheduleNoticeResult | null }>> {
   const { tenantId } = await requireTenant();
@@ -379,14 +387,14 @@ export async function editAppointmentAction(input: {
   try {
     const { id, notify, ...fields } = p.data;
     const res = await withTenant(tenantId, (tx) =>
-      editAppointment(tx, tenantId, id, fields, notify === false ? "skip" : "now"),
+      editAppointment(tx, tenantId, id, fields, notify === true ? "now" : "skip"),
     );
     if (!res.ok) return res;
     revalidatePath("/agenda");
     revalidatePath("/agendamentos");
     revalidatePath("/pendencias");
     const sync = await syncAppointmentSafe(tenantId, id);
-    const notice = res.data.moved && notify !== false ? await notifyReschedule(tenantId, id) : null;
+    const notice = res.data.moved && notify === true ? await notifyReschedule(tenantId, id) : null;
     return ok({ sync, notice });
   } catch {
     return fail("UNKNOWN");
@@ -417,7 +425,10 @@ const detailsInput = z.object({
   notes: z.string().max(2000),
   clientId: z.string().uuid().optional(),
   serviceIds: z.array(z.string().uuid()).min(1).max(5).optional(),
-  /** Mandar o resumo do agendamento atualizado à cliente (padrão: não) */
+  /** Novo dia (AAAA-MM-DD) e horário (HH:MM); sem = o mesmo início */
+  date: z.string().refine(isDateStr).optional(),
+  time: z.string().regex(/^([01]\d|2[0-3]):[0-5]\d$/).optional(),
+  /** A dona escolheu avisar a cliente na pergunta ao salvar (padrão: não) */
   notify: z.boolean().optional(),
 });
 
@@ -431,6 +442,7 @@ export async function editAppointmentDetailsAction(
   ActionResult<{
     sync: SyncResult | null;
     message: BookingMessageResult | null;
+    notice: RescheduleNoticeResult | null;
     raised: { effect: "receive" | "unmark"; cents: number } | null;
   }>
 > {
@@ -449,7 +461,8 @@ export async function editAppointmentDetailsAction(
         notes: p.data.notes.trim().slice(0, 300) || null,
         clientId: p.data.clientId,
         serviceIds: p.data.serviceIds,
-      }),
+        startsAt: p.data.date && p.data.time ? toInstant(p.data.date, p.data.time) : undefined,
+      }, p.data.notify && !p.data.clientId ? "now" : "skip"),
     );
     if (!res.ok) return res;
     revalidatePath("/agenda");
@@ -458,11 +471,14 @@ export async function editAppointmentDetailsAction(
     revalidatePath("/calendario");
     revalidatePath("/financeiro");
     // Google: o evento mostra serviço, cliente e término (valor e observação não aparecem lá)
-    const needsSync = res.data.endsMoved || res.data.clientChanged || res.data.servicesChanged;
+    const needsSync = res.data.moved || res.data.endsMoved || res.data.clientChanged || res.data.servicesChanged;
     const sync = needsSync ? await syncAppointmentSafe(tenantId, p.data.id) : null;
-    // Só se a dona ligou o "Avisar": o mesmo texto de agendamento (Ajustes > Mensagens), já com o que mudou
-    const message = p.data.notify ? await sendBookingMessage(tenantId, p.data.id) : null;
-    return ok({ sync, message, raised: res.data.raised });
+    // Só se a dona escolheu "Avisar": mudou o dia/horário da mesma cliente = aviso de remarcação; senão o texto de
+    // agendamento (Ajustes > Mensagens), já com o que mudou
+    const reschedule = !!p.data.notify && res.data.moved && !res.data.clientChanged;
+    const notice = reschedule ? await notifyReschedule(tenantId, p.data.id) : null;
+    const message = p.data.notify && !reschedule ? await sendBookingMessage(tenantId, p.data.id) : null;
+    return ok({ sync, message, notice, raised: res.data.raised });
   } catch {
     return fail("UNKNOWN");
   }
@@ -480,13 +496,6 @@ async function notifyReschedule(tenantId: string, id: string): Promise<Reschedul
   } catch {
     return "error";
   }
-}
-
-/** Depois do Desfazer do arraste: manda o aviso de remarcação, se ainda houver (o worker cobre se a tela fechar). */
-export async function flushRescheduleNotice(id: string): Promise<ActionResult<{ notice: RescheduleNoticeResult }>> {
-  const { tenantId } = await requireTenant();
-  if (!z.string().uuid().safeParse(id).success) return fail("VALIDATION");
-  return ok({ notice: await notifyReschedule(tenantId, id) });
 }
 
 const paymentInput = z.object({

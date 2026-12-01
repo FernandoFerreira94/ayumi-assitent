@@ -132,9 +132,8 @@ test("cancelar o que já foi pago vira crédito, que dá para devolver na ficha"
   await page.getByRole("button", { name: /Bia Souza, Escova, 10:00/ }).click();
   await page.getByRole("button", { name: "Mais ações" }).click();
   await page.getByRole("button", { name: "Cancelar" }).click();
-  // Horário futuro: pergunta se avisa a cliente, ligado por padrão
-  await expect(page.getByRole("switch", { name: "Avisar a cliente no WhatsApp" })).toBeChecked();
-  await page.getByRole("button", { name: "Cancelar horário" }).click();
+  // Horário futuro: pergunta se avisa a cliente (a dona escolhe; nada vai marcado)
+  await page.getByRole("button", { name: "Cancelar e avisar" }).click();
   // com 24 h ou mais de antecedência, tudo vira crédito (Ajustes > Pagamentos)
   await expect(page.getByText(/Agendamento cancelado\. R\$\s80,00 virou crédito da cliente/)).toBeVisible();
 
@@ -178,6 +177,8 @@ test("Editar soma valor adicional em atendimento pago: sai de Pago e a diferenç
     await page.screenshot({ path: `${process.env.PRINTS}/celular-2-total.png` });
   }
   await folha.getByRole("button", { name: "Salvar" }).click();
+  // Mudou o total: pergunta se avisa a cliente
+  await folha.getByRole("button", { name: "Salvar sem avisar" }).click();
   await expect(page.getByText(/Saiu de Pago: falta receber R\$\s20,00\. Bia não recebe mensagem/)).toBeVisible();
   if (process.env.PRINTS) await page.screenshot({ path: `${process.env.PRINTS}/celular-3-salvo.png` });
 

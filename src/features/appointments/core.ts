@@ -704,11 +704,13 @@ export type DetailsInput = {
   clientId?: string;
   /** Outros serviços, na ordem (1 a 5); trazem preço e duração atuais do catálogo. Sem = os mesmos. */
   serviceIds?: string[];
+  /** Novo início (dia/horário). Sem = o mesmo. Concluído não muda de horário por aqui (é do Remarcar). */
+  startsAt?: Date;
 };
 
 /**
- * Edita os detalhes (duração, desconto, valor adicional, observação) sem mexer no início nem no status.
- * Não manda WhatsApp: o horário que a cliente conhece não muda. Devolve `endsMoved` para a tela saber se
+ * Edita os detalhes (dia/horário, duração, desconto, valor adicional, observação). Não manda WhatsApp daqui: mudou o
+ * início com `notice` "now", fica o aviso de remarcação pendente para a ação mandar. Devolve `endsMoved` para a tela saber se
  * vale atualizar o Google (o fim aparece no evento; valor e observação não).
  */
 export async function editDetails(
@@ -716,12 +718,15 @@ export async function editDetails(
   tenantId: string,
   id: string,
   input: DetailsInput,
+  /** Mudou o início: "now" = a dona escolheu avisar (aviso de remarcação pendente); "skip" = não avisa. */
+  notice: RescheduleNotice = "skip",
 ): Promise<
   ActionResult<{
     endsMoved: boolean;
     priceCents: number;
     clientChanged: boolean;
     servicesChanged: boolean;
+    moved: boolean;
     /** Subiu o valor num atendimento acertado: "receive" = entrou no caixa (concluído); "unmark" = saiu de Pago */
     raised: { effect: "receive" | "unmark"; cents: number } | null;
   }>
@@ -801,19 +806,23 @@ export async function editDetails(
   });
   if (lock) return fail(lock, "price");
   const effect = raiseEffect({ status: a.status, paidAt: a.paidAt, oldPriceCents: a.priceCents, newPriceCents: next.priceCents });
-  const endsAt = new Date(a.startsAt.getTime() + input.durationMin * 60_000);
+  const startsAt = input.startsAt ?? a.startsAt;
+  const moved = startsAt.getTime() !== a.startsAt.getTime();
+  if (moved && a.status === "done") return fail("NOT_ALLOWED", "time");
+  const endsAt = new Date(startsAt.getTime() + input.durationMin * 60_000);
   const endsMoved = endsAt.getTime() !== a.endsAt.getTime();
   const bufferMin = list ? Math.max(...list.map((x) => x.bufferMin)) : a.bufferMin;
-  if (endsMoved || bufferMin !== a.bufferMin) {
+  if (moved || endsMoved || bufferMin !== a.bufferMin) {
     await lockTenant(tx, tenantId);
-    if (await overlapsBlock(tx, a.startsAt, new Date(endsAt.getTime() + bufferMin * 60_000)))
-      return fail("SLOT_TAKEN", "durationMin");
+    if (await overlapsBlock(tx, startsAt, new Date(endsAt.getTime() + bufferMin * 60_000)))
+      return fail("SLOT_TAKEN", moved ? "time" : "durationMin");
   }
   try {
     await tx.transaction(async (sp) => {
       await sp
         .update(appointments)
         .set({
+          startsAt,
           endsAt,
           priceCents: next.priceCents,
           extraCents,
@@ -831,12 +840,14 @@ export async function editDetails(
               }),
           // Outra cliente: ela ainda não recebeu nada. O lembrete sai no horário normal (nada é enviado agora)
           // e o aviso de remarcação pendente da cliente antiga não vale mais.
+          // Mesma cliente, outro horário: como no Remarcar (volta a aguardar confirmação; aviso só se a dona escolheu)
+          ...(moved && !clientChanged ? { ...SCHEDULE_RESET, ...noticeFields(notice, startsAt) } : {}),
           ...(clientChanged
             ? {
                 clientId: input.clientId!,
                 ...(a.status === "done" ? {} : SCHEDULE_RESET),
                 rescheduleNoticeAt: null,
-                notifiedStartsAt: a.startsAt,
+                notifiedStartsAt: startsAt,
               }
             : {}),
           // Sinal pedido nunca é o total: se o total caiu até ele, vira "a pagar"
@@ -862,9 +873,9 @@ export async function editDetails(
         });
       raised = { effect, cents: Math.max(rest, 0) };
     }
-    return ok({ endsMoved, priceCents: next.priceCents, clientChanged, servicesChanged, raised });
+    return ok({ endsMoved, priceCents: next.priceCents, clientChanged, servicesChanged, moved, raised });
   } catch (e) {
-    if (pgCode(e) === "23P01") return fail("SLOT_TAKEN", "durationMin");
+    if (pgCode(e) === "23P01") return fail("SLOT_TAKEN", moved ? "time" : "durationMin");
     throw e;
   }
 }

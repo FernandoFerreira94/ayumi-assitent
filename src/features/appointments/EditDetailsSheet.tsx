@@ -5,16 +5,18 @@ import { Drawer } from "vaul";
 import { SHEET_SCROLL, SidePanelClose, sheetClass, useSheetSide } from "@/components/ui/AdaptiveSheet";
 import { notify } from "@/components/feedback/toast";
 import { Icon } from "@/components/ui/Icon";
-import { Switch } from "@/components/ui/Switch";
-import { LetterPicker, type PickerOption } from "@/components/ui/LetterPicker";
-import { formatBRL } from "@/lib/dates";
+import { LetterPicker } from "@/components/ui/LetterPicker";
+import { formatBRL, toInstant } from "@/lib/dates";
+import { timeOptions } from "@/lib/time-grid";
 import { messageFor, type ErrorCode } from "@/lib/errors";
 import { editAppointmentDetailsAction, loadAppointmentDetails, loadBookingOptions } from "./actions";
 import { DurationStepper } from "./DurationStepper";
 import { endTime } from "./duration";
 import { moneyLock, priceAfterEdit, raiseEffect, sameServices } from "./edit-details";
 import { maskMoney } from "@/lib/money";
-import type { ServiceOption } from "./options";
+import type { ClientOption, ServiceOption } from "./options";
+import { NotifyAsk } from "./NotifyAsk";
+import { showRescheduleNotice } from "./reschedule-notice";
 import { ExtraFields } from "./ExtraFields";
 import { parseDiscount, parseExtraCents, type DiscountKind } from "./pricing";
 import { warnSync } from "./sync-warning";
@@ -25,22 +27,28 @@ type Details = Extract<Awaited<ReturnType<typeof loadAppointmentDetails>>, { ok:
 const field = "w-full rounded-2xl border border-line bg-surface px-4 text-base font-semibold";
 const section = "grid gap-2 rounded-2xl border border-line bg-surface p-3";
 const heading = "text-xs font-bold uppercase tracking-wide text-muted";
+/** Dia e horário na mesma linha: altura fixa (o select do iOS ignora min-height). */
+const pair = "h-13 w-full min-w-0 rounded-2xl border border-line bg-surface px-3 py-3 text-base font-semibold";
+/** O horário ainda vai acontecer (só então há o que avisar à cliente). */
+const isFuture = (date: string, time: string) => toInstant(date, time).getTime() > Date.now();
 
 /**
- * Folha "Editar" do card (30/11): duração, desconto, valor adicional e observação, sem sair da agenda.
- * Não mexe no início nem no status e não manda mensagem para a cliente (isso é do Remarcar).
+ * Folha "Editar" do card (30/11): cliente, serviços, dia e horário (01/12), duração, desconto, valor adicional e
+ * observação, sem sair da agenda. Ao salvar uma mudança que a cliente vê, pergunta se avisa (nada marcado).
  * Valores travam quando já entraram no caixa (concluído, pago) e o desconto trava com pacote.
  */
 export function EditDetailsSheet({
   id,
   clientName,
+  date,
   start,
   nested,
   triggerClassName,
 }: {
   id: string;
   clientName: string;
-  /** Início (HH:MM), para mostrar o novo término. */
+  /** Dia (AAAA-MM-DD) e início (HH:MM) atuais, para começar preenchido e mostrar o término. */
+  date: string;
   start: string;
   nested: boolean;
   triggerClassName: string;
@@ -58,11 +66,13 @@ export function EditDetailsSheet({
   const [extraRaw, setExtraRaw] = useState("");
   const [notes, setNotes] = useState("");
   const [clientId, setClientId] = useState("");
-  /** Mandar à cliente o resumo atualizado no WhatsApp: sempre desligado ao abrir, a dona liga se precisar */
-  const [notifyClient, setNotifyClient] = useState(false);
+  const [day, setDay] = useState(date);
+  const [time, setTime] = useState(start);
+  /** Mudou algo que a cliente vê: antes de salvar, pergunta se avisa no WhatsApp (nada marcado) */
+  const [askNotify, setAskNotify] = useState(false);
   /** Serviços escolhidos; `key` mantém cada seletor no lugar ao tirar um do meio. */
   const [rows, setRows] = useState<{ key: number; id: string }[]>([]);
-  const [opts, setOpts] = useState<{ clients: PickerOption[]; services: ServiceOption[] } | null>(null);
+  const [opts, setOpts] = useState<{ clients: ClientOption[]; services: ServiceOption[] } | null>(null);
   const [error, setError] = useState<ErrorCode | null>(null);
   const [pending, startTransition] = useTransition();
 
@@ -100,9 +110,11 @@ export function EditDetailsSheet({
     setOpen(next);
     setError(null);
     // Sempre do banco: o valor pode ter mudado por outra folha (pagamento, remarcar)
+    setAskNotify(false);
     if (next) {
       setData(null);
-      setNotifyClient(false);
+      setDay(date);
+      setTime(start);
       load();
     }
   }
@@ -179,10 +191,19 @@ export function EditDetailsSheet({
   const diffCents = data && next ? Math.max(next.priceCents - Math.max(data.paidCents, data.priceCents), 0) : 0;
   const subtotalNow = newSubtotal ?? data?.subtotalCents ?? 0;
   const changedTotal = !!data && !!next && next.priceCents !== data.priceCents;
+  const moved = day !== date || time !== start;
+  const chosenClient = clientOptions.find((c) => c.id === clientId) as ClientOption | undefined;
+  const who = (chosenClient?.label ?? clientName).trim().split(/\s+/)[0] || "a cliente";
+  // Pergunta só quando há o que avisar: mudou o que a cliente vê, ela tem WhatsApp e o horário ainda vai acontecer
+  const visibleChange =
+    !!data && (moved || clientChanged || servicesChanged || changedTotal || duration !== data.durationMin);
+  const canTell = visibleChange && !chosenClient?.noPhone && isFuture(day, time);
+  const sendsReschedule = moved && !clientChanged;
 
-  function submit() {
+  function submit(notifyClient = false) {
     if (!data) return;
     setError(null);
+    setAskNotify(false);
     startTransition(async () => {
       const res = await editAppointmentDetailsAction({
         id,
@@ -194,7 +215,8 @@ export function EditDetailsSheet({
         notes,
         ...(clientChanged ? { clientId } : {}),
         ...(servicesChanged ? { serviceIds: chosenIds } : {}),
-        notify: notifyClient,
+        ...(moved ? { date: day, time } : {}),
+        notify: notifyClient && canTell,
       }).catch(() => null);
       if (!res?.ok) {
         setError(res && !res.ok ? res.code : "NETWORK");
@@ -210,9 +232,10 @@ export function EditDetailsSheet({
             : `Saiu de Pago: falta receber ${formatBRL(raised.cents)}.`
           : "";
       const plus = (text: string) => (money ? `${money} ${text}` : text);
-      const who =
-        (clientOptions.find((c) => c.id === clientId)?.label ?? clientName).trim().split(/\s+/)[0] || "a cliente";
-      if (!notifyClient) notify.success("Agendamento atualizado", plus(`${who} não recebe mensagem por isso.`));
+      if (res.data.notice) {
+        notify.success("Agendamento atualizado", money || undefined);
+        showRescheduleNotice(res.data.notice, who);
+      } else if (!notifyClient || !canTell) notify.success("Agendamento atualizado", plus(`${who} não recebe mensagem por isso.`));
       else if (res.data.message === "sent")
         notify.success("Agendamento atualizado", plus(`${who} recebeu o resumo no WhatsApp.`));
       else if (res.data.message === "failed")
@@ -248,8 +271,7 @@ export function EditDetailsSheet({
           <div className={SHEET_SCROLL}>
             <Drawer.Title className="pb-1 text-xl font-bold">Editar {first}</Drawer.Title>
             <Drawer.Description className="pb-4 text-sm font-semibold text-muted">
-              Cliente, serviços, duração, valores e observação. A cliente só recebe mensagem se você ligar o aviso
-              abaixo; para mudar dia ou horário, use Remarcar.
+              Cliente, serviços, dia e horário, duração, valores e observação. Ao salvar, você escolhe se avisa a cliente.
             </Drawer.Description>
 
             {loadError ? (
@@ -269,6 +291,7 @@ export function EditDetailsSheet({
               <form
                 onSubmit={(e) => {
                   e.preventDefault();
+                  if (canTell) return setAskNotify(true);
                   submit();
                 }}
                 className="grid gap-3"
@@ -300,7 +323,7 @@ export function EditDetailsSheet({
                   {clientChanged ? (
                     <p className="text-xs font-semibold text-muted">
                       O agendamento volta a aguardar confirmação e o lembrete da nova cliente sai no horário normal.
-                      Para avisar agora, ligue o aviso no fim da folha.
+                      Ao salvar, você escolhe se avisa a nova cliente.
                     </p>
                   ) : null}
                 </div>
@@ -359,6 +382,36 @@ export function EditDetailsSheet({
                   )}
                 </div>
 
+                {data.status !== "done" ? (
+                  <div className="grid grid-cols-[minmax(0,1fr)_7.5rem] gap-3">
+                    <label className="grid min-w-0 gap-1 text-sm font-bold">
+                      Dia
+                      <input
+                        type="date"
+                        required
+                        value={day}
+                        onChange={(e) => e.target.value && setDay(e.target.value)}
+                        aria-invalid={error === "SLOT_TAKEN" || undefined}
+                        className={pair}
+                      />
+                    </label>
+                    <label className="grid min-w-0 gap-1 text-sm font-bold">
+                      Horário
+                      <select
+                        required
+                        value={time}
+                        onChange={(e) => setTime(e.target.value)}
+                        aria-invalid={error === "SLOT_TAKEN" || undefined}
+                        className={pair}
+                      >
+                        {timeOptions({ include: start }).map((t) => (
+                          <option key={t}>{t}</option>
+                        ))}
+                      </select>
+                    </label>
+                  </div>
+                ) : null}
+
                 <div className={section}>
                   <DurationStepper
                     minutes={duration}
@@ -366,7 +419,7 @@ export function EditDetailsSheet({
                     onChange={(m) => setDuration(m ?? catalogMin ?? data.durationMin)}
                   />
                   <p className="text-sm font-semibold text-muted">
-                    {start} às <b className="text-fg">{endTime(start, duration)}</b>
+                    {time} às <b className="text-fg">{endTime(time, duration)}</b>
                     {duration !== data.durationMin ? " · só o término muda" : ""}
                   </p>
                 </div>
@@ -501,24 +554,28 @@ export function EditDetailsSheet({
                   <b className="text-2xl tabular-nums text-primary-text">{formatBRL(next.priceCents)}</b>
                 </div>
 
-                <div className="flex min-h-11 items-center justify-between gap-3 rounded-2xl border border-line bg-surface px-4 py-2">
-                  <span className="grid text-sm font-bold">
-                    Avisar {(clientOptions.find((c) => c.id === clientId)?.label ?? clientName).trim().split(/\s+/)[0]}{" "}
-                    no WhatsApp
-                    <span className="text-xs font-semibold text-muted">
-                      Manda o resumo do agendamento com o que mudou (serviço, dia, horário e valor, como em Ajustes &gt;
-                      Mensagens). Desligado por padrão.
-                    </span>
-                  </span>
-                  <Switch checked={notifyClient} onChange={setNotifyClient} label="Avisar a cliente no WhatsApp" />
-                </div>
-
                 {error || lock ? (
                   <p role="alert" className="rounded-2xl bg-fail-bg px-4 py-3 text-sm font-semibold text-fail">
                     {messageFor(error ?? lock ?? undefined)}
                   </p>
                 ) : null}
 
+                {askNotify && canTell ? (
+                  <NotifyAsk
+                    title={sendsReschedule ? `Avisar ${who} do novo horário?` : `Avisar ${who} do que mudou?`}
+                    text={
+                      sendsReschedule
+                        ? "Ela recebe a mensagem no WhatsApp e confirma o horário novo."
+                        : "Ela recebe no WhatsApp o resumo do agendamento atualizado."
+                    }
+                    yesLabel="Salvar e avisar"
+                    noLabel="Salvar sem avisar"
+                    busy={pending}
+                    onYes={() => submit(true)}
+                    onNo={() => submit(false)}
+                    onBack={() => setAskNotify(false)}
+                  />
+                ) : (
                 <button
                   type="submit"
                   disabled={pending || badDiscount || !!lock || (!!kind && !discountRaw) || rows.some((r) => !r.id)}
@@ -527,6 +584,7 @@ export function EditDetailsSheet({
                   {pending ? <span className="spin" aria-hidden="true" /> : null}
                   {pending ? "Salvando…" : "Salvar"}
                 </button>
+                )}
               </form>
             )}
           </div>
