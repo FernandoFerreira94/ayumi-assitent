@@ -13,6 +13,8 @@ import { authClient } from "@/lib/auth-client";
 import { ERROR_MESSAGES } from "@/lib/errors";
 import { PRIVACY_URL, TERMS_URL } from "@/lib/legal";
 import { PASSWORD_MAX, PASSWORD_MIN, missingPasswordRules } from "@/lib/password";
+import { Icon, type IconName } from "@/components/ui/Icon";
+import { LoginPanelBubbles } from "./LoginPanelBubbles";
 import { LOGIN_INPUT as input, PasswordInput } from "./PasswordInput";
 
 /** E-mail fora da lista de acesso (piloto): explica o que fazer, em vez de só "sem acesso". */
@@ -93,6 +95,13 @@ const STARS = [
   { d: "M80 60Q84 84 108 88Q84 92 80 116Q76 92 52 88Q76 84 80 60Z", c: "login-star" },
   { d: "M450 120Q453 138 471 141Q453 144 450 162Q447 144 429 141Q447 138 450 120Z", c: "login-star login-star-pink" },
   { d: "M420 330Q423 346 439 349Q423 352 420 368Q417 352 401 349Q417 346 420 330Z", c: "login-star login-star-light" },
+];
+
+/** Desktop: o que o sistema faz, em três cartões discretos abaixo da Bolha. */
+const FEATURES: { icon: IconName; title: string; text: string }[] = [
+  { icon: "calendar", title: "Agenda", text: "Horários, pausas e encaixes do dia num só lugar." },
+  { icon: "chat", title: "Lembretes no WhatsApp", text: "A cliente recebe o lembrete e confirma por lá." },
+  { icon: "wallet", title: "Financeiro e clientes", text: "Caixa, despesas e o histórico de cada cliente." },
 ];
 
 /** `children`: o que vai abaixo do formulário (aviso de lançamento e links legais), na coluna do formulário. */
@@ -403,7 +412,8 @@ export function LoginForm({ children }: { children?: React.ReactNode }) {
     <div className="lg:grid lg:min-h-dvh lg:grid-cols-2 lg:gap-6 lg:p-6">
       {/* Painel só no desktop: a mesma Bolha do formulário, grande, reagindo ao que se digita */}
       <section className="login-panel hidden lg:flex" aria-label="Bubbly">
-        <h1 className="text-[2.25rem]" aria-label="bubbly">
+        <LoginPanelBubbles />
+        <h1 className="relative text-[2.25rem]" aria-label="bubbly">
           <Wordmark className="!text-white" />
         </h1>
         <div className="relative my-auto grid justify-items-center">
@@ -425,6 +435,18 @@ export function LoginForm({ children }: { children?: React.ReactNode }) {
           </button>
           {sparkles}
         </div>
+        {/* Tablet/notebook: uma linha por cartão; tela larga: três lado a lado */}
+        <ul className="relative grid gap-2.5 xl:grid-cols-3 xl:gap-3">
+          {FEATURES.map((f) => (
+            <li key={f.title} className="login-feature flex items-start gap-3 xl:block">
+              <Icon name={f.icon} size={20} className="mt-0.5 xl:mt-0" />
+              <div>
+                <p className="text-sm font-bold leading-tight xl:mt-2">{f.title}</p>
+                <p className="mt-1 text-xs font-semibold leading-snug text-white/85">{f.text}</p>
+              </div>
+            </li>
+          ))}
+        </ul>
       </section>
 
       <div className="mx-auto flex min-h-dvh w-full max-w-md flex-col justify-center px-6 pb-[max(env(safe-area-inset-bottom),24px)] pt-[max(env(safe-area-inset-top),24px)] lg:min-h-0">
