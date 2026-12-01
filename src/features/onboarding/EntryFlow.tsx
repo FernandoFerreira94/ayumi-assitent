@@ -22,7 +22,7 @@ import { EntryHours } from "./EntryHours";
 import { EntrySalon } from "./EntrySalon";
 import { EntryYou } from "./EntryYou";
 import { continuesToHours } from "./profile";
-import { EntryScreen, Fine, LinkButton, Note, PrimaryButton } from "./EntryScreen";
+import { EntryScreen, Fine, LinkButton, Note, PrimaryButton, SecondaryButton } from "./EntryScreen";
 import { describeHours } from "./hours";
 import type { StudioAddress } from "@/features/salon/address";
 import type { Segment } from "@/features/salon/schema";
@@ -179,6 +179,7 @@ export function EntryFlow({
             failed={googleFailed}
             onIphone={() => setSub("iphone")}
             onSkip={() => advance("calendar", { calendar: "skipped" })}
+            onOnlyBubbly={() => advance("calendar", { calendar: "bubbly" })}
           />
         ))}
       {shown === "location" && (
@@ -281,6 +282,7 @@ function PushScreen({
               <Icon name="bell" size={22} />
               Ativar avisos
             </PrimaryButton>
+            <LinkButton onClick={skip}>Agora não</LinkButton>
             <Fine>Você muda isso quando quiser em Ajustes.</Fine>
           </>
         )
@@ -291,7 +293,17 @@ function PushScreen({
   );
 }
 
-function CalendarScreen({ failed, onIphone, onSkip }: { failed: boolean; onIphone: () => void; onSkip: () => void }) {
+function CalendarScreen({
+  failed,
+  onIphone,
+  onSkip,
+  onOnlyBubbly,
+}: {
+  failed: boolean;
+  onIphone: () => void;
+  onSkip: () => void;
+  onOnlyBubbly: () => void;
+}) {
   const [busy, setBusy] = useState(false);
 
   async function connect() {
@@ -321,8 +333,8 @@ function CalendarScreen({ failed, onIphone, onSkip }: { failed: boolean; onIphon
   return (
     <EntryScreen
       step="calendar"
-      title="Junte sua agenda com o Google"
-      text="Seus horários vão para o Google Agenda, e o que você já marcou lá fica bloqueado aqui. Sem encaixe por cima de compromisso."
+      title="Quer juntar com a agenda do celular?"
+      text="É opcional: o Bubbly já tem agenda própria. Juntando, seus horários vão para o Google Agenda e o que já está marcado lá fica bloqueado aqui."
       onSkip={onSkip}
       actions={
         failed ? (
@@ -331,7 +343,7 @@ function CalendarScreen({ failed, onIphone, onSkip }: { failed: boolean; onIphon
               Google não conectado. Tudo bem: a agenda do Bubbly funciona sozinha, e dá para conectar em Ajustes ›
               Calendários.
             </Note>
-            <PrimaryButton onClick={onSkip}>Continuar</PrimaryButton>
+            <PrimaryButton onClick={onOnlyBubbly}>Usar só a agenda do Bubbly</PrimaryButton>
             <LinkButton onClick={onIphone}>Uso o Calendário do iPhone</LinkButton>
           </>
         ) : (
@@ -342,6 +354,7 @@ function CalendarScreen({ failed, onIphone, onSkip }: { failed: boolean; onIphon
               </span>
               Conectar Google Agenda
             </PrimaryButton>
+            <SecondaryButton onClick={onOnlyBubbly}>Usar só a agenda do Bubbly</SecondaryButton>
             <LinkButton onClick={onIphone}>Uso o Calendário do iPhone</LinkButton>
           </>
         )
@@ -427,6 +440,7 @@ function LocationScreen({ phone, onDone }: { phone: string; onDone: (r: "on" | "
               <Icon name="map" size={22} />
               Usar minha localização
             </PrimaryButton>
+            <LinkButton onClick={skip}>Agora não</LinkButton>
             <Fine>Você muda isso quando quiser em Ajustes › Notificações.</Fine>
           </>
         )

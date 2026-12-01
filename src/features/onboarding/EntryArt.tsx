@@ -52,9 +52,6 @@ export function CalendarArt({ muted }: { muted?: boolean }) {
         <p className="rounded-xl bg-line/60 px-3 py-2">
           11:00 · Dentista <span className="block text-xs font-semibold text-muted">Do Google · horário ocupado</span>
         </p>
-        <p className="rounded-xl bg-soft px-3 py-2 text-primary-text">
-          14:00 · Ana Paula · Cílios <span className="block text-xs font-semibold opacity-70">Bubbly</span>
-        </p>
       </div>
     </div>
   );

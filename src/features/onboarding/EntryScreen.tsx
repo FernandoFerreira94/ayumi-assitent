@@ -158,6 +158,19 @@ export function PrimaryButton({
   );
 }
 
+/** Segunda opção com o mesmo peso de escolha (contorno de vidro): ex. "Usar só a agenda do Bubbly". */
+export function SecondaryButton({ children, onClick }: { children: ReactNode; onClick: () => void }) {
+  return (
+    <button
+      type="button"
+      onClick={onClick}
+      className="glass flex min-h-13 w-full items-center justify-center gap-2 rounded-full px-5 text-base font-bold text-primary-text"
+    >
+      {children}
+    </button>
+  );
+}
+
 export function LinkButton({ children, onClick }: { children: ReactNode; onClick: () => void }) {
   return (
     <button type="button" onClick={onClick} className="min-h-11 rounded-full px-4 text-sm font-bold text-primary-text">
