@@ -45,7 +45,6 @@ test("horário fora da meia hora continua o mesmo ao abrir Remarcar", async ({ p
   await expect(page.getByText("Ana foi para 09:15")).toBeVisible();
 
   await page.getByRole("button", { name: /Ana Lima, Escova, 09:15/ }).click();
-  await page.getByRole("button", { name: "Mais ações" }).click();
   await page.getByRole("button", { name: "Remarcar" }).click();
   await expect(page.getByLabel("Horário")).toHaveValue("09:15");
 });
@@ -56,7 +55,6 @@ test("Remarcar pergunta se avisa a cliente ao salvar um horário novo", async ({
   await agenda(page, dia, "11:00");
 
   await page.getByRole("button", { name: /Ana Lima, Escova, 11:00/ }).click();
-  await page.getByRole("button", { name: "Mais ações" }).click();
   await page.getByRole("button", { name: "Remarcar" }).click();
   // Sem checkbox: o aviso não vai marcado
   await expect(page.getByRole("switch", { name: "Avisar a cliente no WhatsApp" })).toHaveCount(0);
@@ -87,7 +85,6 @@ test("Faltou fica desligado antes do horário, com a dica", async ({ page }) => 
   await agenda(page, dia, "10:00");
 
   await page.getByRole("button", { name: /Ana Lima, Escova, 10:00/ }).click();
-  await page.getByRole("button", { name: "Mais ações" }).click();
   await expect(page.getByRole("button", { name: "Faltou" })).toBeDisabled();
   await expect(page.getByText("Faltou: disponível a partir das 10:00")).toBeVisible();
 });
@@ -95,14 +92,13 @@ test("Faltou fica desligado antes do horário, com a dica", async ({ page }) => 
 test("Faltou mostra Desfazer e volta ao status anterior", async ({ page }) => {
   await prepara(page);
   // Só dá para marcar falta depois do horário: agenda num dia que já passou.
-  // Ao abrir a agenda o sistema conclui o que já terminou, então a falta sai pelo "Trocar status".
+  // Ao abrir a agenda o sistema conclui o que já terminou, então a falta sai do grupo "Trocar status".
   const dia = addDays(todayStr(), -1);
   await agenda(page, dia, "10:00");
   await page.reload();
 
   await page.getByRole("button", { name: /Ana Lima, Escova, 10:00/ }).click();
   await expect(page.getByText("Escova · Concluído pelo sistema").first()).toBeVisible();
-  await page.getByRole("button", { name: "Trocar status" }).click();
   await page.getByRole("button", { name: "Faltou" }).click();
   await expect(page.getByText("Marcado como faltou")).toBeVisible();
   await page.getByRole("button", { name: "Desfazer" }).click();

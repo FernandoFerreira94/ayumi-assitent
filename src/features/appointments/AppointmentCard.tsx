@@ -4,7 +4,7 @@ import { useEffect, useState, useTransition } from "react";
 import { notify } from "@/components/feedback/toast";
 import { Icon } from "@/components/ui/Icon";
 import type { SyncResult } from "@/features/google/sync";
-import { CHAT_BUTTON, ChatGlyph, ChatSheet } from "@/features/messaging/ChatSheet";
+import { ChatGlyph, ChatSheet } from "@/features/messaging/ChatSheet";
 import { cancelReturnPrompt, openReturnPrompt } from "@/features/returns/ReturnPrompt";
 import { formatBRL, toInstant } from "@/lib/dates";
 import type { Outcome } from "@/features/wallet/rules";
@@ -88,8 +88,6 @@ export function AppointmentCard({ id, time, date, start: startHHMM, minutes, cli
   const [pending, start] = useTransition();
   const [busy, setBusy] = useState<Status | null>(null);
   const open = status === "pending_confirmation" || status === "confirmed" || status === "reschedule_requested";
-  // Quem pediu para remarcar já abre com Remarcar à vista
-  const [more, setMore] = useState(status === "reschedule_requested");
   // Cancelar pergunta antes; horário futuro com WhatsApp: "Avisar a cliente?" sem nada marcado (a dona escolhe)
   const [asking, setAsking] = useState(false);
   // Faltou só depois do horário de início; o botão liga sozinho quando a hora chega
@@ -136,6 +134,8 @@ export function AppointmentCard({ id, time, date, start: startHHMM, minutes, cli
   }
 
   const btn = "inline-flex min-h-11 items-center justify-center gap-1.5 rounded-full px-4 text-sm font-bold disabled:opacity-60";
+  // Bloco com ícone em cima (WhatsApp, Editar, Remarcar): texto em preto, só o ícone colorido
+  const tile = "btn-glass action-tile flex min-h-16 flex-col items-center justify-center gap-1 rounded-2xl px-1 text-sm font-bold disabled:opacity-60";
   return (
     <li className="glass grid gap-2 rounded-2xl px-4 py-3" aria-busy={pending}>
       <div className="flex items-baseline justify-between gap-3">
@@ -227,153 +227,77 @@ export function AppointmentCard({ id, time, date, start: startHHMM, minutes, cli
         </p>
       ) : null}
       {open ? (
+        /* Ação principal grande; abaixo, todas as outras à vista (sem "Mais") */
+        status !== "confirmed" && !past ? (
+          <button type="button" disabled={pending} onClick={() => change("confirmed")} className={`${btn} btn-tint w-full`}>
+            <Icon name="check" size={18} />
+            {busy === "confirmed" ? "Confirmando…" : "Confirmar"}
+          </button>
+        ) : (
+          <button type="button" disabled={pending} onClick={() => change("done", status)} className={`${btn} btn-tint w-full`}>
+            <Icon name="checkCircle" size={18} />
+            {busy === "done" ? "Salvando…" : "Concluir"}
+          </button>
+        )
+      ) : null}
+      <div className="grid grid-cols-3 gap-2">
+        <ChatSheet nested={inSheet} clientId={clientId} clientName={clientName} phone={clientPhone} triggerClassName={`${tile} is-chat`}>
+          <ChatGlyph />
+          WhatsApp
+        </ChatSheet>
+        {/* Concluído: ajusta observação e duração; faltou/cancelado não tem o que editar */}
+        {open || status === "done" ? (
+          <EditDetailsSheet id={id} clientName={clientName} date={date} start={startHHMM} nested={inSheet} triggerClassName={tile} />
+        ) : null}
+        {open || status === "done" ? (
+          <EditAppointmentSheet
+            id={id}
+            clientName={clientName}
+            serviceId={serviceId}
+            serviceName={serviceName}
+            date={date}
+            start={startHHMM}
+            minutes={minutes}
+            nested={inSheet}
+            noPhone={!clientPhone}
+            triggerClassName={`${tile}${status === "reschedule_requested" ? " is-highlight" : ""}`}
+          />
+        ) : null}
+      </div>
+      {open || status === "done" ? (
         <>
-          {/* Uma ação principal grande; o resto fica em "Mais" para o cartão não virar um muro de botões */}
-          {status !== "confirmed" && !past ? (
+          {/* Concluído (pelo sistema ou sem querer) ainda pode virar falta ou cancelamento */}
+          <p className="mt-1 text-xs font-bold uppercase tracking-wide text-muted">{open ? "Se não acontecer" : "Trocar status"}</p>
+          <div className="grid grid-cols-2 gap-2">
+            <button
+              type="button"
+              disabled={pending || !noShowOk}
+              aria-describedby={noShowOk ? undefined : `falta-${id}`}
+              onClick={() => change("no_show", status)}
+              className={`${btn} btn-glass action-tile`}
+            >
+              <Icon name="userX" size={18} />
+              {busy === "no_show" ? "Salvando…" : "Faltou"}
+            </button>
             <button
               type="button"
               disabled={pending}
-              onClick={() => change("confirmed")}
-              className={`${btn} btn-tint w-full`}
+              aria-expanded={asking}
+              aria-controls={`cancelar-${id}`}
+              onClick={() => setAsking(true)}
+              className={`${btn} btn-glass action-tile is-danger`}
             >
-              <Icon name="check" size={18} />
-              {busy === "confirmed" ? "Confirmando…" : "Confirmar"}
+              <Icon name="close" size={18} />
+              {busy === "cancelled" ? "Cancelando…" : "Cancelar"}
             </button>
-          ) : (
-            <button
-              type="button"
-              disabled={pending}
-              onClick={() => change("done", status)}
-              className={`${btn} btn-tint w-full`}
-            >
-              <Icon name="checkCircle" size={18} />
-              {busy === "done" ? "Salvando…" : "Concluir"}
-            </button>
+          </div>
+          {noShowOk ? null : (
+            <p id={`falta-${id}`} className="text-xs font-semibold text-muted">
+              Faltou: {noShowHint(startHHMM).toLowerCase()}
+            </p>
           )}
-          <div className="flex flex-wrap gap-2">
-            <ChatSheet nested={inSheet} clientId={clientId} clientName={clientName} phone={clientPhone} triggerClassName={`${btn} ${CHAT_BUTTON}`}>
-              <ChatGlyph />
-              Mensagem no WhatsApp
-            </ChatSheet>
-            <EditDetailsSheet id={id} clientName={clientName} date={date} start={startHHMM} nested={inSheet} triggerClassName={`${btn} btn-glass`} />
-            <button
-              type="button"
-              aria-expanded={more}
-              aria-controls={`mais-${id}`}
-              aria-label="Mais ações"
-              onClick={() => setMore((v) => !v)}
-              className={`${btn} btn-glass`}
-            >
-              <Icon name="more" size={18} />
-              {more ? "Menos" : "Mais"}
-            </button>
-          </div>
-          {more ? (
-            <div id={`mais-${id}`} className="flex flex-wrap gap-2">
-              <EditAppointmentSheet
-                id={id}
-                clientName={clientName}
-                serviceId={serviceId}
-                serviceName={serviceName}
-                date={date}
-                start={startHHMM}
-                minutes={minutes}
-                nested={inSheet}
-                noPhone={!clientPhone}
-                triggerClassName={`${btn} ${status === "reschedule_requested" ? "btn-tint" : "btn-glass"}`}
-              />
-              <button
-                type="button"
-                disabled={pending || !noShowOk}
-                aria-describedby={noShowOk ? undefined : `falta-${id}`}
-                onClick={() => change("no_show", status)}
-                className={`${btn} btn-glass`}
-              >
-                <Icon name="userX" size={18} />
-                {busy === "no_show" ? "Salvando…" : "Faltou"}
-              </button>
-              <button
-                type="button"
-                disabled={pending}
-                aria-expanded={asking}
-                aria-controls={`cancelar-${id}`}
-                onClick={() => setAsking(true)}
-                className={`${btn} btn-glass`}
-              >
-                <Icon name="close" size={18} />
-                {busy === "cancelled" ? "Cancelando…" : "Cancelar"}
-              </button>
-              {noShowOk ? null : (
-                <p id={`falta-${id}`} className="w-full text-xs font-semibold text-muted">
-                  Faltou: {noShowHint(startHHMM).toLowerCase()}
-                </p>
-              )}
-            </div>
-          ) : null}
         </>
-      ) : (
-        /* Concluído, faltou ou cancelado: ainda dá para falar com a cliente */
-        <>
-          <div className="flex flex-wrap gap-2">
-            <ChatSheet nested={inSheet} clientId={clientId} clientName={clientName} phone={clientPhone} triggerClassName={`${btn} ${CHAT_BUTTON}`}>
-              <ChatGlyph />
-              Mensagem no WhatsApp
-            </ChatSheet>
-            {/* Concluído: dá para ajustar observação e duração (o valor já entrou no caixa) */}
-            {status === "done" ? (
-              <EditDetailsSheet id={id} clientName={clientName} date={date} start={startHHMM} nested={inSheet} triggerClassName={`${btn} btn-glass`} />
-            ) : null}
-            {/* Concluído (pelo sistema ou sem querer) ainda pode virar falta, cancelamento ou outro horário */}
-            {status === "done" ? (
-              <button
-                type="button"
-                aria-expanded={more}
-                aria-controls={`trocar-${id}`}
-                onClick={() => setMore((v) => !v)}
-                className={`${btn} btn-glass`}
-              >
-                <Icon name="more" size={18} />
-                Trocar status
-              </button>
-            ) : null}
-          </div>
-          {status === "done" && more ? (
-            <div id={`trocar-${id}`} className="flex flex-wrap gap-2">
-              <EditAppointmentSheet
-                id={id}
-                clientName={clientName}
-                serviceId={serviceId}
-                serviceName={serviceName}
-                date={date}
-                start={startHHMM}
-                minutes={minutes}
-                nested={inSheet}
-                triggerClassName={`${btn} btn-glass`}
-              />
-              <button
-                type="button"
-                disabled={pending || !noShowOk}
-                onClick={() => change("no_show", status)}
-                className={`${btn} btn-glass`}
-              >
-                <Icon name="userX" size={18} />
-                {busy === "no_show" ? "Salvando…" : "Faltou"}
-              </button>
-              <button
-                type="button"
-                disabled={pending}
-                aria-expanded={asking}
-                aria-controls={`cancelar-${id}`}
-                onClick={() => setAsking(true)}
-                className={`${btn} btn-glass`}
-              >
-                <Icon name="close" size={18} />
-                {busy === "cancelled" ? "Cancelando…" : "Cancelar"}
-              </button>
-            </div>
-          ) : null}
-        </>
-      )}
+      ) : null}
       {asking ? (
         <div id={`cancelar-${id}`}>
           {canTell ? (

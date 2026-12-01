@@ -130,7 +130,6 @@ test("cancelar o que já foi pago vira crédito, que dá para devolver na ficha"
   const dia = addDays(todayStr(), 3);
   await agenda(page, dia, "10:00", true);
   await page.getByRole("button", { name: /Bia Souza, Escova, 10:00/ }).click();
-  await page.getByRole("button", { name: "Mais ações" }).click();
   await page.getByRole("button", { name: "Cancelar" }).click();
   // Horário futuro: pergunta se avisa a cliente (a dona escolhe; nada vai marcado)
   await page.getByRole("button", { name: "Cancelar e avisar" }).click();
