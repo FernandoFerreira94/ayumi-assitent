@@ -12,6 +12,8 @@ describe("assetlinks.json (Android)", () => {
     const [entry] = assetLinks(` ${FP.toLowerCase()} , ${FP}`);
     expect(entry.target.package_name).toBe(APP_ID);
     expect(entry.target.sha256_cert_fingerprints).toEqual([FP, FP]);
+    // Senha salva no Chrome/Google vale também no app Android
+    expect(entry.relation).toContain("delegate_permission/common.get_login_creds");
   });
 });
 

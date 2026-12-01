@@ -6,6 +6,7 @@ import { Mascot, type MascotMood } from "@/components/brand/Mascot";
 import { Wordmark } from "@/components/brand/Wordmark";
 import { SubmitButton } from "@/components/feedback/SubmitButton";
 import { notify } from "@/components/feedback/toast";
+import { offerToSavePassword } from "@/features/auth/save-password";
 import { InstallGuide } from "@/features/install/InstallGuide";
 import { isNativeShell } from "@/features/install/platform";
 import { authClient } from "@/lib/auth-client";
@@ -114,6 +115,8 @@ export function LoginForm({ children }: { children?: React.ReactNode }) {
   const [wait, setWait] = useState(0);
   const [reaction, setReaction] = useState<{ n: number; k: (typeof REACTIONS)[number] } | null>(null);
   const taps = useRef(0);
+  // Login com 2FA: guarda e-mail e senha até o código passar, para oferecer salvar no gerenciador de senhas
+  const pendingCredential = useRef<{ email: string; password: string } | null>(null);
 
   // Voltou do Google com erro (?error=...): toast com a Bolha preocupada e limpa o endereço.
   useEffect(() => {
@@ -196,6 +199,8 @@ export function LoginForm({ children }: { children?: React.ReactNode }) {
     if (!/^\S+@\S+\.\S+$/.test(email)) return fail("Digite um e-mail válido, como voce@salao.com.br.");
     if (!password) return fail("Digite sua senha.");
     (document.activeElement as HTMLElement | null)?.blur();
+    // Senha à mostra vira campo de texto: o gerenciador de senhas não a reconhece para salvar
+    setShowPass(false);
     setPendingEmail(true);
     setError(null);
     try {
@@ -210,9 +215,14 @@ export function LoginForm({ children }: { children?: React.ReactNode }) {
         }
         return fail(authErrorText(res.error.code ?? res.error.message));
       }
-      if (res.data && "twoFactorRedirect" in res.data && res.data.twoFactorRedirect) return go("code");
+      if (res.data && "twoFactorRedirect" in res.data && res.data.twoFactorRedirect) {
+        pendingCredential.current = { email, password };
+        return go("code");
+      }
       setSuccess(true);
       notify.success("Pronto! Entrando");
+      // Login validado: PC e Android oferecem "Salvar senha?" (Safari/iPhone salvam pela navegação abaixo)
+      await offerToSavePassword(email, password);
       // Navegação completa: o /entrar lê a sessão nova e leva ao Painel (ou ao /admin, se for o dono)
       window.location.replace("/entrar");
     } catch {
@@ -316,6 +326,9 @@ export function LoginForm({ children }: { children?: React.ReactNode }) {
       if (res.error) return fail(authErrorText(res.error.code ?? res.error.message));
       setSuccess(true);
       notify.success("Pronto! Entrando");
+      const cred = pendingCredential.current;
+      pendingCredential.current = null;
+      if (cred) await offerToSavePassword(cred.email, cred.password);
       // Navegação completa: o /entrar lê a sessão nova e leva ao Painel (ou ao /admin, se for o dono)
       window.location.replace("/entrar");
     } catch {
@@ -610,7 +623,7 @@ export function LoginForm({ children }: { children?: React.ReactNode }) {
                   name="email"
                   type="email"
                   required
-                  autoComplete="email"
+                  autoComplete="username"
                   inputMode="email"
                   placeholder="voce@salao.com.br"
                   defaultValue={email}

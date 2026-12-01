@@ -16,7 +16,8 @@ export function assetLinks(rawFingerprints: string | undefined) {
   if (fingerprints.length === 0) return [];
   return [
     {
-      relation: ["delegate_permission/common.handle_all_urls"],
+      // handle_all_urls: links do domínio abrem o app. get_login_creds: senha salva no site aparece no app (e vice-versa)
+      relation: ["delegate_permission/common.handle_all_urls", "delegate_permission/common.get_login_creds"],
       target: { namespace: "android_app", package_name: APP_ID, sha256_cert_fingerprints: fingerprints },
     },
   ];
