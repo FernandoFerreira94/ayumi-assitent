@@ -14,13 +14,13 @@ export type ProfileFields = {
 
 /**
  * Perfil completo para pular as telas novas: nome e sobrenome (um campo só, duas palavras),
- * nome do salão, telefone e pelo menos um segmento. O endereço não entra: pode ser pulado.
+ * nome do salão e pelo menos um segmento. Telefone e endereço não entram: são opcionais,
+ * e exigir o telefone aqui prenderia em /primeiro-acesso quem preferiu não informar.
  */
 export function isProfileComplete(p: ProfileFields): boolean {
   return (
     hasFullOwnerName(p.ownerName) &&
     (p.name?.trim().length ?? 0) >= 2 &&
-    Boolean(p.businessPhone?.trim()) &&
     (p.segments?.length ?? 0) >= 1
   );
 }
