@@ -35,6 +35,7 @@ type Props = {
   /** A Bolha tapa os olhos com o foco na senha e espia quando ela está à mostra. */
   onFocusChange?: (focused: boolean) => void;
   invalid?: boolean | null;
+  autoFocus?: boolean;
 };
 
 /** Senha com botão de olho (mantém o foco no campo) e, na senha nova, a barra de força. */
@@ -50,6 +51,7 @@ export function PasswordInput({
   onToggle,
   onFocusChange,
   invalid,
+  autoFocus,
 }: Props) {
   const [strength, setStrength] = useState(() => passwordStrength(""));
   const [value, setValue] = useState("");
@@ -75,6 +77,7 @@ export function PasswordInput({
           name={id}
           type={show ? "text" : "password"}
           required
+          autoFocus={autoFocus}
           autoComplete={autoComplete}
           placeholder={placeholder}
           aria-invalid={invalid ? true : undefined}
