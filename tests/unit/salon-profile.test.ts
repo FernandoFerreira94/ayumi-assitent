@@ -43,11 +43,13 @@ describe("onboardingSalonInput", () => {
     businessPhone: "(12) 98765-4321",
     segments: ["nail_designer"],
   };
-  it("exige telefone, nome completo e segmento", () => {
+  it("exige nome completo e segmento; telefone é opcional", () => {
     expect(onboardingSalonInput.safeParse(base).success).toBe(true);
     expect(onboardingSalonInput.parse(base).businessPhone).toBe("+5512987654321");
     expect(onboardingSalonInput.parse(base).ownerName).toBe("Carla Mendes");
-    expect(onboardingSalonInput.safeParse({ ...base, businessPhone: "" }).success).toBe(false);
+    // Telefone opcional na entrada: vazio vira null, inválido continua barrado
+    expect(onboardingSalonInput.parse({ ...base, businessPhone: "" }).businessPhone).toBeNull();
+    expect(onboardingSalonInput.safeParse({ ...base, businessPhone: "123" }).success).toBe(false);
     expect(onboardingSalonInput.safeParse({ ...base, ownerName: "Carla" }).success).toBe(false);
     expect(onboardingSalonInput.safeParse({ ...base, segments: [] }).success).toBe(false);
     expect(onboardingSalonInput.safeParse({ ...base, name: "" }).success).toBe(false);

@@ -18,14 +18,12 @@ export async function entryStatus(userId: string): Promise<EntryStatus> {
     onboarding_pending: boolean;
     owner_name: string | null;
     name: string | null;
-    business_phone: string | null;
     segments: string[] | null;
   }>(
     sql`select
       (m.onboarding_done_at is null and m.tour_done_at is null) as onboarding_pending,
       t.owner_name,
       t.name,
-      t.business_phone,
       t.segments
     from memberships m
     join tenants t on t.id = m.tenant_id
@@ -39,7 +37,6 @@ export async function entryStatus(userId: string): Promise<EntryStatus> {
     profileComplete: isProfileComplete({
       ownerName: r.owner_name,
       name: r.name,
-      businessPhone: r.business_phone,
       segments: r.segments,
     }),
   };

@@ -62,7 +62,7 @@ describe("EntryYou", () => {
 describe("EntrySalon", () => {
   const person = { firstName: "Carla", lastName: "Mendes" };
 
-  it("exige nome do salão, telefone e segmento; o endereço pode ser pulado", async () => {
+  it("exige nome do salão e segmento; telefone e endereço podem ficar vazios", async () => {
     const user = userEvent.setup();
     const onSaved = vi.fn();
     vi.mocked(saveOnboardingSalon).mockResolvedValue({ ok: true, data: undefined });
@@ -84,12 +84,36 @@ describe("EntrySalon", () => {
 
     await user.type(screen.getByRole("textbox", { name: "Nome do salão" }), "Studio Carla");
     await user.click(screen.getByRole("button", { name: /Salvar e continuar/ }));
-    expect(screen.getByRole("alert")).toHaveTextContent("Confira o telefone com DDD");
-
-    await user.type(screen.getByRole("textbox", { name: "Telefone do salão" }), "12987654321");
-    await user.click(screen.getByRole("button", { name: /Salvar e continuar/ }));
+    // Sem telefone não trava: o próximo aviso já é o do segmento
     expect(screen.getByRole("alert")).toHaveTextContent("Marque pelo menos um segmento");
     expect(onSaved).not.toHaveBeenCalled();
+
+    // Telefone digitado errado continua avisando
+    await user.type(screen.getByRole("textbox", { name: /Telefone do salão/ }), "123");
+    await user.click(screen.getByRole("button", { name: /Salvar e continuar/ }));
+    expect(screen.getByRole("alert")).toHaveTextContent("Confira o telefone com DDD");
+  });
+
+  it("salva sem telefone do salão", async () => {
+    const user = userEvent.setup();
+    const onSaved = vi.fn();
+    vi.mocked(saveOnboardingSalon).mockClear().mockResolvedValue({ ok: true, data: undefined });
+    render(
+      <EntrySalon
+        person={person}
+        initial={{ name: "Studio Carla", businessPhone: "", segments: ["nail_designer"] }}
+        address={emptyAddress}
+        phoneFromWhatsapp={false}
+        profileOnly={true}
+        onBack={() => undefined}
+        onSaved={onSaved}
+      />,
+    );
+    await user.click(screen.getByRole("button", { name: /Salvar e continuar/ }));
+    expect(saveOnboardingSalon).toHaveBeenCalledTimes(1);
+    const fd = vi.mocked(saveOnboardingSalon).mock.calls[0]![0] as FormData;
+    expect(fd.get("businessPhone")).toBe("");
+    expect(onSaved).toHaveBeenCalledWith("Studio Carla");
   });
 
   it("salva nome juntado e segue sem endereço quando os obrigatórios estão ok", async () => {

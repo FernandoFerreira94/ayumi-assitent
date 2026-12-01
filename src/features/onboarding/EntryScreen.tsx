@@ -1,6 +1,9 @@
 "use client";
 
-import { useEffect, useRef, type ReactNode } from "react";
+import { useEffect, useRef, useState, type ReactNode } from "react";
+import { Mascot } from "@/components/brand/Mascot";
+import { Wordmark } from "@/components/brand/Wordmark";
+import { signOutAndReload } from "@/components/nav/SignOutButton";
 import { canSkip, DOT_STEPS, dotStates, type DotStep, type EntryStep } from "./steps";
 
 /** Pontinhos de progresso: o da tela atual é alongado, os de trás ficam cheios. */
@@ -9,7 +12,10 @@ function Dots({ step, dots }: { step: EntryStep; dots: readonly DotStep[] }) {
   const at = states.indexOf("now");
   const total = dots.length;
   return (
-    <ol className="flex items-center gap-1.5" aria-label={at >= 0 ? `Passo ${at + 1} de ${total}` : "Passos concluídos"}>
+    <ol
+      className="flex items-center gap-1.5"
+      aria-label={at >= 0 ? `Passo ${at + 1} de ${total}` : "Passos concluídos"}
+    >
       {states.map((s, i) => (
         <li
           key={i}
@@ -20,6 +26,45 @@ function Dots({ step, dots }: { step: EntryStep; dots: readonly DotStep[] }) {
         />
       ))}
     </ol>
+  );
+}
+
+/**
+ * Saída da entrada: ninguém fica preso no primeiro acesso. Sai da conta e volta ao login; o que já foi salvo fica
+ * guardado e a entrada recomeça no próximo login.
+ */
+function LeaveEntry() {
+  const [busy, setBusy] = useState(false);
+  return (
+    <button
+      type="button"
+      disabled={busy}
+      aria-busy={busy}
+      onClick={async () => {
+        setBusy(true);
+        if (!(await signOutAndReload())) setBusy(false);
+      }}
+      className="min-h-11 justify-self-center rounded-full px-4 text-sm font-bold text-muted disabled:opacity-70"
+    >
+      {busy ? "Saindo…" : "Sair e terminar depois"}
+    </button>
+  );
+}
+
+/** Painel do desktop (mesmo do login): o mascote grande de um lado, a entrada do outro. Só enfeite. */
+function EntryPanel() {
+  return (
+    <aside className="login-panel hidden lg:flex" aria-hidden="true">
+      <span className="text-[2.25rem]">
+        <Wordmark className="!text-white" />
+      </span>
+      <div className="my-auto grid justify-items-center">
+        <span className="login-hop">
+          <Mascot size={233} />
+        </span>
+        <span className="login-panel-shadow" />
+      </div>
+    </aside>
   );
 }
 
@@ -54,30 +99,36 @@ export function EntryScreen({
     heading.current?.focus({ preventScroll: true });
   }, [step, title]);
   return (
-    <main className="entry-main mx-auto flex min-h-dvh w-full max-w-md flex-col px-5 pt-[calc(env(safe-area-inset-top)+16px)]">
-      <div className="flex h-11 items-center justify-between">
-        {step === "done" ? <span /> : <Dots step={step} dots={dots} />}
-        {onSkip && canSkip(step) ? (
-          <button type="button" onClick={onSkip} className="min-h-11 rounded-full px-4 text-sm font-bold text-muted">
-            {skipLabel}
-          </button>
-        ) : (
-          <span />
-        )}
-      </div>
-      <header className="grid gap-2 px-1 pt-4 text-center">
-        <h1 ref={heading} tabIndex={-1} className="text-2xl font-bold leading-tight outline-none">
-          {title}
-        </h1>
-        {text ? <p className="text-[15px] font-semibold leading-snug text-muted">{text}</p> : null}
-      </header>
-      <div
-        className={`grid flex-1 justify-items-center gap-4 py-5 ${align === "start" ? "content-start" : "content-center"}`}
-      >
-        {children}
-      </div>
-      <div className="entry-dock grid gap-2">{actions}</div>
-    </main>
+    <div className="lg:grid lg:min-h-dvh lg:grid-cols-2 lg:gap-6 lg:p-6">
+      <EntryPanel />
+      <main className="entry-main mx-auto flex min-h-dvh w-full max-w-md flex-col px-5 pt-[calc(env(safe-area-inset-top)+16px)] lg:min-h-0">
+        <div className="flex h-11 items-center justify-between">
+          {step === "done" ? <span /> : <Dots step={step} dots={dots} />}
+          {onSkip && canSkip(step) ? (
+            <button type="button" onClick={onSkip} className="min-h-11 rounded-full px-4 text-sm font-bold text-muted">
+              {skipLabel}
+            </button>
+          ) : (
+            <span />
+          )}
+        </div>
+        <header className="grid gap-2 px-1 pt-4 text-center">
+          <h1 ref={heading} tabIndex={-1} className="text-2xl font-bold leading-tight outline-none">
+            {title}
+          </h1>
+          {text ? <p className="text-[15px] font-semibold leading-snug text-muted">{text}</p> : null}
+        </header>
+        <div
+          className={`grid flex-1 justify-items-center gap-4 py-5 ${align === "start" ? "content-start" : "content-center"}`}
+        >
+          {children}
+        </div>
+        <div className="entry-dock grid gap-2">
+          {actions}
+          {step === "done" ? null : <LeaveEntry />}
+        </div>
+      </main>
+    </div>
   );
 }
 

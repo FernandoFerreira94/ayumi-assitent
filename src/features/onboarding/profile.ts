@@ -8,19 +8,17 @@ import type { EntryStep } from "./steps";
 export type ProfileFields = {
   ownerName: string | null;
   name: string | null;
-  businessPhone: string | null;
   segments: readonly string[] | null;
 };
 
 /**
  * Perfil completo para pular as telas novas: nome e sobrenome (um campo só, duas palavras),
- * nome do salão, telefone e pelo menos um segmento. O endereço não entra: pode ser pulado.
+ * nome do salão e pelo menos um segmento. Telefone e endereço não entram: podem ficar para depois.
  */
 export function isProfileComplete(p: ProfileFields): boolean {
   return (
     hasFullOwnerName(p.ownerName) &&
     (p.name?.trim().length ?? 0) >= 2 &&
-    Boolean(p.businessPhone?.trim()) &&
     (p.segments?.length ?? 0) >= 1
   );
 }

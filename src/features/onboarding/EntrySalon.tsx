@@ -146,7 +146,9 @@ export function EntrySalon({
         </div>
         <div className="grid gap-1">
           <label htmlFor="entry-salon-phone" className="grid gap-1 text-sm font-bold">
-            Telefone do salão
+            <span>
+              Telefone do salão <span className="font-semibold text-muted">(opcional)</span>
+            </span>
             <input
               ref={phoneRef}
               id="entry-salon-phone"

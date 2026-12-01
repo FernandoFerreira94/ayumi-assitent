@@ -9,14 +9,18 @@ const complete = {
 };
 
 describe("isProfileComplete", () => {
-  it("está completo com nome e sobrenome, salão, telefone e segmento; endereço não conta", () => {
+  it("sem telefone do salão ainda está completo (o telefone é opcional na entrada)", () => {
+    const { businessPhone: _skip, ...semTelefone } = complete;
+    expect(isProfileComplete(semTelefone)).toBe(true);
+  });
+
+  it("está completo com nome e sobrenome, salão e segmento; telefone e endereço não contam", () => {
     expect(isProfileComplete(complete)).toBe(true);
   });
 
-  it("falta quando não tem sobrenome, telefone, segmento ou nome do salão", () => {
+  it("falta quando não tem sobrenome, segmento ou nome do salão", () => {
     expect(isProfileComplete({ ...complete, ownerName: "Carla" })).toBe(false);
     expect(isProfileComplete({ ...complete, ownerName: null })).toBe(false);
-    expect(isProfileComplete({ ...complete, businessPhone: null })).toBe(false);
     expect(isProfileComplete({ ...complete, segments: [] })).toBe(false);
     expect(isProfileComplete({ ...complete, name: "A" })).toBe(false);
   });
@@ -26,7 +30,6 @@ describe("isProfileComplete", () => {
       isProfileComplete({
         ownerName: null,
         name: "Estúdio de Carla Mendes",
-        businessPhone: null,
         segments: [],
       }),
     ).toBe(false);
