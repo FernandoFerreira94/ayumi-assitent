@@ -57,7 +57,7 @@ export const personNameInput = z.object({
   lastName: z.string().trim().min(1, "Informe seu sobrenome").max(40),
 }).refine((d) => joinOwnerName(d.firstName, d.lastName).length <= 80, "Informe seu nome");
 
-/** Na entrada, telefone e nome completo são obrigatórios (no Meu perfil o telefone ainda pode ficar vazio). */
+/** Na entrada o nome completo é obrigatório; o telefone é opcional (vazio vira null), como no Meu perfil. */
 export const onboardingSalonInput = z.object({
   name: salonInput.shape.name,
   ownerName: z
@@ -66,12 +66,7 @@ export const onboardingSalonInput = z.object({
     .min(1, "Informe seu nome")
     .max(80)
     .refine(hasFullOwnerName, "Informe seu sobrenome"),
-  businessPhone: z
-    .string()
-    .trim()
-    .min(1, "Confira o telefone com DDD")
-    .refine((v) => toE164(v) !== null, "Confira o telefone com DDD")
-    .transform((v) => toE164(v)!),
+  businessPhone: salonInput.shape.businessPhone,
   segments: salonInput.shape.segments,
 });
 export type OnboardingSalonInput = z.infer<typeof onboardingSalonInput>;
