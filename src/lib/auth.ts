@@ -33,13 +33,16 @@ function allowMailTo(email: string, now = Date.now()) {
 
 async function alertSignup() {
   try {
-    const [{ pushFromEnv }, { notifyAdmins }, { signupAlert }] = await Promise.all([
+    const [{ pushFromEnv }, { notifyAdmins }, { signupAlert }, { sendNtfy }] = await Promise.all([
       import("@/features/push/webpush"),
       import("@/features/admin/alerts"),
       import("@/features/admin/alerts-text"),
+      import("@/features/admin/ntfy"),
     ]);
+    const payload = signupAlert();
     const push = pushFromEnv();
-    if (push) await notifyAdmins(push, signupAlert());
+    // Os dois canais: push do app (aparelhos inscritos) e ntfy (chega mesmo sem o push ligado).
+    await Promise.allSettled([push ? notifyAdmins(push, payload) : null, sendNtfy(payload)]);
   } catch {
     // aviso é extra: falhar aqui não pode afetar o primeiro acesso
   }
@@ -61,7 +64,7 @@ export const auth = betterAuth({
   // Cadastro por e-mail e senha (30/11) com e-mail CONFIRMADO: sem confirmar, a conta não entra (requireEmailVerification).
   // Isso fecha o golpe de criar conta com o e-mail de outra pessoa: sem acesso à caixa dela, a conta nunca abre, e
   // se a dona entrar depois pelo Google a senha do intruso é apagada (databaseHooks.account.create.before).
-  // ALLOWED_EMAILS continua valendo (hook before de /sign-up/email + user.create.before).
+  // ALLOWED_EMAILS: vazia = cadastro público (01/12); preenchida fecha só para a lista (hook before de /sign-up/email + user.create.before).
   emailAndPassword: {
     enabled: true,
     requireEmailVerification: true,
@@ -208,8 +211,8 @@ export const auth = betterAuth({
   // senha ficam abertas (quem chega nelas já passou pela senha e tem o cookie de 2FA assinado).
   hooks: {
     before: createAuthMiddleware(async (ctx) => {
-      // Cadastro por e-mail: fora da lista do piloto, avisa na hora (sem isso o Better Auth responderia "confira
-      // seu e-mail" e nada chegaria). A lista é do piloto; não há dado de cliente para proteger aqui.
+      // Cadastro por e-mail: com ALLOWED_EMAILS preenchida e e-mail fora dela, avisa na hora (sem isso o Better Auth responderia "confira
+      // seu e-mail" e nada chegaria). Não há dado de cliente para proteger aqui.
       if (ctx.path === "/sign-up/email") {
         const email = (ctx.body as { email?: unknown } | undefined)?.email;
         if (!isEmailAllowed(typeof email === "string" ? email : null)) {

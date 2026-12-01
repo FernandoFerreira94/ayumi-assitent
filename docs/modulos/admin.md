@@ -23,7 +23,7 @@
 
 ## Avisos para o dono (push)
 - `alerts.ts` (plataforma, sem requireAdmin): `notifyAdmins` manda para as inscrições de push (`push_subscriptions`) de quem está em `ADMIN_USER_IDS` e apaga as vencidas; `collectDigest` junta os números de ontem (UTC-3) e confere na Evolution os salões com WhatsApp caído. Textos em `alerts-text.ts` (sem nome de salão/pessoa: o push passa pela Apple/Google).
-- Cadastro novo: `lib/auth.ts` (hook `user.create.after`, depois do commit) chama `alertSignup()` sem esperar; falha não afeta o cadastro.
+- Cadastro novo: `lib/auth.ts` (hook `user.create.after`, depois do commit) chama `alertSignup()` sem esperar: push do app (`notifyAdmins`) + ntfy (`features/admin/ntfy.ts`, `NTFY_TOPIC_URL`, mesmo tópico dos alertas do Sentry/Railway; vazio = não manda). Falha não afeta o cadastro.
 - Resumo da manhã: fila `admin-digest` no worker, 09:00 BRT. **Precisa de `ADMIN_USER_IDS` também no serviço do worker** e do push ligado no celular do dono (no app, com a conta dele).
 - Futuro: aviso de pagamento recusado / cobrança parada entra quando a cobrança chegar (mesmo `notifyAdmins`).
 

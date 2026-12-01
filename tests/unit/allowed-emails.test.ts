@@ -8,10 +8,14 @@ describe("lista de e-mails autorizados", () => {
     expect(isEmailAllowed("yumi@gmail.com", raw)).toBe(true);
     expect(isEmailAllowed(" OUTRA@x.com ", raw)).toBe(true);
   });
-  it("recusa quem não está na lista, vazio ou lista vazia", () => {
+  it("com lista preenchida, recusa quem não está nela e e-mail vazio", () => {
     expect(isEmailAllowed("intruso@x.com", raw)).toBe(false);
     expect(isEmailAllowed(null, raw)).toBe(false);
-    expect(isEmailAllowed("yumi@gmail.com", "")).toBe(false);
-    expect(isEmailAllowed("yumi@gmail.com", undefined)).toBe(false);
+  });
+  it("cadastro público: lista vazia ou ausente libera qualquer e-mail", () => {
+    expect(isEmailAllowed("qualquer@x.com", "")).toBe(true);
+    expect(isEmailAllowed("qualquer@x.com", " , ")).toBe(true);
+    expect(isEmailAllowed("qualquer@x.com", undefined)).toBe(true);
+    expect(isEmailAllowed(null, undefined)).toBe(false);
   });
 });

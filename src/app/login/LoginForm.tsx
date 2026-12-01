@@ -89,7 +89,10 @@ function GoogleG() {
 export function LoginForm() {
   const router = useRouter();
   const params = useSearchParams();
-  const [view, setView] = useState<View>(params.get("esqueci") ? "forgot" : "start");
+  // ?criar=1 vem do "Testar grátis" do site: abre direto no cadastro (cadastro público desde 01/12/2026)
+  const [view, setView] = useState<View>(
+    params.get("esqueci") ? "forgot" : params.get("criar") ? "signup" : "start",
+  );
   // E-mail digitado numa tela já vem preenchido na outra (entrar ↔ esqueci a senha)
   const [email, setEmail] = useState("");
   const [pendingGoogle, setPendingGoogle] = useState(false);
