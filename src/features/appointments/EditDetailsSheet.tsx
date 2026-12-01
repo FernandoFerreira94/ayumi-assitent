@@ -13,6 +13,7 @@ import { editAppointmentDetailsAction, loadAppointmentDetails, loadBookingOption
 import { DurationStepper } from "./DurationStepper";
 import { endTime } from "./duration";
 import { moneyLock, priceAfterEdit, sameServices } from "./edit-details";
+import { maskMoney } from "@/lib/money";
 import type { ServiceOption } from "./options";
 import { ExtraFields } from "./ExtraFields";
 import { parseDiscount, parseExtraCents, type DiscountKind } from "./pricing";
@@ -21,7 +22,6 @@ import { warnSync } from "./sync-warning";
 type Details = Extract<Awaited<ReturnType<typeof loadAppointmentDetails>>, { ok: true }>["data"];
 
 /** 5000 → "50,00" (o formato que os campos de valor aceitam). */
-const centsRaw = (c: number) => `${Math.floor(c / 100)},${String(c % 100).padStart(2, "0")}`;
 const field = "w-full rounded-2xl border border-line bg-surface px-4 text-base font-semibold";
 const section = "grid gap-2 rounded-2xl border border-line bg-surface p-3";
 const heading = "text-xs font-bold uppercase tracking-wide text-muted";
@@ -70,9 +70,9 @@ export function EditDetailsSheet({
     setData(d);
     setDuration(d.durationMin);
     setKind(d.discount?.kind ?? "");
-    setDiscountRaw(d.discount ? (d.discount.kind === "pct" ? String(d.discount.value) : centsRaw(d.discount.value)) : "");
+    setDiscountRaw(d.discount ? (d.discount.kind === "pct" ? String(d.discount.value) : maskMoney(String(d.discount.value))) : "");
     setExtraLabel(d.extraLabel ?? "");
-    setExtraRaw(d.extraCents ? centsRaw(d.extraCents) : "");
+    setExtraRaw(d.extraCents ? maskMoney(String(d.extraCents)) : "");
     setNotes(d.notes ?? "");
     setClientId(d.clientId);
     setRows(d.currentServices.map((x, i) => ({ key: i, id: x.id })));
@@ -374,10 +374,10 @@ export function EditDetailsSheet({
                           {kind ? (
                             <>
                               <input
-                                inputMode={kind === "pct" ? "numeric" : "decimal"}
+                                inputMode="numeric"
                                 autoComplete="off"
                                 value={discountRaw}
-                                onChange={(e) => setDiscountRaw(e.target.value)}
+                                onChange={(e) => setDiscountRaw(kind === "brl" ? maskMoney(e.target.value) : e.target.value)}
                                 placeholder={kind === "pct" ? "10" : "15,00"}
                                 aria-label={kind === "pct" ? "Desconto em porcentagem" : "Desconto em reais"}
                                 aria-invalid={badDiscount || undefined}
@@ -385,7 +385,7 @@ export function EditDetailsSheet({
                               />
                               {badDiscount ? (
                                 <p role="alert" className="text-sm font-semibold text-fail">
-                                  {kind === "pct" ? "Use um número de 1 a 100." : "Use um valor em reais, como 15 ou 15,50."}
+                                  {kind === "pct" ? "Use um número de 1 a 100." : "Use um valor em reais, como 15,50."}
                                 </p>
                               ) : next.discountCents ? (
                                 <p className="text-sm font-semibold text-muted">

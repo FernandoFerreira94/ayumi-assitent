@@ -77,9 +77,15 @@ export function sanitizeMoneyInput(raw: string) {
   return `${int || "0"},${dec}`;
 }
 
-/** Centavos do valor já filtrado; vazio ou zero = sem extra (null). */
+/**
+ * Tira o ponto de milhar da máscara de reais ("1.234,56" vira "1234,56"). Só quando há vírgula:
+ * sem vírgula o ponto continua valendo como decimal ("20.5", teclado do iPhone em inglês).
+ */
+export const stripThousands = (raw: string) => (raw.includes(",") ? raw.replace(/\./g, "") : raw);
+
+/** Centavos do valor (com ou sem máscara); vazio ou zero = sem extra (null). */
 export function parseExtraCents(raw: string): number | null {
-  const text = sanitizeMoneyInput(raw);
+  const text = sanitizeMoneyInput(stripThousands(raw));
   if (!text || text === ",") return null;
   const [int = "", dec = ""] = text.split(",");
   const cents = Number(int || "0") * 100 + Number(dec.padEnd(2, "0"));

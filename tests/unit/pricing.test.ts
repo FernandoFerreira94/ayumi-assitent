@@ -67,6 +67,10 @@ describe("extra do agendamento (prancha D1)", () => {
     expect(parseExtraCents("20")).toBe(2000);
     expect(parseExtraCents("20,5")).toBe(2050);
     expect(parseExtraCents("0,05")).toBe(5);
+    // Máscara de reais (milhar com ponto)
+    expect(parseExtraCents("1.234,56")).toBe(123456);
+    expect(parseExtraCents("99.999,99")).toBe(9999999);
+    expect(parseExtraCents("20.5")).toBe(2050);
   });
 
   it("total = serviço + extra − desconto (o desconto é só sobre os serviços)", () => {

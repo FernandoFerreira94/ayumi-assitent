@@ -1,16 +1,17 @@
 "use client";
 
 import { formatBRL } from "@/lib/dates";
-import { parseExtraCents, sanitizeMoneyInput } from "./pricing";
+import { maskMoney } from "@/lib/money";
+import { parseExtraCents } from "./pricing";
 
 /** Mesmo campo da Observação no agendar. */
 const field = "min-h-12 w-full rounded-2xl border border-line bg-surface px-4 text-base font-semibold";
 export const EXTRA_LABEL_MAX = 60;
 
 /**
- * Campos da folha "Valor adicional" do agendar (prancha D1, ajuste do Fernando): descrição opcional e valor em R$ que só
- * aceita dígitos e vírgula (até 2 casas), com o teclado decimal do iPhone. Sem estado de "texto inválido":
- * letras nem entram. O Aplicar da folha usa `parseExtraCents` (vazio ou zero = desabilitado).
+ * Campos de "Valor adicional" (folha do agendar e Editar do card): descrição opcional e valor em R$ com a
+ * máscara de reais (`maskMoney`, enche pela direita: "2050" vira "20,50"), teclado numérico do iPhone.
+ * Letras nem entram. O Aplicar da folha usa `parseExtraCents` (vazio ou zero = desabilitado).
  */
 export function ExtraFields({
   label,
@@ -46,10 +47,10 @@ export function ExtraFields({
             R$
           </span>
           <input
-            inputMode="decimal"
+            inputMode="numeric"
             autoComplete="off"
             value={raw}
-            onChange={(e) => onRaw(sanitizeMoneyInput(e.target.value))}
+            onChange={(e) => onRaw(maskMoney(e.target.value))}
             placeholder="0,00"
             aria-label="Valor adicional em reais"
             className="min-w-0 flex-1 bg-transparent text-center text-2xl font-bold tabular-nums outline-none"
