@@ -47,7 +47,8 @@ describe("onboardingSalonInput", () => {
     expect(onboardingSalonInput.safeParse(base).success).toBe(true);
     expect(onboardingSalonInput.parse(base).businessPhone).toBe("+5512987654321");
     expect(onboardingSalonInput.parse(base).ownerName).toBe("Carla Mendes");
-    expect(onboardingSalonInput.safeParse({ ...base, businessPhone: "" }).success).toBe(false);
+    expect(onboardingSalonInput.parse({ ...base, businessPhone: "" }).businessPhone).toBeNull();
+    expect(onboardingSalonInput.safeParse({ ...base, businessPhone: "9876" }).success).toBe(false);
     expect(onboardingSalonInput.safeParse({ ...base, ownerName: "Carla" }).success).toBe(false);
     expect(onboardingSalonInput.safeParse({ ...base, segments: [] }).success).toBe(false);
     expect(onboardingSalonInput.safeParse({ ...base, name: "" }).success).toBe(false);

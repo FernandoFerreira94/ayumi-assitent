@@ -42,7 +42,7 @@ export async function saveSalon(_prev: ActionResult | null, form: FormData): Pro
   }
 }
 
-/** Dados da entrada (Você + Seu salão): nome e sobrenome viram `owner_name`; telefone é obrigatório. */
+/** Dados da entrada (Você + Seu salão): nome e sobrenome viram `owner_name`; telefone é opcional. */
 export async function saveOnboardingSalon(form: FormData): Promise<ActionResult> {
   const { tenantId } = await requireTenant();
   const person = personNameInput.safeParse({
