@@ -30,11 +30,10 @@ export function priceAfterEdit(
 }
 
 /**
- * O valor pode mudar? Protege o que já entrou no caixa:
- * - concluído: o resto já foi baixado no extrato ao concluir;
- * - marcado como pago: precisa desmarcar antes (senão o "Pago" mentiria);
- * - sinal: o total novo não pode ficar abaixo do que ela já pagou.
- * Valor igual sempre pode (só observação ou duração).
+ * O valor pode mudar? Nunca fica abaixo do que já entrou no caixa (01/12: subir sempre pode, até pago ou concluído):
+ * - concluído ou marcado como pago: o piso é o total de antes (o "Pago" e a baixa ao concluir cobriram tudo);
+ * - sinal: o piso é o que ela já pagou.
+ * Valor igual sempre pode (só observação ou duração). O que acontece ao subir: `raiseEffect`.
  */
 export function moneyLock(a: {
   status: string;
@@ -44,10 +43,28 @@ export function moneyLock(a: {
   paidCents: number;
 }): ErrorCode | null {
   if (a.newPriceCents === a.oldPriceCents) return null;
+  const settled = a.status === "done" || !!a.paidAt;
+  const floor = settled ? Math.max(a.paidCents, a.oldPriceCents) : a.paidCents;
+  if (a.newPriceCents >= floor) return null;
   if (a.status === "done") return "PRICE_LOCKED_DONE";
-  if (a.paidAt) return "PRICE_LOCKED_PAID";
-  if (a.newPriceCents < a.paidCents) return "PRICE_BELOW_PAID";
-  return null;
+  return a.paidAt ? "PRICE_LOCKED_PAID" : "PRICE_BELOW_PAID";
+}
+
+/**
+ * Subiu o valor (ex.: valor adicional) num atendimento já acertado (decisão 01/12):
+ * - concluído: concluir = recebido, então a diferença entra no caixa como "Recebido ao concluir" (sair de concluído anula);
+ * - marcado como pago: sai de "Pago" e a diferença fica a receber (o que ela pagou continua no extrato).
+ * Nos outros casos nada muda no pagamento: o "a receber" já é total − pago.
+ */
+export function raiseEffect(a: {
+  status: string;
+  paidAt: Date | null;
+  oldPriceCents: number;
+  newPriceCents: number;
+}): "receive" | "unmark" | null {
+  if (a.newPriceCents <= a.oldPriceCents) return null;
+  if (a.status === "done") return "receive";
+  return a.paidAt ? "unmark" : null;
 }
 
 /** Status que ainda dá para editar (cancelado e faltou ficam como estão). */

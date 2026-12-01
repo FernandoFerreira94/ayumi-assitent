@@ -12,7 +12,8 @@ import { messageFor, type ErrorCode } from "@/lib/errors";
 import { editAppointmentDetailsAction, loadAppointmentDetails, loadBookingOptions } from "./actions";
 import { DurationStepper } from "./DurationStepper";
 import { endTime } from "./duration";
-import { moneyLock, priceAfterEdit, sameServices } from "./edit-details";
+import { moneyLock, priceAfterEdit, raiseEffect, sameServices } from "./edit-details";
+import { maskMoney } from "@/lib/money";
 import type { ServiceOption } from "./options";
 import { ExtraFields } from "./ExtraFields";
 import { parseDiscount, parseExtraCents, type DiscountKind } from "./pricing";
@@ -21,7 +22,6 @@ import { warnSync } from "./sync-warning";
 type Details = Extract<Awaited<ReturnType<typeof loadAppointmentDetails>>, { ok: true }>["data"];
 
 /** 5000 → "50,00" (o formato que os campos de valor aceitam). */
-const centsRaw = (c: number) => `${Math.floor(c / 100)},${String(c % 100).padStart(2, "0")}`;
 const field = "w-full rounded-2xl border border-line bg-surface px-4 text-base font-semibold";
 const section = "grid gap-2 rounded-2xl border border-line bg-surface p-3";
 const heading = "text-xs font-bold uppercase tracking-wide text-muted";
@@ -70,9 +70,11 @@ export function EditDetailsSheet({
     setData(d);
     setDuration(d.durationMin);
     setKind(d.discount?.kind ?? "");
-    setDiscountRaw(d.discount ? (d.discount.kind === "pct" ? String(d.discount.value) : centsRaw(d.discount.value)) : "");
+    setDiscountRaw(
+      d.discount ? (d.discount.kind === "pct" ? String(d.discount.value) : maskMoney(String(d.discount.value))) : "",
+    );
     setExtraLabel(d.extraLabel ?? "");
-    setExtraRaw(d.extraCents ? centsRaw(d.extraCents) : "");
+    setExtraRaw(d.extraCents ? maskMoney(String(d.extraCents)) : "");
     setNotes(d.notes ?? "");
     setClientId(d.clientId);
     setRows(d.currentServices.map((x, i) => ({ key: i, id: x.id })));
@@ -106,17 +108,25 @@ export function EditDetailsSheet({
   }
 
   // Seletores: cliente e serviços do cadastro (+ o que já está no agendamento, mesmo pausado ou excluído da lista)
-  const clientOptions = opts && data && !opts.clients.some((c) => c.id === data.clientId)
-    ? [...opts.clients, { id: data.clientId, label: data.clientName }]
-    : (opts?.clients ?? []);
-  const serviceOptions: ServiceOption[] = opts && data
-    ? [
-        ...opts.services,
-        ...data.currentServices
-          .filter((x) => !opts.services.some((o) => o.id === x.id))
-          .map((x) => ({ id: x.id, label: x.name, hint: formatBRL(x.priceCents), priceCents: x.priceCents, durationMin: x.durationMin })),
-      ]
-    : [];
+  const clientOptions =
+    opts && data && !opts.clients.some((c) => c.id === data.clientId)
+      ? [...opts.clients, { id: data.clientId, label: data.clientName }]
+      : (opts?.clients ?? []);
+  const serviceOptions: ServiceOption[] =
+    opts && data
+      ? [
+          ...opts.services,
+          ...data.currentServices
+            .filter((x) => !opts.services.some((o) => o.id === x.id))
+            .map((x) => ({
+              id: x.id,
+              label: x.name,
+              hint: formatBRL(x.priceCents),
+              priceCents: x.priceCents,
+              durationMin: x.durationMin,
+            })),
+        ]
+      : [];
   const chosenIds = [...new Set(rows.map((r) => r.id).filter(Boolean))];
   const currentIds = data ? data.currentServices.map((x) => x.id) : [];
   const servicesChanged = !!data && chosenIds.length > 0 && !sameServices(chosenIds, currentIds);
@@ -155,8 +165,18 @@ export function EditDetailsSheet({
           paidCents: data.paidCents,
         })
       : null;
-  // Concluído ou pago: os campos de valor nem abrem (o aviso explica o porquê)
-  const moneyFrozen = !!data && (data.status === "done" || data.paid);
+  // Concluído ou pago: o valor só sobe (01/12); o aviso diz para onde vai a diferença
+  const settled = !!data && (data.status === "done" || data.paid);
+  const effect =
+    data && next
+      ? raiseEffect({
+          status: data.status,
+          paidAt: data.paid ? new Date(0) : null,
+          oldPriceCents: data.priceCents,
+          newPriceCents: next.priceCents,
+        })
+      : null;
+  const diffCents = data && next ? Math.max(next.priceCents - Math.max(data.paidCents, data.priceCents), 0) : 0;
   const subtotalNow = newSubtotal ?? data?.subtotalCents ?? 0;
   const changedTotal = !!data && !!next && next.priceCents !== data.priceCents;
 
@@ -181,12 +201,30 @@ export function EditDetailsSheet({
         return;
       }
       if (res.data.sync) warnSync(res.data.sync);
-      const who = (clientOptions.find((c) => c.id === clientId)?.label ?? clientName).trim().split(/\s+/)[0] || "a cliente";
-      if (!notifyClient) notify.success("Agendamento atualizado", `${who} não recebe mensagem por isso.`);
-      else if (res.data.message === "sent") notify.success("Agendamento atualizado", `${who} recebeu o resumo no WhatsApp.`);
+      // Subiu o valor de um atendimento acertado: diz para onde foi a diferença no mesmo aviso
+      const raised = res.data.raised;
+      const money =
+        raised && raised.cents > 0
+          ? raised.effect === "receive"
+            ? `+ ${formatBRL(raised.cents)} entrou no caixa.`
+            : `Saiu de Pago: falta receber ${formatBRL(raised.cents)}.`
+          : "";
+      const plus = (text: string) => (money ? `${money} ${text}` : text);
+      const who =
+        (clientOptions.find((c) => c.id === clientId)?.label ?? clientName).trim().split(/\s+/)[0] || "a cliente";
+      if (!notifyClient) notify.success("Agendamento atualizado", plus(`${who} não recebe mensagem por isso.`));
+      else if (res.data.message === "sent")
+        notify.success("Agendamento atualizado", plus(`${who} recebeu o resumo no WhatsApp.`));
       else if (res.data.message === "failed")
-        notify.warning("Atualizado, mas a mensagem não saiu", `Avise ${who} pelo WhatsApp. Confira a conexão em Ajustes.`);
-      else notify.success("Agendamento atualizado", `Mensagem não enviada: ${who} não pode receber agora (sem WhatsApp, SAIR ou horário que já passou).`);
+        notify.warning(
+          "Atualizado, mas a mensagem não saiu",
+          plus(`Avise ${who} pelo WhatsApp. Confira a conexão em Ajustes.`),
+        );
+      else
+        notify.success(
+          "Agendamento atualizado",
+          plus(`Mensagem não enviada: ${who} não pode receber agora (sem WhatsApp, SAIR ou horário que já passou).`),
+        );
       setOpen(false);
     });
   }
@@ -210,7 +248,8 @@ export function EditDetailsSheet({
           <div className={SHEET_SCROLL}>
             <Drawer.Title className="pb-1 text-xl font-bold">Editar {first}</Drawer.Title>
             <Drawer.Description className="pb-4 text-sm font-semibold text-muted">
-              Cliente, serviços, duração, valores e observação. A cliente só recebe mensagem se você ligar o aviso abaixo; para mudar dia ou horário, use Remarcar.
+              Cliente, serviços, duração, valores e observação. A cliente só recebe mensagem se você ligar o aviso
+              abaixo; para mudar dia ou horário, use Remarcar.
             </Drawer.Description>
 
             {loadError ? (
@@ -303,7 +342,9 @@ export function EditDetailsSheet({
                       {rows.length < 5 ? (
                         <button
                           type="button"
-                          onClick={() => setServiceRows([...rows, { key: Math.max(-1, ...rows.map((r) => r.key)) + 1, id: "" }])}
+                          onClick={() =>
+                            setServiceRows([...rows, { key: Math.max(-1, ...rows.map((r) => r.key)) + 1, id: "" }])
+                          }
                           className="btn-glass min-h-11 justify-self-start rounded-full px-4 text-sm font-bold"
                         >
                           <span aria-hidden="true">+ </span>Adicionar serviço
@@ -321,7 +362,7 @@ export function EditDetailsSheet({
                 <div className={section}>
                   <DurationStepper
                     minutes={duration}
-    changed={catalogMin != null && duration !== catalogMin}
+                    changed={catalogMin != null && duration !== catalogMin}
                     onChange={(m) => setDuration(m ?? catalogMin ?? data.durationMin)}
                   />
                   <p className="text-sm font-semibold text-muted">
@@ -330,97 +371,102 @@ export function EditDetailsSheet({
                   </p>
                 </div>
 
-                {moneyFrozen ? (
+                {settled ? (
                   <p className="flex items-start gap-2 rounded-2xl bg-soft px-4 py-3 text-sm font-semibold">
                     <Icon name="lock" size={18} />
                     <span>
                       {data.status === "done"
-                        ? "Concluído: o valor já entrou no caixa e fica como está."
-                        : "Marcado como pago: para mudar o valor, desmarque o pagamento no selo verde antes."}
+                        ? "Concluído: o valor não fica abaixo do que já entrou no caixa. O que você somar entra no caixa como recebido."
+                        : "Marcado como pago: o valor não fica abaixo do que ela pagou. O que você somar fica a receber."}
                     </span>
                   </p>
-                ) : (
-                  <>
-                    <fieldset className={section}>
-                      <legend className={`${heading} float-left w-full pb-1`}>Desconto</legend>
-                      {data.packaged ? (
-                        <p className="text-sm font-semibold text-muted">
-                          Agendado pelo pacote: o desconto não muda aqui.
-                        </p>
-                      ) : (
-                        <>
-                          <div className="grid grid-cols-3 gap-1 rounded-2xl bg-soft p-1" role="group" aria-label="Tipo de desconto">
-                            {(
-                              [
-                                ["", "Sem"],
-                                ["pct", "Em %"],
-                                ["brl", "Em R$"],
-                              ] as const
-                            ).map(([k, label]) => (
-                              <button
-                                key={label}
-                                type="button"
-                                aria-pressed={kind === k}
-                                onClick={() => {
-                                  setKind(k);
-                                  setDiscountRaw("");
-                                }}
-                                className="min-h-11 rounded-xl text-sm font-bold text-primary-text aria-pressed:bg-surface aria-pressed:text-fg aria-pressed:shadow-sm"
-                              >
-                                {label}
-                              </button>
-                            ))}
-                          </div>
-                          {kind ? (
-                            <>
-                              <input
-                                inputMode={kind === "pct" ? "numeric" : "decimal"}
-                                autoComplete="off"
-                                value={discountRaw}
-                                onChange={(e) => setDiscountRaw(e.target.value)}
-                                placeholder={kind === "pct" ? "10" : "15,00"}
-                                aria-label={kind === "pct" ? "Desconto em porcentagem" : "Desconto em reais"}
-                                aria-invalid={badDiscount || undefined}
-                                className={`${field} min-h-13 text-center text-xl font-bold tabular-nums`}
-                              />
-                              {badDiscount ? (
-                                <p role="alert" className="text-sm font-semibold text-fail">
-                                  {kind === "pct" ? "Use um número de 1 a 100." : "Use um valor em reais, como 15 ou 15,50."}
-                                </p>
-                              ) : next.discountCents ? (
-                                <p className="text-sm font-semibold text-muted">
-                                  Serviços {formatBRL(subtotalNow)} − {formatBRL(next.discountCents)}
-                                </p>
-                              ) : null}
-                            </>
-                          ) : null}
-                          {data.promotion ? (
-                            <p className="text-xs font-semibold text-muted">
-                              Veio de uma promoção. Mudar o desconto tira a promoção e devolve a vaga dela.
-                            </p>
-                          ) : null}
-                        </>
-                      )}
-                    </fieldset>
-
-                    <div className={section}>
-                      <span className={heading}>Valor adicional</span>
-                      <ExtraFields label={extraLabel} raw={extraRaw} onLabel={setExtraLabel} onRaw={setExtraRaw} />
-                      {extraRaw ? (
-                        <button
-                          type="button"
-                          onClick={() => {
-                            setExtraRaw("");
-                            setExtraLabel("");
-                          }}
-                          className="min-h-11 justify-self-start text-sm font-bold text-primary-text"
+                ) : null}
+                <>
+                  <fieldset className={section}>
+                    <legend className={`${heading} float-left w-full pb-1`}>Desconto</legend>
+                    {data.packaged ? (
+                      <p className="text-sm font-semibold text-muted">
+                        Agendado pelo pacote: o desconto não muda aqui.
+                      </p>
+                    ) : (
+                      <>
+                        <div
+                          className="grid grid-cols-3 gap-1 rounded-2xl bg-soft p-1"
+                          role="group"
+                          aria-label="Tipo de desconto"
                         >
-                          Tirar valor adicional
-                        </button>
-                      ) : null}
-                    </div>
-                  </>
-                )}
+                          {(
+                            [
+                              ["", "Sem"],
+                              ["pct", "Em %"],
+                              ["brl", "Em R$"],
+                            ] as const
+                          ).map(([k, label]) => (
+                            <button
+                              key={label}
+                              type="button"
+                              aria-pressed={kind === k}
+                              onClick={() => {
+                                setKind(k);
+                                setDiscountRaw("");
+                              }}
+                              className="min-h-11 rounded-xl text-sm font-bold text-primary-text aria-pressed:bg-surface aria-pressed:text-fg aria-pressed:shadow-sm"
+                            >
+                              {label}
+                            </button>
+                          ))}
+                        </div>
+                        {kind ? (
+                          <>
+                            <input
+                              inputMode="numeric"
+                              autoComplete="off"
+                              value={discountRaw}
+                              onChange={(e) =>
+                                setDiscountRaw(kind === "brl" ? maskMoney(e.target.value) : e.target.value)
+                              }
+                              placeholder={kind === "pct" ? "10" : "15,00"}
+                              aria-label={kind === "pct" ? "Desconto em porcentagem" : "Desconto em reais"}
+                              aria-invalid={badDiscount || undefined}
+                              className={`${field} min-h-13 text-center text-xl font-bold tabular-nums`}
+                            />
+                            {badDiscount ? (
+                              <p role="alert" className="text-sm font-semibold text-fail">
+                                {kind === "pct" ? "Use um número de 1 a 100." : "Use um valor em reais, como 15,50."}
+                              </p>
+                            ) : next.discountCents ? (
+                              <p className="text-sm font-semibold text-muted">
+                                Serviços {formatBRL(subtotalNow)} − {formatBRL(next.discountCents)}
+                              </p>
+                            ) : null}
+                          </>
+                        ) : null}
+                        {data.promotion ? (
+                          <p className="text-xs font-semibold text-muted">
+                            Veio de uma promoção. Mudar o desconto tira a promoção e devolve a vaga dela.
+                          </p>
+                        ) : null}
+                      </>
+                    )}
+                  </fieldset>
+
+                  <div className={section}>
+                    <span className={heading}>Valor adicional</span>
+                    <ExtraFields label={extraLabel} raw={extraRaw} onLabel={setExtraLabel} onRaw={setExtraRaw} />
+                    {extraRaw ? (
+                      <button
+                        type="button"
+                        onClick={() => {
+                          setExtraRaw("");
+                          setExtraLabel("");
+                        }}
+                        className="min-h-11 justify-self-start text-sm font-bold text-primary-text"
+                      >
+                        Tirar valor adicional
+                      </button>
+                    ) : null}
+                  </div>
+                </>
 
                 <label className={`${section} text-sm font-bold`}>
                   <span className={heading}>Observação</span>
@@ -434,18 +480,31 @@ export function EditDetailsSheet({
                   />
                 </label>
 
-                <div className="flex items-end justify-between gap-3 rounded-2xl border border-line bg-surface px-4 py-3" aria-live="polite">
+                <div
+                  className="flex items-end justify-between gap-3 rounded-2xl border border-line bg-surface px-4 py-3"
+                  aria-live="polite"
+                >
                   <span className="grid text-sm font-semibold text-muted">
                     Total
                     {changedTotal ? <s className="text-xs">{formatBRL(data.priceCents)}</s> : null}
-                    {data.paidCents > 0 ? <span className="text-xs">Já recebido {formatBRL(data.paidCents)}</span> : null}
+                    {data.paidCents > 0 ? (
+                      <span className="text-xs">Já recebido {formatBRL(data.paidCents)}</span>
+                    ) : null}
+                    {effect && diffCents > 0 ? (
+                      <span className="text-xs font-bold text-primary-text">
+                        {effect === "receive"
+                          ? `+ ${formatBRL(diffCents)} entra no caixa`
+                          : `${formatBRL(diffCents)} a receber`}
+                      </span>
+                    ) : null}
                   </span>
                   <b className="text-2xl tabular-nums text-primary-text">{formatBRL(next.priceCents)}</b>
                 </div>
 
                 <div className="flex min-h-11 items-center justify-between gap-3 rounded-2xl border border-line bg-surface px-4 py-2">
                   <span className="grid text-sm font-bold">
-                    Avisar {(clientOptions.find((c) => c.id === clientId)?.label ?? clientName).trim().split(/\s+/)[0]} no WhatsApp
+                    Avisar {(clientOptions.find((c) => c.id === clientId)?.label ?? clientName).trim().split(/\s+/)[0]}{" "}
+                    no WhatsApp
                     <span className="text-xs font-semibold text-muted">
                       Manda o resumo do agendamento com o que mudou (serviço, dia, horário e valor, como em Ajustes &gt;
                       Mensagens). Desligado por padrão.

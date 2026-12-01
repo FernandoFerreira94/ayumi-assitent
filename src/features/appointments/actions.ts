@@ -37,7 +37,7 @@ import {
 import { PAYMENT_METHODS, parsePayment } from "./payment";
 import { dayVersion } from "./version";
 import { bookingOptions, type BookingOptions } from "./options";
-import { parseDiscount, parseExtraCents } from "./pricing";
+import { parseDiscount, parseExtraCents, stripThousands } from "./pricing";
 import { firstConflict, isDuration, parseDurationField } from "./duration";
 import { appointmentInput, STATUSES } from "./schema";
 
@@ -248,8 +248,8 @@ export async function createAppointment(_prev: ActionResult<{ id: string }> | nu
   // Duração ajustada no "Tudo certo?" (vazio = soma do catálogo); só muda o término, não o valor
   const durationMin = parseDurationField(formData.get("durationMin"));
   if (durationMin === "invalid") return fail("VALIDATION", "durationMin");
-  // Extra: só dígitos e vírgula (até 2 casas); vazio ou zero = sem extra
-  const extraRaw = String(formData.get("extraValue") ?? "").trim();
+  // Extra: só dígitos e vírgula (até 2 casas, ponto de milhar da máscara aceito); vazio ou zero = sem extra
+  const extraRaw = stripThousands(String(formData.get("extraValue") ?? "").trim());
   if (extraRaw && !/^\d{1,5}(,\d{0,2})?$/.test(extraRaw)) return fail("VALIDATION", "extraValue");
   const extraCents = parseExtraCents(extraRaw);
   const extra = extraCents
@@ -427,7 +427,13 @@ const detailsInput = z.object({
  */
 export async function editAppointmentDetailsAction(
   input: z.input<typeof detailsInput>,
-): Promise<ActionResult<{ sync: SyncResult | null; message: BookingMessageResult | null }>> {
+): Promise<
+  ActionResult<{
+    sync: SyncResult | null;
+    message: BookingMessageResult | null;
+    raised: { effect: "receive" | "unmark"; cents: number } | null;
+  }>
+> {
   const { tenantId } = await requireTenant();
   const p = detailsInput.safeParse(input);
   if (!p.success) return fail("VALIDATION", String(p.error.issues[0]?.path[0] ?? ""));
@@ -456,7 +462,7 @@ export async function editAppointmentDetailsAction(
     const sync = needsSync ? await syncAppointmentSafe(tenantId, p.data.id) : null;
     // Só se a dona ligou o "Avisar": o mesmo texto de agendamento (Ajustes > Mensagens), já com o que mudou
     const message = p.data.notify ? await sendBookingMessage(tenantId, p.data.id) : null;
-    return ok({ sync, message });
+    return ok({ sync, message, raised: res.data.raised });
   } catch {
     return fail("UNKNOWN");
   }
