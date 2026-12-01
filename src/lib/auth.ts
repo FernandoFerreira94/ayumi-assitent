@@ -16,6 +16,7 @@ import {
 import { CALENDAR_SCOPE, CONTACTS_SCOPE } from "@/features/google/scope";
 import { isEmailAllowed } from "./allowed-emails";
 import { sendEmail } from "./email";
+import { isStrongPassword } from "./password";
 
 const pool = new Pool({ connectionString: process.env.DATABASE_URL });
 
@@ -162,10 +163,9 @@ export const auth = betterAuth({
         // e-mail e liga as duas): a senha veio de quem não provou ser dona do e-mail, então sai, com as sessões.
         before: async (account) => {
           if (account.providerId === "credential") return;
-          const r = await pool.query<{ emailVerified: boolean }>(
-            `select "emailVerified" from "user" where id = $1`,
-            [account.userId],
-          );
+          const r = await pool.query<{ emailVerified: boolean }>(`select "emailVerified" from "user" where id = $1`, [
+            account.userId,
+          ]);
           if (r.rows[0] && !r.rows[0].emailVerified) {
             await pool.query(`delete from account where "userId" = $1 and "providerId" = 'credential'`, [
               account.userId,
@@ -217,6 +217,11 @@ export const auth = betterAuth({
         const email = (ctx.body as { email?: unknown } | undefined)?.email;
         if (!isEmailAllowed(typeof email === "string" ? email : null)) {
           throw new APIError("FORBIDDEN", { message: "NOT_ALLOWED", code: "NOT_ALLOWED" });
+        }
+        // Senha do cadastro: maiúscula, minúscula, número e caractere especial (mesma regra do formulário)
+        const password = (ctx.body as { password?: unknown } | undefined)?.password;
+        if (typeof password !== "string" || !isStrongPassword(password)) {
+          throw new APIError("BAD_REQUEST", { message: "WEAK_PASSWORD", code: "WEAK_PASSWORD" });
         }
         return;
       }
