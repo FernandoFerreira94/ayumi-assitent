@@ -15,7 +15,7 @@ test("o previsto da agenda abre o Financeiro, que troca de mês e lança um gast
 
   await page.getByRole("button", { name: "Lançar gasto" }).click();
   await page.getByLabel("Valor (R$)").fill("15000");
-  await page.getByRole("combobox", { name: "Categoria" }).selectOption("aluguel");
+  await page.getByRole("radio", { name: "Aluguel" }).click();
   await page.getByRole("button", { name: "Lançar", exact: true }).click();
   await expect(page.getByText("Gasto lançado", { exact: true })).toBeVisible();
   // Lista em acordeão por categoria: abre Aluguel e vê o gasto
@@ -30,10 +30,11 @@ test("despesa fixa: cria pelo Repetir todo mês, ajusta só o mês e pausa", asy
   await page.goto("/financeiro");
   await page.getByRole("button", { name: "Lançar gasto" }).click();
   await page.getByLabel("Valor (R$)").fill("120000");
-  await page.getByRole("combobox", { name: "Categoria" }).selectOption("aluguel");
+  await page.getByRole("radio", { name: "Aluguel" }).click();
   await page.getByRole("switch", { name: "Repetir todo mês" }).click();
   await page.getByLabel("Nome").fill("Aluguel do salão");
-  await page.getByRole("combobox", { name: "Vence todo dia" }).selectOption("31");
+  await page.getByRole("button", { name: "Vence todo dia" }).click();
+  await page.getByRole("radio", { name: "31", exact: true }).click();
   await page.getByRole("button", { name: "Salvar despesa fixa" }).click();
   await expect(page.getByText("Despesa fixa salva", { exact: true })).toBeVisible();
 
@@ -76,4 +77,45 @@ test("gasto com texto longo sem espaços não estoura a largura da tela", async 
     cw: document.documentElement.clientWidth,
   }));
   expect(sw).toBeLessThanOrEqual(cw);
+});
+
+test("cria categoria de gasto sem sair da folha, escolhe o dia no calendário e renomeia", async ({ page }) => {
+  await page.goto("/financeiro");
+  await page.getByRole("button", { name: "Lançar gasto" }).click();
+  await page.getByLabel("Valor (R$)").fill("8700");
+
+  // Nova categoria ali mesmo: já vem marcada
+  await page.getByRole("button", { name: "Nova" }).click();
+  await page.getByLabel("Nova categoria").fill("Cursos");
+  await page.getByRole("radio", { name: "Verde" }).click();
+  await page.getByRole("radio", { name: "Tesoura" }).click();
+  await page.getByRole("button", { name: "Criar", exact: true }).click();
+  await expect(page.getByText("Categoria “Cursos” criada")).toBeVisible();
+  await expect(page.getByRole("radio", { name: "Cursos" })).toHaveAttribute("aria-checked", "true");
+  // Nome repetido (até das padrão) não passa
+  await page.getByRole("button", { name: "Nova" }).click();
+  await page.getByLabel("Nova categoria").fill("aluguel");
+  await page.getByRole("button", { name: "Criar", exact: true }).click();
+  await expect(page.getByText(/Já existe um com esse nome/)).toBeVisible();
+  await page.getByRole("button", { name: "Cancelar" }).click();
+
+  // Dia pelo calendário próprio (sem input de data nativo)
+  await page.getByRole("button", { name: "Outro dia" }).click();
+  await page.getByRole("button", { name: /^1, / }).first().click();
+  await page.getByRole("button", { name: "Lançar", exact: true }).click();
+  await expect(page.getByText("Gasto lançado", { exact: true })).toBeVisible();
+  await expect(page.getByRole("button", { name: /Cursos\s*1 gasto/ })).toBeVisible();
+
+  // Renomear muda o nome no Financeiro
+  await page.getByRole("button", { name: "Lançar gasto" }).click();
+  await page.getByRole("button", { name: "Editar", exact: true }).click();
+  await page.getByRole("button", { name: "Editar Cursos" }).click();
+  await page.getByLabel("Nome da categoria").fill("Cursos e feiras");
+  await page.getByRole("button", { name: "Salvar", exact: true }).click();
+  await expect(page.getByText("Categoria salva", { exact: true })).toBeVisible();
+  await page.keyboard.press("Escape");
+  await expect(page.getByRole("dialog", { name: "Categorias de gasto" })).toBeHidden();
+  await page.keyboard.press("Escape");
+  await expect(page.getByRole("dialog", { name: "Lançar gasto" })).toBeHidden();
+  await expect(page.getByRole("button", { name: /Cursos e feiras\s*1 gasto/ })).toBeVisible();
 });

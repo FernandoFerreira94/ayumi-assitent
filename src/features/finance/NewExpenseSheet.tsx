@@ -11,11 +11,13 @@ import { formatMonthYear } from "@/lib/dates";
 import { messageFor, type ActionResult } from "@/lib/errors";
 import { maskMoney } from "@/lib/money";
 import { createExpense } from "./actions";
-import { EXPENSE_CATEGORIES } from "./expenses";
+import { DateField } from "@/components/ui/DateField";
+import { CategoryField } from "./CategoryField";
+import type { CustomCategoryRow } from "./category-ui";
+import { DueDayField } from "./DueDayField";
 import { dueDate } from "./recurring";
 
 export const input = "min-h-13 w-full min-w-0 rounded-2xl border px-4 text-base font-semibold";
-export const DAYS = Array.from({ length: 31 }, (_, i) => i + 1);
 
 /**
  * Lança um gasto num sheet sobre a tela, sem trocar de página.
@@ -25,6 +27,7 @@ export function NewExpenseSheet({
   date,
   today,
   recurring = false,
+  categories,
 }: {
   /** Dia sugerido para o gasto avulso */
   date: string;
@@ -32,6 +35,8 @@ export function NewExpenseSheet({
   today: string;
   /** Abre já como despesa fixa (botão "Nova despesa fixa") */
   recurring?: boolean;
+  /** Categorias criadas pelo salão (sem elas, o seletor busca sozinho) */
+  categories?: CustomCategoryRow[];
 }) {
   const side = useSheetSide();
   const [open, setOpen] = useState(false);
@@ -110,16 +115,7 @@ export function NewExpenseSheet({
                   autoComplete="off"
                 />
               </label>
-              <label className="grid gap-1 text-sm font-bold">
-                Categoria
-                <select name="category" required defaultValue={recurring ? "aluguel" : "produtos"} className={input}>
-                  {EXPENSE_CATEGORIES.map(([v, label]) => (
-                    <option key={v} value={v}>
-                      {label}
-                    </option>
-                  ))}
-                </select>
-              </label>
+              <CategoryField custom={categories} defaultId={recurring ? "aluguel" : "produtos"} />
               <label className="grid gap-1 text-sm font-bold">
                 {repeat ? "Nome" : "Observação (opcional)"}
                 <input
@@ -147,41 +143,25 @@ export function NewExpenseSheet({
 
               {repeat ? (
                 <>
-                  <label className="grid gap-1 text-sm font-bold">
-                    Vence todo dia
-                    <select
-                      name="dueDay"
-                      value={dueDay}
-                      onChange={(e) => setDueDay(Number(e.target.value))}
-                      className={input}
-                    >
-                      {DAYS.map((d) => (
-                        <option key={d} value={d}>
-                          {d}
-                          {d > 28 ? " (ou o último dia do mês)" : ""}
-                        </option>
-                      ))}
-                    </select>
-                  </label>
+                  <DueDayField value={dueDay} onChange={setDueDay} />
                   <p className="rounded-2xl bg-bg px-4 py-3 text-sm font-semibold text-muted">
                     Entra também em {formatMonthYear(`${ym}-01`).toLowerCase()} (dia{" "}
                     {Number(dueDate(ym, dueDay).slice(8))}). Meses passados não entram.
                   </p>
                 </>
               ) : (
-                <label className="grid gap-1 text-sm font-bold">
-                  Dia
-                  <input name="spentOn" type="date" required defaultValue={date} className={input} />
-                </label>
+                <DateField name="spentOn" label="Dia" today={today} defaultValue={date} />
               )}
 
               {err?.code === "VALIDATION" ? (
                 <p role="alert" className="rounded-2xl bg-soft px-4 py-3 text-sm font-semibold">
                   {err.field === "amount"
                     ? "Informe um valor maior que zero."
-                    : err.field === "name"
-                      ? "Dê um nome para a despesa fixa."
-                      : messageFor("VALIDATION")}
+                    : err.field === "category"
+                      ? "Essa categoria não existe mais. Escolha outra."
+                      : err.field === "name"
+                        ? "Dê um nome para a despesa fixa."
+                        : messageFor("VALIDATION")}
                 </p>
               ) : null}
               <SubmitButton pendingLabel={repeat ? "Salvando…" : "Lançando…"}>

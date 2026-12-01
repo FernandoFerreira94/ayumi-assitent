@@ -3,7 +3,7 @@ import { and, asc, eq, gte, isNull, lt, ne, or, sql } from "drizzle-orm";
 import type { Tx } from "@/db/client";
 import { expenses, recurringExpenses } from "@/db/schema";
 import { todayStr } from "@/lib/dates";
-import { EXPENSE_CATEGORIES, type ExpenseCategory } from "./expenses";
+import { isCategoryId } from "./category-ui";
 import { shiftMonth } from "./period";
 
 /**
@@ -61,7 +61,7 @@ const money = z
 export const recurringInput = z.object({
   name: z.string().trim().min(1, "Dê um nome").max(80),
   amount: money,
-  category: z.enum(EXPENSE_CATEGORIES.map(([v]) => v) as [ExpenseCategory, ...ExpenseCategory[]]),
+  category: z.string().trim().refine(isCategoryId, "Categoria inválida"),
   dueDay: z.coerce.number().int().min(1).max(31),
 });
 export type RecurringInput = z.output<typeof recurringInput>;

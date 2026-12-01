@@ -10,7 +10,10 @@ import { formatBRL, formatMonthYear } from "@/lib/dates";
 import { messageFor, type ActionResult } from "@/lib/errors";
 import { maskMoney } from "@/lib/money";
 import { deleteExpense, editExpense } from "./actions";
-import { EXPENSE_CATEGORIES, categoryLabel, type ExpenseRow } from "./expenses";
+import { DateField } from "@/components/ui/DateField";
+import { CategoryField } from "./CategoryField";
+import { catalog, type CustomCategoryRow } from "./category-ui";
+import { categoryLabel, type ExpenseRow } from "./expenses";
 import { input } from "./NewExpenseSheet";
 
 const toMask = (cents: number) => maskMoney(String(cents));
@@ -23,11 +26,16 @@ export function EditExpenseSheet({
   expense,
   moldCents,
   onClose,
+  categories,
+  today,
 }: {
   expense: ExpenseRow | null;
   /** Valor do molde, quando o gasto veio de uma despesa fixa */
   moldCents?: number;
   onClose: () => void;
+  categories?: CustomCategoryRow[];
+  /** Hoje no fuso do estúdio (atalhos Hoje e Ontem) */
+  today: string;
 }) {
   const side = useSheetSide();
   // Guarda o último gasto aberto para a folha não esvaziar enquanto fecha
@@ -80,7 +88,7 @@ export function EditExpenseSheet({
           <div className="px-5 md:px-0">
             <Drawer.Title className="pb-1 text-xl font-bold">
               {shown
-                ? `${shown.note || categoryLabel(shown.category)}${fixed ? ` · ${monthName(shown.spentOn)}` : ""}`
+                ? `${shown.note || categoryLabel(shown.category, catalog(categories ?? []))}${fixed ? ` · ${monthName(shown.spentOn)}` : ""}`
                 : ""}
             </Drawer.Title>
             <Drawer.Description className="flex items-center gap-2 pb-4 text-sm font-semibold text-muted">
@@ -111,22 +119,8 @@ export function EditExpenseSheet({
                     autoComplete="off"
                   />
                 </label>
-                <div className="grid grid-cols-[minmax(0,1fr)_minmax(0,1fr)] gap-3">
-                  <label className="grid gap-1 text-sm font-bold">
-                    Categoria
-                    <select name="category" required defaultValue={shown.category} className={input}>
-                      {EXPENSE_CATEGORIES.map(([v, label]) => (
-                        <option key={v} value={v}>
-                          {label}
-                        </option>
-                      ))}
-                    </select>
-                  </label>
-                  <label className="grid gap-1 text-sm font-bold">
-                    Dia
-                    <input name="spentOn" type="date" required defaultValue={shown.spentOn} className={input} />
-                  </label>
-                </div>
+                <CategoryField custom={categories} defaultId={shown.category} />
+                <DateField name="spentOn" label="Dia" today={today} defaultValue={shown.spentOn} />
                 <label className="grid gap-1 text-sm font-bold">
                   {fixed ? "Nome" : "Observação (opcional)"}
                   <input

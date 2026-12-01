@@ -9,6 +9,7 @@ export const ERROR_MESSAGES = {
   NO_PHONE: "Esta cliente não tem WhatsApp cadastrado. Adicione o telefone na ficha dela.",
   WHATSAPP_OFFLINE: "O WhatsApp está desconectado. Reconecte para enviar mensagens.",
   NAME_TAKEN: "Já existe um com esse nome aqui. Escolha outro.",
+  EXPENSE_CATEGORY_LIMIT: "Você já criou 20 categorias. Exclua uma que não usa antes de criar outra.",
   CATEGORY_NOT_EMPTY: "Mova ou exclua os serviços antes de excluir a categoria.",
   IMAGE_TOO_LARGE: "A imagem é grande demais. Tente uma foto menor.",
   FILE_TOO_LARGE: "O arquivo passou de 2 MB. Contatos com foto pesam mais.",

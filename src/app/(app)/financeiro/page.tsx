@@ -6,6 +6,8 @@ import { Icon } from "@/components/ui/Icon";
 import { PageShell } from "@/components/ui/PageShell";
 import { withTenant } from "@/db/client";
 import { listDay } from "@/features/appointments/core";
+import { listCustomCategories } from "@/features/finance/categories";
+import { catalog } from "@/features/finance/category-ui";
 import { ExpenseGroups } from "@/features/finance/ExpenseGroups";
 import { expenseSlices, listExpenses } from "@/features/finance/expenses";
 import { NewExpenseSheet } from "@/features/finance/NewExpenseSheet";
@@ -58,15 +60,19 @@ export default async function FinanceiroPage({ searchParams }: PageProps<"/finan
   const first = monthRange(months[0]);
   // Mês atual: garante as despesas fixas do mês mesmo se o worker não rodou na virada
   if (ym === today.slice(0, 7)) await launchRecurringOnOpen(tenantId);
-  const { rows, spent, history, historySpent, cash, policy, fixed } = await withTenant(tenantId, async (tx) => ({
-    rows: await listDay(tx, range),
-    cash: await cashInRange(tx, range),
-    policy: await getWalletSettings(tx),
-    spent: await listExpenses(tx, dates[0], dates[1]),
-    history: await listDay(tx, [first.range[0], range[1]]),
-    historySpent: await listExpenses(tx, first.dates[0], dates[1]),
-    fixed: await listRecurring(tx),
-  }));
+  const { rows, spent, history, historySpent, cash, policy, fixed, custom } = await withTenant(
+    tenantId,
+    async (tx) => ({
+      rows: await listDay(tx, range),
+      cash: await cashInRange(tx, range),
+      policy: await getWalletSettings(tx),
+      spent: await listExpenses(tx, dates[0], dates[1]),
+      history: await listDay(tx, [first.range[0], range[1]]),
+      historySpent: await listExpenses(tx, first.dates[0], dates[1]),
+      fixed: await listRecurring(tx),
+      custom: await listCustomCategories(tx),
+    }),
+  );
   const molds = Object.fromEntries(fixed.map((f) => [f.id, f.amountCents]));
   const points = byMonth(months, history, historySpent);
   const prev = points[points.length - 2];
@@ -150,7 +156,7 @@ export default async function FinanceiroPage({ searchParams }: PageProps<"/finan
 
         {/* Logo abaixo do saldo: lançar gasto é a ação principal da tela */}
         <div className="lg:col-span-2">
-          <NewExpenseSheet date={sheetDate} today={today} />
+          <NewExpenseSheet date={sheetDate} today={today} categories={custom} />
         </div>
 
         {/* Coluna da esquerda (tablet/desktop): evolução, quem mais trouxe e faltas */}
@@ -217,7 +223,7 @@ export default async function FinanceiroPage({ searchParams }: PageProps<"/finan
 
         <div className="grid min-w-0 grid-cols-1 gap-4">
           <section aria-labelledby="fixas" className={card}>
-            <RecurringCard rows={fixed} today={today} viewing={ym} />
+            <RecurringCard rows={fixed} today={today} viewing={ym} categories={custom} />
           </section>
 
           <section aria-labelledby="pagamentos" className={card}>
@@ -269,13 +275,13 @@ export default async function FinanceiroPage({ searchParams }: PageProps<"/finan
             ) : (
               <>
                 <ServicePie
-                  slices={expenseSlices(spent)}
+                  slices={expenseSlices(spent, catalog(custom))}
                   total={spentCents}
                   label="gasto"
                   palette="expense"
                   legend={false}
                 />
-                <ExpenseGroups rows={spent} molds={molds} />
+                <ExpenseGroups rows={spent} molds={molds} categories={custom} today={today} />
               </>
             )}
           </section>

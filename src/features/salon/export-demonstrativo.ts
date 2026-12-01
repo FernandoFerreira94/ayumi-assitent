@@ -1,4 +1,4 @@
-import { categoryLabel } from "@/features/finance/expenses";
+import { catalog, findCat, type CustomCategoryRow } from "@/features/finance/category-ui";
 import { SEGMENTS } from "@/features/salon/schema";
 import { todayStr } from "@/lib/dates";
 import { maskPhone } from "@/lib/phone";
@@ -60,6 +60,8 @@ export type DemonstrativoInput = {
   expenses: DemonstrativoExpense[];
   /** Soma em centavos só dos agendamentos com status `done`. */
   receitaCents: number;
+  /** Categorias criadas pelo salão (nome no lugar do id). */
+  categories?: CustomCategoryRow[];
 };
 
 const cols = (label: string, value: string | number = ""): (string | number)[] => [label, value, "", ""];
@@ -67,6 +69,7 @@ const cols = (label: string, value: string | number = ""): (string | number)[] =
 /** Monta o despesas.csv como demonstrativo de gastos e lucro (opção A). */
 export function buildDespesasDemonstrativo(input: DemonstrativoInput): string {
   const now = input.now ?? new Date();
+  const cats = catalog(input.categories ?? []);
   const dates = [...input.doneStartsAt.map((d) => todayStr(d)), ...input.expenses.map((e) => e.spentOn)];
   const despesaCents = input.expenses.reduce((sum, e) => sum + e.amountCents, 0);
   const lucroCents = input.receitaCents - despesaCents;
@@ -90,7 +93,7 @@ export function buildDespesasDemonstrativo(input: DemonstrativoInput): string {
     ...input.expenses.map((e) => [
       formatDayBr(e.spentOn),
       formatCents(e.amountCents),
-      categoryLabel(e.category),
+      findCat(cats, e.category).label,
       e.note ?? "",
     ]),
   ]);
