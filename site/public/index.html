@@ -269,7 +269,8 @@ h1 em{font-style:normal;color:var(--primary)}
 .fcol{display:flex;flex-direction:column;gap:6px}
 .flinks{display:flex;gap:18px;flex-wrap:wrap;align-items:center}
 .flinks a{color:var(--muted);font-weight:700;text-decoration:none}
-@media (max-width:520px){.enter{display:none}}
+@media (max-width:520px){.seg{gap:8px}.seg-logo{padding:0 12px}.seg-logo .word{font-size:22px!important}.seg-r{gap:10px;padding:0 4px 0 12px}.enter{font-size:14px;min-height:44px;display:inline-flex;align-items:center;white-space:nowrap}.top .btn{padding:0 14px;font-size:14px}}
+@media (max-width:360px){.top.gut{padding-left:10px;padding-right:10px}.seg-logo{padding:0 10px}.seg-r{gap:8px;padding:0 4px 0 10px}}
 /* sem JS: nada escondido */
 html:not(.js) .feat,html:not(.js) #cap{display:none}
 html:not(.js) #ph{display:none}
@@ -299,7 +300,7 @@ html.splashing{overflow:hidden}
 
 /* Ajustes só do celular (auditoria 01/12): nada sobreposto nem cortado */
 @media (max-width:820px){
-  #bw{width:min(80vw,380px,calc(100svh - 430px))}
+  html.js #bw{visibility:hidden}
   #hero .hint{white-space:nowrap;font-size:11px;letter-spacing:.04em}
   .top .btn{white-space:nowrap}
   #dia{min-height:0}
@@ -585,7 +586,7 @@ html.splashing{overflow:hidden}
   $("#snd").addEventListener("click",function(){v1.muted=!v1.muted;this.textContent=v1.muted?"Ouvir com som":"Sem som";v1.play();});
   var vids=document.querySelectorAll("video");
   if("IntersectionObserver" in window){var io=new IntersectionObserver(function(es){es.forEach(function(e){if(e.isIntersecting){e.target.play().catch(function(){})}else e.target.pause();});},{threshold:.35});vids.forEach(function(v){io.observe(v)});}
-  if(!window.gsap||!window.ScrollTrigger||reduce){return;}
+  if(!window.gsap||!window.ScrollTrigger||reduce){$("#bw").style.visibility="visible";return;}
   gsap.registerPlugin(ScrollTrigger); smooth();
 
   /* entrada */
@@ -593,12 +594,13 @@ html.splashing{overflow:hidden}
   var rc=document.documentElement.classList, waiting=rc.contains("splashing")&&!rc.contains("splash-lifted");
   var intro=gsap.timeline({paused:waiting});
   intro.from("#copy > *",{y:40,autoAlpha:0,duration:1,stagger:.08,ease:"power3.out"},0)
-    .from("#bw",{yPercent:60,scale:.6,duration:1.4,ease:"elastic.out(1,.6)"},.2);
+  ;if(!mob)intro.from("#bw",{yPercent:60,scale:.6,duration:1.4,ease:"elastic.out(1,.6)"},.2);
   if(waiting)document.addEventListener("splash:lift",function(){intro.play();},{once:true});
 
   var S=mob?.75:1, lobes={0:[-170,120],1:[170,-170],2:[-170,-150],3:[170,110]};
   var tl=gsap.timeline({defaults:{ease:"none"},scrollTrigger:{trigger:"#hero",start:"top top",end:"+=2800",scrub:.8,pin:true,anticipatePin:1,
     onUpdate:function(s){field.setSpeed(1+s.getVelocity()/600);}}});
+  if(mob)tl.fromTo("#bw",{autoAlpha:0},{autoAlpha:1,duration:.5},.3);
   tl.to("#copy",{y:-120,autoAlpha:0,duration:1},0)
     .to("#hint",{autoAlpha:0,duration:.3},0)
     .to("#bw",{bottom:"50%",yPercent:50,scale:1.05,duration:1.2,ease:"power2.inOut"},0)
