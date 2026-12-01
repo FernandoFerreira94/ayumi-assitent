@@ -1,7 +1,10 @@
-import { and, eq, gt, isNotNull, isNull, lt, ne, notInArray } from "drizzle-orm";
+import { and, eq, gt, isNotNull, isNull, lt, ne, notInArray, sql } from "drizzle-orm";
 import type { Tx } from "@/db/client";
 import { appointments, blocks } from "@/db/schema";
 import type { IcloudEvent } from "./icloud";
+
+/** Linhas por INSERT: longe do limite de parâmetros do Postgres (65535). */
+const UPSERT_CHUNK = 500;
 
 /**
  * Grava os eventos do iCloud da janela [from, to) como horário ocupado (blocks.source = 'icloud', só leitura).
@@ -31,22 +34,30 @@ export async function importIcloudEvents(
   const taken = new Set([...appts, ...google].map((r) => `${r.s.getTime()}|${r.e.getTime()}`));
   const events = fetched.filter((e) => !taken.has(`${e.startsAt.getTime()}|${e.endsAt.getTime()}`));
 
-  for (const e of events) {
+  // um INSERT por lote (não um por evento): 100 eventos eram 100 idas ao banco em cada abertura da agenda
+  const byUid = new Map(events.map((e) => [e.uid, e])); // o mesmo uid duas vezes quebraria o ON CONFLICT do lote
+  const values = [...byUid.values()].map((e) => ({
+    tenantId,
+    startsAt: e.startsAt,
+    endsAt: e.endsAt,
+    reason: e.title,
+    source: "icloud" as const,
+    externalUid: e.uid,
+    icloudCalendarId: calendarId,
+  }));
+  for (let i = 0; i < values.length; i += UPSERT_CHUNK) {
     await tx
       .insert(blocks)
-      .values({
-        tenantId,
-        startsAt: e.startsAt,
-        endsAt: e.endsAt,
-        reason: e.title,
-        source: "icloud",
-        externalUid: e.uid,
-        icloudCalendarId: calendarId,
-      })
+      .values(values.slice(i, i + UPSERT_CHUNK))
       .onConflictDoUpdate({
         target: [blocks.tenantId, blocks.externalUid],
         targetWhere: isNotNull(blocks.externalUid),
-        set: { startsAt: e.startsAt, endsAt: e.endsAt, reason: e.title, icloudCalendarId: calendarId },
+        set: {
+          startsAt: sql`excluded.starts_at`,
+          endsAt: sql`excluded.ends_at`,
+          reason: sql`excluded.reason`,
+          icloudCalendarId: sql`excluded.icloud_calendar_id`,
+        },
       });
   }
   const keep = events.map((e) => e.uid);
