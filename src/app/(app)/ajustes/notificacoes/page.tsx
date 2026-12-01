@@ -9,7 +9,7 @@ export const metadata: Metadata = { title: "Notificações" };
 export default async function NotificacoesPage() {
   const { tenantId } = await requireTenant();
   return (
-    <PageShell back backHref="/ajustes" title="Notificações">
+    <PageShell back backDesktop backHref="/ajustes" title="Notificações">
       <div className="grid gap-3">
         <NotificationsBody tenantId={tenantId} />
       </div>

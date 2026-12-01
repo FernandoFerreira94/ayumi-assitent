@@ -12,7 +12,7 @@ export default async function ExpedientePage() {
   const { tenantId } = await requireTenant();
   const week = await withTenant(tenantId, (tx) => getHours(tx));
   return (
-    <PageShell back backHref="/ajustes" title="Expediente">
+    <PageShell back backDesktop backHref="/ajustes" title="Expediente">
       <section id="expediente" aria-label="Expediente" className="scroll-mt-6">
         <HoursForm week={week} />
       </section>

@@ -22,14 +22,11 @@ export default async function PagamentosPage({ searchParams }: { searchParams: P
   const { tenantId } = await requireTenant();
   const settings = await withTenant(tenantId, (tx) => getWalletSettings(tx));
   return (
-    <PageShell back backHref="/ajustes" title="Pagamentos">
+    <PageShell back backDesktop backHref="/ajustes" title="Pagamentos">
       <div className="-mt-1 mb-1 flex justify-end">
         <WalletRulesSheet guide={walletGuide(settings)} />
       </div>
-      <Link
-        href="/planos"
-        className="glass mb-3 flex min-h-14 items-center gap-3 rounded-2xl px-4 py-3 font-bold"
-      >
+      <Link href="/planos" className="glass mb-3 flex min-h-14 items-center gap-3 rounded-2xl px-4 py-3 font-bold">
         <Icon name="ticket" size={20} />
         <span className="min-w-0 flex-1">
           Pacotes e promoções

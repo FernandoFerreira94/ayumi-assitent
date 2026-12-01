@@ -18,7 +18,7 @@ export default async function MensagensPage() {
     getDb().select({ name: tenants.name, address: tenants.address }).from(tenants).where(eq(tenants.id, tenantId)),
   ]);
   return (
-    <PageShell back backHref="/ajustes" title="Mensagens">
+    <PageShell back backDesktop backHref="/ajustes" title="Mensagens">
       <div className="grid min-w-0 gap-3">
         <section id="mensagens" aria-label="Mensagens no WhatsApp" className="scroll-mt-6">
           <MessagesCenter settings={messages} salonName={salon?.name ?? ""} address={salon?.address ?? ""} />
