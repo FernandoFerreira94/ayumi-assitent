@@ -103,8 +103,9 @@ d("cadastro por e-mail e senha (Postgres real)", () => {
 
   it("o servidor recusa senha sem maiúscula, número ou símbolo", async () => {
     for (const weak of ["senha-forte-123", "SenhaForte123", "Senha-forte-x"]) {
-      const res = await auth.api.signUpEmail({ body: { name: "Ana", email: EMAIL, password: weak }, asResponse: true });
-      expect(res.status).toBe(400);
+      await expect(
+        auth.api.signUpEmail({ body: { name: "Ana", email: EMAIL, password: weak }, asResponse: true }),
+      ).rejects.toThrow("WEAK_PASSWORD");
     }
   });
 });
