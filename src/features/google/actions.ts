@@ -8,7 +8,7 @@ import { blocks } from "@/db/schema";
 import { z } from "zod";
 import { auth } from "@/lib/auth";
 import { fail, ok, type ActionResult } from "@/lib/errors";
-import { PASSWORD_MAX, PASSWORD_MIN } from "@/lib/password";
+import { PASSWORD_MAX, PASSWORD_MIN, isStrongPassword } from "@/lib/password";
 import { requireTenant } from "@/lib/tenant";
 import { revokeToken } from "./calendar";
 import { syncAppointmentSafe } from "./server";
@@ -22,7 +22,12 @@ import { readToken } from "./token-crypto";
 export async function disconnectGoogle(): Promise<ActionResult<{ onlyLogin?: boolean }>> {
   const { tenantId } = await requireTenant();
   try {
-    const rows = await getDb().execute<{ id: string; others: number; refresh: string | null; access: string | null }>(sql`
+    const rows = await getDb().execute<{
+      id: string;
+      others: number;
+      refresh: string | null;
+      access: string | null;
+    }>(sql`
       select a.id, a."refreshToken" as refresh, a."accessToken" as access,
              (select count(*)::int from account o where o."userId" = a."userId" and o.id <> a.id) as others
       from account a join memberships m on m.user_id = a."userId"
@@ -48,7 +53,7 @@ export async function disconnectGoogle(): Promise<ActionResult<{ onlyLogin?: boo
 }
 
 const passwordSchema = z
-  .object({ password: z.string().min(PASSWORD_MIN).max(PASSWORD_MAX), confirm: z.string() })
+  .object({ password: z.string().min(PASSWORD_MIN).max(PASSWORD_MAX).refine(isStrongPassword), confirm: z.string() })
   .refine((v) => v.password === v.confirm, { path: ["confirm"] });
 
 /**

@@ -22,13 +22,13 @@ describe("createPassword", () => {
 
   it("cria a senha pelo Better Auth", async () => {
     setPassword.mockResolvedValue({ status: true });
-    expect(await createPassword(null, form("senha-boa-1"))).toEqual({ ok: true, data: undefined });
-    expect(setPassword).toHaveBeenCalledWith(expect.objectContaining({ body: { newPassword: "senha-boa-1" } }));
+    expect(await createPassword(null, form("Senha-boa-1"))).toEqual({ ok: true, data: undefined });
+    expect(setPassword).toHaveBeenCalledWith(expect.objectContaining({ body: { newPassword: "Senha-boa-1" } }));
   });
 
   it("barra senha curta e senhas diferentes sem chamar o servidor", async () => {
     expect(await createPassword(null, form("curta"))).toMatchObject({ ok: false, field: "password" });
-    expect(await createPassword(null, form("senha-boa-1", "outra-1234"))).toMatchObject({
+    expect(await createPassword(null, form("Senha-boa-1", "outra-1234"))).toMatchObject({
       ok: false,
       field: "confirm",
     });
@@ -37,9 +37,17 @@ describe("createPassword", () => {
 
   it("senha já existente conta como sucesso; outro erro vira UNKNOWN", async () => {
     setPassword.mockRejectedValueOnce({ body: { code: "PASSWORD_ALREADY_SET" } });
-    expect(await createPassword(null, form("senha-boa-1"))).toMatchObject({ ok: true });
+    expect(await createPassword(null, form("Senha-boa-1"))).toMatchObject({ ok: true });
     setPassword.mockRejectedValueOnce(new Error("db"));
     vi.spyOn(console, "error").mockImplementation(() => {});
-    expect(await createPassword(null, form("senha-boa-1"))).toMatchObject({ ok: false, code: "UNKNOWN" });
+    expect(await createPassword(null, form("Senha-boa-1"))).toMatchObject({ ok: false, code: "UNKNOWN" });
+  });
+});
+
+describe("createPassword (senha fraca)", () => {
+  it("recusa senha sem maiúscula, número ou símbolo", async () => {
+    for (const weak of ["senha-boa-1", "SenhaBoa123", "Senha-boa-x"]) {
+      expect(await createPassword(null, form(weak))).toMatchObject({ ok: false, field: "password" });
+    }
   });
 });

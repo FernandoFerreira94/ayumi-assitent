@@ -7,7 +7,8 @@ import { SubmitButton } from "@/components/feedback/SubmitButton";
 import { notify } from "@/components/feedback/toast";
 import { Icon } from "@/components/ui/Icon";
 import { messageFor, type ActionResult } from "@/lib/errors";
-import { PASSWORD_MAX, PASSWORD_MIN, passwordPairState } from "@/lib/password";
+import { PasswordRulesList, SuggestPasswordButton } from "@/app/login/PasswordInput";
+import { PASSWORD_MAX, PASSWORD_MIN, generatePassword, missingPasswordRules, passwordPairState } from "@/lib/password";
 import { createPassword } from "./actions";
 
 const input = "min-h-13 w-full rounded-2xl border px-4 text-base font-semibold transition-colors";
@@ -41,6 +42,7 @@ export function CreatePasswordSheet({
   const [password, setPassword] = useState("");
   const [confirm, setConfirm] = useState("");
   const pair = passwordPairState(password, confirm);
+  const weak = missingPasswordRules(password).length > 0;
   const confirmId = "create-password-confirm-hint";
 
   const changeOpen = (next: boolean) => {
@@ -112,7 +114,8 @@ export function CreatePasswordSheet({
                   value={password}
                   onChange={(e) => setPassword(e.target.value)}
                   autoComplete="new-password"
-                  placeholder={`Mínimo de ${PASSWORD_MIN} caracteres`}
+                  placeholder="Senha forte"
+                  aria-describedby="create-password-rules"
                   className={`${input} pr-14`}
                   aria-invalid={err?.field === "password"}
                 />
@@ -127,6 +130,18 @@ export function CreatePasswordSheet({
                 </button>
               </span>
             </label>
+            <div className="grid gap-1 pl-1">
+              <PasswordRulesList id="create-password-rules" value={password} />
+              <SuggestPasswordButton
+                onSuggest={() => {
+                  const pw = generatePassword();
+                  setPassword(pw);
+                  setConfirm(pw);
+                  setShow(true);
+                  notify.success("Senha forte criada", "Ao criar, aceite guardar a senha no navegador ou no celular.");
+                }}
+              />
+            </div>
             <label className="grid gap-1 text-sm font-bold">
               Repita a senha
               <input
@@ -159,11 +174,11 @@ export function CreatePasswordSheet({
                 {err.field === "confirm"
                   ? "As duas senhas não são iguais."
                   : err.field === "password"
-                    ? "A senha precisa ter pelo menos 8 caracteres."
+                    ? "A senha precisa ter 8 caracteres, maiúscula, minúscula, número e símbolo."
                     : messageFor("VALIDATION")}
               </p>
             ) : null}
-            <SubmitButton pendingLabel="Criando…" disabled={pair !== "ok"}>
+            <SubmitButton pendingLabel="Criando…" disabled={pair !== "ok" || weak}>
               Criar senha
             </SubmitButton>
           </form>

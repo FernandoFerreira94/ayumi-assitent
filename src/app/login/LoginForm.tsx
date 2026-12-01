@@ -12,7 +12,7 @@ import { isNativeShell } from "@/features/install/platform";
 import { authClient } from "@/lib/auth-client";
 import { ERROR_MESSAGES } from "@/lib/errors";
 import { PRIVACY_URL, TERMS_URL } from "@/lib/legal";
-import { PASSWORD_MAX, PASSWORD_MIN } from "@/lib/password";
+import { PASSWORD_MAX, PASSWORD_MIN, missingPasswordRules } from "@/lib/password";
 import { LOGIN_INPUT as input, PasswordInput } from "./PasswordInput";
 
 /** E-mail fora da lista de acesso (piloto): explica o que fazer, em vez de só "sem acesso". */
@@ -26,6 +26,7 @@ export function authErrorText(code: string | null | undefined): string | null {
   if (c.includes("INVALID_EMAIL_OR_PASSWORD") || c.includes("INVALID_PASSWORD")) return "E-mail ou senha incorretos.";
   if (c.includes("USER_ALREADY_EXISTS")) return "Este e-mail já tem conta. Entre com a senha.";
   if (c.includes("PASSWORD_TOO_SHORT")) return "A senha precisa ter pelo menos 8 caracteres.";
+  if (c.includes("WEAK_PASSWORD")) return "A senha precisa ter maiúscula, minúscula, número e símbolo.";
   if (c.includes("INVALID_EMAIL")) return "E-mail inválido.";
   if (c.includes("INVALID_CODE") || c.includes("INVALID_BACKUP_CODE"))
     return "Código inválido. Confira o app autenticador.";
@@ -241,9 +242,13 @@ export function LoginForm({ children }: { children?: React.ReactNode }) {
     setEmail(typed);
     if (name.length < 2) return fail("Digite seu nome.");
     if (!/^\S+@\S+\.\S+$/.test(typed)) return fail("Digite um e-mail válido, como voce@salao.com.br.");
-    if (password.length < PASSWORD_MIN) return fail(`A senha precisa ter pelo menos ${PASSWORD_MIN} caracteres.`);
+    const missing = missingPasswordRules(password);
+    if (missing.length)
+      return fail(`A senha ainda precisa de: ${missing.map((r) => r.label.toLowerCase()).join(", ")}.`);
     if (password.length > PASSWORD_MAX) return fail(`A senha pode ter no máximo ${PASSWORD_MAX} caracteres.`);
     (document.activeElement as HTMLElement | null)?.blur();
+    // Senha à mostra vira campo de texto: o gerenciador de senhas não a reconhece para salvar
+    setShowPass(false);
     setPendingEmail(true);
     setError(null);
     try {
@@ -253,6 +258,8 @@ export function LoginForm({ children }: { children?: React.ReactNode }) {
         if (res.error.status === 429) return fail("Muitos pedidos seguidos. Espere alguns minutos e tente de novo.");
         return fail(authErrorText(res.error.code ?? res.error.message));
       }
+      // Conta criada: oferece salvar a senha (essencial quando ela foi sugerida pelo botão)
+      await offerToSavePassword(typed, password);
       go("check");
       setWait(RESEND_WAIT_S);
     } catch {
@@ -636,7 +643,14 @@ export function LoginForm({ children }: { children?: React.ReactNode }) {
                 label="Crie uma senha"
                 autoComplete="new-password"
                 placeholder={`Pelo menos ${PASSWORD_MIN} caracteres`}
-                meter
+                rules
+                onGenerated={() => {
+                  setShowPass(true);
+                  notify.success(
+                    "Senha forte criada",
+                    "Ao criar a conta, aceite salvar a senha no navegador ou no celular.",
+                  );
+                }}
                 show={showPass}
                 onToggle={() => setShowPass((v) => !v)}
                 onFocusChange={(f) => setFocus(f ? "password" : null)}

@@ -13,12 +13,12 @@ const { CreatePasswordSheet } = await import("@/features/google/CreatePasswordSh
 
 describe("passwordPairState", () => {
   it("sem repetir ainda não acusa nada", () => {
-    expect(passwordPairState("senha-boa-1", "")).toBe("idle");
+    expect(passwordPairState("Senha-boa-1", "")).toBe("idle");
   });
   it("diferentes, iguais curtas e iguais válidas", () => {
-    expect(passwordPairState("senha-boa-1", "senha-boa")).toBe("mismatch");
+    expect(passwordPairState("Senha-boa-1", "senha-boa")).toBe("mismatch");
     expect(passwordPairState("curta", "curta")).toBe("short");
-    expect(passwordPairState("senha-boa-1", "senha-boa-1")).toBe("ok");
+    expect(passwordPairState("Senha-boa-1", "Senha-boa-1")).toBe("ok");
   });
 });
 
@@ -30,13 +30,13 @@ describe("CreatePasswordSheet", () => {
     const confirm = screen.getByLabelText("Repita a senha");
     expect(button).toBeDisabled();
 
-    fireEvent.change(screen.getByLabelText("Nova senha"), { target: { value: "senha-boa-1" } });
+    fireEvent.change(screen.getByLabelText("Nova senha"), { target: { value: "Senha-boa-1" } });
     fireEvent.change(confirm, { target: { value: "senha-boa" } });
     expect(screen.getByText("As senhas não são iguais.")).toHaveClass("text-fail");
     expect(confirm).toHaveAttribute("aria-invalid", "true");
     expect(button).toBeDisabled();
 
-    fireEvent.change(confirm, { target: { value: "senha-boa-1" } });
+    fireEvent.change(confirm, { target: { value: "Senha-boa-1" } });
     expect(screen.getByText("As senhas são iguais.")).toHaveClass("text-ok");
     expect(confirm).toHaveAttribute("aria-invalid", "false");
     expect(button).toBeEnabled();

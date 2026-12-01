@@ -1,6 +1,7 @@
 "use client";
 
-import { useState } from "react";
+import { useRef, useState } from "react";
+import { PASSWORD_RULES, generatePassword } from "@/lib/password";
 
 /** Campo de texto das telas de entrar (16px+, sem zoom do iOS). */
 export const LOGIN_INPUT =
@@ -25,6 +26,10 @@ type Props = {
   placeholder: string;
   /** Mostra a barra de força (senha nova). */
   meter?: boolean;
+  /** Senha do cadastro: lista do que a senha precisa ter (marca ao vivo) e botão "Sugerir senha forte". */
+  rules?: boolean;
+  /** Depois de sugerir a senha (o formulário mostra a senha e avisa para salvar). */
+  onGenerated?: () => void;
   show: boolean;
   onToggle: () => void;
   /** A Bolha tapa os olhos com o foco na senha e espia quando ela está à mostra. */
@@ -39,12 +44,25 @@ export function PasswordInput({
   autoComplete,
   placeholder,
   meter,
+  rules,
+  onGenerated,
   show,
   onToggle,
   onFocusChange,
   invalid,
 }: Props) {
   const [strength, setStrength] = useState(() => passwordStrength(""));
+  const [value, setValue] = useState("");
+  const ref = useRef<HTMLInputElement>(null);
+
+  function suggest() {
+    const el = ref.current;
+    if (!el) return;
+    const pw = generatePassword();
+    el.value = pw;
+    setValue(pw);
+    onGenerated?.();
+  }
   return (
     <div className="grid gap-1">
       <label htmlFor={id} className="pl-1.5 text-xs font-bold text-muted">
@@ -52,6 +70,7 @@ export function PasswordInput({
       </label>
       <div className="relative">
         <input
+          ref={ref}
           id={id}
           name={id}
           type={show ? "text" : "password"}
@@ -62,7 +81,16 @@ export function PasswordInput({
           className={`${LOGIN_INPUT} pr-12`}
           onFocus={() => onFocusChange?.(true)}
           onBlur={() => onFocusChange?.(false)}
-          onInput={meter ? (e) => setStrength(passwordStrength(e.currentTarget.value)) : undefined}
+          aria-describedby={rules ? `${id}-rules` : undefined}
+          onInput={
+            meter || rules
+              ? (e) => {
+                  const v = e.currentTarget.value;
+                  if (meter) setStrength(passwordStrength(v));
+                  if (rules) setValue(v);
+                }
+              : undefined
+          }
         />
         <button
           type="button"
@@ -98,6 +126,58 @@ export function PasswordInput({
           <span aria-live="polite">{strength.label}</span>
         </div>
       ) : null}
+      {rules ? (
+        <div className="grid gap-2 pl-1.5 pt-0.5">
+          <PasswordRulesList id={`${id}-rules`} value={value} />
+          <SuggestPasswordButton onSuggest={suggest} />
+        </div>
+      ) : null}
     </div>
+  );
+}
+
+/** Lista ao vivo do que a senha nova precisa ter (marca em verde o que já cumpre). */
+export function PasswordRulesList({ id, value }: { id: string; value: string }) {
+  return (
+    <ul id={id} className="grid gap-1 text-xs font-semibold sm:grid-cols-2" aria-label="A senha precisa ter">
+      {PASSWORD_RULES.map((r) => {
+        const ok = r.test(value);
+        return (
+          <li key={r.key} className={`flex items-center gap-1.5 transition-colors ${ok ? "text-ok" : "text-muted"}`}>
+            <span
+              aria-hidden="true"
+              className={`grid size-4 shrink-0 place-items-center rounded-full border-[1.5px] transition-colors ${
+                ok ? "border-ok bg-ok text-white" : "border-line"
+              }`}
+            >
+              {ok ? (
+                <svg viewBox="0 0 24 24" className="size-3" fill="none" stroke="currentColor" strokeWidth="3.5">
+                  <path d="M5 12.5l4.5 4.5L19 7.5" strokeLinecap="round" strokeLinejoin="round" />
+                </svg>
+              ) : null}
+            </span>
+            {r.label}
+            <span className="sr-only">{ok ? " (ok)" : " (falta)"}</span>
+          </li>
+        );
+      })}
+    </ul>
+  );
+}
+
+/** Botão "Sugerir senha forte" (quem usa gera a senha com `generatePassword`). */
+export function SuggestPasswordButton({ onSuggest }: { onSuggest: () => void }) {
+  return (
+    <button
+      type="button"
+      onClick={onSuggest}
+      className="flex min-h-11 items-center gap-1.5 self-start justify-self-start rounded-xl px-1.5 text-sm font-bold text-primary-text"
+    >
+      <svg viewBox="0 0 24 24" className="size-4" fill="none" stroke="currentColor" strokeWidth="2" aria-hidden="true">
+        <path d="M12 3l1.8 4.6L18 9.4l-4.2 1.8L12 16l-1.8-4.8L6 9.4l4.2-1.8z" strokeLinejoin="round" />
+        <path d="M19 15l.8 1.9 1.9.8-1.9.8L19 20.4l-.8-1.9-1.9-.8 1.9-.8z" strokeLinejoin="round" />
+      </svg>
+      Sugerir senha forte
+    </button>
   );
 }

@@ -7,11 +7,12 @@ import { getDb } from "@/db/client";
 import { auth } from "@/lib/auth";
 import { fail, ok, type ActionResult } from "@/lib/errors";
 import { errCode, log } from "@/lib/log";
+import { isStrongPassword } from "@/lib/password";
 
 const schema = z
   .object({
     token: z.string().regex(/^[A-Za-z0-9_-]{16,64}$/),
-    password: z.string().min(8).max(128),
+    password: z.string().min(8).max(128).refine(isStrongPassword),
     confirm: z.string(),
   })
   .refine((v) => v.password === v.confirm, { path: ["confirm"] });
