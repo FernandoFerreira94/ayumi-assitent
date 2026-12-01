@@ -594,7 +594,9 @@ html.splashing{overflow:hidden}
   var rc=document.documentElement.classList, waiting=rc.contains("splashing")&&!rc.contains("splash-lifted");
   var intro=gsap.timeline({paused:waiting});
   intro.from("#copy > *",{y:40,autoAlpha:0,duration:1,stagger:.08,ease:"power3.out"},0)
-  ;if(!mob)intro.from("#bw",{yPercent:60,scale:.6,duration:1.4,ease:"elastic.out(1,.6)"},.2);
+  ;/* a entrada anima o #spin, não o #bw: se animasse o #bw, a timeline do scroll gravava
+     yPercent 60 e escala .6 como ponto de partida e a Bolha afundava no primeiro scroll */
+  if(!mob)intro.from("#spin",{yPercent:60,scale:.6,duration:1.4,ease:"elastic.out(1,.6)"},.2);
   if(waiting)document.addEventListener("splash:lift",function(){intro.play();},{once:true});
 
   var S=mob?.75:1, lobes={0:[-170,120],1:[170,-170],2:[-170,-150],3:[170,110]};
