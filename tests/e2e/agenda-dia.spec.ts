@@ -38,6 +38,10 @@ test("horário fora da meia hora continua o mesmo ao abrir Remarcar", async ({ p
   const bloco = page.getByRole("button", { name: /Ana Lima, Escova, 09:00/ });
   await bloco.focus();
   await page.keyboard.press("ArrowDown");
+  // Horário novo de quem tem WhatsApp: pergunta se avisa antes de salvar
+  const pergunta = page.getByRole("dialog", { name: "Ana foi para 09:15" });
+  await expect(pergunta.getByText("Avisar Ana do novo horário?")).toBeVisible();
+  await pergunta.getByRole("button", { name: "Não avisar" }).click();
   await expect(page.getByText("Ana foi para 09:15")).toBeVisible();
 
   await page.getByRole("button", { name: /Ana Lima, Escova, 09:15/ }).click();
@@ -46,7 +50,7 @@ test("horário fora da meia hora continua o mesmo ao abrir Remarcar", async ({ p
   await expect(page.getByLabel("Horário")).toHaveValue("09:15");
 });
 
-test("Remarcar traz o aviso no WhatsApp ligado e dá para desligar só desta vez", async ({ page }) => {
+test("Remarcar pergunta se avisa a cliente ao salvar um horário novo", async ({ page }) => {
   await prepara(page);
   const dia = addDays(todayStr(), 3);
   await agenda(page, dia, "11:00");
@@ -54,12 +58,16 @@ test("Remarcar traz o aviso no WhatsApp ligado e dá para desligar só desta vez
   await page.getByRole("button", { name: /Ana Lima, Escova, 11:00/ }).click();
   await page.getByRole("button", { name: "Mais ações" }).click();
   await page.getByRole("button", { name: "Remarcar" }).click();
-  const aviso = page.getByRole("switch", { name: "Avisar a cliente no WhatsApp" });
-  await expect(aviso).toHaveAttribute("aria-checked", "true");
-  await aviso.click();
-  await expect(aviso).toHaveAttribute("aria-checked", "false");
+  // Sem checkbox: o aviso não vai marcado
+  await expect(page.getByRole("switch", { name: "Avisar a cliente no WhatsApp" })).toHaveCount(0);
   await page.getByLabel("Horário").selectOption("12:00");
   await page.getByRole("button", { name: "Salvar" }).click();
+  await expect(page.getByRole("alertdialog", { name: "Avisar Ana do novo horário?" })).toBeVisible();
+  // Voltar não salva nada
+  await page.getByRole("button", { name: "Voltar" }).click();
+  await expect(page.getByRole("button", { name: "Salvar" })).toBeVisible();
+  await page.getByRole("button", { name: "Salvar" }).click();
+  await page.getByRole("button", { name: "Salvar sem avisar" }).click();
   await expect(page.getByText("Agendamento atualizado")).toBeVisible();
 });
 
