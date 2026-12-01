@@ -15,12 +15,16 @@ import { hhmm } from "./timeline";
 import type { ServiceOption } from "./options";
 import { PauseConfirm } from "./PauseConfirm";
 import { warnSync } from "./sync-warning";
-import { Switch } from "@/components/ui/Switch";
+import { NotifyAsk } from "./NotifyAsk";
+import { toInstant } from "@/lib/dates";
 import { showRescheduleNotice } from "./reschedule-notice";
 
 const input = "min-h-13 w-full rounded-2xl border px-4 text-base font-semibold";
 /** Dia e horário na mesma linha: altura fixa (o select do iOS ignora min-height) e texto centrado na vertical. */
 const pair = "h-13 w-full min-w-0 rounded-2xl border px-3 py-3 text-base font-semibold";
+
+/** O horário ainda vai acontecer (só então há o que avisar à cliente). */
+const isFuture = (date: string, time: string) => toInstant(date, time).getTime() > Date.now();
 
 /** Folha para reagendar (dia/horário) ou trocar o serviço do atendimento, sem sair da agenda. */
 export function EditAppointmentSheet({
@@ -58,8 +62,8 @@ export function EditAppointmentSheet({
   const [askPause, setAskPause] = useState(false);
   const [error, setError] = useState<ErrorCode | null>(null);
   const [pending, startTransition] = useTransition();
-  /** Avisar a cliente no WhatsApp se o dia/horário mudar (desliga só desta vez) */
-  const [notifyClient, setNotifyClient] = useState(true);
+  /** Mudou o dia/horário de quem tem WhatsApp: antes de salvar, pergunta se avisa a cliente (nada marcado) */
+  const [askNotify, setAskNotify] = useState(false);
   const Root = nested ? Drawer.NestedRoot : Drawer.Root;
   /** Mais de um serviço: a primeira opção mantém todos; escolher outra deixa só aquele. */
   const multi = serviceName.includes(" + ");
@@ -71,13 +75,17 @@ export function EditAppointmentSheet({
   const pickKey = `${pick.date}|${pick.time}|${length}`;
   const asking = askPause && pause !== null && pauseOk !== pickKey;
   const formId = `editar-${id}`;
+  const first = clientName.split(/\s+/)[0];
+  // Só pergunta quando há o que avisar: horário mudou, ainda vai acontecer e a cliente tem WhatsApp
+  const moved = pick.date !== date || pick.time !== start;
+  const canTell = !noPhone && moved && isFuture(pick.date, pick.time);
 
   function onOpenChange(next: boolean) {
     setOpen(next);
     setError(null);
     setAskPause(false);
     if (next) setPick({ date, time: start, serviceId: "" });
-    if (next) setNotifyClient(true);
+    setAskNotify(false);
     // Serviços só ao abrir: a linha do dia não carrega a lista para cada card
     if (next && !services)
       void loadBookingOptions().then((r) => {
@@ -86,8 +94,9 @@ export function EditAppointmentSheet({
       });
   }
 
-  function submit(form: FormData) {
+  function submit(form: FormData, notifyClient = false) {
     setError(null);
+    setAskNotify(false);
     startTransition(async () => {
       const res = await editAppointmentAction({
         id,
@@ -95,7 +104,7 @@ export function EditAppointmentSheet({
         single: multi && form.get("serviceId") !== "keep",
         date: String(form.get("date")),
         time: String(form.get("time")),
-        notify: notifyClient && !noPhone,
+        notify: notifyClient && canTell,
       }).catch(() => null);
       if (!res?.ok) {
         setError(res && !res.ok ? res.code : "NETWORK");
@@ -106,6 +115,11 @@ export function EditAppointmentSheet({
       showRescheduleNotice(res.data.notice, clientName);
       setOpen(false);
     });
+  }
+
+  function save(notifyClient: boolean) {
+    const form = document.getElementById(formId);
+    if (form instanceof HTMLFormElement) submit(new FormData(form), notifyClient);
   }
 
   return (
@@ -123,13 +137,14 @@ export function EditAppointmentSheet({
             <Drawer.Description className="pb-4 text-sm font-semibold text-muted">
               {noPhone
                 ? "Ela não tem WhatsApp: avise do novo horário por onde vocês conversam."
-                : "Mudou o horário? Ela recebe o aviso no WhatsApp e confirma o horário novo."}
+                : "Mudou o horário? Ao salvar, você escolhe se avisa a cliente no WhatsApp."}
             </Drawer.Description>
             <form
               id={formId}
               onSubmit={(e) => {
                 e.preventDefault();
                 if (pause && pauseOk !== pickKey) return setAskPause(true);
+                if (canTell) return setAskNotify(true);
                 submit(new FormData(e.currentTarget));
               }}
               className="grid gap-3"
@@ -198,17 +213,10 @@ export function EditAppointmentSheet({
               ) : null}
               {noPhone ? (
                 <p role="note" className="rounded-2xl bg-soft px-4 py-3 text-sm font-semibold text-muted">
-                  <b className="text-fg">Sem WhatsApp.</b> Avise {clientName.split(/\s+/)[0]} do novo horário por onde
+                  <b className="text-fg">Sem WhatsApp.</b> Avise {first} do novo horário por onde
                   vocês conversam.
                 </p>
-              ) : (
-                <div className="flex min-h-11 items-center justify-between gap-3">
-                  <span className="text-sm font-bold">
-                    Avisar {clientName.split(/\s+/)[0]} no WhatsApp
-                  </span>
-                  <Switch checked={notifyClient} onChange={setNotifyClient} label="Avisar a cliente no WhatsApp" />
-                </div>
-              )}
+              ) : null}
               {error ? (
                 <p role="alert" className="rounded-2xl bg-fail-bg px-4 py-3 text-sm font-semibold text-fail">
                   {messageFor(error)}
@@ -225,9 +233,21 @@ export function EditAppointmentSheet({
                   onConfirm={() => {
                     setPauseOk(pickKey);
                     setAskPause(false);
+                    if (canTell) return setAskNotify(true);
                     const form = document.getElementById(formId);
                     if (form instanceof HTMLFormElement) submit(new FormData(form));
                   }}
+                />
+              ) : askNotify && canTell ? (
+                <NotifyAsk
+                  title={`Avisar ${first} do novo horário?`}
+                  text="Ela recebe a mensagem no WhatsApp e confirma o horário novo."
+                  yesLabel="Salvar e avisar"
+                  noLabel="Salvar sem avisar"
+                  busy={pending}
+                  onYes={() => save(true)}
+                  onNo={() => save(false)}
+                  onBack={() => setAskNotify(false)}
                 />
               ) : (
               <button

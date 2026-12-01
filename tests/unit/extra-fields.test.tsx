@@ -20,25 +20,30 @@ function Harness() {
 const valor = () => screen.getByRole("textbox", { name: "Valor adicional em reais" }) as HTMLInputElement;
 
 describe("ExtraFields (folha Valor adicional do agendar)", () => {
-  it("teclado decimal e Aplicar desabilitado com vazio ou zero", async () => {
+  it("teclado numérico e Aplicar desabilitado com vazio ou zero", async () => {
     render(<Harness />);
-    expect(valor().getAttribute("inputmode")).toBe("decimal");
+    expect(valor().getAttribute("inputmode")).toBe("numeric");
     const aplicar = screen.getByRole("button", { name: "Aplicar" });
     expect(aplicar).toHaveProperty("disabled", true);
-    await userEvent.type(valor(), "0");
-    expect(aplicar).toHaveProperty("disabled", true);
-    await userEvent.type(valor(), ",00");
-    expect(valor().value).toBe("0,00");
+    await userEvent.type(valor(), "000");
+    expect(valor().value).toBe("");
     expect(aplicar).toHaveProperty("disabled", true);
   });
 
-  it("letras não entram e para em 2 casas", async () => {
+  it("máscara de reais enche pela direita e letras não entram", async () => {
     render(<Harness />);
-    await userEvent.type(valor(), "abc2x0,5a59");
+    await userEvent.type(valor(), "abc2x0a55");
     expect(valor().value).toBe("20,55");
     expect(screen.getByText("+ R$ 20,55 no total")).toBeTruthy();
     expect(screen.getByRole("button", { name: "Aplicar" })).toHaveProperty("disabled", false);
     expect(valor().getAttribute("aria-invalid")).toBeNull();
+  });
+
+  it("milhar com ponto", async () => {
+    render(<Harness />);
+    await userEvent.type(valor(), "123456");
+    expect(valor().value).toBe("1.234,56");
+    expect(screen.getByText("+ R$ 1.234,56 no total")).toBeTruthy();
   });
 
   it("descrição é opcional e tem limite", async () => {

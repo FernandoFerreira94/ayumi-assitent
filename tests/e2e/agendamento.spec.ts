@@ -171,12 +171,12 @@ test("extra no Tudo certo?: só números, soma no total, aparece no card e no hi
   const aplicar = folha.getByRole("button", { name: "Aplicar" });
   const valor = folha.getByRole("textbox", { name: "Valor adicional em reais" });
   await expect(aplicar).toBeDisabled();
-  // Letras não entram; vírgula com até 2 casas
-  await valor.pressSequentially("ab2c0,5x55");
+  // Letras não entram; máscara de reais enche pela direita
+  await valor.pressSequentially("ab2c0x55");
   await expect(valor).toHaveValue("20,55");
   await valor.fill("0");
   await expect(aplicar).toBeDisabled();
-  await valor.fill("20");
+  await valor.fill("2000");
   await folha.getByRole("textbox", { name: /Descrição/ }).fill("Hidratação");
   await aplicar.click();
 

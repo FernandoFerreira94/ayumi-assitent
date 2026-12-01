@@ -1,6 +1,6 @@
 import { and, asc, eq, gte, inArray, lt, ne, sql } from "drizzle-orm";
 import type { Tx } from "@/db/client";
-import { appointmentServices, appointments, clients, services } from "@/db/schema";
+import { appointmentServices, appointments, clientLedger, clients, services } from "@/db/schema";
 import { lockTenant, overlapsBlock } from "@/features/blocks/core";
 import { returnDue } from "@/features/returns/rules";
 import {
@@ -9,6 +9,7 @@ import {
   livePaidCents,
   paidCentsSql,
   recordPayment,
+  refundCredit,
   reverseAppointmentPayments,
   settleStatusChange,
   useCredit,
@@ -23,7 +24,7 @@ import { isDuration } from "./duration";
 import { canMarkNoShow } from "./no-show";
 import type { PaymentInput } from "./payment";
 import { applyDiscount, type Discount } from "./pricing";
-import { canEditDetails, identityLock, moneyLock, priceAfterEdit, sameServices, servicesSubtotal } from "./edit-details";
+import { canEditDetails, identityLock, lowerCredit, priceAfterEdit, raiseEffect, sameServices, servicesSubtotal } from "./edit-details";
 import type { Status } from "./schema";
 
 /** Nome dos serviços do atendimento ("Escova + Hidratação"); sem a lista nova, o serviço principal. */
@@ -641,7 +642,6 @@ export async function loadDetails(tx: Tx, id: string) {
       notes: appointments.notes,
       paidAt: appointments.paidAt,
       paidCents: paidCentsSql,
-      ledgerRows: sql<number>`(select count(*) from client_ledger l where l.appointment_id = ${appointments.id})`.mapWith(Number),
       packaged: sql<boolean>`${appointments.clientPackageId} is not null`,
       promotionId: appointments.promotionId,
       catalogMin: sql<number | null>`(select sum(x.duration_min) from appointment_services x where x.appointment_id = ${appointments.id})`.mapWith(
@@ -674,8 +674,8 @@ export async function loadDetails(tx: Tx, id: string) {
     clientId: a.clientId,
     clientName: a.clientName,
     currentServices: current,
-    /** Cliente ou serviço travados (pacote; pagamento no extrato) */
-    clientLocked: a.packaged || a.ledgerRows > 0 || a.paidAt !== null,
+    /** Cliente travada: pacote ou concluído (pagamento não trava: vira crédito da antiga) */
+    clientLocked: a.packaged || a.status === "done",
     servicesLocked: a.packaged,
     status: a.status as Status,
     durationMin: Math.round((a.endsAt.getTime() - a.startsAt.getTime()) / 60_000),
@@ -704,11 +704,13 @@ export type DetailsInput = {
   clientId?: string;
   /** Outros serviços, na ordem (1 a 5); trazem preço e duração atuais do catálogo. Sem = os mesmos. */
   serviceIds?: string[];
+  /** Novo início (dia/horário). Sem = o mesmo. Concluído não muda de horário por aqui (é do Remarcar). */
+  startsAt?: Date;
 };
 
 /**
- * Edita os detalhes (duração, desconto, valor adicional, observação) sem mexer no início nem no status.
- * Não manda WhatsApp: o horário que a cliente conhece não muda. Devolve `endsMoved` para a tela saber se
+ * Edita os detalhes (dia/horário, duração, desconto, valor adicional, observação). Não manda WhatsApp daqui: mudou o
+ * início com `notice` "now", fica o aviso de remarcação pendente para a ação mandar. Devolve `endsMoved` para a tela saber se
  * vale atualizar o Google (o fim aparece no evento; valor e observação não).
  */
 export async function editDetails(
@@ -716,7 +718,23 @@ export async function editDetails(
   tenantId: string,
   id: string,
   input: DetailsInput,
-): Promise<ActionResult<{ endsMoved: boolean; priceCents: number; clientChanged: boolean; servicesChanged: boolean }>> {
+  /** Mudou o início: "now" = a dona escolheu avisar (aviso de remarcação pendente); "skip" = não avisa. */
+  notice: RescheduleNotice = "skip",
+  /** refundNow: o crédito que sobrar já sai como devolução (a dona escolheu "Devolver agora") */
+  opts: { refundNow?: boolean; createdBy?: string | null } = {},
+): Promise<
+  ActionResult<{
+    endsMoved: boolean;
+    priceCents: number;
+    clientChanged: boolean;
+    servicesChanged: boolean;
+    moved: boolean;
+    /** Subiu o valor num atendimento acertado: "receive" = entrou no caixa (concluído); "unmark" = saiu de Pago */
+    raised: { effect: "receive" | "unmark"; cents: number } | null;
+    /** O que sobrou do pago virou crédito da cliente (a antiga, se trocou); `refunded` = já devolvido */
+    credited: { cents: number; clientId: string; refunded: boolean } | null;
+  }>
+> {
   const [a] = await tx
     .select({
       status: appointments.status,
@@ -731,9 +749,8 @@ export async function editDetails(
       discountCents: appointments.discountCents,
       extraCents: appointments.extraCents,
       paidAt: appointments.paidAt,
+      paymentMethod: appointments.paymentMethod,
       paidCents: paidCentsSql,
-      // id da linha como parâmetro: sem join, o drizzle escreveria "id" solto (e valeria o do extrato)
-      ledgerRows: sql<number>`(select count(*) from client_ledger l where l.appointment_id = ${id})`.mapWith(Number),
       packaged: sql<boolean>`${appointments.clientPackageId} is not null`,
       depositRequestedCents: appointments.depositRequestedCents,
     })
@@ -765,8 +782,7 @@ export async function editDetails(
   const servicesChanged = !sameServices(wantIds, currentIds);
   const idLock = identityLock({
     packaged: a.packaged,
-    ledgerRows: a.ledgerRows,
-    paidAt: a.paidAt,
+    status: a.status,
     changesClient: clientChanged,
     changesServices: servicesChanged,
   });
@@ -782,27 +798,31 @@ export async function editDetails(
   // Serviços novos: o subtotal vem do catálogo de agora e o desconto é refeito sobre ele
   const subtotal = list ? list.reduce((c, x) => c + x.priceCents, 0) : null;
   const next = priceAfterEdit(a, { discount, extraCents }, a.packaged, subtotal);
-  const lock = moneyLock({
-    status: a.status,
-    oldPriceCents: a.priceCents,
-    newPriceCents: next.priceCents,
-    paidAt: a.paidAt,
-    paidCents: a.paidCents,
-  });
-  if (lock) return fail(lock, "price");
-  const endsAt = new Date(a.startsAt.getTime() + input.durationMin * 60_000);
+  // Nada trava (01/12): o que sobrar do que já foi pago vira crédito.
+  // Outra cliente: tudo o que a antiga pagou é dela; a nova começa sem pagamento.
+  const { refundNow = false, createdBy = null } = opts;
+  const moveOut = clientChanged && a.paidCents > 0;
+  const credited = moveOut ? a.paidCents : clientChanged ? 0 : lowerCredit({ paidCents: a.paidCents, newPriceCents: next.priceCents });
+  const effect = clientChanged
+    ? null
+    : raiseEffect({ status: a.status, paidAt: a.paidAt, oldPriceCents: a.priceCents, newPriceCents: next.priceCents });
+  const startsAt = input.startsAt ?? a.startsAt;
+  const moved = startsAt.getTime() !== a.startsAt.getTime();
+  if (moved && a.status === "done") return fail("NOT_ALLOWED", "time");
+  const endsAt = new Date(startsAt.getTime() + input.durationMin * 60_000);
   const endsMoved = endsAt.getTime() !== a.endsAt.getTime();
   const bufferMin = list ? Math.max(...list.map((x) => x.bufferMin)) : a.bufferMin;
-  if (endsMoved || bufferMin !== a.bufferMin) {
+  if (moved || endsMoved || bufferMin !== a.bufferMin) {
     await lockTenant(tx, tenantId);
-    if (await overlapsBlock(tx, a.startsAt, new Date(endsAt.getTime() + bufferMin * 60_000)))
-      return fail("SLOT_TAKEN", "durationMin");
+    if (await overlapsBlock(tx, startsAt, new Date(endsAt.getTime() + bufferMin * 60_000)))
+      return fail("SLOT_TAKEN", moved ? "time" : "durationMin");
   }
   try {
     await tx.transaction(async (sp) => {
       await sp
         .update(appointments)
         .set({
+          startsAt,
           endsAt,
           priceCents: next.priceCents,
           extraCents,
@@ -820,23 +840,73 @@ export async function editDetails(
               }),
           // Outra cliente: ela ainda não recebeu nada. O lembrete sai no horário normal (nada é enviado agora)
           // e o aviso de remarcação pendente da cliente antiga não vale mais.
+          // Mesma cliente, outro horário: como no Remarcar (volta a aguardar confirmação; aviso só se a dona escolheu)
+          ...(moved && !clientChanged ? { ...SCHEDULE_RESET, ...noticeFields(notice, startsAt) } : {}),
           ...(clientChanged
             ? {
                 clientId: input.clientId!,
                 ...(a.status === "done" ? {} : SCHEDULE_RESET),
                 rescheduleNoticeAt: null,
-                notifiedStartsAt: a.startsAt,
+                notifiedStartsAt: startsAt,
               }
             : {}),
           // Sinal pedido nunca é o total: se o total caiu até ele, vira "a pagar"
           ...(a.depositRequestedCents && a.depositRequestedCents >= next.priceCents ? { depositRequestedCents: null } : {}),
+          // Pago e o valor subiu: deixa de estar pago; o que ela pagou continua no extrato e o resto fica a receber
+          ...(effect === "unmark" || moveOut ? { paidAt: null, paymentMethod: null } : {}),
+          // Baixou até o que ela já pagou (só o sinal, por exemplo): agora está pago
+          ...(credited > 0 && !moveOut && !a.paidAt && next.priceCents > 0 ? { paidAt: new Date() } : {}),
         })
         .where(eq(appointments.id, id));
       if (list) await writeServices(sp, tenantId, id, list);
+      if (credited > 0)
+        await sp.insert(clientLedger).values({
+          tenantId,
+          clientId: a.clientId,
+          appointmentId: id,
+          kind: "credit_in",
+          amountCents: credited,
+          reason: moveOut ? "Trocou a cliente do horário" : "Valor do atendimento baixou",
+          createdBy,
+        });
+      // "Devolver agora": sai do crédito na hora, pela mesma forma em que ela pagou
+      if (credited > 0 && refundNow) {
+        const r = await refundCredit(sp, {
+          tenantId,
+          clientId: a.clientId,
+          amountCents: credited,
+          method: a.paymentMethod,
+          createdBy,
+        });
+        if (r !== "ok") throw new Error("refund_failed");
+      }
     });
-    return ok({ endsMoved, priceCents: next.priceCents, clientChanged, servicesChanged });
+    let raised: { effect: "receive" | "unmark"; cents: number } | null = null;
+    if (effect) {
+      const rest = next.priceCents - (await appointmentPaidCents(tx, id));
+      // Concluído = recebido: a diferença entra no caixa como a baixa de concluir (sair de concluído anula junto)
+      if (effect === "receive" && rest > 0)
+        await recordPayment(tx, {
+          tenantId,
+          clientId: clientChanged ? input.clientId! : a.clientId,
+          appointmentId: id,
+          amountCents: rest,
+          method: a.paymentMethod,
+          reason: AUTO_DONE_REASON,
+        });
+      raised = { effect, cents: Math.max(rest, 0) };
+    }
+    return ok({
+      endsMoved,
+      priceCents: next.priceCents,
+      clientChanged,
+      servicesChanged,
+      moved,
+      raised,
+      credited: credited > 0 ? { cents: credited, clientId: a.clientId, refunded: refundNow } : null,
+    });
   } catch (e) {
-    if (pgCode(e) === "23P01") return fail("SLOT_TAKEN", "durationMin");
+    if (pgCode(e) === "23P01") return fail("SLOT_TAKEN", moved ? "time" : "durationMin");
     throw e;
   }
 }

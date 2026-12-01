@@ -5,15 +5,18 @@ import { Drawer } from "vaul";
 import { SHEET_SCROLL, SidePanelClose, sheetClass, useSheetSide } from "@/components/ui/AdaptiveSheet";
 import { notify } from "@/components/feedback/toast";
 import { Icon } from "@/components/ui/Icon";
-import { Switch } from "@/components/ui/Switch";
-import { LetterPicker, type PickerOption } from "@/components/ui/LetterPicker";
-import { formatBRL } from "@/lib/dates";
+import { LetterPicker } from "@/components/ui/LetterPicker";
+import { formatBRL, formatShortDate, toInstant } from "@/lib/dates";
+import { timeOptions } from "@/lib/time-grid";
 import { messageFor, type ErrorCode } from "@/lib/errors";
 import { editAppointmentDetailsAction, loadAppointmentDetails, loadBookingOptions } from "./actions";
-import { DurationStepper } from "./DurationStepper";
-import { endTime } from "./duration";
-import { moneyLock, priceAfterEdit, sameServices } from "./edit-details";
-import type { ServiceOption } from "./options";
+import { formatDuration } from "@/features/services/catalog";
+import { DURATION_MAX, DURATION_MIN, endTime, stepDuration } from "./duration";
+import { lowerCredit, priceAfterEdit, raiseEffect, sameServices } from "./edit-details";
+import { maskMoney } from "@/lib/money";
+import type { ClientOption, ServiceOption } from "./options";
+import { NotifyAsk } from "./NotifyAsk";
+import { showRescheduleNotice } from "./reschedule-notice";
 import { ExtraFields } from "./ExtraFields";
 import { parseDiscount, parseExtraCents, type DiscountKind } from "./pricing";
 import { warnSync } from "./sync-warning";
@@ -21,26 +24,28 @@ import { warnSync } from "./sync-warning";
 type Details = Extract<Awaited<ReturnType<typeof loadAppointmentDetails>>, { ok: true }>["data"];
 
 /** 5000 → "50,00" (o formato que os campos de valor aceitam). */
-const centsRaw = (c: number) => `${Math.floor(c / 100)},${String(c % 100).padStart(2, "0")}`;
 const field = "w-full rounded-2xl border border-line bg-surface px-4 text-base font-semibold";
-const section = "grid gap-2 rounded-2xl border border-line bg-surface p-3";
-const heading = "text-xs font-bold uppercase tracking-wide text-muted";
+/** O horário ainda vai acontecer (só então há o que avisar à cliente). */
+const isFuture = (date: string, time: string) => toInstant(date, time).getTime() > Date.now();
 
 /**
- * Folha "Editar" do card (30/11): duração, desconto, valor adicional e observação, sem sair da agenda.
- * Não mexe no início nem no status e não manda mensagem para a cliente (isso é do Remarcar).
- * Valores travam quando já entraram no caixa (concluído, pago) e o desconto trava com pacote.
+ * Folha "Editar" do card (30/11): cliente, serviços, dia e horário (01/12), duração, desconto, valor adicional e
+ * observação, sem sair da agenda. Ao salvar uma mudança que a cliente vê, pergunta se avisa (nada marcado).
+ * Lista agrupada (prancha 01/12). Nada trava por pagamento: baixar abaixo do pago (ou trocar a cliente) vira
+ * crédito da cliente, com "Deixar como crédito"/"Devolver agora". Pacote trava cliente, serviço e desconto.
  */
 export function EditDetailsSheet({
   id,
   clientName,
+  date,
   start,
   nested,
   triggerClassName,
 }: {
   id: string;
   clientName: string;
-  /** Início (HH:MM), para mostrar o novo término. */
+  /** Dia (AAAA-MM-DD) e início (HH:MM) atuais, para começar preenchido e mostrar o término. */
+  date: string;
   start: string;
   nested: boolean;
   triggerClassName: string;
@@ -58,21 +63,29 @@ export function EditDetailsSheet({
   const [extraRaw, setExtraRaw] = useState("");
   const [notes, setNotes] = useState("");
   const [clientId, setClientId] = useState("");
-  /** Mandar à cliente o resumo atualizado no WhatsApp: sempre desligado ao abrir, a dona liga se precisar */
-  const [notifyClient, setNotifyClient] = useState(false);
+  const [day, setDay] = useState(date);
+  const [time, setTime] = useState(start);
+  /** Mudou algo que a cliente vê: antes de salvar, pergunta se avisa no WhatsApp (nada marcado) */
+  const [askNotify, setAskNotify] = useState(false);
   /** Serviços escolhidos; `key` mantém cada seletor no lugar ao tirar um do meio. */
   const [rows, setRows] = useState<{ key: number; id: string }[]>([]);
-  const [opts, setOpts] = useState<{ clients: PickerOption[]; services: ServiceOption[] } | null>(null);
+  const [opts, setOpts] = useState<{ clients: ClientOption[]; services: ServiceOption[] } | null>(null);
   const [error, setError] = useState<ErrorCode | null>(null);
+  /** Linha de Desconto ou Valor adicional aberta (uma por vez, como lista do iOS) */
+  const [openRow, setOpenRow] = useState<"discount" | "extra" | null>(null);
+  /** Baixou o valor de um pago: "Devolver agora" em vez de deixar como crédito */
+  const [refundNow, setRefundNow] = useState(false);
   const [pending, startTransition] = useTransition();
 
   function fill(d: Details) {
     setData(d);
     setDuration(d.durationMin);
     setKind(d.discount?.kind ?? "");
-    setDiscountRaw(d.discount ? (d.discount.kind === "pct" ? String(d.discount.value) : centsRaw(d.discount.value)) : "");
+    setDiscountRaw(
+      d.discount ? (d.discount.kind === "pct" ? String(d.discount.value) : maskMoney(String(d.discount.value))) : "",
+    );
     setExtraLabel(d.extraLabel ?? "");
-    setExtraRaw(d.extraCents ? centsRaw(d.extraCents) : "");
+    setExtraRaw(d.extraCents ? maskMoney(String(d.extraCents)) : "");
     setNotes(d.notes ?? "");
     setClientId(d.clientId);
     setRows(d.currentServices.map((x, i) => ({ key: i, id: x.id })));
@@ -98,25 +111,37 @@ export function EditDetailsSheet({
     setOpen(next);
     setError(null);
     // Sempre do banco: o valor pode ter mudado por outra folha (pagamento, remarcar)
+    setAskNotify(false);
+    setOpenRow(null);
+    setRefundNow(false);
     if (next) {
       setData(null);
-      setNotifyClient(false);
+      setDay(date);
+      setTime(start);
       load();
     }
   }
 
   // Seletores: cliente e serviços do cadastro (+ o que já está no agendamento, mesmo pausado ou excluído da lista)
-  const clientOptions = opts && data && !opts.clients.some((c) => c.id === data.clientId)
-    ? [...opts.clients, { id: data.clientId, label: data.clientName }]
-    : (opts?.clients ?? []);
-  const serviceOptions: ServiceOption[] = opts && data
-    ? [
-        ...opts.services,
-        ...data.currentServices
-          .filter((x) => !opts.services.some((o) => o.id === x.id))
-          .map((x) => ({ id: x.id, label: x.name, hint: formatBRL(x.priceCents), priceCents: x.priceCents, durationMin: x.durationMin })),
-      ]
-    : [];
+  const clientOptions =
+    opts && data && !opts.clients.some((c) => c.id === data.clientId)
+      ? [...opts.clients, { id: data.clientId, label: data.clientName }]
+      : (opts?.clients ?? []);
+  const serviceOptions: ServiceOption[] =
+    opts && data
+      ? [
+          ...opts.services,
+          ...data.currentServices
+            .filter((x) => !opts.services.some((o) => o.id === x.id))
+            .map((x) => ({
+              id: x.id,
+              label: x.name,
+              hint: formatBRL(x.priceCents),
+              priceCents: x.priceCents,
+              durationMin: x.durationMin,
+            })),
+        ]
+      : [];
   const chosenIds = [...new Set(rows.map((r) => r.id).filter(Boolean))];
   const currentIds = data ? data.currentServices.map((x) => x.id) : [];
   const servicesChanged = !!data && chosenIds.length > 0 && !sameServices(chosenIds, currentIds);
@@ -145,24 +170,36 @@ export function EditDetailsSheet({
         newSubtotal,
       )
     : null;
-  const lock =
+  // Baixou abaixo do que ela pagou (ou trocou a cliente de um pago): a sobra vira crédito, nada trava (01/12)
+  const creditCents =
+    data && next ? (clientChanged ? data.paidCents : lowerCredit({ paidCents: data.paidCents, newPriceCents: next.priceCents })) : 0;
+  const effect =
     data && next
-      ? moneyLock({
+      ? raiseEffect({
           status: data.status,
+          paidAt: data.paid ? new Date(0) : null,
           oldPriceCents: data.priceCents,
           newPriceCents: next.priceCents,
-          paidAt: data.paid ? new Date(0) : null,
-          paidCents: data.paidCents,
         })
       : null;
-  // Concluído ou pago: os campos de valor nem abrem (o aviso explica o porquê)
-  const moneyFrozen = !!data && (data.status === "done" || data.paid);
+  const diffCents = data && next && !clientChanged ? Math.max(next.priceCents - Math.max(data.paidCents, data.priceCents), 0) : 0;
   const subtotalNow = newSubtotal ?? data?.subtotalCents ?? 0;
   const changedTotal = !!data && !!next && next.priceCents !== data.priceCents;
+  const moved = day !== date || time !== start;
+  const chosenClient = clientOptions.find((c) => c.id === clientId) as ClientOption | undefined;
+  const who = (chosenClient?.label ?? clientName).trim().split(/\s+/)[0] || "a cliente";
+  // Pergunta só quando há o que avisar: mudou o que a cliente vê, ela tem WhatsApp e o horário ainda vai acontecer
+  const visibleChange =
+    !!data && (moved || clientChanged || servicesChanged || changedTotal || duration !== data.durationMin);
+  const canTell = visibleChange && !chosenClient?.noPhone && isFuture(day, time);
+  const sendsReschedule = moved && !clientChanged;
+  /** Dona do crédito: a cliente antiga, se trocou */
+  const creditOwner = clientChanged && data ? data.clientName.trim().split(/\s+/)[0] || "a cliente" : who;
 
-  function submit() {
+  function submit(notifyClient = false) {
     if (!data) return;
     setError(null);
+    setAskNotify(false);
     startTransition(async () => {
       const res = await editAppointmentDetailsAction({
         id,
@@ -174,22 +211,70 @@ export function EditDetailsSheet({
         notes,
         ...(clientChanged ? { clientId } : {}),
         ...(servicesChanged ? { serviceIds: chosenIds } : {}),
-        notify: notifyClient,
+        ...(moved ? { date: day, time } : {}),
+        notify: notifyClient && canTell,
+        refundNow: creditCents > 0 && refundNow,
       }).catch(() => null);
       if (!res?.ok) {
         setError(res && !res.ok ? res.code : "NETWORK");
         return;
       }
       if (res.data.sync) warnSync(res.data.sync);
-      const who = (clientOptions.find((c) => c.id === clientId)?.label ?? clientName).trim().split(/\s+/)[0] || "a cliente";
-      if (!notifyClient) notify.success("Agendamento atualizado", `${who} não recebe mensagem por isso.`);
-      else if (res.data.message === "sent") notify.success("Agendamento atualizado", `${who} recebeu o resumo no WhatsApp.`);
+      // Subiu o valor de um atendimento acertado: diz para onde foi a diferença no mesmo aviso
+      const raised = res.data.raised;
+      const money =
+        raised && raised.cents > 0
+          ? raised.effect === "receive"
+            ? `+ ${formatBRL(raised.cents)} entrou no caixa.`
+            : `Saiu de Pago: falta receber ${formatBRL(raised.cents)}.`
+          : "";
+      // Baixou o valor de um pago (ou trocou a cliente): a sobra virou crédito ou já foi devolvida
+      const credited = res.data.credited;
+      const credit = credited
+        ? credited.refunded
+          ? `${formatBRL(credited.cents)} devolvidos a ${creditOwner}.`
+          : `${formatBRL(credited.cents)} viraram crédito de ${creditOwner}.`
+        : "";
+      const lead = [money, credit].filter(Boolean).join(" ");
+      const plus = (text: string) => (lead ? `${lead} ${text}` : text);
+      if (res.data.notice) {
+        notify.success("Agendamento atualizado", lead || undefined);
+        showRescheduleNotice(res.data.notice, who);
+      } else if (!notifyClient || !canTell) notify.success("Agendamento atualizado", plus(`${who} não recebe mensagem por isso.`));
+      else if (res.data.message === "sent")
+        notify.success("Agendamento atualizado", plus(`${who} recebeu o resumo no WhatsApp.`));
       else if (res.data.message === "failed")
-        notify.warning("Atualizado, mas a mensagem não saiu", `Avise ${who} pelo WhatsApp. Confira a conexão em Ajustes.`);
-      else notify.success("Agendamento atualizado", `Mensagem não enviada: ${who} não pode receber agora (sem WhatsApp, SAIR ou horário que já passou).`);
+        notify.warning(
+          "Atualizado, mas a mensagem não saiu",
+          plus(`Avise ${who} pelo WhatsApp. Confira a conexão em Ajustes.`),
+        );
+      else
+        notify.success(
+          "Agendamento atualizado",
+          plus(`Mensagem não enviada: ${who} não pode receber agora (sem WhatsApp, SAIR ou horário que já passou).`),
+        );
       setOpen(false);
     });
   }
+
+  const discountSummary =
+    data?.packaged
+      ? "Pelo pacote"
+      : badDiscount
+        ? "Confira o valor"
+        : next?.discountCents
+          ? `${kind === "pct" ? `${discountRaw}% · ` : ""}− ${formatBRL(next.discountCents)}`
+          : "Sem desconto";
+  const extraSummary = extraCents > 0 ? `${extraLabel.trim() ? `${extraLabel.trim()} · ` : ""}+ ${formatBRL(extraCents)}` : "Nenhum";
+  const payment = !data
+    ? null
+    : clientChanged && data.paidCents > 0
+      ? { tone: "muted", text: `A receber da nova cliente` }
+      : data.paid
+        ? { tone: "ok", text: `Pago · ${formatBRL(Math.min(data.paidCents, next?.priceCents ?? data.paidCents))}` }
+        : data.paidCents > 0
+          ? { tone: "fg", text: `Sinal ${formatBRL(data.paidCents)}` }
+          : { tone: "muted", text: data.status === "done" ? "Recebido ao concluir" : "A receber" };
 
   return (
     <Root direction={side} open={open} onOpenChange={onOpenChange} repositionInputs={false}>
@@ -202,54 +287,57 @@ export function EditDetailsSheet({
         <Drawer.Content
           className={sheetClass(
             side,
-            "fixed inset-x-0 bottom-0 mx-auto max-h-[min(86dvh,calc(100dvh-env(safe-area-inset-top)-28px))] max-w-[520px] rounded-t-3xl pt-4 outline-none",
+            "fixed inset-x-0 bottom-0 mx-auto h-[min(92dvh,calc(100dvh-env(safe-area-inset-top)-28px))] max-w-[520px] rounded-t-3xl pt-4 outline-none",
             "sheet z-50 flex flex-col",
           )}
         >
           <SidePanelClose />
-          <div className={SHEET_SCROLL}>
-            <Drawer.Title className="pb-1 text-xl font-bold">Editar {first}</Drawer.Title>
-            <Drawer.Description className="pb-4 text-sm font-semibold text-muted">
-              Cliente, serviços, duração, valores e observação. A cliente só recebe mensagem se você ligar o aviso abaixo; para mudar dia ou horário, use Remarcar.
+          <header className="px-5 pb-3 md:px-0">
+            <Drawer.Title className="text-xl font-bold">Editar {first}</Drawer.Title>
+            <Drawer.Description className="text-[15px] font-semibold text-muted">
+              {data
+                ? `${data.currentServices.map((x) => x.name).join(" + ")} · ${formatShortDate(date)} · ${start}–${endTime(start, data.durationMin)}`
+                : "Carregando o agendamento…"}
             </Drawer.Description>
+          </header>
 
-            {loadError ? (
+          {loadError ? (
+            <div className={SHEET_SCROLL}>
               <div role="alert" className="grid gap-3 rounded-2xl bg-fail-bg p-4 text-sm font-semibold text-fail">
                 {messageFor(loadError)}
                 <button type="button" onClick={load} className="btn-glass min-h-11 rounded-full px-4 font-bold text-fg">
                   Tentar de novo
                 </button>
               </div>
-            ) : !data || !next ? (
-              <div className="grid gap-3" aria-busy="true" aria-label="Carregando o agendamento">
-                <div className="skel h-24 rounded-2xl" />
+            </div>
+          ) : !data || !next ? (
+            <div className={SHEET_SCROLL}>
+              <div className="grid gap-4" aria-busy="true" aria-label="Carregando o agendamento">
                 <div className="skel h-28 rounded-2xl" />
                 <div className="skel h-28 rounded-2xl" />
+                <div className="skel h-40 rounded-2xl" />
               </div>
-            ) : (
-              <form
-                onSubmit={(e) => {
-                  e.preventDefault();
-                  submit();
-                }}
-                className="grid gap-3"
-              >
-                <div className={section}>
-                  {data.clientLocked ? <span className={heading}>Cliente</span> : null}
+            </div>
+          ) : (
+            <form
+              onSubmit={(e) => {
+                e.preventDefault();
+                if (canTell) return setAskNotify(true);
+                submit();
+              }}
+              className="flex min-h-0 flex-1 flex-col"
+            >
+              <div className={`${SHEET_SCROLL} grid content-start gap-5 !pb-4`}>
+                <Group title="Quem e o quê">
                   {data.clientLocked ? (
-                    <p className="flex items-start gap-2 text-sm font-semibold">
-                      <Icon name="lock" size={18} />
-                      <span>
-                        <b>{data.clientName}</b>
-                        <span className="block text-muted">
-                          {data.packaged
-                            ? "Agendado pelo pacote: a cliente fica como está."
-                            : "Já tem pagamento registrado. Desfaça o pagamento antes de trocar a cliente."}
-                        </span>
-                      </span>
-                    </p>
+                    <Locked
+                      label="Cliente"
+                      value={data.clientName}
+                      why={data.packaged ? "Agendado pelo pacote: a cliente fica." : "Atendimento concluído: a cliente fica."}
+                    />
                   ) : (
                     <LetterPicker
+                      row
                       name={`edit-cliente-${id}`}
                       label="Cliente"
                       placeholder="Escolher cliente"
@@ -258,32 +346,21 @@ export function EditDetailsSheet({
                       onChange={setClientId}
                     />
                   )}
-                  {clientChanged ? (
-                    <p className="text-xs font-semibold text-muted">
-                      O agendamento volta a aguardar confirmação e o lembrete da nova cliente sai no horário normal.
-                      Para avisar agora, ligue o aviso no fim da folha.
-                    </p>
-                  ) : null}
-                </div>
-
-                <div className={section}>
-                  {data.servicesLocked ? <span className={heading}>Serviços</span> : null}
                   {data.servicesLocked ? (
-                    <p className="flex items-start gap-2 text-sm font-semibold">
-                      <Icon name="lock" size={18} />
-                      <span>
-                        <b>{data.currentServices.map((x) => x.name).join(" + ")}</b>
-                        <span className="block text-muted">Agendado pelo pacote: o serviço fica como está.</span>
-                      </span>
-                    </p>
+                    <Locked
+                      label="Serviços"
+                      value={data.currentServices.map((x) => x.name).join(" + ")}
+                      why="Agendado pelo pacote: o serviço fica."
+                    />
                   ) : (
                     <>
                       {rows.map((r, i) => (
                         <LetterPicker
+                          row
                           key={r.key}
                           name={`edit-servico-${id}-${r.key}`}
                           label={rows.length > 1 ? `Serviço ${i + 1}` : "Serviço"}
-                          placeholder="Escolher serviço"
+                          placeholder="Escolher"
                           options={serviceOptions}
                           defaultId={r.id}
                           onChange={(sid) => setServiceRows(rows.map((x) => (x.key === r.key ? { ...x, id: sid } : x)))}
@@ -291,10 +368,11 @@ export function EditDetailsSheet({
                             rows.length > 1 ? (
                               <button
                                 type="button"
+                                aria-label={`Tirar serviço ${i + 1}`}
                                 onClick={() => setServiceRows(rows.filter((x) => x.key !== r.key))}
-                                className="min-h-11 px-2 text-sm font-bold text-primary-text"
+                                className="mr-2 grid size-11 shrink-0 place-items-center rounded-full text-xl font-bold text-fail"
                               >
-                                Tirar
+                                −
                               </button>
                             ) : undefined
                           }
@@ -303,108 +381,158 @@ export function EditDetailsSheet({
                       {rows.length < 5 ? (
                         <button
                           type="button"
-                          onClick={() => setServiceRows([...rows, { key: Math.max(-1, ...rows.map((r) => r.key)) + 1, id: "" }])}
-                          className="btn-glass min-h-11 justify-self-start rounded-full px-4 text-sm font-bold"
+                          onClick={() =>
+                            setServiceRows([...rows, { key: Math.max(-1, ...rows.map((r) => r.key)) + 1, id: "" }])
+                          }
+                          className="flex min-h-14 w-full items-center px-4 text-left text-base font-bold text-primary-text"
                         >
-                          <span aria-hidden="true">+ </span>Adicionar serviço
+                          + Adicionar serviço
                         </button>
-                      ) : null}
-                      {servicesChanged ? (
-                        <p className="text-xs font-semibold text-muted">
-                          Vale o preço de hoje do cadastro. O desconto é refeito sobre os serviços novos.
-                        </p>
                       ) : null}
                     </>
                   )}
-                </div>
-
-                <div className={section}>
-                  <DurationStepper
-                    minutes={duration}
-    changed={catalogMin != null && duration !== catalogMin}
-                    onChange={(m) => setDuration(m ?? catalogMin ?? data.durationMin)}
-                  />
-                  <p className="text-sm font-semibold text-muted">
-                    {start} às <b className="text-fg">{endTime(start, duration)}</b>
-                    {duration !== data.durationMin ? " · só o término muda" : ""}
+                </Group>
+                {clientChanged || servicesChanged ? (
+                  <p className="-mt-3 px-2 text-sm font-semibold text-muted">
+                    {clientChanged
+                      ? "Volta a aguardar confirmação; o lembrete da nova cliente sai no horário normal."
+                      : "Vale o preço de hoje do cadastro; o desconto é refeito sobre os serviços novos."}
                   </p>
-                </div>
+                ) : null}
 
-                {moneyFrozen ? (
-                  <p className="flex items-start gap-2 rounded-2xl bg-soft px-4 py-3 text-sm font-semibold">
-                    <Icon name="lock" size={18} />
-                    <span>
-                      {data.status === "done"
-                        ? "Concluído: o valor já entrou no caixa e fica como está."
-                        : "Marcado como pago: para mudar o valor, desmarque o pagamento no selo verde antes."}
+                <Group title="Quando">
+                  {data.status !== "done" ? (
+                    <div className="flex min-h-14 items-center gap-3 px-4">
+                      <span className="w-24 shrink-0 text-base font-semibold text-muted">Dia</span>
+                      <input
+                        type="date"
+                        required
+                        value={day}
+                        onChange={(e) => e.target.value && setDay(e.target.value)}
+                        aria-label="Dia"
+                        aria-invalid={error === "SLOT_TAKEN" || undefined}
+                        className="min-w-0 flex-1 bg-transparent text-base font-bold"
+                      />
+                      <select
+                        required
+                        value={time}
+                        onChange={(e) => setTime(e.target.value)}
+                        aria-label="Horário"
+                        aria-invalid={error === "SLOT_TAKEN" || undefined}
+                        className="h-11 shrink-0 rounded-xl bg-soft px-2 text-base font-bold text-primary-text"
+                      >
+                        {timeOptions({ include: start }).map((t) => (
+                          <option key={t}>{t}</option>
+                        ))}
+                      </select>
+                    </div>
+                  ) : null}
+                  <div className="flex min-h-14 items-center gap-3 px-4" role="group" aria-label="Duração">
+                    <span className="w-24 shrink-0 text-base font-semibold text-muted">Duração</span>
+                    <span className="min-w-0 flex-1 text-base font-bold tabular-nums">
+                      {formatDuration(duration)}
+                      <span className="text-sm font-semibold text-muted"> · até {endTime(time, duration)}</span>
                     </span>
-                  </p>
-                ) : (
-                  <>
-                    <fieldset className={section}>
-                      <legend className={`${heading} float-left w-full pb-1`}>Desconto</legend>
-                      {data.packaged ? (
-                        <p className="text-sm font-semibold text-muted">
-                          Agendado pelo pacote: o desconto não muda aqui.
-                        </p>
-                      ) : (
-                        <>
-                          <div className="grid grid-cols-3 gap-1 rounded-2xl bg-soft p-1" role="group" aria-label="Tipo de desconto">
-                            {(
-                              [
-                                ["", "Sem"],
-                                ["pct", "Em %"],
-                                ["brl", "Em R$"],
-                              ] as const
-                            ).map(([k, label]) => (
-                              <button
-                                key={label}
-                                type="button"
-                                aria-pressed={kind === k}
-                                onClick={() => {
-                                  setKind(k);
-                                  setDiscountRaw("");
-                                }}
-                                className="min-h-11 rounded-xl text-sm font-bold text-primary-text aria-pressed:bg-surface aria-pressed:text-fg aria-pressed:shadow-sm"
-                              >
-                                {label}
-                              </button>
-                            ))}
-                          </div>
-                          {kind ? (
-                            <>
-                              <input
-                                inputMode={kind === "pct" ? "numeric" : "decimal"}
-                                autoComplete="off"
-                                value={discountRaw}
-                                onChange={(e) => setDiscountRaw(e.target.value)}
-                                placeholder={kind === "pct" ? "10" : "15,00"}
-                                aria-label={kind === "pct" ? "Desconto em porcentagem" : "Desconto em reais"}
-                                aria-invalid={badDiscount || undefined}
-                                className={`${field} min-h-13 text-center text-xl font-bold tabular-nums`}
-                              />
-                              {badDiscount ? (
-                                <p role="alert" className="text-sm font-semibold text-fail">
-                                  {kind === "pct" ? "Use um número de 1 a 100." : "Use um valor em reais, como 15 ou 15,50."}
-                                </p>
-                              ) : next.discountCents ? (
-                                <p className="text-sm font-semibold text-muted">
-                                  Serviços {formatBRL(subtotalNow)} − {formatBRL(next.discountCents)}
-                                </p>
-                              ) : null}
-                            </>
-                          ) : null}
-                          {data.promotion ? (
-                            <p className="text-xs font-semibold text-muted">
-                              Veio de uma promoção. Mudar o desconto tira a promoção e devolve a vaga dela.
-                            </p>
-                          ) : null}
-                        </>
-                      )}
-                    </fieldset>
+                    <button
+                      type="button"
+                      aria-label="Diminuir 15 minutos"
+                      disabled={duration <= DURATION_MIN}
+                      onClick={() => setDuration(stepDuration(duration, -1))}
+                      className="grid size-11 place-items-center rounded-full bg-soft text-xl font-bold text-primary-text disabled:opacity-40"
+                    >
+                      −
+                    </button>
+                    <button
+                      type="button"
+                      aria-label="Aumentar 15 minutos"
+                      disabled={duration >= DURATION_MAX}
+                      onClick={() => setDuration(stepDuration(duration, 1))}
+                      className="grid size-11 place-items-center rounded-full bg-soft text-xl font-bold text-primary-text disabled:opacity-40"
+                    >
+                      +
+                    </button>
+                  </div>
+                  {catalogMin != null && duration !== catalogMin ? (
+                    <button
+                      type="button"
+                      onClick={() => setDuration(catalogMin)}
+                      className="flex min-h-12 w-full items-center px-4 text-left text-sm font-bold text-primary-text"
+                    >
+                      Voltar à duração do cadastro ({formatDuration(catalogMin)})
+                    </button>
+                  ) : null}
+                </Group>
 
-                    <div className={section}>
-                      <span className={heading}>Valor adicional</span>
+                <Group title="Valores">
+                  <RowButton
+                    label="Desconto"
+                    value={discountSummary}
+                    empty={!next.discountCents && !badDiscount}
+                    open={openRow === "discount"}
+                    disabled={data.packaged}
+                    onClick={() => setOpenRow(openRow === "discount" ? null : "discount")}
+                  />
+                  {openRow === "discount" && !data.packaged ? (
+                    <div className="grid gap-2 px-4 pb-4">
+                      <div className="grid grid-cols-3 gap-1 rounded-2xl bg-soft p-1" role="group" aria-label="Tipo de desconto">
+                        {(
+                          [
+                            ["", "Sem"],
+                            ["pct", "Em %"],
+                            ["brl", "Em R$"],
+                          ] as const
+                        ).map(([k, label]) => (
+                          <button
+                            key={label}
+                            type="button"
+                            aria-pressed={kind === k}
+                            onClick={() => {
+                              setKind(k);
+                              setDiscountRaw("");
+                            }}
+                            className="min-h-11 rounded-xl text-sm font-bold text-primary-text aria-pressed:bg-surface aria-pressed:text-fg aria-pressed:shadow-sm"
+                          >
+                            {label}
+                          </button>
+                        ))}
+                      </div>
+                      {kind ? (
+                        <input
+                          inputMode="numeric"
+                          autoComplete="off"
+                          value={discountRaw}
+                          onChange={(e) => setDiscountRaw(kind === "brl" ? maskMoney(e.target.value) : e.target.value)}
+                          placeholder={kind === "pct" ? "10" : "15,00"}
+                          aria-label={kind === "pct" ? "Desconto em porcentagem" : "Desconto em reais"}
+                          aria-invalid={badDiscount || undefined}
+                          className={`${field} min-h-13 text-center text-xl font-bold tabular-nums`}
+                        />
+                      ) : null}
+                      {badDiscount ? (
+                        <p role="alert" className="text-sm font-semibold text-fail">
+                          {kind === "pct" ? "Use um número de 1 a 100." : "Use um valor em reais, como 15,50."}
+                        </p>
+                      ) : next.discountCents ? (
+                        <p className="text-sm font-semibold text-muted">
+                          Serviços {formatBRL(subtotalNow)} − {formatBRL(next.discountCents)}
+                        </p>
+                      ) : null}
+                      {data.promotion ? (
+                        <p className="text-sm font-semibold text-muted">
+                          Veio de uma promoção. Mudar o desconto tira a promoção e devolve a vaga dela.
+                        </p>
+                      ) : null}
+                    </div>
+                  ) : null}
+                  <RowButton
+                    label="Adicional"
+                    value={extraSummary}
+                    empty={extraCents === 0}
+                    open={openRow === "extra"}
+                    onClick={() => setOpenRow(openRow === "extra" ? null : "extra")}
+                  />
+                  {openRow === "extra" ? (
+                    <div className="grid gap-2 px-4 pb-4">
                       <ExtraFields label={extraLabel} raw={extraRaw} onLabel={setExtraLabel} onRaw={setExtraRaw} />
                       {extraRaw ? (
                         <button
@@ -419,60 +547,195 @@ export function EditDetailsSheet({
                         </button>
                       ) : null}
                     </div>
-                  </>
-                )}
+                  ) : null}
+                  {payment ? (
+                    <div className="flex min-h-14 items-center gap-3 px-4">
+                      <span className="w-24 shrink-0 text-base font-semibold text-muted">Pagamento</span>
+                      <span
+                        className={`flex-1 text-base font-bold ${
+                          payment.tone === "ok" ? "text-ok" : payment.tone === "muted" ? "text-muted" : ""
+                        }`}
+                      >
+                        {payment.text}
+                      </span>
+                    </div>
+                  ) : null}
+                </Group>
 
-                <label className={`${section} text-sm font-bold`}>
-                  <span className={heading}>Observação</span>
+                {creditCents > 0 ? (
+                  <section
+                    aria-label="Crédito da cliente"
+                    className="grid gap-3 rounded-[20px] border border-ok/25 bg-ok-bg p-4 text-ok"
+                  >
+                    <p className="grid gap-1">
+                      <b className="text-lg">
+                        {formatBRL(creditCents)} {refundNow ? `voltam para ${creditOwner}` : `viram crédito de ${creditOwner}`}
+                      </b>
+                      <span className="text-sm font-semibold text-fg">
+                        {clientChanged
+                          ? `É o que ${creditOwner} já pagou por este horário. A nova cliente começa sem pagamento.`
+                          : `Ela pagou ${formatBRL(data.paidCents)} e o atendimento ficou ${formatBRL(next.priceCents)}.`}{" "}
+                        {refundNow
+                          ? "Fica no histórico dela como devolvido."
+                          : "Fica na ficha dela para usar no próximo agendamento ou devolver depois."}
+                      </span>
+                    </p>
+                    <div className="grid grid-cols-2 gap-1 rounded-2xl bg-surface/70 p-1" role="group" aria-label="O que fazer com a diferença">
+                      {(
+                        [
+                          [false, "Deixar como crédito"],
+                          [true, "Devolver agora"],
+                        ] as const
+                      ).map(([v, label]) => (
+                        <button
+                          key={label}
+                          type="button"
+                          aria-pressed={refundNow === v}
+                          onClick={() => setRefundNow(v)}
+                          className="min-h-11 rounded-xl text-sm font-bold text-fg aria-pressed:bg-surface aria-pressed:text-ok aria-pressed:shadow-sm"
+                        >
+                          {label}
+                        </button>
+                      ))}
+                    </div>
+                  </section>
+                ) : null}
+                {effect && diffCents > 0 ? (
+                  <p className="-mt-2 px-2 text-sm font-semibold text-muted">
+                    {effect === "receive"
+                      ? `Concluído: + ${formatBRL(diffCents)} entram no caixa como recebido.`
+                      : `Sai de Pago: ${formatBRL(diffCents)} ficam a receber.`}
+                  </p>
+                ) : null}
+
+                <Group title="Observação">
                   <textarea
                     value={notes}
                     onChange={(e) => setNotes(e.target.value.slice(0, 300))}
                     maxLength={300}
                     rows={2}
-                    placeholder="Ex.: desconto de aniversário"
-                    className={`${field} min-h-13 resize-none py-3`}
+                    aria-label="Observação"
+                    placeholder="Ex.: trouxe o próprio produto"
+                    className="min-h-14 w-full resize-none bg-transparent px-4 py-4 text-base font-semibold"
                   />
-                </label>
+                </Group>
 
-                <div className="flex items-end justify-between gap-3 rounded-2xl border border-line bg-surface px-4 py-3" aria-live="polite">
-                  <span className="grid text-sm font-semibold text-muted">
-                    Total
-                    {changedTotal ? <s className="text-xs">{formatBRL(data.priceCents)}</s> : null}
-                    {data.paidCents > 0 ? <span className="text-xs">Já recebido {formatBRL(data.paidCents)}</span> : null}
-                  </span>
-                  <b className="text-2xl tabular-nums text-primary-text">{formatBRL(next.priceCents)}</b>
-                </div>
-
-                <div className="flex min-h-11 items-center justify-between gap-3 rounded-2xl border border-line bg-surface px-4 py-2">
-                  <span className="grid text-sm font-bold">
-                    Avisar {(clientOptions.find((c) => c.id === clientId)?.label ?? clientName).trim().split(/\s+/)[0]} no WhatsApp
-                    <span className="text-xs font-semibold text-muted">
-                      Manda o resumo do agendamento com o que mudou (serviço, dia, horário e valor, como em Ajustes &gt;
-                      Mensagens). Desligado por padrão.
-                    </span>
-                  </span>
-                  <Switch checked={notifyClient} onChange={setNotifyClient} label="Avisar a cliente no WhatsApp" />
-                </div>
-
-                {error || lock ? (
+                {error ? (
                   <p role="alert" className="rounded-2xl bg-fail-bg px-4 py-3 text-sm font-semibold text-fail">
-                    {messageFor(error ?? lock ?? undefined)}
+                    {messageFor(error)}
                   </p>
                 ) : null}
+              </div>
 
-                <button
-                  type="submit"
-                  disabled={pending || badDiscount || !!lock || (!!kind && !discountRaw) || rows.some((r) => !r.id)}
-                  className="btn-tint mt-1 flex min-h-13 items-center justify-center gap-2 rounded-full px-5 font-bold disabled:opacity-60"
-                >
-                  {pending ? <span className="spin" aria-hidden="true" /> : null}
-                  {pending ? "Salvando…" : "Salvar"}
-                </button>
-              </form>
-            )}
-          </div>
+              <footer className="border-t border-line bg-surface/90 px-5 pt-3 pb-[max(env(safe-area-inset-bottom),16px)] backdrop-blur md:px-0 md:pb-0">
+                {askNotify && canTell ? (
+                  <NotifyAsk
+                    title={sendsReschedule ? `Avisar ${who} do novo horário?` : `Avisar ${who} do que mudou?`}
+                    text={
+                      sendsReschedule
+                        ? "Ela recebe a mensagem no WhatsApp e confirma o horário novo."
+                        : "Ela recebe no WhatsApp o resumo do agendamento atualizado."
+                    }
+                    yesLabel="Salvar e avisar"
+                    noLabel="Salvar sem avisar"
+                    busy={pending}
+                    onYes={() => submit(true)}
+                    onNo={() => submit(false)}
+                    onBack={() => setAskNotify(false)}
+                  />
+                ) : (
+                  <div className="flex items-center gap-4">
+                    <div className="grid min-w-0 flex-1" aria-live="polite">
+                      <span className="text-sm font-semibold text-muted">
+                        Total
+                        {changedTotal ? <s className="ml-2">{formatBRL(data.priceCents)}</s> : null}
+                      </span>
+                      <b className="text-[28px] leading-tight tabular-nums text-primary-text">{formatBRL(next.priceCents)}</b>
+                    </div>
+                    <button
+                      type="submit"
+                      disabled={pending || badDiscount || (!!kind && !discountRaw) || rows.some((r) => !r.id)}
+                      className="btn-tint flex min-h-13 shrink-0 items-center justify-center gap-2 rounded-full px-8 text-[17px] font-bold disabled:opacity-60"
+                    >
+                      {pending ? <span className="spin" aria-hidden="true" /> : null}
+                      {pending ? "Salvando…" : "Salvar"}
+                    </button>
+                  </div>
+                )}
+              </footer>
+            </form>
+          )}
         </Drawer.Content>
       </Drawer.Portal>
     </Root>
+  );
+}
+
+/** Seção de lista agrupada (iOS): título pequeno em caixa alta e um cartão com linhas separadas. */
+function Group({ title, children }: { title: string; children: React.ReactNode }) {
+  return (
+    <section className="grid gap-1.5">
+      <h3 className="px-2 text-xs font-bold uppercase tracking-wide text-muted">{title}</h3>
+      <div className="divide-y divide-line/70 overflow-hidden rounded-[18px] border border-line bg-surface">{children}</div>
+    </section>
+  );
+}
+
+/** Linha que abre/fecha o ajuste logo abaixo (Desconto, Adicional). */
+function RowButton({
+  label,
+  value,
+  empty,
+  open,
+  disabled,
+  onClick,
+}: {
+  label: string;
+  value: string;
+  empty: boolean;
+  open: boolean;
+  disabled?: boolean;
+  onClick: () => void;
+}) {
+  return (
+    <button
+      type="button"
+      aria-expanded={disabled ? undefined : open}
+      disabled={disabled}
+      onClick={onClick}
+      className="flex min-h-14 w-full items-center gap-3 px-4 text-left text-base disabled:cursor-default"
+    >
+      <span className="w-24 shrink-0 font-semibold text-muted">{label}</span>
+      <span className={`min-w-0 flex-1 truncate ${empty ? "font-semibold text-muted" : "font-bold"}`}>{value}</span>
+      {disabled ? (
+        <Icon name="lock" size={18} />
+      ) : (
+        <svg
+          viewBox="0 0 24 24"
+          className={`size-5 shrink-0 text-muted transition-transform ${open ? "rotate-90" : ""}`}
+          fill="none"
+          stroke="currentColor"
+          strokeWidth="2.3"
+          strokeLinecap="round"
+          aria-hidden="true"
+        >
+          <path d="m9 6 6 6-6 6" />
+        </svg>
+      )}
+    </button>
+  );
+}
+
+/** Linha travada (pacote, concluído): mostra o valor e o porquê, sem ação. */
+function Locked({ label, value, why }: { label: string; value: string; why: string }) {
+  return (
+    <div className="flex min-h-14 items-center gap-3 px-4 py-2">
+      <span className="w-24 shrink-0 text-base font-semibold text-muted">{label}</span>
+      <span className="grid min-w-0 flex-1">
+        <b className="truncate text-base">{value}</b>
+        <span className="text-sm font-semibold text-muted">{why}</span>
+      </span>
+      <Icon name="lock" size={18} />
+    </div>
   );
 }

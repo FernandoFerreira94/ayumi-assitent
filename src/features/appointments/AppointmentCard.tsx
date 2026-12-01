@@ -3,7 +3,6 @@
 import { useEffect, useState, useTransition } from "react";
 import { notify } from "@/components/feedback/toast";
 import { Icon } from "@/components/ui/Icon";
-import { Switch } from "@/components/ui/Switch";
 import type { SyncResult } from "@/features/google/sync";
 import { CHAT_BUTTON, ChatGlyph, ChatSheet } from "@/features/messaging/ChatSheet";
 import { cancelReturnPrompt, openReturnPrompt } from "@/features/returns/ReturnPrompt";
@@ -12,6 +11,7 @@ import type { Outcome } from "@/features/wallet/rules";
 import { sessionUseText, type SessionUse } from "@/features/wallet/session-use";
 import type { ActionResult } from "@/lib/errors";
 import { updateStatus } from "./actions";
+import { NotifyAsk } from "./NotifyAsk";
 import { EditAppointmentSheet } from "./EditAppointmentSheet";
 import { EditDetailsSheet } from "./EditDetailsSheet";
 import { canMarkNoShow, noShowHint } from "./no-show";
@@ -90,9 +90,8 @@ export function AppointmentCard({ id, time, date, start: startHHMM, minutes, cli
   const open = status === "pending_confirmation" || status === "confirmed" || status === "reschedule_requested";
   // Quem pediu para remarcar já abre com Remarcar à vista
   const [more, setMore] = useState(status === "reschedule_requested");
-  // Cancelar pergunta antes: "Avisar a cliente?" (ligado por padrão; só para horário que ainda não passou)
+  // Cancelar pergunta antes; horário futuro com WhatsApp: "Avisar a cliente?" sem nada marcado (a dona escolhe)
   const [asking, setAsking] = useState(false);
-  const [tellClient, setTellClient] = useState(true);
   // Faltou só depois do horário de início; o botão liga sozinho quando a hora chega
   const startsAt = toInstant(date, startHHMM);
   const startMs = startsAt.getTime();
@@ -256,7 +255,7 @@ export function AppointmentCard({ id, time, date, start: startHHMM, minutes, cli
               <ChatGlyph />
               Mensagem no WhatsApp
             </ChatSheet>
-            <EditDetailsSheet id={id} clientName={clientName} start={startHHMM} nested={inSheet} triggerClassName={`${btn} btn-glass`} />
+            <EditDetailsSheet id={id} clientName={clientName} date={date} start={startHHMM} nested={inSheet} triggerClassName={`${btn} btn-glass`} />
             <button
               type="button"
               aria-expanded={more}
@@ -322,7 +321,7 @@ export function AppointmentCard({ id, time, date, start: startHHMM, minutes, cli
             </ChatSheet>
             {/* Concluído: dá para ajustar observação e duração (o valor já entrou no caixa) */}
             {status === "done" ? (
-              <EditDetailsSheet id={id} clientName={clientName} start={startHHMM} nested={inSheet} triggerClassName={`${btn} btn-glass`} />
+              <EditDetailsSheet id={id} clientName={clientName} date={date} start={startHHMM} nested={inSheet} triggerClassName={`${btn} btn-glass`} />
             ) : null}
             {/* Concluído (pelo sistema ou sem querer) ainda pode virar falta, cancelamento ou outro horário */}
             {status === "done" ? (
@@ -376,43 +375,54 @@ export function AppointmentCard({ id, time, date, start: startHHMM, minutes, cli
         </>
       )}
       {asking ? (
-        <div
-          id={`cancelar-${id}`}
-          role="alertdialog"
-          aria-labelledby={`cancelar-t-${id}`}
-          className="grid gap-3 rounded-2xl bg-fail-bg p-3"
-        >
-          <p id={`cancelar-t-${id}`} className="font-bold text-fail">
-            Cancelar o horário de {clientName} às {time}?
-          </p>
+        <div id={`cancelar-${id}`}>
           {canTell ? (
-            <label className="flex items-center justify-between gap-3 text-sm font-semibold">
-              <span>Avisar a cliente no WhatsApp</span>
-              <Switch checked={tellClient} onChange={setTellClient} label="Avisar a cliente no WhatsApp" />
-            </label>
-          ) : null}
-          <div className="flex flex-wrap gap-2">
-            <button
-              type="button"
-              disabled={pending}
-              onClick={() => {
+            <NotifyAsk
+              danger
+              title={`Cancelar o horário de ${clientName} às ${time}?`}
+              text="Quer avisar a cliente no WhatsApp?"
+              yesLabel="Cancelar e avisar"
+              noLabel="Cancelar sem avisar"
+              busy={pending}
+              onYes={() => {
                 setAsking(false);
-                change("cancelled", status, canTell && tellClient);
+                change("cancelled", status, true);
               }}
-              className={`${btn} bg-fail text-white`}
-            >
-              Cancelar horário
-            </button>
-            <button
-              type="button"
-              // Foco no "Voltar": um toque sem querer não cancela
-              autoFocus
-              onClick={() => setAsking(false)}
-              className={`${btn} btn-glass`}
-            >
-              Voltar
-            </button>
-          </div>
+              onNo={() => {
+                setAsking(false);
+                change("cancelled", status, false);
+              }}
+              onBack={() => setAsking(false)}
+            />
+          ) : (
+            <div role="alertdialog" aria-labelledby={`cancelar-t-${id}`} className="grid gap-3 rounded-2xl bg-fail-bg p-3">
+              <p id={`cancelar-t-${id}`} className="font-bold text-fail">
+                Cancelar o horário de {clientName} às {time}?
+              </p>
+              <div className="flex flex-wrap gap-2">
+                <button
+                  type="button"
+                  disabled={pending}
+                  onClick={() => {
+                    setAsking(false);
+                    change("cancelled", status, false);
+                  }}
+                  className={`${btn} bg-fail text-white`}
+                >
+                  Cancelar horário
+                </button>
+                <button
+                  type="button"
+                  // Foco no "Voltar": um toque sem querer não cancela
+                  autoFocus
+                  onClick={() => setAsking(false)}
+                  className={`${btn} btn-glass`}
+                >
+                  Voltar
+                </button>
+              </div>
+            </div>
+          )}
         </div>
       ) : null}
     </li>

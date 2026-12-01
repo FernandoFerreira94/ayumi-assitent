@@ -15,12 +15,13 @@ import { notify } from "@/components/feedback/toast";
 import type { PickerOption } from "@/components/ui/LetterPicker";
 import { Icon } from "@/components/ui/Icon";
 import { BlockCard } from "@/features/blocks/BlockCard";
-import { formatDayTitle, formatShortDate, todayStr } from "@/lib/dates";
+import { formatDayTitle, formatShortDate, toInstant, todayStr } from "@/lib/dates";
 import { AppointmentCard } from "./AppointmentCard";
 import type { PaymentView } from "./payment";
 import type { SessionUse } from "@/features/wallet/session-use";
 import { rescheduleAppointment } from "./actions";
-import { scheduleRescheduleNotice } from "./reschedule-notice";
+import { showRescheduleNotice } from "./reschedule-notice";
+import { NotifyAsk } from "./NotifyAsk";
 import {
   conflictReason,
   dragSpan,
@@ -124,6 +125,8 @@ const CONFIRM_CHIP: Partial<Record<Status, { st: "ok" | "wait"; text: string }>>
 };
 const canDrag = (s: Status) => s === "pending_confirmation" || s === "confirmed" || s === "reschedule_requested";
 const firstName = (n: string) => n.trim().split(/\s+/)[0];
+/** O horário ainda vai acontecer (só então há o que avisar à cliente). */
+const isFuture = (date: string, time: string) => toInstant(date, time).getTime() > Date.now();
 const range = (s: Span) => `${hhmm(s.start)}–${hhmm(s.end)}`;
 const reducedMotion = () => matchMedia("(prefers-reduced-motion: reduce)").matches;
 
@@ -200,6 +203,10 @@ export function AgendaDay({
     lunch: boolean;
   } | null>(null);
   const [shakeId, setShakeId] = useState<string | null>(null);
+  /** Soltou num horário novo de quem tem WhatsApp: pergunta se avisa antes de salvar (fechar = desfazer). */
+  const [ask, setAsk] = useState<{ id: string; span: Span; from: Span; mode: DragMode; name: string; undo: boolean } | null>(
+    null,
+  );
   const [detailId, setDetailId] = useState<string | null>(null);
   const [showTip, setShowTip] = useState(false);
   const [temp, setTemp] = useState<Span | null>(null);
@@ -246,25 +253,55 @@ export function AgendaDay({
     };
   };
 
-  async function save(id: string, span: Span, from: Span, mode: DragMode, isUndo = false) {
+  /**
+   * Arraste/teclado soltou: se o começo mudou para um horário que ainda vai acontecer e a cliente tem WhatsApp,
+   * pergunta "Avisar?" antes de salvar (nada sai sem a dona escolher). Senão salva direto, sem aviso.
+   */
+  function commit(id: string, span: Span, from: Span, mode: DragMode, isUndo = false) {
+    const a = appointments.find((x) => x.id === id);
+    if (a?.clientPhone && span.start !== from.start && isFuture(date, hhmm(span.start))) {
+      // Outra pergunta aberta (outro atendimento): aquela volta para onde estava
+      if (ask && ask.id !== id) setMoved((m) => ({ ...m, [ask.id]: ask.from }));
+      setMoved((m) => ({ ...m, [id]: span }));
+      setAsk({ id, span, from, mode, name: firstName(a.clientName), undo: isUndo });
+      return;
+    }
+    void save(id, span, from, mode, false, isUndo);
+  }
+
+  function answer(notifyClient: boolean | null) {
+    const q = ask;
+    setAsk(null);
+    if (!q) return;
+    // Desfazer (ou fechou a pergunta): volta para onde estava, nada salvo
+    if (notifyClient === null) {
+      setMoved((m) => ({ ...m, [q.id]: q.from }));
+      return;
+    }
+    void save(q.id, q.span, q.from, q.mode, notifyClient, q.undo);
+  }
+
+  async function save(id: string, span: Span, from: Span, mode: DragMode, notifyClient: boolean, isUndo = false) {
     setMoved((m) => ({ ...m, [id]: span }));
     const name = firstName(appointments.find((a) => a.id === id)?.clientName ?? "");
-    const res = await rescheduleAppointment(id, date, hhmm(span.start), span.end - span.start).catch(() => null);
+    const res = await rescheduleAppointment(id, date, hhmm(span.start), span.end - span.start, notifyClient).catch(
+      () => null,
+    );
     if (!res || !res.ok) {
       setMoved((m) => ({ ...m, [id]: from }));
       notify.error(res ? res.code : "NETWORK");
       return;
     }
     warnSync(res.data.sync);
-    // Aviso à cliente no WhatsApp depois do Desfazer; voltou ao horário que ela conhece = nada sai
-    if (res.data.moved || isUndo) scheduleRescheduleNotice(id, name);
+    if (notifyClient) showRescheduleNotice(res.data.notice, name);
     if (isUndo) return notify.success(`${name} voltou para ${hhmm(span.start)}`);
     const notes = [pauseHit(span, pause) && "Pega sua pausa", outsideHours(span, hours) && "Fora do expediente"].filter(
       Boolean,
     );
     notify.undoable(
       mode === "move" ? `${name} foi para ${hhmm(span.start)}` : `${name}: ${range(span)}`,
-      () => void save(id, from, span, mode, true),
+      // Já avisou do horário novo: desfazer pergunta de novo; sem aviso, a cliente ainda conhece o de antes
+      () => (notifyClient ? commit(id, from, span, mode, true) : void save(id, from, span, mode, false, true)),
       notes.length ? `${notes.join(" · ")} · lembrete reprogramado` : "Lembrete do WhatsApp reprogramado",
     );
   }
@@ -306,7 +343,7 @@ export function AgendaDay({
         return;
       }
       if (g.span.start === g.from.start && g.span.end === g.from.end) return;
-      void save(g.id, g.span, g.from, g.mode);
+      commit(g.id, g.span, g.from, g.mode);
     };
   });
 
@@ -423,7 +460,7 @@ export function AgendaDay({
     const k = keyMove.current;
     if (k) clearTimeout(k.timer);
     const from = k?.id === a.id ? k.from : { start: a.start, end: a.end };
-    if (k && k.id !== a.id) void save(k.id, k.span, k.from, "move");
+    if (k && k.id !== a.id) commit(k.id, k.span, k.from, "move");
     setMoved((m) => ({ ...m, [a.id]: span }));
     keyMove.current = {
       id: a.id,
@@ -431,7 +468,7 @@ export function AgendaDay({
       span,
       timer: setTimeout(() => {
         keyMove.current = null;
-        void save(a.id, span, from, "move");
+        commit(a.id, span, from, "move");
       }, KEY_SAVE_MS),
     };
   }
@@ -646,6 +683,37 @@ export function AgendaDay({
           setConvert(null);
         }}
       />
+
+      <Drawer.Root direction={side} repositionInputs={false} open={!!ask} onOpenChange={(open) => !open && answer(null)}>
+        <Drawer.Portal>
+          <Drawer.Overlay className="fixed inset-0 z-40 bg-black/30" />
+          <Drawer.Content
+            className={sheetClass(
+              side,
+              "fixed inset-x-0 bottom-0 mx-auto max-w-[520px] rounded-t-3xl px-5 pb-[max(env(safe-area-inset-bottom),20px)] pt-4 outline-none",
+              "sheet z-50",
+            )}
+          >
+            <SidePanelClose />
+            <Drawer.Title className="pb-1 text-xl font-bold">{ask ? `${ask.name} foi para ${hhmm(ask.span.start)}` : ""}</Drawer.Title>
+            <Drawer.Description className="pb-4 text-sm font-semibold text-muted">
+              {ask ? `${dayLabel.charAt(0).toUpperCase() + dayLabel.slice(1)} · era ${hhmm(ask.from.start)}` : ""}
+            </Drawer.Description>
+            {ask ? (
+              <NotifyAsk
+                title={`Avisar ${ask.name} do novo horário?`}
+                text="Ela recebe a mensagem no WhatsApp e confirma o horário novo."
+                yesLabel="Avisar no WhatsApp"
+                noLabel="Não avisar"
+                backLabel="Desfazer"
+                onYes={() => answer(true)}
+                onNo={() => answer(false)}
+                onBack={() => answer(null)}
+              />
+            ) : null}
+          </Drawer.Content>
+        </Drawer.Portal>
+      </Drawer.Root>
 
       <Drawer.Root
         direction={side}
