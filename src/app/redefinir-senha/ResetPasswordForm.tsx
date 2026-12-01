@@ -12,7 +12,7 @@ import { messageFor } from "@/lib/errors";
 import { LOGIN_INPUT, PasswordInput } from "../login/PasswordInput";
 
 const FIELD_TEXT: Record<string, string> = {
-  password: "A senha precisa ter pelo menos 8 caracteres.",
+  password: "A senha precisa ter 8 caracteres, maiúscula, minúscula, número e símbolo.",
   confirm: "As duas senhas não são iguais.",
 };
 
@@ -56,9 +56,7 @@ export function ResetPasswordForm({ token }: { token: string | null }) {
         </h1>
         <h2 className="mt-1.5 text-xl font-bold">{linkDead ? "Link expirado" : "Crie sua nova senha"}</h2>
         <p className="text-sm font-semibold text-muted">
-          {linkDead
-            ? "Este link já foi usado ou passou de 30 minutos."
-            : "Use pelo menos 8 caracteres. Depois é só entrar."}
+          {linkDead ? "Este link já foi usado ou passou de 30 minutos." : "Use uma senha forte. Depois é só entrar."}
         </p>
       </div>
 
@@ -88,8 +86,16 @@ export function ResetPasswordForm({ token }: { token: string | null }) {
             id="password"
             label="Nova senha"
             autoComplete="new-password"
-            placeholder="Mínimo de 8 caracteres"
-            meter
+            placeholder="Senha forte"
+            rules
+            onGenerated={() => {
+              setShow(true);
+              // Preenche também o "Repita a senha" com a senha sugerida
+              const pw = (document.getElementById("password") as HTMLInputElement | null)?.value ?? "";
+              const confirm = document.getElementById("confirm") as HTMLInputElement | null;
+              if (confirm) confirm.value = pw;
+              notify.success("Senha forte criada", "Ao salvar, aceite guardar a senha no navegador ou no celular.");
+            }}
             show={show}
             onToggle={() => setShow((v) => !v)}
             onFocusChange={setFocus}
