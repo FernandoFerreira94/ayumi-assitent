@@ -20,6 +20,7 @@ export function LetterPicker({
   inputName,
   onChange,
   aside,
+  row = false,
 }: {
   /** Identifica o seletor na tela (rótulo, âncoras das letras). */
   name: string;
@@ -33,6 +34,8 @@ export function LetterPicker({
   onChange?: (id: string) => void;
   /** Ação ao lado do rótulo (ex.: tirar este serviço). */
   aside?: React.ReactNode;
+  /** Linha de lista agrupada (Editar): rótulo à esquerda, valor e seta à direita, sem moldura própria. */
+  row?: boolean;
 }) {
   const side = useSheetSide();
   const [open, setOpen] = useState(false);
@@ -47,8 +50,8 @@ export function LetterPicker({
   const anchor = (letter: string) => `${name}-${letter === "#" ? "num" : letter}`;
 
   return (
-    <div className="grid gap-1 text-sm font-bold">
-      {aside ? (
+    <div className={row ? "flex items-center" : "grid gap-1 text-sm font-bold"}>
+      {row ? null : aside ? (
         <span className="flex items-center justify-between gap-2">
           <span id={`${name}-label`}>{label}</span>
           {aside}
@@ -68,10 +71,16 @@ export function LetterPicker({
       />
       <Drawer.NestedRoot direction={side} open={open} onOpenChange={setOpen} repositionInputs={false}>
         <Drawer.Trigger
-          aria-labelledby={`${name}-label`}
-          className="glass flex min-h-13 w-full items-center justify-between gap-3 rounded-2xl px-4 text-left text-base font-semibold"
+          aria-labelledby={row ? undefined : `${name}-label`}
+          aria-label={row ? `${label}: ${value?.label ?? placeholder}` : undefined}
+          className={
+            row
+              ? "flex min-h-14 min-w-0 flex-1 items-center gap-3 px-4 text-left text-base"
+              : "glass flex min-h-13 w-full items-center justify-between gap-3 rounded-2xl px-4 text-left text-base font-semibold"
+          }
         >
-          <span className={value ? "truncate" : "truncate text-muted"}>
+          {row ? <span className="w-24 shrink-0 font-semibold text-muted">{label}</span> : null}
+          <span className={value ? (row ? "flex-1 truncate font-bold" : "truncate") : "flex-1 truncate font-semibold text-muted"}>
             {value ? value.label : placeholder}
             {value?.hint ? <span className="text-sm font-semibold text-muted"> · {value.hint}</span> : null}
           </span>
@@ -173,6 +182,7 @@ export function LetterPicker({
           </Drawer.Content>
         </Drawer.Portal>
       </Drawer.NestedRoot>
+      {row ? aside : null}
     </div>
   );
 }

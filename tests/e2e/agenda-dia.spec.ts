@@ -121,14 +121,17 @@ test("Editar muda valor adicional, desconto e observação sem mandar mensagem",
   await page.getByRole("button", { name: "Editar" }).click();
   const folha = page.getByRole("dialog", { name: "Editar Ana" });
   await expect(folha.getByText("Total")).toBeVisible();
+  // Lista agrupada: Desconto e Adicional abrem logo abaixo da linha
+  await folha.getByRole("button", { name: /^Desconto/ }).click();
   await folha.getByRole("button", { name: "Em %" }).click();
   await folha.getByLabel("Desconto em porcentagem").fill("10");
+  await folha.getByRole("button", { name: /^Adicional/ }).click();
   await folha.getByLabel("Valor adicional em reais").fill("2000");
-  await folha.getByPlaceholder("Ex.: desconto de aniversário").fill("Cliente antiga");
+  await folha.getByLabel("Observação").fill("Cliente antiga");
   // R$ 80 − 10% + R$ 20 = R$ 92
   await expect(folha.getByText("R$ 92,00")).toBeVisible();
   await folha.getByRole("button", { name: "Aumentar 15 minutos" }).click();
-  await expect(folha.getByText("15:00 às 16:15")).toBeVisible();
+  await expect(folha.getByText("· até 16:15")).toBeVisible();
   // Sem interruptor: ao salvar, pergunta se avisa (nada marcado)
   await expect(folha.getByRole("switch", { name: "Avisar a cliente no WhatsApp" })).toHaveCount(0);
   await folha.getByRole("button", { name: "Salvar" }).click();
@@ -164,14 +167,14 @@ test("Editar troca a cliente e o serviço do agendamento", async ({ page }) => {
   await page.getByRole("button", { name: "Editar", exact: true }).click();
   const folha = page.getByRole("dialog", { name: "Editar Ana" });
 
-  await folha.getByRole("button", { name: "Cliente", exact: true }).click();
+  await folha.getByRole("button", { name: /^Cliente:/ }).click();
   await page.getByRole("button", { name: /Bia Souza/ }).click();
   await folha.getByRole("button", { name: /Adicionar serviço/ }).click();
-  await folha.getByRole("button", { name: "Serviço 2" }).click();
+  await folha.getByRole("button", { name: /^Serviço 2:/ }).click();
   await page.getByRole("button", { name: /Hidratação/ }).click();
   // R$ 80 + R$ 40 = R$ 120; 1h + 1h
   await expect(folha.getByText("R$ 120,00")).toBeVisible();
-  await expect(folha.getByText("10:00 às 12:00")).toBeVisible();
+  await expect(folha.getByText("· até 12:00")).toBeVisible();
   await folha.getByRole("button", { name: "Salvar" }).click();
   await folha.getByRole("button", { name: "Salvar sem avisar" }).click();
   await expect(page.getByText("Agendamento atualizado")).toBeVisible();
@@ -189,7 +192,7 @@ test("Editar muda o dia e o horário e pergunta se avisa a cliente", async ({ pa
   await expect(folha.getByText("Total")).toBeVisible();
   await expect(folha.getByLabel("Dia")).toHaveValue(dia);
   await folha.getByLabel("Horário").selectOption("14:00");
-  await expect(folha.getByText("14:00 às 15:00")).toBeVisible();
+  await expect(folha.getByText("· até 15:00")).toBeVisible();
   await folha.getByRole("button", { name: "Salvar" }).click();
   await expect(folha.getByRole("alertdialog", { name: "Avisar Ana do novo horário?" })).toBeVisible();
   // Voltar não salva nada

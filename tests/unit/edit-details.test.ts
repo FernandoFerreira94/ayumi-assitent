@@ -2,7 +2,7 @@ import { describe, expect, it } from "vitest";
 import {
   canEditDetails,
   identityLock,
-  moneyLock,
+  lowerCredit,
   priceAfterEdit,
   raiseEffect,
   sameServices,
@@ -32,16 +32,13 @@ describe("Editar agendamento: valor", () => {
   });
 });
 
-describe("Editar agendamento: travas do caixa", () => {
-  const base = { status: "confirmed", oldPriceCents: 10100, paidAt: null, paidCents: 0 };
-  it("valor igual sempre passa (observação, duração)", () => {
-    expect(moneyLock({ ...base, status: "done", newPriceCents: 10100, paidAt: new Date() })).toBeNull();
-  });
-  it("concluído e pago não baixam o valor, mas sobem (valor adicional)", () => {
-    expect(moneyLock({ ...base, status: "done", newPriceCents: 9000 })).toBe("PRICE_LOCKED_DONE");
-    expect(moneyLock({ ...base, newPriceCents: 9000, paidAt: new Date() })).toBe("PRICE_LOCKED_PAID");
-    expect(moneyLock({ ...base, status: "done", newPriceCents: 12000 })).toBeNull();
-    expect(moneyLock({ ...base, newPriceCents: 12000, paidAt: new Date() })).toBeNull();
+describe("Editar agendamento: caixa (nada trava)", () => {
+  it("baixar abaixo do que ela pagou: a diferença vira crédito", () => {
+    expect(lowerCredit({ paidCents: 8000, newPriceCents: 6000 })).toBe(2000);
+    // só o sinal e o total caiu abaixo dele
+    expect(lowerCredit({ paidCents: 3000, newPriceCents: 2000 })).toBe(1000);
+    expect(lowerCredit({ paidCents: 3000, newPriceCents: 3000 })).toBe(0);
+    expect(lowerCredit({ paidCents: 0, newPriceCents: 2000 })).toBe(0);
   });
   it("subir em concluído entra no caixa; em pago sai de Pago; nos outros nada muda", () => {
     const up = { oldPriceCents: 10100, newPriceCents: 12100 };
@@ -50,10 +47,6 @@ describe("Editar agendamento: travas do caixa", () => {
     expect(raiseEffect({ ...up, status: "confirmed", paidAt: new Date() })).toBe("unmark");
     expect(raiseEffect({ ...up, status: "confirmed", paidAt: null })).toBeNull();
     expect(raiseEffect({ ...up, newPriceCents: 10100, status: "done", paidAt: null })).toBeNull();
-  });
-  it("com sinal o total não fica abaixo do pago", () => {
-    expect(moneyLock({ ...base, paidCents: 3000, newPriceCents: 2000 })).toBe("PRICE_BELOW_PAID");
-    expect(moneyLock({ ...base, paidCents: 3000, newPriceCents: 3000 })).toBeNull();
   });
   it("cancelado e faltou não editam", () => {
     expect(canEditDetails("cancelled")).toBe(false);
@@ -70,14 +63,14 @@ describe("Editar agendamento: cliente e serviços", () => {
       priceCents: 15200,
     });
   });
-  it("pacote trava cliente e serviço; pagamento no extrato trava só a cliente", () => {
-    const base = { packaged: false, ledgerRows: 0, paidAt: null, changesClient: false, changesServices: false };
+  it("pacote trava cliente e serviço; concluído trava só a cliente; pagamento não trava", () => {
+    const base = { packaged: false, status: "confirmed", changesClient: false, changesServices: false };
     expect(identityLock({ ...base, packaged: true, changesClient: true })).toBe("PACKAGE_LOCKED");
     expect(identityLock({ ...base, packaged: true, changesServices: true })).toBe("PACKAGE_LOCKED");
-    expect(identityLock({ ...base, ledgerRows: 2, changesClient: true })).toBe("CLIENT_LOCKED_PAID");
-    expect(identityLock({ ...base, paidAt: new Date(), changesClient: true })).toBe("CLIENT_LOCKED_PAID");
-    expect(identityLock({ ...base, ledgerRows: 2, changesServices: true })).toBeNull();
-    expect(identityLock({ ...base, packaged: true, ledgerRows: 2 })).toBeNull();
+    expect(identityLock({ ...base, status: "done", changesClient: true })).toBe("CLIENT_LOCKED_DONE");
+    expect(identityLock({ ...base, status: "done", changesServices: true })).toBeNull();
+    expect(identityLock({ ...base, changesClient: true })).toBeNull();
+    expect(identityLock({ ...base, packaged: true })).toBeNull();
   });
   it("compara a lista de serviços na ordem", () => {
     expect(sameServices(["a", "b"], ["a", "b"])).toBe(true);

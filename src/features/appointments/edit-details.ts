@@ -30,25 +30,10 @@ export function priceAfterEdit(
 }
 
 /**
- * O valor pode mudar? Nunca fica abaixo do que já entrou no caixa (01/12: subir sempre pode, até pago ou concluído):
- * - concluído ou marcado como pago: o piso é o total de antes (o "Pago" e a baixa ao concluir cobriram tudo);
- * - sinal: o piso é o que ela já pagou.
- * Valor igual sempre pode (só observação ou duração). O que acontece ao subir: `raiseEffect`.
+ * Baixou o valor e ela já pagou mais que o novo total (01/12: nada trava): a diferença vira crédito da cliente,
+ * para usar no próximo agendamento ou devolver. Vale para pago, concluído ou só o sinal.
  */
-export function moneyLock(a: {
-  status: string;
-  oldPriceCents: number;
-  newPriceCents: number;
-  paidAt: Date | null;
-  paidCents: number;
-}): ErrorCode | null {
-  if (a.newPriceCents === a.oldPriceCents) return null;
-  const settled = a.status === "done" || !!a.paidAt;
-  const floor = settled ? Math.max(a.paidCents, a.oldPriceCents) : a.paidCents;
-  if (a.newPriceCents >= floor) return null;
-  if (a.status === "done") return "PRICE_LOCKED_DONE";
-  return a.paidAt ? "PRICE_LOCKED_PAID" : "PRICE_BELOW_PAID";
-}
+export const lowerCredit = (a: { paidCents: number; newPriceCents: number }) => Math.max(0, a.paidCents - a.newPriceCents);
 
 /**
  * Subiu o valor (ex.: valor adicional) num atendimento já acertado (decisão 01/12):
@@ -73,18 +58,17 @@ export const canEditDetails = (status: string) => status !== "cancelled" && stat
 /**
  * Trocar a cliente ou os serviços mexe no que já está amarrado ao atendimento:
  * - pacote: a sessão é da cliente e do serviço do pacote;
- * - cliente: qualquer lançamento no extrato (sinal, pagamento, crédito usado) é da cliente antiga.
- * Trocar só o serviço com pagamento passa; o valor novo ainda confere `moneyLock`.
+ * - concluído: o dinheiro já entrou no caixa em nome da cliente, então ela fica.
+ * Fora isso passa: o que a cliente antiga pagou vira crédito dela (`editDetails`).
  */
 export function identityLock(a: {
   packaged: boolean;
-  ledgerRows: number;
-  paidAt: Date | null;
+  status: string;
   changesClient: boolean;
   changesServices: boolean;
 }): ErrorCode | null {
   if ((a.changesClient || a.changesServices) && a.packaged) return "PACKAGE_LOCKED";
-  if (a.changesClient && (a.ledgerRows > 0 || a.paidAt)) return "CLIENT_LOCKED_PAID";
+  if (a.changesClient && a.status === "done") return "CLIENT_LOCKED_DONE";
   return null;
 }
 
