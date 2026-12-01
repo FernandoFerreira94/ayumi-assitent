@@ -1,7 +1,10 @@
-import { and, eq, gt, isNotNull, lt, notInArray } from "drizzle-orm";
+import { and, eq, gt, isNotNull, lt, notInArray, sql } from "drizzle-orm";
 import type { Tx } from "@/db/client";
 import { appointments, blocks } from "@/db/schema";
 import type { CalendarReader } from "./calendar";
+
+/** Linhas por INSERT: longe do limite de parâmetros do Postgres (65535). */
+const UPSERT_CHUNK = 500;
 
 /**
  * Traz os eventos do Google Agenda da janela [from, to) como horário ocupado (blocks.source = 'google').
@@ -22,21 +25,24 @@ export async function importGoogleEvents(tx: Tx, tenantId: string, reader: Calen
       .filter((x): x is string => !!x),
   );
   const events = fetched.filter((e) => !own.has(e.id));
-  for (const e of events) {
+  // um INSERT por lote (não um por evento), como no iCloud
+  const byId = new Map(events.map((e) => [e.id, e])); // o mesmo id duas vezes quebraria o ON CONFLICT do lote
+  const values = [...byId.values()].map((e) => ({
+    tenantId,
+    startsAt: e.startsAt,
+    endsAt: e.endsAt,
+    reason: e.title,
+    source: "google" as const,
+    googleEventId: e.id,
+  }));
+  for (let i = 0; i < values.length; i += UPSERT_CHUNK) {
     await tx
       .insert(blocks)
-      .values({
-        tenantId,
-        startsAt: e.startsAt,
-        endsAt: e.endsAt,
-        reason: e.title,
-        source: "google",
-        googleEventId: e.id,
-      })
+      .values(values.slice(i, i + UPSERT_CHUNK))
       .onConflictDoUpdate({
         target: [blocks.tenantId, blocks.googleEventId],
         targetWhere: isNotNull(blocks.googleEventId),
-        set: { startsAt: e.startsAt, endsAt: e.endsAt, reason: e.title },
+        set: { startsAt: sql`excluded.starts_at`, endsAt: sql`excluded.ends_at`, reason: sql`excluded.reason` },
       });
   }
   const keep = events.map((e) => e.id);
