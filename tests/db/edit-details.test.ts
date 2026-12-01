@@ -86,18 +86,39 @@ d("Editar agendamento: duração, valores e observação (Postgres real)", () =>
     expect(await edit(id, { durationMin: 180 })).toMatchObject({ ok: false, code: "SLOT_TAKEN" });
   });
 
-  it("concluído só muda observação/duração; cancelado não edita", async () => {
+  it("concluído não baixa o valor; o adicional novo entra no caixa; cancelado não edita", async () => {
     const done = await insert("2030-02-12T12:00:00Z", "done");
+    // A baixa de concluir já está no extrato
+    await admin`insert into client_ledger (tenant_id,client_id,appointment_id,kind,amount_cents,reason)
+      values (${T},${cli},${done},'payment',10100,'Recebido ao concluir')`;
     expect(await edit(done, { extra: null })).toMatchObject({ ok: false, code: "PRICE_LOCKED_DONE" });
-    expect(await edit(done, { notes: "ok" })).toMatchObject({ ok: true });
+    expect(await edit(done, { notes: "ok" })).toMatchObject({ ok: true, data: { raised: null } });
+    // + R$ 20 no adicional (50 → 70): R$ 20 entram como recebido ao concluir
+    expect(await edit(done, { extra: { cents: 7000, label: "Hidratação" } })).toMatchObject({
+      ok: true,
+      data: { priceCents: 12100, raised: { effect: "receive", cents: 2000 } },
+    });
+    const moves = await admin`select amount_cents, reason from client_ledger where appointment_id = ${done} order by amount_cents`;
+    expect(moves).toEqual([
+      { amount_cents: 2000, reason: "Recebido ao concluir" },
+      { amount_cents: 10100, reason: "Recebido ao concluir" },
+    ]);
     const cancelled = await insert("2030-02-12T15:00:00Z", "cancelled");
     expect(await edit(cancelled, { notes: "x" })).toMatchObject({ ok: false, code: "NOT_ALLOWED" });
   });
 
-  it("pago trava o valor; sinal pedido que vira o total some", async () => {
+  it("pago não baixa; subir tira o Pago e a diferença fica a receber; sinal pedido que vira o total some", async () => {
     const paid = await insert("2030-02-13T12:00:00Z");
-    await admin`update appointments set paid_at = now() where id = ${paid}`;
+    await admin`update appointments set paid_at = now(), payment_method = 'pix' where id = ${paid}`;
+    await admin`insert into client_ledger (tenant_id,client_id,appointment_id,kind,amount_cents,method)
+      values (${T},${cli},${paid},'payment',10100,'pix')`;
     expect(await edit(paid, { extra: null })).toMatchObject({ ok: false, code: "PRICE_LOCKED_PAID" });
+    expect(await edit(paid, { extra: { cents: 8000, label: null } })).toMatchObject({
+      ok: true,
+      data: { priceCents: 13100, raised: { effect: "unmark", cents: 3000 } },
+    });
+    const [p2] = await admin`select paid_at, payment_method, price_cents from appointments where id = ${paid}`;
+    expect(p2).toEqual({ paid_at: null, payment_method: null, price_cents: 13100 });
     const asked = await insert("2030-02-13T15:00:00Z");
     await admin`update appointments set deposit_requested_cents = 3000 where id = ${asked}`;
     // 60 − 9 = 51; sem adicional e com 100% de desconto fica 0 ≤ 30: o pedido de sinal sai

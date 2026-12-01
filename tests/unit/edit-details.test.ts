@@ -1,5 +1,13 @@
 import { describe, expect, it } from "vitest";
-import { canEditDetails, identityLock, moneyLock, priceAfterEdit, sameServices, servicesSubtotal } from "@/features/appointments/edit-details";
+import {
+  canEditDetails,
+  identityLock,
+  moneyLock,
+  priceAfterEdit,
+  raiseEffect,
+  sameServices,
+  servicesSubtotal,
+} from "@/features/appointments/edit-details";
 
 // O print do usuário: serviço R$ 60, 15% de desconto (R$ 9), + R$ 50 de adicional = R$ 101
 const cur = { priceCents: 10100, discountCents: 900, extraCents: 5000 };
@@ -29,9 +37,19 @@ describe("Editar agendamento: travas do caixa", () => {
   it("valor igual sempre passa (observação, duração)", () => {
     expect(moneyLock({ ...base, status: "done", newPriceCents: 10100, paidAt: new Date() })).toBeNull();
   });
-  it("concluído e pago travam o valor", () => {
+  it("concluído e pago não baixam o valor, mas sobem (valor adicional)", () => {
     expect(moneyLock({ ...base, status: "done", newPriceCents: 9000 })).toBe("PRICE_LOCKED_DONE");
-    expect(moneyLock({ ...base, newPriceCents: 12000, paidAt: new Date() })).toBe("PRICE_LOCKED_PAID");
+    expect(moneyLock({ ...base, newPriceCents: 9000, paidAt: new Date() })).toBe("PRICE_LOCKED_PAID");
+    expect(moneyLock({ ...base, status: "done", newPriceCents: 12000 })).toBeNull();
+    expect(moneyLock({ ...base, newPriceCents: 12000, paidAt: new Date() })).toBeNull();
+  });
+  it("subir em concluído entra no caixa; em pago sai de Pago; nos outros nada muda", () => {
+    const up = { oldPriceCents: 10100, newPriceCents: 12100 };
+    expect(raiseEffect({ ...up, status: "done", paidAt: null })).toBe("receive");
+    expect(raiseEffect({ ...up, status: "done", paidAt: new Date() })).toBe("receive");
+    expect(raiseEffect({ ...up, status: "confirmed", paidAt: new Date() })).toBe("unmark");
+    expect(raiseEffect({ ...up, status: "confirmed", paidAt: null })).toBeNull();
+    expect(raiseEffect({ ...up, newPriceCents: 10100, status: "done", paidAt: null })).toBeNull();
   });
   it("com sinal o total não fica abaixo do pago", () => {
     expect(moneyLock({ ...base, paidCents: 3000, newPriceCents: 2000 })).toBe("PRICE_BELOW_PAID");

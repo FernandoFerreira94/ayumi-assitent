@@ -153,3 +153,35 @@ test("cancelar o que já foi pago vira crédito, que dá para devolver na ficha"
   await expect(page.getByText("Devolvido para Bia")).toBeVisible();
   await expect(carteira).toContainText(/R\$\s50,00/);
 });
+
+test("Editar soma valor adicional em atendimento pago: sai de Pago e a diferença fica a receber", async ({ page }) => {
+  await prepara(page);
+  const dia = addDays(todayStr(), 2);
+  await agenda(page, dia, "10:00", true);
+  await page.getByRole("button", { name: /Bia Souza, Escova, 10:00/ }).click();
+  await expect(page.getByRole("button", { name: /Pago adiantado · Pix/ })).toBeVisible();
+
+  await page.getByRole("button", { name: "Editar" }).click();
+  const folha = page.getByRole("dialog", { name: "Editar Bia" });
+  await expect(folha.getByText(/O que você somar fica a receber/)).toBeVisible();
+  // Máscara de reais: 2000 vira 20,00
+  await folha.getByLabel("Valor adicional em reais").pressSequentially("2000");
+  await expect(folha.getByLabel("Valor adicional em reais")).toHaveValue("20,00");
+  await folha.getByRole("textbox", { name: /Descrição/ }).fill("Hidratação");
+  await expect(folha.getByText("R$ 100,00")).toBeVisible();
+  await expect(folha.getByText(/R\$\s20,00 a receber/)).toBeVisible();
+  if (process.env.PRINTS) {
+    await folha.getByText(/O que você somar fica a receber/).scrollIntoViewIfNeeded();
+    await page.screenshot({ path: `${process.env.PRINTS}/celular-1-aviso.png` });
+    await folha.getByText(/R\$\s20,00 a receber/).scrollIntoViewIfNeeded();
+    await page.screenshot({ path: `${process.env.PRINTS}/celular-2-total.png` });
+  }
+  await folha.getByRole("button", { name: "Salvar" }).click();
+  // Mudou o total: pergunta se avisa a cliente
+  await folha.getByRole("button", { name: "Salvar sem avisar" }).click();
+  await expect(page.getByText(/Saiu de Pago: falta receber R\$\s20,00\. Bia não recebe mensagem/)).toBeVisible();
+  if (process.env.PRINTS) await page.screenshot({ path: `${process.env.PRINTS}/celular-3-salvo.png` });
+
+  // O que ela pagou continua no extrato e o resto aparece para receber
+  await expect(page.getByRole("button", { name: /Sinal R\$\s80,00 · falta R\$\s20,00/ }).first()).toBeVisible();
+});

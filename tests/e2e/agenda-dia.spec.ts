@@ -123,7 +123,7 @@ test("Editar muda valor adicional, desconto e observação sem mandar mensagem",
   await expect(folha.getByText("Total")).toBeVisible();
   await folha.getByRole("button", { name: "Em %" }).click();
   await folha.getByLabel("Desconto em porcentagem").fill("10");
-  await folha.getByLabel("Valor adicional em reais").fill("20");
+  await folha.getByLabel("Valor adicional em reais").fill("2000");
   await folha.getByPlaceholder("Ex.: desconto de aniversário").fill("Cliente antiga");
   // R$ 80 − 10% + R$ 20 = R$ 92
   await expect(folha.getByText("R$ 92,00")).toBeVisible();

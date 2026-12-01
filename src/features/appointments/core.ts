@@ -23,7 +23,7 @@ import { isDuration } from "./duration";
 import { canMarkNoShow } from "./no-show";
 import type { PaymentInput } from "./payment";
 import { applyDiscount, type Discount } from "./pricing";
-import { canEditDetails, identityLock, moneyLock, priceAfterEdit, sameServices, servicesSubtotal } from "./edit-details";
+import { canEditDetails, identityLock, moneyLock, priceAfterEdit, raiseEffect, sameServices, servicesSubtotal } from "./edit-details";
 import type { Status } from "./schema";
 
 /** Nome dos serviços do atendimento ("Escova + Hidratação"); sem a lista nova, o serviço principal. */
@@ -721,7 +721,15 @@ export async function editDetails(
   /** Mudou o início: "now" = a dona escolheu avisar (aviso de remarcação pendente); "skip" = não avisa. */
   notice: RescheduleNotice = "skip",
 ): Promise<
-  ActionResult<{ endsMoved: boolean; priceCents: number; clientChanged: boolean; servicesChanged: boolean; moved: boolean }>
+  ActionResult<{
+    endsMoved: boolean;
+    priceCents: number;
+    clientChanged: boolean;
+    servicesChanged: boolean;
+    moved: boolean;
+    /** Subiu o valor num atendimento acertado: "receive" = entrou no caixa (concluído); "unmark" = saiu de Pago */
+    raised: { effect: "receive" | "unmark"; cents: number } | null;
+  }>
 > {
   const [a] = await tx
     .select({
@@ -737,6 +745,7 @@ export async function editDetails(
       discountCents: appointments.discountCents,
       extraCents: appointments.extraCents,
       paidAt: appointments.paidAt,
+      paymentMethod: appointments.paymentMethod,
       paidCents: paidCentsSql,
       // id da linha como parâmetro: sem join, o drizzle escreveria "id" solto (e valeria o do extrato)
       ledgerRows: sql<number>`(select count(*) from client_ledger l where l.appointment_id = ${id})`.mapWith(Number),
@@ -796,6 +805,7 @@ export async function editDetails(
     paidCents: a.paidCents,
   });
   if (lock) return fail(lock, "price");
+  const effect = raiseEffect({ status: a.status, paidAt: a.paidAt, oldPriceCents: a.priceCents, newPriceCents: next.priceCents });
   const startsAt = input.startsAt ?? a.startsAt;
   const moved = startsAt.getTime() !== a.startsAt.getTime();
   if (moved && a.status === "done") return fail("NOT_ALLOWED", "time");
@@ -842,11 +852,28 @@ export async function editDetails(
             : {}),
           // Sinal pedido nunca é o total: se o total caiu até ele, vira "a pagar"
           ...(a.depositRequestedCents && a.depositRequestedCents >= next.priceCents ? { depositRequestedCents: null } : {}),
+          // Pago e o valor subiu: deixa de estar pago; o que ela pagou continua no extrato e o resto fica a receber
+          ...(effect === "unmark" ? { paidAt: null, paymentMethod: null } : {}),
         })
         .where(eq(appointments.id, id));
       if (list) await writeServices(sp, tenantId, id, list);
     });
-    return ok({ endsMoved, priceCents: next.priceCents, clientChanged, servicesChanged, moved });
+    let raised: { effect: "receive" | "unmark"; cents: number } | null = null;
+    if (effect) {
+      const rest = next.priceCents - (await appointmentPaidCents(tx, id));
+      // Concluído = recebido: a diferença entra no caixa como a baixa de concluir (sair de concluído anula junto)
+      if (effect === "receive" && rest > 0)
+        await recordPayment(tx, {
+          tenantId,
+          clientId: clientChanged ? input.clientId! : a.clientId,
+          appointmentId: id,
+          amountCents: rest,
+          method: a.paymentMethod,
+          reason: AUTO_DONE_REASON,
+        });
+      raised = { effect, cents: Math.max(rest, 0) };
+    }
+    return ok({ endsMoved, priceCents: next.priceCents, clientChanged, servicesChanged, moved, raised });
   } catch (e) {
     if (pgCode(e) === "23P01") return fail("SLOT_TAKEN", moved ? "time" : "durationMin");
     throw e;
