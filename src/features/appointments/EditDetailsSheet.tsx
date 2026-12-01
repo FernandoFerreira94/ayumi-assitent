@@ -12,7 +12,7 @@ import { messageFor, type ErrorCode } from "@/lib/errors";
 import { editAppointmentDetailsAction, loadAppointmentDetails, loadBookingOptions } from "./actions";
 import { DurationStepper } from "./DurationStepper";
 import { endTime } from "./duration";
-import { moneyLock, priceAfterEdit, raiseEffect, sameServices } from "./edit-details";
+import { lowerCredit, priceAfterEdit, raiseEffect, sameServices } from "./edit-details";
 import { maskMoney } from "@/lib/money";
 import type { ClientOption, ServiceOption } from "./options";
 import { NotifyAsk } from "./NotifyAsk";
@@ -167,16 +167,10 @@ export function EditDetailsSheet({
         newSubtotal,
       )
     : null;
-  const lock =
-    data && next
-      ? moneyLock({
-          status: data.status,
-          oldPriceCents: data.priceCents,
-          newPriceCents: next.priceCents,
-          paidAt: data.paid ? new Date(0) : null,
-          paidCents: data.paidCents,
-        })
-      : null;
+  const lock = null;
+  // Baixou abaixo do que ela pagou (ou trocou a cliente de um pago): a sobra vira crédito, nada trava (01/12)
+  const creditCents =
+    data && next ? (clientChanged ? data.paidCents : lowerCredit({ paidCents: data.paidCents, newPriceCents: next.priceCents })) : 0;
   // Concluído ou pago: o valor só sobe (01/12); o aviso diz para onde vai a diferença
   const settled = !!data && (data.status === "done" || data.paid);
   const effect =
@@ -306,7 +300,7 @@ export function EditDetailsSheet({
                         <span className="block text-muted">
                           {data.packaged
                             ? "Agendado pelo pacote: a cliente fica como está."
-                            : "Já tem pagamento registrado. Desfaça o pagamento antes de trocar a cliente."}
+                            : "Atendimento concluído: a cliente fica como está."}
                         </span>
                       </span>
                     </p>

@@ -40,6 +40,7 @@ d("Editar agendamento: duração, valores e observação (Postgres real)", () =>
     id: string,
     input: Partial<Parameters<typeof editDetails>[3]> = {},
     notice?: Parameters<typeof editDetails>[4],
+    opts?: Parameters<typeof editDetails>[5],
   ) =>
     withTenant(T, (tx) =>
       editDetails(
@@ -54,6 +55,7 @@ d("Editar agendamento: duração, valores e observação (Postgres real)", () =>
           ...input,
         },
         notice,
+        opts,
       ),
     );
 
@@ -86,12 +88,11 @@ d("Editar agendamento: duração, valores e observação (Postgres real)", () =>
     expect(await edit(id, { durationMin: 180 })).toMatchObject({ ok: false, code: "SLOT_TAKEN" });
   });
 
-  it("concluído não baixa o valor; o adicional novo entra no caixa; cancelado não edita", async () => {
+  it("concluído: o adicional novo entra no caixa; cancelado não edita", async () => {
     const done = await insert("2030-02-12T12:00:00Z", "done");
     // A baixa de concluir já está no extrato
     await admin`insert into client_ledger (tenant_id,client_id,appointment_id,kind,amount_cents,reason)
       values (${T},${cli},${done},'payment',10100,'Recebido ao concluir')`;
-    expect(await edit(done, { extra: null })).toMatchObject({ ok: false, code: "PRICE_LOCKED_DONE" });
     expect(await edit(done, { notes: "ok" })).toMatchObject({ ok: true, data: { raised: null } });
     // + R$ 20 no adicional (50 → 70): R$ 20 entram como recebido ao concluir
     expect(await edit(done, { extra: { cents: 7000, label: "Hidratação" } })).toMatchObject({
@@ -107,12 +108,11 @@ d("Editar agendamento: duração, valores e observação (Postgres real)", () =>
     expect(await edit(cancelled, { notes: "x" })).toMatchObject({ ok: false, code: "NOT_ALLOWED" });
   });
 
-  it("pago não baixa; subir tira o Pago e a diferença fica a receber; sinal pedido que vira o total some", async () => {
+  it("pago: subir tira o Pago e a diferença fica a receber; sinal pedido que vira o total some", async () => {
     const paid = await insert("2030-02-13T12:00:00Z");
     await admin`update appointments set paid_at = now(), payment_method = 'pix' where id = ${paid}`;
     await admin`insert into client_ledger (tenant_id,client_id,appointment_id,kind,amount_cents,method)
       values (${T},${cli},${paid},'payment',10100,'pix')`;
-    expect(await edit(paid, { extra: null })).toMatchObject({ ok: false, code: "PRICE_LOCKED_PAID" });
     expect(await edit(paid, { extra: { cents: 8000, label: null } })).toMatchObject({
       ok: true,
       data: { priceCents: 13100, raised: { effect: "unmark", cents: 3000 } },
@@ -140,7 +140,7 @@ d("Editar agendamento: duração, valores e observação (Postgres real)", () =>
     expect(row).toMatchObject({ service_id: svc, price_cents: 13500, discount_cents: 1500, promotion_id: null });
   });
 
-  it("troca a cliente: zera o estado das mensagens, sem aviso pendente; trava com pagamento no extrato", async () => {
+  it("troca a cliente: zera o estado das mensagens, sem aviso pendente; o que a antiga pagou vira crédito dela", async () => {
     const id = await insert("2030-02-15T12:00:00Z");
     await admin`update appointments set reply_at = now(), reschedule_notice_at = now() where id = ${id}`;
     expect(await edit(id, { clientId: cli2 })).toMatchObject({ ok: true, data: { clientChanged: true } });
@@ -150,7 +150,70 @@ d("Editar agendamento: duração, valores e observação (Postgres real)", () =>
     const paid = await insert("2030-02-15T15:00:00Z");
     await admin`insert into client_ledger (tenant_id, client_id, appointment_id, kind, amount_cents, method)
       values (${T},${cli},${paid},'payment',3000,'pix')`;
-    expect(await edit(paid, { clientId: cli2 })).toMatchObject({ ok: false, code: "CLIENT_LOCKED_PAID" });
+    await admin`update appointments set paid_at = now(), payment_method = 'pix' where id = ${paid}`;
+    expect(await edit(paid, { clientId: cli2 })).toMatchObject({
+      ok: true,
+      data: { clientChanged: true, raised: null, credited: { cents: 3000, clientId: cli, refunded: false } },
+    });
+    const [p] = await admin`select client_id, paid_at, payment_method from appointments where id = ${paid}`;
+    expect(p).toEqual({ client_id: cli2, paid_at: null, payment_method: null });
+    const [m] = await admin`select client_id, kind, amount_cents, reason from client_ledger
+      where appointment_id = ${paid} and kind = 'credit_in'`;
+    expect(m).toEqual({ client_id: cli, kind: "credit_in", amount_cents: 3000, reason: "Trocou a cliente do horário" });
+
+    const done = await insert("2030-02-15T18:00:00Z", "done");
+    expect(await edit(done, { clientId: cli2 })).toMatchObject({ ok: false, code: "CLIENT_LOCKED_DONE" });
+  });
+
+  it("baixar o valor de um pago: a diferença vira crédito (ou já sai devolvida); sinal acima do total fecha o pago", async () => {
+    const balance = async (c: string) => {
+      const [r] = await admin`select coalesce(sum(case when kind = 'credit_in' then amount_cents
+        when kind in ('credit_use','expire') then -amount_cents
+        when kind = 'refund' and appointment_id is null then -amount_cents else 0 end), 0)::int as b
+        from client_ledger where client_id = ${c}`;
+      return r.b as number;
+    };
+    const before = await balance(cli);
+    const paid = await insert("2030-03-20T12:00:00Z");
+    await admin`update appointments set paid_at = now(), payment_method = 'pix' where id = ${paid}`;
+    await admin`insert into client_ledger (tenant_id,client_id,appointment_id,kind,amount_cents,method)
+      values (${T},${cli},${paid},'payment',10100,'pix')`;
+    // sem adicional: 101 → 51; R$ 50 viram crédito e continua pago
+    expect(await edit(paid, { extra: null })).toMatchObject({
+      ok: true,
+      data: { priceCents: 5100, raised: null, credited: { cents: 5000, clientId: cli, refunded: false } },
+    });
+    const [p] = await admin`select paid_at, payment_method from appointments where id = ${paid}`;
+    expect(p.paid_at).not.toBeNull();
+    expect(p.payment_method).toBe("pix");
+    expect(await balance(cli)).toBe(before + 5000);
+
+    // "Devolver agora": crédito entra e sai na mesma hora
+    const done = await insert("2030-03-20T15:00:00Z", "done");
+    await admin`insert into client_ledger (tenant_id,client_id,appointment_id,kind,amount_cents,reason)
+      values (${T},${cli},${done},'payment',10100,'Recebido ao concluir')`;
+    expect(await edit(done, { extra: null }, undefined, { refundNow: true })).toMatchObject({
+      ok: true,
+      data: { credited: { cents: 5000, refunded: true } },
+    });
+    expect(await balance(cli)).toBe(before + 5000);
+    const [r] = await admin`select count(*)::int as n from client_ledger where client_id = ${cli} and kind = 'refund'`;
+    expect(r.n).toBe(1);
+
+    // só o sinal de R$ 30 e o total caiu para R$ 20: R$ 10 viram crédito e o atendimento fica pago
+    const dep = await insert("2030-03-20T18:00:00Z");
+    await admin`insert into client_ledger (tenant_id,client_id,appointment_id,kind,amount_cents,method)
+      values (${T},${cli},${dep},'payment',3000,'pix')`;
+    expect(await edit(dep, { discount: null, extra: null, serviceIds: [svc2] })).toMatchObject({
+      ok: true,
+      data: { priceCents: 4000, credited: null },
+    });
+    expect(await edit(dep, { discount: { kind: "brl", value: 2000 }, extra: null })).toMatchObject({
+      ok: true,
+      data: { priceCents: 2000, credited: { cents: 1000 } },
+    });
+    const [d] = await admin`select paid_at from appointments where id = ${dep}`;
+    expect(d.paid_at).not.toBeNull();
   });
 
   it("muda dia e horário: zera as mensagens; sem aviso por padrão, aviso pendente só se a dona escolheu", async () => {

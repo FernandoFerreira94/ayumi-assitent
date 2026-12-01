@@ -430,6 +430,8 @@ const detailsInput = z.object({
   time: z.string().regex(/^([01]\d|2[0-3]):[0-5]\d$/).optional(),
   /** A dona escolheu avisar a cliente na pergunta ao salvar (padrão: não) */
   notify: z.boolean().optional(),
+  /** Baixou o valor de um pago: devolver a diferença agora em vez de deixar como crédito */
+  refundNow: z.boolean().optional(),
 });
 
 /**
@@ -444,9 +446,10 @@ export async function editAppointmentDetailsAction(
     message: BookingMessageResult | null;
     notice: RescheduleNoticeResult | null;
     raised: { effect: "receive" | "unmark"; cents: number } | null;
+    credited: { cents: number; clientId: string; refunded: boolean } | null;
   }>
 > {
-  const { tenantId } = await requireTenant();
+  const { tenantId, userId } = await requireTenant();
   const p = detailsInput.safeParse(input);
   if (!p.success) return fail("VALIDATION", String(p.error.issues[0]?.path[0] ?? ""));
   const discount = parseDiscount(p.data.discountKind, p.data.discountRaw);
@@ -462,7 +465,7 @@ export async function editAppointmentDetailsAction(
         clientId: p.data.clientId,
         serviceIds: p.data.serviceIds,
         startsAt: p.data.date && p.data.time ? toInstant(p.data.date, p.data.time) : undefined,
-      }, p.data.notify && !p.data.clientId ? "now" : "skip"),
+      }, p.data.notify && !p.data.clientId ? "now" : "skip", { refundNow: p.data.refundNow === true, createdBy: userId }),
     );
     if (!res.ok) return res;
     revalidatePath("/agenda");
@@ -470,6 +473,7 @@ export async function editAppointmentDetailsAction(
     revalidatePath("/pendencias");
     revalidatePath("/calendario");
     revalidatePath("/financeiro");
+    if (res.data.credited) revalidatePath("/clientes");
     // Google: o evento mostra serviço, cliente e término (valor e observação não aparecem lá)
     const needsSync = res.data.moved || res.data.endsMoved || res.data.clientChanged || res.data.servicesChanged;
     const sync = needsSync ? await syncAppointmentSafe(tenantId, p.data.id) : null;
@@ -478,7 +482,7 @@ export async function editAppointmentDetailsAction(
     const reschedule = !!p.data.notify && res.data.moved && !res.data.clientChanged;
     const notice = reschedule ? await notifyReschedule(tenantId, p.data.id) : null;
     const message = p.data.notify && !reschedule ? await sendBookingMessage(tenantId, p.data.id) : null;
-    return ok({ sync, message, notice, raised: res.data.raised });
+    return ok({ sync, message, notice, raised: res.data.raised, credited: res.data.credited });
   } catch {
     return fail("UNKNOWN");
   }
