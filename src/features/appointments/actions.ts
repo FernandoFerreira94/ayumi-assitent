@@ -427,7 +427,13 @@ const detailsInput = z.object({
  */
 export async function editAppointmentDetailsAction(
   input: z.input<typeof detailsInput>,
-): Promise<ActionResult<{ sync: SyncResult | null; message: BookingMessageResult | null }>> {
+): Promise<
+  ActionResult<{
+    sync: SyncResult | null;
+    message: BookingMessageResult | null;
+    raised: { effect: "receive" | "unmark"; cents: number } | null;
+  }>
+> {
   const { tenantId } = await requireTenant();
   const p = detailsInput.safeParse(input);
   if (!p.success) return fail("VALIDATION", String(p.error.issues[0]?.path[0] ?? ""));
@@ -456,7 +462,7 @@ export async function editAppointmentDetailsAction(
     const sync = needsSync ? await syncAppointmentSafe(tenantId, p.data.id) : null;
     // Só se a dona ligou o "Avisar": o mesmo texto de agendamento (Ajustes > Mensagens), já com o que mudou
     const message = p.data.notify ? await sendBookingMessage(tenantId, p.data.id) : null;
-    return ok({ sync, message });
+    return ok({ sync, message, raised: res.data.raised });
   } catch {
     return fail("UNKNOWN");
   }
