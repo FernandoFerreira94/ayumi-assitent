@@ -411,7 +411,7 @@ export const expenses = pgTable(
     /** Dia do gasto (YYYY-MM-DD, calendário do estúdio) */
     spentOn: date("spent_on", { mode: "string" }).notNull(),
     amountCents: integer("amount_cents").notNull(),
-    /** Um dos EXPENSE_CATEGORIES de features/finance/expenses */
+    /** Id padrão de EXPENSE_CATEGORIES (features/finance/expenses) ou uuid de expense_categories */
     category: text("category").notNull(),
     note: text("note"),
     /** Lançado por uma despesa fixa (null = lançado à mão) */
@@ -420,6 +420,17 @@ export const expenses = pgTable(
   },
   (t) => [index("expenses_tenant_spent").on(t.tenantId, t.spentOn)],
 );
+
+/** Categoria de gasto criada pela dona (features/finance/categories). As 6 padrão ficam no código. */
+export const expenseCategories = pgTable("expense_categories", {
+  id: uuid("id").primaryKey().defaultRandom(),
+  tenantId: uuid("tenant_id")
+    .notNull()
+    .references(() => tenants.id, { onDelete: "cascade" }),
+  name: text("name").notNull(),
+  tint: text("tint").notNull().default("blue"),
+  createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
+});
 
 /** Despesa fixa: vira um gasto do mês sozinha (features/finance/recurring). */
 export const recurringExpenses = pgTable(

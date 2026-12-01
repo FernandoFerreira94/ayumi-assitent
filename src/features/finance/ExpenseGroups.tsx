@@ -3,7 +3,7 @@
 import { useState } from "react";
 import { IconTile } from "@/components/ui/Icon";
 import { formatBRL, formatShortDate } from "@/lib/dates";
-import { categoryUi } from "./category-ui";
+import { catalog, findCat, type CustomCategoryRow } from "./category-ui";
 import { EditExpenseSheet, FixedBadge } from "./EditExpenseSheet";
 import { expenseSlices, groupByCategory, type ExpenseRow } from "./expenses";
 import { sliceColor } from "./ServicePie";
@@ -30,11 +30,22 @@ const Chevron = ({ open }: { open?: boolean }) => (
  * Gastos do mês em acordeão por categoria (fechado = uma linha por categoria, com total e quantidade).
  * Com muitos gastos a tela não vira uma lista sem fim. Tocar num gasto abre a folha de editar.
  */
-export function ExpenseGroups({ rows, molds }: { rows: ExpenseRow[]; molds: Record<string, number> }) {
-  const groups = groupByCategory(rows);
+export function ExpenseGroups({
+  rows,
+  molds,
+  categories,
+  today,
+}: {
+  rows: ExpenseRow[];
+  molds: Record<string, number>;
+  categories: CustomCategoryRow[];
+  today: string;
+}) {
+  const cats = catalog(categories);
+  const groups = groupByCategory(rows, cats);
   const total = rows.reduce((s, r) => s + r.amountCents, 0);
   // Mesma cor da fatia no gráfico logo acima: a barra liga a linha à fatia
-  const slices = expenseSlices(rows);
+  const slices = expenseSlices(rows, cats);
   const colorOf = (label: string) => {
     const i = slices.findIndex((x) => x.name === label);
     return i < 0 ? undefined : sliceColor("expense", slices[i], i);
@@ -54,7 +65,7 @@ export function ExpenseGroups({ rows, molds }: { rows: ExpenseRow[]; molds: Reco
       <ul className="-mx-2 grid grid-cols-1">
         {groups.map((g) => {
           const isOpen = open.has(g.category);
-          const ui = categoryUi(g.category);
+          const ui = findCat(cats, g.category);
           const panel = `gastos-${g.category}`;
           const shown = more.has(g.category) ? g.rows : g.rows.slice(0, PAGE);
           const share = total ? Math.max(2, Math.round((g.cents / total) * 100)) : 0;
@@ -144,6 +155,8 @@ export function ExpenseGroups({ rows, molds }: { rows: ExpenseRow[]; molds: Reco
         expense={editing}
         moldCents={editing?.recurringId ? molds[editing.recurringId] : undefined}
         onClose={() => setEditing(null)}
+        categories={categories}
+        today={today}
       />
     </>
   );

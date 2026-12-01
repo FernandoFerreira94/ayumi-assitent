@@ -3,18 +3,14 @@ import { and, desc, eq, gte, lt } from "drizzle-orm";
 import type { Tx } from "@/db/client";
 import { expenses } from "@/db/schema";
 import { isDateStr } from "@/lib/dates";
+import { BUILTIN_CATEGORIES, catalog, findCat, isCategoryId, type ExpenseCat } from "./category-ui";
 import { topSlices, type Slice } from "./summary";
 
-export const EXPENSE_CATEGORIES = [
-  ["produtos", "Produtos"],
-  ["aluguel", "Aluguel"],
-  ["contas", "Contas"],
-  ["equipe", "Equipe"],
-  ["marketing", "Marketing"],
-  ["outros", "Outros"],
-] as const;
-export type ExpenseCategory = (typeof EXPENSE_CATEGORIES)[number][0];
-export const categoryLabel = (id: string) => EXPENSE_CATEGORIES.find(([v]) => v === id)?.[1] ?? "Outros";
+/** As 6 padrão; as criadas pelo salão vêm de expense_categories (ver categories.ts). */
+export const EXPENSE_CATEGORIES = BUILTIN_CATEGORIES;
+/** Nome da categoria: das padrão, ou da lista do salão quando `cats` vem junto. */
+export const categoryLabel = (id: string, cats?: ExpenseCat[]) =>
+  cats ? findCat(cats, id).label : (EXPENSE_CATEGORIES.find(([v]) => v === id)?.[1] ?? "Outros");
 
 export const expenseInput = z.object({
   spentOn: z.string().refine(isDateStr, "Data inválida"),
@@ -26,7 +22,8 @@ export const expenseInput = z.object({
     .transform((v) => Number(v.replace(/\./g, "").replace(",", ".")))
     .refine((n) => Number.isFinite(n) && n > 0 && n < 100000, "Valor inválido")
     .transform((n) => Math.round(n * 100)),
-  category: z.enum(EXPENSE_CATEGORIES.map(([v]) => v) as [ExpenseCategory, ...ExpenseCategory[]]),
+  // Padrão ou uuid de uma criada: a ação confere se existe no salão (categoryExists)
+  category: z.string().trim().refine(isCategoryId, "Categoria inválida"),
   note: z
     .string()
     .trim()
@@ -84,21 +81,27 @@ export const removeExpense = (tx: Tx, id: string) =>
 export type ExpenseGroup = { category: string; label: string; cents: number; rows: ExpenseRow[] };
 
 /** Gastos agrupados por categoria, a de maior total primeiro (lista em acordeão do Financeiro). */
-export function groupByCategory(rows: ExpenseRow[]): ExpenseGroup[] {
+export function groupByCategory(rows: ExpenseRow[], cats: ExpenseCat[] = catalog([])): ExpenseGroup[] {
   const by = new Map<string, ExpenseGroup>();
   for (const r of rows) {
-    const key = EXPENSE_CATEGORIES.some(([v]) => v === r.category) ? r.category : "outros";
-    const g = by.get(key) ?? { category: key, label: categoryLabel(key), cents: 0, rows: [] };
+    const cat = findCat(cats, r.category);
+    const g = by.get(cat.id) ?? { category: cat.id, label: cat.label, cents: 0, rows: [] };
     g.cents += r.amountCents;
     g.rows.push(r);
-    by.set(key, g);
+    by.set(cat.id, g);
   }
   return [...by.values()].sort((a, b) => b.cents - a.cents);
 }
 
 /** Pizza dos gastos por categoria, no mesmo formato da dos serviços (até 5 fatias + Outros). */
-export function expenseSlices(rows: Pick<ExpenseRow, "category" | "amountCents">[]): Slice[] {
+export function expenseSlices(
+  rows: Pick<ExpenseRow, "category" | "amountCents">[],
+  cats: ExpenseCat[] = catalog([]),
+): Slice[] {
   const by = new Map<string, number>();
-  for (const r of rows) by.set(categoryLabel(r.category), (by.get(categoryLabel(r.category)) ?? 0) + r.amountCents);
+  for (const r of rows) {
+    const name = findCat(cats, r.category).label;
+    by.set(name, (by.get(name) ?? 0) + r.amountCents);
+  }
   return topSlices([...by].map(([name, cents]) => ({ name, cents })).sort((a, b) => b.cents - a.cents));
 }

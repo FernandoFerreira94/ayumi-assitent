@@ -1,6 +1,6 @@
 import { asc, eq, isNull } from "drizzle-orm";
 import { withTenant } from "@/db/client";
-import { appointments, clients, expenses, services, tenants } from "@/db/schema";
+import { appointments, clients, expenseCategories, expenses, services, tenants } from "@/db/schema";
 import { receivedCents, serviceLabel } from "@/features/appointments/core";
 import { toCsv } from "./export-csv";
 import { buildDespesasDemonstrativo } from "./export-demonstrativo";
@@ -45,9 +45,17 @@ export async function exportTenantData(tenantId: string, now = new Date()): Prom
         .innerJoin(services, eq(services.id, appointments.serviceId))
         .orderBy(asc(appointments.startsAt)),
       desp: await tx
-        .select({ data: expenses.spentOn, valorCentavos: expenses.amountCents, categoria: expenses.category, nota: expenses.note })
+        .select({
+          data: expenses.spentOn,
+          valorCentavos: expenses.amountCents,
+          categoria: expenses.category,
+          nota: expenses.note,
+        })
         .from(expenses)
         .orderBy(asc(expenses.spentOn)),
+      cats: await tx
+        .select({ id: expenseCategories.id, name: expenseCategories.name, tint: expenseCategories.tint })
+        .from(expenseCategories),
     };
   });
   const reais = (c: number) => (c / 100).toFixed(2).replace(".", ",");
@@ -76,6 +84,7 @@ export async function exportTenantData(tenantId: string, now = new Date()): Prom
         category: d.categoria,
         note: d.nota,
       })),
+      categories: data.cats,
       receitaCents: receivedCents(data.ag.map((a) => ({ priceCents: a.valorCentavos, status: a.status }))),
     }),
   };
