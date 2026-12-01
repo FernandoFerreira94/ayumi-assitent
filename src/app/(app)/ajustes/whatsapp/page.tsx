@@ -9,7 +9,7 @@ export const metadata: Metadata = { title: "WhatsApp" };
 export default async function WhatsAppPage() {
   const { tenantId } = await requireTenant();
   return (
-    <PageShell back backHref="/ajustes" title="WhatsApp">
+    <PageShell back backDesktop backHref="/ajustes" title="WhatsApp">
       <WhatsAppBody tenantId={tenantId} />
     </PageShell>
   );

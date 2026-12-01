@@ -10,7 +10,7 @@ export default async function CalendariosPage({ searchParams }: PageProps<"/ajus
   const { tenantId } = await requireTenant();
   const { google, error } = await searchParams;
   return (
-    <PageShell back backHref="/ajustes" title="Calendários">
+    <PageShell back backDesktop backHref="/ajustes" title="Calendários">
       <div className="grid gap-3">
         <CalendarsBody tenantId={tenantId} googleResult={google} googleError={error} />
       </div>

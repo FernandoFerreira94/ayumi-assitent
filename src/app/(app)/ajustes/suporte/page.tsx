@@ -22,7 +22,7 @@ export default async function SuportePage() {
   }));
 
   return (
-    <PageShell back backHref="/ajustes" title="Ajuda e suporte">
+    <PageShell back backDesktop backHref="/ajustes" title="Ajuda e suporte">
       {unread > 0 ? <MarkRead run={markSupportRead} /> : null}
       <section aria-labelledby="fale" className="grid gap-2">
         <h2 id="fale" className="px-3 text-xs font-bold uppercase tracking-wide text-muted">
@@ -33,7 +33,12 @@ export default async function SuportePage() {
           label="Mensagem para o suporte"
           send={sendSupport}
           empty="Conte o que aconteceu ou o que você precisa. A resposta chega aqui e no seu celular."
-          messages={messages.map((m) => ({ id: m.id, author: m.author, body: m.body, createdAt: m.createdAt.toISOString() }))}
+          messages={messages.map((m) => ({
+            id: m.id,
+            author: m.author,
+            body: m.body,
+            createdAt: m.createdAt.toISOString(),
+          }))}
           className="glass max-h-[60dvh]"
         />
       </section>
@@ -63,7 +68,10 @@ export default async function SuportePage() {
               <p className="pb-3 text-sm font-semibold text-muted">
                 {f.a}{" "}
                 {f.href ? (
-                  <Link href={f.href} className="inline-flex min-h-11 items-center font-bold text-primary-text underline">
+                  <Link
+                    href={f.href}
+                    className="inline-flex min-h-11 items-center font-bold text-primary-text underline"
+                  >
                     {f.link}
                   </Link>
                 ) : null}
@@ -78,10 +86,18 @@ export default async function SuportePage() {
           Outros contatos
         </h2>
         <div className="grid gap-3 sm:grid-cols-2">
-          <a href={WHATSAPP} target="_blank" rel="noopener noreferrer" className="btn-glass flex min-h-12 items-center justify-center gap-2 rounded-2xl px-4 font-bold">
+          <a
+            href={WHATSAPP}
+            target="_blank"
+            rel="noopener noreferrer"
+            className="btn-glass flex min-h-12 items-center justify-center gap-2 rounded-2xl px-4 font-bold"
+          >
             WhatsApp do suporte
           </a>
-          <a href={`mailto:${SUPPORT_EMAIL}`} className="btn-glass flex min-h-12 items-center justify-center gap-2 rounded-2xl px-4 font-bold">
+          <a
+            href={`mailto:${SUPPORT_EMAIL}`}
+            className="btn-glass flex min-h-12 items-center justify-center gap-2 rounded-2xl px-4 font-bold"
+          >
             Mandar e-mail
           </a>
         </div>

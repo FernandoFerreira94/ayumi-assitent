@@ -10,6 +10,7 @@ import { pageMainClass } from "./page-main";
  * O sino fica sempre à direita.
  * Tablet e desktop: o menu lateral já mostra onde a pessoa está, então avatar e seta somem,
  * e o título vira 24 px alinhado à esquerda, com o subtítulo embaixo, como nas pranchas.
+ * `backDesktop` mantém a seta também no tablet/desktop (seções de Ajustes: a lista não fica ao lado, então a seta é o caminho de volta).
  * `wide` libera a largura toda para telas em duas colunas.
  */
 export function PageShell({
@@ -17,6 +18,7 @@ export function PageShell({
   subtitle,
   back = false,
   backHref,
+  backDesktop = false,
   wide = false,
   children,
 }: {
@@ -25,13 +27,17 @@ export function PageShell({
   back?: boolean;
   /** Para onde a seta leva quando a tela foi aberta direto (sem histórico no app). Padrão: a agenda. */
   backHref?: string;
+  /** Seta visível também no tablet/desktop. */
+  backDesktop?: boolean;
   wide?: boolean;
   children: React.ReactNode;
 }) {
   return (
     <main className={pageMainClass(wide)}>
       <header className="grid grid-cols-[1fr_auto_1fr] items-center gap-2 px-1 pb-3 pt-2 md:flex md:gap-3 md:px-0 md:pb-5 md:pt-0">
-        <div className="flex justify-start md:hidden">{back ? <BackButton fallback={backHref} /> : <HeaderMenu />}</div>
+        <div className={`flex justify-start ${back && backDesktop ? "" : "md:hidden"}`}>
+          {back ? <BackButton fallback={backHref} /> : <HeaderMenu />}
+        </div>
         <div className="flex min-w-0 flex-col text-center leading-tight md:flex-1 md:text-left">
           <h1 className="truncate text-[17px] font-bold md:text-2xl">{title}</h1>
           {subtitle ? <p className="truncate text-xs font-semibold text-muted md:text-sm">{subtitle}</p> : null}

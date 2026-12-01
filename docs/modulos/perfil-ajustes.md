@@ -38,12 +38,12 @@ Links internos apontam direto para a seção (`/ajustes/whatsapp`, `/ajustes/cal
 - **Excluir minha conta** (`salon/DeleteAccountSheet` → `actions.deleteAccount` → `delete-account.deleteAccountData`): digitar EXCLUIR; revoga Google (`google/server.revokeGoogleOfUser`), logout + `admin.remove` da instância Evolution, apaga `tenants` do dono (cascata) e o `user` (cascata em sessões/contas/vínculos). Teste `tests/db/delete-account.test.ts`.
 
 ## Ajustes no desktop (18/11)
-- `ajustes/layout.tsx`: no tablet/desktop (`userAgent`, celular não consulta) monta `SettingsNav`, a coluna de seções à esquerda (`lg`), com estado e selo de cada seção e a atual marcada (`aria-current`). Em `/ajustes` a coluna some, porque a página já é a lista; lá o `lg` põe "Este aparelho" à direita.
-- Os resumos vêm de `settings/summary.tsx` (`loadSettingsSummary`, com `cache`), usados pela lista e pela coluna. Ids `#ajuste-*` do tour só existem na lista de `/ajustes`.
+- 01/12: a coluna de seções do desktop (`ajustes/layout.tsx` + `SettingsNav`) SAIU a pedido do usuário. Desktop igual ao celular: `/ajustes` mostra só a lista e cada seção abre sozinha, com seta de voltar (`PageShell backDesktop`).
+- Os resumos vêm de `settings/summary.tsx` (`loadSettingsSummary`, com `cache`), usados pela lista. Ids `#ajuste-*` do tour só existem na lista de `/ajustes`.
 
 ## Conexões em acordeão (18/11)
 - Em `/ajustes` (celular e desktop) o grupo **Conexões** (WhatsApp, Calendários, Notificações) é um acordeão (`ConnectionsAccordion`): a seta gira para baixo e o cartão de conectar abre ali mesmo, um por vez. O cartão só monta na 1ª abertura (o WhatsApp não é consultado antes). Botão da linha mantém `id="ajuste-<secao>"` (tour); painel `#conexao-<secao>`.
-- O miolo de cada conexão mora em `connection-bodies.tsx` (`WhatsAppBody`, `CalendarsBody`, `NotificationsBody`), usado pelo acordeão e pelas telas `/ajustes/<secao>` (que continuam para links diretos, `?google=erro` e a coluna do desktop).
+- O miolo de cada conexão mora em `connection-bodies.tsx` (`WhatsAppBody`, `CalendarsBody`, `NotificationsBody`), usado pelo acordeão e pelas telas `/ajustes/<secao>` (que continuam para links diretos e `?google=erro`).
 - Selo por linha (`connection-status.ts`): verde = ligado, âmbar = pede ação, cinza = opcional desligado; resumo "X de 3 ativas · N pede(m) atenção". Notificação junta push DESTE aparelho (`push/use-push-state.ts`) + localização do salão (`locationSource === "device"`); resolvida no cliente por `useLiveLines`. `PushToggle`/`NativePushToggle`/`LocationToggle` emitem eventos de janela (`live-events.ts`) e o selo acompanha sem recarregar. A Siri saiu de Ajustes em 23/11 (só no app nativo, sem ligar/desligar); `/ajustes/siri` redireciona para `/ajustes` (`next.config.ts`).
 - Ponto âmbar no avatar e em Ajustes (`AppMenu`, `SideNav` `attention`) quando o WhatsApp caiu. Cartões dentro do acordeão ficam planos (`.conexao-corpo` no `globals.css`).
 - Testes: `tests/unit/connection-status.test.ts`, `app-menu.test.tsx`; e2e `ajustes.spec.ts` e `largura.spec.ts`.

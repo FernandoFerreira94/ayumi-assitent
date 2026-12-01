@@ -175,19 +175,18 @@ test("Serviços no desktop vira tabela com o mês", async ({ page }) => {
   );
 });
 
-test("Ajustes no desktop: seções à esquerda, a aberta à direita", async ({ page }) => {
+test("Ajustes no desktop: a lista sozinha; cada seção abre sozinha com seta de voltar", async ({ page }) => {
   await page.goto("/ajustes");
   await expect(page.getByRole("heading", { name: "Este aparelho", exact: true })).toBeVisible();
   // Conexões abrem em acordeão também no desktop
   await page.locator("#ajuste-whatsapp").click();
   await expect(page.locator("#ajuste-whatsapp")).toHaveAttribute("aria-expanded", "true");
-  await page.getByRole("link", { name: /Expediente/ }).click();
-  await expect(page).toHaveURL(/\/ajustes\/expediente$/);
-  const nav = page.getByRole("navigation", { name: "Seções de ajustes" });
-  await expect(nav.getByRole("link", { name: /Expediente/ })).toHaveAttribute("aria-current", "page");
-  await nav.getByRole("link", { name: /WhatsApp/ }).click();
-  await expect(page).toHaveURL(/\/ajustes\/whatsapp$/);
-  await expect(nav.getByRole("link", { name: /WhatsApp/ })).toHaveAttribute("aria-current", "page");
+  await page.getByRole("link", { name: /Mensagens para a cliente/ }).click();
+  await expect(page).toHaveURL(/\/ajustes\/mensagens$/);
+  // A lista não fica ao lado: só a seção aberta
+  await expect(page.getByRole("link", { name: /Expediente/ })).toHaveCount(0);
+  await page.getByRole("link", { name: "Voltar" }).click();
+  await expect(page).toHaveURL(/\/ajustes$/);
 });
 
 test("Planos no menu lateral: números lado a lado e as três abas", async ({ page }, info) => {
