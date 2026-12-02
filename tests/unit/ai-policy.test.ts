@@ -114,6 +114,7 @@ describe("parseVerdict", () => {
     expect(parseVerdict('Claro: {"intent":"confirm","confidence":0.97}')).toEqual({
       intent: "confirm",
       confidence: 0.97,
+      preference: false,
     });
   });
   it.each(["", "oi", '{"intent":"x","confidence":1}', '{"intent":"confirm","confidence":2}', '{"intent":"confirm"}'])(
