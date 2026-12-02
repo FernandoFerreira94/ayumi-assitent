@@ -1,7 +1,7 @@
 import type { Intent } from "./replies";
 
-/** O que o modelo entendeu da mensagem, com a confiança dele. */
-export type AiVerdict = { intent: Intent | "late" | "other"; confidence: number };
+/** O que o modelo entendeu da mensagem, com a confiança dele. `preference`: a cliente já sugeriu dia ou horário. */
+export type AiVerdict = { intent: Intent | "late" | "other"; confidence: number; preference?: boolean };
 
 /** Só aplica sozinha (confirmar, reagendar ou cancelar) com certeza alta. */
 export const AI_MIN_CONFIDENCE = 0.9;
