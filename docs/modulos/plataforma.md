@@ -20,7 +20,7 @@
 ## Tabelas (todas com `tenant_id` e RLS para `app_user`)
 `tenants`, `memberships`, `clients`, `services`, `service_categories`, `appointments`, `appointment_services`, `blocks`, `working_hours`, `slot_lists`, `messages`, `expenses`, `push_subscriptions`, `owner_notices`, `support_messages`, `platform_notice_dismissals` + tabelas do Better Auth. Sem tenant: `platform_notices` (só leitura para `app_user`), `access_log`, `admin_step_up`, `admin_audit_log`.
 
-`memberships` ainda **não tem papel** (dona/gerente/profissional) nem há `professionals`/planos na main: isso está na branch local de pagamentos (não mergeada em 17/11).
+`memberships` tem papel (owner/admin/professional) e `professionals` desde a base da equipe (migrations 0073–0076, ver [equipe.md](equipe.md)).
 
 Painel do dono (`admin_step_up`, `admin_audit_log`, `"twoFactor"`): ver [admin.md](admin.md).
 
@@ -33,3 +33,8 @@ Painel do dono (`admin_step_up`, `admin_audit_log`, `"twoFactor"`): ver [admin.m
 - Deploy Railway: web `ayumi-assitent` e worker `distinguished-acceptance`; Redeploy é clicado pelo Fernando.
 - `.env.local` = banco de produção.
 - Logs: em caminhos com dado de cliente use `errCode(e)` (`lib/log.ts`: tipo, código e constraint, sem mensagem), nunca `String(e)`. Sentry do navegador (`instrumentation-client.ts`) passa URL e breadcrumbs por `redactUrl` (token, `conversa`, `aviso`) e não manda texto de clique.
+
+## Pendências da equipe (segmento 1)
+- iCloud continua por salão (`icloud_calendars`, 0061): eventos entram como bloqueio do salão todo e as ações exigem `salon.settings`. Passar para cada profissional pede migration por cima da 0061 (`professionals.icloud_calendar_url` está sem uso).
+- Linha de estado do Google (`tenants.google_synced_at`, `google_event_count`, `google_sync_error`) é por salão: com 2+ profissionais com Google, a última importação sobrescreve.
+- Login com papel `professional` sem profissional ligada (o antigo `staff`) não recebe push de atendimento nem aviso do dia.
