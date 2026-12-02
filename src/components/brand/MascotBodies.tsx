@@ -8,6 +8,11 @@ import type { MascotKind } from "./mascots";
  *  - back: atrás da silhueta · detail: por cima do miolo · front: por cima, antes do rosto
  *  - top: onde o quadro começa (orelhas altas pedem mais espaço) · dy: quanto o alto da cabeça
  *    fica abaixo do da Bolha, para os chapéus das datas comemorativas assentarem
+ *  - chapéu (gorro, chapéu de palha, cone, bruxa, touca do frio), regras da prancha de 02/12:
+ *    hatLayer "mid" = o chapéu fica atrás do cabelo/crista/barbatana (entre o vidro e o detail);
+ *    hatDy = altura própria do chapéu (coque: o coque fica dentro do gorro);
+ *    capOff = troca o front enquanto usa chapéu (Boné e Lenço tiram o deles e põem o da data)
+ *  - mouth: boca própria no lugar do sorriso (dentinhos do Tubarão e do Dino)
  */
 export type Body = {
   top: number;
@@ -17,9 +22,28 @@ export type Body = {
   detail?: React.ReactNode;
   front?: React.ReactNode;
   gloss: React.ReactNode;
+  hatLayer?: "mid";
+  hatDy?: number;
+  capOff?: React.ReactNode;
+  mouth?: React.ReactNode;
 };
 
 const v = (name: string) => `var(--m-${name})`;
+
+// Cabelo da parte de cima da cabeça, igual em várias pessoas (franja curta que desce dos lados)
+const HAIR_TOP = "M126 232A120 120 0 0 1 354 232Q330 196 290 190Q262 186 240 196Q218 186 190 190Q150 196 126 232Z";
+const HAIR_CAP = "M126 232A120 120 0 0 1 354 232Q330 200 290 196Q262 192 240 204Q218 192 190 196Q150 200 126 232Z";
+const QUIFF = "M172 168Q176 108 244 100Q286 74 330 94Q306 104 310 120Q334 140 322 172Z";
+const SPIKES = "M168 172L182 126L206 154ZM214 150L240 100L266 150ZM274 154L298 126L312 172Z";
+const FIN = "M214 156Q246 78 296 66Q276 108 284 162Z";
+
+const ring = (cx: number, cy: number, r: number, n: number, from: number, step: number, size: number) =>
+  Array.from({ length: n }, (_, i) => {
+    const a = ((from + i * step) * Math.PI) / 180;
+    return <circle key={i} cx={+(cx + Math.cos(a) * r).toFixed(1)} cy={+(cy + Math.sin(a) * r).toFixed(1)} r={size} />;
+  });
+
+const braid = (x: number) => [244, 276, 308, 340, 372].map((y) => <ellipse key={y} cx={x} cy={y} rx="17" ry="19" />);
 
 function earPair(id: string) {
   return [
@@ -187,6 +211,477 @@ export function mascotBody(kind: Exclude<MascotKind, "bolha">, id: string): Body
           </>
         ),
         gloss: gloss(170, 196, -42, 32, -20, 0.9),
+      };
+    // Pessoas (prancha "Mascotes masculinos", 02/12): cabeça redonda, cabelo por cima do vidro
+    case "topete":
+      return {
+        top: 70,
+        dy: 40,
+        // Chapéu atrás do topete, mais alto que o normal: aparece por cima do cabelo sem cobrir o topete
+        hatLayer: "mid",
+        hatDy: 6,
+        shapes: (
+          <>
+            <circle cx="240" cy="268" r="120" />
+            <path d={QUIFF} />
+          </>
+        ),
+        detail: (
+          <g fill={v("x")}>
+            <path d="M126 232A120 120 0 0 1 354 232Q330 204 296 202Q264 200 240 214Q214 198 182 202Q148 208 126 232Z" />
+            <path d={QUIFF} />
+            <path d="M126 230Q122 258 134 276L144 272Q138 252 142 232Z M354 230Q358 258 346 276L336 272Q342 252 338 232Z" />
+          </g>
+        ),
+        gloss: (
+          <>
+            <ellipse cx="258" cy="104" rx="22" ry="7" transform="rotate(-18 258 104)" fill="#fff" opacity="0.45" />
+            {gloss(158, 238, -60, 6, 30, 0.5)}
+          </>
+        ),
+      };
+    case "barba":
+      return {
+        top: 120,
+        dy: 40,
+        shapes: (
+          <>
+            <circle cx="240" cy="262" r="120" />
+            <ellipse cx="240" cy="326" rx="94" ry="70" />
+          </>
+        ),
+        detail: (
+          <path
+            d="M150 190Q200 160 240 168Q280 160 330 190Q300 174 240 178Q180 174 150 190Z"
+            fill={v("x")}
+            opacity="0.5"
+          />
+        ),
+        front: (
+          <g fill={v("x")}>
+            <path d="M124 270Q126 386 240 398Q354 386 356 270Q336 314 300 318Q268 320 240 328Q212 320 180 318Q144 314 124 270Z" />
+            <path d="M202 287Q218 268 240 280Q262 268 278 287Q262 283 252 289Q246 282 240 287Q234 282 228 289Q218 283 202 287Z" />
+          </g>
+        ),
+        gloss: gloss(180, 236, -48, 30, -14, 0.8),
+      };
+    case "bone":
+      return {
+        top: 110,
+        dy: 40,
+        shapes: <circle cx="240" cy="268" r="120" />,
+        front: (
+          <>
+            <path d="M126 212Q126 128 240 124Q354 128 354 212Z" fill={v("rim-0")} />
+            <path
+              d="M240 126V206M182 136Q170 170 172 208M298 136Q310 170 308 208"
+              stroke={v("x")}
+              strokeOpacity="0.45"
+              strokeWidth="4"
+              fill="none"
+            />
+            <circle cx="240" cy="126" r="9" fill={v("x")} />
+            <path
+              d="M116 214Q180 194 240 194Q300 194 364 214Q370 228 352 228Q300 214 240 214Q180 214 128 228Q110 228 116 214Z"
+              fill={v("x")}
+            />
+            <ellipse cx="180" cy="150" rx="22" ry="7" transform="rotate(-24 180 150)" fill="#fff" opacity="0.4" />
+          </>
+        ),
+        capOff: <path d={HAIR_CAP} fill={v("eye")} />,
+        gloss: gloss(150, 262, -70, 4, 32, 0.55),
+      };
+    case "coque":
+      return {
+        top: 78,
+        dy: 40,
+        hatDy: 0,
+        shapes: (
+          <>
+            <circle cx="240" cy="268" r="120" />
+            <circle cx="240" cy="124" r="34" />
+          </>
+        ),
+        detail: (
+          <>
+            <path d={HAIR_TOP} fill={v("x")} />
+            <circle cx="240" cy="124" r="34" fill={v("x")} />
+            <rect x="214" y="150" width="52" height="12" rx="6" fill={v("rim-0")} />
+            <path d="M150 330Q240 392 330 330Q312 372 240 384Q168 372 150 330Z" fill={v("x")} opacity="0.28" />
+          </>
+        ),
+        gloss: (
+          <>
+            <ellipse cx="226" cy="110" rx="12" ry="6" transform="rotate(-30 226 110)" fill="#fff" opacity="0.4" />
+            {gloss(158, 240, -60, 6, 30, 0.5)}
+          </>
+        ),
+      };
+    case "fone":
+      return {
+        top: 112,
+        dy: 40,
+        shapes: <circle cx="240" cy="268" r="120" />,
+        detail: (
+          <path d="M134 214A120 120 0 0 1 346 214Q310 192 270 196Q250 184 226 196Q176 186 134 214Z" fill={v("x")} />
+        ),
+        front: (
+          <>
+            <path
+              d="M116 262Q108 132 240 128Q372 132 364 262"
+              fill="none"
+              stroke={v("x")}
+              strokeWidth="16"
+              strokeLinecap="round"
+            />
+            <rect x="92" y="226" width="42" height="74" rx="20" fill={v("rim-0")} />
+            <rect x="346" y="226" width="42" height="74" rx="20" fill={v("rim-0")} />
+            <rect x="122" y="238" width="16" height="50" rx="8" fill={v("x")} />
+            <rect x="342" y="238" width="16" height="50" rx="8" fill={v("x")} />
+            <circle cx="113" cy="250" r="5" fill={v("rim-2")} />
+          </>
+        ),
+        gloss: gloss(176, 200, -42, 32, -20, 0.6),
+      };
+    case "oculos":
+      return {
+        top: 118,
+        dy: 40,
+        shapes: <circle cx="240" cy="268" r="120" />,
+        detail: (
+          <>
+            <path
+              d="M126 232A120 120 0 0 1 354 232Q344 196 300 186Q250 178 206 190L196 204Q170 198 126 232Z"
+              fill={v("x")}
+            />
+            <path
+              d="M206 190Q212 170 232 158"
+              stroke="#fff"
+              strokeOpacity="0.35"
+              strokeWidth="4"
+              fill="none"
+              strokeLinecap="round"
+            />
+          </>
+        ),
+        front: (
+          <>
+            <g fill="#fff" fillOpacity="0.18" stroke={v("rim-2")} strokeWidth="7">
+              <rect x="166" y="222" width="72" height="62" rx="20" />
+              <rect x="242" y="222" width="72" height="62" rx="20" />
+            </g>
+            <path
+              d="M232 240Q240 234 248 240M166 242L126 236M314 242L354 236"
+              stroke={v("rim-2")}
+              strokeWidth="6"
+              fill="none"
+              strokeLinecap="round"
+            />
+          </>
+        ),
+        gloss: gloss(160, 260, -70, 6, 30, 0.45),
+      };
+    case "cachos":
+      return {
+        top: 100,
+        dy: 40,
+        hatLayer: "mid",
+        back: <g fill={v("x")}>{ring(240, 262, 116, 13, 150, 20, 34)}</g>,
+        shapes: <circle cx="240" cy="268" r="112" />,
+        detail: (
+          <g fill={v("x")}>
+            {[
+              [170, 186],
+              [204, 170],
+              [240, 164],
+              [276, 170],
+              [310, 186],
+            ].map(([x, y]) => (
+              <circle key={x} cx={x} cy={y} r="22" />
+            ))}
+          </g>
+        ),
+        gloss: gloss(160, 250, -70, 4, 30, 0.5),
+      };
+    case "franja":
+      return {
+        top: 118,
+        dy: 40,
+        hatLayer: "mid",
+        back: (
+          <path
+            d="M104 300Q94 134 240 128Q386 134 376 300Q374 338 340 338Q354 300 352 262L128 262Q126 300 140 338Q106 338 104 300Z"
+            fill={v("x")}
+          />
+        ),
+        shapes: <circle cx="240" cy="268" r="120" />,
+        detail: (
+          <>
+            <path
+              d="M124 236Q124 150 240 146Q356 150 356 236Q342 220 324 224Q306 212 288 224Q270 212 252 224Q240 214 228 224Q210 212 192 224Q174 212 156 224Q138 220 124 236Z"
+              fill={v("x")}
+            />
+            <path
+              d="M170 168Q200 154 232 152"
+              stroke="#fff"
+              strokeOpacity="0.3"
+              strokeWidth="5"
+              fill="none"
+              strokeLinecap="round"
+            />
+          </>
+        ),
+        gloss: gloss(150, 270, -80, 2, 30, 0.45),
+      };
+    case "rabo":
+      return {
+        top: 118,
+        dy: 40,
+        hatLayer: "mid",
+        back: <path d="M300 168Q394 146 400 236Q404 312 356 352Q378 284 334 226Z" fill={v("x")} />,
+        shapes: <circle cx="240" cy="268" r="120" />,
+        detail: (
+          <>
+            <path d="M126 232A120 120 0 0 1 354 232Q332 190 282 186Q222 184 178 206Q148 218 126 232Z" fill={v("x")} />
+            <circle cx="318" cy="174" r="11" fill={v("rim-0")} />
+            <path
+              d="M196 176Q236 160 276 162"
+              stroke="#fff"
+              strokeOpacity="0.3"
+              strokeWidth="5"
+              fill="none"
+              strokeLinecap="round"
+            />
+          </>
+        ),
+        gloss: gloss(152, 262, -70, 4, 30, 0.5),
+      };
+    case "trancas":
+      return {
+        top: 128,
+        dy: 40,
+        hatLayer: "mid",
+        shapes: <circle cx="240" cy="268" r="120" />,
+        detail: (
+          <>
+            <path
+              d="M126 238A120 120 0 0 1 354 238Q330 200 290 196Q262 192 240 204Q218 192 190 196Q150 200 126 238Z"
+              fill={v("x")}
+            />
+            <path d="M240 150V202" stroke={v("body-1")} strokeWidth="4" strokeLinecap="round" />
+          </>
+        ),
+        front: (
+          <>
+            <g fill={v("x")}>
+              {braid(124)}
+              {braid(356)}
+            </g>
+            <circle cx="124" cy="398" r="9" fill={v("rim-2")} />
+            <circle cx="356" cy="398" r="9" fill={v("rim-2")} />
+          </>
+        ),
+        gloss: gloss(180, 228, -40, 30, -12, 0.5),
+      };
+    case "gatinho":
+      return {
+        top: 84,
+        dy: 40,
+        hatDy: 0,
+        shapes: (
+          <>
+            <circle cx="240" cy="268" r="120" />
+            <circle cx="240" cy="128" r="32" />
+          </>
+        ),
+        detail: (
+          <>
+            <path d={HAIR_TOP} fill={v("x")} />
+            <circle cx="240" cy="128" r="32" fill={v("x")} />
+            <rect x="212" y="152" width="56" height="10" rx="5" fill={v("rim-2")} />
+          </>
+        ),
+        front: (
+          <>
+            <g fill="#fff" fillOpacity="0.18" stroke={v("rim-0")} strokeWidth="7" strokeLinejoin="round">
+              <path d="M164 236Q200 220 234 236Q234 282 202 286Q170 282 166 254L152 224Z" />
+              <path d="M316 236Q280 220 246 236Q246 282 278 286Q310 282 314 254L328 224Z" />
+            </g>
+            <path d="M234 244Q240 238 246 244" stroke={v("rim-0")} strokeWidth="6" fill="none" strokeLinecap="round" />
+          </>
+        ),
+        gloss: gloss(156, 262, -70, 4, 30, 0.45),
+      };
+    case "lenco": {
+      const hoops = (
+        <g fill="none" stroke={v("rim-2")} strokeWidth="5">
+          <circle cx="126" cy="314" r="13" />
+          <circle cx="354" cy="314" r="13" />
+        </g>
+      );
+      return {
+        top: 92,
+        dy: 40,
+        shapes: <circle cx="240" cy="268" r="120" />,
+        front: (
+          <>
+            <path d="M122 238Q118 128 240 122Q362 128 358 238Q300 206 240 210Q180 206 122 238Z" fill={v("rim-0")} />
+            <g fill={v("rim-2")} opacity="0.8">
+              {[
+                [170, 176, 6],
+                [206, 152, 6],
+                [250, 146, 6],
+                [292, 160, 6],
+                [322, 194, 6],
+                [226, 184, 6],
+                [274, 190, 6],
+                [152, 214, 5],
+              ].map(([x, y, r]) => (
+                <circle key={x} cx={x} cy={y} r={r} />
+              ))}
+            </g>
+            <ellipse cx="212" cy="116" rx="30" ry="18" transform="rotate(-25 212 116)" fill={v("rim-3")} />
+            <ellipse cx="268" cy="116" rx="30" ry="18" transform="rotate(25 268 116)" fill={v("rim-3")} />
+            <circle cx="240" cy="124" r="13" fill={v("rim-0")} />
+            {hoops}
+          </>
+        ),
+        capOff: (
+          <>
+            <path d={HAIR_CAP} fill={v("eye")} />
+            {hoops}
+          </>
+        ),
+        gloss: gloss(156, 270, -70, 4, 30, 0.45),
+      };
+    }
+    // Bichos de 02/12
+    case "dino":
+      return {
+        top: 90,
+        dy: 40,
+        hatLayer: "mid",
+        shapes: (
+          <>
+            <circle cx="240" cy="268" r="120" />
+            <path d={SPIKES} />
+          </>
+        ),
+        detail: (
+          <>
+            <path d={SPIKES} fill={v("x")} />
+            <path d="M160 340Q240 392 320 340Q300 380 240 386Q180 380 160 340Z" fill={v("rim-2")} opacity="0.35" />
+            <circle cx="228" cy="279" r="3.5" fill={v("eye")} />
+            <circle cx="252" cy="279" r="3.5" fill={v("eye")} />
+          </>
+        ),
+        mouth: (
+          <>
+            <path d="M212 285Q240 322 268 285Z" fill={v("eye")} />
+            <path
+              d="M216 285L221 297L226 286ZM230 286L234 293L238 286ZM242 286L246 293L250 286ZM254 286L259 297L264 285ZM234 309L240 300L246 309Z"
+              fill="#fff"
+            />
+          </>
+        ),
+        gloss: gloss(176, 204, -42, 32, -20, 0.85),
+      };
+    case "tubarao":
+      return {
+        top: 58,
+        dy: 40,
+        hatLayer: "mid",
+        shapes: (
+          <>
+            <circle cx="240" cy="268" r="120" />
+            <path d={FIN} />
+          </>
+        ),
+        detail: (
+          <>
+            <path d={FIN} fill={v("x")} opacity="0.85" />
+            <path d="M126 292Q240 252 354 292Q336 380 240 388Q144 380 126 292Z" fill="#fff" opacity="0.7" />
+            <path
+              d="M334 236Q342 250 336 264M322 240Q330 254 324 268M146 236Q138 250 144 264"
+              stroke={v("x")}
+              strokeOpacity="0.45"
+              strokeWidth="4"
+              fill="none"
+              strokeLinecap="round"
+            />
+          </>
+        ),
+        mouth: (
+          <>
+            <path d="M210 285Q240 326 270 285Z" fill={v("eye")} />
+            <path
+              d="M213 285L218 295L223 285ZM223 285L228 296L233 285ZM233 285L238 297L243 285ZM243 285L248 296L253 285ZM253 285L258 295L263 285ZM263 285L265.5 291L268 285ZM229 309L234 300L239 308ZM241 308L246 300L251 309Z"
+              fill="#fff"
+            />
+          </>
+        ),
+        gloss: gloss(176, 200, -42, 32, -20, 0.85),
+      };
+    case "polvo":
+      return {
+        top: 112,
+        dy: 40,
+        hatLayer: "mid",
+        shapes: (
+          <>
+            <ellipse cx="156" cy="352" rx="30" ry="46" />
+            <ellipse cx="212" cy="364" rx="28" ry="42" />
+            <ellipse cx="268" cy="364" rx="28" ry="42" />
+            <ellipse cx="324" cy="352" rx="30" ry="46" />
+            <circle cx="240" cy="252" r="118" />
+          </>
+        ),
+        detail: (
+          <>
+            <g fill={v("x")} opacity="0.3">
+              {[
+                [150, 372, 6],
+                [162, 386, 5],
+                [208, 384, 6],
+                [272, 384, 6],
+                [318, 386, 5],
+                [330, 372, 6],
+              ].map(([x, y, r]) => (
+                <circle key={x} cx={x} cy={y} r={r} />
+              ))}
+            </g>
+            <circle cx="292" cy="170" r="10" fill={v("x")} opacity="0.18" />
+            <circle cx="312" cy="196" r="6" fill={v("x")} opacity="0.18" />
+          </>
+        ),
+        gloss: gloss(178, 186, -42, 32, -20, 0.85),
+      };
+    case "gorila":
+      return {
+        top: 140,
+        dy: 40,
+        shapes: (
+          <>
+            <circle cx="120" cy="262" r="24" />
+            <circle cx="360" cy="262" r="24" />
+            <circle cx="240" cy="268" r="120" />
+          </>
+        ),
+        detail: (
+          <>
+            <circle cx="240" cy="268" r="108" fill={v("x")} opacity="0.9" />
+            <circle cx="120" cy="262" r="12" fill={v("x")} opacity="0.6" />
+            <circle cx="360" cy="262" r="12" fill={v("x")} opacity="0.6" />
+            <g fill={v("body-1")}>
+              <circle cx="204" cy="250" r="40" />
+              <circle cx="276" cy="250" r="40" />
+              <ellipse cx="240" cy="300" rx="62" ry="44" />
+            </g>
+            <ellipse cx="232" cy="278" rx="5" ry="4" fill={v("eye")} />
+            <ellipse cx="248" cy="278" rx="5" ry="4" fill={v("eye")} />
+          </>
+        ),
+        gloss: <ellipse cx="176" cy="186" rx="26" ry="9" transform="rotate(-36 176 186)" fill="#fff" opacity="0.4" />,
       };
   }
 }
