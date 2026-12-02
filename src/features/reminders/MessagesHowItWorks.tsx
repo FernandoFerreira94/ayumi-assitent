@@ -16,7 +16,7 @@ const TOPICS = [
   },
   {
     title: "1º e 2º aviso",
-    text: "Um texto só para todas as clientes. O fim é do app: quem ainda não confirmou recebe “Pode me confirmar?” e as opções 1 Confirmado, 2 Reagendar e 3 Cancelar; quem já confirmou recebe só o seu texto. Com os dois avisos desligados, ela recebe só a mensagem do agendamento.",
+    text: "Um texto só para todas as clientes. O fim é do app: quem ainda não confirmou recebe “Pode me confirmar?” no fim, sem menu numerado; quem já confirmou recebe só o seu texto. Com os dois avisos desligados, ela recebe só a mensagem do agendamento.",
   },
   {
     title: "Remarcação",
@@ -28,7 +28,7 @@ const TOPICS = [
   },
   {
     title: "Respostas da cliente",
-    text: "Quando ela responde 1, 2 ou 3 ao aviso, recebe a resposta da aba correspondente. Conversa solta nunca recebe resposta automática.",
+    text: "Quando ela responde ao aviso (confirmar, remarcar ou cancelar), recebe a resposta da aba correspondente; a de remarcar pergunta qual dia ou horário ela prefere. Conversa solta nunca recebe resposta automática.",
   },
   {
     title: "Sempre enviadas",

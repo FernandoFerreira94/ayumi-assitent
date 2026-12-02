@@ -6,7 +6,7 @@
 
 - Conexão: `features/whatsapp/core.ts` (`instanceName` = `studio-<id>`, `renewPairing` (código sempre novo), `renewOnce`, `currentState`), `webhook.ts` (garante webhook na instância), `actions.ts`, `WhatsAppCard.tsx`, `QrImage.tsx`, `pairing-guide.tsx` (3 passos ilustrados do código de pareamento, versão iPhone e Android; o sistema vem de `install/platform.detectPlatform` e a dona troca no seletor iPhone|Android, pois o WhatsApp do estúdio pode estar em outro celular; o passo 3 mostra o código real nas caixas). Admin Evolution: `messaging/evolution-admin.ts`. Timer do código: `pairing-timer.ts` (prazo e fases puros + `useNow`).
 - Envio: `messaging/port.ts` (porta), `evolution.ts` (implementação, `messagingForInstance`), `send.ts` (avulsa), `booking-send.ts` (`sent`/`failed`/`skipped`; põe o link do convite .ics, ver `agenda.md`).
-- Entrada: `app/api/whatsapp/webhook/route.ts` (MESSAGES_UPSERT; segredo na URL via `webhook-url.ts`, derivado do `BETTER_AUTH_SECRET`) → `messaging/inbound.handleInbound` → `replies.parseUpsert`/`parseIntent` (1/2/3) → IA `classify.ts` + `ai-policy.planAiReply` (só confirma sozinha com certeza alta) → `ackText`.
+- Entrada: `app/api/whatsapp/webhook/route.ts` (MESSAGES_UPSERT; segredo na URL via `webhook-url.ts`, derivado do `BETTER_AUTH_SECRET`) → `messaging/inbound.handleInbound` → `replies.parseUpsert`/`parseIntent` (números só para avisos antigos com menu) → IA `classify.ts` + `ai-policy.planAiReply` (só confirma sozinha com certeza alta) → `ackText`.
 - Conversa: `store.ts` (`recordMessage`, `listConversation`, `markRead`, `listUnread`), `actions.ts`, `ChatSheet.tsx`, `ConversationHost.tsx` (`?conversa=<id>` abre por cima de qualquer tela).
 - Sino: `features/notifications/core.ts` (`buildAvisos`: mensagens, não respondeu, pendências), `NotificationsSheet.tsx`, `components/nav/NotificationBell.tsx`.
 
@@ -56,7 +56,7 @@ Regra do produto: **o sistema só informa a cliente; a única conversa dele é p
 - Chamada ao modelo (`classify.ts`): Haiku 5.5 com raciocínio desligado; loga `classify_reply` (intenção + confiança) ou `classify_reply_unparsed`, nunca o texto. Problema com link/endereço/pagamento = `other`. Mudou aqui: Redeploy do **web** (o webhook roda no web).
 - Limites: no máximo 3 respostas automáticas por cliente em 24 h; texto acima de 1.000 caracteres nem vai ao modelo.
 - Regras fixas (`replies.parseIntent`): o sim só vale se a mensagem for o sim e nada mais (cortesia pode vir junto); pergunta sobre cancelar não é pedido. O número só vale sozinho ("2", "opção 2").
-- Mapeamento: 1 = confirma (`confirmed`); 2 = cancelar e 3 = remarcar viram `reschedule_requested` (nunca cancela sozinho). O número só vale sozinho ("2", "opção 2").
+- Os avisos novos não têm menu numerado (A3, 02/12); a resposta é lida como texto livre. A resposta automática de remarcar pergunta o dia/horário de preferência. Mapeamento (avisos antigos com menu): 1 = confirma (`confirmed`); 2 = cancelar e 3 = remarcar viram `reschedule_requested` (nunca cancela sozinho). O número só vale sozinho ("2", "opção 2").
 
 ## Respostas não entendidas (23/11)
 

@@ -26,7 +26,7 @@ test("lista em 4 grupos, desativar pede confirmação e o estado fica salvo", as
   await expect(page.getByText("6 de 6 mensagens ativas")).toBeVisible();
 });
 
-test("1º aviso: texto único; pergunta e opções só para quem não confirmou", async ({ page }) => {
+test("1º aviso: texto único; pergunta só para quem não confirmou (sem menu numerado)", async ({ page }) => {
   await page.goto("/ajustes/mensagens");
   await page.getByRole("button", { name: "Editar 1º aviso" }).click();
   const sheet = page.getByRole("dialog");
@@ -34,7 +34,7 @@ test("1º aviso: texto único; pergunta e opções só para quem não confirmou"
   await expect(texto).toHaveValue("Oi! Passando para lembrar do seu horário de {servico} {dia} às {hora} 😊");
   await texto.fill("Oi, {nome}! Amanhã tem {servico} às {hora} 💅");
   await expect(sheet.getByText(/Oi, Maria! Amanhã tem Alongamento às 14:30 💅 Pode me confirmar\?/)).toBeVisible();
-  await expect(sheet.getByText(/1 - Confirmado/)).toBeVisible();
+  await expect(sheet.getByText(/1 - Confirmado/)).toHaveCount(0);
   await sheet.getByRole("radio", { name: "Já confirmou" }).click();
   // Texto da dona: quem já confirmou recebe só o texto dela, sem a despedida do app
   await expect(sheet.getByText("Oi, Maria! Amanhã tem Alongamento às 14:30 💅", { exact: true })).toBeVisible();

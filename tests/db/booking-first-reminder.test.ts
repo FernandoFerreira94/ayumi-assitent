@@ -47,14 +47,15 @@ d("confirmação do agendamento x 1º aviso (Postgres real)", () => {
       values (${T},${C},${S},${at(h)},${at(h + 1)},10000,'pending_confirmation') returning id`
     )[0].id as string;
 
-  it("agendou dentro da janela do 1º aviso: a confirmação pede 1/2/3, vale como 1º aviso e o lembrete não sai em seguida", async () => {
+  it("agendou dentro da janela do 1º aviso: a confirmação pede Pode me confirmar? sem menu, vale como 1º aviso e o lembrete não sai em seguida", async () => {
     const { sendBookingMessage } = await import("@/features/messaging/booking-send");
     const { sendReminders } = await import("@/features/reminders/core");
     const { withTenant } = await import("@/db/client");
     const id = await appt(2);
     sent.length = 0;
     expect(await sendBookingMessage(T, id, now)).toBe("sent");
-    expect(sent[0]).toContain("Responda com o número:");
+    expect(sent[0]).not.toContain("Responda com o número");
+    expect(sent[0]).toContain("Pode me confirmar?");
     const [row] = await admin`select reminder_sent_at from appointments where id = ${id}`;
     expect(row.reminder_sent_at).not.toBeNull();
     expect((await admin`select kind from messages where appointment_id = ${id}`)[0].kind).toBe("reminder");
@@ -77,7 +78,8 @@ d("confirmação do agendamento x 1º aviso (Postgres real)", () => {
     expect(sent).toHaveLength(0);
     const port = { sendText: async (_: string, t: string) => (sent.push(t), { id: "r-off" }) };
     expect(await withTenant(T, (tx) => sendReminders(tx, port, now))).toMatchObject({ sent: 1 });
-    expect(sent[0]).toContain("Responda com o número:");
+    expect(sent[0]).not.toContain("Responda com o número");
+    expect(sent[0]).toContain("Pode me confirmar?");
     expect(sent[0]).toMatch(/responder SAIR\.$/);
     await admin`update tenants set booking_notice = true where id = ${T}`;
     await admin`update appointments set status = 'cancelled' where id = ${id}`;

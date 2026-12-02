@@ -188,7 +188,8 @@ d("aviso de remarcação no WhatsApp (Postgres real)", () => {
     const local = new Date(soon.getTime() - 3 * 3600_000).toISOString();
     expect((await edit(id, local.slice(0, 10), local.slice(11, 16))).ok).toBe(true);
     expect(await flush(id)).toBe("sent");
-    expect(sent[0].text).toContain("1 - Confirmado");
+    expect(sent[0].text).toContain("Pode me confirmar?");
+    expect(sent[0].text).not.toContain("1 - Confirmado");
     expect((await row(id)).reminder_sent_at).not.toBeNull();
   });
 });
