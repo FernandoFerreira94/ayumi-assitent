@@ -2,13 +2,16 @@
 
 import { and, count, desc, eq, inArray, isNotNull, max } from "drizzle-orm";
 import { revalidatePath } from "next/cache";
+import { cookies } from "next/headers";
 import { z } from "zod";
 import { getDb, withTenant } from "@/db/client";
 import { appointments, tenants } from "@/db/schema";
 import { fail, ok, type ActionResult } from "@/lib/errors";
 import { requireTenant } from "@/lib/tenant";
 import { mayEditAppointments } from "@/features/team/guard";
-import { canAs, ownAgendaId } from "@/features/team/permissions";
+import { canAs } from "@/features/team/permissions";
+import { AGENDA_FILTER_COOKIE, bookingProfessionalId } from "@/features/team/agenda-scope";
+import { loadAgendaScope } from "@/features/team/agenda-scope-server";
 import { getWalletSettings } from "@/features/wallet/core";
 import { syncAppointmentSafe } from "@/features/google/server";
 import { sendBookingMessage, type BookingMessageResult } from "@/features/messaging/booking-send";
@@ -51,14 +54,26 @@ class RollbackWith extends Error {
 
 /** Opções da folha aberta pelo "Novo" do nav, que pode estar em qualquer tela. */
 export async function loadBookingOptions(): Promise<ActionResult<BookingOptions>> {
-  const { tenantId } = await requireTenant();
+  const me = await requireTenant();
   try {
+    const scope = await loadAgendaScope(me);
     const [clients, services, hours, wallet] = await withTenant(
-      tenantId,
+      me.tenantId,
       async (tx) =>
-        [await searchClients(tx, ""), await listBookable(tx), await getHours(tx), await getWalletSettings(tx)] as const,
+        [
+          await searchClients(tx, ""),
+          await listBookable(tx),
+          await getHours(tx, scope.defaultId),
+          await getWalletSettings(tx),
+        ] as const,
     );
-    return ok({ ...bookingOptions(clients, services), week: hours, depositPct: wallet.depositPct });
+    return ok({
+      ...bookingOptions(clients, services),
+      week: hours,
+      depositPct: wallet.depositPct,
+      professionals: scope.choices,
+      professionalId: scope.defaultId,
+    });
   } catch {
     return fail("UNKNOWN");
   }
@@ -73,22 +88,25 @@ export async function bookingSlots(
   date: string,
   serviceIds: string[],
   durationMin?: number | null,
+  professionalId?: string | null,
 ): Promise<ActionResult<{ slots: string[]; closed: boolean }>> {
-  const { tenantId } = await requireTenant();
+  const me = await requireTenant();
   const ids = z.array(z.string().uuid()).min(1).max(5).safeParse(serviceIds);
   if (!isDateStr(date) || !ids.success) return fail("VALIDATION");
   if (durationMin != null && !isDuration(durationMin)) return fail("VALIDATION");
   try {
+    // Agenda de quem vai atender (com uma profissional só: o salão todo, como sempre)
+    const prof = bookingProfessionalId(await loadAgendaScope(me), professionalId);
     return ok(
-      await withTenant(tenantId, async (tx) => {
+      await withTenant(me.tenantId, async (tx) => {
         const list = (await listBookable(tx)).filter((s) => ids.data.includes(s.id));
-        const week = await getHours(tx);
+        const week = await getHours(tx, prof);
         const day = week[weekdayOf(date)];
         if (!list.length || !day) return { slots: [], closed: !day };
         const length = durationMin ?? list.reduce((n, s) => n + s.durationMin, 0);
         const withBuffer = length + Math.max(...list.map((s) => s.bufferMin));
         const range = dayRange(date);
-        const [appts, blks] = await Promise.all([listDay(tx, range), listBlocks(tx, range)]);
+        const [appts, blks] = await Promise.all([listDay(tx, range, prof), listBlocks(tx, range, prof)]);
         const busy = [...appts.map((x) => ({ startsAt: x.startsAt, endsAt: x.blockedUntil })), ...blks];
         const now = new Date();
         const slots = freeSlots({
@@ -118,8 +136,10 @@ export async function bookingConflict(input: {
   serviceIds: string[];
   durationMin: number;
   ignoreBlockId?: string | null;
+  /** Quem vai atender (seletor do agendar); sem escolha, a padrão. */
+  professionalId?: string | null;
 }): Promise<ActionResult<{ at: string; label: string } | null>> {
-  const { tenantId } = await requireTenant();
+  const me = await requireTenant();
   const p = z
     .object({
       date: z.string().refine(isDateStr),
@@ -132,15 +152,16 @@ export async function bookingConflict(input: {
   if (!p.success) return fail("VALIDATION");
   const { date, time, serviceIds, durationMin, ignoreBlockId } = p.data;
   try {
+    const prof = bookingProfessionalId(await loadAgendaScope(me), input.professionalId);
     return ok(
-      await withTenant(tenantId, async (tx) => {
+      await withTenant(me.tenantId, async (tx) => {
         const list = (await listBookable(tx)).filter((s) => serviceIds.includes(s.id));
         const bufferMin = list.length ? Math.max(...list.map((s) => s.bufferMin)) : 0;
         const startsAt = toInstant(date, time);
         const blockedUntil = new Date(startsAt.getTime() + (durationMin + bufferMin) * 60_000);
         // O dia todo e o seguinte (atendimento que passa da meia-noite)
         const range: [Date, Date] = [dayRange(date)[0], new Date(dayRange(date)[1].getTime() + 86_400_000)];
-        const [appts, blks] = await Promise.all([listDay(tx, range), listBlocks(tx, range)]);
+        const [appts, blks] = await Promise.all([listDay(tx, range, prof), listBlocks(tx, range, prof)]);
         const hit = firstConflict(startsAt, blockedUntil, [
           ...appts.map((x) => ({
             startsAt: x.startsAt,
@@ -212,12 +233,16 @@ export async function bookingExtras(): Promise<ActionResult<BookingExtras>> {
 
 /** Versão atual da agenda do dia, para a tela saber se outro aparelho (ou o WhatsApp) mexeu nela. */
 export async function agendaVersion(date: string): Promise<ActionResult<string>> {
-  const { tenantId } = await requireTenant();
+  const me = await requireTenant();
   if (!isDateStr(date)) return fail("VALIDATION");
   try {
     const range = dayRange(date);
+    // Mesma agenda que a tela mostra (filtrada por profissional), senão o aviso de "mudou" nunca some
+    const prof = (await loadAgendaScope(me)).filterId;
     return ok(
-      await withTenant(tenantId, async (tx) => dayVersion(await listDay(tx, range), await listBlocks(tx, range))),
+      await withTenant(me.tenantId, async (tx) =>
+        dayVersion(await listDay(tx, range, prof), await listBlocks(tx, range, prof)),
+      ),
     );
   } catch {
     return fail("UNKNOWN");
@@ -238,8 +263,8 @@ export async function refreshAgenda(): Promise<ActionResult> {
 export async function createAppointment(_prev: ActionResult<{ id: string }> | null, formData: FormData) {
   const me = await requireTenant();
   const { tenantId, userId } = me;
-  // Profissional agenda na própria agenda; dona e gerente seguem a profissional padrão do salão
-  const professionalId = ownAgendaId(me);
+  // Profissional agenda na própria agenda; dona e gerente escolhem entre as ativas (com uma só, a padrão do salão)
+  const professionalId = bookingProfessionalId(await loadAgendaScope(me), formData.get("professionalId"));
   if (!canAs(me, "agenda.edit", professionalId)) return fail("FORBIDDEN");
   const parsed = appointmentInput.safeParse({
     clientId: formData.get("clientId") ?? "",
@@ -320,6 +345,19 @@ export async function createAppointment(_prev: ActionResult<{ id: string }> | nu
   } catch {
     return fail("UNKNOWN");
   }
+}
+
+/** Filtro "Todas / por profissional" da agenda; null = Todas. Fica num cookie para valer em Painel, Calendário e no "Novo". */
+export async function setAgendaFilter(professionalId: string | null): Promise<ActionResult> {
+  await requireTenant();
+  const jar = await cookies();
+  if (professionalId === null) jar.delete(AGENDA_FILTER_COOKIE);
+  else if (z.string().uuid().safeParse(professionalId).success)
+    jar.set(AGENDA_FILTER_COOKIE, professionalId, { httpOnly: true, sameSite: "lax", path: "/", maxAge: 60 * 60 * 24 * 365 });
+  else return fail("VALIDATION");
+  revalidatePath("/agenda");
+  revalidatePath("/calendario");
+  return ok();
 }
 
 /**

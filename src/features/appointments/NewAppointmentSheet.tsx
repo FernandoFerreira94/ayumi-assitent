@@ -17,6 +17,7 @@ import { BookingOverlay, type Booking, type Step } from "./BookingOverlay";
 import { BookingSteps } from "./BookingSteps";
 import { NewClientSheet } from "@/features/clients/NewClientSheet";
 import type { ServiceOption } from "./options";
+import type { ProfessionalOption } from "@/features/team/agenda-scope";
 import { warnSync } from "./sync-warning";
 import { createAppointment, loadBookingOptions } from "./actions";
 
@@ -63,6 +64,8 @@ export function NewAppointmentSheet({
   week,
   depositPct,
   onClosed,
+  professionals,
+  professionalId,
 }: {
   date: string;
   /** null enquanto as opções chegam (a folha do "Novo" do nav busca na hora de abrir). */
@@ -86,6 +89,10 @@ export function NewAppointmentSheet({
   depositPct?: number;
   /** Avisa quando a folha fecha, para a agenda tirar o bloco provisório. */
   onClosed?: () => void;
+  /** 2+ profissionais ativas: escolha de quem atende. Vazio/ausente: nada muda na folha. */
+  professionals?: ProfessionalOption[];
+  /** Profissional já marcada (a do filtro da agenda ou a do login). */
+  professionalId?: string;
 }) {
   const side = useSheetSide();
   const [open, setOpen] = useState(false);
@@ -153,7 +160,7 @@ export function NewAppointmentSheet({
   // O botão Agendar fica fora do <form> (no rodapé fixo) e aponta para ele pelo id
   const formDomId = useId();
   const working = booking !== null && booking.result === null;
-  const formId = `${openKey ?? ""}-${formKey}-${date}-${time ?? ""}-${clientId ?? ""}-${serviceIds?.join(",") ?? ""}-${fromBlockId ?? ""}`;
+  const formId = `${openKey ?? ""}-${formKey}-${date}-${time ?? ""}-${clientId ?? ""}-${serviceIds?.join(",") ?? ""}-${fromBlockId ?? ""}-${professionalId ?? ""}`;
   const closedRef = useRef(onClosed);
   useEffect(() => {
     closedRef.current = onClosed;
@@ -404,6 +411,8 @@ export function NewAppointmentSheet({
                 onNewClient={() => setNewClient(true)}
                 week={week}
                 depositPct={depositPct ?? DEFAULT_POLICY.depositPct}
+                professionals={professionals}
+                professionalId={professionalId}
                 working={working}
                 fieldErr={fieldErr}
                 onSubmit={(fd) => void book(fd)}

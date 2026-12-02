@@ -52,6 +52,8 @@ export function QuickBook() {
       services={options?.services ?? null}
       week={options?.week ?? null}
       depositPct={options?.depositPct}
+      professionals={options?.professionals}
+      professionalId={options?.professionalId}
     />
   );
 }

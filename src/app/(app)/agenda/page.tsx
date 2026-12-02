@@ -15,6 +15,8 @@ import { BoxSkeleton, DeskKpis, DeskNext, DeskSide, DeskWeek } from "@/features/
 import { PlatformNotices } from "@/features/support/ui/PlatformNotices";
 import { dayRange, formatDayTitle, greeting, isDateStr, todayStr } from "@/lib/dates";
 import { requireTenant } from "@/lib/tenant";
+import { loadAgendaScope } from "@/features/team/agenda-scope-server";
+import { ProfessionalFilter } from "@/features/team/ProfessionalFilter";
 
 export const metadata: Metadata = { title: "Painel" };
 
@@ -28,10 +30,13 @@ export default async function PainelPage({ searchParams }: PageProps<"/agenda">)
   const { d } = await searchParams;
   const today = todayStr();
   const date = typeof d === "string" && isDateStr(d) ? d : today;
-  const { tenantId, userId, userName } = await requireTenant();
+  const me = await requireTenant();
+  const { tenantId, userId, userName } = me;
   await concludePastOnOpen(tenantId);
+  // Com 2+ profissionais: filtro "Todas / por profissional"; profissional vê só a própria agenda
+  const scope = await loadAgendaScope(me);
   const [rows, facts] = await Promise.all([
-    withTenant(tenantId, (tx) => listDay(tx, dayRange(date))),
+    withTenant(tenantId, (tx) => listDay(tx, dayRange(date), scope.filterId)),
     date === today ? loadMascotFacts(tenantId) : undefined,
   ]);
   const label = formatDayTitle(date);
@@ -72,9 +77,10 @@ export default async function PainelPage({ searchParams }: PageProps<"/agenda">)
             </div>
           ) : null}
           <div className="min-w-0">
+            <ProfessionalFilter choices={scope.choices} active={scope.filterId} />
             {desk ? (
               <AgendaTabs
-                day={<DaySchedule tenantId={tenantId} date={date} withStrip base="/agenda" actions={false} />}
+                day={<DaySchedule tenantId={tenantId} date={date} withStrip base="/agenda" actions={false} scope={scope} />}
                 week={
                   <Suspense fallback={<BoxSkeleton h="h-48" />}>
                     <DeskWeek {...p} />
@@ -82,7 +88,7 @@ export default async function PainelPage({ searchParams }: PageProps<"/agenda">)
                 }
               />
             ) : (
-              <DaySchedule tenantId={tenantId} date={date} withStrip base="/agenda" actions={false} />
+              <DaySchedule tenantId={tenantId} date={date} withStrip base="/agenda" actions={false} scope={scope} />
             )}
           </div>
         </div>
