@@ -935,6 +935,7 @@ export function listDay(tx: Tx, [from, to]: [Date, Date], professionalId?: strin
       serviceId: appointments.serviceId,
       serviceName: serviceLabel,
       serviceColor: services.color,
+      professionalId: appointments.professionalId,
       discountKind: appointments.discountKind,
       discountValue: appointments.discountValue,
       discountCents: appointments.discountCents,

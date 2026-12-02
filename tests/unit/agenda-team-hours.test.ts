@@ -1,5 +1,13 @@
 import { describe, expect, it } from "vitest";
-import { breakSpan, daySpan, outsideAllHours, teamWeek } from "@/features/appointments/agenda-grid";
+import {
+  breakSpan,
+  conflictReason,
+  daySpan,
+  nextFree,
+  outsideAllHours,
+  teamWeek,
+  type Occupant,
+} from "@/features/appointments/agenda-grid";
 import type { Day } from "@/features/hours/slots";
 
 const h = (t: string) => Number(t.slice(0, 2)) * 60 + Number(t.slice(3));
@@ -62,5 +70,42 @@ describe("aviso de fora no agendar: pelo expediente de quem atende", () => {
     expect(chosenWeek(choices, "a", bia)).toBe(ana);
     expect(chosenWeek([{ id: "a", label: "Ana" }], "a", bia)).toBe(bia);
     expect(chosenWeek(null, "", ana)).toBe(ana);
+  });
+});
+
+describe('"Choca com" e o "Agendar" em Todas: só a agenda da mesma profissional', () => {
+  const occ = (id: string, a: string, b: string, professionalId: string | null, kind: "appointment" | "block" = "appointment") =>
+    ({ id, kind, label: kind === "block" ? "Curso" : `Cliente ${id}`, ...span(a, b), professionalId }) as Occupant;
+  const others: Occupant[] = [occ("x", "10:00", "11:00", "ana"), occ("y", "11:00", "12:00", "bia")];
+
+  it("mover um atendimento da Bia por cima de um da Ana não choca", () => {
+    expect(conflictReason({ id: "m", ...span("10:00", "11:00"), professionalId: "bia" }, others)).toBeNull();
+    expect(conflictReason({ id: "m", ...span("11:30", "12:30"), professionalId: "bia" }, others)).toMatch(/Choca com/);
+  });
+
+  it("bloqueio do salão todo (sem profissional) e a pausa continuam valendo para todas", () => {
+    const comBloqueio = [...others, occ("b", "13:00", "14:00", null, "block")];
+    expect(conflictReason({ id: "m", ...span("13:00", "14:00"), professionalId: "bia" }, comBloqueio)).toMatch(/Choca/);
+    const daAna = [occ("b2", "15:00", "16:00", "ana", "block")];
+    expect(conflictReason({ id: "m", ...span("15:00", "16:00"), professionalId: "bia" }, daAna)).toBeNull();
+  });
+
+  it("Agendar acha a primeira vaga da profissional que vai atender", () => {
+    const h9 = span("10:00", "18:00");
+    expect(nextFree(h("10:00"), 60, h9, others, "bia")).toBe(h("10:00"));
+    expect(nextFree(h("10:00"), 60, h9, others, "ana")).toBe(h("11:00"));
+    expect(nextFree(h("10:00"), 60, h9, others)).toBe(h("12:00"));
+  });
+
+  it("salão de uma profissional só: igual a antes", () => {
+    const sozinha: Occupant[] = [occ("x", "10:00", "11:00", "dona"), occ("y", "11:00", "12:00", "dona")];
+    const legado: Occupant[] = sozinha.map((o) => ({ ...o, professionalId: undefined }));
+    for (const s of ["09:00", "10:00", "10:30", "11:30", "12:00"]) {
+      const moved = { id: "m", start: h(s), end: h(s) + 60 };
+      expect(conflictReason({ ...moved, professionalId: "dona" }, sozinha)).toBe(conflictReason(moved, legado));
+    }
+    const h9 = span("09:00", "18:00");
+    expect(nextFree(h("09:30"), 60, h9, sozinha, "dona")).toBe(nextFree(h("09:30"), 60, h9, legado));
+    expect(nextFree(h("09:30"), 60, h9, sozinha, "dona")).toBe(h("12:00"));
   });
 });

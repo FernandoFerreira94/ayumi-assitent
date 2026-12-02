@@ -104,6 +104,7 @@ export async function DaySchedule({
     payment: paymentView(r),
     session: parseSessionUse(r.session),
     autoDone: r.status === "done" && r.autoDoneAt !== null,
+    professionalId: r.professionalId,
   }));
   const blocks = dayBlocks.map((b) => {
     const external: ExternalSource | undefined = b.source === "google" || b.source === "icloud" ? b.source : undefined;
@@ -112,6 +113,7 @@ export async function DaySchedule({
       ...span(b.startsAt, b.endsAt),
       id: b.id,
       reason: b.reason,
+      professionalId: b.professionalId,
       external,
       // Título com o nome de uma cliente cadastrada: sugere "Transformar em agendamento"
       guess: external && b.reason ? guessAppointment(b.reason, clients, services) : null,

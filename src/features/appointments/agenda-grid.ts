@@ -52,15 +52,19 @@ export function layoutColumns(spans: Placed[]): Map<string, { col: number; cols:
   return out;
 }
 
-export type Occupant = Span & { id: string; kind: "appointment" | "block"; label: string };
+/** `professionalId`: de quem é (null/ausente = do salão todo, como bloqueio geral e pausa). */
+export type Occupant = Span & { id: string; kind: "appointment" | "block"; label: string; professionalId?: string | null };
 
 /**
  * Motivo para não aceitar `span` no dia (choca com atendimento ou bloqueio), ou null se cabe.
  * Fora do expediente não impede mais: é só um aviso (`outsideHours`).
  * O servidor confere de novo (sobreposição e bloqueio); aqui é para o bloco ficar vermelho na hora.
+ * `span.professionalId` (agenda em "Todas"): só choca com o que é da mesma profissional ou do salão todo,
+ * como no servidor. Sem ele (ou num salão de uma profissional só) tudo conta, como antes.
  */
-export function conflictReason(span: Placed, others: Occupant[]): string | null {
-  const hit = others.find((o) => o.id !== span.id && span.start < o.end && o.start < span.end);
+export function conflictReason(span: Placed & { professionalId?: string | null }, others: Occupant[]): string | null {
+  const mine = (o: Occupant) => !span.professionalId || !o.professionalId || o.professionalId === span.professionalId;
+  const hit = others.find((o) => o.id !== span.id && mine(o) && span.start < o.end && o.start < span.end);
   if (!hit) return null;
   if (hit.kind === "block") return `Choca com ${hit.label ? hit.label.toLowerCase() : "o bloqueio"}`;
   return `Choca com ${hit.label.trim().split(/\s+/)[0]} às ${hhmm(hit.start)}`;
@@ -137,10 +141,16 @@ export const daySpan = (day: Day): Span | null => (day ? { start: toMin(day.open
  * Primeiro começo livre para `len` minutos a partir de `from` (o botão "Agendar"),
  * de 15 em 15. Null se o salão está fechado ou o dia não tem esse tempo livre.
  */
-export function nextFree(from: number, len: number, hours: Span | null, others: Occupant[]): number | null {
+export function nextFree(
+  from: number,
+  len: number,
+  hours: Span | null,
+  others: Occupant[],
+  professionalId?: string,
+): number | null {
   if (!hours) return null;
   for (let s = Math.max(hours.start, Math.ceil(from / 30) * 30); s + len <= hours.end; s += SNAP_MIN) {
-    if (!conflictReason({ id: "", start: s, end: s + len }, others)) return s;
+    if (!conflictReason({ id: "", start: s, end: s + len, professionalId }, others)) return s;
   }
   return null;
 }

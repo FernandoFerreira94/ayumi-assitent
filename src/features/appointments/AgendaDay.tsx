@@ -81,6 +81,8 @@ export type AgendaAppointment = Span & {
   session?: SessionUse | null;
   /** Concluído sozinho pelo sistema depois do fim (a dona confere e troca se precisar). */
   autoDone?: boolean;
+  /** De quem é: em "Todas", mover só choca com a agenda da mesma profissional. */
+  professionalId?: string | null;
 };
 /** Origem do evento de fora: "google" (Google Agenda) ou "icloud" (Calendário do iPhone). Sem = bloqueio do app. */
 export type ExternalSource = "google" | "icloud";
@@ -89,6 +91,8 @@ export type AgendaBlock = Span & {
   id: string;
   reason: string | null;
   external?: ExternalSource;
+  /** Bloqueio de uma profissional; null/ausente = do salão todo (vale para todas). */
+  professionalId?: string | null;
   /** O título bate com uma cliente (e serviços) cadastrada: sugere virar atendimento. */
   guess?: { clientId: string; clientName: string; serviceIds: string[]; serviceNames: string[] } | null;
 };
@@ -229,8 +233,22 @@ export function AgendaDay({
 
   const appts = appointments.map((a) => (moved[a.id] ? { ...a, ...moved[a.id] } : a));
   const occupants: Occupant[] = [
-    ...appts.map((a) => ({ id: a.id, kind: "appointment" as const, label: a.clientName, start: a.start, end: a.end })),
-    ...blocks.map((b) => ({ id: b.id, kind: "block" as const, label: b.reason ?? "", start: b.start, end: b.end })),
+    ...appts.map((a) => ({
+      id: a.id,
+      kind: "appointment" as const,
+      label: a.clientName,
+      start: a.start,
+      end: a.end,
+      professionalId: a.professionalId,
+    })),
+    ...blocks.map((b) => ({
+      id: b.id,
+      kind: "block" as const,
+      label: b.reason ?? "",
+      start: b.start,
+      end: b.end,
+      professionalId: b.professionalId,
+    })),
     ...(pause ? [{ id: PAUSE_ID, kind: "block" as const, label: "Pausa", ...pause }] : []),
   ];
   /** Para mover um atendimento: a pausa não impede (só avisa), o resto continua ocupando. */
@@ -328,7 +346,9 @@ export function AgendaDay({
       if (!g?.active) return;
       const { win, isOut, pause, movable } = live.current;
       g.span = dragSpan(g.mode, g.from, (g.cy - g.y0 + window.scrollY - g.scroll0) / PPM, win);
-      g.bad = conflictReason({ id: g.id, ...g.span }, movable);
+      // "Todas": só choca com a agenda de quem atende este atendimento (e com o que é do salão todo)
+      const who = movable.find((o) => o.id === g.id)?.professionalId;
+      g.bad = conflictReason({ id: g.id, ...g.span, professionalId: who }, movable);
       setDrag({
         id: g.id,
         span: g.span,
@@ -466,7 +486,7 @@ export function AgendaDay({
     e.preventDefault();
     if (!canDrag(a.status)) return;
     const span = dragSpan("move", a, e.key === "ArrowUp" ? -SNAP_MIN : SNAP_MIN, win);
-    const bad = conflictReason({ id: a.id, ...span }, movable);
+    const bad = conflictReason({ id: a.id, ...span, professionalId: a.professionalId }, movable);
     if (bad) return notify.warning("Não dá para mover", bad);
     const k = keyMove.current;
     if (k) clearTimeout(k.timer);
@@ -500,7 +520,8 @@ export function AgendaDay({
     // Fora do expediente (ou salão fechado) pode: a folha de agendar mostra o aviso
     const tapped = win.start + (e.clientY - e.currentTarget.getBoundingClientRect().top) / PPM;
     const start = Math.max(win.start, Math.min(win.end - NEW_LEN, Math.floor(tapped / 30) * 30));
-    const bad = conflictReason({ id: "temp", start, end: start + NEW_LEN }, occupants);
+    // Atendimento novo: vai para a profissional já marcada no agendar (em "Todas", a padrão)
+    const bad = conflictReason({ id: "temp", start, end: start + NEW_LEN, professionalId }, occupants);
     if (bad) return notify.warning("Esse horário está ocupado", bad);
     openNew(start);
   }
@@ -515,7 +536,7 @@ export function AgendaDay({
           {blockButton}
           <button
             type="button"
-            onClick={() => openNew(nextFree(nowMin ?? 0, NEW_LEN, hours, occupants), false)}
+            onClick={() => openNew(nextFree(nowMin ?? 0, NEW_LEN, hours, occupants, professionalId), false)}
             className="btn-tint flex min-h-12 items-center justify-center gap-2 rounded-full px-4 text-sm font-bold"
           >
             <svg
