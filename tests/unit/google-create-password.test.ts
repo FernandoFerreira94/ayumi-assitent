@@ -2,7 +2,7 @@ import { beforeEach, describe, expect, it, vi } from "vitest";
 
 const setPassword = vi.fn();
 vi.mock("@/lib/auth", () => ({ auth: { api: { setPassword: (...a: unknown[]) => setPassword(...a) } } }));
-vi.mock("@/lib/tenant", () => ({ requireTenant: async () => ({ tenantId: "t", userId: "u", userName: "U" }) }));
+vi.mock("@/lib/tenant", () => ({ requireTenant: async () => ({ tenantId: "t", userId: "u", userName: "U", role: "owner", professionalId: null }) }));
 vi.mock("next/headers", () => ({ headers: async () => new Headers() }));
 vi.mock("next/cache", () => ({ revalidatePath: vi.fn() }));
 vi.mock("@/db/client", () => ({ getDb: vi.fn() }));

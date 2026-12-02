@@ -176,7 +176,7 @@ const fakeAdmin = {
   setWebhook: vi.fn(),
 };
 vi.mock("@/lib/tenant", () => ({
-  requireTenant: async () => ({ tenantId: session.tenantId, userId: "u", userName: "U" }),
+  requireTenant: async () => ({ tenantId: session.tenantId, userId: "u", userName: "U", role: "owner", professionalId: null }),
 }));
 vi.mock("next/cache", () => ({ revalidatePath: vi.fn() }));
 vi.mock("@/features/whatsapp/webhook", () => ({ ensureWebhook: vi.fn() }));

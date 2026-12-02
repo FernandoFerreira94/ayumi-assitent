@@ -14,6 +14,7 @@ export const ERROR_MESSAGES = {
   IMAGE_TOO_LARGE: "A imagem é grande demais. Tente uma foto menor.",
   FILE_TOO_LARGE: "O arquivo passou de 2 MB. Contatos com foto pesam mais.",
   NOT_ALLOWED: "Esta conta não tem acesso.",
+  FORBIDDEN: "Você não tem permissão para fazer isso. Peça à dona ou à gerente do salão.",
   VALIDATION: "Confira os campos destacados.",
   NO_SHOW_TOO_EARLY: "Só dá para marcar falta depois do horário do atendimento.",
   NOT_FOUND: "Não encontramos esse item. Ele pode ter sido apagado.",
