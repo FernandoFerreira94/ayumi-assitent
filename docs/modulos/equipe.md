@@ -10,7 +10,7 @@
 - Backfill: 1 profissional por salão com o nome da dona (`owner_name`, senão nome do usuário, senão nome do salão).
 
 ## Cuidados
-- Campos de calendário continuam em `tenants` até a limpeza; hoje o app ainda lê de lá.
+- Campos de calendário continuam em `tenants` só até a limpeza; desde a A4 o link .ics, "ocultar nomes" e "assinado" são lidos e gravados em `professionals` (as colunas de `tenants` ficam paradas). O iCloud continua por salão (`icloud_calendars`).
 - Novo cadastro (`lib/auth.ts`) ainda não cria profissional; a trigger da 0074 cria a primeira ao agendar ou salvar expediente.
 
 ## Próximas tasks que estendem
@@ -32,3 +32,10 @@
 - Onde há checagem: agenda (criar/remarcar/editar/editar detalhes/pagamento/status/vários status/`retrySync`), bloqueios, expediente e listas de vagas (`agenda.edit`); despesas, despesas fixas e categorias (`finance.salon`); serviços (`services.manage`); Ajustes do salão (perfil, endereço, cadastro inicial do salão), WhatsApp, calendários, Google, importar contatos do Google, mensagens, avisos de teste, localização, IA, exportar dados (`salon.settings`); excluir conta (`salon.delete`). Profissional que cria atendimento/bloqueio/expediente/lista grava na agenda dela.
 - Sem checagem de propósito: clientes, conversa do WhatsApp, sino, push do próprio aparelho, leituras (agenda, vagas, calendário). Ainda sem checagem (vieram da main depois do Bloco A; decidir no segmento de papéis): carteira, pacotes e promoções (`features/wallet/actions.ts`) e pular retorno (`features/returns/actions.ts`).
 - Testes: `tests/unit/permissions.test.ts` (matriz) e `tests/db/professional-isolation.test.ts`.
+
+## Calendários por profissional (task A4, migration 0076)
+- Google e link do iPhone (.ics) são de cada profissional. Quem gerencia é a profissional do login; owner/admin sem profissional ligada usam a padrão do salão (`features/team/professional.ts`: `calendarProfessionalId(me)`).
+- Google: a conta Google do login ligado à profissional (`memberships.professional_id`). Profissional sem login, ou com login sem Google, não sincroniza e não dá erro. Dona sem vínculo (cadastro novo) vale pela profissional padrão.
+- 0076: `professionals.calendar_fetched_at` ("assinado no iPhone"), copiada de `tenants.calendar_fetched_at` quando o link é o mesmo.
+- iCloud continua do salão (ver `calendario-iphone.md`, "Por profissional").
+- Os gates de A3 continuam: criar/desligar link, ocultar nomes, iCloud e desconectar Google exigem `salon.settings` (owner/admin).

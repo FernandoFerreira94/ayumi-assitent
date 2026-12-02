@@ -10,10 +10,10 @@
 
 - `features/calendar-feed/ics.ts`: `buildIcs`, `eventTitle`, `escapeText` (tira caractere de controle), `calNameText`, `foldLine` (RFC 5545, sem dependência). Horários em UTC (`Z`), sem VTIMEZONE; sem LAST-MODIFIED (não temos `updated_at`).
 - `token.ts`: `newToken` (32 bytes base64url), `hashToken` (SHA-256), `isTokenShape`.
-- `server.ts`: `tenantByTokenHash` (como dono do banco: tenants sem FORCE RLS) e `feedIcs` (via `withTenant`; janela de 30 dias atrás a 180 à frente).
-- `actions.ts`: `createCalendarLink` (gera ou troca e devolve a URL só nessa hora), `disableCalendarLink`, `setCalendarHideNames`.
+- `server.ts`: `professionalByTokenHash` (como dono do banco, sem estúdio ativo; `professionals` tem FORCE RLS, então depende de o papel de conexão ignorar RLS, como retenção e exclusão de conta), `feedIcs` (via `withTenant`; janela de 30 dias atrás a 180 à frente; só a profissional do link e os bloqueios do salão todo; com 2+ profissionais o nome do calendário leva o nome dela), `markCalendarFetched(professionalId)` e `calendarSettings` (estado do link para as telas).
+- `actions.ts`: `createCalendarLink` (gera ou troca e devolve a URL só nessa hora), `disableCalendarLink`, `setCalendarHideNames`, `calendarLinkStatus`; todas na profissional do login (`calendarProfessionalId`), gravando em `professionals`.
 - Rota `app/api/calendar/[token]/route.ts` (aceita `<token>.ics`; dá 404 igual para inválido, trocado ou desligado; `no-store`, `noindex`; nunca loga o token).
-- UI: `IphoneCalendarCard.tsx` (`/ajustes/calendarios#iphone`), sheet vaul com **abas por direção** ("Trazer do iPhone" = direção 1, "Ver no iPhone" = direção 2; ponto verde = ligada). Abre na aba ligada; sem nada ligado, em "Trazer do iPhone". Cada aba: desenho de origem → destino (`Flow`), passos curtos coloridos (`Steps`: feito verde, agora roxo) e um botão principal por estado. Direção 2: "Criar link" → "Adicionar ao iPhone" (webcal) → **"Assinado no iPhone"** (passo 3 verde) quando o iPhone lê o link pela 1ª vez: a rota grava `tenants.calendar_fetched_at` (`server.markCalendarFetched`, no máximo a cada 10 min; migration 0046), link novo/desligar zera, e o sheet pergunta `actions.calendarLinkStatus` a cada 4 s com o sheet aberto (até 15 min) e na volta ao app, além do botão "Já assinei" + "Copiar link" (vira "Copiado ✓"); caminho manual em pílulas dentro de "Não abriu?". Direção 1: passo a passo ilustrado `icloud-guide.tsx` (`ICLOUD_STEPS` no `StepGuide`), "Abrir o Calendário" (`calshow:`, só iOS via `install/platform.detectPlatform`), botão **Colar** no campo (`clipboard.readText`; link válido liga na hora) e erro curto embaixo do campo além do toast.
+- UI: `IphoneCalendarCard.tsx` (`/ajustes/calendarios#iphone`), sheet vaul com **abas por direção** ("Trazer do iPhone" = direção 1, "Ver no iPhone" = direção 2; ponto verde = ligada). Abre na aba ligada; sem nada ligado, em "Trazer do iPhone". Cada aba: desenho de origem → destino (`Flow`), passos curtos coloridos (`Steps`: feito verde, agora roxo) e um botão principal por estado. Direção 2: "Criar link" → "Adicionar ao iPhone" (webcal) → **"Assinado no iPhone"** (passo 3 verde) quando o iPhone lê o link pela 1ª vez: a rota grava `professionals.calendar_fetched_at` (`server.markCalendarFetched`, no máximo a cada 10 min; migration 0076, antes `tenants`, 0046), link novo/desligar zera, e o sheet pergunta `actions.calendarLinkStatus` a cada 4 s com o sheet aberto (até 15 min) e na volta ao app, além do botão "Já assinei" + "Copiar link" (vira "Copiado ✓"); caminho manual em pílulas dentro de "Não abriu?". Direção 1: passo a passo ilustrado `icloud-guide.tsx` (`ICLOUD_STEPS` no `StepGuide`), "Abrir o Calendário" (`calshow:`, só iOS via `install/platform.detectPlatform`), botão **Colar** no campo (`clipboard.readText`; link válido liga na hora) e erro curto embaixo do campo além do toast.
 
 ## Leitura do iCloud (direção 1)
 
@@ -29,13 +29,13 @@
 
 ## Dados
 
-- `tenants.calendar_token_hash` (unique, null = desligado) e `tenants.calendar_hide_names` (migration `0031_calendar_feed.sql`).
+- Desde a A4 o link, "ocultar nomes" e a marca de assinado moram em `professionals` (`calendar_token_hash`, `calendar_hide_names`, `calendar_fetched_at`; migrations 0073 e 0076). As colunas de `tenants` (0031/0046) ficam paradas até a limpeza.
 - `blocks.external_uid` (único por estúdio), `blocks.converted_at`, check de `blocks.source` com `'icloud'` (migration `0032_icloud_calendar.sql`).
 - `icloud_calendars` + `blocks.icloud_calendar_id` (migration `0061_icloud_calendars.sql`, levou o link antigo de `tenants.icloud_calendar_url`).
 
 ## Regras
 
-- Entram os agendamentos não cancelados e os bloqueios `source='app'`. Ficam fora os eventos importados do Google, o telefone, o valor e a observação.
+- Entram os agendamentos não cancelados da profissional do link e os bloqueios `source='app'` dela e do salão todo (`professional_id` nulo). Ficam fora os eventos importados do Google, o telefone, o valor e a observação.
 - Título: "Primeiro nome · Serviço" ou "Atendimento · Serviço" (nome oculto), com "(a confirmar)", "(pediu para remarcar)" ou "(faltou)". Nome do calendário sem `, ; \` (nem todo leitor desfaz o escape). `UID = <id>@bubbly`, assim uma edição atualiza o evento sem duplicar.
 - Link vazado: "Gerar link novo" invalida o anterior na hora.
 - Token nunca em log nem Sentry: `redactUrl` (`lib/log.ts`) limpa `/api/calendar/<token>` e `?token=` no `onRequestError` e no `beforeSend`/`beforeSendTransaction` do Sentry. O log HTTP do próprio Railway ainda mostra o caminho (só o dono vê).
@@ -50,3 +50,7 @@
 
 - `tests/unit/icloud.test.ts`, `icloud-fetch.test.ts`, `event-match.test.ts`, `tests/db/icloud-import.test.ts`, `tests/e2e/eventos-externos.spec.ts`.
 - `tests/unit/ics.test.ts`, `tests/unit/redact-url.test.ts`, `tests/db/calendar-feed.test.ts` (isolamento por estúdio, cancelados e Google fora, nome oculto, link trocado/desligado), `tests/e2e/calendario-iphone.spec.ts` (sheet ponta a ponta: criar, trocar, ocultar, desligar).
+
+## Por profissional (Equipe, A4)
+
+- O link (.ics) é da profissional; o iCloud **continua do salão** (`icloud_calendars` por estúdio, da main 0061): os eventos entram com `professional_id` nulo e bloqueiam a agenda de todas. Na branch antiga o iCloud era por profissional (`professionals.icloud_calendar_url`), mas a main trocou para vários calendários por estúdio; levar isso para a profissional pede migration (`icloud_calendars.professional_id`) e fica para o segmento de papéis. `professionals.icloud_calendar_url` (copiada na 0073) fica sem uso.

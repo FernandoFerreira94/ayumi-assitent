@@ -14,7 +14,7 @@ const to = new Date(Date.now() + 30 * 86_400_000);
 
 d("eventos do Google (Postgres real)", () => {
   let admin: ReturnType<typeof postgres>;
-  let A: string;
+  let A: string, P: string;
   let db: typeof import("@/db/client");
   let imp: typeof import("@/features/google/import");
 
@@ -24,6 +24,7 @@ d("eventos do Google (Postgres real)", () => {
     admin = postgres(url!, { max: 1 });
     await admin`truncate tenants cascade`;
     [{ id: A }] = await admin`insert into tenants (name) values ('Studio A') returning id`;
+    [{ id: P }] = await admin`insert into professionals (tenant_id, display_name) values (${A}, 'Ana') returning id`;
   });
   afterAll(async () => {
     await admin?.end();
@@ -42,11 +43,11 @@ d("eventos do Google (Postgres real)", () => {
       startsAt: at(i),
       endsAt: at(i + 1),
     }));
-    expect(await db.withTenant(A, (tx) => imp.importGoogleEvents(tx, A, reader(many), from, to))).toBe(120);
+    expect(await db.withTenant(A, (tx) => imp.importGoogleEvents(tx, A, P, reader(many), from, to))).toBe(120);
     expect(await rows()).toHaveLength(120);
 
     const next = [{ ...many[0], title: "Mudou" }, many[1], many[1]];
-    await db.withTenant(A, (tx) => imp.importGoogleEvents(tx, A, reader(next), from, to));
+    await db.withTenant(A, (tx) => imp.importGoogleEvents(tx, A, P, reader(next), from, to));
     expect((await rows()).map((r) => [r.google_event_id, r.reason])).toEqual([
       ["g0", "Mudou"],
       ["g1", "Evento 1"],

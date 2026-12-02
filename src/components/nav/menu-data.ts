@@ -10,9 +10,9 @@ import { requireTenant } from "@/lib/tenant";
 
 /** Dados do menu do avatar (celular) e do menu lateral (tablet/desktop). `cache`: uma consulta por pedido. */
 export const getMenuData = cache(async () => {
-  const { tenantId, userId, userName, userEmail } = await requireTenant();
+  const { tenantId, userId, userName, userEmail, professionalId } = await requireTenant();
   const [{ whatsapp, pendencias }, [tenant], supportUnread] = await Promise.all([
-    shellStatus(tenantId),
+    shellStatus(tenantId, professionalId),
     getDb().select({ name: tenants.name, ownerName: tenants.ownerName }).from(tenants).where(eq(tenants.id, tenantId)),
     withTenant(tenantId, unreadSupportReplies),
   ]);

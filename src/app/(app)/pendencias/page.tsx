@@ -9,7 +9,7 @@ import { parseSessionUse } from "@/features/wallet/session-use";
 import { CloseAllButton } from "@/features/appointments/CloseAllButton";
 import { countPendencias, listPendencias } from "@/features/appointments/pendencias";
 import { RetrySyncButton } from "@/features/google/RetrySyncButton";
-import { isGoogleConnected } from "@/features/google/server";
+import { connectedProfessionalIds } from "@/features/google/server";
 import { formatBRL, formatTime, todayStr } from "@/lib/dates";
 import { phoneLabel } from "@/lib/phone";
 import { requireTenant } from "@/lib/tenant";
@@ -32,7 +32,7 @@ const Count = ({ n }: { n: number }) => (
 export default async function PendenciasPage() {
   await connection();
   const { tenantId } = await requireTenant();
-  const google = await isGoogleConnected(tenantId);
+  const google = await connectedProfessionalIds(tenantId);
   const p = await withTenant(tenantId, (tx) => listPendencias(tx, new Date(), google));
 
   const card = (r: (typeof p.toClose)[number], past = false) => (

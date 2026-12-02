@@ -7,10 +7,10 @@ export const metadata: Metadata = { title: "WhatsApp" };
 
 /** Ajustes > WhatsApp: conectar o número do salão (por onde saem confirmações e avisos). */
 export default async function WhatsAppPage() {
-  const { tenantId } = await requireTenant();
+  const { tenantId, professionalId } = await requireTenant();
   return (
     <PageShell back backDesktop backHref="/ajustes" title="WhatsApp">
-      <WhatsAppBody tenantId={tenantId} />
+      <WhatsAppBody tenantId={tenantId} professionalId={professionalId} />
     </PageShell>
   );
 }

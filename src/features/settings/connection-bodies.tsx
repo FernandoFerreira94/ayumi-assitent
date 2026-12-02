@@ -6,6 +6,8 @@ import { IphoneCalendarCard } from "@/features/calendar-feed/IphoneCalendarCard"
 import { listIcloudCalendars } from "@/features/calendar-feed/icloud-server";
 import { GoogleCard } from "@/features/google/GoogleCard";
 import { isGoogleConnected } from "@/features/google/server";
+import { calendarSettings } from "@/features/calendar-feed/server";
+import { calendarProfessionalId } from "@/features/team/professional";
 import { LocationToggle } from "@/features/owner-notices/LocationToggle";
 import { PushToggle } from "@/features/push/PushToggle";
 import { shellStatus } from "@/features/shell/status";
@@ -20,9 +22,9 @@ import { getSession } from "@/lib/session";
  * acordeão de Conexões na lista: um lugar só, sem duas versões do fluxo de conectar.
  */
 
-export async function WhatsAppBody({ tenantId }: { tenantId: string }) {
+export async function WhatsAppBody({ tenantId, professionalId }: { tenantId: string; professionalId: string | null }) {
   const [{ whatsapp }, [t], messages] = await Promise.all([
-    shellStatus(tenantId),
+    shellStatus(tenantId, professionalId),
     getDb().select({ phone: tenants.businessPhone }).from(tenants).where(eq(tenants.id, tenantId)),
     withTenant(tenantId, (tx) => getMessageSettings(tx)),
   ]);
@@ -35,17 +37,23 @@ export async function WhatsAppBody({ tenantId }: { tenantId: string }) {
   );
 }
 
+/**
+ * Google e Calendário do iPhone são da profissional do login (`professionalId`; owner/admin sem profissional
+ * ligada: a padrão do salão). O iCloud e a linha de status do Google continuam do salão.
+ */
 export async function CalendarsBody({
   tenantId,
+  professionalId,
   googleResult,
   googleError,
 }: {
   tenantId: string;
+  professionalId: string | null;
   googleResult?: unknown;
   googleError?: unknown;
 }) {
   const [google, session, [sync]] = await Promise.all([
-    isGoogleConnected(tenantId),
+    calendarProfessionalId({ tenantId, professionalId }).then(isGoogleConnected),
     getSession(),
     getDb()
       .select({ at: tenants.googleSyncedAt, count: tenants.googleEventCount, error: tenants.googleSyncError })
@@ -63,30 +71,31 @@ export async function CalendarsBody({
           status={sync ? { syncedAt: sync.at?.toISOString() ?? null, count: sync.count, error: sync.error } : undefined}
         />
       </section>
-      <IphoneCalendarBody tenantId={tenantId} google={google} />
+      <IphoneCalendarBody tenantId={tenantId} professionalId={professionalId} google={google} />
     </>
   );
 }
 
 /** Cartão do Calendário do iPhone (também usado na entrada de primeiro acesso). */
-export async function IphoneCalendarBody({ tenantId, google }: { tenantId: string; google: boolean }) {
-  const [[salon], icloud] = await Promise.all([
-    getDb()
-      .select({
-        calendarOn: tenants.calendarTokenHash,
-        calendarHideNames: tenants.calendarHideNames,
-        calendarFetchedAt: tenants.calendarFetchedAt,
-      })
-      .from(tenants)
-      .where(eq(tenants.id, tenantId)),
+export async function IphoneCalendarBody({
+  tenantId,
+  professionalId,
+  google,
+}: {
+  tenantId: string;
+  professionalId: string | null;
+  google: boolean;
+}) {
+  const [link, icloud] = await Promise.all([
+    calendarProfessionalId({ tenantId, professionalId }).then((id) => calendarSettings(tenantId, id)),
     listIcloudCalendars(tenantId),
   ]);
   return (
     <section id="iphone" aria-label="Calendário do iPhone" className="scroll-mt-6">
       <IphoneCalendarCard
-        enabled={!!salon?.calendarOn}
-        hideNames={salon?.calendarHideNames ?? false}
-        subscribed={!!salon?.calendarOn && !!salon.calendarFetchedAt}
+        enabled={link.feedOn}
+        hideNames={link.hideNames}
+        subscribed={link.subscribed}
         googleConnected={google}
         icloudCalendars={icloud}
       />

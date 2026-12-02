@@ -1,5 +1,5 @@
 import { connection } from "next/server";
-import { feedIcs, markCalendarFetched, tenantByTokenHash } from "@/features/calendar-feed/server";
+import { feedIcs, markCalendarFetched, professionalByTokenHash } from "@/features/calendar-feed/server";
 import { hashToken, isTokenShape } from "@/features/calendar-feed/token";
 import { errInfo, log } from "@/lib/log";
 
@@ -13,11 +13,11 @@ export async function GET(_req: Request, ctx: RouteContext<"/api/calendar/[token
   const notFound = () => new Response("Not found", { status: 404, headers: PRIVATE });
   if (!isTokenShape(token)) return notFound();
   try {
-    const tenant = await tenantByTokenHash(hashToken(token));
-    if (!tenant) return notFound();
+    const owner = await professionalByTokenHash(hashToken(token));
+    if (!owner) return notFound();
     const [body] = await Promise.all([
-      feedIcs(tenant),
-      markCalendarFetched(tenant.id).catch((e) => log("warn", "calendar_fetch_mark_failed", errInfo(e))),
+      feedIcs(owner),
+      markCalendarFetched(owner.id).catch((e) => log("warn", "calendar_fetch_mark_failed", errInfo(e))),
     ]);
     return new Response(body, {
       headers: {

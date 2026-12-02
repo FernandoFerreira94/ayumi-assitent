@@ -139,8 +139,10 @@ export const professionals = pgTable(
     /** SHA-256 do token do link de calendário assinado; null = link desligado */
     calendarTokenHash: text("calendar_token_hash").unique(),
     calendarHideNames: boolean("calendar_hide_names").notNull().default(false),
-    /** Link público do calendário do iCloud, só leitura. Nunca logar. */
+    /** Link público do calendário do iCloud, só leitura. Nunca logar. Sem uso: o iCloud mora em `icloud_calendars` (0061). */
     icloudCalendarUrl: text("icloud_calendar_url"),
+    /** Última leitura do link .ics por um calendário (o iPhone assinou); 0076 */
+    calendarFetchedAt: timestamp("calendar_fetched_at", { withTimezone: true }),
     createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
   },
   (t) => [index("professionals_tenant_active_position").on(t.tenantId, t.active, t.position)],

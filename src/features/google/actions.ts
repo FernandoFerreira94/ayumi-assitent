@@ -1,6 +1,6 @@
 "use server";
 
-import { and, eq, sql } from "drizzle-orm";
+import { and, eq, isNull, or, sql } from "drizzle-orm";
 import { revalidatePath } from "next/cache";
 import { headers } from "next/headers";
 import { getDb, withTenant } from "@/db/client";
@@ -13,12 +13,14 @@ import { requireTenant } from "@/lib/tenant";
 import { mayEditAppointments } from "@/features/team/guard";
 import { canAs } from "@/features/team/permissions";
 import { revokeToken } from "./calendar";
-import { syncAppointmentSafe } from "./server";
+import { calendarProfessionalId } from "@/features/team/professional";
+import { professionalGoogleAccountRaw, syncAppointmentSafe } from "./server";
 import { readToken } from "./token-crypto";
 
 /**
- * Desliga o Google Agenda: apaga o vínculo (e os tokens) da conta Google do dono do estúdio
- * e os eventos do Google trazidos como horário ocupado.
+ * Desliga o Google Agenda da profissional do login (owner/admin sem profissional ligada: a padrão do salão):
+ * apaga o vínculo (e os tokens) da conta Google do login ligado a ela e os eventos do Google trazidos como
+ * horário ocupado na agenda dela (e os antigos, de antes da equipe, sem profissional).
  * Não apaga se for a única forma de entrar no app (a conta ficaria sem acesso).
  */
 export async function disconnectGoogle(): Promise<ActionResult<{ onlyLogin?: boolean }>> {
@@ -26,27 +28,29 @@ export async function disconnectGoogle(): Promise<ActionResult<{ onlyLogin?: boo
   if (!canAs(me, "salon.settings")) return fail("FORBIDDEN");
   const { tenantId } = me;
   try {
-    const rows = await getDb().execute<{
-      id: string;
-      others: number;
-      refresh: string | null;
-      access: string | null;
-    }>(sql`
-      select a.id, a."refreshToken" as refresh, a."accessToken" as access,
-             (select count(*)::int from account o where o."userId" = a."userId" and o.id <> a.id) as others
-      from account a join memberships m on m.user_id = a."userId"
-      where m.tenant_id = ${tenantId} and m.role = 'owner' and a."providerId" = 'google'
-      limit 1`);
-    const acc = rows[0];
+    const professionalId = await calendarProfessionalId(me);
+    const acc = await professionalGoogleAccountRaw(professionalId);
     if (!acc) return ok();
-    if (acc.others === 0) return fail("VALIDATION", "google");
+    const [{ others }] = await getDb().execute<{ others: number }>(
+      sql`select count(*)::int as others from account o where o."userId" = ${acc.userId} and o.id <> ${acc.id}`,
+    );
+    if (others === 0) return fail("VALIDATION", "google");
     // Revoga no Google antes de apagar (revogar o refresh derruba o acesso todo); falha não impede desligar
-    const token = (await readToken(acc.refresh).catch(() => null)) ?? (await readToken(acc.access).catch(() => null));
+    const token =
+      (await readToken(acc.refreshToken).catch(() => null)) ?? (await readToken(acc.accessToken).catch(() => null));
     if (token) await revokeToken(token).catch(() => undefined);
     await getDb().execute(sql`delete from account where id = ${acc.id}`);
     // Uso Limitado do Google: os eventos trazidos como horário ocupado saem junto (política de privacidade, seção 5)
     await withTenant(tenantId, (tx) =>
-      tx.delete(blocks).where(and(eq(blocks.tenantId, tenantId), eq(blocks.source, "google"))),
+      tx
+        .delete(blocks)
+        .where(
+          and(
+            eq(blocks.tenantId, tenantId),
+            eq(blocks.source, "google"),
+            or(eq(blocks.professionalId, professionalId), isNull(blocks.professionalId)),
+          ),
+        ),
     );
     revalidatePath("/ajustes", "layout");
     return ok();

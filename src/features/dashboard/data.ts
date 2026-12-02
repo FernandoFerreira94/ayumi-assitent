@@ -10,7 +10,7 @@ import { listBlocks } from "@/features/blocks/core";
 import { loadYearDays } from "@/features/calendar/data";
 import { clientSummary, listDueReturns } from "@/features/clients/core";
 import { listExpenses } from "@/features/finance/expenses";
-import { isGoogleConnected } from "@/features/google/server";
+import { connectedProfessionalIds } from "@/features/google/server";
 import { getHours } from "@/features/hours/core";
 import { freeSlots, weekdayOf } from "@/features/hours/slots";
 import { daysBetween } from "@/features/returns/rules";
@@ -40,7 +40,7 @@ export const loadDashboard = cache(async (tenantId: string, date: string) => {
   const thisWeek = weekOf(today);
   const viewWeek = weekOf(date);
   const prevMonth = sameDayPrevMonth(today).slice(0, 7);
-  const google = await isGoogleConnected(tenantId);
+  const google = await connectedProfessionalIds(tenantId);
 
   return withTenant(tenantId, async (tx) => {
     const span = (from: string, to: string): [Date, Date] => [dayRange(from)[0], dayRange(to)[1]];
