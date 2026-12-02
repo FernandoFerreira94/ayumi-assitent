@@ -3,7 +3,7 @@ import type { Intent } from "./replies";
 /** O que o modelo entendeu da mensagem, com a confiança dele. */
 export type AiVerdict = { intent: Intent | "late" | "other"; confidence: number };
 
-/** Só confirma sozinha com certeza alta. */
+/** Só aplica sozinha (confirmar, reagendar ou cancelar) com certeza alta. */
 export const AI_MIN_CONFIDENCE = 0.9;
 /** Mensagens maiores que isso nem vão para o modelo: a profissional lê. */
 export const AI_MAX_CHARS = 1000;
@@ -51,7 +51,7 @@ export type AiContext = {
 };
 
 /**
- * - apply: a IA entendeu com certeza que é uma confirmação; aplica (`sendAck` = ainda cabe resposta automática)
+ * - apply: a IA entendeu com certeza que é confirmar, reagendar ou cancelar; aplica (`sendAck` = ainda cabe resposta automática)
  * - silent: não responde nada à cliente; `guess` é o palpite, se houver. `quiet` = nem avisa a dona; sem `quiet`, a
  *   dona recebe o aviso "precisa de você" (uma vez por pergunta)
  */
@@ -63,8 +63,9 @@ const asIntent = (v: AiVerdict | null): Intent | null =>
 
 /**
  * Decide o que fazer com a mensagem que as regras simples não entenderam, já dentro da janela de resposta.
- * A IA só pode confirmar sozinha (certeza ≥ 0,9). Cancelar, remarcar, atraso, dúvida ou outro assunto nunca geram
- * texto para a cliente: no máximo um aviso para a dona. Mídia, texto longo ou lista nem vão para o modelo.
+ * A IA aplica confirmar, reagendar e cancelar com certeza ≥ 0,9 (cancelar e reagendar viram só um pedido: o horário
+ * não muda e a dona é avisada). Abaixo disso, atraso, dúvida ou outro assunto nunca geram texto para a cliente: no
+ * máximo um aviso para a dona. Mídia, texto longo ou lista nem vão para o modelo.
  */
 export async function planAiReply(ctx: AiContext, classify: () => Promise<AiVerdict | null>): Promise<AiPlan> {
   if (ctx.ownerWroteRecently) return { action: "silent", guess: null, quiet: true };
@@ -77,7 +78,7 @@ export async function planAiReply(ctx: AiContext, classify: () => Promise<AiVerd
 
   const verdict = await classify();
   const intent = asIntent(verdict);
-  if (intent === "confirm" && verdict && verdict.confidence >= AI_MIN_CONFIDENCE)
+  if (intent && verdict && verdict.confidence >= AI_MIN_CONFIDENCE)
     return { action: "apply", intent, sendAck: ctx.autoRepliesLast24h < AI_MAX_REPLIES_24H };
   return tellOwner(intent);
 }
