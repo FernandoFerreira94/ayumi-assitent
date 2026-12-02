@@ -39,3 +39,9 @@
 - 0076: `professionals.calendar_fetched_at` ("assinado no iPhone"), copiada de `tenants.calendar_fetched_at` quando o link é o mesmo.
 - iCloud continua do salão (ver `calendario-iphone.md`, "Por profissional").
 - Os gates de A3 continuam: criar/desligar link, ocultar nomes, iCloud e desconectar Google exigem `salon.settings` (owner/admin).
+
+## Avisos e push por profissional (task A5)
+- Push de atendimento (resposta da cliente no WhatsApp e "não respondeu") vai ao login da profissional do atendimento mais dona/admin (`push/recipients.ts`, `team/membership.membersOf`). Conversa sem atendimento: só dona/admin.
+- Avisos do dia: dona/admin recebem o resumo do salão; profissional o da própria agenda (e só se trabalha no dia). Detalhes em `avisos-push.md`.
+- Chave `{profissional}` nos textos de WhatsApp (agendamento, 1º e 2º aviso), vazia no salão com uma só profissional ativa (`reminders/text.professionalLabel`). Chip na Central de mensagens.
+- Cuidado: login com papel `professional` sem profissional ligada (o antigo `staff`) não recebe push de atendimento nem aviso do dia.

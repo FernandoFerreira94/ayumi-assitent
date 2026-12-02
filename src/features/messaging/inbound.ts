@@ -4,6 +4,8 @@ import { getDb, withTenant, type Tx } from "@/db/client";
 import { appointments, clients, messages, tenants } from "@/db/schema";
 import { sendToAll } from "@/features/push/core";
 import type { PushPort } from "@/features/push/port";
+import { appointmentRecipients } from "@/features/push/recipients";
+import { membersOf } from "@/features/team/membership";
 import {
   ANSWER_WINDOW_HOURS,
   CORRECTION_HOURS,
@@ -83,6 +85,8 @@ type Target = {
   startsAt: Date;
   /** Quando saiu o último lembrete (ou quando a cliente respondeu, na correção) */
   since: Date;
+  /** Profissional do atendimento: define quem recebe o push (ela e dona/admin) */
+  professionalId: string;
 };
 
 /** Folga para o eco do próprio lembrete, que pode chegar pelo webhook antes de ser gravado e virar "phone". */
@@ -142,6 +146,7 @@ async function quotedAppointment(
       startsAt: appointments.startsAt,
       reminderAt: appointments.reminderSentAt,
       replyAt: appointments.replyAt,
+      professionalId: appointments.professionalId,
     })
     .from(appointments)
     .where(eq(appointments.id, q.appointmentId));
@@ -157,6 +162,7 @@ async function quotedAppointment(
     status: a.status,
     startsAt: a.startsAt,
     since: correction ? a.replyAt! : q.at,
+    professionalId: a.professionalId,
   };
 }
 
@@ -251,6 +257,7 @@ export async function handleInbound(msg: InboundText, deps: InboundDeps): Promis
           startsAt: appointments.startsAt,
           reminderAt: appointments.reminderSentAt,
           nudgeAt: appointments.nudgeSentAt,
+          professionalId: appointments.professionalId,
         })
         .from(appointments)
         .where(
@@ -285,6 +292,7 @@ export async function handleInbound(msg: InboundText, deps: InboundDeps): Promis
           startsAt: open.startsAt,
           // O 2º lembrete reabre a pergunta: vale o mais recente dos dois
           since: open.nudgeAt && open.nudgeAt > open.reminderAt! ? open.nudgeAt : open.reminderAt!,
+          professionalId: open.professionalId,
         };
       else {
         const [recent] = await tx
@@ -294,6 +302,7 @@ export async function handleInbound(msg: InboundText, deps: InboundDeps): Promis
             status: appointments.status,
             startsAt: appointments.startsAt,
             replyAt: appointments.replyAt,
+            professionalId: appointments.professionalId,
           })
           .from(appointments)
           .where(
@@ -314,6 +323,7 @@ export async function handleInbound(msg: InboundText, deps: InboundDeps): Promis
             status: recent.status,
             startsAt: recent.startsAt,
             since: recent.replyAt!,
+            professionalId: recent.professionalId,
           };
       }
     }
@@ -505,10 +515,15 @@ export async function handleInbound(msg: InboundText, deps: InboundDeps): Promis
     const guess = plan.action === "apply" ? null : plan.guess;
     const title = pushTitle(client.name, intent, guess, correction, handedOff, ambiguous);
     // Tocar abre a conversa com a cliente dentro do app
-    if (title)
+    if (title) {
+      // Vai à profissional do atendimento e à dona/admin; sem atendimento (conversa solta), só dona/admin
+      // Se a lista de logins falhar, avisa todos os aparelhos (melhor repetido do que perder o aviso)
+      const members = await membersOf(tenantId).catch(() => null);
+      const only = members?.length ? appointmentRecipients(members, target?.professionalId ?? null) : undefined;
       await withTenant(tenantId, (tx) =>
-        sendToAll(tx, push, { title, body: msg.text.slice(0, 140), url: `/agenda?conversa=${client.id}` }),
+        sendToAll(tx, push, { title, body: msg.text.slice(0, 140), url: `/agenda?conversa=${client.id}` }, only),
       ).catch((e) => console.error(JSON.stringify({ level: "warn", msg: "reply_push_failed", ...errCode(e) })));
+    }
   }
   return { handled: true, intent, appointmentId };
 }

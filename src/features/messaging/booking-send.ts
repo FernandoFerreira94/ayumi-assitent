@@ -1,7 +1,7 @@
 import "server-only";
-import { and, count, eq, isNotNull, isNull, lte, ne } from "drizzle-orm";
+import { and, count, eq, isNotNull, isNull, lte, ne, sql } from "drizzle-orm";
 import { getDb, withTenant } from "@/db/client";
-import { appointments, clients, messages, services, tenants } from "@/db/schema";
+import { appointments, clients, messages, professionals, services, tenants } from "@/db/schema";
 import { bookingText } from "./booking";
 import { messagingForInstance } from "./evolution";
 import { sendDirect } from "./send";
@@ -11,7 +11,7 @@ import { errCode } from "@/lib/log";
 import { paidCentsSql } from "@/features/wallet/core";
 import { sessionUseSql } from "@/features/wallet/packages";
 import { parseSessionUse } from "@/features/wallet/session-use";
-import { OPT_OUT_HINT, OPTIONS } from "@/features/reminders/text";
+import { OPT_OUT_HINT, OPTIONS, professionalLabel } from "@/features/reminders/text";
 import { asFirstReminder } from "./reschedule-send";
 import { pixCopyPaste } from "@/features/wallet/pix-brcode";
 import { nextSendable } from "@/features/reminders/quiet";
@@ -68,9 +68,12 @@ export async function sendBookingMessage(
           depositRequestedCents: appointments.depositRequestedCents,
           paidCents: paidCentsSql,
           session: sessionUseSql(appointments.id, appointments.clientPackageId, appointments.startsAt),
+          professional: professionals.displayName,
+          teamSize: sql<number>`(select count(*)::int from professionals q where q.tenant_id = ${appointments.tenantId} and q.active)`,
         })
         .from(appointments)
         .innerJoin(clients, eq(clients.id, appointments.clientId))
+        .leftJoin(professionals, eq(professionals.id, appointments.professionalId))
         .innerJoin(services, eq(services.id, appointments.serviceId))
         .where(eq(appointments.id, appointmentId)),
     );
@@ -90,7 +93,8 @@ export async function sendBookingMessage(
     const session = t?.packageLine ? parseSessionUse(a.session) : null;
     // Pago ao agendar ("Já recebi"/pagou tudo): uma linha de recibo, sem pedir nada
     const paid = !deposit && a.paidCents > 0 ? { cents: a.paidCents, full: a.paidCents >= a.priceCents } : null;
-    const body = bookingText({ ...a, deposit, session, paid }, now, {
+    const professional = professionalLabel(a.professional, a.teamSize);
+    const body = bookingText({ ...a, deposit, session, paid, professional }, now, {
       template: t?.template,
       name: t?.name,
       fullName: t?.fullName,
