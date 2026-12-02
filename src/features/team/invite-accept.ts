@@ -19,11 +19,21 @@ export async function inviteIsValid(token: string | null | undefined): Promise<b
   return rows[0]?.state === "valid";
 }
 
-/** Primeiro acesso de quem não veio por convite: cria o estúdio e o vínculo de dona, num comando só. */
+/**
+ * Primeiro acesso de quem não veio por convite: cria o estúdio, a profissional da dona (nome dela) e o vínculo de
+ * dona já ligado a essa profissional, num comando só (como o backfill da 0073). Sem a ligação, a Equipe mostraria a
+ * profissional da dona como "sem acesso" e daria para convidar outra pessoa para a agenda dela.
+ */
 export async function createOwnStudio(user: { id: string; name: string }): Promise<void> {
+  const studio = `Estúdio de ${user.name}`;
   await getDb().execute(sql`
-    with t as (insert into tenants (name) values (${`Estúdio de ${user.name}`}) returning id)
-    insert into memberships (user_id, tenant_id, role) select ${user.id}, id, 'owner' from t`);
+    with t as (insert into tenants (name) values (${studio}) returning id),
+    p as (
+      insert into professionals (tenant_id, display_name)
+      select id, coalesce(nullif(btrim(${user.name}), ''), ${studio}) from t
+      returning id, tenant_id
+    )
+    insert into memberships (user_id, tenant_id, role, professional_id) select ${user.id}, tenant_id, 'owner', id from p`);
 }
 
 export type SignupOutcome = "own_studio" | "awaiting_invite";

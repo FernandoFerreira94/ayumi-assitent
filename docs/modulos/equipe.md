@@ -11,7 +11,7 @@
 
 ## Cuidados
 - Campos de calendário continuam em `tenants` só até a limpeza; desde a A4 o link .ics, "ocultar nomes" e "assinado" são lidos e gravados em `professionals` (as colunas de `tenants` ficam paradas). O iCloud continua por salão (`icloud_calendars`).
-- Novo cadastro (`lib/auth.ts`) ainda não cria profissional; a trigger da 0074 cria a primeira ao agendar ou salvar expediente.
+- Novo cadastro sem convite (`team/invite-accept.createOwnStudio`) cria estúdio, a profissional da dona (nome dela) e o vínculo de dona já ligado a ela, num comando só. A migration 0077 liga as donas que ficaram sem profissional (cadastros entre a 0073 e esta mudança) à padrão do salão; não toma a profissional de outro login e não apaga nada (teste `tests/db/owner-professional-link.test.ts`).
 
 ## Próximas tasks que estendem
 - Trocar o papel de quem já entrou (hoje só se convida; sem tela para mudar) e o limite de assentos (B7, ponto de ligação `assertSeatAvailable` em `features/team/core.ts`).
