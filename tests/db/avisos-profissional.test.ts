@@ -13,6 +13,8 @@ d("avisos e push por profissional (Postgres real)", () => {
   let cliAna: string, cliBia: string, cliCarla: string;
   const sfx = Date.now();
   const u = { dona: `a5-dona-${sfx}`, gerente: `a5-ger-${sfx}`, ana: `a5-ana-${sfx}`, bia: `a5-bia-${sfx}` };
+  /** Aparelho inscrito de um login que não está em `members` (como antes da equipe: recebia o resumo do salão). */
+  const solto = `a5-solto-${sfx}`;
   const members: Member[] = [];
   let db: typeof import("@/db/client");
   let push: typeof import("@/features/push/core");
@@ -60,10 +62,12 @@ d("avisos e push por profissional (Postgres real)", () => {
     await mk("gerente", "admin", null);
     await mk("ana", "professional", ana);
     await mk("bia", "professional", bia);
+    await admin`insert into "user" (id, name, email, "createdAt") values (${solto}, 'solto', ${solto + "@x.com"}, now())`;
+    await admin`insert into push_subscriptions (tenant_id, user_id, endpoint, p256dh, auth) values (${T}, ${solto}, ${"https://push.test/solto"}, 'p', 'a')`;
   });
   afterAll(async () => {
     await admin`delete from tenants where id = ${T}`;
-    for (const id of Object.values(u)) await admin`delete from "user" where id = ${id}`;
+    for (const id of [...Object.values(u), solto]) await admin`delete from "user" where id = ${id}`;
     await admin.end();
   });
 
@@ -75,7 +79,7 @@ d("avisos e push por profissional (Postgres real)", () => {
     expect(recipients()).toEqual(["ana", "dona"]);
     sent.length = 0;
     await db.withTenant(T, (tx) => push.sendToAll(tx, port, { title: "t", body: "b", url: "/x" }));
-    expect(recipients()).toEqual(["ana", "bia", "dona", "gerente"]);
+    expect(recipients()).toEqual(["ana", "bia", "dona", "gerente", "solto"]);
   });
 
   it("não respondeu: vai à profissional do atendimento e à dona/admin", async () => {
@@ -122,5 +126,15 @@ d("avisos e push por profissional (Postgres real)", () => {
     expect(body("gerente")).toContain("3 clientes");
     expect(body("ana")).toContain("1 cliente,");
     expect(body("bia")).toContain("2 clientes");
+    // Aparelho de login fora da equipe continua recebendo o resumo do salão, como antes
+    expect(body("solto")).toContain("3 clientes");
+  });
+
+  it("pendências: vão aos aparelhos da dona, da gerente e aos de fora da equipe, nunca aos das profissionais", async () => {
+    // horário que já passou sem desfecho = pendência
+    await appt(ana, cliAna, new Date(Date.now() - 2 * 86_400_000));
+    sent.length = 0;
+    await db.withTenant(T, (tx) => push.notifyPendencias(tx, port, new Date(), [], members));
+    expect(recipients()).toEqual(["dona", "gerente", "solto"]);
   });
 });

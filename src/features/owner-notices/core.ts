@@ -320,7 +320,8 @@ export const noticeUrl = (id: string, withDetail: boolean) => (withDetail ? `/ag
 
 /**
  * Quem recebe cada resumo: os aparelhos agrupados pela agenda que o login enxerga (null = salão todo).
- * Sem `members`, todos recebem o resumo do salão. Login sem agenda para resumir fica de fora.
+ * Sem `members`, ou aparelho de um login que não está entre eles, recebe o resumo do salão (como antes da equipe).
+ * Login da equipe sem agenda para resumir (profissional sem profissional ligada) fica de fora.
  */
 function groupBySubscribers(
   subs: { userId: string }[],
@@ -329,7 +330,7 @@ function groupBySubscribers(
   const groups = new Map<string | null, Set<string>>();
   for (const { userId } of subs) {
     const member = members?.find((m) => m.userId === userId);
-    const scope = members ? (member ? noticeScope(member) : null) : { professionalId: null };
+    const scope = member ? noticeScope(member) : { professionalId: null };
     if (!scope) continue;
     const set = groups.get(scope.professionalId) ?? new Set<string>();
     set.add(userId);
