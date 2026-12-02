@@ -6,6 +6,8 @@ import { TodayFab } from "@/features/calendar/CalendarBar";
 import { parseView } from "@/features/calendar/grid";
 import { isDateStr, todayStr } from "@/lib/dates";
 import { requireTenant } from "@/lib/tenant";
+import { redirect } from "next/navigation";
+import { canOpenYearView } from "@/features/team/access";
 import { loadAgendaScope } from "@/features/team/agenda-scope-server";
 import { ProfessionalFilter } from "@/features/team/ProfessionalFilter";
 
@@ -21,6 +23,11 @@ export default async function CalendarioPage({ searchParams }: PageProps<"/calen
   const str = (k: string) => (typeof sp[k] === "string" ? (sp[k] as string) : undefined);
   const today = todayStr();
   const view = parseView({ v: str("v"), y: str("y"), m: str("m"), d: str("d") }, today, isDateStr);
+  if (view.kind === "year") {
+    // Profissional (D5): sem a visão de ano; vai ao mês de hoje
+    const { role } = await requireTenant();
+    if (!canOpenYearView(role)) redirect(`/calendario?v=mes&m=${today.slice(0, 7)}`);
+  }
   if (view.kind !== "day") return null;
   const me = await requireTenant();
   await concludePastOnOpen(me.tenantId);

@@ -9,13 +9,13 @@ import { todayStr } from "@/lib/dates";
 import { connection } from "next/server";
 import { ServicesCatalog } from "@/features/services/ServicesCatalog";
 import { canEditServices } from "@/features/team/access";
-import { requireTenant } from "@/lib/tenant";
+import { requireTenantFor } from "@/lib/tenant";
 
 export const metadata: Metadata = { title: "Serviços" };
 
 export default async function ServicosPage({ searchParams }: PageProps<"/servicos">) {
   await connection(); // "este mês" depende de hoje
-  const me = await requireTenant();
+  const me = await requireTenantFor("/servicos");
   const { tenantId } = me;
   const { novo } = await searchParams;
   const { range } = monthRange(todayStr().slice(0, 7));

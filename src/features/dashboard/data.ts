@@ -32,8 +32,10 @@ const SLOTS_SHOWN = 8;
  * Tudo o que o Painel do desktop/tablet mostra além do dia: números da semana e do mês, próxima cliente,
  * pendências, retornos para chamar, vagas de hoje e amanhã, o ano (mini mês) e a semana do dia escolhido.
  * `cache`: as caixas da tela chamam em separado e o banco é consultado uma vez por pedido.
+ * `professionalId` (login de profissional, D5): só a agenda dela (atendimentos, bloqueios, expediente, próxima
+ * cliente, semana e ano) e nada de dinheiro do salão (`week`/`month` null, sem "Já gastou"). Sem ele: o salão todo.
  */
-export const loadDashboard = cache(async (tenantId: string, date: string) => {
+export const loadDashboard = cache(async (tenantId: string, date: string, professionalId?: string) => {
   const now = new Date();
   const today = todayStr(now);
   const month = today.slice(0, 7);
@@ -46,18 +48,18 @@ export const loadDashboard = cache(async (tenantId: string, date: string) => {
     const span = (from: string, to: string): [Date, Date] => [dayRange(from)[0], dayRange(to)[1]];
     const [weekRows, monthRows, prevRows, viewRows, nearRows, nearBlocks, expenses, hours, services, pend, due, year] =
       await Promise.all([
-        listDay(tx, span(thisWeek[0], thisWeek[6])),
-        listDay(tx, span(`${month}-01`, today)),
-        listDay(tx, span(`${prevMonth}-01`, sameDayPrevMonth(today))),
-        listDay(tx, span(viewWeek[0], viewWeek[6])),
-        listDay(tx, span(today, addDays(today, 1))),
-        listBlocks(tx, span(today, addDays(today, 1))),
-        listExpenses(tx, `${month}-01`, addDays(today, 1)),
-        getHours(tx),
+        listDay(tx, span(thisWeek[0], thisWeek[6]), professionalId),
+        listDay(tx, span(`${month}-01`, today), professionalId),
+        listDay(tx, span(`${prevMonth}-01`, sameDayPrevMonth(today)), professionalId),
+        listDay(tx, span(viewWeek[0], viewWeek[6]), professionalId),
+        listDay(tx, span(today, addDays(today, 1)), professionalId),
+        listBlocks(tx, span(today, addDays(today, 1)), professionalId),
+        professionalId ? [] : listExpenses(tx, `${month}-01`, addDays(today, 1)),
+        getHours(tx, professionalId),
         listBookable(tx),
         listPendencias(tx, now, google),
         listDueReturns(tx, addDays(today, -30), addDays(today, 7), now),
-        loadYearDays(tx, date.slice(0, 4)),
+        loadYearDays(tx, date.slice(0, 4), professionalId),
       ]);
 
     // Próxima cliente do dia escolhido (outro dia: a primeira dele)
@@ -85,7 +87,8 @@ export const loadDashboard = cache(async (tenantId: string, date: string) => {
         current: picked.current,
         after: picked.after ? { name: picked.after.clientName, startsAt: picked.after.startsAt } : null,
         visits: summary.visits,
-        spentCents: summary.spentCents,
+        // Quanto a cliente já gastou no salão é dinheiro do salão: a profissional não vê
+        spentCents: professionalId ? null : summary.spentCents,
         noShows: summary.noShows,
         lastVisit: summary.history.find((h) => todayStr(h.startsAt) < date) ?? null,
         clientNotes: extra?.notes ?? null,
@@ -116,8 +119,10 @@ export const loadDashboard = cache(async (tenantId: string, date: string) => {
 
     return {
       today,
-      week: sum(weekRows),
-      month: { ...monthSum, label: month, balance: monthSum.received - spent, delta: deltaPct(monthSum.received, prevSum.received) },
+      week: professionalId ? null : sum(weekRows),
+      month: professionalId
+        ? null
+        : { ...monthSum, label: month, balance: monthSum.received - spent, delta: deltaPct(monthSum.received, prevSum.received) },
       confirm: confirmations(todayRows),
       next,
       pend: {

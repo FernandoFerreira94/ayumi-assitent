@@ -17,14 +17,14 @@ import { freeSlots, weekdayOf } from "@/features/hours/slots";
 import { NewServiceSheet } from "@/features/services/NewServiceSheet";
 import { listBookable, listServices } from "@/features/services/core";
 import { addDays, dayRange, formatDayTitle, todayStr } from "@/lib/dates";
-import { requireTenant } from "@/lib/tenant";
+import { requireTenantFor } from "@/lib/tenant";
 
 export const metadata: Metadata = { title: "Vagas" };
 
 export default async function VagasPage({ searchParams }: PageProps<"/vagas">) {
   await connection(); // depende do relógio
   const { s } = await searchParams;
-  const { tenantId } = await requireTenant();
+  const { tenantId } = await requireTenantFor("/vagas");
   const today = todayStr();
   const now = new Date();
 

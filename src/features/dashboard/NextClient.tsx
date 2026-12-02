@@ -124,12 +124,14 @@ export function NextClient({ next, isToday }: { next: Dashboard["next"]; isToday
           <dt>Visitas concluídas</dt>
           <dd className="text-sm font-bold text-fg">{next.visits}</dd>
         </div>
-        <div>
-          <dt>Já gastou</dt>
-          <dd className="text-sm font-bold text-fg" data-money>
-            {masked ? "R$ •••••" : formatBRL(next.spentCents)}
-          </dd>
-        </div>
+        {next.spentCents === null ? null : (
+          <div>
+            <dt>Já gastou</dt>
+            <dd className="text-sm font-bold text-fg" data-money>
+              {masked ? "R$ •••••" : formatBRL(next.spentCents)}
+            </dd>
+          </div>
+        )}
       </dl>
 
       {notes ? (

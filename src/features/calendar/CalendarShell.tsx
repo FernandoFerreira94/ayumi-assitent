@@ -37,9 +37,12 @@ export function CalendarShell({
   year,
   days,
   closedWeekdays,
+  yearView = true,
   children,
 }: {
   today: string;
+  /** false (login de profissional): sem a visão de ano; o mês não mostra o "voltar para o ano". */
+  yearView?: boolean;
   /** Ano que já veio do servidor junto com a página (o de hoje). */
   year: string;
   days: YearDays;
@@ -266,7 +269,11 @@ export function CalendarShell({
     content = (
       <>
         <CalendarBar
-          back={{ label: m.slice(0, 4), aria: `Voltar para o ano de ${m.slice(0, 4)}`, onClick: () => toYear(m) }}
+          back={
+            yearView
+              ? { label: m.slice(0, 4), aria: `Voltar para o ano de ${m.slice(0, 4)}`, onClick: () => toYear(m) }
+              : undefined
+          }
           onPrev={() => pager.current?.go(-1)}
           onNext={() => pager.current?.go(1)}
           prevLabel="Mês anterior"
