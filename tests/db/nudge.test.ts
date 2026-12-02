@@ -53,7 +53,7 @@ d("reforço único de confirmação (Postgres real)", () => {
     expect((await admin`select status from appointments where id = ${a}`)[0].status).toBe("pending_confirmation");
   });
 
-  it("quem já confirmou recebe só o lembrete, sem as opções 1/2/3", async () => {
+  it("quem já confirmou recebe só o lembrete, sem a pergunta de confirmação", async () => {
     sent.length = 0;
     await admin`truncate appointments cascade`;
     await add("2026-11-10T16:30:00Z", "2026-11-09T18:00:00Z", "confirmed");

@@ -180,7 +180,7 @@ d("aviso de remarcação no WhatsApp (Postgres real)", () => {
     });
   });
 
-  it("horário novo já na janela do 1º aviso: vai com 1/2/3 e conta como o 1º aviso", async () => {
+  it("horário novo já na janela do 1º aviso: vai com a pergunta de confirmação e conta como o 1º aviso", async () => {
     const soon = new Date(Date.now() + 5 * 3600_000);
     soon.setUTCMinutes(0, 0, 0);
     const id = await insert(new Date(soon.getTime() + 24 * 3600_000).toISOString());
@@ -191,5 +191,20 @@ d("aviso de remarcação no WhatsApp (Postgres real)", () => {
     expect(sent[0].text).toContain("Pode me confirmar?");
     expect(sent[0].text).not.toContain("1 - Confirmado");
     expect((await row(id)).reminder_sent_at).not.toBeNull();
+  });
+  it("na janela do 1º aviso, texto da dona que já pergunta não ganha a pergunta repetida", async () => {
+    await admin`update tenants set reschedule_template = ${"Seu horário mudou para {hora}. Pode me confirmar?"} where id = ${T}`;
+    try {
+      const soon = new Date(Date.now() + 5 * 3600_000);
+      soon.setUTCMinutes(0, 0, 0);
+      const id = await insert(new Date(soon.getTime() + 30 * 3600_000).toISOString());
+      const local = new Date(soon.getTime() - 1 * 3600_000).toISOString();
+      expect((await edit(id, local.slice(0, 10), local.slice(11, 16))).ok).toBe(true);
+      expect(await flush(id)).toBe("sent");
+      expect(sent[0].text.match(/Pode me confirmar\?/g)).toHaveLength(1);
+      expect(sent[0].text.endsWith("Pode me confirmar?")).toBe(true);
+    } finally {
+      await admin`update tenants set reschedule_template = null where id = ${T}`;
+    }
   });
 });
