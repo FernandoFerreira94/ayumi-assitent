@@ -180,6 +180,375 @@
   --m-x: #c9c8d2;
 }
 
+/* Mascotes de 02/12: pessoas (masculino e feminino) e bichos novos, cores da prancha "Mascotes masculinos" */
+[data-mascot="topete"] {
+  --bg: #f8f9fd;
+  --page: #edf0f9;
+  --fg: #171b32;
+  --line: #e2e6f5;
+  --primary: #1e40af;
+  --primary-text: #1e40af;
+  --on-primary: #ffffff;
+  --soft: #e3ecff;
+  --accent: #38bdf8;
+  --m-rim-0: #1e40af;
+  --m-rim-1: #93c5fd;
+  --m-rim-2: #38bdf8;
+  --m-rim-3: #172554;
+  --m-rim-4: #60a5fa;
+  --m-body-0: #fafcff;
+  --m-body-1: #d9e6ff;
+  --m-eye: #0f1e4a;
+  --m-paw: #93c5fd;
+  --m-cheek: #8db8f2;
+  --m-x: #16245a;
+}
+
+[data-mascot="barba"] {
+  --bg: #fafbf8;
+  --page: #f1f3ed;
+  --fg: #1e211c;
+  --line: #e8ece2;
+  --primary: #4d6b1f;
+  --primary-text: #4d6b1f;
+  --on-primary: #ffffff;
+  --soft: #eaf2da;
+  --accent: #e0a64e;
+  --m-rim-0: #4d6b1f;
+  --m-rim-1: #b5cf7a;
+  --m-rim-2: #e0a64e;
+  --m-rim-3: #33480f;
+  --m-rim-4: #86a845;
+  --m-body-0: #fcfdf7;
+  --m-body-1: #e2eccb;
+  --m-eye: #23300c;
+  --m-paw: #b5cf7a;
+  --m-cheek: #e8b070;
+  --m-x: #6b4423;
+}
+
+[data-mascot="bone"] {
+  --bg: #fdf8f8;
+  --page: #f9eded;
+  --fg: #2e161b;
+  --line: #f5e2e1;
+  --primary: #b42318;
+  --primary-text: #b42318;
+  --on-primary: #ffffff;
+  --soft: #ffe6e1;
+  --accent: #f2b53c;
+  --m-rim-0: #c0392b;
+  --m-rim-1: #ff9a8b;
+  --m-rim-2: #f2b53c;
+  --m-rim-3: #8e1f15;
+  --m-rim-4: #f25c4a;
+  --m-body-0: #fffbfa;
+  --m-body-1: #ffdcd6;
+  --m-eye: #3a1410;
+  --m-paw: #ff9a8b;
+  --m-cheek: #ff8a7a;
+  --m-x: #7a1a12;
+}
+
+[data-mascot="coque"] {
+  --bg: #fcf9f8;
+  --page: #f8f0ed;
+  --fg: #2b1b1c;
+  --line: #f3e7e2;
+  --primary: #a3441f;
+  --primary-text: #a3441f;
+  --on-primary: #ffffff;
+  --soft: #fce9df;
+  --accent: #f2c14e;
+  --m-rim-0: #b4532a;
+  --m-rim-1: #f2a27a;
+  --m-rim-2: #f2c14e;
+  --m-rim-3: #7c2d12;
+  --m-rim-4: #e07a4a;
+  --m-body-0: #fffbf8;
+  --m-body-1: #fbdccb;
+  --m-eye: #3a1a0c;
+  --m-paw: #f2a27a;
+  --m-cheek: #f29a72;
+  --m-x: #4a2a18;
+}
+
+[data-mascot="fone"] {
+  --bg: #f8fbfc;
+  --page: #ecf4f6;
+  --fg: #15222d;
+  --line: #e0edf1;
+  --primary: #0e7490;
+  --primary-text: #0e7490;
+  --on-primary: #ffffff;
+  --soft: #dff3f8;
+  --accent: #a3e635;
+  --m-rim-0: #0e7490;
+  --m-rim-1: #7dd3e8;
+  --m-rim-2: #a3e635;
+  --m-rim-3: #164e63;
+  --m-rim-4: #22a6c4;
+  --m-body-0: #f8fdff;
+  --m-body-1: #d3eef5;
+  --m-eye: #0c2f3b;
+  --m-paw: #7dd3e8;
+  --m-cheek: #8fd0e0;
+  --m-x: #1f2937;
+}
+
+[data-mascot="oculos"] {
+  --bg: #f9f9fa;
+  --page: #eff0f1;
+  --fg: #1b1b24;
+  --line: #e5e6e8;
+  --primary: #374151;
+  --primary-text: #374151;
+  --on-primary: #ffffff;
+  --soft: #eceef2;
+  --accent: #f2b53c;
+  --m-rim-0: #374151;
+  --m-rim-1: #b8c0cc;
+  --m-rim-2: #f2b53c;
+  --m-rim-3: #1f2937;
+  --m-rim-4: #6b7280;
+  --m-body-0: #fcfcfd;
+  --m-body-1: #e2e5ea;
+  --m-eye: #1f2937;
+  --m-paw: #b8c0cc;
+  --m-cheek: #e8b070;
+  --m-x: #1f2937;
+}
+
+[data-mascot="cachos"] {
+  --bg: #fdf9f9;
+  --page: #f9efef;
+  --fg: #2e1a20;
+  --line: #f6e5e5;
+  --primary: #b83a36;
+  --primary-text: #b83a36;
+  --on-primary: #ffffff;
+  --soft: #fde7e4;
+  --accent: #f2c14e;
+  --m-rim-0: #d9534f;
+  --m-rim-1: #f7a399;
+  --m-rim-2: #f2c14e;
+  --m-rim-3: #9e2a2b;
+  --m-rim-4: #ee7a6a;
+  --m-body-0: #fffaf9;
+  --m-body-1: #fbdad5;
+  --m-eye: #3a1512;
+  --m-paw: #f7a399;
+  --m-cheek: #f58c7e;
+  --m-x: #3b2418;
+}
+
+[data-mascot="franja"] {
+  --bg: #fbf9fc;
+  --page: #f5eff6;
+  --fg: #261a2d;
+  --line: #eee5f0;
+  --primary: #7e3a8c;
+  --primary-text: #7e3a8c;
+  --on-primary: #ffffff;
+  --soft: #f4e6f7;
+  --accent: #f2b53c;
+  --m-rim-0: #7e3a8c;
+  --m-rim-1: #d7a9e0;
+  --m-rim-2: #f2b53c;
+  --m-rim-3: #4e1f58;
+  --m-rim-4: #a85bb8;
+  --m-body-0: #fefaff;
+  --m-body-1: #eedcf2;
+  --m-eye: #2c1033;
+  --m-paw: #d7a9e0;
+  --m-cheek: #e99ac0;
+  --m-x: #1f1724;
+}
+
+[data-mascot="rabo"] {
+  --bg: #f8fbfb;
+  --page: #ebf5f4;
+  --fg: #142429;
+  --line: #dfeeed;
+  --primary: #0b7f72;
+  --primary-text: #0b7f72;
+  --on-primary: #ffffff;
+  --soft: #ddf5f1;
+  --accent: #f7b267;
+  --m-rim-0: #0e9f8e;
+  --m-rim-1: #8fe3d6;
+  --m-rim-2: #f7b267;
+  --m-rim-3: #0b6b60;
+  --m-rim-4: #3cc2b0;
+  --m-body-0: #f8fffd;
+  --m-body-1: #d2f1ec;
+  --m-eye: #0b2e2a;
+  --m-paw: #8fe3d6;
+  --m-cheek: #f7a98a;
+  --m-x: #a0622d;
+}
+
+[data-mascot="trancas"] {
+  --bg: #fcfaf8;
+  --page: #f7f1ed;
+  --fg: #2a1d1c;
+  --line: #f2e8e2;
+  --primary: #9a4e1f;
+  --primary-text: #9a4e1f;
+  --on-primary: #ffffff;
+  --soft: #f9eadd;
+  --accent: #f2d16b;
+  --m-rim-0: #b45f2a;
+  --m-rim-1: #f0b98a;
+  --m-rim-2: #f2d16b;
+  --m-rim-3: #7a3a14;
+  --m-rim-4: #d9824a;
+  --m-body-0: #fffbf7;
+  --m-body-1: #f6dfcb;
+  --m-eye: #2e1607;
+  --m-paw: #f0b98a;
+  --m-cheek: #e99a6e;
+  --m-x: #2a1a12;
+}
+
+[data-mascot="gatinho"] {
+  --bg: #f9fafe;
+  --page: #eff1fb;
+  --fg: #1b1e37;
+  --line: #e5e9f9;
+  --primary: #3554d1;
+  --primary-text: #3554d1;
+  --on-primary: #ffffff;
+  --soft: #e4e9fc;
+  --accent: #ff8fb1;
+  --m-rim-0: #3554d1;
+  --m-rim-1: #a9b8f5;
+  --m-rim-2: #ff8fb1;
+  --m-rim-3: #1f348f;
+  --m-rim-4: #6a82e6;
+  --m-body-0: #fafbff;
+  --m-body-1: #dce3fb;
+  --m-eye: #14204f;
+  --m-paw: #a9b8f5;
+  --m-cheek: #ff9db8;
+  --m-x: #4a2b1a;
+}
+
+[data-mascot="lenco"] {
+  --bg: #fcfbf8;
+  --page: #f6f3ec;
+  --fg: #28211a;
+  --line: #f0ecdf;
+  --primary: #8c6a0c;
+  --primary-text: #8c6a0c;
+  --on-primary: #ffffff;
+  --soft: #fbf2d8;
+  --accent: #7e3a8c;
+  --m-rim-0: #d4a017;
+  --m-rim-1: #f5db86;
+  --m-rim-2: #7e3a8c;
+  --m-rim-3: #8c6a0c;
+  --m-rim-4: #e8bf3e;
+  --m-body-0: #fffdf6;
+  --m-body-1: #f7ebc4;
+  --m-eye: #2a1f05;
+  --m-paw: #f5db86;
+  --m-cheek: #e8a56a;
+  --m-x: #2a1f05;
+}
+
+[data-mascot="dino"] {
+  --bg: #f8fbf9;
+  --page: #ecf5ef;
+  --fg: #162421;
+  --line: #e1eee6;
+  --primary: #15803d;
+  --primary-text: #15803d;
+  --on-primary: #ffffff;
+  --soft: #e2f5e8;
+  --accent: #facc15;
+  --m-rim-0: #15803d;
+  --m-rim-1: #86efac;
+  --m-rim-2: #facc15;
+  --m-rim-3: #14532d;
+  --m-rim-4: #4ade80;
+  --m-body-0: #fbfffc;
+  --m-body-1: #d5f2de;
+  --m-eye: #0f2e1a;
+  --m-paw: #86efac;
+  --m-cheek: #f4b860;
+  --m-x: #15803d;
+}
+
+[data-mascot="tubarao"] {
+  --bg: #f7fafc;
+  --page: #ebf3f7;
+  --fg: #132130;
+  --line: #deecf3;
+  --primary: #0369a1;
+  --primary-text: #0369a1;
+  --on-primary: #ffffff;
+  --soft: #ddf0fa;
+  --accent: #5eead4;
+  --m-rim-0: #0369a1;
+  --m-rim-1: #7dd3fc;
+  --m-rim-2: #5eead4;
+  --m-rim-3: #0c4a6e;
+  --m-rim-4: #38bdf8;
+  --m-body-0: #f7fcff;
+  --m-body-1: #d2ecf8;
+  --m-eye: #0c2a3e;
+  --m-paw: #7dd3fc;
+  --m-cheek: #9ad3ee;
+  --m-x: #0c4a6e;
+}
+
+[data-mascot="polvo"] {
+  --bg: #fcf8f9;
+  --page: #f7ecef;
+  --fg: #2b1420;
+  --line: #f3e0e5;
+  --primary: #9f1239;
+  --primary-text: #9f1239;
+  --on-primary: #ffffff;
+  --soft: #fce7eb;
+  --accent: #fdba74;
+  --m-rim-0: #9f1239;
+  --m-rim-1: #fda4af;
+  --m-rim-2: #fdba74;
+  --m-rim-3: #6b0f2a;
+  --m-rim-4: #e11d48;
+  --m-body-0: #fff9fa;
+  --m-body-1: #fbd9df;
+  --m-eye: #3b0a17;
+  --m-paw: #fda4af;
+  --m-cheek: #fb7185;
+  --m-x: #9f1239;
+}
+
+[data-mascot="gorila"] {
+  --bg: #f9f9f9;
+  --page: #f0f0f0;
+  --fg: #1c1a22;
+  --line: #e6e6e7;
+  --primary: #3f3f46;
+  --primary-text: #3f3f46;
+  --on-primary: #ffffff;
+  --soft: #ececee;
+  --accent: #f59e0b;
+  --m-rim-0: #3f3f46;
+  --m-rim-1: #a1a1aa;
+  --m-rim-2: #f59e0b;
+  --m-rim-3: #18181b;
+  --m-rim-4: #71717a;
+  --m-body-0: #fafafa;
+  --m-body-1: #e4e4e7;
+  --m-eye: #18181b;
+  --m-paw: #a1a1aa;
+  --m-cheek: #d6a77a;
+  --m-x: #3f3f46;
+}
+
 /* Abertura (Splash.tsx): só o mascote escolhido aparece */
 .splash-kind {
   display: none;
@@ -191,6 +560,22 @@
 [data-mascot="lulu"] .splash-kind[data-k="lulu"],
 [data-mascot="pingo"] .splash-kind[data-k="pingo"],
 [data-mascot="mel"] .splash-kind[data-k="mel"],
-[data-mascot="bambu"] .splash-kind[data-k="bambu"] {
+[data-mascot="bambu"] .splash-kind[data-k="bambu"],
+[data-mascot="topete"] .splash-kind[data-k="topete"],
+[data-mascot="barba"] .splash-kind[data-k="barba"],
+[data-mascot="bone"] .splash-kind[data-k="bone"],
+[data-mascot="coque"] .splash-kind[data-k="coque"],
+[data-mascot="fone"] .splash-kind[data-k="fone"],
+[data-mascot="oculos"] .splash-kind[data-k="oculos"],
+[data-mascot="cachos"] .splash-kind[data-k="cachos"],
+[data-mascot="franja"] .splash-kind[data-k="franja"],
+[data-mascot="rabo"] .splash-kind[data-k="rabo"],
+[data-mascot="trancas"] .splash-kind[data-k="trancas"],
+[data-mascot="gatinho"] .splash-kind[data-k="gatinho"],
+[data-mascot="lenco"] .splash-kind[data-k="lenco"],
+[data-mascot="dino"] .splash-kind[data-k="dino"],
+[data-mascot="tubarao"] .splash-kind[data-k="tubarao"],
+[data-mascot="polvo"] .splash-kind[data-k="polvo"],
+[data-mascot="gorila"] .splash-kind[data-k="gorila"] {
   display: block;
 }
