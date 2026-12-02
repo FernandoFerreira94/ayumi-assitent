@@ -2,7 +2,7 @@ import type { Metadata } from "next";
 import { SHARE_DESCRIPTION, shareMeta } from "@/lib/share-meta";
 import { Suspense } from "react";
 import { MascotSync } from "@/components/brand/MascotSync";
-import { PRIVACY_URL, TERMS_URL } from "@/lib/legal";
+import { PRIVACY_URL, SITE_URL, TERMS_URL } from "@/lib/legal";
 import { LaunchNotice } from "@/features/launch/LaunchNotice";
 import { LoginForm } from "./LoginForm";
 
@@ -30,6 +30,9 @@ export default function LoginPage() {
             Ao entrar, você concorda com os Termos de uso e a Política de Privacidade.
           </p>
           <nav className="flex justify-center gap-5 pt-2 text-xs font-semibold text-muted">
+            <a href={SITE_URL} className="min-h-11 content-center">
+              Voltar ao site
+            </a>
             <a href={PRIVACY_URL} className="min-h-11 content-center">
               Privacidade
             </a>

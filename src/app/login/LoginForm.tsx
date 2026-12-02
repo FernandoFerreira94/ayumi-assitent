@@ -6,12 +6,13 @@ import { Mascot, type MascotMood } from "@/components/brand/Mascot";
 import { Wordmark } from "@/components/brand/Wordmark";
 import { SubmitButton } from "@/components/feedback/SubmitButton";
 import { notify } from "@/components/feedback/toast";
+import { readRememberedEmail, saveRememberedEmail } from "@/features/auth/remember-email";
 import { offerToSavePassword } from "@/features/auth/save-password";
 import { InstallGuide } from "@/features/install/InstallGuide";
 import { isNativeShell } from "@/features/install/platform";
 import { authClient } from "@/lib/auth-client";
 import { ERROR_MESSAGES } from "@/lib/errors";
-import { PRIVACY_URL, TERMS_URL } from "@/lib/legal";
+import { PRIVACY_URL, SITE_URL, TERMS_URL } from "@/lib/legal";
 import { PASSWORD_MAX, PASSWORD_MIN, missingPasswordRules } from "@/lib/password";
 import { Icon, type IconName } from "@/components/ui/Icon";
 import { LoginPanelBubbles } from "./LoginPanelBubbles";
@@ -112,6 +113,9 @@ export function LoginForm({ children }: { children?: React.ReactNode }) {
   const [view, setView] = useState<View>(params.get("esqueci") ? "forgot" : params.get("criar") ? "signup" : "start");
   // E-mail digitado numa tela já vem preenchido na outra (entrar ↔ esqueci a senha)
   const [email, setEmail] = useState("");
+  // "Lembrar meu e-mail": o e-mail salvo neste aparelho já vem preenchido (e a caixa marcada)
+  const [remember, setRemember] = useState(true);
+  const [rememberedEmail, setRememberedEmail] = useState("");
   const [pendingGoogle, setPendingGoogle] = useState(false);
   const [pendingEmail, setPendingEmail] = useState(false);
   const [error, setError] = useState<string | null>(authErrorText(params.get("error")));
@@ -155,6 +159,14 @@ export function LoginForm({ children }: { children?: React.ReactNode }) {
   }, [worriedAt]);
 
   const busy = pendingGoogle || pendingEmail;
+
+  /** "Continuar com e-mail": traz o e-mail lembrado neste aparelho (lido no toque, não no carregamento, para não divergir do servidor). */
+  function openEmail() {
+    const saved = readRememberedEmail();
+    setRememberedEmail(saved);
+    if (saved) setEmail((current) => current || saved);
+    go("email");
+  }
 
   function go(next: View) {
     setView(next);
@@ -205,6 +217,7 @@ export function LoginForm({ children }: { children?: React.ReactNode }) {
     const fd = new FormData(e.currentTarget);
     const email = String(fd.get("email") ?? "").trim();
     setEmail(email);
+    const remember = fd.get("remember") === "on";
     const password = String(fd.get("password") ?? "");
     if (!/^\S+@\S+\.\S+$/.test(email)) return fail("Digite um e-mail válido, como voce@salao.com.br.");
     if (!password) return fail("Digite sua senha.");
@@ -227,8 +240,10 @@ export function LoginForm({ children }: { children?: React.ReactNode }) {
       }
       if (res.data && "twoFactorRedirect" in res.data && res.data.twoFactorRedirect) {
         pendingCredential.current = { email, password };
+        saveRememberedEmail(email, remember);
         return go("code");
       }
+      saveRememberedEmail(email, remember);
       setSuccess(true);
       notify.success("Pronto! Entrando");
       // Login validado: PC e Android oferecem "Salvar senha?" (Safari/iPhone salvam pela navegação abaixo)
@@ -451,6 +466,25 @@ export function LoginForm({ children }: { children?: React.ReactNode }) {
 
       <div className="mx-auto flex min-h-dvh w-full max-w-md flex-col justify-center px-6 pb-[max(env(safe-area-inset-bottom),24px)] pt-[max(env(safe-area-inset-top),24px)] lg:min-h-0">
         <div className="grid gap-5">
+          {view === "start" && (
+            <a
+              href={SITE_URL}
+              className="flex min-h-11 items-center gap-1 self-start justify-self-start text-sm font-bold text-muted"
+            >
+              <svg
+                viewBox="0 0 24 24"
+                className="size-[18px]"
+                fill="none"
+                stroke="currentColor"
+                strokeWidth="2.2"
+                strokeLinecap="round"
+                aria-hidden="true"
+              >
+                <path d="m15 18-6-6 6-6" />
+              </svg>
+              Voltar ao site
+            </a>
+          )}
           <div className="grid justify-items-center gap-0.5 text-center">
             <div className="relative lg:hidden">
               <button
@@ -504,7 +538,7 @@ export function LoginForm({ children }: { children?: React.ReactNode }) {
               </SubmitButton>
               <button
                 type="button"
-                onClick={() => go("email")}
+                onClick={openEmail}
                 disabled={busy}
                 className="flex min-h-13 items-center justify-center gap-2.5 rounded-2xl bg-soft px-5 font-bold text-primary-text"
               >
@@ -776,7 +810,7 @@ export function LoginForm({ children }: { children?: React.ReactNode }) {
                   inputMode="email"
                   placeholder="voce@salao.com.br"
                   defaultValue={email}
-                  autoFocus
+                  autoFocus={!rememberedEmail}
                   className={input}
                   {...textField}
                 />
@@ -789,15 +823,28 @@ export function LoginForm({ children }: { children?: React.ReactNode }) {
                 show={showPass}
                 onToggle={() => setShowPass((v) => !v)}
                 onFocusChange={(f) => setFocus(f ? "password" : null)}
+                autoFocus={!!rememberedEmail}
               />
-              <button
-                type="button"
-                onClick={() => go("forgot")}
-                disabled={busy}
-                className="-mt-1 flex min-h-11 items-center self-end justify-self-end px-1.5 text-sm font-bold text-primary-text"
-              >
-                Esqueci minha senha
-              </button>
+              <div className="-mt-1 flex items-center justify-between gap-2">
+                <label className="flex min-h-11 cursor-pointer items-center gap-2.5 pl-1.5 text-sm font-bold text-muted">
+                  <input
+                    type="checkbox"
+                    name="remember"
+                    checked={remember}
+                    onChange={(e) => setRemember(e.target.checked)}
+                    className="size-5 accent-[var(--primary)]"
+                  />
+                  Lembrar meu e-mail
+                </label>
+                <button
+                  type="button"
+                  onClick={() => go("forgot")}
+                  disabled={busy}
+                  className="flex min-h-11 items-center px-1.5 text-sm font-bold text-primary-text"
+                >
+                  Esqueci minha senha
+                </button>
+              </div>
               <SubmitButton pending={pendingEmail} disabled={busy} pendingLabel="Entrando…">
                 Entrar
               </SubmitButton>
