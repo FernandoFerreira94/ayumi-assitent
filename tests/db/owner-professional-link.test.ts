@@ -13,7 +13,7 @@ d("migration 0077: dona ligada à profissional padrão (Postgres real)", () => {
   const nome = "assist_mig0077_test";
   let admin: ReturnType<typeof postgres>;
   let db: ReturnType<typeof postgres>;
-  const T = { a: "", b: "", c: "", pA: "", pA2: "", pC: "" };
+  const T = { a: "", b: "", c: "", d: "", pA: "", pA2: "", pC: "", pD: "" };
 
   beforeAll(async () => {
     const u = new URL(url!);
@@ -27,10 +27,14 @@ d("migration 0077: dona ligada à profissional padrão (Postgres real)", () => {
 
     for (const id of ["dona-a", "dona-b", "dona-c", "bia-c"])
       await db`insert into "user" (id, name, email) values (${id}, ${id}, ${id + "@x.com"})`;
+    // D: duas donas sem vínculo; a "z" se cadastrou antes (id maior de propósito: vale a data, não o id)
+    await db`insert into "user" (id, name, email, "createdAt") values ('dona-d-z', 'z', 'z@x.com', '2024-01-01')`;
+    await db`insert into "user" (id, name, email, "createdAt") values ('dona-d-a', 'a', 'a@x.com', '2025-01-01')`;
     const tenant = async (n: string) => (await db`insert into tenants (name) values (${n}) returning id`)[0]!.id as string;
     T.a = await tenant("A");
     T.b = await tenant("B");
     T.c = await tenant("C");
+    T.d = await tenant("D");
     // A: dona sem vínculo, profissional desativada na posição 0 e a ativa depois
     T.pA = (await db`insert into professionals (tenant_id, display_name, position, active) values (${T.a}, 'Velha', 0, false) returning id`)[0]!.id;
     T.pA2 = (await db`insert into professionals (tenant_id, display_name, position) values (${T.a}, 'Ana', 1) returning id`)[0]!.id;
@@ -42,6 +46,10 @@ d("migration 0077: dona ligada à profissional padrão (Postgres real)", () => {
     T.pC = (await db`insert into professionals (tenant_id, display_name) values (${T.c}, 'Bia') returning id`)[0]!.id;
     await db`insert into memberships (user_id, tenant_id, role) values ('dona-c', ${T.c}, 'owner')`;
     await db`insert into memberships (user_id, tenant_id, role, professional_id) values ('bia-c', ${T.c}, 'professional', ${T.pC})`;
+
+    T.pD = (await db`insert into professionals (tenant_id, display_name) values (${T.d}, 'Dani') returning id`)[0]!.id;
+    await db`insert into memberships (user_id, tenant_id, role) values ('dona-d-a', ${T.d}, 'owner')`;
+    await db`insert into memberships (user_id, tenant_id, role) values ('dona-d-z', ${T.d}, 'owner')`;
 
     const sql = readFileSync(new URL(NOVA, MIGRATIONS), "utf8");
     await db.unsafe(sql);
@@ -71,7 +79,12 @@ d("migration 0077: dona ligada à profissional padrão (Postgres real)", () => {
   it("não toma a profissional que já é de outro login e não apaga nada", async () => {
     expect(await link("dona-c")).toBeNull();
     expect(await link("bia-c")).toBe(T.pC);
-    expect(await db`select 1 from memberships`).toHaveLength(4);
+    expect(await db`select 1 from memberships`).toHaveLength(6);
     expect(await db`select 1 from professionals where tenant_id = ${T.a}`).toHaveLength(2);
+  });
+
+  it("duas donas sem vínculo: só a mais antiga fica com a profissional (sempre a mesma)", async () => {
+    expect(await link("dona-d-z")).toBe(T.pD);
+    expect(await link("dona-d-a")).toBeNull();
   });
 });
