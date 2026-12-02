@@ -81,11 +81,17 @@ export function MessagesCenter({
   settings: initial,
   salonName,
   address,
+  compact = false,
 }: {
   settings: MessageSettings;
   salonName: string;
   /** Endereço do estúdio (Meu perfil); vazio = {endereco}/{mapa} somem da mensagem */
   address: string;
+  /**
+   * Primeiro acesso: só a prévia de como a cliente recebe e os grupos (mesmas linhas, switches e editor).
+   * Resumo, preferências e rodapé ficam em Ajustes > Mensagens.
+   */
+  compact?: boolean;
 }) {
   const router = useRouter();
   const [s, setS] = useState(initial);
@@ -115,21 +121,39 @@ export function MessagesCenter({
     });
   }
 
+  const bookingPreview = isOn("booking", s)
+    ? previewFor("booking", templateOf("booking", s) ?? fallbackOf("booking"), salon, false)
+    : null;
+
   return (
     <div className="grid min-w-0 gap-3">
-      <div className="glass flex items-center gap-3 rounded-[1.75rem] px-4 py-3">
-        <Ring on={summary.on} total={summary.total} />
-        <div className="min-w-0 flex-1">
-          <p className="font-bold" aria-live="polite">
-            {summary.on} de {summary.total} mensagens ativas
-          </p>
-          <p className="text-sm font-semibold text-muted">{offLine(summary.off)}</p>
+      {compact ? (
+        bookingPreview ? (
+          <div className="grid gap-1.5 rounded-[1.75rem] bg-chat-bg p-3 text-left">
+            <p className="flex items-center gap-2 text-xs font-bold text-muted">
+              <IconTile name="chat" tint="green" />
+              Assim a cliente recebe ao agendar
+            </p>
+            <p className="ml-auto min-w-0 max-w-[94%] whitespace-pre-wrap break-words rounded-2xl rounded-br-sm bg-chat-out px-3.5 py-2.5 text-sm font-semibold leading-5">
+              {bookingPreview}
+            </p>
+          </div>
+        ) : null
+      ) : (
+        <div className="glass flex items-center gap-3 rounded-[1.75rem] px-4 py-3">
+          <Ring on={summary.on} total={summary.total} />
+          <div className="min-w-0 flex-1">
+            <p className="font-bold" aria-live="polite">
+              {summary.on} de {summary.total} mensagens ativas
+            </p>
+            <p className="text-sm font-semibold text-muted">{offLine(summary.off)}</p>
+          </div>
         </div>
-      </div>
+      )}
 
-      <Prefs settings={s} onSaved={(p) => setS({ ...s, ...p })} />
+      {compact ? null : <Prefs settings={s} onSaved={(p) => setS({ ...s, ...p })} />}
 
-      <div className="grid min-w-0 items-start gap-3 lg:grid-cols-2">
+      <div className={`grid min-w-0 items-start gap-3 ${compact ? "text-left" : "lg:grid-cols-2"}`}>
         {MESSAGE_GROUPS.map((g) => {
           const on = g.keys.filter((k) => isOn(k, s)).length;
           return (
@@ -162,14 +186,16 @@ export function MessagesCenter({
         })}
       </div>
 
-      <div className="flex flex-wrap items-center justify-between gap-2 px-1">
-        <p className="flex min-w-0 items-center gap-1.5 text-sm font-semibold text-muted">
-          <Icon name="lock" size={16} />
-          Sempre enviadas: aviso para parar (SAIR) e código Pix.
-        </p>
-        <MessagesHowItWorks />
-      </div>
-      {!address ? (
+      {compact ? null : (
+        <div className="flex flex-wrap items-center justify-between gap-2 px-1">
+          <p className="flex min-w-0 items-center gap-1.5 text-sm font-semibold text-muted">
+            <Icon name="lock" size={16} />
+            Sempre enviadas: aviso para parar (SAIR) e código Pix.
+          </p>
+          <MessagesHowItWorks />
+        </div>
+      )}
+      {!address && !compact ? (
         <p className="px-1 text-sm font-semibold text-muted">
           Para usar {"{endereco}"} e {"{mapa}"}, cadastre o{" "}
           <Link href="/perfil#endereco" className="font-bold text-primary-text underline">

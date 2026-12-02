@@ -43,6 +43,46 @@ test.describe("conta nova", () => {
     expect(t.business_phone).toBe("+5511987654321");
     expect(t.segments).toEqual(["colorista"]);
   });
+
+  test("depois de Horários: Mensagens (opcional, já ativas), O que o Bubbly faz e o resumo com WhatsApp para depois", async ({
+    page,
+  }) => {
+    await page.emulateMedia({ reducedMotion: "reduce" });
+    await page.goto("/primeiro-acesso");
+    await preencheVoceESalao(page, `Studio Carla ${randomUUID().slice(0, 6)}`);
+    await page.getByRole("button", { name: "Salvar horários" }).click();
+
+    await expect(page.getByRole("heading", { name: "Suas mensagens para clientes já estão ativas" })).toBeVisible();
+    await expect(page.getByText("Opcional · leva 1 minuto")).toBeVisible();
+    await expect(page.getByText("4 de 8")).toBeVisible();
+    await expect(page.getByText("Assim a cliente recebe ao agendar")).toBeVisible();
+    if (process.env.SHOT_DIR)
+      await page.screenshot({ path: `${process.env.SHOT_DIR}/entrada-mensagens.png`, fullPage: true });
+    await page.getByRole("button", { name: "Continuar com estas mensagens" }).click();
+
+    // Avisos, Agenda e Localização dependem do aparelho: pula as que aparecerem
+    const intro = page.getByRole("heading", { name: "Tudo o que o Bubbly faz por você" });
+    for (let i = 0; i < 4 && !(await intro.isVisible()); i++) {
+      await page.getByRole("button", { name: "Pular", exact: true }).click();
+      await page.waitForTimeout(200);
+    }
+    await expect(intro).toBeVisible();
+    for (const name of ["Agenda", "Clientes", "Vagas"]) {
+      await expect(page.getByRole("heading", { name, exact: true })).toBeVisible();
+      await page.getByRole("button", { name: "Próximo" }).click();
+    }
+    await expect(page.getByRole("heading", { name: "Financeiro", exact: true })).toBeVisible();
+    if (process.env.SHOT_DIR) await page.screenshot({ path: `${process.env.SHOT_DIR}/entrada-intro.png` });
+    await page.getByRole("button", { name: "Continuar" }).click();
+
+    await expect(page.getByRole("heading", { name: /Tudo pronto, Carla/ })).toBeVisible();
+    await expect(page.getByText("6 ativas")).toBeVisible();
+    await expect(page.getByText("Conecte quando quiser, em Ajustes")).toBeVisible();
+    if (process.env.SHOT_DIR)
+      await page.screenshot({ path: `${process.env.SHOT_DIR}/entrada-pronto.png`, fullPage: true });
+    await page.getByRole("button", { name: "Começar a usar" }).click();
+    await expect(page).toHaveURL(/\/agenda/);
+  });
 });
 
 test.describe("conta antiga sem os dados do salão", () => {

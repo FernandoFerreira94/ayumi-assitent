@@ -12,45 +12,51 @@ import {
 const fresh: EntryFacts = { push: "ask", googleConnected: false, locationOn: false, profileComplete: false };
 
 describe("ordem da entrada", () => {
-  it("segue Você → Seu salão → Horários → Avisos → Agenda → Localização → Tudo pronto", () => {
+  it("segue Você → Seu salão → Horários → Mensagens → Avisos → Agenda → Localização → O que o Bubbly faz → Tudo pronto", () => {
     expect(nextStep("you", fresh)).toBe("salon");
     expect(nextStep("salon", fresh)).toBe("hours");
-    expect(nextStep("hours", fresh)).toBe("push");
+    expect(nextStep("hours", fresh)).toBe("messages");
+    expect(nextStep("messages", fresh)).toBe("push");
     expect(nextStep("push", fresh)).toBe("calendar");
     expect(nextStep("calendar", fresh)).toBe("location");
-    expect(nextStep("location", fresh)).toBe("done");
+    expect(nextStep("location", fresh)).toBe("intro");
+    expect(nextStep("intro", fresh)).toBe("done");
     expect(nextStep("done", fresh)).toBe("done");
   });
 
   it("pula Você e Seu salão quando o perfil já está completo", () => {
     const done = { ...fresh, profileComplete: true };
     expect(resolveStep("you", done)).toBe("hours");
+    expect(isSkipped("messages", done)).toBe(false);
     expect(nextStep("you", done)).toBe("hours");
     expect(isSkipped("you", done)).toBe(true);
     expect(isSkipped("salon", done)).toBe(true);
   });
 
   it("pula Avisos quando a permissão já está dada ou o aparelho não recebe aviso", () => {
-    expect(nextStep("hours", { ...fresh, push: "on" })).toBe("calendar");
-    expect(nextStep("hours", { ...fresh, push: "none" })).toBe("calendar");
+    expect(nextStep("messages", { ...fresh, push: "on" })).toBe("calendar");
+    expect(nextStep("messages", { ...fresh, push: "none" })).toBe("calendar");
   });
 
   it("mantém Avisos quando bloqueado antes ou quando só falta instalar o app", () => {
-    expect(nextStep("hours", { ...fresh, push: "denied" })).toBe("push");
-    expect(nextStep("hours", { ...fresh, push: "install" })).toBe("push");
+    expect(nextStep("messages", { ...fresh, push: "denied" })).toBe("push");
+    expect(nextStep("messages", { ...fresh, push: "install" })).toBe("push");
   });
 
   it("pula a Agenda quando o Google já está conectado (quem entrou com Google)", () => {
     expect(nextStep("push", { ...fresh, googleConnected: true })).toBe("location");
   });
 
-  it("pula a Localização já ligada e vai direto ao resumo", () => {
-    expect(nextStep("calendar", { ...fresh, locationOn: true })).toBe("done");
+  it("pula a Localização já ligada e vai para O que o Bubbly faz", () => {
+    expect(nextStep("calendar", { ...fresh, locationOn: true })).toBe("intro");
   });
 
-  it("com tudo resolvido só Horários e o resumo aparecem", () => {
+  it("com tudo resolvido aparecem Horários, Mensagens, O que o Bubbly faz e o resumo", () => {
     const all: EntryFacts = { push: "on", googleConnected: true, locationOn: true, profileComplete: true };
-    expect(resolveStep("push", all)).toBe("done");
+    expect(resolveStep("you", all)).toBe("hours");
+    expect(nextStep("hours", all)).toBe("messages");
+    expect(nextStep("messages", all)).toBe("intro");
+    expect(resolveStep("push", all)).toBe("intro");
     expect(isSkipped("hours", all)).toBe(false);
     expect(isSkipped("done", all)).toBe(false);
   });
@@ -62,7 +68,7 @@ describe("ordem da entrada", () => {
 });
 
 describe("Pular e pontinhos", () => {
-  it("só permissões têm Pular; Você, Seu salão, Horários e o resumo não", () => {
+  it("só o opcional tem Pular (Mensagens, permissões e a apresentação); Você, Seu salão, Horários e o resumo não", () => {
     expect(canSkip("you")).toBe(false);
     expect(canSkip("salon")).toBe(false);
     expect(canSkip("hours")).toBe(false);
@@ -70,14 +76,18 @@ describe("Pular e pontinhos", () => {
     expect(canSkip("push")).toBe(true);
     expect(canSkip("calendar")).toBe(true);
     expect(canSkip("location")).toBe(true);
+    expect(canSkip("messages")).toBe(true);
+    expect(canSkip("intro")).toBe(true);
   });
 
-  it("são 6 pontinhos: o da tela atual acende e os de trás contam como feitos", () => {
-    expect(dotStates("you")).toEqual(["now", "next", "next", "next", "next", "next"]);
-    expect(dotStates("salon")).toEqual(["done", "now", "next", "next", "next", "next"]);
-    expect(dotStates("hours")).toEqual(["done", "done", "now", "next", "next", "next"]);
-    expect(dotStates("calendar")).toEqual(["done", "done", "done", "done", "now", "next"]);
-    expect(dotStates("done")).toEqual(["done", "done", "done", "done", "done", "done"]);
+  it("a barra tem 8 trechos: o da tela atual acende e os de trás contam como feitos", () => {
+    const n = (s: string) => s.split(",");
+    expect(dotStates("you")).toEqual(n("now,next,next,next,next,next,next,next"));
+    expect(dotStates("salon")).toEqual(n("done,now,next,next,next,next,next,next"));
+    expect(dotStates("messages")).toEqual(n("done,done,done,now,next,next,next,next"));
+    expect(dotStates("calendar")).toEqual(n("done,done,done,done,done,now,next,next"));
+    expect(dotStates("intro")).toEqual(n("done,done,done,done,done,done,done,now"));
+    expect(dotStates("done")).toEqual(n("done,done,done,done,done,done,done,done"));
   });
 
   it("conta antiga (só o perfil) tem 2 pontinhos", () => {

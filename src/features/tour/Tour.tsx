@@ -31,14 +31,13 @@ function measure(selector: string | undefined): Box | null {
 }
 
 /**
- * Tour de primeiro acesso: escurece a tela, recorta o destaque e a Bolha explica num cartão. Fica todo em Ajustes
- * e aponta o que ainda falta configurar (WhatsApp e mensagens); horários, avisos e agenda já saem da entrada de primeiro acesso. No primeiro acesso é obrigatório, sem
- * "Pular"; quem reabre por Ajustes pode pular. Nos passos "tap" só o destaque recebe toque e o toque real avança.
+ * Tour de primeiro acesso: escurece a tela, recorta o destaque e a Bolha explica num cartão. São só 2 balões (o peso
+ * fica na entrada de primeiro acesso) e sempre dá para pular. Nos passos "tap" só o destaque recebe toque e o toque
+ * real avança.
  */
 export function Tour({ autoStart }: { autoStart: boolean }) {
   // O layout persiste entre telas: abre sozinho só na primeira montagem
   const [step, setStep] = useState<number | null>(autoStart ? 0 : null);
-  const [mandatory, setMandatory] = useState(autoStart);
   const [box, setBox] = useState<Box | null>(null);
   const router = useRouter();
   const pathname = usePathname();
@@ -62,11 +61,10 @@ export function Tour({ autoStart }: { autoStart: boolean }) {
   }, []);
 
   const begin = useCallback(() => {
-    setMandatory(false);
     setStep(0);
   }, []);
 
-  // Cada passo acontece na sua tela (hoje todos em Ajustes): quem abre o app no Painel é levado para lá
+  // Passo com `path` acontece na sua tela; sem `path`, fica onde a pessoa está
   useEffect(() => {
     if (current?.path && pathname !== current.path) router.push(current.path);
   }, [current, pathname, router]);
@@ -121,10 +119,10 @@ export function Tour({ autoStart }: { autoStart: boolean }) {
   useEffect(() => {
     if (!current) return;
     // Escape sintético (o que fecha o leque) não conta: só o da pessoa pula o tour
-    const onKey = (e: KeyboardEvent) => !mandatory && e.isTrusted && e.key === "Escape" && close();
+    const onKey = (e: KeyboardEvent) => e.isTrusted && e.key === "Escape" && close();
     window.addEventListener("keydown", onKey);
     return () => window.removeEventListener("keydown", onKey);
-  }, [current, close, mandatory]);
+  }, [current, close]);
 
   useEffect(() => {
     primaryRef.current?.focus({ preventScroll: true });
@@ -195,7 +193,7 @@ export function Tour({ autoStart }: { autoStart: boolean }) {
       >
         <div className="flex items-start gap-3">
           <span key={step} className="mascot-hop shrink-0">
-            <Mascot size={52} mood={last || step === 0 ? "happy" : "neutral"} idle />
+            <Mascot size={52} mood={last ? "happy" : "neutral"} idle />
           </span>
           <div className="min-w-0 flex-1">
             <p className="text-xs font-bold text-muted">
@@ -210,11 +208,11 @@ export function Tour({ autoStart }: { autoStart: boolean }) {
           </div>
         </div>
         <div className="mt-3 flex items-center justify-between gap-2">
-          {last || mandatory ? (
+          {last ? (
             <span />
           ) : (
             <button type="button" onClick={close} className="min-h-11 rounded-full px-4 text-sm font-bold text-muted">
-              Pular tour
+              Pular
             </button>
           )}
           {tapping ? (
@@ -226,7 +224,7 @@ export function Tour({ autoStart }: { autoStart: boolean }) {
               onClick={last ? close : next}
               className="btn-tint min-h-11 rounded-full px-5 text-sm font-bold"
             >
-              {step === 0 ? "Começar" : last ? "Vamos configurar" : "Próximo"}
+              {last ? "Entendi" : "Próximo"}
             </button>
           )}
         </div>
