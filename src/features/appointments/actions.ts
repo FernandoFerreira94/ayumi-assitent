@@ -167,6 +167,8 @@ export type BookingExtras = {
     pixKey: string | null;
     /** "Sessão 3 de 6 do seu pacote" vai na mensagem (Ajustes > Mensagens) */
     packageLine: boolean;
+    /** WhatsApp ligado e mensagem de agendamento ativa: agendar manda algo para a cliente. */
+    sends: boolean;
   };
 };
 
@@ -188,6 +190,8 @@ export async function bookingExtras(): Promise<ActionResult<BookingExtras>> {
             fullName: tenants.clientNameFull,
             pixKey: tenants.pixKey,
             packageLine: tenants.packageLine,
+            instance: tenants.whatsappInstance,
+            bookingOn: tenants.bookingNotice,
           })
           .from(tenants)
           .where(eq(tenants.id, tenantId));
@@ -199,6 +203,7 @@ export async function bookingExtras(): Promise<ActionResult<BookingExtras>> {
             fullName: t?.fullName ?? false,
             pixKey: t?.pixKey ?? null,
             packageLine: t?.packageLine ?? true,
+            sends: !!t?.instance && t.bookingOn !== false,
           },
         };
       }),
@@ -301,7 +306,9 @@ export async function createAppointment(_prev: ActionResult<{ id: string }> | nu
     revalidatePath("/calendario");
     const sync = await syncAppointmentSafe(tenantId, res.data.id);
     // Avisa a cliente que deu certo (dia, horário e, se a profissional quiser, o valor)
-    const message = await sendBookingMessage(tenantId, res.data.id);
+    // Evento de fora que virou agendamento: a dona responde "Avisar a cliente?" (padrão: não avisar)
+    const quiet = fromBlock.success && formData.get("notifyClient") === "0";
+    const message = await sendBookingMessage(tenantId, res.data.id, new Date(), { onlyDeposit: quiet });
     return ok({
       id: res.data.id,
       credit: res.data.credit,

@@ -51,6 +51,43 @@ test("evento do iPhone aparece cinza, mostra a origem e vira agendamento", async
   await expect(page.getByRole("button", { name: /Maria Souza/ }).first()).toBeVisible();
 });
 
+test("evento virando agendamento com WhatsApp: pergunta se avisa, com Não avisar em destaque", async ({
+  page,
+  context,
+}) => {
+  const { sql, tid } = await tenantOf(await context.cookies());
+  const day = addDays(todayStr(), 2);
+  await sql`update tenants set whatsapp_instance = 'studio-e2e' where id = ${tid}`;
+  await sql`insert into clients (tenant_id,name,phone_e164) values (${tid},'Carla Lima','+5511987650002')`;
+  await sql`insert into services (tenant_id,name,duration_min,price_cents) values (${tid},'Unhas',60,6000)`;
+  await sql`insert into blocks (tenant_id,starts_at,ends_at,reason,source,google_event_id) values
+    (${tid},${toInstant(day, "10:00")},${toInstant(day, "11:00")},'Carla Lima - unhas','google','g-carla')`;
+  await sql.end();
+
+  await page.goto(`/calendario?d=${day}`);
+  await page.getByRole("button", { name: /Evento do Google Agenda · Carla Lima - unhas/ }).click();
+  await page
+    .getByRole("dialog", { name: "Carla Lima - unhas" })
+    .getByRole("button", { name: "Transformar em agendamento" })
+    .click();
+  const form = page.getByRole("dialog", { name: "Novo agendamento" });
+  await expect(form.getByRole("heading", { name: "Tudo certo?" })).toBeVisible();
+  await form.getByRole("button", { name: "Agendar", exact: true }).click();
+  const ask = form.getByRole("alertdialog", { name: "Avisar Carla agora?" });
+  await expect(ask).toBeVisible();
+  await expect(ask.getByText(/1º aviso, que pede a confirmação, sai sozinho/)).toBeVisible();
+  // "Não avisar" vem primeiro (padrão); "Voltar" desfaz a pergunta
+  const buttons = ask.getByRole("button");
+  await expect(buttons.nth(0)).toHaveText("Não avisar");
+  await expect(buttons.nth(1)).toHaveText("Avisar agora");
+  if (process.env.SHOT_DIR) await page.screenshot({ path: `${process.env.SHOT_DIR}/avisar-cliente.png` });
+  await ask.getByRole("button", { name: "Voltar" }).click();
+  await expect(ask).toHaveCount(0);
+  await form.getByRole("button", { name: "Agendar", exact: true }).click();
+  await form.getByRole("button", { name: "Não avisar" }).click();
+  await expect(page.getByRole("heading", { name: /Agendado/ })).toBeVisible();
+});
+
 test("Ajustes: o interruptor abre o passo a passo e recusa link que não é do iCloud", async ({ page }) => {
   await page.goto("/ajustes/calendarios");
   const sw = page.getByRole("switch", { name: "Calendário do iPhone" });

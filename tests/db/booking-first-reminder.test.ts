@@ -196,4 +196,27 @@ d("confirmação do agendamento x 1º aviso (Postgres real)", () => {
     expect(ids).not.toContain(near);
     expect((await admin`select reminder_sent_at from appointments where id = ${near}`)[0].reminder_sent_at).toBeNull();
   });
+  it("evento da agenda virou agendamento e a dona escolheu não avisar: nada sai agora e o 1º aviso sai depois", async () => {
+    const { sendBookingMessage } = await import("@/features/messaging/booking-send");
+    const { sendReminders } = await import("@/features/reminders/core");
+    const { withTenant } = await import("@/db/client");
+    const id = await appt(6);
+    sent.length = 0;
+    expect(await sendBookingMessage(T, id, now, { onlyDeposit: true })).toBe("skipped");
+    expect(sent).toHaveLength(0);
+    const port = { sendText: async (_: string, t: string) => (sent.push(t), { id: "r-quiet" }) };
+    await withTenant(T, (tx) => sendReminders(tx, port, now));
+    expect(sent.some((t) => t.includes("Responda com o número:"))).toBe(true);
+    await admin`update appointments set status = 'cancelled' where id = ${id}`;
+  });
+
+  it("não avisar com sinal pedido: o pedido de sinal sai mesmo assim (senão a cliente não tem como pagar)", async () => {
+    const { sendBookingMessage } = await import("@/features/messaging/booking-send");
+    const id = await appt(72);
+    await admin`update appointments set deposit_requested_cents = 3000 where id = ${id}`;
+    sent.length = 0;
+    expect(await sendBookingMessage(T, id, now, { onlyDeposit: true })).toBe("sent");
+    expect(sent[0]).toContain("falta só o sinal de");
+    await admin`update appointments set status = 'cancelled' where id = ${id}`;
+  });
 });
