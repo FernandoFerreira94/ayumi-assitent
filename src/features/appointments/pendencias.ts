@@ -43,15 +43,22 @@ export type Pendencias = {
 /**
  * `googleProfessionalIds`: profissionais do salão com Google conectado; só os atendimentos delas entram em
  * "unsynced" (quem não tem Google não tem o que sincronizar). Vazio = nenhuma conectada.
+ * `professionalId` (login de profissional, `ownAgendaId`): só os atendimentos dela. Sem ele: o salão todo.
  */
-export async function listPendencias(tx: Tx, now: Date, googleProfessionalIds: string[]): Promise<Pendencias> {
-  const open = inArray(appointments.status, ["pending_confirmation", "confirmed", "reschedule_requested"]);
+export async function listPendencias(
+  tx: Tx,
+  now: Date,
+  googleProfessionalIds: string[],
+  professionalId?: string,
+): Promise<Pendencias> {
+  const own = professionalId ? eq(appointments.professionalId, professionalId) : undefined;
+  const open = and(inArray(appointments.status, ["pending_confirmation", "confirmed", "reschedule_requested"]), own);
   const [toClose, toConfirm, unsynced, toReschedule] = await Promise.all([
     appointmentRows(tx)
       .where(and(open, lt(appointments.endsAt, now)))
       .orderBy(asc(appointments.startsAt)),
     appointmentRows(tx)
-      .where(and(eq(appointments.status, "pending_confirmation"), gte(appointments.endsAt, now)))
+      .where(and(eq(appointments.status, "pending_confirmation"), gte(appointments.endsAt, now), own))
       .orderBy(asc(appointments.startsAt)),
     googleProfessionalIds.length
       ? appointmentRows(tx)
@@ -66,7 +73,7 @@ export async function listPendencias(tx: Tx, now: Date, googleProfessionalIds: s
           .orderBy(asc(appointments.startsAt))
       : Promise.resolve([]),
     appointmentRows(tx)
-      .where(and(eq(appointments.status, "reschedule_requested"), gte(appointments.endsAt, now)))
+      .where(and(eq(appointments.status, "reschedule_requested"), gte(appointments.endsAt, now), own))
       .orderBy(asc(appointments.startsAt)),
   ]);
   return { toClose, toConfirm, unsynced, toReschedule };

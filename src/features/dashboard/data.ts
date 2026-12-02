@@ -57,7 +57,7 @@ export const loadDashboard = cache(async (tenantId: string, date: string, profes
         professionalId ? [] : listExpenses(tx, `${month}-01`, addDays(today, 1)),
         getHours(tx, professionalId),
         listBookable(tx),
-        listPendencias(tx, now, google),
+        listPendencias(tx, now, google, professionalId),
         listDueReturns(tx, addDays(today, -30), addDays(today, 7), now),
         loadYearDays(tx, date.slice(0, 4), professionalId),
       ]);

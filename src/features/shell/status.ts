@@ -26,14 +26,15 @@ export async function whatsappState(tenantId: string): Promise<WhatsAppState> {
  * O sino e o menu do avatar mostram o mesmo estado: cache() faz uma consulta só por pedido.
  * `google` é o Google de quem está logado (a profissional dele; owner/admin sem ligação: a padrão);
  * as pendências de sincronização olham todas as profissionais conectadas do salão.
+ * `ownAgenda` (login de profissional, `ownAgendaId`): as pendências contam só os atendimentos dela.
  */
-export const shellStatus = cache(async (tenantId: string, professionalId: string | null) => {
+export const shellStatus = cache(async (tenantId: string, professionalId: string | null, ownAgenda?: string) => {
   const viewer = await calendarProfessionalId({ tenantId, professionalId });
   const [google, googleProfessionals, whatsapp] = await Promise.all([
     isGoogleConnected(viewer),
     connectedProfessionalIds(tenantId),
     whatsappState(tenantId),
   ]);
-  const pendencias = await withTenant(tenantId, (tx) => listPendencias(tx, new Date(), googleProfessionals));
+  const pendencias = await withTenant(tenantId, (tx) => listPendencias(tx, new Date(), googleProfessionals, ownAgenda));
   return { google, whatsapp, pendencias };
 });

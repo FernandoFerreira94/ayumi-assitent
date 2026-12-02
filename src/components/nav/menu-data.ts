@@ -5,14 +5,16 @@ import { tenants } from "@/db/schema";
 import { isPlatformAdmin } from "@/features/admin/access";
 import { countPendencias } from "@/features/appointments/pendencias";
 import { shellStatus } from "@/features/shell/status";
+import { ownAgendaId } from "@/features/team/permissions";
 import { unreadSupportReplies } from "@/features/support/core";
 import { requireTenant } from "@/lib/tenant";
 
 /** Dados do menu do avatar (celular) e do menu lateral (tablet/desktop). `cache`: uma consulta por pedido. */
 export const getMenuData = cache(async () => {
-  const { tenantId, userId, userName, userEmail, professionalId, role } = await requireTenant();
+  const me = await requireTenant();
+  const { tenantId, userId, userName, userEmail, professionalId, role } = me;
   const [{ whatsapp, pendencias }, [tenant], supportUnread] = await Promise.all([
-    shellStatus(tenantId, professionalId),
+    shellStatus(tenantId, professionalId, ownAgendaId(me)),
     getDb().select({ name: tenants.name, ownerName: tenants.ownerName }).from(tenants).where(eq(tenants.id, tenantId)),
     withTenant(tenantId, unreadSupportReplies),
   ]);
