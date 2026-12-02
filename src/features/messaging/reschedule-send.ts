@@ -2,7 +2,7 @@ import { and, eq, isNotNull, lte, sql } from "drizzle-orm";
 import type { Tx } from "@/db/client";
 import { appointments, clients, services, tenants } from "@/db/schema";
 import { SCHEDULE_RESET, serviceLabel } from "@/features/appointments/core";
-import { ASK_TAIL, rescheduleText } from "@/features/reminders/text";
+import { rescheduleText, withAskTail } from "@/features/reminders/text";
 import { DEFAULT_REMINDER_HOURS } from "@/features/reminders/core";
 import { log, errCode } from "@/lib/log";
 import { MessagingOfflineError, MessagingRejectedError, sendFailReason, type MessagingPort } from "./port";
@@ -97,7 +97,7 @@ export async function sendRescheduleNotice(
       // Horário novo já dentro da janela do 1º aviso: este aviso vale como o 1º (pede a confirmação),
       // senão o worker mandaria o lembrete logo em seguida
       const asReminder = asFirstReminder(a, t, now);
-      const text = asReminder ? `${body}\n\n${ASK_TAIL}` : body;
+      const text = asReminder ? withAskTail(body) : body;
       try {
         const res = await port.sendText(a.phone, text);
         await tx

@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import { reminderText } from "@/features/reminders/core";
-import { repeatsDayWord, secondReminderText } from "@/features/reminders/text";
+import { repeatsDayWord, secondReminderText, withAskTail } from "@/features/reminders/text";
 
 const start = new Date("2026-11-11T17:30:00Z"); // 14:30 em São Paulo
 const eve = new Date("2026-11-10T15:00:00Z");
@@ -120,5 +120,19 @@ describe("2º aviso e escolhas da dona", () => {
       template: "Oi, {nome}!",
     });
     expect(t).toMatch(/^Oi, Maria Zona Norte!/);
+  });
+});
+
+describe("withAskTail (agendamento e remarcação que valem como 1º aviso)", () => {
+  it("fecha com a pergunta, sem repetir quando o texto já pergunta", () => {
+    expect(withAskTail("Seu horário foi remarcado")).toBe("Seu horário foi remarcado\n\nPode me confirmar?");
+    expect(withAskTail("Confirma às 14h?")).toBe("Confirma às 14h?");
+    expect(withAskTail("Até lá! Pode me confirmar?")).toBe("Até lá!\n\nPode me confirmar?");
+    expect(withAskTail("Até lá!\n\nPode me confirmar?")).toBe("Até lá!\n\nPode me confirmar?");
+  });
+  it("aviso com pacote termina na pergunta, com a linha do pacote antes", () => {
+    const t = reminderText({ client: "Bia", service: "Gel", startsAt: start, session: { n: 2, total: 6 } }, eve);
+    expect(t.endsWith("Pode me confirmar?")).toBe(true);
+    expect(t.indexOf("Sessão 2 de 6")).toBeLessThan(t.indexOf("Pode me confirmar?"));
   });
 });

@@ -171,11 +171,20 @@ export function bookingText(a: MessageData, now: Date, salon: SalonMessageOpts =
 const ASK_END = /[ \t]*\n*[ \t]*pode me confirmar\s*\?*\s*$/i;
 
 /**
+ * Fecha com "Pode me confirmar?" um aviso que vale como 1º aviso (agendamento/remarcação dentro da janela), com a
+ * mesma regra do reminderBody: tira "Pode me confirmar?" do fim e não repete se o texto já termina em "?".
+ */
+export function withAskTail(text: string): string {
+  const own = text.replace(ASK_END, "").trimEnd();
+  return own.endsWith("?") ? own : `${own}\n\n${ASK_TAIL}`;
+}
+
+/**
  * Lembrete (1º e 2º aviso): o texto igual para todas e o fim do app. Quem ainda não confirmou recebe
  * "Pode me confirmar?" (sem menu numerado: a IA lê a resposta em texto livre).
  * Quem já confirmou (ou tem sinal pendente) recebe só o texto, sem despedida do app (30/11: a dona pediu mensagem
  * direta, sem "com carinho"; antes a despedida do app saía junto da dela). Sinal pendente só lembra o horário, sem
- * cobrar o sinal nem pedir 1/2/3: quem confirma é o sinal, e a dona pode já ter recebido sem marcar no app.
+ * cobrar o sinal nem pedir confirmação: quem confirma é o sinal, e a dona pode já ter recebido sem marcar no app.
  */
 function reminderBody(
   raw: string | null | undefined,
@@ -190,10 +199,10 @@ function reminderBody(
   // Texto que já pergunta ("confirma às 14h?") não ganha outra pergunta
   const tail = ask && !own.endsWith("?") ? ASK_TAIL : "";
   const text = fill(own, a, salon, dayWord(a.startsAt, now));
+  // A linha do pacote vem antes da pergunta: o aviso termina nela (se o texto da dona já pergunta, a linha fica depois)
+  const body = a.session ? `${text}\n\n${sessionMessageLine(a.session)}` : text;
   // Texto de uma linha: o fim vai na mesma frase; texto em várias linhas: numa linha própria
-  const withTail = !tail ? text : text.includes("\n") ? `${text}\n${tail}` : `${text} ${tail}`;
-  const body = a.session ? `${withTail}\n\n${sessionMessageLine(a.session)}` : withTail;
-  return body;
+  return !tail ? body : body.includes("\n") ? `${body}\n${tail}` : `${body} ${tail}`;
 }
 
 /** 1º aviso (pede a confirmação a quem ainda não confirmou). */

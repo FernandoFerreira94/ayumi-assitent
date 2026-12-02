@@ -28,7 +28,7 @@ type Due = {
   priceCents: number;
   /** Sessão de pacote deste horário ("3 de 6"); null = não usa pacote */
   session: SessionUse | null;
-  /** Já confirmado (a dona marcou ou a cliente respondeu antes): o 1º aviso vai só como lembrete, sem 1/2/3 */
+  /** Já confirmado (a dona marcou ou a cliente respondeu antes): o 1º aviso vai só como lembrete, sem pergunta de confirmação */
   confirmed: boolean;
   /** Sinal pedido que ainda falta (centavos); 0 = nada pendente */
   depositLeft: number;
@@ -43,7 +43,7 @@ export const FIRST_MIN_LEAD_HOURS = 2;
  */
 export async function claimDue(tx: Tx, now: Date, hours = DEFAULT_REMINDER_HOURS): Promise<Due[]> {
   const until = new Date(now.getTime() + hours * 3600_000);
-  // Em cima da hora (WhatsApp reconectado, rodada atrasada) não pede 1/2/3: a confirmação do agendamento já foi
+  // Em cima da hora (WhatsApp reconectado, rodada atrasada) não pede confirmação: a confirmação do agendamento já foi
   const from = new Date(now.getTime() + FIRST_MIN_LEAD_HOURS * 3600_000);
   const rows = await tx.execute<{
     id: string;

@@ -11,7 +11,7 @@ import { errCode } from "@/lib/log";
 import { paidCentsSql } from "@/features/wallet/core";
 import { sessionUseSql } from "@/features/wallet/packages";
 import { parseSessionUse } from "@/features/wallet/session-use";
-import { ASK_TAIL, OPT_OUT_HINT } from "@/features/reminders/text";
+import { OPT_OUT_HINT, withAskTail } from "@/features/reminders/text";
 import { asFirstReminder } from "./reschedule-send";
 import { pixCopyPaste } from "@/features/wallet/pix-brcode";
 import { nextSendable } from "@/features/reminders/quiet";
@@ -103,7 +103,7 @@ export async function sendBookingMessage(
     });
     // Agendou já dentro da janela do 1º aviso: esta mensagem vale como o 1º aviso (pede a confirmação),
     // senão o worker mandaria o lembrete minutos depois da confirmação
-    // Com sinal pendente não pede confirmação: quem confirma é o sinal (o 1º aviso lembra o sinal, sem opções)
+    // Com sinal pendente não pede confirmação: quem confirma é o sinal (o 1º aviso só lembra o horário, sem pergunta)
     const asReminder = !!t && !deposit && asFirstReminder(a, t, now);
     // 1ª mensagem automática que a cliente recebe deste estúdio: conta, uma vez só, que dá para parar
     const [{ before }] = await withTenant(tenantId, (tx) =>
@@ -112,9 +112,9 @@ export async function sendBookingMessage(
         .from(messages)
         .where(and(eq(messages.clientId, a.clientId), eq(messages.direction, "out"), ne(messages.kind, "manual"))),
     );
-    const intro = before === 0 ? `${body}\n\n${OPT_OUT_HINT}` : body;
-    // Vale como 1º aviso: termina na pergunta (antes eram as opções 1/2/3)
-    const text = asReminder ? `${intro}\n\n${ASK_TAIL}` : intro;
+    // Como o 1º aviso do worker: a pergunta vem antes da dica de parar
+    const ask = asReminder ? withAskTail(body) : body;
+    const text = before === 0 ? `${ask}\n\n${OPT_OUT_HINT}` : ask;
     const res = await sendDirect(port, a.phone, text);
     if (!res.ok) {
       console.error(JSON.stringify({ level: "warn", msg: "booking_message_failed", code: res.code }));
