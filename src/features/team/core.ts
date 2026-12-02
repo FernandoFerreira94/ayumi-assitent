@@ -14,10 +14,9 @@ export type ProfessionalInput = { name: string; color?: string | null };
  * Quando existir `entitlements.maxProfessionals` (com o trial permitindo o máximo do plano escolhido), a B7
  * conta as profissionais ativas do salão e devolve um erro de limite ao passar do máximo.
  * Até lá não há cobrança, então não há limite.
+ * A assinatura (tx, tenantId) fica no tipo para a B7 só preencher o corpo; sem parâmetros sem uso no corpo.
  */
-export async function assertSeatAvailable(_tx: Tx, _tenantId: string): Promise<ActionResult> {
-  return ok();
-}
+export const assertSeatAvailable: (tx: Tx, tenantId: string) => Promise<ActionResult> = async () => ok();
 
 export async function listProfessionals(tx: Tx) {
   return tx
