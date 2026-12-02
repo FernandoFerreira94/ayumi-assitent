@@ -42,7 +42,7 @@ test.describe("cadastro por e-mail e senha", () => {
     await page.goto("/login");
     await page.getByRole("button", { name: "Criar conta" }).click();
     await page.getByLabel("Seu nome").fill("Ana");
-    await page.getByLabel("E-mail").fill(email);
+    await page.getByLabel("E-mail", { exact: true }).fill(email);
     await page.getByLabel("Crie uma senha").fill("Senha-segura-123!");
     await page.getByRole("button", { name: "Criar conta" }).click();
     await expect(page.getByRole("heading", { name: "Confirme seu e-mail" })).toBeVisible();
@@ -50,7 +50,7 @@ test.describe("cadastro por e-mail e senha", () => {
     await expect(page.getByRole("button", { name: /Reenviar em \d+s/ })).toBeDisabled();
 
     await page.getByRole("button", { name: "Já confirmei, quero entrar" }).click();
-    await page.getByLabel("E-mail").fill(email);
+    await page.getByLabel("E-mail", { exact: true }).fill(email);
     await page.getByLabel("Senha", { exact: true }).fill("Senha-segura-123!");
     await page.getByRole("button", { name: "Entrar", exact: true }).click();
     await expect(page.getByRole("heading", { name: "Confirme seu e-mail" })).toBeVisible();
@@ -61,7 +61,7 @@ test.describe("cadastro por e-mail e senha", () => {
     await page.goto("/login");
     await page.getByRole("button", { name: "Criar conta" }).click();
     await page.getByLabel("Seu nome").fill("Intrusa");
-    await page.getByLabel("E-mail").fill("fora@e2e.test");
+    await page.getByLabel("E-mail", { exact: true }).fill("fora@e2e.test");
     await page.getByLabel("Crie uma senha").fill("Senha-segura-123!");
     await page.getByRole("button", { name: "Criar conta" }).click();
     await expect(page.getByText("Este e-mail ainda não está liberado no app.", { exact: false }).first()).toBeVisible();
@@ -94,7 +94,7 @@ test.describe("login por e-mail e senha", () => {
   test("erra a senha e entra de novo", async ({ page }) => {
     await page.goto("/login");
     await page.getByRole("button", { name: "Continuar com e-mail" }).click();
-    await page.getByLabel("E-mail").fill(email);
+    await page.getByLabel("E-mail", { exact: true }).fill(email);
     await page.getByLabel("Senha", { exact: true }).fill("senha-errada-999");
     await page.getByRole("button", { name: "Entrar", exact: true }).click();
     await expect(page.getByText("E-mail ou senha incorretos.")).toBeVisible();
@@ -129,7 +129,7 @@ test.describe("sair e entrar de novo", () => {
 
   async function entrar(page: import("@playwright/test").Page) {
     await page.getByRole("button", { name: "Continuar com e-mail" }).click();
-    await page.getByLabel("E-mail").fill(email);
+    await page.getByLabel("E-mail", { exact: true }).fill(email);
     await page.getByLabel("Senha", { exact: true }).fill("senha-segura-123");
     await page.getByRole("button", { name: "Entrar", exact: true }).click();
     // Passa pelo /entrar (navegação completa): folga para a máquina carregada
