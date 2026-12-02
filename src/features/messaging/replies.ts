@@ -54,7 +54,7 @@ const BY_OPTION: Record<string, Intent> = {
 const BY_OPTION_LEGACY: Record<string, Intent> = { ...BY_OPTION, "2": "cancel", dois: "cancel", "3": "reschedule", tres: "reschedule" };
 /** O aviso enviado usava a ordem antiga das opções? (o texto gravado na conversa diz) */
 export const legacyOptions = (sentBody: string | null | undefined) => !!sentBody && /\b2 - Cancelar\b/.test(sentBody);
-/** A cliente respondeu só com o número da opção ("2", "opção 2"): é a única forma de cancelar/remarcar sem pergunta. */
+/** A cliente respondeu só com o número da opção ("2", "opção 2"): vale pela regra, sem IA (avisos antigos com menu). */
 export const isOptionReply = (raw: string) => OPTION.test(plain(raw.trim()));
 
 // Só emojis de "sim"; tom de pele e seletores de variação não contam

@@ -28,7 +28,7 @@ export const ANSWER_WINDOW_HOURS = 12;
 export const ANSWER_MAX_CHARS = 200;
 export const ANSWER_MAX_LINES = 3;
 
-/** Tem cara de resposta a "1, 2 ou 3?": curta e em poucas linhas (lista de contas, recado longo = conversa). */
+/** Tem cara de resposta ao "Pode me confirmar?": curta e em poucas linhas (lista de contas, recado longo = conversa). */
 export function looksLikeAnswer(text: string): boolean {
   const t = text.trim();
   return (
@@ -62,7 +62,7 @@ const asIntent = (v: AiVerdict | null): Intent | null =>
   v && (v.intent === "confirm" || v.intent === "cancel" || v.intent === "reschedule") ? v.intent : null;
 
 /**
- * Decide o que fazer com a mensagem que as regras simples não entenderam, já dentro da janela de resposta.
+ * Decide o que fazer com a resposta ao lembrete (menos o número sozinho, que vale pela regra), já dentro da janela.
  * A IA aplica confirmar, reagendar e cancelar com certeza ≥ 0,9 (cancelar e reagendar viram só um pedido: o horário
  * não muda e a dona é avisada). Abaixo disso, atraso, dúvida ou outro assunto nunca geram texto para a cliente: no
  * máximo um aviso para a dona. Mídia, texto longo ou lista nem vão para o modelo.

@@ -6,7 +6,7 @@
 
 - Conexão: `features/whatsapp/core.ts` (`instanceName` = `studio-<id>`, `renewPairing` (código sempre novo), `renewOnce`, `currentState`), `webhook.ts` (garante webhook na instância), `actions.ts`, `WhatsAppCard.tsx`, `QrImage.tsx`, `pairing-guide.tsx` (3 passos ilustrados do código de pareamento, versão iPhone e Android; o sistema vem de `install/platform.detectPlatform` e a dona troca no seletor iPhone|Android, pois o WhatsApp do estúdio pode estar em outro celular; o passo 3 mostra o código real nas caixas). Admin Evolution: `messaging/evolution-admin.ts`. Timer do código: `pairing-timer.ts` (prazo e fases puros + `useNow`).
 - Envio: `messaging/port.ts` (porta), `evolution.ts` (implementação, `messagingForInstance`), `send.ts` (avulsa), `booking-send.ts` (`sent`/`failed`/`skipped`; põe o link do convite .ics, ver `agenda.md`).
-- Entrada: `app/api/whatsapp/webhook/route.ts` (MESSAGES_UPSERT; segredo na URL via `webhook-url.ts`, derivado do `BETTER_AUTH_SECRET`) → `messaging/inbound.handleInbound` → `replies.parseUpsert`/`parseIntent` (números só para avisos antigos com menu) → IA `classify.ts` + `ai-policy.planAiReply` (só confirma sozinha com certeza alta) → `ackText`.
+- Entrada: `app/api/whatsapp/webhook/route.ts` (MESSAGES_UPSERT; segredo na URL via `webhook-url.ts`, derivado do `BETTER_AUTH_SECRET`) → `messaging/inbound.handleInbound` → `replies.parseUpsert` → decisão (02/12, ordem abaixo em "Silêncio por padrão"): número sozinho pela regra, senão IA `classify.ts` + `ai-policy.planAiReply` (aplica confirmar/reagendar/cancelar com certeza ≥ 0,9), com `replies.parseIntent` de reserva → `reminders/text.replyText`.
 - Conversa: `store.ts` (`recordMessage`, `listConversation`, `markRead`, `listUnread`), `actions.ts`, `ChatSheet.tsx`, `ConversationHost.tsx` (`?conversa=<id>` abre por cima de qualquer tela).
 - Sino: `features/notifications/core.ts` (`buildAvisos`: mensagens, não respondeu, pendências), `NotificationsSheet.tsx`, `components/nav/NotificationBell.tsx`.
 
@@ -24,7 +24,7 @@
 - Cancelar/remarcar pela cliente = "quer remarcar" (`reschedule_requested`); horário segue reservado, a dona decide.
 - Conectar: o campo do número vem com o telefone comercial do Meu perfil (`tenants.business_phone`), editável; Ajustes > WhatsApp lê e passa `profilePhone` ao `WhatsAppCard`.
 - Aviso antes de conectar (`WhatsAppWarning.tsx`): ao ligar o interruptor, antes do número e do QR, abre folha (celular) ou diálogo (desktop) dizendo que as mensagens já saem ao conectar, com o resumo da Central por grupo (`reminders/center.groupsBrief` + `briefBadge`, lido em `settings/connection-bodies.tsx`). "Revisar mensagens" vai para /ajustes/mensagens e marca a visita em sessionStorage (não repete); "Já revisei, conectar" segue; X/arrastar/Esc fecha sem ligar.
-- Textos educados, sem o nome da cliente por padrão e na 1ª pessoa (24/11). IA sempre ligada; por ora só lê e repassa.
+- Textos educados, sem o nome da cliente por padrão e na 1ª pessoa (24/11). IA sempre ligada; lê as respostas ao lembrete e aplica só com certeza alta.
 - Sino/push só para: confirmou, pediu cancelar, pediu remarcar, não respondeu (e WhatsApp desconectado).
 
 ## Cuidados
@@ -46,17 +46,20 @@ Regra do produto: **o sistema só informa a cliente; a única conversa dele é p
 - **Pergunta em aberto:** lembrete (1º ou 2º) ou aviso de remarcação (gravados como `kind = reminder`). A mensagem da cliente só é tratada como resposta se chegou até **12 h** depois da pergunta (`ANSWER_WINDOW_HOURS`), antes do horário, e tem cara de resposta (até 200 caracteres e 3 linhas, `looksLikeAnswer`). Lista, recado longo ou mensagem fora da janela = conversa: nada automático, só aparece na conversa.
 - **Citação:** resposta citando uma mensagem vale pela mensagem citada (`quotedAppointment`). Citar a confirmação, a conversa da dona ou lembrete de horário já remarcado = conversa.
 - **Dois lembretes em aberto sem citação:** não escolhe; push "tem mais de um horário em aberto".
-- **Única resposta automática:** o agradecimento de confirmar (1, "ok", "sim" claros, ou IA com certeza ≥ 0,9) e o "recebi seu pedido" de 2/3. Não existe mais "não entendi, passei para a profissional" nem "não consigo ouvir áudios".
-- **Cancelar/remarcar só pelo número 2 ou 3.** Texto livre (regra ou IA) não muda nada e não responde; push "parece querer cancelar/remarcar".
+- **Ordem da decisão (A4, 02/12):** (1) número sozinho ("2", "opção 2") → regra de número (avisos antigos com menu, respeitando `legacyOptions`), sem IA; (2) IA ligada, dentro da janela e dos limites → `planAiReply` (o modelo lê primeiro, inclusive "ok"/"confirmo"); (3) IA desligada, modelo falhou (`classify` = null) ou não leu (dona escreveu nas últimas 12 h, teto de 3 leituras) → `parseIntent` de hoje; (4) ninguém entendeu → aviso à dona (`ai_handoff_at`), nada para a cliente.
+- **Única resposta automática:** o agradecimento de confirmar e o "recebi seu pedido" de cancelar/remarcar (regra ou IA com certeza ≥ 0,9). A de remarcar pergunta o dia/horário de preferência. Não existe mais "não entendi, passei para a profissional" nem "não consigo ouvir áudios".
+- **Cancelar/remarcar por texto livre** (regra ou IA) vira pedido: `reschedule_requested` via `STATUS_FOR` (nunca cancela nem move o horário), com a resposta de cancelar/remarcar. A trava "só pelo número" saiu em 02/12.
+- **Remarcar já com o dia** (IA com `preference: true`, ex.: "pode ser sábado à tarde?"): vira pedido, **nenhuma** resposta à cliente e `ai_handoff_at` marcado (a dona combina).
+- **Dia de preferência depois do pedido:** com o horário em `reschedule_requested` e `reply_at` há até 12 h (`ANSWER_WINDOW_HOURS`), a mensagem seguinte (curta ou mídia) vai para a dona: sem IA, sem resposta, `ai_handoff_at` (uma vez por pergunta). Sem coluna nova: vale também depois de um pedido de cancelar. Até 2 h, o número sozinho ainda corrige ("ops, é 1"). Não entra em `unclear_replies`.
 - **Não entendeu, mas parece resposta** (curta, logo após a pergunta, ou áudio/foto): nada para a cliente; push "precisa de você" uma vez por pergunta (`ai_handoff_at`).
-- **Depois de respondido:** por 2 h só o número troca a resposta ("ops, é 3"); o resto é conversa.
-- Dona escreveu depois da pergunta (`ownerWroteSince`, #193): tudo vira conversa. Dona escreveu nas últimas 12 h: IA nem é chamada.
+- **Depois de respondido:** por 2 h só o número troca a resposta ("ops, é 3"); o resto é conversa (exceto o dia de preferência depois de pedir para remarcar, acima).
+- Dona escreveu depois da pergunta (`ownerWroteSince`, #193): tudo vira conversa. Dona escreveu nas últimas 12 h: IA nem é chamada (vale a regra de palavras) e o dia de preferência não gera aviso.
 - O status só muda se o horário e o status continuam iguais aos de quando a mensagem foi lida.
 - "Não dá / não posso / não vai dar" soltos só contam se a mensagem for só a recusa.
 - Chamada ao modelo (`classify.ts`): Haiku 5.5 com raciocínio desligado; loga `classify_reply` (intenção + confiança) ou `classify_reply_unparsed`, nunca o texto. Problema com link/endereço/pagamento = `other`. Mudou aqui: Redeploy do **web** (o webhook roda no web).
 - Limites: no máximo 3 respostas automáticas por cliente em 24 h; texto acima de 1.000 caracteres nem vai ao modelo.
 - Regras fixas (`replies.parseIntent`): o sim só vale se a mensagem for o sim e nada mais (cortesia pode vir junto); pergunta sobre cancelar não é pedido. O número só vale sozinho ("2", "opção 2").
-- Os avisos novos não têm menu numerado (A3, 02/12); a resposta é lida como texto livre. A resposta automática de remarcar pergunta o dia/horário de preferência. Mapeamento (avisos antigos com menu): 1 = confirma (`confirmed`); 2 = cancelar e 3 = remarcar viram `reschedule_requested` (nunca cancela sozinho). O número só vale sozinho ("2", "opção 2").
+- Os avisos novos não têm menu numerado (A3, 02/12); a resposta é lida como texto livre (IA primeiro). Mapeamento (avisos antigos com menu): 1 = confirma (`confirmed`); 2 = cancelar e 3 = remarcar viram `reschedule_requested` (nunca cancela sozinho). O número só vale sozinho ("2", "opção 2").
 
 ## Respostas não entendidas (23/11)
 
