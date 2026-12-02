@@ -32,6 +32,7 @@ Painel do dono (`admin_step_up`, `admin_audit_log`, `"twoFactor"`): ver [admin.m
 - Migration nova: próximo número livre: hoje **0047** (já existem dois `0026` e dois `0029`; 0036–0040 e 0043–0044 estão vagos na main e a branch local de pagamentos usa números nessa faixa, então não reaproveite buracos). Web roda `pnpm db:migrate` no start.
 - Deploy Railway: web `ayumi-assitent` e worker `distinguished-acceptance`; Redeploy é clicado pelo Fernando.
 - `.env.local` = banco de produção.
+- `pnpm build` (02/12, equipe): módulo puro que um Client Component alcança não pode importar valor de `@/db/client` (só `type Tx`). Por isso `calendarProfessionalId` (usa `withTenant`) fica em `team/professional-server.ts` e `team/professional.ts` só recebe `tx`; a cadeia que quebrava era `ExpenseGroups` → `finance/expenses` → `finance/summary` → `appointments/core` → `team/professional`. Página fora de `(app)` que lê sessão/banco precisa de `loading.tsx` (limite de Suspense do `cacheComponents`), como `/primeiro-acesso` e `/convite/[token]`.
 - Logs: em caminhos com dado de cliente use `errCode(e)` (`lib/log.ts`: tipo, código e constraint, sem mensagem), nunca `String(e)`. Sentry do navegador (`instrumentation-client.ts`) passa URL e breadcrumbs por `redactUrl` (token, `conversa`, `aviso`) e não manda texto de clique.
 
 ## Pendências da equipe (segmento 1)
