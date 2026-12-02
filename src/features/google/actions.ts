@@ -13,7 +13,7 @@ import { requireTenant } from "@/lib/tenant";
 import { mayEditAppointments } from "@/features/team/guard";
 import { canAs } from "@/features/team/permissions";
 import { revokeToken } from "./calendar";
-import { calendarProfessionalId } from "@/features/team/professional";
+import { calendarProfessionalId } from "@/features/team/professional-server";
 import { professionalGoogleAccountRaw, syncAppointmentSafe } from "./server";
 import { readToken } from "./token-crypto";
 

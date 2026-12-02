@@ -5,7 +5,7 @@ import { getDb } from "@/db/client";
 import { tenants } from "@/db/schema";
 import { IphoneCalendarBody } from "@/features/settings/connection-bodies";
 import { isGoogleCalendarConnected } from "@/features/google/server";
-import { calendarProfessionalId } from "@/features/team/professional";
+import { calendarProfessionalId } from "@/features/team/professional-server";
 import { EntryFlow } from "@/features/onboarding/EntryFlow";
 import { entryHours, entryStatus } from "@/features/onboarding/server";
 import { shouldEnterEntry, startEntryAt } from "@/features/onboarding/profile";

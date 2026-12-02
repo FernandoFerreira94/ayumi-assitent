@@ -11,7 +11,7 @@ import { getWalletSettings } from "@/features/wallet/core";
 import { canOpenPath } from "@/features/team/access";
 import { listProfessionals } from "@/features/team/core";
 import { can, type Role } from "@/features/team/permissions";
-import { calendarProfessionalId } from "@/features/team/professional";
+import { calendarProfessionalId } from "@/features/team/professional-server";
 import { type Badge, calendarsLine, whatsappLine } from "./connection-status";
 import { hoursSummary, SECTIONS, type SectionKey } from "./sections";
 

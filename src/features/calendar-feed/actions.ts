@@ -9,7 +9,7 @@ import { icloudCalendars, professionals } from "@/db/schema";
 import { fail, ok, type ActionResult } from "@/lib/errors";
 import { requireTenant } from "@/lib/tenant";
 import { canAs } from "@/features/team/permissions";
-import { calendarProfessionalId } from "@/features/team/professional";
+import { calendarProfessionalId } from "@/features/team/professional-server";
 import { normalizeIcloudUrl } from "./icloud";
 import { clearIcloudEvents, clearOrphanIcloudEvents } from "./icloud-import";
 import { IcloudFetchError, readIcloud, resetIcloudThrottle, storeIcloudRead } from "./icloud-server";

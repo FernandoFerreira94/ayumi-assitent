@@ -5,7 +5,7 @@ import { getDb, withTenant } from "@/db/client";
 import { tenants } from "@/db/schema";
 import { listPendencias } from "@/features/appointments/pendencias";
 import { connectedProfessionalIds, isGoogleConnected } from "@/features/google/server";
-import { calendarProfessionalId } from "@/features/team/professional";
+import { calendarProfessionalId } from "@/features/team/professional-server";
 import { adminFromEnv } from "@/features/messaging/evolution-admin";
 import { currentState } from "@/features/whatsapp/core";
 

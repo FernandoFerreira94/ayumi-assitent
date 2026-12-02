@@ -7,7 +7,7 @@ import { listIcloudCalendars } from "@/features/calendar-feed/icloud-server";
 import { GoogleCard } from "@/features/google/GoogleCard";
 import { isGoogleConnected } from "@/features/google/server";
 import { calendarSettings } from "@/features/calendar-feed/server";
-import { calendarProfessionalId } from "@/features/team/professional";
+import { calendarProfessionalId } from "@/features/team/professional-server";
 import { LocationToggle } from "@/features/owner-notices/LocationToggle";
 import { PushToggle } from "@/features/push/PushToggle";
 import { shellStatus } from "@/features/shell/status";
