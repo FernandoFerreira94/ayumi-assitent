@@ -28,6 +28,7 @@ import { bestPromotion } from "@/features/wallet/promotion-rules";
 import { bookingConflict, bookingExtras, bookingSlots, type BookingExtras } from "./actions";
 import { daySpan, OUTSIDE_HOURS, outsideHours, pauseOverlap, pauseWarning } from "./agenda-grid";
 import { PauseConfirm } from "./PauseConfirm";
+import { NotifyAsk } from "./NotifyAsk";
 import { hhmm } from "./timeline";
 import type { ClientOption, ServiceOption } from "./options";
 import { METHOD_LABEL, PAYMENT_METHODS, type PaymentMethod } from "./payment";
@@ -132,6 +133,8 @@ export function BookingSteps(p: BookingStepsProps) {
   /** Dia/horário/duração que a pessoa já confirmou mesmo pegando a pausa. */
   const [pauseOk, setPauseOk] = useState<string | null>(null);
   const [askPause, setAskPause] = useState(false);
+  /** Evento de fora virando agendamento: pergunta se avisa a cliente (padrão: não avisar). */
+  const [askNotify, setAskNotify] = useState(false);
   const formRef = useRef<HTMLFormElement>(null);
   const headRef = useRef<HTMLHeadingElement>(null);
   const scrollRef = useRef<HTMLDivElement>(null);
@@ -254,6 +257,26 @@ export function BookingSteps(p: BookingStepsProps) {
   }, [conflictKey, p.fromBlockId]);
   const conflictHit = conflictKey && conflict?.key === conflictKey ? conflict.hit : null;
 
+  // Evento do Google/iPhone virando agendamento: a cliente já sabe do horário, então pergunta antes de avisar.
+  // Só quando algo sairia (WhatsApp e mensagem de agendamento ligados, cliente com telefone, de hoje em diante;
+  // horário que já passou o servidor não avisa).
+  // Pedido de sinal sempre sai (leva o valor e o Pix), então não pergunta.
+  const askTell =
+    !!p.fromBlockId &&
+    !!extras?.message.sends &&
+    !!client &&
+    !client.noPhone &&
+    pay.choice !== "request" &&
+    !!time &&
+    isDateStr(date) &&
+    date >= today;
+  function submitWith(notifyClient: "0" | "1") {
+    if (!formRef.current || p.working) return;
+    const fd = new FormData(formRef.current);
+    fd.set("notifyClient", notifyClient);
+    p.onSubmit(fd);
+  }
+
   const paidField =
     pay.choice === "full" ? "1" : pay.choice === "request" ? "request" : pay.choice === "deposit" ? "deposit" : "";
   // Prévia do WhatsApp: mesma função que monta a mensagem de verdade
@@ -298,6 +321,7 @@ export function BookingSteps(p: BookingStepsProps) {
         }
         if (conflictHit) return;
         if (pause && pauseOk !== pickKey) return setAskPause(true);
+        if (askTell) return setAskNotify(true);
         p.onSubmit(new FormData(e.currentTarget));
       }}
       className={
@@ -516,8 +540,21 @@ export function BookingSteps(p: BookingStepsProps) {
               onConfirm={() => {
                 setPauseOk(pickKey);
                 setAskPause(false);
+                if (askTell) return setAskNotify(true);
                 if (formRef.current && !p.working) p.onSubmit(new FormData(formRef.current));
               }}
+            />
+          ) : askNotify && askTell ? (
+            <NotifyAsk
+              title={`Avisar ${client ? firstName(client.label) : "a cliente"} agora?`}
+              text="Esse horário veio da sua agenda, então ela já deve saber. O 1º aviso, que pede a confirmação, sai sozinho no horário de sempre."
+              noLabel="Não avisar"
+              yesLabel="Avisar agora"
+              preferNo
+              busy={p.working}
+              onNo={() => submitWith("0")}
+              onYes={() => submitWith("1")}
+              onBack={() => setAskNotify(false)}
             />
           ) : (
             <button

@@ -1,13 +1,24 @@
 /**
- * Entrada de primeiro acesso: Você → Seu salão → Horários → Avisos → Agenda → Localização → Tudo pronto.
- * Só funções puras (ordem, pulo de tela, progresso): a tela e as permissões ficam em EntryFlow.
+ * Entrada de primeiro acesso: Você → Seu salão → Horários → Mensagens → Avisos → Agenda → Localização →
+ * O que o Bubbly faz → Tudo pronto. O WhatsApp não é conectado aqui (a pessoa conhece o produto antes; fica em
+ * Ajustes). Só funções puras (ordem, pulo de tela, progresso): a tela e as permissões ficam em EntryFlow.
  */
-export type EntryStep = "you" | "salon" | "hours" | "push" | "calendar" | "location" | "done";
+export type EntryStep = "you" | "salon" | "hours" | "messages" | "push" | "calendar" | "location" | "intro" | "done";
 
-export const ENTRY_ORDER: readonly EntryStep[] = ["you", "salon", "hours", "push", "calendar", "location", "done"];
+export const ENTRY_ORDER: readonly EntryStep[] = [
+  "you",
+  "salon",
+  "hours",
+  "messages",
+  "push",
+  "calendar",
+  "location",
+  "intro",
+  "done",
+];
 
-/** Telas que ganham um pontinho (o resumo final não). Conta nova: 6. Só o perfil (conta antiga): 2. */
-export const DOT_STEPS = ["you", "salon", "hours", "push", "calendar", "location"] as const;
+/** Telas que entram na barra de progresso (o resumo final não). Conta nova: 8. Só o perfil (conta antiga): 2. */
+export const DOT_STEPS = ["you", "salon", "hours", "messages", "push", "calendar", "location", "intro"] as const;
 export const PROFILE_DOTS = ["you", "salon"] as const;
 export type DotStep = (typeof DOT_STEPS)[number];
 
@@ -56,14 +67,19 @@ export function nextStep(step: EntryStep, facts: EntryFacts): EntryStep {
   return next ? resolveStep(next, facts) : "done";
 }
 
-/** Você, Seu salão, Horários e o resumo não têm "Pular". */
+/** Você, Seu salão, Horários e o resumo não têm "Pular" (são o obrigatório). */
 export function canSkip(step: EntryStep): boolean {
-  return step === "push" || step === "calendar" || step === "location";
+  return step === "messages" || step === "push" || step === "calendar" || step === "location" || step === "intro";
+}
+
+/** Obrigatório (Você, Seu salão, Horários) x opcional: a barra pinta diferente e diz "Opcional" na tela. */
+export function isOptional(step: EntryStep): boolean {
+  return canSkip(step);
 }
 
 export type DotState = "now" | "done" | "next";
 
-/** Estado de cada pontinho para a tela atual (telas puladas contam como feitas). */
+/** Estado de cada trecho da barra para a tela atual (telas puladas contam como feitas). */
 export function dotStates(step: EntryStep, dots: readonly DotStep[] = DOT_STEPS): DotState[] {
   const at = dots.indexOf(step as DotStep);
   return dots.map((_, i) => (at < 0 || i < at ? "done" : i === at ? "now" : "next"));

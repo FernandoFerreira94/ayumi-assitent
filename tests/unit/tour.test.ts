@@ -20,19 +20,18 @@ describe("unionBox", () => {
 });
 
 describe("TOUR_STEPS", () => {
-  it("tem 4 passos: Oi, WhatsApp, Mensagens e fim (o resto virou a entrada de primeiro acesso)", () => {
-    expect(TOUR_STEPS.map((s) => s.title)).toEqual([
-      "Oi, eu sou o Bubbly!",
-      "Conecte o WhatsApp",
-      "Edite suas mensagens",
-      "Agora é com você!",
-    ]);
-    expect(TOUR_STEPS.map((s) => s.target)).toEqual([undefined, "#ajuste-whatsapp", "#ajuste-mensagens", undefined]);
+  it("tem só 2 balões: o + com as abas e onde fica Ajustes (o peso ficou na entrada de primeiro acesso)", () => {
+    expect(TOUR_STEPS.map((s) => s.title)).toEqual(["Tudo começa aqui", "O resto fica em Ajustes"]);
+    expect(TOUR_STEPS[1].text).toMatch(/conectar o WhatsApp/);
   });
 
-  it("começa e termina sem destaque, e todo passo de toque tem alvo", () => {
-    expect(TOUR_STEPS[0].target).toBeUndefined();
-    expect(TOUR_STEPS.at(-1)!.target).toBeUndefined();
-    for (const s of TOUR_STEPS.filter((s) => s.advance === "tap")) expect(s.target).toBeTruthy();
+  it("fica na tela onde a pessoa está e todo passo tem destaque no celular e no desktop", () => {
+    for (const s of TOUR_STEPS) {
+      expect(s.path).toBeUndefined();
+      expect(s.target).toBeTruthy();
+    }
+    expect(TOUR_STEPS[0].target).toContain(".tabbar");
+    expect(TOUR_STEPS[0].target).toContain('[data-tour="sidenav"]');
+    expect(TOUR_STEPS[1].target).toContain("Abrir menu");
   });
 });

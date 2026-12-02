@@ -1,11 +1,12 @@
 import type { Metadata } from "next";
 import { eq } from "drizzle-orm";
 import { redirect } from "next/navigation";
-import { getDb } from "@/db/client";
+import { getDb, withTenant } from "@/db/client";
 import { tenants } from "@/db/schema";
 import { IphoneCalendarBody } from "@/features/settings/connection-bodies";
 import { isGoogleCalendarConnected } from "@/features/google/server";
 import { EntryFlow } from "@/features/onboarding/EntryFlow";
+import { getMessageSettings } from "@/features/reminders/core";
 import { entryHours, entryStatus } from "@/features/onboarding/server";
 import { shouldEnterEntry, startEntryAt } from "@/features/onboarding/profile";
 import { maskCep } from "@/features/salon/address";
@@ -19,7 +20,8 @@ import { requireTenant } from "@/lib/tenant";
 export const metadata: Metadata = { title: "Primeiro acesso" };
 
 /**
- * Entrada de primeiro acesso: Você → Seu salão → Horários → Avisos → Agenda → Localização → Tudo pronto.
+ * Entrada de primeiro acesso: Você → Seu salão → Horários → Mensagens → Avisos → Agenda → Localização →
+ * O que o Bubbly faz → Tudo pronto.
  * Fica fora do layout do app (sem barra de abas). Contas antigas com perfil incompleto só veem Você e Seu salão.
  * `?etapa=agenda` é a volta do Google.
  */
@@ -28,15 +30,17 @@ export default async function PrimeiroAcessoPage({ searchParams }: PageProps<"/p
   const status = await entryStatus(userId);
   if (!shouldEnterEntry(status.onboardingPending, status.profileComplete)) redirect("/agenda");
   const { etapa } = await searchParams;
-  const [googleConnected, week, [salon]] = await Promise.all([
+  const [googleConnected, week, messages, [salon]] = await Promise.all([
     isGoogleCalendarConnected(tenantId),
     entryHours(tenantId),
+    withTenant(tenantId, (tx) => getMessageSettings(tx)),
     getDb()
       .select({
         name: tenants.name,
         ownerName: tenants.ownerName,
         businessPhone: tenants.businessPhone,
         instance: tenants.whatsappInstance,
+        fullAddress: tenants.address,
         segments: tenants.segments,
         locationSource: tenants.locationSource,
         cep: tenants.addressCep,
@@ -80,6 +84,9 @@ export default async function PrimeiroAcessoPage({ searchParams }: PageProps<"/p
       profileComplete={status.profileComplete}
       onboardingPending={status.onboardingPending}
       initialWeek={week}
+      messages={messages}
+      messageAddress={salon?.fullAddress ?? ""}
+      whatsappOn={!!salon?.instance}
       googleConnected={googleConnected}
       locationOn={salon?.locationSource === "device"}
       publicKey={process.env.NEXT_PUBLIC_VAPID_PUBLIC_KEY ?? null}

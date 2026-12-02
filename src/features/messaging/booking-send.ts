@@ -32,6 +32,7 @@ export async function sendBookingMessage(
   tenantId: string,
   appointmentId: string,
   now = new Date(),
+  opts: { onlyDeposit?: boolean } = {},
 ): Promise<BookingMessageResult> {
   try {
     const [t] = await getDb()
@@ -83,6 +84,9 @@ export async function sendBookingMessage(
     // Desligada em Ajustes > Mensagens: nada sai ao agendar (o 1º aviso continua, se estiver ligado). Sinal pendente
     // fica como antes: a mensagem com o valor e o Pix sai mesmo assim, senão a cliente não tem como pagar
     if (t && !t.on && !left) return "skipped";
+    // Evento da agenda pessoal que virou agendamento e a dona escolheu "Não avisar": a cliente já sabe do horário.
+    // Só o pedido de sinal sai (senão ela não tem como pagar); o 1º aviso continua no horário dele
+    if (opts.onlyDeposit && !left) return "skipped";
     // Pix "copia e cola" com o valor: vai sozinho numa 2ª mensagem (null = chave não reconhecida; só a chave em texto)
     const code = left ? pixCopyPaste({ key: t?.pixKey, name: t?.name, city: t?.city, cents: left }) : null;
     const deposit = left ? { cents: left, pixKey: t?.pixKey, copyPaste: !!code } : null;
