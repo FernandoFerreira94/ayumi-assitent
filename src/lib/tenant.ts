@@ -2,6 +2,7 @@ import "server-only";
 import { sql } from "drizzle-orm";
 import { getDb } from "@/db/client";
 import { canOpenPath } from "@/features/team/access";
+import { inviteFromCookie } from "@/features/team/invite-server";
 import { membershipOf } from "@/features/team/membership";
 import { getSession, requireSession } from "./session";
 import { redirect } from "next/navigation";
@@ -13,7 +14,11 @@ import { redirect } from "next/navigation";
 export async function requireTenant() {
   const session = await requireSession();
   const m = await membershipOf(session.user.id);
-  if (!m) redirect("/login?error=NOT_ALLOWED");
+  if (!m) {
+    // Conta nova que veio por convite e ainda não confirmou: volta à pergunta "Entrar na equipe de ...?"
+    const invite = await inviteFromCookie();
+    redirect(invite ? `/convite/${invite}` : "/login?error=NOT_ALLOWED");
+  }
   return {
     userId: session.user.id,
     userName: session.user.name,

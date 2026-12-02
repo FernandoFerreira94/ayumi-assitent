@@ -15,7 +15,7 @@ import {
   verifyEmailEmail,
 } from "@/features/auth/emails";
 import { CALENDAR_SCOPE, CONTACTS_SCOPE } from "@/features/google/scope";
-import { INVITE_COOKIE, hashInviteToken, isInviteToken } from "@/features/team/invite";
+import { INVITE_COOKIE, isInviteToken } from "@/features/team/invite";
 import { isEmailAllowed } from "./allowed-emails";
 import { sendEmail } from "./email";
 import { isStrongPassword } from "./password";
@@ -71,11 +71,10 @@ async function inviteTokenFromCookie(): Promise<string | null> {
   }
 }
 
-/** Convite que ainda vale: libera o cadastro mesmo fora da lista de e-mails do piloto. */
-async function hasValidInvite(token: string | null): Promise<boolean> {
-  if (!token) return false;
-  const r = await pool.query("select state from team_invite_preview($1)", [hashInviteToken(token)]);
-  return r.rows[0]?.state === "valid";
+/** Convite que ainda vale: libera o cadastro mesmo fora da lista de e-mails do piloto (não entra no salão sozinho). */
+async function hasValidInvite(): Promise<boolean> {
+  const { inviteIsValid } = await import("@/features/team/invite-accept");
+  return inviteIsValid(await inviteTokenFromCookie());
 }
 
 export const auth = betterAuth({
@@ -198,46 +197,18 @@ export const auth = betterAuth({
     user: {
       create: {
         before: async (user) => {
-          if (!isEmailAllowed(user.email) && !(await hasValidInvite(await inviteTokenFromCookie()))) {
+          if (!isEmailAllowed(user.email) && !(await hasValidInvite())) {
             throw new APIError("FORBIDDEN", { message: "NOT_ALLOWED" });
           }
         },
         after: async (user) => {
-          // Veio por um convite: entra no salão de quem convidou (papel e profissional do convite), sem criar estúdio.
-          // O aceite é atômico no banco; se falhar (usado, expirado), a conta recém-criada é desfeita.
-          const invite = await inviteTokenFromCookie();
-          if (invite) {
-            try {
-              await pool.query("select accept_team_invite($1, $2)", [hashInviteToken(invite), user.id]);
-              (await cookies()).delete(INVITE_COOKIE);
-              return;
-            } catch (e) {
-              const msg = e instanceof Error ? e.message : "";
-              const code = /INVITE_(USED|EXPIRED|INVALID)/.exec(msg)?.[0] ?? "INVITE_INVALID";
-              await pool.query('delete from "user" where id = $1', [user.id]).catch(() => undefined);
-              throw new APIError("FORBIDDEN", { message: code });
-            }
-          }
-          // Primeiro acesso: cria o estúdio do usuário e o vínculo de dono.
-          const client = await pool.connect();
-          try {
-            await client.query("begin");
-            const t = await client.query("insert into tenants (name) values ($1) returning id", [
-              `Estúdio de ${user.name}`,
-            ]);
-            await client.query("insert into memberships (user_id, tenant_id, role) values ($1, $2, 'owner')", [
-              user.id,
-              t.rows[0].id,
-            ]);
-            await client.query("commit");
-            // Aviso no celular do dono do produto (sem nome: o texto passa pela Apple/Google). Nunca derruba o cadastro.
-            void alertSignup();
-          } catch (e) {
-            await client.query("rollback");
-            throw e;
-          } finally {
-            client.release();
-          }
+          // Convite válido no cookie: não cria estúdio nem entra em salão nenhum aqui. A pessoa confirma depois em
+          // /convite/<token> ("Entrar na equipe de ...?"), que valida o convite de novo; recusar cria o estúdio próprio.
+          // Primeiro acesso sem convite: cria o estúdio do usuário e o vínculo de dona.
+          const { onUserCreated } = await import("@/features/team/invite-accept");
+          const outcome = await onUserCreated(user, await inviteTokenFromCookie());
+          // Aviso no celular do dono do produto (sem nome: o texto passa pela Apple/Google). Nunca derruba o cadastro.
+          if (outcome === "own_studio") void alertSignup();
         },
       },
     },
@@ -250,7 +221,7 @@ export const auth = betterAuth({
       // seu e-mail" e nada chegaria). Não há dado de cliente para proteger aqui.
       if (ctx.path === "/sign-up/email") {
         const email = (ctx.body as { email?: unknown } | undefined)?.email;
-        if (!isEmailAllowed(typeof email === "string" ? email : null)) {
+        if (!isEmailAllowed(typeof email === "string" ? email : null) && !(await hasValidInvite())) {
           throw new APIError("FORBIDDEN", { message: "NOT_ALLOWED", code: "NOT_ALLOWED" });
         }
         // Senha do cadastro: maiúscula, minúscula, número e caractere especial (mesma regra do formulário)

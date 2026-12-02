@@ -1,7 +1,8 @@
 import "server-only";
 import { sql } from "drizzle-orm";
+import { cookies } from "next/headers";
 import { getDb } from "@/db/client";
-import { hashInviteToken, isInviteToken, type InviteState } from "./invite";
+import { INVITE_COOKIE, hashInviteToken, isInviteToken, type InviteState } from "./invite";
 
 export type InvitePreview = {
   salon: string;
@@ -24,4 +25,10 @@ export async function teamInvitePreview(token: string): Promise<InvitePreview | 
   }>(sql`select * from team_invite_preview(${hashInviteToken(token)})`);
   const r = rows[0];
   return r ? { salon: r.tenant_name, role: r.role, professionalName: r.professional_name, state: r.state } : null;
+}
+
+/** Token do convite guardado no cookie (com o formato certo); null se não há. */
+export async function inviteFromCookie(): Promise<string | null> {
+  const v = (await cookies()).get(INVITE_COOKIE)?.value;
+  return v && isInviteToken(v) ? v : null;
 }

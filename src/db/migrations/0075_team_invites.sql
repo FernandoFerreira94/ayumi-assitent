@@ -8,6 +8,8 @@ CREATE TABLE team_invites (
   token_hash text NOT NULL UNIQUE,
   role text NOT NULL CHECK (role IN ('admin', 'professional')),
   professional_id uuid REFERENCES professionals(id) ON DELETE CASCADE,
+  -- Preenchido: só a conta com este e-mail aceita (comparação sem caixa)
+  email text,
   expires_at timestamptz NOT NULL,
   used_at timestamptz,
   created_by text REFERENCES "user"(id) ON DELETE SET NULL,
@@ -63,7 +65,9 @@ REVOKE ALL ON FUNCTION team_invite_preview(text) FROM PUBLIC;
 GRANT EXECUTE ON FUNCTION team_invite_preview(text) TO app_user;
 
 -- Aceita o convite de forma atômica: marca como usado e cria o vínculo (role e profissional do convite).
--- Falha com INVITE_INVALID | INVITE_EXPIRED | INVITE_USED; qualquer erro desfaz tudo (inclusive o "usado").
+-- Só é chamada quando a pessoa confirma "Entrar na equipe" (nunca no cadastro). Falha com INVITE_INVALID |
+-- INVITE_EXPIRED | INVITE_USED | INVITE_EMAIL (convite de outro e-mail) | INVITE_HAS_SALON (a conta já tem salão);
+-- qualquer erro desfaz tudo (inclusive o "usado").
 CREATE FUNCTION accept_team_invite(p_hash text, p_user text) RETURNS uuid
 LANGUAGE plpgsql SECURITY DEFINER SET search_path = public, pg_temp AS $$
 DECLARE
@@ -79,6 +83,13 @@ BEGIN
       RAISE EXCEPTION 'INVITE_EXPIRED';
     END IF;
     RAISE EXCEPTION 'INVITE_INVALID';
+  END IF;
+  IF EXISTS (SELECT 1 FROM memberships WHERE user_id = p_user) THEN
+    RAISE EXCEPTION 'INVITE_HAS_SALON';
+  END IF;
+  IF v.email IS NOT NULL
+     AND NOT EXISTS (SELECT 1 FROM "user" u WHERE u.id = p_user AND lower(u.email) = lower(v.email)) THEN
+    RAISE EXCEPTION 'INVITE_EMAIL';
   END IF;
   -- A profissional já tem outro login: o convite não vale mais
   IF v.professional_id IS NOT NULL

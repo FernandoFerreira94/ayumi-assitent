@@ -155,10 +155,10 @@ d("migration 0075: convites e funções SECURITY DEFINER (Postgres real)", () =>
     });
   });
 
-  it("falha no vínculo desfaz o 'usado' (atomicidade): quem já tem salão não consome o convite", async () => {
+  it("quem já tem salão recebe INVITE_HAS_SALON e não consome o convite", async () => {
     await invite(T.a, "h-admin", "admin", null);
     await expect(asApp((tx) => tx`select accept_team_invite('h-admin', 'u-novo')`)).rejects.toMatchObject({
-      code: "23505",
+      message: "INVITE_HAS_SALON",
     });
     const [i] = await db`select used_at from team_invites where token_hash = 'h-admin'`;
     expect(i.used_at).toBeNull();
@@ -174,6 +174,20 @@ d("migration 0075: convites e funções SECURITY DEFINER (Postgres real)", () =>
     await expect(asApp((tx) => tx`select accept_team_invite('h-dup', 'u-novo5')`)).rejects.toMatchObject({
       message: "INVITE_INVALID",
     });
+  });
+
+  it("convite com e-mail só vale para a conta daquele e-mail (sem caixa) e não é consumido pela errada", async () => {
+    await db`insert into team_invites (tenant_id, token_hash, role, email, expires_at)
+      values (${T.a}, 'h-mail', 'admin', 'U-Ext@X.com', now() + interval '1 day')`;
+    for (const id of ["u-outro", "u-ext"]) await db`insert into "user" (id, name, email) values (${id}, ${id}, ${id + "@x.com"})`;
+    await expect(asApp((tx) => tx`select accept_team_invite('h-mail', 'u-outro')`)).rejects.toMatchObject({
+      message: "INVITE_EMAIL",
+    });
+    const [i] = await db`select used_at from team_invites where token_hash = 'h-mail'`;
+    expect(i.used_at).toBeNull();
+    await asApp((tx) => tx`select accept_team_invite('h-mail', 'u-ext')`);
+    const [m] = await db`select tenant_id, role from memberships where user_id = 'u-ext'`;
+    expect(m).toEqual({ tenant_id: T.a, role: "admin" });
   });
 
   it("as funções não são executáveis por PUBLIC", async () => {

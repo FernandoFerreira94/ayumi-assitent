@@ -2,7 +2,7 @@
 
 import { revalidatePath } from "next/cache";
 import { cookies, headers } from "next/headers";
-import { eq } from "drizzle-orm";
+import { eq, sql } from "drizzle-orm";
 import { z } from "zod";
 import { getDb, withTenant } from "@/db/client";
 import { tenants } from "@/db/schema";
@@ -25,7 +25,10 @@ import {
   inviteWhatsappUrl,
   isInviteToken,
 } from "./invite";
-import { membersOf } from "./membership";
+import { membersOf, membershipOf } from "./membership";
+import { acceptInvite, createOwnStudio } from "./invite-accept";
+import { requireSession } from "@/lib/session";
+import { isEmailAllowed } from "@/lib/allowed-emails";
 import { canAs } from "./permissions";
 import { teamInvitePreview } from "./invite-server";
 
@@ -191,4 +194,33 @@ export async function startInvite(token: string): Promise<ActionResult> {
 async function salonName(tenantId: string): Promise<string | null> {
   const [t] = await getDb().select({ name: tenants.name }).from(tenants).where(eq(tenants.id, tenantId));
   return t?.name ?? null;
+}
+
+/**
+ * "Entrar na equipe": a pessoa logada confirma o convite. Tudo é conferido de novo no banco (existe, não usado,
+ * não expirado, e-mail igual se o convite tem e-mail, conta sem salão). O cookie do convite sai, aceitando ou não.
+ */
+export async function confirmInvite(token: string): Promise<ActionResult> {
+  const session = await requireSession();
+  const r = await acceptInvite(token, session.user.id);
+  (await cookies()).delete(INVITE_COOKIE);
+  if (!r.ok) return fail(r.code);
+  revalidatePath("/", "layout");
+  return ok();
+}
+
+/**
+ * "Agora não": tira o cookie do convite. Conta nova que só existia à espera do convite (sem salão) ganha o próprio
+ * estúdio, como no cadastro comum, se o e-mail pode usar o app; senão sai (a conta é desfeita).
+ */
+export async function declineInvite(): Promise<ActionResult<{ to: string }>> {
+  const session = await requireSession();
+  (await cookies()).delete(INVITE_COOKIE);
+  if (await membershipOf(session.user.id)) return ok({ to: "/agenda" });
+  if (isEmailAllowed(session.user.email)) {
+    await createOwnStudio({ id: session.user.id, name: session.user.name });
+    return ok({ to: "/entrar" });
+  }
+  await getDb().execute(sql`delete from "user" where id = ${session.user.id}`);
+  return ok({ to: "/login?sessao=invalida" });
 }

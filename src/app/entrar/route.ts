@@ -1,6 +1,7 @@
 import { isPlatformAdmin } from "@/features/admin/access";
 import { getSession } from "@/lib/session";
 import { landingAfterLogin } from "@/features/admin/landing";
+import { inviteFromCookie } from "@/features/team/invite-server";
 
 /**
  * Destino logo depois do login (senha, código, Google e app da loja). O dono do produto (ADMIN_USER_IDS) cai no
@@ -12,6 +13,8 @@ import { landingAfterLogin } from "@/features/admin/landing";
  */
 export async function GET() {
   const session = await getSession();
-  const to = landingAfterLogin(session ? isPlatformAdmin(session.user.id) : null);
+  // Entrou por um convite (Google ou e-mail): primeiro a pergunta "Entrar na equipe de ...?", nunca entrar sozinho
+  const invite = session ? await inviteFromCookie() : null;
+  const to = invite ? `/convite/${invite}` : landingAfterLogin(session ? isPlatformAdmin(session.user.id) : null);
   return new Response(null, { status: 307, headers: { Location: to, "Cache-Control": "no-store" } });
 }

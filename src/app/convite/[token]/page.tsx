@@ -1,19 +1,23 @@
 import type { Metadata } from "next";
-import { redirect } from "next/navigation";
 import { Wordmark } from "@/components/brand/Wordmark";
 import { teamInvitePreview } from "@/features/team/invite-server";
+import { membershipOf } from "@/features/team/membership";
 import { getSession } from "@/lib/session";
 import { ERROR_MESSAGES } from "@/lib/errors";
+import { InviteConfirm, InviteLeave } from "./InviteConfirm";
 import { InviteStart } from "./InviteStart";
 
 export const metadata: Metadata = { title: "Convite", robots: { index: false } };
 
-/** Página pública do convite: quem recebe o link vê o salão e entra com o Google. Não vaza nada além do necessário. */
+/**
+ * Página do convite. Sem login: mostra o salão e leva ao Google ou ao e-mail (o token vai num cookie). Com login:
+ * pergunta "Entrar na equipe de ...?" e só entra no salão se a pessoa confirmar (validado de novo no servidor).
+ * Não vaza nada além do necessário.
+ */
 export default async function ConvitePage({ params }: { params: Promise<{ token: string }> }) {
   const { token } = await params;
-  // Quem já tem conta não precisa de convite
-  if (await getSession()) redirect("/agenda");
-  const invite = await teamInvitePreview(token);
+  const [invite, session] = await Promise.all([teamInvitePreview(token), getSession()]);
+  const member = session ? await membershipOf(session.user.id) : null;
 
   const problem = !invite
     ? ERROR_MESSAGES.INVITE_INVALID
@@ -21,7 +25,9 @@ export default async function ConvitePage({ params }: { params: Promise<{ token:
       ? ERROR_MESSAGES.INVITE_EXPIRED
       : invite.state === "used"
         ? ERROR_MESSAGES.INVITE_USED
-        : null;
+        : session && member
+          ? ERROR_MESSAGES.INVITE_HAS_SALON
+          : null;
 
   const who =
     invite?.role === "professional" && invite.professionalName
@@ -39,15 +45,29 @@ export default async function ConvitePage({ params }: { params: Promise<{ token:
         <Wordmark />
       </h1>
       {problem ? (
-        <p role="alert" className="rounded-2xl bg-fail-bg px-4 py-3 text-center text-sm font-semibold text-fail">
-          {problem}
-        </p>
+        <>
+          <p role="alert" className="rounded-2xl bg-fail-bg px-4 py-3 text-center text-sm font-semibold text-fail">
+            {problem}
+          </p>
+          {/* Logada: tira o convite do caminho e segue (conta sem salão ganha o próprio estúdio) */}
+          {session ? <InviteLeave label="Continuar" /> : null}
+        </>
+      ) : session ? (
+        <>
+          <div className="grid gap-1 text-center">
+            <p className="text-2xl font-bold">Entrar na equipe de {invite!.salon}?</p>
+            <p className="text-base font-semibold text-muted">
+              {who ? `Você vai entrar ${who}. ` : ""}A conta {session.user.email} passa a ver a agenda deste salão.
+            </p>
+          </div>
+          <InviteConfirm token={token} />
+        </>
       ) : (
         <>
           <div className="grid gap-1 text-center">
             <p className="text-2xl font-bold">Você foi convidada!</p>
             <p className="text-base font-semibold text-muted">
-              Entre na agenda do {invite!.salon} {who}.
+              Entre na agenda do {invite!.salon} {who}. Depois de entrar, você confirma o convite.
             </p>
           </div>
           <InviteStart token={token} />

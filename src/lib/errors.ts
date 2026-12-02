@@ -18,6 +18,8 @@ export const ERROR_MESSAGES = {
   INVITE_INVALID: "Esse convite não é válido. Peça um novo link à dona ou à gerente do salão.",
   INVITE_EXPIRED: "Esse convite expirou. Peça um novo link à dona ou à gerente do salão.",
   INVITE_USED: "Esse convite já foi usado. Peça um novo link à dona ou à gerente do salão.",
+  INVITE_EMAIL: "Esse convite é para outro e-mail. Entre com a conta do e-mail convidado.",
+  INVITE_HAS_SALON: "Esta conta já faz parte de um salão. Para entrar nesta equipe, use outra conta.",
   HAS_FUTURE_APPOINTMENTS: "Essa profissional tem atendimentos futuros. Passe para outra profissional ou cancele antes de desativar.",
   LAST_PROFESSIONAL: "O salão precisa de pelo menos uma profissional ativa.",
   PROFESSIONAL_HAS_LOGIN: "Essa profissional já tem acesso ao app.",

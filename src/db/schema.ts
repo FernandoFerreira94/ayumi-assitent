@@ -669,6 +669,8 @@ export const teamInvites = pgTable(
     tokenHash: text("token_hash").notNull().unique(),
     role: text("role").notNull().$type<"admin" | "professional">(),
     professionalId: uuid("professional_id").references(() => professionals.id, { onDelete: "cascade" }),
+    /** Preenchido: só a conta com este e-mail aceita. */
+    email: text("email"),
     expiresAt: timestamp("expires_at", { withTimezone: true }).notNull(),
     usedAt: timestamp("used_at", { withTimezone: true }),
     createdBy: text("created_by"),
