@@ -5,6 +5,7 @@ import { appointments, clients, messages, tenants } from "@/db/schema";
 import { sendToAll } from "@/features/push/core";
 import type { PushPort } from "@/features/push/port";
 import {
+  AI_MAX_REPLIES_24H,
   ANSWER_WINDOW_HOURS,
   CORRECTION_HOURS,
   looksLikeAnswer,
@@ -427,10 +428,10 @@ export async function handleInbound(msg: InboundText, deps: InboundDeps): Promis
   // Decisão. Fora da transação: o modelo vai para a rede e não deve segurar o banco
   // 1. número sozinho (aviso antigo com menu) → regra; 2. IA ligada, dentro da janela e dos limites → modelo;
   // 3. IA desligada, falhou, fora do limite ou abaixo de 0,9 → regras de palavras; 4. ninguém entendeu → aviso à dona
-  const byRule = (intent: Intent): AiPlan => ({ action: "apply", intent, sendAck: true });
+  const byRule = (intent: Intent, sendAck = true): AiPlan => ({ action: "apply", intent, sendAck });
   let plan: AiPlan;
   // O que a IA achou (só para guardar a resposta não entendida; nunca vai para log com o texto)
-  const read: { asked: boolean; verdict: AiVerdict | null } = { asked: false, verdict: null };
+  const read: { verdict: AiVerdict | null } = { verdict: null };
   // Pediu para remarcar já dizendo o dia: nada para a cliente, a dona é avisada e combina
   let preferenceToOwner = false;
   if (target && followUp)
@@ -450,15 +451,14 @@ export async function handleInbound(msg: InboundText, deps: InboundDeps): Promis
         text: msg.text,
         alreadyHandedOff: target.handedOff,
       },
-      async () => {
-        read.asked = true;
-        return (read.verdict = await classify(msg.text, t.aiRules));
-      },
+      async () => (read.verdict = await classify(msg.text, t.aiRules)),
     );
     // Modelo não leu (dona na conversa, teto de leituras), falhou ou não teve certeza para aplicar: valem as regras
-    // de hoje. Com certeza ≥ 0,9 o modelo vence a regra
-    if (ruleIntent && plan.action !== "apply") plan = byRule(ruleIntent);
-    else if (plan.action === "apply" && plan.intent === "reschedule" && read.verdict?.preference) {
+    // de hoje, com o mesmo teto de respostas automáticas em 24 h. Com certeza ≥ 0,9 o modelo vence a regra
+    if (ruleIntent && plan.action !== "apply")
+      plan = byRule(ruleIntent, ai.autoRepliesLast24h < AI_MAX_REPLIES_24H);
+    // Remarcar já dizendo o dia (o modelo viu a preferência, mesmo sem certeza para aplicar): sem a pergunta de data
+    if (plan.action === "apply" && plan.intent === "reschedule" && read.verdict?.preference) {
       plan = { ...plan, sendAck: false };
       preferenceToOwner = true;
     }
