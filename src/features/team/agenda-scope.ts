@@ -19,7 +19,9 @@ export type AgendaScope = {
  * - Profissional (D5) vê e agenda só na própria agenda: sem filtro nem escolha.
  * - Dona/gerente com 2+ ativas: filtro "Todas / por profissional" e escolha no agendar,
  *   com a do filtro (ou a ligada ao login, ou a primeira) já marcada.
- * - Com uma ativa só: nada muda.
+ * - Com uma ativa só: nada muda (sem profissional escolhida, o banco usa a padrão, que é a ativa:
+ *   `default_professional_id` ordena por active desc, position, created_at).
+ * `active` vem só com as ativas, na ordem de posição; a "primeira" é a primeira ativa.
  */
 export function agendaScope(actor: Actor, active: ProfessionalOption[], requested?: string | null): AgendaScope {
   if (actor.role === "professional") {

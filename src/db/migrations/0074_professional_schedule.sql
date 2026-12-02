@@ -2,7 +2,7 @@
 -- professional_id em appointments, blocks (null = salão todo), working_hours e slot_lists;
 -- a sobreposição de horários passa a valer por profissional, não por salão.
 
--- 1) Profissional padrão do salão: a primeira (position, created_at). Se o salão não tem nenhuma,
+-- 1) Profissional padrão do salão: a primeira ativa (active desc, position, created_at). Se o salão não tem nenhuma,
 --    cria uma com o nome da dona (owner_name) ou o do salão. SECURITY DEFINER porque roda dentro de
 --    withTenant como app_user; só aceita o salão ativo na sessão (quando há um), então não cria
 --    profissional em outro salão. Serializa com o mesmo lock de lockTenant para não criar duas.
@@ -15,10 +15,10 @@ BEGIN
   IF v_active IS NOT NULL AND v_active::uuid IS DISTINCT FROM p_tenant THEN
     RAISE EXCEPTION 'default_professional_id: salão diferente do ativo na sessão';
   END IF;
-  SELECT id INTO v_id FROM professionals WHERE tenant_id = p_tenant ORDER BY position, created_at LIMIT 1;
+  SELECT id INTO v_id FROM professionals WHERE tenant_id = p_tenant ORDER BY active DESC, position, created_at LIMIT 1;
   IF v_id IS NOT NULL THEN RETURN v_id; END IF;
   PERFORM pg_advisory_xact_lock(hashtext(p_tenant::text));
-  SELECT id INTO v_id FROM professionals WHERE tenant_id = p_tenant ORDER BY position, created_at LIMIT 1;
+  SELECT id INTO v_id FROM professionals WHERE tenant_id = p_tenant ORDER BY active DESC, position, created_at LIMIT 1;
   IF v_id IS NOT NULL THEN RETURN v_id; END IF;
   INSERT INTO professionals (tenant_id, display_name)
   SELECT t.id, coalesce(nullif(btrim(t.owner_name), ''), t.name) FROM tenants t WHERE t.id = p_tenant
@@ -49,7 +49,7 @@ WHERE NOT EXISTS (SELECT 1 FROM professionals p WHERE p.tenant_id = t.id);
 CREATE TEMP TABLE first_professional ON COMMIT DROP AS
 SELECT DISTINCT ON (tenant_id) tenant_id, id AS professional_id
 FROM professionals
-ORDER BY tenant_id, position, created_at;
+ORDER BY tenant_id, active DESC, position, created_at;
 
 -- 3) appointments
 ALTER TABLE appointments ADD COLUMN professional_id uuid REFERENCES professionals(id);

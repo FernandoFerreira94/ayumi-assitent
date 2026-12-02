@@ -40,10 +40,10 @@ $$;
 REVOKE ALL ON FUNCTION feed_owner_by_token_hash(text) FROM PUBLIC;
 GRANT EXECUTE ON FUNCTION feed_owner_by_token_hash(text) TO app_user;
 
--- Primeira profissional do salão (só leitura; não cria, ao contrário de default_professional_id).
+-- Primeira profissional do salão, ativas antes (só leitura; não cria, ao contrário de default_professional_id).
 CREATE FUNCTION first_professional_of(p_tenant uuid) RETURNS uuid
 LANGUAGE sql STABLE SECURITY DEFINER SET search_path = public, pg_temp AS $$
-  SELECT id FROM professionals WHERE tenant_id = p_tenant ORDER BY position, created_at LIMIT 1
+  SELECT id FROM professionals WHERE tenant_id = p_tenant ORDER BY active DESC, position, created_at LIMIT 1
 $$;
 REVOKE ALL ON FUNCTION first_professional_of(uuid) FROM PUBLIC;
 GRANT EXECUTE ON FUNCTION first_professional_of(uuid) TO app_user;

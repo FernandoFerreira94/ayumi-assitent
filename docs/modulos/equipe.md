@@ -19,6 +19,7 @@
 ## Agenda por profissional (migration 0074, task A2)
 - `appointments`, `working_hours`, `slot_lists` ganham `professional_id` (NOT NULL); `blocks.professional_id` null = salão todo. Detalhes e cuidados em `agenda.md`.
 - Sobreposição de horários por profissional; índices `(professional_id, starts_at)`.
+- Profissional padrão = a primeira **ativa** (`active desc, position, created_at`) em `default_professional_id`, `first_professional_of` e `firstProfessionalId`: se a dona se desativa e fica só a Bia, agendamentos, expediente, bloqueios e Google vão para a Bia (teste `tests/db/default-professional-active.test.ts`).
 - Trigger de default: insert sem profissional entra na primeira do salão (cria uma se não houver), então cadastro novo e testes antigos seguem sem passar profissional. Helper TS: `features/team/professional.ts` (`defaultProfessionalId`, `firstProfessionalId`).
 - Backfill da 0074 cria profissional para salões criados depois da 0073 e liga as linhas existentes à primeira de cada salão.
 
