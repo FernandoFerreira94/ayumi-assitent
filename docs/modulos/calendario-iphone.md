@@ -32,6 +32,7 @@
 - Desde a A4 o link, "ocultar nomes" e a marca de assinado moram em `professionals` (`calendar_token_hash`, `calendar_hide_names`, `calendar_fetched_at`; migrations 0073 e 0076). As colunas de `tenants` (0031/0046) ficam paradas até a limpeza.
 - `blocks.external_uid` (único por estúdio), `blocks.converted_at`, check de `blocks.source` com `'icloud'` (migration `0032_icloud_calendar.sql`).
 - `icloud_calendars` + `blocks.icloud_calendar_id` (migration `0061_icloud_calendars.sql`, levou o link antigo de `tenants.icloud_calendar_url`).
+- Desde a A6 o feed anônimo acha a dona do hash por `feed_owner_by_token_hash` (função SECURITY DEFINER da 0075) e o link do iPhone e o Google exigem `calendar.own`. O iCloud é do salão e segue com `salon.settings`.
 
 ## Regras
 

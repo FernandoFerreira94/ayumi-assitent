@@ -9,6 +9,7 @@ export const SECTIONS = {
   calendarios: { href: "/ajustes/calendarios", title: "Calendários", icon: "calendar", tint: "blue" },
   notificacoes: { href: "/ajustes/notificacoes", title: "Notificações", icon: "bell", tint: "red" },
   mensagens: { href: "/ajustes/mensagens", title: "Mensagens para a cliente", icon: "message", tint: "lavender" },
+  equipe: { href: "/ajustes/equipe", title: "Equipe", icon: "users", tint: "orange" },
   expediente: { href: "/ajustes/expediente", title: "Expediente", icon: "clock", tint: "teal" },
   pagamentos: { href: "/ajustes/pagamentos", title: "Pagamentos", icon: "wallet", tint: "green" },
   suporte: { href: "/ajustes/suporte", title: "Ajuda e suporte", icon: "chat", tint: "teal" },

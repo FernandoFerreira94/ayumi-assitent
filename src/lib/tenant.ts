@@ -1,6 +1,7 @@
 import "server-only";
 import { sql } from "drizzle-orm";
 import { getDb } from "@/db/client";
+import { canOpenPath } from "@/features/team/access";
 import { membershipOf } from "@/features/team/membership";
 import { getSession, requireSession } from "./session";
 import { redirect } from "next/navigation";
@@ -31,4 +32,11 @@ export async function findTenantId(): Promise<string | null> {
     sql`select tenant_id from memberships where user_id = ${session.user.id} limit 1`,
   );
   return rows[0]?.tenant_id ?? null;
+}
+
+/** `requireTenant` para uma tela que o papel pode não abrir: sem permissão, volta ao painel. */
+export async function requireTenantFor(pathname: string) {
+  const me = await requireTenant();
+  if (!canOpenPath(me.role, pathname)) redirect("/agenda");
+  return me;
 }

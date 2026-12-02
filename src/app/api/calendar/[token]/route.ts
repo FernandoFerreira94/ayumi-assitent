@@ -17,7 +17,7 @@ export async function GET(_req: Request, ctx: RouteContext<"/api/calendar/[token
     if (!owner) return notFound();
     const [body] = await Promise.all([
       feedIcs(owner),
-      markCalendarFetched(owner.id).catch((e) => log("warn", "calendar_fetch_mark_failed", errInfo(e))),
+      markCalendarFetched(owner).catch((e) => log("warn", "calendar_fetch_mark_failed", errInfo(e))),
     ]);
     return new Response(body, {
       headers: {

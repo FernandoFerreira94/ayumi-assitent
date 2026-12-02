@@ -21,8 +21,8 @@ export const metadata: Metadata = { title: "Ajustes" };
  * Desktop: lista à esquerda e "Este aparelho" à direita; dentro das seções a lista vira a coluna lateral.
  */
 export default async function AjustesPage() {
-  const { tenantId, professionalId } = await requireTenant();
-  const groups = await loadSettingsSummary(tenantId, professionalId);
+  const { tenantId, professionalId, role } = await requireTenant();
+  const groups = await loadSettingsSummary(tenantId, professionalId, role);
 
   return (
     <PageShell back title="Ajustes" wide>

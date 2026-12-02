@@ -5,6 +5,8 @@ import { usePathname } from "next/navigation";
 import { useRef } from "react";
 import { Mascot } from "@/components/brand/Mascot";
 import type { WhatsAppState } from "@/features/shell/status";
+import { canOpenPath } from "@/features/team/access";
+import type { Role } from "@/features/team/permissions";
 import { NAV_ICONS } from "./nav-icons";
 import { ADMIN_NAV_ITEM } from "./nav-items";
 import { SignOutButton } from "./SignOutButton";
@@ -56,6 +58,7 @@ export function initials(name: string | null | undefined): string {
  * <dialog> modal dá foco preso, Esc e fundo inerte de graça.
  */
 export function AppMenu({
+  role = "owner",
   userName,
   studioName,
   whatsapp,
@@ -63,6 +66,8 @@ export function AppMenu({
   version,
   isAdmin = false,
 }: {
+  /** Papel de quem está logado: some o item das telas que ele não abre. */
+  role?: Role;
   userName: string | null;
   studioName: string | null;
   whatsapp: WhatsAppState;
@@ -167,7 +172,7 @@ export function AppMenu({
             </Link>
           ) : null}
           <ul className="grid grid-cols-3 gap-2 [&>li]:min-w-0">
-            {(isAdmin ? [...ITEMS, ADMIN_ITEM] : ITEMS).map((item) => {
+            {(isAdmin ? [...ITEMS, ADMIN_ITEM] : ITEMS).filter((i) => canOpenPath(role, i.href)).map((item) => {
               const active = pathname === item.href || pathname.startsWith(`${item.href}/`);
               const badge = item.href === "/pendencias" && pendencias > 0 ? pendencias : 0;
               const alert = item.href === "/ajustes" && attention;

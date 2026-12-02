@@ -25,10 +25,10 @@ import { readToken } from "./token-crypto";
  */
 export async function disconnectGoogle(): Promise<ActionResult<{ onlyLogin?: boolean }>> {
   const me = await requireTenant();
-  if (!canAs(me, "salon.settings")) return fail("FORBIDDEN");
   const { tenantId } = me;
   try {
     const professionalId = await calendarProfessionalId(me);
+    if (!canAs(me, "calendar.own", professionalId)) return fail("FORBIDDEN");
     const acc = await professionalGoogleAccountRaw(professionalId);
     if (!acc) return ok();
     const [{ others }] = await getDb().execute<{ others: number }>(

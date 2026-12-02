@@ -14,7 +14,7 @@
 - Novo cadastro (`lib/auth.ts`) ainda não cria profissional; a trigger da 0074 cria a primeira ao agendar ou salvar expediente.
 
 ## Próximas tasks que estendem
-- A6: telas/ações de equipe (convidar, trocar papel) e telas por papel.
+- Trocar o papel de quem já entrou (hoje só se convida; sem tela para mudar) e o limite de assentos (B7, ponto de ligação `assertSeatAvailable` em `features/team/core.ts`).
 
 ## Agenda por profissional (migration 0074, task A2)
 - `appointments`, `working_hours`, `slot_lists` ganham `professional_id` (NOT NULL); `blocks.professional_id` null = salão todo. Detalhes e cuidados em `agenda.md`.
@@ -25,12 +25,12 @@
 ## Permissões (task A3)
 - `requireTenant()` devolve `{ userId, userName, userEmail, tenantId, role, professionalId }`, lidos de `memberships` por `features/team/membership.ts` (`membershipOf`).
 - `features/team/permissions.ts`: `can(role, action, { ownProfessionalId, targetProfessionalId })` pura; `canAs(actor, action, alvo?)` para as actions; `ownAgendaId(actor)` devolve a profissional do login só para o papel `professional` (owner/admin seguem a profissional padrão, como antes).
-- Ações: `agenda.edit` (alvo = dona da agenda; null = salão todo), `clients.manage`, `services.manage`, `finance.salon`, `finance.own`, `salon.settings`, `billing.manage`, `salon.delete`.
+- Ações: `agenda.edit` (alvo = dona da agenda; null = salão todo), `clients.manage`, `services.manage`, `finance.salon`, `finance.own`, `salon.settings`, `calendar.own`, `team.manage`, `billing.manage`, `salon.delete`.
 - Matriz: owner tudo; admin tudo menos `billing.manage` e `salon.delete`; professional (D5) só `agenda.edit`/`finance.own` do próprio alvo e `clients.manage`.
 - Erro de recusa: `FORBIDDEN` no catálogo.
 - `features/team/guard.ts` (`mayEditAppointments`, `mayEditBlock`, `mayEditSlotList`) lê a dona do registro no banco, dentro do `withTenant`, nunca do input. Id inexistente passa e o core responde `NOT_ALLOWED`.
 - Onde há checagem: agenda (criar/remarcar/editar/editar detalhes/pagamento/status/vários status/`retrySync`), bloqueios, expediente e listas de vagas (`agenda.edit`); despesas, despesas fixas e categorias (`finance.salon`); serviços (`services.manage`); Ajustes do salão (perfil, endereço, cadastro inicial do salão), WhatsApp, calendários, Google, importar contatos do Google, mensagens, avisos de teste, localização, IA, exportar dados (`salon.settings`); excluir conta (`salon.delete`). Profissional que cria atendimento/bloqueio/expediente/lista grava na agenda dela.
-- Sem checagem de propósito: clientes, conversa do WhatsApp, sino, push do próprio aparelho, leituras (agenda, vagas, calendário). Ainda sem checagem (vieram da main depois do Bloco A; decidir no segmento de papéis): carteira, pacotes e promoções (`features/wallet/actions.ts`) e pular retorno (`features/returns/actions.ts`).
+- Sem checagem de propósito: clientes, conversa do WhatsApp, sino, push do próprio aparelho, leituras (agenda, vagas, calendário). Telas por papel: ver A6 abaixo. Ainda sem checagem (vieram da main depois do Bloco A; decidir no segmento de papéis): carteira, pacotes e promoções (`features/wallet/actions.ts`) e pular retorno (`features/returns/actions.ts`).
 - Testes: `tests/unit/permissions.test.ts` (matriz) e `tests/db/professional-isolation.test.ts`.
 
 ## Calendários por profissional (task A4, migration 0076)
@@ -38,10 +38,19 @@
 - Google: a conta Google do login ligado à profissional (`memberships.professional_id`). Profissional sem login, ou com login sem Google, não sincroniza e não dá erro. Dona sem vínculo (cadastro novo) vale pela profissional padrão.
 - 0076: `professionals.calendar_fetched_at` ("assinado no iPhone"), copiada de `tenants.calendar_fetched_at` quando o link é o mesmo.
 - iCloud continua do salão (ver `calendario-iphone.md`, "Por profissional").
-- Os gates de A3 continuam: criar/desligar link, ocultar nomes, iCloud e desconectar Google exigem `salon.settings` (owner/admin).
+- Desde a A6, criar/desligar link, ocultar nomes e desconectar Google exigem `calendar.own` com alvo = a profissional do calendário: a profissional gerencia o próprio; owner/admin, o da padrão do salão. O iCloud (do salão) segue com `salon.settings`.
 
 ## Avisos e push por profissional (task A5)
 - Push de atendimento (resposta da cliente no WhatsApp e "não respondeu") vai ao login da profissional do atendimento mais dona/admin (`push/recipients.ts`, `team/membership.membersOf`). Conversa sem atendimento: só dona/admin.
 - Avisos do dia: dona/admin recebem o resumo do salão; profissional o da própria agenda (e só se trabalha no dia). Detalhes em `avisos-push.md`.
 - Chave `{profissional}` nos textos de WhatsApp (agendamento, 1º e 2º aviso), vazia no salão com uma só profissional ativa (`reminders/text.professionalLabel`). Chip na Central de mensagens.
 - Cuidado: login com papel `professional` sem profissional ligada (o antigo `staff`) não recebe push de atendimento nem aviso do dia.
+
+## Equipe, convite e telas por papel (task A6, migration 0075)
+- Tela `/ajustes/equipe` (`team.manage`: dona e gerente): lista, adiciona, renomeia, desativa e reativa profissionais (`features/team/TeamList.tsx`, `actions.ts`, regras em `core.ts`). Desativar com atendimentos futuros exige destino: passar para outra profissional ou cancelar (o histórico fica); nunca desativa a última ativa (`LAST_PROFESSIONAL`). Atendimentos mexidos são ressincronizados no Google (`syncAppointmentSafe`).
+- Convite: `team_invites` (RLS por salão, só o hash do token, vale 7 dias, uso único). Dona convida profissional ou gerente; gerente só convida profissional. Link `/convite/<token>` (público, `proxy.ts` libera `/convite/`): mostra salão e papel e leva ao Google. `startInvite` grava o token no cookie httpOnly `bubbly_invite` (1 h); o hook `user.create` de `lib/auth.ts` lê o cookie, dispensa a lista ALLOWED_EMAILS, chama `accept_team_invite` (atômica: marca usado e cria o vínculo com papel e profissional do convite) e não cria estúdio nem manda o alerta de cadastro. Se o aceite falha (usado, expirado), apaga o usuário novo e devolve `INVITE_*` ao login. Quem já tem conta é mandado a `/agenda`.
+- O vínculo criado pelo convite já nasce com `onboarding_done_at` preenchido: a entrada `/primeiro-acesso` (0053) é a configuração do salão, que já existe; quem entra por convite vai direto à agenda (o tour continua).
+- Cadastro por e-mail e senha não tem caminho de convite (a página leva ao Google); o `before` de `/sign-up/email` continua exigindo ALLOWED_EMAILS.
+- Migration 0075 também cria funções SECURITY DEFINER (search_path fixo, sem PUBLIC, só app_user) para leituras sem salão ativo: `feed_owner_by_token_hash` (feed anônimo), `first_professional_of` (Google), `team_invite_preview`, `accept_team_invite`. `professionals` tem FORCE RLS. A marca "assinado" do feed (`markCalendarFetched`) grava por `withTenant` no salão da dona do link.
+- Telas por papel (`features/team/access.ts`, `canOpenPath`): profissional não abre `/financeiro`, `/ajustes/whatsapp`, `/ajustes/mensagens`, `/ajustes/pagamentos`, `/ajustes/equipe` (a página redireciona via `requireTenantFor`; TabBar, SideNav e AppMenu escondem o item; Ajustes esconde as linhas em `settings/summary.tsx`). Serviços abre só para ver (`ServicesCatalog readOnly`; o servidor já barrava com `services.manage`). Expediente lê e grava a agenda da própria profissional (`ownAgendaId`).
+- Testes: `tests/unit/invite.test.ts`, `tests/unit/team-access.test.ts`, `tests/db/team-invites.test.ts` (banco descartável `assist_mig0075_test`), `tests/e2e/equipe.spec.ts`.

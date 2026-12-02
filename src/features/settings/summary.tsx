@@ -8,9 +8,12 @@ import { getReminderSettings } from "@/features/reminders/core";
 import { shellStatus } from "@/features/shell/status";
 import { unreadSupportReplies } from "@/features/support/core";
 import { getWalletSettings } from "@/features/wallet/core";
+import { canOpenPath } from "@/features/team/access";
+import { listProfessionals } from "@/features/team/core";
+import { can, type Role } from "@/features/team/permissions";
 import { calendarProfessionalId } from "@/features/team/professional";
 import { type Badge, calendarsLine, whatsappLine } from "./connection-status";
-import { hoursSummary, type SectionKey } from "./sections";
+import { hoursSummary, SECTIONS, type SectionKey } from "./sections";
 
 /**
  * Linha de Ajustes. `badge` é o selo de estado das conexões (verde/âmbar/cinza); `todo`, o selo amarelo das outras
@@ -29,12 +32,21 @@ export type SettingsGroupData = { title: string; lines: SettingsLine[] };
 /**
  * Resumo de cada seção de Ajustes ("Conectado", "Seg a Sex"...), em grupos.
  * Usado pela lista de `/ajustes` e pela coluna lateral das seções no desktop; `cache` evita consultar duas vezes.
+ * Por papel: a profissional não vê as linhas das telas que não abre (`canOpenPath`) e o expediente é o dela;
+ * Equipe só aparece para quem gerencia a equipe.
  */
-export const loadSettingsSummary = cache(async (tenantId: string, professionalId: string | null): Promise<SettingsGroupData[]> => {
-  const [{ whatsapp, google }, { week, reminders, replies, wallet, icloud }, [salon], link] = await Promise.all([
+export const loadSettingsSummary = cache(async (
+  tenantId: string,
+  professionalId: string | null,
+  role: Role = "owner",
+): Promise<SettingsGroupData[]> => {
+  const manager = can(role, "team.manage");
+  const ownAgenda = role === "professional" ? (professionalId ?? undefined) : undefined;
+  const [{ whatsapp, google }, { week, reminders, replies, wallet, icloud, team }, [salon], link] = await Promise.all([
     shellStatus(tenantId, professionalId),
     withTenant(tenantId, async (tx) => ({
-      week: await getHours(tx),
+      week: await getHours(tx, ownAgenda),
+      team: manager ? (await listProfessionals(tx)).filter((p) => p.active).length : 0,
       reminders: await getReminderSettings(tx),
       replies: await unreadSupportReplies(tx),
       wallet: await getWalletSettings(tx),
@@ -53,7 +65,7 @@ export const loadSettingsSummary = cache(async (tenantId: string, professionalId
     reminders.secondHours ? `2º aviso ${reminders.secondHours}h antes` : null,
   ].filter(Boolean);
 
-  return [
+  const groups: SettingsGroupData[] = [
     {
       title: "Conexões",
       lines: [
@@ -67,6 +79,9 @@ export const loadSettingsSummary = cache(async (tenantId: string, professionalId
       lines: [
         { section: "mensagens", status: avisos.length ? avisos.join(" · ") : "Avisos desligados" },
         { section: "expediente", status: hoursSummary(week) },
+        ...(manager
+          ? [{ section: "equipe" as const, status: team === 1 ? "1 profissional" : `${team} profissionais` }]
+          : []),
         {
           section: "pagamentos",
           status: `Sinal ${wallet.depositPct}% · crédito com ${wallet.cancelNoticeHours}h de antecedência`,
@@ -84,4 +99,7 @@ export const loadSettingsSummary = cache(async (tenantId: string, professionalId
       ],
     },
   ];
+  return groups
+    .map((g) => ({ ...g, lines: g.lines.filter((l) => canOpenPath(role, SECTIONS[l.section].href)) }))
+    .filter((g) => g.lines.length > 0);
 });

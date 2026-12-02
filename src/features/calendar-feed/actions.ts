@@ -29,10 +29,10 @@ async function baseUrl() {
  */
 export async function createCalendarLink(): Promise<ActionResult<{ url: string }>> {
   const me = await requireTenant();
-  if (!canAs(me, "salon.settings")) return fail("FORBIDDEN");
   const { tenantId } = me;
   try {
     const professionalId = await calendarProfessionalId(me);
+    if (!canAs(me, "calendar.own", professionalId)) return fail("FORBIDDEN");
     const token = newToken();
     await withTenant(tenantId, (tx) =>
       tx
@@ -48,10 +48,10 @@ export async function createCalendarLink(): Promise<ActionResult<{ url: string }
 
 export async function disableCalendarLink(): Promise<ActionResult> {
   const me = await requireTenant();
-  if (!canAs(me, "salon.settings")) return fail("FORBIDDEN");
   const { tenantId } = me;
   try {
     const professionalId = await calendarProfessionalId(me);
+    if (!canAs(me, "calendar.own", professionalId)) return fail("FORBIDDEN");
     await withTenant(tenantId, (tx) =>
       tx
         .update(professionals)
@@ -86,10 +86,10 @@ export async function setCalendarHideNames(hide: boolean): Promise<ActionResult>
   const parsed = z.boolean().safeParse(hide);
   if (!parsed.success) return fail("VALIDATION");
   const me = await requireTenant();
-  if (!canAs(me, "salon.settings")) return fail("FORBIDDEN");
   const { tenantId } = me;
   try {
     const professionalId = await calendarProfessionalId(me);
+    if (!canAs(me, "calendar.own", professionalId)) return fail("FORBIDDEN");
     await withTenant(tenantId, (tx) =>
       tx.update(professionals).set({ calendarHideNames: parsed.data }).where(eq(professionals.id, professionalId)),
     );
@@ -118,6 +118,7 @@ export async function saveIcloudCalendar(raw: string): Promise<ActionResult<Iclo
   const url = p.success ? normalizeIcloudUrl(p.data) : null;
   if (!url) return fail("ICLOUD_LINK_INVALID", "url");
   const me = await requireTenant();
+  // iCloud é do salão (tabela icloud_calendars, por estúdio): fica com quem mexe nos ajustes do salão
   if (!canAs(me, "salon.settings")) return fail("FORBIDDEN");
   const { tenantId } = me;
   try {
@@ -146,6 +147,7 @@ export async function removeIcloudCalendar(id?: string): Promise<ActionResult> {
   const p = z.string().uuid().optional().safeParse(id);
   if (!p.success) return fail("VALIDATION");
   const me = await requireTenant();
+  // iCloud é do salão (tabela icloud_calendars, por estúdio): fica com quem mexe nos ajustes do salão
   if (!canAs(me, "salon.settings")) return fail("FORBIDDEN");
   const { tenantId } = me;
   try {
