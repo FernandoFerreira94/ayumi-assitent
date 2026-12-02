@@ -73,7 +73,34 @@ export const OUTSIDE_HOURS = "Esse horário está fora do expediente";
 export const outsideHours = (span: Span, hours: Span | null) =>
   !hours || span.start < hours.start || span.end > hours.end;
 
+/**
+ * Agenda em "Todas" (2+ profissionais): o horário só é fora do expediente se fica fora do de todas.
+ * `shifts`: o expediente do dia de cada profissional (null = folga). Fora = nenhuma cobre o horário inteiro.
+ */
+export const outsideAllHours = (span: Span, shifts: (Span | null)[]) => shifts.every((h) => outsideHours(span, h));
+
 const toMin = (t: string) => Number(t.slice(0, 2)) * 60 + Number(t.slice(3));
+const toHHmm = (m: number) => `${String(Math.floor(m / 60)).padStart(2, "0")}:${String(m % 60).padStart(2, "0")}`;
+
+/**
+ * Expediente do salão em "Todas" a partir da semana de cada profissional: por dia, do primeiro começo ao
+ * último fim (fechado só se todas folgam). Pausa: só a que todas as que trabalham no dia têm em comum.
+ * Serve para a grade (faixa fechada, "Salão fechado", pausa fixa); o aviso de fora usa `outsideAllHours`.
+ */
+export function teamWeek(weeks: Day[][]): Day[] {
+  if (weeks.length === 1) return weeks[0]!;
+  return Array.from({ length: 7 }, (_, wd) => {
+    const open = weeks.map((w) => w[wd] ?? null).filter((d): d is NonNullable<Day> => !!d);
+    if (!open.length) return null;
+    const opens = toHHmm(Math.min(...open.map((d) => toMin(d.opens))));
+    const closes = toHHmm(Math.max(...open.map((d) => toMin(d.closes))));
+    const breaks = open.map(breakSpan);
+    if (breaks.some((b) => !b)) return { opens, closes };
+    const start = Math.max(...breaks.map((b) => b!.start));
+    const end = Math.min(...breaks.map((b) => b!.end));
+    return start < end ? { opens, closes, breakStart: toHHmm(start), breakEnd: toHHmm(end) } : { opens, closes };
+  });
+}
 
 /** Pausa fixa do dia em minutos; null = sem pausa (ou salão fechado). */
 export const breakSpan = (day: Day): Span | null =>

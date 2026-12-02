@@ -30,7 +30,7 @@ import { daySpan, OUTSIDE_HOURS, outsideHours, pauseOverlap, pauseWarning } from
 import { PauseConfirm } from "./PauseConfirm";
 import { hhmm } from "./timeline";
 import type { ClientOption, ServiceOption } from "./options";
-import type { ProfessionalOption } from "@/features/team/agenda-scope";
+import { chosenWeek, type ProfessionalOption } from "@/features/team/agenda-scope";
 import { METHOD_LABEL, PAYMENT_METHODS, type PaymentMethod } from "./payment";
 import { centsToField, fieldToCents } from "./PaymentFields";
 import { applyDiscount, parseDiscount, parseExtraCents, type DiscountKind } from "./pricing";
@@ -230,16 +230,18 @@ export function BookingSteps(p: BookingStepsProps) {
   const totalCents = withSession.totalCents + extraCents;
   const owedCents = withSession.owedCents + extraCents;
   // Pega a pausa (ex.: almoço): aviso e confirmação antes de salvar (não impede)
-  const pause = time ? pauseOverlap({ date, time, minutes, week: p.week }) : null;
+  // Pausa e "fora do expediente": pelo expediente de quem atende (com 2+ profissionais)
+  const week = chosenWeek(pros, pro, p.week);
+  const pause = time ? pauseOverlap({ date, time, minutes, week }) : null;
   const pickKey = `${date}|${time}|${minutes}`;
   const asking = askPause && pause !== null && pauseOk !== pickKey;
   const depositCents = pay.choice === "request" || pay.choice === "deposit" ? fieldToCents(pay.amount) : null;
   const startMin = time ? Number(time.slice(0, 2)) * 60 + Number(time.slice(3, 5)) : 0;
   const outside =
-    !!p.week &&
+    !!week &&
     !!time &&
     isDateStr(date) &&
-    outsideHours({ start: startMin, end: startMin + Math.max(minutes, 1) }, daySpan(p.week[weekdayOf(date)]));
+    outsideHours({ start: startMin, end: startMin + Math.max(minutes, 1) }, daySpan(week[weekdayOf(date)]));
 
   // Duração mudada: confere se o atendimento (com o intervalo) atravessa o próximo horário ocupado
   const conflictKey =

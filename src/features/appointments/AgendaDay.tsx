@@ -31,6 +31,7 @@ import {
   OUTSIDE_HOURS,
   PAUSE_ID,
   pauseHit,
+  outsideAllHours,
   outsideHours,
   SNAP_MIN,
   type DragMode,
@@ -156,6 +157,7 @@ export function AgendaDay({
   date,
   win,
   hours,
+  shifts,
   pause = null,
   appointments,
   blocks,
@@ -173,6 +175,8 @@ export function AgendaDay({
   win: Span;
   /** Expediente; null = salão fechado. */
   hours: Span | null;
+  /** "Todas" com 2+ profissionais: o expediente do dia de cada uma; fora só quando fica fora do de todas. */
+  shifts?: (Span | null)[];
   /** Pausa fixa do expediente (ex.: almoço): faixa sem toque; arrastar para cima dela só avisa. */
   pause?: Span | null;
   appointments: AgendaAppointment[];
@@ -243,9 +247,10 @@ export function AgendaDay({
   const suppressClickUntil = useRef(0);
   const keyMove = useRef<{ id: string; from: Span; span: Span; timer: ReturnType<typeof setTimeout> } | null>(null);
   // O que os ouvintes da janela precisam ler da renderização mais recente
-  const live = useRef({ win, hours, pause, movable });
+  const isOut = (s: Span) => (shifts ? outsideAllHours(s, shifts) : outsideHours(s, hours));
+  const live = useRef({ win, isOut, pause, movable });
   useEffect(() => {
-    live.current = { win, hours, pause, movable };
+    live.current = { win, isOut, pause, movable };
   });
 
   const y = (m: number) => (m - win.start) * PPM;
@@ -301,7 +306,7 @@ export function AgendaDay({
     warnSync(res.data.sync);
     if (notifyClient) showRescheduleNotice(res.data.notice, name);
     if (isUndo) return notify.success(`${name} voltou para ${hhmm(span.start)}`);
-    const notes = [pauseHit(span, pause) && "Pega sua pausa", outsideHours(span, hours) && "Fora do expediente"].filter(
+    const notes = [pauseHit(span, pause) && "Pega sua pausa", isOut(span) && "Fora do expediente"].filter(
       Boolean,
     );
     notify.undoable(
@@ -321,7 +326,7 @@ export function AgendaDay({
     handlers.current.track = () => {
       const g = gesture.current;
       if (!g?.active) return;
-      const { win, hours, pause, movable } = live.current;
+      const { win, isOut, pause, movable } = live.current;
       g.span = dragSpan(g.mode, g.from, (g.cy - g.y0 + window.scrollY - g.scroll0) / PPM, win);
       g.bad = conflictReason({ id: g.id, ...g.span }, movable);
       setDrag({
@@ -329,7 +334,7 @@ export function AgendaDay({
         span: g.span,
         from: g.from,
         bad: g.bad,
-        out: outsideHours(g.span, hours),
+        out: isOut(g.span),
         lunch: !!pauseHit(g.span, pause),
       });
     };
@@ -410,7 +415,7 @@ export function AgendaDay({
       span: g.from,
       from: g.from,
       bad: null,
-      out: outsideHours(g.from, live.current.hours),
+      out: live.current.isOut(g.from),
       lunch: !!pauseHit(g.from, live.current.pause),
     });
     const scroll = () => {

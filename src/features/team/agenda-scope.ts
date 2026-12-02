@@ -1,6 +1,8 @@
+import type { Day } from "@/features/hours/slots";
 import type { Actor } from "./permissions";
 
-export type ProfessionalOption = { id: string; label: string };
+/** `week`: expediente dela (só onde a tela precisa: a grade em "Todas" e o aviso de fora no agendar). */
+export type ProfessionalOption = { id: string; label: string; week?: Day[] };
 
 /** Cookie com a profissional escolhida no filtro da agenda (vale para Painel, Calendário e o "Novo"). */
 export const AGENDA_FILTER_COOKIE = "agenda_p";
@@ -40,3 +42,10 @@ export function bookingProfessionalId(scope: AgendaScope, picked: unknown): stri
   if (scope.choices.length === 0) return scope.defaultId;
   return typeof picked === "string" && scope.choices.some((p) => p.id === picked) ? picked : scope.defaultId;
 }
+
+/** Expediente para o aviso de fora/pausa no agendar: o de quem atende, se veio; senão o `fallback` (o de sempre). */
+export const chosenWeek = (
+  choices: ProfessionalOption[] | null | undefined,
+  picked: string,
+  fallback: Day[] | null | undefined,
+) => choices?.find((c) => c.id === picked)?.week ?? fallback;

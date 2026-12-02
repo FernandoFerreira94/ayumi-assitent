@@ -11,7 +11,7 @@ import { requireTenant } from "@/lib/tenant";
 import { mayEditAppointments } from "@/features/team/guard";
 import { canAs } from "@/features/team/permissions";
 import { AGENDA_FILTER_COOKIE, bookingProfessionalId } from "@/features/team/agenda-scope";
-import { loadAgendaScope } from "@/features/team/agenda-scope-server";
+import { loadAgendaScope, withWeeks } from "@/features/team/agenda-scope-server";
 import { getWalletSettings } from "@/features/wallet/core";
 import { syncAppointmentSafe } from "@/features/google/server";
 import { sendBookingMessage, type BookingMessageResult } from "@/features/messaging/booking-send";
@@ -56,7 +56,8 @@ class RollbackWith extends Error {
 export async function loadBookingOptions(): Promise<ActionResult<BookingOptions>> {
   const me = await requireTenant();
   try {
-    const scope = await loadAgendaScope(me);
+    // Com 2+ profissionais, cada opção leva o expediente dela (o aviso de fora usa o de quem atende)
+    const scope = await withWeeks(me.tenantId, await loadAgendaScope(me));
     const [clients, services, hours, wallet] = await withTenant(
       me.tenantId,
       async (tx) =>
