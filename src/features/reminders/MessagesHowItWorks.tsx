@@ -36,7 +36,7 @@ const TOPICS = [
   },
   {
     title: "Leitura das respostas",
-    text: "A IA lê o que a cliente responde ao aviso, entende se ela confirmou, quer cancelar ou remarcar, e avisa você. Cancelar, remarcar e qualquer dúvida ficam com você, e a cliente recebe um aviso de que você continua a conversa.",
+    text: "A IA lê o que a cliente responde ao aviso e entende se ela confirmou, quer remarcar ou cancelar. O horário nunca é cancelado nem mudado sozinho: você é avisada e decide. Para remarcar, a resposta pergunta o dia ou horário de preferência; se ela já disse qual, nada é enviado e você é avisada. Qualquer dúvida fica com você.",
   },
 ] as const;
 

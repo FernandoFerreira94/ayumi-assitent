@@ -19,8 +19,8 @@ Responda SOMENTE com um JSON: {"intent":"...","confidence":0.0,"preference":fals
 intent:
 - confirm: ela claramente confirma que vai comparecer
 - cancel: ela claramente diz que não vai / quer cancelar
-- reschedule: ela quer mudar o horário, ou conta que não vai conseguir ir / dá um motivo que a impede (faculdade, trabalho, doença, trânsito, viagem, imprevisto), mesmo sem dizer "cancelar" ou "remarcar". Ex.: "estou na faculdade", "surgiu um imprevisto" => reschedule com confiança 0.92
-- late: ela avisa que vai se atrasar mas ainda vem (ex.: "vou chegar 10 min depois")
+- reschedule: ela quer mudar o horário, ou dá um sinal claro de que não vai comparecer naquele horário (faculdade, trabalho, doença, viagem, imprevisto), mesmo sem dizer "cancelar" ou "remarcar". Ex.: "estou na faculdade no horário", "surgiu um imprevisto e não vou conseguir ir"
+- late: ela avisa que vai se atrasar ou está a caminho, mas ainda vem (ex.: "vou chegar 10 min depois", "tô no trânsito", "estou chegando", "atrasada")
 - other: qualquer outra coisa, ambígua, mista, pergunta ou assunto diferente. Problema com link, endereço, pagamento ou mensagem ("esse link não dá", "não consigo abrir", "o pix não foi") é other, nunca cancel
 confidence: de 0 a 1, o quanto você tem certeza. Na dúvida, use other com confiança baixa.
 preference: true se a cliente já diz um dia ou horário que prefere (ex.: "pode ser sábado?", "tem às 15h?"), senão false.

@@ -500,14 +500,14 @@ d("resposta da cliente pelo WhatsApp (Postgres real)", () => {
       expect(await handoffAt()).not.toBeNull();
     });
 
-    it("regra de reserva respeita o teto de 3 respostas automáticas em 24 h", async () => {
+    it("regra de reserva responde como hoje: o teto de 3 respostas em 24 h vale só para o que a IA decide", async () => {
       await fresh();
       for (let i = 0; i < 3; i++)
         await admin`insert into messages (tenant_id, client_id, direction, kind, body) values (${T}, ${C}, 'out', 'auto_reply', 'x')`;
       verdict = null;
       expect(await handleInbound(m("confirmo"), ai)).toMatchObject({ intent: "confirm", appointmentId: A });
       expect((await apptRow()).status).toBe("confirmed");
-      expect(sent).toHaveLength(0);
+      expect(sent).toHaveLength(1);
     });
 
     it("IA viu o dia de preferência sem certeza e a regra entende remarcar: sem pergunta de data, a dona é avisada", async () => {
@@ -624,6 +624,116 @@ d("resposta da cliente pelo WhatsApp (Postgres real)", () => {
       for (const t of ["hmm", "deixa eu ver", "talvez", "vou checar"]) await handleInbound(m(t), counted);
       expect(calls).toHaveBeenCalledTimes(3);
       expect((await apptRow()).status).toBe("pending_confirmation");
+    });
+  });
+
+  describe("pedido de remarcar e a mensagem seguinte (o dia que ela quer)", () => {
+    const t0 = now;
+    const at = (min: number) => new Date(t0.getTime() + min * 60_000);
+    let k = 0;
+    const fm = (text: string) => msg(`fu${++k}`, text);
+    /** Horário em reschedule_requested desde `replyAt`, sem aviso à dona nem resposta guardada. */
+    const asked = async (replyAt: Date) => {
+      await admin`delete from messages where client_id = ${C} and kind in ('auto_reply', 'phone', 'manual')`;
+      await admin`update appointments set status = 'reschedule_requested', reply_at = ${replyAt.toISOString()},
+        ai_handoff_at = null, pending_reply = null, nudge_sent_at = null, reminder_sent_at = ${at(-60).toISOString()},
+        starts_at = '2026-11-11T13:00:00Z', ends_at = '2026-11-11T14:00:00Z' where id = ${A}`;
+      sent.length = 0;
+    };
+    const handoff = async () => (await admin`select ai_handoff_at from appointments where id = ${A}`)[0].ai_handoff_at;
+
+    it("pedido à noite e o dia logo depois: a pergunta guardada não sai às 6h; a dona é avisada", async () => {
+      const { sendPendingReplies } = await import("@/features/messaging/pending");
+      const { withTenant } = await import("@/db/client");
+      await reopen();
+      await admin`update appointments set ai_handoff_at = null, pending_reply = null, starts_at = '2026-11-11T13:00:00Z',
+        ends_at = '2026-11-11T14:00:00Z', reminder_sent_at = ${at(-60).toISOString()} where id = ${A}`;
+      await admin`delete from messages where client_id = ${C} and kind in ('auto_reply', 'phone', 'manual')`;
+      sent.length = 0;
+      quiet.on = true;
+      try {
+        expect(await handleInbound(fm("quero remarcar"), { ...deps, now: t0 })).toMatchObject({ intent: "reschedule" });
+        expect((await admin`select pending_reply from appointments where id = ${A}`)[0].pending_reply).toBe(
+          "@reschedule",
+        );
+        expect(await handleInbound(fm("pode ser sábado 14h?"), { ...deps, now: at(1) })).toMatchObject({
+          intent: null,
+        });
+      } finally {
+        quiet.on = false;
+      }
+      expect((await apptRow()).status).toBe("reschedule_requested");
+      expect(await handoff()).not.toBeNull();
+      expect((await admin`select pending_reply from appointments where id = ${A}`)[0].pending_reply).toBeNull();
+      expect(await withTenant(T, (tx) => sendPendingReplies(tx, deps.portFor(), at(9 * 60)))).toMatchObject({
+        sent: 0,
+      });
+      expect(sent).toHaveLength(0);
+    });
+
+    it("a janela conta de quando a pergunta de data saiu (às 6h), não do pedido feito à noite", async () => {
+      await asked(t0);
+      // A pergunta guardada saiu 8 h depois do pedido
+      await admin`insert into messages (tenant_id, client_id, appointment_id, direction, kind, body, created_at)
+        values (${T}, ${C}, ${A}, 'out', 'auto_reply', 'Tem algum dia ou horário de preferência?', ${at(8 * 60).toISOString()})`;
+      expect(await handleInbound(fm("sábado 14h"), { ...deps, now: at(12 * 60 + 30) })).toMatchObject({ intent: null });
+      expect(sent).toHaveLength(0);
+      expect(await handoff()).not.toBeNull();
+      // Sem a pergunta das 6h, 12h30 depois do pedido já é conversa
+      await asked(t0);
+      expect(await handleInbound(fm("sábado 14h"), { ...deps, now: at(12 * 60 + 30) })).toMatchObject({ intent: null });
+      expect(await handoff()).toBeNull();
+    });
+
+    it("o eco da nossa resposta gravado como 'phone' não cala o aviso à dona", async () => {
+      await asked(t0);
+      await admin`insert into messages (tenant_id, client_id, appointment_id, direction, kind, body, created_at)
+        values (${T}, ${C}, ${A}, 'out', 'auto_reply', 'Recebi seu pedido', ${t0.toISOString()})`;
+      await admin`insert into messages (tenant_id, client_id, direction, kind, body, created_at)
+        values (${T}, ${C}, 'out', 'phone', 'Recebi seu pedido', ${new Date(t0.getTime() + 30_000).toISOString()})`;
+      expect(await handleInbound(fm("sábado 14h"), { ...deps, now: at(5) })).toMatchObject({ intent: null });
+      expect(sent).toHaveLength(0);
+      expect(await handoff()).not.toBeNull(); // Também o eco da pergunta guardada que saiu às 6h (longe do pedido)
+      await asked(t0);
+      await admin`insert into messages (tenant_id, client_id, appointment_id, direction, kind, body, created_at)
+        values (${T}, ${C}, ${A}, 'out', 'auto_reply', 'Tem algum dia?', ${at(8 * 60).toISOString()})`;
+      await admin`insert into messages (tenant_id, client_id, direction, kind, body, created_at)
+        values (${T}, ${C}, 'out', 'phone', 'Tem algum dia?', ${new Date(at(8 * 60).getTime() + 30_000).toISOString()})`;
+      expect(await handleInbound(fm("domingo 10h"), { ...deps, now: at(8 * 60 + 5) })).toMatchObject({ intent: null });
+      expect(await handoff()).not.toBeNull();
+    });
+
+    it("com a IA desligada no salão, a mensagem seguinte também vai para a dona", async () => {
+      await admin`update tenants set ai_enabled = false where id = ${T}`;
+      try {
+        await asked(t0);
+        const calls = vi.fn(async () => ({ intent: "confirm", confidence: 1 }) as never);
+        expect(await handleInbound(fm("sábado 14h"), { ...deps, classify: calls, now: at(5) })).toMatchObject({
+          intent: null,
+        });
+        expect(calls).not.toHaveBeenCalled();
+        expect(sent).toHaveLength(0);
+        expect(await handoff()).not.toBeNull();
+        expect((await apptRow()).status).toBe("reschedule_requested");
+      } finally {
+        await admin`update tenants set ai_enabled = true where id = ${T}`;
+      }
+    });
+
+    it("IA desligada: 'não vou conseguir ir' vira pedido pela regra, sem cancelar o horário", async () => {
+      await admin`update tenants set ai_enabled = false where id = ${T}`;
+      try {
+        await asked(t0);
+        await reopen();
+        expect(await handleInbound(fm("não vou conseguir ir"), { ...deps, now: at(5) })).toMatchObject({
+          intent: "cancel",
+          appointmentId: A,
+        });
+        expect((await apptRow()).status).toBe("reschedule_requested");
+        expect(sent[0]).toContain("Recebi seu pedido para cancelar");
+      } finally {
+        await admin`update tenants set ai_enabled = true where id = ${T}`;
+      }
     });
   });
 });
