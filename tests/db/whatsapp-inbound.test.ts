@@ -466,6 +466,25 @@ d("resposta da cliente pelo WhatsApp (Postgres real)", () => {
       expect(sent[0]).toMatch(/Seu horário de amanhã às \d{2}:\d{2} está confirmado/);
     });
 
+    it("IA sem certeza para aplicar: a regra de palavras decide como hoje; sem regra, a dona é avisada", async () => {
+      for (const [text, v] of [
+        ["ok", { intent: "confirm", confidence: 0.85 }],
+        ["👍", { intent: "other", confidence: 0.6 }],
+      ] as const) {
+        await fresh();
+        verdict = v;
+        expect(await handleInbound(m(text), ai), text).toMatchObject({ intent: "confirm", appointmentId: A });
+        expect((await apptRow()).status, text).toBe("confirmed");
+        expect(sent[0], text).toMatch(/Seu horário de amanhã às \d{2}:\d{2} está confirmado/);
+      }
+      await fresh();
+      verdict = { intent: "other", confidence: 0.7 };
+      expect(await handleInbound(m("não sei se vou"), ai)).toMatchObject({ intent: null });
+      expect((await apptRow()).status).toBe("pending_confirmation");
+      expect(sent).toHaveLength(0);
+      expect(await handoffAt()).not.toBeNull();
+    });
+
     it("número respondendo a aviso antigo com menu ('2 - Cancelar'): vale a regra, sem IA", async () => {
       await fresh();
       await admin`insert into messages (tenant_id, client_id, appointment_id, direction, kind, body, created_at)

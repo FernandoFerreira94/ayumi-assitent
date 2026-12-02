@@ -177,8 +177,8 @@ async function quotedAppointment(
  * Uma mensagem chegou pelo webhook. Liga ao estúdio (pela instância) e à cliente (pelo telefone),
  * guarda na conversa e, se havia lembrete esperando resposta (ou resposta recente que ela pode corrigir),
  * entende a mensagem: o número sozinho ("2") vale pela regra (avisos antigos com menu); o resto, com a IA ligada,
- * vai primeiro para o modelo, e as regras de palavras ("ok", "confirmo"...) ficam de reserva (IA desligada, falhou
- * ou fora do limite). O que ninguém entende vai para a profissional (aviso a ela, nada para a cliente).
+ * vai primeiro para o modelo, e as regras de palavras ("ok", "confirmo"...) ficam de reserva (IA desligada, falhou,
+ * fora do limite ou sem certeza para aplicar). O que ninguém entende vai para a profissional (aviso a ela, nada para a cliente).
  * Webhook repetido não faz nada duas vezes.
  */
 export async function handleInbound(msg: InboundText, deps: InboundDeps): Promise<InboundResult> {
@@ -426,7 +426,7 @@ export async function handleInbound(msg: InboundText, deps: InboundDeps): Promis
 
   // Decisão. Fora da transação: o modelo vai para a rede e não deve segurar o banco
   // 1. número sozinho (aviso antigo com menu) → regra; 2. IA ligada, dentro da janela e dos limites → modelo;
-  // 3. IA desligada, falhou ou fora do limite → regras de palavras; 4. ninguém entendeu → aviso à dona
+  // 3. IA desligada, falhou, fora do limite ou abaixo de 0,9 → regras de palavras; 4. ninguém entendeu → aviso à dona
   const byRule = (intent: Intent): AiPlan => ({ action: "apply", intent, sendAck: true });
   let plan: AiPlan;
   // O que a IA achou (só para guardar a resposta não entendida; nunca vai para log com o texto)
@@ -455,8 +455,9 @@ export async function handleInbound(msg: InboundText, deps: InboundDeps): Promis
         return (read.verdict = await classify(msg.text, t.aiRules));
       },
     );
-    // Modelo não leu (dona na conversa, teto de leituras) ou falhou: valem as regras de hoje
-    if (ruleIntent && (!read.asked || !read.verdict)) plan = byRule(ruleIntent);
+    // Modelo não leu (dona na conversa, teto de leituras), falhou ou não teve certeza para aplicar: valem as regras
+    // de hoje. Com certeza ≥ 0,9 o modelo vence a regra
+    if (ruleIntent && plan.action !== "apply") plan = byRule(ruleIntent);
     else if (plan.action === "apply" && plan.intent === "reschedule" && read.verdict?.preference) {
       plan = { ...plan, sendAck: false };
       preferenceToOwner = true;
