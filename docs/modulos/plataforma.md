@@ -38,3 +38,6 @@ Painel do dono (`admin_step_up`, `admin_audit_log`, `"twoFactor"`): ver [admin.m
 - iCloud continua por salão (`icloud_calendars`, 0061): eventos entram como bloqueio do salão todo e as ações exigem `salon.settings`. Passar para cada profissional pede migration por cima da 0061 (`professionals.icloud_calendar_url` está sem uso).
 - Linha de estado do Google (`tenants.google_synced_at`, `google_event_count`, `google_sync_error`) é por salão: com 2+ profissionais com Google, a última importação sobrescreve.
 - Login com papel `professional` sem profissional ligada (o antigo `staff`) não recebe push de atendimento nem aviso do dia.
+- Vagas livres por profissional: `/vagas` (`vagas/page.tsx`), listas personalizadas (`hours/custom-actions.ts`) e sugestões de retorno (`returns/actions.ts`) calculam com `listDay`/`listBlocks` do salão todo e o expediente da padrão; num salão com equipe, o atendimento de uma esconde a vaga da outra. Salão de uma pessoa não muda.
+- A barra do rodapé (`TabBarSlot`) aparece com todas as abas enquanto o papel carrega e só depois tira as que a profissional não abre (pisca).
+- Logins `staff` antigos: depois da 0073 viram `professional` sem profissional ligada (veem a agenda toda, não editam nada, sem push). Antes do deploy, contar em produção: `select count(*) from memberships where role='staff'` (esperado 0).
