@@ -40,7 +40,7 @@ export function InviteStart({ token }: { token: string }) {
       const res = await startInvite(token);
       if (!res.ok) throw new Error(messageFor(res.code));
       // O login por e-mail (entrar ou criar conta) termina em /entrar, que traz de volta a esta pergunta
-      window.location.assign("/login");
+      window.location.replace("/login");
     } catch (e) {
       setError(e instanceof Error ? e.message : ERROR_MESSAGES.NETWORK);
       setPending(false);
