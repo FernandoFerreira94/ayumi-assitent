@@ -75,7 +75,7 @@
 - **Regra única** em `wallet/session-use.ts` (puro): `chooseSession` (qual pacote cobre, mesma regra no navegador e no `packages.pickSession`), `totalWithSession` (total e o que falta), `parseSessionUse`, `sessionUseText` ("Sessão 3 de 6 · restam 3") e `sessionMessageLine` ("✨ Sessão 3 de 6 do seu pacote").
 - **Agendar** (`BookingSteps`): ao escolher a cliente carrega `loadClientPackages`; no "Tudo certo?" mostra o grupo "Pacote da cliente" (pacote, sessão N de M, restam, "R$ X já pago pelo pacote · falta R$ Y") com o interruptor **Usar sessão do pacote**. Desligado manda `usePackage=0` → `insertAppointment` não usa o pacote (cobra normal, sessão fica). Com o pacote, promoção some (não somam) e Sinal/"Já pagou" usam o que falta; sem nada a pagar, somem.
 - **Cartão** (`AppointmentCard`): selo "Pelo pacote X · Sessão 3 de 6 · restam 3". Vem de `packages.sessionUseSql` (no `listDay` e na Pendências): N = ordem por horário entre os atendimentos que **seguram** sessão do pacote (reserve − return > 0); cancelado não segura.
-- **WhatsApp:** confirmação, 1º e 2º aviso ganham a linha sutil no fim do texto (antes das opções 1/2/3), sem valor nem nome do pacote. Liga/desliga em Ajustes > Mensagens > "Sessão do pacote" (`tenants.package_line`, migration 0057, padrão ligado).
+- **WhatsApp:** confirmação, 1º e 2º aviso ganham a linha sutil no fim do texto (antes da pergunta "Pode me confirmar?"), sem valor nem nome do pacote. Liga/desliga em Ajustes > Mensagens > "Sessão do pacote" (`tenants.package_line`, migration 0057, padrão ligado).
 
 ## Página Planos (23/11)
 

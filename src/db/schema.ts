@@ -367,7 +367,7 @@ export const messages = pgTable(
     /** MessageKind de features/messaging/store */
     kind: text("kind").notNull(),
     body: text("body").notNull(),
-    /** Intent de features/messaging/replies (resposta 1/2/3 ao lembrete) */
+    /** Intent de features/messaging/replies (confirmar, remarcar ou cancelar, na resposta ao lembrete) */
     intent: text("intent"),
     /** Id da mensagem no WhatsApp: barra o webhook repetido e o eco do próprio envio */
     externalId: text("external_id"),
