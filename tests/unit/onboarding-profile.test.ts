@@ -18,8 +18,11 @@ describe("isProfileComplete", () => {
     expect(isProfileComplete(complete)).toBe(true);
   });
 
-  it("falta quando não tem sobrenome, segmento ou nome do salão", () => {
-    expect(isProfileComplete({ ...complete, ownerName: "Carla" })).toBe(false);
+  it("só o primeiro nome já basta", () => {
+    expect(isProfileComplete({ ...complete, ownerName: "Carla" })).toBe(true);
+  });
+
+  it("falta quando não tem nome, segmento ou nome do salão", () => {
     expect(isProfileComplete({ ...complete, ownerName: null })).toBe(false);
     expect(isProfileComplete({ ...complete, segments: [] })).toBe(false);
     expect(isProfileComplete({ ...complete, name: "A" })).toBe(false);

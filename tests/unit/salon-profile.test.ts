@@ -29,9 +29,9 @@ describe("salonInput", () => {
 });
 
 describe("personNameInput", () => {
-  it("exige nome e sobrenome", () => {
+  it("exige só o nome; sobrenome pode ficar vazio", () => {
     expect(personNameInput.safeParse({ firstName: "", lastName: "Mendes" }).success).toBe(false);
-    expect(personNameInput.safeParse({ firstName: "Carla", lastName: "" }).success).toBe(false);
+    expect(personNameInput.safeParse({ firstName: "Carla", lastName: "" }).success).toBe(true);
     expect(personNameInput.safeParse({ firstName: "Carla", lastName: "Mendes" }).success).toBe(true);
   });
 });
@@ -50,7 +50,8 @@ describe("onboardingSalonInput", () => {
     // Telefone opcional na entrada: vazio vira null, inválido continua barrado
     expect(onboardingSalonInput.parse({ ...base, businessPhone: "" }).businessPhone).toBeNull();
     expect(onboardingSalonInput.safeParse({ ...base, businessPhone: "123" }).success).toBe(false);
-    expect(onboardingSalonInput.safeParse({ ...base, ownerName: "Carla" }).success).toBe(false);
+    expect(onboardingSalonInput.safeParse({ ...base, ownerName: "Carla" }).success).toBe(true);
+    expect(onboardingSalonInput.safeParse({ ...base, ownerName: "" }).success).toBe(false);
     expect(onboardingSalonInput.safeParse({ ...base, segments: [] }).success).toBe(false);
     expect(onboardingSalonInput.safeParse({ ...base, name: "" }).success).toBe(false);
   });
