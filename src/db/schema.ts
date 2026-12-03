@@ -15,6 +15,7 @@ import {
   boolean,
   date,
   doublePrecision,
+  numeric,
 } from "drizzle-orm/pg-core";
 
 export const tenants = pgTable("tenants", {
@@ -121,7 +122,27 @@ export const tenants = pgTable("tenants", {
   packageValidDays: smallint("package_valid_days").notNull().default(90),
   /** Chave Pix para a mensagem pedir o sinal; null = não pede */
   pixKey: text("pix_key"),
+  /** Plano (0079), sem trava até a cobrança: vira "empresa" sozinho com a 2ª profissional ativa */
+  plan: text("plan").$type<"individual" | "empresa">().notNull().default("individual"),
+  /** Adicional Agenda automática (0079), ligado à mão no /admin até a cobrança */
+  addonAgendaAutomatica: boolean("addon_agenda_automatica").notNull().default(false),
   createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
+});
+
+/** Recursos que a dona liga e desliga em Ajustes > Recursos (0079). Sem linha = padrões (`salon/features.ts`). */
+export const tenantFeatures = pgTable("tenant_features", {
+  tenantId: uuid("tenant_id")
+    .primaryKey()
+    .references(() => tenants.id, { onDelete: "cascade" }),
+  commissionEnabled: boolean("commission_enabled").notNull().default(false),
+  professionalSeesAllClients: boolean("professional_sees_all_clients").notNull().default(false),
+  /** Calendário do salão (0081): o Google e o link do iPhone da dona recebem os atendimentos de todas */
+  ownerCalendarAll: boolean("owner_calendar_all").notNull().default(true),
+  /** Passo a passo da equipe (0082): respondeu "com equipe" no primeiro acesso, abriu Recursos, dispensou */
+  worksWithTeam: boolean("works_with_team").notNull().default(false),
+  featuresSeenAt: timestamp("features_seen_at", { withTimezone: true }),
+  teamSetupDismissedAt: timestamp("team_setup_dismissed_at", { withTimezone: true }),
+  updatedAt: timestamp("updated_at", { withTimezone: true }).notNull().defaultNow(),
 });
 
 /** Quem atende no salão (pode não ter login). Os campos de calendário foram copiados de `tenants` na 0073. */
@@ -143,6 +164,18 @@ export const professionals = pgTable(
     icloudCalendarUrl: text("icloud_calendar_url"),
     /** Última leitura do link .ics por um calendário (o iPhone assinou); 0076 */
     calendarFetchedAt: timestamp("calendar_fetched_at", { withTimezone: true }),
+    /** Vínculo (0080): funcionária, parceira ou aluguel de espaço. Regras em `features/team/terms.ts` */
+    bond: text("bond").$type<"employee" | "partner" | "rent">().notNull().default("employee"),
+    commissionPct: numeric("commission_pct", { precision: 5, scale: 2, mode: "number" }),
+    salonPct: numeric("salon_pct", { precision: 5, scale: 2, mode: "number" }),
+    /** Salário (só informativo no relatório), em centavos */
+    salaryCents: integer("salary_cents"),
+    rentCents: integer("rent_cents"),
+    rentPeriod: text("rent_period").$type<"day" | "week" | "month">(),
+    /** Onde cai o dinheiro: conta do salão (padrão) ou da profissional (precisa do Mercado Pago dela) */
+    payoutTo: text("payout_to").$type<"salon" | "professional">().notNull().default("salon"),
+    /** Última vez que a dona salvou o vínculo (passo a passo do salão Empresa) */
+    termsSavedAt: timestamp("terms_saved_at", { withTimezone: true }),
     createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
   },
   (t) => [index("professionals_tenant_active_position").on(t.tenantId, t.active, t.position)],
@@ -166,6 +199,10 @@ export const clients = pgTable(
     anonymizedAt: timestamp("anonymized_at", { withTimezone: true }),
     /** Respondeu SAIR: não recebe mensagem automática (VOLTAR limpa) */
     optedOutAt: timestamp("opted_out_at", { withTimezone: true }),
+    /** Profissional que cadastrou (0079): entra no recorte "clientes da profissional". Dona e gerente: null */
+    createdByProfessionalId: uuid("created_by_professional_id").references(() => professionals.id, {
+      onDelete: "set null",
+    }),
     createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
   },
   (t) => [unique().on(t.tenantId, t.phoneE164)],
@@ -677,4 +714,21 @@ export const teamInvites = pgTable(
     createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
   },
   (t) => [index("team_invites_tenant").on(t.tenantId, t.createdAt)],
+);
+
+/**
+ * Contas Google que receberam o evento de um atendimento (0081): a da profissional e, no calendário do salão, a
+ * da dona. O evento da profissional também fica em `appointments.google_event_id`. RLS via o atendimento.
+ */
+export const googleEventLinks = pgTable(
+  "google_event_links",
+  {
+    appointmentId: uuid("appointment_id")
+      .notNull()
+      .references(() => appointments.id, { onDelete: "cascade" }),
+    accountUserId: text("account_user_id").notNull(),
+    eventId: text("event_id").notNull(),
+    createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
+  },
+  (t) => [primaryKey({ columns: [t.appointmentId, t.accountUserId] })],
 );

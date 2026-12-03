@@ -576,11 +576,12 @@ export function ClientCardContent({
               <span className="block font-semibold text-muted">Nenhum marcado</span>
             )}
           </p>
-          <dl className="grid grid-cols-3 gap-2 text-center">
+          <dl className={`grid gap-2 text-center ${data.spentCents === null ? "grid-cols-2" : "grid-cols-3"}`}>
             {(
               [
                 [String(data.visits), data.visits === 1 ? "visita" : "visitas"],
-                [formatBRL(data.spentCents), "gastou"],
+                // Gerente não vê o dinheiro do salão (gasto da cliente)
+                ...(data.spentCents === null ? [] : [[formatBRL(data.spentCents), "gastou"] as const]),
                 [String(data.noShows), data.noShows === 1 ? "falta" : "faltas"],
               ] as const
             ).map(([value, label]) => (
@@ -612,19 +613,24 @@ export function ClientCardContent({
               </button>
             </div>
           ) : null}
-          <ClientWallet
-            clientId={client.id}
-            clientName={client.name}
-            wallet={data.wallet}
-            nested={nested}
-            onChanged={load}
-          />
+          {/* Carteira é dinheiro do salão: só a dona (a gerente e a profissional nem recebem) */}
+          {data.salonMoney ? (
+            <ClientWallet
+              clientId={client.id}
+              clientName={client.name}
+              wallet={data.wallet}
+              nested={nested}
+              onChanged={load}
+            />
+          ) : null}
+          {/* Pacotes: todos veem as sessões; vender, só a dona */}
           <ClientPackages
             clientId={client.id}
             clientName={client.name}
             packages={data.packages}
             nested={nested}
             onChanged={load}
+            canSell={data.salonMoney}
           />
           {data.history.length ? (
             <section aria-label="Histórico" className="glass rounded-2xl px-4 py-3">

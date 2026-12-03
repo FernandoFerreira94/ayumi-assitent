@@ -16,6 +16,7 @@ export async function getUsage(): Promise<UsageRow[]> {
     id: string;
     name: string;
     owner_name: string | null;
+    plan: "individual" | "empresa";
     created_at: string | Date;
     last_seen: string | Date | null;
     whatsapp: boolean;
@@ -24,7 +25,7 @@ export async function getUsage(): Promise<UsageRow[]> {
     out30: number;
     in30: number;
   }>(sql`
-    select t.id, t.name, t.owner_name, t.created_at,
+    select t.id, t.name, t.owner_name, t.plan, t.created_at,
       (select greatest(max(s."updatedAt"), max(al.created_at))
          from memberships m
          left join session s on s."userId" = m.user_id
@@ -45,6 +46,7 @@ export async function getUsage(): Promise<UsageRow[]> {
     tenantId: r.id,
     salonName: r.name,
     ownerName: r.owner_name,
+    plan: r.plan,
     createdAt: new Date(r.created_at),
     lastSeenAt: d(r.last_seen),
     whatsapp: r.whatsapp,

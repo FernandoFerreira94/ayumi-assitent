@@ -1,4 +1,4 @@
-import type { Role } from "./permissions";
+import { can, type Role } from "./permissions";
 
 /**
  * Telas que cada papel enxerga. Função pura: o menu esconde o item e a página redireciona.
@@ -17,16 +17,63 @@ const HIDDEN_FOR_PROFESSIONAL = [
   "/ajustes/mensagens",
   "/ajustes/pagamentos",
   "/ajustes/equipe",
+  "/ajustes/recursos",
 ] as const;
+
+/**
+ * Gerente (segmento 1): sem dinheiro do salão (Financeiro, Planos, Pagamentos) e sem Ajustes do salão
+ * (WhatsApp, Mensagens, Recursos). Agenda de todas, Agendamentos, Serviços (sem a receita), Vagas, Equipe e Expediente.
+ */
+const HIDDEN_FOR_ADMIN = [
+  "/financeiro",
+  "/planos",
+  "/ajustes/whatsapp",
+  "/ajustes/mensagens",
+  "/ajustes/pagamentos",
+  "/ajustes/recursos",
+] as const;
+
+const HIDDEN: Partial<Record<Role, readonly string[]>> = {
+  professional: HIDDEN_FOR_PROFESSIONAL,
+  admin: HIDDEN_FOR_ADMIN,
+};
 
 /** Caminho (ou filho dele) que o papel não abre. */
 export function canOpenPath(role: Role, pathname: string): boolean {
-  if (role !== "professional") return true;
-  return !HIDDEN_FOR_PROFESSIONAL.some((p) => pathname === p || pathname.startsWith(`${p}/`));
+  const hidden = HIDDEN[role] ?? [];
+  return !hidden.some((p) => pathname === p || pathname.startsWith(`${p}/`));
 }
+
+/** Dinheiro do salão nas telas que todos abrem (caixas do Painel, receita por serviço, gasto da cliente): só a dona. */
+export const canSeeMoney = (role: Role) => role === "owner";
+
+/**
+ * Ganhos do dia no topo do Painel: a dona vê os do salão e a profissional os dela (a agenda já vem só com os
+ * atendimentos dela). A gerente não recebe os valores.
+ */
+export const canSeeDayMoney = (role: Role) => role !== "admin";
+
+/**
+ * Controles do salão nas telas que todos abrem (iCloud em Calendários, perfil e endereço do salão, contatos do
+ * Google, localização do salão): só quem tem `salon.settings` (a dona). Os outros nem veem o controle.
+ */
+export const canEditSalon = (role: Role) => can(role, "salon.settings");
+
+/** "Não precisa" na folha do retorno (`skipReturn`): só a dona, igual a `finance.salon`. */
+export const canSkipReturn = (role: Role) => can(role, "finance.salon");
 
 /** Visão de ano do Calendário (contagem do salão todo no ano): só dona e gerente. */
 export const canOpenYearView = (role: Role) => role !== "professional";
 
 /** Serviços: dona e gerente editam; profissional só visualiza. */
 export const canEditServices = (role: Role) => role === "owner" || role === "admin";
+
+/**
+ * Gerentes sem agenda própria ("Recepção · não atende") para a lista da Equipe: só o nome. O id do login fica no
+ * servidor (a gerente também abre a Equipe e nunca recebe ids de outros logins).
+ */
+export function managerRows(
+  members: { userId: string; role: Role; professionalId: string | null; name: string | null }[],
+): { name: string }[] {
+  return members.filter((m) => m.role === "admin" && !m.professionalId).map((m) => ({ name: m.name ?? "Gerente" }));
+}

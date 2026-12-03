@@ -1,6 +1,6 @@
 import { EmptyState } from "@/components/feedback/EmptyState";
 import { Icon } from "@/components/ui/Icon";
-import type { UsageRow } from "../usage-rules";
+import { planLabel, type UsageRow } from "../usage-rules";
 import { fmtDate } from "./format";
 import { adminFigure } from "./styles";
 
@@ -52,7 +52,7 @@ export function UsageTable({ rows, now }: { rows: UsageRow[]; now: Date }) {
                 </span>
               </span>
               <span className="text-sm font-semibold text-muted">
-                {r.ownerName ?? "Sem nome"} · desde {fmtDate(r.createdAt)}
+                {r.ownerName ?? "Sem nome"} · {planLabel(r.plan)} · desde {fmtDate(r.createdAt)}
               </span>
               <span className="text-sm">
                 <Whats on={r.whatsapp} />
@@ -72,6 +72,7 @@ export function UsageTable({ rows, now }: { rows: UsageRow[]; now: Date }) {
           <thead className="border-b border-line bg-bg text-xs font-bold uppercase tracking-wide text-muted">
             <tr>
               <th scope="col" className="px-4 py-3">Salão</th>
+              <th scope="col" className="px-4 py-3">Plano</th>
               <th scope="col" className="px-4 py-3">Último uso</th>
               <th scope="col" className="px-4 py-3">WhatsApp</th>
               <th scope="col" className="px-4 py-3 text-right">Clientes</th>
@@ -91,6 +92,7 @@ export function UsageTable({ rows, now }: { rows: UsageRow[]; now: Date }) {
                       {r.ownerName ?? "Sem nome"} · desde {fmtDate(r.createdAt)}
                     </span>
                   </td>
+                  <td className="px-4 py-3 font-semibold">{planLabel(r.plan)}</td>
                   <td className="px-4 py-3">
                     <Seen s={s} />
                   </td>

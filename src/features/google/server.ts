@@ -1,7 +1,7 @@
 import "server-only";
 import { eq, sql } from "drizzle-orm";
 import { getDb, withTenant } from "@/db/client";
-import { appointments, tenants } from "@/db/schema";
+import { appointments, professionals, tenants } from "@/db/schema";
 import {
   revokeToken,
   googleCalendar,
@@ -15,6 +15,7 @@ import { readToken, writeToken } from "./token-crypto";
 import { importGoogleEvents } from "./import";
 import { hasCalendarScope } from "./scope";
 import { syncAppointment, type SyncResult } from "./sync";
+import { syncSalonAppointmentSafe } from "./salon-calendar";
 
 type AccountRow = {
   id: string;
@@ -54,7 +55,29 @@ export async function professionalGoogleAccountRaw(professionalId: string): Prom
 
 /** Token de acesso do Google da profissional, renovando quando preciso. Null = Google não conectado. */
 export async function googleAccessToken(professionalId: string): Promise<string | null> {
-  const acc = await professionalGoogleAccount(professionalId);
+  return accessTokenOf(await professionalGoogleAccount(professionalId));
+}
+
+/** Conta Google de um login (calendário do salão: a conta da dona, ou a de quem tinha o evento). */
+async function userGoogleAccount(userId: string): Promise<AccountRow | null> {
+  const rows = await getDb().execute<AccountRow>(sql`
+    select id, "userId" as "userId", "accessToken" as "accessToken", "refreshToken" as "refreshToken",
+           "accessTokenExpiresAt" as "expiresAt", scope
+    from account where "providerId" = 'google' and "userId" = ${userId}
+    limit 1`);
+  const row = rows[0];
+  if (!row) return null;
+  return { ...row, accessToken: await readToken(row.accessToken), refreshToken: await readToken(row.refreshToken) };
+}
+
+/** Porta do Google Agenda de um login. Null = sem Google. */
+export async function calendarForUser(userId: string): Promise<CalendarPort | null> {
+  const token = await accessTokenOf(await userGoogleAccount(userId));
+  return token ? googleCalendar(token) : null;
+}
+
+/** Token de acesso da conta, renovando quando preciso. Null = sem Google. */
+async function accessTokenOf(acc: AccountRow | null): Promise<string | null> {
   if (!acc || (!acc.accessToken && !acc.refreshToken)) return null;
   let token = acc.accessToken;
   const stale = !token || (acc.expiresAt && new Date(acc.expiresAt).getTime() < Date.now() + 60_000);
@@ -81,19 +104,36 @@ export async function calendarForProfessional(professionalId: string): Promise<C
 
 /**
  * Versão para as Server Actions: nunca lança. A agenda Google é a da profissional do atendimento
- * (lida do próprio atendimento, não de quem pediu); sem Google ligado a ela, "skipped".
+ * (lida do próprio atendimento, não de quem pediu); sem Google ligado a ela, "skipped". Salão com equipe: também
+ * a da dona (calendário do salão, `salon-calendar.ts`); erro no Google da dona não muda o resultado.
  */
 export async function syncAppointmentSafe(tenantId: string, appointmentId: string): Promise<SyncResult> {
   try {
     const [row] = await withTenant(tenantId, (tx) =>
       tx
-        .select({ professionalId: appointments.professionalId })
+        .select({
+          professionalId: appointments.professionalId,
+          // Salão de uma pessoa só (uma profissional ativa): o caminho de sempre (um evento, em
+          // appointments.google_event_id). Contas que já têm o evento (`google_event_links`): decidem abaixo.
+          team: sql<boolean>`(select count(*) from ${professionals} where active) > 1`.mapWith(Boolean),
+          linked: sql<string[]>`coalesce((select array_agg(l.account_user_id) from google_event_links l
+            where l.appointment_id = ${appointments.id}), '{}')`,
+        })
         .from(appointments)
         .where(eq(appointments.id, appointmentId)),
     );
     if (!row) return "skipped";
-    const port = await calendarForProfessional(row.professionalId);
-    return await withTenant(tenantId, (tx) => syncAppointment(tx, port, appointmentId));
+    // Com equipe: o calendário do salão (a profissional do atendimento e, se ligado, a dona)
+    if (row.team) return await syncSalonAppointmentSafe(tenantId, appointmentId, calendarForUser);
+    const acc = await professionalGoogleAccount(row.professionalId);
+    // O evento está numa conta que não é a que o caminho de sempre usaria (era equipe; a profissional saiu e o
+    // atendimento passou para a dona ou foi cancelado): o calendário do salão apaga lá e cria na certa, em vez de
+    // mandar o id da outra conta para esta
+    if (row.linked.some((u) => u !== acc?.userId))
+      return await syncSalonAppointmentSafe(tenantId, appointmentId, calendarForUser);
+    const token = await accessTokenOf(acc);
+    const port = token ? googleCalendar(token) : null;
+    return await withTenant(tenantId, (tx) => syncAppointment(tx, port, appointmentId, acc?.userId));
   } catch (e) {
     console.error("google_sync_failed", { appointmentId, error: e instanceof Error ? e.message : String(e) });
     return e instanceof GoogleAuthError ? "auth" : "failed";

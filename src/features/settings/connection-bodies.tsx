@@ -1,7 +1,9 @@
 import "server-only";
 import { eq } from "drizzle-orm";
 import { getDb, withTenant } from "@/db/client";
-import { tenants } from "@/db/schema";
+import { professionals, tenants } from "@/db/schema";
+import { getFeatures } from "@/features/salon/features";
+import { SalonCalendarChoice } from "@/features/salon/SalonCalendarChoice";
 import { IphoneCalendarCard } from "@/features/calendar-feed/IphoneCalendarCard";
 import { listIcloudCalendars } from "@/features/calendar-feed/icloud-server";
 import { GoogleCard } from "@/features/google/GoogleCard";
@@ -39,26 +41,38 @@ export async function WhatsAppBody({ tenantId, professionalId }: { tenantId: str
 
 /**
  * Google e Calendário do iPhone são da profissional do login (`professionalId`; owner/admin sem profissional
- * ligada: a padrão do salão). O iCloud e a linha de status do Google continuam do salão.
+ * ligada: a padrão do salão). O iCloud e a linha de status do Google continuam do salão; o iCloud ("Trazer do
+ * iPhone") só aparece para quem mexe nos ajustes do salão (`salonSettings`, a dona).
  */
 export async function CalendarsBody({
   tenantId,
   professionalId,
+  salonSettings = true,
   googleResult,
   googleError,
 }: {
   tenantId: string;
   professionalId: string | null;
+  salonSettings?: boolean;
   googleResult?: unknown;
   googleError?: unknown;
 }) {
-  const [google, session, [sync]] = await Promise.all([
+  const [google, session, [sync], salon] = await Promise.all([
     calendarProfessionalId({ tenantId, professionalId }).then(isGoogleConnected),
     getSession(),
     getDb()
       .select({ at: tenants.googleSyncedAt, count: tenants.googleEventCount, error: tenants.googleSyncError })
       .from(tenants)
       .where(eq(tenants.id, tenantId)),
+    // Calendário do salão (Task 9): a escolha só aparece para a dona com equipe (2+ profissionais ativas)
+    salonSettings
+      ? withTenant(tenantId, async (tx) => ({
+          team:
+            (await tx.select({ id: professionals.id }).from(professionals).where(eq(professionals.active, true)))
+              .length > 1,
+          all: (await getFeatures(tx)).ownerCalendarAll,
+        }))
+      : null,
   ]);
   return (
     <>
@@ -71,24 +85,30 @@ export async function CalendarsBody({
           status={sync ? { syncedAt: sync.at?.toISOString() ?? null, count: sync.count, error: sync.error } : undefined}
         />
       </section>
-      <IphoneCalendarBody tenantId={tenantId} professionalId={professionalId} google={google} />
+      {salon?.team ? <SalonCalendarChoice all={salon.all} /> : null}
+      <IphoneCalendarBody tenantId={tenantId} professionalId={professionalId} google={google} icloud={salonSettings} />
     </>
   );
 }
 
-/** Cartão do Calendário do iPhone (também usado na entrada de primeiro acesso). */
+/**
+ * Cartão do Calendário do iPhone (também usado na entrada de primeiro acesso). `icloud` falso: sem a direção
+ * "Trazer do iPhone" (o iCloud é do salão) e os calendários do iCloud nem são consultados.
+ */
 export async function IphoneCalendarBody({
   tenantId,
   professionalId,
   google,
+  icloud: withIcloud = true,
 }: {
   tenantId: string;
   professionalId: string | null;
   google: boolean;
+  icloud?: boolean;
 }) {
   const [link, icloud] = await Promise.all([
     calendarProfessionalId({ tenantId, professionalId }).then((id) => calendarSettings(tenantId, id)),
-    listIcloudCalendars(tenantId),
+    withIcloud ? listIcloudCalendars(tenantId) : [],
   ]);
   return (
     <section id="iphone" aria-label="Calendário do iPhone" className="scroll-mt-6">
@@ -98,12 +118,20 @@ export async function IphoneCalendarBody({
         subscribed={link.subscribed}
         googleConnected={google}
         icloudCalendars={icloud}
+        icloud={withIcloud}
       />
     </section>
   );
 }
 
-export async function NotificationsBody({ tenantId }: { tenantId: string }) {
+/** `salonSettings` falso (gerente, profissional): sem a localização do salão, só os avisos deste aparelho. */
+export async function NotificationsBody({
+  tenantId,
+  salonSettings = true,
+}: {
+  tenantId: string;
+  salonSettings?: boolean;
+}) {
   const [salon] = await getDb()
     .select({ city: tenants.city, state: tenants.state, locationSource: tenants.locationSource })
     .from(tenants)
@@ -119,13 +147,15 @@ export async function NotificationsBody({ tenantId }: { tenantId: string }) {
           }}
         />
       </section>
-      <section id="localizacao" aria-label="Localização" className="scroll-mt-6">
-        <LocationToggle
-          source={salon?.locationSource ?? null}
-          city={salon?.city ?? null}
-          state={salon?.state ?? null}
-        />
-      </section>
+      {salonSettings ? (
+        <section id="localizacao" aria-label="Localização" className="scroll-mt-6">
+          <LocationToggle
+            source={salon?.locationSource ?? null}
+            city={salon?.city ?? null}
+            state={salon?.state ?? null}
+          />
+        </section>
+      ) : null}
     </>
   );
 }

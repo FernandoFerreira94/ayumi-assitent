@@ -1,0 +1,58 @@
+import { render, screen } from "@testing-library/react";
+import { beforeEach, describe, expect, it } from "vitest";
+import { ClientPackages } from "@/features/wallet/ClientWallet";
+
+const packages = [{ id: "p1", name: "Pacote 6", left: 3, total: 6, until: null }];
+
+/** Ficha da cliente: todos veem as sessões do pacote; "Vender pacote" só a dona. */
+describe("ClientPackages", () => {
+  beforeEach(() => {
+    window.matchMedia ??= (q: string) =>
+      ({
+        matches: false,
+        media: q,
+        addEventListener() {},
+        removeEventListener() {},
+        addListener() {},
+        removeListener() {},
+      }) as unknown as MediaQueryList;
+  });
+
+  it("dona: sessões e Vender pacote", () => {
+    render(<ClientPackages clientId="c" clientName="Ana" packages={packages} nested={false} onChanged={() => {}} />);
+    expect(screen.getByText("Pacote 6")).toBeInTheDocument();
+    expect(screen.getByText("3 de 6")).toBeInTheDocument();
+    expect(screen.getByRole("button", { name: "Vender pacote" })).toBeInTheDocument();
+  });
+
+  it("gerente e profissional: só as sessões, sem vender e sem valor", () => {
+    const { container } = render(
+      <ClientPackages
+        clientId="c"
+        clientName="Ana"
+        packages={packages}
+        nested={false}
+        onChanged={() => {}}
+        canSell={false}
+      />,
+    );
+    expect(screen.getByText("Pacote 6")).toBeInTheDocument();
+    expect(screen.getByText("3 de 6")).toBeInTheDocument();
+    expect(screen.queryByRole("button", { name: "Vender pacote" })).toBeNull();
+    expect(container.textContent).not.toMatch(/R\$/);
+  });
+
+  it("sem pacote e sem vender: a seção nem aparece", () => {
+    render(
+      <ClientPackages
+        clientId="c"
+        clientName="Ana"
+        packages={[]}
+        nested={false}
+        onChanged={() => {}}
+        canSell={false}
+      />,
+    );
+    expect(screen.queryByRole("region", { name: "Pacotes da cliente" })).toBeNull();
+  });
+});

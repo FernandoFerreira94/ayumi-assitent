@@ -6,7 +6,7 @@ const ANA = "prof-ana";
 const BIA = "prof-bia";
 
 /** Ações que não dependem de qual profissional é o alvo. */
-const SALAO: Action[] = ["salon.settings", "finance.salon", "services.manage", "clients.manage"];
+const SALAO: Action[] = ["services.manage", "clients.manage", "team.manage"];
 
 describe("permissões por papel (can)", () => {
   it("dona (owner) pode tudo, inclusive plano/cobrança e excluir o salão", () => {
@@ -15,10 +15,23 @@ describe("permissões por papel (can)", () => {
     expect(can("owner", "salon.delete", {})).toBe(true);
   });
 
-  it("gerente (admin) pode tudo menos plano/cobrança e excluir o salão", () => {
-    for (const a of ACTIONS) {
-      const expected = a !== "billing.manage" && a !== "salon.delete";
-      expect(can("admin", a, { ownProfessionalId: null, targetProfessionalId: BIA }), a).toBe(expected);
+  it("gerente (admin): equipe, agenda de todas, clientes e serviços; sem dinheiro nem ajustes do salão", () => {
+    const allowed: Action[] = ["team.manage", "agenda.edit", "clients.manage", "services.manage", "finance.own", "calendar.own"];
+    for (const a of ACTIONS)
+      expect(can("admin", a, { ownProfessionalId: null, targetProfessionalId: BIA }), a).toBe(allowed.includes(a));
+    for (const a of ["finance.salon", "salon.settings", "team.terms", "salon.features", "billing.manage", "salon.delete"] as Action[])
+      expect(can("admin", a, {}), a).toBe(false);
+  });
+
+  it("gerente edita a agenda de qualquer profissional e do salão todo", () => {
+    for (const target of [ANA, BIA, null]) expect(can("admin", "agenda.edit", { ownProfessionalId: null, targetProfessionalId: target })).toBe(true);
+  });
+
+  it("vínculo/comissão e Recursos do salão: só a dona", () => {
+    for (const a of ["team.terms", "salon.features"] as Action[]) {
+      expect(can("owner", a, {})).toBe(true);
+      expect(can("admin", a, {})).toBe(false);
+      expect(can("professional", a, { ownProfessionalId: ANA, targetProfessionalId: ANA })).toBe(false);
     }
   });
 
@@ -53,7 +66,7 @@ describe("permissões por papel (can)", () => {
     expect(can("professional", "salon.delete", ctx)).toBe(false);
   });
 
-  it("owner e admin não dependem do alvo nas ações do salão", () => {
+  it("owner e admin não dependem do alvo nas ações que os dois têm", () => {
     for (const role of ["owner", "admin"] as Role[])
       for (const a of SALAO) expect(can(role, a, {}), `${role} ${a}`).toBe(true);
   });
@@ -78,7 +91,8 @@ describe("atalhos para as actions", () => {
     expect(canAs({ role: "professional", professionalId: ANA }, "agenda.edit", ANA)).toBe(true);
     expect(canAs({ role: "professional", professionalId: ANA }, "agenda.edit", BIA)).toBe(false);
     expect(canAs({ role: "owner", professionalId: ANA }, "agenda.edit", BIA)).toBe(true);
-    expect(canAs({ role: "admin", professionalId: null }, "salon.settings")).toBe(true);
+    expect(canAs({ role: "admin", professionalId: null }, "services.manage")).toBe(true);
+    expect(canAs({ role: "admin", professionalId: null }, "salon.settings")).toBe(false);
   });
 
   it("ownAgendaId só força a agenda da profissional; owner e admin seguem o padrão do salão", () => {

@@ -11,6 +11,7 @@ function row(id: string, created: number, seen: number | null): UsageRow {
     tenantId: id,
     salonName: id,
     ownerName: null,
+    plan: "individual",
     createdAt: ago(created),
     lastSeenAt: seen === null ? null : ago(seen),
     whatsapp: false,

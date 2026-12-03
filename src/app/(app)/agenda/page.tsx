@@ -17,7 +17,10 @@ import { dayRange, formatDayTitle, greeting, isDateStr, todayStr } from "@/lib/d
 import { requireTenant } from "@/lib/tenant";
 import { loadAgendaScope } from "@/features/team/agenda-scope-server";
 import { ownAgendaId } from "@/features/team/permissions";
+import { canSeeDayMoney, canSeeMoney } from "@/features/team/access";
 import { ProfessionalFilter } from "@/features/team/ProfessionalFilter";
+import { clientScopeOf } from "@/features/clients/scope-server";
+import { TeamSetupSlot } from "@/features/team/TeamSetupSlot";
 
 export const metadata: Metadata = { title: "Painel" };
 
@@ -36,32 +39,41 @@ export default async function PainelPage({ searchParams }: PageProps<"/agenda">)
   await concludePastOnOpen(tenantId);
   // Com 2+ profissionais: filtro "Todas / por profissional"; profissional vê só a própria agenda
   const scope = await loadAgendaScope(me);
+  const clientScopeId = await clientScopeOf(me);
+  const seeMoney = canSeeMoney(me.role);
   const [rows, facts] = await Promise.all([
     withTenant(tenantId, (tx) => listDay(tx, dayRange(date), scope.filterId)),
-    date === today ? loadMascotFacts(tenantId) : undefined,
+    date === today ? loadMascotFacts(tenantId, new Date(), seeMoney) : undefined,
   ]);
+  // Ganhos do dia: dona (salão) e profissional (os dela); a gerente não recebe os valores
+  const dayMoney = canSeeDayMoney(me.role);
   const label = formatDayTitle(date);
   // Celular não carrega as caixas do desktop (nem consulta o banco para elas)
   const desk = userAgent({ headers: await headers() }).device.type !== "mobile";
-  // Profissional (D5): caixas do desktop só com a agenda dela e sem os números do salão
+  // Profissional (D5): caixas do desktop só com a agenda dela e sem os números do salão; gerente: sem os números
   const professionalId = ownAgendaId(me);
-  const p = { tenantId, date, professionalId };
+  const p = { tenantId, date, professionalId, seeMoney };
 
   return (
     <PageShell wide title={greeting(new Date(), userName)} subtitle={label.charAt(0).toUpperCase() + label.slice(1)}>
       {date === today ? <PlatformNotices tenantId={tenantId} userId={userId} /> : null}
+      {date === today && me.role === "owner" ? (
+        <Suspense fallback={null}>
+          <TeamSetupSlot actor={me} />
+        </Suspense>
+      ) : null}
 
       <div className="md:mb-4 md:grid md:grid-cols-2 md:items-stretch md:gap-3 lg:grid-cols-[minmax(0,1.7fr)_repeat(3,minmax(0,1fr))] lg:gap-4">
         <div className="md:col-span-2 md:[&>div]:mb-0 lg:col-span-1">
           <DayHero
             briefing={dayBriefing(rows, new Date(), date === today)}
             isToday={date === today}
-            receivedCents={receivedCents(rows)}
-            forecastCents={forecastCents(rows)}
+            receivedCents={dayMoney ? receivedCents(rows) : null}
+            forecastCents={dayMoney ? forecastCents(rows) : null}
             facts={facts}
           />
         </div>
-        {desk && me.role !== "professional" ? (
+        {desk && seeMoney ? (
           <div className="hidden md:contents">
             <Suspense fallback={[0, 1, 2].map((i) => <BoxSkeleton key={i} h="h-28" />)}>
               <DeskKpis {...p} />
@@ -83,7 +95,7 @@ export default async function PainelPage({ searchParams }: PageProps<"/agenda">)
             <ProfessionalFilter choices={scope.choices} active={scope.filterId} />
             {desk ? (
               <AgendaTabs
-                day={<DaySchedule tenantId={tenantId} date={date} withStrip base="/agenda" actions={false} scope={scope} />}
+                day={<DaySchedule tenantId={tenantId} date={date} withStrip base="/agenda" actions={false} scope={scope} clientScopeId={clientScopeId} />}
                 week={
                   <Suspense fallback={<BoxSkeleton h="h-48" />}>
                     <DeskWeek {...p} />
@@ -91,7 +103,7 @@ export default async function PainelPage({ searchParams }: PageProps<"/agenda">)
                 }
               />
             ) : (
-              <DaySchedule tenantId={tenantId} date={date} withStrip base="/agenda" actions={false} scope={scope} />
+              <DaySchedule tenantId={tenantId} date={date} withStrip base="/agenda" actions={false} scope={scope} clientScopeId={clientScopeId} />
             )}
           </div>
         </div>

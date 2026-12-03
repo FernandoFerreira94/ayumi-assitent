@@ -39,8 +39,9 @@ export function DayHero({
 }: {
   briefing: Briefing;
   isToday: boolean;
-  receivedCents: number;
-  forecastCents: number;
+  /** null: quem vê não recebe os ganhos do dia (gerente); a caixa de ganhos não aparece */
+  receivedCents: number | null;
+  forecastCents: number | null;
   /** Só hoje: vagas livres, amanhã e o mês (ver `loadMascotFacts`). */
   facts?: MascotFacts;
 }) {
@@ -102,7 +103,11 @@ export function DayHero({
         </span>
       </button>
 
-      <DayEarnings isToday={isToday} receivedCents={receivedCents} forecastCents={forecastCents} />
+      {receivedCents !== null && forecastCents !== null ? (
+        <DayEarnings isToday={isToday} receivedCents={receivedCents} forecastCents={forecastCents} />
+      ) : (
+        <div className="min-h-21 flex-1" />
+      )}
 
       {/* Balão por cima dos ganhos, saindo da Bolha; some sozinho ou ao toque */}
       <div aria-live="polite" className="pointer-events-none absolute inset-y-0 left-[92px] right-0 flex items-center">

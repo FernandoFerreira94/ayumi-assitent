@@ -13,7 +13,8 @@ import { listProfessionals } from "@/features/team/core";
 import { can, type Role } from "@/features/team/permissions";
 import { calendarProfessionalId } from "@/features/team/professional-server";
 import { type Badge, calendarsLine, whatsappLine } from "./connection-status";
-import { hoursSummary, SECTIONS, type SectionKey } from "./sections";
+import { getFeatures } from "@/features/salon/features";
+import { featuresLine, hoursSummary, SECTIONS, type SectionKey } from "./sections";
 
 /**
  * Linha de Ajustes. `badge` é o selo de estado das conexões (verde/âmbar/cinza); `todo`, o selo amarelo das outras
@@ -42,7 +43,7 @@ export const loadSettingsSummary = cache(async (
 ): Promise<SettingsGroupData[]> => {
   const manager = can(role, "team.manage");
   const ownAgenda = role === "professional" ? (professionalId ?? undefined) : undefined;
-  const [{ whatsapp, google }, { week, reminders, replies, wallet, icloud, team }, [salon], link] = await Promise.all([
+  const [{ whatsapp, google }, { week, reminders, replies, wallet, icloud, team, features }, [salon], link] = await Promise.all([
     shellStatus(tenantId, professionalId),
     withTenant(tenantId, async (tx) => ({
       week: await getHours(tx, ownAgenda),
@@ -51,9 +52,10 @@ export const loadSettingsSummary = cache(async (
       replies: await unreadSupportReplies(tx),
       wallet: await getWalletSettings(tx),
       icloud: (await tx.select({ id: icloudCalendars.id }).from(icloudCalendars).limit(1)).length > 0,
+      features: await getFeatures(tx),
     })),
     getDb()
-      .select({ locationSource: tenants.locationSource })
+      .select({ locationSource: tenants.locationSource, plan: tenants.plan })
       .from(tenants)
       .where(eq(tenants.id, tenantId)),
     // o link do iPhone é da profissional do login (owner/admin sem ligação: a padrão do salão)
@@ -82,6 +84,8 @@ export const loadSettingsSummary = cache(async (
         ...(manager
           ? [{ section: "equipe" as const, status: team === 1 ? "1 profissional" : `${team} profissionais` }]
           : []),
+        // só a dona abre (`canOpenPath` tira a linha da gerente e da profissional)
+        { section: "recursos", status: featuresLine(salon?.plan ?? "individual", features.commissionEnabled) },
         {
           section: "pagamentos",
           status: `Sinal ${wallet.depositPct}% · crédito com ${wallet.cancelNoticeHours}h de antecedência`,

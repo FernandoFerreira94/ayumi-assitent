@@ -4,11 +4,14 @@ import { appointments, clientLedger, clients, messages, services, unclearReplies
 import { serviceLabel } from "@/features/appointments/core";
 import { fail, ok, type ActionResult } from "@/lib/errors";
 import type { ClientInput } from "./schema";
+import { clientScope } from "./scope";
 
+/** `createdBy`: a profissional que cadastrou (login de profissional); dona e gerente passam null. */
 export async function insertClient(
   tx: Tx,
   tenantId: string,
   input: ClientInput,
+  createdBy: string | null = null,
 ): Promise<ActionResult<{ id: string }>> {
   try {
     // savepoint: um erro aqui não invalida a transação inteira
@@ -22,6 +25,7 @@ export async function insertClient(
           instagram: input.instagram ?? null,
           email: input.email,
           notes: input.notes,
+          createdByProfessionalId: createdBy,
         })
         .returning({ id: clients.id });
       return r;
@@ -35,7 +39,29 @@ export async function insertClient(
   }
 }
 
-export async function searchClients(tx: Tx, q: string) {
+export type ClientListRow = typeof clients.$inferSelect & {
+  /** Fora do recorte da profissional, achada pelo telefone completo: só id, nome e telefone vêm preenchidos. */
+  outsideScope?: true;
+};
+
+/** Telefone completo digitado (DDD + número, 10 ou 11 dígitos): a profissional acha cliente fora do recorte. */
+const FULL_PHONE = /^\d{10,11}$/;
+
+/**
+ * O telefone completo da busca em E.164, ou null. Aceita o 55 do país na frente ("+55 11 9…", "5511 9…"): com 12
+ * ou 13 dígitos começando por 55, o 55 sai. Com 10 ou 11 dígitos, 55 é o DDD (RS) e fica.
+ */
+export function fullPhoneOf(q: string): string | null {
+  const digits = q.replace(/\D/g, "");
+  const local = /^55\d{10,11}$/.test(digits) ? digits.slice(2) : digits;
+  return FULL_PHONE.test(local) ? `+55${local}` : null;
+}
+
+/**
+ * Lista/busca de clientes. `scopeId` (profissional, `clients/scope.scopeFor`): só as dela. Com recorte e o telefone
+ * completo de uma cliente de fora, ela vem junto com `outsideScope: true` e só id, nome e telefone (para marcar).
+ */
+export async function searchClients(tx: Tx, q: string, scopeId?: string): Promise<ClientListRow[]> {
   const term = q.trim().replace(/[%_\\]/g, "\\$&");
   const digits = q.replace(/\D/g, "");
   const filter = term
@@ -46,19 +72,41 @@ export async function searchClients(tx: Tx, q: string) {
       )
     : undefined;
   // Anonimizadas (excluídas com histórico) não aparecem em listas nem seletores
-  return (
-    tx
-      .select()
-      .from(clients)
-      .where(and(isNull(clients.anonymizedAt), filter))
-      // Sem limite: a lista, os filtros e os seletores precisam de todas (o salão tem centenas, não milhões)
-      .orderBy(asc(clients.name))
-  );
+  const rows: ClientListRow[] = await tx
+    .select()
+    .from(clients)
+    .where(and(isNull(clients.anonymizedAt), filter, clientScope(scopeId)))
+    // Sem limite: a lista, os filtros e os seletores precisam de todas (o salão tem centenas, não milhões)
+    .orderBy(asc(clients.name));
+  const phone = fullPhoneOf(q);
+  if (!scopeId || !phone) return rows;
+  const [other] = await tx
+    .select({ id: clients.id, name: clients.name, phoneE164: clients.phoneE164 })
+    .from(clients)
+    .where(and(eq(clients.phoneE164, phone), isNull(clients.anonymizedAt)))
+    .limit(1);
+  if (!other || rows.some((r) => r.id === other.id)) return rows;
+  return [...rows, { ...blankClient, ...other, outsideScope: true }];
 }
 
+/** Cliente de fora do recorte: tudo vazio menos id, nome e telefone. */
+const blankClient: Omit<typeof clients.$inferSelect, "id" | "name" | "phoneE164"> = {
+  tenantId: "",
+  instagram: null,
+  notes: null,
+  email: null,
+  anonymizedAt: null,
+  optedOutAt: null,
+  createdByProfessionalId: null,
+  createdAt: new Date(0),
+};
+
 /** Total de clientes do salão (RLS isola por salão), sem as anonimizadas: um `count`, sem carregar a lista. */
-export async function countClients(tx: Tx): Promise<number> {
-  const [r] = await tx.select({ n: count() }).from(clients).where(isNull(clients.anonymizedAt));
+export async function countClients(tx: Tx, scopeId?: string): Promise<number> {
+  const [r] = await tx
+    .select({ n: count() })
+    .from(clients)
+    .where(and(isNull(clients.anonymizedAt), clientScope(scopeId)));
   return r?.n ?? 0;
 }
 
@@ -183,8 +231,17 @@ export async function deleteClientRows(tx: Tx, ids: string[]) {
 /**
  * "Para chamar": clientes cujo retorno da última visita vence entre `from` e `to` (datas do estúdio),
  * sem "Não precisa" e sem nenhum horário marcado daqui para frente. Mais atrasada primeiro.
+ * `scopeId`: recorte de clientes da profissional (/clientes). `professionalId`: só os retornos cuja última visita
+ * foi com ela (Painel da profissional).
  */
-export function listDueReturns(tx: Tx, from: string, to: string, now = new Date()) {
+export function listDueReturns(
+  tx: Tx,
+  from: string,
+  to: string,
+  now = new Date(),
+  scopeId?: string,
+  professionalId?: string,
+) {
   return tx
     .select({
       appointmentId: appointments.id,
@@ -203,6 +260,8 @@ export function listDueReturns(tx: Tx, from: string, to: string, now = new Date(
         between(appointments.returnDueOn, from, to),
         isNull(appointments.returnSkippedAt),
         isNull(clients.anonymizedAt),
+        clientScope(scopeId),
+        professionalId ? eq(appointments.professionalId, professionalId) : undefined,
         // é a visita concluída mais recente dela
         sql`not exists (select 1 from appointments x where x.client_id = ${appointments.clientId}
           and x.status = 'done' and x.starts_at > ${appointments.startsAt})`,
@@ -218,7 +277,8 @@ export function listDueReturns(tx: Tx, from: string, to: string, now = new Date(
 /** Quantas visitas o cartão da cliente mostra no histórico. */
 export const HISTORY = 5;
 
-export async function clientSummary(tx: Tx, clientId: string, now = new Date()) {
+/** `professionalId`: só os atendimentos com ela (cada profissional vê o próprio histórico com a cliente). */
+export async function clientSummary(tx: Tx, clientId: string, now = new Date(), professionalId?: string) {
   const label = (where: ReturnType<typeof and>, order: "asc" | "desc") =>
     tx
       .select({ startsAt: appointments.startsAt, service: serviceLabel })
@@ -227,7 +287,10 @@ export async function clientSummary(tx: Tx, clientId: string, now = new Date()) 
       .where(where)
       .orderBy(order === "asc" ? asc(appointments.startsAt) : desc(appointments.startsAt))
       .limit(1);
-  const mine = eq(appointments.clientId, clientId);
+  const mine = and(
+    eq(appointments.clientId, clientId),
+    professionalId ? eq(appointments.professionalId, professionalId) : undefined,
+  );
   const [[next], [last], [totals], [faltas], visits] = await Promise.all([
     label(and(mine, gte(appointments.startsAt, now), ne(appointments.status, "cancelled")), "asc"),
     label(and(mine, lt(appointments.startsAt, now), eq(appointments.status, "done")), "desc"),
@@ -271,8 +334,11 @@ export async function clientSummary(tx: Tx, clientId: string, now = new Date()) 
   };
 }
 
-/** Números de cada cliente para a lista do desktop e os filtros: visitas, última visita, gasto e se tem horário marcado. */
-export function clientStats(tx: Tx, now = new Date()) {
+/**
+ * Números de cada cliente para a lista do desktop e os filtros: visitas, última visita, gasto e se tem horário marcado.
+ * `professionalId`: só os atendimentos com ela.
+ */
+export function clientStats(tx: Tx, now = new Date(), professionalId?: string) {
   const at = now.toISOString();
   return tx
     .select({
@@ -291,5 +357,6 @@ export function clientStats(tx: Tx, now = new Date()) {
         ),
     })
     .from(appointments)
+    .where(professionalId ? eq(appointments.professionalId, professionalId) : undefined)
     .groupBy(appointments.clientId);
 }

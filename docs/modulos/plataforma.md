@@ -20,7 +20,9 @@
 ## Tabelas (todas com `tenant_id` e RLS para `app_user`)
 `tenants`, `memberships`, `clients`, `services`, `service_categories`, `appointments`, `appointment_services`, `blocks`, `working_hours`, `slot_lists`, `messages`, `expenses`, `push_subscriptions`, `owner_notices`, `support_messages`, `platform_notice_dismissals` + tabelas do Better Auth. Sem tenant: `platform_notices` (só leitura para `app_user`), `access_log`, `admin_step_up`, `admin_audit_log`.
 
-`memberships` tem papel (owner/admin/professional) e `professionals` desde a base da equipe (migrations 0073–0076, ver [equipe.md](equipe.md)).
+`memberships` tem papel (owner/admin/professional) e `professionals` desde a base da equipe (migrations 0073–0076, ver [equipe.md](equipe.md)). Segmento 1: `tenant_features` e `tenants.plan` (0079), vínculo em `professionals` (0080), `google_event_links` (0081), marcas do passo a passo em `tenant_features` (0082).
+
+Segmento 1 (Empresa): `tenant_features` (0079, recursos do salão, RLS por salão), `tenants.plan` / `tenants.addon_agenda_automatica` (0079, sem trava), `clients.created_by_professional_id` (0079). Ver [equipe.md](equipe.md).
 
 Painel do dono (`admin_step_up`, `admin_audit_log`, `"twoFactor"`): ver [admin.md](admin.md).
 
@@ -42,3 +44,6 @@ Painel do dono (`admin_step_up`, `admin_audit_log`, `"twoFactor"`): ver [admin.m
 - Vagas livres por profissional: `/vagas` (`vagas/page.tsx`), listas personalizadas (`hours/custom-actions.ts`) e sugestões de retorno (`returns/actions.ts`) calculam com `listDay`/`listBlocks` do salão todo e o expediente da padrão; num salão com equipe, o atendimento de uma esconde a vaga da outra. Salão de uma pessoa não muda.
 - A barra do rodapé (`TabBarSlot`) aparece com todas as abas enquanto o papel carrega e só depois tira as que a profissional não abre (pisca).
 - Logins `staff` antigos: depois da 0073 viram `professional` sem profissional ligada (veem a agenda toda, não editam nada, sem push). Antes do deploy, contar em produção: `select count(*) from memberships where role='staff'` (esperado 0).
+- (Revisão M8) Conversa lida é do salão, não de cada login: a profissional abrir a conversa de uma cliente compartilhada marca as mensagens como lidas para todos, inclusive no sino da dona. Resolver pede estado de leitura por usuário.
+- (Revisão M9) A prévia da importação de contatos marca `exists` quando o telefone já é cliente do salão: a profissional sabe (1 bit) que um telefone que ela tem já está cadastrado, mesmo fora do recorte dela. Aceito por enquanto.
+- (Revisão N3) Apagar no Google que falha por token ou rede só é tentado de novo na próxima sincronização daquele atendimento; não há job de nova tentativa. Atendimento que não é mais mexido (por exemplo, já cancelado) deixa o evento velho naquela agenda Google para sempre (com vínculo, então não volta como bloqueio). Resolver: nova tentativa no worker para vínculos de atendimentos cancelados ou de contas que não deveriam ter o evento.

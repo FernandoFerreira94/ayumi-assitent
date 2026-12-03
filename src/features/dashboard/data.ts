@@ -34,8 +34,10 @@ const SLOTS_SHOWN = 8;
  * `cache`: as caixas da tela chamam em separado e o banco é consultado uma vez por pedido.
  * `professionalId` (login de profissional, D5): só a agenda dela (atendimentos, bloqueios, expediente, próxima
  * cliente, semana e ano) e nada de dinheiro do salão (`week`/`month` null, sem "Já gastou"). Sem ele: o salão todo.
+ * `seeMoney` false (gerente, `canSeeMoney`): o salão todo, mas sem dinheiro, pelo mesmo caminho da profissional.
  */
-export const loadDashboard = cache(async (tenantId: string, date: string, professionalId?: string) => {
+export const loadDashboard = cache(async (tenantId: string, date: string, professionalId?: string, seeMoney = true) => {
+  const money = seeMoney && !professionalId;
   const now = new Date();
   const today = todayStr(now);
   const month = today.slice(0, 7);
@@ -54,11 +56,11 @@ export const loadDashboard = cache(async (tenantId: string, date: string, profes
         listDay(tx, span(viewWeek[0], viewWeek[6]), professionalId),
         listDay(tx, span(today, addDays(today, 1)), professionalId),
         listBlocks(tx, span(today, addDays(today, 1)), professionalId),
-        professionalId ? [] : listExpenses(tx, `${month}-01`, addDays(today, 1)),
+        money ? listExpenses(tx, `${month}-01`, addDays(today, 1)) : [],
         getHours(tx, professionalId),
         listBookable(tx),
         listPendencias(tx, now, google, professionalId),
-        listDueReturns(tx, addDays(today, -30), addDays(today, 7), now),
+        listDueReturns(tx, addDays(today, -30), addDays(today, 7), now, undefined, professionalId),
         loadYearDays(tx, date.slice(0, 4), professionalId),
       ]);
 
@@ -69,7 +71,7 @@ export const loadDashboard = cache(async (tenantId: string, date: string, profes
     if (picked) {
       const r = picked.row;
       const [summary, [extra]] = await Promise.all([
-        clientSummary(tx, r.clientId, now),
+        clientSummary(tx, r.clientId, now, professionalId),
         tx.select({ notes: clients.notes }).from(clients).where(eq(clients.id, r.clientId)),
       ]);
       next = {
@@ -88,7 +90,7 @@ export const loadDashboard = cache(async (tenantId: string, date: string, profes
         after: picked.after ? { name: picked.after.clientName, startsAt: picked.after.startsAt } : null,
         visits: summary.visits,
         // Quanto a cliente já gastou no salão é dinheiro do salão: a profissional não vê
-        spentCents: professionalId ? null : summary.spentCents,
+        spentCents: money ? summary.spentCents : null,
         noShows: summary.noShows,
         lastVisit: summary.history.find((h) => todayStr(h.startsAt) < date) ?? null,
         clientNotes: extra?.notes ?? null,
@@ -119,10 +121,10 @@ export const loadDashboard = cache(async (tenantId: string, date: string, profes
 
     return {
       today,
-      week: professionalId ? null : sum(weekRows),
-      month: professionalId
-        ? null
-        : { ...monthSum, label: month, balance: monthSum.received - spent, delta: deltaPct(monthSum.received, prevSum.received) },
+      week: money ? sum(weekRows) : null,
+      month: money
+        ? { ...monthSum, label: month, balance: monthSum.received - spent, delta: deltaPct(monthSum.received, prevSum.received) }
+        : null,
       confirm: confirmations(todayRows),
       next,
       pend: {

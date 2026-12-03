@@ -146,9 +146,9 @@ describe("ImportSheet", () => {
       }) as unknown as MediaQueryList;
   });
 
-  async function openSheet() {
+  async function openSheet(google = true) {
     const { ImportSheet } = await import("@/features/contacts/ImportSheet");
-    render(<ImportSheet />);
+    render(<ImportSheet google={google} />);
     await userEvent.click(screen.getByRole("button", { name: /Importar/ }));
     return screen.getByRole("dialog");
   }
@@ -166,6 +166,19 @@ describe("ImportSheet", () => {
     expect(within(dialog).getByRole("button", { name: /Escolher o arquivo/ })).toBeInTheDocument();
     await userEvent.click(within(dialog).getByRole("button", { name: "Voltar para as opções" }));
     expect(within(dialog).getByText("Importar clientes")).toBeInTheDocument();
+  });
+
+  it("sem permissão do salão (gerente, profissional): sem a opção do Google Contatos", async () => {
+    help.value = "none";
+    const dialog = await openSheet(false);
+    expect(within(dialog).queryByRole("button", { name: /Do Google Contatos/ })).toBeNull();
+    expect(within(dialog).getByRole("button", { name: /arquivo/i })).toBeInTheDocument();
+  });
+
+  it("dona: com a opção do Google Contatos", async () => {
+    help.value = "none";
+    const dialog = await openSheet();
+    expect(within(dialog).getByRole("button", { name: /Do Google Contatos/ })).toBeInTheDocument();
   });
 
   it("fora do iPhone: sem o link", async () => {

@@ -163,20 +163,23 @@ export function ReturnPrompt() {
                 <Icon name="calendar" size={18} />
                 Escolher outro dia
               </button>
-              <div className="grid grid-cols-2 gap-2">
+              <div className={`grid gap-2 ${data.canSkip ? "grid-cols-2" : ""}`}>
                 <button type="button" onClick={() => setOpen(false)} disabled={busy} className={`${btn} btn-glass`}>
                   Agora não
                 </button>
-                <button
-                  type="button"
-                  onClick={() => void notNeeded()}
-                  disabled={busy}
-                  aria-busy={busy}
-                  className={`${btn} btn-glass`}
-                >
-                  {busy ? <span className="spin" aria-hidden="true" /> : null}
-                  {busy ? "Salvando…" : "Não precisa"}
-                </button>
+                {/* "Não precisa" só para quem pode pular o retorno (a dona) */}
+                {data.canSkip ? (
+                  <button
+                    type="button"
+                    onClick={() => void notNeeded()}
+                    disabled={busy}
+                    aria-busy={busy}
+                    className={`${btn} btn-glass`}
+                  >
+                    {busy ? <span className="spin" aria-hidden="true" /> : null}
+                    {busy ? "Salvando…" : "Não precisa"}
+                  </button>
+                ) : null}
               </div>
             </div>
           </div>

@@ -1,8 +1,9 @@
-import { and, asc, count, eq, gt, gte, inArray, isNull, max } from "drizzle-orm";
+import { and, asc, count, eq, gt, gte, inArray, isNull, max, sql } from "drizzle-orm";
 import type { Tx } from "@/db/client";
-import { appointments, professionals, teamInvites } from "@/db/schema";
+import { appointments, professionals, teamInvites, tenants } from "@/db/schema";
 import { fail, ok, type ActionResult } from "@/lib/errors";
 import { hashInviteToken, inviteExpiresAt, newInviteToken } from "./invite";
+import type { Terms } from "./terms";
 
 /** Atendimentos que ainda ocupam a agenda (cancelado, feito e falta já são histórico). */
 const OPEN_STATUSES = ["pending_confirmation", "confirmed", "reschedule_requested"] as const;
@@ -18,6 +19,23 @@ export type ProfessionalInput = { name: string; color?: string | null };
  */
 export const assertSeatAvailable: (tx: Tx, tenantId: string) => Promise<ActionResult> = async () => ok();
 
+/**
+ * O salão vira Empresa sozinho ao ter a 2ª profissional ativa (§11b, sem trava até a cobrança). Só sobe: desativar
+ * não volta para Individual.
+ */
+async function upgradePlanIfTeam(tx: Tx, tenantId: string) {
+  await tx
+    .update(tenants)
+    .set({ plan: "empresa" })
+    .where(
+      and(
+        eq(tenants.id, tenantId),
+        eq(tenants.plan, "individual"),
+        sql`(select count(*) from ${professionals} where ${professionals.active}) >= 2`,
+      ),
+    );
+}
+
 export async function listProfessionals(tx: Tx) {
   return tx
     .select({
@@ -29,6 +47,36 @@ export async function listProfessionals(tx: Tx) {
     })
     .from(professionals)
     .orderBy(asc(professionals.position), asc(professionals.createdAt));
+}
+
+/** Vínculo salvo de cada profissional (folha da equipe; só a dona recebe). */
+export async function listTerms(tx: Tx): Promise<Map<string, Terms>> {
+  const rows = await tx
+    .select({
+      id: professionals.id,
+      bond: professionals.bond,
+      commissionPct: professionals.commissionPct,
+      salaryCents: professionals.salaryCents,
+      salonPct: professionals.salonPct,
+      rentCents: professionals.rentCents,
+      rentPeriod: professionals.rentPeriod,
+      payoutTo: professionals.payoutTo,
+    })
+    .from(professionals);
+  return new Map(
+    rows.map((r) => [
+      r.id,
+      {
+        bond: r.bond,
+        commissionPct: r.commissionPct,
+        salaryCents: r.salaryCents,
+        salonPct: r.salonPct,
+        rentCents: r.rentCents,
+        rentPeriod: r.rentPeriod,
+        payoutTo: r.payoutTo,
+      } satisfies Terms,
+    ]),
+  );
 }
 
 async function nameTaken(tx: Tx, name: string, exceptId?: string) {
@@ -50,6 +98,7 @@ export async function createProfessional(
     .insert(professionals)
     .values({ tenantId, displayName: input.name.trim(), color: input.color ?? null, position: (top?.top ?? -1) + 1 })
     .returning({ id: professionals.id });
+  await upgradePlanIfTeam(tx, tenantId);
   return ok({ id: row!.id });
 }
 
@@ -57,7 +106,8 @@ export async function updateProfessional(tx: Tx, id: string, input: Professional
   if (await nameTaken(tx, input.name, id)) return fail("NAME_TAKEN", "name");
   const rows = await tx
     .update(professionals)
-    .set({ displayName: input.name.trim(), color: input.color ?? null })
+    // Sem `color` no pedido, a cor fica como estava
+    .set({ displayName: input.name.trim(), ...(input.color !== undefined ? { color: input.color } : {}) })
     .where(eq(professionals.id, id))
     .returning({ id: professionals.id });
   return rows.length ? ok() : fail("NOT_FOUND");
@@ -70,6 +120,7 @@ export async function activateProfessional(tx: Tx, tenantId: string, id: string)
   const seat = await assertSeatAvailable(tx, tenantId);
   if (!seat.ok) return seat;
   await tx.update(professionals).set({ active: true }).where(eq(professionals.id, id));
+  await upgradePlanIfTeam(tx, tenantId);
   return ok();
 }
 
@@ -134,6 +185,55 @@ export async function deactivateProfessional(
   }
   await tx.update(professionals).set({ active: false }).where(eq(professionals.id, id));
   return ok({ touched: ids });
+}
+
+/* ───────────── papel de quem já entrou ───────────── */
+
+type Member = { userId: string; role: "owner" | "admin" | "professional"; professionalId: string | null };
+
+/**
+ * Regra da troca de papel (só gerente ↔ profissional; o papel de dona não muda). Devolve a profissional que o
+ * login fica ligado. Gerente mantém a que tinha (ou null). Profissional precisa de uma profissional ativa do
+ * salão (a que já tinha ou `wanted`) que nenhum outro login use.
+ */
+export async function planMemberRole(
+  tx: Tx,
+  members: Member[],
+  userId: string,
+  role: "admin" | "professional",
+  wanted?: string,
+): Promise<ActionResult<{ professionalId: string | null }>> {
+  const target = members.find((m) => m.userId === userId);
+  if (!target) return fail("NOT_FOUND");
+  if (target.role === "owner") return fail("FORBIDDEN");
+  if (role === "admin") return ok({ professionalId: target.professionalId });
+  const pid = wanted ?? target.professionalId;
+  if (!pid) return fail("VALIDATION", "professionalId");
+  if (members.some((m) => m.userId !== userId && m.professionalId === pid)) return fail("VALIDATION", "professionalId");
+  const [p] = await tx.select({ active: professionals.active }).from(professionals).where(eq(professionals.id, pid));
+  if (!p?.active) return fail("VALIDATION", "professionalId");
+  return ok({ professionalId: pid });
+}
+
+/* ───────────── vínculo ───────────── */
+
+/** Grava o vínculo já validado (`terms.validateTerms`) e a data em que a dona salvou. */
+export async function writeTerms(tx: Tx, professionalId: string, t: Terms, now: Date): Promise<ActionResult> {
+  const rows = await tx
+    .update(professionals)
+    .set({
+      bond: t.bond,
+      commissionPct: t.commissionPct,
+      salaryCents: t.salaryCents,
+      salonPct: t.salonPct,
+      rentCents: t.rentCents,
+      rentPeriod: t.rentPeriod,
+      payoutTo: t.payoutTo,
+      termsSavedAt: now,
+    })
+    .where(eq(professionals.id, professionalId))
+    .returning({ id: professionals.id });
+  return rows.length ? ok() : fail("NOT_FOUND");
 }
 
 /* ───────────── convites ───────────── */

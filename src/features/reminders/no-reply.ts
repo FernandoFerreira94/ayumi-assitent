@@ -84,16 +84,21 @@ export async function notifyNoReplies(
   return due.length;
 }
 
-/** Para o sino: quem não respondeu e ainda pode confirmar (horário no futuro, sem resposta). */
+/**
+ * Para o sino: quem não respondeu e ainda pode confirmar (horário no futuro, sem resposta).
+ * `professionalId` (profissional, via `ownAgendaId`): só os atendimentos dela; sem ele, o salão todo.
+ */
 export async function listNoReplies(
   tx: Tx,
   now: Date,
+  professionalId?: string,
 ): Promise<{ id: string; clientId: string; clientName: string; time: string }[]> {
   const rows = await tx.execute<{ id: string; client_id: string; client: string; starts_at: Date }>(sql`
     select a.id, a.client_id, a.starts_at, cl.name as client
     from appointments a join clients cl on cl.id = a.client_id
     where a.no_reply_at is not null and a.reply_at is null and a.status = 'pending_confirmation'
       and a.starts_at > ${now.toISOString()}
+      ${professionalId ? sql`and a.professional_id = ${professionalId}` : sql``}
     order by a.starts_at`);
   return rows.map((r) => ({
     id: r.id,

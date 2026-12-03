@@ -10,6 +10,7 @@ import { redirect } from "next/navigation";
 import { canOpenYearView } from "@/features/team/access";
 import { loadAgendaScope } from "@/features/team/agenda-scope-server";
 import { ProfessionalFilter } from "@/features/team/ProfessionalFilter";
+import { clientScopeOf } from "@/features/clients/scope-server";
 
 export const metadata: Metadata = { title: "Calendário" };
 
@@ -32,10 +33,11 @@ export default async function CalendarioPage({ searchParams }: PageProps<"/calen
   const me = await requireTenant();
   await concludePastOnOpen(me.tenantId);
   const scope = await loadAgendaScope(me);
+  const clientScopeId = await clientScopeOf(me);
   return (
     <>
       <ProfessionalFilter choices={scope.choices} active={scope.filterId} />
-      <DaySchedule tenantId={me.tenantId} date={view.date} withStrip calendar scope={scope} />
+      <DaySchedule tenantId={me.tenantId} date={view.date} withStrip calendar scope={scope} clientScopeId={clientScopeId} />
       {view.date === today ? null : <TodayFab href={`/calendario?d=${today}`} />}
     </>
   );

@@ -143,13 +143,14 @@ d("isolamento entre profissionais do mesmo salão (Postgres real)", () => {
     });
   });
 
-  it("profissional não vê financeiro do salão nem plano; dona e gerente veem (plano só a dona)", async () => {
+  it("profissional e gerente não veem financeiro do salão nem plano; a dona vê", async () => {
     const eu = await actorOf(users.ana);
     expect(canAs(eu, "finance.salon")).toBe(false);
     expect(canAs(eu, "billing.manage")).toBe(false);
     expect(canAs(eu, "salon.settings")).toBe(false);
     const gerente = await actorOf(users.gerente);
-    expect(canAs(gerente, "finance.salon")).toBe(true);
+    expect(canAs(gerente, "finance.salon")).toBe(false);
+    expect(canAs(gerente, "salon.settings")).toBe(false);
     expect(canAs(gerente, "billing.manage")).toBe(false);
     const dona = await actorOf(users.dona);
     expect(canAs(dona, "finance.salon")).toBe(true);

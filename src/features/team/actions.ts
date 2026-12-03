@@ -14,7 +14,9 @@ import {
   createInvite,
   createProfessional,
   deactivateProfessional,
+  planMemberRole,
   revokeInvite,
+  writeTerms,
   updateProfessional,
 } from "./core";
 import {
@@ -25,12 +27,15 @@ import {
   inviteWhatsappUrl,
   isInviteToken,
 } from "./invite";
-import { membersOf, membershipOf } from "./membership";
+import { membersOf, membershipOf, writeMemberRole } from "./membership";
 import { acceptInvite, createOwnStudio } from "./invite-accept";
 import { requireSession } from "@/lib/session";
 import { isEmailAllowed } from "@/lib/allowed-emails";
 import { canAs } from "./permissions";
 import { teamInvitePreview } from "./invite-server";
+import { BONDS, RENT_PERIODS, validateTerms, type Terms } from "./terms";
+import { SERVICE_COLORS, type ServiceColor } from "@/features/services/catalog";
+import { setSetupFlags } from "@/features/salon/features";
 
 const nameSchema = z.object({ name: z.string().trim().min(2).max(60) });
 const idSchema = z.string().uuid();
@@ -68,13 +73,20 @@ export async function addProfessional(input: { name: string }): Promise<ActionRe
   }
 }
 
-export async function renameProfessional(id: string, input: { name: string }): Promise<ActionResult> {
-  const p = nameSchema.safeParse(input);
-  if (!p.success || !idSchema.safeParse(id).success) return fail("VALIDATION", "name");
+const colorKeys = Object.keys(SERVICE_COLORS) as [ServiceColor, ...ServiceColor[]];
+const renameSchema = nameSchema.extend({ color: z.enum(colorKeys).nullable().optional() });
+
+/** Nome e (opcional) cor da profissional na equipe. Sem `color`, a cor fica como estava. */
+export async function renameProfessional(
+  id: string,
+  input: { name: string; color?: ServiceColor | null },
+): Promise<ActionResult> {
+  const p = renameSchema.safeParse(input);
+  if (!p.success || !idSchema.safeParse(id).success) return fail("VALIDATION", String(p.error?.issues[0]?.path[0] ?? "name"));
   const me = await manager();
   if (!me) return fail("FORBIDDEN");
   try {
-    const res = await withTenant(me.tenantId, (tx) => updateProfessional(tx, id, { name: p.data.name }));
+    const res = await withTenant(me.tenantId, (tx) => updateProfessional(tx, id, { name: p.data.name, color: p.data.color }));
     if (res.ok) refresh();
     return res;
   } catch {
@@ -116,6 +128,87 @@ export async function removeProfessional(
     // Google: cada atendimento mexido atualiza (ou sai) na agenda da profissional dona dele; falha não desfaz
     for (const apptId of res.data.touched) await syncAppointmentSafe(me.tenantId, apptId);
     refresh();
+    return ok();
+  } catch {
+    return fail("UNKNOWN");
+  }
+}
+
+const roleSchema = z.object({
+  userId: z.string().min(1).max(200),
+  role: z.enum(["admin", "professional"]),
+  professionalId: z.string().uuid().optional(),
+});
+
+/**
+ * Dona troca o papel de quem já entrou: profissional ↔ gerente (`team.terms`, só ela). O papel de dona não muda.
+ * Voltar para profissional exige uma profissional livre: a que o login já tinha ou `professionalId`.
+ * `memberships` não tem RLS (só o dono do banco lê): o filtro de salão vai na escrita; a profissional é conferida
+ * dentro do salão (`withTenant`).
+ */
+export async function setMemberRole(
+  userId: string,
+  role: "admin" | "professional",
+  professionalId?: string,
+): Promise<ActionResult> {
+  const p = roleSchema.safeParse({ userId, role, professionalId });
+  if (!p.success) return fail("VALIDATION");
+  const me = await requireTenant();
+  if (!canAs(me, "team.terms")) return fail("FORBIDDEN");
+  try {
+    const members = await membersOf(me.tenantId);
+    const plan = await withTenant(me.tenantId, (tx) =>
+      planMemberRole(tx, members, p.data.userId, p.data.role, p.data.professionalId),
+    );
+    if (!plan.ok) return plan;
+    if (!(await writeMemberRole(me.tenantId, p.data.userId, p.data.role, plan.data.professionalId)))
+      return fail("NOT_FOUND");
+    refresh();
+    return ok();
+  } catch {
+    return fail("UNKNOWN");
+  }
+}
+
+const termsSchema = z.object({
+  bond: z.enum(BONDS),
+  commissionPct: z.number().nullable(),
+  salaryCents: z.number().nullable(),
+  salonPct: z.number().nullable(),
+  rentCents: z.number().nullable(),
+  rentPeriod: z.enum(RENT_PERIODS).nullable(),
+  payoutTo: z.enum(["salon", "professional"]),
+});
+
+/**
+ * Vínculo, comissão e onde cai o dinheiro de uma profissional: só a dona (`team.terms`). O mês todo passa a ser
+ * calculado pelo vínculo novo (sem histórico no v1). Conta da profissional: `NEEDS_MERCADO_PAGO` até o segmento 5.
+ */
+export async function saveTerms(professionalId: string, terms: Terms): Promise<ActionResult> {
+  const p = termsSchema.safeParse(terms);
+  if (!p.success || !idSchema.safeParse(professionalId).success)
+    return fail("VALIDATION", String(p.error?.issues[0]?.path[0] ?? ""));
+  const me = await requireTenant();
+  if (!canAs(me, "team.terms")) return fail("FORBIDDEN");
+  const valid = validateTerms(p.data);
+  if (!valid.ok) return valid;
+  try {
+    const res = await withTenant(me.tenantId, (tx) => writeTerms(tx, professionalId, valid.data, new Date()));
+    if (res.ok) revalidatePath("/ajustes/equipe");
+    return res;
+  } catch {
+    return fail("UNKNOWN");
+  }
+}
+
+/** "Fazer depois" no passo a passo da equipe: some do Painel e da Equipe. Só a dona. */
+export async function dismissTeamSetup(): Promise<ActionResult> {
+  const me = await requireTenant();
+  if (!canAs(me, "salon.features")) return fail("FORBIDDEN");
+  try {
+    await withTenant(me.tenantId, (tx) => setSetupFlags(tx, { teamSetupDismissedAt: new Date() }));
+    revalidatePath("/agenda");
+    revalidatePath("/ajustes/equipe");
     return ok();
   } catch {
     return fail("UNKNOWN");

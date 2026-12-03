@@ -11,15 +11,16 @@ import type { MascotFacts } from "@/features/appointments/mascot-lines";
 /**
  * O que a Bolha conta no Painel além do dia: recebido no mês, horários livres hoje (do mesmo serviço da tela de
  * Vagas) e quantos atendimentos tem amanhã. Só para hoje; consultas pequenas que valem no celular também.
+ * `seeMoney` falso (gerente, profissional): o mês do salão nem é consultado e sai null.
  */
-export async function loadMascotFacts(tenantId: string, now = new Date()): Promise<MascotFacts> {
+export async function loadMascotFacts(tenantId: string, now = new Date(), seeMoney = true): Promise<MascotFacts> {
   const today = todayStr(now);
   const tomorrow = addDays(today, 1);
   const span = (from: string, to: string): [Date, Date] => [dayRange(from)[0], dayRange(to)[1]];
 
   return withTenant(tenantId, async (tx) => {
     const [monthRows, nearRows, blocks, hours, services] = await Promise.all([
-      listDay(tx, span(`${today.slice(0, 7)}-01`, today)),
+      seeMoney ? listDay(tx, span(`${today.slice(0, 7)}-01`, today)) : null,
       listDay(tx, span(today, tomorrow)),
       listBlocks(tx, dayRange(today)),
       getHours(tx),
@@ -38,7 +39,7 @@ export async function loadMascotFacts(tenantId: string, now = new Date()): Promi
         })
       : null;
     return {
-      monthReceivedCents: receivedCents(monthRows),
+      monthReceivedCents: monthRows ? receivedCents(monthRows) : null,
       freeToday: free,
       tomorrowCount: nearRows.filter((r) => todayStr(r.startsAt) === tomorrow && r.status !== "no_show").length,
     };

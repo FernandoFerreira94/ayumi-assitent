@@ -15,6 +15,7 @@ import { firstName } from "@/lib/names";
 import type { Segment } from "@/features/salon/schema";
 import { suggestBusinessPhone } from "@/features/salon/whatsapp-phone";
 import { maskPhone } from "@/lib/phone";
+import { canEditSalon } from "@/features/team/access";
 import { requireTenant } from "@/lib/tenant";
 
 export const metadata: Metadata = { title: "Primeiro acesso" };
@@ -25,7 +26,7 @@ export const metadata: Metadata = { title: "Primeiro acesso" };
  * `?etapa=agenda` é a volta do Google.
  */
 export default async function PrimeiroAcessoPage({ searchParams }: PageProps<"/primeiro-acesso">) {
-  const { userId, userName, tenantId, professionalId } = await requireTenant();
+  const { userId, userName, tenantId, professionalId, role } = await requireTenant();
   const status = await entryStatus(userId);
   if (!shouldEnterEntry(status.onboardingPending, status.profileComplete)) redirect("/agenda");
   const { etapa } = await searchParams;
@@ -86,7 +87,14 @@ export default async function PrimeiroAcessoPage({ searchParams }: PageProps<"/p
       publicKey={process.env.NEXT_PUBLIC_VAPID_PUBLIC_KEY ?? null}
       startAt={startEntryAt({ backFromGoogle, profileComplete: status.profileComplete })}
       googleFailed={backFromGoogle && !googleConnected}
-      iphoneCard={<IphoneCalendarBody tenantId={tenantId} professionalId={professionalId} google={googleConnected} />}
+      iphoneCard={
+        <IphoneCalendarBody
+          tenantId={tenantId}
+          professionalId={professionalId}
+          google={googleConnected}
+          icloud={canEditSalon(role)}
+        />
+      }
     />
   );
 }

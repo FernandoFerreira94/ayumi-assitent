@@ -54,6 +54,7 @@ export const ERROR_MESSAGES = {
   PROMO_ALREADY_BOUGHT: "Essa cliente já comprou essa promoção (é 1 por cliente).",
   PACKAGE_LOCKED: "Agendado pelo pacote: a cliente e o serviço ficam como estão.",
   CLIENT_LOCKED_DONE: "Atendimento concluído: a cliente fica como está.",
+  NEEDS_MERCADO_PAGO: "Para o dinheiro cair na conta da profissional, ela precisa conectar o Mercado Pago (em breve).",
   NETWORK: "Sem conexão. Verifique a internet e tente de novo.",
   UNKNOWN: "Algo deu errado do nosso lado. Tente de novo em instantes.",
 } as const;

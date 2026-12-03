@@ -2,7 +2,8 @@ import { formatBRL } from "@/lib/dates";
 
 /** Fatos de hoje que o Painel busca para a Bolha (ver `loadMascotFacts`). */
 export type MascotFacts = {
-  monthReceivedCents: number;
+  /** null: quem vê não pode ver o dinheiro do salão (gerente, profissional) */
+  monthReceivedCents: number | null;
   /** Horários livres hoje para o serviço de Vagas; null quando o dia está fechado ou não há serviço em Vagas. */
   freeToday: string[] | null;
   tomorrowCount: number;
@@ -18,12 +19,14 @@ const MASKED = "R$ •••••";
 export function moneyLines(
   { isToday, receivedCents, forecastCents, monthReceivedCents }: {
     isToday: boolean;
-    receivedCents: number;
-    forecastCents: number;
-    monthReceivedCents?: number;
+    /** null: sem os ganhos do dia (gerente) */
+    receivedCents: number | null;
+    forecastCents: number | null;
+    monthReceivedCents?: number | null;
   },
   hidden: boolean,
 ): string[] {
+  if (receivedCents === null || forecastCents === null) return [];
   const money = (c: number) => (hidden ? MASKED : formatBRL(c));
   const missing = Math.max(forecastCents - receivedCents, 0);
   const out: string[] = [];

@@ -6,6 +6,10 @@ import { fail, ok, type ActionResult } from "@/lib/errors";
 import { visitHistory } from "@/features/returns/rules";
 import { formatBRL, formatDayTitle, formatMonthYear, formatShortDate, formatTime, todayStr } from "@/lib/dates";
 import { requireTenant } from "@/lib/tenant";
+import { ownAgendaId, type Actor } from "@/features/team/permissions";
+import { canSeeMoney } from "@/features/team/access";
+import type { Tx } from "@/db/client";
+import { inClientScope, scopeFor } from "./scope";
 import {
   bulkDeletePreview,
   clientSummary,
@@ -19,7 +23,7 @@ import { clientMoves } from "@/features/wallet/core";
 import { clientPackageList } from "@/features/wallet/packages";
 import { walletBalance, walletStatement } from "@/features/wallet/rules";
 import { BULK_DELETE_MAX, clientInput } from "./schema";
-import { clientHistoryPage, clientHistorySummary, type HistoryEvent } from "./history";
+import { clientHistoryPage, clientHistorySummary, seesVisitMoney, type HistoryEvent, type HistoryView } from "./history";
 import {
   attendanceRate,
   decodeCursor,
@@ -35,7 +39,8 @@ import {
 } from "./history-rules";
 
 export async function createClient(_prev: ActionResult<{ id: string }> | null, formData: FormData) {
-  const { tenantId } = await requireTenant();
+  const me = await requireTenant();
+  const { tenantId } = me;
   const parsed = clientInput.safeParse({
     name: formData.get("name") ?? "",
     phone: formData.get("phone") ?? "",
@@ -45,7 +50,8 @@ export async function createClient(_prev: ActionResult<{ id: string }> | null, f
   });
   if (!parsed.success) return fail("VALIDATION", String(parsed.error.issues[0]?.path[0] ?? ""));
   try {
-    const res = await withTenant(tenantId, (tx) => insertClient(tx, tenantId, parsed.data));
+    // Cadastrada pela profissional: entra no recorte dela mesmo sem atendimento (dona e gerente: null)
+    const res = await withTenant(tenantId, (tx) => insertClient(tx, tenantId, parsed.data, ownAgendaId(me) ?? null));
     // Planos também lista as clientes (vender pacote)
     if (res.ok) for (const p of ["/clientes", "/planos"]) revalidatePath(p);
     return res;
@@ -118,11 +124,21 @@ export async function deleteClients(ids: string[]): Promise<ActionResult<BulkDel
   }
 }
 
+/**
+ * O que o login vê de uma cliente: se ela está no recorte (profissional: só as dela) e com qual olhar
+ * (profissional: só os atendimentos com ela; gerente e profissional: sem o dinheiro do salão).
+ */
+async function clientViewOf(tx: Tx, me: Actor, clientId: string): Promise<HistoryView | null> {
+  if (!(await inClientScope(tx, clientId, await scopeFor(tx, me)))) return null;
+  return { professionalId: ownAgendaId(me), salonMoney: canSeeMoney(me.role) };
+}
+
 export type ClientCard = {
   next: { when: string; service: string } | null;
   last: string | null;
   visits: number;
-  spentCents: number;
+  /** null: gerente (não vê o dinheiro do salão); profissional vê o gasto com ela */
+  spentCents: number | null;
   noShows: number;
   /** últimas visitas concluídas, a mais recente primeiro */
   history: { day: string; service: string; gapDays: number | null }[];
@@ -130,22 +146,33 @@ export type ClientCard = {
   averageGap: number | null;
   /** retorno previsto da última visita (sem horário marcado e sem "Não precisa") */
   ret: { appointmentId: string; day: string; service: string; late: boolean } | null;
-  /** Carteira: crédito da cliente e os últimos movimentos dele */
+  /** Carteira: crédito da cliente e os últimos movimentos dele (zerada fora da dona) */
   wallet: { balanceCents: number; moves: { day: string; label: string; cents: number }[] };
-  /** Pacotes da cliente (os que ainda têm sessão ou venceram há pouco aparecem primeiro) */
+  /** Pacotes da cliente (nome, sessões e validade; nunca o preço). Todos os papéis recebem */
   packages: { id: string; name: string; left: number; total: number; until: string | null; expired: boolean }[];
+  /** Só a dona: a ficha mostra a Carteira e o "Vender pacote" */
+  salonMoney: boolean;
 };
 
 /** Dados do cartão da cliente, já em texto para a tela (o fuso é o do servidor, igual à agenda). */
 export async function loadClientCard(id: string): Promise<ActionResult<ClientCard>> {
-  const { tenantId } = await requireTenant();
+  const me = await requireTenant();
   if (!/^[0-9a-f-]{36}$/i.test(id)) return fail("VALIDATION");
   try {
-    const [s, moves, pkgs] = await withTenant(
-      tenantId,
-      async (tx) =>
-        [await clientSummary(tx, id), await clientMoves(tx, id), await clientPackageList(tx, id, todayStr())] as const,
-    );
+    const res = await withTenant(me.tenantId, async (tx) => {
+      const view = await clientViewOf(tx, me, id);
+      if (!view) return null;
+      return {
+        view,
+        s: await clientSummary(tx, id, new Date(), view.professionalId),
+        // Crédito no salão é dinheiro do salão: só a dona (os outros nem consultam)
+        moves: view.salonMoney ? await clientMoves(tx, id) : [],
+        // Pacotes: todos veem as sessões; o map abaixo não leva preço nenhum
+        pkgs: await clientPackageList(tx, id, todayStr()),
+      };
+    });
+    if (!res) return fail("NOT_ALLOWED");
+    const { view, s, moves, pkgs } = res;
     const day = (d: Date) => formatDayTitle(todayStr(d));
     const { visits, averageGap } = visitHistory(
       s.history.map((v) => ({ date: todayStr(v.startsAt), service: v.service })),
@@ -157,7 +184,7 @@ export async function loadClientCard(id: string): Promise<ActionResult<ClientCar
         : null,
       last: s.last ? day(s.last.startsAt) : null,
       visits: s.visits,
-      spentCents: s.spentCents,
+      spentCents: view.salonMoney || view.professionalId ? s.spentCents : null,
       noShows: s.noShows,
       history: visits.map((v) => ({ day: formatShortDate(v.date), service: v.service, gapDays: v.gapDays })),
       averageGap,
@@ -171,6 +198,7 @@ export async function loadClientCard(id: string): Promise<ActionResult<ClientCar
               late: s.ret.due < todayStr(),
             }
           : null,
+      salonMoney: view.salonMoney,
       wallet: {
         balanceCents: walletBalance(moves),
         moves: walletStatement(moves).map((m) => ({
@@ -218,12 +246,15 @@ export type HistoryHeader = {
   done: number;
   noShows: number;
   cancelled: number;
-  spent: string;
+  /** null: gerente (sem o dinheiro do salão) */
+  spent: string | null;
   attendance: number | null;
   lastVisit: string | null;
   next: string | null;
   credit: string | null;
   plans: { name: string; left: number; total: number; until: string | null }[];
+  /** Mostra o filtro "Pagamentos" (dona e profissional; a gerente não recebe linhas de pagamento) */
+  payments: boolean;
 };
 
 export type HistoryPage = { summary: HistoryHeader | null; items: HistoryItem[]; next: string | null };
@@ -233,15 +264,17 @@ const shortWhen = (d: Date) => `${formatShortDate(todayStr(d))} · ${formatTime(
 function toItem(e: HistoryEvent, now: Date): HistoryItem {
   const base = { key: `${e.type}:${e.id}`, month: formatMonthYear(todayStr(e.at)), when: shortWhen(e.at) };
   if (e.type === "visit") {
-    const pay = visitPaymentLine(e.status, e.priceCents, e.paidCents, formatBRL);
+    // Sem valores (gerente): sem preço, pago, sinal, desconto nem extra
+    const money = e.priceCents !== null && e.paidCents !== null;
+    const pay = money ? visitPaymentLine(e.status, e.priceCents!, e.paidCents!, formatBRL) : null;
     const tags: HistoryItem["tags"] = [];
     if (pay) tags.push(pay);
-    if (e.depositRequestedCents && e.paidCents < e.depositRequestedCents && pay?.text !== "Pago")
+    if (money && e.depositRequestedCents && e.paidCents! < e.depositRequestedCents && pay?.text !== "Pago")
       tags.push({ text: `Sinal pedido ${formatBRL(e.depositRequestedCents)}`, tone: "wait" });
     if (e.packageName) tags.push({ text: `Plano: ${e.packageName}`, tone: "info" });
     if (e.promotionName) tags.push({ text: `Promoção: ${e.promotionName}`, tone: "info" });
-    else if (e.discountCents > 0) tags.push({ text: `Desconto ${formatBRL(e.discountCents)}`, tone: "info" });
-    if (e.extraCents > 0) tags.push({ text: `${e.extraLabel || "Valor adicional"} + ${formatBRL(e.extraCents)}`, tone: "info" });
+    else if (e.discountCents) tags.push({ text: `Desconto ${formatBRL(e.discountCents)}`, tone: "info" });
+    if (e.extraCents) tags.push({ text: `${e.extraLabel || "Valor adicional"} + ${formatBRL(e.extraCents)}`, tone: "info" });
     const future = e.at > now;
     return {
       ...base,
@@ -253,8 +286,8 @@ function toItem(e: HistoryEvent, now: Date): HistoryItem {
         tone: statusTone(e.status, future),
       },
       tags,
-      amount: formatBRL(e.priceCents),
-      amountTone: e.status === "cancelled" || e.status === "no_show" ? "muted" : null,
+      amount: e.priceCents === null ? null : formatBRL(e.priceCents),
+      amountTone: e.priceCents === null ? null : e.status === "cancelled" || e.status === "no_show" ? "muted" : null,
     };
   }
   if (e.type === "package") {
@@ -297,18 +330,21 @@ export async function loadClientHistory(
   filter: string,
   cursor: string | null,
 ): Promise<ActionResult<HistoryPage>> {
-  const { tenantId } = await requireTenant();
+  const me = await requireTenant();
   if (!/^[0-9a-f-]{36}$/i.test(id)) return fail("VALIDATION");
   const f = (HISTORY_FILTERS as readonly string[]).includes(filter) ? (filter as HistoryFilter) : "all";
   const c = decodeCursor(cursor);
   if (cursor && !c) return fail("VALIDATION");
   const now = new Date();
   try {
-    const res = await withTenant(tenantId, async (tx) => {
-      const summary = c ? undefined : await clientHistorySummary(tx, id, todayStr(now), now);
+    const res = await withTenant(me.tenantId, async (tx) => {
+      const view = await clientViewOf(tx, me, id);
+      if (!view) return "out" as const;
+      const summary = c ? undefined : await clientHistorySummary(tx, id, todayStr(now), now, view);
       if (summary === null) return null;
-      return { summary, page: await clientHistoryPage(tx, id, f, c) };
+      return { summary, payments: seesVisitMoney(view), page: await clientHistoryPage(tx, id, f, c, undefined, view) };
     });
+    if (res === "out") return fail("NOT_ALLOWED");
     if (!res) return fail("NOT_FOUND");
     const s = res.summary;
     const day = (d: Date | null) => (d ? formatShortDate(todayStr(d)) : null);
@@ -319,12 +355,13 @@ export async function loadClientHistory(
             done: s.done,
             noShows: s.noShows,
             cancelled: s.cancelled,
-            spent: formatBRL(s.spentCents),
+            spent: s.spentCents === null ? null : formatBRL(s.spentCents),
             attendance: attendanceRate(s.done, s.noShows),
             lastVisit: day(s.lastVisit),
             next: s.next ? shortWhen(s.next) : null,
             credit: s.creditCents > 0 ? formatBRL(s.creditCents) : null,
             plans: s.plans.map((p) => ({ ...p, until: p.expiresOn ? formatShortDate(p.expiresOn) : null })),
+            payments: res.payments,
           }
         : null,
       items: res.page.items.map((e) => toItem(e, now)),

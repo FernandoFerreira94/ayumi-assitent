@@ -2,6 +2,7 @@ import { and, asc, desc, eq, isNull, sql } from "drizzle-orm";
 import type { Tx } from "@/db/client";
 import { clients, messages } from "@/db/schema";
 import type { Intent } from "./replies";
+import { clientScope } from "@/features/clients/scope";
 
 export type MessageKind = "manual" | "reminder" | "auto_reply" | "phone" | "client";
 
@@ -81,8 +82,8 @@ export type Unread = {
   lastIntent: Intent | null;
 };
 
-/** Clientes com mensagem nova não lida, com a última recebida (para o sino). */
-export async function listUnread(tx: Tx): Promise<Unread[]> {
+/** Clientes com mensagem nova não lida, com a última recebida (para o sino). `scopeId`: só as clientes da profissional. */
+export async function listUnread(tx: Tx, scopeId?: string): Promise<Unread[]> {
   const rows = await tx
     .select({
       clientId: messages.clientId,
@@ -93,7 +94,7 @@ export async function listUnread(tx: Tx): Promise<Unread[]> {
     })
     .from(messages)
     .innerJoin(clients, eq(clients.id, messages.clientId))
-    .where(and(eq(messages.direction, "in"), isNull(messages.readAt)))
+    .where(and(eq(messages.direction, "in"), isNull(messages.readAt), clientScope(scopeId)))
     .orderBy(asc(messages.createdAt));
   const by = new Map<string, Unread>();
   for (const r of rows) {
