@@ -418,22 +418,34 @@ d("resposta da cliente pelo WhatsApp (Postgres real)", () => {
       expect(sent[0]).toContain("Tem algum dia ou horário de preferência?");
     });
 
-    it("depois da resposta de reagendar, a mensagem seguinte (o dia que ela quer) vai para a dona, sem IA", async () => {
+    it("depois da resposta de reagendar, o dia que ela quer é lido pela regra, guardado e vai para a dona, sem IA", async () => {
       // Ela pediu para remarcar agora há pouco (a resposta com a pergunta de data já saiu)
       await fresh();
       await admin`update appointments set status = 'reschedule_requested', reply_at = ${ai.now.toISOString()} where id = ${A}`;
       const calls = vi.fn(async () => ({ intent: "confirm", confidence: 1 }) as never);
-      expect(await handleInbound(m("sábado 14h"), { ...ai, classify: calls })).toMatchObject({ intent: null });
+      const extract = vi.fn(async () => null);
+      expect(await handleInbound(m("sábado 14h"), { ...ai, classify: calls, extractDate: extract })).toMatchObject({
+        intent: null,
+      });
       expect(calls).not.toHaveBeenCalled();
-      expect(sent).toHaveLength(0);
-      expect((await apptRow()).status).toBe("reschedule_requested");
+      expect(extract).not.toHaveBeenCalled();
+      // Uma vez só: "Anotado" com o dia lido; quem decide o horário é a responsável
+      expect(sent).toHaveLength(1);
+      expect(sent[0]).toMatch(/\|Anotado: sábado, \d{2}\/\d{2}, às 14:00\. Vou verificar a agenda/);
+      const [row] = await admin`select status, reschedule_pref_date, reschedule_pref_time from appointments where id = ${A}`;
+      expect(row.status).toBe("reschedule_requested");
+      expect(row.reschedule_pref_time).toBe("14:00");
+      expect(row.reschedule_pref_date).not.toBeNull();
       expect(await handoffAt()).not.toBeNull();
-      // Também depois das 2 h da correção (ainda dentro das 12 h): a dona lê
+      // Também depois das 2 h da correção (ainda dentro das 12 h): a dona lê; o novo dia é guardado, sem 2º "Anotado"
       await admin`update appointments set ai_handoff_at = null where id = ${A}`;
-      const later = { ...ai, classify: calls, now: new Date(Date.now() + 3 * 3_600_000) };
+      const later = { ...ai, classify: calls, extractDate: extract, now: new Date(Date.now() + 3 * 3_600_000) };
       expect(await handleInbound(m("ou domingo de manhã"), later)).toMatchObject({ intent: null });
       expect(calls).not.toHaveBeenCalled();
-      expect(sent).toHaveLength(0);
+      expect(sent).toHaveLength(1);
+      expect((await admin`select reschedule_pref_period from appointments where id = ${A}`)[0].reschedule_pref_period).toBe(
+        "manha",
+      );
       expect(await handoffAt()).not.toBeNull();
       // Até 2 h, o número continua corrigindo a resposta ("ops, é 1")
       expect(await handleInbound(m("1"), { ...ai, classify: calls })).toMatchObject({ intent: "confirm" });
@@ -469,7 +481,9 @@ d("resposta da cliente pelo WhatsApp (Postgres real)", () => {
       verdict = { intent: "reschedule", confidence: 0.93, preference: true };
       expect(await handleInbound(m("pode ser sábado à tarde?"), ai)).toMatchObject({ intent: "reschedule" });
       expect((await apptRow()).status).toBe("reschedule_requested");
-      expect(sent).toHaveLength(0);
+      // Sem a pergunta de data: só o "Anotado" com o que ela pediu
+      expect(sent).toHaveLength(1);
+      expect(sent[0]).toMatch(/\|Anotado: sábado, \d{2}\/\d{2}, à tarde\./);
       expect(await handoffAt()).not.toBeNull();
     });
 
@@ -518,7 +532,9 @@ d("resposta da cliente pelo WhatsApp (Postgres real)", () => {
         appointmentId: A,
       });
       expect((await apptRow()).status).toBe("reschedule_requested");
-      expect(sent).toHaveLength(0);
+      // Sem a pergunta de data: só o "Anotado" com o dia lido pela regra
+      expect(sent).toHaveLength(1);
+      expect(sent[0]).toMatch(/\|Anotado: sábado, \d{2}\/\d{2}\. /);
       expect(await handoffAt()).not.toBeNull();
     });
 
@@ -677,7 +693,9 @@ d("resposta da cliente pelo WhatsApp (Postgres real)", () => {
       await admin`insert into messages (tenant_id, client_id, appointment_id, direction, kind, body, created_at)
         values (${T}, ${C}, ${A}, 'out', 'auto_reply', 'Tem algum dia ou horário de preferência?', ${at(8 * 60).toISOString()})`;
       expect(await handleInbound(fm("sábado 14h"), { ...deps, now: at(12 * 60 + 30) })).toMatchObject({ intent: null });
-      expect(sent).toHaveLength(0);
+      // O dia foi lido: só o "Anotado" sai para a cliente
+      expect(sent).toHaveLength(1);
+      expect(sent[0]).toContain("|Anotado: sábado");
       expect(await handoff()).not.toBeNull();
       // Sem a pergunta das 6h, 12h30 depois do pedido já é conversa
       await asked(t0);
@@ -692,7 +710,8 @@ d("resposta da cliente pelo WhatsApp (Postgres real)", () => {
       await admin`insert into messages (tenant_id, client_id, direction, kind, body, created_at)
         values (${T}, ${C}, 'out', 'phone', 'Recebi seu pedido', ${new Date(t0.getTime() + 30_000).toISOString()})`;
       expect(await handleInbound(fm("sábado 14h"), { ...deps, now: at(5) })).toMatchObject({ intent: null });
-      expect(sent).toHaveLength(0);
+      expect(sent).toHaveLength(1);
+      expect(sent[0]).toContain("|Anotado: sábado");
       expect(await handoff()).not.toBeNull(); // Também o eco da pergunta guardada que saiu às 6h (longe do pedido)
       await asked(t0);
       await admin`insert into messages (tenant_id, client_id, appointment_id, direction, kind, body, created_at)
@@ -712,7 +731,9 @@ d("resposta da cliente pelo WhatsApp (Postgres real)", () => {
           intent: null,
         });
         expect(calls).not.toHaveBeenCalled();
-        expect(sent).toHaveLength(0);
+        // A regra lê o dia mesmo com a IA desligada
+        expect(sent).toHaveLength(1);
+        expect(sent[0]).toContain("|Anotado: sábado");
         expect(await handoff()).not.toBeNull();
         expect((await apptRow()).status).toBe("reschedule_requested");
       } finally {

@@ -74,3 +74,10 @@ A Evolution 2.3.7 (Baileys 7.0.0-rc.9) não confirma as stanzas `<status>` do Wh
 `infra/evolution/` (imagem derivada da 2.3.7 que confirma a stanza). Para usar: serviço "Evolution API" no Railway com
 origem no repositório, raiz `infra/evolution`. Remover quando sair versão oficial com a correção (issue
 evolution-foundation/evolution-api#2778).
+
+## Remarcar: dia de preferência e horários sugeridos (0078)
+
+- "2" (ou texto que a IA lê como remarcar) vira `reschedule_requested` e pergunta "Tem algum dia ou horário de preferência?".
+- A resposta seguinte (até 12 h) é lida primeiro pela regra (`messaging/date-pref.ts`: hoje/amanhã, dia da semana, dd/mm, "dia N", 14h/14:30, manhã/tarde/noite). Só se a regra não achar e a IA estiver ligada, o Haiku extrai (`extractDatePref` em `classify.ts`, saída validada por `parseDateAnswer`).
+- O pedido fica em `appointments.reschedule_pref_{date,time,period,at}` (limpo pelo `SCHEDULE_RESET` ao remarcar). A cliente recebe uma vez "Anotado: … Vou verificar a agenda e confirmo o novo horário por aqui." e a responsável recebe push "{nome} quer remarcar para …" abrindo /pendencias.
+- O card "Quer remarcar" (`RescheduleOptions`) chama `loadRescheduleOptions`: até 4 horários livres de 3 dias antes a 7 depois do pedido (`reschedule-options.ts`), mantendo o horário já agendado quando ela não disse a hora; nota = dias × 60 + minutos, +240 fora do período; no máx. 2 por dia. Tocar num horário pergunta "Remarcar e avisar / sem avisar".

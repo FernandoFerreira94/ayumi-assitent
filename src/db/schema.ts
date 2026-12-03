@@ -222,6 +222,14 @@ export const appointments = pgTable(
     noReplyAt: timestamp("no_reply_at", { withTimezone: true }),
     /** Resposta automática guardada porque a cliente escreveu entre 21h e 6h; sai às 6h */
     pendingReply: text("pending_reply"),
+    /** Dia que a cliente pediu ao remarcar pelo WhatsApp (YYYY-MM-DD); zera quando o horário muda */
+    reschedulePrefDate: date("reschedule_pref_date"),
+    /** Horário pedido (HH:MM), se ela disse */
+    reschedulePrefTime: text("reschedule_pref_time"),
+    /** Período pedido sem horário exato: manha, tarde ou noite */
+    reschedulePrefPeriod: text("reschedule_pref_period").$type<"manha" | "tarde" | "noite">(),
+    /** Quando o pedido de dia/horário chegou */
+    reschedulePrefAt: timestamp("reschedule_pref_at", { withTimezone: true }),
     /** Aviso de remarcação pendente: pode sair a partir deste instante (o arraste espera o Desfazer); null = nada a avisar */
     rescheduleNoticeAt: timestamp("reschedule_notice_at", { withTimezone: true }),
     /** Aviso de cancelamento pendente: sai a partir daqui (depois do Desfazer); null = nada a mandar */

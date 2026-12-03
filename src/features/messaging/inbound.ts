@@ -31,6 +31,8 @@ import { pendingMarker, STATUS_FOR } from "./pending-rules";
 import { recordMessage } from "./store";
 import { recordUnclear } from "./unclear";
 import { errCode } from "@/lib/log";
+import { todayStr } from "@/lib/dates";
+import { formatDatePref, parseDatePref, type DatePref } from "./date-pref";
 
 const GUESS_LABEL: Record<Intent, string> = {
   confirm: "confirmar",
@@ -68,6 +70,8 @@ export type InboundDeps = {
   push: PushPort | null;
   /** Modelo que entende mensagens que as regras simples não entenderam (opcional; sem ele, só avisa a dona) */
   classify?: (text: string, rules: string | null) => Promise<AiVerdict | null>;
+  /** Modelo que lê o dia/horário pedido ao remarcar quando a regra não achou (opcional) */
+  extractDate?: (text: string, today: string) => Promise<DatePref | null>;
   now?: Date;
 };
 
@@ -516,6 +520,22 @@ export async function handleInbound(msg: InboundText, deps: InboundDeps): Promis
     plan = { action: "silent", guess: null, quiet: target.handedOff };
   else plan = { action: "silent", guess: null, quiet: true };
 
+  // Dia/horário que ela quer para remarcar: na resposta à pergunta de data (continuação) ou já no próprio pedido
+  // ("preciso remarcar pra sexta"). Regra primeiro, de graça; se a regra não achou, o modelo lê (IA ligada)
+  let pref: DatePref | null = null;
+  const asksReschedule = plan.action === "apply" && plan.intent === "reschedule";
+  if (target && !msg.media && looksLikeAnswer(msg.text) && !ownerWroteRecently && (followUp || asksReschedule)) {
+    const today = todayStr(now);
+    pref = parseDatePref(msg.text, today);
+    if (!pref && t.aiEnabled && deps.extractDate && (followUp || preferenceToOwner))
+      pref = await deps.extractDate(msg.text, today);
+    // Já disse o dia junto do pedido: não pergunta a data de novo
+    if (pref && asksReschedule && plan.action === "apply") {
+      plan = { ...plan, sendAck: false };
+      preferenceToOwner = true;
+    }
+  }
+
   let intent: Intent | null = null;
   let appointmentId: string | null = null;
   let correction = false;
@@ -576,6 +596,32 @@ export async function handleInbound(msg: InboundText, deps: InboundDeps): Promis
     );
   }
 
+  // Guarda o pedido de dia/horário (o card "Quer remarcar" mostra e sugere os horários livres perto dele). Na 1ª vez,
+  // a cliente fica sabendo que foi anotado; a profissional decide o horário e a cliente recebe o aviso de remarcação
+  let prefAck: string | null = null;
+  if (target && pref) {
+    const apptId = target.id;
+    const p = pref;
+    const first = await withTenant(tenantId, async (tx) => {
+      const [row] = await tx
+        .update(appointments)
+        .set({
+          reschedulePrefDate: p.date,
+          reschedulePrefTime: p.time,
+          reschedulePrefPeriod: p.period,
+          reschedulePrefAt: now,
+        })
+        .where(and(eq(appointments.id, apptId), eq(appointments.status, "reschedule_requested")))
+        .returning({ id: appointments.id });
+      return row;
+    }).catch((e) => {
+      console.error(JSON.stringify({ level: "warn", msg: "reschedule_pref_failed", ...errCode(e) }));
+      return undefined;
+    });
+    if (first && t.replyOn && !isQuietHour(now) && !(await prefAlreadyAcked(tenantId, apptId)))
+      prefAck = prefAckText(p);
+  }
+
   // Possível resposta que o sistema não entendeu: guarda para o dono analisar e rotular (/admin/respostas).
   // Só dentro da janela, curta, sem mídia e sem a dona na conversa; nada foi aplicado
   // A continuação de um pedido de remarcar (o dia que ela quer) foi entendida: não é resposta perdida
@@ -613,15 +659,18 @@ export async function handleInbound(msg: InboundText, deps: InboundDeps): Promis
   }
 
   if (ack) await sendAutoReply(deps, msg.instance, tenantId, client, target?.id ?? null, ack);
+  if (prefAck) await sendAutoReply(deps, msg.instance, tenantId, client, target?.id ?? null, prefAck);
 
   if (deps.push) {
     const push = deps.push;
     const guess = plan.action === "apply" ? null : plan.guess;
-    const title = pushTitle(client.name, intent, guess, correction, handedOff, ambiguous);
-    // Tocar abre a conversa com a cliente dentro do app
+    // Com o dia pedido, tocar abre Pendências (o card já sugere os horários); senão, a conversa com a cliente
+    const title = pref
+      ? `${firstName(client.name)} quer remarcar para ${formatDatePref(pref)}`
+      : pushTitle(client.name, intent, guess, correction, handedOff, ambiguous);
+    const url = pref ? "/pendencias" : `/agenda?conversa=${client.id}`;
     if (title)
-      await withTenant(tenantId, (tx) =>
-        sendToAll(tx, push, { title, body: msg.text.slice(0, 140), url: `/agenda?conversa=${client.id}` }),
+      await withTenant(tenantId, (tx) => sendToAll(tx, push, { title, body: msg.text.slice(0, 140), url }),
       ).catch((e) => console.error(JSON.stringify({ level: "warn", msg: "reply_push_failed", ...errCode(e) })));
   }
   return { handled: true, intent, appointmentId };
@@ -653,4 +702,27 @@ async function sendAutoReply(
   } catch (e) {
     console.error(JSON.stringify({ level: "warn", msg: "auto_reply_failed", ...errCode(e) }));
   }
+}
+
+/** "Anotado" à cliente, uma vez por pedido: ela sabe que a profissional vai confirmar o novo horário. */
+export const prefAckText = (p: DatePref) =>
+  `Anotado: ${formatDatePref(p)}. Vou verificar a agenda e confirmo o novo horário por aqui.`;
+
+/** O "Anotado" já saiu para este horário (a cliente mandou outra data depois)? */
+async function prefAlreadyAcked(tenantId: string, appointmentId: string): Promise<boolean> {
+  const [row] = await withTenant(tenantId, (tx) =>
+    tx
+      .select({ id: messages.id })
+      .from(messages)
+      .where(
+        and(
+          eq(messages.appointmentId, appointmentId),
+          eq(messages.direction, "out"),
+          eq(messages.kind, "auto_reply"),
+          sql`${messages.body} like 'Anotado:%'`,
+        ),
+      )
+      .limit(1),
+  );
+  return !!row;
 }
