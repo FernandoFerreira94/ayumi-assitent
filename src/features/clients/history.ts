@@ -14,12 +14,13 @@ export type VisitEvent = {
   at: Date;
   status: Status;
   service: string;
-  priceCents: number;
-  discountCents: number;
+  /** Valores: null para quem não vê dinheiro de atendimento (gerente); a profissional vê os dos atendimentos dela */
+  priceCents: number | null;
+  discountCents: number | null;
   /** Extra do atendimento (migration 0068); 0 = sem extra */
-  extraCents: number;
+  extraCents: number | null;
   extraLabel: string | null;
-  paidCents: number;
+  paidCents: number | null;
   depositRequestedCents: number | null;
   packageName: string | null;
   promotionName: string | null;
@@ -55,6 +56,12 @@ export type HistoryEvent = VisitEvent | PackageEvent | MoneyEvent;
  */
 export type HistoryView = { professionalId?: string; salonMoney: boolean };
 export const OWNER_VIEW: HistoryView = { salonMoney: true };
+
+/**
+ * Vê valores de atendimento (preço, pago, desconto, sinal e as linhas de pagamento): a dona, e a profissional nos
+ * atendimentos dela (`finance.own`). A gerente não: o histórico dela sai sem nenhum valor.
+ */
+export const seesVisitMoney = (view: HistoryView) => view.salonMoney || !!view.professionalId;
 
 const ofProfessional = (professionalId: string | undefined) =>
   professionalId ? eq(appointments.professionalId, professionalId) : undefined;
@@ -94,7 +101,24 @@ function visits(tx: Tx, clientId: string, filter: HistoryFilter, c: Cursor | nul
     .where(where)
     .orderBy(desc(appointments.startsAt), desc(appointments.id))
     .limit(limit)
-    .then((rows) => rows.map((r): VisitEvent => ({ type: "visit", ...r, status: r.status as Status })));
+    .then((rows) =>
+      rows.map((r): VisitEvent => ({
+        type: "visit",
+        ...r,
+        status: r.status as Status,
+        // Sem valor de atendimento (gerente): nada de dinheiro sai do servidor
+        ...(seesVisitMoney(view)
+          ? {}
+          : {
+              priceCents: null,
+              discountCents: null,
+              extraCents: null,
+              extraLabel: null,
+              paidCents: null,
+              depositRequestedCents: null,
+            }),
+      })),
+    );
 }
 
 function packages(tx: Tx, clientId: string, c: Cursor | null, limit: number) {
@@ -118,14 +142,7 @@ function packages(tx: Tx, clientId: string, c: Cursor | null, limit: number) {
  * Dinheiro da cliente. Anulações somem junto com o movimento anulado (os dois juntos dão zero).
  * `standaloneOnly`: só o que não pertence a um atendimento nem a uma venda de pacote (esses aparecem no próprio item).
  */
-function money(
-  tx: Tx,
-  clientId: string,
-  standaloneOnly: boolean,
-  c: Cursor | null,
-  limit: number,
-  view: HistoryView,
-) {
+function money(tx: Tx, clientId: string, standaloneOnly: boolean, c: Cursor | null, limit: number, view: HistoryView) {
   return tx
     .select({
       id: clientLedger.id,
@@ -171,7 +188,7 @@ export async function clientHistoryPage(
   const lists: Promise<HistoryEvent[]>[] = [];
   if (filter !== "payments") lists.push(visits(tx, clientId, filter, cursor, limit, view));
   if (view.salonMoney && (filter === "all" || filter === "plans")) lists.push(packages(tx, clientId, cursor, limit));
-  if (filter === "all" || filter === "payments")
+  if (seesVisitMoney(view) && (filter === "all" || filter === "payments"))
     lists.push(money(tx, clientId, filter === "all", cursor, limit, view));
   return mergePage(await Promise.all(lists), size);
 }
@@ -214,12 +231,15 @@ export async function clientHistorySummary(
         done: sql<number>`count(*) filter (where ${appointments.status} = 'done')`.mapWith(Number),
         noShows: sql<number>`count(*) filter (where ${appointments.status} = 'no_show')`.mapWith(Number),
         cancelled: sql<number>`count(*) filter (where ${appointments.status} = 'cancelled')`.mapWith(Number),
-        spent: sql<number>`coalesce(sum(${appointments.priceCents}) filter (where ${appointments.status} = 'done'), 0)`.mapWith(
-          Number,
-        ),
+        spent:
+          sql<number>`coalesce(sum(${appointments.priceCents}) filter (where ${appointments.status} = 'done'), 0)`.mapWith(
+            Number,
+          ),
         first: sql<string | null>`min(${appointments.startsAt})`,
         last: sql<string | null>`max(${appointments.startsAt}) filter (where ${appointments.status} = 'done')`,
-        next: sql<string | null>`min(${appointments.startsAt}) filter (where ${appointments.status} not in ('cancelled', 'done', 'no_show') and ${appointments.startsAt} >= ${at}::timestamptz)`,
+        next: sql<
+          string | null
+        >`min(${appointments.startsAt}) filter (where ${appointments.status} not in ('cancelled', 'done', 'no_show') and ${appointments.startsAt} >= ${at}::timestamptz)`,
       })
       .from(appointments)
       .where(and(eq(appointments.clientId, clientId), ofProfessional(view.professionalId))),

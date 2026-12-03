@@ -186,7 +186,8 @@ export function HistorySheet({
               aria-label="Filtrar histórico"
               className="sticky top-0 z-10 -mx-5 mb-3 flex gap-1.5 overflow-x-auto bg-white/90 px-5 py-2 backdrop-blur md:mx-0 md:px-0"
             >
-              {HISTORY_FILTERS.map((f) => (
+              {/* Sem linhas de pagamento (gerente): sem o filtro "Pagamentos" */}
+              {HISTORY_FILTERS.filter((f) => f !== "payments" || state.summary?.payments !== false).map((f) => (
                 <button
                   key={f}
                   type="button"

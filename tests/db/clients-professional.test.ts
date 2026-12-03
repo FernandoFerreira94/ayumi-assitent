@@ -2,7 +2,12 @@
 import postgres from "postgres";
 import { afterAll, beforeAll, describe, expect, it, vi } from "vitest";
 
-let me = { userId: "", tenantId: "", role: "owner" as "owner" | "admin" | "professional", professionalId: null as string | null };
+let me = {
+  userId: "",
+  tenantId: "",
+  role: "owner" as "owner" | "admin" | "professional",
+  professionalId: null as string | null,
+};
 vi.mock("@/lib/tenant", () => ({ requireTenant: vi.fn(async () => ({ ...me, userName: "x", userEmail: "x@x.com" })) }));
 vi.mock("next/cache", () => ({ revalidatePath: vi.fn() }));
 vi.mock("next/headers", () => ({ cookies: vi.fn(async () => ({ get: () => undefined })), headers: vi.fn() }));
@@ -46,7 +51,10 @@ d("clientes por profissional (Postgres real)", () => {
       return { rows: await core.searchClients(tx, q, id), total: await core.countClients(tx, id) };
     });
   const names = (rows: { name: string; outsideScope?: boolean }[]) =>
-    rows.filter((r) => !r.outsideScope).map((r) => r.name).sort();
+    rows
+      .filter((r) => !r.outsideScope)
+      .map((r) => r.name)
+      .sort();
 
   beforeAll(async () => {
     db = await import("@/db/client");
@@ -59,11 +67,16 @@ d("clientes por profissional (Postgres real)", () => {
     booking = await import("@/features/appointments/actions");
     admin = postgres(url!, { max: 1, onnotice: () => {} });
     [{ id: T }] = await admin`insert into tenants (name) values (${"Salão Clientes " + sfx}) returning id`;
-    [{ id: svc }] = await admin`insert into services (tenant_id,name,duration_min,price_cents) values (${T},'Unha',60,5000) returning id`;
-    [{ id: ana }] = await admin`insert into professionals (tenant_id, display_name, position) values (${T},'Ana',0) returning id`;
-    [{ id: bia }] = await admin`insert into professionals (tenant_id, display_name, position) values (${T},'Bia',1) returning id`;
-    [{ id: c1 }] = await admin`insert into clients (tenant_id,name,phone_e164) values (${T},'C1 da Ana',${`+55119${tail}1`}) returning id`;
-    [{ id: c2 }] = await admin`insert into clients (tenant_id,name,phone_e164) values (${T},'C2 das duas',${`+55119${tail}2`}) returning id`;
+    [{ id: svc }] =
+      await admin`insert into services (tenant_id,name,duration_min,price_cents) values (${T},'Unha',60,5000) returning id`;
+    [{ id: ana }] =
+      await admin`insert into professionals (tenant_id, display_name, position) values (${T},'Ana',0) returning id`;
+    [{ id: bia }] =
+      await admin`insert into professionals (tenant_id, display_name, position) values (${T},'Bia',1) returning id`;
+    [{ id: c1 }] =
+      await admin`insert into clients (tenant_id,name,phone_e164) values (${T},'C1 da Ana',${`+55119${tail}1`}) returning id`;
+    [{ id: c2 }] =
+      await admin`insert into clients (tenant_id,name,phone_e164) values (${T},'C2 das duas',${`+55119${tail}2`}) returning id`;
     [{ id: c3 }] =
       await admin`insert into clients (tenant_id,name,phone_e164,created_by_professional_id) values (${T},'C3 da Bia',${phone3},${bia}) returning id`;
     await appt(c1, ana, "2026-09-01T13:00:00Z", "done", 5000);
@@ -136,7 +149,8 @@ d("clientes por profissional (Postgres real)", () => {
   });
 
   it("carteira só para a dona; pacotes (sessões, sem preço) para todos", async () => {
-    const [{ id: pkg }] = await admin`insert into client_packages (tenant_id, client_id, name, service_id, service_ids, sessions_total, price_cents, sold_on, expires_on)
+    const [{ id: pkg }] =
+      await admin`insert into client_packages (tenant_id, client_id, name, service_id, service_ids, sessions_total, price_cents, sold_on, expires_on)
       values (${T}, ${c2}, 'Pacote 4', ${svc}, ${[svc]}::uuid[], 4, 15000, '2026-10-10', '2099-01-01') returning id`;
     await admin`insert into client_ledger (tenant_id, client_id, client_package_id, kind, sessions, occurred_at)
       values (${T}, ${c2}, ${pkg}, 'session_grant', 4, now())`;
@@ -158,6 +172,59 @@ d("clientes por profissional (Postgres real)", () => {
         { id: expect.any(String), name: "Pacote 4", left: 4, total: 4, until: expect.any(String), expired: false },
       ]);
       expect(card.data.wallet, who.role).toEqual({ balanceCents: 0, moves: [] });
+    }
+  });
+
+  it("histórico: gerente sem preço, pago nem linha de pagamento; a Ana com os valores dos atendimentos dela", async () => {
+    // Pagamento do atendimento da Ana em C2 (linha de dinheiro ligada ao atendimento)
+    const [{ id: apA }] = await admin`select id from appointments where client_id = ${c2} and professional_id = ${ana}`;
+    await admin`insert into client_ledger (tenant_id, client_id, appointment_id, kind, amount_cents, method, sessions)
+      values (${T}, ${c2}, ${apA}, 'payment', 7000, 'pix', 0)`;
+    try {
+      // Servidor: o que sai de history.ts
+      const hist = await import("@/features/clients/history");
+      const page = await db.withTenant(T, (tx) =>
+        hist.clientHistoryPage(tx, c2, "all", null, 20, { salonMoney: false }),
+      );
+      const visits = page.items.filter((e) => e.type === "visit");
+      expect(visits.length).toBeGreaterThan(0);
+      for (const v of visits)
+        expect(v, "gerente").toMatchObject({
+          priceCents: null,
+          paidCents: null,
+          discountCents: null,
+          extraCents: null,
+          depositRequestedCents: null,
+        });
+      expect(page.items.filter((e) => e.type !== "visit")).toEqual([]);
+      // Ação: nenhum R$ e sem o filtro de pagamentos
+      as(GERENTE());
+      const g = await actions.loadClientHistory(c2, "all", null);
+      if (!g.ok) throw new Error(g.code);
+      expect(JSON.stringify(g.data.items)).not.toMatch(/R\$/);
+      expect(g.data.summary?.payments).toBe(false);
+      const gp = await actions.loadClientHistory(c2, "payments", null);
+      if (!gp.ok) throw new Error(gp.code);
+      expect(gp.data.items).toEqual([]);
+      // Ana: os valores do atendimento dela continuam
+      as(ANA());
+      const a = await actions.loadClientHistory(c2, "all", null);
+      if (!a.ok) throw new Error(a.code);
+      expect(JSON.stringify(a.data.items)).toMatch(/R\$/);
+      const ap = await actions.loadClientHistory(c2, "payments", null);
+      if (!ap.ok) throw new Error(ap.code);
+      expect(ap.data.items.map((i) => i.kind)).toEqual(["money"]);
+      expect(a.data.summary?.payments).toBe(true);
+      // Dona: tudo
+      as(DONA());
+      const o = await actions.loadClientHistory(c2, "all", null);
+      if (!o.ok) throw new Error(o.code);
+      expect(o.data.summary?.payments).toBe(true);
+      const op = await actions.loadClientHistory(c2, "payments", null);
+      if (!op.ok) throw new Error(op.code);
+      expect(op.data.items.some((i) => i.kind === "money")).toBe(true);
+    } finally {
+      await admin`delete from client_ledger where appointment_id = ${apA}`;
     }
   });
 
@@ -206,7 +273,8 @@ d("clientes por profissional (Postgres real)", () => {
     expect(await contacts.importSelected([{ name: "Importada da Ana", phone: phoneA }])).toMatchObject({ ok: true });
     as(DONA());
     expect(await contacts.importSelected([{ name: "Importada da Dona", phone: phoneD }])).toMatchObject({ ok: true });
-    const rows = await admin`select name, created_by_professional_id as by from clients where tenant_id = ${T} and name like 'Importada%' order by name`;
+    const rows =
+      await admin`select name, created_by_professional_id as by from clients where tenant_id = ${T} and name like 'Importada%' order by name`;
     expect(rows).toEqual([
       { name: "Importada da Ana", by: ana },
       { name: "Importada da Dona", by: null },

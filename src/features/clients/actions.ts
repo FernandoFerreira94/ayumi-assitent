@@ -23,7 +23,7 @@ import { clientMoves } from "@/features/wallet/core";
 import { clientPackageList } from "@/features/wallet/packages";
 import { walletBalance, walletStatement } from "@/features/wallet/rules";
 import { BULK_DELETE_MAX, clientInput } from "./schema";
-import { clientHistoryPage, clientHistorySummary, type HistoryEvent, type HistoryView } from "./history";
+import { clientHistoryPage, clientHistorySummary, seesVisitMoney, type HistoryEvent, type HistoryView } from "./history";
 import {
   attendanceRate,
   decodeCursor,
@@ -253,6 +253,8 @@ export type HistoryHeader = {
   next: string | null;
   credit: string | null;
   plans: { name: string; left: number; total: number; until: string | null }[];
+  /** Mostra o filtro "Pagamentos" (dona e profissional; a gerente não recebe linhas de pagamento) */
+  payments: boolean;
 };
 
 export type HistoryPage = { summary: HistoryHeader | null; items: HistoryItem[]; next: string | null };
@@ -262,15 +264,17 @@ const shortWhen = (d: Date) => `${formatShortDate(todayStr(d))} · ${formatTime(
 function toItem(e: HistoryEvent, now: Date): HistoryItem {
   const base = { key: `${e.type}:${e.id}`, month: formatMonthYear(todayStr(e.at)), when: shortWhen(e.at) };
   if (e.type === "visit") {
-    const pay = visitPaymentLine(e.status, e.priceCents, e.paidCents, formatBRL);
+    // Sem valores (gerente): sem preço, pago, sinal, desconto nem extra
+    const money = e.priceCents !== null && e.paidCents !== null;
+    const pay = money ? visitPaymentLine(e.status, e.priceCents!, e.paidCents!, formatBRL) : null;
     const tags: HistoryItem["tags"] = [];
     if (pay) tags.push(pay);
-    if (e.depositRequestedCents && e.paidCents < e.depositRequestedCents && pay?.text !== "Pago")
+    if (money && e.depositRequestedCents && e.paidCents! < e.depositRequestedCents && pay?.text !== "Pago")
       tags.push({ text: `Sinal pedido ${formatBRL(e.depositRequestedCents)}`, tone: "wait" });
     if (e.packageName) tags.push({ text: `Plano: ${e.packageName}`, tone: "info" });
     if (e.promotionName) tags.push({ text: `Promoção: ${e.promotionName}`, tone: "info" });
-    else if (e.discountCents > 0) tags.push({ text: `Desconto ${formatBRL(e.discountCents)}`, tone: "info" });
-    if (e.extraCents > 0) tags.push({ text: `${e.extraLabel || "Valor adicional"} + ${formatBRL(e.extraCents)}`, tone: "info" });
+    else if (e.discountCents) tags.push({ text: `Desconto ${formatBRL(e.discountCents)}`, tone: "info" });
+    if (e.extraCents) tags.push({ text: `${e.extraLabel || "Valor adicional"} + ${formatBRL(e.extraCents)}`, tone: "info" });
     const future = e.at > now;
     return {
       ...base,
@@ -282,8 +286,8 @@ function toItem(e: HistoryEvent, now: Date): HistoryItem {
         tone: statusTone(e.status, future),
       },
       tags,
-      amount: formatBRL(e.priceCents),
-      amountTone: e.status === "cancelled" || e.status === "no_show" ? "muted" : null,
+      amount: e.priceCents === null ? null : formatBRL(e.priceCents),
+      amountTone: e.priceCents === null ? null : e.status === "cancelled" || e.status === "no_show" ? "muted" : null,
     };
   }
   if (e.type === "package") {
@@ -338,7 +342,7 @@ export async function loadClientHistory(
       if (!view) return "out" as const;
       const summary = c ? undefined : await clientHistorySummary(tx, id, todayStr(now), now, view);
       if (summary === null) return null;
-      return { summary, page: await clientHistoryPage(tx, id, f, c, undefined, view) };
+      return { summary, payments: seesVisitMoney(view), page: await clientHistoryPage(tx, id, f, c, undefined, view) };
     });
     if (res === "out") return fail("NOT_ALLOWED");
     if (!res) return fail("NOT_FOUND");
@@ -357,6 +361,7 @@ export async function loadClientHistory(
             next: s.next ? shortWhen(s.next) : null,
             credit: s.creditCents > 0 ? formatBRL(s.creditCents) : null,
             plans: s.plans.map((p) => ({ ...p, until: p.expiresOn ? formatShortDate(p.expiresOn) : null })),
+            payments: res.payments,
           }
         : null,
       items: res.page.items.map((e) => toItem(e, now)),
