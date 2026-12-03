@@ -10,7 +10,10 @@ import { requireTenant } from "@/lib/tenant";
 
 export const metadata: Metadata = { title: "Mensagens para a cliente" };
 
-/** Ajustes > Mensagens: Central de mensagens (liga/desliga e textos do WhatsApp) e a leitura das respostas pela IA. */
+/**
+ * Ajustes > Mensagens: Central de mensagens (liga/desliga e textos do WhatsApp) e a leitura das respostas pela IA.
+ * Desktop: lista, editor fixo e celular ao vivo em 3 colunas (por isso `wide`); celular e tablet como antes.
+ */
 export default async function MensagensPage() {
   const { tenantId } = await requireTenant();
   const [messages, [salon]] = await Promise.all([
@@ -18,15 +21,19 @@ export default async function MensagensPage() {
     getDb().select({ name: tenants.name, address: tenants.address }).from(tenants).where(eq(tenants.id, tenantId)),
   ]);
   return (
-    <PageShell back backDesktop backHref="/ajustes" title="Mensagens">
-      <div className="grid min-w-0 gap-3">
-        <section id="mensagens" aria-label="Mensagens no WhatsApp" className="scroll-mt-6">
-          <MessagesCenter settings={messages} salonName={salon?.name ?? ""} address={salon?.address ?? ""} />
-        </section>
-        <section id="ia" aria-label="Leitura das respostas" className="scroll-mt-6">
-          <AiRepliesForm />
-        </section>
-      </div>
+    <PageShell back backDesktop backHref="/ajustes" title="Mensagens" wide>
+      <section id="mensagens" aria-label="Mensagens no WhatsApp" className="min-w-0 scroll-mt-6">
+        <MessagesCenter
+          settings={messages}
+          salonName={salon?.name ?? ""}
+          address={salon?.address ?? ""}
+          extra={
+            <section id="ia" aria-label="Leitura das respostas" className="scroll-mt-6">
+              <AiRepliesForm />
+            </section>
+          }
+        />
+      </section>
     </PageShell>
   );
 }
