@@ -39,7 +39,7 @@ export default async function AdminUnclearPage() {
   return (
     <AdminShell
       title="Respostas"
-      subtitle="O que as clientes responderam e o sistema não entendeu (últimos 90 dias)"
+      subtitle="O que os clientes responderam e o sistema não entendeu (últimos 90 dias)"
       icon="message"
       tint="teal"
     >

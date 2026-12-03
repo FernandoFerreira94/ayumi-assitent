@@ -309,7 +309,7 @@ export async function refundCredit(
     kind: "refund",
     amountCents: input.amountCents,
     method: input.method,
-    reason: input.reason || "Devolvido à cliente",
+    reason: input.reason || "Devolvido ao cliente",
     createdBy: input.createdBy ?? null,
   });
   return "ok";

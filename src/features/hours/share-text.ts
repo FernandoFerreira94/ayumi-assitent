@@ -109,7 +109,7 @@ export function shareFooters(format: ShareFormat, marks?: ShareMarks): string[] 
     format === "agenda" && marks?.keys.size
       ? `📌 Os horários com (${marks.tag}) são exclusivos para esse serviço. Os demais horários atendem todos os serviços.`
       : null;
-  const list = format === "agenda" ? [cta, "Qual prefere? 💜"] : ["Qual prefere?", cta];
+  const list = format === "agenda" ? [cta, "Qual prefere?"] : ["Qual prefere?", cta];
   return [...(legend ? [`${list[0]}\n\n${legend}`] : []), ...list, "💬 Me chama aqui para reservar o seu!"];
 }
 

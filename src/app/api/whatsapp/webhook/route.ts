@@ -2,6 +2,8 @@ import { messagingForInstance } from "@/features/messaging/evolution";
 import { handleInbound } from "@/features/messaging/inbound";
 import { parseUpsert } from "@/features/messaging/replies";
 import { classifyReply, extractDatePref } from "@/features/messaging/classify";
+import { fetchMedia } from "@/features/deposit-proofs/media";
+import { readProof } from "@/features/deposit-proofs/read";
 import { isValidWebhookToken } from "@/features/messaging/webhook-url";
 import { pushFromEnv } from "@/features/push/webpush";
 import { errCode } from "@/lib/log";
@@ -22,6 +24,7 @@ export async function POST(req: Request) {
       push: pushFromEnv(),
       classify: classifyReply,
       extractDate: extractDatePref,
+      proofs: { fetchMedia: (instance, id) => fetchMedia(instance, id), read: readProof },
     });
     // Sem ids na resposta: só se foi tratada (útil para conferir no log da Evolution)
     return Response.json({ ok: true, handled: r.handled });

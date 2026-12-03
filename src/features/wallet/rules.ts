@@ -296,7 +296,7 @@ export function promoLine(
     t.maxClients === null
       ? ""
       : soldClients === null
-        ? `${when ? "para" : "Para"} as ${t.maxClients} primeiras clientes`
+        ? `${when ? "para" : "Para"} os ${t.maxClients} primeiros clientes`
         : `${soldClients} de ${t.maxClients} clientes`;
   return [when, cap].filter(Boolean).join(" · ");
 }
@@ -435,19 +435,19 @@ export function walletGuide(p: WalletPolicy): WalletGuide {
           },
         ];
   return {
-    intro: "Crédito é o dinheiro que a cliente já pagou e ainda não usou. Fica no nome dela.",
+    intro: "Crédito é o dinheiro que o cliente já pagou e ainda não usou. Fica no nome dele.",
     steps: [
       {
         icon: "coins",
         title: "Agendou",
-        text: `Pode cobrar um sinal de **${p.depositPct}%**. O resto ela paga no dia.`,
+        text: `Pode cobrar um sinal de **${p.depositPct}%**. O resto ele paga no dia.`,
       },
       { icon: "wallet", title: "Tem crédito ou pacote?", text: "O app desconta sozinho no agendamento." },
       { icon: "checkCircle", title: "Atendeu", text: "O valor entra nos Ganhos." },
     ],
     groups: [
       {
-        title: "Se a cliente…",
+        title: "Se o cliente…",
         items: [
           ...cancel,
           {
@@ -471,7 +471,7 @@ export function walletGuide(p: WalletPolicy): WalletGuide {
       },
     ],
     notes: [
-      "Crédito **não vence**. Para devolver em dinheiro: ficha da cliente › Devolver.",
+      "Crédito **não vence**. Para devolver em dinheiro: ficha do cliente › Devolver.",
       `Pacote vale **${p.packageValidDays} dias** a partir da venda. O valor entra no caixa no dia da venda.`,
       "Ganhos = atendimentos feitos. Caixa = dinheiro que entrou, menos devoluções.",
     ],

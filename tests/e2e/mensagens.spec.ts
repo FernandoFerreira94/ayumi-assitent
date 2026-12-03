@@ -51,10 +51,10 @@ test("1º aviso: texto único; pergunta e opções só para quem não confirmou"
   );
 });
 
-test("Respostas da cliente em 3 abas dentro do 1º aviso: Confirmado, Reagendar e Cancelar", async ({ page }) => {
+test("Respostas do cliente em 3 abas dentro do 1º aviso: Confirmado, Reagendar e Cancelar", async ({ page }) => {
   await page.goto("/ajustes/mensagens");
   await page.getByRole("button", { name: "Editar 1º aviso" }).click();
-  const respostas = page.getByRole("dialog").getByRole("region", { name: "Respostas da cliente" });
+  const respostas = page.getByRole("dialog").getByRole("region", { name: "Respostas do cliente" });
   const abas = respostas.getByRole("radiogroup", { name: "Qual resposta" }).getByRole("radio");
   await expect(abas).toHaveText(["Confirmado", "Reagendar", "Cancelar"]);
   await expect(respostas.getByText(/Prontinho! Seu horário de amanhã às 14:30 está confirmado/)).toBeVisible();
@@ -66,7 +66,7 @@ test("Respostas da cliente em 3 abas dentro do 1º aviso: Confirmado, Reagendar 
   await expect(page.getByRole("dialog")).toHaveCount(0);
   await page.reload();
   await page.getByRole("button", { name: "Editar 1º aviso" }).click();
-  const de_novo = page.getByRole("dialog").getByRole("region", { name: "Respostas da cliente" });
+  const de_novo = page.getByRole("dialog").getByRole("region", { name: "Respostas do cliente" });
   await de_novo.getByRole("radio", { name: "Cancelar" }).click();
   await expect(de_novo.getByRole("textbox", { name: "Texto da resposta Cancelar" })).toHaveValue(
     "Tudo bem! Já te chamo para ver o horário de {dia}.",

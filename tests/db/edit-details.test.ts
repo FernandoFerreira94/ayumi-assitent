@@ -159,7 +159,7 @@ d("Editar agendamento: duração, valores e observação (Postgres real)", () =>
     expect(p).toEqual({ client_id: cli2, paid_at: null, payment_method: null });
     const [m] = await admin`select client_id, kind, amount_cents, reason from client_ledger
       where appointment_id = ${paid} and kind = 'credit_in'`;
-    expect(m).toEqual({ client_id: cli, kind: "credit_in", amount_cents: 3000, reason: "Trocou a cliente do horário" });
+    expect(m).toEqual({ client_id: cli, kind: "credit_in", amount_cents: 3000, reason: "Trocou o cliente do horário" });
 
     const done = await insert("2030-02-15T18:00:00Z", "done");
     expect(await edit(done, { clientId: cli2 })).toMatchObject({ ok: false, code: "CLIENT_LOCKED_DONE" });

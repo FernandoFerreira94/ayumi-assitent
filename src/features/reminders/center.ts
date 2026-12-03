@@ -17,8 +17,8 @@ export const MESSAGE_GROUPS: { title: string; hint: string; icon: IconName; tint
     keys: ["reschedule", "cancel"],
   },
   {
-    title: "Respostas da cliente",
-    hint: "Quando ela responde 1, 2 ou 3",
+    title: "Respostas do cliente",
+    hint: "Quando ele responde 1, 2 ou 3",
     icon: "chat",
     tint: "green",
     keys: ["replies"],
@@ -37,14 +37,14 @@ export const MESSAGE_NAME: Record<MessageKey, string> = {
 /** O que a cliente deixa de receber: aparece ao desativar e no editor desligado. */
 export const OFF_CONSEQUENCE: Record<MessageKey, string> = {
   booking:
-    "A cliente não recebe nada quando você marca. Se você pedir sinal, a mensagem com o valor e o Pix continua saindo. O 1º aviso continua saindo, se estiver ligado.",
+    "O cliente não recebe nada quando você marca. Se você pedir sinal, a mensagem com o valor e o Pix continua saindo. O 1º aviso continua saindo, se estiver ligado.",
   first:
-    "A cliente não recebe o lembrete nem o pedido para confirmar o horário. Se o 2º aviso estiver ligado, ele vira o único lembrete.",
-  second: "A cliente não recebe o lembrete perto do horário.",
-  reschedule: "A cliente não fica sabendo pelo WhatsApp quando você muda o dia ou o horário.",
-  cancel: "A cliente não recebe aviso quando você cancela, mesmo com “Avisar a cliente” ligado.",
+    "O cliente não recebe o lembrete nem o pedido para confirmar o horário. Se o 2º aviso estiver ligado, ele vira o único lembrete.",
+  second: "O cliente não recebe o lembrete perto do horário.",
+  reschedule: "O cliente não fica sabendo pelo WhatsApp quando você muda o dia ou o horário.",
+  cancel: "O cliente não recebe aviso quando você cancela, mesmo com “Avisar o cliente” ligado.",
   replies:
-    "Quando a cliente responder 1, 2 ou 3, o app entende e avisa você, mas ela não recebe nenhuma resposta automática.",
+    "Quando o cliente responder 1, 2 ou 3, o app entende e avisa você, mas ele não recebe nenhuma resposta automática.",
 };
 
 /** Abas das respostas, na ordem das opções do aviso (1 Confirmado, 2 Reagendar, 3 Cancelar). */
@@ -106,9 +106,9 @@ export function whenLabel(key: MessageKey, s: MessageSettings): string {
     case "reschedule":
       return "Sai ao mudar o dia ou o horário";
     case "cancel":
-      return "Sai ao cancelar com “Avisar a cliente” ligado";
+      return "Sai ao cancelar com “Avisar o cliente” ligado";
     case "replies":
-      return "Só quando ela responde 1, 2 ou 3 ao aviso";
+      return "Só quando ele responde 1, 2 ou 3 ao aviso";
   }
 }
 
@@ -122,7 +122,7 @@ export function activeSummary(s: MessageSettings): { on: number; total: number; 
 
 /** Linha de apoio do resumo: "Desligada: 2º aviso", "Desligadas: 2º aviso e Respostas" ou "Todas ligadas". */
 export function offLine(off: MessageKey[]): string {
-  if (!off.length) return "Todas ligadas: a cliente recebe tudo";
+  if (!off.length) return "Todas ligadas: o cliente recebe tudo";
   const names = off.map((k) => MESSAGE_NAME[k]);
   const list = names.length === 1 ? names[0] : `${names.slice(0, -1).join(", ")} e ${names.at(-1)}`;
   return `${names.length === 1 ? "Desligada" : "Desligadas"}: ${list}`;

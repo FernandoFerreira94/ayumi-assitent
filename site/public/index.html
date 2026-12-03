@@ -3,8 +3,8 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
-<title>Bubbly · app de agenda, lembretes no WhatsApp e financeiro para salões e profissionais de beleza</title>
-<meta name="description" content="O Bubbly manda o lembrete pelo seu WhatsApp, a IA entende a resposta da cliente e sua agenda se organiza sozinha. Agenda, financeiro, clientes e vagas num app só. A partir de R$ 39,90/mês, com 14 dias grátis.">
+<title>Bubbly · app de agenda, lembretes no WhatsApp e financeiro para salões e profissionais de beleza e barbearia</title>
+<meta name="description" content="O Bubbly manda o lembrete pelo seu WhatsApp, a IA entende a resposta do cliente e sua agenda se organiza sozinha. Agenda, financeiro, clientes e vagas num app só. A partir de R$ 39,90/mês, com 14 dias grátis.">
 <link rel="canonical" href="https://bubbly.app.br/">
 <meta name="theme-color" content="#f8f7fc">
 <meta name="color-scheme" content="light">
@@ -13,7 +13,7 @@
 <meta property="og:site_name" content="Bubbly">
 <meta property="og:url" content="https://bubbly.app.br/">
 <meta property="og:title" content="Bubbly · a Bolha lembra, você só atende">
-<meta property="og:description" content="Lembretes automáticos no WhatsApp, IA que entende a resposta da cliente, agenda e financeiro na palma da mão.">
+<meta property="og:description" content="Lembretes automáticos no WhatsApp, IA que entende a resposta do cliente, agenda e financeiro na palma da mão.">
 <meta property="og:image" content="https://bubbly.app.br/og.png?v=1">
 <meta property="og:image:width" content="1200">
 <meta property="og:image:height" content="630">
@@ -24,298 +24,13 @@
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
 <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Nunito:wght@900&family=Quicksand:wght@500;600;700&family=JetBrains+Mono:wght@500;700&display=swap">
-<link rel="stylesheet" href="/css/site.css?v=2">
+<link rel="stylesheet" href="/css/site.css?v=3">
 <link rel="preload" href="/video/nao-dorme.jpg" as="image">
 <script type="application/ld+json">
 {"@context":"https://schema.org","@type":"SoftwareApplication","name":"Bubbly","applicationCategory":"BusinessApplication","operatingSystem":"iOS, Android, Web","url":"https://bubbly.app.br/","description":"Agenda, lembretes no WhatsApp com IA, clientes e financeiro para quem atende com hora marcada.","inLanguage":"pt-BR","offers":{"@type":"Offer","name":"Essencial","price":"39.90","priceCurrency":"BRL","description":"Plano mensal com 14 dias grátis"},"publisher":{"@type":"Organization","name":"WEB CODE DESENVOLVIMENTO SOFTWARE LTDA","taxID":"67.637.219/0001-77","address":{"@type":"PostalAddress","streetAddress":"Rua Anna Ortega Traballi, 430","addressLocality":"São José dos Campos","addressRegion":"SP","addressCountry":"BR"}}}
 </script>
 <script>document.documentElement.classList.add("js")</script>
-<style>
-/* Direção A: a Bolha é feita de 4 círculos; no scroll ela gira, se divide em 4 funções, se junta e mergulha no celular. */
-#hero{position:relative;height:100svh;min-height:600px;overflow:hidden;background:radial-gradient(90% 70% at 50% 60%,#fff 0%,var(--bg) 55%,var(--page) 100%)}
-#fx{position:absolute;inset:0;width:100%;height:100%}
-.film{position:absolute;left:50%;top:58%;width:min(120vmin,1100px);aspect-ratio:1;translate:-50% -50%;border-radius:50%;
-  background:conic-gradient(from 0deg,rgba(109,74,255,.20),rgba(255,143,177,.22),rgba(185,166,255,.18),rgba(229,84,127,.14),rgba(109,74,255,.20));
-  filter:blur(60px);animation:spin 18s linear infinite}
-@keyframes spin{to{rotate:360deg}}
-.copy{position:absolute;inset:0;display:flex;flex-direction:column;align-items:center;padding-top:calc(110px + env(safe-area-inset-top,0px));gap:18px;text-align:center;z-index:3;pointer-events:none}
-.copy > *{pointer-events:auto}
-h1{font-size:clamp(40px,7vw,104px);line-height:.95;letter-spacing:-.045em;font-weight:700;max-width:14ch}
-h1 em{font-style:normal;color:var(--primary)}
-.sub{max-width:520px;color:var(--muted);font-size:clamp(16px,1.4vw,19px)}
-.ctas{display:flex;gap:12px;flex-wrap:wrap;justify-content:center}
-#bw{position:absolute;left:50%;bottom:-6vmin;width:min(56vmin,480px);translate:-50% 0;z-index:2;perspective:900px;cursor:pointer}
-#bw .spin{transform-style:preserve-3d;will-change:transform}
-#bw .bolha-svg{display:block;width:100%;height:auto;filter:drop-shadow(0 30px 40px rgba(59,34,184,.25))}
-.float{animation:bob 4.5s ease-in-out infinite}
-@keyframes bob{50%{transform:translateY(-14px) rotate(2deg)}}
-.feat{position:absolute;z-index:4;width:min(270px,40vw);padding:16px 18px;border-radius:24px;opacity:0;visibility:hidden}
-.feat b{display:block;font-size:20px;letter-spacing:-.02em}
-.feat b i{font-style:normal;font:700 12px/1 var(--mono);color:var(--primary-text);letter-spacing:.1em;display:block;margin-bottom:6px}
-.feat p{font-size:15px;color:var(--muted);line-height:1.4;margin-top:4px}
-.f0,.f2{right:min(calc(50% + 230px),calc(100% - min(270px,40vw) - 24px))}.f1,.f3{left:min(calc(50% + 230px),calc(100% - min(270px,40vw) - 24px))}
-.f0,.f1{top:20%}.f2,.f3{bottom:12%}
-#ph{position:absolute;left:50%;top:54%;translate:-50% -50%;z-index:1;height:min(70svh,600px);width:auto;transform:translateY(120vh)}
-#cap{position:absolute;left:max(24px,6vw,calc(50% - 620px));top:50%;translate:0 -50%;z-index:4;max-width:360px;opacity:0;visibility:hidden;display:flex;flex-direction:column;gap:14px}
-#cap h2{font-size:clamp(30px,3.6vw,52px);line-height:1.02;letter-spacing:-.035em}
-.soundb{align-self:flex-start;min-height:44px;padding:0 16px;border-radius:999px;border:1.5px solid var(--lilac);background:#fff;color:var(--ink);font:700 14px/1 var(--display);cursor:pointer}
-.hint{position:absolute;left:50%;bottom:calc(18px + env(safe-area-inset-bottom,0px));translate:-50% 0;z-index:5;font:700 12px/1 var(--mono);letter-spacing:.08em;color:var(--muted)}
-@media (max-width:820px){
-  .copy{padding-top:calc(96px + env(safe-area-inset-top,0px))}
-  #bw{width:min(80vw,380px);bottom:4svh}
-  .feat{width:44vw;padding:12px;border-radius:18px}.feat b{font-size:16px}.feat p{font-size:13px}
-  .f0,.f2{left:12px;right:auto}.f1,.f3{right:12px;left:auto}.f0,.f1{top:16%}.f2,.f3{bottom:8%}
-  #cap{left:16px;right:16px;top:auto;bottom:calc(20px + env(safe-area-inset-bottom,0px));translate:none;max-width:none;padding:16px;border-radius:22px}
-  #ph{top:42%;height:62svh}
-}
-
-/* reels em carrossel 3D preso no scroll */
-#reels{position:relative;height:100svh;overflow:hidden;background:var(--fg);color:#fff;display:flex;flex-direction:column;justify-content:center;gap:24px;padding-top:80px}
-#reels h2{font-size:clamp(32px,4.4vw,64px);letter-spacing:-.04em;line-height:1}
-#reels h2 span{color:var(--lilac)}
-.track{display:flex;gap:6vw;padding-left:calc(50vw - 125px);padding-right:calc(50vw - 125px);perspective:1200px;will-change:transform}
-.rc{flex:none;width:250px;display:flex;flex-direction:column;gap:14px;transform-style:preserve-3d}
-.rc .phone{width:250px;height:min(56svh,530px);width:auto;aspect-ratio:9/19;background:#000;box-shadow:0 40px 90px rgba(0,0,0,.5)}
-.rc b{font-size:20px}.rc small{color:#c9c2ea;font-size:14px}
-@media (max-width:820px){.rc,.rc .phone{width:230px}.track{padding-left:calc(50vw - 115px);padding-right:calc(50vw - 115px)}}
-
-/* 3 passos empilhados */
-.steps{max-width:1100px;margin:0 auto;padding-block:120px 60px;display:flex;flex-direction:column;gap:40px}
-.steps > h2{font-size:clamp(32px,4vw,56px);letter-spacing:-.04em;line-height:1.02;max-width:16ch}
-.st{position:sticky;top:calc(110px + env(safe-area-inset-top,0px));min-height:340px;border-radius:36px;padding:clamp(24px,4vw,48px);display:grid;grid-template-columns:minmax(0,1fr) auto;gap:24px;align-items:center;transform-origin:50% 0;box-shadow:0 30px 60px rgba(40,24,110,.14)}
-.st:nth-of-type(1){background:#fff}.st:nth-of-type(2){background:var(--soft)}.st:nth-of-type(3){background:#ffe6ee}
-.st .n{font:700 13px/1 var(--mono);letter-spacing:.1em;color:var(--primary-text)}
-.st h3{font-size:clamp(26px,3vw,42px);letter-spacing:-.03em;line-height:1.05;margin:10px 0}
-.st p{color:var(--muted);max-width:46ch}
-.bubble-ui{width:min(300px,70vw);padding:12px 14px 18px;border-radius:4px 16px 16px 16px;background:#fff;box-shadow:0 2px 3px rgba(0,0,0,.08);font-size:15px;white-space:pre-line;position:relative}
-.bubble-ui.out{border-radius:16px 4px 16px 16px;background:var(--chat-out);font-weight:700;font-size:22px;width:auto;justify-self:end}
-@media (max-width:820px){.st{grid-template-columns:1fr;top:calc(84px + env(safe-area-inset-top,0px))}}
-
-
-/* relógio do dia, compacto */
-#dia{position:relative;height:100svh;min-height:600px;overflow:hidden;background:linear-gradient(180deg,var(--s1,#ffe3ec),var(--s2,#fff6f0));color:var(--t,var(--fg))}
-#dia .stars{position:absolute;inset:0;opacity:0;background-image:radial-gradient(1.5px 1.5px at 12% 18%,#fff,transparent),radial-gradient(1px 1px at 28% 40%,#fff,transparent),radial-gradient(2px 2px at 44% 12%,#fff,transparent),radial-gradient(1px 1px at 63% 30%,#fff,transparent),radial-gradient(1.5px 1.5px at 78% 16%,#fff,transparent),radial-gradient(1px 1px at 90% 44%,#fff,transparent)}
-.dia-in{position:relative;max-width:1240px;height:100%;margin:0 auto;display:grid;grid-template-columns:minmax(0,1.1fr) minmax(0,1fr);grid-template-rows:1fr auto;gap:24px 48px;padding-top:calc(110px + env(safe-area-inset-top,0px));padding-bottom:calc(48px + env(safe-area-inset-bottom,0px))}
-.clockbig{display:flex;flex-direction:column;justify-content:center;gap:10px;min-width:0}
-.clockbig .lbl{font:700 13px/1 var(--mono);letter-spacing:.12em;color:var(--primary-text)}
-.clockbig .t{font:700 clamp(84px,13vw,200px)/.9 var(--mono);letter-spacing:-.06em;font-variant-numeric:tabular-nums}
-.clockbig h2{font-size:clamp(26px,3vw,42px);letter-spacing:-.03em;line-height:1.05;max-width:16ch}
-.feedwin{position:relative;height:min(62svh,560px);align-self:center;overflow:hidden;-webkit-mask-image:linear-gradient(transparent 0,#000 18%,#000 82%,transparent);mask-image:linear-gradient(transparent 0,#000 18%,#000 82%,transparent)}
-.feed{display:flex;flex-direction:column;gap:14px;padding-block:40vh;will-change:transform}
-.kpis{display:flex;gap:12px;flex-wrap:wrap;margin-top:6px}
-.kpis div{min-width:120px;padding:12px 14px;border-radius:18px;background:rgba(255,255,255,.7);color:var(--fg);display:flex;flex-direction:column;gap:2px;box-shadow:0 8px 20px rgba(40,24,110,.08)}
-.kpis b{font:700 26px/1 var(--mono);letter-spacing:-.03em;font-variant-numeric:tabular-nums;color:var(--primary)}
-.kpis span{font-size:13px;color:var(--muted);font-weight:700}
-.ei{width:24px;height:24px;border-radius:8px;display:inline-flex;align-items:center;justify-content:center;color:#fff;flex:none}
-.ei svg{width:14px!important;height:14px!important}
-.ei-wa,.ei-chat{background:#25d366}.ei-spark{background:linear-gradient(135deg,var(--primary),var(--pink))}.ei-bell{background:var(--rose)}.ei-wallet{background:var(--ok)}.ei-users{background:#b8325b}.ei-cal{background:var(--primary)}
-.evc .h .tg{margin-left:auto;opacity:.8}
-.p-wa{background:#dcf8e6;color:#0f6b4f}
-.evc{width:100%;max-width:440px;border-radius:24px;padding:14px 16px;display:flex;flex-direction:column;gap:8px;color:var(--fg);background:rgba(255,255,255,.88);border:1px solid rgba(255,255,255,.9);box-shadow:0 14px 30px rgba(40,24,110,.12);transform-origin:50% 100%}
-.evc.now{box-shadow:0 0 0 3px rgba(109,74,255,.35),0 18px 36px rgba(40,24,110,.18)}
-.evc .h{display:flex;align-items:center;gap:8px;font:700 12px/1 var(--mono);letter-spacing:.08em;color:var(--primary-text)}
-.evc .msg{padding:10px 13px;border-radius:4px 14px 14px 14px;background:#fff;font-size:15px;box-shadow:0 1px 2px rgba(0,0,0,.08)}
-.evc .msg.out{align-self:flex-end;border-radius:14px 4px 14px 14px;background:var(--chat-out);font-weight:700}
-.evc .res{display:flex;gap:8px;align-items:center;flex-wrap:wrap;font-weight:700;font-size:15px}
-.pill{padding:4px 10px;border-radius:999px;font:700 12px/1.2 var(--mono)}
-.p-ok{background:var(--ok-bg);color:var(--ok)}.p-wait{background:#fbefd5;color:#8a5a00}.p-lil{background:var(--soft);color:var(--ink)}
-.rail{grid-column:1/-1;position:relative;height:64px}
-.rail .ln{position:absolute;left:0;right:0;top:30px;height:4px;border-radius:4px;background:rgba(109,74,255,.18)}
-.rail .fill{position:absolute;left:0;top:30px;height:4px;width:0;border-radius:4px;background:linear-gradient(90deg,var(--pink),var(--primary))}
-.rail .dot{position:absolute;top:22px;width:20px;height:20px;margin-left:-10px;border-radius:50%;background:#fff;border:3px solid var(--lilac)}
-.rail .dot span{position:absolute;top:28px;left:50%;translate:-50% 0;font:700 12px/1 var(--mono);white-space:nowrap;opacity:.75}
-.rail .mini{position:absolute;left:0;top:-30px;width:64px;margin-left:-32px}
-.rail .mini .bolha-svg{width:100%;height:auto;display:block}
-@media (max-width:820px){.dia-in{grid-template-columns:1fr;grid-template-rows:auto 1fr auto;gap:10px;padding-top:calc(86px + env(safe-area-inset-top,0px))}.clockbig .t{font-size:18vw}.clockbig h2{display:none}.kpis div{min-width:0;flex:1;padding:8px 10px}.kpis b{font-size:18px}.kpis span{font-size:11px}.feedwin{height:calc(100svh - 370px);min-height:260px}.rail .dot span{font-size:10px}}
-
-/* 3 passos com cor e ícones */
-.st .ic{width:56px;height:56px;border-radius:18px;display:inline-flex;align-items:center;justify-content:center;color:#fff;flex:none}
-.st .ic svg{width:28px;height:28px}
-.st .tagline{display:flex;gap:8px;flex-wrap:wrap;margin-top:14px}
-.st .chip{display:inline-flex;align-items:center;gap:6px;padding:7px 12px;border-radius:999px;font-weight:700;font-size:13px;background:#fff;border:1px solid var(--line)}
-.st .chip svg{width:16px;height:16px}
-.st .hd{display:flex;align-items:center;gap:14px}
-.s-wa{background:linear-gradient(140deg,#e9fbef,#fff 60%)!important}
-.s-wa .ic{background:#25d366;box-shadow:0 10px 24px rgba(37,211,102,.35)}.s-wa .n{color:#128c7e!important}.s-wa .chip{color:#0f6b4f}
-.s-ia{background:linear-gradient(140deg,var(--soft),#fff 65%)!important}
-.s-ia .ic{background:linear-gradient(135deg,var(--primary),var(--pink));box-shadow:0 10px 24px rgba(109,74,255,.35)}
-.s-ok{background:linear-gradient(140deg,#ffe6ee,#fff 65%)!important}
-.s-ok .ic{background:var(--rose);box-shadow:0 10px 24px rgba(229,84,127,.35)}.s-ok .n{color:#b8325b!important}
-.wa{width:min(320px,78vw);border-radius:22px;overflow:hidden;background:var(--chat-bg);box-shadow:0 20px 40px rgba(18,140,126,.18)}
-.wa .bar{display:flex;align-items:center;gap:10px;padding:12px 14px;background:#128c7e;color:#fff;font-size:14px}
-.wa .bar i{width:30px;height:30px;border-radius:50%;background:#fde8ee;color:#a3264c;font:700 12px/30px var(--display);text-align:center;font-style:normal}
-.wa .bar small{display:block;font-size:11px;opacity:.85}
-.wa .body{padding:12px;display:flex;flex-direction:column;gap:8px}
-.wa .b{max-width:250px;padding:8px 11px;border-radius:4px 14px 14px 14px;background:#fff;font-size:14px;white-space:pre-line;box-shadow:0 1px 1px rgba(0,0,0,.08)}
-.wa .b.o{align-self:flex-end;border-radius:14px 4px 14px 14px;background:var(--chat-out);font-weight:700}
-.aichip{align-self:center;display:inline-flex;align-items:center;gap:8px;padding:8px 12px;border-radius:999px;background:var(--fg);color:#fff;font:700 12px/1 var(--mono)}
-.aichip b{color:#8ff0b5}
-.push{width:min(320px,78vw);border-radius:22px;padding:14px;display:flex;gap:12px;align-items:center;background:rgba(255,255,255,.9);box-shadow:0 20px 40px rgba(229,84,127,.18)}
-.push .ap{width:42px;height:42px;border-radius:12px;background:var(--primary);display:flex;align-items:center;justify-content:center;flex:none}
-.push b{display:block;font-size:15px}.push small{color:var(--muted);font-size:13px}
-
-/* recursos */
-.rec{max-width:1240px;margin:0 auto;padding-block:110px 36px;align-items:start;display:grid;grid-template-columns:repeat(6,minmax(0,1fr));gap:18px}
-.rec > h2{grid-column:1/-1;font-size:clamp(34px,4.6vw,64px);letter-spacing:-.045em;line-height:1}
-.rec > p.lead{grid-column:1/-1;color:var(--muted);max-width:60ch;margin-top:-6px;margin-bottom:12px}
-.tile{position:relative;align-self:stretch;border-radius:30px;padding:24px;background:#fff;border:1px solid var(--line);box-shadow:0 20px 40px rgba(40,24,110,.07);display:flex;flex-direction:column;gap:14px;min-width:0;overflow:hidden;transition:transform .3s var(--ease)}
-.tile:hover{transform:translateY(-4px)}
-.tile h3{font-size:24px;letter-spacing:-.025em;line-height:1.1}
-.tile p{color:var(--muted);font-size:15px}
-.tile .ico{width:46px;height:46px;border-radius:14px;display:inline-flex;align-items:center;justify-content:center;flex:none}
-.tile .ico svg{width:24px;height:24px}
-.k-cal{grid-column:span 4}.k-ia{grid-column:span 2;background:radial-gradient(120% 80% at 100% 0%,rgba(255,143,177,.35),transparent 55%),radial-gradient(100% 70% at 0% 100%,rgba(109,74,255,.55),transparent 60%),#1b1340;color:#fff;border:0}
-.k-ia p,.k-ia li{color:#d8d1f5}.k-fin{grid-column:span 2}.k-cli{grid-column:span 2}.k-vag{grid-column:span 2}
-.week{display:grid;grid-template-columns:42px repeat(5,minmax(0,1fr));gap:6px;font-size:12px}
-.week .hh{font:700 11px/1 var(--mono);color:var(--muted);padding-top:4px}
-.week .dd{font:700 12px/1 var(--mono);color:var(--muted);text-align:center;padding-bottom:4px}
-.week .c{height:34px;border-radius:10px;background:var(--page)}
-.week .ap{border-radius:10px;padding:5px 7px;font-weight:700;line-height:1.15;font-size:11.5px;overflow:hidden;white-space:nowrap;text-overflow:ellipsis}
-.a1{background:#e3dbff;color:var(--ink)}.a2{background:#ffe0ea;color:#a3264c}.a3{background:var(--ok-bg);color:var(--ok)}.a4{background:#ececf1;color:#5a5670}
-.syncs{display:flex;gap:8px;flex-wrap:wrap}
-.syncs span{display:inline-flex;align-items:center;gap:6px;padding:6px 11px;border-radius:999px;background:var(--page);font-weight:700;font-size:13px}
-.ia-list{margin:0;padding:0;list-style:none;display:flex;flex-direction:column;gap:14px}
-.ia-list li{display:flex;gap:12px;align-items:flex-start;font-size:15px}
-.ia-list li svg{flex:none;width:22px;height:22px;color:#ffb3c9;margin-top:1px}
-.ia-list b{color:#fff}
-.think{margin-top:auto;border-radius:20px;padding:14px;background:rgba(255,255,255,.08);border:1px solid rgba(255,255,255,.14);display:flex;flex-direction:column;gap:8px;font:600 13px/1.4 var(--mono)}
-.think .q{color:#fff}.think .a{color:#8ff0b5}
-.donut{display:flex;align-items:center;gap:18px}
-.donut svg{width:110px;height:110px;flex:none;rotate:-90deg}
-.donut b{font:700 26px/1 var(--mono);letter-spacing:-.03em;display:block}
-.donut small{color:var(--muted)}
-.bars{display:flex;align-items:flex-end;gap:6px;height:56px}
-.bars i{flex:1;border-radius:6px 6px 2px 2px;background:linear-gradient(180deg,var(--lilac),var(--primary));transform-origin:50% 100%}
-.slots{display:flex;flex-wrap:wrap;gap:6px}.sl{padding:8px 10px;border-radius:12px;background:var(--page);font:700 13px/1 var(--mono);color:var(--muted)}.sl.on{background:#25d366;color:#fff}
-.who{display:flex;flex-direction:column;gap:8px}
-.who div{display:flex;align-items:center;gap:10px;padding:8px 10px;border-radius:14px;background:var(--page);font-size:14px}
-.who .av{width:30px;height:30px;border-radius:50%;display:inline-flex;align-items:center;justify-content:center;font:700 12px/1 var(--display);flex:none}
-.who small{margin-left:auto;font:700 11px/1 var(--mono);color:var(--primary-text)}
-.extras{max-width:1240px;margin:0 auto;padding-bottom:90px;display:flex;flex-wrap:wrap;gap:10px;justify-content:center}
-.extras span{display:inline-flex;align-items:center;gap:8px;padding:10px 16px;border-radius:999px;background:#fff;border:1px solid var(--line);font-weight:700;font-size:14px}
-.extras svg{width:18px;height:18px;color:var(--primary)}
-@media (max-width:980px){.rec{grid-template-columns:1fr}.k-cal,.k-ia,.k-fin,.k-cli,.k-vag{grid-column:auto;grid-row:auto}.extras{justify-content:flex-start}}
-
-/* final */
-.end{position:relative;min-height:90svh;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:24px;text-align:center;padding-block:80px;overflow:hidden}
-.end h2{font-size:clamp(40px,6vw,88px);letter-spacing:-.045em;line-height:.95;max-width:12ch}
-#be{width:min(46vmin,300px);cursor:pointer}
-#be .bolha-svg{width:100%;height:auto;display:block}
-
-/* header segmentado: peças soltas no topo, juntas ao rolar */
-.seg{max-width:1240px;margin:0 auto;display:flex;align-items:center;justify-content:space-between;gap:10px;transition:max-width .5s var(--spring)}
-.seg-p{height:58px;display:flex;align-items:center;border-radius:999px;border:1px solid transparent;transition:background .35s,box-shadow .35s,border-color .35s}
-.seg-logo{padding:0 20px}
-.top .seg-nav{position:relative;padding:5px;gap:0}
-.seg-nav a{position:relative;z-index:1;padding:10px 16px;border-radius:999px;color:var(--muted);text-decoration:none;font-weight:700;font-size:14px;transition:color .25s}
-.seg-nav a.on{color:#fff}
-.seg-ind{position:absolute;z-index:0;top:5px;bottom:5px;left:0;width:0;border-radius:999px;background:var(--primary);box-shadow:0 8px 18px rgba(109,74,255,.35);opacity:0;transition:left .45s var(--spring),width .45s var(--spring),opacity .25s}
-.seg-nav.has .seg-ind{opacity:1}
-.seg-r{gap:12px;padding:0 6px 0 16px}
-.top.stuck .seg-logo,.top.stuck .seg-r{background:linear-gradient(180deg,rgba(255,255,255,.86),rgba(255,255,255,.58));border-color:rgba(255,255,255,.9);box-shadow:inset 0 1px 0 #fff,0 12px 30px rgba(40,24,110,.12);backdrop-filter:blur(18px) saturate(1.7);-webkit-backdrop-filter:blur(18px) saturate(1.7)}
-.top.stuck .seg{max-width:1040px}
-@media (max-width:980px){.seg-nav{display:none}.seg-logo,.seg-r{background:linear-gradient(180deg,rgba(255,255,255,.86),rgba(255,255,255,.58));border-color:rgba(255,255,255,.9);box-shadow:0 10px 24px rgba(40,24,110,.12);backdrop-filter:blur(18px);-webkit-backdrop-filter:blur(18px)}.seg-p{height:52px}.seg-logo{padding:0 16px}}
-.tright{display:flex;align-items:center;gap:14px}
-.enter{font-weight:700;font-size:15px;color:var(--ink);text-decoration:none}
-.skip{position:absolute;left:-999px;top:8px;z-index:99;background:var(--fg);color:#fff;padding:10px 16px;border-radius:12px}
-.skip:focus{left:12px}
-.exnote{position:absolute;right:0;bottom:-4px;font:600 11px/1 var(--mono);opacity:.6}
-.dia-in{position:relative}
-.plans{max-width:980px;margin:0 auto;padding-block:72px 32px;display:flex;flex-direction:column;gap:22px}
-.plans h2{font-size:clamp(30px,3.6vw,48px);letter-spacing:-.04em;line-height:1.05}
-.plans > p{color:var(--muted);max-width:56ch;margin-top:-8px}
-.pgrid{display:grid;grid-template-columns:minmax(0,1.25fr) minmax(0,1fr);gap:18px;align-items:stretch}
-.plan{position:relative;border-radius:28px;padding:28px;display:flex;flex-direction:column;gap:16px;background:#fff;border:1px solid var(--line)}
-.plan.main{border:2px solid var(--primary);box-shadow:0 22px 50px rgba(109,74,255,.18)}
-.plan .pn{font:700 13px/1 var(--mono);letter-spacing:.1em;color:var(--primary-text)}
-.plan .pp{display:flex;align-items:baseline;gap:6px;font-weight:700}
-.plan .pp b{font:900 clamp(44px,6vw,60px)/1 var(--brand);letter-spacing:-.04em;color:var(--fg)}
-.plan .pp span{color:var(--muted)}
-.plan .pt{display:inline-flex;align-self:flex-start;padding:6px 12px;border-radius:999px;background:var(--ok-bg);color:var(--ok);font-weight:700;font-size:14px}
-.plan ul{list-style:none;margin:0;padding:0;display:flex;flex-direction:column;gap:10px}
-.plan li{display:flex;gap:10px;align-items:flex-start}
-.plan li::before{content:"";flex:none;width:20px;height:20px;margin-top:2px;border-radius:50%;background:var(--soft) url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 20 20'%3E%3Cpath d='M6 10.5l2.6 2.5L14 7.5' fill='none' stroke='%236d4aff' stroke-width='2.2' stroke-linecap='round' stroke-linejoin='round'/%3E%3C/svg%3E") center/20px no-repeat}
-.plan .btn{margin-top:auto}
-.plan.soon{background:var(--soft);border:1.5px dashed var(--lilac);color:var(--ink)}
-.plan.soon p{color:var(--muted)}
-.plan .tagsoon{align-self:flex-start;padding:6px 12px;border-radius:999px;background:#fff;color:var(--primary-text);font:700 12px/1 var(--mono);letter-spacing:.08em}
-.pfine{font-size:14px;color:var(--muted)}
-@media (max-width:820px){.pgrid{grid-template-columns:1fr}}
-.faq{max-width:900px;margin:0 auto;padding-block:40px 40px;display:flex;flex-direction:column;gap:22px}
-.faq h2{font-size:clamp(30px,3.6vw,48px);letter-spacing:-.04em;line-height:1.05}
-.qs{display:flex;flex-direction:column;gap:10px}
-.qs details{background:#fff;border:1px solid var(--line);border-radius:20px;padding:0 20px}
-.qs summary{cursor:pointer;list-style:none;min-height:60px;display:flex;align-items:center;justify-content:space-between;gap:16px;font-weight:700;font-size:17px}
-.qs summary::-webkit-details-marker{display:none}
-.qs summary::after{content:"+";font:700 22px/1 var(--mono);color:var(--primary);transition:transform .25s var(--ease)}
-.qs details[open] summary::after{transform:rotate(45deg)}
-.qs p{color:var(--muted);padding-bottom:18px;max-width:70ch}
-.ft{padding:0 max(12px,env(safe-area-inset-left,0px)) calc(12px + env(safe-area-inset-bottom,0px))}
-.ft-card{position:relative;overflow:hidden;max-width:1400px;margin:0 auto;border-radius:36px;padding:clamp(28px,5vw,64px) clamp(22px,5vw,64px) 28px;color:#efeaff;background:radial-gradient(70% 90% at 85% 0%,rgba(255,143,177,.28),transparent 60%),radial-gradient(60% 80% at 0% 100%,rgba(185,166,255,.35),transparent 60%),linear-gradient(160deg,#2a1880,#17142b 70%)}
-.ft .word{color:#fff}
-.ft-top{position:relative;z-index:1;display:grid;grid-template-columns:minmax(0,1.1fr) minmax(0,1.4fr);gap:40px}
-.ft-brand{display:flex;flex-direction:column;gap:16px;align-items:flex-start}
-.ft-brand p{font-size:clamp(20px,2vw,26px);line-height:1.25;letter-spacing:-.02em;max-width:22ch;color:#fff;font-weight:600}
-.ft-wa{display:inline-flex;align-items:center;gap:10px;min-height:48px;padding:0 20px;border-radius:999px;background:#25D366;color:#073b1d;font-weight:700;text-decoration:none;transition:transform .3s var(--spring)}
-.ft-wa:hover{transform:translateY(-2px)}
-.ft-cols{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:24px}
-.ft-cols div{display:flex;flex-direction:column;gap:10px}
-.ft-cols h3{font:700 12px/1 var(--mono);letter-spacing:.12em;color:var(--lilac);margin:0 0 6px;text-transform:uppercase}
-.ft-cols a{color:#d9d2ff;text-decoration:none;font-weight:600;width:fit-content}
-.ft-cols a:hover,.ft-cols a:focus-visible{color:#fff;text-decoration:underline;text-underline-offset:4px}
-.ft-mark{font:900 clamp(90px,22vw,320px)/.9 var(--brand);letter-spacing:-.06em;text-align:center;padding-bottom:.12em;margin:clamp(24px,4vw,48px) 0 18px;background:linear-gradient(180deg,rgba(255,255,255,.22),rgba(255,255,255,.02));-webkit-background-clip:text;background-clip:text;color:transparent;user-select:none}
-.ft-bottom{position:relative;z-index:1;display:flex;justify-content:space-between;gap:12px 24px;flex-wrap:wrap;padding-top:18px;border-top:1px solid rgba(255,255,255,.14);font-size:13px;color:#b7addf}
-@media (max-width:820px){.ft-top{grid-template-columns:1fr}.ft-cols{grid-template-columns:repeat(2,minmax(0,1fr))}.ft-card{border-radius:28px}}
-.fcol{display:flex;flex-direction:column;gap:6px}
-.flinks{display:flex;gap:18px;flex-wrap:wrap;align-items:center}
-.flinks a{color:var(--muted);font-weight:700;text-decoration:none}
-@media (max-width:520px){.seg{gap:8px}.seg-logo{padding:0 12px}.seg-logo .word{font-size:22px!important}.seg-r{gap:10px;padding:0 4px 0 12px}.enter{font-size:14px;min-height:44px;display:inline-flex;align-items:center;white-space:nowrap}.top .btn{padding:0 14px;font-size:14px}}
-@media (max-width:360px){.top.gut{padding-left:10px;padding-right:10px}.seg-logo{padding:0 10px}.seg-r{gap:8px;padding:0 4px 0 10px}}
-/* sem JS: nada escondido */
-html:not(.js) .feat,html:not(.js) #cap{display:none}
-html:not(.js) #ph{display:none}
-/* Splash "cortina de bolhas" (~3 s, 1x por sessão): o nome sobe entre bolhas e a cortina sobe como uma bolha,
-   revelando o hero, que só começa a entrar quando ela levanta. Camada por cima: o hero já está renderizado embaixo. */
-.splash{position:fixed;inset:0;z-index:200;display:grid;place-items:center;overflow:hidden;background:linear-gradient(180deg,#7b5bff 0%,var(--primary) 55%,var(--primary-text) 100%);animation:sp-lift .9s cubic-bezier(.65,0,.35,1) 2.1s both}
-.splash.gone,html:not(.js) .splash{display:none}
-html.splashing{overflow:hidden}
-.sp-name{position:relative;z-index:2;font:900 clamp(56px,11vw,128px)/1 var(--brand);letter-spacing:-.04em;color:#fff;display:flex;animation:sp-out .45s ease 2s both}
-.sp-name span{display:inline-block;animation:sp-up .8s cubic-bezier(.22,1,.36,1) .15s both}
-.sp-name span:nth-child(2){animation-delay:.25s}.sp-name span:nth-child(3){animation-delay:.35s}.sp-name span:nth-child(4){animation-delay:.45s}.sp-name span:nth-child(5){animation-delay:.55s}.sp-name span:nth-child(6){animation-delay:.65s}
-.sp-name i{position:absolute;right:-.34em;top:-.12em;width:.2em;height:.2em;border-radius:50%;border:.035em solid var(--lilac);animation:sp-blow .5s var(--spring) 1s both}
-.sp-name i+i{right:-.18em;top:.12em;width:.12em;height:.12em;border-color:var(--pink);animation-delay:1.15s}
-.sp-tag{position:absolute;top:calc(50% + clamp(48px,7vw,84px));left:50%;translate:-50% 0;color:#e9e2ff;font:700 13px/1 var(--mono);letter-spacing:.12em;white-space:nowrap;animation:sp-fade .6s ease .9s both,sp-out .45s ease 2s forwards}
-.sp-b{position:absolute;bottom:-60px;border-radius:50%;border:2px solid rgba(255,255,255,.55);box-shadow:inset -4px -4px 0 rgba(255,143,177,.35);animation:sp-float 2.6s cubic-bezier(.3,.1,.3,1) both}
-.sp-b:nth-of-type(1){left:12%;width:46px;height:46px}.sp-b:nth-of-type(2){left:26%;width:22px;height:22px;animation-delay:.3s}
-.sp-b:nth-of-type(3){left:44%;width:64px;height:64px;animation-delay:.15s}.sp-b:nth-of-type(4){left:63%;width:30px;height:30px;animation-delay:.45s}
-.sp-b:nth-of-type(5){left:78%;width:52px;height:52px;animation-delay:.06s}.sp-b:nth-of-type(6){left:90%;width:18px;height:18px;animation-delay:.36s}
-.sp-skip{position:absolute;right:max(16px,env(safe-area-inset-right,0px));bottom:calc(18px + env(safe-area-inset-bottom,0px));min-height:44px;padding:0 18px;border-radius:999px;border:1.5px solid rgba(255,255,255,.5);background:rgba(255,255,255,.16);color:#fff;font:700 14px/1 var(--display);cursor:pointer}
-.sp-skip:hover{background:rgba(255,255,255,.26)}
-@keyframes sp-up{from{opacity:0;transform:translateY(.5em) scale(.9)}to{opacity:1;transform:none}}
-@keyframes sp-blow{from{transform:scale(0)}to{transform:scale(1)}}
-@keyframes sp-fade{from{opacity:0}to{opacity:1}}
-@keyframes sp-out{to{opacity:0;transform:translateY(-14px)}}
-@keyframes sp-float{from{transform:translateY(0)}to{transform:translateY(-75vh)}}
-@keyframes sp-lift{to{transform:translateY(-105%);border-radius:0 0 50% 50% / 0 0 22% 22%;visibility:hidden}}
-
-/* Ajustes só do celular (auditoria 01/12): nada sobreposto nem cortado */
-@media (max-width:820px){
-  html.js #bw{visibility:hidden}
-  #hero .hint{white-space:nowrap;font-size:11px;letter-spacing:.04em}
-  .top .btn{white-space:nowrap}
-  #dia{min-height:0}
-  .rail{margin-inline:24px}
-  .exnote{right:20px;bottom:calc(12px + env(safe-area-inset-bottom,0px))}
-  .feedwin{min-height:200px}
-  .ft-mark{font-size:20vw}
-}
-@media (max-width:380px){
-  .top .btn{padding:0 14px;font-size:14px}
-  .ctas .btn{padding:0 20px;font-size:16px}
-  .st .n{font-size:11px;letter-spacing:.06em}
-  .ft-cols{grid-template-columns:1fr}
-}
-</style>
+<link rel="stylesheet" href="/css/home.css?v=1">
 </head>
 <body>
 <div class="splash" id="splash">
@@ -353,21 +68,22 @@ html.splashing{overflow:hidden}
   <canvas id="fx" aria-hidden="true"></canvas>
   <div class="film" aria-hidden="true"></div>
   <div class="copy gut" id="copy">
+    <nav class="segsw glass" aria-label="Tipo de negócio"><a href="/" aria-current="page">Salão de beleza</a><a href="/barbearia">Barbearia</a></nav>
     <h1>A Bolha lembra. <em>Você só atende.</em></h1>
-    <p class="sub">O Bubbly manda o lembrete pelo seu WhatsApp, entende a resposta da cliente e organiza sua agenda sozinho.</p>
+    <p class="sub">O Bubbly manda o lembrete pelo seu WhatsApp, entende a resposta do cliente e organiza sua agenda sozinho.</p>
     <div class="ctas"><a class="btn btn-tint" href="https://app.bubbly.app.br/login?criar=1">Testar grátis</a><a class="btn btn-glass glass" href="#reels">Ver a Bolha trabalhando</a></div>
   </div>
   <div id="bw" role="button" tabindex="0" aria-label="Bolha, a mascote. Toque para ela piscar."><div class="float"><div class="spin" id="spin"></div></div></div>
 
-  <div class="feat glass f0"><b><i>LEMBRA</i>No seu WhatsApp</b><p>O lembrete sai do seu número, com o nome da cliente e o horário certo.</p></div>
-  <div class="feat glass f1"><b><i>ENTENDE</i>A resposta dela</b><p>“1”, “pode contar comigo!” ou “vou atrasar”: a Bolha entende.</p></div>
+  <div class="feat glass f0"><b><i>LEMBRA</i>No seu WhatsApp</b><p>O lembrete sai do seu número, com o nome do cliente e o horário certo.</p></div>
+  <div class="feat glass f1"><b><i>ENTENDE</i>A resposta dele</b><p>“1”, “pode contar comigo!” ou “vou atrasar”: a Bolha entende.</p></div>
   <div class="feat glass f2"><b><i>ORGANIZA</i>Sua agenda</b><p>Confirmado, quer remarcar, vai atrasar. Tudo marcado sem você tocar.</p></div>
   <div class="feat glass f3"><b><i>AVISA</i>O que importa</b><p>Quem não respondeu, a vaga que abriu e o dinheiro do mês.</p></div>
 
   <div class="phone" id="ph"><video id="v1" src="/video/nao-dorme.mp4" poster="/video/nao-dorme.jpg" muted loop playsinline preload="metadata"></video></div>
   <div class="glass" id="cap" style="border-radius:26px;padding:22px">
     <span class="mono" style="font-size:12px;letter-spacing:.1em;color:var(--primary-text)">23:47 · A BOLHA NÃO DORME</span>
-    <h2>A cliente respondeu de madrugada. A agenda já sabe.</h2>
+    <h2>O cliente respondeu de madrugada. A agenda já sabe.</h2>
     <button class="soundb" type="button" id="snd">Ouvir com som</button>
   </div>
   <span class="hint" id="hint">ROLE PARA DIVIDIR A BOLHA ↓</span>
@@ -380,9 +96,9 @@ html.splashing{overflow:hidden}
     <div class="clockbig"><span class="lbl">UM DIA NO SEU NEGÓCIO</span><div class="t" id="clk">07:00</div><h2 id="h-dia">Enquanto o dia corre, a Bolha resolve.</h2>
       <div class="kpis" aria-live="off"><div><b id="k1">0</b><span>confirmadas</span></div><div><b id="k2">0</b><span>vagas preenchidas</span></div><div><b id="k3">R$ 0</b><span>recebido</span></div></div></div>
     <div class="feedwin"><div class="feed" id="feed">
-<div class="evc" data-t="07:00"><div class="h"><span class="ei ei-wa" data-i="wa"></span><span>07:00 · LEMBRETES</span><span class="tg">automático</span></div><div class="msg">Oi, Carla! Passando para lembrar do seu horário amanhã às 14:00. 1 - Confirmo · 2 - Cancelar · 3 - Reagendar</div><div class="res">Lembretes de amanhã enviados <span class="pill p-wa">pelo seu WhatsApp</span></div></div>
+<div class="evc" data-t="07:00"><div class="h"><span class="ei ei-wa" data-i="wa"></span><span>07:00 · LEMBRETES</span><span class="tg">automático</span></div><div class="msg">Oi, Carla! Passando para lembrar do seu horário amanhã às 14:00. Pode confirmar?</div><div class="res">Lembretes de amanhã enviados <span class="pill p-wa">pelo seu WhatsApp</span></div></div>
 <div class="evc" data-t="07:30"><div class="h"><span class="ei ei-bell" data-i="bell"></span><span>07:30 · BOM DIA</span><span class="tg">no seu celular</span></div><div class="msg">Bom dia! Hoje são 6 clientes, a primeira às 09:00. Sol e 27°.</div><div class="res">Aviso da manhã <span class="pill p-lil">clima + agenda</span></div></div>
-<div class="evc" data-t="08:05"><div class="h"><span class="ei ei-spark" data-i="spark"></span><span>08:05 · CARLA</span><span class="tg">respondeu</span></div><div class="msg out">1</div><div class="res">IA entendeu: confirmou <span class="pill p-ok">confirmado</span></div></div>
+<div class="evc" data-t="08:05"><div class="h"><span class="ei ei-spark" data-i="spark"></span><span>08:05 · CARLA</span><span class="tg">respondeu</span></div><div class="msg out">confirmado, até amanhã!</div><div class="res">IA entendeu: confirmou <span class="pill p-ok">confirmado</span></div></div>
 <div class="evc" data-t="09:40"><div class="h"><span class="ei ei-spark" data-i="spark"></span><span>09:40 · JU</span><span class="tg">respondeu</span></div><div class="msg out">vou chegar uns 10 min depois</div><div class="res">IA entendeu: vai atrasar <span class="pill p-wait">você foi avisada</span></div></div>
 <div class="evc" data-t="11:15"><div class="h"><span class="ei ei-wallet" data-i="wallet"></span><span>11:15 · JU · CONCLUÍDO</span><span class="tg">financeiro</span></div><div class="msg">Esmaltação em gel · R$ 120,00</div><div class="res">Recebido no caixa do dia <span class="pill p-ok">+ R$ 120</span></div></div>
 <div class="evc" data-t="11:16"><div class="h"><span class="ei ei-users" data-i="users"></span><span>11:16 · RETORNO</span><span class="tg">sugestão</span></div><div class="msg">Marcar o retorno da Ju? Em 21 dias tem vaga às 10:00 e 15:00.</div><div class="res">Retorno lembrado <span class="pill p-lil">1 toque</span></div></div>
@@ -391,7 +107,7 @@ html.splashing{overflow:hidden}
 <div class="evc" data-t="13:58"><div class="h"><span class="ei ei-chat" data-i="chat"></span><span>13:58 · RÊ</span><span class="tg">respondeu</span></div><div class="msg out">eu quero!!</div><div class="res">Vaga das 15:00 preenchida <span class="pill p-ok">agendado</span></div></div>
 <div class="evc" data-t="16:00"><div class="h"><span class="ei ei-cal" data-i="cal"></span><span>16:00 · GOOGLE AGENDA</span><span class="tg">sincronizado</span></div><div class="msg">Dentista · 17:00 às 18:00</div><div class="res">Bloqueado na sua agenda <span class="pill p-lil">ocupado</span></div></div>
 <div class="evc" data-t="19:00"><div class="h"><span class="ei ei-bell" data-i="bell"></span><span>19:00 · RESUMO</span><span class="tg">no seu celular</span></div><div class="msg">Hoje: 8 atendidas, R$ 820 recebidos. Amanhã: 6 clientes, a primeira às 09:00.</div><div class="res">Fim do expediente <span class="pill p-lil">2 para chamar</span></div></div>
-<div class="evc" data-t="23:47"><div class="h"><span class="ei ei-spark" data-i="spark"></span><span>23:47 · ANA</span><span class="tg">respondeu</span></div><div class="msg out">1</div><div class="res">Confirmada enquanto você dorme <span class="pill p-ok">resposta sai às 6h</span></div></div>
+<div class="evc" data-t="23:47"><div class="h"><span class="ei ei-spark" data-i="spark"></span><span>23:47 · ANA</span><span class="tg">respondeu</span></div><div class="msg out">tô lá sim 👍</div><div class="res">Confirmada enquanto você dorme <span class="pill p-ok">resposta sai às 6h</span></div></div>
     </div></div>
     <p class="exnote">Exemplos ilustrativos de um dia de trabalho.</p>
     <div class="rail" aria-hidden="true"><div class="ln"></div><div class="fill" id="rfill"></div>
@@ -403,14 +119,10 @@ html.splashing{overflow:hidden}
 
 <section class="steps gut" id="passos" aria-labelledby="h-passos">
   <h2 id="h-passos">Três passos e a Bolha assume.</h2>
-  <article class="st s-wa"><div><div class="hd"><span class="ic" data-i="chat"></span><span class="n">PASSO 1 · WHATSAPP</span></div><h3>Conecte seu WhatsApp</h3><p>Leva poucos minutos, com um código no celular. As mensagens saem do seu número, do jeito que suas clientes já conhecem.</p>
-    <div class="tagline"><span class="chip"><i data-i="phone"></i>Seu número</span><span class="chip"><i data-i="check"></i>A cliente não instala nada</span><span class="chip"><i data-i="clock"></i>Silêncio das 21h às 6h</span></div></div>
-    <div class="wa"><div class="bar"><i>SM</i><div><b>Studio Maria Nails</b><small>online</small></div></div><div class="body"><div class="b">Oi, Carla! Passando para lembrar do seu horário amanhã às 14:00.
-
-1 - Confirmo
-2 - Cancelar
-3 - Reagendar</div></div></div></article>
-  <article class="st s-ia"><div><div class="hd"><span class="ic" data-i="spark"></span><span class="n">PASSO 2 · INTELIGÊNCIA ARTIFICIAL</span></div><h3>A cliente responde, a IA entende</h3><p>Com número ou do jeito dela. A IA do Bubbly lê a resposta e, quando não tem certeza, passa a conversa para você.</p>
+  <article class="st s-wa"><div><div class="hd"><span class="ic" data-i="chat"></span><span class="n">PASSO 1 · WHATSAPP</span></div><h3>Conecte seu WhatsApp</h3><p>Leva poucos minutos, com um código no celular. As mensagens saem do seu número, do jeito que seus clientes já conhecem.</p>
+    <div class="tagline"><span class="chip"><i data-i="phone"></i>Seu número</span><span class="chip"><i data-i="check"></i>O cliente não instala nada</span><span class="chip"><i data-i="clock"></i>Silêncio das 21h às 6h</span></div></div>
+    <div class="wa"><div class="bar"><i>SM</i><div><b>Studio Maria Nails</b><small>online</small></div></div><div class="body"><div class="b">Oi, Carla! Passando para lembrar do seu horário amanhã às 14:00. Pode confirmar?</div></div></div></article>
+  <article class="st s-ia"><div><div class="hd"><span class="ic" data-i="spark"></span><span class="n">PASSO 2 · INTELIGÊNCIA ARTIFICIAL</span></div><h3>O cliente responde, a IA entende</h3><p>Do jeito dele. A IA do Bubbly lê a resposta e, quando não tem certeza, passa a conversa para você.</p>
     <div class="tagline"><span class="chip"><i data-i="check"></i>Confirmar</span><span class="chip"><i data-i="clock"></i>Vai atrasar</span><span class="chip"><i data-i="cal"></i>Quer remarcar</span></div></div>
     <div class="wa" style="box-shadow:0 20px 40px rgba(109,74,255,.18)"><div class="body"><div class="b o">pode contar comigo! 💜</div><span class="aichip"><span data-i="spark" style="width:16px;height:16px;display:inline-flex"></span>IA entendeu: <b>confirmou · 98%</b></span><div class="b">Oba, Carla! Seu horário amanhã às 14:00 está confirmado 💜</div></div></div></article>
   <article class="st s-ok"><div><div class="hd"><span class="ic" data-i="bell"></span><span class="n">PASSO 3 · VOCÊ</span></div><h3>Você só atende</h3><p>A agenda muda sozinha e você recebe um aviso no celular. Quem não respondeu fica na lista para você chamar com um toque.</p>
@@ -429,8 +141,8 @@ html.splashing{overflow:hidden}
     <div class="syncs"><span data-i2="cal">Conecta com o Google Agenda</span><span>Aparece no Calendário do iPhone</span></div></article>
   <article class="tile k-ia"><div style="display:flex;gap:12px;align-items:center"><span class="ico" style="background:linear-gradient(135deg,var(--primary),var(--pink));color:#fff" data-i="spark"></span><h3>Bubbly IA</h3></div>
     <ul class="ia-list">
-      <li><span data-i="chat"></span><span><b>Entende a cliente</b> mesmo quando ela não responde com número.</span></li>
-      <li><span data-i="sun"></span><span><b>Aviso da manhã</b> com a primeira cliente do dia e a previsão do tempo.</span></li>
+      <li><span data-i="chat"></span><span><b>Entende o cliente</b> do jeito que ele escrever.</span></li>
+      <li><span data-i="sun"></span><span><b>Aviso da manhã</b> com o primeiro cliente do dia e a previsão do tempo.</span></li>
       <li><span data-i="cal"></span><span><b>Resumo da semana</b> todo domingo, com o que vem pela frente.</span></li>
       <li><span data-i="users"></span><span><b>Lembra do retorno</b> e mostra quem está na hora de voltar.</span></li>
     </ul>
@@ -446,7 +158,7 @@ html.splashing{overflow:hidden}
   <article class="tile k-vag"><div style="display:flex;gap:12px;align-items:center"><span class="ico" style="background:#dcf8e6;color:#0f6b4f" data-i="cal"></span><h3>Vagas que se enchem</h3></div>
     <div class="slots"><span class="sl">09:00</span><span class="sl on">10:30</span><span class="sl">13:00</span><span class="sl on">15:00</span><span class="sl">16:30</span></div>
     <div class="wa" style="width:100%;box-shadow:none"><div class="body"><div class="b">Abriu horário hoje às 15:00! Quer encaixar? 💜</div></div></div>
-    <p>Os horários livres viram um texto pronto para o status ou para as clientes.</p></article>
+    <p>Os horários livres viram um texto pronto para o status ou para os clientes.</p></article>
 </section>
 <div class="extras gut" id="extras"><span data-i0="pause">Pausas e bloqueios</span><span data-i0="tag">Vários serviços e desconto</span><span data-i0="bell">Avisos no celular</span><span data-i0="phone">Instala na tela do celular</span><span data-i0="monitor">Funciona no computador e no tablet</span><span data-i0="shield">Seus dados protegidos (LGPD)</span><span data-i0="help">Ajuda dentro do app</span></div>
 
@@ -471,7 +183,7 @@ html.splashing{overflow:hidden}
       <ul>
         <li>Agenda com vários serviços, pausas e bloqueios</li>
         <li>Lembretes automáticos pelo seu WhatsApp</li>
-        <li>IA que entende a resposta da cliente</li>
+        <li>IA que entende a resposta do cliente</li>
         <li>Clientes, histórico e aviso de retorno</li>
         <li>Financeiro: recebidos, despesas e resumo do dia</li>
         <li>Google Agenda e Calendário do iPhone</li>
@@ -492,13 +204,13 @@ html.splashing{overflow:hidden}
   <h2 id="h-faq">Perguntas frequentes</h2>
   <div class="qs">
     <details><summary>Preciso baixar algum aplicativo?</summary><p>Não. O Bubbly abre no navegador do celular, do tablet ou do computador. No iPhone e no Android dá para adicionar à tela de início e usar como um app, com notificações.</p></details>
-    <details><summary>As mensagens saem do meu número?</summary><p>Sim. Você conecta o WhatsApp do seu estabelecimento com um código, do mesmo jeito que conecta o WhatsApp Web. Suas clientes recebem do número que já conhecem.</p></details>
-    <details><summary>O que a inteligência artificial faz?</summary><p>Ela lê a resposta da cliente ao lembrete, mesmo quando ela não responde com número, e marca na agenda: confirmou, vai atrasar ou quer remarcar. Cancelar e remarcar sempre passam por você. Quando a IA não tem certeza, a conversa fica para você responder.</p></details>
-    <details><summary>Minhas clientes precisam instalar alguma coisa?</summary><p>Não. Elas só recebem e respondem no WhatsApp, como sempre.</p></details>
+    <details><summary>As mensagens saem do meu número?</summary><p>Sim. Você conecta o WhatsApp do seu estabelecimento com um código, do mesmo jeito que conecta o WhatsApp Web. Seus clientes recebem do número que já conhecem.</p></details>
+    <details><summary>O que a inteligência artificial faz?</summary><p>Ela lê a resposta do cliente ao lembrete, do jeito que ele escrever, e marca na agenda: confirmou, vai atrasar ou quer remarcar. Cancelar e remarcar sempre passam por você. Quando a IA não tem certeza, a conversa fica para você responder.</p></details>
+    <details><summary>Meus clientes precisam instalar alguma coisa?</summary><p>Não. Eles só recebem e respondem no WhatsApp, como sempre.</p></details>
     <details><summary>Posso mudar o texto dos lembretes?</summary><p>Pode. Você edita a mensagem de agendamento, o 1º e o 2º aviso, e escolhe com quantas horas de antecedência cada um sai. Das 21h às 6h nada é enviado.</p></details>
     <details><summary>Funciona com o Google Agenda e o Calendário do iPhone?</summary><p>Sim. Seus agendamentos aparecem no Google Agenda e no Calendário do iPhone, e compromissos de lá bloqueiam o horário no bubbly.</p></details>
-    <details><summary>E se a cliente não quiser receber mensagens?</summary><p>Basta ela responder SAIR. O Bubbly para de mandar lembretes para ela, e ela volta quando responder VOLTAR.</p></details>
-    <details><summary>Meus dados e os das minhas clientes ficam seguros?</summary><p>Ficam. Cada estabelecimento só vê os próprios dados, as conexões com o Google são protegidas e você pode baixar ou excluir sua conta quando quiser, como manda a LGPD.</p></details>
+    <details><summary>E se o cliente não quiser receber mensagens?</summary><p>Basta responder SAIR. O Bubbly para de mandar lembretes, e volta quando ele responder VOLTAR.</p></details>
+    <details><summary>Meus dados e os dos meus clientes ficam seguros?</summary><p>Ficam. Cada estabelecimento só vê os próprios dados, as conexões com o Google são protegidas e você pode baixar ou excluir sua conta quando quiser, como manda a LGPD.</p></details>
     <details><summary>Quanto custa?</summary><p>O plano Essencial custa R$ 39,90 por mês, com tudo incluso. Antes, você testa 14 dias grátis, sem cartão. O plano Pro está chegando.</p></details>
   </div>
 </section>
@@ -508,7 +220,7 @@ html.splashing{overflow:hidden}
     <div class="glass about-card">
       <span class="eyebrow">SOBRE O BUBBLY</span>
       <h2 id="h-sobre">O que é o Bubbly</h2>
-      <p>O <strong>Bubbly</strong> é um aplicativo de gestão para salões, estúdios e profissionais de beleza que atendem com hora marcada. Num lugar só, a profissional organiza a agenda, as clientes, os serviços, os pacotes e o financeiro do estabelecimento. O Bubbly envia a confirmação e os lembretes de cada horário pelo WhatsApp do próprio estabelecimento e avisa quando a cliente confirma, pede para remarcar ou cancela.</p>
+      <p>O <strong>Bubbly</strong> é um aplicativo de gestão para salões, barbearias, estúdios e profissionais autônomos que atendem com hora marcada. Num lugar só, o responsável organiza a agenda, os clientes, os serviços, os pacotes e o financeiro do estabelecimento. O Bubbly envia a confirmação e os lembretes de cada horário pelo WhatsApp do próprio estabelecimento e avisa quando o cliente confirma, pede para remarcar ou cancela.</p>
       <p>É feito pela WEB CODE DESENVOLVIMENTO SOFTWARE LTDA, no Brasil, e funciona no navegador do celular, do tablet e do computador.</p>
     </div>
     <div class="glass about-card">
@@ -535,11 +247,11 @@ html.splashing{overflow:hidden}
     <div class="ft-top">
       <div class="ft-brand">
         <a href="#hero" class="word" style="font-size:40px">bubbly</a>
-        <p>A Bolha lembra. A cliente confirma. Você só atende.</p>
+        <p>A Bolha lembra. O cliente confirma. Você só atende.</p>
         <a class="ft-wa" href="https://wa.me/5512997041551?text=Oi%21%20Quero%20testar%20o%20bubbly%20no%20meu%20neg%C3%B3cio." target="_blank" rel="noopener"><svg viewBox="0 0 24 24" width="20" height="20" aria-hidden="true"><path fill="currentColor" d="M12 2a10 10 0 0 0-8.6 15.1L2 22l5-1.3A10 10 0 1 0 12 2Zm0 18.2a8.2 8.2 0 0 1-4.2-1.2l-.3-.2-3 .8.8-2.9-.2-.3A8.2 8.2 0 1 1 12 20.2Zm4.5-6.1c-.2-.1-1.5-.7-1.7-.8s-.4-.1-.6.1-.7.8-.8 1-.3.2-.5.1a6.7 6.7 0 0 1-3.3-2.9c-.3-.4.3-.4.7-1.3.1-.2 0-.3 0-.4l-.8-1.8c-.2-.5-.4-.4-.6-.4h-.5a1 1 0 0 0-.7.3 3 3 0 0 0-.9 2.2 5.2 5.2 0 0 0 1.1 2.7 11.8 11.8 0 0 0 4.5 4c1.7.7 2.3.8 3.2.6a2.7 2.7 0 0 0 1.8-1.2 2.2 2.2 0 0 0 .1-1.3c0-.1-.2-.2-.4-.3Z"/></svg>Falar no WhatsApp</a>
       </div>
       <nav class="ft-cols" aria-label="Links do rodapé">
-        <div><h3>Produto</h3><a href="#dia">Um dia</a><a href="#passos">Como funciona</a><a href="#recursos">Recursos</a><a href="#planos">Planos</a><a href="#duvidas">Dúvidas</a></div>
+        <div><h3>Produto</h3><a href="#dia">Um dia</a><a href="#passos">Como funciona</a><a href="#recursos">Recursos</a><a href="#planos">Planos</a><a href="#duvidas">Dúvidas</a><a href="/barbearia">Para barbearia</a></div>
         <div><h3>Conta</h3><a href="https://app.bubbly.app.br/login">Entrar</a><a href="https://app.bubbly.app.br/login?criar=1">Testar grátis</a></div>
         <div><h3>Legal</h3><a href="/privacidade">Política de Privacidade</a><a href="/termos">Termos de uso</a><a href="/privacidade#google">Dados do Google</a></div>
       </nav>

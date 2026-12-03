@@ -50,7 +50,7 @@ export default async function PerfilPage() {
             segments: (t?.segments ?? []) as Segment[],
           }}
         />
-        {/* Endereço do estabelecimento: convite da cliente, Google e mensagens ({endereco}/{mapa}). Ajustes só tem atalho. */}
+        {/* Endereço do estabelecimento: convite do cliente, Google e mensagens ({endereco}/{mapa}). Ajustes só tem atalho. */}
         <section id="endereco" aria-label="Endereço do estabelecimento" className="scroll-mt-6">
           <AddressCard
             initial={{

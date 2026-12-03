@@ -86,7 +86,7 @@ test("Painel de tela larga: números, próxima cliente, mini mês, pendências e
   await page.goto("/agenda");
   await expect(page.getByRole("region", { name: "Ganhos da semana" })).toBeVisible();
   await expect(page.getByRole("region", { name: "Confirmações de hoje" })).toBeVisible();
-  await expect(page.getByRole("region", { name: /Próxima cliente|Atendendo agora/ })).toBeVisible();
+  await expect(page.getByRole("region", { name: /Próximo cliente|Atendendo agora/ })).toBeVisible();
   await expect(page.getByRole("region", { name: "Pendências" })).toContainText("Tudo em dia");
 
   // Mini mês: o próximo mês troca o título e o clique num dia abre a agenda dele, sem recarregar
@@ -97,7 +97,7 @@ test("Painel de tela larga: números, próxima cliente, mini mês, pendências e
   await expect(titulo).not.toHaveText(antes!);
   await mes.getByRole("button", { name: /^15\b/ }).click();
   await expect(page).toHaveURL(/\/agenda\?d=\d{4}-\d{2}-15$/);
-  await expect(page.getByRole("region", { name: "Primeira cliente do dia" })).toBeVisible();
+  await expect(page.getByRole("region", { name: "Primeiro cliente do dia" })).toBeVisible();
 
   // Semana: troca a agenda pela visão da semana e lembra a escolha
   await page.getByRole("tab", { name: "Semana" }).click();
@@ -111,13 +111,13 @@ test("Clientes no desktop: a ficha abre ao lado da lista e os filtros trocam a l
   const vp = page.viewportSize()!;
   test.skip(vp.width < 1024, "ficha ao lado só a partir de 1024 px");
   await page.goto("/clientes");
-  await page.getByRole("button", { name: "Nova cliente" }).click();
+  await page.getByRole("button", { name: "Novo cliente" }).click();
   await page.getByLabel("Nome").fill("Bia Souza");
   await page.getByLabel("WhatsApp").fill("11987651111");
   await page.getByRole("button", { name: "Salvar" }).click();
-  await expect(page.getByText("Cliente cadastrada")).toBeVisible();
+  await expect(page.getByText("Cliente cadastrado")).toBeVisible();
 
-  await expect(page.getByRole("region", { name: "Resumo das clientes" })).toBeVisible();
+  await expect(page.getByRole("region", { name: "Resumo dos clientes" })).toBeVisible();
   await page
     .getByRole("button", { name: /Bia Souza/ })
     .first()
@@ -128,11 +128,11 @@ test("Clientes no desktop: a ficha abre ao lado da lista e os filtros trocam a l
   // Não abriu folha por cima: a ficha está na própria tela
   await expect(page.getByRole("dialog")).toHaveCount(0);
 
-  await page.getByRole("navigation", { name: "Filtrar clientes" }).getByRole("link", { name: "Novas" }).click();
+  await page.getByRole("navigation", { name: "Filtrar clientes" }).getByRole("link", { name: "Novos" }).click();
   await expect(page).toHaveURL(/\?f=novas$/);
   await expect(page.getByRole("button", { name: /^Bia Souza/ })).toBeVisible();
-  await page.getByRole("navigation", { name: "Filtrar clientes" }).getByRole("link", { name: "Sumidas" }).click();
-  await expect(page.getByText('Nenhuma cliente em "Sumidas"')).toBeVisible();
+  await page.getByRole("navigation", { name: "Filtrar clientes" }).getByRole("link", { name: "Sumidos" }).click();
+  await expect(page.getByText('Nenhum cliente em "Sumidos"')).toBeVisible();
 });
 
 test("Financeiro de tela larga: 6 meses, quem mais trouxe e faltas", async ({ page }) => {
@@ -181,7 +181,7 @@ test("Ajustes no desktop: a lista sozinha; cada seção abre sozinha com seta de
   // Conexões abrem em acordeão também no desktop
   await page.locator("#ajuste-whatsapp").click();
   await expect(page.locator("#ajuste-whatsapp")).toHaveAttribute("aria-expanded", "true");
-  await page.getByRole("link", { name: /Mensagens para a cliente/ }).click();
+  await page.getByRole("link", { name: /Mensagens para o cliente/ }).click();
   await expect(page).toHaveURL(/\/ajustes\/mensagens$/);
   // A lista não fica ao lado: só a seção aberta
   await expect(page.getByRole("link", { name: /Expediente/ })).toHaveCount(0);
@@ -201,9 +201,9 @@ test("Planos no menu lateral: números lado a lado e as três abas", async ({ pa
   await page.getByRole("dialog").getByRole("textbox", { name: /Preço/ }).fill("45,00");
   await page.getByRole("dialog").getByRole("button", { name: "Criar serviço" }).click();
   await expect(page.getByText("Serviço criado")).toBeVisible();
-  await expect(page.getByRole("region", { name: "Cadastre uma cliente" })).toBeVisible();
+  await expect(page.getByRole("region", { name: "Cadastre um cliente" })).toBeVisible();
   await expect(page.getByRole("region", { name: "Resumo dos planos" })).toContainText("clientes com pacote");
-  await expect(page.getByText("Nenhuma cliente com pacote em uso")).toBeVisible();
+  await expect(page.getByText("Nenhum cliente com pacote em uso")).toBeVisible();
   await page.getByRole("tab", { name: "Promoções" }).click();
   await expect(page).toHaveURL(/aba=promocoes/);
   await expect(page.getByRole("region", { name: "Promoções de desconto" })).toBeVisible();
@@ -213,7 +213,7 @@ test("Planos no menu lateral: números lado a lado e as três abas", async ({ pa
 test("Mensagens: ao abrir uma mensagem a lista sai e ficam o editor e o celular ao vivo", async ({ page }) => {
   await page.goto("/ajustes/mensagens");
   // Início: lista + celular com a conversa inteira, sem editor nem folha
-  const phone = page.getByRole("complementary", { name: "Como a cliente vê" });
+  const phone = page.getByRole("complementary", { name: "Como o cliente vê" });
   await expect(phone).toBeVisible();
   await expect(page.getByRole("region", { name: "Lembretes" })).toBeVisible();
   await expect(page.getByRole("dialog")).toHaveCount(0);
@@ -226,7 +226,7 @@ test("Mensagens: ao abrir uma mensagem a lista sai e ficam o editor e o celular 
   // O balão marcado no celular muda enquanto digita
   await expect(phone.getByText(/Oi, Maria! Amanhã tem Alongamento às 14:30 💅/)).toBeVisible();
   // Respostas no mesmo editor: a aba escolhe o que ela responde e o celular mostra a resposta em edição
-  const respostas = aviso.getByRole("region", { name: "Respostas da cliente" });
+  const respostas = aviso.getByRole("region", { name: "Respostas do cliente" });
   await respostas.getByRole("radio", { name: "Reagendar" }).click();
   await respostas.getByRole("textbox", { name: "Texto da resposta Reagendar" }).fill("Claro! Qual dia fica bom?");
   await expect(phone.getByText("Claro! Qual dia fica bom?")).toBeVisible();

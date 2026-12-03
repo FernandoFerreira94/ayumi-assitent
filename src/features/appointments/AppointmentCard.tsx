@@ -63,7 +63,7 @@ type Props = {
 function walletNote(w: Outcome | null): string {
   if (!w) return "";
   const parts = [
-    w.toCredit > 0 ? `${formatBRL(w.toCredit)} virou crédito da cliente` : "",
+    w.toCredit > 0 ? `${formatBRL(w.toCredit)} virou crédito do cliente` : "",
     w.retained > 0 ? `sinal de ${formatBRL(w.retained)} ficou para o estabelecimento` : "",
     w.sessionBack ? "a sessão voltou para o pacote" : "",
   ].filter(Boolean);
@@ -124,7 +124,7 @@ export function AppointmentCard({ id, time, date, start: startHHMM, minutes, cli
           cancelReturnPrompt(id);
           change(undoTo);
         };
-        const told = res.data.told ? ". A cliente recebe o aviso no WhatsApp" : "";
+        const told = res.data.told ? ". O cliente recebe o aviso no WhatsApp" : "";
         const toastId = notify.undoable(UNDO_TEXT[next] + walletNote(res.data.wallet) + told, undo, undefined, next === "done" ? "success" : "warning");
         // Concluiu: pergunta se já marca o retorno (só abre se o serviço tem retorno)
         if (next === "done") openReturnPrompt({ appointmentId: id, undo, toastId });
@@ -303,7 +303,7 @@ export function AppointmentCard({ id, time, date, start: startHHMM, minutes, cli
             <NotifyAsk
               danger
               title={`Cancelar o horário de ${clientName} às ${time}?`}
-              text="Quer avisar a cliente no WhatsApp?"
+              text="Quer avisar o cliente no WhatsApp?"
               yesLabel="Cancelar e avisar"
               noLabel="Cancelar sem avisar"
               busy={pending}

@@ -104,7 +104,7 @@ export function AddressCard({ initial, compact = false }: { initial: StudioAddre
     </div>
   ) : (
     <p className="rounded-2xl bg-wait-bg px-4 py-3 text-sm font-semibold text-wait">
-      Nenhum endereço cadastrado ainda. Sem ele, a cliente não vê onde fica o estabelecimento no convite.
+      Nenhum endereço cadastrado ainda. Sem ele, o cliente não vê onde fica o estabelecimento no convite.
     </p>
   );
 
@@ -118,8 +118,8 @@ export function AddressCard({ initial, compact = false }: { initial: StudioAddre
             Endereço do estabelecimento
           </TileTitle>
           <p className="text-sm font-semibold text-muted">
-            Vai no horário que a cliente salva na agenda dela (iPhone e Google) e pode entrar nas mensagens do WhatsApp
-            com {"{endereco}"} e {"{mapa}"}.
+            Vai no horário que o cliente salva na própria agenda (iPhone e Google) e pode entrar nas mensagens do
+            WhatsApp com {"{endereco}"} e {"{mapa}"}.
           </p>
         </div>
       )}

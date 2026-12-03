@@ -33,6 +33,7 @@ import { recordUnclear } from "./unclear";
 import { errCode } from "@/lib/log";
 import { todayStr } from "@/lib/dates";
 import { formatDatePref, parseDatePref, type DatePref } from "./date-pref";
+import { handleDepositProof, pendingDepositFor, type ProofDeps } from "@/features/deposit-proofs/core";
 
 const GUESS_LABEL: Record<Intent, string> = {
   confirm: "confirmar",
@@ -72,6 +73,8 @@ export type InboundDeps = {
   classify?: (text: string, rules: string | null) => Promise<AiVerdict | null>;
   /** Modelo que lê o dia/horário pedido ao remarcar quando a regra não achou (opcional) */
   extractDate?: (text: string, today: string) => Promise<DatePref | null>;
+  /** Comprovante do sinal: baixa a foto/PDF e lê com a IA (opcional; sem ele a foto segue como conversa) */
+  proofs?: Pick<ProofDeps, "fetchMedia" | "read">;
   now?: Date;
 };
 
@@ -273,6 +276,12 @@ export async function handleInbound(msg: InboundText, deps: InboundDeps): Promis
       return { kind: "optout", client: cli, ack: changed.length ? (stop ? OPT_OUT_TEXT : OPT_IN_TEXT) : null } as const;
     }
 
+    // Foto/PDF de cliente com sinal pedido em aberto: é o comprovante (não passa pelas regras de resposta ao lembrete)
+    if (msg.attachment && deps.proofs) {
+      const appointmentId = await pendingDepositFor(tx, cli.id, now);
+      if (appointmentId) return { kind: "proof", client: cli, messageId, appointmentId } as const;
+    }
+
     // Alvo da mensagem. Com citação, vale a mensagem citada: só um lembrete (ou pergunta do sistema) liga a resposta
     // a um agendamento; citar a confirmação ou uma conversa é falar com a dona. Sem citação: o lembrete que ainda
     // espera resposta, se for um só; se não há, a resposta dada há pouco (a cliente pode ter errado o número e corrigir)
@@ -468,6 +477,21 @@ export async function handleInbound(msg: InboundText, deps: InboundDeps): Promis
 
   if (step.kind === "skip") return { handled: false, reason: step.reason };
   if (step.kind === "done") return { handled: true, intent: null, appointmentId: null };
+  if (step.kind === "proof") {
+    // Fora da transação: baixar a imagem e a IA vão para a rede
+    await handleDepositProof(
+      {
+        tenantId,
+        instance: msg.instance,
+        client: step.client,
+        appointmentId: step.appointmentId,
+        messageId: step.messageId,
+        externalId: msg.externalId,
+      },
+      { ...deps.proofs!, port: deps.portFor(msg.instance), push: deps.push, now },
+    );
+    return { handled: true, intent: null, appointmentId: step.appointmentId };
+  }
   if (step.kind === "optout") {
     // Responde uma vez (só quando mudou), mesmo à noite: é a resposta a um pedido dela e, sem ela, a cliente
     // não sabe se o SAIR valeu. A escolha já está gravada

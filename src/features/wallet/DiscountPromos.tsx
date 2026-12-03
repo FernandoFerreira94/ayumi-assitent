@@ -113,7 +113,7 @@ export function DiscountPromos({
         ) : null}
       </div>
       <p className="text-sm font-semibold text-muted">
-        Desconto que entra sozinho ao agendar. Ex.: as 30 primeiras clientes ganham 20%.
+        Desconto que entra sozinho ao agendar. Ex.: os 30 primeiros clientes ganham 20%.
       </p>
       {live.length === 0 ? (
         <div className="grid gap-1 rounded-2xl bg-soft px-4 py-4 text-center">
@@ -228,7 +228,7 @@ function NewPromotionSheet({ services, salon, edit }: { services: Svc[]; salon: 
 
   const sentence =
     valid && picked.length
-      ? `${max ? `As ${max} primeiras clientes que agendarem ganham` : "Toda cliente que agendar ganha"} ${promotionOffer(
+      ? `${max ? `Os ${max} primeiros clientes que agendarem ganham` : "Todo cliente que agendar ganha"} ${promotionOffer(
           discount,
           picked.map((s) => s.name),
         )}. ${[
@@ -445,15 +445,15 @@ function NewPromotionSheet({ services, salon, edit }: { services: Svc[]; salon: 
                           onClick={() => setLimited(false)}
                           className={chip}
                         >
-                          Todas
+                          Todos
                         </button>
                       </div>
                       {limited ? (
                         <label className="grid gap-1.5">
-                          <span className="text-sm font-bold">Quantas clientes?</span>
+                          <span className="text-sm font-bold">Quantos clientes?</span>
                           <input
                             inputMode="numeric"
-                            aria-label="Quantas clientes ganham"
+                            aria-label="Quantos clientes ganham"
                             value={cap}
                             onChange={(e) => setCap(e.target.value.replace(/\D/g, "").slice(0, 5))}
                             aria-invalid={bad === "maxClients"}

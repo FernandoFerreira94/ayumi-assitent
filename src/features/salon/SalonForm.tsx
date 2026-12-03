@@ -92,7 +92,7 @@ export function SalonForm({
             <span id="phone-hint" className="text-xs font-semibold text-muted">
               {initial.phoneFromWhatsapp && phone === initial.businessPhone
                 ? "Puxamos do seu WhatsApp conectado. Pode trocar se o comercial for outro."
-                : "O número que suas clientes usam para falar com o estabelecimento."}
+                : "O número que seus clientes usam para falar com o estabelecimento."}
             </span>
           )}
         </label>

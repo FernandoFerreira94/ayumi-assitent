@@ -2,6 +2,8 @@ import { Suspense } from "react";
 import { redirect } from "next/navigation";
 import { sql } from "drizzle-orm";
 import { MascotSync } from "@/components/brand/MascotSync";
+import { SegmentSync } from "@/components/brand/SegmentSync";
+import { segmentOf } from "@/lib/segment-device";
 import { DEFAULT_MASCOT, isMascotKind } from "@/components/brand/mascots";
 import { getDb } from "@/db/client";
 import { OfflineBanner } from "@/components/feedback/OfflineBanner";
@@ -14,17 +16,20 @@ import { QuickBook } from "@/features/appointments/QuickBook";
 import { ReturnPrompt } from "@/features/returns/ReturnPrompt";
 import { ConversationHost } from "@/features/messaging/ConversationHost";
 import { NoticeHost } from "@/features/owner-notices/NoticeHost";
+import { ProofHost } from "@/features/deposit-proofs/ProofHost";
 import { TourGate } from "@/features/tour/TourGate";
 import { LoadingRegion, Skeleton } from "@/components/ui/Skeleton";
 import { requireSession } from "@/lib/session";
 
 // Valida a sessão no servidor sem bloquear o shell (dock e faixa offline ficam estáticos).
-// Aproveita para alinhar o mascote/cores do aparelho com o escolhido em Meu perfil.
+// Aproveita para alinhar o mascote/cores do aparelho com o escolhido em Meu perfil, e lembrar se o salão é barbearia.
 // Quem ainda não fez a entrada (dados do salão, horários, avisos, agenda, localização) ou está com o perfil incompleto vai para ela.
 async function AuthGate({ children }: { children: React.ReactNode }) {
   const session = await requireSession();
   const [rows, pending] = await Promise.all([
-    getDb().execute<{ mascot: string }>(sql`select mascot from memberships where user_id = ${session.user.id} limit 1`),
+    getDb().execute<{ mascot: string; segments: string[] | null }>(
+      sql`select m.mascot, t.segments from memberships m join tenants t on t.id = m.tenant_id where m.user_id = ${session.user.id} limit 1`,
+    ),
     entryPending(session.user.id),
   ]);
   if (pending) redirect("/primeiro-acesso");
@@ -32,6 +37,7 @@ async function AuthGate({ children }: { children: React.ReactNode }) {
   return (
     <>
       <MascotSync value={isMascotKind(mascot) ? mascot : DEFAULT_MASCOT} />
+      {rows[0] ? <SegmentSync value={segmentOf(rows[0].segments)} /> : null}
       {children}
     </>
   );
@@ -76,6 +82,8 @@ export default function AppLayout({ children }: LayoutProps<"/">) {
       <Suspense fallback={null}>
         <NoticeHost />
       </Suspense>
+      {/* Comprovante do sinal que a IA não confirmou sozinha: alerta ao abrir o app até a profissional decidir */}
+      <ProofHost />
     </>
   );
 }

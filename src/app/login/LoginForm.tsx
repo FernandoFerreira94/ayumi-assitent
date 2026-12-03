@@ -101,12 +101,19 @@ const STARS = [
 /** Desktop: o que o sistema faz, em três cartões discretos abaixo da Bolha. */
 const FEATURES: { icon: IconName; title: string; text: string }[] = [
   { icon: "calendar", title: "Agenda", text: "Horários, pausas e encaixes do dia num só lugar." },
-  { icon: "chat", title: "Lembretes no WhatsApp", text: "A cliente recebe o lembrete e confirma por lá." },
+  { icon: "chat", title: "Lembretes no WhatsApp", text: "O cliente recebe o lembrete e confirma por lá." },
   { icon: "wallet", title: "Financeiro e clientes", text: "Caixa, despesas e o histórico de cada cliente." },
 ];
 
 /** `children`: o que vai abaixo do formulário (aviso de lançamento e links legais), na coluna do formulário. */
-export function LoginForm({ children }: { children?: React.ReactNode }) {
+export function LoginForm({
+  children,
+  mascot = "bolha",
+}: {
+  children?: React.ReactNode;
+  /** Topete no aparelho de barbearia; Bolha no resto. */
+  mascot?: "bolha" | "topete";
+}) {
   const router = useRouter();
   const params = useSearchParams();
   // ?criar=1 vem do "Testar grátis" do site: abre direto no cadastro (cadastro público desde 01/12/2026)
@@ -427,7 +434,7 @@ export function LoginForm({ children }: { children?: React.ReactNode }) {
     <div className="lg:grid lg:min-h-dvh lg:grid-cols-2 lg:gap-6 lg:p-6">
       {/* Painel só no desktop: a mesma Bolha do formulário, grande, reagindo ao que se digita */}
       <section className="login-panel hidden lg:flex" aria-label="Bubbly">
-        <LoginPanelBubbles />
+        <LoginPanelBubbles tone={mascot} />
         <h1 className="relative text-[2.25rem]" aria-label="bubbly">
           <Wordmark className="!text-white" />
         </h1>
@@ -444,7 +451,7 @@ export function LoginForm({ children }: { children?: React.ReactNode }) {
             className="login-mascot relative grid justify-items-center rounded-3xl"
           >
             <span key={mascotKey} className={motion === "mascot-float" ? "login-hop" : motion}>
-              <Mascot kind="bolha" mood={mood} look={look} size={233} />
+              <Mascot kind={mascot} mood={mood} look={look} size={233} />
             </span>
             <span className="login-panel-shadow" aria-hidden="true" />
           </button>
@@ -495,7 +502,7 @@ export function LoginForm({ children }: { children?: React.ReactNode }) {
               >
                 <span key={mascotKey} className={motion}>
                   <Mascot
-                    kind="bolha"
+                    kind={mascot}
                     mood={mood}
                     look={look}
                     size={view === "start" ? 148 : 104}

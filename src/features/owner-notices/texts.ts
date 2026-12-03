@@ -96,7 +96,7 @@ export const dayEndBank = (late: boolean) => (late ? DAY_END_LATE : DAY_END);
 
 export function dayEndText(variant: number, today: DayEndToday, tomorrow: DayEndTomorrow, late: boolean): NoticeText {
   const done = [
-    today.served ? plural(today.served, "cliente atendida", "clientes atendidas") : "nenhuma cliente atendida",
+    today.served ? plural(today.served, "cliente atendido", "clientes atendidos") : "nenhum cliente atendido",
   ];
   if (today.noShow) done.push(plural(today.noShow, "falta", "faltas"));
   if (today.cancelled) done.push(plural(today.cancelled, "cancelamento", "cancelamentos"));
@@ -128,16 +128,16 @@ export function weekFallback(days: WeekDay[]): string {
   const opener =
     total === 0
       ? "Semana nova e agenda aberta. Bom momento para divulgar suas vagas."
-      : `Semana nova chegando! ${plural(total, "cliente marcada", "clientes marcadas")} até agora.`;
-  return [opener, "", ...lines, "", "Boa semana! Conte comigo para lembrar as clientes."].join("\n");
+      : `Semana nova chegando! ${plural(total, "cliente marcado", "clientes marcados")} até agora.`;
+  return [opener, "", ...lines, "", "Boa semana! Conte comigo para lembrar os clientes."].join("\n");
 }
 
 /* --------------------------------------------- datas comemorativas */
 
 export const HOLIDAY_ASK = [
-  "Quer mandar um carinho às suas clientes? Deixei uma mensagem pronta, é só tocar.",
-  "Que tal desejar um dia especial às suas clientes? Toque para ver a mensagem que preparei.",
-  "Boa chance para lembrar das suas clientes com carinho. Toque para ver uma sugestão de mensagem.",
+  "Quer mandar um carinho aos seus clientes? Deixei uma mensagem pronta, é só tocar.",
+  "Que tal desejar um dia especial aos seus clientes? Toque para ver a mensagem que preparei.",
+  "Boa chance para lembrar dos seus clientes com carinho. Toque para ver uma sugestão de mensagem.",
 ];
 
 const CLIENT_GREETINGS: Record<string, string> = {
@@ -155,7 +155,7 @@ const CLIENT_GREETINGS: Record<string, string> = {
     "Oi! 💙 Feliz Dia dos Pais para os pais da sua família. Que seja um dia de abraços e boas memórias. Com carinho, {salao}.",
   Páscoa: "Oi! 🐣 Feliz Páscoa! Que seja um tempo de renovação, doçura e muita paz. Com carinho, {salao}.",
   "Dia do Cliente":
-    "Oi! 💜 Hoje é Dia do Cliente e eu não podia deixar de agradecer: obrigada por confiar no meu trabalho. Com carinho, {salao}.",
+    "Oi! ✨ Hoje é Dia do Cliente e eu não podia deixar de agradecer: muito obrigado por confiar no nosso trabalho. Com carinho, {salao}.",
 };
 
 /** Mensagem pronta para as clientes quando a IA não responder. */
@@ -163,6 +163,6 @@ export function clientGreetingFallback(holiday: string, salon: string): string {
   const key = Object.keys(CLIENT_GREETINGS).find((k) => holiday.includes(k));
   const base = key
     ? CLIENT_GREETINGS[key]!
-    : `Oi! 💜 Passando para te desejar um feliz ${holiday}, cheio de alegria. Obrigada por fazer parte da nossa história! Com carinho, {salao}.`;
+    : `Oi! ✨ Passando para te desejar um feliz ${holiday}, cheio de alegria. Muito obrigado por fazer parte da nossa história! Com carinho, {salao}.`;
   return fill(base, { salao: salon || "sua equipe" });
 }
