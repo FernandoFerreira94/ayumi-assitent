@@ -75,6 +75,22 @@ d("recursos, plano e quem criou a cliente (Postgres real)", () => {
     expect(rows).toHaveLength(2);
   });
 
+  it("getFeatures filtra pelo salão ativo mesmo sem RLS (dono do banco, script ou worker)", async () => {
+    const { sql } = await import("drizzle-orm");
+    // Sem `set role app_user`: o dono do banco passa por cima do RLS; só o filtro explícito separa os salões
+    const [{ id: C }] = await admin`insert into tenants (name) values (${"Salão Recursos C " + sfx}) returning id`;
+    try {
+      await db.withTenant(A, (tx) => features.setFeatures(tx, { professionalSeesAllClients: true }));
+      const f = await db.getDb().transaction(async (tx) => {
+        await tx.execute(sql`select set_config('app.tenant_id', ${C}, true)`);
+        return features.getFeatures(tx);
+      });
+      expect(f).toEqual(features.DEFAULT_FEATURES);
+    } finally {
+      await admin`delete from tenants where id = ${C}`;
+    }
+  });
+
   it("criar a 2ª profissional ativa vira Empresa; desativar não volta para Individual", async () => {
     expect(await planOf(A)).toBe("individual");
     const r = await db.withTenant(A, (tx) => team.createProfessional(tx, A, { name: "Bia" }));
