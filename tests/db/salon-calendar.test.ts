@@ -60,7 +60,7 @@ vi.mock("@/db/client", async (orig) => {
       if (inTx.getStore()) nested.push(new Error().stack ?? "getDb");
       return m.getDb();
     },
-    withTenant: <T,>(tenantId: string, fn: (tx: import("@/db/client").Tx) => Promise<T>) =>
+    withTenant: <T>(tenantId: string, fn: (tx: import("@/db/client").Tx) => Promise<T>) =>
       m.withTenant(tenantId, (tx) => inTx.run(true, () => fn(tx))),
   };
 });
@@ -174,9 +174,7 @@ d("calendário do salão no Google e no link do iPhone (Postgres real)", () => {
     expect(calls[2]).toMatchObject({ token: tok.solo, op: "delete", id: ev });
     expect(await linksOf(a)).toEqual([]);
     await admin`update appointments set status = 'confirmed' where id = ${a}`;
-    expect(await salon.salonCalendarTargets(S, a)).toEqual([
-      { userId: users.solo, professionalId: solo },
-    ]);
+    expect(await salon.salonCalendarTargets(S, a)).toEqual([{ userId: users.solo, professionalId: solo }]);
   });
 
   it("profissional desativada não faz equipe: o salão de uma pessoa segue no caminho de sempre", async () => {
@@ -367,7 +365,8 @@ d("calendário do salão no Google e no link do iPhone (Postgres real)", () => {
       await restore(users.dona);
     }
     await google.importExternalEvents(T, true);
-    const blocks = await admin`select reason from blocks where tenant_id = ${T} and source = 'google' and reason like 'Bia · %'`;
+    const blocks =
+      await admin`select reason from blocks where tenant_id = ${T} and source = 'google' and reason like 'Bia · %'`;
     expect(blocks).toEqual([]);
     // Com o token de volta, a próxima sincronização apaga o que ficou
     calls.length = 0;
@@ -395,17 +394,74 @@ d("calendário do salão no Google e no link do iPhone (Postgres real)", () => {
   it("duas sincronizações ao mesmo tempo do mesmo atendimento: um evento por conta (trava no atendimento)", async () => {
     const a = await appt(T, bia);
     await Promise.all([google.syncAppointmentSafe(T, a), google.syncAppointmentSafe(T, a)]);
-    expect(calls.filter((c) => c.op === "create").map((c) => c.token).sort()).toEqual([tok.bia, tok.dona].sort());
+    expect(
+      calls
+        .filter((c) => c.op === "create")
+        .map((c) => c.token)
+        .sort(),
+    ).toEqual([tok.bia, tok.dona].sort());
     expect((await linksOf(a)).length).toBe(2);
+  });
+
+  it("Bia desativada (passar para a dona / cancelar) com o calendário do salão desligado: sai do Google da Bia", async () => {
+    // Salão com equipe, calendário do salão desligado: o evento de cada atendimento da Bia só está no Google dela
+    const u = { dona: `sc-vdona-${sfx}`, bia: `sc-vbia-${sfx}` };
+    const tk = { dona: `tok-vdona-${sfx}`, bia: `tok-vbia-${sfx}` };
+    for (const k of ["dona", "bia"] as const) {
+      await admin`insert into "user" (id, name, email, "createdAt") values (${u[k]}, ${k}, ${u[k] + "@x.com"}, now())`;
+      await admin`insert into account (id, "accountId", "providerId", "userId", "accessToken", "accessTokenExpiresAt")
+        values (${"acc-" + u[k]}, ${"gid-" + u[k]}, 'google', ${u[k]}, ${tk[k]}, now() + interval '1 hour')`;
+    }
+    const [{ id: R }] = await admin`insert into tenants (name) values (${"Salão Volta " + sfx}) returning id`;
+    try {
+      const [{ id: rSvc }] =
+        await admin`insert into services (tenant_id,name,duration_min,price_cents) values (${R},'Corte',60,8000) returning id`;
+      const [{ id: rCli }] = await admin`insert into clients (tenant_id,name) values (${R},'Rita') returning id`;
+      const [{ id: rDona }] =
+        await admin`insert into professionals (tenant_id, display_name, position) values (${R},'Dona',0) returning id`;
+      const [{ id: rBia }] =
+        await admin`insert into professionals (tenant_id, display_name, position) values (${R},'Bia',1) returning id`;
+      await admin`insert into memberships (user_id, tenant_id, role, professional_id) values (${u.dona}, ${R}, 'owner', ${rDona})`;
+      await admin`insert into memberships (user_id, tenant_id, role, professional_id) values (${u.bia}, ${R}, 'professional', ${rBia})`;
+      await db.withTenant(R, (tx) => features.setFeatures(tx, { ownerCalendarAll: false }));
+      const moved = await appt(R, rBia, rCli, rSvc);
+      const dropped = await appt(R, rBia, rCli, rSvc);
+      await google.syncAppointmentSafe(R, moved);
+      await google.syncAppointmentSafe(R, dropped);
+      const evMoved = await eventOf(moved);
+      const evDropped = await eventOf(dropped);
+      expect(await linksOf(moved)).toEqual([{ user: u.bia, ev: evMoved }]);
+
+      // A dona desativa a Bia: um atendimento passa para ela, o outro é cancelado (só a dona fica ativa)
+      await admin`update professionals set active = false where id = ${rBia}`;
+      await admin`update appointments set professional_id = ${rDona} where id = ${moved}`;
+      await admin`update appointments set status = 'cancelled' where id = ${dropped}`;
+      calls.length = 0;
+
+      expect(await google.syncAppointmentSafe(R, moved)).toBe("synced");
+      const created = calls.find((c) => c.token === tk.dona && c.op === "create")!;
+      expect(created).toMatchObject({ summary: "Corte — Rita" });
+      expect(calls).toEqual(expect.arrayContaining([{ token: tk.bia, op: "delete", id: evMoved }]));
+      // nunca o id da Bia no Google da dona
+      expect(calls.some((c) => c.token === tk.dona && c.id === evMoved)).toBe(false);
+      expect(await eventOf(moved)).toBe(created.id);
+      expect(await linksOf(moved)).toEqual([{ user: u.dona, ev: created.id }]);
+
+      calls.length = 0;
+      expect(await google.syncAppointmentSafe(R, dropped)).not.toBe("failed");
+      expect(calls).toEqual([{ token: tk.bia, op: "delete", id: evDropped }]);
+      expect(await linksOf(dropped)).toEqual([]);
+    } finally {
+      await admin`delete from tenants where id = ${R}`;
+      for (const id of Object.values(u)) await admin`delete from "user" where id = ${id}`;
+    }
   });
 
   it("com o calendário do salão desligado, só a profissional recebe", async () => {
     await db.withTenant(T, (tx) => features.setFeatures(tx, { ownerCalendarAll: false }));
     try {
       const a = await appt(T, bia);
-      expect(await salon.salonCalendarTargets(T, a)).toEqual([
-        { userId: users.bia, professionalId: bia },
-      ]);
+      expect(await salon.salonCalendarTargets(T, a)).toEqual([{ userId: users.bia, professionalId: bia }]);
       expect(await google.syncAppointmentSafe(T, a)).toBe("synced");
       expect(calls.map((c) => c.token)).toEqual([tok.bia]);
     } finally {

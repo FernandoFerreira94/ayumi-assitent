@@ -114,12 +114,10 @@ export async function syncAppointmentSafe(tenantId: string, appointmentId: strin
         .select({
           professionalId: appointments.professionalId,
           // Salão de uma pessoa só (uma profissional ativa): o caminho de sempre (um evento, em
-          // appointments.google_event_id). Atendimento já em mais de uma conta (era equipe) segue no do salão,
-          // para a cópia da dona não ficar parada.
-          team: sql<boolean>`(select count(*) from ${professionals} where active) > 1
-            or (select count(*) from google_event_links l where l.appointment_id = ${appointments.id}) > 1`.mapWith(
-            Boolean,
-          ),
+          // appointments.google_event_id). Contas que já têm o evento (`google_event_links`): decidem abaixo.
+          team: sql<boolean>`(select count(*) from ${professionals} where active) > 1`.mapWith(Boolean),
+          linked: sql<string[]>`coalesce((select array_agg(l.account_user_id) from google_event_links l
+            where l.appointment_id = ${appointments.id}), '{}')`,
         })
         .from(appointments)
         .where(eq(appointments.id, appointmentId)),
@@ -128,6 +126,11 @@ export async function syncAppointmentSafe(tenantId: string, appointmentId: strin
     // Com equipe: o calendário do salão (a profissional do atendimento e, se ligado, a dona)
     if (row.team) return await syncSalonAppointmentSafe(tenantId, appointmentId, calendarForUser);
     const acc = await professionalGoogleAccount(row.professionalId);
+    // O evento está numa conta que não é a que o caminho de sempre usaria (era equipe; a profissional saiu e o
+    // atendimento passou para a dona ou foi cancelado): o calendário do salão apaga lá e cria na certa, em vez de
+    // mandar o id da outra conta para esta
+    if (row.linked.some((u) => u !== acc?.userId))
+      return await syncSalonAppointmentSafe(tenantId, appointmentId, calendarForUser);
     const token = await accessTokenOf(acc);
     const port = token ? googleCalendar(token) : null;
     return await withTenant(tenantId, (tx) => syncAppointment(tx, port, appointmentId, acc?.userId));
