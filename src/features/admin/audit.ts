@@ -29,7 +29,7 @@ export type AdminAction =
 export const ADMIN_ACTION_LABEL: Record<AdminAction, string> = {
   view_overview: "Abriu a visão geral",
   view_subscribers: "Abriu assinantes",
-  view_subscriber: "Abriu um salão",
+  view_subscriber: "Abriu um estabelecimento",
   view_payments: "Abriu pagamentos",
   export_payments: "Exportou pagamentos",
   view_security: "Abriu segurança",

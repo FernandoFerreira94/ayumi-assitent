@@ -8,18 +8,18 @@ test("o previsto da agenda abre o Financeiro, que troca de mês e lança um gast
   await expect(page.getByRole("heading", { name: "Financeiro" })).toBeVisible();
   // Conta nova: nada concluído nem gasto ainda
   await expect(page.getByText("Nada recebido nesse mês")).toBeVisible();
-  await expect(page.getByText("Nenhum gasto lançado nesse mês.")).toBeVisible();
+  await expect(page.getByText("Nenhuma despesa lançada nesse mês.")).toBeVisible();
 
   await page.getByRole("link", { name: "Mês anterior" }).click();
   await expect(page).toHaveURL(/m=\d{4}-\d{2}/);
 
-  await page.getByRole("button", { name: "Lançar gasto" }).click();
+  await page.getByRole("button", { name: "Lançar despesa" }).click();
   await page.getByLabel("Valor (R$)").fill("15000");
   await page.getByRole("radio", { name: "Aluguel" }).click();
   await page.getByRole("button", { name: "Lançar", exact: true }).click();
-  await expect(page.getByText("Gasto lançado", { exact: true })).toBeVisible();
+  await expect(page.getByText("Despesa lançada", { exact: true })).toBeVisible();
   // Lista em acordeão por categoria: abre Aluguel e vê o gasto
-  const grupo = page.getByRole("button", { name: /Aluguel\s*1 gasto/ });
+  const grupo = page.getByRole("button", { name: /Aluguel\s*1 despesa/ });
   await expect(grupo).toHaveAttribute("aria-expanded", "false");
   await grupo.click();
   await expect(grupo).toHaveAttribute("aria-expanded", "true");
@@ -28,7 +28,7 @@ test("o previsto da agenda abre o Financeiro, que troca de mês e lança um gast
 
 test("despesa fixa: cria pelo Repetir todo mês, ajusta só o mês e pausa", async ({ page }) => {
   await page.goto("/financeiro");
-  await page.getByRole("button", { name: "Lançar gasto" }).click();
+  await page.getByRole("button", { name: "Lançar despesa" }).click();
   await page.getByLabel("Valor (R$)").fill("120000");
   await page.getByRole("radio", { name: "Aluguel" }).click();
   await page.getByRole("switch", { name: "Repetir todo mês" }).click();
@@ -46,7 +46,7 @@ test("despesa fixa: cria pelo Repetir todo mês, ajusta só o mês e pausa", asy
   ).toBeVisible();
 
   // Já entrou no mês atual com o selo Fixa; ajusta só este mês
-  await page.getByRole("button", { name: /Aluguel\s*1 gasto/ }).click();
+  await page.getByRole("button", { name: /Aluguel\s*1 despesa/ }).click();
   await page
     .getByRole("button", { name: /Editar Aluguel do salão, R\$\s1\.200,00/ })
     .last()
@@ -67,11 +67,11 @@ test("despesa fixa: cria pelo Repetir todo mês, ajusta só o mês e pausa", asy
 
 test("gasto com texto longo sem espaços não estoura a largura da tela", async ({ page }) => {
   await page.goto("/financeiro");
-  await page.getByRole("button", { name: "Lançar gasto" }).click();
+  await page.getByRole("button", { name: "Lançar despesa" }).click();
   await page.getByLabel("Valor (R$)").fill("15000");
   await page.getByLabel(/Observação|Nota/).fill("A".repeat(70));
   await page.getByRole("button", { name: "Lançar", exact: true }).click();
-  await expect(page.getByText("Gasto lançado", { exact: true })).toBeVisible();
+  await expect(page.getByText("Despesa lançada", { exact: true })).toBeVisible();
   const { sw, cw } = await page.evaluate(() => ({
     sw: document.documentElement.scrollWidth,
     cw: document.documentElement.clientWidth,
@@ -81,7 +81,7 @@ test("gasto com texto longo sem espaços não estoura a largura da tela", async 
 
 test("cria categoria de gasto sem sair da folha, escolhe o dia no calendário e renomeia", async ({ page }) => {
   await page.goto("/financeiro");
-  await page.getByRole("button", { name: "Lançar gasto" }).click();
+  await page.getByRole("button", { name: "Lançar despesa" }).click();
   await page.getByLabel("Valor (R$)").fill("8700");
 
   // Nova categoria ali mesmo: já vem marcada
@@ -103,19 +103,19 @@ test("cria categoria de gasto sem sair da folha, escolhe o dia no calendário e 
   await page.getByRole("button", { name: "Outro dia" }).click();
   await page.getByRole("button", { name: /^1, / }).first().click();
   await page.getByRole("button", { name: "Lançar", exact: true }).click();
-  await expect(page.getByText("Gasto lançado", { exact: true })).toBeVisible();
-  await expect(page.getByRole("button", { name: /Cursos\s*1 gasto/ })).toBeVisible();
+  await expect(page.getByText("Despesa lançada", { exact: true })).toBeVisible();
+  await expect(page.getByRole("button", { name: /Cursos\s*1 despesa/ })).toBeVisible();
 
   // Renomear muda o nome no Financeiro
-  await page.getByRole("button", { name: "Lançar gasto" }).click();
+  await page.getByRole("button", { name: "Lançar despesa" }).click();
   await page.getByRole("button", { name: "Editar", exact: true }).click();
   await page.getByRole("button", { name: "Editar Cursos" }).click();
   await page.getByLabel("Nome da categoria").fill("Cursos e feiras");
   await page.getByRole("button", { name: "Salvar", exact: true }).click();
   await expect(page.getByText("Categoria salva", { exact: true })).toBeVisible();
   await page.keyboard.press("Escape");
-  await expect(page.getByRole("dialog", { name: "Categorias de gasto" })).toBeHidden();
+  await expect(page.getByRole("dialog", { name: "Categorias de despesa" })).toBeHidden();
   await page.keyboard.press("Escape");
-  await expect(page.getByRole("dialog", { name: "Lançar gasto" })).toBeHidden();
-  await expect(page.getByRole("button", { name: /Cursos e feiras\s*1 gasto/ })).toBeVisible();
+  await expect(page.getByRole("dialog", { name: "Lançar despesa" })).toBeHidden();
+  await expect(page.getByRole("button", { name: /Cursos e feiras\s*1 despesa/ })).toBeVisible();
 });

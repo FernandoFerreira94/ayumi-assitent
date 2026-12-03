@@ -38,7 +38,7 @@ function OpenCalendars() {
 /** Passo 2: lista de calendários, (i) ao lado do calendário do iCloud. */
 function InfoButton() {
   const rows = [
-    { y: 70, color: "#6d4aff", label: "Salão" },
+    { y: 70, color: "#6d4aff", label: "Agenda" },
     { y: 98, color: "#ff9500", label: "" },
     { y: 126, color: "#34c759", label: "" },
   ];
@@ -92,7 +92,7 @@ function PublicLink() {
         </T>
         <rect x={8} y={54} width={144} height={22} rx={8} fill="#f4f3f9" />
         <T x={16} y={69} size={9}>
-          Salão
+          Agenda
         </T>
         <rect x={8} y={88} width={144} height={52} rx={8} fill="#f4f3f9" />
         <T x={16} y={106} size={9}>

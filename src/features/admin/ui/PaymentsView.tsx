@@ -83,7 +83,7 @@ export function PaymentsView({ payments }: { payments: PaymentRow[] }) {
               <thead className="border-b border-line bg-bg text-xs font-bold uppercase tracking-wide text-muted">
                 <tr>
                   <th scope="col" className="px-4 py-3">Data</th>
-                  <th scope="col" className="px-4 py-3">Salão</th>
+                  <th scope="col" className="px-4 py-3">Estabelecimento</th>
                   <th scope="col" className="px-4 py-3">Forma</th>
                   <th scope="col" className="px-4 py-3">Situação</th>
                   <th scope="col" className="px-4 py-3 text-right">Valor</th>

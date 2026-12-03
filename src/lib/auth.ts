@@ -188,7 +188,7 @@ export const auth = betterAuth({
           try {
             await client.query("begin");
             const t = await client.query("insert into tenants (name) values ($1) returning id", [
-              `Estúdio de ${user.name}`,
+              `Estabelecimento de ${user.name}`,
             ]);
             await client.query("insert into memberships (user_id, tenant_id, role) values ($1, $2, 'owner')", [
               user.id,

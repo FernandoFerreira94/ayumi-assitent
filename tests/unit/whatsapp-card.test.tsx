@@ -26,14 +26,14 @@ window.matchMedia ??= ((q: string) =>
   }) as unknown as MediaQueryList) as typeof window.matchMedia;
 
 const REVIEWED = "bubbly:whatsapp-msgs-reviewed";
-const numero = (hidden = false) => screen.queryByRole("textbox", { name: "Número do WhatsApp do estúdio", hidden });
+const numero = (hidden = false) => screen.queryByRole("textbox", { name: "Número do WhatsApp do estabelecimento", hidden });
 
 /** Fluxo de conectar sem o aviso (já revisou as mensagens nesta visita): o aviso tem os próprios testes. */
 async function ligar() {
   sessionStorage.setItem(REVIEWED, "1");
   await userEvent.click(screen.getByRole("switch", { name: "WhatsApp" }));
   sessionStorage.clear();
-  return screen.getByRole("textbox", { name: "Número do WhatsApp do estúdio" }) as HTMLInputElement;
+  return screen.getByRole("textbox", { name: "Número do WhatsApp do estabelecimento" }) as HTMLInputElement;
 }
 
 const brief = [{ title: "Lembretes", icon: "clock", tint: "orange", on: 1, total: 2, edited: true }] as const;

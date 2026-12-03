@@ -112,7 +112,7 @@ export function SubscriberSheet({ row, payments }: { row: OverviewRow | null; pa
               </div>
             </>
           ) : (
-            <Drawer.Title className="sr-only">Salão</Drawer.Title>
+            <Drawer.Title className="sr-only">Estabelecimento</Drawer.Title>
           )}
         </Drawer.Content>
       </Drawer.Portal>

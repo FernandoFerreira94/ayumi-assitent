@@ -19,7 +19,7 @@ export default async function AdminFeedbackPage() {
   const answers = rows.filter((r) => !r.skipped);
 
   return (
-    <AdminShell title="Feedback" subtitle="O que os estúdios acham do Bubbly no lançamento" icon="sparkles" tint="lavender">
+    <AdminShell title="Feedback" subtitle="O que os estabelecimentos acham do Bubbly no lançamento" icon="sparkles" tint="lavender">
       <h2 className="sr-only">Resumo</h2>
       <div className="mb-5 grid grid-cols-2 gap-3 md:grid-cols-3">
         <KpiCard icon="sparkles" label="Respostas" value={String(s.answered)} note={`${s.skipped} preferiram pular`} />

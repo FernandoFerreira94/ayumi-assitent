@@ -20,7 +20,7 @@ import { dueDate } from "./recurring";
 export const input = "min-h-13 w-full min-w-0 rounded-2xl border px-4 text-base font-semibold";
 
 /**
- * Lança um gasto num sheet sobre a tela, sem trocar de página.
+ * Lança uma despesa num sheet sobre a tela, sem trocar de página.
  * Com "Repetir todo mês" ligado vira despesa fixa: já entra no mês atual e nos próximos, sozinha.
  */
 export function NewExpenseSheet({
@@ -29,7 +29,7 @@ export function NewExpenseSheet({
   recurring = false,
   categories,
 }: {
-  /** Dia sugerido para o gasto avulso */
+  /** Dia sugerido para a despesa avulsa */
   date: string;
   /** Hoje (YYYY-MM-DD): a fixa nova entra no mês atual */
   today: string;
@@ -47,7 +47,7 @@ export function NewExpenseSheet({
   const [state, action] = useActionState(async (prev: ActionResult | null, fd: FormData) => {
     const res = await createExpense(prev, fd);
     if (res.ok) {
-      notify.success(repeat ? "Despesa fixa salva" : "Gasto lançado");
+      notify.success(repeat ? "Despesa fixa salva" : "Despesa lançada");
       setAmount("");
       setOpen(false);
     } else if (res.code !== "VALIDATION") notify.error(res.code);
@@ -78,7 +78,7 @@ export function NewExpenseSheet({
             Nova despesa fixa
           </>
         ) : (
-          "Lançar gasto"
+          "Lançar despesa"
         )}
       </Drawer.Trigger>
       <Drawer.Portal>
@@ -92,11 +92,11 @@ export function NewExpenseSheet({
         >
           <SidePanelClose />
           <div className="px-5 md:px-0">
-            <Drawer.Title className="pb-1 text-xl font-bold">{repeat ? "Despesa fixa" : "Lançar gasto"}</Drawer.Title>
+            <Drawer.Title className="pb-1 text-xl font-bold">{repeat ? "Despesa fixa" : "Lançar despesa"}</Drawer.Title>
             <Drawer.Description className="pb-4 text-sm font-semibold text-muted">
               {repeat
                 ? "Aluguel, luz, internet… o que se repete todo mês. Já vem lançada na virada do mês."
-                : "Produtos, aluguel, contas… o que saiu do caixa do estúdio."}
+                : "Produtos, aluguel, contas… o que saiu do caixa do estabelecimento."}
             </Drawer.Description>
           </div>
           <div className={SHEET_SCROLL}>
@@ -122,7 +122,7 @@ export function NewExpenseSheet({
                   name="note"
                   maxLength={80}
                   required={repeat}
-                  placeholder={repeat ? "Ex.: Aluguel do salão" : "Ex.: Esmaltes"}
+                  placeholder={repeat ? "Ex.: Aluguel" : "Ex.: Esmaltes"}
                   className={input}
                   aria-invalid={err?.field === "name"}
                   autoComplete="off"

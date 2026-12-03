@@ -86,7 +86,7 @@ export function NewSalonsCard({ rows }: { rows: UsageRow[] }) {
       icon="sparkles"
       tint="pink"
       rows={rows}
-      empty="Nenhum salão novo no mês"
+      empty="Nenhum estabelecimento novo no mês"
       emptyIcon="users"
       line={(r) => ({
         sub: `${fmtShort(r.createdAt)} · ${r.whatsapp ? "WhatsApp ligado" : "sem WhatsApp"}`,

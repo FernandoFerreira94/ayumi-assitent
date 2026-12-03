@@ -52,7 +52,7 @@ describe("histórico da cliente: regras", () => {
     expect(moneyLabel({ ...m, kind: "payment", reason: "Recebido ao concluir" })).toBe("Recebido ao concluir");
     expect(moneyLabel({ ...m, kind: "payment", appointmentPriceCents: null })).toBe("Crédito lançado");
     expect(moneyLabel({ ...m, kind: "payment", packageName: "Verão" })).toBe("Pagou o pacote Verão");
-    expect(moneyLabel({ ...m, kind: "retained" })).toBe("Sinal ficou para o salão");
+    expect(moneyLabel({ ...m, kind: "retained" })).toBe("Sinal ficou para o estabelecimento");
   });
 
   it("cor do status e comparecimento", () => {

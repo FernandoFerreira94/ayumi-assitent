@@ -23,7 +23,7 @@ describe("NAV_ITEMS", () => {
       "Clientes",
       "Serviços",
       "Planos",
-      "Finanças",
+      "Financeiro",
       "Ajustes",
     ]);
   });
@@ -33,6 +33,6 @@ describe("NAV_ITEMS", () => {
     const order = NAV_ITEMS.map((i) => ids.indexOf(i.group));
     expect(order).not.toContain(-1);
     expect(order).toEqual([...order].sort((a, b) => a - b));
-    expect(NAV_GROUPS.map((g) => g.label)).toEqual(["Início", "Agenda", "Negócio", "Conta"]);
+    expect(NAV_GROUPS.map((g) => g.label)).toEqual(["Início", "Agenda", "Gestão", "Conta"]);
   });
 });
