@@ -16,6 +16,7 @@ import { QuickBook } from "@/features/appointments/QuickBook";
 import { ReturnPrompt } from "@/features/returns/ReturnPrompt";
 import { ConversationHost } from "@/features/messaging/ConversationHost";
 import { NoticeHost } from "@/features/owner-notices/NoticeHost";
+import { ProofHost } from "@/features/deposit-proofs/ProofHost";
 import { TourGate } from "@/features/tour/TourGate";
 import { LoadingRegion, Skeleton } from "@/components/ui/Skeleton";
 import { requireSession } from "@/lib/session";
@@ -81,6 +82,8 @@ export default function AppLayout({ children }: LayoutProps<"/">) {
       <Suspense fallback={null}>
         <NoticeHost />
       </Suspense>
+      {/* Comprovante do sinal que a IA não confirmou sozinha: alerta ao abrir o app até a profissional decidir */}
+      <ProofHost />
     </>
   );
 }
