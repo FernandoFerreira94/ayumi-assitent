@@ -48,7 +48,7 @@ describe("adaptador Mercado Pago (API de Orders)", () => {
     });
     const [url, init] = f.mock.calls[0];
     expect(url).toBe("https://api.mercadopago.com/v1/orders");
-    expect(init.headers["X-Idempotency-Key"]).toBe("charge-1");
+    expect(init.headers["X-Idempotency-Key"]).toMatch(/^charge-1:pix:[0-9a-f]{10}:1440$/);
     expect(init.headers.Authorization).toBe("Bearer tok");
     const body = JSON.parse(init.body);
     expect(body).toMatchObject({

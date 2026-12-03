@@ -1,4 +1,5 @@
 import "server-only";
+import { createHash } from "node:crypto";
 import {
   MpApiError,
   MpAuthError,
@@ -136,7 +137,8 @@ export function createMercadoPago(
       const j = await call("/v1/orders", {
         method: "POST",
         token,
-        idempotency: p.chargeId,
+        // Mesma chave só para o mesmo pedido (e-mail e validade): o Mercado Pago recusa a chave reusada com outro corpo
+        idempotency: `${p.chargeId}:pix:${createHash("sha256").update(p.payerEmail.toLowerCase()).digest("hex").slice(0, 10)}:${minutes}`,
         body: {
           type: "online",
           processing_mode: "automatic",
