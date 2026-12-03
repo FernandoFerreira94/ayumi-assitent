@@ -62,9 +62,16 @@ test("dona convida, a profissional entra e vê só a própria agenda", async ({ 
   const cDona = await cliente("Cliente da Dona", "+55119" + tail);
   const cBia = await cliente("Cliente da Bia", "+55118" + tail);
   const hoje = todayStr();
-  const marca = (cli: string, prof: string, h: string) =>
-    sql`insert into appointments (tenant_id, client_id, service_id, professional_id, starts_at, ends_at, price_cents, status)
-      values (${tid}, ${cli}, ${svc}, ${prof}, ${`${hoje}T${h}:00:00-03:00`}, ${`${hoje}T${h}:50:00-03:00`}, 8000, 'confirmed')`;
+  const marca = async (cli: string, prof: string, h: string) => {
+    const ini = `${hoje}T${h}:00:00-03:00`;
+    const fim = `${hoje}T${h}:50:00-03:00`;
+    // Banco de teste reaproveitado: libera o horário que uma rodada anterior deixou ocupado
+    await sql`update appointments set status = 'cancelled'
+      where professional_id = ${prof} and status <> 'cancelled'
+        and tstzrange(starts_at, blocked_until) && tstzrange(${ini}::timestamptz, ${fim}::timestamptz)`;
+    await sql`insert into appointments (tenant_id, client_id, service_id, professional_id, starts_at, ends_at, price_cents, status)
+      values (${tid}, ${cli}, ${svc}, ${prof}, ${ini}, ${fim}, 8000, 'confirmed')`;
+  };
   await marca(cDona, dona, "10");
   await marca(cBia, bia, "11");
 
@@ -160,9 +167,16 @@ async function salaoComBia(page: import("@playwright/test").Page, sql: Sql, hora
   const cliente = async (n: string, fone: string) =>
     (await sql`insert into clients (tenant_id, name, phone_e164) values (${tid}, ${n}, ${fone}) returning id`)[0]!.id;
   const hoje = todayStr();
-  const marca = (cli: string, prof: string, h: string) =>
-    sql`insert into appointments (tenant_id, client_id, service_id, professional_id, starts_at, ends_at, price_cents, status)
-      values (${tid}, ${cli}, ${svc}, ${prof}, ${`${hoje}T${h}:00:00-03:00`}, ${`${hoje}T${h}:50:00-03:00`}, 8000, 'confirmed')`;
+  const marca = async (cli: string, prof: string, h: string) => {
+    const ini = `${hoje}T${h}:00:00-03:00`;
+    const fim = `${hoje}T${h}:50:00-03:00`;
+    // Banco de teste reaproveitado: libera o horário que uma rodada anterior deixou ocupado
+    await sql`update appointments set status = 'cancelled'
+      where professional_id = ${prof} and status <> 'cancelled'
+        and tstzrange(starts_at, blocked_until) && tstzrange(${ini}::timestamptz, ${fim}::timestamptz)`;
+    await sql`insert into appointments (tenant_id, client_id, service_id, professional_id, starts_at, ends_at, price_cents, status)
+      values (${tid}, ${cli}, ${svc}, ${prof}, ${ini}, ${fim}, 8000, 'confirmed')`;
+  };
   await marca(await cliente("Cliente da Dona", "+55119" + tail), dona, horaDona);
   await marca(await cliente("Cliente da Bia", "+55118" + tail), bia, "11");
   return { nome, tid: tid as string, bia: bia as string };
