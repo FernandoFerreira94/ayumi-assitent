@@ -5,10 +5,12 @@ import { serviceLabel } from "@/features/appointments/core";
 import { fail, ok, type ActionResult } from "@/lib/errors";
 import type { ClientInput } from "./schema";
 
+/** `createdBy`: a profissional que cadastrou (login de profissional); dona e gerente passam null. */
 export async function insertClient(
   tx: Tx,
   tenantId: string,
   input: ClientInput,
+  createdBy: string | null = null,
 ): Promise<ActionResult<{ id: string }>> {
   try {
     // savepoint: um erro aqui não invalida a transação inteira
@@ -22,6 +24,7 @@ export async function insertClient(
           instagram: input.instagram ?? null,
           email: input.email,
           notes: input.notes,
+          createdByProfessionalId: createdBy,
         })
         .returning({ id: clients.id });
       return r;

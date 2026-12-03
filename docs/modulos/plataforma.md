@@ -22,6 +22,8 @@
 
 `memberships` tem papel (owner/admin/professional) e `professionals` desde a base da equipe (migrations 0073–0076, ver [equipe.md](equipe.md)).
 
+Segmento 1 (Empresa): `tenant_features` (0078, recursos do salão, RLS por salão), `tenants.plan` / `tenants.addon_agenda_automatica` (0078, sem trava), `clients.created_by_professional_id` (0078). Ver [equipe.md](equipe.md).
+
 Painel do dono (`admin_step_up`, `admin_audit_log`, `"twoFactor"`): ver [admin.md](admin.md).
 
 `access_log` (sem tenant, sem GRANT para `app_user`): registro de acesso do Marco Civil, gravado no `databaseHooks.session.create.after` do `auth.ts` (user_id, ip, user_agent). Guardado 6 meses; sobrevive à exclusão da conta.

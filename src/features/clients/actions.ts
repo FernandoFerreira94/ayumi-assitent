@@ -6,6 +6,7 @@ import { fail, ok, type ActionResult } from "@/lib/errors";
 import { visitHistory } from "@/features/returns/rules";
 import { formatBRL, formatDayTitle, formatMonthYear, formatShortDate, formatTime, todayStr } from "@/lib/dates";
 import { requireTenant } from "@/lib/tenant";
+import { ownAgendaId } from "@/features/team/permissions";
 import {
   bulkDeletePreview,
   clientSummary,
@@ -35,7 +36,8 @@ import {
 } from "./history-rules";
 
 export async function createClient(_prev: ActionResult<{ id: string }> | null, formData: FormData) {
-  const { tenantId } = await requireTenant();
+  const me = await requireTenant();
+  const { tenantId } = me;
   const parsed = clientInput.safeParse({
     name: formData.get("name") ?? "",
     phone: formData.get("phone") ?? "",
@@ -45,7 +47,8 @@ export async function createClient(_prev: ActionResult<{ id: string }> | null, f
   });
   if (!parsed.success) return fail("VALIDATION", String(parsed.error.issues[0]?.path[0] ?? ""));
   try {
-    const res = await withTenant(tenantId, (tx) => insertClient(tx, tenantId, parsed.data));
+    // Cadastrada pela profissional: entra no recorte dela mesmo sem atendimento (dona e gerente: null)
+    const res = await withTenant(tenantId, (tx) => insertClient(tx, tenantId, parsed.data, ownAgendaId(me) ?? null));
     // Planos também lista as clientes (vender pacote)
     if (res.ok) for (const p of ["/clientes", "/planos"]) revalidatePath(p);
     return res;

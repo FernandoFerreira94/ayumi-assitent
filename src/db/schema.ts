@@ -121,7 +121,21 @@ export const tenants = pgTable("tenants", {
   packageValidDays: smallint("package_valid_days").notNull().default(90),
   /** Chave Pix para a mensagem pedir o sinal; null = não pede */
   pixKey: text("pix_key"),
+  /** Plano (0078), sem trava até a cobrança: vira "empresa" sozinho com a 2ª profissional ativa */
+  plan: text("plan").$type<"individual" | "empresa">().notNull().default("individual"),
+  /** Adicional Agenda automática (0078), ligado à mão no /admin até a cobrança */
+  addonAgendaAutomatica: boolean("addon_agenda_automatica").notNull().default(false),
   createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
+});
+
+/** Recursos que a dona liga e desliga em Ajustes > Recursos (0078). Sem linha = padrões (`salon/features.ts`). */
+export const tenantFeatures = pgTable("tenant_features", {
+  tenantId: uuid("tenant_id")
+    .primaryKey()
+    .references(() => tenants.id, { onDelete: "cascade" }),
+  commissionEnabled: boolean("commission_enabled").notNull().default(false),
+  professionalSeesAllClients: boolean("professional_sees_all_clients").notNull().default(false),
+  updatedAt: timestamp("updated_at", { withTimezone: true }).notNull().defaultNow(),
 });
 
 /** Quem atende no salão (pode não ter login). Os campos de calendário foram copiados de `tenants` na 0073. */
@@ -166,6 +180,10 @@ export const clients = pgTable(
     anonymizedAt: timestamp("anonymized_at", { withTimezone: true }),
     /** Respondeu SAIR: não recebe mensagem automática (VOLTAR limpa) */
     optedOutAt: timestamp("opted_out_at", { withTimezone: true }),
+    /** Profissional que cadastrou (0078): entra no recorte "clientes da profissional". Dona e gerente: null */
+    createdByProfessionalId: uuid("created_by_professional_id").references(() => professionals.id, {
+      onDelete: "set null",
+    }),
     createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
   },
   (t) => [unique().on(t.tenantId, t.phoneE164)],

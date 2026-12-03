@@ -3,6 +3,8 @@ export type UsageRow = {
   tenantId: string;
   salonName: string;
   ownerName: string | null;
+  /** Plano do salão (0078), só leitura: sem trava até a cobrança. */
+  plan: "individual" | "empresa";
   createdAt: Date;
   lastSeenAt: Date | null;
   whatsapp: boolean;
@@ -37,3 +39,6 @@ export function summarizeUsage(rows: UsageRow[], now: Date): UsageSummary {
     msgsPerActive: active.length ? Math.round(active.reduce((s, r) => s + r.msgsOut30, 0) / active.length) : null,
   };
 }
+
+/** Nome do plano na lista do /admin. */
+export const planLabel = (plan: UsageRow["plan"]) => (plan === "empresa" ? "Empresa" : "Individual");

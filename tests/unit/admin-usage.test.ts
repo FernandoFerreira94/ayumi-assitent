@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { summarizeUsage, type UsageRow } from "@/features/admin/usage-rules";
+import { planLabel, summarizeUsage, type UsageRow } from "@/features/admin/usage-rules";
 
 const NOW = new Date("2026-11-16T15:00:00Z");
 const DAY = 86_400_000;
@@ -10,6 +10,7 @@ const row = (p: Partial<UsageRow>): UsageRow => ({
   createdAt: NOW,
   lastSeenAt: null,
   whatsapp: false,
+  plan: "individual",
   clients: 0,
   appts30: 0,
   msgsOut30: 0,
@@ -33,5 +34,12 @@ describe("summarizeUsage", () => {
 
   it("sem salão ativo, média é null", () => {
     expect(summarizeUsage([row({})], NOW).msgsPerActive).toBeNull();
+  });
+});
+
+describe("plano na lista do /admin", () => {
+  it("mostra Individual ou Empresa", () => {
+    expect(planLabel("individual")).toBe("Individual");
+    expect(planLabel("empresa")).toBe("Empresa");
   });
 });
