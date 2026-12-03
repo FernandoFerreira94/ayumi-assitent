@@ -1,5 +1,6 @@
 import { sql } from "drizzle-orm";
 import {
+  customType,
   index,
   jsonb,
   smallint,
@@ -622,3 +623,41 @@ export const clientPackages = pgTable("client_packages", {
   createdBy: text("created_by"),
   createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
 });
+
+/** bytea do Postgres como Buffer (comprovante do sinal). */
+const bytea = customType<{ data: Buffer; driverData: Buffer }>({ dataType: () => "bytea" });
+
+export type DepositProofStatus = "confirmed" | "short" | "unreadable" | "accepted" | "diff_requested" | "dismissed";
+
+/** Comprovante do sinal mandado pela cliente no WhatsApp (0087). Lido pela IA; a profissional decide o que não bateu. */
+export const depositProofs = pgTable(
+  "deposit_proofs",
+  {
+    id: uuid("id").primaryKey().defaultRandom(),
+    tenantId: uuid("tenant_id")
+      .notNull()
+      .references(() => tenants.id, { onDelete: "cascade" }),
+    clientId: uuid("client_id")
+      .notNull()
+      .references(() => clients.id, { onDelete: "cascade" }),
+    appointmentId: uuid("appointment_id")
+      .notNull()
+      .references(() => appointments.id, { onDelete: "cascade" }),
+    messageId: uuid("message_id").references(() => messages.id, { onDelete: "set null" }),
+    mime: text("mime"),
+    image: bytea("image"),
+    status: text("status").notNull().$type<DepositProofStatus>(),
+    reason: text("reason"),
+    amountCents: integer("amount_cents"),
+    paidAt: timestamp("paid_at", { withTimezone: true }),
+    txnId: text("txn_id"),
+    aiConfidence: real("ai_confidence"),
+    resolvedAt: timestamp("resolved_at", { withTimezone: true }),
+    createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
+  },
+  (t) => [
+    index("deposit_proofs_appointment").on(t.appointmentId),
+    index("deposit_proofs_client").on(t.clientId),
+    index("deposit_proofs_created").on(t.createdAt),
+  ],
+);

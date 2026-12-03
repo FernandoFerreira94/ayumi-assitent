@@ -49,6 +49,15 @@
 - Linha do pacote: "✨ Última sessão do seu pacote" quando n = total (> 1).
 - Nova tentativa do aviso de cancelamento não sai de madrugada (`quiet.nextSendable`).
 
+## Comprovante do sinal lido pela IA (03/12, plano B sem Mercado Pago)
+- `features/deposit-proofs`: foto ou PDF de cliente com sinal pedido em aberto (`pendingDepositFor`) não passa pelas regras de resposta ao lembrete; `inbound.ts` devolve `proof` e chama `handleDepositProof` fora da transação.
+- Baixa a mídia pela Evolution (`media.fetchMedia`, `/chat/getBase64FromMediaMessage`, até 8 MB), o Haiku lê (`read.readProof`: comprovante?, valor, data, ID, destinatário x nome do salão/profissional/chave Pix, confiança) e `rules.decideProof` decide. Respeita `tenants.ai_enabled`.
+- Confirma sozinho só se tudo bater (comprovante, confiança ≥ 0,9, valor ≥ o que falta, data depois do agendamento, destinatário "sim", ID nunca usado): `setPayment` (Pix) + `afterPaymentChange` e o recibo "Recebi seu sinal" sai na hora (`sendDepositNotice`), push "pagou o sinal".
+- Pago a menos (`short`): cliente recebe "Recebi seu comprovante 💜 Vou conferir…". Não deu para ler / não é comprovante / ID repetido / destinatário ou data não conferem (`unreadable`): "Desculpe, não consegui fazer a leitura do comprovante 🙏 Vou acionar a profissional…". Uma vez a cada 30 min por horário; cliente com SAIR não recebe.
+- Tabela `deposit_proofs` (migration `0087`, imagem em bytea com RLS; retenção 90 dias; sai ao excluir/anonimizar a cliente). Status: confirmed, short, unreadable, accepted, diff_requested, dismissed.
+- Alerta ao abrir o app (`ProofHost` no layout): um por vez; "Aceitar R$ X" (sinal pedido vira o que ela pagou, confirma e manda recibo), "Pedir a diferença" (prévia; registra o parcial e manda o que falta + Pix copia e cola; o próximo comprovante soma), "Marcar sinal recebido", "Não é comprovante", "Ver comprovante" (`/api/deposit-proofs/[id]`), "Decidir depois" (volta na próxima abertura, `sessionStorage`).
+- Modo Mercado Pago (thread própria) vai usar `tenants.deposit_mode`: lá a imagem vai à profissional sem IA.
+
 ## Sinal nas mensagens (24/11, D2/D3 da auditoria)
 - Ao agendar com sinal pendente, o padrão é `DEFAULT_BOOKING_DEPOSIT` ("Reservei seu horário…") + `depositLines` ("Para confirmar, falta só o sinal de R$ X / Pix / Pode me mandar o comprovante"). **Sem 1/2/3** mesmo dentro da janela do 1º aviso: quem confirma é o sinal.
 - Pago ao agendar ("Já recebi"/tudo): linha "✅ Sinal de R$ X recebido." ou "✅ Pagamento recebido.".
