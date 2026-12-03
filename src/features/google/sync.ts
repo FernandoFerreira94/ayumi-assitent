@@ -1,6 +1,6 @@
-import { eq } from "drizzle-orm";
+import { and, eq } from "drizzle-orm";
 import type { Tx } from "@/db/client";
-import { appointments, clients, services, tenants } from "@/db/schema";
+import { appointments, clients, googleEventLinks, services, tenants } from "@/db/schema";
 import { GoogleAuthError, type CalendarEventInput, type CalendarPort } from "./calendar";
 import { serviceLabel } from "@/features/appointments/core";
 
@@ -53,23 +53,46 @@ export function eventFor(a: SyncSource): CalendarEventInput {
  * - sem evento → cria e guarda o id
  * - com evento → atualiza
  * Nunca lança: falha vira resultado, para não travar a agenda.
+ * `accountUserId` (login dono da conta Google): o evento fica registrado em `google_event_links`, para o salão que
+ * virar equipe saber em que conta cada evento está (só banco; nada muda no Google).
  */
-export async function syncAppointment(tx: Tx, port: CalendarPort | null, appointmentId: string): Promise<SyncResult> {
+export async function syncAppointment(
+  tx: Tx,
+  port: CalendarPort | null,
+  appointmentId: string,
+  accountUserId?: string,
+): Promise<SyncResult> {
   if (!port) return "skipped";
   const a = await syncSource(tx, appointmentId);
   if (!a) return "skipped";
   const event = eventFor(a);
+  const link = async (eventId: string) => {
+    if (!accountUserId) return;
+    await tx
+      .insert(googleEventLinks)
+      .values({ appointmentId: a.id, accountUserId, eventId })
+      .onConflictDoUpdate({
+        target: [googleEventLinks.appointmentId, googleEventLinks.accountUserId],
+        set: { eventId },
+      });
+  };
   try {
     if (a.status === "cancelled") {
       if (a.eventId) {
         await port.deleteEvent(a.eventId);
         await tx.update(appointments).set({ googleEventId: null }).where(eq(appointments.id, a.id));
+        if (accountUserId)
+          await tx
+            .delete(googleEventLinks)
+            .where(and(eq(googleEventLinks.appointmentId, a.id), eq(googleEventLinks.accountUserId, accountUserId)));
       }
     } else if (a.eventId) {
       await port.updateEvent(a.eventId, event);
+      await link(a.eventId);
     } else {
       const id = await port.createEvent(event);
       await tx.update(appointments).set({ googleEventId: id }).where(eq(appointments.id, a.id));
+      await link(id);
     }
     return "synced";
   } catch (e) {

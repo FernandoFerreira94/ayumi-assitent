@@ -128,7 +128,7 @@ d("calendário do salão no Google e no link do iPhone (Postgres real)", () => {
     failing = new Set();
   });
 
-  it("salão de uma pessoa: um evento só, no appointments.google_event_id, sem link extra", async () => {
+  it("salão de uma pessoa: um evento só, no appointments.google_event_id, com a conta que o tem registrada", async () => {
     const [{ id: sSvc }] =
       await admin`insert into services (tenant_id,name,duration_min,price_cents) values (${S},'Unha',60,5000) returning id`;
     const [{ id: sCli }] = await admin`insert into clients (tenant_id,name) values (${S},'Joana') returning id`;
@@ -137,12 +137,19 @@ d("calendário do salão no Google e no link do iPhone (Postgres real)", () => {
     expect(calls).toEqual([{ token: tok.solo, op: "create", id: expect.any(String), summary: "Unha — Joana" }]);
     const ev = await eventOf(a);
     expect(ev).toBe(calls[0]!.id);
-    expect(await linksOf(a)).toEqual([]);
+    expect(await linksOf(a)).toEqual([{ user: users.solo, ev }]);
     // remarcar atualiza o mesmo evento
     await admin`update appointments set starts_at = starts_at + interval '1 day', ends_at = ends_at + interval '1 day' where id = ${a}`;
     expect(await google.syncAppointmentSafe(S, a)).toBe("synced");
     expect(calls[1]).toMatchObject({ token: tok.solo, op: "update", id: ev });
+    expect(calls).toHaveLength(2);
+    expect(await linksOf(a)).toEqual([{ user: users.solo, ev }]);
+    // cancelar apaga o evento e o vínculo
+    await admin`update appointments set status = 'cancelled' where id = ${a}`;
+    expect(await google.syncAppointmentSafe(S, a)).toBe("synced");
+    expect(calls[2]).toMatchObject({ token: tok.solo, op: "delete", id: ev });
     expect(await linksOf(a)).toEqual([]);
+    await admin`update appointments set status = 'confirmed' where id = ${a}`;
     expect(await db.withTenant(S, (tx) => salon.salonCalendarTargets(tx, a))).toEqual([
       { userId: users.solo, professionalId: solo },
     ]);
@@ -240,15 +247,62 @@ d("calendário do salão no Google e no link do iPhone (Postgres real)", () => {
     );
   });
 
-  it("evento antigo (antes da 0081) no google_event_id continua sendo atualizado, sem duplicar", async () => {
-    const a = await appt(T, bia);
-    cal[tok.bia] ??= new Map();
-    cal[tok.bia]!.set("legado-1", { summary: "velho", startsAt: new Date() });
-    await admin`update appointments set google_event_id = 'legado-1' where id = ${a}`;
+  it("evento antigo da dona (vínculo da 0081) passado para a Bia: um evento só no Google da dona, o original", async () => {
+    // Como a 0081 deixa: o evento está no Google da dona e o vínculo diz isso
+    const a = await appt(T, dona);
+    cal[tok.dona] ??= new Map();
+    cal[tok.dona]!.set("legado-dona", { summary: "Corte — Maria Silva", startsAt: new Date() });
+    await admin`update appointments set google_event_id = 'legado-dona' where id = ${a}`;
+    await admin`insert into google_event_links (appointment_id, account_user_id, event_id) values (${a}, ${users.dona}, 'legado-dona')`;
+    await admin`update appointments set professional_id = ${bia} where id = ${a}`;
     expect(await google.syncAppointmentSafe(T, a)).toBe("synced");
-    expect(calls.find((c) => c.token === tok.bia)).toMatchObject({ op: "update", id: "legado-1" });
-    expect(calls.filter((c) => c.token === tok.bia)).toHaveLength(1);
-    expect(await eventOf(a)).toBe("legado-1");
+    // No Google da dona: o original atualizado com o nome da Bia, nenhuma cópia nova
+    expect(calls.filter((c) => c.token === tok.dona)).toEqual([
+      { token: tok.dona, op: "update", id: "legado-dona", summary: "Bia · Corte — Maria Silva" },
+    ]);
+    // A Bia ganha o evento dela, nunca um PUT no id da dona
+    const created = calls.find((c) => c.token === tok.bia)!;
+    expect(created).toMatchObject({ op: "create", summary: "Corte — Maria Silva" });
+    expect(calls.some((c) => c.token === tok.bia && c.id === "legado-dona")).toBe(false);
+    expect(await eventOf(a)).toBe(created.id);
+    expect(await linksOf(a)).toEqual(
+      [
+        { user: users.bia, ev: created.id },
+        { user: users.dona, ev: "legado-dona" },
+      ].sort((x, y) => x.user.localeCompare(y.user)),
+    );
+  });
+
+  it("salão de uma pessoa que vira equipe: o evento que a dona já tinha é atualizado, não duplicado", async () => {
+    const u = `sc-vira-${sfx}`;
+    const t = `tok-vira-${sfx}`;
+    await admin`insert into "user" (id, name, email, "createdAt") values (${u}, 'vira', ${u + "@x.com"}, now())`;
+    await admin`insert into account (id, "accountId", "providerId", "userId", "accessToken", "accessTokenExpiresAt")
+      values (${"acc-" + u}, ${"gid-" + u}, 'google', ${u}, ${t}, now() + interval '1 hour')`;
+    const [{ id: V }] = await admin`insert into tenants (name) values (${"Salão Vira " + sfx}) returning id`;
+    try {
+      const [{ id: vSvc }] =
+        await admin`insert into services (tenant_id,name,duration_min,price_cents) values (${V},'Unha',60,5000) returning id`;
+      const [{ id: vCli }] = await admin`insert into clients (tenant_id,name) values (${V},'Joana') returning id`;
+      const [{ id: vDona }] =
+        await admin`insert into professionals (tenant_id, display_name, position) values (${V},'Dona',0) returning id`;
+      await admin`insert into memberships (user_id, tenant_id, role, professional_id) values (${u}, ${V}, 'owner', ${vDona})`;
+      const a = await appt(V, vDona, vCli, vSvc);
+      // Ainda sozinha: caminho de sempre
+      expect(await google.syncAppointmentSafe(V, a)).toBe("synced");
+      const original = await eventOf(a);
+      // Entra a Bia (sem Google) e a dona passa o atendimento para ela
+      const [{ id: vBia }] =
+        await admin`insert into professionals (tenant_id, display_name, position) values (${V},'Bia',1) returning id`;
+      await admin`update appointments set professional_id = ${vBia} where id = ${a}`;
+      calls.length = 0;
+      expect(await google.syncAppointmentSafe(V, a)).toBe("skipped"); // a Bia não tem Google
+      expect(calls).toEqual([{ token: t, op: "update", id: original, summary: "Bia · Unha — Joana" }]);
+      expect([...cal[t]!.keys()]).toEqual([original]);
+    } finally {
+      await admin`delete from tenants where id = ${V}`;
+      await admin`delete from "user" where id = ${u}`;
+    }
   });
 
   it("com o calendário do salão desligado, só a profissional recebe", async () => {

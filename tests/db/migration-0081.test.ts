@@ -13,7 +13,7 @@ d("migration 0081: calendário do salão (Postgres real)", () => {
   const nome = "assist_mig0081_test";
   let admin: ReturnType<typeof postgres>;
   let db: ReturnType<typeof postgres>;
-  let T: string, U: string, appt: string, apptU: string;
+  let T: string, U: string, V: string, W: string, appt: string, apptU: string, apptBia: string, apptDonaV: string, apptW: string;
   let antes: unknown;
 
   beforeAll(async () => {
@@ -41,6 +41,31 @@ d("migration 0081: calendário do salão (Postgres real)", () => {
     };
     appt = await seed(T, "ev-antigo");
     apptU = await seed(U, null);
+    // Quem tem o evento antigo no Google: a conta da profissional do atendimento (login ligado a ela) ou, sem
+    // login ligado, a da dona. Salão T: a dona tem Google e o atendimento é da profissional padrão (a dela).
+    // Salão V: a Bia tem login com Google e o atendimento é dela. Salão W: ninguém tem Google.
+    const user = async (id: string) => {
+      await db`insert into "user" (id, name, email) values (${id}, ${id}, ${id + "@x.com"})`;
+      await db`insert into account (id, "accountId", "providerId", "userId") values (${"acc-" + id}, ${"g-" + id}, 'google', ${id})`;
+    };
+    await user("dona-t");
+    const [{ id: pT }] = await db`insert into professionals (tenant_id, display_name, position) values (${T}, 'Dona', 0) returning id`;
+    await db`update appointments set professional_id = ${pT} where id = ${appt}`;
+    await db`insert into memberships (user_id, tenant_id, role) values ('dona-t', ${T}, 'owner')`;
+    [{ id: V }] = await db`insert into tenants (name) values ('V') returning id`;
+    await user("dona-v");
+    await user("bia-v");
+    const [{ id: pDona }] = await db`insert into professionals (tenant_id, display_name, position) values (${V}, 'Dona', 0) returning id`;
+    const [{ id: pBia }] = await db`insert into professionals (tenant_id, display_name, position) values (${V}, 'Bia', 1) returning id`;
+    await db`insert into memberships (user_id, tenant_id, role, professional_id) values ('dona-v', ${V}, 'owner', ${pDona}), ('bia-v', ${V}, 'professional', ${pBia})`;
+    apptBia = await seed(V, "ev-bia");
+    await db`update appointments set professional_id = ${pBia} where id = ${apptBia}`;
+    apptDonaV = await seed(V, "ev-dona-v");
+    await db`update appointments set professional_id = ${pDona} where id = ${apptDonaV}`;
+    // Profissional sem login: o evento foi para o Google da dona (como o caminho antigo resolvia? não: sem login,
+    // o caminho antigo não sincronizava). Sem conta: fica sem vínculo.
+    [{ id: W }] = await db`insert into tenants (name) values ('W') returning id`;
+    apptW = await seed(W, "ev-sem-conta");
     await db`insert into tenant_features (tenant_id, commission_enabled) values (${T}, true)`;
     antes = await db`select id, google_event_id, professional_id from appointments order by id`;
 
@@ -55,9 +80,21 @@ d("migration 0081: calendário do salão (Postgres real)", () => {
     await admin?.end();
   });
 
-  it("os eventos que já existem continuam em appointments.google_event_id; a tabela nova nasce vazia", async () => {
+  it("os eventos que já existem continuam em appointments.google_event_id", async () => {
     expect(await db`select id, google_event_id, professional_id from appointments order by id`).toEqual(antes);
-    expect((await db`select count(*)::int as n from google_event_links`)[0]!.n).toBe(0);
+  });
+
+  it("cada evento que já existe fica registrado na conta Google que o tem (da profissional ou da dona)", async () => {
+    const links = await db`select appointment_id as a, account_user_id as u, event_id as e from google_event_links order by event_id`;
+    expect(links).toEqual(
+      [
+        { a: appt, u: "dona-t", e: "ev-antigo" },
+        { a: apptBia, u: "bia-v", e: "ev-bia" },
+        { a: apptDonaV, u: "dona-v", e: "ev-dona-v" },
+      ].sort((x, y) => x.e.localeCompare(y.e)),
+    );
+    // sem conta Google nenhuma: sem vínculo (e nada some)
+    expect((await db`select count(*)::int as n from google_event_links where appointment_id = ${apptW}`)[0]!.n).toBe(0);
   });
 
   it("calendário do salão nasce ligado e não mexe no resto dos recursos", async () => {
@@ -67,12 +104,12 @@ d("migration 0081: calendário do salão (Postgres real)", () => {
   });
 
   it("RLS: cada salão só vê os vínculos dos próprios atendimentos", async () => {
-    await db`insert into "user" (id, name, email) values ('u1', 'u1', 'u1@x.com')`;
+    await db`insert into "user" (id, name, email) values ('u1', 'u1', 'u1@x.com') on conflict do nothing`;
     await db`insert into google_event_links (appointment_id, account_user_id, event_id) values (${appt}, 'u1', 'e1'), (${apptU}, 'u1', 'e2')`;
     const seen = await db.begin(async (tx) => {
       await tx`select set_config('app.tenant_id', ${T}, true)`;
       await tx`set local role app_user`;
-      return tx`select event_id from google_event_links`;
+      return tx`select event_id from google_event_links where account_user_id = 'u1'`;
     });
     expect(seen.map((r) => r.event_id)).toEqual(["e1"]);
     await expect(

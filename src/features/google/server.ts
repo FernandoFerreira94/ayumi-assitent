@@ -122,8 +122,10 @@ export async function syncAppointmentSafe(tenantId: string, appointmentId: strin
     if (!row) return "skipped";
     // Com equipe: o calendário do salão (a profissional do atendimento e, se ligado, a dona)
     if (row.team) return await withTenant(tenantId, (tx) => syncSalonAppointment(tx, appointmentId, calendarForUser));
-    const port = await calendarForProfessional(row.professionalId);
-    return await withTenant(tenantId, (tx) => syncAppointment(tx, port, appointmentId));
+    const acc = await professionalGoogleAccount(row.professionalId);
+    const token = await accessTokenOf(acc);
+    const port = token ? googleCalendar(token) : null;
+    return await withTenant(tenantId, (tx) => syncAppointment(tx, port, appointmentId, acc?.userId));
   } catch (e) {
     console.error("google_sync_failed", { appointmentId, error: e instanceof Error ? e.message : String(e) });
     return e instanceof GoogleAuthError ? "auth" : "failed";

@@ -74,7 +74,8 @@ const failure = (e: unknown): SyncResult => (e instanceof GoogleAuthError ? "aut
  * - conta que não deve mais ter o evento (trocou de profissional, cancelou, desligou o recurso): apaga lá
  * - conta que deve: atualiza ou cria. Na cópia da dona o título começa com o nome da profissional e a cliente não
  *   é convidada (o convite vai só pelo evento da profissional).
- * Evento antigo (antes da 0081) no `google_event_id` sem vínculo é tomado como da conta da profissional atual.
+ * A conta de cada evento vem só de `google_event_links` (a 0081 registrou os antigos e o caminho de uma pessoa
+ * registra os novos): `google_event_id` sem vínculo não é atribuído a ninguém por palpite.
  * Cada conta é tratada à parte: erro numa não impede a outra. O resultado é o da conta da profissional.
  */
 export async function syncSalonAppointment(
@@ -123,12 +124,6 @@ export async function syncSalonAppointment(
       await tx.update(appointments).set({ googleEventId: null }).where(eq(appointments.id, appointmentId));
     }
   };
-
-  // Evento de antes da 0081 (ou do salão quando era de uma pessoa só): é da conta da profissional atual
-  if (primaryEvent && plan.primary && ![...known.values()].includes(primaryEvent) && !known.has(plan.primary.userId)) {
-    known.set(plan.primary.userId, primaryEvent);
-    await link(plan.primary.userId, primaryEvent);
-  }
 
   const wanted = src.status === "cancelled" ? [] : [plan.primary, plan.owner].filter((t): t is CalendarTarget => !!t);
   let result: SyncResult = plan.primary ? "synced" : "skipped";
