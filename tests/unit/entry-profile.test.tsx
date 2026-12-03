@@ -45,7 +45,7 @@ describe("EntryYou", () => {
     expect(onContinue).toHaveBeenCalledWith({ firstName: "Carla", lastName: "Mendes" });
   });
 
-  it("exige nome e sobrenome antes de seguir", async () => {
+  it("exige o nome antes de seguir; sobrenome vazio passa", async () => {
     const user = userEvent.setup();
     const onContinue = vi.fn();
     render(<EntryYou initial={{ firstName: "", lastName: "" }} profileOnly={false} onContinue={onContinue} />);
@@ -55,8 +55,8 @@ describe("EntryYou", () => {
 
     await user.type(screen.getByRole("textbox", { name: "Nome" }), "Carla");
     await user.click(screen.getByRole("button", { name: /Continuar/ }));
-    expect(screen.getByRole("alert")).toHaveTextContent("Informe seu sobrenome");
-    expect(onContinue).not.toHaveBeenCalled();
+    expect(screen.queryByRole("alert")).toBeNull();
+    expect(onContinue).toHaveBeenCalledWith({ firstName: "Carla", lastName: "" });
   });
 });
 
