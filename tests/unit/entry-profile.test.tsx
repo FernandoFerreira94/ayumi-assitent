@@ -19,6 +19,7 @@ import { saveOnboardingSalon } from "@/features/salon/actions";
 import { EntrySalon } from "@/features/onboarding/EntrySalon";
 import { EntryYou } from "@/features/onboarding/EntryYou";
 import { notify } from "@/components/feedback/toast";
+import { maskPhone } from "@/lib/phone";
 import type { StudioAddress } from "@/features/salon/address";
 
 const emptyAddress: StudioAddress = {
@@ -85,13 +86,16 @@ describe("EntrySalon", () => {
     await user.type(screen.getByRole("textbox", { name: "Nome do estabelecimento" }), "Studio Carla");
     await user.click(screen.getByRole("button", { name: /Salvar e continuar/ }));
     // Sem telefone não trava: o próximo aviso já é o do segmento
-    expect(screen.getByRole("alert")).toHaveTextContent("Marque pelo menos um segmento");
+    await waitFor(() => expect(screen.getByRole("alert")).toHaveTextContent("Marque pelo menos um segmento"));
     expect(onSaved).not.toHaveBeenCalled();
-    // A tela devolve o foco ao campo do aviso num requestAnimationFrame: sem esperar, ele roubava o foco no meio da digitação abaixo
-    await new Promise((r) => requestAnimationFrame(() => setTimeout(r, 0)));
+    // O aviso leva o foco para os segmentos num requestAnimationFrame: sob carga ele chega atrasado e,
+    // se chegar no meio do user.type, o "123" cai fora do telefone. Espera o foco assentar antes de digitar.
+    await waitFor(() => expect(screen.getByRole("button", { name: "Segmentos" })).toHaveFocus());
 
     // Telefone digitado errado continua avisando
-    await user.type(screen.getByRole("textbox", { name: /Telefone do estabelecimento/ }), "123");
+    const phone = screen.getByRole("textbox", { name: /Telefone do estabelecimento/ });
+    await user.type(phone, "123");
+    expect(phone).toHaveValue(maskPhone("123"));
     await user.click(screen.getByRole("button", { name: /Salvar e continuar/ }));
     // waitFor: sob carga (suíte inteira com banco) o aviso novo chega depois do clique
     await waitFor(() => expect(screen.getByRole("alert")).toHaveTextContent("Confira o telefone com DDD"));
@@ -116,7 +120,7 @@ describe("EntrySalon", () => {
     expect(saveOnboardingSalon).toHaveBeenCalledTimes(1);
     const fd = vi.mocked(saveOnboardingSalon).mock.calls[0]![0] as FormData;
     expect(fd.get("businessPhone")).toBe("");
-    expect(onSaved).toHaveBeenCalledWith("Studio Carla");
+    expect(onSaved).toHaveBeenCalledWith("Studio Carla", ["nail_designer"]);
   });
 
   it("salva nome juntado e segue sem endereço quando os obrigatórios estão ok", async () => {
@@ -143,6 +147,6 @@ describe("EntrySalon", () => {
     expect(fd.get("businessPhone")).toBe("(12) 98765-4321");
     expect(fd.getAll("segments")).toEqual(["nail_designer"]);
     expect(notify.success).toHaveBeenCalledWith("Dados do estabelecimento salvos");
-    expect(onSaved).toHaveBeenCalledWith("Studio Carla");
+    expect(onSaved).toHaveBeenCalledWith("Studio Carla", ["nail_designer"]);
   });
 });

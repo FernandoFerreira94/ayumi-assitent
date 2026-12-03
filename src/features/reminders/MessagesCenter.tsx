@@ -43,7 +43,7 @@ import {
 } from "./text";
 
 const CHIPS = [
-  ["{nome}", "nome da cliente"],
+  ["{nome}", "nome do cliente"],
   ["{servico}", "serviço"],
   ["{dia}", "hoje, amanhã ou a data"],
   ["{hora}", "horário"],
@@ -149,7 +149,7 @@ export function MessagesCenter({
       <div className="grid gap-1.5 rounded-[1.75rem] bg-chat-bg p-3 text-left">
         <p className="flex items-center gap-2 text-xs font-bold text-muted">
           <IconTile name="chat" tint="green" />
-          Assim a cliente recebe ao agendar
+          Assim o cliente recebe ao agendar
         </p>
         <p className="ml-auto min-w-0 max-w-[94%] whitespace-pre-wrap break-words rounded-2xl rounded-br-sm bg-chat-out px-3.5 py-2.5 text-sm font-semibold leading-5">
           {bookingPreview}
@@ -454,7 +454,7 @@ function Row({
             ) : null}
           </span>
           <span className={`truncate text-sm font-semibold text-muted ${on ? "" : "italic"}`}>
-            {on ? rowPreview(k, s, salon) : "A cliente não recebe"}
+            {on ? rowPreview(k, s, salon) : "O cliente não recebe"}
           </span>
         </span>
         <span aria-hidden="true" className="shrink-0 text-muted/60">
@@ -580,7 +580,7 @@ function Prefs({
       >
         <div className={`${SHEET_SCROLL} grid content-start gap-4`}>
           <fieldset className="grid gap-2">
-            <legend className="pb-2 font-bold">Como chamar a cliente</legend>
+            <legend className="pb-2 font-bold">Como chamar o cliente</legend>
             <div
               className="grid grid-cols-2 gap-1 rounded-full bg-soft p-1"
               role="radiogroup"
@@ -801,7 +801,7 @@ function EditorForm({
       >
         <span className="flex min-w-0 items-center gap-2">
           <span aria-hidden="true" className={`size-2 shrink-0 rounded-full ${on ? "bg-ok" : "bg-muted/50"}`} />
-          {on ? "Ativa: a cliente recebe" : "Desativada: a cliente não recebe"}
+          {on ? "Ativa: o cliente recebe" : "Desativada: o cliente não recebe"}
         </span>
         <Switch checked={on} onChange={setOn} label={`${MESSAGE_NAME[k]} ativa`} />
       </div>
@@ -855,14 +855,14 @@ function EditorForm({
       ) : null}
 
       {withReplies ? (
-        <section aria-label="Respostas da cliente" className="mt-2 grid gap-2.5 rounded-3xl bg-soft/60 p-4">
+        <section aria-label="Respostas do cliente" className="mt-2 grid gap-2.5 rounded-3xl bg-soft/60 p-4">
           <div className="flex items-start justify-between gap-3">
             <div className="min-w-0">
-              <h3 className="font-bold">Quando a cliente responde</h3>
+              <h3 className="font-bold">Quando o cliente responde</h3>
               <p className="text-sm font-semibold text-muted">
                 {replyOn
                   ? "Resposta automática para quem ainda não confirmou. Vale para o 1º e o 2º aviso."
-                  : "Desativada: o app entende a resposta e avisa você, mas ela não recebe nada."}
+                  : "Desativada: o app entende a resposta e avisa você, mas ele não recebe nada."}
               </p>
             </div>
             <Switch checked={replyOn} onChange={setReplyOn} label="Respostas ativas" />

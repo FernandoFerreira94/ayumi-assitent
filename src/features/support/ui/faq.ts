@@ -1,8 +1,8 @@
 /** Dúvidas comuns da tela Ajuda e suporte (links para a seção que resolve). */
 export const FAQ: { q: string; a: string; href?: string; link?: string }[] = [
   {
-    q: "Os lembretes não chegaram para a cliente",
-    a: "Confira se o WhatsApp está conectado e se os avisos estão ligados em Mensagens para a cliente.",
+    q: "Os lembretes não chegaram para o cliente",
+    a: "Confira se o WhatsApp está conectado e se os avisos estão ligados em Mensagens para o cliente.",
     href: "/ajustes/whatsapp",
     link: "Ver WhatsApp",
   },

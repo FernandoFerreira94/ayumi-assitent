@@ -38,7 +38,7 @@ export function periodText(startsOn: string | null, endsOn: string | null): stri
 /** "Só para as 30 primeiras clientes! Restam 12 vagas." */
 export function capText(maxClients: number | null, left: number | null): string {
   if (maxClients === null) return "";
-  const head = maxClients === 1 ? "Só para a primeira cliente!" : `Só para as ${maxClients} primeiras clientes!`;
+  const head = maxClients === 1 ? "Só para o primeiro cliente!" : `Só para os ${maxClients} primeiros clientes!`;
   if (left === null || left >= maxClients) return head;
   if (left <= 0) return "Vagas esgotadas.";
   return `${head} ${left === 1 ? "Resta 1 vaga." : `Restam ${left} vagas.`}`;
@@ -65,9 +65,9 @@ export function promoText(f: PromoFacts, salon: SalonInfo, variant: ShareVariant
   ].filter(Boolean);
   const lines =
     variant === "status"
-      ? [head, f.offer, price, [when, cap].filter(Boolean).join(" "), place[0] ?? "", `${f.cta} 💜`].filter(Boolean)
+      ? [head, f.offer, price, [when, cap].filter(Boolean).join(" "), place[0] ?? "", `${f.cta} ✅`].filter(Boolean)
       : [
-          "Oi! Tudo bem? 💜",
+          "Oi! Tudo bem?",
           "",
           head,
           "",

@@ -17,7 +17,7 @@ test("Ajustes > Pagamentos: padrões aprovados, salvar e continuar salvo", async
 
   await page.getByLabel("Sinal sugerido").selectOption("50");
   await page.getByLabel("Antecedência para virar crédito").selectOption("48");
-  await expect(page.getByText("Cancelou com 48 horas ou mais: tudo vira crédito da cliente.")).toBeVisible();
+  await expect(page.getByText("Cancelou com 48 horas ou mais: tudo vira crédito do cliente.")).toBeVisible();
   await page.getByRole("switch", { name: "Faltou com pacote: perde a sessão" }).click();
   await expect(page.getByText("A sessão volta para o pacote.")).toBeVisible();
   await page.getByLabel("Chave Pix do estabelecimento").fill("salao@pix.com");

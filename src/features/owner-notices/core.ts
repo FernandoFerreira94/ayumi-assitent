@@ -250,7 +250,7 @@ async function build(
       const hol = days.filter((d) => d.holiday).map((d) => d.holiday);
       const body = [
         total
-          ? `${total === 1 ? "1 cliente marcada" : `${total} clientes marcadas`} para a semana.`
+          ? `${total === 1 ? "1 cliente marcado" : `${total} clientes marcados`} para a semana.`
           : "Semana com a agenda aberta.",
         hol.length ? `Atenção: ${hol.join(", ")}.` : "",
         "Toque para ver o roteiro.",

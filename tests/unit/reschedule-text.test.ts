@@ -9,7 +9,7 @@ describe("texto do aviso de remarcação", () => {
   it("padrão: sem o nome da cliente, com dia, hora e endereço", () => {
     const t = rescheduleText(a, now, { address: "Rua A, 10" });
     expect(t).toBe(
-      "Oi! Seu horário de Escova foi remarcado 💜\n📅 amanhã, dia 11/11\n🕒 14:30\n📍 Rua A, 10\n\nQualquer dúvida, é só me chamar!",
+      "Oi! Seu horário de Escova foi remarcado ✅\n📅 amanhã, dia 11/11\n🕒 14:30\n📍 Rua A, 10\n\nQualquer dúvida, é só me chamar!",
     );
     expect(DEFAULT_RESCHEDULE).not.toContain("{nome}");
   });
@@ -54,12 +54,12 @@ describe("cancelamento e remarcação com dinheiro já pago", () => {
     expect(cancelText(a, eve)).toMatch(/^Oi! Seu horário de Gel \(amanhã, dia 11\/11, às 14:30\) foi cancelado\./);
     expect(cancelText(a, eve, { template: "Cancelado: {servico} {hora}" })).toBe("Cancelado: Gel 14:30");
     const t = cancelText({ ...a, creditCents: 3000 }, eve);
-    expect(t).toMatch(/O valor de R\$\s30,00 que você já tinha pago ficou como crédito para o seu próximo horário 💜$/);
+    expect(t).toMatch(/O valor de R\$\s30,00 que você já tinha pago ficou como crédito para o seu próximo horário.$/);
     expect(t).not.toMatch(/retid/i);
   });
   it("remarcação com algo pago avisa que continua valendo", async () => {
     const { rescheduleText } = await import("@/features/reminders/text");
-    expect(rescheduleText({ ...a, paidCents: 3000 }, eve)).toContain("O que você já pagou continua valendo para o novo horário 💜");
+    expect(rescheduleText({ ...a, paidCents: 3000 }, eve)).toContain("O que você já pagou continua valendo para o novo horário.");
     expect(rescheduleText(a, eve)).not.toContain("continua valendo");
   });
 });

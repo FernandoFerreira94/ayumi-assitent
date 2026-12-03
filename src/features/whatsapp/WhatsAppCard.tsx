@@ -376,7 +376,7 @@ export function WhatsAppCard({
             WhatsApp
           </TileTitle>
           <p className="text-sm font-semibold text-muted">
-            {open ? "Digite o número do estabelecimento para gerar o código." : "Ligue para enviar lembretes às clientes."}
+            {open ? "Digite o número do estabelecimento para gerar o código." : "Ligue para enviar lembretes aos clientes."}
           </p>
         </div>
         <Switch

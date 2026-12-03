@@ -160,7 +160,7 @@ export function BulkBar() {
     <>
       <div
         role="toolbar"
-        aria-label="Ações para as clientes escolhidas"
+        aria-label="Ações para os clientes escolhidos"
         className="bulkbar glass fixed inset-x-3 z-30 mx-auto flex max-w-[496px] lg:sticky lg:inset-x-auto lg:bottom-6 lg:mt-4 items-center gap-2 rounded-[1.75rem] p-2 pl-5 shadow-lg"
       >
         <span className="min-w-0 flex-1 truncate text-base font-bold">
@@ -269,7 +269,7 @@ function BulkDeleteSheet({
     }
     onOpenChange(false);
     if (res.failed === 0) {
-      notify.success(done === 1 ? "Cliente excluída" : `${done} clientes excluídas`);
+      notify.success(done === 1 ? "Cliente excluído" : `${done} clientes excluídos`);
       onDone();
     } else if (done > 0) {
       notify.warning(
@@ -278,7 +278,7 @@ function BulkDeleteSheet({
       );
       onDone();
     } else {
-      notify.problem("Nenhuma cliente foi excluída", "Atualize a página e tente de novo.");
+      notify.problem("Nenhum cliente foi excluído", "Atualize a página e tente de novo.");
     }
   }
 

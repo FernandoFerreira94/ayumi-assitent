@@ -41,8 +41,8 @@ export function MessagesPhone({
   }, [selected]);
 
   return (
-    <aside aria-label="Como a cliente vê" className="sticky top-6 grid min-w-0 gap-3">
-      <p className="px-1 text-xs font-bold uppercase tracking-wide text-muted">Como a cliente vê · ao vivo</p>
+    <aside aria-label="Como o cliente vê" className="sticky top-6 grid min-w-0 gap-3">
+      <p className="px-1 text-xs font-bold uppercase tracking-wide text-muted">Como o cliente vê · ao vivo</p>
       <div className="rounded-[2.5rem] bg-primary/15 p-2.5 shadow-[0_24px_50px_-24px_rgba(109,74,255,0.55)]">
         <div className="flex max-h-[calc(100dvh-15rem)] min-h-[28rem] flex-col overflow-hidden rounded-[2rem] bg-chat-bg">
           <div className="flex items-center gap-2.5 bg-surface px-4 py-3">
@@ -88,7 +88,7 @@ export function MessagesPhone({
                   ) : null}
                   {it.off ? (
                     <p className="w-full rounded-2xl rounded-br-sm border-2 border-dashed border-muted/40 px-3 py-2.5 text-sm font-semibold italic text-muted">
-                      Desativada: a cliente não recebe esta mensagem
+                      Desativada: o cliente não recebe esta mensagem
                     </p>
                   ) : (
                     <p

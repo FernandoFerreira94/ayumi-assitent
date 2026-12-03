@@ -75,7 +75,7 @@ export function lockedPart(key: MessageKey, confirmed: boolean): string | null {
   }
   if (key === "booking") return "Sinal e Pix, recibo de pagamento e sessão do pacote entram sozinhos quando houver";
   if (key === "reschedule") return "“O que você já pagou continua valendo” entra sozinho quando houver pagamento";
-  if (key === "cancel") return "A linha do crédito entra sozinha quando o que ela pagou vira crédito";
+  if (key === "cancel") return "A linha do crédito entra sozinha quando o que ele pagou vira crédito";
   return null;
 }
 

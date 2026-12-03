@@ -625,7 +625,7 @@ export function IphoneCalendarCard({
                     <span className="flex items-center gap-2.5">
                       <IconTile name="eyeOff" tint="gray" />
                       <span>
-                        <span className="block text-sm font-bold">Ocultar nome da cliente</span>
+                        <span className="block text-sm font-bold">Ocultar nome do cliente</span>
                         <span className="block text-xs font-semibold text-muted">Mostra só o serviço</span>
                       </span>
                     </span>
@@ -633,7 +633,7 @@ export function IphoneCalendarCard({
                       checked={hideNames}
                       onChange={(v) => void toggleHide(v)}
                       busy={busy === "hide"}
-                      label="Ocultar nome da cliente"
+                      label="Ocultar nome do cliente"
                     />
                   </div>
                   {enabled ? (

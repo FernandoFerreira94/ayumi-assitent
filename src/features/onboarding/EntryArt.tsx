@@ -23,7 +23,7 @@ function Notice({ title, when, body, dim }: { title: string; when: string; body:
 export function PushArt({ muted }: { muted?: boolean }) {
   return (
     <div className={`grid w-full gap-2.5 ${muted ? "opacity-50 grayscale" : ""}`} aria-hidden="true">
-      <Notice dim title="Bom dia ☀️" when="7:00" body="Primeira cliente às 9h: Carla, design de sobrancelha." />
+      <Notice dim title="Bom dia ☀️" when="7:00" body="Primeiro cliente às 9h: Carla, design de sobrancelha." />
       <Notice title="Ana Paula confirmou" when="agora" body="Amanhã às 14h · Alongamento de cílios" />
       <Notice title="Novo pelo WhatsApp" when="2 min" body="Bia quer remarcar sexta, 10h. Toque para responder." />
     </div>

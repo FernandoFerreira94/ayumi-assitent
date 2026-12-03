@@ -11,17 +11,17 @@ export function PlansSetup({ missing }: { missing: "service" | "client" }) {
   const service = missing === "service";
   return (
     <section
-      aria-label={service ? "Cadastre um serviço primeiro" : "Cadastre uma cliente"}
+      aria-label={service ? "Cadastre um serviço primeiro" : "Cadastre um cliente"}
       className="glass mb-3 grid gap-3 rounded-[1.75rem] p-5 md:grid-cols-[1fr_auto] md:items-center"
     >
       <div className="grid gap-1">
         <TileTitle as="h2" icon={service ? "scissors" : "users"} tint="lavender">
-          {service ? "Cadastre um serviço primeiro" : "Cadastre uma cliente"}
+          {service ? "Cadastre um serviço primeiro" : "Cadastre um cliente"}
         </TileTitle>
         <p className="text-sm font-semibold text-muted">
           {service
             ? "Pacotes e promoções são montados em cima dos seus serviços. Cadastre ao menos um para começar."
-            : "Para vender um pacote, cadastre ao menos uma cliente."}
+            : "Para vender um pacote, cadastre ao menos um cliente."}
         </p>
       </div>
       <div className="grid md:justify-items-end">

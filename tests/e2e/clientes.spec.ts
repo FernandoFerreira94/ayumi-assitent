@@ -2,17 +2,17 @@ import { expect, test } from "./fixtures";
 
 test("cadastra cliente, avisa duplicado e busca", async ({ page }) => {
   await page.goto("/clientes");
-  await expect(page.getByText("Nenhuma cliente ainda")).toBeVisible();
+  await expect(page.getByText("Nenhum cliente ainda")).toBeVisible();
 
   const cadastrar = async (nome: string, tel: string) => {
-    await page.getByRole("button", { name: "Nova cliente" }).click();
+    await page.getByRole("button", { name: "Novo cliente" }).click();
     await page.getByLabel("Nome").fill(nome);
     await page.getByLabel("WhatsApp").fill(tel);
     await page.getByRole("button", { name: "Salvar" }).click();
   };
 
   await cadastrar("Maria Silva", "11987654321");
-  await expect(page.getByText("Cliente cadastrada")).toBeVisible();
+  await expect(page.getByText("Cliente cadastrado")).toBeVisible();
   await expect(page.getByText("Maria Silva")).toBeVisible();
   await expect(page.getByText("(11) 98765-4321")).toBeVisible();
   // Total do salão em destaque no topo
@@ -21,7 +21,7 @@ test("cadastra cliente, avisa duplicado e busca", async ({ page }) => {
   await expect(page.getByRole("heading", { name: "M", exact: true })).toBeVisible();
 
   await cadastrar("Outra Pessoa", "11987654321");
-  await expect(page.getByRole("alert").filter({ hasText: "Este número já é de outra cliente" })).toBeVisible();
+  await expect(page.getByRole("alert").filter({ hasText: "Este número já é de outro cliente" })).toBeVisible();
   await page.keyboard.press("Escape");
 
   // Busca enquanto digita, sem Enter
@@ -36,11 +36,11 @@ test("cadastra cliente, avisa duplicado e busca", async ({ page }) => {
 
 test("tocar no nome abre o cartão da cliente com histórico e ações", async ({ page }) => {
   await page.goto("/clientes");
-  await page.getByRole("button", { name: "Nova cliente" }).click();
+  await page.getByRole("button", { name: "Novo cliente" }).click();
   await page.getByLabel("Nome").fill("Bia Souza");
   await page.getByLabel("WhatsApp").fill("11912345678");
   await page.getByRole("button", { name: "Salvar" }).click();
-  await expect(page.getByText("Cliente cadastrada")).toBeVisible();
+  await expect(page.getByText("Cliente cadastrado")).toBeVisible();
 
   const cartao = page.getByRole("dialog", { name: "Bia Souza" });
   // Antes da hidratação o toque não abre a folha: repete até abrir
@@ -75,11 +75,11 @@ test("Selecionar: escolhe várias, confirma e exclui em lote", async ({ page }) 
     ["Bruna Reis", "11911110002"],
     ["Carla Dias", "11911110003"],
   ]) {
-    await page.getByRole("button", { name: "Nova cliente" }).click();
+    await page.getByRole("button", { name: "Novo cliente" }).click();
     await page.getByLabel("Nome").fill(nome);
     await page.getByLabel("WhatsApp").fill(tel);
     await page.getByRole("button", { name: "Salvar" }).click();
-    await expect(page.getByText("Cliente cadastrada").first()).toBeVisible();
+    await expect(page.getByText("Cliente cadastrado").first()).toBeVisible();
   }
 
   await page.getByTestId("select-toggle").click();
@@ -98,7 +98,7 @@ test("Selecionar: escolhe várias, confirma e exclui em lote", async ({ page }) 
   await expect(page.getByText("Não dá para desfazer.")).toBeVisible();
   await page.getByTestId("bulk-confirm").click();
 
-  await expect(page.getByText("2 clientes excluídas")).toBeVisible();
+  await expect(page.getByText("2 clientes excluídos")).toBeVisible();
   await expect(page.getByText("Bruna Reis")).toBeVisible();
   await expect(page.getByText("Ana Lima")).toHaveCount(0);
   await expect(page.getByTestId("client-count")).toHaveText("1 cliente no total");
@@ -117,14 +117,14 @@ test("cadastra cliente sem telefone (Instagram) e mostra Sem WhatsApp na ficha e
       ),
     );
   await page.goto("/clientes");
-  await page.getByRole("button", { name: "Nova cliente" }).click();
-  const folha = page.getByRole("dialog", { name: "Nova cliente" });
+  await page.getByRole("button", { name: "Novo cliente" }).click();
+  const folha = page.getByRole("dialog", { name: "Novo cliente" });
   await folha.getByLabel("Nome").fill("Luana Reis");
   await folha.getByLabel("Instagram").fill("@Luana.Nails");
-  await expect(folha.getByText("Sem número, ela não recebe confirmação nem lembretes")).toBeVisible();
+  await expect(folha.getByText("Sem número, ele não recebe confirmação nem lembretes")).toBeVisible();
   if (shots) await page.screenshot({ path: `${shots}/celular-1-cadastro.png` });
   await folha.getByRole("button", { name: "Salvar" }).click();
-  await expect(page.getByText("Cliente cadastrada")).toBeVisible();
+  await expect(page.getByText("Cliente cadastrado")).toBeVisible();
   await expect(page.getByText("@luana.nails")).toBeVisible();
   if (shots) await page.screenshot({ path: `${shots}/celular-2-lista.png` });
 
@@ -152,8 +152,8 @@ test("cadastra cliente sem telefone (Instagram) e mostra Sem WhatsApp na ficha e
       await expect(page.getByRole("link", { name: "@luana.nails" }).first()).toBeVisible({ timeout: 1000 });
     }).toPass();
     await page.screenshot({ path: `${shots}/desktop-1-ficha.png` });
-    await page.getByRole("button", { name: "Nova cliente" }).click();
-    await page.getByRole("dialog", { name: "Nova cliente" }).getByLabel("Nome").fill("Rafa Lima");
+    await page.getByRole("button", { name: "Novo cliente" }).click();
+    await page.getByRole("dialog", { name: "Novo cliente" }).getByLabel("Nome").fill("Rafa Lima");
     await page.screenshot({ path: `${shots}/desktop-2-cadastro.png` });
   }
 });

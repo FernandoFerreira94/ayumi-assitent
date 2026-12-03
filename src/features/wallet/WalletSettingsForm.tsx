@@ -75,8 +75,8 @@ export function WalletSettingsForm({ settings }: { settings: WalletSettings }) {
           label="Prazo para cancelar sem perder nada"
           hint={
             notice === 0
-              ? "Cancelou: tudo vira crédito da cliente."
-              : `Cancelou com ${hoursLabel(notice)} ou mais: tudo vira crédito da cliente.`
+              ? "Cancelou: tudo vira crédito do cliente."
+              : `Cancelou com ${hoursLabel(notice)} ou mais: tudo vira crédito do cliente.`
           }
           control={
             <select
@@ -106,8 +106,8 @@ export function WalletSettingsForm({ settings }: { settings: WalletSettings }) {
           }
           hint={
             lateKeeps
-              ? "Se ela pagou mais que o sinal, a diferença vira crédito."
-              : "Tudo o que ela pagou vira crédito."
+              ? "Se ele pagou mais que o sinal, a diferença vira crédito."
+              : "Tudo o que ele pagou vira crédito."
           }
         />
         <Toggle
@@ -117,8 +117,8 @@ export function WalletSettingsForm({ settings }: { settings: WalletSettings }) {
           label="Faltou: você fica com o sinal"
           hint={
             noShowKeeps
-              ? "Se ela pagou mais que o sinal, a diferença vira crédito."
-              : "Tudo o que ela pagou vira crédito."
+              ? "Se ele pagou mais que o sinal, a diferença vira crédito."
+              : "Tudo o que ele pagou vira crédito."
           }
         />
         <Toggle
@@ -173,7 +173,7 @@ export function WalletSettingsForm({ settings }: { settings: WalletSettings }) {
           <span className="text-sm font-semibold text-muted">
             {pixOk
               ? "Opcional. Vai na mensagem do sinal, com o Pix copia e cola já com o valor."
-              : "Não reconheci o tipo da chave: a cliente recebe só a chave em texto, sem o copia e cola."}
+              : "Não reconheci o tipo da chave: o cliente recebe só a chave em texto, sem o copia e cola."}
           </span>
         </label>
       </Card>

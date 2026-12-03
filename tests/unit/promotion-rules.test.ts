@@ -93,8 +93,8 @@ describe("promoção de desconto: formulário e texto", () => {
         "✨ Black Friday · Estúdio Yumi ✨",
         "20% de desconto em Esmaltação",
         "De R$ 45,00 por R$ 36,00 (economize R$ 9,00)",
-        "Válido até 30/11. Só para as 30 primeiras clientes! Restam 12 vagas.",
-        "Agende o seu horário 💜",
+        "Válido até 30/11. Só para os 30 primeiros clientes! Restam 12 vagas.",
+        "Agende o seu horário ✅",
       ].join("\n"),
     );
   });

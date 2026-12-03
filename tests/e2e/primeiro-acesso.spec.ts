@@ -37,6 +37,12 @@ test.describe("conta nova", () => {
     await expect(page).toHaveURL(/\/primeiro-acesso/);
     const salao = `Studio Carla ${randomUUID().slice(0, 6)}`;
     await preencheVoceESalao(page, salao);
+    // Seu assistente: opcional, a escolha troca as cores na hora e fica salva
+    await expect(page.getByRole("heading", { name: "Escolha seu assistente" })).toBeVisible();
+    await page.getByRole("tab", { name: "Masculino" }).click();
+    await page.getByRole("button", { name: "Topete", exact: true }).click();
+    await expect(page.locator("html")).toHaveAttribute("data-mascot", "topete");
+    await page.getByRole("button", { name: "Continuar com Topete" }).click();
     await expect(page.getByRole("heading", { name: "Quando você atende?" })).toBeVisible();
     const t = await salaoSalvo(salao);
     expect(t.owner_name).toBe("Carla Mendes");
@@ -50,12 +56,14 @@ test.describe("conta nova", () => {
     await page.emulateMedia({ reducedMotion: "reduce" });
     await page.goto("/primeiro-acesso");
     await preencheVoceESalao(page, `Studio Carla ${randomUUID().slice(0, 6)}`);
+    await expect(page.getByRole("heading", { name: "Escolha seu assistente" })).toBeVisible();
+    await page.getByRole("button", { name: "Pular", exact: true }).click();
     await page.getByRole("button", { name: "Salvar horários" }).click();
 
     await expect(page.getByRole("heading", { name: "Suas mensagens para clientes já estão ativas" })).toBeVisible();
     await expect(page.getByText("Opcional · leva 1 minuto")).toBeVisible();
-    await expect(page.getByText("4 de 8")).toBeVisible();
-    await expect(page.getByText("Assim a cliente recebe ao agendar")).toBeVisible();
+    await expect(page.getByText("5 de 9")).toBeVisible();
+    await expect(page.getByText("Assim o cliente recebe ao agendar")).toBeVisible();
     if (process.env.SHOT_DIR)
       await page.screenshot({ path: `${process.env.SHOT_DIR}/entrada-mensagens.png`, fullPage: true });
     await page.getByRole("button", { name: "Continuar com estas mensagens" }).click();

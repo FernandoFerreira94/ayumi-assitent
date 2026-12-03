@@ -17,7 +17,7 @@ export function UnclearLabelButtons({ ids, current }: { ids: string[]; current: 
     });
   }
   return (
-    <div role="group" aria-label="O que a cliente quis dizer" className="flex flex-wrap gap-2">
+    <div role="group" aria-label="O que o cliente quis dizer" className="flex flex-wrap gap-2">
       {UNCLEAR_LABELS.map((l) => (
         <button
           key={l}

@@ -12,11 +12,11 @@ test("cria serviço, cliente e agendamento; avisa conflito; cancela com desfazer
   await expect(page.getByText("Alongamento · 1h · R$ 150,00")).toBeVisible();
 
   await page.goto("/clientes");
-  await page.getByRole("button", { name: "Nova cliente" }).click();
+  await page.getByRole("button", { name: "Novo cliente" }).click();
   await page.getByLabel("Nome").fill("Maria Silva");
   await page.getByLabel("WhatsApp").fill("11987654321");
   await page.getByRole("button", { name: "Salvar" }).click();
-  await expect(page.getByText("Cliente cadastrada")).toBeVisible();
+  await expect(page.getByText("Cliente cadastrado")).toBeVisible();
 
   // Amanhã: horário de hoje que já terminou seria concluído sozinho ao abrir a agenda
   await page.goto(`/calendario?d=${addDays(todayStr(), 1)}`);

@@ -40,7 +40,7 @@ export function ClientsDesk({
     <SelectionCtx.Provider value={{ selectedId, select }}>
       <div className="lg:grid lg:grid-cols-[minmax(0,420px)_minmax(0,1fr)] lg:items-start lg:gap-6">
         <div className="min-w-0">{children}</div>
-        <aside aria-label="Ficha da cliente" className="hidden lg:sticky lg:top-6 lg:block">
+        <aside aria-label="Ficha do cliente" className="hidden lg:sticky lg:top-6 lg:block">
           {selected ? (
             <ClientPanel key={selected.id} client={selected} onGone={() => select(null)} />
           ) : (
@@ -118,9 +118,9 @@ function Overview({ summary }: { summary: { total: number; gone: number; fresh: 
     </Link>
   );
   return (
-    <section aria-label="Resumo das clientes" className="glass rounded-[1.75rem] px-6 py-5">
+    <section aria-label="Resumo dos clientes" className="glass rounded-[1.75rem] px-6 py-5">
       <h2 className="text-lg font-bold">Sua carteira</h2>
-      <p className="pb-4 text-sm font-semibold text-muted">Clique numa cliente para ver a ficha aqui do lado.</p>
+      <p className="pb-4 text-sm font-semibold text-muted">Clique num cliente para ver a ficha aqui do lado.</p>
       <div className="grid grid-cols-2 gap-3">
         <div className={tile}>
           <span className="text-2xl font-bold tabular-nums">{summary.total}</span>
@@ -154,7 +154,7 @@ export function ClientFilters({ active }: { active: ClientFilter | null }) {
   );
   return (
     <nav aria-label="Filtrar clientes" className="mb-3 hidden flex-wrap gap-2 lg:flex">
-      {chip("/clientes", "Todas", active === null)}
+      {chip("/clientes", "Todos", active === null)}
       {(Object.keys(CLIENT_FILTERS) as ClientFilter[]).map((f) =>
         chip(`/clientes?f=${f}`, CLIENT_FILTERS[f], active === f),
       )}

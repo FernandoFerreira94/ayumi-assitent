@@ -43,7 +43,7 @@ export function EntrySalon({
   phoneFromWhatsapp: boolean;
   profileOnly: boolean;
   onBack: () => void;
-  onSaved: (salonName: string) => void;
+  onSaved: (salonName: string, segments: Segment[]) => void;
 }) {
   const [name, setName] = useState(initial.name);
   const [phone, setPhone] = useState(initial.businessPhone);
@@ -98,7 +98,7 @@ export function EntrySalon({
       return notify.error(res ? res.code : "NETWORK", () => void submit());
     }
     notify.success("Dados do estabelecimento salvos");
-    onSaved(parsed.data.name);
+    onSaved(parsed.data.name, parsed.data.segments);
   }
 
   return (
@@ -107,7 +107,7 @@ export function EntrySalon({
       dots={dots}
       align="start"
       title="Agora, o seu estabelecimento"
-      text="O nome e o endereço vão nas mensagens do WhatsApp e no convite que a cliente salva na agenda."
+      text="O nome e o endereço vão nas mensagens do WhatsApp e no convite que o cliente salva na agenda."
       actions={
         <>
           <PrimaryButton onClick={() => void submit()} busy={busy}>
@@ -175,7 +175,7 @@ export function EntrySalon({
             <span id="entry-phone-hint" className="text-xs font-semibold text-muted">
               {phoneFromWhatsapp && phone === initial.businessPhone
                 ? "Puxamos do seu WhatsApp conectado. Pode trocar se o comercial for outro."
-                : "O número que suas clientes usam para falar com o estabelecimento."}
+                : "O número que seus clientes usam para falar com o estabelecimento."}
             </span>
           )}
         </div>
