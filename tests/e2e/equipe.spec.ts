@@ -139,8 +139,12 @@ async function entrarComo(
   return ctx;
 }
 
-/** Dona adiciona a Bia pela tela; o banco ganha um serviço e uma cliente atendida por cada uma (hoje). */
-async function salaoComBia(page: import("@playwright/test").Page, sql: Sql) {
+/**
+ * Dona adiciona a Bia pela tela; o banco ganha um serviço e uma cliente atendida por cada uma (hoje).
+ * `horaDona` é diferente em cada teste: os testes rodam em paralelo no mesmo salão e a agenda da dona
+ * não aceita dois atendimentos no mesmo horário (appointments_no_overlap).
+ */
+async function salaoComBia(page: import("@playwright/test").Page, sql: Sql, horaDona: string) {
   const nome = `Bia ${Date.now()}`;
   await page.goto("/ajustes/equipe");
   await page.getByRole("button", { name: "Adicionar profissional" }).click();
@@ -159,14 +163,14 @@ async function salaoComBia(page: import("@playwright/test").Page, sql: Sql) {
   const marca = (cli: string, prof: string, h: string) =>
     sql`insert into appointments (tenant_id, client_id, service_id, professional_id, starts_at, ends_at, price_cents, status)
       values (${tid}, ${cli}, ${svc}, ${prof}, ${`${hoje}T${h}:00:00-03:00`}, ${`${hoje}T${h}:50:00-03:00`}, 8000, 'confirmed')`;
-  await marca(await cliente("Cliente da Dona", "+55119" + tail), dona, "10");
+  await marca(await cliente("Cliente da Dona", "+55119" + tail), dona, horaDona);
   await marca(await cliente("Cliente da Bia", "+55118" + tail), bia, "11");
   return { nome, tid: tid as string, bia: bia as string };
 }
 
 test("dona convida uma gerente: ela vê a agenda de todas, sem Financeiro e sem Recursos", async ({ page, browser }) => {
   const sql = postgres(process.env.DATABASE_URL!, { max: 1 });
-  await salaoComBia(page, sql);
+  await salaoComBia(page, sql, "13");
 
   // Dona: Convidar gerente gera o link
   await page.goto("/ajustes/equipe");
@@ -217,7 +221,7 @@ test("dona convida uma gerente: ela vê a agenda de todas, sem Financeiro e sem 
 
 test("profissional vê só as clientes dela; com o recurso ligado, vê todas", async ({ page, browser }) => {
   const sql = postgres(process.env.DATABASE_URL!, { max: 1 });
-  const { tid, bia, nome } = await salaoComBia(page, sql);
+  const { tid, bia, nome } = await salaoComBia(page, sql, "15");
   const ctx = await entrarComo(browser, sql, tid, "professional", bia, nome);
   await sql.end();
   const pro = await ctx.newPage();
@@ -241,7 +245,7 @@ test("profissional vê só as clientes dela; com o recurso ligado, vê todas", a
 
 test("dona liga a comissão, define a Bia como parceira com 30% e vê Este mês", async ({ page }) => {
   const sql = postgres(process.env.DATABASE_URL!, { max: 1 });
-  const { nome, bia } = await salaoComBia(page, sql);
+  const { nome, bia } = await salaoComBia(page, sql, "17");
 
   await page.goto("/ajustes/recursos");
   await page.getByRole("switch", { name: "Comissão automática" }).click();
