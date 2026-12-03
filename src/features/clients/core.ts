@@ -48,6 +48,16 @@ export type ClientListRow = typeof clients.$inferSelect & {
 const FULL_PHONE = /^\d{10,11}$/;
 
 /**
+ * O telefone completo da busca em E.164, ou null. Aceita o 55 do país na frente ("+55 11 9…", "5511 9…"): com 12
+ * ou 13 dígitos começando por 55, o 55 sai. Com 10 ou 11 dígitos, 55 é o DDD (RS) e fica.
+ */
+export function fullPhoneOf(q: string): string | null {
+  const digits = q.replace(/\D/g, "");
+  const local = /^55\d{10,11}$/.test(digits) ? digits.slice(2) : digits;
+  return FULL_PHONE.test(local) ? `+55${local}` : null;
+}
+
+/**
  * Lista/busca de clientes. `scopeId` (profissional, `clients/scope.scopeFor`): só as dela. Com recorte e o telefone
  * completo de uma cliente de fora, ela vem junto com `outsideScope: true` e só id, nome e telefone (para marcar).
  */
@@ -68,11 +78,12 @@ export async function searchClients(tx: Tx, q: string, scopeId?: string): Promis
     .where(and(isNull(clients.anonymizedAt), filter, clientScope(scopeId)))
     // Sem limite: a lista, os filtros e os seletores precisam de todas (o salão tem centenas, não milhões)
     .orderBy(asc(clients.name));
-  if (!scopeId || !FULL_PHONE.test(digits)) return rows;
+  const phone = fullPhoneOf(q);
+  if (!scopeId || !phone) return rows;
   const [other] = await tx
     .select({ id: clients.id, name: clients.name, phoneE164: clients.phoneE164 })
     .from(clients)
-    .where(and(eq(clients.phoneE164, `+55${digits}`), isNull(clients.anonymizedAt)))
+    .where(and(eq(clients.phoneE164, phone), isNull(clients.anonymizedAt)))
     .limit(1);
   if (!other || rows.some((r) => r.id === other.id)) return rows;
   return [...rows, { ...blankClient, ...other, outsideScope: true }];

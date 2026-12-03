@@ -253,6 +253,14 @@ d("clientes por profissional (Postgres real)", () => {
     expect(r.data).toEqual([{ id: c3, label: "C3 da Bia", hint: expect.any(String), outsideScope: true }]);
   });
 
+  it("telefone completo com o 55 na frente (+55, 55) também acha C3 para a Ana", async () => {
+    const digits = phone3.replace(/^\+55/, "");
+    for (const q of [phone3, `55${digits}`, `+55 (${digits.slice(0, 2)}) ${digits.slice(2, 7)}-${digits.slice(7)}`]) {
+      const out = (await listAs(ANA(), q)).rows.filter((r) => r.outsideScope);
+      expect(out.map((r) => r.id), q).toEqual([c3]);
+    }
+  });
+
   it("conversa do WhatsApp de C3 não aparece para a Ana (sino e conversa)", async () => {
     const unread = await db.withTenant(T, async (tx) => store.listUnread(tx, await scope.scopeFor(tx, ANA())));
     expect(unread.map((u) => u.clientId)).toEqual([c1]);
