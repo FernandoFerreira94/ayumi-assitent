@@ -18,7 +18,7 @@ d("webhook e reconciliação do Mercado Pago", () => {
   let sync: typeof import("@/features/payments/sync-run");
 
   const payment = (over: Partial<MpPayment> = {}): MpPayment => ({
-    id: "9001",
+    id: "ORD9001",
     status: "approved",
     amountCents: 3000,
     currency: "BRL",
@@ -34,16 +34,16 @@ d("webhook e reconciliação do Mercado Pago", () => {
     const ts = String(Math.floor(Date.now() / 1000));
     const rid = opts.requestId ?? `req-${Math.random()}`;
     const v1 = createHmac("sha256", opts.secretUsed ?? secret)
-      .update(`id:9001;request-id:${rid};ts:${ts};`)
+      .update(`id:ord9001;request-id:${rid};ts:${ts};`)
       .digest("hex");
-    return new Request("https://app.test/api/payments/mercadopago?data.id=9001&type=payment", {
+    return new Request("https://app.test/api/payments/mercadopago?data.id=ORD9001&type=order", {
       method: "POST",
       headers: { "x-signature": `ts=${ts},v1=${v1}`, "x-request-id": rid, "content-type": "application/json" },
       body: JSON.stringify({
-        type: opts.type ?? "payment",
-        action: opts.action ?? "payment.updated",
+        type: opts.type ?? "order",
+        action: opts.action ?? "order.processed",
         user_id: opts.userId ?? 777,
-        data: { id: "9001" },
+        data: { id: "ORD9001" },
       }),
     });
   };
@@ -89,7 +89,7 @@ d("webhook e reconciliação do Mercado Pago", () => {
       result: "duplicate",
     });
     expect(await ledgerCount()).toBe(1);
-    expect((gw.getPayment as ReturnType<typeof vi.fn>).mock.calls[0]).toEqual(["TEST-token", "9001"]);
+    expect((gw.getPayment as ReturnType<typeof vi.fn>).mock.calls[0]).toEqual(["TEST-token", "ORD9001"]);
   });
 
   it("assinatura errada: 401 e nada gravado", async () => {
@@ -97,6 +97,15 @@ d("webhook e reconciliação do Mercado Pago", () => {
     expect((await wh.handleMpWebhook(request({ secretUsed: "outro" }), gw, env)).status).toBe(401);
     expect(gw.getPayment).not.toHaveBeenCalled();
     expect(await ledgerCount()).toBe(0);
+  });
+
+  it("aviso 'payment' legado da mesma compra só é respondido (quem confirma é o da order)", async () => {
+    const gw = gwWith(payment());
+    expect(await wh.handleMpWebhook(request({ type: "payment", action: "payment.updated" }), gw, env)).toEqual({
+      status: 200,
+      result: "ignored",
+    });
+    expect(gw.getPayment).not.toHaveBeenCalled();
   });
 
   it("conta desconhecida é ignorada sem chamar a API", async () => {
@@ -119,7 +128,7 @@ d("webhook e reconciliação do Mercado Pago", () => {
   });
 
   it("reconciliação confirma sem aviso e vence o que passou do prazo", async () => {
-    await admin`update payments_online set mp_payment_id = '9001', created_at = now() - interval '10 minutes' where id = ${chargeId}`;
+    await admin`update payments_online set mp_payment_id = 'ORD9001', created_at = now() - interval '10 minutes' where id = ${chargeId}`;
     expect(await sync.runPaymentsSync(gwWith(payment()))).toMatchObject({ checked: 1, confirmed: 1 });
     expect(await ledgerCount()).toBe(1);
 

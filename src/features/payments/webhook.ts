@@ -50,7 +50,8 @@ export async function handleMpWebhook(
     }
     return { status: 200, result: "ignored" };
   }
-  if (type !== "payment" || !dataId) return { status: 200, result: "ignored" };
+  // API de Orders: o aviso que conta é o da order. O "payment" (legado) da mesma compra só é respondido
+  if (type !== "order" || !dataId) return { status: 200, result: "ignored" };
 
   // Mesmo aviso reenviado (mesmo x-request-id) já tratado: só responde. Sem o cabeçalho, trata de novo: aplicar o
   // pagamento é idempotente (lançamento com chave única), então repetir nunca duplica.

@@ -11,7 +11,8 @@ export function decideConfirmation(
   payment: MpPayment,
   account: { mpUserId: string },
 ): Decision {
-  if (payment.externalReference !== charge.id || payment.collectorId !== account.mpUserId) return "ignore";
+  if (payment.externalReference !== charge.id) return "ignore";
+  if (payment.collectorId !== undefined && payment.collectorId !== account.mpUserId) return "ignore";
   if (payment.status === "refunded" || payment.status === "charged_back") return "refund";
   if (payment.status !== "approved") return "pending";
   if (payment.currency !== "BRL" || payment.amountCents !== charge.amountCents) return "mismatch";

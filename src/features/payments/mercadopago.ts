@@ -18,21 +18,46 @@ type Env = Record<string, string | undefined>;
 type Fetch = typeof fetch;
 
 const toCents = (reais: unknown) => Math.round(Number(reais) * 100);
-const toReais = (cents: number) => Math.round(cents) / 100;
+/** A API de Orders recebe valores como texto com 2 casas ("30.00"). */
+const toAmount = (cents: number) => (Math.round(cents) / 100).toFixed(2);
+/** Id de order do Mercado Pago (ORD01...): só letras e números, para nunca montar outro caminho na URL. */
+const ORDER_ID = /^[A-Za-z0-9]{1,64}$/;
+
+/** Status da order (API de Orders) no vocabulário da porta. */
+function orderStatus(status: string, detail: string): ProviderStatus {
+  switch (status) {
+    case "processed":
+      // Estorno parcial: o dinheiro do sinal ficou em parte; quem decide é o estabelecimento no painel
+      return detail === "accredited" || detail === "partially_refunded" ? "approved" : "in_process";
+    case "refunded":
+      return "refunded";
+    case "charged_back":
+      return "charged_back";
+    case "canceled":
+      return "cancelled";
+    case "failed":
+      return "rejected";
+    default:
+      // created, processing, action_required (Pix esperando a transferência)
+      return "pending";
+  }
+}
 
 /* eslint-disable @typescript-eslint/no-explicit-any -- respostas da API externa são lidas campo a campo */
-function readPayment(j: any): MpPayment {
-  const tx = j?.point_of_interaction?.transaction_data;
+function readOrder(j: any): MpPayment {
+  const pay = j?.transactions?.payments?.[0];
+  const pm = pay?.payment_method;
+  const status = orderStatus(String(j.status ?? ""), String(j.status_detail ?? ""));
   return {
     id: String(j.id),
-    status: String(j.status) as ProviderStatus,
-    amountCents: toCents(j.transaction_amount),
-    currency: String(j.currency_id ?? "BRL"),
+    status,
+    // Aprovado: vale o que entrou de fato; antes disso, o valor pedido
+    amountCents: toCents(status === "approved" ? (j.total_paid_amount ?? j.total_amount) : j.total_amount),
+    currency: String(j.currency_id ?? (j.country_code === "BRA" || !j.country_code ? "BRL" : j.country_code)),
     externalReference: j.external_reference ? String(j.external_reference) : null,
-    collectorId: String(j.collector_id ?? j.collector?.id ?? ""),
-    method: j.payment_method_id === "pix" ? "pix" : "cartao",
-    ...(tx?.qr_code ? { pixQr: String(tx.qr_code) } : {}),
-    ...(tx?.qr_code_base64 ? { pixQrBase64: String(tx.qr_code_base64) } : {}),
+    method: pm?.id === "pix" ? "pix" : "cartao",
+    ...(pm?.qr_code ? { pixQr: String(pm.qr_code) } : {}),
+    ...(pm?.qr_code_base64 ? { pixQrBase64: String(pm.qr_code_base64) } : {}),
   };
 }
 
@@ -103,43 +128,69 @@ export function createMercadoPago(
     refresh: (refreshToken) => oauth({ grant_type: "refresh_token", refresh_token: refreshToken }),
 
     async createPix(token, p: PixInput) {
-      const j = await call("/v1/payments", {
+      // Validade do Pix: duração ISO 8601, mínimo 30 min e máximo 30 dias (regra do Mercado Pago)
+      const minutes = Math.min(
+        30 * 24 * 60,
+        Math.max(30, Math.ceil((p.expiresAt.getTime() - clock().getTime()) / 60_000)),
+      );
+      const j = await call("/v1/orders", {
         method: "POST",
         token,
         idempotency: p.chargeId,
         body: {
-          transaction_amount: toReais(p.amountCents),
-          description: p.description,
-          payment_method_id: "pix",
-          payer: { email: p.payerEmail },
+          type: "online",
+          processing_mode: "automatic",
+          total_amount: toAmount(p.amountCents),
           external_reference: p.chargeId,
-          date_of_expiration: p.expiresAt.toISOString().replace("Z", "+00:00"),
+          description: p.description,
+          payer: { email: p.payerEmail },
+          transactions: {
+            payments: [
+              {
+                amount: toAmount(p.amountCents),
+                payment_method: { id: "pix", type: "bank_transfer" },
+                expiration_time: `PT${minutes}M`,
+              },
+            ],
+          },
         },
       });
-      return readPayment(j);
+      return readOrder(j);
     },
 
     async createCard(token, p: CardInput) {
-      const j = await call("/v1/payments", {
+      const j = await call("/v1/orders", {
         method: "POST",
         token,
         idempotency: `${p.chargeId}:card:${p.cardToken.slice(0, 12)}`,
         body: {
-          transaction_amount: toReais(p.amountCents),
-          description: p.description,
-          token: p.cardToken,
-          payment_method_id: p.paymentMethodId,
-          installments: 1,
-          payer: { email: p.payerEmail },
+          type: "online",
+          processing_mode: "automatic",
+          total_amount: toAmount(p.amountCents),
           external_reference: p.chargeId,
+          description: p.description,
+          payer: { email: p.payerEmail },
+          transactions: {
+            payments: [
+              {
+                amount: toAmount(p.amountCents),
+                payment_method: {
+                  id: p.paymentMethodId,
+                  type: p.paymentType ?? "credit_card",
+                  token: p.cardToken,
+                  installments: 1,
+                },
+              },
+            ],
+          },
         },
       });
-      return readPayment(j);
+      return readOrder(j);
     },
 
     async getPayment(token, id) {
-      if (!/^\d{1,30}$/.test(id)) throw new MpApiError(400);
-      return readPayment(await call(`/v1/payments/${id}`, { method: "GET", token }));
+      if (!ORDER_ID.test(id)) throw new MpApiError(400);
+      return readOrder(await call(`/v1/orders/${id}`, { method: "GET", token }));
     },
   };
 }

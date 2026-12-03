@@ -1,4 +1,4 @@
-/** Porta do provedor de pagamento do sinal. Hoje só o Mercado Pago (mercadopago.ts); trocar = novo adaptador. */
+/** Porta do provedor de pagamento do sinal. Hoje só o Mercado Pago, API de Orders (mercadopago.ts); trocar = novo adaptador. `MpPayment.id` = id da order. */
 export type ProviderStatus =
   | "pending"
   | "approved"
@@ -17,8 +17,11 @@ export type MpPayment = {
   currency: string;
   /** = id da nossa cobrança (payments_online.id) */
   externalReference: string | null;
-  /** Conta que recebe (payment_accounts.mp_user_id) */
-  collectorId: string;
+  /**
+   * Conta que recebe, quando a API informa. A order é sempre lida com o token do próprio estabelecimento, então
+   * ela já é dele; se vier um recebedor diferente, o pagamento é ignorado.
+   */
+  collectorId?: string;
   method: "pix" | "cartao";
   pixQr?: string;
   pixQrBase64?: string;
@@ -46,6 +49,8 @@ export type CardInput = {
   description: string;
   cardToken: string;
   paymentMethodId: string;
+  /** Tipo informado pelo Brick; padrão crédito */
+  paymentType?: "credit_card" | "debit_card";
   payerEmail: string;
 };
 

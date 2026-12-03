@@ -8,18 +8,35 @@ const now = new Date("2026-12-03T14:00:00Z");
 const json = (body: unknown, status = 200) => new Response(JSON.stringify(body), { status });
 
 const pixReply = {
-  id: 123456,
-  status: "pending",
-  transaction_amount: 30,
-  currency_id: "BRL",
+  id: "ORD01HRYFWNYRE1MR1E60MW3X0T2P",
+  type: "online",
+  total_amount: "30.00",
   external_reference: "charge-1",
-  collector_id: 777,
-  payment_method_id: "pix",
-  point_of_interaction: { transaction_data: { qr_code: "000201...", qr_code_base64: "iVBOR" } },
+  country_code: "BRA",
+  status: "action_required",
+  status_detail: "waiting_transfer",
+  transactions: {
+    payments: [
+      {
+        id: "PAY01HRYFXQ53Q3JPEC48MYWMR0TE",
+        status: "action_required",
+        amount: "30.00",
+        payment_method: { id: "pix", type: "bank_transfer", qr_code: "000201...", qr_code_base64: "iVBOR" },
+      },
+    ],
+  },
+  processing_mode: "automatic",
 };
+const approved = (over: Record<string, unknown> = {}) => ({
+  ...pixReply,
+  status: "processed",
+  status_detail: "accredited",
+  total_paid_amount: "30.00",
+  ...over,
+});
 
-describe("adaptador Mercado Pago", () => {
-  it("cria Pix com idempotência, referência e valor em reais", async () => {
+describe("adaptador Mercado Pago (API de Orders)", () => {
+  it("cria Pix como order com idempotência, referência, valor em texto e validade em duração", async () => {
     const f = vi.fn().mockResolvedValue(json(pixReply, 201));
     const gw = createMercadoPago(f, env, () => now);
     const p = await gw.createPix("tok", {
@@ -30,24 +47,49 @@ describe("adaptador Mercado Pago", () => {
       expiresAt: new Date("2026-12-04T14:00:00Z"),
     });
     const [url, init] = f.mock.calls[0];
-    expect(url).toBe("https://api.mercadopago.com/v1/payments");
+    expect(url).toBe("https://api.mercadopago.com/v1/orders");
     expect(init.headers["X-Idempotency-Key"]).toBe("charge-1");
     expect(init.headers.Authorization).toBe("Bearer tok");
     const body = JSON.parse(init.body);
-    expect(body).toMatchObject({ transaction_amount: 30, payment_method_id: "pix", external_reference: "charge-1" });
-    expect(body.date_of_expiration).toBe("2026-12-04T14:00:00.000+00:00");
+    expect(body).toMatchObject({
+      type: "online",
+      processing_mode: "automatic",
+      total_amount: "30.00",
+      external_reference: "charge-1",
+      payer: { email: "ana@exemplo.com" },
+    });
+    expect(body.expiration_time).toBeUndefined();
+    expect(body.transactions.payments[0]).toEqual({
+      amount: "30.00",
+      payment_method: { id: "pix", type: "bank_transfer" },
+      expiration_time: "PT1440M",
+    });
     expect(p).toMatchObject({
-      id: "123456",
+      id: "ORD01HRYFWNYRE1MR1E60MW3X0T2P",
+      status: "pending",
       amountCents: 3000,
-      collectorId: "777",
+      currency: "BRL",
       method: "pix",
       pixQr: "000201...",
       pixQrBase64: "iVBOR",
     });
+    expect(p.collectorId).toBeUndefined();
+  });
+
+  it("Pix nunca vale menos de 30 min", async () => {
+    const f = vi.fn().mockResolvedValue(json(pixReply, 201));
+    await createMercadoPago(f, env, () => now).createPix("tok", {
+      chargeId: "c",
+      amountCents: 1000,
+      description: "x",
+      payerEmail: "a@b.com",
+      expiresAt: new Date(now.getTime() + 5 * 60_000),
+    });
+    expect(JSON.parse(f.mock.calls[0][1].body).transactions.payments[0].expiration_time).toBe("PT30M");
   });
 
   it("cartão vai à vista e com token do Brick", async () => {
-    const f = vi.fn().mockResolvedValue(json({ ...pixReply, status: "approved", payment_method_id: "visa" }));
+    const f = vi.fn().mockResolvedValue(json(approved()));
     const p = await createMercadoPago(f, env).createCard("tok", {
       chargeId: "charge-1",
       amountCents: 3000,
@@ -57,23 +99,39 @@ describe("adaptador Mercado Pago", () => {
       payerEmail: "ana@exemplo.com",
     });
     const body = JSON.parse(f.mock.calls[0][1].body);
-    expect(body).toMatchObject({ installments: 1, token: "cardtoken123456", payment_method_id: "visa" });
+    expect(body.transactions.payments[0].payment_method).toEqual({
+      id: "visa",
+      type: "credit_card",
+      token: "cardtoken123456",
+      installments: 1,
+    });
     expect(f.mock.calls[0][1].headers["X-Idempotency-Key"]).toBe("charge-1:card:cardtoken123");
-    expect(p).toMatchObject({ status: "approved", method: "cartao" });
+    expect(p).toMatchObject({ status: "approved" });
   });
 
-  it("lê o pagamento convertendo valor e conta", async () => {
-    const f = vi.fn().mockResolvedValue(json({ ...pixReply, transaction_amount: 29.9, status: "approved" }));
-    const p = await createMercadoPago(f, env).getPayment("tok", "123456");
-    expect(p).toMatchObject({
+  it("lê a order: aprovada vale o que entrou; estornos e falhas viram o status da porta", async () => {
+    const f = vi.fn().mockResolvedValue(json(approved({ total_paid_amount: "29.90" })));
+    const gw = createMercadoPago(f, env);
+    expect(await gw.getPayment("tok", "ORD01HRYFWNYRE1MR1E60MW3X0T2P")).toMatchObject({
       amountCents: 2990,
       status: "approved",
-      collectorId: "777",
       externalReference: "charge-1",
     });
+    expect(f.mock.calls[0][0]).toBe("https://api.mercadopago.com/v1/orders/ORD01HRYFWNYRE1MR1E60MW3X0T2P");
+    const cases: [string, string, string][] = [
+      ["refunded", "refunded", "refunded"],
+      ["charged_back", "settled", "charged_back"],
+      ["canceled", "expired", "cancelled"],
+      ["failed", "failed", "rejected"],
+      ["processing", "in_process", "pending"],
+    ];
+    for (const [status, status_detail, want] of cases) {
+      f.mockResolvedValueOnce(json(approved({ status, status_detail })));
+      expect((await gw.getPayment("tok", "ORD1")).status).toBe(want);
+    }
   });
 
-  it("id de pagamento estranho nem chega à API", async () => {
+  it("id de order estranho nem chega à API", async () => {
     const f = vi.fn();
     await expect(createMercadoPago(f, env).getPayment("tok", "../users/me")).rejects.toThrow();
     expect(f).not.toHaveBeenCalled();
@@ -85,18 +143,16 @@ describe("adaptador Mercado Pago", () => {
   });
 
   it("troca o código com PKCE, modo teste e validade", async () => {
-    const f = vi
-      .fn()
-      .mockResolvedValue(
-        json({
-          access_token: "AT",
-          refresh_token: "RT",
-          public_key: "PK",
-          user_id: 777,
-          live_mode: false,
-          expires_in: 15552000,
-        }),
-      );
+    const f = vi.fn().mockResolvedValue(
+      json({
+        access_token: "AT",
+        refresh_token: "RT",
+        public_key: "PK",
+        user_id: 777,
+        live_mode: false,
+        expires_in: 15552000,
+      }),
+    );
     const t = await createMercadoPago(f, env, () => now).exchangeCode({
       code: "c",
       codeVerifier: "v",
