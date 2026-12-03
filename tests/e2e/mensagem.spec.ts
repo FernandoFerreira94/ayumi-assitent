@@ -13,7 +13,7 @@ test("o balão da cliente abre a conversa; sem WhatsApp, a mensagem fica como n�
 
   await page.getByRole("button", { name: "Conversa com Maria Silva" }).click();
   const conversa = page.getByRole("dialog", { name: "Maria Silva" });
-  await expect(conversa.getByText("(11) 98765-4321 · pelo WhatsApp do salão")).toBeVisible();
+  await expect(conversa.getByText("(11) 98765-4321 · pelo WhatsApp do estabelecimento")).toBeVisible();
   const enviar = conversa.getByRole("button", { name: "Enviar" });
   await expect(enviar).toBeDisabled();
 

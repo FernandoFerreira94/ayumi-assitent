@@ -20,7 +20,7 @@ const plural = (n: number, one: string, many: string) => `${n} ${n === 1 ? one :
 export function signupAlert(): PushPayload {
   return {
     title: "Bubbly Admin",
-    body: "Novo salão cadastrado. Toque para ver no painel.",
+    body: "Novo estabelecimento cadastrado. Toque para ver no painel.",
     url: "/admin/uso",
     tag: "admin-signup",
   };
@@ -29,11 +29,11 @@ export function signupAlert(): PushPayload {
 /** Resumo da manhã. Alerta (WhatsApp caído) vai na frente, porque é o que pede ação. */
 export function digestAlert(d: Digest): PushPayload {
   const parts: string[] = [];
-  if (d.whatsappDown) parts.push(`⚠️ ${plural(d.whatsappDown, "salão com WhatsApp caído", "salões com WhatsApp caído")}`);
-  if (d.newSalons) parts.push(plural(d.newSalons, "salão novo", "salões novos"));
-  parts.push(`${plural(d.activeSalons, "salão usou", "salões usaram")} o app ontem`);
+  if (d.whatsappDown) parts.push(`⚠️ ${plural(d.whatsappDown, "estabelecimento com WhatsApp caído", "estabelecimentos com WhatsApp caído")}`);
+  if (d.newSalons) parts.push(plural(d.newSalons, "estabelecimento novo", "estabelecimentos novos"));
+  parts.push(`${plural(d.activeSalons, "estabelecimento usou", "estabelecimentos usaram")} o app ontem`);
   parts.push(`${plural(d.appointments, "agendamento", "agendamentos")} e ${plural(d.messagesOut, "mensagem", "mensagens")}`);
-  if (d.idleSalons) parts.push(plural(d.idleSalons, "salão parado há 7+ dias", "salões parados há 7+ dias"));
+  if (d.idleSalons) parts.push(plural(d.idleSalons, "estabelecimento parado há 7+ dias", "estabelecimentos parados há 7+ dias"));
   return {
     title: d.whatsappDown ? "Bubbly Admin · atenção" : "Bubbly Admin · ontem",
     body: parts.join(" · "),

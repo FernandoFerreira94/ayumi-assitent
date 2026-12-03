@@ -20,9 +20,9 @@ import { requireTenant } from "@/lib/tenant";
 export const metadata: Metadata = { title: "Primeiro acesso" };
 
 /**
- * Entrada de primeiro acesso: Você → Seu salão → Horários → Mensagens → Avisos → Agenda → Localização →
+ * Entrada de primeiro acesso: Você → Seu estabelecimento → Horários → Mensagens → Avisos → Agenda → Localização →
  * O que o Bubbly faz → Tudo pronto.
- * Fica fora do layout do app (sem barra de abas). Contas antigas com perfil incompleto só veem Você e Seu salão.
+ * Fica fora do layout do app (sem barra de abas). Contas antigas com perfil incompleto só veem Você e Seu estabelecimento.
  * `?etapa=agenda` é a volta do Google.
  */
 export default async function PrimeiroAcessoPage({ searchParams }: PageProps<"/primeiro-acesso">) {

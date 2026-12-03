@@ -320,7 +320,7 @@ function Summary({ summary: s, loading }: { summary: HistoryHeader | null; loadi
           {!s.plans.length ? <span className="font-semibold text-muted">Nenhum</span> : null}
           {s.credit ? (
             <span className="flex items-baseline justify-between gap-2 border-t border-line pt-1">
-              <span className="font-bold">Crédito no salão</span>
+              <span className="font-bold">Crédito no estabelecimento</span>
               <b className="text-base text-ok tabular-nums">{s.credit}</b>
             </span>
           ) : null}

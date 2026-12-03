@@ -19,7 +19,7 @@ export function BillingPending({ what, headingId = "billing-pending" }: { what: 
         href="/admin/uso"
         className="btn-glass flex min-h-11 w-fit items-center gap-2 rounded-2xl px-4 text-sm font-bold"
       >
-        Ver o uso real dos salões <Icon name="arrowRight" size={16} />
+        Ver o uso real dos estabelecimentos <Icon name="arrowRight" size={16} />
       </Link>
     </section>
   );

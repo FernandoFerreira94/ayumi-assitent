@@ -40,7 +40,7 @@ export function SideNavProfile({
   useCloseOnHide(menuRef);
   const name = userName?.trim() || null;
   const abbr = initials(name ?? studioName);
-  const title = studioName ?? name ?? "Meu salão";
+  const title = studioName ?? name ?? "Meu estabelecimento";
 
   const open = () => {
     const btn = btnRef.current;
@@ -136,7 +136,7 @@ export function SideNavProfile({
             href="/perfil"
             icon="user"
             label="Meu perfil"
-            hint="Nome, salão, mascote e endereço"
+            hint="Nome, estabelecimento, mascote e endereço"
             onClick={close}
           />
           <MenuItem

@@ -164,5 +164,5 @@ export function clientGreetingFallback(holiday: string, salon: string): string {
   const base = key
     ? CLIENT_GREETINGS[key]!
     : `Oi! 💜 Passando para te desejar um feliz ${holiday}, cheio de alegria. Obrigada por fazer parte da nossa história! Com carinho, {salao}.`;
-  return fill(base, { salao: salon || "sua profissional" });
+  return fill(base, { salao: salon || "sua equipe" });
 }

@@ -20,7 +20,7 @@ test("Ajustes > Pagamentos: padrões aprovados, salvar e continuar salvo", async
   await expect(page.getByText("Cancelou com 48 horas ou mais: tudo vira crédito da cliente.")).toBeVisible();
   await page.getByRole("switch", { name: "Faltou com pacote: perde a sessão" }).click();
   await expect(page.getByText("A sessão volta para o pacote.")).toBeVisible();
-  await page.getByLabel("Chave Pix do salão").fill("salao@pix.com");
+  await page.getByLabel("Chave Pix do estabelecimento").fill("salao@pix.com");
   await page.getByRole("button", { name: "Salvar pagamentos" }).click();
   await expect(page.getByText("Pagamentos salvos")).toBeVisible();
 
@@ -28,7 +28,7 @@ test("Ajustes > Pagamentos: padrões aprovados, salvar e continuar salvo", async
   await expect(page.getByLabel("Sinal sugerido")).toHaveValue("50");
   await expect(page.getByLabel("Antecedência para virar crédito")).toHaveValue("48");
   await expect(page.getByRole("switch", { name: "Faltou com pacote: perde a sessão" })).not.toBeChecked();
-  await expect(page.getByLabel("Chave Pix do salão")).toHaveValue("salao@pix.com");
+  await expect(page.getByLabel("Chave Pix do estabelecimento")).toHaveValue("salao@pix.com");
 
   const a11y = await new AxeBuilder({ page }).include("main").analyze();
   expect(a11y.violations.filter((v) => v.impact === "critical" || v.impact === "serious")).toEqual([]);

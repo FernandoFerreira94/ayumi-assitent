@@ -155,7 +155,7 @@ export function WeekStrip({
                     data-has={d.has || undefined}
                     data-closed={d.closed || undefined}
                     aria-current={d.date === sel ? "date" : undefined}
-                    aria-label={`${formatDayTitle(d.date)}${isToday ? " (hoje)" : ""}${d.closed ? ", salão fechado" : ""}`}
+                    aria-label={`${formatDayTitle(d.date)}${isToday ? " (hoje)" : ""}${d.closed ? ", estabelecimento fechado" : ""}`}
                   >
                     <small>{WEEKDAYS[new Date(`${d.date}T12:00:00`).getDay()]}</small>
                     <b>{Number(d.date.slice(8))}</b>

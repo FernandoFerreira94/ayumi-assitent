@@ -44,7 +44,7 @@ export function SupportSheet({
               <div className="px-5 md:px-0">
                 <Drawer.Title className="pr-12 text-xl font-bold">{salonName}</Drawer.Title>
                 <Drawer.Description className="pb-3 text-sm font-semibold text-muted">
-                  A resposta chega no app e no celular do salão.
+                  A resposta chega no app e no celular do estabelecimento.
                 </Drawer.Description>
               </div>
               <SupportThread

@@ -158,7 +158,7 @@ export function WalletSettingsForm({ settings }: { settings: WalletSettings }) {
 
       <Card icon="wallet" tint="teal" title="Pix">
         <label htmlFor="pix-key" className="grid gap-1.5">
-          <span className="text-sm font-bold">Chave Pix do salão</span>
+          <span className="text-sm font-bold">Chave Pix do estabelecimento</span>
           <input
             id="pix-key"
             name="pixKey"

@@ -223,7 +223,7 @@ export function ChatSheet({
             <div className="mt-2 min-w-0">
               <Drawer.Title className="truncate font-bold leading-5">{clientName}</Drawer.Title>
               <Drawer.Description className="text-xs font-semibold text-muted">
-                {phone ? `${phone} · pelo WhatsApp do salão` : "Sem WhatsApp cadastrado"}
+                {phone ? `${phone} · pelo WhatsApp do estabelecimento` : "Sem WhatsApp cadastrado"}
               </Drawer.Description>
             </div>
           </header>

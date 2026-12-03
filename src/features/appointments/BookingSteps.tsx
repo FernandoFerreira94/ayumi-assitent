@@ -1385,7 +1385,7 @@ function ReviewStep(props: {
         open={sheet === "preview"}
         onOpenChange={(o) => setSheet(o ? "preview" : null)}
         title={`O que ${first} recebe`}
-        description="Sai pelo WhatsApp do salão assim que agendar."
+        description="Sai pelo WhatsApp do estabelecimento assim que agendar."
         footer={
           <button
             type="button"
