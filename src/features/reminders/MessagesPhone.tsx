@@ -19,7 +19,7 @@ export function MessagesPhone({
   locked,
   confirmControl,
 }: {
-  selected: MessageKey;
+  selected: MessageKey | null;
   s: MessageSettings;
   salon: SalonMessageOpts;
   salonName: string;

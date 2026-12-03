@@ -210,28 +210,38 @@ test("Planos no menu lateral: números lado a lado e as três abas", async ({ pa
   if (process.env.PRINTS) await page.screenshot({ path: `${process.env.PRINTS}/planos-${info.project.name}.png` });
 });
 
-test("Mensagens: lista, editor fixo e celular ao vivo lado a lado", async ({ page }) => {
+test("Mensagens: ao abrir uma mensagem a lista sai e ficam o editor e o celular ao vivo", async ({ page }) => {
   await page.goto("/ajustes/mensagens");
-  // Editor da primeira mensagem já aberto, sem folha por cima
-  const editor = page.getByRole("region", { name: "Editar Agendamento" });
-  await expect(editor).toBeVisible();
-  await expect(page.getByRole("dialog")).toHaveCount(0);
+  // Início: lista + celular com a conversa inteira, sem editor nem folha
   const phone = page.getByRole("complementary", { name: "Como o cliente vê" });
   await expect(phone).toBeVisible();
+  await expect(page.getByRole("region", { name: "Lembretes" })).toBeVisible();
+  await expect(page.getByRole("dialog")).toHaveCount(0);
 
   await page.getByRole("button", { name: "Editar 1º aviso" }).click();
   const aviso = page.getByRole("region", { name: "Editar 1º aviso" });
+  await expect(aviso).toBeVisible();
+  await expect(page.getByRole("region", { name: "Lembretes" })).toHaveCount(0);
   await aviso.getByRole("textbox", { name: "Texto da mensagem" }).fill("Oi, {nome}! Amanhã tem {servico} às {hora} 💅");
   // O balão marcado no celular muda enquanto digita
   await expect(phone.getByText(/Oi, Maria! Amanhã tem Alongamento às 14:30 💅/)).toBeVisible();
+  // Respostas no mesmo editor: a aba escolhe o que ela responde e o celular mostra a resposta em edição
+  const respostas = aviso.getByRole("region", { name: "Respostas do cliente" });
+  await respostas.getByRole("radio", { name: "Reagendar" }).click();
+  await respostas.getByRole("textbox", { name: "Texto da resposta Reagendar" }).fill("Claro! Qual dia fica bom?");
+  await expect(phone.getByText("Claro! Qual dia fica bom?")).toBeVisible();
+  await expect(phone.getByText("2", { exact: true })).toBeVisible();
   await phone.getByRole("radio", { name: "Já confirmou" }).click();
   await expect(phone.getByText("Oi, Maria! Amanhã tem Alongamento às 14:30 💅", { exact: true })).toBeVisible();
 
-  // Trocar de mensagem com texto sem salvar pede confirmação
-  await page.getByRole("button", { name: "Editar Remarcação" }).click();
+  // Voltar com texto sem salvar pede confirmação
+  await aviso.getByRole("button", { name: "Todas as mensagens" }).click();
   const discard = page.getByRole("dialog", { name: "Descartar as mudanças?" });
   await expect(discard).toBeVisible();
   await discard.getByRole("button", { name: "Descartar" }).click();
+  await expect(page.getByRole("region", { name: "Lembretes" })).toBeVisible();
+
+  await page.getByRole("button", { name: "Editar Remarcação" }).click();
   await expect(page.getByRole("region", { name: "Editar Remarcação" })).toBeVisible();
   await expect(phone.getByText("Quando você remarca")).toBeVisible();
 });
