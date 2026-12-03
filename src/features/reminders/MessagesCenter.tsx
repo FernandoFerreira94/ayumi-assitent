@@ -170,7 +170,7 @@ export function MessagesCenter({
 
   const groups = (
     <div
-      className={`grid min-w-0 items-start gap-3 ${compact ? "text-left" : desk ? "xl:grid-cols-2" : "lg:grid-cols-2"}`}
+      className={`grid min-w-0 gap-3 ${compact ? "text-left" : ""}`}
     >
       {SHOWN_GROUPS.map((g) => {
         const on = g.keys.filter((k) => isOn(k, s)).length;
