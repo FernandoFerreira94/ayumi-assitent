@@ -95,23 +95,25 @@ export function MessagesCenter({
   const salon: SalonMessageOpts = { name: salonName, fullName: s.fullName, address };
   const summary = activeSummary(s);
 
-  // Desktop: a mensagem escolhida fica aberta no editor ao lado; o celular mostra o rascunho ao vivo
+  // Desktop: lista + celular; ao abrir uma mensagem a lista sai e ficam o editor e o celular com o rascunho ao vivo
   const desk = useMediaQuery(DESK_QUERY) && !compact;
-  const [selected, setSelected] = useState<MessageKey>("booking");
+  const [selected, setSelected] = useState<MessageKey | null>(null);
   const [version, setVersion] = useState(0);
   const [draft, setDraft] = useState<(MessageDraft & { dirty: boolean }) | null>(null);
   const [confirmed, setConfirmed] = useState(false);
-  const [leaving, setLeaving] = useState<{ key: MessageKey; open: boolean }>({ key: "booking", open: false });
+  const [leaving, setLeaving] = useState<{ key: MessageKey | null; open: boolean }>({ key: null, open: false });
 
-  function choose(key: MessageKey) {
+  /** `null` volta para a lista. Com texto sem salvar, pergunta antes. */
+  function choose(key: MessageKey | null) {
     if (key === selected) return;
     if (draft?.dirty) return setLeaving({ key, open: true });
     select(key);
   }
-  function select(key: MessageKey) {
+  function select(key: MessageKey | null) {
     setDraft(null);
     setConfirmed(false);
     setSelected(key);
+    window.scrollTo({ top: 0 });
   }
 
   function toggle(key: MessageKey, on: boolean) {
@@ -164,7 +166,9 @@ export function MessagesCenter({
   );
 
   const groups = (
-    <div className={`grid min-w-0 items-start gap-3 ${compact ? "text-left" : desk ? "" : "lg:grid-cols-2"}`}>
+    <div
+      className={`grid min-w-0 items-start gap-3 ${compact ? "text-left" : desk ? "xl:grid-cols-2" : "lg:grid-cols-2"}`}
+    >
       {MESSAGE_GROUPS.map((g) => {
         const on = g.keys.filter((k) => isOn(k, s)).length;
         return (
@@ -233,68 +237,84 @@ export function MessagesCenter({
   );
 
   if (desk) {
+    const phone = (
+      <MessagesPhone
+        selected={selected}
+        s={s}
+        salon={salon}
+        salonName={salonName}
+        draft={draft}
+        locked={selected ? lockedPart(selected, confirmed) : null}
+        confirmControl={
+          selected === "first" || selected === "second" ? (
+            <Segmented
+              label="Prévia para"
+              options={[
+                [false, "Não confirmou"],
+                [true, "Já confirmou"],
+              ]}
+              value={confirmed}
+              onChange={setConfirmed}
+            />
+          ) : null
+        }
+      />
+    );
     return (
-      <div className="grid min-w-0 items-start gap-4 lg:grid-cols-[300px_minmax(0,1fr)_250px] xl:grid-cols-[minmax(340px,400px)_minmax(0,1fr)_300px] 2xl:grid-cols-[440px_minmax(0,1fr)_360px]">
-        <div className="grid min-w-0 gap-3">
-          {head}
-          <Prefs settings={s} onSaved={(p) => setS({ ...s, ...p })} />
-          {groups}
-          {footer}
-          {extra}
-        </div>
-        <section
-          aria-label={`Editar ${MESSAGE_NAME[selected]}`}
-          className="glass sticky top-6 grid min-w-0 gap-1 rounded-[1.75rem] px-5 pb-5 pt-4"
-        >
-          <h2 className="text-xl font-bold">{MESSAGE_NAME[selected]}</h2>
-          <p className="pb-2 text-sm font-semibold text-muted">{whenLabel(selected, s)}</p>
-          <EditorForm
-            key={`${selected}-${version}`}
-            k={selected}
-            s={s}
-            salon={salon}
-            panel
-            confirmed={confirmed}
-            onDraft={setDraft}
-            onClose={() => {
-              setDraft(null);
-              setVersion((v) => v + 1);
-            }}
-            onSaved={(next) => {
-              setS(next);
-              setDraft(null);
-              setVersion((v) => v + 1);
-              router.refresh();
-            }}
-          />
-        </section>
-        <MessagesPhone
-          selected={selected}
-          s={s}
-          salon={salon}
-          salonName={salonName}
-          draft={draft}
-          locked={lockedPart(selected, confirmed)}
-          confirmControl={
-            selected === "first" || selected === "second" ? (
-              <Segmented
-                label="Prévia para"
-                options={[
-                  [false, "Não confirmou"],
-                  [true, "Já confirmou"],
-                ]}
-                value={confirmed}
-                onChange={setConfirmed}
-              />
-            ) : null
-          }
-        />
+      <div className="grid min-w-0 items-start gap-5 lg:grid-cols-[minmax(0,1fr)_280px] xl:grid-cols-[minmax(0,1fr)_320px] 2xl:grid-cols-[minmax(0,1fr)_380px]">
+        {selected ? (
+          <section
+            aria-label={`Editar ${MESSAGE_NAME[selected]}`}
+            className="glass grid w-full min-w-0 max-w-[880px] gap-1 justify-self-center rounded-[1.75rem] px-6 pb-6 pt-4"
+          >
+            <button
+              type="button"
+              onClick={() => choose(null)}
+              className="-ml-2 flex min-h-11 items-center gap-1 justify-self-start rounded-full px-2 text-sm font-bold text-primary-text"
+            >
+              <span aria-hidden="true" className="text-lg leading-none">
+                ‹
+              </span>
+              Todas as mensagens
+            </button>
+            <h2 className="text-2xl font-bold">{MESSAGE_NAME[selected]}</h2>
+            <p className="pb-2 text-sm font-semibold text-muted">{whenLabel(selected, s)}</p>
+            <EditorForm
+              key={`${selected}-${version}`}
+              k={selected}
+              s={s}
+              salon={salon}
+              panel
+              confirmed={confirmed}
+              onDraft={setDraft}
+              onClose={() => {
+                setDraft(null);
+                setVersion((v) => v + 1);
+              }}
+              onSaved={(next) => {
+                setS(next);
+                setDraft(null);
+                setVersion((v) => v + 1);
+                router.refresh();
+              }}
+            />
+          </section>
+        ) : (
+          <div className="grid min-w-0 gap-3">
+            {head}
+            <Prefs settings={s} onSaved={(p) => setS({ ...s, ...p })} />
+            {groups}
+            {footer}
+            {extra}
+          </div>
+        )}
+        {phone}
         {confirmOff}
         <SheetShell
           open={leaving.open}
           onClose={() => setLeaving({ ...leaving, open: false })}
           title="Descartar as mudanças?"
-          description={`O que você mudou em ${MESSAGE_NAME[selected]} ainda não foi salvo.`}
+          description={`O que você mudou em ${selected ? MESSAGE_NAME[selected] : "a mensagem"} ainda não foi salvo.`}
         >
           <div className={SHEET_SCROLL}>
             <div className="grid grid-cols-2 gap-2 pt-1">

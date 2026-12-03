@@ -27,7 +27,17 @@ export const DEFAULT_SECOND = "Oi! Passando para lembrar do seu horário de {ser
 export const ASK_TAIL = "Pode me confirmar?";
 
 export const TEMPLATE_MAX = 600;
-export const REMINDER_VARS = ["nome", "servico", "dia", "hora", "valor", "estabelecimento", "salao", "endereco", "mapa"] as const;
+export const REMINDER_VARS = [
+  "nome",
+  "servico",
+  "dia",
+  "hora",
+  "valor",
+  "estabelecimento",
+  "salao",
+  "endereco",
+  "mapa",
+] as const;
 type Var = (typeof REMINDER_VARS)[number];
 
 /** Opções que vão sempre no fim dos avisos: é por elas que o webhook entende a resposta (messaging/replies.ts). */

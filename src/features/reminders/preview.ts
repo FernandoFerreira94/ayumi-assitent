@@ -101,7 +101,7 @@ const REPLY_NUMBER: Record<ReplyKind, string> = { confirm: "1", reschedule: "2",
  * aparecem se estiverem ativas. Remarcação e cancelamento são caminhos à parte: mostram só o agendamento antes.
  */
 export function phoneConversation(
-  selected: MessageKey,
+  selected: MessageKey | null,
   s: MessageSettings,
   salon: SalonMessageOpts,
   draft: MessageDraft | null,
