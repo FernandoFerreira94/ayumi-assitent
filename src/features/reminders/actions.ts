@@ -9,6 +9,7 @@ import { getMessageSettings, MESSAGE_KEYS, saveMessageSettings, type MessageKey,
 import {
   DEFAULT_BOOKING,
   DEFAULT_CANCEL,
+  DEFAULT_DEPOSIT_DUE,
   DEFAULT_REMINDER,
   DEFAULT_REPLY,
   DEFAULT_RESCHEDULE,
@@ -34,6 +35,8 @@ function onPatch(key: MessageKey, on: boolean, s: MessageSettings): Partial<Mess
       return { first: on };
     case "second":
       return { secondHours: on ? (s.secondHours ?? Math.max(1, Math.min(3, s.hours - 1))) : null };
+    case "deposit":
+      return { depositOn: on };
     case "reschedule":
       return { rescheduleOn: on };
     case "cancel":
@@ -112,15 +115,22 @@ export async function saveMessage(key: MessageKey, fd: FormData): Promise<Action
           return fail("VALIDATION", "template");
         patch = { replyOn: on, replyConfirm: confirm, replyReschedule: reschedule, replyCancel: cancel };
       } else {
-        const fallback = { booking: DEFAULT_BOOKING, reschedule: DEFAULT_RESCHEDULE, cancel: DEFAULT_CANCEL }[key];
+        const fallback = {
+          booking: DEFAULT_BOOKING,
+          deposit: DEFAULT_DEPOSIT_DUE,
+          reschedule: DEFAULT_RESCHEDULE,
+          cancel: DEFAULT_CANCEL,
+        }[key];
         const body = text("template", fallback);
         if (body === undefined) return fail("VALIDATION", "template");
         patch =
           key === "booking"
             ? { bookingOn: on, bookingTemplate: body }
-            : key === "reschedule"
-              ? { rescheduleOn: on, rescheduleTemplate: body }
-              : { cancelOn: on, cancelTemplate: body };
+            : key === "deposit"
+              ? { depositOn: on, depositTemplate: body }
+              : key === "reschedule"
+                ? { rescheduleOn: on, rescheduleTemplate: body }
+                : { cancelOn: on, cancelTemplate: body };
       }
       await saveMessageSettings(tx, tenantId, patch);
       return done();

@@ -78,6 +78,10 @@ export const tenants = pgTable("tenants", {
   replyConfirmTemplate: text("reply_confirm_template"),
   replyRescheduleTemplate: text("reply_reschedule_template"),
   replyCancelTemplate: text("reply_cancel_template"),
+  /** Aviso de sinal pendente no lugar do 1º/2º aviso (Ajustes > Mensagens, padrão ligado) */
+  depositDueNotice: boolean("deposit_due_notice").notNull().default(true),
+  /** Texto do aviso de sinal pendente; null = o padrão do app */
+  depositDueTemplate: text("deposit_due_template"),
   /** SHA-256 do token do link de calendário assinado (Calendário do iPhone); null = link desligado */
   calendarTokenHash: text("calendar_token_hash").unique(),
   /** No link do calendário, título sem o nome da cliente (só o serviço) */

@@ -8,7 +8,8 @@ import type { MessagingPort } from "@/features/messaging/port";
 import { MessagingOfflineError, MessagingRejectedError, sendFailReason } from "@/features/messaging/port";
 import { recordMessage } from "@/features/messaging/store";
 import { getReminderSettings } from "./core";
-import { secondReminderText } from "./text";
+import { isDepositDue, secondReminderText } from "./text";
+import { recentUnpaidWarning, sendDepositDue } from "./deposit-due";
 
 import { isQuietHour } from "./quiet";
 import { errCode } from "@/lib/log";
@@ -31,6 +32,8 @@ type Due = {
   confirmed: boolean;
   /** Sinal pedido que ainda falta (centavos); 0 = nada pendente */
   depositLeft: number;
+  /** "Sinal não pago" (link vencido) tratado há pouco: não cobra de novo (`recentUnpaidWarning`) */
+  unpaidWarned: boolean;
 };
 
 /**
@@ -56,6 +59,7 @@ export async function claimNudges(tx: Tx, now: Date, hours: number, firstOn = tr
     session: unknown;
     confirmed: boolean;
     deposit_left: number;
+    unpaid_warned: boolean;
   }>(sql`
     with claimed as (
       update appointments set nudge_sent_at = ${iso}
@@ -77,7 +81,8 @@ export async function claimNudges(tx: Tx, now: Date, hours: number, firstOn = tr
     select c.id, c.tenant_id, c.client_id, c.starts_at, c.price_cents,
       ${sessionUseSql(sql`c.id`, sql`c.client_package_id`, sql`c.starts_at`)} as session, cl.name as client, cl.phone_e164 as phone,
       s.name as service, c.status = 'confirmed' as confirmed,
-      greatest(coalesce(c.deposit_requested_cents, 0) - ${paidCentsOf(sql`c.id`)}, 0) as deposit_left
+      greatest(coalesce(c.deposit_requested_cents, 0) - ${paidCentsOf(sql`c.id`)}, 0) as deposit_left,
+      ${recentUnpaidWarning(sql`c.id`, now)} as unpaid_warned
     from claimed c join clients cl on cl.id = c.client_id join services s on s.id = c.service_id
     order by c.starts_at`);
   return rows.map((r) => ({
@@ -92,6 +97,7 @@ export async function claimNudges(tx: Tx, now: Date, hours: number, firstOn = tr
     session: parseSessionUse(r.session),
     confirmed: r.confirmed === true,
     depositLeft: Number(r.deposit_left ?? 0),
+    unpaidWarned: r.unpaid_warned === true,
   }));
 }
 
@@ -123,6 +129,9 @@ export async function sendNudges(tx: Tx, port: MessagingPort, now: Date): Promis
       address: tenants.address,
       packageLine: tenants.packageLine,
       pixKey: tenants.pixKey,
+      depositMode: tenants.depositMode,
+      depositOn: tenants.depositDueNotice,
+      depositTemplate: tenants.depositDueTemplate,
     })
     .from(tenants);
   const failedIds: string[] = [];
@@ -135,17 +144,29 @@ export async function sendNudges(tx: Tx, port: MessagingPort, now: Date): Promis
       continue;
     }
     try {
-      const text = secondReminderText(
-        {
-          ...a,
-          session: salon?.packageLine ? a.session : null,
-          deposit: a.depositLeft > 0 ? { cents: a.depositLeft, pixKey: salon?.pixKey } : null,
-        },
-        now,
-        salon && { ...salon, mapUrl: mapLinkUrl(a.tenantId) },
-        a.confirmed,
-      );
-      const { id } = await port.sendText(a.phone, text);
+      const data = {
+        ...a,
+        session: salon?.packageLine ? a.session : null,
+        deposit: a.depositLeft > 0 ? { cents: a.depositLeft, pixKey: salon?.pixKey } : null,
+      };
+      const opts = salon && { ...salon, mapUrl: mapLinkUrl(a.tenantId) };
+      // Sinal pendente: vai o aviso do sinal no lugar do lembrete. Não sai se está desligado na Central ou se o
+      // aviso de link vencido ("sinal não pago") acabou de ser tratado: nunca as duas cobranças juntas
+      const due = isDepositDue(data, a.confirmed);
+      if (due && (a.unpaidWarned || (salon && !salon.depositOn))) continue;
+      const { text, id } = due
+        ? await sendDepositDue(
+            tx,
+            a.id,
+            { ...data, deposit: data.deposit! },
+            { ...opts, template: salon?.depositTemplate },
+            now,
+            (t) => port.sendText(a.phone, t),
+          )
+        : await (async () => {
+            const t = secondReminderText(data, now, opts, a.confirmed);
+            return { text: t, ...(await port.sendText(a.phone, t)) };
+          })();
       sent++;
       await tx
         .transaction((sp) =>
