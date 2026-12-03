@@ -49,6 +49,8 @@ export function EntrySalon({
   const [phone, setPhone] = useState(initial.businessPhone);
   const [picked, setPicked] = useState<Set<Segment>>(new Set(initial.segments));
   const [field, setField] = useState<string | null>(null);
+  // "Você trabalha sozinha ou com equipe?": opcional; sem resposta, nada muda
+  const [team, setTeam] = useState<"solo" | "team" | null>(null);
   const [busy, setBusy] = useState(false);
   const nameRef = useRef<HTMLInputElement>(null);
   const phoneRef = useRef<HTMLInputElement>(null);
@@ -86,6 +88,7 @@ export function EntrySalon({
     fd.set("name", parsed.data.name);
     fd.set("businessPhone", phone);
     for (const s of parsed.data.segments) fd.append("segments", s);
+    if (team) fd.set("team", team);
     const res = await saveOnboardingSalon(fd).catch(() => null);
     setBusy(false);
     if (!res?.ok) {
@@ -200,7 +203,43 @@ export function EntrySalon({
           ) : null}
         </div>
         <AddressCard initial={address} compact />
+        <TeamQuestion value={team} onChange={setTeam} />
       </fieldset>
     </EntryScreen>
+  );
+}
+
+/** Pergunta do passo Salão: "com equipe" liga o passo a passo da equipe no Painel. */
+function TeamQuestion({ value, onChange }: { value: "solo" | "team" | null; onChange: (v: "solo" | "team") => void }) {
+  const opt = (v: "solo" | "team", label: string) => (
+    <label
+      className={`flex min-h-12 flex-1 cursor-pointer items-center justify-center rounded-full border-[1.5px] px-4 text-base font-bold ${
+        value === v ? "border-primary bg-soft text-primary-text" : "border-line"
+      }`}
+    >
+      <input
+        type="radio"
+        name="team"
+        value={v}
+        checked={value === v}
+        onChange={() => onChange(v)}
+        className="sr-only"
+      />
+      {label}
+    </label>
+  );
+  return (
+    <div role="radiogroup" aria-labelledby="entry-team-label" className="grid gap-1.5 text-sm font-bold">
+      <span id="entry-team-label">Você trabalha sozinha ou com equipe?</span>
+      <div className="flex gap-2">
+        {opt("solo", "Sozinha")}
+        {opt("team", "Com equipe")}
+      </div>
+      {value === "team" ? (
+        <span className="text-xs font-semibold text-muted">
+          No Painel aparece o passo a passo para montar a equipe: profissionais, acesso, horários e vínculo.
+        </span>
+      ) : null}
+    </div>
   );
 }

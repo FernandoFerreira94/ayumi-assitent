@@ -10,6 +10,7 @@ import { listPendingInvites, listProfessionals, listTerms } from "@/features/tea
 import { membersOf } from "@/features/team/membership";
 import { canAs } from "@/features/team/permissions";
 import { TeamList, type TeamManager, type TeamMember } from "@/features/team/TeamList";
+import { TeamSetupSlot } from "@/features/team/TeamSetupSlot";
 import { todayStr } from "@/lib/dates";
 import { requireTenantFor } from "@/lib/tenant";
 
@@ -82,6 +83,7 @@ export default async function EquipePage() {
   const monthLabel = monthRange(ym).label.split(" ")[0]!.toLocaleLowerCase("pt-BR");
   return (
     <PageShell back backHref="/ajustes" title="Equipe">
+      {owner ? <TeamSetupSlot actor={me} /> : null}
       <TeamList
         team={team}
         managers={managers}

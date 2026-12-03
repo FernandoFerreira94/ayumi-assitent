@@ -14,7 +14,7 @@ import { adminFromEnv } from "@/features/messaging/evolution-admin";
 import { revokeGoogleOfUser } from "@/features/google/server";
 import { DELETE_CONFIRM, deleteAccountData } from "./delete-account";
 import { exportTenantData, type ExportFiles } from "./export-data";
-import { setFeatures, type Features } from "./features";
+import { markFeaturesSeen, setFeatures, setSetupFlags, type Features } from "./features";
 
 export type { ExportFiles };
 
@@ -64,6 +64,9 @@ export async function saveOnboardingSalon(form: FormData): Promise<ActionResult>
     segments: form.getAll("segments"),
   });
   if (!p.success) return fail("VALIDATION", String(p.error.issues[0]?.path[0] ?? ""));
+  // "Você trabalha sozinha ou com equipe?": só grava quando ela respondeu (passo a passo da equipe, Task 10)
+  const team = form.get("team");
+  if (team != null && team !== "solo" && team !== "team") return fail("VALIDATION", "team");
   try {
     await getDb()
       .update(tenants)
@@ -74,6 +77,7 @@ export async function saveOnboardingSalon(form: FormData): Promise<ActionResult>
         segments: p.data.segments,
       })
       .where(eq(tenants.id, tenantId));
+    if (team != null) await withTenant(tenantId, (tx) => setSetupFlags(tx, { worksWithTeam: team === "team" }));
     revalidatePath("/", "layout");
     revalidatePath("/perfil");
     return ok();
@@ -158,7 +162,10 @@ export async function saveFeatures(patch: Partial<Features>): Promise<ActionResu
   const me = await requireTenant();
   if (!canAs(me, "salon.features")) return fail("FORBIDDEN");
   try {
-    await withTenant(me.tenantId, (tx) => setFeatures(tx, p.data));
+    await withTenant(me.tenantId, async (tx) => {
+      await setFeatures(tx, p.data);
+      await markFeaturesSeen(tx);
+    });
     revalidatePath("/ajustes", "layout");
     revalidatePath("/clientes");
     revalidatePath("/agenda");

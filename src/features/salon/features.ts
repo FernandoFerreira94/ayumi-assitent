@@ -45,3 +45,37 @@ export async function setFeatures(tx: Tx, patch: Partial<Features>): Promise<voi
     .values({ tenantId: activeTenant, ...patch })
     .onConflictDoUpdate({ target: tenantFeatures.tenantId, set: { ...patch, updatedAt: new Date() } });
 }
+
+/** Marcas do passo a passo da equipe (0082). Sem linha: nada respondido, visto ou dispensado. */
+export type SetupFlags = { worksWithTeam: boolean; featuresSeenAt: Date | null; teamSetupDismissedAt: Date | null };
+
+export async function getSetupFlags(tx: Tx): Promise<SetupFlags> {
+  const [row] = await tx
+    .select({
+      worksWithTeam: tenantFeatures.worksWithTeam,
+      featuresSeenAt: tenantFeatures.featuresSeenAt,
+      teamSetupDismissedAt: tenantFeatures.teamSetupDismissedAt,
+    })
+    .from(tenantFeatures)
+    .where(sql`${tenantFeatures.tenantId} = ${activeTenant}`);
+  return row ?? { worksWithTeam: false, featuresSeenAt: null, teamSetupDismissedAt: null };
+}
+
+/** Grava só os campos do `patch` (upsert no salão ativo), como `setFeatures`. */
+export async function setSetupFlags(tx: Tx, patch: Partial<SetupFlags>): Promise<void> {
+  await tx
+    .insert(tenantFeatures)
+    .values({ tenantId: activeTenant, ...patch })
+    .onConflictDoUpdate({ target: tenantFeatures.tenantId, set: { ...patch, updatedAt: new Date() } });
+}
+
+/** Recursos foi aberto (ou salvo): marca uma vez só, para o passo "Recursos do salão". */
+export async function markFeaturesSeen(tx: Tx, now = new Date()): Promise<void> {
+  await tx
+    .insert(tenantFeatures)
+    .values({ tenantId: activeTenant, featuresSeenAt: now })
+    .onConflictDoUpdate({
+      target: tenantFeatures.tenantId,
+      set: { featuresSeenAt: sql`coalesce(${tenantFeatures.featuresSeenAt}, ${now.toISOString()}::timestamptz)` },
+    });
+}

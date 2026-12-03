@@ -14,7 +14,11 @@ vi.mock("@/db/client", () => ({
   getDb: vi.fn(),
   withTenant: vi.fn(async (_t: string, fn: (tx: unknown) => unknown) => fn({})),
 }));
-vi.mock("@/features/salon/features", async (orig) => ({ ...(await orig<object>()), setFeatures }));
+vi.mock("@/features/salon/features", async (orig) => ({
+  ...(await orig<object>()),
+  setFeatures,
+  markFeaturesSeen: vi.fn(),
+}));
 vi.mock("@/features/google/server", () => ({ revokeGoogleOfUser: vi.fn() }));
 vi.mock("@/features/messaging/evolution-admin", () => ({ adminFromEnv: vi.fn() }));
 

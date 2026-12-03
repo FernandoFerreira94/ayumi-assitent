@@ -20,6 +20,7 @@ import { ownAgendaId } from "@/features/team/permissions";
 import { canSeeDayMoney, canSeeMoney } from "@/features/team/access";
 import { ProfessionalFilter } from "@/features/team/ProfessionalFilter";
 import { clientScopeOf } from "@/features/clients/scope-server";
+import { TeamSetupSlot } from "@/features/team/TeamSetupSlot";
 
 export const metadata: Metadata = { title: "Painel" };
 
@@ -56,6 +57,11 @@ export default async function PainelPage({ searchParams }: PageProps<"/agenda">)
   return (
     <PageShell wide title={greeting(new Date(), userName)} subtitle={label.charAt(0).toUpperCase() + label.slice(1)}>
       {date === today ? <PlatformNotices tenantId={tenantId} userId={userId} /> : null}
+      {date === today && me.role === "owner" ? (
+        <Suspense fallback={null}>
+          <TeamSetupSlot actor={me} />
+        </Suspense>
+      ) : null}
 
       <div className="md:mb-4 md:grid md:grid-cols-2 md:items-stretch md:gap-3 lg:grid-cols-[minmax(0,1.7fr)_repeat(3,minmax(0,1fr))] lg:gap-4">
         <div className="md:col-span-2 md:[&>div]:mb-0 lg:col-span-1">

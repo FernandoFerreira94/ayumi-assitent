@@ -35,6 +35,7 @@ import { canAs } from "./permissions";
 import { teamInvitePreview } from "./invite-server";
 import { BONDS, RENT_PERIODS, validateTerms, type Terms } from "./terms";
 import { SERVICE_COLORS, type ServiceColor } from "@/features/services/catalog";
+import { setSetupFlags } from "@/features/salon/features";
 
 const nameSchema = z.object({ name: z.string().trim().min(2).max(60) });
 const idSchema = z.string().uuid();
@@ -195,6 +196,20 @@ export async function saveTerms(professionalId: string, terms: Terms): Promise<A
     const res = await withTenant(me.tenantId, (tx) => writeTerms(tx, professionalId, valid.data, new Date()));
     if (res.ok) revalidatePath("/ajustes/equipe");
     return res;
+  } catch {
+    return fail("UNKNOWN");
+  }
+}
+
+/** "Fazer depois" no passo a passo da equipe: some do Painel e da Equipe. Só a dona. */
+export async function dismissTeamSetup(): Promise<ActionResult> {
+  const me = await requireTenant();
+  if (!canAs(me, "salon.features")) return fail("FORBIDDEN");
+  try {
+    await withTenant(me.tenantId, (tx) => setSetupFlags(tx, { teamSetupDismissedAt: new Date() }));
+    revalidatePath("/agenda");
+    revalidatePath("/ajustes/equipe");
+    return ok();
   } catch {
     return fail("UNKNOWN");
   }

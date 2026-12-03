@@ -138,6 +138,10 @@ export const tenantFeatures = pgTable("tenant_features", {
   professionalSeesAllClients: boolean("professional_sees_all_clients").notNull().default(false),
   /** Calendário do salão (0081): o Google e o link do iPhone da dona recebem os atendimentos de todas */
   ownerCalendarAll: boolean("owner_calendar_all").notNull().default(true),
+  /** Passo a passo da equipe (0082): respondeu "com equipe" no primeiro acesso, abriu Recursos, dispensou */
+  worksWithTeam: boolean("works_with_team").notNull().default(false),
+  featuresSeenAt: timestamp("features_seen_at", { withTimezone: true }),
+  teamSetupDismissedAt: timestamp("team_setup_dismissed_at", { withTimezone: true }),
   updatedAt: timestamp("updated_at", { withTimezone: true }).notNull().defaultNow(),
 });
 

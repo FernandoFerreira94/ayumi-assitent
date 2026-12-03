@@ -5,7 +5,7 @@ import { PageShell } from "@/components/ui/PageShell";
 import { getDb, withTenant } from "@/db/client";
 import { tenants } from "@/db/schema";
 import { FeaturesPanel } from "@/features/salon/FeaturesPanel";
-import { getFeatures } from "@/features/salon/features";
+import { getFeatures, markFeaturesSeen } from "@/features/salon/features";
 import { canAs } from "@/features/team/permissions";
 import { requireTenantFor } from "@/lib/tenant";
 
@@ -17,7 +17,11 @@ export default async function RecursosPage() {
   if (!canAs(me, "salon.features")) redirect("/ajustes");
   const [[salon], features] = await Promise.all([
     getDb().select({ plan: tenants.plan }).from(tenants).where(eq(tenants.id, me.tenantId)),
-    withTenant(me.tenantId, (tx) => getFeatures(tx)),
+    withTenant(me.tenantId, async (tx) => {
+      // Abrir Recursos marca o passo "Recursos do salão" do passo a passo da equipe
+      await markFeaturesSeen(tx);
+      return getFeatures(tx);
+    }),
   ]);
   return (
     <PageShell back backDesktop backHref="/ajustes" title="Recursos do salão">
