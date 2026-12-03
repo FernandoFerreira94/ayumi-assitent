@@ -15,7 +15,7 @@ export type CommissionRow = {
   receivedCents: number;
   professionalCents: number;
   salonCents: number;
-  /** Aluguel do período (dias, semanas ou meses com atendimento) */
+  /** Aluguel do período (dias, semanas ou meses com atendimento concluído) */
   rentCents: number;
   /** Salário: só informativo, não entra no saldo */
   salaryCents: number | null;
@@ -44,7 +44,8 @@ const num = (v: string | null) => (v == null ? null : Number(v));
 /**
  * Comissão de cada profissional no período `[from, to)` (consulta agregada, sem tabela de resumo). Entram as
  * ativas e as que tiveram atendimento no período. Base (§6.2): concluído conta `paidCentsOf`; falta conta o sinal
- * retido (soma dos `retained`, já com as anulações). Dias trabalhados no fuso do salão. O mês inteiro é calculado
+ * retido (soma dos `retained`, já com as anulações). Dias trabalhados (aluguel) = dias com atendimento concluído,
+ * no fuso do salão; falta não conta como dia trabalhado. O mês inteiro é calculado
  * pelo vínculo atual (sem histórico no v1).
  * `[from, to)` são instantes com os limites no fuso do salão (Brasília); para um mês, use `commissionsForMonth`
  * (nunca o mês em UTC: o fim da noite do último dia iria para o mês seguinte).
@@ -64,7 +65,7 @@ export async function commissionsInRange(
                        where l.appointment_id = a.id and l.kind = 'retained'), 0) end), 0)::int as received,
       -- dias trabalhados com uma semana de folga em cada ponta: a semana do aluguel é do mês da quinta dela
       coalesce((select array_agg(distinct to_char(x.starts_at at time zone 'America/Sao_Paulo', 'YYYY-MM-DD'))
-        from appointments x where x.professional_id = p.id and x.status in ('done', 'no_show')
+        from appointments x where x.professional_id = p.id and x.status = 'done'
           and x.starts_at >= ${from.toISOString()}::timestamptz - interval '7 days'
           and x.starts_at < ${to.toISOString()}::timestamptz + interval '7 days'), '{}') as days
     from professionals p

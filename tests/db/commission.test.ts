@@ -96,10 +96,15 @@ d("comissão do período (Postgres real)", () => {
     expect(c).toMatchObject({ direction: "pay_professional", balanceCents: 1000 });
   });
 
-  it("aluguel sem nada recebido: a receber da profissional (-aluguel)", async () => {
+  it("aluguel: só dia com atendimento concluído conta; falta não é dia trabalhado", async () => {
     const DEZ: [Date, Date] = [new Date("2026-12-01T00:00:00-03:00"), new Date("2027-01-01T00:00:00-03:00")];
     await admin`insert into appointments (tenant_id, client_id, service_id, professional_id, starts_at, ends_at, price_cents, status)
       values (${T}, ${cli}, ${svc}, ${carla}, '2026-12-02T10:00:00-03:00', '2026-12-02T11:00:00-03:00', 5000, 'no_show')`;
+    const soFalta = (await db.withTenant(T, (tx) => commission.commissionsInRange(tx, DEZ, carla)))[0]!;
+    expect(soFalta).toMatchObject({ receivedCents: 0, rentCents: 0, balanceCents: 0 });
+    // concluído sem nada recebido: o aluguel do dia fica a receber da profissional
+    await admin`insert into appointments (tenant_id, client_id, service_id, professional_id, starts_at, ends_at, price_cents, status)
+      values (${T}, ${cli}, ${svc}, ${carla}, '2026-12-03T10:00:00-03:00', '2026-12-03T11:00:00-03:00', 5000, 'done')`;
     const c = (await db.withTenant(T, (tx) => commission.commissionsInRange(tx, DEZ, carla)))[0]!;
     expect(c).toMatchObject({ receivedCents: 0, rentCents: 5000, balanceCents: -5000, direction: "receive_from_professional" });
   });
