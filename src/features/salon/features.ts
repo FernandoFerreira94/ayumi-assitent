@@ -8,10 +8,16 @@ export type Features = {
   commissionEnabled: boolean;
   /** Profissional vê todas as clientes do salão (desligado: só as que atendeu ou cadastrou). */
   professionalSeesAllClients: boolean;
+  /** Calendário do salão: o Google e o link do iPhone da dona recebem os atendimentos de todas (padrão ligado). */
+  ownerCalendarAll: boolean;
 };
 
-/** Sem linha em `tenant_features`: tudo desligado, igual ao salão de antes. */
-export const DEFAULT_FEATURES: Features = { commissionEnabled: false, professionalSeesAllClients: false };
+/** Sem linha em `tenant_features`: os recursos novos desligados e o calendário do salão ligado (§ Task 9). */
+export const DEFAULT_FEATURES: Features = {
+  commissionEnabled: false,
+  professionalSeesAllClients: false,
+  ownerCalendarAll: true,
+};
 
 /** Recursos do salão ativo (RLS: `withTenant`). */
 export async function getFeatures(tx: Tx): Promise<Features> {
@@ -19,6 +25,7 @@ export async function getFeatures(tx: Tx): Promise<Features> {
     .select({
       commissionEnabled: tenantFeatures.commissionEnabled,
       professionalSeesAllClients: tenantFeatures.professionalSeesAllClients,
+      ownerCalendarAll: tenantFeatures.ownerCalendarAll,
     })
     .from(tenantFeatures);
   return row ?? { ...DEFAULT_FEATURES };

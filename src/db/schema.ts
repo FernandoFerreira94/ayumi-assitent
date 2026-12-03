@@ -136,6 +136,8 @@ export const tenantFeatures = pgTable("tenant_features", {
     .references(() => tenants.id, { onDelete: "cascade" }),
   commissionEnabled: boolean("commission_enabled").notNull().default(false),
   professionalSeesAllClients: boolean("professional_sees_all_clients").notNull().default(false),
+  /** Calendário do salão (0081): o Google e o link do iPhone da dona recebem os atendimentos de todas */
+  ownerCalendarAll: boolean("owner_calendar_all").notNull().default(true),
   updatedAt: timestamp("updated_at", { withTimezone: true }).notNull().defaultNow(),
 });
 
@@ -708,4 +710,21 @@ export const teamInvites = pgTable(
     createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
   },
   (t) => [index("team_invites_tenant").on(t.tenantId, t.createdAt)],
+);
+
+/**
+ * Contas Google que receberam o evento de um atendimento (0081): a da profissional e, no calendário do salão, a
+ * da dona. O evento da profissional também fica em `appointments.google_event_id`. RLS via o atendimento.
+ */
+export const googleEventLinks = pgTable(
+  "google_event_links",
+  {
+    appointmentId: uuid("appointment_id")
+      .notNull()
+      .references(() => appointments.id, { onDelete: "cascade" }),
+    accountUserId: text("account_user_id").notNull(),
+    eventId: text("event_id").notNull(),
+    createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
+  },
+  (t) => [primaryKey({ columns: [t.appointmentId, t.accountUserId] })],
 );

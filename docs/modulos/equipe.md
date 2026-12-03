@@ -82,3 +82,6 @@
 - `team/commission.commissionsInRange(tx, [from, to), professionalId?)`: uma consulta agrupada por profissional (ativas + quem teve atendimento no período). Recebido = `paidCentsOf` dos concluídos + soma dos `retained` das faltas (sinal retido entra na base). Cancelado não entra. Dias trabalhados = `distinct date(starts_at at time zone 'America/Sao_Paulo')`. Saldo: dinheiro no salão = parte dela − aluguel; dinheiro na conta dela = −(parte do salão + aluguel). `direction` pelo sinal do saldo (`pay_professional` ≥ 0). Salário só informativo. O mês inteiro usa o vínculo atual (sem histórico).
 - `team/actions.saveTerms(professionalId, terms)`: só a dona (`team.terms`); profissional de outro salão = `NOT_FOUND` (RLS). Sem tela ainda (folha da profissional, Task 6). `tenant_features.commission_enabled` não trava o cálculo: a tela decide se mostra.
 - Testes: `tests/unit/terms.test.ts`, `tests/db/commission.test.ts`, `tests/db/migration-0080.test.ts` (banco descartável `assist_mig0080_test`).
+
+## Calendário do salão (segmento 1, Task 9, migration 0081)
+- `tenant_features.owner_calendar_all` (padrão true; `Features.ownerCalendarAll`): o Google e o link do iPhone da dona recebem os atendimentos de todas. Detalhes em `google.md` e `calendario-iphone.md`.

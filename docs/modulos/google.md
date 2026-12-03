@@ -27,3 +27,12 @@
 - `connectedProfessionalIds`/`professionalGoogleAccount` leem `professionals` como dono do banco só para achar a padrão (precisa de papel que ignora RLS, como retenção e exclusão de conta).
 - Evento do Google é só leitura no app; nunca identificar cliente pelo título.
 - Tokens do Google ficam **cifrados** (`account.encryptOAuthTokens`). Leitura/escrita direta por SQL passa por `features/google/token-crypto.ts` (`readToken`/`writeToken`); linha antiga em texto puro continua valendo. Desconectar revoga no Google (`calendar.revokeToken`) antes de apagar e também apaga os `blocks` com `source='google'` (Uso Limitado, prometido na privacidade).
+
+## Calendário do salão (segmento 1, Task 9, migration 0081)
+- Salão com equipe (mais de uma profissional cadastrada): o atendimento vai para o Google da profissional dele **e** para o da dona (`tenant_features.owner_calendar_all`, padrão ligado), sem repetir a mesma conta. `google/salon-calendar.ts`: `salonCalendarTargets(tx, id)` (a profissional primeiro, depois a dona) e `syncSalonAppointment(tx, id, portFor)`.
+- O evento da profissional continua em `appointments.google_event_id` (pendências e importação usam). Cada conta que tem o evento fica em `google_event_links (appointment_id, account_user_id, event_id)` (RLS via o atendimento). Evento antigo sem vínculo é tomado como da conta da profissional atual (ganha o vínculo na primeira sincronização).
+- Remarcar atualiza nas duas; cancelar apaga nas duas; trocar de profissional (Bia → Carla) apaga no Google da Bia, cria no da Carla e só atualiza o da dona. Cópia da dona: título `Bia · Corte — Maria` e **sem convite** à cliente (o convite vai só pelo evento da profissional). Erro no Google de uma conta não impede a outra; o resultado de `syncAppointmentSafe` é o da profissional.
+- Salão de uma pessoa (uma profissional cadastrada): `syncAppointmentSafe` segue o caminho de sempre (`syncAppointment`, um evento em `google_event_id`, sem vínculo). A escolha é um `count(professionals) > 1` na mesma leitura do atendimento.
+- Importação: `importGoogleEvents` ignora também os eventos de `google_event_links` (a cópia na agenda da dona não volta como bloqueio dela).
+- Conta Google por login: `server.calendarForUser(userId)` (mesma renovação de token de `googleAccessToken`).
+- Testes: `tests/db/salon-calendar.test.ts`, `tests/db/migration-0081.test.ts` (banco descartável `assist_mig0081_test`).

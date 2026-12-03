@@ -55,3 +55,7 @@
 ## Por profissional (Equipe, A4)
 
 - O link (.ics) é da profissional; o iCloud **continua do salão** (`icloud_calendars` por estúdio, da main 0061): os eventos entram com `professional_id` nulo e bloqueiam a agenda de todas. Na branch antiga o iCloud era por profissional (`professionals.icloud_calendar_url`), mas a main trocou para vários calendários por estúdio; levar isso para a profissional pede migration (`icloud_calendars.professional_id`) e fica para o segmento de papéis. `professionals.icloud_calendar_url` (copiada na 0073) fica sem uso.
+
+## Calendário do salão no link (segmento 1, Task 9)
+- `feedIcs`: com mais de uma profissional e `tenant_features.owner_calendar_all` ligado, o link da **dona** (a profissional ligada à dona; sem ligação, a padrão) traz os atendimentos de todas, com o nome da profissional na frente (`Bia · Maria · Corte`). Os bloqueios continuam os dela e os do salão todo. O link das outras traz só os delas. Salão de uma pessoa: mesmas consultas, numa transação.
+- Teste: `tests/db/salon-calendar.test.ts`.

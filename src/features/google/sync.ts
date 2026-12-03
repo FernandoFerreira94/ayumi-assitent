@@ -1,20 +1,13 @@
 import { eq } from "drizzle-orm";
 import type { Tx } from "@/db/client";
 import { appointments, clients, services, tenants } from "@/db/schema";
-import { GoogleAuthError, type CalendarPort } from "./calendar";
+import { GoogleAuthError, type CalendarEventInput, type CalendarPort } from "./calendar";
 import { serviceLabel } from "@/features/appointments/core";
 
 export type SyncResult = "synced" | "skipped" | "auth" | "failed";
 
-/**
- * Espelha um agendamento no Google Agenda.
- * - cancelado → apaga o evento (se existir)
- * - sem evento → cria e guarda o id
- * - com evento → atualiza
- * Nunca lança: falha vira resultado, para não travar a agenda.
- */
-export async function syncAppointment(tx: Tx, port: CalendarPort | null, appointmentId: string): Promise<SyncResult> {
-  if (!port) return "skipped";
+/** O atendimento com o que vai para o evento do Google (cliente, serviço, salão). */
+export async function syncSource(tx: Tx, appointmentId: string) {
   const [a] = await tx
     .select({
       id: appointments.id,
@@ -35,9 +28,14 @@ export async function syncAppointment(tx: Tx, port: CalendarPort | null, appoint
     .innerJoin(services, eq(services.id, appointments.serviceId))
     .innerJoin(tenants, eq(tenants.id, appointments.tenantId))
     .where(eq(appointments.id, appointmentId));
-  if (!a) return "skipped";
+  return a ?? null;
+}
 
-  const event = {
+export type SyncSource = NonNullable<Awaited<ReturnType<typeof syncSource>>>;
+
+/** Evento do Google de um atendimento. */
+export function eventFor(a: SyncSource): CalendarEventInput {
+  return {
     summary: `${a.service} — ${a.client}`,
     // Sem telefone (cliente do Instagram): mostra o @ ou nada, nunca "WhatsApp: null"
     description: a.phone ? `WhatsApp: ${a.phone}` : a.instagram ? `Instagram: @${a.instagram}` : "",
@@ -47,6 +45,20 @@ export async function syncAppointment(tx: Tx, port: CalendarPort | null, appoint
     attendeeEmail: a.email ?? undefined,
     location: a.address?.trim() || undefined,
   };
+}
+
+/**
+ * Espelha um agendamento no Google Agenda.
+ * - cancelado → apaga o evento (se existir)
+ * - sem evento → cria e guarda o id
+ * - com evento → atualiza
+ * Nunca lança: falha vira resultado, para não travar a agenda.
+ */
+export async function syncAppointment(tx: Tx, port: CalendarPort | null, appointmentId: string): Promise<SyncResult> {
+  if (!port) return "skipped";
+  const a = await syncSource(tx, appointmentId);
+  if (!a) return "skipped";
+  const event = eventFor(a);
   try {
     if (a.status === "cancelled") {
       if (a.eventId) {

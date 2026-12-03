@@ -13,7 +13,7 @@ d("migration 0080: vínculo das profissionais (Postgres real)", () => {
   const nome = "assist_mig0080_test";
   let admin: ReturnType<typeof postgres>;
   let db: ReturnType<typeof postgres>;
-  let antes: unknown[];
+  let antes: unknown;
   const cols = () =>
     db`select id, tenant_id, display_name, color, active, position, calendar_token_hash, created_at from professionals order by id`;
 
