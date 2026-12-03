@@ -16,7 +16,7 @@
 
 ## Ligações
 - **Usa:** messaging (porta de envio), push (não respondeu).
-- **Usado por:** messaging (textos e estado do aviso ao ler respostas), nav/sino, worker.
+- **Usado por:** messaging (textos e estado do aviso ao ler respostas), nav/sino (`listNoReplies(tx, now, professionalId?)`: a profissional vê só os atendimentos dela), worker.
 
 ## Cuidados
 - Sempre claim antes de enviar e `release` em falha; dois workers não podem mandar o mesmo aviso.

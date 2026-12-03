@@ -7,6 +7,7 @@ import { listNoReplies } from "@/features/reminders/no-reply";
 import { whatsappState } from "@/features/shell/status";
 import { requireTenant } from "@/lib/tenant";
 import { scopeFor } from "@/features/clients/scope";
+import { ownAgendaId } from "@/features/team/permissions";
 
 /**
  * O sino só fala da resposta da cliente: confirmou, quer cancelar, quer remarcar ou não respondeu (pedido da
@@ -20,7 +21,8 @@ async function BellWithAvisos() {
     whatsappState(tenantId),
     // Profissional: só as conversas das clientes dela
     withTenant(tenantId, async (tx) => listUnread(tx, await scopeFor(tx, me))),
-    withTenant(tenantId, (tx) => listNoReplies(tx, now)),
+    // Profissional: só os atendimentos dela; dona e gerente, o salão todo
+    withTenant(tenantId, (tx) => listNoReplies(tx, now, ownAgendaId(me))),
   ]);
   const avisos = [...messageAvisos(unread), ...noReplyAvisos(noReply), ...buildAvisos({ whatsapp, google: true })];
   return <NotificationsSheet avisos={avisos} />;

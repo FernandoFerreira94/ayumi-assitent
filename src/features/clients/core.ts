@@ -220,8 +220,17 @@ export async function deleteClientRows(tx: Tx, ids: string[]) {
 /**
  * "Para chamar": clientes cujo retorno da última visita vence entre `from` e `to` (datas do estúdio),
  * sem "Não precisa" e sem nenhum horário marcado daqui para frente. Mais atrasada primeiro.
+ * `scopeId`: recorte de clientes da profissional (/clientes). `professionalId`: só os retornos cuja última visita
+ * foi com ela (Painel da profissional).
  */
-export function listDueReturns(tx: Tx, from: string, to: string, now = new Date(), scopeId?: string) {
+export function listDueReturns(
+  tx: Tx,
+  from: string,
+  to: string,
+  now = new Date(),
+  scopeId?: string,
+  professionalId?: string,
+) {
   return tx
     .select({
       appointmentId: appointments.id,
@@ -241,6 +250,7 @@ export function listDueReturns(tx: Tx, from: string, to: string, now = new Date(
         isNull(appointments.returnSkippedAt),
         isNull(clients.anonymizedAt),
         clientScope(scopeId),
+        professionalId ? eq(appointments.professionalId, professionalId) : undefined,
         // é a visita concluída mais recente dela
         sql`not exists (select 1 from appointments x where x.client_id = ${appointments.clientId}
           and x.status = 'done' and x.starts_at > ${appointments.startsAt})`,
