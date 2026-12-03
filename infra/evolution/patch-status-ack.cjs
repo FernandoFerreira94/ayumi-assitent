@@ -1,3 +1,4 @@
+/* eslint-disable @typescript-eslint/no-require-imports -- script Node (CommonJS) rodado no build da imagem */
 // Confirma (ack) as stanzas <status> no Baileys da Evolution 2.3.7. Falha o build se o arquivo mudou.
 const fs = require("fs");
 const path = require("path");
