@@ -8,6 +8,8 @@
 - Vínculo de cada profissional (salário, parceria ou aluguel), com comissão calculada.
 - Campo de plano no salão, sem trava.
 - Tela Recursos do salão.
+- Calendário do salão: o Google e o link do iPhone da dona recebem os atendimentos de todas as profissionais (Task 9).
+- Primeiro acesso Empresa: um passo a passo que mostra à dona tudo o que ela pode configurar (Task 10).
 
 **Architecture:**
 - Papéis e telas continuam em funções puras (`team/permissions.ts`, `team/access.ts`). O recorte por profissional fica na camada de dados, com teste por papel, e a RLS continua só por salão.
@@ -21,7 +23,7 @@
 
 **Spec:** `docs/superpowers/specs/2026-12-02-salao-empresa-agendamento-online-design.md`, seções §5, §6, §8 e §11b. As marcações **[call]** do desenho seguem a recomendação, que o Fernando aceitou em 02/12.
 
-**Base:** branch `claude/empresa`. Os PRs apontam para ela; nada vai para a main nem para produção antes da validação local do Fernando.
+**Pedido do Fernando (03/12):**\n- No Empresa, a dona adiciona a profissional e manda a ela o link de liberação; a profissional só entra depois de confirmar. Isso já existe desde a Parte B.\n- O calendário do salão tem todos os atendimentos.\n- O primeiro acesso Empresa leva a dona a ajustar e conhecer tudo o que ela tem para gerenciar.\n\n**Base:** branch `claude/empresa`. Os PRs apontam para ela; nada vai para a main nem para produção antes da validação local do Fernando.
 
 ## Global Constraints
 
@@ -43,6 +45,7 @@
 - **Cliente antiga, primeira vez com a profissional:** ela não aparece na lista da profissional. No agendar, digitar o telefone completo encontra a cliente (só nome e telefone) e permite marcar.
 - **Cliente atendida por duas profissionais:** aparece para as duas, e o histórico de cada uma mostra só os atendimentos dela.
 - **Falta com sinal retido:** o valor retido entra na base da comissão. Atendimento concluído com desconto ou sessão de pacote usa o valor recebido (`paidCentsOf`).
+- **Atendimento passa da Bia para a Carla:** o evento sai do Google da Bia e entra no da Carla. No calendário do salão (Google da dona), o evento é o mesmo, só com o nome trocado.
 - **Vínculo trocado no meio do mês:** o mês inteiro é calculado pelo vínculo atual, porque não há histórico no v1. A folha avisa isso antes de salvar.
 
 ---
@@ -50,7 +53,7 @@
 ### Task 1: Prancha do segmento 1 (feita pelo controlador; trava as Tasks 6 e 7)
 
 **Files:**
-- Create: `/mnt/project-files/gestao-empresa/prancha-segmento1.html`
+- Create: `/mnt/project-files/gestao-empresa/prancha-segmento1.html` (telas 7 e 8: passo a passo Empresa e calendário do salão)
 
 - [ ] Telas, no padrão das pranchas HTML (celular + desktop, Lavanda, Quicksand, vidro):
   1. Equipe com selos Dona, Gerente e Profissional.
@@ -213,7 +216,7 @@
   - `commission_pct numeric(5,2)` e `salon_pct numeric(5,2)`, ambos `check between 0 and 100`
   - `salary_cents int check >= 0` e `rent_cents int check >= 0`
   - `rent_period text check in ('day','week','month')`
-  - `payout_to text not null default 'salon' check in ('salon','professional')`
+  - `payout_to text not null default 'salon' check in ('salon','professional')`, `terms_saved_at timestamptz` (gravado por `saveTerms`; usado na Task 10)
 
   O teste roda sobre a 0078 e confere que as profissionais existentes ficam `employee`, sem comissão, com `payout_to = 'salon'`. A migration roda duas vezes sem erro.
 - [ ] **Step 2: testes puros (`terms.test.ts`).** Vínculo, entrada e resultado esperado:
@@ -300,7 +303,7 @@
 - [ ] **Step 2:** implementar seguindo a prancha. Toast de sucesso e de erro (Sonner, no topo).
 - [ ] **Step 3:** rodar os testes, o typecheck, o lint e o build. Commitar com a mensagem `Ajustes: Recursos do salão (comissão e clientes da profissional)`.
 
-### Task 8: e2e e fichas
+### Task 8: e2e e fichas (roda por último, depois das Tasks 9 e 10)
 
 **Files:**
 - Modify:
@@ -317,3 +320,76 @@
 - [ ] **Step 2:** atualizar as fichas: tabelas 0078 e 0079, matriz de papéis com Gerente, recorte de clientes e regra da comissão.
 - [ ] **Step 3:** rodar `pnpm test`, o typecheck, o lint e o build, e commitar com a mensagem `Equipe: e2e de gerente, clientes e comissão; fichas`.
 - [ ] **Step 4:** push e PR rascunho para `claude/empresa`. O Fernando roda `equipe.spec.ts` no PC.
+
+### Task 9: Calendário do salão (Google e link do iPhone da dona com todas)
+
+**Files:**
+- Create:
+  - `src/db/migrations/0080_google_event_links.sql`
+  - `src/features/google/salon-calendar.ts`
+- Modify:
+  - `src/features/google/server.ts` (`syncAppointmentSafe`)
+  - `src/features/calendar-feed/server.ts` (feed do link)
+  - `src/features/salon/features.ts` (Task 3)
+- Test:
+  - `tests/db/salon-calendar.test.ts`
+  - `tests/db/migration-0080.test.ts`
+
+**Interfaces:**
+- Consumes: `getFeatures` (Task 3) e `professionalGoogleAccountRaw`
+- Produces:
+  - `Features.ownerCalendarAll: boolean`, com padrão `true`. Coluna `tenant_features.owner_calendar_all`, que entra nesta migration.
+  - `google_event_links (appointment_id uuid FK ON DELETE CASCADE, account_user_id text, event_id text, PK(appointment_id, account_user_id))`, com RLS por salão via a tabela `appointments`.
+  - `salonCalendarTargets(tx: Tx, appointmentId: string): Promise<{ userId: string; professionalId: string }[]>`. Lista as contas Google que recebem o evento: a da profissional do atendimento e, com `ownerCalendarAll`, a da dona, sem repetir a mesma conta.
+
+- [ ] **Step 1: testes.**
+  - **Salão com uma profissional (só a dona):** continua com um evento só, igual a hoje, usando o mesmo `appointments.google_event_id`.
+  - **Atendimento da Bia:**
+    - um evento no Google da Bia e um no Google da dona;
+    - o título no da dona começa com "Bia · ".
+  - **Atendimento da própria dona:** um evento só.
+  - **Remarcar ou cancelar:** atualiza ou apaga nos dois.
+  - **Trocar de profissional (Bia → Carla):**
+    - apaga no Google da Bia e cria no da Carla;
+    - no da dona, só atualiza.
+  - **`ownerCalendarAll` desligado:** só a profissional recebe.
+  - **Link do iPhone da dona:** traz os atendimentos de todas (com o nome da profissional). O link da Bia traz só os dela.
+  - **Ida e volta na agenda da dona:** os eventos que o Bubbly criou no Google dela não voltam como bloqueio da dona. Para isso, a importação ignora os eventos listados em `google_event_links`.
+- [ ] **Step 2:** escrever a migration 0080. Os eventos que já existem continuam em `appointments.google_event_id`; os novos destinos vão para `google_event_links`. Testar duas vezes sobre a 0079.
+- [ ] **Step 3:** implementar. Um erro no Google da dona não impede o evento da profissional (`syncAppointmentSafe` segue tratando cada destino).
+- [ ] **Step 4:** atualizar a ficha `docs/modulos/google.md` (ou `calendario-iphone.md`). Rodar os testes, o typecheck e o build, e commitar com a mensagem `Calendário do salão: Google e link da dona com todas as profissionais (0080)`.
+
+### Task 10: Primeiro acesso Empresa (depois da prancha)
+
+**Files:**
+- Create:
+  - `src/features/team/setup-checklist.ts` (pura + leitura)
+  - `src/features/team/TeamSetupCard.tsx`
+- Modify:
+  - Painel (celular e desktop)
+  - topo de `/ajustes/equipe`
+  - passo Salão do `/primeiro-acesso`: pergunta "Você trabalha sozinha ou com equipe?"
+  - `tenant_features.team_setup_dismissed_at` (migration da Task 9, se ainda não aplicada; senão numerada em seguida)
+- Test:
+  - `tests/unit/setup-checklist.test.ts`
+  - `tests/db/setup-checklist.test.ts`
+
+**Interfaces:**
+- Produces:
+  - `type SetupStep = "add_professionals" | "send_invites" | "roles_and_terms" | "hours" | "features" | "salon_calendar" | "whatsapp"`
+  - `teamSetupState(tx: Tx): Promise<{ show: boolean; steps: { step: SetupStep; done: boolean }[] }>`
+
+- [ ] **Step 1: testes.**
+  - `show` é true para a dona quando o plano é `empresa` (ou quando ela respondeu "com equipe" no primeiro acesso) e não dispensou o passo a passo.
+  - `show` é false para a gerente, para a profissional e para o salão individual.
+  - Cada passo fica `done` pelos dados:
+    - `add_professionals`: 2 ou mais profissionais ativas;
+    - `send_invites`: toda profissional ativa tem login ou convite pendente;
+    - `roles_and_terms`: o vínculo de cada profissional ativa foi salvo ao menos uma vez (`professionals.terms_saved_at`);
+    - `hours`: há expediente para cada profissional ativa;
+    - `features`: Recursos foi aberto ou salvo;
+    - `salon_calendar`: a dona tem Google ou link do iPhone;
+    - `whatsapp`: conectado.
+  - Dispensar grava `team_setup_dismissed_at`.
+- [ ] **Step 2:** implementar seguindo a prancha (tela 7): cartão no Painel com a barra "N de 7", em que cada passo abre a folha ou tela certa, e a resposta "com equipe" no primeiro acesso.
+- [ ] **Step 3:** rodar os testes, o typecheck e o build, e commitar com a mensagem `Equipe: passo a passo de configuração para o salão Empresa`.
