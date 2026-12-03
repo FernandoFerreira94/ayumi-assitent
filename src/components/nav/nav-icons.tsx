@@ -42,6 +42,13 @@ export const NAV_ICONS = {
       <path d="M10 6v12" strokeDasharray="2 2.5" />
     </>
   ),
+  pagamentos: (
+    <>
+      <path d="M4 7.5A2.5 2.5 0 0 1 6.5 5H18v3" />
+      <rect x="4" y="7.5" width="16.5" height="12" rx="3" />
+      <path d="M16.5 13.5h1.5" />
+    </>
+  ),
   vagas: (
     <>
       <path d="M12 7v5l3 2" />

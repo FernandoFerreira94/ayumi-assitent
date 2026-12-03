@@ -9,7 +9,8 @@ import { requireTenant } from "@/lib/tenant";
 import { disconnect, mpEnabled } from "./accounts";
 
 const done = () => {
-  revalidatePath("/ajustes/pagamentos");
+  revalidatePath("/pagamentos");
+  revalidatePath("/ajustes");
   return ok();
 };
 

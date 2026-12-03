@@ -9,7 +9,7 @@ vi.mock("@/features/appointments/QuickBook", () => ({ openNewAppointment }));
 import { SideNav } from "@/components/nav/SideNav";
 
 describe("SideNav", () => {
-  it("lista as 10 telas, marca a atual e mostra a contagem de pendências", () => {
+  it("lista as 11 telas, marca a atual e mostra a contagem de pendências", () => {
     render(<SideNav studioName="Estúdio Lua" pendencias={3} />);
     const nav = screen.getByRole("navigation", { name: "Navegação principal" });
     expect(within(nav).getByRole("link", { name: "Clientes" })).toHaveAttribute("aria-current", "page");
@@ -20,9 +20,9 @@ describe("SideNav", () => {
       "aria-haspopup",
       "dialog",
     );
-    // topo (mascote, leva ao Painel) + 10 telas
+    // topo (mascote, leva ao Painel) + 11 telas
     expect(within(nav).getByRole("link", { name: /Bubbly, início/ })).toHaveAttribute("href", "/agenda");
-    expect(within(nav).getAllByRole("link")).toHaveLength(11);
+    expect(within(nav).getAllByRole("link")).toHaveLength(12);
   });
 
   it("mostra o nome de quem está logado embaixo de bubbly; sem nome, nada", () => {
