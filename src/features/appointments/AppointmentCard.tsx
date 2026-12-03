@@ -18,6 +18,7 @@ import { EditDetailsSheet } from "./EditDetailsSheet";
 import { canMarkNoShow, noShowHint } from "./no-show";
 import type { PaymentView } from "./payment";
 import { PaymentSheet } from "./PaymentSheet";
+import { OnlineDepositStatus } from "@/features/payments/ui/OnlineDepositStatus";
 import { warnSync } from "./sync-warning";
 import type { Status } from "./schema";
 
@@ -85,7 +86,29 @@ const LABEL: Record<Status, string> = {
   reschedule_requested: "Quer remarcar",
 };
 
-export function AppointmentCard({ id, time, date, start: startHHMM, minutes, clientId, clientName, clientPhone, serviceId, serviceName, price, status, discount, extra, notes, payment, session, inSheet = false, past = false, autoDone = false, onSettled }: Props) {
+export function AppointmentCard({
+  id,
+  time,
+  date,
+  start: startHHMM,
+  minutes,
+  clientId,
+  clientName,
+  clientPhone,
+  serviceId,
+  serviceName,
+  price,
+  status,
+  discount,
+  extra,
+  notes,
+  payment,
+  session,
+  inSheet = false,
+  past = false,
+  autoDone = false,
+  onSettled,
+}: Props) {
   const [pending, start] = useTransition();
   const [busy, setBusy] = useState<Status | null>(null);
   const open = status === "pending_confirmation" || status === "confirmed" || status === "reschedule_requested";
@@ -110,7 +133,11 @@ export function AppointmentCard({ id, time, date, start: startHHMM, minutes, cli
   function change(next: Status, undoTo?: Status, notifyClient = false) {
     setBusy(next);
     start(async () => {
-      const res: ActionResult<{ sync: SyncResult; wallet: Outcome | null; told: boolean }> = await updateStatus(id, next, notifyClient);
+      const res: ActionResult<{ sync: SyncResult; wallet: Outcome | null; told: boolean }> = await updateStatus(
+        id,
+        next,
+        notifyClient,
+      );
       setBusy(null);
       if (!res.ok) {
         notify.error(res.code, () => change(next, undoTo, notifyClient));
@@ -125,7 +152,12 @@ export function AppointmentCard({ id, time, date, start: startHHMM, minutes, cli
           change(undoTo);
         };
         const told = res.data.told ? ". O cliente recebe o aviso no WhatsApp" : "";
-        const toastId = notify.undoable(UNDO_TEXT[next] + walletNote(res.data.wallet) + told, undo, undefined, next === "done" ? "success" : "warning");
+        const toastId = notify.undoable(
+          UNDO_TEXT[next] + walletNote(res.data.wallet) + told,
+          undo,
+          undefined,
+          next === "done" ? "success" : "warning",
+        );
         // Concluiu: pergunta se já marca o retorno (só abre se o serviço tem retorno)
         if (next === "done") openReturnPrompt({ appointmentId: id, undo, toastId });
       } else {
@@ -134,9 +166,11 @@ export function AppointmentCard({ id, time, date, start: startHHMM, minutes, cli
     });
   }
 
-  const btn = "inline-flex min-h-11 items-center justify-center gap-1.5 rounded-full px-4 text-sm font-bold disabled:opacity-60";
+  const btn =
+    "inline-flex min-h-11 items-center justify-center gap-1.5 rounded-full px-4 text-sm font-bold disabled:opacity-60";
   // Bloco com ícone em cima (WhatsApp, Editar, Remarcar): texto em preto, só o ícone colorido
-  const tile = "btn-glass action-tile flex min-h-16 flex-col items-center justify-center gap-1 rounded-2xl px-1 text-sm font-bold disabled:opacity-60";
+  const tile =
+    "btn-glass action-tile flex min-h-16 flex-col items-center justify-center gap-1 rounded-2xl px-1 text-sm font-bold disabled:opacity-60";
   return (
     <li className="glass grid gap-2 rounded-2xl px-4 py-3" aria-busy={pending}>
       <div className="flex items-baseline justify-between gap-3">
@@ -184,6 +218,12 @@ export function AppointmentCard({ id, time, date, start: startHHMM, minutes, cli
           </span>
         </PaymentSheet>
       ) : null}
+      {payment &&
+      (payment.state === "deposit_requested" || payment.state === "deposit") &&
+      status !== "cancelled" &&
+      status !== "no_show" ? (
+        <OnlineDepositStatus appointmentId={id} />
+      ) : null}
       {session && status !== "cancelled" ? (
         <p
           className="flex items-center gap-2 rounded-xl bg-soft px-3 py-2 text-sm font-semibold text-primary-text"
@@ -228,25 +268,48 @@ export function AppointmentCard({ id, time, date, start: startHHMM, minutes, cli
       {open ? (
         /* Ação principal grande; abaixo, todas as outras à vista (sem "Mais") */
         status !== "confirmed" && !past ? (
-          <button type="button" disabled={pending} onClick={() => change("confirmed")} className={`${btn} btn-tint w-full`}>
+          <button
+            type="button"
+            disabled={pending}
+            onClick={() => change("confirmed")}
+            className={`${btn} btn-tint w-full`}
+          >
             <Icon name="check" size={18} />
             {busy === "confirmed" ? "Confirmando…" : "Confirmar"}
           </button>
         ) : (
-          <button type="button" disabled={pending} onClick={() => change("done", status)} className={`${btn} btn-tint w-full`}>
+          <button
+            type="button"
+            disabled={pending}
+            onClick={() => change("done", status)}
+            className={`${btn} btn-tint w-full`}
+          >
             <Icon name="checkCircle" size={18} />
             {busy === "done" ? "Salvando…" : "Concluir"}
           </button>
         )
       ) : null}
       <div className="grid grid-cols-3 gap-2">
-        <ChatSheet nested={inSheet} clientId={clientId} clientName={clientName} phone={clientPhone} triggerClassName={`${tile} is-chat`}>
+        <ChatSheet
+          nested={inSheet}
+          clientId={clientId}
+          clientName={clientName}
+          phone={clientPhone}
+          triggerClassName={`${tile} is-chat`}
+        >
           <ChatGlyph />
           WhatsApp
         </ChatSheet>
         {/* Concluído: ajusta observação e duração; faltou/cancelado não tem o que editar */}
         {open || status === "done" ? (
-          <EditDetailsSheet id={id} clientName={clientName} date={date} start={startHHMM} nested={inSheet} triggerClassName={tile} />
+          <EditDetailsSheet
+            id={id}
+            clientName={clientName}
+            date={date}
+            start={startHHMM}
+            nested={inSheet}
+            triggerClassName={tile}
+          />
         ) : null}
         {open || status === "done" ? (
           <EditAppointmentSheet
@@ -266,7 +329,9 @@ export function AppointmentCard({ id, time, date, start: startHHMM, minutes, cli
       {open || status === "done" ? (
         <>
           {/* Concluído (pelo sistema ou sem querer) ainda pode virar falta ou cancelamento */}
-          <p className="mt-1 text-xs font-bold uppercase tracking-wide text-muted">{open ? "Se não acontecer" : "Trocar status"}</p>
+          <p className="mt-1 text-xs font-bold uppercase tracking-wide text-muted">
+            {open ? "Se não acontecer" : "Trocar status"}
+          </p>
           <div className="grid grid-cols-2 gap-2">
             <button
               type="button"
@@ -318,7 +383,11 @@ export function AppointmentCard({ id, time, date, start: startHHMM, minutes, cli
               onBack={() => setAsking(false)}
             />
           ) : (
-            <div role="alertdialog" aria-labelledby={`cancelar-t-${id}`} className="grid gap-3 rounded-2xl bg-fail-bg p-3">
+            <div
+              role="alertdialog"
+              aria-labelledby={`cancelar-t-${id}`}
+              className="grid gap-3 rounded-2xl bg-fail-bg p-3"
+            >
               <p id={`cancelar-t-${id}`} className="font-bold text-fail">
                 Cancelar o horário de {clientName} às {time}?
               </p>

@@ -79,15 +79,20 @@ export async function handleDepositProof(input: ProofInput, deps: ProofDeps): Pr
         owner: tenants.ownerName,
         pixKey: tenants.pixKey,
         aiEnabled: tenants.aiEnabled,
+        depositMode: tenants.depositMode,
       })
       .from(tenants)
       .where(eq(tenants.id, tenantId));
     if (!t) return "error";
 
     const file = await deps.fetchMedia(input.instance, input.externalId);
+    // Sinal pelo Mercado Pago: quem confirma é o webhook; a imagem vai para a profissional sem passar pela IA
+    const mpMode = t.depositMode === "mercadopago";
     const reading =
-      file && t.aiEnabled ? await deps.read(file, { salon: t.name, owner: t.owner, pixKey: t.pixKey }) : null;
-    const failure = !file ? "no_media" : !t.aiEnabled ? "ai_off" : "ai_failed";
+      file && t.aiEnabled && !mpMode
+        ? await deps.read(file, { salon: t.name, owner: t.owner, pixKey: t.pixKey })
+        : null;
+    const failure = !file ? "no_media" : mpMode ? "mp_mode" : !t.aiEnabled ? "ai_off" : "ai_failed";
 
     const result = await withTenant(tenantId, async (tx) => {
       const [a] = await tx

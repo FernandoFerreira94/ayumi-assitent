@@ -20,6 +20,7 @@ export type ProofReading = {
 
 export type ProofReason =
   | "ai_off"
+  | "mp_mode"
   | "ai_failed"
   | "no_media"
   | "not_receipt"
@@ -48,7 +49,7 @@ export function decideProof(
     earliest: Date;
     now: Date;
     txnUsed: boolean;
-    failure?: "ai_off" | "ai_failed" | "no_media";
+    failure?: "ai_off" | "mp_mode" | "ai_failed" | "no_media";
   },
 ): ProofDecision {
   if (!r) return { kind: "unreadable", reason: ctx.failure ?? "ai_failed" };
@@ -72,15 +73,16 @@ export const PROOF_RECEIVED_TEXT = "Recebi seu comprovante 💜 Vou conferir e j
 export const PROOF_UNREADABLE_TEXT =
   "Desculpe, não consegui fazer a leitura do comprovante 🙏 Vou acionar a profissional para conferir.";
 
-/** O que a cliente recebe quando a decisão é da profissional (IA desligada = só "recebi", sem pedir desculpas). */
+/** O que a cliente recebe quando a decisão é da profissional (IA desligada ou sinal pelo Mercado Pago = só "recebi", sem pedir desculpas). */
 export const proofAckText = (d: ProofDecision) =>
-  d.kind === "short" || (d.kind === "unreadable" && d.reason === "ai_off")
+  d.kind === "short" || (d.kind === "unreadable" && (d.reason === "ai_off" || d.reason === "mp_mode"))
     ? PROOF_RECEIVED_TEXT
     : PROOF_UNREADABLE_TEXT;
 
 /** Motivo em palavras para a profissional (no alerta). */
 export const REASON_LABEL: Record<ProofReason, string> = {
   ai_off: "a leitura por IA está desligada",
+  mp_mode: "o sinal é pelo Mercado Pago; confira se o pagamento caiu",
   ai_failed: "a IA não conseguiu ler a imagem",
   no_media: "a imagem não pôde ser baixada do WhatsApp",
   not_receipt: "não parece um comprovante",

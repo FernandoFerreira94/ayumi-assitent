@@ -21,7 +21,7 @@ d("comprovante do sinal pelo WhatsApp (Postgres real)", () => {
   const sent: string[] = [];
   let seq = 0;
   const port = { sendText: async (_: string, t: string) => (sent.push(t), { id: `pr${++seq}` }) };
-  const reading = { next: null as ProofReading | null, file: true };
+  const reading = { next: null as ProofReading | null, file: true, calls: 0 };
   const png = Buffer.from("89504e470d0a1a0a", "hex");
   const deps = {
     portFor: () => port,
@@ -29,7 +29,7 @@ d("comprovante do sinal pelo WhatsApp (Postgres real)", () => {
     now,
     proofs: {
       fetchMedia: async () => (reading.file ? { mime: "image/png", data: png } : null),
-      read: async () => reading.next,
+      read: async () => (reading.calls++, reading.next),
     },
   };
   let msgN = 0;
@@ -182,6 +182,19 @@ d("comprovante do sinal pelo WhatsApp (Postgres real)", () => {
     await handle();
     await admin`update tenants set ai_enabled = true where id = ${T}`;
     expect(await proofOf(id)).toMatchObject({ status: "unreadable", reason: "ai_off" });
+    expect(sent).toEqual(["Recebi seu comprovante 💜 Vou conferir e já te confirmo por aqui."]);
+  });
+
+  it("sinal pelo Mercado Pago: a IA não lê, só 'recebi', a profissional confere", async () => {
+    const id = await appt();
+    await admin`update tenants set deposit_mode = 'mercadopago' where id = ${T}`;
+    sent.length = 0;
+    reading.next = good();
+    reading.calls = 0;
+    await handle();
+    await admin`update tenants set deposit_mode = 'pix_key' where id = ${T}`;
+    expect(await proofOf(id)).toMatchObject({ status: "unreadable", reason: "mp_mode" });
+    expect(reading.calls).toBe(0);
     expect(sent).toEqual(["Recebi seu comprovante 💜 Vou conferir e já te confirmo por aqui."]);
   });
 

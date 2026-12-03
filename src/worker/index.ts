@@ -14,6 +14,9 @@ import { log as jlog, errCode } from "@/lib/log";
 import { adminFromEnv } from "@/features/messaging/evolution-admin";
 import { ensureWebhook } from "@/features/whatsapp/webhook";
 import { getDb } from "@/db/client";
+import { runPaymentsSync } from "@/features/payments/sync-run";
+import { createMercadoPago } from "@/features/payments/mercadopago";
+import { mpEnabled } from "@/features/payments/accounts";
 import { tenants } from "@/db/schema";
 import { isNotNull } from "drizzle-orm";
 
@@ -24,6 +27,7 @@ const RETENTION_QUEUE = "retention";
 const ADMIN_DIGEST_QUEUE = "admin-digest";
 const AUTO_DONE_QUEUE = "auto-done";
 const RECURRING_QUEUE = "recurring-expenses";
+const PAYMENTS_QUEUE = "payments-sync";
 const log = ({
   level,
   msg,
@@ -46,11 +50,7 @@ async function main() {
     if (!process.env.EVOLUTION_URL || !process.env.EVOLUTION_API_KEY)
       return log({ level: "warn", msg: "reminders_skipped", reason: "Evolution não configurada" });
     // O aviso de "não respondeu" vai junto: depende do horário de cada lembrete, não de uma hora fixa
-    const r = await runReminders(
-      (i) => messagingForInstance(i),
-      new Date(),
-      pushFromEnv(),
-    );
+    const r = await runReminders((i) => messagingForInstance(i), new Date(), pushFromEnv());
     log({ level: r.failed ? "warn" : "info", msg: "reminders_run", ...r });
   });
   // Avisos do dia no celular da dona: folga, resumo da manhã, fim do expediente, semana e datas comemorativas
@@ -77,6 +77,14 @@ async function main() {
     const r = await runRecurringExpenses();
     if (r.launched || r.failed) log({ level: r.failed ? "warn" : "info", msg: "recurring_expenses_run", ...r });
   });
+  // Sinal pelo Mercado Pago: confere pagamentos sem aviso e vence links (só com MP_ENABLED)
+  await boss.createQueue(PAYMENTS_QUEUE);
+  await boss.schedule(PAYMENTS_QUEUE, "*/5 * * * *");
+  await boss.work(PAYMENTS_QUEUE, async () => {
+    if (!mpEnabled()) return;
+    const r = await runPaymentsSync(createMercadoPago());
+    if (r.checked) log({ level: r.failed ? "warn" : "info", msg: "payments_sync_run", ...r });
+  });
   // Limpeza diária (LGPD/Marco Civil): registro de acesso > 200 dias e conversas > 12 meses
   await boss.createQueue(RETENTION_QUEUE);
   await boss.schedule(RETENTION_QUEUE, "15 7 * * *"); // 04:15 BRT
@@ -91,7 +99,11 @@ async function main() {
   await boss.work(ADMIN_DIGEST_QUEUE, async () => {
     const push = pushFromEnv();
     if (!push || !adminIds().length)
-      return log({ level: "warn", msg: "admin_digest_skipped", reason: push ? "ADMIN_USER_IDS vazio" : "VAPID não configurado" });
+      return log({
+        level: "warn",
+        msg: "admin_digest_skipped",
+        reason: push ? "ADMIN_USER_IDS vazio" : "VAPID não configurado",
+      });
     const d = await collectDigest(new Date(), adminFromEnv());
     const r = await notifyAdmins(push, digestAlert(d));
     log({ level: r.failed ? "warn" : "info", msg: "admin_digest_run", ...r });

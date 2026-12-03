@@ -1,0 +1,137 @@
+"use server";
+
+import { desc, eq } from "drizzle-orm";
+import { getDb, withTenant } from "@/db/client";
+import { appointments, clients, paymentsOnline, services, tenants } from "@/db/schema";
+import { serviceLabel } from "@/features/appointments/core";
+import { messagingForInstance } from "@/features/messaging/evolution";
+import { sendDirect } from "@/features/messaging/send";
+import { recordMessage } from "@/features/messaging/store";
+import { slotLabel } from "@/features/reminders/text";
+import { formatBRL } from "@/lib/dates";
+import { fail, ok, type ActionResult } from "@/lib/errors";
+import { errCode } from "@/lib/log";
+import { firstName } from "@/lib/names";
+import { requireTenant } from "@/lib/tenant";
+import { mpEnabled } from "./accounts";
+import { openCharge } from "./charges";
+import { payLinkUrl } from "./urls";
+
+export type OnlineCharge = {
+  state: "open" | "paid" | "expired" | "closed";
+  method: "pix" | "cartao" | null;
+  amountCents: number;
+  sentLabel: string;
+  paidLabel: string | null;
+  expiresLabel: string;
+};
+
+const fmt = (d: Date) =>
+  new Intl.DateTimeFormat("pt-BR", {
+    timeZone: "America/Sao_Paulo",
+    day: "2-digit",
+    month: "2-digit",
+    hour: "2-digit",
+    minute: "2-digit",
+  })
+    .format(d)
+    .replace(",", "");
+
+/** Situação do sinal pelo Mercado Pago de um horário (card da agenda). null = não há cobrança online. */
+export async function onlineChargeAction(appointmentId: unknown): Promise<OnlineCharge | null> {
+  if (typeof appointmentId !== "string" || !/^[0-9a-f-]{36}$/i.test(appointmentId) || !mpEnabled()) return null;
+  const { tenantId } = await requireTenant();
+  const now = new Date();
+  const [c] = await withTenant(tenantId, (tx) =>
+    tx
+      .select({
+        status: paymentsOnline.status,
+        method: paymentsOnline.method,
+        amountCents: paymentsOnline.amountCents,
+        createdAt: paymentsOnline.createdAt,
+        paidAt: paymentsOnline.paidAt,
+        expiresAt: paymentsOnline.expiresAt,
+      })
+      .from(paymentsOnline)
+      .where(eq(paymentsOnline.appointmentId, appointmentId))
+      .orderBy(desc(paymentsOnline.createdAt))
+      .limit(1),
+  );
+  if (!c) return null;
+  const state =
+    c.status === "paid"
+      ? "paid"
+      : c.status === "expired" || (c.status === "open" && c.expiresAt <= now)
+        ? "expired"
+        : c.status === "open"
+          ? "open"
+          : "closed";
+  return {
+    state,
+    method: c.method ?? null,
+    amountCents: c.amountCents,
+    sentLabel: fmt(c.createdAt),
+    paidLabel: c.paidAt ? fmt(c.paidAt) : null,
+    expiresLabel: fmt(c.expiresAt),
+  };
+}
+
+/**
+ * Manda um link novo do sinal pelo WhatsApp do estabelecimento (o anterior deixa de abrir) com prazo novo.
+ * Só com o modo Mercado Pago, conta ativa e sinal ainda pendente num horário futuro.
+ */
+export async function resendDepositLinkAction(appointmentId: unknown): Promise<ActionResult<{ expiresLabel: string }>> {
+  if (typeof appointmentId !== "string" || !/^[0-9a-f-]{36}$/i.test(appointmentId)) return fail("VALIDATION");
+  if (!mpEnabled()) return fail("NOT_ALLOWED");
+  const { tenantId } = await requireTenant();
+  const now = new Date();
+  try {
+    const [t] = await getDb()
+      .select({ instance: tenants.whatsappInstance })
+      .from(tenants)
+      .where(eq(tenants.id, tenantId));
+    const port = t?.instance ? messagingForInstance(t.instance) : null;
+    if (!port) return fail("WHATSAPP_OFFLINE");
+    const [a] = await withTenant(tenantId, (tx) =>
+      tx
+        .select({
+          clientId: clients.id,
+          client: clients.name,
+          phone: clients.phoneE164,
+          optedOut: clients.optedOutAt,
+          service: serviceLabel,
+          startsAt: appointments.startsAt,
+        })
+        .from(appointments)
+        .innerJoin(clients, eq(clients.id, appointments.clientId))
+        .innerJoin(services, eq(services.id, appointments.serviceId))
+        .where(eq(appointments.id, appointmentId)),
+    );
+    if (!a) return fail("NOT_FOUND");
+    if (!a.phone) return fail("NO_PHONE");
+    if (a.optedOut) return fail("NOT_ALLOWED");
+    const charge = await withTenant(tenantId, (tx) => openCharge(tx, appointmentId, now));
+    if (!charge) return fail("VALIDATION", "charge");
+    const text = [
+      `Oi, ${firstName(a.client)}! Segue o link para pagar o sinal de ${formatBRL(charge.amountCents)} do seu horário de ${a.service} ${slotLabel(a.startsAt, now)}:`,
+      payLinkUrl(charge.linkToken),
+      "O horário confirma sozinho quando o pagamento cair.",
+    ].join("\n");
+    const res = await sendDirect(port, a.phone, text);
+    if (!res.ok) return res;
+    await withTenant(tenantId, (tx) =>
+      recordMessage(tx, tenantId, {
+        clientId: a.clientId,
+        appointmentId,
+        direction: "out",
+        kind: "auto_reply",
+        body: text,
+        externalId: res.data.id,
+      }),
+    ).catch((e) => console.error(JSON.stringify({ level: "warn", msg: "deposit_link_record_failed", ...errCode(e) })));
+    return ok({ expiresLabel: fmt(charge.expiresAt) });
+  } catch (e) {
+    console.error(JSON.stringify({ level: "warn", msg: "deposit_link_resend_failed", ...errCode(e) }));
+    return fail("UNKNOWN");
+  }
+}
