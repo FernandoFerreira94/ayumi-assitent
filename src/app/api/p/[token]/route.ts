@@ -24,7 +24,7 @@ export async function GET(_req: Request, ctx: RouteContext<"/api/p/[token]">) {
   if (!mpEnabled()) return Response.json({ state: null }, { status: 404, headers: HEADERS });
   if (tooMany(`g:${token}`, 40)) return Response.json({ state: null }, { status: 429, headers: HEADERS });
   try {
-    const state = await payStatus(token);
+    const state = await payStatus(token, createMercadoPago());
     return Response.json({ state }, { status: state ? 200 : 404, headers: HEADERS });
   } catch (e) {
     console.error(JSON.stringify({ level: "error", msg: "pay_status_failed", ...errCode(e) }));

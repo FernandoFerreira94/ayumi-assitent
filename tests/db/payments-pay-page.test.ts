@@ -154,4 +154,22 @@ d("página do sinal (/p/<token>)", () => {
     });
     expect(pp.parsePayRequest("x")).toBeNull();
   });
+  it("Pix pago sem aviso: a página pergunta ao Mercado Pago e confirma (no máximo a cada 15 s)", async () => {
+    const g = gw({}, () => "");
+    const id = await chargeId();
+    (g.createPix as ReturnType<typeof vi.fn>).mockImplementation(async () => order(id));
+    await pp.payByLink(token, { method: "pix", email: "ana@exemplo.com" }, g, now);
+    const getPayment = vi.fn(async () => order(id, { status: "pending" }));
+    const g2 = { ...g, getPayment } as unknown as PaymentGateway;
+    expect(await pp.payStatus(token, g2, now)).toBe("open");
+    expect(getPayment).toHaveBeenCalledTimes(1);
+    getPayment.mockImplementation(async () => order(id, { status: "approved" }));
+    // Dentro dos 15 s não pergunta de novo
+    expect(await pp.payStatus(token, g2, new Date(now.getTime() + 5_000))).toBe("open");
+    expect(getPayment).toHaveBeenCalledTimes(1);
+    expect(await pp.payStatus(token, g2, new Date(now.getTime() + 16_000))).toBe("paid");
+    expect(getPayment).toHaveBeenCalledWith("TEST-token", "ORD1");
+    const [l] = await admin`select amount_cents from client_ledger where external_id = 'mp:ORD1'`;
+    expect(l.amount_cents).toBe(3000);
+  });
 });

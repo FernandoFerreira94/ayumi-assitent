@@ -6,7 +6,8 @@ import { serviceLabel } from "@/features/appointments/core";
 import { slotLabel } from "@/features/reminders/text";
 import { appointmentPaidCents } from "@/features/wallet/core";
 import { firstName } from "@/lib/names";
-import { hashLinkToken, payCharge } from "./charges";
+import { activeAccount } from "./accounts";
+import { applyProviderPayment, hashLinkToken, payCharge } from "./charges";
 import type { PaymentGateway } from "./gateway";
 
 const TOKEN = /^[A-Za-z0-9_-]{20,64}$/;
@@ -232,7 +233,36 @@ export async function payByLink(
 }
 
 /** Situação para a página perguntar enquanto o Pix não cai (sem dado pessoal). */
-export async function payStatus(linkToken: string, now = new Date()): Promise<PayState | null> {
+// Última consulta ao Mercado Pago por cobrança (por instância): a página pergunta a cada 5 s, a API no máximo a cada 15 s
+const lastAsk = new Map<string, number>();
+const ASK_EVERY_MS = 15_000;
+
+/**
+ * Estado para a página que espera o pagamento. Com Pix ou cartão em análise já gerados, também pergunta ao
+ * Mercado Pago (no máximo a cada 15 s): a tela confirma mesmo se o aviso (webhook) atrasar ou não chegar.
+ * Aplicar é idempotente, então aviso e consulta ao mesmo tempo nunca lançam duas vezes.
+ */
+export async function payStatus(linkToken: string, gw?: PaymentGateway, now = new Date()): Promise<PayState | null> {
   const v = await loadPayView(linkToken, now);
-  return v?.state ?? null;
+  if (!v || v.state !== "open" || !gw) return v?.state ?? null;
+  const tenantId = await tenantOf(linkToken);
+  if (!tenantId) return v.state;
+  const hash = hashLinkToken(linkToken);
+  const last = lastAsk.get(hash) ?? 0;
+  if (now.getTime() - last < ASK_EVERY_MS) return v.state;
+  lastAsk.set(hash, now.getTime());
+  if (lastAsk.size > 5_000) lastAsk.clear();
+  const applied = await withTenant(tenantId, async (tx) => {
+    const [c] = await tx
+      .select({ mpPaymentId: paymentsOnline.mpPaymentId })
+      .from(paymentsOnline)
+      .where(eq(paymentsOnline.linkTokenHash, hash));
+    if (!c?.mpPaymentId) return null;
+    const acc = await activeAccount(tx, tenantId, gw, now);
+    if (!acc) return null;
+    const p = await gw.getPayment(acc.accessToken, c.mpPaymentId);
+    return p.status === "approved" ? applyProviderPayment(tx, p, acc, now) : null;
+  });
+  if (!applied) return v.state;
+  return (await loadPayView(linkToken, now))?.state ?? v.state;
 }
