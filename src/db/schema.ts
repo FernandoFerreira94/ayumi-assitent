@@ -243,6 +243,8 @@ export const appointments = pgTable(
     depositNoticeAt: timestamp("deposit_notice_at", { withTimezone: true }),
     /** Mensagem de agendamento que falhou por instabilidade: o worker tenta de novo a partir daqui */
     bookingRetryAt: timestamp("booking_retry_at", { withTimezone: true }),
+    /** Quando a mensagem de agendamento saiu (automática ou pelo botão do cartão); null = não saiu */
+    bookingSentAt: timestamp("booking_sent_at", { withTimezone: true }),
     /** Horário que a cliente conhece (da última mensagem); igual ao atual = não há o que avisar */
     notifiedStartsAt: timestamp("notified_starts_at", { withTimezone: true }),
     /** Desconto do agendamento: "pct" (value = %) ou "brl" (value = centavos). price_cents já vem descontado. */

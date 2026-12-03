@@ -5,8 +5,9 @@ import { notify } from "@/components/feedback/toast";
 import { Icon } from "@/components/ui/Icon";
 import type { SyncResult } from "@/features/google/sync";
 import { ChatGlyph, ChatSheet } from "@/features/messaging/ChatSheet";
+import { ClientMessagesSheet } from "@/features/messaging/ClientMessagesSheet";
 import { cancelReturnPrompt, openReturnPrompt } from "@/features/returns/ReturnPrompt";
-import { formatBRL, toInstant } from "@/lib/dates";
+import { formatBRL, formatShortDate, toInstant } from "@/lib/dates";
 import type { Outcome } from "@/features/wallet/rules";
 import { sessionUseText, type SessionUse } from "@/features/wallet/session-use";
 import type { ActionResult } from "@/lib/errors";
@@ -326,6 +327,15 @@ export function AppointmentCard({
           />
         ) : null}
       </div>
+      {/* Mensagem de agendamento e pedido de confirmação na mão (03/12): horário futuro, em aberto, com telefone */}
+      {(status === "pending_confirmation" || status === "confirmed") && canTell ? (
+        <ClientMessagesSheet
+          id={id}
+          clientName={clientName}
+          when={`${formatShortDate(date)} · ${startHHMM} · ${serviceName}`}
+          nested={inSheet}
+        />
+      ) : null}
       {open || status === "done" ? (
         <>
           {/* Concluído (pelo sistema ou sem querer) ainda pode virar falta ou cancelamento */}
