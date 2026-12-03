@@ -107,6 +107,7 @@ d("página do sinal (/p/<token>)", () => {
     ).toEqual({
       ok: false,
       code: "CARD_REJECTED",
+      reason: "generic",
     });
     expect((await pp.loadPayView(token, now))?.state).toBe("open");
     expect(

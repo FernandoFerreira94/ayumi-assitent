@@ -3,6 +3,7 @@ import { mpEnabled } from "@/features/payments/accounts";
 import { MpApiError } from "@/features/payments/gateway";
 import { createMercadoPago } from "@/features/payments/mercadopago";
 import { parsePayRequest, payByLink, payStatus } from "@/features/payments/pay-page";
+import { rejectReason } from "@/features/payments/reject-reason";
 import { errCode } from "@/lib/log";
 
 const HEADERS = { "Cache-Control": "no-store", "X-Robots-Tag": "noindex, nofollow" };
@@ -45,9 +46,13 @@ export async function POST(req: Request, ctx: RouteContext<"/api/p/[token]">) {
     const status = r.ok ? 200 : r.code === "NOT_FOUND" ? 404 : r.code === "PROVIDER" ? 502 : 422;
     return Response.json(r, { status, headers: HEADERS });
   } catch (e) {
-    console.error(JSON.stringify({ level: "error", msg: "pay_by_link_failed", ...errCode(e) }));
+    const detail = e instanceof MpApiError ? e.detail : undefined;
+    console.error(JSON.stringify({ level: "error", msg: "pay_by_link_failed", ...errCode(e), detail }));
     // Mercado Pago recusou o pedido (dado inválido, cartão etc.) ou caiu
     const code = body.method === "cartao" && e instanceof MpApiError && e.status < 500 ? "CARD_REJECTED" : "PROVIDER";
-    return Response.json({ ok: false, code }, { status: code === "PROVIDER" ? 502 : 422, headers: HEADERS });
+    return Response.json(
+      { ok: false, code, ...(code === "CARD_REJECTED" ? { reason: rejectReason(detail) } : {}) },
+      { status: code === "PROVIDER" ? 502 : 422, headers: HEADERS },
+    );
   }
 }

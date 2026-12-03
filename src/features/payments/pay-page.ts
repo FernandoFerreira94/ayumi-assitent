@@ -6,6 +6,10 @@ import { serviceLabel } from "@/features/appointments/core";
 import { slotLabel } from "@/features/reminders/text";
 import { appointmentPaidCents } from "@/features/wallet/core";
 import { firstName } from "@/lib/names";
+import { errCode } from "@/lib/log";
+import { inviteUrl } from "@/features/calendar-feed/invite-token";
+import { mapLinkUrl } from "@/features/salon/map-link";
+import { rejectReason, type RejectReason } from "./reject-reason";
 import { activeAccount } from "./accounts";
 import { applyProviderPayment, hashLinkToken, payCharge } from "./charges";
 import type { PaymentGateway } from "./gateway";
@@ -36,6 +40,18 @@ export type PayView = {
   hasEmail: boolean;
   pix: { qr: string; qrBase64: string | null } | null;
   method: "pix" | "cartao" | null;
+  /** Preço total do horário (para mostrar sinal agora × resto no dia) */
+  priceCents: number;
+  /** Prazo do link (ISO), para a contagem regressiva */
+  expiresAt: string;
+  address: string | null;
+  mapUrl: string | null;
+  /** Convite .ics do horário ("Salvar na minha agenda") */
+  calendarUrl: string | null;
+  /** Telefone do estabelecimento só com dígitos (link do WhatsApp); null = não cadastrado */
+  contactPhone: string | null;
+  /** Recibo, quando pago: quando e o fim do número do pagamento no Mercado Pago */
+  receipt: { paidLabel: string; ref: string | null } | null;
 };
 
 /** Estabelecimento da cobrança pelo hash do token (sem login: o link é a credencial). */
@@ -84,6 +100,10 @@ export async function loadPayView(linkToken: string, now = new Date()): Promise<
         email: clients.email,
         salon: tenants.name,
         city: tenants.addressCity,
+        address: tenants.address,
+        businessPhone: tenants.businessPhone,
+        paidAt: paymentsOnline.paidAt,
+        mpPaymentId: paymentsOnline.mpPaymentId,
         acceptCard: tenants.acceptCard,
         depositMode: tenants.depositMode,
         publicKey: paymentAccounts.publicKey,
@@ -125,6 +145,19 @@ export async function loadPayView(linkToken: string, now = new Date()): Promise<
       hasEmail: !!r.email && EMAIL.test(r.email),
       pix: r.pixQr ? { qr: r.pixQr, qrBase64: r.pixQrBase64 } : null,
       method: r.method ?? null,
+      priceCents: r.priceCents,
+      expiresAt: r.expiresAt.toISOString(),
+      address: r.address?.trim() || null,
+      mapUrl: r.address?.trim() ? mapLinkUrl(tenantId) : null,
+      calendarUrl: inviteUrl(tenantId, r.appointmentId),
+      contactPhone: r.businessPhone ? r.businessPhone.replace(/\D/g, "") : null,
+      receipt:
+        state === "paid"
+          ? {
+              paidLabel: expiresFmt(r.paidAt ?? now),
+              ref: r.mpPaymentId ? r.mpPaymentId.slice(-6).toUpperCase() : null,
+            }
+          : null,
     };
   });
 }
@@ -140,8 +173,12 @@ export type PayRequest =
     };
 
 export type PayResult =
-  | { ok: true; state: PayState; pix?: { qr: string; qrBase64: string | null } }
-  | { ok: false; code: "NOT_FOUND" | "CLOSED" | "EMAIL" | "CARD_OFF" | "CARD_REJECTED" | "PROVIDER" };
+  | { ok: true; state: PayState; pix?: { qr: string; qrBase64: string | null }; review?: true }
+  | {
+      ok: false;
+      code: "NOT_FOUND" | "CLOSED" | "EMAIL" | "CARD_OFF" | "CARD_REJECTED" | "PROVIDER";
+      reason?: RejectReason;
+    };
 
 /** Lê o corpo do POST da página sem confiar em nada além do formato. */
 export function parsePayRequest(body: unknown): PayRequest | null {
@@ -225,8 +262,8 @@ export async function payByLink(
               r.applied === "confirmed" || r.applied === "duplicate" || r.applied === "late_credit" ? "paid" : "open",
           }
         : r.payment.status === "pending" || r.payment.status === "in_process"
-          ? { ok: true, state: "open" }
-          : { ok: false, code: "CARD_REJECTED" };
+          ? { ok: true, state: "open", review: true }
+          : { ok: false, code: "CARD_REJECTED", reason: rejectReason(r.payment.statusDetail) };
     return {
       ok: true,
       state: "open",
@@ -258,6 +295,7 @@ export async function payStatus(linkToken: string, gw?: PaymentGateway, now = ne
   if (now.getTime() - last < ASK_EVERY_MS) return v.state;
   lastAsk.set(hash, now.getTime());
   if (lastAsk.size > 5_000) lastAsk.clear();
+  // Falha ao perguntar (Mercado Pago fora, token a renovar): a página segue esperando; o aviso e o worker cobrem
   const applied = await withTenant(tenantId, async (tx) => {
     const [c] = await tx
       .select({ mpPaymentId: paymentsOnline.mpPaymentId })
@@ -268,6 +306,9 @@ export async function payStatus(linkToken: string, gw?: PaymentGateway, now = ne
     if (!acc) return null;
     const p = await gw.getPayment(acc.accessToken, c.mpPaymentId);
     return p.status === "approved" ? applyProviderPayment(tx, p, acc, now) : null;
+  }).catch((e) => {
+    console.error(JSON.stringify({ level: "warn", msg: "pay_status_ask_failed", ...errCode(e) }));
+    return null;
   });
   if (!applied) return v.state;
   if (applied === "confirmed") await sendDepositNoticesNow(tenantId, now);

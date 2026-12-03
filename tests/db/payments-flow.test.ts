@@ -15,6 +15,16 @@ vi.mock("@/features/messaging/evolution", () => ({
   }),
 }));
 
+// Aviso no celular do responsável simulado
+const pushed: { title: string; body: string; url: string }[] = [];
+vi.mock("@/features/push/webpush", () => ({
+  pushFromEnv: () => ({
+    send: async (_sub: unknown, p: { title: string; body: string; url: string }) => {
+      pushed.push(p);
+    },
+  }),
+}));
+
 const url = process.env.DATABASE_URL;
 const d = url ? describe : describe.skip;
 const now = new Date("2030-04-01T15:00:00Z"); // 12h em Brasília
@@ -52,6 +62,7 @@ d("sinal pelo Mercado Pago de ponta a ponta (WhatsApp simulado)", () => {
   });
   beforeEach(async () => {
     sent.length = 0;
+    pushed.length = 0;
     await admin`truncate tenants cascade`;
     await admin`truncate payment_events`;
     [{ id: T }] =
@@ -60,6 +71,8 @@ d("sinal pelo Mercado Pago de ponta a ponta (WhatsApp simulado)", () => {
       await admin`insert into clients (tenant_id,name,phone_e164) values (${T},'Ana Souza','+5511977770002') returning id`;
     const [{ id: svc }] =
       await admin`insert into services (tenant_id,name,duration_min,price_cents) values (${T},'Esmaltação',60,8000) returning id`;
+    await admin`insert into "user" (id,name,email) values ('pf1','Dona','pf1@t.test') on conflict do nothing`;
+    await admin`insert into push_subscriptions (tenant_id,user_id,endpoint,p256dh,auth) values (${T},'pf1','https://push.test/pf1','k','a')`;
     await admin`insert into payment_accounts (tenant_id,mp_user_id,access_token,refresh_token,public_key,live_mode,expires_at)
       values (${T},'777','TEST-token','TG-r','TEST-pk',false,${new Date(now.getTime() + 100 * 86_400_000)})`;
     [{ id: appt }] =
@@ -96,6 +109,11 @@ d("sinal pelo Mercado Pago de ponta a ponta (WhatsApp simulado)", () => {
     expect(sent).toHaveLength(2);
     expect(sent[1].to).toBe("+5511977770002");
     expect(sent[1].text).toMatch(/^Recebi seu sinal de R\$\s30,00 ✅\nSeu horário de Esmaltação .* está confirmado\.$/);
+    // O responsável recebe o aviso no celular, uma vez
+    expect(pushed).toHaveLength(1);
+    expect(pushed[0].title).toBe("Ana pagou o sinal 💜");
+    expect(pushed[0].body).toMatch(/^R\$\s30,00 por Pix\. Esmaltação .* confirmado\.$/);
+    expect(pushed[0].url).toBe("/agenda?d=2030-04-10");
 
     // Histórico: entrou uma vez no extrato da cliente, ligado ao horário, com o id do Mercado Pago
     const ledger =

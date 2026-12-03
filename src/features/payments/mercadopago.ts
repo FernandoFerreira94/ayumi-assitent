@@ -59,7 +59,25 @@ function readOrder(j: any): MpPayment {
     method: pm?.id === "pix" ? "pix" : "cartao",
     ...(pm?.qr_code ? { pixQr: String(pm.qr_code) } : {}),
     ...(pm?.qr_code_base64 ? { pixQrBase64: String(pm.qr_code_base64) } : {}),
+    ...(safeCode(pay?.status_detail ?? j.status_detail)
+      ? { statusDetail: safeCode(pay?.status_detail ?? j.status_detail) }
+      : {}),
   };
+}
+
+/** Só códigos (letras e _), para nunca carregar texto livre da API (pode ter dado pessoal). */
+const safeCode = (v: unknown): string | undefined =>
+  typeof v === "string" && /^[a-z][a-z0-9_]{2,60}$/.test(v) ? v : undefined;
+
+/** Motivo de uma resposta de erro (cartão recusado vem como 4xx com o detalhe em errors[].details). */
+function errorDetail(j: any): string | undefined {
+  const errs = Array.isArray(j?.errors) ? j.errors : [];
+  for (const e of errs) {
+    for (const d of Array.isArray(e?.details) ? e.details : []) if (safeCode(d)) return safeCode(d);
+    if (safeCode(e?.code)) return safeCode(e.code);
+  }
+  const pay = j?.data?.transactions?.payments?.[0] ?? j?.transactions?.payments?.[0];
+  return safeCode(pay?.status_detail) ?? safeCode(j?.status_detail) ?? safeCode(j?.cause?.[0]?.code);
 }
 
 function readTokens(j: any, now: Date): MpTokens {
@@ -96,7 +114,7 @@ export function createMercadoPago(
       signal: AbortSignal.timeout(15_000),
     });
     if (res.status === 401 || res.status === 403) throw new MpAuthError();
-    if (!res.ok) throw new MpApiError(res.status);
+    if (!res.ok) throw new MpApiError(res.status, errorDetail(await res.json().catch(() => null)));
     return res.json();
   }
 

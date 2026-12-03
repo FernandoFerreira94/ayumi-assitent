@@ -25,6 +25,8 @@ export type MpPayment = {
   method: "pix" | "cartao";
   pixQr?: string;
   pixQrBase64?: string;
+  /** Motivo do Mercado Pago (ex.: cc_rejected_insufficient_amount), só código, sem dado pessoal */
+  statusDetail?: string;
 };
 
 export type MpTokens = {
@@ -73,7 +75,11 @@ export class MpAuthError extends Error {
 
 /** Outra falha da API (4xx/5xx), só com o status, sem corpo (pode ter dado pessoal). */
 export class MpApiError extends Error {
-  constructor(public readonly status: number) {
+  constructor(
+    public readonly status: number,
+    /** Código do motivo que a API mandou (ex.: insufficient_amount), quando houver; nunca o corpo inteiro */
+    public readonly detail?: string,
+  ) {
     super(`mercadopago_http_${status}`);
     this.name = "MpApiError";
   }
