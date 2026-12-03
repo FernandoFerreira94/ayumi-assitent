@@ -1,0 +1,189 @@
+import "server-only";
+import { createHash, randomBytes } from "node:crypto";
+import { and, eq } from "drizzle-orm";
+import type { Tx } from "@/db/client";
+import { appointments, clientLedger, paymentsOnline, tenants } from "@/db/schema";
+import { afterPaymentChange, depositPending } from "@/features/appointments/core";
+import { appointmentPaidCents, recordPayment } from "@/features/wallet/core";
+import { activeAccount } from "./accounts";
+import { chargeExpiry, decideConfirmation } from "./confirm-rules";
+import type { MpPayment, PaymentGateway } from "./gateway";
+
+export const hashLinkToken = (token: string) => createHash("sha256").update(token).digest("hex");
+const LIVE = new Set(["pending_confirmation", "confirmed", "reschedule_requested"]);
+export const MP_REASON = "Sinal pelo Mercado Pago";
+
+export type OpenCharge = { id: string; linkToken: string; amountCents: number; expiresAt: Date };
+
+/**
+ * Abre (ou reaproveita) a cobrança do sinal pedido de um horário. null quando o estabelecimento não usa o
+ * Mercado Pago, a conta não está ativa, não falta sinal ou não dá tempo (menos de 30 min de validade).
+ * Reaproveitar troca o token do link (o antigo deixa de abrir): o banco só guarda o hash.
+ */
+export async function openCharge(tx: Tx, appointmentId: string, now = new Date()): Promise<OpenCharge | null> {
+  const [a] = await tx
+    .select({
+      tenantId: appointments.tenantId,
+      clientId: appointments.clientId,
+      startsAt: appointments.startsAt,
+      status: appointments.status,
+      requested: appointments.depositRequestedCents,
+      mode: tenants.depositMode,
+    })
+    .from(appointments)
+    .innerJoin(tenants, eq(tenants.id, appointments.tenantId))
+    .where(eq(appointments.id, appointmentId));
+  if (!a || a.mode !== "mercadopago" || !a.requested || !LIVE.has(a.status)) return null;
+  const amountCents = a.requested - (await appointmentPaidCents(tx, appointmentId));
+  const expiresAt = chargeExpiry(a.startsAt, now);
+  if (amountCents <= 0 || !expiresAt) return null;
+  const linkToken = randomBytes(24).toString("base64url");
+  const [open] = await tx
+    .select({ id: paymentsOnline.id, amountCents: paymentsOnline.amountCents, mpPaymentId: paymentsOnline.mpPaymentId })
+    .from(paymentsOnline)
+    .where(and(eq(paymentsOnline.appointmentId, appointmentId), eq(paymentsOnline.status, "open")));
+  if (open && open.amountCents === amountCents) {
+    await tx
+      .update(paymentsOnline)
+      .set({ linkTokenHash: hashLinkToken(linkToken), expiresAt })
+      .where(eq(paymentsOnline.id, open.id));
+    return { id: open.id, linkToken, amountCents, expiresAt };
+  }
+  // Valor mudou (pagou parte por fora, editou o sinal): a antiga é cancelada e nasce outra
+  if (open) await tx.update(paymentsOnline).set({ status: "cancelled" }).where(eq(paymentsOnline.id, open.id));
+  const [c] = await tx
+    .insert(paymentsOnline)
+    .values({
+      tenantId: a.tenantId,
+      appointmentId,
+      clientId: a.clientId,
+      amountCents,
+      linkTokenHash: hashLinkToken(linkToken),
+      expiresAt,
+    })
+    .returning({ id: paymentsOnline.id });
+  return { id: c.id, linkToken, amountCents, expiresAt };
+}
+
+/** Cobrança pelo token do link (página da cliente). Só o hash é consultado. */
+export async function chargeByToken(tx: Tx, linkToken: string) {
+  if (!/^[A-Za-z0-9_-]{20,64}$/.test(linkToken)) return null;
+  const [c] = await tx.select().from(paymentsOnline).where(eq(paymentsOnline.linkTokenHash, hashLinkToken(linkToken)));
+  return c ?? null;
+}
+
+export type PayInput =
+  | { method: "pix"; payerEmail: string }
+  | { method: "cartao"; cardToken: string; paymentMethodId: string; payerEmail: string };
+
+/**
+ * Gera o pagamento no Mercado Pago com o token do estabelecimento. Valor sempre o da cobrança (servidor).
+ * Pix: guarda QR e copia e cola. Cartão aprovado na hora: já aplica.
+ */
+export async function payCharge(tx: Tx, gw: PaymentGateway, chargeId: string, input: PayInput, now = new Date()) {
+  const [c] = await tx.select().from(paymentsOnline).where(eq(paymentsOnline.id, chargeId));
+  if (!c || c.status !== "open" || c.expiresAt <= now) return { ok: false as const, code: "CHARGE_CLOSED" as const };
+  const acc = await activeAccount(tx, c.tenantId, gw, now);
+  if (!acc) return { ok: false as const, code: "NO_ACCOUNT" as const };
+  const [t] = await tx.select({ name: tenants.name, card: tenants.acceptCard }).from(tenants).where(eq(tenants.id, c.tenantId));
+  if (input.method === "cartao" && !t?.card) return { ok: false as const, code: "CARD_OFF" as const };
+  const description = `Sinal · ${t?.name ?? "agendamento"}`.slice(0, 120);
+  const p =
+    input.method === "pix"
+      ? await gw.createPix(acc.accessToken, {
+          chargeId: c.id,
+          amountCents: c.amountCents,
+          description,
+          payerEmail: input.payerEmail,
+          expiresAt: c.expiresAt,
+        })
+      : await gw.createCard(acc.accessToken, {
+          chargeId: c.id,
+          amountCents: c.amountCents,
+          description,
+          cardToken: input.cardToken,
+          paymentMethodId: input.paymentMethodId,
+          payerEmail: input.payerEmail,
+        });
+  await tx
+    .update(paymentsOnline)
+    .set({ mpPaymentId: p.id, method: p.method, pixQr: p.pixQr ?? null, pixQrBase64: p.pixQrBase64 ?? null })
+    .where(eq(paymentsOnline.id, c.id));
+  const applied = p.status === "approved" ? await applyProviderPayment(tx, p, acc, now) : "pending";
+  return { ok: true as const, payment: p, applied };
+}
+
+export type Applied = "confirmed" | "duplicate" | "mismatch" | "refunded" | "pending" | "ignored" | "late_credit";
+
+/**
+ * Aplica um pagamento lido na API. Aprovado: entra no extrato uma vez só (`external_id`); se cobriu o sinal pedido,
+ * confirma o horário e o recibo sai pelo fluxo de sempre (worker, depois do Desfazer). Se o sinal já estava coberto
+ * (marcado à mão) ou o horário foi cancelado/passou, o dinheiro vira crédito da cliente e nada se perde.
+ */
+export async function applyProviderPayment(
+  tx: Tx,
+  p: MpPayment,
+  account: { mpUserId: string },
+  now = new Date(),
+): Promise<Applied> {
+  if (!p.externalReference || !/^[0-9a-f-]{36}$/i.test(p.externalReference)) return "ignored";
+  const [c] = await tx.select().from(paymentsOnline).where(eq(paymentsOnline.id, p.externalReference));
+  if (!c) return "ignored";
+  const d = decideConfirmation(c, p, account);
+  if (d === "ignore") return "ignored";
+  if (d === "pending") return "pending";
+  if (d === "mismatch") {
+    if (c.status === "open") await tx.update(paymentsOnline).set({ status: "mismatch" }).where(eq(paymentsOnline.id, c.id));
+    return "mismatch";
+  }
+  const externalId = `mp:${p.id}`;
+  if (d === "refund") return (await reverseProviderPayment(tx, c.id, externalId)) ? "refunded" : "duplicate";
+
+  const [a] = await tx
+    .select({ status: appointments.status, startsAt: appointments.startsAt })
+    .from(appointments)
+    .where(eq(appointments.id, c.appointmentId));
+  const wasPending = await depositPending(tx, c.appointmentId);
+  const intoAppointment = !!a && wasPending && LIVE.has(a.status) && a.startsAt > now;
+  const wrote = await recordPayment(tx, {
+    tenantId: c.tenantId,
+    clientId: c.clientId,
+    appointmentId: intoAppointment ? c.appointmentId : null,
+    amountCents: p.amountCents,
+    method: p.method,
+    reason: MP_REASON,
+    externalId,
+    occurredAt: now,
+  });
+  if (!wrote) return "duplicate";
+  await tx
+    .update(paymentsOnline)
+    .set({ status: "paid", paidAt: now, mpPaymentId: p.id, method: p.method })
+    .where(eq(paymentsOnline.id, c.id));
+  if (!intoAppointment) return "late_credit";
+  await afterPaymentChange(tx, c.appointmentId, wasPending, true, now);
+  return "confirmed";
+}
+
+/** Estorno/chargeback feito no Mercado Pago: anula o lançamento daquele pagamento (uma vez só). */
+async function reverseProviderPayment(tx: Tx, chargeId: string, externalId: string): Promise<boolean> {
+  const [orig] = await tx.select().from(clientLedger).where(eq(clientLedger.externalId, externalId));
+  await tx.update(paymentsOnline).set({ status: "refunded" }).where(eq(paymentsOnline.id, chargeId));
+  if (!orig) return false;
+  const rows = await tx
+    .insert(clientLedger)
+    .values({
+      tenantId: orig.tenantId,
+      clientId: orig.clientId,
+      appointmentId: orig.appointmentId,
+      kind: "payment",
+      amountCents: -orig.amountCents,
+      method: orig.method,
+      reason: "Estorno no Mercado Pago",
+      reversesId: orig.id,
+      externalId: `${externalId}:refund`,
+    })
+    .onConflictDoNothing()
+    .returning({ id: clientLedger.id });
+  return rows.length > 0;
+}

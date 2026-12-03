@@ -132,7 +132,10 @@ export async function livePaidCents(tx: Tx, appointmentId: string) {
   return (await livePayments(tx, appointmentId)).reduce((t, m) => t + m.amountCents, 0);
 }
 
-/** Grava um pagamento da cliente (com atendimento = pago nele; sem = entra no crédito). */
+/**
+ * Grava um pagamento da cliente (com atendimento = pago nele; sem = entra no crédito). Com `externalId`
+ * (pagamento do Mercado Pago), repetir não grava de novo; devolve se gravou.
+ */
 export async function recordPayment(
   tx: Tx,
   input: {
@@ -144,10 +147,13 @@ export async function recordPayment(
     createdBy?: string | null;
     occurredAt?: Date;
     reason?: string | null;
+    externalId?: string;
   },
-) {
-  if (input.amountCents <= 0) return;
-  await tx.insert(clientLedger).values({
+): Promise<boolean> {
+  if (input.amountCents <= 0) return false;
+  const rows = await tx
+    .insert(clientLedger)
+    .values({
     tenantId: input.tenantId,
     clientId: input.clientId,
     appointmentId: input.appointmentId,
@@ -157,7 +163,11 @@ export async function recordPayment(
     reason: input.reason ?? null,
     createdBy: input.createdBy ?? null,
     occurredAt: input.occurredAt ?? new Date(),
-  });
+    externalId: input.externalId ?? null,
+  })
+    .onConflictDoNothing({ target: clientLedger.externalId })
+    .returning({ id: clientLedger.id });
+  return rows.length > 0;
 }
 
 /**
