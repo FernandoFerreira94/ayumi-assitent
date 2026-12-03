@@ -20,7 +20,7 @@ export function NoticeComposer() {
     start(async () => {
       const res = await createPlatformNotice({ title, body, tone, days }).catch(() => null);
       if (res?.ok) {
-        notify.success("Aviso publicado", "Já aparece no Painel dos salões.");
+        notify.success("Aviso publicado", "Já aparece no Painel dos estabelecimentos.");
         setTitle("");
         setBody("");
         setDays("");
@@ -57,7 +57,7 @@ export function NoticeComposer() {
           rows={4}
           aria-invalid={error === "body"}
           className={`${FIELD} resize-y`}
-          placeholder="O que muda para o salão e o que ele precisa fazer (se precisar)."
+          placeholder="O que muda para o estabelecimento e o que ele precisa fazer (se precisar)."
         />
       </label>
       <span aria-live="polite" className="-mt-2 text-right text-xs font-semibold text-muted">
@@ -108,7 +108,7 @@ export function EndNoticeButton({ id, title }: { id: string; title: string }) {
   function end() {
     start(async () => {
       const res = await endPlatformNotice(id).catch(() => null);
-      if (res?.ok) notify.success("Aviso encerrado", "Saiu do Painel dos salões.");
+      if (res?.ok) notify.success("Aviso encerrado", "Saiu do Painel dos estabelecimentos.");
       else notify.error(res && !res.ok ? res.code : "NETWORK", end);
     });
   }

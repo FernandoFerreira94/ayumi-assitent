@@ -93,7 +93,7 @@ export function SupportThread({
               {sep ? <p className="mx-auto my-1 rounded-lg bg-surface/80 px-2.5 py-0.5 text-xs font-bold text-muted">{day}</p> : null}
               <div className={`grid max-w-[85%] gap-0.5 ${mine ? "justify-items-end self-end" : "justify-items-start self-start"}`}>
                 {!mine ? (
-                  <span className="px-1 text-xs font-bold text-muted">{m.author === "admin" ? "Suporte Bubbly" : "Salão"}</span>
+                  <span className="px-1 text-xs font-bold text-muted">{m.author === "admin" ? "Suporte Bubbly" : "Estabelecimento"}</span>
                 ) : null}
                 <p
                   className={`whitespace-pre-wrap break-words rounded-xl px-3 pb-1 pt-1.5 text-[15px] leading-5 shadow-sm ${

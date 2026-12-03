@@ -4,7 +4,7 @@ export default function manifest(): MetadataRoute.Manifest {
   return {
     name: "bubbly",
     short_name: "bubbly",
-    description: "Agenda, clientes e lembretes do seu estúdio.",
+    description: "Agenda, clientes e lembretes do seu estabelecimento.",
     start_url: "/agenda",
     scope: "/",
     display: "standalone",

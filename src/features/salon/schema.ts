@@ -38,7 +38,7 @@ export function phoneFromWhatsapp(e164: string | null): string | null {
 }
 
 export const salonInput = z.object({
-  name: z.string().trim().min(2, "Dê um nome ao salão").max(80),
+  name: z.string().trim().min(2, "Dê um nome ao estabelecimento").max(80),
   ownerName: z.string().trim().max(80),
   // Vazio = sem telefone; senão vira E.164 (+55...)
   businessPhone: z

@@ -289,7 +289,7 @@ export function ShareSheet({
                           </span>
                         </summary>
                         <p className="pb-2 text-xs font-semibold text-muted">
-                          Toque nos horários que são só para um procedimento. Eles saem com o rótulo ao lado.
+                          Toque nos horários que são só para um serviço. Eles saem com o rótulo ao lado.
                         </p>
                         <label className="flex items-center gap-2 pb-3 text-sm font-bold">
                           Rótulo

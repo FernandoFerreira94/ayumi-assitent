@@ -39,7 +39,7 @@ export function EndSessions({ others }: { others: number }) {
     <div className="grid gap-3">
       <p className="text-sm font-semibold">
         Sua conta está aberta em mais {others} {others === 1 ? "aparelho ou navegador" : "aparelhos ou navegadores"}. Isso
-        inclui o app do salão.
+        inclui o app do estabelecimento.
       </p>
       {asking ? (
         <div className="grid gap-2 sm:grid-cols-2">

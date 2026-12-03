@@ -13,6 +13,12 @@ describe("mensagem ao agendar", () => {
     const t = bookingText(a, eve, { template: "Oi, {nome}! {servico} {dia} às {hora}\n💰 {valor}" });
     expect(t).toMatch(/^Oi, Maria! Gel amanhã, dia 11\/11 às 14:30\n💰 R\$\s120,50$/);
   });
+  it("{estabelecimento} traz o nome do estabelecimento; {salao} (textos antigos) continua funcionando", () => {
+    expect(bookingText(a, eve, { name: "Studio Yumi", template: "Te espero no {estabelecimento}!" })).toBe(
+      "Te espero no Studio Yumi!",
+    );
+    expect(bookingText(a, eve, { name: "Studio Yumi", template: "Até já, {salao}" })).toBe("Até já, Studio Yumi");
+  });
   it("usa o dia da semana quando é mais longe", () => {
     expect(bookingText(a, new Date("2026-11-05T15:00:00Z"))).toContain("quarta-feira, dia 11/11");
   });

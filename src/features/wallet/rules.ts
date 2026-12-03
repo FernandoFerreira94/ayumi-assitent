@@ -65,7 +65,7 @@ const WALLET_LABEL: Partial<Record<LedgerKind, string>> = {
   expire: "Venceu",
   payment: "Crédito lançado",
   refund: "Devolvido",
-  retained: "Ficou para o salão",
+  retained: "Ficou para o estabelecimento",
 };
 
 /** Extrato do crédito para a ficha: só o que mexe no crédito, o mais novo primeiro. */

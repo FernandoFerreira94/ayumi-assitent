@@ -56,8 +56,8 @@ d("confirmação do agendamento x 1º aviso (Postgres real)", () => {
     expect(await sendBookingMessage(T, id, now)).toBe("sent");
     expect(sent[0]).not.toContain("Responda com o número");
     expect(sent[0]).toContain("Pode me confirmar?");
-    // Mesma ordem do 1º aviso do worker: a pergunta vem antes da dica de parar
-    expect(sent[0]).toMatch(/Pode me confirmar\?\n\nSe preferir não receber lembretes, é só responder SAIR\.$/);
+    // Termina na pergunta, sem frase do SAIR (decisão 03/12)
+    expect(sent[0]).toMatch(/Pode me confirmar\?$/);
     const [row] = await admin`select reminder_sent_at from appointments where id = ${id}`;
     expect(row.reminder_sent_at).not.toBeNull();
     expect((await admin`select kind from messages where appointment_id = ${id}`)[0].kind).toBe("reminder");
@@ -68,7 +68,7 @@ d("confirmação do agendamento x 1º aviso (Postgres real)", () => {
     expect(sent).toHaveLength(1);
   });
 
-  it("mensagem ao agendar desligada: nada sai ao agendar e o 1º aviso sai depois, com a dica do SAIR", async () => {
+  it("mensagem ao agendar desligada: nada sai ao agendar e o 1º aviso sai depois, sem a frase do SAIR", async () => {
     const { sendBookingMessage } = await import("@/features/messaging/booking-send");
     const { sendReminders } = await import("@/features/reminders/core");
     const { withTenant } = await import("@/db/client");
@@ -82,7 +82,7 @@ d("confirmação do agendamento x 1º aviso (Postgres real)", () => {
     expect(await withTenant(T, (tx) => sendReminders(tx, port, now))).toMatchObject({ sent: 1 });
     expect(sent[0]).not.toContain("Responda com o número");
     expect(sent[0]).toContain("Pode me confirmar?");
-    expect(sent[0]).toMatch(/responder SAIR\.$/);
+    expect(sent[0]).not.toContain("SAIR");
     await admin`update tenants set booking_notice = true where id = ${T}`;
     await admin`update appointments set status = 'cancelled' where id = ${id}`;
   });
@@ -164,7 +164,7 @@ d("confirmação do agendamento x 1º aviso (Postgres real)", () => {
     await admin`update appointments set status = 'cancelled' where id = ${id}`;
   });
 
-  it("1ª mensagem automática da cliente conta do SAIR; as seguintes não", async () => {
+  it("nenhuma mensagem automática fala do SAIR (decisão 03/12)", async () => {
     const { sendBookingMessage } = await import("@/features/messaging/booking-send");
     const [{ id: C2 }] =
       await admin`insert into clients (tenant_id,name,phone_e164) values (${T},'Nova','+5511987650000') returning id`;
@@ -176,7 +176,7 @@ d("confirmação do agendamento x 1º aviso (Postgres real)", () => {
     sent.length = 0;
     expect(await sendBookingMessage(T, await mk(100), now)).toBe("sent");
     expect(await sendBookingMessage(T, await mk(120), now)).toBe("sent");
-    expect(sent[0]).toContain("Se preferir não receber lembretes, é só responder SAIR.");
+    expect(sent[0]).not.toContain("SAIR");
     expect(sent[1]).not.toContain("SAIR");
   });
 

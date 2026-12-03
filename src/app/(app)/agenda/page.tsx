@@ -87,7 +87,7 @@ export default async function PainelPage({ searchParams }: PageProps<"/agenda">)
           </div>
         </div>
         {desk ? (
-          <aside aria-label="Resumo do salão" className="hidden md:grid md:grid-cols-2 md:items-start md:gap-4 lg:grid-cols-1">
+          <aside aria-label="Resumo do estabelecimento" className="hidden md:grid md:grid-cols-2 md:items-start md:gap-4 lg:grid-cols-1">
             <Suspense
               fallback={
                 <>

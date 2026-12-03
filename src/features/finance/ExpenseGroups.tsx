@@ -84,7 +84,7 @@ export function ExpenseGroups({
                     <span className="flex items-baseline gap-2">
                       <span className="truncate font-bold">{g.label}</span>
                       <span className="shrink-0 text-xs font-semibold text-muted">
-                        {g.rows.length} {g.rows.length === 1 ? "gasto" : "gastos"}
+                        {g.rows.length} {g.rows.length === 1 ? "despesa" : "despesas"}
                       </span>
                     </span>
                     {/* Quanto a categoria pesa no mês: barra fina, o valor exato fica escrito ao lado */}
@@ -107,7 +107,7 @@ export function ExpenseGroups({
               <div
                 id={panel}
                 role="region"
-                aria-label={`Gastos de ${g.label}`}
+                aria-label={`Despesas de ${g.label}`}
                 inert={!isOpen}
                 className={`grid transition-[grid-template-rows] duration-300 ease-out motion-reduce:transition-none ${isOpen ? "grid-rows-[1fr]" : "grid-rows-[0fr]"}`}
               >

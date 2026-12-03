@@ -27,11 +27,9 @@ export const DEFAULT_SECOND = "Oi! Passando para lembrar do seu horário de {ser
 export const ASK_TAIL = "Pode me confirmar?";
 
 export const TEMPLATE_MAX = 600;
-export const REMINDER_VARS = ["nome", "servico", "dia", "hora", "valor", "salao", "endereco", "mapa"] as const;
+export const REMINDER_VARS = ["nome", "servico", "dia", "hora", "valor", "estabelecimento", "salao", "endereco", "mapa"] as const;
 type Var = (typeof REMINDER_VARS)[number];
 
-/** Uma vez, na 1ª mensagem automática que a cliente recebe: como parar (menos denúncia de spam e LGPD). */
-export const OPT_OUT_HINT = "Se preferir não receber lembretes, é só responder SAIR.";
 
 /** Como a cliente é chamada: só o primeiro nome ("Maria") ou o nome inteiro salvo no contato. */
 export function clientCall(name: string, fullName = false): string {
@@ -122,6 +120,8 @@ function fill(rawTemplate: string, a: MessageData, salon: SalonMessageOpts, day:
     dia: day,
     hora: formatTime(a.startsAt),
     valor: a.priceCents == null ? "" : formatBRL(a.priceCents),
+    estabelecimento: salon.name?.trim() || "",
+    // chave antiga, mantida para textos já salvos com {salao}
     salao: salon.name?.trim() || "",
     endereco: address,
     mapa: address ? salon.mapUrl || mapsUrl(address) : "",
