@@ -226,7 +226,8 @@ d("confirmação do agendamento x 1º aviso (Postgres real)", () => {
     expect(sent).toHaveLength(0);
     const port = { sendText: async (_: string, t: string) => (sent.push(t), { id: "r-quiet" }) };
     await withTenant(T, (tx) => sendReminders(tx, port, now));
-    expect(sent.some((t) => t.includes("Responda com o número:"))).toBe(true);
+    expect(sent.some((t) => t.includes("Pode me confirmar?"))).toBe(true);
+    expect(sent.some((t) => t.includes("Responda com o número:"))).toBe(false);
     await admin`update appointments set status = 'cancelled' where id = ${id}`;
   });
 
