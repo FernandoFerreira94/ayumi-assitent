@@ -211,20 +211,26 @@ function RefundSheet({
 
 export type PackageCard = { id: string; name: string; left: number; total: number; until: string | null }[];
 
-/** Pacotes da cliente na ficha (sessões que restam e validade) e "Vender pacote". */
+/**
+ * Pacotes da cliente na ficha (sessões que restam e validade) e "Vender pacote". `canSell` falso (gerente,
+ * profissional): só as sessões, sem vender; sem pacote nenhum, a seção nem aparece.
+ */
 export function ClientPackages({
   clientId,
   clientName,
   packages,
   nested,
   onChanged,
+  canSell = true,
 }: {
   clientId: string;
   clientName: string;
   packages: PackageCard;
   nested: boolean;
   onChanged: () => void;
+  canSell?: boolean;
 }) {
+  if (!canSell && packages.length === 0) return null;
   return (
     <section aria-label="Pacotes da cliente" className="glass grid gap-2 rounded-2xl px-4 py-3">
       <div className="flex items-center gap-3">
@@ -232,7 +238,9 @@ export function ClientPackages({
           <Icon name="ticket" size={14} className="text-primary-text" />
           Pacotes
         </span>
-        <SellPackageSheet clientId={clientId} clientName={clientName} nested={nested} onSold={onChanged} />
+        {canSell ? (
+          <SellPackageSheet clientId={clientId} clientName={clientName} nested={nested} onSold={onChanged} />
+        ) : null}
       </div>
       {packages.length ? (
         <ul className="divide-y divide-line border-t border-line">

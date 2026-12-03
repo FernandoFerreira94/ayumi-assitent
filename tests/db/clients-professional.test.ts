@@ -135,7 +135,7 @@ d("clientes por profissional (Postgres real)", () => {
     expect(gh.data.summary?.spent).toBeNull();
   });
 
-  it("carteira e pacotes da cliente: só a dona recebe (gerente e profissional, nada do dinheiro do salão)", async () => {
+  it("carteira só para a dona; pacotes (sessões, sem preço) para todos", async () => {
     const [{ id: pkg }] = await admin`insert into client_packages (tenant_id, client_id, name, service_id, service_ids, sessions_total, price_cents, sold_on, expires_on)
       values (${T}, ${c2}, 'Pacote 4', ${svc}, ${[svc]}::uuid[], 4, 15000, '2026-10-10', '2099-01-01') returning id`;
     await admin`insert into client_ledger (tenant_id, client_id, client_package_id, kind, sessions, occurred_at)
@@ -153,7 +153,10 @@ d("clientes por profissional (Postgres real)", () => {
       const card = await actions.loadClientCard(c2);
       if (!card.ok) throw new Error(card.code);
       expect(card.data.salonMoney, who.role).toBe(false);
-      expect(card.data.packages, who.role).toEqual([]);
+      // Sessões do pacote sim; preço nenhum sai do servidor
+      expect(card.data.packages, who.role).toEqual([
+        { id: expect.any(String), name: "Pacote 4", left: 4, total: 4, until: expect.any(String), expired: false },
+      ]);
       expect(card.data.wallet, who.role).toEqual({ balanceCents: 0, moves: [] });
     }
   });

@@ -148,9 +148,9 @@ export type ClientCard = {
   ret: { appointmentId: string; day: string; service: string; late: boolean } | null;
   /** Carteira: crédito da cliente e os últimos movimentos dele (zerada fora da dona) */
   wallet: { balanceCents: number; moves: { day: string; label: string; cents: number }[] };
-  /** Pacotes da cliente (os que ainda têm sessão ou venceram há pouco aparecem primeiro); vazio fora da dona */
+  /** Pacotes da cliente (nome, sessões e validade; nunca o preço). Todos os papéis recebem */
   packages: { id: string; name: string; left: number; total: number; until: string | null; expired: boolean }[];
-  /** Só a dona: a ficha mostra Carteira e Pacotes (com vender e lançar crédito) */
+  /** Só a dona: a ficha mostra a Carteira e o "Vender pacote" */
   salonMoney: boolean;
 };
 
@@ -165,9 +165,10 @@ export async function loadClientCard(id: string): Promise<ActionResult<ClientCar
       return {
         view,
         s: await clientSummary(tx, id, new Date(), view.professionalId),
-        // Crédito e pacotes são dinheiro do salão: só a dona recebe (os outros nem consultam)
+        // Crédito no salão é dinheiro do salão: só a dona (os outros nem consultam)
         moves: view.salonMoney ? await clientMoves(tx, id) : [],
-        pkgs: view.salonMoney ? await clientPackageList(tx, id, todayStr()) : [],
+        // Pacotes: todos veem as sessões; o map abaixo não leva preço nenhum
+        pkgs: await clientPackageList(tx, id, todayStr()),
       };
     });
     if (!res) return fail("NOT_ALLOWED");
