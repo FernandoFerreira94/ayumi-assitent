@@ -15,6 +15,7 @@ import {
   boolean,
   date,
   doublePrecision,
+  numeric,
 } from "drizzle-orm/pg-core";
 
 export const tenants = pgTable("tenants", {
@@ -157,6 +158,18 @@ export const professionals = pgTable(
     icloudCalendarUrl: text("icloud_calendar_url"),
     /** Última leitura do link .ics por um calendário (o iPhone assinou); 0076 */
     calendarFetchedAt: timestamp("calendar_fetched_at", { withTimezone: true }),
+    /** Vínculo (0080): funcionária, parceira ou aluguel de espaço. Regras em `features/team/terms.ts` */
+    bond: text("bond").$type<"employee" | "partner" | "rent">().notNull().default("employee"),
+    commissionPct: numeric("commission_pct", { precision: 5, scale: 2, mode: "number" }),
+    salonPct: numeric("salon_pct", { precision: 5, scale: 2, mode: "number" }),
+    /** Salário (só informativo no relatório), em centavos */
+    salaryCents: integer("salary_cents"),
+    rentCents: integer("rent_cents"),
+    rentPeriod: text("rent_period").$type<"day" | "week" | "month">(),
+    /** Onde cai o dinheiro: conta do salão (padrão) ou da profissional (precisa do Mercado Pago dela) */
+    payoutTo: text("payout_to").$type<"salon" | "professional">().notNull().default("salon"),
+    /** Última vez que a dona salvou o vínculo (passo a passo do salão Empresa) */
+    termsSavedAt: timestamp("terms_saved_at", { withTimezone: true }),
     createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
   },
   (t) => [index("professionals_tenant_active_position").on(t.tenantId, t.active, t.position)],

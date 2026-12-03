@@ -16,6 +16,7 @@ import {
   deactivateProfessional,
   planMemberRole,
   revokeInvite,
+  writeTerms,
   updateProfessional,
 } from "./core";
 import {
@@ -32,6 +33,7 @@ import { requireSession } from "@/lib/session";
 import { isEmailAllowed } from "@/lib/allowed-emails";
 import { canAs } from "./permissions";
 import { teamInvitePreview } from "./invite-server";
+import { BONDS, RENT_PERIODS, validateTerms, type Terms } from "./terms";
 
 const nameSchema = z.object({ name: z.string().trim().min(2).max(60) });
 const idSchema = z.string().uuid();
@@ -154,6 +156,37 @@ export async function setMemberRole(
       return fail("NOT_FOUND");
     refresh();
     return ok();
+  } catch {
+    return fail("UNKNOWN");
+  }
+}
+
+const termsSchema = z.object({
+  bond: z.enum(BONDS),
+  commissionPct: z.number().nullable(),
+  salaryCents: z.number().nullable(),
+  salonPct: z.number().nullable(),
+  rentCents: z.number().nullable(),
+  rentPeriod: z.enum(RENT_PERIODS).nullable(),
+  payoutTo: z.enum(["salon", "professional"]),
+});
+
+/**
+ * Vínculo, comissão e onde cai o dinheiro de uma profissional: só a dona (`team.terms`). O mês todo passa a ser
+ * calculado pelo vínculo novo (sem histórico no v1). Conta da profissional: `NEEDS_MERCADO_PAGO` até o segmento 5.
+ */
+export async function saveTerms(professionalId: string, terms: Terms): Promise<ActionResult> {
+  const p = termsSchema.safeParse(terms);
+  if (!p.success || !idSchema.safeParse(professionalId).success)
+    return fail("VALIDATION", String(p.error?.issues[0]?.path[0] ?? ""));
+  const me = await requireTenant();
+  if (!canAs(me, "team.terms")) return fail("FORBIDDEN");
+  const valid = validateTerms(p.data);
+  if (!valid.ok) return valid;
+  try {
+    const res = await withTenant(me.tenantId, (tx) => writeTerms(tx, professionalId, valid.data, new Date()));
+    if (res.ok) revalidatePath("/ajustes/equipe");
+    return res;
   } catch {
     return fail("UNKNOWN");
   }

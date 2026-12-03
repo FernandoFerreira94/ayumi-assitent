@@ -3,6 +3,7 @@ import type { Tx } from "@/db/client";
 import { appointments, professionals, teamInvites, tenants } from "@/db/schema";
 import { fail, ok, type ActionResult } from "@/lib/errors";
 import { hashInviteToken, inviteExpiresAt, newInviteToken } from "./invite";
+import type { Terms } from "./terms";
 
 /** Atendimentos que ainda ocupam a agenda (cancelado, feito e falta já são histórico). */
 const OPEN_STATUSES = ["pending_confirmation", "confirmed", "reschedule_requested"] as const;
@@ -181,6 +182,27 @@ export async function planMemberRole(
   const [p] = await tx.select({ active: professionals.active }).from(professionals).where(eq(professionals.id, pid));
   if (!p?.active) return fail("VALIDATION", "professionalId");
   return ok({ professionalId: pid });
+}
+
+/* ───────────── vínculo ───────────── */
+
+/** Grava o vínculo já validado (`terms.validateTerms`) e a data em que a dona salvou. */
+export async function writeTerms(tx: Tx, professionalId: string, t: Terms, now: Date): Promise<ActionResult> {
+  const rows = await tx
+    .update(professionals)
+    .set({
+      bond: t.bond,
+      commissionPct: t.commissionPct,
+      salaryCents: t.salaryCents,
+      salonPct: t.salonPct,
+      rentCents: t.rentCents,
+      rentPeriod: t.rentPeriod,
+      payoutTo: t.payoutTo,
+      termsSavedAt: now,
+    })
+    .where(eq(professionals.id, professionalId))
+    .returning({ id: professionals.id });
+  return rows.length ? ok() : fail("NOT_FOUND");
 }
 
 /* ───────────── convites ───────────── */

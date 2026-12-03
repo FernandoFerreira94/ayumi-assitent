@@ -1,0 +1,99 @@
+import { sql } from "drizzle-orm";
+import type { Tx } from "@/db/client";
+import { paidCentsOf } from "@/features/wallet/core";
+import { rentDue, shareOf, type Bond, type Terms } from "./terms";
+
+export type CommissionRow = {
+  professionalId: string;
+  name: string;
+  bond: Bond;
+  /** Atendimentos concluídos no período */
+  services: number;
+  /** Valor recebido: pago dos concluídos (desconto e sessão de pacote já reduzem) + sinal retido das faltas */
+  receivedCents: number;
+  professionalCents: number;
+  salonCents: number;
+  /** Aluguel do período (dias, semanas ou meses com atendimento) */
+  rentCents: number;
+  /** Salário: só informativo, não entra no saldo */
+  salaryCents: number | null;
+  /** Saldo positivo: o salão paga à profissional; negativo: a receber dela */
+  direction: "pay_professional" | "receive_from_professional";
+  balanceCents: number;
+};
+
+type Raw = {
+  id: string;
+  name: string;
+  bond: Bond;
+  commission_pct: string | null;
+  salon_pct: string | null;
+  salary_cents: number | null;
+  rent_cents: number | null;
+  rent_period: Terms["rentPeriod"];
+  payout_to: Terms["payoutTo"];
+  services: number;
+  received: number;
+  days: string[];
+};
+
+const num = (v: string | null) => (v == null ? null : Number(v));
+
+/**
+ * Comissão de cada profissional no período `[from, to)` (consulta agregada, sem tabela de resumo). Entram as
+ * ativas e as que tiveram atendimento no período. Base (§6.2): concluído conta `paidCentsOf`; falta conta o sinal
+ * retido (soma dos `retained`, já com as anulações). Dias trabalhados no fuso do salão. O mês inteiro é calculado
+ * pelo vínculo atual (sem histórico no v1).
+ */
+export async function commissionsInRange(
+  tx: Tx,
+  [from, to]: [Date, Date],
+  professionalId?: string,
+): Promise<CommissionRow[]> {
+  const rows = (await tx.execute(sql`
+    select p.id, p.display_name as name, p.bond, p.commission_pct, p.salon_pct, p.salary_cents, p.rent_cents,
+      p.rent_period, p.payout_to,
+      (count(a.id) filter (where a.status = 'done'))::int as services,
+      coalesce(sum(case when a.status = 'done' then ${paidCentsOf(sql`a.id`)}
+        else coalesce((select sum(l.amount_cents) from client_ledger l
+                       where l.appointment_id = a.id and l.kind = 'retained'), 0) end), 0)::int as received,
+      coalesce(array_agg(distinct to_char(a.starts_at at time zone 'America/Sao_Paulo', 'YYYY-MM-DD'))
+        filter (where a.id is not null), '{}') as days
+    from professionals p
+    left join appointments a on a.professional_id = p.id
+      and a.status in ('done', 'no_show')
+      and a.starts_at >= ${from.toISOString()}::timestamptz and a.starts_at < ${to.toISOString()}::timestamptz
+    where ${professionalId ? sql`p.id = ${professionalId}` : sql`true`}
+    group by p.id
+    having p.active or count(a.id) > 0 or ${professionalId ? sql`true` : sql`false`}
+    order by p.position, p.created_at`)) as unknown as Raw[];
+
+  return rows.map((r) => {
+    const terms: Terms = {
+      bond: r.bond,
+      commissionPct: num(r.commission_pct),
+      salaryCents: r.salary_cents,
+      salonPct: num(r.salon_pct),
+      rentCents: r.rent_cents,
+      rentPeriod: r.rent_period,
+      payoutTo: r.payout_to,
+    };
+    const share = shareOf(terms, r.received);
+    const rentCents = rentDue(terms, r.days);
+    // Dinheiro no salão: deve a parte dela, menos o aluguel. Na conta dela: ela deve a parte do salão e o aluguel.
+    const balanceCents =
+      terms.payoutTo === "salon" ? share.professionalCents - rentCents : -(share.salonCents + rentCents);
+    return {
+      professionalId: r.id,
+      name: r.name,
+      bond: r.bond,
+      services: r.services,
+      receivedCents: r.received,
+      ...share,
+      rentCents,
+      salaryCents: r.salary_cents,
+      direction: balanceCents >= 0 ? "pay_professional" : "receive_from_professional",
+      balanceCents,
+    };
+  });
+}
