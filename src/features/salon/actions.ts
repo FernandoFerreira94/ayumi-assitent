@@ -2,7 +2,8 @@
 
 import { eq } from "drizzle-orm";
 import { revalidatePath } from "next/cache";
-import { getDb } from "@/db/client";
+import { z } from "zod";
+import { getDb, withTenant } from "@/db/client";
 import { tenants } from "@/db/schema";
 import { fail, ok, type ActionResult } from "@/lib/errors";
 import { requireTenant } from "@/lib/tenant";
@@ -13,6 +14,7 @@ import { adminFromEnv } from "@/features/messaging/evolution-admin";
 import { revokeGoogleOfUser } from "@/features/google/server";
 import { DELETE_CONFIRM, deleteAccountData } from "./delete-account";
 import { exportTenantData, type ExportFiles } from "./export-data";
+import { setFeatures, type Features } from "./features";
 
 export type { ExportFiles };
 
@@ -131,6 +133,36 @@ export async function exportMyData(): Promise<ActionResult<ExportFiles>> {
   const { tenantId } = me;
   try {
     return ok(await exportTenantData(tenantId));
+  } catch {
+    return fail("UNKNOWN");
+  }
+}
+
+const featuresSchema = z
+  .object({
+    commissionEnabled: z.boolean(),
+    professionalSeesAllClients: z.boolean(),
+    ownerCalendarAll: z.boolean(),
+  })
+  .partial()
+  .strict()
+  .refine((p) => Object.keys(p).length > 0);
+
+/**
+ * Ajustes > Recursos: liga e desliga os recursos do salão. Só a dona (`salon.features`). A IA no WhatsApp continua
+ * em Ajustes > IA (`saveAiSettings`), sem coluna repetida aqui.
+ */
+export async function saveFeatures(patch: Partial<Features>): Promise<ActionResult> {
+  const p = featuresSchema.safeParse(patch);
+  if (!p.success) return fail("VALIDATION");
+  const me = await requireTenant();
+  if (!canAs(me, "salon.features")) return fail("FORBIDDEN");
+  try {
+    await withTenant(me.tenantId, (tx) => setFeatures(tx, p.data));
+    revalidatePath("/ajustes", "layout");
+    revalidatePath("/clientes");
+    revalidatePath("/agenda");
+    return ok();
   } catch {
     return fail("UNKNOWN");
   }

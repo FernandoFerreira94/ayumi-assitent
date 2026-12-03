@@ -1,7 +1,9 @@
 import "server-only";
 import { eq } from "drizzle-orm";
 import { getDb, withTenant } from "@/db/client";
-import { tenants } from "@/db/schema";
+import { professionals, tenants } from "@/db/schema";
+import { getFeatures } from "@/features/salon/features";
+import { SalonCalendarChoice } from "@/features/salon/SalonCalendarChoice";
 import { IphoneCalendarCard } from "@/features/calendar-feed/IphoneCalendarCard";
 import { listIcloudCalendars } from "@/features/calendar-feed/icloud-server";
 import { GoogleCard } from "@/features/google/GoogleCard";
@@ -55,13 +57,22 @@ export async function CalendarsBody({
   googleResult?: unknown;
   googleError?: unknown;
 }) {
-  const [google, session, [sync]] = await Promise.all([
+  const [google, session, [sync], salon] = await Promise.all([
     calendarProfessionalId({ tenantId, professionalId }).then(isGoogleConnected),
     getSession(),
     getDb()
       .select({ at: tenants.googleSyncedAt, count: tenants.googleEventCount, error: tenants.googleSyncError })
       .from(tenants)
       .where(eq(tenants.id, tenantId)),
+    // Calendário do salão (Task 9): a escolha só aparece para a dona com equipe (2+ profissionais ativas)
+    salonSettings
+      ? withTenant(tenantId, async (tx) => ({
+          team:
+            (await tx.select({ id: professionals.id }).from(professionals).where(eq(professionals.active, true)))
+              .length > 1,
+          all: (await getFeatures(tx)).ownerCalendarAll,
+        }))
+      : null,
   ]);
   return (
     <>
@@ -74,6 +85,7 @@ export async function CalendarsBody({
           status={sync ? { syncedAt: sync.at?.toISOString() ?? null, count: sync.count, error: sync.error } : undefined}
         />
       </section>
+      {salon?.team ? <SalonCalendarChoice all={salon.all} /> : null}
       <IphoneCalendarBody tenantId={tenantId} professionalId={professionalId} google={google} icloud={salonSettings} />
     </>
   );

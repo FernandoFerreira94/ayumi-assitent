@@ -1,0 +1,121 @@
+"use client";
+
+import Link from "next/link";
+import { useState } from "react";
+import { notify } from "@/components/feedback/toast";
+import { Icon } from "@/components/ui/Icon";
+import { Switch } from "@/components/ui/Switch";
+import { saveFeatures } from "./actions";
+import type { Features } from "./features";
+
+type Toggle = { key: keyof Features; title: string; sub: string; on: string; off: string };
+
+const TOGGLES: Toggle[] = [
+  {
+    key: "commissionEnabled",
+    title: "Comissão automática",
+    sub: "Calcula o que pagar ou receber de cada profissional",
+    on: "Comissão automática ligada",
+    off: "Comissão automática desligada",
+  },
+  {
+    key: "professionalSeesAllClients",
+    title: "Profissional vê todas as clientes",
+    sub: "Desligado: cada uma vê só as que atendeu ou cadastrou",
+    on: "Cada profissional vê todas as clientes",
+    off: "Cada profissional vê só as clientes dela",
+  },
+  {
+    key: "ownerCalendarAll",
+    title: "Calendário do salão",
+    sub: "Seu Google e iPhone recebem os atendimentos de todas",
+    on: "Seu calendário recebe os atendimentos de todas",
+    off: "Seu calendário recebe só os seus atendimentos",
+  },
+];
+
+/** O que ainda não existe: aparece apagado, sem interruptor. */
+const SOON = [
+  "Link de agendamento",
+  "Sinal online",
+  "Lista de espera",
+  "Avaliação",
+  "Aniversário",
+  "Anamnese",
+  "Agenda automática",
+];
+
+const row = "flex min-h-16 items-center gap-3 border-t border-line px-4 py-3 first:border-t-0";
+
+/**
+ * Ajustes > Recursos (prancha tela 5, só a dona): o plano no topo, os interruptores dos recursos do salão (toast a
+ * cada troca; erro volta o interruptor), a IA no WhatsApp levando a Ajustes > IA e o que vem "em breve".
+ */
+export function FeaturesPanel({ plan, features }: { plan: "individual" | "empresa"; features: Features }) {
+  const [state, setState] = useState(features);
+  const [busy, setBusy] = useState<keyof Features | null>(null);
+
+  async function flip(t: Toggle, next: boolean) {
+    setState((s) => ({ ...s, [t.key]: next }));
+    setBusy(t.key);
+    const res = await saveFeatures({ [t.key]: next });
+    setBusy(null);
+    if (!res.ok) {
+      setState((s) => ({ ...s, [t.key]: !next }));
+      return notify.error(res.code);
+    }
+    notify.success(next ? t.on : t.off);
+  }
+
+  return (
+    <div className="grid gap-4">
+      <section
+        aria-label="Seu plano"
+        className="grid gap-0.5 rounded-[1.75rem] bg-gradient-to-br from-[var(--primary)] to-[#a78bfa] px-5 py-4 text-white shadow-[0_10px_30px_-12px_var(--primary)]"
+      >
+        <span className="text-sm font-semibold opacity-90">Seu plano</span>
+        <b className="text-2xl">{plan === "empresa" ? "Empresa" : "Individual"}</b>
+        <span className="text-sm font-semibold opacity-90">
+          {plan === "empresa"
+            ? "Liberado para teste, sem cobrança"
+            : "Vira Empresa sozinho na 2ª profissional · liberado para teste"}
+        </span>
+      </section>
+
+      <ul className="glass overflow-hidden rounded-[1.75rem]" aria-label="Recursos">
+        {TOGGLES.map((t) => (
+          <li key={t.key} className={row}>
+            <span className="min-w-0 flex-1">
+              <b className="block">{t.title}</b>
+              <span className="block text-sm font-semibold text-muted">{t.sub}</span>
+            </span>
+            <Switch checked={state[t.key]} label={t.title} busy={busy === t.key} onChange={(v) => flip(t, v)} />
+          </li>
+        ))}
+        <li className="border-t border-line">
+          <Link href="/ajustes/mensagens#ia" className="flex min-h-16 items-center gap-3 px-4 py-3">
+            <span className="min-w-0 flex-1">
+              <b className="block">IA no WhatsApp</b>
+              <span className="block text-sm font-semibold text-muted">Ajustes › IA</span>
+            </span>
+            <Icon name="arrowRight" size={18} className="text-muted" />
+          </Link>
+        </li>
+      </ul>
+
+      <section className="grid gap-2">
+        <p className="px-1 text-xs font-bold uppercase tracking-wide text-muted" id="em-breve">
+          Em breve
+        </p>
+        <ul className="glass overflow-hidden rounded-[1.75rem]" aria-labelledby="em-breve">
+          {SOON.map((t) => (
+            <li key={t} className={`${row} min-h-14 opacity-55`}>
+              <span className="min-w-0 flex-1 font-bold">{t}</span>
+              <span className="rounded-full bg-soft px-2.5 py-0.5 text-xs font-bold text-primary-text">em breve</span>
+            </li>
+          ))}
+        </ul>
+      </section>
+    </div>
+  );
+}

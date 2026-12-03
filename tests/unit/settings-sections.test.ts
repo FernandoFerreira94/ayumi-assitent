@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { hoursSummary, legacyTarget, SECTIONS } from "@/features/settings/sections";
+import { featuresLine, hoursSummary, legacyTarget, SECTIONS } from "@/features/settings/sections";
 
 const open = { opens: "09:00", closes: "18:00" };
 
@@ -31,5 +31,10 @@ describe("seções de Ajustes", () => {
     expect(hoursSummary([null, open, null, open, null, open, null])).toBe("Seg, Qua e Sex");
     expect(hoursSummary([null, null, open, null, null, null, null])).toBe("Ter");
     expect(hoursSummary([open, open, null, null, null, null, null])).toBe("Dom e Seg");
+  });
+  it("Recursos do salão: linha com o plano e a comissão", () => {
+    expect(SECTIONS.recursos.href).toBe("/ajustes/recursos");
+    expect(featuresLine("individual", false)).toBe("Plano Individual");
+    expect(featuresLine("empresa", true)).toBe("Plano Empresa · comissão automática");
   });
 });
