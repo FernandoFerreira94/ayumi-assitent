@@ -36,7 +36,14 @@ describe("adaptador Mercado Pago", () => {
     const body = JSON.parse(init.body);
     expect(body).toMatchObject({ transaction_amount: 30, payment_method_id: "pix", external_reference: "charge-1" });
     expect(body.date_of_expiration).toBe("2026-12-04T14:00:00.000+00:00");
-    expect(p).toMatchObject({ id: "123456", amountCents: 3000, collectorId: "777", method: "pix", pixQr: "000201...", pixQrBase64: "iVBOR" });
+    expect(p).toMatchObject({
+      id: "123456",
+      amountCents: 3000,
+      collectorId: "777",
+      method: "pix",
+      pixQr: "000201...",
+      pixQrBase64: "iVBOR",
+    });
   });
 
   it("cartão vai à vista e com token do Brick", async () => {
@@ -58,7 +65,12 @@ describe("adaptador Mercado Pago", () => {
   it("lê o pagamento convertendo valor e conta", async () => {
     const f = vi.fn().mockResolvedValue(json({ ...pixReply, transaction_amount: 29.9, status: "approved" }));
     const p = await createMercadoPago(f, env).getPayment("tok", "123456");
-    expect(p).toMatchObject({ amountCents: 2990, status: "approved", collectorId: "777", externalReference: "charge-1" });
+    expect(p).toMatchObject({
+      amountCents: 2990,
+      status: "approved",
+      collectorId: "777",
+      externalReference: "charge-1",
+    });
   });
 
   it("id de pagamento estranho nem chega à API", async () => {
@@ -73,19 +85,46 @@ describe("adaptador Mercado Pago", () => {
   });
 
   it("troca o código com PKCE, modo teste e validade", async () => {
-    const f = vi.fn().mockResolvedValue(
-      json({ access_token: "AT", refresh_token: "RT", public_key: "PK", user_id: 777, live_mode: false, expires_in: 15552000 }),
-    );
-    const t = await createMercadoPago(f, env, () => now).exchangeCode({ code: "c", codeVerifier: "v", redirectUri: "https://x/cb" });
+    const f = vi
+      .fn()
+      .mockResolvedValue(
+        json({
+          access_token: "AT",
+          refresh_token: "RT",
+          public_key: "PK",
+          user_id: 777,
+          live_mode: false,
+          expires_in: 15552000,
+        }),
+      );
+    const t = await createMercadoPago(f, env, () => now).exchangeCode({
+      code: "c",
+      codeVerifier: "v",
+      redirectUri: "https://x/cb",
+    });
     const body = JSON.parse(f.mock.calls[0][1].body);
-    expect(body).toMatchObject({ grant_type: "authorization_code", code: "c", code_verifier: "v", test_token: "true", client_id: "app-1" });
+    expect(body).toMatchObject({
+      grant_type: "authorization_code",
+      code: "c",
+      code_verifier: "v",
+      test_token: "true",
+      client_id: "app-1",
+    });
     expect(t).toMatchObject({ accessToken: "AT", refreshToken: "RT", userId: "777", liveMode: false });
     expect(t.expiresAt.toISOString()).toBe("2027-06-01T14:00:00.000Z");
   });
 
   it("monta a URL de autorização com S256", () => {
-    const u = new URL(createMercadoPago(vi.fn(), env).authorizeUrl({ state: "s", codeChallenge: "cc", redirectUri: "https://x/cb" }));
+    const u = new URL(
+      createMercadoPago(vi.fn(), env).authorizeUrl({ state: "s", codeChallenge: "cc", redirectUri: "https://x/cb" }),
+    );
     expect(u.origin + u.pathname).toBe("https://auth.mercadopago.com/authorization");
-    expect(Object.fromEntries(u.searchParams)).toMatchObject({ client_id: "app-1", state: "s", code_challenge: "cc", code_challenge_method: "S256", platform_id: "mp" });
+    expect(Object.fromEntries(u.searchParams)).toMatchObject({
+      client_id: "app-1",
+      state: "s",
+      code_challenge: "cc",
+      code_challenge_method: "S256",
+      platform_id: "mp",
+    });
   });
 });

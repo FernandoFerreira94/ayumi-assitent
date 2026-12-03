@@ -68,7 +68,10 @@ export async function openCharge(tx: Tx, appointmentId: string, now = new Date()
 /** Cobrança pelo token do link (página da cliente). Só o hash é consultado. */
 export async function chargeByToken(tx: Tx, linkToken: string) {
   if (!/^[A-Za-z0-9_-]{20,64}$/.test(linkToken)) return null;
-  const [c] = await tx.select().from(paymentsOnline).where(eq(paymentsOnline.linkTokenHash, hashLinkToken(linkToken)));
+  const [c] = await tx
+    .select()
+    .from(paymentsOnline)
+    .where(eq(paymentsOnline.linkTokenHash, hashLinkToken(linkToken)));
   return c ?? null;
 }
 
@@ -85,7 +88,10 @@ export async function payCharge(tx: Tx, gw: PaymentGateway, chargeId: string, in
   if (!c || c.status !== "open" || c.expiresAt <= now) return { ok: false as const, code: "CHARGE_CLOSED" as const };
   const acc = await activeAccount(tx, c.tenantId, gw, now);
   if (!acc) return { ok: false as const, code: "NO_ACCOUNT" as const };
-  const [t] = await tx.select({ name: tenants.name, card: tenants.acceptCard }).from(tenants).where(eq(tenants.id, c.tenantId));
+  const [t] = await tx
+    .select({ name: tenants.name, card: tenants.acceptCard })
+    .from(tenants)
+    .where(eq(tenants.id, c.tenantId));
   if (input.method === "cartao" && !t?.card) return { ok: false as const, code: "CARD_OFF" as const };
   const description = `Sinal · ${t?.name ?? "agendamento"}`.slice(0, 120);
   const p =
@@ -133,7 +139,8 @@ export async function applyProviderPayment(
   if (d === "ignore") return "ignored";
   if (d === "pending") return "pending";
   if (d === "mismatch") {
-    if (c.status === "open") await tx.update(paymentsOnline).set({ status: "mismatch" }).where(eq(paymentsOnline.id, c.id));
+    if (c.status === "open")
+      await tx.update(paymentsOnline).set({ status: "mismatch" }).where(eq(paymentsOnline.id, c.id));
     return "mismatch";
   }
   const externalId = `mp:${p.id}`;

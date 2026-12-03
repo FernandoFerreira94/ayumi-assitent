@@ -50,7 +50,11 @@ function readTokens(j: any, now: Date): MpTokens {
 /* eslint-enable @typescript-eslint/no-explicit-any */
 
 /** Adaptador Mercado Pago. `fetchFn` e `env` injetáveis para teste. */
-export function createMercadoPago(fetchFn: Fetch = fetch, env: Env = process.env, clock = () => new Date()): PaymentGateway {
+export function createMercadoPago(
+  fetchFn: Fetch = fetch,
+  env: Env = process.env,
+  clock = () => new Date(),
+): PaymentGateway {
   const clientId = () => env.MP_CLIENT_ID ?? "";
   const clientSecret = () => env.MP_CLIENT_SECRET ?? "";
   const sandbox = () => env.MP_SANDBOX === "true";
@@ -73,7 +77,12 @@ export function createMercadoPago(fetchFn: Fetch = fetch, env: Env = process.env
   const oauth = (body: Record<string, string>) =>
     call("/oauth/token", {
       method: "POST",
-      body: { client_id: clientId(), client_secret: clientSecret(), ...body, ...(sandbox() ? { test_token: "true" } : {}) },
+      body: {
+        client_id: clientId(),
+        client_secret: clientSecret(),
+        ...body,
+        ...(sandbox() ? { test_token: "true" } : {}),
+      },
     }).then((j) => readTokens(j, clock()));
 
   return {

@@ -80,7 +80,11 @@ export async function markRevoked(tx: Tx, tenantId: string, now = new Date()): P
 /** O que a tela de Ajustes mostra (sem token). */
 export async function accountView(tx: Tx) {
   const [a] = await tx
-    .select({ status: paymentAccounts.status, liveMode: paymentAccounts.liveMode, connectedAt: paymentAccounts.connectedAt })
+    .select({
+      status: paymentAccounts.status,
+      liveMode: paymentAccounts.liveMode,
+      connectedAt: paymentAccounts.connectedAt,
+    })
     .from(paymentAccounts)
     .limit(1);
   return a ?? null;

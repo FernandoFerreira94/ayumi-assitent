@@ -16,10 +16,12 @@ d("tabelas do Mercado Pago (0084, 0085)", () => {
     await admin`truncate tenants cascade`;
     [{ id: T }] = await admin`insert into tenants (name) values ('Estabelecimento A') returning id`;
     [{ id: T2 }] = await admin`insert into tenants (name) values ('Estabelecimento B') returning id`;
-    [{ id: cli }] = await admin`insert into clients (tenant_id,name,phone_e164) values (${T},'Ana','+5511977770001') returning id`;
+    [{ id: cli }] =
+      await admin`insert into clients (tenant_id,name,phone_e164) values (${T},'Ana','+5511977770001') returning id`;
     const [{ id: svc }] =
       await admin`insert into services (tenant_id,name,duration_min,price_cents) values (${T},'Unha',60,5000) returning id`;
-    [{ id: appt }] = await admin`insert into appointments (tenant_id,client_id,service_id,price_cents,starts_at,ends_at,status)
+    [{ id: appt }] =
+      await admin`insert into appointments (tenant_id,client_id,service_id,price_cents,starts_at,ends_at,status)
       values (${T},${cli},${svc},5000,'2030-04-10 13:00Z','2030-04-10 14:00Z','pending_confirmation') returning id`;
   });
   afterAll(async () => admin.end());
@@ -30,7 +32,9 @@ d("tabelas do Mercado Pago (0084, 0085)", () => {
   });
 
   it("só uma cobrança aberta por horário", async () => {
-    const ins = (h: string) => admin`insert into payments_online (tenant_id,appointment_id,client_id,amount_cents,link_token_hash,expires_at)
+    const ins = (
+      h: string,
+    ) => admin`insert into payments_online (tenant_id,appointment_id,client_id,amount_cents,link_token_hash,expires_at)
       values (${T},${appt},${cli},3000,${h},now() + interval '1 day')`;
     await ins("h1");
     await expect(ins("h2")).rejects.toThrow();
@@ -39,7 +43,8 @@ d("tabelas do Mercado Pago (0084, 0085)", () => {
   });
 
   it("o mesmo pagamento externo não entra duas vezes no extrato", async () => {
-    const ins = () => admin`insert into client_ledger (tenant_id,client_id,appointment_id,kind,amount_cents,method,external_id)
+    const ins =
+      () => admin`insert into client_ledger (tenant_id,client_id,appointment_id,kind,amount_cents,method,external_id)
       values (${T},${cli},${appt},'payment',3000,'pix','mp:123')`;
     await ins();
     await expect(ins()).rejects.toThrow();

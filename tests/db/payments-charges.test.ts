@@ -29,7 +29,8 @@ d("cobrança do sinal pelo Mercado Pago", () => {
     method: "pix",
     ...over,
   });
-  const ledger = (id: string) => admin`select amount_cents, appointment_id, external_id from client_ledger where client_id = ${cli} and (appointment_id = ${id} or appointment_id is null) order by created_at`;
+  const ledger = (id: string) =>
+    admin`select amount_cents, appointment_id, external_id from client_ledger where client_id = ${cli} and (appointment_id = ${id} or appointment_id is null) order by created_at`;
   const open = (id: string) => withTenant(T, (tx) => ch.openCharge(tx, id, now));
 
   beforeAll(async () => {
@@ -39,9 +40,12 @@ d("cobrança do sinal pelo Mercado Pago", () => {
   });
   beforeEach(async () => {
     await admin`truncate tenants cascade`;
-    [{ id: T }] = await admin`insert into tenants (name, deposit_mode) values ('Studio Yumi','mercadopago') returning id`;
-    [{ id: cli }] = await admin`insert into clients (tenant_id,name,phone_e164) values (${T},'Ana','+5511977770002') returning id`;
-    [{ id: svc }] = await admin`insert into services (tenant_id,name,duration_min,price_cents) values (${T},'Unha',60,8000) returning id`;
+    [{ id: T }] =
+      await admin`insert into tenants (name, deposit_mode) values ('Studio Yumi','mercadopago') returning id`;
+    [{ id: cli }] =
+      await admin`insert into clients (tenant_id,name,phone_e164) values (${T},'Ana','+5511977770002') returning id`;
+    [{ id: svc }] =
+      await admin`insert into services (tenant_id,name,duration_min,price_cents) values (${T},'Unha',60,8000) returning id`;
     await admin`insert into payment_accounts (tenant_id,mp_user_id,access_token,refresh_token,live_mode,expires_at)
       values (${T},'777','TEST-token','TG-r',false,${new Date(now.getTime() + 100 * 86_400_000)})`;
   });
@@ -82,14 +86,18 @@ d("cobrança do sinal pelo Mercado Pago", () => {
   it("valor diferente não confirma nem lança", async () => {
     const id = await appt();
     const c = (await open(id))!;
-    expect(await withTenant(T, (tx) => ch.applyProviderPayment(tx, pay(c.id, { amountCents: 2500 }), acc, now))).toBe("mismatch");
+    expect(await withTenant(T, (tx) => ch.applyProviderPayment(tx, pay(c.id, { amountCents: 2500 }), acc, now))).toBe(
+      "mismatch",
+    );
     expect(await ledger(id)).toHaveLength(0);
   });
 
   it("pagamento de outra conta é ignorado", async () => {
     const id = await appt();
     const c = (await open(id))!;
-    expect(await withTenant(T, (tx) => ch.applyProviderPayment(tx, pay(c.id, { collectorId: "888" }), acc, now))).toBe("ignored");
+    expect(await withTenant(T, (tx) => ch.applyProviderPayment(tx, pay(c.id, { collectorId: "888" }), acc, now))).toBe(
+      "ignored",
+    );
     expect(await ledger(id)).toHaveLength(0);
   });
 
@@ -107,8 +115,12 @@ d("cobrança do sinal pelo Mercado Pago", () => {
     const c = (await open(id))!;
     const p = pay(c.id);
     await withTenant(T, (tx) => ch.applyProviderPayment(tx, p, acc, now));
-    expect(await withTenant(T, (tx) => ch.applyProviderPayment(tx, { ...p, status: "refunded" }, acc, now))).toBe("refunded");
-    expect(await withTenant(T, (tx) => ch.applyProviderPayment(tx, { ...p, status: "refunded" }, acc, now))).toBe("duplicate");
+    expect(await withTenant(T, (tx) => ch.applyProviderPayment(tx, { ...p, status: "refunded" }, acc, now))).toBe(
+      "refunded",
+    );
+    expect(await withTenant(T, (tx) => ch.applyProviderPayment(tx, { ...p, status: "refunded" }, acc, now))).toBe(
+      "duplicate",
+    );
     const sum = (await ledger(id)).reduce((t, r) => t + r.amount_cents, 0);
     expect(sum).toBe(0);
   });
@@ -117,16 +129,27 @@ d("cobrança do sinal pelo Mercado Pago", () => {
     const id = await appt();
     const c = (await open(id))!;
     const gw = {
-      createPix: vi.fn().mockResolvedValue(pay(c.id, { id: "5001", status: "pending", pixQr: "000201", pixQrBase64: "iVB" })),
+      createPix: vi
+        .fn()
+        .mockResolvedValue(pay(c.id, { id: "5001", status: "pending", pixQr: "000201", pixQrBase64: "iVB" })),
       createCard: vi.fn().mockResolvedValue(pay(c.id, { id: "5002", method: "cartao" })),
     } as unknown as PaymentGateway;
     const r1 = await withTenant(T, (tx) => ch.payCharge(tx, gw, c.id, { method: "pix", payerEmail: "ana@x.com" }, now));
     expect(r1).toMatchObject({ ok: true, applied: "pending" });
     expect((gw.createPix as ReturnType<typeof vi.fn>).mock.calls[0][0]).toBe("TEST-token");
-    expect((gw.createPix as ReturnType<typeof vi.fn>).mock.calls[0][1]).toMatchObject({ amountCents: 3000, description: "Sinal · Studio Yumi" });
+    expect((gw.createPix as ReturnType<typeof vi.fn>).mock.calls[0][1]).toMatchObject({
+      amountCents: 3000,
+      description: "Sinal · Studio Yumi",
+    });
     expect((await admin`select pix_qr from payments_online where id = ${c.id}`)[0].pix_qr).toBe("000201");
     const r2 = await withTenant(T, (tx) =>
-      ch.payCharge(tx, gw, c.id, { method: "cartao", cardToken: "tok", paymentMethodId: "visa", payerEmail: "ana@x.com" }, now),
+      ch.payCharge(
+        tx,
+        gw,
+        c.id,
+        { method: "cartao", cardToken: "tok", paymentMethodId: "visa", payerEmail: "ana@x.com" },
+        now,
+      ),
     );
     expect(r2).toMatchObject({ ok: true, applied: "confirmed" });
   });

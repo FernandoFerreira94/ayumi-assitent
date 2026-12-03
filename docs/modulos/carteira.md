@@ -111,3 +111,14 @@
 
 - 24/11: "Sinal recebido" com sinal pedido confirma o horário e, com "Avisar a cliente" ligado, manda "Recebi seu sinal" pelo worker (ver `lembretes.md`, migration 0060).
 - 24/11: **Pix copia e cola** (`wallet/pix-brcode.ts`): BR Code estático do Banco Central gerado no app (chave normalizada por `normalizePixKey`, valor do sinal, nome do salão ≤25, cidade do endereço ≤15 ou "BRASIL", txid `***`, CRC16). Sai numa 2ª mensagem só com o código, logo depois da mensagem de agendamento com sinal pendente (`booking-send`). Chave não reconhecida = só a chave em texto (Ajustes > Pagamentos avisa). Comprovante continua conferido pela dona.
+
+## Sinal pelo Mercado Pago (03/12, parte sem tela)
+
+Plano: `/mnt/project-files/mercado-pago/plano-sinal-mercado-pago.md` (decisões D1–D14). Desligado até `MP_ENABLED=true`; estabelecimento só usa com `tenants.deposit_mode = 'mercadopago'` (padrão `pix_key` = como antes).
+
+- **Migrations 0084/0085:** `payment_accounts` (conta do estabelecimento, tokens cifrados com `google/token-crypto`, `professional_id` reservado ao plano Empresa), `tenants.deposit_mode`/`accept_card`, `payments_online` (uma cobrança aberta por horário, link guarda só o hash do token), `payment_events` (avisos tratados), `client_ledger.external_id` (único: `mp:<id>`, `mp:<id>:refund`).
+- **Módulo `features/payments/`:** `gateway.ts` (porta), `mercadopago.ts` (adaptador: OAuth com PKCE, Pix e cartão por `/v1/payments` com `X-Idempotency-Key` e `external_reference` = id da cobrança, `getPayment`), `signature.ts` (`x-signature`, HMAC-SHA256, 10 min), `oauth-state.ts`, `accounts.ts` (`saveAccount`, `activeAccount` renova faltando 7 dias; revogada → `pix_key`), `charges.ts`, `confirm-rules.ts`, `webhook.ts`, `sync-run.ts`.
+- **Regras:** valor = `deposit_requested_cents` − pago (servidor). Link vale 24 h ou até 2 h antes (mín. 30 min). Só confirma pagamento lido na API, desta cobrança, da conta do estabelecimento, aprovado, BRL e valor exato. Sinal já coberto ou horário encerrado → vira crédito. Estorno/chargeback anula o lançamento uma vez. Confirmar usa `afterPaymentChange(..., notify=true)`: o recibo "Recebi seu sinal" sai pelo worker de sempre.
+- **Rotas:** `GET /api/payments/mercadopago/connect` e `/callback` (OAuth), `POST /api/payments/mercadopago` (webhook: pagamentos e `mp-connect`).
+- **Worker:** fila `payments-sync` de 5 em 5 min (aviso perdido e vencidos).
+- **Falta:** página `/p/<token>` (Brick), cartão em Ajustes, texto do WhatsApp com o link, entrada pelo celular e Minha conta, avisos ao responsável (vencido, valor diferente, estorno), privacidade/termos.

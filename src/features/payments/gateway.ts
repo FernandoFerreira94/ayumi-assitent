@@ -33,7 +33,13 @@ export type MpTokens = {
   expiresAt: Date;
 };
 
-export type PixInput = { chargeId: string; amountCents: number; description: string; payerEmail: string; expiresAt: Date };
+export type PixInput = {
+  chargeId: string;
+  amountCents: number;
+  description: string;
+  payerEmail: string;
+  expiresAt: Date;
+};
 export type CardInput = {
   chargeId: string;
   amountCents: number;

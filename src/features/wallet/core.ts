@@ -154,17 +154,17 @@ export async function recordPayment(
   const rows = await tx
     .insert(clientLedger)
     .values({
-    tenantId: input.tenantId,
-    clientId: input.clientId,
-    appointmentId: input.appointmentId,
-    kind: "payment",
-    amountCents: input.amountCents,
-    method: input.method,
-    reason: input.reason ?? null,
-    createdBy: input.createdBy ?? null,
-    occurredAt: input.occurredAt ?? new Date(),
-    externalId: input.externalId ?? null,
-  })
+      tenantId: input.tenantId,
+      clientId: input.clientId,
+      appointmentId: input.appointmentId,
+      kind: "payment",
+      amountCents: input.amountCents,
+      method: input.method,
+      reason: input.reason ?? null,
+      createdBy: input.createdBy ?? null,
+      occurredAt: input.occurredAt ?? new Date(),
+      externalId: input.externalId ?? null,
+    })
     .onConflictDoNothing({ target: clientLedger.externalId })
     .returning({ id: clientLedger.id });
   return rows.length > 0;
