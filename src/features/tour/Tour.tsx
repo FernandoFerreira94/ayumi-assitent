@@ -12,8 +12,16 @@ const firstVisible = (selector: string) =>
 
 const START_TOUR = "tour:start";
 
+/**
+ * Pedido de abrir que ainda não foi atendido. O botão de Ajustes e o Tour (layout, outro Suspense) hidratam em
+ * momentos diferentes: o toque logo depois de abrir a página chega antes de o Tour escutar o evento. O Tour atende
+ * o pedido guardado quando monta.
+ */
+let pendingStart = false;
+
 /** Abre o tour de novo (botão em Ajustes). */
 export function startTour() {
+  pendingStart = true;
   window.dispatchEvent(new Event(START_TOUR));
 }
 
@@ -62,6 +70,7 @@ export function Tour({ autoStart }: { autoStart: boolean }) {
   }, []);
 
   const begin = useCallback(() => {
+    pendingStart = false;
     setMandatory(false);
     setStep(0);
   }, []);
@@ -73,6 +82,8 @@ export function Tour({ autoStart }: { autoStart: boolean }) {
 
   useEffect(() => {
     window.addEventListener(START_TOUR, begin);
+    // Pedido feito antes de montar (o toque chegou antes da hidratação do Tour)
+    if (pendingStart) queueMicrotask(begin);
     return () => window.removeEventListener(START_TOUR, begin);
   }, [begin]);
 
