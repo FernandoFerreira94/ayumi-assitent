@@ -1,7 +1,7 @@
 import "server-only";
-import { and, count, eq, isNotNull, isNull, lte, ne } from "drizzle-orm";
+import { and, eq, isNotNull, isNull, lte } from "drizzle-orm";
 import { getDb, withTenant } from "@/db/client";
-import { appointments, clients, messages, services, tenants } from "@/db/schema";
+import { appointments, clients, services, tenants } from "@/db/schema";
 import { bookingText } from "./booking";
 import { messagingForInstance } from "./evolution";
 import { sendDirect } from "./send";
@@ -11,7 +11,7 @@ import { errCode } from "@/lib/log";
 import { paidCentsSql } from "@/features/wallet/core";
 import { sessionUseSql } from "@/features/wallet/packages";
 import { parseSessionUse } from "@/features/wallet/session-use";
-import { OPT_OUT_HINT, OPTIONS } from "@/features/reminders/text";
+import { OPTIONS } from "@/features/reminders/text";
 import { asFirstReminder } from "./reschedule-send";
 import { pixCopyPaste } from "@/features/wallet/pix-brcode";
 import { nextSendable } from "@/features/reminders/quiet";
@@ -105,15 +105,7 @@ export async function sendBookingMessage(
     // senão o worker mandaria o lembrete minutos depois da confirmação
     // Com sinal pendente não pede 1/2/3: quem confirma é o sinal (o 1º aviso lembra o sinal, sem opções)
     const asReminder = !!t && !deposit && asFirstReminder(a, t, now);
-    // 1ª mensagem automática que a cliente recebe deste estúdio: conta, uma vez só, que dá para parar
-    const [{ before }] = await withTenant(tenantId, (tx) =>
-      tx
-        .select({ before: count() })
-        .from(messages)
-        .where(and(eq(messages.clientId, a.clientId), eq(messages.direction, "out"), ne(messages.kind, "manual"))),
-    );
-    const intro = before === 0 ? `${body}\n\n${OPT_OUT_HINT}` : body;
-    const text = asReminder ? [intro, ...OPTIONS].join("\n") : intro;
+    const text = asReminder ? [body, ...OPTIONS].join("\n") : body;
     const res = await sendDirect(port, a.phone, text);
     if (!res.ok) {
       console.error(JSON.stringify({ level: "warn", msg: "booking_message_failed", code: res.code }));

@@ -30,9 +30,6 @@ export const TEMPLATE_MAX = 600;
 export const REMINDER_VARS = ["nome", "servico", "dia", "hora", "valor", "salao", "endereco", "mapa"] as const;
 type Var = (typeof REMINDER_VARS)[number];
 
-/** Uma vez, na 1ª mensagem automática que a cliente recebe: como parar (menos denúncia de spam e LGPD). */
-export const OPT_OUT_HINT = "Se preferir não receber lembretes, é só responder SAIR.";
-
 /** Opções que vão sempre no fim dos avisos: é por elas que o webhook entende a resposta (messaging/replies.ts). */
 export const OPTIONS = ["", "Responda com o número:", "1 - Confirmado", "2 - Reagendar", "3 - Cancelar"];
 
