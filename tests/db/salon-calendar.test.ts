@@ -1,6 +1,6 @@
 // @vitest-environment node
 import postgres from "postgres";
-import { afterAll, beforeAll, beforeEach, describe, expect, it, vi } from "vitest";
+import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it, vi } from "vitest";
 
 // O Google de verdade não entra: cada token tem a "agenda" dele em memória e as chamadas ficam anotadas.
 type Ev = { summary: string; attendeeEmail?: string; startsAt: Date };
@@ -45,6 +45,30 @@ vi.mock("@/features/google/calendar", async (orig) => ({
       })),
   }),
 }));
+
+// Guarda contra conexão aninhada: com a transação do salão aberta, nada pode pegar outra conexão do pool (com 10
+// sincronizações ao mesmo tempo o pool travaria). Contas e tokens são lidos antes de abrir a transação.
+let inTx = 0;
+const nested: string[] = [];
+vi.mock("@/db/client", async (orig) => {
+  const m = await orig<typeof import("@/db/client")>();
+  return {
+    ...m,
+    getDb: () => {
+      if (inTx > 0) nested.push(new Error().stack ?? "getDb");
+      return m.getDb();
+    },
+    withTenant: <T,>(tenantId: string, fn: (tx: import("@/db/client").Tx) => Promise<T>) =>
+      m.withTenant(tenantId, async (tx) => {
+        inTx++;
+        try {
+          return await fn(tx);
+        } finally {
+          inTx--;
+        }
+      }),
+  };
+});
 
 const url = process.env.DATABASE_URL;
 const d = url ? describe : describe.skip;
@@ -126,6 +150,11 @@ d("calendário do salão no Google e no link do iPhone (Postgres real)", () => {
   beforeEach(() => {
     calls.length = 0;
     failing = new Set();
+    nested.length = 0;
+  });
+  afterEach(() => {
+    // Nenhuma conexão do pool pedida com a transação do salão aberta (sincronizar, importar, link do iPhone)
+    expect(nested).toEqual([]);
   });
 
   it("salão de uma pessoa: um evento só, no appointments.google_event_id, com a conta que o tem registrada", async () => {
@@ -150,14 +179,14 @@ d("calendário do salão no Google e no link do iPhone (Postgres real)", () => {
     expect(calls[2]).toMatchObject({ token: tok.solo, op: "delete", id: ev });
     expect(await linksOf(a)).toEqual([]);
     await admin`update appointments set status = 'confirmed' where id = ${a}`;
-    expect(await db.withTenant(S, (tx) => salon.salonCalendarTargets(tx, a))).toEqual([
+    expect(await salon.salonCalendarTargets(S, a)).toEqual([
       { userId: users.solo, professionalId: solo },
     ]);
   });
 
   it("atendimento da Bia: um evento no Google dela e um no da dona, com 'Bia · ' no título", async () => {
     const a = await appt(T, bia);
-    expect(await db.withTenant(T, (tx) => salon.salonCalendarTargets(tx, a))).toEqual([
+    expect(await salon.salonCalendarTargets(T, a)).toEqual([
       { userId: users.bia, professionalId: bia },
       { userId: users.dona, professionalId: dona },
     ]);
@@ -351,7 +380,7 @@ d("calendário do salão no Google e no link do iPhone (Postgres real)", () => {
     await db.withTenant(T, (tx) => features.setFeatures(tx, { ownerCalendarAll: false }));
     try {
       const a = await appt(T, bia);
-      expect(await db.withTenant(T, (tx) => salon.salonCalendarTargets(tx, a))).toEqual([
+      expect(await salon.salonCalendarTargets(T, a)).toEqual([
         { userId: users.bia, professionalId: bia },
       ]);
       expect(await google.syncAppointmentSafe(T, a)).toBe("synced");

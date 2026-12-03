@@ -119,12 +119,11 @@ async function feedRows(tx: Tx, ownerId: string, [from, to]: [Date, Date], salon
 export async function feedIcs(owner: FeedOwner, now = new Date()) {
   const from = new Date(now.getTime() - FEED_WINDOW.pastDays * DAY);
   const to = new Date(now.getTime() + FEED_WINDOW.futureDays * DAY);
+  // `memberships` fica fora da transação do salão (nada pede outra conexão do pool com ela aberta)
+  const isOwner = await isOwnerProfessional(owner.tenantId, owner.id);
   const { appts, blks, team } = await withTenant(owner.tenantId, async (tx) => {
     const team = await tx.select({ id: professionals.id, name: professionals.displayName }).from(professionals);
-    const salonWide =
-      team.length > 1 &&
-      (await getFeatures(tx)).ownerCalendarAll &&
-      (await isOwnerProfessional(owner.tenantId, owner.id));
+    const salonWide = team.length > 1 && isOwner && (await getFeatures(tx)).ownerCalendarAll;
     return { team, ...(await feedRows(tx, owner.id, [from, to], salonWide)) };
   });
   // Salão com mais de uma profissional: o nome do calendário diz de quem é (senão os links se confundem no iPhone)

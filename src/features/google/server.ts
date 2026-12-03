@@ -15,7 +15,7 @@ import { readToken, writeToken } from "./token-crypto";
 import { importGoogleEvents } from "./import";
 import { hasCalendarScope } from "./scope";
 import { syncAppointment, type SyncResult } from "./sync";
-import { syncSalonAppointment } from "./salon-calendar";
+import { syncSalonAppointmentSafe } from "./salon-calendar";
 
 type AccountRow = {
   id: string;
@@ -121,7 +121,7 @@ export async function syncAppointmentSafe(tenantId: string, appointmentId: strin
     );
     if (!row) return "skipped";
     // Com equipe: o calendário do salão (a profissional do atendimento e, se ligado, a dona)
-    if (row.team) return await withTenant(tenantId, (tx) => syncSalonAppointment(tx, appointmentId, calendarForUser));
+    if (row.team) return await syncSalonAppointmentSafe(tenantId, appointmentId, calendarForUser);
     const acc = await professionalGoogleAccount(row.professionalId);
     const token = await accessTokenOf(acc);
     const port = token ? googleCalendar(token) : null;
