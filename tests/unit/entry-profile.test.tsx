@@ -1,4 +1,4 @@
-import { render, screen } from "@testing-library/react";
+import { render, screen, waitFor } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { describe, expect, it, vi } from "vitest";
 
@@ -85,13 +85,13 @@ describe("EntrySalon", () => {
     await user.type(screen.getByRole("textbox", { name: "Nome do salão" }), "Studio Carla");
     await user.click(screen.getByRole("button", { name: /Salvar e continuar/ }));
     // Sem telefone não trava: o próximo aviso já é o do segmento
-    expect(screen.getByRole("alert")).toHaveTextContent("Marque pelo menos um segmento");
+    await waitFor(() => expect(screen.getByRole("alert")).toHaveTextContent("Marque pelo menos um segmento"));
     expect(onSaved).not.toHaveBeenCalled();
 
     // Telefone digitado errado continua avisando
     await user.type(screen.getByRole("textbox", { name: /Telefone do salão/ }), "123");
     await user.click(screen.getByRole("button", { name: /Salvar e continuar/ }));
-    expect(screen.getByRole("alert")).toHaveTextContent("Confira o telefone com DDD");
+    await waitFor(() => expect(screen.getByRole("alert")).toHaveTextContent("Confira o telefone com DDD"));
   });
 
   it("salva sem telefone do salão", async () => {
