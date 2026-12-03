@@ -8,6 +8,7 @@ import { MASCOTS, type MascotKind } from "@/components/brand/mascots";
 import { useMascotKind } from "@/components/brand/useMascotKind";
 import { saveMascot } from "@/features/salon/mascot-actions";
 import { MascotChooser } from "@/features/salon/MascotChooser";
+import { suggestedMascot } from "@/features/salon/mascot-suggest";
 import { notify } from "@/components/feedback/toast";
 import { LaunchNotice } from "@/features/launch/LaunchNotice";
 import { Icon, IconTile, type IconName, type Tint } from "@/components/ui/Icon";
@@ -281,7 +282,13 @@ function MessagesScreen({
  */
 function AssistantScreen({ segments, onDone }: { segments: Segment[]; onDone: () => void }) {
   const saved = useMascotKind();
-  const [kind, setKind] = useState<MascotKind>(saved);
+  // Barbearia já começa no Topete (só prévia: salva no "Continuar")
+  const [kind, setKind] = useState<MascotKind>(() => suggestedMascot(saved, segments));
+  useEffect(() => {
+    if (kind !== saved) applyMascot(kind, false);
+    // só na entrada da tela
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, []);
   const [busy, setBusy] = useState(false);
   const name = MASCOTS.find((m) => m.id === kind)?.name ?? "Bolha";
 

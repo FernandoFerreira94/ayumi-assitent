@@ -12,3 +12,8 @@ export function suggestedTab(current: MascotKind, segments: readonly Segment[] =
   if (group && group !== "padrao") return group;
   return segments.includes("barbeiro") ? "masculino" : "animais";
 }
+
+/** Mascote que a tela "Seu assistente" já mostra escolhido: barbearia com a Bolha começa no Topete, o rosto da barbearia. */
+export function suggestedMascot(current: MascotKind, segments: readonly Segment[] = []): MascotKind {
+  return current === "bolha" && segments.includes("barbeiro") ? "topete" : current;
+}
