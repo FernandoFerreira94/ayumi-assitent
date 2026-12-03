@@ -67,3 +67,10 @@ Regra do produto: **o sistema só informa a cliente; a única conversa dele é p
 - Gravação: `messaging/unclear.recordUnclear` no fim do `handleInbound`; usa savepoint e nunca lança (log `unclear_record_failed`, sem texto).
 - Apaga: 90 dias (`retention/run.ts`, `unclear`), cliente excluída/anonimizada (`clients/core.deleteClientRow`), conta (cascade do salão).
 - Tela do dono: `/admin/respostas` (ver `admin.md`). Rótulos viram exemplos de regra e casos de teste; nada treina modelo. Política de privacidade (seções 3, 5 e 7) cita isso.
+
+## Evolution com correção do ack de `<status>` (03/12)
+A Evolution 2.3.7 (Baileys 7.0.0-rc.9) não confirma as stanzas `<status>` do WhatsApp: o servidor derruba a conexão
+("stream errored out", `ack class=status`) e segura as mensagens recebidas, que não chegam ao webhook. Correção em
+`infra/evolution/` (imagem derivada da 2.3.7 que confirma a stanza). Para usar: serviço "Evolution API" no Railway com
+origem no repositório, raiz `infra/evolution`. Remover quando sair versão oficial com a correção (issue
+evolution-foundation/evolution-api#2778).
