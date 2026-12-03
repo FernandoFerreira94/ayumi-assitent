@@ -1,6 +1,6 @@
 import { z } from "zod";
 import { toE164 } from "@/lib/phone";
-import { hasFullOwnerName, joinOwnerName } from "./owner-name";
+import { joinOwnerName } from "./owner-name";
 
 /**
  * Segmentos de atuação (nomes como o mercado de beleza brasileiro usa). A pessoa pode marcar mais de um.
@@ -51,21 +51,20 @@ export const salonInput = z.object({
 
 export type SalonInput = z.infer<typeof salonInput>;
 
-/** Nome e sobrenome da entrada (dois campos) que viram `owner_name`. */
+/** Nome e sobrenome da entrada (dois campos) que viram `owner_name`. Só o nome é obrigatório. */
 export const personNameInput = z.object({
   firstName: z.string().trim().min(1, "Informe seu nome").max(40),
-  lastName: z.string().trim().min(1, "Informe seu sobrenome").max(40),
+  lastName: z.string().trim().max(40),
 }).refine((d) => joinOwnerName(d.firstName, d.lastName).length <= 80, "Informe seu nome");
 
-/** Na entrada o nome completo é obrigatório; o telefone é opcional (vazio vira null), como no Meu perfil. */
+/** Na entrada o nome é obrigatório (sobrenome não); o telefone é opcional (vazio vira null), como no Meu perfil. */
 export const onboardingSalonInput = z.object({
   name: salonInput.shape.name,
   ownerName: z
     .string()
     .trim()
     .min(1, "Informe seu nome")
-    .max(80)
-    .refine(hasFullOwnerName, "Informe seu sobrenome"),
+    .max(80),
   businessPhone: salonInput.shape.businessPhone,
   segments: salonInput.shape.segments,
 });

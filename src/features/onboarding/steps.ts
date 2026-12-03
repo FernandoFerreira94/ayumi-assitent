@@ -46,7 +46,7 @@ export type EntryFacts = {
   googleConnected: boolean;
   /** Localização do celular já ligada para o estúdio. */
   locationOn: boolean;
-  /** Nome, sobrenome, salão, telefone e segmento já preenchidos (endereço não conta). */
+  /** Nome, salão, telefone e segmento já preenchidos (endereço não conta). */
   profileComplete: boolean;
 };
 

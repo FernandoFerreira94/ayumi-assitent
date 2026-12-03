@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { firstName, hasFullOwnerName, joinOwnerName, splitOwnerName } from "@/features/salon/owner-name";
+import { firstName, hasOwnerName, joinOwnerName, splitOwnerName } from "@/features/salon/owner-name";
 
 describe("splitOwnerName e joinOwnerName", () => {
   it("parte o nome completo: primeiro token é o nome, o resto é o sobrenome", () => {
@@ -41,11 +41,17 @@ describe("firstName", () => {
   });
 });
 
-describe("hasFullOwnerName", () => {
-  it("pede nome e sobrenome", () => {
-    expect(hasFullOwnerName("Carla Mendes")).toBe(true);
-    expect(hasFullOwnerName("Carla")).toBe(false);
-    expect(hasFullOwnerName("")).toBe(false);
-    expect(hasFullOwnerName(null)).toBe(false);
+describe("hasOwnerName", () => {
+  it("basta o primeiro nome; sobrenome não é obrigatório", () => {
+    expect(hasOwnerName("Carla Mendes")).toBe(true);
+    expect(hasOwnerName("Carla")).toBe(true);
+    expect(hasOwnerName("   ")).toBe(false);
+    expect(hasOwnerName("")).toBe(false);
+    expect(hasOwnerName(null)).toBe(false);
+  });
+
+  it("nome só vira owner_name sem espaço sobrando", () => {
+    expect(joinOwnerName("Carla", "")).toBe("Carla");
+    expect(joinOwnerName(" Carla ", "  ")).toBe("Carla");
   });
 });
