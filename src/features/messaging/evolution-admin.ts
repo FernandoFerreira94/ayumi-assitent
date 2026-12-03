@@ -83,9 +83,9 @@ export function evolutionAdmin(cfg: Config, fetchImpl: typeof fetch = fetch): Wh
       return digits ? `+${digits}` : null;
     },
     async setWebhook(instance, url) {
-      // Formato da Evolution v2 (2.3.x): config dentro de "webhook"; só o evento de mensagem nova
+      // Formato da Evolution v2 (2.3.x): config dentro de "webhook"; mensagem nova e situação das enviadas (tiques)
       const res = await call("POST", `/webhook/set/${enc(instance)}`, {
-        webhook: { enabled: true, url, byEvents: false, base64: false, events: ["MESSAGES_UPSERT"] },
+        webhook: { enabled: true, url, byEvents: false, base64: false, events: ["MESSAGES_UPSERT", "MESSAGES_UPDATE"] },
       });
       if (!res.ok) throw new WhatsAppAdminError(`webhook ${res.status}`);
     },

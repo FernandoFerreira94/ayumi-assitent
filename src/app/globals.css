@@ -25,6 +25,9 @@
   --wait-bg: #fbefd5;
   --fail: #b42318;
   --fail-bg: #fde7e4;
+  /* Mensagem lida: os 2 tiques azuis do WhatsApp (escuro o bastante para texto pequeno no branco) */
+  --read: #0a6fb0;
+  --read-bg: #e1f0fb;
   /* Cor do serviço no calendário: faixa, fundo do bloco e texto (catalog.ts SERVICE_COLORS) */
   --svc-lav: #6d4aff;
   --svc-lav-soft: #eee9ff;
@@ -79,6 +82,8 @@
   --color-wait-bg: var(--wait-bg);
   --color-fail: var(--fail);
   --color-fail-bg: var(--fail-bg);
+  --color-read: var(--read);
+  --color-read-bg: var(--read-bg);
   --font-sans: var(--font-quicksand), ui-rounded, "SF Pro Rounded", system-ui, sans-serif;
   --font-brand: var(--font-brand-face), var(--font-sans);
 }
@@ -178,6 +183,20 @@ body::before {
 }
 .action-tile.is-danger svg {
   color: var(--fail);
+}
+/* Tiques do WhatsApp dentro do botão: cinza do texto; lida = azul; não chegou = vermelho */
+.action-tile svg[data-ticks] {
+  color: inherit;
+}
+.action-tile svg[data-ticks="read"] {
+  color: var(--read);
+}
+.action-tile svg[data-ticks="fail"] {
+  color: var(--fail);
+}
+/* Quadradinho colorido (IconTile) dentro do botão: o desenho continua branco, como no resto do app */
+.action-tile .icon-tile svg {
+  color: #fff;
 }
 .btn-glass.action-tile.is-highlight {
   background: var(--soft);

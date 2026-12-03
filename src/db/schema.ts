@@ -387,6 +387,9 @@ export const messages = pgTable(
     /** Id da mensagem no WhatsApp: barra o webhook repetido e o eco do próprio envio */
     externalId: text("external_id"),
     readAt: timestamp("read_at", { withTimezone: true }),
+    /** Só nas enviadas: pending (WhatsApp ainda não recebeu), sent, delivered, read, failed. null = antes de 0089 */
+    delivery: text("delivery"),
+    deliveryAt: timestamp("delivery_at", { withTimezone: true }),
     createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
   },
   (t) => [unique().on(t.tenantId, t.externalId), index("messages_client_created").on(t.clientId, t.createdAt)],
