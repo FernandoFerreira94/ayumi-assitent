@@ -247,6 +247,11 @@ body::before {
   backdrop-filter: blur(34px) saturate(1.8);
   -webkit-backdrop-filter: blur(34px) saturate(1.8);
 }
+/* Folha da profissional (Equipe): formulário longo sobre a tabela e o passo a passo; fundo sólido para o texto
+   de trás não aparecer entre os campos. Só quem pede `sheet-solid`; as outras folhas seguem com o vidro. */
+.sheet.sheet-solid {
+  background: var(--surface);
+}
 /* O vaul estende a folha com um ::after absoluto em top:100%. Se a própria folha rola,
    ele sobe junto com o conteúdo e cobre (e bloqueia o toque de) o fim do formulário. */
 [data-vaul-drawer].overflow-y-auto::after {
