@@ -1,0 +1,60 @@
+"use server";
+
+import { eq } from "drizzle-orm";
+import { revalidatePath } from "next/cache";
+import { withTenant } from "@/db/client";
+import { paymentAccounts, tenants } from "@/db/schema";
+import { fail, ok, type ActionResult } from "@/lib/errors";
+import { requireTenant } from "@/lib/tenant";
+import { disconnect, mpEnabled } from "./accounts";
+
+const done = () => {
+  revalidatePath("/ajustes/pagamentos");
+  return ok();
+};
+
+/** Como o sinal é cobrado: Pix próprio (chave) ou Mercado Pago (só com a conta conectada e ativa). */
+export async function setDepositModeAction(mode: unknown): Promise<ActionResult> {
+  if (mode !== "pix_key" && mode !== "mercadopago") return fail("VALIDATION", "mode");
+  if (mode === "mercadopago" && !mpEnabled()) return fail("VALIDATION", "mode");
+  const { tenantId } = await requireTenant();
+  try {
+    const okMode = await withTenant(tenantId, async (tx) => {
+      if (mode === "mercadopago") {
+        const [a] = await tx
+          .select({ status: paymentAccounts.status })
+          .from(paymentAccounts)
+          .where(eq(paymentAccounts.tenantId, tenantId));
+        if (a?.status !== "active") return false;
+      }
+      await tx.update(tenants).set({ depositMode: mode }).where(eq(tenants.id, tenantId));
+      return true;
+    });
+    return okMode ? done() : fail("VALIDATION", "account");
+  } catch {
+    return fail("UNKNOWN");
+  }
+}
+
+/** Página de pagamento oferece cartão além do Pix. */
+export async function setAcceptCardAction(on: unknown): Promise<ActionResult> {
+  if (typeof on !== "boolean") return fail("VALIDATION", "acceptCard");
+  const { tenantId } = await requireTenant();
+  try {
+    await withTenant(tenantId, (tx) => tx.update(tenants).set({ acceptCard: on }).where(eq(tenants.id, tenantId)));
+    return done();
+  } catch {
+    return fail("UNKNOWN");
+  }
+}
+
+/** Desliga o Mercado Pago aqui: apaga os tokens e o sinal volta para o Pix próprio. */
+export async function disconnectMercadoPagoAction(): Promise<ActionResult> {
+  const { tenantId } = await requireTenant();
+  try {
+    await withTenant(tenantId, (tx) => disconnect(tx, tenantId));
+    return done();
+  } catch {
+    return fail("UNKNOWN");
+  }
+}

@@ -77,7 +77,13 @@ export async function chargeByToken(tx: Tx, linkToken: string) {
 
 export type PayInput =
   | { method: "pix"; payerEmail: string }
-  | { method: "cartao"; cardToken: string; paymentMethodId: string; payerEmail: string };
+  | {
+      method: "cartao";
+      cardToken: string;
+      paymentMethodId: string;
+      paymentType?: "credit_card" | "debit_card";
+      payerEmail: string;
+    };
 
 /**
  * Gera o pagamento no Mercado Pago com o token do estabelecimento. Valor sempre o da cobrança (servidor).
@@ -109,6 +115,7 @@ export async function payCharge(tx: Tx, gw: PaymentGateway, chargeId: string, in
           description,
           cardToken: input.cardToken,
           paymentMethodId: input.paymentMethodId,
+          paymentType: input.paymentType,
           payerEmail: input.payerEmail,
         });
   await tx

@@ -54,6 +54,17 @@ describe("mensagem ao agendar", () => {
     expect(t).toMatch(/^Oi, Maria!\n\nPara confirmar, falta só o sinal de R\$\s30,00\.\nPix: salao@pix\.com\n/);
     expect(t).toMatch(/comprovante por aqui 😊$/);
   });
+  it("sinal pelo Mercado Pago: link da página no lugar da chave, sem pedir comprovante", () => {
+    const t = bookingText(
+      { ...a, deposit: { cents: 3000, pixKey: "salao@pix.com", payUrl: "https://app.bubbly.app.br/p/abc" } },
+      eve,
+      { template: "Oi, {nome}!" },
+    );
+    expect(t).toBe(
+      "Oi, Maria!\n\nPara confirmar, falta só o sinal de R$\u00a030,00.\nPague por Pix ou cartão: https://app.bubbly.app.br/p/abc\nO horário confirma sozinho quando o pagamento cair 😊",
+    );
+    expect(t).not.toContain("comprovante");
+  });
   it("sem chave Pix, pede o sinal sem a linha do Pix", () => {
     const t = bookingText({ ...a, deposit: { cents: 3000, pixKey: null } }, eve);
     expect(t).toContain("falta só o sinal de");

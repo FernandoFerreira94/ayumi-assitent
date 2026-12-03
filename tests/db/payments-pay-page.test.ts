@@ -1,0 +1,157 @@
+// @vitest-environment node
+import postgres from "postgres";
+import { afterAll, beforeAll, beforeEach, describe, expect, it, vi } from "vitest";
+import type { MpPayment, PaymentGateway } from "@/features/payments/gateway";
+
+const url = process.env.DATABASE_URL;
+const d = url ? describe : describe.skip;
+const now = new Date("2030-04-01T12:00:00Z");
+
+d("página do sinal (/p/<token>)", () => {
+  let admin: ReturnType<typeof postgres>;
+  let T: string, cli: string, svc: string, appt: string, token: string;
+  let withTenant: typeof import("@/db/client").withTenant;
+  let ch: typeof import("@/features/payments/charges");
+  let pp: typeof import("@/features/payments/pay-page");
+
+  const order = (chargeId: string, over: Partial<MpPayment> = {}): MpPayment => ({
+    id: "ORD1",
+    status: "pending",
+    amountCents: 3000,
+    currency: "BRL",
+    externalReference: chargeId,
+    method: "pix",
+    pixQr: "00020126…",
+    pixQrBase64: "iVBOR",
+    ...over,
+  });
+  const gw = (p: Partial<MpPayment> = {}, chargeId = () => "") =>
+    ({
+      createPix: vi.fn(async () => order(chargeId(), p)),
+      createCard: vi.fn(async () => order(chargeId(), { method: "cartao", pixQr: undefined, ...p })),
+    }) as unknown as PaymentGateway;
+  const chargeId = async () => (await admin`select id from payments_online where appointment_id = ${appt}`)[0].id;
+
+  beforeAll(async () => {
+    process.env.MP_ENABLED = "true";
+    ({ withTenant } = await import("@/db/client"));
+    ch = await import("@/features/payments/charges");
+    pp = await import("@/features/payments/pay-page");
+    admin = postgres(url!, { max: 1 });
+  });
+  beforeEach(async () => {
+    await admin`truncate tenants cascade`;
+    [{ id: T }] =
+      await admin`insert into tenants (name, deposit_mode, address_city) values ('Studio Yumi','mercadopago','São José dos Campos') returning id`;
+    [{ id: cli }] =
+      await admin`insert into clients (tenant_id,name,phone_e164) values (${T},'Ana Souza','+5511977770002') returning id`;
+    [{ id: svc }] =
+      await admin`insert into services (tenant_id,name,duration_min,price_cents) values (${T},'Esmaltação',60,8000) returning id`;
+    await admin`insert into payment_accounts (tenant_id,mp_user_id,access_token,refresh_token,public_key,live_mode,expires_at)
+      values (${T},'777','TEST-token','TG-r','TEST-pk',false,${new Date(now.getTime() + 100 * 86_400_000)})`;
+    [{ id: appt }] =
+      await admin`insert into appointments (tenant_id,client_id,service_id,price_cents,starts_at,ends_at,status,deposit_requested_cents)
+      values (${T},${cli},${svc},8000,'2030-04-10 17:00Z','2030-04-10 18:00Z','pending_confirmation',3000) returning id`;
+    token = (await withTenant(T, (tx) => ch.openCharge(tx, appt, now)))!.linkToken;
+  });
+  afterAll(async () => {
+    delete process.env.MP_ENABLED;
+    await admin.end();
+  });
+
+  it("mostra o horário, o sinal, o que falta no dia e a chave pública do cartão", async () => {
+    const v = await pp.loadPayView(token, now);
+    expect(v).toMatchObject({
+      state: "open",
+      salon: "Studio Yumi",
+      client: "Ana",
+      service: "Esmaltação",
+      amountCents: 3000,
+      restCents: 5000,
+      acceptCard: true,
+      publicKey: "TEST-pk",
+      hasEmail: false,
+      pix: null,
+    });
+    expect(await pp.loadPayView("x".repeat(32), now)).toBeNull();
+    expect(await pp.loadPayView("../../etc", now)).toBeNull();
+  });
+
+  it("Pix: sem e-mail pede; com e-mail gera uma vez e devolve o mesmo depois", async () => {
+    expect(await pp.payByLink(token, { method: "pix" }, gw(), now)).toEqual({ ok: false, code: "EMAIL" });
+    const id = await chargeId();
+    const g = gw({}, () => id);
+    const r = await pp.payByLink(token, { method: "pix", email: "ana@exemplo.com" }, g, now);
+    expect(r).toEqual({ ok: true, state: "open", pix: { qr: "00020126…", qrBase64: "iVBOR" } });
+    expect(await pp.payByLink(token, { method: "pix" }, g, now)).toEqual(r);
+    expect(g.createPix).toHaveBeenCalledTimes(1);
+    expect((await pp.loadPayView(token, now))?.pix).toEqual({ qr: "00020126…", qrBase64: "iVBOR" });
+  });
+
+  it("cartão aprovado confirma na hora; recusado avisa sem fechar o link", async () => {
+    const id = await chargeId();
+    const card = {
+      method: "cartao" as const,
+      cardToken: "tok_123456789",
+      paymentMethodId: "visa",
+      paymentType: "credit_card" as const,
+      email: "ana@exemplo.com",
+    };
+    expect(
+      await pp.payByLink(
+        token,
+        card,
+        gw({ status: "rejected" }, () => id),
+        now,
+      ),
+    ).toEqual({
+      ok: false,
+      code: "CARD_REJECTED",
+    });
+    expect((await pp.loadPayView(token, now))?.state).toBe("open");
+    expect(
+      await pp.payByLink(
+        token,
+        card,
+        gw({ status: "approved" }, () => id),
+        now,
+      ),
+    ).toEqual({ ok: true, state: "paid" });
+    expect((await pp.loadPayView(token, now))?.state).toBe("paid");
+    // Sinal entrou no extrato; a confirmação e o recibo saem pelo aviso agendado (mesmo caminho do sinal manual)
+    expect((await admin`select count(*)::int n from client_ledger where appointment_id = ${appt}`)[0].n).toBe(1);
+    expect(
+      (await admin`select deposit_notice_at from appointments where id = ${appt}`)[0].deposit_notice_at,
+    ).not.toBeNull();
+  });
+
+  it("venceu, desconectou ou o horário foi cancelado: link não cobra", async () => {
+    expect((await pp.loadPayView(token, new Date("2030-04-03T12:00:00Z")))?.state).toBe("expired");
+    await admin`update payment_accounts set status = 'revoked'`;
+    expect((await pp.loadPayView(token, now))?.state).toBe("closed");
+    await admin`update payment_accounts set status = 'active'`;
+    await admin`update appointments set status = 'cancelled' where id = ${appt}`;
+    expect((await pp.loadPayView(token, now))?.state).toBe("closed");
+  });
+
+  it("corpo do POST: só o formato esperado passa", () => {
+    expect(pp.parsePayRequest({ method: "pix" })).toEqual({ method: "pix" });
+    expect(pp.parsePayRequest({ method: "cartao", cardToken: "abc" })).toBeNull();
+    expect(
+      pp.parsePayRequest({
+        method: "cartao",
+        cardToken: "tok_123456789",
+        paymentMethodId: "visa",
+        email: "a@b.co",
+        amount: 1,
+      }),
+    ).toEqual({
+      method: "cartao",
+      cardToken: "tok_123456789",
+      paymentMethodId: "visa",
+      paymentType: "credit_card",
+      email: "a@b.co",
+    });
+    expect(pp.parsePayRequest("x")).toBeNull();
+  });
+});

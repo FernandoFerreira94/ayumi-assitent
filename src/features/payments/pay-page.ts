@@ -1,0 +1,238 @@
+import "server-only";
+import { eq } from "drizzle-orm";
+import { getDb, withTenant } from "@/db/client";
+import { appointments, clients, paymentAccounts, paymentsOnline, services, tenants } from "@/db/schema";
+import { serviceLabel } from "@/features/appointments/core";
+import { slotLabel } from "@/features/reminders/text";
+import { appointmentPaidCents } from "@/features/wallet/core";
+import { firstName } from "@/lib/names";
+import { hashLinkToken, payCharge } from "./charges";
+import type { PaymentGateway } from "./gateway";
+
+const TOKEN = /^[A-Za-z0-9_-]{20,64}$/;
+const LIVE = new Set(["pending_confirmation", "confirmed", "reschedule_requested"]);
+// E-mail simples (o Mercado Pago valida de novo); o Pix da API de Orders exige payer.email
+const EMAIL = /^[^\s@]{1,64}@[^\s@]{1,190}\.[^\s@]{2,24}$/;
+
+export type PayState = "open" | "paid" | "expired" | "closed";
+
+export type PayView = {
+  state: PayState;
+  salon: string;
+  city: string | null;
+  client: string;
+  service: string;
+  when: string;
+  amountCents: number;
+  /** O que falta pagar no dia, além deste sinal */
+  restCents: number;
+  expiresLabel: string;
+  acceptCard: boolean;
+  /** Public key da conta do estabelecimento (Brick do cartão); null = só Pix */
+  publicKey: string | null;
+  /** E-mail já cadastrado da cliente: o Pix sai sem perguntar */
+  hasEmail: boolean;
+  pix: { qr: string; qrBase64: string | null } | null;
+  method: "pix" | "cartao" | null;
+};
+
+/** Estabelecimento da cobrança pelo hash do token (sem login: o link é a credencial). */
+async function tenantOf(linkToken: string): Promise<string | null> {
+  if (!TOKEN.test(linkToken)) return null;
+  const [r] = await getDb()
+    .select({ tenantId: paymentsOnline.tenantId })
+    .from(paymentsOnline)
+    .where(eq(paymentsOnline.linkTokenHash, hashLinkToken(linkToken)));
+  return r?.tenantId ?? null;
+}
+
+const expiresFmt = (d: Date) =>
+  new Intl.DateTimeFormat("pt-BR", {
+    timeZone: "America/Sao_Paulo",
+    weekday: "short",
+    day: "2-digit",
+    month: "2-digit",
+    hour: "2-digit",
+    minute: "2-digit",
+  })
+    .format(d)
+    .replace(",", "")
+    .replace(/\.$/, "");
+
+/** Tudo o que a página da cliente mostra. null = link inválido ou trocado (mesma resposta para todos). */
+export async function loadPayView(linkToken: string, now = new Date()): Promise<PayView | null> {
+  const tenantId = await tenantOf(linkToken);
+  if (!tenantId) return null;
+  return withTenant(tenantId, async (tx) => {
+    const [r] = await tx
+      .select({
+        chargeId: paymentsOnline.id,
+        status: paymentsOnline.status,
+        amountCents: paymentsOnline.amountCents,
+        expiresAt: paymentsOnline.expiresAt,
+        method: paymentsOnline.method,
+        pixQr: paymentsOnline.pixQr,
+        pixQrBase64: paymentsOnline.pixQrBase64,
+        appointmentId: appointments.id,
+        apptStatus: appointments.status,
+        startsAt: appointments.startsAt,
+        priceCents: appointments.priceCents,
+        service: serviceLabel,
+        client: clients.name,
+        email: clients.email,
+        salon: tenants.name,
+        city: tenants.addressCity,
+        acceptCard: tenants.acceptCard,
+        depositMode: tenants.depositMode,
+        publicKey: paymentAccounts.publicKey,
+        accountStatus: paymentAccounts.status,
+      })
+      .from(paymentsOnline)
+      .innerJoin(appointments, eq(appointments.id, paymentsOnline.appointmentId))
+      .innerJoin(services, eq(services.id, appointments.serviceId))
+      .innerJoin(clients, eq(clients.id, paymentsOnline.clientId))
+      .innerJoin(tenants, eq(tenants.id, paymentsOnline.tenantId))
+      .leftJoin(paymentAccounts, eq(paymentAccounts.tenantId, paymentsOnline.tenantId))
+      .where(eq(paymentsOnline.linkTokenHash, hashLinkToken(linkToken)));
+    if (!r) return null;
+    const paid = await appointmentPaidCents(tx, r.appointmentId);
+    const connected = r.depositMode === "mercadopago" && r.accountStatus === "active";
+    const state: PayState =
+      r.status === "paid"
+        ? "paid"
+        : r.status !== "open" || !LIVE.has(r.apptStatus) || r.startsAt <= now || !connected
+          ? r.status === "expired"
+            ? "expired"
+            : "closed"
+          : r.expiresAt <= now
+            ? "expired"
+            : "open";
+    const restCents = Math.max(0, r.priceCents - paid - (state === "paid" ? 0 : r.amountCents));
+    return {
+      state,
+      salon: r.salon,
+      city: r.city,
+      client: firstName(r.client),
+      service: r.service,
+      when: slotLabel(r.startsAt, now),
+      amountCents: r.amountCents,
+      restCents,
+      expiresLabel: expiresFmt(r.expiresAt),
+      acceptCard: r.acceptCard && !!r.publicKey,
+      publicKey: r.publicKey ?? null,
+      hasEmail: !!r.email && EMAIL.test(r.email),
+      pix: r.pixQr ? { qr: r.pixQr, qrBase64: r.pixQrBase64 } : null,
+      method: r.method ?? null,
+    };
+  });
+}
+
+export type PayRequest =
+  | { method: "pix"; email?: string }
+  | {
+      method: "cartao";
+      cardToken: string;
+      paymentMethodId: string;
+      paymentType: "credit_card" | "debit_card";
+      email: string;
+    };
+
+export type PayResult =
+  | { ok: true; state: PayState; pix?: { qr: string; qrBase64: string | null } }
+  | { ok: false; code: "NOT_FOUND" | "CLOSED" | "EMAIL" | "CARD_OFF" | "CARD_REJECTED" | "PROVIDER" };
+
+/** Lê o corpo do POST da página sem confiar em nada além do formato. */
+export function parsePayRequest(body: unknown): PayRequest | null {
+  if (!body || typeof body !== "object") return null;
+  const b = body as Record<string, unknown>;
+  const email = typeof b.email === "string" ? b.email.trim().slice(0, 254) : undefined;
+  if (b.method === "pix") return { method: "pix", ...(email ? { email } : {}) };
+  if (
+    b.method === "cartao" &&
+    typeof b.cardToken === "string" &&
+    /^[A-Za-z0-9_-]{8,128}$/.test(b.cardToken) &&
+    typeof b.paymentMethodId === "string" &&
+    /^[a-z_]{2,30}$/.test(b.paymentMethodId) &&
+    email
+  )
+    return {
+      method: "cartao",
+      cardToken: b.cardToken,
+      paymentMethodId: b.paymentMethodId,
+      paymentType: b.paymentType === "debit_card" ? "debit_card" : "credit_card",
+      email,
+    };
+  return null;
+}
+
+/**
+ * Paga pela página. Valor sempre o da cobrança (servidor). Pix já gerado volta o mesmo (nunca cria outro).
+ * O e-mail cadastrado da cliente vale para o Pix; sem ele, a página pede.
+ */
+export async function payByLink(
+  linkToken: string,
+  req: PayRequest,
+  gw: PaymentGateway,
+  now = new Date(),
+): Promise<PayResult> {
+  const tenantId = await tenantOf(linkToken);
+  if (!tenantId) return { ok: false, code: "NOT_FOUND" };
+  return withTenant(tenantId, async (tx) => {
+    const [c] = await tx
+      .select({
+        id: paymentsOnline.id,
+        status: paymentsOnline.status,
+        expiresAt: paymentsOnline.expiresAt,
+        pixQr: paymentsOnline.pixQr,
+        pixQrBase64: paymentsOnline.pixQrBase64,
+        email: clients.email,
+      })
+      .from(paymentsOnline)
+      .innerJoin(clients, eq(clients.id, paymentsOnline.clientId))
+      .where(eq(paymentsOnline.linkTokenHash, hashLinkToken(linkToken)));
+    if (!c) return { ok: false, code: "NOT_FOUND" };
+    if (c.status === "paid") return { ok: true, state: "paid" };
+    if (c.status !== "open" || c.expiresAt <= now) return { ok: false, code: "CLOSED" };
+    if (req.method === "pix" && c.pixQr)
+      return { ok: true, state: "open", pix: { qr: c.pixQr, qrBase64: c.pixQrBase64 } };
+    const email = req.email ?? c.email ?? "";
+    if (!EMAIL.test(email)) return { ok: false, code: "EMAIL" };
+    const r = await payCharge(
+      tx,
+      gw,
+      c.id,
+      req.method === "pix"
+        ? { method: "pix", payerEmail: email }
+        : {
+            method: "cartao",
+            cardToken: req.cardToken,
+            paymentMethodId: req.paymentMethodId,
+            paymentType: req.paymentType,
+            payerEmail: email,
+          },
+      now,
+    );
+    if (!r.ok) return { ok: false, code: r.code === "CARD_OFF" ? "CARD_OFF" : "CLOSED" };
+    if (req.method === "cartao")
+      return r.payment.status === "approved"
+        ? {
+            ok: true,
+            state:
+              r.applied === "confirmed" || r.applied === "duplicate" || r.applied === "late_credit" ? "paid" : "open",
+          }
+        : r.payment.status === "pending" || r.payment.status === "in_process"
+          ? { ok: true, state: "open" }
+          : { ok: false, code: "CARD_REJECTED" };
+    return {
+      ok: true,
+      state: "open",
+      pix: r.payment.pixQr ? { qr: r.payment.pixQr, qrBase64: r.payment.pixQrBase64 ?? null } : undefined,
+    };
+  });
+}
+
+/** Situação para a página perguntar enquanto o Pix não cai (sem dado pessoal). */
+export async function payStatus(linkToken: string, now = new Date()): Promise<PayState | null> {
+  const v = await loadPayView(linkToken, now);
+  return v?.state ?? null;
+}

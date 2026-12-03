@@ -1,0 +1,241 @@
+"use client";
+
+import { useRouter } from "next/navigation";
+import { useEffect, useState } from "react";
+import { notify } from "@/components/feedback/toast";
+import { Icon, TileTitle } from "@/components/ui/Icon";
+import { Switch } from "@/components/ui/Switch";
+import type { ActionResult } from "@/lib/errors";
+import { disconnectMercadoPagoAction, setAcceptCardAction, setDepositModeAction } from "../actions";
+
+type Mode = "pix_key" | "mercadopago";
+export type MpAccountView = { status: "active" | "revoked" | string; liveMode: boolean } | null;
+
+const CONNECT = "/api/payments/mercadopago/connect";
+
+/**
+ * Ajustes > Pagamentos: como o sinal é cobrado. Pix próprio (a cliente manda o comprovante) ou Mercado Pago
+ * (link de pagamento, confirma sozinho). Mercado Pago só pode ser escolhido com a conta conectada e ativa.
+ */
+export function DepositModeCard({
+  mode: initialMode,
+  acceptCard: initialCard,
+  account,
+  flash,
+}: {
+  mode: Mode;
+  acceptCard: boolean;
+  account: MpAccountView;
+  flash: "ok" | "erro" | null;
+}) {
+  const router = useRouter();
+  const [mode, setMode] = useState(initialMode);
+  const [card, setCard] = useState(initialCard);
+  const [busy, setBusy] = useState<null | "mode" | "card" | "off">(null);
+  const [confirming, setConfirming] = useState(false);
+  const active = account?.status === "active";
+
+  // Volta do Mercado Pago (?mp=ok|erro): avisa uma vez e limpa a URL
+  useEffect(() => {
+    if (!flash) return;
+    if (flash === "ok") notify.success("Mercado Pago conectado", "O sinal agora vai com link de pagamento.");
+    else notify.error("UNKNOWN");
+    router.replace("/ajustes/pagamentos", { scroll: false });
+  }, [flash, router]);
+
+  async function run(kind: "mode" | "card" | "off", call: () => Promise<ActionResult>, onOk: () => void) {
+    setBusy(kind);
+    const res = await call().catch(() => null);
+    setBusy(null);
+    if (!res?.ok) {
+      notify.error(res ? (res.code === "VALIDATION" ? "UNKNOWN" : res.code) : "NETWORK");
+      return false;
+    }
+    onOk();
+    router.refresh();
+    return true;
+  }
+
+  const choose = (next: Mode) => {
+    if (next === mode || busy) return;
+    if (next === "mercadopago" && !active) {
+      // Rota de API que redireciona para o Mercado Pago: navegação completa, não do router
+      // eslint-disable-next-line @next/next/no-location-assign-relative-destination
+      window.location.href = CONNECT;
+      return;
+    }
+    void run(
+      "mode",
+      () => setDepositModeAction(next),
+      () => {
+        setMode(next);
+        notify.success(next === "mercadopago" ? "Sinal pelo Mercado Pago" : "Sinal pelo Pix próprio");
+      },
+    );
+  };
+
+  return (
+    <div className="glass grid gap-4 rounded-[1.75rem] p-5">
+      <TileTitle as="h2" icon="coins" tint="blue">
+        Como receber o sinal
+      </TileTitle>
+
+      <div role="radiogroup" aria-label="Como receber o sinal" className="grid gap-2">
+        <Option
+          checked={mode === "pix_key"}
+          disabled={busy !== null}
+          onSelect={() => choose("pix_key")}
+          title="Pix próprio (chave)"
+          hint="O cliente paga na sua chave e manda o comprovante; o Bubbly confere."
+        />
+        <Option
+          checked={mode === "mercadopago"}
+          disabled={busy !== null}
+          onSelect={() => choose("mercadopago")}
+          title="Mercado Pago"
+          hint="O cliente recebe um link para pagar por Pix ou cartão e o horário confirma sozinho. O dinheiro cai direto na sua conta."
+        />
+      </div>
+
+      {active ? (
+        <div className="grid gap-3 border-t border-line pt-3">
+          <div className="flex items-center justify-between gap-3">
+            <span className="flex items-center gap-2 text-base font-bold">
+              <Icon name="checkCircle" size={18} className="text-ok" />
+              Mercado Pago conectado
+            </span>
+            {account && !account.liveMode ? (
+              <span className="rounded-full bg-soft px-2.5 py-1 text-xs font-bold">Modo teste</span>
+            ) : null}
+          </div>
+          <div className="grid gap-1.5">
+            <div className="flex items-center justify-between gap-3">
+              <span className="text-base font-bold">Aceitar cartão</span>
+              <Switch
+                checked={card}
+                busy={busy === "card"}
+                label="Aceitar cartão"
+                onChange={(next) =>
+                  void run(
+                    "card",
+                    () => setAcceptCardAction(next),
+                    () => setCard(next),
+                  )
+                }
+              />
+            </div>
+            <p className="text-sm font-semibold text-muted">
+              {card ? "Pix ou cartão de crédito/débito, à vista." : "Só Pix na página de pagamento."}
+            </p>
+          </div>
+          {confirming ? (
+            <div
+              role="alertdialog"
+              aria-label="Desconectar o Mercado Pago?"
+              className="grid gap-3 rounded-2xl bg-soft p-4"
+            >
+              <div>
+                <p className="font-bold">Desconectar o Mercado Pago?</p>
+                <p className="text-sm font-semibold text-muted">
+                  O sinal volta para o Pix próprio. Links já enviados deixam de funcionar.
+                </p>
+              </div>
+              <div className="grid grid-cols-2 gap-2">
+                <button
+                  type="button"
+                  className="btn-glass min-h-11 rounded-full px-4 text-sm font-bold disabled:opacity-60"
+                  onClick={() => setConfirming(false)}
+                  disabled={busy === "off"}
+                  autoFocus
+                >
+                  Cancelar
+                </button>
+                <button
+                  type="button"
+                  className="min-h-11 rounded-full bg-fail px-4 text-sm font-bold text-white disabled:opacity-60"
+                  disabled={busy === "off"}
+                  aria-busy={busy === "off"}
+                  onClick={() =>
+                    void run("off", disconnectMercadoPagoAction, () => {
+                      setConfirming(false);
+                      setMode("pix_key");
+                      notify.success("Mercado Pago desconectado");
+                    })
+                  }
+                >
+                  {busy === "off" ? "Desconectando…" : "Desconectar"}
+                </button>
+              </div>
+            </div>
+          ) : (
+            <button
+              type="button"
+              className="btn-glass min-h-11 rounded-full px-4 text-sm font-bold"
+              onClick={() => setConfirming(true)}
+            >
+              Desconectar
+            </button>
+          )}
+        </div>
+      ) : (
+        <div className="grid gap-2 border-t border-line pt-3">
+          {account?.status === "revoked" ? (
+            <p role="alert" className="text-sm font-semibold text-fail">
+              O acesso ao Mercado Pago caiu. Conecte de novo para voltar a cobrar por link.
+            </p>
+          ) : null}
+          <a
+            href={CONNECT}
+            className="btn-tint flex min-h-12 items-center justify-center gap-2 rounded-full px-4 font-bold"
+          >
+            <Icon name="link" size={18} />
+            {account ? "Conectar de novo" : "Conectar Mercado Pago"}
+          </a>
+          <p className="text-sm font-semibold text-muted">
+            Você entra na sua conta do Mercado Pago e autoriza o Bubbly a gerar as cobranças.
+          </p>
+        </div>
+      )}
+    </div>
+  );
+}
+
+function Option({
+  checked,
+  disabled,
+  onSelect,
+  title,
+  hint,
+}: {
+  checked: boolean;
+  disabled: boolean;
+  onSelect: () => void;
+  title: string;
+  hint: string;
+}) {
+  return (
+    <button
+      type="button"
+      role="radio"
+      aria-checked={checked}
+      disabled={disabled}
+      onClick={onSelect}
+      className={`flex min-h-14 items-start gap-3 rounded-2xl border-2 px-4 py-3 text-left transition-colors disabled:opacity-60 ${
+        checked ? "border-primary bg-soft" : "border-line bg-white"
+      }`}
+    >
+      <span
+        aria-hidden
+        className={`mt-0.5 grid size-5 shrink-0 place-items-center rounded-full border-2 ${
+          checked ? "border-primary bg-primary" : "border-line"
+        }`}
+      >
+        {checked ? <span className="size-2 rounded-full bg-white" /> : null}
+      </span>
+      <span className="grid gap-0.5">
+        <span className="font-bold">{title}</span>
+        <span className="text-sm font-semibold text-muted">{hint}</span>
+      </span>
+    </button>
+  );
+}

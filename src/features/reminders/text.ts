@@ -85,7 +85,7 @@ export type MessageData = {
   startsAt: Date;
   priceCents?: number | null;
   /** Sinal pedido que ainda falta (centavos) e a chave Pix do salão: na mensagem de agendamento e nos avisos */
-  deposit?: { cents: number; pixKey?: string | null; copyPaste?: boolean } | null;
+  deposit?: { cents: number; pixKey?: string | null; copyPaste?: boolean; payUrl?: string | null } | null;
   /** Já pago ao agendar ("Já recebi"): vira uma linha "✅ Sinal recebido" / "✅ Pagamento recebido" */
   paid?: { cents: number; full: boolean } | null;
   /** Sessão de pacote deste horário ("3 de 6"): vira uma linha sutil (Ajustes > Mensagens liga/desliga) */
@@ -144,8 +144,17 @@ function fill(rawTemplate: string, a: MessageData, salon: SalonMessageOpts, day:
     .trim();
 }
 
-/** Pedido do sinal: valor e Pix. Vai sempre (mesmo com texto editado), no fim da mensagem de agendamento. */
-export function depositLines(cents: number, pixKey?: string | null, copyPaste = false): string {
+/**
+ * Pedido do sinal: valor e Pix. Vai sempre (mesmo com texto editado), no fim da mensagem de agendamento.
+ * Com o Mercado Pago (`payUrl`): o link da página de pagamento no lugar da chave, e o horário confirma sozinho.
+ */
+export function depositLines(cents: number, pixKey?: string | null, copyPaste = false, payUrl?: string | null): string {
+  if (payUrl)
+    return [
+      `Para confirmar, falta só o sinal de ${formatBRL(cents)}.`,
+      `Pague por Pix ou cartão: ${payUrl}`,
+      "O horário confirma sozinho quando o pagamento cair 😊",
+    ].join("\n");
   const pix = pixKey?.trim();
   return [
     `Para confirmar, falta só o sinal de ${formatBRL(cents)}.`,
@@ -172,7 +181,7 @@ export function bookingText(a: MessageData, now: Date, salon: SalonMessageOpts =
   // Texto padrão com sinal pendente diz "Reservei" (quem confirma é o sinal); texto da dona é respeitado
   const base = withSession(salon.template?.trim() || (pending ? DEFAULT_BOOKING_DEPOSIT : DEFAULT_BOOKING), a);
   const template = pending
-    ? `${base}\n\n${depositLines(a.deposit!.cents, a.deposit!.pixKey, a.deposit!.copyPaste)}`
+    ? `${base}\n\n${depositLines(a.deposit!.cents, a.deposit!.pixKey, a.deposit!.copyPaste, a.deposit!.payUrl)}`
     : a.paid?.cents
       ? `${base}\n\n${paidLine(a.paid)}`
       : base;

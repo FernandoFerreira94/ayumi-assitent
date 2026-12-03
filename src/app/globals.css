@@ -3230,3 +3230,23 @@ html[data-select] .tabbar {
   translate: 0 24px;
   pointer-events: none;
 }
+
+/* Página do sinal: o check do "Pago" entra com uma mola curta (confirma que deu certo) */
+.pay-done {
+  animation: pay-done 520ms var(--spring) both;
+}
+@keyframes pay-done {
+  from {
+    scale: 0.4;
+    opacity: 0;
+  }
+  to {
+    scale: 1;
+    opacity: 1;
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  .pay-done {
+    animation: none;
+  }
+}

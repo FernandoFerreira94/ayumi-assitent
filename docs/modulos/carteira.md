@@ -112,7 +112,7 @@
 - 24/11: "Sinal recebido" com sinal pedido confirma o horário e, com "Avisar a cliente" ligado, manda "Recebi seu sinal" pelo worker (ver `lembretes.md`, migration 0060).
 - 24/11: **Pix copia e cola** (`wallet/pix-brcode.ts`): BR Code estático do Banco Central gerado no app (chave normalizada por `normalizePixKey`, valor do sinal, nome do salão ≤25, cidade do endereço ≤15 ou "BRASIL", txid `***`, CRC16). Sai numa 2ª mensagem só com o código, logo depois da mensagem de agendamento com sinal pendente (`booking-send`). Chave não reconhecida = só a chave em texto (Ajustes > Pagamentos avisa). Comprovante continua conferido pela dona.
 
-## Sinal pelo Mercado Pago (03/12, parte sem tela)
+## Sinal pelo Mercado Pago (03/12)
 
 Plano: `/mnt/project-files/mercado-pago/plano-sinal-mercado-pago.md` (decisões D1–D14). Desligado até `MP_ENABLED=true`; estabelecimento só usa com `tenants.deposit_mode = 'mercadopago'` (padrão `pix_key` = como antes).
 
@@ -121,4 +121,8 @@ Plano: `/mnt/project-files/mercado-pago/plano-sinal-mercado-pago.md` (decisões 
 - **Regras:** valor = `deposit_requested_cents` − pago (servidor). Link vale 24 h ou até 2 h antes (mín. 30 min). Só confirma pagamento lido na API, desta cobrança, da conta do estabelecimento, aprovado, BRL e valor exato. Sinal já coberto ou horário encerrado → vira crédito. Estorno/chargeback anula o lançamento uma vez. Confirmar usa `afterPaymentChange(..., notify=true)`: o recibo "Recebi seu sinal" sai pelo worker de sempre.
 - **Rotas:** `GET /api/payments/mercadopago/connect` e `/callback` (OAuth), `POST /api/payments/mercadopago` (webhook: pagamentos e `mp-connect`).
 - **Worker:** fila `payments-sync` de 5 em 5 min (aviso perdido e vencidos).
-- **Falta:** página `/p/<token>` (Brick), cartão em Ajustes, texto do WhatsApp com o link, entrada pelo celular e Minha conta, avisos ao responsável (vencido, valor diferente, estorno), privacidade/termos.
+- **Página do cliente `/p/<token>`** (pública, sem conta): `pay-page.ts` (`loadPayView`, `payByLink`, `payStatus`), `ui/PayClient.tsx` (abas Pix com QR/copia e cola e polling de 5 s; Cartão com o Brick `cardPayment`, à vista). API `GET|POST /api/p/[token]` com limite por token, `no-store`/`noindex`; CSP própria em `next.config.ts` liberando os domínios do Mercado Pago só nessa rota. Link só guarda o hash do token; reabrir troca o token.
+- **WhatsApp:** `booking-send.ts` abre a cobrança (`openCharge`) e manda "Pague por Pix ou cartão: <link>" no lugar da chave (`depositLines` com `payUrl`); falhou, cai no Pix próprio.
+- **Ajustes > Pagamentos:** `ui/DepositModeCard.tsx` + `actions.ts` (`setDepositModeAction` só aceita Mercado Pago com conta ativa, `setAcceptCardAction`, `disconnectMercadoPagoAction`); toast do `?mp=ok|erro`. Só aparece com `MP_ENABLED=true`.
+- **Comprovante no modo Mercado Pago:** a IA não lê (`mp_mode`), só avisa o responsável.
+- **Falta:** entrada pelo celular e Minha conta, avisos ao responsável (vencido, valor diferente, estorno), privacidade/termos.
