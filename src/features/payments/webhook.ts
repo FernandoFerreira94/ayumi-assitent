@@ -4,6 +4,7 @@ import { getDb, withTenant } from "@/db/client";
 import { paymentAccounts, paymentEvents } from "@/db/schema";
 import { activeAccount, disconnect, mpEnabled } from "./accounts";
 import { applyProviderPayment } from "./charges";
+import { sendDepositNoticesNow } from "./notify";
 import type { PaymentGateway } from "./gateway";
 import { verifyMpSignature } from "./signature";
 
@@ -75,5 +76,6 @@ export async function handleMpWebhook(
       .update(paymentEvents)
       .set({ processedAt: sql`now()` })
       .where(eq(paymentEvents.id, eventId));
+  if (result === "confirmed") await sendDepositNoticesNow(acc.tenantId, now);
   return { status: 200, result };
 }

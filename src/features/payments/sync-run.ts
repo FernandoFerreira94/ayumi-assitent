@@ -4,6 +4,7 @@ import { getDb, withTenant } from "@/db/client";
 import { paymentsOnline } from "@/db/schema";
 import { activeAccount } from "./accounts";
 import { applyProviderPayment } from "./charges";
+import { sendDepositNoticesNow } from "./notify";
 import type { PaymentGateway } from "./gateway";
 import { errCode } from "@/lib/log";
 
@@ -26,6 +27,7 @@ export async function runPaymentsSync(gw: PaymentGateway, now = new Date()) {
   let confirmed = 0;
   let expired = 0;
   let failed = 0;
+  const paidTenants = new Set<string>();
   for (const c of open) {
     try {
       await withTenant(c.tenantId, async (tx) => {
@@ -33,6 +35,7 @@ export async function runPaymentsSync(gw: PaymentGateway, now = new Date()) {
           const a = await activeAccount(tx, c.tenantId, gw, now);
           if (a) {
             const r = await applyProviderPayment(tx, await gw.getPayment(a.accessToken, c.mpPaymentId), a, now);
+            if (r === "confirmed") paidTenants.add(c.tenantId);
             if (r === "confirmed" || r === "late_credit") return void confirmed++;
           }
         }
@@ -49,5 +52,6 @@ export async function runPaymentsSync(gw: PaymentGateway, now = new Date()) {
       console.error(JSON.stringify({ level: "warn", msg: "payments_sync_failed", ...errCode(e) }));
     }
   }
+  for (const t of paidTenants) await sendDepositNoticesNow(t, now);
   return { checked: open.length, confirmed, expired, failed };
 }

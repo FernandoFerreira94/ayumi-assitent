@@ -1,6 +1,6 @@
 import "server-only";
 import { createHash, randomBytes } from "node:crypto";
-import { and, eq } from "drizzle-orm";
+import { and, eq, isNotNull } from "drizzle-orm";
 import type { Tx } from "@/db/client";
 import { appointments, clientLedger, paymentsOnline, tenants } from "@/db/schema";
 import { afterPaymentChange, depositPending } from "@/features/appointments/core";
@@ -130,7 +130,7 @@ export type Applied = "confirmed" | "duplicate" | "mismatch" | "refunded" | "pen
 
 /**
  * Aplica um pagamento lido na API. Aprovado: entra no extrato uma vez só (`external_id`); se cobriu o sinal pedido,
- * confirma o horário e o recibo sai pelo fluxo de sempre (worker, depois do Desfazer). Se o sinal já estava coberto
+ * confirma o horário na hora e o recibo sai já (`sendDepositNoticesNow`) ou na próxima rodada do worker. Se o sinal já estava coberto
  * (marcado à mão) ou o horário foi cancelado/passou, o dinheiro vira crédito da cliente e nada se perde.
  */
 export async function applyProviderPayment(
@@ -176,6 +176,18 @@ export async function applyProviderPayment(
     .where(eq(paymentsOnline.id, c.id));
   if (!intoAppointment) return "late_credit";
   await afterPaymentChange(tx, c.appointmentId, wasPending, true, now);
+  // Pago no Mercado Pago não tem Desfazer: o horário confirma já (mesmo sem WhatsApp conectado) e o recibo pode
+  // sair na hora (sendDepositNoticesNow, depois do commit)
+  const [due] = await tx
+    .update(appointments)
+    .set({ depositNoticeAt: now })
+    .where(and(eq(appointments.id, c.appointmentId), isNotNull(appointments.depositNoticeAt)))
+    .returning({ id: appointments.id });
+  if (due)
+    await tx
+      .update(appointments)
+      .set({ status: "confirmed" })
+      .where(and(eq(appointments.id, c.appointmentId), eq(appointments.status, "pending_confirmation")));
   return "confirmed";
 }
 

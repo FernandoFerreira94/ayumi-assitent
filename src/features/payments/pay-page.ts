@@ -9,6 +9,7 @@ import { firstName } from "@/lib/names";
 import { activeAccount } from "./accounts";
 import { applyProviderPayment, hashLinkToken, payCharge } from "./charges";
 import type { PaymentGateway } from "./gateway";
+import { sendDepositNoticesNow } from "./notify";
 
 const TOKEN = /^[A-Za-z0-9_-]{20,64}$/;
 const LIVE = new Set(["pending_confirmation", "confirmed", "reschedule_requested"]);
@@ -178,7 +179,8 @@ export async function payByLink(
 ): Promise<PayResult> {
   const tenantId = await tenantOf(linkToken);
   if (!tenantId) return { ok: false, code: "NOT_FOUND" };
-  return withTenant(tenantId, async (tx) => {
+  let confirmed = false;
+  const res = await withTenant(tenantId, async (tx): Promise<PayResult> => {
     const [c] = await tx
       .select({
         id: paymentsOnline.id,
@@ -214,6 +216,7 @@ export async function payByLink(
       now,
     );
     if (!r.ok) return { ok: false, code: r.code === "CARD_OFF" ? "CARD_OFF" : "CLOSED" };
+    confirmed = r.applied === "confirmed";
     if (req.method === "cartao")
       return r.payment.status === "approved"
         ? {
@@ -230,6 +233,9 @@ export async function payByLink(
       pix: r.payment.pixQr ? { qr: r.payment.pixQr, qrBase64: r.payment.pixQrBase64 ?? null } : undefined,
     };
   });
+  // Cartão aprovado na hora: recibo no WhatsApp já, depois do commit
+  if (confirmed) await sendDepositNoticesNow(tenantId, now);
+  return res;
 }
 
 /** Situação para a página perguntar enquanto o Pix não cai (sem dado pessoal). */
@@ -264,5 +270,6 @@ export async function payStatus(linkToken: string, gw?: PaymentGateway, now = ne
     return p.status === "approved" ? applyProviderPayment(tx, p, acc, now) : null;
   });
   if (!applied) return v.state;
+  if (applied === "confirmed") await sendDepositNoticesNow(tenantId, now);
   return (await loadPayView(linkToken, now))?.state ?? v.state;
 }
