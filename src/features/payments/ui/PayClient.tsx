@@ -142,11 +142,15 @@ export function PayClient({ token, view }: { token: string; view: PayView }) {
     const id = window.setInterval(async () => {
       if (document.hidden) return;
       const r = await fetch(`/api/p/${token}`, { cache: "no-store" }).catch(() => null);
-      const j = r?.ok ? ((await r.json().catch(() => null)) as { state?: PayState } | null) : null;
+      const j = r?.ok
+        ? ((await r.json().catch(() => null)) as { state?: PayState; rejected?: RejectReason } | null)
+        : null;
       if (j?.state === "paid") {
         setPaidBy((m) => m ?? (result?.kind === "review" ? "cartao" : "pix"));
         setResult({ kind: "paid", live: true });
       } else if (j?.state && j.state !== "open") setState(j.state);
+      // Cartão em análise que o banco recusou: sai da espera e mostra o motivo (dá para tentar outro ou o Pix)
+      else if (j?.rejected && result?.kind === "review") setResult({ kind: "rejected", reason: j.rejected });
     }, 5000);
     return () => window.clearInterval(id);
   }, [listening, token, result]);

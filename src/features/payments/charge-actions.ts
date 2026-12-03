@@ -17,6 +17,13 @@ import { mpEnabled } from "./accounts";
 import { openCharge } from "./charges";
 import { payLinkUrl } from "./urls";
 
+/** Envio recusado dentro da transação do link novo: desfaz a troca do token. */
+class NotSent extends Error {
+  constructor(readonly result: ActionResult<never>) {
+    super("deposit_link_not_sent");
+  }
+}
+
 export type OnlineCharge = {
   state: "open" | "paid" | "expired" | "closed";
   method: "pix" | "cartao" | null;
@@ -110,15 +117,26 @@ export async function resendDepositLinkAction(appointmentId: unknown): Promise<A
     if (!a) return fail("NOT_FOUND");
     if (!a.phone) return fail("NO_PHONE");
     if (a.optedOut) return fail("NOT_ALLOWED");
-    const charge = await withTenant(tenantId, (tx) => openCharge(tx, appointmentId, now));
-    if (!charge) return fail("VALIDATION", "charge");
-    const text = [
-      `Oi, ${firstName(a.client)}! Segue o link para pagar o sinal de ${formatBRL(charge.amountCents)} do seu horário de ${a.service} ${slotLabel(a.startsAt, now)}:`,
-      payLinkUrl(charge.linkToken),
-      "O horário confirma sozinho quando o pagamento cair.",
-    ].join("\n");
-    const res = await sendDirect(port, a.phone, text);
-    if (!res.ok) return res;
+    // Link novo e envio na mesma transação: se o WhatsApp falhar, o token não troca e o link que a cliente já tem
+    // continua abrindo (trocar antes de enviar matava o link antigo sem mandar o novo)
+    const out = await withTenant(tenantId, async (tx) => {
+      const charge = await openCharge(tx, appointmentId, now);
+      if (!charge) return null;
+      const text = [
+        `Oi, ${firstName(a.client)}! Segue o link para pagar o sinal de ${formatBRL(charge.amountCents)} do seu horário de ${a.service} ${slotLabel(a.startsAt, now)}:`,
+        payLinkUrl(charge.linkToken),
+        "O horário confirma sozinho quando o pagamento cair.",
+      ].join("\n");
+      const res = await sendDirect(port, a.phone!, text);
+      if (!res.ok) throw new NotSent(res);
+      return { charge, text, externalId: res.data.id };
+    }).catch((e) => {
+      if (e instanceof NotSent) return e.result;
+      throw e;
+    });
+    if (!out) return fail("VALIDATION", "charge");
+    if ("ok" in out) return out;
+    const { charge, text } = out;
     await withTenant(tenantId, (tx) =>
       recordMessage(tx, tenantId, {
         clientId: a.clientId,
@@ -126,7 +144,7 @@ export async function resendDepositLinkAction(appointmentId: unknown): Promise<A
         direction: "out",
         kind: "auto_reply",
         body: text,
-        externalId: res.data.id,
+        externalId: out.externalId,
       }),
     ).catch((e) => console.error(JSON.stringify({ level: "warn", msg: "deposit_link_record_failed", ...errCode(e) })));
     return ok({ expiresLabel: fmt(charge.expiresAt) });

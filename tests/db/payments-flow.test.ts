@@ -6,14 +6,20 @@ import type { MpPayment, PaymentGateway } from "@/features/payments/gateway";
 
 // WhatsApp simulado: guarda o que sairia pela Evolution
 const sent: { to: string; text: string }[] = [];
+const wa = { down: false };
 vi.mock("@/features/messaging/evolution", () => ({
   messagingForInstance: () => ({
     sendText: async (to: string, text: string) => {
+      if (wa.down) throw new Error("rede");
       sent.push({ to, text });
       return { id: `wa${sent.length}` };
     },
   }),
 }));
+
+// Sessão logada do estabelecimento (ações do app)
+const session = { tenantId: "" };
+vi.mock("@/lib/tenant", () => ({ requireTenant: async () => ({ tenantId: session.tenantId }) }));
 
 // Aviso no celular do responsável simulado
 const pushed: { title: string; body: string; url: string }[] = [];
@@ -63,6 +69,7 @@ d("sinal pelo Mercado Pago de ponta a ponta (WhatsApp simulado)", () => {
   beforeEach(async () => {
     sent.length = 0;
     pushed.length = 0;
+    wa.down = false;
     await admin`truncate tenants cascade`;
     await admin`truncate payment_events`;
     [{ id: T }] =
@@ -78,6 +85,7 @@ d("sinal pelo Mercado Pago de ponta a ponta (WhatsApp simulado)", () => {
     [{ id: appt }] =
       await admin`insert into appointments (tenant_id,client_id,service_id,price_cents,starts_at,ends_at,status,deposit_requested_cents,created_at)
       values (${T},${cli},${svc},8000,'2030-04-10 17:00Z','2030-04-10 18:00Z','pending_confirmation',3000,${now}) returning id`;
+    session.tenantId = T;
   });
   afterAll(async () => {
     delete process.env.MP_ENABLED;
@@ -151,8 +159,59 @@ d("sinal pelo Mercado Pago de ponta a ponta (WhatsApp simulado)", () => {
       );
     };
     expect(await send("req-1")).toEqual({ status: 200, result: "confirmed" });
+    expect(pushed.map((p) => p.title)).toEqual(["Ana pagou o sinal 💜"]);
     expect(await send("req-2")).toEqual({ status: 200, result: "duplicate" });
     expect(sent.filter((m) => m.text.startsWith("Recebi seu sinal"))).toHaveLength(1);
     expect((await admin`select status from appointments where id = ${appt}`)[0].status).toBe("confirmed");
+  });
+  it("estorno e pagamento fora de hora avisam o responsável no celular", async () => {
+    const { createHmac: hmac } = await import("node:crypto");
+    await booking.sendBookingMessage(T, appt, now);
+    const token = tokenFrom(sent[0].text);
+    const id = await chargeId();
+    let status: MpPayment["status"] = "approved";
+    const gw = {
+      createPix: vi.fn(async () => order(id)),
+      getPayment: vi.fn(async () => order(id, { status })),
+    } as unknown as PaymentGateway;
+    await pp.payByLink(token, { method: "pix", email: "ana@exemplo.com" }, gw, now);
+    const send = (requestId: string) => {
+      const ts = Math.floor(Date.now() / 1000);
+      const v1 = hmac("sha256", "segredo-teste").update(`id:ord9;request-id:${requestId};ts:${ts};`).digest("hex");
+      return wh.handleMpWebhook(
+        new Request("https://app.teste/api/payments/mercadopago?data.id=ord9&type=order", {
+          method: "POST",
+          headers: { "x-signature": `ts=${ts},v1=${v1}`, "x-request-id": requestId },
+          body: JSON.stringify({ type: "order", user_id: 777, data: { id: "ORD9" } }),
+        }),
+        gw,
+        process.env,
+      );
+    };
+    await send("r1");
+    pushed.length = 0;
+    status = "refunded";
+    expect(await send("r2")).toEqual({ status: 200, result: "refunded" });
+    expect(pushed).toHaveLength(1);
+    expect(pushed[0].title).toBe("Sinal de Ana estornado");
+    expect(pushed[0].body).toMatch(/saiu do extrato/);
+    // Estorno repetido não avisa de novo
+    expect(await send("r3")).toEqual({ status: 200, result: "duplicate" });
+    expect(pushed).toHaveLength(1);
+  });
+
+  it("mandar novo link com o WhatsApp fora: o link antigo continua abrindo", async () => {
+    const { resendDepositLinkAction } = await import("@/features/payments/charge-actions");
+    await booking.sendBookingMessage(T, appt, now);
+    const old = tokenFrom(sent[0].text);
+    wa.down = true;
+    const r = await resendDepositLinkAction(appt);
+    expect(r.ok).toBe(false);
+    expect((await pp.loadPayView(old))?.state).toBe("open");
+    wa.down = false;
+    const r2 = await resendDepositLinkAction(appt);
+    expect(r2.ok).toBe(true);
+    expect(await pp.loadPayView(old)).toBeNull();
+    expect((await pp.loadPayView(tokenFrom(sent.at(-1)!.text)))?.state).toBe("open");
   });
 });

@@ -118,10 +118,18 @@ export async function payCharge(tx: Tx, gw: PaymentGateway, chargeId: string, in
           paymentType: input.paymentType,
           payerEmail: input.payerEmail,
         });
-  await tx
-    .update(paymentsOnline)
-    .set({ mpPaymentId: p.id, method: p.method, pixQr: p.pixQr ?? null, pixQrBase64: p.pixQrBase64 ?? null })
-    .where(eq(paymentsOnline.id, c.id));
+  // Cartão recusado não toca na cobrança: um Pix já gerado continua valendo (QR na página e conferido pelo worker
+  // pelo id da order dele). Cartão aprovado/em análise passa a ser o pagamento acompanhado; o QR do Pix fica guardado.
+  const refused = p.method === "cartao" && (p.status === "rejected" || p.status === "cancelled");
+  if (!refused)
+    await tx
+      .update(paymentsOnline)
+      .set({
+        mpPaymentId: p.id,
+        method: p.method,
+        ...(p.method === "pix" ? { pixQr: p.pixQr ?? null, pixQrBase64: p.pixQrBase64 ?? null } : {}),
+      })
+      .where(eq(paymentsOnline.id, c.id));
   const applied = p.status === "approved" ? await applyProviderPayment(tx, p, acc, now) : "pending";
   return { ok: true as const, payment: p, applied };
 }

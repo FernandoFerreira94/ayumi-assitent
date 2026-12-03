@@ -4,7 +4,7 @@ import { getDb, withTenant } from "@/db/client";
 import { paymentAccounts, paymentEvents } from "@/db/schema";
 import { activeAccount, disconnect, mpEnabled } from "./accounts";
 import { applyProviderPayment } from "./charges";
-import { sendDepositNoticesNow } from "./notify";
+import { notifyOwnerOutcome, sendDepositNoticesNow, type Outcome } from "./notify";
 import type { PaymentGateway } from "./gateway";
 import { verifyMpSignature } from "./signature";
 
@@ -66,10 +66,14 @@ export async function handleMpWebhook(
     if (!seen) await db.insert(paymentEvents).values({ id: eventId, receivedAt: now }).onConflictDoNothing();
   }
 
+  let outcome = null as Outcome | null;
   const result = await withTenant(acc.tenantId, async (tx) => {
     const a = await activeAccount(tx, acc.tenantId, gw, now);
     if (!a) return "no_account";
-    return applyProviderPayment(tx, await gw.getPayment(a.accessToken, orderId), a, now);
+    const p = await gw.getPayment(a.accessToken, orderId);
+    const applied = await applyProviderPayment(tx, p, a, now);
+    if (p.externalReference) outcome = { applied, chargeId: p.externalReference, amountCents: p.amountCents };
+    return applied;
   });
   if (eventId)
     await db
@@ -77,5 +81,6 @@ export async function handleMpWebhook(
       .set({ processedAt: sql`now()` })
       .where(eq(paymentEvents.id, eventId));
   if (result === "confirmed") await sendDepositNoticesNow(acc.tenantId, now);
+  else if (outcome) await notifyOwnerOutcome(acc.tenantId, outcome, now);
   return { status: 200, result };
 }
