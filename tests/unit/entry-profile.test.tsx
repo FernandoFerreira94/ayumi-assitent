@@ -87,6 +87,8 @@ describe("EntrySalon", () => {
     // Sem telefone não trava: o próximo aviso já é o do segmento
     expect(screen.getByRole("alert")).toHaveTextContent("Marque pelo menos um segmento");
     expect(onSaved).not.toHaveBeenCalled();
+    // A tela devolve o foco ao campo do aviso num requestAnimationFrame: sem esperar, ele roubava o foco no meio da digitação abaixo
+    await new Promise((r) => requestAnimationFrame(() => setTimeout(r, 0)));
 
     // Telefone digitado errado continua avisando
     await user.type(screen.getByRole("textbox", { name: /Telefone do estabelecimento/ }), "123");

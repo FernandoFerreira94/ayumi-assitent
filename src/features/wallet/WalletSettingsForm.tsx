@@ -51,7 +51,7 @@ export function WalletSettingsForm({ settings }: { settings: WalletSettings }) {
       <Card icon="coins" tint="green" title="Sinal">
         <Row
           label="Sinal sugerido"
-          hint="Opcional. Já vem preenchido ao agendar."
+          hint="Opcional. Já vem preenchido ao agendar, e dá para mudar."
           control={
             <select
               name="depositPct"
@@ -72,8 +72,12 @@ export function WalletSettingsForm({ settings }: { settings: WalletSettings }) {
 
       <Card icon="reschedule" tint="orange" title="Cancelamento e falta">
         <Row
-          label="Crédito se cancelar com"
-          hint={notice === 0 ? "Qualquer cancelamento vira crédito." : `${hoursLabel(notice)} ou mais de antecedência.`}
+          label="Prazo para cancelar sem perder nada"
+          hint={
+            notice === 0
+              ? "Cancelou: tudo vira crédito da cliente."
+              : `Cancelou com ${hoursLabel(notice)} ou mais: tudo vira crédito da cliente.`
+          }
           control={
             <select
               name="cancelNoticeHours"
@@ -95,33 +99,45 @@ export function WalletSettingsForm({ settings }: { settings: WalletSettings }) {
           name="lateCancelKeepsDeposit"
           checked={lateKeeps}
           onChange={setLateKeeps}
-          label="Em cima da hora, sinal fica"
-          hint={lateKeeps ? "Resto vira crédito." : "Tudo vira crédito."}
+          label={
+            notice === 0
+              ? "Cancelou em cima da hora: você fica com o sinal"
+              : `Cancelou com menos de ${notice}h: você fica com o sinal`
+          }
+          hint={
+            lateKeeps
+              ? "Se ela pagou mais que o sinal, a diferença vira crédito."
+              : "Tudo o que ela pagou vira crédito."
+          }
         />
         <Toggle
           name="noShowKeepsDeposit"
           checked={noShowKeeps}
           onChange={setNoShowKeeps}
-          label="Faltou, sinal fica"
-          hint={noShowKeeps ? "Resto vira crédito." : "Tudo vira crédito."}
+          label="Faltou: você fica com o sinal"
+          hint={
+            noShowKeeps
+              ? "Se ela pagou mais que o sinal, a diferença vira crédito."
+              : "Tudo o que ela pagou vira crédito."
+          }
         />
         <Toggle
           name="noShowUsesSession"
           checked={noShowSession}
           onChange={setNoShowSession}
-          label="Faltou, perde a sessão do pacote"
+          label="Faltou com pacote: perde a sessão"
           hint={noShowSession ? "A sessão conta como usada." : "A sessão volta para o pacote."}
         />
         <p className="flex items-center gap-2 rounded-2xl bg-soft px-3 py-2 text-sm font-semibold">
           <Icon name="reschedule" size={16} className="text-primary-text" />
-          Remarcar não muda nada.
+          Remarcar não muda nada: o que foi pago continua valendo.
         </p>
       </Card>
 
       <Card icon="ticket" tint="lavender" title="Pacotes">
         <Row
           label="Validade padrão"
-          hint="Para pacotes novos. Crédito não vence."
+          hint="Vale para pacotes vendidos daqui para frente. Crédito não vence."
           control={
             <select
               name="packageValidDays"

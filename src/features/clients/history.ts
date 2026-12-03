@@ -20,6 +20,10 @@ export type VisitEvent = {
   extraCents: number;
   extraLabel: string | null;
   paidCents: number;
+  /** Falta/cancelamento: sinal que ficou para o salão, o que virou crédito e se a sessão do pacote voltou (soma do extrato, anulações já descontadas) */
+  retainedCents: number;
+  creditInCents: number;
+  sessionBack: boolean;
   depositRequestedCents: number | null;
   packageName: string | null;
   promotionName: string | null;
@@ -52,6 +56,11 @@ export type HistoryEvent = VisitEvent | PackageEvent | MoneyEvent;
 const before = (at: AnyColumn, id: AnyColumn, c: Cursor | null) =>
   c ? sql`(${at}, ${id}) < (${c.at.toISOString()}::timestamptz, ${c.id}::uuid)` : undefined;
 
+/** Soma de um tipo de movimento do atendimento no extrato (anulação = mesmo tipo com valor negativo). */
+const ledgerSumSql = (kind: string, column: "amount_cents" | "sessions") =>
+  sql<number>`coalesce((select sum(l.${sql.raw(column)}) from client_ledger l
+    where l.appointment_id = ${appointments.id} and l.kind = ${kind}), 0)`.mapWith(Number);
+
 function visits(tx: Tx, clientId: string, filter: HistoryFilter, c: Cursor | null, limit: number) {
   const where = and(
     eq(appointments.clientId, clientId),
@@ -70,6 +79,9 @@ function visits(tx: Tx, clientId: string, filter: HistoryFilter, c: Cursor | nul
       extraCents: appointments.extraCents,
       extraLabel: appointments.extraLabel,
       paidCents: paidCentsSql,
+      retainedCents: ledgerSumSql("retained", "amount_cents"),
+      creditInCents: ledgerSumSql("credit_in", "amount_cents"),
+      sessionBackCount: ledgerSumSql("session_return", "sessions"),
       depositRequestedCents: appointments.depositRequestedCents,
       packageName: clientPackages.name,
       promotionName: promotions.name,
@@ -82,7 +94,14 @@ function visits(tx: Tx, clientId: string, filter: HistoryFilter, c: Cursor | nul
     .where(where)
     .orderBy(desc(appointments.startsAt), desc(appointments.id))
     .limit(limit)
-    .then((rows) => rows.map((r): VisitEvent => ({ type: "visit", ...r, status: r.status as Status })));
+    .then((rows) =>
+      rows.map(({ sessionBackCount, ...r }): VisitEvent => ({
+        type: "visit",
+        ...r,
+        sessionBack: sessionBackCount > 0,
+        status: r.status as Status,
+      })),
+    );
 }
 
 function packages(tx: Tx, clientId: string, c: Cursor | null, limit: number) {
@@ -185,12 +204,15 @@ export async function clientHistorySummary(
         done: sql<number>`count(*) filter (where ${appointments.status} = 'done')`.mapWith(Number),
         noShows: sql<number>`count(*) filter (where ${appointments.status} = 'no_show')`.mapWith(Number),
         cancelled: sql<number>`count(*) filter (where ${appointments.status} = 'cancelled')`.mapWith(Number),
-        spent: sql<number>`coalesce(sum(${appointments.priceCents}) filter (where ${appointments.status} = 'done'), 0)`.mapWith(
-          Number,
-        ),
+        spent:
+          sql<number>`coalesce(sum(${appointments.priceCents}) filter (where ${appointments.status} = 'done'), 0)`.mapWith(
+            Number,
+          ),
         first: sql<string | null>`min(${appointments.startsAt})`,
         last: sql<string | null>`max(${appointments.startsAt}) filter (where ${appointments.status} = 'done')`,
-        next: sql<string | null>`min(${appointments.startsAt}) filter (where ${appointments.status} not in ('cancelled', 'done', 'no_show') and ${appointments.startsAt} >= ${at}::timestamptz)`,
+        next: sql<
+          string | null
+        >`min(${appointments.startsAt}) filter (where ${appointments.status} not in ('cancelled', 'done', 'no_show') and ${appointments.startsAt} >= ${at}::timestamptz)`,
       })
       .from(appointments)
       .where(eq(appointments.clientId, clientId)),
