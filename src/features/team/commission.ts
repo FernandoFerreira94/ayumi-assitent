@@ -54,6 +54,8 @@ export async function commissionsInRange(
   tx: Tx,
   [from, to]: [Date, Date],
   professionalId?: string,
+  /** A profissional da própria dona: fica fora da lista (ela não paga comissão a si mesma); pedida pelo id, vem */
+  ownerProfessionalId?: string | null,
 ): Promise<CommissionRow[]> {
   const period: [string, string] = [todayStr(from), todayStr(to)];
   const rows = (await tx.execute(sql`
@@ -72,7 +74,7 @@ export async function commissionsInRange(
     left join appointments a on a.professional_id = p.id
       and a.status in ('done', 'no_show')
       and a.starts_at >= ${from.toISOString()}::timestamptz and a.starts_at < ${to.toISOString()}::timestamptz
-    where ${professionalId ? sql`p.id = ${professionalId}` : sql`true`}
+    where ${professionalId ? sql`p.id = ${professionalId}` : ownerProfessionalId ? sql`p.id <> ${ownerProfessionalId}` : sql`true`}
     group by p.id
     having p.active or count(a.id) > 0 or ${professionalId ? sql`true` : sql`false`}
     order by p.position, p.created_at`)) as unknown as Raw[];
@@ -108,6 +110,11 @@ export async function commissionsInRange(
 }
 
 /** Comissão do mês "YYYY-MM" com os limites de Brasília (`finance/period.monthRange`). */
-export function commissionsForMonth(tx: Tx, ym: string, professionalId?: string): Promise<CommissionRow[]> {
-  return commissionsInRange(tx, monthRange(ym).range, professionalId);
+export function commissionsForMonth(
+  tx: Tx,
+  ym: string,
+  professionalId?: string,
+  ownerProfessionalId?: string | null,
+): Promise<CommissionRow[]> {
+  return commissionsInRange(tx, monthRange(ym).range, professionalId, ownerProfessionalId);
 }

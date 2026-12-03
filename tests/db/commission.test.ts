@@ -147,6 +147,26 @@ d("comissão do período (Postgres real)", () => {
     }
   });
 
+  it("lista da folha: a profissional da própria dona fica de fora (pedida pelo id, ainda vem)", async () => {
+    const { loadCommissions } = await import("@/features/team/commission-server");
+    const u = `com-dona-${sfx}`;
+    await admin`insert into "user" (id, name, email) values (${u}, 'Dona', ${u + "@x.com"})`;
+    // Dona sem profissional ligada: a dela é a padrão do salão (Ana, posição 0)
+    await admin`insert into memberships (user_id, tenant_id, role) values (${u}, ${T}, 'owner')`;
+    try {
+      const list = await loadCommissions(T, "2026-11");
+      expect(list.map((r) => r.professionalId)).not.toContain(ana);
+      expect(list.map((r) => r.professionalId)).toEqual(expect.arrayContaining([bia, carla]));
+      expect((await loadCommissions(T, "2026-11", ana)).map((r) => r.professionalId)).toEqual([ana]);
+      // Sem dona ligada a nada (sem membership): ninguém some
+      await admin`delete from memberships where user_id = ${u}`;
+      expect((await loadCommissions(T, "2026-11")).map((r) => r.professionalId)).toContain(ana);
+    } finally {
+      await admin`delete from memberships where user_id = ${u}`;
+      await admin`delete from "user" where id = ${u}`;
+    }
+  });
+
   it("com professionalId, só ela", async () => {
     const only = await db.withTenant(T, (tx) => commission.commissionsInRange(tx, NOV, bia));
     expect(only.map((r) => r.professionalId)).toEqual([bia]);
