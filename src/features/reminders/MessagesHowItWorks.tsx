@@ -32,7 +32,7 @@ const TOPICS = [
   },
   {
     title: "Sempre enviadas",
-    text: "A dica para parar (responder SAIR), a resposta ao SAIR/VOLTAR e o código Pix copia e cola não podem ser desligados: são regras da lei e do banco.",
+    text: "A resposta ao SAIR/VOLTAR e o código Pix copia e cola não podem ser desligados: são regras da lei e do banco.",
   },
   {
     title: "Leitura das respostas",
