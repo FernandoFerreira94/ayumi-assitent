@@ -31,11 +31,21 @@ describe("planAiReply (silêncio por padrão)", () => {
     });
   });
 
-  it("cancelar e remarcar pela IA nunca são aplicados nem respondidos: só avisa a dona com o palpite", async () => {
-    expect(await planAiReply(ctx(), says({ intent: "cancel", confidence: 0.99 }))).toEqual(silentToOwner("cancel"));
-    expect(await planAiReply(ctx(), says({ intent: "reschedule", confidence: 0.99 }))).toEqual(
-      silentToOwner("reschedule"),
-    );
+  it("aplica reagendar e cancelar como pedido com certeza alta", async () => {
+    expect(await planAiReply(ctx(), says({ intent: "reschedule", confidence: 0.95 }))).toEqual({
+      action: "apply",
+      intent: "reschedule",
+      sendAck: true,
+    });
+    expect(await planAiReply(ctx(), says({ intent: "cancel", confidence: 0.9 }))).toEqual({
+      action: "apply",
+      intent: "cancel",
+      sendAck: true,
+    });
+  });
+
+  it("abaixo de 0,9 só avisa a dona com o palpite", async () => {
+    expect(await planAiReply(ctx(), says({ intent: "cancel", confidence: 0.89 }))).toEqual(silentToOwner("cancel"));
   });
 
   it.each<[string, AiVerdict | null]>([
@@ -104,6 +114,7 @@ describe("parseVerdict", () => {
     expect(parseVerdict('Claro: {"intent":"confirm","confidence":0.97}')).toEqual({
       intent: "confirm",
       confidence: 0.97,
+      preference: false,
     });
   });
   it.each(["", "oi", '{"intent":"x","confidence":1}', '{"intent":"confirm","confidence":2}', '{"intent":"confirm"}'])(

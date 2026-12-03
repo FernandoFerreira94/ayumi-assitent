@@ -30,8 +30,8 @@ export function PhoneField({ phone, setPhone, err }: { phone: string; setPhone: 
       ) : (
         <span id="phone-hint" className="text-xs font-semibold text-muted">
           {phone.trim()
-            ? "Ela recebe a confirmação e os lembretes por aqui."
-            : "Sem número, ela não recebe confirmação nem lembretes. Dá para pôr depois."}
+            ? "Ele recebe a confirmação e os lembretes por aqui."
+            : "Sem número, ele não recebe confirmação nem lembretes. Dá para pôr depois."}
         </span>
       )}
     </label>

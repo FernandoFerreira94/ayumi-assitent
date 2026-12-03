@@ -862,7 +862,7 @@ function EditorForm({
               <p className="text-sm font-semibold text-muted">
                 {replyOn
                   ? "Resposta automática para quem ainda não confirmou. Vale para o 1º e o 2º aviso."
-                  : "Desativada: o app entende a resposta e avisa você, mas ela não recebe nada."}
+                  : "Desativada: o app entende a resposta e avisa você, mas ele não recebe nada."}
               </p>
             </div>
             <Switch checked={replyOn} onChange={setReplyOn} label="Respostas ativas" />

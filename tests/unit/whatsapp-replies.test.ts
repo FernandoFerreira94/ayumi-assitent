@@ -160,9 +160,17 @@ describe("resposta automática ao lembrete", () => {
     for (const intent of ["cancel", "reschedule"] as const) {
       const t = replyText(intent, { startsAt: start }, eve);
       expect(t).toContain("o horário de amanhã às 14:00");
-      expect(t).toContain("Já te chamo por aqui");
       expect(t).not.toMatch(/profissional|cancelei|cancelado/i);
     }
+    expect(replyText("cancel", { startsAt: start }, eve)).toContain("Já te chamo por aqui");
+  });
+  it("remarcar pergunta o dia ou horário de preferência, e o texto salvo da dona vence o padrão", () => {
+    expect(replyText("reschedule", { startsAt: start }, eve)).toBe(
+      "Recebi seu pedido para remarcar o horário de amanhã às 14:00. Tem algum dia ou horário de preferência? Me diga aqui que eu verifico.",
+    );
+    expect(replyText("reschedule", { startsAt: start }, eve, { replies: { reschedule: "Pode ser {dia}?" } })).toBe(
+      "Pode ser amanhã?",
+    );
   });
   it("usa o texto da dona para cada resposta, e o padrão quando em branco", () => {
     const replies = { confirm: "Oba, {nome}! Te vejo {dia} às {hora}", cancel: "  " };

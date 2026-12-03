@@ -106,8 +106,8 @@ export function WalletSettingsForm({ settings }: { settings: WalletSettings }) {
           }
           hint={
             lateKeeps
-              ? "Se ela pagou mais que o sinal, a diferença vira crédito."
-              : "Tudo o que ela pagou vira crédito."
+              ? "Se ele pagou mais que o sinal, a diferença vira crédito."
+              : "Tudo o que ele pagou vira crédito."
           }
         />
         <Toggle
@@ -117,8 +117,8 @@ export function WalletSettingsForm({ settings }: { settings: WalletSettings }) {
           label="Faltou: você fica com o sinal"
           hint={
             noShowKeeps
-              ? "Se ela pagou mais que o sinal, a diferença vira crédito."
-              : "Tudo o que ela pagou vira crédito."
+              ? "Se ele pagou mais que o sinal, a diferença vira crédito."
+              : "Tudo o que ele pagou vira crédito."
           }
         />
         <Toggle

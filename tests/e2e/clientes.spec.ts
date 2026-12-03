@@ -121,7 +121,7 @@ test("cadastra cliente sem telefone (Instagram) e mostra Sem WhatsApp na ficha e
   const folha = page.getByRole("dialog", { name: "Novo cliente" });
   await folha.getByLabel("Nome").fill("Luana Reis");
   await folha.getByLabel("Instagram").fill("@Luana.Nails");
-  await expect(folha.getByText("Sem número, ela não recebe confirmação nem lembretes")).toBeVisible();
+  await expect(folha.getByText("Sem número, ele não recebe confirmação nem lembretes")).toBeVisible();
   if (shots) await page.screenshot({ path: `${shots}/celular-1-cadastro.png` });
   await folha.getByRole("button", { name: "Salvar" }).click();
   await expect(page.getByText("Cliente cadastrado")).toBeVisible();

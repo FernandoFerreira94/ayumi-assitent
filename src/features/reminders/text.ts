@@ -260,7 +260,7 @@ export type ReplyKind = "confirm" | "reschedule" | "cancel";
 export const DEFAULT_REPLY: Record<ReplyKind, string> = {
   confirm: "Prontinho! Seu horário de {dia} às {hora} está confirmado.",
   reschedule:
-    "Recebi seu pedido para remarcar o horário de {dia} às {hora}. Já te chamo por aqui com as opções de horário.",
+    "Recebi seu pedido para remarcar o horário de {dia} às {hora}. Tem algum dia ou horário de preferência? Me diga aqui que eu verifico.",
   cancel: "Recebi seu pedido para cancelar o horário de {dia} às {hora}. Já te chamo por aqui para finalizarmos.",
 };
 export type ReplyTemplates = Partial<Record<ReplyKind, string | null>>;

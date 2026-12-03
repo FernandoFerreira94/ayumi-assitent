@@ -547,7 +547,7 @@ export function BookingSteps(p: BookingStepsProps) {
           ) : askNotify && askTell ? (
             <NotifyAsk
               title={`Avisar ${client ? firstName(client.label) : "o cliente"} agora?`}
-              text="Esse horário veio da sua agenda, então ela já deve saber. O 1º aviso, que pede a confirmação, sai sozinho no horário de sempre."
+              text="Esse horário veio da sua agenda, então ele já deve saber. O 1º aviso, que pede a confirmação, sai sozinho no horário de sempre."
               noLabel="Não avisar"
               yesLabel="Avisar agora"
               preferNo
@@ -1795,7 +1795,7 @@ function DepositSheet({
           {draft.choice === "request" ? (
             <p className="pt-4 text-center text-sm font-semibold text-muted">
               {noPhone
-                ? "Ela não tem WhatsApp: combine o Pix por onde vocês conversam."
+                ? "Ele não tem WhatsApp: combine o Pix por onde vocês conversam."
                 : `Vai no WhatsApp ${pixKey ? "com a sua chave Pix" : "(cadastre a chave Pix em Ajustes › Pagamentos)"}.`}{" "}
               Fica <b className="text-wait">a receber</b> até você marcar &quot;Sinal recebido&quot;.
             </p>

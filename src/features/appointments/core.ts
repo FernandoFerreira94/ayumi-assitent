@@ -454,6 +454,10 @@ export const SCHEDULE_RESET = {
   aiHandoffAt: null,
   pendingReply: null,
   autoDoneAt: null,
+  reschedulePrefDate: null,
+  reschedulePrefTime: null,
+  reschedulePrefPeriod: null,
+  reschedulePrefAt: null,
 };
 
 /** Só conclui sozinho o que terminou nestes dias: o atraso antigo (antes da função existir) fica para a dona. */

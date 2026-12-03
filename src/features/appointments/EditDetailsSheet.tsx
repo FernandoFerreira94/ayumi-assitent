@@ -576,8 +576,8 @@ export function EditDetailsSheet({
                           ? `É o que ${creditOwner} já pagou por este horário. O novo cliente começa sem pagamento.`
                           : `Ela pagou ${formatBRL(data.paidCents)} e o atendimento ficou ${formatBRL(next.priceCents)}.`}{" "}
                         {refundNow
-                          ? "Fica no histórico dela como devolvido."
-                          : "Fica na ficha dela para usar no próximo agendamento ou devolver depois."}
+                          ? "Fica no histórico dele como devolvido."
+                          : "Fica na ficha dele para usar no próximo agendamento ou devolver depois."}
                       </span>
                     </p>
                     <div className="grid grid-cols-2 gap-1 rounded-2xl bg-surface/70 p-1" role="group" aria-label="O que fazer com a diferença">
@@ -633,8 +633,8 @@ export function EditDetailsSheet({
                     title={sendsReschedule ? `Avisar ${who} do novo horário?` : `Avisar ${who} do que mudou?`}
                     text={
                       sendsReschedule
-                        ? "Ela recebe a mensagem no WhatsApp e confirma o horário novo."
-                        : "Ela recebe no WhatsApp o resumo do agendamento atualizado."
+                        ? "Ele recebe a mensagem no WhatsApp e confirma o horário novo."
+                        : "Ele recebe no WhatsApp o resumo do agendamento atualizado."
                     }
                     yesLabel="Salvar e avisar"
                     noLabel="Salvar sem avisar"
