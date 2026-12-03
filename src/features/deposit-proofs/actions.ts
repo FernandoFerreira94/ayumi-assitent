@@ -7,6 +7,7 @@ import { getDb, withTenant } from "@/db/client";
 import { tenants } from "@/db/schema";
 import { messagingForInstance } from "@/features/messaging/evolution";
 import { fail, ok, type ActionResult } from "@/lib/errors";
+import { noticeScope } from "@/features/push/recipients";
 import { requireTenant } from "@/lib/tenant";
 import { acceptProof, dismissProof, listOpenProofs, requestDifference, type OpenProof } from "./core";
 
@@ -20,6 +21,12 @@ async function portOf(tenantId: string) {
   return t?.instance ? messagingForInstance(t.instance) : null;
 }
 
+/** Quem pede e o recorte dela: profissional só os comprovantes dos atendimentos dela; dona e gerente, todos. */
+async function actor() {
+  const me = await requireTenant();
+  return { tenantId: me.tenantId, scope: noticeScope(me) };
+}
+
 function refresh() {
   revalidatePath("/agenda");
   revalidatePath("/agendamentos");
@@ -27,22 +34,22 @@ function refresh() {
   revalidatePath("/financeiro");
 }
 
-/** Alerta ao abrir o app: comprovantes que esperam a decisão da profissional. */
+/** Alerta ao abrir o app: comprovantes que esperam a decisão (os da profissional; dona e gerente, todos). */
 export async function loadOpenProofs(): Promise<ActionResult<OpenProof[]>> {
-  const { tenantId } = await requireTenant();
+  const { tenantId, scope } = await actor();
   try {
-    return ok(await withTenant(tenantId, (tx) => listOpenProofs(tx)));
+    return ok(await withTenant(tenantId, (tx) => listOpenProofs(tx, new Date(), scope)));
   } catch {
     return fail("UNKNOWN");
   }
 }
 
 export async function acceptProofAction(id: string): Promise<ActionResult> {
-  const { tenantId } = await requireTenant();
+  const { tenantId, scope } = await actor();
   const p = idInput.safeParse(id);
   if (!p.success) return fail("VALIDATION");
   try {
-    const r = await acceptProof(tenantId, p.data, await portOf(tenantId));
+    const r = await acceptProof(tenantId, p.data, await portOf(tenantId), new Date(), scope);
     if (r.ok) refresh();
     return r;
   } catch {
@@ -51,11 +58,11 @@ export async function acceptProofAction(id: string): Promise<ActionResult> {
 }
 
 export async function requestDifferenceAction(id: string): Promise<ActionResult> {
-  const { tenantId } = await requireTenant();
+  const { tenantId, scope } = await actor();
   const p = idInput.safeParse(id);
   if (!p.success) return fail("VALIDATION");
   try {
-    const r = await requestDifference(tenantId, p.data, await portOf(tenantId));
+    const r = await requestDifference(tenantId, p.data, await portOf(tenantId), new Date(), scope);
     refresh();
     return r;
   } catch {
@@ -64,11 +71,11 @@ export async function requestDifferenceAction(id: string): Promise<ActionResult>
 }
 
 export async function dismissProofAction(id: string): Promise<ActionResult> {
-  const { tenantId } = await requireTenant();
+  const { tenantId, scope } = await actor();
   const p = idInput.safeParse(id);
   if (!p.success) return fail("VALIDATION");
   try {
-    return await dismissProof(tenantId, p.data);
+    return await dismissProof(tenantId, p.data, new Date(), scope);
   } catch {
     return fail("UNKNOWN");
   }

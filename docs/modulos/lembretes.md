@@ -59,6 +59,7 @@
 - Pago a menos (`short`): cliente recebe "Recebi seu comprovante 💜 Vou conferir…". Não deu para ler / não é comprovante / ID repetido / destinatário ou data não conferem (`unreadable`): "Desculpe, não consegui fazer a leitura do comprovante 🙏 Vou acionar a profissional…". Uma vez a cada 30 min por horário; cliente com SAIR não recebe.
 - Tabela `deposit_proofs` (migration `0087`, imagem em bytea com RLS; retenção 90 dias; sai ao excluir/anonimizar a cliente). Status: confirmed, short, unreadable, accepted, diff_requested, dismissed.
 - Alerta ao abrir o app (`ProofHost` no layout): um por vez; "Aceitar R$ X" (sinal pedido vira o que ela pagou, confirma e manda recibo), "Pedir a diferença" (prévia; registra o parcial e manda o que falta + Pix copia e cola; o próximo comprovante soma), "Marcar sinal recebido", "Não é comprovante", "Ver comprovante" (`/api/deposit-proofs/[id]`), "Decidir depois" (volta na próxima abertura, `sessionStorage`).
+- Equipe (03/12): profissional vê e resolve só os comprovantes dos atendimentos dela; dona e gerente, todos (`ProofScope` = `push/recipients.noticeScope`, mesma regra do push). Vale no servidor em `listOpenProofs`, aceitar, pedir a diferença, descartar e no `/api/deposit-proofs/[id]` (`lib/tenant.findMembership`): fora do recorte é `NOT_FOUND`/404. Profissional sem agenda ligada ao login não vê nenhum. Teste: `tests/db/deposit-proof-team.test.ts`.
 - Modo Mercado Pago (thread própria) vai usar `tenants.deposit_mode`: lá a imagem vai à profissional sem IA.
 
 ## Sinal nas mensagens (24/11, D2/D3 da auditoria)
