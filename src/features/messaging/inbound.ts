@@ -1,5 +1,5 @@
 import "server-only";
-import { and, asc, desc, eq, gt, gte, inArray, isNotNull, isNull, sql } from "drizzle-orm";
+import { and, asc, desc, eq, gt, gte, inArray, isNotNull, isNull, lt, or, sql } from "drizzle-orm";
 import { getDb, withTenant, type Tx } from "@/db/client";
 import { appointments, clients, messages, tenants } from "@/db/schema";
 import { sendToAll } from "@/features/push/core";
@@ -87,10 +87,40 @@ type Target = {
   since: Date;
   /** Profissional do atendimento: define quem recebe o push (ela e dona/admin) */
   professionalId: string;
+  /**
+   * Já pediu para remarcar ou cancelar (`reschedule_requested`) há até `ANSWER_WINDOW_HOURS`: a mensagem seguinte
+   * costuma ser o dia ou horário de preferência, e isso é com a dona (sem IA, sem resposta automática)
+   */
+  followUp: boolean;
 };
+
+/**
+ * Quando a pergunta de data saiu de fato: a resposta automática mais nova deste horário (à noite ela fica guardada e
+ * sai às 6h), ou o próprio pedido (`reply_at`), o que vier depois.
+ */
+// Colunas com o nome da tabela por extenso: no select o drizzle tira o prefixo, e "id" cairia na subconsulta
+const questionAt = sql<Date | null>`greatest("appointments"."reply_at", (select max(q.created_at) from ${messages} q
+  where q.appointment_id = "appointments"."id" and q.direction = 'out' and q.kind = 'auto_reply'))`.mapWith(
+  appointments.replyAt,
+);
+
+/** Pedido de remarcar/cancelar cuja pergunta saiu há até `ANSWER_WINDOW_HOURS`: a próxima mensagem é para a dona. */
+const isRescheduleFollowUp = (status: string, askedAt: Date | null, now: Date) =>
+  status === "reschedule_requested" &&
+  !!askedAt &&
+  now.getTime() - askedAt.getTime() <= ANSWER_WINDOW_HOURS * 3_600_000;
 
 /** Folga para o eco do próprio lembrete, que pode chegar pelo webhook antes de ser gravado e virar "phone". */
 const ECHO_GRACE_MS = 2 * 60_000;
+
+/**
+ * A mensagem "phone" é o eco de uma resposta automática nossa (mesmo texto, até `ECHO_GRACE_MS` de distância), não a
+ * dona escrevendo. Usar só em consultas sobre `messages` sem apelido.
+ */
+const notEchoOfAutoReply = (clientId: string) =>
+  sql`not exists (select 1 from ${messages} e where e.client_id = ${clientId} and e.direction = 'out'
+    and e.kind = 'auto_reply' and e.body = "messages"."body"
+    and abs(extract(epoch from (e.created_at - "messages"."created_at"))) * 1000 <= ${ECHO_GRACE_MS})`;
 
 /** A dona mandou mensagem (app ou celular) para a cliente depois de `since`. */
 async function ownerWroteSince(tx: Tx, clientId: string, since: Date): Promise<boolean> {
@@ -103,6 +133,7 @@ async function ownerWroteSince(tx: Tx, clientId: string, since: Date): Promise<b
         eq(messages.direction, "out"),
         inArray(messages.kind, ["phone", "manual"]),
         gt(messages.createdAt, new Date(since.getTime() + ECHO_GRACE_MS)),
+        notEchoOfAutoReply(clientId),
       ),
     )
     .limit(1);
@@ -147,30 +178,34 @@ async function quotedAppointment(
       reminderAt: appointments.reminderSentAt,
       replyAt: appointments.replyAt,
       professionalId: appointments.professionalId,
+      askedAt: questionAt,
     })
     .from(appointments)
     .where(eq(appointments.id, q.appointmentId));
   // Remarcado depois do lembrete (lembrete zerado ou mais novo que a citação), passado ou fechado: não vale mais
   if (!a || a.startsAt <= now || !a.reminderAt || a.reminderAt > q.at) return null;
   if (!["pending_confirmation", "confirmed", "reschedule_requested"].includes(a.status)) return null;
-  const correction = !!a.replyAt;
-  if (correction && a.replyAt! < new Date(now.getTime() - CORRECTION_HOURS * 3_600_000)) return null;
+  const correction = !!a.replyAt && a.replyAt >= new Date(now.getTime() - CORRECTION_HOURS * 3_600_000);
+  const followUp = !!a.replyAt && isRescheduleFollowUp(a.status, a.askedAt, now);
+  if (a.replyAt && !correction && !followUp) return null;
   return {
     id: a.id,
     handedOff: !!a.handoff,
     correction,
     status: a.status,
     startsAt: a.startsAt,
-    since: correction ? a.replyAt! : q.at,
+    since: a.replyAt ?? q.at,
     professionalId: a.professionalId,
+    followUp,
   };
 }
 
 /**
  * Uma mensagem chegou pelo webhook. Liga ao estúdio (pela instância) e à cliente (pelo telefone),
  * guarda na conversa e, se havia lembrete esperando resposta (ou resposta recente que ela pode corrigir),
- * entende a mensagem: primeiro pelas regras simples (1/2/3, "ok"...), depois, com a IA ligada, pelo modelo.
- * O que nenhum dos dois entende vai para a profissional, avisando a cliente uma vez por agendamento.
+ * entende a mensagem: o número sozinho ("2") vale pela regra (avisos antigos com menu); o resto, com a IA ligada,
+ * vai primeiro para o modelo, e as regras de palavras ("ok", "confirmo"...) ficam de reserva (IA desligada, falhou,
+ * fora do limite ou sem certeza para aplicar). O que ninguém entende vai para a profissional (aviso a ela, nada para a cliente).
  * Webhook repetido não faz nada duas vezes.
  */
 export async function handleInbound(msg: InboundText, deps: InboundDeps): Promise<InboundResult> {
@@ -293,6 +328,7 @@ export async function handleInbound(msg: InboundText, deps: InboundDeps): Promis
           // O 2º lembrete reabre a pergunta: vale o mais recente dos dois
           since: open.nudgeAt && open.nudgeAt > open.reminderAt! ? open.nudgeAt : open.reminderAt!,
           professionalId: open.professionalId,
+          followUp: false,
         };
       else {
         const [recent] = await tx
@@ -303,27 +339,39 @@ export async function handleInbound(msg: InboundText, deps: InboundDeps): Promis
             startsAt: appointments.startsAt,
             replyAt: appointments.replyAt,
             professionalId: appointments.professionalId,
+            askedAt: questionAt,
           })
           .from(appointments)
           .where(
             and(
               eq(appointments.clientId, cli.id),
-              gte(appointments.replyAt, hoursAgo(CORRECTION_HOURS)),
+              isNotNull(appointments.replyAt),
+              // Correção (2 h) ou, depois de pedir para remarcar, o dia de preferência (12 h desde a pergunta de data)
+              or(
+                gte(appointments.replyAt, hoursAgo(CORRECTION_HOURS)),
+                and(
+                  eq(appointments.status, "reschedule_requested"),
+                  sql`${questionAt} >= ${hoursAgo(ANSWER_WINDOW_HOURS).toISOString()}::timestamptz`,
+                ),
+              ),
               inArray(appointments.status, ["confirmed", "reschedule_requested"]),
               gt(appointments.startsAt, now),
             ),
           )
           .orderBy(desc(appointments.replyAt))
           .limit(1);
-        if (recent)
+        const correction = !!recent && recent.replyAt! >= hoursAgo(CORRECTION_HOURS);
+        const followUp = !!recent && isRescheduleFollowUp(recent.status, recent.askedAt, now);
+        if (recent && (correction || followUp))
           target = {
             id: recent.id,
             handedOff: !!recent.handoff,
-            correction: true,
+            correction,
             status: recent.status,
             startsAt: recent.startsAt,
             since: recent.replyAt!,
             professionalId: recent.professionalId,
+            followUp,
           };
       }
     }
@@ -331,23 +379,34 @@ export async function handleInbound(msg: InboundText, deps: InboundDeps): Promis
     // A dona escreveu depois do lembrete (ou da resposta): o que a cliente manda agora responde a ela,
     // não ao lembrete. "2" para "quantas unhas?" não pode virar pedido de cancelar
     if (target && (await ownerWroteSince(tx, cli.id, target.since))) target = null;
-    // Pergunta velha (mais de 12 h): a mensagem é conversa, não resposta
-    if (target && !target.correction && now.getTime() - target.since.getTime() > ANSWER_WINDOW_HOURS * 3_600_000)
+    // Pergunta velha (mais de 12 h): a mensagem é conversa, não resposta (a janela do pedido de remarcar já foi vista)
+    if (
+      target &&
+      !target.correction &&
+      !target.followUp &&
+      now.getTime() - target.since.getTime() > ANSWER_WINDOW_HOURS * 3_600_000
+    )
       target = null;
 
-    // Regras simples primeiro: de graça e previsíveis. Lista ou texto longo nunca é resposta
-    // O número vale pela ordem do aviso que ela recebeu: aviso de antes de 30/11 tinha 2 Cancelar e 3 Reagendar
-    const legacy = target && isOptionReply(msg.text) ? legacyOptions(await lastReminderBody(tx, target.id)) : false;
+    // Regras simples: de graça e previsíveis. Lista ou texto longo nunca é resposta. O número sozinho vale pela
+    // regra (aviso antigo com menu), pela ordem do aviso que ela recebeu: antes de 30/11 era 2 Cancelar e 3 Reagendar
+    const option = isOptionReply(msg.text);
+    const legacy = target && option ? legacyOptions(await lastReminderBody(tx, target.id)) : false;
     let ruleIntent = target && !msg.media && looksLikeAnswer(msg.text) ? parseIntent(msg.text, legacy) : null;
+    const byNumber = !!ruleIntent && option;
+    // Depois de pedir para remarcar, a mensagem seguinte (o dia que ela quer) é com a dona. Até 2 h o número
+    // ainda troca a resposta ("ops, é 1"), como na correção
+    const followUp = !!target?.followUp && !(target.correction && byNumber);
     // Depois de respondido, só o número troca a resposta ("ops, é 3"); o resto é conversa
-    if (target?.correction && !(ruleIntent && isOptionReply(msg.text))) {
+    if (target?.correction && !followUp && !byNumber) {
       ruleIntent = null;
       target = null;
     }
 
-    // Contexto para a IA (só quando as regras não entenderam e a IA está ligada)
-    let ai: { ownerWroteRecently: boolean; autoRepliesLast24h: number; answersSinceQuestion: number } | null = null;
-    if (target && !ruleIntent && t.aiEnabled) {
+    // A dona escreveu para a cliente nas últimas 12 h: a IA fica quieta e o pedido de remarcar não gera aviso
+    let ownerWroteRecently = false;
+    if (target && (followUp || (!byNumber && t.aiEnabled))) {
+      const since = target.since;
       const [{ owner }] = await tx
         .select({ owner: sql<number>`count(*)::int` })
         .from(messages)
@@ -357,8 +416,28 @@ export async function handleInbound(msg: InboundText, deps: InboundDeps): Promis
             eq(messages.direction, "out"),
             inArray(messages.kind, ["phone", "manual"]),
             gte(messages.createdAt, hoursAgo(OWNER_QUIET_HOURS)),
+            // Continuação do pedido: o eco da nossa resposta automática (gravado como "phone") não é a dona
+            ...(followUp
+              ? [
+                  or(lt(messages.createdAt, since), gt(messages.createdAt, new Date(since.getTime() + ECHO_GRACE_MS))),
+                  notEchoOfAutoReply(cli.id),
+                ]
+              : []),
           ),
         );
+      ownerWroteRecently = owner > 0;
+    }
+
+    // Ela já disse o dia: a pergunta de data guardada à noite não sai mais às 6h
+    if (target && followUp)
+      await tx
+        .update(appointments)
+        .set({ pendingReply: null })
+        .where(and(eq(appointments.id, target.id), eq(appointments.pendingReply, pendingMarker("reschedule"))));
+
+    // Contexto para a IA (ligada, e a mensagem não é o número de um aviso antigo nem a continuação de um pedido)
+    let ai: { ownerWroteRecently: boolean; autoRepliesLast24h: number; answersSinceQuestion: number } | null = null;
+    if (target && !followUp && !byNumber && t.aiEnabled) {
       const [{ auto }] = await tx
         .select({ auto: sql<number>`count(*)::int` })
         .from(messages)
@@ -377,9 +456,20 @@ export async function handleInbound(msg: InboundText, deps: InboundDeps): Promis
         .where(
           and(eq(messages.clientId, cli.id), eq(messages.direction, "in"), gte(messages.createdAt, target.since)),
         );
-      ai = { ownerWroteRecently: owner > 0, autoRepliesLast24h: auto, answersSinceQuestion: Math.max(answers, 1) };
+      ai = { ownerWroteRecently, autoRepliesLast24h: auto, answersSinceQuestion: Math.max(answers, 1) };
     }
-    return { kind: "reply", client: cli, messageId, target, ruleIntent, ai, ambiguous } as const;
+    return {
+      kind: "reply",
+      client: cli,
+      messageId,
+      target,
+      ruleIntent,
+      byNumber,
+      followUp,
+      ownerWroteRecently,
+      ai,
+      ambiguous,
+    } as const;
   });
 
   if (step.kind === "skip") return { handled: false, reason: step.reason };
@@ -391,13 +481,25 @@ export async function handleInbound(msg: InboundText, deps: InboundDeps): Promis
     return { handled: true, intent: null, appointmentId: null };
   }
 
-  const { client, messageId, target, ruleIntent, ai, ambiguous } = step;
+  const { client, messageId, target, ruleIntent, byNumber, followUp, ownerWroteRecently, ai, ambiguous } = step;
 
   // Decisão. Fora da transação: o modelo vai para a rede e não deve segurar o banco
+  // 1. número sozinho (aviso antigo com menu) → regra; 2. IA ligada, dentro da janela e dos limites → modelo;
+  // 3. IA desligada, falhou, fora do limite ou abaixo de 0,9 → regras de palavras; 4. ninguém entendeu → aviso à dona
+  const byRule = (intent: Intent): AiPlan => ({ action: "apply", intent, sendAck: true });
   let plan: AiPlan;
   // O que a IA achou (só para guardar a resposta não entendida; nunca vai para log com o texto)
-  let seen: AiVerdict | null = null;
-  if (ruleIntent) plan = { action: "apply", intent: ruleIntent, sendAck: true };
+  const read: { verdict: AiVerdict | null } = { verdict: null };
+  // Pediu para remarcar já dizendo o dia: nada para a cliente, a dona é avisada e combina
+  let preferenceToOwner = false;
+  if (target && followUp)
+    // Continuação de um pedido de remarcar: a dona lê e responde (uma vez por pergunta)
+    plan = {
+      action: "silent",
+      guess: null,
+      quiet: target.handedOff || ownerWroteRecently || !(msg.media || looksLikeAnswer(msg.text)),
+    };
+  else if (ruleIntent && byNumber) plan = byRule(ruleIntent);
   else if (ai && target && deps.classify) {
     const classify = deps.classify;
     plan = await planAiReply(
@@ -407,17 +509,22 @@ export async function handleInbound(msg: InboundText, deps: InboundDeps): Promis
         text: msg.text,
         alreadyHandedOff: target.handedOff,
       },
-      async () => (seen = await classify(msg.text, t.aiRules)),
+      async () => (read.verdict = await classify(msg.text, t.aiRules)),
     );
-  } else if (target && !ruleIntent && looksLikeAnswer(msg.text))
+    // Modelo não leu (dona na conversa, teto de leituras), falhou ou não teve certeza para aplicar: valem as regras
+    // de hoje (com resposta, como sempre; o teto de 24 h vale só para o que a IA decide). Com certeza ≥ 0,9 o modelo
+    // vence a regra
+    if (ruleIntent && plan.action !== "apply") plan = byRule(ruleIntent);
+    // Remarcar já dizendo o dia (o modelo viu a preferência, mesmo sem certeza para aplicar): sem a pergunta de data
+    if (plan.action === "apply" && plan.intent === "reschedule" && read.verdict?.preference) {
+      plan = { ...plan, sendAck: false };
+      preferenceToOwner = true;
+    }
+  } else if (ruleIntent) plan = byRule(ruleIntent);
+  else if (target && looksLikeAnswer(msg.text))
     // IA desligada (ou sem modelo): parece resposta mas não deu para entender; a dona fica sabendo uma vez
     plan = { action: "silent", guess: null, quiet: target.handedOff };
   else plan = { action: "silent", guess: null, quiet: true };
-
-  // Cancelar ou remarcar só pelo número (2 ou 3). Texto livre ("não vou poder") não muda nada e não gera resposta:
-  // só avisa a dona ("parece querer cancelar"), que conversa com a cliente
-  if (target && plan.action === "apply" && plan.intent !== "confirm" && !(ruleIntent && isOptionReply(msg.text)))
-    plan = { action: "silent", guess: plan.intent, quiet: false };
 
   let intent: Intent | null = null;
   let appointmentId: string | null = null;
@@ -452,7 +559,14 @@ export async function handleInbound(msg: InboundText, deps: InboundDeps): Promis
       // Só se o agendamento continua como estava quando a mensagem foi lida (a dona pode ter mudado no meio)
       await tx
         .update(appointments)
-        .set({ status: STATUS_FOR[applied], replyAt: now })
+        .set({
+          status: STATUS_FOR[applied],
+          replyAt: now,
+          // Já disse o dia que quer: a dona combina (marca o aviso, como na passagem para ela)
+          ...(preferenceToOwner
+            ? { aiHandoffAt: sql`coalesce(${appointments.aiHandoffAt}, ${now.toISOString()}::timestamptz)` }
+            : {}),
+        })
         .where(
           and(
             eq(appointments.id, apptId),
@@ -474,8 +588,8 @@ export async function handleInbound(msg: InboundText, deps: InboundDeps): Promis
 
   // Possível resposta que o sistema não entendeu: guarda para o dono analisar e rotular (/admin/respostas).
   // Só dentro da janela, curta, sem mídia e sem a dona na conversa; nada foi aplicado
-  const ownerTalking = ai?.ownerWroteRecently ?? false;
-  if ((target || ambiguous) && !intent && !msg.media && looksLikeAnswer(msg.text) && !ownerTalking) {
+  // A continuação de um pedido de remarcar (o dia que ela quer) foi entendida: não é resposta perdida
+  if ((target || ambiguous) && !intent && !followUp && !msg.media && looksLikeAnswer(msg.text) && !ownerWroteRecently) {
     const decision = ambiguous
       ? "ambiguous"
       : plan.action === "silent" && plan.guess && plan.guess !== "confirm"
@@ -490,8 +604,8 @@ export async function handleInbound(msg: InboundText, deps: InboundDeps): Promis
         appointmentId: target?.id ?? null,
         question: ambiguous ? "ambiguous" : "reminder",
         body: msg.text,
-        aiIntent: seen?.intent ?? null,
-        aiConfidence: seen?.confidence ?? null,
+        aiIntent: read.verdict?.intent ?? null,
+        aiConfidence: read.verdict?.confidence ?? null,
         decision,
       }),
     ).catch(() => {});

@@ -74,9 +74,11 @@ describe("uso do pacote (agendar, cartão e mensagens)", () => {
     expect(bookingText({ ...a, session: { n: 3, total: 6 } }, now)).toContain(line);
     expect(bookingText(a, now)).not.toContain("pacote");
     const rem = reminderText({ ...a, session: { n: 3, total: 6 } }, now);
-    // a linha vem antes das opções 1/2/3
+    // a linha do pacote vem antes da pergunta, e o aviso termina nela (sem menu numerado)
     expect(rem.indexOf(line)).toBeGreaterThan(0);
-    expect(rem.indexOf(line)).toBeLessThan(rem.indexOf("1 - Confirmado"));
+    expect(rem.indexOf(line)).toBeLessThan(rem.indexOf("Pode me confirmar?"));
+    expect(rem.endsWith("Pode me confirmar?")).toBe(true);
+    expect(rem).not.toContain("1 - Confirmado");
     expect(secondReminderText({ ...a, session: { n: 3, total: 6 } }, now, {}, true)).toContain(line);
   });
 });

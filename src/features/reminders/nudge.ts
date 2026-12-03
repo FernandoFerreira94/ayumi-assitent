@@ -27,7 +27,7 @@ type Due = {
   priceCents: number;
   /** Sessão de pacote deste horário ("3 de 6"); null = não usa pacote */
   session: SessionUse | null;
-  /** Já confirmou: o 2º aviso vai só como lembrete, sem as opções 1/2/3 */
+  /** Já confirmou: o 2º aviso vai só como lembrete, sem a pergunta de confirmação */
   confirmed: boolean;
   /** Sinal pedido que ainda falta (centavos); 0 = nada pendente */
   depositLeft: number;
