@@ -121,6 +121,10 @@ export const tenants = pgTable("tenants", {
   packageValidDays: smallint("package_valid_days").notNull().default(90),
   /** Chave Pix para a mensagem pedir o sinal; null = não pede */
   pixKey: text("pix_key"),
+  /** Como o sinal é cobrado (0084): "pix_key" = chave Pix + comprovante (hoje); "mercadopago" = página de pagamento */
+  depositMode: text("deposit_mode").$type<"pix_key" | "mercadopago">().notNull().default("pix_key"),
+  /** Página de pagamento aceita cartão (taxa maior que Pix) */
+  acceptCard: boolean("accept_card").notNull().default(true),
   createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
 });
 
@@ -551,6 +555,8 @@ export const clientLedger = pgTable(
     method: text("method").$type<"pix" | "dinheiro" | "cartao">(),
     reason: text("reason"),
     reversesId: uuid("reverses_id"),
+    /** Id do pagamento no provedor (0085): "mp:<id>" ou "mp:<id>:refund"; único = webhook repetido não duplica */
+    externalId: text("external_id"),
     clientPackageId: uuid("client_package_id"),
     createdBy: text("created_by"),
     occurredAt: timestamp("occurred_at", { withTimezone: true }).notNull().defaultNow(),
@@ -621,4 +627,51 @@ export const clientPackages = pgTable("client_packages", {
   expiresOn: date("expires_on", { mode: "string" }),
   createdBy: text("created_by"),
   createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
+});
+
+/** Conta Mercado Pago do estabelecimento (0084). Tokens cifrados; professional_id reservado ao plano Empresa. */
+export const paymentAccounts = pgTable("payment_accounts", {
+  tenantId: uuid("tenant_id")
+    .primaryKey()
+    .references(() => tenants.id, { onDelete: "cascade" }),
+  professionalId: uuid("professional_id"),
+  provider: text("provider").$type<"mercadopago">().notNull().default("mercadopago"),
+  mpUserId: text("mp_user_id").notNull().unique(),
+  accessToken: text("access_token").notNull(),
+  refreshToken: text("refresh_token"),
+  publicKey: text("public_key"),
+  liveMode: boolean("live_mode").notNull(),
+  expiresAt: timestamp("expires_at", { withTimezone: true }).notNull(),
+  status: text("status").$type<"active" | "revoked">().notNull().default("active"),
+  connectedAt: timestamp("connected_at", { withTimezone: true }).notNull().defaultNow(),
+  updatedAt: timestamp("updated_at", { withTimezone: true }).notNull().defaultNow(),
+});
+
+export type ChargeStatus = "open" | "paid" | "expired" | "mismatch" | "refunded" | "cancelled";
+
+/** Cobrança de sinal pelo Mercado Pago (0085). O link da cliente guarda só o hash do token. */
+export const paymentsOnline = pgTable("payments_online", {
+  id: uuid("id").primaryKey().defaultRandom(),
+  tenantId: uuid("tenant_id")
+    .notNull()
+    .references(() => tenants.id, { onDelete: "cascade" }),
+  appointmentId: uuid("appointment_id").notNull(),
+  clientId: uuid("client_id").notNull(),
+  amountCents: integer("amount_cents").notNull(),
+  status: text("status").$type<ChargeStatus>().notNull().default("open"),
+  method: text("method").$type<"pix" | "cartao">(),
+  linkTokenHash: text("link_token_hash").notNull().unique(),
+  mpPaymentId: text("mp_payment_id").unique(),
+  pixQr: text("pix_qr"),
+  pixQrBase64: text("pix_qr_base64"),
+  expiresAt: timestamp("expires_at", { withTimezone: true }).notNull(),
+  paidAt: timestamp("paid_at", { withTimezone: true }),
+  createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
+});
+
+/** Avisos do Mercado Pago já tratados (0085); só o dono do banco usa. */
+export const paymentEvents = pgTable("payment_events", {
+  id: text("id").primaryKey(),
+  receivedAt: timestamp("received_at", { withTimezone: true }).notNull().defaultNow(),
+  processedAt: timestamp("processed_at", { withTimezone: true }),
 });
