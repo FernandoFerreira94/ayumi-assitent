@@ -667,6 +667,8 @@ export const paymentsOnline = pgTable("payments_online", {
   pixQrBase64: text("pix_qr_base64"),
   expiresAt: timestamp("expires_at", { withTimezone: true }).notNull(),
   paidAt: timestamp("paid_at", { withTimezone: true }),
+  /** Venceu sem pagamento e gerou o aviso único "ainda não recebi o sinal" (0086) */
+  warnedAt: timestamp("warned_at", { withTimezone: true }),
   createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
 });
 
