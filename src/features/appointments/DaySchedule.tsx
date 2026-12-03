@@ -1,6 +1,6 @@
 import { withTenant } from "@/db/client";
 import { AgendaDay, type ExternalSource } from "@/features/appointments/AgendaDay";
-import { breakSpan, daySpan, gridWindow, weekOf } from "@/features/appointments/agenda-grid";
+import { breakSpan, daySpan, gridWindow, teamWeek, weekOf } from "@/features/appointments/agenda-grid";
 import { AgendaRefresh } from "@/features/appointments/AgendaRefresh";
 import { dayVersion } from "@/features/appointments/version";
 import { forecastCents, listDay } from "@/features/appointments/core";
@@ -20,6 +20,8 @@ import { searchClients } from "@/features/clients/core";
 import { listBookable } from "@/features/services/core";
 import { addDays, dayRange, formatBRL, todayStr } from "@/lib/dates";
 import { phoneLabel } from "@/lib/phone";
+import type { AgendaScope } from "@/features/team/agenda-scope";
+import { withWeeks } from "@/features/team/agenda-scope-server";
 
 /** Semanas carregadas antes e depois da semana do dia escolhido. */
 const WEEK_RADIUS = 5;
@@ -35,6 +37,7 @@ export async function DaySchedule({
   base = "/calendario",
   calendar = false,
   actions = true,
+  scope,
 }: {
   tenantId: string;
   date: string;
@@ -44,7 +47,10 @@ export async function DaySchedule({
   calendar?: boolean;
   /** Fileira Bloquear/Agendar acima da linha do dia (o Painel não mostra: agenda pelo + da barra). */
   actions?: boolean;
+  /** Profissional filtrada e opções do agendar (sem ele, a agenda do salão todo, como sempre). */
+  scope?: AgendaScope;
 }) {
+  const prof = scope?.filterId;
   const today = todayStr();
   // Janela de semanas para a rolagem lateral da faixa; ao rolar além dela a faixa recentraliza
   const weeks = Array.from({ length: 2 * WEEK_RADIUS + 1 }, (_, i) => weekOf(addDays(date, (i - WEEK_RADIUS) * 7)));
@@ -52,10 +58,14 @@ export async function DaySchedule({
   const weekRange: [Date, Date] = [dayRange(weeks[0][0])[0], dayRange(weeks[weeks.length - 1][6])[1]];
 
   await syncExternalCalendars(tenantId);
+  // Opções com o expediente de cada uma: "Todas" junta os expedientes e o agendar avisa pelo de quem atende
+  const team = scope ? await withWeeks(tenantId, scope) : undefined;
+  const all = !prof && team?.choices.length ? team.choices.map((c) => c.week!) : null;
   const { weekRows, dayBlocks, clients, services, openHours, wallet } = await withTenant(tenantId, async (tx) => ({
-    openHours: await getHours(tx),
-    dayBlocks: await listBlocks(tx, dayRange(date)),
-    weekRows: await listDay(tx, weekRange),
+    // Expediente: o da filtrada; em "Todas", o do salão (do primeiro começo ao último fim, pausa só a comum)
+    openHours: all ? teamWeek(all) : await getHours(tx, prof ?? scope?.defaultId),
+    dayBlocks: await listBlocks(tx, dayRange(date), prof),
+    weekRows: await listDay(tx, weekRange, prof),
     clients: await searchClients(tx, ""),
     services: await listBookable(tx),
     wallet: await getWalletSettings(tx),
@@ -64,6 +74,8 @@ export async function DaySchedule({
   const rows = weekRows.filter((r) => todayStr(r.startsAt) === date);
   const version = dayVersion(rows, dayBlocks);
   const hours = daySpan(openHours[weekdayOf(date)]);
+  // "Todas": fora do expediente só quando fica fora do de todas
+  const shifts = all ? all.map((w) => daySpan(w[weekdayOf(date)])) : undefined;
   const span = (s: Date, e: Date) => ({ start: minuteOf(s), end: minuteOf(e) });
   const appointments = rows.map((r) => ({
     kind: "appointment" as const,
@@ -92,6 +104,7 @@ export async function DaySchedule({
     payment: paymentView(r),
     session: parseSessionUse(r.session),
     autoDone: r.status === "done" && r.autoDoneAt !== null,
+    professionalId: r.professionalId,
   }));
   const blocks = dayBlocks.map((b) => {
     const external: ExternalSource | undefined = b.source === "google" || b.source === "icloud" ? b.source : undefined;
@@ -100,6 +113,7 @@ export async function DaySchedule({
       ...span(b.startsAt, b.endsAt),
       id: b.id,
       reason: b.reason,
+      professionalId: b.professionalId,
       external,
       // Título com o nome de uma cliente cadastrada: sugere "Transformar em agendamento"
       guess: external && b.reason ? guessAppointment(b.reason, clients, services) : null,
@@ -138,6 +152,7 @@ export async function DaySchedule({
           date={date}
           win={gridWindow([...appointments, ...blocks])}
           hours={hours}
+          shifts={shifts}
           pause={breakSpan(openHours[weekdayOf(date)])}
           appointments={appointments}
           blocks={blocks}
@@ -145,6 +160,8 @@ export async function DaySchedule({
           {...bookingOptions(clients, services)}
           week={openHours}
           depositPct={wallet.depositPct}
+          professionals={team?.choices}
+          professionalId={scope?.defaultId}
           blockButton={actions ? <NewBlockSheet date={date} /> : undefined}
         />
       </div>

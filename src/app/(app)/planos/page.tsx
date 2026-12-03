@@ -16,7 +16,7 @@ import { SellFromPlans, SoldPackages, type SoldItem } from "@/features/wallet/So
 import { promotionView, templateView } from "@/features/wallet/views";
 import { WalletRulesSheet } from "@/features/wallet/WalletRulesSheet";
 import { formatShortDate, formatTime, todayStr } from "@/lib/dates";
-import { requireTenant } from "@/lib/tenant";
+import { requireTenantFor } from "@/lib/tenant";
 
 export const metadata: Metadata = { title: "Planos" };
 
@@ -28,7 +28,7 @@ const TAB: Record<string, PlansTab> = { pacotes: "pacotes", promocoes: "promocoe
  */
 export default async function PlanosPage({ searchParams }: PageProps<"/planos">) {
   const { aba } = await searchParams;
-  const { tenantId } = await requireTenant();
+  const { tenantId } = await requireTenantFor("/planos");
   const today = todayStr();
   const data = await withTenant(tenantId, async (tx) => ({
     settings: await getWalletSettings(tx),

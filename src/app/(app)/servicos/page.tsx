@@ -8,13 +8,15 @@ import { monthRange } from "@/features/finance/period";
 import { todayStr } from "@/lib/dates";
 import { connection } from "next/server";
 import { ServicesCatalog } from "@/features/services/ServicesCatalog";
-import { requireTenant } from "@/lib/tenant";
+import { canEditServices } from "@/features/team/access";
+import { requireTenantFor } from "@/lib/tenant";
 
 export const metadata: Metadata = { title: "Serviços" };
 
 export default async function ServicosPage({ searchParams }: PageProps<"/servicos">) {
   await connection(); // "este mês" depende de hoje
-  const { tenantId } = await requireTenant();
+  const me = await requireTenantFor("/servicos");
+  const { tenantId } = me;
   const { novo } = await searchParams;
   const { range } = monthRange(todayStr().slice(0, 7));
   const services = await withTenant(tenantId, async (tx) => {
@@ -45,7 +47,7 @@ export default async function ServicosPage({ searchParams }: PageProps<"/servico
       title="Serviços"
       subtitle={services.length ? `${services.length} ${services.length === 1 ? "serviço" : "serviços"}` : undefined}
     >
-      <ServicesCatalog services={services} startWithNew={novo === "1"} />
+      <ServicesCatalog services={services} startWithNew={novo === "1"} readOnly={!canEditServices(me.role)} />
     </PageShell>
   );
 }

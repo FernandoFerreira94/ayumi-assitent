@@ -5,9 +5,11 @@ import { revalidatePath } from "next/cache";
 import { headers } from "next/headers";
 import { z } from "zod";
 import { withTenant } from "@/db/client";
-import { icloudCalendars, tenants } from "@/db/schema";
+import { icloudCalendars, professionals } from "@/db/schema";
 import { fail, ok, type ActionResult } from "@/lib/errors";
 import { requireTenant } from "@/lib/tenant";
+import { canAs } from "@/features/team/permissions";
+import { calendarProfessionalId } from "@/features/team/professional-server";
 import { normalizeIcloudUrl } from "./icloud";
 import { clearIcloudEvents, clearOrphanIcloudEvents } from "./icloud-import";
 import { IcloudFetchError, readIcloud, resetIcloudThrottle, storeIcloudRead } from "./icloud-server";
@@ -21,16 +23,22 @@ async function baseUrl() {
   return `${h.get("x-forwarded-proto") ?? "https"}://${host}`;
 }
 
-/** Gera o link (ou troca por um novo: o antigo para na hora). O link só é mostrado agora. */
+/**
+ * Gera o link (ou troca por um novo: o antigo para na hora). O link só é mostrado agora.
+ * O link é da profissional do login (owner/admin sem profissional ligada: a padrão do salão).
+ */
 export async function createCalendarLink(): Promise<ActionResult<{ url: string }>> {
-  const { tenantId } = await requireTenant();
+  const me = await requireTenant();
+  const { tenantId } = me;
   try {
+    const professionalId = await calendarProfessionalId(me);
+    if (!canAs(me, "calendar.own", professionalId)) return fail("FORBIDDEN");
     const token = newToken();
     await withTenant(tenantId, (tx) =>
       tx
-        .update(tenants)
+        .update(professionals)
         .set({ calendarTokenHash: hashToken(token), calendarFetchedAt: null })
-        .where(eq(tenants.id, tenantId)),
+        .where(eq(professionals.id, professionalId)),
     );
     return ok({ url: `${await baseUrl()}/api/calendar/${token}.ics` });
   } catch {
@@ -39,10 +47,16 @@ export async function createCalendarLink(): Promise<ActionResult<{ url: string }
 }
 
 export async function disableCalendarLink(): Promise<ActionResult> {
-  const { tenantId } = await requireTenant();
+  const me = await requireTenant();
+  const { tenantId } = me;
   try {
+    const professionalId = await calendarProfessionalId(me);
+    if (!canAs(me, "calendar.own", professionalId)) return fail("FORBIDDEN");
     await withTenant(tenantId, (tx) =>
-      tx.update(tenants).set({ calendarTokenHash: null, calendarFetchedAt: null }).where(eq(tenants.id, tenantId)),
+      tx
+        .update(professionals)
+        .set({ calendarTokenHash: null, calendarFetchedAt: null })
+        .where(eq(professionals.id, professionalId)),
     );
     return ok();
   } catch {
@@ -52,13 +66,15 @@ export async function disableCalendarLink(): Promise<ActionResult> {
 
 /** O iPhone já leu o link? O sheet pergunta enquanto espera a assinatura. */
 export async function calendarLinkStatus(): Promise<ActionResult<{ subscribed: boolean }>> {
-  const { tenantId } = await requireTenant();
+  const me = await requireTenant();
+  const { tenantId } = me;
   try {
+    const professionalId = await calendarProfessionalId(me);
     const [row] = await withTenant(tenantId, (tx) =>
       tx
-        .select({ on: tenants.calendarTokenHash, at: tenants.calendarFetchedAt })
-        .from(tenants)
-        .where(eq(tenants.id, tenantId)),
+        .select({ on: professionals.calendarTokenHash, at: professionals.calendarFetchedAt })
+        .from(professionals)
+        .where(eq(professionals.id, professionalId)),
     );
     return ok({ subscribed: !!row?.on && !!row.at });
   } catch {
@@ -69,10 +85,13 @@ export async function calendarLinkStatus(): Promise<ActionResult<{ subscribed: b
 export async function setCalendarHideNames(hide: boolean): Promise<ActionResult> {
   const parsed = z.boolean().safeParse(hide);
   if (!parsed.success) return fail("VALIDATION");
-  const { tenantId } = await requireTenant();
+  const me = await requireTenant();
+  const { tenantId } = me;
   try {
+    const professionalId = await calendarProfessionalId(me);
+    if (!canAs(me, "calendar.own", professionalId)) return fail("FORBIDDEN");
     await withTenant(tenantId, (tx) =>
-      tx.update(tenants).set({ calendarHideNames: parsed.data }).where(eq(tenants.id, tenantId)),
+      tx.update(professionals).set({ calendarHideNames: parsed.data }).where(eq(professionals.id, professionalId)),
     );
     return ok();
   } catch {
@@ -98,7 +117,10 @@ export async function saveIcloudCalendar(raw: string): Promise<ActionResult<Iclo
   const p = z.string().max(1000).safeParse(raw);
   const url = p.success ? normalizeIcloudUrl(p.data) : null;
   if (!url) return fail("ICLOUD_LINK_INVALID", "url");
-  const { tenantId } = await requireTenant();
+  const me = await requireTenant();
+  // iCloud é do salão (tabela icloud_calendars, por estúdio): fica com quem mexe nos ajustes do salão
+  if (!canAs(me, "salon.settings")) return fail("FORBIDDEN");
+  const { tenantId } = me;
   try {
     const read = await readIcloud(url);
     const view = await withTenant(tenantId, async (tx) => {
@@ -124,7 +146,10 @@ export async function saveIcloudCalendar(raw: string): Promise<ActionResult<Iclo
 export async function removeIcloudCalendar(id?: string): Promise<ActionResult> {
   const p = z.string().uuid().optional().safeParse(id);
   if (!p.success) return fail("VALIDATION");
-  const { tenantId } = await requireTenant();
+  const me = await requireTenant();
+  // iCloud é do salão (tabela icloud_calendars, por estúdio): fica com quem mexe nos ajustes do salão
+  if (!canAs(me, "salon.settings")) return fail("FORBIDDEN");
+  const { tenantId } = me;
   try {
     await withTenant(tenantId, async (tx) => {
       if (p.data) {

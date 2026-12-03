@@ -27,7 +27,7 @@ export const DEFAULT_SECOND = "Oi! Passando para lembrar do seu horário de {ser
 export const ASK_TAIL = "Pode me confirmar?";
 
 export const TEMPLATE_MAX = 600;
-export const REMINDER_VARS = ["nome", "servico", "dia", "hora", "valor", "salao", "endereco", "mapa"] as const;
+export const REMINDER_VARS = ["nome", "servico", "dia", "hora", "valor", "salao", "endereco", "mapa", "profissional"] as const;
 type Var = (typeof REMINDER_VARS)[number];
 
 /** Uma vez, na 1ª mensagem automática que a cliente recebe: como parar (menos denúncia de spam e LGPD). */
@@ -80,6 +80,8 @@ export type MessageData = {
   paid?: { cents: number; full: boolean } | null;
   /** Sessão de pacote deste horário ("3 de 6"): vira uma linha sutil (Ajustes > Mensagens liga/desliga) */
   session?: { n: number; total: number } | null;
+  /** Nome da profissional do atendimento para {profissional}; vazio/ausente no salão com uma só (ver professionalLabel) */
+  professional?: string | null;
 };
 export type SalonMessageOpts = {
   template?: string | null;
@@ -90,6 +92,22 @@ export type SalonMessageOpts = {
   /** Link curto do mapa do estúdio (features/salon/map-link); vazio = link do Google Maps com o endereço */
   mapUrl?: string | null;
 };
+
+/**
+ * O nome da profissional só entra nas mensagens quando o salão tem 2 ou mais (D13): com uma só (Individual),
+ * dizer "com a Ana" para a cliente da Ana é ruído, e a chave vira texto vazio.
+ */
+export function professionalLabel(name: string | null | undefined, teamSize: number): string {
+  return teamSize >= 2 ? (name?.trim() ?? "") : "";
+}
+
+/** Tira a chave {profissional} do modelo sem deixar vírgula, dois-pontos ou espaço duplo no lugar dela. */
+function withoutProfessional(template: string): string {
+  return template
+    .replace(/^[^\n{}]{0,30}:[ \t]*\{profissional\}[ \t]*(\r?\n|$)/gm, "") // linha "Profissional: {profissional}"
+    .replace(/^[ \t]*\{profissional\}[ \t]*[,;:–—-]?[ \t]*/gm, "")
+    .replace(/[ \t]*[,;:–—-]?[ \t]*\{profissional\}/g, "");
+}
 
 /** Sem endereço cadastrado, a linha que só tinha {endereco}/{mapa} (e emoji/pontuação) sai inteira. */
 function dropEmptyAddressLines(template: string, address: string): string {
@@ -115,7 +133,9 @@ function dropAgendaKey(template: string): string {
 
 function fill(rawTemplate: string, a: MessageData, salon: SalonMessageOpts, day: string): string {
   const address = salon.address?.trim() || "";
-  const template = dropEmptyAddressLines(dropAgendaKey(rawTemplate), address);
+  const professional = a.professional?.trim() ?? "";
+  const cleaned = dropEmptyAddressLines(dropAgendaKey(rawTemplate), address);
+  const template = professional ? cleaned : withoutProfessional(cleaned);
   const values: Record<Var, string> = {
     nome: clientCall(a.client, salon.fullName),
     servico: a.service,
@@ -125,6 +145,7 @@ function fill(rawTemplate: string, a: MessageData, salon: SalonMessageOpts, day:
     salao: salon.name?.trim() || "",
     endereco: address,
     mapa: address ? salon.mapUrl || mapsUrl(address) : "",
+    profissional: professional,
   };
   return template
     .replace(/\{(\w+)\}/g, (whole, key: string) => (key in values ? values[key as Var] : whole))

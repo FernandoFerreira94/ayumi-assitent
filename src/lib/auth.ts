@@ -5,6 +5,7 @@ import { nextCookies } from "better-auth/next-js";
 import { oneTimeToken } from "better-auth/plugins/one-time-token";
 import { twoFactor } from "better-auth/plugins/two-factor";
 import { Pool } from "pg";
+import { cookies } from "next/headers";
 import { isPlatformAdmin } from "@/features/admin/access";
 import {
   existingAccountEmail,
@@ -14,6 +15,7 @@ import {
   verifyEmailEmail,
 } from "@/features/auth/emails";
 import { CALENDAR_SCOPE, CONTACTS_SCOPE } from "@/features/google/scope";
+import { INVITE_COOKIE, isInviteToken } from "@/features/team/invite";
 import { isEmailAllowed } from "./allowed-emails";
 import { sendEmail } from "./email";
 import { isStrongPassword } from "./password";
@@ -56,6 +58,23 @@ async function resendVerification(email: string) {
   } catch {
     // extra: a tela já responde igual
   }
+}
+
+/** Token do convite que a página /convite/<token> deixou no cookie; null se não há ou não tem o formato. */
+async function inviteTokenFromCookie(): Promise<string | null> {
+  try {
+    const v = (await cookies()).get(INVITE_COOKIE)?.value;
+    return v && isInviteToken(v) ? v : null;
+  } catch {
+    // Fora de um pedido (ex.: script): sem cookie
+    return null;
+  }
+}
+
+/** Convite que ainda vale: libera o cadastro mesmo fora da lista de e-mails do piloto (não entra no salão sozinho). */
+async function hasValidInvite(): Promise<boolean> {
+  const { inviteIsValid } = await import("@/features/team/invite-accept");
+  return inviteIsValid(await inviteTokenFromCookie());
 }
 
 export const auth = betterAuth({
@@ -178,31 +197,18 @@ export const auth = betterAuth({
     user: {
       create: {
         before: async (user) => {
-          if (!isEmailAllowed(user.email)) {
+          if (!isEmailAllowed(user.email) && !(await hasValidInvite())) {
             throw new APIError("FORBIDDEN", { message: "NOT_ALLOWED" });
           }
         },
         after: async (user) => {
-          // Primeiro acesso: cria o estúdio do usuário e o vínculo de dono.
-          const client = await pool.connect();
-          try {
-            await client.query("begin");
-            const t = await client.query("insert into tenants (name) values ($1) returning id", [
-              `Estúdio de ${user.name}`,
-            ]);
-            await client.query("insert into memberships (user_id, tenant_id, role) values ($1, $2, 'owner')", [
-              user.id,
-              t.rows[0].id,
-            ]);
-            await client.query("commit");
-            // Aviso no celular do dono do produto (sem nome: o texto passa pela Apple/Google). Nunca derruba o cadastro.
-            void alertSignup();
-          } catch (e) {
-            await client.query("rollback");
-            throw e;
-          } finally {
-            client.release();
-          }
+          // Convite válido no cookie: não cria estúdio nem entra em salão nenhum aqui. A pessoa confirma depois em
+          // /convite/<token> ("Entrar na equipe de ...?"), que valida o convite de novo; recusar cria o estúdio próprio.
+          // Primeiro acesso sem convite: cria o estúdio do usuário e o vínculo de dona.
+          const { onUserCreated } = await import("@/features/team/invite-accept");
+          const outcome = await onUserCreated(user, await inviteTokenFromCookie());
+          // Aviso no celular do dono do produto (sem nome: o texto passa pela Apple/Google). Nunca derruba o cadastro.
+          if (outcome === "own_studio") void alertSignup();
         },
       },
     },
@@ -215,7 +221,7 @@ export const auth = betterAuth({
       // seu e-mail" e nada chegaria). Não há dado de cliente para proteger aqui.
       if (ctx.path === "/sign-up/email") {
         const email = (ctx.body as { email?: unknown } | undefined)?.email;
-        if (!isEmailAllowed(typeof email === "string" ? email : null)) {
+        if (!isEmailAllowed(typeof email === "string" ? email : null) && !(await hasValidInvite())) {
           throw new APIError("FORBIDDEN", { message: "NOT_ALLOWED", code: "NOT_ALLOWED" });
         }
         // Senha do cadastro: maiúscula, minúscula, número e caractere especial (mesma regra do formulário)

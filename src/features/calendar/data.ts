@@ -53,9 +53,10 @@ export function buildYearDays(appts: ApptRow[], events: ExtRow[]): YearDays {
 }
 
 /** Um ano inteiro em duas consultas, já enxuto para o celular trocar de mês e ano sem voltar ao servidor. */
-export async function loadYearDays(tx: Tx, year: string): Promise<YearDays> {
+export async function loadYearDays(tx: Tx, year: string, professionalId?: string): Promise<YearDays> {
   const range: [Date, Date] = [dayRange(`${year}-01-01`)[0], dayRange(`${year}-12-31`)[1]];
-  const appts = await listDay(tx, range);
+  // Com profissional (login de profissional): só os atendimentos dela; os eventos de fora são do salão todo
+  const appts = await listDay(tx, range, professionalId);
   const events = await tx
     .select({ startsAt: blocks.startsAt, reason: blocks.reason, source: blocks.source })
     .from(blocks)

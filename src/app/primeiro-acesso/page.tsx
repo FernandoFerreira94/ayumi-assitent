@@ -5,6 +5,7 @@ import { getDb } from "@/db/client";
 import { tenants } from "@/db/schema";
 import { IphoneCalendarBody } from "@/features/settings/connection-bodies";
 import { isGoogleCalendarConnected } from "@/features/google/server";
+import { calendarProfessionalId } from "@/features/team/professional-server";
 import { EntryFlow } from "@/features/onboarding/EntryFlow";
 import { entryHours, entryStatus } from "@/features/onboarding/server";
 import { shouldEnterEntry, startEntryAt } from "@/features/onboarding/profile";
@@ -24,12 +25,12 @@ export const metadata: Metadata = { title: "Primeiro acesso" };
  * `?etapa=agenda` é a volta do Google.
  */
 export default async function PrimeiroAcessoPage({ searchParams }: PageProps<"/primeiro-acesso">) {
-  const { userId, userName, tenantId } = await requireTenant();
+  const { userId, userName, tenantId, professionalId } = await requireTenant();
   const status = await entryStatus(userId);
   if (!shouldEnterEntry(status.onboardingPending, status.profileComplete)) redirect("/agenda");
   const { etapa } = await searchParams;
   const [googleConnected, week, [salon]] = await Promise.all([
-    isGoogleCalendarConnected(tenantId),
+    calendarProfessionalId({ tenantId, professionalId }).then(isGoogleCalendarConnected),
     entryHours(tenantId),
     getDb()
       .select({
@@ -85,7 +86,7 @@ export default async function PrimeiroAcessoPage({ searchParams }: PageProps<"/p
       publicKey={process.env.NEXT_PUBLIC_VAPID_PUBLIC_KEY ?? null}
       startAt={startEntryAt({ backFromGoogle, profileComplete: status.profileComplete })}
       googleFailed={backFromGoogle && !googleConnected}
-      iphoneCard={<IphoneCalendarBody tenantId={tenantId} google={googleConnected} />}
+      iphoneCard={<IphoneCalendarBody tenantId={tenantId} professionalId={professionalId} google={googleConnected} />}
     />
   );
 }

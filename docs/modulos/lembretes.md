@@ -8,6 +8,9 @@
 - `nudge.ts` (2º aviso, `isQuietHour`, `claimNudges`), `no-reply.ts` (`claimNoReplies`, `notifyNoReplies`), `text.ts` (modelos com `{chaves}`: nome, servico, dia, hora, valor, salao, endereco, mapa; desde 23/11 os padrões não têm `{nome}`, a dona põe se quiser; o de agendamento traz 📍 `{endereco}` e 🗺️ `{mapa}`, que somem sem endereço), `actions.ts` (`setMessageOn`, `saveMessage`, `saveMessagePrefs`; texto igual ao padrão vira null), `center.ts` (grupos, nomes, consequência de desligar, contador; puro), `MessagesCenter.tsx` (tela).
 - Worker: `src/worker/index.ts`, fila a cada 5 min.
 
+## Chave {profissional}
+- `MessageData.professional` alimenta `{profissional}` (agendamento, 1º e 2º aviso). `professionalLabel(nome, tamanhoDoTime)` devolve vazio com menos de 2 profissionais ativas (Individual). Vazia, a chave some sem espaço duplo, vírgula solta ou linha "Rótulo: {profissional}" (`withoutProfessional`). `claimDue`, `claimNudges` e `booking-send` trazem o nome do atendimento. Chip em `MessagesCenter` (Central de mensagens).
+
 ## Dados
 - `appointments` (`reminder_sent_at` e colunas de 2º aviso/não respondeu), `tenants` (`reminder_template`, `second_reminder_template`, `booking_template`, `reminder_hours`, `second_reminder_hours`).
 

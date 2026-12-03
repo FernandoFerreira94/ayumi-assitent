@@ -4,6 +4,8 @@
 import Link from "next/link";
 import { usePathname } from "next/navigation";
 import { openNewAppointment } from "@/features/appointments/QuickBook";
+import { canOpenPath } from "@/features/team/access";
+import type { Role } from "@/features/team/permissions";
 import { NAV_ICONS } from "./nav-icons";
 import type { WhatsAppState } from "@/features/shell/status";
 import { ADMIN_NAV_ITEM, NAV_GROUPS, NAV_ITEMS, isNavActive, type NavIconKey, type NavItem } from "./nav-items";
@@ -35,6 +37,7 @@ function NavIcon({ name }: { name: NavIconKey }) {
  * Novo agendamento e perfil ficam sempre à vista. No celular fica escondida: quem navega é a barra do rodapé.
  */
 export function SideNav({
+  role = "owner",
   studioName,
   userName = null,
   userEmail = null,
@@ -45,6 +48,7 @@ export function SideNav({
   supportUnread = 0,
   version,
 }: {
+  role?: Role;
   studioName: string | null;
   /** Nome de quem está logado, embaixo de "bubbly". Vazio = linha some. */
   userName?: string | null;
@@ -114,7 +118,7 @@ export function SideNav({
           <div key={g.id} className="sidenav-group">
             <p className="sidenav-label">{g.label}</p>
             <ul className="sidenav-list">
-              {NAV_ITEMS.filter((i) => i.group === g.id).map(link)}
+              {NAV_ITEMS.filter((i) => i.group === g.id && canOpenPath(role, i.href)).map(link)}
               {g.id === "conta" && isAdmin ? adminLink : null}
             </ul>
           </div>

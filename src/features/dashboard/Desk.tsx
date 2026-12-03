@@ -12,38 +12,41 @@ import { WeekGlance } from "./WeekGlance";
  * Caixas do Painel que só aparecem no tablet/desktop. Cada uma é um componente do servidor separado
  * (entram em lugares diferentes da grade); `loadDashboard` tem `cache`, então o banco é lido uma vez.
  */
-type P = { tenantId: string; date: string };
+/** `professionalId`: login de profissional (só a agenda dela, sem dinheiro do salão). */
+type P = { tenantId: string; date: string; professionalId?: string };
 
 /** Lê os dados; se falhar, a caixa mostra o erro com "Tentar de novo" e o resto do Painel segue. */
-async function load(tenantId: string, date: string): Promise<Dashboard | null> {
+async function load(tenantId: string, date: string, professionalId?: string): Promise<Dashboard | null> {
   try {
-    return await loadDashboard(tenantId, date);
+    return await loadDashboard(tenantId, date, professionalId);
   } catch (e) {
     log("error", "painel: falha ao carregar caixas do desktop", errCode(e));
     return null;
   }
 }
 
-export async function DeskKpis({ tenantId, date }: P) {
-  const d = await load(tenantId, date);
+export async function DeskKpis({ tenantId, date, professionalId }: P) {
+  const d = await load(tenantId, date, professionalId);
   if (!d) return <DeskError what="os números" />;
+  // Profissional: sem os números do salão
+  if (!d.week || !d.month) return null;
   return <PeriodCards week={d.week} month={d.month} confirm={d.confirm} />;
 }
 
-export async function DeskNext({ tenantId, date }: P) {
-  const d = await load(tenantId, date);
+export async function DeskNext({ tenantId, date, professionalId }: P) {
+  const d = await load(tenantId, date, professionalId);
   if (!d) return <DeskError what="a próxima cliente" />;
   return <NextClient next={d.next} isToday={date === d.today} />;
 }
 
-export async function DeskWeek({ tenantId, date }: P) {
-  const d = await load(tenantId, date);
+export async function DeskWeek({ tenantId, date, professionalId }: P) {
+  const d = await load(tenantId, date, professionalId);
   if (!d) return <DeskError what="a semana" />;
   return <WeekGlance week={d.viewWeek} date={date} today={d.today} />;
 }
 
-export async function DeskSide({ tenantId, date }: P) {
-  const d = await load(tenantId, date);
+export async function DeskSide({ tenantId, date, professionalId }: P) {
+  const d = await load(tenantId, date, professionalId);
   if (!d) return <DeskError what="o resumo" />;
   return (
     <>

@@ -25,7 +25,7 @@ import { cashInRange, getWalletSettings } from "@/features/wallet/core";
 import { walletGuide } from "@/features/wallet/rules";
 import { WalletRulesSheet } from "@/features/wallet/WalletRulesSheet";
 import { formatBRL, todayStr } from "@/lib/dates";
-import { requireTenant } from "@/lib/tenant";
+import { requireTenantFor } from "@/lib/tenant";
 
 export const metadata: Metadata = { title: "Financeiro" };
 
@@ -54,7 +54,7 @@ export default async function FinanceiroPage({ searchParams }: PageProps<"/finan
   const today = todayStr();
   const ym = isMonth(m) ? m : today.slice(0, 7);
   const { range, dates, label } = monthRange(ym);
-  const { tenantId } = await requireTenant();
+  const { tenantId } = await requireTenantFor("/financeiro");
   // Tablet/desktop: os 6 meses até o escolhido (uma consulta para o período todo)
   const months = monthsUpTo(ym, 6);
   const first = monthRange(months[0]);

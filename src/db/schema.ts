@@ -124,6 +124,30 @@ export const tenants = pgTable("tenants", {
   createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
 });
 
+/** Quem atende no salão (pode não ter login). Os campos de calendário foram copiados de `tenants` na 0073. */
+export const professionals = pgTable(
+  "professionals",
+  {
+    id: uuid("id").primaryKey().defaultRandom(),
+    tenantId: uuid("tenant_id")
+      .notNull()
+      .references(() => tenants.id, { onDelete: "cascade" }),
+    displayName: text("display_name").notNull(),
+    color: text("color"),
+    active: boolean("active").notNull().default(true),
+    position: integer("position").notNull().default(0),
+    /** SHA-256 do token do link de calendário assinado; null = link desligado */
+    calendarTokenHash: text("calendar_token_hash").unique(),
+    calendarHideNames: boolean("calendar_hide_names").notNull().default(false),
+    /** Link público do calendário do iCloud, só leitura. Nunca logar. Sem uso: o iCloud mora em `icloud_calendars` (0061). */
+    icloudCalendarUrl: text("icloud_calendar_url"),
+    /** Última leitura do link .ics por um calendário (o iPhone assinou); 0076 */
+    calendarFetchedAt: timestamp("calendar_fetched_at", { withTimezone: true }),
+    createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
+  },
+  (t) => [index("professionals_tenant_active_position").on(t.tenantId, t.active, t.position)],
+);
+
 export const clients = pgTable(
   "clients",
   {
@@ -195,6 +219,14 @@ export const appointments = pgTable(
     tenantId: uuid("tenant_id")
       .notNull()
       .references(() => tenants.id, { onDelete: "cascade" }),
+    /**
+     * Quem atende. Se vier null, a trigger da 0074 preenche com a primeira profissional do salão.
+     * O default null só deixa o insert omitir a coluna; o NOT NULL vale depois da trigger.
+     */
+    professionalId: uuid("professional_id")
+      .notNull()
+      .default(sql`null`)
+      .references(() => professionals.id),
     clientId: uuid("client_id")
       .notNull()
       .references(() => clients.id),
@@ -260,7 +292,10 @@ export const appointments = pgTable(
     autoDoneAt: timestamp("auto_done_at", { withTimezone: true }),
     createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
   },
-  (t) => [index("appointments_tenant_start").on(t.tenantId, t.startsAt)],
+  (t) => [
+    index("appointments_tenant_start").on(t.tenantId, t.startsAt),
+    index("appointments_professional_start").on(t.professionalId, t.startsAt),
+  ],
 );
 
 /** Serviços do atendimento, na ordem escolhida, com valor e duração do momento do agendamento. */
@@ -288,6 +323,8 @@ export const blocks = pgTable("blocks", {
   tenantId: uuid("tenant_id")
     .notNull()
     .references(() => tenants.id, { onDelete: "cascade" }),
+  /** null = vale para o salão todo (ex.: feriado, evento importado) */
+  professionalId: uuid("professional_id").references(() => professionals.id, { onDelete: "cascade" }),
   startsAt: timestamp("starts_at", { withTimezone: true }).notNull(),
   endsAt: timestamp("ends_at", { withTimezone: true }).notNull(),
   reason: text("reason"),
@@ -328,6 +365,9 @@ export const workingHours = pgTable(
     tenantId: uuid("tenant_id")
       .notNull()
       .references(() => tenants.id, { onDelete: "cascade" }),
+    professionalId: uuid("professional_id")
+      .notNull()
+      .references(() => professionals.id, { onDelete: "cascade" }),
     weekday: smallint("weekday").notNull(),
     opens: text("opens").notNull(),
     closes: text("closes").notNull(),
@@ -335,7 +375,7 @@ export const workingHours = pgTable(
     breakStart: text("break_start"),
     breakEnd: text("break_end"),
   },
-  (t) => [primaryKey({ columns: [t.tenantId, t.weekday] })],
+  (t) => [primaryKey({ columns: [t.professionalId, t.weekday] })],
 );
 
 export const pushSubscriptions = pgTable("push_subscriptions", {
@@ -463,12 +503,15 @@ export const slotLists = pgTable(
     tenantId: uuid("tenant_id")
       .notNull()
       .references(() => tenants.id, { onDelete: "cascade" }),
+    professionalId: uuid("professional_id")
+      .notNull()
+      .references(() => professionals.id, { onDelete: "cascade" }),
     name: text("name").notNull(),
     /** CustomConfig de features/hours/custom-slots (validada com zod ao ler e ao gravar) */
     config: jsonb("config").notNull(),
     createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
   },
-  (t) => [unique().on(t.tenantId, t.name)],
+  (t) => [unique().on(t.professionalId, t.name)],
 );
 
 /** Avisos do dia no celular da profissional: um por tipo e dia (o worker não repete). */
@@ -614,3 +657,24 @@ export const clientPackages = pgTable("client_packages", {
   createdBy: text("created_by"),
   createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
 });
+
+/** Convite para entrar no salão (profissional ou gerente). Só o hash do token fica aqui; vale 7 dias. */
+export const teamInvites = pgTable(
+  "team_invites",
+  {
+    id: uuid("id").primaryKey().defaultRandom(),
+    tenantId: uuid("tenant_id")
+      .notNull()
+      .references(() => tenants.id, { onDelete: "cascade" }),
+    tokenHash: text("token_hash").notNull().unique(),
+    role: text("role").notNull().$type<"admin" | "professional">(),
+    professionalId: uuid("professional_id").references(() => professionals.id, { onDelete: "cascade" }),
+    /** Preenchido: só a conta com este e-mail aceita. */
+    email: text("email"),
+    expiresAt: timestamp("expires_at", { withTimezone: true }).notNull(),
+    usedAt: timestamp("used_at", { withTimezone: true }),
+    createdBy: text("created_by"),
+    createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
+  },
+  (t) => [index("team_invites_tenant").on(t.tenantId, t.createdAt)],
+);

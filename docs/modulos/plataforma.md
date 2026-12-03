@@ -20,7 +20,7 @@
 ## Tabelas (todas com `tenant_id` e RLS para `app_user`)
 `tenants`, `memberships`, `clients`, `services`, `service_categories`, `appointments`, `appointment_services`, `blocks`, `working_hours`, `slot_lists`, `messages`, `expenses`, `push_subscriptions`, `owner_notices`, `support_messages`, `platform_notice_dismissals` + tabelas do Better Auth. Sem tenant: `platform_notices` (só leitura para `app_user`), `access_log`, `admin_step_up`, `admin_audit_log`.
 
-`memberships` ainda **não tem papel** (dona/gerente/profissional) nem há `professionals`/planos na main: isso está na branch local de pagamentos (não mergeada em 17/11).
+`memberships` tem papel (owner/admin/professional) e `professionals` desde a base da equipe (migrations 0073–0076, ver [equipe.md](equipe.md)).
 
 Painel do dono (`admin_step_up`, `admin_audit_log`, `"twoFactor"`): ver [admin.md](admin.md).
 
@@ -32,4 +32,13 @@ Painel do dono (`admin_step_up`, `admin_audit_log`, `"twoFactor"`): ver [admin.m
 - Migration nova: próximo número livre: hoje **0047** (já existem dois `0026` e dois `0029`; 0036–0040 e 0043–0044 estão vagos na main e a branch local de pagamentos usa números nessa faixa, então não reaproveite buracos). Web roda `pnpm db:migrate` no start.
 - Deploy Railway: web `ayumi-assitent` e worker `distinguished-acceptance`; Redeploy é clicado pelo Fernando.
 - `.env.local` = banco de produção.
+- `pnpm build` (02/12, equipe): módulo puro que um Client Component alcança não pode importar valor de `@/db/client` (só `type Tx`). Por isso `calendarProfessionalId` (usa `withTenant`) fica em `team/professional-server.ts` e `team/professional.ts` só recebe `tx`; a cadeia que quebrava era `ExpenseGroups` → `finance/expenses` → `finance/summary` → `appointments/core` → `team/professional`. Página fora de `(app)` que lê sessão/banco precisa de `loading.tsx` (limite de Suspense do `cacheComponents`), como `/primeiro-acesso` e `/convite/[token]`.
 - Logs: em caminhos com dado de cliente use `errCode(e)` (`lib/log.ts`: tipo, código e constraint, sem mensagem), nunca `String(e)`. Sentry do navegador (`instrumentation-client.ts`) passa URL e breadcrumbs por `redactUrl` (token, `conversa`, `aviso`) e não manda texto de clique.
+
+## Pendências da equipe (segmento 1)
+- iCloud continua por salão (`icloud_calendars`, 0061): eventos entram como bloqueio do salão todo e as ações exigem `salon.settings`. Passar para cada profissional pede migration por cima da 0061 (`professionals.icloud_calendar_url` está sem uso).
+- Linha de estado do Google (`tenants.google_synced_at`, `google_event_count`, `google_sync_error`) é por salão: com 2+ profissionais com Google, a última importação sobrescreve.
+- Login com papel `professional` sem profissional ligada (o antigo `staff`) não recebe push de atendimento nem aviso do dia.
+- Vagas livres por profissional: `/vagas` (`vagas/page.tsx`), listas personalizadas (`hours/custom-actions.ts`) e sugestões de retorno (`returns/actions.ts`) calculam com `listDay`/`listBlocks` do salão todo e o expediente da padrão; num salão com equipe, o atendimento de uma esconde a vaga da outra. Salão de uma pessoa não muda.
+- A barra do rodapé (`TabBarSlot`) aparece com todas as abas enquanto o papel carrega e só depois tira as que a profissional não abre (pisca).
+- Logins `staff` antigos: depois da 0073 viram `professional` sem profissional ligada (veem a agenda toda, não editam nada, sem push). Antes do deploy, contar em produção: `select count(*) from memberships where role='staff'` (esperado 0).

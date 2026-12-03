@@ -8,7 +8,7 @@ import { DepositAgenda, type AgendaItem } from "@/features/appointments/DepositA
 import { isGroup, isPeriod } from "@/features/appointments/deposit-list";
 import { paymentView } from "@/features/appointments/payment";
 import { phoneLabel } from "@/lib/phone";
-import { requireTenant } from "@/lib/tenant";
+import { requireTenantFor } from "@/lib/tenant";
 
 export const metadata: Metadata = { title: "Agendamentos" };
 
@@ -19,7 +19,7 @@ export default async function AgendamentosPage({
   searchParams: Promise<{ periodo?: string; sinal?: string }>;
 }) {
   await connection();
-  const { tenantId } = await requireTenant();
+  const { tenantId } = await requireTenantFor("/agendamentos");
   const sp = await searchParams;
   const rows = await withTenant(tenantId, (tx) => listAhead(tx, new Date()));
 

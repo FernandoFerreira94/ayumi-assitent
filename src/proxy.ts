@@ -18,6 +18,8 @@ export function proxy(request: NextRequest) {
   // Páginas públicas (Google OAuth exige as legais; nova senha vem do link do e-mail): abertas com ou sem login
   // /mapa/<token>: link {mapa} da mensagem, aberto pela cliente (e pela prévia do WhatsApp) sem login
   if (PUBLIC_PATHS.has(pathname) || pathname.startsWith("/mapa/")) return NextResponse.next();
+  // Convite: a pessoa ainda não tem conta; a página mostra o convite e leva ao login
+  if (pathname.startsWith("/convite/")) return NextResponse.next();
   if (pathname.startsWith("/login") && searchParams.get("sessao") === "invalida") {
     const res = NextResponse.next();
     for (const { name } of request.cookies.getAll()) {

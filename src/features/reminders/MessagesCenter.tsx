@@ -55,6 +55,7 @@ const CHIPS = [
   ["{salao}", "nome do salão"],
   ["{endereco}", "endereço do estúdio"],
   ["{mapa}", "link do mapa do estúdio"],
+  ["{profissional}", "quem atende (some se o salão tem só uma)"],
 ] as const;
 /** Nas respostas o app só sabe o dia e a hora do horário (e o nome dela). */
 const REPLY_CHIPS = CHIPS.filter(([t]) => ["{nome}", "{dia}", "{hora}", "{salao}"].includes(t));

@@ -30,6 +30,7 @@ import { daySpan, OUTSIDE_HOURS, outsideHours, pauseOverlap, pauseWarning } from
 import { PauseConfirm } from "./PauseConfirm";
 import { hhmm } from "./timeline";
 import type { ClientOption, ServiceOption } from "./options";
+import { chosenWeek, type ProfessionalOption } from "@/features/team/agenda-scope";
 import { METHOD_LABEL, PAYMENT_METHODS, type PaymentMethod } from "./payment";
 import { centsToField, fieldToCents } from "./PaymentFields";
 import { applyDiscount, parseDiscount, parseExtraCents, type DiscountKind } from "./pricing";
@@ -83,6 +84,10 @@ export type BookingStepsProps = {
   onNewClient?: () => void;
   week?: Day[] | null;
   depositPct: number;
+  /** 2+ profissionais ativas: escolha de quem atende no "Quando?". Vazio/ausente: nada muda na folha. */
+  professionals?: ProfessionalOption[];
+  /** Profissional já marcada (a do filtro da agenda ou a do login). */
+  professionalId?: string;
   working: boolean;
   /** Erro de validação que voltou do servidor: leva ao passo do campo. */
   fieldErr: { code: ErrorCode; field?: string } | null;
@@ -113,6 +118,9 @@ export function BookingSteps(p: BookingStepsProps) {
   );
   const [date, setDate] = useState(p.date);
   const [time, setTime] = useState(p.time ?? "");
+  // Quem atende: só existe escolha com 2+ profissionais ativas (com uma só o servidor usa a padrão, como sempre)
+  const pros = p.professionals && p.professionals.length > 1 ? p.professionals : null;
+  const [pro, setPro] = useState(pros ? (p.professionalId ?? pros[0]!.id) : "");
   const [custom, setCustom] = useState(false);
   const [kind, setKind] = useState<DiscountKind | "">("");
   const [raw, setRaw] = useState("");
@@ -222,29 +230,33 @@ export function BookingSteps(p: BookingStepsProps) {
   const totalCents = withSession.totalCents + extraCents;
   const owedCents = withSession.owedCents + extraCents;
   // Pega a pausa (ex.: almoço): aviso e confirmação antes de salvar (não impede)
-  const pause = time ? pauseOverlap({ date, time, minutes, week: p.week }) : null;
+  // Pausa e "fora do expediente": pelo expediente de quem atende (com 2+ profissionais)
+  const week = chosenWeek(pros, pro, p.week);
+  const pause = time ? pauseOverlap({ date, time, minutes, week }) : null;
   const pickKey = `${date}|${time}|${minutes}`;
   const asking = askPause && pause !== null && pauseOk !== pickKey;
   const depositCents = pay.choice === "request" || pay.choice === "deposit" ? fieldToCents(pay.amount) : null;
   const startMin = time ? Number(time.slice(0, 2)) * 60 + Number(time.slice(3, 5)) : 0;
   const outside =
-    !!p.week &&
+    !!week &&
     !!time &&
     isDateStr(date) &&
-    outsideHours({ start: startMin, end: startMin + Math.max(minutes, 1) }, daySpan(p.week[weekdayOf(date)]));
+    outsideHours({ start: startMin, end: startMin + Math.max(minutes, 1) }, daySpan(week[weekdayOf(date)]));
 
   // Duração mudada: confere se o atendimento (com o intervalo) atravessa o próximo horário ocupado
-  const conflictKey = durChanged && time && isDateStr(date) ? `${date}|${time}|${serviceIds.join(",")}|${minutes}` : "";
+  const conflictKey =
+    durChanged && time && isDateStr(date) ? `${date}|${time}|${serviceIds.join(",")}|${minutes}|${pro}` : "";
   useEffect(() => {
     if (!conflictKey) return;
     let alive = true;
-    const [d, t, ids, m] = conflictKey.split("|");
+    const [d, t, ids, m, who] = conflictKey.split("|");
     void bookingConflict({
       date: d!,
       time: t!,
       serviceIds: ids!.split(","),
       durationMin: Number(m),
       ignoreBlockId: p.fromBlockId ?? null,
+      professionalId: who || null,
     })
       .then((r) => alive && r.ok && setConflict({ key: conflictKey, hit: r.data }))
       .catch(() => {});
@@ -266,6 +278,7 @@ export function BookingSteps(p: BookingStepsProps) {
         service: picked.map((s) => s.label).join(" + "),
         startsAt: toInstant(date, time),
         priceCents: totalCents,
+        professional: pros?.find((x) => x.id === pro)?.label,
         session:
           pkgOn && extras?.message.packageLine !== false
             ? { n: pkgPick.total - pkgPick.left, total: pkgPick.total }
@@ -306,6 +319,7 @@ export function BookingSteps(p: BookingStepsProps) {
     >
       {p.fromBlockId ? <input type="hidden" name="fromBlockId" value={p.fromBlockId} /> : null}
       <input type="hidden" name="clientId" value={clientId} />
+      {pros ? <input type="hidden" name="professionalId" value={pro} /> : null}
       {serviceIds.map((id) => (
         <input key={id} type="hidden" name="serviceIds" value={id} />
       ))}
@@ -396,6 +410,12 @@ export function BookingSteps(p: BookingStepsProps) {
                 date={date}
                 time={time}
                 serviceIds={serviceIds}
+                professionals={pros}
+                professionalId={pro}
+                onProfessional={(id) => {
+                  setPro(id);
+                  if (!custom) setTime("");
+                }}
                 minutes={minutes}
                 durationMin={durChanged ? dur : null}
                 custom={custom}
@@ -792,6 +812,9 @@ function WhenStep({
   date,
   time,
   serviceIds,
+  professionals,
+  professionalId,
+  onProfessional,
   minutes,
   durationMin,
   custom,
@@ -807,6 +830,10 @@ function WhenStep({
   date: string;
   time: string;
   serviceIds: string[];
+  /** Com 2+ profissionais: quem atende (os horários livres são os da agenda dela). null = sem escolha. */
+  professionals: ProfessionalOption[] | null;
+  professionalId: string;
+  onProfessional: (id: string) => void;
   minutes: number;
   /** Duração ajustada no "Tudo certo?" (null = a do catálogo): os horários livres usam a corrente. */
   durationMin: number | null;
@@ -822,20 +849,20 @@ function WhenStep({
   const start = date < today ? date : today;
   const days = Array.from({ length: 14 }, (_, i) => addDays(start, i));
   const [retry, setRetry] = useState(0);
-  const key = `${date}|${serviceIds.join(",")}|${durationMin ?? ""}|${retry}`;
+  const key = `${date}|${serviceIds.join(",")}|${durationMin ?? ""}|${professionalId}|${retry}`;
   // Resposta marcada com o pedido: trocar de dia mostra o carregando até chegar a do dia novo
   const [res, setRes] = useState<
     { key: string; list: string[]; closed: boolean } | { key: string; error: true } | null
   >(null);
   useEffect(() => {
     let alive = true;
-    bookingSlots(date, serviceIds, durationMin)
+    bookingSlots(date, serviceIds, durationMin, professionalId || null)
       .then((r) => alive && setRes(r.ok ? { key, list: r.data.slots, closed: r.data.closed } : { key, error: true }))
       .catch(() => alive && setRes({ key, error: true }));
     return () => {
       alive = false;
     };
-  }, [key, date, serviceIds, durationMin]);
+  }, [key, date, serviceIds, durationMin, professionalId]);
   const current = res?.key === key ? res : null;
   const slots = current && "error" in current ? "error" : null;
   const ready = current && !("error" in current) ? current : null;
@@ -855,6 +882,21 @@ function WhenStep({
         title="Quando?"
         hint={minutes ? `Só aparecem horários com ${formatDuration(minutes)} livres` : undefined}
       />
+      {professionals ? (
+        <div role="group" aria-label="Quem atende" className="-mx-5 mb-3 flex gap-2 overflow-x-auto px-5 pb-1 md:mx-0 md:px-0">
+          {professionals.map((x) => (
+            <button
+              key={x.id}
+              type="button"
+              aria-pressed={x.id === professionalId}
+              onClick={() => onProfessional(x.id)}
+              className="min-h-11 shrink-0 rounded-full border border-line bg-surface px-4 text-sm font-bold text-primary-text aria-pressed:border-primary aria-pressed:bg-primary aria-pressed:text-on-primary"
+            >
+              {x.label}
+            </button>
+          ))}
+        </div>
+      ) : null}
       <div role="group" aria-label="Dia" className="-mx-5 flex gap-2 overflow-x-auto px-5 pb-1 md:mx-0 md:px-0">
         {days.map((d) => (
           <button

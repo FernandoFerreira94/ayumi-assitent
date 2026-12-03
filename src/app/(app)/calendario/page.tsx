@@ -6,6 +6,10 @@ import { TodayFab } from "@/features/calendar/CalendarBar";
 import { parseView } from "@/features/calendar/grid";
 import { isDateStr, todayStr } from "@/lib/dates";
 import { requireTenant } from "@/lib/tenant";
+import { redirect } from "next/navigation";
+import { canOpenYearView } from "@/features/team/access";
+import { loadAgendaScope } from "@/features/team/agenda-scope-server";
+import { ProfessionalFilter } from "@/features/team/ProfessionalFilter";
 
 export const metadata: Metadata = { title: "Calendário" };
 
@@ -19,12 +23,19 @@ export default async function CalendarioPage({ searchParams }: PageProps<"/calen
   const str = (k: string) => (typeof sp[k] === "string" ? (sp[k] as string) : undefined);
   const today = todayStr();
   const view = parseView({ v: str("v"), y: str("y"), m: str("m"), d: str("d") }, today, isDateStr);
+  if (view.kind === "year") {
+    // Profissional (D5): sem a visão de ano; vai ao mês de hoje
+    const { role } = await requireTenant();
+    if (!canOpenYearView(role)) redirect(`/calendario?v=mes&m=${today.slice(0, 7)}`);
+  }
   if (view.kind !== "day") return null;
-  const { tenantId } = await requireTenant();
-  await concludePastOnOpen(tenantId);
+  const me = await requireTenant();
+  await concludePastOnOpen(me.tenantId);
+  const scope = await loadAgendaScope(me);
   return (
     <>
-      <DaySchedule tenantId={tenantId} date={view.date} withStrip calendar />
+      <ProfessionalFilter choices={scope.choices} active={scope.filterId} />
+      <DaySchedule tenantId={me.tenantId} date={view.date} withStrip calendar scope={scope} />
       {view.date === today ? null : <TodayFab href={`/calendario?d=${today}`} />}
     </>
   );

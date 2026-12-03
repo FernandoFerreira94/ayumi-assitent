@@ -8,7 +8,7 @@ import { getWalletSettings } from "@/features/wallet/core";
 import { walletGuide } from "@/features/wallet/rules";
 import { WalletRulesSheet } from "@/features/wallet/WalletRulesSheet";
 import { WalletSettingsForm } from "@/features/wallet/WalletSettingsForm";
-import { requireTenant } from "@/lib/tenant";
+import { requireTenantFor } from "@/lib/tenant";
 
 export const metadata: Metadata = { title: "Pagamentos" };
 
@@ -19,7 +19,7 @@ export const metadata: Metadata = { title: "Pagamentos" };
 export default async function PagamentosPage({ searchParams }: { searchParams: Promise<{ aba?: string }> }) {
   const { aba } = await searchParams;
   if (aba === "pacotes") redirect("/planos?aba=pacotes");
-  const { tenantId } = await requireTenant();
+  const { tenantId } = await requireTenantFor("/ajustes/pagamentos");
   const settings = await withTenant(tenantId, (tx) => getWalletSettings(tx));
   return (
     <PageShell back backDesktop backHref="/ajustes" title="Pagamentos">

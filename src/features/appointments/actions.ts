@@ -2,11 +2,16 @@
 
 import { and, count, desc, eq, inArray, isNotNull, max } from "drizzle-orm";
 import { revalidatePath } from "next/cache";
+import { cookies } from "next/headers";
 import { z } from "zod";
 import { getDb, withTenant } from "@/db/client";
 import { appointments, tenants } from "@/db/schema";
 import { fail, ok, type ActionResult } from "@/lib/errors";
 import { requireTenant } from "@/lib/tenant";
+import { mayEditAppointments } from "@/features/team/guard";
+import { canAs } from "@/features/team/permissions";
+import { AGENDA_FILTER_COOKIE, bookingProfessionalId } from "@/features/team/agenda-scope";
+import { loadAgendaScope, withWeeks } from "@/features/team/agenda-scope-server";
 import { getWalletSettings } from "@/features/wallet/core";
 import { syncAppointmentSafe } from "@/features/google/server";
 import { sendBookingMessage, type BookingMessageResult } from "@/features/messaging/booking-send";
@@ -49,14 +54,27 @@ class RollbackWith extends Error {
 
 /** Opções da folha aberta pelo "Novo" do nav, que pode estar em qualquer tela. */
 export async function loadBookingOptions(): Promise<ActionResult<BookingOptions>> {
-  const { tenantId } = await requireTenant();
+  const me = await requireTenant();
   try {
+    // Com 2+ profissionais, cada opção leva o expediente dela (o aviso de fora usa o de quem atende)
+    const scope = await withWeeks(me.tenantId, await loadAgendaScope(me));
     const [clients, services, hours, wallet] = await withTenant(
-      tenantId,
+      me.tenantId,
       async (tx) =>
-        [await searchClients(tx, ""), await listBookable(tx), await getHours(tx), await getWalletSettings(tx)] as const,
+        [
+          await searchClients(tx, ""),
+          await listBookable(tx),
+          await getHours(tx, scope.defaultId),
+          await getWalletSettings(tx),
+        ] as const,
     );
-    return ok({ ...bookingOptions(clients, services), week: hours, depositPct: wallet.depositPct });
+    return ok({
+      ...bookingOptions(clients, services),
+      week: hours,
+      depositPct: wallet.depositPct,
+      professionals: scope.choices,
+      professionalId: scope.defaultId,
+    });
   } catch {
     return fail("UNKNOWN");
   }
@@ -71,22 +89,25 @@ export async function bookingSlots(
   date: string,
   serviceIds: string[],
   durationMin?: number | null,
+  professionalId?: string | null,
 ): Promise<ActionResult<{ slots: string[]; closed: boolean }>> {
-  const { tenantId } = await requireTenant();
+  const me = await requireTenant();
   const ids = z.array(z.string().uuid()).min(1).max(5).safeParse(serviceIds);
   if (!isDateStr(date) || !ids.success) return fail("VALIDATION");
   if (durationMin != null && !isDuration(durationMin)) return fail("VALIDATION");
   try {
+    // Agenda de quem vai atender (com uma profissional só: o salão todo, como sempre)
+    const prof = bookingProfessionalId(await loadAgendaScope(me), professionalId);
     return ok(
-      await withTenant(tenantId, async (tx) => {
+      await withTenant(me.tenantId, async (tx) => {
         const list = (await listBookable(tx)).filter((s) => ids.data.includes(s.id));
-        const week = await getHours(tx);
+        const week = await getHours(tx, prof);
         const day = week[weekdayOf(date)];
         if (!list.length || !day) return { slots: [], closed: !day };
         const length = durationMin ?? list.reduce((n, s) => n + s.durationMin, 0);
         const withBuffer = length + Math.max(...list.map((s) => s.bufferMin));
         const range = dayRange(date);
-        const [appts, blks] = await Promise.all([listDay(tx, range), listBlocks(tx, range)]);
+        const [appts, blks] = await Promise.all([listDay(tx, range, prof), listBlocks(tx, range, prof)]);
         const busy = [...appts.map((x) => ({ startsAt: x.startsAt, endsAt: x.blockedUntil })), ...blks];
         const now = new Date();
         const slots = freeSlots({
@@ -116,8 +137,10 @@ export async function bookingConflict(input: {
   serviceIds: string[];
   durationMin: number;
   ignoreBlockId?: string | null;
+  /** Quem vai atender (seletor do agendar); sem escolha, a padrão. */
+  professionalId?: string | null;
 }): Promise<ActionResult<{ at: string; label: string } | null>> {
-  const { tenantId } = await requireTenant();
+  const me = await requireTenant();
   const p = z
     .object({
       date: z.string().refine(isDateStr),
@@ -130,15 +153,16 @@ export async function bookingConflict(input: {
   if (!p.success) return fail("VALIDATION");
   const { date, time, serviceIds, durationMin, ignoreBlockId } = p.data;
   try {
+    const prof = bookingProfessionalId(await loadAgendaScope(me), input.professionalId);
     return ok(
-      await withTenant(tenantId, async (tx) => {
+      await withTenant(me.tenantId, async (tx) => {
         const list = (await listBookable(tx)).filter((s) => serviceIds.includes(s.id));
         const bufferMin = list.length ? Math.max(...list.map((s) => s.bufferMin)) : 0;
         const startsAt = toInstant(date, time);
         const blockedUntil = new Date(startsAt.getTime() + (durationMin + bufferMin) * 60_000);
         // O dia todo e o seguinte (atendimento que passa da meia-noite)
         const range: [Date, Date] = [dayRange(date)[0], new Date(dayRange(date)[1].getTime() + 86_400_000)];
-        const [appts, blks] = await Promise.all([listDay(tx, range), listBlocks(tx, range)]);
+        const [appts, blks] = await Promise.all([listDay(tx, range, prof), listBlocks(tx, range, prof)]);
         const hit = firstConflict(startsAt, blockedUntil, [
           ...appts.map((x) => ({
             startsAt: x.startsAt,
@@ -210,12 +234,16 @@ export async function bookingExtras(): Promise<ActionResult<BookingExtras>> {
 
 /** Versão atual da agenda do dia, para a tela saber se outro aparelho (ou o WhatsApp) mexeu nela. */
 export async function agendaVersion(date: string): Promise<ActionResult<string>> {
-  const { tenantId } = await requireTenant();
+  const me = await requireTenant();
   if (!isDateStr(date)) return fail("VALIDATION");
   try {
     const range = dayRange(date);
+    // Mesma agenda que a tela mostra (filtrada por profissional), senão o aviso de "mudou" nunca some
+    const prof = (await loadAgendaScope(me)).filterId;
     return ok(
-      await withTenant(tenantId, async (tx) => dayVersion(await listDay(tx, range), await listBlocks(tx, range))),
+      await withTenant(me.tenantId, async (tx) =>
+        dayVersion(await listDay(tx, range, prof), await listBlocks(tx, range, prof)),
+      ),
     );
   } catch {
     return fail("UNKNOWN");
@@ -234,7 +262,11 @@ export async function refreshAgenda(): Promise<ActionResult> {
 }
 
 export async function createAppointment(_prev: ActionResult<{ id: string }> | null, formData: FormData) {
-  const { tenantId, userId } = await requireTenant();
+  const me = await requireTenant();
+  const { tenantId, userId } = me;
+  // Profissional agenda na própria agenda; dona e gerente escolhem entre as ativas (com uma só, a padrão do salão)
+  const professionalId = bookingProfessionalId(await loadAgendaScope(me), formData.get("professionalId"));
+  if (!canAs(me, "agenda.edit", professionalId)) return fail("FORBIDDEN");
   const parsed = appointmentInput.safeParse({
     clientId: formData.get("clientId") ?? "",
     // Cada serviço escolhido vem num campo "serviceIds"; vazios são seletores extras ainda sem escolha
@@ -287,6 +319,7 @@ export async function createAppointment(_prev: ActionResult<{ id: string }> | nu
         usePromotion: formData.get("usePromotion") === "1",
         // Desligado na folha = "0"; sem o campo (outras telas), usa o pacote como antes
         usePackage: formData.get("usePackage") !== "0",
+        professionalId,
       });
       // sem agendamento, o evento volta como estava (desfaz a transação)
       if (!r.ok && fromBlock.success) throw new RollbackWith(r);
@@ -315,6 +348,19 @@ export async function createAppointment(_prev: ActionResult<{ id: string }> | nu
   }
 }
 
+/** Filtro "Todas / por profissional" da agenda; null = Todas. Fica num cookie para valer em Painel, Calendário e no "Novo". */
+export async function setAgendaFilter(professionalId: string | null): Promise<ActionResult> {
+  await requireTenant();
+  const jar = await cookies();
+  if (professionalId === null) jar.delete(AGENDA_FILTER_COOKIE);
+  else if (z.string().uuid().safeParse(professionalId).success)
+    jar.set(AGENDA_FILTER_COOKIE, professionalId, { httpOnly: true, sameSite: "lax", path: "/", maxAge: 60 * 60 * 24 * 365 });
+  else return fail("VALIDATION");
+  revalidatePath("/agenda");
+  revalidatePath("/calendario");
+  return ok();
+}
+
 /**
  * Remarca pelo arraste: novo começo (HH:MM) e duração em minutos, de 15 em 15. A cliente só recebe o aviso se a dona
  * escolheu "Avisar" na pergunta que abre ao soltar (padrão: não avisa).
@@ -326,7 +372,8 @@ export async function rescheduleAppointment(
   durationMin: number,
   notifyClient = false,
 ): Promise<ActionResult<{ sync: SyncResult; moved: boolean; notice: RescheduleNoticeResult | null }>> {
-  const { tenantId } = await requireTenant();
+  const me = await requireTenant();
+  const { tenantId } = me;
   const p = z
     .object({
       id: z.string().uuid(),
@@ -345,8 +392,10 @@ export async function rescheduleAppointment(
   const startsAt = toInstant(p.data.date, p.data.time);
   const endsAt = new Date(startsAt.getTime() + p.data.durationMin * 60_000);
   try {
-    const res = await withTenant(tenantId, (tx) =>
-      moveAppointment(tx, tenantId, p.data.id, startsAt, endsAt, p.data.notifyClient ? "now" : "skip"),
+    const res = await withTenant(tenantId, async (tx) =>
+      (await mayEditAppointments(tx, me, [p.data.id]))
+        ? moveAppointment(tx, tenantId, p.data.id, startsAt, endsAt, p.data.notifyClient ? "now" : "skip")
+        : fail("FORBIDDEN"),
     );
     if (!res.ok) return res;
     revalidatePath("/agenda");
@@ -381,13 +430,16 @@ export async function editAppointmentAction(input: {
   /** Avisar a cliente no WhatsApp se o horário mudou (padrão não: a dona escolhe a cada vez). */
   notify?: boolean;
 }): Promise<ActionResult<{ sync: SyncResult; notice: RescheduleNoticeResult | null }>> {
-  const { tenantId } = await requireTenant();
+  const me = await requireTenant();
+  const { tenantId } = me;
   const p = editInput.safeParse(input);
   if (!p.success) return fail("VALIDATION", String(p.error.issues[0]?.path[0] ?? ""));
   try {
     const { id, notify, ...fields } = p.data;
-    const res = await withTenant(tenantId, (tx) =>
-      editAppointment(tx, tenantId, id, fields, notify === true ? "now" : "skip"),
+    const res = await withTenant(tenantId, async (tx) =>
+      (await mayEditAppointments(tx, me, [id]))
+        ? editAppointment(tx, tenantId, id, fields, notify === true ? "now" : "skip")
+        : fail("FORBIDDEN"),
     );
     if (!res.ok) return res;
     revalidatePath("/agenda");
@@ -449,15 +501,17 @@ export async function editAppointmentDetailsAction(
     credited: { cents: number; clientId: string; refunded: boolean } | null;
   }>
 > {
-  const { tenantId, userId } = await requireTenant();
+  const me = await requireTenant();
+  const { tenantId, userId } = me;
   const p = detailsInput.safeParse(input);
   if (!p.success) return fail("VALIDATION", String(p.error.issues[0]?.path[0] ?? ""));
   const discount = parseDiscount(p.data.discountKind, p.data.discountRaw);
   if (discount === "invalid") return fail("VALIDATION", "discountValue");
   const extraCents = p.data.extraRaw.trim() ? parseExtraCents(p.data.extraRaw) : null;
   try {
-    const res = await withTenant(tenantId, (tx) =>
-      editDetails(tx, tenantId, p.data.id, {
+    const res = await withTenant(tenantId, async (tx) => {
+      if (!(await mayEditAppointments(tx, me, [p.data.id]))) return fail("FORBIDDEN");
+      return editDetails(tx, tenantId, p.data.id, {
         durationMin: p.data.durationMin,
         discount,
         extra: extraCents ? { cents: extraCents, label: p.data.extraLabel.trim().slice(0, 60) || null } : null,
@@ -465,8 +519,8 @@ export async function editAppointmentDetailsAction(
         clientId: p.data.clientId,
         serviceIds: p.data.serviceIds,
         startsAt: p.data.date && p.data.time ? toInstant(p.data.date, p.data.time) : undefined,
-      }, p.data.notify && !p.data.clientId ? "now" : "skip", { refundNow: p.data.refundNow === true, createdBy: userId }),
-    );
+      }, p.data.notify && !p.data.clientId ? "now" : "skip", { refundNow: p.data.refundNow === true, createdBy: userId });
+    });
     if (!res.ok) return res;
     revalidatePath("/agenda");
     revalidatePath("/agendamentos");
@@ -520,11 +574,13 @@ export async function updatePayment(input: {
   amountCents?: number | null;
   notifyClient?: boolean;
 }): Promise<ActionResult> {
-  const { tenantId, userId } = await requireTenant();
+  const me = await requireTenant();
+  const { tenantId, userId } = me;
   const p = paymentInput.safeParse(input);
   if (!p.success) return fail("VALIDATION");
   try {
     const res = await withTenant(tenantId, async (tx) => {
+      if (!(await mayEditAppointments(tx, me, [p.data.id]))) return fail("FORBIDDEN");
       const wasPending = await depositPending(tx, p.data.id);
       const r = await setPayment(
         tx,
@@ -554,7 +610,8 @@ export async function updateStatus(
   /** Cancelar: avisar a cliente no WhatsApp (sai depois do Desfazer) */
   notifyClient = false,
 ): Promise<ActionResult<{ sync: SyncResult; wallet: Outcome | null; told: boolean }>> {
-  const { tenantId, userId } = await requireTenant();
+  const me = await requireTenant();
+  const { tenantId, userId } = me;
   const p = z
     .object({ id: z.string().uuid(), status: z.enum(STATUSES), notifyClient: z.boolean() })
     .safeParse({ id, status, notifyClient });
@@ -562,6 +619,7 @@ export async function updateStatus(
   try {
     let told = false;
     const res = await withTenant(tenantId, async (tx) => {
+      if (!(await mayEditAppointments(tx, me, [p.data.id]))) return fail("FORBIDDEN");
       // Aviso de cancelamento desligado em Ajustes > Mensagens: o "Avisar a cliente" desta vez não manda nada
       if (p.data.notifyClient) {
         const [t] = await tx.select({ on: tenants.cancelNotice }).from(tenants).where(eq(tenants.id, tenantId));
@@ -597,12 +655,14 @@ class Rollback {
 export async function updateStatuses(
   items: { id: string; status: string }[],
 ): Promise<ActionResult<{ sync: SyncResult; returns: number }>> {
-  const { tenantId, userId } = await requireTenant();
+  const me = await requireTenant();
+  const { tenantId, userId } = me;
   const p = manyInput.safeParse(items);
   if (!p.success) return fail("VALIDATION");
   let returns = 0;
   try {
     returns = await withTenant(tenantId, async (tx) => {
+      if (!(await mayEditAppointments(tx, me, p.data.map((it) => it.id)))) throw new Rollback(fail("FORBIDDEN"));
       for (const it of p.data) {
         const r = await setStatus(tx, it.id, it.status, new Date(), userId);
         if (!r.ok) throw new Rollback(r);

@@ -332,12 +332,14 @@ d("pendências (núcleo)", () => {
     await mk("2026-11-11T10:00:00Z", "2026-11-11T11:00:00Z", "pending_confirmation", "e3"); // confirmar
     await mk("2026-11-12T10:00:00Z", "2026-11-12T11:00:00Z", "confirmed", null); // sem Google
     await mk("2026-11-13T10:00:00Z", "2026-11-13T11:00:00Z", "cancelled", null); // cancelado → nada
+    const [{ professional_id: prof }] =
+      await admin`select professional_id from appointments where tenant_id = ${T} limit 1`;
     await admin.end();
 
-    const withG = await withTenant(T, (tx) => listPendencias(tx, now, true));
+    const withG = await withTenant(T, (tx) => listPendencias(tx, now, [prof]));
     expect([withG.toClose.length, withG.toConfirm.length, withG.unsynced.length]).toEqual([1, 1, 1]);
     expect(countPendencias(withG)).toBe(3);
-    const noG = await withTenant(T, (tx) => listPendencias(tx, now, false));
+    const noG = await withTenant(T, (tx) => listPendencias(tx, now, []));
     expect(noG.unsynced).toHaveLength(0);
   });
 });

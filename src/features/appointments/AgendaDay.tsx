@@ -13,6 +13,7 @@ import { Drawer } from "vaul";
 import { SidePanelClose, sheetClass, useSheetSide } from "@/components/ui/AdaptiveSheet";
 import { notify } from "@/components/feedback/toast";
 import type { PickerOption } from "@/components/ui/LetterPicker";
+import type { ProfessionalOption } from "@/features/team/agenda-scope";
 import { Icon } from "@/components/ui/Icon";
 import { BlockCard } from "@/features/blocks/BlockCard";
 import { formatDayTitle, formatShortDate, toInstant, todayStr } from "@/lib/dates";
@@ -30,6 +31,7 @@ import {
   OUTSIDE_HOURS,
   PAUSE_ID,
   pauseHit,
+  outsideAllHours,
   outsideHours,
   SNAP_MIN,
   type DragMode,
@@ -79,6 +81,8 @@ export type AgendaAppointment = Span & {
   session?: SessionUse | null;
   /** Concluído sozinho pelo sistema depois do fim (a dona confere e troca se precisar). */
   autoDone?: boolean;
+  /** De quem é: em "Todas", mover só choca com a agenda da mesma profissional. */
+  professionalId?: string | null;
 };
 /** Origem do evento de fora: "google" (Google Agenda) ou "icloud" (Calendário do iPhone). Sem = bloqueio do app. */
 export type ExternalSource = "google" | "icloud";
@@ -87,6 +91,8 @@ export type AgendaBlock = Span & {
   id: string;
   reason: string | null;
   external?: ExternalSource;
+  /** Bloqueio de uma profissional; null/ausente = do salão todo (vale para todas). */
+  professionalId?: string | null;
   /** O título bate com uma cliente (e serviços) cadastrada: sugere virar atendimento. */
   guess?: { clientId: string; clientName: string; serviceIds: string[]; serviceNames: string[] } | null;
 };
@@ -155,6 +161,7 @@ export function AgendaDay({
   date,
   win,
   hours,
+  shifts,
   pause = null,
   appointments,
   blocks,
@@ -164,12 +171,16 @@ export function AgendaDay({
   week,
   depositPct,
   blockButton,
+  professionals,
+  professionalId,
 }: {
   date: string;
   /** Janela da grade, 06–23 esticada se preciso. */
   win: Span;
   /** Expediente; null = salão fechado. */
   hours: Span | null;
+  /** "Todas" com 2+ profissionais: o expediente do dia de cada uma; fora só quando fica fora do de todas. */
+  shifts?: (Span | null)[];
   /** Pausa fixa do expediente (ex.: almoço): faixa sem toque; arrastar para cima dela só avisa. */
   pause?: Span | null;
   appointments: AgendaAppointment[];
@@ -184,6 +195,9 @@ export function AgendaDay({
   depositPct?: number;
   /** Botão Bloquear; sem ele (no Painel) a fileira Bloquear/Agendar não aparece. */
   blockButton?: ReactNode;
+  /** Escolha da profissional no agendar (2+ ativas). */
+  professionals?: ProfessionalOption[];
+  professionalId?: string;
 }) {
   const side = useSheetSide();
   // Horário otimista depois do arraste, até o servidor mandar a agenda nova
@@ -219,8 +233,22 @@ export function AgendaDay({
 
   const appts = appointments.map((a) => (moved[a.id] ? { ...a, ...moved[a.id] } : a));
   const occupants: Occupant[] = [
-    ...appts.map((a) => ({ id: a.id, kind: "appointment" as const, label: a.clientName, start: a.start, end: a.end })),
-    ...blocks.map((b) => ({ id: b.id, kind: "block" as const, label: b.reason ?? "", start: b.start, end: b.end })),
+    ...appts.map((a) => ({
+      id: a.id,
+      kind: "appointment" as const,
+      label: a.clientName,
+      start: a.start,
+      end: a.end,
+      professionalId: a.professionalId,
+    })),
+    ...blocks.map((b) => ({
+      id: b.id,
+      kind: "block" as const,
+      label: b.reason ?? "",
+      start: b.start,
+      end: b.end,
+      professionalId: b.professionalId,
+    })),
     ...(pause ? [{ id: PAUSE_ID, kind: "block" as const, label: "Pausa", ...pause }] : []),
   ];
   /** Para mover um atendimento: a pausa não impede (só avisa), o resto continua ocupando. */
@@ -237,9 +265,10 @@ export function AgendaDay({
   const suppressClickUntil = useRef(0);
   const keyMove = useRef<{ id: string; from: Span; span: Span; timer: ReturnType<typeof setTimeout> } | null>(null);
   // O que os ouvintes da janela precisam ler da renderização mais recente
-  const live = useRef({ win, hours, pause, movable });
+  const isOut = (s: Span) => (shifts ? outsideAllHours(s, shifts) : outsideHours(s, hours));
+  const live = useRef({ win, isOut, pause, movable });
   useEffect(() => {
-    live.current = { win, hours, pause, movable };
+    live.current = { win, isOut, pause, movable };
   });
 
   const y = (m: number) => (m - win.start) * PPM;
@@ -295,7 +324,7 @@ export function AgendaDay({
     warnSync(res.data.sync);
     if (notifyClient) showRescheduleNotice(res.data.notice, name);
     if (isUndo) return notify.success(`${name} voltou para ${hhmm(span.start)}`);
-    const notes = [pauseHit(span, pause) && "Pega sua pausa", outsideHours(span, hours) && "Fora do expediente"].filter(
+    const notes = [pauseHit(span, pause) && "Pega sua pausa", isOut(span) && "Fora do expediente"].filter(
       Boolean,
     );
     notify.undoable(
@@ -315,15 +344,17 @@ export function AgendaDay({
     handlers.current.track = () => {
       const g = gesture.current;
       if (!g?.active) return;
-      const { win, hours, pause, movable } = live.current;
+      const { win, isOut, pause, movable } = live.current;
       g.span = dragSpan(g.mode, g.from, (g.cy - g.y0 + window.scrollY - g.scroll0) / PPM, win);
-      g.bad = conflictReason({ id: g.id, ...g.span }, movable);
+      // "Todas": só choca com a agenda de quem atende este atendimento (e com o que é do salão todo)
+      const who = movable.find((o) => o.id === g.id)?.professionalId;
+      g.bad = conflictReason({ id: g.id, ...g.span, professionalId: who }, movable);
       setDrag({
         id: g.id,
         span: g.span,
         from: g.from,
         bad: g.bad,
-        out: outsideHours(g.span, hours),
+        out: isOut(g.span),
         lunch: !!pauseHit(g.span, pause),
       });
     };
@@ -404,7 +435,7 @@ export function AgendaDay({
       span: g.from,
       from: g.from,
       bad: null,
-      out: outsideHours(g.from, live.current.hours),
+      out: live.current.isOut(g.from),
       lunch: !!pauseHit(g.from, live.current.pause),
     });
     const scroll = () => {
@@ -455,7 +486,7 @@ export function AgendaDay({
     e.preventDefault();
     if (!canDrag(a.status)) return;
     const span = dragSpan("move", a, e.key === "ArrowUp" ? -SNAP_MIN : SNAP_MIN, win);
-    const bad = conflictReason({ id: a.id, ...span }, movable);
+    const bad = conflictReason({ id: a.id, ...span, professionalId: a.professionalId }, movable);
     if (bad) return notify.warning("Não dá para mover", bad);
     const k = keyMove.current;
     if (k) clearTimeout(k.timer);
@@ -489,7 +520,8 @@ export function AgendaDay({
     // Fora do expediente (ou salão fechado) pode: a folha de agendar mostra o aviso
     const tapped = win.start + (e.clientY - e.currentTarget.getBoundingClientRect().top) / PPM;
     const start = Math.max(win.start, Math.min(win.end - NEW_LEN, Math.floor(tapped / 30) * 30));
-    const bad = conflictReason({ id: "temp", start, end: start + NEW_LEN }, occupants);
+    // Atendimento novo: vai para a profissional já marcada no agendar (em "Todas", a padrão)
+    const bad = conflictReason({ id: "temp", start, end: start + NEW_LEN, professionalId }, occupants);
     if (bad) return notify.warning("Esse horário está ocupado", bad);
     openNew(start);
   }
@@ -504,7 +536,7 @@ export function AgendaDay({
           {blockButton}
           <button
             type="button"
-            onClick={() => openNew(nextFree(nowMin ?? 0, NEW_LEN, hours, occupants), false)}
+            onClick={() => openNew(nextFree(nowMin ?? 0, NEW_LEN, hours, occupants, professionalId), false)}
             className="btn-tint flex min-h-12 items-center justify-center gap-2 rounded-full px-4 text-sm font-bold"
           >
             <svg
@@ -672,6 +704,8 @@ export function AgendaDay({
         services={services}
         week={week}
         depositPct={depositPct}
+        professionals={professionals}
+        professionalId={professionalId}
         openKey={newKey}
         time={temp ? hhmm(temp.start) : undefined}
         timeTapped={timeTapped}

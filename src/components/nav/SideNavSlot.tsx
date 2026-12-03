@@ -9,6 +9,7 @@ async function SideNavWithData() {
   const m = await getMenuData();
   return (
     <SideNav
+      role={m.role}
       studioName={m.studioName}
       userName={m.userName}
       pendencias={m.pendencias}

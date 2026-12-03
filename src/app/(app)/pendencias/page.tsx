@@ -9,9 +9,10 @@ import { parseSessionUse } from "@/features/wallet/session-use";
 import { CloseAllButton } from "@/features/appointments/CloseAllButton";
 import { countPendencias, listPendencias } from "@/features/appointments/pendencias";
 import { RetrySyncButton } from "@/features/google/RetrySyncButton";
-import { isGoogleConnected } from "@/features/google/server";
+import { connectedProfessionalIds } from "@/features/google/server";
 import { formatBRL, formatTime, todayStr } from "@/lib/dates";
 import { phoneLabel } from "@/lib/phone";
+import { ownAgendaId } from "@/features/team/permissions";
 import { requireTenant } from "@/lib/tenant";
 
 export const metadata: Metadata = { title: "Pendências" };
@@ -31,9 +32,11 @@ const Count = ({ n }: { n: number }) => (
 
 export default async function PendenciasPage() {
   await connection();
-  const { tenantId } = await requireTenant();
-  const google = await isGoogleConnected(tenantId);
-  const p = await withTenant(tenantId, (tx) => listPendencias(tx, new Date(), google));
+  const me = await requireTenant();
+  const { tenantId } = me;
+  const google = await connectedProfessionalIds(tenantId);
+  // Profissional: só as pendências dela, e o "Concluir todos" manda só os ids dela; dona/admin: o salão todo
+  const p = await withTenant(tenantId, (tx) => listPendencias(tx, new Date(), google, ownAgendaId(me)));
 
   const card = (r: (typeof p.toClose)[number], past = false) => (
     <AppointmentCard

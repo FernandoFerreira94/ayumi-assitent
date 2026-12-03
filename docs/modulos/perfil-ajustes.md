@@ -18,7 +18,8 @@
 | `/ajustes/calendarios` | Google (`#google`, `?google=erro`), Calendário do iPhone (`#iphone`) | [google.md](google.md), [calendario-iphone.md](calendario-iphone.md) |
 | `/ajustes/notificacoes` | Notificação (`#avisos-celular`), localização (`#localizacao`) | [avisos-push.md](avisos-push.md) |
 | `/ajustes/mensagens` | Mensagens (`#mensagens`), IA (`#ia`) | [lembretes.md](lembretes.md), `salon/AiRepliesForm` |
-| `/ajustes/expediente` | Expediente (`#expediente`) | [vagas.md](vagas.md) |
+| `/ajustes/expediente` | Expediente (`#expediente`; login de profissional: o expediente dela, `ownAgendaId`) | [vagas.md](vagas.md) |
+| `/ajustes/equipe` | Equipe: profissionais, convite e desativar (só quem tem `team.manage`; a profissional é redirecionada) | [equipe.md](equipe.md) |
 | `/perfil#endereco` (atalho; `/ajustes/endereco` redireciona) | Endereço do estúdio (`#endereco`) | `salon/AddressCard` |
 
 Links internos apontam direto para a seção (`/ajustes/whatsapp`, `/ajustes/calendarios`). Link velho `/ajustes#google` é redirecionado no cliente (`LegacyHashRedirect`). Actions revalidam com `revalidatePath("/ajustes", "layout")` (lista + seções).
