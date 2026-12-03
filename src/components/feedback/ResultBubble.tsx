@@ -8,14 +8,21 @@ const RIM = ["#6D4AFF", "#B9A6FF", "#FF8FB1", "#E5547F", "#8E73FF"].map((c, i) =
  * aparece · warn: anel e selo âmbar de aviso · review: flutua pensando com o relógio âmbar (em análise) ·
  * rejected: triste, treme e o X vermelho · error: só se preocupa (sem selo).
  */
-export function ResultBubble({ kind }: { kind: "ok" | "warn" | "review" | "rejected" | "error" }) {
+export function ResultBubble({
+  kind,
+  still = false,
+}: {
+  kind: "ok" | "warn" | "review" | "rejected" | "error";
+  /** Já no estado final, sem animar (ex.: abriu de novo um link já pago) */
+  still?: boolean;
+}) {
   const ring = kind === "ok" || kind === "warn";
   const mood =
     kind === "review"
       ? FEEDBACK_MOOD.loading
       : FEEDBACK_MOOD[kind === "error" || kind === "rejected" ? "error" : kind === "ok" ? "success" : "info"];
   return (
-    <div className="relative grid size-50 place-items-center">
+    <div className={`relative grid size-50 place-items-center ${still ? "result-still" : ""}`}>
       {ring ? (
         <svg viewBox="0 0 200 200" className="booking-ring absolute inset-0" aria-hidden="true">
           <defs>
