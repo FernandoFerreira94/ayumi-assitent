@@ -13,7 +13,7 @@ describe("isNavActive", () => {
 });
 
 describe("NAV_ITEMS", () => {
-  it("tem as 10 telas na ordem das categorias", () => {
+  it("tem as 11 telas na ordem das categorias", () => {
     expect(NAV_ITEMS.map((i) => i.label)).toEqual([
       "Painel",
       "Pendências",
@@ -24,6 +24,7 @@ describe("NAV_ITEMS", () => {
       "Serviços",
       "Planos",
       "Financeiro",
+      "Pagamentos",
       "Ajustes",
     ]);
   });

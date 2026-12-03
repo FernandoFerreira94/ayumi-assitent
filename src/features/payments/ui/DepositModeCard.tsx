@@ -40,7 +40,7 @@ export function DepositModeCard({
     if (!flash) return;
     if (flash === "ok") notify.success("Mercado Pago conectado", "O sinal agora vai com link de pagamento.");
     else notify.error("UNKNOWN");
-    router.replace("/ajustes/pagamentos", { scroll: false });
+    router.replace("/pagamentos?aba=configurar", { scroll: false });
   }, [flash, router]);
 
   async function run(kind: "mode" | "card" | "off", call: () => Promise<ActionResult>, onOk: () => void) {

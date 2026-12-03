@@ -23,6 +23,7 @@ export const NAV_ITEMS: readonly NavItem[] = [
   { href: "/servicos", label: "Serviços", icon: "servicos", group: "negocio" },
   { href: "/planos", label: "Planos", icon: "planos", group: "negocio" },
   { href: "/financeiro", label: "Financeiro", icon: "financeiro", group: "negocio" },
+  { href: "/pagamentos", label: "Pagamentos", icon: "pagamentos", group: "negocio" },
   { href: "/ajustes", label: "Ajustes", icon: "ajustes", group: "conta" },
 ];
 
