@@ -48,3 +48,17 @@ export function statsLine(s: Stats | undefined, now: Date): string {
   const last = d === null ? "" : d === 0 ? " · veio hoje" : d === 1 ? " · última ontem" : ` · última há ${d} dias`;
   return n + last;
 }
+
+/**
+ * Texto de Clientes sem ninguém (sem busca nem filtro). A profissional que vê só as clientes dela acabou de entrar:
+ * recebe o convite para agendar a primeira (decisão b da prancha do segmento 1).
+ */
+export function emptyClientsCopy(scoped: boolean): { title: string; description: string; book: boolean } {
+  return scoped
+    ? {
+        title: "Nenhuma cliente sua ainda",
+        description: "As clientes que você atender ou cadastrar aparecem aqui. Agende a primeira.",
+        book: true,
+      }
+    : { title: "Nenhuma cliente ainda", description: "Cadastre a primeira cliente para começar a agendar.", book: false };
+}

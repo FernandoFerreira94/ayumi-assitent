@@ -11,6 +11,7 @@ import {
   applyClientFilter,
   CLIENT_FILTERS,
   daysSince,
+  emptyClientsCopy,
   GONE_DAYS,
   isClientFilter,
   NEW_DAYS,
@@ -29,6 +30,7 @@ import { phoneLabel } from "@/lib/phone";
 import { canEditSalon } from "@/features/team/access";
 import { requireTenant } from "@/lib/tenant";
 import { scopeFor } from "@/features/clients/scope";
+import { NewBookingButton } from "@/features/dashboard/NewBookingButton";
 import { ownAgendaId } from "@/features/team/permissions";
 
 export const metadata: Metadata = { title: "Clientes" };
@@ -42,10 +44,11 @@ export default async function ClientesPage({ searchParams }: PageProps<"/cliente
   const me = await requireTenant();
   const { tenantId } = me;
   const today = todayStr();
-  const { all, total, due, statRows } = await withTenant(tenantId, async (tx) => {
+  const { all, total, due, statRows, scoped } = await withTenant(tenantId, async (tx) => {
     // Profissional: só as clientes dela (dona e gerente: todas, as mesmas consultas de antes)
     const scopeId = await scopeFor(tx, me);
     return {
+      scoped: scopeId != null,
       // Achada fora do recorte pelo telefone completo só serve ao agendar: a lista não mostra
       all: (await searchClients(tx, q, scopeId)).filter((c) => !c.outsideScope),
       total: await countClients(tx, scopeId),
@@ -117,8 +120,9 @@ export default async function ClientesPage({ searchParams }: PageProps<"/cliente
             ) : (
               <EmptyState
                 icon="users"
-                title="Nenhuma cliente ainda"
-                description="Cadastre a primeira cliente para começar a agendar."
+                title={emptyClientsCopy(scoped).title}
+                description={emptyClientsCopy(scoped).description}
+                action={emptyClientsCopy(scoped).book ? <NewBookingButton /> : undefined}
               />
             )
           ) : filter ? (
