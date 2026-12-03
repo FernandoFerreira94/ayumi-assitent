@@ -15,7 +15,7 @@ export const SEASON_GREETING: Record<Season, string> = {
   pascoa: "Feliz Páscoa!",
   maes: "Feliz Dia das Mães!",
   namorados: "Feliz Dia dos Namorados!",
-  junina: "Arraiá do salão!",
+  junina: "Arraiá chegou!",
   criancas: "Feliz Dia das Crianças!",
   halloween: "Feliz Halloween!",
   natal: "Boas festas!",

@@ -96,7 +96,7 @@ export function NewExpenseSheet({
             <Drawer.Description className="pb-4 text-sm font-semibold text-muted">
               {repeat
                 ? "Aluguel, luz, internet… o que se repete todo mês. Já vem lançada na virada do mês."
-                : "Produtos, aluguel, contas… o que saiu do caixa do estúdio."}
+                : "Produtos, aluguel, contas… o que saiu do caixa do estabelecimento."}
             </Drawer.Description>
           </div>
           <div className={SHEET_SCROLL}>
@@ -122,7 +122,7 @@ export function NewExpenseSheet({
                   name="note"
                   maxLength={80}
                   required={repeat}
-                  placeholder={repeat ? "Ex.: Aluguel do salão" : "Ex.: Esmaltes"}
+                  placeholder={repeat ? "Ex.: Aluguel" : "Ex.: Esmaltes"}
                   className={input}
                   aria-invalid={err?.field === "name"}
                   autoComplete="off"

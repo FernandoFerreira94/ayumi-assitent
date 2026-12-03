@@ -32,13 +32,13 @@ export default async function AdminSubscribersPage({ searchParams }: PageProps<"
 
   if (!BILLING_LIVE)
     return (
-      <AdminShell title="Assinantes" subtitle="Planos e situação de cada salão" icon="users" tint="blue">
-        <BillingPending what="Plano, situação (teste, ativa, em atraso) e vencimento de cada salão" />
+      <AdminShell title="Assinantes" subtitle="Planos e situação de cada estabelecimento" icon="users" tint="blue">
+        <BillingPending what="Plano, situação (teste, ativa, em atraso) e vencimento de cada estabelecimento" />
       </AdminShell>
     );
 
   return (
-    <AdminShell title="Assinantes" subtitle={`${rows.length} salões com assinatura`} icon="users" tint="blue">
+    <AdminShell title="Assinantes" subtitle={`${rows.length} estabelecimentos com assinatura`} icon="users" tint="blue">
       <SubscribersView rows={rows} />
       <SubscriberSheet row={row} payments={payments} />
     </AdminShell>

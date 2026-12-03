@@ -79,7 +79,7 @@ describe("buildDespesasDemonstrativo", () => {
     });
     expect(lines).toEqual([
       "Bubbly · Demonstrativo de gastos e lucro;;;",
-      "Studio;Studio Exemplo;;",
+      "Estabelecimento;Studio Exemplo;;",
       "Responsável;Maria Exemplo;;",
       "Telefone;(12) 99999-0000;;",
       "Segmentos;Nail designer (manicure e pedicure), Lash designer (extensão de cílios);;",
@@ -102,7 +102,7 @@ describe("buildDespesasDemonstrativo", () => {
     const lines = linesOf(emptyInput);
     expect(lines).toEqual([
       "Bubbly · Demonstrativo de gastos e lucro;;;",
-      "Studio;;;",
+      "Estabelecimento;;;",
       "Responsável;;;",
       "Telefone;;;",
       "Segmentos;;;",
@@ -138,7 +138,7 @@ describe("buildDespesasDemonstrativo", () => {
       studio: 'Studio; "Bia"',
       expenses: [{ spentOn: "2026-11-03", amountCents: 100, category: "outros", note: 'a; "b"\nlinha2' }],
     });
-    expect(lines).toContain('Studio;"Studio; ""Bia""";;');
+    expect(lines).toContain('Estabelecimento;"Studio; ""Bia""";;');
     expect(lines).toContain('03/11/2026;1,00;Outros;"a; ""b""\nlinha2"');
   });
 

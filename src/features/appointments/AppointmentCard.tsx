@@ -63,7 +63,7 @@ function walletNote(w: Outcome | null): string {
   if (!w) return "";
   const parts = [
     w.toCredit > 0 ? `${formatBRL(w.toCredit)} virou crédito da cliente` : "",
-    w.retained > 0 ? `sinal de ${formatBRL(w.retained)} ficou para o salão` : "",
+    w.retained > 0 ? `sinal de ${formatBRL(w.retained)} ficou para o estabelecimento` : "",
     w.sessionBack ? "a sessão voltou para o pacote" : "",
   ].filter(Boolean);
   return parts.length ? `. ${parts.join("; ")}` : "";

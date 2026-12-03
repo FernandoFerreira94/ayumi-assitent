@@ -20,7 +20,7 @@ export default async function AdminNoticesPage() {
   const past = notices.filter((n) => !isNoticeLive(n, now));
 
   return (
-    <AdminShell title="Avisos" subtitle="Cartão no Painel de todos os salões, até a pessoa fechar" icon="bell" tint="orange">
+    <AdminShell title="Avisos" subtitle="Cartão no Painel de todos os estabelecimentos, até a pessoa fechar" icon="bell" tint="orange">
       <div className="grid gap-6 lg:grid-cols-[minmax(0,420px)_minmax(0,1fr)]">
         <section aria-labelledby="novo" className="grid content-start gap-3 rounded-2xl bg-surface p-4">
           <TileTitle as="h2" id="novo" icon="plus" tint="lavender" className="text-lg">

@@ -661,7 +661,7 @@ function DoneScreen({
     >
       <Mascot size={120} mood="happy" idle />
       <ul className="glass grid w-full gap-1 rounded-[1.75rem] p-3">
-        <SummaryItem icon="scissors" tint="pink" label="Salão" status={salonLabel} ok />
+        <SummaryItem icon="scissors" tint="pink" label="Estabelecimento" status={salonLabel} ok />
         <SummaryItem icon="clock" tint="lavender" label="Horários" status={hours} ok />
         <SummaryItem
           icon="message"

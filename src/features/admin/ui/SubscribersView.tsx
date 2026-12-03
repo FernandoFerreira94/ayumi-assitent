@@ -68,13 +68,13 @@ export function SubscribersView({ rows }: { rows: OverviewRow[] }) {
 
       <div className="grid gap-2 sm:grid-cols-[minmax(0,1fr)_auto_auto_auto]">
         <label className="relative">
-          <span className="sr-only">Buscar salão ou dona</span>
+          <span className="sr-only">Buscar estabelecimento ou dona</span>
           <Icon name="search" size={18} className="pointer-events-none absolute left-4 top-1/2 -translate-y-1/2 text-muted" />
           <input
             type="search"
             value={q}
             onChange={(e) => setQ(e.target.value)}
-            placeholder="Buscar salão ou dona"
+            placeholder="Buscar estabelecimento ou dona"
             className={`${adminInput} min-h-11 pl-11`}
           />
         </label>
@@ -97,7 +97,7 @@ export function SubscribersView({ rows }: { rows: OverviewRow[] }) {
         <label>
           <span className="sr-only">Ordenar por</span>
           <select value={sort} onChange={(e) => setSort(e.target.value as SortKey)} className={`${select} w-full`}>
-            <option value="salao">Ordem: salão</option>
+            <option value="salao">Ordem: estabelecimento</option>
             <option value="valor">Ordem: maior valor</option>
             <option value="vencimento">Ordem: vencimento</option>
             <option value="atraso">Ordem: mais atrasado</option>
@@ -106,11 +106,11 @@ export function SubscribersView({ rows }: { rows: OverviewRow[] }) {
       </div>
 
       <p className="text-sm font-semibold text-muted" aria-live="polite">
-        {list.length} {list.length === 1 ? "salão" : "salões"}
+        {list.length} {list.length === 1 ? "estabelecimento" : "estabelecimentos"}
       </p>
 
       {!list.length ? (
-        <EmptyState icon="search" title="Nenhum salão aqui" description="Mude a aba, os filtros ou a busca." />
+        <EmptyState icon="search" title="Nenhum estabelecimento aqui" description="Mude a aba, os filtros ou a busca." />
       ) : (
         <>
           <ul className="grid gap-2 lg:hidden">
@@ -142,7 +142,7 @@ export function SubscribersView({ rows }: { rows: OverviewRow[] }) {
             <table className="w-full text-left text-sm">
               <thead className="border-b border-line bg-bg text-xs font-bold uppercase tracking-wide text-muted">
                 <tr>
-                  <th scope="col" className="px-4 py-3">Salão</th>
+                  <th scope="col" className="px-4 py-3">Estabelecimento</th>
                   <th scope="col" className="px-4 py-3">Plano</th>
                   <th scope="col" className="px-4 py-3">Situação</th>
                   <th scope="col" className="px-4 py-3">Pagamento</th>

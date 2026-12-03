@@ -10,10 +10,10 @@ async function preencheVoceESalao(page: import("@playwright/test").Page, salao: 
   await page.getByLabel("Sobrenome").fill("Mendes");
   await page.getByRole("button", { name: "Continuar" }).click();
 
-  await expect(page.getByRole("heading", { name: "Agora, o seu salão" })).toBeVisible();
-  await page.getByLabel("Nome do salão").fill(salao);
+  await expect(page.getByRole("heading", { name: "Agora, o seu estabelecimento" })).toBeVisible();
+  await page.getByLabel("Nome do estabelecimento").fill(salao);
   // Sem segmento não salva: aponta o campo
-  await page.getByLabel("Telefone do salão").fill("11987654321");
+  await page.getByLabel("Telefone do estabelecimento").fill("11987654321");
   await page.getByRole("button", { name: "Salvar e continuar" }).click();
   await expect(page.getByText("Marque pelo menos um segmento")).toBeVisible();
   await page.getByRole("button", { name: "Segmentos" }).click();

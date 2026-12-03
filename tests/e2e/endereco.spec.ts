@@ -8,7 +8,7 @@ test("Endereço do estúdio: não aparece em Ajustes, cadastra no Meu perfil pel
   await expect(page.getByRole("heading", { level: 1, name: "Meu perfil" })).toBeVisible();
 
   await page.getByRole("button", { name: "Cadastrar endereço" }).click();
-  const sheet = page.getByRole("dialog", { name: "Endereço do estúdio" });
+  const sheet = page.getByRole("dialog", { name: "Endereço do estabelecimento" });
   // CEP primeiro: a busca (ViaCEP) pode ou não responder no teste; depois os campos são preenchidos à mão
   await sheet.getByLabel("CEP").fill("12245000");
   await expect(sheet.getByLabel("CEP")).toHaveValue("12245-000");
@@ -31,7 +31,7 @@ test("Endereço: campo obrigatório vazio mostra o erro e não fecha o sheet", a
   await page.goto("/ajustes/endereco");
   await expect(page).toHaveURL(/\/perfil/);
   await page.getByRole("button", { name: "Cadastrar endereço" }).click();
-  const sheet = page.getByRole("dialog", { name: "Endereço do estúdio" });
+  const sheet = page.getByRole("dialog", { name: "Endereço do estabelecimento" });
   await sheet.getByRole("button", { name: "Salvar endereço" }).click();
   await expect(sheet.getByRole("alert")).toHaveText("Digite o CEP com 8 números.");
 });

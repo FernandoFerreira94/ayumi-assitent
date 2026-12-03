@@ -76,7 +76,7 @@ export function buildDespesasDemonstrativo(input: DemonstrativoInput): string {
 
   return toCsvGrid([
     cols("Bubbly · Demonstrativo de gastos e lucro"),
-    cols("Studio", input.studio),
+    cols("Estabelecimento", input.studio),
     cols("Responsável", input.ownerName ?? ""),
     cols("Telefone", formatExportPhone(input.businessPhone)),
     cols("Segmentos", segmentLabels(input.segments)),

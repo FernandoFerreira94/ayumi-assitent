@@ -21,23 +21,23 @@ export default async function AdminUsagePage() {
   const s = summarizeUsage(rows, now);
 
   return (
-    <AdminShell title="Uso" subtitle="Dados reais dos salões nos últimos 30 dias" icon="forecast" tint="teal">
+    <AdminShell title="Uso" subtitle="Dados reais dos estabelecimentos nos últimos 30 dias" icon="forecast" tint="teal">
       <h2 className="sr-only">Resumo</h2>
       <div className="mb-5 grid grid-cols-2 gap-3 md:grid-cols-3 xl:grid-cols-5">
-        <KpiCard icon="users" tint="blue" tone="brand" label="Salões" value={num(s.salons)} note={`${s.active7} usaram nos últimos 7 dias`} />
-        <KpiCard icon="chat" tint="green" tone="ok" label="WhatsApp ligado" value={num(s.whatsapp)} note={`de ${s.salons} salões`} />
+        <KpiCard icon="users" tint="blue" tone="brand" label="Estabelecimentos" value={num(s.salons)} note={`${s.active7} usaram nos últimos 7 dias`} />
+        <KpiCard icon="chat" tint="green" tone="ok" label="WhatsApp ligado" value={num(s.whatsapp)} note={`de ${s.salons} estabelecimentos`} />
         <KpiCard icon="calendar" tint="lavender" label="Agendamentos" value={num(s.appts30)} note="últimos 30 dias, sem cancelados" />
         <KpiCard icon="message" tint="teal" label="Mensagens enviadas" value={num(s.msgsOut30)} note="últimos 30 dias" />
         <KpiCard
           icon="forecast"
           tint="orange"
-          label="Por salão ativo"
+          label="Por estabelecimento ativo"
           value={s.msgsPerActive === null ? "—" : num(s.msgsPerActive)}
           note="mensagens no mês (base do custo)"
         />
       </div>
       <TileTitle as="h2" icon="users" tint="blue" className="pb-3 text-lg">
-        Por salão
+        Por estabelecimento
       </TileTitle>
       <UsageTable rows={rows} now={now} />
     </AdminShell>

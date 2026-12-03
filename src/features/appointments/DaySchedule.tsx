@@ -111,7 +111,7 @@ export async function DaySchedule({
     n === 0
       ? hours
         ? "Nenhum atendimento ainda"
-        : "Salão fechado"
+        : "Estabelecimento fechado"
       : `${n} atendimento${n === 1 ? "" : "s"} · previsto ${formatBRL(forecastCents(rows))}`;
 
   return (

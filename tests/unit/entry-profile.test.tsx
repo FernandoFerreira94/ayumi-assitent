@@ -79,17 +79,17 @@ describe("EntrySalon", () => {
     );
     expect(screen.getByTestId("address-card")).toHaveTextContent("endereço opcional");
     await user.click(screen.getByRole("button", { name: /Salvar e continuar/ }));
-    expect(screen.getByRole("alert")).toHaveTextContent("Dê um nome ao salão");
+    expect(screen.getByRole("alert")).toHaveTextContent("Dê um nome ao estabelecimento");
     expect(saveOnboardingSalon).not.toHaveBeenCalled();
 
-    await user.type(screen.getByRole("textbox", { name: "Nome do salão" }), "Studio Carla");
+    await user.type(screen.getByRole("textbox", { name: "Nome do estabelecimento" }), "Studio Carla");
     await user.click(screen.getByRole("button", { name: /Salvar e continuar/ }));
     // Sem telefone não trava: o próximo aviso já é o do segmento
     expect(screen.getByRole("alert")).toHaveTextContent("Marque pelo menos um segmento");
     expect(onSaved).not.toHaveBeenCalled();
 
     // Telefone digitado errado continua avisando
-    await user.type(screen.getByRole("textbox", { name: /Telefone do salão/ }), "123");
+    await user.type(screen.getByRole("textbox", { name: /Telefone do estabelecimento/ }), "123");
     await user.click(screen.getByRole("button", { name: /Salvar e continuar/ }));
     expect(screen.getByRole("alert")).toHaveTextContent("Confira o telefone com DDD");
   });
@@ -139,7 +139,7 @@ describe("EntrySalon", () => {
     expect(fd.get("name")).toBe("Studio Carla");
     expect(fd.get("businessPhone")).toBe("(12) 98765-4321");
     expect(fd.getAll("segments")).toEqual(["nail_designer"]);
-    expect(notify.success).toHaveBeenCalledWith("Dados do salão salvos");
+    expect(notify.success).toHaveBeenCalledWith("Dados do estabelecimento salvos");
     expect(onSaved).toHaveBeenCalledWith("Studio Carla");
   });
 });

@@ -8,7 +8,7 @@ describe("avisos do dono", () => {
   it("resumo normal: sem alerta, plural certo", () => {
     const p = digestAlert(base);
     expect(p.title).toBe("Bubbly Admin · ontem");
-    expect(p.body).toBe("3 salões usaram o app ontem · 12 agendamentos e 40 mensagens");
+    expect(p.body).toBe("3 estabelecimentos usaram o app ontem · 12 agendamentos e 40 mensagens");
     expect(p.url).toBe("/admin/uso");
   });
 
@@ -16,12 +16,12 @@ describe("avisos do dono", () => {
     const p = digestAlert({ ...base, whatsappDown: 1, newSalons: 1, activeSalons: 1, appointments: 1, messagesOut: 1, idleSalons: 2 });
     expect(p.title).toBe("Bubbly Admin · atenção");
     expect(p.body).toBe(
-      "⚠️ 1 salão com WhatsApp caído · 1 salão novo · 1 salão usou o app ontem · 1 agendamento e 1 mensagem · 2 salões parados há 7+ dias",
+      "⚠️ 1 estabelecimento com WhatsApp caído · 1 estabelecimento novo · 1 estabelecimento usou o app ontem · 1 agendamento e 1 mensagem · 2 estabelecimentos parados há 7+ dias",
     );
   });
 
   it("aviso de cadastro não leva nome nem e-mail", () => {
-    expect(signupAlert().body).toBe("Novo salão cadastrado. Toque para ver no painel.");
+    expect(signupAlert().body).toBe("Novo estabelecimento cadastrado. Toque para ver no painel.");
   });
 
   it("ids de admin: espaços e vazios saem", () => {

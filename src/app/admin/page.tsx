@@ -45,7 +45,7 @@ export default async function AdminOverviewPage() {
           icon="users"
           tint="lavender"
           tone="brand"
-          label="Salões"
+          label="Estabelecimentos"
           value={num(u.salons)}
           note={newThisMonth ? `+${num(newThisMonth)} neste mês` : "nenhum novo neste mês"}
         />
@@ -55,7 +55,7 @@ export default async function AdminOverviewPage() {
           tone="ok"
           label="Ativos em 7 dias"
           value={num(u.active7)}
-          note={u.salons ? `${fmtPct(u.active7 / u.salons)} dos salões` : "sem salões ainda"}
+          note={u.salons ? `${fmtPct(u.active7 / u.salons)} dos estabelecimentos` : "sem estabelecimentos ainda"}
         />
         <KpiCard
           icon="chat"
@@ -63,7 +63,7 @@ export default async function AdminOverviewPage() {
           tone={u.salons && u.whatsapp < u.salons ? "wait" : "fg"}
           label="WhatsApp ligado"
           value={num(u.whatsapp)}
-          note={`de ${num(u.salons)} salões`}
+          note={`de ${num(u.salons)} estabelecimentos`}
         />
         <KpiCard
           icon="calendar"
@@ -85,7 +85,7 @@ export default async function AdminOverviewPage() {
           tint="orange"
           label="Clientes"
           value={num(t.clients)}
-          note={`nos salões · ${num(t.users)} ${t.users === 1 ? "pessoa usa" : "pessoas usam"} o app`}
+          note={`nos estabelecimentos · ${num(t.users)} ${t.users === 1 ? "pessoa usa" : "pessoas usam"} o app`}
         />
       </div>
 
@@ -98,9 +98,9 @@ export default async function AdminOverviewPage() {
         </section>
         <section className={adminCard} aria-labelledby="ov-salons">
           <TileTitle as="h2" id="ov-salons" icon="sparkles" tint="pink" className="text-lg">
-            Salões novos em 12 meses
+            Estabelecimentos novos em 12 meses
           </TileTitle>
-          <MonthBars label="Salões novos" points={months.map((m) => ({ month: m.month, value: m.salons }))} />
+          <MonthBars label="Estabelecimentos novos" points={months.map((m) => ({ month: m.month, value: m.salons }))} />
         </section>
       </div>
 
