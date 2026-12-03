@@ -12,6 +12,8 @@ import { overDailyLimit } from "./quota";
 import { MAX_MESSAGE, sendDirect } from "./send";
 import { listConversation, markRead, recordMessage, type ConversationMessage } from "./store";
 import { errCode } from "@/lib/log";
+import { loadAppointmentMessages, sendConfirmRequestNow, type AppointmentMessages } from "./appointment-messages";
+import { sendBookingNow } from "./booking-send";
 
 const input = z.object({ clientId: z.string().uuid(), text: z.string().trim().min(1).max(MAX_MESSAGE) });
 const clientIdOnly = z.string().uuid();
@@ -78,6 +80,45 @@ export async function loadChatClient(clientId: string): Promise<ActionResult<{ n
     if (!cli) return fail("NOT_ALLOWED");
     return ok({ name: cli.name, phone: cli.phone ? maskPhone(cli.phone) : "" });
   } catch {
+    return fail("UNKNOWN");
+  }
+}
+
+const appointmentMessageInput = z.object({ id: z.string().uuid(), which: z.enum(["booking", "confirm"]) });
+
+/** Folha "Mensagens ao cliente" do cartão: o que já saiu, o que sai sozinho e a prévia de cada mensagem. */
+export async function loadAppointmentMessagesAction(
+  appointmentId: string,
+): Promise<ActionResult<AppointmentMessages>> {
+  const { tenantId } = await requireTenant();
+  const id = clientIdOnly.safeParse(appointmentId);
+  if (!id.success) return fail("VALIDATION");
+  try {
+    return await loadAppointmentMessages(tenantId, id.data);
+  } catch (e) {
+    console.error(JSON.stringify({ level: "warn", msg: "appointment_messages_load_failed", ...errCode(e) }));
+    return fail("UNKNOWN");
+  }
+}
+
+/**
+ * "Enviar agora" da folha: mensagem de agendamento ou pedido de confirmação (1º aviso), com o texto da Central.
+ * Respeita o limite diário de mensagens manuais do estabelecimento (protege o número de bloqueio).
+ */
+export async function sendAppointmentMessageAction(
+  appointmentId: string,
+  which: "booking" | "confirm",
+): Promise<ActionResult> {
+  const { tenantId } = await requireTenant();
+  const p = appointmentMessageInput.safeParse({ id: appointmentId, which });
+  if (!p.success) return fail("VALIDATION");
+  try {
+    if (await withTenant(tenantId, (tx) => overDailyLimit(tx))) return fail("RATE_LIMITED");
+    return p.data.which === "booking"
+      ? await sendBookingNow(tenantId, p.data.id)
+      : await sendConfirmRequestNow(tenantId, p.data.id);
+  } catch (e) {
+    console.error(JSON.stringify({ level: "warn", msg: "appointment_message_failed", ...errCode(e) }));
     return fail("UNKNOWN");
   }
 }
