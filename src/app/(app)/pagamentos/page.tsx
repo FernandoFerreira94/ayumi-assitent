@@ -14,6 +14,7 @@ import { DepositModeCard } from "@/features/payments/ui/DepositModeCard";
 import { PaymentRules } from "@/features/payments/ui/PaymentRules";
 import { PaymentsMoves } from "@/features/payments/ui/PaymentsMoves";
 import { PaymentsTabs } from "@/features/payments/ui/PaymentsTabs";
+import { isMpFlash } from "@/features/payments/urls";
 import { getWalletSettings } from "@/features/wallet/core";
 import { walletGuide } from "@/features/wallet/rules";
 import { WalletRulesSheet } from "@/features/wallet/WalletRulesSheet";
@@ -79,7 +80,7 @@ export default async function PagamentosPage({
           mode={deposit.mode}
           acceptCard={deposit.acceptCard}
           account={deposit.account}
-          flash={mp === "ok" || mp === "erro" ? mp : null}
+          flash={isMpFlash(mp) ? mp : null}
         />
       ) : null}
       <PaymentRules settings={settings} />
