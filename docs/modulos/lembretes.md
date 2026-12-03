@@ -45,6 +45,7 @@
 - Ao agendar diz "está **agendado**", nunca "confirmado" (quem confirma é a cliente no 1º aviso). Rótulo em Ajustes: "Texto ao agendar". Horário que já passou não recebe mensagem (`booking-send`).
 - 1º aviso padrão termina em "Pode me confirmar?" + 1/2/3.
 - Respostas a 1/2/3 sem nome e na 1ª pessoa (`replies.ackText(intent, quando)`): "Prontinho! Seu horário de … está confirmado 💜", "Recebi seu pedido para cancelar/remarcar … Já te chamo por aqui …".
+- Menu 1/2/3 FICA nos avisos (decisão 03/12: número é lido sem IA, de graça). Texto livre é lido pelo Haiku. A resposta de remarcar pergunta a data: "Recebi seu pedido para remarcar o horário de {dia} às {hora}. Tem algum dia ou horário de preferência? Me diga aqui que eu verifico." (ver whatsapp.md, "Remarcar: dia de preferência").
 - Linha do pacote: "✨ Última sessão do seu pacote" quando n = total (> 1).
 - Nova tentativa do aviso de cancelamento não sai de madrugada (`quiet.nextSendable`).
 

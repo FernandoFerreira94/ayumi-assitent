@@ -28,7 +28,7 @@ const TOPICS = [
   },
   {
     title: "Respostas da cliente",
-    text: "Quando ela responde 1, 2 ou 3 ao aviso, recebe a resposta da aba correspondente. Conversa solta nunca recebe resposta automática.",
+    text: "Quando ela responde 1, 2 ou 3 ao aviso (ou escreve com as palavras dela), recebe a resposta da aba correspondente; a de remarcar pergunta qual dia ou horário ela prefere. Conversa solta nunca recebe resposta automática.",
   },
   {
     title: "Sempre enviadas",
@@ -36,7 +36,7 @@ const TOPICS = [
   },
   {
     title: "Leitura das respostas",
-    text: "A IA lê o que a cliente responde ao aviso, entende se ela confirmou, quer cancelar ou remarcar, e avisa você. Cancelar, remarcar e qualquer dúvida ficam com você, e a cliente recebe um aviso de que você continua a conversa.",
+    text: "Resposta com número (1, 2 ou 3) é entendida sem IA. Quando ela escreve com as palavras dela, a IA lê e entende se confirmou, quer remarcar ou cancelar. O horário nunca é cancelado nem mudado sozinho: você é avisada e decide. Qualquer dúvida fica com você.",
   },
 ] as const;
 

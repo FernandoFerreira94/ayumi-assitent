@@ -12,6 +12,7 @@ import { sessionUseText, type SessionUse } from "@/features/wallet/session-use";
 import type { ActionResult } from "@/lib/errors";
 import { updateStatus } from "./actions";
 import { NotifyAsk } from "./NotifyAsk";
+import { RescheduleOptions } from "./RescheduleOptions";
 import { EditAppointmentSheet } from "./EditAppointmentSheet";
 import { EditDetailsSheet } from "./EditDetailsSheet";
 import { canMarkNoShow, noShowHint } from "./no-show";
@@ -221,10 +222,8 @@ export function AppointmentCard({ id, time, date, start: startHHMM, minutes, cli
           {notes}
         </p>
       ) : null}
-      {status === "reschedule_requested" ? (
-        <p className="rounded-xl bg-wait-bg px-3 py-2 text-sm font-semibold text-wait">
-          Ela pediu para remarcar. Combine pela conversa; se ficar neste horário, toque em Confirmar.
-        </p>
+      {status === "reschedule_requested" && !past ? (
+        <RescheduleOptions id={id} clientName={clientName} onSettled={onSettled} />
       ) : null}
       {open ? (
         /* Ação principal grande; abaixo, todas as outras à vista (sem "Mais") */

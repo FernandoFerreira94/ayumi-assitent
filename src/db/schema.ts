@@ -71,7 +71,7 @@ export const tenants = pgTable("tenants", {
   bookingNotice: boolean("booking_notice").notNull().default(true),
   /** Aviso de cancelamento ligado; desligado, o "Avisar a cliente" do cancelar não manda nada */
   cancelNotice: boolean("cancel_notice").notNull().default(true),
-  /** Resposta automática quando a cliente responde 1, 2 ou 3 (padrão ligado) */
+  /** Resposta automática quando a cliente confirma, pede para remarcar ou cancelar (padrão ligado) */
   replyNotice: boolean("reply_notice").notNull().default(true),
   /** Textos das respostas a 1 (Confirmado), 2 (Reagendar) e 3 (Cancelar); null = o padrão do app */
   replyConfirmTemplate: text("reply_confirm_template"),
@@ -222,6 +222,14 @@ export const appointments = pgTable(
     noReplyAt: timestamp("no_reply_at", { withTimezone: true }),
     /** Resposta automática guardada porque a cliente escreveu entre 21h e 6h; sai às 6h */
     pendingReply: text("pending_reply"),
+    /** Dia que a cliente pediu ao remarcar pelo WhatsApp (YYYY-MM-DD); zera quando o horário muda */
+    reschedulePrefDate: date("reschedule_pref_date"),
+    /** Horário pedido (HH:MM), se ela disse */
+    reschedulePrefTime: text("reschedule_pref_time"),
+    /** Período pedido sem horário exato: manha, tarde ou noite */
+    reschedulePrefPeriod: text("reschedule_pref_period").$type<"manha" | "tarde" | "noite">(),
+    /** Quando o pedido de dia/horário chegou */
+    reschedulePrefAt: timestamp("reschedule_pref_at", { withTimezone: true }),
     /** Aviso de remarcação pendente: pode sair a partir deste instante (o arraste espera o Desfazer); null = nada a avisar */
     rescheduleNoticeAt: timestamp("reschedule_notice_at", { withTimezone: true }),
     /** Aviso de cancelamento pendente: sai a partir daqui (depois do Desfazer); null = nada a mandar */
@@ -367,7 +375,7 @@ export const messages = pgTable(
     /** MessageKind de features/messaging/store */
     kind: text("kind").notNull(),
     body: text("body").notNull(),
-    /** Intent de features/messaging/replies (resposta 1/2/3 ao lembrete) */
+    /** Intent de features/messaging/replies (confirmar, remarcar ou cancelar, na resposta ao lembrete) */
     intent: text("intent"),
     /** Id da mensagem no WhatsApp: barra o webhook repetido e o eco do próprio envio */
     externalId: text("external_id"),
