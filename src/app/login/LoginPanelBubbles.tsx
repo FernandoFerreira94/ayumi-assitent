@@ -9,7 +9,13 @@ type Bubble = { x: number; y: number; r: number; v: number; p: number };
  * (site/public/js/bolha.js, bubbleField): sobem, balançam, fogem do cursor e renascem embaixo.
  * Só roda com o painel visível (>= 1024px), para na aba escondida e fica parada com movimento reduzido.
  */
-export function LoginPanelBubbles() {
+/** Cores do degradê de cada bolha: Bolha (lavanda e rosa) ou Topete (céu e azul). */
+const TONES = {
+  bolha: ["rgba(255,255,255,.7)", "rgba(255,143,177,.7)", "rgba(241,237,255,.7)"],
+  topete: ["rgba(255,255,255,.75)", "rgba(56,189,248,.75)", "rgba(219,234,254,.7)"],
+} as const;
+
+export function LoginPanelBubbles({ tone = "bolha" }: { tone?: keyof typeof TONES }) {
   const ref = useRef<HTMLCanvasElement>(null);
 
   useEffect(() => {
@@ -60,9 +66,9 @@ export function LoginPanelBubbles() {
         if (b.y < -50) B[i] = nb(false);
         // Mesmo degradê do site, clareado para o fundo lavanda
         const g = cx!.createLinearGradient(b.x - b.r, b.y - b.r, b.x + b.r, b.y + b.r);
-        g.addColorStop(0, "rgba(255,255,255,.7)");
-        g.addColorStop(0.5, "rgba(255,143,177,.7)");
-        g.addColorStop(1, "rgba(241,237,255,.7)");
+        g.addColorStop(0, TONES[tone][0]);
+        g.addColorStop(0.5, TONES[tone][1]);
+        g.addColorStop(1, TONES[tone][2]);
         cx!.strokeStyle = g;
         cx!.lineWidth = 1.6;
         cx!.beginPath();
@@ -107,7 +113,7 @@ export function LoginPanelBubbles() {
       document.removeEventListener("visibilitychange", start);
       removeEventListener("pointermove", onMove);
     };
-  }, []);
+  }, [tone]);
 
   return <canvas ref={ref} className="pointer-events-none absolute inset-0 size-full" aria-hidden="true" />;
 }

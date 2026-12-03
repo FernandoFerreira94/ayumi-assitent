@@ -1,6 +1,7 @@
 import { getSessionCookie } from "better-auth/cookies";
 import { NextResponse, type NextRequest } from "next/server";
 import { canonicalRedirect } from "@/lib/canonical-host";
+import { SEG_COOKIE, SEG_MAX_AGE, isDeviceSegment, segCookieDomain } from "@/lib/segment-device";
 
 // Checagem otimista (só olha o cookie). A validação real é feita no servidor por requireSession().
 // Se o cookie existe mas a sessão não vale mais, requireSession() manda para /login?sessao=invalida:
@@ -8,6 +9,22 @@ import { canonicalRedirect } from "@/lib/canonical-host";
 const PUBLIC_PATHS = new Set(["/privacidade", "/termos", "/redefinir-senha"]);
 
 export function proxy(request: NextRequest) {
+  const res = route(request);
+  // ?seg=barbearia|salao (links do site): o aparelho lembra, e o login e o ícone seguem o segmento
+  const seg = request.nextUrl.searchParams.get("seg");
+  if (isDeviceSegment(seg)) {
+    const host = request.headers.get("x-forwarded-host") ?? request.headers.get("host");
+    res.cookies.set(SEG_COOKIE, seg, {
+      path: "/",
+      maxAge: SEG_MAX_AGE,
+      sameSite: "lax",
+      domain: segCookieDomain(host),
+    });
+  }
+  return res;
+}
+
+function route(request: NextRequest) {
   const canonical = canonicalRedirect(
     request.headers.get("x-forwarded-host") ?? request.headers.get("host"),
     request.nextUrl,
@@ -41,6 +58,6 @@ export function proxy(request: NextRequest) {
 
 export const config = {
   matcher: [
-    "/((?!api|\\.well-known|_next/static|_next/image|icons|manifest.webmanifest|sw.js|offline|icon.png|apple-icon.png|og.png).*)",
+    "/((?!api|\\.well-known|_next/static|_next/image|icons|manifest.webmanifest|manifest-barbearia.webmanifest|sw.js|offline|icon.png|apple-icon.png|og.png).*)",
   ],
 };

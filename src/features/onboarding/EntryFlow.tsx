@@ -9,6 +9,7 @@ import { useMascotKind } from "@/components/brand/useMascotKind";
 import { saveMascot } from "@/features/salon/mascot-actions";
 import { MascotChooser } from "@/features/salon/MascotChooser";
 import { suggestedMascot } from "@/features/salon/mascot-suggest";
+import { segmentOf, writeSegCookie } from "@/lib/segment-device";
 import { notify } from "@/components/feedback/toast";
 import { LaunchNotice } from "@/features/launch/LaunchNotice";
 import { Icon, IconTile, type IconName, type Tint } from "@/components/ui/Icon";
@@ -170,6 +171,8 @@ export function EntryFlow({
           onSaved={(name, segs) => {
             setSalonName(name);
             setSegments(segs);
+            // Barbearia: o aparelho já lembra (login e ícone com o Topete)
+            writeSegCookie(segmentOf(segs));
             setGreetName(firstName(person.firstName) || greetName);
             if (profileOnly) {
               router.replace("/agenda");

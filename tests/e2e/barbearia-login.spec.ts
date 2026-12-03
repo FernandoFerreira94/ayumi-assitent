@@ -1,0 +1,27 @@
+import { expect, test } from "@playwright/test";
+
+// Aparelho de barbearia: vindo do site com ?seg=barbearia, o login e o ícone de instalação são do Topete e ficam lembrados
+test("login de barbearia mostra o Topete e lembra no aparelho", async ({ page, context }) => {
+  await page.goto("/login?seg=barbearia");
+  await expect(page.locator("main[data-mascot]")).toHaveAttribute("data-mascot", "topete");
+  const seg = (await context.cookies()).find((c) => c.name === "bubbly_seg");
+  expect(seg?.value).toBe("barbearia");
+
+  // Voltou outro dia, sem o ?seg: continua o Topete, com o manifesto e o ícone dele
+  await page.goto("/login");
+  await expect(page.locator("main[data-mascot]")).toHaveAttribute("data-mascot", "topete");
+  await expect(page.locator('link[rel="manifest"]')).toHaveAttribute("href", /manifest-barbearia\.webmanifest$/);
+  await expect(page.locator('link[rel="apple-touch-icon"]').first()).toHaveAttribute("href", /apple-icon-topete\.png$/);
+
+  // Salão de beleza volta para a Bolha
+  await page.goto("/login?seg=salao");
+  await expect(page.locator("main[data-mascot]")).toHaveAttribute("data-mascot", "bolha");
+});
+
+test("manifesto e ícones do Topete estão publicados", async ({ request }) => {
+  const res = await request.get("/manifest-barbearia.webmanifest");
+  expect(res.ok()).toBe(true);
+  const m = await res.json();
+  for (const icon of m.icons) expect((await request.get(icon.src)).ok()).toBe(true);
+  expect((await request.get("/icons/apple-icon-topete.png")).ok()).toBe(true);
+});

@@ -1433,6 +1433,22 @@ button {
     opacity: 0.7;
   }
 }
+/* Aparelho de barbearia: o mesmo login com o Topete, em marinho e céu */
+[data-mascot="topete"] .login-panel {
+  background: linear-gradient(160deg, #172554 0%, #1e40af 50%, #38bdf8 100%);
+}
+[data-mascot="topete"] .login-star {
+  fill: #93c5fd;
+}
+[data-mascot="topete"] .login-star-pink {
+  fill: #38bdf8;
+}
+[data-mascot="topete"] .login-star-light {
+  fill: #e0f2fe;
+}
+[data-mascot="topete"] .login-panel-shadow {
+  background: #0b1a4a;
+}
 .mascot-think {
   animation: mascot-think 1.2s ease-in-out infinite;
 }

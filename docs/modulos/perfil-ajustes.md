@@ -30,7 +30,7 @@ Links internos apontam direto para a seção (`/ajustes/whatsapp`, `/ajustes/cal
 - Seção nova: entrada em `settings/sections.ts` (+ âncora em `LEGACY_HASH` se substituir algo), linha na lista, `loading.tsx`, passo no `tour/steps.ts` e teste em `tests/e2e/ajustes.spec.ts`.
 - Ações continuam em sheet/diálogo **dentro** da seção; seção nova é só para organizar assunto, nunca para uma ação.
 - O webhook do WhatsApp não é religado no render: `WhatsAppCard` chama `whatsappStatus` uma vez ao abrir conectado.
-- Ícone da tela de início e login são sempre da Bolha; o mascote escolhido troca cores e splash, não o ícone.
+- Ícone da tela de início e login são da Bolha; o mascote escolhido troca cores e splash, não o ícone. Exceção desde 03/12: **aparelho de barbearia** (cookie `bubbly_seg=barbearia`, `lib/segment-device.ts`) vê o Topete no login (painel azul) e instala com o ícone/manifesto do Topete (`public/manifest-barbearia.webmanifest`, `icons/*topete*`, trocados pelo `segmentGate` no `<head>`). Quem grava o cookie: o site (/barbearia e a chave Salão | Barbearia, domínio `.bubbly.app.br`), o proxy (`?seg=` nos links) e o app (`SegmentSync` no layout `(app)` e a entrada, pelos segmentos: `barbeiro` = barbearia). Em "Seu assistente", barbearia já começa no Topete (`suggestedMascot`). O app das lojas (Capacitor) e as telas de abertura do iPhone seguem com a Bolha.
 - Testes: `tests/e2e/ajustes.spec.ts`, `tour.spec.ts`, `install.spec.ts`, `shell.spec.ts`; unit `settings-sections`, `tour`, `salon-profile`, `install-platform`, `update-check`.
 
 ## LGPD em Meu perfil (13/11)

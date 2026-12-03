@@ -9,6 +9,7 @@ import { ServiceWorkerRegister } from "@/components/nav/ServiceWorkerRegister";
 import { KeyboardWatcher } from "@/components/system/KeyboardWatcher";
 import { NativeBridge } from "@/features/native/NativeBridge";
 import { SHARE_DESCRIPTION, shareMeta, siteUrl } from "@/lib/share-meta";
+import { segmentGate } from "@/lib/segment-device";
 import "./globals.css";
 import "@/components/brand/mascot-themes.css";
 
@@ -56,6 +57,8 @@ export default function RootLayout({ children }: LayoutProps<"/">) {
         <script dangerouslySetInnerHTML={{ __html: splashGate }} />
         {/* Cores do mascote escolhido já na primeira pintura (o servidor confirma depois, em MascotSync) */}
         <script dangerouslySetInnerHTML={{ __html: mascotGate }} />
+        {/* Aparelho de barbearia: ícone e manifesto do Topete ao instalar */}
+        <script dangerouslySetInnerHTML={{ __html: segmentGate }} />
       </head>
       <body className="min-h-full">
         <div className="status-fill" aria-hidden="true" />
