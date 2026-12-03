@@ -135,6 +135,29 @@ d("clientes por profissional (Postgres real)", () => {
     expect(gh.data.summary?.spent).toBeNull();
   });
 
+  it("carteira e pacotes da cliente: só a dona recebe (gerente e profissional, nada do dinheiro do salão)", async () => {
+    const [{ id: pkg }] = await admin`insert into client_packages (tenant_id, client_id, name, service_id, service_ids, sessions_total, price_cents, sold_on, expires_on)
+      values (${T}, ${c2}, 'Pacote 4', ${svc}, ${[svc]}::uuid[], 4, 15000, '2026-10-10', '2099-01-01') returning id`;
+    await admin`insert into client_ledger (tenant_id, client_id, client_package_id, kind, sessions, occurred_at)
+      values (${T}, ${c2}, ${pkg}, 'session_grant', 4, now())`;
+    await admin`insert into client_ledger (tenant_id, client_id, kind, amount_cents, sessions, occurred_at)
+      values (${T}, ${c2}, 'credit_in', 2000, 0, now())`;
+    as(DONA());
+    const own = await actions.loadClientCard(c2);
+    if (!own.ok) throw new Error(own.code);
+    expect(own.data.packages).toHaveLength(1);
+    expect(own.data.wallet.balanceCents).toBe(2000);
+    expect(own.data.salonMoney).toBe(true);
+    for (const who of [GERENTE(), ANA()]) {
+      as(who);
+      const card = await actions.loadClientCard(c2);
+      if (!card.ok) throw new Error(card.code);
+      expect(card.data.salonMoney, who.role).toBe(false);
+      expect(card.data.packages, who.role).toEqual([]);
+      expect(card.data.wallet, who.role).toEqual({ balanceCents: 0, moves: [] });
+    }
+  });
+
   it("card e histórico de C3 pela Ana: NOT_ALLOWED", async () => {
     as(ANA());
     expect(await actions.loadClientCard(c3)).toMatchObject({ ok: false, code: "NOT_ALLOWED" });

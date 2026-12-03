@@ -67,4 +67,13 @@ d("Painel por papel (Postgres real)", () => {
     expect(dash.next?.spentCents).toBeNull();
     expect(dash.year[date]?.n).toBe(2);
   });
+
+  it("Bolha: o recebido no mês só sai para quem vê o dinheiro do salão", async () => {
+    const { loadMascotFacts } = await import("@/features/dashboard/mascot-facts");
+    const now = new Date(`${date}T20:00:00-03:00`);
+    expect(typeof (await loadMascotFacts(T, now)).monthReceivedCents).toBe("number");
+    const hidden = await loadMascotFacts(T, now, false);
+    expect(hidden.monthReceivedCents).toBeNull();
+    expect(typeof hidden.tomorrowCount).toBe("number");
+  });
 });

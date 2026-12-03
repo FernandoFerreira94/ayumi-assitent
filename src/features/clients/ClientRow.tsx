@@ -613,20 +613,25 @@ export function ClientCardContent({
               </button>
             </div>
           ) : null}
-          <ClientWallet
-            clientId={client.id}
-            clientName={client.name}
-            wallet={data.wallet}
-            nested={nested}
-            onChanged={load}
-          />
-          <ClientPackages
-            clientId={client.id}
-            clientName={client.name}
-            packages={data.packages}
-            nested={nested}
-            onChanged={load}
-          />
+          {/* Carteira e pacotes são dinheiro do salão: só a dona (a gerente e a profissional nem recebem) */}
+          {data.salonMoney ? (
+            <>
+              <ClientWallet
+                clientId={client.id}
+                clientName={client.name}
+                wallet={data.wallet}
+                nested={nested}
+                onChanged={load}
+              />
+              <ClientPackages
+                clientId={client.id}
+                clientName={client.name}
+                packages={data.packages}
+                nested={nested}
+                onChanged={load}
+              />
+            </>
+          ) : null}
           {data.history.length ? (
             <section aria-label="Histórico" className="glass rounded-2xl px-4 py-3">
               <h3 className="flex items-baseline justify-between gap-2 pb-1 text-xs font-bold uppercase tracking-wide text-muted">

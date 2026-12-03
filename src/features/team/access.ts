@@ -47,6 +47,12 @@ export function canOpenPath(role: Role, pathname: string): boolean {
 /** Dinheiro do salão nas telas que todos abrem (caixas do Painel, receita por serviço, gasto da cliente): só a dona. */
 export const canSeeMoney = (role: Role) => role === "owner";
 
+/**
+ * Ganhos do dia no topo do Painel: a dona vê os do salão e a profissional os dela (a agenda já vem só com os
+ * atendimentos dela). A gerente não recebe os valores.
+ */
+export const canSeeDayMoney = (role: Role) => role !== "admin";
+
 /** Visão de ano do Calendário (contagem do salão todo no ano): só dona e gerente. */
 export const canOpenYearView = (role: Role) => role !== "professional";
 

@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { canEditServices, canOpenPath, canOpenYearView, canSeeMoney } from "@/features/team/access";
+import { canEditServices, canOpenPath, canOpenYearView, canSeeDayMoney, canSeeMoney } from "@/features/team/access";
 
 describe("telas por papel", () => {
   it("dona abre tudo", () => {
@@ -26,6 +26,11 @@ describe("telas por papel", () => {
   it("profissional abre agenda, calendário, clientes, calendários, notificações e expediente", () => {
     for (const p of ["/agenda", "/calendario", "/clientes/1", "/ajustes", "/ajustes/calendarios", "/ajustes/notificacoes", "/ajustes/expediente"])
       expect(canOpenPath("professional", p)).toBe(true);
+  });
+  it("ganhos do dia no Painel: dona (salão) e profissional (os dela); gerente não vê", () => {
+    expect(canSeeDayMoney("owner")).toBe(true);
+    expect(canSeeDayMoney("professional")).toBe(true);
+    expect(canSeeDayMoney("admin")).toBe(false);
   });
   it("visão de ano do Calendário: só dona e gerente", () => {
     expect(canOpenYearView("owner")).toBe(true);

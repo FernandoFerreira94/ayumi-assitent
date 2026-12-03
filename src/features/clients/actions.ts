@@ -146,10 +146,12 @@ export type ClientCard = {
   averageGap: number | null;
   /** retorno previsto da última visita (sem horário marcado e sem "Não precisa") */
   ret: { appointmentId: string; day: string; service: string; late: boolean } | null;
-  /** Carteira: crédito da cliente e os últimos movimentos dele */
+  /** Carteira: crédito da cliente e os últimos movimentos dele (zerada fora da dona) */
   wallet: { balanceCents: number; moves: { day: string; label: string; cents: number }[] };
-  /** Pacotes da cliente (os que ainda têm sessão ou venceram há pouco aparecem primeiro) */
+  /** Pacotes da cliente (os que ainda têm sessão ou venceram há pouco aparecem primeiro); vazio fora da dona */
   packages: { id: string; name: string; left: number; total: number; until: string | null; expired: boolean }[];
+  /** Só a dona: a ficha mostra Carteira e Pacotes (com vender e lançar crédito) */
+  salonMoney: boolean;
 };
 
 /** Dados do cartão da cliente, já em texto para a tela (o fuso é o do servidor, igual à agenda). */
@@ -163,9 +165,9 @@ export async function loadClientCard(id: string): Promise<ActionResult<ClientCar
       return {
         view,
         s: await clientSummary(tx, id, new Date(), view.professionalId),
-        // Crédito no salão é dinheiro do salão: só a dona
+        // Crédito e pacotes são dinheiro do salão: só a dona recebe (os outros nem consultam)
         moves: view.salonMoney ? await clientMoves(tx, id) : [],
-        pkgs: await clientPackageList(tx, id, todayStr()),
+        pkgs: view.salonMoney ? await clientPackageList(tx, id, todayStr()) : [],
       };
     });
     if (!res) return fail("NOT_ALLOWED");
@@ -195,6 +197,7 @@ export async function loadClientCard(id: string): Promise<ActionResult<ClientCar
               late: s.ret.due < todayStr(),
             }
           : null,
+      salonMoney: view.salonMoney,
       wallet: {
         balanceCents: walletBalance(moves),
         moves: walletStatement(moves).map((m) => ({

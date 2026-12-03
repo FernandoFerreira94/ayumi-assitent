@@ -17,7 +17,7 @@ import { dayRange, formatDayTitle, greeting, isDateStr, todayStr } from "@/lib/d
 import { requireTenant } from "@/lib/tenant";
 import { loadAgendaScope } from "@/features/team/agenda-scope-server";
 import { ownAgendaId } from "@/features/team/permissions";
-import { canSeeMoney } from "@/features/team/access";
+import { canSeeDayMoney, canSeeMoney } from "@/features/team/access";
 import { ProfessionalFilter } from "@/features/team/ProfessionalFilter";
 import { clientScopeOf } from "@/features/clients/scope-server";
 
@@ -39,16 +39,18 @@ export default async function PainelPage({ searchParams }: PageProps<"/agenda">)
   // Com 2+ profissionais: filtro "Todas / por profissional"; profissional vê só a própria agenda
   const scope = await loadAgendaScope(me);
   const clientScopeId = await clientScopeOf(me);
+  const seeMoney = canSeeMoney(me.role);
   const [rows, facts] = await Promise.all([
     withTenant(tenantId, (tx) => listDay(tx, dayRange(date), scope.filterId)),
-    date === today ? loadMascotFacts(tenantId) : undefined,
+    date === today ? loadMascotFacts(tenantId, new Date(), seeMoney) : undefined,
   ]);
+  // Ganhos do dia: dona (salão) e profissional (os dela); a gerente não recebe os valores
+  const dayMoney = canSeeDayMoney(me.role);
   const label = formatDayTitle(date);
   // Celular não carrega as caixas do desktop (nem consulta o banco para elas)
   const desk = userAgent({ headers: await headers() }).device.type !== "mobile";
   // Profissional (D5): caixas do desktop só com a agenda dela e sem os números do salão; gerente: sem os números
   const professionalId = ownAgendaId(me);
-  const seeMoney = canSeeMoney(me.role);
   const p = { tenantId, date, professionalId, seeMoney };
 
   return (
@@ -60,8 +62,8 @@ export default async function PainelPage({ searchParams }: PageProps<"/agenda">)
           <DayHero
             briefing={dayBriefing(rows, new Date(), date === today)}
             isToday={date === today}
-            receivedCents={receivedCents(rows)}
-            forecastCents={forecastCents(rows)}
+            receivedCents={dayMoney ? receivedCents(rows) : null}
+            forecastCents={dayMoney ? forecastCents(rows) : null}
             facts={facts}
           />
         </div>
