@@ -1,10 +1,18 @@
-import { and, eq } from "drizzle-orm";
+import { and, eq, sql } from "drizzle-orm";
 import type { Tx } from "@/db/client";
 import { appointments, clients, googleEventLinks, services, tenants } from "@/db/schema";
 import { GoogleAuthError, type CalendarEventInput, type CalendarPort } from "./calendar";
 import { serviceLabel } from "@/features/appointments/core";
 
 export type SyncResult = "synced" | "skipped" | "auth" | "failed";
+
+/**
+ * Trava a linha do atendimento até o fim da transação (`select ... for update`): duas sincronizações do mesmo
+ * atendimento não criam dois eventos (a segunda espera e já vê o id que a primeira gravou).
+ */
+export async function lockAppointment(tx: Tx, appointmentId: string): Promise<void> {
+  await tx.execute(sql`select id from appointments where id = ${appointmentId} for update`);
+}
 
 /** O atendimento com o que vai para o evento do Google (cliente, serviço, salão). */
 export async function syncSource(tx: Tx, appointmentId: string) {
@@ -63,6 +71,7 @@ export async function syncAppointment(
   accountUserId?: string,
 ): Promise<SyncResult> {
   if (!port) return "skipped";
+  await lockAppointment(tx, appointmentId);
   const a = await syncSource(tx, appointmentId);
   if (!a) return "skipped";
   const event = eventFor(a);

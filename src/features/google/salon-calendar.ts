@@ -4,7 +4,7 @@ import { getDb, withTenant, type Tx } from "@/db/client";
 import { appointments, googleEventLinks, professionals } from "@/db/schema";
 import { getFeatures } from "@/features/salon/features";
 import { GoogleAuthError, type CalendarPort } from "./calendar";
-import { eventFor, syncSource, type SyncResult } from "./sync";
+import { eventFor, lockAppointment, syncSource, type SyncResult } from "./sync";
 
 /** Conta Google que recebe o evento de um atendimento. */
 export type CalendarTarget = { userId: string; professionalId: string };
@@ -152,6 +152,9 @@ const failure = (e: unknown): SyncResult => (e instanceof GoogleAuthError ? "aut
  * Cada conta é tratada à parte: erro numa não impede a outra. O resultado é o da conta da profissional.
  */
 export async function syncSalonAppointment(tx: Tx, appointmentId: string, acc: SalonAccounts): Promise<SyncResult> {
+  // Uma sincronização por atendimento de cada vez: a outra espera e já lê os vínculos que esta gravou (sem isso,
+  // as duas criavam o evento e um ficava órfão no Google, voltando depois como bloqueio)
+  await lockAppointment(tx, appointmentId);
   const src = await syncSource(tx, appointmentId);
   if (!src) return "skipped";
   const plan = await planOf(tx, appointmentId, acc);

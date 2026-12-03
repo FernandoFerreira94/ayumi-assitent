@@ -48,25 +48,20 @@ vi.mock("@/features/google/calendar", async (orig) => ({
 
 // Guarda contra conexão aninhada: com a transação do salão aberta, nada pode pegar outra conexão do pool (com 10
 // sincronizações ao mesmo tempo o pool travaria). Contas e tokens são lidos antes de abrir a transação.
-let inTx = 0;
+// Por fluxo assíncrono (AsyncLocalStorage): duas sincronizações em paralelo não se confundem.
 const nested: string[] = [];
 vi.mock("@/db/client", async (orig) => {
   const m = await orig<typeof import("@/db/client")>();
+  const { AsyncLocalStorage } = await import("node:async_hooks");
+  const inTx = new AsyncLocalStorage<boolean>();
   return {
     ...m,
     getDb: () => {
-      if (inTx > 0) nested.push(new Error().stack ?? "getDb");
+      if (inTx.getStore()) nested.push(new Error().stack ?? "getDb");
       return m.getDb();
     },
     withTenant: <T,>(tenantId: string, fn: (tx: import("@/db/client").Tx) => Promise<T>) =>
-      m.withTenant(tenantId, async (tx) => {
-        inTx++;
-        try {
-          return await fn(tx);
-        } finally {
-          inTx--;
-        }
-      }),
+      m.withTenant(tenantId, (tx) => inTx.run(true, () => fn(tx))),
   };
 });
 
@@ -374,6 +369,13 @@ d("calendário do salão no Google e no link do iPhone (Postgres real)", () => {
     } finally {
       await admin`update account set "accessTokenExpiresAt" = now() + interval '1 hour' where "userId" = ${users.bia}`;
     }
+  });
+
+  it("duas sincronizações ao mesmo tempo do mesmo atendimento: um evento por conta (trava no atendimento)", async () => {
+    const a = await appt(T, bia);
+    await Promise.all([google.syncAppointmentSafe(T, a), google.syncAppointmentSafe(T, a)]);
+    expect(calls.filter((c) => c.op === "create").map((c) => c.token).sort()).toEqual([tok.bia, tok.dona].sort());
+    expect((await linksOf(a)).length).toBe(2);
   });
 
   it("com o calendário do salão desligado, só a profissional recebe", async () => {
