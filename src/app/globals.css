@@ -305,9 +305,13 @@ select[aria-invalid="true"] {
   border-color: var(--fail);
 }
 
-button {
-  font: inherit;
-  cursor: pointer;
+/* Na camada base: assim font-bold, text-sm etc. do Tailwind valem nos botões (fora de camada, isto vencia as classes
+   e todo botão herdava o peso fino do texto em volta) */
+@layer base {
+  button {
+    font: inherit;
+    cursor: pointer;
+  }
 }
 
 :focus-visible {
