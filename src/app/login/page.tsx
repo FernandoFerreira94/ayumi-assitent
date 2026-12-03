@@ -17,7 +17,7 @@ export default function LoginPage({ searchParams }: PageProps<"/login">) {
   return (
     <Suspense
       fallback={
-        <main data-mascot="bolha" className="mx-auto grid min-h-dvh max-w-md place-items-center px-6">
+        <main className="mx-auto grid min-h-dvh max-w-md place-items-center px-6">
           <div className="skel h-13 w-full rounded-2xl" aria-hidden="true" />
         </main>
       }

@@ -10,8 +10,17 @@ test("login de barbearia mostra o Topete e lembra no aparelho", async ({ page, c
   // Voltou outro dia, sem o ?seg: continua o Topete, com o manifesto e o ícone dele
   await page.goto("/login");
   await expect(page.locator("main[data-mascot]")).toHaveAttribute("data-mascot", "topete");
-  await expect(page.locator('link[rel="manifest"]')).toHaveAttribute("href", /manifest-barbearia\.webmanifest$/);
-  await expect(page.locator('link[rel="apple-touch-icon"]').first()).toHaveAttribute("href", /apple-icon-topete\.png$/);
+  // O Next pode repetir os links do <head> no streaming: todos apontam para o Topete
+  await expect
+    .poll(() => page.locator('link[rel="manifest"]').evaluateAll((ls) => ls.map((l) => l.getAttribute("href"))))
+    .toEqual(expect.arrayContaining(["/manifest-barbearia.webmanifest"]));
+  await expect
+    .poll(() =>
+      page
+        .locator('link[rel="manifest"], link[rel="apple-touch-icon"]')
+        .evaluateAll((ls) => ls.every((l) => /barbearia|topete/.test(l.getAttribute("href") ?? ""))),
+    )
+    .toBe(true);
 
   // Mesmo no endereço padrão o aparelho recebe o manifesto e o ícone do Topete
   const man = await page.request.get("/manifest.webmanifest");
