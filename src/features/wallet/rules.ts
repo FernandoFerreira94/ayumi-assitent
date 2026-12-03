@@ -421,7 +421,7 @@ export type WalletGuide = { intro: string; steps: GuideStep[]; groups: GuideGrou
  */
 export function walletGuide(p: WalletPolicy): WalletGuide {
   const h = p.cancelNoticeHours;
-  const keep = "Você fica com o sinal. O resto vira crédito.";
+  const keep = `Você fica com o sinal (**${p.depositPct}%**). Se ela pagou mais que o sinal, a diferença vira crédito.`;
   const credit = "Tudo vira crédito.";
   const cancel: GuideOutcome[] =
     h === 0

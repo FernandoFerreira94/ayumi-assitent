@@ -104,14 +104,22 @@ export function WalletSettingsForm({ settings }: { settings: WalletSettings }) {
               ? "Cancelou em cima da hora: você fica com o sinal"
               : `Cancelou com menos de ${notice}h: você fica com o sinal`
           }
-          hint={lateKeeps ? "O resto vira crédito da cliente." : "Tudo vira crédito da cliente."}
+          hint={
+            lateKeeps
+              ? "Se ela pagou mais que o sinal, a diferença vira crédito."
+              : "Tudo o que ela pagou vira crédito."
+          }
         />
         <Toggle
           name="noShowKeepsDeposit"
           checked={noShowKeeps}
           onChange={setNoShowKeeps}
           label="Faltou: você fica com o sinal"
-          hint={noShowKeeps ? "O resto vira crédito da cliente." : "Tudo vira crédito da cliente."}
+          hint={
+            noShowKeeps
+              ? "Se ela pagou mais que o sinal, a diferença vira crédito."
+              : "Tudo o que ela pagou vira crédito."
+          }
         />
         <Toggle
           name="noShowUsesSession"
