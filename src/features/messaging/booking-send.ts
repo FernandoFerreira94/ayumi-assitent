@@ -11,7 +11,7 @@ import { errCode } from "@/lib/log";
 import { paidCentsSql } from "@/features/wallet/core";
 import { sessionUseSql } from "@/features/wallet/packages";
 import { parseSessionUse } from "@/features/wallet/session-use";
-import { withAskTail } from "@/features/reminders/text";
+import { OPTIONS } from "@/features/reminders/text";
 import { asFirstReminder } from "./reschedule-send";
 import { pixCopyPaste } from "@/features/wallet/pix-brcode";
 import { nextSendable } from "@/features/reminders/quiet";
@@ -101,11 +101,11 @@ export async function sendBookingMessage(
       address: t?.address,
       mapUrl: mapLinkUrl(tenantId),
     });
-    // Agendou já dentro da janela do 1º aviso: esta mensagem vale como o 1º aviso (pede a confirmação),
+    // Agendou já dentro da janela do 1º aviso: esta mensagem vale como o 1º aviso (pede a confirmação com 1/2/3),
     // senão o worker mandaria o lembrete minutos depois da confirmação
-    // Com sinal pendente não pede confirmação: quem confirma é o sinal (o 1º aviso só lembra o horário, sem pergunta)
+    // Com sinal pendente não pede 1/2/3: quem confirma é o sinal (o 1º aviso lembra o sinal, sem opções)
     const asReminder = !!t && !deposit && asFirstReminder(a, t, now);
-    const text = asReminder ? withAskTail(body) : body;
+    const text = asReminder ? [body, ...OPTIONS].join("\n") : body;
     const res = await sendDirect(port, a.phone, text);
     if (!res.ok) {
       console.error(JSON.stringify({ level: "warn", msg: "booking_message_failed", code: res.code }));

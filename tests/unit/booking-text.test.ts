@@ -77,7 +77,7 @@ describe("mensagem ao agendar", () => {
 
 describe("sinal nos avisos e sinal recebido", () => {
   const start = a.startsAt;
-  it("1º e 2º aviso com sinal pendente só lembram o horário: sem cobrar o sinal e sem pergunta de confirmação", async () => {
+  it("1º e 2º aviso com sinal pendente só lembram o horário: sem cobrar o sinal e sem 1/2/3", async () => {
     const { reminderText, secondReminderText } = await import("@/features/reminders/text");
     const dep = { ...a, deposit: { cents: 3000, pixKey: "salao@pix.com" } };
     for (const t of [reminderText(dep, eve), secondReminderText(dep, eve)]) {

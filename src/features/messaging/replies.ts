@@ -54,7 +54,7 @@ const BY_OPTION: Record<string, Intent> = {
 const BY_OPTION_LEGACY: Record<string, Intent> = { ...BY_OPTION, "2": "cancel", dois: "cancel", "3": "reschedule", tres: "reschedule" };
 /** O aviso enviado usava a ordem antiga das opções? (o texto gravado na conversa diz) */
 export const legacyOptions = (sentBody: string | null | undefined) => !!sentBody && /\b2 - Cancelar\b/.test(sentBody);
-/** A cliente respondeu só com o número da opção ("2", "opção 2"): vale pela regra, sem IA (avisos antigos com menu). */
+/** A cliente respondeu só com o número da opção ("2", "opção 2"): é a única forma de cancelar/remarcar sem pergunta. */
 export const isOptionReply = (raw: string) => OPTION.test(plain(raw.trim()));
 
 // Só emojis de "sim"; tom de pele e seletores de variação não contam
@@ -62,7 +62,7 @@ const THUMBS = /^(\u{1F44D}|\u{1F44C}|✅|✔|💜|❤|\u{1F499}|\u{1F618})+$/u;
 const EMOJI_NOISE = /[\u{1F3FB}-\u{1F3FF}️‍\s]/gu;
 
 /**
- * Entende a resposta ao lembrete (número de aviso antigo com menu ou palavras do dia a dia). Só aceita quando a intenção é
+ * Entende a resposta ao lembrete ("1/2/3" ou palavras do dia a dia). Só aceita quando a intenção é
  * clara: o resultado muda o status do agendamento e responde à cliente, então dúvida, negação,
  * pedido misto ("sim, cancela o outro") ou conversa voltam null e ficam para a dona ler e decidir.
  */

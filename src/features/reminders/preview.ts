@@ -71,7 +71,7 @@ export function previewFor(key: MessageKey, template: string, salon: SalonMessag
 export function lockedPart(key: MessageKey, confirmed: boolean): string | null {
   if (key === "first" || key === "second") {
     // Quem já confirmou recebe só o texto da dona, sem nada automático
-    return confirmed ? null : "“Pode me confirmar?” entra sozinho no fim, sem menu numerado";
+    return confirmed ? null : "Pode me confirmar? + opções 1 Confirmado, 2 Reagendar, 3 Cancelar";
   }
   if (key === "booking") return "Sinal e Pix, recibo de pagamento e sessão do pacote entram sozinhos quando houver";
   if (key === "reschedule") return "“O que você já pagou continua valendo” entra sozinho quando houver pagamento";

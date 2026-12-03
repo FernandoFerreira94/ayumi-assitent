@@ -18,7 +18,7 @@ export const MESSAGE_GROUPS: { title: string; hint: string; icon: IconName; tint
   },
   {
     title: "Respostas da cliente",
-    hint: "Quando ela confirma, quer remarcar ou cancelar",
+    hint: "Quando ela responde 1, 2 ou 3",
     icon: "chat",
     tint: "green",
     keys: ["replies"],
@@ -44,10 +44,10 @@ export const OFF_CONSEQUENCE: Record<MessageKey, string> = {
   reschedule: "A cliente não fica sabendo pelo WhatsApp quando você muda o dia ou o horário.",
   cancel: "A cliente não recebe aviso quando você cancela, mesmo com “Avisar a cliente” ligado.",
   replies:
-    "Quando a cliente responder ao aviso (confirmar, remarcar ou cancelar), o app entende e avisa você, mas ela não recebe nenhuma resposta automática.",
+    "Quando a cliente responder 1, 2 ou 3, o app entende e avisa você, mas ela não recebe nenhuma resposta automática.",
 };
 
-/** Abas das respostas: confirmar, reagendar e cancelar (o que o app entende na resposta da cliente). */
+/** Abas das respostas, na ordem das opções do aviso (1 Confirmado, 2 Reagendar, 3 Cancelar). */
 export const REPLY_TABS: {
   kind: ReplyKind;
   label: string;
@@ -108,7 +108,7 @@ export function whenLabel(key: MessageKey, s: MessageSettings): string {
     case "cancel":
       return "Sai ao cancelar com “Avisar a cliente” ligado";
     case "replies":
-      return "Só quando ela confirma, pede para remarcar ou cancelar";
+      return "Só quando ela responde 1, 2 ou 3 ao aviso";
   }
 }
 
