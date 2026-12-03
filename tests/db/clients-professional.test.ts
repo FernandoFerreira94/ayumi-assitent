@@ -198,6 +198,23 @@ d("clientes por profissional (Postgres real)", () => {
     expect(all.map((u) => u.clientId).sort()).toEqual([c1, c3].sort());
   });
 
+  it("contatos importados pela Ana ficam como dela (aparecem na lista dela); os da dona, sem criadora", async () => {
+    const contacts = await import("@/features/contacts/actions");
+    const phoneA = `+55119${tail.slice(0, 4)}${tail.slice(4)}7`;
+    const phoneD = `+55119${tail.slice(0, 4)}${tail.slice(4)}8`;
+    as(ANA());
+    expect(await contacts.importSelected([{ name: "Importada da Ana", phone: phoneA }])).toMatchObject({ ok: true });
+    as(DONA());
+    expect(await contacts.importSelected([{ name: "Importada da Dona", phone: phoneD }])).toMatchObject({ ok: true });
+    const rows = await admin`select name, created_by_professional_id as by from clients where tenant_id = ${T} and name like 'Importada%' order by name`;
+    expect(rows).toEqual([
+      { name: "Importada da Ana", by: ana },
+      { name: "Importada da Dona", by: null },
+    ]);
+    expect(names((await listAs(ANA(), "Importada")).rows)).toEqual(["Importada da Ana"]);
+    await admin`delete from clients where tenant_id = ${T} and name like 'Importada%'`;
+  });
+
   it("com 'profissional vê todas as clientes' ligado, a Ana lista as três e abre C3", async () => {
     await db.withTenant(T, (tx) => features.setFeatures(tx, { professionalSeesAllClients: true }));
     const a = await listAs(ANA());

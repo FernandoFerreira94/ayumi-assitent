@@ -4,7 +4,7 @@ import { revalidatePath } from "next/cache";
 import { withTenant } from "@/db/client";
 import { fail, ok, type ActionResult } from "@/lib/errors";
 import { requireTenant } from "@/lib/tenant";
-import { canAs } from "@/features/team/permissions";
+import { canAs, ownAgendaId } from "@/features/team/permissions";
 import { calendarProfessionalId } from "@/features/team/professional-server";
 import { GoogleAuthError } from "@/features/google/calendar";
 import { googleAccessToken } from "@/features/google/server";
@@ -66,11 +66,12 @@ export async function previewFromDevice(raw: unknown): Promise<ActionResult<Prev
 }
 
 export async function importSelected(raw: unknown): Promise<ActionResult<{ created: number; skipped: number }>> {
-  const { tenantId } = await requireTenant();
+  const me = await requireTenant();
+  const { tenantId } = me;
   const p = importInput.safeParse(raw);
   if (!p.success) return fail("VALIDATION");
   try {
-    const r = await withTenant(tenantId, (tx) => importClients(tx, tenantId, p.data));
+    const r = await withTenant(tenantId, (tx) => importClients(tx, tenantId, p.data, ownAgendaId(me) ?? null));
     revalidatePath("/clientes");
     return ok(r);
   } catch {
