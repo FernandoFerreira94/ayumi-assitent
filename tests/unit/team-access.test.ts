@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { canEditServices, canOpenPath, canOpenYearView, canEditSalon, canSeeDayMoney, canSeeMoney, canSkipReturn } from "@/features/team/access";
+import { canEditServices, canOpenPath, canOpenYearView, canEditSalon, canSeeDayMoney, canSeeMoney, canSkipReturn, managerRows } from "@/features/team/access";
 
 describe("telas por papel", () => {
   it("dona abre tudo", () => {
@@ -51,5 +51,18 @@ describe("telas por papel", () => {
     expect(canEditServices("owner")).toBe(true);
     expect(canEditServices("admin")).toBe(true);
     expect(canEditServices("professional")).toBe(false);
+  });
+});
+
+describe("managerRows (M1 da revisão de UI)", () => {
+  it("gerentes sem agenda: só o nome, nunca o id do login", () => {
+    const rows = managerRows([
+      { userId: "u-dona", role: "owner", professionalId: "p1", name: "Fernanda" },
+      { userId: "u-luana", role: "admin", professionalId: null, name: "Luana" },
+      { userId: "u-sem-nome", role: "admin", professionalId: null, name: null },
+      { userId: "u-bia", role: "admin", professionalId: "p2", name: "Bia" },
+    ]);
+    expect(rows).toEqual([{ name: "Luana" }, { name: "Gerente" }]);
+    expect(JSON.stringify(rows)).not.toMatch(/u-/);
   });
 });

@@ -67,3 +67,13 @@ export const canOpenYearView = (role: Role) => role !== "professional";
 
 /** Serviços: dona e gerente editam; profissional só visualiza. */
 export const canEditServices = (role: Role) => role === "owner" || role === "admin";
+
+/**
+ * Gerentes sem agenda própria ("Recepção · não atende") para a lista da Equipe: só o nome. O id do login fica no
+ * servidor (a gerente também abre a Equipe e nunca recebe ids de outros logins).
+ */
+export function managerRows(
+  members: { userId: string; role: Role; professionalId: string | null; name: string | null }[],
+): { name: string }[] {
+  return members.filter((m) => m.role === "admin" && !m.professionalId).map((m) => ({ name: m.name ?? "Gerente" }));
+}

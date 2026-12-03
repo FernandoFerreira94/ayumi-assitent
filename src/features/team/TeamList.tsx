@@ -24,8 +24,8 @@ import {
 
 export type { TeamMember, MonthSummary, TeamRole } from "./ProfessionalSheet";
 
-/** Gerente sem agenda própria (não atende): só o nome e o selo. */
-export type TeamManager = { userId: string; name: string };
+/** Gerente sem agenda própria (não atende): só o nome e o selo (sem o id do login, `access.managerRows`). */
+export type TeamManager = { name: string };
 
 type Sheet = { kind: "new" } | { kind: "pro"; id: string } | { kind: "admin" };
 
@@ -119,8 +119,8 @@ export function TeamList({
               </button>
             </li>
           ))}
-          {managers.map((m) => (
-            <li key={m.userId} className="flex min-h-16 items-center gap-3 border-t border-line px-4 py-3">
+          {managers.map((m, i) => (
+            <li key={`gerente-${i}`} className="flex min-h-16 items-center gap-3 border-t border-line px-4 py-3">
               <Dot name={m.name} color={null} />
               <span className="min-w-0 flex-1">
                 <b className="block truncate">{m.name}</b>
@@ -193,8 +193,8 @@ export function TeamList({
                   ) : null}
                 </tr>
               ))}
-              {managers.map((m) => (
-                <tr key={m.userId} className="border-t border-line font-semibold">
+              {managers.map((m, i) => (
+                <tr key={`gerente-${i}`} className="border-t border-line font-semibold">
                   <td className="px-5 py-3">
                     <span className="flex items-center gap-3 font-bold">
                       <Dot name={m.name} color={null} size="sm" />

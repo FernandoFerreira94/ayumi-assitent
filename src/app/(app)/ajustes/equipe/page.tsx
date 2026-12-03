@@ -8,6 +8,7 @@ import { getFeatures } from "@/features/salon/features";
 import { loadCommissions } from "@/features/team/commission-server";
 import { listPendingInvites, listProfessionals, listTerms } from "@/features/team/core";
 import { membersOf } from "@/features/team/membership";
+import { managerRows } from "@/features/team/access";
 import { canAs } from "@/features/team/permissions";
 import { TeamList, type TeamManager, type TeamMember } from "@/features/team/TeamList";
 import { TeamSetupSlot } from "@/features/team/TeamSetupSlot";
@@ -73,9 +74,7 @@ export default async function EquipePage() {
         : null,
     };
   });
-  const managers: TeamManager[] = members
-    .filter((m) => m.role === "admin" && !m.professionalId)
-    .map((m) => ({ userId: m.userId, name: m.name ?? "Gerente" }));
+  const managers: TeamManager[] = managerRows(members);
   const adminInvites = invites
     .filter((i) => i.role === "admin")
     .map((i) => ({ id: i.id, expiresAt: i.expiresAt.toISOString() }));
