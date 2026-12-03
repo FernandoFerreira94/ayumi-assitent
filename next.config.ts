@@ -19,6 +19,24 @@ const CSP = [
   "form-action 'self' https://accounts.google.com",
 ].join("; ");
 
+// Página do sinal (/p/<token>): o Brick de cartão do Mercado Pago carrega o SDK, campos seguros em iframe e a
+// prevenção a fraude dos domínios dele. Só nesta página; o resto do app segue com a política de cima.
+const MP = "https://*.mercadopago.com https://*.mercadolibre.com https://*.mercadolivre.com https://*.mlstatic.com";
+const PAY_CSP = [
+  "default-src 'self'",
+  `script-src 'self' 'unsafe-inline' https://sdk.mercadopago.com ${MP}`,
+  `style-src 'self' 'unsafe-inline' ${MP}`,
+  `font-src 'self' data: ${MP}`,
+  `img-src 'self' data: blob: ${MP}`,
+  `connect-src 'self' https://*.sentry.io ${MP}`,
+  `frame-src ${MP}`,
+  "worker-src 'self'",
+  "manifest-src 'self'",
+  "frame-ancestors 'none'",
+  "base-uri 'self'",
+  "form-action 'self'",
+].join("; ");
+
 const SECURITY_HEADERS = [
   { key: "Strict-Transport-Security", value: "max-age=63072000; includeSubDomains" },
   { key: "X-Frame-Options", value: "DENY" },
@@ -35,10 +53,18 @@ const ADMIN_HEADERS = [
   { key: "Referrer-Policy", value: "no-referrer" },
 ];
 
+// Página do sinal: o link é a credencial, então nada de cache, indexação nem mandar o endereço adiante
+const PAY_HEADERS = [
+  { key: "Cache-Control", value: "no-store" },
+  { key: "X-Robots-Tag", value: "noindex, nofollow" },
+  { key: "Referrer-Policy", value: "no-referrer" },
+];
+
 const nextConfig: NextConfig = {
   async headers() {
     return [
       { source: "/:path*", headers: SECURITY_HEADERS },
+      { source: "/p/:token", headers: [{ key: "Content-Security-Policy", value: PAY_CSP }, ...PAY_HEADERS] },
       { source: "/admin", headers: ADMIN_HEADERS },
       { source: "/admin/:path*", headers: ADMIN_HEADERS },
     ];

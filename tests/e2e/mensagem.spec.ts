@@ -5,15 +5,15 @@ import { todayStr } from "../../src/lib/dates";
 // No teste não há WhatsApp conectado: nenhuma mensagem sai de verdade, e a tela mostra o aviso de reconectar
 test("o balão da cliente abre a conversa; sem WhatsApp, a mensagem fica como não enviada", async ({ page }) => {
   await page.goto("/clientes");
-  await page.getByRole("button", { name: "Nova cliente" }).click();
+  await page.getByRole("button", { name: "Novo cliente" }).click();
   await page.getByLabel("Nome").fill("Maria Silva");
   await page.getByLabel("WhatsApp").fill("11987654321");
   await page.getByRole("button", { name: "Salvar" }).click();
-  await expect(page.getByText("Cliente cadastrada")).toBeVisible();
+  await expect(page.getByText("Cliente cadastrado")).toBeVisible();
 
   await page.getByRole("button", { name: "Conversa com Maria Silva" }).click();
   const conversa = page.getByRole("dialog", { name: "Maria Silva" });
-  await expect(conversa.getByText("(11) 98765-4321 · pelo WhatsApp do salão")).toBeVisible();
+  await expect(conversa.getByText("(11) 98765-4321 · pelo WhatsApp do estabelecimento")).toBeVisible();
   const enviar = conversa.getByRole("button", { name: "Enviar" });
   await expect(enviar).toBeDisabled();
 
@@ -39,11 +39,11 @@ test("nas ações do agendamento também dá para mandar mensagem", async ({ pag
   await page.getByRole("dialog").getByRole("button", { name: "Criar serviço" }).click();
   await expect(page.getByText("Serviço criado")).toBeVisible();
   await page.goto("/clientes");
-  await page.getByRole("button", { name: "Nova cliente" }).click();
+  await page.getByRole("button", { name: "Novo cliente" }).click();
   await page.getByLabel("Nome").fill("Joana Lima");
   await page.getByLabel("WhatsApp").fill("11912345678");
   await page.getByRole("button", { name: "Salvar" }).click();
-  await expect(page.getByText("Cliente cadastrada")).toBeVisible();
+  await expect(page.getByText("Cliente cadastrado")).toBeVisible();
 
   await page.goto(`/calendario?d=${todayStr()}`);
   await page.getByRole("button", { name: "Agendar", exact: true }).first().click();

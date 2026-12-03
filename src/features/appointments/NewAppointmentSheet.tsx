@@ -215,7 +215,7 @@ export function NewAppointmentSheet({
       notify.success(
         `Usou 1 sessão do pacote ${created.session.name}. Restam ${created.session.left} de ${created.session.total}`,
       );
-    if (created.credit > 0) notify.success(`Usou ${formatBRL(created.credit)} do crédito da cliente`);
+    if (created.credit > 0) notify.success(`Usou ${formatBRL(created.credit)} do crédito do cliente`);
     if (created.promotion)
       notify.success(
         `Promoção ${created.promotion.name ?? ""} aplicada: −${formatBRL(created.promotion.offCents)}`.replace(
@@ -315,7 +315,7 @@ export function NewAppointmentSheet({
             <Drawer.Title className="sr-only">Novo agendamento</Drawer.Title>
             <Drawer.Description className="sr-only">
               {missing
-                ? "Cadastre ao menos uma cliente (em Clientes) e um serviço (em Serviços)."
+                ? "Cadastre ao menos um cliente (em Clientes) e um serviço (em Serviços)."
                 : "Para quem, qual serviço, quando e conferir."}
             </Drawer.Description>
             {loading ? (
@@ -366,10 +366,10 @@ export function NewAppointmentSheet({
                 <p className="text-xl font-bold">Novo agendamento</p>
                 <p className="pt-1 text-sm font-semibold text-muted">
                   {noServices && noClients
-                    ? "Para agendar, cadastre ao menos um serviço e uma cliente (em Clientes)."
+                    ? "Para agendar, cadastre ao menos um serviço e um cliente (em Clientes)."
                     : noServices
                       ? "Para agendar, cadastre ao menos um serviço."
-                      : "Cadastre ao menos uma cliente (em Clientes)."}
+                      : "Cadastre ao menos um cliente (em Clientes)."}
                 </p>
                 {noClients ? (
                   <button
@@ -378,7 +378,7 @@ export function NewAppointmentSheet({
                     className="btn-tint mt-5 inline-flex min-h-12 w-full items-center justify-center gap-2 rounded-full px-6 text-base font-bold"
                   >
                     <Icon name="plus" size={18} />
-                    Nova cliente
+                    Novo cliente
                   </button>
                 ) : null}
                 {noServices ? (

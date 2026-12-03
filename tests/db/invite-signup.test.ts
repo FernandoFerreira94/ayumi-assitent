@@ -49,7 +49,7 @@ d("convite: cadastro não entra sozinho, confirmação entra (Postgres real)", (
     expect(m!.role).toBe("owner");
     expect(m!.tenant_id).not.toBe(A);
     const [t] = await admin`select name from tenants where id = ${m!.tenant_id}`;
-    expect(t!.name).toBe("Estúdio de Ana");
+    expect(t!.name).toBe("Estabelecimento de Ana");
     // A dona já nasce ligada à profissional do salão (como o backfill da 0073): a Equipe a mostra com login
     const [p] = await admin`select id, display_name, active from professionals where tenant_id = ${m!.tenant_id}`;
     expect(p).toMatchObject({ display_name: "Ana", active: true });

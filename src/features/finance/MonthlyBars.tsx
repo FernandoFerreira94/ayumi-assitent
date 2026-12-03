@@ -5,7 +5,7 @@ import { useState } from "react";
 import { formatBRL } from "@/lib/dates";
 import type { MonthPoint } from "./insights";
 
-// Mesmas famílias do ServicePie (ganhos x gastos); validadas no tema claro (scripts do dataviz).
+// Mesmas famílias do ServicePie (ganhos x despesas); validadas no tema claro (scripts do dataviz).
 const INCOME = "#6250d6";
 const EXPENSE = "#b3402f";
 const MONTHS = ["jan", "fev", "mar", "abr", "mai", "jun", "jul", "ago", "set", "out", "nov", "dez"];
@@ -24,7 +24,7 @@ function bar(x: number, y: number, w: number, h: number) {
 }
 
 /**
- * Últimos meses: recebido x gastos, barras lado a lado (um eixo só, em reais).
+ * Últimos meses: recebido x despesas, barras lado a lado (um eixo só, em reais).
  * Passar o mouse mostra os valores do mês; clicar abre o mês. Os valores também ficam na tabela (leitor de tela).
  */
 export function MonthlyBars({ points, current }: { points: MonthPoint[]; current: string }) {
@@ -42,14 +42,14 @@ export function MonthlyBars({ points, current }: { points: MonthPoint[]; current
           <i className="size-2.5 rounded-sm" style={{ background: INCOME }} /> Recebido
         </span>
         <span className="flex items-center gap-1.5">
-          <i className="size-2.5 rounded-sm" style={{ background: EXPENSE }} /> Gastos
+          <i className="size-2.5 rounded-sm" style={{ background: EXPENSE }} /> Despesas
         </span>
       </div>
       <svg
         viewBox={`0 0 ${W} ${H}`}
         className="h-auto w-full"
         role="img"
-        aria-label="Recebido e gastos dos últimos meses"
+        aria-label="Recebido e despesas dos últimos meses"
         onMouseLeave={() => setHover(null)}
       >
         {[0.5, 1].map((f) => (
@@ -96,7 +96,7 @@ export function MonthlyBars({ points, current }: { points: MonthPoint[]; current
             Recebido <b className="tabular-nums">{formatBRL(hp.received)}</b>
           </p>
           <p className="flex justify-between gap-3">
-            Gastos <b className="tabular-nums">{formatBRL(hp.spent)}</b>
+            Despesas <b className="tabular-nums">{formatBRL(hp.spent)}</b>
           </p>
           <p className="flex justify-between gap-3 border-t border-line pt-1">
             Saldo <b className="tabular-nums">{formatBRL(hp.received - hp.spent)}</b>
@@ -104,12 +104,12 @@ export function MonthlyBars({ points, current }: { points: MonthPoint[]; current
         </div>
       ) : null}
       <table className="sr-only">
-        <caption>Recebido e gastos por mês</caption>
+        <caption>Recebido e despesas por mês</caption>
         <thead>
           <tr>
             <th>Mês</th>
             <th>Recebido</th>
-            <th>Gastos</th>
+            <th>Despesas</th>
           </tr>
         </thead>
         <tbody>

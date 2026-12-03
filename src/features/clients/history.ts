@@ -21,6 +21,11 @@ export type VisitEvent = {
   extraCents: number | null;
   extraLabel: string | null;
   paidCents: number | null;
+  /** Falta/cancelamento: sinal que ficou para o estabelecimento e o que virou crédito (soma do extrato, anulações já descontadas); null para quem não vê dinheiro */
+  retainedCents: number | null;
+  creditInCents: number | null;
+  /** Falta/cancelamento: a sessão do pacote voltou */
+  sessionBack: boolean;
   depositRequestedCents: number | null;
   packageName: string | null;
   promotionName: string | null;
@@ -70,6 +75,11 @@ const ofProfessional = (professionalId: string | undefined) =>
 const before = (at: AnyColumn, id: AnyColumn, c: Cursor | null) =>
   c ? sql`(${at}, ${id}) < (${c.at.toISOString()}::timestamptz, ${c.id}::uuid)` : undefined;
 
+/** Soma de um tipo de movimento do atendimento no extrato (anulação = mesmo tipo com valor negativo). */
+const ledgerSumSql = (kind: string, column: "amount_cents" | "sessions") =>
+  sql<number>`coalesce((select sum(l.${sql.raw(column)}) from client_ledger l
+    where l.appointment_id = ${appointments.id} and l.kind = ${kind}), 0)`.mapWith(Number);
+
 function visits(tx: Tx, clientId: string, filter: HistoryFilter, c: Cursor | null, limit: number, view: HistoryView) {
   const where = and(
     eq(appointments.clientId, clientId),
@@ -89,6 +99,9 @@ function visits(tx: Tx, clientId: string, filter: HistoryFilter, c: Cursor | nul
       extraCents: appointments.extraCents,
       extraLabel: appointments.extraLabel,
       paidCents: paidCentsSql,
+      retainedCents: ledgerSumSql("retained", "amount_cents"),
+      creditInCents: ledgerSumSql("credit_in", "amount_cents"),
+      sessionBackCount: ledgerSumSql("session_return", "sessions"),
       depositRequestedCents: appointments.depositRequestedCents,
       packageName: clientPackages.name,
       promotionName: promotions.name,
@@ -102,9 +115,10 @@ function visits(tx: Tx, clientId: string, filter: HistoryFilter, c: Cursor | nul
     .orderBy(desc(appointments.startsAt), desc(appointments.id))
     .limit(limit)
     .then((rows) =>
-      rows.map((r): VisitEvent => ({
+      rows.map(({ sessionBackCount, ...r }): VisitEvent => ({
         type: "visit",
         ...r,
+        sessionBack: sessionBackCount > 0,
         status: r.status as Status,
         // Sem valor de atendimento (gerente): nada de dinheiro sai do servidor
         ...(seesVisitMoney(view)
@@ -115,6 +129,8 @@ function visits(tx: Tx, clientId: string, filter: HistoryFilter, c: Cursor | nul
               extraCents: null,
               extraLabel: null,
               paidCents: null,
+              retainedCents: null,
+              creditInCents: null,
               depositRequestedCents: null,
             }),
       })),

@@ -92,7 +92,7 @@ export async function studioMapImage(info: { name: string; address: string }, he
       </div>
       <div style={{ display: "flex", flexDirection: "column", flex: 1, minWidth: 0 }}>
         <div style={{ fontSize: 30, fontWeight: 700, color: ROXO, letterSpacing: 1 }}>COMO CHEGAR</div>
-        <div style={{ fontSize: 64, fontWeight: 700, lineHeight: 1.1, marginTop: 12 }}>{info.name || "Estúdio"}</div>
+        <div style={{ fontSize: 64, fontWeight: 700, lineHeight: 1.1, marginTop: 12 }}>{info.name || "Estabelecimento"}</div>
         <div
           style={{
             display: "flex",

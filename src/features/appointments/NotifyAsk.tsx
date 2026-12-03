@@ -18,6 +18,7 @@ export function NotifyAsk({
   backLabel = "Voltar",
   danger = false,
   busy = false,
+  preferNo = false,
 }: {
   title: string;
   text?: string;
@@ -30,9 +31,28 @@ export function NotifyAsk({
   /** Cancelar: botões em vermelho. */
   danger?: boolean;
   busy?: boolean;
+  /** "Não avisar" em destaque e primeiro (ex.: horário que a cliente já conhece). */
+  preferNo?: boolean;
 }) {
   const id = useId();
   const btn = "flex min-h-13 items-center justify-center gap-2 rounded-full px-5 text-base font-bold disabled:opacity-60";
+  const yesBtn = (
+    <button
+      key="yes"
+      type="button"
+      disabled={busy}
+      onClick={onYes}
+      className={`${btn} ${preferNo ? "btn-glass" : danger ? "bg-fail text-white" : "btn-tint"}`}
+    >
+      <Icon name="chat" size={18} />
+      {yesLabel}
+    </button>
+  );
+  const noBtn = (
+    <button key="no" type="button" disabled={busy} onClick={onNo} className={`${btn} ${preferNo ? "btn-tint" : "btn-glass"}`}>
+      {noLabel}
+    </button>
+  );
   return (
     <div
       role="alertdialog"
@@ -55,18 +75,7 @@ export function NotifyAsk({
         </div>
       </div>
       <div className="grid gap-2">
-        <button
-          type="button"
-          disabled={busy}
-          onClick={onYes}
-          className={`${btn} ${danger ? "bg-fail text-white" : "btn-tint"}`}
-        >
-          <Icon name="chat" size={18} />
-          {yesLabel}
-        </button>
-        <button type="button" disabled={busy} onClick={onNo} className={`${btn} btn-glass`}>
-          {noLabel}
-        </button>
+        {preferNo ? [noBtn, yesBtn] : [yesBtn, noBtn]}
         <button
           type="button"
           // Foco no "Voltar": um toque sem querer não cancela nem manda nada

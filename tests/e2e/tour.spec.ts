@@ -2,58 +2,47 @@ import { expect, test } from "./fixtures";
 
 test.use({ tourDone: false });
 
-test("primeiro acesso: tour obrigatório vai direto para Ajustes e aponta o que falta", async ({ page }) => {
+test("primeiro acesso: tour de 2 balões na própria agenda, que dá para pular", async ({ page }) => {
   await page.emulateMedia({ reducedMotion: "reduce" });
   await page.goto("/agenda");
   const card = page.getByRole("dialog");
-  await expect(card.getByRole("heading", { name: "Oi, eu sou o Bubbly!" })).toBeVisible();
-  // Saudação já em Ajustes
-  await expect(page).toHaveURL(/\/ajustes$/);
-  // Obrigatório: sem "Pular" e o Escape não fecha
-  await expect(card.getByRole("button", { name: "Pular tour" })).toHaveCount(0);
-  await page.keyboard.press("Escape");
-  await expect(card).toBeVisible();
-  await card.getByRole("button", { name: "Começar" }).click();
+  await expect(card.getByRole("heading", { name: "Tudo começa aqui" })).toBeVisible();
+  await expect(card.getByText("1 de 2")).toBeVisible();
+  // Fica onde a pessoa está (não leva para Ajustes) e sempre tem "Pular"
+  await expect(page).toHaveURL(/\/agenda/);
+  await expect(card.getByRole("button", { name: "Pular" })).toBeVisible();
+  await card.getByRole("button", { name: "Próximo" }).click();
 
-  for (const name of ["Conecte o WhatsApp", "Edite suas mensagens"]) {
-    await expect(card.getByRole("heading", { name })).toBeVisible();
-    // O cartão fica inteiro na tela, longe da borda de cima (não cola no header)
-    await expect
-      .poll(
-        async () => {
-          const b = await card.boundingBox();
-          return b ? b.y >= 56 && b.y + b.height <= page.viewportSize()!.height : false;
-        },
-        { message: `cartão do passo "${name}" inteiro na tela` },
-      )
-      .toBe(true);
-    await card.getByRole("button", { name: "Próximo" }).click();
+  await expect(card.getByRole("heading", { name: "O resto fica em Ajustes" })).toBeVisible();
+  await expect(card.getByText(/inclusive conectar o WhatsApp/)).toBeVisible();
+  await expect
+    .poll(async () => {
+      const b = await card.boundingBox();
+      return b ? b.y >= 0 && b.y + b.height <= page.viewportSize()!.height : false;
+    })
+    .toBe(true);
+  if (process.env.SHOT_DIR) {
+    await page.waitForTimeout(800);
+    await page.screenshot({ path: `${process.env.SHOT_DIR}/tour-2.png` });
   }
-  await expect(card.getByRole("heading", { name: "Agora é com você!" })).toBeVisible();
-  await card.getByRole("button", { name: "Vamos configurar" }).click();
+  await card.getByRole("button", { name: "Entendi" }).click();
   await expect(card).toBeHidden();
-  await expect(page).toHaveURL(/\/ajustes$/);
 
   await page.reload();
   await expect(page.getByRole("heading", { level: 1 })).toBeVisible();
   await expect(page.getByRole("dialog")).toBeHidden();
 });
 
-test("rever o tour por Ajustes pode ser pulado", async ({ page }) => {
+test("Pular fecha o tour e dá para rever por Ajustes", async ({ page }) => {
   await page.emulateMedia({ reducedMotion: "reduce" });
   await page.goto("/agenda");
   const card = page.getByRole("dialog");
-  await card.getByRole("button", { name: "Começar" }).click();
-  for (let i = 0; i < 3; i++) {
-    const next = card.getByRole("button", { name: "Próximo" });
-    if (await next.isVisible()) await next.click();
-  }
-  await card.getByRole("button", { name: "Vamos configurar" }).click();
+  await card.getByRole("button", { name: "Pular" }).click();
   await expect(card).toBeHidden();
 
   await page.goto("/ajustes");
   await page.getByRole("button", { name: "Rever o tour do app" }).click();
-  await expect(page.getByRole("heading", { name: "Oi, eu sou o Bubbly!" })).toBeVisible();
-  await page.getByRole("button", { name: "Pular tour" }).click();
+  await expect(page.getByRole("heading", { name: "Tudo começa aqui" })).toBeVisible();
+  await page.keyboard.press("Escape");
   await expect(page.getByRole("dialog")).toBeHidden();
 });

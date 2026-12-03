@@ -11,7 +11,7 @@ import { SEGMENTS, type Segment } from "./schema";
 
 const input = "min-h-13 w-full min-w-0 rounded-full border px-5 text-base font-semibold";
 
-/** Meu perfil: quem é a pessoa, o salão (nome e telefone comercial) e os segmentos em que atua. */
+/** Meu perfil: quem é a pessoa, o estabelecimento (nome e telefone comercial) e os segmentos em que atua. */
 export function SalonForm({
   initial,
 }: {
@@ -52,10 +52,10 @@ export function SalonForm({
         </label>
       </section>
 
-      <section aria-label="Seu salão" className="glass grid gap-3 rounded-[1.75rem] p-5">
-        <h2 className="font-bold">Seu salão</h2>
+      <section aria-label="Seu estabelecimento" className="glass grid gap-3 rounded-[1.75rem] p-5">
+        <h2 className="font-bold">Seu estabelecimento</h2>
         <label className="grid gap-1 text-sm font-bold">
-          Nome do salão
+          Nome do estabelecimento
           <input
             name="name"
             required
@@ -66,7 +66,7 @@ export function SalonForm({
           />
           {field === "name" ? (
             <span role="alert" className="text-xs text-primary-text">
-              Dê um nome ao salão
+              Dê um nome ao estabelecimento
             </span>
           ) : null}
         </label>
@@ -92,7 +92,7 @@ export function SalonForm({
             <span id="phone-hint" className="text-xs font-semibold text-muted">
               {initial.phoneFromWhatsapp && phone === initial.businessPhone
                 ? "Puxamos do seu WhatsApp conectado. Pode trocar se o comercial for outro."
-                : "O número que suas clientes usam para falar com o salão."}
+                : "O número que seus clientes usam para falar com o estabelecimento."}
             </span>
           )}
         </label>

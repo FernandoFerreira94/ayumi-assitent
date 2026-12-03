@@ -16,11 +16,11 @@ async function prepara(page: Page) {
     ["Dani Rocha", "11987653333"],
   ]) {
     await page.goto("/clientes");
-    await page.getByRole("button", { name: "Nova cliente" }).click();
+    await page.getByRole("button", { name: "Novo cliente" }).click();
     await page.getByLabel("Nome").fill(nome);
     await page.getByLabel("WhatsApp").fill(tel);
     await page.getByRole("button", { name: "Salvar" }).click();
-    await expect(page.getByText("Cliente cadastrada")).toBeVisible();
+    await expect(page.getByText("Cliente cadastrado")).toBeVisible();
   }
 }
 

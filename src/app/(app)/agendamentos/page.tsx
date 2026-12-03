@@ -43,7 +43,7 @@ export default async function AgendamentosPage({
         <EmptyState
           icon="calendar"
           title="Nenhum agendamento pela frente"
-          description="Quando você agendar, a cliente aparece aqui com o sinal: pago, pedido ou sem sinal."
+          description="Quando você agendar, o cliente aparece aqui com o sinal: pago, pedido ou sem sinal."
         />
       ) : (
         <DepositAgenda

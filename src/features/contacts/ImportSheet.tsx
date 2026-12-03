@@ -144,7 +144,7 @@ export function ImportSheet({ google = true }: { google?: boolean } = {}) {
     start(async () => {
       const res = await importSelected(chosen);
       if (!res.ok) return void notify.error(res.code, doImport);
-      notify.success(res.data.created === 1 ? "1 cliente importada" : `${res.data.created} clientes importadas`);
+      notify.success(res.data.created === 1 ? "1 cliente importado" : `${res.data.created} clientes importados`);
       setOpen(false);
       reset();
     });

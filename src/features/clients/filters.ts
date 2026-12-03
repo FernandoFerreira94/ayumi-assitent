@@ -1,9 +1,9 @@
 /** Filtros da lista de Clientes no desktop. Puro, para teste. */
 
 export const CLIENT_FILTERS = {
-  sumidas: "Sumidas",
+  sumidas: "Sumidos",
   fieis: "Mais fiéis",
-  novas: "Novas",
+  novas: "Novos",
 } as const;
 export type ClientFilter = keyof typeof CLIENT_FILTERS;
 export const isClientFilter = (v: unknown): v is ClientFilter => typeof v === "string" && v in CLIENT_FILTERS;

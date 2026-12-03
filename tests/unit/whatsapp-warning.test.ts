@@ -25,7 +25,7 @@ const base: MessageSettings = {
 describe("aviso antes de conectar o WhatsApp", () => {
   it("resume os 4 grupos da Central na mesma ordem", () => {
     const g = groupsBrief(base);
-    expect(g.map((x) => x.title)).toEqual(["Ao agendar", "Lembretes", "Mudanças no horário", "Respostas da cliente"]);
+    expect(g.map((x) => x.title)).toEqual(["Ao agendar", "Lembretes", "Mudanças no horário", "Respostas do cliente"]);
     // 2º aviso desligado por padrão (secondHours null)
     expect(g[1]).toMatchObject({ on: 1, total: 2, edited: false });
     expect(g[0]).toMatchObject({ on: 1, total: 1 });

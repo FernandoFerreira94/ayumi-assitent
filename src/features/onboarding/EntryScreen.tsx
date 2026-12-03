@@ -6,26 +6,36 @@ import { Wordmark } from "@/components/brand/Wordmark";
 import { signOutAndReload } from "@/components/nav/SignOutButton";
 import { canSkip, DOT_STEPS, dotStates, type DotStep, type EntryStep } from "./steps";
 
-/** Pontinhos de progresso: o da tela atual é alongado, os de trás ficam cheios. */
-function Dots({ step, dots }: { step: EntryStep; dots: readonly DotStep[] }) {
+/**
+ * Barra de progresso (eram pontinhos; com 8 telas viraram trechos): os de trás cheios, o atual em lilás e
+ * "N de M" ao lado, para a pessoa saber quanto falta.
+ */
+function Progress({ step, dots }: { step: EntryStep; dots: readonly DotStep[] }) {
   const states = dotStates(step, dots);
   const at = states.indexOf("now");
   const total = dots.length;
   return (
-    <ol
-      className="flex items-center gap-1.5"
-      aria-label={at >= 0 ? `Passo ${at + 1} de ${total}` : "Passos concluídos"}
-    >
-      {states.map((s, i) => (
-        <li
-          key={i}
-          aria-current={s === "now" ? "step" : undefined}
-          className={`h-2 rounded-full transition-all ${
-            s === "now" ? "w-6 bg-primary" : s === "done" ? "w-2 bg-primary/60" : "w-2 bg-line"
-          }`}
-        />
-      ))}
-    </ol>
+    <div className="flex min-w-0 flex-1 items-center gap-2.5">
+      <ol
+        className="flex min-w-0 flex-1 items-center gap-1"
+        aria-label={at >= 0 ? `Passo ${at + 1} de ${total}` : "Passos concluídos"}
+      >
+        {states.map((s, i) => (
+          <li
+            key={i}
+            aria-current={s === "now" ? "step" : undefined}
+            className={`h-1.5 min-w-0 flex-1 rounded-full transition-colors ${
+              s === "now" ? "bg-primary/45" : s === "done" ? "bg-primary" : "bg-line"
+            }`}
+          />
+        ))}
+      </ol>
+      {at >= 0 ? (
+        <span aria-hidden="true" className="shrink-0 text-xs font-bold tabular-nums text-muted">
+          {at + 1} de {total}
+        </span>
+      ) : null}
+    </div>
   );
 }
 
@@ -69,7 +79,7 @@ function EntryPanel() {
 }
 
 /**
- * Moldura das telas da entrada (mesma da prancha): pontinhos e "Pular" no alto, título, desenho no meio e as
+ * Moldura das telas da entrada (mesma da prancha): barra de progresso e "Pular" no alto, título, desenho no meio e as
  * ações embaixo. Ao trocar de tela o foco vai para o título, para o leitor de tela anunciar o passo novo.
  */
 export function EntryScreen({
@@ -80,6 +90,7 @@ export function EntryScreen({
   text,
   onSkip,
   skipLabel = "Pular",
+  tag,
   children,
   actions,
 }: {
@@ -91,6 +102,8 @@ export function EntryScreen({
   text?: string;
   onSkip?: () => void;
   skipLabel?: string;
+  /** Selo curto acima do título (ex.: "Opcional · leva 1 minuto"). */
+  tag?: string;
   children?: ReactNode;
   actions?: ReactNode;
 }) {
@@ -102,8 +115,8 @@ export function EntryScreen({
     <div className="lg:grid lg:min-h-dvh lg:grid-cols-2 lg:gap-6 lg:p-6">
       <EntryPanel />
       <main className="entry-main mx-auto flex min-h-dvh w-full max-w-md flex-col px-5 pt-[calc(env(safe-area-inset-top)+16px)] lg:min-h-0">
-        <div className="flex h-11 items-center justify-between">
-          {step === "done" ? <span /> : <Dots step={step} dots={dots} />}
+        <div className="flex h-11 items-center justify-between gap-3">
+          {step === "done" ? <span /> : <Progress step={step} dots={dots} />}
           {onSkip && canSkip(step) ? (
             <button type="button" onClick={onSkip} className="min-h-11 rounded-full px-4 text-sm font-bold text-muted">
               {skipLabel}
@@ -113,6 +126,11 @@ export function EntryScreen({
           )}
         </div>
         <header className="grid gap-2 px-1 pt-4 text-center">
+          {tag ? (
+            <span className="justify-self-center rounded-full bg-soft px-3 py-1 text-xs font-bold text-primary-text">
+              {tag}
+            </span>
+          ) : null}
           <h1 ref={heading} tabIndex={-1} className="text-2xl font-bold leading-tight outline-none">
             {title}
           </h1>

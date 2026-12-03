@@ -46,6 +46,7 @@
 
 ## Histórico completo (23/11)
 
+- **Falta/cancelamento (03/12):** o card mostra o resultado no próprio item: "Você ficou com o sinal: R$ X", "R$ Y virou crédito" e "Perdeu a sessão do pacote"/"A sessão voltou". Vem da soma do extrato por atendimento (`history.ts`, `retainedCents`, `creditInCents`, `sessionBack`); sem linha solta no Tudo.
 - Botão **Histórico** na ficha (ao lado de Conversar; celular, tablet e desktop) abre `clients/HistorySheet.tsx` por cima (folha aninhada no celular, painel à direita no desktop), com fundo opaco para leitura longa.
 - **Resumo no topo** (`history.clientHistorySummary`): atendimentos concluídos, faltas e gasto em números grandes; "Comparece em N%" (`attendanceRate` = concluídos ÷ concluídos + faltas), última visita, cancelamentos, cliente desde, próximo horário, plano ativo (sessões que restam, via `clientPackageList`) e crédito (`walletBalance`).
 - **Linha do tempo** (`history.clientHistoryPage`), mais novo primeiro, agrupada por mês, 20 por vez (cursor `instante|id`, botão "Ver mais antigos" + carregamento ao rolar). Junta três fontes sem duplicar regra: atendimentos (todos os status, com pago via `paidCentsSql`, plano/promoção/desconto/observação), vendas de pacote (`client_packages`) e dinheiro do extrato (`client_ledger`, sem as anulações e o movimento anulado).

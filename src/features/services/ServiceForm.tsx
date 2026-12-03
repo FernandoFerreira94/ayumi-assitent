@@ -302,7 +302,7 @@ export function ServiceForm({
           </span>
         ) : null}
         <span className="text-xs font-semibold normal-case tracking-normal">
-          Ao concluir, o app sugere marcar a volta da cliente perto dessa data.
+          Ao concluir, o app sugere marcar a volta do cliente perto dessa data.
         </span>
       </div>
 

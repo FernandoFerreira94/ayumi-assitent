@@ -47,7 +47,7 @@ export async function saveSalon(_prev: ActionResult | null, form: FormData): Pro
   }
 }
 
-/** Dados da entrada (Você + Seu salão): nome e sobrenome viram `owner_name`; telefone é opcional. */
+/** Dados da entrada (Você + Seu salão): nome (e sobrenome, se houver) vira `owner_name`; telefone é opcional. */
 export async function saveOnboardingSalon(form: FormData): Promise<ActionResult> {
   const me = await requireTenant();
   if (!canAs(me, "salon.settings")) return fail("FORBIDDEN");

@@ -104,12 +104,19 @@ const STARS = [
 /** Desktop: o que o sistema faz, em três cartões discretos abaixo da Bolha. */
 const FEATURES: { icon: IconName; title: string; text: string }[] = [
   { icon: "calendar", title: "Agenda", text: "Horários, pausas e encaixes do dia num só lugar." },
-  { icon: "chat", title: "Lembretes no WhatsApp", text: "A cliente recebe o lembrete e confirma por lá." },
+  { icon: "chat", title: "Lembretes no WhatsApp", text: "O cliente recebe o lembrete e confirma por lá." },
   { icon: "wallet", title: "Financeiro e clientes", text: "Caixa, despesas e o histórico de cada cliente." },
 ];
 
 /** `children`: o que vai abaixo do formulário (aviso de lançamento e links legais), na coluna do formulário. */
-export function LoginForm({ children }: { children?: React.ReactNode }) {
+export function LoginForm({
+  children,
+  mascot = "bolha",
+}: {
+  children?: React.ReactNode;
+  /** Topete no aparelho de barbearia; Bolha no resto. */
+  mascot?: "bolha" | "topete";
+}) {
   const router = useRouter();
   const params = useSearchParams();
   // ?criar=1 vem do "Testar grátis" do site: abre direto no cadastro (cadastro público desde 01/12/2026)
@@ -222,7 +229,7 @@ export function LoginForm({ children }: { children?: React.ReactNode }) {
     setEmail(email);
     const remember = fd.get("remember") === "on";
     const password = String(fd.get("password") ?? "");
-    if (!/^\S+@\S+\.\S+$/.test(email)) return fail("Digite um e-mail válido, como voce@salao.com.br.");
+    if (!/^\S+@\S+\.\S+$/.test(email)) return fail("Digite um e-mail válido, como voce@email.com.br.");
     if (!password) return fail("Digite sua senha.");
     (document.activeElement as HTMLElement | null)?.blur();
     // Senha à mostra vira campo de texto: o gerenciador de senhas não a reconhece para salvar
@@ -268,7 +275,7 @@ export function LoginForm({ children }: { children?: React.ReactNode }) {
     const password = String(fd.get("new-password") ?? "");
     setEmail(typed);
     if (name.length < 2) return fail("Digite seu nome.");
-    if (!/^\S+@\S+\.\S+$/.test(typed)) return fail("Digite um e-mail válido, como voce@salao.com.br.");
+    if (!/^\S+@\S+\.\S+$/.test(typed)) return fail("Digite um e-mail válido, como voce@email.com.br.");
     const missing = missingPasswordRules(password);
     if (missing.length)
       return fail(`A senha ainda precisa de: ${missing.map((r) => r.label.toLowerCase()).join(", ")}.`);
@@ -321,7 +328,7 @@ export function LoginForm({ children }: { children?: React.ReactNode }) {
   async function submitForgot(e: React.FormEvent<HTMLFormElement>) {
     e.preventDefault();
     const typed = String(new FormData(e.currentTarget).get("email") ?? "").trim();
-    if (!/^\S+@\S+\.\S+$/.test(typed)) return fail("Digite um e-mail válido, como voce@salao.com.br.");
+    if (!/^\S+@\S+\.\S+$/.test(typed)) return fail("Digite um e-mail válido, como voce@email.com.br.");
     (document.activeElement as HTMLElement | null)?.blur();
     setEmail(typed);
     setPendingEmail(true);
@@ -430,7 +437,7 @@ export function LoginForm({ children }: { children?: React.ReactNode }) {
     <div className="lg:grid lg:min-h-dvh lg:grid-cols-2 lg:gap-6 lg:p-6">
       {/* Painel só no desktop: a mesma Bolha do formulário, grande, reagindo ao que se digita */}
       <section className="login-panel hidden lg:flex" aria-label="Bubbly">
-        <LoginPanelBubbles />
+        <LoginPanelBubbles tone={mascot} />
         <h1 className="relative text-[2.25rem]" aria-label="bubbly">
           <Wordmark className="!text-white" />
         </h1>
@@ -447,7 +454,7 @@ export function LoginForm({ children }: { children?: React.ReactNode }) {
             className="login-mascot relative grid justify-items-center rounded-3xl"
           >
             <span key={mascotKey} className={motion === "mascot-float" ? "login-hop" : motion}>
-              <Mascot kind="bolha" mood={mood} look={look} size={233} />
+              <Mascot kind={mascot} mood={mood} look={look} size={233} />
             </span>
             <span className="login-panel-shadow" aria-hidden="true" />
           </button>
@@ -498,7 +505,7 @@ export function LoginForm({ children }: { children?: React.ReactNode }) {
               >
                 <span key={mascotKey} className={motion}>
                   <Mascot
-                    kind="bolha"
+                    kind={mascot}
                     mood={mood}
                     look={look}
                     size={view === "start" ? 148 : 104}
@@ -641,7 +648,7 @@ export function LoginForm({ children }: { children?: React.ReactNode }) {
                   required
                   autoComplete="username"
                   inputMode="email"
-                  placeholder="voce@salao.com.br"
+                  placeholder="voce@email.com.br"
                   defaultValue={email}
                   autoFocus
                   className={input}
@@ -691,7 +698,7 @@ export function LoginForm({ children }: { children?: React.ReactNode }) {
                   required
                   autoComplete="username"
                   inputMode="email"
-                  placeholder="voce@salao.com.br"
+                  placeholder="voce@email.com.br"
                   defaultValue={email}
                   className={input}
                   {...textField}
@@ -811,7 +818,7 @@ export function LoginForm({ children }: { children?: React.ReactNode }) {
                   required
                   autoComplete="username"
                   inputMode="email"
-                  placeholder="voce@salao.com.br"
+                  placeholder="voce@email.com.br"
                   defaultValue={email}
                   autoFocus={!rememberedEmail}
                   className={input}

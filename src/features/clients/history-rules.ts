@@ -101,13 +101,13 @@ export function moneyLabel(m: {
       if (m.reason) return m.reason;
       return m.amountCents < m.appointmentPriceCents ? "Sinal" : "Pagamento";
     case "refund":
-      return "Devolvido à cliente";
+      return "Devolvido ao cliente";
     case "credit_in":
       return "Virou crédito";
     case "credit_use":
       return "Usou crédito";
     case "retained":
-      return "Sinal ficou para o salão";
+      return "Sinal ficou para o estabelecimento";
     case "expire":
       return "Crédito venceu";
   }

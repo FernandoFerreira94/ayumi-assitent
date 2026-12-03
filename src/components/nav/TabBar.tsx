@@ -63,7 +63,7 @@ const TABS = [
     href: "/financeiro",
     label: "Financeiro",
     // Nome curto que aparece na aba atual (cabe na lente em telas estreitas)
-    short: "Finanças",
+    short: "Financeiro",
     icon: (on: boolean) =>
       on ? (
         svg(

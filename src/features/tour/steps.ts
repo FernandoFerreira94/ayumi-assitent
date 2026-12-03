@@ -1,8 +1,8 @@
 /**
- * Passos do tour, que abre depois da entrada de primeiro acesso (horários, avisos, agenda e localização já feitos).
- * Fica todo em Ajustes: uma saudação, as duas linhas que ainda faltam (WhatsApp e mensagens) e o fim. `target` é um
- * seletor (pode casar vários elementos: o destaque cobre todos); `path` leva à tela do passo. "tap" só avança quando
- * a pessoa toca no destaque; "next" tem botão.
+ * Passos do tour, que abre depois da entrada de primeiro acesso. Bem curto (ninguém presta atenção em tour longo):
+ * 2 balões na tela onde a pessoa está, o + com as abas e onde fica Ajustes (inclusive conectar o WhatsApp). `target`
+ * é um seletor (pode casar vários elementos: o destaque cobre todos; o que não está na tela é ignorado); `path` leva
+ * à tela do passo. "tap" só avança quando a pessoa toca no destaque; "next" tem botão.
  */
 export type TourStep = {
   target?: string;
@@ -15,29 +15,15 @@ export type TourStep = {
 
 export const TOUR_STEPS: TourStep[] = [
   {
-    path: "/ajustes",
-    title: "Oi, eu sou o Bubbly!",
-    text: "Seus horários e avisos já estão prontos. Aqui em Ajustes faltam só duas coisas: vou te mostrar.",
+    target: '.tabbar, [data-tour="sidenav"]',
+    title: "Tudo começa aqui",
+    text: "O + marca um horário. As abas levam aos seus clientes, vagas e ganhos.",
     advance: "next",
   },
   {
-    path: "/ajustes",
-    target: "#ajuste-whatsapp",
-    title: "Conecte o WhatsApp",
-    text: "É por ele que saem a confirmação do agendamento e os avisos às clientes. Toque aqui, ligue e use o código no seu celular.",
-    advance: "next",
-  },
-  {
-    path: "/ajustes",
-    target: "#ajuste-mensagens",
-    title: "Edite suas mensagens",
-    text: "Escreva a mensagem do agendamento, o 1º e o 2º aviso, e escolha como chamar a cliente. A IA lê as respostas e te avisa quem confirmou.",
-    advance: "next",
-  },
-  {
-    path: "/ajustes",
-    title: "Agora é com você!",
-    text: "O selo amarelo mostra o que ainda falta. O tour fica no fim de Ajustes se quiser rever.",
+    target: 'button[aria-label^="Abrir menu"], [data-tour="sidenav"] a[href="/ajustes"]',
+    title: "O resto fica em Ajustes",
+    text: "Tudo que se configura fica em Ajustes, inclusive conectar o WhatsApp, quando você quiser.",
     advance: "next",
   },
 ];

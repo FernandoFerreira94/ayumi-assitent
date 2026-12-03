@@ -59,7 +59,7 @@ export function holidayGreetingAi(input: {
   last: string | null;
 }): Promise<string | null> {
   return ask(
-    `Você escreve uma mensagem curta de WhatsApp que uma profissional de beleza vai mandar às clientes numa data comemorativa.
+    `Você escreve uma mensagem curta de WhatsApp que um profissional de beleza ou barbeiro vai mandar aos clientes numa data comemorativa.
 Deseje felicidade sobre a data, agradeça a confiança, sem vender nada e sem falar de agenda ou horários.
 Até 320 caracteres, 1 ou 2 emojis, assinada no fim com "Com carinho, <nome do salão>".
 Escreva diferente da mensagem do ano passado, se houver.`,

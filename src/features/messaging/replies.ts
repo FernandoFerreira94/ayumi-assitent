@@ -54,7 +54,7 @@ const BY_OPTION: Record<string, Intent> = {
 const BY_OPTION_LEGACY: Record<string, Intent> = { ...BY_OPTION, "2": "cancel", dois: "cancel", "3": "reschedule", tres: "reschedule" };
 /** O aviso enviado usava a ordem antiga das opções? (o texto gravado na conversa diz) */
 export const legacyOptions = (sentBody: string | null | undefined) => !!sentBody && /\b2 - Cancelar\b/.test(sentBody);
-/** A cliente respondeu só com o número da opção ("2", "opção 2"): vale pela regra, sem IA (avisos antigos com menu). */
+/** A cliente respondeu só com o número da opção ("2", "opção 2"): é a única forma de cancelar/remarcar sem pergunta. */
 export const isOptionReply = (raw: string) => OPTION.test(plain(raw.trim()));
 
 // Só emojis de "sim"; tom de pele e seletores de variação não contam
@@ -62,7 +62,7 @@ const THUMBS = /^(\u{1F44D}|\u{1F44C}|✅|✔|💜|❤|\u{1F499}|\u{1F618})+$/u;
 const EMOJI_NOISE = /[\u{1F3FB}-\u{1F3FF}️‍\s]/gu;
 
 /**
- * Entende a resposta ao lembrete (número de aviso antigo com menu ou palavras do dia a dia). Só aceita quando a intenção é
+ * Entende a resposta ao lembrete ("1/2/3" ou palavras do dia a dia). Só aceita quando a intenção é
  * clara: o resultado muda o status do agendamento e responde à cliente, então dúvida, negação,
  * pedido misto ("sim, cancela o outro") ou conversa voltam null e ficam para a dona ler e decidir.
  */
@@ -144,6 +144,8 @@ export type InboundText = {
   media?: boolean;
   /** Id da mensagem que a cliente citou ao responder (resposta com citação no WhatsApp) */
   quotedId?: string | null;
+  /** Foto ou PDF que a cliente mandou (pode ser o comprovante do sinal): baixado pela Evolution só se precisar */
+  attachment?: { kind: "image" | "pdf"; mime: string };
 };
 
 type Key = { remoteJid?: string; remoteJidAlt?: string; senderPn?: string; fromMe?: boolean; id?: string };
@@ -157,7 +159,9 @@ type Upsert = {
     message?: {
       conversation?: string;
       extendedTextMessage?: { text?: string } & Ctx;
-      imageMessage?: { caption?: string } & Ctx;
+      imageMessage?: { caption?: string; mimetype?: string } & Ctx;
+      documentMessage?: { caption?: string; mimetype?: string; fileName?: string } & Ctx;
+      documentWithCaptionMessage?: { message?: { documentMessage?: { caption?: string; mimetype?: string } & Ctx } };
       videoMessage?: { caption?: string } & Ctx;
       audioMessage?: object;
       stickerMessage?: object;
@@ -177,7 +181,15 @@ export function parseUpsert(body: unknown): InboundText | null {
   if (!b || (b.event !== "messages.upsert" && b.event !== "MESSAGES_UPSERT") || !b.instance) return null;
   const key = b.data?.key;
   const m = b.data?.message;
-  const text = m?.conversation ?? m?.extendedTextMessage?.text ?? m?.imageMessage?.caption ?? m?.videoMessage?.caption;
+  // PDF (banco que compartilha o comprovante como arquivo): só PDF vale; outros arquivos seguem ignorados
+  const doc = m?.documentMessage ?? m?.documentWithCaptionMessage?.message?.documentMessage;
+  const pdf = doc?.mimetype === "application/pdf" ? doc : undefined;
+  const text =
+    m?.conversation ??
+    m?.extendedTextMessage?.text ??
+    m?.imageMessage?.caption ??
+    m?.videoMessage?.caption ??
+    pdf?.caption;
   const fromMe = key?.fromMe === true;
   const mediaLabel = m?.audioMessage
     ? "[áudio]"
@@ -187,7 +199,15 @@ export function parseUpsert(body: unknown): InboundText | null {
         ? "[vídeo]"
         : m?.stickerMessage
           ? "[figurinha]"
-          : null;
+          : pdf
+            ? "[documento]"
+            : null;
+  const attachment =
+    fromMe || !(m?.imageMessage || pdf)
+      ? undefined
+      : m?.imageMessage
+        ? { kind: "image" as const, mime: m.imageMessage.mimetype || "image/jpeg" }
+        : { kind: "pdf" as const, mime: "application/pdf" };
   const media = !text?.trim() && !!mediaLabel && !fromMe;
   if (!key?.id || (!text?.trim() && !media)) return null;
   const phoneDigits = jidDigits(key.remoteJid) ?? jidDigits(key.remoteJidAlt) ?? jidDigits(key.senderPn);
@@ -198,7 +218,15 @@ export function parseUpsert(body: unknown): InboundText | null {
     m?.extendedTextMessage?.contextInfo?.stanzaId ??
     m?.imageMessage?.contextInfo?.stanzaId ??
     m?.videoMessage?.contextInfo?.stanzaId ??
+    pdf?.contextInfo?.stanzaId ??
     null;
-  const base = { instance: b.instance, externalId: key.id, fromMe, phoneDigits, ...(quotedId ? { quotedId } : {}) };
+  const base = {
+    instance: b.instance,
+    externalId: key.id,
+    fromMe,
+    phoneDigits,
+    ...(quotedId ? { quotedId } : {}),
+    ...(attachment ? { attachment } : {}),
+  };
   return media ? { ...base, text: mediaLabel!, media: true } : { ...base, text: text!.trim() };
 }

@@ -72,8 +72,8 @@ describe("frases da Siri", () => {
   });
 
   it("dia vazio", () => {
-    expect(falaAgenda("hoje", [], at("18", "08:00"))).toBe("Sua agenda de hoje está livre, nenhuma cliente marcada.");
-    expect(falaAgenda("amanha", [])).toBe("Sua agenda de amanhã está livre, nenhuma cliente marcada.");
+    expect(falaAgenda("hoje", [], at("18", "08:00"))).toBe("Sua agenda de hoje está livre, nenhum cliente marcado.");
+    expect(falaAgenda("amanha", [])).toBe("Sua agenda de amanhã está livre, nenhum cliente marcado.");
   });
 
   it("agenda de hoje em fala corrida, só o que falta, primeiro nome e quem não confirmou", () => {
@@ -84,7 +84,7 @@ describe("frases da Siri", () => {
     ];
     const f = falaAgenda("hoje", rows, at("18", "10:00"));
     expect(f).toBe(
-      "Hoje você tem três clientes e ainda faltam duas. Agora vem Bia às dez e meia, design de sobrancelha, depois Ana às duas da tarde, design de sobrancelha. Só Ana ainda não confirmou.",
+      "Hoje você tem três clientes e ainda faltam dois. Agora vem Bia às dez e meia, design de sobrancelha, depois Ana às duas da tarde, design de sobrancelha. Só Ana ainda não confirmou.",
     );
     expect(f).not.toContain("Souza");
     expect(f).not.toMatch(/\d/);
@@ -92,19 +92,19 @@ describe("frases da Siri", () => {
 
   it("amanhã com uma cliente", () => {
     expect(falaAgenda("amanha", [row("19", "09:00", "10:00", "confirmed")])).toBe(
-      "Amanhã você tem uma cliente. Primeiro Ana às nove, design de sobrancelha.",
+      "Amanhã você tem um cliente. Primeiro Ana às nove, design de sobrancelha.",
     );
   });
 
   it("todos já passaram", () => {
     expect(falaAgenda("hoje", [row("18", "08:00", "09:00", "done")], at("18", "12:00"))).toBe(
-      "Hoje você teve uma cliente e já acabou tudo. Bom descanso!",
+      "Hoje você teve um cliente e já acabou tudo. Bom descanso!",
     );
   });
 
   it("próxima cliente hoje, com quanto falta", () => {
     expect(falaProxima([row("18", "10:30", "11:30", "pending_confirmation", "Bia Lima")], at("18", "09:50"))).toBe(
-      "Sua próxima cliente é Bia, daqui a quarenta minutos, às dez e meia, para design de sobrancelha. Ela ainda não confirmou.",
+      "Seu próximo cliente é Bia, daqui a quarenta minutos, às dez e meia, para design de sobrancelha. Ainda não confirmou.",
     );
   });
 
@@ -113,7 +113,7 @@ describe("frases da Siri", () => {
       "Agora você está com Ana, design de sobrancelha, e termina lá pelas onze.",
     );
     expect(falaProxima([row("19", "09:00", "10:00", "confirmed")], at("18", "20:00"))).toBe(
-      "Sua próxima cliente é Ana, amanhã às nove, para design de sobrancelha.",
+      "Seu próximo cliente é Ana, amanhã às nove, para design de sobrancelha.",
     );
     expect(falaProxima([], at("18", "20:00"))).toContain("próximos sete dias");
   });
@@ -125,10 +125,10 @@ describe("frases da Siri", () => {
       row("18", "12:00", "13:00", "no_show", "C", 9000),
     ];
     expect(falaResumo("hoje", rows)).toBe(
-      "Hoje você tem duas clientes, com R$ 130,50 previstos e R$ 50 já recebidos. Só Bia ainda não confirmou.",
+      "Hoje você tem dois clientes, com R$ 130,50 previstos e R$ 50 já recebidos. Só Bia ainda não confirmou.",
     );
     expect(falaResumo("amanha", [row("19", "08:00", "09:00", "confirmed", "A", 5000)])).toBe(
-      "Amanhã você tem uma cliente, com R$ 50 previstos.",
+      "Amanhã você tem um cliente, com R$ 50 previstos.",
     );
   });
 });

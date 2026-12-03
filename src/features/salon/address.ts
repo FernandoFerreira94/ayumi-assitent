@@ -2,7 +2,7 @@ import { z } from "zod";
 
 /**
  * Endereço do estúdio (Ajustes > Endereço). Arquivo puro: a tela, a action e os textos do WhatsApp usam as mesmas
- * regras. A linha pronta (`formatAddress`) fica salva em `tenants.address` e vai no convite da cliente (.ics), no
+ * regras. A linha pronta (`formatAddress`) fica salva em `tenants.address` e vai no convite do cliente (.ics), no
  * evento do Google e nas chaves {endereco}/{mapa} das mensagens.
  */
 

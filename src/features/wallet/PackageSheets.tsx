@@ -379,7 +379,7 @@ const STEP_OF: Record<string, number> = {
 };
 const BAD_TEXT: Record<string, string> = {
   serviceIds: "Escolha pelo menos um serviço.",
-  sessionsPaid: "A cliente paga menos sessões do que leva.",
+  sessionsPaid: "O cliente paga menos sessões do que leva.",
   sessionsTotal: "De 1 a 100 sessões.",
   priceCents: "Digite o preço (ex.: 400,00).",
   endsOn: "O fim vem depois do começo.",
@@ -436,7 +436,7 @@ const PRICE_MODES: [PriceMode, string][] = [
   ["brl", "Em R$"],
   ["final", "Preço final"],
 ];
-export const NAME_IDEAS = ["Natal", "Black Friday", "Dia das Mães", "Dia dos Namorados", "Aniversário do estúdio"];
+export const NAME_IDEAS = ["Natal", "Black Friday", "Dia das Mães", "Dia dos Namorados", "Aniversário do estabelecimento"];
 
 function NewTemplateSheet({ services, validDays, salon }: { services: Svc[]; validDays: number; salon: SalonInfo }) {
   const side = useSheetSide();
@@ -790,7 +790,7 @@ function NewTemplateSheet({ services, validDays, salon }: { services: Svc[]; val
                       </label>
                     </div>
                     <label className="grid gap-1.5">
-                      <span className="text-sm font-bold">Só para as primeiras clientes?</span>
+                      <span className="text-sm font-bold">Só para os primeiros clientes?</span>
                       <input
                         inputMode="numeric"
                         aria-label="Limite de clientes"
@@ -983,7 +983,7 @@ export function SellPackageSheet({
                   ))}
                 </ul>
                 {found.length === 0 ? (
-                  <p className="rounded-2xl bg-soft px-4 py-3 text-sm font-semibold">Nenhuma cliente com esse nome.</p>
+                  <p className="rounded-2xl bg-soft px-4 py-3 text-sm font-semibold">Nenhum cliente com esse nome.</p>
                 ) : null}
               </div>
             ) : list === null && !error ? (

@@ -48,7 +48,7 @@ export function SoldPackages({ current, past }: { current: SoldItem[]; past: Sol
     <section aria-label="Clientes com pacote" className="grid gap-3">
       {current.length === 0 ? (
         <div className="glass grid gap-1 rounded-3xl px-5 py-6 text-center">
-          <p className="font-bold">Nenhuma cliente com pacote em uso</p>
+          <p className="font-bold">Nenhum cliente com pacote em uso</p>
           <p className="text-sm font-semibold text-muted">
             Venda pelo botão Vender pacote. As sessões são usadas sozinhas ao agendar.
           </p>

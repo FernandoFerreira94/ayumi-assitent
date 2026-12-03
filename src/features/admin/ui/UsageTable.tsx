@@ -37,7 +37,7 @@ const num = (n: number) => new Intl.NumberFormat("pt-BR").format(n);
 
 /** Uso por salão (dados reais). Cartões no celular, tabela a partir de 1024 px. */
 export function UsageTable({ rows, now }: { rows: UsageRow[]; now: Date }) {
-  if (!rows.length) return <EmptyState icon="users" title="Nenhum salão cadastrado ainda" />;
+  if (!rows.length) return <EmptyState icon="users" title="Nenhum estabelecimento cadastrado ainda" />;
   return (
     <>
       <ul className="grid gap-2 lg:hidden">
@@ -68,10 +68,10 @@ export function UsageTable({ rows, now }: { rows: UsageRow[]; now: Date }) {
       </ul>
       <div className="hidden overflow-hidden rounded-3xl border border-line bg-surface lg:block">
         <table className="w-full text-left text-sm">
-          <caption className="sr-only">Uso por salão nos últimos 30 dias</caption>
+          <caption className="sr-only">Uso por estabelecimento nos últimos 30 dias</caption>
           <thead className="border-b border-line bg-bg text-xs font-bold uppercase tracking-wide text-muted">
             <tr>
-              <th scope="col" className="px-4 py-3">Salão</th>
+              <th scope="col" className="px-4 py-3">Estabelecimento</th>
               <th scope="col" className="px-4 py-3">Plano</th>
               <th scope="col" className="px-4 py-3">Último uso</th>
               <th scope="col" className="px-4 py-3">WhatsApp</th>

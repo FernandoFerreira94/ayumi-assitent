@@ -1,5 +1,6 @@
 import { sql } from "drizzle-orm";
 import {
+  customType,
   index,
   jsonb,
   smallint,
@@ -126,6 +127,10 @@ export const tenants = pgTable("tenants", {
   plan: text("plan").$type<"individual" | "empresa">().notNull().default("individual"),
   /** Adicional Agenda automática (0079), ligado à mão no /admin até a cobrança */
   addonAgendaAutomatica: boolean("addon_agenda_automatica").notNull().default(false),
+  /** Como o sinal é cobrado (0084): "pix_key" = chave Pix + comprovante (hoje); "mercadopago" = página de pagamento */
+  depositMode: text("deposit_mode").$type<"pix_key" | "mercadopago">().notNull().default("pix_key"),
+  /** Página de pagamento aceita cartão (taxa maior que Pix) */
+  acceptCard: boolean("accept_card").notNull().default(true),
   createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
 });
 
@@ -291,6 +296,14 @@ export const appointments = pgTable(
     noReplyAt: timestamp("no_reply_at", { withTimezone: true }),
     /** Resposta automática guardada porque a cliente escreveu entre 21h e 6h; sai às 6h */
     pendingReply: text("pending_reply"),
+    /** Dia que a cliente pediu ao remarcar pelo WhatsApp (YYYY-MM-DD); zera quando o horário muda */
+    reschedulePrefDate: date("reschedule_pref_date"),
+    /** Horário pedido (HH:MM), se ela disse */
+    reschedulePrefTime: text("reschedule_pref_time"),
+    /** Período pedido sem horário exato: manha, tarde ou noite */
+    reschedulePrefPeriod: text("reschedule_pref_period").$type<"manha" | "tarde" | "noite">(),
+    /** Quando o pedido de dia/horário chegou */
+    reschedulePrefAt: timestamp("reschedule_pref_at", { withTimezone: true }),
     /** Aviso de remarcação pendente: pode sair a partir deste instante (o arraste espera o Desfazer); null = nada a avisar */
     rescheduleNoticeAt: timestamp("reschedule_notice_at", { withTimezone: true }),
     /** Aviso de cancelamento pendente: sai a partir daqui (depois do Desfazer); null = nada a mandar */
@@ -623,6 +636,8 @@ export const clientLedger = pgTable(
     method: text("method").$type<"pix" | "dinheiro" | "cartao">(),
     reason: text("reason"),
     reversesId: uuid("reverses_id"),
+    /** Id do pagamento no provedor (0085): "mp:<id>" ou "mp:<id>:refund"; único = webhook repetido não duplica */
+    externalId: text("external_id"),
     clientPackageId: uuid("client_package_id"),
     createdBy: text("created_by"),
     occurredAt: timestamp("occurred_at", { withTimezone: true }).notNull().defaultNow(),
@@ -731,4 +746,89 @@ export const googleEventLinks = pgTable(
     createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
   },
   (t) => [primaryKey({ columns: [t.appointmentId, t.accountUserId] })],
+);
+
+/** Conta Mercado Pago do estabelecimento (0084). Tokens cifrados; professional_id reservado ao plano Empresa. */
+export const paymentAccounts = pgTable("payment_accounts", {
+  tenantId: uuid("tenant_id")
+    .primaryKey()
+    .references(() => tenants.id, { onDelete: "cascade" }),
+  professionalId: uuid("professional_id"),
+  provider: text("provider").$type<"mercadopago">().notNull().default("mercadopago"),
+  mpUserId: text("mp_user_id").notNull().unique(),
+  accessToken: text("access_token").notNull(),
+  refreshToken: text("refresh_token"),
+  publicKey: text("public_key"),
+  liveMode: boolean("live_mode").notNull(),
+  expiresAt: timestamp("expires_at", { withTimezone: true }).notNull(),
+  status: text("status").$type<"active" | "revoked">().notNull().default("active"),
+  connectedAt: timestamp("connected_at", { withTimezone: true }).notNull().defaultNow(),
+  updatedAt: timestamp("updated_at", { withTimezone: true }).notNull().defaultNow(),
+});
+
+export type ChargeStatus = "open" | "paid" | "expired" | "mismatch" | "refunded" | "cancelled";
+
+/** Cobrança de sinal pelo Mercado Pago (0085). O link da cliente guarda só o hash do token. */
+export const paymentsOnline = pgTable("payments_online", {
+  id: uuid("id").primaryKey().defaultRandom(),
+  tenantId: uuid("tenant_id")
+    .notNull()
+    .references(() => tenants.id, { onDelete: "cascade" }),
+  appointmentId: uuid("appointment_id").notNull(),
+  clientId: uuid("client_id").notNull(),
+  amountCents: integer("amount_cents").notNull(),
+  status: text("status").$type<ChargeStatus>().notNull().default("open"),
+  method: text("method").$type<"pix" | "cartao">(),
+  linkTokenHash: text("link_token_hash").notNull().unique(),
+  mpPaymentId: text("mp_payment_id").unique(),
+  pixQr: text("pix_qr"),
+  pixQrBase64: text("pix_qr_base64"),
+  expiresAt: timestamp("expires_at", { withTimezone: true }).notNull(),
+  paidAt: timestamp("paid_at", { withTimezone: true }),
+  createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
+});
+
+/** Avisos do Mercado Pago já tratados (0085); só o dono do banco usa. */
+export const paymentEvents = pgTable("payment_events", {
+  id: text("id").primaryKey(),
+  receivedAt: timestamp("received_at", { withTimezone: true }).notNull().defaultNow(),
+  processedAt: timestamp("processed_at", { withTimezone: true }),
+});
+
+/** bytea do Postgres como Buffer (comprovante do sinal). */
+const bytea = customType<{ data: Buffer; driverData: Buffer }>({ dataType: () => "bytea" });
+
+export type DepositProofStatus = "confirmed" | "short" | "unreadable" | "accepted" | "diff_requested" | "dismissed";
+
+/** Comprovante do sinal mandado pela cliente no WhatsApp (0087). Lido pela IA; a profissional decide o que não bateu. */
+export const depositProofs = pgTable(
+  "deposit_proofs",
+  {
+    id: uuid("id").primaryKey().defaultRandom(),
+    tenantId: uuid("tenant_id")
+      .notNull()
+      .references(() => tenants.id, { onDelete: "cascade" }),
+    clientId: uuid("client_id")
+      .notNull()
+      .references(() => clients.id, { onDelete: "cascade" }),
+    appointmentId: uuid("appointment_id")
+      .notNull()
+      .references(() => appointments.id, { onDelete: "cascade" }),
+    messageId: uuid("message_id").references(() => messages.id, { onDelete: "set null" }),
+    mime: text("mime"),
+    image: bytea("image"),
+    status: text("status").notNull().$type<DepositProofStatus>(),
+    reason: text("reason"),
+    amountCents: integer("amount_cents"),
+    paidAt: timestamp("paid_at", { withTimezone: true }),
+    txnId: text("txn_id"),
+    aiConfidence: real("ai_confidence"),
+    resolvedAt: timestamp("resolved_at", { withTimezone: true }),
+    createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
+  },
+  (t) => [
+    index("deposit_proofs_appointment").on(t.appointmentId),
+    index("deposit_proofs_client").on(t.clientId),
+    index("deposit_proofs_created").on(t.createdAt),
+  ],
 );

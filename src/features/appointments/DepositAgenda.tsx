@@ -50,7 +50,7 @@ const TONE: Record<DepositGroup, { card: string; text: string; icon: "checkCircl
 /** Frase curta do resumo, embaixo do número. */
 const HINT: Record<DepositGroup, string> = {
   deposit: "já entrou de sinal",
-  requested: "esperando a cliente",
+  requested: "esperando o cliente",
   none: "a receber no dia",
   paid: "pago tudo",
 };
@@ -190,7 +190,7 @@ export function DepositAgenda({
       {days.length === 0 ? (
         <EmptyState
           icon="calendar"
-          title={q ? "Nenhuma cliente com esse nome" : "Nada por aqui"}
+          title={q ? "Nenhum cliente com esse nome" : "Nada por aqui"}
           description={
             q
               ? "Confira o nome ou limpe a busca."

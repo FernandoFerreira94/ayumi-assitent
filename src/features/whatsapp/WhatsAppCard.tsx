@@ -376,7 +376,7 @@ export function WhatsAppCard({
             WhatsApp
           </TileTitle>
           <p className="text-sm font-semibold text-muted">
-            {open ? "Digite o número do estúdio para gerar o código." : "Ligue para enviar lembretes às clientes."}
+            {open ? "Digite o número do estabelecimento para gerar o código." : "Ligue para enviar lembretes aos clientes."}
           </p>
         </div>
         <Switch
@@ -403,14 +403,14 @@ export function WhatsAppCard({
             inputMode="tel"
             autoComplete="off"
             placeholder="(11) 98765-4321"
-            aria-label="Número do WhatsApp do estúdio"
+            aria-label="Número do WhatsApp do estabelecimento"
             value={phone}
             onChange={(e) => setPhone(maskPhone(e.target.value))}
             className="min-h-13 w-full rounded-full border px-5 text-base font-semibold"
           />
           {profilePhone && phone === profilePhone ? (
             <p className="-mt-1 px-2 text-sm font-semibold text-muted">
-              Número do seu perfil. Se o WhatsApp do estúdio for outro, é só trocar.
+              Número do seu perfil. Se o WhatsApp do estabelecimento for outro, é só trocar.
             </p>
           ) : null}
           <button

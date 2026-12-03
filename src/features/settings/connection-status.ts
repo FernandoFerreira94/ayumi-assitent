@@ -16,7 +16,7 @@ export function whatsappLine(state: "open" | "other" | "unavailable"): ResolvedL
   if (state === "open") return { status: "Confirmações e avisos saindo", badge: { tone: "ok", label: "Conectado" } };
   if (state === "unavailable")
     return { status: "O WhatsApp não respondeu agora", badge: { tone: "off", label: "Sem resposta" } };
-  return { status: "Toque para conectar o número do salão", badge: { tone: "warn", label: "Desconectado" } };
+  return { status: "Toque para conectar o número do estabelecimento", badge: { tone: "warn", label: "Desconectado" } };
 }
 
 export function calendarsLine(google: boolean, iphone: boolean): ResolvedLine {

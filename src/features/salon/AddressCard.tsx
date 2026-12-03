@@ -22,7 +22,7 @@ const FIELD_ERRORS: Record<string, string> = {
 };
 
 /**
- * Endereço do estúdio: cartão em Meu perfil, ou bloco compacto na entrada (mesmo sheet de CEP).
+ * Endereço do estabelecimento: cartão em Meu perfil, ou bloco compacto na entrada (mesmo sheet de CEP).
  * Vai no convite que a cliente salva na agenda, no evento do Google e nas mensagens ({endereco} e {mapa}).
  */
 export function AddressCard({ initial, compact = false }: { initial: StudioAddress; compact?: boolean }) {
@@ -104,22 +104,22 @@ export function AddressCard({ initial, compact = false }: { initial: StudioAddre
     </div>
   ) : (
     <p className="rounded-2xl bg-wait-bg px-4 py-3 text-sm font-semibold text-wait">
-      Nenhum endereço cadastrado ainda. Sem ele, a cliente não vê onde fica o estúdio no convite.
+      Nenhum endereço cadastrado ainda. Sem ele, o cliente não vê onde fica o estabelecimento no convite.
     </p>
   );
 
   return (
     <div className={compact ? "grid gap-1 text-sm font-bold" : "glass grid gap-4 rounded-[1.75rem] px-5 py-4"}>
       {compact ? (
-        <span>Endereço do estúdio</span>
+        <span>Endereço do estabelecimento</span>
       ) : (
         <div className="grid gap-1">
           <TileTitle as="h2" icon="map" tint="pink">
-            Endereço do estúdio
+            Endereço do estabelecimento
           </TileTitle>
           <p className="text-sm font-semibold text-muted">
-            Vai no horário que a cliente salva na agenda dela (iPhone e Google) e pode entrar nas mensagens do WhatsApp
-            com {"{endereco}"} e {"{mapa}"}.
+            Vai no horário que o cliente salva na própria agenda (iPhone e Google) e pode entrar nas mensagens do
+            WhatsApp com {"{endereco}"} e {"{mapa}"}.
           </p>
         </div>
       )}
@@ -148,7 +148,7 @@ export function AddressCard({ initial, compact = false }: { initial: StudioAddre
           >
             <SidePanelClose />
             <div className="px-5 md:px-0">
-              <Drawer.Title className="pb-1 text-xl font-bold">Endereço do estúdio</Drawer.Title>
+              <Drawer.Title className="pb-1 text-xl font-bold">Endereço do estabelecimento</Drawer.Title>
               <Drawer.Description className="pb-4 text-sm font-semibold text-muted">
                 Digite o CEP que o resto vem sozinho. Depois é só pôr o número.
               </Drawer.Description>

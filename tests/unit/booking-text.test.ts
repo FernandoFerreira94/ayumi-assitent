@@ -6,12 +6,18 @@ const eve = new Date("2026-11-10T15:00:00Z");
 
 describe("mensagem ao agendar", () => {
   it("diz agendado (não confirmado: quem confirma é a cliente), o dia e o horário, sem valor", () => {
-    expect(bookingText(a, eve)).toBe("Oi! Seu horário de Gel está agendado 💜\n📅 amanhã, dia 11/11\n🕒 14:30");
+    expect(bookingText(a, eve)).toBe("Oi! Seu horário de Gel está agendado ✅\n📅 amanhã, dia 11/11\n🕒 14:30");
     expect(bookingText(a, eve)).not.toMatch(/R\$/);
   });
   it("o valor entra só quando a dona põe {valor} no texto", () => {
     const t = bookingText(a, eve, { template: "Oi, {nome}! {servico} {dia} às {hora}\n💰 {valor}" });
     expect(t).toMatch(/^Oi, Maria! Gel amanhã, dia 11\/11 às 14:30\n💰 R\$\s120,50$/);
+  });
+  it("{estabelecimento} traz o nome do estabelecimento; {salao} (textos antigos) continua funcionando", () => {
+    expect(bookingText(a, eve, { name: "Studio Yumi", template: "Te espero no {estabelecimento}!" })).toBe(
+      "Te espero no Studio Yumi!",
+    );
+    expect(bookingText(a, eve, { name: "Studio Yumi", template: "Até já, {salao}" })).toBe("Até já, Studio Yumi");
   });
   it("usa o dia da semana quando é mais longe", () => {
     expect(bookingText(a, new Date("2026-11-05T15:00:00Z"))).toContain("quarta-feira, dia 11/11");
@@ -31,7 +37,7 @@ describe("mensagem ao agendar", () => {
   it("texto padrão já traz o endereço e o mapa quando o estúdio tem endereço", () => {
     const address = "Rua A, 430 - Centro, São José dos Campos - SP, 12245-000";
     expect(bookingText(a, eve, { address })).toBe(
-      `Oi! Seu horário de Gel está agendado 💜\n📅 amanhã, dia 11/11\n🕒 14:30\n📍 ${address}\n🗺️ https://www.google.com/maps/search/?api=1&query=${encodeURIComponent(address)}`,
+      `Oi! Seu horário de Gel está agendado ✅\n📅 amanhã, dia 11/11\n🕒 14:30\n📍 ${address}\n🗺️ https://www.google.com/maps/search/?api=1&query=${encodeURIComponent(address)}`,
     );
   });
   it("sem endereço cadastrado, a linha do {endereco}/{mapa} some inteira", () => {
@@ -48,6 +54,17 @@ describe("mensagem ao agendar", () => {
     expect(t).toMatch(/^Oi, Maria!\n\nPara confirmar, falta só o sinal de R\$\s30,00\.\nPix: salao@pix\.com\n/);
     expect(t).toMatch(/comprovante por aqui 😊$/);
   });
+  it("sinal pelo Mercado Pago: link da página no lugar da chave, sem pedir comprovante", () => {
+    const t = bookingText(
+      { ...a, deposit: { cents: 3000, pixKey: "salao@pix.com", payUrl: "https://app.bubbly.app.br/p/abc" } },
+      eve,
+      { template: "Oi, {nome}!" },
+    );
+    expect(t).toBe(
+      "Oi, Maria!\n\nPara confirmar, falta só o sinal de R$\u00a030,00.\nPague por Pix ou cartão: https://app.bubbly.app.br/p/abc\nO horário confirma sozinho quando o pagamento cair 😊",
+    );
+    expect(t).not.toContain("comprovante");
+  });
   it("sem chave Pix, pede o sinal sem a linha do Pix", () => {
     const t = bookingText({ ...a, deposit: { cents: 3000, pixKey: null } }, eve);
     expect(t).toContain("falta só o sinal de");
@@ -57,7 +74,7 @@ describe("mensagem ao agendar", () => {
   });
   it("com sinal pendente, o texto padrão diz Reservei e não diz agendado nem confirmado", () => {
     const t = bookingText({ ...a, deposit: { cents: 3000, pixKey: "x" } }, eve);
-    expect(t.startsWith("Oi! Reservei seu horário de Gel 💜")).toBe(true);
+    expect(t.startsWith("Oi! Reservei seu horário de Gel ✅")).toBe(true);
     expect(t).not.toMatch(/agendado|confirmado|Te espero/);
     expect(t).toMatch(/Pode me mandar o comprovante por aqui/);
   });
@@ -71,7 +88,7 @@ describe("mensagem ao agendar", () => {
 
 describe("sinal nos avisos e sinal recebido", () => {
   const start = a.startsAt;
-  it("1º e 2º aviso com sinal pendente só lembram o horário: sem cobrar o sinal e sem pergunta de confirmação", async () => {
+  it("1º e 2º aviso com sinal pendente só lembram o horário: sem cobrar o sinal e sem 1/2/3", async () => {
     const { reminderText, secondReminderText } = await import("@/features/reminders/text");
     const dep = { ...a, deposit: { cents: 3000, pixKey: "salao@pix.com" } };
     for (const t of [reminderText(dep, eve), secondReminderText(dep, eve)]) {
@@ -83,7 +100,7 @@ describe("sinal nos avisos e sinal recebido", () => {
   it("sinal recebido confirma com o valor e o horário", async () => {
     const { depositReceivedText } = await import("@/features/reminders/text");
     expect(depositReceivedText({ ...a, startsAt: start, receivedCents: 3000 }, eve)).toMatch(
-      /^Recebi seu sinal de R\$\s30,00 💜\nSeu horário de Gel amanhã às 14:30 está confirmado\.$/,
+      /^Recebi seu sinal de R\$\s30,00 ✅\nSeu horário de Gel amanhã às 14:30 está confirmado\.$/,
     );
   });
 });

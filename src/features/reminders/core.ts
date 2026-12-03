@@ -1,14 +1,14 @@
-import { and, count, eq, ne, sql } from "drizzle-orm";
+import { eq, sql } from "drizzle-orm";
 import type { Tx } from "@/db/client";
 import { sessionUseSql } from "@/features/wallet/packages";
 import { paidCentsOf } from "@/features/wallet/core";
 import { parseSessionUse, type SessionUse } from "@/features/wallet/session-use";
-import { messages, tenants } from "@/db/schema";
+import { tenants } from "@/db/schema";
 import type { MessagingPort } from "@/features/messaging/port";
 import { MessagingOfflineError, MessagingRejectedError, sendFailReason } from "@/features/messaging/port";
 import { recordMessage } from "@/features/messaging/store";
 import { isQuietHour } from "./quiet";
-import { OPT_OUT_HINT, professionalLabel, reminderText } from "./text";
+import { professionalLabel, reminderText } from "./text";
 import { errCode } from "@/lib/log";
 import { mapLinkUrl } from "@/features/salon/map-link";
 
@@ -28,7 +28,7 @@ type Due = {
   priceCents: number;
   /** Sessão de pacote deste horário ("3 de 6"); null = não usa pacote */
   session: SessionUse | null;
-  /** Já confirmado (a dona marcou ou a cliente respondeu antes): o 1º aviso vai só como lembrete, sem pergunta de confirmação */
+  /** Já confirmado (a dona marcou ou a cliente respondeu antes): o 1º aviso vai só como lembrete, sem 1/2/3 */
   confirmed: boolean;
   /** Sinal pedido que ainda falta (centavos); 0 = nada pendente */
   depositLeft: number;
@@ -45,7 +45,7 @@ export const FIRST_MIN_LEAD_HOURS = 2;
  */
 export async function claimDue(tx: Tx, now: Date, hours = DEFAULT_REMINDER_HOURS): Promise<Due[]> {
   const until = new Date(now.getTime() + hours * 3600_000);
-  // Em cima da hora (WhatsApp reconectado, rodada atrasada) não pede confirmação: a confirmação do agendamento já foi
+  // Em cima da hora (WhatsApp reconectado, rodada atrasada) não pede 1/2/3: a confirmação do agendamento já foi
   const from = new Date(now.getTime() + FIRST_MIN_LEAD_HOURS * 3600_000);
   const rows = await tx.execute<{
     id: string;
@@ -150,9 +150,7 @@ export async function sendReminders(tx: Tx, port: MessagingPort, now: Date): Pro
         salon && { ...salon, mapUrl: mapLinkUrl(a.tenantId) },
         a.confirmed,
       );
-      // Mensagem ao agendar desligada (ou não saiu): o 1º aviso é a 1ª automática e leva a dica do SAIR
-      const text = (await firstAutomatic(tx, a.clientId)) ? `${reminder}\n\n${OPT_OUT_HINT}` : reminder;
-      const { id } = await port.sendText(a.phone, text);
+      const { id } = await port.sendText(a.phone, reminder);
       sent++;
       // Entra na conversa da cliente. Num savepoint e fora do catch de envio: se gravar falhar,
       // a mensagem já saiu e não pode voltar para a fila (a cliente receberia duas vezes)
@@ -163,7 +161,7 @@ export async function sendReminders(tx: Tx, port: MessagingPort, now: Date): Pro
             appointmentId: a.id,
             direction: "out",
             kind: "reminder",
-            body: text,
+            body: reminder,
             externalId: id,
             createdAt: now,
           }),
@@ -181,15 +179,6 @@ export async function sendReminders(tx: Tx, port: MessagingPort, now: Date): Pro
   }
   await release(tx, failedIds);
   return { sent, failed: failedIds.length + rejected, offline };
-}
-
-/** A cliente ainda não recebeu nenhuma mensagem automática deste estúdio (a dica do SAIR vai uma vez). */
-export async function firstAutomatic(tx: Tx, clientId: string): Promise<boolean> {
-  const [{ before }] = await tx
-    .select({ before: count() })
-    .from(messages)
-    .where(and(eq(messages.clientId, clientId), eq(messages.direction, "out"), ne(messages.kind, "manual")));
-  return before === 0;
 }
 
 export const getReminderHours = async (tx: Tx) =>
