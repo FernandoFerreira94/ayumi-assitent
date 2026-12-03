@@ -8,6 +8,7 @@ import type { MessagingPort } from "@/features/messaging/port";
 import { sendDirect } from "@/features/messaging/send";
 import { recordMessage } from "@/features/messaging/store";
 import { sendToAll } from "@/features/push/core";
+import { appointmentRecipientsOf } from "@/features/push/recipients-server";
 import type { PushPort } from "@/features/push/port";
 import { slotLabel } from "@/features/reminders/text";
 import { appointmentPaidCents, paidCentsSql } from "@/features/wallet/core";
@@ -101,6 +102,7 @@ export async function handleDepositProof(input: ProofInput, deps: ProofDeps): Pr
           createdAt: appointments.createdAt,
           startsAt: appointments.startsAt,
           service: serviceLabel,
+          professionalId: appointments.professionalId,
         })
         .from(appointments)
         .innerJoin(services, eq(services.id, appointments.serviceId))
@@ -180,7 +182,9 @@ export async function handleDepositProof(input: ProofInput, deps: ProofDeps): Pr
                 body: `${REASON_LABEL[decision.reason]}. Sinal de ${formatBRL(leftCents)}, ${a.service} ${when}.`,
               };
       const push = deps.push;
-      await withTenant(tenantId, (tx) => sendToAll(tx, push, { ...payload, url: "/agenda" })).catch((e) =>
+      // Com equipe: a profissional do atendimento e dona/gerente (como a resposta da cliente). Lista falhou: todos.
+      const only = await appointmentRecipientsOf(tenantId, a.professionalId);
+      await withTenant(tenantId, (tx) => sendToAll(tx, push, { ...payload, url: "/agenda" }, only)).catch((e) =>
         console.error(JSON.stringify({ level: "warn", msg: "deposit_proof_push_failed", ...errCode(e) })),
       );
     }
