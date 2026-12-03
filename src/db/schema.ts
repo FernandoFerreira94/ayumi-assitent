@@ -71,7 +71,7 @@ export const tenants = pgTable("tenants", {
   bookingNotice: boolean("booking_notice").notNull().default(true),
   /** Aviso de cancelamento ligado; desligado, o "Avisar a cliente" do cancelar não manda nada */
   cancelNotice: boolean("cancel_notice").notNull().default(true),
-  /** Resposta automática quando a cliente responde 1, 2 ou 3 (padrão ligado) */
+  /** Resposta automática quando a cliente confirma, pede para remarcar ou cancelar (padrão ligado) */
   replyNotice: boolean("reply_notice").notNull().default(true),
   /** Textos das respostas a 1 (Confirmado), 2 (Reagendar) e 3 (Cancelar); null = o padrão do app */
   replyConfirmTemplate: text("reply_confirm_template"),
@@ -367,7 +367,7 @@ export const messages = pgTable(
     /** MessageKind de features/messaging/store */
     kind: text("kind").notNull(),
     body: text("body").notNull(),
-    /** Intent de features/messaging/replies (resposta 1/2/3 ao lembrete) */
+    /** Intent de features/messaging/replies (confirmar, remarcar ou cancelar, na resposta ao lembrete) */
     intent: text("intent"),
     /** Id da mensagem no WhatsApp: barra o webhook repetido e o eco do próprio envio */
     externalId: text("external_id"),
