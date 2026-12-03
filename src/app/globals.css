@@ -3295,3 +3295,14 @@ html[data-select] .tabbar {
     animation: none;
   }
 }
+
+/* Resultado já no estado final (link do sinal aberto de novo depois de pago): sem animar */
+.result-still :is(.booking-ring circle, .booking-badge circle, .booking-badge path, .booking-spark, .bolha-pula) {
+  animation: none;
+}
+
+/* O "button { font: inherit }" acima fica fora de camada e vence o font-bold do Tailwind.
+   Na página e no card do sinal todo botão é ação e vai em negrito. */
+.pay-page button {
+  font-weight: 700;
+}

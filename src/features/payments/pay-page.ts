@@ -4,6 +4,7 @@ import { getDb, withTenant } from "@/db/client";
 import { appointments, clients, paymentAccounts, paymentsOnline, services, tenants } from "@/db/schema";
 import { serviceLabel } from "@/features/appointments/core";
 import { slotLabel } from "@/features/reminders/text";
+import { slotLong } from "./slot-long";
 import { appointmentPaidCents } from "@/features/wallet/core";
 import { firstName } from "@/lib/names";
 import { errCode } from "@/lib/log";
@@ -29,6 +30,10 @@ export type PayView = {
   client: string;
   service: string;
   when: string;
+  /** "Sexta, 05/12 às 14:00" (resumo e recibo da página) */
+  whenLong: string;
+  /** "sexta", "amanhã", "mais tarde" ou "dia 05/12": fecha o "Até …" da confirmação */
+  untilLabel: string;
   amountCents: number;
   /** O que falta pagar no dia, além deste sinal */
   restCents: number;
@@ -137,6 +142,7 @@ export async function loadPayView(linkToken: string, now = new Date()): Promise<
       client: firstName(r.client),
       service: r.service,
       when: slotLabel(r.startsAt, now),
+      ...slotLong(r.startsAt, now),
       amountCents: r.amountCents,
       restCents,
       expiresLabel: expiresFmt(r.expiresAt),

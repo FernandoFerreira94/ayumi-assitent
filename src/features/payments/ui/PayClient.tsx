@@ -1,5 +1,6 @@
 "use client";
 
+import { useRouter } from "next/navigation";
 import { useCallback, useEffect, useRef, useState } from "react";
 import { Mascot } from "@/components/brand/Mascot";
 import { ResultBubble, StepIcon } from "@/components/feedback/ResultBubble";
@@ -87,7 +88,9 @@ export function PayClient({ token, view }: { token: string; view: PayView }) {
   const [steps, setSteps] = useState<Step[] | null>(null);
   const [slow, setSlow] = useState(false);
   const [brickKey, setBrickKey] = useState(0);
-  const [now, setNow] = useState(() => Date.now());
+  // Relógio só no navegador: no servidor a contagem ficaria diferente e quebraria a hidratação
+  const [now, setNow] = useState<number | null>(null);
+  const router = useRouter();
   const asked = useRef(false);
   const topRef = useRef<HTMLDivElement>(null);
 
@@ -101,13 +104,16 @@ export function PayClient({ token, view }: { token: string; view: PayView }) {
 
   // Contagem regressiva do prazo; venceu com a tela aberta, fecha
   useEffect(() => {
-    if (state !== "open") return;
-    const id = window.setInterval(() => setNow(Date.now()), 30_000);
-    return () => window.clearInterval(id);
+    const first = window.setTimeout(() => setNow(Date.now()), 0);
+    const id = state === "open" ? window.setInterval(() => setNow(Date.now()), 30_000) : undefined;
+    return () => {
+      window.clearTimeout(first);
+      window.clearInterval(id);
+    };
   }, [state]);
-  const left = leftLabel(view.expiresAt, now);
+  const left = now === null ? null : leftLabel(view.expiresAt, now);
   // Venceu com a tela aberta e nada pago: mostra como vencido
-  const shown: PayState = state === "open" && !left && !result ? "expired" : state;
+  const shown: PayState = state === "open" && now !== null && !left && !result ? "expired" : state;
 
   const showPay = paying || desktop;
 
@@ -150,6 +156,12 @@ export function PayClient({ token, view }: { token: string; view: PayView }) {
     }, 5000);
     return () => window.clearInterval(id);
   }, [listening, token, result]);
+
+  // Pagou com a tela aberta: busca o recibo (quando e o nº do pagamento) sem recarregar a página
+  const paidLive = result?.kind === "paid" && result.live;
+  useEffect(() => {
+    if (paidLive) router.refresh();
+  }, [paidLive, router]);
 
   // Cada troca de tela volta ao topo (no celular o resultado entra no lugar do formulário)
   useEffect(() => {
@@ -205,7 +217,7 @@ export function PayClient({ token, view }: { token: string; view: PayView }) {
   const closed = shown === "expired" || shown === "closed";
 
   return (
-    <main className="mx-auto flex min-h-dvh w-full max-w-md flex-col px-4 pb-10 md:max-w-5xl md:px-8">
+    <main className="pay-page mx-auto flex min-h-dvh w-full max-w-md flex-col px-4 pb-10 md:max-w-5xl md:px-8">
       <div ref={topRef} />
       <header className="sticky top-0 z-10 -mx-4 flex min-h-16 items-center gap-3 px-4 pt-[env(safe-area-inset-top)] backdrop-blur-md md:static md:mx-0 md:px-0 md:pt-6">
         {showBack ? (
@@ -241,7 +253,8 @@ export function PayClient({ token, view }: { token: string; view: PayView }) {
           </p>
         </div>
         <span className="flex shrink-0 items-center gap-1 text-xs font-bold text-muted">
-          <Icon name="lock" size={12} /> Seguro
+          <Icon name="lock" size={12} /> <span className="md:hidden">Seguro</span>
+          <span className="hidden md:inline">Pagamento seguro · Mercado Pago</span>
         </span>
       </header>
 
@@ -317,11 +330,19 @@ export function PayClient({ token, view }: { token: string; view: PayView }) {
                       ))}
                     </div>
                   )}
+                  <div className="mx-auto mb-3 flex w-14 gap-1 md:hidden" aria-hidden="true">
+                    <span className="h-1 flex-1 rounded-full bg-primary" />
+                    <span className="h-1 flex-1 rounded-full bg-primary" />
+                    <span className="h-1 flex-1 rounded-full bg-soft" />
+                  </div>
                   <div className="mb-4 text-center md:hidden">
                     <p className="text-xs font-bold uppercase tracking-wide text-muted">
                       {method === "pix" ? "Pague com Pix" : "Pague no cartão"}
                     </p>
-                    <p className="text-3xl font-bold text-primary-text">{formatBRL(view.amountCents)}</p>
+                    <p className="text-4xl font-bold text-primary-text">{formatBRL(view.amountCents)}</p>
+                    <p className="mt-0.5 text-sm font-semibold text-muted">
+                      {method === "pix" ? `${view.service} · ${view.whenLong}` : "À vista · crédito ou débito"}
+                    </p>
                   </div>
                   {method === "pix" ? (
                     <PixPanel
@@ -375,7 +396,7 @@ function Summary({ view, left, paid }: { view: PayView; left: string | null; pai
         <ul className="mt-2 grid gap-1.5 text-[15px] font-semibold">
           <li className="flex items-start gap-2">
             <Icon name="calendar" size={18} className="mt-0.5 shrink-0 text-primary" />
-            <span className="inline-block first-letter:uppercase">{view.when}</span>
+            <span>{view.whenLong}</span>
           </li>
           {view.address && (
             <li className="flex items-start gap-2">
@@ -451,9 +472,9 @@ function MethodOption({ on, onPick, kind }: { on: boolean; onPick: () => void; k
     >
       <span
         aria-hidden
-        className={`grid size-11 place-items-center rounded-xl text-sm font-bold text-white ${kind === "pix" ? "bg-[#1FB7A6]" : "bg-primary"}`}
+        className={`grid size-11 place-items-center rounded-xl text-white shadow-[0_2px_6px_-2px_rgba(23,20,43,0.35)] ${kind === "pix" ? "bg-[#1FB7A6]" : "bg-primary"}`}
       >
-        {kind === "pix" ? "PIX" : <Icon name="wallet" size={20} />}
+        {kind === "pix" ? <PixGlyph /> : <Icon name="wallet" size={22} />}
       </span>
       <span>
         <span className="block text-base font-bold">{kind === "pix" ? "Pix" : "Cartão"}</span>
@@ -466,6 +487,19 @@ function MethodOption({ on, onPick, kind }: { on: boolean; onPick: () => void; k
         className={`size-5.5 rounded-full ${on ? "border-[7px] border-primary" : "border-2 border-line"}`}
       />
     </button>
+  );
+}
+
+/** Losango do Pix (traço branco), no quadradinho verde da forma de pagamento. */
+function PixGlyph() {
+  return (
+    <svg viewBox="0 0 24 24" className="size-6" fill="none" stroke="currentColor" strokeWidth="2.2" aria-hidden="true">
+      <path d="M12 3.2l3.6 3.6M12 3.2L8.4 6.8M12 20.8l3.6-3.6M12 20.8l-3.6-3.6" strokeLinecap="round" />
+      <path
+        d="M5.6 9.6L7.8 7.4h1.4l2.1 2.1a1 1 0 001.4 0l2.1-2.1h1.4l2.2 2.2a3.4 3.4 0 010 4.8l-2.2 2.2h-1.4l-2.1-2.1a1 1 0 00-1.4 0l-2.1 2.1H7.8l-2.2-2.2a3.4 3.4 0 010-4.8z"
+        strokeLinejoin="round"
+      />
+    </svg>
   );
 }
 
@@ -636,18 +670,15 @@ function ResultView({
     const talk = contact(`Oi! Paguei o sinal da ${view.service} (${view.when}).`);
     return (
       <div className="grid justify-items-center gap-2 text-center" aria-live="polite">
-        {result.live ? (
-          <ResultBubble kind="ok" />
-        ) : (
-          <span className="mb-2 grid size-20 place-items-center rounded-full bg-ok-bg text-ok">
-            <Icon name="check" size={40} />
-          </span>
-        )}
+        {/* Abriu o link de novo depois de pago: mesma tela, sem animação */}
+        <ResultBubble kind="ok" still={!result.live} />
         <h1 className="booking-res text-2xl font-bold">Horário confirmado!</h1>
-        <p className="booking-res text-base font-semibold text-muted">Te esperamos, {view.client} 💜</p>
+        <p className="booking-res text-base font-semibold text-muted">
+          Até {view.untilLabel}, {view.client} 💜
+        </p>
         <dl className="booking-res glass mt-2 grid w-full max-w-sm rounded-2xl px-4 py-2 text-left text-sm">
           <Row k="Serviço" v={view.service} />
-          <Row k="Quando" v={view.when} cap />
+          <Row k="Quando" v={view.whenLong} />
           <Row
             k="Sinal pago"
             v={`${formatBRL(view.amountCents)}${paidBy ? (paidBy === "pix" ? " · Pix" : " · Cartão") : ""}`}
@@ -681,7 +712,9 @@ function ResultView({
             </a>
           )}
         </div>
-        <p className="booking-res mt-1 text-sm font-semibold text-muted">O recibo vai para o seu WhatsApp.</p>
+        <p className="booking-res mt-1 flex items-center gap-1.5 text-sm font-semibold text-muted">
+          <Icon name="checkCircle" size={16} className="text-ok" /> O recibo vai para o seu WhatsApp.
+        </p>
       </div>
     );
   }
@@ -696,16 +729,18 @@ function ResultView({
         </p>
         <div className="mt-2 flex items-center gap-3 rounded-2xl border border-dashed border-wait/40 bg-surface px-4 py-3">
           <span className="pay-ping size-2.5 rounded-full bg-wait" aria-hidden="true" />
-          <span className="text-sm font-bold">Acompanhando por aqui… pode fechar esta página.</span>
+          <span className="text-sm font-bold">Acompanhando por aqui…</span>
         </div>
+        <p className="text-sm font-semibold text-muted">Pode fechar esta página: o aviso chega no WhatsApp.</p>
       </div>
     );
   return (
     <div className="grid justify-items-center gap-2 text-center" aria-live="assertive">
       <ResultBubble kind="rejected" />
       <h1 className="text-2xl font-bold">Pagamento não aprovado</h1>
+      <p className="max-w-[34ch] text-base font-bold">{REJECT_TEXT[result.reason]}</p>
       <p className="max-w-[34ch] text-base font-semibold text-muted">
-        {REJECT_TEXT[result.reason]} Nada foi cobrado e seu horário segue reservado até {view.expiresLabel}.
+        Nada foi cobrado e seu horário segue reservado até {view.expiresLabel}.
       </p>
       <div className="booking-res mt-3 grid w-full max-w-sm gap-2">
         <button type="button" onClick={onPix} className="btn-tint min-h-13 rounded-full px-5 font-bold">
@@ -719,11 +754,11 @@ function ResultView({
   );
 }
 
-function Row({ k, v, ok, cap }: { k: string; v: string; ok?: boolean; cap?: boolean }) {
+function Row({ k, v, ok }: { k: string; v: string; ok?: boolean }) {
   return (
     <div className="flex justify-between gap-3 border-b border-dashed border-line py-2">
       <dt className="text-muted">{k}</dt>
-      <dd className={`text-right font-bold ${ok ? "text-ok" : ""} ${cap ? "first-letter:uppercase" : ""}`}>{v}</dd>
+      <dd className={`text-right font-bold ${ok ? "text-ok" : ""}`}>{v}</dd>
     </div>
   );
 }
@@ -755,7 +790,7 @@ function Closed({
       <h1 className="text-2xl font-bold">{expired ? "Este link venceu" : "Este link não vale mais"}</h1>
       <p className="text-base font-semibold text-muted">
         {expired
-          ? `O prazo para o sinal da ${view.service} acabou. Peça um link novo a ${view.salon}.`
+          ? `O prazo para o sinal da ${view.service} (${view.whenLong}) acabou. ${talk ? "Toque abaixo para pedir um link novo." : `Peça um link novo para ${view.salon}.`}`
           : `Fale com ${view.salon} para combinar o sinal.`}
       </p>
       {talk && (
