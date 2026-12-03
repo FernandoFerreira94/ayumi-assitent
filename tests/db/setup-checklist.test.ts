@@ -12,7 +12,15 @@ const shell = vi.hoisted(() => ({ google: false, whatsapp: "other" as "open" | "
 vi.mock("@/lib/tenant", () => ({ requireTenant: vi.fn(async () => ({ ...me, userName: "x", userEmail: "x@x.com" })) }));
 vi.mock("next/cache", () => ({ revalidatePath: vi.fn() }));
 vi.mock("next/headers", () => ({ cookies: vi.fn(), headers: vi.fn() }));
-vi.mock("@/features/shell/status", () => ({ shellStatus: vi.fn(async () => ({ ...shell, pendencias: [] })) }));
+const shellStatus = vi.hoisted(() => vi.fn());
+vi.mock("@/features/shell/status", () => ({ shellStatus }));
+// Espiões nas leituras caras: o salão de uma pessoa não pode pagar por elas no Painel
+const membersOfSpy = vi.hoisted(() => vi.fn());
+vi.mock("@/features/team/membership", async (orig) => {
+  const real = await orig<typeof import("@/features/team/membership")>();
+  membersOfSpy.mockImplementation(real.membersOf);
+  return { ...real, membersOf: membersOfSpy };
+});
 
 const url = process.env.DATABASE_URL;
 const d = url ? describe : describe.skip;
@@ -31,6 +39,7 @@ d("teamSetupState (Postgres real)", () => {
   const stepsOf = async () => Object.fromEntries((await teamSetupState(owner())).steps.map((s) => [s.step, s.done]));
 
   beforeAll(async () => {
+    shellStatus.mockImplementation(async () => ({ ...shell, pendencias: [] }));
     ({ teamSetupState } = await import("@/features/team/setup-checklist-server"));
     ({ dismissTeamSetup } = await import("@/features/team/actions"));
     ({ saveFeatures } = await import("@/features/salon/actions"));
@@ -54,8 +63,12 @@ d("teamSetupState (Postgres real)", () => {
     await admin.end();
   });
 
-  it("salão individual só com a dona: não aparece", async () => {
+  it("salão individual só com a dona: não aparece e para antes das leituras da equipe", async () => {
+    membersOfSpy.mockClear();
+    shellStatus.mockClear();
     expect((await teamSetupState(owner())).show).toBe(false);
+    expect(membersOfSpy).not.toHaveBeenCalled();
+    expect(shellStatus).not.toHaveBeenCalled();
   });
 
   it("gerente e profissional: não aparece", async () => {

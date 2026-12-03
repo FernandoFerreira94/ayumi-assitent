@@ -17,17 +17,23 @@ const HIDDEN: TeamSetup = { show: false, doneCount: 0, steps: [], accepted: 0 };
 /**
  * Junta os dados do passo a passo da equipe (`setupState`). `memberships` e o plano só o dono do banco lê, por isso
  * ficam fora da transação do salão (regra I1). Gerente e profissional nem consultam; salão individual que não
- * respondeu "com equipe" para depois das marcas (sem Google nem WhatsApp).
+ * respondeu "com equipe" (ou passo a passo dispensado) para depois de ler só o plano e as marcas.
  */
 export async function teamSetupState(actor: Actor & { tenantId: string }, now = new Date()): Promise<TeamSetup> {
   if (actor.role !== "owner") return HIDDEN;
   const { tenantId } = actor;
-  const [[tenant], members, ownerPro, data] = await Promise.all([
+  // Primeiro só o plano e as marcas: salão individual que não respondeu "com equipe" (ou dispensado) para aqui
+  const [[tenant], flags] = await Promise.all([
     getDb().select({ plan: tenants.plan }).from(tenants).where(eq(tenants.id, tenantId)),
+    withTenant(tenantId, (tx) => getSetupFlags(tx)),
+  ]);
+  const plan = tenant?.plan ?? "individual";
+  if ((plan !== "empresa" && !flags.worksWithTeam) || flags.teamSetupDismissedAt) return HIDDEN;
+
+  const [members, ownerPro, data] = await Promise.all([
     membersOf(tenantId),
     ownerProfessionalOf(tenantId),
     withTenant(tenantId, async (tx) => ({
-      flags: await getSetupFlags(tx),
       pros: await tx
         .select({
           id: professionals.id,
@@ -42,9 +48,6 @@ export async function teamSetupState(actor: Actor & { tenantId: string }, now = 
       invites: await listPendingInvites(tx, now),
     })),
   ]);
-  const plan = tenant?.plan ?? "individual";
-  const { flags } = data;
-  if ((plan !== "empresa" && !flags.worksWithTeam) || flags.teamSetupDismissedAt) return HIDDEN;
 
   const { google, whatsapp } = await shellStatus(tenantId, actor.professionalId);
   const owner = data.pros.find((p) => p.id === ownerPro);
