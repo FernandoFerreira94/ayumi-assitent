@@ -13,6 +13,7 @@ describe("SalonCalendarChoice", () => {
     render(<SalonCalendarChoice all />);
     expect(screen.getByRole("radio", { name: /Todo o salão/ })).toBeChecked();
     expect(screen.getByText(/Bia · Mariana – Gel/)).toBeInTheDocument();
+    expect(screen.getByText("Vale para os próximos atendimentos e os que forem alterados.")).toBeInTheDocument();
     fireEvent.click(screen.getByRole("radio", { name: /Só os meus/ }));
     await waitFor(() => expect(save).toHaveBeenCalledWith({ ownerCalendarAll: false }));
     expect(screen.getByRole("radio", { name: /Só os meus/ })).toBeChecked();

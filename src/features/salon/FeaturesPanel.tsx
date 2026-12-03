@@ -8,7 +8,10 @@ import { Switch } from "@/components/ui/Switch";
 import { saveFeatures } from "./actions";
 import type { Features } from "./features";
 
-type Toggle = { key: keyof Features; title: string; sub: string; on: string; off: string };
+type Toggle = { key: keyof Features; title: string; sub: string; on: string; off: string; note?: string };
+
+/** Ligar ou desligar o calendário do salão não refaz os eventos que já estão no Google (sem ressincronizar tudo). */
+export const SALON_CALENDAR_NOTE = "Vale para os próximos atendimentos e os que forem alterados.";
 
 const TOGGLES: Toggle[] = [
   {
@@ -31,6 +34,7 @@ const TOGGLES: Toggle[] = [
     sub: "Seu Google e iPhone recebem os atendimentos de todas",
     on: "Seu calendário recebe os atendimentos de todas",
     off: "Seu calendário recebe só os seus atendimentos",
+    note: SALON_CALENDAR_NOTE,
   },
 ];
 
@@ -88,6 +92,7 @@ export function FeaturesPanel({ plan, features }: { plan: "individual" | "empres
             <span className="min-w-0 flex-1">
               <b className="block">{t.title}</b>
               <span className="block text-sm font-semibold text-muted">{t.sub}</span>
+              {t.note ? <span className="mt-0.5 block text-xs font-semibold text-muted">{t.note}</span> : null}
             </span>
             <Switch checked={state[t.key]} label={t.title} busy={busy === t.key} onChange={(v) => flip(t, v)} />
           </li>

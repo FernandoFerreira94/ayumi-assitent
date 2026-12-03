@@ -49,6 +49,11 @@ describe("FeaturesPanel", () => {
     expect(comissao).toHaveAttribute("aria-checked", "false");
   });
 
+  it("Calendário do salão avisa que vale para os próximos e os alterados", () => {
+    render(<FeaturesPanel plan="empresa" features={DEFAULT_FEATURES} />);
+    expect(screen.getByText("Vale para os próximos atendimentos e os que forem alterados.")).toBeInTheDocument();
+  });
+
   it("IA no WhatsApp leva a Ajustes > IA", () => {
     render(<FeaturesPanel plan="empresa" features={DEFAULT_FEATURES} />);
     expect(screen.getByRole("link", { name: /IA no WhatsApp/ })).toHaveAttribute("href", "/ajustes/mensagens#ia");

@@ -4,6 +4,7 @@ import { useState } from "react";
 import { notify } from "@/components/feedback/toast";
 import { TileTitle } from "@/components/ui/Icon";
 import { saveFeatures } from "./actions";
+import { SALON_CALENDAR_NOTE } from "./FeaturesPanel";
 
 const OPTIONS = [
   { all: true, title: "Todo o salão", sub: "Atendimentos de todas, com o nome de quem atende" },
@@ -65,6 +66,7 @@ export function SalonCalendarChoice({ all: initial }: { all: boolean }) {
           </label>
         ))}
       </div>
+      <p className="-mt-1 text-xs font-semibold text-muted">{SALON_CALENDAR_NOTE}</p>
       <div className="grid gap-1 rounded-2xl bg-soft/60 px-4 py-3">
         <p className="text-xs font-bold uppercase tracking-wide text-muted">Como aparece</p>
         <p className="text-sm font-bold">
