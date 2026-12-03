@@ -12,12 +12,27 @@ import { SalonForm } from "@/features/salon/SalonForm";
 import type { Segment } from "@/features/salon/schema";
 import { suggestBusinessPhone } from "@/features/salon/whatsapp-phone";
 import { maskPhone } from "@/lib/phone";
+import { canEditSalon } from "@/features/team/access";
+import { can } from "@/features/team/permissions";
 import { requireTenant } from "@/lib/tenant";
 
 export const metadata: Metadata = { title: "Meu perfil" };
 
+/**
+ * Meu perfil: a mascote é de cada login; o salão (nome, telefone, endereço, exportar e excluir a conta) só aparece
+ * para a dona (`salon.settings`/`salon.delete`). Gerente e profissional veem só a mascote, sem controle que recusa.
+ */
 export default async function PerfilPage() {
-  const { tenantId } = await requireTenant();
+  const { tenantId, role } = await requireTenant();
+  if (!canEditSalon(role)) {
+    return (
+      <PageShell back title="Meu perfil">
+        <div className="grid gap-6">
+          <MascotPicker />
+        </div>
+      </PageShell>
+    );
+  }
   const [t] = await getDb()
     .select({
       name: tenants.name,
@@ -65,7 +80,7 @@ export default async function PerfilPage() {
           />
         </section>
         <ExportDataButton />
-        <DeleteAccountSheet />
+        {can(role, "salon.delete") ? <DeleteAccountSheet /> : null}
       </div>
     </PageShell>
   );

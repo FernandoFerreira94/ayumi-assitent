@@ -206,6 +206,7 @@ export function IphoneCalendarCard({
   googleConnected,
   icloudCalendars: initialCals,
   subscribed: initialSubscribed = false,
+  icloud = true,
 }: {
   enabled: boolean;
   hideNames: boolean;
@@ -214,6 +215,8 @@ export function IphoneCalendarCard({
   subscribed?: boolean;
   /** Calendários do iCloud já ligados (o link em si nunca vem para a tela). */
   icloudCalendars: IcloudCalendarView[];
+  /** Falso (gerente, profissional): só "Ver no iPhone"; o iCloud é do salão e fica com a dona */
+  icloud?: boolean;
 }) {
   const side = useSheetSide();
   const [enabled, setEnabled] = useState(initialEnabled);
@@ -233,7 +236,7 @@ export function IphoneCalendarCard({
   const [busy, setBusy] = useState<null | "create" | "hide" | "off">(null);
   const [confirmOff, setConfirmOff] = useState(false);
   // Abre na direção que já está ligada; sem nada ligado, trazer do iPhone (o uso mais comum).
-  const [tab, setTab] = useState<Tab>(initialEnabled && !initialCals.length ? "out" : "in");
+  const [tab, setTab] = useState<Tab>(!icloud || (initialEnabled && !initialCals.length) ? "out" : "in");
   const [copied, setCopied] = useState(false);
   const [subscribed, setSubscribed] = useState(initialSubscribed);
   const [added, setAdded] = useState(false);
@@ -473,33 +476,35 @@ export function IphoneCalendarCard({
               iPhone para o app.
             </Drawer.Description>
 
-            <div role="tablist" aria-label="Direção" className="glass mt-3 grid grid-cols-2 gap-1 rounded-full p-1">
-              {(
-                [
-                  { id: "in", icon: "download", label: "Trazer do iPhone", on: icloudOn },
-                  { id: "out", icon: "calendar", label: "Ver no iPhone", on: enabled },
-                ] as const
-              ).map((t) => (
-                <button
-                  key={t.id}
-                  type="button"
-                  role="tab"
-                  id={`cal-tab-${t.id}`}
-                  aria-selected={tab === t.id}
-                  aria-controls={`cal-panel-${t.id}`}
-                  onClick={() => setTab(t.id)}
-                  className={`flex min-h-11 items-center justify-center gap-1.5 rounded-full px-2 text-sm font-bold transition-colors duration-200 ${
-                    tab === t.id ? "bg-primary text-on-primary shadow-sm" : "text-muted"
-                  }`}
-                >
-                  <Icon name={t.icon} size={18} />
-                  {t.label}
-                  {t.on ? <span className="size-2 rounded-full bg-[#34c759]" aria-label="ligado" role="img" /> : null}
-                </button>
-              ))}
-            </div>
+            {icloud ? (
+              <div role="tablist" aria-label="Direção" className="glass mt-3 grid grid-cols-2 gap-1 rounded-full p-1">
+                {(
+                  [
+                    { id: "in", icon: "download", label: "Trazer do iPhone", on: icloudOn },
+                    { id: "out", icon: "calendar", label: "Ver no iPhone", on: enabled },
+                  ] as const
+                ).map((t) => (
+                  <button
+                    key={t.id}
+                    type="button"
+                    role="tab"
+                    id={`cal-tab-${t.id}`}
+                    aria-selected={tab === t.id}
+                    aria-controls={`cal-panel-${t.id}`}
+                    onClick={() => setTab(t.id)}
+                    className={`flex min-h-11 items-center justify-center gap-1.5 rounded-full px-2 text-sm font-bold transition-colors duration-200 ${
+                      tab === t.id ? "bg-primary text-on-primary shadow-sm" : "text-muted"
+                    }`}
+                  >
+                    <Icon name={t.icon} size={18} />
+                    {t.label}
+                    {t.on ? <span className="size-2 rounded-full bg-[#34c759]" aria-label="ligado" role="img" /> : null}
+                  </button>
+                ))}
+              </div>
+            ) : null}
 
-            {tab === "out" ? (
+            {tab === "out" || !icloud ? (
               <section role="tabpanel" id="cal-panel-out" aria-labelledby="cal-tab-out" className="grid gap-3 pt-4">
                 <Flow
                   from={{ icon: "sparkles", tint: "lavender", label: "Bubbly" }}

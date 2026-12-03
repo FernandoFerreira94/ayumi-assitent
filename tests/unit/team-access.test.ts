@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { canEditServices, canOpenPath, canOpenYearView, canSeeDayMoney, canSeeMoney } from "@/features/team/access";
+import { canEditServices, canOpenPath, canOpenYearView, canEditSalon, canSeeDayMoney, canSeeMoney, canSkipReturn } from "@/features/team/access";
 
 describe("telas por papel", () => {
   it("dona abre tudo", () => {
@@ -31,6 +31,16 @@ describe("telas por papel", () => {
     expect(canSeeDayMoney("owner")).toBe(true);
     expect(canSeeDayMoney("professional")).toBe(true);
     expect(canSeeDayMoney("admin")).toBe(false);
+  });
+  it("controles do salão (iCloud, perfil do salão, contatos do Google, localização): só a dona", () => {
+    expect(canEditSalon("owner")).toBe(true);
+    expect(canEditSalon("admin")).toBe(false);
+    expect(canEditSalon("professional")).toBe(false);
+  });
+  it("pular retorno (\"Não precisa\"): só a dona, igual a finance.salon", () => {
+    expect(canSkipReturn("owner")).toBe(true);
+    expect(canSkipReturn("admin")).toBe(false);
+    expect(canSkipReturn("professional")).toBe(false);
   });
   it("visão de ano do Calendário: só dona e gerente", () => {
     expect(canOpenYearView("owner")).toBe(true);

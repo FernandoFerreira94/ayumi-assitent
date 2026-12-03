@@ -51,7 +51,8 @@ function IphoneGuideLink({ onClick }: { onClick: () => void }) {
   );
 }
 
-export function ImportSheet() {
+/** `google`: mostra "Do Google Contatos" (só a dona; `previewFromGoogle` exige `salon.settings`). */
+export function ImportSheet({ google = true }: { google?: boolean } = {}) {
   const side = useSheetSide();
   const device = useDeviceContacts();
   const help = useContactsHelp();
@@ -256,10 +257,12 @@ export function ImportSheet() {
                   </span>
                 </button>
               )}
-              <button type="button" className={btn} onClick={fromGoogle} disabled={pending}>
-                {pending && source === "google" ? "Buscando…" : "Do Google Contatos"}
-                <span className="block text-sm font-semibold text-muted">Usa a conta Google conectada</span>
-              </button>
+              {google && (
+                <button type="button" className={btn} onClick={fromGoogle} disabled={pending}>
+                  {pending && source === "google" ? "Buscando…" : "Do Google Contatos"}
+                  <span className="block text-sm font-semibold text-muted">Usa a conta Google conectada</span>
+                </button>
+              )}
               <button type="button" className={btn} onClick={() => fileRef.current?.click()} disabled={pending}>
                 De um arquivo (.vcf ou .csv)
                 <span className="block text-sm font-semibold text-muted">Exportado do celular ou de planilha</span>

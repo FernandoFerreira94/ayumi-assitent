@@ -26,6 +26,7 @@ import { ClientRow } from "@/features/clients/ClientRow";
 import { ClientSearch } from "@/features/clients/ClientSearch";
 import { groupByLetter } from "@/lib/groupByLetter";
 import { phoneLabel } from "@/lib/phone";
+import { canEditSalon } from "@/features/team/access";
 import { requireTenant } from "@/lib/tenant";
 import { scopeFor } from "@/features/clients/scope";
 import { ownAgendaId } from "@/features/team/permissions";
@@ -91,7 +92,7 @@ export default async function ClientesPage({ searchParams }: PageProps<"/cliente
           <BulkHeader />
           <ClientSearch initial={q} />
           <div className="grid grid-cols-2 gap-2 pb-3">
-            <ImportSheet />
+            <ImportSheet google={canEditSalon(me.role)} />
             <NewClientSheet />
           </div>
           {q ? null : <ClientFilters active={filter} />}

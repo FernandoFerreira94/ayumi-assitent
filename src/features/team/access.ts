@@ -1,4 +1,4 @@
-import type { Role } from "./permissions";
+import { can, type Role } from "./permissions";
 
 /**
  * Telas que cada papel enxerga. Função pura: o menu esconde o item e a página redireciona.
@@ -52,6 +52,15 @@ export const canSeeMoney = (role: Role) => role === "owner";
  * atendimentos dela). A gerente não recebe os valores.
  */
 export const canSeeDayMoney = (role: Role) => role !== "admin";
+
+/**
+ * Controles do salão nas telas que todos abrem (iCloud em Calendários, perfil e endereço do salão, contatos do
+ * Google, localização do salão): só quem tem `salon.settings` (a dona). Os outros nem veem o controle.
+ */
+export const canEditSalon = (role: Role) => can(role, "salon.settings");
+
+/** "Não precisa" na folha do retorno (`skipReturn`): só a dona, igual a `finance.salon`. */
+export const canSkipReturn = (role: Role) => can(role, "finance.salon");
 
 /** Visão de ano do Calendário (contagem do salão todo no ano): só dona e gerente. */
 export const canOpenYearView = (role: Role) => role !== "professional";
