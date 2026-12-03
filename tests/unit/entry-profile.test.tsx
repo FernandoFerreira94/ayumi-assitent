@@ -91,6 +91,7 @@ describe("EntrySalon", () => {
     // Telefone digitado errado continua avisando
     await user.type(screen.getByRole("textbox", { name: /Telefone do salão/ }), "123");
     await user.click(screen.getByRole("button", { name: /Salvar e continuar/ }));
+    // waitFor: sob carga (suíte inteira com banco) o aviso novo chega depois do clique
     await waitFor(() => expect(screen.getByRole("alert")).toHaveTextContent("Confira o telefone com DDD"));
   });
 
