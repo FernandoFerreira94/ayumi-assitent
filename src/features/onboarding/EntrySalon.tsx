@@ -213,7 +213,7 @@ export function EntrySalon({
 function TeamQuestion({ value, onChange }: { value: "solo" | "team" | null; onChange: (v: "solo" | "team") => void }) {
   const opt = (v: "solo" | "team", label: string) => (
     <label
-      className={`flex min-h-12 flex-1 cursor-pointer items-center justify-center rounded-full border-[1.5px] px-4 text-base font-bold ${
+      className={`relative flex min-h-12 flex-1 cursor-pointer items-center justify-center rounded-full border-[1.5px] px-4 text-base font-bold ${
         value === v ? "border-primary bg-soft text-primary-text" : "border-line"
       }`}
     >
