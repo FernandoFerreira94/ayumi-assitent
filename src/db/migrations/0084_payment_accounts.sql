@@ -8,6 +8,7 @@
 ALTER TABLE tenants
   ADD COLUMN deposit_mode text NOT NULL DEFAULT 'pix_key' CHECK (deposit_mode IN ('pix_key', 'mercadopago')),
   ADD COLUMN accept_card boolean NOT NULL DEFAULT true;
+GRANT UPDATE (deposit_mode, accept_card) ON tenants TO app_user;
 
 CREATE TABLE payment_accounts (
   tenant_id uuid PRIMARY KEY REFERENCES tenants(id) ON DELETE CASCADE,

@@ -1,0 +1,136 @@
+import "server-only";
+import {
+  MpApiError,
+  MpAuthError,
+  type CardInput,
+  type MpPayment,
+  type MpTokens,
+  type PaymentGateway,
+  type PixInput,
+  type ProviderStatus,
+} from "./gateway";
+
+const API = "https://api.mercadopago.com";
+const AUTH = "https://auth.mercadopago.com/authorization";
+const DAY_MS = 86_400_000;
+
+type Env = Record<string, string | undefined>;
+type Fetch = typeof fetch;
+
+const toCents = (reais: unknown) => Math.round(Number(reais) * 100);
+const toReais = (cents: number) => Math.round(cents) / 100;
+
+/* eslint-disable @typescript-eslint/no-explicit-any -- respostas da API externa são lidas campo a campo */
+function readPayment(j: any): MpPayment {
+  const tx = j?.point_of_interaction?.transaction_data;
+  return {
+    id: String(j.id),
+    status: String(j.status) as ProviderStatus,
+    amountCents: toCents(j.transaction_amount),
+    currency: String(j.currency_id ?? "BRL"),
+    externalReference: j.external_reference ? String(j.external_reference) : null,
+    collectorId: String(j.collector_id ?? j.collector?.id ?? ""),
+    method: j.payment_method_id === "pix" ? "pix" : "cartao",
+    ...(tx?.qr_code ? { pixQr: String(tx.qr_code) } : {}),
+    ...(tx?.qr_code_base64 ? { pixQrBase64: String(tx.qr_code_base64) } : {}),
+  };
+}
+
+function readTokens(j: any, now: Date): MpTokens {
+  const secs = Number(j.expires_in);
+  return {
+    accessToken: String(j.access_token),
+    refreshToken: j.refresh_token ? String(j.refresh_token) : null,
+    publicKey: j.public_key ? String(j.public_key) : null,
+    userId: String(j.user_id),
+    liveMode: j.live_mode === true,
+    expiresAt: new Date(now.getTime() + (Number.isFinite(secs) && secs > 0 ? secs * 1000 : 180 * DAY_MS)),
+  };
+}
+/* eslint-enable @typescript-eslint/no-explicit-any */
+
+/** Adaptador Mercado Pago. `fetchFn` e `env` injetáveis para teste. */
+export function createMercadoPago(fetchFn: Fetch = fetch, env: Env = process.env, clock = () => new Date()): PaymentGateway {
+  const clientId = () => env.MP_CLIENT_ID ?? "";
+  const clientSecret = () => env.MP_CLIENT_SECRET ?? "";
+  const sandbox = () => env.MP_SANDBOX === "true";
+
+  async function call(path: string, init: { method: string; token?: string; body?: unknown; idempotency?: string }) {
+    const headers: Record<string, string> = { "Content-Type": "application/json", Accept: "application/json" };
+    if (init.token) headers.Authorization = `Bearer ${init.token}`;
+    if (init.idempotency) headers["X-Idempotency-Key"] = init.idempotency;
+    const res = await fetchFn(`${API}${path}`, {
+      method: init.method,
+      headers,
+      body: init.body === undefined ? undefined : JSON.stringify(init.body),
+      signal: AbortSignal.timeout(15_000),
+    });
+    if (res.status === 401 || res.status === 403) throw new MpAuthError();
+    if (!res.ok) throw new MpApiError(res.status);
+    return res.json();
+  }
+
+  const oauth = (body: Record<string, string>) =>
+    call("/oauth/token", {
+      method: "POST",
+      body: { client_id: clientId(), client_secret: clientSecret(), ...body, ...(sandbox() ? { test_token: "true" } : {}) },
+    }).then((j) => readTokens(j, clock()));
+
+  return {
+    authorizeUrl({ state, codeChallenge, redirectUri }) {
+      const q = new URLSearchParams({
+        client_id: clientId(),
+        response_type: "code",
+        platform_id: "mp",
+        state,
+        redirect_uri: redirectUri,
+        code_challenge: codeChallenge,
+        code_challenge_method: "S256",
+      });
+      return `${AUTH}?${q}`;
+    },
+    exchangeCode: ({ code, codeVerifier, redirectUri }) =>
+      oauth({ grant_type: "authorization_code", code, code_verifier: codeVerifier, redirect_uri: redirectUri }),
+    refresh: (refreshToken) => oauth({ grant_type: "refresh_token", refresh_token: refreshToken }),
+
+    async createPix(token, p: PixInput) {
+      const j = await call("/v1/payments", {
+        method: "POST",
+        token,
+        idempotency: p.chargeId,
+        body: {
+          transaction_amount: toReais(p.amountCents),
+          description: p.description,
+          payment_method_id: "pix",
+          payer: { email: p.payerEmail },
+          external_reference: p.chargeId,
+          date_of_expiration: p.expiresAt.toISOString().replace("Z", "+00:00"),
+        },
+      });
+      return readPayment(j);
+    },
+
+    async createCard(token, p: CardInput) {
+      const j = await call("/v1/payments", {
+        method: "POST",
+        token,
+        idempotency: `${p.chargeId}:card:${p.cardToken.slice(0, 12)}`,
+        body: {
+          transaction_amount: toReais(p.amountCents),
+          description: p.description,
+          token: p.cardToken,
+          payment_method_id: p.paymentMethodId,
+          installments: 1,
+          payer: { email: p.payerEmail },
+          external_reference: p.chargeId,
+        },
+      });
+      return readPayment(j);
+    },
+
+    async getPayment(token, id) {
+      if (!/^\d{1,30}$/.test(id)) throw new MpApiError(400);
+      return readPayment(await call(`/v1/payments/${id}`, { method: "GET", token }));
+    },
+  };
+}
