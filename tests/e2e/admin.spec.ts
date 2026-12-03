@@ -110,11 +110,11 @@ test("telas do painel: visão geral real, assinantes e pagamentos vazios até a 
   expect(res.status()).toBe(200);
   expect(res.headers()["content-disposition"]).toContain('filename="bubbly-pagamentos-2026-10.csv"');
   expect(res.headers()["cache-control"]).toContain("no-store");
-  expect(await res.text()).toMatch(/^﻿Data;Salão;Plano;Método;Status;Valor;Taxa;Líquido;Id MP\r\n/);
+  expect(await res.text()).toMatch(/^﻿Data;Estabelecimento;Plano;Método;Status;Valor;Taxa;Líquido;Id MP\r\n/);
 
   await page.goto("/admin/uso");
   await expect(page.getByRole("heading", { name: "Uso", level: 1 })).toBeVisible();
-  await expect(page.getByRole("heading", { name: "Por salão" })).toBeVisible();
+  await expect(page.getByRole("heading", { name: "Por estabelecimento" })).toBeVisible();
   expect((await new AxeBuilder({ page }).analyze()).violations).toEqual([]);
 
   await page.goto("/admin/seguranca");
@@ -129,7 +129,7 @@ test("sem código confirmado, o CSV não sai", async ({ page, context }) => {
   await loginAsAdmin(context, { twoFactor: true, stepUp: false });
   const res = await page.request.get("/admin/pagamentos/export?mes=2026-10", { maxRedirects: 0 });
   expect(res.status()).not.toBe(200);
-  expect(await res.text()).not.toContain("Salão;Plano");
+  expect(await res.text()).not.toContain("Estabelecimento;Plano");
 });
 
 test("suporte: o salão escreve, o dono responde e o salão vê a resposta no Painel", async ({ page, context, browser }) => {

@@ -41,7 +41,7 @@ export function ClientWallet({
         <p className="min-w-0 flex-1">
           <span className="flex items-center gap-1.5 text-xs font-bold uppercase tracking-wide text-muted">
             <Icon name="wallet" size={14} className="text-primary-text" />
-            Crédito no salão
+            Crédito no estabelecimento
           </span>
           <span className={`block text-2xl font-bold tabular-nums ${wallet.balanceCents > 0 ? "text-ok" : ""}`}>
             {formatBRL(wallet.balanceCents)}

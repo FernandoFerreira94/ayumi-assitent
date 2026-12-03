@@ -436,7 +436,7 @@ const PRICE_MODES: [PriceMode, string][] = [
   ["brl", "Em R$"],
   ["final", "Preço final"],
 ];
-export const NAME_IDEAS = ["Natal", "Black Friday", "Dia das Mães", "Dia dos Namorados", "Aniversário do estúdio"];
+export const NAME_IDEAS = ["Natal", "Black Friday", "Dia das Mães", "Dia dos Namorados", "Aniversário do estabelecimento"];
 
 function NewTemplateSheet({ services, validDays, salon }: { services: Svc[]; validDays: number; salon: SalonInfo }) {
   const side = useSheetSide();

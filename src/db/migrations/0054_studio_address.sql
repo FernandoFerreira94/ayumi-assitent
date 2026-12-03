@@ -1,5 +1,5 @@
 -- Endereço do estúdio (Ajustes > Endereço), em campos, para a dona cadastrar com busca de CEP.
--- `address` (já existia, sem tela) continua sendo a linha pronta: vai no convite da cliente (.ics), no evento do
+-- `address` (já existia, sem tela) continua sendo a linha pronta: vai no convite do cliente (.ics), no evento do
 -- Google e nas chaves {endereco}/{mapa} das mensagens.
 ALTER TABLE tenants
   ADD COLUMN address_cep text CHECK (address_cep IS NULL OR address_cep ~ '^[0-9]{8}$'),

@@ -164,7 +164,7 @@ function NameForm({
             setError(null);
           }}
           onKeyDown={(e) => {
-            // Enter não pode mandar o formulário do gasto: cria a categoria
+            // Enter não pode mandar o formulário da despesa: cria a categoria
             if (e.key === "Enter") {
               e.preventDefault();
               void submit();
@@ -196,7 +196,7 @@ function NameForm({
   );
 }
 
-/** Lista de Editar: as padrão travadas; as criadas renomeiam, mudam de cor ou saem (movendo os gastos). */
+/** Lista de Editar: as padrão travadas; as criadas renomeiam, mudam de cor ou saem (movendo as despesas). */
 function ManageSheet({
   open,
   onOpenChange,
@@ -238,7 +238,7 @@ function ManageSheet({
   };
   const usage = (r: { expenses: number; recurring: number }) =>
     [
-      r.expenses ? `${r.expenses} ${r.expenses === 1 ? "gasto" : "gastos"}` : "",
+      r.expenses ? `${r.expenses} ${r.expenses === 1 ? "despesa" : "despesas"}` : "",
       r.recurring ? `${r.recurring} ${r.recurring === 1 ? "despesa fixa" : "despesas fixas"}` : "",
     ]
       .filter(Boolean)
@@ -268,7 +268,7 @@ function ManageSheet({
         >
           <SidePanelClose />
           <div className="px-5 md:px-0">
-            <Drawer.Title className="pb-1 text-xl font-bold">Categorias de gasto</Drawer.Title>
+            <Drawer.Title className="pb-1 text-xl font-bold">Categorias de despesa</Drawer.Title>
             <Drawer.Description className="pb-3 text-sm font-semibold text-muted">
               As padrão não mudam. As suas você renomeia, troca a cor ou exclui.
             </Drawer.Description>
@@ -364,7 +364,7 @@ function ManageSheet({
                     </div>
                   </>
                 ) : (
-                  <p className="text-sm font-semibold text-muted">Nenhum gasto usa essa categoria.</p>
+                  <p className="text-sm font-semibold text-muted">Nenhuma despesa usa essa categoria.</p>
                 )}
                 <div className="mt-1 flex gap-2">
                   <button type="button" onClick={() => setRemoving(null)} className={ghost}>
@@ -389,7 +389,7 @@ function ManageSheet({
 }
 
 /**
- * Categoria do gasto em quadradinhos redondos (um toque), com "Nova" para criar ali mesmo, sem sair da folha.
+ * Categoria da despesa em quadradinhos redondos (um toque), com "Nova" para criar ali mesmo, sem sair da folha.
  * "Editar" abre a lista para renomear e excluir as criadas. O valor vai num input oculto para o <form>.
  */
 export function CategoryField({
@@ -423,7 +423,7 @@ export function CategoryField({
       alive = false;
     };
   }, [initial]);
-  // Categoria excluída em outra aba: o gasto cai em "Outros" em vez de mandar um id que não existe
+  // Categoria excluída em outra aba: a despesa cai em "Outros" em vez de mandar um id que não existe
   const selected = cats.some((c) => c.id === value) ? value : "outros";
 
   return (

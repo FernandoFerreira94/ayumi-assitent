@@ -226,7 +226,7 @@ export function LoginForm({
     setEmail(email);
     const remember = fd.get("remember") === "on";
     const password = String(fd.get("password") ?? "");
-    if (!/^\S+@\S+\.\S+$/.test(email)) return fail("Digite um e-mail válido, como voce@salao.com.br.");
+    if (!/^\S+@\S+\.\S+$/.test(email)) return fail("Digite um e-mail válido, como voce@email.com.br.");
     if (!password) return fail("Digite sua senha.");
     (document.activeElement as HTMLElement | null)?.blur();
     // Senha à mostra vira campo de texto: o gerenciador de senhas não a reconhece para salvar
@@ -272,7 +272,7 @@ export function LoginForm({
     const password = String(fd.get("new-password") ?? "");
     setEmail(typed);
     if (name.length < 2) return fail("Digite seu nome.");
-    if (!/^\S+@\S+\.\S+$/.test(typed)) return fail("Digite um e-mail válido, como voce@salao.com.br.");
+    if (!/^\S+@\S+\.\S+$/.test(typed)) return fail("Digite um e-mail válido, como voce@email.com.br.");
     const missing = missingPasswordRules(password);
     if (missing.length)
       return fail(`A senha ainda precisa de: ${missing.map((r) => r.label.toLowerCase()).join(", ")}.`);
@@ -325,7 +325,7 @@ export function LoginForm({
   async function submitForgot(e: React.FormEvent<HTMLFormElement>) {
     e.preventDefault();
     const typed = String(new FormData(e.currentTarget).get("email") ?? "").trim();
-    if (!/^\S+@\S+\.\S+$/.test(typed)) return fail("Digite um e-mail válido, como voce@salao.com.br.");
+    if (!/^\S+@\S+\.\S+$/.test(typed)) return fail("Digite um e-mail válido, como voce@email.com.br.");
     (document.activeElement as HTMLElement | null)?.blur();
     setEmail(typed);
     setPendingEmail(true);
@@ -645,7 +645,7 @@ export function LoginForm({
                   required
                   autoComplete="username"
                   inputMode="email"
-                  placeholder="voce@salao.com.br"
+                  placeholder="voce@email.com.br"
                   defaultValue={email}
                   autoFocus
                   className={input}
@@ -695,7 +695,7 @@ export function LoginForm({
                   required
                   autoComplete="username"
                   inputMode="email"
-                  placeholder="voce@salao.com.br"
+                  placeholder="voce@email.com.br"
                   defaultValue={email}
                   className={input}
                   {...textField}
@@ -815,7 +815,7 @@ export function LoginForm({
                   required
                   autoComplete="username"
                   inputMode="email"
-                  placeholder="voce@salao.com.br"
+                  placeholder="voce@email.com.br"
                   defaultValue={email}
                   autoFocus={!rememberedEmail}
                   className={input}

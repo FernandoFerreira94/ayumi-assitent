@@ -52,12 +52,12 @@ const CHIPS = [
   ["{dia}", "hoje, amanhã ou a data"],
   ["{hora}", "horário"],
   ["{valor}", "valor do atendimento"],
-  ["{salao}", "nome do salão"],
-  ["{endereco}", "endereço do estúdio"],
-  ["{mapa}", "link do mapa do estúdio"],
+  ["{estabelecimento}", "nome do estabelecimento"],
+  ["{endereco}", "endereço do estabelecimento"],
+  ["{mapa}", "link do mapa do estabelecimento"],
 ] as const;
 /** Nas respostas o app só sabe o dia e a hora do horário (e o nome dela). */
-const REPLY_CHIPS = CHIPS.filter(([t]) => ["{nome}", "{dia}", "{hora}", "{salao}"].includes(t));
+const REPLY_CHIPS = CHIPS.filter(([t]) => ["{nome}", "{dia}", "{hora}", "{estabelecimento}"].includes(t));
 
 // Prévia com um horário de exemplo: amanhã (no fuso do estúdio) às 14:30, com um contato salvo do jeito que costuma vir
 const sampleNow = new Date();
@@ -199,7 +199,7 @@ export function MessagesCenter({
         <p className="px-1 text-sm font-semibold text-muted">
           Para usar {"{endereco}"} e {"{mapa}"}, cadastre o{" "}
           <Link href="/perfil#endereco" className="font-bold text-primary-text underline">
-            endereço do estúdio
+            endereço do estabelecimento
           </Link>
           .
         </p>

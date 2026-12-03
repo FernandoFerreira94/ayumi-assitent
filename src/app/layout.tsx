@@ -20,7 +20,7 @@ const brand = Nunito({ variable: "--font-brand-face", subsets: ["latin"], weight
 export const metadata: Metadata = {
   metadataBase: siteUrl(),
   title: { default: "bubbly", template: "%s · bubbly" },
-  description: "Agenda, clientes e lembretes do seu estúdio.",
+  description: "Agenda, clientes e lembretes do seu estabelecimento.",
   appleWebApp: {
     capable: true,
     title: "bubbly",
@@ -32,7 +32,7 @@ export const metadata: Metadata = {
   },
   formatDetection: { telephone: false },
   // Prévia ao mandar o link no WhatsApp/Instagram
-  ...shareMeta("bubbly · agenda do seu estúdio", SHARE_DESCRIPTION),
+  ...shareMeta("bubbly · agenda do seu estabelecimento", SHARE_DESCRIPTION),
   // O Next só emite mobile-web-app-capable; o iOS só aplica o estilo da barra de status com a versão da Apple
   other: { "apple-mobile-web-app-capable": "yes" },
 };

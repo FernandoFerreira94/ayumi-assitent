@@ -11,9 +11,9 @@ import { UnclearLabelButtons } from "@/features/messaging/ui/UnclearLabelButtons
 export const metadata: Metadata = { title: "Respostas" };
 
 const DECISION_TEXT = {
-  alerted: "Avisou a dona",
+  alerted: "Avisou o responsável",
   silent: "Ficou em silêncio",
-  guess: "Avisou a dona (palpite)",
+  guess: "Avisou o responsável (palpite)",
   ambiguous: "Mais de um horário aberto",
 } as const;
 

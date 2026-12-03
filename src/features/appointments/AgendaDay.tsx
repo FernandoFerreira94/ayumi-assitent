@@ -534,7 +534,7 @@ export function AgendaDay({
               {h < win.end ? <div className="ag-hl half" style={{ top: y(h) + HOUR_PX / 2 }} /> : null}
             </div>
           ))}
-          {hours ? null : <div className="ag-closed">Salão fechado</div>}
+          {hours ? null : <div className="ag-closed">Estabelecimento fechado</div>}
           {pause && hours ? (
             <div
               className="ag-ev pause fixed-pause"

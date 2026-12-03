@@ -107,7 +107,7 @@ export function moneyLabel(m: {
     case "credit_use":
       return "Usou crédito";
     case "retained":
-      return "Sinal ficou para o salão";
+      return "Sinal ficou para o estabelecimento";
     case "expire":
       return "Crédito venceu";
   }

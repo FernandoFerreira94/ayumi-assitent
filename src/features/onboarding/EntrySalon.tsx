@@ -16,7 +16,7 @@ import { DOT_STEPS, PROFILE_DOTS } from "./steps";
 const input = "min-h-13 w-full min-w-0 rounded-full border px-5 text-base font-semibold";
 
 const FIELD_MSG: Record<string, string> = {
-  name: "Dê um nome ao salão",
+  name: "Dê um nome ao estabelecimento",
   businessPhone: "Confira o telefone com DDD",
   segments: "Marque pelo menos um segmento",
 };
@@ -27,7 +27,7 @@ type SalonDraft = {
   segments: Segment[];
 };
 
-/** Entrada › Seu salão: mesmos campos do SalonForm + endereço no sheet do AddressCard (opcional). */
+/** Entrada › Seu estabelecimento: mesmos campos do SalonForm + endereço no sheet do AddressCard (opcional). */
 export function EntrySalon({
   person,
   initial,
@@ -97,7 +97,7 @@ export function EntrySalon({
       }
       return notify.error(res ? res.code : "NETWORK", () => void submit());
     }
-    notify.success("Dados do salão salvos");
+    notify.success("Dados do estabelecimento salvos");
     onSaved(parsed.data.name, parsed.data.segments);
   }
 
@@ -106,7 +106,7 @@ export function EntrySalon({
       step="salon"
       dots={dots}
       align="start"
-      title="Agora, o seu salão"
+      title="Agora, o seu estabelecimento"
       text="O nome e o endereço vão nas mensagens do WhatsApp e no convite que o cliente salva na agenda."
       actions={
         <>
@@ -119,10 +119,10 @@ export function EntrySalon({
       }
     >
       <fieldset disabled={busy} className="glass grid w-full min-w-0 gap-3 rounded-[1.75rem] p-5 disabled:opacity-70">
-        <legend className="sr-only">Seu salão</legend>
+        <legend className="sr-only">Seu estabelecimento</legend>
         <div className="grid gap-1">
           <label htmlFor="entry-salon-name" className="grid gap-1 text-sm font-bold">
-            Nome do salão
+            Nome do estabelecimento
             <input
               ref={nameRef}
               id="entry-salon-name"
@@ -147,7 +147,7 @@ export function EntrySalon({
         <div className="grid gap-1">
           <label htmlFor="entry-salon-phone" className="grid gap-1 text-sm font-bold">
             <span>
-              Telefone do salão <span className="font-semibold text-muted">(opcional)</span>
+              Telefone do estabelecimento <span className="font-semibold text-muted">(opcional)</span>
             </span>
             <input
               ref={phoneRef}
@@ -175,7 +175,7 @@ export function EntrySalon({
             <span id="entry-phone-hint" className="text-xs font-semibold text-muted">
               {phoneFromWhatsapp && phone === initial.businessPhone
                 ? "Puxamos do seu WhatsApp conectado. Pode trocar se o comercial for outro."
-                : "O número que seus clientes usam para falar com o salão."}
+                : "O número que seus clientes usam para falar com o estabelecimento."}
             </span>
           )}
         </div>
