@@ -2,7 +2,7 @@
 
 import Link from "next/link";
 import { useRouter } from "next/navigation";
-import { useActionState, useRef, useState, useTransition } from "react";
+import { useActionState, useEffect, useRef, useState, useTransition } from "react";
 import { Drawer } from "vaul";
 import { SHEET_SCROLL, SidePanelClose, sheetClass, useSheetSide } from "@/components/ui/AdaptiveSheet";
 import { SubmitButton } from "@/components/feedback/SubmitButton";
@@ -10,7 +10,7 @@ import { notify } from "@/components/feedback/toast";
 import { Icon, IconTile } from "@/components/ui/Icon";
 import { Switch } from "@/components/ui/Switch";
 import type { ActionResult } from "@/lib/errors";
-import { addDays, todayStr, toInstant } from "@/lib/dates";
+import { useMediaQuery } from "@/lib/use-media";
 import { sessionMessageLine } from "@/features/wallet/session-use";
 import { saveMessage, saveMessagePrefs, setMessageOn } from "./actions";
 import {
@@ -26,22 +26,18 @@ import {
 } from "./center";
 import type { MessageKey, MessageSettings } from "./core";
 import { MessagesHowItWorks } from "./MessagesHowItWorks";
+import { MessagesPhone } from "./MessagesPhone";
+import { fallbackOf, lockedPart, previewFor, SAMPLE, sampleNow, templateOf, type MessageDraft } from "./preview";
 import {
-  bookingText,
-  cancelText,
   DEFAULT_BOOKING,
   DEFAULT_CANCEL,
   DEFAULT_REMINDER,
   DEFAULT_REPLY,
   DEFAULT_RESCHEDULE,
   DEFAULT_SECOND,
-  reminderText,
   repeatsDayWord,
   replyText,
-  rescheduleText,
-  secondReminderText,
   TEMPLATE_MAX,
-  type MessageData,
   type ReplyKind,
   type SalonMessageOpts,
 } from "./text";
@@ -59,15 +55,8 @@ const CHIPS = [
 /** Nas respostas o app só sabe o dia e a hora do horário (e o nome dela). */
 const REPLY_CHIPS = CHIPS.filter(([t]) => ["{nome}", "{dia}", "{hora}", "{estabelecimento}"].includes(t));
 
-// Prévia com um horário de exemplo: amanhã (no fuso do estúdio) às 14:30, com um contato salvo do jeito que costuma vir
-const sampleNow = new Date();
-const sampleStart = toInstant(addDays(todayStr(sampleNow), 1), "14:30");
-const SAMPLE: MessageData = {
-  client: "Maria Silva Cliente",
-  service: "Alongamento",
-  startsAt: sampleStart,
-  priceCents: 12000,
-};
+/** Desktop (lg do Tailwind): lista, editor fixo e celular ao vivo lado a lado, sem folha. */
+const DESK_QUERY = "(min-width: 64rem)";
 
 const SHEET_BOTTOM =
   "fixed inset-x-0 bottom-0 mx-auto flex max-h-[min(92dvh,calc(100dvh-env(safe-area-inset-top)-20px))] max-w-[560px] flex-col rounded-t-3xl pt-4 outline-none";
@@ -82,6 +71,7 @@ export function MessagesCenter({
   salonName,
   address,
   compact = false,
+  extra,
 }: {
   settings: MessageSettings;
   salonName: string;
@@ -92,6 +82,8 @@ export function MessagesCenter({
    * Resumo, preferências e rodapé ficam em Ajustes > Mensagens.
    */
   compact?: boolean;
+  /** Bloco no fim da lista (Ajustes > Mensagens põe a Leitura das respostas). */
+  extra?: React.ReactNode;
 }) {
   const router = useRouter();
   const [s, setS] = useState(initial);
@@ -103,16 +95,38 @@ export function MessagesCenter({
   const salon: SalonMessageOpts = { name: salonName, fullName: s.fullName, address };
   const summary = activeSummary(s);
 
+  // Desktop: a mensagem escolhida fica aberta no editor ao lado; o celular mostra o rascunho ao vivo
+  const desk = useMediaQuery(DESK_QUERY) && !compact;
+  const [selected, setSelected] = useState<MessageKey>("booking");
+  const [version, setVersion] = useState(0);
+  const [draft, setDraft] = useState<(MessageDraft & { dirty: boolean }) | null>(null);
+  const [confirmed, setConfirmed] = useState(false);
+  const [leaving, setLeaving] = useState<{ key: MessageKey; open: boolean }>({ key: "booking", open: false });
+
+  function choose(key: MessageKey) {
+    if (key === selected) return;
+    if (draft?.dirty) return setLeaving({ key, open: true });
+    select(key);
+  }
+  function select(key: MessageKey) {
+    setDraft(null);
+    setConfirmed(false);
+    setSelected(key);
+  }
+
   function toggle(key: MessageKey, on: boolean) {
     const before = s;
     setBusy(key);
     // Otimista: o switch muda na hora; falhou, volta e avisa
     setS(applyOn(s, key, on));
+    // O editor aberto ao lado recomeça com o estado novo (senão o Salvar dele desfaria o switch)
+    if (desk && key === selected) setVersion((v) => v + 1);
     start(async () => {
       const res = await setMessageOn(key, on).catch(() => null);
       setBusy(null);
       if (!res?.ok) {
         setS(before);
+        if (desk && key === selected) setVersion((v) => v + 1);
         notify.error(res && !res.ok ? res.code : "UNKNOWN", () => toggle(key, on));
         return;
       }
@@ -125,77 +139,76 @@ export function MessagesCenter({
     ? previewFor("booking", templateOf("booking", s) ?? fallbackOf("booking"), salon, false)
     : null;
 
-  return (
-    <div className="grid min-w-0 gap-3">
-      {compact ? (
-        bookingPreview ? (
-          <div className="grid gap-1.5 rounded-[1.75rem] bg-chat-bg p-3 text-left">
-            <p className="flex items-center gap-2 text-xs font-bold text-muted">
-              <IconTile name="chat" tint="green" />
-              Assim o cliente recebe ao agendar
-            </p>
-            <p className="ml-auto min-w-0 max-w-[94%] whitespace-pre-wrap break-words rounded-2xl rounded-br-sm bg-chat-out px-3.5 py-2.5 text-sm font-semibold leading-5">
-              {bookingPreview}
-            </p>
-          </div>
-        ) : null
-      ) : (
-        <div className="glass flex items-center gap-3 rounded-[1.75rem] px-4 py-3">
-          <Ring on={summary.on} total={summary.total} />
-          <div className="min-w-0 flex-1">
-            <p className="font-bold" aria-live="polite">
-              {summary.on} de {summary.total} mensagens ativas
-            </p>
-            <p className="text-sm font-semibold text-muted">{offLine(summary.off)}</p>
-          </div>
-        </div>
-      )}
-
-      {compact ? null : <Prefs settings={s} onSaved={(p) => setS({ ...s, ...p })} />}
-
-      <div className={`grid min-w-0 items-start gap-3 ${compact ? "text-left" : "lg:grid-cols-2"}`}>
-        {MESSAGE_GROUPS.map((g) => {
-          const on = g.keys.filter((k) => isOn(k, s)).length;
-          return (
-            <section key={g.title} aria-label={g.title} className="glass min-w-0 overflow-hidden rounded-[1.75rem]">
-              <header className="flex items-center gap-3 px-4 pb-2 pt-3">
-                <IconTile name={g.icon} tint={g.tint} />
-                <div className="min-w-0 flex-1">
-                  <h2 className="font-bold">{g.title}</h2>
-                  <p className="text-xs font-semibold text-muted">{g.hint}</p>
-                </div>
-                <span className="shrink-0 text-xs font-bold text-muted">
-                  {on} de {g.keys.length} {g.keys.length === 1 ? "ativa" : "ativas"}
-                </span>
-              </header>
-              <ul>
-                {g.keys.map((key) => (
-                  <Row
-                    key={key}
-                    k={key}
-                    s={s}
-                    salon={salon}
-                    busy={busy === key}
-                    onOpen={() => setEditing({ key, open: true })}
-                    onToggle={(next) => (next ? toggle(key, true) : setTurningOff({ key, open: true }))}
-                  />
-                ))}
-              </ul>
-            </section>
-          );
-        })}
+  const head = compact ? (
+    bookingPreview ? (
+      <div className="grid gap-1.5 rounded-[1.75rem] bg-chat-bg p-3 text-left">
+        <p className="flex items-center gap-2 text-xs font-bold text-muted">
+          <IconTile name="chat" tint="green" />
+          Assim o cliente recebe ao agendar
+        </p>
+        <p className="ml-auto min-w-0 max-w-[94%] whitespace-pre-wrap break-words rounded-2xl rounded-br-sm bg-chat-out px-3.5 py-2.5 text-sm font-semibold leading-5">
+          {bookingPreview}
+        </p>
       </div>
+    ) : null
+  ) : (
+    <div className="glass flex items-center gap-3 rounded-[1.75rem] px-4 py-3">
+      <Ring on={summary.on} total={summary.total} />
+      <div className="min-w-0 flex-1">
+        <p className="font-bold" aria-live="polite">
+          {summary.on} de {summary.total} mensagens ativas
+        </p>
+        <p className="text-sm font-semibold text-muted">{offLine(summary.off)}</p>
+      </div>
+    </div>
+  );
 
-      {compact ? null : (
-        <div className="flex flex-wrap items-center justify-between gap-2 px-1">
-          <p className="flex min-w-0 items-center gap-1.5 text-sm font-semibold text-muted">
-            <Icon name="lock" size={16} />
-            Sempre enviadas: aviso para parar (SAIR) e código Pix.
-          </p>
-          <MessagesHowItWorks />
-        </div>
-      )}
-      {!address && !compact ? (
+  const groups = (
+    <div className={`grid min-w-0 items-start gap-3 ${compact ? "text-left" : desk ? "" : "lg:grid-cols-2"}`}>
+      {MESSAGE_GROUPS.map((g) => {
+        const on = g.keys.filter((k) => isOn(k, s)).length;
+        return (
+          <section key={g.title} aria-label={g.title} className="glass min-w-0 overflow-hidden rounded-[1.75rem]">
+            <header className="flex items-center gap-3 px-4 pb-2 pt-3">
+              <IconTile name={g.icon} tint={g.tint} />
+              <div className="min-w-0 flex-1">
+                <h2 className="font-bold">{g.title}</h2>
+                <p className="text-xs font-semibold text-muted">{g.hint}</p>
+              </div>
+              <span className="shrink-0 text-xs font-bold text-muted">
+                {on} de {g.keys.length} {g.keys.length === 1 ? "ativa" : "ativas"}
+              </span>
+            </header>
+            <ul>
+              {g.keys.map((key) => (
+                <Row
+                  key={key}
+                  k={key}
+                  s={s}
+                  salon={salon}
+                  busy={busy === key}
+                  selected={desk && key === selected}
+                  onOpen={() => (desk ? choose(key) : setEditing({ key, open: true }))}
+                  onToggle={(next) => (next ? toggle(key, true) : setTurningOff({ key, open: true }))}
+                />
+              ))}
+            </ul>
+          </section>
+        );
+      })}
+    </div>
+  );
+
+  const footer = compact ? null : (
+    <>
+      <div className="flex flex-wrap items-center justify-between gap-2 px-1">
+        <p className="flex min-w-0 items-center gap-1.5 text-sm font-semibold text-muted">
+          <Icon name="lock" size={16} />
+          Sempre enviadas: aviso para parar (SAIR) e código Pix.
+        </p>
+        <MessagesHowItWorks />
+      </div>
+      {!address ? (
         <p className="px-1 text-sm font-semibold text-muted">
           Para usar {"{endereco}"} e {"{mapa}"}, cadastre o{" "}
           <Link href="/perfil#endereco" className="font-bold text-primary-text underline">
@@ -204,16 +217,119 @@ export function MessagesCenter({
           .
         </p>
       ) : null}
+    </>
+  );
 
-      <ConfirmOff
-        k={turningOff.key}
-        open={turningOff.open}
-        onClose={() => setTurningOff({ ...turningOff, open: false })}
-        onConfirm={(key) => {
-          setTurningOff({ key, open: false });
-          toggle(key, false);
-        }}
-      />
+  const confirmOff = (
+    <ConfirmOff
+      k={turningOff.key}
+      open={turningOff.open}
+      onClose={() => setTurningOff({ ...turningOff, open: false })}
+      onConfirm={(key) => {
+        setTurningOff({ key, open: false });
+        toggle(key, false);
+      }}
+    />
+  );
+
+  if (desk) {
+    return (
+      <div className="grid min-w-0 items-start gap-4 lg:grid-cols-[300px_minmax(0,1fr)_250px] xl:grid-cols-[minmax(340px,400px)_minmax(0,1fr)_300px] 2xl:grid-cols-[440px_minmax(0,1fr)_360px]">
+        <div className="grid min-w-0 gap-3">
+          {head}
+          <Prefs settings={s} onSaved={(p) => setS({ ...s, ...p })} />
+          {groups}
+          {footer}
+          {extra}
+        </div>
+        <section
+          aria-label={`Editar ${MESSAGE_NAME[selected]}`}
+          className="glass sticky top-6 grid min-w-0 gap-1 rounded-[1.75rem] px-5 pb-5 pt-4"
+        >
+          <h2 className="text-xl font-bold">{MESSAGE_NAME[selected]}</h2>
+          <p className="pb-2 text-sm font-semibold text-muted">{whenLabel(selected, s)}</p>
+          <EditorForm
+            key={`${selected}-${version}`}
+            k={selected}
+            s={s}
+            salon={salon}
+            panel
+            confirmed={confirmed}
+            onDraft={setDraft}
+            onClose={() => {
+              setDraft(null);
+              setVersion((v) => v + 1);
+            }}
+            onSaved={(next) => {
+              setS(next);
+              setDraft(null);
+              setVersion((v) => v + 1);
+              router.refresh();
+            }}
+          />
+        </section>
+        <MessagesPhone
+          selected={selected}
+          s={s}
+          salon={salon}
+          salonName={salonName}
+          draft={draft}
+          locked={lockedPart(selected, confirmed)}
+          confirmControl={
+            selected === "first" || selected === "second" ? (
+              <Segmented
+                label="Prévia para"
+                options={[
+                  [false, "Não confirmou"],
+                  [true, "Já confirmou"],
+                ]}
+                value={confirmed}
+                onChange={setConfirmed}
+              />
+            ) : null
+          }
+        />
+        {confirmOff}
+        <SheetShell
+          open={leaving.open}
+          onClose={() => setLeaving({ ...leaving, open: false })}
+          title="Descartar as mudanças?"
+          description={`O que você mudou em ${MESSAGE_NAME[selected]} ainda não foi salvo.`}
+        >
+          <div className={SHEET_SCROLL}>
+            <div className="grid grid-cols-2 gap-2 pt-1">
+              <button
+                type="button"
+                onClick={() => setLeaving({ ...leaving, open: false })}
+                className="btn-glass min-h-12 rounded-full px-4 font-bold"
+              >
+                Continuar editando
+              </button>
+              <button
+                type="button"
+                onClick={() => {
+                  setLeaving({ ...leaving, open: false });
+                  select(leaving.key);
+                }}
+                className="min-h-12 rounded-full bg-fg px-4 font-bold text-white"
+              >
+                Descartar
+              </button>
+            </div>
+          </div>
+        </SheetShell>
+      </div>
+    );
+  }
+
+  return (
+    <div className="grid min-w-0 gap-3">
+      {head}
+      {compact ? null : <Prefs settings={s} onSaved={(p) => setS({ ...s, ...p })} />}
+      {groups}
+      {footer}
+      {extra}
+      {confirmOff}
       <Editor
         k={editing.key}
         open={editing.open}
@@ -273,6 +389,7 @@ function Row({
   s,
   salon,
   busy,
+  selected = false,
   onOpen,
   onToggle,
 }: {
@@ -280,6 +397,8 @@ function Row({
   s: MessageSettings;
   salon: SalonMessageOpts;
   busy: boolean;
+  /** Desktop: a mensagem aberta no editor ao lado */
+  selected?: boolean;
   onOpen: () => void;
   onToggle: (on: boolean) => void;
 }) {
@@ -287,11 +406,14 @@ function Row({
   const edited = isEdited(k, s);
   const hoursTag = k === "first" ? `${s.hours} h antes` : k === "second" && on ? `${s.secondHours} h antes` : "";
   return (
-    <li className="flex min-w-0 items-center gap-2 border-t border-line pr-4">
+    <li
+      className={`flex min-w-0 items-center gap-2 border-t border-line pr-4 transition-colors ${selected ? "bg-soft shadow-[inset_3px_0_0_var(--primary)]" : ""}`}
+    >
       <button
         type="button"
         onClick={onOpen}
         aria-label={`Editar ${MESSAGE_NAME[k]}`}
+        aria-current={selected ? "true" : undefined}
         className="flex min-h-16 min-w-0 flex-1 items-center gap-3 py-2.5 pl-4 text-left"
       >
         <span aria-hidden="true" className={`size-2 shrink-0 rounded-full ${on ? "bg-ok" : "bg-muted/40"}`} />
@@ -319,58 +441,6 @@ function Row({
       <Switch checked={on} busy={busy} onChange={onToggle} label={`${MESSAGE_NAME[k]} ativa`} />
     </li>
   );
-}
-
-function templateOf(key: MessageKey, s: MessageSettings): string | null {
-  return {
-    booking: s.bookingTemplate,
-    first: s.reminderTemplate,
-    second: s.secondTemplate,
-    reschedule: s.rescheduleTemplate,
-    cancel: s.cancelTemplate,
-    replies: null,
-  }[key];
-}
-
-function fallbackOf(key: MessageKey): string {
-  return {
-    booking: DEFAULT_BOOKING,
-    first: DEFAULT_REMINDER,
-    second: DEFAULT_SECOND,
-    reschedule: DEFAULT_RESCHEDULE,
-    cancel: DEFAULT_CANCEL,
-    replies: "",
-  }[key];
-}
-
-function previewFor(key: MessageKey, template: string, salon: SalonMessageOpts, confirmed: boolean): string {
-  const o = { ...salon, template };
-  switch (key) {
-    case "booking":
-      return bookingText(SAMPLE, sampleNow, o);
-    case "first":
-      return reminderText(SAMPLE, sampleNow, o, confirmed);
-    case "second":
-      return secondReminderText(SAMPLE, sampleNow, o, confirmed);
-    case "reschedule":
-      return rescheduleText(SAMPLE, sampleNow, o);
-    case "cancel":
-      return cancelText(SAMPLE, sampleNow, o);
-    case "replies":
-      return "";
-  }
-}
-
-/** Partes que o app completa sozinho (não editáveis): aparecem na prévia com 🔒. */
-function lockedPart(key: MessageKey, confirmed: boolean): string | null {
-  if (key === "first" || key === "second") {
-    // Quem já confirmou recebe só o texto da dona, sem nada automático
-    return confirmed ? null : "Pode me confirmar? + opções 1 Confirmado, 2 Reagendar, 3 Cancelar";
-  }
-  if (key === "booking") return "Sinal e Pix, recibo de pagamento e sessão do pacote entram sozinhos quando houver";
-  if (key === "reschedule") return "“O que você já pagou continua valendo” entra sozinho quando houver pagamento";
-  if (key === "cancel") return "A linha do crédito entra sozinha quando o que ele pagou vira crédito";
-  return null;
 }
 
 function SheetShell({
@@ -565,26 +635,42 @@ function EditorForm({
   k,
   s,
   salon,
+  panel = false,
+  confirmed: confirmedProp,
+  onDraft,
   onClose,
   onSaved,
 }: {
   k: MessageKey;
   s: MessageSettings;
   salon: SalonMessageOpts;
+  /** Desktop: editor fixo ao lado da lista; a prévia e o "Prévia para" ficam no celular ao lado */
+  panel?: boolean;
+  /** No painel, quem escolhe "Não confirmou/Já confirmou" é o celular */
+  confirmed?: boolean;
+  /** Avisa o rascunho a cada mudança (celular ao vivo e aviso de mudança sem salvar) */
+  onDraft?: (d: MessageDraft & { dirty: boolean }) => void;
   onClose: () => void;
   onSaved: (s: MessageSettings) => void;
 }) {
-  const [on, setOn] = useState(isOn(k, s));
+  const [start] = useState(() => ({
+    on: isOn(k, s),
+    hours: String(k === "first" ? s.hours : (s.secondHours ?? 3)),
+    template: templateOf(k, s) ?? fallbackOf(k),
+    replies: {
+      confirm: s.replyConfirm ?? DEFAULT_REPLY.confirm,
+      reschedule: s.replyReschedule ?? DEFAULT_REPLY.reschedule,
+      cancel: s.replyCancel ?? DEFAULT_REPLY.cancel,
+    } as Record<ReplyKind, string>,
+  }));
+  const [on, setOn] = useState(start.on);
   const reminder = k === "first" || k === "second";
-  const [hours, setHours] = useState(String(k === "first" ? s.hours : (s.secondHours ?? 3)));
-  const [template, setTemplate] = useState(templateOf(k, s) ?? fallbackOf(k));
-  const [replies, setReplies] = useState<Record<ReplyKind, string>>({
-    confirm: s.replyConfirm ?? DEFAULT_REPLY.confirm,
-    reschedule: s.replyReschedule ?? DEFAULT_REPLY.reschedule,
-    cancel: s.replyCancel ?? DEFAULT_REPLY.cancel,
-  });
+  const [hours, setHours] = useState(start.hours);
+  const [template, setTemplate] = useState(start.template);
+  const [replies, setReplies] = useState<Record<ReplyKind, string>>(start.replies);
   const [tab, setTab] = useState<ReplyKind>("confirm");
-  const [confirmed, setConfirmed] = useState(false);
+  const [ownConfirmed, setConfirmed] = useState(false);
+  const confirmed = confirmedProp ?? ownConfirmed;
 
   const nextSettings = (): MessageSettings => {
     const own = (t: string, d: string) => (t.trim() && t.trim() !== d ? t.trim() : null);
@@ -633,9 +719,17 @@ function EditorForm({
       : previewFor(k, current, salon, confirmed);
   const locked = lockedPart(k, confirmed);
   const dayWordWarning = repeatsDayWord(current);
+  const dirty =
+    on !== start.on ||
+    (reminder && hours !== start.hours) ||
+    (k === "replies" ? REPLY_TABS.some((t) => replies[t.kind] !== start.replies[t.kind]) : template !== start.template);
+
+  useEffect(() => {
+    onDraft?.({ key: k, on, preview, tab, confirmed, dirty });
+  }, [onDraft, k, on, preview, tab, confirmed, dirty]);
 
   return (
-    <form action={action} className={`${SHEET_SCROLL} grid content-start gap-3`} noValidate>
+    <form action={action} className={`${panel ? "" : SHEET_SCROLL} grid content-start gap-3`} noValidate>
       <input type="hidden" name="on" value={on ? "1" : ""} />
       {k === "replies" ? (
         REPLY_TABS.map((t) => <input key={t.kind} type="hidden" name={t.kind} value={replies[t.kind]} />)
@@ -700,7 +794,7 @@ function EditorForm({
         </p>
       ) : null}
 
-      {reminder ? (
+      {reminder && !panel ? (
         <Segmented
           label="Prévia para"
           options={[
@@ -712,7 +806,7 @@ function EditorForm({
         />
       ) : null}
 
-      <div className="grid gap-1.5 rounded-2xl bg-chat-bg p-3">
+      <div className={`grid gap-1.5 rounded-2xl bg-chat-bg p-3 ${panel ? "hidden" : ""}`}>
         <p className="text-[11px] font-bold uppercase tracking-wide text-muted">
           Prévia{reminder ? (confirmed ? " · Maria já confirmou" : " · Maria ainda não confirmou") : ""}
         </p>
@@ -741,8 +835,13 @@ function EditorForm({
       ) : null}
 
       <div className="grid grid-cols-2 gap-2 pt-1">
-        <button type="button" onClick={onClose} className="btn-glass min-h-12 rounded-full px-4 font-bold">
-          Fechar
+        <button
+          type="button"
+          onClick={onClose}
+          disabled={panel && !dirty}
+          className="btn-glass min-h-12 rounded-full px-4 font-bold disabled:opacity-50"
+        >
+          {panel ? "Desfazer" : "Fechar"}
         </button>
         <SubmitButton pendingLabel="Salvando…">Salvar</SubmitButton>
       </div>

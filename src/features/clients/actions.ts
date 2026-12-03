@@ -236,12 +236,24 @@ function toItem(e: HistoryEvent, now: Date): HistoryItem {
     const pay = visitPaymentLine(e.status, e.priceCents, e.paidCents, formatBRL);
     const tags: HistoryItem["tags"] = [];
     if (pay) tags.push(pay);
+    if (e.status === "no_show" || e.status === "cancelled") {
+      if (e.retainedCents > 0)
+        tags.push({ text: `Você ficou com o sinal: ${formatBRL(e.retainedCents)}`, tone: "info" });
+      if (e.creditInCents > 0) tags.push({ text: `${formatBRL(e.creditInCents)} virou crédito`, tone: "ok" });
+      if (e.packageName)
+        tags.push(
+          e.sessionBack
+            ? { text: "A sessão voltou para o pacote", tone: "ok" }
+            : { text: "Perdeu a sessão do pacote", tone: "info" },
+        );
+    }
     if (e.depositRequestedCents && e.paidCents < e.depositRequestedCents && pay?.text !== "Pago")
       tags.push({ text: `Sinal pedido ${formatBRL(e.depositRequestedCents)}`, tone: "wait" });
     if (e.packageName) tags.push({ text: `Plano: ${e.packageName}`, tone: "info" });
     if (e.promotionName) tags.push({ text: `Promoção: ${e.promotionName}`, tone: "info" });
     else if (e.discountCents > 0) tags.push({ text: `Desconto ${formatBRL(e.discountCents)}`, tone: "info" });
-    if (e.extraCents > 0) tags.push({ text: `${e.extraLabel || "Valor adicional"} + ${formatBRL(e.extraCents)}`, tone: "info" });
+    if (e.extraCents > 0)
+      tags.push({ text: `${e.extraLabel || "Valor adicional"} + ${formatBRL(e.extraCents)}`, tone: "info" });
     const future = e.at > now;
     return {
       ...base,

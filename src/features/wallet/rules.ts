@@ -412,44 +412,68 @@ export function parsePolicy(
 
 export type GuideStep = { icon: "coins" | "wallet" | "checkCircle"; title: string; text: string };
 export type GuideOutcome = { when: string; result: string; tone: "ok" | "keep" | "same" };
-export type WalletGuide = { steps: GuideStep[]; outcomes: GuideOutcome[]; notes: string[] };
+export type GuideGroup = { title: string; items: GuideOutcome[] };
+export type WalletGuide = { intro: string; steps: GuideStep[]; groups: GuideGroup[]; notes: string[] };
 
 /**
- * "Como funciona" em poucas palavras, com a política do salão: o caminho do agendamento (3 passos), o que
- * acontece em cada situação e 3 lembretes. Mostrado em Ajustes > Pagamentos e no Financeiro.
+ * "Como funciona" com a política do estabelecimento, em frases curtas. Trechos entre **asteriscos** são os
+ * números que aparecem em destaque. Mostrado em Ajustes > Pagamentos, Planos e Financeiro.
  */
 export function walletGuide(p: WalletPolicy): WalletGuide {
-  const keep = "Sinal fica · resto vira crédito";
+  const h = p.cancelNoticeHours;
+  const keep = `Você fica com o sinal (**${p.depositPct}%**). Se ela pagou mais que o sinal, a diferença vira crédito.`;
+  const credit = "Tudo vira crédito.";
+  const cancel: GuideOutcome[] =
+    h === 0
+      ? [{ when: "Cancelou", result: credit, tone: "ok" }]
+      : [
+          { when: `Cancelou com **${h}h** ou mais de antecedência`, result: credit, tone: "ok" },
+          {
+            when: `Cancelou com menos de **${h}h**`,
+            result: p.lateCancelKeepsDeposit ? keep : credit,
+            tone: p.lateCancelKeepsDeposit ? "keep" : "ok",
+          },
+        ];
   return {
+    intro: "Crédito é o dinheiro que o cliente já pagou e ainda não usou. Fica no nome dele.",
     steps: [
-      { icon: "coins", title: "Agendou", text: `Sinal opcional (${p.depositPct}%). O resto fica a pagar.` },
-      { icon: "wallet", title: "Tem crédito ou pacote?", text: "O app usa sozinho." },
-      { icon: "checkCircle", title: "Concluiu", text: "Entra nos Ganhos." },
+      {
+        icon: "coins",
+        title: "Agendou",
+        text: `Pode cobrar um sinal de **${p.depositPct}%**. O resto ele paga no dia.`,
+      },
+      { icon: "wallet", title: "Tem crédito ou pacote?", text: "O app desconta sozinho no agendamento." },
+      { icon: "checkCircle", title: "Atendeu", text: "O valor entra nos Ganhos." },
     ],
-    outcomes: [
-      { when: `Cancelou com ${p.cancelNoticeHours}h ou mais`, result: "Vira crédito", tone: "ok" },
+    groups: [
       {
-        when: "Cancelou em cima da hora",
-        result: p.lateCancelKeepsDeposit ? keep : "Vira crédito",
-        tone: p.lateCancelKeepsDeposit ? "keep" : "ok",
+        title: "Se o cliente…",
+        items: [
+          ...cancel,
+          {
+            when: "Faltou",
+            result: p.noShowKeepsDeposit ? keep : credit,
+            tone: p.noShowKeepsDeposit ? "keep" : "ok",
+          },
+          { when: "Remarcou", result: "Nada muda.", tone: "same" },
+        ],
       },
       {
-        when: "Faltou",
-        result: p.noShowKeepsDeposit ? keep : "Vira crédito",
-        tone: p.noShowKeepsDeposit ? "keep" : "ok",
+        title: "Com pacote",
+        items: [
+          { when: "Cancelou", result: "A sessão volta para o pacote.", tone: "ok" },
+          {
+            when: "Faltou",
+            result: p.noShowUsesSession ? "Perde a sessão." : "A sessão volta para o pacote.",
+            tone: p.noShowUsesSession ? "keep" : "ok",
+          },
+        ],
       },
-      {
-        when: "Faltou com pacote",
-        result: p.noShowUsesSession ? "Sessão conta como usada" : "Sessão volta",
-        tone: p.noShowUsesSession ? "keep" : "ok",
-      },
-      { when: "Cancelou com pacote", result: "Sessão volta", tone: "ok" },
-      { when: "Remarcou", result: "Nada muda", tone: "same" },
     ],
     notes: [
-      "Crédito nunca vence. Para devolver: ficha do cliente > Devolver.",
-      `Pacote vale ${p.packageValidDays} dias e entra no caixa na venda.`,
-      "Caixa = dinheiro que entrou no mês, menos devoluções.",
+      "Crédito **não vence**. Para devolver em dinheiro: ficha do cliente › Devolver.",
+      `Pacote vale **${p.packageValidDays} dias** a partir da venda. O valor entra no caixa no dia da venda.`,
+      "Ganhos = atendimentos feitos. Caixa = dinheiro que entrou, menos devoluções.",
     ],
   };
 }
