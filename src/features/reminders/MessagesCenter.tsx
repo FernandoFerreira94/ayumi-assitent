@@ -55,6 +55,9 @@ const CHIPS = [
 /** Nas respostas o app só sabe o dia e a hora do horário (e o nome dela). */
 const REPLY_CHIPS = CHIPS.filter(([t]) => ["{nome}", "{dia}", "{hora}", "{estabelecimento}"].includes(t));
 
+/** As respostas da cliente moram dentro do 1º e do 2º aviso (03/12): o card próprio sai da lista. */
+const SHOWN_GROUPS = MESSAGE_GROUPS.filter((g) => !g.keys.includes("replies"));
+
 /** Desktop (lg do Tailwind): lista, editor fixo e celular ao vivo lado a lado, sem folha. */
 const DESK_QUERY = "(min-width: 64rem)";
 
@@ -169,7 +172,7 @@ export function MessagesCenter({
     <div
       className={`grid min-w-0 items-start gap-3 ${compact ? "text-left" : desk ? "xl:grid-cols-2" : "lg:grid-cols-2"}`}
     >
-      {MESSAGE_GROUPS.map((g) => {
+      {SHOWN_GROUPS.map((g) => {
         const on = g.keys.filter((k) => isOn(k, s)).length;
         return (
           <section key={g.title} aria-label={g.title} className="glass min-w-0 overflow-hidden rounded-[1.75rem]">
@@ -691,17 +694,31 @@ function EditorForm({
   const [tab, setTab] = useState<ReplyKind>("confirm");
   const [ownConfirmed, setConfirmed] = useState(false);
   const confirmed = confirmedProp ?? ownConfirmed;
+  // Desktop: nos avisos, as 3 respostas da cliente ficam no mesmo editor (a pessoa vê a conversa inteira)
+  const withReplies = reminder;
+  const [replyOn, setReplyOn] = useState(s.replyOn);
+  const repliesDirty = replyOn !== s.replyOn || REPLY_TABS.some((t) => replies[t.kind] !== start.replies[t.kind]);
 
+  const own = (t: string, d: string) => (t.trim() && t.trim() !== d ? t.trim() : null);
+  const ownReplies = (): MessageSettings =>
+    withReplies && repliesDirty
+      ? {
+          ...s,
+          replyOn,
+          replyConfirm: own(replies.confirm, DEFAULT_REPLY.confirm),
+          replyReschedule: own(replies.reschedule, DEFAULT_REPLY.reschedule),
+          replyCancel: own(replies.cancel, DEFAULT_REPLY.cancel),
+        }
+      : s;
   const nextSettings = (): MessageSettings => {
-    const own = (t: string, d: string) => (t.trim() && t.trim() !== d ? t.trim() : null);
     const h = Number(hours);
     switch (k) {
       case "booking":
         return { ...s, bookingOn: on, bookingTemplate: own(template, DEFAULT_BOOKING) };
       case "first":
-        return { ...s, first: on, hours: h, reminderTemplate: own(template, DEFAULT_REMINDER) };
+        return { ...ownReplies(), first: on, hours: h, reminderTemplate: own(template, DEFAULT_REMINDER) };
       case "second":
-        return { ...s, secondHours: on ? h : null, secondTemplate: own(template, DEFAULT_SECOND) };
+        return { ...ownReplies(), secondHours: on ? h : null, secondTemplate: own(template, DEFAULT_SECOND) };
       case "reschedule":
         return { ...s, rescheduleOn: on, rescheduleTemplate: own(template, DEFAULT_RESCHEDULE) };
       case "cancel":
@@ -718,6 +735,21 @@ function EditorForm({
   };
 
   const [state, action] = useActionState(async (_prev: ActionResult | null, fd: FormData) => {
+    // Respostas mudadas junto com o aviso: salva as respostas antes (mesmo liga/desliga de hoje)
+    if (withReplies && repliesDirty) {
+      const rf = new FormData();
+      rf.set("on", replyOn ? "1" : "");
+      for (const t of REPLY_TABS) rf.set(t.kind, replies[t.kind]);
+      const rr = await saveMessage("replies", rf).catch(() => null);
+      if (!rr) {
+        notify.error("UNKNOWN");
+        return null;
+      }
+      if (!rr.ok) {
+        if (rr.code !== "VALIDATION") notify.error(rr.code);
+        return { ...rr, field: "reply" } as ActionResult;
+      }
+    }
     const res = await saveMessage(k, fd).catch(() => null);
     if (!res) {
       notify.error("UNKNOWN");
@@ -742,11 +774,18 @@ function EditorForm({
   const dirty =
     on !== start.on ||
     (reminder && hours !== start.hours) ||
-    (k === "replies" ? REPLY_TABS.some((t) => replies[t.kind] !== start.replies[t.kind]) : template !== start.template);
+    (k === "replies" ? repliesDirty : template !== start.template || (withReplies && repliesDirty));
+  // "" = respostas desligadas no rascunho: o celular não mostra resposta
+  const reply =
+    panel && withReplies
+      ? replyOn
+        ? replyText(tab, SAMPLE, sampleNow, { ...salon, replies: { [tab]: replies[tab] } })
+        : ""
+      : undefined;
 
   useEffect(() => {
-    onDraft?.({ key: k, on, preview, tab, confirmed, dirty });
-  }, [onDraft, k, on, preview, tab, confirmed, dirty]);
+    onDraft?.({ key: k, on, preview, tab, confirmed, dirty, reply });
+  }, [onDraft, k, on, preview, tab, confirmed, dirty, reply]);
 
   return (
     <form action={action} className={`${panel ? "" : SHEET_SCROLL} grid content-start gap-3`} noValidate>
@@ -804,6 +843,7 @@ function EditorForm({
         value={current}
         onChange={setCurrent}
         chips={k === "replies" ? REPLY_CHIPS : CHIPS}
+        tall={panel}
         invalid={err === "template"}
         onReset={() => setCurrent(k === "replies" ? DEFAULT_REPLY[tab] : fallbackOf(k))}
       />
@@ -812,6 +852,41 @@ function EditorForm({
           O {"{dia}"} já escreve “hoje”, “amanhã” ou a data. Tire o “hoje”/“amanhã” do texto para não repetir (e não
           ficar errado no aviso da véspera).
         </p>
+      ) : null}
+
+      {withReplies ? (
+        <section aria-label="Respostas da cliente" className="mt-2 grid gap-2.5 rounded-3xl bg-soft/60 p-4">
+          <div className="flex items-start justify-between gap-3">
+            <div className="min-w-0">
+              <h3 className="font-bold">Quando a cliente responde</h3>
+              <p className="text-sm font-semibold text-muted">
+                {replyOn
+                  ? "Resposta automática para quem ainda não confirmou. Vale para o 1º e o 2º aviso."
+                  : "Desativada: o app entende a resposta e avisa você, mas ela não recebe nada."}
+              </p>
+            </div>
+            <Switch checked={replyOn} onChange={setReplyOn} label="Respostas ativas" />
+          </div>
+          <Segmented
+            label="Qual resposta"
+            options={REPLY_TABS.map((t) => [t.kind, t.label] as const)}
+            value={tab}
+            onChange={setTab}
+          />
+          <TemplateArea
+            label={`Texto da resposta ${REPLY_TABS.find((t) => t.kind === tab)!.label}`}
+            value={replies[tab]}
+            onChange={(v) => setReplies({ ...replies, [tab]: v })}
+            chips={REPLY_CHIPS}
+            invalid={err === "reply"}
+            onReset={() => setReplies({ ...replies, [tab]: DEFAULT_REPLY[tab] })}
+          />
+          {panel ? null : (
+            <p className="ml-auto min-w-0 max-w-[94%] whitespace-pre-wrap break-words rounded-2xl rounded-br-sm bg-chat-out px-3.5 py-2.5 text-sm font-semibold leading-5">
+              {replyText(tab, SAMPLE, sampleNow, { ...salon, replies: { [tab]: replies[tab] } })}
+            </p>
+          )}
+        </section>
       ) : null}
 
       {reminder && !panel ? (
@@ -904,6 +979,7 @@ function TemplateArea({
   value,
   onChange,
   chips,
+  tall = false,
   invalid,
   onReset,
 }: {
@@ -911,6 +987,8 @@ function TemplateArea({
   value: string;
   onChange: (v: string) => void;
   chips: readonly (readonly [string, string])[];
+  /** Desktop: caixa maior para o texto principal */
+  tall?: boolean;
   invalid: boolean;
   onReset: () => void;
 }) {
@@ -933,10 +1011,10 @@ function TemplateArea({
           ref={area}
           value={value}
           onChange={(e) => onChange(e.target.value)}
-          rows={4}
+          rows={tall ? 8 : 4}
           maxLength={TEMPLATE_MAX}
           aria-invalid={invalid}
-          className="min-h-28 w-full resize-y rounded-3xl border px-5 py-3 text-base font-semibold leading-6"
+          className={`${tall ? "min-h-52" : "min-h-28"} w-full resize-y rounded-3xl border px-5 py-3 text-base font-semibold leading-6`}
         />
       </label>
       <div className="flex flex-wrap gap-1.5" aria-label="Inserir dados do horário">

@@ -86,6 +86,8 @@ export type MessageDraft = {
   preview: string;
   tab: ReplyKind;
   confirmed: boolean;
+  /** Avisos no desktop: a resposta da aba aberta, editada no mesmo editor ("" = respostas desligadas) */
+  reply?: string;
 };
 
 export type ChatItem =
@@ -126,6 +128,17 @@ export function phoneConversation(
     return { kind: "out", key, text, current, off: !on };
   };
   const confirmedDraft = live?.confirmed ?? false;
+  // Aviso aberto no desktop: o que ela responde segue a aba aberta, com o texto da resposta em edição
+  const answer = (): (ChatItem | null)[] => {
+    const tab = live?.tab ?? "confirm";
+    const reply: ChatItem | null =
+      live?.reply !== undefined
+        ? live.reply
+          ? { kind: "out", key: "replies", text: live.reply, current: false, off: false }
+          : null
+        : out("replies", false, tab);
+    return [{ kind: "in", text: REPLY_NUMBER[tab] }, reply];
+  };
   const items: (ChatItem | null)[] = [{ kind: "day", text: "Ao agendar" }, out("booking", false)];
   const firstDay: ChatItem = { kind: "day", text: `${s.hours} h antes` };
   const secondDay: ChatItem = { kind: "day", text: `${s.secondHours ?? 3} h antes` };
@@ -139,8 +152,10 @@ export function phoneConversation(
   } else if (selected === "first" && confirmedDraft) {
     // "Já confirmou": o aviso sai só com o texto, sem as opções
     items.push(firstDay, out("first", true));
+  } else if (selected === "first") {
+    items.push(firstDay, out("first", false), ...answer());
   } else if (selected === "second" && !confirmedDraft) {
-    items.push(firstDay, out("first", false), secondDay, out("second", false));
+    items.push(firstDay, out("first", false), secondDay, out("second", false), ...answer());
   } else {
     items.push(
       firstDay,

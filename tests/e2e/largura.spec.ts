@@ -225,6 +225,12 @@ test("Mensagens: ao abrir uma mensagem a lista sai e ficam o editor e o celular 
   await aviso.getByRole("textbox", { name: "Texto da mensagem" }).fill("Oi, {nome}! Amanhã tem {servico} às {hora} 💅");
   // O balão marcado no celular muda enquanto digita
   await expect(phone.getByText(/Oi, Maria! Amanhã tem Alongamento às 14:30 💅/)).toBeVisible();
+  // Respostas no mesmo editor: a aba escolhe o que ela responde e o celular mostra a resposta em edição
+  const respostas = aviso.getByRole("region", { name: "Respostas da cliente" });
+  await respostas.getByRole("radio", { name: "Reagendar" }).click();
+  await respostas.getByRole("textbox", { name: "Texto da resposta Reagendar" }).fill("Claro! Qual dia fica bom?");
+  await expect(phone.getByText("Claro! Qual dia fica bom?")).toBeVisible();
+  await expect(phone.getByText("2", { exact: true })).toBeVisible();
   await phone.getByRole("radio", { name: "Já confirmou" }).click();
   await expect(phone.getByText("Oi, Maria! Amanhã tem Alongamento às 14:30 💅", { exact: true })).toBeVisible();
 
