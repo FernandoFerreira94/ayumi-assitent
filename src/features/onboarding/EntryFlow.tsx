@@ -3,6 +3,11 @@
 import { useRouter } from "next/navigation";
 import { useCallback, useEffect, useState, useSyncExternalStore, type ReactNode } from "react";
 import { Mascot } from "@/components/brand/Mascot";
+import { applyMascot } from "@/components/brand/applyMascot";
+import { MASCOTS, type MascotKind } from "@/components/brand/mascots";
+import { useMascotKind } from "@/components/brand/useMascotKind";
+import { saveMascot } from "@/features/salon/mascot-actions";
+import { MascotChooser } from "@/features/salon/MascotChooser";
 import { notify } from "@/components/feedback/toast";
 import { LaunchNotice } from "@/features/launch/LaunchNotice";
 import { Icon, IconTile, type IconName, type Tint } from "@/components/ui/Icon";
@@ -114,6 +119,7 @@ export function EntryFlow({
   const [person, setPerson] = useState(initialPerson);
   const [greetName, setGreetName] = useState(initialFirstName);
   const [salonName, setSalonName] = useState(initialSalon.name);
+  const [segments, setSegments] = useState<Segment[]>(initialSalon.segments);
   const [results, setResults] = useState<EntryResults>({ push: "skipped", calendar: "skipped", location: "skipped" });
   const profileOnly = !continuesToHours(onboardingPending);
   const facts: EntryFacts = { push, googleConnected, locationOn: locationNow, profileComplete };
@@ -160,8 +166,9 @@ export function EntryFlow({
           phoneFromWhatsapp={initialSalon.phoneFromWhatsapp}
           profileOnly={profileOnly}
           onBack={() => setStep("you")}
-          onSaved={(name) => {
+          onSaved={(name, segs) => {
             setSalonName(name);
+            setSegments(segs);
             setGreetName(firstName(person.firstName) || greetName);
             if (profileOnly) {
               router.replace("/agenda");
@@ -173,6 +180,7 @@ export function EntryFlow({
           }}
         />
       )}
+      {shown === "assistant" && <AssistantScreen segments={segments} onDone={() => advance("assistant")} />}
       {shown === "hours" && (
         <EntryHours
           initial={initialWeek}
@@ -263,6 +271,58 @@ function MessagesScreen({
       <div className="w-full">
         <MessagesCenter compact settings={settings} salonName={salonName} address={address} />
       </div>
+    </EntryScreen>
+  );
+}
+
+/**
+ * Seu assistente: escolhe o mascote (e as cores do app) já no primeiro acesso. Opcional: quem pula fica com a Bolha.
+ * A escolha aparece na hora (o app troca de cor) e só é salva no "Continuar"; Meu perfil troca depois.
+ */
+function AssistantScreen({ segments, onDone }: { segments: Segment[]; onDone: () => void }) {
+  const saved = useMascotKind();
+  const [kind, setKind] = useState<MascotKind>(saved);
+  const [busy, setBusy] = useState(false);
+  const name = MASCOTS.find((m) => m.id === kind)?.name ?? "Bolha";
+
+  function pick(next: MascotKind) {
+    setKind(next);
+    applyMascot(next, false);
+  }
+
+  function skip() {
+    applyMascot(saved, false);
+    onDone();
+  }
+
+  async function confirm() {
+    if (kind === saved) return onDone();
+    setBusy(true);
+    const res = await saveMascot(kind).catch(() => null);
+    setBusy(false);
+    if (!res?.ok) return notify.error(res ? res.code : "NETWORK", () => void confirm());
+    applyMascot(kind);
+    onDone();
+  }
+
+  return (
+    <EntryScreen
+      step="assistant"
+      align="start"
+      tag="Opcional · dá para trocar depois"
+      title="Escolha seu assistente"
+      text="Ele aparece no app e nos avisos, e as cores do app mudam junto. Só você vê a sua escolha."
+      onSkip={skip}
+      actions={
+        <PrimaryButton onClick={confirm} busy={busy}>
+          Continuar com {name}
+        </PrimaryButton>
+      }
+    >
+      <div aria-hidden="true" className="grid justify-items-center">
+        <Mascot kind={kind} mood="happy" size={112} season={null} />
+      </div>
+      <MascotChooser current={kind} onPick={pick} segments={segments} />
     </EntryScreen>
   );
 }

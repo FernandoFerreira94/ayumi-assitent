@@ -12,9 +12,10 @@ import {
 const fresh: EntryFacts = { push: "ask", googleConnected: false, locationOn: false, profileComplete: false };
 
 describe("ordem da entrada", () => {
-  it("segue Você → Seu salão → Horários → Mensagens → Avisos → Agenda → Localização → O que o Bubbly faz → Tudo pronto", () => {
+  it("segue Você → Seu salão → Seu assistente → Horários → Mensagens → Avisos → Agenda → Localização → O que o Bubbly faz → Tudo pronto", () => {
     expect(nextStep("you", fresh)).toBe("salon");
-    expect(nextStep("salon", fresh)).toBe("hours");
+    expect(nextStep("salon", fresh)).toBe("assistant");
+    expect(nextStep("assistant", fresh)).toBe("hours");
     expect(nextStep("hours", fresh)).toBe("messages");
     expect(nextStep("messages", fresh)).toBe("push");
     expect(nextStep("push", fresh)).toBe("calendar");
@@ -26,9 +27,9 @@ describe("ordem da entrada", () => {
 
   it("pula Você e Seu salão quando o perfil já está completo", () => {
     const done = { ...fresh, profileComplete: true };
-    expect(resolveStep("you", done)).toBe("hours");
+    expect(resolveStep("you", done)).toBe("assistant");
     expect(isSkipped("messages", done)).toBe(false);
-    expect(nextStep("you", done)).toBe("hours");
+    expect(nextStep("you", done)).toBe("assistant");
     expect(isSkipped("you", done)).toBe(true);
     expect(isSkipped("salon", done)).toBe(true);
   });
@@ -51,9 +52,9 @@ describe("ordem da entrada", () => {
     expect(nextStep("calendar", { ...fresh, locationOn: true })).toBe("intro");
   });
 
-  it("com tudo resolvido aparecem Horários, Mensagens, O que o Bubbly faz e o resumo", () => {
+  it("com tudo resolvido aparecem Seu assistente, Horários, Mensagens, O que o Bubbly faz e o resumo", () => {
     const all: EntryFacts = { push: "on", googleConnected: true, locationOn: true, profileComplete: true };
-    expect(resolveStep("you", all)).toBe("hours");
+    expect(resolveStep("you", all)).toBe("assistant");
     expect(nextStep("hours", all)).toBe("messages");
     expect(nextStep("messages", all)).toBe("intro");
     expect(resolveStep("push", all)).toBe("intro");
@@ -68,7 +69,8 @@ describe("ordem da entrada", () => {
 });
 
 describe("Pular e pontinhos", () => {
-  it("só o opcional tem Pular (Mensagens, permissões e a apresentação); Você, Seu salão, Horários e o resumo não", () => {
+  it("só o opcional tem Pular (assistente, Mensagens, permissões e a apresentação); Você, Seu salão, Horários e o resumo não", () => {
+    expect(canSkip("assistant")).toBe(true);
     expect(canSkip("you")).toBe(false);
     expect(canSkip("salon")).toBe(false);
     expect(canSkip("hours")).toBe(false);
@@ -80,14 +82,15 @@ describe("Pular e pontinhos", () => {
     expect(canSkip("intro")).toBe(true);
   });
 
-  it("a barra tem 8 trechos: o da tela atual acende e os de trás contam como feitos", () => {
+  it("a barra tem 9 trechos: o da tela atual acende e os de trás contam como feitos", () => {
     const n = (s: string) => s.split(",");
-    expect(dotStates("you")).toEqual(n("now,next,next,next,next,next,next,next"));
-    expect(dotStates("salon")).toEqual(n("done,now,next,next,next,next,next,next"));
-    expect(dotStates("messages")).toEqual(n("done,done,done,now,next,next,next,next"));
-    expect(dotStates("calendar")).toEqual(n("done,done,done,done,done,now,next,next"));
-    expect(dotStates("intro")).toEqual(n("done,done,done,done,done,done,done,now"));
-    expect(dotStates("done")).toEqual(n("done,done,done,done,done,done,done,done"));
+    expect(dotStates("you")).toEqual(n("now,next,next,next,next,next,next,next,next"));
+    expect(dotStates("salon")).toEqual(n("done,now,next,next,next,next,next,next,next"));
+    expect(dotStates("assistant")).toEqual(n("done,done,now,next,next,next,next,next,next"));
+    expect(dotStates("messages")).toEqual(n("done,done,done,done,now,next,next,next,next"));
+    expect(dotStates("calendar")).toEqual(n("done,done,done,done,done,done,now,next,next"));
+    expect(dotStates("intro")).toEqual(n("done,done,done,done,done,done,done,done,now"));
+    expect(dotStates("done")).toEqual(n("done,done,done,done,done,done,done,done,done"));
   });
 
   it("conta antiga (só o perfil) tem 2 pontinhos", () => {

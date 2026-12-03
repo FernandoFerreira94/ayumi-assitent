@@ -113,7 +113,7 @@ describe("EntrySalon", () => {
     expect(saveOnboardingSalon).toHaveBeenCalledTimes(1);
     const fd = vi.mocked(saveOnboardingSalon).mock.calls[0]![0] as FormData;
     expect(fd.get("businessPhone")).toBe("");
-    expect(onSaved).toHaveBeenCalledWith("Studio Carla");
+    expect(onSaved).toHaveBeenCalledWith("Studio Carla", ["nail_designer"]);
   });
 
   it("salva nome juntado e segue sem endereço quando os obrigatórios estão ok", async () => {
@@ -140,6 +140,6 @@ describe("EntrySalon", () => {
     expect(fd.get("businessPhone")).toBe("(12) 98765-4321");
     expect(fd.getAll("segments")).toEqual(["nail_designer"]);
     expect(notify.success).toHaveBeenCalledWith("Dados do salão salvos");
-    expect(onSaved).toHaveBeenCalledWith("Studio Carla");
+    expect(onSaved).toHaveBeenCalledWith("Studio Carla", ["nail_designer"]);
   });
 });

@@ -43,7 +43,7 @@ export function EntrySalon({
   phoneFromWhatsapp: boolean;
   profileOnly: boolean;
   onBack: () => void;
-  onSaved: (salonName: string) => void;
+  onSaved: (salonName: string, segments: Segment[]) => void;
 }) {
   const [name, setName] = useState(initial.name);
   const [phone, setPhone] = useState(initial.businessPhone);
@@ -98,7 +98,7 @@ export function EntrySalon({
       return notify.error(res ? res.code : "NETWORK", () => void submit());
     }
     notify.success("Dados do salão salvos");
-    onSaved(parsed.data.name);
+    onSaved(parsed.data.name, parsed.data.segments);
   }
 
   return (

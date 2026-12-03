@@ -1,13 +1,15 @@
 /**
- * Entrada de primeiro acesso: Você → Seu salão → Horários → Mensagens → Avisos → Agenda → Localização →
+ * Entrada de primeiro acesso: Você → Seu salão → Seu assistente → Horários → Mensagens → Avisos → Agenda → Localização →
  * O que o Bubbly faz → Tudo pronto. O WhatsApp não é conectado aqui (a pessoa conhece o produto antes; fica em
  * Ajustes). Só funções puras (ordem, pulo de tela, progresso): a tela e as permissões ficam em EntryFlow.
  */
-export type EntryStep = "you" | "salon" | "hours" | "messages" | "push" | "calendar" | "location" | "intro" | "done";
+export type EntryStep =
+  "you" | "salon" | "assistant" | "hours" | "messages" | "push" | "calendar" | "location" | "intro" | "done";
 
 export const ENTRY_ORDER: readonly EntryStep[] = [
   "you",
   "salon",
+  "assistant",
   "hours",
   "messages",
   "push",
@@ -17,8 +19,18 @@ export const ENTRY_ORDER: readonly EntryStep[] = [
   "done",
 ];
 
-/** Telas que entram na barra de progresso (o resumo final não). Conta nova: 8. Só o perfil (conta antiga): 2. */
-export const DOT_STEPS = ["you", "salon", "hours", "messages", "push", "calendar", "location", "intro"] as const;
+/** Telas que entram na barra de progresso (o resumo final não). Conta nova: 9. Só o perfil (conta antiga): 2. */
+export const DOT_STEPS = [
+  "you",
+  "salon",
+  "assistant",
+  "hours",
+  "messages",
+  "push",
+  "calendar",
+  "location",
+  "intro",
+] as const;
 export const PROFILE_DOTS = ["you", "salon"] as const;
 export type DotStep = (typeof DOT_STEPS)[number];
 
@@ -69,7 +81,14 @@ export function nextStep(step: EntryStep, facts: EntryFacts): EntryStep {
 
 /** Você, Seu salão, Horários e o resumo não têm "Pular" (são o obrigatório). */
 export function canSkip(step: EntryStep): boolean {
-  return step === "messages" || step === "push" || step === "calendar" || step === "location" || step === "intro";
+  return (
+    step === "assistant" ||
+    step === "messages" ||
+    step === "push" ||
+    step === "calendar" ||
+    step === "location" ||
+    step === "intro"
+  );
 }
 
 /** Obrigatório (Você, Seu salão, Horários) x opcional: a barra pinta diferente e diz "Opcional" na tela. */
