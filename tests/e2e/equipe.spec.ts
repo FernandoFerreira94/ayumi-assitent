@@ -36,7 +36,7 @@ test("convite que não existe mostra o erro sem vazar nada", async ({ browser })
 });
 
 test("dona convida, a profissional entra e vê só a própria agenda", async ({ page, browser }) => {
-  const nome = `Bia ${Date.now()}`;
+  const nome = nomeUnico();
   // Dona: adiciona a profissional e gera o convite
   await page.goto("/ajustes/equipe");
   await page.getByRole("button", { name: "Adicionar profissional" }).click();
@@ -52,7 +52,7 @@ test("dona convida, a profissional entra e vê só a própria agenda", async ({ 
 
   // Um atendimento de hoje para cada uma (a dona fica com a profissional padrão do salão)
   const sql = postgres(process.env.DATABASE_URL!, { max: 1 });
-  const [{ tenant_id: tid, id: bia }] = await sql`select tenant_id, id from professionals where display_name = ${nome}`;
+  const { tid, id: bia } = await profissionalDoSalao(page, sql, nome);
   const [{ id: dona }] = await sql`select default_professional_id(${tid}) as id`;
   const [{ id: svc }] =
     await sql`insert into services (tenant_id, name, duration_min, price_cents) values (${tid}, 'Corte', 60, 8000) returning id`;
@@ -118,6 +118,26 @@ test("dona convida, a profissional entra e vê só a própria agenda", async ({ 
 
 type Sql = ReturnType<typeof postgres>;
 
+/**
+ * Nome que nenhum outro teste usa. `Date.now()` não basta: os workers começam juntos e dois testes
+ * podem pegar o mesmo milissegundo, e o banco reaproveitado guarda as Bias das rodadas anteriores.
+ */
+function nomeUnico() {
+  return `Bia ${randomUUID().slice(0, 8)}`;
+}
+
+/** A profissional `nome` do salão de quem está logado em `page` (pelo cookie da sessão), nunca de outro salão. */
+async function profissionalDoSalao(page: import("@playwright/test").Page, sql: Sql, nome: string) {
+  const cookie = (await page.context().cookies()).find((c) => c.name === "better-auth.session_token");
+  const token = decodeURIComponent(cookie!.value).split(".")[0]!;
+  const rows = await sql`select p.tenant_id, p.id from professionals p
+    join memberships m on m.tenant_id = p.tenant_id
+    join session s on s."userId" = m.user_id
+    where s.token = ${token} and p.display_name = ${nome}`;
+  expect(rows, `uma só "${nome}" no salão da dona`).toHaveLength(1);
+  return { tid: rows[0]!.tenant_id as string, id: rows[0]!.id as string };
+}
+
 /** Login novo direto no banco (papel e profissional), com a entrada e o tour já vistos, num contexto próprio. */
 async function entrarComo(
   browser: import("@playwright/test").Browser,
@@ -152,14 +172,14 @@ async function entrarComo(
  * não aceita dois atendimentos no mesmo horário (appointments_no_overlap).
  */
 async function salaoComBia(page: import("@playwright/test").Page, sql: Sql, horaDona: string) {
-  const nome = `Bia ${Date.now()}`;
+  const nome = nomeUnico();
   await page.goto("/ajustes/equipe");
   await page.getByRole("button", { name: "Adicionar profissional" }).click();
   const sheet = page.getByRole("dialog");
   await sheet.getByRole("textbox", { name: "Nome" }).fill(nome);
   await sheet.getByRole("button", { name: "Adicionar", exact: true }).click();
   await expect(page.getByText("Profissional adicionada")).toBeVisible();
-  const [{ tenant_id: tid, id: bia }] = await sql`select tenant_id, id from professionals where display_name = ${nome}`;
+  const { tid, id: bia } = await profissionalDoSalao(page, sql, nome);
   const [{ id: dona }] = await sql`select default_professional_id(${tid}) as id`;
   const [{ id: svc }] =
     await sql`insert into services (tenant_id, name, duration_min, price_cents) values (${tid}, 'Corte', 60, 8000) returning id`;
@@ -248,7 +268,9 @@ test("profissional vê só as clientes dela; com o recurso ligado, vê todas", a
   await page.goto("/ajustes");
   await page.getByRole("link", { name: /Recursos do salão/ }).click();
   await expect(page.getByText("Seu plano")).toBeVisible();
-  await page.getByRole("switch", { name: "Profissional vê todas as clientes" }).click();
+  const todas = page.getByRole("switch", { name: "Profissional vê todas as clientes" });
+  await expect(todas).toHaveAttribute("aria-checked", "false");
+  await todas.click();
   await expect(page.getByText("Cada profissional vê todas as clientes")).toBeVisible();
 
   await pro.goto("/clientes");
@@ -261,9 +283,13 @@ test("dona liga a comissão, define a Bia como parceira com 30% e vê Este mês"
   const sql = postgres(process.env.DATABASE_URL!, { max: 1 });
   const { nome, bia } = await salaoComBia(page, sql, "17");
 
+  // Salão novo do teste: a comissão começa desligada; confere antes de clicar (o switch alterna)
   await page.goto("/ajustes/recursos");
-  await page.getByRole("switch", { name: "Comissão automática" }).click();
+  const comissao = page.getByRole("switch", { name: "Comissão automática" });
+  await expect(comissao).toHaveAttribute("aria-checked", "false");
+  await comissao.click();
   await expect(page.getByText("Comissão automática ligada")).toBeVisible();
+  await expect(comissao).toHaveAttribute("aria-checked", "true");
 
   await page.goto("/ajustes/equipe");
   await page.getByRole("button", { name: new RegExp(nome) }).click();
