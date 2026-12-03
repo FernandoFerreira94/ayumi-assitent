@@ -22,7 +22,7 @@
 
 `memberships` tem papel (owner/admin/professional) e `professionals` desde a base da equipe (migrations 0073–0076, ver [equipe.md](equipe.md)).
 
-Segmento 1 (Empresa): `tenant_features` (0078, recursos do salão, RLS por salão), `tenants.plan` / `tenants.addon_agenda_automatica` (0078, sem trava), `clients.created_by_professional_id` (0078). Ver [equipe.md](equipe.md).
+Segmento 1 (Empresa): `tenant_features` (0079, recursos do salão, RLS por salão), `tenants.plan` / `tenants.addon_agenda_automatica` (0079, sem trava), `clients.created_by_professional_id` (0079). Ver [equipe.md](equipe.md).
 
 Painel do dono (`admin_step_up`, `admin_audit_log`, `"twoFactor"`): ver [admin.md](admin.md).
 

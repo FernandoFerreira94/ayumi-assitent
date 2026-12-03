@@ -1,4 +1,4 @@
--- 0078 · Segmento 1 (Empresa): recursos do salão, plano sem trava e quem criou a cliente.
+-- 0079 · Segmento 1 (Empresa): recursos do salão, plano sem trava e quem criou a cliente.
 -- Idempotente (IF NOT EXISTS, políticas recriadas, backfill que só sobe para 'empresa') e não apaga nada.
 
 -- 1) Recursos que a dona liga e desliga (Ajustes > Recursos). Uma linha por salão; sem linha = padrões no código.

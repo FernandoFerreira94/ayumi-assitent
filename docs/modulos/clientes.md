@@ -11,7 +11,7 @@
 
 ## Dados
 - `clients` (nome, telefone E.164 **opcional** e único por estúdio, `instagram` opcional, e-mail só vindo de importação). E-mail recebe o convite do Google Agenda.
-- `clients.created_by_professional_id` (0078, `on delete set null`): a profissional que cadastrou. `createClient` grava `ownAgendaId(me)` (login de profissional); dona e gerente gravam null. Importação de contatos não grava (é da dona). Usado no recorte "clientes da profissional" (ver abaixo).
+- `clients.created_by_professional_id` (0079, `on delete set null`): a profissional que cadastrou. `createClient` grava `ownAgendaId(me)` (login de profissional); dona e gerente gravam null. Importação de contatos não grava (é da dona). Usado no recorte "clientes da profissional" (ver abaixo).
 
 ## Ligações
 - **Usa:** appointments (resumo/histórico), messaging (conversa no cartão), google (token para contatos).

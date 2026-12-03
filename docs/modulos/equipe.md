@@ -69,9 +69,9 @@
 - Pendências da profissional: `listPendencias(tx, now, google, professionalId?)` com `ownAgendaId(me)` na tela `/pendencias` (o "Concluir todos" manda só os ids dela), no cartão do Painel (`loadDashboard`) e no número do menu (`shellStatus(tenantId, professionalId, ownAgenda)` vindo de `menu-data.ts`). Dona e admin chamam sem o argumento e veem o salão todo. O aviso push de pendências (`notifyPendencias`) continua do salão e não vai para profissionais. Teste: `tests/db/pendencias-professional.test.ts`.
 - Testes: `tests/unit/invite.test.ts`, `tests/unit/team-access.test.ts`, `tests/db/team-invites.test.ts` (banco descartável `assist_mig0075_test`), `tests/e2e/equipe.spec.ts` (dona adiciona e convida; a profissional confirma o convite e vê só a própria agenda, sem "Todas" e sem Financeiro; a dona segue vendo o salão todo).
 
-## Recursos do salão e plano (segmento 1, Task 3, migration 0078)
+## Recursos do salão e plano (segmento 1, Task 3, migration 0079)
 - `tenant_features` (uma linha por salão, RLS `tenant_isolation` + FORCE): `commission_enabled`, `professional_sees_all_clients` (padrão false). Sem linha = padrões. `features/salon/features.ts`: `getFeatures(tx)`, `setFeatures(tx, patch)` (upsert parcial no salão ativo), `DEFAULT_FEATURES`.
 - `tenants.plan` (`individual` | `empresa`, padrão individual, sem trava até a cobrança) e `tenants.addon_agenda_automatica` (ligado à mão no /admin). `app_user` só tem `UPDATE (plan)`.
-- O salão vira Empresa sozinho: `team/core.createProfessional` e `activateProfessional` sobem o plano quando há 2+ profissionais ativas (`upgradePlanIfTeam`). Só sobe: desativar não volta. Backfill da 0078 fez o mesmo para quem já tinha 2+ ativas.
+- O salão vira Empresa sozinho: `team/core.createProfessional` e `activateProfessional` sobem o plano quando há 2+ profissionais ativas (`upgradePlanIfTeam`). Só sobe: desativar não volta. Backfill da 0079 fez o mesmo para quem já tinha 2+ ativas.
 - `/admin/uso` mostra a coluna Plano (só leitura, `usage-rules.planLabel`).
-- Testes: `tests/db/tenant-features.test.ts`, `tests/db/migration-0078.test.ts` (banco descartável `assist_mig0078_test`).
+- Testes: `tests/db/tenant-features.test.ts`, `tests/db/migration-0079.test.ts` (banco descartável `assist_mig0079_test`).

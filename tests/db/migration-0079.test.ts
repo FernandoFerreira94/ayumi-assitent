@@ -6,11 +6,11 @@ import { afterAll, beforeAll, describe, expect, it } from "vitest";
 const url = process.env.DATABASE_URL;
 const d = url ? describe : describe.skip;
 const MIGRATIONS = new URL("../../src/db/migrations/", import.meta.url);
-const NOVA = "0078_tenant_features.sql";
+const NOVA = "0079_tenant_features.sql";
 
-/** 0078 sobre dados no formato da 0077: plano do salão, recursos e quem criou a cliente, sem mexer no resto. */
-d("migration 0078: recursos, plano e quem criou a cliente (Postgres real)", () => {
-  const nome = "assist_mig0078_test";
+/** 0079 sobre dados no formato da 0077: plano do salão, recursos e quem criou a cliente, sem mexer no resto. */
+d("migration 0079: recursos, plano e quem criou a cliente (Postgres real)", () => {
+  const nome = "assist_mig0079_test";
   let admin: ReturnType<typeof postgres>;
   let db: ReturnType<typeof postgres>;
   let solo: string, equipe: string, inativa: string;
