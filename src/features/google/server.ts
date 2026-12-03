@@ -113,8 +113,13 @@ export async function syncAppointmentSafe(tenantId: string, appointmentId: strin
       tx
         .select({
           professionalId: appointments.professionalId,
-          // Salão de uma pessoa só: o caminho de sempre (um evento, em appointments.google_event_id)
-          team: sql<boolean>`(select count(*) from ${professionals}) > 1`.mapWith(Boolean),
+          // Salão de uma pessoa só (uma profissional ativa): o caminho de sempre (um evento, em
+          // appointments.google_event_id). Atendimento já em mais de uma conta (era equipe) segue no do salão,
+          // para a cópia da dona não ficar parada.
+          team: sql<boolean>`(select count(*) from ${professionals} where active) > 1
+            or (select count(*) from google_event_links l where l.appointment_id = ${appointments.id}) > 1`.mapWith(
+            Boolean,
+          ),
         })
         .from(appointments)
         .where(eq(appointments.id, appointmentId)),

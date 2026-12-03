@@ -179,6 +179,27 @@ d("calendário do salão no Google e no link do iPhone (Postgres real)", () => {
     ]);
   });
 
+  it("profissional desativada não faz equipe: o salão de uma pessoa segue no caminho de sempre", async () => {
+    const [{ id: sSvc }] =
+      await admin`insert into services (tenant_id,name,duration_min,price_cents) values (${S},'Pé',60,5000) returning id`;
+    const [{ id: sCli }] = await admin`insert into clients (tenant_id,name) values (${S},'Lia') returning id`;
+    const [{ id: teste }] =
+      await admin`insert into professionals (tenant_id, display_name, position, active) values (${S},'Teste',1,false) returning id`;
+    try {
+      // atendimento antigo da desativada: o caminho de sempre não acha Google para ela (nenhuma cópia na dona)
+      const a = await appt(S, teste, sCli, sSvc);
+      expect(await google.syncAppointmentSafe(S, a)).toBe("skipped");
+      expect(calls).toEqual([]);
+      // o da dona: um evento só, como sempre
+      const b = await appt(S, solo, sCli, sSvc);
+      expect(await google.syncAppointmentSafe(S, b)).toBe("synced");
+      expect(calls).toEqual([{ token: tok.solo, op: "create", id: expect.any(String), summary: "Pé — Lia" }]);
+    } finally {
+      await admin`delete from appointments where professional_id = ${teste}`;
+      await admin`delete from professionals where id = ${teste}`;
+    }
+  });
+
   it("atendimento da Bia: um evento no Google dela e um no da dona, com 'Bia · ' no título", async () => {
     const a = await appt(T, bia);
     expect(await salon.salonCalendarTargets(T, a)).toEqual([
