@@ -1,6 +1,7 @@
 import { sql } from "drizzle-orm";
 import type { Tx } from "@/db/client";
 import { paidCentsOf } from "@/features/wallet/core";
+import { monthRange } from "@/features/finance/period";
 import { todayStr } from "@/lib/dates";
 import { rentDue, shareOf, type Bond, type Terms } from "./terms";
 
@@ -45,6 +46,8 @@ const num = (v: string | null) => (v == null ? null : Number(v));
  * ativas e as que tiveram atendimento no período. Base (§6.2): concluído conta `paidCentsOf`; falta conta o sinal
  * retido (soma dos `retained`, já com as anulações). Dias trabalhados no fuso do salão. O mês inteiro é calculado
  * pelo vínculo atual (sem histórico no v1).
+ * `[from, to)` são instantes com os limites no fuso do salão (Brasília); para um mês, use `commissionsForMonth`
+ * (nunca o mês em UTC: o fim da noite do último dia iria para o mês seguinte).
  */
 export async function commissionsInRange(
   tx: Tx,
@@ -101,4 +104,9 @@ export async function commissionsInRange(
       balanceCents,
     };
   });
+}
+
+/** Comissão do mês "YYYY-MM" com os limites de Brasília (`finance/period.monthRange`). */
+export function commissionsForMonth(tx: Tx, ym: string, professionalId?: string): Promise<CommissionRow[]> {
+  return commissionsInRange(tx, monthRange(ym).range, professionalId);
 }
