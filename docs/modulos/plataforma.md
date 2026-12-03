@@ -20,7 +20,7 @@
 ## Tabelas (todas com `tenant_id` e RLS para `app_user`)
 `tenants`, `memberships`, `clients`, `services`, `service_categories`, `appointments`, `appointment_services`, `blocks`, `working_hours`, `slot_lists`, `messages`, `expenses`, `push_subscriptions`, `owner_notices`, `support_messages`, `platform_notice_dismissals` + tabelas do Better Auth. Sem tenant: `platform_notices` (só leitura para `app_user`), `access_log`, `admin_step_up`, `admin_audit_log`.
 
-`memberships` tem papel (owner/admin/professional) e `professionals` desde a base da equipe (migrations 0073–0076, ver [equipe.md](equipe.md)).
+`memberships` tem papel (owner/admin/professional) e `professionals` desde a base da equipe (migrations 0073–0076, ver [equipe.md](equipe.md)). Segmento 1: `tenant_features` e `tenants.plan` (0079), vínculo em `professionals` (0080), `google_event_links` (0081), marcas do passo a passo em `tenant_features` (0082).
 
 Segmento 1 (Empresa): `tenant_features` (0079, recursos do salão, RLS por salão), `tenants.plan` / `tenants.addon_agenda_automatica` (0079, sem trava), `clients.created_by_professional_id` (0079). Ver [equipe.md](equipe.md).
 
