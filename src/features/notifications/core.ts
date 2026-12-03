@@ -39,7 +39,7 @@ export function buildAvisos({ whatsapp, google }: Inputs): Aviso[] {
     avisos.push({
       id: "whatsapp",
       title: "WhatsApp desconectado",
-      hint: "Os lembretes às clientes não saem até conectar de novo.",
+      hint: "Os lembretes aos clientes não saem até conectar de novo.",
       href: "/ajustes/whatsapp",
       icon: "wifiOff",
       tone: "danger",
@@ -152,7 +152,7 @@ export function pendenciaAvisos(counts: {
     avisos.push({
       id: "to-confirm",
       title: `${atendimentos(counts.toConfirm)} sem confirmação`,
-      hint: "A cliente ainda não confirmou o horário.",
+      hint: "O cliente ainda não confirmou o horário.",
       href: "/pendencias",
       icon: "clock",
       tone: "warning",

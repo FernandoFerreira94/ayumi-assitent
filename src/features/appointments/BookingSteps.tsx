@@ -499,7 +499,7 @@ export function BookingSteps(p: BookingStepsProps) {
 
         <div className="border-t border-line px-5 pt-3 pb-[max(env(safe-area-inset-bottom),20px)] md:px-0 md:pb-0">
           {step === 0 ? (
-            <p className="py-2 text-sm font-semibold text-muted">Passo 1 de 4 · toque na cliente</p>
+            <p className="py-2 text-sm font-semibold text-muted">Passo 1 de 4 · toque no cliente</p>
           ) : step === 1 || step === 2 ? (
             <div className="flex items-center gap-3">
               <p className="min-w-0 flex-1 text-xs font-bold leading-tight text-muted" aria-live="polite">
@@ -546,7 +546,7 @@ export function BookingSteps(p: BookingStepsProps) {
             />
           ) : askNotify && askTell ? (
             <NotifyAsk
-              title={`Avisar ${client ? firstName(client.label) : "a cliente"} agora?`}
+              title={`Avisar ${client ? firstName(client.label) : "o cliente"} agora?`}
               text="Esse horário veio da sua agenda, então ela já deve saber. O 1º aviso, que pede a confirmação, sai sozinho no horário de sempre."
               noLabel="Não avisar"
               yesLabel="Avisar agora"
@@ -667,7 +667,7 @@ function ClientStep({
 
   return (
     <div>
-      <Heading headRef={headRef} title="Para quem?" hint="Toque na cliente ou busque pelo nome" />
+      <Heading headRef={headRef} title="Para quem?" hint="Toque no cliente ou busque pelo nome" />
       <input
         type="search"
         value={query}
@@ -683,7 +683,7 @@ function ClientStep({
           className="mt-1 inline-flex min-h-11 items-center gap-1.5 text-sm font-bold text-primary-text"
         >
           <Icon name="plus" size={16} />
-          Nova cliente
+          Novo cliente
         </button>
       ) : null}
       {recents.length ? (
@@ -1108,7 +1108,7 @@ function ReviewStep(props: {
     props.depositError ? "deposit" : props.discountInvalid && props.kind ? "discount" : null,
   );
   const [showNotes, setShowNotes] = useState(!!props.notes);
-  const first = props.client ? firstName(props.client.label) : "a cliente";
+  const first = props.client ? firstName(props.client.label) : "o cliente";
   const depositCents = pay.choice === "request" || pay.choice === "deposit" ? fieldToCents(pay.amount) : null;
 
   return (
@@ -1195,7 +1195,7 @@ function ReviewStep(props: {
         <div
           className="mt-3 grid gap-2 rounded-2xl border-2 border-primary/30 bg-soft px-4 py-3"
           role="group"
-          aria-label="Pacote da cliente"
+          aria-label="Pacote do cliente"
         >
           <div className="flex items-start gap-3">
             <span className="grid size-9 shrink-0 place-items-center rounded-full bg-surface text-primary-text">
@@ -1725,7 +1725,7 @@ function DepositSheet({
         {(
           [
             ["none", "Sem sinal"],
-            ["request", "Pedir à cliente"],
+            ["request", "Pedir ao cliente"],
             ["deposit", "Já recebi"],
           ] as const
         ).map(([c, label]) => (
@@ -1747,7 +1747,7 @@ function DepositSheet({
         ))}
       </div>
       {draft.choice === "none" ? (
-        <p className="pt-4 text-center text-sm font-semibold text-muted">A cliente paga tudo no dia.</p>
+        <p className="pt-4 text-center text-sm font-semibold text-muted">O cliente paga tudo no dia.</p>
       ) : (
         <>
           <label className="relative mx-auto mt-4 block w-52">

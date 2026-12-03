@@ -22,7 +22,7 @@ describe("PlansSetup", () => {
 
   it("sem cliente: pede a cliente e oferece cadastrar", () => {
     render(<PlansSetup missing="client" />);
-    expect(screen.getByRole("region", { name: "Cadastre uma cliente" })).toBeInTheDocument();
+    expect(screen.getByRole("region", { name: "Cadastre um cliente" })).toBeInTheDocument();
     expect(screen.getByRole("button", { name: "Cadastrar cliente" })).toBeInTheDocument();
     expect(screen.queryByRole("button", { name: "Cadastrar serviço" })).not.toBeInTheDocument();
   });

@@ -8,7 +8,7 @@ import { MessagesCenter } from "@/features/reminders/MessagesCenter";
 import { AiRepliesForm } from "@/features/salon/AiRepliesForm";
 import { requireTenant } from "@/lib/tenant";
 
-export const metadata: Metadata = { title: "Mensagens para a cliente" };
+export const metadata: Metadata = { title: "Mensagens para o cliente" };
 
 /** Ajustes > Mensagens: Central de mensagens (liga/desliga e textos do WhatsApp) e a leitura das respostas pela IA. */
 export default async function MensagensPage() {

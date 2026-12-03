@@ -78,7 +78,7 @@ export function NoticeHost() {
           <div>
             <h2 className="text-xl font-bold">{notice.title}</h2>
             <p className="text-sm font-semibold text-muted">
-              {greet ? "Quer mandar um carinho às clientes? Ajuste o texto se quiser." : notice.body}
+              {greet ? "Quer mandar um carinho aos clientes? Ajuste o texto se quiser." : notice.body}
             </p>
           </div>
           <button
@@ -107,7 +107,7 @@ export function NoticeHost() {
               onChange={(e) => setText(e.target.value)}
               rows={7}
               maxLength={600}
-              aria-label="Mensagem para as clientes"
+              aria-label="Mensagem para os clientes"
               className="w-full resize-none rounded-3xl border px-5 py-3 text-base font-semibold leading-6"
             />
           ) : (

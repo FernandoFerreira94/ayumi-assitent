@@ -40,7 +40,7 @@ export function DeleteAccountSheet() {
         open={open}
         onOpenChange={setOpen}
         title="Excluir sua conta?"
-        description="Apagamos o salão, as clientes, a agenda, as conversas e o financeiro. O WhatsApp e o Google são desconectados. Não dá para desfazer."
+        description="Apagamos o salão, os clientes, a agenda, as conversas e o financeiro. O WhatsApp e o Google são desconectados. Não dá para desfazer."
         word={CONFIRM}
         confirmLabel="Excluir minha conta"
         onConfirm={confirm}

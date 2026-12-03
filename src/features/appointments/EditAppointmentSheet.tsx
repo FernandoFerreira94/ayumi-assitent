@@ -137,7 +137,7 @@ export function EditAppointmentSheet({
             <Drawer.Description className="pb-4 text-sm font-semibold text-muted">
               {noPhone
                 ? "Ela não tem WhatsApp: avise do novo horário por onde vocês conversam."
-                : "Mudou o horário? Ao salvar, você escolhe se avisa a cliente no WhatsApp."}
+                : "Mudou o horário? Ao salvar, você escolhe se avisa o cliente no WhatsApp."}
             </Drawer.Description>
             <form
               id={formId}

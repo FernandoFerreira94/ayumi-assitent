@@ -4,7 +4,7 @@ import { expect, test } from "./fixtures";
 test("Ajustes é uma lista: cada linha abre a sua seção e a seta volta para a lista", async ({ page }) => {
   await page.goto("/ajustes");
   for (const [row, title] of [
-    ["Mensagens para a cliente", "Mensagens"],
+    ["Mensagens para o cliente", "Mensagens"],
     ["Expediente", "Expediente"],
     ["Ajuda e suporte", "Ajuda e suporte"],
   ] as const) {

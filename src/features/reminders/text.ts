@@ -12,10 +12,10 @@ import { addDays, formatBRL, formatTime, todayStr } from "@/lib/dates";
  * no 1º aviso. Sem endereço cadastrado, as linhas 📍/🗺️ somem.
  */
 export const DEFAULT_BOOKING =
-  "Oi! Seu horário de {servico} está agendado 💜\n📅 {dia}\n🕒 {hora}\n📍 {endereco}\n🗺️ {mapa}";
+  "Oi! Seu horário de {servico} está agendado ✅\n📅 {dia}\n🕒 {hora}\n📍 {endereco}\n🗺️ {mapa}";
 /** Ao agendar com sinal pedido: o horário fica reservado e o sinal confirma (o bloco do sinal vem logo abaixo). */
 export const DEFAULT_BOOKING_DEPOSIT =
-  "Oi! Reservei seu horário de {servico} 💜\n📅 {dia}\n🕒 {hora}\n📍 {endereco}\n🗺️ {mapa}";
+  "Oi! Reservei seu horário de {servico} ✅\n📅 {dia}\n🕒 {hora}\n📍 {endereco}\n🗺️ {mapa}";
 /**
  * 1º aviso: um texto só para todas. O fim é do app: quem não confirmou recebe "Pode me confirmar?" e as opções;
  * quem já confirmou (ou tem sinal pendente) recebe só o texto, sem despedida.
@@ -214,7 +214,7 @@ export function secondReminderText(a: MessageData, now: Date, salon: SalonMessag
 
 /** Aviso de remarcação (sai quando a dona muda o dia/horário). Sem endereço cadastrado, a linha 📍 some. */
 export const DEFAULT_RESCHEDULE =
-  "Oi! Seu horário de {servico} foi remarcado 💜\n📅 {dia}\n🕒 {hora}\n📍 {endereco}\n\nQualquer dúvida, é só me chamar!";
+  "Oi! Seu horário de {servico} foi remarcado ✅\n📅 {dia}\n🕒 {hora}\n📍 {endereco}\n\nQualquer dúvida, é só me chamar!";
 
 /** Aviso de remarcação. Não pede resposta (o lembrete do horário novo pede). */
 export function rescheduleText(
@@ -224,17 +224,17 @@ export function rescheduleText(
 ): string {
   const raw = salon.template?.trim() || DEFAULT_RESCHEDULE;
   // Já pagou algo (sinal): avisa que continua valendo
-  const template = a.paidCents ? `${raw}\n\nO que você já pagou continua valendo para o novo horário 💜` : raw;
+  const template = a.paidCents ? `${raw}\n\nO que você já pagou continua valendo para o novo horário.` : raw;
   return fill(template, a, salon, dayLabel(a.startsAt, now));
 }
 
 /** Aviso de cancelamento (quando a dona deixa "Avisar a cliente" ligado). Não pede resposta. */
 export const DEFAULT_CANCEL =
-  "Oi! Seu horário de {servico} ({dia}, às {hora}) foi cancelado. Se quiser marcar outro dia, é só me chamar 💜";
+  "Oi! Seu horário de {servico} ({dia}, às {hora}) foi cancelado. Se quiser marcar outro dia, é só me chamar.";
 
 /** Linha automática quando o que a cliente pagou virou crédito (nunca fala de sinal retido: isso é conversa da dona). */
 export const creditLine = (cents: number) =>
-  `O valor de ${formatBRL(cents)} que você já tinha pago ficou como crédito para o seu próximo horário 💜`;
+  `O valor de ${formatBRL(cents)} que você já tinha pago ficou como crédito para o seu próximo horário.`;
 
 export function cancelText(a: MessageData & { creditCents?: number }, now: Date, salon: SalonMessageOpts = {}): string {
   const body = fill(salon.template?.trim() || DEFAULT_CANCEL, a, salon, dayLabel(a.startsAt, now));
@@ -243,7 +243,7 @@ export function cancelText(a: MessageData & { creditCents?: number }, now: Date,
 
 /** Sinal recebido (a dona marcou "Sinal recebido" com "Avisar a cliente" ligado). Confirma o horário; não pede resposta. */
 export function depositReceivedText(a: MessageData & { receivedCents: number }, now: Date): string {
-  return `Recebi seu sinal de ${formatBRL(a.receivedCents)} 💜\nSeu horário de ${a.service} ${slotLabel(a.startsAt, now)} está confirmado.`;
+  return `Recebi seu sinal de ${formatBRL(a.receivedCents)} ✅\nSeu horário de ${a.service} ${slotLabel(a.startsAt, now)} está confirmado.`;
 }
 
 /** Respostas a 1/2/3 (Ajustes > Mensagens > Respostas da cliente): sem nome e na 1ª pessoa, como os avisos. */
@@ -251,8 +251,8 @@ export type ReplyKind = "confirm" | "reschedule" | "cancel";
 export const DEFAULT_REPLY: Record<ReplyKind, string> = {
   confirm: "Prontinho! Seu horário de {dia} às {hora} está confirmado.",
   reschedule:
-    "Recebi seu pedido para remarcar o horário de {dia} às {hora}. Já te chamo por aqui com as opções de horário 💜",
-  cancel: "Recebi seu pedido para cancelar o horário de {dia} às {hora}. Já te chamo por aqui para finalizarmos 💜",
+    "Recebi seu pedido para remarcar o horário de {dia} às {hora}. Já te chamo por aqui com as opções de horário.",
+  cancel: "Recebi seu pedido para cancelar o horário de {dia} às {hora}. Já te chamo por aqui para finalizarmos.",
 };
 export type ReplyTemplates = Partial<Record<ReplyKind, string | null>>;
 

@@ -296,7 +296,7 @@ export function promoLine(
     t.maxClients === null
       ? ""
       : soldClients === null
-        ? `${when ? "para" : "Para"} as ${t.maxClients} primeiras clientes`
+        ? `${when ? "para" : "Para"} os ${t.maxClients} primeiros clientes`
         : `${soldClients} de ${t.maxClients} clientes`;
   return [when, cap].filter(Boolean).join(" · ");
 }
@@ -447,7 +447,7 @@ export function walletGuide(p: WalletPolicy): WalletGuide {
       { when: "Remarcou", result: "Nada muda", tone: "same" },
     ],
     notes: [
-      "Crédito nunca vence. Para devolver: ficha da cliente > Devolver.",
+      "Crédito nunca vence. Para devolver: ficha do cliente > Devolver.",
       `Pacote vale ${p.packageValidDays} dias e entra no caixa na venda.`,
       "Caixa = dinheiro que entrou no mês, menos devoluções.",
     ],

@@ -34,7 +34,7 @@ export default async function PagamentosPage({ searchParams }: { searchParams: P
         </span>
         <Icon name="arrowRight" size={18} />
       </Link>
-      <section id="pagamentos" aria-label="Pagamentos das clientes">
+      <section id="pagamentos" aria-label="Pagamentos dos clientes">
         <WalletSettingsForm settings={settings} />
       </section>
     </PageShell>

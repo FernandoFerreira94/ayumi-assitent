@@ -23,11 +23,11 @@ test("agendar na pausa do almoço avisa e pede confirmação, sem impedir", asyn
   await page.getByRole("dialog").getByRole("button", { name: "Criar serviço" }).click();
   await expect(page.getByText("Serviço criado")).toBeVisible();
   await page.goto("/clientes");
-  await page.getByRole("button", { name: "Nova cliente" }).click();
+  await page.getByRole("button", { name: "Novo cliente" }).click();
   await page.getByLabel("Nome").fill("Ana Lima");
   await page.getByLabel("WhatsApp").fill("11987650000");
   await page.getByRole("button", { name: "Salvar" }).click();
-  await expect(page.getByText("Cliente cadastrada")).toBeVisible();
+  await expect(page.getByText("Cliente cadastrado")).toBeVisible();
 
   await page.goto(`/calendario?d=${addDays(todayStr(), 1)}`);
   await page.getByRole("button", { name: "Agendar", exact: true }).first().click();

@@ -157,7 +157,7 @@ export function WalletSettingsForm({ settings }: { settings: WalletSettings }) {
           <span className="text-sm font-semibold text-muted">
             {pixOk
               ? "Opcional. Vai na mensagem do sinal, com o Pix copia e cola já com o valor."
-              : "Não reconheci o tipo da chave: a cliente recebe só a chave em texto, sem o copia e cola."}
+              : "Não reconheci o tipo da chave: o cliente recebe só a chave em texto, sem o copia e cola."}
           </span>
         </label>
       </Card>

@@ -29,16 +29,16 @@ describe("texto para divulgar", () => {
         "✨ Natal · Estúdio Yumi ✨",
         "Pacote com 4 sessões de Esmaltação ou Pé",
         "De R$ 160,00 por R$ 120,00 (economize R$ 40,00)",
-        "Válido de 01/12 a 31/12. Só para as 30 primeiras clientes! Restam 18 vagas.",
+        "Válido de 01/12 a 31/12. Só para os 30 primeiros clientes! Restam 18 vagas.",
         "📍 Rua das Flores, 10",
-        "Garanta o seu 💜",
+        "Garanta o seu ✅",
       ].join("\n"),
     );
   });
 
   it("mensagem: saudação, validade do pacote, endereço e Instagram, chamada", () => {
     const t = promoText(facts(), salon, "message", formatBRL);
-    expect(t.startsWith("Oi! Tudo bem? 💜\n\n✨ Natal · Estúdio Yumi ✨")).toBe(true);
+    expect(t.startsWith("Oi! Tudo bem?\n\n✨ Natal · Estúdio Yumi ✨")).toBe(true);
     expect(t).toContain("O pacote vale 90 dias depois da compra.");
     expect(t).toContain("📸 @yumi.nails");
     expect(t.endsWith("Garanta o seu: é só me responder aqui.")).toBe(true);
@@ -57,7 +57,7 @@ describe("texto para divulgar", () => {
         "✨ Promoção · Estúdio Yumi ✨",
         "Pacote com 4 sessões de Esmaltação ou Pé",
         "De R$ 160,00 por R$ 120,00 (economize R$ 40,00)",
-        "Garanta o seu 💜",
+        "Garanta o seu ✅",
       ].join("\n"),
     );
     expect(t).not.toContain("📍");
@@ -79,11 +79,11 @@ describe("texto para divulgar", () => {
     expect(periodText("2030-12-01", null)).toBe("Válido a partir de 01/12");
     expect(periodText(null, "2030-12-31")).toBe("Válido até 31/12");
     expect(periodText(null, null)).toBe("");
-    expect(capText(30, null)).toBe("Só para as 30 primeiras clientes!");
-    expect(capText(30, 30)).toBe("Só para as 30 primeiras clientes!");
-    expect(capText(30, 1)).toBe("Só para as 30 primeiras clientes! Resta 1 vaga.");
+    expect(capText(30, null)).toBe("Só para os 30 primeiros clientes!");
+    expect(capText(30, 30)).toBe("Só para os 30 primeiros clientes!");
+    expect(capText(30, 1)).toBe("Só para os 30 primeiros clientes! Resta 1 vaga.");
     expect(capText(30, 0)).toBe("Vagas esgotadas.");
-    expect(capText(1, null)).toBe("Só para a primeira cliente!");
+    expect(capText(1, null)).toBe("Só para o primeiro cliente!");
     expect(capText(null, 3)).toBe("");
   });
 });

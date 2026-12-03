@@ -187,14 +187,14 @@ export function EditDetailsSheet({
   const changedTotal = !!data && !!next && next.priceCents !== data.priceCents;
   const moved = day !== date || time !== start;
   const chosenClient = clientOptions.find((c) => c.id === clientId) as ClientOption | undefined;
-  const who = (chosenClient?.label ?? clientName).trim().split(/\s+/)[0] || "a cliente";
+  const who = (chosenClient?.label ?? clientName).trim().split(/\s+/)[0] || "o cliente";
   // Pergunta só quando há o que avisar: mudou o que a cliente vê, ela tem WhatsApp e o horário ainda vai acontecer
   const visibleChange =
     !!data && (moved || clientChanged || servicesChanged || changedTotal || duration !== data.durationMin);
   const canTell = visibleChange && !chosenClient?.noPhone && isFuture(day, time);
   const sendsReschedule = moved && !clientChanged;
   /** Dona do crédito: a cliente antiga, se trocou */
-  const creditOwner = clientChanged && data ? data.clientName.trim().split(/\s+/)[0] || "a cliente" : who;
+  const creditOwner = clientChanged && data ? data.clientName.trim().split(/\s+/)[0] || "o cliente" : who;
 
   function submit(notifyClient = false) {
     if (!data) return;
@@ -269,7 +269,7 @@ export function EditDetailsSheet({
   const payment = !data
     ? null
     : clientChanged && data.paidCents > 0
-      ? { tone: "muted", text: `A receber da nova cliente` }
+      ? { tone: "muted", text: `A receber do novo cliente` }
       : data.paid
         ? { tone: "ok", text: `Pago · ${formatBRL(Math.min(data.paidCents, next?.priceCents ?? data.paidCents))}` }
         : data.paidCents > 0
@@ -333,7 +333,7 @@ export function EditDetailsSheet({
                     <Locked
                       label="Cliente"
                       value={data.clientName}
-                      why={data.packaged ? "Agendado pelo pacote: a cliente fica." : "Atendimento concluído: a cliente fica."}
+                      why={data.packaged ? "Agendado pelo pacote: o cliente fica." : "Atendimento concluído: o cliente fica."}
                     />
                   ) : (
                     <LetterPicker
@@ -395,7 +395,7 @@ export function EditDetailsSheet({
                 {clientChanged || servicesChanged ? (
                   <p className="-mt-3 px-2 text-sm font-semibold text-muted">
                     {clientChanged
-                      ? "Volta a aguardar confirmação; o lembrete da nova cliente sai no horário normal."
+                      ? "Volta a aguardar confirmação; o lembrete do novo cliente sai no horário normal."
                       : "Vale o preço de hoje do cadastro; o desconto é refeito sobre os serviços novos."}
                   </p>
                 ) : null}
@@ -564,7 +564,7 @@ export function EditDetailsSheet({
 
                 {creditCents > 0 ? (
                   <section
-                    aria-label="Crédito da cliente"
+                    aria-label="Crédito do cliente"
                     className="grid gap-3 rounded-[20px] border border-ok/25 bg-ok-bg p-4 text-ok"
                   >
                     <p className="grid gap-1">
@@ -573,7 +573,7 @@ export function EditDetailsSheet({
                       </b>
                       <span className="text-sm font-semibold text-fg">
                         {clientChanged
-                          ? `É o que ${creditOwner} já pagou por este horário. A nova cliente começa sem pagamento.`
+                          ? `É o que ${creditOwner} já pagou por este horário. O novo cliente começa sem pagamento.`
                           : `Ela pagou ${formatBRL(data.paidCents)} e o atendimento ficou ${formatBRL(next.priceCents)}.`}{" "}
                         {refundNow
                           ? "Fica no histórico dela como devolvido."

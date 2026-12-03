@@ -331,7 +331,7 @@ function AssistantScreen({ segments, onDone }: { segments: Segment[]; onDone: ()
 const INTRO: { title: string; text: string; icon: IconName; tint: Tint; sample: [string, string, boolean][] }[] = [
   {
     title: "Agenda",
-    text: "Marque em 3 toques. O Bubbly avisa, lembra e pede a confirmação da cliente sozinho.",
+    text: "Marque em 3 toques. O Bubbly avisa, lembra e pede a confirmação do cliente sozinho.",
     icon: "calendar",
     tint: "lavender",
     sample: [
@@ -342,7 +342,7 @@ const INTRO: { title: string; text: string; icon: IconName; tint: Tint; sample: 
   },
   {
     title: "Clientes",
-    text: "Cada cliente com telefone, histórico e o que ela costuma fazer. Dá para trazer do celular.",
+    text: "Cada cliente com telefone, histórico e o que costuma fazer. Dá para trazer do celular.",
     icon: "users",
     tint: "orange",
     sample: [
@@ -483,8 +483,8 @@ function PushScreen({
   return (
     <EntryScreen
       step="push"
-      title="Saiba na hora quando a cliente responder"
-      text="Avisamos quando alguém confirma, pede para remarcar ou marca pelo WhatsApp, e damos bom dia antes da primeira cliente."
+      title="Saiba na hora quando o cliente responder"
+      text="Avisamos quando alguém confirma, pede para remarcar ou marca pelo WhatsApp, e damos bom dia antes do primeiro cliente."
       onSkip={skip}
       actions={
         denied ? (

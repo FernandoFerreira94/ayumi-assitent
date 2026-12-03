@@ -229,7 +229,7 @@ export default async function FinanceiroPage({ searchParams }: PageProps<"/finan
           <section aria-labelledby="pagamentos" className={card}>
             <div className="flex items-center gap-2">
               <h2 id="pagamentos" className={`${h2} flex-1`}>
-                Pagamentos das clientes
+                Pagamentos dos clientes
               </h2>
               <WalletRulesSheet guide={walletGuide(policy)} className="-my-2 -mr-2" />
             </div>

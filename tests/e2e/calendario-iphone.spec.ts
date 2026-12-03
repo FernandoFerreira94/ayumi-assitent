@@ -25,8 +25,8 @@ test("calendário do iPhone: criar, trocar, ocultar nome e desligar o link", asy
   await expect(sheet.getByText("Assinado no iPhone")).toBeVisible({ timeout: 12_000 });
   await expect(sheet.getByRole("listitem").filter({ hasText: "Assinar" })).toContainText("Feito");
 
-  await sheet.getByRole("switch", { name: "Ocultar nome da cliente" }).click();
-  await expect(sheet.getByRole("switch", { name: "Ocultar nome da cliente" })).toBeChecked();
+  await sheet.getByRole("switch", { name: "Ocultar nome do cliente" }).click();
+  await expect(sheet.getByRole("switch", { name: "Ocultar nome do cliente" })).toBeChecked();
 
   // Gerar link novo: precisa recarregar (o link só aparece na hora em que é criado)
   await page.reload();
@@ -34,7 +34,7 @@ test("calendário do iPhone: criar, trocar, ocultar nome e desligar o link", asy
   // Link já ligado: abre direto em "Ver no iPhone", com os passos feitos
   await expect(sheet.getByRole("tab", { name: /Ver no iPhone/ })).toHaveAttribute("aria-selected", "true");
   await expect(sheet.getByText("Assinado no iPhone")).toBeVisible();
-  await expect(sheet.getByRole("switch", { name: "Ocultar nome da cliente" })).toBeChecked();
+  await expect(sheet.getByRole("switch", { name: "Ocultar nome do cliente" })).toBeChecked();
   await sheet.getByRole("button", { name: "Gerar link novo" }).click();
   const path2 = new URL((await add.getAttribute("href"))!.replace(/^webcal:/, "http:")).pathname;
   // Link novo ainda não lido: espera a assinatura de novo

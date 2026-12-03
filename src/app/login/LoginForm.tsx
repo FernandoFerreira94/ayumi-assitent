@@ -101,7 +101,7 @@ const STARS = [
 /** Desktop: o que o sistema faz, em três cartões discretos abaixo da Bolha. */
 const FEATURES: { icon: IconName; title: string; text: string }[] = [
   { icon: "calendar", title: "Agenda", text: "Horários, pausas e encaixes do dia num só lugar." },
-  { icon: "chat", title: "Lembretes no WhatsApp", text: "A cliente recebe o lembrete e confirma por lá." },
+  { icon: "chat", title: "Lembretes no WhatsApp", text: "O cliente recebe o lembrete e confirma por lá." },
   { icon: "wallet", title: "Financeiro e clientes", text: "Caixa, despesas e o histórico de cada cliente." },
 ];
 

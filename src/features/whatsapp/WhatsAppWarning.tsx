@@ -82,7 +82,7 @@ export function WhatsAppWarning({
         </h2>
       </div>
       <p className="font-semibold text-muted">
-        Assim que o WhatsApp conectar, o Bubbly já começa a enviar estas mensagens às suas clientes:
+        Assim que o WhatsApp conectar, o Bubbly já começa a enviar estas mensagens aos seus clientes:
       </p>
       <div className="overflow-hidden rounded-[22px] border border-line bg-bg">
         <p className="flex justify-between border-b border-line px-4 py-3 text-sm font-bold text-muted">

@@ -4,7 +4,7 @@ import { expect, test } from "./fixtures";
 test("lista em 4 grupos, desativar pede confirmação e o estado fica salvo", async ({ page }) => {
   await page.goto("/ajustes/mensagens");
   await expect(page.getByText("6 de 6 mensagens ativas")).toBeVisible();
-  for (const g of ["Ao agendar", "Lembretes", "Mudanças no horário", "Respostas da cliente"])
+  for (const g of ["Ao agendar", "Lembretes", "Mudanças no horário", "Respostas do cliente"])
     await expect(page.getByRole("region", { name: g })).toBeVisible();
   await expect(page.getByText("Sempre enviadas: aviso para parar (SAIR) e código Pix.")).toBeVisible();
 
@@ -61,5 +61,5 @@ test("Respostas da cliente em 3 abas: Confirmado, Reagendar e Cancelar", async (
   await texto.fill("Tudo bem! Já te chamo para ver o horário de {dia}.");
   await sheet.getByRole("button", { name: "Salvar" }).click();
   await expect(page.getByRole("dialog")).toHaveCount(0);
-  await expect(page.getByRole("region", { name: "Respostas da cliente" }).getByText("Editada")).toBeVisible();
+  await expect(page.getByRole("region", { name: "Respostas do cliente" }).getByText("Editada")).toBeVisible();
 });

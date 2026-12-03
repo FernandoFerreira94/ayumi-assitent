@@ -24,7 +24,7 @@ export type NoticeToast = { kind: "success" | "warning" | "info"; title: string;
 
 /** O que a dona vê depois de remarcar. null = nada a dizer (não mudou, desligado de propósito, sem WhatsApp). */
 export function rescheduleNoticeToast(r: RescheduleNoticeResult | null | undefined, clientName: string): NoticeToast {
-  const name = clientName.trim().split(/\s+/)[0] || "a cliente";
+  const name = clientName.trim().split(/\s+/)[0] || "o cliente";
   switch (r) {
     case "sent":
       return { kind: "success", title: `${name} recebeu o aviso no WhatsApp`, description: "Com o novo dia e horário" };

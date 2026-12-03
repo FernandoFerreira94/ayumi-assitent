@@ -866,7 +866,7 @@ export async function editDetails(
           appointmentId: id,
           kind: "credit_in",
           amountCents: credited,
-          reason: moveOut ? "Trocou a cliente do horário" : "Valor do atendimento baixou",
+          reason: moveOut ? "Trocou o cliente do horário" : "Valor do atendimento baixou",
           createdBy,
         });
       // "Devolver agora": sai do crédito na hora, pela mesma forma em que ela pagou

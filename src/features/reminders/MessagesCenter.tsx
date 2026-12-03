@@ -47,7 +47,7 @@ import {
 } from "./text";
 
 const CHIPS = [
-  ["{nome}", "nome da cliente"],
+  ["{nome}", "nome do cliente"],
   ["{servico}", "serviço"],
   ["{dia}", "hoje, amanhã ou a data"],
   ["{hora}", "horário"],
@@ -132,7 +132,7 @@ export function MessagesCenter({
           <div className="grid gap-1.5 rounded-[1.75rem] bg-chat-bg p-3 text-left">
             <p className="flex items-center gap-2 text-xs font-bold text-muted">
               <IconTile name="chat" tint="green" />
-              Assim a cliente recebe ao agendar
+              Assim o cliente recebe ao agendar
             </p>
             <p className="ml-auto min-w-0 max-w-[94%] whitespace-pre-wrap break-words rounded-2xl rounded-br-sm bg-chat-out px-3.5 py-2.5 text-sm font-semibold leading-5">
               {bookingPreview}
@@ -309,7 +309,7 @@ function Row({
             ) : null}
           </span>
           <span className={`truncate text-sm font-semibold text-muted ${on ? "" : "italic"}`}>
-            {on ? rowPreview(k, s, salon) : "A cliente não recebe"}
+            {on ? rowPreview(k, s, salon) : "O cliente não recebe"}
           </span>
         </span>
         <span aria-hidden="true" className="shrink-0 text-muted/60">
@@ -369,7 +369,7 @@ function lockedPart(key: MessageKey, confirmed: boolean): string | null {
   }
   if (key === "booking") return "Sinal e Pix, recibo de pagamento e sessão do pacote entram sozinhos quando houver";
   if (key === "reschedule") return "“O que você já pagou continua valendo” entra sozinho quando houver pagamento";
-  if (key === "cancel") return "A linha do crédito entra sozinha quando o que ela pagou vira crédito";
+  if (key === "cancel") return "A linha do crédito entra sozinha quando o que ele pagou vira crédito";
   return null;
 }
 
@@ -487,7 +487,7 @@ function Prefs({
       >
         <div className={`${SHEET_SCROLL} grid content-start gap-4`}>
           <fieldset className="grid gap-2">
-            <legend className="pb-2 font-bold">Como chamar a cliente</legend>
+            <legend className="pb-2 font-bold">Como chamar o cliente</legend>
             <div
               className="grid grid-cols-2 gap-1 rounded-full bg-soft p-1"
               role="radiogroup"
@@ -648,7 +648,7 @@ function EditorForm({
       >
         <span className="flex min-w-0 items-center gap-2">
           <span aria-hidden="true" className={`size-2 shrink-0 rounded-full ${on ? "bg-ok" : "bg-muted/50"}`} />
-          {on ? "Ativa: a cliente recebe" : "Desativada: a cliente não recebe"}
+          {on ? "Ativa: o cliente recebe" : "Desativada: o cliente não recebe"}
         </span>
         <Switch checked={on} onChange={setOn} label={`${MESSAGE_NAME[k]} ativa`} />
       </div>

@@ -10,7 +10,7 @@ import { promoText, type PromoFacts, type SalonInfo, type ShareVariant } from ".
 
 const VARIANTS: [ShareVariant, string, string][] = [
   ["status", "Status", "Curto, para o status do WhatsApp ou stories"],
-  ["message", "Mensagem", "Completo, para mandar para as clientes"],
+  ["message", "Mensagem", "Completo, para mandar para os clientes"],
 ];
 
 /**

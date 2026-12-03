@@ -230,7 +230,7 @@ export function ChatSheet({
 
           <div className="flex flex-1 flex-col gap-1.5 overflow-y-auto px-3 py-4" aria-live="polite" aria-busy={history === null}>
             <p className="mx-auto mb-2 max-w-[34ch] rounded-lg bg-surface/80 px-3 py-1.5 text-center text-xs font-semibold text-muted">
-              As mensagens saem do WhatsApp conectado em Ajustes. As respostas da cliente aparecem aqui.
+              As mensagens saem do WhatsApp conectado em Ajustes. As respostas do cliente aparecem aqui.
             </p>
             {history === null && !loadFailed ? <div className="skel mx-auto h-8 w-40 rounded-xl" aria-label="Carregando conversa" /> : null}
             {loadFailed && history === null ? (
@@ -306,7 +306,7 @@ export function ChatSheet({
               role="note"
               className="mx-3 mt-2 mb-[max(env(safe-area-inset-bottom),12px)] rounded-2xl bg-surface px-4 py-3 text-center text-sm font-semibold text-muted shadow-sm"
             >
-              Sem WhatsApp. Adicione o telefone na ficha da cliente para mandar mensagens por aqui.
+              Sem WhatsApp. Adicione o telefone na ficha do cliente para mandar mensagens por aqui.
             </p>
           ) : (
             <form

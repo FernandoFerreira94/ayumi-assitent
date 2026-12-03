@@ -6,7 +6,7 @@ const eve = new Date("2026-11-10T15:00:00Z");
 
 describe("mensagem ao agendar", () => {
   it("diz agendado (não confirmado: quem confirma é a cliente), o dia e o horário, sem valor", () => {
-    expect(bookingText(a, eve)).toBe("Oi! Seu horário de Gel está agendado 💜\n📅 amanhã, dia 11/11\n🕒 14:30");
+    expect(bookingText(a, eve)).toBe("Oi! Seu horário de Gel está agendado ✅\n📅 amanhã, dia 11/11\n🕒 14:30");
     expect(bookingText(a, eve)).not.toMatch(/R\$/);
   });
   it("o valor entra só quando a dona põe {valor} no texto", () => {
@@ -31,7 +31,7 @@ describe("mensagem ao agendar", () => {
   it("texto padrão já traz o endereço e o mapa quando o estúdio tem endereço", () => {
     const address = "Rua A, 430 - Centro, São José dos Campos - SP, 12245-000";
     expect(bookingText(a, eve, { address })).toBe(
-      `Oi! Seu horário de Gel está agendado 💜\n📅 amanhã, dia 11/11\n🕒 14:30\n📍 ${address}\n🗺️ https://www.google.com/maps/search/?api=1&query=${encodeURIComponent(address)}`,
+      `Oi! Seu horário de Gel está agendado ✅\n📅 amanhã, dia 11/11\n🕒 14:30\n📍 ${address}\n🗺️ https://www.google.com/maps/search/?api=1&query=${encodeURIComponent(address)}`,
     );
   });
   it("sem endereço cadastrado, a linha do {endereco}/{mapa} some inteira", () => {
@@ -57,7 +57,7 @@ describe("mensagem ao agendar", () => {
   });
   it("com sinal pendente, o texto padrão diz Reservei e não diz agendado nem confirmado", () => {
     const t = bookingText({ ...a, deposit: { cents: 3000, pixKey: "x" } }, eve);
-    expect(t.startsWith("Oi! Reservei seu horário de Gel 💜")).toBe(true);
+    expect(t.startsWith("Oi! Reservei seu horário de Gel ✅")).toBe(true);
     expect(t).not.toMatch(/agendado|confirmado|Te espero/);
     expect(t).toMatch(/Pode me mandar o comprovante por aqui/);
   });
@@ -83,7 +83,7 @@ describe("sinal nos avisos e sinal recebido", () => {
   it("sinal recebido confirma com o valor e o horário", async () => {
     const { depositReceivedText } = await import("@/features/reminders/text");
     expect(depositReceivedText({ ...a, startsAt: start, receivedCents: 3000 }, eve)).toMatch(
-      /^Recebi seu sinal de R\$\s30,00 💜\nSeu horário de Gel amanhã às 14:30 está confirmado\.$/,
+      /^Recebi seu sinal de R\$\s30,00 ✅\nSeu horário de Gel amanhã às 14:30 está confirmado\.$/,
     );
   });
 });

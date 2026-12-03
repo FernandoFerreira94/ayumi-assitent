@@ -12,11 +12,11 @@ async function prepara(page: Page) {
   await expect(page.getByText("Serviço criado")).toBeVisible();
 
   await page.goto("/clientes");
-  await page.getByRole("button", { name: "Nova cliente" }).click();
+  await page.getByRole("button", { name: "Novo cliente" }).click();
   await page.getByLabel("Nome").fill("Ana Lima");
   await page.getByLabel("WhatsApp").fill("11987650000");
   await page.getByRole("button", { name: "Salvar" }).click();
-  await expect(page.getByText("Cliente cadastrada")).toBeVisible();
+  await expect(page.getByText("Cliente cadastrado")).toBeVisible();
 }
 
 test("fora do expediente não bloqueia: a folha só avisa e o agendamento sai", async ({ page }) => {

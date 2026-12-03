@@ -8,7 +8,7 @@ import { Icon } from "@/components/ui/Icon";
 const TOPICS = [
   {
     title: "Ativa ou desativada",
-    text: "Cada mensagem tem o próprio liga/desliga. Desativada, a cliente não recebe aquela mensagem; o texto fica guardado para quando você ligar de novo.",
+    text: "Cada mensagem tem o próprio liga/desliga. Desativada, o cliente não recebe aquela mensagem; o texto fica guardado para quando você ligar de novo.",
   },
   {
     title: "Agendamento",
@@ -16,7 +16,7 @@ const TOPICS = [
   },
   {
     title: "1º e 2º aviso",
-    text: "Um texto só para todas as clientes. O fim é do app: quem ainda não confirmou recebe “Pode me confirmar?” e as opções 1 Confirmado, 2 Reagendar e 3 Cancelar; quem já confirmou recebe só o seu texto. Com os dois avisos desligados, ela recebe só a mensagem do agendamento.",
+    text: "Um texto só para todos os clientes. O fim é do app: quem ainda não confirmou recebe “Pode me confirmar?” e as opções 1 Confirmado, 2 Reagendar e 3 Cancelar; quem já confirmou recebe só o seu texto. Com os dois avisos desligados, ele recebe só a mensagem do agendamento.",
   },
   {
     title: "Remarcação",
@@ -24,11 +24,11 @@ const TOPICS = [
   },
   {
     title: "Cancelamento",
-    text: "Sai quando você cancela com “Avisar a cliente” ligado, depois do Desfazer. Se o que ela pagou virar crédito, uma linha avisa o valor.",
+    text: "Sai quando você cancela com “Avisar o cliente” ligado, depois do Desfazer. Se o que ele pagou virar crédito, uma linha avisa o valor.",
   },
   {
-    title: "Respostas da cliente",
-    text: "Quando ela responde 1, 2 ou 3 ao aviso, recebe a resposta da aba correspondente. Conversa solta nunca recebe resposta automática.",
+    title: "Respostas do cliente",
+    text: "Quando ele responde 1, 2 ou 3 ao aviso, recebe a resposta da aba correspondente. Conversa solta nunca recebe resposta automática.",
   },
   {
     title: "Sempre enviadas",
@@ -36,7 +36,7 @@ const TOPICS = [
   },
   {
     title: "Leitura das respostas",
-    text: "A IA lê o que a cliente responde ao aviso, entende se ela confirmou, quer cancelar ou remarcar, e avisa você. Cancelar, remarcar e qualquer dúvida ficam com você, e a cliente recebe um aviso de que você continua a conversa.",
+    text: "A IA lê o que o cliente responde ao aviso, entende se ele confirmou, quer cancelar ou remarcar, e avisa você. Cancelar, remarcar e qualquer dúvida ficam com você, e o cliente recebe um aviso de que você continua a conversa.",
   },
 ] as const;
 

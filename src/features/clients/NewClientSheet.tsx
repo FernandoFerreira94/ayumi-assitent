@@ -14,12 +14,12 @@ import { InstagramField, PhoneField } from "./ContactFields";
 const input = "min-h-13 w-full rounded-2xl border px-4 text-base font-semibold";
 
 /**
- * "Nova cliente" numa folha; `label` troca o texto do botão (ex.: "Cadastrar cliente" no estado vazio de Planos).
+ * "Novo cliente" numa folha; `label` troca o texto do botão (ex.: "Cadastrar cliente" no estado vazio de Planos).
  * Dentro de outra folha (ex.: o agendar) vem controlada de fora: `open`/`onOpenChange`, `nested`, sem botão
  * (`trigger={false}`), e `onCreated` recebe o id da cliente recém-cadastrada.
  */
 export function NewClientSheet({
-  label = "Nova cliente",
+  label = "Novo cliente",
   open: controlledOpen,
   onOpenChange,
   nested = false,
@@ -63,7 +63,7 @@ export function NewClientSheet({
   const [state, action] = useActionState(async (prev: ActionResult<{ id: string }> | null, fd: FormData) => {
     const res = await createClient(prev, fd);
     if (res.ok) {
-      notify.success("Cliente cadastrada");
+      notify.success("Cliente cadastrado");
       setOpen(false);
       setName("");
       setPhone("");
@@ -106,7 +106,7 @@ export function NewClientSheet({
           )}
         >
           <SidePanelClose />
-          <Drawer.Title className="pb-1 text-xl font-bold">Nova cliente</Drawer.Title>
+          <Drawer.Title className="pb-1 text-xl font-bold">Novo cliente</Drawer.Title>
           <Drawer.Description className="pb-4 text-sm font-semibold text-muted">
             Só o nome é obrigatório. Sem WhatsApp, ela não recebe lembretes.
           </Drawer.Description>

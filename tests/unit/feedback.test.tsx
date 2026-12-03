@@ -23,12 +23,12 @@ describe("EmptyState", () => {
   it("mostra título, descrição e ação", () => {
     render(
       <EmptyState
-        title="Nenhuma cliente ainda"
+        title="Nenhum cliente ainda"
         description="Cadastre a primeira."
         action={<button>Cadastrar</button>}
       />,
     );
-    expect(screen.getByRole("heading", { name: "Nenhuma cliente ainda" })).toBeInTheDocument();
+    expect(screen.getByRole("heading", { name: "Nenhum cliente ainda" })).toBeInTheDocument();
     expect(screen.getByRole("button", { name: "Cadastrar" })).toBeInTheDocument();
   });
 });

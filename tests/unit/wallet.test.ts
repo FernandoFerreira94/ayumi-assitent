@@ -267,9 +267,9 @@ describe("pacotes", () => {
     expect(promoStatus({ startsOn: null, endsOn: null, maxClients: null }, "2030-01-01", 999)).toBe("running");
     const fmt = (d: string) => d.slice(8, 10) + "/" + d.slice(5, 7);
     expect(promoLine(t, 12, fmt)).toBe("De 01/12 a 31/12 · 12 de 30 clientes");
-    expect(promoLine(t, null, fmt)).toBe("De 01/12 a 31/12 · para as 30 primeiras clientes");
+    expect(promoLine(t, null, fmt)).toBe("De 01/12 a 31/12 · para os 30 primeiros clientes");
     expect(promoLine({ startsOn: null, endsOn: null, maxClients: 30 }, null, fmt)).toBe(
-      "Para as 30 primeiras clientes",
+      "Para os 30 primeiros clientes",
     );
     expect(promoLine({ startsOn: null, endsOn: null, maxClients: null }, 0, fmt)).toBe("");
   });

@@ -10,7 +10,7 @@ export function AiRepliesForm() {
       <TileTitle as="h2" icon="sparkles" tint="pink">
         Leitura das respostas
       </TileTitle>
-      <p className="text-sm font-semibold text-muted">A IA lê a resposta da cliente ao aviso e avisa você.</p>
+      <p className="text-sm font-semibold text-muted">A IA lê a resposta do cliente ao aviso e avisa você.</p>
     </div>
   );
 }
