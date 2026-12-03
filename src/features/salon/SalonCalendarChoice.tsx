@@ -7,7 +7,7 @@ import { saveFeatures } from "./actions";
 import { SALON_CALENDAR_NOTE } from "./FeaturesPanel";
 
 const OPTIONS = [
-  { all: true, title: "Todo o estabelecimento", sub: "Atendimentos de todas, com o nome de quem atende" },
+  { all: true, title: "Todo o estabelecimento", sub: "Atendimentos de todos, com o nome de quem atende" },
   { all: false, title: "Só os meus", sub: "Só os atendimentos que você faz" },
 ] as const;
 
@@ -30,7 +30,7 @@ export function SalonCalendarChoice({ all: initial }: { all: boolean }) {
       return notify.error(res.code);
     }
     notify.success(
-      next ? "Seu calendário recebe os atendimentos de todas" : "Seu calendário recebe só os seus atendimentos",
+      next ? "Seu calendário recebe os atendimentos de todos" : "Seu calendário recebe só os seus atendimentos",
     );
   }
 
@@ -76,7 +76,7 @@ export function SalonCalendarChoice({ all: initial }: { all: boolean }) {
         <p className="text-sm font-semibold text-muted">No Google da Bia: Mariana – Gel</p>
       </div>
       <p className="text-sm font-semibold text-muted">
-        Cada profissional conecta o próprio Google ou iPhone e recebe só os dela. O link do iPhone do responsável segue a mesma
+        Cada profissional conecta o próprio Google ou iPhone e recebe só os próprios. O link do iPhone do responsável segue a mesma
         escolha.
       </p>
     </section>

@@ -12,7 +12,7 @@ test("dona adiciona profissional, gera o convite e desativa", async ({ page }) =
   const sheet = page.getByRole("dialog");
   await sheet.getByRole("textbox", { name: "Nome" }).fill("Bia Souza");
   await sheet.getByRole("button", { name: "Adicionar", exact: true }).click();
-  await expect(page.getByText("Profissional adicionada")).toBeVisible();
+  await expect(page.getByText("Profissional adicionado")).toBeVisible();
 
   const row = page.getByRole("button", { name: /Bia Souza/ });
   await expect(row).toContainText(/sem acesso ao app/i);
@@ -22,7 +22,7 @@ test("dona adiciona profissional, gera o convite e desativa", async ({ page }) =
   await expect(sheet.getByRole("link", { name: "Mandar pelo WhatsApp" })).toBeVisible();
 
   await sheet.getByRole("button", { name: "Desativar profissional" }).click();
-  await expect(page.getByText("Bia Souza desativada")).toBeVisible();
+  await expect(page.getByText("Profissional desativado: Bia Souza")).toBeVisible();
 });
 
 test("convite que não existe mostra o erro sem vazar nada", async ({ browser }) => {
@@ -43,7 +43,7 @@ test("dona convida, a profissional entra e vê só a própria agenda", async ({ 
   const sheet = page.getByRole("dialog");
   await sheet.getByRole("textbox", { name: "Nome" }).fill(nome);
   await sheet.getByRole("button", { name: "Adicionar", exact: true }).click();
-  await expect(page.getByText("Profissional adicionada")).toBeVisible();
+  await expect(page.getByText("Profissional adicionado")).toBeVisible();
   await page.getByRole("button", { name: new RegExp(nome) }).click();
   await sheet.getByRole("button", { name: "Convidar para o app" }).click();
   const link = (await sheet.getByText(/\/convite\//).textContent()) ?? "";
@@ -103,7 +103,7 @@ test("dona convida, a profissional entra e vê só a própria agenda", async ({ 
   await pro.goto("/agenda");
   await expect(pro.getByText("Cliente da Bia").first()).toBeVisible();
   await expect(pro.getByText("Cliente da Dona")).toHaveCount(0);
-  await expect(pro.getByRole("button", { name: "Todas" })).toHaveCount(0);
+  await expect(pro.getByRole("button", { name: "Todos" })).toHaveCount(0);
   await pro.goto("/financeiro");
   await expect(pro).not.toHaveURL(/\/financeiro/);
 
@@ -178,7 +178,7 @@ async function salaoComBia(page: import("@playwright/test").Page, sql: Sql, hora
   const sheet = page.getByRole("dialog");
   await sheet.getByRole("textbox", { name: "Nome" }).fill(nome);
   await sheet.getByRole("button", { name: "Adicionar", exact: true }).click();
-  await expect(page.getByText("Profissional adicionada")).toBeVisible();
+  await expect(page.getByText("Profissional adicionado")).toBeVisible();
   const { tid, id: bia } = await profissionalDoSalao(page, sql, nome);
   const [{ id: dona }] = await sql`select default_professional_id(${tid}) as id`;
   const [{ id: svc }] =
@@ -249,7 +249,7 @@ test("dona convida uma gerente: ela vê a agenda de todas, sem Financeiro e sem 
   // Na Equipe, a gerente vê nomes e selos, sem vínculo nem valores
   await ger.goto("/ajustes/equipe");
   await expect(ger.getByText(/Luana/).first()).toBeVisible();
-  await expect(ger.getByText(/Parceira|Funcionária|R\$/)).toHaveCount(0);
+  await expect(ger.getByText(/Parceria|CLT|R\$/)).toHaveCount(0);
   await ctx.close();
 });
 
@@ -294,13 +294,13 @@ test("dona liga a comissão, define a Bia como parceira com 30% e vê Este mês"
   await page.goto("/ajustes/equipe");
   await page.getByRole("button", { name: new RegExp(nome) }).click();
   const sheet = page.getByRole("dialog");
-  await sheet.getByRole("radio", { name: /Parceira/ }).check();
+  await sheet.getByRole("radio", { name: /Parceria/ }).check();
   await sheet.getByLabel("Parte do estabelecimento").fill("30");
   await expect(sheet.getByText("fica com 70% do valor recebido de cada atendimento.")).toBeVisible();
   await expect(sheet.getByRole("note")).toContainText("recalcula o mês inteiro");
   await sheet.getByRole("button", { name: "Salvar" }).click();
   await expect(page.getByText("Vínculo salvo")).toBeVisible();
-  await expect(page.getByRole("button", { name: new RegExp(nome) })).toContainText("Parceira · estabelecimento 30%");
+  await expect(page.getByRole("button", { name: new RegExp(nome) })).toContainText("Parceria · estabelecimento 30%");
 
   const [p] = await sql`select bond, salon_pct, terms_saved_at from professionals where id = ${bia}`;
   await sql.end();
@@ -309,6 +309,6 @@ test("dona liga a comissão, define a Bia como parceira com 30% e vê Este mês"
 
   await page.getByRole("button", { name: new RegExp(nome) }).click();
   const mes = sheet.getByRole("region", { name: /Este mês/ });
-  await expect(mes).toContainText(/A pagar à Bia/);
+  await expect(mes).toContainText(/A pagar a Bia/);
   await expect(mes).toContainText("Parte do estabelecimento (30%)");
 });

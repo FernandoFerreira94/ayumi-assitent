@@ -49,7 +49,7 @@ export function EntrySalon({
   const [phone, setPhone] = useState(initial.businessPhone);
   const [picked, setPicked] = useState<Set<Segment>>(new Set(initial.segments));
   const [field, setField] = useState<string | null>(null);
-  // "Você trabalha sozinha ou com equipe?": opcional; sem resposta, nada muda
+  // "Você trabalha só ou com equipe?": opcional; sem resposta, nada muda
   const [team, setTeam] = useState<"solo" | "team" | null>(null);
   const [busy, setBusy] = useState(false);
   const nameRef = useRef<HTMLInputElement>(null);
@@ -230,7 +230,7 @@ function TeamQuestion({ value, onChange }: { value: "solo" | "team" | null; onCh
   );
   return (
     <div role="radiogroup" aria-labelledby="entry-team-label" className="grid gap-1.5 text-sm font-bold">
-      <span id="entry-team-label">Você trabalha sozinha ou com equipe?</span>
+      <span id="entry-team-label">Você trabalha só ou com equipe?</span>
       <div className="flex gap-2">
         {opt("solo", "Sozinha")}
         {opt("team", "Com equipe")}

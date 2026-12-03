@@ -126,16 +126,16 @@ export const brlShort = (cents: number) =>
 
 /** O vínculo em uma linha, para a lista da equipe ("Parceira · salão 30%"). */
 export function bondLine(t: Terms): string {
-  if (t.bond === "partner") return `Parceira · estabelecimento ${pctText(t.salonPct ?? 0)}%`;
+  if (t.bond === "partner") return `Parceria · estabelecimento ${pctText(t.salonPct ?? 0)}%`;
   if (t.bond === "rent")
     return t.rentCents && t.rentPeriod ? `Aluguel · ${brlShort(t.rentCents)}/${PERIOD[t.rentPeriod].short}` : "Aluguel";
-  return t.commissionPct ? `Funcionária · ${pctText(t.commissionPct)}%` : "Funcionária";
+  return t.commissionPct ? `CLT · ${pctText(t.commissionPct)}%` : "CLT";
 }
 
 const BONDS_UI: { bond: Bond; title: string; sub: string }[] = [
-  { bond: "employee", title: "Funcionária", sub: "Salário fixo + comissão opcional" },
-  { bond: "partner", title: "Parceira", sub: "Salão-Parceiro: o estabelecimento fica com uma parte de cada serviço" },
-  { bond: "rent", title: "Aluguel de espaço", sub: "Valor fixo; os serviços são dela" },
+  { bond: "employee", title: "Vínculo CLT", sub: "Salário fixo + comissão opcional" },
+  { bond: "partner", title: "Parceria", sub: "Salão-Parceiro: o estabelecimento fica com uma parte de cada serviço" },
+  { bond: "rent", title: "Aluguel de espaço", sub: "Valor fixo; os serviços ficam com quem atende" },
 ];
 
 type TermsDraft = {
@@ -385,14 +385,14 @@ export function ProfessionalSheet({
               checked={role === "professional"}
               onChange={() => setRole("professional")}
               title="Profissional"
-              sub="Só a agenda dela"
+              sub="Só a própria agenda"
             />
             <Radio
               name={`papel-${pro.id}`}
               checked={role === "admin"}
               onChange={() => setRole("admin")}
               title="Gerente"
-              sub="Agenda de todas"
+              sub="Agenda de todos"
             />
           </div>
         </section>
@@ -427,15 +427,15 @@ export function ProfessionalSheet({
                 name={`conta-${pro.id}`}
                 checked
                 title="Conta do estabelecimento"
-                sub="Você repassa a parte dela"
+                sub={`Você repassa a parte de ${first}`}
                 onChange={() => {}}
               />
               <Radio
                 name={`conta-${pro.id}`}
                 checked={false}
                 disabled
-                title={`Conta da ${first}`}
-                sub="Precisa do Mercado Pago dela (em breve)"
+                title={`Conta de ${first}`}
+                sub={`Precisa do Mercado Pago de ${first} (em breve)`}
               />
             </div>
           </section>
@@ -585,7 +585,7 @@ function BondFields({
           </label>
         </div>
         {err("rentCents")}
-        <p className="text-sm font-semibold text-muted">Por dia ou semana: conta só os dias em que ela atendeu.</p>
+        <p className="text-sm font-semibold text-muted">Por dia ou semana: conta só os dias com atendimento.</p>
       </div>
     );
   return (
@@ -648,7 +648,7 @@ function MonthCard({
       ) : (
         <div className="glass grid gap-1 rounded-2xl p-4">
           <p className="text-sm font-semibold text-muted">
-            {month.direction === "pay_professional" ? `A pagar à ${name}` : `A receber da ${name}`}
+            {month.direction === "pay_professional" ? `A pagar a ${name}` : `A receber de ${name}`}
           </p>
           <p
             className={`text-3xl font-bold tabular-nums ${
@@ -687,7 +687,7 @@ function AccessSection({ pro, onDone, onChanged }: { pro: TeamMember; onDone: ()
       <section className="grid gap-2" aria-label="Acesso ao app">
         <p className="font-bold">Acesso ao app</p>
         <p className="text-sm font-semibold text-muted">
-          Ela entra com o Google e vê só a própria agenda. Sem acesso, a agenda dela fica com você.
+          Entra com o Google e vê só a própria agenda. Sem acesso, essa agenda fica com você.
         </p>
         {pro.invitedUntil ? (
           <p className="text-sm font-semibold text-muted">
@@ -734,7 +734,7 @@ function ActiveSection({ pro, others, onDone }: { pro: TeamMember; others: TeamM
       if (res.code === "HAS_FUTURE_APPOINTMENTS") return setNeedsPlan(true);
       return notify.error(res.code);
     }
-    notify.success(`${pro.name} desativada`, "O histórico dela continua na agenda");
+    notify.success(`Profissional desativado: ${pro.name}`, "O histórico continua na agenda");
     onDone();
   }
 
@@ -743,7 +743,7 @@ function ActiveSection({ pro, others, onDone }: { pro: TeamMember; others: TeamM
     const res = await reactivateProfessional(pro.id);
     setBusy(false);
     if (!res.ok) return notify.error(res.code);
-    notify.success(`${pro.name} reativada`);
+    notify.success(`Profissional reativado: ${pro.name}`);
     onDone();
   }
 
@@ -847,7 +847,7 @@ export function InvitePanel({
   return (
     <div className="grid gap-2">
       <p className="break-all rounded-2xl bg-soft px-4 py-3 text-sm font-semibold">{link.url}</p>
-      <p className="text-xs font-semibold text-muted">Vale 7 dias e só funciona uma vez. Mande só para ela.</p>
+      <p className="text-xs font-semibold text-muted">Vale 7 dias e só funciona uma vez. Mande só para a pessoa convidada.</p>
       <a href={link.whatsappUrl} target="_blank" rel="noopener noreferrer" className={primary}>
         Mandar pelo WhatsApp
       </a>

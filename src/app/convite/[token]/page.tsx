@@ -65,7 +65,7 @@ export default async function ConvitePage({ params }: { params: Promise<{ token:
       ) : (
         <>
           <div className="grid gap-1 text-center">
-            <p className="text-2xl font-bold">Você foi convidada!</p>
+            <p className="text-2xl font-bold">Você recebeu um convite!</p>
             <p className="text-base font-semibold text-muted">
               Entre na agenda do {invite!.salon} {who}. Depois de entrar, você confirma o convite.
             </p>
