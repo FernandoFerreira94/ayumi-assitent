@@ -71,19 +71,26 @@ export function shareOf(t: Terms, receivedCents: number): { professionalCents: n
   return { professionalCents, salonCents: receivedCents - professionalCents };
 }
 
-/** Semana ISO (ano-semana) de uma data YYYY-MM-DD. */
-function isoWeek(date: string): string {
+/** Quinta-feira (YYYY-MM-DD) da semana ISO de uma data: ela decide o ano e o mês da semana. */
+export function isoThursday(date: string): string {
   const d = new Date(`${date}T12:00:00Z`);
   const day = (d.getUTCDay() + 6) % 7; // segunda = 0
-  d.setUTCDate(d.getUTCDate() - day + 3); // quinta da mesma semana decide o ano
-  const year = d.getUTCFullYear();
-  const week = 1 + Math.floor((d.getTime() - Date.UTC(year, 0, 1)) / 86_400_000 / 7);
-  return `${year}-${week}`;
+  d.setUTCDate(d.getUTCDate() - day + 3);
+  return d.toISOString().slice(0, 10);
 }
 
-/** Aluguel do período: valor x dias, semanas ISO ou meses em que ela trabalhou (datas YYYY-MM-DD). */
-export function rentDue(t: Terms, workedDays: string[]): number {
+/**
+ * Aluguel do período: valor x dias, semanas ISO ou meses em que ela trabalhou (datas YYYY-MM-DD).
+ * `period` = [início, fim) em datas do salão: dia e mês contam só os dias dentro dele; a semana conta só se a
+ * quinta dela cai no período (cada semana é de um mês só, nunca cobrada em dois). Para a semana, `workedDays` deve
+ * trazer também os dias da semana que ficam fora do período (ver `commissionsInRange`).
+ */
+export function rentDue(t: Terms, workedDays: string[], period?: [string, string]): number {
   if (t.bond !== "rent" || !t.rentCents || !t.rentPeriod) return 0;
-  const key = t.rentPeriod === "day" ? (d: string) => d : t.rentPeriod === "week" ? isoWeek : (d: string) => d.slice(0, 7);
-  return t.rentCents * new Set(workedDays.map(key)).size;
+  const inside = (d: string) => !period || (d >= period[0] && d < period[1]);
+  const keys =
+    t.rentPeriod === "week"
+      ? workedDays.map(isoThursday).filter(inside)
+      : workedDays.filter(inside).map((d) => (t.rentPeriod === "day" ? d : d.slice(0, 7)));
+  return t.rentCents * new Set(keys).size;
 }

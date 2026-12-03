@@ -1,6 +1,7 @@
 import { sql } from "drizzle-orm";
 import type { Tx } from "@/db/client";
 import { paidCentsOf } from "@/features/wallet/core";
+import { todayStr } from "@/lib/dates";
 import { rentDue, shareOf, type Bond, type Terms } from "./terms";
 
 export type CommissionRow = {
@@ -50,6 +51,7 @@ export async function commissionsInRange(
   [from, to]: [Date, Date],
   professionalId?: string,
 ): Promise<CommissionRow[]> {
+  const period: [string, string] = [todayStr(from), todayStr(to)];
   const rows = (await tx.execute(sql`
     select p.id, p.display_name as name, p.bond, p.commission_pct, p.salon_pct, p.salary_cents, p.rent_cents,
       p.rent_period, p.payout_to,
@@ -57,8 +59,11 @@ export async function commissionsInRange(
       coalesce(sum(case when a.status = 'done' then ${paidCentsOf(sql`a.id`)}
         else coalesce((select sum(l.amount_cents) from client_ledger l
                        where l.appointment_id = a.id and l.kind = 'retained'), 0) end), 0)::int as received,
-      coalesce(array_agg(distinct to_char(a.starts_at at time zone 'America/Sao_Paulo', 'YYYY-MM-DD'))
-        filter (where a.id is not null), '{}') as days
+      -- dias trabalhados com uma semana de folga em cada ponta: a semana do aluguel é do mês da quinta dela
+      coalesce((select array_agg(distinct to_char(x.starts_at at time zone 'America/Sao_Paulo', 'YYYY-MM-DD'))
+        from appointments x where x.professional_id = p.id and x.status in ('done', 'no_show')
+          and x.starts_at >= ${from.toISOString()}::timestamptz - interval '7 days'
+          and x.starts_at < ${to.toISOString()}::timestamptz + interval '7 days'), '{}') as days
     from professionals p
     left join appointments a on a.professional_id = p.id
       and a.status in ('done', 'no_show')
@@ -79,7 +84,7 @@ export async function commissionsInRange(
       payoutTo: r.payout_to,
     };
     const share = shareOf(terms, r.received);
-    const rentCents = rentDue(terms, r.days);
+    const rentCents = rentDue(terms, r.days, period);
     // Dinheiro no salão: deve a parte dela, menos o aluguel. Na conta dela: ela deve a parte do salão e o aluguel.
     const balanceCents =
       terms.payoutTo === "salon" ? share.professionalCents - rentCents : -(share.salonCents + rentCents);

@@ -56,6 +56,18 @@ describe("aluguel devido (rentDue)", () => {
     // 31/12/2026 (qui) e 01/01/2027 (sex) são da mesma semana ISO
     expect(rentDue(rent(20000, "week"), ["2026-12-31", "2027-01-01"])).toBe(20000);
   });
+  it("semana que cruza o mês: conta só no mês da quinta (ISO), nunca nos dois", () => {
+    // seg 30/11 e qua 02/12: a quinta é 03/12, a semana é de dezembro
+    const days = ["2026-11-30", "2026-12-02"];
+    expect(rentDue(rent(20000, "week"), days, ["2026-11-01", "2026-12-01"])).toBe(0);
+    expect(rentDue(rent(20000, "week"), days, ["2026-12-01", "2027-01-01"])).toBe(20000);
+    // seg 26/10 a dom 01/11: a quinta é 29/10, a semana é de outubro mesmo com trabalho só no dia 01/11
+    expect(rentDue(rent(20000, "week"), ["2026-11-01"], ["2026-11-01", "2026-12-01"])).toBe(0);
+  });
+  it("com o período, dia e mês só contam os dias dentro dele", () => {
+    expect(rentDue(rent(5000, "day"), ["2026-11-30", "2026-12-02"], ["2026-12-01", "2027-01-01"])).toBe(5000);
+    expect(rentDue(rent(80000, "month"), ["2026-11-30", "2026-12-02"], ["2026-12-01", "2027-01-01"])).toBe(80000);
+  });
   it("por mês: valor x meses com trabalho", () => {
     expect(rentDue(rent(80000, "month"), ["2026-11-02", "2026-11-28"])).toBe(80000);
   });

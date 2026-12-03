@@ -104,6 +104,22 @@ d("comissão do período (Postgres real)", () => {
     expect(c).toMatchObject({ receivedCents: 0, rentCents: 5000, balanceCents: -5000, direction: "receive_from_professional" });
   });
 
+  it("aluguel por semana: a semana que cruza o mês é cobrada uma vez só (no mês da quinta)", async () => {
+    const [{ id: dani }] = await admin`insert into professionals (tenant_id, display_name, position, bond, rent_cents, rent_period)
+      values (${T},'Dani',3,'rent',20000,'week') returning id`;
+    // seg 30/11 e qua 02/12: mesma semana ISO, quinta 03/12
+    await ledger(await appt(dani, "2026-11-30T10:00:00-03:00", "done", 5000), "payment", 5000);
+    await ledger(await appt(dani, "2026-12-02T10:00:00-03:00", "done", 5000), "payment", 5000);
+    const DEZ: [Date, Date] = [new Date("2026-12-01T00:00:00-03:00"), new Date("2027-01-01T00:00:00-03:00")];
+    const nov = (await db.withTenant(T, (tx) => commission.commissionsInRange(tx, NOV, dani)))[0]!;
+    const dez = (await db.withTenant(T, (tx) => commission.commissionsInRange(tx, DEZ, dani)))[0]!;
+    expect(nov.rentCents + dez.rentCents).toBe(20000);
+    expect(dez.rentCents).toBe(20000);
+    await admin`delete from client_ledger where appointment_id in (select id from appointments where professional_id = ${dani})`;
+    await admin`delete from appointments where professional_id = ${dani}`;
+    await admin`delete from professionals where id = ${dani}`;
+  });
+
   it("com professionalId, só ela", async () => {
     const only = await db.withTenant(T, (tx) => commission.commissionsInRange(tx, NOV, bia));
     expect(only.map((r) => r.professionalId)).toEqual([bia]);
