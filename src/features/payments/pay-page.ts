@@ -1,5 +1,5 @@
 import "server-only";
-import { eq } from "drizzle-orm";
+import { and, eq } from "drizzle-orm";
 import { getDb, withTenant } from "@/db/client";
 import { appointments, clients, paymentAccounts, paymentsOnline, services, tenants } from "@/db/schema";
 import { serviceLabel } from "@/features/appointments/core";
@@ -11,9 +11,9 @@ import { inviteUrl } from "@/features/calendar-feed/invite-token";
 import { mapLinkUrl } from "@/features/salon/map-link";
 import { rejectReason, type RejectReason } from "./reject-reason";
 import { activeAccount } from "./accounts";
-import { applyProviderPayment, hashLinkToken, payCharge } from "./charges";
+import { applyProviderPayment, hashLinkToken, payCharge, type Applied } from "./charges";
 import type { PaymentGateway } from "./gateway";
-import { sendDepositNoticesNow } from "./notify";
+import { notifyOwnerOutcome, sendDepositNoticesNow } from "./notify";
 
 const TOKEN = /^[A-Za-z0-9_-]{20,64}$/;
 const LIVE = new Set(["pending_confirmation", "confirmed", "reschedule_requested"]);
@@ -217,6 +217,7 @@ export async function payByLink(
   const tenantId = await tenantOf(linkToken);
   if (!tenantId) return { ok: false, code: "NOT_FOUND" };
   let confirmed = false;
+  let other: { applied: Applied; chargeId: string; amountCents: number } | null = null;
   const res = await withTenant(tenantId, async (tx): Promise<PayResult> => {
     const [c] = await tx
       .select({
@@ -254,6 +255,8 @@ export async function payByLink(
     );
     if (!r.ok) return { ok: false, code: r.code === "CARD_OFF" ? "CARD_OFF" : "CLOSED" };
     confirmed = r.applied === "confirmed";
+    if (r.applied !== "confirmed" && r.applied !== "pending")
+      other = { applied: r.applied, chargeId: c.id, amountCents: r.payment.amountCents };
     if (req.method === "cartao")
       return r.payment.status === "approved"
         ? {
@@ -272,6 +275,7 @@ export async function payByLink(
   });
   // Cartão aprovado na hora: recibo no WhatsApp já, depois do commit
   if (confirmed) await sendDepositNoticesNow(tenantId, now);
+  else if (other) await notifyOwnerOutcome(tenantId, other, now);
   return res;
 }
 
@@ -286,31 +290,62 @@ const ASK_EVERY_MS = 15_000;
  * Aplicar é idempotente, então aviso e consulta ao mesmo tempo nunca lançam duas vezes.
  */
 export async function payStatus(linkToken: string, gw?: PaymentGateway, now = new Date()): Promise<PayState | null> {
+  return (await payStatusDetail(linkToken, gw, now))?.state ?? null;
+}
+
+export type PayStatus = { state: PayState; rejected?: RejectReason };
+
+/**
+ * Igual a `payStatus`, e avisa quando o cartão que estava em análise foi recusado (a página para de esperar e
+ * mostra o motivo, em vez de ficar "em análise" para sempre).
+ */
+export async function payStatusDetail(
+  linkToken: string,
+  gw?: PaymentGateway,
+  now = new Date(),
+): Promise<PayStatus | null> {
   const v = await loadPayView(linkToken, now);
-  if (!v || v.state !== "open" || !gw) return v?.state ?? null;
+  if (!v || v.state !== "open" || !gw) return v ? { state: v.state } : null;
   const tenantId = await tenantOf(linkToken);
-  if (!tenantId) return v.state;
+  if (!tenantId) return { state: v.state };
   const hash = hashLinkToken(linkToken);
   const last = lastAsk.get(hash) ?? 0;
-  if (now.getTime() - last < ASK_EVERY_MS) return v.state;
+  if (now.getTime() - last < ASK_EVERY_MS) return { state: v.state };
   lastAsk.set(hash, now.getTime());
   if (lastAsk.size > 5_000) lastAsk.clear();
   // Falha ao perguntar (Mercado Pago fora, token a renovar): a página segue esperando; o aviso e o worker cobrem
-  const applied = await withTenant(tenantId, async (tx) => {
-    const [c] = await tx
-      .select({ mpPaymentId: paymentsOnline.mpPaymentId })
-      .from(paymentsOnline)
-      .where(eq(paymentsOnline.linkTokenHash, hash));
-    if (!c?.mpPaymentId) return null;
-    const acc = await activeAccount(tx, tenantId, gw, now);
-    if (!acc) return null;
-    const p = await gw.getPayment(acc.accessToken, c.mpPaymentId);
-    return p.status === "approved" ? applyProviderPayment(tx, p, acc, now) : null;
-  }).catch((e) => {
+  const asked = await withTenant(
+    tenantId,
+    async (
+      tx,
+    ): Promise<{ applied: Applied; chargeId: string; amountCents: number } | { rejected: RejectReason } | null> => {
+      const [c] = await tx
+        .select({ id: paymentsOnline.id, mpPaymentId: paymentsOnline.mpPaymentId })
+        .from(paymentsOnline)
+        .where(eq(paymentsOnline.linkTokenHash, hash));
+      if (!c?.mpPaymentId) return null;
+      const acc = await activeAccount(tx, tenantId, gw, now);
+      if (!acc) return null;
+      const p = await gw.getPayment(acc.accessToken, c.mpPaymentId);
+      if (p.status === "approved")
+        return { applied: await applyProviderPayment(tx, p, acc, now), chargeId: c.id, amountCents: p.amountCents };
+      if (p.method === "cartao" && (p.status === "rejected" || p.status === "cancelled")) {
+        // Cartão recusado depois da análise: a cobrança volta a aceitar outro pagamento
+        await tx
+          .update(paymentsOnline)
+          .set({ mpPaymentId: null })
+          .where(and(eq(paymentsOnline.id, c.id), eq(paymentsOnline.mpPaymentId, p.id)));
+        return { rejected: rejectReason(p.statusDetail) };
+      }
+      return null;
+    },
+  ).catch((e) => {
     console.error(JSON.stringify({ level: "warn", msg: "pay_status_ask_failed", ...errCode(e) }));
     return null;
   });
-  if (!applied) return v.state;
-  if (applied === "confirmed") await sendDepositNoticesNow(tenantId, now);
-  return (await loadPayView(linkToken, now))?.state ?? v.state;
+  if (!asked) return { state: v.state };
+  if ("rejected" in asked) return { state: v.state, rejected: asked.rejected };
+  if (asked.applied === "confirmed") await sendDepositNoticesNow(tenantId, now);
+  else await notifyOwnerOutcome(tenantId, asked, now);
+  return { state: (await loadPayView(linkToken, now))?.state ?? v.state };
 }

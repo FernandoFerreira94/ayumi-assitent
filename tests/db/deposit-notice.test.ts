@@ -86,4 +86,24 @@ d("sinal recebido no WhatsApp (Postgres real)", () => {
     expect(await status(undone)).toBe("pending_confirmation");
     expect(await status(partial)).toBe("pending_confirmation");
   });
+  it("WhatsApp desconectado: o recibo volta para a fila em vez de se perder", async () => {
+    const { withTenant, sendDueDepositNotices } = await lib();
+    const { MessagingOfflineError } = await import("@/features/messaging/port");
+    const id = await appt(70);
+    sent.length = 0;
+    await pay(id, 3000, true);
+    const down = {
+      sendText: async () => {
+        throw new MessagingOfflineError("401");
+      },
+    };
+    expect(await withTenant(T, (tx) => sendDueDepositNotices(tx, T, down, later))).toEqual({ sent: 0, failed: 1 });
+    // O sinal já confirmou o horário; o recibo fica agendado para outra tentativa
+    expect(await status(id)).toBe("confirmed");
+    const [a] = await admin`select deposit_notice_at from appointments where id = ${id}`;
+    expect(a.deposit_notice_at).not.toBeNull();
+    const back = new Date(later.getTime() + 24 * 3_600_000);
+    expect(await withTenant(T, (tx) => sendDueDepositNotices(tx, T, port, back))).toEqual({ sent: 1, failed: 0 });
+    expect(sent).toHaveLength(1);
+  });
 });

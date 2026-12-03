@@ -83,14 +83,15 @@ export async function sendDepositNotice(
       return "sent";
     } catch (e) {
       log("warn", "deposit_notice_send_failed", { appointment: appointmentId, reason: sendFailReason(e) });
-      if (e instanceof MessagingOfflineError) return "offline";
       if (e instanceof MessagingRejectedError) return "invalid_number";
+      // WhatsApp desconectado ou instável: o recibo volta para a fila (antes, desconectado perdia o recibo de vez,
+      // e com o Mercado Pago a cliente pagava sem receber nada). Para sozinho quando o horário passa.
       // Nova tentativa automática não sai de madrugada
       await tx
         .update(appointments)
         .set({ depositNoticeAt: nextSendable(new Date(now.getTime() + RETRY_MS)) })
         .where(eq(appointments.id, appointmentId));
-      return "retry";
+      return e instanceof MessagingOfflineError ? "offline" : "retry";
     }
   } catch (e) {
     log("warn", "deposit_notice_error", errCode(e));
