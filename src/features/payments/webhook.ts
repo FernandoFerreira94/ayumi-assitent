@@ -52,6 +52,8 @@ export async function handleMpWebhook(
   }
   // API de Orders: o aviso que conta é o da order. O "payment" (legado) da mesma compra só é respondido
   if (type !== "order" || !dataId) return { status: 200, result: "ignored" };
+  // O id na URL vem em minúsculas (é o que entra na assinatura); a API só acha a order com o id original do corpo
+  const orderId = body.data?.id != null ? String(body.data.id) : dataId;
 
   // Mesmo aviso reenviado (mesmo x-request-id) já tratado: só responde. Sem o cabeçalho, trata de novo: aplicar o
   // pagamento é idempotente (lançamento com chave única), então repetir nunca duplica.
@@ -66,7 +68,7 @@ export async function handleMpWebhook(
   const result = await withTenant(acc.tenantId, async (tx) => {
     const a = await activeAccount(tx, acc.tenantId, gw, now);
     if (!a) return "no_account";
-    return applyProviderPayment(tx, await gw.getPayment(a.accessToken, dataId), a, now);
+    return applyProviderPayment(tx, await gw.getPayment(a.accessToken, orderId), a, now);
   });
   if (eventId)
     await db

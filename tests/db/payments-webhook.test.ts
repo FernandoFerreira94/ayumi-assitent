@@ -29,14 +29,21 @@ d("webhook e reconciliação do Mercado Pago", () => {
   });
   const gwWith = (p: MpPayment) => ({ getPayment: vi.fn().mockResolvedValue(p) }) as unknown as PaymentGateway;
   const request = (
-    opts: { userId?: number; requestId?: string; secretUsed?: string; type?: string; action?: string } = {},
+    opts: {
+      userId?: number;
+      requestId?: string;
+      secretUsed?: string;
+      type?: string;
+      action?: string;
+      queryId?: string;
+    } = {},
   ) => {
     const ts = String(Math.floor(Date.now() / 1000));
     const rid = opts.requestId ?? `req-${Math.random()}`;
     const v1 = createHmac("sha256", opts.secretUsed ?? secret)
       .update(`id:ord9001;request-id:${rid};ts:${ts};`)
       .digest("hex");
-    return new Request("https://app.test/api/payments/mercadopago?data.id=ORD9001&type=order", {
+    return new Request(`https://app.test/api/payments/mercadopago?data.id=${opts.queryId ?? "ORD9001"}&type=order`, {
       method: "POST",
       headers: { "x-signature": `ts=${ts},v1=${v1}`, "x-request-id": rid, "content-type": "application/json" },
       body: JSON.stringify({
@@ -89,6 +96,12 @@ d("webhook e reconciliação do Mercado Pago", () => {
       result: "duplicate",
     });
     expect(await ledgerCount()).toBe(1);
+    expect((gw.getPayment as ReturnType<typeof vi.fn>).mock.calls[0]).toEqual(["TEST-token", "ORD9001"]);
+  });
+
+  it("id minúsculo na URL (como o Mercado Pago manda): busca a order pelo id original do corpo", async () => {
+    const gw = gwWith(payment());
+    await wh.handleMpWebhook(request({ queryId: "ord9001" }), gw, env);
     expect((gw.getPayment as ReturnType<typeof vi.fn>).mock.calls[0]).toEqual(["TEST-token", "ORD9001"]);
   });
 
