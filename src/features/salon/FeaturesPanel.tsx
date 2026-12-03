@@ -23,14 +23,14 @@ const TOGGLES: Toggle[] = [
   },
   {
     key: "professionalSeesAllClients",
-    title: "Profissional vê todas as clientes",
+    title: "Profissional vê todos os clientes",
     sub: "Desligado: cada uma vê só as que atendeu ou cadastrou",
-    on: "Cada profissional vê todas as clientes",
-    off: "Cada profissional vê só as clientes dela",
+    on: "Cada profissional vê todos os clientes",
+    off: "Cada profissional vê só os clientes dela",
   },
   {
     key: "ownerCalendarAll",
-    title: "Calendário do salão",
+    title: "Calendário do estabelecimento",
     sub: "Seu Google e iPhone recebem os atendimentos de todas",
     on: "Seu calendário recebe os atendimentos de todas",
     off: "Seu calendário recebe só os seus atendimentos",

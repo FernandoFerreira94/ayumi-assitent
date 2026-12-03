@@ -241,7 +241,7 @@ export async function inviteMember(
       createInvite(tx, me.tenantId, me.userId, p.data, hasLogin, now),
     );
     if (!res.ok) return res;
-    const salon = (await salonName(me.tenantId)) ?? "salão";
+    const salon = (await salonName(me.tenantId)) ?? "estabelecimento";
     const url = inviteUrl(await baseUrl(), res.data.token);
     const message = inviteMessage(url, salon, personName);
     revalidatePath("/ajustes/equipe");

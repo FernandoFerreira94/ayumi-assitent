@@ -7,7 +7,7 @@ import { saveFeatures } from "./actions";
 import { SALON_CALENDAR_NOTE } from "./FeaturesPanel";
 
 const OPTIONS = [
-  { all: true, title: "Todo o salão", sub: "Atendimentos de todas, com o nome de quem atende" },
+  { all: true, title: "Todo o estabelecimento", sub: "Atendimentos de todas, com o nome de quem atende" },
   { all: false, title: "Só os meus", sub: "Só os atendimentos que você faz" },
 ] as const;
 
@@ -37,11 +37,11 @@ export function SalonCalendarChoice({ all: initial }: { all: boolean }) {
   return (
     <section
       id="calendario-salao"
-      aria-label="Calendário do salão"
+      aria-label="Calendário do estabelecimento"
       className="glass grid scroll-mt-6 gap-3 rounded-[1.75rem] p-5"
     >
       <TileTitle as="h2" icon="users" tint="lavender">
-        Calendário do salão
+        Calendário do estabelecimento
       </TileTitle>
       <div role="radiogroup" aria-label="O que seu calendário recebe" className="grid gap-2">
         {OPTIONS.map((o) => (
@@ -76,7 +76,7 @@ export function SalonCalendarChoice({ all: initial }: { all: boolean }) {
         <p className="text-sm font-semibold text-muted">No Google da Bia: Mariana – Gel</p>
       </div>
       <p className="text-sm font-semibold text-muted">
-        Cada profissional conecta o próprio Google ou iPhone e recebe só os dela. O link do iPhone da dona segue a mesma
+        Cada profissional conecta o próprio Google ou iPhone e recebe só os dela. O link do iPhone do responsável segue a mesma
         escolha.
       </p>
     </section>

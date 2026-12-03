@@ -91,7 +91,7 @@ export function Dot({ name, color, size = "md" }: { name: string; color: string 
 }
 
 const BADGE: Record<TeamRole | "pending", { label: string; cls: string }> = {
-  owner: { label: "Dona", cls: "bg-soft text-primary-text" },
+  owner: { label: "Responsável", cls: "bg-soft text-primary-text" },
   professional: { label: "Profissional", cls: "bg-ok-bg text-ok" },
   admin: { label: "Gerente", cls: "bg-wait-bg text-wait" },
   pending: { label: "Pendente", cls: "bg-surface text-muted ring-1 ring-line" },
@@ -126,7 +126,7 @@ export const brlShort = (cents: number) =>
 
 /** O vínculo em uma linha, para a lista da equipe ("Parceira · salão 30%"). */
 export function bondLine(t: Terms): string {
-  if (t.bond === "partner") return `Parceira · salão ${pctText(t.salonPct ?? 0)}%`;
+  if (t.bond === "partner") return `Parceira · estabelecimento ${pctText(t.salonPct ?? 0)}%`;
   if (t.bond === "rent")
     return t.rentCents && t.rentPeriod ? `Aluguel · ${brlShort(t.rentCents)}/${PERIOD[t.rentPeriod].short}` : "Aluguel";
   return t.commissionPct ? `Funcionária · ${pctText(t.commissionPct)}%` : "Funcionária";
@@ -134,7 +134,7 @@ export function bondLine(t: Terms): string {
 
 const BONDS_UI: { bond: Bond; title: string; sub: string }[] = [
   { bond: "employee", title: "Funcionária", sub: "Salário fixo + comissão opcional" },
-  { bond: "partner", title: "Parceira", sub: "Salão-Parceiro: o salão fica com uma parte de cada serviço" },
+  { bond: "partner", title: "Parceira", sub: "Salão-Parceiro: o estabelecimento fica com uma parte de cada serviço" },
   { bond: "rent", title: "Aluguel de espaço", sub: "Valor fixo; os serviços são dela" },
 ];
 
@@ -171,7 +171,7 @@ const sameTerms = (a: Terms, b: Terms) => JSON.stringify(a) === JSON.stringify(b
 function termsError(t: Terms): { field: string; message: string } | null {
   const badPct = (v: number | null) => v != null && (Number.isNaN(v) || v < 0 || v > 100);
   if (t.bond === "partner" && (t.salonPct == null || badPct(t.salonPct)))
-    return { field: "salonPct", message: "Informe a parte do salão, de 0 a 100%." };
+    return { field: "salonPct", message: "Informe a parte do estabelecimento, de 0 a 100%." };
   if (t.bond === "employee" && badPct(t.commissionPct))
     return { field: "commissionPct", message: "A comissão vai de 0 a 100%." };
   if (t.bond === "rent" && !t.rentCents) return { field: "rentCents", message: "Informe o valor do aluguel." };
@@ -426,7 +426,7 @@ export function ProfessionalSheet({
               <Radio
                 name={`conta-${pro.id}`}
                 checked
-                title="Conta do salão"
+                title="Conta do estabelecimento"
                 sub="Você repassa a parte dela"
                 onChange={() => {}}
               />
@@ -555,7 +555,7 @@ function BondFields({
   if (draft.bond === "partner")
     return (
       <div className="grid gap-1.5 pl-2">
-        {pctInput("salonPct", "Parte do salão", error?.field === "salonPct")}
+        {pctInput("salonPct", "Parte do estabelecimento", error?.field === "salonPct")}
         {err("salonPct")}
         {share != null ? (
           <p className="text-sm font-semibold text-muted">
@@ -660,7 +660,7 @@ function MonthCard({
           <div className="mt-2 grid">
             <Row label="Recebido" value={formatBRL(month.receivedCents)} />
             {terms.bond === "partner" ? (
-              <Row label={`Parte do salão (${pctText(terms.salonPct ?? 0)}%)`} value={formatBRL(month.salonCents)} />
+              <Row label={`Parte do estabelecimento (${pctText(terms.salonPct ?? 0)}%)`} value={formatBRL(month.salonCents)} />
             ) : null}
             {terms.bond === "employee" && terms.commissionPct ? (
               <Row label={`Comissão (${pctText(terms.commissionPct)}%)`} value={formatBRL(month.professionalCents)} />
@@ -714,7 +714,7 @@ function AccessSection({ pro, onDone, onChanged }: { pro: TeamMember; onDone: ()
   if (!pro.access) return null;
   return (
     <p className="rounded-2xl bg-soft px-4 py-3 text-sm font-semibold">
-      {pro.access === "owner" ? "É a dona do salão e entra no app." : "Já entra no app com o próprio login."}
+      {pro.access === "owner" ? "É o responsável pelo estabelecimento e entra no app." : "Já entra no app com o próprio login."}
     </p>
   );
 }

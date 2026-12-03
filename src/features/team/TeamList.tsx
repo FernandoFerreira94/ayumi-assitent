@@ -33,7 +33,7 @@ type Sheet = { kind: "new" } | { kind: "pro"; id: string } | { kind: "admin" };
 function subtitle(t: TeamMember, viewer: "owner" | "admin"): string {
   if (!t.active) return "Desativada";
   const base =
-    t.role === "owner" ? (viewer === "owner" ? "Você · atende" : "Dona · atende") : t.terms ? bondLine(t.terms) : "atende";
+    t.role === "owner" ? (viewer === "owner" ? "Você · atende" : "Responsável · atende") : t.terms ? bondLine(t.terms) : "atende";
   if (t.access) return base;
   return t.invitedUntil ? `${base} · convite até ${day(t.invitedUntil)}` : `${base} · sem acesso ao app`;
 }
@@ -218,7 +218,7 @@ export function TeamList({
             <p className="font-bold">Gerentes</p>
             <p className="text-sm font-semibold text-muted">
               {admins === 0 ? "Nenhuma gerente ainda." : admins === 1 ? "1 gerente com acesso." : `${admins} gerentes com acesso.`}{" "}
-              A gerente vê e edita a agenda de todas, mas não mexe em plano nem exclui o salão.
+              A gerente vê e edita a agenda de todas, mas não mexe em plano nem exclui o estabelecimento.
             </p>
             {adminInvites.map((i) => (
               <div key={i.id} className="flex items-center justify-between gap-2 text-sm font-semibold">
@@ -266,7 +266,7 @@ export function TeamList({
                 {sheet?.kind === "new" ? "Nova profissional" : "Convidar gerente"}
               </Drawer.Title>
             )}
-            <Drawer.Description className="sr-only">Equipe do salão</Drawer.Description>
+            <Drawer.Description className="sr-only">Equipe do estabelecimento</Drawer.Description>
             {sheet?.kind === "new" ? <NewForm key={key} onDone={done} /> : null}
             {sheet?.kind === "admin" ? <InvitePanel key={key} target={{ role: "admin" }} onChanged={() => router.refresh()} /> : null}
             {sheet?.kind === "pro" && current ? (

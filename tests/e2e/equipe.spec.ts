@@ -264,14 +264,14 @@ test("profissional vê só as clientes dela; com o recurso ligado, vê todas", a
   await expect(pro.getByText("Cliente da Bia").first()).toBeVisible();
   await expect(pro.getByText("Cliente da Dona")).toHaveCount(0);
 
-  // Dona liga "Profissional vê todas as clientes" em Ajustes > Recursos
+  // Dona liga "Profissional vê todos os clientes" em Ajustes > Recursos
   await page.goto("/ajustes");
-  await page.getByRole("link", { name: /Recursos do salão/ }).click();
+  await page.getByRole("link", { name: /Recursos do estabelecimento/ }).click();
   await expect(page.getByText("Seu plano")).toBeVisible();
-  const todas = page.getByRole("switch", { name: "Profissional vê todas as clientes" });
+  const todas = page.getByRole("switch", { name: "Profissional vê todos os clientes" });
   await expect(todas).toHaveAttribute("aria-checked", "false");
   await todas.click();
-  await expect(page.getByText("Cada profissional vê todas as clientes")).toBeVisible();
+  await expect(page.getByText("Cada profissional vê todos os clientes")).toBeVisible();
 
   await pro.goto("/clientes");
   await expect(pro.getByText("Cliente da Dona").first()).toBeVisible();
@@ -295,12 +295,12 @@ test("dona liga a comissão, define a Bia como parceira com 30% e vê Este mês"
   await page.getByRole("button", { name: new RegExp(nome) }).click();
   const sheet = page.getByRole("dialog");
   await sheet.getByRole("radio", { name: /Parceira/ }).check();
-  await sheet.getByLabel("Parte do salão").fill("30");
+  await sheet.getByLabel("Parte do estabelecimento").fill("30");
   await expect(sheet.getByText("fica com 70% do valor recebido de cada atendimento.")).toBeVisible();
   await expect(sheet.getByRole("note")).toContainText("recalcula o mês inteiro");
   await sheet.getByRole("button", { name: "Salvar" }).click();
   await expect(page.getByText("Vínculo salvo")).toBeVisible();
-  await expect(page.getByRole("button", { name: new RegExp(nome) })).toContainText("Parceira · salão 30%");
+  await expect(page.getByRole("button", { name: new RegExp(nome) })).toContainText("Parceira · estabelecimento 30%");
 
   const [p] = await sql`select bond, salon_pct, terms_saved_at from professionals where id = ${bia}`;
   await sql.end();
@@ -310,5 +310,5 @@ test("dona liga a comissão, define a Bia como parceira com 30% e vê Este mês"
   await page.getByRole("button", { name: new RegExp(nome) }).click();
   const mes = sheet.getByRole("region", { name: /Este mês/ });
   await expect(mes).toContainText(/A pagar à Bia/);
-  await expect(mes).toContainText("Parte do salão (30%)");
+  await expect(mes).toContainText("Parte do estabelecimento (30%)");
 });

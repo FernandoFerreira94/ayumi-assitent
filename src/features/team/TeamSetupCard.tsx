@@ -13,8 +13,8 @@ const STEP: Record<SetupStep, { title: string; href: string; sub?: string }> = {
   send_invites: { title: "Enviar o link de acesso", href: "/ajustes/equipe" },
   hours: { title: "Horários de cada uma", href: "/ajustes/equipe" },
   roles_and_terms: { title: "Papel e vínculo", href: "/ajustes/equipe", sub: "salário, parceria ou aluguel" },
-  features: { title: "Recursos do salão", href: "/ajustes/recursos" },
-  salon_calendar: { title: "Calendário do salão", href: "/ajustes/calendarios" },
+  features: { title: "Recursos do estabelecimento", href: "/ajustes/recursos" },
+  salon_calendar: { title: "Calendário do estabelecimento", href: "/ajustes/calendarios" },
   whatsapp: { title: "Conectar o WhatsApp", href: "/ajustes/whatsapp" },
 };
 
