@@ -1,0 +1,223 @@
+<!doctype html>
+<html lang="pt-BR">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>Bubbly para barbearia · agenda, lembrete no WhatsApp e financeiro</title>
+<meta name="description" content="Agenda da barbearia sem furo: o Bubbly manda o lembrete pelo seu WhatsApp, a IA entende a resposta do cliente e avisa quem está na hora de voltar para o corte. A partir de R$ 39,90/mês.">
+<link rel="canonical" href="https://bubbly.app.br/barbearia">
+<meta name="theme-color" content="#f8f7fc">
+<meta name="color-scheme" content="light">
+<meta property="og:type" content="website">
+<meta property="og:locale" content="pt_BR">
+<meta property="og:site_name" content="Bubbly">
+<meta property="og:url" content="https://bubbly.app.br/barbearia">
+<meta property="og:title" content="Bubbly para barbearia · cadeira cheia, sem furo">
+<meta property="og:description" content="Lembrete no WhatsApp, IA que entende a resposta do cliente, retorno do corte e financeiro no celular.">
+<meta property="og:image" content="https://bubbly.app.br/og.png?v=1">
+<meta property="og:image:width" content="1200">
+<meta property="og:image:height" content="630">
+<meta name="twitter:card" content="summary_large_image">
+<link rel="icon" href="/icon-192.png" type="image/png">
+<link rel="apple-touch-icon" href="/apple-touch-icon.png">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Nunito:wght@900&family=Quicksand:wght@500;600;700&family=JetBrains+Mono:wght@500;700&display=swap">
+<link rel="stylesheet" href="/css/site.css?v=2">
+<link rel="stylesheet" href="/css/home.css?v=1">
+<style>
+/* Página de barbearia: mesmo sistema da página inicial, sem as cenas pesadas de scroll */
+[data-mascot="topete"]{--m-rim-0: #1e40af;--m-rim-1: #93c5fd;--m-rim-2: #38bdf8;--m-rim-3: #172554;--m-rim-4: #60a5fa;--m-body-0: #fafcff;--m-body-1: #d9e6ff;--m-eye: #0f1e4a;--m-paw: #93c5fd;--m-cheek: #8db8f2;--m-x: #16245a}
+[data-mascot="barba"]{--m-rim-0: #4d6b1f;--m-rim-1: #b5cf7a;--m-rim-2: #e0a64e;--m-rim-3: #33480f;--m-rim-4: #86a845;--m-body-0: #fcfdf7;--m-body-1: #e2eccb;--m-eye: #23300c;--m-paw: #b5cf7a;--m-cheek: #e8b070;--m-x: #6b4423}
+[data-mascot="bone"]{--m-rim-0: #c0392b;--m-rim-1: #ff9a8b;--m-rim-2: #f2b53c;--m-rim-3: #8e1f15;--m-rim-4: #f25c4a;--m-body-0: #fffbfa;--m-body-1: #ffdcd6;--m-eye: #3a1410;--m-paw: #ff9a8b;--m-cheek: #ff8a7a;--m-x: #7a1a12}
+[data-mascot="gorila"]{--m-rim-0: #3f3f46;--m-rim-1: #a1a1aa;--m-rim-2: #f59e0b;--m-rim-3: #18181b;--m-rim-4: #71717a;--m-body-0: #fafafa;--m-body-1: #e4e4e7;--m-eye: #18181b;--m-paw: #a1a1aa;--m-cheek: #d6a77a;--m-x: #3f3f46}
+.bhero{position:relative;min-height:100svh;display:grid;align-items:center;overflow:hidden;padding-block:calc(110px + env(safe-area-inset-top,0px)) 64px;background:radial-gradient(90% 70% at 70% 55%,#fff 0%,var(--bg) 55%,var(--page) 100%)}
+.bhero-in{max-width:1240px;margin:0 auto;width:100%;display:grid;grid-template-columns:minmax(0,1.05fr) minmax(0,1fr);gap:40px;align-items:center}
+.bhero h1{font-size:clamp(40px,6.2vw,84px);letter-spacing:-.05em;line-height:.98;margin:18px 0 18px}
+.bhero h1 em{font-style:normal;color:var(--primary)}
+.bhero .sub{color:var(--muted);font-size:clamp(17px,1.6vw,20px);max-width:44ch}
+.bhero .ctas{display:flex;gap:12px;flex-wrap:wrap;margin-top:28px;justify-content:flex-start}
+.bhero .fine{margin-top:14px;font-size:14px;color:var(--muted)}
+.crew{position:relative;display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:8px;align-items:end;padding:28px 20px 22px;border-radius:40px}
+.crew figure{margin:0;display:grid;justify-items:center;gap:8px}
+.crew svg{width:100%;max-width:170px;height:auto;overflow:visible}
+.crew figure:nth-child(2) svg{max-width:200px}
+.crew figcaption{font:700 13px/1 var(--mono);letter-spacing:.08em;color:var(--muted)}
+.crew .bub{position:absolute;top:-18px;left:50%;translate:-50% 0;white-space:nowrap;padding:10px 16px;border-radius:18px 18px 18px 4px;background:var(--chat-out);font-weight:700;font-size:15px;box-shadow:0 10px 24px rgba(18,140,126,.18)}
+@keyframes bob{0%,100%{translate:0 0}50%{translate:0 -8px}}
+.crew figure:nth-child(1) svg{animation:bob 3.4s var(--ease) infinite}
+.crew figure:nth-child(2) svg{animation:bob 3.4s var(--ease) .4s infinite}
+.crew figure:nth-child(3) svg{animation:bob 3.4s var(--ease) .8s infinite}
+.nums{max-width:1240px;margin:0 auto;padding-block:24px 16px;display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:16px}
+.num{border-radius:28px;padding:24px;background:#fff;border:1px solid var(--line)}
+.num b{display:block;font:900 clamp(34px,4vw,48px)/1 var(--brand);letter-spacing:-.04em;color:var(--primary)}
+.num span{display:block;margin-top:8px;color:var(--muted);font-size:15px}
+.rec.b3 .tile{grid-column:span 2}
+@media (max-width:980px){.rec.b3 .tile{grid-column:span 3}}
+@media (max-width:620px){.rec.b3 .tile{grid-column:1/-1}}
+.who small{margin-left:auto}
+@media (max-width:900px){.bhero-in{grid-template-columns:1fr}.crew{max-width:520px;margin:30px auto 0;width:100%}.nums{grid-template-columns:1fr}}
+</style>
+</head>
+<body>
+<header class="top gut" id="top"><div class="seg">
+<div class="seg-logo seg-p"><a href="/" class="word" style="font-size:26px" aria-label="Bubbly, página inicial">bubbly</a></div>
+<nav class="seg-nav seg-p glass" aria-label="Seções"><span class="seg-ind" aria-hidden="true"></span><a href="#passos">Como funciona</a><a href="#recursos">Recursos</a><a href="#planos">Planos</a><a href="#duvidas">Dúvidas</a></nav>
+<div class="seg-r seg-p"><a class="enter" href="https://app.bubbly.app.br/login">Entrar</a><a class="btn btn-tint" href="https://app.bubbly.app.br/login?criar=1">Testar grátis</a></div>
+</div></header>
+
+<main>
+<section class="bhero gut" id="hero" aria-labelledby="h-hero">
+  <div class="bhero-in">
+    <div>
+      <span class="eyebrow">Para barbearias e barbeiros</span>
+      <h1 id="h-hero">Cadeira cheia. <em>Agenda sem furo.</em></h1>
+      <p class="sub">O Bubbly lembra o cliente pelo seu WhatsApp, entende a resposta e avisa quem está na hora de voltar para o corte. Você fica na navalha.</p>
+      <div class="ctas"><a class="btn btn-tint" href="https://app.bubbly.app.br/login?criar=1">Testar 14 dias grátis</a><a class="btn btn-glass glass" href="#passos">Ver como funciona</a></div>
+      <p class="fine">Sem cartão. Na conta você escolhe seu assistente: Topete, Barba, Boné e outros.</p>
+    </div>
+    <div class="crew glass" aria-label="Assistentes do Bubbly para barbearia">
+      <span class="bub" aria-hidden="true">1 ✅ tô lá às 18h</span>
+      <figure data-mascot="barba"><svg viewBox="70 120 340 280" aria-hidden="true"><defs><radialGradient id="barba-R_0_b" cx="0.45" cy="0.4" r="0.75"><stop offset="0" stop-color="var(--m-body-0, #FDFCFF)"></stop><stop offset="1" stop-color="var(--m-body-1, #E6DEFF)"></stop></radialGradient><linearGradient id="barba-R_0_r" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="var(--m-rim-0, #6D4AFF)"></stop><stop offset="0.25" stop-color="var(--m-rim-1, #B9A6FF)"></stop><stop offset="0.5" stop-color="var(--m-rim-2, #FF8FB1)"></stop><stop offset="0.75" stop-color="var(--m-rim-3, #E5547F)"></stop><stop offset="1" stop-color="var(--m-rim-4, #8E73FF)"></stop></linearGradient><mask id="barba-R_0_m"><g fill="#fff"><circle cx="158.4" cy="274.4" r="81.6"></circle><circle cx="321.6" cy="281.2" r="74.8"></circle><circle cx="240" cy="206.4" r="102"></circle><circle cx="240" cy="308.4" r="81.6"></circle></g><g fill="#000"><circle cx="158.4" cy="274.4" r="72.6"></circle><circle cx="321.6" cy="281.2" r="65.8"></circle><circle cx="240" cy="206.4" r="93"></circle><circle cx="240" cy="308.4" r="72.6"></circle></g></mask><radialGradient id="barba-R_0_c"><stop offset="0" stop-color="var(--m-cheek, #FF8FB1)" stop-opacity="0.75"></stop><stop offset="1" stop-color="var(--m-cheek, #FF8FB1)" stop-opacity="0"></stop></radialGradient><linearGradient id="barba-R_0_o" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="#17142B"></stop><stop offset="0.5" stop-color="#3B22B8"></stop><stop offset="1" stop-color="#17142B"></stop></linearGradient></defs><g fill="url(#barba-R_0_r)" stroke="url(#barba-R_0_r)" stroke-width="18" stroke-linejoin="round"><circle cx="240" cy="262" r="120"></circle><ellipse cx="240" cy="326" rx="94" ry="70"></ellipse></g><g fill="url(#barba-R_0_b)"><circle cx="240" cy="262" r="120"></circle><ellipse cx="240" cy="326" rx="94" ry="70"></ellipse></g><path d="M150 190Q200 160 240 168Q280 160 330 190Q300 174 240 178Q180 174 150 190Z" fill="var(--m-x)" opacity="0.5"></path><ellipse cx="180" cy="236" rx="30" ry="12" transform="rotate(-48 180 236)" fill="#fff" opacity="0.8"></ellipse><circle cx="210" cy="222" r="6" fill="#fff" opacity="0.8"></circle><circle cx="172" cy="296" r="24" fill="url(#barba-R_0_c)"></circle><circle cx="308" cy="296" r="24" fill="url(#barba-R_0_c)"></circle><g fill="var(--m-x)"><path d="M124 270Q126 386 240 398Q354 386 356 270Q336 314 300 318Q268 320 240 328Q212 320 180 318Q144 314 124 270Z"></path><path d="M202 287Q218 268 240 280Q262 268 278 287Q262 283 252 289Q246 282 240 287Q234 282 228 289Q218 283 202 287Z"></path></g><g class="mascot-look"><path d="M185.96 255.83A18 18 0 0 1 218.04 255.83M261.96 255.83A18 18 0 0 1 294.04 255.83" fill="none" stroke="var(--m-eye, #3B22B8)" stroke-linecap="round" stroke-width="11"></path><path d="M249.7 293.05A12 12 0 0 1 230.3 293.05" fill="none" stroke="var(--m-eye, #3B22B8)" stroke-linecap="round" stroke-width="6"></path></g></svg><figcaption>BARBA</figcaption></figure>
+      <figure data-mascot="topete"><svg viewBox="70 70 340 330" aria-hidden="true"><defs><radialGradient id="topete-R_0_b" cx="0.45" cy="0.4" r="0.75"><stop offset="0" stop-color="var(--m-body-0, #FDFCFF)"></stop><stop offset="1" stop-color="var(--m-body-1, #E6DEFF)"></stop></radialGradient><linearGradient id="topete-R_0_r" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="var(--m-rim-0, #6D4AFF)"></stop><stop offset="0.25" stop-color="var(--m-rim-1, #B9A6FF)"></stop><stop offset="0.5" stop-color="var(--m-rim-2, #FF8FB1)"></stop><stop offset="0.75" stop-color="var(--m-rim-3, #E5547F)"></stop><stop offset="1" stop-color="var(--m-rim-4, #8E73FF)"></stop></linearGradient><mask id="topete-R_0_m"><g fill="#fff"><circle cx="158.4" cy="274.4" r="81.6"></circle><circle cx="321.6" cy="281.2" r="74.8"></circle><circle cx="240" cy="206.4" r="102"></circle><circle cx="240" cy="308.4" r="81.6"></circle></g><g fill="#000"><circle cx="158.4" cy="274.4" r="72.6"></circle><circle cx="321.6" cy="281.2" r="65.8"></circle><circle cx="240" cy="206.4" r="93"></circle><circle cx="240" cy="308.4" r="72.6"></circle></g></mask><radialGradient id="topete-R_0_c"><stop offset="0" stop-color="var(--m-cheek, #FF8FB1)" stop-opacity="0.75"></stop><stop offset="1" stop-color="var(--m-cheek, #FF8FB1)" stop-opacity="0"></stop></radialGradient><linearGradient id="topete-R_0_o" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="#17142B"></stop><stop offset="0.5" stop-color="#3B22B8"></stop><stop offset="1" stop-color="#17142B"></stop></linearGradient></defs><g fill="url(#topete-R_0_r)" stroke="url(#topete-R_0_r)" stroke-width="18" stroke-linejoin="round"><circle cx="240" cy="268" r="120"></circle><path d="M172 168Q176 108 244 100Q286 74 330 94Q306 104 310 120Q334 140 322 172Z"></path></g><g fill="url(#topete-R_0_b)"><circle cx="240" cy="268" r="120"></circle><path d="M172 168Q176 108 244 100Q286 74 330 94Q306 104 310 120Q334 140 322 172Z"></path></g><g fill="var(--m-x)"><path d="M126 232A120 120 0 0 1 354 232Q330 204 296 202Q264 200 240 214Q214 198 182 202Q148 208 126 232Z"></path><path d="M172 168Q176 108 244 100Q286 74 330 94Q306 104 310 120Q334 140 322 172Z"></path><path d="M126 230Q122 258 134 276L144 272Q138 252 142 232Z M354 230Q358 258 346 276L336 272Q342 252 338 232Z"></path></g><ellipse cx="258" cy="104" rx="22" ry="7" transform="rotate(-18 258 104)" fill="#fff" opacity="0.45"></ellipse><ellipse cx="158" cy="238" rx="30" ry="12" transform="rotate(-60 158 238)" fill="#fff" opacity="0.5"></ellipse><circle cx="164" cy="268" r="6" fill="#fff" opacity="0.5"></circle><circle cx="172" cy="296" r="24" fill="url(#topete-R_0_c)"></circle><circle cx="308" cy="296" r="24" fill="url(#topete-R_0_c)"></circle><g class="mascot-look"><path d="M185.96 255.83A18 18 0 0 1 218.04 255.83M261.96 255.83A18 18 0 0 1 294.04 255.83" fill="none" stroke="var(--m-eye, #3B22B8)" stroke-linecap="round" stroke-width="11"></path><path d="M249.7 293.05A12 12 0 0 1 230.3 293.05" fill="none" stroke="var(--m-eye, #3B22B8)" stroke-linecap="round" stroke-width="6"></path></g></svg><figcaption>TOPETE</figcaption></figure>
+      <figure data-mascot="bone"><svg viewBox="70 110 340 290" aria-hidden="true"><defs><radialGradient id="bone-R_0_b" cx="0.45" cy="0.4" r="0.75"><stop offset="0" stop-color="var(--m-body-0, #FDFCFF)"></stop><stop offset="1" stop-color="var(--m-body-1, #E6DEFF)"></stop></radialGradient><linearGradient id="bone-R_0_r" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="var(--m-rim-0, #6D4AFF)"></stop><stop offset="0.25" stop-color="var(--m-rim-1, #B9A6FF)"></stop><stop offset="0.5" stop-color="var(--m-rim-2, #FF8FB1)"></stop><stop offset="0.75" stop-color="var(--m-rim-3, #E5547F)"></stop><stop offset="1" stop-color="var(--m-rim-4, #8E73FF)"></stop></linearGradient><mask id="bone-R_0_m"><g fill="#fff"><circle cx="158.4" cy="274.4" r="81.6"></circle><circle cx="321.6" cy="281.2" r="74.8"></circle><circle cx="240" cy="206.4" r="102"></circle><circle cx="240" cy="308.4" r="81.6"></circle></g><g fill="#000"><circle cx="158.4" cy="274.4" r="72.6"></circle><circle cx="321.6" cy="281.2" r="65.8"></circle><circle cx="240" cy="206.4" r="93"></circle><circle cx="240" cy="308.4" r="72.6"></circle></g></mask><radialGradient id="bone-R_0_c"><stop offset="0" stop-color="var(--m-cheek, #FF8FB1)" stop-opacity="0.75"></stop><stop offset="1" stop-color="var(--m-cheek, #FF8FB1)" stop-opacity="0"></stop></radialGradient><linearGradient id="bone-R_0_o" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="#17142B"></stop><stop offset="0.5" stop-color="#3B22B8"></stop><stop offset="1" stop-color="#17142B"></stop></linearGradient></defs><g fill="url(#bone-R_0_r)" stroke="url(#bone-R_0_r)" stroke-width="18" stroke-linejoin="round"><circle cx="240" cy="268" r="120"></circle></g><g fill="url(#bone-R_0_b)"><circle cx="240" cy="268" r="120"></circle></g><ellipse cx="150" cy="262" rx="30" ry="12" transform="rotate(-70 150 262)" fill="#fff" opacity="0.55"></ellipse><circle cx="154" cy="294" r="6" fill="#fff" opacity="0.55"></circle><circle cx="172" cy="296" r="24" fill="url(#bone-R_0_c)"></circle><circle cx="308" cy="296" r="24" fill="url(#bone-R_0_c)"></circle><path d="M126 212Q126 128 240 124Q354 128 354 212Z" fill="var(--m-rim-0)"></path><path d="M240 126V206M182 136Q170 170 172 208M298 136Q310 170 308 208" stroke="var(--m-x)" stroke-opacity="0.45" stroke-width="4" fill="none"></path><circle cx="240" cy="126" r="9" fill="var(--m-x)"></circle><path d="M116 214Q180 194 240 194Q300 194 364 214Q370 228 352 228Q300 214 240 214Q180 214 128 228Q110 228 116 214Z" fill="var(--m-x)"></path><ellipse cx="180" cy="150" rx="22" ry="7" transform="rotate(-24 180 150)" fill="#fff" opacity="0.4"></ellipse><g class="mascot-look"><path d="M185.96 255.83A18 18 0 0 1 218.04 255.83M261.96 255.83A18 18 0 0 1 294.04 255.83" fill="none" stroke="var(--m-eye, #3B22B8)" stroke-linecap="round" stroke-width="11"></path><path d="M249.7 293.05A12 12 0 0 1 230.3 293.05" fill="none" stroke="var(--m-eye, #3B22B8)" stroke-linecap="round" stroke-width="6"></path></g></svg><figcaption>BONÉ</figcaption></figure>
+    </div>
+  </div>
+</section>
+
+<div class="nums gut" aria-label="O que o Bubbly faz por dia">
+  <div class="num"><b>2 avisos</b><span>antes de cada horário, do seu número, com dia, hora e endereço.</span></div>
+  <div class="num"><b>1, 2 ou 3</b><span>O cliente confirma, cancela ou remarca. A agenda muda sozinha.</span></div>
+  <div class="num"><b>21h às 6h</b><span>Nada sai de madrugada. A Bolha respeita o descanso do cliente.</span></div>
+</div>
+
+<section class="steps gut" id="passos" aria-labelledby="h-passos">
+  <h2 id="h-passos">Três passos e você só corta.</h2>
+  <article class="st s-wa"><div><div class="hd"><span class="ic" data-i="chat"></span><span class="n">PASSO 1 · WHATSAPP</span></div><h3>Conecte seu WhatsApp</h3><p>Leva poucos minutos, com um código no celular. Os lembretes saem do número da barbearia, o mesmo que seus clientes já têm salvo.</p>
+    <div class="tagline"><span class="chip"><i data-i="phone"></i>Seu número</span><span class="chip"><i data-i="check"></i>O cliente não instala nada</span></div></div>
+    <div class="wa"><div class="bar"><i>BR</i><div><b>Barbearia do Rafa</b><small>online</small></div></div><div class="body"><div class="b">Fala, Léo! Lembrando do seu horário de amanhã às 18:00: corte e barba.
+
+1 - Confirmo
+2 - Cancelar
+3 - Reagendar</div></div></div></article>
+  <article class="st s-ia"><div><div class="hd"><span class="ic" data-i="spark"></span><span class="n">PASSO 2 · INTELIGÊNCIA ARTIFICIAL</span></div><h3>O cliente responde do jeito dele</h3><p>“Fechou”, “tô lá” ou “vou atrasar 10 min”: a IA entende e marca na agenda. Na dúvida, a conversa fica para você.</p>
+    <div class="tagline"><span class="chip"><i data-i="check"></i>Confirmou</span><span class="chip"><i data-i="clock"></i>Vai atrasar</span><span class="chip"><i data-i="cal"></i>Quer remarcar</span></div></div>
+    <div class="wa" style="box-shadow:0 20px 40px rgba(109,74,255,.18)"><div class="body"><div class="b o">fechou, tô lá 👊</div><span class="aichip"><span data-i="spark" style="width:16px;height:16px;display:inline-flex"></span>IA entendeu: <b>confirmou · 97%</b></span><div class="b">Show, Léo! Seu horário amanhã às 18:00 está confirmado ✅</div></div></div></article>
+  <article class="st s-ok"><div><div class="hd"><span class="ic" data-i="bell"></span><span class="n">PASSO 3 · VOCÊ</span></div><h3>Você só atende</h3><p>A agenda muda sozinha e você recebe o aviso no celular. Furou? O horário vira vaga pronta para divulgar no status.</p>
+    <div class="tagline"><span class="chip"><i data-i="bell"></i>Aviso no celular</span><span class="chip"><i data-i="cal"></i>Vaga para o status</span></div></div>
+    <div class="push"><span class="ap" data-i="checkw"></span><div><b>Léo confirmou</b><small>Amanhã, 18:00 · Corte e barba</small></div></div></article>
+</section>
+
+<section class="rec b3 gut" id="recursos" aria-labelledby="h-rec">
+  <h2 id="h-rec">Feito para o ritmo da barbearia.</h2>
+  <p class="lead">Agenda, dinheiro e clientes no mesmo app, no celular, no tablet do balcão ou no computador. Nomes e valores abaixo são exemplos.</p>
+  <article class="tile"><div style="display:flex;gap:12px;align-items:center"><span class="ico" style="background:var(--soft);color:var(--primary)" data-i="users"></span><h3>Volta do corte</h3></div>
+    <div class="who"><div><span class="av" style="background:#e3dbff;color:var(--ink)">LE</span>Léo · corte<small>HOJE</small></div><div><span class="av" style="background:#ffe0ea;color:#a3264c">GU</span>Gui · barba<small>EM 3 DIAS</small></div><div><span class="av" style="background:var(--ok-bg);color:var(--ok)">MA</span>Matheus · degradê<small>SEMANA</small></div></div>
+    <p>Diga de quanto em quanto tempo cada serviço volta e o Bubbly mostra quem chamar.</p></article>
+  <article class="tile"><div style="display:flex;gap:12px;align-items:center"><span class="ico" style="background:var(--ok-bg);color:var(--ok)" data-i="wallet"></span><h3>Caixa do dia</h3></div>
+    <div class="who"><div>Corte e barba<small>R$ 70</small></div><div>Degradê<small>R$ 45</small></div><div>Pacote 4 cortes<small>R$ 140</small></div></div>
+    <p>Recebidos, sinal pelo Pix, despesas e o resumo do dia. Pacotes e crédito do cliente sem caderno.</p></article>
+  <article class="tile"><div style="display:flex;gap:12px;align-items:center"><span class="ico" style="background:#dcf8e6;color:#0f6b4f" data-i="cal"></span><h3>Vagas que enchem</h3></div>
+    <div class="slots"><span class="sl">09:00</span><span class="sl on">10:30</span><span class="sl">13:00</span><span class="sl on">17:30</span></div>
+    <p>Horário livre vira texto pronto para o status. Encaixe sem ficar respondendo um por um.</p></article>
+</section>
+<div class="extras gut" id="extras"><span data-i0="pause">Pausas e bloqueios</span><span data-i0="tag">Combos e desconto</span><span data-i0="bell">Avisos no celular</span><span data-i0="phone">Instala na tela do celular</span><span data-i0="monitor">Computador e tablet</span><span data-i0="shield">Dados protegidos (LGPD)</span></div>
+
+<section class="plans gut" id="planos" aria-labelledby="h-planos">
+  <h2 id="h-planos">Um plano, tudo incluso</h2>
+  <p>Preço único e claro. Teste 14 dias grátis e só continue se fizer sentido para o seu negócio.</p>
+  <div class="pgrid">
+    <article class="plan main" aria-labelledby="pl-ess">
+      <span class="pn" id="pl-ess">ESSENCIAL</span>
+      <div class="pp"><b>R$&nbsp;39,90</b><span>/mês</span></div>
+      <span class="pt">14 dias grátis, sem cartão</span>
+      <ul>
+        <li>Agenda com vários serviços, pausas e bloqueios</li>
+        <li>Lembretes automáticos pelo seu WhatsApp</li>
+        <li>IA que entende a resposta do cliente</li>
+        <li>Clientes, histórico e aviso de retorno</li>
+        <li>Financeiro: recebidos, despesas e resumo do dia</li>
+        <li>Google Agenda e Calendário do iPhone</li>
+        <li>Celular, tablet e computador</li>
+      </ul>
+      <a class="btn btn-tint" href="https://app.bubbly.app.br/login?criar=1">Testar grátis</a>
+    </article>
+    <article class="plan soon" aria-labelledby="pl-pro">
+      <span class="tagsoon">EM BREVE</span>
+      <span class="pn" id="pl-pro">PRO</span>
+      <p>Para quem quer ir além: mais recursos para crescer o negócio. Estamos finalizando e você fica sabendo primeiro.</p>
+    </article>
+  </div>
+  <p class="pfine">Cobrança mensal, cancele quando quiser.</p>
+</section>
+
+<section class="faq gut" id="duvidas" aria-labelledby="h-faq">
+  <h2 id="h-faq">Perguntas frequentes</h2>
+  <div class="qs">
+    <details><summary>Serve para barbeiro que atende sozinho?</summary><p>Serve. O plano Essencial é para 1 pessoa: sua agenda, seus clientes e seu caixa. Para barbearia com equipe, estamos finalizando um plano próprio.</p></details>
+    <details><summary>As mensagens saem do meu número?</summary><p>Sim. Você conecta o WhatsApp da barbearia com um código, do mesmo jeito que conecta o WhatsApp Web. O cliente recebe do número que já conhece.</p></details>
+    <details><summary>Meus clientes precisam instalar alguma coisa?</summary><p>Não. Eles só recebem e respondem no WhatsApp, como sempre.</p></details>
+    <details><summary>O Bubbly responde as conversas por mim?</summary><p>Não. Ele só manda os avisos e entende a resposta ao lembrete. Papo de cliente, preço e encaixe continuam com você.</p></details>
+    <details><summary>Dá para mudar o texto dos lembretes?</summary><p>Dá. Você edita cada mensagem, escolhe como chamar o cliente e com quantas horas de antecedência cada aviso sai.</p></details>
+    <details><summary>Dá para trocar o mascote?</summary><p>No primeiro acesso você escolhe seu assistente. Topete, Barba, Boné e outros mudam as cores do app inteiro.</p></details>
+  </div>
+</section>
+
+<section class="end gut" id="fim" aria-labelledby="h-fim">
+  <div class="crew" style="max-width:360px;width:100%;background:none;padding:0" aria-hidden="true"><figure data-mascot="gorila"><svg viewBox="70 140 340 260" aria-hidden="true"><defs><radialGradient id="gorila-R_0_b" cx="0.45" cy="0.4" r="0.75"><stop offset="0" stop-color="var(--m-body-0, #FDFCFF)"></stop><stop offset="1" stop-color="var(--m-body-1, #E6DEFF)"></stop></radialGradient><linearGradient id="gorila-R_0_r" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="var(--m-rim-0, #6D4AFF)"></stop><stop offset="0.25" stop-color="var(--m-rim-1, #B9A6FF)"></stop><stop offset="0.5" stop-color="var(--m-rim-2, #FF8FB1)"></stop><stop offset="0.75" stop-color="var(--m-rim-3, #E5547F)"></stop><stop offset="1" stop-color="var(--m-rim-4, #8E73FF)"></stop></linearGradient><mask id="gorila-R_0_m"><g fill="#fff"><circle cx="158.4" cy="274.4" r="81.6"></circle><circle cx="321.6" cy="281.2" r="74.8"></circle><circle cx="240" cy="206.4" r="102"></circle><circle cx="240" cy="308.4" r="81.6"></circle></g><g fill="#000"><circle cx="158.4" cy="274.4" r="72.6"></circle><circle cx="321.6" cy="281.2" r="65.8"></circle><circle cx="240" cy="206.4" r="93"></circle><circle cx="240" cy="308.4" r="72.6"></circle></g></mask><radialGradient id="gorila-R_0_c"><stop offset="0" stop-color="var(--m-cheek, #FF8FB1)" stop-opacity="0.75"></stop><stop offset="1" stop-color="var(--m-cheek, #FF8FB1)" stop-opacity="0"></stop></radialGradient><linearGradient id="gorila-R_0_o" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="#17142B"></stop><stop offset="0.5" stop-color="#3B22B8"></stop><stop offset="1" stop-color="#17142B"></stop></linearGradient></defs><g fill="url(#gorila-R_0_r)" stroke="url(#gorila-R_0_r)" stroke-width="18" stroke-linejoin="round"><circle cx="120" cy="262" r="24"></circle><circle cx="360" cy="262" r="24"></circle><circle cx="240" cy="268" r="120"></circle></g><g fill="url(#gorila-R_0_b)"><circle cx="120" cy="262" r="24"></circle><circle cx="360" cy="262" r="24"></circle><circle cx="240" cy="268" r="120"></circle></g><circle cx="240" cy="268" r="108" fill="var(--m-x)" opacity="0.9"></circle><circle cx="120" cy="262" r="12" fill="var(--m-x)" opacity="0.6"></circle><circle cx="360" cy="262" r="12" fill="var(--m-x)" opacity="0.6"></circle><g fill="var(--m-body-1)"><circle cx="204" cy="250" r="40"></circle><circle cx="276" cy="250" r="40"></circle><ellipse cx="240" cy="300" rx="62" ry="44"></ellipse></g><ellipse cx="232" cy="278" rx="5" ry="4" fill="var(--m-eye)"></ellipse><ellipse cx="248" cy="278" rx="5" ry="4" fill="var(--m-eye)"></ellipse><ellipse cx="176" cy="186" rx="26" ry="9" transform="rotate(-36 176 186)" fill="#fff" opacity="0.4"></ellipse><circle cx="172" cy="296" r="24" fill="url(#gorila-R_0_c)"></circle><circle cx="308" cy="296" r="24" fill="url(#gorila-R_0_c)"></circle><g class="mascot-look"><path d="M185.96 255.83A18 18 0 0 1 218.04 255.83M261.96 255.83A18 18 0 0 1 294.04 255.83" fill="none" stroke="var(--m-eye, #3B22B8)" stroke-linecap="round" stroke-width="11"></path><path d="M249.7 293.05A12 12 0 0 1 230.3 293.05" fill="none" stroke="var(--m-eye, #3B22B8)" stroke-linecap="round" stroke-width="6"></path></g></svg></figure><figure data-mascot="topete"><svg viewBox="70 70 340 330" aria-hidden="true"><defs><radialGradient id="topete2-R_0_b" cx="0.45" cy="0.4" r="0.75"><stop offset="0" stop-color="var(--m-body-0, #FDFCFF)"></stop><stop offset="1" stop-color="var(--m-body-1, #E6DEFF)"></stop></radialGradient><linearGradient id="topete2-R_0_r" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="var(--m-rim-0, #6D4AFF)"></stop><stop offset="0.25" stop-color="var(--m-rim-1, #B9A6FF)"></stop><stop offset="0.5" stop-color="var(--m-rim-2, #FF8FB1)"></stop><stop offset="0.75" stop-color="var(--m-rim-3, #E5547F)"></stop><stop offset="1" stop-color="var(--m-rim-4, #8E73FF)"></stop></linearGradient><mask id="topete2-R_0_m"><g fill="#fff"><circle cx="158.4" cy="274.4" r="81.6"></circle><circle cx="321.6" cy="281.2" r="74.8"></circle><circle cx="240" cy="206.4" r="102"></circle><circle cx="240" cy="308.4" r="81.6"></circle></g><g fill="#000"><circle cx="158.4" cy="274.4" r="72.6"></circle><circle cx="321.6" cy="281.2" r="65.8"></circle><circle cx="240" cy="206.4" r="93"></circle><circle cx="240" cy="308.4" r="72.6"></circle></g></mask><radialGradient id="topete2-R_0_c"><stop offset="0" stop-color="var(--m-cheek, #FF8FB1)" stop-opacity="0.75"></stop><stop offset="1" stop-color="var(--m-cheek, #FF8FB1)" stop-opacity="0"></stop></radialGradient><linearGradient id="topete2-R_0_o" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="#17142B"></stop><stop offset="0.5" stop-color="#3B22B8"></stop><stop offset="1" stop-color="#17142B"></stop></linearGradient></defs><g fill="url(#topete2-R_0_r)" stroke="url(#topete2-R_0_r)" stroke-width="18" stroke-linejoin="round"><circle cx="240" cy="268" r="120"></circle><path d="M172 168Q176 108 244 100Q286 74 330 94Q306 104 310 120Q334 140 322 172Z"></path></g><g fill="url(#topete2-R_0_b)"><circle cx="240" cy="268" r="120"></circle><path d="M172 168Q176 108 244 100Q286 74 330 94Q306 104 310 120Q334 140 322 172Z"></path></g><g fill="var(--m-x)"><path d="M126 232A120 120 0 0 1 354 232Q330 204 296 202Q264 200 240 214Q214 198 182 202Q148 208 126 232Z"></path><path d="M172 168Q176 108 244 100Q286 74 330 94Q306 104 310 120Q334 140 322 172Z"></path><path d="M126 230Q122 258 134 276L144 272Q138 252 142 232Z M354 230Q358 258 346 276L336 272Q342 252 338 232Z"></path></g><ellipse cx="258" cy="104" rx="22" ry="7" transform="rotate(-18 258 104)" fill="#fff" opacity="0.45"></ellipse><ellipse cx="158" cy="238" rx="30" ry="12" transform="rotate(-60 158 238)" fill="#fff" opacity="0.5"></ellipse><circle cx="164" cy="268" r="6" fill="#fff" opacity="0.5"></circle><circle cx="172" cy="296" r="24" fill="url(#topete2-R_0_c)"></circle><circle cx="308" cy="296" r="24" fill="url(#topete2-R_0_c)"></circle><g class="mascot-look"><path d="M185.96 255.83A18 18 0 0 1 218.04 255.83M261.96 255.83A18 18 0 0 1 294.04 255.83" fill="none" stroke="var(--m-eye, #3B22B8)" stroke-linecap="round" stroke-width="11"></path><path d="M249.7 293.05A12 12 0 0 1 230.3 293.05" fill="none" stroke="var(--m-eye, #3B22B8)" stroke-linecap="round" stroke-width="6"></path></g></svg></figure><figure data-mascot="bone"><svg viewBox="70 110 340 290" aria-hidden="true"><defs><radialGradient id="bone2-R_0_b" cx="0.45" cy="0.4" r="0.75"><stop offset="0" stop-color="var(--m-body-0, #FDFCFF)"></stop><stop offset="1" stop-color="var(--m-body-1, #E6DEFF)"></stop></radialGradient><linearGradient id="bone2-R_0_r" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="var(--m-rim-0, #6D4AFF)"></stop><stop offset="0.25" stop-color="var(--m-rim-1, #B9A6FF)"></stop><stop offset="0.5" stop-color="var(--m-rim-2, #FF8FB1)"></stop><stop offset="0.75" stop-color="var(--m-rim-3, #E5547F)"></stop><stop offset="1" stop-color="var(--m-rim-4, #8E73FF)"></stop></linearGradient><mask id="bone2-R_0_m"><g fill="#fff"><circle cx="158.4" cy="274.4" r="81.6"></circle><circle cx="321.6" cy="281.2" r="74.8"></circle><circle cx="240" cy="206.4" r="102"></circle><circle cx="240" cy="308.4" r="81.6"></circle></g><g fill="#000"><circle cx="158.4" cy="274.4" r="72.6"></circle><circle cx="321.6" cy="281.2" r="65.8"></circle><circle cx="240" cy="206.4" r="93"></circle><circle cx="240" cy="308.4" r="72.6"></circle></g></mask><radialGradient id="bone2-R_0_c"><stop offset="0" stop-color="var(--m-cheek, #FF8FB1)" stop-opacity="0.75"></stop><stop offset="1" stop-color="var(--m-cheek, #FF8FB1)" stop-opacity="0"></stop></radialGradient><linearGradient id="bone2-R_0_o" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="#17142B"></stop><stop offset="0.5" stop-color="#3B22B8"></stop><stop offset="1" stop-color="#17142B"></stop></linearGradient></defs><g fill="url(#bone2-R_0_r)" stroke="url(#bone2-R_0_r)" stroke-width="18" stroke-linejoin="round"><circle cx="240" cy="268" r="120"></circle></g><g fill="url(#bone2-R_0_b)"><circle cx="240" cy="268" r="120"></circle></g><ellipse cx="150" cy="262" rx="30" ry="12" transform="rotate(-70 150 262)" fill="#fff" opacity="0.55"></ellipse><circle cx="154" cy="294" r="6" fill="#fff" opacity="0.55"></circle><circle cx="172" cy="296" r="24" fill="url(#bone2-R_0_c)"></circle><circle cx="308" cy="296" r="24" fill="url(#bone2-R_0_c)"></circle><path d="M126 212Q126 128 240 124Q354 128 354 212Z" fill="var(--m-rim-0)"></path><path d="M240 126V206M182 136Q170 170 172 208M298 136Q310 170 308 208" stroke="var(--m-x)" stroke-opacity="0.45" stroke-width="4" fill="none"></path><circle cx="240" cy="126" r="9" fill="var(--m-x)"></circle><path d="M116 214Q180 194 240 194Q300 194 364 214Q370 228 352 228Q300 214 240 214Q180 214 128 228Q110 228 116 214Z" fill="var(--m-x)"></path><ellipse cx="180" cy="150" rx="22" ry="7" transform="rotate(-24 180 150)" fill="#fff" opacity="0.4"></ellipse><g class="mascot-look"><path d="M185.96 255.83A18 18 0 0 1 218.04 255.83M261.96 255.83A18 18 0 0 1 294.04 255.83" fill="none" stroke="var(--m-eye, #3B22B8)" stroke-linecap="round" stroke-width="11"></path><path d="M249.7 293.05A12 12 0 0 1 230.3 293.05" fill="none" stroke="var(--m-eye, #3B22B8)" stroke-linecap="round" stroke-width="6"></path></g></svg></figure></div>
+  <h2 id="h-fim">Menos furo. Mais cadeira cheia.</h2>
+  <p class="sub" style="color:var(--muted)">14 dias grátis, sem cartão. Crie sua conta em um minuto.</p>
+  <a class="btn btn-tint" href="https://app.bubbly.app.br/login?criar=1">Testar grátis</a>
+</section>
+<footer class="ft" aria-label="Rodapé">
+  <div class="ft-card">
+    <div class="ft-top">
+      <div class="ft-brand">
+        <a href="/" class="word" style="font-size:40px">bubbly</a>
+        <p>A Bolha lembra. O cliente confirma. Você só atende.</p>
+        <a class="ft-wa" href="https://wa.me/5512997041551?text=Oi%21%20Quero%20testar%20o%20bubbly%20na%20minha%20barbearia." target="_blank" rel="noopener"><svg viewBox="0 0 24 24" width="20" height="20" aria-hidden="true"><path fill="currentColor" d="M12 2a10 10 0 0 0-8.6 15.1L2 22l5-1.3A10 10 0 1 0 12 2Zm0 18.2a8.2 8.2 0 0 1-4.2-1.2l-.3-.2-3 .8.8-2.9-.2-.3A8.2 8.2 0 1 1 12 20.2Zm4.5-6.1c-.2-.1-1.5-.7-1.7-.8s-.4-.1-.6.1-.7.8-.8 1-.3.2-.5.1a6.7 6.7 0 0 1-3.3-2.9c-.3-.4.3-.4.7-1.3.1-.2 0-.3 0-.4l-.8-1.8c-.2-.5-.4-.4-.6-.4h-.5a1 1 0 0 0-.7.3 3 3 0 0 0-.9 2.2 5.2 5.2 0 0 0 1.1 2.7 11.8 11.8 0 0 0 4.5 4c1.7.7 2.3.8 3.2.6a2.7 2.7 0 0 0 1.8-1.2 2.2 2.2 0 0 0 .1-1.3c0-.1-.2-.2-.4-.3Z"/></svg>Falar no WhatsApp</a>
+      </div>
+      <nav class="ft-cols" aria-label="Links do rodapé">
+        <div><h3>Produto</h3><a href="/">Início</a><a href="#passos">Como funciona</a><a href="#recursos">Recursos</a><a href="#planos">Planos</a><a href="#duvidas">Dúvidas</a></div>
+        <div><h3>Conta</h3><a href="https://app.bubbly.app.br/login">Entrar</a><a href="https://app.bubbly.app.br/login?criar=1">Testar grátis</a></div>
+        <div><h3>Legal</h3><a href="/privacidade">Política de Privacidade</a><a href="/termos">Termos de uso</a><a href="/privacidade#google">Dados do Google</a></div>
+      </nav>
+    </div>
+    <div class="ft-mark" aria-hidden="true">bubbly</div>
+    <div class="ft-bottom">
+      <span>© 2026 Bubbly · Feito pela WebCode no Brasil</span>
+      <span>WEB CODE DESENVOLVIMENTO SOFTWARE LTDA · CNPJ 67.637.219/0001-77 · Rua Anna Ortega Traballi, 430 · São José dos Campos, SP</span>
+    </div>
+  </div>
+</footer>
+</main>
+
+<script>
+(function(){
+  var IC={chat:'<path d="M21 12a9 9 0 0 1-13.5 7.8L3 21l1.2-4.5A9 9 0 1 1 21 12z"/><path d="M9 10.5c.5 1.6 1.9 3 3.5 3.5l1.2-1.1 1.8.8-.3 1.6c-3.6.2-7.1-3.3-6.9-6.9l1.6-.3.8 1.8z" fill="currentColor" stroke="none"/>',
+    spark:'<path d="M12 3l1.8 5.2L19 10l-5.2 1.8L12 17l-1.8-5.2L5 10l5.2-1.8z"/><path d="M19 15l.7 1.8 1.8.7-1.8.7L19 20l-.7-1.8-1.8-.7 1.8-.7z"/>',
+    bell:'<path d="M6 8a6 6 0 0 1 12 0c0 7 3 9 3 9H3s3-2 3-9"/><path d="M10.3 21a1.9 1.9 0 0 0 3.4 0"/>',
+    cal:'<rect x="3" y="4" width="18" height="17" rx="3"/><path d="M16 2v4M8 2v4M3 10h18"/>',
+    wallet:'<rect x="3" y="6" width="18" height="14" rx="3"/><path d="M3 10h18M16 15h2"/>',
+    users:'<circle cx="9" cy="8" r="4"/><path d="M2 21a7 7 0 0 1 14 0"/><path d="M17 4a4 4 0 0 1 0 8M22 21a7 7 0 0 0-4-6.3"/>',
+    check:'<path d="M5 12.5l4.5 4.5L19 7.5"/>', checkw:'<path d="M5 12.5l4.5 4.5L19 7.5"/>',
+    phone:'<rect x="7" y="2" width="10" height="20" rx="2.5"/><path d="M11 18h2"/>',
+    clock:'<circle cx="12" cy="12" r="9"/><path d="M12 7v5l3 2"/>',
+    sun:'<circle cx="12" cy="12" r="4"/><path d="M12 2v2M12 20v2M2 12h2M20 12h2M5 5l1.5 1.5M17.5 17.5L19 19M5 19l1.5-1.5M17.5 6.5L19 5"/>',
+    pause:'<rect x="6" y="5" width="4" height="14" rx="1"/><rect x="14" y="5" width="4" height="14" rx="1"/>',
+    monitor:'<rect x="3" y="4" width="18" height="12" rx="2"/><path d="M8 20h8M12 16v4"/>',shield:'<path d="M12 3l8 3v6c0 5-3.5 8-8 9-4.5-1-8-4-8-9V6z"/><path d="M9 12l2 2 4-4"/>',help:'<circle cx="12" cy="12" r="9"/><path d="M9.5 9.5a2.5 2.5 0 1 1 3.5 2.3c-.6.3-1 .8-1 1.5V14M12 17h.01"/>',
+    tag:'<path d="M3 12V3h9l9 9-9 9z"/><circle cx="7.5" cy="7.5" r="1.5"/>'};
+  function svg(n,c){return '<svg viewBox="0 0 24 24" fill="none" stroke="'+(c||"currentColor")+'" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">'+IC[n]+'</svg>';}
+  document.querySelectorAll("[data-i]").forEach(function(e){var n=e.dataset.i;e.innerHTML=svg(n,n==="checkw"?"#fff":null);});
+  document.querySelectorAll("[data-i0]").forEach(function(e){e.insertAdjacentHTML("afterbegin",svg(e.dataset.i0));});
+  var top=document.getElementById("top"),nav=document.querySelector(".seg-nav"),ind=nav.querySelector(".seg-ind"),as=[].slice.call(nav.querySelectorAll("a")),cur=null;
+  function mv(a){if(a===cur)return;cur=a;as.forEach(function(x){x.classList.toggle("on",x===a);if(x===a)x.setAttribute("aria-current","true");else x.removeAttribute("aria-current")});
+    if(!a){nav.classList.remove("has");return}nav.classList.add("has");ind.style.left=a.offsetLeft+"px";ind.style.width=a.offsetWidth+"px"}
+  var secs=as.map(function(a){return document.querySelector(a.getAttribute("href"))});
+  function spy(){top.classList.toggle("stuck",scrollY>60);var y=innerHeight*.4,hit=null;
+    secs.forEach(function(sec,i){if(!sec)return;var r=sec.getBoundingClientRect();if(r.top<=y&&r.bottom>y)hit=as[i]});mv(hit)}
+  addEventListener("scroll",spy,{passive:true});addEventListener("resize",function(){var c=cur;cur=null;mv(c)});spy();
+})();
+</script>
+</body>
+</html>
