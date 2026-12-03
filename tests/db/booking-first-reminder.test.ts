@@ -65,7 +65,7 @@ d("confirmação do agendamento x 1º aviso (Postgres real)", () => {
     expect(sent).toHaveLength(1);
   });
 
-  it("mensagem ao agendar desligada: nada sai ao agendar e o 1º aviso sai depois, com a dica do SAIR", async () => {
+  it("mensagem ao agendar desligada: nada sai ao agendar e o 1º aviso sai depois, sem a frase do SAIR", async () => {
     const { sendBookingMessage } = await import("@/features/messaging/booking-send");
     const { sendReminders } = await import("@/features/reminders/core");
     const { withTenant } = await import("@/db/client");
@@ -78,7 +78,7 @@ d("confirmação do agendamento x 1º aviso (Postgres real)", () => {
     const port = { sendText: async (_: string, t: string) => (sent.push(t), { id: "r-off" }) };
     expect(await withTenant(T, (tx) => sendReminders(tx, port, now))).toMatchObject({ sent: 1 });
     expect(sent[0]).toContain("Responda com o número:");
-    expect(sent[0]).toMatch(/responder SAIR\.$/);
+    expect(sent[0]).not.toContain("SAIR");
     await admin`update tenants set booking_notice = true where id = ${T}`;
     await admin`update appointments set status = 'cancelled' where id = ${id}`;
   });
@@ -144,7 +144,7 @@ d("confirmação do agendamento x 1º aviso (Postgres real)", () => {
     await admin`update appointments set status = 'cancelled' where id = ${id}`;
   });
 
-  it("1ª mensagem automática da cliente conta do SAIR; as seguintes não", async () => {
+  it("nenhuma mensagem automática fala do SAIR (decisão 03/12)", async () => {
     const { sendBookingMessage } = await import("@/features/messaging/booking-send");
     const [{ id: C2 }] =
       await admin`insert into clients (tenant_id,name,phone_e164) values (${T},'Nova','+5511987650000') returning id`;
@@ -156,7 +156,7 @@ d("confirmação do agendamento x 1º aviso (Postgres real)", () => {
     sent.length = 0;
     expect(await sendBookingMessage(T, await mk(100), now)).toBe("sent");
     expect(await sendBookingMessage(T, await mk(120), now)).toBe("sent");
-    expect(sent[0]).toContain("Se preferir não receber lembretes, é só responder SAIR.");
+    expect(sent[0]).not.toContain("SAIR");
     expect(sent[1]).not.toContain("SAIR");
   });
 
