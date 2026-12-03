@@ -10,15 +10,15 @@ test("Ajustes > Pagamentos: padrões aprovados, salvar e continuar salvo", async
   // Padrões: sinal 30%, 24h, sinal fica em cima da hora e na falta, sessão usada na falta, pacote 90 dias
   await expect(page.getByLabel("Sinal sugerido")).toHaveValue("30");
   await expect(page.getByLabel("Antecedência para virar crédito")).toHaveValue("24");
-  await expect(page.getByRole("switch", { name: "Em cima da hora, sinal fica" })).toBeChecked();
-  await expect(page.getByRole("switch", { name: "Faltou, sinal fica" })).toBeChecked();
-  await expect(page.getByRole("switch", { name: "Faltou, perde a sessão do pacote" })).toBeChecked();
+  await expect(page.getByRole("switch", { name: "Cancelou com menos de 24h: você fica com o sinal" })).toBeChecked();
+  await expect(page.getByRole("switch", { name: "Faltou: você fica com o sinal" })).toBeChecked();
+  await expect(page.getByRole("switch", { name: "Faltou com pacote: perde a sessão" })).toBeChecked();
   await expect(page.getByLabel("Validade padrão dos pacotes")).toHaveValue("90");
 
   await page.getByLabel("Sinal sugerido").selectOption("50");
   await page.getByLabel("Antecedência para virar crédito").selectOption("48");
-  await expect(page.getByText("48 horas ou mais de antecedência.")).toBeVisible();
-  await page.getByRole("switch", { name: "Faltou, perde a sessão do pacote" }).click();
+  await expect(page.getByText("Cancelou com 48 horas ou mais: tudo vira crédito da cliente.")).toBeVisible();
+  await page.getByRole("switch", { name: "Faltou com pacote: perde a sessão" }).click();
   await expect(page.getByText("A sessão volta para o pacote.")).toBeVisible();
   await page.getByLabel("Chave Pix do estabelecimento").fill("salao@pix.com");
   await page.getByRole("button", { name: "Salvar pagamentos" }).click();
@@ -27,7 +27,7 @@ test("Ajustes > Pagamentos: padrões aprovados, salvar e continuar salvo", async
   await page.reload();
   await expect(page.getByLabel("Sinal sugerido")).toHaveValue("50");
   await expect(page.getByLabel("Antecedência para virar crédito")).toHaveValue("48");
-  await expect(page.getByRole("switch", { name: "Faltou, perde a sessão do pacote" })).not.toBeChecked();
+  await expect(page.getByRole("switch", { name: "Faltou com pacote: perde a sessão" })).not.toBeChecked();
   await expect(page.getByLabel("Chave Pix do estabelecimento")).toHaveValue("salao@pix.com");
 
   const a11y = await new AxeBuilder({ page }).include("main").analyze();

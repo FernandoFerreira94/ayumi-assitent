@@ -6,12 +6,25 @@ import { Icon } from "@/components/ui/Icon";
 import type { GuideOutcome, WalletGuide } from "./rules";
 
 const TONE: Record<GuideOutcome["tone"], string> = {
-  ok: "bg-ok-bg text-ok",
-  keep: "bg-soft text-primary-text",
-  same: "bg-soft text-muted",
+  ok: "text-ok",
+  keep: "text-primary-text",
+  same: "text-muted",
 };
 
-/** "Como funciona": o caminho do agendamento em 3 passos, o resultado de cada situação e 3 lembretes. */
+/** Texto com trechos **assim** em negrito (os números das regras). */
+function Rich({ text }: { text: string }) {
+  return text.split("**").map((part, i) =>
+    i % 2 ? (
+      <strong key={i} className="font-extrabold text-primary-text">
+        {part}
+      </strong>
+    ) : (
+      part
+    ),
+  );
+}
+
+/** "Como funciona": o que é crédito, o caminho do agendamento em 3 passos, cada situação e os lembretes. */
 export function WalletRulesSheet({ guide, className = "" }: { guide: WalletGuide; className?: string }) {
   const side = useSheetSide();
   return (
@@ -34,9 +47,7 @@ export function WalletRulesSheet({ guide, className = "" }: { guide: WalletGuide
           <SidePanelClose />
           <div className={SHEET_SCROLL}>
             <Drawer.Title className="pb-1 text-xl font-bold">Como funciona</Drawer.Title>
-            <Drawer.Description className="pb-4 text-sm font-semibold text-muted">
-              Tudo acontece sozinho.
-            </Drawer.Description>
+            <Drawer.Description className="pb-4 text-base font-semibold text-muted">{guide.intro}</Drawer.Description>
 
             <ol className="grid gap-0 pb-4" aria-label="Passo a passo">
               {guide.steps.map((s, i) => (
@@ -51,29 +62,37 @@ export function WalletRulesSheet({ guide, className = "" }: { guide: WalletGuide
                     <span className="block font-bold">
                       {i + 1}. {s.title}
                     </span>
-                    <span className="block text-sm font-semibold text-muted">{s.text}</span>
+                    <span className="block text-sm font-semibold text-muted">
+                      <Rich text={s.text} />
+                    </span>
                   </p>
                 </li>
               ))}
             </ol>
 
-            <h3 className="pb-2 text-xs font-bold uppercase tracking-wide text-muted">E se…</h3>
-            <ul className="grid gap-2 pb-4">
-              {guide.outcomes.map((o) => (
-                <li key={o.when} className="flex items-center gap-3 rounded-2xl bg-surface px-4 py-2.5">
-                  <span className="min-w-0 flex-1 text-sm font-bold">{o.when}</span>
-                  <span className={`shrink-0 rounded-full px-2.5 py-1 text-xs font-bold ${TONE[o.tone]}`}>
-                    {o.result}
-                  </span>
-                </li>
-              ))}
-            </ul>
+            {guide.groups.map((g) => (
+              <section key={g.title} className="pb-4">
+                <h3 className="pb-2 text-xs font-bold uppercase tracking-wide text-muted">{g.title}</h3>
+                <ul className="grid gap-2">
+                  {g.items.map((o) => (
+                    <li key={o.when} className="rounded-2xl bg-surface px-4 py-2.5">
+                      <span className="block text-sm font-bold">
+                        <Rich text={o.when} />
+                      </span>
+                      <span className={`block text-sm font-bold ${TONE[o.tone]}`}>{o.result}</span>
+                    </li>
+                  ))}
+                </ul>
+              </section>
+            ))}
 
             <ul className="grid gap-1.5 rounded-2xl bg-soft px-4 py-3 pb-3">
               {guide.notes.map((n) => (
                 <li key={n} className="flex gap-2 text-sm font-semibold">
                   <span aria-hidden="true" className="mt-2 size-1.5 shrink-0 rounded-full bg-primary" />
-                  {n}
+                  <span>
+                    <Rich text={n} />
+                  </span>
                 </li>
               ))}
             </ul>

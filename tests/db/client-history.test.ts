@@ -14,7 +14,8 @@ d("histórico da cliente (Postgres real)", () => {
   const ids: Record<string, string> = {};
 
   const appt = async (tenant: string, client: string, service: string, at: string, status: string, price = 5000) => {
-    const [{ id }] = await admin`insert into appointments (tenant_id, client_id, service_id, starts_at, ends_at, price_cents, status)
+    const [{ id }] =
+      await admin`insert into appointments (tenant_id, client_id, service_id, starts_at, ends_at, price_cents, status)
       values (${tenant}, ${client}, ${service}, ${at}::timestamptz, ${at}::timestamptz + interval '1 hour', ${price}, ${status})
       returning id`;
     return id as string;
@@ -47,7 +48,8 @@ d("histórico da cliente (Postgres real)", () => {
     // dinheiro: sinal do done2, pagamento anulado (não aparece) e devolução avulsa
     await admin`insert into client_ledger (tenant_id, client_id, appointment_id, kind, amount_cents, method, occurred_at)
       values (${T}, ${ana}, ${ids.done2}, 'payment', 2000, 'pix', '2026-10-18T12:00:00Z')`;
-    const [{ id: wrong }] = await admin`insert into client_ledger (tenant_id, client_id, appointment_id, kind, amount_cents, occurred_at)
+    const [{ id: wrong }] =
+      await admin`insert into client_ledger (tenant_id, client_id, appointment_id, kind, amount_cents, occurred_at)
       values (${T}, ${ana}, ${ids.done1}, 'payment', 5000, '2026-09-01T15:00:00Z') returning id`;
     await admin`insert into client_ledger (tenant_id, client_id, appointment_id, kind, amount_cents, reverses_id, occurred_at)
       values (${T}, ${ana}, ${ids.done1}, 'payment', -5000, ${wrong}, '2026-09-01T16:00:00Z')`;
@@ -56,8 +58,13 @@ d("histórico da cliente (Postgres real)", () => {
     await admin`insert into client_ledger (tenant_id, client_id, kind, amount_cents, method, occurred_at)
       values (${T}, ${ana}, 'refund', 1500, 'pix', '2026-10-03T12:00:00Z')`;
 
+    // falta: sinal de R$ 15 ficou para o salão e R$ 10 virou crédito (o pago foi R$ 25)
+    await admin`insert into client_ledger (tenant_id, client_id, appointment_id, kind, amount_cents, occurred_at)
+      values (${T}, ${ana}, ${ids.noShow}, 'retained', 1500, '2026-09-15T14:00:00Z'), (${T}, ${ana}, ${ids.noShow}, 'credit_in', 1000, '2026-09-15T13:59:00Z')`;
+
     // pacote vendido (venda + sessões) e um atendimento que usou o pacote
-    const [{ id: pkg }] = await admin`insert into client_packages (tenant_id, client_id, name, service_id, service_ids, sessions_total, price_cents, sold_on, expires_on, created_at)
+    const [{ id: pkg }] =
+      await admin`insert into client_packages (tenant_id, client_id, name, service_id, service_ids, sessions_total, price_cents, sold_on, expires_on, created_at)
       values (${T}, ${ana}, 'Pague 3 leve 4', ${svc}, ${[svc]}::uuid[], 4, 15000, '2026-10-10', '2030-01-08', '2026-10-10T12:00:00Z') returning id`;
     await admin`insert into client_ledger (tenant_id, client_id, client_package_id, kind, sessions, occurred_at)
       values (${T}, ${ana}, ${pkg}, 'session_grant', 4, '2026-10-10T12:00:00Z')`;
@@ -69,13 +76,24 @@ d("histórico da cliente (Postgres real)", () => {
   });
   afterAll(async () => admin.end());
 
-  const page = (filter: import("@/features/clients/history-rules").HistoryFilter, cursor: string | null = null, size = 20) =>
-    withTenant(T, (tx) => h.clientHistoryPage(tx, ana, filter, rules.decodeCursor(cursor), size));
+  const page = (
+    filter: import("@/features/clients/history-rules").HistoryFilter,
+    cursor: string | null = null,
+    size = 20,
+  ) => withTenant(T, (tx) => h.clientHistoryPage(tx, ana, filter, rules.decodeCursor(cursor), size));
+
+  it("falta: traz o que ficou como sinal e o que virou crédito", async () => {
+    const { items } = await page("no_show");
+    const v = items[0];
+    expect(v).toMatchObject({ type: "visit", retainedCents: 1500, creditInCents: 1000, sessionBack: false });
+  });
 
   it("tudo: atendimentos, pacote e dinheiro avulso, do mais novo ao mais velho; anulação some", async () => {
     const { items, next } = await page("all");
     expect(next).toBeNull();
-    expect(items.map((e) => `${e.type}:${e.type === "visit" ? e.status : e.type === "money" ? e.kind : e.name}`)).toEqual([
+    expect(
+      items.map((e) => `${e.type}:${e.type === "visit" ? e.status : e.type === "money" ? e.kind : e.name}`),
+    ).toEqual([
       "visit:confirmed",
       "visit:done",
       "package:Pague 3 leve 4",
@@ -97,6 +115,8 @@ d("histórico da cliente (Postgres real)", () => {
       "payment:15000",
       "refund:1500",
       "credit_in:1500",
+      "retained:1500",
+      "credit_in:1000",
     ]);
     const sinal = items[0];
     if (sinal.type !== "money") throw new Error();
@@ -123,8 +143,10 @@ d("histórico da cliente (Postgres real)", () => {
   });
 
   it("resumo: números do salão certo", async () => {
-    const s = await withTenant(T, (tx) => h.clientHistorySummary(tx, ana, "2026-11-23", new Date("2026-11-23T12:00:00Z")));
-    expect(s).toMatchObject({ done: 2, noShows: 1, cancelled: 1, spentCents: 11000, creditCents: 0 });
+    const s = await withTenant(T, (tx) =>
+      h.clientHistorySummary(tx, ana, "2026-11-23", new Date("2026-11-23T12:00:00Z")),
+    );
+    expect(s).toMatchObject({ done: 2, noShows: 1, cancelled: 1, spentCents: 11000, creditCents: 1000 });
     expect(s?.next?.toISOString()).toBe("2030-01-10T13:00:00.000Z");
     expect(s?.plans).toEqual([{ name: "Pague 3 leve 4", left: 3, total: 4, expiresOn: "2030-01-08" }]);
   });

@@ -152,7 +152,7 @@ test("criar Pague 3 leve 4, vender na ficha e agendar usando a sessão", async (
   await page.getByRole("button", { name: "Como funciona" }).click();
   const guia = page.getByRole("dialog", { name: "Como funciona" });
   await expect(guia).toContainText("Cancelou com 24h ou mais");
-  await expect(guia).toContainText("Crédito nunca vence");
+  await expect(guia).toContainText("Crédito não vence");
   await page.keyboard.press("Escape");
 
   // Desativar não exclui: vai para "Fora do ar" com o selo; editar e excluir (nunca vendido = apaga de vez)
