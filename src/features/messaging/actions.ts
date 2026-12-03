@@ -12,6 +12,12 @@ import { overDailyLimit } from "./quota";
 import { MAX_MESSAGE, sendDirect } from "./send";
 import { listConversation, markRead, recordMessage, type ConversationMessage } from "./store";
 import { errCode } from "@/lib/log";
+import { inClientScope, scopeFor } from "@/features/clients/scope";
+import type { Tx } from "@/db/client";
+import type { Actor } from "@/features/team/permissions";
+
+/** A conversa é de uma cliente que o login vê (profissional: só as dela). */
+const mayTalkTo = async (tx: Tx, me: Actor, clientId: string) => inClientScope(tx, clientId, await scopeFor(tx, me));
 
 const input = z.object({ clientId: z.string().uuid(), text: z.string().trim().min(1).max(MAX_MESSAGE) });
 const clientIdOnly = z.string().uuid();
@@ -21,11 +27,13 @@ const clientIdOnly = z.string().uuid();
  * deste salão), nunca do navegador: assim não dá para usar a ação para escrever a qualquer número.
  */
 export async function sendClientMessage(clientId: string, text: string): Promise<ActionResult> {
-  const { tenantId } = await requireTenant();
+  const me = await requireTenant();
+  const { tenantId } = me;
   const p = input.safeParse({ clientId, text });
   if (!p.success) return fail("VALIDATION", String(p.error.issues[0]?.path[0] ?? ""));
   try {
     const { cli, limited } = await withTenant(tenantId, async (tx) => {
+      if (!(await mayTalkTo(tx, me, p.data.clientId))) return { cli: undefined, limited: false };
       const [c] = await tx.select({ phone: clients.phoneE164 }).from(clients).where(eq(clients.id, p.data.clientId));
       return { cli: c, limited: c ? await overDailyLimit(tx) : false };
     });
@@ -51,16 +59,16 @@ export async function sendClientMessage(clientId: string, text: string): Promise
 
 /** Conversa com a cliente para a folha; abrir marca as recebidas como lidas (somem do sino). */
 export async function loadConversation(clientId: string): Promise<ActionResult<ConversationMessage[]>> {
-  const { tenantId } = await requireTenant();
+  const me = await requireTenant();
   const id = clientIdOnly.safeParse(clientId);
   if (!id.success) return fail("VALIDATION");
   try {
-    return ok(
-      await withTenant(tenantId, async (tx) => {
-        await markRead(tx, id.data);
-        return listConversation(tx, id.data);
-      }),
-    );
+    const conversation = await withTenant(me.tenantId, async (tx) => {
+      if (!(await mayTalkTo(tx, me, id.data))) return null;
+      await markRead(tx, id.data);
+      return listConversation(tx, id.data);
+    });
+    return conversation ? ok(conversation) : fail("NOT_ALLOWED");
   } catch {
     return fail("UNKNOWN");
   }
@@ -68,12 +76,14 @@ export async function loadConversation(clientId: string): Promise<ActionResult<C
 
 /** Nome e telefone da cliente para abrir a conversa a partir de uma notificação (só clientes deste salão). */
 export async function loadChatClient(clientId: string): Promise<ActionResult<{ name: string; phone: string }>> {
-  const { tenantId } = await requireTenant();
+  const me = await requireTenant();
   const id = clientIdOnly.safeParse(clientId);
   if (!id.success) return fail("VALIDATION");
   try {
-    const [cli] = await withTenant(tenantId, (tx) =>
-      tx.select({ name: clients.name, phone: clients.phoneE164 }).from(clients).where(eq(clients.id, id.data)),
+    const [cli] = await withTenant(me.tenantId, async (tx) =>
+      (await mayTalkTo(tx, me, id.data))
+        ? tx.select({ name: clients.name, phone: clients.phoneE164 }).from(clients).where(eq(clients.id, id.data))
+        : [],
     );
     if (!cli) return fail("NOT_ALLOWED");
     return ok({ name: cli.name, phone: cli.phone ? maskPhone(cli.phone) : "" });

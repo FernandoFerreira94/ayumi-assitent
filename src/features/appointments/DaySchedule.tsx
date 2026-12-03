@@ -38,6 +38,7 @@ export async function DaySchedule({
   calendar = false,
   actions = true,
   scope,
+  clientScopeId,
 }: {
   tenantId: string;
   date: string;
@@ -49,6 +50,8 @@ export async function DaySchedule({
   actions?: boolean;
   /** Profissional filtrada e opções do agendar (sem ele, a agenda do salão todo, como sempre). */
   scope?: AgendaScope;
+  /** Login de profissional: o agendar lista só as clientes dela (`clients/scope-server.clientScopeOf`). */
+  clientScopeId?: string;
 }) {
   const prof = scope?.filterId;
   const today = todayStr();
@@ -66,7 +69,7 @@ export async function DaySchedule({
     openHours: all ? teamWeek(all) : await getHours(tx, prof ?? scope?.defaultId),
     dayBlocks: await listBlocks(tx, dayRange(date), prof),
     weekRows: await listDay(tx, weekRange, prof),
-    clients: await searchClients(tx, ""),
+    clients: await searchClients(tx, "", clientScopeId),
     services: await listBookable(tx),
     wallet: await getWalletSettings(tx),
   }));

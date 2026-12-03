@@ -19,6 +19,7 @@ import { loadAgendaScope } from "@/features/team/agenda-scope-server";
 import { ownAgendaId } from "@/features/team/permissions";
 import { canSeeMoney } from "@/features/team/access";
 import { ProfessionalFilter } from "@/features/team/ProfessionalFilter";
+import { clientScopeOf } from "@/features/clients/scope-server";
 
 export const metadata: Metadata = { title: "Painel" };
 
@@ -37,6 +38,7 @@ export default async function PainelPage({ searchParams }: PageProps<"/agenda">)
   await concludePastOnOpen(tenantId);
   // Com 2+ profissionais: filtro "Todas / por profissional"; profissional vê só a própria agenda
   const scope = await loadAgendaScope(me);
+  const clientScopeId = await clientScopeOf(me);
   const [rows, facts] = await Promise.all([
     withTenant(tenantId, (tx) => listDay(tx, dayRange(date), scope.filterId)),
     date === today ? loadMascotFacts(tenantId) : undefined,
@@ -85,7 +87,7 @@ export default async function PainelPage({ searchParams }: PageProps<"/agenda">)
             <ProfessionalFilter choices={scope.choices} active={scope.filterId} />
             {desk ? (
               <AgendaTabs
-                day={<DaySchedule tenantId={tenantId} date={date} withStrip base="/agenda" actions={false} scope={scope} />}
+                day={<DaySchedule tenantId={tenantId} date={date} withStrip base="/agenda" actions={false} scope={scope} clientScopeId={clientScopeId} />}
                 week={
                   <Suspense fallback={<BoxSkeleton h="h-48" />}>
                     <DeskWeek {...p} />
@@ -93,7 +95,7 @@ export default async function PainelPage({ searchParams }: PageProps<"/agenda">)
                 }
               />
             ) : (
-              <DaySchedule tenantId={tenantId} date={date} withStrip base="/agenda" actions={false} scope={scope} />
+              <DaySchedule tenantId={tenantId} date={date} withStrip base="/agenda" actions={false} scope={scope} clientScopeId={clientScopeId} />
             )}
           </div>
         </div>

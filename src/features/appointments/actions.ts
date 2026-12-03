@@ -20,6 +20,7 @@ import type { RescheduleNoticeResult } from "@/features/messaging/reschedule-res
 import { messagingForInstance } from "@/features/messaging/evolution";
 import type { SyncResult } from "@/features/google/sync";
 import { searchClients } from "@/features/clients/core";
+import { scopeFor } from "@/features/clients/scope";
 import { listBookable } from "@/features/services/core";
 import { getHours } from "@/features/hours/core";
 import { convertExternalBlock, listBlocks } from "@/features/blocks/core";
@@ -62,7 +63,8 @@ export async function loadBookingOptions(): Promise<ActionResult<BookingOptions>
       me.tenantId,
       async (tx) =>
         [
-          await searchClients(tx, ""),
+          // Profissional: só as clientes dela; cliente de fora ela acha pelo telefone completo (searchBookingClients)
+          await searchClients(tx, "", await scopeFor(tx, me)),
           await listBookable(tx),
           await getHours(tx, scope.defaultId),
           await getWalletSettings(tx),
@@ -75,6 +77,24 @@ export async function loadBookingOptions(): Promise<ActionResult<BookingOptions>
       professionals: scope.choices,
       professionalId: scope.defaultId,
     });
+  } catch {
+    return fail("UNKNOWN");
+  }
+}
+
+/**
+ * Busca do agendar. Para a profissional, além das clientes dela, o telefone completo (DDD + número) acha a cliente
+ * de outra profissional, com `outsideScope` e só nome e telefone, para ela poder marcar (§5). Dona e gerente: todas.
+ */
+export async function searchBookingClients(
+  q: string,
+): Promise<ActionResult<(BookingOptions["clients"][number] & { outsideScope?: true })[]>> {
+  const me = await requireTenant();
+  if (typeof q !== "string" || q.length > 100) return fail("VALIDATION");
+  try {
+    const rows = await withTenant(me.tenantId, async (tx) => searchClients(tx, q, await scopeFor(tx, me)));
+    const options = bookingOptions(rows, []).clients;
+    return ok(options.map((o, i) => (rows[i]!.outsideScope ? { ...o, outsideScope: true as const } : o)));
   } catch {
     return fail("UNKNOWN");
   }

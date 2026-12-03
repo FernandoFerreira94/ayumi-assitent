@@ -576,11 +576,12 @@ export function ClientCardContent({
               <span className="block font-semibold text-muted">Nenhum marcado</span>
             )}
           </p>
-          <dl className="grid grid-cols-3 gap-2 text-center">
+          <dl className={`grid gap-2 text-center ${data.spentCents === null ? "grid-cols-2" : "grid-cols-3"}`}>
             {(
               [
                 [String(data.visits), data.visits === 1 ? "visita" : "visitas"],
-                [formatBRL(data.spentCents), "gastou"],
+                // Gerente não vê o dinheiro do salão (gasto da cliente)
+                ...(data.spentCents === null ? [] : [[formatBRL(data.spentCents), "gastou"] as const]),
                 [String(data.noShows), data.noShows === 1 ? "falta" : "faltas"],
               ] as const
             ).map(([value, label]) => (

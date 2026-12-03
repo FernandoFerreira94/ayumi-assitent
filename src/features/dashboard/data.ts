@@ -71,7 +71,7 @@ export const loadDashboard = cache(async (tenantId: string, date: string, profes
     if (picked) {
       const r = picked.row;
       const [summary, [extra]] = await Promise.all([
-        clientSummary(tx, r.clientId, now),
+        clientSummary(tx, r.clientId, now, professionalId),
         tx.select({ notes: clients.notes }).from(clients).where(eq(clients.id, r.clientId)),
       ]);
       next = {

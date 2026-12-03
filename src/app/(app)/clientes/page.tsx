@@ -27,6 +27,8 @@ import { ClientSearch } from "@/features/clients/ClientSearch";
 import { groupByLetter } from "@/lib/groupByLetter";
 import { phoneLabel } from "@/lib/phone";
 import { requireTenant } from "@/lib/tenant";
+import { scopeFor } from "@/features/clients/scope";
+import { ownAgendaId } from "@/features/team/permissions";
 
 export const metadata: Metadata = { title: "Clientes" };
 
@@ -36,15 +38,22 @@ export default async function ClientesPage({ searchParams }: PageProps<"/cliente
   const q = typeof raw === "string" ? raw : "";
   const filter = !q && isClientFilter(rawFilter) ? rawFilter : null;
   const now = new Date();
-  const { tenantId } = await requireTenant();
+  const me = await requireTenant();
+  const { tenantId } = me;
   const today = todayStr();
-  const { all, total, due, statRows } = await withTenant(tenantId, async (tx) => ({
-    all: await searchClients(tx, q),
-    total: await countClients(tx),
-    statRows: await clientStats(tx, now),
-    // na busca, só a lista: "Para chamar" é para quem abre Clientes sem procurar ninguém
-    due: q ? [] : await listDueReturns(tx, addDays(today, -30), addDays(today, 7)),
-  }));
+  const { all, total, due, statRows } = await withTenant(tenantId, async (tx) => {
+    // Profissional: só as clientes dela (dona e gerente: todas, as mesmas consultas de antes)
+    const scopeId = await scopeFor(tx, me);
+    return {
+      // Achada fora do recorte pelo telefone completo só serve ao agendar: a lista não mostra
+      all: (await searchClients(tx, q, scopeId)).filter((c) => !c.outsideScope),
+      total: await countClients(tx, scopeId),
+      // Números de cada cliente: os da profissional são só com ela
+      statRows: await clientStats(tx, now, ownAgendaId(me)),
+      // na busca, só a lista: "Para chamar" é para quem abre Clientes sem procurar ninguém
+      due: q ? [] : await listDueReturns(tx, addDays(today, -30), addDays(today, 7), now, scopeId),
+    };
+  });
   const stats = new Map<string, Stats>(statRows.map((r) => [r.clientId, r]));
   const list = filter ? applyClientFilter(all, stats, filter, now) : all;
   const view = (c: (typeof all)[number]) => ({
