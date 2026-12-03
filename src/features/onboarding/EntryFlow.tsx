@@ -309,7 +309,7 @@ const INTRO: { title: string; text: string; icon: IconName; tint: Tint; sample: 
     tint: "green",
     sample: [
       ["Recebido no mês", "R$ 3.240", true],
-      ["Gastos", "R$ 820", false],
+      ["Despesas", "R$ 820", false],
       ["A receber", "R$ 610", false],
     ],
   },

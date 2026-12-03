@@ -342,13 +342,13 @@ function EditRecurringSheet({
                   </button>
                 </div>
                 <p className="rounded-2xl bg-bg px-4 py-3 text-sm font-semibold text-muted">
-                  Pausar: não lança nos próximos meses até você retomar. Encerrar: para de vez; os gastos já lançados
+                  Pausar: não lança nos próximos meses até você retomar. Encerrar: para de vez; as despesas já lançadas
                   continuam no histórico.
                 </p>
               </form>
             ) : shown ? (
               <p className="rounded-2xl bg-bg px-4 py-3 text-sm font-semibold text-muted">
-                Encerrada: não entra mais nos próximos meses. Os gastos já lançados continuam no histórico. Para voltar
+                Encerrada: não entra mais nos próximos meses. As despesas já lançadas continuam no histórico. Para voltar
                 a lançar, crie uma despesa fixa nova.
               </p>
             ) : null}

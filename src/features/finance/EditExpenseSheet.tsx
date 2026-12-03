@@ -19,7 +19,7 @@ import { input } from "./NewExpenseSheet";
 const toMask = (cents: number) => maskMoney(String(cents));
 
 /**
- * Muda ou apaga um gasto lançado. Num gasto de despesa fixa, muda só aquele mês (o molde segue igual).
+ * Muda ou apaga uma despesa lançada. Numa despesa de despesa fixa, muda só aquele mês (o molde segue igual).
  * Controlado por quem abre (uma folha só para a lista inteira).
  */
 export function EditExpenseSheet({
@@ -30,7 +30,7 @@ export function EditExpenseSheet({
   today,
 }: {
   expense: ExpenseRow | null;
-  /** Valor do molde, quando o gasto veio de uma despesa fixa */
+  /** Valor do molde, quando a despesa veio de uma despesa fixa */
   moldCents?: number;
   onClose: () => void;
   categories?: CustomCategoryRow[];
@@ -38,11 +38,11 @@ export function EditExpenseSheet({
   today: string;
 }) {
   const side = useSheetSide();
-  // Guarda o último gasto aberto para a folha não esvaziar enquanto fecha
+  // Guarda o última despesa aberta para a folha não esvaziar enquanto fecha
   const [shown, setShown] = useState(expense);
   const [amount, setAmount] = useState("");
   const [removing, startRemove] = useTransition();
-  // Abriu outro gasto: ajusta durante o render (sem efeito em cascata)
+  // Abriu outra despesa: ajusta durante o render (sem efeito em cascata)
   const [prev, setPrev] = useState(expense);
   if (expense !== prev) {
     setPrev(expense);
@@ -54,7 +54,7 @@ export function EditExpenseSheet({
   const [state, action] = useActionState(async (prev: ActionResult | null, fd: FormData) => {
     const res = await editExpense(prev, fd);
     if (res.ok) {
-      notify.success(shown?.recurringId ? `Valor de ${monthName(shown.spentOn)} ajustado` : "Gasto atualizado");
+      notify.success(shown?.recurringId ? `Valor de ${monthName(shown.spentOn)} ajustado` : "Despesa atualizada");
       onClose();
     } else if (res.code !== "VALIDATION") notify.error(res.code);
     return res;
@@ -66,7 +66,7 @@ export function EditExpenseSheet({
     startRemove(async () => {
       const res = await deleteExpense(shown.id);
       if (res.ok) {
-        notify.success(shown.recurringId ? `Tirado de ${monthName(shown.spentOn)}` : "Gasto removido");
+        notify.success(shown.recurringId ? `Tirado de ${monthName(shown.spentOn)}` : "Despesa removida");
         onClose();
       } else notify.error(res.code, remove);
     });
@@ -150,7 +150,7 @@ export function EditExpenseSheet({
                   className="btn-glass inline-flex min-h-12 items-center justify-center gap-2 rounded-full px-4 font-bold text-fail! disabled:opacity-60"
                 >
                   {removing ? <span className="spin" aria-hidden="true" /> : <Icon name="trash" size={18} />}
-                  {fixed ? "Tirar deste mês" : "Apagar gasto"}
+                  {fixed ? "Tirar deste mês" : "Apagar despesa"}
                 </button>
               </form>
             ) : null}
@@ -166,7 +166,7 @@ const monthName = (date: string) =>
     .split(" ")[0]
     .toLowerCase();
 
-/** Selo "Fixa" dos gastos lançados por uma despesa fixa. */
+/** Selo "Fixa" das despesas lançadas por uma despesa fixa. */
 export function FixedBadge() {
   return (
     <span className="inline-flex shrink-0 items-center gap-1 rounded-full bg-soft px-2 py-0.5 text-xs font-bold text-primary-text">

@@ -66,7 +66,7 @@ export type DemonstrativoInput = {
 
 const cols = (label: string, value: string | number = ""): (string | number)[] => [label, value, "", ""];
 
-/** Monta o despesas.csv como demonstrativo de gastos e lucro (opção A). */
+/** Monta o despesas.csv como demonstrativo de despesas e lucro (opção A). */
 export function buildDespesasDemonstrativo(input: DemonstrativoInput): string {
   const now = input.now ?? new Date();
   const cats = catalog(input.categories ?? []);
@@ -75,7 +75,7 @@ export function buildDespesasDemonstrativo(input: DemonstrativoInput): string {
   const lucroCents = input.receitaCents - despesaCents;
 
   return toCsvGrid([
-    cols("Bubbly · Demonstrativo de gastos e lucro"),
+    cols("Bubbly · Demonstrativo de despesas e lucro"),
     cols("Estabelecimento", input.studio),
     cols("Responsável", input.ownerName ?? ""),
     cols("Telefone", formatExportPhone(input.businessPhone)),

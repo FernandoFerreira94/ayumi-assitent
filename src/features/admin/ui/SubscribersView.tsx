@@ -68,13 +68,13 @@ export function SubscribersView({ rows }: { rows: OverviewRow[] }) {
 
       <div className="grid gap-2 sm:grid-cols-[minmax(0,1fr)_auto_auto_auto]">
         <label className="relative">
-          <span className="sr-only">Buscar estabelecimento ou dona</span>
+          <span className="sr-only">Buscar estabelecimento ou responsável</span>
           <Icon name="search" size={18} className="pointer-events-none absolute left-4 top-1/2 -translate-y-1/2 text-muted" />
           <input
             type="search"
             value={q}
             onChange={(e) => setQ(e.target.value)}
-            placeholder="Buscar estabelecimento ou dona"
+            placeholder="Buscar estabelecimento ou responsável"
             className={`${adminInput} min-h-11 pl-11`}
           />
         </label>

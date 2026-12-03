@@ -64,7 +64,7 @@ d("exportar meus dados (Postgres real)", () => {
     const files = await exportTenantData(A, now);
     const lines = files.despesas.slice(bom.length).split("\r\n");
     expect(lines).toEqual([
-      "Bubbly · Demonstrativo de gastos e lucro;;;",
+      "Bubbly · Demonstrativo de despesas e lucro;;;",
       "Estabelecimento;Estúdio A;;",
       "Responsável;Ana Dona;;",
       "Telefone;(11) 97777-0000;;",
@@ -92,7 +92,7 @@ d("exportar meus dados (Postgres real)", () => {
     expect(files.clientes).toBe(`${bom}nome;telefone;email;observacoes`);
     expect(files.agendamentos).toBe(`${bom}inicio;cliente;servicos;valor;status`);
     expect(files.despesas.slice(bom.length).split("\r\n")).toEqual([
-      "Bubbly · Demonstrativo de gastos e lucro;;;",
+      "Bubbly · Demonstrativo de despesas e lucro;;;",
       "Estabelecimento;Estúdio C;;",
       "Responsável;;;",
       "Telefone;;;",

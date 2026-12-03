@@ -78,7 +78,7 @@ describe("buildDespesasDemonstrativo", () => {
       receitaCents: 485000,
     });
     expect(lines).toEqual([
-      "Bubbly · Demonstrativo de gastos e lucro;;;",
+      "Bubbly · Demonstrativo de despesas e lucro;;;",
       "Estabelecimento;Studio Exemplo;;",
       "Responsável;Maria Exemplo;;",
       "Telefone;(12) 99999-0000;;",
@@ -101,7 +101,7 @@ describe("buildDespesasDemonstrativo", () => {
   it("perfil vazio e sem lançamentos: resumo 0,00, período '-' e só o cabeçalho da tabela", () => {
     const lines = linesOf(emptyInput);
     expect(lines).toEqual([
-      "Bubbly · Demonstrativo de gastos e lucro;;;",
+      "Bubbly · Demonstrativo de despesas e lucro;;;",
       "Estabelecimento;;;",
       "Responsável;;;",
       "Telefone;;;",
