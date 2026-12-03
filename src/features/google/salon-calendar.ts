@@ -87,13 +87,14 @@ export async function syncSalonAppointment(
   const plan = src && (await planOf(tx, appointmentId));
   if (!src || !plan) return "skipped";
 
+  // null = a conta não tem Google; erro (token, rede) sobe para quem chamou tratar sem perder o vínculo
   const ports = new Map<string, Promise<CalendarPort | null>>();
   const port = (userId: string) => {
-    if (!ports.has(userId))
-      ports.set(
-        userId,
-        portFor(userId).catch(() => null),
-      );
+    if (!ports.has(userId)) {
+      const p = portFor(userId);
+      p.catch(() => {}); // tratado em cada uso; evita rejeição sem dono
+      ports.set(userId, p);
+    }
     return ports.get(userId)!;
   };
   const known = new Map(
@@ -132,16 +133,17 @@ export async function syncSalonAppointment(
     if (userId === plan.primary?.userId) result = failure(e);
   };
 
-  // 1) Sai de quem não deve mais ter o evento
+  // 1) Sai de quem não deve mais ter o evento. Sem Google nessa conta ou com erro: o vínculo fica (o evento
+  // continua lá, e o vínculo impede que a importação o traga de volta como bloqueio); tenta de novo depois.
   for (const [userId, eventId] of known) {
     if (wanted.some((w) => w.userId === userId)) continue;
-    const p = await port(userId);
     try {
-      if (p) await p.deleteEvent(eventId);
-      // Sem Google nessa conta (desconectou): não há como apagar lá; o vínculo sai
+      const p = await port(userId);
+      if (!p) continue;
+      await p.deleteEvent(eventId);
       await unlink(userId, eventId);
     } catch (e) {
-      fail(userId, e); // o vínculo fica para tentar de novo
+      fail(userId, e);
     }
   }
 
@@ -149,15 +151,15 @@ export async function syncSalonAppointment(
   const base = eventFor(src);
   for (const target of wanted) {
     const isPrimary = target.userId === plan.primary?.userId;
-    const p = await port(target.userId);
-    if (!p) {
-      if (isPrimary) result = "skipped";
-      continue;
-    }
     const event = isPrimary
       ? base
       : { ...base, summary: `${plan.professionalName} · ${base.summary}`, attendeeEmail: undefined };
     try {
+      const p = await port(target.userId);
+      if (!p) {
+        if (isPrimary) result = "skipped";
+        continue;
+      }
       const eventId = known.get(target.userId);
       if (eventId) {
         await p.updateEvent(eventId, event);

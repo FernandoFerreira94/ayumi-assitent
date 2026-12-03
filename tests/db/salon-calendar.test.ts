@@ -305,6 +305,48 @@ d("calendário do salão no Google e no link do iPhone (Postgres real)", () => {
     }
   });
 
+  it("erro de token no Google da dona ao cancelar: o vínculo fica e o evento não volta como bloqueio", async () => {
+    const a = await appt(T, bia);
+    await google.syncAppointmentSafe(T, a);
+    const ownerEv = (await linksOf(a)).find((l) => l.user === users.dona)!.ev;
+    const expire = (u: string) =>
+      admin`update account set "accessTokenExpiresAt" = now() - interval '1 hour' where "userId" = ${u}`;
+    const restore = (u: string) =>
+      admin`update account set "accessTokenExpiresAt" = now() + interval '1 hour' where "userId" = ${u}`;
+    await expire(users.dona); // sem refresh token: GoogleAuthError ao pegar o token
+    try {
+      await admin`update appointments set status = 'cancelled' where id = ${a}`;
+      expect(await google.syncAppointmentSafe(T, a)).toBe("synced"); // a da Bia apagou
+      expect(await linksOf(a)).toEqual([{ user: users.dona, ev: ownerEv }]);
+    } finally {
+      await restore(users.dona);
+    }
+    await google.importExternalEvents(T, true);
+    const blocks = await admin`select reason from blocks where tenant_id = ${T} and source = 'google' and reason like 'Bia · %'`;
+    expect(blocks).toEqual([]);
+    // Com o token de volta, a próxima sincronização apaga o que ficou
+    calls.length = 0;
+    expect(await google.syncAppointmentSafe(T, a)).toBe("synced");
+    expect(calls).toEqual([{ token: tok.dona, op: "delete", id: ownerEv }]);
+    expect(await linksOf(a)).toEqual([]);
+  });
+
+  it("erro de token no Google da profissional do atendimento: devolve 'auth' e não perde o vínculo", async () => {
+    const a = await appt(T, bia);
+    await google.syncAppointmentSafe(T, a);
+    const biaEv = await eventOf(a);
+    await admin`update account set "accessTokenExpiresAt" = now() - interval '1 hour' where "userId" = ${users.bia}`;
+    try {
+      await admin`update appointments set professional_id = ${carla} where id = ${a}`;
+      expect(await google.syncAppointmentSafe(T, a)).toBe("synced"); // Carla criou; a Bia fica para depois
+      expect((await linksOf(a)).find((l) => l.user === users.bia)?.ev).toBe(biaEv);
+      await admin`update appointments set professional_id = ${bia} where id = ${a}`;
+      expect(await google.syncAppointmentSafe(T, a)).toBe("auth");
+    } finally {
+      await admin`update account set "accessTokenExpiresAt" = now() + interval '1 hour' where "userId" = ${users.bia}`;
+    }
+  });
+
   it("com o calendário do salão desligado, só a profissional recebe", async () => {
     await db.withTenant(T, (tx) => features.setFeatures(tx, { ownerCalendarAll: false }));
     try {
