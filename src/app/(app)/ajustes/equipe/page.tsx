@@ -2,43 +2,96 @@ import type { Metadata } from "next";
 import { redirect } from "next/navigation";
 import { PageShell } from "@/components/ui/PageShell";
 import { withTenant } from "@/db/client";
-import { listPendingInvites, listProfessionals } from "@/features/team/core";
+import { monthRange } from "@/features/finance/period";
+import { getHours } from "@/features/hours/core";
+import { getFeatures } from "@/features/salon/features";
+import { loadCommissions } from "@/features/team/commission-server";
+import { listPendingInvites, listProfessionals, listTerms } from "@/features/team/core";
 import { membersOf } from "@/features/team/membership";
 import { canAs } from "@/features/team/permissions";
-import { TeamList, type TeamMember } from "@/features/team/TeamList";
+import { TeamList, type TeamManager, type TeamMember } from "@/features/team/TeamList";
+import { todayStr } from "@/lib/dates";
 import { requireTenantFor } from "@/lib/tenant";
 
 export const metadata: Metadata = { title: "Equipe" };
 
-/** Ajustes > Equipe: profissionais do salão, quem já entra no app e os convites em aberto. Só dona e gerente. */
+/**
+ * Ajustes > Equipe: profissionais do salão, papéis, quem já entra no app e os convites em aberto. Só dona e
+ * gerente. Vínculo e o mês (comissão) só saem do servidor para a dona.
+ */
 export default async function EquipePage() {
   const me = await requireTenantFor("/ajustes/equipe");
   if (!canAs(me, "team.manage")) redirect("/ajustes");
-  const [{ pros, invites }, members] = await Promise.all([
-    withTenant(me.tenantId, async (tx) => ({
-      pros: await listProfessionals(tx),
-      invites: await listPendingInvites(tx, new Date()),
-    })),
+  const owner = canAs(me, "team.terms");
+  const ym = todayStr().slice(0, 7);
+  const [{ pros, invites, hours, terms, features }, members] = await Promise.all([
+    withTenant(me.tenantId, async (tx) => {
+      const pros = await listProfessionals(tx);
+      const hours = new Map<string, Awaited<ReturnType<typeof getHours>>>();
+      for (const p of pros) hours.set(p.id, await getHours(tx, p.id));
+      return {
+        pros,
+        invites: await listPendingInvites(tx, new Date()),
+        hours,
+        terms: owner ? await listTerms(tx) : null,
+        features: await getFeatures(tx),
+      };
+    }),
     membersOf(me.tenantId),
   ]);
+  const month = owner && features.commissionEnabled ? await loadCommissions(me.tenantId, ym) : [];
+
   const team: TeamMember[] = pros.map((p) => {
     const login = members.find((m) => m.professionalId === p.id);
+    const invite = invites.find((i) => i.professionalId === p.id);
+    const row = month.find((c) => c.professionalId === p.id);
     return {
       id: p.id,
       name: p.name,
+      color: p.color,
       active: p.active,
       access: login ? (login.role === "owner" ? "owner" : "login") : null,
-      invitedUntil: invites.find((i) => i.professionalId === p.id)?.expiresAt.toISOString() ?? null,
-      inviteId: invites.find((i) => i.professionalId === p.id)?.id ?? null,
+      role: login?.role ?? null,
+      userId: owner ? (login?.userId ?? null) : null,
+      invitedUntil: invite?.expiresAt.toISOString() ?? null,
+      inviteId: invite?.id ?? null,
+      hours: hours.get(p.id) ?? [],
+      terms: terms?.get(p.id) ?? null,
+      month: row
+        ? {
+            services: row.services,
+            receivedCents: row.receivedCents,
+            professionalCents: row.professionalCents,
+            salonCents: row.salonCents,
+            rentCents: row.rentCents,
+            salaryCents: row.salaryCents,
+            workedDays: row.workedDays,
+            direction: row.direction,
+            balanceCents: row.balanceCents,
+          }
+        : null,
     };
   });
+  const managers: TeamManager[] = members
+    .filter((m) => m.role === "admin" && !m.professionalId)
+    .map((m) => ({ userId: m.userId, name: m.name ?? "Gerente" }));
   const adminInvites = invites
     .filter((i) => i.role === "admin")
     .map((i) => ({ id: i.id, expiresAt: i.expiresAt.toISOString() }));
   const admins = members.filter((m) => m.role === "admin").length;
+  const monthLabel = monthRange(ym).label.split(" ")[0]!.toLocaleLowerCase("pt-BR");
   return (
     <PageShell back backHref="/ajustes" title="Equipe">
-      <TeamList team={team} adminInvites={adminInvites} admins={admins} canInviteAdmin={me.role === "owner"} />
+      <TeamList
+        team={team}
+        managers={managers}
+        adminInvites={adminInvites}
+        admins={admins}
+        canInviteAdmin={me.role === "owner"}
+        viewer={owner ? "owner" : "admin"}
+        commissionEnabled={features.commissionEnabled}
+        monthLabel={monthLabel}
+      />
     </PageShell>
   );
 }

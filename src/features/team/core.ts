@@ -49,6 +49,36 @@ export async function listProfessionals(tx: Tx) {
     .orderBy(asc(professionals.position), asc(professionals.createdAt));
 }
 
+/** Vínculo salvo de cada profissional (folha da equipe; só a dona recebe). */
+export async function listTerms(tx: Tx): Promise<Map<string, Terms>> {
+  const rows = await tx
+    .select({
+      id: professionals.id,
+      bond: professionals.bond,
+      commissionPct: professionals.commissionPct,
+      salaryCents: professionals.salaryCents,
+      salonPct: professionals.salonPct,
+      rentCents: professionals.rentCents,
+      rentPeriod: professionals.rentPeriod,
+      payoutTo: professionals.payoutTo,
+    })
+    .from(professionals);
+  return new Map(
+    rows.map((r) => [
+      r.id,
+      {
+        bond: r.bond,
+        commissionPct: r.commissionPct,
+        salaryCents: r.salaryCents,
+        salonPct: r.salonPct,
+        rentCents: r.rentCents,
+        rentPeriod: r.rentPeriod,
+        payoutTo: r.payoutTo,
+      } satisfies Terms,
+    ]),
+  );
+}
+
 async function nameTaken(tx: Tx, name: string, exceptId?: string) {
   const rows = await tx.select({ id: professionals.id, name: professionals.displayName }).from(professionals);
   const wanted = name.trim().toLocaleLowerCase("pt-BR");
@@ -76,7 +106,8 @@ export async function updateProfessional(tx: Tx, id: string, input: Professional
   if (await nameTaken(tx, input.name, id)) return fail("NAME_TAKEN", "name");
   const rows = await tx
     .update(professionals)
-    .set({ displayName: input.name.trim(), color: input.color ?? null })
+    // Sem `color` no pedido, a cor fica como estava
+    .set({ displayName: input.name.trim(), ...(input.color !== undefined ? { color: input.color } : {}) })
     .where(eq(professionals.id, id))
     .returning({ id: professionals.id });
   return rows.length ? ok() : fail("NOT_FOUND");

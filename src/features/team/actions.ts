@@ -34,6 +34,7 @@ import { isEmailAllowed } from "@/lib/allowed-emails";
 import { canAs } from "./permissions";
 import { teamInvitePreview } from "./invite-server";
 import { BONDS, RENT_PERIODS, validateTerms, type Terms } from "./terms";
+import { SERVICE_COLORS, type ServiceColor } from "@/features/services/catalog";
 
 const nameSchema = z.object({ name: z.string().trim().min(2).max(60) });
 const idSchema = z.string().uuid();
@@ -71,13 +72,20 @@ export async function addProfessional(input: { name: string }): Promise<ActionRe
   }
 }
 
-export async function renameProfessional(id: string, input: { name: string }): Promise<ActionResult> {
-  const p = nameSchema.safeParse(input);
-  if (!p.success || !idSchema.safeParse(id).success) return fail("VALIDATION", "name");
+const colorKeys = Object.keys(SERVICE_COLORS) as [ServiceColor, ...ServiceColor[]];
+const renameSchema = nameSchema.extend({ color: z.enum(colorKeys).nullable().optional() });
+
+/** Nome e (opcional) cor da profissional na equipe. Sem `color`, a cor fica como estava. */
+export async function renameProfessional(
+  id: string,
+  input: { name: string; color?: ServiceColor | null },
+): Promise<ActionResult> {
+  const p = renameSchema.safeParse(input);
+  if (!p.success || !idSchema.safeParse(id).success) return fail("VALIDATION", String(p.error?.issues[0]?.path[0] ?? "name"));
   const me = await manager();
   if (!me) return fail("FORBIDDEN");
   try {
-    const res = await withTenant(me.tenantId, (tx) => updateProfessional(tx, id, { name: p.data.name }));
+    const res = await withTenant(me.tenantId, (tx) => updateProfessional(tx, id, { name: p.data.name, color: p.data.color }));
     if (res.ok) refresh();
     return res;
   } catch {

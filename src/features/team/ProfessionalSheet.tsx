@@ -1,0 +1,859 @@
+"use client";
+
+import Link from "next/link";
+import { useId, useState } from "react";
+import { notify } from "@/components/feedback/toast";
+import { Icon } from "@/components/ui/Icon";
+import { HoursForm } from "@/features/hours/HoursForm";
+import type { Day } from "@/features/hours/slots";
+import { fieldToCents } from "@/features/appointments/PaymentFields";
+import { SERVICE_COLORS, type ServiceColor } from "@/features/services/catalog";
+import { formatBRL } from "@/lib/dates";
+import { ERROR_MESSAGES, type ErrorCode } from "@/lib/errors";
+import { maskMoney } from "@/lib/money";
+import {
+  cancelInvite,
+  inviteMember,
+  reactivateProfessional,
+  removeProfessional,
+  renameProfessional,
+  saveTerms,
+  setMemberRole,
+  type InviteLink,
+} from "./actions";
+import type { CommissionRow } from "./commission";
+import { DEFAULT_TERMS, type Bond, type RentPeriod, type Terms } from "./terms";
+
+export type TeamRole = "owner" | "admin" | "professional";
+
+/** Resumo do mês de uma profissional (só chega para a dona, com a comissão ligada). */
+export type MonthSummary = Pick<
+  CommissionRow,
+  | "services"
+  | "receivedCents"
+  | "professionalCents"
+  | "salonCents"
+  | "rentCents"
+  | "salaryCents"
+  | "workedDays"
+  | "direction"
+  | "balanceCents"
+>;
+
+export type TeamMember = {
+  id: string;
+  name: string;
+  color: string | null;
+  active: boolean;
+  /** owner = a dona; login = já entra no app; null = ainda sem acesso */
+  access: "owner" | "login" | null;
+  /** Papel do login ligado a ela; sem login, null (entra como profissional quando aceitar o convite) */
+  role: TeamRole | null;
+  /** Login ligado a ela, para trocar o papel (só chega para a dona) */
+  userId: string | null;
+  invitedUntil: string | null;
+  inviteId: string | null;
+  hours: Day[];
+  /** Vínculo salvo (só chega para a dona) */
+  terms: Terms | null;
+  /** Comissão do mês (só para a dona, com a comissão ligada) */
+  month: MonthSummary | null;
+};
+
+export const field =
+  "min-h-12 w-full rounded-2xl border-[1.5px] border-line bg-surface px-4 text-base font-semibold text-fg outline-none focus:border-primary aria-invalid:border-fail";
+export const primary =
+  "btn-tint flex min-h-12 w-full items-center justify-center gap-2 rounded-full font-bold disabled:opacity-60";
+export const quiet =
+  "flex min-h-11 w-full items-center justify-center rounded-full bg-soft px-4 font-bold text-primary-text disabled:opacity-60";
+const sectionLabel = "text-xs font-bold uppercase tracking-wide text-muted";
+
+export const day = (iso: string) => new Date(iso).toLocaleDateString("pt-BR", { day: "2-digit", month: "2-digit" });
+
+const isColor = (c: string | null): c is ServiceColor => c != null && c in SERVICE_COLORS;
+
+/** Bolinha com as iniciais na cor da profissional (prancha: "BI"). */
+export function Dot({ name, color, size = "md" }: { name: string; color: string | null; size?: "sm" | "md" }) {
+  const style = isColor(color)
+    ? { background: `var(--svc-${color}-soft)`, color: `var(--svc-${color}-ink)` }
+    : undefined;
+  return (
+    <span
+      aria-hidden="true"
+      style={style}
+      className={`grid shrink-0 place-items-center rounded-full bg-soft font-bold text-primary-text ${
+        size === "sm" ? "size-8 text-xs" : "size-10 text-sm"
+      }`}
+    >
+      {name.trim().slice(0, 2).toUpperCase() || "?"}
+    </span>
+  );
+}
+
+const BADGE: Record<TeamRole | "pending", { label: string; cls: string }> = {
+  owner: { label: "Dona", cls: "bg-soft text-primary-text" },
+  professional: { label: "Profissional", cls: "bg-ok-bg text-ok" },
+  admin: { label: "Gerente", cls: "bg-wait-bg text-wait" },
+  pending: { label: "Pendente", cls: "bg-surface text-muted ring-1 ring-line" },
+};
+
+/** Selo do papel: Dona roxo, Profissional verde, Gerente âmbar (decisão c da prancha). */
+export function RoleBadge({ role }: { role: TeamRole | "pending" }) {
+  const b = BADGE[role];
+  return <span className={`shrink-0 rounded-full px-2.5 py-0.5 text-xs font-bold ${b.cls}`}>{b.label}</span>;
+}
+
+const pctText = (v: number | null) => (v == null ? "" : String(v).replace(".", ","));
+const pctOf = (s: string): number | null => {
+  const t = s.trim().replace(",", ".");
+  if (!t) return null;
+  const n = Number(t);
+  return Number.isFinite(n) ? n : NaN;
+};
+const PERIOD: Record<RentPeriod, { label: string; short: string }> = {
+  day: { label: "por dia", short: "dia" },
+  week: { label: "por semana", short: "semana" },
+  month: { label: "por mês", short: "mês" },
+};
+
+/** "R$ 800" quando é inteiro; "R$ 800,50" senão. */
+export const brlShort = (cents: number) =>
+  cents % 100 === 0
+    ? new Intl.NumberFormat("pt-BR", { style: "currency", currency: "BRL", maximumFractionDigits: 0 }).format(
+        cents / 100,
+      )
+    : formatBRL(cents);
+
+/** O vínculo em uma linha, para a lista da equipe ("Parceira · salão 30%"). */
+export function bondLine(t: Terms): string {
+  if (t.bond === "partner") return `Parceira · salão ${pctText(t.salonPct ?? 0)}%`;
+  if (t.bond === "rent")
+    return t.rentCents && t.rentPeriod ? `Aluguel · ${brlShort(t.rentCents)}/${PERIOD[t.rentPeriod].short}` : "Aluguel";
+  return t.commissionPct ? `Funcionária · ${pctText(t.commissionPct)}%` : "Funcionária";
+}
+
+const BONDS_UI: { bond: Bond; title: string; sub: string }[] = [
+  { bond: "employee", title: "Funcionária", sub: "Salário fixo + comissão opcional" },
+  { bond: "partner", title: "Parceira", sub: "Salão-Parceiro: o salão fica com uma parte de cada serviço" },
+  { bond: "rent", title: "Aluguel de espaço", sub: "Valor fixo; os serviços são dela" },
+];
+
+type TermsDraft = {
+  bond: Bond;
+  commissionPct: string;
+  salary: string;
+  salonPct: string;
+  rent: string;
+  rentPeriod: RentPeriod;
+};
+
+const draftOf = (t: Terms): TermsDraft => ({
+  bond: t.bond,
+  commissionPct: pctText(t.commissionPct),
+  salary: t.salaryCents ? maskMoney(String(t.salaryCents)) : "",
+  salonPct: pctText(t.salonPct),
+  rent: t.rentCents ? maskMoney(String(t.rentCents)) : "",
+  rentPeriod: t.rentPeriod ?? "month",
+});
+
+/** Rascunho → Terms (só os campos do vínculo escolhido). NaN numa % vira erro na validação do servidor. */
+function termsOf(d: TermsDraft): Terms {
+  const base: Terms = { ...DEFAULT_TERMS, bond: d.bond, payoutTo: "salon" };
+  if (d.bond === "employee")
+    return { ...base, commissionPct: pctOf(d.commissionPct), salaryCents: fieldToCents(d.salary) };
+  if (d.bond === "partner") return { ...base, salonPct: pctOf(d.salonPct) };
+  return { ...base, rentCents: fieldToCents(d.rent), rentPeriod: d.rentPeriod };
+}
+
+const sameTerms = (a: Terms, b: Terms) => JSON.stringify(a) === JSON.stringify(b);
+
+/** Erro local antes de ir ao servidor: o campo e a mensagem. */
+function termsError(t: Terms): { field: string; message: string } | null {
+  const badPct = (v: number | null) => v != null && (Number.isNaN(v) || v < 0 || v > 100);
+  if (t.bond === "partner" && (t.salonPct == null || badPct(t.salonPct)))
+    return { field: "salonPct", message: "Informe a parte do salão, de 0 a 100%." };
+  if (t.bond === "employee" && badPct(t.commissionPct))
+    return { field: "commissionPct", message: "A comissão vai de 0 a 100%." };
+  if (t.bond === "rent" && !t.rentCents) return { field: "rentCents", message: "Informe o valor do aluguel." };
+  return null;
+}
+
+function Radio({
+  name,
+  checked,
+  onChange,
+  title,
+  sub,
+  disabled,
+}: {
+  name: string;
+  checked: boolean;
+  onChange?: () => void;
+  title: string;
+  sub?: string;
+  disabled?: boolean;
+}) {
+  return (
+    <label
+      className={`flex min-h-14 cursor-pointer items-start gap-3 rounded-2xl border-[1.5px] px-4 py-3 transition-colors ${
+        checked ? "border-primary bg-soft/60" : "border-line bg-surface"
+      } ${disabled ? "cursor-not-allowed opacity-55" : ""}`}
+    >
+      <input
+        type="radio"
+        name={name}
+        checked={checked}
+        onChange={onChange}
+        disabled={disabled}
+        className="mt-0.5 size-5 shrink-0 accent-[var(--primary)]"
+      />
+      <span className="min-w-0">
+        <b className="block">{title}</b>
+        {sub ? <span className="block text-sm font-semibold text-muted">{sub}</span> : null}
+      </span>
+    </label>
+  );
+}
+
+function hoursSummary(week: Day[]): string {
+  const open = week.map((d, i) => (d ? { ...d, i } : null)).filter((d) => d != null);
+  if (!open.length) return "Sem expediente";
+  const first = open[0]!;
+  const same = open.every((d) => d.opens === first.opens && d.closes === first.closes);
+  const days = open.length === 1 ? "1 dia" : `${open.length} dias`;
+  return same ? `${days} · ${first.opens} às ${first.closes}` : `${days} na semana`;
+}
+
+/**
+ * Folha da profissional (prancha telas 2, 3 e 4). A dona vê Papel, Vínculo, Onde cai o dinheiro e "Este mês"; a
+ * gerente, só nome, cor e horários (o servidor nem manda vínculo e valores para ela). Um Salvar grava o que mudou:
+ * nome e cor, papel (`setMemberRole`) e vínculo (`saveTerms`, que recalcula o mês todo).
+ */
+export function ProfessionalSheet({
+  pro,
+  viewer,
+  commissionEnabled,
+  monthLabel,
+  others,
+  onDone,
+  onChanged,
+}: {
+  pro: TeamMember;
+  viewer: "owner" | "admin";
+  commissionEnabled: boolean;
+  /** "novembro": nome do mês corrente */
+  monthLabel: string;
+  others: TeamMember[];
+  onDone: () => void;
+  onChanged: () => void;
+}) {
+  const isOwnerRow = pro.role === "owner";
+  const showTerms = viewer === "owner" && !isOwnerRow && pro.terms != null;
+  const showRole =
+    viewer === "owner" && !isOwnerRow && pro.userId != null && (pro.role === "admin" || pro.role === "professional");
+  const initialTerms = pro.terms ?? DEFAULT_TERMS;
+
+  const [name, setName] = useState(pro.name);
+  const [color, setColor] = useState<ServiceColor | null>(isColor(pro.color) ? pro.color : null);
+  const [role, setRole] = useState<"admin" | "professional">(pro.role === "admin" ? "admin" : "professional");
+  const [draft, setDraft] = useState<TermsDraft>(() => draftOf(initialTerms));
+  const [error, setError] = useState<{ field: string; message: string } | null>(null);
+  const [busy, setBusy] = useState(false);
+  const [editHours, setEditHours] = useState(false);
+
+  const terms = termsOf(draft);
+  const termsDirty = showTerms && !sameTerms(terms, termsOf(draftOf(initialTerms)));
+  const roleDirty = showRole && role !== pro.role;
+  const nameDirty = name.trim() !== pro.name || color !== (isColor(pro.color) ? pro.color : null);
+  const set = <K extends keyof TermsDraft>(k: K, v: TermsDraft[K]) => {
+    setDraft((d) => ({ ...d, [k]: v }));
+    setError(null);
+  };
+  const first = pro.name.split(" ")[0];
+
+  async function save() {
+    if (name.trim().length < 2) return setError({ field: "name", message: "Informe o nome." });
+    if (termsDirty) {
+      const e = termsError(terms);
+      if (e) return setError(e);
+    }
+    setBusy(true);
+    const fail = (code: ErrorCode, field?: string) => {
+      setBusy(false);
+      if (code === "VALIDATION" || code === "NAME_TAKEN")
+        return setError({
+          field: field ?? "name",
+          message: code === "NAME_TAKEN" ? ERROR_MESSAGES.NAME_TAKEN : "Confira este campo.",
+        });
+      notify.error(code);
+    };
+    if (nameDirty) {
+      const res = await renameProfessional(pro.id, { name: name.trim(), color });
+      if (!res.ok) return fail(res.code, res.field);
+    }
+    if (roleDirty && pro.userId) {
+      const res = await setMemberRole(pro.userId, role, pro.id);
+      if (!res.ok) return fail(res.code, "role");
+    }
+    if (termsDirty) {
+      const res = await saveTerms(pro.id, terms);
+      if (!res.ok) return fail(res.code, res.field);
+    }
+    setBusy(false);
+    if (termsDirty) notify.success("Vínculo salvo", "O mês todo será recalculado com o novo vínculo");
+    else if (nameDirty || roleDirty) notify.success("Salvo");
+    onDone();
+  }
+
+  const partnerShare = (() => {
+    const v = pctOf(draft.salonPct);
+    return v != null && !Number.isNaN(v) && v >= 0 && v <= 100 ? pctText(Math.round((100 - v) * 100) / 100) : null;
+  })();
+
+  return (
+    <div className="grid gap-5 pb-2">
+      <section className="grid gap-3" aria-label="Nome e cor">
+        <label className={`grid gap-1.5 ${sectionLabel}`}>
+          Nome
+          <input
+            value={name}
+            onChange={(e) => {
+              setName(e.target.value);
+              setError(null);
+            }}
+            maxLength={60}
+            autoComplete="off"
+            aria-invalid={error?.field === "name" ? true : undefined}
+            className={`${field} normal-case tracking-normal`}
+          />
+        </label>
+        <div className="grid gap-1.5">
+          <span id={`cor-${pro.id}`} className={sectionLabel}>
+            Cor
+          </span>
+          <div role="group" aria-labelledby={`cor-${pro.id}`} className="flex flex-wrap gap-2">
+            {(Object.entries(SERVICE_COLORS) as [ServiceColor, string][]).map(([k, label]) => (
+              <button
+                key={k}
+                type="button"
+                aria-pressed={color === k}
+                aria-label={label}
+                onClick={() => setColor(k)}
+                style={{
+                  background: `var(--svc-${k})`,
+                  boxShadow: color === k ? `0 0 0 2.5px var(--svc-${k})` : "0 0 0 1px var(--line)",
+                }}
+                className="size-11 rounded-full border-[3px] border-surface"
+              />
+            ))}
+          </div>
+        </div>
+      </section>
+
+      <section className="grid gap-2" aria-label="Horários">
+        <p className={sectionLabel}>Horários</p>
+        {editHours ? (
+          <HoursForm
+            week={pro.hours}
+            professionalId={pro.id}
+            onSaved={() => {
+              setEditHours(false);
+              onChanged();
+            }}
+          />
+        ) : (
+          <button
+            type="button"
+            onClick={() => setEditHours(true)}
+            className="flex min-h-12 items-center gap-3 rounded-2xl border-[1.5px] border-line bg-surface px-4 text-left"
+          >
+            <Icon name="clock" size={18} className="text-primary-text" />
+            <span className="flex-1 font-semibold">{hoursSummary(pro.hours)}</span>
+            <span className="text-sm font-bold text-primary-text">Editar</span>
+          </button>
+        )}
+      </section>
+
+      {showRole ? (
+        <section className="grid gap-2">
+          <p className={sectionLabel} id={`papel-${pro.id}`}>
+            Papel
+          </p>
+          <div role="radiogroup" aria-label="Papel" className="grid grid-cols-2 gap-2">
+            <Radio
+              name={`papel-${pro.id}`}
+              checked={role === "professional"}
+              onChange={() => setRole("professional")}
+              title="Profissional"
+              sub="Só a agenda dela"
+            />
+            <Radio
+              name={`papel-${pro.id}`}
+              checked={role === "admin"}
+              onChange={() => setRole("admin")}
+              title="Gerente"
+              sub="Agenda de todas"
+            />
+          </div>
+        </section>
+      ) : null}
+
+      {showTerms ? (
+        <>
+          <section className="grid gap-2">
+            <p className={sectionLabel}>Vínculo</p>
+            <div role="radiogroup" aria-label="Vínculo" className="grid gap-2">
+              {BONDS_UI.map((b) => (
+                <div key={b.bond} className="grid gap-2">
+                  <Radio
+                    name={`vinculo-${pro.id}`}
+                    checked={draft.bond === b.bond}
+                    onChange={() => set("bond", b.bond)}
+                    title={b.title}
+                    sub={b.sub}
+                  />
+                  {draft.bond === b.bond ? (
+                    <BondFields draft={draft} set={set} error={error} share={partnerShare} first={first ?? pro.name} />
+                  ) : null}
+                </div>
+              ))}
+            </div>
+          </section>
+
+          <section className="grid gap-2">
+            <p className={sectionLabel}>Onde cai o dinheiro</p>
+            <div role="radiogroup" aria-label="Onde cai o dinheiro" className="grid gap-2">
+              <Radio
+                name={`conta-${pro.id}`}
+                checked
+                title="Conta do salão"
+                sub="Você repassa a parte dela"
+                onChange={() => {}}
+              />
+              <Radio
+                name={`conta-${pro.id}`}
+                checked={false}
+                disabled
+                title={`Conta da ${first}`}
+                sub="Precisa do Mercado Pago dela (em breve)"
+              />
+            </div>
+          </section>
+
+          <MonthCard
+            name={first ?? pro.name}
+            label={monthLabel}
+            enabled={commissionEnabled}
+            month={pro.month}
+            terms={initialTerms}
+          />
+
+          {termsDirty ? (
+            <p
+              role="note"
+              className="flex items-start gap-2 rounded-2xl bg-wait-bg px-4 py-3 text-sm font-semibold text-wait"
+            >
+              <Icon name="alert" size={18} className="mt-0.5 shrink-0" />
+              Trocar o vínculo recalcula o mês inteiro com o novo vínculo.
+            </p>
+          ) : null}
+        </>
+      ) : null}
+
+      {error && error.field === "name" ? (
+        <p role="alert" className="text-sm font-semibold text-fail">
+          {error.message}
+        </p>
+      ) : null}
+
+      <div className="grid grid-cols-2 gap-2">
+        <button type="button" onClick={onDone} className={quiet}>
+          Cancelar
+        </button>
+        <button type="button" disabled={busy} onClick={save} className={primary}>
+          {busy ? "Salvando…" : "Salvar"}
+        </button>
+      </div>
+
+      <AccessSection pro={pro} onDone={onDone} onChanged={onChanged} />
+      <ActiveSection pro={pro} others={others} onDone={onDone} />
+    </div>
+  );
+}
+
+function BondFields({
+  draft,
+  set,
+  error,
+  share,
+  first,
+}: {
+  draft: TermsDraft;
+  set: <K extends keyof TermsDraft>(k: K, v: TermsDraft[K]) => void;
+  error: { field: string; message: string } | null;
+  share: string | null;
+  first: string;
+}) {
+  const uid = useId();
+  const err = (f: string) =>
+    error?.field === f ? (
+      <p role="alert" className="text-sm font-semibold text-fail">
+        {error.message}
+      </p>
+    ) : null;
+  const pctInput = (k: "salonPct" | "commissionPct", label: string, invalid: boolean) => (
+    <div className="grid gap-1.5">
+      <label htmlFor={`${uid}-${k}`} className={sectionLabel}>
+        {label}
+      </label>
+      <span className="relative block">
+        <input
+          id={`${uid}-${k}`}
+          value={draft[k]}
+          onChange={(e) => set(k, e.target.value.replace(/[^\d,.]/g, "").slice(0, 6))}
+          inputMode="decimal"
+          autoComplete="off"
+          placeholder="0"
+          aria-invalid={invalid ? true : undefined}
+          className={`${field} pr-10`}
+        />
+        <span
+          aria-hidden="true"
+          className="pointer-events-none absolute right-4 top-1/2 -translate-y-1/2 font-bold text-muted"
+        >
+          %
+        </span>
+      </span>
+    </div>
+  );
+  const moneyInput = (k: "salary" | "rent", label: string, invalid: boolean) => (
+    <div className="grid gap-1.5">
+      <label htmlFor={`${uid}-${k}`} className={sectionLabel}>
+        {label}
+      </label>
+      <span className="relative block">
+        <span
+          aria-hidden="true"
+          className="pointer-events-none absolute left-4 top-1/2 -translate-y-1/2 font-bold text-muted"
+        >
+          R$
+        </span>
+        <input
+          id={`${uid}-${k}`}
+          value={draft[k]}
+          onChange={(e) => set(k, maskMoney(e.target.value))}
+          inputMode="numeric"
+          autoComplete="off"
+          placeholder="0,00"
+          aria-invalid={invalid ? true : undefined}
+          className={`${field} pl-11`}
+        />
+      </span>
+    </div>
+  );
+
+  if (draft.bond === "partner")
+    return (
+      <div className="grid gap-1.5 pl-2">
+        {pctInput("salonPct", "Parte do salão", error?.field === "salonPct")}
+        {err("salonPct")}
+        {share != null ? (
+          <p className="text-sm font-semibold text-muted">
+            {first} fica com {share}% do valor recebido de cada atendimento.
+          </p>
+        ) : null}
+      </div>
+    );
+  if (draft.bond === "rent")
+    return (
+      <div className="grid gap-1.5 pl-2">
+        <div className="grid grid-cols-2 gap-2">
+          {moneyInput("rent", "Valor do aluguel", error?.field === "rentCents")}
+          <label className={`grid gap-1.5 ${sectionLabel}`}>
+            Período
+            <select
+              value={draft.rentPeriod}
+              onChange={(e) => set("rentPeriod", e.target.value as RentPeriod)}
+              className={`${field} normal-case tracking-normal`}
+            >
+              {(Object.keys(PERIOD) as RentPeriod[]).map((p) => (
+                <option key={p} value={p}>
+                  {PERIOD[p].label}
+                </option>
+              ))}
+            </select>
+          </label>
+        </div>
+        {err("rentCents")}
+        <p className="text-sm font-semibold text-muted">Por dia ou semana: conta só os dias em que ela atendeu.</p>
+      </div>
+    );
+  return (
+    <div className="grid gap-1.5 pl-2">
+      <div className="grid grid-cols-2 gap-2">
+        {moneyInput("salary", "Salário", false)}
+        {pctInput("commissionPct", "Comissão", error?.field === "commissionPct")}
+      </div>
+      {err("commissionPct")}
+      <p className="text-sm font-semibold text-muted">
+        O salário é só para sua conta; a comissão (opcional) sai do valor recebido.
+      </p>
+    </div>
+  );
+}
+
+function Row({ label, value }: { label: string; value: string }) {
+  return (
+    <div className="flex items-center justify-between gap-2 border-t border-line py-2 text-sm font-semibold first:border-t-0">
+      <span className="text-muted">{label}</span>
+      <span className="tabular-nums">{value}</span>
+    </div>
+  );
+}
+
+/** "Este mês": o número principal grande (roxo a pagar, verde a receber); desligada, o convite para Recursos. */
+function MonthCard({
+  name,
+  label,
+  enabled,
+  month,
+  terms,
+}: {
+  name: string;
+  label: string;
+  enabled: boolean;
+  month: MonthSummary | null;
+  terms: Terms;
+}) {
+  const title = `Este mês (${label})`;
+  const id = useId();
+  return (
+    <section role="region" aria-labelledby={id} className="grid gap-2">
+      <p id={id} className={sectionLabel}>
+        {title}
+      </p>
+      {!enabled ? (
+        <div className="grid gap-2 rounded-2xl bg-soft px-4 py-4">
+          <p className="text-sm font-semibold">
+            Ligue a comissão automática para ver aqui quanto pagar ou receber de {name} no mês.
+          </p>
+          <Link href="/ajustes/recursos" className="flex min-h-11 items-center gap-1 font-bold text-primary-text">
+            Ligar em Recursos <Icon name="arrowRight" size={16} />
+          </Link>
+        </div>
+      ) : !month ? (
+        <p className="rounded-2xl bg-soft px-4 py-4 text-sm font-semibold">
+          Nenhum atendimento de {name} neste mês ainda.
+        </p>
+      ) : (
+        <div className="glass grid gap-1 rounded-2xl p-4">
+          <p className="text-sm font-semibold text-muted">
+            {month.direction === "pay_professional" ? `A pagar à ${name}` : `A receber da ${name}`}
+          </p>
+          <p
+            className={`text-3xl font-bold tabular-nums ${
+              month.direction === "pay_professional" ? "text-primary-text" : "text-ok"
+            }`}
+          >
+            {formatBRL(Math.abs(month.balanceCents))}
+          </p>
+          <div className="mt-2 grid">
+            <Row label="Recebido" value={formatBRL(month.receivedCents)} />
+            {terms.bond === "partner" ? (
+              <Row label={`Parte do salão (${pctText(terms.salonPct ?? 0)}%)`} value={formatBRL(month.salonCents)} />
+            ) : null}
+            {terms.bond === "employee" && terms.commissionPct ? (
+              <Row label={`Comissão (${pctText(terms.commissionPct)}%)`} value={formatBRL(month.professionalCents)} />
+            ) : null}
+            {terms.bond === "employee" && month.salaryCents ? (
+              <Row label="Salário (só informativo)" value={formatBRL(month.salaryCents)} />
+            ) : null}
+            {terms.bond === "rent" ? <Row label="Aluguel do mês" value={formatBRL(month.rentCents)} /> : null}
+            {terms.bond === "rent" ? (
+              <Row label="Dias trabalhados" value={String(month.workedDays)} />
+            ) : (
+              <Row label="Atendimentos" value={String(month.services)} />
+            )}
+          </div>
+        </div>
+      )}
+    </section>
+  );
+}
+
+function AccessSection({ pro, onDone, onChanged }: { pro: TeamMember; onDone: () => void; onChanged: () => void }) {
+  if (pro.active && pro.access === null)
+    return (
+      <section className="grid gap-2" aria-label="Acesso ao app">
+        <p className="font-bold">Acesso ao app</p>
+        <p className="text-sm font-semibold text-muted">
+          Ela entra com o Google e vê só a própria agenda. Sem acesso, a agenda dela fica com você.
+        </p>
+        {pro.invitedUntil ? (
+          <p className="text-sm font-semibold text-muted">
+            Convite pendente até {day(pro.invitedUntil)}. Gerar outro troca o link.
+          </p>
+        ) : null}
+        <InvitePanel target={{ role: "professional", professionalId: pro.id }} name={pro.name} onChanged={onChanged} />
+        {pro.inviteId ? (
+          <button
+            type="button"
+            className="min-h-11 rounded-full font-bold text-fail"
+            onClick={async () => {
+              const res = await cancelInvite(pro.inviteId!);
+              if (!res.ok) return notify.error(res.code);
+              notify.success("Convite cancelado");
+              onDone();
+            }}
+          >
+            Cancelar convite
+          </button>
+        ) : null}
+      </section>
+    );
+  if (!pro.access) return null;
+  return (
+    <p className="rounded-2xl bg-soft px-4 py-3 text-sm font-semibold">
+      {pro.access === "owner" ? "É a dona do salão e entra no app." : "Já entra no app com o próprio login."}
+    </p>
+  );
+}
+
+type Plan = { kind: "none" } | { kind: "cancel" } | { kind: "reassign"; toProfessionalId: string };
+
+function ActiveSection({ pro, others, onDone }: { pro: TeamMember; others: TeamMember[]; onDone: () => void }) {
+  const [needsPlan, setNeedsPlan] = useState(false);
+  const [target, setTarget] = useState(others[0]?.id ?? "");
+  const [busy, setBusy] = useState(false);
+
+  async function deactivate(plan: Plan) {
+    setBusy(true);
+    const res = await removeProfessional(pro.id, plan);
+    setBusy(false);
+    if (!res.ok) {
+      if (res.code === "HAS_FUTURE_APPOINTMENTS") return setNeedsPlan(true);
+      return notify.error(res.code);
+    }
+    notify.success(`${pro.name} desativada`, "O histórico dela continua na agenda");
+    onDone();
+  }
+
+  async function reactivate() {
+    setBusy(true);
+    const res = await reactivateProfessional(pro.id);
+    setBusy(false);
+    if (!res.ok) return notify.error(res.code);
+    notify.success(`${pro.name} reativada`);
+    onDone();
+  }
+
+  if (pro.role === "owner") return null;
+  if (!pro.active)
+    return (
+      <button type="button" disabled={busy} className={quiet} onClick={reactivate}>
+        Reativar profissional
+      </button>
+    );
+  if (!needsPlan)
+    return (
+      <button
+        type="button"
+        disabled={busy}
+        className="min-h-11 rounded-full font-bold text-fail"
+        onClick={() => deactivate({ kind: "none" })}
+      >
+        Desativar profissional
+      </button>
+    );
+  return (
+    <section className="grid gap-3 rounded-2xl border border-line p-4" aria-label="Atendimentos futuros">
+      <p className="font-bold">{ERROR_MESSAGES.HAS_FUTURE_APPOINTMENTS}</p>
+      {others.length > 0 ? (
+        <>
+          <label className={`grid gap-1.5 ${sectionLabel}`}>
+            Passar para
+            <select
+              value={target}
+              onChange={(e) => setTarget(e.target.value)}
+              className={`${field} normal-case tracking-normal`}
+            >
+              {others.map((o) => (
+                <option key={o.id} value={o.id}>
+                  {o.name}
+                </option>
+              ))}
+            </select>
+          </label>
+          <button
+            type="button"
+            disabled={busy || !target}
+            className={primary}
+            onClick={() => deactivate({ kind: "reassign", toProfessionalId: target })}
+          >
+            Passar e desativar
+          </button>
+        </>
+      ) : null}
+      <button
+        type="button"
+        disabled={busy}
+        className="min-h-11 rounded-full font-bold text-fail"
+        onClick={() => deactivate({ kind: "cancel" })}
+      >
+        Cancelar os atendimentos e desativar
+      </button>
+    </section>
+  );
+}
+
+/** Gera o link (aparece uma vez) e oferece copiar ou mandar pelo WhatsApp. */
+export function InvitePanel({
+  target,
+  name,
+  onChanged,
+}: {
+  target: { role: "admin" } | { role: "professional"; professionalId: string };
+  name?: string;
+  onChanged: () => void;
+}) {
+  const [link, setLink] = useState<InviteLink | null>(null);
+  const [busy, setBusy] = useState(false);
+
+  async function generate() {
+    setBusy(true);
+    const res = await inviteMember(target, name);
+    setBusy(false);
+    if (!res.ok) return notify.error(res.code);
+    setLink(res.data);
+    onChanged();
+  }
+
+  async function copy() {
+    try {
+      await navigator.clipboard.writeText(link!.url);
+      notify.success("Link copiado");
+    } catch {
+      notify.error("CLIPBOARD");
+    }
+  }
+
+  if (!link) {
+    return (
+      <button type="button" disabled={busy} onClick={generate} className={quiet}>
+        {busy ? "Gerando…" : target.role === "admin" ? "Gerar link de convite" : "Convidar para o app"}
+      </button>
+    );
+  }
+  return (
+    <div className="grid gap-2">
+      <p className="break-all rounded-2xl bg-soft px-4 py-3 text-sm font-semibold">{link.url}</p>
+      <p className="text-xs font-semibold text-muted">Vale 7 dias e só funciona uma vez. Mande só para ela.</p>
+      <a href={link.whatsappUrl} target="_blank" rel="noopener noreferrer" className={primary}>
+        Mandar pelo WhatsApp
+      </a>
+      <button type="button" onClick={copy} className={quiet}>
+        Copiar link
+      </button>
+    </div>
+  );
+}

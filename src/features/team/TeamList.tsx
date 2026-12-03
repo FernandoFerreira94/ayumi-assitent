@@ -6,47 +6,72 @@ import { Drawer } from "vaul";
 import { notify } from "@/components/feedback/toast";
 import { SidePanelClose, sheetClass, useSheetSide } from "@/components/ui/AdaptiveSheet";
 import { Icon } from "@/components/ui/Icon";
+import { formatBRL } from "@/lib/dates";
 import { ERROR_MESSAGES, type ErrorCode } from "@/lib/errors";
+import { addProfessional, cancelInvite } from "./actions";
 import {
-  addProfessional,
-  cancelInvite,
-  inviteMember,
-  reactivateProfessional,
-  removeProfessional,
-  renameProfessional,
-  type InviteLink,
-} from "./actions";
+  Dot,
+  InvitePanel,
+  ProfessionalSheet,
+  RoleBadge,
+  bondLine,
+  day,
+  field,
+  primary,
+  quiet,
+  type TeamMember,
+} from "./ProfessionalSheet";
 
-export type TeamMember = {
-  id: string;
-  name: string;
-  active: boolean;
-  /** owner = a dona; login = já entra no app; null = ainda sem acesso */
-  access: "owner" | "login" | null;
-  invitedUntil: string | null;
-  inviteId: string | null;
-};
+export type { TeamMember, MonthSummary, TeamRole } from "./ProfessionalSheet";
+
+/** Gerente sem agenda própria (não atende): só o nome e o selo. */
+export type TeamManager = { userId: string; name: string };
 
 type Sheet = { kind: "new" } | { kind: "pro"; id: string } | { kind: "admin" };
 
-const field =
-  "min-h-12 w-full rounded-2xl border-[1.5px] border-line bg-surface px-4 text-base font-semibold text-fg outline-none focus:border-primary aria-invalid:border-fail";
-const primary = "btn-tint flex min-h-12 w-full items-center justify-center gap-2 rounded-full font-bold disabled:opacity-60";
-const quiet = "flex min-h-11 w-full items-center justify-center rounded-full bg-soft px-4 font-bold text-primary-text disabled:opacity-60";
+/** Linha embaixo do nome: o vínculo (só a dona recebe) ou "atende", mais o acesso quando ainda não entra no app. */
+function subtitle(t: TeamMember, viewer: "owner" | "admin"): string {
+  if (!t.active) return "Desativada";
+  const base =
+    t.role === "owner" ? (viewer === "owner" ? "Você · atende" : "Dona · atende") : t.terms ? bondLine(t.terms) : "atende";
+  if (t.access) return base;
+  return t.invitedUntil ? `${base} · convite até ${day(t.invitedUntil)}` : `${base} · sem acesso ao app`;
+}
 
-const day = (iso: string) => new Date(iso).toLocaleDateString("pt-BR", { day: "2-digit", month: "2-digit" });
+/** Selo: o papel do login; sem login, convite pendente ou profissional. */
+const badgeOf = (t: TeamMember) => t.role ?? (t.invitedUntil ? "pending" : "professional");
 
-/** Lista da equipe: criar, renomear, convidar para o app, desativar e reativar. */
+function MonthCell({ t }: { t: TeamMember }) {
+  if (!t.month || t.month.balanceCents === 0) return <span className="text-muted">—</span>;
+  return t.month.direction === "pay_professional" ? (
+    <b className="text-primary-text">pagar {formatBRL(t.month.balanceCents)}</b>
+  ) : (
+    <b className="text-ok">receber {formatBRL(-t.month.balanceCents)}</b>
+  );
+}
+
+/**
+ * Equipe (prancha tela 1 e desktop): selo de papel em cada linha e, para a dona, o vínculo e o mês. No celular é
+ * uma lista; no desktop, uma tabela. Tocar abre a folha da profissional (painel à direita no desktop).
+ */
 export function TeamList({
   team,
+  managers = [],
   adminInvites,
   admins,
   canInviteAdmin,
+  viewer = canInviteAdmin ? "owner" : "admin",
+  commissionEnabled = false,
+  monthLabel = "",
 }: {
   team: TeamMember[];
+  managers?: TeamManager[];
   adminInvites: { id: string; expiresAt: string }[];
   admins: number;
   canInviteAdmin: boolean;
+  viewer?: "owner" | "admin";
+  commissionEnabled?: boolean;
+  monthLabel?: string;
 }) {
   const router = useRouter();
   const side = useSheetSide();
@@ -66,16 +91,18 @@ export function TeamList({
 
   const current = sheet?.kind === "pro" ? team.find((t) => t.id === sheet.id) : undefined;
   const actives = team.filter((t) => t.active);
-  const title = sheet?.kind === "new" ? "Nova profissional" : sheet?.kind === "admin" ? "Convidar gerente" : (current?.name ?? "Profissional");
+  const money = viewer === "owner";
 
   return (
     <>
       <div className="grid gap-3">
-        <button type="button" onClick={() => show({ kind: "new" })} className={primary}>
+        <button type="button" onClick={() => show({ kind: "new" })} className={`${primary} md:w-auto md:justify-self-end md:px-6`}>
           <Icon name="plus" size={18} />
           Adicionar profissional
         </button>
-        <ul className="overflow-hidden rounded-2xl border border-line bg-surface">
+
+        {/* Celular e tablet em pé: lista */}
+        <ul className="overflow-hidden rounded-2xl border border-line bg-surface md:hidden" aria-label="Equipe">
           {team.map((t) => (
             <li key={t.id} className="border-t border-line first:border-t-0">
               <button
@@ -83,27 +110,109 @@ export function TeamList({
                 onClick={() => show({ kind: "pro", id: t.id })}
                 className={`flex min-h-16 w-full items-center gap-3 px-4 py-3 text-left ${t.active ? "" : "opacity-55"}`}
               >
-                <span className="grid size-10 shrink-0 place-items-center rounded-full bg-soft font-bold text-primary-text" aria-hidden="true">
-                  {t.name.charAt(0).toUpperCase()}
-                </span>
+                <Dot name={t.name} color={t.color} />
                 <span className="min-w-0 flex-1">
                   <b className="block truncate">{t.name}</b>
-                  <span className="block truncate text-sm font-semibold text-muted">
-                    {!t.active
-                      ? "Desativada"
-                      : t.access === "owner"
-                        ? "Dona do salão"
-                        : t.access === "login"
-                          ? "Entra no app"
-                          : t.invitedUntil
-                            ? `Convite até ${day(t.invitedUntil)}`
-                            : "Sem acesso ao app"}
-                  </span>
+                  <span className="block truncate text-sm font-semibold text-muted">{subtitle(t, viewer)}</span>
                 </span>
+                <RoleBadge role={badgeOf(t)} />
               </button>
             </li>
           ))}
+          {managers.map((m) => (
+            <li key={m.userId} className="flex min-h-16 items-center gap-3 border-t border-line px-4 py-3">
+              <Dot name={m.name} color={null} />
+              <span className="min-w-0 flex-1">
+                <b className="block truncate">{m.name}</b>
+                <span className="block truncate text-sm font-semibold text-muted">Recepção · não atende</span>
+              </span>
+              <RoleBadge role="admin" />
+            </li>
+          ))}
         </ul>
+
+        {/* Desktop: tabela (a gerente não vê Vínculo nem as colunas de dinheiro) */}
+        <div className="glass hidden overflow-hidden rounded-[1.75rem] md:block">
+          <table className="w-full text-left text-sm">
+            <thead>
+              <tr className="text-xs font-bold uppercase tracking-wide text-muted">
+                <th className="px-5 py-3">Pessoa</th>
+                <th className="px-3 py-3">Papel</th>
+                {money ? <th className="px-3 py-3">Vínculo</th> : <th className="px-3 py-3">Acesso</th>}
+                {money ? <th className="px-3 py-3 text-right">Recebido</th> : null}
+                {money ? <th className="px-5 py-3 text-right">Este mês</th> : null}
+              </tr>
+            </thead>
+            <tbody>
+              {team.map((t) => (
+                <tr
+                  key={t.id}
+                  className={`cursor-pointer border-t border-line font-semibold hover:bg-soft/50 ${t.active ? "" : "opacity-55"}`}
+                  onClick={() => show({ kind: "pro", id: t.id })}
+                >
+                  <td className="px-5 py-3">
+                    <button
+                      type="button"
+                      className="flex min-h-11 items-center gap-3 text-left font-bold"
+                      onClick={(e) => {
+                        e.stopPropagation();
+                        show({ kind: "pro", id: t.id });
+                      }}
+                    >
+                      <Dot name={t.name} color={t.color} size="sm" />
+                      {t.name}
+                    </button>
+                  </td>
+                  <td className="px-3 py-3">
+                    <RoleBadge role={badgeOf(t)} />
+                  </td>
+                  <td className="px-3 py-3 text-muted">
+                    {money
+                      ? t.role === "owner"
+                        ? "—"
+                        : t.terms
+                          ? bondLine(t.terms)
+                          : "—"
+                      : !t.active
+                        ? "Desativada"
+                        : t.access
+                          ? "Entra no app"
+                          : t.invitedUntil
+                            ? `Convite até ${day(t.invitedUntil)}`
+                            : "Sem acesso"}
+                  </td>
+                  {money ? (
+                    <td className="px-3 py-3 text-right tabular-nums">
+                      {t.month ? formatBRL(t.month.receivedCents) : <span className="text-muted">—</span>}
+                    </td>
+                  ) : null}
+                  {money ? (
+                    <td className="px-5 py-3 text-right tabular-nums">
+                      <MonthCell t={t} />
+                    </td>
+                  ) : null}
+                </tr>
+              ))}
+              {managers.map((m) => (
+                <tr key={m.userId} className="border-t border-line font-semibold">
+                  <td className="px-5 py-3">
+                    <span className="flex items-center gap-3 font-bold">
+                      <Dot name={m.name} color={null} size="sm" />
+                      {m.name}
+                    </span>
+                  </td>
+                  <td className="px-3 py-3">
+                    <RoleBadge role="admin" />
+                  </td>
+                  <td className="px-3 py-3 text-muted">não atende</td>
+                  {money ? <td className="px-3 py-3 text-right text-muted">—</td> : null}
+                  {money ? <td className="px-5 py-3 text-right text-muted">—</td> : null}
+                </tr>
+              ))}
+            </tbody>
+          </table>
+        </div>
+
         {canInviteAdmin ? (
           <section className="grid gap-2 rounded-2xl border border-line bg-surface p-4" aria-label="Gerentes">
             <p className="font-bold">Gerentes</p>
@@ -146,12 +255,31 @@ export function TeamList({
           >
             <SidePanelClose />
             <Drawer.Handle className="mb-3 md:hidden" />
-            <Drawer.Title className="pb-1 text-xl font-bold">{title}</Drawer.Title>
+            {sheet?.kind === "pro" && current ? (
+              <Drawer.Title className="flex items-center gap-3 pb-3 text-xl font-bold">
+                <Dot name={current.name} color={current.color} />
+                <span className="min-w-0 flex-1 truncate">{current.name}</span>
+                <RoleBadge role={badgeOf(current)} />
+              </Drawer.Title>
+            ) : (
+              <Drawer.Title className="pb-1 text-xl font-bold">
+                {sheet?.kind === "new" ? "Nova profissional" : "Convidar gerente"}
+              </Drawer.Title>
+            )}
             <Drawer.Description className="sr-only">Equipe do salão</Drawer.Description>
             {sheet?.kind === "new" ? <NewForm key={key} onDone={done} /> : null}
             {sheet?.kind === "admin" ? <InvitePanel key={key} target={{ role: "admin" }} onChanged={() => router.refresh()} /> : null}
             {sheet?.kind === "pro" && current ? (
-              <ProSheet key={key} pro={current} others={actives.filter((a) => a.id !== current.id)} onDone={done} onChanged={() => router.refresh()} />
+              <ProfessionalSheet
+                key={key}
+                pro={current}
+                viewer={viewer}
+                commissionEnabled={commissionEnabled}
+                monthLabel={monthLabel}
+                others={actives.filter((a) => a.id !== current.id)}
+                onDone={done}
+                onChanged={() => router.refresh()}
+              />
             ) : null}
           </Drawer.Content>
         </Drawer.Portal>
@@ -160,8 +288,8 @@ export function TeamList({
   );
 }
 
-function NameForm({ initial, label, onSubmit }: { initial: string; label: string; onSubmit: (name: string) => Promise<ErrorCode | null> }) {
-  const [name, setName] = useState(initial);
+function NewForm({ onDone }: { onDone: () => void }) {
+  const [name, setName] = useState("");
   const [error, setError] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
   return (
@@ -171,9 +299,11 @@ function NameForm({ initial, label, onSubmit }: { initial: string; label: string
         e.preventDefault();
         if (name.trim().length < 2) return setError("Informe o nome.");
         setBusy(true);
-        const code = await onSubmit(name);
+        const res = await addProfessional({ name });
         setBusy(false);
-        setError(code ? (code === "VALIDATION" ? "Informe o nome." : ERROR_MESSAGES[code]) : null);
+        if (!res.ok) return setError(res.code === "VALIDATION" ? "Informe o nome." : ERROR_MESSAGES[res.code as ErrorCode]);
+        notify.success("Profissional adicionada", "Agora você pode convidá-la para o app");
+        onDone();
       }}
     >
       <label className="grid gap-1.5 text-xs font-bold uppercase tracking-wide text-muted">
@@ -193,198 +323,8 @@ function NameForm({ initial, label, onSubmit }: { initial: string; label: string
         </p>
       ) : null}
       <button type="submit" disabled={busy} className={primary}>
-        {busy ? "Salvando…" : label}
+        {busy ? "Salvando…" : "Adicionar"}
       </button>
     </form>
-  );
-}
-
-function NewForm({ onDone }: { onDone: () => void }) {
-  return (
-    <NameForm
-      initial=""
-      label="Adicionar"
-      onSubmit={async (name) => {
-        const res = await addProfessional({ name });
-        if (!res.ok) return res.code;
-        notify.success("Profissional adicionada", "Agora você pode convidá-la para o app");
-        onDone();
-        return null;
-      }}
-    />
-  );
-}
-
-type Plan = { kind: "none" } | { kind: "cancel" } | { kind: "reassign"; toProfessionalId: string };
-
-function ProSheet({
-  pro,
-  others,
-  onDone,
-  onChanged,
-}: {
-  pro: TeamMember;
-  others: TeamMember[];
-  onDone: () => void;
-  onChanged: () => void;
-}) {
-  const [needsPlan, setNeedsPlan] = useState(false);
-  const [target, setTarget] = useState(others[0]?.id ?? "");
-  const [busy, setBusy] = useState(false);
-
-  async function deactivate(plan: Plan) {
-    setBusy(true);
-    const res = await removeProfessional(pro.id, plan);
-    setBusy(false);
-    if (!res.ok) {
-      if (res.code === "HAS_FUTURE_APPOINTMENTS") return setNeedsPlan(true);
-      return notify.error(res.code);
-    }
-    notify.success(`${pro.name} desativada`, "O histórico dela continua na agenda");
-    onDone();
-  }
-
-  async function reactivate() {
-    setBusy(true);
-    const res = await reactivateProfessional(pro.id);
-    setBusy(false);
-    if (!res.ok) return notify.error(res.code);
-    notify.success(`${pro.name} reativada`);
-    onDone();
-  }
-
-  return (
-    <div className="grid gap-5 pb-2">
-      <NameForm
-        initial={pro.name}
-        label="Salvar nome"
-        onSubmit={async (name) => {
-          const res = await renameProfessional(pro.id, { name });
-          if (!res.ok) return res.code;
-          notify.success("Nome salvo");
-          onDone();
-          return null;
-        }}
-      />
-
-      {pro.active && pro.access === null ? (
-        <section className="grid gap-2" aria-label="Acesso ao app">
-          <p className="font-bold">Acesso ao app</p>
-          <p className="text-sm font-semibold text-muted">
-            Ela entra com o Google e vê só a própria agenda. Sem acesso, a agenda dela fica com você.
-          </p>
-          {pro.invitedUntil ? (
-            <p className="text-sm font-semibold text-muted">Convite pendente até {day(pro.invitedUntil)}. Gerar outro troca o link.</p>
-          ) : null}
-          <InvitePanel target={{ role: "professional", professionalId: pro.id }} name={pro.name} onChanged={onChanged} />
-          {pro.inviteId ? (
-            <button
-              type="button"
-              className="min-h-11 rounded-full font-bold text-fail"
-              onClick={async () => {
-                const res = await cancelInvite(pro.inviteId!);
-                if (!res.ok) return notify.error(res.code);
-                notify.success("Convite cancelado");
-                onDone();
-              }}
-            >
-              Cancelar convite
-            </button>
-          ) : null}
-        </section>
-      ) : pro.access ? (
-        <p className="rounded-2xl bg-soft px-4 py-3 text-sm font-semibold">
-          {pro.access === "owner" ? "É a dona do salão e entra no app." : "Já entra no app com o próprio login."}
-        </p>
-      ) : null}
-
-      {pro.active ? (
-        needsPlan ? (
-          <section className="grid gap-3 rounded-2xl border border-line p-4" aria-label="Atendimentos futuros">
-            <p className="font-bold">{ERROR_MESSAGES.HAS_FUTURE_APPOINTMENTS}</p>
-            {others.length > 0 ? (
-              <>
-                <label className="grid gap-1.5 text-xs font-bold uppercase tracking-wide text-muted">
-                  Passar para
-                  <select value={target} onChange={(e) => setTarget(e.target.value)} className={`${field} normal-case tracking-normal`}>
-                    {others.map((o) => (
-                      <option key={o.id} value={o.id}>
-                        {o.name}
-                      </option>
-                    ))}
-                  </select>
-                </label>
-                <button type="button" disabled={busy || !target} className={primary} onClick={() => deactivate({ kind: "reassign", toProfessionalId: target })}>
-                  Passar e desativar
-                </button>
-              </>
-            ) : null}
-            <button type="button" disabled={busy} className="min-h-11 rounded-full font-bold text-fail" onClick={() => deactivate({ kind: "cancel" })}>
-              Cancelar os atendimentos e desativar
-            </button>
-          </section>
-        ) : (
-          <button type="button" disabled={busy} className="min-h-11 rounded-full font-bold text-fail" onClick={() => deactivate({ kind: "none" })}>
-            Desativar profissional
-          </button>
-        )
-      ) : (
-        <button type="button" disabled={busy} className={quiet} onClick={reactivate}>
-          Reativar profissional
-        </button>
-      )}
-    </div>
-  );
-}
-
-/** Gera o link (aparece uma vez) e oferece copiar ou mandar pelo WhatsApp. */
-function InvitePanel({
-  target,
-  name,
-  onChanged,
-}: {
-  target: { role: "admin" } | { role: "professional"; professionalId: string };
-  name?: string;
-  onChanged: () => void;
-}) {
-  const [link, setLink] = useState<InviteLink | null>(null);
-  const [busy, setBusy] = useState(false);
-
-  async function generate() {
-    setBusy(true);
-    const res = await inviteMember(target, name);
-    setBusy(false);
-    if (!res.ok) return notify.error(res.code);
-    setLink(res.data);
-    onChanged();
-  }
-
-  async function copy() {
-    try {
-      await navigator.clipboard.writeText(link!.url);
-      notify.success("Link copiado");
-    } catch {
-      notify.error("CLIPBOARD");
-    }
-  }
-
-  if (!link) {
-    return (
-      <button type="button" disabled={busy} onClick={generate} className={quiet}>
-        {busy ? "Gerando…" : target.role === "admin" ? "Gerar link de convite" : "Convidar para o app"}
-      </button>
-    );
-  }
-  return (
-    <div className="grid gap-2">
-      <p className="break-all rounded-2xl bg-soft px-4 py-3 text-sm font-semibold">{link.url}</p>
-      <p className="text-xs font-semibold text-muted">Vale 7 dias e só funciona uma vez. Mande só para ela.</p>
-      <a href={link.whatsappUrl} target="_blank" rel="noopener noreferrer" className={primary}>
-        Mandar pelo WhatsApp
-      </a>
-      <button type="button" onClick={copy} className={quiet}>
-        Copiar link
-      </button>
-    </div>
   );
 }

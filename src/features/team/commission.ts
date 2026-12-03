@@ -19,6 +19,8 @@ export type CommissionRow = {
   rentCents: number;
   /** Salário: só informativo, não entra no saldo */
   salaryCents: number | null;
+  /** Dias com atendimento concluído dentro do período (fuso do salão) */
+  workedDays: number;
   /** Saldo positivo: o salão paga à profissional; negativo: a receber dela */
   direction: "pay_professional" | "receive_from_professional";
   balanceCents: number;
@@ -103,6 +105,7 @@ export async function commissionsInRange(
       ...share,
       rentCents,
       salaryCents: r.salary_cents,
+      workedDays: r.days.filter((d) => d >= period[0] && d < period[1]).length,
       direction: balanceCents >= 0 ? "pay_professional" : "receive_from_professional",
       balanceCents,
     };

@@ -14,15 +14,24 @@ export async function membershipOf(userId: string): Promise<Membership | null> {
   return m ? { tenantId: m.tenant_id, role: m.role, professionalId: m.professional_id } : null;
 }
 
-/** Todos os logins do salão com o papel e a profissional de cada um (a tabela memberships só o papel dono do banco lê). */
-export async function membersOf(tenantId: string): Promise<{ userId: string; role: Membership["role"]; professionalId: string | null }[]> {
-  const rows = await getDb().execute<{ user_id: string; role: Membership["role"]; professional_id: string | null }>(
-    sql`select user_id, role, professional_id from memberships where tenant_id = ${tenantId}`,
+type MemberRow = { user_id: string; role: Membership["role"]; professional_id: string | null; name: string | null };
+
+/**
+ * Todos os logins do salão com o papel, a profissional e o nome do login (a tabela memberships só o papel dono do
+ * banco lê).
+ */
+export async function membersOf(
+  tenantId: string,
+): Promise<{ userId: string; role: Membership["role"]; professionalId: string | null; name: string | null }[]> {
+  const rows = await getDb().execute<MemberRow>(
+    sql`select m.user_id, m.role, m.professional_id, u.name
+        from memberships m left join "user" u on u.id = m.user_id where m.tenant_id = ${tenantId}`,
   );
-  return (rows as unknown as { user_id: string; role: Membership["role"]; professional_id: string | null }[]).map((r) => ({
+  return (rows as unknown as MemberRow[]).map((r) => ({
     userId: r.user_id,
     role: r.role,
     professionalId: r.professional_id,
+    name: r.name,
   }));
 }
 
