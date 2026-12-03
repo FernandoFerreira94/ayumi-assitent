@@ -13,9 +13,17 @@ test("login de barbearia mostra o Topete e lembra no aparelho", async ({ page, c
   await expect(page.locator('link[rel="manifest"]')).toHaveAttribute("href", /manifest-barbearia\.webmanifest$/);
   await expect(page.locator('link[rel="apple-touch-icon"]').first()).toHaveAttribute("href", /apple-icon-topete\.png$/);
 
+  // Mesmo no endereço padrão o aparelho recebe o manifesto e o ícone do Topete
+  const man = await page.request.get("/manifest.webmanifest");
+  expect(JSON.stringify((await man.json()).icons)).toContain("icon-topete");
+  const apple = await (await page.request.get("/apple-icon.png")).body();
+  expect(apple.equals(await (await page.request.get("/icons/apple-icon-topete.png")).body())).toBe(true);
+
   // Salão de beleza volta para a Bolha
   await page.goto("/login?seg=salao");
   await expect(page.locator("main[data-mascot]")).toHaveAttribute("data-mascot", "bolha");
+  const salao = await page.request.get("/manifest.webmanifest");
+  expect(JSON.stringify((await salao.json()).icons)).not.toContain("icon-topete");
 });
 
 test("manifesto e ícones do Topete estão publicados", async ({ request }) => {

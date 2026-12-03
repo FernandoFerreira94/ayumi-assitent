@@ -8,7 +8,22 @@ import { SEG_COOKIE, SEG_MAX_AGE, isDeviceSegment, segCookieDomain } from "@/lib
 // aqui apagamos os cookies do Better Auth, senão /login voltaria para /agenda em loop infinito.
 const PUBLIC_PATHS = new Set(["/privacidade", "/termos", "/redefinir-senha"]);
 
+/** Endereços fixos do ícone de instalação: num aparelho de barbearia, saem os do Topete (Android e iPhone). */
+const TOPETE_ASSETS: Record<string, string> = {
+  "/manifest.webmanifest": "/manifest-barbearia.webmanifest",
+  "/apple-icon.png": "/icons/apple-icon-topete.png",
+};
+
 export function proxy(request: NextRequest) {
+  const asset = TOPETE_ASSETS[request.nextUrl.pathname];
+  if (asset) {
+    const barber = request.cookies.get(SEG_COOKIE)?.value === "barbearia";
+    const res = barber ? NextResponse.rewrite(new URL(asset, request.url)) : NextResponse.next();
+    // O mesmo endereço muda conforme o aparelho: nada de cache compartilhado
+    res.headers.set("Cache-Control", "private, no-cache");
+    res.headers.set("Vary", "Cookie");
+    return res;
+  }
   const res = route(request);
   // ?seg=barbearia|salao (links do site): o aparelho lembra, e o login e o ícone seguem o segmento
   const seg = request.nextUrl.searchParams.get("seg");
@@ -58,6 +73,6 @@ function route(request: NextRequest) {
 
 export const config = {
   matcher: [
-    "/((?!api|\\.well-known|_next/static|_next/image|icons|manifest.webmanifest|manifest-barbearia.webmanifest|sw.js|offline|icon.png|apple-icon.png|og.png).*)",
+    "/((?!api|\\.well-known|_next/static|_next/image|icons|manifest-barbearia.webmanifest|sw.js|offline|icon.png|og.png).*)",
   ],
 };
