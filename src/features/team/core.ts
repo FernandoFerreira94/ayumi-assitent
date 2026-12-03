@@ -136,6 +136,34 @@ export async function deactivateProfessional(
   return ok({ touched: ids });
 }
 
+/* ───────────── papel de quem já entrou ───────────── */
+
+type Member = { userId: string; role: "owner" | "admin" | "professional"; professionalId: string | null };
+
+/**
+ * Regra da troca de papel (só gerente ↔ profissional; o papel de dona não muda). Devolve a profissional que o
+ * login fica ligado. Gerente mantém a que tinha (ou null). Profissional precisa de uma profissional ativa do
+ * salão (a que já tinha ou `wanted`) que nenhum outro login use.
+ */
+export async function planMemberRole(
+  tx: Tx,
+  members: Member[],
+  userId: string,
+  role: "admin" | "professional",
+  wanted?: string,
+): Promise<ActionResult<{ professionalId: string | null }>> {
+  const target = members.find((m) => m.userId === userId);
+  if (!target) return fail("NOT_FOUND");
+  if (target.role === "owner") return fail("FORBIDDEN");
+  if (role === "admin") return ok({ professionalId: target.professionalId });
+  const pid = wanted ?? target.professionalId;
+  if (!pid) return fail("VALIDATION", "professionalId");
+  if (members.some((m) => m.userId !== userId && m.professionalId === pid)) return fail("VALIDATION", "professionalId");
+  const [p] = await tx.select({ active: professionals.active }).from(professionals).where(eq(professionals.id, pid));
+  if (!p?.active) return fail("VALIDATION", "professionalId");
+  return ok({ professionalId: pid });
+}
+
 /* ───────────── convites ───────────── */
 
 export type InviteTarget = { role: "professional"; professionalId: string } | { role: "admin" };

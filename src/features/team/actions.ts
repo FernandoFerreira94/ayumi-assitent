@@ -14,6 +14,7 @@ import {
   createInvite,
   createProfessional,
   deactivateProfessional,
+  planMemberRole,
   revokeInvite,
   updateProfessional,
 } from "./core";
@@ -25,7 +26,7 @@ import {
   inviteWhatsappUrl,
   isInviteToken,
 } from "./invite";
-import { membersOf, membershipOf } from "./membership";
+import { membersOf, membershipOf, writeMemberRole } from "./membership";
 import { acceptInvite, createOwnStudio } from "./invite-accept";
 import { requireSession } from "@/lib/session";
 import { isEmailAllowed } from "@/lib/allowed-emails";
@@ -115,6 +116,42 @@ export async function removeProfessional(
     if (!res.ok) return res;
     // Google: cada atendimento mexido atualiza (ou sai) na agenda da profissional dona dele; falha não desfaz
     for (const apptId of res.data.touched) await syncAppointmentSafe(me.tenantId, apptId);
+    refresh();
+    return ok();
+  } catch {
+    return fail("UNKNOWN");
+  }
+}
+
+const roleSchema = z.object({
+  userId: z.string().min(1).max(200),
+  role: z.enum(["admin", "professional"]),
+  professionalId: z.string().uuid().optional(),
+});
+
+/**
+ * Dona troca o papel de quem já entrou: profissional ↔ gerente (`team.terms`, só ela). O papel de dona não muda.
+ * Voltar para profissional exige uma profissional livre: a que o login já tinha ou `professionalId`.
+ * `memberships` não tem RLS (só o dono do banco lê): o filtro de salão vai na escrita; a profissional é conferida
+ * dentro do salão (`withTenant`).
+ */
+export async function setMemberRole(
+  userId: string,
+  role: "admin" | "professional",
+  professionalId?: string,
+): Promise<ActionResult> {
+  const p = roleSchema.safeParse({ userId, role, professionalId });
+  if (!p.success) return fail("VALIDATION");
+  const me = await requireTenant();
+  if (!canAs(me, "team.terms")) return fail("FORBIDDEN");
+  try {
+    const members = await membersOf(me.tenantId);
+    const plan = await withTenant(me.tenantId, (tx) =>
+      planMemberRole(tx, members, p.data.userId, p.data.role, p.data.professionalId),
+    );
+    if (!plan.ok) return plan;
+    if (!(await writeMemberRole(me.tenantId, p.data.userId, p.data.role, plan.data.professionalId)))
+      return fail("NOT_FOUND");
     refresh();
     return ok();
   } catch {

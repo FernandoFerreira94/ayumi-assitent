@@ -3,7 +3,8 @@
  * então o isolamento entre profissionais do mesmo salão é regra de app (testada em tests/db).
  *
  * - owner: tudo, inclusive plano/cobrança e excluir o salão.
- * - admin: tudo, menos plano/cobrança e excluir o salão.
+ * - admin (Gerente, segmento 1): equipe (convidar, horários), agenda de todas, clientes e serviços. Sem dinheiro do
+ *   salão (financeiro, carteira), Ajustes do salão, vínculo/comissão, Recursos, plano nem excluir o salão.
  * - professional (D5): edita só a própria agenda (atendimentos, bloqueios, expediente), vê e edita os clientes
  *   do salão, vê só o próprio faturamento; só visualiza serviços; sem Ajustes do salão, financeiro do salão, equipe nem plano. Gerencia o próprio calendário (calendar.own).
  */
@@ -26,6 +27,10 @@ export const ACTIONS = [
   "calendar.own",
   /** Equipe: criar/editar/desativar profissionais e convidar. */
   "team.manage",
+  /** Vínculo, comissão, onde cai o dinheiro e papel de quem já entrou: só a dona. */
+  "team.terms",
+  /** Ajustes > Recursos (comissão automática, o que a profissional vê...): só a dona. */
+  "salon.features",
   "billing.manage",
   "salon.delete",
 ] as const;
@@ -41,9 +46,19 @@ export type Context = {
 /** Login atual, como `requireTenant()` devolve. */
 export type Actor = { role: Role; professionalId: string | null };
 
+/** O que a gerente pode (qualquer alvo): o resto é da dona. */
+const ADMIN_ACTIONS: ReadonlySet<Action> = new Set<Action>([
+  "team.manage",
+  "agenda.edit",
+  "clients.manage",
+  "services.manage",
+  "finance.own",
+  "calendar.own",
+]);
+
 export function can(role: Role, action: Action, ctx: Context = {}): boolean {
   if (role === "owner") return true;
-  if (role === "admin") return action !== "billing.manage" && action !== "salon.delete";
+  if (role === "admin") return ADMIN_ACTIONS.has(action);
   if (role !== "professional") return false;
   switch (action) {
     case "clients.manage":

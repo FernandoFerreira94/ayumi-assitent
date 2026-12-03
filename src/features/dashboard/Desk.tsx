@@ -12,45 +12,45 @@ import { WeekGlance } from "./WeekGlance";
  * Caixas do Painel que só aparecem no tablet/desktop. Cada uma é um componente do servidor separado
  * (entram em lugares diferentes da grade); `loadDashboard` tem `cache`, então o banco é lido uma vez.
  */
-/** `professionalId`: login de profissional (só a agenda dela, sem dinheiro do salão). */
-type P = { tenantId: string; date: string; professionalId?: string };
+/** `professionalId`: login de profissional (só a agenda dela, sem dinheiro do salão). `seeMoney` false: gerente. */
+type P = { tenantId: string; date: string; professionalId?: string; seeMoney?: boolean };
 
 /** Lê os dados; se falhar, a caixa mostra o erro com "Tentar de novo" e o resto do Painel segue. */
-async function load(tenantId: string, date: string, professionalId?: string): Promise<Dashboard | null> {
+async function load({ tenantId, date, professionalId, seeMoney = true }: P): Promise<Dashboard | null> {
   try {
-    return await loadDashboard(tenantId, date, professionalId);
+    return await loadDashboard(tenantId, date, professionalId, seeMoney);
   } catch (e) {
     log("error", "painel: falha ao carregar caixas do desktop", errCode(e));
     return null;
   }
 }
 
-export async function DeskKpis({ tenantId, date, professionalId }: P) {
-  const d = await load(tenantId, date, professionalId);
+export async function DeskKpis(p: P) {
+  const d = await load(p);
   if (!d) return <DeskError what="os números" />;
-  // Profissional: sem os números do salão
+  // Profissional e gerente: sem os números do salão
   if (!d.week || !d.month) return null;
   return <PeriodCards week={d.week} month={d.month} confirm={d.confirm} />;
 }
 
-export async function DeskNext({ tenantId, date, professionalId }: P) {
-  const d = await load(tenantId, date, professionalId);
+export async function DeskNext(p: P) {
+  const d = await load(p);
   if (!d) return <DeskError what="a próxima cliente" />;
-  return <NextClient next={d.next} isToday={date === d.today} />;
+  return <NextClient next={d.next} isToday={p.date === d.today} />;
 }
 
-export async function DeskWeek({ tenantId, date, professionalId }: P) {
-  const d = await load(tenantId, date, professionalId);
+export async function DeskWeek(p: P) {
+  const d = await load(p);
   if (!d) return <DeskError what="a semana" />;
-  return <WeekGlance week={d.viewWeek} date={date} today={d.today} />;
+  return <WeekGlance week={d.viewWeek} date={p.date} today={d.today} />;
 }
 
-export async function DeskSide({ tenantId, date, professionalId }: P) {
-  const d = await load(tenantId, date, professionalId);
+export async function DeskSide(p: P) {
+  const d = await load(p);
   if (!d) return <DeskError what="o resumo" />;
   return (
     <>
-      <MiniMonth key={date} date={date} today={d.today} initialYear={d.year} closedDays={d.closedDays} />
+      <MiniMonth key={p.date} date={p.date} today={d.today} initialYear={d.year} closedDays={d.closedDays} />
       <PendingCard pend={d.pend} />
       <ReturnsCard due={d.due} />
       <SlotsCard slots={d.slots} />

@@ -58,4 +58,13 @@ d("Painel por papel (Postgres real)", () => {
     expect(typeof dash.next?.spentCents).toBe("number");
     expect(dash.year[date]?.n).toBe(2);
   });
+
+  it("gerente: o salão todo, mas sem os números de dinheiro (mesmo caminho da profissional)", async () => {
+    const dash = await load(T, date, undefined, false);
+    expect(dash.week).toBeNull();
+    expect(dash.month).toBeNull();
+    expect(names(dash)).toEqual(["Cliente da Ana", "Cliente da Bia"]);
+    expect(dash.next?.spentCents).toBeNull();
+    expect(dash.year[date]?.n).toBe(2);
+  });
 });

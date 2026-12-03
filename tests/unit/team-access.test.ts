@@ -1,14 +1,26 @@
 import { describe, expect, it } from "vitest";
-import { canEditServices, canOpenPath, canOpenYearView } from "@/features/team/access";
+import { canEditServices, canOpenPath, canOpenYearView, canSeeMoney } from "@/features/team/access";
 
 describe("telas por papel", () => {
-  it("dona e gerente abrem tudo", () => {
-    for (const role of ["owner", "admin"] as const)
-      for (const p of ["/financeiro", "/ajustes/whatsapp", "/ajustes/equipe", "/servicos", "/planos", "/agendamentos", "/vagas"])
-        expect(canOpenPath(role, p)).toBe(true);
+  it("dona abre tudo", () => {
+    for (const p of ["/financeiro", "/ajustes/whatsapp", "/ajustes/equipe", "/servicos", "/planos", "/agendamentos", "/vagas", "/ajustes/recursos"])
+      expect(canOpenPath("owner", p)).toBe(true);
+  });
+  it("gerente não abre dinheiro nem ajustes do salão", () => {
+    for (const p of ["/financeiro", "/planos", "/ajustes/whatsapp", "/ajustes/mensagens", "/ajustes/pagamentos", "/ajustes/recursos", "/financeiro/despesas"])
+      expect(canOpenPath("admin", p), p).toBe(false);
+  });
+  it("gerente abre agendamentos, serviços, vagas, equipe e expediente", () => {
+    for (const p of ["/agendamentos", "/servicos", "/vagas", "/ajustes/equipe", "/ajustes/expediente", "/agenda", "/clientes", "/ajustes"])
+      expect(canOpenPath("admin", p), p).toBe(true);
+  });
+  it("dinheiro do salão (caixas do Painel, receita por serviço): só a dona", () => {
+    expect(canSeeMoney("owner")).toBe(true);
+    expect(canSeeMoney("admin")).toBe(false);
+    expect(canSeeMoney("professional")).toBe(false);
   });
   it("profissional não abre financeiro, WhatsApp, mensagens, pagamentos nem equipe", () => {
-    for (const p of ["/financeiro", "/financeiro?m=2030-01", "/ajustes/whatsapp", "/ajustes/mensagens", "/ajustes/pagamentos", "/ajustes/equipe", "/planos", "/agendamentos", "/servicos", "/vagas", "/vagas/lista"])
+    for (const p of ["/financeiro", "/financeiro?m=2030-01", "/ajustes/whatsapp", "/ajustes/mensagens", "/ajustes/pagamentos", "/ajustes/equipe", "/ajustes/recursos", "/planos", "/agendamentos", "/servicos", "/vagas", "/vagas/lista"])
       expect(canOpenPath("professional", p.split("?")[0]!)).toBe(false);
   });
   it("profissional abre agenda, calendário, clientes, calendários, notificações e expediente", () => {

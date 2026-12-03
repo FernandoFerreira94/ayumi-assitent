@@ -47,7 +47,7 @@ const CALLS: [string, () => Promise<{ ok: boolean; code?: string }>][] = [
   ["skipReturn", () => skipReturn(ID)],
 ];
 
-describe("carteira, pacotes, promoções e retorno: só dona e gerente mexem", () => {
+describe("carteira, pacotes, promoções e retorno: só a dona mexe (gerente sem dinheiro do salão, segmento 1)", () => {
   beforeEach(() => vi.clearAllMocks());
 
   it.each(CALLS)("profissional recebe FORBIDDEN e nada chega ao banco: %s", async (_name, call) => {
@@ -62,13 +62,9 @@ describe("carteira, pacotes, promoções e retorno: só dona e gerente mexem", (
     expect(r.code).not.toBe("FORBIDDEN");
   });
 
-  it("gerente também passa", async () => {
+  it.each(CALLS)("gerente recebe FORBIDDEN e nada chega ao banco: %s", async (_name, call) => {
     Object.assign(me, { role: "admin", professionalId: null });
-    const r: { ok: boolean; code?: string } = await wallet.promotionControlAction({
-      target: "promotion",
-      id: ID,
-      action: "pause",
-    });
-    expect(r.code).not.toBe("FORBIDDEN");
+    expect(await call()).toMatchObject({ ok: false, code: "FORBIDDEN" });
+    expect(withTenant).not.toHaveBeenCalled();
   });
 });

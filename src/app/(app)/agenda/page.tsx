@@ -17,6 +17,7 @@ import { dayRange, formatDayTitle, greeting, isDateStr, todayStr } from "@/lib/d
 import { requireTenant } from "@/lib/tenant";
 import { loadAgendaScope } from "@/features/team/agenda-scope-server";
 import { ownAgendaId } from "@/features/team/permissions";
+import { canSeeMoney } from "@/features/team/access";
 import { ProfessionalFilter } from "@/features/team/ProfessionalFilter";
 
 export const metadata: Metadata = { title: "Painel" };
@@ -43,9 +44,10 @@ export default async function PainelPage({ searchParams }: PageProps<"/agenda">)
   const label = formatDayTitle(date);
   // Celular não carrega as caixas do desktop (nem consulta o banco para elas)
   const desk = userAgent({ headers: await headers() }).device.type !== "mobile";
-  // Profissional (D5): caixas do desktop só com a agenda dela e sem os números do salão
+  // Profissional (D5): caixas do desktop só com a agenda dela e sem os números do salão; gerente: sem os números
   const professionalId = ownAgendaId(me);
-  const p = { tenantId, date, professionalId };
+  const seeMoney = canSeeMoney(me.role);
+  const p = { tenantId, date, professionalId, seeMoney };
 
   return (
     <PageShell wide title={greeting(new Date(), userName)} subtitle={label.charAt(0).toUpperCase() + label.slice(1)}>
@@ -61,7 +63,7 @@ export default async function PainelPage({ searchParams }: PageProps<"/agenda">)
             facts={facts}
           />
         </div>
-        {desk && me.role !== "professional" ? (
+        {desk && seeMoney ? (
           <div className="hidden md:contents">
             <Suspense fallback={[0, 1, 2].map((i) => <BoxSkeleton key={i} h="h-28" />)}>
               <DeskKpis {...p} />

@@ -22,11 +22,14 @@ export function ServicesCatalog({
   services,
   startWithNew,
   readOnly = false,
+  showRevenue = true,
 }: {
   services: CatalogService[];
   startWithNew: boolean;
   /** Profissional só visualiza: sem criar, editar nem reordenar (o servidor também barra). */
   readOnly?: boolean;
+  /** Receita do mês (dinheiro do salão): só a dona (`canSeeMoney`); o servidor nem manda o valor. */
+  showRevenue?: boolean;
 }) {
   const side = useSheetSide();
   const router = useRouter();
@@ -190,7 +193,7 @@ export function ServicesCatalog({
               [formatBRL(averagePrice(shown)), "preço médio", ""],
               // Desktop: o que o catálogo rendeu no mês (concluídos)
               [String(monthCount), "atendimentos no mês", "hidden lg:flex"],
-              [formatBRL(monthCents), "receita do mês", "hidden lg:flex"],
+              ...(showRevenue ? [[formatBRL(monthCents), "receita do mês", "hidden lg:flex"]] : []),
             ].map(([value, name, extra]) => (
               <div key={name} className={`glass flex flex-col-reverse rounded-2xl px-3 py-2 ${extra}`}>
                 <dt className="text-xs font-bold text-muted">{name}</dt>
@@ -274,7 +277,7 @@ export function ServicesCatalog({
                 <span className="hidden xl:block">Retorno</span>
                 <span className="text-right">Preço</span>
                 <span className="text-right">No mês</span>
-                <span className="text-right">Receita do mês</span>
+                <span className="text-right">{showRevenue ? "Receita do mês" : ""}</span>
                 <span className="hidden text-right xl:block">Marcados</span>
                 <span />
                 <span />
@@ -332,8 +335,12 @@ export function ServicesCatalog({
                         {s.month?.count ?? 0}
                       </span>
                       <span className="hidden text-right text-sm font-bold tabular-nums lg:block">
-                        <span className="sr-only">Receita do mês: </span>
-                        {formatBRL(s.month?.cents ?? 0)}
+                        {showRevenue ? (
+                          <>
+                            <span className="sr-only">Receita do mês: </span>
+                            {formatBRL(s.month?.cents ?? 0)}
+                          </>
+                        ) : null}
                       </span>
                       <span className="hidden text-right text-sm font-semibold tabular-nums text-muted xl:block">
                         <span className="sr-only">Marcados: </span>

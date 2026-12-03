@@ -25,3 +25,20 @@ export async function membersOf(tenantId: string): Promise<{ userId: string; rol
     professionalId: r.professional_id,
   }));
 }
+
+/**
+ * Grava o papel de um login do salão (gerente ↔ profissional). Nunca mexe no papel de dona nem em login de outro
+ * salão: o filtro vai no próprio UPDATE. Devolve se alguma linha mudou.
+ */
+export async function writeMemberRole(
+  tenantId: string,
+  userId: string,
+  role: "admin" | "professional",
+  professionalId: string | null,
+): Promise<boolean> {
+  const rows = await getDb().execute(
+    sql`update memberships set role = ${role}, professional_id = ${professionalId}
+        where user_id = ${userId} and tenant_id = ${tenantId} and role <> 'owner' returning user_id`,
+  );
+  return rows.length > 0;
+}

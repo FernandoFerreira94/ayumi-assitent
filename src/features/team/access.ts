@@ -17,13 +17,35 @@ const HIDDEN_FOR_PROFESSIONAL = [
   "/ajustes/mensagens",
   "/ajustes/pagamentos",
   "/ajustes/equipe",
+  "/ajustes/recursos",
 ] as const;
+
+/**
+ * Gerente (segmento 1): sem dinheiro do salão (Financeiro, Planos, Pagamentos) e sem Ajustes do salão
+ * (WhatsApp, Mensagens, Recursos). Agenda de todas, Agendamentos, Serviços (sem a receita), Vagas, Equipe e Expediente.
+ */
+const HIDDEN_FOR_ADMIN = [
+  "/financeiro",
+  "/planos",
+  "/ajustes/whatsapp",
+  "/ajustes/mensagens",
+  "/ajustes/pagamentos",
+  "/ajustes/recursos",
+] as const;
+
+const HIDDEN: Partial<Record<Role, readonly string[]>> = {
+  professional: HIDDEN_FOR_PROFESSIONAL,
+  admin: HIDDEN_FOR_ADMIN,
+};
 
 /** Caminho (ou filho dele) que o papel não abre. */
 export function canOpenPath(role: Role, pathname: string): boolean {
-  if (role !== "professional") return true;
-  return !HIDDEN_FOR_PROFESSIONAL.some((p) => pathname === p || pathname.startsWith(`${p}/`));
+  const hidden = HIDDEN[role] ?? [];
+  return !hidden.some((p) => pathname === p || pathname.startsWith(`${p}/`));
 }
+
+/** Dinheiro do salão nas telas que todos abrem (caixas do Painel, receita por serviço, gasto da cliente): só a dona. */
+export const canSeeMoney = (role: Role) => role === "owner";
 
 /** Visão de ano do Calendário (contagem do salão todo no ano): só dona e gerente. */
 export const canOpenYearView = (role: Role) => role !== "professional";
