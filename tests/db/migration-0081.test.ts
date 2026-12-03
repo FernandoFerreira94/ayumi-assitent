@@ -7,6 +7,7 @@ const url = process.env.DATABASE_URL;
 const d = url ? describe : describe.skip;
 const MIGRATIONS = new URL("../../src/db/migrations/", import.meta.url);
 const NOVA = "0081_google_event_links.sql";
+const ROLE = "assist_mig0081_sem_super";
 
 /** 0081 sobre dados no formato da 0080: os eventos que já existem ficam em appointments.google_event_id. */
 d("migration 0081: calendário do salão (Postgres real)", () => {
@@ -15,6 +16,8 @@ d("migration 0081: calendário do salão (Postgres real)", () => {
   let db: ReturnType<typeof postgres>;
   let T: string, U: string, V: string, W: string, appt: string, apptU: string, apptBia: string, apptDonaV: string, apptW: string;
   let antes: unknown;
+  let semPermissao: string | null = null;
+  let tabelaDepoisDaFalha: unknown = "não rodou";
 
   beforeAll(async () => {
     const u = new URL(url!);
@@ -70,6 +73,20 @@ d("migration 0081: calendário do salão (Postgres real)", () => {
     antes = await db`select id, google_event_id, professional_id from appointments order by id`;
 
     const sql = readFileSync(new URL(NOVA, MIGRATIONS), "utf8");
+    // Sem superusuário nem BYPASSRLS a carga dos vínculos não enxerga appointments (FORCE RLS) e inseriria 0
+    // linhas calada: a 0081 tem que falhar alto, antes de mexer em qualquer coisa
+    await admin.unsafe(`do $$ begin if not exists (select 1 from pg_roles where rolname = '${ROLE}') then
+      create role ${ROLE} nosuperuser nobypassrls; end if; end $$`);
+    semPermissao = await db
+      .begin(async (tx) => {
+        await tx.unsafe(`set local role ${ROLE}`);
+        await tx.unsafe(sql);
+      })
+      .then(
+        () => null,
+        (e: Error) => e.message,
+      );
+    tabelaDepoisDaFalha = (await db`select to_regclass('google_event_links') as t`)[0]!.t;
     await db.unsafe(sql);
     await db.unsafe(sql); // idempotente
   });
@@ -77,7 +94,13 @@ d("migration 0081: calendário do salão (Postgres real)", () => {
   afterAll(async () => {
     await db?.end();
     await admin?.unsafe(`drop database if exists ${nome}`);
+    await admin?.unsafe(`drop role if exists ${ROLE}`);
     await admin?.end();
+  });
+
+  it("sem superusuário nem BYPASSRLS: falha alto e não muda nada; como superusuário roda normal", async () => {
+    expect(semPermissao).toContain("migration 0081 precisa rodar como superusuário ou BYPASSRLS");
+    expect(tabelaDepoisDaFalha).toBeNull();
   });
 
   it("os eventos que já existem continuam em appointments.google_event_id", async () => {

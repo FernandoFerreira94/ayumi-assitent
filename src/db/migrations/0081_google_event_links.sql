@@ -2,6 +2,15 @@
 -- profissionais. O evento na agenda da profissional do atendimento continua em appointments.google_event_id
 -- (os que já existem não mudam e ganham o vínculo abaixo); cada conta Google que recebe o evento fica registrada aqui (conta → evento),
 -- para atualizar, apagar e não importar de volta. Idempotente e não apaga nada.
+-- A carga dos vínculos (abaixo) lê appointments, que tem FORCE RLS com políticas só para app_user: sem superusuário
+-- nem BYPASSRLS ela enxergaria 0 linhas e terminaria calada sem registrar nada. Melhor falhar alto, antes de tudo.
+DO $$
+BEGIN
+  IF NOT EXISTS (SELECT 1 FROM pg_roles WHERE rolname = current_user AND (rolsuper OR rolbypassrls)) THEN
+    RAISE EXCEPTION 'migration 0081 precisa rodar como superusuário ou BYPASSRLS (current_user = %)', current_user;
+  END IF;
+END $$;
+
 CREATE TABLE IF NOT EXISTS google_event_links (
   appointment_id uuid NOT NULL REFERENCES appointments(id) ON DELETE CASCADE,
   account_user_id text NOT NULL REFERENCES "user"(id) ON DELETE CASCADE,
@@ -22,8 +31,8 @@ CREATE POLICY tenant_isolation ON google_event_links TO app_user
 
 -- Eventos que já existem: ficam registrados na conta Google que os tem. O caminho antigo criava o evento na conta
 -- do login ligado à profissional do atendimento; sem login ligado, na da dona (profissional padrão). Hoje todo
--- salão é de uma pessoa, então é a conta da dona. Sem conta Google nenhuma: fica sem vínculo. Sem FORCE durante a
--- carga (quem roda a migração é a dona da tabela; app_user continua com RLS), FORCE de volta logo depois.
+-- salão é de uma pessoa, então é a conta da dona. Sem conta Google nenhuma: fica sem vínculo. Quem roda é
+-- superusuário ou BYPASSRLS (conferido no início); o NO FORCE/FORCE abaixo só deixa a escrita explícita.
 ALTER TABLE google_event_links NO FORCE ROW LEVEL SECURITY;
 INSERT INTO google_event_links (appointment_id, account_user_id, event_id)
 SELECT a.id, acc.user_id, a.google_event_id
