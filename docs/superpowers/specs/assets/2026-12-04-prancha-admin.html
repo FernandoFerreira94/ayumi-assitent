@@ -1,0 +1,330 @@
+<!doctype html>
+<html lang="pt-BR">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Prancha · Admin repaginado</title>
+<link href="https://fonts.googleapis.com/css2?family=Quicksand:wght@500;600;700&family=Nunito:wght@800;900&display=swap" rel="stylesheet">
+<style>
+:root{--bg:#f8f7fc;--surface:#fff;--fg:#17142b;--muted:#6b6785;--line:#e6e2f3;--primary:#6d4aff;--pt:#5535e6;--soft:#eee9ff;--ok:#1c6b48;--okbg:#ddf3e7;--wait:#8a5a00;--waitbg:#fbefd5;--fail:#b42318;--failbg:#fde7e4;--gray:#9a96b0}
+*{box-sizing:border-box}
+body{margin:0;font-family:Quicksand,system-ui,sans-serif;font-size:16px;color:var(--fg);background:
+ radial-gradient(60% 40% at 10% 0%,#6d4aff22,transparent 70%),radial-gradient(50% 40% at 90% 30%,#ff7ab61a,transparent 70%),var(--bg);min-height:100vh}
+.top{position:relative;z-index:5;display:flex;flex-wrap:wrap;gap:8px;align-items:center;padding:12px 16px;background:#ffffffcc;backdrop-filter:blur(14px);border-bottom:1px solid var(--line)}
+.top b{margin-right:auto}
+.seg{display:flex;gap:4px;background:var(--soft);padding:4px;border-radius:999px}
+.seg button{border:0;background:none;font:inherit;font-weight:700;padding:8px 14px;border-radius:999px;color:var(--pt);cursor:pointer}
+.seg button[aria-pressed=true]{background:var(--primary);color:#fff}
+.note{max-width:1100px;margin:16px auto 0;padding:0 16px;color:var(--muted);font-size:15px}
+.stage{display:flex;justify-content:center;padding:16px}
+.device{background:var(--bg);border:1px solid var(--line);border-radius:28px;overflow:hidden;box-shadow:0 30px 60px -30px #17142b55;position:relative}
+.device.phone{width:390px;min-height:844px}
+.device.desk{width:min(1180px,100%);min-height:760px;display:grid;grid-template-columns:220px 1fr}
+.side{background:#ffffffb3;border-right:1px solid var(--line);padding:18px 12px;display:none}
+.desk .side{display:block}
+.side .grp{font-size:13px;font-weight:700;color:var(--gray);margin:16px 10px 6px;text-transform:uppercase;letter-spacing:.04em}
+.side a{display:flex;align-items:center;gap:10px;padding:10px;border-radius:14px;color:var(--fg);text-decoration:none;font-weight:700;cursor:pointer}
+.side a.on{background:var(--soft);color:var(--pt)}
+.side .badge{margin-left:auto;background:var(--fail);color:#fff;border-radius:999px;font-size:12px;padding:1px 8px}
+.tabs{display:flex;gap:6px;overflow-x:auto;padding:10px 12px;background:#ffffffcc;border-bottom:1px solid var(--line)}
+.desk .tabs{display:none}
+.tabs a{white-space:nowrap;padding:8px 12px;border-radius:999px;font-weight:700;color:var(--muted);cursor:pointer}
+.tabs a.on{background:var(--soft);color:var(--pt)}
+main{padding:18px 16px 40px}
+.desk main{padding:28px 32px}
+h1{font-size:24px;margin:0 0 4px;display:flex;align-items:center;gap:10px}
+.sub{color:var(--muted);margin:0 0 18px}
+.tile{width:36px;height:36px;border-radius:12px;display:grid;place-items:center;color:#fff;flex:none}
+.tile svg{width:20px;height:20px}
+.c-lav{background:#6d4aff}.c-green{background:#1f9d64}.c-teal{background:#0f9b9b}.c-blue{background:#3b82f6}.c-pink{background:#e0457b}.c-orange{background:#f08a24}.c-red{background:#d93a2b}.c-gray{background:#9a96b0}
+.card{background:#ffffffe6;border:1px solid var(--line);border-radius:24px;padding:18px;box-shadow:0 8px 24px -16px #17142b40}
+.kpis{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1fr);gap:12px}.kpis>*{min-width:0}.phone .big{font-size:28px}
+.desk .kpis{grid-template-columns:repeat(4,1fr)}
+.kpi .lbl{display:flex;gap:8px;align-items:center;font-weight:700;color:var(--muted);font-size:15px}
+.kpi .lbl .tile{width:30px;height:30px;border-radius:10px}.kpi .lbl .tile svg{width:16px;height:16px}
+.big{font-family:Nunito,sans-serif;font-weight:900;font-size:34px;letter-spacing:-.01em;margin:8px 0 2px;font-variant-numeric:tabular-nums}
+.kpi small{color:var(--muted);font-size:14px}
+.brand{color:var(--pt)}.okc{color:var(--ok)}.waitc{color:var(--wait)}.failc{color:var(--fail)}
+.row2{display:grid;gap:12px;margin-top:12px}
+.desk .row2{grid-template-columns:1.2fr 1fr}
+.alert{display:flex;gap:12px;align-items:center;padding:12px 0;border-top:1px solid var(--line)}
+.alert:first-of-type{border-top:0}
+.alert .t{font-weight:700}.alert .d{color:var(--muted);font-size:14px}
+.alert .go{margin-left:auto;color:var(--pt);font-weight:700;white-space:nowrap}
+h2{font-size:18px;margin:0 0 10px;display:flex;align-items:center;gap:10px}
+.bar{height:12px;border-radius:999px;background:var(--soft);overflow:hidden;display:flex}
+.bar i{display:block;height:100%}
+.legend{display:flex;flex-wrap:wrap;gap:10px 16px;margin-top:10px;font-size:14px;color:var(--muted)}
+.legend span::before{content:"";display:inline-block;width:10px;height:10px;border-radius:3px;margin-right:6px;background:var(--c)}
+.tools{display:flex;gap:8px;flex-wrap:wrap;margin-bottom:12px}
+.search{flex:1;min-width:180px;min-height:48px;border:1.5px solid var(--line);border-radius:16px;padding:0 14px;font:inherit;font-weight:600;background:#fff}
+.chip{border:1.5px solid var(--line);background:#fff;border-radius:999px;padding:10px 14px;font:inherit;font-weight:700;color:var(--muted);cursor:pointer}
+.chip.on{border-color:var(--primary);color:var(--pt);background:var(--soft)}
+.est{display:grid;gap:10px}
+.desk .est{grid-template-columns:1fr 1fr}
+.e{cursor:pointer;display:grid;gap:8px}
+.e .h{display:flex;align-items:center;gap:10px}
+.e .n{font-weight:700;font-size:17px}
+.e .when{margin-left:auto;font-size:14px;font-weight:700;color:var(--ok)}
+.e .when.idle{color:var(--wait)}
+.e .meta{color:var(--muted);font-size:14px}
+.e .nums{display:flex;gap:16px;flex-wrap:wrap;align-items:baseline}
+.e .nums b{font-family:Nunito;font-weight:900;font-size:20px}
+.pill{font-size:13px;font-weight:700;border-radius:999px;padding:3px 10px}
+.p-ok{background:var(--okbg);color:var(--ok)}.p-fail{background:var(--failbg);color:var(--fail)}.p-plan{background:var(--soft);color:var(--pt)}.p-wait{background:var(--waitbg);color:var(--wait)}
+.scrim{position:absolute;inset:0;background:#17142b55;display:none;z-index:10}
+.scrim.open{display:block}
+.sheet{position:absolute;left:0;right:0;bottom:0;max-height:92%;overflow:auto;background:#fff;border-radius:28px 28px 0 0;padding:10px 18px 28px;box-shadow:0 -20px 40px -20px #17142b55}
+.desk .sheet{left:auto;top:0;bottom:0;width:480px;max-height:none;border-radius:28px 0 0 28px}
+.grab{width:44px;height:5px;border-radius:9px;background:var(--line);margin:4px auto 12px}
+.desk .grab{display:none}
+.sec{margin-top:18px}
+.sec h3{font-size:15px;color:var(--muted);margin:0 0 8px;text-transform:uppercase;letter-spacing:.04em}
+.kv{display:flex;justify-content:space-between;padding:9px 0;border-top:1px solid var(--line)}
+.kv:first-of-type{border-top:0}
+.kv b{font-family:Nunito;font-weight:900}
+.kv.dim{color:var(--gray)}
+.cost{display:flex;gap:12px;align-items:center;background:var(--soft);border-radius:18px;padding:14px}
+.cost .big{font-size:30px;margin:0}
+.grid2{display:grid;grid-template-columns:1fr 1fr;gap:8px}
+.fn{display:flex;gap:10px;align-items:center;border:1px solid var(--line);border-radius:16px;padding:10px}
+.fn .tile{width:30px;height:30px;border-radius:10px}.fn .tile svg{width:16px;height:16px}
+.fn b{font-family:Nunito;font-weight:900;font-size:18px;display:block}
+.fn span{font-size:13px;color:var(--muted)}
+.btn{min-height:48px;border-radius:16px;border:0;background:var(--primary);color:#fff;font:inherit;font-weight:700;padding:0 16px;cursor:pointer}
+.btn.ghost{background:var(--soft);color:var(--pt)}
+.empty{text-align:center;padding:28px 12px;color:var(--muted)}
+.subtabs{display:flex;gap:6px;margin-bottom:12px;flex-wrap:wrap}
+.thread{display:flex;gap:10px;align-items:center;padding:12px 0;border-top:1px solid var(--line)}
+.thread:first-child{border-top:0}
+.dot{width:10px;height:10px;border-radius:50%;background:var(--fail);margin-left:auto}
+.screen{display:none}.screen.on{display:block}
+.flag{display:inline-block;font-size:12px;font-weight:700;background:var(--waitbg);color:var(--wait);border-radius:8px;padding:2px 8px;margin-left:6px}
+
+.hdr{display:flex;align-items:center;gap:12px;padding:12px 16px;background:#ffffffcc;backdrop-filter:blur(14px);border-bottom:1px solid var(--line);position:relative;z-index:4}
+.desk .hdr{display:none}
+.av{position:relative;width:44px;height:44px;border-radius:50%;background:linear-gradient(135deg,#6d4aff,#a58bff);color:#fff;font-weight:700;display:grid;place-items:center;border:0;cursor:pointer;font:inherit;font-weight:700;flex:none}
+.av .ham{position:absolute;right:-3px;bottom:-3px;width:20px;height:20px;border-radius:50%;background:#fff;color:var(--pt);display:grid;place-items:center;font-size:12px;box-shadow:0 2px 6px #17142b33}
+.av .ham::after{content:"";position:absolute;top:-2px;right:-2px;width:9px;height:9px;border-radius:50%;background:var(--fail);border:2px solid #fff}
+.hdr .ttl b{display:block;font-size:17px}.hdr .ttl span{font-size:13px;color:var(--muted)}
+.adm{margin-left:auto;font-size:13px;font-weight:700;color:#fff;background:var(--fg);border-radius:999px;padding:5px 10px;display:flex;gap:6px;align-items:center}
+.drawer-scrim{position:absolute;inset:0;background:#17142b55;z-index:20;display:none}
+.drawer-scrim.open{display:block}
+.drawer{position:absolute;left:0;top:0;bottom:0;width:84%;max-width:320px;background:#fff;border-radius:0 28px 28px 0;padding:20px 14px;box-shadow:20px 0 40px -20px #17142b55;display:flex;flex-direction:column;gap:2px}
+.drawer .who{display:flex;gap:12px;align-items:center;padding:6px 8px 14px;border-bottom:1px solid var(--line);margin-bottom:6px}
+.drawer .who .av{cursor:default}
+.drawer .role{display:inline-flex;gap:6px;align-items:center;margin-top:4px;font-size:12px;font-weight:700;color:#fff;background:var(--fg);border-radius:999px;padding:3px 9px}
+.drawer .grp{font-size:12px;font-weight:700;color:var(--gray);margin:14px 10px 4px;text-transform:uppercase;letter-spacing:.05em}
+.drawer a{display:flex;align-items:center;gap:12px;padding:11px 10px;border-radius:16px;font-weight:700;cursor:pointer;color:var(--fg)}
+.drawer a.on{background:var(--soft);color:var(--pt)}
+.drawer .badge{margin-left:auto;background:var(--fail);color:#fff;border-radius:999px;font-size:12px;padding:1px 8px}
+.drawer .back{margin-top:auto;border-top:1px solid var(--line);padding-top:12px}
+.side .areaTag{margin:10px 10px 0;font-size:12px;font-weight:700;color:#fff;background:var(--fg);border-radius:999px;padding:4px 10px;display:inline-block}
+.phone .screen>h1{display:none}
+</style>
+</head>
+<body>
+<div class="top">
+  <b>Prancha · Admin repaginado (dados de exemplo)</b>
+  <div class="seg" role="group" aria-label="Aparelho">
+    <button id="bPhone" aria-pressed="true">Celular</button>
+    <button id="bDesk" aria-pressed="false">Desktop</button>
+  </div>
+</div>
+<p class="note">No celular, toque no avatar para abrir o menu do admin. Em <b>Estabelecimentos</b>, toque num cartão para abrir a folha de detalhe. Números são exemplos, só para avaliar layout.</p>
+
+<div class="stage">
+<div class="device phone" id="dev">
+  <aside class="side">
+    <div style="display:flex;gap:10px;align-items:center;padding:6px 10px"><div class="tile c-lav">B</div><div><b>Bubbly Admin</b><div style="font-size:13px;color:var(--muted)">Área administrativa</div></div></div>
+    <span class="areaTag">🛡 Admin · só você vê</span>
+    <div class="grp">Negócio</div>
+    <a data-go="ov" class="on"><span class="tile c-lav">●</span>Visão geral</a>
+    <a data-go="est"><span class="tile c-blue">●</span>Estabelecimentos</a>
+    <a data-go="cob"><span class="tile c-green">●</span>Cobrança</a>
+    <div class="grp">Atendimento</div>
+    <a data-go="at"><span class="tile c-pink">●</span>Atendimento <span class="badge">2</span></a>
+    <div class="grp">Conta</div>
+    <a data-go="seg"><span class="tile c-gray">●</span>Segurança</a>
+  </aside>
+  <div>
+  <header class="hdr">
+    <button class="av" id="openDrawer" aria-label="Abrir menu do admin">FF<span class="ham">☰</span></button>
+    <div class="ttl"><b id="hdrTitle">Visão geral</b><span>Área administrativa</span></div>
+    <span class="adm">🛡 Admin</span>
+  </header>
+  <main>
+
+  <!-- VISÃO GERAL -->
+  <section class="screen on" id="s-ov">
+    <h1><span class="tile c-lav"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="12" cy="12" r="9"/><path d="m15 9-4 2-2 4 4-2z"/></svg></span>Visão geral</h1>
+    <p class="sub">Dezembro · números reais, atualizados a cada visita</p>
+    <div class="kpis">
+      <div class="card kpi"><div class="lbl"><span class="tile c-lav"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M3 21h18M5 21V8l7-5 7 5v13"/></svg></span>Estabelecimentos</div><div class="big brand">4</div><small>3 usaram nos últimos 7 dias</small></div>
+      <div class="card kpi"><div class="lbl"><span class="tile c-blue"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><rect x="3" y="5" width="18" height="16" rx="3"/><path d="M8 3v4M16 3v4M3 10h18"/></svg></span>Agendamentos</div><div class="big brand">90</div><small>criados no mês · +12% vs nov</small></div>
+      <div class="card kpi"><div class="lbl"><span class="tile c-teal"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M21 12a8 8 0 0 1-11.6 7.1L4 20l1-4.6A8 8 0 1 1 21 12z"/></svg></span>Mensagens do sistema</div><div class="big">96</div><small>no mês · 2,7 por agendamento</small></div>
+      <div class="card kpi"><div class="lbl"><span class="tile c-orange"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M12 3v18M17 7H9.5a3 3 0 0 0 0 6h5a3 3 0 0 1 0 6H6"/></svg></span>Custo se fosse API oficial</div><div class="big waitc">R$ 3,36</div><small>no mês · R$0,035 por mensagem</small></div>
+    </div>
+    <div class="row2">
+      <div class="card">
+        <h2><span class="tile c-red"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M12 9v4M12 17h.01M10.3 3.9 2 18a2 2 0 0 0 1.7 3h16.6a2 2 0 0 0 1.7-3L13.7 3.9a2 2 0 0 0-3.4 0z"/></svg></span>Precisa de você</h2>
+        <div class="alert"><span class="pill p-fail">WhatsApp</span><div><div class="t">Estúdio de Fernando desconectado</div><div class="d">há 2 dias · lembretes parados</div></div><span class="go">Ver</span></div>
+        <div class="alert"><span class="pill p-wait">Suporte</span><div><div class="t">2 conversas sem resposta</div><div class="d">a mais antiga há 5 h</div></div><span class="go">Abrir</span></div>
+        <div class="alert"><span class="pill p-plan">Respostas</span><div><div class="t">3 respostas não entendidas</div><div class="d">rotular ajuda o sistema a aprender</div></div><span class="go">Rotular</span></div>
+      </div>
+      <div class="card">
+        <h2><span class="tile c-teal"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M21 12a8 8 0 0 1-11.6 7.1L4 20l1-4.6A8 8 0 1 1 21 12z"/></svg></span>Para que o sistema mandou</h2>
+        <div class="bar"><i style="width:30%;background:#6d4aff"></i><i style="width:28%;background:#3b82f6"></i><i style="width:12%;background:#1f9d64"></i><i style="width:8%;background:#f08a24"></i><i style="width:14%;background:#e0457b"></i><i style="width:8%;background:#9a96b0"></i></div>
+        <div class="legend"><span style="--c:#6d4aff">Agendamento 29</span><span style="--c:#3b82f6">Lembretes 27</span><span style="--c:#1f9d64">Sinal 12</span><span style="--c:#f08a24">Remarcar/cancelar 8</span><span style="--c:#e0457b">Respostas 13</span><span style="--c:#9a96b0">Manual 7</span></div>
+        <p class="sub" style="margin:12px 0 0;font-size:14px">Fora da conta: 855 mensagens que as donas digitaram no próprio celular.</p>
+      </div>
+    </div>
+    <div class="row2">
+      <div class="card"><h2><span class="tile c-blue">▮</span>Agendamentos em 12 meses</h2><div style="display:flex;gap:6px;align-items:flex-end;height:110px">
+        <i style="flex:1;height:4%;background:var(--soft);border-radius:6px"></i><i style="flex:1;height:4%;background:var(--soft);border-radius:6px"></i><i style="flex:1;height:4%;background:var(--soft);border-radius:6px"></i><i style="flex:1;height:4%;background:var(--soft);border-radius:6px"></i><i style="flex:1;height:4%;background:var(--soft);border-radius:6px"></i><i style="flex:1;height:4%;background:var(--soft);border-radius:6px"></i><i style="flex:1;height:4%;background:var(--soft);border-radius:6px"></i><i style="flex:1;height:4%;background:var(--soft);border-radius:6px"></i><i style="flex:1;height:4%;background:var(--soft);border-radius:6px"></i><i style="flex:1;height:4%;background:var(--soft);border-radius:6px"></i><i style="flex:1;height:70%;background:#6d4aff99;border-radius:6px"></i><i style="flex:1;height:90%;background:#6d4aff;border-radius:6px"></i></div></div>
+      <div class="card"><h2><span class="tile c-pink">✦</span>Funções mais usadas no mês</h2>
+        <div class="kv"><span>Agendar</span><b>90</b></div><div class="kv"><span>Lançamentos no Financeiro</span><b>41</b></div><div class="kv"><span>Sinais pelo Mercado Pago</span><b>6</b></div><div class="kv"><span>Leituras da IA</span><b>18</b></div><div class="kv dim"><span>Pacotes vendidos</span><b>0</b></div>
+      </div>
+    </div>
+  </section>
+
+  <!-- ESTABELECIMENTOS -->
+  <section class="screen" id="s-est">
+    <h1><span class="tile c-blue"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M3 21h18M5 21V8l7-5 7 5v13"/></svg></span>Estabelecimentos</h1>
+    <p class="sub">Toque num estabelecimento para ver o uso completo</p>
+    <div class="tools"><input class="search" placeholder="Buscar por nome"><button class="chip on">Mais mensagens</button><button class="chip">Mais recentes</button><button class="chip">Parados</button></div>
+    <div class="est">
+      <div class="card e" data-open>
+        <div class="h"><span class="tile c-pink">A</span><div><div class="n">Afrodite Studio</div><div class="meta">Fernanda · desde 12/11</div></div><span class="when">Ontem</span></div>
+        <div class="nums"><span><b class="brand">79</b> agend.</span><span><b>63</b> msgs do sistema</span><span><b class="waitc">R$2,21</b> API</span></div>
+        <div style="display:flex;gap:6px;flex-wrap:wrap"><span class="pill p-ok">WhatsApp ok</span><span class="pill p-plan">Individual</span><span class="pill" style="background:#f3f2f8;color:var(--gray)">774 pelo celular</span></div>
+      </div>
+      <div class="card e" data-open>
+        <div class="h"><span class="tile c-lav">W</span><div><div class="n">WebCode desenvolvimento</div><div class="meta">Fernando · desde 27/11</div></div><span class="when">Hoje</span></div>
+        <div class="nums"><span><b class="brand">7</b> agend.</span><span><b>23</b> msgs do sistema</span><span><b class="waitc">R$0,81</b> API</span></div>
+        <div style="display:flex;gap:6px;flex-wrap:wrap"><span class="pill p-ok">WhatsApp ok</span><span class="pill p-plan">Individual</span></div>
+      </div>
+      <div class="card e" data-open>
+        <div class="h"><span class="tile c-teal">W</span><div><div class="n">WebCode Software</div><div class="meta">Web Code · desde 16/11</div></div><span class="when">Hoje</span></div>
+        <div class="nums"><span><b class="brand">4</b> agend.</span><span><b>10</b> msgs do sistema</span><span><b class="waitc">R$0,35</b> API</span></div>
+        <div style="display:flex;gap:6px;flex-wrap:wrap"><span class="pill p-ok">WhatsApp ok</span><span class="pill p-plan">Individual</span></div>
+      </div>
+      <div class="card e" data-open>
+        <div class="h"><span class="tile c-orange">E</span><div><div class="n">Estúdio de Fernando</div><div class="meta">Fernando teste · desde 01/12</div></div><span class="when idle">Há 2 dias</span></div>
+        <div class="nums"><span><b class="brand">0</b> agend.</span><span><b>0</b> msgs do sistema</span></div>
+        <div style="display:flex;gap:6px;flex-wrap:wrap"><span class="pill p-fail">WhatsApp desligado</span><span class="pill p-plan">Individual</span></div>
+      </div>
+    </div>
+  </section>
+
+  <!-- COBRANÇA -->
+  <section class="screen" id="s-cob">
+    <h1><span class="tile c-green"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><rect x="3" y="6" width="18" height="13" rx="3"/><path d="M3 10h18"/></svg></span>Cobrança</h1>
+    <p class="sub">Assinantes e pagamentos numa página só</p>
+    <div class="kpis">
+      <div class="card kpi"><div class="lbl">Receita mensal</div><div class="big brand">—</div><small>quando a cobrança entrar</small></div>
+      <div class="card kpi"><div class="lbl">Pagantes</div><div class="big">—</div><small>uso grátis até lá</small></div>
+    </div>
+    <div class="card empty" style="margin-top:12px"><b style="color:var(--fg);font-size:18px">A cobrança ainda não está no ar</b><br>Todos usam grátis. Quando ligar, aqui aparecem assinantes, plano de cada um, pagamentos e atrasos.</div>
+  </section>
+
+  <!-- ATENDIMENTO -->
+  <section class="screen" id="s-at">
+    <h1><span class="tile c-pink"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M21 12a8 8 0 0 1-11.6 7.1L4 20l1-4.6A8 8 0 1 1 21 12z"/></svg></span>Atendimento</h1>
+    <p class="sub">Conversas, avisos e o que o sistema não entendeu</p>
+    <div class="subtabs"><button class="chip on">Suporte · 2</button><button class="chip">Avisos</button><button class="chip">Respostas · 3</button><button class="chip">Feedback</button></div>
+    <div class="card">
+      <div class="thread"><span class="tile c-pink">A</span><div><b>Afrodite Studio</b><div class="sub" style="margin:0;font-size:14px">Como mudo o texto do lembrete?</div></div><span class="dot"></span></div>
+      <div class="thread"><span class="tile c-lav">W</span><div><b>WebCode Software</b><div class="sub" style="margin:0;font-size:14px">Obrigado, funcionou!</div></div></div>
+    </div>
+  </section>
+
+  <!-- SEGURANÇA -->
+  <section class="screen" id="s-seg">
+    <h1><span class="tile c-gray">🔒</span>Segurança</h1>
+    <p class="sub">Fica como está hoje: 2FA, códigos de recuperação, aparelhos e registro de acesso</p>
+  </section>
+
+  </main>
+  </div>
+
+
+  <div class="drawer-scrim" id="dscrim">
+    <nav class="drawer" aria-label="Menu do admin">
+      <div class="who"><span class="av">FF</span><div><b>Fernando</b><br><span class="role">🛡 Admin · área administrativa</span></div></div>
+      <div class="grp">Negócio</div>
+      <a data-go="ov" class="on"><span class="tile c-lav">●</span>Visão geral</a>
+      <a data-go="est"><span class="tile c-blue">●</span>Estabelecimentos</a>
+      <a data-go="cob"><span class="tile c-green">●</span>Cobrança</a>
+      <div class="grp">Atendimento</div>
+      <a data-go="at"><span class="tile c-pink">●</span>Atendimento <span class="badge">2</span></a>
+      <div class="grp">Conta</div>
+      <a data-go="seg"><span class="tile c-gray">●</span>Segurança</a>
+      <a class="back"><span class="tile c-lav">←</span>Voltar ao meu Painel</a>
+    </nav>
+  </div>
+  <div class="scrim" id="scrim">
+    <div class="sheet" role="dialog" aria-label="Afrodite Studio">
+      <div class="grab"></div>
+      <div style="display:flex;align-items:center;gap:10px"><span class="tile c-pink">A</span><div><b style="font-size:20px">Afrodite Studio</b><div class="sub" style="margin:0;font-size:14px">Fernanda · Individual · desde 12/11</div></div><button class="btn ghost" id="close" style="margin-left:auto;min-height:40px">Fechar</button></div>
+      <div class="seg" style="margin-top:14px;width:max-content"><button aria-pressed="true">Este mês</button><button aria-pressed="false">Mês passado</button></div>
+
+      <div class="sec"><div class="cost"><span class="tile c-orange">R$</span><div><div class="big waitc">R$ 2,21</div><small style="color:var(--muted)">se fosse API oficial · 63 msgs × R$0,035</small></div></div></div>
+
+      <div class="sec"><h3>Mensagens do sistema · 63</h3>
+        <div class="bar"><i style="width:35%;background:#6d4aff"></i><i style="width:27%;background:#3b82f6"></i><i style="width:10%;background:#1f9d64"></i><i style="width:8%;background:#f08a24"></i><i style="width:20%;background:#e0457b"></i></div>
+        <div class="kv" style="margin-top:8px"><span>Agendamento</span><b>22</b></div>
+        <div class="kv"><span>Lembretes (1º e 2º)</span><b>17</b></div>
+        <div class="kv"><span>Sinal (pedido, cobrança, recebido)</span><b>6</b></div>
+        <div class="kv"><span>Remarcação e cancelamento</span><b>5</b></div>
+        <div class="kv"><span>Respostas automáticas</span><b>13</b></div>
+        <div class="kv"><span>Respostas da IA</span><b>0</b></div>
+        <div class="kv"><span>Manual pelo app</span><b>0</b></div>
+        <div class="kv dim"><span>Falhas (não chegaram)</span><b>0</b></div>
+        <div class="kv dim"><span>Digitadas no celular (fora da conta)</span><b>774</b></div>
+      </div>
+
+      <div class="sec"><h3>Funções usadas</h3>
+        <div class="grid2">
+          <div class="fn"><span class="tile c-blue">▦</span><div><b>79</b><span>agendamentos</span></div></div>
+          <div class="fn"><span class="tile c-lav">☺</span><div><b>57</b><span>clientes</span></div></div>
+          <div class="fn"><span class="tile c-green">$</span><div><b>31</b><span>lançamentos</span></div></div>
+          <div class="fn"><span class="tile c-teal">◎</span><div><b>4</b><span>sinais MP</span></div></div>
+          <div class="fn"><span class="tile c-pink">✦</span><div><b>12</b><span>leituras da IA</span></div></div>
+          <div class="fn"><span class="tile c-orange">▤</span><div><b>0</b><span>pacotes</span></div></div>
+        </div>
+      </div>
+
+      <div class="sec"><h3>Conta</h3>
+        <div class="kv"><span>WhatsApp</span><span class="pill p-ok">Conectado</span></div>
+        <div class="kv"><span>Último uso</span><b>Ontem, 19:40</b></div>
+        <div class="kv"><span>Pessoas na conta</span><b>1</b></div>
+        <div class="kv"><span>Mercado Pago</span><b>Conectado</b></div>
+      </div>
+    </div>
+  </div>
+</div>
+</div>
+<script>
+const dev=document.getElementById('dev');
+const bP=document.getElementById('bPhone'),bD=document.getElementById('bDesk');
+bP.onclick=()=>{dev.className='device phone';bP.setAttribute('aria-pressed','true');bD.setAttribute('aria-pressed','false')};
+bD.onclick=()=>{dev.className='device desk';bD.setAttribute('aria-pressed','true');bP.setAttribute('aria-pressed','false')};
+document.querySelectorAll('[data-go]').forEach(a=>a.onclick=()=>{
+  const g=a.dataset.go;
+  document.querySelectorAll('[data-go]').forEach(x=>x.classList.toggle('on',x.dataset.go===g));
+  document.querySelectorAll('.screen').forEach(s=>s.classList.toggle('on',s.id==='s-'+g));
+});
+const scrim=document.getElementById('scrim');
+document.querySelectorAll('[data-open]').forEach(c=>c.onclick=()=>scrim.classList.add('open'));
+document.getElementById('close').onclick=()=>scrim.classList.remove('open');
+scrim.onclick=e=>{if(e.target===scrim)scrim.classList.remove('open')};
+
+const ds=document.getElementById('dscrim');
+document.getElementById('openDrawer').onclick=()=>ds.classList.add('open');
+ds.onclick=e=>{if(e.target===ds)ds.classList.remove('open')};
+const names={ov:'Visão geral',est:'Estabelecimentos',cob:'Cobrança',at:'Atendimento',seg:'Segurança'};
+document.querySelectorAll('[data-go]').forEach(a=>a.addEventListener('click',()=>{ds.classList.remove('open');document.getElementById('hdrTitle').textContent=names[a.dataset.go]}));
+</script>
+</body>
+</html>
