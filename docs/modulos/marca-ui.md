@@ -16,6 +16,8 @@
 
 ## Cuidados
 
+- Avatar do topo (`nav/AppMenu.tsx`) tem o selo ☰ (18 px, branco, `data-testid="menu-selo"`, `aria-hidden`) no canto de baixo; o ponto de atenção continua no canto de cima. Lingueta da Gaveta dos Próximos usa `--primary` (roxa), não vidro (04/12).
+
 - **Datas comemorativas (regra de 02/12):** a cor do traje é fixa por data e igual para todos os mascotes (gorro de Natal sempre vermelho); `SeasonAccessory.tsx` nunca usa `--m-*` (teste em `mascots.test.ts`). O chapéu da data (e a touca do frio) vai na camada `hat`, e cada corpo em `MascotBodies.tsx` diz como usar: `hatLayer: "mid"` = atrás do cabelo/crista/barbatana, `hatDy` = altura própria (coque dentro do gorro), `capOff` = Boné e Lenço tiram o deles. Bochechas e sardas da data ficam na camada `face` (não descem com o `dy`). Prancha de conferência com todos os mascotes em todas as datas: `/mnt/project-files/mascote-principal/datas-todos.html`.
 
 - Tema sempre claro; Lavanda Digital + Quicksand; vidro da biblioteca `webcode-design`.

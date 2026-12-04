@@ -106,6 +106,16 @@ export function AppMenu({
         className="avatar relative grid size-11 shrink-0 place-content-center rounded-full text-sm font-bold text-white"
       >
         {abbr}
+        {/* Selo ☰: deixa claro que o avatar abre o menu */}
+        <span
+          aria-hidden="true"
+          data-testid="menu-selo"
+          className="absolute -bottom-1 -right-1 grid size-[18px] place-content-center rounded-full bg-white shadow-sm"
+        >
+          <svg viewBox="0 0 24 24" width="12" height="12" fill="none" stroke="var(--primary-text)" strokeWidth="2.6" strokeLinecap="round">
+            <path d="M4 7h16M4 12h16M4 17h10" />
+          </svg>
+        </span>
         {attention ? (
           <span
             aria-hidden="true"
