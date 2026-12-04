@@ -14,8 +14,8 @@
     "db:migrate": "node scripts/migrate.mjs",
     "worker": "tsx --conditions=react-server src/worker/index.ts",
     "backup": "tsx scripts/backup.ts",
-    "icons": "tsx scripts/icons.tsx",
-    "icons:app": "tsx scripts/app-icons.tsx",
+    "icons": "tsx --require ./scripts/ignore-css.cjs scripts/icons.tsx",
+    "icons:app": "tsx --require ./scripts/ignore-css.cjs scripts/app-icons.tsx",
     "mascot:board": "tsx --require ./scripts/ignore-css.cjs scripts/mascot-board.tsx"
   },
   "dependencies": {

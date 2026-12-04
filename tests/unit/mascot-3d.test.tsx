@@ -1,6 +1,7 @@
 import { renderToStaticMarkup } from "react-dom/server";
 import { describe, expect, it } from "vitest";
 import { Mascot } from "@/components/brand/Mascot";
+import { AppIconArt } from "@/components/brand/AppIconArt";
 import { MASCOTS } from "@/components/brand/mascots";
 
 const render = (node: React.ReactElement) => renderToStaticMarkup(node);
@@ -65,5 +66,29 @@ describe("bochecha", () => {
 
   it("Bolha, feminino e animais continuam com bochecha", () => {
     for (const m of MASCOTS.filter((m) => m.group !== "masculino")) expect(cheeks(m.id), m.id).toBe(true);
+  });
+});
+
+describe("AppIconArt", () => {
+  it("Bolha: fundo branco e enquadramento Espiando", () => {
+    const html = render(<AppIconArt kind="bolha" size={512} />);
+    expect(html).toContain('fill="#fff"');
+    expect(html).toContain("rotate(-16");
+    expect(html).not.toContain("#E8B931");
+  });
+
+  it("Topete: fio dourado e enquadramento próprio", () => {
+    const html = render(<AppIconArt kind="topete" size={512} />);
+    expect(html).toContain("#E8B931");
+    expect(html).toContain("rotate(-14");
+  });
+
+  it("safe encolhe o enquadramento para caber no círculo do maskable", () => {
+    expect(render(<AppIconArt kind="bolha" size={512} safe />)).toContain("scale(0.8)");
+    expect(render(<AppIconArt kind="bolha" size={512} />)).not.toContain("scale(0.8)");
+  });
+
+  it("sem bochecha no Topete e sem data comemorativa", () => {
+    expect(render(<AppIconArt kind="topete" size={512} />)).not.toMatch(/<circle cx="172" cy="296"/);
   });
 });
