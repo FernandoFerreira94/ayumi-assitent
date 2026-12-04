@@ -68,6 +68,23 @@ describe("previousPeriod", () => {
     expect(prev.label).toBe("o período anterior");
     expect(prev.range).toEqual([dayRange("2026-11-01")[0], dayRange("2026-11-11")[0]]);
   });
+
+  it("janeiro: o mês anterior é dezembro do ano passado", () => {
+    const prev = previousPeriod(resolvePeriod("atual", "2027-01-15"));
+    expect(prev.label).toBe("dezembro");
+    expect(prev.range).toEqual([dayRange("2026-12-01")[0], dayRange("2027-01-01")[0]]);
+    // "anterior" em fevereiro carrega janeiro; a comparação volta a dezembro
+    const fromFeb = previousPeriod(resolvePeriod("anterior", "2027-02-10"));
+    expect(fromFeb.label).toBe("dezembro");
+    expect(fromFeb.range).toEqual([dayRange("2026-12-01")[0], dayRange("2027-01-01")[0]]);
+  });
+
+  it("datas escolhidas na virada do ano e um dia só: o mesmo tanto de dias logo antes", () => {
+    const prev = previousPeriod(resolvePeriod("2026-12-25_2027-01-05", TODAY));
+    expect(prev.range).toEqual([dayRange("2026-12-13")[0], dayRange("2026-12-25")[0]]);
+    const oneDay = previousPeriod(resolvePeriod("2027-01-01_2027-01-01", TODAY));
+    expect(oneDay.range).toEqual([dayRange("2026-12-31")[0], dayRange("2027-01-01")[0]]);
+  });
 });
 
 describe("periodParam (Exportar repete o período carregado)", () => {

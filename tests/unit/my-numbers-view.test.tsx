@@ -55,9 +55,12 @@ describe("MyNumbersView", () => {
   });
 
   it("sem a parte anterior (ou igual a zero): sem linha de variação", () => {
-    view({ prevShareCents: null });
+    const { unmount } = view({ prevShareCents: null });
+    expect(screen.getByText("Sua parte em dezembro")).toBeInTheDocument();
     expect(screen.queryByText(/sobre novembro|abaixo de novembro/)).not.toBeInTheDocument();
+    unmount();
     view({ prevShareCents: 0 });
+    expect(screen.getByText("Sua parte em dezembro")).toBeInTheDocument();
     expect(screen.queryByText(/sobre novembro|abaixo de novembro/)).not.toBeInTheDocument();
   });
 
