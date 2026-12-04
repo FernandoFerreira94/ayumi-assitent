@@ -157,7 +157,7 @@ test("lingueta abre os próximos de hoje", async ({ page }) => {
   await page.keyboard.press("Escape");
   await expect(editar).toBeHidden();
 
-  // Outro dia não tem lingueta
+  // Outro dia também tem lingueta: traz aquele dia e o dia seguinte
   await page.goto("/agenda?d=2030-01-02");
-  await expect(page.getByRole("button", { name: /Abrir próximos de hoje/ })).toHaveCount(0);
+  await expect(page.getByRole("button", { name: /Abrir próximos do dia/ })).toHaveCount(1);
 });

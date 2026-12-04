@@ -32,7 +32,7 @@ const CLOSE_DRAG_PX = 60;
  * ao tocar ou puxar, um painel de vidro com a próxima cliente (o mesmo `NextClient` do desktop) e quem vem depois.
  * Fica sempre na tela; sem ninguém para hoje, a gaveta avisa que não há agendamento.
  */
-export function NextDrawer({ next, later, count }: { next: NextInfo | null; later: LaterItem[]; count: number }) {
+export function NextDrawer({ next, later, tomorrow = [], isToday = true, count }: { next: NextInfo | null; later: LaterItem[]; tomorrow?: LaterItem[]; isToday?: boolean; count: number }) {
   const ref = useRef<HTMLDialogElement>(null);
   useCloseOnHide(ref);
   const tabFrom = useRef<number | null>(null);
@@ -58,7 +58,7 @@ export function NextDrawer({ next, later, count }: { next: NextInfo | null; late
     <>
       <button
         type="button"
-        aria-label={count > 0 ? `Abrir próximos de hoje (${count})` : "Abrir próximos de hoje, nenhum agendamento"}
+        aria-label={`Abrir próximos ${isToday ? "de hoje" : "do dia"}${count > 0 ? ` (${count})` : ", nenhum agendamento"}`}
         aria-haspopup="dialog"
         onClick={open}
         onPointerDown={(e) => {
@@ -103,7 +103,7 @@ export function NextDrawer({ next, later, count }: { next: NextInfo | null; late
         <div className="next-drawer-body">
           <div className="flex items-center gap-2 pb-3">
             <h2 id="next-drawer-title" className="text-lg font-bold">
-              Próximos de hoje
+              {isToday ? "Próximos de hoje" : "Próximos do dia"}
             </h2>
             <button
               type="button"
@@ -122,37 +122,45 @@ export function NextDrawer({ next, later, count }: { next: NextInfo | null; late
               if ((e.target as Element).closest("button, a")) close();
             }}
           >
-            <NextClient next={next} isToday />
+            <NextClient next={next} isToday={isToday} />
           </div>
 
-          {later.length > 0 ? (
-            <section aria-labelledby="next-drawer-later" className="mt-4">
-              <h3 id="next-drawer-later" className="pb-2 text-xs font-bold uppercase tracking-wide text-muted">
-                Depois
-              </h3>
-              <ul className="grid gap-2">
-                {later.map((item) => {
-                  const status = STATUS[item.status];
-                  const color = item.serviceColor || "lav";
-                  return (
-                    <li key={item.id} className="next-later-item flex items-center gap-3 rounded-2xl px-3 py-2.5">
-                      <span className="w-11 shrink-0 text-sm font-bold tabular-nums">{formatTime(item.startsAt)}</span>
-                      <span aria-hidden="true" className="h-9 w-1 shrink-0 rounded-full" style={{ background: `var(--svc-${color})` }} />
-                      <div className="min-w-0 flex-1">
-                        <p className="truncate text-sm font-bold">{item.clientName}</p>
-                        <p className="truncate text-xs font-semibold text-muted">{item.serviceName}</p>
-                      </div>
-                      {status ? (
-                        <span className={`shrink-0 rounded-full px-2.5 py-1 text-xs font-bold ${status.cls}`}>{status.text}</span>
-                      ) : null}
-                    </li>
-                  );
-                })}
-              </ul>
-            </section>
-          ) : null}
+          {later.length > 0 ? <LaterList id="next-drawer-later" title="Depois" items={later} /> : null}
+          <LaterList id="next-drawer-tomorrow" title={isToday ? "Amanhã" : "Dia seguinte"} items={tomorrow} empty={isToday ? "Nenhum agendamento amanhã." : "Nenhum agendamento no dia seguinte."} />
         </div>
       </dialog>
     </>
+  );
+}
+
+/** Lista de atendimentos da gaveta (hora, serviço, situação). Vazia mostra `empty`, se houver. */
+function LaterList({ id, title, items, empty }: { id: string; title: string; items: LaterItem[]; empty?: string }) {
+  return (
+    <section aria-labelledby={id} className="mt-4">
+      <h3 id={id} className="pb-2 text-xs font-bold uppercase tracking-wide text-muted">
+        {title}
+      </h3>
+      {items.length === 0 ? (
+        <p className="text-sm font-semibold text-muted">{empty}</p>
+      ) : (
+        <ul className="grid gap-2">
+          {items.map((item) => {
+            const status = STATUS[item.status];
+            const color = item.serviceColor || "lav";
+            return (
+              <li key={item.id} className="next-later-item flex items-center gap-3 rounded-2xl px-3 py-2.5">
+                <span className="w-11 shrink-0 text-sm font-bold tabular-nums">{formatTime(item.startsAt)}</span>
+                <span aria-hidden="true" className="h-9 w-1 shrink-0 rounded-full" style={{ background: `var(--svc-${color})` }} />
+                <div className="min-w-0 flex-1">
+                  <p className="truncate text-sm font-bold">{item.clientName}</p>
+                  <p className="truncate text-xs font-semibold text-muted">{item.serviceName}</p>
+                </div>
+                {status ? <span className={`shrink-0 rounded-full px-2.5 py-1 text-xs font-bold ${status.cls}`}>{status.text}</span> : null}
+              </li>
+            );
+          })}
+        </ul>
+      )}
+    </section>
   );
 }
