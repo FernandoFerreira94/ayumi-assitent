@@ -3,9 +3,9 @@ import { can, type Role } from "./permissions";
 /**
  * Telas que cada papel enxerga. Função pura: o menu esconde o item e a página redireciona.
  * Profissional (D5, vê só o próprio faturamento e a própria agenda): sem Financeiro do salão, WhatsApp, Mensagens,
- * Pagamentos (sinal e crédito do salão) e Equipe; sem Planos (vendas de pacotes), Agendamentos (todos do salão,
- * com sinal e pagamento), Serviços (receita do mês por serviço) e Vagas (horários do salão todo). A visão de ano
- * do Calendário fica em `canOpenYearView`.
+ * Pagamentos (sinal e crédito do salão), Equipe, Recursos e Gestão (números do salão); sem Planos (vendas de
+ * pacotes), Agendamentos (todos do salão, com sinal e pagamento), Serviços (receita do mês por serviço) e Vagas
+ * (horários do salão todo). A visão de ano do Calendário fica em `canOpenYearView`.
  */
 const HIDDEN_FOR_PROFESSIONAL = [
   "/financeiro",
@@ -16,8 +16,9 @@ const HIDDEN_FOR_PROFESSIONAL = [
   "/ajustes/whatsapp",
   "/ajustes/mensagens",
   "/ajustes/pagamentos",
-  "/ajustes/equipe",
-  "/ajustes/recursos",
+  "/equipe",
+  "/recursos",
+  "/gestao",
 ] as const;
 
 /**
@@ -30,7 +31,7 @@ const HIDDEN_FOR_ADMIN = [
   "/ajustes/whatsapp",
   "/ajustes/mensagens",
   "/ajustes/pagamentos",
-  "/ajustes/recursos",
+  "/recursos",
 ] as const;
 
 const HIDDEN: Partial<Record<Role, readonly string[]>> = {

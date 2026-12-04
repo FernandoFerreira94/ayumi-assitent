@@ -63,6 +63,7 @@ export function TeamList({
   viewer = canInviteAdmin ? "owner" : "admin",
   commissionEnabled = false,
   monthLabel = "",
+  openId,
 }: {
   team: TeamMember[];
   managers?: TeamManager[];
@@ -72,11 +73,14 @@ export function TeamList({
   viewer?: "owner" | "admin";
   commissionEnabled?: boolean;
   monthLabel?: string;
+  /** `?p=<id>` (atalho "Vínculo e comissão" da Gestão): a folha dessa profissional já abre. */
+  openId?: string;
 }) {
   const router = useRouter();
   const side = useSheetSide();
-  const [sheet, setSheet] = useState<Sheet | null>(null);
-  const [open, setOpen] = useState(false);
+  const linked = openId && team.some((t) => t.id === openId) ? openId : null;
+  const [sheet, setSheet] = useState<Sheet | null>(linked ? { kind: "pro", id: linked } : null);
+  const [open, setOpen] = useState(linked != null);
   const [key, setKey] = useState(0);
 
   const show = (s: Sheet) => {

@@ -60,6 +60,7 @@
 - Tela `/agendamentos` (menu "Agendamentos", grupo "more"): só visão. Hoje até 60 dias, sem cancelados/faltas (`appointments/agendamentos.listAhead`, reaproveita `pendencias.appointmentRows`).
 - Regras puras em `appointments/deposit-list.ts`: `depositGroup` (a partir do `paymentView`: sinal pago, sinal pedido, sem sinal, pago), `summarize`, `inPeriod` (Hoje, 7 dias, Próximos + busca sem acento), `byDay`, `dayHeading`.
 - UI `DepositAgenda.tsx`: 4 caixas de resumo que também filtram, período, busca, lista por dia; tocar abre o `AppointmentCard` numa folha (Sinal recebido, Confirmar etc.). `?periodo=` e `?sinal=` (deposit|requested|none|paid) abrem filtrado; a URL acompanha sem recarregar.
+- `?profissional=<id>&de=&ate=` ("Ver atendimentos" da Gestão, ver [gestao.md](gestao.md)): `deposit-list.rangeFilter` valida (uuid, datas, até 366 dias) e `agendamentos.professionalAppointments` confere que a profissional é do salão antes de listar os dela no intervalo (passado incluído, status que a Gestão conta). A tela vira "Atendimentos de <nome>" sem os chips de período (`fixedRange`); inválido ou de outro salão cai na lista normal. Sem `canSeeMoney` (gerente) a lista vem sem R$ (`hideMoney`): sem resumo nem valor por linha, porque a soma dos concluídos seria o "Recebido" que a Gestão esconde dela.
 - Ações da agenda revalidam `/agendamentos` junto com `/agenda`. Testes: `tests/unit/deposit-list.test.ts`, `tests/e2e/agendamentos.spec.ts`.
 
 ## Conclusão automática (24/11)

@@ -69,6 +69,32 @@ export const NAV_ICONS = {
       <circle cx="15" cy="17" r="2.5" />
     </>
   ),
+  gestao: (
+    <>
+      <path d="M4 20h16" />
+      <path d="M7 16v-5M12 16V5M17 16V9" />
+    </>
+  ),
+  meusNumeros: (
+    <>
+      <path d="M3 17l5.5-5.5 4 4L20 8" />
+      <path d="M15 8h5v5" />
+    </>
+  ),
+  equipe: (
+    <>
+      <circle cx="12" cy="7.5" r="3" />
+      <circle cx="5" cy="10" r="2.2" />
+      <circle cx="19" cy="10" r="2.2" />
+      <path d="M6.5 20a5.5 5.5 0 0 1 11 0M1.5 19a3.5 3.5 0 0 1 4.5-3.4M22.5 19a3.5 3.5 0 0 0-4.5-3.4" />
+    </>
+  ),
+  recursos: (
+    <>
+      <path d="M12 3l8 4.5v9L12 21l-8-4.5v-9z" />
+      <path d="M4 7.5l8 4.5 8-4.5M12 12v9" />
+    </>
+  ),
   admin: (
     <>
       <path d="M12 3l7 3v5c0 4.5-3 8.3-7 10-4-1.7-7-5.5-7-10V6l7-3z" />

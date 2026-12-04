@@ -10,6 +10,7 @@ async function SideNavWithData() {
   return (
     <SideNav
       role={m.role}
+      activePros={m.activePros}
       studioName={m.studioName}
       userName={m.userName}
       pendencias={m.pendencias}

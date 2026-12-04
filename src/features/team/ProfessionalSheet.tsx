@@ -24,6 +24,8 @@ import {
 import type { CommissionRow } from "./commission";
 import { DEFAULT_TERMS, type Bond, type RentPeriod, type Terms } from "./terms";
 
+export { Dot } from "./Dot";
+
 export type TeamRole = "owner" | "admin" | "professional";
 
 /** Resumo do mês de uma profissional (só chega para a dona, com a comissão ligada). */
@@ -69,24 +71,6 @@ export const quiet =
 const sectionLabel = "text-xs font-bold uppercase tracking-wide text-muted";
 
 export const day = (iso: string) => new Date(iso).toLocaleDateString("pt-BR", { day: "2-digit", month: "2-digit" });
-
-/** Bolinha com as iniciais na cor da profissional (prancha: "BI"). */
-export function Dot({ name, color, size = "md" }: { name: string; color: string | null; size?: "sm" | "md" }) {
-  const style = isServiceColor(color)
-    ? { background: `var(--svc-${color}-soft)`, color: `var(--svc-${color}-ink)` }
-    : undefined;
-  return (
-    <span
-      aria-hidden="true"
-      style={style}
-      className={`grid shrink-0 place-items-center rounded-full bg-soft font-bold text-primary-text ${
-        size === "sm" ? "size-8 text-xs" : "size-10 text-sm"
-      }`}
-    >
-      {name.trim().slice(0, 2).toUpperCase() || "?"}
-    </span>
-  );
-}
 
 const BADGE: Record<TeamRole | "pending", { label: string; cls: string }> = {
   owner: { label: "Responsável", cls: "bg-soft text-primary-text" },
@@ -635,7 +619,7 @@ function MonthCard({
           <p className="text-sm font-semibold">
             Ligue a comissão automática para ver aqui quanto pagar ou receber de {name} no mês.
           </p>
-          <Link href="/ajustes/recursos" className="flex min-h-11 items-center gap-1 font-bold text-primary-text">
+          <Link href="/recursos" className="flex min-h-11 items-center gap-1 font-bold text-primary-text">
             Ligar em Recursos <Icon name="arrowRight" size={16} />
           </Link>
         </div>
