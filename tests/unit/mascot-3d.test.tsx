@@ -24,7 +24,7 @@ describe("mascote em 3D", () => {
   });
 
   it("sombra tinge com o tema do mascote", () => {
-    expect(render(<Mascot size={120} kind="mia" season={null} />)).toContain('flood-color="var(--m-rim-0');
+    expect(render(<Mascot size={120} kind="mia" season={null} />)).toContain('flood-color:var(--m-rim-0');
   });
 
   it("dois mascotes na mesma tela não repetem ids de filtro", () => {

@@ -302,7 +302,7 @@ export function Mascot({
           <stop offset="0" stopColor="#fff" />
           <stop offset="0.38" stopColor="var(--m-body-0, #FDFCFF)" />
           <stop offset="0.78" stopColor="var(--m-body-1, #E6DEFF)" />
-          <stop offset="1" stopColor={`color-mix(in srgb, var(--m-body-1, #E6DEFF) 70%, ${RIM[0]})`} />
+          <stop offset="1" style={{ stopColor: `color-mix(in srgb, var(--m-body-1, #E6DEFF) 70%, ${RIM[0]})` }} />
         </radialGradient>
         {/* Brilho especular macio (some na borda) e luz rebatida embaixo, como num objeto de vinil */}
         <radialGradient id={`${id}sp`}>
@@ -311,9 +311,9 @@ export function Mascot({
           <stop offset="1" stopColor="#fff" stopOpacity="0" />
         </radialGradient>
         <linearGradient id={`${id}e`} x1="0" y1="0" x2="0" y2="1">
-          <stop offset="0" stopColor={`color-mix(in srgb, ${EYE} 55%, #000)`} />
+          <stop offset="0" style={{ stopColor: `color-mix(in srgb, ${EYE} 55%, #000)` }} />
           <stop offset="0.55" stopColor={EYE} />
-          <stop offset="1" stopColor={`color-mix(in srgb, ${EYE} 62%, #fff)`} />
+          <stop offset="1" style={{ stopColor: `color-mix(in srgb, ${EYE} 62%, #fff)` }} />
         </linearGradient>
         {noFilter ? null : (
           <>
@@ -322,7 +322,7 @@ export function Mascot({
               <feGaussianBlur in="SourceAlpha" stdDeviation="22" result="b" />
               <feOffset in="b" dx="-14" dy="-24" result="o1" />
               <feComposite in="SourceAlpha" in2="o1" operator="arithmetic" k2="1" k3="-1" result="r1" />
-              <feFlood floodColor={RIM[0]} floodOpacity="0.62" />
+              <feFlood style={{ floodColor: RIM[0] }} floodOpacity="0.62" />
               <feComposite in2="r1" operator="in" result="sh" />
               <feOffset in="b" dx="7.2" dy="12.6" result="o2" />
               <feComposite in="SourceAlpha" in2="o2" operator="arithmetic" k2="1" k3="-1" result="r2" />
@@ -331,7 +331,7 @@ export function Mascot({
               <feGaussianBlur in="SourceAlpha" stdDeviation="6" result="b2" />
               <feOffset in="b2" dx="0" dy="-9" result="o3" />
               <feComposite in="SourceAlpha" in2="o3" operator="arithmetic" k2="1" k3="-1" result="r3" />
-              <feFlood floodColor={RIM[2]} floodOpacity="0.55" />
+              <feFlood style={{ floodColor: RIM[2] }} floodOpacity="0.55" />
               <feComposite in2="r3" operator="in" result="bounce" />
               <feMerge>
                 <feMergeNode in="SourceGraphic" />
@@ -341,7 +341,7 @@ export function Mascot({
               </feMerge>
             </filter>
             <filter id={`${id}d`} x="-30%" y="-30%" width="160%" height="170%">
-              <feDropShadow dx="0" dy="22" stdDeviation="14" floodColor={RIM[0]} floodOpacity="0.38" />
+              <feDropShadow dx="0" dy="22" stdDeviation="14" style={{ floodColor: RIM[0] }} floodOpacity="0.38" />
             </filter>
             <filter id={`${id}s`} x="-50%" y="-50%" width="200%" height="200%">
               <feGaussianBlur stdDeviation="3" />

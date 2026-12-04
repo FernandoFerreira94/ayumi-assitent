@@ -231,9 +231,9 @@ export function mascotBody(kind: Exclude<MascotKind, "bolha">, id: string): Body
           <>
             <defs>
               <linearGradient id={`${id}h`} gradientUnits="userSpaceOnUse" x1="200" y1="80" x2="300" y2="240">
-                <stop offset="0" stopColor={`color-mix(in srgb, ${v("x")} 70%, #6F8CF0)`} />
+                <stop offset="0" style={{ stopColor: `color-mix(in srgb, ${v("x")} 70%, #6F8CF0)` }} />
                 <stop offset="0.45" stopColor={v("x")} />
-                <stop offset="1" stopColor={`color-mix(in srgb, ${v("x")} 50%, #000)`} />
+                <stop offset="1" style={{ stopColor: `color-mix(in srgb, ${v("x")} 50%, #000)` }} />
               </linearGradient>
               <linearGradient id={`${id}g`} x1="0" y1="0" x2="1" y2="1">
                 <stop offset="0" stopColor="#FFF1B8" />
@@ -247,7 +247,7 @@ export function mascotBody(kind: Exclude<MascotKind, "bolha">, id: string): Body
             </g>
             <path
               d="M126 230Q122 258 134 276L144 272Q138 252 142 232Z M354 230Q358 258 346 276L336 272Q342 252 338 232Z"
-              fill={`color-mix(in srgb, ${v("x")} 80%, #000)`}
+              style={{ fill: `color-mix(in srgb, ${v("x")} 80%, #000)` }}
             />
             <path d="M180 166Q184 120 244 108" fill="none" stroke="#5B78D8" strokeWidth="10" strokeLinecap="round" opacity="0.45" />
             <path

@@ -268,11 +268,13 @@
 <script src="/js/gsap.min.js"></script>
 <script src="/js/ScrollTrigger.min.js"></script>
 <script src="/js/lenis.min.js"></script>
-<script src="/js/bolha.js?v=1"></script>
+<script src="/js/bolha.js?v=2"></script>
 <script>
 (function(){
   var $=function(s){return document.querySelector(s)}, reduce=matchMedia("(prefers-reduced-motion: reduce)").matches, mob=matchMedia("(max-width:820px)").matches;
   $("#spin").innerHTML=Bolha("a"); $("#be").innerHTML=Bolha("e");
+  /* no celular a Bolha do topo anima com o scroll: sem filtro, para não refazer o desfoque a cada quadro */
+  if(mob)$("#spin").querySelectorAll("[filter]").forEach(function(e){e.removeAttribute("filter")});
   bolhaAlive($("#bw")); bolhaAlive($("#be"));
   var IC={chat:'<path d="M21 12a9 9 0 0 1-13.5 7.8L3 21l1.2-4.5A9 9 0 1 1 21 12z"/><path d="M9 10.5c.5 1.6 1.9 3 3.5 3.5l1.2-1.1 1.8.8-.3 1.6c-3.6.2-7.1-3.3-6.9-6.9l1.6-.3.8 1.8z" fill="currentColor" stroke="none"/>',
     spark:'<path d="M12 3l1.8 5.2L19 10l-5.2 1.8L12 17l-1.8-5.2L5 10l5.2-1.8z"/><path d="M19 15l.7 1.8 1.8.7-1.8.7L19 20l-.7-1.8-1.8-.7 1.8-.7z"/>',
