@@ -151,8 +151,16 @@ export function Mascot({
   const glassEye = (cx: number, rx: number, ry: number) => (
     <>
       <ellipse cx={cx} cy="254" rx={rx} ry={ry} fill={`url(#${id}e)`} />
-      <ellipse cx={cx - 6} cy="244" rx="6" ry="8" fill="#fff" />
-      <circle cx={cx + 6} cy="265" r="3" fill="#fff" />
+      <path
+        d={`M${cx - rx + 3} ${254 + ry * 0.35}A${rx - 3} ${ry * 0.55} 0 0 0 ${cx + rx - 3} ${254 + ry * 0.35}`}
+        fill="none"
+        stroke="#fff"
+        strokeWidth="2.5"
+        strokeLinecap="round"
+        opacity="0.35"
+      />
+      <ellipse cx={cx - 5} cy="243" rx="7" ry="9.5" fill="#fff" />
+      <circle cx={cx + 6} cy="266" r="3.4" fill="#fff" opacity="0.9" />
     </>
   );
   const openEyes = (
@@ -289,35 +297,50 @@ export function Mascot({
     >
       <defs>
         {/* userSpaceOnUse: um degradê só para o corpo todo, sem emenda entre os círculos */}
-        <radialGradient id={`${id}b`} gradientUnits="userSpaceOnUse" cx="200" cy="170" r="260">
-          <stop offset="0" stopColor="var(--m-body-0, #FDFCFF)" />
-          <stop offset="1" stopColor="var(--m-body-1, #E6DEFF)" />
+        <radialGradient id={`${id}b`} gradientUnits="userSpaceOnUse" cx="196" cy="158" r="270" fx="190" fy="150">
+          <stop offset="0" stopColor="#fff" />
+          <stop offset="0.38" stopColor="var(--m-body-0, #FDFCFF)" />
+          <stop offset="0.78" stopColor="var(--m-body-1, #E6DEFF)" />
+          <stop offset="1" stopColor={`color-mix(in srgb, var(--m-body-1, #E6DEFF) 70%, ${RIM[0]})`} />
+        </radialGradient>
+        {/* Brilho especular macio (some na borda) e luz rebatida embaixo, como num objeto de vinil */}
+        <radialGradient id={`${id}sp`}>
+          <stop offset="0" stopColor="#fff" stopOpacity="0.95" />
+          <stop offset="0.6" stopColor="#fff" stopOpacity="0.35" />
+          <stop offset="1" stopColor="#fff" stopOpacity="0" />
         </radialGradient>
         <linearGradient id={`${id}e`} x1="0" y1="0" x2="0" y2="1">
-          <stop offset="0" stopColor={`color-mix(in srgb, ${EYE} 85%, #fff)`} />
-          <stop offset="1" stopColor={`color-mix(in srgb, ${EYE} 55%, #000)`} />
+          <stop offset="0" stopColor={`color-mix(in srgb, ${EYE} 55%, #000)`} />
+          <stop offset="0.55" stopColor={EYE} />
+          <stop offset="1" stopColor={`color-mix(in srgb, ${EYE} 62%, #fff)`} />
         </linearGradient>
         {noFilter ? null : (
           <>
             {/* Sombra por dentro (luz em cima à esquerda) e brilho de borda, na cor do tema */}
             <filter id={`${id}i`} x="-20%" y="-20%" width="140%" height="140%">
-              <feGaussianBlur in="SourceAlpha" stdDeviation="16" result="b" />
-              <feOffset in="b" dx="-10.8" dy="-18" result="o1" />
+              <feGaussianBlur in="SourceAlpha" stdDeviation="22" result="b" />
+              <feOffset in="b" dx="-14" dy="-24" result="o1" />
               <feComposite in="SourceAlpha" in2="o1" operator="arithmetic" k2="1" k3="-1" result="r1" />
-              <feFlood floodColor={RIM[0]} floodOpacity="0.5" />
+              <feFlood floodColor={RIM[0]} floodOpacity="0.62" />
               <feComposite in2="r1" operator="in" result="sh" />
               <feOffset in="b" dx="7.2" dy="12.6" result="o2" />
               <feComposite in="SourceAlpha" in2="o2" operator="arithmetic" k2="1" k3="-1" result="r2" />
-              <feFlood floodColor="#fff" floodOpacity="0.75" />
+              <feFlood floodColor="#fff" floodOpacity="0.9" />
               <feComposite in2="r2" operator="in" result="hl" />
+              <feGaussianBlur in="SourceAlpha" stdDeviation="6" result="b2" />
+              <feOffset in="b2" dx="0" dy="-9" result="o3" />
+              <feComposite in="SourceAlpha" in2="o3" operator="arithmetic" k2="1" k3="-1" result="r3" />
+              <feFlood floodColor={RIM[2]} floodOpacity="0.55" />
+              <feComposite in2="r3" operator="in" result="bounce" />
               <feMerge>
                 <feMergeNode in="SourceGraphic" />
                 <feMergeNode in="sh" />
+                <feMergeNode in="bounce" />
                 <feMergeNode in="hl" />
               </feMerge>
             </filter>
             <filter id={`${id}d`} x="-30%" y="-30%" width="160%" height="170%">
-              <feDropShadow dx="0" dy="18" stdDeviation="16" floodColor={RIM[0]} floodOpacity="0.35" />
+              <feDropShadow dx="0" dy="22" stdDeviation="14" floodColor={RIM[0]} floodOpacity="0.38" />
             </filter>
             <filter id={`${id}s`} x="-50%" y="-50%" width="200%" height="200%">
               <feGaussianBlur stdDeviation="3" />
@@ -366,16 +389,19 @@ export function Mascot({
             {circles(-8)}
           </g>
           {noFilter ? null : (
-            <ellipse
-              cx="178"
-              cy="150"
-              rx="46"
-              ry="17"
-              transform="rotate(-34 178 150)"
-              fill="#fff"
-              opacity="0.85"
-              filter={fx("s")}
-            />
+            <>
+              <ellipse cx="196" cy="172" rx="86" ry="54" transform="rotate(-30 196 172)" fill={`url(#${id}sp)`} opacity="0.7" />
+              <ellipse
+                cx="178"
+                cy="150"
+                rx="46"
+                ry="17"
+                transform="rotate(-34 178 150)"
+                fill="#fff"
+                opacity="0.85"
+                filter={fx("s")}
+              />
+            </>
           )}
           <ellipse cx="180" cy="148" rx="30" ry="9" transform="rotate(-34 180 148)" fill="#fff" />
           <circle cx="230" cy="132" r="8" fill="#fff" opacity="0.95" />
