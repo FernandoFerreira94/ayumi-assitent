@@ -119,6 +119,9 @@
 - Tela: `TeamSetupCard` ("Monte sua equipe", N de 7, próximo em destaque, cada passo abre a tela certa) via `TeamSetupSlot` no Painel (hoje, só dona) e no topo de `/ajustes/equipe`. Primeiro acesso, passo Salão: "Você trabalha sozinha ou com equipe?" (opcional; sem resposta nada é gravado; `saveOnboardingSalon` campo `team` = `solo` | `team`).
 - Testes: `tests/unit/setup-checklist.test.ts`, `tests/unit/team-setup-card.test.tsx`, `tests/unit/entry-salon-team.test.tsx`, `tests/db/setup-checklist.test.ts`, `tests/db/migration-0082.test.ts` (banco descartável `assist_mig0082_test`).
 
+## Gaveta dos Próximos por profissional (04/12)
+- No Painel do celular, com 2+ profissionais ativas, a gaveta separa por profissional (chips e blocos; detalhes em `agenda.md`). Papéis: profissional vê só a dela, sem chips (`agendaScope` sem opções); gerente vê todas, sem o "Já gastou" (`canSeeMoney` false → `spentCents` null em todos os grupos); dona vê tudo.
+
 ## e2e do segmento 1
 - `tests/e2e/equipe.spec.ts`: a dona convida uma gerente (ela vê a agenda de todas e não abre `/financeiro` nem `/ajustes/recursos`; na Equipe, sem vínculo nem valores); a profissional vê só as clientes dela e, com o recurso ligado pela dona, todas; a dona liga a comissão, define a Bia como parceira com 30% e vê "Este mês".
 

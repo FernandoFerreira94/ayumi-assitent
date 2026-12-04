@@ -16,7 +16,7 @@
 
 ## Cuidados
 
-- Avatar do topo (`nav/AppMenu.tsx`) tem o selo ☰ (18 px, branco, `data-testid="menu-selo"`, `aria-hidden`) no canto de baixo; o ponto de atenção continua no canto de cima. Lingueta da Gaveta dos Próximos usa `--primary` (roxa, em degradê), não vidro, com o número e "Próximos" em pé; a gaveta usa o fundo quase opaco da `.sheet` para o Painel não aparecer atrás do texto (04/12).
+- Avatar do topo (`nav/AppMenu.tsx`) tem o selo ☰ (18 px, branco, `data-testid="menu-selo"`, `aria-hidden`) no canto de baixo; o ponto de atenção continua no canto de cima. Lingueta da Gaveta dos Próximos usa `--primary` (roxa, em degradê), não vidro, com o número e "Próximos" em pé; a gaveta usa o fundo quase opaco da `.sheet` para o Painel não aparecer atrás do texto (04/12). No Empresa: chips de 44 px (marcado = `bg-primary`, bolinha na cor da profissional), blocos por profissional em cartão plano (`.next-later-item`, sem vidro sobre vidro) e aviso de mesmo horário em pílula `bg-soft` (`.next-chips` só tira a barra de rolagem).
 
 - **Datas comemorativas (regra de 02/12):** a cor do traje é fixa por data e igual para todos os mascotes (gorro de Natal sempre vermelho); `SeasonAccessory.tsx` nunca usa `--m-*` (teste em `mascots.test.ts`). O chapéu da data (e a touca do frio) vai na camada `hat`, e cada corpo em `MascotBodies.tsx` diz como usar: `hatLayer: "mid"` = atrás do cabelo/crista/barbatana, `hatDy` = altura própria (coque dentro do gorro), `capOff` = Boné e Lenço tiram o deles. Bochechas e sardas da data ficam na camada `face` (não descem com o `dy`). Prancha de conferência com todos os mascotes em todas as datas: `/mnt/project-files/mascote-principal/datas-todos.html`.
 
