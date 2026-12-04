@@ -28,7 +28,7 @@ Aplicação nesta onda: aniversário = chip no topo do Painel só quando há alg
 
 | Onda | Itens | Depende de |
 |---|---|---|
-| 1, rápida | Aniversário, Meta do mês, Taxa da maquininha, Saldo do pacote por mensagem, Preço novo nos já agendados | nada |
+| 1 | Aniversário (com coleta automática, parabéns automático e presente de desconto), Meta do mês, Taxa da maquininha, Saldo do pacote (manual e automático), Preço novo nos já agendados | nada |
 | 2 | Lista de espera, Link público de agendamento (Individual) | onda 1 não é pré-requisito; link usa Vagas e WhatsApp que já existem |
 | 3 | Equipe na main + comissão (com taxa), Produtos | seu ok para juntar main em claude/empresa; decisões do plano de Produtos |
 | 4 | Anamnese guardada, Cartão fidelidade | link/página da cliente da onda 2; DPAs LGPD |
@@ -37,13 +37,15 @@ Cada item = 1 PR, com prancha aprovada antes da tela, testes e ficha em `docs/mo
 
 ## 3. Dinâmica de cada item (o que você valida)
 
-### 1.1 Aniversário
-- **Cadastro:** campo opcional "Aniversário (dia e mês)" na cliente (criar e editar). Ano não é pedido **[call]**, para pedir menos dado.
-- **Painel:** chip flutuante "🎂 Hoje: Ana, Bia" no topo, só quando há aniversário hoje; toque abre a folha com hoje e os próximos 7 dias (resolve a queixa dos usuários deles de que o aviso "passa despercebido", sem ocupar a tela nos outros dias).
-- **Aviso do dia (push):** o "bom dia" ganha uma linha "Hoje: Ana e Bia fazem aniversário". Liga/desliga em Ajustes > Notificações.
-- **Parabéns:** botão na ficha e no cartão abre a conversa com texto pronto e editável; **a dona toca em enviar**. Nada automático **[call, recomendo; o automático só com limite e opt-out, depois]**.
-- Cliente sem telefone: sem botão, só o aviso.
-- Dado novo: `clients.birth_day`, `birth_month` (nulos).
+### 1.1 Aniversário (revisto 04/12 13h com o Fernando)
+- **Cadastro:** campo opcional "Aniversário (dia e mês)" na cliente. Ano não é pedido **[call]**.
+- **Coleta automática (3 caminhos):** (a) importar contatos (arquivo vCard, Google, agenda do celular) traz o aniversário que o contato já tem; (b) link "complete seu cadastro" na 1ª mensagem de agendamento de quem ainda não tem aniversário (liga/desliga), página curta com nome e dia/mês; (c) link público (onda 2) pede o aniversário, opcional.
+- **Painel:** chip flutuante "🎂 Hoje: Ana, Bia" só quando há aniversário hoje; toque abre a folha com hoje e os próximos 7 dias, cada um com "Parabéns".
+- **Ajustes > Mensagens > grupo Aniversário** (lugar único da configuração): chave "Enviar parabéns sozinho às 9h" e chave "Oferecer desconto no próximo serviço" (15% padrão, editável; vale 30 dias, editável).
+- **Oferta ligada:** o texto do parabéns já cita o desconto; na folha cada pessoa mostra "Desconto de 15% autorizado por você". Ao agendar essa cliente dentro do prazo, o desconto entra sozinho no Agendar com selo "Presente de aniversário · 15%" e interruptor; não soma com promoção, pacote ou desconto manual; cancelar libera o presente. Um presente por cliente por ano.
+- Individual e Empresa; na Empresa só o dono liga/desliga.
+- Datas comemorativas para clientes (Natal, Dia das Mães etc.) já existem no aviso da véspera; nada muda.
+- Bom dia (push): linha "Hoje é aniversário de Ana e Bia 🎂".
 
 ### 1.2 Meta do mês
 - **Definir:** Financeiro > "Meta do mês" > folha com um valor em R$ (máscara de dinheiro).
@@ -58,12 +60,15 @@ Cada item = 1 PR, com prancha aprovada antes da tela, testes e ficha em `docs/mo
 - **Histórico não muda sozinho:** a taxa vigente é gravada em cada pagamento no cartão (`fee_cents`, coluna nova no extrato, que continua só de inserção) **[call, recomendo]**. Trocar a taxa vale só para os próximos.
 - Na onda 3 a comissão ganha a opção "calcular sobre o líquido".
 
-### 1.4 Saldo do pacote por mensagem
-- Na ficha da cliente > Pacotes e em "Mensagens ao cliente" do cartão: botão "Enviar saldo". Texto pronto: "Ana, seu pacote Limpeza de pele: 3 de 6 sessões usadas, restam 3, vale até 12/02. Próxima: 10/12 às 14h". Editável, envio manual.
+### 1.4 Saldo do pacote
+- Manual: botão "Enviar saldo" no pacote da ficha e em "Mensagens ao cliente" do cartão; abre a conversa com o texto pronto.
+- **Automático** (Ajustes > Mensagens > "Saldo do pacote", desligado por padrão **[call]**): o WhatsApp avisa sozinho quando o cliente está há 30 dias sem usar o pacote e ainda tem sessões, e quando faltam 15 dias para vencer. Texto: "Ana, você ainda tem 3 sessões de Limpeza de pele com a gente, válidas até 12/02. Quer marcar?". No máximo 1 aviso por pacote a cada 30 dias; respeita SAIR; só entre 9h e 20h.
 
 ### 1.5 Preço novo e os já agendados
-- Ao salvar um serviço com valor diferente, se houver horários futuros não concluídos: pergunta "Aplicar R$ 90 nos 7 horários marcados?" com **Só nos novos** (padrão) e **Também nos marcados**.
-- Nunca mexe em horário com sinal pago, sessão de pacote ou promoção; a folha diz "2 ficam com o preço antigo porque já têm sinal".
+- Ao salvar um serviço com valor diferente, se houver horários futuros que podem mudar: diálogo "Aplicar R$ 90 nos horários já marcados?".
+- **Só nos novos:** grava e fecha, sem outra pergunta.
+- **Também nos marcados:** mostra a lista com nome, dia e hora de quem muda antes de confirmar, e uma chave "Avisar esses clientes pelo WhatsApp" desligada por padrão **[call: o Fernando não respondeu; avisar cliente de aumento é decisão de cada estabelecimento]**.
+- Nunca mexe em horário com sinal, sessão de pacote, promoção ou desconto; a folha diz quantos ficam com o preço antigo.
 
 ### 2.1 Lista de espera
 - **Entrar na lista:** no Agendar, quando não há horário que sirva: "Colocar na lista de espera" (serviço, dias e turnos de preferência). Também pela ficha da cliente. Depois do link público, a própria cliente entra pela página.
@@ -100,8 +105,8 @@ Nomes de colunas, textos de microcopy, ordem dos commits, formato visual das bar
 
 ## 5. Decisões
 04/12 9h30: Fernando aprovou a opção A e pediu o plano sem responder às 4 perguntas; seguem as recomendações até ele mudar:
-1. Aniversário: parabéns **manual**.
+1. Aniversário: botão manual **e** chave de envio automático às 9h (pedido do Fernando, 04/12 10h), mais a oferta de desconto opcional.
 2. Link público: 1ª entrega **sem sinal online**; pré-reserva em seguida.
 3. Juntar main em claude/empresa **depois das ondas 1 e 2**, só com ok escrito.
 4. Anamnese **só depois** de termo e DPAs.
-Importar aniversário do vCard/Google fica fora da onda 1 (YAGNI).
+Importar aniversário dos contatos ENTRA na onda 1 (pedido do Fernando: coletar sem digitar).
