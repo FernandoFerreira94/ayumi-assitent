@@ -4,7 +4,7 @@ import { useId, useSyncExternalStore } from "react";
 import { todayStr } from "@/lib/dates";
 import { seasonOn, type Season } from "./season";
 import { mascotBody } from "./MascotBodies";
-import type { MascotKind } from "./mascots";
+import { MASCOTS, type MascotKind } from "./mascots";
 import { seasonLayers } from "./SeasonAccessory";
 import { useMascotKind } from "./useMascotKind";
 
@@ -145,6 +145,7 @@ export function Mascot({
   const extra = season ? seasonLayers(season, id) : null;
   const chosen = useMascotKind();
   const kind = kindProp ?? chosen;
+  const blush = MASCOTS.find((m) => m.id === kind)?.group !== "masculino";
   const body = kind === "bolha" ? null : mascotBody(kind, id);
   const circles = (grow: number) => BODY.map(([cx, cy, r]) => <circle key={cx + cy} cx={cx} cy={cy} r={r + grow} />);
   // Olhos de vidro: degradê vertical e dois reflexos (um grande em cima, um pontinho embaixo)
@@ -408,8 +409,13 @@ export function Mascot({
           <ellipse cx="338" cy="230" rx="14" ry="6" transform="rotate(40 338 230)" fill="#fff" opacity="0.5" />
         </>
       )}
-      <circle cx="172" cy="296" r="24" fill={`url(#${id}c)`} />
-      <circle cx="308" cy="296" r="24" fill={`url(#${id}c)`} />
+      {/* Bochecha rosada é coisa de Bolha, feminino e bichos: os masculinos ficam sem */}
+      {blush ? (
+        <>
+          <circle cx="172" cy="296" r="24" fill={`url(#${id}c)`} />
+          <circle cx="308" cy="296" r="24" fill={`url(#${id}c)`} />
+        </>
+      ) : null}
       {bodyFront}
       {/* Rosto em grupos: .mascot-look move o rosto todo, .mascot-blink fecha só os olhos */}
       <g

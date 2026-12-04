@@ -1,6 +1,7 @@
 import { renderToStaticMarkup } from "react-dom/server";
 import { describe, expect, it } from "vitest";
 import { Mascot } from "@/components/brand/Mascot";
+import { MASCOTS } from "@/components/brand/mascots";
 
 const render = (node: React.ReactElement) => renderToStaticMarkup(node);
 
@@ -46,5 +47,23 @@ describe("Topete", () => {
   it("topete tem fio dourado", () => {
     expect(render(<Mascot size={120} kind="topete" season={null} />)).toContain("#E8B931");
     expect(render(<Mascot size={120} kind="barba" season={null} />)).not.toContain("#E8B931");
+  });
+});
+
+describe("bochecha", () => {
+  // As duas bochechas são os únicos círculos cx=172/308 preenchidos com o degradê `${id}c`
+  const cheeks = (kind: (typeof MASCOTS)[number]["id"]) => {
+    const html = render(<Mascot size={120} kind={kind} season={null} />);
+    return /<circle cx="(172|308)" cy="296" r="24" fill="url\(#[^"]+c\)"/.test(html);
+  };
+
+  it("masculinos sem bochecha", () => {
+    const masc = MASCOTS.filter((m) => m.group === "masculino");
+    expect(masc).toHaveLength(6);
+    for (const m of masc) expect(cheeks(m.id), m.id).toBe(false);
+  });
+
+  it("Bolha, feminino e animais continuam com bochecha", () => {
+    for (const m of MASCOTS.filter((m) => m.group !== "masculino")) expect(cheeks(m.id), m.id).toBe(true);
   });
 });
