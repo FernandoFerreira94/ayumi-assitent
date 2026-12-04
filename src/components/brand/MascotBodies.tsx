@@ -226,12 +226,46 @@ export function mascotBody(kind: Exclude<MascotKind, "bolha">, id: string): Body
             <path d={QUIFF} />
           </>
         ),
+        // Cabelo sem filtro (dá halo): volume por degradê de gel, traço de brilho e o fio dourado da barbearia
         detail: (
-          <g fill={v("x")}>
-            <path d="M126 232A120 120 0 0 1 354 232Q330 204 296 202Q264 200 240 214Q214 198 182 202Q148 208 126 232Z" />
-            <path d={QUIFF} />
-            <path d="M126 230Q122 258 134 276L144 272Q138 252 142 232Z M354 230Q358 258 346 276L336 272Q342 252 338 232Z" />
-          </g>
+          <>
+            <defs>
+              <linearGradient id={`${id}h`} gradientUnits="userSpaceOnUse" x1="200" y1="80" x2="300" y2="240">
+                <stop offset="0" stopColor={`color-mix(in srgb, ${v("x")} 70%, #6F8CF0)`} />
+                <stop offset="0.45" stopColor={v("x")} />
+                <stop offset="1" stopColor={`color-mix(in srgb, ${v("x")} 50%, #000)`} />
+              </linearGradient>
+              <linearGradient id={`${id}g`} x1="0" y1="0" x2="1" y2="1">
+                <stop offset="0" stopColor="#FFF1B8" />
+                <stop offset="0.5" stopColor="#E8B931" />
+                <stop offset="1" stopColor="#A87A0A" />
+              </linearGradient>
+            </defs>
+            <g fill={`url(#${id}h)`}>
+              <path d="M126 232A120 120 0 0 1 354 232Q330 204 296 202Q264 200 240 214Q214 198 182 202Q148 208 126 232Z" />
+              <path d={QUIFF} />
+            </g>
+            <path
+              d="M126 230Q122 258 134 276L144 272Q138 252 142 232Z M354 230Q358 258 346 276L336 272Q342 252 338 232Z"
+              fill={`color-mix(in srgb, ${v("x")} 80%, #000)`}
+            />
+            <path d="M180 166Q184 120 244 108" fill="none" stroke="#5B78D8" strokeWidth="10" strokeLinecap="round" opacity="0.45" />
+            <path
+              d="M190 160Q198 122 246 112Q284 92 314 98"
+              fill="none"
+              stroke={`url(#${id}g)`}
+              strokeWidth="7"
+              strokeLinecap="round"
+            />
+            <path
+              d="M214 150Q226 128 262 122"
+              fill="none"
+              stroke={`url(#${id}g)`}
+              strokeWidth="4"
+              strokeLinecap="round"
+              opacity="0.9"
+            />
+          </>
         ),
         gloss: (
           <>

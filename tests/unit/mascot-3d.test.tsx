@@ -41,3 +41,10 @@ describe("mascote em 3D", () => {
     expect(render(<Mascot size={120} kind="dino" season={null} />)).toContain("feComposite");
   });
 });
+
+describe("Topete", () => {
+  it("topete tem fio dourado", () => {
+    expect(render(<Mascot size={120} kind="topete" season={null} />)).toContain("#E8B931");
+    expect(render(<Mascot size={120} kind="barba" season={null} />)).not.toContain("#E8B931");
+  });
+});
