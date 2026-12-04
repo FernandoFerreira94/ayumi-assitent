@@ -161,6 +161,40 @@ d("link de cobrança do restante (Mercado Pago)", () => {
     expect(l.appointment_id).toBeNull();
   });
 
+  it("concluído com a baixa automática: o link cobra o restante e o pago de verdade substitui a baixa", async () => {
+    const id = await appt("2030-03-31 13:00Z");
+    await paid(id, 3000);
+    await withTenant(T, (tx) =>
+      wallet.recordPayment(tx, {
+        tenantId: T,
+        clientId: cli,
+        appointmentId: id,
+        amountCents: 5000,
+        method: null,
+        reason: wallet.AUTO_DONE_REASON,
+      }),
+    );
+    await admin`update appointments set status = 'done' where id = ${id}`;
+    expect(await withTenant(T, (tx) => wallet.appointmentPaidCents(tx, id))).toBe(8000);
+    expect(await withTenant(T, (tx) => ch.balanceDue(tx, id))).toBe(5000);
+    const c = (await openBalance(id))!;
+    expect(c.amountCents).toBe(5000);
+    expect(await apply(pay(c.id, { id: "ORDB4" }))).toBe("confirmed");
+    // 30 (sinal) + 50 (link) valendo; a baixa automática foi anulada, sem pagar duas vezes
+    expect(await withTenant(T, (tx) => wallet.appointmentPaidCents(tx, id))).toBe(8000);
+    expect(await withTenant(T, (tx) => wallet.autoDonePaidCents(tx, id))).toBe(0);
+    expect((await row(id)).paid_at).not.toBeNull();
+  });
+
+  it("link pago depois de o atendimento já estar quitado (dinheiro): vira crédito, sem pagar duas vezes", async () => {
+    const id = await appt();
+    await paid(id, 3000);
+    const c = (await openBalance(id))!;
+    await paid(id, 5000); // a dona recebeu em dinheiro enquanto o link estava no ar
+    expect(await apply(pay(c.id, { id: "ORDB5" }))).toBe("late_credit");
+    expect(await withTenant(T, (tx) => wallet.appointmentPaidCents(tx, id))).toBe(8000);
+  });
+
   it("a página do cliente fala do restante e continua abrindo depois da hora do horário", async () => {
     const id = await appt("2030-04-01 11:00Z");
     await paid(id, 3000);
@@ -176,8 +210,9 @@ d("link de cobrança do restante (Mercado Pago)", () => {
     const r = await act.sendBalanceLinkAction(id);
     expect(r.ok).toBe(true);
     expect(sent).toHaveLength(1);
-    expect(sent[0].text).toMatch(/R\$\s?50,00/);
-    expect(sent[0].text).toMatch(/R\$\s?30,00/);
+    expect(sent[0].text).toMatch(/Falta: R\$\s?50,00/);
+    expect(sent[0].text).toMatch(/Sinal já pago: R\$\s?30,00/);
+    expect(sent[0].text).not.toMatch(/\bOi\b/);
     const first = /\/p\/([A-Za-z0-9_-]{20,64})/.exec(sent[0].text)![1];
     const r2 = await act.sendBalanceLinkAction(id);
     expect(r2.ok).toBe(true);

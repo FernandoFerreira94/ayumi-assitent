@@ -4,7 +4,12 @@ import { and, eq, isNotNull } from "drizzle-orm";
 import type { Tx } from "@/db/client";
 import { appointments, clientLedger, paymentsOnline, tenants } from "@/db/schema";
 import { afterPaymentChange, depositPending } from "@/features/appointments/core";
-import { appointmentPaidCents, recordPayment } from "@/features/wallet/core";
+import {
+  appointmentPaidCents,
+  autoDonePaidCents,
+  recordPayment,
+  reverseAppointmentPayments,
+} from "@/features/wallet/core";
 import { activeAccount } from "./accounts";
 import { chargeExpiry, decideConfirmation } from "./confirm-rules";
 import type { MpPayment, PaymentGateway } from "./gateway";
@@ -70,9 +75,10 @@ export async function openCharge(tx: Tx, appointmentId: string, now = new Date()
 }
 
 /**
- * O que falta do atendimento para o link do restante: preço − tudo o que já foi pago (sinal, crédito, dinheiro).
- * 0 = não cabe link: não usa o Mercado Pago, horário fechado, sinal pedido ainda não pago (vale o link do sinal)
- * ou não falta nada.
+ * O que falta do atendimento para o link do restante: preço − o que já foi pago de verdade (sinal, crédito,
+ * dinheiro). Atendimento concluído também vale: a baixa automática de "concluir" não é dinheiro recebido e é
+ * desfeita quando o link é pago. 0 = não cabe link: não usa o Mercado Pago, horário cancelado, sinal pedido ainda
+ * não pago (vale o link do sinal) ou não falta nada.
  */
 export async function balanceDue(tx: Tx, appointmentId: string): Promise<number> {
   const [a] = await tx
@@ -80,9 +86,10 @@ export async function balanceDue(tx: Tx, appointmentId: string): Promise<number>
     .from(appointments)
     .innerJoin(tenants, eq(tenants.id, appointments.tenantId))
     .where(eq(appointments.id, appointmentId));
-  if (!a || a.mode !== "mercadopago" || !LIVE.has(a.status)) return 0;
-  if (await depositPending(tx, appointmentId)) return 0;
-  return Math.max(0, a.priceCents - (await appointmentPaidCents(tx, appointmentId)));
+  if (!a || a.mode !== "mercadopago" || !(LIVE.has(a.status) || a.status === "done")) return 0;
+  if (a.status !== "done" && (await depositPending(tx, appointmentId))) return 0;
+  const auto = a.status === "done" ? await autoDonePaidCents(tx, appointmentId) : 0;
+  return Math.max(0, a.priceCents - ((await appointmentPaidCents(tx, appointmentId)) - auto));
 }
 
 /**
@@ -276,7 +283,14 @@ async function applyBalancePayment(
     .select({ status: appointments.status, priceCents: appointments.priceCents, paidAt: appointments.paidAt })
     .from(appointments)
     .where(eq(appointments.id, c.appointmentId));
-  const intoAppointment = !!a && a.status !== "cancelled" && a.status !== "no_show";
+  let intoAppointment = !!a && a.status !== "cancelled" && a.status !== "no_show";
+  // Concluído: a baixa automática ("Recebido ao concluir") dá lugar ao pagamento de verdade. Já quitado por outro
+  // meio (cobrança paga em dinheiro enquanto o link estava no ar): o link vira crédito do cliente, nada se perde.
+  const doneAuto = intoAppointment && a.status === "done" ? await autoDonePaidCents(tx, c.appointmentId) : 0;
+  if (intoAppointment && (await appointmentPaidCents(tx, c.appointmentId)) - doneAuto >= a.priceCents)
+    intoAppointment = false;
+  if (intoAppointment && doneAuto > 0)
+    await reverseAppointmentPayments(tx, c.appointmentId, null, { onlyAuto: true, reason: "Pago pelo link do Mercado Pago" });
   const wrote = await recordPayment(tx, {
     tenantId: c.tenantId,
     clientId: c.clientId,

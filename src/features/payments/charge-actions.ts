@@ -16,7 +16,7 @@ import { errCode } from "@/lib/log";
 import { firstName } from "@/lib/names";
 import { requireTenant } from "@/lib/tenant";
 import { mpEnabled } from "./accounts";
-import { appointmentPaidCents } from "@/features/wallet/core";
+import { appointmentPaidCents, autoDonePaidCents } from "@/features/wallet/core";
 import type { ChargeKind } from "@/db/schema";
 import { balanceDue, openBalanceCharge, openCharge } from "./charges";
 import { balanceLinkText } from "./balance-text";
@@ -151,10 +151,8 @@ async function sendPayLink(appointmentId: unknown, kind: ChargeKind): Promise<Ac
       const text =
         kind === "balance"
           ? balanceLinkText({
-              client: a.client,
               service: a.service,
-              slot: slotLabel(a.startsAt, now),
-              paidCents: await appointmentPaidCents(tx, appointmentId),
+              paidCents: (await appointmentPaidCents(tx, appointmentId)) - (await autoDonePaidCents(tx, appointmentId)),
               restCents: charge.amountCents,
               url: payLinkUrl(charge.linkToken),
             })
