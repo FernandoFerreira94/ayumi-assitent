@@ -1,11 +1,11 @@
 import type { Metadata } from "next";
 import Link from "next/link";
 import { connection } from "next/server";
-import { eq } from "drizzle-orm";
+import { and, eq } from "drizzle-orm";
 import { Icon } from "@/components/ui/Icon";
 import { PageShell } from "@/components/ui/PageShell";
 import { withTenant } from "@/db/client";
-import { tenants } from "@/db/schema";
+import { paymentsOnline, tenants } from "@/db/schema";
 import { isMonth, monthRange, shiftMonth } from "@/features/finance/period";
 import { accountView, mpEnabled } from "@/features/payments/accounts";
 import { creditTotals, loadStatement } from "@/features/payments/statement";
@@ -68,7 +68,12 @@ export default async function PagamentosPage({
       .select({ mode: tenants.depositMode, acceptCard: tenants.acceptCard })
       .from(tenants)
       .where(eq(tenants.id, tenantId));
-    return { moves, credit, settings, deposit: { ...t!, account: await accountView(tx) } };
+    const [paid] = await tx
+      .select({ id: paymentsOnline.id })
+      .from(paymentsOnline)
+      .where(and(eq(paymentsOnline.tenantId, tenantId), eq(paymentsOnline.status, "paid")))
+      .limit(1);
+    return { moves, credit, settings, deposit: { ...t!, account: await accountView(tx), mpPaid: Boolean(paid) } };
   });
   const t = statementTotals(moves);
   const monthName = label.split(" ")[0]?.toLowerCase() ?? "";
@@ -80,6 +85,7 @@ export default async function PagamentosPage({
           mode={deposit.mode}
           acceptCard={deposit.acceptCard}
           account={deposit.account}
+          mpPaid={deposit.mpPaid}
           flash={isMpFlash(mp) ? mp : null}
         />
       ) : null}

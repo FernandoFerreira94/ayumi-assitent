@@ -7,6 +7,7 @@ import { Icon, TileTitle } from "@/components/ui/Icon";
 import { Switch } from "@/components/ui/Switch";
 import type { ActionResult } from "@/lib/errors";
 import type { MpFlash } from "../urls";
+import { MpGuideSheet } from "./MpGuideSheet";
 import { disconnectMercadoPagoAction, setAcceptCardAction, setDepositModeAction } from "../actions";
 
 type Mode = "pix_key" | "mercadopago";
@@ -22,11 +23,14 @@ export function DepositModeCard({
   mode: initialMode,
   acceptCard: initialCard,
   account,
+  mpPaid,
   flash,
 }: {
   mode: Mode;
   acceptCard: boolean;
   account: MpAccountView;
+  /** Já houve sinal pago pelo Mercado Pago (passo "testar" do guia) */
+  mpPaid: boolean;
   flash: MpFlash | null;
 }) {
   const router = useRouter();
@@ -99,6 +103,8 @@ export function DepositModeCard({
           hint="O cliente recebe um link para pagar por Pix ou cartão e o horário confirma sozinho. O dinheiro cai direto na sua conta."
         />
       </div>
+
+      <MpGuideSheet facts={{ hasAccount: account !== null, active, testedPaid: mpPaid }} />
 
       {active ? (
         <div className="grid gap-3 border-t border-line pt-3">
