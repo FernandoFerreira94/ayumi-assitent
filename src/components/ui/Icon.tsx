@@ -349,7 +349,7 @@ export function IconTile({ name, tint, size = "md" }: { name: IconName; tint: Ti
   return (
     <span
       aria-hidden="true"
-      className={`grid shrink-0 place-content-center text-white shadow-[0_2px_6px_-2px_rgba(23,20,43,0.35)] ${
+      className={`icon-tile grid shrink-0 place-content-center text-white shadow-[0_2px_6px_-2px_rgba(23,20,43,0.35)] ${
         size === "lg" ? "size-12 rounded-[14px]" : "size-8 rounded-[9px]"
       }`}
       style={{ background: TILE[tint] }}

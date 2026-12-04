@@ -27,6 +27,15 @@ export async function saveAccount(tx: Tx, tenantId: string, t: MpTokens, now = n
     .onConflictDoUpdate({ target: paymentAccounts.tenantId, set: row });
 }
 
+/**
+ * Conta recém-conectada (volta do OAuth): grava os tokens e já passa o sinal para o Mercado Pago, porque
+ * quem conectou acabou de escolher essa forma. A renovação de token usa `saveAccount` e não mexe na escolha.
+ */
+export async function connectAccount(tx: Tx, tenantId: string, t: MpTokens, now = new Date()): Promise<void> {
+  await saveAccount(tx, tenantId, t, now);
+  await tx.update(tenants).set({ depositMode: "mercadopago" }).where(eq(tenants.id, tenantId));
+}
+
 /** Volta para o Pix próprio (o estabelecimento desconectou aqui ou no Mercado Pago). */
 async function fallBackToPixKey(tx: Tx, tenantId: string) {
   await tx.update(tenants).set({ depositMode: "pix_key" }).where(eq(tenants.id, tenantId));

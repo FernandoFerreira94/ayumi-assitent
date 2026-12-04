@@ -6,6 +6,7 @@ import { notify } from "@/components/feedback/toast";
 import { Icon, TileTitle } from "@/components/ui/Icon";
 import { Switch } from "@/components/ui/Switch";
 import type { ActionResult } from "@/lib/errors";
+import type { MpFlash } from "../urls";
 import { disconnectMercadoPagoAction, setAcceptCardAction, setDepositModeAction } from "../actions";
 
 type Mode = "pix_key" | "mercadopago";
@@ -26,7 +27,7 @@ export function DepositModeCard({
   mode: Mode;
   acceptCard: boolean;
   account: MpAccountView;
-  flash: "ok" | "erro" | null;
+  flash: MpFlash | null;
 }) {
   const router = useRouter();
   const [mode, setMode] = useState(initialMode);
@@ -35,11 +36,13 @@ export function DepositModeCard({
   const [confirming, setConfirming] = useState(false);
   const active = account?.status === "active";
 
-  // Volta do Mercado Pago (?mp=ok|erro): avisa uma vez e limpa a URL
+  // Volta do Mercado Pago (?mp=ok|erro|cancelado): avisa uma vez e limpa a URL
   useEffect(() => {
     if (!flash) return;
     if (flash === "ok") notify.success("Mercado Pago conectado", "O sinal agora vai com link de pagamento.");
-    else notify.error("UNKNOWN");
+    else if (flash === "cancelado")
+      notify.problem("Conexão cancelada", "Nada mudou. Toque em Conectar Mercado Pago para tentar de novo.");
+    else notify.problem("Não deu para conectar o Mercado Pago", "Nada mudou. Tente de novo em instantes.");
     router.replace("/pagamentos?aba=configurar", { scroll: false });
   }, [flash, router]);
 

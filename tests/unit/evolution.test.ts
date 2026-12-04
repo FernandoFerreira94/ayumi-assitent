@@ -94,7 +94,7 @@ describe("Evolution admin", () => {
     const [url, init] = f.mock.calls[0];
     expect(url).toBe("https://evo.test/webhook/set/studio-x");
     expect(JSON.parse(init.body)).toEqual({
-      webhook: { enabled: true, url: "https://app.test/api/whatsapp/webhook?token=t", byEvents: false, base64: false, events: ["MESSAGES_UPSERT"] },
+      webhook: { enabled: true, url: "https://app.test/api/whatsapp/webhook?token=t", byEvents: false, base64: false, events: ["MESSAGES_UPSERT", "MESSAGES_UPDATE"] },
     });
     await expect(mk(vi.fn().mockResolvedValue(json(400))).setWebhook("i", "u")).rejects.toBeInstanceOf(WhatsAppAdminError);
   });
