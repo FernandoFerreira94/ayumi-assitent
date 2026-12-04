@@ -48,6 +48,13 @@
 - Valores respeitam o olhinho (`useValuesHidden`); a Semana mostra só contagem (é componente do servidor).
 - `WeekStrip` ganhou `ResizeObserver`: se a largura muda depois de pintar, volta para a semana escolhida.
 
+## Gaveta dos Próximos no celular (04/12)
+
+- Só celular, só Painel (`/agenda`) e só quando o dia aberto é hoje: `features/dashboard/NextDrawer.tsx`. Lingueta roxa 30×104 px na borda direita com quantos faltam; toque ou puxar para a esquerda abre um `<dialog>` de vidro com o `NextClient` e "Depois" (até 5: hora, nome, serviço, situação). Fecha no X, Esc, toque fora ou arrastando para a direita. Some quando não sobra ninguém.
+- Dados: `loadNext` (separado de `loadDashboard`, em `dashboard/data.ts`) + regra pura `upcoming()` em `dashboard/rules.ts`: conta pendente/confirmado/pediu remarcar que ainda não acabaram, incluindo quem está em atendimento.
+- Testes: `tests/unit/next-drawer.test.tsx`, `tests/unit/dashboard-rules.test.ts`, `tests/db/dashboard-next.test.ts`, e2e `shell.spec.ts` "lingueta abre os próximos de hoje" (iphone-15).
+- Pendente: Empresa (chips por profissional, bloco por profissional) vem na branch `claude/empresa`.
+
 ## Lista de agendamentos com sinal (23/11)
 
 - Tela `/agendamentos` (menu "Agendamentos", grupo "more"): só visão. Hoje até 60 dias, sem cancelados/faltas (`appointments/agendamentos.listAhead`, reaproveita `pendencias.appointmentRows`).

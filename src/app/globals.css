@@ -265,32 +265,30 @@ body::before {
   place-items: center;
   align-content: center;
   gap: 4px;
-  width: 22px;
-  height: 56px;
+  width: 30px;
+  height: 104px;
   padding: 0;
-  border: 1px solid var(--glass-line);
-  border-right: 0;
-  border-radius: 14px 0 0 14px;
-  background: var(--glass-body);
-  box-shadow: var(--glass-rim), var(--glass-drop);
-  backdrop-filter: var(--glass-blur);
-  -webkit-backdrop-filter: var(--glass-blur);
-  color: var(--primary-text);
+  border: 0;
+  border-radius: 16px 0 0 16px;
+  /* Roxa (cor da marca) para ser achada de relance sem ocupar espaço */
+  background: var(--primary);
+  box-shadow: var(--glass-drop);
+  color: var(--on-primary);
   /* O dedo puxa a lingueta (pointermove) em vez de rolar a página */
   touch-action: none;
 }
 .next-tab-count {
-  min-width: 16px;
+  min-width: 18px;
   padding: 0 4px;
   border-radius: 999px;
-  background: var(--primary);
-  color: var(--on-primary);
-  font-size: 10px;
+  background: var(--on-primary);
+  color: var(--primary-text);
+  font-size: 11px;
   font-weight: 700;
-  line-height: 16px;
+  line-height: 18px;
 }
 .next-tab-arrow {
-  font-size: 15px;
+  font-size: 18px;
   font-weight: 700;
   line-height: 1;
 }

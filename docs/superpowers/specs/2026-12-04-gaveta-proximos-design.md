@@ -8,7 +8,7 @@ No celular o Painel mostra a Bolha, os ganhos e a grade do dia, mas não "quem �
 ## Escopo
 - Só celular (`md:hidden`), só no Painel (`/agenda`), só quando o dia aberto é hoje.
 - Header: o botão do avatar (`AppMenu`) ganha um selo ☰ pequeno no canto de baixo à direita. Tamanho 44 px igual. Menu continua o mesmo (folha que desce). Textos do topo já são os reais (saudação + data), não mudam.
-- Lingueta: 22×56 px, vidro, colada na borda direita (~46% da altura), com o número de atendimentos que faltam hoje e uma setinha `‹`. Toque ou arrastar para a esquerda (> 40 px) abre. Some quando não sobra ninguém.
+- Lingueta: 30×104 px, roxa (`--primary`), colada na borda direita (~46% da altura), com o número de atendimentos que faltam hoje e uma setinha `‹`. Toque ou arrastar para a esquerda (> 40 px) abre. Some quando não sobra ninguém.
 - Gaveta: painel flutuante de vidro pela direita (`right: 8px`, `top/bottom: 10px`, largura `calc(100% - 26px)`, raio 30), fundo escurecido. Título "Próximos de hoje", X para fechar; fecha também tocando fora, Esc e arrastando para a direita. Conteúdo: o `NextClient` do desktop (reaproveitado) e embaixo "Depois": hora, nome, serviço e situação (Confirmou / Sem resposta ainda / Pediu para remarcar) de quem vem depois.
 - Reduzir movimento: sem animação de deslize.
 
