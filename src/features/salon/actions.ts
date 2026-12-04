@@ -153,7 +153,7 @@ const featuresSchema = z
   .refine((p) => Object.keys(p).length > 0);
 
 /**
- * Ajustes > Recursos: liga e desliga os recursos do salão. Só a dona (`salon.features`). A IA no WhatsApp continua
+ * Recursos (`/recursos`): liga e desliga os recursos do salão. Só a dona (`salon.features`). A IA no WhatsApp continua
  * em Ajustes > IA (`saveAiSettings`), sem coluna repetida aqui.
  */
 export async function saveFeatures(patch: Partial<Features>): Promise<ActionResult> {
@@ -167,6 +167,7 @@ export async function saveFeatures(patch: Partial<Features>): Promise<ActionResu
       await markFeaturesSeen(tx);
     });
     revalidatePath("/ajustes", "layout");
+    revalidatePath("/recursos");
     revalidatePath("/clientes");
     revalidatePath("/agenda");
     return ok();

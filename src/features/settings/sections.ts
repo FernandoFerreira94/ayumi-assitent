@@ -3,14 +3,13 @@ import type { IconName, Tint } from "@/components/ui/Icon";
 /**
  * Seções de Ajustes. A lista (`/ajustes`) mostra uma linha por seção, como os Ajustes do iPhone; cada linha
  * abre a sua tela, que carrega só o que precisa. Ações continuam em sheet/diálogo dentro da seção.
+ * Ajustes é só configurar: Equipe e Recursos (acompanhar e gerir o salão) moram em `/equipe` e `/recursos`.
  */
 export const SECTIONS = {
   whatsapp: { href: "/ajustes/whatsapp", title: "WhatsApp", icon: "chat", tint: "green" },
   calendarios: { href: "/ajustes/calendarios", title: "Calendários", icon: "calendar", tint: "blue" },
   notificacoes: { href: "/ajustes/notificacoes", title: "Notificações", icon: "bell", tint: "red" },
   mensagens: { href: "/ajustes/mensagens", title: "Mensagens para o cliente", icon: "message", tint: "lavender" },
-  equipe: { href: "/ajustes/equipe", title: "Equipe", icon: "users", tint: "orange" },
-  recursos: { href: "/ajustes/recursos", title: "Recursos do estabelecimento", icon: "sparkles", tint: "lavender" },
   expediente: { href: "/ajustes/expediente", title: "Expediente", icon: "clock", tint: "teal" },
   pagamentos: { href: "/ajustes/pagamentos", title: "Pagamentos", icon: "wallet", tint: "green" },
   suporte: { href: "/ajustes/suporte", title: "Ajuda e suporte", icon: "chat", tint: "teal" },
@@ -48,10 +47,4 @@ export function hoursSummary(week: ReadonlyArray<unknown>): string {
   if (run && open.length >= 3) return `${DAY_SHORT[open[0]!]} a ${DAY_SHORT[open[open.length - 1]!]}`;
   const names = open.map((d) => DAY_SHORT[d]!);
   return names.length === 1 ? names[0]! : `${names.slice(0, -1).join(", ")} e ${names[names.length - 1]}`;
-}
-
-/** Linha de Recursos em Ajustes (só a dona): o plano e, quando ligada, a comissão automática. */
-export function featuresLine(plan: "individual" | "empresa", commissionEnabled: boolean): string {
-  const base = `Plano ${plan === "empresa" ? "Empresa" : "Individual"}`;
-  return commissionEnabled ? `${base} · comissão automática` : base;
 }

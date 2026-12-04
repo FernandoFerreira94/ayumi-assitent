@@ -55,6 +55,7 @@ async function manager() {
 
 function refresh() {
   revalidatePath("/ajustes", "layout");
+  revalidatePath("/equipe"); // saiu de baixo de /ajustes (segmento 2A)
   revalidatePath("/agenda");
   revalidatePath("/calendario");
 }
@@ -194,7 +195,7 @@ export async function saveTerms(professionalId: string, terms: Terms): Promise<A
   if (!valid.ok) return valid;
   try {
     const res = await withTenant(me.tenantId, (tx) => writeTerms(tx, professionalId, valid.data, new Date()));
-    if (res.ok) revalidatePath("/ajustes/equipe");
+    if (res.ok) revalidatePath("/equipe");
     return res;
   } catch {
     return fail("UNKNOWN");
@@ -208,7 +209,7 @@ export async function dismissTeamSetup(): Promise<ActionResult> {
   try {
     await withTenant(me.tenantId, (tx) => setSetupFlags(tx, { teamSetupDismissedAt: new Date() }));
     revalidatePath("/agenda");
-    revalidatePath("/ajustes/equipe");
+    revalidatePath("/equipe");
     return ok();
   } catch {
     return fail("UNKNOWN");
@@ -244,7 +245,7 @@ export async function inviteMember(
     const salon = (await salonName(me.tenantId)) ?? "estabelecimento";
     const url = inviteUrl(await baseUrl(), res.data.token);
     const message = inviteMessage(url, salon, personName);
-    revalidatePath("/ajustes/equipe");
+    revalidatePath("/equipe");
     return ok({ url, message, whatsappUrl: inviteWhatsappUrl(message), expiresAt: res.data.expiresAt.toISOString() });
   } catch {
     return fail("UNKNOWN");
@@ -257,7 +258,7 @@ export async function cancelInvite(id: string): Promise<ActionResult> {
   if (!me) return fail("FORBIDDEN");
   try {
     const res = await withTenant(me.tenantId, (tx) => revokeInvite(tx, id));
-    if (res.ok) revalidatePath("/ajustes/equipe");
+    if (res.ok) revalidatePath("/equipe");
     return res;
   } catch {
     return fail("UNKNOWN");

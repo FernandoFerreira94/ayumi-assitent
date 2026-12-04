@@ -138,7 +138,7 @@ describe("ProfessionalSheet", () => {
   it("comissão desligada: Este mês vira o convite para ligar em Recursos, sem valores", () => {
     sheet({ commissionEnabled: false, pro: { ...bia, month: null } });
     const mes = screen.getByRole("region", { name: "Este mês (novembro)" });
-    expect(within(mes).getByRole("link", { name: /Recursos/ })).toHaveAttribute("href", "/ajustes/recursos");
+    expect(within(mes).getByRole("link", { name: /Recursos/ })).toHaveAttribute("href", "/recursos");
     expect(mes.textContent).not.toMatch(/R\$/);
   });
 

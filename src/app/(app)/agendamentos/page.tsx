@@ -3,25 +3,35 @@ import { connection } from "next/server";
 import { EmptyState } from "@/components/feedback/EmptyState";
 import { PageShell } from "@/components/ui/PageShell";
 import { withTenant } from "@/db/client";
-import { listAhead } from "@/features/appointments/agendamentos";
+import { listAhead, professionalAppointments } from "@/features/appointments/agendamentos";
 import { DepositAgenda, type AgendaItem } from "@/features/appointments/DepositAgenda";
-import { isGroup, isPeriod } from "@/features/appointments/deposit-list";
+import { isGroup, isPeriod, rangeFilter } from "@/features/appointments/deposit-list";
 import { paymentView } from "@/features/appointments/payment";
+import { rangeLabel } from "@/features/management/period";
+import { todayStr } from "@/lib/dates";
 import { phoneLabel } from "@/lib/phone";
+import { canSeeMoney } from "@/features/team/access";
 import { requireTenantFor } from "@/lib/tenant";
 
 export const metadata: Metadata = { title: "Agendamentos" };
 
-/** Lista dos próximos agendamentos com o sinal de cada um (só visão; ações em folha). `?periodo=` e `?sinal=`. */
+/**
+ * Lista dos próximos agendamentos com o sinal de cada um (só visão; ações em folha). `?periodo=` e `?sinal=`.
+ * `?profissional=&de=&ate=` ("Ver atendimentos" da Gestão): só os dela no intervalo, passado incluído. A profissional
+ * não abre esta tela (`requireTenantFor`); id de outro salão ou inválido cai na lista normal. A gerente vê a lista
+ * sem R$: a soma dos concluídos do intervalo seria o "Recebido" que a Gestão esconde dela.
+ */
 export default async function AgendamentosPage({
   searchParams,
 }: {
-  searchParams: Promise<{ periodo?: string; sinal?: string }>;
+  searchParams: Promise<Record<string, string | string[] | undefined>>;
 }) {
   await connection();
-  const { tenantId } = await requireTenantFor("/agendamentos");
+  const { tenantId, role } = await requireTenantFor("/agendamentos");
   const sp = await searchParams;
-  const rows = await withTenant(tenantId, (tx) => listAhead(tx, new Date()));
+  const filter = rangeFilter(sp);
+  const one = filter ? await withTenant(tenantId, (tx) => professionalAppointments(tx, tenantId, filter)) : null;
+  const rows = one ? one.rows : await withTenant(tenantId, (tx) => listAhead(tx, new Date()));
 
   const items: AgendaItem[] = rows.map((r) => ({
     id: r.id,
@@ -38,18 +48,29 @@ export default async function AgendamentosPage({
   }));
 
   return (
-    <PageShell back wide title="Agendamentos" subtitle="Quem pagou o sinal">
+    <PageShell
+      back
+      wide
+      title={one ? `Atendimentos de ${one.name}` : "Agendamentos"}
+      subtitle={one && filter ? rangeLabel(filter.from, filter.to, todayStr()) : "Quem pagou o sinal"}
+    >
       {items.length === 0 ? (
         <EmptyState
           icon="calendar"
-          title="Nenhum agendamento pela frente"
-          description="Quando você agendar, o cliente aparece aqui com o sinal: pago, pedido ou sem sinal."
+          title={one ? "Nenhum atendimento nesse período" : "Nenhum agendamento pela frente"}
+          description={
+            one
+              ? "Volte à Gestão e escolha outro período."
+              : "Quando você agendar, o cliente aparece aqui com o sinal: pago, pedido ou sem sinal."
+          }
         />
       ) : (
         <DepositAgenda
           items={items}
           initialPeriod={isPeriod(sp.periodo) ? sp.periodo : "semana"}
           initialGroup={isGroup(sp.sinal) ? sp.sinal : null}
+          fixedRange={Boolean(one)}
+          hideMoney={Boolean(one) && !canSeeMoney(role)}
         />
       )}
     </PageShell>

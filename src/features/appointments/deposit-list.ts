@@ -1,4 +1,4 @@
-import { addDays, todayStr } from "@/lib/dates";
+import { addDays, isDateStr, todayStr } from "@/lib/dates";
 import type { PaymentView } from "./payment";
 
 /**
@@ -25,6 +25,25 @@ export const AHEAD_DAYS = 60;
 export const isPeriod = (v: unknown): v is Period => typeof v === "string" && (PERIODS as readonly string[]).includes(v);
 export const isGroup = (v: unknown): v is DepositGroup =>
   typeof v === "string" && (DEPOSIT_GROUPS as readonly string[]).includes(v);
+
+/** Atendimentos de uma profissional num intervalo (fim inclusive): o "Ver atendimentos" da Gestão. */
+export type RangeFilter = { professionalId: string; from: string; to: string };
+
+const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
+/** Mesmo teto do `?p=` da Gestão: um ano. */
+const MAX_RANGE_DAYS = 366;
+
+/**
+ * Lê `?profissional=&de=&ate=`. Qualquer parte inválida devolve null (a lista normal). Não prova que a profissional
+ * é do salão: a página confere no banco, dentro do estúdio.
+ */
+export function rangeFilter(sp: Record<string, string | string[] | undefined>): RangeFilter | null {
+  const { profissional: id, de: from, ate: to } = sp;
+  if (typeof id !== "string" || typeof from !== "string" || typeof to !== "string") return null;
+  if (!UUID.test(id) || !isDateStr(from) || !isDateStr(to)) return null;
+  if (from > to || to > addDays(from, MAX_RANGE_DAYS - 1)) return null;
+  return { professionalId: id, from, to };
+}
 
 export function depositGroup(p: Pick<PaymentView, "state">): DepositGroup {
   switch (p.state) {
@@ -60,13 +79,16 @@ export const fold = (s: string) =>
     .toLowerCase()
     .trim();
 
+/** Só a busca (intervalo já filtrado no servidor). */
+export function inSearch<T extends DepositItem>(items: T[], q: string): T[] {
+  const needle = fold(q);
+  return needle ? items.filter((x) => fold(x.clientName).includes(needle)) : items;
+}
+
 /** Só o período e a busca (o resumo do topo conta antes do filtro de grupo). */
 export function inPeriod<T extends DepositItem>(items: T[], period: Period, q: string, now: Date): T[] {
   const end = periodEnd(period, todayStr(now));
-  const needle = fold(q);
-  return items.filter(
-    (x) => todayStr(x.startsAt) <= end && (!needle || fold(x.clientName).includes(needle)),
-  );
+  return inSearch(items, q).filter((x) => todayStr(x.startsAt) <= end);
 }
 
 export type GroupSummary = { count: number; cents: number };

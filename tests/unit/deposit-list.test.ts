@@ -7,6 +7,7 @@ import {
   fold,
   inPeriod,
   periodEnd,
+  rangeFilter,
   summarize,
   type DepositItem,
 } from "@/features/appointments/deposit-list";
@@ -112,5 +113,25 @@ describe("byDay e dayHeading", () => {
     expect(dayHeading("2026-11-23", now)).toBe("Hoje");
     expect(dayHeading("2026-11-24", now)).toBe("Amanhã");
     expect(dayHeading("2026-11-25", now)).toBe("Quarta, 25/11");
+  });
+});
+
+describe("rangeFilter (?profissional=&de=&ate=, Ver atendimentos da Gestão)", () => {
+  const pro = "0f1e2d3c-4b5a-4987-8a6b-5c4d3e2f1a0b";
+  it("lê profissional e datas (fim inclusive)", () => {
+    expect(rangeFilter({ profissional: pro, de: "2026-12-01", ate: "2026-12-31" })).toEqual({
+      professionalId: pro,
+      from: "2026-12-01",
+      to: "2026-12-31",
+    });
+  });
+  it("qualquer parte inválida: sem filtro (a lista normal)", () => {
+    expect(rangeFilter({})).toBeNull();
+    expect(rangeFilter({ profissional: pro })).toBeNull();
+    expect(rangeFilter({ profissional: "1 or 1=1", de: "2026-12-01", ate: "2026-12-31" })).toBeNull();
+    expect(rangeFilter({ profissional: pro, de: "2026-12-31", ate: "2026-12-01" })).toBeNull();
+    expect(rangeFilter({ profissional: pro, de: "2026-13-01", ate: "2026-12-31" })).toBeNull();
+    expect(rangeFilter({ profissional: pro, de: "2025-01-01", ate: "2026-12-31" })).toBeNull();
+    expect(rangeFilter({ profissional: [pro, pro], de: "2026-12-01", ate: "2026-12-31" })).toBeNull();
   });
 });

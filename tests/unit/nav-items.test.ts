@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { NAV_GROUPS, NAV_ITEMS, isNavActive } from "@/components/nav/nav-items";
+import { NAV_GROUPS, NAV_ITEMS, isNavActive, navFor } from "@/components/nav/nav-items";
 
 describe("isNavActive", () => {
   it.each([
@@ -13,26 +13,80 @@ describe("isNavActive", () => {
 });
 
 describe("NAV_ITEMS", () => {
-  it("tem as 10 telas na ordem das categorias", () => {
-    expect(NAV_ITEMS.map((i) => i.label)).toEqual([
-      "Painel",
-      "Pendências",
-      "Calendário",
-      "Agendamentos",
-      "Vagas",
-      "Clientes",
-      "Serviços",
-      "Planos",
-      "Financeiro",
-      "Ajustes",
-    ]);
-  });
-
   it("cada tela está numa categoria e os itens de uma categoria ficam juntos", () => {
     const ids = NAV_GROUPS.map((g) => g.id);
     const order = NAV_ITEMS.map((i) => ids.indexOf(i.group));
     expect(order).not.toContain(-1);
     expect(order).toEqual([...order].sort((a, b) => a - b));
     expect(NAV_GROUPS.map((g) => g.label)).toEqual(["Início", "Agenda", "Gestão", "Conta"]);
+  });
+});
+
+/** Grupos como "Rótulo[Item,Item]" para comparar a ordem inteira de uma vez (prancha gestão v2, tela 1). */
+const shape = (groups: ReturnType<typeof navFor>) => groups.map((g) => `${g.label}[${g.items.map((i) => i.label)}]`);
+const admins = (groups: ReturnType<typeof navFor>) =>
+  groups.flatMap((g) => g.items.filter((i) => i.admin).map((i) => i.label));
+
+describe("navFor", () => {
+  it("dona com 3 ativas: Gestão no grupo Gestão, Planos na Conta e selo Admin em Recursos, Financeiro e Planos", () => {
+    const groups = navFor("owner", 3);
+    expect(shape(groups)).toEqual([
+      "Início[Painel,Pendências]",
+      "Agenda[Calendário,Agendamentos,Vagas]",
+      "Gestão[Gestão,Equipe,Recursos,Clientes,Serviços,Financeiro]",
+      "Conta[Ajustes,Planos]",
+    ]);
+    expect(admins(groups)).toEqual(["Recursos", "Financeiro", "Planos"]);
+  });
+
+  it("dona com 1 ativa: sem o item Gestão, Equipe continua e nenhum selo Admin", () => {
+    const groups = navFor("owner", 1);
+    expect(shape(groups)).toEqual([
+      "Início[Painel,Pendências]",
+      "Agenda[Calendário,Agendamentos,Vagas]",
+      "Gestão[Equipe,Recursos,Clientes,Serviços,Financeiro]",
+      "Conta[Ajustes,Planos]",
+    ]);
+    expect(admins(groups)).toEqual([]);
+  });
+
+  it("dona que desativa a 2ª (1 ativa): Gestão e o selo somem, igual ao salão de 1", () => {
+    // Com 2 ativas ainda é equipe; a contagem vem das ativas de agora, não do plano do salão
+    const antes = navFor("owner", 2);
+    expect(antes.flatMap((g) => g.items.map((i) => i.href))).toContain("/gestao");
+    expect(admins(antes)).toEqual(["Recursos", "Financeiro", "Planos"]);
+    const depois = navFor("owner", 1);
+    expect(depois.flatMap((g) => g.items.map((i) => i.href))).not.toContain("/gestao");
+    expect(admins(depois)).toEqual([]);
+  });
+
+  it("gerente com 3 ativas: sem Recursos, Financeiro e Planos, sem selo", () => {
+    const groups = navFor("admin", 3);
+    expect(shape(groups)).toEqual([
+      "Início[Painel,Pendências]",
+      "Agenda[Calendário,Agendamentos,Vagas]",
+      "Gestão[Gestão,Equipe,Clientes,Serviços]",
+      "Conta[Ajustes]",
+    ]);
+    expect(admins(groups)).toEqual([]);
+  });
+
+  it("profissional: grupo Meu trabalho com Meus números e Clientes; Agenda só Calendário", () => {
+    for (const activePros of [1, 3]) {
+      const groups = navFor("professional", activePros);
+      expect(shape(groups)).toEqual([
+        "Início[Painel,Pendências]",
+        "Agenda[Calendário]",
+        "Meu trabalho[Meus números,Clientes]",
+        "Conta[Ajustes]",
+      ]);
+      expect(admins(groups)).toEqual([]);
+    }
+  });
+
+  it("Meus números só aparece para a profissional", () => {
+    for (const role of ["owner", "admin"] as const) {
+      expect(navFor(role, 3).flatMap((g) => g.items.map((i) => i.href))).not.toContain("/meus-numeros");
+    }
   });
 });

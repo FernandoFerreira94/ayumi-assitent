@@ -14,6 +14,7 @@ import {
   DEPOSIT_GROUPS,
   GROUP_LABEL,
   inPeriod,
+  inSearch,
   PERIOD_LABEL,
   PERIODS,
   summarize,
@@ -37,6 +38,7 @@ const STATUS_LABEL: Partial<Record<Status, string>> = {
   confirmed: "Confirmado",
   reschedule_requested: "Quer remarcar",
   done: "Concluído",
+  no_show: "Faltou",
 };
 
 /** Cor de cada grupo: pago/sinal pago em verde, pedido em âmbar, sem sinal em lavanda. */
@@ -81,10 +83,16 @@ export function DepositAgenda({
   items,
   initialPeriod,
   initialGroup,
+  fixedRange = false,
+  hideMoney = false,
 }: {
   items: AgendaItem[];
   initialPeriod: Period;
   initialGroup: DepositGroup | null;
+  /** Intervalo já escolhido no servidor (Ver atendimentos da Gestão): sem chips de período, só a busca. */
+  fixedRange?: boolean;
+  /** Sem R$ (gerente no Ver atendimentos): a soma do intervalo seria o "Recebido" que a Gestão esconde dela. */
+  hideMoney?: boolean;
 }) {
   const side = useSheetSide();
   const [period, setPeriod] = useState<Period>(initialPeriod);
@@ -94,7 +102,10 @@ export function DepositAgenda({
   // "Agora" fixo na montagem: a lista não muda de dia sozinha enquanto a pessoa olha
   const [now] = useState(() => new Date());
 
-  const scoped = useMemo(() => inPeriod(items, period, q, now), [items, period, q, now]);
+  const scoped = useMemo(
+    () => (fixedRange ? inSearch(items, q) : inPeriod(items, period, q, now)),
+    [items, period, q, now, fixedRange],
+  );
   const sum = useMemo(() => summarize(scoped), [scoped]);
   const shown = group ? scoped.filter((x) => depositGroup(x.payment) === group) : scoped;
   const days = byDay(shown);
@@ -111,52 +122,62 @@ export function DepositAgenda({
   return (
     <div className="grid min-w-0 grid-cols-[minmax(0,1fr)] gap-4">
       {/* Resumo: cada caixa também é o filtro do grupo */}
-      <div className="grid grid-cols-[repeat(2,minmax(0,1fr))] gap-2 lg:grid-cols-[repeat(4,minmax(0,1fr))]" role="group" aria-label="Filtrar pelo sinal">
-        {DEPOSIT_GROUPS.map((g) => {
-          const on = group === g;
-          return (
-            <button
-              key={g}
-              type="button"
-              aria-pressed={on}
-              onClick={() => {
-                const next = on ? null : g;
-                setGroup(next);
-                syncUrl(period, next);
-              }}
-              className={`grid min-h-24 min-w-0 content-start gap-0.5 rounded-2xl px-4 py-3 text-left outline-offset-2 transition-shadow ${TONE[g].card} ${
-                on ? "ring-2 ring-primary" : ""
-              }`}
-            >
-              <span className={`flex min-w-0 items-center gap-1.5 text-xs font-bold ${TONE[g].text}`}>
-                <Icon name={TONE[g].icon} size={16} />
-                {GROUP_LABEL[g]}
-                <span className="ml-auto rounded-full bg-surface/70 px-2 tabular-nums">{sum[g].count}</span>
-              </span>
-              <span className={`truncate text-[22px] font-bold tabular-nums md:text-2xl ${TONE[g].text}`}>{formatBRL(sum[g].cents)}</span>
-              <span className="truncate text-xs font-semibold text-muted">{HINT[g]}</span>
-            </button>
-          );
-        })}
-      </div>
+      {hideMoney ? null : (
+        <div
+          className="grid grid-cols-[repeat(2,minmax(0,1fr))] gap-2 lg:grid-cols-[repeat(4,minmax(0,1fr))]"
+          role="group"
+          aria-label="Filtrar pelo sinal"
+        >
+          {DEPOSIT_GROUPS.map((g) => {
+            const on = group === g;
+            return (
+              <button
+                key={g}
+                type="button"
+                aria-pressed={on}
+                onClick={() => {
+                  const next = on ? null : g;
+                  setGroup(next);
+                  syncUrl(period, next);
+                }}
+                className={`grid min-h-24 min-w-0 content-start gap-0.5 rounded-2xl px-4 py-3 text-left outline-offset-2 transition-shadow ${TONE[g].card} ${
+                  on ? "ring-2 ring-primary" : ""
+                }`}
+              >
+                <span className={`flex min-w-0 items-center gap-1.5 text-xs font-bold ${TONE[g].text}`}>
+                  <Icon name={TONE[g].icon} size={16} />
+                  {GROUP_LABEL[g]}
+                  <span className="ml-auto rounded-full bg-surface/70 px-2 tabular-nums">{sum[g].count}</span>
+                </span>
+                <span className={`truncate text-[22px] font-bold tabular-nums md:text-2xl ${TONE[g].text}`}>
+                  {formatBRL(sum[g].cents)}
+                </span>
+                <span className="truncate text-xs font-semibold text-muted">{HINT[g]}</span>
+              </button>
+            );
+          })}
+        </div>
+      )}
 
       <div className="grid gap-2 md:flex md:items-center">
-        <div role="group" aria-label="Período" className="flex gap-1 rounded-full bg-soft p-1 md:w-auto">
-          {PERIODS.map((p) => (
-            <button
-              key={p}
-              type="button"
-              aria-pressed={period === p}
-              onClick={() => {
-                setPeriod(p);
-                syncUrl(p, group);
-              }}
-              className={`${chip} flex-1`}
-            >
-              {PERIOD_LABEL[p]}
-            </button>
-          ))}
-        </div>
+        {fixedRange ? null : (
+          <div role="group" aria-label="Período" className="flex gap-1 rounded-full bg-soft p-1 md:w-auto">
+            {PERIODS.map((p) => (
+              <button
+                key={p}
+                type="button"
+                aria-pressed={period === p}
+                onClick={() => {
+                  setPeriod(p);
+                  syncUrl(p, group);
+                }}
+                className={`${chip} flex-1`}
+              >
+                {PERIOD_LABEL[p]}
+              </button>
+            ))}
+          </div>
+        )}
         <div className="relative md:ml-auto md:w-72">
           <input
             type="search"
@@ -228,12 +249,14 @@ export function DepositAgenda({
                             {STATUS_LABEL[x.status] ? ` · ${STATUS_LABEL[x.status]}` : ""}
                           </span>
                         </span>
-                        <span className="grid shrink-0 justify-items-end leading-tight">
-                          <span className={`text-lg font-bold tabular-nums ${TONE[g].text}`}>{a.main}</span>
-                          <span className={`text-xs font-semibold ${g === "none" ? "text-muted" : TONE[g].text}`}>
-                            {a.sub}
+                        {hideMoney ? null : (
+                          <span className="grid shrink-0 justify-items-end leading-tight">
+                            <span className={`text-lg font-bold tabular-nums ${TONE[g].text}`}>{a.main}</span>
+                            <span className={`text-xs font-semibold ${g === "none" ? "text-muted" : TONE[g].text}`}>
+                              {a.sub}
+                            </span>
                           </span>
-                        </span>
+                        )}
                       </button>
                     </li>
                   );
