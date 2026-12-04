@@ -49,6 +49,45 @@ async function loadBefore(): Promise<MascotComponent | null> {
   }
 }
 
+/** Seção "Ícones": os PNGs que `pnpm icons` e `pnpm icons:app` gravaram, embutidos em base64 (o HTML abre sozinho). */
+function iconsSection() {
+  const img = (file: string, label: string, opts: { size?: number; round?: boolean; checker?: boolean } = {}) => {
+    let data: string;
+    try {
+      data = readFileSync(file).toString("base64");
+    } catch {
+      return "";
+    }
+    const { size = 128, round = false, checker = false } = opts;
+    const style = `width:${size}px;height:${size}px;${round ? "border-radius:50%;" : "border-radius:22.37%;"}${checker ? "background:repeating-conic-gradient(#e4e0f2 0 25%,#fff 0 50%) 0 0/16px 16px;" : ""}`;
+    return card(`<img src="data:image/png;base64,${data}" alt="${label}" style="${style}">`, label, "tight");
+  };
+  const row = (items: string[]) => `<div class="row">${items.join("")}</div>`;
+  return `<h2>Ícones</h2>
+<p class="sub">Os PNGs gravados no repositório (embutidos aqui), gerados por <code>pnpm icons</code> e <code>pnpm icons:app</code>. Maskable e frente do adaptativo aparecem recortados em círculo, como no Android.</p>
+<h3>Bolha (padrão)</h3>${row([
+    img("src/app/apple-icon.png", "apple-icon 180"),
+    img("public/icons/icon-192.png", "icon-192"),
+    img("public/icons/icon-512.png", "icon-512", { size: 192 }),
+    img("public/icons/icon-maskable-512.png", "maskable 512 (círculo)", { size: 192, round: true }),
+    img("src/app/icon.png", "aba 64 (sem fundo)", { size: 64, checker: true }),
+    img("site/public/apple-touch-icon.png", "site · apple-touch"),
+    img("site/public/icon-192.png", "site · icon-192"),
+  ])}
+<h3>Topete (barbearia)</h3>${row([
+    img("public/icons/apple-icon-topete.png", "apple-icon-topete 180"),
+    img("public/icons/icon-topete-192.png", "icon-topete-192"),
+    img("public/icons/icon-topete-512.png", "icon-topete-512", { size: 192 }),
+    img("public/icons/icon-topete-maskable-512.png", "maskable 512 (círculo)", { size: 192, round: true }),
+  ])}
+<h3>Lojas (mobile/assets)</h3>${row([
+    img("mobile/assets/icon-only.png", "icon-only 1024", { size: 192 }),
+    img("mobile/assets/icon-foreground.png", "foreground (círculo)", { size: 192, round: true, checker: true }),
+    img("mobile/assets/icon-background.png", "background", { size: 96 }),
+  ])}
+<h3>Prévia de link</h3>${row([img("public/og.png", "og.png 1200x630", { size: 420 }).replace("border-radius:22.37%;", "border-radius:12px;height:auto;")])}`;
+}
+
 function build(Before: MascotComponent | null) {
   const css = ["mascot-themes.css", "season.css"].map((f) => readFileSync(`src/components/brand/${f}`, "utf8")).join("\n");
   const after = Mascot as MascotComponent;
@@ -122,6 +161,7 @@ ${groups}
 <h2>Tamanhos</h2>
 <h3>Bolha</h3>${sizes("bolha")}<h3>Topete</h3>${sizes("topete")}
 ${compare}
+${iconsSection()}
 </body></html>`;
 }
 
