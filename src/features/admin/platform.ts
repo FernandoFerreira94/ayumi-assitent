@@ -19,6 +19,7 @@ export async function getPlatformStats(): Promise<{ totals: PlatformTotals; mont
       appts_month: number;
       appts_prev: number;
       msgs_out: number;
+      msgs_phone: number;
       msgs_in: number;
     }>(sql`
       with b as (
@@ -33,7 +34,11 @@ export async function getPlatformStats(): Promise<{ totals: PlatformTotals; mont
           where a.status <> 'cancelled' and a.starts_at >= b.m0 and a.starts_at < b.m2) as appts_month,
         (select count(*)::int from appointments a, b
           where a.status <> 'cancelled' and a.starts_at >= b.m1 and a.starts_at < b.m0) as appts_prev,
-        (select count(*)::int from messages ms, b where ms.direction = 'out' and ms.created_at >= b.m0) as msgs_out,
+        (select count(*)::int from messages ms, b
+          where ms.direction = 'out' and ms.kind <> 'phone' and coalesce(ms.delivery, '') <> 'failed'
+            and ms.created_at >= b.m0) as msgs_out,
+        (select count(*)::int from messages ms, b
+          where ms.direction = 'out' and ms.kind = 'phone' and ms.created_at >= b.m0) as msgs_phone,
         (select count(*)::int from messages ms, b where ms.direction = 'in' and ms.created_at >= b.m0) as msgs_in`),
     db.execute<{ month: string; salons: number; appts: number }>(sql`
       with m as (
@@ -59,6 +64,7 @@ export async function getPlatformStats(): Promise<{ totals: PlatformTotals; mont
       apptsMonth: t.appts_month,
       apptsPrevMonth: t.appts_prev,
       msgsOutMonth: t.msgs_out,
+      msgsPhoneMonth: t.msgs_phone,
       msgsInMonth: t.msgs_in,
     },
     months: monthRows.map((r) => ({ month: r.month, salons: r.salons, appts: r.appts })),
