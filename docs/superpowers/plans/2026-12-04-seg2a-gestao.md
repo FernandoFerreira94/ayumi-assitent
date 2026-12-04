@@ -23,7 +23,7 @@
 
 ## Review Focus
 1. **Gerente abrindo `/gestao` ou chamando o loader**: nenhum campo com centavos chega preenchido (todos `null`) → teste de banco em Task 4.
-2. **Profissional que digita `/gestao`, `/equipe` ou `/recursos`**: redireciona para `/meus-numeros`; dona/gerente em `/meus-numeros` vão para `/gestao` → teste unit (Task 2) + e2e (Task 8).
+2. **Profissional que digita `/gestao`, `/equipe` ou `/recursos`**: `/gestao` redireciona para `/meus-numeros`; `/equipe` e `/recursos` vão para `/agenda` (via `requireTenantFor`, como as demais telas bloqueadas; comportamento aceito na revisão final); dona/gerente em `/meus-numeros` vão para `/gestao` → teste unit (Task 2) + e2e (Task 8).
 3. **Salão que desativa a 2ª profissional**: Gestão some do menu e o selo Admin some (contagem atual de ativas, não `tenants.plan`) → teste unit em Task 2.
 4. **Período sem expediente** (profissional sem `working_hours` ou dia todo bloqueado): ocupação = `null` ("—"), nunca divisão por zero/NaN/100% → teste em Task 3.
 5. **Links antigos** (`/ajustes/equipe`, `/ajustes/recursos`, cards do passo a passo, push antigos): redirecionam para `/equipe` e `/recursos` preservando a query → teste em Task 1.

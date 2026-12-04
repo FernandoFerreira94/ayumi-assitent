@@ -3,11 +3,11 @@
 **Finalidade:** acompanhar a equipe. **Gestão** (`/gestao`, dona e gerente) mostra o que cada profissional produziu no período, quanto a equipe vai receber, a ocupação e onde sobra horário; **Meus números** (`/meus-numeros`, profissional) mostra só os números dela. Exportar (dona) gera PDF (página de impressão) e planilha (CSV). Ajustes ficou só para configurar; Equipe e Recursos saíram de Ajustes para `/equipe` e `/recursos` (ver [equipe.md](equipe.md)). Spec: `docs/superpowers/specs/2026-12-04-gestao-fechamento-design.md`; plano: `docs/superpowers/plans/2026-12-04-seg2a-gestao.md`. Sem tabela nova (o fechamento do mês, 2B, terá plano próprio).
 
 ## Arquivos
-- `features/management/core.ts` (regras puras, sem banco): `shiftOf` (manhã < 12h, tarde 12h–18h, noite ≥ 18h; a fronteira mora só aqui), `openMinutes(hours, blocks, [from, to], now)` (expediente com pausa descontada, menos bloqueios unidos, só até agora), `occupancy`, `noShowRate`, `freeSlotsTip`, `tipLabel`.
+- `features/management/core.ts` (regras puras, sem banco): `shiftOf` (manhã < 12h, tarde 12h–18h, noite ≥ 18h; a fronteira mora só aqui), `openMinutes(hours, blocks, [from, to], now)` (expediente com pausa descontada, menos bloqueios unidos, só até agora), `occupancy`, `noShowRate`, `freeSlotsTip`, `tipLabel`, `settlementOf` (acerto sem sinal + "a pagar"/"a receber", usado pela planilha e pela `ProList`).
 - `features/management/queries.ts` (sempre dentro de `withTenant`): `proStats`, `bookedByHour`, `blocksIn`, `topServices`, `countNewClients`, `nextBlockStart`, `bondOf`.
 - `features/management/load.ts`: `loadManagement(me, range, label)` (dona e gerente; profissional = `FORBIDDEN`) e `loadMyNumbers(me, range, prevRange, label)` (profissional, pela `ownAgendaId(me)`, nunca um id vindo do navegador).
-- `features/management/period.ts`: `?p=` (`atual`, `anterior` ou `AAAA-MM-DD_AAAA-MM-DD`; inválido volta ao mês atual), `previousPeriod`, `periodPhrase`, `periodParam`. Fuso America/Sao_Paulo via `finance/period.monthRange` e `lib/dates`.
-- `features/management/csv.ts`: `toCsv` (";" e BOM UTF-8, valores sem milhar) e `exportFilename` (`gestao-AAAA-MM.csv`).
+- `features/management/period.ts`: `?p=` (`atual`, `anterior` ou `AAAA-MM-DD_AAAA-MM-DD`; inválido ou intervalo com mais de 366 dias volta ao mês atual), `ddmm`, `previousPeriod`, `periodPhrase`, `periodParam`. Fuso America/Sao_Paulo via `finance/period.monthRange` e `lib/dates`.
+- `features/management/csv.ts`: `toCsv` (";" e BOM UTF-8, valores sem milhar; célula com cara de fórmula ganha `'` pelo `csvCell` de `salon/export-csv.ts`) e `exportFilename` (`gestao-AAAA-MM.csv`).
 - UI (`features/management/ui/`): `ManagementView` (um número grande, chips de período, lista e mapa), `ProList` (lista no celular, tabela no `md+`), `ProSheet` (folha da profissional), `FreeHeat` (mapa dia × turno), `PeriodChips`, `ExportSheet`, `MyNumbersView`, `Stat`.
 - Telas: `app/(app)/gestao` e `app/(app)/meus-numeros` (com `loading.tsx` e `error.tsx`), `app/(print)/gestao/imprimir` (página de impressão), rota `app/api/gestao/planilha` (CSV).
 - Menu: `components/nav/nav-items.ts` (`navFor(role, activePros)`), `menu-data.ts` (`activePros` = profissionais ativas agora).
@@ -31,6 +31,8 @@
 | `/equipe` | sim | sim | → `/agenda` |
 | `/recursos` | sim | → `/agenda` | → `/agenda` |
 
+Só `/gestao` leva a profissional a `/meus-numeros`; `/equipe` e `/recursos` seguem a regra das telas bloqueadas (`requireTenantFor` → `/agenda`).
+
 `/ajustes/equipe` e `/ajustes/recursos` redirecionam para `/equipe` e `/recursos` preservando a query (passo a passo, push e favoritos antigos).
 
 ## Cuidados
@@ -44,6 +46,6 @@
 - **Tabelas lidas:** `appointments`, `appointment_services`, `services`, `blocks`, `working_hours`, `professionals`, `clients`, `tenant_features`.
 
 ## Testes
-- Unit: `tests/unit/management-core.test.ts`, `management-period.test.ts`, `management-csv.test.ts`, `management-view.test.tsx`, `my-numbers-view.test.tsx`, `nav-items.test.ts`, `app-menu.test.tsx`, `side-nav.test.tsx`, `team-access.test.ts`, `team-list-open.test.tsx`, `settings-summary.test.ts`.
+- Unit: `tests/unit/management-core.test.ts`, `management-period.test.ts`, `management-csv.test.ts`, `management-view.test.tsx`, `my-numbers-view.test.tsx`, `free-heat.test.tsx`, `print-on-mount.test.tsx`, `export-csv.test.ts`, `nav-items.test.ts`, `app-menu.test.tsx`, `side-nav.test.tsx`, `team-access.test.ts`, `team-list-open.test.tsx`, `settings-summary.test.ts`.
 - Banco: `tests/db/management.test.ts` (gerente recebe todos os centavos `null`; período sem expediente), `tests/db/management-export.test.ts`.
 - e2e: `tests/e2e/gestao.spec.ts` (dona com 2 profissionais: grupo Gestão no menu com selo Admin em Recursos, Ajustes sem Equipe/Recursos, `/ajustes/equipe` → `/equipe`, "A pagar à equipe" depois de ligar a comissão, folha da profissional; gerente sem R$, `/recursos` → `/agenda`, `/gestao/imprimir` e `/meus-numeros` → `/gestao`, planilha 403; profissional com "Meu trabalho", `/gestao` → `/meus-numeros`, "Você vê só o seu"). Ajudantes compartilhados com `equipe.spec.ts` em `tests/e2e/salao.ts`.
