@@ -10,6 +10,7 @@ import { paymentView } from "@/features/appointments/payment";
 import { rangeLabel } from "@/features/management/period";
 import { todayStr } from "@/lib/dates";
 import { phoneLabel } from "@/lib/phone";
+import { canSeeMoney } from "@/features/team/access";
 import { requireTenantFor } from "@/lib/tenant";
 
 export const metadata: Metadata = { title: "Agendamentos" };
@@ -17,7 +18,8 @@ export const metadata: Metadata = { title: "Agendamentos" };
 /**
  * Lista dos próximos agendamentos com o sinal de cada um (só visão; ações em folha). `?periodo=` e `?sinal=`.
  * `?profissional=&de=&ate=` ("Ver atendimentos" da Gestão): só os dela no intervalo, passado incluído. A profissional
- * não abre esta tela (`requireTenantFor`); id de outro salão ou inválido cai na lista normal.
+ * não abre esta tela (`requireTenantFor`); id de outro salão ou inválido cai na lista normal. A gerente vê a lista
+ * sem R$: a soma dos concluídos do intervalo seria o "Recebido" que a Gestão esconde dela.
  */
 export default async function AgendamentosPage({
   searchParams,
@@ -25,7 +27,7 @@ export default async function AgendamentosPage({
   searchParams: Promise<Record<string, string | string[] | undefined>>;
 }) {
   await connection();
-  const { tenantId } = await requireTenantFor("/agendamentos");
+  const { tenantId, role } = await requireTenantFor("/agendamentos");
   const sp = await searchParams;
   const filter = rangeFilter(sp);
   const one = filter ? await withTenant(tenantId, (tx) => professionalAppointments(tx, tenantId, filter)) : null;
@@ -68,6 +70,7 @@ export default async function AgendamentosPage({
           initialPeriod={isPeriod(sp.periodo) ? sp.periodo : "semana"}
           initialGroup={isGroup(sp.sinal) ? sp.sinal : null}
           fixedRange={Boolean(one)}
+          hideMoney={Boolean(one) && !canSeeMoney(role)}
         />
       )}
     </PageShell>

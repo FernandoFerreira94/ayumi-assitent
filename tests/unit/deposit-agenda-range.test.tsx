@@ -54,6 +54,21 @@ describe("DepositAgenda: intervalo fixo (Ver atendimentos da Gestão)", () => {
     expect(screen.queryByRole("group", { name: "Período" })).not.toBeInTheDocument();
   });
 
+  it("sem dinheiro (gerente): nem resumo em R$ nem valor por linha", () => {
+    const { container } = render(
+      <DepositAgenda items={items} initialPeriod="semana" initialGroup={null} fixedRange hideMoney />,
+    );
+    expect(screen.getByText("Cliente antiga")).toBeInTheDocument();
+    expect(screen.queryByRole("group", { name: "Filtrar pelo sinal" })).not.toBeInTheDocument();
+    expect(container.textContent).not.toMatch(/R\$/);
+  });
+
+  it("com dinheiro (dona): resumo e valores aparecem", () => {
+    const { container } = render(<DepositAgenda items={items} initialPeriod="semana" initialGroup={null} fixedRange />);
+    expect(screen.getByRole("group", { name: "Filtrar pelo sinal" })).toBeInTheDocument();
+    expect(container.textContent).toMatch(/R\$/);
+  });
+
   it("sem intervalo fixo: chips de período, como antes", () => {
     render(<DepositAgenda items={items} initialPeriod="semana" initialGroup={null} />);
     expect(screen.getByRole("group", { name: "Período" })).toBeInTheDocument();

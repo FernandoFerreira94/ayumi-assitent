@@ -25,7 +25,10 @@ export function listAhead(tx: Tx, now: Date) {
     .limit(MAX_ROWS);
 }
 
-/** Os mesmos status que a Gestão conta como atendimento (`BOOKED` em management/queries): a lista bate com o número. */
+/**
+ * Os status que a Gestão conta na agenda (`BOOKED` em management/queries): concluídos, confirmados, pendentes e faltas.
+ * A lista é maior que o número "atendimentos" da folha (só concluídos); cada linha mostra o status.
+ */
 const COUNTED = ["done", "confirmed", "no_show", "pending_confirmation"] as const;
 
 /**
