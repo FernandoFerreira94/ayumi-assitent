@@ -16,6 +16,7 @@
     "backup": "tsx scripts/backup.ts",
     "icons": "tsx --require ./scripts/ignore-css.cjs scripts/icons.tsx",
     "icons:app": "tsx --require ./scripts/ignore-css.cjs scripts/app-icons.tsx",
+    "site:mascots": "tsx --require ./scripts/ignore-css.cjs scripts/site-mascots.tsx",
     "mascot:board": "tsx --require ./scripts/ignore-css.cjs scripts/mascot-board.tsx"
   },
   "dependencies": {

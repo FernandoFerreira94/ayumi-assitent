@@ -1,19 +1,40 @@
-/* Bolha, fiel ao Mascot.tsx: 4 círculos, borda furta-cor, olhos #3B22B8, bochechas.
-   Cada círculo tem a classe .lobe-N na borda e no corpo, para poder separar e juntar. */
+/* Bolha, fiel ao Mascot.tsx (3D de 04/12): 4 círculos, borda furta-cor, corpo em 3 tons, sombra por dentro com luz
+   rebatida, brilho macio e olhos de vidro com dois reflexos. Os filtros SVG ficam só aqui (o site não tem tamanho < 40 px).
+   Cada círculo tem a classe .lobe-N na borda e no corpo, para poder separar e juntar; as animações do index.html
+   dependem de .lobe, .shine, .face, .eyes, .eye, .mouth e .mouth-open. */
 (function () {
   var L = [[158.4, 274.4, 81.6], [321.6, 281.2, 74.8], [240, 206.4, 102], [240, 308.4, 81.6]];
+  /* um olho de vidro: degradê, linha de luz embaixo, reflexo grande em cima e pontinho; .eye é o grupo que pisca */
+  function eye(p, cx) {
+    return '<g class="eye"><ellipse cx="' + cx + '" cy="254" rx="16" ry="25" fill="url(#' + p + 'e)"/>' +
+      '<path d="M' + (cx - 13) + ' 262.75A13 13.75 0 0 0 ' + (cx + 13) + ' 262.75" fill="none" stroke="#fff" stroke-width="2.5" stroke-linecap="round" opacity=".35"/>' +
+      '<ellipse cx="' + (cx - 5) + '" cy="243" rx="7" ry="9.5" fill="#fff"/><circle cx="' + (cx + 6) + '" cy="266" r="3.4" fill="#fff" opacity=".9"/></g>';
+  }
   window.Bolha = function (p) {
     var rim = L.map(function (c, i) { return '<circle class="lobe lobe-' + i + '" cx="' + c[0] + '" cy="' + c[1] + '" r="' + c[2] + '"/>'; }).join("");
-    var body = L.map(function (c, i) { return '<circle class="lobe lobe-' + i + '" cx="' + c[0] + '" cy="' + c[1] + '" r="' + (c[2] - 9) + '"/>'; }).join("");
+    var body = L.map(function (c, i) { return '<circle class="lobe lobe-' + i + '" cx="' + c[0] + '" cy="' + c[1] + '" r="' + (c[2] - 8) + '"/>'; }).join("");
     return '<svg class="bolha-svg" viewBox="70 95 340 305" overflow="visible" aria-hidden="true"><defs>' +
-      '<radialGradient id="' + p + 'b" cx=".45" cy=".4" r=".75"><stop offset="0" stop-color="#FDFCFF"/><stop offset="1" stop-color="#E6DEFF"/></radialGradient>' +
+      '<radialGradient id="' + p + 'b" gradientUnits="userSpaceOnUse" cx="196" cy="158" r="270" fx="190" fy="150"><stop offset="0" stop-color="#fff"/><stop offset=".38" stop-color="#FDFCFF"/><stop offset=".78" stop-color="#E6DEFF"/><stop offset="1" stop-color="#C2B2FF"/></radialGradient>' +
+      '<radialGradient id="' + p + 'sp"><stop offset="0" stop-color="#fff" stop-opacity=".95"/><stop offset=".6" stop-color="#fff" stop-opacity=".35"/><stop offset="1" stop-color="#fff" stop-opacity="0"/></radialGradient>' +
+      '<linearGradient id="' + p + 'e" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#201365"/><stop offset=".55" stop-color="#3B22B8"/><stop offset="1" stop-color="#8576D3"/></linearGradient>' +
+      '<filter id="' + p + 'i" x="-20%" y="-20%" width="140%" height="140%">' +
+      '<feGaussianBlur in="SourceAlpha" stdDeviation="22" result="b"/><feOffset in="b" dx="-14" dy="-24" result="o1"/>' +
+      '<feComposite in="SourceAlpha" in2="o1" operator="arithmetic" k2="1" k3="-1" result="r1"/><feFlood flood-color="#6D4AFF" flood-opacity=".62"/><feComposite in2="r1" operator="in" result="sh"/>' +
+      '<feOffset in="b" dx="7.2" dy="12.6" result="o2"/><feComposite in="SourceAlpha" in2="o2" operator="arithmetic" k2="1" k3="-1" result="r2"/><feFlood flood-color="#fff" flood-opacity=".9"/><feComposite in2="r2" operator="in" result="hl"/>' +
+      '<feGaussianBlur in="SourceAlpha" stdDeviation="6" result="b2"/><feOffset in="b2" dx="0" dy="-9" result="o3"/>' +
+      '<feComposite in="SourceAlpha" in2="o3" operator="arithmetic" k2="1" k3="-1" result="r3"/><feFlood flood-color="#FF8FB1" flood-opacity=".55"/><feComposite in2="r3" operator="in" result="bounce"/>' +
+      '<feMerge><feMergeNode in="SourceGraphic"/><feMergeNode in="sh"/><feMergeNode in="bounce"/><feMergeNode in="hl"/></feMerge></filter>' +
+      '<filter id="' + p + 'd" x="-30%" y="-30%" width="160%" height="170%"><feDropShadow dx="0" dy="22" stdDeviation="14" flood-color="#6D4AFF" flood-opacity=".38"/></filter>' +
+      '<filter id="' + p + 's" x="-50%" y="-50%" width="200%" height="200%"><feGaussianBlur stdDeviation="3"/></filter>' +
       '<linearGradient id="' + p + 'r" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="#6D4AFF"/><stop offset=".25" stop-color="#B9A6FF"/><stop offset=".5" stop-color="#FF8FB1"/><stop offset=".75" stop-color="#E5547F"/><stop offset="1" stop-color="#8E73FF"/></linearGradient>' +
       '<radialGradient id="' + p + 'c"><stop offset="0" stop-color="#FF8FB1" stop-opacity=".75"/><stop offset="1" stop-color="#FF8FB1" stop-opacity="0"/></radialGradient>' +
-      '</defs><g fill="url(#' + p + 'r)">' + rim + '</g><g fill="url(#' + p + 'b)">' + body + '</g>' +
-      '<g class="shine"><ellipse cx="185" cy="150" rx="34" ry="13" transform="rotate(-34 185 150)" fill="#fff" opacity=".9"/><circle cx="228" cy="138" r="6" fill="#fff" opacity=".9"/></g>' +
+      '</defs><g filter="url(#' + p + 'd)"><g fill="url(#' + p + 'r)">' + rim + '</g></g><g fill="url(#' + p + 'b)" filter="url(#' + p + 'i)">' + body + '</g>' +
+      '<g class="shine"><ellipse cx="196" cy="172" rx="86" ry="54" transform="rotate(-30 196 172)" fill="url(#' + p + 'sp)" opacity=".7"/>' +
+      '<ellipse cx="178" cy="150" rx="46" ry="17" transform="rotate(-34 178 150)" fill="#fff" opacity=".85" filter="url(#' + p + 's)"/>' +
+      '<ellipse cx="180" cy="148" rx="30" ry="9" transform="rotate(-34 180 148)" fill="#fff"/><circle cx="230" cy="132" r="8" fill="#fff" opacity=".95"/>' +
+      '<ellipse cx="338" cy="230" rx="14" ry="6" transform="rotate(40 338 230)" fill="#fff" opacity=".5"/></g>' +
       '<g class="face"><circle cx="172" cy="296" r="24" fill="url(#' + p + 'c)"/><circle cx="308" cy="296" r="24" fill="url(#' + p + 'c)"/>' +
-      '<g class="eyes" fill="#3B22B8"><ellipse class="eye" cx="202" cy="254" rx="15" ry="24"/><ellipse class="eye" cx="278" cy="254" rx="15" ry="24"/>' +
-      '<circle cx="197" cy="246" r="5.5" fill="#fff"/><circle cx="273" cy="246" r="5.5" fill="#fff"/></g>' +
+      '<g class="eyes">' + eye(p, 202) + eye(p, 278) + '</g>' +
       '<path class="mouth" d="M249.7 293.05A12 12 0 0 1 230.3 293.05" fill="none" stroke="#3B22B8" stroke-linecap="round" stroke-width="6"/>' +
       '<path class="mouth-open" d="M226 290 Q240 316 254 290 Z" fill="#3B22B8" opacity="0"/></g></svg>';
   };
