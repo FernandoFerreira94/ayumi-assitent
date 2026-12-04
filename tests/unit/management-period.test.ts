@@ -34,6 +34,13 @@ describe("resolvePeriod", () => {
     expect(r.label).toBe("03/11");
   });
 
+  it("até 366 dias vale; mais que isso volta para o mês atual", () => {
+    // 2026-01-01 a 2027-01-01: 366 dias contando os dois
+    expect(resolvePeriod("2026-01-01_2027-01-01", TODAY).key).toBe("custom");
+    expect(resolvePeriod("2026-01-01_2027-01-02", TODAY).key).toBe("atual");
+    expect(resolvePeriod("2000-01-01_2026-12-31", TODAY).key).toBe("atual");
+  });
+
   it("datas invertidas ou inválidas voltam para o mês atual", () => {
     for (const p of ["2026-11-20_2026-11-03", "2026-13-01_2026-13-05", "2026-11-03", "2026-11-03_", "x_y"]) {
       expect(resolvePeriod(p, TODAY).key).toBe("atual");

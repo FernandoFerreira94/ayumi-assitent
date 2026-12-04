@@ -11,6 +11,9 @@ const monthLabel = (ym: string) => monthRange(ym).label.split(" ")[0]!.toLocaleL
 
 const ddmm = (date: string) => `${date.slice(8, 10)}/${date.slice(5, 7)}`;
 
+/** Teto do intervalo escolhido (dias, contando os dois extremos): um ano, para `?p=` não varrer o histórico todo. */
+const MAX_CUSTOM_DAYS = 366;
+
 /** Valor de `?p=` para um intervalo escolhido (datas YYYY-MM-DD, fim inclusive). */
 export const customParam = (from: string, to: string) => `${from}_${to}`;
 
@@ -18,7 +21,7 @@ export const customParam = (from: string, to: string) => `${from}_${to}`;
 export const periodParam = (key: PeriodKey, from: string, to: string) =>
   key === "custom" ? customParam(from, addDays(to, -1)) : key;
 
-/** Lê `?p=`. Qualquer coisa inválida (datas invertidas, formato errado) volta para o mês atual. */
+/** Lê `?p=`. Qualquer coisa inválida (datas invertidas, formato errado, mais de 366 dias) volta para o mês atual. */
 export function resolvePeriod(p: string | undefined, today: string): ResolvedPeriod {
   const ym = today.slice(0, 7);
   if (p === "anterior") {
@@ -26,7 +29,15 @@ export function resolvePeriod(p: string | undefined, today: string): ResolvedPer
     return { key: "anterior", range: monthRange(prev).range, label: monthLabel(prev) };
   }
   const [from, to, extra] = (p ?? "").split("_");
-  if (from && to && extra === undefined && isDateStr(from) && isDateStr(to) && from <= to) {
+  if (
+    from &&
+    to &&
+    extra === undefined &&
+    isDateStr(from) &&
+    isDateStr(to) &&
+    from <= to &&
+    to <= addDays(from, MAX_CUSTOM_DAYS - 1)
+  ) {
     return {
       key: "custom",
       range: [dayRange(from)[0], dayRange(to)[1]],
