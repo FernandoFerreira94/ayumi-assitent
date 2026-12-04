@@ -43,15 +43,16 @@ describe("MyNumbersView", () => {
     expect(screen.getByText("Sua parte em dezembro")).toBeInTheDocument();
     const big = screen.getByText(/^R\$\s2\.848$/);
     expect(big).toHaveClass("text-ok");
-    expect(screen.getByText(/^▲ R\$\s310 sobre novembro$/)).toBeInTheDocument();
+    // Subir a parte dela é bom para ela: verde (com a seta, não só a cor)
+    expect(screen.getByText(/^▲ R\$\s310 sobre novembro$/)).toHaveClass("text-ok");
     expect(screen.getByText("74")).toBeInTheDocument();
     expect(screen.getByText("78%")).toBeInTheDocument();
     expect(screen.getByText("3%")).toBeInTheDocument();
   });
 
-  it("parte menor que a do mês anterior: seta para baixo", () => {
+  it("parte menor que a do mês anterior: seta para baixo, em vermelho", () => {
     view({ prevShareCents: 300000 });
-    expect(screen.getByText(/^▼ R\$\s152 abaixo de novembro$/)).toBeInTheDocument();
+    expect(screen.getByText(/^▼ R\$\s152 abaixo de novembro$/)).toHaveClass("text-fail");
   });
 
   it("sem a parte anterior (ou igual a zero): sem linha de variação", () => {

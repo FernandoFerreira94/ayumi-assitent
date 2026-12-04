@@ -5,11 +5,16 @@ import { ddmm, periodPhrase, type PeriodKey } from "../period";
 import { PeriodChips } from "./PeriodChips";
 import { Stat, brl, pct } from "./Stat";
 
-/** "▲ R$ 310 sobre novembro": só com a parte anterior maior que zero e diferente da atual. */
-function variation(share: number | null, prev: number | null, prevLabel: string): string | null {
+/**
+ * "▲ R$ 310 sobre novembro": só com a parte anterior maior que zero e diferente da atual. A parte subir é bom para
+ * ela (verde, `text-ok`); cair é ruim (vermelho, `text-fail`). A seta diz o mesmo sem depender da cor.
+ */
+function variation(share: number | null, prev: number | null, prevLabel: string) {
   if (share == null || !prev || share === prev) return null;
   const diff = brl(Math.abs(share - prev));
-  return share > prev ? `▲ ${diff} sobre ${prevLabel}` : `▼ ${diff} abaixo de ${prevLabel}`;
+  return share > prev
+    ? { text: `▲ ${diff} sobre ${prevLabel}`, tone: "text-ok" }
+    : { text: `▼ ${diff} abaixo de ${prevLabel}`, tone: "text-fail" };
 }
 
 /**
@@ -62,7 +67,7 @@ export function MyNumbersView({
         <div className="min-w-0">
           <p className="text-xs font-bold uppercase tracking-wide text-muted">{big.label}</p>
           <p className={`text-4xl font-bold tabular-nums ${big.tone}`}>{big.value}</p>
-          {trend ? <p className="text-sm font-bold text-muted">{trend}</p> : null}
+          {trend ? <p className={`text-sm font-bold ${trend.tone}`}>{trend.text}</p> : null}
         </div>
         <div className={`grid gap-2 ${minis.length === 3 ? "grid-cols-3" : "grid-cols-2"}`}>
           {minis.map((m) => (
