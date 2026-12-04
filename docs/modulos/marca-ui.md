@@ -19,6 +19,7 @@
 - **Datas comemorativas (regra de 02/12):** a cor do traje é fixa por data e igual para todos os mascotes (gorro de Natal sempre vermelho); `SeasonAccessory.tsx` nunca usa `--m-*` (teste em `mascots.test.ts`). O chapéu da data (e a touca do frio) vai na camada `hat`, e cada corpo em `MascotBodies.tsx` diz como usar: `hatLayer: "mid"` = atrás do cabelo/crista/barbatana, `hatDy` = altura própria (coque dentro do gorro), `capOff` = Boné e Lenço tiram o deles. Bochechas e sardas da data ficam na camada `face` (não descem com o `dy`). Prancha de conferência com todos os mascotes em todas as datas: `/mnt/project-files/mascote-principal/datas-todos.html`.
 
 - Tema sempre claro; Lavanda Digital + Quicksand; vidro da biblioteca `webcode-design`.
+- **Visual leve (04/12):** só o relevante na tela; cartão sem conteúdo não aparece; preferir linha/chip/barra dentro de cartão existente a cartão novo; componentes flutuantes de vidro com respiro; menos toques. Regra completa no AGENTS.md (Regras permanentes).
 - Ação nunca vira página: sheet/diálogo. Toast no topo, banner de atualização embaixo.
 - Fala do mascote (balão do Painel `.speech-solid`, toast `.app-toast`): borda em `var(--m-rim-0)`, a cor do mascote de Meu perfil. Nunca hex fixo. O balão do Painel tem ainda `.speech-glow`: "corrente" de luz girando na borda com `--m-rim-0..4` (parada com reduzir movimento).
 - Mascote novo ou expressão nova: registrar em `mascots.ts`/`moods.ts` e conferir push (`push/webpush`) e splash.
