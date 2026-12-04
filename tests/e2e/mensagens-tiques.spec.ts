@@ -69,7 +69,8 @@ for (const width of [320, 375, 430]) {
     const folha = await abre(page);
     const linha = folha.getByRole("button", { name: /Mensagens ao cliente/ });
     await expect(linha).toContainText("Agendamento enviado, ainda não entregue");
-    await expect(linha).toContainText(/confirmação/);
+    // Sinal pendente (o cenário): a 2ª mensagem é a cobrança do sinal, não o pedido de confirmação
+    await expect(linha).toContainText(/cobrança do sinal/);
     if (MP) await expect(folha.getByText("Link enviado, ainda não entregue")).toBeVisible();
     // O quadradinho da linha segue o padrão: fundo cheio e desenho branco
     const cor = await linha.locator(".icon-tile svg").evaluate((el) => getComputedStyle(el).color);
