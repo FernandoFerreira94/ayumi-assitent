@@ -51,14 +51,13 @@ export function FreeHeat({ heat }: { heat: ManagementView["heat"] }) {
             </span>
             {days.map((d) => {
               const c = cell(d, s.key);
+              const text = c && `${WEEKDAY[d]} ${s.phrase}: ${c.pct == null ? "sem dado" : `${c.pct}% ocupado`}`;
               return (
                 <span
                   key={d}
                   role="cell"
-                  title={c ? `${WEEKDAY[d]} ${s.phrase}: ${c.pct ?? "—"}% ocupado` : undefined}
-                  aria-label={
-                    c ? `${WEEKDAY[d]} ${s.phrase}: ${c.pct == null ? "sem dado" : `${c.pct}% ocupado`}` : "fechado"
-                  }
+                  title={text}
+                  aria-label={text ?? "fechado"}
                   className={`h-9 rounded-lg ${c ? "" : "border border-dashed border-line"}`}
                   style={c ? { background: shade(c.pct) } : undefined}
                 />
