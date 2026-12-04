@@ -166,14 +166,23 @@ d("painel do dono: guard e step-up (Postgres real)", () => {
     await db`insert into appointments (tenant_id,client_id,service_id,starts_at,ends_at,price_cents,status) values
       (${T},${C},${S},now() - interval '2 days',now() - interval '2 days' + interval '1 hour',10000,'done'),
       (${T},${C},${S},now() - interval '3 days',now() - interval '3 days' + interval '1 hour',10000,'cancelled'),
-      (${T},${C},${S},now() - interval '40 days',now() - interval '40 days' + interval '1 hour',10000,'done')`;
+      (${T},${C},${S},now() - interval '40 days',now() - interval '40 days' + interval '1 hour',10000,'done'),
+      (${T},${C},${S},now() + interval '40 days',now() + interval '40 days' + interval '1 hour',10000,'confirmed')`;
+    // Criado no mês passado (fuso de São Paulo) para hoje: fora da conta do mês.
+    await db`insert into appointments (tenant_id,client_id,service_id,starts_at,ends_at,price_cents,status,created_at) values
+      (${T},${C},${S},now(),now() + interval '1 hour',10000,'confirmed',
+       (date_trunc('month', now() at time zone 'America/Sao_Paulo') at time zone 'America/Sao_Paulo') - interval '1 day')`;
     await db`insert into messages (tenant_id,client_id,direction,kind,body) values
-      (${T},${C},'out','reminder','a'),(${T},${C},'out','reminder','b'),(${T},${C},'in','client','c')`;
+      (${T},${C},'out','reminder','a'),(${T},${C},'out','reminder','b'),(${T},${C},'in','client','c'),
+      (${T},${C},'out','phone','p')`;
+    await db`insert into messages (tenant_id,client_id,direction,kind,body,delivery) values (${T},${C},'out','reminder','f','failed')`;
     await db`insert into memberships (user_id, tenant_id) values (${ADMIN}, ${T})`;
     try {
       const { getUsage } = await import("@/features/admin/usage");
       const r = (await getUsage()).find((u) => u.tenantId === T)!;
-      expect(r).toMatchObject({ salonName: "Uso A", ownerName: "Ana", whatsapp: true, clients: 1, appts30: 1, msgsOut30: 2, msgsIn30: 1 });
+      expect(r).toMatchObject({ salonName: "Uso A", ownerName: "Ana", whatsapp: true, clients: 1 });
+      // Criados no mês, sem cancelado: done de 2 dias, done de 40 dias e o futuro (todos criados agora).
+      expect(r).toMatchObject({ apptsMonth: 3, systemMsgsMonth: 2, phoneMsgsMonth: 1, failedMsgsMonth: 1, msgsInMonth: 1 });
       expect(r.lastSeenAt).toBeInstanceOf(Date);
     } finally {
       await db`delete from tenants where id = ${T}`;

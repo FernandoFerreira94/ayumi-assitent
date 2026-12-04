@@ -78,7 +78,7 @@ export default async function AdminOverviewPage() {
           tint="pink"
           label="Mensagens"
           value={num(t.msgsOutMonth)}
-          note={`enviadas no mês · ${num(t.msgsInMonth)} recebidas`}
+          note={`do sistema no mês · ${num(t.msgsInMonth)} recebidas`}
         />
         <KpiCard
           icon="users"
