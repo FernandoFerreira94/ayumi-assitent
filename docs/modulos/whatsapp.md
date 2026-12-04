@@ -12,7 +12,13 @@
 
 ## Dados
 
-- `messages` (direction, kind, body, intent, external_id, read_at), `tenants.whatsapp_instance`, configs de IA em `tenants` (`ai_enabled`, `ai_rules`), `appointments.ai_handoff_at`.
+- `messages` (direction, kind, body, intent, external_id, read_at, `delivery` + `delivery_at` desde 0089), `tenants.whatsapp_instance`, configs de IA em `tenants` (`ai_enabled`, `ai_rules`), `appointments.ai_handoff_at`.
+
+## Tiques (enviada, entregue, lida), 03/12
+
+- Toda mensagem enviada por nós (`recordMessage` com `external_id`, menos `phone`) nasce `delivery = pending`. O webhook também assina `MESSAGES_UPDATE` (`evolution-admin.setWebhook`; o worker reaponta as instâncias ao iniciar) e `messaging/delivery.ts` aplica: `SERVER_ACK` = sent (1 tique, WhatsApp recebeu), `DELIVERY_ACK` = delivered (chegou no celular), `READ`/`PLAYED` = read (azul), `ERROR` = failed. Só avança (`delivery-state.advances`). Aviso de envio ainda não gravado: 2ª tentativa após 1,5 s (só sent/pending).
+- Telas: folha "Mensagens ao cliente" e a linha do cartão (`ClientMessagesSheet.summary`), linha do link na linha do tempo do sinal (`OnlineDepositStatus`, último envio com `/p/` do horário; sem envio = "O link ainda não saiu"). Desenho em `messaging/ui/DeliveryTicks.tsx`; cor `--read`. Lida depende da confirmação de leitura do cliente (texto na folha). `null` = mensagem antiga: "Enviada".
+- Evolution 2.3.7 só manda o update se guardar as mensagens (`DATABASE_SAVE_DATA_NEW_MESSAGE`); sem isso a tela fica em "Enviando".
 
 ## Ligações
 

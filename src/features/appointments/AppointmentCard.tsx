@@ -1,5 +1,6 @@
 "use client";
 
+import { useRouter } from "next/navigation";
 import { useEffect, useState, useTransition } from "react";
 import { notify } from "@/components/feedback/toast";
 import { Icon } from "@/components/ui/Icon";
@@ -119,6 +120,14 @@ export function AppointmentCard({
   const startsAt = toInstant(date, startHHMM);
   const startMs = startsAt.getTime();
   const [now, setNow] = useState(() => Date.now());
+  const router = useRouter();
+  // Sinal pago pelo Mercado Pago depois que a tela abriu: a faixa "Sinal pedido" e o "Aguardando confirmação" ficaram
+  // velhos (o servidor já confirmou o horário). Some com a faixa na hora e busca a situação nova
+  const [onlinePaid, setOnlinePaid] = useState(false);
+  const stalePaid = onlinePaid && payment?.state === "deposit_requested";
+  useEffect(() => {
+    if (stalePaid) router.refresh();
+  }, [stalePaid, router]);
   const noShowOk = canMarkNoShow(startsAt, new Date(now));
   // Aviso de cancelamento só faz sentido antes do horário
   // Sem telefone (cliente do Instagram): nada para avisar no WhatsApp
@@ -173,7 +182,8 @@ export function AppointmentCard({
   const tile =
     "btn-glass action-tile flex min-h-16 flex-col items-center justify-center gap-1 rounded-2xl px-1 text-sm font-bold disabled:opacity-60";
   return (
-    <li className="glass grid gap-2 rounded-2xl px-4 py-3" aria-busy={pending}>
+    // grid-cols-1 = minmax(0, 1fr): texto longo de uma linha (truncate) não alarga o cartão além da tela
+    <li className="glass grid min-w-0 grid-cols-1 gap-2 rounded-2xl px-4 py-3" aria-busy={pending}>
       <div className="flex items-baseline justify-between gap-3">
         <p className="font-bold">
           <span className="text-primary-text">{time}</span> · {clientName}
@@ -183,7 +193,7 @@ export function AppointmentCard({
       <p className="text-sm font-semibold text-muted">
         {serviceName} · {status === "done" && autoDone ? "Concluído pelo sistema" : LABEL[status]}
       </p>
-      {payment && status !== "cancelled" && status !== "no_show" ? (
+      {payment && !stalePaid && status !== "cancelled" && status !== "no_show" ? (
         <PaymentSheet
           id={id}
           clientName={clientName}
@@ -223,7 +233,7 @@ export function AppointmentCard({
       (payment.state === "deposit_requested" || payment.state === "deposit") &&
       status !== "cancelled" &&
       status !== "no_show" ? (
-        <OnlineDepositStatus appointmentId={id} />
+        <OnlineDepositStatus appointmentId={id} onPaid={() => setOnlinePaid(true)} />
       ) : null}
       {session && status !== "cancelled" ? (
         <p

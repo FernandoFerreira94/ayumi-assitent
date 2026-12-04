@@ -9,31 +9,60 @@ import { Icon, IconTile } from "@/components/ui/Icon";
 import { messageFor, type ErrorCode } from "@/lib/errors";
 import type { AppointmentMessages } from "./appointment-messages";
 import { loadAppointmentMessagesAction, sendAppointmentMessageAction } from "./actions";
+import { READ_RECEIPT_NOTE, deliveryView, type Delivery, type DeliveryView } from "./delivery-state";
+import { DeliveryTicks } from "./ui/DeliveryTicks";
 
 type Which = "booking" | "confirm";
 
-/** Resumo da linha do cartão: o que falta chama atenção (amarelo); o resto fica em cinza. */
-function summary(m: AppointmentMessages): { text: string; warn: boolean } {
-  if (m.optedOut) return { text: "O cliente pediu para não receber (SAIR)", warn: true };
-  if (m.whatsapp === "other") return { text: "WhatsApp desconectado", warn: true };
+/** "entregue", "lida", "enviada, ainda não entregue"... para o resumo da linha (depois do assunto). */
+function short(d: Delivery | null, g: "o" | "a"): string {
+  switch (d) {
+    case "pending":
+      return "enviando";
+    case "sent":
+      return `enviad${g}, ainda não entregue`;
+    case "delivered":
+      return "entregue";
+    case "read":
+      return `lid${g}`;
+    case "failed":
+      return "não chegou";
+    default:
+      return `enviad${g}`;
+  }
+}
+
+/**
+ * Resumo da linha do cartão: o que falta chama atenção (amarelo); o resto fica em cinza. Os tiques são os da
+ * mensagem mais nova que saiu (o pedido de confirmação, se já saiu; senão o agendamento).
+ */
+export function summary(m: AppointmentMessages): { text: string; warn: boolean; ticks: DeliveryView["ticks"] | null } {
+  if (m.optedOut) return { text: "O cliente pediu para não receber (SAIR)", warn: true, ticks: null };
+  if (m.whatsapp === "other") return { text: "WhatsApp desconectado", warn: true, ticks: null };
   if (!m.booking.sentLabel)
     return {
       text: m.booking.retryLabel ? "Agendamento falhou, tentando de novo" : "Agendamento não foi enviado",
       warn: true,
+      ticks: null,
     };
-  const confirm = m.confirm.sentLabel
-    ? m.confirm.confirmed
-      ? "cliente confirmou"
-      : "confirmação enviada"
-    : m.confirm.autoLabel
-      ? `confirmação ${m.confirm.autoLabel}`
-      : m.confirm.confirmed
-        ? "cliente confirmou"
+  const booking = `Agendamento ${short(m.booking.delivery, "o")}`;
+  if (m.booking.delivery === "failed") return { text: `${booking} ao cliente`, warn: true, ticks: "fail" };
+  const confirm = m.confirm.confirmed
+    ? "cliente confirmou"
+    : m.confirm.sentLabel
+      ? `confirmação ${short(m.confirm.delivery, "a")}`
+      : m.confirm.autoLabel
+        ? `confirmação ${m.confirm.autoLabel}`
         : "confirmação não sai sozinha";
-  return { text: `Agendamento enviado · ${confirm}`, warn: false };
+  const last = m.confirm.sentLabel ? m.confirm.delivery : m.booking.delivery;
+  return {
+    text: `${booking} · ${confirm}`,
+    warn: m.confirm.sentLabel ? m.confirm.delivery === "failed" : false,
+    ticks: deliveryView(last).ticks,
+  };
 }
 
-const chip = "inline-flex w-max items-center gap-1.5 rounded-full px-2.5 py-1 text-sm font-bold";
+const chip = "inline-flex w-fit max-w-full items-center gap-1.5 rounded-full px-2.5 py-1 text-sm font-bold";
 
 /**
  * "Mensagens ao cliente" no cartão do agendamento (03/12): mensagem de agendamento e pedido de confirmação (1º aviso)
@@ -116,12 +145,19 @@ export function ClientMessagesSheet({
 
   return (
     <Root direction={side} open={open} onOpenChange={onOpenChange}>
-      <Drawer.Trigger className="btn-glass action-tile flex min-h-14 w-full items-center gap-3 rounded-2xl px-3 text-left">
+      <Drawer.Trigger className="btn-glass action-tile flex min-h-14 w-full min-w-0 items-center gap-3 rounded-2xl px-3 py-2 text-left">
         <IconTile name="message" tint="lavender" />
         <span className="min-w-0 flex-1">
-          <span className="block text-[15px] font-bold">Mensagens ao cliente</span>
-          <span className={`block truncate text-sm font-semibold ${s?.warn ? "text-wait" : "text-muted"}`}>
-            {s ? s.text : "Agendamento e pedido de confirmação"}
+          <span className="block text-base font-bold text-fg">Mensagens ao cliente</span>
+          <span
+            className={`flex min-w-0 items-start gap-1.5 text-sm font-semibold ${s?.warn ? "text-wait" : "text-muted"}`}
+          >
+            {s?.ticks ? (
+              <span className={`mt-0.5 ${s.ticks === "read" ? "text-read" : ""}`}>
+                <DeliveryTicks ticks={s.ticks} />
+              </span>
+            ) : null}
+            <span className="min-w-0 break-words">{s ? s.text : "Agendamento e pedido de confirmação"}</span>
           </span>
         </span>
         <Icon name="arrowRight" size={18} className="text-muted" />
@@ -181,7 +217,7 @@ export function ClientMessagesSheet({
                   hint="“Seu horário está agendado”"
                   status={
                     data.booking.sentLabel
-                      ? { tone: "ok", text: `Enviada ${data.booking.sentLabel}` }
+                      ? sentStatus(data.booking.delivery, data.booking.sentLabel)
                       : data.booking.retryLabel
                         ? { tone: "wait", text: `Falhou, nova tentativa ${data.booking.retryLabel}` }
                         : { tone: "wait", text: "Não foi enviada" }
@@ -206,7 +242,7 @@ export function ClientMessagesSheet({
                   }
                   status={
                     data.confirm.sentLabel
-                      ? { tone: "ok", text: `Enviada ${data.confirm.sentLabel}` }
+                      ? sentStatus(data.confirm.delivery, data.confirm.sentLabel)
                       : data.confirm.autoLabel
                         ? { tone: "soft", text: `Sai sozinha ${data.confirm.autoLabel}` }
                         : data.confirm.confirmed
@@ -221,6 +257,14 @@ export function ClientMessagesSheet({
                   onAsk={setAsking}
                   onSend={send}
                 />
+                <p className="flex items-start gap-2 rounded-2xl bg-soft px-3 py-2.5 text-sm font-semibold text-muted">
+                  <span className="mt-0.5 text-read">
+                    <DeliveryTicks ticks="read" />
+                  </span>
+                  <span>
+                    1 tique: o WhatsApp recebeu · 2 tiques: chegou no celular do cliente · azul: lida. {READ_RECEIPT_NOTE}
+                  </span>
+                </p>
                 <p className="text-center text-sm font-semibold text-muted">
                   Textos editáveis em{" "}
                   <Link href="/ajustes/mensagens" className="font-bold text-primary-text underline">
@@ -238,9 +282,19 @@ export function ClientMessagesSheet({
 
 const TONE = {
   ok: "bg-ok-bg text-ok",
+  read: "bg-read-bg text-read",
   wait: "bg-wait-bg text-wait",
+  fail: "bg-fail-bg text-fail",
   soft: "bg-soft text-primary-text",
 } as const;
+
+type Status = { tone: keyof typeof TONE; text: string; ticks?: DeliveryView["ticks"] };
+
+/** Chip de mensagem que saiu: situação real no WhatsApp + quando. */
+function sentStatus(d: Delivery | null, when: string): Status {
+  const v = deliveryView(d);
+  return { tone: v.tone, text: `${v.text} · ${when}`, ticks: v.ticks };
+}
 
 function Item({
   which,
@@ -266,7 +320,7 @@ function Item({
   tint: "lavender" | "orange";
   title: string;
   hint: string;
-  status: { tone: keyof typeof TONE; text: string };
+  status: Status;
   sent: boolean;
   sentLabel: string | null;
   first: string;
@@ -294,7 +348,11 @@ function Item({
         </div>
       </div>
       <span className={`${chip} ${TONE[status.tone]}`}>
-        <Icon name={status.tone === "ok" ? "check" : status.tone === "soft" ? "clock" : "alert"} size={16} />
+        {status.ticks ? (
+          <DeliveryTicks ticks={status.ticks} />
+        ) : (
+          <Icon name={status.tone === "ok" ? "check" : status.tone === "soft" ? "clock" : "alert"} size={16} />
+        )}
         {status.text}
       </span>
       {preview ? (
@@ -317,7 +375,7 @@ function Item({
       {asking === which ? (
         <div role="alertdialog" aria-labelledby={`ask-${which}`} className="grid gap-2 rounded-2xl bg-soft p-3">
           <p id={`ask-${which}`} className="text-base font-semibold">
-            Mandar de novo? {first} já recebeu {sentLabel}.
+            Mandar de novo? Já foi enviada para {first} {sentLabel}.
           </p>
           <div className="grid grid-cols-2 gap-2">
             <button type="button" onClick={() => onSend(which)} className={`${btn} btn-tint`}>

@@ -13,6 +13,8 @@ import { sessionUseSql } from "@/features/wallet/packages";
 import { parseSessionUse } from "@/features/wallet/session-use";
 import { whatsappState, type WhatsAppState } from "@/features/shell/status";
 import { bookingPreview } from "./booking-send";
+import { outgoingOf, sentAt } from "./delivery";
+import type { Delivery } from "./delivery-state";
 import { messagingForInstance } from "./evolution";
 import { firstReminderAt, whenLabel } from "./manual-when";
 import { sendDirect } from "./send";
@@ -24,11 +26,18 @@ export type AppointmentMessages = {
   whatsapp: WhatsAppState;
   /** Cliente respondeu SAIR */
   optedOut: boolean;
-  booking: { sentLabel: string | null; retryLabel: string | null; preview: string | null };
+  booking: {
+    sentLabel: string | null;
+    /** Situação no WhatsApp (tiques); null = mensagem antiga ou sem registro na conversa */
+    delivery: Delivery | null;
+    retryLabel: string | null;
+    preview: string | null;
+  };
   confirm: {
     /** Já confirmado: a mensagem vai só como lembrete, sem 1/2/3 */
     confirmed: boolean;
     sentLabel: string | null;
+    delivery: Delivery | null;
     /** Quando sai sozinha; null = não sai (desligada ou em cima da hora) */
     autoLabel: string | null;
     preview: string;
@@ -106,9 +115,14 @@ export async function loadAppointmentMessages(
   appointmentId: string,
   now = new Date(),
 ): Promise<ActionResult<AppointmentMessages>> {
-  const [{ t, a }, whatsapp] = await Promise.all([loadRow(tenantId, appointmentId), whatsappState(tenantId)]);
+  const [{ t, a }, whatsapp, sent] = await Promise.all([
+    loadRow(tenantId, appointmentId),
+    whatsappState(tenantId),
+    withTenant(tenantId, (tx) => outgoingOf(tx, appointmentId)),
+  ]);
   if (!a) return fail("NOT_FOUND");
   if (!sendable(a, now)) return fail("APPOINTMENT_CLOSED");
+  const delivery = (at: Date | null) => (sentAt(sent, at)?.delivery as Delivery | null | undefined) ?? null;
   const auto = firstReminderAt(a.startsAt, now, { first: t?.first ?? true, hours: t?.hours ?? DEFAULT_REMINDER_HOURS });
   return ok({
     client: firstName(a.client),
@@ -116,12 +130,14 @@ export async function loadAppointmentMessages(
     optedOut: !!a.optedOut,
     booking: {
       sentLabel: a.bookingSentAt ? whenLabel(a.bookingSentAt, now) : null,
+      delivery: delivery(a.bookingSentAt),
       retryLabel: !a.bookingSentAt && a.bookingRetryAt ? whenLabel(a.bookingRetryAt, now) : null,
       preview: await bookingPreview(tenantId, appointmentId, now),
     },
     confirm: {
       confirmed: a.status === "confirmed",
       sentLabel: a.reminderSentAt ? whenLabel(a.reminderSentAt, now) : null,
+      delivery: delivery(a.reminderSentAt),
       autoLabel: !a.reminderSentAt && auto ? whenLabel(auto, now) : null,
       preview: confirmText(tenantId, t, a, now),
     },

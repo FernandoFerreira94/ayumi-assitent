@@ -20,7 +20,14 @@ export type NewMessage = {
 export async function recordMessage(tx: Tx, tenantId: string, m: NewMessage): Promise<string | null> {
   const rows = await tx
     .insert(messages)
-    .values({ tenantId, ...m, intent: m.intent ?? null, externalId: m.externalId ?? null })
+    .values({
+      tenantId,
+      ...m,
+      intent: m.intent ?? null,
+      externalId: m.externalId ?? null,
+      // Enviada por nós: começa "enviando" até o WhatsApp confirmar (webhook messages.update, ver delivery.ts)
+      delivery: m.direction === "out" && m.externalId && m.kind !== "phone" ? "pending" : null,
+    })
     .onConflictDoNothing({ target: [messages.tenantId, messages.externalId] })
     .returning({ id: messages.id });
   return rows[0]?.id ?? null;

@@ -5,6 +5,8 @@ import { getDb, withTenant } from "@/db/client";
 import { appointments, clients, paymentsOnline, services, tenants } from "@/db/schema";
 import { serviceLabel } from "@/features/appointments/core";
 import { messagingForInstance } from "@/features/messaging/evolution";
+import { lastPayLink, outgoingOf } from "@/features/messaging/delivery";
+import type { Delivery } from "@/features/messaging/delivery-state";
 import { sendDirect } from "@/features/messaging/send";
 import { recordMessage } from "@/features/messaging/store";
 import { slotLabel } from "@/features/reminders/text";
@@ -28,7 +30,8 @@ export type OnlineCharge = {
   state: "open" | "paid" | "expired" | "closed";
   method: "pix" | "cartao" | null;
   amountCents: number;
-  sentLabel: string;
+  /** Último link enviado no WhatsApp; null = a cobrança abriu, mas nenhum link chegou a sair */
+  link: { at: string; delivery: Delivery | null } | null;
   paidLabel: string | null;
   expiresLabel: string;
 };
@@ -49,8 +52,8 @@ export async function onlineChargeAction(appointmentId: unknown): Promise<Online
   if (typeof appointmentId !== "string" || !/^[0-9a-f-]{36}$/i.test(appointmentId) || !mpEnabled()) return null;
   const { tenantId } = await requireTenant();
   const now = new Date();
-  const [c] = await withTenant(tenantId, (tx) =>
-    tx
+  const [[c], sent] = await withTenant(tenantId, async (tx) => [
+    await tx
       .select({
         status: paymentsOnline.status,
         method: paymentsOnline.method,
@@ -63,8 +66,10 @@ export async function onlineChargeAction(appointmentId: unknown): Promise<Online
       .where(eq(paymentsOnline.appointmentId, appointmentId))
       .orderBy(desc(paymentsOnline.createdAt))
       .limit(1),
-  );
+    await outgoingOf(tx, appointmentId),
+  ] as const);
   if (!c) return null;
+  const link = lastPayLink(sent);
   const state =
     c.status === "paid"
       ? "paid"
@@ -77,7 +82,7 @@ export async function onlineChargeAction(appointmentId: unknown): Promise<Online
     state,
     method: c.method ?? null,
     amountCents: c.amountCents,
-    sentLabel: fmt(c.createdAt),
+    link: link ? { at: fmt(link.createdAt), delivery: (link.delivery as Delivery | null) ?? null } : null,
     paidLabel: c.paidAt ? fmt(c.paidAt) : null,
     expiresLabel: fmt(c.expiresAt),
   };
