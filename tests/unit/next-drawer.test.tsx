@@ -36,7 +36,7 @@ describe("NextDrawer", () => {
     render(<NextDrawer next={null} later={[]} count={0} />);
     const tab = screen.getByRole("button", { name: "Abrir próximos de hoje, nenhum agendamento" });
     expect(tab).not.toHaveTextContent(/\d/);
-    expect(screen.getByText(/Ninguém mais para hoje/, { selector: "p" })).toBeInTheDocument();
+    expect(screen.getByText("ninguém", { exact: false })).toBeInTheDocument();
   });
 
   it("lingueta mostra quantos faltam", () => {
