@@ -186,7 +186,7 @@ export function AppMenu({
                           {icon(NAV_ICONS[item.icon])}
                           {item.label}
                           {item.admin ? (
-                            <span className="absolute right-1.5 top-1.5 rounded-full bg-wait-bg px-1.5 text-[10px] font-bold leading-4 text-wait">
+                            <span className="absolute right-1.5 top-1.5 rounded-full bg-wait-bg px-1.5 text-[11px] font-bold leading-4 text-wait">
                               <span aria-hidden="true">Admin</span>
                               <span className="sr-only">, só Admin</span>
                             </span>

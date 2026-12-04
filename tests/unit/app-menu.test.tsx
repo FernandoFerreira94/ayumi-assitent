@@ -37,6 +37,18 @@ describe("AppMenu: grupos por intenção", () => {
     expect(screen.getByRole("link", { name: "Equipe", hidden: true })).toHaveAttribute("href", "/equipe");
   });
 
+  it("selo Admin legível: 11px e tokens wait/wait-bg (contraste 5,2:1, AA)", () => {
+    render(<AppMenu {...base} activePros={3} />);
+    const selos = screen.getAllByText("Admin", { selector: "span[aria-hidden]" }).map((s) => s.parentElement!);
+    expect(selos.length).toBeGreaterThan(0);
+    for (const selo of selos) {
+      expect(selo.className).toContain("text-[11px]");
+      expect(selo.className).not.toContain("text-[10px]");
+      expect(selo.className).toContain("bg-wait-bg");
+      expect(selo.className).toContain("text-wait");
+    }
+  });
+
   it("dona sozinha: sem Gestão e sem selo", () => {
     render(<AppMenu {...base} activePros={1} />);
     expect(screen.queryByRole("link", { name: "Gestão", hidden: true })).not.toBeInTheDocument();
