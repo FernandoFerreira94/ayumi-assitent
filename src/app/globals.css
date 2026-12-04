@@ -255,6 +255,92 @@ body::before {
   box-shadow: none;
 }
 
+/* Gaveta dos Próximos (Painel do celular, hoje): lingueta na borda direita + painel de vidro que entra pela direita */
+.next-tab {
+  position: fixed;
+  right: 0;
+  top: 46%;
+  z-index: 30;
+  display: grid;
+  place-items: center;
+  align-content: center;
+  gap: 4px;
+  width: 30px;
+  height: 104px;
+  padding: 0;
+  border: 0;
+  border-radius: 16px 0 0 16px;
+  /* Roxa (cor da marca) para ser achada de relance sem ocupar espaço */
+  background: var(--primary);
+  box-shadow: var(--glass-drop);
+  color: var(--on-primary);
+  /* O dedo puxa a lingueta (pointermove) em vez de rolar a página */
+  touch-action: none;
+}
+.next-tab-count {
+  min-width: 18px;
+  padding: 0 4px;
+  border-radius: 999px;
+  background: var(--on-primary);
+  color: var(--primary-text);
+  font-size: 11px;
+  font-weight: 700;
+  line-height: 18px;
+}
+.next-tab-arrow {
+  font-size: 18px;
+  font-weight: 700;
+  line-height: 1;
+}
+.next-drawer {
+  position: fixed;
+  inset: 10px 8px 10px auto;
+  width: calc(100% - 26px);
+  max-width: 460px;
+  height: auto;
+  max-height: none;
+  margin: 0;
+  padding: 0;
+  border: 1px solid var(--glass-line);
+  border-radius: 30px;
+  overflow: hidden auto;
+  overscroll-behavior: contain;
+  color: var(--fg);
+  background: var(--glass-body);
+  box-shadow: var(--glass-rim), var(--glass-drop);
+  backdrop-filter: var(--glass-blur);
+  -webkit-backdrop-filter: var(--glass-blur);
+  /* Arrastar para a direita fecha: o gesto horizontal é da gaveta, a rolagem vertical continua */
+  touch-action: pan-y;
+  transform: translateX(110%);
+  transition:
+    transform 0.45s cubic-bezier(0.3, 1, 0.3, 1),
+    overlay 0.45s allow-discrete,
+    display 0.45s allow-discrete;
+}
+.next-drawer[open] {
+  transform: none;
+}
+@starting-style {
+  .next-drawer[open] {
+    transform: translateX(110%);
+  }
+}
+.next-drawer::backdrop {
+  background: rgba(23, 20, 43, 0.28);
+}
+.next-drawer-body {
+  padding: 16px 14px max(env(safe-area-inset-bottom), 16px);
+}
+/* Dentro da gaveta a caixa do NextClient já está sobre vidro: vira cartão plano (sem vidro sobre vidro) */
+.next-drawer-body .glass,
+.next-later-item {
+  background: color-mix(in srgb, var(--soft) 55%, transparent);
+  box-shadow: none;
+  backdrop-filter: none;
+  -webkit-backdrop-filter: none;
+}
+
 /* Folha inferior (drawers) em vidro fosco, como as sheets do iOS */
 .sheet {
   /* Quase opaca: com menos que isso o texto do dashboard aparece por trás do formulário */
@@ -1866,6 +1952,7 @@ select[aria-invalid="true"] {
   .btn-tint,
   .btn-glass,
   .app-menu,
+  .next-drawer,
   .notif-dialog,
   .notif-dialog::backdrop,
   .notif-panel,

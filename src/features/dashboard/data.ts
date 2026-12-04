@@ -1,14 +1,12 @@
 import "server-only";
-import { eq } from "drizzle-orm";
 import { cache } from "react";
 import { withTenant } from "@/db/client";
-import { clients } from "@/db/schema";
 import { weekOf } from "@/features/appointments/agenda-grid";
 import { forecastCents, listDay, receivedCents } from "@/features/appointments/core";
 import { countPendencias, listPendencias } from "@/features/appointments/pendencias";
 import { listBlocks } from "@/features/blocks/core";
 import { loadYearDays } from "@/features/calendar/data";
-import { clientSummary, listDueReturns } from "@/features/clients/core";
+import { listDueReturns } from "@/features/clients/core";
 import { listExpenses } from "@/features/finance/expenses";
 import { isGoogleConnected } from "@/features/google/server";
 import { getHours } from "@/features/hours/core";
@@ -17,7 +15,8 @@ import { daysBetween } from "@/features/returns/rules";
 import { listBookable } from "@/features/services/core";
 import { addDays, dayRange, formatShortDate, todayStr } from "@/lib/dates";
 import { phoneLabel } from "@/lib/phone";
-import { confirmations, deltaPct, pickNext, sameDayPrevMonth } from "./rules";
+import { loadNext } from "./next";
+import { confirmations, deltaPct, sameDayPrevMonth } from "./rules";
 
 const sum = (rows: { priceCents: number; status: Parameters<typeof receivedCents>[0][number]["status"] }[]) => ({
   received: receivedCents(rows),
@@ -62,36 +61,7 @@ export const loadDashboard = cache(async (tenantId: string, date: string) => {
 
     // Próxima cliente do dia escolhido (outro dia: a primeira dele)
     const dayRows = viewRows.filter((r) => todayStr(r.startsAt) === date);
-    const picked = pickNext(dayRows, date === today ? now : dayRange(date)[0]);
-    let next = null;
-    if (picked) {
-      const r = picked.row;
-      const [summary, [extra]] = await Promise.all([
-        clientSummary(tx, r.clientId, now),
-        tx.select({ notes: clients.notes }).from(clients).where(eq(clients.id, r.clientId)),
-      ]);
-      next = {
-        appointmentId: r.id,
-        clientId: r.clientId,
-        clientName: r.clientName,
-        phone: phoneLabel(r.clientPhone),
-        serviceId: r.serviceId,
-        serviceName: r.serviceName,
-        serviceColor: r.serviceColor,
-        priceCents: r.priceCents,
-        status: r.status,
-        startsAt: r.startsAt,
-        endsAt: r.endsAt,
-        current: picked.current,
-        after: picked.after ? { name: picked.after.clientName, startsAt: picked.after.startsAt } : null,
-        visits: summary.visits,
-        spentCents: summary.spentCents,
-        noShows: summary.noShows,
-        lastVisit: summary.history.find((h) => todayStr(h.startsAt) < date) ?? null,
-        clientNotes: extra?.notes ?? null,
-        appointmentNotes: r.notes,
-      };
-    }
+    const next = await loadNext(tx, dayRows, date, now);
 
     // Vagas: o primeiro serviço que aparece em Vagas (igual à tela de Vagas)
     const service = services.find((s) => s.showInSlots) ?? null;

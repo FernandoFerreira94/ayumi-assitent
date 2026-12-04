@@ -16,6 +16,15 @@ export function pickNext<T extends Row>(rows: T[], now: Date): { row: T; current
   return { row, current: row.startsAt <= now, after: open[1] ?? null };
 }
 
+/**
+ * Gaveta dos Próximos: `count` = quem ainda vai ser atendida hoje (em andamento conta);
+ * `later` = essas mesmas sem a próxima (já mostrada em destaque), na ordem, até `max`.
+ */
+export function upcoming<T extends Row & { id: string }>(rows: T[], now: Date, nextId: string | null, max = 5): { count: number; later: T[] } {
+  const open = rows.filter((r) => OPEN.includes(r.status) && r.endsAt > now);
+  return { count: open.length, later: open.filter((r) => r.id !== nextId).slice(0, max) };
+}
+
 /** "em 20 min", "em 2h05", "agora"; null quando já começou. */
 export function untilLabel(start: Date, now: Date): string {
   const min = Math.round((start.getTime() - now.getTime()) / 60_000);
