@@ -1,28 +1,14 @@
 "use client";
 
-import { useRef } from "react";
+import { useRef, useState } from "react";
 import { Icon } from "@/components/ui/Icon";
-import type { Status } from "@/features/appointments/schema";
-import { formatTime } from "@/lib/dates";
 import { useCloseOnHide } from "@/lib/use-close-on-hide";
 import type { TeamGroup } from "./drawer";
 import type { NextInfo } from "./next";
 import { NextClient } from "./NextClient";
+import { LaterList, TeamAll, TeamChips, type LaterItem } from "./TeamNext";
 
-export type LaterItem = {
-  id: string;
-  startsAt: Date;
-  clientName: string;
-  serviceName: string;
-  serviceColor: string | null;
-  status: Status;
-};
-
-const STATUS: Partial<Record<Status, { text: string; cls: string }>> = {
-  confirmed: { text: "Confirmou", cls: "bg-ok-bg text-ok" },
-  pending_confirmation: { text: "Sem resposta ainda", cls: "bg-wait-bg text-wait" },
-  reschedule_requested: { text: "Pediu para remarcar", cls: "bg-fail-bg text-fail" },
-};
+export type { LaterItem };
 
 /** Arrastar a lingueta para a esquerda mais que isso abre; a gaveta para a direita mais que isso fecha. */
 const OPEN_DRAG_PX = 40;
@@ -42,15 +28,20 @@ export function NextDrawer({
   next: NextInfo | null;
   later: LaterItem[];
   count: number;
-  /** Empresa com 2+ profissionais: chips e blocos por profissional (Task 3). */
+  /** Empresa com 2+ profissionais: chips "Todas" + uma por profissional; abre em `initial` (o filtro do Painel). */
   team?: { initial: string; groups: TeamGroup[] };
 }) {
   const ref = useRef<HTMLDialogElement>(null);
   useCloseOnHide(ref);
   const tabFrom = useRef<number | null>(null);
   const dragFrom = useRef<number | null>(null);
+  const [selected, setSelected] = useState(team?.initial ?? "all");
 
   if (count === 0) return null;
+
+  // Vista única: a do Individual, ou a da profissional escolhida no chip
+  const group = team && selected !== "all" ? team.groups.find((g) => g.professionalId === selected) : undefined;
+  const one = team ? (group ? { next: group.next, later: group.later } : null) : { next, later };
 
   const open = () => {
     if (!ref.current?.open) ref.current?.showModal();
@@ -129,42 +120,34 @@ export function NextDrawer({
             </button>
           </div>
 
-          {/* Toda ação da próxima (Conversa, Remarcar, Abrir ficha) fecha a gaveta antes, como no menu:
-              as folhas vão para o body e, com a gaveta modal aberta, ficariam por baixo e sem responder ao toque */}
-          <div
-            onClick={(e) => {
-              if ((e.target as Element).closest("button, a")) close();
-            }}
-          >
-            <NextClient next={next} isToday />
-          </div>
+          {team ? <TeamChips groups={team.groups} selected={selected} onSelect={setSelected} /> : null}
 
-          {later.length > 0 ? (
-            <section aria-labelledby="next-drawer-later" className="mt-4">
-              <h3 id="next-drawer-later" className="pb-2 text-xs font-bold uppercase tracking-wide text-muted">
-                Depois
-              </h3>
-              <ul className="grid gap-2">
-                {later.map((item) => {
-                  const status = STATUS[item.status];
-                  const color = item.serviceColor || "lav";
-                  return (
-                    <li key={item.id} className="next-later-item flex items-center gap-3 rounded-2xl px-3 py-2.5">
-                      <span className="w-11 shrink-0 text-sm font-bold tabular-nums">{formatTime(item.startsAt)}</span>
-                      <span aria-hidden="true" className="h-9 w-1 shrink-0 rounded-full" style={{ background: `var(--svc-${color})` }} />
-                      <div className="min-w-0 flex-1">
-                        <p className="truncate text-sm font-bold">{item.clientName}</p>
-                        <p className="truncate text-xs font-semibold text-muted">{item.serviceName}</p>
-                      </div>
-                      {status ? (
-                        <span className={`shrink-0 rounded-full px-2.5 py-1 text-xs font-bold ${status.cls}`}>{status.text}</span>
-                      ) : null}
-                    </li>
-                  );
-                })}
-              </ul>
-            </section>
-          ) : null}
+          {one === null ? (
+            <TeamAll groups={team!.groups} onPick={setSelected} />
+          ) : one.next === null ? (
+            <p className="py-6 text-center text-sm font-semibold text-muted">Ninguém mais para hoje</p>
+          ) : (
+            <>
+              {/* Toda ação da próxima (Conversa, Remarcar, Abrir ficha) fecha a gaveta antes, como no menu:
+                  as folhas vão para o body e, com a gaveta modal aberta, ficariam por baixo e sem responder ao toque */}
+              <div
+                onClick={(e) => {
+                  if ((e.target as Element).closest("button, a")) close();
+                }}
+              >
+                <NextClient next={one.next} isToday />
+              </div>
+
+              {one.later.length > 0 ? (
+                <section aria-labelledby="next-drawer-later" className="mt-4">
+                  <h3 id="next-drawer-later" className="pb-2 text-xs font-bold uppercase tracking-wide text-muted">
+                    Depois
+                  </h3>
+                  <LaterList items={one.later} />
+                </section>
+              ) : null}
+            </>
+          )}
         </div>
       </dialog>
     </>

@@ -327,6 +327,15 @@ body::before {
   -webkit-backdrop-filter: none;
 }
 
+/* Chips de profissional da gaveta (Empresa): rolam de lado sem barra visível */
+.next-chips {
+  scrollbar-width: none;
+  overscroll-behavior-x: contain;
+}
+.next-chips::-webkit-scrollbar {
+  display: none;
+}
+
 /* Folha inferior (drawers) em vidro fosco, como as sheets do iOS */
 .sheet {
   /* Quase opaca: com menos que isso o texto do dashboard aparece por trás do formulário */

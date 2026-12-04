@@ -72,3 +72,81 @@ describe("NextDrawer", () => {
     expect(container.querySelector("dialog.next-drawer")).not.toHaveAttribute("open");
   });
 });
+
+describe("NextDrawer no Empresa (chips por profissional)", () => {
+  const at = (h: string) => new Date(`2030-12-04T${h}:00-03:00`);
+  const info = (clientName: string, h: string, serviceName: string) =>
+    ({ appointmentId: clientName, clientName, startsAt: at(h), serviceName, serviceColor: "rosa", current: false, spentCents: null }) as unknown as NextInfo;
+  const item = (id: string, h: string, clientName: string): LaterItem => ({
+    id,
+    startsAt: at(h),
+    clientName,
+    serviceName: "Corte",
+    serviceColor: null,
+    status: "confirmed",
+  });
+  const groups = [
+    { professionalId: "bia", label: "Bia", color: "rosa", count: 2, next: info("Ana Costa", "11:20", "Unhas em gel"), later: [item("m", "14:00", "Mariana Souza")] },
+    { professionalId: "carla", label: "Carla", color: "lav", count: 1, next: info("Lívia Prado", "11:20", "Escova"), later: [] },
+    { professionalId: "duda", label: "Duda", color: null, count: 0, next: null, later: [] },
+  ];
+  const open = (initial = "all") => {
+    render(<NextDrawer next={null} later={[]} count={3} team={{ initial, groups }} />);
+    fireEvent.click(screen.getByRole("button", { name: "Abrir próximos de hoje (3)" }));
+  };
+
+  it("sem equipe não há chips", () => {
+    render(<NextDrawer next={next} later={later} count={3} />);
+    fireEvent.click(screen.getByRole("button", { name: "Abrir próximos de hoje (3)" }));
+    expect(screen.queryByRole("tablist")).toBeNull();
+  });
+
+  it("chips Todas · N e um por profissional; Todas começa marcada", () => {
+    open();
+    const tabs = screen.getAllByRole("tab");
+    expect(tabs.map((t) => t.textContent)).toEqual(["Todas · 3", "Bia", "Carla", "Duda"]);
+    expect(tabs[0]).toHaveAttribute("aria-selected", "true");
+  });
+
+  it("Todas: um bloco por profissional com gente hoje e o aviso de mesmo horário", () => {
+    open();
+    expect(screen.getByText("2 atendimentos às 11:20")).toBeInTheDocument();
+    const blocks = screen.getAllByRole("region");
+    expect(blocks.map((b) => b.getAttribute("aria-label"))).toEqual(["Próximos da Bia", "Próximos da Carla"]);
+    expect(screen.getByText("Ana Costa")).toBeInTheDocument();
+    expect(screen.getByText("Mariana Souza")).toBeInTheDocument();
+    expect(screen.getByText("Lívia Prado")).toBeInTheDocument();
+    expect(screen.getByText("2 hoje")).toBeInTheDocument();
+    // Nada de dinheiro nos blocos (gerente e dona veem igual; o "Já gastou" fica na vista da cliente)
+    expect(screen.queryByText(/Já gastou/)).toBeNull();
+  });
+
+  it("chip Bia mostra só ela, na vista do Individual", () => {
+    open();
+    fireEvent.click(screen.getByRole("tab", { name: "Bia" }));
+    expect(screen.getByRole("tab", { name: "Bia" })).toHaveAttribute("aria-selected", "true");
+    expect(screen.getByText("próxima: Ana Costa")).toBeInTheDocument();
+    expect(screen.getByText("Mariana Souza")).toBeInTheDocument();
+    expect(screen.queryByText("Lívia Prado")).toBeNull();
+    expect(screen.queryByText("2 atendimentos às 11:20")).toBeNull();
+  });
+
+  it("tocar na próxima de um bloco abre a vista dela", () => {
+    open();
+    fireEvent.click(screen.getByRole("button", { name: /Lívia Prado/ }));
+    expect(screen.getByRole("tab", { name: "Carla" })).toHaveAttribute("aria-selected", "true");
+    expect(screen.getByText("próxima: Lívia Prado")).toBeInTheDocument();
+  });
+
+  it("abre já na profissional do filtro do Painel", () => {
+    open("carla");
+    expect(screen.getByRole("tab", { name: "Carla" })).toHaveAttribute("aria-selected", "true");
+    expect(screen.getByText("próxima: Lívia Prado")).toBeInTheDocument();
+  });
+
+  it("profissional sem ninguém hoje: Ninguém mais para hoje", () => {
+    open();
+    fireEvent.click(screen.getByRole("tab", { name: "Duda" }));
+    expect(screen.getByText("Ninguém mais para hoje")).toBeInTheDocument();
+  });
+});
