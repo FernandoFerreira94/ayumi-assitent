@@ -41,7 +41,7 @@ describe("NextDrawer", () => {
 
   it("mostra Amanhã separado, com aviso quando não há agendamento", () => {
     const { rerender } = render(<NextDrawer next={null} later={[]} tomorrow={[]} count={0} />);
-    expect(screen.getByRole("heading", { name: "Amanhã" })).toBeInTheDocument();
+    expect(screen.getByText("Amanhã", { selector: "h3" })).toBeInTheDocument();
     expect(screen.getByText("Nenhum agendamento amanhã.")).toBeInTheDocument();
     rerender(<NextDrawer next={null} later={[]} tomorrow={later} count={0} />);
     expect(screen.getByText("Bia Lima")).toBeInTheDocument();
@@ -51,7 +51,7 @@ describe("NextDrawer", () => {
   it("em outro dia traz o dia e o dia seguinte", () => {
     render(<NextDrawer next={null} later={[]} tomorrow={[]} isToday={false} count={0} />);
     expect(screen.getByRole("button", { name: "Abrir próximos do dia, nenhum agendamento" })).toBeInTheDocument();
-    expect(screen.getByRole("heading", { name: "Dia seguinte" })).toBeInTheDocument();
+    expect(screen.getByText("Dia seguinte", { selector: "h3" })).toBeInTheDocument();
   });
 
   it("lingueta mostra quantos faltam", () => {
