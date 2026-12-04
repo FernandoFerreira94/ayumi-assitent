@@ -103,6 +103,11 @@ describe("toCsv (planilha da Gestão)", () => {
     const csv = toCsv(view([pro({ name: 'Bia; "a rainha"' })]));
     expect(lines(csv)[1]!.startsWith('"Bia; ""a rainha""";Parceria;')).toBe(true);
   });
+
+  it("nome que parece fórmula sai com ' na frente (e entre aspas)", () => {
+    const csv = toCsv(view([pro({ name: '=HYPERLINK("x")' })]));
+    expect(lines(csv)[1]!.startsWith(`"'=HYPERLINK(""x"")";Parceria;`)).toBe(true);
+  });
 });
 
 describe("exportFilename", () => {
