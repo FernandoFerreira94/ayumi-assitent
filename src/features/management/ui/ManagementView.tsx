@@ -1,7 +1,8 @@
 import Link from "next/link";
 import { Icon } from "@/components/ui/Icon";
 import type { ManagementView as View } from "../load";
-import { periodPhrase, type PeriodKey } from "../period";
+import { periodParam, periodPhrase, type PeriodKey } from "../period";
+import { ExportSheet } from "./ExportSheet";
 import { FreeHeat } from "./FreeHeat";
 import { PeriodChips } from "./PeriodChips";
 import { ProList } from "./ProList";
@@ -36,14 +37,11 @@ export function ManagementView({ view, owner, periodKey }: { view: View; owner: 
       <div className="flex flex-wrap items-center gap-3">
         <PeriodChips current={periodKey} label={view.period.label} from={view.period.from} to={view.period.to} />
         {seeMoney ? (
-          // A folha de exportar (PDF e planilha) entra aqui na Task 7
-          <button
-            type="button"
-            className="btn-glass ml-auto flex min-h-11 items-center gap-2 rounded-full px-4 font-bold"
-          >
-            <Icon name="download" size={18} />
-            Exportar
-          </button>
+          <ExportSheet
+            p={periodParam(periodKey, view.period.from, view.period.to)}
+            label={view.period.label}
+            pros={view.pros}
+          />
         ) : null}
       </div>
 

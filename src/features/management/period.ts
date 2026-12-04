@@ -1,6 +1,6 @@
 // Período da Gestão pela query `?p=`: "atual" (mês corrente), "anterior" ou "AAAA-MM-DD_AAAA-MM-DD" (fim inclusive).
 import { monthRange, shiftMonth } from "@/features/finance/period";
-import { dayRange, isDateStr, todayStr } from "@/lib/dates";
+import { addDays, dayRange, isDateStr, todayStr } from "@/lib/dates";
 
 export type PeriodKey = "atual" | "anterior" | "custom";
 
@@ -13,6 +13,10 @@ const ddmm = (date: string) => `${date.slice(8, 10)}/${date.slice(5, 7)}`;
 
 /** Valor de `?p=` para um intervalo escolhido (datas YYYY-MM-DD, fim inclusive). */
 export const customParam = (from: string, to: string) => `${from}_${to}`;
+
+/** `?p=` do período carregado (o inverso de `resolvePeriod`); `to` é o fim exclusivo, como em `view.period`. */
+export const periodParam = (key: PeriodKey, from: string, to: string) =>
+  key === "custom" ? customParam(from, addDays(to, -1)) : key;
 
 /** Lê `?p=`. Qualquer coisa inválida (datas invertidas, formato errado) volta para o mês atual. */
 export function resolvePeriod(p: string | undefined, today: string): ResolvedPeriod {

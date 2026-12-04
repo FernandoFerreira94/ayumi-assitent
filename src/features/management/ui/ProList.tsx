@@ -15,7 +15,8 @@ function settlement(p: ProRow): { value: string; label: "a pagar" | "a receber" 
     : { value: brl(Math.abs(p.balanceCents)), label: "a receber" };
 }
 
-function Settlement({ p }: { p: ProRow }) {
+/** Acerto na tabela (também na página de impressão). */
+export function Settlement({ p }: { p: ProRow }) {
   const s = settlement(p);
   if (!s) return <span className="text-muted">—</span>;
   return (

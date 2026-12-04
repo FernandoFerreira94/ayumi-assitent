@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { periodPhrase, previousPeriod, resolvePeriod } from "@/features/management/period";
+import { periodParam, periodPhrase, previousPeriod, resolvePeriod } from "@/features/management/period";
 import { dayRange } from "@/lib/dates";
 
 const TODAY = "2026-12-04";
@@ -60,5 +60,16 @@ describe("previousPeriod", () => {
     const prev = previousPeriod(resolvePeriod("2026-11-11_2026-11-20", TODAY));
     expect(prev.label).toBe("o período anterior");
     expect(prev.range).toEqual([dayRange("2026-11-01")[0], dayRange("2026-11-11")[0]]);
+  });
+});
+
+describe("periodParam (Exportar repete o período carregado)", () => {
+  it("volta ao mesmo ?p= que resolvePeriod leu", () => {
+    for (const p of ["atual", "anterior", "2026-11-03_2026-11-20", "2026-11-03_2026-11-03"]) {
+      const r = resolvePeriod(p, TODAY);
+      const from = r.range[0].toLocaleDateString("sv-SE", { timeZone: "America/Sao_Paulo" });
+      const to = r.range[1].toLocaleDateString("sv-SE", { timeZone: "America/Sao_Paulo" });
+      expect(periodParam(r.key, from, to)).toBe(p);
+    }
   });
 });

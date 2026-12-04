@@ -108,6 +108,27 @@ describe("ManagementView", () => {
     expect(screen.getByRole("button", { name: /Exportar/ })).toBeInTheDocument();
   });
 
+  it("Exportar: folha com PDF e Planilha do período carregado, filtro por profissional na folha", async () => {
+    render(
+      <ManagementView
+        view={{ ...owner, period: { from: "2026-11-03", to: "2026-11-21", label: "03/11 a 20/11" } }}
+        owner
+        periodKey="custom"
+      />,
+    );
+    fireEvent.click(screen.getByRole("button", { name: /Exportar/ }));
+    const pdf = await screen.findByRole("link", { name: /PDF/ });
+    const sheet = screen.getByRole("link", { name: /Planilha/ });
+    expect(pdf).toHaveAttribute("href", "/gestao/imprimir?p=2026-11-03_2026-11-20");
+    expect(pdf).toHaveAttribute("target", "_blank");
+    expect(sheet).toHaveAttribute("href", "/api/gestao/planilha?p=2026-11-03_2026-11-20");
+    const group = screen.getByRole("group", { name: "Profissional" });
+    expect(within(group).getByRole("button", { name: "Todas" })).toHaveAttribute("aria-pressed", "true");
+    fireEvent.click(within(group).getByRole("button", { name: "Lu" }));
+    expect(sheet).toHaveAttribute("href", `/api/gestao/planilha?p=2026-11-03_2026-11-20&profissional=${LU}`);
+    expect(pdf).toHaveAttribute("href", `/gestao/imprimir?p=2026-11-03_2026-11-20&profissional=${LU}`);
+  });
+
   it("gerente: ocupação grande, nenhum R$ e sem Exportar", () => {
     const { container } = render(<ManagementView view={manager} owner={false} periodKey="atual" />);
     expect(screen.getByText("Ocupação do salão em dezembro")).toBeInTheDocument();
