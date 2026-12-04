@@ -5,10 +5,9 @@ import { usePathname } from "next/navigation";
 import { useRef } from "react";
 import { Mascot } from "@/components/brand/Mascot";
 import type { WhatsAppState } from "@/features/shell/status";
-import { canOpenPath } from "@/features/team/access";
 import type { Role } from "@/features/team/permissions";
 import { NAV_ICONS } from "./nav-icons";
-import { ADMIN_NAV_ITEM } from "./nav-items";
+import { ADMIN_NAV_ITEM, isNavActive, navFor, type NavEntry } from "./nav-items";
 import { SignOutButton } from "./SignOutButton";
 import { useCloseOnHide } from "@/lib/use-close-on-hide";
 
@@ -27,20 +26,8 @@ const icon = (d: React.ReactNode) => (
   </svg>
 );
 
-const ITEMS = [
-  { href: "/agenda", label: "Painel", icon: icon(NAV_ICONS.painel) },
-  { href: "/calendario", label: "Calendário", icon: icon(NAV_ICONS.calendario) },
-  { href: "/servicos", label: "Serviços", icon: icon(NAV_ICONS.servicos) },
-  { href: "/clientes", label: "Clientes", icon: icon(NAV_ICONS.clientes) },
-  { href: "/financeiro", label: "Financeiro", icon: icon(NAV_ICONS.financeiro) },
-  { href: "/planos", label: "Planos", icon: icon(NAV_ICONS.planos) },
-  { href: "/vagas", label: "Vagas", icon: icon(NAV_ICONS.vagas) },
-  { href: "/agendamentos", label: "Agendamentos", icon: icon(NAV_ICONS.agendamentos) },
-  { href: "/pendencias", label: "Pendências", icon: icon(NAV_ICONS.pendencias) },
-  { href: "/ajustes", label: "Ajustes", icon: icon(NAV_ICONS.ajustes) },
-];
-
-const ADMIN_ITEM = { href: ADMIN_NAV_ITEM.href, label: ADMIN_NAV_ITEM.label, icon: icon(NAV_ICONS.admin) };
+/** Atalho do painel do dono da plataforma (não é o selo "Admin" das telas da dona): fim do grupo Conta. */
+const ADMIN_ITEM: Pick<NavEntry, "href" | "label" | "icon" | "admin"> = ADMIN_NAV_ITEM;
 
 /** Arrastar a folha para cima mais que isso fecha; menos, ela volta. */
 const DRAG_CLOSE_PX = 60;
@@ -59,6 +46,7 @@ export function initials(name: string | null | undefined): string {
  */
 export function AppMenu({
   role = "owner",
+  activePros = 1,
   userName,
   studioName,
   whatsapp,
@@ -68,6 +56,8 @@ export function AppMenu({
 }: {
   /** Papel de quem está logado: some o item das telas que ele não abre. */
   role?: Role;
+  /** Profissionais ativas: com 2 ou mais aparecem Gestão e o selo Admin. */
+  activePros?: number;
   userName: string | null;
   studioName: string | null;
   whatsapp: WhatsAppState;
@@ -171,39 +161,55 @@ export function AppMenu({
               WhatsApp desconectado, toque para reconectar
             </Link>
           ) : null}
-          <ul className="grid grid-cols-3 gap-2 [&>li]:min-w-0">
-            {(isAdmin ? [...ITEMS, ADMIN_ITEM] : ITEMS).filter((i) => canOpenPath(role, i.href)).map((item) => {
-              const active = pathname === item.href || pathname.startsWith(`${item.href}/`);
-              const badge = item.href === "/pendencias" && pendencias > 0 ? pendencias : 0;
-              const alert = item.href === "/ajustes" && attention;
-              return (
-                <li key={item.href}>
-                  <Link
-                    href={item.href}
-                    onClick={close}
-                    // /admin registra cada visita: não pré-carregar
-                    prefetch={item.href === ADMIN_ITEM.href ? false : undefined}
-                    aria-current={active ? "page" : undefined}
-                    className="relative flex min-h-16 flex-col items-center justify-center gap-1.5 rounded-2xl border border-line bg-surface px-1 py-3 text-center text-[13px] font-semibold shadow-[0_6px_16px_-6px_rgba(40,24,110,0.28)] hover:bg-soft aria-[current=page]:bg-soft"
-                  >
-                    {item.icon}
-                    {item.label}
-                    {alert ? (
-                      <span className="absolute right-2.5 top-2.5 size-2.5 rounded-full bg-wait">
-                        <span className="sr-only">, uma conexão pede atenção</span>
-                      </span>
-                    ) : null}
-                    {badge ? (
-                      <span className="absolute right-2 top-1.5 rounded-full bg-fail px-1.5 text-xs font-bold leading-5 text-white">
-                        <span className="sr-only">, </span>
-                        {badge > 9 ? "9+" : badge}
-                      </span>
-                    ) : null}
-                  </Link>
-                </li>
-              );
-            })}
-          </ul>
+          {/* Grupos por intenção (prancha gestão v2, tela 1): título pequeno e cartões de 3 em 3 */}
+          <div className="grid gap-1">
+            {navFor(role, activePros).map((g) => (
+              // Sem aria-label/heading: "Início" viraria um 2º rótulo na página (mesmo motivo do SideNav)
+              <div key={g.group}>
+                <p className="px-2 pb-1.5 pt-2 text-[11px] font-bold uppercase tracking-[0.08em] text-muted">
+                  {g.label}
+                </p>
+                <ul className="grid grid-cols-3 gap-2 [&>li]:min-w-0">
+                  {(g.group === "conta" && isAdmin ? [...g.items, ADMIN_ITEM] : g.items).map((item) => {
+                    const badge = item.href === "/pendencias" && pendencias > 0 ? pendencias : 0;
+                    const alert = item.href === "/ajustes" && attention;
+                    return (
+                      <li key={item.href}>
+                        <Link
+                          href={item.href}
+                          onClick={close}
+                          // /admin registra cada visita: não pré-carregar
+                          prefetch={item.href === ADMIN_ITEM.href ? false : undefined}
+                          aria-current={isNavActive(pathname, item.href) ? "page" : undefined}
+                          className="relative flex min-h-16 flex-col items-center justify-center gap-1.5 rounded-2xl border border-line bg-surface px-1 py-3 text-center text-[13px] font-semibold shadow-[0_6px_16px_-6px_rgba(40,24,110,0.28)] hover:bg-soft aria-[current=page]:bg-soft"
+                        >
+                          {icon(NAV_ICONS[item.icon])}
+                          {item.label}
+                          {item.admin ? (
+                            <span className="absolute right-1.5 top-1.5 rounded-full bg-wait-bg px-1.5 text-[10px] font-bold leading-4 text-wait">
+                              <span aria-hidden="true">Admin</span>
+                              <span className="sr-only">, só Admin</span>
+                            </span>
+                          ) : null}
+                          {alert ? (
+                            <span className="absolute right-2.5 top-2.5 size-2.5 rounded-full bg-wait">
+                              <span className="sr-only">, uma conexão pede atenção</span>
+                            </span>
+                          ) : null}
+                          {badge ? (
+                            <span className="absolute right-2 top-1.5 rounded-full bg-fail px-1.5 text-xs font-bold leading-5 text-white">
+                              <span className="sr-only">, </span>
+                              {badge > 9 ? "9+" : badge}
+                            </span>
+                          ) : null}
+                        </Link>
+                      </li>
+                    );
+                  })}
+                </ul>
+              </div>
+            ))}
+          </div>
           <div className="flex flex-wrap items-center justify-between gap-2">
             <SignOutButton />
             <span className="ml-auto px-2.5 font-mono text-xs text-muted">Bubbly {version}</span>

@@ -26,6 +26,31 @@ describe("AppMenu", () => {
   });
 });
 
+describe("AppMenu: grupos por intenção", () => {
+  it("dona com equipe: títulos dos grupos, Gestão e selo Admin nas telas só dela", () => {
+    render(<AppMenu {...base} activePros={3} />);
+    for (const g of ["Início", "Agenda", "Gestão", "Conta"]) {
+      expect(screen.getByText(g, { selector: "p" })).toBeInTheDocument();
+    }
+    expect(screen.getByRole("link", { name: "Gestão", hidden: true })).toHaveAttribute("href", "/gestao");
+    expect(screen.getByRole("link", { name: "Recursos, só Admin", hidden: true })).toHaveAttribute("href", "/recursos");
+    expect(screen.getByRole("link", { name: "Equipe", hidden: true })).toHaveAttribute("href", "/equipe");
+  });
+
+  it("dona sozinha: sem Gestão e sem selo", () => {
+    render(<AppMenu {...base} activePros={1} />);
+    expect(screen.queryByRole("link", { name: "Gestão", hidden: true })).not.toBeInTheDocument();
+    expect(screen.getByRole("link", { name: "Recursos", hidden: true })).toBeInTheDocument();
+  });
+
+  it("profissional: Meu trabalho com Meus números e Clientes", () => {
+    render(<AppMenu {...base} role="professional" activePros={3} />);
+    expect(screen.getByText("Meu trabalho", { selector: "p" })).toBeInTheDocument();
+    expect(screen.getByRole("link", { name: "Meus números", hidden: true })).toHaveAttribute("href", "/meus-numeros");
+    expect(screen.queryByRole("link", { name: "Financeiro", hidden: true })).not.toBeInTheDocument();
+  });
+});
+
 describe("AppMenu: ponto de atenção", () => {
   it("WhatsApp desconectado marca o avatar e Ajustes", () => {
     render(<AppMenu {...base} whatsapp="other" />);
