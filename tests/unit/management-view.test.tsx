@@ -175,10 +175,10 @@ describe("ManagementView", () => {
     }
     expect(within(sheet).getByText(/R\$\s7\.120/)).toBeInTheDocument();
     expect(within(sheet).getByText("Alongamento 31 · Pé e mão 28 · Esmaltação 15")).toBeInTheDocument();
-    // /agendamentos só filtra por período (?periodo=) e sinal (?sinal=): sem filtro por profissional
+    // Lista só dela no período da Gestão (fim inclusive: dezembro vai até 31/12)
     expect(within(sheet).getByRole("link", { name: "Ver atendimentos" })).toHaveAttribute(
       "href",
-      "/agendamentos?periodo=proximos",
+      `/agendamentos?profissional=${BIA}&de=2026-12-01&ate=2026-12-31`,
     );
     expect(within(sheet).getByRole("link", { name: "Vínculo e comissão" })).toHaveAttribute("href", `/equipe?p=${BIA}`);
   });

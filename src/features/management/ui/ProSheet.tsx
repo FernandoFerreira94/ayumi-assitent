@@ -4,16 +4,15 @@ import Link from "next/link";
 import { Drawer } from "vaul";
 import { SHEET_SCROLL, SidePanelClose, sheetClass, useSheetSide } from "@/components/ui/AdaptiveSheet";
 import { Dot } from "@/features/team/Dot";
+import { addDays } from "@/lib/dates";
 import type { ProRow } from "../load";
 import { BOND_LABEL, Stat, brl, pct } from "./Stat";
 
 const button = "flex min-h-12 flex-1 items-center justify-center rounded-full px-4 text-center font-bold";
 
-/**
- * /agendamentos só filtra por período (`?periodo=`) e sinal (`?sinal=`), e só mostra o que vem pela frente:
- * sem filtro por profissional nem por datas, o atalho abre a lista dos próximos.
- */
-const APPOINTMENTS_HREF = "/agendamentos?periodo=proximos";
+/** Lista de /agendamentos só dela no período carregado (`to` exclusivo, como em `view.period`; `ate` é inclusive). */
+export const appointmentsHref = (professionalId: string, { from, to }: { from: string; to: string }) =>
+  `/agendamentos?profissional=${professionalId}&de=${from}&ate=${addDays(to, -1)}`;
 
 /** Nome na linha e na folha: a dona vê a própria linha como "Você". */
 export const proName = (p: ProRow, owner: boolean) => (p.isOwner && owner ? "Você" : p.name);
@@ -28,12 +27,14 @@ export function ProSheet({
   onOpenChange,
   seeMoney,
   owner,
+  period,
 }: {
   pro: ProRow | null;
   open: boolean;
   onOpenChange: (open: boolean) => void;
   seeMoney: boolean;
   owner: boolean;
+  period: { from: string; to: string };
 }) {
   const side = useSheetSide();
   const money =
@@ -98,7 +99,7 @@ export function ProSheet({
               ) : null}
 
               <div className="flex gap-2 pb-2">
-                <Link href={APPOINTMENTS_HREF} className={`btn-glass ${button}`}>
+                <Link href={appointmentsHref(pro.professionalId, period)} className={`btn-glass ${button}`}>
                   Ver atendimentos
                 </Link>
                 <Link href={`/equipe?p=${pro.professionalId}`} className={`btn-tint ${button}`}>

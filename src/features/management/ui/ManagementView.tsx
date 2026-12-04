@@ -67,7 +67,7 @@ export function ManagementView({ view, owner, periodKey }: { view: View; owner: 
       ) : null}
 
       <div className="grid min-w-0 grid-cols-1 gap-4 xl:grid-cols-[minmax(0,1.6fr)_minmax(0,1fr)] xl:items-start">
-        <ProList pros={view.pros} seeMoney={seeMoney} owner={owner} />
+        <ProList pros={view.pros} seeMoney={seeMoney} owner={owner} period={view.period} />
         <div className="grid min-w-0 grid-cols-1 gap-4">
           <FreeHeat heat={view.heat} />
           {view.tip ? (

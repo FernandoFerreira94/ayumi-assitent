@@ -50,8 +50,19 @@ test("dona com 2 profissionais: grupo Gestão no menu, Ajustes sem Equipe e Gest
   const folha = page.getByRole("dialog");
   await expect(folha.getByText(nome)).toBeVisible();
   await expect(folha.getByText("atendimentos", { exact: true })).toBeVisible();
-  await expect(folha.getByRole("link", { name: "Ver atendimentos" })).toHaveAttribute("href", "/agendamentos?periodo=proximos");
+  const ver = folha.getByRole("link", { name: "Ver atendimentos" });
+  await expect(ver).toHaveAttribute("href", /^\/agendamentos\?profissional=[0-9a-f-]+&de=\d{4}-\d{2}-\d{2}&ate=\d{4}-\d{2}-\d{2}$/);
   await expect(folha.getByRole("link", { name: "Vínculo e comissão" })).toHaveAttribute("href", /\/equipe\?p=/);
+
+  // "Ver atendimentos" abre a lista só dela no período (passado incluído)
+  await ver.click();
+  await expect(page).toHaveURL(/\/agendamentos\?profissional=/);
+  await expect(page.getByRole("heading", { name: `Atendimentos de ${nome}` })).toBeVisible();
+  await expect(page.getByRole("group", { name: "Período" })).toHaveCount(0);
+
+  // Id de outro salão (ou inválido) não filtra nada de fora: cai na lista normal
+  await page.goto("/agendamentos?profissional=00000000-0000-4000-8000-000000000000&de=2026-01-01&ate=2026-01-31");
+  await expect(page.getByRole("heading", { name: "Agendamentos" })).toBeVisible();
 });
 
 test("gerente: Gestão sem R$, sem Recursos, sem impressão e sem Meus números", async ({ page, browser }) => {

@@ -1,8 +1,8 @@
-import { and, asc, gte, lt, notInArray } from "drizzle-orm";
+import { and, asc, eq, gte, inArray, lt, notInArray } from "drizzle-orm";
 import type { Tx } from "@/db/client";
-import { appointments } from "@/db/schema";
+import { appointments, professionals } from "@/db/schema";
 import { addDays, dayRange, todayStr } from "@/lib/dates";
-import { AHEAD_DAYS } from "./deposit-list";
+import { AHEAD_DAYS, type RangeFilter } from "./deposit-list";
 import { appointmentRows } from "./pendencias";
 
 /** Teto de linhas: 60 dias de agenda cheia ainda cabe com folga. */
@@ -23,4 +23,31 @@ export function listAhead(tx: Tx, now: Date) {
     )
     .orderBy(asc(appointments.startsAt))
     .limit(MAX_ROWS);
+}
+
+/** Os mesmos status que a Gestão conta como atendimento (`BOOKED` em management/queries): a lista bate com o número. */
+const COUNTED = ["done", "confirmed", "no_show", "pending_confirmation"] as const;
+
+/**
+ * Atendimentos de uma profissional no intervalo (fim inclusive), por horário. null se ela não é deste salão:
+ * o id vem da URL, então confere o dono além da RLS antes de listar.
+ */
+export async function professionalAppointments(tx: Tx, tenantId: string, f: RangeFilter) {
+  const [pro] = await tx
+    .select({ name: professionals.displayName })
+    .from(professionals)
+    .where(and(eq(professionals.id, f.professionalId), eq(professionals.tenantId, tenantId)));
+  if (!pro) return null;
+  const rows = await appointmentRows(tx)
+    .where(
+      and(
+        eq(appointments.professionalId, f.professionalId),
+        gte(appointments.startsAt, dayRange(f.from)[0]),
+        lt(appointments.startsAt, dayRange(f.to)[1]),
+        inArray(appointments.status, [...COUNTED]),
+      ),
+    )
+    .orderBy(asc(appointments.startsAt))
+    .limit(MAX_ROWS);
+  return { name: pro.name, rows };
 }

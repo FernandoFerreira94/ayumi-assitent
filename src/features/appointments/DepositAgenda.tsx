@@ -14,6 +14,7 @@ import {
   DEPOSIT_GROUPS,
   GROUP_LABEL,
   inPeriod,
+  inSearch,
   PERIOD_LABEL,
   PERIODS,
   summarize,
@@ -37,6 +38,7 @@ const STATUS_LABEL: Partial<Record<Status, string>> = {
   confirmed: "Confirmado",
   reschedule_requested: "Quer remarcar",
   done: "Concluído",
+  no_show: "Faltou",
 };
 
 /** Cor de cada grupo: pago/sinal pago em verde, pedido em âmbar, sem sinal em lavanda. */
@@ -81,10 +83,13 @@ export function DepositAgenda({
   items,
   initialPeriod,
   initialGroup,
+  fixedRange = false,
 }: {
   items: AgendaItem[];
   initialPeriod: Period;
   initialGroup: DepositGroup | null;
+  /** Intervalo já escolhido no servidor (Ver atendimentos da Gestão): sem chips de período, só a busca. */
+  fixedRange?: boolean;
 }) {
   const side = useSheetSide();
   const [period, setPeriod] = useState<Period>(initialPeriod);
@@ -94,7 +99,10 @@ export function DepositAgenda({
   // "Agora" fixo na montagem: a lista não muda de dia sozinha enquanto a pessoa olha
   const [now] = useState(() => new Date());
 
-  const scoped = useMemo(() => inPeriod(items, period, q, now), [items, period, q, now]);
+  const scoped = useMemo(
+    () => (fixedRange ? inSearch(items, q) : inPeriod(items, period, q, now)),
+    [items, period, q, now, fixedRange],
+  );
   const sum = useMemo(() => summarize(scoped), [scoped]);
   const shown = group ? scoped.filter((x) => depositGroup(x.payment) === group) : scoped;
   const days = byDay(shown);
@@ -141,22 +149,24 @@ export function DepositAgenda({
       </div>
 
       <div className="grid gap-2 md:flex md:items-center">
-        <div role="group" aria-label="Período" className="flex gap-1 rounded-full bg-soft p-1 md:w-auto">
-          {PERIODS.map((p) => (
-            <button
-              key={p}
-              type="button"
-              aria-pressed={period === p}
-              onClick={() => {
-                setPeriod(p);
-                syncUrl(p, group);
-              }}
-              className={`${chip} flex-1`}
-            >
-              {PERIOD_LABEL[p]}
-            </button>
-          ))}
-        </div>
+        {fixedRange ? null : (
+          <div role="group" aria-label="Período" className="flex gap-1 rounded-full bg-soft p-1 md:w-auto">
+            {PERIODS.map((p) => (
+              <button
+                key={p}
+                type="button"
+                aria-pressed={period === p}
+                onClick={() => {
+                  setPeriod(p);
+                  syncUrl(p, group);
+                }}
+                className={`${chip} flex-1`}
+              >
+                {PERIOD_LABEL[p]}
+              </button>
+            ))}
+          </div>
+        )}
         <div className="relative md:ml-auto md:w-72">
           <input
             type="search"

@@ -29,7 +29,18 @@ export function Settlement({ p }: { p: ProRow }) {
  * Por profissional (prancha telas 2 e 4): no celular uma linha por profissional; no tablet/desktop uma tabela
  * (a gerente sem Recebido, Vínculo e Acerto). Tocar abre a folha dela.
  */
-export function ProList({ pros, seeMoney, owner }: { pros: ProRow[]; seeMoney: boolean; owner: boolean }) {
+export function ProList({
+  pros,
+  seeMoney,
+  owner,
+  period,
+}: {
+  pros: ProRow[];
+  seeMoney: boolean;
+  owner: boolean;
+  /** Período carregado: o "Ver atendimentos" da folha lista só esse intervalo. */
+  period: { from: string; to: string };
+}) {
   const [openId, setOpenId] = useState<string | null>(null);
   const [open, setOpen] = useState(false);
   const show = (id: string) => {
@@ -153,7 +164,7 @@ export function ProList({ pros, seeMoney, owner }: { pros: ProRow[]; seeMoney: b
         </tbody>
       </table>
 
-      <ProSheet pro={current} open={open} onOpenChange={setOpen} seeMoney={seeMoney} owner={owner} />
+      <ProSheet pro={current} open={open} onOpenChange={setOpen} seeMoney={seeMoney} owner={owner} period={period} />
     </section>
   );
 }
