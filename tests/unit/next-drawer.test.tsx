@@ -4,7 +4,12 @@ import { beforeAll, describe, expect, it, vi } from "vitest";
 
 // O NextClient tem folhas (conversa, remarcar) com server actions: aqui só importa que ele aparece dentro da gaveta
 vi.mock("@/features/dashboard/NextClient", () => ({
-  NextClient: ({ next }: { next: { clientName: string } | null }) => <section>{next ? `próxima: ${next.clientName}` : "ninguém"}</section>,
+  NextClient: ({ next }: { next: { clientName: string } | null }) => (
+    <section>
+      {next ? `próxima: ${next.clientName}` : "ninguém"}
+      <button type="button">Remarcar</button>
+    </section>
+  ),
 }));
 
 import { NextDrawer, type LaterItem } from "@/features/dashboard/NextDrawer";
@@ -56,6 +61,14 @@ describe("NextDrawer", () => {
     const { container } = render(<NextDrawer next={next} later={later} count={3} />);
     fireEvent.click(screen.getByRole("button", { name: "Abrir próximos de hoje (3)" }));
     fireEvent.click(screen.getByRole("button", { name: "Fechar" }));
+    expect(container.querySelector("dialog.next-drawer")).not.toHaveAttribute("open");
+  });
+
+  it("ação da próxima (Remarcar, Conversa) fecha a gaveta para a folha abrir por cima", () => {
+    // A folha (vaul) vai para o body; com a gaveta modal aberta ela ficaria por baixo e sem responder ao toque
+    const { container } = render(<NextDrawer next={next} later={later} count={3} />);
+    fireEvent.click(screen.getByRole("button", { name: "Abrir próximos de hoje (3)" }));
+    fireEvent.click(screen.getByRole("button", { name: "Remarcar" }));
     expect(container.querySelector("dialog.next-drawer")).not.toHaveAttribute("open");
   });
 });

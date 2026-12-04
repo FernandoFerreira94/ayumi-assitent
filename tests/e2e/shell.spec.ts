@@ -148,6 +148,15 @@ test("lingueta abre os próximos de hoje", async ({ page }) => {
   await expect(gaveta).toBeHidden();
   await expect(lingueta).toBeFocused();
 
+  // Remarcar de dentro da gaveta abre a folha por cima e ela responde ao toque
+  await lingueta.click();
+  await gaveta.getByRole("button", { name: "Remarcar" }).click();
+  const editar = page.getByRole("dialog", { name: /Editar Ana/ });
+  await expect(editar).toBeVisible();
+  await editar.getByLabel("Dia").fill(todayStr(), { timeout: 3000 });
+  await page.keyboard.press("Escape");
+  await expect(editar).toBeHidden();
+
   // Outro dia não tem lingueta
   await page.goto("/agenda?d=2030-01-02");
   await expect(page.getByRole("button", { name: /Abrir próximos de hoje/ })).toHaveCount(0);

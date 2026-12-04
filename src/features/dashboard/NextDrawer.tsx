@@ -117,7 +117,15 @@ export function NextDrawer({ next, later, count }: { next: NextInfo | null; late
             </button>
           </div>
 
-          <NextClient next={next} isToday />
+          {/* Toda ação da próxima (Conversa, Remarcar, Abrir ficha) fecha a gaveta antes, como no menu:
+              as folhas vão para o body e, com a gaveta modal aberta, ficariam por baixo e sem responder ao toque */}
+          <div
+            onClick={(e) => {
+              if ((e.target as Element).closest("button, a")) close();
+            }}
+          >
+            <NextClient next={next} isToday />
+          </div>
 
           {later.length > 0 ? (
             <section aria-labelledby="next-drawer-later" className="mt-4">
