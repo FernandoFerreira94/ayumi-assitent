@@ -25,6 +25,50 @@ export function upcoming<T extends Row & { id: string }>(rows: T[], now: Date, n
   return { count: open.length, later: open.filter((r) => r.id !== nextId).slice(0, max) };
 }
 
+export type ProChoice = { id: string; label: string; color: string };
+
+/**
+ * Gaveta dos Próximos no Empresa: um grupo por profissional, na ordem de `pros` (inclusive quem não tem
+ * ninguém hoje, com count 0), cada um com a próxima dela (em atendimento ou a seguinte) e até `max` depois.
+ */
+export function groupUpcoming<T extends Row & { id: string; professionalId: string }>(
+  rows: T[],
+  now: Date,
+  pros: ProChoice[],
+  max = 3,
+): { professionalId: string; label: string; color: string; count: number; next: { row: T; current: boolean } | null; later: T[] }[] {
+  return pros.map((p) => {
+    const own = rows.filter((r) => r.professionalId === p.id);
+    const picked = pickNext(own, now);
+    const { count, later } = upcoming(own, now, picked?.row.id ?? null, max);
+    return {
+      professionalId: p.id,
+      label: p.label,
+      color: p.color,
+      count,
+      next: picked ? { row: picked.row, current: picked.current } : null,
+      later,
+    };
+  });
+}
+
+/**
+ * Aviso "N atendimentos às HH:MM": 2+ profissionais com a próxima (ainda não começada) no mesmo minuto.
+ * Quem já está em atendimento não conta. Com mais de um empate, vale o mais cedo.
+ */
+export function sameTimeNext(groups: { next: { row: { startsAt: Date }; current: boolean } | null }[]): { time: Date; count: number } | null {
+  const byMinute = new Map<number, number>();
+  for (const g of groups) {
+    if (!g.next || g.next.current) continue;
+    const minute = Math.floor(g.next.row.startsAt.getTime() / 60_000);
+    byMinute.set(minute, (byMinute.get(minute) ?? 0) + 1);
+  }
+  const ties = [...byMinute].filter(([, n]) => n >= 2).sort(([a], [b]) => a - b);
+  if (!ties.length) return null;
+  const [minute, count] = ties[0];
+  return { time: new Date(minute * 60_000), count };
+}
+
 /** "em 20 min", "em 2h05", "agora"; null quando já começou. */
 export function untilLabel(start: Date, now: Date): string {
   const min = Math.round((start.getTime() - now.getTime()) / 60_000);
