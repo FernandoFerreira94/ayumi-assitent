@@ -7,15 +7,18 @@ const TZ = "America/Sao_Paulo";
 export const isDateStr = (s: string) =>
   /^\d{4}-\d{2}-\d{2}$/.test(s) && !Number.isNaN(Date.parse(`${s}T00:00:00${OFFSET}`));
 
+/** Formatador YYYY-MM-DD no fuso do estúdio, criado uma vez: montar um `Intl.DateTimeFormat` por chamada pesa em laços longos. */
+const DATE_FMT = new Intl.DateTimeFormat("en-CA", { timeZone: TZ });
+
 /** Data de hoje (YYYY-MM-DD) no fuso do estúdio. */
 export function todayStr(now = new Date()): string {
-  return new Intl.DateTimeFormat("en-CA", { timeZone: TZ }).format(now);
+  return DATE_FMT.format(now);
 }
 
 export function addDays(date: string, n: number): string {
   const d = new Date(`${date}T12:00:00${OFFSET}`);
   d.setUTCDate(d.getUTCDate() + n);
-  return new Intl.DateTimeFormat("en-CA", { timeZone: TZ }).format(d);
+  return DATE_FMT.format(d);
 }
 
 /** Início (inclusivo) e fim (exclusivo) do dia no fuso do estúdio. */
