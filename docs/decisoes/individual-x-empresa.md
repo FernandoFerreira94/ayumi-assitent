@@ -43,7 +43,18 @@ Legenda: ✅ no ar · 🧪 pronto na `claude/empresa` · 📝 decidido, sem cód
 | Produtos, estoque, conta do atendimento, link e maquininha Point | 💡 proposta "todos os planos" (⏳ todos x adicional) |
 | Adicional pago "IA agenda sozinha" | 📝 |
 
-## Preço e cobrança (ainda aberto)
-- Individual: referência R$ 39,90 (R$ 49,90 citado) ⏳. Empresa: sem preço ⏳.
-- Custo que o Empresa carrega: ~R$ 0,035 por mensagem na API oficial (≈ R$ 16/mês por estabelecimento com 150 atendimentos).
-- Concorrência: Minha Agenda R$ 22,90 (Individual) a R$ 69,90 (equipe), sem sinal, sem Google Agenda, sem IA.
+## Preços para começar (aprovados 04/12; revisar após medir custo real)
+Cobrança ainda não começou; uso grátis. Detalhe, custo e margem em [proposta-planos-precos.md](proposta-planos-precos.md).
+
+| Plano | Mensal | Anual (2 meses grátis) |
+|---|---|---|
+| **Individual** | R$ 39,90 | R$ 399 |
+| Individual + Agenda automática (IA) | R$ 79,80 (+R$ 39,90) | R$ 798 |
+| **Empresa 2 a 3 profissionais** | R$ 99,90 | R$ 999 |
+| **Empresa 4 a 6** | R$ 149,90 | R$ 1.499 |
+| **Empresa 7 a 10** | R$ 229,90 | R$ 2.299 |
+| Empresa 11+ | R$ 229,90 + R$ 24,90 por profissional acima de 10 | — |
+| Agenda automática no Empresa | +R$ 79,90 por estabelecimento (200 conversas/mês) | — |
+
+- Empresa inclui franquia de 400 mensagens por profissional/mês no WhatsApp oficial; acima disso R$ 0,05 por mensagem.
+- Concorrência: Minha Agenda R$ 22,90–69,90, Trinks R$ 55–146 (WhatsApp à parte), Gendo R$ 49,98–178.
