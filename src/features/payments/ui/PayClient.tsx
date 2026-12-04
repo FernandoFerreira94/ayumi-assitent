@@ -253,7 +253,7 @@ export function PayClient({ token, view }: { token: string; view: PayView }) {
         <div className="min-w-0 flex-1">
           <p className="truncate text-base font-bold">{view.salon}</p>
           <p className="truncate text-sm font-semibold text-muted">
-            {showBack ? (method === "pix" ? "Pagar com Pix" : "Pagar no cartão") : "Pagamento do sinal"}
+            {showBack ? (method === "pix" ? "Pagar com Pix" : "Pagar no cartão") : view.kind === "balance" ? "Pagamento do restante" : "Pagamento do sinal"}
           </p>
         </div>
         <span className="flex shrink-0 items-center gap-1 text-xs font-bold text-muted">
@@ -374,7 +374,7 @@ export function PayClient({ token, view }: { token: string; view: PayView }) {
                       : "Pagamento processado pelo Mercado Pago"}
                   </p>
                 </div>
-                {steps && <Processing steps={steps} slow={slow} />}
+                {steps && <Processing steps={steps} slow={slow} what={view.kind === "balance" ? "restante" : "sinal"} />}
               </>
             )}
           </section>
@@ -391,7 +391,8 @@ function Summary({ view, left, paid }: { view: PayView; left: string | null; pai
     <>
       {!paid && (
         <p className="mb-3 text-base font-semibold text-muted md:hidden">
-          Oi, <b className="text-fg">{view.client}</b>! Falta só o sinal para confirmar seu horário.
+          Oi, <b className="text-fg">{view.client}</b>!{" "}
+          {view.kind === "balance" ? "Falta só o restante do seu atendimento." : "Falta só o sinal para confirmar seu horário."}
         </p>
       )}
       <div className="glass rounded-3xl p-4 md:p-5">
@@ -427,9 +428,11 @@ function Summary({ view, left, paid }: { view: PayView; left: string | null; pai
         {!paid && (
           <>
             <div className="my-4 border-t border-dashed border-line" />
-            <p className="text-xs font-bold uppercase tracking-wide text-muted">Sinal para confirmar</p>
+            <p className="text-xs font-bold uppercase tracking-wide text-muted">
+              {view.kind === "balance" ? "Restante a pagar" : "Sinal para confirmar"}
+            </p>
             <p className="text-4xl font-bold text-primary-text md:text-5xl">{formatBRL(view.amountCents)}</p>
-            {view.priceCents > view.amountCents && (
+            {view.kind === "deposit" && view.priceCents > view.amountCents && (
               <>
                 <div className="mt-3 h-2 overflow-hidden rounded-full bg-soft" aria-hidden="true">
                   <div className="h-full rounded-full bg-primary" style={{ width: `${done}%` }} />
@@ -458,7 +461,9 @@ function Summary({ view, left, paid }: { view: PayView; left: string | null; pai
       </div>
       {!paid && (
         <p className="mt-3 hidden px-1 text-sm font-semibold text-muted md:block">
-          Ao pagar, seu horário confirma na hora e o recibo vai para o seu WhatsApp.
+          {view.kind === "balance"
+            ? "Ao pagar, o estabelecimento recebe na hora e o comprovante fica aqui na página."
+            : "Ao pagar, seu horário confirma na hora e o recibo vai para o seu WhatsApp."}
         </p>
       )}
     </>
@@ -628,14 +633,14 @@ function PixPanel({
   );
 }
 
-function Processing({ steps, slow }: { steps: Step[]; slow: boolean }) {
+function Processing({ steps, slow, what }: { steps: Step[]; slow: boolean; what: string }) {
   return (
     <div className="grid place-items-center gap-2 py-4 text-center" role="status" aria-live="polite">
       <div className="relative grid size-50 place-items-center">
         <span className="pay-orbit absolute inset-1.5 rounded-full" aria-hidden="true" />
         <Mascot mood="focused" size={130} />
       </div>
-      <h2 className="text-2xl font-bold">Pagando seu sinal</h2>
+      <h2 className="text-2xl font-bold">Pagando seu {what}</h2>
       <p className="min-h-5 text-sm font-semibold text-muted">
         {slow ? "A conexão está lenta, mas sigo tentando." : "Não feche esta tela."}
       </p>
@@ -671,20 +676,21 @@ function ResultView({
   onRetryCard: () => void;
 }) {
   if (result.kind === "paid") {
-    const talk = contact(`Oi! Paguei o sinal da ${view.service} (${view.when}).`);
+    const balance = view.kind === "balance";
+    const talk = contact(`Oi! Paguei o ${balance ? "restante" : "sinal"} da ${view.service} (${view.when}).`);
     return (
       <div className="grid justify-items-center gap-2 text-center" aria-live="polite">
         {/* Abriu o link de novo depois de pago: mesma tela, sem animação */}
         <ResultBubble kind="ok" still={!result.live} />
-        <h1 className="booking-res text-2xl font-bold">Horário confirmado!</h1>
+        <h1 className="booking-res text-2xl font-bold">{balance ? "Pagamento confirmado!" : "Horário confirmado!"}</h1>
         <p className="booking-res text-base font-semibold text-muted">
-          Até {view.untilLabel}, {view.client} 💜
+          {balance ? "Obrigada" : `Até ${view.untilLabel}`}, {view.client} 💜
         </p>
         <dl className="booking-res glass mt-2 grid w-full max-w-sm rounded-2xl px-4 py-2 text-left text-sm">
           <Row k="Serviço" v={view.service} />
           <Row k="Quando" v={view.whenLong} />
           <Row
-            k="Sinal pago"
+            k={balance ? "Restante pago" : "Sinal pago"}
             v={`${formatBRL(view.amountCents)}${paidBy ? (paidBy === "pix" ? " · Pix" : " · Cartão") : ""}`}
             ok
           />
@@ -697,7 +703,7 @@ function ResultView({
           )}
         </dl>
         <div className="booking-res mt-2 grid w-full max-w-sm gap-2">
-          {view.calendarUrl && (
+          {view.calendarUrl && !balance && (
             <a
               href={view.calendarUrl}
               className="btn-tint flex min-h-13 items-center justify-center gap-2 rounded-full px-5 font-bold"
@@ -716,9 +722,11 @@ function ResultView({
             </a>
           )}
         </div>
-        <p className="booking-res mt-1 flex items-center gap-1.5 text-sm font-semibold text-muted">
-          <Icon name="checkCircle" size={16} className="text-ok" /> O recibo vai para o seu WhatsApp.
-        </p>
+        {!balance && (
+          <p className="booking-res mt-1 flex items-center gap-1.5 text-sm font-semibold text-muted">
+            <Icon name="checkCircle" size={16} className="text-ok" /> O recibo vai para o seu WhatsApp.
+          </p>
+        )}
       </div>
     );
   }
@@ -777,10 +785,11 @@ function Closed({
   contact: (text: string) => string | null;
 }) {
   const expired = state === "expired";
+  const what = view.kind === "balance" ? "restante" : "sinal";
   const talk = contact(
     expired
-      ? `Oi! Meu link do sinal da ${view.service} (${view.when}) venceu. Pode mandar outro?`
-      : `Oi! Sobre o sinal da ${view.service} (${view.when}).`,
+      ? `Oi! Meu link do ${what} da ${view.service} (${view.when}) venceu. Pode mandar outro?`
+      : `Oi! Sobre o ${what} da ${view.service} (${view.when}).`,
   );
   return (
     <section
@@ -794,8 +803,8 @@ function Closed({
       <h1 className="text-2xl font-bold">{expired ? "Este link venceu" : "Este link não vale mais"}</h1>
       <p className="text-base font-semibold text-muted">
         {expired
-          ? `O prazo para o sinal da ${view.service} (${view.whenLong}) acabou. ${talk ? "Toque abaixo para pedir um link novo." : `Peça um link novo para ${view.salon}.`}`
-          : `Fale com ${view.salon} para combinar o sinal.`}
+          ? `O prazo para o ${what} da ${view.service} (${view.whenLong}) acabou. ${talk ? "Toque abaixo para pedir um link novo." : `Peça um link novo para ${view.salon}.`}`
+          : `Fale com ${view.salon} para combinar o ${what}.`}
       </p>
       {talk && (
         <a

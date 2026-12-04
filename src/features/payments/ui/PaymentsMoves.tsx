@@ -7,7 +7,7 @@ import { notify } from "@/components/feedback/toast";
 import { SubmitButton } from "@/components/feedback/SubmitButton";
 import { SHEET_SCROLL, SidePanelClose, sheetClass, useSheetSide } from "@/components/ui/AdaptiveSheet";
 import { IconTile, type IconName, type Tint } from "@/components/ui/Icon";
-import { resendDepositLinkAction } from "../charge-actions";
+import { resendDepositLinkAction, sendBalanceLinkAction } from "../charge-actions";
 import {
   FILTERS,
   filterCounts,
@@ -199,7 +199,9 @@ function MoveDetail({ m, onDone }: { m: PayMove; onDone: () => void }) {
   async function resend() {
     if (!m.appointmentId || busy) return;
     setBusy(true);
-    const res = await resendDepositLinkAction(m.appointmentId).catch(() => null);
+    const res = await (m.chargeKind === "balance" ? sendBalanceLinkAction : resendDepositLinkAction)(
+      m.appointmentId,
+    ).catch(() => null);
     setBusy(false);
     if (!res?.ok) {
       notify.error(res ? (res.code === "VALIDATION" ? "UNKNOWN" : res.code) : "NETWORK", resend);

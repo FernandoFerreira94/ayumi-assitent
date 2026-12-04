@@ -30,6 +30,8 @@ export type PayMove = {
   reason: string | null;
   /** Comprovante aceito do horário (imagem em /api/deposit-proofs/<id>, some em 90 dias). */
   proofId: string | null;
+  /** Aguardando/vencido pelo Mercado Pago: era o link do sinal ou o do restante (ausente = sinal). */
+  chargeKind?: "deposit" | "balance";
 };
 
 export type LedgerRow = {
@@ -174,8 +176,9 @@ export function methodLabel(m: PayMove): string {
 /** O que é o movimento, para o subtítulo do detalhe. */
 export function moveTitle(m: PayMove): string {
   if (m.kind === "refund") return m.source === "mercadopago" ? "Estorno no Mercado Pago" : "Devolvido ao cliente";
-  if (m.kind === "waiting") return "Sinal aguardando pagamento";
-  if (m.kind === "expired") return "Link do sinal vencido";
+  const what = m.chargeKind === "balance" ? "restante" : "sinal";
+  if (m.kind === "waiting") return m.chargeKind === "balance" ? "Restante aguardando pagamento" : "Sinal aguardando pagamento";
+  if (m.kind === "expired") return `Link do ${what} vencido`;
   if (m.source === "done") return "Recebido ao concluir";
   if (m.source === "package") return "Venda de pacote";
   if (m.source === "credit") return "Crédito lançado";
