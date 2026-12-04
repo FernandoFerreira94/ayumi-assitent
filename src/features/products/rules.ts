@@ -26,6 +26,11 @@ export function marginPct(priceCents: number | null, costCents: number | null): 
   return Math.round(((priceCents - costCents) / priceCents) * 100);
 }
 
+/** Quanto custou o que está na prateleira: estoque zerado/negativo não vale nada e sem custo não dá para somar. */
+export function valueInStock(rows: { stock: number; costCents: number | null }[]): number {
+  return rows.reduce((sum, r) => (r.stock > 0 && r.costCents != null ? sum + r.stock * r.costCents : sum), 0);
+}
+
 /** "Contei 7" com 9 no sistema vira −2; contagem igual não gera linha (o banco recusa qty 0). */
 export function countToMove(current: number, counted: number): number | null {
   const diff = counted - current;

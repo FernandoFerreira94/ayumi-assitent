@@ -3,13 +3,14 @@ import { LoadingRegion, Skeleton } from "@/components/ui/Skeleton";
 
 export default function Loading() {
   return (
-    <main className={pageMainClass()}>
+    <main className={pageMainClass(true)}>
       <LoadingRegion label="Carregando os produtos">
         <Skeleton className="mb-3 mt-2 h-9 w-9 rounded-full" />
         <Skeleton className="mb-4 ml-1 h-9 w-40" />
-        <div className="mb-4 grid grid-cols-3 gap-2">
+        <div className="mb-4 grid grid-cols-3 gap-2 lg:grid-cols-4 lg:gap-3">
           <Skeleton className="h-20 rounded-3xl" />
           <Skeleton className="h-20 rounded-3xl" />
+          <Skeleton className="hidden h-20 rounded-3xl lg:block" />
           <Skeleton className="h-20 rounded-3xl" />
         </div>
         <Skeleton className="mb-3 h-12 rounded-full" />

@@ -22,7 +22,7 @@ export default async function ProdutosPage({ searchParams }: PageProps<"/produto
   });
 
   return (
-    <PageShell back title="Produtos" subtitle={formatMonthYear(todayStr())}>
+    <PageShell back wide title="Produtos" subtitle={formatMonthYear(todayStr())}>
       <ProductsPage products={rows} segments={segments} initialTab={tab} />
     </PageShell>
   );

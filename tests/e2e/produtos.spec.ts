@@ -87,4 +87,15 @@ test("produtos: sugestões, cadastro, chegou mercadoria, contei e estoque baixo"
   await expect(page.getByText("Produto salvo", { exact: true })).toBeVisible();
   await expect(pomada.locator("[data-estado]")).toHaveAttribute("data-estado", "low");
   await expect(baixo).toContainText("1");
+
+  // Celular de 390 px: lista (a tabela é só do desktop), 3 números e nada estoura a largura
+  await page.setViewportSize({ width: 390, height: 844 });
+  await expect(page.getByRole("table")).toBeHidden();
+  await expect(page.getByRole("group", { name: "Valor em estoque (custo)" })).toBeHidden();
+  const { scrollWidth, clientWidth } = await page.evaluate(() => ({
+    scrollWidth: document.documentElement.scrollWidth,
+    clientWidth: document.documentElement.clientWidth,
+  }));
+  expect(scrollWidth, `estouro horizontal: ${scrollWidth}px > ${clientWidth}px`).toBeLessThanOrEqual(clientWidth);
+  if (process.env.PRINTS) await page.screenshot({ path: `${process.env.PRINTS}/produtos-390.png`, scale: "css" });
 });

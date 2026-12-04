@@ -8,6 +8,7 @@ import {
   stockLevel,
   stockState,
   suggestionsFor,
+  valueInStock,
 } from "@/features/products/rules";
 
 describe("estoque", () => {
@@ -86,5 +87,20 @@ describe("sugestões por segmento", () => {
   it("segmento sem lista própria recebe o básico", () => {
     expect(suggestionsFor(["esteticista"]).map((s) => s.name)).toEqual(["Kit presente", "Hidratante", "Água"]);
     expect(suggestionsFor([]).map((s) => s.name)).toEqual(["Kit presente", "Hidratante", "Água"]);
+  });
+});
+
+describe("valor em estoque", () => {
+  it("soma estoque × custo, ignorando estoque zerado/negativo e custo não informado", () => {
+    expect(
+      valueInStock([
+        { stock: 5, costCents: 1800 },
+        { stock: 2, costCents: 1000 },
+        { stock: 0, costCents: 5000 },
+        { stock: -3, costCents: 5000 },
+        { stock: 4, costCents: null },
+      ]),
+    ).toBe(11000);
+    expect(valueInStock([])).toBe(0);
   });
 });

@@ -5,8 +5,9 @@ import { EmptyState } from "@/components/feedback/EmptyState";
 import { Icon, IconTile, type Tint } from "@/components/ui/Icon";
 import { formatBRL } from "@/lib/dates";
 import type { ProductRow } from "../core";
-import { stockState, type StockState } from "../rules";
+import { stockState, valueInStock, type StockState } from "../rules";
 import { ProductSheet } from "./ProductSheet";
+import { ProductsTable } from "./ProductsTable";
 import { StockMoveSheet, type SheetKind } from "./StockMoveSheet";
 import { SuggestionsSheet } from "./SuggestionsSheet";
 
@@ -102,7 +103,10 @@ function ProductLine({
 
 type MoveState = { productId: string; kind: SheetKind };
 
-/** Página Produtos: 3 números, abas Produtos · Estoque, lista com selo de estoque e as folhas de ação. */
+/**
+ * Página Produtos: 3 números (4 no desktop, com o valor em estoque), abas Produtos · Estoque, lista com selo de
+ * estoque (tabela no desktop) e as folhas de ação.
+ */
 export function ProductsPage({
   products,
   segments,
@@ -141,10 +145,16 @@ export function ProductsPage({
 
   return (
     <>
-      <section aria-label="Resumo do mês" className="mb-4 grid grid-cols-3 gap-2">
+      <section aria-label="Resumo do mês" className="mb-4 grid grid-cols-3 gap-2 lg:grid-cols-4 lg:gap-3">
         {/* Vendido e lucro chegam com as vendas (Parte 2); por enquanto ficam zerados */}
         <Kpi label="Vendido no mês" value={formatBRL(0)} className="text-primary-text" />
         <Kpi label="Lucro bruto" value={formatBRL(0)} className="text-ok" />
+        <Kpi
+          label="Valor em estoque (custo)"
+          value={formatBRL(valueInStock(products))}
+          className="text-primary-text"
+          wideOnly
+        />
         <Kpi label="Estoque baixo" value={String(lowCount)} className={lowCount ? "text-fail" : "text-muted"} />
       </section>
 
@@ -190,7 +200,7 @@ export function ProductsPage({
           }
         />
       ) : tab === "produtos" ? (
-        <div role="tabpanel" id="painel-produtos" aria-labelledby="tab-produtos" className="grid gap-3">
+        <div role="tabpanel" id="painel-produtos" aria-labelledby="tab-produtos" className="grid grid-cols-1 gap-3">
           <div className="flex flex-wrap gap-2" role="group" aria-label="Filtrar produtos">
             {FILTERS.map((f) => (
               <button
@@ -206,18 +216,28 @@ export function ProductsPage({
             ))}
           </div>
           {shown.length ? (
-            <ul className={card}>
-              {shown.map((p) => (
-                <ProductLine key={p.id} product={p} onOpen={() => setOpenId(p.id)} />
-              ))}
-            </ul>
+            <>
+              <ul className={`${card} lg:hidden`}>
+                {shown.map((p) => (
+                  <ProductLine key={p.id} product={p} onOpen={() => setOpenId(p.id)} />
+                ))}
+              </ul>
+              <div className="hidden lg:block">
+                <ProductsTable
+                  products={shown}
+                  tintOf={tintOf}
+                  onOpen={setOpenId}
+                  onPurchase={(id) => startMove(id, "purchase")}
+                />
+              </div>
+            </>
           ) : (
             <p className="px-2 py-6 text-center text-base font-semibold text-muted">Nenhum produto nesse filtro.</p>
           )}
           <button
             type="button"
             onClick={() => setCreating(true)}
-            className="btn-glass inline-flex min-h-12 items-center justify-center gap-1.5 rounded-full px-5 text-base font-bold text-primary-text"
+            className="btn-glass inline-flex min-h-12 items-center justify-center gap-1.5 rounded-full px-5 text-base font-bold text-primary-text lg:justify-self-start"
           >
             <Icon name="plus" size={18} />
             Cadastrar produto
@@ -251,11 +271,26 @@ export function ProductsPage({
   );
 }
 
-function Kpi({ label, value, className }: { label: string; value: string; className: string }) {
+function Kpi({
+  label,
+  value,
+  className,
+  wideOnly = false,
+}: {
+  label: string;
+  value: string;
+  className: string;
+  /** Só no desktop: no celular cabem 3 números por linha. */
+  wideOnly?: boolean;
+}) {
   return (
-    <div role="group" aria-label={label} className="glass grid min-w-0 content-between gap-1 rounded-3xl px-3 py-3">
+    <div
+      role="group"
+      aria-label={label}
+      className={`glass min-w-0 content-between gap-1 rounded-3xl px-3 py-3 lg:px-4 ${wideOnly ? "hidden lg:grid" : "grid"}`}
+    >
       <span className="text-xs font-bold uppercase leading-tight tracking-wide text-muted">{label}</span>
-      <span className={`truncate text-xl font-bold tabular-nums ${className}`}>{value}</span>
+      <span className={`truncate text-xl font-bold tabular-nums lg:text-2xl ${className}`}>{value}</span>
     </div>
   );
 }
