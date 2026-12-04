@@ -32,7 +32,7 @@ export function ExportDataButton() {
   return (
     <section aria-label="Seus dados" className="glass grid gap-2 rounded-[1.75rem] p-5">
       <h2 className="font-bold">Seus dados</h2>
-      <p className="text-sm font-semibold text-muted">Baixe suas clientes, agendamentos e despesas em planilhas.</p>
+      <p className="text-sm font-semibold text-muted">Baixe seus clientes, agendamentos e despesas em planilhas.</p>
       <button
         type="button"
         onClick={() => void run()}

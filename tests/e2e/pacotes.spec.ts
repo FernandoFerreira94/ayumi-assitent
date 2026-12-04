@@ -17,11 +17,11 @@ test("criar Pague 3 leve 4, vender na ficha e agendar usando a sessão", async (
   await expect(page.getByText("Serviço criado")).toBeVisible();
 
   await page.goto("/clientes");
-  await page.getByRole("button", { name: "Nova cliente" }).click();
+  await page.getByRole("button", { name: "Novo cliente" }).click();
   await page.getByLabel("Nome").fill("Bia Souza");
   await page.getByLabel("WhatsApp").fill("11987651111");
   await page.getByRole("button", { name: "Salvar" }).click();
-  await expect(page.getByText("Cliente cadastrada")).toBeVisible();
+  await expect(page.getByText("Cliente cadastrado")).toBeVisible();
 
   // Planos (menu) > aba Pacotes: passo a passo de 3 telas
   await page.goto("/planos");
@@ -58,14 +58,14 @@ test("criar Pague 3 leve 4, vender na ficha e agendar usando a sessão", async (
   await novo.getByLabel("Início da promoção").fill(todayStr());
   await novo.getByLabel("Fim da promoção").fill(addDays(todayStr(), 30));
   await novo.getByLabel("Limite de clientes").fill("30");
-  await expect(novo.getByText("para as 30 primeiras clientes", { exact: false })).toBeVisible();
+  await expect(novo.getByText("para os 30 primeiros clientes", { exact: false })).toBeVisible();
   await novo.getByRole("button", { name: "Natal", exact: true }).click();
   await expect(novo.getByLabel("Nome da promoção (opcional)")).toHaveValue("Natal");
   await shot(page, "2-nome-e-vagas");
   await novo.getByRole("button", { name: "Criar pacote" }).click();
   await expect(page.getByText("Pacote criado", { exact: true })).toBeVisible();
   await expect(novo.getByLabel("Texto para divulgar")).toHaveValue(/^✨ Natal · Estúdio E2E ✨/);
-  await expect(novo.getByLabel("Texto para divulgar")).toHaveValue(/Só para as 30 primeiras clientes!/);
+  await expect(novo.getByLabel("Texto para divulgar")).toHaveValue(/Só para os 30 primeiros clientes!/);
   await shot(page, "3-texto-status");
   await novo.getByRole("radio", { name: /Mensagem/ }).click();
   await expect(novo.getByLabel("Texto para divulgar")).toHaveValue(/^Oi! Tudo bem\?/);
@@ -86,7 +86,7 @@ test("criar Pague 3 leve 4, vender na ficha e agendar usando a sessão", async (
     await page.getByRole("button", { name: /^Bia Souza/ }).click({ timeout: 1000 });
     await expect(cartao).toBeVisible({ timeout: 1000 });
   }).toPass();
-  const pacotes = cartao.getByRole("region", { name: "Pacotes da cliente" });
+  const pacotes = cartao.getByRole("region", { name: "Pacotes do cliente" });
   await pacotes.getByRole("button", { name: "Vender pacote" }).click();
   const venda = page.getByRole("dialog", { name: "Vender pacote para Bia" });
   await venda.getByRole("button", { name: "Vender", exact: true }).click();
@@ -100,7 +100,7 @@ test("criar Pague 3 leve 4, vender na ficha e agendar usando a sessão", async (
   await page.getByRole("button", { name: "Agendar", exact: true }).first().click();
   await preencheAgendar(page, { cliente: /Bia Souza/, servicos: [/Esmaltação/], hora: "10:00" });
   // Antes de salvar, a folha avisa que vai pelo pacote: qual sessão e quantas restam
-  const plano = page.getByRole("group", { name: "Pacote da cliente" });
+  const plano = page.getByRole("group", { name: "Pacote do cliente" });
   await expect(plano).toContainText("Pelo pacote Pague 3 leve 4 Esmaltação");
   await expect(plano).toContainText("Sessão 1 de 4 · restam 3");
   await expect(plano).toContainText(/R\$\s33,75 já pago pelo pacote/);
@@ -152,7 +152,7 @@ test("criar Pague 3 leve 4, vender na ficha e agendar usando a sessão", async (
   await page.getByRole("button", { name: "Como funciona" }).click();
   const guia = page.getByRole("dialog", { name: "Como funciona" });
   await expect(guia).toContainText("Cancelou com 24h ou mais");
-  await expect(guia).toContainText("Crédito nunca vence");
+  await expect(guia).toContainText("Crédito não vence");
   await page.keyboard.press("Escape");
 
   // Desativar não exclui: vai para "Fora do ar" com o selo; editar e excluir (nunca vendido = apaga de vez)

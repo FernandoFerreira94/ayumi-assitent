@@ -31,9 +31,9 @@ type Sheet = { kind: "new" } | { kind: "pro"; id: string } | { kind: "admin" };
 
 /** Linha embaixo do nome: o vínculo (só a dona recebe) ou "atende", mais o acesso quando ainda não entra no app. */
 function subtitle(t: TeamMember, viewer: "owner" | "admin"): string {
-  if (!t.active) return "Desativada";
+  if (!t.active) return "Desativado";
   const base =
-    t.role === "owner" ? (viewer === "owner" ? "Você · atende" : "Dona · atende") : t.terms ? bondLine(t.terms) : "atende";
+    t.role === "owner" ? (viewer === "owner" ? "Você · atende" : "Responsável · atende") : t.terms ? bondLine(t.terms) : "atende";
   if (t.access) return base;
   return t.invitedUntil ? `${base} · convite até ${day(t.invitedUntil)}` : `${base} · sem acesso ao app`;
 }
@@ -174,7 +174,7 @@ export function TeamList({
                           ? bondLine(t.terms)
                           : "—"
                       : !t.active
-                        ? "Desativada"
+                        ? "Desativado"
                         : t.access
                           ? "Entra no app"
                           : t.invitedUntil
@@ -217,8 +217,8 @@ export function TeamList({
           <section className="grid gap-2 rounded-2xl border border-line bg-surface p-4" aria-label="Gerentes">
             <p className="font-bold">Gerentes</p>
             <p className="text-sm font-semibold text-muted">
-              {admins === 0 ? "Nenhuma gerente ainda." : admins === 1 ? "1 gerente com acesso." : `${admins} gerentes com acesso.`}{" "}
-              A gerente vê e edita a agenda de todas, mas não mexe em plano nem exclui o salão.
+              {admins === 0 ? "Nenhum gerente ainda." : admins === 1 ? "1 gerente com acesso." : `${admins} gerentes com acesso.`}{" "}
+              O gerente vê e edita a agenda de todos, mas não mexe em plano nem exclui o estabelecimento.
             </p>
             {adminInvites.map((i) => (
               <div key={i.id} className="flex items-center justify-between gap-2 text-sm font-semibold">
@@ -263,10 +263,10 @@ export function TeamList({
               </Drawer.Title>
             ) : (
               <Drawer.Title className="pb-1 text-xl font-bold">
-                {sheet?.kind === "new" ? "Nova profissional" : "Convidar gerente"}
+                {sheet?.kind === "new" ? "Novo profissional" : "Convidar gerente"}
               </Drawer.Title>
             )}
-            <Drawer.Description className="sr-only">Equipe do salão</Drawer.Description>
+            <Drawer.Description className="sr-only">Equipe do estabelecimento</Drawer.Description>
             {sheet?.kind === "new" ? <NewForm key={key} onDone={done} /> : null}
             {sheet?.kind === "admin" ? <InvitePanel key={key} target={{ role: "admin" }} onChanged={() => router.refresh()} /> : null}
             {sheet?.kind === "pro" && current ? (
@@ -302,7 +302,7 @@ function NewForm({ onDone }: { onDone: () => void }) {
         const res = await addProfessional({ name });
         setBusy(false);
         if (!res.ok) return setError(res.code === "VALIDATION" ? "Informe o nome." : ERROR_MESSAGES[res.code as ErrorCode]);
-        notify.success("Profissional adicionada", "Agora você pode convidá-la para o app");
+        notify.success("Profissional adicionado", "Agora você pode mandar o convite para o app");
         onDone();
       }}
     >

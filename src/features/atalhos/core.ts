@@ -64,7 +64,7 @@ const UNITS = [
 ];
 const TENS = ["", "", "vinte", "trinta", "quarenta", "cinquenta"];
 
-/** 0 a 59 por extenso. `fem`: "uma", "duas" (horas e clientes). */
+/** 0 a 59 por extenso. `fem`: "uma", "duas" (horas). */
 export function numberWords(n: number, fem = false): string {
   const unit = (u: number) => (fem && u === 1 ? "uma" : fem && u === 2 ? "duas" : UNITS[u]!);
   if (n < 20) return unit(n);
@@ -99,7 +99,7 @@ function untilWords(start: Date, now: Date): string {
 }
 
 export const firstName = (name: string) => name.trim().split(/\s+/)[0] || "cliente";
-const count = (n: number) => (n < 60 ? numberWords(n, true) : String(n));
+const count = (n: number) => (n < 60 ? numberWords(n) : String(n));
 const clientes = (n: number) => `${count(n)} ${n === 1 ? "cliente" : "clientes"}`;
 /** Valor sem centavos quando redondo: "R$ 130" soa melhor que "R$ 130,00". */
 const money = (cents: number) => formatBRL(cents).replace(/\s/g, " ").replace(/,00$/, "");
@@ -119,7 +119,7 @@ function pendingLine(rows: AtalhoRow[]): string {
 export function falaAgenda(dia: Dia, rows: AtalhoRow[], now = new Date()): string {
   const active = rows.filter((r) => r.status !== "no_show");
   const when = dia === "hoje" ? "hoje" : "amanhã";
-  if (!active.length) return `Sua agenda de ${when} está livre, nenhuma cliente marcada.`;
+  if (!active.length) return `Sua agenda de ${when} está livre, nenhum cliente marcado.`;
   const ahead = dia === "hoje" ? active.filter((r) => OPEN.includes(r.status) && r.endsAt > now) : active;
   if (!ahead.length) return `Hoje você teve ${clientes(active.length)} e já acabou tudo. Bom descanso!`;
   const items = ahead
@@ -132,7 +132,7 @@ export function falaAgenda(dia: Dia, rows: AtalhoRow[], now = new Date()): strin
   const intro =
     ahead.length === active.length
       ? `${dia === "hoje" ? "Hoje" : "Amanhã"} você tem ${clientes(active.length)}. Primeiro `
-      : `Hoje você tem ${clientes(active.length)} e ${ahead.length === 1 ? "ainda falta uma" : `ainda faltam ${count(ahead.length)}`}. Agora vem `;
+      : `Hoje você tem ${clientes(active.length)} e ${ahead.length === 1 ? "ainda falta um" : `ainda faltam ${count(ahead.length)}`}. Agora vem `;
   return `${intro}${items.join(", ")}${rest}.${pendingLine(ahead)}`;
 }
 
@@ -149,7 +149,7 @@ export const nextOf = <T extends AtalhoRow>(rows: T[], now: Date) =>
 /** Próxima cliente (hoje e os próximos 7 dias). Se já está em atendimento, diz com quem e até quando. */
 export function falaProxima(rows: AtalhoRow[], now = new Date()): string {
   const next = nextOf(rows, now);
-  if (!next) return "Você não tem nenhuma cliente marcada nos próximos sete dias.";
+  if (!next) return "Você não tem nenhum cliente marcado nos próximos sete dias.";
   const who = firstName(next.clientName);
   if (next.startsAt <= now)
     return `Agora você está com ${who}, ${service(next.serviceName)}, e termina ${spokenHour(next.endsAt)
@@ -160,15 +160,15 @@ export function falaProxima(rows: AtalhoRow[], now = new Date()): string {
     when === "hoje"
       ? `${untilWords(next.startsAt, now)}, ${spokenHour(next.startsAt)}`
       : `${when} ${spokenHour(next.startsAt)}`;
-  const pending = next.status === "pending_confirmation" ? ` Ela ainda não confirmou.` : "";
-  return `Sua próxima cliente é ${who}, ${lead}, para ${service(next.serviceName)}.${pending}`;
+  const pending = next.status === "pending_confirmation" ? " Ainda não confirmou." : "";
+  return `Seu próximo cliente é ${who}, ${lead}, para ${service(next.serviceName)}.${pending}`;
 }
 
 /** Resumo do dia: quantas, valor previsto e recebido, quem falta confirmar. */
 export function falaResumo(dia: Dia, rows: AtalhoRow[]): string {
   const active = rows.filter((r) => r.status !== "no_show");
   const when = dia === "hoje" ? "hoje" : "amanhã";
-  if (!active.length) return `Sua agenda de ${when} está livre, nenhuma cliente marcada.`;
+  if (!active.length) return `Sua agenda de ${when} está livre, nenhum cliente marcado.`;
   const forecast = active.reduce((s, r) => s + r.priceCents, 0);
   const received = active.filter((r) => r.status === "done").reduce((s, r) => s + r.priceCents, 0);
   const got = dia === "hoje" && received ? ` e ${money(received)} já recebidos` : "";

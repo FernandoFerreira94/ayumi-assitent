@@ -57,7 +57,7 @@ export default async function ConvitePage({ params }: { params: Promise<{ token:
           <div className="grid gap-1 text-center">
             <p className="text-2xl font-bold">Entrar na equipe de {invite!.salon}?</p>
             <p className="text-base font-semibold text-muted">
-              {who ? `Você vai entrar ${who}. ` : ""}A conta {session.user.email} passa a ver a agenda deste salão.
+              {who ? `Você vai entrar ${who}. ` : ""}A conta {session.user.email} passa a ver a agenda deste estabelecimento.
             </p>
           </div>
           <InviteConfirm token={token} />
@@ -65,7 +65,7 @@ export default async function ConvitePage({ params }: { params: Promise<{ token:
       ) : (
         <>
           <div className="grid gap-1 text-center">
-            <p className="text-2xl font-bold">Você foi convidada!</p>
+            <p className="text-2xl font-bold">Você recebeu um convite!</p>
             <p className="text-base font-semibold text-muted">
               Entre na agenda do {invite!.salon} {who}. Depois de entrar, você confirma o convite.
             </p>

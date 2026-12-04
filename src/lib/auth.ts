@@ -202,9 +202,9 @@ export const auth = betterAuth({
           }
         },
         after: async (user) => {
-          // Convite válido no cookie: não cria estúdio nem entra em salão nenhum aqui. A pessoa confirma depois em
-          // /convite/<token> ("Entrar na equipe de ...?"), que valida o convite de novo; recusar cria o estúdio próprio.
-          // Primeiro acesso sem convite: cria o estúdio do usuário e o vínculo de dona.
+          // Convite válido no cookie: não cria estabelecimento nem entra em nenhum aqui. A pessoa confirma depois em
+          // /convite/<token> ("Entrar na equipe de ...?"), que valida o convite de novo; recusar cria o estabelecimento próprio.
+          // Primeiro acesso sem convite: cria o estabelecimento do usuário e o vínculo de dono.
           const { onUserCreated } = await import("@/features/team/invite-accept");
           const outcome = await onUserCreated(user, await inviteTokenFromCookie());
           // Aviso no celular do dono do produto (sem nome: o texto passa pela Apple/Google). Nunca derruba o cadastro.

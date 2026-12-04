@@ -57,7 +57,7 @@ d("sinal recebido no WhatsApp (Postgres real)", () => {
     expect(await withTenant(T, (tx) => sendDueDepositNotices(tx, T, port, later))).toEqual({ sent: 1, failed: 0 });
     expect(await withTenant(T, (tx) => sendDueDepositNotices(tx, T, port, later))).toEqual({ sent: 0, failed: 0 });
     expect(sent).toHaveLength(1);
-    expect(sent[0]).toMatch(/^Recebi seu sinal de R\$\s30,00 💜\nSeu horário de Gel .+ está confirmado\./);
+    expect(sent[0]).toMatch(/^Recebi seu sinal de R\$\s30,00 ✅\nSeu horário de Gel .+ está confirmado\./);
     expect(await status(id)).toBe("confirmed");
   });
 

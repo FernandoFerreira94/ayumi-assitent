@@ -5,15 +5,15 @@ import { emptyClientsCopy } from "@/features/clients/filters";
 describe("emptyClientsCopy", () => {
   it("dona e gerente: cadastrar a primeira", () => {
     expect(emptyClientsCopy(false)).toEqual({
-      title: "Nenhuma cliente ainda",
-      description: "Cadastre a primeira cliente para começar a agendar.",
+      title: "Nenhum cliente ainda",
+      description: "Cadastre o primeiro cliente para começar a agendar.",
       book: false,
     });
   });
   it("profissional que vê só as dela: convite para agendar", () => {
     expect(emptyClientsCopy(true)).toEqual({
-      title: "Nenhuma cliente sua ainda",
-      description: "As clientes que você atender ou cadastrar aparecem aqui. Agende a primeira.",
+      title: "Nenhum cliente seu ainda",
+      description: "Os clientes que você atender ou cadastrar aparecem aqui. Agende o primeiro.",
       book: true,
     });
   });

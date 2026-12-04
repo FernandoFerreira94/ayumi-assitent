@@ -2,7 +2,7 @@
 
 import Link from "next/link";
 import { Mascot } from "@/components/brand/Mascot";
-import { FEEDBACK_MOOD } from "@/components/brand/moods";
+import { ResultBubble, StepIcon } from "@/components/feedback/ResultBubble";
 import { messageFor, type ErrorCode } from "@/lib/errors";
 
 /** Cada etapa só muda quando o servidor responde; nada fica verde antes. */
@@ -24,7 +24,6 @@ export type Booking = {
 
 const STEPS = ["Conferindo se o horário está livre", "Salvando na agenda", "Programando o lembrete no WhatsApp"];
 // Cores do mascote escolhido (mascot-themes.css), com a Bolha de reserva
-const RIM = ["#6D4AFF", "#B9A6FF", "#FF8FB1", "#E5547F", "#8E73FF"].map((c, i) => `var(--m-rim-${i}, ${c})`);
 
 /** A Bolha por cima de tudo: concentrada anotando enquanto agenda, depois o resultado. */
 export function BookingOverlay({
@@ -163,30 +162,6 @@ function failText(code: ErrorCode | "TIMEOUT") {
   return messageFor(code);
 }
 
-function StepIcon() {
-  return (
-    <span className="step-ic" aria-hidden="true">
-      <svg viewBox="0 0 12 12" className="ck">
-        <path
-          d="M2.5 6.2l2.3 2.3 4.7-4.9"
-          fill="none"
-          stroke="#fff"
-          strokeWidth="2"
-          strokeLinecap="round"
-          strokeLinejoin="round"
-        />
-      </svg>
-      <svg viewBox="0 0 12 12" className="x">
-        <path d="M3 3l6 6M9 3l-6 6" stroke="#fff" strokeWidth="2" strokeLinecap="round" />
-      </svg>
-      <svg viewBox="0 0 12 12" className="ex">
-        <path d="M6 2.5v4.2" stroke="#fff" strokeWidth="2" strokeLinecap="round" />
-        <circle cx="6" cy="9.3" r="1.1" fill="#fff" />
-      </svg>
-    </span>
-  );
-}
-
 /** A folhinha que a Bolha segura e marca: dois quadradinhos por etapa concluída, com o lápis correndo. */
 function NoteCard({ done }: { done: number }) {
   return (
@@ -227,58 +202,5 @@ function NoteCard({ done }: { done: number }) {
         <ellipse cx="86" cy="4" rx="22" ry="18" transform="rotate(-17 86 4)" />
       </g>
     </g>
-  );
-}
-
-/** Resultado: no ok o anel fecha, a Bolha pula com brilhos e o ok verde aparece; no erro ela só se preocupa. */
-function ResultBubble({ kind }: { kind: "ok" | "warn" | "error" }) {
-  return (
-    <div className="relative grid size-50 place-items-center">
-      {kind !== "error" ? (
-        <svg viewBox="0 0 200 200" className="booking-ring absolute inset-0" aria-hidden="true">
-          <defs>
-            <linearGradient id="booking-ring" x1="0" y1="0" x2="1" y2="1">
-              {RIM.map((c, i) => (
-                <stop key={c} offset={i / (RIM.length - 1)} stopColor={c} />
-              ))}
-            </linearGradient>
-          </defs>
-          <circle
-            cx="100"
-            cy="100"
-            r="95"
-            pathLength="1"
-            fill="none"
-            stroke="url(#booking-ring)"
-            strokeWidth="4"
-            strokeLinecap="round"
-          />
-        </svg>
-      ) : null}
-      {kind === "ok"
-        ? Array.from({ length: 10 }, (_, i) => (
-            <span
-              key={i}
-              className="booking-spark"
-              style={{ "--a": `${i * 36 + 8}deg`, background: RIM[i % RIM.length] } as React.CSSProperties}
-              aria-hidden="true"
-            />
-          ))
-        : null}
-      <span className={kind === "ok" ? "bolha-pula" : kind === "error" ? "bolha-treme" : ""}>
-        <Mascot mood={FEEDBACK_MOOD[kind === "error" ? "error" : kind === "ok" ? "success" : "info"]} size={126} />
-      </span>
-      {kind !== "error" ? (
-        <svg
-          viewBox="0 0 40 40"
-          className="booking-badge absolute left-[138px] top-[134px] size-10"
-          data-kind={kind}
-          aria-hidden="true"
-        >
-          <circle cx="20" cy="20" r="20" />
-          {kind === "ok" ? <path d="M11 20.5l5.5 5.5 12-12" /> : <path d="M20 11v11M20 29v.5" />}
-        </svg>
-      ) : null}
-    </div>
   );
 }

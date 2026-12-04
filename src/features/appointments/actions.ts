@@ -43,6 +43,8 @@ import {
 import { PAYMENT_METHODS, parsePayment } from "./payment";
 import { dayVersion } from "./version";
 import { bookingOptions, type BookingOptions } from "./options";
+import { candidateDays, pickRescheduleOptions, type SlotOption } from "./reschedule-options";
+import type { DatePref } from "@/features/messaging/date-pref";
 import { parseDiscount, parseExtraCents, stripThousands } from "./pricing";
 import { firstConflict, isDuration, parseDurationField } from "./duration";
 import { appointmentInput, STATUSES } from "./schema";
@@ -147,6 +149,65 @@ export async function bookingSlots(
 }
 
 /**
+ * Pedido de remarcar: o que a cliente disse que prefere (dia/horário/período) e até 4 horários livres perto disso,
+ * tentando manter o horário já agendado. O próprio atendimento não conta como ocupado.
+ */
+export async function loadRescheduleOptions(
+  id: string,
+): Promise<ActionResult<{ pref: DatePref | null; options: SlotOption[]; durationMin: number }>> {
+  const { tenantId } = await requireTenant();
+  if (!z.string().uuid().safeParse(id).success) return fail("VALIDATION");
+  try {
+    const res = await withTenant(tenantId, async (tx) => {
+      const [a] = await tx
+        .select({
+          startsAt: appointments.startsAt,
+          endsAt: appointments.endsAt,
+          blockedUntil: appointments.blockedUntil,
+          date: appointments.reschedulePrefDate,
+          time: appointments.reschedulePrefTime,
+          period: appointments.reschedulePrefPeriod,
+        })
+        .from(appointments)
+        .where(eq(appointments.id, id));
+      if (!a) return null;
+      const now = new Date();
+      const today = todayStr(now);
+      const pref: DatePref | null =
+        a.date || a.time || a.period ? { date: a.date, time: a.time, period: a.period } : null;
+      const original = { date: todayStr(a.startsAt), time: formatTime(a.startsAt) };
+      const durationMin = Math.round((a.endsAt.getTime() - a.startsAt.getTime()) / 60_000);
+      const withBuffer = Math.max(durationMin, Math.round((a.blockedUntil.getTime() - a.startsAt.getTime()) / 60_000));
+      const week = await getHours(tx);
+      const dates = candidateDays(pref?.date ?? original.date, today);
+      if (!dates.length) return { pref, options: [], durationMin };
+      // Uma leitura para a janela toda: a conta de ocupado já ignora o que não cruza o horário
+      const range: [Date, Date] = [dayRange(dates[0])[0], dayRange(dates[dates.length - 1])[1]];
+      const [appts, blks] = await Promise.all([listDay(tx, range), listBlocks(tx, range)]);
+      const busy = [
+        ...appts.filter((x) => x.id !== id).map((x) => ({ startsAt: x.startsAt, endsAt: x.blockedUntil })),
+        ...blks,
+      ];
+      const days = dates.map((date) => ({
+        date,
+        slots: freeSlots({
+          date,
+          day: week[weekdayOf(date)],
+          durationMin: withBuffer,
+          busy,
+          stepMin: 15,
+          notBefore: date === today ? now : undefined,
+        }),
+      }));
+      return { pref, options: pickRescheduleOptions({ days, pref, original }), durationMin };
+    });
+    return res ? ok(res) : fail("NOT_FOUND");
+  } catch {
+    return fail("UNKNOWN");
+  }
+}
+
+/**
  * Duração ajustada no "Tudo certo?": o atendimento (com o intervalo do fim) atravessa o próximo horário ocupado?
  * Mesma regra de ocupação do agendar (atendimentos e bloqueios). `ignoreBlockId` = evento de fora que vira este
  * agendamento ("Transformar em agendamento"). null = cabe.
@@ -211,6 +272,8 @@ export type BookingExtras = {
     pixKey: string | null;
     /** "Sessão 3 de 6 do seu pacote" vai na mensagem (Ajustes > Mensagens) */
     packageLine: boolean;
+    /** WhatsApp ligado e mensagem de agendamento ativa: agendar manda algo para a cliente. */
+    sends: boolean;
   };
 };
 
@@ -232,6 +295,8 @@ export async function bookingExtras(): Promise<ActionResult<BookingExtras>> {
             fullName: tenants.clientNameFull,
             pixKey: tenants.pixKey,
             packageLine: tenants.packageLine,
+            instance: tenants.whatsappInstance,
+            bookingOn: tenants.bookingNotice,
           })
           .from(tenants)
           .where(eq(tenants.id, tenantId));
@@ -243,6 +308,7 @@ export async function bookingExtras(): Promise<ActionResult<BookingExtras>> {
             fullName: t?.fullName ?? false,
             pixKey: t?.pixKey ?? null,
             packageLine: t?.packageLine ?? true,
+            sends: !!t?.instance && t.bookingOn !== false,
           },
         };
       }),
@@ -352,9 +418,12 @@ export async function createAppointment(_prev: ActionResult<{ id: string }> | nu
     revalidatePath("/agenda");
     revalidatePath("/agendamentos");
     revalidatePath("/calendario");
+    revalidatePath("/pendencias");
     const sync = await syncAppointmentSafe(tenantId, res.data.id);
     // Avisa a cliente que deu certo (dia, horário e, se a profissional quiser, o valor)
-    const message = await sendBookingMessage(tenantId, res.data.id);
+    // Evento de fora que virou agendamento: a dona responde "Avisar a cliente?" (padrão: não avisar)
+    const quiet = fromBlock.success && formData.get("notifyClient") === "0";
+    const message = await sendBookingMessage(tenantId, res.data.id, new Date(), { onlyDeposit: quiet });
     return ok({
       id: res.data.id,
       credit: res.data.credit,
@@ -421,6 +490,7 @@ export async function rescheduleAppointment(
     revalidatePath("/agenda");
     revalidatePath("/agendamentos");
     revalidatePath("/calendario");
+    revalidatePath("/pendencias");
     const sync = await syncAppointmentSafe(tenantId, p.data.id);
     const notice = res.data.moved && p.data.notifyClient ? await notifyReschedule(tenantId, p.data.id) : null;
     return ok({ sync, moved: res.data.moved, notice });

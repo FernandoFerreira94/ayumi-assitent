@@ -59,17 +59,9 @@ const OUTFIT: Record<MascotWeather, React.ReactNode> = {
       </g>
     </>
   ),
+  // A touca do frio é chapéu (COLD_HAT): segue as regras de chapéu de cada mascote
   cold: (
     <>
-      <path d="M158 128A82 52 0 0 1 322 128Z" fill="#FF8FB1" />
-      <rect x="156" y="118" width="168" height="24" rx="6" fill="#E5547F" />
-      <path
-        d="M166 121v18M180 121v18M194 121v18M208 121v18M222 121v18M236 121v18M250 121v18M264 121v18M278 121v18M292 121v18M306 121v18"
-        stroke="#fff"
-        strokeOpacity="0.5"
-        strokeWidth="3"
-      />
-      <circle cx="240" cy="84" r="14" fill="#fff" />
       <path d="M150 320Q240 350 330 320L334 348Q240 380 146 348Z" fill="#E5547F" />
       <path d="M290 340H318L326 398H296Z" fill="#FF8FB1" />
     </>
@@ -85,6 +77,20 @@ const OUTFIT: Record<MascotWeather, React.ReactNode> = {
   // Os óculos usam o degradê <id>o, definido em <defs> no componente
   sun: <path d="M230 246Q240 238 250 246" fill="none" stroke="#17142B" strokeWidth="6" strokeLinecap="round" />,
 };
+
+const COLD_HAT = (
+  <>
+    <path d="M158 128A82 52 0 0 1 322 128Z" fill="#FF8FB1" />
+    <rect x="156" y="118" width="168" height="24" rx="6" fill="#E5547F" />
+    <path
+      d="M166 121v18M180 121v18M194 121v18M208 121v18M222 121v18M236 121v18M250 121v18M264 121v18M278 121v18M292 121v18M306 121v18"
+      stroke="#fff"
+      strokeOpacity="0.5"
+      strokeWidth="3"
+    />
+    <circle cx="240" cy="84" r="14" fill="#fff" />
+  </>
+);
 
 // Sol atrás da Bolha: desenhado antes do corpo
 const SUN = (
@@ -249,9 +255,17 @@ export function Mascot({
   // Os acessórios de data vão mais longe (chapéu, balão, confete): quadro maior dos lados também.
   // Nos outros mascotes a cabeça fica mais baixa: o enfeite desce junto (dy) e o quadro cresce embaixo.
   const dy = body?.dy ?? 0;
-  const [left, top, w] = season ? [40, 10, 400] : [70, body ? body.top : weather ? 60 : 95, 340];
+  const bodyTop = body ? body.top : 95;
+  const [left, top, w] = season ? [40, 10, 400] : [70, weather ? Math.min(bodyTop, 60 + dy) : bodyTop, 340];
   const h = season ? 400 + dy : 400 - top;
   const shift = dy ? `translate(0 ${dy})` : undefined;
+  // Chapéu da data ou touca do frio: atrás do cabelo (hatLayer "mid"), coque dentro (hatDy) e
+  // quem já usa boné/lenço tira o dele (capOff)
+  const hatNode = extra?.hat ?? (weather === "cold" ? COLD_HAT : null);
+  const hatDy = body?.hatDy ?? dy;
+  const hat = hatNode ? <g transform={hatDy ? `translate(0 ${hatDy})` : undefined}>{hatNode}</g> : null;
+  const hatMid = body?.hatLayer === "mid";
+  const bodyFront = hatNode && body?.capOff ? body.capOff : body?.front;
 
   return (
     <svg
@@ -295,6 +309,7 @@ export function Mascot({
             {body.shapes}
           </g>
           <g fill={`url(#${id}b)`}>{body.shapes}</g>
+          {hatMid ? hat : null}
           {body.detail}
           {body.gloss}
         </>
@@ -309,7 +324,7 @@ export function Mascot({
       )}
       <circle cx="172" cy="296" r="24" fill={`url(#${id}c)`} />
       <circle cx="308" cy="296" r="24" fill={`url(#${id}c)`} />
-      {body?.front}
+      {bodyFront}
       {/* Rosto em grupos: .mascot-look move o rosto todo, .mascot-blink fecha só os olhos */}
       <g
         className="mascot-look"
@@ -320,7 +335,7 @@ export function Mascot({
         }
       >
         {face}
-        {mouth ? <path d={mouth} {...stroke} strokeWidth="6" /> : null}
+        {mouth === SMILE && body?.mouth ? body.mouth : mouth ? <path d={mouth} {...stroke} strokeWidth="6" /> : null}
         {weather === "sun" ? (
           <g fill={`url(#${id}o)`}>
             <rect x="166" y="232" width="66" height="46" rx="16" />
@@ -330,6 +345,7 @@ export function Mascot({
         {extra?.face}
       </g>
       {weather ? OUTFIT[weather] : null}
+      {hatMid ? null : hat}
       {extra?.front ? <g transform={shift}>{extra.front}</g> : null}
       {children}
     </svg>

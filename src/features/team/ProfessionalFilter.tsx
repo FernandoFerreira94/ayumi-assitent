@@ -38,7 +38,7 @@ export function ProfessionalFilter({ choices, active }: { choices: ProfessionalO
       aria-busy={pending}
       className="mb-3 flex gap-2 overflow-x-auto pb-1"
     >
-      {chip(null, "Todas")}
+      {chip(null, "Todos")}
       {choices.map((p) => chip(p.id, p.label))}
     </div>
   );

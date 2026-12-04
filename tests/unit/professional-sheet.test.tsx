@@ -87,9 +87,9 @@ describe("ProfessionalSheet", () => {
     expect(screen.getByRole("radiogroup", { name: "Vínculo" })).toBeInTheDocument();
     expect(screen.getByRole("radiogroup", { name: "Onde cai o dinheiro" })).toBeInTheDocument();
     const mes = screen.getByRole("region", { name: "Este mês (novembro)" });
-    expect(within(mes).getByText("A pagar à Bia")).toBeInTheDocument();
+    expect(within(mes).getByText("A pagar a Bia")).toBeInTheDocument();
     expect(within(mes).getByText(/4\.984,00/)).toBeInTheDocument();
-    expect(within(mes).getByText("Parte do salão (30%)")).toBeInTheDocument();
+    expect(within(mes).getByText("Parte do estabelecimento (30%)")).toBeInTheDocument();
     expect(within(mes).getByText("74")).toBeInTheDocument();
   });
 
@@ -106,15 +106,15 @@ describe("ProfessionalSheet", () => {
 
   it("cada vínculo mostra os próprios campos", () => {
     sheet();
-    expect(screen.getByLabelText("Parte do salão")).toHaveValue("30");
+    expect(screen.getByLabelText("Parte do estabelecimento")).toHaveValue("30");
     expect(screen.getByText("Bia fica com 70% do valor recebido de cada atendimento.")).toBeInTheDocument();
 
     fireEvent.click(screen.getByRole("radio", { name: /Aluguel de espaço/ }));
-    expect(screen.queryByLabelText("Parte do salão")).toBeNull();
+    expect(screen.queryByLabelText("Parte do estabelecimento")).toBeNull();
     expect(screen.getByLabelText("Valor do aluguel")).toBeInTheDocument();
     expect(screen.getByLabelText("Período")).toBeInTheDocument();
 
-    fireEvent.click(screen.getByRole("radio", { name: /Funcionária/ }));
+    fireEvent.click(screen.getByRole("radio", { name: /Vínculo CLT/ }));
     expect(screen.getByLabelText("Salário")).toBeInTheDocument();
     expect(screen.getByLabelText("Comissão")).toBeInTheDocument();
   });
@@ -127,12 +127,12 @@ describe("ProfessionalSheet", () => {
     expect(v).toHaveValue("800,00");
   });
 
-  it("Conta da profissional fica desabilitada até o Mercado Pago", () => {
+  it("Conta de quem atende fica desabilitada até o Mercado Pago", () => {
     sheet();
-    const conta = screen.getByRole("radio", { name: /Conta da Bia/ });
+    const conta = screen.getByRole("radio", { name: /Conta de Bia/ });
     expect(conta).toBeDisabled();
-    expect(screen.getByText("Precisa do Mercado Pago dela (em breve)")).toBeInTheDocument();
-    expect(screen.getByRole("radio", { name: /Conta do salão/ })).toBeChecked();
+    expect(screen.getByText("Precisa do Mercado Pago de Bia (em breve)")).toBeInTheDocument();
+    expect(screen.getByRole("radio", { name: /Conta do estabelecimento/ })).toBeChecked();
   });
 
   it("comissão desligada: Este mês vira o convite para ligar em Recursos, sem valores", () => {
@@ -145,7 +145,7 @@ describe("ProfessionalSheet", () => {
   it("trocar o vínculo avisa que o mês todo é recalculado e salva pelo vínculo novo", async () => {
     sheet();
     expect(screen.queryByText(/recalcula o mês inteiro/)).toBeNull();
-    fireEvent.change(screen.getByLabelText("Parte do salão"), { target: { value: "40" } });
+    fireEvent.change(screen.getByLabelText("Parte do estabelecimento"), { target: { value: "40" } });
     expect(screen.getByRole("note")).toHaveTextContent("Trocar o vínculo recalcula o mês inteiro com o novo vínculo.");
     fireEvent.click(screen.getByRole("button", { name: "Salvar" }));
     await waitFor(() => expect(actions.saveTerms).toHaveBeenCalled());

@@ -2,7 +2,7 @@
 export type CalendarEventInput = {
   summary: string;
   description?: string;
-  /** Endereço do estúdio: aparece no evento (e no convite da cliente) */
+  /** Endereço do estúdio: aparece no evento (e no convite do cliente) */
   location?: string;
   startsAt: Date;
   endsAt: Date;

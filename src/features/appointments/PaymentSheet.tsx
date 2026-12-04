@@ -136,8 +136,8 @@ export function PaymentSheet({
               <PaymentFields value={pick} onChange={setPick} totalCents={total} amountError={badAmount} />
               {canTell ? (
                 <label className="flex items-center justify-between gap-3 rounded-2xl bg-soft px-4 py-3 text-sm font-semibold">
-                  <span>Avisar a cliente no WhatsApp</span>
-                  <Switch checked={tellClient} onChange={setTellClient} label="Avisar a cliente no WhatsApp" />
+                  <span>Avisar o cliente no WhatsApp</span>
+                  <Switch checked={tellClient} onChange={setTellClient} label="Avisar o cliente no WhatsApp" />
                 </label>
               ) : null}
               {error ? (

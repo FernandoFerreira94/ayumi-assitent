@@ -31,10 +31,10 @@ describe("FeaturesPanel", () => {
     expect(comissao).toHaveAttribute("aria-checked", "true");
     expect(toast.success).toHaveBeenCalled();
 
-    fireEvent.click(screen.getByRole("switch", { name: "Profissional vê todas as clientes" }));
+    fireEvent.click(screen.getByRole("switch", { name: "Profissional vê todos os clientes" }));
     await waitFor(() => expect(save).toHaveBeenCalledWith({ professionalSeesAllClients: true }));
 
-    const cal = screen.getByRole("switch", { name: "Calendário do salão" });
+    const cal = screen.getByRole("switch", { name: "Calendário do estabelecimento" });
     expect(cal).toHaveAttribute("aria-checked", "true");
     fireEvent.click(cal);
     await waitFor(() => expect(save).toHaveBeenCalledWith({ ownerCalendarAll: false }));

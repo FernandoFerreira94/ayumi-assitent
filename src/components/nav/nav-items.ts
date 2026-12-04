@@ -8,7 +8,7 @@ export type NavItem = { href: string; label: string; icon: NavIconKey; group: Na
 export const NAV_GROUPS: readonly { id: NavGroup; label: string }[] = [
   { id: "inicio", label: "Início" },
   { id: "agenda", label: "Agenda" },
-  { id: "negocio", label: "Negócio" },
+  { id: "negocio", label: "Gestão" },
   { id: "conta", label: "Conta" },
 ];
 
@@ -22,7 +22,7 @@ export const NAV_ITEMS: readonly NavItem[] = [
   { href: "/clientes", label: "Clientes", icon: "clientes", group: "negocio" },
   { href: "/servicos", label: "Serviços", icon: "servicos", group: "negocio" },
   { href: "/planos", label: "Planos", icon: "planos", group: "negocio" },
-  { href: "/financeiro", label: "Finanças", icon: "financeiro", group: "negocio" },
+  { href: "/financeiro", label: "Financeiro", icon: "financeiro", group: "negocio" },
   { href: "/ajustes", label: "Ajustes", icon: "ajustes", group: "conta" },
 ];
 

@@ -35,7 +35,7 @@ export async function DeskKpis(p: P) {
 
 export async function DeskNext(p: P) {
   const d = await load(p);
-  if (!d) return <DeskError what="a próxima cliente" />;
+  if (!d) return <DeskError what="o próximo cliente" />;
   return <NextClient next={d.next} isToday={p.date === d.today} />;
 }
 

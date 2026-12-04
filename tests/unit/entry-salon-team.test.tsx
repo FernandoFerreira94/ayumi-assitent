@@ -26,12 +26,12 @@ const salon = () =>
     />,
   );
 
-/** Passo Salão do primeiro acesso: "Você trabalha sozinha ou com equipe?" (opcional; "com equipe" liga o passo a passo). */
-describe("EntrySalon: sozinha ou com equipe", () => {
+/** Passo Salão do primeiro acesso: "Você trabalha só ou com equipe?" (opcional; "com equipe" liga o passo a passo). */
+describe("EntrySalon: só ou com equipe", () => {
   it("sem resposta: não manda nada (salão de uma pessoa segue igual)", async () => {
     const user = userEvent.setup();
     salon();
-    expect(screen.getByRole("radiogroup", { name: "Você trabalha sozinha ou com equipe?" })).toBeInTheDocument();
+    expect(screen.getByRole("radiogroup", { name: "Você trabalha só ou com equipe?" })).toBeInTheDocument();
     await user.click(screen.getByRole("button", { name: /Salvar e continuar/ }));
     const fd = vi.mocked(saveOnboardingSalon).mock.calls.at(-1)![0] as FormData;
     expect(fd.has("team")).toBe(false);

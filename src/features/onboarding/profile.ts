@@ -2,7 +2,7 @@
  * Quem precisa ver as telas "Você" e "Seu salão", e por onde a entrada começa.
  * Funções puras: a tela e o banco ficam em EntryFlow / server.
  */
-import { hasFullOwnerName } from "@/features/salon/owner-name";
+import { hasOwnerName } from "@/features/salon/owner-name";
 import type { EntryStep } from "./steps";
 
 export type ProfileFields = {
@@ -12,12 +12,12 @@ export type ProfileFields = {
 };
 
 /**
- * Perfil completo para pular as telas novas: nome e sobrenome (um campo só, duas palavras),
+ * Perfil completo para pular as telas novas: o nome (sobrenome não é obrigatório),
  * nome do salão e pelo menos um segmento. Telefone e endereço não entram: podem ficar para depois.
  */
 export function isProfileComplete(p: ProfileFields): boolean {
   return (
-    hasFullOwnerName(p.ownerName) &&
+    hasOwnerName(p.ownerName) &&
     (p.name?.trim().length ?? 0) >= 2 &&
     (p.segments?.length ?? 0) >= 1
   );

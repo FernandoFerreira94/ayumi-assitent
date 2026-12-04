@@ -12,26 +12,37 @@ import { addDays, formatBRL, formatTime, todayStr } from "@/lib/dates";
  * no 1º aviso. Sem endereço cadastrado, as linhas 📍/🗺️ somem.
  */
 export const DEFAULT_BOOKING =
-  "Oi! Seu horário de {servico} está agendado 💜\n📅 {dia}\n🕒 {hora}\n📍 {endereco}\n🗺️ {mapa}";
+  "Oi! Seu horário de {servico} está agendado ✅\n📅 {dia}\n🕒 {hora}\n📍 {endereco}\n🗺️ {mapa}";
 /** Ao agendar com sinal pedido: o horário fica reservado e o sinal confirma (o bloco do sinal vem logo abaixo). */
 export const DEFAULT_BOOKING_DEPOSIT =
-  "Oi! Reservei seu horário de {servico} 💜\n📅 {dia}\n🕒 {hora}\n📍 {endereco}\n🗺️ {mapa}";
+  "Oi! Reservei seu horário de {servico} ✅\n📅 {dia}\n🕒 {hora}\n📍 {endereco}\n🗺️ {mapa}";
 /**
- * 1º aviso: um texto só para todas. O fim é do app: quem não confirmou recebe "Pode me confirmar?" (sem menu numerado);
+ * 1º aviso: um texto só para todas. O fim é do app: quem não confirmou recebe "Pode me confirmar?" e as opções;
  * quem já confirmou (ou tem sinal pendente) recebe só o texto, sem despedida.
  */
 export const DEFAULT_REMINDER = "Oi! Passando para lembrar do seu horário de {servico} {dia} às {hora} 😊";
 /** 2º aviso: mesmo jeito do 1º (o fim muda sozinho conforme a cliente já confirmou). */
 export const DEFAULT_SECOND = "Oi! Passando para lembrar do seu horário de {servico} {dia} às {hora} 😊";
-/** Fim automático dos avisos para quem ainda não confirmou. */
+/** Fim automático dos avisos para quem ainda não confirmou (antes das opções). */
 export const ASK_TAIL = "Pode me confirmar?";
 
 export const TEMPLATE_MAX = 600;
-export const REMINDER_VARS = ["nome", "servico", "dia", "hora", "valor", "salao", "endereco", "mapa", "profissional"] as const;
+export const REMINDER_VARS = [
+  "nome",
+  "servico",
+  "dia",
+  "hora",
+  "valor",
+  "estabelecimento",
+  "salao",
+  "endereco",
+  "mapa",
+  "profissional",
+] as const;
 type Var = (typeof REMINDER_VARS)[number];
 
-/** Uma vez, na 1ª mensagem automática que a cliente recebe: como parar (menos denúncia de spam e LGPD). */
-export const OPT_OUT_HINT = "Se preferir não receber lembretes, é só responder SAIR.";
+/** Opções que vão sempre no fim dos avisos: é por elas que o webhook entende a resposta (messaging/replies.ts). */
+export const OPTIONS = ["", "Responda com o número:", "1 - Confirmado", "2 - Reagendar", "3 - Cancelar"];
 
 /** Como a cliente é chamada: só o primeiro nome ("Maria") ou o nome inteiro salvo no contato. */
 export function clientCall(name: string, fullName = false): string {
@@ -75,7 +86,7 @@ export type MessageData = {
   startsAt: Date;
   priceCents?: number | null;
   /** Sinal pedido que ainda falta (centavos) e a chave Pix do salão: na mensagem de agendamento e nos avisos */
-  deposit?: { cents: number; pixKey?: string | null; copyPaste?: boolean } | null;
+  deposit?: { cents: number; pixKey?: string | null; copyPaste?: boolean; payUrl?: string | null } | null;
   /** Já pago ao agendar ("Já recebi"): vira uma linha "✅ Sinal recebido" / "✅ Pagamento recebido" */
   paid?: { cents: number; full: boolean } | null;
   /** Sessão de pacote deste horário ("3 de 6"): vira uma linha sutil (Ajustes > Mensagens liga/desliga) */
@@ -142,6 +153,8 @@ function fill(rawTemplate: string, a: MessageData, salon: SalonMessageOpts, day:
     dia: day,
     hora: formatTime(a.startsAt),
     valor: a.priceCents == null ? "" : formatBRL(a.priceCents),
+    estabelecimento: salon.name?.trim() || "",
+    // chave antiga, mantida para textos já salvos com {salao}
     salao: salon.name?.trim() || "",
     endereco: address,
     mapa: address ? salon.mapUrl || mapsUrl(address) : "",
@@ -153,8 +166,17 @@ function fill(rawTemplate: string, a: MessageData, salon: SalonMessageOpts, day:
     .trim();
 }
 
-/** Pedido do sinal: valor e Pix. Vai sempre (mesmo com texto editado), no fim da mensagem de agendamento. */
-export function depositLines(cents: number, pixKey?: string | null, copyPaste = false): string {
+/**
+ * Pedido do sinal: valor e Pix. Vai sempre (mesmo com texto editado), no fim da mensagem de agendamento.
+ * Com o Mercado Pago (`payUrl`): o link da página de pagamento no lugar da chave, e o horário confirma sozinho.
+ */
+export function depositLines(cents: number, pixKey?: string | null, copyPaste = false, payUrl?: string | null): string {
+  if (payUrl)
+    return [
+      `Para confirmar, falta só o sinal de ${formatBRL(cents)}.`,
+      `Pague por Pix ou cartão: ${payUrl}`,
+      "O horário confirma sozinho quando o pagamento cair 😊",
+    ].join("\n");
   const pix = pixKey?.trim();
   return [
     `Para confirmar, falta só o sinal de ${formatBRL(cents)}.`,
@@ -181,7 +203,7 @@ export function bookingText(a: MessageData, now: Date, salon: SalonMessageOpts =
   // Texto padrão com sinal pendente diz "Reservei" (quem confirma é o sinal); texto da dona é respeitado
   const base = withSession(salon.template?.trim() || (pending ? DEFAULT_BOOKING_DEPOSIT : DEFAULT_BOOKING), a);
   const template = pending
-    ? `${base}\n\n${depositLines(a.deposit!.cents, a.deposit!.pixKey, a.deposit!.copyPaste)}`
+    ? `${base}\n\n${depositLines(a.deposit!.cents, a.deposit!.pixKey, a.deposit!.copyPaste, a.deposit!.payUrl)}`
     : a.paid?.cents
       ? `${base}\n\n${paidLine(a.paid)}`
       : base;
@@ -192,20 +214,11 @@ export function bookingText(a: MessageData, now: Date, salon: SalonMessageOpts =
 const ASK_END = /[ \t]*\n*[ \t]*pode me confirmar\s*\?*\s*$/i;
 
 /**
- * Fecha com "Pode me confirmar?" um aviso que vale como 1º aviso (agendamento/remarcação dentro da janela), com a
- * mesma regra do reminderBody: tira "Pode me confirmar?" do fim e não repete se o texto já termina em "?".
- */
-export function withAskTail(text: string): string {
-  const own = text.replace(ASK_END, "").trimEnd();
-  return own.endsWith("?") ? own : `${own}\n\n${ASK_TAIL}`;
-}
-
-/**
  * Lembrete (1º e 2º aviso): o texto igual para todas e o fim do app. Quem ainda não confirmou recebe
- * "Pode me confirmar?" (sem menu numerado: a IA lê a resposta em texto livre).
+ * "Pode me confirmar?" e as opções 1/2/3 (sempre, mesmo com texto da dona: é por elas que a resposta é entendida).
  * Quem já confirmou (ou tem sinal pendente) recebe só o texto, sem despedida do app (30/11: a dona pediu mensagem
  * direta, sem "com carinho"; antes a despedida do app saía junto da dela). Sinal pendente só lembra o horário, sem
- * cobrar o sinal nem pedir confirmação: quem confirma é o sinal, e a dona pode já ter recebido sem marcar no app.
+ * cobrar o sinal nem pedir 1/2/3: quem confirma é o sinal, e a dona pode já ter recebido sem marcar no app.
  */
 function reminderBody(
   raw: string | null | undefined,
@@ -217,13 +230,13 @@ function reminderBody(
 ) {
   const ask = !confirmed && !a.deposit?.cents;
   const own = (raw?.trim() || fallback).replace(ASK_END, "").trimEnd();
-  // Texto que já pergunta ("confirma às 14h?") não ganha outra pergunta
+  // Texto que já pergunta ("confirma às 14h?") não ganha outra pergunta; as opções vêm do mesmo jeito
   const tail = ask && !own.endsWith("?") ? ASK_TAIL : "";
   const text = fill(own, a, salon, dayWord(a.startsAt, now));
-  // A linha do pacote vem antes da pergunta: o aviso termina nela (se o texto da dona já pergunta, a linha fica depois)
-  const body = a.session ? `${text}\n\n${sessionMessageLine(a.session)}` : text;
   // Texto de uma linha: o fim vai na mesma frase; texto em várias linhas: numa linha própria
-  return !tail ? body : body.includes("\n") ? `${body}\n${tail}` : `${body} ${tail}`;
+  const withTail = !tail ? text : text.includes("\n") ? `${text}\n${tail}` : `${text} ${tail}`;
+  const body = a.session ? `${withTail}\n\n${sessionMessageLine(a.session)}` : withTail;
+  return ask ? [body, ...OPTIONS].join("\n") : body;
 }
 
 /** 1º aviso (pede a confirmação a quem ainda não confirmou). */
@@ -232,7 +245,7 @@ export function reminderText(a: MessageData, now: Date, salon: SalonMessageOpts 
 }
 
 /**
- * 2º aviso: lembrete perto do horário. Quem ainda não confirmou recebe "Pode me confirmar?" no fim; quem já
+ * 2º aviso: lembrete perto do horário. Quem ainda não confirmou recebe as opções 1/2/3 no fim; quem já
  * confirmou recebe só o lembrete (com o padrão do app, sem o "Pode me confirmar?"). Nunca cancela sozinho.
  */
 export function secondReminderText(a: MessageData, now: Date, salon: SalonMessageOpts = {}, confirmed = false): string {
@@ -241,7 +254,7 @@ export function secondReminderText(a: MessageData, now: Date, salon: SalonMessag
 
 /** Aviso de remarcação (sai quando a dona muda o dia/horário). Sem endereço cadastrado, a linha 📍 some. */
 export const DEFAULT_RESCHEDULE =
-  "Oi! Seu horário de {servico} foi remarcado 💜\n📅 {dia}\n🕒 {hora}\n📍 {endereco}\n\nQualquer dúvida, é só me chamar!";
+  "Oi! Seu horário de {servico} foi remarcado ✅\n📅 {dia}\n🕒 {hora}\n📍 {endereco}\n\nQualquer dúvida, é só me chamar!";
 
 /** Aviso de remarcação. Não pede resposta (o lembrete do horário novo pede). */
 export function rescheduleText(
@@ -251,17 +264,17 @@ export function rescheduleText(
 ): string {
   const raw = salon.template?.trim() || DEFAULT_RESCHEDULE;
   // Já pagou algo (sinal): avisa que continua valendo
-  const template = a.paidCents ? `${raw}\n\nO que você já pagou continua valendo para o novo horário 💜` : raw;
+  const template = a.paidCents ? `${raw}\n\nO que você já pagou continua valendo para o novo horário.` : raw;
   return fill(template, a, salon, dayLabel(a.startsAt, now));
 }
 
 /** Aviso de cancelamento (quando a dona deixa "Avisar a cliente" ligado). Não pede resposta. */
 export const DEFAULT_CANCEL =
-  "Oi! Seu horário de {servico} ({dia}, às {hora}) foi cancelado. Se quiser marcar outro dia, é só me chamar 💜";
+  "Oi! Seu horário de {servico} ({dia}, às {hora}) foi cancelado. Se quiser marcar outro dia, é só me chamar.";
 
 /** Linha automática quando o que a cliente pagou virou crédito (nunca fala de sinal retido: isso é conversa da dona). */
 export const creditLine = (cents: number) =>
-  `O valor de ${formatBRL(cents)} que você já tinha pago ficou como crédito para o seu próximo horário 💜`;
+  `O valor de ${formatBRL(cents)} que você já tinha pago ficou como crédito para o seu próximo horário.`;
 
 export function cancelText(a: MessageData & { creditCents?: number }, now: Date, salon: SalonMessageOpts = {}): string {
   const body = fill(salon.template?.trim() || DEFAULT_CANCEL, a, salon, dayLabel(a.startsAt, now));
@@ -270,16 +283,16 @@ export function cancelText(a: MessageData & { creditCents?: number }, now: Date,
 
 /** Sinal recebido (a dona marcou "Sinal recebido" com "Avisar a cliente" ligado). Confirma o horário; não pede resposta. */
 export function depositReceivedText(a: MessageData & { receivedCents: number }, now: Date): string {
-  return `Recebi seu sinal de ${formatBRL(a.receivedCents)} 💜\nSeu horário de ${a.service} ${slotLabel(a.startsAt, now)} está confirmado.`;
+  return `Recebi seu sinal de ${formatBRL(a.receivedCents)} ✅\nSeu horário de ${a.service} ${slotLabel(a.startsAt, now)} está confirmado.`;
 }
 
-/** Respostas da cliente ao aviso (Ajustes > Mensagens > Respostas da cliente): sem nome e na 1ª pessoa, como os avisos. */
+/** Respostas a 1/2/3 (Ajustes > Mensagens > Respostas da cliente): sem nome e na 1ª pessoa, como os avisos. */
 export type ReplyKind = "confirm" | "reschedule" | "cancel";
 export const DEFAULT_REPLY: Record<ReplyKind, string> = {
   confirm: "Prontinho! Seu horário de {dia} às {hora} está confirmado.",
   reschedule:
     "Recebi seu pedido para remarcar o horário de {dia} às {hora}. Tem algum dia ou horário de preferência? Me diga aqui que eu verifico.",
-  cancel: "Recebi seu pedido para cancelar o horário de {dia} às {hora}. Já te chamo por aqui para finalizarmos 💜",
+  cancel: "Recebi seu pedido para cancelar o horário de {dia} às {hora}. Já te chamo por aqui para finalizarmos.",
 };
 export type ReplyTemplates = Partial<Record<ReplyKind, string | null>>;
 

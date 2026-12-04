@@ -18,11 +18,11 @@ async function prepara(page: Page) {
   await servico(page, "Hidratação", "70,00");
 
   await page.goto("/clientes");
-  await page.getByRole("button", { name: "Nova cliente" }).click();
+  await page.getByRole("button", { name: "Novo cliente" }).click();
   await page.getByLabel("Nome").fill("Ana Lima");
   await page.getByLabel("WhatsApp").fill("11987650000");
   await page.getByRole("button", { name: "Salvar" }).click();
-  await expect(page.getByText("Cliente cadastrada")).toBeVisible();
+  await expect(page.getByText("Cliente cadastrado")).toBeVisible();
 }
 
 test("agenda dois serviços com desconto: soma duração e valor", async ({ page }) => {
@@ -230,14 +230,14 @@ test("agendar: sem cliente, 'Nova cliente' cadastra na própria folha e já segu
   await page.goto(`/calendario?d=${dia}`);
   await page.getByRole("button", { name: "Agendar", exact: true }).first().click();
   const sheet = page.getByRole("dialog", { name: "Novo agendamento" });
-  await expect(sheet.getByText("Cadastre ao menos uma cliente (em Clientes).", { exact: true })).toBeVisible();
+  await expect(sheet.getByText("Cadastre ao menos um cliente (em Clientes).", { exact: true })).toBeVisible();
   if (shots) await page.screenshot({ path: `${shots}/agendar-1-sem-cliente.png` });
-  await sheet.getByRole("button", { name: "Nova cliente" }).click();
-  const nova = page.getByRole("dialog", { name: "Nova cliente" });
+  await sheet.getByRole("button", { name: "Novo cliente" }).click();
+  const nova = page.getByRole("dialog", { name: "Novo cliente" });
   await nova.getByLabel("Nome").fill("Bia Nova");
   await nova.getByLabel("Instagram").fill("bia.nova");
   await nova.getByRole("button", { name: "Salvar" }).click();
-  await expect(page.getByText("Cliente cadastrada")).toBeVisible();
+  await expect(page.getByText("Cliente cadastrado")).toBeVisible();
   // Cliente já escolhida: pula "Para quem?" e cai no serviço
   await expect(sheet.getByRole("heading", { name: "Qual serviço?" })).toBeVisible();
   if (shots) await page.screenshot({ path: `${shots}/agendar-3-cliente-escolhida.png` });
@@ -260,10 +260,10 @@ test("agendar: link '+ Nova cliente' aparece no 'Para quem?' e cadastra sem sair
   const sheet = page.getByRole("dialog", { name: "Novo agendamento" });
   await expect(sheet.getByRole("heading", { name: "Para quem?" })).toBeVisible();
   if (shots) await page.screenshot({ path: `${shots}/agendar-2-para-quem.png` });
-  await sheet.getByRole("button", { name: "Nova cliente" }).click();
-  const nova = page.getByRole("dialog", { name: "Nova cliente" });
+  await sheet.getByRole("button", { name: "Novo cliente" }).click();
+  const nova = page.getByRole("dialog", { name: "Novo cliente" });
   await nova.getByLabel("Nome").fill("Carla Insta");
   await nova.getByRole("button", { name: "Salvar" }).click();
-  await expect(page.getByText("Cliente cadastrada")).toBeVisible();
+  await expect(page.getByText("Cliente cadastrado")).toBeVisible();
   await expect(sheet.getByRole("heading", { name: "Qual serviço?" })).toBeVisible();
 });

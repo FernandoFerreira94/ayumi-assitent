@@ -1,6 +1,6 @@
 import { and, asc, between, count, desc, eq, gte, ilike, inArray, isNull, lt, ne, or, sql, sum } from "drizzle-orm";
 import type { Tx } from "@/db/client";
-import { appointments, clientLedger, clients, messages, services, unclearReplies } from "@/db/schema";
+import { appointments, clientLedger, clients, depositProofs, messages, services, unclearReplies } from "@/db/schema";
 import { serviceLabel } from "@/features/appointments/core";
 import { fail, ok, type ActionResult } from "@/lib/errors";
 import type { ClientInput } from "./schema";
@@ -157,6 +157,8 @@ export async function deleteClientRow(tx: Tx, id: string): Promise<ActionResult>
   await tx.delete(messages).where(eq(messages.clientId, id));
   // Respostas não entendidas guardadas para análise também saem (LGPD)
   await tx.delete(unclearReplies).where(eq(unclearReplies.clientId, id));
+  // Comprovante do sinal tem nome e dados bancários da cliente
+  await tx.delete(depositProofs).where(eq(depositProofs.clientId, id));
   await tx
     .update(clients)
     .set({

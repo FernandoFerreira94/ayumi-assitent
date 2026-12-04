@@ -51,8 +51,8 @@ export function NextClient({ next, isToday }: { next: Dashboard["next"]; isToday
   const masked = useValuesHidden() !== false;
   if (!next) {
     return (
-      <section aria-label={isToday ? "Próxima cliente" : "Primeira cliente do dia"} className={BOX}>
-        <h2 className={BOX_TITLE}>{isToday ? "Próxima cliente" : "Primeira cliente do dia"}</h2>
+      <section aria-label={isToday ? "Próximo cliente" : "Primeiro cliente do dia"} className={BOX}>
+        <h2 className={BOX_TITLE}>{isToday ? "Próximo cliente" : "Primeiro cliente do dia"}</h2>
         <p className="py-3 text-sm font-semibold text-muted">
           {isToday ? "Ninguém mais para hoje. Aproveite para chamar quem está no retorno." : "Nenhum atendimento nesse dia."}
         </p>
@@ -64,7 +64,7 @@ export function NextClient({ next, isToday }: { next: Dashboard["next"]; isToday
   const date = todayStr(next.startsAt);
   const notes = [next.clientNotes, next.appointmentNotes].filter(Boolean).join(" · ");
   const btn = "inline-flex min-h-11 items-center justify-center gap-2 rounded-full px-4 text-sm font-bold";
-  const title = !isToday ? "Primeira cliente do dia" : next.current ? "Atendendo agora" : "Próxima cliente";
+  const title = !isToday ? "Primeiro cliente do dia" : next.current ? "Atendendo agora" : "Próximo cliente";
 
   return (
     <section aria-label={title} className={BOX}>

@@ -104,7 +104,7 @@ export default async function ClientesPage({ searchParams }: PageProps<"/cliente
             filter ? (
               <EmptyState
                 icon="users"
-                title={`Nenhuma cliente em "${CLIENT_FILTERS[filter]}"`}
+                title={`Nenhum cliente em "${CLIENT_FILTERS[filter]}"`}
                 description={
                   filter === "sumidas"
                     ? `Ninguém está há ${GONE_DAYS} dias ou mais sem vir. Ótimo sinal!`

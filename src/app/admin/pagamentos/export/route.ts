@@ -16,7 +16,7 @@ export async function GET(req: Request) {
   await logAdminAccess({ userId, action: "export_payments", target: month });
   const payments = await getPayments(month);
   const csv = toCsv(
-    ["Data", "Salão", "Plano", "Método", "Status", "Valor", "Taxa", "Líquido", "Id MP"],
+    ["Data", "Estabelecimento", "Plano", "Método", "Status", "Valor", "Taxa", "Líquido", "Id MP"],
     payments.map((p) => [
       day.format(p.paidAt ?? p.createdAt),
       p.salonName,

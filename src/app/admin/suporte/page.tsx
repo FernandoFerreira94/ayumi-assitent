@@ -41,7 +41,7 @@ export default async function AdminSupportPage({ searchParams }: PageProps<"/adm
       {list.length === 0 ? (
         <p className="grid justify-items-center gap-2 rounded-2xl bg-surface p-6 text-center font-semibold text-muted">
           <Icon name="chat" size={28} className="text-primary-text" />
-          Nenhuma mensagem ainda. Quando um salão escrever em Ajustes &gt; Ajuda e suporte, aparece aqui e no seu celular.
+          Nenhuma mensagem ainda. Quando um estabelecimento escrever em Ajustes &gt; Ajuda e suporte, aparece aqui e no seu celular.
         </p>
       ) : (
         <ul className="divide-y divide-line overflow-hidden rounded-2xl bg-surface">

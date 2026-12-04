@@ -17,11 +17,11 @@ test("promoção de desconto: as 2 primeiras ganham 20%, aplica ao agendar, desa
   await expect(page.getByText("Serviço criado")).toBeVisible();
 
   await page.goto("/clientes");
-  await page.getByRole("button", { name: "Nova cliente" }).click();
+  await page.getByRole("button", { name: "Novo cliente" }).click();
   await page.getByLabel("Nome").fill("Carla Dias");
   await page.getByLabel("WhatsApp").fill("11987652222");
   await page.getByRole("button", { name: "Salvar" }).click();
-  await expect(page.getByText("Cliente cadastrada")).toBeVisible();
+  await expect(page.getByText("Cliente cadastrado")).toBeVisible();
 
   // Link antigo de Ajustes leva para a página Planos
   await page.goto("/ajustes/pagamentos?aba=pacotes");
@@ -35,15 +35,15 @@ test("promoção de desconto: as 2 primeiras ganham 20%, aplica ao agendar, desa
   await expect(nova.getByRole("list", { name: "Prévia dos preços" })).toContainText(/por\s*R\$\s36,00/);
   await shot(page, "5-promo-desconto");
   await nova.getByRole("button", { name: "Continuar" }).click();
-  await nova.getByLabel("Quantas clientes ganham").fill("2");
+  await nova.getByLabel("Quantos clientes ganham").fill("2");
   await nova.getByRole("button", { name: "Natal", exact: true }).click();
-  await expect(nova).toContainText("As 2 primeiras clientes que agendarem ganham 20% de desconto em Esmaltação");
+  await expect(nova).toContainText("Os 2 primeiros clientes que agendarem ganham 20% de desconto em Esmaltação");
   await shot(page, "6-promo-quem-ganha");
   await nova.getByRole("button", { name: "Criar promoção" }).click();
   await expect(page.getByText("Promoção criada", { exact: true })).toBeVisible();
   await expect(nova.getByLabel("Texto para divulgar")).toHaveValue(/✨ Natal · Estúdio E2E ✨/);
   await expect(nova.getByLabel("Texto para divulgar")).toHaveValue(/De R\$ 45,00 por R\$ 36,00/);
-  await expect(nova.getByLabel("Texto para divulgar")).toHaveValue(/Só para as 2 primeiras clientes!/);
+  await expect(nova.getByLabel("Texto para divulgar")).toHaveValue(/Só para os 2 primeiros clientes!/);
   await shot(page, "7-promo-texto");
   await nova.getByRole("button", { name: "Pronto" }).click();
   await expect(painel.getByRole("listitem", { name: "Natal: Ativa" })).toBeVisible();
@@ -78,7 +78,7 @@ test("promoção de desconto: as 2 primeiras ganham 20%, aplica ao agendar, desa
   const editar = page.getByRole("dialog", { name: "Editar promoção" });
   await expect(editar.getByLabel("Desconto em porcentagem")).toHaveValue("20");
   await editar.getByRole("button", { name: "Continuar" }).click();
-  await editar.getByLabel("Quantas clientes ganham").fill("3");
+  await editar.getByLabel("Quantos clientes ganham").fill("3");
   await editar.getByRole("button", { name: "Salvar" }).click();
   await expect(page.getByText("Promoção salva")).toBeVisible();
   await expect(painel).toContainText("restam 2");

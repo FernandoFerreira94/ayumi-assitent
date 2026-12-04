@@ -17,8 +17,7 @@ export function joinOwnerName(first: string, last: string): string {
   return `${first.trim()} ${last.trim()}`.trim().replace(/\s+/g, " ");
 }
 
-/** Tem nome e sobrenome (pelo menos duas palavras). */
-export function hasFullOwnerName(name: string | null | undefined): boolean {
-  const { first, last } = splitOwnerName(name);
-  return first.length > 0 && last.length > 0;
+/** Tem pelo menos o primeiro nome; o sobrenome não é obrigatório. */
+export function hasOwnerName(name: string | null | undefined): boolean {
+  return splitOwnerName(name).first.length > 0;
 }

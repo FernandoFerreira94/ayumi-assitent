@@ -71,7 +71,7 @@ export function PeriodCards({
                 confirm.reschedule ? `${confirm.reschedule} pediu para remarcar` : null,
               ]
                 .filter(Boolean)
-                .join(" · ") || "Todas confirmaram"}
+                .join(" · ") || "Todos confirmaram"}
         </p>
         <Bar pct={confirm.total ? confirm.confirmed / confirm.total : 0} tone="var(--ok)" />
       </section>

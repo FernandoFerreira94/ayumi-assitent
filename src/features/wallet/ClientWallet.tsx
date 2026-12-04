@@ -36,12 +36,12 @@ export function ClientWallet({
 }) {
   if (wallet.balanceCents === 0 && wallet.moves.length === 0) return null;
   return (
-    <section aria-label="Crédito da cliente" className="glass grid gap-2 rounded-2xl px-4 py-3">
+    <section aria-label="Crédito do cliente" className="glass grid gap-2 rounded-2xl px-4 py-3">
       <div className="flex items-center gap-3">
         <p className="min-w-0 flex-1">
           <span className="flex items-center gap-1.5 text-xs font-bold uppercase tracking-wide text-muted">
             <Icon name="wallet" size={14} className="text-primary-text" />
-            Crédito no salão
+            Crédito no estabelecimento
           </span>
           <span className={`block text-2xl font-bold tabular-nums ${wallet.balanceCents > 0 ? "text-ok" : ""}`}>
             {formatBRL(wallet.balanceCents)}
@@ -232,7 +232,7 @@ export function ClientPackages({
 }) {
   if (!canSell && packages.length === 0) return null;
   return (
-    <section aria-label="Pacotes da cliente" className="glass grid gap-2 rounded-2xl px-4 py-3">
+    <section aria-label="Pacotes do cliente" className="glass grid gap-2 rounded-2xl px-4 py-3">
       <div className="flex items-center gap-3">
         <span className="flex flex-1 items-center gap-1.5 text-xs font-bold uppercase tracking-wide text-muted">
           <Icon name="ticket" size={14} className="text-primary-text" />

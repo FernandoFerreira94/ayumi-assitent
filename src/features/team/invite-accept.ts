@@ -25,7 +25,7 @@ export async function inviteIsValid(token: string | null | undefined): Promise<b
  * profissional da dona como "sem acesso" e daria para convidar outra pessoa para a agenda dela.
  */
 export async function createOwnStudio(user: { id: string; name: string }): Promise<void> {
-  const studio = `Estúdio de ${user.name}`;
+  const studio = `Estabelecimento de ${user.name}`;
   await getDb().execute(sql`
     with t as (insert into tenants (name) values (${studio}) returning id),
     p as (

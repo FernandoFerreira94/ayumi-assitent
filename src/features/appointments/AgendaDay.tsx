@@ -566,7 +566,7 @@ export function AgendaDay({
               {h < win.end ? <div className="ag-hl half" style={{ top: y(h) + HOUR_PX / 2 }} /> : null}
             </div>
           ))}
-          {hours ? null : <div className="ag-closed">Salão fechado</div>}
+          {hours ? null : <div className="ag-closed">Estabelecimento fechado</div>}
           {pause && hours ? (
             <div
               className="ag-ev pause fixed-pause"
@@ -736,7 +736,7 @@ export function AgendaDay({
             {ask ? (
               <NotifyAsk
                 title={`Avisar ${ask.name} do novo horário?`}
-                text="Ela recebe a mensagem no WhatsApp e confirma o horário novo."
+                text="Ele recebe a mensagem no WhatsApp e confirma o horário novo."
                 yesLabel="Avisar no WhatsApp"
                 noLabel="Não avisar"
                 backLabel="Desfazer"

@@ -136,8 +136,8 @@ export function EditAppointmentSheet({
             <Drawer.Title className="pb-1 text-xl font-bold">Editar {clientName.split(/\s+/)[0]}</Drawer.Title>
             <Drawer.Description className="pb-4 text-sm font-semibold text-muted">
               {noPhone
-                ? "Ela não tem WhatsApp: avise do novo horário por onde vocês conversam."
-                : "Mudou o horário? Ao salvar, você escolhe se avisa a cliente no WhatsApp."}
+                ? "Ele não tem WhatsApp: avise do novo horário por onde vocês conversam."
+                : "Mudou o horário? Ao salvar, você escolhe se avisa o cliente no WhatsApp."}
             </Drawer.Description>
             <form
               id={formId}
@@ -241,7 +241,7 @@ export function EditAppointmentSheet({
               ) : askNotify && canTell ? (
                 <NotifyAsk
                   title={`Avisar ${first} do novo horário?`}
-                  text="Ela recebe a mensagem no WhatsApp e confirma o horário novo."
+                  text="Ele recebe a mensagem no WhatsApp e confirma o horário novo."
                   yesLabel="Salvar e avisar"
                   noLabel="Salvar sem avisar"
                   busy={pending}

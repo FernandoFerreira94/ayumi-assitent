@@ -3,9 +3,19 @@
 import { useRouter } from "next/navigation";
 import { useCallback, useEffect, useState, useSyncExternalStore, type ReactNode } from "react";
 import { Mascot } from "@/components/brand/Mascot";
+import { applyMascot } from "@/components/brand/applyMascot";
+import { MASCOTS, type MascotKind } from "@/components/brand/mascots";
+import { useMascotKind } from "@/components/brand/useMascotKind";
+import { saveMascot } from "@/features/salon/mascot-actions";
+import { MascotChooser } from "@/features/salon/MascotChooser";
+import { suggestedMascot } from "@/features/salon/mascot-suggest";
+import { segmentOf, writeSegCookie } from "@/lib/segment-device";
 import { notify } from "@/components/feedback/toast";
 import { LaunchNotice } from "@/features/launch/LaunchNotice";
-import { Icon } from "@/components/ui/Icon";
+import { Icon, IconTile, type IconName, type Tint } from "@/components/ui/Icon";
+import { activeSummary } from "@/features/reminders/center";
+import type { MessageSettings } from "@/features/reminders/core";
+import { MessagesCenter } from "@/features/reminders/MessagesCenter";
 import { authClient } from "@/lib/auth-client";
 import type { Day } from "@/features/hours/slots";
 import { useInstall } from "@/features/install/useInstall";
@@ -69,6 +79,9 @@ export function EntryFlow({
   profileComplete,
   onboardingPending,
   initialWeek,
+  messages,
+  messageAddress,
+  whatsappOn,
   googleConnected,
   locationOn,
   publicKey,
@@ -83,6 +96,12 @@ export function EntryFlow({
   profileComplete: boolean;
   onboardingPending: boolean;
   initialWeek: Day[];
+  /** Central de mensagens (já ativas por padrão): a tela Mensagens mostra e deixa editar. */
+  messages: MessageSettings;
+  /** Endereço do estúdio, para a prévia da mensagem. */
+  messageAddress: string;
+  /** WhatsApp já conectado (conta antiga): o resumo não fala em "conectar depois". */
+  whatsappOn: boolean;
   googleConnected: boolean;
   locationOn: boolean;
   publicKey: string | null;
@@ -102,6 +121,7 @@ export function EntryFlow({
   const [person, setPerson] = useState(initialPerson);
   const [greetName, setGreetName] = useState(initialFirstName);
   const [salonName, setSalonName] = useState(initialSalon.name);
+  const [segments, setSegments] = useState<Segment[]>(initialSalon.segments);
   const [results, setResults] = useState<EntryResults>({ push: "skipped", calendar: "skipped", location: "skipped" });
   const profileOnly = !continuesToHours(onboardingPending);
   const facts: EntryFacts = { push, googleConnected, locationOn: locationNow, profileComplete };
@@ -111,7 +131,9 @@ export function EntryFlow({
     (from: EntryStep, patch?: Partial<EntryResults>, over?: Partial<EntryFacts>) => {
       if (patch) setResults((r) => ({ ...r, ...patch }));
       setSub("main");
-      setStep((s) => (s === from ? nextStep(from, { push, googleConnected, locationOn: locationNow, profileComplete, ...over }) : s));
+      setStep((s) =>
+        s === from ? nextStep(from, { push, googleConnected, locationOn: locationNow, profileComplete, ...over }) : s,
+      );
     },
     [push, googleConnected, locationNow, profileComplete],
   );
@@ -146,17 +168,23 @@ export function EntryFlow({
           phoneFromWhatsapp={initialSalon.phoneFromWhatsapp}
           profileOnly={profileOnly}
           onBack={() => setStep("you")}
-          onSaved={(name) => {
+          onSaved={(name, segs) => {
             setSalonName(name);
+            setSegments(segs);
+            // Barbearia: o aparelho já lembra (login e ícone com o Topete)
+            writeSegCookie(segmentOf(segs));
             setGreetName(firstName(person.firstName) || greetName);
             if (profileOnly) {
               router.replace("/agenda");
               return;
             }
             advance("salon");
+            // A prévia das mensagens usa o nome e o endereço que acabaram de ser salvos
+            router.refresh();
           }}
         />
       )}
+      {shown === "assistant" && <AssistantScreen segments={segments} onDone={() => advance("assistant")} />}
       {shown === "hours" && (
         <EntryHours
           initial={initialWeek}
@@ -164,6 +192,14 @@ export function EntryFlow({
             setWeek(w);
             advance("hours");
           }}
+        />
+      )}
+      {shown === "messages" && (
+        <MessagesScreen
+          settings={messages}
+          salonName={salonName}
+          address={messageAddress}
+          onDone={() => advance("messages")}
         />
       )}
       {shown === "push" && !waiting && <PushScreen push={push} publicKey={publicKey} phone={phone} onDone={advance} />}
@@ -191,12 +227,15 @@ export function EntryFlow({
           }}
         />
       )}
+      {shown === "intro" && <IntroScreen onDone={() => advance("intro")} />}
       {shown === "done" && (
         <DoneScreen
           firstName={greetName}
           salonName={salonName}
           hours={describeHours(week)}
           rows={summaryRows(results, facts)}
+          messagesOn={activeSummary(messages).on}
+          whatsappOn={whatsappOn}
           onGo={async () => {
             const res = await finishOnboarding().catch(() => null);
             if (!res?.ok) return notify.error(res ? res.code : "NETWORK");
@@ -205,6 +244,196 @@ export function EntryFlow({
         />
       )}
     </>
+  );
+}
+
+/**
+ * Mensagens: já vêm ativas com o texto padrão. Mostra como a cliente recebe e deixa ligar, desligar e editar (mesma
+ * Central de Ajustes, sem o resumo e o rodapé). Nada trava: "Continuar" aceita como estão.
+ */
+function MessagesScreen({
+  settings,
+  salonName,
+  address,
+  onDone,
+}: {
+  settings: MessageSettings;
+  salonName: string;
+  address: string;
+  onDone: () => void;
+}) {
+  return (
+    <EntryScreen
+      step="messages"
+      align="start"
+      tag="Opcional · leva 1 minuto"
+      title="Suas mensagens para clientes já estão ativas"
+      text="Só saem depois que você conectar o WhatsApp, quando quiser, em Ajustes. Veja como chegam e mude o que quiser."
+      onSkip={onDone}
+      actions={<PrimaryButton onClick={onDone}>Continuar com estas mensagens</PrimaryButton>}
+    >
+      <div className="w-full">
+        <MessagesCenter compact settings={settings} salonName={salonName} address={address} />
+      </div>
+    </EntryScreen>
+  );
+}
+
+/**
+ * Seu assistente: escolhe o mascote (e as cores do app) já no primeiro acesso. Opcional: quem pula fica com a Bolha.
+ * A escolha aparece na hora (o app troca de cor) e só é salva no "Continuar"; Meu perfil troca depois.
+ */
+function AssistantScreen({ segments, onDone }: { segments: Segment[]; onDone: () => void }) {
+  const saved = useMascotKind();
+  // Barbearia já começa no Topete (só prévia: salva no "Continuar")
+  const [kind, setKind] = useState<MascotKind>(() => suggestedMascot(saved, segments));
+  useEffect(() => {
+    if (kind !== saved) applyMascot(kind, false);
+    // só na entrada da tela
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, []);
+  const [busy, setBusy] = useState(false);
+  const name = MASCOTS.find((m) => m.id === kind)?.name ?? "Bolha";
+
+  function pick(next: MascotKind) {
+    setKind(next);
+    applyMascot(next, false);
+  }
+
+  function skip() {
+    applyMascot(saved, false);
+    onDone();
+  }
+
+  async function confirm() {
+    if (kind === saved) return onDone();
+    setBusy(true);
+    const res = await saveMascot(kind).catch(() => null);
+    setBusy(false);
+    if (!res?.ok) return notify.error(res ? res.code : "NETWORK", () => void confirm());
+    applyMascot(kind);
+    onDone();
+  }
+
+  return (
+    <EntryScreen
+      step="assistant"
+      align="start"
+      tag="Opcional · dá para trocar depois"
+      title="Escolha seu assistente"
+      text="Ele aparece no app e nos avisos, e as cores do app mudam junto. Só você vê a sua escolha."
+      onSkip={skip}
+      actions={
+        <PrimaryButton onClick={confirm} busy={busy}>
+          Continuar com {name}
+        </PrimaryButton>
+      }
+    >
+      <div aria-hidden="true" className="grid justify-items-center">
+        <Mascot kind={kind} mood="happy" size={112} season={null} />
+      </div>
+      <MascotChooser current={kind} onPick={pick} segments={segments} />
+    </EntryScreen>
+  );
+}
+
+/** Cartões de "O que o Bubbly faz": uma frase e um mini exemplo de cada parte do app. */
+const INTRO: { title: string; text: string; icon: IconName; tint: Tint; sample: [string, string, boolean][] }[] = [
+  {
+    title: "Agenda",
+    text: "Marque em 3 toques. O Bubbly avisa, lembra e pede a confirmação do cliente sozinho.",
+    icon: "calendar",
+    tint: "lavender",
+    sample: [
+      ["09:00 · Carla · Sobrancelha", "Confirmou", true],
+      ["11:00 · Bia · Unhas", "Aguardando", false],
+      ["14:00 · Vaga livre", "", false],
+    ],
+  },
+  {
+    title: "Clientes",
+    text: "Cada cliente com telefone, histórico e o que costuma fazer. Dá para trazer do celular.",
+    icon: "users",
+    tint: "orange",
+    sample: [
+      ["Carla Souza", "12 visitas", true],
+      ["Bia Lima", "Faz 40 dias", false],
+      ["Ana Reis", "Nova", false],
+    ],
+  },
+  {
+    title: "Vagas",
+    text: "Os horários livres da semana num lugar só, prontos para oferecer a quem quer encaixe.",
+    icon: "sparkles",
+    tint: "blue",
+    sample: [
+      ["Hoje · 14:00", "1 h livre", true],
+      ["Amanhã · 10:30", "2 h livres", true],
+      ["Sex · 16:00", "1 h livre", true],
+    ],
+  },
+  {
+    title: "Financeiro",
+    text: "Quanto entrou, quanto saiu e o que ainda vai entrar, sem planilha.",
+    icon: "wallet",
+    tint: "green",
+    sample: [
+      ["Recebido no mês", "R$ 3.240", true],
+      ["Despesas", "R$ 820", false],
+      ["A receber", "R$ 610", false],
+    ],
+  },
+];
+
+/** "O que o Bubbly faz": 4 cartões, um por vez, com "Pular apresentação". Onde a atenção está alta. */
+function IntroScreen({ onDone }: { onDone: () => void }) {
+  const [at, setAt] = useState(0);
+  const card = INTRO[at];
+  const last = at === INTRO.length - 1;
+  return (
+    <EntryScreen
+      step="intro"
+      tag="Em 30 segundos"
+      title="Tudo o que o Bubbly faz por você"
+      onSkip={onDone}
+      skipLabel="Pular apresentação"
+      actions={
+        <>
+          <PrimaryButton onClick={() => (last ? onDone() : setAt(at + 1))}>
+            {last ? "Continuar" : "Próximo"}
+          </PrimaryButton>
+          {at > 0 ? <LinkButton onClick={() => setAt(at - 1)}>Voltar</LinkButton> : null}
+        </>
+      }
+    >
+      <section
+        aria-label={`${card.title}, ${at + 1} de ${INTRO.length}`}
+        aria-live="polite"
+        className="glass grid w-full gap-3 rounded-[1.75rem] p-4 text-left"
+      >
+        <div className="flex items-center gap-3">
+          <IconTile name={card.icon} tint={card.tint} size="lg" />
+          <h2 className="flex-1 text-lg font-bold">{card.title}</h2>
+          <span className="text-xs font-bold tabular-nums text-muted">
+            {at + 1} de {INTRO.length}
+          </span>
+        </div>
+        <p className="text-[15px] font-semibold leading-snug text-muted">{card.text}</p>
+        <ul aria-label="Exemplo" className="grid gap-1.5">
+          {card.sample.map(([label, status, ok]) => (
+            <li key={label} className="flex items-center gap-2 rounded-2xl bg-soft px-3 py-2.5 text-sm font-bold">
+              <span className="min-w-0 flex-1 truncate">{label}</span>
+              {status ? <span className={`text-xs ${ok ? "text-ok" : "text-muted"}`}>{status}</span> : null}
+            </li>
+          ))}
+        </ul>
+      </section>
+      <div className="flex gap-1.5" aria-hidden="true">
+        {INTRO.map((c, i) => (
+          <span key={c.title} className={`h-1.5 rounded-full ${i === at ? "w-5 bg-primary" : "w-1.5 bg-line"}`} />
+        ))}
+      </div>
+    </EntryScreen>
   );
 }
 
@@ -264,8 +493,8 @@ function PushScreen({
   return (
     <EntryScreen
       step="push"
-      title="Saiba na hora quando a cliente responder"
-      text="Avisamos quando alguém confirma, pede para remarcar ou marca pelo WhatsApp, e damos bom dia antes da primeira cliente."
+      title="Saiba na hora quando o cliente responder"
+      text="Avisamos quando alguém confirma, pede para remarcar ou marca pelo WhatsApp, e damos bom dia antes do primeiro cliente."
       onSkip={skip}
       actions={
         denied ? (
@@ -456,12 +685,16 @@ function DoneScreen({
   salonName,
   hours,
   rows,
+  messagesOn,
+  whatsappOn,
   onGo,
 }: {
   firstName: string;
   salonName: string;
   hours: string;
   rows: ReturnType<typeof summaryRows>;
+  messagesOn: number;
+  whatsappOn: boolean;
   onGo: () => Promise<unknown>;
 }) {
   const [busy, setBusy] = useState(false);
@@ -469,7 +702,11 @@ function DoneScreen({
   useEffect(() => {
     void finishOnboarding().catch(() => undefined);
   }, []);
-  const icons = { push: "bell", calendar: "calendar", location: "map" } as const;
+  const icons = {
+    push: ["bell", "orange"],
+    calendar: ["calendar", "blue"],
+    location: ["map", "teal"],
+  } as const satisfies Record<string, [IconName, Tint]>;
   const salonLabel = salonName.trim() || "Salvo";
   return (
     <EntryScreen
@@ -486,18 +723,42 @@ function DoneScreen({
               setBusy(false);
             }}
           >
-            Ir para a agenda
+            Começar a usar
           </PrimaryButton>
-          <Fine>Ajustes › Expediente, Notificações e Calendários</Fine>
+          <Fine>Ajustes › Mensagens, WhatsApp, Notificações e Calendários</Fine>
         </>
       }
     >
       <Mascot size={120} mood="happy" idle />
       <ul className="glass grid w-full gap-1 rounded-[1.75rem] p-3">
-        <SummaryItem icon="scissors" label="Salão" status={salonLabel} ok />
-        <SummaryItem icon="clock" label="Horários" status={hours} ok />
+        <SummaryItem icon="scissors" tint="pink" label="Estabelecimento" status={salonLabel} ok />
+        <SummaryItem icon="clock" tint="lavender" label="Horários" status={hours} ok />
+        <SummaryItem
+          icon="message"
+          tint="green"
+          label="Mensagens"
+          status={messagesOn === 1 ? "1 ativa" : `${messagesOn} ativas`}
+          ok={messagesOn > 0}
+        />
+        {whatsappOn ? null : (
+          <SummaryItem
+            icon="chat"
+            tint="gray"
+            label="WhatsApp"
+            hint="Conecte quando quiser, em Ajustes"
+            status="Depois"
+            ok={false}
+          />
+        )}
         {rows.map((r) => (
-          <SummaryItem key={r.key} icon={icons[r.key]} label={r.label} status={r.status} ok={r.ok} />
+          <SummaryItem
+            key={r.key}
+            icon={icons[r.key][0]}
+            tint={icons[r.key][1]}
+            label={r.label}
+            status={r.status}
+            ok={r.ok}
+          />
         ))}
       </ul>
       <LaunchNotice className="w-full" />
@@ -507,21 +768,26 @@ function DoneScreen({
 
 function SummaryItem({
   icon,
+  tint,
   label,
+  hint,
   status,
   ok,
 }: {
-  icon: "clock" | "bell" | "calendar" | "map" | "scissors";
+  icon: IconName;
+  tint: Tint;
   label: string;
+  hint?: string;
   status: string;
   ok: boolean;
 }) {
   return (
     <li className="flex items-center gap-3 px-2 py-2 text-sm font-bold">
-      <span className="grid size-9 shrink-0 place-content-center rounded-full bg-soft text-primary-text">
-        <Icon name={icon} size={18} />
+      <IconTile name={icon} tint={tint} />
+      <span className="grid flex-1">
+        {label}
+        {hint ? <span className="text-xs font-semibold text-muted">{hint}</span> : null}
       </span>
-      <span className="flex-1">{label}</span>
       <span className={`max-w-[55%] text-right text-xs ${ok ? "text-ok" : "text-muted"}`}>{status}</span>
     </li>
   );

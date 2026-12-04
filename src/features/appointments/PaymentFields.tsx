@@ -115,7 +115,7 @@ export function PaymentFields({
       {form && v.choice === "deposit" ? (
         <div className="flex gap-2" role="group" aria-label="Sinal">
           <button type="button" aria-pressed={asking} onClick={() => set({ ...v, request: true })} className={chip}>
-            Pedir à cliente
+            Pedir ao cliente
           </button>
           <button
             type="button"

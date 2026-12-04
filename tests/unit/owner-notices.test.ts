@@ -117,11 +117,11 @@ describe("textos", () => {
     const today = { served: 5, noShow: 1, cancelled: 0, reschedule: 2 };
     expect(dayEndText(0, today, { off: true }, true).title).toContain("trabalhamos muito");
     const t = dayEndText(0, today, { off: false, count: 3, firstTime: "09:00" }, false);
-    expect(t.body).toContain("Hoje: 5 clientes atendidas, 1 falta e 2 pedidos para remarcar.");
+    expect(t.body).toContain("Hoje: 5 clientes atendidos, 1 falta e 2 pedidos para remarcar.");
     expect(t.body).toContain("Amanhã: 3 clientes, a primeira às 09:00.");
     const one = { served: 1, noShow: 0, cancelled: 0, reschedule: 0 };
     expect(dayEndText(0, one, { off: false, count: 0, firstTime: null }, false).body).toContain(
-      "Hoje: 1 cliente atendida.\nAmanhã: agenda livre por enquanto.",
+      "Hoje: 1 cliente atendido.\nAmanhã: agenda livre por enquanto.",
     );
     expect(dayEndText(0, one, { off: true }, false).body).toContain("Amanhã: folga.");
   });

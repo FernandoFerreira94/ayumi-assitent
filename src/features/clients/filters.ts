@@ -1,9 +1,9 @@
 /** Filtros da lista de Clientes no desktop. Puro, para teste. */
 
 export const CLIENT_FILTERS = {
-  sumidas: "Sumidas",
+  sumidas: "Sumidos",
   fieis: "Mais fiéis",
-  novas: "Novas",
+  novas: "Novos",
 } as const;
 export type ClientFilter = keyof typeof CLIENT_FILTERS;
 export const isClientFilter = (v: unknown): v is ClientFilter => typeof v === "string" && v in CLIENT_FILTERS;
@@ -56,9 +56,9 @@ export function statsLine(s: Stats | undefined, now: Date): string {
 export function emptyClientsCopy(scoped: boolean): { title: string; description: string; book: boolean } {
   return scoped
     ? {
-        title: "Nenhuma cliente sua ainda",
-        description: "As clientes que você atender ou cadastrar aparecem aqui. Agende a primeira.",
+        title: "Nenhum cliente seu ainda",
+        description: "Os clientes que você atender ou cadastrar aparecem aqui. Agende o primeiro.",
         book: true,
       }
-    : { title: "Nenhuma cliente ainda", description: "Cadastre a primeira cliente para começar a agendar.", book: false };
+    : { title: "Nenhum cliente ainda", description: "Cadastre o primeiro cliente para começar a agendar.", book: false };
 }

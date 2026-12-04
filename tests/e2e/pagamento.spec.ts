@@ -12,11 +12,11 @@ async function prepara(page: Page) {
   await expect(page.getByText("Serviço criado")).toBeVisible();
 
   await page.goto("/clientes");
-  await page.getByRole("button", { name: "Nova cliente" }).click();
+  await page.getByRole("button", { name: "Novo cliente" }).click();
   await page.getByLabel("Nome").fill("Bia Souza");
   await page.getByLabel("WhatsApp").fill("11987651111");
   await page.getByRole("button", { name: "Salvar" }).click();
-  await expect(page.getByText("Cliente cadastrada")).toBeVisible();
+  await expect(page.getByText("Cliente cadastrado")).toBeVisible();
 }
 
 async function agenda(page: Page, dia: string, hora: string, pago: boolean | "sinal" | "pedir") {
@@ -26,8 +26,8 @@ async function agenda(page: Page, dia: string, hora: string, pago: boolean | "si
   if (pago === "sinal" || pago === "pedir") {
     await page.getByRole("button", { name: /^Sinal/ }).click();
     const s = page.getByRole("dialog", { name: "Sinal" });
-    // "Pedir à cliente" é o padrão, com a sugestão de Ajustes > Pagamentos: 30% de R$ 80 = R$ 24
-    await expect(s.getByRole("button", { name: "Pedir à cliente" })).toHaveAttribute("aria-pressed", "true");
+    // "Pedir ao cliente" é o padrão, com a sugestão de Ajustes > Pagamentos: 30% de R$ 80 = R$ 24
+    await expect(s.getByRole("button", { name: "Pedir ao cliente" })).toHaveAttribute("aria-pressed", "true");
     await expect(s.getByLabel("Valor do sinal")).toHaveValue("24,00");
     await s.getByLabel("Valor do sinal").fill("30,00");
     await expect(s.getByText(/Falta R\$\s50,00 no dia/)).toBeVisible();
@@ -134,7 +134,7 @@ test("cancelar o que já foi pago vira crédito, que dá para devolver na ficha"
   // Horário futuro: pergunta se avisa a cliente (a dona escolhe; nada vai marcado)
   await page.getByRole("button", { name: "Cancelar e avisar" }).click();
   // com 24 h ou mais de antecedência, tudo vira crédito (Ajustes > Pagamentos)
-  await expect(page.getByText(/Agendamento cancelado\. R\$\s80,00 virou crédito da cliente/)).toBeVisible();
+  await expect(page.getByText(/Agendamento cancelado\. R\$\s80,00 virou crédito do cliente/)).toBeVisible();
 
   await page.goto("/clientes");
   const cartao = page.getByRole("dialog", { name: "Bia Souza" });
@@ -142,7 +142,7 @@ test("cancelar o que já foi pago vira crédito, que dá para devolver na ficha"
     await page.getByRole("button", { name: /^Bia Souza/ }).click({ timeout: 1000 });
     await expect(cartao).toBeVisible({ timeout: 1000 });
   }).toPass();
-  const carteira = cartao.getByRole("region", { name: "Crédito da cliente" });
+  const carteira = cartao.getByRole("region", { name: "Crédito do cliente" });
   await expect(carteira).toContainText(/R\$\s80,00/);
   await expect(carteira).toContainText("Cancelou");
   await carteira.getByRole("button", { name: "Devolver" }).click();
@@ -193,7 +193,7 @@ test("Editar baixa o valor de um pago: a diferença vira crédito da cliente, se
   await folha.getByRole("button", { name: /^Desconto/ }).click();
   await folha.getByRole("button", { name: "Em R$" }).click();
   await folha.getByLabel("Desconto em reais").pressSequentially("2000");
-  const credito = folha.getByRole("region", { name: "Crédito da cliente" });
+  const credito = folha.getByRole("region", { name: "Crédito do cliente" });
   await expect(credito).toContainText(/R\$\s20,00 viram crédito de Bia/);
   await expect(folha.getByText("R$ 60,00", { exact: true })).toBeVisible();
   // Escolher devolver muda o texto; voltar para crédito
@@ -215,7 +215,7 @@ test("Editar baixa o valor de um pago: a diferença vira crédito da cliente, se
     await page.getByRole("button", { name: /^Bia Souza/ }).click({ timeout: 1000 });
     await expect(cartao).toBeVisible({ timeout: 1000 });
   }).toPass();
-  const carteira = cartao.getByRole("region", { name: "Crédito da cliente" });
+  const carteira = cartao.getByRole("region", { name: "Crédito do cliente" });
   await expect(carteira).toContainText(/R\$\s20,00/);
   await expect(carteira).toContainText("Valor do atendimento baixou");
   if (process.env.PRINTS) {

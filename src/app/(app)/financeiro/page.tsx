@@ -134,7 +134,7 @@ export default async function FinanceiroPage({ searchParams }: PageProps<"/finan
             <div>
               <dt className="flex items-center gap-1 text-xs font-bold text-muted">
                 <Icon name="arrowDown" size={14} className="text-fail" />
-                Gastos
+                Despesas
               </dt>
               <dd className="font-bold tabular-nums">{formatBRL(spentCents)}</dd>
             </div>
@@ -154,7 +154,7 @@ export default async function FinanceiroPage({ searchParams }: PageProps<"/finan
           </dl>
         </section>
 
-        {/* Logo abaixo do saldo: lançar gasto é a ação principal da tela */}
+        {/* Logo abaixo do saldo: lançar despesa é a ação principal da tela */}
         <div className="lg:col-span-2">
           <NewExpenseSheet date={sheetDate} today={today} categories={custom} />
         </div>
@@ -229,7 +229,7 @@ export default async function FinanceiroPage({ searchParams }: PageProps<"/finan
           <section aria-labelledby="pagamentos" className={card}>
             <div className="flex items-center gap-2">
               <h2 id="pagamentos" className={`${h2} flex-1`}>
-                Pagamentos das clientes
+                Pagamentos dos clientes
               </h2>
               <WalletRulesSheet guide={walletGuide(policy)} className="-my-2 -mr-2" />
             </div>
@@ -258,11 +258,11 @@ export default async function FinanceiroPage({ searchParams }: PageProps<"/finan
             )}
           </section>
 
-          {/* Gráfico + acordeão por categoria num cartão só: com muitos gastos a tela não vira uma lista sem fim */}
+          {/* Gráfico + acordeão por categoria num cartão só: com muitas despesas a tela não vira uma lista sem fim */}
           <section aria-labelledby="lancamentos" className={card}>
             <div className="flex items-baseline gap-2">
               <h2 id="lancamentos" className={`${h2} flex-1`}>
-                Gastos do mês
+                Despesas do mês
               </h2>
               {spent.length ? (
                 <span className="text-xs font-semibold text-muted">
@@ -271,13 +271,13 @@ export default async function FinanceiroPage({ searchParams }: PageProps<"/finan
               ) : null}
             </div>
             {spentCents === 0 ? (
-              <p className="py-4 text-center text-sm font-semibold text-muted">Nenhum gasto lançado nesse mês.</p>
+              <p className="py-4 text-center text-sm font-semibold text-muted">Nenhuma despesa lançada nesse mês.</p>
             ) : (
               <>
                 <ServicePie
                   slices={expenseSlices(spent, catalog(custom))}
                   total={spentCents}
-                  label="gasto"
+                  label="despesa"
                   palette="expense"
                   legend={false}
                 />

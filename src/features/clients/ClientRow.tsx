@@ -313,7 +313,7 @@ export function EditSheet({
   const [state, action] = useActionState(async (prev: ActionResult | null, fd: FormData) => {
     const res = await updateClient(client.id, prev, fd);
     if (res.ok) {
-      notify.success("Cliente atualizada");
+      notify.success("Cliente atualizado");
       onOpenChange(false);
     } else if (res.code !== "VALIDATION" && res.code !== "PHONE_EXISTS") {
       notify.error(res.code);

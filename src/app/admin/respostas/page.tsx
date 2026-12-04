@@ -11,9 +11,9 @@ import { UnclearLabelButtons } from "@/features/messaging/ui/UnclearLabelButtons
 export const metadata: Metadata = { title: "Respostas" };
 
 const DECISION_TEXT = {
-  alerted: "Avisou a dona",
+  alerted: "Avisou o responsável",
   silent: "Ficou em silêncio",
-  guess: "Avisou a dona (palpite)",
+  guess: "Avisou o responsável (palpite)",
   ambiguous: "Mais de um horário aberto",
 } as const;
 
@@ -39,7 +39,7 @@ export default async function AdminUnclearPage() {
   return (
     <AdminShell
       title="Respostas"
-      subtitle="O que as clientes responderam e o sistema não entendeu (últimos 90 dias)"
+      subtitle="O que os clientes responderam e o sistema não entendeu (últimos 90 dias)"
       icon="message"
       tint="teal"
     >

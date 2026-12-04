@@ -53,6 +53,8 @@
 
 ## Avisos e push por profissional (task A5)
 - Push de atendimento (resposta da cliente no WhatsApp e "não respondeu") vai ao login da profissional do atendimento mais dona/admin (`push/recipients.ts`, `team/membership.membersOf`). Conversa sem atendimento: só dona/admin.
+- Sinal pago (merge da main, 03/12): o push do comprovante lido pela IA (`deposit-proofs/core`) e o do Mercado Pago (`payments/notify`) seguem a mesma regra (`push/recipients-server.appointmentRecipientsOf`, chamado fora do `withTenant`). Teste: `tests/db/payment-push-team.test.ts`.
+- Comprovante do sinal (#311): a profissional vê e resolve só os dos atendimentos dela; dona e gerente, todos (detalhes em `lembretes.md`).
 - Avisos do dia: dona/admin recebem o resumo do salão; profissional o da própria agenda (e só se trabalha no dia). Detalhes em `avisos-push.md`.
 - Chave `{profissional}` nos textos de WhatsApp (agendamento, 1º e 2º aviso), vazia no salão com uma só profissional ativa (`reminders/text.professionalLabel`). Chip na Central de mensagens.
 - Cuidado: login com papel `professional` sem profissional ligada (o antigo `staff`) não recebe push de atendimento nem aviso do dia.
@@ -92,7 +94,7 @@
 | | Dona | Gerente | Profissional |
 |---|---|---|---|
 | Agenda | todas | todas | só a dela |
-| Clientes | todas | todas | as dela (atendeu ou cadastrou); todas com Recursos > "Profissional vê todas" |
+| Clientes | todas | todas | as dela (atendeu ou cadastrou); todas com Recursos > "Profissional vê todos os clientes" |
 | Serviços | edita, com receita | edita, sem receita (decisão a da prancha) | só vê |
 | Equipe | tudo, com papel, vínculo e mês | nome, cor, horários, convite de profissional | não abre |
 | Financeiro, Planos, Pagamentos, WhatsApp, Mensagens | sim | não | não |
@@ -106,7 +108,7 @@
 - Testes: `tests/unit/professional-sheet.test.tsx`, `tests/db/team-sheet-actions.test.ts`, `tests/db/commission.test.ts`.
 
 ## Recursos do salão: tela (segmento 1, Task 7)
-- `/ajustes/recursos` (só a dona: `requireTenantFor` + `salon.features`): `salon/FeaturesPanel.tsx` (plano no topo, interruptores Comissão automática, Profissional vê todas as clientes e Calendário do salão, com toast; erro volta o interruptor; IA no WhatsApp leva a `/ajustes/mensagens#ia`; lista "em breve" sem interruptor). Ação `salon/actions.saveFeatures(patch)` (zod estrito: só os três campos booleanos; `FORBIDDEN` fora da dona). Linha "Recursos do salão" em Ajustes (`settings/sections.featuresLine`; só a dona, pelo `canOpenPath`).
+- `/ajustes/recursos` (só a dona: `requireTenantFor` + `salon.features`): `salon/FeaturesPanel.tsx` (plano no topo, interruptores Comissão automática, Profissional vê todos os clientes e Calendário do salão, com toast; erro volta o interruptor; IA no WhatsApp leva a `/ajustes/mensagens#ia`; lista "em breve" sem interruptor). Ação `salon/actions.saveFeatures(patch)` (zod estrito: só os três campos booleanos; `FORBIDDEN` fora da dona). Linha "Recursos do salão" em Ajustes (`settings/sections.featuresLine`; só a dona, pelo `canOpenPath`).
 - Ajustes > Calendários da dona com 2+ profissionais ativas: cartão "Calendário do salão" (`salon/SalonCalendarChoice.tsx`, Todo o salão / Só os meus = `ownerCalendarAll`). Salão de uma pessoa não vê o cartão. Trocar a escolha não ressincroniza o que já está no Google: vale para os próximos atendimentos e os alterados (texto embaixo do interruptor e do cartão, `SALON_CALENDAR_NOTE`).
 - Testes: `tests/unit/features-panel.test.tsx`, `tests/unit/features-actions.test.ts`, `tests/unit/salon-calendar-choice.test.tsx`, `tests/unit/settings-sections.test.ts`.
 
@@ -120,3 +122,5 @@
 ## e2e do segmento 1
 - `tests/e2e/equipe.spec.ts`: a dona convida uma gerente (ela vê a agenda de todas e não abre `/financeiro` nem `/ajustes/recursos`; na Equipe, sem vínculo nem valores); a profissional vê só as clientes dela e, com o recurso ligado pela dona, todas; a dona liga a comissão, define a Bia como parceira com 30% e vê "Este mês".
 
+## Textos neutros (03/12, merge da main)
+- Seguem a main (#302/#305): masculino genérico e sem "a profissional/ela". Vínculos na tela: **Vínculo CLT** (`employee`, linha "CLT · 10%"), **Parceria** (`partner`, "Parceria · estabelecimento 30%"; o subtítulo mantém "Salão-Parceiro", nome da Lei 13.352) e **Aluguel de espaço** (`rent`). Filtro da agenda "Todos / por profissional", convite "Você recebeu um convite!", entrada "Você trabalha só ou com equipe?". Identificadores e enums não mudaram.

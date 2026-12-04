@@ -39,6 +39,14 @@ export async function findTenantId(): Promise<string | null> {
   return rows[0]?.tenant_id ?? null;
 }
 
+/** Vínculo de quem está logado (estabelecimento, papel e profissional), sem redirecionar: null sem sessão ou vínculo. */
+export async function findMembership() {
+  const session = await getSession();
+  if (!session) return null;
+  const m = await membershipOf(session.user.id);
+  return m ? { userId: session.user.id, ...m } : null;
+}
+
 /** `requireTenant` para uma tela que o papel pode não abrir: sem permissão, volta ao painel. */
 export async function requireTenantFor(pathname: string) {
   const me = await requireTenant();

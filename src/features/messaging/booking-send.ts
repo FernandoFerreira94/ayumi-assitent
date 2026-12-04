@@ -1,7 +1,7 @@
 import "server-only";
-import { and, count, eq, isNotNull, isNull, lte, ne, sql } from "drizzle-orm";
+import { and, eq, isNotNull, isNull, lte, sql } from "drizzle-orm";
 import { getDb, withTenant } from "@/db/client";
-import { appointments, clients, messages, professionals, services, tenants } from "@/db/schema";
+import { appointments, clients, professionals, services, tenants } from "@/db/schema";
 import { bookingText } from "./booking";
 import { messagingForInstance } from "./evolution";
 import { sendDirect } from "./send";
@@ -11,11 +11,14 @@ import { errCode } from "@/lib/log";
 import { paidCentsSql } from "@/features/wallet/core";
 import { sessionUseSql } from "@/features/wallet/packages";
 import { parseSessionUse } from "@/features/wallet/session-use";
-import { OPT_OUT_HINT, professionalLabel, withAskTail } from "@/features/reminders/text";
+import { OPTIONS, professionalLabel } from "@/features/reminders/text";
 import { asFirstReminder } from "./reschedule-send";
 import { pixCopyPaste } from "@/features/wallet/pix-brcode";
 import { nextSendable } from "@/features/reminders/quiet";
 import { mapLinkUrl } from "@/features/salon/map-link";
+import { mpEnabled } from "@/features/payments/accounts";
+import { openCharge } from "@/features/payments/charges";
+import { payLinkUrl } from "@/features/payments/urls";
 
 export const BOOKING_RETRY_MS = 5 * 60_000;
 /** Depois disso a mensagem de agendamento não é mais tentada (o 1º aviso cobre). */
@@ -32,6 +35,7 @@ export async function sendBookingMessage(
   tenantId: string,
   appointmentId: string,
   now = new Date(),
+  opts: { onlyDeposit?: boolean } = {},
 ): Promise<BookingMessageResult> {
   try {
     const [t] = await getDb()
@@ -41,6 +45,7 @@ export async function sendBookingMessage(
         template: tenants.bookingTemplate,
         fullName: tenants.clientNameFull,
         pixKey: tenants.pixKey,
+        depositMode: tenants.depositMode,
         address: tenants.address,
         city: tenants.addressCity,
         packageLine: tenants.packageLine,
@@ -82,13 +87,27 @@ export async function sendBookingMessage(
     if (!a || !a.phone || a.optedOut || a.startsAt <= now) return "skipped";
     if (a.status !== "pending_confirmation" && a.status !== "confirmed") return "skipped";
     // Sinal pedido que o crédito da cliente ainda não cobriu: vai com o valor e o Pix
-    const left = a.depositRequestedCents && a.paidCents < a.depositRequestedCents ? a.depositRequestedCents - a.paidCents : 0;
+    const left =
+      a.depositRequestedCents && a.paidCents < a.depositRequestedCents ? a.depositRequestedCents - a.paidCents : 0;
     // Desligada em Ajustes > Mensagens: nada sai ao agendar (o 1º aviso continua, se estiver ligado). Sinal pendente
     // fica como antes: a mensagem com o valor e o Pix sai mesmo assim, senão a cliente não tem como pagar
     if (t && !t.on && !left) return "skipped";
+    // Evento da agenda pessoal que virou agendamento e a dona escolheu "Não avisar": a cliente já sabe do horário.
+    // Só o pedido de sinal sai (senão ela não tem como pagar); o 1º aviso continua no horário dele
+    if (opts.onlyDeposit && !left) return "skipped";
     // Pix "copia e cola" com o valor: vai sozinho numa 2ª mensagem (null = chave não reconhecida; só a chave em texto)
-    const code = left ? pixCopyPaste({ key: t?.pixKey, name: t?.name, city: t?.city, cents: left }) : null;
-    const deposit = left ? { cents: left, pixKey: t?.pixKey, copyPaste: !!code } : null;
+    // Sinal pelo Mercado Pago: link da página de pagamento (o horário confirma sozinho). Sem conta ativa ou sem
+    // tempo para o Pix (menos de 30 min), cai no Pix próprio como antes
+    const charge =
+      left && t?.depositMode === "mercadopago" && mpEnabled()
+        ? await withTenant(tenantId, (tx) => openCharge(tx, appointmentId, now)).catch((e) => {
+            console.error(JSON.stringify({ level: "warn", msg: "booking_charge_failed", ...errCode(e) }));
+            return null;
+          })
+        : null;
+    const payUrl = charge ? payLinkUrl(charge.linkToken) : null;
+    const code = left && !payUrl ? pixCopyPaste({ key: t?.pixKey, name: t?.name, city: t?.city, cents: left }) : null;
+    const deposit = left ? { cents: left, pixKey: t?.pixKey, copyPaste: !!code, payUrl } : null;
     // Sessão do pacote ("Sessão 3 de 6 do seu pacote"), se a dona deixou ligado em Ajustes > Mensagens
     const session = t?.packageLine ? parseSessionUse(a.session) : null;
     // Pago ao agendar ("Já recebi"/pagou tudo): uma linha de recibo, sem pedir nada
@@ -101,20 +120,11 @@ export async function sendBookingMessage(
       address: t?.address,
       mapUrl: mapLinkUrl(tenantId),
     });
-    // Agendou já dentro da janela do 1º aviso: esta mensagem vale como o 1º aviso (pede a confirmação),
+    // Agendou já dentro da janela do 1º aviso: esta mensagem vale como o 1º aviso (pede a confirmação com 1/2/3),
     // senão o worker mandaria o lembrete minutos depois da confirmação
-    // Com sinal pendente não pede confirmação: quem confirma é o sinal (o 1º aviso só lembra o horário, sem pergunta)
+    // Com sinal pendente não pede 1/2/3: quem confirma é o sinal (o 1º aviso lembra o sinal, sem opções)
     const asReminder = !!t && !deposit && asFirstReminder(a, t, now);
-    // 1ª mensagem automática que a cliente recebe deste estúdio: conta, uma vez só, que dá para parar
-    const [{ before }] = await withTenant(tenantId, (tx) =>
-      tx
-        .select({ before: count() })
-        .from(messages)
-        .where(and(eq(messages.clientId, a.clientId), eq(messages.direction, "out"), ne(messages.kind, "manual"))),
-    );
-    // Como o 1º aviso do worker: a pergunta vem antes da dica de parar
-    const ask = asReminder ? withAskTail(body) : body;
-    const text = before === 0 ? `${ask}\n\n${OPT_OUT_HINT}` : ask;
+    const text = asReminder ? [body, ...OPTIONS].join("\n") : body;
     const res = await sendDirect(port, a.phone, text);
     if (!res.ok) {
       console.error(JSON.stringify({ level: "warn", msg: "booking_message_failed", code: res.code }));
@@ -126,7 +136,9 @@ export async function sendBookingMessage(
             .update(appointments)
             .set({ bookingRetryAt: nextSendable(new Date(now.getTime() + BOOKING_RETRY_MS)) })
             .where(eq(appointments.id, appointmentId)),
-        ).catch((e) => console.error(JSON.stringify({ level: "warn", msg: "booking_retry_mark_failed", ...errCode(e) })));
+        ).catch((e) =>
+          console.error(JSON.stringify({ level: "warn", msg: "booking_retry_mark_failed", ...errCode(e) })),
+        );
       return "failed";
     }
     // Já saiu: falha ao gravar na conversa não pode virar "não enviada". Como 1º aviso, entra como lembrete
@@ -181,7 +193,10 @@ export async function sendBookingMessage(
  * Rodada do worker: mensagens de agendamento que falharam por instabilidade. Toma o pendente num UPDATE atômico
  * (duas rodadas nunca mandam a mesma) e tenta de novo; nova falha volta a marcar a próxima tentativa.
  */
-export async function sendDueBookingRetries(tenantId: string, now = new Date()): Promise<{ sent: number; failed: number }> {
+export async function sendDueBookingRetries(
+  tenantId: string,
+  now = new Date(),
+): Promise<{ sent: number; failed: number }> {
   const due = await withTenant(tenantId, (tx) =>
     tx
       .update(appointments)

@@ -47,7 +47,7 @@ export async function registerNativePush(): Promise<string> {
     await PushNotifications.createChannel({
       id: ANDROID_CHANNEL,
       name: "Avisos",
-      description: "Pendências, respostas das clientes e avisos do dia",
+      description: "Pendências, respostas dos clientes e avisos do dia",
       importance: 4,
       visibility: 1,
       lightColor: "#6D4AFF",

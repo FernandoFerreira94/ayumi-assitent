@@ -9,7 +9,7 @@ import { DOT_STEPS, PROFILE_DOTS } from "./steps";
 
 const input = "min-h-13 w-full min-w-0 rounded-full border px-5 text-base font-semibold";
 
-/** Entrada › Você: nome e sobrenome em dois campos; ao salvar, viram `tenants.owner_name`. */
+/** Entrada › Você: nome (obrigatório) e sobrenome em dois campos; ao salvar, viram `tenants.owner_name`. */
 export function EntryYou({
   initial,
   profileOnly,
@@ -106,7 +106,7 @@ export function EntryYou({
           </label>
           {field === "lastName" ? (
             <span id="entry-last-err" role="alert" className="text-xs font-semibold text-primary-text">
-              Informe seu sobrenome
+              Sobrenome muito longo
             </span>
           ) : null}
         </div>

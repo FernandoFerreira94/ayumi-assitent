@@ -459,6 +459,10 @@ export const SCHEDULE_RESET = {
   aiHandoffAt: null,
   pendingReply: null,
   autoDoneAt: null,
+  reschedulePrefDate: null,
+  reschedulePrefTime: null,
+  reschedulePrefPeriod: null,
+  reschedulePrefAt: null,
 };
 
 /** Só conclui sozinho o que terminou nestes dias: o atraso antigo (antes da função existir) fica para a dona. */
@@ -874,7 +878,7 @@ export async function editDetails(
           appointmentId: id,
           kind: "credit_in",
           amountCents: credited,
-          reason: moveOut ? "Trocou a cliente do horário" : "Valor do atendimento baixou",
+          reason: moveOut ? "Trocou o cliente do horário" : "Valor do atendimento baixou",
           createdBy,
         });
       // "Devolver agora": sai do crédito na hora, pela mesma forma em que ela pagou

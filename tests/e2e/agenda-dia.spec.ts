@@ -13,11 +13,11 @@ async function prepara(page: Page) {
   await expect(page.getByText("Serviço criado")).toBeVisible();
 
   await page.goto("/clientes");
-  await page.getByRole("button", { name: "Nova cliente" }).click();
+  await page.getByRole("button", { name: "Novo cliente" }).click();
   await page.getByLabel("Nome").fill("Ana Lima");
   await page.getByLabel("WhatsApp").fill("11987650000");
   await page.getByRole("button", { name: "Salvar" }).click();
-  await expect(page.getByText("Cliente cadastrada")).toBeVisible();
+  await expect(page.getByText("Cliente cadastrado")).toBeVisible();
 }
 
 async function agenda(page: Page, dia: string, hora: string) {
@@ -57,7 +57,7 @@ test("Remarcar pergunta se avisa a cliente ao salvar um horário novo", async ({
   await page.getByRole("button", { name: /Ana Lima, Escova, 11:00/ }).click();
   await page.getByRole("button", { name: "Remarcar" }).click();
   // Sem checkbox: o aviso não vai marcado
-  await expect(page.getByRole("switch", { name: "Avisar a cliente no WhatsApp" })).toHaveCount(0);
+  await expect(page.getByRole("switch", { name: "Avisar o cliente no WhatsApp" })).toHaveCount(0);
   await page.getByLabel("Horário").selectOption("12:00");
   await page.getByRole("button", { name: "Salvar" }).click();
   await expect(page.getByRole("alertdialog", { name: "Avisar Ana do novo horário?" })).toBeVisible();
@@ -129,7 +129,7 @@ test("Editar muda valor adicional, desconto e observação sem mandar mensagem",
   await folha.getByRole("button", { name: "Aumentar 15 minutos" }).click();
   await expect(folha.getByText("· até 16:15")).toBeVisible();
   // Sem interruptor: ao salvar, pergunta se avisa (nada marcado)
-  await expect(folha.getByRole("switch", { name: "Avisar a cliente no WhatsApp" })).toHaveCount(0);
+  await expect(folha.getByRole("switch", { name: "Avisar o cliente no WhatsApp" })).toHaveCount(0);
   await folha.getByRole("button", { name: "Salvar" }).click();
   await expect(folha.getByRole("alertdialog", { name: "Avisar Ana do que mudou?" })).toBeVisible();
   await folha.getByRole("button", { name: "Salvar sem avisar" }).click();
@@ -145,11 +145,11 @@ test("Editar troca a cliente e o serviço do agendamento", async ({ page }) => {
   await prepara(page);
   // Segunda cliente e segundo serviço
   await page.goto("/clientes");
-  await page.getByRole("button", { name: "Nova cliente" }).click();
+  await page.getByRole("button", { name: "Novo cliente" }).click();
   await page.getByLabel("Nome").fill("Bia Souza");
   await page.getByLabel("WhatsApp").fill("11987651111");
   await page.getByRole("button", { name: "Salvar" }).click();
-  await expect(page.getByText("Cliente cadastrada")).toBeVisible();
+  await expect(page.getByText("Cliente cadastrado")).toBeVisible();
   await page.goto("/servicos");
   await page.getByRole("button", { name: "Criar serviço" }).click();
   await page.getByRole("dialog").getByRole("textbox", { name: "Nome", exact: true }).fill("Hidratação");

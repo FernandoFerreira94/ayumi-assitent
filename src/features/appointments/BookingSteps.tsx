@@ -28,6 +28,7 @@ import { bestPromotion } from "@/features/wallet/promotion-rules";
 import { bookingConflict, bookingExtras, bookingSlots, type BookingExtras } from "./actions";
 import { daySpan, OUTSIDE_HOURS, outsideHours, pauseOverlap, pauseWarning } from "./agenda-grid";
 import { PauseConfirm } from "./PauseConfirm";
+import { NotifyAsk } from "./NotifyAsk";
 import { hhmm } from "./timeline";
 import type { ClientOption, ServiceOption } from "./options";
 import { chosenWeek, type ProfessionalOption } from "@/features/team/agenda-scope";
@@ -140,6 +141,8 @@ export function BookingSteps(p: BookingStepsProps) {
   /** Dia/horário/duração que a pessoa já confirmou mesmo pegando a pausa. */
   const [pauseOk, setPauseOk] = useState<string | null>(null);
   const [askPause, setAskPause] = useState(false);
+  /** Evento de fora virando agendamento: pergunta se avisa a cliente (padrão: não avisar). */
+  const [askNotify, setAskNotify] = useState(false);
   const formRef = useRef<HTMLFormElement>(null);
   const headRef = useRef<HTMLHeadingElement>(null);
   const scrollRef = useRef<HTMLDivElement>(null);
@@ -266,6 +269,26 @@ export function BookingSteps(p: BookingStepsProps) {
   }, [conflictKey, p.fromBlockId]);
   const conflictHit = conflictKey && conflict?.key === conflictKey ? conflict.hit : null;
 
+  // Evento do Google/iPhone virando agendamento: a cliente já sabe do horário, então pergunta antes de avisar.
+  // Só quando algo sairia (WhatsApp e mensagem de agendamento ligados, cliente com telefone, de hoje em diante;
+  // horário que já passou o servidor não avisa).
+  // Pedido de sinal sempre sai (leva o valor e o Pix), então não pergunta.
+  const askTell =
+    !!p.fromBlockId &&
+    !!extras?.message.sends &&
+    !!client &&
+    !client.noPhone &&
+    pay.choice !== "request" &&
+    !!time &&
+    isDateStr(date) &&
+    date >= today;
+  function submitWith(notifyClient: "0" | "1") {
+    if (!formRef.current || p.working) return;
+    const fd = new FormData(formRef.current);
+    fd.set("notifyClient", notifyClient);
+    p.onSubmit(fd);
+  }
+
   const paidField =
     pay.choice === "full" ? "1" : pay.choice === "request" ? "request" : pay.choice === "deposit" ? "deposit" : "";
   // Prévia do WhatsApp: mesma função que monta a mensagem de verdade
@@ -311,6 +334,7 @@ export function BookingSteps(p: BookingStepsProps) {
         }
         if (conflictHit) return;
         if (pause && pauseOk !== pickKey) return setAskPause(true);
+        if (askTell) return setAskNotify(true);
         p.onSubmit(new FormData(e.currentTarget));
       }}
       className={
@@ -495,7 +519,7 @@ export function BookingSteps(p: BookingStepsProps) {
 
         <div className="border-t border-line px-5 pt-3 pb-[max(env(safe-area-inset-bottom),20px)] md:px-0 md:pb-0">
           {step === 0 ? (
-            <p className="py-2 text-sm font-semibold text-muted">Passo 1 de 4 · toque na cliente</p>
+            <p className="py-2 text-sm font-semibold text-muted">Passo 1 de 4 · toque no cliente</p>
           ) : step === 1 || step === 2 ? (
             <div className="flex items-center gap-3">
               <p className="min-w-0 flex-1 text-xs font-bold leading-tight text-muted" aria-live="polite">
@@ -536,8 +560,21 @@ export function BookingSteps(p: BookingStepsProps) {
               onConfirm={() => {
                 setPauseOk(pickKey);
                 setAskPause(false);
+                if (askTell) return setAskNotify(true);
                 if (formRef.current && !p.working) p.onSubmit(new FormData(formRef.current));
               }}
+            />
+          ) : askNotify && askTell ? (
+            <NotifyAsk
+              title={`Avisar ${client ? firstName(client.label) : "o cliente"} agora?`}
+              text="Esse horário veio da sua agenda, então ele já deve saber. O 1º aviso, que pede a confirmação, sai sozinho no horário de sempre."
+              noLabel="Não avisar"
+              yesLabel="Avisar agora"
+              preferNo
+              busy={p.working}
+              onNo={() => submitWith("0")}
+              onYes={() => submitWith("1")}
+              onBack={() => setAskNotify(false)}
             />
           ) : (
             <button
@@ -650,7 +687,7 @@ function ClientStep({
 
   return (
     <div>
-      <Heading headRef={headRef} title="Para quem?" hint="Toque na cliente ou busque pelo nome" />
+      <Heading headRef={headRef} title="Para quem?" hint="Toque no cliente ou busque pelo nome" />
       <input
         type="search"
         value={query}
@@ -666,7 +703,7 @@ function ClientStep({
           className="mt-1 inline-flex min-h-11 items-center gap-1.5 text-sm font-bold text-primary-text"
         >
           <Icon name="plus" size={16} />
-          Nova cliente
+          Novo cliente
         </button>
       ) : null}
       {recents.length ? (
@@ -1113,7 +1150,7 @@ function ReviewStep(props: {
     props.depositError ? "deposit" : props.discountInvalid && props.kind ? "discount" : null,
   );
   const [showNotes, setShowNotes] = useState(!!props.notes);
-  const first = props.client ? firstName(props.client.label) : "a cliente";
+  const first = props.client ? firstName(props.client.label) : "o cliente";
   const depositCents = pay.choice === "request" || pay.choice === "deposit" ? fieldToCents(pay.amount) : null;
 
   return (
@@ -1200,7 +1237,7 @@ function ReviewStep(props: {
         <div
           className="mt-3 grid gap-2 rounded-2xl border-2 border-primary/30 bg-soft px-4 py-3"
           role="group"
-          aria-label="Pacote da cliente"
+          aria-label="Pacote do cliente"
         >
           <div className="flex items-start gap-3">
             <span className="grid size-9 shrink-0 place-items-center rounded-full bg-surface text-primary-text">
@@ -1390,7 +1427,7 @@ function ReviewStep(props: {
         open={sheet === "preview"}
         onOpenChange={(o) => setSheet(o ? "preview" : null)}
         title={`O que ${first} recebe`}
-        description="Sai pelo WhatsApp do salão assim que agendar."
+        description="Sai pelo WhatsApp do estabelecimento assim que agendar."
         footer={
           <button
             type="button"
@@ -1730,7 +1767,7 @@ function DepositSheet({
         {(
           [
             ["none", "Sem sinal"],
-            ["request", "Pedir à cliente"],
+            ["request", "Pedir ao cliente"],
             ["deposit", "Já recebi"],
           ] as const
         ).map(([c, label]) => (
@@ -1752,7 +1789,7 @@ function DepositSheet({
         ))}
       </div>
       {draft.choice === "none" ? (
-        <p className="pt-4 text-center text-sm font-semibold text-muted">A cliente paga tudo no dia.</p>
+        <p className="pt-4 text-center text-sm font-semibold text-muted">O cliente paga tudo no dia.</p>
       ) : (
         <>
           <label className="relative mx-auto mt-4 block w-52">
@@ -1800,7 +1837,7 @@ function DepositSheet({
           {draft.choice === "request" ? (
             <p className="pt-4 text-center text-sm font-semibold text-muted">
               {noPhone
-                ? "Ela não tem WhatsApp: combine o Pix por onde vocês conversam."
+                ? "Ele não tem WhatsApp: combine o Pix por onde vocês conversam."
                 : `Vai no WhatsApp ${pixKey ? "com a sua chave Pix" : "(cadastre a chave Pix em Ajustes › Pagamentos)"}.`}{" "}
               Fica <b className="text-wait">a receber</b> até você marcar &quot;Sinal recebido&quot;.
             </p>
