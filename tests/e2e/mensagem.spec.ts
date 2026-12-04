@@ -52,6 +52,6 @@ test("nas ações do agendamento também dá para mandar mensagem", async ({ pag
   await page.getByRole("button", { name: "Fechar" }).click();
 
   await page.getByRole("button", { name: /Joana Lima/ }).click();
-  await page.getByRole("button", { name: "WhatsApp" }).click();
+  await page.getByRole("button", { name: "WhatsApp", exact: true }).click();
   await expect(page.getByRole("dialog", { name: "Joana Lima" }).getByLabel("Mensagem para Joana Lima")).toBeVisible();
 });
