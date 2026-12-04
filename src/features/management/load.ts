@@ -288,6 +288,8 @@ export async function loadMyNumbers(
       hoursSummary: hoursSummary(hours),
       // Bloqueio já em andamento: a folga é hoje
       nextOff: next ? todayStr(new Date(Math.max(next.getTime(), now.getTime()))) : null,
+      // listDueReturns para em 50 (a lista "Para chamar" não precisa de mais): a dica conta no máximo 50, e acima
+      // disso o número exato não muda o recado de chamar as clientes.
       dueReturns: due.length,
     };
   });
