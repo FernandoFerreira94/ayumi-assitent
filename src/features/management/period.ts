@@ -12,6 +12,19 @@ const monthLabel = (ym: string) => monthRange(ym).label.split(" ")[0]!.toLocaleL
 /** "2026-12-24" → "24/12". */
 export const ddmm = (date: string) => `${date.slice(8, 10)}/${date.slice(5, 7)}`;
 
+/** "2025-11-24" → "24/11/2025". */
+const ddmmyyyy = (date: string) => `${ddmm(date)}/${date.slice(0, 4)}`;
+
+/**
+ * Rótulo de um intervalo (fim inclusive): "03/11 a 20/11", ou "03/11" num dia só. Se alguma ponta cai fora do ano
+ * de `today`, as duas levam o ano ("20/12/2026 a 05/01/2027"), para não confundir com o mesmo dia deste ano.
+ */
+export function rangeLabel(from: string, to: string, today: string): string {
+  const year = today.slice(0, 4);
+  const fmt = from.startsWith(year) && to.startsWith(year) ? ddmm : ddmmyyyy;
+  return from === to ? fmt(from) : `${fmt(from)} a ${fmt(to)}`;
+}
+
 /** Teto do intervalo escolhido (dias, contando os dois extremos): um ano, para `?p=` não varrer o histórico todo. */
 const MAX_CUSTOM_DAYS = 366;
 
@@ -42,7 +55,7 @@ export function resolvePeriod(p: string | undefined, today: string): ResolvedPer
     return {
       key: "custom",
       range: [dayRange(from)[0], dayRange(to)[1]],
-      label: from === to ? ddmm(from) : `${ddmm(from)} a ${ddmm(to)}`,
+      label: rangeLabel(from, to, today),
     };
   }
   return { key: "atual", range: monthRange(ym).range, label: monthLabel(ym) };

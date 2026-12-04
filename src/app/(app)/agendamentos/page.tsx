@@ -7,7 +7,8 @@ import { listAhead, professionalAppointments } from "@/features/appointments/age
 import { DepositAgenda, type AgendaItem } from "@/features/appointments/DepositAgenda";
 import { isGroup, isPeriod, rangeFilter } from "@/features/appointments/deposit-list";
 import { paymentView } from "@/features/appointments/payment";
-import { ddmm } from "@/features/management/period";
+import { rangeLabel } from "@/features/management/period";
+import { todayStr } from "@/lib/dates";
 import { phoneLabel } from "@/lib/phone";
 import { requireTenantFor } from "@/lib/tenant";
 
@@ -49,7 +50,7 @@ export default async function AgendamentosPage({
       back
       wide
       title={one ? `Atendimentos de ${one.name}` : "Agendamentos"}
-      subtitle={one && filter ? rangeLabel(filter.from, filter.to) : "Quem pagou o sinal"}
+      subtitle={one && filter ? rangeLabel(filter.from, filter.to, todayStr()) : "Quem pagou o sinal"}
     >
       {items.length === 0 ? (
         <EmptyState
@@ -72,5 +73,3 @@ export default async function AgendamentosPage({
     </PageShell>
   );
 }
-
-const rangeLabel = (from: string, to: string) => (from === to ? ddmm(from) : `${ddmm(from)} a ${ddmm(to)}`);

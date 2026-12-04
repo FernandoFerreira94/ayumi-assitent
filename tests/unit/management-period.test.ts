@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { periodParam, periodPhrase, previousPeriod, resolvePeriod } from "@/features/management/period";
+import { periodParam, periodPhrase, previousPeriod, rangeLabel, resolvePeriod } from "@/features/management/period";
 import { dayRange } from "@/lib/dates";
 
 const TODAY = "2026-12-04";
@@ -32,6 +32,13 @@ describe("resolvePeriod", () => {
     const r = resolvePeriod("2026-11-03_2026-11-03", TODAY);
     expect(r.key).toBe("custom");
     expect(r.label).toBe("03/11");
+  });
+
+  it("intervalo fora do ano corrente: o rótulo leva o ano", () => {
+    expect(resolvePeriod("2025-11-03_2025-11-20", TODAY).label).toBe("03/11/2025 a 20/11/2025");
+    expect(resolvePeriod("2026-12-20_2027-01-05", TODAY).label).toBe("20/12/2026 a 05/01/2027");
+    expect(resolvePeriod("2025-11-03_2025-11-03", TODAY).label).toBe("03/11/2025");
+    expect(periodPhrase(resolvePeriod("2025-11-03_2025-11-20", TODAY).label)).toBe("de 03/11/2025 a 20/11/2025");
   });
 
   it("até 366 dias vale; mais que isso volta para o mês atual", () => {
@@ -95,5 +102,13 @@ describe("periodParam (Exportar repete o período carregado)", () => {
       const to = r.range[1].toLocaleDateString("sv-SE", { timeZone: "America/Sao_Paulo" });
       expect(periodParam(r.key, from, to)).toBe(p);
     }
+  });
+});
+
+describe("rangeLabel", () => {
+  it("no ano corrente sem o ano; fora dele, com o ano nas duas pontas", () => {
+    expect(rangeLabel("2026-11-03", "2026-11-20", TODAY)).toBe("03/11 a 20/11");
+    expect(rangeLabel("2026-11-03", "2026-11-03", TODAY)).toBe("03/11");
+    expect(rangeLabel("2025-12-01", "2026-01-31", "2026-03-01")).toBe("01/12/2025 a 31/01/2026");
   });
 });
