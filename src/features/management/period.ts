@@ -1,6 +1,6 @@
 // Período da Gestão pela query `?p=`: "atual" (mês corrente), "anterior" ou "AAAA-MM-DD_AAAA-MM-DD" (fim inclusive).
 import { monthRange, shiftMonth } from "@/features/finance/period";
-import { dayRange, isDateStr } from "@/lib/dates";
+import { dayRange, isDateStr, todayStr } from "@/lib/dates";
 
 export type PeriodKey = "atual" | "anterior" | "custom";
 
@@ -30,6 +30,17 @@ export function resolvePeriod(p: string | undefined, today: string): ResolvedPer
     };
   }
   return { key: "atual", range: monthRange(ym).range, label: monthLabel(ym) };
+}
+
+/**
+ * Período de comparação (a variação de Meus números): o mês anterior ao mês carregado; para datas escolhidas, o
+ * mesmo tanto de dias logo antes.
+ */
+export function previousPeriod({ key, range: [from, to] }: ResolvedPeriod): { range: [Date, Date]; label: string } {
+  if (key === "custom")
+    return { range: [new Date(2 * from.getTime() - to.getTime()), from], label: "o período anterior" };
+  const prev = shiftMonth(todayStr(from).slice(0, 7), -1);
+  return { range: monthRange(prev).range, label: monthLabel(prev) };
 }
 
 /** "em dezembro" para mês; "de 03/11 a 20/11" para datas escolhidas. */

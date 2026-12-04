@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { periodPhrase, resolvePeriod } from "@/features/management/period";
+import { periodPhrase, previousPeriod, resolvePeriod } from "@/features/management/period";
 import { dayRange } from "@/lib/dates";
 
 const TODAY = "2026-12-04";
@@ -45,5 +45,20 @@ describe("periodPhrase", () => {
   it("mês com 'em', datas com 'de'", () => {
     expect(periodPhrase("dezembro")).toBe("em dezembro");
     expect(periodPhrase("03/11 a 20/11")).toBe("de 03/11 a 20/11");
+  });
+});
+
+describe("previousPeriod", () => {
+  it("mês: o mês anterior, com o rótulo dele", () => {
+    const prev = previousPeriod(resolvePeriod("atual", TODAY));
+    expect(prev.label).toBe("novembro");
+    expect(prev.range).toEqual([dayRange("2026-11-01")[0], dayRange("2026-12-01")[0]]);
+    expect(previousPeriod(resolvePeriod("anterior", "2027-01-10")).label).toBe("novembro");
+  });
+
+  it("datas escolhidas: o mesmo tanto de dias logo antes", () => {
+    const prev = previousPeriod(resolvePeriod("2026-11-11_2026-11-20", TODAY));
+    expect(prev.label).toBe("o período anterior");
+    expect(prev.range).toEqual([dayRange("2026-11-01")[0], dayRange("2026-11-11")[0]]);
   });
 });

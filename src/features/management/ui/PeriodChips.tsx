@@ -15,14 +15,17 @@ const field =
 
 /**
  * Este mês · Mês passado · Escolher… (prancha telas 2 e 4). Os dois primeiros são links (`?p=`); "Escolher…" abre
- * uma folha com duas datas. Com datas escolhidas, o chip mostra o intervalo.
+ * uma folha com duas datas. Com datas escolhidas, o chip mostra o intervalo. Serve à Gestão e a Meus números.
  */
 export function PeriodChips({
+  basePath = "/gestao",
   current,
   label,
   from,
   to,
 }: {
+  /** Página que recebe o `?p=` */
+  basePath?: string;
   current: PeriodKey;
   /** Rótulo do período carregado ("dezembro", "03/11 a 20/11") */
   label: string;
@@ -35,7 +38,7 @@ export function PeriodChips({
     <>
       <nav aria-label="Período" className="flex gap-1 overflow-x-auto rounded-full bg-soft p-1">
         <Link
-          href="/gestao?p=atual"
+          href={`${basePath}?p=atual`}
           scroll={false}
           aria-current={current === "atual" ? "page" : undefined}
           className={chip}
@@ -43,7 +46,7 @@ export function PeriodChips({
           Este mês
         </Link>
         <Link
-          href="/gestao?p=anterior"
+          href={`${basePath}?p=anterior`}
           scroll={false}
           aria-current={current === "anterior" ? "page" : undefined}
           className={chip}
@@ -55,17 +58,26 @@ export function PeriodChips({
         </button>
       </nav>
       {/* key: outro período carregado reabre a folha com as datas dele */}
-      <PeriodSheet key={`${from}_${to}`} open={open} onOpenChange={setOpen} from={from} to={addDays(to, -1)} />
+      <PeriodSheet
+        key={`${from}_${to}`}
+        basePath={basePath}
+        open={open}
+        onOpenChange={setOpen}
+        from={from}
+        to={addDays(to, -1)}
+      />
     </>
   );
 }
 
 function PeriodSheet({
+  basePath,
   open,
   onOpenChange,
   from: initialFrom,
   to: initialTo,
 }: {
+  basePath: string;
   open: boolean;
   onOpenChange: (open: boolean) => void;
   from: string;
@@ -96,12 +108,12 @@ function PeriodSheet({
               e.preventDefault();
               if (invalid) return;
               onOpenChange(false);
-              router.push(`/gestao?p=${customParam(from, to)}`, { scroll: false });
+              router.push(`${basePath}?p=${customParam(from, to)}`, { scroll: false });
             }}
           >
             <Drawer.Title className="text-xl font-bold">Escolher período</Drawer.Title>
             <Drawer.Description className="text-sm font-semibold text-muted">
-              Os números da Gestão entre as duas datas, as duas inclusive.
+              Os números entre as duas datas, as duas inclusive.
             </Drawer.Description>
             <div className="grid grid-cols-2 gap-3">
               <label className="grid gap-1.5 text-xs font-bold uppercase tracking-wide text-muted">
