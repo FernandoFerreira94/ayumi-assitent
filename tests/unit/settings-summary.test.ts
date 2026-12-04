@@ -1,0 +1,46 @@
+import { describe, expect, it } from "vitest";
+import { type SettingsFacts, settingsGroups } from "@/features/settings/summary";
+
+const open = { opens: "09:00", closes: "18:00" };
+const facts: SettingsFacts = {
+  whatsapp: "open",
+  google: true,
+  iphone: false,
+  locationOn: false,
+  week: [null, open, open, open, open, open, null],
+  reminders: { first: true, hours: 24, secondHours: null },
+  wallet: { depositPct: 30, cancelNoticeHours: 24 },
+  replies: 0,
+};
+
+const sections = (groups: ReturnType<typeof settingsGroups>) => groups.flatMap((g) => g.lines.map((l) => l.section));
+
+describe("resumo de Ajustes (só configurar; Equipe e Recursos saíram para /equipe e /recursos)", () => {
+  it("dona: Conexões, Regras do atendimento e Ajuda, sem equipe nem recursos", () => {
+    const groups = settingsGroups(facts, "owner");
+    expect(groups.map((g) => g.title)).toEqual(["Conexões", "Regras do atendimento", "Ajuda"]);
+    expect(groups.map((g) => g.lines.map((l) => l.section))).toEqual([
+      ["whatsapp", "calendarios", "notificacoes"],
+      ["mensagens", "expediente", "pagamentos"],
+      ["suporte"],
+    ]);
+    expect(sections(groups)).not.toContain("equipe");
+    expect(sections(groups)).not.toContain("recursos");
+  });
+  it("profissional não vê as linhas das telas que não abre", () => {
+    expect(sections(settingsGroups(facts, "professional"))).toEqual([
+      "calendarios",
+      "notificacoes",
+      "expediente",
+      "suporte",
+    ]);
+  });
+  it("resumos das linhas", () => {
+    const lines = settingsGroups({ ...facts, replies: 2 }, "owner").flatMap((g) => g.lines);
+    const line = (s: string) => lines.find((l) => l.section === s)!;
+    expect(line("expediente").status).toBe("Seg a Sex");
+    expect(line("mensagens").status).toBe("1º aviso 24h antes");
+    expect(line("pagamentos").status).toBe("Sinal 30% · crédito com 24h de antecedência");
+    expect(line("suporte")).toMatchObject({ status: "O suporte respondeu", todo: "2 novas" });
+  });
+});

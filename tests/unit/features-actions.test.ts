@@ -55,8 +55,8 @@ describe("saveFeatures", () => {
   });
 
   it("a página redireciona gerente e profissional", () => {
-    expect(canOpenPath("owner", "/ajustes/recursos")).toBe(true);
-    expect(canOpenPath("admin", "/ajustes/recursos")).toBe(false);
-    expect(canOpenPath("professional", "/ajustes/recursos")).toBe(false);
+    expect(canOpenPath("owner", "/recursos")).toBe(true);
+    expect(canOpenPath("admin", "/recursos")).toBe(false);
+    expect(canOpenPath("professional", "/recursos")).toBe(false);
   });
 });

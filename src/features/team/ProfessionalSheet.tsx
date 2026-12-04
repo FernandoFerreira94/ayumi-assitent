@@ -637,7 +637,7 @@ function MonthCard({
           <p className="text-sm font-semibold">
             Ligue a comissão automática para ver aqui quanto pagar ou receber de {name} no mês.
           </p>
-          <Link href="/ajustes/recursos" className="flex min-h-11 items-center gap-1 font-bold text-primary-text">
+          <Link href="/recursos" className="flex min-h-11 items-center gap-1 font-bold text-primary-text">
             Ligar em Recursos <Icon name="arrowRight" size={16} />
           </Link>
         </div>
