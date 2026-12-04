@@ -81,8 +81,8 @@ export function NextDrawer({ next, later, count }: { next: NextInfo | null; late
         className="next-tab md:hidden"
       >
         <span className="next-tab-count">{count}</span>
-        <span aria-hidden="true" className="next-tab-arrow">
-          ‹
+        <span aria-hidden="true" className="next-tab-label">
+          Próximos
         </span>
       </button>
       <dialog

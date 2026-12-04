@@ -250,10 +250,10 @@ body::before {
   height: 104px;
   padding: 0;
   border: 0;
-  border-radius: 16px 0 0 16px;
+  border-radius: 18px 0 0 18px;
   /* Roxa (cor da marca) para ser achada de relance sem ocupar espaço */
-  background: var(--primary);
-  box-shadow: var(--glass-drop);
+  background: linear-gradient(180deg, var(--primary), #8e73ff);
+  box-shadow: -6px 8px 20px -8px rgba(109, 74, 255, 0.7);
   color: var(--on-primary);
   /* O dedo puxa a lingueta (pointermove) em vez de rolar a página */
   touch-action: none;
@@ -268,8 +268,12 @@ body::before {
   font-weight: 700;
   line-height: 18px;
 }
-.next-tab-arrow {
-  font-size: 18px;
+.next-tab-label {
+  /* "Próximos" em pé, lido de baixo para cima, embaixo da pílula do número */
+  writing-mode: vertical-rl;
+  transform: rotate(180deg);
+  color: #fff;
+  font-size: 11px;
   font-weight: 700;
   line-height: 1;
 }
@@ -287,7 +291,8 @@ body::before {
   overflow: hidden auto;
   overscroll-behavior: contain;
   color: var(--fg);
-  background: var(--glass-body);
+  /* Mesmo fundo quase opaco da .sheet: com o vidro comum o Painel aparecia atrás do texto */
+  background: linear-gradient(180deg, rgba(255, 255, 255, 0.96), rgba(248, 247, 252, 0.93));
   box-shadow: var(--glass-rim), var(--glass-drop);
   backdrop-filter: var(--glass-blur);
   -webkit-backdrop-filter: var(--glass-blur);
