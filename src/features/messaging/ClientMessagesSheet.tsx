@@ -12,6 +12,7 @@ import type { AppointmentMessages } from "./appointment-messages";
 import { loadAppointmentMessagesAction, sendAppointmentMessageAction } from "./actions";
 import { READ_RECEIPT_NOTE, deliveryView, type Delivery, type DeliveryView } from "./delivery-state";
 import { DeliveryTicks } from "./ui/DeliveryTicks";
+import { SendButton, sentToast, type SendState } from "./ui/SendButton";
 
 type Which = "booking" | "confirm";
 
@@ -57,12 +58,12 @@ export function summary(m: AppointmentMessages): { text: string; warn: boolean; 
         ? `cobrança do sinal ${m.confirm.autoLabel}`
         : "sinal pendente"
     : m.confirm.confirmed
-    ? "cliente confirmou"
-    : m.confirm.sentLabel
-      ? `confirmação ${short(m.confirm.delivery, "a")}`
-      : m.confirm.autoLabel
-        ? `confirmação ${m.confirm.autoLabel}`
-        : "confirmação não sai sozinha";
+      ? "cliente confirmou"
+      : m.confirm.sentLabel
+        ? `confirmação ${short(m.confirm.delivery, "a")}`
+        : m.confirm.autoLabel
+          ? `confirmação ${m.confirm.autoLabel}`
+          : "confirmação não sai sozinha";
   const last = m.confirm.sentLabel ? m.confirm.delivery : m.booking.delivery;
   return {
     text: `${booking} · ${confirm}`,
@@ -99,7 +100,15 @@ export function ClientMessagesSheet({
   const [busy, setBusy] = useState<Which | null>(null);
   const [asking, setAsking] = useState<Which | null>(null);
   const [preview, setPreview] = useState<Which | null>(null);
+  const [result, setResult] = useState<{ which: Which; ok: boolean } | null>(null);
   const [, start] = useTransition();
+
+  // O resultado fica ~2,5 s no botão; o cleanup evita setState depois de fechar a folha
+  useEffect(() => {
+    if (!result) return;
+    const t = setTimeout(() => setResult(null), 2500);
+    return () => clearTimeout(t);
+  }, [result]);
 
   const load = useCallback(() => {
     setLoadError(null);
@@ -129,24 +138,22 @@ export function ClientMessagesSheet({
   }
 
   function send(which: Which) {
+    const resend = which === "booking" ? !!data?.booking.sentLabel : !!data?.confirm.sentLabel;
     setAsking(null);
+    setResult(null);
     setBusy(which);
     start(async () => {
       const r = await sendAppointmentMessageAction(id, which).catch(() => null);
       setBusy(null);
       if (!r || !r.ok) {
         const code = r ? r.code : "NETWORK";
+        setResult({ which, ok: false });
         notify.error(code, code === "WHATSAPP_UNAVAILABLE" || code === "NETWORK" ? () => send(which) : undefined);
         if (code === "WHATSAPP_OFFLINE" || code === "CLIENT_OPTED_OUT" || code === "MESSAGE_JUST_SENT") load();
         return;
       }
-      notify.success(
-        which === "booking"
-          ? `Mensagem de agendamento enviada para ${first}`
-          : data?.confirm.deposit
-            ? `Cobrança do sinal enviada para ${first}`
-            : `Pedido de confirmação enviado para ${first}`,
-      );
+      setResult({ which, ok: true });
+      notify.success(sentToast(which, resend, first, !!data?.confirm.deposit));
       load();
     });
   }
@@ -236,7 +243,14 @@ export function ClientMessagesSheet({
                   sent={!!data.booking.sentLabel}
                   sentLabel={data.booking.sentLabel}
                   first={first}
-                  {...{ busy, asking, blocked, preview: data.booking.preview, showPreview: preview === "booking" }}
+                  {...{
+                    busy,
+                    result,
+                    asking,
+                    blocked,
+                    preview: data.booking.preview,
+                    showPreview: preview === "booking",
+                  }}
                   onTogglePreview={() => setPreview(preview === "booking" ? null : "booking")}
                   onAsk={setAsking}
                   onSend={send}
@@ -271,7 +285,14 @@ export function ClientMessagesSheet({
                   sent={!!data.confirm.sentLabel}
                   sentLabel={data.confirm.sentLabel}
                   first={first}
-                  {...{ busy, asking, blocked, preview: data.confirm.preview, showPreview: preview === "confirm" }}
+                  {...{
+                    busy,
+                    result,
+                    asking,
+                    blocked,
+                    preview: data.confirm.preview,
+                    showPreview: preview === "confirm",
+                  }}
                   onTogglePreview={() => setPreview(preview === "confirm" ? null : "confirm")}
                   onAsk={setAsking}
                   onSend={send}
@@ -281,7 +302,8 @@ export function ClientMessagesSheet({
                     <DeliveryTicks ticks="read" />
                   </span>
                   <span>
-                    1 tique: o WhatsApp recebeu · 2 tiques: chegou no celular do cliente · azul: lida. {READ_RECEIPT_NOTE}
+                    1 tique: o WhatsApp recebeu · 2 tiques: chegou no celular do cliente · azul: lida.{" "}
+                    {READ_RECEIPT_NOTE}
                   </span>
                 </p>
                 <p className="text-center text-sm font-semibold text-muted">
@@ -328,6 +350,7 @@ function Item({
   preview,
   showPreview,
   busy,
+  result,
   asking,
   blocked,
   onTogglePreview,
@@ -346,13 +369,15 @@ function Item({
   preview: string | null;
   showPreview: boolean;
   busy: Which | null;
+  result: { which: Which; ok: boolean } | null;
   asking: Which | null;
   blocked: boolean;
   onTogglePreview: () => void;
   onAsk: (w: Which | null) => void;
   onSend: (w: Which) => void;
 }) {
-  const sending = busy === which;
+  const state: SendState =
+    busy === which ? "sending" : result?.which === which ? (result.ok ? "done" : "failed") : "idle";
   const btn =
     "inline-flex min-h-12 w-full items-center justify-center gap-2 rounded-full px-4 text-base font-bold disabled:opacity-60";
   return (
@@ -406,16 +431,16 @@ function Item({
           </div>
         </div>
       ) : (
-        <button
-          type="button"
+        <SendButton
+          state={state}
+          sent={sent}
           disabled={blocked || !!busy}
           onClick={() => (sent ? onAsk(which) : onSend(which))}
-          className={`${btn} ${sent ? "btn-glass" : "btn-tint"}`}
-        >
-          <Icon name={sent ? "refresh" : "message"} size={18} />
-          {sending ? "Enviando…" : sent ? "Reenviar" : "Enviar agora"}
-        </button>
+        />
       )}
+      <p role="status" aria-live="polite" className="sr-only">
+        {state === "done" ? `Mensagem enviada para ${first}` : state === "failed" ? "Mensagem não foi enviada" : ""}
+      </p>
     </section>
   );
 }
