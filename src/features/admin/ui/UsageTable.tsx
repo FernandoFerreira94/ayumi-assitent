@@ -58,8 +58,9 @@ export function UsageTable({ rows, now }: { rows: UsageRow[]; now: Date }) {
                 <Whats on={r.whatsapp} />
               </span>
               <span className="flex flex-wrap gap-x-3 text-sm font-semibold text-muted">
-                <span><strong className={`${adminFigure} text-base text-primary-text`}>{num(r.appts30)}</strong> agendamentos</span>
-                <span><strong className={`${adminFigure} text-base text-fg`}>{num(r.msgsOut30)}</strong> enviadas</span>
+                <span><strong className={`${adminFigure} text-base text-primary-text`}>{num(r.apptsMonth)}</strong> agendamentos</span>
+                <span><strong className={`${adminFigure} text-base text-fg`}>{num(r.systemMsgsMonth)}</strong> msgs do sistema</span>
+                {r.phoneMsgsMonth > 0 && <span className="text-muted">{num(r.phoneMsgsMonth)} pelo celular</span>}
                 <span><strong className={`${adminFigure} text-base text-fg`}>{num(r.clients)}</strong> clientes</span>
               </span>
             </li>
@@ -68,16 +69,17 @@ export function UsageTable({ rows, now }: { rows: UsageRow[]; now: Date }) {
       </ul>
       <div className="hidden overflow-hidden rounded-3xl border border-line bg-surface lg:block">
         <table className="w-full text-left text-sm">
-          <caption className="sr-only">Uso por estabelecimento nos últimos 30 dias</caption>
+          <caption className="sr-only">Uso por estabelecimento neste mês</caption>
           <thead className="border-b border-line bg-bg text-xs font-bold uppercase tracking-wide text-muted">
             <tr>
               <th scope="col" className="px-4 py-3">Estabelecimento</th>
               <th scope="col" className="px-4 py-3">Último uso</th>
               <th scope="col" className="px-4 py-3">WhatsApp</th>
               <th scope="col" className="px-4 py-3 text-right">Clientes</th>
-              <th scope="col" className="px-4 py-3 text-right">Agendamentos (30 dias)</th>
-              <th scope="col" className="px-4 py-3 text-right">Enviadas (30 dias)</th>
-              <th scope="col" className="px-4 py-3 text-right">Recebidas (30 dias)</th>
+              <th scope="col" className="px-4 py-3 text-right">Agendamentos (mês)</th>
+              <th scope="col" className="px-4 py-3 text-right">Sistema (mês)</th>
+              <th scope="col" className="px-4 py-3 text-right">Pelo celular</th>
+              <th scope="col" className="px-4 py-3 text-right">Recebidas (mês)</th>
             </tr>
           </thead>
           <tbody>
@@ -98,9 +100,10 @@ export function UsageTable({ rows, now }: { rows: UsageRow[]; now: Date }) {
                     <Whats on={r.whatsapp} />
                   </td>
                   <td className="px-4 py-3 text-right font-semibold tabular-nums">{num(r.clients)}</td>
-                  <td className={`px-4 py-3 text-right text-base text-primary-text ${adminFigure}`}>{num(r.appts30)}</td>
-                  <td className={`px-4 py-3 text-right text-base ${adminFigure}`}>{num(r.msgsOut30)}</td>
-                  <td className="px-4 py-3 text-right font-semibold tabular-nums">{num(r.msgsIn30)}</td>
+                  <td className={`px-4 py-3 text-right text-base text-primary-text ${adminFigure}`}>{num(r.apptsMonth)}</td>
+                  <td className={`px-4 py-3 text-right text-base ${adminFigure}`}>{num(r.systemMsgsMonth)}</td>
+                  <td className="px-4 py-3 text-right font-semibold tabular-nums text-muted">{num(r.phoneMsgsMonth)}</td>
+                  <td className="px-4 py-3 text-right font-semibold tabular-nums">{num(r.msgsInMonth)}</td>
                 </tr>
               );
             })}
