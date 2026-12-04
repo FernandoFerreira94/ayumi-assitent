@@ -5,6 +5,7 @@ import { Icon } from "@/components/ui/Icon";
 import type { Status } from "@/features/appointments/schema";
 import { formatTime } from "@/lib/dates";
 import { useCloseOnHide } from "@/lib/use-close-on-hide";
+import type { TeamGroup } from "./drawer";
 import type { NextInfo } from "./next";
 import { NextClient } from "./NextClient";
 
@@ -32,7 +33,18 @@ const CLOSE_DRAG_PX = 60;
  * ao tocar ou puxar, um painel de vidro com a próxima cliente (o mesmo `NextClient` do desktop) e quem vem depois.
  * Some quando não sobra ninguém para hoje.
  */
-export function NextDrawer({ next, later, count }: { next: NextInfo | null; later: LaterItem[]; count: number }) {
+export function NextDrawer({
+  next,
+  later,
+  count,
+  team,
+}: {
+  next: NextInfo | null;
+  later: LaterItem[];
+  count: number;
+  /** Empresa com 2+ profissionais: chips e blocos por profissional (Task 3). */
+  team?: { initial: string; groups: TeamGroup[] };
+}) {
   const ref = useRef<HTMLDialogElement>(null);
   useCloseOnHide(ref);
   const tabFrom = useRef<number | null>(null);

@@ -25,7 +25,7 @@ export function upcoming<T extends Row & { id: string }>(rows: T[], now: Date, n
   return { count: open.length, later: open.filter((r) => r.id !== nextId).slice(0, max) };
 }
 
-export type ProChoice = { id: string; label: string; color: string };
+export type ProChoice = { id: string; label: string; color: string | null };
 
 /**
  * Gaveta dos Próximos no Empresa: um grupo por profissional, na ordem de `pros` (inclusive quem não tem
@@ -36,7 +36,7 @@ export function groupUpcoming<T extends Row & { id: string; professionalId: stri
   now: Date,
   pros: ProChoice[],
   max = 3,
-): { professionalId: string; label: string; color: string; count: number; next: { row: T; current: boolean } | null; later: T[] }[] {
+): { professionalId: string; label: string; color: string | null; count: number; next: { row: T; current: boolean } | null; later: T[] }[] {
   return pros.map((p) => {
     const own = rows.filter((r) => r.professionalId === p.id);
     const picked = pickNext(own, now);
