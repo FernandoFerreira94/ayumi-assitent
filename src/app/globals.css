@@ -1066,6 +1066,22 @@ select[aria-invalid="true"] {
   animation: spin 0.8s linear infinite;
 }
 
+/* Check do botão de envio (folha de mensagens): desenha o traço com leve pop */
+.send-check {
+  animation: booking-pop 0.35s var(--spring) both;
+}
+.send-check path {
+  stroke-dasharray: 30;
+  animation: booking-check 0.35s var(--ease) both;
+}
+@media (prefers-reduced-motion: reduce) {
+  .send-check,
+  .send-check *,
+  button .spin {
+    animation: none;
+  }
+}
+
 /* "Agendando…": a barra corre até 90% e só completa quando o servidor responde */
 .booking-bar {
   width: 90%;
