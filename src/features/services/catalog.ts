@@ -11,6 +11,9 @@ export const SERVICE_COLORS = {
 } as const;
 export type ServiceColor = keyof typeof SERVICE_COLORS;
 
+/** A cor de profissional é texto livre no banco: só um token conhecido vira `var(--svc-…)`. */
+export const isServiceColor = (c: string | null | undefined): c is ServiceColor => c != null && c in SERVICE_COLORS;
+
 /** Intervalo depois do serviço, para limpar e preparar. */
 export const BUFFER_OPTIONS = [0, 10, 15, 30] as const;
 

@@ -28,8 +28,8 @@ d("gaveta dos próximos por profissional (Postgres real)", () => {
       await admin`insert into services (tenant_id,name,duration_min,price_cents) values (${T},'Corte',60,8000) returning id`;
     [{ id: ana }] = await admin`insert into professionals (tenant_id, display_name, position, color) values (${T},'Ana',0,'rosa') returning id`;
     [{ id: bia }] = await admin`insert into professionals (tenant_id, display_name, position, color) values (${T},'Bia',1,'azul') returning id`;
-    // Cris está ativa e não tem ninguém hoje
-    [{ id: cris }] = await admin`insert into professionals (tenant_id, display_name, position) values (${T},'Cris',2) returning id`;
+    // Cris está ativa e não tem ninguém hoje; a cor dela é um valor antigo fora dos tokens (a coluna é texto livre)
+    [{ id: cris }] = await admin`insert into professionals (tenant_id, display_name, position, color) values (${T},'Cris',2,'#ff00aa') returning id`;
     const tail = String(Date.now()).slice(-8);
     [{ id: cAna }] = await admin`insert into clients (tenant_id,name,phone_e164) values (${T},'Cliente da Ana',${"+55119" + tail}) returning id`;
     [{ id: cBia }] = await admin`insert into clients (tenant_id,name,phone_e164) values (${T},'Cliente da Bia',${"+55118" + tail}) returning id`;

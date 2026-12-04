@@ -1,6 +1,7 @@
 import "server-only";
 import type { Tx } from "@/db/client";
 import { listDay } from "@/features/appointments/core";
+import { isServiceColor } from "@/features/services/catalog";
 import type { AgendaScope } from "@/features/team/agenda-scope";
 import { listProfessionals } from "@/features/team/core";
 import { dayRange } from "@/lib/dates";
@@ -65,7 +66,7 @@ export async function loadDrawer(
     scope.filterId ? listDay(tx, dayRange(date)) : rows,
     listProfessionals(tx),
   ]);
-  const colorOf = new Map(pros.map((p) => [p.id, p.color]));
+  const colorOf = new Map(pros.map((p) => [p.id, isServiceColor(p.color) ? p.color : null]));
   const raw = groupUpcoming(
     all,
     now,

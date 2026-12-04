@@ -7,7 +7,7 @@ import { Icon } from "@/components/ui/Icon";
 import { HoursForm } from "@/features/hours/HoursForm";
 import type { Day } from "@/features/hours/slots";
 import { fieldToCents } from "@/features/appointments/PaymentFields";
-import { SERVICE_COLORS, type ServiceColor } from "@/features/services/catalog";
+import { isServiceColor, SERVICE_COLORS, type ServiceColor } from "@/features/services/catalog";
 import { formatBRL } from "@/lib/dates";
 import { ERROR_MESSAGES, type ErrorCode } from "@/lib/errors";
 import { maskMoney } from "@/lib/money";
@@ -70,11 +70,9 @@ const sectionLabel = "text-xs font-bold uppercase tracking-wide text-muted";
 
 export const day = (iso: string) => new Date(iso).toLocaleDateString("pt-BR", { day: "2-digit", month: "2-digit" });
 
-const isColor = (c: string | null): c is ServiceColor => c != null && c in SERVICE_COLORS;
-
 /** Bolinha com as iniciais na cor da profissional (prancha: "BI"). */
 export function Dot({ name, color, size = "md" }: { name: string; color: string | null; size?: "sm" | "md" }) {
-  const style = isColor(color)
+  const style = isServiceColor(color)
     ? { background: `var(--svc-${color}-soft)`, color: `var(--svc-${color}-ink)` }
     : undefined;
   return (
@@ -254,7 +252,7 @@ export function ProfessionalSheet({
   const initialTerms = pro.terms ?? DEFAULT_TERMS;
 
   const [name, setName] = useState(pro.name);
-  const [color, setColor] = useState<ServiceColor | null>(isColor(pro.color) ? pro.color : null);
+  const [color, setColor] = useState<ServiceColor | null>(isServiceColor(pro.color) ? pro.color : null);
   const [role, setRole] = useState<"admin" | "professional">(pro.role === "admin" ? "admin" : "professional");
   const [draft, setDraft] = useState<TermsDraft>(() => draftOf(initialTerms));
   const [error, setError] = useState<{ field: string; message: string } | null>(null);
@@ -264,7 +262,7 @@ export function ProfessionalSheet({
   const terms = termsOf(draft);
   const termsDirty = showTerms && !sameTerms(terms, termsOf(draftOf(initialTerms)));
   const roleDirty = showRole && role !== pro.role;
-  const nameDirty = name.trim() !== pro.name || color !== (isColor(pro.color) ? pro.color : null);
+  const nameDirty = name.trim() !== pro.name || color !== (isServiceColor(pro.color) ? pro.color : null);
   const set = <K extends keyof TermsDraft>(k: K, v: TermsDraft[K]) => {
     setDraft((d) => ({ ...d, [k]: v }));
     setError(null);
