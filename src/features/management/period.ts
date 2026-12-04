@@ -1,0 +1,36 @@
+// Período da Gestão pela query `?p=`: "atual" (mês corrente), "anterior" ou "AAAA-MM-DD_AAAA-MM-DD" (fim inclusive).
+import { monthRange, shiftMonth } from "@/features/finance/period";
+import { dayRange, isDateStr } from "@/lib/dates";
+
+export type PeriodKey = "atual" | "anterior" | "custom";
+
+export type ResolvedPeriod = { key: PeriodKey; range: [Date, Date]; label: string };
+
+/** "Dezembro de 2026" → "dezembro": o rótulo entra no meio da frase ("A pagar à equipe em dezembro"). */
+const monthLabel = (ym: string) => monthRange(ym).label.split(" ")[0]!.toLocaleLowerCase("pt-BR");
+
+const ddmm = (date: string) => `${date.slice(8, 10)}/${date.slice(5, 7)}`;
+
+/** Valor de `?p=` para um intervalo escolhido (datas YYYY-MM-DD, fim inclusive). */
+export const customParam = (from: string, to: string) => `${from}_${to}`;
+
+/** Lê `?p=`. Qualquer coisa inválida (datas invertidas, formato errado) volta para o mês atual. */
+export function resolvePeriod(p: string | undefined, today: string): ResolvedPeriod {
+  const ym = today.slice(0, 7);
+  if (p === "anterior") {
+    const prev = shiftMonth(ym, -1);
+    return { key: "anterior", range: monthRange(prev).range, label: monthLabel(prev) };
+  }
+  const [from, to, extra] = (p ?? "").split("_");
+  if (from && to && extra === undefined && isDateStr(from) && isDateStr(to) && from <= to) {
+    return {
+      key: "custom",
+      range: [dayRange(from)[0], dayRange(to)[1]],
+      label: from === to ? ddmm(from) : `${ddmm(from)} a ${ddmm(to)}`,
+    };
+  }
+  return { key: "atual", range: monthRange(ym).range, label: monthLabel(ym) };
+}
+
+/** "em dezembro" para mês; "de 03/11 a 20/11" para datas escolhidas. */
+export const periodPhrase = (label: string) => (/^\d/.test(label) ? `de ${label}` : `em ${label}`);

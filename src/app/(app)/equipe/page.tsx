@@ -22,10 +22,11 @@ export const metadata: Metadata = { title: "Equipe" };
  * Saiu de Ajustes no segmento 2A (o endereço antigo redireciona para cá). Vínculo e o mês (comissão) só saem
  * do servidor para a dona.
  */
-export default async function EquipePage() {
+export default async function EquipePage({ searchParams }: PageProps<"/equipe">) {
   const me = await requireTenantFor("/equipe");
   if (!canAs(me, "team.manage")) redirect("/agenda");
   const owner = canAs(me, "team.terms");
+  const { p } = await searchParams;
   const ym = todayStr().slice(0, 7);
   const [{ pros, invites, hours, terms, features }, members] = await Promise.all([
     withTenant(me.tenantId, async (tx) => {
@@ -93,6 +94,7 @@ export default async function EquipePage() {
         viewer={owner ? "owner" : "admin"}
         commissionEnabled={features.commissionEnabled}
         monthLabel={monthLabel}
+        openId={typeof p === "string" ? p : undefined}
       />
     </PageShell>
   );

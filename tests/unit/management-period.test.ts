@@ -1,0 +1,49 @@
+import { describe, expect, it } from "vitest";
+import { periodPhrase, resolvePeriod } from "@/features/management/period";
+import { dayRange } from "@/lib/dates";
+
+const TODAY = "2026-12-04";
+
+describe("resolvePeriod", () => {
+  it("sem ?p= ou ?p=atual: mês corrente, com o mês em minúsculas", () => {
+    for (const p of [undefined, "atual", "qualquer"]) {
+      const r = resolvePeriod(p, TODAY);
+      expect(r.key).toBe("atual");
+      expect(r.label).toBe("dezembro");
+      expect(r.range).toEqual([dayRange("2026-12-01")[0], dayRange("2027-01-01")[0]]);
+    }
+  });
+
+  it("anterior: o mês passado, também na virada do ano", () => {
+    const r = resolvePeriod("anterior", "2027-01-10");
+    expect(r.key).toBe("anterior");
+    expect(r.label).toBe("dezembro");
+    expect(r.range).toEqual([dayRange("2026-12-01")[0], dayRange("2027-01-01")[0]]);
+  });
+
+  it("AAAA-MM-DD_AAAA-MM-DD: do primeiro dia ao último, inclusive", () => {
+    const r = resolvePeriod("2026-11-03_2026-11-20", TODAY);
+    expect(r.key).toBe("custom");
+    expect(r.label).toBe("03/11 a 20/11");
+    expect(r.range).toEqual([dayRange("2026-11-03")[0], dayRange("2026-11-20")[1]]);
+  });
+
+  it("um dia só vale", () => {
+    const r = resolvePeriod("2026-11-03_2026-11-03", TODAY);
+    expect(r.key).toBe("custom");
+    expect(r.label).toBe("03/11");
+  });
+
+  it("datas invertidas ou inválidas voltam para o mês atual", () => {
+    for (const p of ["2026-11-20_2026-11-03", "2026-13-01_2026-13-05", "2026-11-03", "2026-11-03_", "x_y"]) {
+      expect(resolvePeriod(p, TODAY).key).toBe("atual");
+    }
+  });
+});
+
+describe("periodPhrase", () => {
+  it("mês com 'em', datas com 'de'", () => {
+    expect(periodPhrase("dezembro")).toBe("em dezembro");
+    expect(periodPhrase("03/11 a 20/11")).toBe("de 03/11 a 20/11");
+  });
+});

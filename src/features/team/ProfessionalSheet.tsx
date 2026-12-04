@@ -22,7 +22,10 @@ import {
   type InviteLink,
 } from "./actions";
 import type { CommissionRow } from "./commission";
+import { isColor } from "./Dot";
 import { DEFAULT_TERMS, type Bond, type RentPeriod, type Terms } from "./terms";
+
+export { Dot } from "./Dot";
 
 export type TeamRole = "owner" | "admin" | "professional";
 
@@ -69,26 +72,6 @@ export const quiet =
 const sectionLabel = "text-xs font-bold uppercase tracking-wide text-muted";
 
 export const day = (iso: string) => new Date(iso).toLocaleDateString("pt-BR", { day: "2-digit", month: "2-digit" });
-
-const isColor = (c: string | null): c is ServiceColor => c != null && c in SERVICE_COLORS;
-
-/** Bolinha com as iniciais na cor da profissional (prancha: "BI"). */
-export function Dot({ name, color, size = "md" }: { name: string; color: string | null; size?: "sm" | "md" }) {
-  const style = isColor(color)
-    ? { background: `var(--svc-${color}-soft)`, color: `var(--svc-${color}-ink)` }
-    : undefined;
-  return (
-    <span
-      aria-hidden="true"
-      style={style}
-      className={`grid shrink-0 place-items-center rounded-full bg-soft font-bold text-primary-text ${
-        size === "sm" ? "size-8 text-xs" : "size-10 text-sm"
-      }`}
-    >
-      {name.trim().slice(0, 2).toUpperCase() || "?"}
-    </span>
-  );
-}
 
 const BADGE: Record<TeamRole | "pending", { label: string; cls: string }> = {
   owner: { label: "Responsável", cls: "bg-soft text-primary-text" },
