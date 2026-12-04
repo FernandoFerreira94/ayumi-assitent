@@ -38,8 +38,11 @@ export const NAV_ITEMS: readonly NavItem[] = [
   { href: "/planos", label: "Planos", icon: "planos", group: "conta" },
 ];
 
-/** Telas que só a dona abre: com equipe, o selo "Admin" avisa que as outras não as veem. */
-const OWNER_ONLY = ["/recursos", "/financeiro", "/planos"];
+/**
+ * Telas que só a dona abre (nem a gerente, o papel com mais acesso depois dela): com equipe, o selo "Admin" avisa
+ * que as outras não as veem. Vem do `canOpenPath` para não divergir de quem as páginas barram.
+ */
+const ownerOnly = (href: string) => !canOpenPath("admin", href);
 
 /** Gestão compara a equipe: com uma profissional só não há o que comparar. */
 const MIN_TEAM = 2;
@@ -61,7 +64,7 @@ export function navFor(role: Role, activePros: number): NavSection[] {
     group: g.id,
     label: g.id === "negocio" && role === "professional" ? "Meu trabalho" : g.label,
     items: NAV_ITEMS.filter((i) => i.group === g.id && visible(role, activePros, i.href)).map((i) =>
-      role === "owner" && team && OWNER_ONLY.includes(i.href) ? { ...i, admin: true as const } : i,
+      role === "owner" && team && ownerOnly(i.href) ? { ...i, admin: true as const } : i,
     ),
   })).filter((g) => g.items.length > 0);
 }
