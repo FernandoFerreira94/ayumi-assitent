@@ -95,3 +95,22 @@
 - [ ] `pnpm typecheck && pnpm lint && pnpm test` e `pnpm test:e2e tests/e2e/install.spec.ts tests/e2e/barbearia-login.spec.ts` → tudo verde.
 - [ ] Atualizar `docs/modulos/marca-ui.md`: 3D no desenho base (filtros, `flat`, < 40 px), fio dourado do Topete, `AppIconArt` e como regenerar ícones.
 - [ ] Commit, push em `claude/project-thread-8crsul`, PR rascunho → review por um Sonnet novo → merge (autorizado) e avisar que as lojas precisam de build nova para o ícone novo.
+
+---
+
+## Adendo 04/12 18:15 (pedido do Fernando, prancha v2 aprovada por ele ao pedir a troca)
+
+"Trocar todas as imagens do projeto inteiro dos mascotes para a nova versão" + "para o público masculino retirar a bochecha com cor, isso é mais para feminino".
+
+### Task 1b: Sem bochecha nos mascotes masculinos
+- Modify: `src/components/brand/Mascot.tsx` (os dois `<circle ... fill=url(#${id}c)>` das bochechas). Regra: não desenhar quando `MASCOTS.find(m => m.id === kind)?.group === "masculino"` (Topete, Barba, Boné, Coque, Fone, Óculos). Bolha, feminino e animais continuam com bochecha. Enfeites de data na camada `face` não mudam.
+- Test (`tests/unit/mascot-3d.test.tsx`): `masculinos sem bochecha` — para cada id do grupo masculino o markup não contém `${id}c)` usado em `<circle cx="172"`; Bolha e `cachos` contêm.
+
+### Task 4 (ampliada): todas as imagens fixas de mascote
+Além dos ícones da Task 4 original:
+- `site/public/apple-touch-icon.png`, `site/public/icon-192.png`: mesmo ícone Bolha Espiando (gerar no `scripts/icons.tsx`).
+- `public/og.png`, `site/public/og.png`: se tiverem mascote, regenerar com o 3D mantendo layout/texto/tamanho (conferir abrindo a imagem; se não tiver mascote, não mexer).
+- `site/public/barbearia.html`: os SVG embutidos (figuras `data-mascot` barba, topete, bone, gorila, topete2, bone2) foram gerados do `Mascot` antigo. Regenerar com `renderToStaticMarkup(<Mascot kind=... mood=... size=... />)` e `identifierPrefix` igual ao atual (`barba-`, `topete-`, `topete2-`...), mantendo `viewBox`, humor (olhos `happy` como hoje), `class="mascot-look"` e o CSS/animação da página. Criar `scripts/site-mascots.tsx` (`pnpm site:mascots`) que reescreve só esses `<svg>` entre marcadores, para repetir no futuro.
+- `site/public/js/bolha.js`: porte à mão do 3D (corpo 3 tons, sombra interna/luz rebatida/drop shadow, brilho macio, olhos de vidro) **mantendo** as classes `.lobe .lobe-N`, `.shine`, `.face`, `.eyes`, `.eye`, `.mouth`, `.mouth-open` e o `viewBox`/`overflow` atuais, porque as animações GSAP do `index.html` dependem delas. Filtros com id prefixado por `p`. Conferir o topo do site (`python3 -m http.server -d site/public 8080` + print) parado e após rolar.
+- Não mexer: `public/splash/*` (só lavanda), `site/public/video/*.jpg` (quadros dos reels), `mobile/android|ios` (gerados por `npm run assets` no PC, deixar instrução no PR).
+- Scripts de ícone precisam de `tsx --require ./scripts/ignore-css.cjs` (como o `mascot:board`).
