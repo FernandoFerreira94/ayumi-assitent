@@ -107,3 +107,18 @@ export function tipLabel(tip: FreeSlotsTip): string {
   const days = tip.weekdays.map((d) => WEEKDAY_ABBR[d]).join(" e ");
   return `${days} ${SHIFT_LABEL[tip.shift]}`;
 }
+
+export type SettlementSide = "a pagar" | "a receber";
+
+/**
+ * Acerto do período, sem sinal: o valor (centavos) e o lado ("a pagar" a ela, "a receber" dela). Sem acerto (null)
+ * quando não há saldo; saldo zero ou sem direção: valor sem lado. Usado na planilha e na lista da Gestão.
+ */
+export function settlementOf(
+  balanceCents: number | null,
+  direction: "pay_professional" | "receive_from_professional" | null,
+): { cents: number; side: SettlementSide | null } | null {
+  if (balanceCents == null) return null;
+  const side = balanceCents === 0 || !direction ? null : direction === "pay_professional" ? "a pagar" : "a receber";
+  return { cents: Math.abs(balanceCents), side };
+}

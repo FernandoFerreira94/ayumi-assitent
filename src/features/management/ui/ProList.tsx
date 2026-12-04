@@ -3,16 +3,15 @@
 import Link from "next/link";
 import { useState } from "react";
 import { Dot } from "@/features/team/Dot";
+import { settlementOf, type SettlementSide } from "../core";
 import type { ProRow } from "../load";
 import { ProSheet, proName } from "./ProSheet";
 import { BOND_LABEL, OccBar, brl, pct } from "./Stat";
 
 /** Acerto do período: quanto pagar a ela ou receber dela (aluguel). Sem acerto (a dona, saldo zero): null. */
-function settlement(p: ProRow): { value: string; label: "a pagar" | "a receber" } | null {
-  if (p.balanceCents == null || p.balanceCents === 0 || !p.direction) return null;
-  return p.direction === "pay_professional"
-    ? { value: brl(p.balanceCents), label: "a pagar" }
-    : { value: brl(Math.abs(p.balanceCents)), label: "a receber" };
+function settlement(p: ProRow): { value: string; label: SettlementSide } | null {
+  const s = settlementOf(p.balanceCents, p.direction);
+  return s?.side ? { value: brl(s.cents), label: s.side } : null;
 }
 
 /** Acerto na tabela (também na página de impressão). */

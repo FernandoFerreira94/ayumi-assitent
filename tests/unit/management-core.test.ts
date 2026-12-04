@@ -4,6 +4,7 @@ import {
   noShowRate,
   occupancy,
   openMinutes,
+  settlementOf,
   shiftOf,
   tipLabel,
   type Shift,
@@ -129,5 +130,18 @@ describe("freeSlotsTip", () => {
     ];
     expect(freeSlotsTip(cells)).toEqual({ weekdays: [2], shift: "tarde" });
     expect(tipLabel({ weekdays: [2], shift: "tarde" })).toBe("ter à tarde");
+  });
+});
+
+describe("settlementOf", () => {
+  it("valor sem sinal e o lado do acerto", () => {
+    expect(settlementOf(284800, "pay_professional")).toEqual({ cents: 284800, side: "a pagar" });
+    expect(settlementOf(-90000, "receive_from_professional")).toEqual({ cents: 90000, side: "a receber" });
+  });
+
+  it("saldo zero ou sem direção: valor sem lado; sem saldo: null", () => {
+    expect(settlementOf(0, "pay_professional")).toEqual({ cents: 0, side: null });
+    expect(settlementOf(500, null)).toEqual({ cents: 500, side: null });
+    expect(settlementOf(null, null)).toBeNull();
   });
 });

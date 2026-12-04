@@ -1,5 +1,6 @@
 // Planilha da Gestão (Exportar): uma linha por profissional, no formato do Excel brasileiro.
 import { toCsvGrid } from "@/features/salon/export-csv";
+import { settlementOf } from "./core";
 import type { ManagementView, ProRow } from "./load";
 import { BOND_LABEL } from "./ui/Stat";
 
@@ -18,12 +19,10 @@ const HEADER = [
 /** 284800 → "2848,00": sem separador de milhar, para a planilha somar a coluna. Null fica vazio. */
 const money = (cents: number | null) => (cents == null ? null : (cents / 100).toFixed(2).replace(".", ","));
 
-/** Acerto sem sinal: o lado vai na coluna Situação ("a pagar" a ela, "a receber" dela; saldo zero, vazio). */
+/** Acerto sem sinal: o lado vai na coluna Situação (saldo zero, vazio). */
 function settlement(p: ProRow): [string | null, string | null] {
-  if (p.balanceCents == null) return [null, null];
-  const side =
-    p.balanceCents === 0 || !p.direction ? null : p.direction === "pay_professional" ? "a pagar" : "a receber";
-  return [money(Math.abs(p.balanceCents)), side];
+  const s = settlementOf(p.balanceCents, p.direction);
+  return s ? [money(s.cents), s.side] : [null, null];
 }
 
 /**
