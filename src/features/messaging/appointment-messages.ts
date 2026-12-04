@@ -7,6 +7,9 @@ import { errCode } from "@/lib/log";
 import { firstName } from "@/lib/names";
 import { serviceLabel } from "@/features/appointments/core";
 import { DEFAULT_REMINDER_HOURS, reminderText } from "@/features/reminders/core";
+import { sendDepositDue } from "@/features/reminders/deposit-due";
+import { depositDueText, isDepositDue, type MessageData } from "@/features/reminders/text";
+import { mpEnabled } from "@/features/payments/accounts";
 import { mapLinkUrl } from "@/features/salon/map-link";
 import { paidCentsSql } from "@/features/wallet/core";
 import { sessionUseSql } from "@/features/wallet/packages";
@@ -41,6 +44,11 @@ export type AppointmentMessages = {
     /** Quando sai sozinha; null = não sai (desligada ou em cima da hora) */
     autoLabel: string | null;
     preview: string;
+    /**
+     * Sinal pedido e não pago num horário não confirmado: o botão vira "Cobrar sinal" e a mensagem é o aviso de
+     * sinal pendente (link novo do Mercado Pago ou a chave Pix), sem 1/2/3. null = pedido de confirmação normal.
+     */
+    deposit: { cents: number; online: boolean } | null;
   };
 };
 
@@ -54,6 +62,8 @@ async function loadRow(tenantId: string, appointmentId: string) {
       address: tenants.address,
       packageLine: tenants.packageLine,
       pixKey: tenants.pixKey,
+      depositMode: tenants.depositMode,
+      depositTemplate: tenants.depositDueTemplate,
       first: tenants.firstReminder,
       hours: tenants.reminderHours,
     })
@@ -87,23 +97,50 @@ async function loadRow(tenantId: string, appointmentId: string) {
 type Salon = NonNullable<Awaited<ReturnType<typeof loadRow>>["t"]>;
 type Row = NonNullable<Awaited<ReturnType<typeof loadRow>>["a"]>;
 
-/** 1º aviso deste horário, com o texto da Central (o mesmo do worker). Confirmado = só lembrete, sem 1/2/3. */
-function confirmText(tenantId: string, t: Salon | undefined, a: Row, now: Date): string {
+/** Link na prévia da folha: o de verdade só nasce no envio (cada link novo invalida o anterior). */
+const PREVIEW_PAY_URL = "(link do pagamento)";
+
+const onlineDeposit = (t: Salon | undefined) => t?.depositMode === "mercadopago" && mpEnabled();
+
+function messageData(t: Salon | undefined, a: Row): MessageData {
   const left =
     a.depositRequestedCents && a.paidCents < a.depositRequestedCents ? a.depositRequestedCents - a.paidCents : 0;
-  return reminderText(
-    {
-      client: a.client,
-      service: a.service,
-      startsAt: a.startsAt,
-      priceCents: a.priceCents,
-      session: t?.packageLine ? parseSessionUse(a.session) : null,
-      deposit: left > 0 ? { cents: left, pixKey: t?.pixKey } : null,
-    },
-    now,
-    t && { ...t, mapUrl: mapLinkUrl(tenantId) },
-    a.status === "confirmed",
-  );
+  return {
+    client: a.client,
+    service: a.service,
+    startsAt: a.startsAt,
+    priceCents: a.priceCents,
+    session: t?.packageLine ? parseSessionUse(a.session) : null,
+    deposit: left > 0 ? { cents: left, pixKey: t?.pixKey } : null,
+  };
+}
+
+const depositDueOf = (t: Salon | undefined, a: Row) => {
+  const data = messageData(t, a);
+  return isDepositDue(data, a.status === "confirmed") ? data.deposit!.cents : 0;
+};
+
+/**
+ * 1º aviso deste horário, com o texto da Central (o mesmo do worker). Confirmado = só lembrete, sem 1/2/3. Sinal
+ * pendente = aviso de sinal pendente (na prévia, o link aparece como "(link do pagamento)").
+ */
+function confirmText(tenantId: string, t: Salon | undefined, a: Row, now: Date): string {
+  const data = messageData(t, a);
+  const opts = t && { ...t, mapUrl: mapLinkUrl(tenantId) };
+  if (isDepositDue(data, a.status === "confirmed"))
+    return depositDueText(
+      { ...data, deposit: onlineDeposit(t) ? { cents: data.deposit!.cents, payUrl: PREVIEW_PAY_URL } : data.deposit },
+      now,
+      { ...opts, template: t?.depositTemplate },
+    );
+  return reminderText(data, now, opts, a.status === "confirmed");
+}
+
+/** Envio recusado dentro do savepoint do link novo: desfaz a troca do token. */
+class NotSent extends Error {
+  constructor(readonly result: ActionResult<never>) {
+    super("deposit_due_not_sent");
+  }
 }
 
 /** Horário em aberto e no futuro, de cliente com telefone: só aí a folha tem o que enviar. */
@@ -140,6 +177,7 @@ export async function loadAppointmentMessages(
       delivery: delivery(a.reminderSentAt),
       autoLabel: !a.reminderSentAt && auto ? whenLabel(auto, now) : null,
       preview: confirmText(tenantId, t, a, now),
+      deposit: depositDueOf(t, a) ? { cents: depositDueOf(t, a), online: onlineDeposit(t) } : null,
     },
   });
 }
@@ -176,8 +214,40 @@ export async function sendConfirmRequestNow(
       .returning({ id: appointments.id }),
   );
   if (!claimed.length) return fail("MESSAGE_JUST_SENT");
-  const text = confirmText(tenantId, t, a, now);
-  const res = await sendDirect(port, a.phone, text);
+  const phone = a.phone;
+  // Sinal pendente ("Cobrar sinal"): aviso do sinal com link novo do Mercado Pago (ou Pix), no lugar do 1º aviso
+  const data = messageData(t, a);
+  const sentOut: { text: string; res: ActionResult<{ id: string | null }> } = isDepositDue(
+    data,
+    a.status === "confirmed",
+  )
+    ? await withTenant(tenantId, (tx) =>
+        sendDepositDue(
+          tx,
+          appointmentId,
+          { ...data, deposit: data.deposit! },
+          { ...t, mapUrl: mapLinkUrl(tenantId), template: t?.depositTemplate },
+          now,
+          async (txt) => {
+            const r = await sendDirect(port, phone, txt);
+            if (!r.ok) throw new NotSent(r);
+            return r.data;
+          },
+        ),
+      ).then(
+        (o) => ({ text: o.text, res: ok({ id: o.id }) }),
+        (e) => {
+          if (e instanceof NotSent) return { text: "", res: e.result };
+          // Falha antes do envio (banco): devolve o horário para o worker, como uma falha do WhatsApp
+          console.error(JSON.stringify({ level: "warn", msg: "deposit_due_failed", ...errCode(e) }));
+          return { text: "", res: fail("UNKNOWN") as ActionResult<never> };
+        },
+      )
+    : await (async () => {
+        const text = confirmText(tenantId, t, a, now);
+        return { text, res: await sendDirect(port, phone, text) };
+      })();
+  const { text, res } = sentOut;
   if (!res.ok) {
     console.error(JSON.stringify({ level: "warn", msg: "confirm_request_failed", code: res.code }));
     // Não saiu: devolve o estado anterior (o worker manda no horário dele, se ainda couber)

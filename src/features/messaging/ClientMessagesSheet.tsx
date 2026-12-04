@@ -6,6 +6,7 @@ import { Drawer } from "vaul";
 import { SHEET_SCROLL, SidePanelClose, sheetClass, useSheetSide } from "@/components/ui/AdaptiveSheet";
 import { notify } from "@/components/feedback/toast";
 import { Icon, IconTile } from "@/components/ui/Icon";
+import { formatBRL } from "@/lib/dates";
 import { messageFor, type ErrorCode } from "@/lib/errors";
 import type { AppointmentMessages } from "./appointment-messages";
 import { loadAppointmentMessagesAction, sendAppointmentMessageAction } from "./actions";
@@ -47,7 +48,15 @@ export function summary(m: AppointmentMessages): { text: string; warn: boolean; 
     };
   const booking = `Agendamento ${short(m.booking.delivery, "o")}`;
   if (m.booking.delivery === "failed") return { text: `${booking} ao cliente`, warn: true, ticks: "fail" };
-  const confirm = m.confirm.confirmed
+  // Sinal pendente: o 2º item cobra o sinal, não pede confirmação
+  const dep = m.confirm.deposit;
+  const confirm = dep
+    ? m.confirm.sentLabel
+      ? `cobrança do sinal ${short(m.confirm.delivery, "a")}`
+      : m.confirm.autoLabel
+        ? `cobrança do sinal ${m.confirm.autoLabel}`
+        : "sinal pendente"
+    : m.confirm.confirmed
     ? "cliente confirmou"
     : m.confirm.sentLabel
       ? `confirmação ${short(m.confirm.delivery, "a")}`
@@ -57,7 +66,7 @@ export function summary(m: AppointmentMessages): { text: string; warn: boolean; 
   const last = m.confirm.sentLabel ? m.confirm.delivery : m.booking.delivery;
   return {
     text: `${booking} · ${confirm}`,
-    warn: m.confirm.sentLabel ? m.confirm.delivery === "failed" : false,
+    warn: m.confirm.sentLabel ? m.confirm.delivery === "failed" : !!dep && !m.confirm.autoLabel,
     ticks: deliveryView(last).ticks,
   };
 }
@@ -134,7 +143,9 @@ export function ClientMessagesSheet({
       notify.success(
         which === "booking"
           ? `Mensagem de agendamento enviada para ${first}`
-          : `Pedido de confirmação enviado para ${first}`,
+          : data?.confirm.deposit
+            ? `Cobrança do sinal enviada para ${first}`
+            : `Pedido de confirmação enviado para ${first}`,
       );
       load();
     });
@@ -232,13 +243,21 @@ export function ClientMessagesSheet({
                 />
                 <Item
                   which="confirm"
-                  icon="bell"
+                  icon={data.confirm.deposit ? "pix" : "bell"}
                   tint="orange"
-                  title={data.confirm.confirmed ? "Lembrete do horário" : "Pedir confirmação"}
+                  title={
+                    data.confirm.deposit
+                      ? "Cobrar sinal"
+                      : data.confirm.confirmed
+                        ? "Lembrete do horário"
+                        : "Pedir confirmação"
+                  }
                   hint={
-                    data.confirm.confirmed
-                      ? `${first} já confirmou: vai só o lembrete`
-                      : "1º aviso, com 1 Confirmado · 2 Reagendar · 3 Cancelar"
+                    data.confirm.deposit
+                      ? `Horário só reservado: falta o sinal de ${formatBRL(data.confirm.deposit.cents)}. Vai ${data.confirm.deposit.online ? "um link novo para pagar" : "a chave Pix"}.`
+                      : data.confirm.confirmed
+                        ? `${first} já confirmou: vai só o lembrete`
+                        : "1º aviso, com 1 Confirmado · 2 Reagendar · 3 Cancelar"
                   }
                   status={
                     data.confirm.sentLabel
@@ -316,7 +335,7 @@ function Item({
   onSend,
 }: {
   which: Which;
-  icon: "calendar" | "bell";
+  icon: "calendar" | "bell" | "pix";
   tint: "lavender" | "orange";
   title: string;
   hint: string;

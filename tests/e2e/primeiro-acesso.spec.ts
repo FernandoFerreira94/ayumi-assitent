@@ -84,7 +84,7 @@ test.describe("conta nova", () => {
     await page.getByRole("button", { name: "Continuar" }).click();
 
     await expect(page.getByRole("heading", { name: /Tudo pronto, Carla/ })).toBeVisible();
-    await expect(page.getByText("6 ativas")).toBeVisible();
+    await expect(page.getByText("7 ativas")).toBeVisible();
     await expect(page.getByText("Conecte quando quiser, em Ajustes")).toBeVisible();
     if (process.env.SHOT_DIR)
       await page.screenshot({ path: `${process.env.SHOT_DIR}/entrada-pronto.png`, fullPage: true });

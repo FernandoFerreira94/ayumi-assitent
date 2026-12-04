@@ -3,7 +3,7 @@ import { expect, test } from "./fixtures";
 // Central de mensagens (Ajustes > Mensagens): grupos, liga/desliga com confirmação e editor em folha
 test("lista em 3 grupos, desativar pede confirmação e o estado fica salvo", async ({ page }) => {
   await page.goto("/ajustes/mensagens");
-  await expect(page.getByText("6 de 6 mensagens ativas")).toBeVisible();
+  await expect(page.getByText("7 de 7 mensagens ativas")).toBeVisible();
   for (const g of ["Ao agendar", "Lembretes", "Mudanças no horário"])
     await expect(page.getByRole("region", { name: g })).toBeVisible();
   // As respostas da cliente moram dentro do 1º e do 2º aviso
@@ -16,16 +16,16 @@ test("lista em 3 grupos, desativar pede confirmação e o estado fica salvo", as
   await expect(dialog.getByRole("heading", { name: "Desativar Remarcação?" })).toBeVisible();
   await expect(dialog.getByText(/não fica sabendo pelo WhatsApp/)).toBeVisible();
   await dialog.getByRole("button", { name: "Desativar" }).click();
-  await expect(page.getByText("5 de 6 mensagens ativas")).toBeVisible();
+  await expect(page.getByText("6 de 7 mensagens ativas")).toBeVisible();
   await expect(mudancas.getByText("1 de 2 ativas")).toBeVisible();
   await expect(mudancas.getByText("Desativada")).toBeVisible();
 
   await page.reload();
-  await expect(page.getByText("5 de 6 mensagens ativas")).toBeVisible();
+  await expect(page.getByText("6 de 7 mensagens ativas")).toBeVisible();
   await expect(page.getByRole("switch", { name: "Remarcação ativa" })).toHaveAttribute("aria-checked", "false");
   // Ligar de novo não pede confirmação
   await page.getByRole("switch", { name: "Remarcação ativa" }).click();
-  await expect(page.getByText("6 de 6 mensagens ativas")).toBeVisible();
+  await expect(page.getByText("7 de 7 mensagens ativas")).toBeVisible();
 });
 
 test("1º aviso: texto único; pergunta e opções só para quem não confirmou", async ({ page }) => {

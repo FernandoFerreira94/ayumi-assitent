@@ -8,7 +8,8 @@ import type { MessagingPort } from "@/features/messaging/port";
 import { MessagingOfflineError, MessagingRejectedError, sendFailReason } from "@/features/messaging/port";
 import { recordMessage } from "@/features/messaging/store";
 import { isQuietHour } from "./quiet";
-import { reminderText } from "./text";
+import { isDepositDue, reminderText } from "./text";
+import { recentUnpaidWarning, sendDepositDue } from "./deposit-due";
 import { errCode } from "@/lib/log";
 import { mapLinkUrl } from "@/features/salon/map-link";
 
@@ -32,6 +33,8 @@ type Due = {
   confirmed: boolean;
   /** Sinal pedido que ainda falta (centavos); 0 = nada pendente */
   depositLeft: number;
+  /** "Sinal não pago" (link vencido) tratado há pouco: não cobra de novo (`recentUnpaidWarning`) */
+  unpaidWarned: boolean;
 };
 
 /** 1º aviso só até 2 h antes do horário. */
@@ -57,6 +60,7 @@ export async function claimDue(tx: Tx, now: Date, hours = DEFAULT_REMINDER_HOURS
     session: unknown;
     confirmed: boolean;
     deposit_left: number;
+    unpaid_warned: boolean;
   }>(sql`
     with claimed as (
       update appointments set reminder_sent_at = ${now.toISOString()}
@@ -71,7 +75,8 @@ export async function claimDue(tx: Tx, now: Date, hours = DEFAULT_REMINDER_HOURS
     select c.id, c.tenant_id, c.client_id, c.starts_at, c.price_cents,
       ${sessionUseSql(sql`c.id`, sql`c.client_package_id`, sql`c.starts_at`)} as session, cl.name as client, cl.phone_e164 as phone, s.name as service,
       c.status = 'confirmed' as confirmed,
-      greatest(coalesce(c.deposit_requested_cents, 0) - ${paidCentsOf(sql`c.id`)}, 0) as deposit_left
+      greatest(coalesce(c.deposit_requested_cents, 0) - ${paidCentsOf(sql`c.id`)}, 0) as deposit_left,
+      ${recentUnpaidWarning(sql`c.id`, now)} as unpaid_warned
     from claimed c join clients cl on cl.id = c.client_id join services s on s.id = c.service_id
     order by c.starts_at`);
   return rows.map((r) => ({
@@ -86,6 +91,7 @@ export async function claimDue(tx: Tx, now: Date, hours = DEFAULT_REMINDER_HOURS
     session: parseSessionUse(r.session),
     confirmed: r.confirmed === true,
     depositLeft: Number(r.deposit_left ?? 0),
+    unpaidWarned: r.unpaid_warned === true,
   }));
 }
 
@@ -120,6 +126,9 @@ export async function sendReminders(tx: Tx, port: MessagingPort, now: Date): Pro
       address: tenants.address,
       packageLine: tenants.packageLine,
       pixKey: tenants.pixKey,
+      depositMode: tenants.depositMode,
+      depositOn: tenants.depositDueNotice,
+      depositTemplate: tenants.depositDueTemplate,
     })
     .from(tenants);
   const failedIds: string[] = [];
@@ -132,17 +141,29 @@ export async function sendReminders(tx: Tx, port: MessagingPort, now: Date): Pro
       continue;
     }
     try {
-      const reminder = reminderText(
-        {
-          ...a,
-          session: salon?.packageLine ? a.session : null,
-          deposit: a.depositLeft > 0 ? { cents: a.depositLeft, pixKey: salon?.pixKey } : null,
-        },
-        now,
-        salon && { ...salon, mapUrl: mapLinkUrl(a.tenantId) },
-        a.confirmed,
-      );
-      const { id } = await port.sendText(a.phone, reminder);
+      const data = {
+        ...a,
+        session: salon?.packageLine ? a.session : null,
+        deposit: a.depositLeft > 0 ? { cents: a.depositLeft, pixKey: salon?.pixKey } : null,
+      };
+      const opts = salon && { ...salon, mapUrl: mapLinkUrl(a.tenantId) };
+      // Sinal pendente: no lugar do lembrete vai o aviso do sinal (com link novo). Não sai se está desligado na
+      // Central ou se o aviso de link vencido ("sinal não pago") acabou de ser tratado: nunca as duas cobranças juntas
+      const due = isDepositDue(data, a.confirmed);
+      if (due && (a.unpaidWarned || (salon && !salon.depositOn))) continue;
+      const { text: reminder, id } = due
+        ? await sendDepositDue(
+            tx,
+            a.id,
+            { ...data, deposit: data.deposit! },
+            { ...opts, template: salon?.depositTemplate },
+            now,
+            (t) => port.sendText(a.phone, t),
+          )
+        : await (async () => {
+            const t = reminderText(data, now, opts, a.confirmed);
+            return { text: t, ...(await port.sendText(a.phone, t)) };
+          })();
       sent++;
       // Entra na conversa da cliente. Num savepoint e fora do catch de envio: se gravar falhar,
       // a mensagem já saiu e não pode voltar para a fila (a cliente receberia duas vezes)
@@ -187,7 +208,7 @@ export async function getReminderSettings(tx: Tx): Promise<ReminderSettings> {
 }
 
 /** As mensagens da Central (Ajustes > Mensagens), na ordem da jornada. */
-export const MESSAGE_KEYS = ["booking", "first", "second", "reschedule", "cancel", "replies"] as const;
+export const MESSAGE_KEYS = ["booking", "first", "second", "deposit", "reschedule", "cancel", "replies"] as const;
 export type MessageKey = (typeof MESSAGE_KEYS)[number];
 
 /** Tudo da Central de mensagens: liga/desliga e texto de cada uma, horas dos avisos e como chamar a cliente. */
@@ -207,6 +228,9 @@ export type MessageSettings = ReminderSettings & {
   replyConfirm: string | null;
   replyReschedule: string | null;
   replyCancel: string | null;
+  /** Sinal pendente no lugar do 1º/2º aviso (03/12) */
+  depositOn: boolean;
+  depositTemplate: string | null;
 };
 
 const COLUMNS = {
@@ -227,6 +251,8 @@ const COLUMNS = {
   replyConfirm: tenants.replyConfirmTemplate,
   replyReschedule: tenants.replyRescheduleTemplate,
   replyCancel: tenants.replyCancelTemplate,
+  depositOn: tenants.depositDueNotice,
+  depositTemplate: tenants.depositDueTemplate,
 } as const;
 
 const FALLBACK: MessageSettings = {
@@ -247,6 +273,8 @@ const FALLBACK: MessageSettings = {
   replyConfirm: null,
   replyReschedule: null,
   replyCancel: null,
+  depositOn: true,
+  depositTemplate: null,
 };
 
 export async function getMessageSettings(tx: Tx): Promise<MessageSettings> {
@@ -281,4 +309,6 @@ const COLUMN_FIELD: Record<keyof MessageSettings, keyof typeof tenants.$inferIns
   replyConfirm: "replyConfirmTemplate",
   replyReschedule: "replyRescheduleTemplate",
   replyCancel: "replyCancelTemplate",
+  depositOn: "depositDueNotice",
+  depositTemplate: "depositDueTemplate",
 };

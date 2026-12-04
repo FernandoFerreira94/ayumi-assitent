@@ -60,7 +60,7 @@ describe("resumo da linha Mensagens ao cliente", () => {
     whatsapp: "open" as AppointmentMessages["whatsapp"],
     optedOut: false,
     booking: { sentLabel: "hoje às 20:18", delivery: "sent", retryLabel: null, preview: null },
-    confirm: { confirmed: false, sentLabel: null, delivery: null, autoLabel: "06/12 às 10:30", preview: "" },
+    confirm: { confirmed: false, sentLabel: null, delivery: null, autoLabel: "06/12 às 10:30", preview: "", deposit: null },
   };
   it("mostra a situação real do agendamento", () => {
     expect(summary(base)).toEqual({
@@ -76,6 +76,20 @@ describe("resumo da linha Mensagens ao cliente", () => {
       confirm: { ...base.confirm, sentLabel: "hoje às 21:00", delivery: "read", autoLabel: null },
     });
     expect(s).toEqual({ text: "Agendamento entregue · confirmação lida", warn: false, ticks: "read" });
+  });
+  it("sinal pendente: fala da cobrança do sinal, não da confirmação", () => {
+    const dep = { cents: 3000, online: true };
+    expect(summary({ ...base, confirm: { ...base.confirm, deposit: dep } }).text).toBe(
+      "Agendamento enviado, ainda não entregue · cobrança do sinal 06/12 às 10:30",
+    );
+    expect(summary({ ...base, confirm: { ...base.confirm, deposit: dep, autoLabel: null } })).toMatchObject({
+      text: "Agendamento enviado, ainda não entregue · sinal pendente",
+      warn: true,
+    });
+    expect(
+      summary({ ...base, confirm: { ...base.confirm, deposit: dep, sentLabel: "hoje", delivery: "read", autoLabel: null } })
+        .text,
+    ).toBe("Agendamento enviado, ainda não entregue · cobrança do sinal lida");
   });
   it("agendamento que não chegou chama atenção", () => {
     expect(summary({ ...base, booking: { ...base.booking, delivery: "failed" } })).toMatchObject({
