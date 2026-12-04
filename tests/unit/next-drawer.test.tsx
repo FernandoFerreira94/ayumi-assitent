@@ -32,9 +32,11 @@ const later: LaterItem[] = [
 ];
 
 describe("NextDrawer", () => {
-  it("sem ninguém para hoje não mostra nada", () => {
-    const { container } = render(<NextDrawer next={null} later={[]} count={0} />);
-    expect(container).toBeEmptyDOMElement();
+  it("sem ninguém para hoje a lingueta continua e a gaveta avisa que não há agendamento", () => {
+    render(<NextDrawer next={null} later={[]} count={0} />);
+    const tab = screen.getByRole("button", { name: "Abrir próximos de hoje, nenhum agendamento" });
+    expect(tab).not.toHaveTextContent(/\d/);
+    expect(screen.getByText("ninguém", { exact: false })).toBeInTheDocument();
   });
 
   it("lingueta mostra quantos faltam", () => {

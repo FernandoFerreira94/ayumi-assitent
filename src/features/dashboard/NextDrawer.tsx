@@ -30,15 +30,13 @@ const CLOSE_DRAG_PX = 60;
 /**
  * Gaveta dos Próximos (Painel do celular, hoje): lingueta na borda direita com quantos faltam e,
  * ao tocar ou puxar, um painel de vidro com a próxima cliente (o mesmo `NextClient` do desktop) e quem vem depois.
- * Some quando não sobra ninguém para hoje.
+ * Fica sempre na tela; sem ninguém para hoje, a gaveta avisa que não há agendamento.
  */
 export function NextDrawer({ next, later, count }: { next: NextInfo | null; later: LaterItem[]; count: number }) {
   const ref = useRef<HTMLDialogElement>(null);
   useCloseOnHide(ref);
   const tabFrom = useRef<number | null>(null);
   const dragFrom = useRef<number | null>(null);
-
-  if (count === 0) return null;
 
   const open = () => {
     if (!ref.current?.open) ref.current?.showModal();
@@ -60,7 +58,7 @@ export function NextDrawer({ next, later, count }: { next: NextInfo | null; late
     <>
       <button
         type="button"
-        aria-label={`Abrir próximos de hoje (${count})`}
+        aria-label={count > 0 ? `Abrir próximos de hoje (${count})` : "Abrir próximos de hoje, nenhum agendamento"}
         aria-haspopup="dialog"
         onClick={open}
         onPointerDown={(e) => {
@@ -80,7 +78,7 @@ export function NextDrawer({ next, later, count }: { next: NextInfo | null; late
         }}
         className="next-tab md:hidden"
       >
-        <span className="next-tab-count">{count}</span>
+        {count > 0 ? <span className="next-tab-count">{count}</span> : null}
         <span aria-hidden="true" className="next-tab-label">
           Próximos
         </span>
