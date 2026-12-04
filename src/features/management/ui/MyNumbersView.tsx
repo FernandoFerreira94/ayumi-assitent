@@ -1,11 +1,9 @@
 import Link from "next/link";
 import { Icon } from "@/components/ui/Icon";
 import type { MyNumbers } from "../load";
-import { periodPhrase, type PeriodKey } from "../period";
+import { ddmm, periodPhrase, type PeriodKey } from "../period";
 import { PeriodChips } from "./PeriodChips";
 import { Stat, brl, pct } from "./Stat";
-
-const ddmm = (date: string) => `${date.slice(8, 10)}/${date.slice(5, 7)}`;
 
 /** "▲ R$ 310 sobre novembro": só com a parte anterior maior que zero e diferente da atual. */
 function variation(share: number | null, prev: number | null, prevLabel: string): string | null {

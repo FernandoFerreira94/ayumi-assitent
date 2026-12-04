@@ -9,7 +9,8 @@ export type ResolvedPeriod = { key: PeriodKey; range: [Date, Date]; label: strin
 /** "Dezembro de 2026" → "dezembro": o rótulo entra no meio da frase ("A pagar à equipe em dezembro"). */
 const monthLabel = (ym: string) => monthRange(ym).label.split(" ")[0]!.toLocaleLowerCase("pt-BR");
 
-const ddmm = (date: string) => `${date.slice(8, 10)}/${date.slice(5, 7)}`;
+/** "2026-12-24" → "24/12". */
+export const ddmm = (date: string) => `${date.slice(8, 10)}/${date.slice(5, 7)}`;
 
 /** Teto do intervalo escolhido (dias, contando os dois extremos): um ano, para `?p=` não varrer o histórico todo. */
 const MAX_CUSTOM_DAYS = 366;
