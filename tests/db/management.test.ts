@@ -212,6 +212,23 @@ d("Gestão e Meus números por papel (Postgres real)", () => {
     expect(mine).toMatchObject({ bond: "rent", rentCents: 30000, shareCents: 5000, appointments: 1 });
   });
 
+  it("serviços mais feitos agrupam pelo id do serviço (dois serviços com o mesmo nome não se somam)", async () => {
+    const SEP: [Date, Date] = [new Date("2026-09-01T00:00:00-03:00"), new Date("2026-10-01T00:00:00-03:00")];
+    const [{ id: maoA }] =
+      await admin`insert into services (tenant_id,name,duration_min,price_cents) values (${T},'Manicure',60,10000) returning id`;
+    const [{ id: maoB }] =
+      await admin`insert into services (tenant_id,name,duration_min,price_cents) values (${T},'Manicure',30,5000) returning id`;
+    const cli = await client(T, "Cliente Setembro", 5);
+    await appt(T, maoA, cli, lu, "2026-09-01T10:00:00-03:00", "done");
+    await appt(T, maoB, cli, lu, "2026-09-02T10:00:00-03:00", "done");
+    await appt(T, maoB, cli, lu, "2026-09-03T10:00:00-03:00", "done");
+    const v = await load.loadManagement(owner(), SEP, "setembro", NOW);
+    expect(pro(v, lu).topServices).toEqual([
+      { name: "Manicure", count: 2 },
+      { name: "Manicure", count: 1 },
+    ]);
+  });
+
   it("profissional sem expediente no período: ocupação null, nunca 0% nem 100%", async () => {
     const v = await load.loadManagement(owner(), NOV, "Novembro", NOW);
     expect(pro(v, cris)).toMatchObject({ occupancyPct: null, appointments: 0, noShowPct: null });

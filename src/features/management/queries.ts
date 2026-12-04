@@ -110,11 +110,11 @@ export async function topServices(
   const rows = await tx.execute<{ professional_id: string; name: string; n: number }>(sql`
     select professional_id, name, n from (
       select a.professional_id, s.name, count(*)::int as n,
-        row_number() over (partition by a.professional_id order by count(*) desc, s.name) as rk
+        row_number() over (partition by a.professional_id order by count(*) desc, s.name, s.id) as rk
       from appointments a join services s on s.id = a.service_id
       where a.status = 'done'
         and a.starts_at >= ${iso(from)}::timestamptz and a.starts_at < ${iso(to)}::timestamptz
-      group by a.professional_id, s.name
+      group by a.professional_id, s.id -- por id: dois serviços com o mesmo nome não se somam; mostra o nome atual
     ) t where rk <= 3
     order by professional_id, rk`);
   const out = new Map<string, { name: string; count: number }[]>();
