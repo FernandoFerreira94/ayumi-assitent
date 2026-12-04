@@ -32,7 +32,7 @@
       }
     }
     function loop(t) { if (on && !document.hidden) draw(t); if (!reduce) requestAnimationFrame(loop); }
-    size(); addEventListener("resize", size);
+    size(); addEventListener("resize", function () { if (cv.clientWidth !== W) size(); });
     addEventListener("pointermove", function (e) { var r = cv.getBoundingClientRect(); m.x = e.clientX - r.left; m.y = e.clientY - r.top; }, { passive: true });
     if ("IntersectionObserver" in window) new IntersectionObserver(function (e) { on = e[0].isIntersecting; }).observe(cv);
     requestAnimationFrame(loop); if (reduce) draw(0);

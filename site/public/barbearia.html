@@ -47,8 +47,9 @@
 /* Cena do Topete no scroll: ferramentas douradas levam aos cartões e ele mergulha no celular */
 #fx{position:absolute;inset:0;width:100%;height:100%;pointer-events:none;z-index:0}
 .bhero-in{position:relative;z-index:1}
-.tstage{position:absolute;left:0;right:0;top:0;height:100vh;height:100svh;pointer-events:none;z-index:2}
+.tstage{position:absolute;left:0;right:0;bottom:0;height:100vh;height:100svh;pointer-events:none;z-index:2}
 html:not(.anim) .tstage{display:none}
+.sr-only{position:absolute;width:1px;height:1px;padding:0;margin:-1px;overflow:hidden;clip:rect(0 0 0 0);white-space:nowrap;border:0}
 .crew-bg{position:absolute;inset:0;border-radius:inherit;z-index:-1}
 .bhero .crew{isolation:isolate}
 .tool{position:absolute;left:50%;top:50%;width:48px;height:48px;margin:-24px 0 0 -24px;border-radius:16px;display:grid;place-items:center;color:#fff;background:linear-gradient(135deg,#f6c453,#b7791f);box-shadow:0 10px 22px rgba(183,121,31,.35);visibility:hidden}
@@ -114,6 +115,7 @@ html:not(.anim) .tstage{display:none}
       <h1 id="h-hero">Cadeira cheia. <em>Agenda sem furo.</em></h1>
       <p class="sub">O Bubbly lembra o cliente pelo seu WhatsApp, entende a resposta e avisa quem está na hora de voltar para o corte. Você fica na navalha.</p>
       <div class="ctas"><a class="btn btn-tint" href="https://app.bubbly.app.br/login?criar=1&amp;seg=barbearia">Testar 14 dias grátis</a><a class="btn btn-glass glass" href="#passos">Ver como funciona</a></div>
+      <ul class="sr-only"><li>Lembra: o lembrete sai do número da barbearia, com o nome do cliente e o horário.</li><li>Entende: a IA entende a resposta do cliente.</li><li>Organiza: a agenda muda sozinha.</li><li>Avisa: quem sumiu, a vaga que abriu e quem está na hora de voltar pro corte.</li></ul>
       <p class="fine">Sem cartão. Na conta você escolhe seu assistente: Topete, Barba, Boné e outros.</p>
     </div>
     <div class="crew" aria-label="Assistentes do Bubbly para barbearia"><span class="crew-bg glass" aria-hidden="true"></span>
@@ -258,7 +260,7 @@ seg("barbearia");var s=document.querySelector('.segsw a[href="/"]');if(s)s.addEv
   gsap.registerPlugin(ScrollTrigger);
   if(window.topeteSmooth)topeteSmooth();
   if(window.toolField)toolField($("#fx"));
-  var mob=matchMedia("(max-width:900px)").matches, hero=$("#hero"), stage=$(".tstage"), ft=$("#ft"), ph=$(".tph");
+  var mq=matchMedia("(max-width:900px)"), hero=$("#hero"), stage=$(".tstage"), ft=$("#ft"), ph=$(".tph");
   var tools=gsap.utils.toArray(".tool"), feats=gsap.utils.toArray(".tfeat");
 
   /* entrada */
@@ -270,10 +272,10 @@ seg("barbearia");var s=document.querySelector('.segsw a[href="/"]');if(s)s.addEv
   function sw(){return Math.min(ft.offsetWidth,210)}
   function sh(){return sw()*330/340}
   /* centro do Topete sem o movimento já aplicado (a medida acontece no meio da cena, quando o trecho começa) */
-  function ftC(){var r=ft.getBoundingClientRect(),h=hero.getBoundingClientRect(),g=gsap.getProperty;return {x:r.left-h.left+r.width/2-g(ft,"x"),y:r.top-h.top+sh()/2*g(ft,"scaleY")-g(ft,"y")}}
+  function ftC(){var r=ft.getBoundingClientRect(),h=stage.getBoundingClientRect(),g=gsap.getProperty;return {x:r.left-h.left+r.width/2-g(ft,"x"),y:r.top-h.top+sh()/2*g(ft,"scaleY")-g(ft,"y")}}
   function toC(){var c=ftC();return {x:stage.clientWidth/2-c.x,y:stage.clientHeight/2-c.y}}
-  function big(){return (mob?Math.min(170,innerWidth*.44):270)/sw()}
-  function small(){return (mob?78:96)/sw()}
+  function big(){return (mq.matches?Math.min(170,innerWidth*.44):270)/sw()}
+  function small(){return (mq.matches?78:96)/sw()}
   function slot(i){var f=feats[i],s=f.querySelector(".slot");return {x:f.offsetLeft+s.offsetLeft+s.offsetWidth/2-stage.clientWidth/2,y:f.offsetTop+s.offsetTop+s.offsetHeight/2-stage.clientHeight/2}}
   /* olhos abertos que piscam e seguem o cursor, como a Bolha */
   var eyes=ft.querySelector(".eyes");
@@ -281,9 +283,11 @@ seg("barbearia");var s=document.querySelector('.segsw a[href="/"]');if(s)s.addEv
     addEventListener("pointermove",function(e){var r=ft.getBoundingClientRect(),dx=e.clientX-(r.left+r.width/2),dy=e.clientY-(r.top+r.height/2),d=Math.hypot(dx,dy)||1,m=Math.min(1,d/320);eyes.setAttribute("transform","translate("+(dx/d*10*m).toFixed(1)+" "+(dy/d*8*m).toFixed(1)+")");},{passive:true});
     setInterval(function(){if(!document.hidden)gsap.fromTo(eyes.querySelectorAll(".eye"),{scaleY:1},{scaleY:.1,transformOrigin:"50% 50%",duration:.08,yoyo:true,repeat:1});},4200);
   }
+  mq.addEventListener&&mq.addEventListener("change",function(){ScrollTrigger.refresh()});
   gsap.set(ft,{transformOrigin:function(){return "50% "+sh()/2+"px"}});
 
-  var tl=gsap.timeline({defaults:{ease:"none"},scrollTrigger:{trigger:hero,start:"top top",end:mob?"+=2200":"+=2600",scrub:.8,pin:true,anticipatePin:1,invalidateOnRefresh:true}});
+  /* o pin começa quando o fim do topo encosta no fim da tela: no celular baixo, os botões aparecem antes de a cena começar */
+  var tl=gsap.timeline({defaults:{ease:"none"},scrollTrigger:{trigger:hero,start:"bottom bottom",end:function(){return mq.matches?"+=2200":"+=2600"},scrub:.8,pin:true,anticipatePin:1,invalidateOnRefresh:true}});
   tl.to(".bhero-in > div:first-child",{y:-120,autoAlpha:0,duration:1},0)
     .to("#bub",{autoAlpha:0,y:-20,duration:.4},0)
     .to("#fb",{xPercent:-60,autoAlpha:0,duration:.8},0)

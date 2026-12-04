@@ -37,5 +37,5 @@
 - [x] Commit.
 
 ### Task 3: Revisão e entrega
-- [ ] Revisão por subagente Sonnet novo (bugs, mobile, acessibilidade, desempenho).
+- [x] Revisão por subagente Sonnet novo: pin no celular baixo escondia o botão (pin agora começa no fim do topo), troca de largura recalcula, cartões em lista para leitor de tela, canvas não refaz no resize da barra do Safari.
 - [ ] Corrigir apontamentos, atualizar `site/README.md`, PR, CI verde, merge.
