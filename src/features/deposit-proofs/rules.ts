@@ -15,6 +15,8 @@ export type ProofReading = {
   txnId: string | null;
   /** O destinatário do Pix bate com o salão/profissional? */
   payee: "yes" | "no" | "unsure";
+  /** Nome de quem recebeu, como está no comprovante (para a conferência sem IA, `payeeMatches`). */
+  payeeName?: string | null;
   confidence: number;
 };
 
@@ -126,4 +128,35 @@ export function parseLocalDateTime(v: unknown): Date | null {
   if (!m) return null;
   const d = new Date(`${m[1]}-${m[2]}-${m[3]}T${m[4] ?? "12"}:${m[5] ?? "00"}:00-03:00`);
   return Number.isNaN(d.getTime()) ? null : d;
+}
+
+/** Sufixos de razão social que não mudam quem é o destinatário. */
+const COMPANY_SUFFIXES = new Set(["LTDA", "ME", "MEI", "EPP", "EIRELI", "SA", "SS"]);
+/** Prefixo mínimo (letras/números) para "WEB CODE" valer por "WebCode Software": nome curto demais é ambíguo. */
+const MIN_PREFIX = 6;
+
+const compactName = (v: string) =>
+  v
+    .normalize("NFD")
+    .replace(/[̀-ͯ]/g, "")
+    .toUpperCase()
+    .split(/[^A-Z0-9]+/)
+    .filter((w) => w && !COMPANY_SUFFIXES.has(w))
+    .join("");
+
+/**
+ * O nome do destinatário no comprovante bate com o estúdio ou a profissional, sem ligar para caixa, espaços,
+ * acentos ou "LTDA/ME": igual, ou um é começo do outro com pelo menos 6 letras ("WEB CODE" x "WebCode Software").
+ * Só reforça o destinatário: valor, data e ID único continuam valendo como antes.
+ */
+export function payeeMatches(name: string | null | undefined, hints: (string | null | undefined)[]): boolean {
+  const got = name ? compactName(name) : "";
+  if (!got) return false;
+  return hints.some((h) => {
+    const want = h ? compactName(h) : "";
+    if (!want) return false;
+    if (got === want) return true;
+    const [short, long] = got.length <= want.length ? [got, want] : [want, got];
+    return short.length >= MIN_PREFIX && long.startsWith(short);
+  });
 }

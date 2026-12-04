@@ -39,3 +39,11 @@ export const UNPAID_HOLD_HOURS = 12;
 export const recentUnpaidWarning = (appointmentId: SQL, now: Date) =>
   sql`exists (select 1 from payments_online o where o.appointment_id = ${appointmentId}
     and o.warned_at > ${new Date(now.getTime() - UNPAID_HOLD_HOURS * 3_600_000).toISOString()}::timestamptz)`;
+
+/**
+ * SQL booleano: a cliente mandou comprovante deste horário e a profissional ainda não decidiu (pago a menos ou
+ * leitura falhou). Enquanto isso o aviso de sinal pendente não sai: seria cobrar de quem diz que já pagou.
+ */
+export const proofUnderReview = (appointmentId: SQL) =>
+  sql`exists (select 1 from deposit_proofs p where p.appointment_id = ${appointmentId}
+    and p.status in ('short','unreadable') and p.resolved_at is null)`;
