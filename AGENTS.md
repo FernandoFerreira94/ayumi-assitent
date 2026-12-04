@@ -15,6 +15,8 @@ Este arquivo **roteia**. O detalhe de cada módulo fica em `docs/modulos/`.
 5. **Código**: só os arquivos que a ficha e o graphify apontaram, com offset/limit. Testes do módulo (`tests/unit`, `tests/db`, `tests/e2e`) antes de mudar regra.
 6. Se a task depende de versão do Next: `node_modules/next/dist/docs/` (bloco abaixo).
 
+Decisões de produto e o que é de cada plano (Individual x Empresa): `docs/decisoes/`.
+
 `.ai/` é histórico da fase sem código (05/11/2026); não use como estado atual. Notion só quando a task pedir decisão de produto.
 
 ## Caminho de task
