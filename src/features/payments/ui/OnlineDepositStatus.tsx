@@ -6,23 +6,39 @@ import { Icon } from "@/components/ui/Icon";
 import { formatBRL } from "@/lib/dates";
 import { deliveryView, type Delivery, type DeliveryView } from "@/features/messaging/delivery-state";
 import { DeliveryTicks } from "@/features/messaging/ui/DeliveryTicks";
-import { onlineChargeAction, resendDepositLinkAction, type OnlineCharge } from "../charge-actions";
+import {
+  balanceOfferAction,
+  onlineChargeAction,
+  resendDepositLinkAction,
+  sendBalanceLinkAction,
+  type OnlineCharge,
+} from "../charge-actions";
 
 /**
  * Sinal pelo Mercado Pago no card do horário: selo (aguardando, pago, vencido) e a linha do tempo (link enviado,
  * cliente gerou o Pix, pago ou prazo), com "Reenviar link"/"Mandar novo link" (o anterior deixa de abrir).
- * Sem cobrança online, não mostra nada.
+ * Com o sinal já coberto e saldo a pagar, oferece "Enviar link do restante" (mesma página do sinal, só o saldo).
+ * Sem cobrança online nem saldo a cobrar, não mostra nada.
  */
 export function OnlineDepositStatus({ appointmentId, onPaid }: { appointmentId: string; onPaid?: () => void }) {
   const [c, setC] = useState<OnlineCharge | null>(null);
+  const [offer, setOffer] = useState<{ amountCents: number } | null>(null);
   const [pending, start] = useTransition();
+
+  const load = () =>
+    Promise.all([onlineChargeAction(appointmentId), balanceOfferAction(appointmentId)]).then(([r, o]) => {
+      setC(r);
+      setOffer(o);
+      return r;
+    });
 
   useEffect(() => {
     let gone = false;
-    onlineChargeAction(appointmentId)
-      .then((r) => {
+    Promise.all([onlineChargeAction(appointmentId), balanceOfferAction(appointmentId)])
+      .then(([r, o]) => {
         if (gone) return;
         setC(r);
+        setOffer(o);
         if (r?.state === "paid") onPaid?.();
       })
       .catch(() => {});
@@ -33,20 +49,41 @@ export function OnlineDepositStatus({ appointmentId, onPaid }: { appointmentId: 
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [appointmentId]);
 
-  if (!c || c.state === "closed") return null;
-
-  const resend = () =>
+  const balance = c?.kind === "balance";
+  const send = () =>
     start(async () => {
-      const r = await resendDepositLinkAction(appointmentId);
+      const r = await (balance || !c || c.state === "paid" ? sendBalanceLinkAction : resendDepositLinkAction)(
+        appointmentId,
+      );
       if (!r.ok) {
-        notify.error(r.code, resend);
+        notify.error(r.code, send);
         return;
       }
       notify.success("Link novo enviado no WhatsApp", `Vale até ${r.data.expiresLabel}. O anterior não abre mais.`);
-      setC(await onlineChargeAction(appointmentId).catch(() => c));
+      await load().catch(() => {});
     });
 
-  return <OnlineDepositView c={c} pending={pending} onResend={resend} />;
+  const view = c && c.state !== "closed" ? c : null;
+  // Já existe link do restante no ar: o botão é o "Reenviar link" do próprio quadro; sem ele, o botão novo
+  const showOffer = !!offer && !balance;
+  if (!view && !showOffer) return null;
+
+  return (
+    <>
+      {view ? <OnlineDepositView c={view} pending={pending} onResend={send} /> : null}
+      {showOffer ? (
+        <button
+          type="button"
+          disabled={pending}
+          onClick={send}
+          className="btn-tint flex min-h-11 items-center justify-center gap-2 rounded-full px-4 font-bold disabled:opacity-60"
+        >
+          <Icon name="share" size={16} />
+          {pending ? "Enviando…" : `Enviar link do restante · ${formatBRL(offer!.amountCents)}`}
+        </button>
+      ) : null}
+    </>
+  );
 }
 
 /** Selo, linha do tempo e botão do sinal online (sem busca: recebe a situação pronta). */
@@ -61,6 +98,7 @@ export function OnlineDepositView({
 }) {
   const paid = c.state === "paid";
   const expired = c.state === "expired";
+  const what = c.kind === "balance" ? "Restante" : "Sinal";
   const how = c.method ? (c.method === "pix" ? "Pix" : "Cartão") : null;
   const steps: {
     label: string;
@@ -90,7 +128,7 @@ export function OnlineDepositView({
 
   return (
     <section
-      aria-label="Sinal pelo Mercado Pago"
+      aria-label={`${what} pelo Mercado Pago`}
       className="pay-page grid gap-2.5 rounded-2xl border border-line bg-surface p-3"
     >
       <p
@@ -100,10 +138,10 @@ export function OnlineDepositView({
       >
         <Icon name={paid ? "checkCircle" : expired ? "alert" : "clock"} size={16} />
         {paid
-          ? `Sinal pago · ${formatBRL(c.amountCents)}`
+          ? `${what} pago · ${formatBRL(c.amountCents)}`
           : expired
-            ? "Sinal vencido"
-            : `Sinal ${formatBRL(c.amountCents)} · aguardando pagamento`}
+            ? `${what} vencido`
+            : `${what} ${formatBRL(c.amountCents)} · aguardando pagamento`}
       </p>
       <ol className="grid gap-1.5 text-sm">
         {steps.map((st) => (
@@ -142,7 +180,9 @@ export function OnlineDepositView({
         <>
           {expired ? (
             <p className="text-sm font-semibold text-muted">
-              O horário continua na agenda. Você decide: mandar outro link ou cancelar.
+              {c.kind === "balance"
+                ? "O link venceu sem pagamento. Você pode mandar outro."
+                : "O horário continua na agenda. Você decide: mandar outro link ou cancelar."}
             </p>
           ) : null}
           <button

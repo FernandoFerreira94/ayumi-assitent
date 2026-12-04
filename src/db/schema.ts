@@ -657,6 +657,7 @@ export const paymentAccounts = pgTable("payment_accounts", {
   updatedAt: timestamp("updated_at", { withTimezone: true }).notNull().defaultNow(),
 });
 
+export type ChargeKind = "deposit" | "balance";
 export type ChargeStatus = "open" | "paid" | "expired" | "mismatch" | "refunded" | "cancelled";
 
 /** Cobrança de sinal pelo Mercado Pago (0085). O link da cliente guarda só o hash do token. */
@@ -668,6 +669,8 @@ export const paymentsOnline = pgTable("payments_online", {
   appointmentId: uuid("appointment_id").notNull(),
   clientId: uuid("client_id").notNull(),
   amountCents: integer("amount_cents").notNull(),
+  /** 'deposit' = sinal; 'balance' = restante enviado pelo botão "Enviar link do restante" (0091) */
+  kind: text("kind").$type<ChargeKind>().notNull().default("deposit"),
   status: text("status").$type<ChargeStatus>().notNull().default("open"),
   method: text("method").$type<"pix" | "cartao">(),
   linkTokenHash: text("link_token_hash").notNull().unique(),

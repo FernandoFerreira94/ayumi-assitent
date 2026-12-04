@@ -25,6 +25,8 @@ export type PayState = "open" | "paid" | "expired" | "closed";
 
 export type PayView = {
   state: PayState;
+  /** 'balance' = link do restante (a página fala em "restante", não em "sinal", e não pede confirmar o horário) */
+  kind: "deposit" | "balance";
   salon: string;
   city: string | null;
   client: string;
@@ -90,6 +92,7 @@ export async function loadPayView(linkToken: string, now = new Date()): Promise<
     const [r] = await tx
       .select({
         chargeId: paymentsOnline.id,
+        kind: paymentsOnline.kind,
         status: paymentsOnline.status,
         amountCents: paymentsOnline.amountCents,
         expiresAt: paymentsOnline.expiresAt,
@@ -127,7 +130,7 @@ export async function loadPayView(linkToken: string, now = new Date()): Promise<
     const state: PayState =
       r.status === "paid"
         ? "paid"
-        : r.status !== "open" || !LIVE.has(r.apptStatus) || r.startsAt <= now || !connected
+        : r.status !== "open" || !LIVE.has(r.apptStatus) || (r.kind === "deposit" && r.startsAt <= now) || !connected
           ? r.status === "expired"
             ? "expired"
             : "closed"
@@ -137,6 +140,7 @@ export async function loadPayView(linkToken: string, now = new Date()): Promise<
     const restCents = Math.max(0, r.priceCents - paid - (state === "paid" ? 0 : r.amountCents));
     return {
       state,
+      kind: r.kind,
       salon: r.salon,
       city: r.city,
       client: firstName(r.client),

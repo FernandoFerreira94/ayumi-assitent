@@ -75,6 +75,7 @@ export async function sendUnpaidDepositWarnings(
     .innerJoin(services, eq(services.id, appointments.serviceId))
     .where(
       and(
+        eq(paymentsOnline.kind, "deposit"),
         isNull(paymentsOnline.warnedAt),
         or(
           eq(paymentsOnline.status, "expired"),

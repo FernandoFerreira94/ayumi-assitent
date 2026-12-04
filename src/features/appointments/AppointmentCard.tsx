@@ -230,7 +230,9 @@ export function AppointmentCard({
         </PaymentSheet>
       ) : null}
       {payment &&
-      (payment.state === "deposit_requested" || payment.state === "deposit") &&
+      (payment.state === "deposit_requested" ||
+        payment.state === "deposit" ||
+        (status === "done" && payment.state === "on_service")) &&
       status !== "cancelled" &&
       status !== "no_show" ? (
         <OnlineDepositStatus appointmentId={id} onPaid={() => setOnlinePaid(true)} />

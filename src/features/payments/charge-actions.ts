@@ -16,7 +16,11 @@ import { errCode } from "@/lib/log";
 import { firstName } from "@/lib/names";
 import { requireTenant } from "@/lib/tenant";
 import { mpEnabled } from "./accounts";
-import { openCharge } from "./charges";
+import { appointmentPaidCents, autoDonePaidCents } from "@/features/wallet/core";
+import type { ChargeKind } from "@/db/schema";
+import { balanceDue, openBalanceCharge, openCharge } from "./charges";
+import { balanceLinkText } from "./balance-text";
+import { paymentAccounts } from "@/db/schema";
 import { payLinkUrl } from "./urls";
 
 /** Envio recusado dentro da transação do link novo: desfaz a troca do token. */
@@ -27,6 +31,7 @@ class NotSent extends Error {
 }
 
 export type OnlineCharge = {
+  kind: ChargeKind;
   state: "open" | "paid" | "expired" | "closed";
   method: "pix" | "cartao" | null;
   amountCents: number;
@@ -55,6 +60,7 @@ export async function onlineChargeAction(appointmentId: unknown): Promise<Online
   const [[c], sent] = await withTenant(tenantId, async (tx) => [
     await tx
       .select({
+        kind: paymentsOnline.kind,
         status: paymentsOnline.status,
         method: paymentsOnline.method,
         amountCents: paymentsOnline.amountCents,
@@ -79,6 +85,7 @@ export async function onlineChargeAction(appointmentId: unknown): Promise<Online
           ? "open"
           : "closed";
   return {
+    kind: c.kind,
     state,
     method: c.method ?? null,
     amountCents: c.amountCents,
@@ -93,6 +100,18 @@ export async function onlineChargeAction(appointmentId: unknown): Promise<Online
  * Só com o modo Mercado Pago, conta ativa e sinal ainda pendente num horário futuro.
  */
 export async function resendDepositLinkAction(appointmentId: unknown): Promise<ActionResult<{ expiresLabel: string }>> {
+  return sendPayLink(appointmentId, "deposit");
+}
+
+/**
+ * Manda ao cliente o link para pagar só o RESTANTE do atendimento (Pix ou cartão, mesma página do sinal). Só com
+ * Mercado Pago ativo, sinal já coberto e saldo maior que zero; reenviar troca o link (o anterior para de abrir).
+ */
+export async function sendBalanceLinkAction(appointmentId: unknown): Promise<ActionResult<{ expiresLabel: string }>> {
+  return sendPayLink(appointmentId, "balance");
+}
+
+async function sendPayLink(appointmentId: unknown, kind: ChargeKind): Promise<ActionResult<{ expiresLabel: string }>> {
   if (typeof appointmentId !== "string" || !/^[0-9a-f-]{36}$/i.test(appointmentId)) return fail("VALIDATION");
   if (!mpEnabled()) return fail("NOT_ALLOWED");
   const { tenantId } = await requireTenant();
@@ -113,6 +132,7 @@ export async function resendDepositLinkAction(appointmentId: unknown): Promise<A
           optedOut: clients.optedOutAt,
           service: serviceLabel,
           startsAt: appointments.startsAt,
+          priceCents: appointments.priceCents,
         })
         .from(appointments)
         .innerJoin(clients, eq(clients.id, appointments.clientId))
@@ -125,13 +145,22 @@ export async function resendDepositLinkAction(appointmentId: unknown): Promise<A
     // Link novo e envio na mesma transação: se o WhatsApp falhar, o token não troca e o link que a cliente já tem
     // continua abrindo (trocar antes de enviar matava o link antigo sem mandar o novo)
     const out = await withTenant(tenantId, async (tx) => {
-      const charge = await openCharge(tx, appointmentId, now);
+      const charge =
+        kind === "balance" ? await openBalanceCharge(tx, appointmentId, now) : await openCharge(tx, appointmentId, now);
       if (!charge) return null;
-      const text = [
-        `Oi, ${firstName(a.client)}! Segue o link para pagar o sinal de ${formatBRL(charge.amountCents)} do seu horário de ${a.service} ${slotLabel(a.startsAt, now)}:`,
-        payLinkUrl(charge.linkToken),
-        "O horário confirma sozinho quando o pagamento cair.",
-      ].join("\n");
+      const text =
+        kind === "balance"
+          ? balanceLinkText({
+              service: a.service,
+              paidCents: (await appointmentPaidCents(tx, appointmentId)) - (await autoDonePaidCents(tx, appointmentId)),
+              restCents: charge.amountCents,
+              url: payLinkUrl(charge.linkToken),
+            })
+          : [
+              `Oi, ${firstName(a.client)}! Segue o link para pagar o sinal de ${formatBRL(charge.amountCents)} do seu horário de ${a.service} ${slotLabel(a.startsAt, now)}:`,
+              payLinkUrl(charge.linkToken),
+              "O horário confirma sozinho quando o pagamento cair.",
+            ].join("\n");
       const res = await sendDirect(port, a.phone!, text);
       if (!res.ok) throw new NotSent(res);
       return { charge, text, externalId: res.data.id };
@@ -154,7 +183,25 @@ export async function resendDepositLinkAction(appointmentId: unknown): Promise<A
     ).catch((e) => console.error(JSON.stringify({ level: "warn", msg: "deposit_link_record_failed", ...errCode(e) })));
     return ok({ expiresLabel: fmt(charge.expiresAt) });
   } catch (e) {
-    console.error(JSON.stringify({ level: "warn", msg: "deposit_link_resend_failed", ...errCode(e) }));
+    console.error(JSON.stringify({ level: "warn", msg: "pay_link_resend_failed", ...errCode(e) }));
     return fail("UNKNOWN");
   }
+}
+
+/**
+ * O botão "Enviar link do restante" do card: devolve quanto falta quando dá para cobrar o restante pelo Mercado
+ * Pago (modo ligado, conta ativa, sinal coberto, horário aberto, saldo > 0); senão null e o botão não aparece.
+ */
+export async function balanceOfferAction(appointmentId: unknown): Promise<{ amountCents: number } | null> {
+  if (typeof appointmentId !== "string" || !/^[0-9a-f-]{36}$/i.test(appointmentId) || !mpEnabled()) return null;
+  const { tenantId } = await requireTenant();
+  return withTenant(tenantId, async (tx) => {
+    const amountCents = await balanceDue(tx, appointmentId);
+    if (amountCents <= 0) return null;
+    const [acc] = await tx
+      .select({ status: paymentAccounts.status })
+      .from(paymentAccounts)
+      .where(eq(paymentAccounts.tenantId, tenantId));
+    return acc?.status === "active" ? { amountCents } : null;
+  });
 }

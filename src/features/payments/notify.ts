@@ -41,6 +41,7 @@ async function notifyOwnerPaid(tenantId: string, now: Date) {
       .select({
         client: clients.name,
         amountCents: paymentsOnline.amountCents,
+        kind: paymentsOnline.kind,
         method: paymentsOnline.method,
         service: serviceLabel,
         startsAt: appointments.startsAt,
@@ -52,8 +53,8 @@ async function notifyOwnerPaid(tenantId: string, now: Date) {
       .where(and(eq(paymentsOnline.status, "paid"), eq(paymentsOnline.paidAt, now)));
     for (const p of paid)
       await sendToAll(tx, push, {
-        title: `${firstName(p.client)} pagou o sinal 💜`,
-        body: `${formatBRL(p.amountCents)}${p.method === "pix" ? " por Pix" : p.method === "cartao" ? " no cartão" : ""}. ${p.service} ${slotLabel(p.startsAt, now)} confirmado.`,
+        title: `${firstName(p.client)} pagou ${p.kind === "balance" ? "o restante" : "o sinal"} 💜`,
+        body: `${formatBRL(p.amountCents)}${p.method === "pix" ? " por Pix" : p.method === "cartao" ? " no cartão" : ""}. ${p.service} ${slotLabel(p.startsAt, now)}${p.kind === "balance" ? "." : " confirmado."}`,
         url: `/agenda?d=${new Intl.DateTimeFormat("en-CA", { timeZone: "America/Sao_Paulo" }).format(p.startsAt)}`,
         tag: "sinal-pago",
       });
@@ -77,6 +78,7 @@ export async function notifyOwnerOutcome(tenantId: string, o: Outcome, now = new
         .select({
           client: clients.name,
           amountCents: paymentsOnline.amountCents,
+          kind: paymentsOnline.kind,
           service: serviceLabel,
           startsAt: appointments.startsAt,
         })
@@ -88,20 +90,21 @@ export async function notifyOwnerOutcome(tenantId: string, o: Outcome, now = new
       if (!c) return;
       const who = firstName(c.client);
       const slot = `${c.service} ${slotLabel(c.startsAt, now)}`;
+      const what = c.kind === "balance" ? "restante" : "sinal";
       const msg =
         o.applied === "refunded"
           ? {
-              title: `Sinal de ${who} estornado`,
+              title: `${c.kind === "balance" ? "Restante" : "Sinal"} de ${who} estornado`,
               body: `${formatBRL(c.amountCents)} voltou pelo Mercado Pago (${slot}). O valor saiu do extrato; confira o horário.`,
             }
           : o.applied === "late_credit"
             ? {
-                title: `${who} pagou o sinal`,
-                body: `${formatBRL(o.amountCents)} pelo Mercado Pago virou crédito na ficha: o sinal já estava pago ou o horário (${slot}) não está mais aberto.`,
+                title: `${who} pagou o ${what}`,
+                body: `${formatBRL(o.amountCents)} pelo Mercado Pago virou crédito na ficha: o ${what} já estava pago ou o horário (${slot}) não está mais aberto.`,
               }
             : {
                 title: `Pagamento de ${who} com valor diferente`,
-                body: `Entrou ${formatBRL(o.amountCents)} no Mercado Pago, mas o sinal é ${formatBRL(c.amountCents)} (${slot}). Não foi lançado: confira e lance à mão.`,
+                body: `Entrou ${formatBRL(o.amountCents)} no Mercado Pago, mas o ${what} é ${formatBRL(c.amountCents)} (${slot}). Não foi lançado: confira e lance à mão.`,
               };
       await sendToAll(tx, push, {
         ...msg,

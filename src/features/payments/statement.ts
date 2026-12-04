@@ -85,6 +85,7 @@ export async function loadStatement(tx: Tx, [from, to]: [Date, Date], now = new 
   const charges = await tx
     .selectDistinctOn([paymentsOnline.appointmentId], {
       id: paymentsOnline.id,
+      chargeKind: paymentsOnline.kind,
       status: paymentsOnline.status,
       cents: paymentsOnline.amountCents,
       createdAt: paymentsOnline.createdAt,
@@ -122,6 +123,7 @@ export async function loadStatement(tx: Tx, [from, to]: [Date, Date], now = new 
       expiresAt: c.expiresAt,
       reason: null,
       proofId: null,
+      chargeKind: c.chargeKind,
     });
   }
 
