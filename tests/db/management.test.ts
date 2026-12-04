@@ -229,6 +229,24 @@ d("Gestão e Meus números por papel (Postgres real)", () => {
     ]);
   });
 
+  it("inativa só com atendimentos confirmados: a dona vê R$ 0 (não '—'); a gerente segue sem valor", async () => {
+    const AUG: [Date, Date] = [new Date("2026-08-01T00:00:00-03:00"), new Date("2026-09-01T00:00:00-03:00")];
+    const [{ id: duda }] = await admin`insert into professionals (tenant_id, display_name, position, bond, salon_pct, active)
+      values (${T},'Duda',4,'partner',60,false) returning id`;
+    const cli = await client(T, "Cliente Agosto", 6);
+    await appt(T, svc, cli, duda, "2026-08-03T10:00:00-03:00", "confirmed");
+    const v = await load.loadManagement(owner(), AUG, "agosto", NOW);
+    expect(pro(v, duda)).toMatchObject({
+      appointments: 0,
+      receivedCents: 0,
+      shareCents: 0,
+      balanceCents: 0,
+      ticketCents: null,
+    });
+    const m = await load.loadManagement(manager(), AUG, "agosto", NOW);
+    expect(pro(m, duda)).toMatchObject({ receivedCents: null, shareCents: null, balanceCents: null });
+  });
+
   it("profissional sem expediente no período: ocupação null, nunca 0% nem 100%", async () => {
     const v = await load.loadManagement(owner(), NOV, "Novembro", NOW);
     expect(pro(v, cris)).toMatchObject({ occupancyPct: null, appointments: 0, noShowPct: null });

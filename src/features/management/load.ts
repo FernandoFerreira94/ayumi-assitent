@@ -82,6 +82,16 @@ export type MyNumbers = {
   dueReturns: number;
 };
 
+/** Comissão de quem não aparece em `commissionsInRange` no período: nada recebido, nada a acertar. */
+const NO_MONEY: Pick<CommissionRow, "receivedCents" | "professionalCents" | "services" | "balanceCents" | "direction"> = {
+  receivedCents: 0,
+  professionalCents: 0,
+  services: 0,
+  balanceCents: 0,
+  // saldo zero: `settlementOf` mostra sem lado, como numa ativa que zerou
+  direction: "pay_professional",
+};
+
 /** Cor (chave de `SERVICE_COLORS`) de quem nunca escolheu uma: a lavanda, como na agenda. */
 const DEFAULT_COLOR = "lav";
 
@@ -191,7 +201,8 @@ export async function loadManagement(
       openTotal += open;
       addOpenCells(cells, proHours, proBlocks, range, now);
       const isOwner = s.professionalId === ownerId;
-      const c = seeMoney ? byId.get(s.professionalId) : undefined;
+      // Sem linha de comissão (inativa só com confirmados no período) a dona vê R$ 0, não "—": não recebeu nada
+      const c = seeMoney ? (byId.get(s.professionalId) ?? NO_MONEY) : undefined;
       // A dona não acerta com ela mesma: recebido e ticket sim, parte e saldo não
       const settles = c && !isOwner;
       return {
