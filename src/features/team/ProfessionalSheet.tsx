@@ -7,7 +7,7 @@ import { Icon } from "@/components/ui/Icon";
 import { HoursForm } from "@/features/hours/HoursForm";
 import type { Day } from "@/features/hours/slots";
 import { fieldToCents } from "@/features/appointments/PaymentFields";
-import { SERVICE_COLORS, type ServiceColor } from "@/features/services/catalog";
+import { isServiceColor, SERVICE_COLORS, type ServiceColor } from "@/features/services/catalog";
 import { formatBRL } from "@/lib/dates";
 import { ERROR_MESSAGES, type ErrorCode } from "@/lib/errors";
 import { maskMoney } from "@/lib/money";
@@ -22,7 +22,6 @@ import {
   type InviteLink,
 } from "./actions";
 import type { CommissionRow } from "./commission";
-import { isColor } from "./Dot";
 import { DEFAULT_TERMS, type Bond, type RentPeriod, type Terms } from "./terms";
 
 export { Dot } from "./Dot";
@@ -237,7 +236,7 @@ export function ProfessionalSheet({
   const initialTerms = pro.terms ?? DEFAULT_TERMS;
 
   const [name, setName] = useState(pro.name);
-  const [color, setColor] = useState<ServiceColor | null>(isColor(pro.color) ? pro.color : null);
+  const [color, setColor] = useState<ServiceColor | null>(isServiceColor(pro.color) ? pro.color : null);
   const [role, setRole] = useState<"admin" | "professional">(pro.role === "admin" ? "admin" : "professional");
   const [draft, setDraft] = useState<TermsDraft>(() => draftOf(initialTerms));
   const [error, setError] = useState<{ field: string; message: string } | null>(null);
@@ -247,7 +246,7 @@ export function ProfessionalSheet({
   const terms = termsOf(draft);
   const termsDirty = showTerms && !sameTerms(terms, termsOf(draftOf(initialTerms)));
   const roleDirty = showRole && role !== pro.role;
-  const nameDirty = name.trim() !== pro.name || color !== (isColor(pro.color) ? pro.color : null);
+  const nameDirty = name.trim() !== pro.name || color !== (isServiceColor(pro.color) ? pro.color : null);
   const set = <K extends keyof TermsDraft>(k: K, v: TermsDraft[K]) => {
     setDraft((d) => ({ ...d, [k]: v }));
     setError(null);

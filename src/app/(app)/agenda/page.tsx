@@ -11,6 +11,8 @@ import { DaySchedule } from "@/features/appointments/DaySchedule";
 import { DayHero } from "@/features/appointments/DayHero";
 import { AgendaTabs } from "@/features/dashboard/AgendaTabs";
 import { loadMascotFacts } from "@/features/dashboard/mascot-facts";
+import { loadDrawer } from "@/features/dashboard/drawer";
+import { NextDrawer } from "@/features/dashboard/NextDrawer";
 import { BoxSkeleton, DeskKpis, DeskNext, DeskSide, DeskWeek } from "@/features/dashboard/Desk";
 import { PlatformNotices } from "@/features/support/ui/PlatformNotices";
 import { dayRange, formatDayTitle, greeting, isDateStr, todayStr } from "@/lib/dates";
@@ -52,6 +54,12 @@ export default async function PainelPage({ searchParams }: PageProps<"/agenda">)
   const desk = userAgent({ headers: await headers() }).device.type !== "mobile";
   // Profissional (D5): caixas do desktop só com a agenda dela e sem os números do salão; gerente: sem os números
   const professionalId = ownAgendaId(me);
+  // Gaveta dos próximos: só no celular e só hoje; o desktop já tem a caixa DeskNext.
+  // Com 2+ profissionais: chips "Todas" + uma por profissional, abrindo na do filtro do Painel
+  const drawer =
+    !desk && date === today
+      ? await withTenant(tenantId, (tx) => loadDrawer(tx, { rows, date, now: new Date(), scope, professionalId, seeMoney }))
+      : null;
   const p = { tenantId, date, professionalId, seeMoney };
 
   return (
@@ -123,6 +131,10 @@ export default async function PainelPage({ searchParams }: PageProps<"/agenda">)
           </aside>
         ) : null}
       </div>
+      {drawer ? (
+        // key: trocar o filtro do Painel reabre a gaveta já na profissional escolhida
+        <NextDrawer key={drawer.team?.initial ?? "one"} next={drawer.next} later={drawer.later} count={drawer.count} team={drawer.team} />
+      ) : null}
     </PageShell>
   );
 }

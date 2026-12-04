@@ -56,6 +56,13 @@ test("tocar no nome abre o cartão da cliente com histórico e ações", async (
 });
 
 test("o sino abre um diálogo no meio da tela e, sem respostas de clientes, fica em dia", async ({ page }) => {
+  // O convite de instalar surge em 1,2 s bem em cima do sino e, com o mouse parado nele, não some: tira da frente
+  await page.addInitScript(() =>
+    localStorage.setItem(
+      "mimo:install-nudge",
+      new Intl.DateTimeFormat("sv-SE", { timeZone: "America/Sao_Paulo" }).format(new Date()),
+    ),
+  );
   await page.goto("/agenda");
   const dialog = page.getByRole("dialog", { name: "Notificações" });
   // Antes da hidratação o toque não abre o diálogo: repete até abrir

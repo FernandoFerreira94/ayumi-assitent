@@ -79,3 +79,11 @@ describe("AppMenu: ponto de atenção", () => {
     expect(screen.queryByTestId("menu-alerta")).not.toBeInTheDocument();
   });
 });
+
+describe("AppMenu: selo de menu", () => {
+  it("mostra o selo de menu no avatar", () => {
+    render(<AppMenu {...base} />);
+    expect(screen.getByTestId("menu-selo")).toBeInTheDocument();
+    expect(screen.getByRole("button", { name: "Abrir menu" })).toBeInTheDocument();
+  });
+});

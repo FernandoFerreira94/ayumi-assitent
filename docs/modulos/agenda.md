@@ -48,6 +48,13 @@
 - Valores respeitam o olhinho (`useValuesHidden`); a Semana mostra só contagem (é componente do servidor).
 - `WeekStrip` ganhou `ResizeObserver`: se a largura muda depois de pintar, volta para a semana escolhida.
 
+## Gaveta dos Próximos no celular (04/12)
+
+- Só celular, só Painel (`/agenda`) e só quando o dia aberto é hoje: `features/dashboard/NextDrawer.tsx`. Lingueta roxa 30×104 px na borda direita com quantos faltam; toque ou puxar para a esquerda abre um `<dialog>` de vidro com o `NextClient` e "Depois" (até 5: hora, nome, serviço, situação). Fecha no X, Esc, toque fora ou arrastando para a direita. Some quando não sobra ninguém.
+- Dados: `dashboard/drawer.loadDrawer` (a página só chama ele) usa `dashboard/next.loadNext(tx, rows, date, now, professionalId?, seeMoney)` + regra pura `upcoming()` em `dashboard/rules.ts`: conta pendente/confirmado/pediu remarcar que ainda não acabaram, incluindo quem está em atendimento. `loadNext` também serve a caixa do desktop (`loadDashboard`); login de profissional conta o resumo da cliente só nos atendimentos dela e ninguém fora da dona recebe o "Já gastou".
+- Empresa (2+ profissionais ativas, dona ou gerente; prancha `headers-mobile/prancha-header-proximos.html`, variação D): chips "Todas · N" + um por profissional (`TeamNext.TeamChips`, `role=tablist`, rolam de lado). Em Todas (`TeamAll`): aviso "N atendimentos às HH:MM" quando 2+ têm a próxima (não começada) no mesmo minuto (`rules.sameTimeNext`) e um bloco por profissional com gente hoje (avatar na cor dela, "N hoje", a próxima em destaque com o "em X min" e até 3 depois); tocar na próxima abre o chip dela. Chip de uma = vista do Individual com os dados dela; sem ninguém, "Ninguém mais para hoje". Grupos: `rules.groupUpcoming` sobre o dia inteiro (sem o filtro), na ordem do filtro, com a cor de `listProfessionals`. A gaveta abre no filtro do Painel (`scope.filterId`, `key` no `NextDrawer`) e a lingueta conta só o filtro. Login de profissional: o caminho de sempre, sem chips.
+- Testes: `tests/unit/next-drawer.test.tsx`, `tests/unit/dashboard-rules.test.ts`, `tests/db/dashboard-next.test.ts`, `tests/db/next-drawer-team.test.ts`, e2e `shell.spec.ts` "lingueta abre os próximos de hoje" e `gaveta-empresa.spec.ts` (iphone-15; com `PRINTS_DIR` grava os prints).
+
 ## Lista de agendamentos com sinal (23/11)
 
 - Tela `/agendamentos` (menu "Agendamentos", grupo "more"): só visão. Hoje até 60 dias, sem cancelados/faltas (`appointments/agendamentos.listAhead`, reaproveita `pendencias.appointmentRows`).

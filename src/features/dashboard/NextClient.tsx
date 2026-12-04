@@ -1,7 +1,6 @@
 "use client";
 
 import Link from "next/link";
-import { useSyncExternalStore } from "react";
 import { Icon } from "@/components/ui/Icon";
 import { EditAppointmentSheet } from "@/features/appointments/EditAppointmentSheet";
 import { useValuesHidden } from "@/features/finance/hide-values";
@@ -10,37 +9,14 @@ import { formatBRL, formatShortDate, formatTime, todayStr } from "@/lib/dates";
 import type { Dashboard } from "./data";
 import { untilLabel } from "./rules";
 import { BOX, BOX_LINK, BOX_TITLE } from "./ui";
+import { initials, useNow } from "./use-now";
 
-const initials = (name: string) =>
-  name
-    .trim()
-    .split(/\s+/)
-    .filter(Boolean)
-    .slice(0, 2)
-    .map((p) => p[0]!.toUpperCase())
-    .join("");
 
 const STATUS: Record<string, { text: string; cls: string }> = {
   confirmed: { text: "Confirmou", cls: "bg-ok-bg text-ok" },
   pending_confirmation: { text: "Sem resposta ainda", cls: "bg-wait-bg text-wait" },
   reschedule_requested: { text: "Pediu para remarcar", cls: "bg-fail-bg text-fail" },
 };
-
-const TICK = 30_000;
-const subscribeClock = (cb: () => void) => {
-  const t = setInterval(cb, TICK);
-  return () => clearInterval(t);
-};
-
-/** Relógio de meio em meio minuto, para o "em 20 min" andar sozinho (null no servidor). */
-function useNow(): Date | null {
-  const tick = useSyncExternalStore(
-    subscribeClock,
-    () => Math.floor(Date.now() / TICK),
-    () => null,
-  );
-  return tick === null ? null : new Date(tick * TICK);
-}
 
 /**
  * Caixa "Próxima cliente" do Painel no desktop/tablet: quem é, quando, se confirmou e o que vale lembrar
