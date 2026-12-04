@@ -1,6 +1,6 @@
 "use server";
 
-import { eq } from "drizzle-orm";
+import { and, eq } from "drizzle-orm";
 import { revalidatePath } from "next/cache";
 import { z } from "zod";
 import { withTenant } from "@/db/client";
@@ -16,7 +16,7 @@ import {
   productHistory,
   updateProduct,
 } from "./core";
-import { moveDraft, productDraft, type StockKind } from "./rules";
+import { expenseTooBig, moveDraft, productDraft, type StockKind } from "./rules";
 
 const PATH = "/produtos";
 const fieldOf = (e: z.ZodError) => e.issues[0]?.path.join(".") ?? "";
@@ -86,7 +86,8 @@ const SHEET_KINDS = ["purchase", "internal_use", "loss", "count"] as const satis
 
 /**
  * Compra, uso no salão, perda ou contagem. Na contagem `qty` é quanto tem na prateleira (pode ser 0).
- * Compra com "Lançar como despesa" exige o custo de cada: sem ele o núcleo não lançaria nada no Financeiro.
+ * Compra com "Lançar como despesa" exige o custo de cada (sem ele o núcleo não lançaria nada no Financeiro)
+ * e total abaixo de R$ 100.000. Produto arquivado não recebe movimento (NOT_FOUND).
  */
 export async function stockMoveAction(
   _prev: ActionResult<{ changed: boolean; expense: boolean }> | null,
@@ -117,12 +118,18 @@ export async function stockMoveAction(
     const unitCostCents = unitCost === undefined ? null : parseMoney(unitCost);
     if (unitCost !== undefined && unitCostCents === null) return fail("VALIDATION", "unitCost");
     if (asExpense && unitCostCents === null) return fail("VALIDATION", "unitCost");
+    // O Financeiro recusa gasto de R$ 100.000 ou mais; sem isto a transação inteira cairia como UNKNOWN
+    if (asExpense && unitCostCents !== null && expenseTooBig(parsed.data.qty, unitCostCents))
+      return fail("VALIDATION", "unitCost");
     input = { tenantId, productId, kind, qty: parsed.data.qty, unitCostCents, asExpense, createdBy: userId };
   }
 
   try {
     const r = await withTenant(tenantId, async (tx) => {
-      const [found] = await tx.select({ id: products.id }).from(products).where(eq(products.id, productId));
+      const [found] = await tx
+        .select({ id: products.id })
+        .from(products)
+        .where(and(eq(products.id, productId), eq(products.active, true)));
       return found ? addStockMove(tx, input) : null;
     });
     if (!r) return fail("NOT_FOUND");
@@ -175,8 +182,8 @@ export async function productHistoryAction(productId: string): Promise<ActionRes
   const id = z.string().uuid().safeParse(productId);
   if (!id.success) return fail("VALIDATION");
   try {
-    const rows = await withTenant(tenantId, (tx) => productHistory(tx, id.data));
-    return ok(rows.slice(0, 30).map((r) => ({ ...r, occurredAt: r.occurredAt.toISOString() })));
+    const rows = await withTenant(tenantId, (tx) => productHistory(tx, id.data, { limit: 30 }));
+    return ok(rows.map((r) => ({ ...r, occurredAt: r.occurredAt.toISOString() })));
   } catch {
     return fail("UNKNOWN");
   }

@@ -189,9 +189,10 @@ export async function addStockMove(
 export async function productHistory(
   tx: Tx,
   productId: string,
+  opts: { limit?: number } = {},
 ): Promise<{ kind: StockKind; qty: number; occurredAt: Date; reason: string | null }[]> {
   const reversal = alias(stockMoves, "reversal");
-  return tx
+  const query = tx
     .select({
       kind: stockMoves.kind,
       qty: stockMoves.qty,
@@ -212,4 +213,5 @@ export async function productHistory(
       ),
     )
     .orderBy(desc(stockMoves.occurredAt), desc(stockMoves.createdAt));
+  return opts.limit === undefined ? query : query.limit(opts.limit);
 }

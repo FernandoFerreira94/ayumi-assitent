@@ -1,5 +1,6 @@
 -- 0092 · Produtos (catálogo) e extrato de estoque. Estoque = soma de stock_moves.qty; não existe coluna de saldo.
--- Rollback (só se nada usar ainda): DROP TABLE IF EXISTS stock_moves; DROP TABLE IF EXISTS products;
+-- Rollback (só se nada usar ainda): DROP INDEX IF EXISTS stock_moves_expense, stock_moves_created_by;
+--   DROP TABLE IF EXISTS stock_moves; DROP TABLE IF EXISTS products;
 --   DROP FUNCTION IF EXISTS stock_moves_immutable(); ALTER TABLE expenses DROP CONSTRAINT IF EXISTS expenses_tenant_id_id;
 -- Idempotente: pode rodar de novo sem erro e sem apagar dados.
 --
@@ -70,6 +71,9 @@ CREATE TABLE IF NOT EXISTS stock_moves (
   FOREIGN KEY (tenant_id, reverses_id) REFERENCES stock_moves (tenant_id, id)
 );
 CREATE INDEX IF NOT EXISTS stock_moves_product ON stock_moves (tenant_id, product_id, occurred_at);
+-- Índices das FKs: apagar o gasto ou o usuário (SET NULL) não varre o extrato inteiro
+CREATE INDEX IF NOT EXISTS stock_moves_expense ON stock_moves (tenant_id, expense_id) WHERE expense_id IS NOT NULL;
+CREATE INDEX IF NOT EXISTS stock_moves_created_by ON stock_moves (created_by) WHERE created_by IS NOT NULL;
 
 -- Imutável para o app: sem UPDATE/DELETE no GRANT e um gatilho de reforço. O dono do banco ainda apaga em cascata
 -- (excluir conta/estúdio) e anula expense_id pela FK, por isso o gatilho só barra o app_user.

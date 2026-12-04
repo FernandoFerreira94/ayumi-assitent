@@ -619,7 +619,11 @@ export const stockMoves = pgTable(
     occurredAt: timestamp("occurred_at", { withTimezone: true }).notNull().defaultNow(),
     createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
   },
-  (t) => [index("stock_moves_product").on(t.tenantId, t.productId, t.occurredAt)],
+  (t) => [
+    index("stock_moves_product").on(t.tenantId, t.productId, t.occurredAt),
+    index("stock_moves_expense").on(t.tenantId, t.expenseId).where(sql`${t.expenseId} is not null`),
+    index("stock_moves_created_by").on(t.createdBy).where(sql`${t.createdBy} is not null`),
+  ],
 );
 
 /** Modelos de pacote do salão (0051): "Pague X, leve Y" e "Pacote de sessões". */

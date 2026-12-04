@@ -1,6 +1,7 @@
 import { describe, expect, it } from "vitest";
 import {
   countToMove,
+  expenseTooBig,
   marginPct,
   moveDraft,
   moveSign,
@@ -61,6 +62,15 @@ describe("formulários", () => {
     expect(moveDraft.safeParse({ qty: 10000, asExpense: false }).success).toBe(false);
     expect(moveDraft.safeParse({ qty: 1.5, asExpense: false }).success).toBe(false);
     expect(moveDraft.safeParse({ qty: 2, unitCost: "18,00", asExpense: true }).success).toBe(true);
+  });
+
+  it("despesa da compra fica abaixo do limite do Financeiro (R$ 99.999,99)", () => {
+    expect(expenseTooBig(1, 9_999_999)).toBe(false);
+    expect(expenseTooBig(9999, 1000)).toBe(false);
+    expect(expenseTooBig(1, 10_000_000)).toBe(true);
+    expect(expenseTooBig(2, 5_000_000)).toBe(true);
+    // Passaria do int4 se fosse multiplicado no banco
+    expect(expenseTooBig(9999, 9_999_999)).toBe(true);
   });
 
   it("produto de revenda exige preço; uso no salão não", () => {

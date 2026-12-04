@@ -12,6 +12,7 @@ import { messageFor, type ActionResult } from "@/lib/errors";
 import { maskMoney, parseMoney } from "@/lib/money";
 import { stockMoveAction } from "../actions";
 import type { ProductRow } from "../core";
+import { expenseTooBig } from "../rules";
 import { fieldClass } from "./ProductSheet";
 
 /** Os quatro tipos que a folha grava; venda e devolução chegam com a Parte 2. */
@@ -210,7 +211,9 @@ function MoveForm({
             <p role="alert" className="rounded-2xl bg-fail-bg px-4 py-3 text-base font-semibold text-fail">
               {err.field === "unitCost"
                 ? cost
-                  ? "Confira o custo de cada."
+                  ? asExpense && costCents !== null && expenseTooBig(qty, costCents)
+                    ? "Despesa acima de R$ 99.999,99: lance em partes ou desligue a chave"
+                    : "Confira o custo de cada."
                   : "Informe o custo de cada para lançar a despesa (ou desligue a chave)."
                 : err.field === "qty"
                   ? `Quantidade de ${min} a ${MAX_QTY}.`

@@ -72,6 +72,13 @@ d("produtos e extrato de estoque (Postgres real)", () => {
     expect(p.useKind).toBe("internal");
   });
 
+  it("chaves estrangeiras do extrato têm índice", async () => {
+    const rows = await admin`select indexname from pg_indexes where tablename = 'stock_moves'`;
+    const names = rows.map((r) => r.indexname);
+    expect(names).toContain("stock_moves_expense");
+    expect(names).toContain("stock_moves_created_by");
+  });
+
   describe("catálogo e movimentos (core)", () => {
     let C: string;
     let core: typeof import("@/features/products/core");
@@ -196,6 +203,18 @@ d("produtos e extrato de estoque (Postgres real)", () => {
       );
       expect(await withTenant(C, (tx) => core.productHistory(tx, id))).toEqual([]);
       expect(await stockOf(id)).toBe(0);
+    });
+
+    it("histórico respeita o limite de linhas na consulta", async () => {
+      const id = await create("Spray texturizador");
+      const at = (min: number) => new Date(Date.UTC(2026, 11, 1, 13, min));
+      await withTenant(C, async (tx) => {
+        for (let i = 0; i < 3; i++)
+          await core.addStockMove(tx, { tenantId: C, productId: id, kind: "purchase", qty: i + 1, occurredAt: at(i) });
+      });
+      const hist = await withTenant(C, (tx) => core.productHistory(tx, id, { limit: 2 }));
+      expect(hist.map((h) => h.qty)).toEqual([3, 2]);
+      expect(await withTenant(C, (tx) => core.productHistory(tx, id))).toHaveLength(3);
     });
 
     it("vendidos no mês contam só vendas do mês de Brasília", async () => {

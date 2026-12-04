@@ -31,6 +31,14 @@ export function valueInStock(rows: { stock: number; costCents: number | null }[]
   return rows.reduce((sum, r) => (r.stock > 0 && r.costCents != null ? sum + r.stock * r.costCents : sum), 0);
 }
 
+/** Teto do gasto no Financeiro (CHECK de expenses.amount_cents, 0014): o total precisa ficar abaixo disso. */
+export const EXPENSE_LIMIT_CENTS = 10_000_000;
+
+/** Compra que viraria despesa grande demais. Conta em JS: no banco qty × custo pode estourar o int4. */
+export function expenseTooBig(qty: number, unitCostCents: number): boolean {
+  return Math.abs(qty) * unitCostCents >= EXPENSE_LIMIT_CENTS;
+}
+
 /** "Contei 7" com 9 no sistema vira −2; contagem igual não gera linha (o banco recusa qty 0). */
 export function countToMove(current: number, counted: number): number | null {
   const diff = counted - current;
