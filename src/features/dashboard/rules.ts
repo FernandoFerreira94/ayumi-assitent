@@ -25,6 +25,11 @@ export function upcoming<T extends Row & { id: string }>(rows: T[], now: Date, n
   return { count: open.length, later: open.filter((r) => r.id !== nextId).slice(0, max) };
 }
 
+/** Amanhã na gaveta: os atendimentos abertos do dia, na ordem, até `max`. */
+export function openOfDay<T extends Row>(rows: T[], max = 8): T[] {
+  return rows.filter((r) => OPEN.includes(r.status)).slice(0, max);
+}
+
 /** "em 20 min", "em 2h05", "agora"; null quando já começou. */
 export function untilLabel(start: Date, now: Date): string {
   const min = Math.round((start.getTime() - now.getTime()) / 60_000);
