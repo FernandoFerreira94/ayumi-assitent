@@ -575,6 +575,53 @@ export const clientLedger = pgTable(
   (t) => [index("client_ledger_client").on(t.tenantId, t.clientId, t.occurredAt)],
 );
 
+/** Produto do salão (0092): revenda, uso no salão ou os dois. Estoque = soma de `stockMoves.qty`. */
+export const products = pgTable("products", {
+  id: uuid("id").primaryKey().defaultRandom(),
+  tenantId: uuid("tenant_id")
+    .notNull()
+    .references(() => tenants.id, { onDelete: "cascade" }),
+  name: text("name").notNull(),
+  category: text("category"),
+  /** Revenda exige preço (o banco confere); uso no salão não */
+  useKind: text("use_kind").notNull().default("sale").$type<"sale" | "internal" | "both">(),
+  priceCents: integer("price_cents"),
+  costCents: integer("cost_cents"),
+  minStock: integer("min_stock"),
+  active: boolean("active").notNull().default(true),
+  archivedAt: timestamp("archived_at", { withTimezone: true }),
+  position: integer("position").notNull().default(0),
+  createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
+  updatedAt: timestamp("updated_at", { withTimezone: true }).notNull().defaultNow(),
+});
+
+/**
+ * Extrato de estoque (0092): só inserção. `qty` é a variação (nunca zero). Correção = nova linha com `reversesId`.
+ */
+export const stockMoves = pgTable(
+  "stock_moves",
+  {
+    id: uuid("id").primaryKey().defaultRandom(),
+    tenantId: uuid("tenant_id")
+      .notNull()
+      .references(() => tenants.id, { onDelete: "cascade" }),
+    productId: uuid("product_id").notNull(),
+    kind: text("kind").notNull().$type<"purchase" | "sale" | "internal_use" | "loss" | "count" | "return">(),
+    qty: integer("qty").notNull(),
+    unitCostCents: integer("unit_cost_cents"),
+    /** Linha da conta que vendeu (Parte 2) */
+    tabLineRef: text("tab_line_ref"),
+    /** Compra lançada como gasto; vira null se o gasto for apagado */
+    expenseId: uuid("expense_id"),
+    reversesId: uuid("reverses_id"),
+    reason: text("reason"),
+    createdBy: text("created_by"),
+    occurredAt: timestamp("occurred_at", { withTimezone: true }).notNull().defaultNow(),
+    createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
+  },
+  (t) => [index("stock_moves_product").on(t.tenantId, t.productId, t.occurredAt)],
+);
+
 /** Modelos de pacote do salão (0051): "Pague X, leve Y" e "Pacote de sessões". */
 export const packageTemplates = pgTable("package_templates", {
   id: uuid("id").primaryKey().defaultRandom(),
