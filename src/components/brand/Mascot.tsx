@@ -109,6 +109,7 @@ export function Mascot({
   weather: weatherProp,
   season: seasonProp,
   kind: kindProp,
+  flat = false,
   children,
 }: {
   mood?: MascotMood;
@@ -122,6 +123,8 @@ export function Mascot({
   /** Qual mascote desenhar; sem a prop, o que a pessoa escolheu em Meu perfil. */
   kind?: MascotKind;
   size?: number;
+  /** Sem filtros SVG (só degradês): leve para listas e toasts. Sem a prop, vale quando `size < 40`. */
+  flat?: boolean;
   className?: string;
   /** Parada na tela: pisca e olha em volta sozinha (animações em globals.css). */
   idle?: boolean;
@@ -131,6 +134,9 @@ export function Mascot({
   children?: React.ReactNode;
 }) {
   const id = useId();
+  // O volume 3D usa filtros SVG; pequeno demais (toast, sino) eles só custam e borram
+  const noFilter = flat || size < 40;
+  const fx = (suffix: string) => (noFilter ? undefined : `url(#${id}${suffix})`);
   // A data de hoje só é lida no aparelho: páginas geradas no build não ficam presas na data do build
   const today = useSyncExternalStore(noop, todayStr, () => null);
   const season = seasonProp !== undefined ? seasonProp : size >= 48 && today ? seasonOn(today) : null;
@@ -141,12 +147,18 @@ export function Mascot({
   const kind = kindProp ?? chosen;
   const body = kind === "bolha" ? null : mascotBody(kind, id);
   const circles = (grow: number) => BODY.map(([cx, cy, r]) => <circle key={cx + cy} cx={cx} cy={cy} r={r + grow} />);
+  // Olhos de vidro: degradê vertical e dois reflexos (um grande em cima, um pontinho embaixo)
+  const glassEye = (cx: number, rx: number, ry: number) => (
+    <>
+      <ellipse cx={cx} cy="254" rx={rx} ry={ry} fill={`url(#${id}e)`} />
+      <ellipse cx={cx - 6} cy="244" rx="6" ry="8" fill="#fff" />
+      <circle cx={cx + 6} cy="265" r="3" fill="#fff" />
+    </>
+  );
   const openEyes = (
-    <g className="mascot-blink" fill={EYE}>
-      <ellipse cx="202" cy="254" rx="15" ry="24" />
-      <ellipse cx="278" cy="254" rx="15" ry="24" />
-      <circle cx="197" cy="246" r="5.5" fill="#fff" />
-      <circle cx="273" cy="246" r="5.5" fill="#fff" />
+    <g className="mascot-blink">
+      {glassEye(202, 16, 25)}
+      {glassEye(278, 16, 25)}
     </g>
   );
   const stroke = { fill: "none", stroke: EYE, strokeLinecap: "round" } as const;
@@ -158,8 +170,7 @@ export function Mascot({
     case "wink":
       face = (
         <>
-          <ellipse cx="202" cy="254" rx="15" ry="24" fill={EYE} />
-          <circle cx="197" cy="246" r="5.5" fill="#fff" />
+          {glassEye(202, 16, 25)}
           <path d={HAPPY_R} {...stroke} strokeWidth="11" />
         </>
       );
@@ -273,22 +284,51 @@ export function Mascot({
       width={size}
       height={(size * h) / w}
       className={`${idle ? "mascot-idle" : ""} ${className}`}
+      overflow={noFilter ? undefined : "visible"}
       aria-hidden="true"
     >
       <defs>
-        <radialGradient id={`${id}b`} cx="0.45" cy="0.4" r="0.75">
+        {/* userSpaceOnUse: um degradê só para o corpo todo, sem emenda entre os círculos */}
+        <radialGradient id={`${id}b`} gradientUnits="userSpaceOnUse" cx="200" cy="170" r="260">
           <stop offset="0" stopColor="var(--m-body-0, #FDFCFF)" />
           <stop offset="1" stopColor="var(--m-body-1, #E6DEFF)" />
         </radialGradient>
+        <linearGradient id={`${id}e`} x1="0" y1="0" x2="0" y2="1">
+          <stop offset="0" stopColor={`color-mix(in srgb, ${EYE} 85%, #fff)`} />
+          <stop offset="1" stopColor={`color-mix(in srgb, ${EYE} 55%, #000)`} />
+        </linearGradient>
+        {noFilter ? null : (
+          <>
+            {/* Sombra por dentro (luz em cima à esquerda) e brilho de borda, na cor do tema */}
+            <filter id={`${id}i`} x="-20%" y="-20%" width="140%" height="140%">
+              <feGaussianBlur in="SourceAlpha" stdDeviation="16" result="b" />
+              <feOffset in="b" dx="-10.8" dy="-18" result="o1" />
+              <feComposite in="SourceAlpha" in2="o1" operator="arithmetic" k2="1" k3="-1" result="r1" />
+              <feFlood floodColor={RIM[0]} floodOpacity="0.5" />
+              <feComposite in2="r1" operator="in" result="sh" />
+              <feOffset in="b" dx="7.2" dy="12.6" result="o2" />
+              <feComposite in="SourceAlpha" in2="o2" operator="arithmetic" k2="1" k3="-1" result="r2" />
+              <feFlood floodColor="#fff" floodOpacity="0.75" />
+              <feComposite in2="r2" operator="in" result="hl" />
+              <feMerge>
+                <feMergeNode in="SourceGraphic" />
+                <feMergeNode in="sh" />
+                <feMergeNode in="hl" />
+              </feMerge>
+            </filter>
+            <filter id={`${id}d`} x="-30%" y="-30%" width="160%" height="170%">
+              <feDropShadow dx="0" dy="18" stdDeviation="16" floodColor={RIM[0]} floodOpacity="0.35" />
+            </filter>
+            <filter id={`${id}s`} x="-50%" y="-50%" width="200%" height="200%">
+              <feGaussianBlur stdDeviation="3" />
+            </filter>
+          </>
+        )}
         <linearGradient id={`${id}r`} x1="0" y1="0" x2="1" y2="1">
           {RIM.map((c, i) => (
             <stop key={c} offset={i / (RIM.length - 1)} stopColor={c} />
           ))}
         </linearGradient>
-        <mask id={`${id}m`}>
-          <g fill="#fff">{circles(0)}</g>
-          <g fill="#000">{circles(-9)}</g>
-        </mask>
         <radialGradient id={`${id}c`}>
           <stop offset="0" stopColor="var(--m-cheek, #FF8FB1)" stopOpacity="0.75" />
           <stop offset="1" stopColor="var(--m-cheek, #FF8FB1)" stopOpacity="0" />
@@ -305,21 +345,41 @@ export function Mascot({
         <>
           {body.back}
           {/* Silhueta duas vezes: borda furta-cor (traço grosso) e o miolo de vidro por cima */}
-          <g fill={`url(#${id}r)`} stroke={`url(#${id}r)`} strokeWidth="18" strokeLinejoin="round">
+          <g filter={fx("d")}>
+            <g fill={`url(#${id}r)`} stroke={`url(#${id}r)`} strokeWidth="18" strokeLinejoin="round">
+              {body.shapes}
+            </g>
+          </g>
+          <g fill={`url(#${id}b)`} filter={fx("i")}>
             {body.shapes}
           </g>
-          <g fill={`url(#${id}b)`}>{body.shapes}</g>
           {hatMid ? hat : null}
           {body.detail}
           {body.gloss}
         </>
       ) : (
         <>
-          <g fill={`url(#${id}r)`}>{circles(0)}</g>
-          <g fill={`url(#${id}b)`}>{circles(-9)}</g>
-          <rect x="70" y="95" width="340" height="305" fill={`url(#${id}r)`} mask={`url(#${id}m)`} opacity="0.35" />
-          <ellipse cx="185" cy="150" rx="34" ry="13" transform="rotate(-34 185 150)" fill="#fff" opacity="0.9" />
-          <circle cx="228" cy="138" r="6" fill="#fff" opacity="0.9" />
+          <g filter={fx("d")}>
+            <g fill={`url(#${id}r)`}>{circles(0)}</g>
+          </g>
+          <g fill={`url(#${id}b)`} filter={fx("i")}>
+            {circles(-8)}
+          </g>
+          {noFilter ? null : (
+            <ellipse
+              cx="178"
+              cy="150"
+              rx="46"
+              ry="17"
+              transform="rotate(-34 178 150)"
+              fill="#fff"
+              opacity="0.85"
+              filter={fx("s")}
+            />
+          )}
+          <ellipse cx="180" cy="148" rx="30" ry="9" transform="rotate(-34 180 148)" fill="#fff" />
+          <circle cx="230" cy="132" r="8" fill="#fff" opacity="0.95" />
+          <ellipse cx="338" cy="230" rx="14" ry="6" transform="rotate(40 338 230)" fill="#fff" opacity="0.5" />
         </>
       )}
       <circle cx="172" cy="296" r="24" fill={`url(#${id}c)`} />
