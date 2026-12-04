@@ -12,7 +12,7 @@
 
 ## Ligações
 - **Usa:** appointments (status e valores com desconto), services.
-- **Usado por:** Meu perfil > Baixar meus dados monta o demonstrativo de gastos e lucro no `despesas.csv` (receita = concluídos; ver [perfil-ajustes.md](perfil-ajustes.md)).
+- **Usado por:** Produtos — compra com "Lançar como despesa" vira uma Despesa na categoria padrão **Produtos** (`products/core.addStockMove` → `expenses.insertExpense`, nota "Compra: <produto>"; ver [produtos.md](produtos.md)). Meu perfil > Baixar meus dados monta o demonstrativo de gastos e lucro no `despesas.csv` (receita = concluídos; ver [perfil-ajustes.md](perfil-ajustes.md)).
 
 ## Tablet/desktop (18/11)
 - `PageShell wide`; no `lg` duas colunas. Coluna nova (só `md+`): **Últimos 6 meses** (`MonthlyBars.tsx`, recebido x gastos, um eixo, hover com saldo, clique abre o mês, tabela sr-only), **Quem mais trouxe no mês** (top 5 concluídos) e **Faltas no mês** (% sobre concluído + faltou, valor perdido). Regras puras em `insights.ts` (`monthsUpTo`, `byMonth`, `topClients`, `noShows`; testes em `tests/unit/finance-insights.test.ts`). Ganhos mostra "mês anterior" no `md+`.

@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { maskMoney } from "@/lib/money";
+import { maskMoney, parseMoney } from "@/lib/money";
 import { serviceInput } from "@/features/services/schema";
 
 describe("maskMoney", () => {
@@ -31,4 +31,20 @@ describe("maskMoney: campo do sinal", () => {
     expect(maskMoney("0,00")).toBe("");
   });
   it("digita 3000 e vira 30,00", () => expect(maskMoney("3000")).toBe("30,00"));
+});
+
+describe("parseMoney", () => {
+  it("converte texto em reais para centavos", () => {
+    expect(parseMoney("45,00")).toBe(4500);
+    expect(parseMoney("1.234,56")).toBe(123456);
+    expect(parseMoney("150")).toBe(15000);
+    expect(parseMoney("0")).toBe(0);
+  });
+  it("devolve null para texto que não é valor", () => {
+    expect(parseMoney("abc")).toBeNull();
+    expect(parseMoney("")).toBeNull();
+    expect(parseMoney("-5")).toBeNull();
+    expect(parseMoney("100.000,00")).toBeNull();
+  });
+  it("aceita o que a máscara produz", () => expect(parseMoney(maskMoney("3200"))).toBe(3200));
 });

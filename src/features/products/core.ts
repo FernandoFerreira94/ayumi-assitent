@@ -1,0 +1,217 @@
+import { and, asc, desc, eq, isNull, notExists, sql } from "drizzle-orm";
+import { alias } from "drizzle-orm/pg-core";
+import type { Tx } from "@/db/client";
+import { expenses, products, stockMoves } from "@/db/schema";
+import { todayStr } from "@/lib/dates";
+import { parseMoney } from "@/lib/money";
+import { lockTenant } from "@/features/blocks/core";
+import { insertExpense } from "@/features/finance/expenses";
+import { monthRange } from "@/features/finance/period";
+import { countToMove, moveSign, type ProductDraft, type StockKind, type UseKind } from "./rules";
+
+export type ProductRow = {
+  id: string;
+  name: string;
+  category: string | null;
+  useKind: UseKind;
+  priceCents: number | null;
+  costCents: number | null;
+  minStock: number | null;
+  stock: number;
+  soldThisMonth: number;
+  active: boolean;
+};
+
+/** Valor em reais que não converte; `field` diz em qual campo do formulário mostrar a mensagem. */
+export class InvalidMoneyError extends Error {
+  constructor(readonly field: "price" | "cost") {
+    super(field === "price" ? "Preço inválido" : "Custo inválido");
+  }
+}
+
+function toCents(text: string | undefined, field: "price" | "cost"): number | null {
+  if (text === undefined) return null;
+  const cents = parseMoney(text);
+  if (cents === null) throw new InvalidMoneyError(field);
+  return cents;
+}
+
+const draftValues = (d: ProductDraft) => ({
+  name: d.name,
+  category: d.category ?? null,
+  useKind: d.useKind,
+  priceCents: toCents(d.price, "price"),
+  costCents: toCents(d.cost, "cost"),
+  minStock: d.minStock ?? null,
+});
+
+/** Catálogo com estoque (soma do extrato) e vendidos no mês corrente de Brasília. */
+export async function listProducts(tx: Tx, opts: { includeArchived?: boolean } = {}): Promise<ProductRow[]> {
+  const [from, to] = monthRange(todayStr().slice(0, 7)).range;
+  return tx
+    .select({
+      id: products.id,
+      name: products.name,
+      category: products.category,
+      useKind: products.useKind,
+      priceCents: products.priceCents,
+      costCents: products.costCents,
+      minStock: products.minStock,
+      active: products.active,
+      stock: sql<number>`coalesce(sum(${stockMoves.qty}), 0)::int`,
+      soldThisMonth: sql<number>`coalesce(-sum(${stockMoves.qty}) filter (where ${stockMoves.kind} = 'sale'
+        and ${stockMoves.occurredAt} >= ${from.toISOString()}::timestamptz
+        and ${stockMoves.occurredAt} < ${to.toISOString()}::timestamptz), 0)::int`,
+    })
+    .from(products)
+    .leftJoin(stockMoves, eq(stockMoves.productId, products.id))
+    .where(opts.includeArchived ? undefined : eq(products.active, true))
+    .groupBy(products.id)
+    .orderBy(asc(products.position), asc(products.name));
+}
+
+export async function createProduct(tx: Tx, tenantId: string, draft: ProductDraft): Promise<string> {
+  const [row] = await tx
+    .insert(products)
+    .values({ tenantId, ...draftValues(draft) })
+    .returning({ id: products.id });
+  return row.id;
+}
+
+export async function updateProduct(tx: Tx, id: string, draft: ProductDraft): Promise<boolean> {
+  const rows = await tx
+    .update(products)
+    .set({ ...draftValues(draft), updatedAt: new Date() })
+    .where(eq(products.id, id))
+    .returning({ id: products.id });
+  return rows.length > 0;
+}
+
+export async function archiveProduct(tx: Tx, id: string): Promise<boolean> {
+  const rows = await tx
+    .update(products)
+    .set({ active: false, archivedAt: new Date(), updatedAt: new Date() })
+    .where(eq(products.id, id))
+    .returning({ id: products.id });
+  return rows.length > 0;
+}
+
+/** Sem movimentos apaga de vez; com movimentos arquiva, porque o extrato é só inserção e aponta para o produto. */
+export async function deleteProduct(tx: Tx, id: string): Promise<"deleted" | "archived"> {
+  const [used] = await tx.select({ id: stockMoves.id }).from(stockMoves).where(eq(stockMoves.productId, id)).limit(1);
+  if (used) {
+    await archiveProduct(tx, id);
+    return "archived";
+  }
+  await tx.delete(products).where(eq(products.id, id));
+  return "deleted";
+}
+
+export type StockMoveInput = {
+  tenantId: string;
+  productId: string;
+  kind: StockKind;
+  /** Positiva, o sinal vem do tipo; em `count` é ignorada (vale `counted`) */
+  qty: number;
+  unitCostCents?: number | null;
+  /** Compra lançada também como gasto "Produtos" no Financeiro */
+  asExpense?: boolean;
+  /** Contagem: quanto a pessoa contou na prateleira */
+  counted?: number;
+  reason?: string | null;
+  createdBy?: string | null;
+  occurredAt?: Date;
+};
+
+/** Grava um movimento no extrato. Contagem igual ao sistema não grava nada (moveId null). */
+export async function addStockMove(
+  tx: Tx,
+  input: StockMoveInput,
+): Promise<{ moveId: string | null; expenseId: string | null }> {
+  // Contagem lê o saldo e grava a diferença: sem a trava, duas contagens juntas somariam a correção duas vezes
+  await lockTenant(tx, input.tenantId);
+  const [product] = await tx.select({ name: products.name }).from(products).where(eq(products.id, input.productId));
+  if (!product) throw new Error(`Produto ${input.productId} não encontrado neste estúdio`);
+
+  let qty: number;
+  if (input.kind === "count") {
+    if (input.counted === undefined) throw new Error("Contagem sem a quantidade contada");
+    const [{ stock }] = await tx
+      .select({ stock: sql<number>`coalesce(sum(${stockMoves.qty}), 0)::int` })
+      .from(stockMoves)
+      .where(eq(stockMoves.productId, input.productId));
+    const diff = countToMove(stock, input.counted);
+    if (diff === null) return { moveId: null, expenseId: null };
+    qty = diff;
+  } else {
+    qty = moveSign(input.kind, input.qty);
+  }
+
+  const occurredAt = input.occurredAt ?? new Date();
+  const unitCost = input.unitCostCents ?? null;
+  let expenseId: string | null = null;
+  if (input.kind === "purchase" && unitCost !== null) {
+    await tx
+      .update(products)
+      .set({ costCents: unitCost, updatedAt: new Date() })
+      .where(eq(products.id, input.productId));
+    const total = Math.abs(qty) * unitCost;
+    // Gasto de zero não existe no Financeiro (brinde, amostra): fica só o movimento
+    if (input.asExpense && total > 0) {
+      const [e] = await insertExpense(tx, input.tenantId, {
+        spentOn: todayStr(occurredAt),
+        amount: total,
+        category: "produtos",
+        note: `Compra: ${product.name}`,
+      }).returning({ id: expenses.id });
+      expenseId = e.id;
+    }
+  }
+
+  const [move] = await tx
+    .insert(stockMoves)
+    .values({
+      tenantId: input.tenantId,
+      productId: input.productId,
+      kind: input.kind,
+      qty,
+      unitCostCents: unitCost,
+      expenseId,
+      reason: input.reason ?? null,
+      createdBy: input.createdBy ?? null,
+      occurredAt,
+    })
+    .returning({ id: stockMoves.id });
+  return { moveId: move.id, expenseId };
+}
+
+/** Extrato do produto, mais novo primeiro, sem as linhas anuladas nem as próprias anulações. */
+export async function productHistory(
+  tx: Tx,
+  productId: string,
+  opts: { limit?: number } = {},
+): Promise<{ kind: StockKind; qty: number; occurredAt: Date; reason: string | null }[]> {
+  const reversal = alias(stockMoves, "reversal");
+  const query = tx
+    .select({
+      kind: stockMoves.kind,
+      qty: stockMoves.qty,
+      occurredAt: stockMoves.occurredAt,
+      reason: stockMoves.reason,
+    })
+    .from(stockMoves)
+    .where(
+      and(
+        eq(stockMoves.productId, productId),
+        isNull(stockMoves.reversesId),
+        notExists(
+          tx
+            .select({ one: sql`1` })
+            .from(reversal)
+            .where(eq(reversal.reversesId, stockMoves.id)),
+        ),
+      ),
+    )
+    .orderBy(desc(stockMoves.occurredAt), desc(stockMoves.createdAt));
+  return opts.limit === undefined ? query : query.limit(opts.limit);
+}
