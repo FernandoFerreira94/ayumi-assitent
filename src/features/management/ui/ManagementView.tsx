@@ -36,11 +36,12 @@ export function ManagementView({ view, owner, periodKey }: { view: View; owner: 
     <div className="grid min-w-0 grid-cols-1 gap-4">
       <div className="flex flex-wrap items-center gap-3">
         <PeriodChips current={periodKey} label={view.period.label} from={view.period.from} to={view.period.to} />
-        {seeMoney ? (
+        {owner ? (
           <ExportSheet
             p={periodParam(periodKey, view.period.from, view.period.to)}
             label={view.period.label}
             pros={view.pros}
+            seeMoney={seeMoney}
           />
         ) : null}
       </div>

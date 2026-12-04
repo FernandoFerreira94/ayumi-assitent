@@ -122,3 +122,7 @@ export function settlementOf(
   const side = balanceCents === 0 || !direction ? null : direction === "pay_professional" ? "a pagar" : "a receber";
   return { cents: Math.abs(balanceCents), side };
 }
+
+/** O que o PDF e a planilha trazem: sem a comissão ligada, nada de dinheiro. */
+export const exportSubtitle = (seeMoney: boolean) =>
+  seeMoney ? "Atendimentos e comissões de cada profissional." : "Atendimentos, ocupação e faltas de cada profissional.";

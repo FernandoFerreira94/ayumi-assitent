@@ -129,6 +129,14 @@ describe("ManagementView", () => {
     expect(pdf).toHaveAttribute("href", `/gestao/imprimir?p=2026-11-03_2026-11-20&profissional=${LU}`);
   });
 
+  it("dona com a comissão desligada: Exportar sem comissões, nenhum R$", async () => {
+    const { container } = render(<ManagementView view={{ ...manager, commissionEnabled: false }} owner periodKey="atual" />);
+    expect(container.textContent).not.toMatch(/R\$/);
+    fireEvent.click(screen.getByRole("button", { name: /Exportar/ }));
+    expect(await screen.findByText("Atendimentos, ocupação e faltas de cada profissional.")).toBeInTheDocument();
+    expect(screen.queryByText(/comiss(ão|ões) de cada/)).toBeNull();
+  });
+
   it("gerente: ocupação grande, nenhum R$ e sem Exportar", () => {
     const { container } = render(<ManagementView view={manager} owner={false} periodKey="atual" />);
     expect(screen.getByText("Ocupação do salão em dezembro")).toBeInTheDocument();

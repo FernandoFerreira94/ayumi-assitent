@@ -12,8 +12,8 @@ vi.mock("@/lib/tenant", () => ({ findMembership: vi.fn(async () => me) }));
 vi.mock("next/server", async (orig) => ({ ...(await orig<typeof import("next/server")>()), connection: async () => {} }));
 
 /**
- * Planilha da Gestão (§7, Exportar): só a dona com a comissão ligada baixa o CSV; gerente, profissional e a dona
- * com a comissão desligada recebem 403 sem nenhum valor.
+ * Planilha da Gestão (§7, Exportar): só a dona baixa o CSV; gerente e profissional recebem 403 sem nenhum valor.
+ * Com a comissão desligada a dona baixa só atendimentos, ocupação e faltas: nenhuma coluna nem valor de dinheiro.
  */
 d("GET /api/gestao/planilha (Postgres real)", () => {
   let admin: ReturnType<typeof postgres>;
@@ -70,13 +70,21 @@ d("GET /api/gestao/planilha (Postgres real)", () => {
     }
   });
 
-  it("dona com a comissão desligada: 403", async () => {
+  it("dona com a comissão desligada: baixa a planilha sem nenhum centavo", async () => {
     await setCommission(false);
     try {
       me = owner();
       const res = await call();
-      expect(res.status).toBe(403);
-      expect(await res.text()).toBe("FORBIDDEN");
+      expect(res.status).toBe(200);
+      expect(res.headers.get("Content-Type")).toMatch(/^text\/csv/);
+      const body = (await res.text()).replace(/^\uFEFF/, "");
+      const rows = body.split("\r\n");
+      expect(rows[0]).toBe("Profissional;Vínculo;Atendimentos;Ocupação (%);Faltas (%)");
+      expect(rows).toContain('"Bia; ""a rainha""";Parceria;1;0;0');
+      expect(rows).toHaveLength(4);
+      // Nenhum valor em dinheiro: nem R$, nem 100,00 recebido, nem 40,00 de parte/acerto, nem a situação do acerto
+      expect(body).not.toMatch(/R\$|\d+,\d{2}|a pagar|a receber|Recebido|Acerto|Situação/);
+      for (const r of rows.filter((x) => !x.startsWith('"'))) expect(r.split(";")).toHaveLength(5);
     } finally {
       await setCommission(true);
     }

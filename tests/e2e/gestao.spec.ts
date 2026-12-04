@@ -34,6 +34,17 @@ test("dona com 2 profissionais: grupo Gestão no menu, Ajustes sem Equipe e Gest
   await page.goto("/gestao");
   await expect(page.getByText(/^Ocupação do salão/)).toBeVisible();
   await expect(page.getByRole("link", { name: /Ligue a comissão em Recursos/ })).toBeVisible();
+  // ...e exporta mesmo assim, sem nenhum valor em dinheiro
+  await expect(page.getByRole("button", { name: "Exportar" })).toBeVisible();
+  const planilha = await page.request.get("/api/gestao/planilha");
+  expect(planilha.status()).toBe(200);
+  const csv = await planilha.text();
+  expect(csv).toContain("Profissional;Vínculo;Atendimentos;Ocupação (%);Faltas (%)\r\n");
+  expect(csv).not.toMatch(/R\$|Recebido|Acerto|\d+,\d{2}/);
+  await page.goto("/gestao/imprimir");
+  await expect(page.getByRole("heading", { name: /^Gestão/ })).toBeVisible();
+  await expect(page.getByRole("main")).not.toContainText("R$");
+  await expect(page.getByRole("columnheader", { name: "Recebido" })).toHaveCount(0);
 
   await page.goto("/recursos");
   const comissao = page.getByRole("switch", { name: "Comissão automática" });

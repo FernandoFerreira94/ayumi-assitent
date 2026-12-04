@@ -4,17 +4,8 @@ import { settlementOf } from "./core";
 import type { ManagementView, ProRow } from "./load";
 import { BOND_LABEL } from "./ui/Stat";
 
-const HEADER = [
-  "Profissional",
-  "Vínculo",
-  "Atendimentos",
-  "Ocupação (%)",
-  "Faltas (%)",
-  "Recebido (R$)",
-  "Parte da profissional (R$)",
-  "Acerto (R$)",
-  "Situação",
-];
+const HEADER = ["Profissional", "Vínculo", "Atendimentos", "Ocupação (%)", "Faltas (%)"];
+const MONEY_HEADER = ["Recebido (R$)", "Parte da profissional (R$)", "Acerto (R$)", "Situação"];
 
 /** 284800 → "2848,00": sem separador de milhar, para a planilha somar a coluna. Null fica vazio. */
 const money = (cents: number | null) => (cents == null ? null : (cents / 100).toFixed(2).replace(".", ","));
@@ -26,22 +17,22 @@ function settlement(p: ProRow): [string | null, string | null] {
 }
 
 /**
- * CSV da Gestão (separador ";", BOM UTF-8). Os valores em R$ vêm do loader, que já manda null para quem não pode
- * ver. `professionalId`: só a linha dela (id desconhecido, só o cabeçalho).
+ * CSV da Gestão (separador ";", BOM UTF-8). Sem `seeMoney` (dona com a comissão desligada) as colunas de dinheiro
+ * nem existem: não depende só do loader mandar null. `professionalId`: só a linha dela (id desconhecido, só o
+ * cabeçalho).
  */
 export function toCsv(view: ManagementView, professionalId?: string): string {
   const pros = professionalId ? view.pros.filter((p) => p.professionalId === professionalId) : view.pros;
+  const withMoney = view.seeMoney;
   return toCsvGrid([
-    HEADER,
+    withMoney ? [...HEADER, ...MONEY_HEADER] : HEADER,
     ...pros.map((p) => [
       p.name,
       p.isOwner ? "Responsável" : BOND_LABEL[p.bond],
       p.appointments,
       p.occupancyPct,
       p.noShowPct,
-      money(p.receivedCents),
-      money(p.shareCents),
-      ...settlement(p),
+      ...(withMoney ? [money(p.receivedCents), money(p.shareCents), ...settlement(p)] : []),
     ]),
   ]);
 }

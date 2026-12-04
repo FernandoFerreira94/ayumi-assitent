@@ -67,6 +67,17 @@ describe("toCsv (planilha da Gestão)", () => {
     }),
   ]);
 
+  it("sem seeMoney (dona com a comissão desligada): sem colunas de dinheiro, mesmo que um valor escape", () => {
+    // valores preenchidos de propósito: a planilha não pode depender só do loader mandar null
+    const csv = toCsv({ ...all, seeMoney: false });
+    expect(lines(csv)).toEqual([
+      "Profissional;Vínculo;Atendimentos;Ocupação (%);Faltas (%)",
+      "Bia;Parceria;74;78;4",
+      "Lu;Aluguel;38;64;0",
+      "Fernanda;Responsável;0;;",
+    ]);
+  });
+
   it("começa com o BOM, separa com ; e traz o cabeçalho exato", () => {
     const csv = toCsv(all);
     expect(csv.startsWith(BOM)).toBe(true);

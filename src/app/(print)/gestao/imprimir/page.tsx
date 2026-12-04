@@ -2,10 +2,12 @@ import type { Metadata } from "next";
 import { redirect } from "next/navigation";
 import { connection } from "next/server";
 import { getMenuData } from "@/components/nav/menu-data";
+import { exportSubtitle } from "@/features/management/core";
 import { loadManagement } from "@/features/management/load";
 import { periodPhrase, resolvePeriod } from "@/features/management/period";
 import { Settlement } from "@/features/management/ui/ProList";
 import { BOND_LABEL, brl, pct } from "@/features/management/ui/Stat";
+import { canSeeMoney } from "@/features/team/access";
 import { todayStr } from "@/lib/dates";
 import { requireTenant } from "@/lib/tenant";
 import { PrintOnMount } from "./PrintOnMount";
@@ -27,21 +29,21 @@ const cell = "px-3 py-2";
 /**
  * Exportar › PDF (prancha tela 2c): a tabela do desktop e os totais da Gestão numa página sem menu, que abre a
  * impressão ao montar (o "Salvar como PDF" do navegador). Fora do grupo (app) para não trazer menu, barra e folhas.
- * Mesmo `?p=` da Gestão e `?profissional=<id>` opcional. Só a dona com a comissão ligada; os outros voltam à Gestão.
+ * Mesmo `?p=` da Gestão e `?profissional=<id>` opcional. Só a dona; os outros voltam à Gestão. Com a comissão
+ * desligada (`view.seeMoney` falso) sai sem nenhuma coluna nem total em dinheiro.
  */
 export default async function GestaoImprimirPage({ searchParams }: PageProps<"/gestao/imprimir">) {
   await connection(); // o mês padrão depende de hoje
   const me = await requireTenant();
-  if (me.role === "professional") redirect("/gestao");
+  if (!canSeeMoney(me.role)) redirect("/gestao");
 
   const { p, profissional } = await searchParams;
   const period = resolvePeriod(typeof p === "string" ? p : undefined, todayStr());
   const [view, { studioName }] = await Promise.all([loadManagement(me, period.range, period.label), getMenuData()]);
-  if (!view.seeMoney) redirect("/gestao");
 
   const only = typeof profissional === "string" ? profissional : null;
   const pros = only ? view.pros.filter((x) => x.professionalId === only) : view.pros;
-  const { totals } = view;
+  const { totals, seeMoney } = view;
 
   return (
     <main className="print-sheet mx-auto grid max-w-4xl gap-5 bg-surface px-6 py-8 text-fg">
@@ -50,7 +52,7 @@ export default async function GestaoImprimirPage({ searchParams }: PageProps<"/g
         <div>
           <p className="text-sm font-bold uppercase tracking-wide text-muted">{studioName ?? "Gestão"}</p>
           <h1 className="text-2xl font-bold">Gestão {periodPhrase(view.period.label)}</h1>
-          <p className="text-sm font-semibold text-muted">Atendimentos e comissões de cada profissional.</p>
+          <p className="text-sm font-semibold text-muted">{exportSubtitle(seeMoney)}</p>
         </div>
         <PrintOnMount />
       </header>
@@ -58,7 +60,9 @@ export default async function GestaoImprimirPage({ searchParams }: PageProps<"/g
       {only ? null : (
         <section aria-label="Resumo" className="grid grid-cols-2 gap-4 rounded-2xl border border-line px-5 py-4 sm:grid-cols-5">
           {[
-            { value: totals.toPayCents != null ? brl(totals.toPayCents) : "—", label: "a pagar à equipe" },
+            ...(seeMoney
+              ? [{ value: totals.toPayCents != null ? brl(totals.toPayCents) : "—", label: "a pagar à equipe" }]
+              : []),
             { value: pct(totals.occupancyPct), label: "ocupação" },
             { value: String(totals.appointments), label: "atendimentos" },
             { value: pct(totals.noShowPct), label: "faltas" },
@@ -79,9 +83,9 @@ export default async function GestaoImprimirPage({ searchParams }: PageProps<"/g
             <th className={`${cell} text-right`}>Atend.</th>
             <th className={`${cell} text-right`}>Ocupação</th>
             <th className={`${cell} text-right`}>Faltas</th>
-            <th className={`${cell} text-right`}>Recebido</th>
+            {seeMoney ? <th className={`${cell} text-right`}>Recebido</th> : null}
             <th className={cell}>Vínculo</th>
-            <th className="py-2 pl-3 text-right">Acerto</th>
+            {seeMoney ? <th className="py-2 pl-3 text-right">Acerto</th> : null}
           </tr>
         </thead>
         <tbody>
@@ -91,11 +95,17 @@ export default async function GestaoImprimirPage({ searchParams }: PageProps<"/g
               <td className={`${cell} text-right tabular-nums`}>{x.appointments}</td>
               <td className={`${cell} text-right tabular-nums`}>{pct(x.occupancyPct)}</td>
               <td className={`${cell} text-right tabular-nums`}>{pct(x.noShowPct)}</td>
-              <td className={`${cell} text-right tabular-nums`}>{x.receivedCents != null ? brl(x.receivedCents) : "—"}</td>
+              {seeMoney ? (
+                <td className={`${cell} text-right tabular-nums`}>
+                  {x.receivedCents != null ? brl(x.receivedCents) : "—"}
+                </td>
+              ) : null}
               <td className={`${cell} text-muted`}>{x.isOwner ? "Responsável" : BOND_LABEL[x.bond]}</td>
-              <td className="py-2 pl-3 text-right tabular-nums">
-                <Settlement p={x} />
-              </td>
+              {seeMoney ? (
+                <td className="py-2 pl-3 text-right tabular-nums">
+                  <Settlement p={x} />
+                </td>
+              ) : null}
             </tr>
           ))}
         </tbody>

@@ -4,6 +4,7 @@ import { useState } from "react";
 import { Drawer } from "vaul";
 import { SHEET_SCROLL, SidePanelClose, sheetClass, useSheetSide } from "@/components/ui/AdaptiveSheet";
 import { Icon } from "@/components/ui/Icon";
+import { exportSubtitle } from "../core";
 import type { ProRow } from "../load";
 
 const chip =
@@ -13,9 +14,20 @@ const option = "flex min-h-16 w-full items-center gap-3 rounded-2xl bg-soft/60 p
 /**
  * Exportar (prancha tela 2c): PDF (a página de impressão, em nova aba) ou Planilha (o CSV da rota), do período
  * carregado (`p`, o mesmo `?p=` da Gestão). O filtro por profissional fica dentro da folha, para não poluir a tela.
- * Só aparece para a dona com a comissão ligada; a rota e a página conferem de novo no servidor.
+ * Só aparece para a dona; com a comissão desligada o PDF e a planilha saem sem dinheiro. A rota e a página conferem
+ * de novo no servidor.
  */
-export function ExportSheet({ p, label, pros }: { p: string; label: string; pros: Pick<ProRow, "professionalId" | "name">[] }) {
+export function ExportSheet({
+  p,
+  label,
+  pros,
+  seeMoney,
+}: {
+  p: string;
+  label: string;
+  pros: Pick<ProRow, "professionalId" | "name">[];
+  seeMoney: boolean;
+}) {
   const side = useSheetSide();
   const [open, setOpen] = useState(false);
   const [only, setOnly] = useState<string | null>(null);
@@ -41,7 +53,7 @@ export function ExportSheet({ p, label, pros }: { p: string; label: string; pros
           <div className={SHEET_SCROLL}>
             <Drawer.Title className="text-xl font-bold">Exportar {label}</Drawer.Title>
             <Drawer.Description className="mb-4 text-sm font-semibold text-muted">
-              Atendimentos e comissões de cada profissional.
+              {exportSubtitle(seeMoney)}
             </Drawer.Description>
 
             <div className="grid gap-2">
