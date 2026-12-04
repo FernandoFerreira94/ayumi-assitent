@@ -10,6 +10,7 @@ Atualizado em 17/11/2026 (main em #162, auditoria completa). Ache o módulo da t
 | Vagas e expediente | [vagas.md](vagas.md) | `features/hours`, tela `vagas`, Ajustes > Expediente | Expediente/pausa por dia, horários livres, texto para divulgar | Agenda e bloqueios (ocupado), Google importado, avisos do dia (folga/fim do expediente) |
 | Retorno da cliente | [agenda.md](agenda.md) (seção Retorno) e [servicos.md](servicos.md) | `features/returns` | Retorno aproximado por serviço, data prevista ao concluir, pergunta "Marcar o retorno?" com vagas | Serviços (`return_days`), agenda (`setStatus`), vagas (`freeSlots`), QuickBook |
 | Financeiro | [financeiro.md](financeiro.md) | `features/finance`, tela `financeiro` | Previsto/recebido por período, despesas (avulsas e fixas mensais), pizza por serviço | Agenda (valores, desconto, status), serviços |
+| Produtos | [produtos.md](produtos.md) | `features/products`, tela `produtos` | Catálogo de revenda e uso no salão, estoque por extrato (compra, uso, perda, contagem), sugestões por segmento | Financeiro (compra vira despesa "Produtos"), blocks (`lockTenant`), salon (segmentos), nav (grupo Gestão) |
 | Carteira da cliente | [carteira.md](carteira.md) | `features/wallet`, `features/payments`, telas `pagamentos` e `planos` | Extrato imutável do dinheiro da cliente (sinal, crédito, devolução, pacotes), política de cancelamento/falta, Pix | Agenda (`insertAppointment`, `setPayment`), clientes (anonimizar), financeiro (caixa x ganhos), Ajustes |
 | WhatsApp e conversas | [whatsapp.md](whatsapp.md) | `features/messaging`, `features/whatsapp`, `features/notifications`, `api/whatsapp/webhook` | Conectar número (Evolution), receber/enviar, IA lê respostas, sino | Lembretes, agenda (status muda), push, Ajustes |
 | Lembretes | [lembretes.md](lembretes.md) | `features/reminders`, worker | 1º/2º aviso, "não respondeu", textos editáveis | WhatsApp (porta de envio), push, agenda (status), worker |
@@ -36,7 +37,8 @@ Gerada por varredura de `@/features/*`. "Usa" = depende de; "Usado por" = quem q
 | clients | appointments, messaging | appointments | clients, appointments |
 | contacts | google | — | clients |
 | returns | appointments, blocks, hours | appointments (AppointmentCard, setStatus) | appointments (return_due_on, return_skipped_at), services (return_days) |
-| finance | appointments | — | appointments, expenses, recurring_expenses |
+| finance | appointments | products (`insertExpense`, `monthRange`) | appointments, expenses, recurring_expenses |
+| products | finance, blocks, salon (tipo) | nav | products, stock_moves, expenses (compra lançada) |
 | google | appointments | appointments, contacts, shell | tenants, appointments, blocks, clients |
 | calendar-feed | appointments | ajustes, appointments (DaySchedule), vagas | tenants (calendar_token_hash, calendar_hide_names, icloud_calendar_url), appointments, blocks (source icloud, external_uid, converted_at), clients, services |
 | hours | appointments, blocks, services | appointments, calendar, owner-notices | working_hours, slot_lists, blocks |

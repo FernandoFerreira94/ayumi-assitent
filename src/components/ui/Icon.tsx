@@ -194,6 +194,7 @@ const PATHS = {
     </>
   ),
   plus: <path d="M12 5v14M5 12h14" />,
+  minus: <path d="M5 12h14" />,
   copy: (
     <>
       <rect x="8.5" y="8.5" width="12" height="12" rx="3" />
