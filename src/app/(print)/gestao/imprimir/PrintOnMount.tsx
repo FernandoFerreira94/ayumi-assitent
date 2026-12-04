@@ -1,10 +1,14 @@
 "use client";
 
-import { useEffect } from "react";
+import { useEffect, useRef } from "react";
 
 /** Abre a janela de impressão (Salvar como PDF) assim que a página monta; o botão serve para imprimir de novo. */
 export function PrintOnMount() {
+  // O StrictMode de dev roda o efeito duas vezes; a ref sobrevive a isso e evita a segunda janela de impressão.
+  const printed = useRef(false);
   useEffect(() => {
+    if (printed.current) return;
+    printed.current = true;
     window.print();
   }, []);
   return (
