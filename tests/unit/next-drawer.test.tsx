@@ -32,9 +32,26 @@ const later: LaterItem[] = [
 ];
 
 describe("NextDrawer", () => {
-  it("sem ninguém para hoje não mostra nada", () => {
-    const { container } = render(<NextDrawer next={null} later={[]} count={0} />);
-    expect(container).toBeEmptyDOMElement();
+  it("sem ninguém para hoje a lingueta continua e a gaveta avisa que não há agendamento", () => {
+    render(<NextDrawer next={null} later={[]} count={0} />);
+    const tab = screen.getByRole("button", { name: "Abrir próximos de hoje, nenhum agendamento" });
+    expect(tab).not.toHaveTextContent(/\d/);
+    expect(screen.getByText("ninguém", { exact: false })).toBeInTheDocument();
+  });
+
+  it("mostra Amanhã separado, com aviso quando não há agendamento", () => {
+    const { rerender } = render(<NextDrawer next={null} later={[]} tomorrow={[]} count={0} />);
+    expect(screen.getByText("Amanhã", { selector: "h3" })).toBeInTheDocument();
+    expect(screen.getByText("Nenhum agendamento amanhã.")).toBeInTheDocument();
+    rerender(<NextDrawer next={null} later={[]} tomorrow={later} count={0} />);
+    expect(screen.getByText("Bia Lima")).toBeInTheDocument();
+    expect(screen.queryByText("Nenhum agendamento amanhã.")).toBeNull();
+  });
+
+  it("em outro dia traz o dia e o dia seguinte", () => {
+    render(<NextDrawer next={null} later={[]} tomorrow={[]} isToday={false} count={0} />);
+    expect(screen.getByRole("button", { name: "Abrir próximos do dia, nenhum agendamento" })).toBeInTheDocument();
+    expect(screen.getByText("Dia seguinte", { selector: "h3" })).toBeInTheDocument();
   });
 
   it("lingueta mostra quantos faltam", () => {

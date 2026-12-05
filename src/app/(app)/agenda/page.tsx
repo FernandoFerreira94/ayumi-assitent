@@ -13,10 +13,10 @@ import { AgendaTabs } from "@/features/dashboard/AgendaTabs";
 import { loadMascotFacts } from "@/features/dashboard/mascot-facts";
 import { loadNext } from "@/features/dashboard/next";
 import { NextDrawer } from "@/features/dashboard/NextDrawer";
-import { upcoming } from "@/features/dashboard/rules";
+import { openOfDay, upcoming } from "@/features/dashboard/rules";
 import { BoxSkeleton, DeskKpis, DeskNext, DeskSide, DeskWeek } from "@/features/dashboard/Desk";
 import { PlatformNotices } from "@/features/support/ui/PlatformNotices";
-import { dayRange, formatDayTitle, greeting, isDateStr, todayStr } from "@/lib/dates";
+import { addDays, dayRange, formatDayTitle, greeting, isDateStr, todayStr } from "@/lib/dates";
 import { requireTenant } from "@/lib/tenant";
 
 export const metadata: Metadata = { title: "Painel" };
@@ -40,13 +40,14 @@ export default async function PainelPage({ searchParams }: PageProps<"/agenda">)
   const label = formatDayTitle(date);
   // Celular não carrega as caixas do desktop (nem consulta o banco para elas)
   const desk = userAgent({ headers: await headers() }).device.type !== "mobile";
-  // Gaveta dos próximos: só no celular e só hoje; o desktop já tem a caixa DeskNext
+  // Gaveta dos próximos: só no celular, para o dia aberto (hoje ou outro) e o dia seguinte; o desktop já tem a caixa DeskNext
   const now = new Date();
-  const drawer =
-    !desk && date === today
+  const drawer = !desk
       ? await withTenant(tenantId, async (tx) => {
           const next = await loadNext(tx, rows, date, now);
-          return { next, ...upcoming(rows, now, next?.appointmentId ?? null) };
+          const tomorrow = openOfDay(await listDay(tx, dayRange(addDays(date, 1))));
+          // Em outro dia a contagem parte do começo dele (hoje, de agora)
+          return { next, tomorrow, ...upcoming(rows, date === today ? now : dayRange(date)[0], next?.appointmentId ?? null) };
         })
       : null;
   const p = { tenantId, date };
@@ -114,7 +115,7 @@ export default async function PainelPage({ searchParams }: PageProps<"/agenda">)
           </aside>
         ) : null}
       </div>
-      {drawer ? <NextDrawer next={drawer.next} later={drawer.later} count={drawer.count} /> : null}
+      {drawer ? <NextDrawer next={drawer.next} later={drawer.later} tomorrow={drawer.tomorrow} isToday={date === today} count={drawer.count} /> : null}
     </PageShell>
   );
 }
