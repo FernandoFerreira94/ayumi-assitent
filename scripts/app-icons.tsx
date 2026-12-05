@@ -1,42 +1,48 @@
 /*
- * Gera as imagens-fonte dos apps da loja (Capacitor) em mobile/assets, a partir da mesma Bolha de `pnpm icons`.
+ * Gera as imagens-fonte dos apps da loja (Capacitor) em mobile/assets, com a mesma arte de `pnpm icons` (AppIconArt).
  * Depois rode `npm run assets` dentro de mobile/ para gerar todos os tamanhos do Android e do iPhone.
  */
-import "./lib/ignore-css";
 import { mkdir, writeFile } from "node:fs/promises";
 import { chromium } from "@playwright/test";
 import { renderToStaticMarkup } from "react-dom/server";
 import { Mascot } from "../src/components/brand/Mascot";
+import { iconPage, type IconSpec } from "./lib/icon-render";
 
-const ICON_BG = "linear-gradient(160deg, #F4F0FF 0%, #E3DAFF 100%)";
 // Mesmo roxo do primeiro quadro do splash do PWA: a casca nativa emenda direto no splash do app web
 const SPLASH_BG = "#6D4AFF";
 
-/** `scale` é a largura da Bolha em fração da imagem; `bg` nulo deixa o fundo transparente. */
-const IMAGES = [
+/** Ícones: Bolha Espiando com fundo branco. A frente do adaptativo vai sem fundo e na zona segura (o sistema recorta). */
+const ICONS: Array<{ out: string } & IconSpec> = [
   // iPhone e ícone legado do Android: fundo opaco (a App Store recusa ícone com transparência)
-  { out: "mobile/assets/icon-only.png", size: 1024, scale: 0.74, bg: ICON_BG },
-  // Ícone adaptativo do Android: a frente fica na zona segura (~61% do centro), o fundo é recortado pelo sistema
-  { out: "mobile/assets/icon-foreground.png", size: 1024, scale: 0.5, bg: null },
-  { out: "mobile/assets/icon-background.png", size: 1024, scale: 0, bg: ICON_BG },
-  // Splash (mínimo 2732 px): roxo com a Bolha pequena no centro; o tema do app é sempre claro, o escuro repete
-  { out: "mobile/assets/splash.png", size: 2732, scale: 0.18, bg: SPLASH_BG },
-  { out: "mobile/assets/splash-dark.png", size: 2732, scale: 0.18, bg: SPLASH_BG },
+  { out: "mobile/assets/icon-only.png", kind: "bolha", size: 1024 },
+  { out: "mobile/assets/icon-foreground.png", kind: "bolha", size: 1024, safe: true, background: null },
 ];
 
 async function main() {
-  const svg = renderToStaticMarkup(<Mascot size={340} />);
   await mkdir("mobile/assets", { recursive: true });
   const browser = await chromium.launch({ executablePath: process.env.PW_CHROMIUM_PATH || undefined });
   const page = await browser.newPage();
-  for (const { out, size, scale, bg } of IMAGES) {
-    await page.setViewportSize({ width: size, height: size });
-    await page.setContent(
-      `<style>html,body{margin:0;width:${size}px;height:${size}px;background:${bg ?? "transparent"};display:grid;place-items:center}
-       svg{width:${size * scale}px;height:auto}</style>${scale > 0 ? svg : ""}`,
-    );
-    await writeFile(out, await page.screenshot({ omitBackground: !bg }));
-    console.log(`${out} (${size}px)`);
+  for (const { out, ...spec } of ICONS) {
+    await page.setViewportSize({ width: spec.size, height: spec.size });
+    await page.setContent(iconPage(spec));
+    await writeFile(out, await page.screenshot({ omitBackground: spec.background === null }));
+    console.log(`${out} (${spec.size}px)`);
+  }
+  // Fundo do adaptativo: branco liso
+  await page.setViewportSize({ width: 1024, height: 1024 });
+  await page.setContent(`<style>html,body{margin:0;background:#fff}</style>`);
+  await writeFile("mobile/assets/icon-background.png", await page.screenshot());
+  console.log("mobile/assets/icon-background.png (1024px)");
+  // Splash (mínimo 2732 px): roxo com a Bolha pequena no centro; o tema do app é sempre claro, o escuro repete
+  const bolha = renderToStaticMarkup(<Mascot size={340} season={null} />, { identifierPrefix: "splash" });
+  await page.setViewportSize({ width: 2732, height: 2732 });
+  await page.setContent(
+    `<style>html,body{margin:0;width:2732px;height:2732px;background:${SPLASH_BG};display:grid;place-items:center}svg{width:${2732 * 0.18}px;height:auto}</style>${bolha}`,
+  );
+  const splash = await page.screenshot();
+  for (const out of ["mobile/assets/splash.png", "mobile/assets/splash-dark.png"]) {
+    await writeFile(out, splash);
+    console.log(`${out} (2732px)`);
   }
   await browser.close();
 }
