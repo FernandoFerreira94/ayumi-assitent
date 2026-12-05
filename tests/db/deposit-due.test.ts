@@ -151,6 +151,29 @@ d("sinal pendente no lugar do lembrete (Postgres real)", () => {
     expect(r.nudge_sent_at).not.toBeNull();
   });
 
+  // Produção 04/12: a cliente mandou o comprovante e logo depois recebeu "Sinal pendente" pedindo de novo
+  it("comprovante esperando a profissional segura o aviso do sinal (1º e 2º); decidido, volta a cobrar", async () => {
+    const id = await appt(20);
+    const [{ id: P }] =
+      await admin`insert into deposit_proofs (tenant_id,client_id,appointment_id,status,reason)
+        values (${T},${C},${id},'unreadable','payee') returning id`;
+    await first();
+    expect(sent).toHaveLength(0);
+
+    const id2 = await appt(1.2, { reminder: at(-20) });
+    await admin`insert into deposit_proofs (tenant_id,client_id,appointment_id,status,amount_cents)
+      values (${T},${C},${id2},'short',100)`;
+    await second();
+    expect(sent).toHaveLength(0);
+
+    // A profissional dispensou o comprovante: o próximo aviso cobra normalmente
+    await admin`update deposit_proofs set status = 'dismissed', resolved_at = ${at(0)} where id = ${P}`;
+    await admin`update appointments set reminder_sent_at = null where id = ${id}`;
+    await first();
+    expect(sent).toHaveLength(1);
+    expect(sent[0]).toContain("falta o sinal de R$ 30,00");
+  });
+
   it("botão do cartão vira 'Cobrar sinal' e manda o aviso do sinal (vale como 1º aviso)", async () => {
     const id = await appt(30);
     const view = await am.loadAppointmentMessages(T, id, now);

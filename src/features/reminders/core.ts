@@ -9,7 +9,7 @@ import { MessagingOfflineError, MessagingRejectedError, sendFailReason } from "@
 import { recordMessage } from "@/features/messaging/store";
 import { isQuietHour } from "./quiet";
 import { isDepositDue, reminderText } from "./text";
-import { recentUnpaidWarning, sendDepositDue } from "./deposit-due";
+import { proofUnderReview, recentUnpaidWarning, sendDepositDue } from "./deposit-due";
 import { errCode } from "@/lib/log";
 import { mapLinkUrl } from "@/features/salon/map-link";
 
@@ -35,6 +35,8 @@ type Due = {
   depositLeft: number;
   /** "Sinal não pago" (link vencido) tratado há pouco: não cobra de novo (`recentUnpaidWarning`) */
   unpaidWarned: boolean;
+  /** Comprovante deste horário esperando a profissional: não cobra o sinal de novo (`proofUnderReview`) */
+  proofPending: boolean;
 };
 
 /** 1º aviso só até 2 h antes do horário. */
@@ -61,6 +63,7 @@ export async function claimDue(tx: Tx, now: Date, hours = DEFAULT_REMINDER_HOURS
     confirmed: boolean;
     deposit_left: number;
     unpaid_warned: boolean;
+    proof_pending: boolean;
   }>(sql`
     with claimed as (
       update appointments set reminder_sent_at = ${now.toISOString()}
@@ -76,7 +79,8 @@ export async function claimDue(tx: Tx, now: Date, hours = DEFAULT_REMINDER_HOURS
       ${sessionUseSql(sql`c.id`, sql`c.client_package_id`, sql`c.starts_at`)} as session, cl.name as client, cl.phone_e164 as phone, s.name as service,
       c.status = 'confirmed' as confirmed,
       greatest(coalesce(c.deposit_requested_cents, 0) - ${paidCentsOf(sql`c.id`)}, 0) as deposit_left,
-      ${recentUnpaidWarning(sql`c.id`, now)} as unpaid_warned
+      ${recentUnpaidWarning(sql`c.id`, now)} as unpaid_warned,
+      ${proofUnderReview(sql`c.id`)} as proof_pending
     from claimed c join clients cl on cl.id = c.client_id join services s on s.id = c.service_id
     order by c.starts_at`);
   return rows.map((r) => ({
@@ -92,6 +96,7 @@ export async function claimDue(tx: Tx, now: Date, hours = DEFAULT_REMINDER_HOURS
     confirmed: r.confirmed === true,
     depositLeft: Number(r.deposit_left ?? 0),
     unpaidWarned: r.unpaid_warned === true,
+    proofPending: r.proof_pending === true,
   }));
 }
 
@@ -150,7 +155,7 @@ export async function sendReminders(tx: Tx, port: MessagingPort, now: Date): Pro
       // Sinal pendente: no lugar do lembrete vai o aviso do sinal (com link novo). Não sai se está desligado na
       // Central ou se o aviso de link vencido ("sinal não pago") acabou de ser tratado: nunca as duas cobranças juntas
       const due = isDepositDue(data, a.confirmed);
-      if (due && (a.unpaidWarned || (salon && !salon.depositOn))) continue;
+      if (due && (a.unpaidWarned || a.proofPending || (salon && !salon.depositOn))) continue;
       const { text: reminder, id } = due
         ? await sendDepositDue(
             tx,
