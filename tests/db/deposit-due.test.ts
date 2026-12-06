@@ -152,26 +152,34 @@ d("sinal pendente no lugar do lembrete (Postgres real)", () => {
   });
 
   // Produção 04/12: a cliente mandou o comprovante e logo depois recebeu "Sinal pendente" pedindo de novo
-  it("comprovante esperando a profissional segura o aviso do sinal (1º e 2º); decidido, volta a cobrar", async () => {
+  it("comprovante esperando a profissional: vai o lembrete normal, sem cobrar (1º e 2º)", async () => {
     const id = await appt(20);
-    const [{ id: P }] =
-      await admin`insert into deposit_proofs (tenant_id,client_id,appointment_id,status,reason)
-        values (${T},${C},${id},'unreadable','payee') returning id`;
-    await first();
-    expect(sent).toHaveLength(0);
-
-    const id2 = await appt(1.2, { reminder: at(-20) });
-    await admin`insert into deposit_proofs (tenant_id,client_id,appointment_id,status,amount_cents)
-      values (${T},${C},${id2},'short',100)`;
-    await second();
-    expect(sent).toHaveLength(0);
-
-    // A profissional dispensou o comprovante: o próximo aviso cobra normalmente
-    await admin`update deposit_proofs set status = 'dismissed', resolved_at = ${at(0)} where id = ${P}`;
-    await admin`update appointments set reminder_sent_at = null where id = ${id}`;
+    await admin`insert into deposit_proofs (tenant_id,client_id,appointment_id,status,reason,created_at)
+      values (${T},${C},${id},'unreadable','payee',${at(-1)})`;
     await first();
     expect(sent).toHaveLength(1);
-    expect(sent[0]).toContain("falta o sinal de R$ 30,00");
+    expect(sent[0]).not.toContain("falta o sinal");
+    expect(sent[0]).not.toContain("salao@pix.com");
+
+    const id2 = await appt(1.2, { reminder: at(-20) });
+    await admin`insert into deposit_proofs (tenant_id,client_id,appointment_id,status,amount_cents,created_at)
+      values (${T},${C},${id2},'short',100,${at(-1)})`;
+    await second();
+    expect(sent).toHaveLength(2);
+    expect(sent[1]).not.toContain("falta o sinal");
+  });
+
+  it("não seguram a cobrança: comprovante decidido, foto que não é comprovante, Mercado Pago ou de mais de 24 h", async () => {
+    const proof = async (id: string, extra: { status?: string; reason: string; created: string; resolved?: string }) =>
+      admin`insert into deposit_proofs (tenant_id,client_id,appointment_id,status,reason,created_at,resolved_at)
+        values (${T},${C},${id},${extra.status ?? "unreadable"},${extra.reason},${extra.created},${extra.resolved ?? null})`;
+    await proof(await appt(20), { status: "dismissed", reason: "payee", created: at(-1), resolved: at(0) });
+    await proof(await appt(21), { reason: "not_receipt", created: at(-1) });
+    await proof(await appt(22), { reason: "mp_mode", created: at(-1) });
+    await proof(await appt(23), { reason: "payee", created: at(-25) });
+    await first();
+    expect(sent).toHaveLength(4);
+    for (const text of sent) expect(text).toContain("falta o sinal de R$ 30,00");
   });
 
   it("botão do cartão vira 'Cobrar sinal' e manda o aviso do sinal (vale como 1º aviso)", async () => {

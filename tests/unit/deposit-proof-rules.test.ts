@@ -7,6 +7,7 @@ import {
   PROOF_RECEIVED_TEXT,
   PROOF_UNREADABLE_TEXT,
   payeeMatches,
+  settlePayeeByName,
   proofAckText,
   type ProofReading,
 } from "@/features/deposit-proofs/rules";
@@ -112,6 +113,25 @@ describe("comprovante do sinal: leitura", () => {
     expect(payeeMatches("MARIA", ["Maria Studio"])).toBe(false);
     expect(payeeMatches(null, ["WebCode Software"])).toBe(false);
     expect(payeeMatches("LTDA", ["LTDA"])).toBe(false);
+  });
+  it("começo de nome só em palavras inteiras e com 2 palavras ou 10 letras", () => {
+    // Primeiro nome sozinho não vale pela profissional inteira (outra Fernanda)
+    expect(payeeMatches("FERNANDA SOUZA", [null, "Fernanda"])).toBe(false);
+    // Nome mascarado ("FERNAN***") é curto demais
+    expect(payeeMatches("FERNAN***", [null, "Fernanda Lima"])).toBe(false);
+    // Não corta palavra no meio
+    expect(payeeMatches("ANAPAU", [null, "Ana Paula"])).toBe(false);
+    expect(payeeMatches("ANA PAU", [null, "Ana Paula Silva"])).toBe(false);
+    expect(payeeMatches("WEBCODE SOFTWARE", ["Web Code"])).toBe(true);
+    expect(payeeMatches("ANA PAULA", [null, "Ana Paula Silva"])).toBe(true);
+  });
+  it("nome só desempata o 'incerto': o 'não' da IA continua não", () => {
+    const named = { ...ok, payeeName: "WEB CODE" };
+    expect(settlePayeeByName({ ...named, payee: "unsure" }, ["WebCode Software"]).payee).toBe("yes");
+    expect(settlePayeeByName({ ...named, payee: "no" }, ["WebCode Software"]).payee).toBe("no");
+    expect(settlePayeeByName({ ...ok, payee: "unsure", payeeName: "OUTRA PESSOA" }, ["WebCode Software"]).payee).toBe(
+      "unsure",
+    );
   });
 });
 

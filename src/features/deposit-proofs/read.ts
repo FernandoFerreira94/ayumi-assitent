@@ -1,7 +1,7 @@
 import "server-only";
 import Anthropic from "@anthropic-ai/sdk";
 import { errCode } from "@/lib/log";
-import { parseCents, parseLocalDateTime, payeeMatches, type ProofReading } from "./rules";
+import { parseCents, parseLocalDateTime, settlePayeeByName, type ProofReading } from "./rules";
 
 /**
  * Lê o comprovante (foto ou PDF) com o Haiku. Só extrai dados: quem decide é `decideProof`. Qualquer falha (sem
@@ -100,11 +100,7 @@ export async function readProof(file: ProofFile, hints: PayeeHints): Promise<Pro
     });
     const answer = res.content.find((b) => b.type === "text")?.text ?? "";
     const parsed = parseReading(answer);
-    // A IA às vezes estranha "WEB CODE" x "WebCode Software": o nome lido confere sem ela
-    const reading =
-      parsed && parsed.payee !== "yes" && payeeMatches(parsed.payeeName, [hints.salon, hints.owner])
-        ? { ...parsed, payee: "yes" as const }
-        : parsed;
+    const reading = parsed && settlePayeeByName(parsed, [hints.salon, hints.owner]);
     // Só se leu e com que certeza: nunca valor, nome ou id (dado da cliente)
     console.log(
       JSON.stringify(

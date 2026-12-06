@@ -80,7 +80,7 @@ export async function claimDue(tx: Tx, now: Date, hours = DEFAULT_REMINDER_HOURS
       c.status = 'confirmed' as confirmed,
       greatest(coalesce(c.deposit_requested_cents, 0) - ${paidCentsOf(sql`c.id`)}, 0) as deposit_left,
       ${recentUnpaidWarning(sql`c.id`, now)} as unpaid_warned,
-      ${proofUnderReview(sql`c.id`)} as proof_pending
+      ${proofUnderReview(sql`c.id`, now)} as proof_pending
     from claimed c join clients cl on cl.id = c.client_id join services s on s.id = c.service_id
     order by c.starts_at`);
   return rows.map((r) => ({
@@ -155,8 +155,10 @@ export async function sendReminders(tx: Tx, port: MessagingPort, now: Date): Pro
       // Sinal pendente: no lugar do lembrete vai o aviso do sinal (com link novo). Não sai se está desligado na
       // Central ou se o aviso de link vencido ("sinal não pago") acabou de ser tratado: nunca as duas cobranças juntas
       const due = isDepositDue(data, a.confirmed);
-      if (due && (a.unpaidWarned || a.proofPending || (salon && !salon.depositOn))) continue;
-      const { text: reminder, id } = due
+      if (due && (a.unpaidWarned || (salon && !salon.depositOn))) continue;
+      // Comprovante esperando a profissional: vai o lembrete normal, sem cobrar de quem diz que já pagou
+      const charge = due && !a.proofPending;
+      const { text: reminder, id } = charge
         ? await sendDepositDue(
             tx,
             a.id,
@@ -166,7 +168,7 @@ export async function sendReminders(tx: Tx, port: MessagingPort, now: Date): Pro
             (t) => port.sendText(a.phone, t),
           )
         : await (async () => {
-            const t = reminderText(data, now, opts, a.confirmed);
+            const t = reminderText(a.proofPending ? { ...data, deposit: null } : data, now, opts, a.confirmed);
             return { text: t, ...(await port.sendText(a.phone, t)) };
           })();
       sent++;
