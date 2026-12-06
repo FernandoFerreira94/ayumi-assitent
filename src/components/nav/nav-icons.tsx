@@ -24,6 +24,12 @@ export const NAV_ICONS = {
       <circle cx="18" cy="18" r="3" />
     </>
   ),
+  produtos: (
+    <>
+      <path d="M4 7.5 12 4l8 3.5v9L12 20l-8-3.5Z" />
+      <path d="M4 7.5l8 3.5 8-3.5M12 11v9" />
+    </>
+  ),
   clientes: (
     <>
       <circle cx="9" cy="8" r="3.5" />

@@ -31,6 +31,7 @@ const ITEMS = [
   { href: "/agenda", label: "Painel", icon: icon(NAV_ICONS.painel) },
   { href: "/calendario", label: "Calendário", icon: icon(NAV_ICONS.calendario) },
   { href: "/servicos", label: "Serviços", icon: icon(NAV_ICONS.servicos) },
+  { href: "/produtos", label: "Produtos", icon: icon(NAV_ICONS.produtos) },
   { href: "/clientes", label: "Clientes", icon: icon(NAV_ICONS.clientes) },
   { href: "/financeiro", label: "Financeiro", icon: icon(NAV_ICONS.financeiro) },
   { href: "/pagamentos", label: "Pagamentos", icon: icon(NAV_ICONS.pagamentos) },
