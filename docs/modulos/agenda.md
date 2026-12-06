@@ -129,3 +129,23 @@
 - Só pergunta quando algo sairia: `bookingExtras().message.sends` (instância do WhatsApp + mensagem de agendamento ativa), cliente com telefone, dia de hoje em diante e sem "Pedir sinal". Com sinal pedido a mensagem sempre vai (leva valor e Pix).
 - Não avisar = form `notifyClient=0` → `sendBookingMessage(..., { onlyDeposit: true })` devolve `skipped` (sem retry). O 1º aviso (1, 2, 3) sai pelo worker no horário de sempre.
 - Testes: `tests/db/booking-first-reminder.test.ts` (não avisar; não avisar com sinal), e2e `eventos-externos.spec.ts`.
+
+## Regras de tempo e pagamento (06/12)
+- **Concluir e faltar só a partir do início:** `appointments/no-show.ts` (`canConclude`, `canMarkNoShow`). `core.setStatus` recusa com `DONE_TOO_EARLY` / `NO_SHOW_TOO_EARLY` (a trava de verdade; vale para `updateStatus`, lote e conclusão automática). O `AppointmentCard` escolhe o botão principal em `main-action.ts`: horário confirmado futuro não oferece "Concluir".
+- **Selo "Pago no atendimento"** (`paymentState`) só em concluído que já começou. Concluído de horário futuro (legado, por engano) mostra o estado real e o cartão oferece **"Reabrir horário"**, que volta o status e anula a baixa automática.
+- **Remarcar concluído** (`moveAppointment` com aviso "agora" ou "sem aviso", e `editAppointment`) volta a `pending_confirmation`, zera `auto_done_at` e anula a baixa automática ("Saiu de concluído"). Arraste com aviso "later" só mexe no status quando o aviso sai.
+- **Sinal no Pix próprio:** o quadro do Mercado Pago (`onlineChargeAction`) só aparece com `deposit_mode = mercadopago` (ou cobrança já paga, que fica no histórico). No Pix próprio o caminho é "Cobrar sinal" em Mensagens. "Mandar novo link" devolve `PAY_LINK_OFF` (Pix próprio) ou `PAY_LINK_CLOSED` (horário fechado) em vez de erro genérico; trocar o modo para Pix cancela as cobranças abertas (`accounts.cancelOpenCharges`). Concluído/cancelado/faltou não mostra botão de novo link.
+- **Matriz de cenários** (`tests/db/agenda-scenarios.test.ts`, o número é o do teste):
+  1. futuro confirmado + Concluir → `DONE_TOO_EARLY`, segue confirmado.
+  2. futuro + Faltou → `NO_SHOW_TOO_EARLY`.
+  3. passado confirmado + Concluir → ok, selo `on_service`.
+  4. passado concluído pelo sistema → `auto_done_at` preenchido, `on_service`.
+  5. futuro com sinal pedido, nada pago → `deposit_requested`.
+  6. futuro com sinal pago → `deposit` (pagamento parcial do pedido segue `deposit_requested`).
+  7. MP sinal vencido → quadro `expired`, horário segue confirmado.
+  8. MP sinal pago → `paid`, horário confirmado.
+  9. Pix próprio com cobrança antiga aberta → sem quadro.
+  10. remarcar concluído para o futuro → `pending_confirmation`, baixa anulada, selo "A pagar".
+  11. cancelar futuro com sinal pago → `cancelled`; com mais de 24 h o sinal vira crédito, nada retido (política padrão, `cancelOutcome`).
+  12. faltou após a hora com sinal pago → `no_show`; a política padrão retém o sinal sugerido (30%, R$ 24 de R$ 80) e o resto vira crédito.
+- Testes: `tests/unit/conclude-rule.test.ts`, `main-action.test.ts`, `payment-future-done.test.ts`, `online-deposit-view.test.tsx`; `tests/db/conclude-guard.test.ts`, `deposit-pix-mode.test.ts`, `agenda-scenarios.test.ts`.
