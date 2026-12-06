@@ -19,6 +19,14 @@ describe("rentForClosing", () => {
   it("semanal: cobra no período que contém o domingo da semana trabalhada", () => {
     expect(rentForClosing(rent("week", 20000), { start: "2026-12-01", end: "2026-12-15" }, ["2026-12-09"])).toBe(20000);
   });
+  it("semanal: domingo fora do período não cobra aqui; sem dia trabalhado não cobra; dois domingos cobram duas vezes", () => {
+    const t = rent("week", 20000);
+    // semana 14–20/12 tem domingo 20, fora de 1–15
+    expect(rentForClosing(t, { start: "2026-12-01", end: "2026-12-15" }, ["2026-12-15"])).toBe(0);
+    expect(rentForClosing(t, { start: "2026-12-01", end: "2026-12-15" }, [])).toBe(0);
+    // 1–15 contém domingos 6 e 13
+    expect(rentForClosing(t, { start: "2026-12-01", end: "2026-12-15" }, ["2026-12-02", "2026-12-10"])).toBe(40000);
+  });
   it("diário: dias distintos trabalhados dentro do período", () => {
     expect(
       rentForClosing(rent("day", 5000), { start: "2026-12-01", end: "2026-12-15" }, ["2026-12-02", "2026-12-02", "2026-12-20"]),
