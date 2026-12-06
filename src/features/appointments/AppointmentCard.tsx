@@ -354,6 +354,17 @@ export function AppointmentCard({
           <p className="mt-1 text-xs font-bold uppercase tracking-wide text-muted">
             {open ? "Se não acontecer" : "Trocar status"}
           </p>
+          {status === "done" && startMs > now ? (
+            <button
+              type="button"
+              disabled={pending}
+              onClick={() => change("confirmed", "done")}
+              className={`${btn} btn-tint w-full`}
+            >
+              <Icon name="undo" size={18} />
+              {busy === "confirmed" ? "Reabrindo…" : "Reabrir horário"}
+            </button>
+          ) : null}
           <div className="grid grid-cols-2 gap-2">
             <button
               type="button"
