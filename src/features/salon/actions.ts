@@ -180,8 +180,18 @@ export async function saveFeatures(patch: Partial<Features>): Promise<ActionResu
 
 const payrollSchema = z.object({
   kind: z.enum(PAYROLL_PERIODS),
-  anchor: z.string().regex(/^[0-9]{4}-[0-9]{2}-[0-9]{2}$/).nullish(),
+  anchor: z
+    .string()
+    .regex(/^[0-9]{4}-[0-9]{2}-[0-9]{2}$/)
+    .refine(isRealMonday, "anchor deve ser uma segunda-feira real")
+    .nullish(),
 });
+
+/** Data de calendário real (rejeita 2026-02-31) e que cai numa segunda-feira. */
+function isRealMonday(s: string): boolean {
+  const d = new Date(`${s}T00:00:00Z`);
+  return !Number.isNaN(d.getTime()) && d.toISOString().slice(0, 10) === s && d.getUTCDay() === 1;
+}
 
 /**
  * Período do fechamento da equipe (Recursos > Fechamento da equipe). Só a dona (`payroll.manage`). Grava mesmo com a
