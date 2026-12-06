@@ -6,6 +6,7 @@ import { fail, ok, type ActionResult } from "@/lib/errors";
 import { errCode } from "@/lib/log";
 import { firstName } from "@/lib/names";
 import { serviceLabel } from "@/features/appointments/core";
+import { isFullRequest } from "@/features/appointments/reservation";
 import { DEFAULT_REMINDER_HOURS, reminderText } from "@/features/reminders/core";
 import { sendDepositDue } from "@/features/reminders/deposit-due";
 import { depositDueText, isDepositDue, type MessageData } from "@/features/reminders/text";
@@ -111,7 +112,8 @@ function messageData(t: Salon | undefined, a: Row): MessageData {
     startsAt: a.startsAt,
     priceCents: a.priceCents,
     session: t?.packageLine ? parseSessionUse(a.session) : null,
-    deposit: left > 0 ? { cents: left, pixKey: t?.pixKey } : null,
+    deposit:
+      left > 0 ? { cents: left, pixKey: t?.pixKey, full: isFullRequest(a.depositRequestedCents, a.priceCents) } : null,
   };
 }
 
@@ -129,7 +131,12 @@ function confirmText(tenantId: string, t: Salon | undefined, a: Row, now: Date):
   const opts = t && { ...t, mapUrl: mapLinkUrl(tenantId) };
   if (isDepositDue(data, a.status === "confirmed"))
     return depositDueText(
-      { ...data, deposit: onlineDeposit(t) ? { cents: data.deposit!.cents, payUrl: PREVIEW_PAY_URL } : data.deposit },
+      {
+        ...data,
+        deposit: onlineDeposit(t)
+          ? { cents: data.deposit!.cents, payUrl: PREVIEW_PAY_URL, full: data.deposit!.full }
+          : data.deposit,
+      },
       now,
       { ...opts, template: t?.depositTemplate },
     );

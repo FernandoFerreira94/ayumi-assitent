@@ -1,5 +1,7 @@
-import { sql, type SQL } from "drizzle-orm";
+import { eq, sql, type SQL } from "drizzle-orm";
 import type { Tx } from "@/db/client";
+import { appointments } from "@/db/schema";
+import { isFullRequest } from "@/features/appointments/reservation";
 import { mpEnabled } from "@/features/payments/accounts";
 import { openCharge } from "@/features/payments/charges";
 import { payLinkUrl } from "@/features/payments/urls";
@@ -23,9 +25,15 @@ export async function sendDepositDue(
 ): Promise<{ text: string; id: string | null }> {
   return tx.transaction(async (sp) => {
     const charge = salon.depositMode === "mercadopago" && mpEnabled() ? await openCharge(sp, appointmentId, now) : null;
+    // "Pagamento" no lugar de "sinal" quando o pedido cobre o total (uma verdade só: o que está no agendamento)
+    const [ap] = await sp
+      .select({ requested: appointments.depositRequestedCents, price: appointments.priceCents })
+      .from(appointments)
+      .where(eq(appointments.id, appointmentId));
+    const full = !!ap && isFullRequest(ap.requested, ap.price);
     const deposit = charge
-      ? { cents: charge.amountCents, payUrl: payLinkUrl(charge.linkToken) }
-      : { cents: a.deposit.cents, pixKey: salon.pixKey };
+      ? { cents: charge.amountCents, payUrl: payLinkUrl(charge.linkToken), full }
+      : { cents: a.deposit.cents, pixKey: salon.pixKey, full };
     const text = depositDueText({ ...a, deposit }, now, salon);
     const { id } = await send(text);
     return { text, id };

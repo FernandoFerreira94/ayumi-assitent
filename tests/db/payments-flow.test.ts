@@ -134,6 +134,28 @@ d("sinal pelo Mercado Pago de ponta a ponta (WhatsApp simulado)", () => {
     expect(sent).toHaveLength(2);
   });
 
+  it("pagamento total pelo link quita: confirma, grava paid_at e a forma, e fala em pagamento", async () => {
+    const { paymentState } = await import("@/features/appointments/payment");
+    await admin`update appointments set deposit_requested_cents = 8000 where id = ${appt}`;
+    expect(await booking.sendBookingMessage(T, appt, now)).toBe("sent");
+    expect(sent[0].text).toMatch(/Para confirmar, falta só o pagamento de R\$\s80,00\./);
+    expect(sent[0].text).not.toMatch(/sinal/i);
+    const token = tokenFrom(sent[0].text);
+    const id = await chargeId();
+    const gw = {
+      createPix: vi.fn(async () => order(id, { amountCents: 8000 })),
+      getPayment: vi.fn(async () => order(id, { status: "approved", amountCents: 8000 })),
+    } as unknown as PaymentGateway;
+    await pp.payByLink(token, { method: "pix", email: "ana@exemplo.com" }, gw, now);
+    expect(await pp.payStatus(token, gw, new Date(now.getTime() + 20_000))).toBe("paid");
+    const [a] = await admin`select status, paid_at, payment_method, starts_at from appointments where id = ${appt}`;
+    expect(a).toMatchObject({ status: "confirmed", payment_method: "pix" });
+    expect(a.paid_at).toBeInstanceOf(Date);
+    expect(paymentState({ paidAt: a.paid_at, startsAt: a.starts_at, status: a.status, paidCents: 8000, priceCents: 8000 })).toBe("advance");
+    expect(sent[1].text).toMatch(/^Recebi seu pagamento de R\$\s80,00 ✅/);
+    expect(pushed[0].title).toBe("Ana pagou o total 💜");
+  });
+
   it("aviso do Mercado Pago (webhook) confirma e manda o recibo uma vez só", async () => {
     await booking.sendBookingMessage(T, appt, now);
     const token = tokenFrom(sent[0].text);

@@ -7,6 +7,7 @@ import { messagingForInstance } from "./evolution";
 import { sendDirect } from "./send";
 import { recordMessage } from "./store";
 import { serviceLabel } from "@/features/appointments/core";
+import { isFullRequest } from "@/features/appointments/reservation";
 import { errCode } from "@/lib/log";
 import { fail, ok, type ActionResult, type ErrorCode } from "@/lib/errors";
 import { paidCentsSql } from "@/features/wallet/core";
@@ -90,7 +91,15 @@ function composeBooking(
   now: Date,
   pay: { left: number; payUrl: string | null; code: string | null },
 ) {
-  const deposit = pay.left ? { cents: pay.left, pixKey: t?.pixKey, copyPaste: !!pay.code, payUrl: pay.payUrl } : null;
+  const deposit = pay.left
+    ? {
+        cents: pay.left,
+        pixKey: t?.pixKey,
+        copyPaste: !!pay.code,
+        payUrl: pay.payUrl,
+        full: isFullRequest(a.depositRequestedCents, a.priceCents),
+      }
+    : null;
   // Sessão do pacote ("Sessão 3 de 6 do seu pacote"), se a dona deixou ligado em Ajustes > Mensagens
   const session = t?.packageLine ? parseSessionUse(a.session) : null;
   // Pago ao agendar ("Já recebi"/pagou tudo): uma linha de recibo, sem pedir nada

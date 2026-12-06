@@ -64,6 +64,17 @@ d("aviso de sinal não pago (link do Mercado Pago vencido)", () => {
     await admin.end();
   });
 
+  it("pedido total vencido fala em pagamento (aviso, push e página do link)", async () => {
+    const id = await expired("2030-04-10 17:00Z");
+    await admin`update appointments set deposit_requested_cents = 8000 where id = ${id}`;
+    expect(await run()).toEqual({ sent: 1, ownerOnly: 0, failed: 0 });
+    expect(sent[0]).toMatch(/^Oi, Ana! Ainda não recebi o pagamento de R\$\s80,00 do seu horário/);
+    expect(sent[0]).toMatch(/Sem o pagamento, o horário pode ser liberado/);
+    expect(pushed.map((p) => p.title)).toEqual(["Ana não pagou o total"]);
+    const token = /\/p\/([A-Za-z0-9_-]{20,64})/.exec(sent[0])?.[1] ?? "";
+    expect(await pp.loadPayView(token, now)).toMatchObject({ state: "open", full: true, amountCents: 8000 });
+  });
+
   it("manda uma vez só um link novo que abre, e avisa o responsável", async () => {
     const id = await expired("2030-04-10 17:00Z");
     expect(await run()).toEqual({ sent: 1, ownerOnly: 0, failed: 0 });

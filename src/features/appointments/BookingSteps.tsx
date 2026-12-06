@@ -48,7 +48,7 @@ import { DurationStepper } from "./DurationStepper";
 const STEPS = ["Cliente", "Serviço", "Quando", "Conferir"] as const;
 type StepIx = 0 | 1 | 2 | 3;
 const MAX_SERVICES = 5;
-const DEPOSIT_PCTS = [20, 30, 50] as const;
+const DEPOSIT_PCTS = [30, 50] as const;
 
 const chip =
   "inline-flex min-h-11 items-center justify-center gap-1.5 rounded-full border border-line bg-surface px-4 text-sm font-bold transition-colors aria-pressed:border-primary aria-pressed:bg-primary aria-pressed:text-on-primary disabled:opacity-50";
@@ -1699,8 +1699,12 @@ function DepositSheet({
     if (open) setDraft(initial());
   }
   const cents = fieldToCents(draft.amount);
-  const bad = draft.choice !== "none" && (cents === null || cents >= totalCents);
+  // Pedir pode ir até o total (pagamento total); "já recebi" o total é o "Já pagou tudo?"
+  const requesting = draft.choice === "request";
+  const bad =
+    draft.choice !== "none" && (cents === null || (requesting ? cents > totalCents : cents >= totalCents));
   const rest = cents !== null ? Math.max(0, totalCents - cents) : null;
+  const isTotal = requesting && cents !== null && cents > 0 && cents >= totalCents;
   return (
     <OptionSheet
       open={open}
@@ -1767,30 +1771,36 @@ function DepositSheet({
           </label>
           {bad ? (
             <p role="alert" className="pt-1 text-center text-sm font-semibold text-fail">
-              Digite o valor do sinal, menor que o total (ex.: 30,00).
+              {requesting
+                ? "Digite um valor até o total (ex.: 30,00)."
+                : "Digite o valor do sinal, menor que o total (ex.: 30,00)."}
+            </p>
+          ) : isTotal ? (
+            <p className="pt-1 text-center text-sm font-semibold text-muted">
+              Pagamento total: pago, o horário fica confirmado e quitado
             </p>
           ) : rest !== null ? (
             <p className="pt-1 text-center text-sm font-semibold text-muted">
               Falta <b className="text-fg">{formatBRL(rest)}</b> no dia
             </p>
           ) : null}
-          <div className="flex justify-center gap-2 pt-3" role="group" aria-label="Porcentagem do sinal">
+          <div className="flex justify-center gap-2 pt-3" role="group" aria-label="Atalhos do valor">
             {[...new Set([...DEPOSIT_PCTS, depositPct])]
               .sort((a, b) => a - b)
-              .map((pct) => {
-                const v = centsToField(suggestedDeposit(totalCents, pct));
-                return (
-                  <button
-                    key={pct}
-                    type="button"
-                    aria-pressed={draft.amount === v}
-                    onClick={() => setDraft({ ...draft, amount: v })}
-                    className={chip}
-                  >
-                    {pct}%
-                  </button>
-                );
-              })}
+              .map((pct) => ({ key: `${pct}`, label: `${pct}%`, v: centsToField(suggestedDeposit(totalCents, pct)) }))
+              .concat(requesting && totalCents > 0 ? [{ key: "total", label: "Total", v: centsToField(totalCents) }] : [])
+              .map(({ key, label, v }) => (
+                <button
+                  key={key}
+                  type="button"
+                  aria-pressed={draft.amount === v}
+                  onClick={() => setDraft({ ...draft, amount: v })}
+                  className={`${chip} flex-col gap-0 py-1.5 leading-tight`}
+                >
+                  {label}
+                  <span className="text-xs font-semibold opacity-80">R$ {v}</span>
+                </button>
+              ))}
           </div>
           {draft.choice === "request" ? (
             <p className="pt-4 text-center text-sm font-semibold text-muted">

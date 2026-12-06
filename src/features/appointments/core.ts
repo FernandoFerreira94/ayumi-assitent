@@ -6,6 +6,7 @@ import { returnDue } from "@/features/returns/rules";
 import {
   AUTO_DONE_REASON,
   appointmentPaidCents,
+  lastPaymentMethod,
   livePaidCents,
   paidCentsSql,
   recordPayment,
@@ -23,6 +24,7 @@ import { fail, ok, type ActionResult } from "@/lib/errors";
 import { isDuration } from "./duration";
 import { canMarkNoShow } from "./no-show";
 import type { PaymentInput } from "./payment";
+import { isFullRequest } from "./reservation";
 import { applyDiscount, type Discount } from "./pricing";
 import { canEditDetails, identityLock, lowerCredit, priceAfterEdit, raiseEffect, sameServices, servicesSubtotal } from "./edit-details";
 import type { Status } from "./schema";
@@ -150,9 +152,10 @@ export async function insertAppointment(
   const owed = withSession.owedCents + extraCents;
   // Sinal nunca passa do que falta; sem valor = pagou tudo
   const paidNow = input.payment ? Math.min(owed, input.payment.amountCents ?? owed) : 0;
-  // Sinal pedido: nunca o total (aí é "a pagar"); sem nada a pagar (pacote cobre tudo), não pede
+  // Pedido à cliente: até o total (igual ao total = "pagamento total"); acima disso é erro. Sem nada a pagar
+  // (pacote cobre tudo), não pede
   const requested = input.payment ? null : (input.depositRequestCents ?? null);
-  if (requested !== null && owed > 0 && requested >= owed) return fail("VALIDATION", "depositAmount");
+  if (requested !== null && owed > 0 && requested > owed) return fail("VALIDATION", "depositAmount");
   const depositRequestedCents = requested && owed > 0 ? requested : null;
   const blockedUntil = new Date(endsAt.getTime() + bufferMin * 60_000);
   if (await overlapsBlock(tx, startsAt, blockedUntil)) return fail("SLOT_TAKEN", "time");
@@ -393,6 +396,13 @@ export async function setPayment(
   return ok();
 }
 
+/** Pedido à cliente depois de mudar o total: o que era 100% continua 100%; sinal que o novo total alcançou é limpo. */
+function depositAfterEdit(requested: number | null, oldPrice: number, newPrice: number) {
+  if (!requested) return {};
+  if (isFullRequest(requested, oldPrice) && newPrice > 0) return { depositRequestedCents: newPrice };
+  return requested >= newPrice ? { depositRequestedCents: null } : {};
+}
+
 /** O aviso de sinal recebido espera o Desfazer da folha de pagamento antes de poder sair (o worker manda). */
 export const DEPOSIT_WAIT_MS = 15_000;
 
@@ -418,7 +428,12 @@ export async function afterPaymentChange(
   now = new Date(),
 ): Promise<void> {
   const [a] = await tx
-    .select({ status: appointments.status, startsAt: appointments.startsAt })
+    .select({
+      status: appointments.status,
+      startsAt: appointments.startsAt,
+      priceCents: appointments.priceCents,
+      paidAt: appointments.paidAt,
+    })
     .from(appointments)
     .where(eq(appointments.id, id));
   const covered =
@@ -427,13 +442,21 @@ export async function afterPaymentChange(
     !(await depositPending(tx, id)) &&
     a.startsAt > now &&
     (a.status === "pending_confirmation" || a.status === "confirmed");
+  // Pedido total coberto (link ou "Sinal recebido"): o atendimento fica quitado, com a forma do último pagamento
+  const settled =
+    covered && !a.paidAt && a.priceCents > 0 && (await appointmentPaidCents(tx, id)) >= a.priceCents
+      ? { paidAt: now, paymentMethod: await lastPaymentMethod(tx, id) }
+      : {};
   if (covered && !notifyClient && a.status === "pending_confirmation") {
-    await tx.update(appointments).set({ status: "confirmed", depositNoticeAt: null }).where(eq(appointments.id, id));
+    await tx
+      .update(appointments)
+      .set({ status: "confirmed", depositNoticeAt: null, ...settled })
+      .where(eq(appointments.id, id));
     return;
   }
   await tx
     .update(appointments)
-    .set({ depositNoticeAt: covered && notifyClient ? new Date(now.getTime() + DEPOSIT_WAIT_MS) : null })
+    .set({ depositNoticeAt: covered && notifyClient ? new Date(now.getTime() + DEPOSIT_WAIT_MS) : null, ...settled })
     .where(eq(appointments.id, id));
 }
 
@@ -854,8 +877,8 @@ export async function editDetails(
                 notifiedStartsAt: startsAt,
               }
             : {}),
-          // Sinal pedido nunca é o total: se o total caiu até ele, vira "a pagar"
-          ...(a.depositRequestedCents && a.depositRequestedCents >= next.priceCents ? { depositRequestedCents: null } : {}),
+          // Pedido total acompanha o total novo (continua 100%); sinal parcial que o total alcançou vira "a pagar"
+          ...depositAfterEdit(a.depositRequestedCents, a.priceCents, next.priceCents),
           // Pago e o valor subiu: deixa de estar pago; o que ela pagou continua no extrato e o resto fica a receber
           ...(effect === "unmark" || moveOut ? { paidAt: null, paymentMethod: null } : {}),
           // Baixou até o que ela já pagou (só o sinal, por exemplo): agora está pago

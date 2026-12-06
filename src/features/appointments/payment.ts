@@ -1,5 +1,6 @@
 import { formatBRL } from "@/lib/dates";
 import { parseDiscount } from "./pricing";
+import { depositWord, isFullRequest } from "./reservation";
 
 /**
  * Pagamento da cliente no agendamento (manual: a dona marca). Regras puras, sem banco.
@@ -54,9 +55,10 @@ const STATE_LABEL: Record<PaymentState, string> = {
 export function paymentLabel(
   state: PaymentState,
   method: PaymentMethod | null,
-  money?: { paidCents: number; remainingCents: number; requestedCents?: number },
+  money?: { paidCents: number; remainingCents: number; requestedCents?: number; full?: boolean },
 ): string {
-  if (state === "deposit_requested" && money?.requestedCents) return `Sinal pedido ${formatBRL(money.requestedCents)}`;
+  if (state === "deposit_requested" && money?.requestedCents)
+    return `${depositWord(money.full === true).Noun} pedido ${formatBRL(money.requestedCents)}`;
   if (state === "deposit" && money)
     return `Sinal ${formatBRL(money.paidCents)} · falta ${formatBRL(money.remainingCents)}`;
   return method && (state === "advance" || state === "paid")
@@ -122,7 +124,12 @@ export function paymentView(a: {
   const requestedCents = a.depositRequestedCents ?? 0;
   return {
     state,
-    label: paymentLabel(state, a.paymentMethod, { paidCents, remainingCents, requestedCents }),
+    label: paymentLabel(state, a.paymentMethod, {
+      paidCents,
+      remainingCents,
+      requestedCents,
+      full: isFullRequest(requestedCents, price),
+    }),
     method: a.paymentMethod,
     paidCents,
     remainingCents,

@@ -5,6 +5,7 @@ import { useCallback, useEffect, useRef, useState } from "react";
 import { Mascot } from "@/components/brand/Mascot";
 import { ResultBubble, StepIcon } from "@/components/feedback/ResultBubble";
 import { Icon } from "@/components/ui/Icon";
+import { depositWord } from "@/features/appointments/reservation";
 import { formatBRL } from "@/lib/dates";
 import type { PayState, PayView } from "../pay-page";
 import { REJECT_TEXT, type RejectReason } from "../reject-reason";
@@ -253,7 +254,7 @@ export function PayClient({ token, view }: { token: string; view: PayView }) {
         <div className="min-w-0 flex-1">
           <p className="truncate text-base font-bold">{view.salon}</p>
           <p className="truncate text-sm font-semibold text-muted">
-            {showBack ? (method === "pix" ? "Pagar com Pix" : "Pagar no cartão") : view.kind === "balance" ? "Pagamento do restante" : "Pagamento do sinal"}
+            {showBack ? (method === "pix" ? "Pagar com Pix" : "Pagar no cartão") : view.kind === "balance" ? "Pagamento do restante" : view.full ? "Pagamento total" : "Pagamento do sinal"}
           </p>
         </div>
         <span className="flex shrink-0 items-center gap-1 text-xs font-bold text-muted">
@@ -374,7 +375,7 @@ export function PayClient({ token, view }: { token: string; view: PayView }) {
                       : "Pagamento processado pelo Mercado Pago"}
                   </p>
                 </div>
-                {steps && <Processing steps={steps} slow={slow} what={view.kind === "balance" ? "restante" : "sinal"} />}
+                {steps && <Processing steps={steps} slow={slow} what={payWord(view)} />}
               </>
             )}
           </section>
@@ -382,6 +383,11 @@ export function PayClient({ token, view }: { token: string; view: PayView }) {
       )}
     </main>
   );
+}
+
+/** "restante", "pagamento" (pedido cobre o total) ou "sinal": a palavra da página inteira. */
+function payWord(view: PayView): string {
+  return view.kind === "balance" ? "restante" : depositWord(view.full).noun;
 }
 
 function Summary({ view, left, paid }: { view: PayView; left: string | null; paid: boolean }) {
@@ -392,7 +398,9 @@ function Summary({ view, left, paid }: { view: PayView; left: string | null; pai
       {!paid && (
         <p className="mb-3 text-base font-semibold text-muted md:hidden">
           Oi, <b className="text-fg">{view.client}</b>!{" "}
-          {view.kind === "balance" ? "Falta só o restante do seu atendimento." : "Falta só o sinal para confirmar seu horário."}
+          {view.kind === "balance"
+            ? "Falta só o restante do seu atendimento."
+            : `Falta só o ${payWord(view)} para confirmar seu horário.`}
         </p>
       )}
       <div className="glass rounded-3xl p-4 md:p-5">
@@ -429,10 +437,10 @@ function Summary({ view, left, paid }: { view: PayView; left: string | null; pai
           <>
             <div className="my-4 border-t border-dashed border-line" />
             <p className="text-xs font-bold uppercase tracking-wide text-muted">
-              {view.kind === "balance" ? "Restante a pagar" : "Sinal para confirmar"}
+              {view.kind === "balance" ? "Restante a pagar" : view.full ? "Pagamento para confirmar" : "Sinal para confirmar"}
             </p>
             <p className="text-4xl font-bold text-primary-text md:text-5xl">{formatBRL(view.amountCents)}</p>
-            {view.kind === "deposit" && view.priceCents > view.amountCents && (
+            {view.kind === "deposit" && !view.full && view.priceCents > view.amountCents && (
               <>
                 <div className="mt-3 h-2 overflow-hidden rounded-full bg-soft" aria-hidden="true">
                   <div className="h-full rounded-full bg-primary" style={{ width: `${done}%` }} />
@@ -640,7 +648,7 @@ function Processing({ steps, slow, what }: { steps: Step[]; slow: boolean; what:
         <span className="pay-orbit absolute inset-1.5 rounded-full" aria-hidden="true" />
         <Mascot mood="focused" size={130} />
       </div>
-      <h2 className="text-2xl font-bold">Pagando seu {what}</h2>
+      <h2 className="text-2xl font-bold">{what === "pagamento" ? "Processando seu pagamento" : `Pagando seu ${what}`}</h2>
       <p className="min-h-5 text-sm font-semibold text-muted">
         {slow ? "A conexão está lenta, mas sigo tentando." : "Não feche esta tela."}
       </p>
@@ -677,7 +685,7 @@ function ResultView({
 }) {
   if (result.kind === "paid") {
     const balance = view.kind === "balance";
-    const talk = contact(`Oi! Paguei o ${balance ? "restante" : "sinal"} da ${view.service} (${view.when}).`);
+    const talk = contact(`Oi! Paguei o ${payWord(view)} da ${view.service} (${view.when}).`);
     return (
       <div className="grid justify-items-center gap-2 text-center" aria-live="polite">
         {/* Abriu o link de novo depois de pago: mesma tela, sem animação */}
@@ -690,7 +698,7 @@ function ResultView({
           <Row k="Serviço" v={view.service} />
           <Row k="Quando" v={view.whenLong} />
           <Row
-            k={balance ? "Restante pago" : "Sinal pago"}
+            k={balance ? "Restante pago" : view.full ? "Pagamento total" : "Sinal pago"}
             v={`${formatBRL(view.amountCents)}${paidBy ? (paidBy === "pix" ? " · Pix" : " · Cartão") : ""}`}
             ok
           />
@@ -785,7 +793,7 @@ function Closed({
   contact: (text: string) => string | null;
 }) {
   const expired = state === "expired";
-  const what = view.kind === "balance" ? "restante" : "sinal";
+  const what = payWord(view);
   const talk = contact(
     expired
       ? `Oi! Meu link do ${what} da ${view.service} (${view.when}) venceu. Pode mandar outro?`

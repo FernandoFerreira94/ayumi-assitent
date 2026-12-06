@@ -127,6 +127,23 @@ d("Editar agendamento: duração, valores e observação (Postgres real)", () =>
     expect(row).toEqual({ deposit_requested_cents: null, price_cents: 0 });
   });
 
+  it("pedido total acompanha o novo total; pedido parcial continua o mesmo", async () => {
+    const total = await insert("2030-02-13T18:00:00Z");
+    await admin`update appointments set deposit_requested_cents = 10100 where id = ${total}`;
+    // + R$ 20 no adicional (50 → 70): total 10100 → 12100 e o pedido continua sendo o total
+    expect(await edit(total, { extra: { cents: 7000, label: null } })).toMatchObject({ ok: true, data: { priceCents: 12100 } });
+    expect((await admin`select deposit_requested_cents, price_cents from appointments where id = ${total}`)[0]).toEqual({
+      deposit_requested_cents: 12100,
+      price_cents: 12100,
+    });
+    const part = await insert("2030-02-13T20:00:00Z");
+    await admin`update appointments set deposit_requested_cents = 3000 where id = ${part}`;
+    expect(await edit(part, { extra: { cents: 7000, label: null } })).toMatchObject({ ok: true });
+    expect((await admin`select deposit_requested_cents from appointments where id = ${part}`)[0]).toEqual({
+      deposit_requested_cents: 3000,
+    });
+  });
+
   it("troca os serviços: preço do catálogo, desconto refeito, adicional mantido e lista nova", async () => {
     const id = await insert("2030-02-14T12:00:00Z");
     await admin`insert into appointment_services (appointment_id,tenant_id,service_id,position,price_cents,duration_min)
