@@ -91,6 +91,50 @@ d("remarcar pelo arraste (Postgres real)", () => {
     expect(new Date(row.starts_at).toISOString()).toBe("2030-01-11T12:00:00.000Z");
   });
 
+  it("concluído, faltou e cancelado não são movidos", async () => {
+    for (const status of ["done", "no_show", "cancelled"]) {
+      // um dia por status: o mesmo horario nao pode ter dois agendamentos ativos ao inserir
+      const day = status === "done" ? "01" : status === "no_show" ? "03" : "04";
+      const id = await insert(`2030-02-${day}T12:00:00Z`, `2030-02-${day}T13:00:00Z`);
+      await admin`update appointments set status = ${status} where id = ${id}`;
+      expect(await move(id, "2030-02-01T14:00:00Z", "2030-02-01T15:00:00Z")).toMatchObject({
+        ok: false,
+        code: "NOT_ALLOWED",
+      });
+      const [row] = await admin`select status, starts_at from appointments where id = ${id}`;
+      expect(row.status).toBe(status);
+      expect(new Date(row.starts_at).toISOString()).toBe(`2030-02-${day}T12:00:00.000Z`);
+    }
+  });
+
+  it("bloqueio dentro do intervalo (buffer) barra", async () => {
+    const id = await insert("2030-02-02T12:00:00Z", "2030-02-02T13:00:00Z");
+    await admin`update appointments set buffer_min = 15 where id = ${id}`;
+    await admin`insert into blocks (tenant_id,starts_at,ends_at,reason) values (${T},'2030-02-02T15:10:00Z','2030-02-02T16:00:00Z','Pausa')`;
+    // termina 15:00; o bloqueio começa 10 min depois, dentro dos 15 min de intervalo
+    expect(await move(id, "2030-02-02T14:00:00Z", "2030-02-02T15:00:00Z")).toMatchObject({
+      ok: false,
+      code: "SLOT_TAKEN",
+    });
+  });
+
+  it("cobrança de sinal aberta encurta ao mover para mais cedo e nunca alonga", async () => {
+    const { clampOpenDepositCharge } = await import("@/features/payments/charges");
+    const id = await insert("2030-02-03T20:00:00Z", "2030-02-03T21:00:00Z");
+    const charge = (hash: string, expires: string) =>
+      admin`insert into payments_online (tenant_id,appointment_id,client_id,amount_cents,link_token_hash,expires_at)
+        values (${T},${id},${cli},2000,${hash},${expires}) returning id`;
+    const [{ id: far }] = await charge("clamp-far", "2030-02-03T19:00:00Z");
+    await withTenant(T, (tx) => clampOpenDepositCharge(tx, id, new Date("2030-02-03T14:00:00Z")));
+    const [a] = await admin`select expires_at from payments_online where id = ${far}`;
+    expect(new Date(a.expires_at).toISOString()).toBe("2030-02-03T12:00:00.000Z");
+    // já menor que "2 h antes": fica como está
+    await admin`update payments_online set expires_at = '2030-02-03T10:00:00Z' where id = ${far}`;
+    await withTenant(T, (tx) => clampOpenDepositCharge(tx, id, new Date("2030-02-03T14:00:00Z")));
+    const [b] = await admin`select expires_at from payments_online where id = ${far}`;
+    expect(new Date(b.expires_at).toISOString()).toBe("2030-02-03T10:00:00.000Z");
+  });
+
   it("atendimento cancelado não pode ser arrastado", async () => {
     const id = await insert("2030-01-12T12:00:00Z", "2030-01-12T13:00:00Z");
     await admin`update appointments set status = 'cancelled' where id = ${id}`;

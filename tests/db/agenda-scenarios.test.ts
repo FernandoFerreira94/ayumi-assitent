@@ -149,11 +149,11 @@ d("matriz de cenários da agenda (Postgres real)", () => {
     expect(await act.onlineChargeAction(id)).toBeNull();
   });
 
-  it("10. remarcar concluído para o futuro (aviso now): volta a aguardar confirmação e perde o 'concluído pelo sistema'", async () => {
+  it("10. remarcar concluído para o futuro (pela edição): volta a aguardar confirmação e perde o 'concluído pelo sistema'", async () => {
     const id = await appt(-3);
     await withTenant(T, (tx) => core.autoConcludePast(tx, now));
     expect((await row(id)).status).toBe("done");
-    const r = await withTenant(T, (tx) => core.moveAppointment(tx, T, id, at(48), at(49), "now"));
+    const r = await withTenant(T, (tx) => core.editAppointment(tx, T, id, { date: "2031-01-10", time: "10:00", serviceId: S }));
     expect(r).toMatchObject({ ok: true });
     const after = await row(id);
     expect(after.status).toBe("pending_confirmation");

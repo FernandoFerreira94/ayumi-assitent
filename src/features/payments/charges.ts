@@ -1,6 +1,6 @@
 import "server-only";
 import { createHash, randomBytes } from "node:crypto";
-import { and, eq, isNotNull } from "drizzle-orm";
+import { and, eq, isNotNull, sql } from "drizzle-orm";
 import type { Tx } from "@/db/client";
 import { appointments, clientLedger, paymentsOnline, tenants } from "@/db/schema";
 import { afterPaymentChange, depositPending } from "@/features/appointments/core";
@@ -21,6 +21,24 @@ export const MP_REASON = "Sinal pelo Mercado Pago";
 /** Quanto vale o link do restante (o pagamento pode ser feito depois do horário, não há "2 h antes"). */
 export const BALANCE_LINK_HOURS = 48;
 export const BALANCE_REASON = "Restante pelo Mercado Pago";
+
+/**
+ * Ao remarcar para mais cedo, o link do sinal aberto não pode valer além de "2 h antes" do novo horário.
+ * Só encurta: validade já menor fica como está.
+ */
+export async function clampOpenDepositCharge(tx: Tx, appointmentId: string, newStartsAt: Date): Promise<void> {
+  const limit = new Date(newStartsAt.getTime() - 2 * 3_600_000);
+  await tx
+    .update(paymentsOnline)
+    .set({ expiresAt: sql`least(${paymentsOnline.expiresAt}, ${limit.toISOString()}::timestamptz)` })
+    .where(
+      and(
+        eq(paymentsOnline.appointmentId, appointmentId),
+        eq(paymentsOnline.status, "open"),
+        eq(paymentsOnline.kind, "deposit"),
+      ),
+    );
+}
 
 export type OpenCharge = { id: string; linkToken: string; amountCents: number; expiresAt: Date };
 
