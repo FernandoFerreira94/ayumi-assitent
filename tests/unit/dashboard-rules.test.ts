@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { confirmations, deltaPct, pickNext, sameDayPrevMonth, untilLabel, upcoming } from "@/features/dashboard/rules";
+import { appointmentHref, confirmations, deltaPct, pickNext, sameDayPrevMonth, untilLabel, upcoming } from "@/features/dashboard/rules";
 
 const at = (h: string) => new Date(`2026-11-18T${h}:00-03:00`);
 const row = (s: string, e: string, status: "confirmed" | "done" | "pending_confirmation" | "no_show" | "reschedule_requested" | "cancelled") => ({
@@ -82,5 +82,17 @@ describe("upcoming", () => {
     expect(r.count).toBe(8);
     expect(r.later).toHaveLength(5);
     expect(r.later[0].id).toBe("r1");
+  });
+});
+
+describe("appointmentHref", () => {
+  it("hoje: abre a agenda sem data, só com o agendamento", () => {
+    expect(appointmentHref(at("10:00"), "a1", "2026-11-18")).toBe("/agenda?appt=a1");
+  });
+  it("outro dia: leva a data junto para o calendário cair no dia certo", () => {
+    expect(appointmentHref(at("10:00"), "a1", "2026-11-17")).toBe("/agenda?d=2026-11-18&appt=a1");
+  });
+  it("escapa o id", () => {
+    expect(appointmentHref(at("10:00"), "a/b", "2026-11-18")).toBe("/agenda?appt=a%2Fb");
   });
 });

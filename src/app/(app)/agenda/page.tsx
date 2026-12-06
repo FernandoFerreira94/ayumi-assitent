@@ -28,7 +28,8 @@ export const metadata: Metadata = { title: "Painel" };
  */
 export default async function PainelPage({ searchParams }: PageProps<"/agenda">) {
   await connection(); // "hoje" depende do relógio: renderiza a cada pedido
-  const { d } = await searchParams;
+  const { d, appt } = await searchParams;
+  const openId = typeof appt === "string" ? appt : undefined;
   const today = todayStr();
   const date = typeof d === "string" && isDateStr(d) ? d : today;
   const { tenantId, userId, userName } = await requireTenant();
@@ -87,7 +88,7 @@ export default async function PainelPage({ searchParams }: PageProps<"/agenda">)
           <div className="min-w-0">
             {desk ? (
               <AgendaTabs
-                day={<DaySchedule tenantId={tenantId} date={date} withStrip base="/agenda" actions={false} />}
+                day={<DaySchedule tenantId={tenantId} date={date} withStrip base="/agenda" actions={false} openId={openId} />}
                 week={
                   <Suspense fallback={<BoxSkeleton h="h-48" />}>
                     <DeskWeek {...p} />
@@ -95,7 +96,7 @@ export default async function PainelPage({ searchParams }: PageProps<"/agenda">)
                 }
               />
             ) : (
-              <DaySchedule tenantId={tenantId} date={date} withStrip base="/agenda" actions={false} />
+              <DaySchedule tenantId={tenantId} date={date} withStrip base="/agenda" actions={false} openId={openId} />
             )}
           </div>
         </div>
