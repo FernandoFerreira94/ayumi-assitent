@@ -99,8 +99,10 @@ d("migration 0100: fechamento e pagamento da equipe (Postgres real)", () => {
 
   it("RLS: salão de outro tenant não vê nenhuma linha das tabelas novas", async () => {
     const [{ id: cl }] = await db`select id from payroll_closings where tenant_id = ${t1}`;
-    await db`insert into payroll_lines (tenant_id, closing_id, professional_id, bond, appointments, received_cents, share_cents, rent_cents, adjust_cents, total_cents, direction, detail)
-      values (${t1}, ${cl}, ${prof1}, 'partner', 1, 100, 50, 0, 0, 50, 'pay', '[]'::jsonb)`;
+    const [{ id: ln }] = await db`insert into payroll_lines (tenant_id, closing_id, professional_id, bond, appointments, received_cents, share_cents, rent_cents, adjust_cents, total_cents, direction, detail)
+      values (${t1}, ${cl}, ${prof1}, 'partner', 1, 100, 50, 0, 0, 50, 'pay', '[]'::jsonb) returning id`;
+    // recibo precisa existir, senão "outro = 0" vale só por tabela vazia
+    await db`insert into payroll_receipts (tenant_id, line_id, mime, bytes, size) values (${t1}, ${ln}, 'image/png', ${Buffer.from("a")}, 1)`;
     for (const tab of TABELAS) {
       const contar = (tenant: string) =>
         db.begin(async (tx) => {
@@ -111,7 +113,7 @@ d("migration 0100: fechamento e pagamento da equipe (Postgres real)", () => {
       const dono = await contar(t1);
       const outro = await contar(t2);
       expect(outro[0].n, tab).toBe(0);
-      if (tab !== "payroll_receipts") expect(dono[0].n, tab).toBeGreaterThan(0);
+      expect(dono[0].n, tab).toBeGreaterThan(0);
     }
     const f = await db`select relname from pg_class where relname = any(${TABELAS}) and relforcerowsecurity`;
     expect(f).toHaveLength(4);
