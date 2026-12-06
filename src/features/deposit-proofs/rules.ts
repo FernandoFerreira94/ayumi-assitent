@@ -15,6 +15,8 @@ export type ProofReading = {
   txnId: string | null;
   /** O destinatário do Pix bate com o salão/profissional? */
   payee: "yes" | "no" | "unsure";
+  /** Nome de quem recebeu, como está no comprovante (para a conferência sem IA, `payeeMatches`). */
+  payeeName?: string | null;
   confidence: number;
 };
 
@@ -127,3 +129,55 @@ export function parseLocalDateTime(v: unknown): Date | null {
   const d = new Date(`${m[1]}-${m[2]}-${m[3]}T${m[4] ?? "12"}:${m[5] ?? "00"}:00-03:00`);
   return Number.isNaN(d.getTime()) ? null : d;
 }
+
+/** Sufixos de razão social que não mudam quem é o destinatário. */
+const COMPANY_SUFFIXES = new Set(["LTDA", "ME", "MEI", "EPP", "EIRELI", "SA", "SS"]);
+/** Lado curto do "começo de nome" precisa de 2 palavras ou 10 letras: "FERNANDA" sozinho é ambíguo. */
+const MIN_PREFIX_WORDS = 2;
+const MIN_PREFIX_CHARS = 10;
+
+const nameWords = (v: string) =>
+  v
+    .normalize("NFD")
+    .replace(/[\u0300-\u036f]/g, "")
+    .toUpperCase()
+    .split(/[^A-Z0-9]+/)
+    .filter((w) => w && !COMPANY_SUFFIXES.has(w));
+
+/** `short` é o começo de `long` em palavras inteiras, admitindo palavras coladas ("WEB CODE" x "WEBCODE SOFTWARE"). */
+function startsWithWords(short: string[], long: string[]): boolean {
+  const target = short.join("");
+  let acc = "";
+  for (const w of long) {
+    acc += w;
+    if (acc === target) return true;
+    if (!target.startsWith(acc)) return false;
+  }
+  return false;
+}
+
+/**
+ * O nome do destinatário no comprovante bate com o estúdio ou a profissional, sem ligar para caixa, espaços,
+ * acentos ou "LTDA/ME": igual, ou um é o começo do outro em palavras inteiras, com pelo menos 2 palavras ou
+ * 10 letras ("WEB CODE" x "WebCode Software"; "ANAPAU" não vale por "ANA PAULA"; "FERNANDA" não vale por
+ * "Fernanda Souza"). Só desempata o "incerto" da IA: valor, data e ID único continuam valendo como antes.
+ */
+export function payeeMatches(name: string | null | undefined, hints: (string | null | undefined)[]): boolean {
+  const got = name ? nameWords(name) : [];
+  if (!got.length) return false;
+  return hints.some((h) => {
+    const want = h ? nameWords(h) : [];
+    if (!want.length) return false;
+    if (got.join("") === want.join("")) return true;
+    const [short, long] = got.join("").length <= want.join("").length ? [got, want] : [want, got];
+    const enough = short.length >= MIN_PREFIX_WORDS || short.join("").length >= MIN_PREFIX_CHARS;
+    return enough && startsWithWords(short, long);
+  });
+}
+
+/**
+ * A IA às vezes fica em dúvida com "WEB CODE" x "WebCode Software": o nome lido desempata. Só o "incerto": o
+ * "não" vem de chave/CPF de outra pessoa, e nome igual não vence (homônimo).
+ */
+export const settlePayeeByName = (r: ProofReading, hints: (string | null | undefined)[]): ProofReading =>
+  r.payee === "unsure" && payeeMatches(r.payeeName, hints) ? { ...r, payee: "yes" } : r;

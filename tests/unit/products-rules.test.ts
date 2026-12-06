@@ -1,0 +1,116 @@
+import { describe, expect, it } from "vitest";
+import {
+  countToMove,
+  expenseTooBig,
+  marginPct,
+  moveDraft,
+  moveSign,
+  productDraft,
+  stockLevel,
+  stockState,
+  suggestionsFor,
+  valueInStock,
+} from "@/features/products/rules";
+
+describe("estoque", () => {
+  it("nível é a soma das movimentações", () => {
+    expect(stockLevel([{ qty: 10 }, { qty: -3 }])).toBe(7);
+    expect(stockLevel([])).toBe(0);
+  });
+
+  it("estado considera mínimo, zero e negativo", () => {
+    expect(stockState(2, 3)).toBe("low");
+    expect(stockState(3, 3)).toBe("low");
+    expect(stockState(4, 3)).toBe("ok");
+    expect(stockState(0, 3)).toBe("out");
+    expect(stockState(-1, null)).toBe("negative");
+    expect(stockState(5, null)).toBe("ok");
+  });
+
+  it("contagem vira a diferença; igual não gera movimento", () => {
+    expect(countToMove(9, 7)).toBe(-2);
+    expect(countToMove(7, 9)).toBe(2);
+    expect(countToMove(7, 7)).toBeNull();
+  });
+
+  it("sinal do movimento segue o tipo", () => {
+    expect(moveSign("purchase", 5)).toBe(5);
+    expect(moveSign("return", 2)).toBe(2);
+    expect(moveSign("sale", 1)).toBe(-1);
+    expect(moveSign("internal_use", 2)).toBe(-2);
+    expect(moveSign("loss", 3)).toBe(-3);
+    expect(moveSign("count", -2)).toBe(-2);
+  });
+});
+
+describe("margem", () => {
+  it("é sobre o preço de venda, arredondada", () => {
+    expect(marginPct(8900, 4100)).toBe(54);
+  });
+
+  it("sem preço ou custo não há margem", () => {
+    expect(marginPct(8900, null)).toBeNull();
+    expect(marginPct(null, 4100)).toBeNull();
+    expect(marginPct(0, 4100)).toBeNull();
+  });
+});
+
+describe("formulários", () => {
+  it("movimento aceita quantidade inteira de 1 a 9999", () => {
+    expect(moveDraft.safeParse({ qty: 5, asExpense: true }).success).toBe(true);
+    expect(moveDraft.safeParse({ qty: 0, asExpense: false }).success).toBe(false);
+    expect(moveDraft.safeParse({ qty: 10000, asExpense: false }).success).toBe(false);
+    expect(moveDraft.safeParse({ qty: 1.5, asExpense: false }).success).toBe(false);
+    expect(moveDraft.safeParse({ qty: 2, unitCost: "18,00", asExpense: true }).success).toBe(true);
+  });
+
+  it("despesa da compra fica abaixo do limite do Financeiro (R$ 99.999,99)", () => {
+    expect(expenseTooBig(1, 9_999_999)).toBe(false);
+    expect(expenseTooBig(9999, 1000)).toBe(false);
+    expect(expenseTooBig(1, 10_000_000)).toBe(true);
+    expect(expenseTooBig(2, 5_000_000)).toBe(true);
+    // Passaria do int4 se fosse multiplicado no banco
+    expect(expenseTooBig(9999, 9_999_999)).toBe(true);
+  });
+
+  it("produto de revenda exige preço; uso no salão não", () => {
+    expect(productDraft.safeParse({ name: "Pomada", useKind: "sale", price: "45,00" }).success).toBe(true);
+    expect(productDraft.safeParse({ name: "Pomada", useKind: "sale" }).success).toBe(false);
+    expect(productDraft.safeParse({ name: "Removedor", useKind: "internal" }).success).toBe(true);
+    expect(productDraft.safeParse({ name: "", useKind: "internal" }).success).toBe(false);
+  });
+});
+
+describe("sugestões por segmento", () => {
+  it("barbeiro recebe itens de barbearia", () => {
+    const names = suggestionsFor(["barbeiro"]).map((s) => s.name);
+    expect(names).toContain("Pomada modeladora");
+    expect(names).toContain("Café");
+  });
+
+  it("vários segmentos não repetem nomes", () => {
+    const names = suggestionsFor(["barbeiro", "cabeleireiro"]).map((s) => s.name);
+    expect(names).toContain("Condicionador");
+    expect(new Set(names).size).toBe(names.length);
+  });
+
+  it("segmento sem lista própria recebe o básico", () => {
+    expect(suggestionsFor(["esteticista"]).map((s) => s.name)).toEqual(["Kit presente", "Hidratante", "Água"]);
+    expect(suggestionsFor([]).map((s) => s.name)).toEqual(["Kit presente", "Hidratante", "Água"]);
+  });
+});
+
+describe("valor em estoque", () => {
+  it("soma estoque × custo, ignorando estoque zerado/negativo e custo não informado", () => {
+    expect(
+      valueInStock([
+        { stock: 5, costCents: 1800 },
+        { stock: 2, costCents: 1000 },
+        { stock: 0, costCents: 5000 },
+        { stock: -3, costCents: 5000 },
+        { stock: 4, costCents: null },
+      ]),
+    ).toBe(11000);
+    expect(valueInStock([])).toBe(0);
+  });
+});

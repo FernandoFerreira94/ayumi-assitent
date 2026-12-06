@@ -3,6 +3,7 @@
 import { useActionState, useState } from "react";
 import { Drawer } from "vaul";
 import { SidePanelClose, sheetClass, useSheetSide } from "@/components/ui/AdaptiveSheet";
+import { DateField } from "@/components/ui/DateField";
 import { SubmitButton } from "@/components/feedback/SubmitButton";
 import { notify } from "@/components/feedback/toast";
 import { messageFor, type ActionResult } from "@/lib/errors";
@@ -13,7 +14,7 @@ const input = "min-h-13 w-full rounded-2xl border px-4 text-base font-semibold";
 /** De 15 em 15, como a agenda: dá para bloquear 12:15–12:45. */
 const TIMES = timeOptions();
 
-export function NewBlockSheet({ date }: { date: string }) {
+export function NewBlockSheet({ date, today }: { date: string; today: string }) {
   const side = useSheetSide();
   const [open, setOpen] = useState(false);
   const [state, action] = useActionState(async (prev: ActionResult<{ id: string }> | null, fd: FormData) => {
@@ -52,10 +53,7 @@ export function NewBlockSheet({ date }: { date: string }) {
             Pausa, almoço ou folga: esse período some das vagas.
           </Drawer.Description>
           <form action={action} className="grid gap-3">
-            <label className="grid gap-1 text-sm font-bold">
-              Dia
-              <input name="date" type="date" required defaultValue={date} className={input} />
-            </label>
+            <DateField name="date" label="Dia" today={today} defaultValue={date} ahead />
             <div className="grid grid-cols-2 gap-3">
               <label className="grid gap-1 text-sm font-bold">
                 Início

@@ -1,0 +1,79 @@
+"use client";
+
+import { useEffect, useState } from "react";
+import type { IconName, Tint } from "@/components/ui/Icon";
+import { usePushState } from "@/features/push/use-push-state";
+import type { PushState } from "@/features/settings/connection-status";
+import { LOCATION_CHANGED } from "@/features/settings/live-events";
+import { SECTIONS } from "@/features/settings/sections";
+import type { WhatsAppState } from "@/features/shell/status";
+
+/** As 4 verificações de Ajustes (WhatsApp, calendário, notificação, localização) que o menu mostra com ✓ ou ✕. */
+export type ConnectionKey = "whatsapp" | "calendario" | "notificacao" | "localizacao";
+
+export type ConnectionItem = {
+  key: ConnectionKey;
+  label: string;
+  icon: IconName;
+  tint: Tint;
+  /** true = ligado (✓), false = desligado (✕), null = ainda verificando (sem selo). */
+  ok: boolean | null;
+  /** Onde ligar: a seção de Ajustes dessa conexão. */
+  href: string;
+};
+
+export type ConnectionInput = {
+  whatsapp: WhatsAppState;
+  calendar: boolean;
+  push: PushState;
+  location: boolean;
+};
+
+/** Função pura (testável): estado das 4 conexões. WhatsApp só conta como ligado quando está aberto. */
+export function connectionItems({ whatsapp, calendar, push, location }: ConnectionInput): ConnectionItem[] {
+  return [
+    { key: "whatsapp", label: "WhatsApp", icon: "chat", tint: "green", ok: whatsapp === "open", href: SECTIONS.whatsapp.href },
+    { key: "calendario", label: "Calendário", icon: "calendar", tint: "blue", ok: calendar, href: SECTIONS.calendarios.href },
+    {
+      key: "notificacao",
+      label: "Notificação",
+      icon: "bell",
+      tint: "pink",
+      ok: push === "checking" ? null : push === "on",
+      href: `${SECTIONS.notificacoes.href}#avisos-celular`,
+    },
+    { key: "localizacao", label: "Localização", icon: "map", tint: "lavender", ok: location, href: `${SECTIONS.notificacoes.href}#localizacao` },
+  ];
+}
+
+/** Quantas estão desligadas (as que ainda estão verificando não contam). */
+export const connectionsDown = (items: readonly ConnectionItem[]) => items.filter((i) => i.ok === false).length;
+
+/** "WhatsApp e Localização desligados" (vazio quando está tudo ligado). */
+export function downSentence(items: readonly ConnectionItem[]): string {
+  const names = items.filter((i) => i.ok === false).map((i) => i.label);
+  if (names.length === 0) return "";
+  const list = names.length > 1 ? `${names.slice(0, -1).join(", ")} e ${names[names.length - 1]}` : names[0]!;
+  return `${list} ${names.length > 1 ? "desligados" : "desligado"}`;
+}
+
+/**
+ * Estado ao vivo das 4 conexões para o menu. WhatsApp e calendário vêm do servidor; a notificação é do aparelho
+ * (`usePushState`) e a localização acompanha o interruptor na hora (evento), como na lista de Ajustes.
+ */
+export function useConnections(initial: { whatsapp: WhatsAppState; calendar: boolean; locationOn: boolean }) {
+  const push = usePushState();
+  const [location, setLocation] = useState<boolean | null>(null);
+  useEffect(() => {
+    const on = (e: Event) => setLocation((e as CustomEvent<boolean>).detail);
+    window.addEventListener(LOCATION_CHANGED, on);
+    return () => window.removeEventListener(LOCATION_CHANGED, on);
+  }, []);
+  const items = connectionItems({
+    whatsapp: initial.whatsapp,
+    calendar: initial.calendar,
+    push,
+    location: location ?? initial.locationOn,
+  });
+  return { items, down: connectionsDown(items) };
+}

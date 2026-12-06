@@ -13,12 +13,12 @@ type Slot = { id: string; kind: MascotKind; mood: MascotMood };
 /** `id` é também o prefixo dos ids internos do SVG (filtros e degradês) e precisa ser único na página. */
 const PAGES: Record<string, Slot[]> = {
   "site/public/barbearia.html": [
-    { id: "barba", kind: "barba", mood: "happy" },
-    { id: "topete", kind: "topete", mood: "happy" },
-    { id: "bone", kind: "bone", mood: "happy" },
-    { id: "gorila", kind: "gorila", mood: "happy" },
-    { id: "topete2", kind: "topete", mood: "happy" },
-    { id: "bone2", kind: "bone", mood: "happy" },
+    { id: "barba", kind: "barba", mood: "neutral" },
+    { id: "topete", kind: "topete", mood: "neutral" },
+    { id: "bone", kind: "bone", mood: "neutral" },
+    { id: "gorila", kind: "gorila", mood: "neutral" },
+    { id: "topete2", kind: "topete", mood: "neutral" },
+    { id: "bone2", kind: "bone", mood: "neutral" },
   ],
 };
 
