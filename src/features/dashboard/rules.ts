@@ -1,4 +1,5 @@
 import type { Status } from "@/features/appointments/schema";
+import { todayStr } from "@/lib/dates";
 
 /** Atendimento que ainda vai acontecer (ou está acontecendo): não concluído, sem falta, sem cancelamento. */
 const OPEN: Status[] = ["pending_confirmation", "confirmed", "reschedule_requested"];
@@ -64,4 +65,13 @@ export function sameDayPrevMonth(date: string): string {
   const pm = m === 1 ? 12 : m - 1;
   const last = new Date(Date.UTC(py, pm, 0)).getUTCDate();
   return `${py}-${String(pm).padStart(2, "0")}-${String(Math.min(d, last)).padStart(2, "0")}`;
+}
+
+/**
+ * Endereço que abre a folha de um agendamento: a agenda no dia dele, com `appt` para a folha abrir sozinha.
+ * Pura (recebe `today`) para ficar testável e igual no servidor e no cliente.
+ */
+export function appointmentHref(startsAt: Date, id: string, today: string): string {
+  const day = todayStr(startsAt);
+  return `/agenda?${day === today ? "" : `d=${day}&`}appt=${encodeURIComponent(id)}`;
 }
