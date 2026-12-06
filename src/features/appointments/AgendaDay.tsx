@@ -9,6 +9,7 @@ import {
   type PointerEvent,
   type ReactNode,
 } from "react";
+import { useSearchParams } from "next/navigation";
 import { Drawer } from "vaul";
 import { SidePanelClose, sheetClass, useSheetSide } from "@/components/ui/AdaptiveSheet";
 import { notify } from "@/components/feedback/toast";
@@ -167,7 +168,7 @@ export function AgendaDay({
   week,
   depositPct,
   blockButton,
-  openId,
+  openId: openIdProp,
 }: {
   date: string;
   /** Janela da grade, 06–23 esticada se preciso. */
@@ -192,6 +193,9 @@ export function AgendaDay({
   openId?: string;
 }) {
   const side = useSheetSide();
+  // A URL é a fonte: ao fechar a folha o `appt` sai dela, e tocar no mesmo item de novo reabre
+  const urlAppt = useSearchParams().get("appt") ?? undefined;
+  const openId = openIdProp === undefined ? undefined : urlAppt;
   // Horário otimista depois do arraste, até o servidor mandar a agenda nova
   const [moved, setMoved] = useState<Record<string, Span>>({});
   const [prevAppointments, setPrevAppointments] = useState(appointments);
@@ -759,7 +763,15 @@ export function AgendaDay({
         direction={side}
         repositionInputs={false}
         open={Boolean(detailAppt || detailBlock)}
-        onOpenChange={(open) => !open && setDetailId(null)}
+        onOpenChange={(open) => {
+            if (open) return;
+            setDetailId(null);
+            if (openId) {
+              const u = new URL(window.location.href);
+              u.searchParams.delete("appt");
+              window.history.replaceState(null, "", u);
+            }
+          }}
       >
         <Drawer.Portal>
           <Drawer.Overlay className="fixed inset-0 z-40 bg-black/30" />
