@@ -26,6 +26,7 @@ export function SideNavProfile({
   whatsapp = "unavailable",
   supportUnread = 0,
   version,
+  collapsed = false,
 }: {
   userName: string | null;
   userEmail?: string | null;
@@ -33,6 +34,8 @@ export function SideNavProfile({
   whatsapp?: WhatsAppState;
   supportUnread?: number;
   version?: string;
+  /** Menu lateral recolhido: o cartão abre ao lado, como no trilho. */
+  collapsed?: boolean;
 }) {
   const btnRef = useRef<HTMLButtonElement>(null);
   const menuRef = useRef<HTMLDialogElement>(null);
@@ -47,7 +50,7 @@ export function SideNavProfile({
     const menu = menuRef.current;
     if (!btn || !menu) return;
     const r = btn.getBoundingClientRect();
-    const wide = window.innerWidth >= WIDE_PX;
+    const wide = window.innerWidth >= WIDE_PX && !collapsed;
     // Largo: acima do avatar, alinhado à esquerda dele. Trilho: ao lado, com o pé alinhado ao do avatar.
     menu.style.left = `${wide ? r.left : r.right + GAP_PX * 1.5}px`;
     menu.style.bottom = `${window.innerHeight - (wide ? r.top - GAP_PX : r.bottom)}px`;
@@ -84,7 +87,7 @@ export function SideNavProfile({
         <span aria-hidden="true" className="sidenav-avatar">
           {abbr}
         </span>
-        <span className="sr-only xl:not-sr-only xl:grid xl:min-w-0 xl:flex-1 xl:text-left xl:leading-tight">
+        <span data-sn-text className="sr-only xl:not-sr-only xl:grid xl:min-w-0 xl:flex-1 xl:text-left xl:leading-tight">
           <span className="truncate font-bold">{title}</span>{" "}
           <span className="truncate text-xs text-muted">Perfil e conta</span>
         </span>
