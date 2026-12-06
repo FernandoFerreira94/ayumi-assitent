@@ -28,12 +28,19 @@ export function shortTotal(cents: number): string {
   });
 }
 
-export function cardPayment(view: PaymentView, priceCents: number): CardPayment | null {
+/** Faltou/cancelado escondem o selo (docs/modulos/carteira.md): o sinal vira retido ou crédito, "falta R$ X" enganaria. */
+const NO_STAMP_STATUS = new Set(["no_show", "cancelled"]);
+
+export function cardPayment(view: PaymentView, priceCents: number, status?: string): CardPayment | null {
+  if (status && NO_STAMP_STATUS.has(status)) return null;
   const { state } = view;
   if (state === "advance" || state === "paid" || state === "on_service") {
+    // Serviço grátis não tem o que pagar: sem selo de "R$ 0,00"
+    if (priceCents === 0) return null;
     // on_service = concluído sem marcação: sem forma de pagamento
     const method = state === "on_service" || !view.method ? null : METHOD_LABEL[view.method];
-    return { kind: "paid", amount: formatBRL(priceCents), of: null, strong: "Pago", rest: method, aria: ", pago" };
+    const aria = method ? `, pago com ${method}` : ", pago";
+    return { kind: "paid", amount: formatBRL(priceCents), of: null, strong: "Pago", rest: method, aria };
   }
   if (state === "deposit") {
     const paid = formatBRL(view.paidCents);

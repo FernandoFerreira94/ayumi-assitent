@@ -75,6 +75,7 @@ export async function DaySchedule({
     serviceId: r.serviceId,
     serviceName: r.serviceName,
     price: formatBRL(r.priceCents),
+    priceCents: r.priceCents,
     status: r.status,
     color: r.serviceColor,
     discount:

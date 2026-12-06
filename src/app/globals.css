@@ -2419,6 +2419,47 @@ select[aria-invalid="true"] {
   font-size: 11px;
   opacity: 0.85;
 }
+/* Selo de pagamento no lugar do preço: pago tudo (verde cheio, ✓) ou sinal ("R$ 30,00 de 120", contorno) */
+.ag-pay {
+  display: inline-flex;
+  flex: none;
+  align-items: center;
+  gap: 3px;
+  align-self: center;
+  padding: 1px 6px;
+  border-radius: 999px;
+  font-size: 11px;
+  font-style: normal;
+  font-weight: 700;
+  font-variant-numeric: tabular-nums;
+  line-height: 15px;
+  color: var(--ok);
+}
+.ag-pay[data-pay="paid"] {
+  background: var(--ok-bg);
+}
+.ag-pay[data-pay="deposit"] {
+  background: var(--surface);
+  box-shadow: inset 0 0 0 1px var(--ok-bg);
+}
+.ag-pay svg {
+  width: 10px;
+  height: 10px;
+  fill: none;
+  stroke: currentColor;
+  stroke-width: 2;
+  stroke-linecap: round;
+  stroke-linejoin: round;
+}
+.ag-pay small {
+  font-size: 10px;
+  font-weight: 600;
+  color: var(--muted);
+}
+.ag-ev .sub .ok {
+  color: var(--ok);
+  font-weight: 700;
+}
 
 /* Calendário estilo iPhone: ano, mês e dia numa casca só (zoom entre visões, deslizar entre meses) */
 .cal-layer {

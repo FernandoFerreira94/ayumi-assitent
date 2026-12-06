@@ -16,7 +16,7 @@ describe("selo de pagamento no card do dia", () => {
       of: null,
       strong: "Pago",
       rest: "Pix",
-      aria: ", pago",
+      aria: ", pago com Pix",
     });
   });
   it("adiantado sem forma: linha só 'Pago'", () => {
@@ -57,6 +57,21 @@ describe("selo de pagamento no card do dia", () => {
     expect(cardPayment(unpaid, 8000)).toBeNull();
     expect(cardPayment(requested, 8000)).toBeNull();
     expect(cardPayment(free, 0)).toBeNull();
+  });
+  it("faltou ou cancelado não ganha selo, mesmo pago ou com sinal (regra da carteira)", () => {
+    const paid = paymentView({ paidAt: before, startsAt: start, status: "no_show", paymentMethod: "pix", priceCents: 8000 });
+    const deposit = paymentView({ paidAt: null, startsAt: start, status: "no_show", paymentMethod: "pix", priceCents: 8000, paidCents: 3000 });
+    expect(cardPayment(paid, 8000, "no_show")).toBeNull();
+    expect(cardPayment(deposit, 8000, "no_show")).toBeNull();
+    expect(cardPayment(paid, 8000, "cancelled")).toBeNull();
+  });
+  it("concluído grátis não ganha selo de R$ 0,00", () => {
+    const v = paymentView({ paidAt: null, startsAt: start, status: "done", paymentMethod: null, priceCents: 0 });
+    expect(cardPayment(v, 0, "done")).toBeNull();
+  });
+  it("pago com forma: leitor de tela ouve a forma, como no texto visível", () => {
+    const v = paymentView({ paidAt: after, startsAt: start, status: "confirmed", paymentMethod: "pix", priceCents: 8000 });
+    expect(cardPayment(v, 8000, "confirmed")?.aria).toBe(", pago com Pix");
   });
 });
 
