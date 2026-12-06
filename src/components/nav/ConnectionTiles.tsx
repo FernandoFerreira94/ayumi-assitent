@@ -6,7 +6,7 @@ const STATE = { true: "ligado", false: "desligado", null: "verificando" } as con
 
 /**
  * Os 4 ícones das conexões lado a lado, bem juntos, cada um com um selo ✓ verde (ligado) ou ✕ vermelho (desligado).
- * Fundo branco, ícone na cor da conexão; sem texto: o nome e o estado vão no aria-label e no title.
+ * Fundo branco, ícone na cor da conexão; sem texto à vista: o nome e o estado vão em texto escondido e no title.
  * Cada um leva à seção de Ajustes dessa conexão.
  */
 export function ConnectionTiles({ items, onNavigate }: { items: readonly ConnectionItem[]; onNavigate?: () => void }) {
@@ -19,12 +19,15 @@ export function ConnectionTiles({ items, onNavigate }: { items: readonly Connect
             <Link
               href={i.href}
               onClick={onNavigate}
-              aria-label={`${i.label}: ${state}`}
               title={`${i.label}: ${state}`}
               data-state={state}
               className="conn-tile"
             >
-              <span style={{ color: tintColor(i.tint) }}>
+              {/* Texto escondido (não aria-label): getByLabel("WhatsApp") do campo do cliente não pode casar com o ícone */}
+              <span className="sr-only">
+                {i.label}, {state}
+              </span>
+              <span aria-hidden="true" style={{ color: tintColor(i.tint) }}>
                 <Icon name={i.icon} size={16} />
               </span>
               {i.ok === null ? null : (

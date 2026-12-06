@@ -47,14 +47,18 @@ describe("connectionItems", () => {
 });
 
 describe("ConnectionTiles", () => {
-  it("mostra o estado de cada ícone no nome acessível e sem texto visível", () => {
+  it("mostra o estado de cada ícone em texto escondido, sem texto à vista e sem aria-label", () => {
     const items = connectionItems({ ...allOn, whatsapp: "other", push: "checking" });
     const { container } = render(<ConnectionTiles items={items} />);
-    expect(screen.getByRole("link", { name: "WhatsApp: desligado" })).toHaveAttribute("href", "/ajustes/whatsapp");
-    expect(screen.getByRole("link", { name: "Calendário: ligado" })).toBeInTheDocument();
-    expect(screen.getByRole("link", { name: "Notificação: verificando" })).toBeInTheDocument();
+    expect(screen.getByRole("link", { name: "WhatsApp, desligado" })).toHaveAttribute("href", "/ajustes/whatsapp");
+    expect(screen.getByRole("link", { name: "Calendário, ligado" })).toBeInTheDocument();
+    expect(screen.getByRole("link", { name: "Notificação, verificando" })).toBeInTheDocument();
     expect(container.querySelectorAll(".conn-dot-on")).toHaveLength(2);
     expect(container.querySelectorAll(".conn-dot-off")).toHaveLength(1);
-    expect(container.textContent).toBe("");
+    // Nenhum texto à vista: tudo o que existe de texto é o escondido (sr-only)
+    const visible = [...container.querySelectorAll("a")].map((a) => a.querySelector(":scope > span:not(.sr-only)")?.textContent ?? "");
+    expect(visible.join("")).toBe("");
+    // Nome acessível não é aria-label: não pode casar com getByLabel("WhatsApp") do campo de telefone
+    expect(container.querySelector("[aria-label]")).toBeNull();
   });
 });

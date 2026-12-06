@@ -61,7 +61,7 @@ describe("SideNav", () => {
     expect(within(btn).getByText("2", { exact: false })).toBeInTheDocument();
     const card = container.querySelector<HTMLElement>("dialog.conn-menu")!;
     expect(within(card).getByRole("link", { name: /^Conexões/, hidden: true })).toHaveAttribute("href", "/ajustes");
-    expect(within(card).getByRole("link", { name: "WhatsApp: desligado", hidden: true })).toBeInTheDocument();
+    expect(within(card).getByRole("link", { name: "WhatsApp, desligado", hidden: true })).toBeInTheDocument();
     expect(within(card).getByText("WhatsApp e Calendário desligados")).toBeInTheDocument();
   });
 
