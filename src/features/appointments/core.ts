@@ -510,7 +510,7 @@ export async function moveAppointment(
   await lockTenant(tx, tenantId);
   if (await overlapsBlock(tx, startsAt, endsAt)) return fail("SLOT_TAKEN", "time");
   const [before] = await tx
-    .select({ startsAt: appointments.startsAt })
+    .select({ startsAt: appointments.startsAt, status: appointments.status })
     .from(appointments)
     .where(eq(appointments.id, id));
   const moved = !!before && before.startsAt.getTime() !== startsAt.getTime();
@@ -526,6 +526,9 @@ export async function moveAppointment(
         .where(and(eq(appointments.id, id), ne(appointments.status, "cancelled")))
         .returning({ id: appointments.id }),
     );
+    // Concluído que volta a aguardar confirmação (reset aplicado): a baixa automática do concluir é anulada
+    if (rows.length && moved && before.status === "done" && notice !== "later")
+      await reverseAppointmentPayments(tx, id, null, { onlyAuto: true, reason: "Saiu de concluído" });
     return rows.length ? ok({ moved }) : fail("NOT_ALLOWED");
   } catch (e) {
     if (pgCode(e) === "23P01") return fail("SLOT_TAKEN", "time");
