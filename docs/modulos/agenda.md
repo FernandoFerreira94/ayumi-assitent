@@ -129,3 +129,9 @@
 - Só pergunta quando algo sairia: `bookingExtras().message.sends` (instância do WhatsApp + mensagem de agendamento ativa), cliente com telefone, dia de hoje em diante e sem "Pedir sinal". Com sinal pedido a mensagem sempre vai (leva valor e Pix).
 - Não avisar = form `notifyClient=0` → `sendBookingMessage(..., { onlyDeposit: true })` devolve `skipped` (sem retry). O 1º aviso (1, 2, 3) sai pelo worker no horário de sempre.
 - Testes: `tests/db/booking-first-reminder.test.ts` (não avisar; não avisar com sinal), e2e `eventos-externos.spec.ts`.
+
+## Remarcar pelo cartão (06/12)
+- RescheduleOptions (cartão do pedido "quer remarcar"): o horário tocado fica **Selecionado** (borda roxa 2 px, check e selo; ria-pressed), o selo "Livre no pedido" cede lugar. Em erro (ex.: SLOT_TAKEN) mostra o aviso, limpa a seleção e recarrega a lista; toque duplo = 1 chamada (useRef).
+- Guardas no servidor: moveAppointment só mexe em pendente/confirmado/pediu remarcar (NOT_ALLOWED nos demais) e confere bloqueio até endsAt + bufferMin; escheduleAppointment recusa (VALIDATION, 	ime) atendimento futuro indo para antes de agora - 2 min (eschedule-rules.ts; quem já passou e o Desfazer seguem livres); ao mudar o início, clampOpenDepositCharge (payments/charges.ts) leva o expiresAt das cobranças abertas de sinal para min(expiresAt, novo início - 2 h).
+- 4 caminhos que remarcam: cartão e arraste (escheduleAppointment > moveAppointment), Editar (editAppointmentAction > editAppointment), pedido da cliente pelo WhatsApp (só muda status e preferência; aviso por eschedule-send).
+- Sem migration. Testes: 	ests/unit/reschedule-rules.test.ts, 	ests/unit/reschedule-options-ui.test.tsx, 	ests/db/reschedule.test.ts (banco local de teste).
