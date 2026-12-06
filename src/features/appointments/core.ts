@@ -21,7 +21,7 @@ import { pickPromotion } from "@/features/wallet/promotions";
 import { toInstant, todayStr } from "@/lib/dates";
 import { fail, ok, type ActionResult } from "@/lib/errors";
 import { isDuration } from "./duration";
-import { canMarkNoShow } from "./no-show";
+import { canConclude, canMarkNoShow } from "./no-show";
 import type { PaymentInput } from "./payment";
 import { applyDiscount, type Discount } from "./pricing";
 import { canEditDetails, identityLock, lowerCredit, priceAfterEdit, raiseEffect, sameServices, servicesSubtotal } from "./edit-details";
@@ -269,6 +269,8 @@ export async function setStatus(
   if (!before) return fail("NOT_ALLOWED");
   // Falta só depois do horário de início (a tela já esconde; aqui é a trava de verdade)
   if (status === "no_show" && !canMarkNoShow(before.startsAt, now)) return fail("NO_SHOW_TOO_EARLY");
+  // Concluir também só depois do início: um horário futuro "concluído" aparecia como "Pago no atendimento"
+  if (status === "done" && !canConclude(before.startsAt, now)) return fail("DONE_TOO_EARLY");
   try {
     const returnFields =
       status === "done" ? { returnDueOn: await returnDueFor(tx, id) } : { returnDueOn: null, returnSkippedAt: null };

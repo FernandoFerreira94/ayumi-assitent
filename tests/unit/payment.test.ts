@@ -1,4 +1,4 @@
-import { describe, expect, it } from "vitest";
+import { afterAll, beforeAll, describe, expect, it, vi } from "vitest";
 import { parsePayment, paymentLabel, paymentState, paymentView } from "@/features/appointments/payment";
 import { splitPayments } from "@/features/finance/payments";
 import { formatBRL } from "@/lib/dates";
@@ -6,6 +6,14 @@ import { formatBRL } from "@/lib/dates";
 const start = new Date("2030-03-10T15:00:00Z");
 const before = new Date("2030-03-09T12:00:00Z");
 const after = new Date("2030-03-10T16:00:00Z");
+
+// "Concluído" só vira "pago no atendimento" depois do início: o relógio fica depois do atendimento
+beforeAll(() => {
+  vi.useFakeTimers({ now: after });
+});
+afterAll(() => {
+  vi.useRealTimers();
+});
 
 describe("estado do pagamento", () => {
   it("pago antes do começo é adiantado; no dia ou depois é pago", () => {
