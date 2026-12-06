@@ -18,6 +18,7 @@ import { BlockCard } from "@/features/blocks/BlockCard";
 import { formatDayTitle, formatShortDate, toInstant, todayStr } from "@/lib/dates";
 import { AppointmentCard } from "./AppointmentCard";
 import type { PaymentView } from "./payment";
+import { cardPayment } from "./card-payment";
 import type { SessionUse } from "@/features/wallet/session-use";
 import { rescheduleAppointment } from "./actions";
 import { showRescheduleNotice } from "./reschedule-notice";
@@ -66,6 +67,8 @@ export type AgendaAppointment = Span & {
   serviceId: string;
   serviceName: string;
   price: string;
+  /** Total do agendamento em centavos (selo de pagamento do card). */
+  priceCents: number;
   status: Status;
   /** Cor que a profissional escolheu para o serviço (lav, rosa, mel, verde, lilas, azul). */
   color: string;
@@ -582,6 +585,7 @@ export function AgendaDay({
               dragging?.bad ? "bad" : "",
               shakeId === a.id ? "shake" : "",
             ].join(" ");
+            const pay = cardPayment(a.payment, a.priceCents, a.status);
             return (
               <button
                 key={a.id}
@@ -600,7 +604,7 @@ export function AgendaDay({
                   setDetailId(a.id);
                   setShowTip(canDrag(a.status) && takeTip());
                 }}
-                aria-label={`${a.clientName}, ${a.serviceName}, ${hhmm(span.start)} a ${hhmm(span.end)}${canDrag(a.status) ? ". Segure para mover." : ""}`}
+                aria-label={`${a.clientName}, ${a.serviceName}, ${hhmm(span.start)} a ${hhmm(span.end)}${pay?.aria ?? ""}${canDrag(a.status) ? ". Segure para mover." : ""}`}
               >
                 {(sel || lifted) && canDrag(a.status) ? (
                   <span className="ag-hd t" data-h="t" aria-hidden="true" />
@@ -620,14 +624,34 @@ export function AgendaDay({
                       <span>{CONFIRM_CHIP[a.status]!.text}</span>
                     </em>
                   ) : null}
-                  <i>{a.price}</i>
+                  {pay ? (
+                    <em className="ag-pay" data-pay={pay.kind}>
+                      {pay.kind === "paid" ? (
+                        <svg viewBox="0 0 12 12" aria-hidden="true">
+                          <path d="M2.5 6.4 5 8.9l4.5-5.3" />
+                        </svg>
+                      ) : null}
+                      {pay.amount}
+                      {pay.of ? <small>{pay.of}</small> : null}
+                    </em>
+                  ) : (
+                    <i>{a.price}</i>
+                  )}
                 </span>
                 <span className="tm">
                   {range(span)} · {a.serviceName}
                 </span>
                 {span.end - span.start >= 45 ? (
                   <span className="sub">
-                    {formatShortDate(date)} · {duration(span)}
+                    {/* Com pagamento, a data dá lugar a "Pago · Pix" ou "Sinal pago · falta R$ 90,00" */}
+                    {pay ? (
+                      <>
+                        <span className="ok">{pay.strong}</span>
+                        {pay.rest ? ` · ${pay.rest}` : ""}
+                      </>
+                    ) : (
+                      `${formatShortDate(date)} · ${duration(span)}`
+                    )}
                     {span.end - span.start >= 90
                       ? ` · ${a.clientPhone}${CONFIRM_CHIP[a.status] ? "" : ` · ${STATUS_SHORT[a.status]}`}`
                       : ""}
