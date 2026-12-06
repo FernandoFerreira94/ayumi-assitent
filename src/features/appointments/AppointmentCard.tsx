@@ -17,6 +17,7 @@ import { NotifyAsk } from "./NotifyAsk";
 import { RescheduleOptions } from "./RescheduleOptions";
 import { EditAppointmentSheet } from "./EditAppointmentSheet";
 import { EditDetailsSheet } from "./EditDetailsSheet";
+import { mainAction } from "./main-action";
 import { canMarkNoShow, noShowHint } from "./no-show";
 import type { PaymentView } from "./payment";
 import { PaymentSheet } from "./PaymentSheet";
@@ -129,6 +130,7 @@ export function AppointmentCard({
     if (stalePaid) router.refresh();
   }, [stalePaid, router]);
   const noShowOk = canMarkNoShow(startsAt, new Date(now));
+  const action = mainAction({ status, past, startsAt, now: new Date(now) });
   // Aviso de cancelamento só faz sentido antes do horário
   // Sem telefone (cliente do Instagram): nada para avisar no WhatsApp
   const canTell = !past && startMs > now && !!clientPhone;
@@ -278,29 +280,27 @@ export function AppointmentCard({
       {status === "reschedule_requested" && !past ? (
         <RescheduleOptions id={id} clientName={clientName} onSettled={onSettled} />
       ) : null}
-      {open ? (
-        /* Ação principal grande; abaixo, todas as outras à vista (sem "Mais") */
-        status !== "confirmed" && !past ? (
-          <button
-            type="button"
-            disabled={pending}
-            onClick={() => change("confirmed")}
-            className={`${btn} btn-tint w-full`}
-          >
-            <Icon name="check" size={18} />
-            {busy === "confirmed" ? "Confirmando…" : "Confirmar"}
-          </button>
-        ) : (
-          <button
-            type="button"
-            disabled={pending}
-            onClick={() => change("done", status)}
-            className={`${btn} btn-tint w-full`}
-          >
-            <Icon name="checkCircle" size={18} />
-            {busy === "done" ? "Salvando…" : "Concluir"}
-          </button>
-        )
+      {/* Ação principal grande; abaixo, todas as outras à vista (sem "Mais") */}
+      {action === "confirm" ? (
+        <button
+          type="button"
+          disabled={pending}
+          onClick={() => change("confirmed")}
+          className={`${btn} btn-tint w-full`}
+        >
+          <Icon name="check" size={18} />
+          {busy === "confirmed" ? "Confirmando…" : "Confirmar"}
+        </button>
+      ) : action === "conclude" ? (
+        <button
+          type="button"
+          disabled={pending}
+          onClick={() => change("done", status)}
+          className={`${btn} btn-tint w-full`}
+        >
+          <Icon name="checkCircle" size={18} />
+          {busy === "done" ? "Salvando…" : "Concluir"}
+        </button>
       ) : null}
       <div className="grid grid-cols-3 gap-2">
         <ChatSheet
