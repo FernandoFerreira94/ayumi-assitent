@@ -6,7 +6,7 @@ import { serviceLabel } from "@/features/appointments/core";
 import { isFullRequest } from "@/features/appointments/reservation";
 import { slotLabel } from "@/features/reminders/text";
 import { slotLong } from "./slot-long";
-import { appointmentPaidCents } from "@/features/wallet/core";
+import { appointmentPaidCents, owedCentsSql } from "@/features/wallet/core";
 import { firstName } from "@/lib/names";
 import { errCode } from "@/lib/log";
 import { inviteUrl } from "@/features/calendar-feed/invite-token";
@@ -106,6 +106,7 @@ export async function loadPayView(linkToken: string, now = new Date()): Promise<
         apptStatus: appointments.status,
         startsAt: appointments.startsAt,
         priceCents: appointments.priceCents,
+        owedCents: owedCentsSql,
         requestedCents: appointments.depositRequestedCents,
         service: serviceLabel,
         client: clients.name,
@@ -160,7 +161,7 @@ export async function loadPayView(linkToken: string, now = new Date()): Promise<
       pix: r.pixQr ? { qr: r.pixQr, qrBase64: r.pixQrBase64 } : null,
       method: r.method ?? null,
       priceCents: r.priceCents,
-      full: r.kind === "deposit" && isFullRequest(r.requestedCents, r.priceCents),
+      full: r.kind === "deposit" && isFullRequest(r.requestedCents, r.owedCents),
       expiresAt: r.expiresAt.toISOString(),
       address: r.address?.trim() || null,
       mapUrl: r.address?.trim() ? mapLinkUrl(tenantId) : null,

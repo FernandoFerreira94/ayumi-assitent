@@ -12,7 +12,7 @@ import { sendDepositDue } from "@/features/reminders/deposit-due";
 import { depositDueText, isDepositDue, type MessageData } from "@/features/reminders/text";
 import { mpEnabled } from "@/features/payments/accounts";
 import { mapLinkUrl } from "@/features/salon/map-link";
-import { paidCentsSql } from "@/features/wallet/core";
+import { owedCentsSql, paidCentsSql } from "@/features/wallet/core";
 import { sessionUseSql } from "@/features/wallet/packages";
 import { parseSessionUse } from "@/features/wallet/session-use";
 import { whatsappState, type WhatsAppState } from "@/features/shell/status";
@@ -83,6 +83,7 @@ async function loadRow(tenantId: string, appointmentId: string) {
         priceCents: appointments.priceCents,
         depositRequestedCents: appointments.depositRequestedCents,
         paidCents: paidCentsSql,
+        owedCents: owedCentsSql,
         session: sessionUseSql(appointments.id, appointments.clientPackageId, appointments.startsAt),
         reminderSentAt: appointments.reminderSentAt,
         bookingSentAt: appointments.bookingSentAt,
@@ -113,7 +114,7 @@ function messageData(t: Salon | undefined, a: Row): MessageData {
     priceCents: a.priceCents,
     session: t?.packageLine ? parseSessionUse(a.session) : null,
     deposit:
-      left > 0 ? { cents: left, pixKey: t?.pixKey, full: isFullRequest(a.depositRequestedCents, a.priceCents) } : null,
+      left > 0 ? { cents: left, pixKey: t?.pixKey, full: isFullRequest(a.depositRequestedCents, a.owedCents) } : null,
   };
 }
 

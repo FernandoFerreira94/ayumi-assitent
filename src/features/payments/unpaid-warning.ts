@@ -10,7 +10,7 @@ import { sendToAll } from "@/features/push/core";
 import type { PushPort } from "@/features/push/port";
 import { isQuietHour } from "@/features/reminders/quiet";
 import { slotLabel } from "@/features/reminders/text";
-import { paidCentsSql } from "@/features/wallet/core";
+import { owedCentsSql, paidCentsSql } from "@/features/wallet/core";
 import { formatBRL } from "@/lib/dates";
 import { errCode, log } from "@/lib/log";
 import { firstName } from "@/lib/names";
@@ -72,6 +72,7 @@ export async function sendUnpaidDepositWarnings(
       requested: appointments.depositRequestedCents,
       price: appointments.priceCents,
       paid: paidCentsSql,
+      owed: owedCentsSql,
     })
     .from(paymentsOnline)
     .innerJoin(appointments, eq(appointments.id, paymentsOnline.appointmentId))
@@ -96,7 +97,7 @@ export async function sendUnpaidDepositWarnings(
   for (const c of due) {
     const left = (c.requested ?? 0) - c.paid;
     if (left <= 0) continue;
-    const full = isFullRequest(c.requested, c.price);
+    const full = isFullRequest(c.requested, c.owed);
     const toClient = !!c.phone && !c.optedOut && c.startsAt.getTime() - now.getTime() >= WARN_MIN_LEAD_MS;
     try {
       const outcome = await tx.transaction(async (sp) => {

@@ -113,6 +113,8 @@ export function paymentView(a: {
   status: string;
   paymentMethod: PaymentMethod | null;
   priceCents?: number;
+  /** O que a cliente deve (preço menos a sessão do pacote); sem pacote = o preço */
+  owedCents?: number;
   paidCents?: number;
   depositRequestedCents?: number | null;
 }): PaymentView {
@@ -128,7 +130,7 @@ export function paymentView(a: {
       paidCents,
       remainingCents,
       requestedCents,
-      full: isFullRequest(requestedCents, price),
+      full: isFullRequest(requestedCents, a.owedCents ?? price),
     }),
     method: a.paymentMethod,
     paidCents,

@@ -5,7 +5,7 @@ import { serviceLabel } from "@/features/appointments/core";
 import { isFullRequest } from "@/features/appointments/reservation";
 import { nextSendable } from "@/features/reminders/quiet";
 import { depositReceivedText } from "@/features/reminders/text";
-import { paidCentsSql } from "@/features/wallet/core";
+import { owedCentsSql, paidCentsSql } from "@/features/wallet/core";
 import { errCode, log } from "@/lib/log";
 import { MessagingOfflineError, MessagingRejectedError, sendFailReason, type MessagingPort } from "./port";
 import { recordMessage } from "./store";
@@ -50,6 +50,7 @@ export async function sendDepositNotice(
         requested: appointments.depositRequestedCents,
         price: appointments.priceCents,
         paid: paidCentsSql,
+        owed: owedCentsSql,
       })
       .from(appointments)
       .innerJoin(clients, eq(clients.id, appointments.clientId))
@@ -71,7 +72,7 @@ export async function sendDepositNotice(
         service: a.service,
         startsAt: a.startsAt,
         receivedCents: a.paid,
-        full: isFullRequest(a.requested, a.price),
+        full: isFullRequest(a.requested, a.owed),
       },
       now,
     );

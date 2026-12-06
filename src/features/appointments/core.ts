@@ -8,14 +8,16 @@ import {
   appointmentPaidCents,
   lastPaymentMethod,
   livePaidCents,
+  owedCentsSql,
   paidCentsSql,
   recordPayment,
   refundCredit,
   reverseAppointmentPayments,
+  sessionCoverOf,
   settleStatusChange,
   useCredit,
 } from "@/features/wallet/core";
-import type { Outcome } from "@/features/wallet/rules";
+import { owedCents, type Outcome } from "@/features/wallet/rules";
 import { pickSession, reserveSession, sessionUseSql } from "@/features/wallet/packages";
 import { totalWithSession } from "@/features/wallet/session-use";
 import { pickPromotion } from "@/features/wallet/promotions";
@@ -396,11 +398,18 @@ export async function setPayment(
   return ok();
 }
 
-/** Pedido à cliente depois de mudar o total: o que era 100% continua 100%; sinal que o novo total alcançou é limpo. */
-function depositAfterEdit(requested: number | null, oldPrice: number, newPrice: number) {
+/**
+ * Pedido à cliente depois de mudar o total (valores = o que ela deve, já sem a sessão do pacote).
+ * Pedido total ainda não pago continua 100% (acompanha o novo total); já pago fica como está, só sai se o novo total
+ * ficou abaixo dele. Sinal parcial que o novo total alcançou é limpo.
+ */
+function depositAfterEdit(requested: number | null, oldOwed: number, newOwed: number, paid: number) {
   if (!requested) return {};
-  if (isFullRequest(requested, oldPrice) && newPrice > 0) return { depositRequestedCents: newPrice };
-  return requested >= newPrice ? { depositRequestedCents: null } : {};
+  if (isFullRequest(requested, oldOwed)) {
+    if (paid < requested) return newOwed > 0 ? { depositRequestedCents: newOwed } : { depositRequestedCents: null };
+    return requested > newOwed ? { depositRequestedCents: null } : {};
+  }
+  return requested >= newOwed ? { depositRequestedCents: null } : {};
 }
 
 /** O aviso de sinal recebido espera o Desfazer da folha de pagamento antes de poder sair (o worker manda). */
@@ -442,7 +451,8 @@ export async function afterPaymentChange(
     !(await depositPending(tx, id)) &&
     a.startsAt > now &&
     (a.status === "pending_confirmation" || a.status === "confirmed");
-  // Pedido total coberto (link ou "Sinal recebido"): o atendimento fica quitado, com a forma do último pagamento
+  // Pedido coberto que já paga o preço todo (link ou "Sinal recebido"; vale também para um pedido parcial que cobre
+  // o preço, como o de sessão de pacote): o atendimento fica quitado, com a forma do último pagamento
   const settled =
     covered && !a.paidAt && a.priceCents > 0 && (await appointmentPaidCents(tx, id)) >= a.priceCents
       ? { paidAt: now, paymentMethod: await lastPaymentMethod(tx, id) }
@@ -778,6 +788,7 @@ export async function editDetails(
       paidAt: appointments.paidAt,
       paymentMethod: appointments.paymentMethod,
       paidCents: paidCentsSql,
+      coverCents: sql<number>`${sessionCoverOf(sql`${appointments.id}`)}`.mapWith(Number),
       packaged: sql<boolean>`${appointments.clientPackageId} is not null`,
       depositRequestedCents: appointments.depositRequestedCents,
     })
@@ -877,8 +888,13 @@ export async function editDetails(
                 notifiedStartsAt: startsAt,
               }
             : {}),
-          // Pedido total acompanha o total novo (continua 100%); sinal parcial que o total alcançou vira "a pagar"
-          ...depositAfterEdit(a.depositRequestedCents, a.priceCents, next.priceCents),
+          // Pedido total ainda não pago acompanha o total novo (continua 100%); sinal parcial que o total alcançou é limpo
+          ...depositAfterEdit(
+            a.depositRequestedCents,
+            owedCents(a.priceCents, a.coverCents),
+            owedCents(next.priceCents, a.coverCents),
+            a.paidCents,
+          ),
           // Pago e o valor subiu: deixa de estar pago; o que ela pagou continua no extrato e o resto fica a receber
           ...(effect === "unmark" || moveOut ? { paidAt: null, paymentMethod: null } : {}),
           // Baixou até o que ela já pagou (só o sinal, por exemplo): agora está pago
@@ -962,6 +978,7 @@ export function listDay(tx: Tx, [from, to]: [Date, Date]) {
       paidAt: appointments.paidAt,
       paymentMethod: appointments.paymentMethod,
       paidCents: paidCentsSql,
+      owedCents: owedCentsSql,
       depositRequestedCents: appointments.depositRequestedCents,
       autoDoneAt: appointments.autoDoneAt,
       session: sessionUseSql(appointments.id, appointments.clientPackageId, appointments.startsAt),

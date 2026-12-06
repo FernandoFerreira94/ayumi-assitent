@@ -10,7 +10,7 @@ import { serviceLabel } from "@/features/appointments/core";
 import { isFullRequest } from "@/features/appointments/reservation";
 import { errCode } from "@/lib/log";
 import { fail, ok, type ActionResult, type ErrorCode } from "@/lib/errors";
-import { paidCentsSql } from "@/features/wallet/core";
+import { owedCentsSql, paidCentsSql } from "@/features/wallet/core";
 import { sessionUseSql } from "@/features/wallet/packages";
 import { parseSessionUse } from "@/features/wallet/session-use";
 import { OPTIONS } from "@/features/reminders/text";
@@ -67,6 +67,7 @@ async function loadBooking(tenantId: string, appointmentId: string) {
         priceCents: appointments.priceCents,
         depositRequestedCents: appointments.depositRequestedCents,
         paidCents: paidCentsSql,
+        owedCents: owedCentsSql,
         session: sessionUseSql(appointments.id, appointments.clientPackageId, appointments.startsAt),
       })
       .from(appointments)
@@ -97,7 +98,7 @@ function composeBooking(
         pixKey: t?.pixKey,
         copyPaste: !!pay.code,
         payUrl: pay.payUrl,
-        full: isFullRequest(a.depositRequestedCents, a.priceCents),
+        full: isFullRequest(a.depositRequestedCents, a.owedCents),
       }
     : null;
   // Sessão do pacote ("Sessão 3 de 6 do seu pacote"), se a dona deixou ligado em Ajustes > Mensagens

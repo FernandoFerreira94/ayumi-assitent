@@ -222,6 +222,43 @@ d("sinal pelo Mercado Pago de ponta a ponta (WhatsApp simulado)", () => {
     expect(pushed).toHaveLength(1);
   });
 
+  it("estorno depois de quitar pelo pedido total: volta a não pago e o aviso diz pagamento", async () => {
+    const { createHmac: hmac } = await import("node:crypto");
+    await admin`update appointments set deposit_requested_cents = price_cents where id = ${appt}`;
+    await booking.sendBookingMessage(T, appt, now);
+    const token = tokenFrom(sent[0].text);
+    const id = await chargeId();
+    let status: MpPayment["status"] = "approved";
+    const gw = {
+      createPix: vi.fn(async () => order(id, { amountCents: 8000 })),
+      getPayment: vi.fn(async () => order(id, { status, amountCents: 8000 })),
+    } as unknown as PaymentGateway;
+    await pp.payByLink(token, { method: "pix", email: "ana@exemplo.com" }, gw, now);
+    const send = (requestId: string) => {
+      const ts = Math.floor(Date.now() / 1000);
+      const v1 = hmac("sha256", "segredo-teste").update(`id:ord9;request-id:${requestId};ts:${ts};`).digest("hex");
+      return wh.handleMpWebhook(
+        new Request("https://app.teste/api/payments/mercadopago?data.id=ord9&type=order", {
+          method: "POST",
+          headers: { "x-signature": `ts=${ts},v1=${v1}`, "x-request-id": requestId },
+          body: JSON.stringify({ type: "order", user_id: 777, data: { id: "ORD9" } }),
+        }),
+        gw,
+        process.env,
+      );
+    };
+    await send("q1");
+    expect((await admin`select paid_at from appointments where id = ${appt}`)[0].paid_at).toBeInstanceOf(Date);
+    pushed.length = 0;
+    status = "refunded";
+    expect(await send("q2")).toEqual({ status: 200, result: "refunded" });
+    expect(pushed[0].title).toBe("Pagamento de Ana estornado");
+    expect((await admin`select paid_at, payment_method from appointments where id = ${appt}`)[0]).toEqual({
+      paid_at: null,
+      payment_method: null,
+    });
+  });
+
   it("mandar novo link com o WhatsApp fora: o link antigo continua abrindo", async () => {
     const { resendDepositLinkAction } = await import("@/features/payments/charge-actions");
     await booking.sendBookingMessage(T, appt, now);

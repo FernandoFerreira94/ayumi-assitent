@@ -375,7 +375,7 @@ export function PayClient({ token, view }: { token: string; view: PayView }) {
                       : "Pagamento processado pelo Mercado Pago"}
                   </p>
                 </div>
-                {steps && <Processing steps={steps} slow={slow} what={payWord(view)} />}
+                {steps && <Processing steps={steps} slow={slow} what={payWord(view)} full={view.full} />}
               </>
             )}
           </section>
@@ -641,14 +641,14 @@ function PixPanel({
   );
 }
 
-function Processing({ steps, slow, what }: { steps: Step[]; slow: boolean; what: string }) {
+function Processing({ steps, slow, what, full }: { steps: Step[]; slow: boolean; what: string; full: boolean }) {
   return (
     <div className="grid place-items-center gap-2 py-4 text-center" role="status" aria-live="polite">
       <div className="relative grid size-50 place-items-center">
         <span className="pay-orbit absolute inset-1.5 rounded-full" aria-hidden="true" />
         <Mascot mood="focused" size={130} />
       </div>
-      <h2 className="text-2xl font-bold">{what === "pagamento" ? "Processando seu pagamento" : `Pagando seu ${what}`}</h2>
+      <h2 className="text-2xl font-bold">{full ? "Processando seu pagamento" : `Pagando seu ${what}`}</h2>
       <p className="min-h-5 text-sm font-semibold text-muted">
         {slow ? "A conexão está lenta, mas sigo tentando." : "Não feche esta tela."}
       </p>
