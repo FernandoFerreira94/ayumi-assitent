@@ -3029,6 +3029,21 @@ textarea {
   .sidenav > .sidenav-list + .sidenav-profile {
     margin-top: auto;
   }
+  /* Conexões e Recolher: botões no pé, antes do perfil. O contador de Conexões é vermelho (algo desligado). */
+  .sidenav-foot {
+    display: flex;
+    flex: none;
+    flex-direction: column;
+    gap: 4px;
+    margin: 0 12px;
+  }
+  .sidenav-count-alert {
+    background: var(--fail);
+  }
+  /* Recolher só existe onde o menu tem nomes (a partir de 1280 px); no trilho ele já está recolhido */
+  .sidenav-toggle {
+    display: none;
+  }
   /* Sair: logo abaixo do perfil, em rosa (ação de saída, não de navegação) */
   .sidenav-signout {
     margin: 4px 12px 0;
@@ -3147,8 +3162,107 @@ textarea {
   .sidenav-signout {
     margin-inline: 0;
   }
+  /* Conexões e Recolher dividem uma linha (economiza altura); recolhido, ficam um embaixo do outro */
+  .sidenav-foot {
+    flex-direction: row;
+    margin-inline: 0;
+  }
+  .sidenav-foot .sidenav-conn {
+    flex: 1 1 0;
+    min-width: 0;
+  }
+  .sidenav-foot .sidenav-toggle {
+    display: flex;
+    flex: none;
+    justify-content: center;
+    width: 44px;
+    padding: 0;
+  }
+  .sidenav[data-collapsed="true"] .sidenav-foot {
+    flex-direction: column;
+  }
+  .sidenav[data-collapsed="true"] .sidenav-foot .sidenav-conn {
+    flex: none;
+  }
+  .sidenav[data-collapsed="true"] .sidenav-foot .sidenav-toggle {
+    width: auto;
+    padding-inline: 13px;
+  }
+  /* Recolher/abrir com animação: a largura desliza e os nomes somem esmaecendo (max-width + opacidade) */
+  .sidenav {
+    transition:
+      width 0.35s var(--ease),
+      padding 0.35s var(--ease);
+  }
+  .sidenav [data-sn-text] {
+    max-width: 210px;
+    overflow: hidden;
+    white-space: nowrap;
+    transition:
+      max-width 0.35s var(--ease),
+      opacity 0.2s var(--ease);
+  }
+  .sidenav-link,
+  .sidenav-new {
+    transition:
+      background-color 0.2s var(--ease),
+      color 0.2s var(--ease),
+      transform 0.2s var(--ease),
+      box-shadow 0.2s var(--ease),
+      gap 0.35s var(--ease),
+      padding 0.35s var(--ease);
+  }
+  .sidenav[data-collapsed="true"] {
+    width: 76px;
+  }
+  /* Aberto: o texto nunca é cortado (o "Novo agendamento" é justo); recolhendo, passa a cortar e esmaece */
+  .sidenav:not([data-collapsed="true"]) [data-sn-text] {
+    overflow: visible;
+  }
+  .sidenav[data-collapsed="true"] [data-sn-text] {
+    max-width: 0;
+    opacity: 0;
+    flex: 0 0 auto;
+  }
+  .sidenav[data-collapsed="true"] .sidenav-link,
+  .sidenav[data-collapsed="true"] .sidenav-new {
+    gap: 0;
+    padding-inline: 13px;
+  }
+  .sidenav[data-collapsed="true"] .sidenav-profile {
+    padding-inline: 8px;
+  }
+  .sidenav[data-collapsed="true"] .sidenav-profile > svg,
+  .sidenav[data-collapsed="true"] .sidenav-kbd {
+    display: none;
+  }
+  .sidenav[data-collapsed="true"] .sidenav-brand {
+    justify-content: center;
+    padding: 0;
+  }
+  .sidenav[data-collapsed="true"] .sidenav-label,
+  .sidenav[data-collapsed="true"] .sidenav-group:first-child .sidenav-label {
+    height: 0;
+    margin: 0;
+    padding: 0;
+    overflow: hidden;
+    font-size: 0;
+  }
+  .sidenav[data-collapsed="true"] .sidenav-indicator::before {
+    opacity: 0;
+  }
+  .sidenav[data-collapsed="true"] .sidenav-count {
+    position: absolute;
+    top: 2px;
+    right: 2px;
+    box-shadow: 0 0 0 2px var(--surface);
+  }
 }
 @media (prefers-reduced-motion: reduce) {
+  .sidenav,
+  .sidenav [data-sn-text] {
+    transition: none;
+  }
   [data-ind-ready] > .sidenav-indicator,
   .sidenav-link,
   .sidenav-new,
@@ -3162,6 +3276,89 @@ textarea {
   .sidenav-link[aria-current="page"] > span > svg {
     animation: none;
   }
+}
+
+/* Conexões (WhatsApp, calendário, notificação, localização): 4 ícones brancos bem juntos, cada um com selo ✓ verde ou ✕ vermelho.
+   Usado na faixa do menu do celular (.conn-strip) e no cartão do botão Conexões do menu lateral (.conn-menu). */
+.conn-tiles {
+  display: flex;
+  align-items: center;
+  gap: 4px;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+.conn-tile {
+  position: relative;
+  display: grid;
+  place-content: center;
+  width: 32px;
+  height: 32px;
+  border-radius: 10px;
+  background: #fff;
+  border: 1px solid var(--line);
+  box-shadow: 0 2px 6px -3px rgba(40, 24, 110, 0.25);
+  transition: transform 0.15s var(--ease);
+}
+.conn-tile:active {
+  transform: scale(0.94);
+}
+.conn-tile:focus-visible {
+  outline: 2px solid var(--primary);
+  outline-offset: 2px;
+}
+.conn-dot {
+  position: absolute;
+  right: -4px;
+  bottom: -4px;
+  display: grid;
+  place-content: center;
+  width: 14px;
+  height: 14px;
+  border-radius: 50%;
+  color: #fff;
+  box-shadow: 0 0 0 2px #fff;
+}
+.conn-dot svg {
+  stroke-width: 4;
+}
+.conn-dot-on {
+  background: #25b864;
+}
+.conn-dot-off {
+  background: #e5484d;
+}
+.conn-strip {
+  justify-self: start;
+  padding: 5px 9px 5px 6px;
+  border-radius: 999px;
+  background: color-mix(in srgb, var(--soft) 65%, #fff);
+}
+.profile-menu.conn-menu {
+  width: auto;
+  min-width: 232px;
+}
+.conn-menu .conn-tiles {
+  justify-content: center;
+  padding: 8px;
+  border-radius: 14px;
+  background: color-mix(in srgb, var(--soft) 65%, #fff);
+}
+.conn-menu-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 16px;
+  min-height: 32px;
+  padding: 0 4px;
+  font-size: 16px;
+}
+.conn-menu-note {
+  margin: 0;
+  padding: 0 4px;
+  font-size: 16px;
+  font-weight: 700;
+  color: var(--fail);
 }
 
 /* Menu do avatar do menu lateral (SideNavProfile): cartão de vidro no top layer, sem escurecer a tela.

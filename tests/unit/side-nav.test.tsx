@@ -5,6 +5,8 @@ import { describe, expect, it, vi } from "vitest";
 const { openNewAppointment } = vi.hoisted(() => ({ openNewAppointment: vi.fn() }));
 vi.mock("next/navigation", () => ({ usePathname: () => "/clientes/42" }));
 vi.mock("@/features/appointments/QuickBook", () => ({ openNewAppointment }));
+// Push deste aparelho ligado: a notificação não entra na conta das conexões desligadas
+vi.mock("@/features/push/use-push-state", () => ({ usePushState: () => "on" }));
 
 import { SideNav } from "@/components/nav/SideNav";
 
@@ -46,5 +48,40 @@ describe("SideNav", () => {
     unmount();
     render(<SideNav studioName={null} pendencias={0} isAdmin />);
     expect(screen.getByRole("link", { name: "Admin" })).toHaveAttribute("href", "/admin");
+  });
+
+  it("botão Conexões: contador só com algo desligado, cartão com Ajustes e 4 ícones", () => {
+    const { unmount } = render(<SideNav studioName={null} pendencias={0} whatsapp="open" calendar locationOn />);
+    // Tudo ligado: sem contador
+    expect(screen.queryByText(/desligada/)).not.toBeInTheDocument();
+    unmount();
+    const { container } = render(<SideNav studioName={null} pendencias={0} whatsapp="other" calendar={false} locationOn />);
+    const btn = screen.getByRole("button", { name: /^Conexões/ });
+    expect(btn).toHaveAttribute("aria-haspopup", "dialog");
+    expect(within(btn).getByText("2", { exact: false })).toBeInTheDocument();
+    const card = container.querySelector<HTMLElement>("dialog.conn-menu")!;
+    expect(within(card).getByRole("link", { name: /^Conexões/, hidden: true })).toHaveAttribute("href", "/ajustes");
+    expect(within(card).getByRole("link", { name: "WhatsApp: desligado", hidden: true })).toBeInTheDocument();
+    expect(within(card).getByText("WhatsApp e Calendário desligados")).toBeInTheDocument();
+  });
+
+  it("recolher o menu troca o rótulo, marca o estado e grava o cookie", () => {
+    render(<SideNav studioName={null} pendencias={0} />);
+    const nav = screen.getByRole("navigation", { name: "Navegação principal" });
+    const toggle = within(nav).getByRole("button", { name: "Recolher menu lateral" });
+    expect(toggle).toHaveAttribute("aria-expanded", "true");
+    expect(nav).not.toHaveAttribute("data-collapsed");
+    fireEvent.click(toggle);
+    expect(nav).toHaveAttribute("data-collapsed", "true");
+    expect(within(nav).getByRole("button", { name: "Expandir menu lateral" })).toHaveAttribute("aria-expanded", "false");
+    expect(document.cookie).toContain("bubbly-sidenav=collapsed");
+    fireEvent.click(within(nav).getByRole("button", { name: "Expandir menu lateral" }));
+    expect(nav).not.toHaveAttribute("data-collapsed");
+    expect(document.cookie).toContain("bubbly-sidenav=open");
+  });
+
+  it("menu já recolhido vindo do servidor", () => {
+    render(<SideNav studioName={null} pendencias={0} collapsed />);
+    expect(screen.getByRole("navigation", { name: "Navegação principal" })).toHaveAttribute("data-collapsed", "true");
   });
 });
