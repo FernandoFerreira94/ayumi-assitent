@@ -6,7 +6,7 @@ import { monthRange } from "@/features/finance/period";
 import { getHours } from "@/features/hours/core";
 import { getFeatures } from "@/features/salon/features";
 import { loadCommissions } from "@/features/team/commission-server";
-import { listPendingInvites, listProfessionals, listTerms } from "@/features/team/core";
+import { listPayouts, listPendingInvites, listProfessionals, listTerms } from "@/features/team/core";
 import { membersOf } from "@/features/team/membership";
 import { managerRows } from "@/features/team/access";
 import { canAs } from "@/features/team/permissions";
@@ -28,7 +28,7 @@ export default async function EquipePage({ searchParams }: PageProps<"/equipe">)
   const owner = canAs(me, "team.terms");
   const { p } = await searchParams;
   const ym = todayStr().slice(0, 7);
-  const [{ pros, invites, hours, terms, features }, members] = await Promise.all([
+  const [{ pros, invites, hours, terms, payouts, features }, members] = await Promise.all([
     withTenant(me.tenantId, async (tx) => {
       const pros = await listProfessionals(tx);
       const hours = new Map<string, Awaited<ReturnType<typeof getHours>>>();
@@ -38,6 +38,8 @@ export default async function EquipePage({ searchParams }: PageProps<"/equipe">)
         invites: await listPendingInvites(tx, new Date()),
         hours,
         terms: owner ? await listTerms(tx) : null,
+        // "Como recebe" (chave Pix, conta): só a dona; a gerente nem recebe o dado
+        payouts: owner ? await listPayouts(tx) : null,
         features: await getFeatures(tx),
       };
     }),
@@ -61,6 +63,7 @@ export default async function EquipePage({ searchParams }: PageProps<"/equipe">)
       inviteId: invite?.id ?? null,
       hours: hours.get(p.id) ?? [],
       terms: terms?.get(p.id) ?? null,
+      payout: payouts?.get(p.id) ?? null,
       month: row
         ? {
             services: row.services,

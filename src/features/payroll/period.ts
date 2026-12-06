@@ -1,6 +1,7 @@
 // Períodos de fechamento da equipe. Datas YYYY-MM-DD, fim inclusivo; só aritmética de calendário (sem Date local).
 import { addDays } from "@/lib/dates";
 
+export const PAYROLL_PERIODS = ["weekly", "biweekly", "semimonthly", "monthly"] as const;
 export type PayrollPeriodKind = "weekly" | "biweekly" | "semimonthly" | "monthly";
 export type Period = { start: string; end: string };
 

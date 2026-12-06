@@ -26,13 +26,14 @@ export function ExportDataButton() {
     download(`bubbly-clientes-${day}.csv`, res.data.clientes);
     download(`bubbly-agendamentos-${day}.csv`, res.data.agendamentos);
     download(`bubbly-despesas-${day}.csv`, res.data.despesas);
+    download(`bubbly-equipe-${day}.csv`, res.data.equipe);
     notify.success("Planilhas baixadas");
   }
 
   return (
     <section aria-label="Seus dados" className="glass grid gap-2 rounded-[1.75rem] p-5">
       <h2 className="font-bold">Seus dados</h2>
-      <p className="text-sm font-semibold text-muted">Baixe seus clientes, agendamentos e despesas em planilhas.</p>
+      <p className="text-sm font-semibold text-muted">Baixe seus clientes, agendamentos, despesas e equipe em planilhas.</p>
       <button
         type="button"
         onClick={() => void run()}

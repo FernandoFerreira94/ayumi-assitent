@@ -9,6 +9,7 @@ import { Icon } from "@/components/ui/Icon";
 import { formatBRL } from "@/lib/dates";
 import { ERROR_MESSAGES, type ErrorCode } from "@/lib/errors";
 import { addProfessional, cancelInvite } from "./actions";
+import { payoutLine } from "./payout";
 import {
   Dot,
   InvitePanel,
@@ -143,6 +144,7 @@ export function TeamList({
                 <th className="px-5 py-3">Pessoa</th>
                 <th className="px-3 py-3">Papel</th>
                 {money ? <th className="px-3 py-3">Vínculo</th> : <th className="px-3 py-3">Acesso</th>}
+                {money ? <th className="px-3 py-3">Como recebe</th> : null}
                 {money ? <th className="px-3 py-3 text-right">Recebido</th> : null}
                 {money ? <th className="px-5 py-3 text-right">Este mês</th> : null}
               </tr>
@@ -186,6 +188,11 @@ export function TeamList({
                             : "Sem acesso"}
                   </td>
                   {money ? (
+                    <td className="max-w-48 truncate px-3 py-3 text-muted">
+                      {t.role === "owner" ? "—" : payoutLine(t.payout)}
+                    </td>
+                  ) : null}
+                  {money ? (
                     <td className="px-3 py-3 text-right tabular-nums">
                       {t.month ? formatBRL(t.month.receivedCents) : <span className="text-muted">—</span>}
                     </td>
@@ -209,6 +216,7 @@ export function TeamList({
                     <RoleBadge role="admin" />
                   </td>
                   <td className="px-3 py-3 text-muted">não atende</td>
+                  {money ? <td className="px-3 py-3 text-muted">—</td> : null}
                   {money ? <td className="px-3 py-3 text-right text-muted">—</td> : null}
                   {money ? <td className="px-5 py-3 text-right text-muted">—</td> : null}
                 </tr>

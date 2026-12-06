@@ -1,8 +1,9 @@
-import { and, asc, count, eq, gt, gte, inArray, isNull, max, sql } from "drizzle-orm";
+import { and, asc, count, eq, gt, gte, inArray, isNotNull, isNull, max, sql } from "drizzle-orm";
 import type { Tx } from "@/db/client";
 import { appointments, professionals, teamInvites, tenants } from "@/db/schema";
 import { fail, ok, type ActionResult } from "@/lib/errors";
 import { hashInviteToken, inviteExpiresAt, newInviteToken } from "./invite";
+import type { Payout } from "./payout";
 import type { Terms } from "./terms";
 
 /** Atendimentos que ainda ocupam a agenda (cancelado, feito e falta já são histórico). */
@@ -231,6 +232,25 @@ export async function writeTerms(tx: Tx, professionalId: string, t: Terms, now: 
       payoutTo: t.payoutTo,
       termsSavedAt: now,
     })
+    .where(eq(professionals.id, professionalId))
+    .returning({ id: professionals.id });
+  return rows.length ? ok() : fail("NOT_FOUND");
+}
+
+/** "Como recebe" de cada profissional que já tem forma de pagamento salva (só a dona recebe). */
+export async function listPayouts(tx: Tx): Promise<Map<string, Payout>> {
+  const rows = await tx
+    .select({ id: professionals.id, method: professionals.payoutMethod, details: professionals.payoutDetails })
+    .from(professionals)
+    .where(isNotNull(professionals.payoutMethod));
+  return new Map(rows.map((r) => [r.id, { method: r.method!, details: r.details }]));
+}
+
+/** Grava o "Como recebe" já validado (`payout.validatePayout`). */
+export async function writePayout(tx: Tx, professionalId: string, p: Payout): Promise<ActionResult> {
+  const rows = await tx
+    .update(professionals)
+    .set({ payoutMethod: p.method, payoutDetails: p.details })
     .where(eq(professionals.id, professionalId))
     .returning({ id: professionals.id });
   return rows.length ? ok() : fail("NOT_FOUND");

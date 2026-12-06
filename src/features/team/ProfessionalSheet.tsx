@@ -17,11 +17,13 @@ import {
   reactivateProfessional,
   removeProfessional,
   renameProfessional,
+  savePayout,
   saveTerms,
   setMemberRole,
   type InviteLink,
 } from "./actions";
 import type { CommissionRow } from "./commission";
+import { PAYOUT_DETAILS_MAX, PAYOUT_LABEL, PAYOUT_METHODS, PIX_KEY_MAX, type Payout, type PayoutMethod } from "./payout";
 import { DEFAULT_TERMS, type Bond, type RentPeriod, type Terms } from "./terms";
 
 export { Dot } from "./Dot";
@@ -58,6 +60,8 @@ export type TeamMember = {
   hours: Day[];
   /** Vínculo salvo (só chega para a dona) */
   terms: Terms | null;
+  /** Como a dona paga (só chega para a dona; nunca para a gerente) */
+  payout?: Payout | null;
   /** Comissão do mês (só para a dona, com a comissão ligada) */
   month: MonthSummary | null;
 };
@@ -242,10 +246,16 @@ export function ProfessionalSheet({
   const [error, setError] = useState<{ field: string; message: string } | null>(null);
   const [busy, setBusy] = useState(false);
   const [editHours, setEditHours] = useState(false);
+  const [payMethod, setPayMethod] = useState<PayoutMethod>(pro.payout?.method ?? "pix");
+  const [payDetails, setPayDetails] = useState(pro.payout?.details ?? "");
 
   const terms = termsOf(draft);
   const termsDirty = showTerms && !sameTerms(terms, termsOf(draftOf(initialTerms)));
   const roleDirty = showRole && role !== pro.role;
+  const payoutDirty =
+    showTerms &&
+    (payMethod !== (pro.payout?.method ?? "pix") ||
+      (payMethod !== "cash" && payDetails.trim() !== (pro.payout?.details ?? "")));
   const nameDirty = name.trim() !== pro.name || color !== (isServiceColor(pro.color) ? pro.color : null);
   const set = <K extends keyof TermsDraft>(k: K, v: TermsDraft[K]) => {
     setDraft((d) => ({ ...d, [k]: v }));
@@ -258,6 +268,12 @@ export function ProfessionalSheet({
     if (termsDirty) {
       const e = termsError(terms);
       if (e) return setError(e);
+    }
+    if (payoutDirty && payMethod !== "cash") {
+      const d = payDetails.trim();
+      if (!d) return setError({ field: "details", message: "Informe os dados para pagar." });
+      if (d.length > (payMethod === "pix" ? PIX_KEY_MAX : PAYOUT_DETAILS_MAX))
+        return setError({ field: "details", message: `Use até ${payMethod === "pix" ? PIX_KEY_MAX : PAYOUT_DETAILS_MAX} caracteres.` });
     }
     setBusy(true);
     const fail = (code: ErrorCode, field?: string) => {
@@ -281,9 +297,13 @@ export function ProfessionalSheet({
       const res = await saveTerms(pro.id, terms);
       if (!res.ok) return fail(res.code, res.field);
     }
+    if (payoutDirty) {
+      const res = await savePayout(pro.id, { method: payMethod, details: payMethod === "cash" ? null : payDetails });
+      if (!res.ok) return fail(res.code, res.field);
+    }
     setBusy(false);
     if (termsDirty) notify.success("Vínculo salvo", "O mês todo será recalculado com o novo vínculo");
-    else if (nameDirty || roleDirty) notify.success("Salvo");
+    else if (nameDirty || roleDirty || payoutDirty) notify.success("Salvo");
     onDone();
   }
 
@@ -420,6 +440,53 @@ export function ProfessionalSheet({
                 sub={`Precisa do Mercado Pago de ${first} (em breve)`}
               />
             </div>
+          </section>
+
+          <section className="grid gap-2" aria-label="Como recebe">
+            <p className={sectionLabel} id={`recebe-${pro.id}`}>
+              Como recebe
+            </p>
+            <div role="radiogroup" aria-labelledby={`recebe-${pro.id}`} className="grid grid-cols-2 gap-2 sm:grid-cols-4">
+              {PAYOUT_METHODS.map((m) => (
+                <button
+                  key={m}
+                  type="button"
+                  role="radio"
+                  aria-checked={payMethod === m}
+                  onClick={() => {
+                    setPayMethod(m);
+                    setError(null);
+                  }}
+                  className={`min-h-12 rounded-2xl border-[1.5px] px-3 font-bold transition-colors ${
+                    payMethod === m ? "border-primary bg-soft/60 text-primary-text" : "border-line bg-surface"
+                  }`}
+                >
+                  {m === "transfer" ? "Transf." : PAYOUT_LABEL[m]}
+                </button>
+              ))}
+            </div>
+            {payMethod !== "cash" ? (
+              <label className={`grid gap-1.5 ${sectionLabel}`}>
+                {payMethod === "pix" ? "Chave Pix" : payMethod === "transfer" ? "Dados da conta" : "Como combinaram"}
+                <input
+                  value={payDetails}
+                  onChange={(e) => {
+                    setPayDetails(e.target.value);
+                    setError(null);
+                  }}
+                  maxLength={payMethod === "pix" ? PIX_KEY_MAX : PAYOUT_DETAILS_MAX}
+                  autoComplete="off"
+                  aria-invalid={error?.field === "details" ? true : undefined}
+                  className={`${field} normal-case tracking-normal`}
+                />
+              </label>
+            ) : null}
+            {error?.field === "details" ? (
+              <p role="alert" className="text-sm font-semibold text-fail">
+                {error.message === "Confira este campo." ? "Informe os dados para pagar." : error.message}
+              </p>
+            ) : null}
+            <p className="text-sm font-semibold text-muted">Só você e {first} veem esse dado.</p>
           </section>
 
           <MonthCard

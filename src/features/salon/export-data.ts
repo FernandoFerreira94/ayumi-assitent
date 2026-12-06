@@ -1,11 +1,13 @@
 import { asc, eq, isNull } from "drizzle-orm";
 import { withTenant } from "@/db/client";
-import { appointments, clients, expenseCategories, expenses, services, tenants } from "@/db/schema";
+import { appointments, clients, expenseCategories, expenses, professionals, services, tenants } from "@/db/schema";
 import { receivedCents, serviceLabel } from "@/features/appointments/core";
+import { PAYOUT_LABEL } from "@/features/team/payout";
 import { toCsv } from "./export-csv";
 import { buildDespesasDemonstrativo } from "./export-demonstrativo";
 
-export type ExportFiles = { clientes: string; agendamentos: string; despesas: string };
+export type ExportFiles = { clientes: string; agendamentos: string; despesas: string; equipe: string };
+
 
 /** Três planilhas CSV só com os dados deste estúdio (LGPD, portabilidade). */
 export async function exportTenantData(tenantId: string, now = new Date()): Promise<ExportFiles> {
@@ -44,6 +46,14 @@ export async function exportTenantData(tenantId: string, now = new Date()): Prom
         .innerJoin(clients, eq(clients.id, appointments.clientId))
         .innerJoin(services, eq(services.id, appointments.serviceId))
         .orderBy(asc(appointments.startsAt)),
+      equipe: await tx
+        .select({
+          nome: professionals.displayName,
+          comoRecebe: professionals.payoutMethod,
+          dadosDePagamento: professionals.payoutDetails,
+        })
+        .from(professionals)
+        .orderBy(asc(professionals.position), asc(professionals.createdAt)),
       desp: await tx
         .select({
           data: expenses.spentOn,
@@ -75,6 +85,15 @@ export async function exportTenantData(tenantId: string, now = new Date()): Prom
         status: a.status,
       })),
       ["inicio", "cliente", "servicos", "valor", "status"],
+    ),
+    // Como a dona paga cada profissional (chave Pix, conta): dado dela, sai junto com o resto (LGPD)
+    equipe: toCsv(
+      data.equipe.map((e) => ({
+        nome: e.nome,
+        comoRecebe: e.comoRecebe ? PAYOUT_LABEL[e.comoRecebe] : "",
+        dadosDePagamento: e.dadosDePagamento ?? "",
+      })),
+      ["nome", "comoRecebe", "dadosDePagamento"],
     ),
     despesas: buildDespesasDemonstrativo({
       studio: data.salon?.name ?? "",

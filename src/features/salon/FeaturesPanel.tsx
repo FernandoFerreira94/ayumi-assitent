@@ -6,9 +6,11 @@ import { notify } from "@/components/feedback/toast";
 import { Icon } from "@/components/ui/Icon";
 import { Switch } from "@/components/ui/Switch";
 import { saveFeatures } from "./actions";
+import { PayrollPeriodRow } from "./PayrollPeriodRow";
 import type { Features } from "./features";
 
-type Toggle = { key: keyof Features; title: string; sub: string; on: string; off: string; note?: string };
+type FlagKey = "commissionEnabled" | "professionalSeesAllClients" | "ownerCalendarAll";
+type Toggle = { key: FlagKey; title: string; sub: string; on: string; off: string; note?: string };
 
 /** Ligar ou desligar o calendário do salão não refaz os eventos que já estão no Google (sem ressincronizar tudo). */
 export const SALON_CALENDAR_NOTE = "Vale para os próximos atendimentos e os que forem alterados.";
@@ -57,7 +59,7 @@ const row = "flex min-h-16 items-center gap-3 border-t border-line px-4 py-3 fir
  */
 export function FeaturesPanel({ plan, features }: { plan: "individual" | "empresa"; features: Features }) {
   const [state, setState] = useState(features);
-  const [busy, setBusy] = useState<keyof Features | null>(null);
+  const [busy, setBusy] = useState<FlagKey | null>(null);
 
   async function flip(t: Toggle, next: boolean) {
     setState((s) => ({ ...s, [t.key]: next }));
@@ -97,6 +99,7 @@ export function FeaturesPanel({ plan, features }: { plan: "individual" | "empres
             <Switch checked={state[t.key]} label={t.title} busy={busy === t.key} onChange={(v) => flip(t, v)} />
           </li>
         ))}
+        {state.commissionEnabled ? <PayrollPeriodRow kind={state.payrollPeriod} /> : null}
         <li className="border-t border-line">
           <Link href="/ajustes/mensagens#ia" className="flex min-h-16 items-center gap-3 px-4 py-3">
             <span className="min-w-0 flex-1">
