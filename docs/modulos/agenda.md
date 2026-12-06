@@ -54,6 +54,7 @@
 - Dados: `loadNext` (separado de `loadDashboard`, em `dashboard/data.ts`) + regra pura `upcoming()` em `dashboard/rules.ts`: conta pendente/confirmado/pediu remarcar que ainda não acabaram, incluindo quem está em atendimento.
 - Testes: `tests/unit/next-drawer.test.tsx`, `tests/unit/dashboard-rules.test.ts`, `tests/db/dashboard-next.test.ts`, e2e `shell.spec.ts` "lingueta abre os próximos de hoje" (iphone-15).
 - Pendente: Empresa (chips por profissional, bloco por profissional) vem na branch `claude/empresa`.
+- Tocar num item da gaveta ou no card "Próximo cliente" abre a folha do agendamento (06/12): `appointmentHref` (`dashboard/rules.ts`) monta `/agenda?d=AAAA-MM-DD&appt=<id>` (sem `d` quando é hoje); `PainelPage` repassa `appt` como `openId` ao `DaySchedule`/`AgendaDay`, que abre a folha sozinha. Se o agendamento não existe mais, `notify.warning` avisa. Teste: `appointmentHref` em `dashboard-rules.test.ts`.
 
 ## Lista de agendamentos com sinal (23/11)
 
