@@ -237,7 +237,7 @@ export function AppointmentCard({
         (status === "done" && payment.state === "on_service")) &&
       status !== "cancelled" &&
       status !== "no_show" ? (
-        <OnlineDepositStatus appointmentId={id} onPaid={() => setOnlinePaid(true)} />
+        <OnlineDepositStatus appointmentId={id} canSend={open} onPaid={() => setOnlinePaid(true)} />
       ) : null}
       {session && status !== "cancelled" ? (
         <p
