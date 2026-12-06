@@ -287,7 +287,7 @@ export function AgendaDay({
   async function save(id: string, span: Span, from: Span, mode: DragMode, notifyClient: boolean, isUndo = false) {
     setMoved((m) => ({ ...m, [id]: span }));
     const name = firstName(appointments.find((a) => a.id === id)?.clientName ?? "");
-    const res = await rescheduleAppointment(id, date, hhmm(span.start), span.end - span.start, notifyClient).catch(
+    const res = await rescheduleAppointment(id, date, hhmm(span.start), span.end - span.start, notifyClient, isUndo).catch(
       () => null,
     );
     if (!res || !res.ok) {
