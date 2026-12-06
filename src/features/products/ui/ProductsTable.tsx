@@ -31,7 +31,7 @@ export function ProductsTable({
             <th scope="col" className={th}>
               Produto
             </th>
-            <th scope="col" className={th}>
+            <th scope="col" className={`${th} hidden xl:table-cell`}>
               Tipo
             </th>
             <th scope="col" className={th}>
@@ -46,7 +46,7 @@ export function ProductsTable({
             <th scope="col" className={`${th} text-right`}>
               Margem
             </th>
-            <th scope="col" className={`${th} text-right`}>
+            <th scope="col" className={`${th} hidden text-right xl:table-cell`}>
               Vendidos no mês
             </th>
             <th scope="col" className={th}>
@@ -71,10 +71,14 @@ export function ProductsTable({
                       {p.category ? (
                         <span className="block truncate text-sm font-semibold text-muted">{p.category}</span>
                       ) : null}
+                      {/* Abaixo de xl as colunas Tipo e Vendidos somem; a informação vem aqui */}
+                      <span className="block truncate text-sm font-semibold text-muted xl:hidden">
+                        {KIND_LABEL[p.useKind]} · {p.soldThisMonth} vendidos no mês
+                      </span>
                     </span>
                   </button>
                 </td>
-                <td className="whitespace-nowrap px-3 py-3 xl:px-4 font-semibold text-muted">
+                <td className="hidden whitespace-nowrap px-3 py-3 font-semibold text-muted xl:table-cell xl:px-4">
                   {KIND_LABEL[p.useKind]}
                 </td>
                 <td className="px-3 py-3 xl:px-4">
@@ -93,7 +97,9 @@ export function ProductsTable({
                 >
                   {margin == null ? "—" : `${margin}%`}
                 </td>
-                <td className="px-3 py-3 xl:px-4 text-right font-semibold tabular-nums">{p.soldThisMonth}</td>
+                <td className="hidden px-3 py-3 text-right font-semibold tabular-nums xl:table-cell xl:px-4">
+                  {p.soldThisMonth}
+                </td>
                 <td className="px-3 py-3 xl:px-4 text-right">
                   <button
                     type="button"
