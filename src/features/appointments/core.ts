@@ -492,6 +492,8 @@ export async function autoConcludePast(tx: Tx, now: Date = new Date()): Promise<
   return done;
 }
 
+const MOVABLE: Status[] = ["pending_confirmation", "confirmed", "reschedule_requested"];
+
 /**
  * Muda começo e fim de um atendimento (arrastar na agenda). Com o aviso esperando o Desfazer ("later"), o estado das
  * mensagens só é zerado quando o aviso sai (`sendRescheduleNotice`): arrastar e desfazer não mexe em nada. Só mudar a
@@ -506,12 +508,16 @@ export async function moveAppointment(
   notice: RescheduleNotice = "later",
 ): Promise<ActionResult<{ moved: boolean }>> {
   await lockTenant(tx, tenantId);
-  if (await overlapsBlock(tx, startsAt, endsAt)) return fail("SLOT_TAKEN", "time");
   const [before] = await tx
-    .select({ startsAt: appointments.startsAt })
+    .select({ startsAt: appointments.startsAt, status: appointments.status, bufferMin: appointments.bufferMin })
     .from(appointments)
     .where(eq(appointments.id, id));
-  const moved = !!before && before.startsAt.getTime() !== startsAt.getTime();
+  // Só pendente, confirmado ou "pediu remarcar" se mexe: concluído/faltou/cancelado já têm baixa e retorno
+  if (!before || !MOVABLE.includes(before.status)) return fail("NOT_ALLOWED");
+  // O intervalo depois do atendimento (bufferMin) também não pode encostar num bloqueio
+  if (await overlapsBlock(tx, startsAt, new Date(endsAt.getTime() + before.bufferMin * 60_000)))
+    return fail("SLOT_TAKEN", "time");
+  const moved = before.startsAt.getTime() !== startsAt.getTime();
   try {
     const rows = await tx.transaction((sp) =>
       sp
@@ -521,7 +527,7 @@ export async function moveAppointment(
           endsAt,
           ...(moved ? { ...(notice === "later" ? {} : SCHEDULE_RESET), ...noticeFields(notice, startsAt) } : {}),
         })
-        .where(and(eq(appointments.id, id), ne(appointments.status, "cancelled")))
+        .where(and(eq(appointments.id, id), inArray(appointments.status, MOVABLE)))
         .returning({ id: appointments.id }),
     );
     return rows.length ? ok({ moved }) : fail("NOT_ALLOWED");

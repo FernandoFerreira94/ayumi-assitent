@@ -36,6 +36,8 @@ import {
 } from "./core";
 import { PAYMENT_METHODS, parsePayment } from "./payment";
 import { dayVersion } from "./version";
+import { isPastMove } from "./reschedule-rules";
+import { clampOpenDepositCharge } from "@/features/payments/charges";
 import { bookingOptions, type BookingOptions } from "./options";
 import { candidateDays, pickRescheduleOptions, type SlotOption } from "./reschedule-options";
 import type { DatePref } from "@/features/messaging/date-pref";
@@ -414,9 +416,17 @@ export async function rescheduleAppointment(
   const startsAt = toInstant(p.data.date, p.data.time);
   const endsAt = new Date(startsAt.getTime() + p.data.durationMin * 60_000);
   try {
-    const res = await withTenant(tenantId, (tx) =>
-      moveAppointment(tx, tenantId, p.data.id, startsAt, endsAt, p.data.notifyClient ? "now" : "skip"),
-    );
+    const res = await withTenant(tenantId, async (tx) => {
+      // Atendimento futuro não vai para um horário que já venceu (corrigir quem passou e o Desfazer recente seguem livres)
+      const [cur] = await tx
+        .select({ startsAt: appointments.startsAt })
+        .from(appointments)
+        .where(eq(appointments.id, p.data.id));
+      if (cur && isPastMove(cur.startsAt, startsAt)) return fail("VALIDATION", "time");
+      const moved = await moveAppointment(tx, tenantId, p.data.id, startsAt, endsAt, p.data.notifyClient ? "now" : "skip");
+      if (moved.ok && moved.data.moved) await clampOpenDepositCharge(tx, p.data.id, startsAt);
+      return moved;
+    });
     if (!res.ok) return res;
     revalidatePath("/agenda");
     revalidatePath("/agendamentos");
