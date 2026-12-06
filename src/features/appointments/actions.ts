@@ -396,6 +396,8 @@ export async function rescheduleAppointment(
   time: string,
   durationMin: number,
   notifyClient = false,
+  /** Desfazer do arraste: devolve o horario antigo, mesmo que ja tenha passado. */
+  isUndo = false,
 ): Promise<ActionResult<{ sync: SyncResult; moved: boolean; notice: RescheduleNoticeResult | null }>> {
   const { tenantId } = await requireTenant();
   const p = z
@@ -422,7 +424,7 @@ export async function rescheduleAppointment(
         .select({ startsAt: appointments.startsAt })
         .from(appointments)
         .where(eq(appointments.id, p.data.id));
-      if (cur && isPastMove(cur.startsAt, startsAt)) return fail("VALIDATION", "time");
+      if (!isUndo && cur && isPastMove(cur.startsAt, startsAt)) return fail("VALIDATION", "time");
       const moved = await moveAppointment(tx, tenantId, p.data.id, startsAt, endsAt, p.data.notifyClient ? "now" : "skip");
       if (moved.ok && moved.data.moved) await clampOpenDepositCharge(tx, p.data.id, startsAt);
       return moved;
