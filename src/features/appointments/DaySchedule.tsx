@@ -35,6 +35,7 @@ export async function DaySchedule({
   base = "/calendario",
   calendar = false,
   actions = true,
+  openId,
 }: {
   tenantId: string;
   date: string;
@@ -44,6 +45,8 @@ export async function DaySchedule({
   calendar?: boolean;
   /** Fileira Bloquear/Agendar acima da linha do dia (o Painel não mostra: agenda pelo + da barra). */
   actions?: boolean;
+  /** Agendamento cuja folha abre sozinha (vem de "Próximos" no Painel). */
+  openId?: string;
 }) {
   const today = todayStr();
   // Janela de semanas para a rolagem lateral da faixa; ao rolar além dela a faixa recentraliza
@@ -146,6 +149,7 @@ export async function DaySchedule({
           {...bookingOptions(clients, services)}
           week={openHours}
           depositPct={wallet.depositPct}
+          openId={openId}
           blockButton={actions ? <NewBlockSheet date={date} today={today} /> : undefined}
         />
       </div>
