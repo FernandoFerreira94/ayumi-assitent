@@ -93,7 +93,9 @@ d("remarcar pelo arraste (Postgres real)", () => {
 
   it("concluído, faltou e cancelado não são movidos", async () => {
     for (const status of ["done", "no_show", "cancelled"]) {
-      const id = await insert("2030-02-01T12:00:00Z", "2030-02-01T13:00:00Z");
+      // um dia por status: o mesmo horario nao pode ter dois agendamentos ativos ao inserir
+      const day = status === "done" ? "01" : status === "no_show" ? "03" : "04";
+      const id = await insert(`2030-02-${day}T12:00:00Z`, `2030-02-${day}T13:00:00Z`);
       await admin`update appointments set status = ${status} where id = ${id}`;
       expect(await move(id, "2030-02-01T14:00:00Z", "2030-02-01T15:00:00Z")).toMatchObject({
         ok: false,
@@ -101,7 +103,7 @@ d("remarcar pelo arraste (Postgres real)", () => {
       });
       const [row] = await admin`select status, starts_at from appointments where id = ${id}`;
       expect(row.status).toBe(status);
-      expect(new Date(row.starts_at).toISOString()).toBe("2030-02-01T12:00:00.000Z");
+      expect(new Date(row.starts_at).toISOString()).toBe(`2030-02-${day}T12:00:00.000Z`);
     }
   });
 
