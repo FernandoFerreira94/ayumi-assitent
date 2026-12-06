@@ -107,6 +107,12 @@
 - 19/11 (carteira PR 3): `setStatus` acerta a carteira ao cancelar/faltar (crédito ou sinal retido) e devolve `wallet`; `insertAppointment` usa o crédito da cliente sozinho. Ver [carteira.md](carteira.md).
 - 19/11 (carteira PR 4): agendar com pacote usa a sessão sozinho; o serviço entra pelo valor da sessão (`appointments.client_package_id`). Ver [carteira.md](carteira.md).
 
+## Pagamento no card do dia (04/12)
+- Só o card da grade do dia (`AgendaDay`, `.ag-ev`). Regra pura `appointments/card-payment.ts` (`cardPayment(view, priceCents, status)`), a partir do `PaymentView` que já chega; `AgendaAppointment` ganhou `priceCents` (preenchido em `DaySchedule`).
+- Pago (`advance`, `paid`, `on_service`) → selo verde `.ag-pay[data-pay="paid"]` "✓ R$ 80,00"; sinal → `.ag-pay[data-pay="deposit"]` "R$ 30,00 de 80". Com 45 min+ a linha `.sub` troca data e duração por "**Pago** · Pix" ou "**Sinal pago** · falta R$ 50,00". `aria-label` ganha ", pago com Pix" ou ", sinal de R$ X pago, falta R$ Y".
+- Sem selo (preço simples como antes): a pagar, sinal pedido, serviço de R$ 0 e status faltou/cancelado (o sinal vira retido ou crédito, ver [carteira.md](carteira.md)).
+- Testes: `tests/unit/card-payment.test.ts`, e2e `tests/e2e/pagamento.spec.ts`.
+
 ## Agendar em 4 passos (23/11)
 
 - `BookingSteps` (dentro de `NewAppointmentSheet`, mesma Órbita e mesmo `createAppointment`, campos do form iguais): **Para quem?** (busca 16px, recentes de `bookingExtras.recentClientIds`, lista por letra com índice; tocou, avança) → **Qual serviço?** (cartões, até 5, total e duração no rodapé; com 1 serviço só, avança) → **Quando?** (faixa de 14 dias + "Outro dia"; horários livres de `bookingSlots(date, serviceIds)` = `freeSlots` com soma das durações + maior intervalo, grade de 15 min; "Outro horário" abre o seletor livre com aviso de fora do expediente/pausa) → **Tudo certo?** (resumo editável, total grande; Desconto, Sinal (Sem/Pedir à cliente/Já recebi), Já pagou tudo, Observação e prévia do WhatsApp = `bookingText`, cada um num diálogo; promoção com interruptor; `PauseConfirm` no rodapé).

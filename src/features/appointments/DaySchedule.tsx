@@ -75,6 +75,7 @@ export async function DaySchedule({
     serviceId: r.serviceId,
     serviceName: r.serviceName,
     price: formatBRL(r.priceCents),
+    priceCents: r.priceCents,
     status: r.status,
     color: r.serviceColor,
     discount:
@@ -145,7 +146,7 @@ export async function DaySchedule({
           {...bookingOptions(clients, services)}
           week={openHours}
           depositPct={wallet.depositPct}
-          blockButton={actions ? <NewBlockSheet date={date} /> : undefined}
+          blockButton={actions ? <NewBlockSheet date={date} today={today} /> : undefined}
         />
       </div>
     </>

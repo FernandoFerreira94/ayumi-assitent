@@ -21,6 +21,7 @@ export const NAV_ITEMS: readonly NavItem[] = [
   { href: "/vagas", label: "Vagas", icon: "vagas", group: "agenda" },
   { href: "/clientes", label: "Clientes", icon: "clientes", group: "negocio" },
   { href: "/servicos", label: "Serviços", icon: "servicos", group: "negocio" },
+  { href: "/produtos", label: "Produtos", icon: "produtos", group: "negocio" },
   { href: "/planos", label: "Planos", icon: "planos", group: "negocio" },
   { href: "/financeiro", label: "Financeiro", icon: "financeiro", group: "negocio" },
   { href: "/pagamentos", label: "Pagamentos", icon: "pagamentos", group: "negocio" },
