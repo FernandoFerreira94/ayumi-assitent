@@ -167,6 +167,7 @@ export function AgendaDay({
   week,
   depositPct,
   blockButton,
+  openId,
 }: {
   date: string;
   /** Janela da grade, 06–23 esticada se preciso. */
@@ -187,6 +188,8 @@ export function AgendaDay({
   depositPct?: number;
   /** Botão Bloquear; sem ele (no Painel) a fileira Bloquear/Agendar não aparece. */
   blockButton?: ReactNode;
+  /** Agendamento cuja folha abre sozinha (vem de "Próximos" no Painel). */
+  openId?: string;
 }) {
   const side = useSheetSide();
   // Horário otimista depois do arraste, até o servidor mandar a agenda nova
@@ -211,6 +214,19 @@ export function AgendaDay({
     null,
   );
   const [detailId, setDetailId] = useState<string | null>(null);
+  // Veio de "Próximos": abre a folha do agendamento; se ele não existe mais neste dia, avisa em vez de ficar mudo
+  const [seenOpenId, setSeenOpenId] = useState<string | undefined>(undefined);
+  if (openId !== seenOpenId) {
+    setSeenOpenId(openId);
+    if (openId && appointments.some((a) => a.id === openId)) setDetailId(openId);
+  }
+  useEffect(() => {
+    if (openId && !appointments.some((a) => a.id === openId)) {
+      notify.warning("Agendamento não encontrado", "Ele pode ter sido cancelado ou mudado de dia.");
+    }
+    // só quando chega um agendamento novo para abrir
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [openId]);
   const [showTip, setShowTip] = useState(false);
   const [temp, setTemp] = useState<Span | null>(null);
   const [newKey, setNewKey] = useState(0);

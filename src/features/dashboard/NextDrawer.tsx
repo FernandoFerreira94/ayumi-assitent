@@ -5,6 +5,7 @@ import { useRef } from "react";
 import { Icon } from "@/components/ui/Icon";
 import type { Status } from "@/features/appointments/schema";
 import { formatTime, todayStr } from "@/lib/dates";
+import { appointmentHref } from "./rules";
 import { useCloseOnHide } from "@/lib/use-close-on-hide";
 import type { NextInfo } from "./next";
 import { NextClient } from "./NextClient";
@@ -155,11 +156,10 @@ function LaterList({ id, title, items, empty }: { id: string; title: string; ite
           {items.map((item) => {
             const status = STATUS[item.status];
             const color = item.serviceColor || "lav";
-            const day = todayStr(item.startsAt);
             return (
               <li key={item.id}>
                 <Link
-                  href={day === todayStr() ? "/agenda" : `/agenda?d=${day}`}
+                  href={appointmentHref(item.startsAt, item.id, todayStr())}
                   className="next-later-item flex items-center gap-3 rounded-2xl px-3 py-2.5"
                 >
                 <span className="w-11 shrink-0 text-sm font-bold tabular-nums">{formatTime(item.startsAt)}</span>
