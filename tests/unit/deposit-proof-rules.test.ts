@@ -6,6 +6,8 @@ import {
   parseLocalDateTime,
   PROOF_RECEIVED_TEXT,
   PROOF_UNREADABLE_TEXT,
+  payeeMatches,
+  settlePayeeByName,
   proofAckText,
   type ProofReading,
 } from "@/features/deposit-proofs/rules";
@@ -89,6 +91,7 @@ describe("comprovante do sinal: leitura", () => {
       paidAt: new Date("2026-12-03T13:04:00Z"),
       txnId: "E123456789",
       payee: "yes",
+      payeeName: null,
       confidence: 0.95,
     });
     expect(
@@ -96,6 +99,39 @@ describe("comprovante do sinal: leitura", () => {
     ).toMatchObject({ isReceipt: false, amountCents: null, txnId: null, payee: "unsure" });
     expect(parseReading('{"comprovante":true,"confianca":2}')).toBeNull();
     expect(parseReading("não sei")).toBeNull();
+    expect(
+      parseReading('{"comprovante":true,"destinatario":"nao","nome_destinatario":"WEB CODE","confianca":0.95}'),
+    ).toMatchObject({ payee: "no", payeeName: "WEB CODE" });
+  });
+  // Produção 04/12: comprovante para "WEB CODE" num estúdio chamado "WebCode Software"
+  it("destinatário confere sem ligar para caixa, espaços, acentos ou LTDA", () => {
+    expect(payeeMatches("WEB CODE", ["WebCode Software", null])).toBe(true);
+    expect(payeeMatches("Estúdio Bela LTDA", ["ESTUDIO BELA"])).toBe(true);
+    expect(payeeMatches("ana paula silva", [null, "Ana Paula Silva"])).toBe(true);
+    expect(payeeMatches("WEB DESIGN", ["WebCode Software"])).toBe(false);
+    // Nome curto demais é ambíguo: "MARIA" não vale por "Maria Studio"
+    expect(payeeMatches("MARIA", ["Maria Studio"])).toBe(false);
+    expect(payeeMatches(null, ["WebCode Software"])).toBe(false);
+    expect(payeeMatches("LTDA", ["LTDA"])).toBe(false);
+  });
+  it("começo de nome só em palavras inteiras e com 2 palavras ou 10 letras", () => {
+    // Primeiro nome sozinho não vale pela profissional inteira (outra Fernanda)
+    expect(payeeMatches("FERNANDA SOUZA", [null, "Fernanda"])).toBe(false);
+    // Nome mascarado ("FERNAN***") é curto demais
+    expect(payeeMatches("FERNAN***", [null, "Fernanda Lima"])).toBe(false);
+    // Não corta palavra no meio
+    expect(payeeMatches("ANAPAU", [null, "Ana Paula"])).toBe(false);
+    expect(payeeMatches("ANA PAU", [null, "Ana Paula Silva"])).toBe(false);
+    expect(payeeMatches("WEBCODE SOFTWARE", ["Web Code"])).toBe(true);
+    expect(payeeMatches("ANA PAULA", [null, "Ana Paula Silva"])).toBe(true);
+  });
+  it("nome só desempata o 'incerto': o 'não' da IA continua não", () => {
+    const named = { ...ok, payeeName: "WEB CODE" };
+    expect(settlePayeeByName({ ...named, payee: "unsure" }, ["WebCode Software"]).payee).toBe("yes");
+    expect(settlePayeeByName({ ...named, payee: "no" }, ["WebCode Software"]).payee).toBe("no");
+    expect(settlePayeeByName({ ...ok, payee: "unsure", payeeName: "OUTRA PESSOA" }, ["WebCode Software"]).payee).toBe(
+      "unsure",
+    );
   });
 });
 
@@ -123,6 +159,21 @@ describe("webhook: foto e PDF", () => {
       attachment: { kind: "pdf" },
     });
     expect(up({ documentMessage: { mimetype: "application/zip" } })).toBeNull();
+  });
+  // Produção 04/12: comprovante enviado "como arquivo" no WhatsApp chega como documentMessage JPG e era descartado
+  it("foto enviada como arquivo (documento com mimetype de imagem) vira anexo de imagem", () => {
+    expect(up({ documentMessage: { mimetype: "image/jpeg", fileName: "IMG-20261204-WA0044.jpg" } })).toMatchObject({
+      text: "[foto]",
+      media: true,
+      attachment: { kind: "image", mime: "image/jpeg" },
+    });
+    expect(
+      up({
+        documentWithCaptionMessage: {
+          message: { documentMessage: { mimetype: "image/png", caption: "segue o comprovante" } },
+        },
+      }),
+    ).toMatchObject({ text: "segue o comprovante", attachment: { kind: "image", mime: "image/png" } });
   });
   it("foto mandada pela dona não é anexo da cliente", () => {
     const r = parseUpsert({
