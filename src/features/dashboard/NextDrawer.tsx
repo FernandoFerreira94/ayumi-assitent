@@ -1,9 +1,10 @@
 "use client";
 
+import Link from "next/link";
 import { useRef } from "react";
 import { Icon } from "@/components/ui/Icon";
 import type { Status } from "@/features/appointments/schema";
-import { formatTime } from "@/lib/dates";
+import { formatTime, todayStr } from "@/lib/dates";
 import { useCloseOnHide } from "@/lib/use-close-on-hide";
 import type { NextInfo } from "./next";
 import { NextClient } from "./NextClient";
@@ -125,8 +126,15 @@ export function NextDrawer({ next, later, tomorrow = [], isToday = true, count }
             <NextClient next={next} isToday={isToday} />
           </div>
 
-          {later.length > 0 ? <LaterList id="next-drawer-later" title="Depois" items={later} /> : null}
-          <LaterList id="next-drawer-tomorrow" title={isToday ? "Amanhã" : "Dia seguinte"} items={tomorrow} empty={isToday ? "Nenhum agendamento amanhã." : "Nenhum agendamento no dia seguinte."} />
+          {/* Tocar num atendimento da lista leva à agenda do dia dele; a gaveta fecha antes */}
+          <div
+            onClick={(e) => {
+              if ((e.target as Element).closest("a")) close();
+            }}
+          >
+            {later.length > 0 ? <LaterList id="next-drawer-later" title="Depois" items={later} /> : null}
+            <LaterList id="next-drawer-tomorrow" title={isToday ? "Amanhã" : "Dia seguinte"} items={tomorrow} empty={isToday ? "Nenhum agendamento amanhã." : "Nenhum agendamento no dia seguinte."} />
+          </div>
         </div>
       </dialog>
     </>
@@ -147,8 +155,13 @@ function LaterList({ id, title, items, empty }: { id: string; title: string; ite
           {items.map((item) => {
             const status = STATUS[item.status];
             const color = item.serviceColor || "lav";
+            const day = todayStr(item.startsAt);
             return (
-              <li key={item.id} className="next-later-item flex items-center gap-3 rounded-2xl px-3 py-2.5">
+              <li key={item.id}>
+                <Link
+                  href={day === todayStr() ? "/agenda" : `/agenda?d=${day}`}
+                  className="next-later-item flex items-center gap-3 rounded-2xl px-3 py-2.5"
+                >
                 <span className="w-11 shrink-0 text-sm font-bold tabular-nums">{formatTime(item.startsAt)}</span>
                 <span aria-hidden="true" className="h-9 w-1 shrink-0 rounded-full" style={{ background: `var(--svc-${color})` }} />
                 <div className="min-w-0 flex-1">
@@ -156,6 +169,7 @@ function LaterList({ id, title, items, empty }: { id: string; title: string; ite
                   <p className="truncate text-xs font-semibold text-muted">{item.serviceName}</p>
                 </div>
                 {status ? <span className={`shrink-0 rounded-full px-2.5 py-1 text-xs font-bold ${status.cls}`}>{status.text}</span> : null}
+                </Link>
               </li>
             );
           })}
