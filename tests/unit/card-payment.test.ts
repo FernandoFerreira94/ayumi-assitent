@@ -24,7 +24,7 @@ describe("selo de pagamento no card do dia", () => {
     expect(cardPayment(v, 8000)).toMatchObject({ kind: "paid", strong: "Pago", rest: null });
   });
   it("concluído sem marcação conta como pago, sem forma", () => {
-    const v = paymentView({ paidAt: null, startsAt: start, status: "done", paymentMethod: null, priceCents: 8000 });
+    const v = paymentView({ paidAt: null, startsAt: start, status: "done", paymentMethod: null, priceCents: 8000, now: after });
     expect(cardPayment(v, 8000)).toMatchObject({ kind: "paid", amount: formatBRL(8000), rest: null });
   });
   it("pago acima do preço: o selo mostra o preço, não o pago", () => {
