@@ -1,5 +1,7 @@
 import AxeBuilder from "@axe-core/playwright";
 import { expect, test } from "./fixtures";
+import { preencheAgendar } from "./agendar";
+import { todayStr } from "../../src/lib/dates";
 
 const TABS = [
   { href: "/agenda", name: "Painel", heading: /^(Bom dia|Boa tarde|Boa noite)/ },
@@ -108,3 +110,54 @@ for (const t of TABS) {
     expect(violations.filter((v) => v.impact === "serious" || v.impact === "critical")).toEqual([]);
   });
 }
+
+test("lingueta abre os próximos de hoje", async ({ page }) => {
+  // O seletor livre vai até 22:00: depois disso não há horário de hoje que ainda não acabou
+  const hora = Number(new Intl.DateTimeFormat("pt-BR", { hour: "numeric", hour12: false, timeZone: "America/Sao_Paulo" }).format(new Date()));
+  test.skip(hora >= 21, "sem horário livre hoje depois das 21h");
+
+  await page.goto("/servicos");
+  await page.getByRole("button", { name: "Criar serviço" }).click();
+  await page.getByRole("dialog").getByRole("textbox", { name: "Nome", exact: true }).fill("Escova");
+  await page.getByRole("dialog").getByRole("textbox", { name: /Preço/ }).fill("80,00");
+  await page.getByRole("dialog").getByRole("button", { name: "Criar serviço" }).click();
+  await expect(page.getByText("Serviço criado")).toBeVisible();
+  await page.goto("/clientes");
+  await page.getByRole("button", { name: "Novo cliente" }).click();
+  await page.getByLabel("Nome").fill("Ana Lima");
+  await page.getByLabel("WhatsApp").fill("11987650000");
+  await page.getByRole("button", { name: "Salvar" }).click();
+  await expect(page.getByText("Cliente cadastrado")).toBeVisible();
+
+  await page.goto(`/calendario?d=${todayStr()}`);
+  await page.getByRole("button", { name: "Agendar", exact: true }).first().click();
+  await preencheAgendar(page, { cliente: /Ana Lima/, servicos: [/Escova/], hora: "22:00" });
+  await page.getByRole("button", { name: "Agendar", exact: true }).last().click();
+  await expect(page.getByRole("heading", { name: /Agendado/ })).toBeVisible();
+
+  await page.goto("/agenda");
+  const lingueta = page.getByRole("button", { name: "Abrir próximos de hoje (1)" });
+  const gaveta = page.getByRole("dialog", { name: "Próximos de hoje" });
+  // Antes da hidratação a lingueta não abre: repete até abrir
+  await expect(async () => {
+    await lingueta.click({ timeout: 1000 });
+    await expect(gaveta).toBeVisible({ timeout: 1000 });
+  }).toPass();
+  await expect(gaveta.getByText("Ana Lima")).toBeVisible();
+  await page.keyboard.press("Escape");
+  await expect(gaveta).toBeHidden();
+  await expect(lingueta).toBeFocused();
+
+  // Remarcar de dentro da gaveta abre a folha por cima e ela responde ao toque
+  await lingueta.click();
+  await gaveta.getByRole("button", { name: "Remarcar" }).click();
+  const editar = page.getByRole("dialog", { name: /Editar Ana/ });
+  await expect(editar).toBeVisible();
+  await editar.getByLabel("Dia").fill(todayStr(), { timeout: 3000 });
+  await page.keyboard.press("Escape");
+  await expect(editar).toBeHidden();
+
+  // Outro dia não tem lingueta
+  await page.goto("/agenda?d=2030-01-02");
+  await expect(page.getByRole("button", { name: /Abrir próximos de hoje/ })).toHaveCount(0);
+});
