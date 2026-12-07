@@ -52,3 +52,7 @@ Só `/gestao` leva a profissional a `/meus-numeros`; `/equipe` e `/recursos` seg
 - Banco: `tests/db/management.test.ts` (gerente recebe todos os centavos `null`; período sem expediente; `topServices` por id; inativa só com confirmados = R$ 0 para a dona), `tests/db/management-export.test.ts` (dona sem comissão baixa o CSV sem nenhum centavo), `tests/db/agendamentos-profissional.test.ts` ("Ver atendimentos": só dela, intervalo inclusivo, outro salão = null).
 - Unit extra: `tests/unit/deposit-agenda-range.test.tsx`, `tests/unit/deposit-list.test.ts` (`rangeFilter`).
 - e2e: `tests/e2e/gestao.spec.ts` (dona com 2 profissionais: grupo Gestão no menu com selo Admin em Recursos, Ajustes sem Equipe/Recursos, `/ajustes/equipe` → `/equipe`, "A pagar à equipe" depois de ligar a comissão, folha da profissional; gerente sem R$, `/recursos` → `/agenda`, `/gestao/imprimir` e `/meus-numeros` → `/gestao`, planilha 403; profissional com "Meu trabalho", `/gestao` → `/meus-numeros`, "Você vê só o seu"). Ajudantes compartilhados com `equipe.spec.ts` em `tests/e2e/salao.ts`.
+
+## Fechamento da equipe (segmento 2B)
+- A Gestão da dona (comissão ligada) ganha a barra "Fechar <período>" quando o período termina e o cartão do último fechamento (Marcar pago/recebido, Detalhes, Recibo); Meus números ganha a lista Fechamentos da profissional. Detalhes, regras e desvios em [fechamento.md](fechamento.md).
+- Meus números continua por mês; só a lista de Fechamentos segue os períodos do fechamento. `?fechamento=<id>` abre só os 12 mais recentes.

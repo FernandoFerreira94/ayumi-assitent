@@ -140,3 +140,7 @@
 - `professionals.payout_method/payout_details`: regra pura em `team/payout.ts` (`validatePayout`: Pix 1–140, transferência e outro exigem detalhe até 200, dinheiro grava null). `savePayout` (`payroll.manage`) e `listPayouts`/`writePayout` em `team/core.ts`. A folha da profissional ganha a seção "Como recebe" e a tabela desktop da Equipe a coluna, só para a dona: o servidor não manda o dado à gerente.
 - LGPD: "Baixar meus dados" ganhou a planilha `equipe` (nome, como recebe, dados de pagamento); o dado some com a profissional/conta pela cascata do salão (desativar uma profissional só a esconde, o dado fica).
 - Testes: `tests/unit/payout.test.ts`, `tests/db/payroll-config.test.ts`.
+
+## Fechamento e "Como recebe" (segmento 2B)
+- A folha da profissional na Equipe tem "Como recebe" (Pix, dinheiro, transferência, outro; só a dona vê). O período do fechamento fica em Recursos > "Fechamento da equipe". Quem fecha e paga: [fechamento.md](fechamento.md).
+- e2e do fluxo completo: `tests/e2e/fechamento.spec.ts`.
