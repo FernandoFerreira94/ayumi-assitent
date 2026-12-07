@@ -1,0 +1,349 @@
+import "server-only";
+import { and, desc, eq, gte, inArray, isNotNull, isNull, sql } from "drizzle-orm";
+import { withTenant, type Tx } from "@/db/client";
+import { payrollAdjustments, payrollClosings, payrollLines, payrollReceipts, professionals } from "@/db/schema";
+import { getFeatures } from "@/features/salon/features";
+import { commissionsInRange } from "@/features/team/commission";
+import { ownerProfessionalOf } from "@/features/team/commission-server";
+import { listTerms } from "@/features/team/core";
+import { canAs, type Actor } from "@/features/team/permissions";
+import { addDays, dayRange, todayStr } from "@/lib/dates";
+import { owedCents, lineTotal, type DraftAdjustment, type DraftLine, type Direction } from "./compute";
+import { isClosable, nextOpenPeriod, periodLabel, type Period } from "./period";
+import { rentForClosing } from "./rent";
+
+export type PayrollActor = Actor & { tenantId: string };
+
+export type ClosingPreview = { period: Period; lines: DraftLine[]; totalPayCents: number; closable: boolean };
+
+/** Correções olham os fechamentos dos últimos 90 dias (atendimento editado depois do fechamento). */
+const CORRECTION_WINDOW_DAYS = 90;
+/** O aluguel mensal precisa do mês inteiro: dias trabalhados até 31 dias antes do início do período. */
+const RENT_LOOKBACK_DAYS = 31;
+
+const rangeOf = (p: Period): [Date, Date] => [dayRange(p.start)[0], dayRange(p.end)[1]];
+
+/** Dias (fuso do salão) com atendimento concluído de cada profissional; `from` já considera a folga do aluguel. */
+async function workedDaysByPro(tx: Tx, p: Period): Promise<Map<string, string[]>> {
+  const from = dayRange(addDays(p.start, -RENT_LOOKBACK_DAYS))[0];
+  const to = dayRange(p.end)[1];
+  const rows = (await tx.execute(sql`
+    select professional_id as id,
+      array_agg(distinct to_char(starts_at at time zone 'America/Sao_Paulo', 'YYYY-MM-DD')) as days
+    from appointments
+    where status = 'done' and starts_at >= ${from.toISOString()}::timestamptz and starts_at < ${to.toISOString()}::timestamptz
+    group by professional_id`)) as unknown as { id: string; days: string[] }[];
+  return new Map(rows.map((r) => [r.id, r.days]));
+}
+
+/** Serviços e dias dos atendimentos concluídos no período (a folha da profissional mostra os dois). */
+async function detailsByPro(tx: Tx, p: Period): Promise<Map<string, DraftLine["detail"]>> {
+  const [from, to] = rangeOf(p);
+  const rows = (await tx.execute(sql`
+    select a.professional_id as id, s.name,
+      to_char(a.starts_at at time zone 'America/Sao_Paulo', 'YYYY-MM-DD') as day, count(*)::int as n
+    from appointments a join services s on s.id = a.service_id
+    where a.status = 'done' and a.starts_at >= ${from.toISOString()}::timestamptz and a.starts_at < ${to.toISOString()}::timestamptz
+    group by 1, 2, 3 order by 3, 2`)) as unknown as { id: string; name: string; day: string; n: number }[];
+  const out = new Map<string, DraftLine["detail"]>();
+  for (const r of rows) {
+    const d = out.get(r.id) ?? { services: [], days: [] };
+    const svc = d.services.find((s) => s.name === r.name);
+    if (svc) svc.count += r.n;
+    else d.services.push({ name: r.name, count: r.n });
+    const day = d.days.find((x) => x.date === r.day);
+    if (day) day.count += r.n;
+    else d.days.push({ date: r.day, count: r.n });
+    out.set(r.id, d);
+  }
+  return out;
+}
+
+type Figures = { shareCents: number; rentCents: number };
+
+/** Parte e aluguel de cada profissional num período, pelo vínculo de hoje. Mesma função do fechamento e das correções. */
+async function periodFigures(tx: Tx, p: Period, ownerId: string | null) {
+  const [rows, terms, days] = await Promise.all([
+    commissionsInRange(tx, rangeOf(p), undefined, ownerId),
+    listTerms(tx),
+    workedDaysByPro(tx, p),
+  ]);
+  const figures = new Map<string, Figures>();
+  for (const r of rows) {
+    const t = terms.get(r.professionalId);
+    figures.set(r.professionalId, {
+      shareCents: r.professionalCents,
+      rentCents: t ? rentForClosing(t, p, days.get(r.professionalId) ?? []) : 0,
+    });
+  }
+  return { rows, terms, figures };
+}
+
+/**
+ * Correções: a diferença entre o que um fechamento dos últimos 90 dias gravou e o que o mesmo período dá hoje (atendimento
+ * editado depois). O que uma correção anterior já acertou é descontado, então cada diferença aparece uma só vez.
+ */
+async function pendingCorrections(
+  tx: Tx,
+  ownerId: string | null,
+  today: string,
+): Promise<Map<string, DraftAdjustment[]>> {
+  const closings = await tx
+    .select()
+    .from(payrollClosings)
+    .where(gte(payrollClosings.periodEnd, addDays(today, -CORRECTION_WINDOW_DAYS)))
+    .orderBy(payrollClosings.periodStart);
+  const out = new Map<string, DraftAdjustment[]>();
+  if (closings.length === 0) return out;
+  const ids = closings.map((c) => c.id);
+  const [lines, applied] = await Promise.all([
+    tx.select().from(payrollLines).where(inArray(payrollLines.closingId, ids)),
+    tx
+      .select()
+      .from(payrollAdjustments)
+      .where(
+        and(
+          eq(payrollAdjustments.source, "correction"),
+          isNotNull(payrollAdjustments.closingId),
+          inArray(payrollAdjustments.originClosingId, ids),
+        ),
+      ),
+  ]);
+  for (const c of closings) {
+    const period = { start: c.periodStart, end: c.periodEnd };
+    const { rows, figures } = await periodFigures(tx, period, ownerId);
+    const bondOf = new Map(rows.map((r) => [r.professionalId, r.bond]));
+    const old = new Map(lines.filter((l) => l.closingId === c.id).map((l) => [l.professionalId, l]));
+    for (const proId of new Set([...figures.keys(), ...old.keys()])) {
+      const f = figures.get(proId);
+      const l = old.get(proId);
+      const now = f ? owedCents({ bond: bondOf.get(proId)!, shareCents: f.shareCents, rentCents: f.rentCents }) : 0;
+      const before = l ? owedCents({ bond: l.bond as DraftLine["bond"], shareCents: l.shareCents, rentCents: l.rentCents }) : 0;
+      const settled = applied
+        .filter((a) => a.originClosingId === c.id && a.professionalId === proId)
+        .reduce((sum, a) => sum + a.amountCents, 0);
+      const delta = now - before - settled;
+      if (delta === 0) continue;
+      out.set(proId, [
+        ...(out.get(proId) ?? []),
+        {
+          id: null,
+          amountCents: delta,
+          reason: `Correção de ${periodLabel(period, today)}`,
+          source: "correction",
+          originClosingId: c.id,
+        },
+      ]);
+    }
+  }
+  return out;
+}
+
+/** Período em aberto (o que vem depois do último fechado) e as linhas calculadas agora. Null com a comissão desligada. */
+export async function draftOpenPeriod(
+  tx: Tx,
+  ownerId: string | null,
+  today: string,
+): Promise<ClosingPreview | null> {
+  const features = await getFeatures(tx);
+  if (!features.commissionEnabled) return null;
+  const [last] = await tx
+    .select({ end: payrollClosings.periodEnd })
+    .from(payrollClosings)
+    .orderBy(desc(payrollClosings.periodEnd))
+    .limit(1);
+  const period = nextOpenPeriod(last?.end ?? null, today, features.payrollPeriod, features.payrollAnchor);
+
+  const [{ rows, terms, figures }, details, manual, corrections, names] = await Promise.all([
+    periodFigures(tx, period, ownerId),
+    detailsByPro(tx, period),
+    tx
+      .select()
+      .from(payrollAdjustments)
+      .where(and(isNull(payrollAdjustments.closingId), eq(payrollAdjustments.source, "manual")))
+      .orderBy(payrollAdjustments.createdAt),
+    pendingCorrections(tx, ownerId, today),
+    tx.select({ id: professionals.id, name: professionals.displayName }).from(professionals),
+  ]);
+  const byRow = new Map(rows.map((r) => [r.professionalId, r]));
+  const nameOf = new Map(names.map((n) => [n.id, n.name]));
+  const adjustmentsOf = new Map<string, DraftAdjustment[]>();
+  for (const m of manual)
+    adjustmentsOf.set(m.professionalId, [
+      ...(adjustmentsOf.get(m.professionalId) ?? []),
+      { id: m.id, amountCents: m.amountCents, reason: m.reason, source: "manual" },
+    ]);
+  for (const [id, list] of corrections) adjustmentsOf.set(id, [...(adjustmentsOf.get(id) ?? []), ...list]);
+
+  const ids = new Set([...byRow.keys(), ...adjustmentsOf.keys()]);
+  ids.delete(ownerId ?? "");
+  const lines: DraftLine[] = [];
+  for (const id of ids) {
+    const row = byRow.get(id);
+    const t = terms.get(id);
+    if (!t) continue;
+    const adjustments = adjustmentsOf.get(id) ?? [];
+    const adjustCents = adjustments.reduce((s, a) => s + a.amountCents, 0);
+    const f = figures.get(id) ?? { shareCents: 0, rentCents: 0 };
+    // Aluguel sem cobrança neste período (cobra só no fim do mês/semana) e sem ajuste: nada a acertar
+    const keep = adjustments.length > 0 || f.rentCents > 0 || (t.bond !== "rent" && (row?.services ?? 0) > 0);
+    if (!keep) continue;
+    lines.push({
+      professionalId: id,
+      name: nameOf.get(id) ?? row?.name ?? "",
+      bond: t.bond,
+      appointments: row?.services ?? 0,
+      receivedCents: row?.receivedCents ?? 0,
+      shareCents: f.shareCents,
+      rentCents: f.rentCents,
+      salaryCents: t.bond === "employee" ? t.salaryCents : null,
+      adjustments,
+      adjustCents,
+      ...lineTotal({ bond: t.bond, shareCents: f.shareCents, rentCents: f.rentCents, adjustCents }),
+      detail: details.get(id) ?? { services: [], days: [] },
+    });
+  }
+  const order = new Map(rows.map((r, i) => [r.professionalId, i]));
+  lines.sort((a, b) => (order.get(a.professionalId) ?? 1e9) - (order.get(b.professionalId) ?? 1e9));
+  return {
+    period,
+    lines,
+    totalPayCents: lines.filter((l) => l.direction === "pay").reduce((s, l) => s + l.totalCents, 0),
+    closable: isClosable(period, today),
+  };
+}
+
+/** Prévia do período em aberto. Só a dona (`payroll.manage`); null com a comissão desligada. Gerente e profissional: erro FORBIDDEN. */
+export async function previewClosing(tenantId: string, me: PayrollActor): Promise<ClosingPreview | null> {
+  if (!canAs(me, "payroll.manage")) throw new Error("FORBIDDEN");
+  const ownerId = await ownerProfessionalOf(tenantId);
+  return withTenant(tenantId, (tx) => draftOpenPeriod(tx, ownerId, todayStr()));
+}
+
+/**
+ * Quem lê fechamentos: a dona vê tudo; a profissional, só a linha dela; gerente e login sem profissional não leem
+ * (null). As queries abaixo recusam escopo null, então o gerente nunca recebe dinheiro mesmo se a página esquecer.
+ */
+export type ClosingScope = { professionalId?: string };
+export function closingScope(me: Actor): ClosingScope | null {
+  if (canAs(me, "payroll.manage")) return {};
+  if (me.professionalId && canAs(me, "payroll.own", me.professionalId)) return { professionalId: me.professionalId };
+  return null;
+}
+
+export type ClosingLine = {
+  id: string;
+  professionalId: string;
+  name: string;
+  bond: DraftLine["bond"];
+  appointments: number;
+  receivedCents: number;
+  shareCents: number;
+  rentCents: number;
+  salaryCents: number | null;
+  adjustCents: number;
+  totalCents: number;
+  direction: Direction;
+  detail: DraftLine["detail"];
+  status: "due" | "paid";
+  paidAt: Date | null;
+  paidMethod: string | null;
+  note: string | null;
+  receiptId: string | null;
+  adjustments: { amountCents: number; reason: string; source: "manual" | "correction" }[];
+};
+export type ClosingRecord = {
+  id: string;
+  period: Period;
+  closedAt: Date;
+  status: "open" | "settled";
+  lines: ClosingLine[];
+};
+
+async function loadClosings(
+  tx: Tx,
+  scope: ClosingScope,
+  where: ReturnType<typeof and> | undefined,
+  limit: number,
+): Promise<ClosingRecord[]> {
+  const closings = await tx
+    .select()
+    .from(payrollClosings)
+    .where(where)
+    .orderBy(desc(payrollClosings.periodStart))
+    .limit(limit);
+  if (closings.length === 0) return [];
+  const ids = closings.map((c) => c.id);
+  const lineRows = await tx
+    .select({ line: payrollLines, name: professionals.displayName })
+    .from(payrollLines)
+    .innerJoin(professionals, eq(professionals.id, payrollLines.professionalId))
+    .where(
+      scope.professionalId
+        ? and(inArray(payrollLines.closingId, ids), eq(payrollLines.professionalId, scope.professionalId))
+        : inArray(payrollLines.closingId, ids),
+    );
+  const lineIds = lineRows.map((r) => r.line.id);
+  const [adjs, receipts] = await Promise.all([
+    tx
+      .select()
+      .from(payrollAdjustments)
+      .where(
+        scope.professionalId
+          ? and(inArray(payrollAdjustments.closingId, ids), eq(payrollAdjustments.professionalId, scope.professionalId))
+          : inArray(payrollAdjustments.closingId, ids),
+      )
+      .orderBy(payrollAdjustments.createdAt),
+    lineIds.length
+      ? tx
+          .select({ id: payrollReceipts.id, lineId: payrollReceipts.lineId })
+          .from(payrollReceipts)
+          .where(inArray(payrollReceipts.lineId, lineIds))
+      : Promise.resolve([]),
+  ]);
+  return closings
+    .map((c) => ({
+      id: c.id,
+      period: { start: c.periodStart, end: c.periodEnd },
+      closedAt: c.closedAt,
+      status: c.status,
+      lines: lineRows
+        .filter((r) => r.line.closingId === c.id)
+        .map(({ line: l, name }) => ({
+          id: l.id,
+          professionalId: l.professionalId,
+          name,
+          bond: l.bond as DraftLine["bond"],
+          appointments: l.appointments,
+          receivedCents: l.receivedCents,
+          shareCents: l.shareCents,
+          rentCents: l.rentCents,
+          salaryCents: l.salaryCents,
+          adjustCents: l.adjustCents,
+          totalCents: l.totalCents,
+          direction: l.direction,
+          detail: l.detail as DraftLine["detail"],
+          status: l.status,
+          paidAt: l.paidAt,
+          paidMethod: l.paidMethod,
+          note: l.note,
+          receiptId: receipts.find((r) => r.lineId === l.id)?.id ?? null,
+          adjustments: adjs
+            .filter((a) => a.closingId === c.id && a.professionalId === l.professionalId)
+            .map((a) => ({ amountCents: a.amountCents, reason: a.reason, source: a.source })),
+        })),
+    }))
+    .filter((c) => !scope.professionalId || c.lines.length > 0);
+}
+
+/** Últimos fechamentos (mais novo primeiro). Escopo da profissional: só os que têm linha dela, só com a linha dela. */
+export async function listClosings(tx: Tx, scope: ClosingScope | null, limit = 12): Promise<ClosingRecord[]> {
+  if (!scope) return [];
+  return loadClosings(tx, scope, undefined, limit);
+}
+
+/** Um fechamento. Id de outro salão (RLS), sem linha da profissional pedinte ou escopo null: null, sem vazar existência. */
+export async function getClosing(tx: Tx, id: string, scope: ClosingScope | null): Promise<ClosingRecord | null> {
+  if (!scope || !/^[0-9a-f-]{36}$/i.test(id)) return null;
+  return (await loadClosings(tx, scope, eq(payrollClosings.id, id), 1))[0] ?? null;
+}

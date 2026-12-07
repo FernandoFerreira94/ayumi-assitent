@@ -55,6 +55,8 @@ export const ERROR_MESSAGES = {
   PACKAGE_LOCKED: "Agendado pelo pacote: o cliente e o serviço ficam como estão.",
   CLIENT_LOCKED_DONE: "Atendimento concluído: o cliente fica como está.",
   NEEDS_MERCADO_PAGO: "Para o dinheiro cair na conta de quem atende, é preciso conectar o Mercado Pago (em breve).",
+  ALREADY_CLOSED: "Esse período já foi fechado. Atualize a tela para ver o fechamento.",
+  NOT_YET: "Esse período ainda não terminou. Feche depois do último dia ou escolha fechar antes.",
   NETWORK: "Sem conexão. Verifique a internet e tente de novo.",
   UNKNOWN: "Algo deu errado do nosso lado. Tente de novo em instantes.",
 } as const;
