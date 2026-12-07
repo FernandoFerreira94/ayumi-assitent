@@ -1,0 +1,545 @@
+<!doctype html>
+<html lang="pt-BR">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Prancha v2 · Planos, limites e ajuste no app</title>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Nunito:wght@900&family=Quicksand:wght@500;600;700&family=JetBrains+Mono:wght@500;700&display=swap">
+<style>
+:root{--bg:#f8f7fc;--page:#efecf8;--fg:#17142b;--muted:#5a5670;--line:#e6e2f3;--primary:#6d4aff;--primary-text:#5535e6;--ink:#3b22b8;--soft:#eee9ff;--lilac:#b9a6ff;--pink:#ff8fb1;--ok:#1c6b48;--ok-bg:#ddf3e7;--bad:#b42318;--bad-bg:#fde7e4;--warn:#8a5a00;--warn-bg:#fff2d6;
+--display:"Quicksand",ui-rounded,system-ui,sans-serif;--brand:"Nunito","Quicksand",sans-serif;--mono:"JetBrains Mono",ui-monospace,monospace;--ease:cubic-bezier(.22,.8,.3,1);--spring:cubic-bezier(.34,1.45,.64,1)}
+*{box-sizing:border-box}html,body{margin:0;background:#dcd7ec;color:var(--fg);font:500 17px/1.55 var(--display);-webkit-font-smoothing:antialiased}
+h1,h2,h3,p{margin:0}
+[data-mascot="topete"]{--m-rim-0:#1e40af;--m-rim-1:#93c5fd;--m-rim-2:#38bdf8;--m-rim-3:#172554;--m-rim-4:#60a5fa;--m-body-0:#fafcff;--m-body-1:#d9e6ff;--m-eye:#0f1e4a;--m-paw:#93c5fd;--m-cheek:#8db8f2;--m-x:#16245a}
+/* barra da prancha */
+.bar{position:sticky;top:0;z-index:9;display:flex;flex-wrap:wrap;gap:10px;align-items:center;padding:12px 20px;background:#17142b;color:#fff}
+.bar b{font:900 18px/1 var(--brand);margin-right:8px}
+.bar button{font:700 14px/1 var(--display);border:0;border-radius:999px;padding:10px 14px;background:rgba(255,255,255,.12);color:#fff;cursor:pointer}
+.bar button[aria-pressed="true"]{background:#fff;color:var(--fg)}
+.bar .sp{flex:1}
+.note{max-width:1100px;margin:18px auto 0;padding:14px 18px;border-radius:16px;background:#fff8;font-size:15px;color:var(--muted)}
+.note b{color:var(--fg)}
+.stage{margin:18px auto 60px;container-type:inline-size;background:var(--bg);border-radius:28px;overflow:hidden;box-shadow:0 30px 80px rgba(40,24,110,.25);transition:max-width .4s var(--ease)}
+.stage.desk{max-width:1180px}.stage.cel{max-width:390px}
+.lbl{max-width:1180px;margin:34px auto 0;font:700 13px/1 var(--mono);letter-spacing:.1em;color:#4a4566;text-transform:uppercase;padding:0 6px}
+.lbl.cel{max-width:390px}
+[hidden]{display:none!important}
+
+/* ===== SITE: seção Planos ===== */
+.plans{max-width:1040px;margin:0 auto;padding:64px 20px 40px;display:flex;flex-direction:column;gap:22px}
+.ey{font:700 13px/1 var(--mono);letter-spacing:.12em;color:var(--primary-text)}
+.phead{display:flex;flex-wrap:wrap;gap:16px 24px;align-items:flex-end;justify-content:space-between}
+.phead h2{font-size:clamp(30px,6cqi,48px);letter-spacing:-.04em;line-height:1.05;max-width:16ch}
+.phead p{color:var(--muted);max-width:46ch;margin-top:10px}
+.tog{display:inline-flex;padding:5px;border-radius:999px;background:#fff;border:1px solid var(--line);box-shadow:0 8px 20px rgba(40,24,110,.08)}
+.tog button{font:700 15px/1 var(--display);border:0;background:none;color:var(--muted);padding:12px 16px;border-radius:999px;cursor:pointer;display:inline-flex;gap:8px;align-items:center;transition:background .3s var(--ease),color .3s var(--ease)}
+.tog button[aria-pressed="true"]{background:var(--primary);color:#fff;box-shadow:0 8px 18px rgba(109,74,255,.3)}
+.tog .off{font:700 11px/1 var(--mono);padding:5px 7px;border-radius:999px;background:var(--ok-bg);color:var(--ok)}
+.tog button[aria-pressed="true"] .off{background:rgba(255,255,255,.22);color:#fff}
+.free{display:flex;gap:14px;align-items:center;padding:14px 18px;border-radius:22px;background:var(--ok-bg);color:var(--ok)}
+.free .m{flex:none;width:54px;height:48px}
+.free .m svg{width:100%;height:100%;overflow:visible}
+.free b{display:block;font-weight:700;color:#0f4a31}
+.free span{font-size:15px}
+.pgrid{display:flex;overflow-x:auto;scroll-snap-type:x mandatory;gap:18px;margin:0 -20px;padding:6px 20px 18px;scroll-padding:0 20px;scrollbar-width:none;align-items:stretch}
+.pgrid::-webkit-scrollbar{display:none}
+.pgrid>.plan{flex:0 0 calc((100% - 36px)/2.35);scroll-snap-align:start}
+@container (max-width:760px){.pgrid>.plan{flex:0 0 86%}.arr{display:none}}
+.carnav{display:flex;align-items:center;justify-content:center;gap:14px;margin-top:-6px}
+.arr{width:42px;height:42px;border-radius:50%;border:1px solid var(--line);background:#fff;font:700 22px/1 var(--display);color:var(--primary-text);cursor:pointer;box-shadow:0 6px 16px rgba(40,24,110,.08)}
+.dots{display:flex;justify-content:center;gap:8px}
+.dots button{width:8px;height:8px;border-radius:99px;border:0;padding:0;background:#d6d0ea;cursor:pointer;transition:width .3s var(--ease),background .3s}
+.who{font-weight:700;font-size:20px;letter-spacing:-.02em;margin-top:-6px}
+.iao{display:flex;gap:12px;align-items:center;padding:12px 14px;border-radius:18px;background:var(--soft);cursor:pointer}
+.iao input{position:absolute;opacity:0}.iao b{display:block;font-size:15px}.iao small{font-size:13px;color:var(--muted)}
+.iao input:checked+.sw{background:var(--primary)}.iao input:checked+.sw::after{left:21px}
+.iao input:focus-visible+.sw{outline:2px solid var(--primary);outline-offset:2px}
+.sw::after{transition:left .25s var(--spring)}
+.dots button[aria-current="true"]{width:22px;background:var(--primary)}
+.plan{position:relative;border-radius:28px;padding:28px;display:flex;flex-direction:column;gap:16px;background:#fff;border:1px solid var(--line)}
+.plan.main{border:2px solid var(--primary);box-shadow:0 22px 50px rgba(109,74,255,.16)}
+.pn{display:flex;gap:8px;align-items:center;flex-wrap:wrap;font:700 13px/1 var(--mono);letter-spacing:.1em;color:var(--primary-text)}
+.pn small{font:600 14px/1.2 var(--display);letter-spacing:0;color:var(--muted)}
+.tag{padding:6px 10px;border-radius:999px;font:700 11px/1 var(--mono);letter-spacing:.08em;background:var(--soft);color:var(--primary-text)}
+.pp{display:flex;align-items:baseline;gap:6px;font-weight:700}
+.pp b{font:900 clamp(44px,9cqi,60px)/1 var(--brand);letter-spacing:-.04em}
+.pp span{color:var(--muted)}
+.ps{font-size:15px;color:var(--muted);min-height:1.5em;margin-top:-8px}
+.ps em{font-style:normal;color:var(--ok);font-weight:700}
+ul.ck{list-style:none;margin:0;padding:0;display:flex;flex-direction:column;gap:10px}
+ul.ck li{display:flex;gap:10px;align-items:flex-start}
+ul.ck li::before{content:"";flex:none;width:20px;height:20px;margin-top:3px;border-radius:50%;background:var(--soft) url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 20 20'%3E%3Cpath d='M6 10.5l2.6 2.5L14 7.5' fill='none' stroke='%236d4aff' stroke-width='2.2' stroke-linecap='round' stroke-linejoin='round'/%3E%3C/svg%3E") center/20px no-repeat}
+.btn{display:inline-flex;align-items:center;justify-content:center;gap:10px;min-height:56px;padding:0 26px;border-radius:999px;border:0;font:700 17px/1 var(--display);text-decoration:none;cursor:pointer;transition:transform .3s var(--spring)}
+.btn:hover{transform:translateY(-2px)}
+.btn-tint{color:#fff;background:radial-gradient(120% 90% at 50% 0%,rgba(255,255,255,.3),transparent 60%),var(--primary);box-shadow:0 14px 30px rgba(109,74,255,.34)}
+.btn-line{color:var(--primary-text);background:#fff;border:1.5px solid var(--lilac)}
+.plan .btn{margin-top:auto}
+.plan.soon{background:linear-gradient(180deg,#fff,var(--soft));border:1.5px dashed var(--lilac)}
+.tiers{display:flex;flex-direction:column;border-radius:18px;background:#fff;border:1px solid var(--line);overflow:hidden}
+.tiers div{display:flex;justify-content:space-between;align-items:baseline;gap:10px;padding:12px 16px}
+.tiers div+div{border-top:1px solid var(--line)}
+.tiers span{color:var(--muted);font-size:15px}
+.tiers b{font:900 22px/1 var(--brand);letter-spacing:-.02em;white-space:nowrap}
+.tiers b small{font:600 13px var(--display);color:var(--muted);letter-spacing:0}
+.addon{display:flex;flex-wrap:wrap;gap:14px 20px;align-items:center;padding:20px 22px;border-radius:24px;background:#fff;border:1px solid var(--line)}
+.addon .ic{flex:none;width:46px;height:46px;border-radius:14px;display:grid;place-items:center;background:var(--primary);color:#fff}
+.addon .tx{flex:1;min-width:220px}
+.addon .tx b{display:flex;gap:8px;align-items:center;flex-wrap:wrap}
+.addon .tx p{font-size:15px;color:var(--muted)}
+.addon .pr{font:900 20px/1.2 var(--brand);letter-spacing:-.02em;text-align:right}
+.addon .pr small{display:block;font:600 13px var(--display);color:var(--muted);letter-spacing:0}
+@container (max-width:520px){.addon .pr{text-align:left}}
+.pfine{font-size:14px;color:var(--muted);display:flex;gap:8px;flex-wrap:wrap;align-items:center}
+.mp{display:inline-flex;align-items:center;gap:6px;padding:4px 10px;border-radius:999px;background:#fff;border:1px solid var(--line);font-weight:700;color:var(--fg)}
+.faq{max-width:1040px;margin:0 auto;padding:0 20px 56px}
+.faq details{border-radius:20px;background:#fff;border:1px solid var(--line);padding:16px 20px}
+.faq summary{font-weight:700;cursor:pointer}
+.faq p{margin-top:10px;color:var(--muted)}
+/* barbearia */
+.barb .free{background:#e3edff;color:#1e3a8a}.barb .free b{color:#172554}
+
+/* ===== APP: folha Plano ===== */
+.appbg{padding:40px 16px 60px;background:radial-gradient(80% 60% at 50% 0%,#fff,var(--page));display:flex;flex-wrap:wrap;gap:28px;justify-content:center}
+.sheetw{width:358px;display:flex;flex-direction:column;gap:10px}
+.sheetw h4{margin:0;font:700 12px/1.3 var(--mono);letter-spacing:.08em;color:#4a4566;text-transform:uppercase}
+.sheet{position:relative;background:#fff;border-radius:30px;padding:10px 20px 22px;box-shadow:0 24px 60px rgba(40,24,110,.18);display:flex;flex-direction:column;gap:16px}
+.grab{width:42px;height:5px;border-radius:9px;background:#dcd6ee;margin:2px auto 2px}
+.sh{display:flex;align-items:center;gap:12px}
+.sh .ic{width:42px;height:42px;border-radius:13px;display:grid;place-items:center;background:var(--primary);color:#fff;flex:none}
+.sh h3{font-size:20px;letter-spacing:-.02em}
+.sh small{display:block;color:var(--muted);font-size:14px}
+.st{display:flex;gap:12px;align-items:center;padding:14px;border-radius:20px}
+.st.ok{background:var(--ok-bg);color:var(--ok)}.st.bad{background:var(--bad-bg);color:var(--bad)}.st.cour{background:var(--soft);color:var(--ink)}
+.st b{display:block}
+.st .dot{flex:none;width:34px;height:34px;border-radius:50%;display:grid;place-items:center;color:#fff}
+.ok .dot{background:var(--ok)}.bad .dot{background:var(--bad)}.cour .dot{background:var(--primary)}
+.st span{font-size:14px}
+.seg{display:grid;grid-template-columns:1fr 1fr;padding:4px;border-radius:999px;background:var(--page)}
+.seg button{border:0;background:none;font:700 15px/1 var(--display);padding:12px;border-radius:999px;color:var(--muted);cursor:pointer}
+.seg button[aria-pressed="true"]{background:#fff;color:var(--fg);box-shadow:0 4px 10px rgba(40,24,110,.12)}
+.seg .off{font:700 10px var(--mono);color:var(--ok)}
+.big{display:flex;align-items:baseline;gap:6px}
+.big b{font:900 46px/1 var(--brand);letter-spacing:-.04em;color:var(--primary)}
+.big span{color:var(--muted)}
+.row{display:flex;justify-content:space-between;align-items:center;gap:10px;padding:12px 0;border-top:1px solid var(--line);font-size:15px}
+.row span{color:var(--muted)}.row b{font-weight:700}
+.opt{display:flex;gap:12px;align-items:center;padding:14px;border-radius:18px;border:1.5px dashed var(--lilac);background:var(--soft);opacity:.85}
+.opt .tx{flex:1}.opt .tx b{display:block;font-size:15px}.opt .tx span{font-size:13px;color:var(--muted)}
+.sw{width:46px;height:28px;border-radius:99px;background:#d6d0ea;position:relative;flex:none}.sw::after{content:"";position:absolute;left:3px;top:3px;width:22px;height:22px;border-radius:50%;background:#fff}
+.sheet .btn{width:100%}
+.lnk{background:none;border:0;font:700 15px var(--display);color:var(--bad);cursor:pointer;padding:6px;align-self:center}
+.lnk.p{color:var(--primary-text)}
+.fine2{font-size:13px;color:var(--muted);text-align:center}
+.spin{width:54px;height:54px;border-radius:50%;border:5px solid var(--soft);border-top-color:var(--primary);animation:sp 1s linear infinite;margin:6px auto}
+@keyframes sp{to{transform:rotate(360deg)}}
+.center{text-align:center;display:flex;flex-direction:column;gap:8px;align-items:center;padding:8px 0}
+.center p{color:var(--muted);font-size:15px}
+.menu{background:#fff;border-radius:22px;overflow:hidden;box-shadow:0 10px 30px rgba(40,24,110,.1)}
+.menu div{display:flex;align-items:center;gap:12px;padding:13px 14px;font-weight:600}
+.menu div+div{border-top:1px solid var(--line)}
+.menu i{width:32px;height:32px;border-radius:10px;display:grid;place-items:center;color:#fff;font-style:normal;flex:none}
+.menu small{margin-left:auto;color:var(--muted);font-size:13px}
+.menu .new{outline:2px solid var(--primary);outline-offset:-2px;border-radius:0}
+.lim{border-radius:24px;background:#fff;border:1px solid var(--line);padding:20px 22px;display:flex;flex-direction:column;gap:14px}
+.limh p{color:var(--muted);font-size:15px;margin-top:6px}
+.limg{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:12px}
+@container (max-width:760px){.limg{grid-template-columns:1fr}}
+.limg div{padding:14px 16px;border-radius:18px;background:var(--bg);display:flex;flex-direction:column;gap:4px}
+.limg b{font-weight:700}.limg span{font-size:15px;color:var(--muted)}.limg em{font-style:normal;font-weight:700;color:var(--primary-text)}
+.use{display:flex;flex-direction:column;gap:8px;padding:14px;border-radius:20px;background:var(--bg)}
+.use .tp{display:flex;justify-content:space-between;align-items:baseline;font-size:14px;color:var(--muted)}
+.use .tp b{font:900 22px/1 var(--brand);color:var(--fg);letter-spacing:-.02em}
+.use .tp b small{font:600 13px var(--display);color:var(--muted)}
+.bar2{height:10px;border-radius:99px;background:#e4def5;overflow:hidden}.bar2 i{display:block;height:100%;border-radius:99px;background:var(--primary)}
+.bar2.w i{background:#e0a100}.bar2.x i{background:var(--bad)}
+.use .ft{font-size:13px;color:var(--muted)}
+.st.warn{background:var(--warn-bg);color:var(--warn)}.warn .dot{background:#e0a100}
+.pick{display:flex;flex-direction:column;gap:10px}
+.pick label{display:flex;align-items:center;gap:12px;padding:14px;border-radius:18px;border:1.5px solid var(--line);cursor:pointer}
+.pick label.on{border-color:var(--primary);background:var(--soft)}
+.pick .tx{flex:1}.pick .tx b{display:block}.pick .tx span{font-size:13px;color:var(--muted)}
+.pick .pr{font:900 20px/1 var(--brand);letter-spacing:-.02em}
+.pick .rd{width:22px;height:22px;border-radius:50%;border:2px solid var(--lilac);flex:none}.pick .on .rd{border:7px solid var(--primary)}
+.pick .cur{font:700 10px var(--mono);padding:4px 7px;border-radius:99px;background:var(--ok-bg);color:var(--ok);margin-left:6px}
+.sw.on{background:var(--primary)}.sw.on::after{left:21px}
+.opt.live{border-style:solid;border-color:var(--line);background:#fff;opacity:1}
+.btn2{display:grid;grid-template-columns:1fr 1fr;gap:10px}.btn2 .btn{min-height:50px;padding:0 12px;font-size:15px}
+.banner{display:flex;gap:10px;align-items:center;padding:12px 14px;border-radius:18px;background:var(--warn-bg);color:var(--warn);font-size:14px;box-shadow:0 10px 24px rgba(40,24,110,.1)}
+.banner b{color:#5c3c00}.banner a{margin-left:auto;font-weight:700;color:var(--primary-text);white-space:nowrap}
+</style>
+</head>
+<body>
+<div class="bar">
+  <b>Prancha v2 · Planos</b>
+  <button data-v="salao" aria-pressed="true">Site · Salão (Bolha)</button>
+  <button data-v="barb" aria-pressed="false">Site · Barbearia (Topete)</button>
+  <button data-v="app" aria-pressed="false">App · folha Plano</button>
+  <span class="sp"></span>
+  <button data-w="desk" aria-pressed="true">Computador</button>
+  <button data-w="cel" aria-pressed="false">Celular</button>
+</div>
+
+<p class="note" id="n-site"><b>Site (v2).</b> Carrossel com 4 cartões: Individual e um por faixa do Empresa (abre no 2 a 3). Cada um tem "Contratar" com a Agenda automática marcável, que leva ao app já com o plano escolhido (folha 11) e de lá ao Mercado Pago. Setas no computador, deslizar no celular. <b>Antes:</b> Substitui a seção "Um plano, tudo incluso" da página inicial e da /barbearia. Só o Individual fica disponível; Empresa e Agenda automática aparecem com preço e "em breve" porque ainda não estão no ar. A chave Mensal/Anual troca os preços na hora. A faixa verde diz que hoje é grátis; quando a cobrança ligar, ela sai sozinha (vem do mesmo arquivo de preços).</p>
+<p class="note" id="n-app" hidden><b>App (v2).</b> Novo: uso do mês com barra (4), aviso aos 80% no Painel e push (7), pausa a 100% sem cobrar nada sozinho (8), pacote avulso de mensagens no Pix ou cartão (9) e Ajustar plano: trocar faixa, ligar a Agenda automática, mensal/anual (10). Item "Plano" em Ajustes abre folha (nunca página). Com a cobrança desligada, como agora, o item <b>não aparece</b> para ninguém. As 3 contas de vocês veem "Cortesia" para sempre. O botão leva à página do Mercado Pago e volta para a folha, que confirma sozinha.</p>
+
+<div class="lbl" id="lbl">Seção Planos · computador</div>
+<div class="stage desk" id="stage">
+
+<!-- SITE -->
+<div id="v-site">
+<section class="plans" id="planos">
+  <span class="ey">PLANOS</span>
+  <div class="phead">
+    <div>
+      <h2 data-t="h2">Um plano para cada tamanho de negócio</h2>
+      <p data-t="sub">Preço claro, sem taxa de adesão. Cancele quando quiser.</p>
+    </div>
+    <div class="tog" role="group" aria-label="Período">
+      <button aria-pressed="true" data-p="m">Mensal</button>
+      <button aria-pressed="false" data-p="a">Anual <span class="off">2 MESES GRÁTIS</span></button>
+    </div>
+  </div>
+
+  <div class="free">
+    <span class="m" id="freeMascot"></span>
+    <div><b>Grátis no lançamento</b><span>Use tudo sem pagar. Antes de a cobrança começar, você recebe um aviso com antecedência.</span></div>
+  </div>
+
+  <div class="pgrid">
+    <article class="plan">
+      <span class="pn">INDIVIDUAL <small data-t="ind-who">· para quem atende sozinho</small></span>
+      <div class="pp"><b data-m="R$&nbsp;39,90" data-a="R$&nbsp;33,25">R$&nbsp;39,90</b><span>/mês</span></div>
+      <p class="ps" data-m="Cobrança mensal no cartão" data-a="R$ 399 por ano · <em>você economiza R$ 79,80</em>">Cobrança mensal no cartão</p>
+      <ul class="ck" data-t="ind-list">
+        <li>Agenda com serviços, pausas e bloqueios</li>
+        <li>Lembretes automáticos pelo seu WhatsApp</li>
+        <li>IA que entende a resposta do cliente</li>
+        <li>Sinal e restante pelo seu Mercado Pago</li>
+        <li>Clientes, histórico e aviso de retorno</li>
+        <li>Financeiro, crédito e pacotes</li>
+        <li>Google Agenda e Calendário do iPhone</li>
+      </ul>
+      <a class="btn btn-tint" href="#">Começar grátis</a>
+    </article>
+
+    <article class="plan emp main">
+      <span class="pn">EMPRESA <span class="tag">MAIS ESCOLHIDO</span></span>
+      <span class="who">2 a 3 profissionais</span>
+      <div class="pp"><b data-m="R$&nbsp;129,90" data-a="R$&nbsp;1.299">R$&nbsp;129,90</b><span data-m="/mês" data-a="/ano">/mês</span></div>
+      <ul class="ck">
+        <li>Agenda de cada profissional, comissão e fechamento</li>
+        <li>WhatsApp oficial do estabelecimento</li>
+        <li><span><b>1.200</b> mensagens por mês para o time</span></li>
+        <li>Tudo do Individual incluso</li>
+      </ul>
+      <label class="iao"><input type="checkbox"><span class="sw"></span><span><b>+ Agenda automática</b><small data-m="R$ 84,90/mês, atende todos" data-a="R$ 849/ano, atende todos">R$ 84,90/mês, atende todos</small></span></label>
+      <a class="btn btn-tint" href="#">Contratar</a>
+    </article>
+    <article class="plan emp">
+      <span class="pn">EMPRESA </span>
+      <span class="who">4 a 6 profissionais</span>
+      <div class="pp"><b data-m="R$&nbsp;219,90" data-a="R$&nbsp;2.199">R$&nbsp;219,90</b><span data-m="/mês" data-a="/ano">/mês</span></div>
+      <ul class="ck">
+        <li>Agenda de cada profissional, comissão e fechamento</li>
+        <li>WhatsApp oficial do estabelecimento</li>
+        <li><span><b>2.400</b> mensagens por mês para o time</span></li>
+        <li>Tudo do Individual incluso</li>
+      </ul>
+      <label class="iao"><input type="checkbox"><span class="sw"></span><span><b>+ Agenda automática</b><small data-m="R$ 179,90/mês, atende todos" data-a="R$ 1.799/ano, atende todos">R$ 179,90/mês, atende todos</small></span></label>
+      <a class="btn btn-tint" href="#">Contratar</a>
+    </article>
+    <article class="plan emp">
+      <span class="pn">EMPRESA </span>
+      <span class="who">7 a 10 profissionais</span>
+      <div class="pp"><b data-m="R$&nbsp;359,90" data-a="R$&nbsp;3.599">R$&nbsp;359,90</b><span data-m="/mês" data-a="/ano">/mês</span></div>
+      <ul class="ck">
+        <li>Agenda de cada profissional, comissão e fechamento</li>
+        <li>WhatsApp oficial do estabelecimento</li>
+        <li><span><b>4.000</b> mensagens por mês para o time</span></li>
+        <li>Tudo do Individual incluso</li>
+      </ul>
+      <label class="iao"><input type="checkbox"><span class="sw"></span><span><b>+ Agenda automática</b><small data-m="R$ 304,90/mês, atende todos" data-a="R$ 3.049/ano, atende todos">R$ 304,90/mês, atende todos</small></span></label>
+      <a class="btn btn-tint" href="#">Contratar</a>
+    </article>
+  </div>
+  <div class="carnav"><button class="arr" data-d="-1" aria-label="Anterior">‹</button><div class="dots" role="tablist" aria-label="Planos"><button aria-label="Individual" aria-current="false"></button><button aria-label="Empresa 2 a 3" aria-current="true"></button><button aria-label="Empresa 4 a 6" aria-current="false"></button><button aria-label="Empresa 7 a 10" aria-current="false"></button></div><button class="arr" data-d="1" aria-label="Próximo">›</button></div>
+  <p class="pfine" style="justify-content:center">Mais de 10 profissionais: + R$ 34,90 por pessoa. Entrou alguém dentro da faixa? Não muda nada.</p>
+
+  <div class="addon">
+    <span class="ic"><svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="4" width="18" height="17" rx="4"/><path d="M8 2v4M16 2v4M3 10h18M9 15l2 2 4-4"/></svg></span>
+    <div class="tx"><b>Agenda automática</b><p>A IA agenda, remarca e cancela sozinha pelo WhatsApp. Você só acompanha.</p></div>
+    <div class="pr">+ R$ 39,90<small>/mês no Individual · Empresa: R$ 84,90 / 179,90 / 304,90 por faixa, atende todos</small></div>
+  </div>
+
+  <div class="lim">
+    <div class="limh"><span class="ey">O QUE ESTÁ INCLUÍDO POR MÊS</span><p>Sem surpresa: você vê o uso no app e recebe aviso antes de acabar.</p></div>
+    <div class="limg">
+      <div><b>Individual</b><span>Lembretes e avisos <em>sem limite</em>, pelo seu próprio WhatsApp.</span></div>
+      <div><b>Empresa</b><span><em>400 mensagens por profissional</em> da faixa, somadas para o time todo. Na faixa 2 a 3: 1.200 por mês.</span></div>
+      <div><b>Agenda automática</b><span><em>150 conversas</em> no Individual · <em>70 por profissional</em> no Empresa, somadas.</span></div>
+      <div><b>Acabou antes do mês virar?</b><span>Aviso aos 80%. Ao chegar a 100%, os envios automáticos pausam até você comprar <em>+500 por R$ 44,90</em> ou <em>+1.000 por R$ 84,90</em>, pago uma vez, ou até o mês virar.</span></div>
+    </div>
+  </div>
+
+  <p class="pfine"><span class="mp">Mercado Pago</span> Pagamento seguro no cartão, direto no Mercado Pago. O Bubbly não guarda dados do seu cartão.</p>
+</section>
+<div class="faq" style="display:flex;flex-direction:column;gap:10px">
+  <details><summary>E se as mensagens acabarem antes do mês virar?</summary><p>Você recebe um aviso aos 80%. Se chegar a 100%, os envios automáticos pausam e nada é cobrado sem você pedir. Você pode comprar +500 mensagens por R$ 44,90 ou +1.000 por R$ 84,90, pago uma vez, dentro do app. Se faltar todo mês, o app sugere a faixa certa.</p></details>
+  <details open><summary>Quanto custa?</summary><p data-t="faq">Hoje é grátis, durante o lançamento. Depois, o Individual custa R$ 39,90 por mês (ou R$ 399 por ano). Para equipes, o plano Empresa está chegando. Antes de qualquer cobrança, você recebe um aviso.</p></details>
+</div>
+</div>
+
+<!-- APP -->
+<div id="v-app" hidden>
+<div class="appbg">
+
+  <div class="sheetw"><h4>0 · Ajustes (item novo)</h4>
+    <div class="menu">
+      <div><i style="background:#6d4aff">👤</i>Meu perfil</div>
+      <div class="new"><i style="background:#1c6b48">★</i>Plano<small>Individual · Ativo</small></div>
+      <div><i style="background:#e5547f">💳</i>Pagamentos</div>
+      <div><i style="background:#0ea5e9">💬</i>Mensagens</div>
+    </div>
+    <p class="fine2" style="text-align:left">Com a cobrança desligada (agora), "Plano" não aparece.</p>
+  </div>
+
+  <div class="sheetw"><h4>1 · Cortesia (as 3 contas de vocês)</h4>
+    <div class="sheet"><div class="grab"></div>
+      <div class="sh"><span class="ic">★</span><div><h3>Plano</h3><small>Seu estabelecimento</small></div></div>
+      <div class="st cour"><span class="dot">✓</span><div><b>Cortesia</b><span>Tudo liberado, sem cobrança.</span></div></div>
+    </div>
+  </div>
+
+  <div class="sheetw"><h4>2 · Escolher e assinar</h4>
+    <div class="sheet"><div class="grab"></div>
+      <div class="sh"><span class="ic">★</span><div><h3>Escolha seu plano</h3><small>Individual · para quem atende sozinho</small></div></div>
+      <div class="seg"><button aria-pressed="true">Mensal</button><button aria-pressed="false">Anual <span class="off">−2 meses</span></button></div>
+      <div class="big"><b>R$ 39,90</b><span>/mês</span></div>
+      <div class="opt"><div class="tx"><b>Agenda automática · em breve</b><span>+ R$ 39,90/mês. A IA agenda e remarca sozinha.</span></div><span class="sw"></span></div>
+      <a class="btn btn-tint" href="#">Assinar com Mercado Pago</a>
+      <p class="fine2">Você paga na página do Mercado Pago e volta para cá. Cancele quando quiser.</p>
+    </div>
+  </div>
+
+  <div class="sheetw"><h4>3 · Voltou do Mercado Pago</h4>
+    <div class="sheet"><div class="grab"></div>
+      <div class="center"><div class="spin"></div><b>Confirmando o pagamento…</b><p>Leva alguns segundos. Pode fechar: avisamos quando confirmar.</p></div>
+    </div>
+  </div>
+
+  <div class="sheetw"><h4>4 · Ativo, com o uso do mês</h4>
+    <div class="sheet"><div class="grab"></div>
+      <div class="sh"><span class="ic">★</span><div><h3>Plano</h3><small>Seu estabelecimento</small></div></div>
+      <div class="st ok"><span class="dot">✓</span><div><b>Empresa 2 a 3 · Mensal</b><span>Ativo · próxima cobrança 04/01/2027 · R$ 214,80</span></div></div>
+      <div class="use"><div class="tp"><span>Mensagens do mês</span><b>612 <small>de 1.200</small></b></div><div class="bar2"><i style="width:51%"></i></div><span class="ft">Renova em 04/01 · 3 profissionais × 400</span></div>
+      <div class="use"><div class="tp"><span>Agenda automática</span><b>88 <small>de 210 conversas</small></b></div><div class="bar2"><i style="width:42%"></i></div></div>
+      <div class="btn2"><a class="btn btn-tint" href="#">Ajustar plano</a><a class="btn btn-line" href="#">Mais mensagens</a></div>
+      <button class="lnk">Cancelar assinatura</button>
+    </div>
+  </div>
+
+  <div class="sheetw"><h4>5 · Cobrança recusada</h4>
+    <div class="sheet"><div class="grab"></div>
+      <div class="sh"><span class="ic">★</span><div><h3>Plano</h3><small>Seu estabelecimento</small></div></div>
+      <div class="st bad"><span class="dot">!</span><div><b>Não conseguimos cobrar</b><span>O Mercado Pago tenta de novo nos próximos dias.</span></div></div>
+      <a class="btn btn-tint" href="#">Trocar cartão no Mercado Pago</a>
+    </div>
+  </div>
+
+  <div class="sheetw"><h4>6 · Cancelar (pergunta)</h4>
+    <div class="sheet"><div class="grab"></div>
+      <div class="sh"><span class="ic" style="background:var(--bad)">!</span><div><h3>Cancelar assinatura?</h3></div></div>
+      <p style="color:var(--muted);font-size:15px">Você continua usando até <b style="color:var(--fg)">04/01/2027</b>. Nada é apagado.</p>
+      <a class="btn" href="#" style="background:var(--bad);color:#fff">Cancelar assinatura</a>
+      <button class="lnk p">Manter meu plano</button>
+    </div>
+  </div>
+
+  <div class="sheetw"><h4>7 · Aviso aos 80% (Painel + push)</h4>
+    <div class="banner"><span>⚠</span><span><b>Você usou 80% das mensagens.</b> Faltam 240 até 04/01.</span><a href="#">Ver</a></div>
+    <div class="sheet"><div class="grab"></div>
+      <div class="sh"><span class="ic">★</span><div><h3>Plano</h3><small>Seu estabelecimento</small></div></div>
+      <div class="st warn"><span class="dot">!</span><div><b>Mensagens perto do fim</b><span>Faltam 240 de 1.200. Renova em 04/01.</span></div></div>
+      <div class="use"><div class="tp"><span>Mensagens do mês</span><b>960 <small>de 1.200</small></b></div><div class="bar2 w"><i style="width:80%"></i></div></div>
+      <a class="btn btn-tint" href="#">Mais mensagens</a>
+    </div>
+  </div>
+
+  <div class="sheetw"><h4>8 · Chegou a 100%</h4>
+    <div class="sheet"><div class="grab"></div>
+      <div class="sh"><span class="ic" style="background:var(--bad)">!</span><div><h3>Mensagens do mês acabaram</h3><small>Nada é cobrado sem você pedir</small></div></div>
+      <div class="use"><div class="tp"><span>Mensagens do mês</span><b>1.200 <small>de 1.200</small></b></div><div class="bar2 x"><i style="width:100%"></i></div></div>
+      <p style="color:var(--muted);font-size:15px">Lembretes, avisos e a Agenda automática estão <b style="color:var(--fg)">pausados até 04/01</b>. A agenda e o resto do app seguem normais.</p>
+      <a class="btn btn-tint" href="#">Comprar mais mensagens</a>
+      <p class="fine2">Faltou no mês passado também? A faixa 4 a 6 sai mais em conta.</p>
+    </div>
+  </div>
+
+  <div class="sheetw"><h4>9 · Mais mensagens (pacote)</h4>
+    <div class="sheet"><div class="grab"></div>
+      <div class="sh"><span class="ic">✉</span><div><h3>Mais mensagens</h3><small>Pago uma vez · não muda sua assinatura</small></div></div>
+      <div class="pick">
+        <label class="on"><span class="rd"></span><span class="tx"><b>+500 mensagens</b><span>R$ 0,09 cada</span></span><span class="pr">R$ 44,90</span></label>
+        <label><span class="rd"></span><span class="tx"><b>+1.000 mensagens</b><span>R$ 0,08 cada</span></span><span class="pr">R$ 84,90</span></label>
+      </div>
+      <p class="fine2" style="text-align:left">Entram na hora depois do pagamento e valem até 04/02 (fim do próximo ciclo). Também liberam a Agenda automática.</p>
+      <a class="btn btn-tint" href="#">Pagar com Pix ou cartão</a>
+      <p class="fine2">Pagamento pelo Mercado Pago.</p>
+    </div>
+  </div>
+
+  <div class="sheetw"><h4>11 · Veio do "Contratar" do site</h4>
+    <div class="sheet"><div class="grab"></div>
+      <div class="sh"><span class="ic">★</span><div><h3>Contratar Empresa</h3><small>2 a 3 profissionais · 1.200 mensagens/mês</small></div></div>
+      <div class="seg"><button aria-pressed="true">Mensal</button><button aria-pressed="false">Anual <span class="off">−2 meses</span></button></div>
+      <div class="opt live"><div class="tx"><b>Agenda automática</b><span>+ R$ 84,90/mês · atende os 3</span></div><span class="sw on"></span></div>
+      <div><div class="row"><span>Empresa 2 a 3</span><b>R$ 129,90</b></div><div class="row"><span>Agenda automática</span><b>R$ 84,90</b></div><div class="row"><span>Total por mês</span><b style="font:900 22px var(--brand);color:var(--primary)">R$ 214,80</b></div></div>
+      <a class="btn btn-tint" href="#">Pagar com Mercado Pago</a>
+      <p class="fine2">Já marcado com o que você escolheu no site. Se ainda não tem conta, cria em 1 minuto e volta direto para cá.</p>
+    </div>
+  </div>
+
+  <div class="sheetw"><h4>10 · Ajustar plano</h4>
+    <div class="sheet"><div class="grab"></div>
+      <div class="sh"><span class="ic">★</span><div><h3>Ajustar plano</h3><small>Hoje: Empresa 2 a 3 · Mensal</small></div></div>
+      <div class="seg"><button aria-pressed="true">Mensal</button><button aria-pressed="false">Anual <span class="off">−2 meses</span></button></div>
+      <div class="pick">
+        <label><span class="rd"></span><span class="tx"><b>Individual</b><span>1 profissional</span></span><span class="pr">39,90</span></label>
+        <label class="on"><span class="rd"></span><span class="tx"><b>2 a 3 profissionais <span class="cur">ATUAL</span></b><span>1.200 mensagens/mês</span></span><span class="pr">129,90</span></label>
+        <label><span class="rd"></span><span class="tx"><b>4 a 6 profissionais</b><span>2.400 mensagens/mês</span></span><span class="pr">219,90</span></label>
+        <label><span class="rd"></span><span class="tx"><b>7 a 10 profissionais</b><span>4.000 mensagens/mês</span></span><span class="pr">359,90</span></label>
+      </div>
+      <div class="opt live"><div class="tx"><b>Agenda automática</b><span>+ R$ 84,90/mês · atende os 3 profissionais</span></div><span class="sw on"></span></div>
+      <a class="btn btn-tint" href="#">Confirmar</a>
+      <p class="fine2">Subir de faixa vale na hora. Descer vale na próxima cobrança, se a equipe couber.</p>
+    </div>
+  </div>
+
+</div>
+</div>
+
+</div>
+
+<script>/* Bolha, fiel ao Mascot.tsx: 4 círculos, borda furta-cor, olhos #3B22B8, bochechas.
+   Cada círculo tem a classe .lobe-N na borda e no corpo, para poder separar e juntar. */
+(function () {
+  var L = [[158.4, 274.4, 81.6], [321.6, 281.2, 74.8], [240, 206.4, 102], [240, 308.4, 81.6]];
+  window.Bolha = function (p) {
+    var rim = L.map(function (c, i) { return '<circle class="lobe lobe-' + i + '" cx="' + c[0] + '" cy="' + c[1] + '" r="' + c[2] + '"/>'; }).join("");
+    var body = L.map(function (c, i) { return '<circle class="lobe lobe-' + i + '" cx="' + c[0] + '" cy="' + c[1] + '" r="' + (c[2] - 9) + '"/>'; }).join("");
+    return '<svg class="bolha-svg" viewBox="70 95 340 305" overflow="visible" aria-hidden="true"><defs>' +
+      '<radialGradient id="' + p + 'b" cx=".45" cy=".4" r=".75"><stop offset="0" stop-color="#FDFCFF"/><stop offset="1" stop-color="#E6DEFF"/></radialGradient>' +
+      '<linearGradient id="' + p + 'r" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="#6D4AFF"/><stop offset=".25" stop-color="#B9A6FF"/><stop offset=".5" stop-color="#FF8FB1"/><stop offset=".75" stop-color="#E5547F"/><stop offset="1" stop-color="#8E73FF"/></linearGradient>' +
+      '<radialGradient id="' + p + 'c"><stop offset="0" stop-color="#FF8FB1" stop-opacity=".75"/><stop offset="1" stop-color="#FF8FB1" stop-opacity="0"/></radialGradient>' +
+      '</defs><g fill="url(#' + p + 'r)">' + rim + '</g><g fill="url(#' + p + 'b)">' + body + '</g>' +
+      '<g class="shine"><ellipse cx="185" cy="150" rx="34" ry="13" transform="rotate(-34 185 150)" fill="#fff" opacity=".9"/><circle cx="228" cy="138" r="6" fill="#fff" opacity=".9"/></g>' +
+      '<g class="face"><circle cx="172" cy="296" r="24" fill="url(#' + p + 'c)"/><circle cx="308" cy="296" r="24" fill="url(#' + p + 'c)"/>' +
+      '<g class="eyes" fill="#3B22B8"><ellipse class="eye" cx="202" cy="254" rx="15" ry="24"/><ellipse class="eye" cx="278" cy="254" rx="15" ry="24"/>' +
+      '<circle cx="197" cy="246" r="5.5" fill="#fff"/><circle cx="273" cy="246" r="5.5" fill="#fff"/></g>' +
+      '<path class="mouth" d="M249.7 293.05A12 12 0 0 1 230.3 293.05" fill="none" stroke="#3B22B8" stroke-linecap="round" stroke-width="6"/>' +
+      '<path class="mouth-open" d="M226 290 Q240 316 254 290 Z" fill="#3B22B8" opacity="0"/></g></svg>';
+  };
+  /* olhos seguem o cursor; piscada periódica e ao toque */
+  window.bolhaAlive = function (host) {
+    var reduce = matchMedia("(prefers-reduced-motion: reduce)").matches;
+    var eyes = host.querySelector(".eyes");
+    addEventListener("pointermove", function (e) {
+      var r = host.getBoundingClientRect(), dx = e.clientX - (r.left + r.width / 2), dy = e.clientY - (r.top + r.height / 2);
+      var d = Math.hypot(dx, dy) || 1, m = Math.min(1, d / 320);
+      eyes.setAttribute("transform", "translate(" + (dx / d * 10 * m).toFixed(1) + " " + (dy / d * 8 * m).toFixed(1) + ")");
+    }, { passive: true });
+    function blink() {
+      if (reduce || !window.gsap) return;
+      gsap.fromTo(host.querySelectorAll(".eye"), { scaleY: 1 }, { scaleY: .1, transformOrigin: "50% 50%", duration: .08, yoyo: true, repeat: 1 });
+    }
+    host.addEventListener("click", function () {
+      blink();
+      if (window.gsap && !reduce) gsap.fromTo(host.querySelector(".bolha-svg"), { scaleX: 1, scaleY: 1 }, { scaleX: 1.12, scaleY: .9, duration: .14, yoyo: true, repeat: 1, transformOrigin: "50% 100%" });
+    });
+    setInterval(function () { if (!document.hidden) blink(); }, 4200);
+  };
+  /* campo de bolhas furta-cor em canvas, reage ao cursor */
+  window.bubbleField = function (cv, opt) {
+    opt = opt || {};
+    var reduce = matchMedia("(prefers-reduced-motion: reduce)").matches;
+    var cx = cv.getContext("2d"), W, H, B = [], m = { x: -999, y: -999 }, on = true, speed = 1;
+    function nb(any) { return { x: Math.random() * W, y: any ? Math.random() * H : H + 40, r: 4 + Math.random() * (opt.max || 22), v: .2 + Math.random() * .5, p: Math.random() * 6.3 }; }
+    function size() {
+      var d = Math.min(devicePixelRatio || 1, 2); W = cv.clientWidth; H = cv.clientHeight;
+      cv.width = W * d; cv.height = H * d; cx.setTransform(d, 0, 0, d, 0, 0);
+      B = []; for (var i = 0; i < Math.round(W / (opt.density || 60)); i++) B.push(nb(true));
+    }
+    function draw(t) {
+      cx.clearRect(0, 0, W, H);
+      for (var i = 0; i < B.length; i++) {
+        var b = B[i];
+        if (!reduce) { b.y -= b.v * speed; b.x += Math.sin(t * .001 + b.p) * .3; }
+        var dx = b.x - m.x, dy = b.y - m.y, d = Math.hypot(dx, dy);
+        if (d < 130 && d > 0) { b.x += dx / d * 2; b.y += dy / d * 2; }
+        if (b.y < -50) B[i] = nb(false);
+        var g = cx.createLinearGradient(b.x - b.r, b.y - b.r, b.x + b.r, b.y + b.r);
+        g.addColorStop(0, "rgba(109,74,255,.55)"); g.addColorStop(.5, "rgba(255,143,177,.55)"); g.addColorStop(1, "rgba(142,115,255,.55)");
+        cx.strokeStyle = g; cx.lineWidth = 1.6; cx.beginPath(); cx.arc(b.x, b.y, b.r, 0, 6.283); cx.stroke();
+        cx.fillStyle = "rgba(255,255,255,.75)"; cx.beginPath(); cx.arc(b.x - b.r * .35, b.y - b.r * .35, Math.max(1, b.r * .18), 0, 6.283); cx.fill();
+      }
+    }
+    function loop(t) { if (on) draw(t); if (!reduce) requestAnimationFrame(loop); }
+    size(); addEventListener("resize", size);
+    addEventListener("pointermove", function (e) { var r = cv.getBoundingClientRect(); m.x = e.clientX - r.left; m.y = e.clientY - r.top; }, { passive: true });
+    if ("IntersectionObserver" in window) new IntersectionObserver(function (e) { on = e[0].isIntersecting; }).observe(cv);
+    requestAnimationFrame(loop); if (reduce) draw(0);
+    return { setSpeed: function (s) { speed = s; } };
+  };
+  /* scroll suave quando a lib carregar */
+  window.smooth = function () {
+    if (matchMedia("(prefers-reduced-motion: reduce)").matches || !window.Lenis || !window.gsap) return;
+    var l = new Lenis({ lerp: .09 });
+    l.on("scroll", ScrollTrigger.update);
+    gsap.ticker.add(function (t) { l.raf(t * 1000); }); gsap.ticker.lagSmoothing(0);
+  };
+})();
+</script>
+<script>
+var TOPETE = "<svg viewBox=\"70 70 340 330\" aria-hidden=\"true\"><defs><radialGradient id=\"topete-R_0_b\" cx=\"0.45\" cy=\"0.4\" r=\"0.75\"><stop offset=\"0\" stop-color=\"var(--m-body-0, #FDFCFF)\"></stop><stop offset=\"1\" stop-color=\"var(--m-body-1, #E6DEFF)\"></stop></radialGradient><linearGradient id=\"topete-R_0_r\" x1=\"0\" y1=\"0\" x2=\"1\" y2=\"1\"><stop offset=\"0\" stop-color=\"var(--m-rim-0, #6D4AFF)\"></stop><stop offset=\"0.25\" stop-color=\"var(--m-rim-1, #B9A6FF)\"></stop><stop offset=\"0.5\" stop-color=\"var(--m-rim-2, #FF8FB1)\"></stop><stop offset=\"0.75\" stop-color=\"var(--m-rim-3, #E5547F)\"></stop><stop offset=\"1\" stop-color=\"var(--m-rim-4, #8E73FF)\"></stop></linearGradient><mask id=\"topete-R_0_m\"><g fill=\"#fff\"><circle cx=\"158.4\" cy=\"274.4\" r=\"81.6\"></circle><circle cx=\"321.6\" cy=\"281.2\" r=\"74.8\"></circle><circle cx=\"240\" cy=\"206.4\" r=\"102\"></circle><circle cx=\"240\" cy=\"308.4\" r=\"81.6\"></circle></g><g fill=\"#000\"><circle cx=\"158.4\" cy=\"274.4\" r=\"72.6\"></circle><circle cx=\"321.6\" cy=\"281.2\" r=\"65.8\"></circle><circle cx=\"240\" cy=\"206.4\" r=\"93\"></circle><circle cx=\"240\" cy=\"308.4\" r=\"72.6\"></circle></g></mask><radialGradient id=\"topete-R_0_c\"><stop offset=\"0\" stop-color=\"var(--m-cheek, #FF8FB1)\" stop-opacity=\"0.75\"></stop><stop offset=\"1\" stop-color=\"var(--m-cheek, #FF8FB1)\" stop-opacity=\"0\"></stop></radialGradient><linearGradient id=\"topete-R_0_o\" x1=\"0\" y1=\"0\" x2=\"1\" y2=\"1\"><stop offset=\"0\" stop-color=\"#17142B\"></stop><stop offset=\"0.5\" stop-color=\"#3B22B8\"></stop><stop offset=\"1\" stop-color=\"#17142B\"></stop></linearGradient></defs><g fill=\"url(#topete-R_0_r)\" stroke=\"url(#topete-R_0_r)\" stroke-width=\"18\" stroke-linejoin=\"round\"><circle cx=\"240\" cy=\"268\" r=\"120\"></circle><path d=\"M172 168Q176 108 244 100Q286 74 330 94Q306 104 310 120Q334 140 322 172Z\"></path></g><g fill=\"url(#topete-R_0_b)\"><circle cx=\"240\" cy=\"268\" r=\"120\"></circle><path d=\"M172 168Q176 108 244 100Q286 74 330 94Q306 104 310 120Q334 140 322 172Z\"></path></g><g fill=\"var(--m-x)\"><path d=\"M126 232A120 120 0 0 1 354 232Q330 204 296 202Q264 200 240 214Q214 198 182 202Q148 208 126 232Z\"></path><path d=\"M172 168Q176 108 244 100Q286 74 330 94Q306 104 310 120Q334 140 322 172Z\"></path><path d=\"M126 230Q122 258 134 276L144 272Q138 252 142 232Z M354 230Q358 258 346 276L336 272Q342 252 338 232Z\"></path></g><ellipse cx=\"258\" cy=\"104\" rx=\"22\" ry=\"7\" transform=\"rotate(-18 258 104)\" fill=\"#fff\" opacity=\"0.45\"></ellipse><ellipse cx=\"158\" cy=\"238\" rx=\"30\" ry=\"12\" transform=\"rotate(-60 158 238)\" fill=\"#fff\" opacity=\"0.5\"></ellipse><circle cx=\"164\" cy=\"268\" r=\"6\" fill=\"#fff\" opacity=\"0.5\"></circle><circle cx=\"172\" cy=\"296\" r=\"24\" fill=\"url(#topete-R_0_c)\"></circle><circle cx=\"308\" cy=\"296\" r=\"24\" fill=\"url(#topete-R_0_c)\"></circle><g class=\"mascot-look\"><path d=\"M185.96 255.83A18 18 0 0 1 218.04 255.83M261.96 255.83A18 18 0 0 1 294.04 255.83\" fill=\"none\" stroke=\"var(--m-eye, #3B22B8)\" stroke-linecap=\"round\" stroke-width=\"11\"></path><path d=\"M249.7 293.05A12 12 0 0 1 230.3 293.05\" fill=\"none\" stroke=\"var(--m-eye, #3B22B8)\" stroke-linecap=\"round\" stroke-width=\"6\"></path></g></svg>";
+var COPY = {
+  salao:{h2:"Um plano para cada tamanho de negócio","ind-who":"· para quem atende sozinho",faq:"Hoje é grátis, durante o lançamento. Depois, o Individual custa R$ 39,90 por mês (ou R$ 399 por ano). Para equipes, o plano Empresa está chegando. Antes de qualquer cobrança, você recebe um aviso.","emp-who":"Para equipes: cada profissional com a própria agenda, comissão e fechamento. WhatsApp oficial incluso."},
+  barb:{h2:"Um plano para cada tamanho de barbearia","ind-who":"· para barbeiro que atende sozinho",faq:"Hoje é grátis, durante o lançamento. Depois, o Individual custa R$ 39,90 por mês (ou R$ 399 por ano). Para barbearia com equipe, o plano Empresa está chegando. Antes de qualquer cobrança, você recebe um aviso.","emp-who":"Para barbearia com equipe: cada barbeiro com a própria agenda, comissão e fechamento. WhatsApp oficial incluso."}
+};
+var view="salao", width="desk";
+function render(){setTimeout(function(){var g=document.querySelector(".pgrid");if(g)g.scrollLeft=g.children[1].offsetLeft-g.offsetLeft-20},60);
+  var site=view!=="app";
+  document.getElementById("v-site").hidden=!site;
+  document.getElementById("v-app").hidden=site;
+  document.getElementById("n-site").hidden=!site;
+  document.getElementById("n-app").hidden=site;
+  var st=document.getElementById("stage");
+  st.className="stage "+(site?width:"desk")+(view==="barb"?" barb":"");
+  document.getElementById("lbl").className="lbl "+(site?width:"");
+  document.getElementById("lbl").textContent=site?("Seção Planos · "+(view==="barb"?"/barbearia":"página inicial")+" · "+(width==="desk"?"computador":"celular")):"Folha Plano no app · estados";
+  if(site){
+    var c=COPY[view];
+    document.querySelectorAll("[data-t]").forEach(function(e){if(c[e.dataset.t])e.textContent=c[e.dataset.t]});
+    var li=document.querySelectorAll('[data-t="ind-list"] li');
+    li[4].textContent=view==="barb"?"Clientes, histórico e aviso de retorno do corte":"Clientes, histórico e aviso de retorno";
+    var m=document.getElementById("freeMascot");
+    m.removeAttribute("data-mascot");
+    if(view==="barb"){m.setAttribute("data-mascot","topete");m.innerHTML=TOPETE}else{m.innerHTML=window.Bolha("fm")}
+  }
+}
+document.querySelectorAll(".bar [data-v]").forEach(function(b){b.onclick=function(){view=b.dataset.v;document.querySelectorAll(".bar [data-v]").forEach(function(x){x.setAttribute("aria-pressed",x===b)});render()}});
+document.querySelectorAll(".bar [data-w]").forEach(function(b){b.onclick=function(){width=b.dataset.w;document.querySelectorAll(".bar [data-w]").forEach(function(x){x.setAttribute("aria-pressed",x===b)});render()}});
+document.querySelectorAll(".tog button").forEach(function(b){b.onclick=function(){
+  var p=b.dataset.p;document.querySelectorAll(".tog button").forEach(function(x){x.setAttribute("aria-pressed",x===b)});
+  document.querySelectorAll("[data-m]").forEach(function(e){e.innerHTML=e.dataset[p]});
+}});
+(function(){var g=document.querySelector(".pgrid"),d=[].slice.call(document.querySelectorAll(".dots button"));
+g.addEventListener("scroll",function(){var c=g.children,i=0,best=1e9;for(var k=0;k<c.length;k++){var x=Math.abs(c[k].offsetLeft-g.offsetLeft-g.scrollLeft-20);if(x<best){best=x;i=k}}d.forEach(function(b,k){b.setAttribute("aria-current",k===i)})},{passive:true});
+function go(k){k=Math.max(0,Math.min(g.children.length-1,k));g.scrollTo({left:g.children[k].offsetLeft-g.offsetLeft-20,behavior:"smooth"})}
+function cur(){return d.findIndex(function(b){return b.getAttribute("aria-current")==="true"})}
+d.forEach(function(b,k){b.onclick=function(){go(k)}});
+document.querySelectorAll(".arr").forEach(function(a){a.onclick=function(){go(cur()+ +a.dataset.d)}});
+setTimeout(function(){g.scrollLeft=g.children[1].offsetLeft-g.offsetLeft-20},50);})();
+render();
+</script>
+</body>
+</html>
