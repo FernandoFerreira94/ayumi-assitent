@@ -1444,7 +1444,9 @@ function ReviewStep(props: {
 
       {props.fieldErr && !["discountValue", "depositAmount", "time", "date"].includes(props.fieldErr.field ?? "") ? (
         <p role="alert" className="mt-2 rounded-2xl bg-soft px-4 py-3 text-sm font-semibold">
-          {messageFor(props.fieldErr.code)}
+          {props.fieldErr.field === "depositLinkDate"
+            ? "Esse horário do link já passou. Escolha outro."
+            : messageFor(props.fieldErr.code)}
         </p>
       ) : null}
 

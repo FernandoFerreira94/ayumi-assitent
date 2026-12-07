@@ -75,7 +75,7 @@ d("agendar com link do pagamento agendado (Postgres real)", () => {
     expect(new Date(a.deposit_link_at).toISOString()).toBe(dates.toInstant(day(3), "09:00").toISOString());
     expect(Number((await admin`select count(*) from payments_online`)[0].count)).toBe(0);
     expect(sent).toHaveLength(1);
-    expect(sent[0]).toMatch(/chega na [a-zç]{3}, \d{1,2}\/\d{2}\./);
+    expect(sent[0]).toMatch(/chega na \p{L}{3}, \d{1,2}\/\d{2}\./u);
     expect(sent[0]).not.toContain("Pix:");
     expect(sent[0]).not.toContain("/p/");
   });
@@ -103,6 +103,40 @@ d("agendar com link do pagamento agendado (Postgres real)", () => {
       ).toMatchObject({ ok: false, code: "VALIDATION", field: "depositLinkDate" });
     }
     expect((await admin`select id from appointments`).length).toBe(0);
+  });
+
+  it("reenvio com a hora do link já passada manda a cobrança e não deixa o worker mandar de novo", async () => {
+    await actions.createAppointment(null, form({ depositLinkDate: day(3), depositLinkTime: "09:00" }));
+    sent.length = 0;
+    await admin`update appointments set deposit_link_at = ${new Date(Date.now() - 60_000)} where tenant_id = ${T}`;
+    const send = await import("@/features/messaging/booking-send");
+    const [{ id }] = await admin`select id from appointments where tenant_id = ${T}`;
+    expect(await send.sendBookingNow(T, id)).toMatchObject({ ok: true });
+    expect(sent[0]).toContain("/p/");
+    const [a] = await admin`select deposit_link_at, deposit_link_sent_at from appointments where id = ${id}`;
+    expect(a.deposit_link_at).toBeNull();
+    expect(a.deposit_link_sent_at).not.toBeNull();
+  });
+
+  it("reenvio com a hora do link no futuro não mexe no agendamento do link", async () => {
+    await actions.createAppointment(null, form({ depositLinkDate: day(3), depositLinkTime: "09:00" }));
+    sent.length = 0;
+    const send = await import("@/features/messaging/booking-send");
+    const [{ id }] = await admin`select id from appointments where tenant_id = ${T}`;
+    expect(await send.sendBookingNow(T, id)).toMatchObject({ ok: true });
+    expect(sent[0]).not.toContain("/p/");
+    const [a] = await admin`select deposit_link_at, deposit_link_sent_at from appointments where id = ${id}`;
+    expect(a.deposit_link_at).not.toBeNull();
+    expect(a.deposit_link_sent_at).toBeNull();
+  });
+
+  it("a prévia da Central avisa o dia do link, como a mensagem que sai", async () => {
+    await actions.createAppointment(null, form({ depositLinkDate: day(3), depositLinkTime: "09:00" }));
+    const send = await import("@/features/messaging/booking-send");
+    const [{ id }] = await admin`select id from appointments where tenant_id = ${T}`;
+    const preview = await send.bookingPreview(T, id);
+    expect(preview).toMatch(/chega na \p{L}{3}, \d{1,2}\/\d{2}\./u);
+    expect(preview).not.toContain("/p/");
   });
 
   it("sem pedido ao cliente, os campos do link são ignorados", async () => {

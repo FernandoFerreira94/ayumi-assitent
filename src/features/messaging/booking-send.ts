@@ -85,6 +85,10 @@ type Booking = NonNullable<Awaited<ReturnType<typeof loadBooking>>["a"]>;
 const depositLeft = (a: Booking) =>
   a.depositRequestedCents && a.paidCents < a.depositRequestedCents ? a.depositRequestedCents - a.paidCents : 0;
 
+/** Dia em que o link do sinal sai, quando ainda não chegou (null = a cobrança vai junto com a mensagem). */
+const pendingLinkAt = (a: Booking, left: number, now: Date) =>
+  left && a.depositLinkAt && a.depositLinkAt > now ? a.depositLinkAt : null;
+
 /** Texto da mensagem de agendamento (com 1/2/3 quando vale como 1º aviso). */
 function composeBooking(
   tenantId: string,
@@ -127,7 +131,14 @@ export async function bookingPreview(tenantId: string, appointmentId: string, no
   if (!a) return null;
   const left = depositLeft(a);
   const online = left > 0 && t?.depositMode === "mercadopago" && mpEnabled();
-  return composeBooking(tenantId, t, a, now, { left, payUrl: online ? PREVIEW_PAY_URL : null, code: null }).text;
+  // Mesma regra do envio: link agendado para depois mostra só o dia, sem cobrança
+  const laterAt = pendingLinkAt(a, left, now);
+  return composeBooking(tenantId, t, a, now, {
+    left,
+    payUrl: online && !laterAt ? PREVIEW_PAY_URL : null,
+    code: null,
+    laterAt,
+  }).text;
 }
 
 /**
@@ -174,7 +185,7 @@ async function deliverBooking(
     // Sinal pedido que o crédito da cliente ainda não cobriu: vai com o valor e o Pix
     const left = depositLeft(a);
     // Link agendado para um dia que ainda não chegou: a mensagem só avisa o dia, sem cobrança nem Pix
-    const laterAt = left && a.depositLinkAt && a.depositLinkAt > now ? a.depositLinkAt : null;
+    const laterAt = pendingLinkAt(a, left, now);
     if (!opts.manual) {
       // Desligada em Ajustes > Mensagens: nada sai ao agendar (o 1º aviso continua, se estiver ligado). Sinal pendente
       // fica como antes: a mensagem com o valor e o Pix sai mesmo assim, senão a cliente não tem como pagar
@@ -218,7 +229,12 @@ async function deliverBooking(
     await withTenant(tenantId, async (tx) => {
       await tx
         .update(appointments)
-        .set({ bookingSentAt: now, bookingRetryAt: null })
+        // Saiu com a cobrança de um link cuja hora já passou (retry ou "Enviar agora"): o worker não manda de novo
+        .set({
+          bookingSentAt: now,
+          bookingRetryAt: null,
+          ...(a.depositLinkAt && !laterAt && left ? { depositLinkAt: null, depositLinkSentAt: now } : {}),
+        })
         .where(eq(appointments.id, appointmentId));
       if (asReminder)
         await tx
