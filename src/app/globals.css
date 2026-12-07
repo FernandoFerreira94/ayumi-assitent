@@ -3325,7 +3325,7 @@ textarea {
   }
 }
 
-/* Conexões (WhatsApp, calendário, notificação, localização): 4 ícones brancos bem juntos, cada um com selo ✓ verde ou ✕ vermelho.
+/* Conexões (WhatsApp, calendário, notificação, localização): 4 ícones bem juntos, cada um num círculo verde (ligado) ou vermelho (desligado).
    Usado na faixa do menu do celular (.conn-strip) e no cartão do botão Conexões do menu lateral (.conn-menu). */
 .conn-tiles {
   display: flex;
@@ -3339,9 +3339,10 @@ textarea {
   position: relative;
   display: grid;
   place-content: center;
-  width: 32px;
-  height: 32px;
-  border-radius: 10px;
+  width: 36px;
+  height: 36px;
+  border: 2px solid var(--border, #d4d4d8);
+  border-radius: 50%;
   transition: transform 0.15s var(--ease);
 }
 .conn-tile:active {
@@ -3351,26 +3352,11 @@ textarea {
   outline: 2px solid var(--primary);
   outline-offset: 2px;
 }
-.conn-dot {
-  position: absolute;
-  right: -4px;
-  bottom: -4px;
-  display: grid;
-  place-content: center;
-  width: 14px;
-  height: 14px;
-  border-radius: 50%;
-  color: #fff;
-  box-shadow: 0 0 0 2px #fff;
+.conn-tile[data-state="ligado"] {
+  border-color: #25b864;
 }
-.conn-dot svg {
-  stroke-width: 4;
-}
-.conn-dot-on {
-  background: #25b864;
-}
-.conn-dot-off {
-  background: #e5484d;
+.conn-tile[data-state="desligado"] {
+  border-color: #e5484d;
 }
 /* Faixa do celular: compacta, no canto direito do pé do menu (ao lado de "Sair da conta") */
 .conn-strip {
@@ -3380,18 +3366,12 @@ textarea {
   gap: 6px;
 }
 .conn-strip .conn-tile {
-  width: 24px;
-  height: 24px;
+  width: 30px;
+  height: 30px;
 }
 .conn-strip .conn-tile > span[aria-hidden] > svg {
-  width: 18px;
-  height: 18px;
-}
-.conn-strip .conn-dot {
-  right: -5px;
-  bottom: -5px;
-  width: 12px;
-  height: 12px;
+  width: 16px;
+  height: 16px;
 }
 .profile-menu.conn-menu {
   width: auto;
