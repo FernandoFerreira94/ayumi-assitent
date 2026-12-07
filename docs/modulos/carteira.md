@@ -166,3 +166,11 @@ Prancha: `/mnt/project-files/pagamentos-pagina/prancha-pagamentos-variacoes.html
 - O presente de aniversário **não soma** com promoção, sessão de pacote nem desconto digitado: a promoção (`pickPromotion`) e o pacote (`pickSession`) têm prioridade e, quando um deles aplica, o presente fica livre para o próximo horário. Quem desligou a promoção na folha pode usar o presente.
 - Guardado como desconto em R$ do atendimento (`discount_cents`), então Financeiro, extrato e pizza enxergam o preço já descontado sem regra nova. Cancelar/faltar devolve o presente (`birthday_gifts.appointment_id` = null). Sem lançamento no extrato `client_ledger`.
 - Detalhes em [agenda.md](agenda.md) e [clientes.md](clientes.md).
+
+## Taxa do cartão (onda 1, Task 9, migration 0116)
+
+- `tenants.card_fee_bps` (pontos-base, 399 = 3,99%, CHECK 0-2000; 0 = sem taxa; `GRANT UPDATE` de coluna para `app_user`). Tela: Pagamentos > "Taxa do cartão" (campo "Taxa do cartão (%)" no `WalletSettingsForm`, parte `fee`; aceita vírgula ou ponto, até 2 casas, validado em `rules.parsePolicy`).
+- `client_ledger.fee_cents` (inteiro, default 0): `wallet/core.recordPayment` lê a taxa do estúdio e grava `rules.cardFeeCents` na linha, só para `method === "cartao"` e sem `externalId` (pagamento do Mercado Pago já vem com a taxa do provedor). Trocar a taxa depois **não mexe** nos pagamentos antigos.
+- `reverseMoves` copia `-fee_cents` na anulação, então desmarcar pago/sair de concluído anula a taxa junto. O extrato continua só com INSERT.
+- `feesInRange(tx, range)` soma `fee_cents` por `occurred_at` (anulações já negativas); alimenta "Taxas do cartão" e "Líquido" no Financeiro (ver `financeiro.md`).
+- Testes: `tests/unit/wallet.test.ts`, `tests/db/wallet.test.ts` ("taxa do cartão").

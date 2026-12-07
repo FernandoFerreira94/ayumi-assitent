@@ -36,7 +36,7 @@ d("carteira da cliente (Postgres real)", () => {
     admin`select kind, amount_cents, method, reverses_id from client_ledger where appointment_id = ${appointmentId} order by created_at, amount_cents desc`;
 
   let hour = 9;
-  const book = (payment?: { method: "pix" | "dinheiro" | null; amountCents?: number } | null) =>
+  const book = (payment?: { method: "pix" | "dinheiro" | "cartao" | null; amountCents?: number } | null) =>
     withTenant(T, (tx) =>
       core.insertAppointment(tx, T, {
         clientId: cli,
@@ -124,6 +124,7 @@ d("carteira da cliente (Postgres real)", () => {
       noShowUsesSession: true,
       packageValidDays: 90,
       pixKey: null,
+      cardFeeBps: 0,
     });
     await withTenant(T, (tx) => wallet.saveWalletSettings(tx, T, { ...s, depositPct: 50, pixKey: "salao@pix.com" }));
     expect(await withTenant(T, (tx) => wallet.getWalletSettings(tx))).toMatchObject({
@@ -574,6 +575,64 @@ d("carteira da cliente (Postgres real)", () => {
       const [a] = await admin`select price_cents, paid_at from appointments where id = ${r.data.id}`;
       expect(a.price_cents).toBe(2500);
       expect(a.paid_at).not.toBeNull();
+    });
+  });
+
+  describe("taxa do cartão", () => {
+    const fees = (appointmentId: string) =>
+      admin`select amount_cents, fee_cents from client_ledger where appointment_id = ${appointmentId} order by created_at, amount_cents desc`;
+    const month = (): [Date, Date] => [new Date(Date.now() - 86_400_000), new Date(Date.now() + 86_400_000)];
+    const setFee = (bps: number) =>
+      withTenant(T, async (tx) => wallet.saveWalletSettings(tx, T, { ...(await wallet.getWalletSettings(tx)), cardFeeBps: bps }));
+
+    it("grava a taxa do momento; trocar a taxa não mexe no que já foi gravado", async () => {
+      await setFee(399);
+      const r = await book({ method: "cartao", amountCents: 10000 });
+      if (!r.ok) throw new Error(r.code);
+      await setFee(500);
+      expect(await fees(r.data.id)).toMatchObject([{ amount_cents: 5000, fee_cents: 200 }]);
+      await setFee(0);
+    });
+
+    it("pix não tem taxa; desmarcar anula a taxa junto", async () => {
+      await setFee(399);
+      const before = await withTenant(T, (tx) => wallet.feesInRange(tx, month()));
+      const pix = await book({ method: "pix" });
+      if (!pix.ok) throw new Error(pix.code);
+      expect(await fees(pix.data.id)).toMatchObject([{ fee_cents: 0 }]);
+      const card = await book({ method: "cartao" });
+      if (!card.ok) throw new Error(card.code);
+      expect(await fees(card.data.id)).toMatchObject([{ amount_cents: 5000, fee_cents: 200 }]);
+      expect(await withTenant(T, (tx) => wallet.feesInRange(tx, month()))).toBe(before + 200);
+      await withTenant(T, (tx) => core.setPayment(tx, card.data.id, null));
+      expect(await fees(card.data.id)).toMatchObject([
+        { amount_cents: 5000, fee_cents: 200 },
+        { amount_cents: -5000, fee_cents: -200 },
+      ]);
+      expect(await withTenant(T, (tx) => wallet.feesInRange(tx, month()))).toBe(before);
+      await setFee(0);
+    });
+
+    it("pagamento do provedor (externalId) não ganha taxa da maquininha", async () => {
+      await setFee(399);
+      await withTenant(T, (tx) =>
+        wallet.recordPayment(tx, {
+          tenantId: T,
+          clientId: cli,
+          appointmentId: null,
+          amountCents: 10000,
+          method: "cartao",
+          externalId: "mp:taxa-teste",
+        }),
+      );
+      const [row] = await admin`select fee_cents from client_ledger where external_id = 'mp:taxa-teste'`;
+      expect(row?.fee_cents).toBe(0);
+      await setFee(0);
+    });
+
+    it("o banco recusa taxa fora de 0 a 20%", async () => {
+      await expect(admin`update tenants set card_fee_bps = 2001 where id = ${T}`).rejects.toThrow();
+      await expect(admin`update tenants set card_fee_bps = -1 where id = ${T}`).rejects.toThrow();
     });
   });
 });

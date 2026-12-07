@@ -6,6 +6,7 @@ import type { PaymentMethod } from "@/features/appointments/payment";
 import {
   appointmentPaid,
   cancelOutcome,
+  cardFeeCents,
   owedCents,
   sessionCover,
   walletBalance,
@@ -54,6 +55,15 @@ export async function cashInRange(tx: Tx, [from, to]: [Date, Date]): Promise<num
       cents: sql<number>`coalesce(sum(case when ${clientLedger.kind} = 'payment' then ${clientLedger.amountCents}
         when ${clientLedger.kind} = 'refund' then -${clientLedger.amountCents} else 0 end), 0)`.mapWith(Number),
     })
+    .from(clientLedger)
+    .where(and(gte(clientLedger.occurredAt, from), lt(clientLedger.occurredAt, to)));
+  return r?.cents ?? 0;
+}
+
+/** Taxa de cartão gravada nos pagamentos do período (anulações já negativas), pela data do movimento. */
+export async function feesInRange(tx: Tx, [from, to]: [Date, Date]): Promise<number> {
+  const [r] = await tx
+    .select({ cents: sql<number>`coalesce(sum(${clientLedger.feeCents}), 0)`.mapWith(Number) })
     .from(clientLedger)
     .where(and(gte(clientLedger.occurredAt, from), lt(clientLedger.occurredAt, to)));
   return r?.cents ?? 0;
@@ -133,6 +143,7 @@ async function reverseMoves(
       kind: m.kind,
       amountCents: -m.amountCents,
       sessions: -m.sessions,
+      feeCents: -m.feeCents,
       method: m.method,
       reason,
       reversesId: m.id,
@@ -180,6 +191,9 @@ export async function recordPayment(
   },
 ): Promise<boolean> {
   if (input.amountCents <= 0) return false;
+  // A taxa vale a do momento do pagamento: fica gravada na linha e trocar a taxa depois não a altera
+  const [t] = await tx.select({ feeBps: tenants.cardFeeBps }).from(tenants).where(eq(tenants.id, input.tenantId));
+  const feeCents = cardFeeCents(input.amountCents, input.method, t?.feeBps ?? 0, !!input.externalId);
   const rows = await tx
     .insert(clientLedger)
     .values({
@@ -188,6 +202,7 @@ export async function recordPayment(
       appointmentId: input.appointmentId,
       kind: "payment",
       amountCents: input.amountCents,
+      feeCents,
       method: input.method,
       reason: input.reason ?? null,
       createdBy: input.createdBy ?? null,
@@ -349,7 +364,7 @@ export async function refundCredit(
   return "ok";
 }
 
-export type WalletSettings = WalletPolicy & { pixKey: string | null };
+export type WalletSettings = WalletPolicy & { pixKey: string | null; cardFeeBps: number };
 
 /** Política do salão (Ajustes > Pagamentos). */
 export async function getWalletSettings(tx: Tx): Promise<WalletSettings> {
@@ -362,6 +377,7 @@ export async function getWalletSettings(tx: Tx): Promise<WalletSettings> {
       noShowUsesSession: tenants.noShowUsesSession,
       packageValidDays: tenants.packageValidDays,
       pixKey: tenants.pixKey,
+      cardFeeBps: tenants.cardFeeBps,
     })
     .from(tenants);
   if (!t) throw new Error("estúdio não encontrado");
@@ -379,5 +395,6 @@ export const saveWalletSettings = (tx: Tx, tenantId: string, s: WalletSettings) 
       noShowUsesSession: s.noShowUsesSession,
       packageValidDays: s.packageValidDays,
       pixKey: s.pixKey,
+      cardFeeBps: s.cardFeeBps,
     })
     .where(eq(tenants.id, tenantId));
