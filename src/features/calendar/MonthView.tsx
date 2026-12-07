@@ -1,8 +1,8 @@
 import Link from "next/link";
 import { Icon } from "@/components/ui/Icon";
 import { formatDayTitle } from "@/lib/dates";
-import { MAX_PILLS, type YearDays } from "./data";
-import { MONTH_NAMES, monthWeeks, WEEKDAYS } from "./grid";
+import type { YearDays } from "./data";
+import { MAX_PILLS, MONTH_NAMES, monthWeeks, WEEKDAYS } from "./grid";
 
 /** Mês em grade: título, número do dia e uma pílula por atendimento (nome da cliente). Toque abre o dia. */
 export function MonthGrid({
