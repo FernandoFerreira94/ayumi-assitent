@@ -11,7 +11,14 @@ import { ownerProfessionalOf } from "@/features/team/commission-server";
 import { listPayouts } from "@/features/team/core";
 import { canAs, ownAgendaId, type Actor } from "@/features/team/permissions";
 import type { Payout } from "@/features/team/payout";
-import { closingScope, listClosings, type ClosingRecord } from "@/features/payroll/queries";
+import type { Period as ClosingPeriod } from "@/features/payroll/period";
+import {
+  closingRentOf,
+  closingScope,
+  listClosings,
+  payrollPeriodsOf,
+  type ClosingRecord,
+} from "@/features/payroll/queries";
 import type { Bond } from "@/features/team/terms";
 import { addDays, todayStr, toInstant } from "@/lib/dates";
 import {
@@ -267,8 +274,19 @@ export async function loadManagement(
 }
 
 /**
+ * Períodos de fechamento da profissional (o em aberto, o último fechado e o anterior a ele): é por eles que Meus
+ * números anda com a comissão ligada. Null com a comissão desligada (volta ao mês) ou sem agenda própria.
+ */
+export async function loadMyPayrollPeriods(me: Me, today: string) {
+  if (!ownAgendaId(me)) return null;
+  return withTenant(me.tenantId, (tx) => payrollPeriodsOf(tx, today));
+}
+
+/**
  * Meus números (profissional): só a agenda do próprio login (`ownAgendaId`), nunca um id vindo do navegador.
  * R$ só com a comissão ligada; sem ela a comissão nem é calculada.
+ * `byClosing`: o intervalo é um período de fechamento, então o aluguel segue a regra do fechamento (mês cobrado uma
+ * vez, onde ele termina).
  */
 export async function loadMyNumbers(
   me: Me,
@@ -276,6 +294,7 @@ export async function loadMyNumbers(
   prevRange: [Date, Date],
   label: string,
   now = new Date(),
+  opts: { byClosing?: boolean } = {},
 ): Promise<MyNumbers> {
   const id = ownAgendaId(me);
   if (!id) throw new Error("FORBIDDEN");
@@ -287,7 +306,8 @@ export async function loadMyNumbers(
     const { commissionEnabled: showMoney } = await getFeatures(tx);
     const today = todayStr(now);
     const scope = showMoney ? closingScope(me) : null;
-    const [[stats], [prevStats], blocks, hours, next, due, cur, prev, closings, payouts] = await Promise.all([
+    const asPeriod = ([from, to]: [Date, Date]): ClosingPeriod => ({ start: todayStr(from), end: addDays(todayStr(to), -1) });
+    const [[stats], [prevStats], blocks, hours, next, due, cur, prev, closings, payouts, closingRent] = await Promise.all([
       proStats(tx, range, now, id),
       proStats(tx, prevRange, now, id),
       blocksIn(tx, range, id),
@@ -299,6 +319,7 @@ export async function loadMyNumbers(
       // O escopo da profissional devolve só a linha dela; sem comissão ligada nem consulta
       scope ? listClosings(tx, scope, 12) : Promise.resolve(null),
       showMoney ? listPayouts(tx) : Promise.resolve(new Map<string, Payout>()),
+      showMoney && opts.byClosing && bond === "rent" ? closingRentOf(tx, id, asPeriod(range)) : Promise.resolve(null),
     ]);
     const done = stats?.done ?? 0;
     const noShow = stats?.noShow ?? 0;
@@ -308,7 +329,7 @@ export async function loadMyNumbers(
       showMoney,
       bond,
       shareCents: showMoney ? (cur[0]?.professionalCents ?? 0) : null,
-      rentCents: showMoney && bond === "rent" ? (cur[0]?.rentCents ?? 0) : null,
+      rentCents: showMoney && bond === "rent" ? (closingRent ?? cur[0]?.rentCents ?? 0) : null,
       prevShareCents: showMoney ? (prev[0]?.professionalCents ?? 0) : null,
       appointments: done,
       occupancyPct: occupancy(stats?.bookedMinutes ?? 0, openMinutes(hours, blocks, range, now)),

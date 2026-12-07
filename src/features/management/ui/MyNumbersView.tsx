@@ -42,6 +42,7 @@ export function MyNumbersView({
   prevLabel,
   periodKey,
   openClosingId = null,
+  chipLabels,
 }: {
   data: MyNumbers;
   /** Rótulo do período de comparação ("novembro", "o período anterior") */
@@ -49,6 +50,8 @@ export function MyNumbersView({
   periodKey: PeriodKey;
   /** `?fechamento=<id>` (aviso de fechamento): abre a folha desse fechamento */
   openClosingId?: string | null;
+  /** Fechamento da equipe: rótulos dos dois primeiros chips (período em aberto e "Anterior") */
+  chipLabels?: { current: string; previous: string };
 }) {
   const phrase = periodPhrase(data.period.label);
   const rent = data.bond === "rent";
@@ -79,6 +82,7 @@ export function MyNumbersView({
         label={data.period.label}
         from={data.period.from}
         to={data.period.to}
+        labels={chipLabels}
       />
 
       <section aria-label="Resumo" className="glass grid grid-cols-1 gap-4 rounded-[1.75rem] px-5 py-4 md:px-6">

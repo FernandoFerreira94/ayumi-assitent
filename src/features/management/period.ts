@@ -6,7 +6,12 @@ import { addDays, dayRange, isDateStr, todayStr } from "@/lib/dates";
 export type PeriodKey = "atual" | "anterior" | "custom";
 
 /** Períodos de fechamento da equipe (dona com a comissão ligada): o em aberto e o último fechado. */
-export type PayrollPeriods = { open: Period; last: Period | null };
+export type PayrollPeriods = {
+  open: Period;
+  last: Period | null;
+  /** O fechamento antes de `last` (só Meus números usa: é com ele que "Anterior" se compara) */
+  beforeLast?: Period | null;
+};
 
 export type ResolvedPeriod = { key: PeriodKey; range: [Date, Date]; label: string };
 
@@ -76,14 +81,24 @@ export function resolvePeriod(p: string | undefined, today: string, payroll?: Pa
 
 /**
  * Período de comparação (a variação de Meus números): o mês anterior ao mês carregado; para datas escolhidas, o
- * mesmo tanto de dias logo antes.
+ * mesmo tanto de dias logo antes. Com `payroll` (profissional, comissão ligada) "atual" compara com o último fechado
+ * e "anterior" com o fechamento antes dele; sem esse fechamento, o mesmo tanto de dias logo antes.
  */
-export function previousPeriod({ key, range: [from, to] }: ResolvedPeriod): { range: [Date, Date]; label: string } {
-  if (key === "custom")
-    return { range: [new Date(2 * from.getTime() - to.getTime()), from], label: "o período anterior" };
+export function previousPeriod(
+  { key, range: [from, to] }: ResolvedPeriod,
+  payroll?: PayrollPeriods | null,
+  today = todayStr(),
+): { range: [Date, Date]; label: string } {
+  const sameLengthBefore = { range: [new Date(2 * from.getTime() - to.getTime()), from] as [Date, Date], label: "o período anterior" };
+  if (key === "custom") return sameLengthBefore;
+  if (payroll && (key === "atual" || payroll.last)) {
+    const prior = key === "atual" ? payroll.last : (payroll.beforeLast ?? null);
+    if (!prior) return sameLengthBefore;
+    return { range: [dayRange(prior.start)[0], dayRange(prior.end)[1]], label: periodLabel(prior, today) };
+  }
   const prev = shiftMonth(todayStr(from).slice(0, 7), -1);
   return { range: monthRange(prev).range, label: monthLabel(prev) };
 }
 
-/** "em dezembro" para mês; "de 03/11 a 20/11" para datas escolhidas. */
-export const periodPhrase = (label: string) => (/^\d/.test(label) ? `de ${label}` : `em ${label}`);
+/** "em dezembro" para mês e "em 1 a 15 dez" para fechamento; "de 03/11 a 20/11" para datas escolhidas (dd/mm). */
+export const periodPhrase = (label: string) => (/^\d{2}\//.test(label) ? `de ${label}` : `em ${label}`);

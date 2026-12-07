@@ -18,15 +18,16 @@
 - Dinheiro só para a dona (`payroll.manage`) e para a própria profissional (`payroll.own`); gerente não vê barra, fechamentos, recibo nem "Como recebe" (recibo e comprovante dão 404, sem vazar existência). O servidor nunca aceita `professionalId` do cliente para a profissional.
 - A barra "Fechar" só aparece com o período terminado; `closePeriod` aceita `early` na ação, mas a UI não oferece.
 - Comissão desligada: sem barra, sem linha "Fechamento da equipe" em Recursos, sem Fechamentos em Meus números.
+- **Meus números segue o período de fechamento** (comissão ligada): "atual" é o período em aberto (`nextOpenPeriod`) e "anterior" o último fechado (como na Gestão, rótulos "1 a 15 dez" e "Anterior"; "Sua parte em 1 a 15 dez"). A variação compara "atual" com o último fechado e "anterior" com o fechamento antes dele (sem ele, o mesmo tanto de dias antes). Sem fechamento ainda, "anterior" é o mês passado. Comissão desligada: mês, como no 2A. Datas escolhidas (`?p=AAAA-MM-DD_AAAA-MM-DD`) seguem a conta do mês. Quem monta: `payroll/queries.payrollPeriodsOf` (só lê os 2 últimos fechamentos), `management/load.loadMyPayrollPeriods`, `period.resolvePeriod`/`previousPeriod` (com `PayrollPeriods`).
+- No aluguel, o número de Meus números num período de fechamento usa a regra do fechamento (`closingRentOf` → `rentForClosing`: mês ou semana cobrados uma vez, onde terminam), para bater com a linha do fechamento; no mês e em datas escolhidas segue `rentDue` do 2A.
+- `?fechamento=<id>` (destino do aviso) só abre fechamentos entre os 12 mais recentes.
 - Aluguel: a linha é "a receber" da profissional (direção `receive`); na visão dela os rótulos são **Pago/A pagar** (ela paga o salão).
 
 ## Desvios da implementação (Task 8)
 - Recibo em `app/(print)` (fora do grupo `(app)`, como a impressão da Gestão): não herda menu nem `AuthGate`/`entryPending`.
 - O recibo não traz documento (CNPJ/CPF) do estabelecimento nem a porcentagem do vínculo; mostra vínculo, valores, ajustes, forma e data.
-- `/meus-numeros` continua por mês (chips de período do 2A); só a lista de Fechamentos usa os períodos do fechamento.
-- `?fechamento=<id>` (destino do aviso) só abre fechamentos entre os 12 mais recentes.
 
 ## Testes
-- Unit: `payroll-period`, `payroll-rent`, `payroll-compute`, `payroll-receipt-image`, `payroll-ui`, `my-closings`, `payout`, `management-period`, `features-panel`.
-- Banco: `tests/db/migration-0100.test.ts`, `payroll-config`, `payroll-close`, `payroll-close-edges`, `payroll-pay`, `payroll-notify`, `payroll-receipt-page`.
+- Unit: `payroll-period`, `management-period` (períodos de Meus números), `my-numbers-view`, `payroll-rent`, `payroll-compute`, `payroll-receipt-image`, `payroll-ui`, `my-closings`, `payout`, `management-period`, `features-panel`.
+- Banco: `tests/db/migration-0100.test.ts`, `payroll-config`, `payroll-close`, `payroll-close-edges`, `payroll-pay`, `payroll-notify`, `payroll-receipt-page`, `meus-numeros-fechamento` (período de fechamento e aluguel de Meus números).
 - e2e: `tests/e2e/fechamento.spec.ts` (dona liga comissão, Quinzenal e Pix da Bia, fecha, paga com comprovante; profissional vê Recebido e abre o recibo; gerente não vê nada). Usa um fechamento vazio semeado no passado para o período já estar terminado.

@@ -113,6 +113,21 @@ describe("MyNumbersView", () => {
     expect(screen.getByText("1 cliente seu está na hora de voltar")).toBeInTheDocument();
   });
 
+  it("com o fechamento: rótulo do período, frase 'em 1 a 15 dez' e chips do fechamento", () => {
+    render(
+      <MyNumbersView
+        data={{ ...partner, period: { from: "2026-12-01", to: "2026-12-16", label: "1 a 15 dez" } }}
+        prevLabel="16 a 30 nov"
+        periodKey="atual"
+        chipLabels={{ current: "1 a 15 dez", previous: "Anterior" }}
+      />,
+    );
+    expect(screen.getByText("Sua parte em 1 a 15 dez")).toBeInTheDocument();
+    expect(screen.getByText(/^▲ R\$\s310 sobre 16 a 30 nov$/)).toBeInTheDocument();
+    expect(screen.getByRole("link", { name: "1 a 15 dez" })).toHaveAttribute("href", "/meus-numeros?p=atual");
+    expect(screen.getByRole("link", { name: "Anterior" })).toHaveAttribute("href", "/meus-numeros?p=anterior");
+  });
+
   it("chips de período levam para Meus números, não para a Gestão", () => {
     view();
     expect(screen.getByRole("link", { name: "Mês passado" })).toHaveAttribute("href", "/meus-numeros?p=anterior");

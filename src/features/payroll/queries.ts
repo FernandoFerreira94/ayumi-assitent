@@ -219,6 +219,35 @@ export async function draftOpenPeriod(
   };
 }
 
+/**
+ * Os períodos de fechamento que Meus números usa: o em aberto, o último fechado e o antes dele (a comparação do
+ * "Anterior"). Só lê os dois últimos fechamentos, sem calcular linhas. Null com a comissão desligada.
+ */
+export async function payrollPeriodsOf(
+  tx: Tx,
+  today: string,
+): Promise<{ open: Period; last: Period | null; beforeLast: Period | null } | null> {
+  const features = await getFeatures(tx);
+  if (!features.commissionEnabled) return null;
+  const [last, beforeLast] = await tx
+    .select({ start: payrollClosings.periodStart, end: payrollClosings.periodEnd })
+    .from(payrollClosings)
+    .orderBy(desc(payrollClosings.periodEnd))
+    .limit(2);
+  return {
+    open: nextOpenPeriod(last?.end ?? null, today, features.payrollPeriod, features.payrollAnchor),
+    last: last ?? null,
+    beforeLast: beforeLast ?? null,
+  };
+}
+
+/** Aluguel de uma profissional num período de fechamento (a mesma regra do fechamento: mês e semana cobrados uma vez). */
+export async function closingRentOf(tx: Tx, professionalId: string, p: Period): Promise<number> {
+  const [terms, days] = await Promise.all([listTerms(tx), workedDaysByPro(tx, p)]);
+  const t = terms.get(professionalId);
+  return t ? rentForClosing(t, p, days.get(professionalId) ?? []) : 0;
+}
+
 /** Prévia do período em aberto. Só a dona (`payroll.manage`); null com a comissão desligada. Gerente e profissional: erro FORBIDDEN. */
 export async function previewClosing(me: PayrollActor): Promise<ClosingPreview | null> {
   if (!canAs(me, "payroll.manage")) throw new Error("FORBIDDEN");
