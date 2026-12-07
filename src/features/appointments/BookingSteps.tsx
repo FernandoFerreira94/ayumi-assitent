@@ -5,6 +5,7 @@ import { Drawer } from "vaul";
 import { SidePanelClose, sheetClass, useSheetSide } from "@/components/ui/AdaptiveSheet";
 import type { PickerOption } from "@/components/ui/LetterPicker";
 import { Icon } from "@/components/ui/Icon";
+import { notify } from "@/components/feedback/toast";
 import { Skeleton } from "@/components/ui/Skeleton";
 import { Switch } from "@/components/ui/Switch";
 import { groupByLetter } from "@/lib/groupByLetter";
@@ -81,7 +82,7 @@ type Pay = {
 
 /** "qua 9/12 · 9h": quando o link sai, curto para a pílula da linha do sinal. */
 const linkPill = (date: string, time: string) =>
-  `${weekdayShort(date)} ${Number(date.slice(8))}/${date.slice(5, 7)} · ${Number(time.slice(0, 2))}${time.slice(3) === "00" ? "h" : `:${time.slice(3)}`}`;
+  `${weekdayShort(date)} ${Number(date.slice(8))}/${Number(date.slice(5, 7))} · ${Number(time.slice(0, 2))}${time.slice(3) === "00" ? "h" : `:${time.slice(3)}`}`;
 
 export type BookingStepsProps = {
   formDomId: string;
@@ -420,7 +421,11 @@ export function BookingSteps(p: BookingStepsProps) {
             return;
           }
           // O servidor barrou ao salvar: repete o mesmo agendar cancelando a reserva
-          if (!formRef.current || p.working) return;
+          if (p.working) return; // já está salvando: o toque repetido não faz nada
+          if (!formRef.current) {
+            notify.warning("Não deu para cancelar a reserva", "Toque em Agendar de novo para tentar outra vez.");
+            return;
+          }
           const fd = new FormData(formRef.current);
           fd.set("replaceReservedId", q.id);
           fd.set("replaceNotify", notifyClient ? "1" : "0");

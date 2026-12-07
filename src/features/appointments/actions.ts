@@ -799,7 +799,7 @@ export async function reservedInfo(id: string): Promise<ActionResult<ReservedInf
         service: a.service,
         startsAt: a.startsAt.toISOString(),
         endsAt: a.endsAt.toISOString(),
-        leftCents: requested - a.paidCents,
+        leftCents: Math.max(0, requested - a.paidCents),
         full: isFullRequest(requested, a.owed),
         linkExpiresAt: charge?.expiresAt.toISOString() ?? null,
         linkAt: pending?.toISOString() ?? null,
