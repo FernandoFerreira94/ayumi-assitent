@@ -9,6 +9,7 @@ import {
   type PointerEvent,
   type ReactNode,
 } from "react";
+import { useSearchParams } from "next/navigation";
 import { Drawer } from "vaul";
 import { SidePanelClose, sheetClass, useSheetSide } from "@/components/ui/AdaptiveSheet";
 import { notify } from "@/components/feedback/toast";
@@ -19,6 +20,7 @@ import { formatDayTitle, formatShortDate, toInstant, todayStr } from "@/lib/date
 import { AppointmentCard } from "./AppointmentCard";
 import type { PaymentView } from "./payment";
 import { statusLabel } from "./status-label";
+import { cardPayment } from "./card-payment";
 import type { SessionUse } from "@/features/wallet/session-use";
 import { rescheduleAppointment } from "./actions";
 import { notifyLinkCleared } from "@/features/payments/link-cleared";
@@ -70,6 +72,8 @@ export type AgendaAppointment = Span & {
   serviceId: string;
   serviceName: string;
   price: string;
+  /** Total do agendamento em centavos (selo de pagamento do card). */
+  priceCents: number;
   status: Status;
   /** Cor que a profissional escolheu para o serviço (lav, rosa, mel, verde, lilas, azul). */
   color: string;
@@ -168,6 +172,7 @@ export function AgendaDay({
   week,
   depositPct,
   blockButton,
+  openId: openIdProp,
 }: {
   date: string;
   /** Janela da grade, 06–23 esticada se preciso. */
@@ -188,8 +193,13 @@ export function AgendaDay({
   depositPct?: number;
   /** Botão Bloquear; sem ele (no Painel) a fileira Bloquear/Agendar não aparece. */
   blockButton?: ReactNode;
+  /** Agendamento cuja folha abre sozinha (vem de "Próximos" no Painel). */
+  openId?: string;
 }) {
   const side = useSheetSide();
+  // A URL é a fonte: ao fechar a folha o `appt` sai dela, e tocar no mesmo item de novo reabre
+  const urlAppt = useSearchParams().get("appt") ?? undefined;
+  const openId = openIdProp === undefined ? undefined : urlAppt;
   // Horário otimista depois do arraste, até o servidor mandar a agenda nova
   const [moved, setMoved] = useState<Record<string, Span>>({});
   const [prevAppointments, setPrevAppointments] = useState(appointments);
@@ -227,6 +237,19 @@ export function AgendaDay({
     undo: boolean;
   } | null>(null);
   const [detailId, setDetailId] = useState<string | null>(null);
+  // Veio de "Próximos": abre a folha do agendamento; se ele não existe mais neste dia, avisa em vez de ficar mudo
+  const [seenOpenId, setSeenOpenId] = useState<string | undefined>(undefined);
+  if (openId !== seenOpenId) {
+    setSeenOpenId(openId);
+    if (openId && appointments.some((a) => a.id === openId)) setDetailId(openId);
+  }
+  useEffect(() => {
+    if (openId && !appointments.some((a) => a.id === openId)) {
+      notify.warning("Agendamento não encontrado", "Ele pode ter sido cancelado ou mudado de dia.");
+    }
+    // só quando chega um agendamento novo para abrir
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [openId]);
   const [showTip, setShowTip] = useState(false);
   const [temp, setTemp] = useState<Span | null>(null);
   const [newKey, setNewKey] = useState(0);
@@ -337,6 +360,7 @@ export function AgendaDay({
       span.end - span.start,
       notifyClient,
       replace,
+      isUndo,
     ).catch(() => null);
     if (!res || !res.ok) {
       if (res && res.code === "SLOT_RESERVED" && res.reservedId) {
@@ -651,6 +675,7 @@ export function AgendaDay({
               dragging?.bad ? "bad" : "",
               shakeId === a.id ? "shake" : "",
             ].join(" ");
+            const pay = cardPayment(a.payment, a.priceCents, a.status);
             return (
               <button
                 key={a.id}
@@ -670,7 +695,7 @@ export function AgendaDay({
                   setDetailId(a.id);
                   setShowTip(canDrag(a.status) && takeTip());
                 }}
-                aria-label={`${a.clientName}, ${a.serviceName}, ${hhmm(span.start)} a ${hhmm(span.end)}${canDrag(a.status) ? ". Segure para mover." : ""}`}
+                aria-label={`${a.clientName}, ${a.serviceName}, ${hhmm(span.start)} a ${hhmm(span.end)}${pay?.aria ?? ""}${canDrag(a.status) ? ". Segure para mover." : ""}`}
               >
                 {(sel || lifted) && canDrag(a.status) ? (
                   <span className="ag-hd t" data-h="t" aria-hidden="true" />
@@ -692,14 +717,34 @@ export function AgendaDay({
                       <span>{chip.text}</span>
                     </em>
                   ) : null}
-                  <i>{a.price}</i>
+                  {pay ? (
+                    <em className="ag-pay" data-pay={pay.kind}>
+                      {pay.kind === "paid" ? (
+                        <svg viewBox="0 0 12 12" aria-hidden="true">
+                          <path d="M2.5 6.4 5 8.9l4.5-5.3" />
+                        </svg>
+                      ) : null}
+                      {pay.amount}
+                      {pay.of ? <small>{pay.of}</small> : null}
+                    </em>
+                  ) : (
+                    <i>{a.price}</i>
+                  )}
                 </span>
                 <span className="tm">
                   {range(span)} · {a.serviceName}
                 </span>
                 {span.end - span.start >= 45 ? (
                   <span className="sub">
-                    {formatShortDate(date)} · {duration(span)}
+                    {/* Com pagamento, a data dá lugar a "Pago · Pix" ou "Sinal pago · falta R$ 90,00" */}
+                    {pay ? (
+                      <>
+                        <span className="ok">{pay.strong}</span>
+                        {pay.rest ? ` · ${pay.rest}` : ""}
+                      </>
+                    ) : (
+                      `${formatShortDate(date)} · ${duration(span)}`
+                    )}
                     {span.end - span.start >= 90
                       ? ` · ${a.clientPhone}${chip ? "" : ` · ${STATUS_SHORT[a.status]}`}`
                       : ""}
@@ -812,7 +857,15 @@ export function AgendaDay({
         direction={side}
         repositionInputs={false}
         open={Boolean(detailAppt || detailBlock)}
-        onOpenChange={(open) => !open && setDetailId(null)}
+        onOpenChange={(open) => {
+            if (open) return;
+            setDetailId(null);
+            if (openId) {
+              const u = new URL(window.location.href);
+              u.searchParams.delete("appt");
+              window.history.replaceState(null, "", u);
+            }
+          }}
       >
         <Drawer.Portal>
           <Drawer.Overlay className="fixed inset-0 z-40 bg-black/30" />

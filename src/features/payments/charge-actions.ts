@@ -78,6 +78,9 @@ export async function onlineChargeAction(appointmentId: unknown): Promise<Online
     await outgoingOf(tx, appointmentId),
   ] as const);
   if (!c) return null;
+  // Pix próprio: o quadro do Mercado Pago não vale mais (só o que já foi pago continua no histórico do horário)
+  const [t] = await getDb().select({ mode: tenants.depositMode }).from(tenants).where(eq(tenants.id, tenantId));
+  if (t?.mode !== "mercadopago" && c.status !== "paid") return null;
   const link = lastPayLink(sent);
   const state =
     c.status === "paid"
@@ -194,9 +197,10 @@ async function sendPayLink(appointmentId: unknown, kind: ChargeKind): Promise<Ac
   const now = new Date();
   try {
     const [t] = await getDb()
-      .select({ instance: tenants.whatsappInstance })
+      .select({ instance: tenants.whatsappInstance, mode: tenants.depositMode })
       .from(tenants)
       .where(eq(tenants.id, tenantId));
+    if (t?.mode !== "mercadopago") return fail("PAY_LINK_OFF");
     const port = t?.instance ? messagingForInstance(t.instance) : null;
     if (!port) return fail("WHATSAPP_OFFLINE");
     const [a] = await withTenant(tenantId, (tx) =>
@@ -244,7 +248,7 @@ async function sendPayLink(appointmentId: unknown, kind: ChargeKind): Promise<Ac
       if (e instanceof NotSent) return e.result;
       throw e;
     });
-    if (!out) return fail("VALIDATION", "charge");
+    if (!out) return fail("PAY_LINK_CLOSED");
     if ("ok" in out) return out;
     const { charge, text } = out;
     await withTenant(tenantId, (tx) =>

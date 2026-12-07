@@ -202,7 +202,7 @@ d("carteira da cliente (Postgres real)", () => {
   it("concluir dá baixa no que faltava; desfazer anula só essa baixa", async () => {
     const r = await book({ method: "pix", amountCents: 1500 });
     if (!r.ok) throw new Error(r.code);
-    await withTenant(T, (tx) => core.setStatus(tx, r.data.id, "done"));
+    await withTenant(T, (tx) => core.setStatus(tx, r.data.id, "done", new Date("2031-01-01T00:00:00Z")));
     expect(await paid(r.data.id)).toBe(5000);
     const auto =
       await admin`select amount_cents from client_ledger where appointment_id = ${r.data.id} and reason = 'Recebido ao concluir'`;
@@ -210,7 +210,7 @@ d("carteira da cliente (Postgres real)", () => {
     await withTenant(T, (tx) => core.setStatus(tx, r.data.id, "confirmed"));
     expect(await paid(r.data.id)).toBe(1500);
     // concluir de novo grava uma baixa nova
-    await withTenant(T, (tx) => core.setStatus(tx, r.data.id, "done"));
+    await withTenant(T, (tx) => core.setStatus(tx, r.data.id, "done", new Date("2031-01-01T00:00:00Z")));
     expect(await paid(r.data.id)).toBe(5000);
   });
 

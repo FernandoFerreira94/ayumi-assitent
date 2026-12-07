@@ -200,6 +200,7 @@ const PATHS = {
     </>
   ),
   plus: <path d="M12 5v14M5 12h14" />,
+  minus: <path d="M5 12h14" />,
   copy: (
     <>
       <rect x="8.5" y="8.5" width="12" height="12" rx="3" />
@@ -306,6 +307,12 @@ const PATHS = {
     </>
   ),
   stop: <rect x="6" y="6" width="12" height="12" rx="2.5" />,
+  panelLeft: (
+    <>
+      <rect x="3.5" y="4.5" width="17" height="15" rx="4" />
+      <path d="M9.5 4.5v15" />
+    </>
+  ),
   pencil: <path d="M4.5 19.5l1-4.2L15.8 5a2.1 2.1 0 0 1 3 3L8.7 18.5l-4.2 1ZM13.8 7l3 3" />,
   trash: (
     <>
@@ -349,6 +356,9 @@ const TILE = {
 } as const;
 
 export type Tint = keyof typeof TILE;
+
+/** Cor cheia de um tom (para ícone de traço sobre fundo branco). */
+export const tintColor = (t: Tint): string => TILE[t];
 
 /** Quadradinho colorido com o desenho branco dentro (título dos cartões de Ajustes). */
 export function IconTile({ name, tint, size = "md" }: { name: IconName; tint: Tint; size?: "md" | "lg" }) {

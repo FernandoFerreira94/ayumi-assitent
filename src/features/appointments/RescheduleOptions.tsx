@@ -1,8 +1,9 @@
 "use client";
 
-import { useEffect, useState, useTransition } from "react";
+import { useCallback, useEffect, useRef, useState, useTransition } from "react";
 import { useRouter } from "next/navigation";
 import { notify } from "@/components/feedback/toast";
+import { Icon } from "@/components/ui/Icon";
 import { formatDatePref, type DatePref } from "@/features/messaging/date-pref";
 import { loadRescheduleOptions, rescheduleAppointment } from "./actions";
 import { notifyLinkCleared } from "@/features/payments/link-cleared";
@@ -34,43 +35,59 @@ export function RescheduleOptions({ id, clientName, onSettled }: { id: string; c
   const [reserved, setReserved] = useState<{ id: string; slot: SlotOption; notifyClient: boolean } | null>(null);
   const [pending, start] = useTransition();
 
-  useEffect(() => {
-    let alive = true;
+  const alive = useRef(true);
+  const busy = useRef(false);
+
+  const load = useCallback(() => {
     loadRescheduleOptions(id)
       .then((r) => {
-        if (!alive) return;
+        if (!alive.current) return;
         if (r.ok) setData(r.data);
         else setFailed(true);
       })
-      .catch(() => alive && setFailed(true));
-    return () => {
-      alive = false;
-    };
+      .catch(() => alive.current && setFailed(true));
   }, [id]);
 
+  useEffect(() => {
+    alive.current = true;
+    load();
+    return () => {
+      alive.current = false;
+    };
+  }, [load]);
+
   function move(slot: SlotOption, notifyClient: boolean, replace?: { reservedId: string; notifyClient: boolean }) {
-    if (!data) return;
+    // Toque duplo rápido: a segunda chamada entra antes do `pending` refletir na tela
+    if (!data || busy.current) return;
+    busy.current = true;
     start(async () => {
-      const res = await rescheduleAppointment(id, slot.date, slot.time, data.durationMin, notifyClient, replace).catch(
-        () => null,
-      );
-      setPicked(null);
-      setReserved(null);
-      if (!res || !res.ok) {
-        // Alguém reservou esse horário depois da busca: pergunta se mantém ou cancela
-        if (res && res.code === "SLOT_RESERVED" && res.reservedId) {
-          setReserved({ id: res.reservedId, slot, notifyClient });
+      try {
+        const res = await rescheduleAppointment(id, slot.date, slot.time, data.durationMin, notifyClient, replace).catch(
+          () => null,
+        );
+        setPicked(null);
+        setReserved(null);
+        if (!res || !res.ok) {
+          // Alguém reservou esse horário depois da busca: pergunta se mantém ou cancela
+          if (res && res.code === "SLOT_RESERVED" && res.reservedId) {
+            setReserved({ id: res.reservedId, slot, notifyClient });
+            return;
+          }
+          notify.error(res ? res.code : "NETWORK");
+          // A lista pode estar velha (horário tomado por outra pessoa): busca de novo e limpa a seleção
+          setData(null);
+          load();
           return;
         }
-        notify.error(res ? res.code : "NETWORK");
-        return;
+        warnSync(res.data.sync);
+        if (notifyClient) showRescheduleNotice(res.data.notice, clientName.split(" ")[0] ?? clientName);
+        notify.success(`Remarcado para ${dayShort(slot.date)} às ${slot.time}`);
+        if (res.data.linkCleared) notifyLinkCleared();
+        onSettled?.();
+        router.refresh();
+      } finally {
+        busy.current = false;
       }
-      warnSync(res.data.sync);
-      if (notifyClient) showRescheduleNotice(res.data.notice, clientName.split(" ")[0] ?? clientName);
-      notify.success(`Remarcado para ${dayShort(slot.date)} às ${slot.time}`);
-      if (res.data.linkCleared) notifyLinkCleared();
-      onSettled?.();
-      router.refresh();
     });
   }
 
@@ -99,18 +116,25 @@ export function RescheduleOptions({ id, clientName, onSettled }: { id: string; c
       ) : data.options.length ? (
         <div className="grid grid-cols-2 gap-2">
           {data.options.map((o, i) => {
-            const best = i === 0 && !!pref;
+            const selected = picked?.date === o.date && picked?.time === o.time;
+            const best = i === 0 && !!pref && !selected;
+            const label = `Remarcar para ${dayShort(o.date)} às ${o.time}`;
             return (
               <button
                 key={`${o.date}-${o.time}`}
                 type="button"
                 disabled={pending}
                 onClick={() => setPicked(o)}
-                aria-label={`Remarcar para ${dayShort(o.date)} às ${o.time}`}
-                className={`grid min-h-16 rounded-2xl border-[1.5px] px-3 py-2 text-left text-fg ${best ? "border-primary bg-soft" : "border-line bg-white"}`}
+                aria-pressed={selected}
+                aria-label={selected ? `${label} (selecionado)` : label}
+                className={`grid min-h-16 rounded-2xl px-3 py-2 text-left text-fg ${selected ? "border-2 border-primary bg-soft" : `border-[1.5px] ${best ? "border-primary bg-soft" : "border-line bg-white"}`}`}
               >
                 <span className="text-[13px] font-bold text-muted">{dayShort(o.date)}</span>
-                <span className={`text-2xl font-bold tabular-nums ${best ? "text-primary-text" : ""}`}>{o.time}</span>
+                <span className={`flex items-center gap-1.5 text-2xl font-bold tabular-nums ${best || selected ? "text-primary-text" : ""}`}>
+                  {o.time}
+                  {selected ? <Icon name="check" size={20} /> : null}
+                </span>
+                {selected ? <span className="text-[13px] font-bold text-primary-text">Selecionado</span> : null}
                 {best ? (
                   <span className="text-[11.5px] font-bold text-primary-text">
                     {o.exact ? "Livre no pedido" : "Mais perto do pedido"}

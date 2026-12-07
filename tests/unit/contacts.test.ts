@@ -54,6 +54,38 @@ describe("contatos: vcf", () => {
   });
 });
 
+describe("contatos: aniversário (BDAY)", () => {
+  const one = (bday: string) => parseVcf(`BEGIN:VCARD
+FN:Ana Lima
+TEL:11 91111-2222
+${bday}
+END:VCARD`).candidates[0];
+  it("--MMDD", () => expect(one("BDAY:--0305").birthday).toEqual({ day: 5, month: 3 }));
+  it("YYYYMMDD", () => expect(one("BDAY:19900305").birthday).toEqual({ day: 5, month: 3 }));
+  it("YYYY-MM-DD", () => expect(one("BDAY;VALUE=date:1990-03-05").birthday).toEqual({ day: 5, month: 3 }));
+  it("lixo ou data que não existe = sem aniversário", () => {
+    expect(one("BDAY:lixo")).not.toHaveProperty("birthday");
+    expect(one("BDAY:19900231")).not.toHaveProperty("birthday");
+  });
+  it("Google lê birthdays[].date com dia e mês e ignora só o ano", async () => {
+    const f = (async (u: URL) => {
+      expect(u.searchParams.get("personFields")).toContain("birthdays");
+      return new Response(
+        JSON.stringify({
+          connections: [
+            { names: [{ displayName: "Ana" }], phoneNumbers: [{ value: "(11) 91111-2222" }], birthdays: [{ date: { year: 1990, month: 3, day: 5 } }] },
+            { names: [{ displayName: "Bia" }], phoneNumbers: [{ value: "(11) 92222-3333" }], birthdays: [{ date: { year: 1990 } }] },
+          ],
+        }),
+        { status: 200 },
+      );
+    }) as unknown as typeof fetch;
+    const r = await fetchGoogleContacts("tok", f);
+    expect(r.candidates[0].birthday).toEqual({ day: 5, month: 3 });
+    expect(r.candidates[1]).not.toHaveProperty("birthday");
+  });
+});
+
 describe("contatos: csv", () => {
   it("formato simples com ponto e vírgula e aspas", () => {
     const r = parseCsv('﻿Nome;Telefone\r\n"Souza; Ana";(11) 91111-2222\r\nBia;11 92222-3333\r\n;11 93333-4444');

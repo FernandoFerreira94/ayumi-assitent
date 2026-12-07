@@ -9,7 +9,7 @@ import type { ActionResult } from "@/lib/errors";
 import { maskPhone, toE164 } from "@/lib/phone";
 import { useDeviceContacts, ContactsDenied, pickDeviceContact } from "@/features/native/device-contacts";
 import { createClient } from "./actions";
-import { InstagramField, PhoneField } from "./ContactFields";
+import { BirthdayField, InstagramField, PhoneField } from "./ContactFields";
 
 const input = "min-h-13 w-full rounded-2xl border px-4 text-base font-semibold";
 
@@ -140,6 +140,7 @@ export function NewClientSheet({
             </label>
             <PhoneField phone={phone} setPhone={setPhone} err={err} />
             <InstagramField key={formKey} err={err} />
+            <BirthdayField key={formKey} err={err} />
             <SubmitButton pendingLabel="Salvando…">Salvar</SubmitButton>
           </form>
         </Drawer.Content>

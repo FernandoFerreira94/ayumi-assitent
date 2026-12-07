@@ -24,7 +24,7 @@ import { pickPromotion } from "@/features/wallet/promotions";
 import { toInstant, todayStr } from "@/lib/dates";
 import { fail, failReserved, ok, type ActionResult } from "@/lib/errors";
 import { isDuration } from "./duration";
-import { canMarkNoShow } from "./no-show";
+import { canConclude, canMarkNoShow } from "./no-show";
 import type { PaymentInput } from "./payment";
 import { linkScheduleStillValid } from "@/features/payments/link-schedule";
 import { isFullRequest, isReserved } from "./reservation";
@@ -401,6 +401,8 @@ export async function setStatus(
   if (!before) return fail("NOT_ALLOWED");
   // Falta só depois do horário de início (a tela já esconde; aqui é a trava de verdade)
   if (status === "no_show" && !canMarkNoShow(before.startsAt, now)) return fail("NO_SHOW_TOO_EARLY");
+  // Concluir também só depois do início: um horário futuro "concluído" aparecia como "Pago no atendimento"
+  if (status === "done" && !canConclude(before.startsAt, now)) return fail("DONE_TOO_EARLY");
   try {
     const returnFields =
       status === "done" ? { returnDueOn: await returnDueFor(tx, id) } : { returnDueOn: null, returnSkippedAt: null };
@@ -652,6 +654,8 @@ export async function autoConcludePast(tx: Tx, now: Date = new Date()): Promise<
   return done;
 }
 
+const MOVABLE: Status[] = ["pending_confirmation", "confirmed", "reschedule_requested"];
+
 /**
  * Link do sinal agendado e horário novo: se o dia do link deixou de ser antes do dia do horário, o envio agendado não
  * vale mais (a tela avisa e a dona manda pelo cartão quando quiser). Devolve o que gravar e se limpou.
@@ -690,23 +694,24 @@ async function moveAppointmentIn(
   replace?: ReplaceReserved,
 ): Promise<ActionResult<{ moved: boolean; linkCleared: boolean }>> {
   await lockTenant(tx, tenantId);
-  if (await overlapsBlock(tx, startsAt, endsAt)) return fail("SLOT_TAKEN", "time");
   const [before] = await tx
-    .select({ startsAt: appointments.startsAt, bufferMin: appointments.bufferMin, linkAt: appointments.depositLinkAt })
+    .select({
+      startsAt: appointments.startsAt,
+      status: appointments.status,
+      bufferMin: appointments.bufferMin,
+      linkAt: appointments.depositLinkAt,
+    })
     .from(appointments)
     .where(eq(appointments.id, id));
-  const link = linkAfterMove(before?.linkAt ?? null, startsAt);
-  if (before) {
-    const claim = await claimReservedSlot(tx, {
-      startsAt,
-      blockedUntil: new Date(endsAt.getTime() + before.bufferMin * 60_000),
-      ignoreId: id,
-      replace,
-      createdBy: null,
-    });
-    if (!claim.ok) return claim;
-  }
-  const moved = !!before && before.startsAt.getTime() !== startsAt.getTime();
+  // Só pendente, confirmado ou "pediu remarcar" se mexe: concluído/faltou/cancelado já têm baixa e retorno
+  if (!before || !MOVABLE.includes(before.status)) return fail("NOT_ALLOWED");
+  const link = linkAfterMove(before.linkAt, startsAt);
+  // O intervalo depois do atendimento (bufferMin) também não pode encostar num bloqueio
+  const blockedUntil = new Date(endsAt.getTime() + before.bufferMin * 60_000);
+  if (await overlapsBlock(tx, startsAt, blockedUntil)) return fail("SLOT_TAKEN", "time");
+  const claim = await claimReservedSlot(tx, { startsAt, blockedUntil, ignoreId: id, replace, createdBy: null });
+  if (!claim.ok) return claim;
+  const moved = before.startsAt.getTime() !== startsAt.getTime();
   try {
     const rows = await tx.transaction((sp) =>
       sp
@@ -717,7 +722,7 @@ async function moveAppointmentIn(
           ...(moved ? { ...(notice === "later" ? {} : SCHEDULE_RESET), ...noticeFields(notice, startsAt) } : {}),
           ...link.set,
         })
-        .where(and(eq(appointments.id, id), ne(appointments.status, "cancelled")))
+        .where(and(eq(appointments.id, id), inArray(appointments.status, MOVABLE)))
         .returning({ id: appointments.id }),
     );
     return rows.length ? ok({ moved, linkCleared: link.cleared }) : fail("NOT_ALLOWED");
