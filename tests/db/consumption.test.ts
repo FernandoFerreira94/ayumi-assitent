@@ -345,9 +345,9 @@ d("consumo de produtos no atendimento: banco (Postgres real)", () => {
     it("só o dono edita a receita", async () => {
       await admin`insert into "user" (id, name, email) values ('u-dono-r','Dona','dona-r@t.test'),('u-staff-r','Staff','staff-r@t.test') on conflict (id) do nothing`;
       await admin`insert into memberships (user_id, tenant_id, role) values ('u-dono-r', ${T}, 'owner'), ('u-staff-r', ${T}, 'staff') on conflict do nothing`;
-      expect(await core.canEditRecipe("u-dono-r", T)).toBe(true);
-      expect(await core.canEditRecipe("u-staff-r", T)).toBe(false);
-      expect(await core.canEditRecipe("ninguem", T)).toBe(false);
+      expect(await (await import("@/features/consumption/recipe-access")).canEditRecipe("u-dono-r", T)).toBe(true);
+      expect(await (await import("@/features/consumption/recipe-access")).canEditRecipe("u-staff-r", T)).toBe(false);
+      expect(await (await import("@/features/consumption/recipe-access")).canEditRecipe("ninguem", T)).toBe(false);
     });
   });
 });

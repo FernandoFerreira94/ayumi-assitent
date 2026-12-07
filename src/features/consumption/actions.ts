@@ -11,7 +11,8 @@ import { listProducts } from "@/features/products/core";
 import { fail, ok, type ActionResult } from "@/lib/errors";
 import { requireTenant } from "@/lib/tenant";
 import { concludeWithProducts } from "./conclude";
-import { canEditRecipe, getRecipe, saveRecipe } from "./core";
+import { getRecipe, saveRecipe } from "./core";
+import { canEditRecipe } from "./recipe-access";
 import { recipeToItems, usedItemsDraft } from "./rules";
 
 export type PickProduct = { id: string; name: string; priceCents: number | null; stock: number };

@@ -1,6 +1,6 @@
 import { and, asc, eq, inArray, isNull, ne, notExists, sql } from "drizzle-orm";
 import { alias } from "drizzle-orm/pg-core";
-import { getDb, type Tx } from "@/db/client";
+import type { Tx } from "@/db/client";
 import { appointmentProducts, appointments, clients, products, serviceProducts, services, stockMoves } from "@/db/schema";
 import { lockTenant } from "@/features/blocks/core";
 import { addStockMove } from "@/features/products/core";
@@ -145,10 +145,3 @@ export async function saveRecipe(
   await tx.insert(serviceProducts).values(unique.map((r) => ({ tenantId, serviceId, ...r })));
 }
 
-/** Só dono edita a receita; quem atende (staff) só usa. Sem vínculo com o estúdio também não. */
-export async function canEditRecipe(userId: string, tenantId: string): Promise<boolean> {
-  const rows = await getDb().execute<{ role: string }>(
-    sql`select role from memberships where user_id = ${userId} and tenant_id = ${tenantId}`,
-  );
-  return rows[0]?.role === "owner";
-}
