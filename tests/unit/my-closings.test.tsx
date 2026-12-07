@@ -75,6 +75,7 @@ const base: MyNumbers = {
     ),
   ],
   payout: { method: "pix", details: "bia@email.com" },
+  openedClosing: null,
 };
 
 const view = (over: Partial<MyNumbers> = {}, openClosingId: string | null = null) =>
@@ -129,6 +130,20 @@ describe("Meus números: fechamentos", () => {
     view({}, "c-nov");
     const sheet = await screen.findByRole("dialog");
     expect(within(sheet).getByText("16 a 30 nov")).toBeInTheDocument();
+  });
+
+  it("?fechamento=<id> de um fechamento fora da lista dos 12: abre a folha dele (openedClosing)", async () => {
+    const old = closing("c-velho", "2025-01-01", "2025-01-15", line({ id: "line-9", status: "due", paidAt: null, paidMethod: null, receiptId: null }));
+    view({ openedClosing: old }, "c-velho");
+    const sheet = await screen.findByRole("dialog");
+    expect(within(sheet).getByText("1 a 15 jan 2025")).toBeInTheDocument();
+    // a lista continua só com os da lista
+    expect(within(screen.getByRole("region", { name: "Fechamentos", hidden: true })).getAllByRole("listitem", { hidden: true })).toHaveLength(2);
+  });
+
+  it("id que não é nem da lista nem o aberto: nada abre", () => {
+    view({}, "c-qualquer");
+    expect(screen.queryByRole("dialog")).toBeNull();
   });
 
   it("comissão desligada: sem a seção Fechamentos nem 'Como recebo'", () => {

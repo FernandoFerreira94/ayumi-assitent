@@ -23,6 +23,7 @@ const partner: MyNumbers = {
   dueReturns: 12,
   closings: null,
   payout: null,
+  openedClosing: null,
 };
 
 const view = (over: Partial<MyNumbers> = {}, prevLabel = "novembro") =>

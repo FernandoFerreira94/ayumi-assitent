@@ -127,9 +127,64 @@ d("Meus números e o período de fechamento (Postgres real)", () => {
     await setCommission(false);
     try {
       const mine = await load.loadMyNumbers(me(bia), range("2026-12-01", "2027-01-01"), range("2026-11-01", "2026-12-01"), "dezembro", NOW, MIN());
-      expect(mine).toMatchObject({ showMoney: false, shareCents: null, rentCents: null, closings: null });
+      expect(mine).toMatchObject({ showMoney: false, shareCents: null, rentCents: null, closings: null, openedClosing: null });
     } finally {
       await setCommission(true);
     }
+  });
+
+  describe("?fechamento=<id>", () => {
+    const mineWith = (pro: string, closingId: string | null, tenant = T) =>
+      load.loadMyNumbers(me(pro, tenant), OPEN, LAST, "16 a 31 dez", NOW, MIN({ closingId }));
+
+    it("abre um fechamento antigo (fora dos 12 da lista), só com a linha dela; a lista segue com 12", async () => {
+      const old = await closing(T, "2025-01-01", "2025-01-15");
+      await lineOf(T, old, bia);
+      await lineOf(T, old, carla, 7777);
+      for (let i = 0; i < 13; i++) {
+        const day = String(i + 1).padStart(2, "0");
+        await lineOf(T, await closing(T, `2026-02-${day}`, `2026-02-${day}`), bia);
+      }
+      try {
+        const mine = await mineWith(bia, old);
+        expect(mine.closings).toHaveLength(12);
+        expect(mine.closings!.map((c) => c.id)).not.toContain(old);
+        expect(mine.openedClosing).toMatchObject({ id: old, period: { start: "2025-01-01", end: "2025-01-15" } });
+        expect(mine.openedClosing!.lines.map((l) => l.professionalId)).toEqual([bia]);
+        // um da lista não precisa vir de novo
+        expect((await mineWith(bia, mine.closings![0]!.id)).openedClosing).toBeNull();
+        // sem id, nada abre
+        expect((await mineWith(bia, null)).openedClosing).toBeNull();
+      } finally {
+        await clearClosings();
+      }
+    });
+
+    it("escopo: fechamento só da Carla, id de linha, id de outro salão, lixo e comissão desligada = nada abre", async () => {
+      const mine = await closing(T, "2026-11-16", "2026-11-30");
+      const biaLine = await lineOf(T, mine, bia);
+      const hers = await closing(T, "2026-12-01", "2026-12-15");
+      await lineOf(T, hers, carla, 7777);
+      const foreign = await closing(X, "2026-12-01", "2026-12-15");
+      await lineOf(X, foreign, xPro, 6666);
+      try {
+        // o dela que já está na lista aparece nela (não precisa vir de novo)
+        const own = await mineWith(bia, mine);
+        expect(own.closings!.map((c) => c.id)).toEqual([mine]);
+        // fechamento em que só a Carla tem linha: a Bia não vê nem que existe
+        expect((await mineWith(bia, hers)).openedClosing).toBeNull();
+        expect((await mineWith(bia, biaLine)).openedClosing).toBeNull();
+        expect((await mineWith(bia, foreign)).openedClosing).toBeNull();
+        for (const junk of ["", "x", "' or 1=1 --", "00000000-0000-0000-0000-000000000000"])
+          expect((await mineWith(bia, junk)).openedClosing).toBeNull();
+        // e a Carla não abre o da Bia
+        expect((await mineWith(carla, mine)).openedClosing).toBeNull();
+        await setCommission(false);
+        expect((await mineWith(bia, mine)).openedClosing).toBeNull();
+      } finally {
+        await setCommission(true);
+        await clearClosings();
+      }
+    });
   });
 });

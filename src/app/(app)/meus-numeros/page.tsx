@@ -30,6 +30,7 @@ export default async function MeusNumerosPage({ searchParams }: PageProps<"/meus
   const data = await loadMyNumbers(me, period.range, prev.range, period.label, undefined, {
     // O aluguel do período de fechamento segue a regra do fechamento; datas escolhidas seguem a do mês
     byClosing: payroll != null && period.key !== "custom",
+    closingId: typeof fechamento === "string" ? fechamento : null,
   });
   return (
     <PageShell title="Meus números">

@@ -15,6 +15,7 @@ import type { Period as ClosingPeriod } from "@/features/payroll/period";
 import {
   closingRentOf,
   closingScope,
+  getClosing,
   listClosings,
   payrollPeriodsOf,
   type ClosingRecord,
@@ -96,6 +97,8 @@ export type MyNumbers = {
   dueReturns: number;
   /** Fechamentos dela (só a linha dela), mais novo primeiro. null com a comissão desligada */
   closings: ClosingRecord[] | null;
+  /** O fechamento pedido por `?fechamento=<id>` que não está na lista (mais antigo que os 12 mostrados); só o dela */
+  openedClosing: ClosingRecord | null;
   /** "Como recebe" que a dona definiu para ela; null = ainda não definido ou comissão desligada */
   payout: Payout | null;
 };
@@ -286,7 +289,7 @@ export async function loadMyPayrollPeriods(me: Me, today: string) {
  * Meus números (profissional): só a agenda do próprio login (`ownAgendaId`), nunca um id vindo do navegador.
  * R$ só com a comissão ligada; sem ela a comissão nem é calculada.
  * `byClosing`: o intervalo é um período de fechamento, então o aluguel segue a regra do fechamento (mês cobrado uma
- * vez, onde ele termina).
+ * vez, onde ele termina). `closingId` (`?fechamento=`): abre um fechamento dela mesmo fora dos 12 da lista.
  */
 export async function loadMyNumbers(
   me: Me,
@@ -294,7 +297,7 @@ export async function loadMyNumbers(
   prevRange: [Date, Date],
   label: string,
   now = new Date(),
-  opts: { byClosing?: boolean } = {},
+  opts: { byClosing?: boolean; closingId?: string | null } = {},
 ): Promise<MyNumbers> {
   const id = ownAgendaId(me);
   if (!id) throw new Error("FORBIDDEN");
@@ -321,6 +324,10 @@ export async function loadMyNumbers(
       showMoney ? listPayouts(tx) : Promise.resolve(new Map<string, Payout>()),
       showMoney && opts.byClosing && bond === "rent" ? closingRentOf(tx, id, asPeriod(range)) : Promise.resolve(null),
     ]);
+    // Pedido por id e fora da lista: só um fechamento com linha dela (o escopo filtra); o resto volta null
+    const wanted = opts.closingId;
+    const openedClosing =
+      scope && wanted && !closings?.some((c) => c.id === wanted) ? await getClosing(tx, wanted, scope) : null;
     const done = stats?.done ?? 0;
     const noShow = stats?.noShow ?? 0;
     return {
@@ -342,6 +349,7 @@ export async function loadMyNumbers(
       // disso o número exato não muda o recado de chamar as clientes.
       dueReturns: due.length,
       closings,
+      openedClosing,
       payout: showMoney ? (payouts.get(id) ?? null) : null,
     };
   });

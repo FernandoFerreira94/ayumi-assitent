@@ -99,7 +99,7 @@ export function MyNumbersView({
       </section>
 
       {data.closings ? (
-        <MyClosings closings={data.closings} today={data.today} initialId={openClosingId} />
+        <MyClosings closings={data.closings} today={data.today} initialId={openClosingId} extra={data.openedClosing} />
       ) : null}
 
       <section aria-labelledby="meus-horarios" className="grid gap-2">

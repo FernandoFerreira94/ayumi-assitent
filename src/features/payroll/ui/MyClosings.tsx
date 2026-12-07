@@ -22,22 +22,24 @@ const chip = "shrink-0 rounded-full px-2.5 py-1 text-xs font-bold";
 /**
  * Fechamentos dela em Meus números (prancha 3a e 4c): uma linha por período com situação; tocar abre o relatório.
  * Celular: lista; desktop: colunas Período, Atend., Total, Situação e o atalho do recibo.
- * `initialId` (`?fechamento=` do aviso) abre direto a folha daquele fechamento.
+ * `initialId` (`?fechamento=` do aviso) abre direto a folha daquele fechamento, mesmo fora da lista (`extra`).
  */
 export function MyClosings({
   closings,
   today,
   initialId = null,
+  extra = null,
 }: {
   closings: ClosingRecord[];
   today: string;
   initialId?: string | null;
+  /** O fechamento pedido por `?fechamento=` quando ele é mais antigo que os da lista: abre a folha, não entra na lista */
+  extra?: ClosingRecord | null;
 }) {
-  const [openId, setOpenId] = useState<string | null>(
-    initialId && closings.some((c) => c.id === initialId) ? initialId : null,
-  );
+  const known = (id: string | null) => id != null && (closings.some((c) => c.id === id) || extra?.id === id);
+  const [openId, setOpenId] = useState<string | null>(known(initialId) ? initialId : null);
   if (closings.length === 0) return null;
-  const opened = closings.find((c) => c.id === openId) ?? null;
+  const opened = closings.find((c) => c.id === openId) ?? (extra?.id === openId ? extra : null);
 
   return (
     <section aria-labelledby="meus-fechamentos" className="grid gap-2">
