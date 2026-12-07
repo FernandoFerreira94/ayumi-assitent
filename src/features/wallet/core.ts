@@ -192,7 +192,7 @@ export async function recordPayment(
 ): Promise<boolean> {
   if (input.amountCents <= 0) return false;
   // A taxa vale a do momento do pagamento: fica gravada na linha e trocar a taxa depois não a altera
-  const [t] = await tx.select({ feeBps: tenants.cardFeeBps }).from(tenants);
+  const [t] = await tx.select({ feeBps: tenants.cardFeeBps }).from(tenants).where(eq(tenants.id, input.tenantId));
   const feeCents = cardFeeCents(input.amountCents, input.method, t?.feeBps ?? 0, !!input.externalId);
   const rows = await tx
     .insert(clientLedger)

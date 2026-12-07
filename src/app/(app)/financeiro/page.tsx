@@ -138,11 +138,11 @@ export default async function FinanceiroPage({ searchParams }: PageProps<"/finan
                 Ganhos
               </dt>
               <dd className="font-bold tabular-nums">{formatBRL(s.received)}</dd>
-              {/* Ganhos segue bruto; taxas e líquido só aparecem quando houve taxa de cartão no mês */}
-              {fees > 0 ? (
+              {/* Ganhos segue bruto; taxas e líquido só aparecem quando houve taxa de cartão no mês (taxa real cobrada no mês, pela data do pagamento; pode incluir sinal de atendimento ainda não concluído) */}
+              {fees !== 0 ? (
                 <>
                   <dd className="text-xs font-semibold text-muted">
-                    Taxas do cartão <span className="tabular-nums">-{formatBRL(fees)}</span>
+                    Taxas do cartão <span className="tabular-nums">{fees > 0 ? "-" : "+"}{formatBRL(Math.abs(fees))}</span>
                   </dd>
                   <dd className="text-xs font-bold">
                     Líquido <span className="tabular-nums">{formatBRL(s.received - fees)}</span>
