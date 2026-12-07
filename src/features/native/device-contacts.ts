@@ -32,7 +32,7 @@ async function plugin() {
 /** Lê nome, telefones e e-mail. Nada sai do celular até a prévia (que não grava) e a escolha de quem importar. */
 export async function readDeviceContacts(): Promise<DeviceRaw[]> {
   const { Contacts } = await plugin();
-  const { contacts } = await Contacts.getContacts({ projection: { name: true, phones: true, emails: true } });
+  const { contacts } = await Contacts.getContacts({ projection: { name: true, phones: true, emails: true, birthday: true } });
   return flattenContacts(contacts);
 }
 

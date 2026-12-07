@@ -2,12 +2,15 @@ import { z } from "zod";
 import { MAX_DEVICE_ROWS } from "@/features/native/device-contacts-core";
 import { MAX_CANDIDATES } from "./parse";
 
+const birthdaySchema = z.object({ day: z.number().int().min(1).max(31), month: z.number().int().min(1).max(12) });
+
 export const importInput = z
   .array(
     z.object({
       name: z.string().trim().min(2).max(80),
       phone: z.string().regex(/^\+55\d{10,11}$/),
       email: z.email().max(200).optional(),
+      birthday: birthdaySchema.optional(),
     }),
   )
   .min(1)
@@ -23,6 +26,7 @@ export const deviceInput = z
       name: z.string().max(200),
       phone: z.string().max(40),
       email: z.string().max(200).optional(),
+      birthday: birthdaySchema.optional(),
     }),
   )
   .max(MAX_DEVICE_ROWS);

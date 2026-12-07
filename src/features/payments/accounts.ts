@@ -1,7 +1,7 @@
 import "server-only";
-import { eq } from "drizzle-orm";
+import { and, eq } from "drizzle-orm";
 import type { Tx } from "@/db/client";
-import { paymentAccounts, tenants } from "@/db/schema";
+import { paymentAccounts, paymentsOnline, tenants } from "@/db/schema";
 import { readToken, writeToken } from "@/features/google/token-crypto";
 import { MpAuthError, type MpTokens, type PaymentGateway } from "./gateway";
 
@@ -36,8 +36,17 @@ export async function connectAccount(tx: Tx, tenantId: string, t: MpTokens, now 
   await tx.update(tenants).set({ depositMode: "mercadopago" }).where(eq(tenants.id, tenantId));
 }
 
+/** Voltou ao Pix próprio: os links do Mercado Pago ainda abertos deixam de valer. */
+export async function cancelOpenCharges(tx: Tx, tenantId: string): Promise<void> {
+  await tx
+    .update(paymentsOnline)
+    .set({ status: "cancelled" })
+    .where(and(eq(paymentsOnline.tenantId, tenantId), eq(paymentsOnline.status, "open")));
+}
+
 /** Volta para o Pix próprio (o estabelecimento desconectou aqui ou no Mercado Pago). */
 async function fallBackToPixKey(tx: Tx, tenantId: string) {
+  await cancelOpenCharges(tx, tenantId);
   await tx.update(tenants).set({ depositMode: "pix_key" }).where(eq(tenants.id, tenantId));
 }
 

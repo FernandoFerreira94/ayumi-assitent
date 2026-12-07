@@ -30,9 +30,12 @@ export function paymentState(a: {
   priceCents?: number;
   /** Sinal pedido à cliente ao agendar (0054) */
   depositRequestedCents?: number | null;
+  /** Relógio injetável (testes); padrão: agora */
+  now?: Date;
 }): PaymentState {
   if (a.paidAt) return a.paidAt.getTime() < a.startsAt.getTime() ? "advance" : "paid";
-  if (a.status === "done") return "on_service";
+  // Concluído só conta como "pago no atendimento" se o atendimento já começou (concluído por engano no futuro não)
+  if (a.status === "done" && a.startsAt.getTime() <= (a.now ?? new Date()).getTime()) return "on_service";
   const paid = a.paidCents ?? 0;
   if (paid >= (a.priceCents ?? 0) && paid > 0) return "paid";
   // Pediu sinal e ainda não entrou tudo o que pediu: continua "Sinal pedido"
@@ -113,6 +116,7 @@ export function paymentView(a: {
   priceCents?: number;
   paidCents?: number;
   depositRequestedCents?: number | null;
+  now?: Date;
 }): PaymentView {
   const state = paymentState(a);
   const price = a.priceCents ?? 0;

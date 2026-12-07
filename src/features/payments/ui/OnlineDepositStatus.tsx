@@ -20,7 +20,16 @@ import {
  * Com o sinal já coberto e saldo a pagar, oferece "Enviar link do restante" (mesma página do sinal, só o saldo).
  * Sem cobrança online nem saldo a cobrar, não mostra nada.
  */
-export function OnlineDepositStatus({ appointmentId, onPaid }: { appointmentId: string; onPaid?: () => void }) {
+export function OnlineDepositStatus({
+  appointmentId,
+  canSend = true,
+  onPaid,
+}: {
+  appointmentId: string;
+  /** Falso em horário fechado (concluído etc.): só histórico, sem botão de mandar link */
+  canSend?: boolean;
+  onPaid?: () => void;
+}) {
   const [c, setC] = useState<OnlineCharge | null>(null);
   const [offer, setOffer] = useState<{ amountCents: number } | null>(null);
   const [pending, start] = useTransition();
@@ -65,12 +74,12 @@ export function OnlineDepositStatus({ appointmentId, onPaid }: { appointmentId: 
 
   const view = c && c.state !== "closed" ? c : null;
   // Já existe link do restante no ar: o botão é o "Reenviar link" do próprio quadro; sem ele, o botão novo
-  const showOffer = !!offer && !balance;
+  const showOffer = canSend && !!offer && !balance;
   if (!view && !showOffer) return null;
 
   return (
     <>
-      {view ? <OnlineDepositView c={view} pending={pending} onResend={send} /> : null}
+      {view ? <OnlineDepositView c={view} pending={pending} onResend={send} canSend={canSend} /> : null}
       {showOffer ? (
         <button
           type="button"
@@ -91,10 +100,12 @@ export function OnlineDepositView({
   c,
   pending,
   onResend: resend,
+  canSend = true,
 }: {
   c: OnlineCharge;
   pending: boolean;
   onResend: () => void;
+  canSend?: boolean;
 }) {
   const paid = c.state === "paid";
   const expired = c.state === "expired";
@@ -178,13 +189,14 @@ export function OnlineDepositView({
         <p className="text-sm font-semibold text-muted">Entrou no extrato do cliente e no Financeiro.</p>
       ) : (
         <>
-          {expired ? (
+          {expired && canSend ? (
             <p className="text-sm font-semibold text-muted">
               {c.kind === "balance"
                 ? "O link venceu sem pagamento. Você pode mandar outro."
                 : "O horário continua na agenda. Você decide: mandar outro link ou cancelar."}
             </p>
           ) : null}
+          {canSend ? (
           <button
             type="button"
             disabled={pending}
@@ -194,6 +206,7 @@ export function OnlineDepositView({
             <Icon name="share" size={16} />
             {pending ? "Enviando…" : expired ? "Mandar novo link" : c.link ? "Reenviar link" : "Enviar link"}
           </button>
+          ) : null}
         </>
       )}
     </section>
