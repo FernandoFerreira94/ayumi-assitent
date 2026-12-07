@@ -55,8 +55,12 @@ test("criar Pague 3 leve 4, vender na ficha e agendar usando a sessão", async (
   await novo.getByLabel("Desconto em reais").fill("30,00");
   await expect(novo).toContainText("De R$ 180,00 por R$ 150,00");
   await novo.getByRole("button", { name: "Continuar" }).click();
-  await novo.getByLabel("Início da promoção").fill(todayStr());
-  await novo.getByLabel("Fim da promoção").fill(addDays(todayStr(), 30));
+  // Datas pelo calendário redondo: começa hoje, termina dia 15 do mês seguinte
+  await novo.getByRole("button", { name: "Começa" }).click();
+  await novo.getByRole("button", { name: /, hoje$/ }).click();
+  await novo.getByRole("button", { name: "Termina" }).click();
+  await novo.getByRole("button", { name: "Próximo mês" }).click();
+  await novo.getByRole("button", { name: /^15, / }).click();
   await novo.getByLabel("Limite de clientes").fill("30");
   await expect(novo.getByText("para os 30 primeiros clientes", { exact: false })).toBeVisible();
   await novo.getByRole("button", { name: "Natal", exact: true }).click();
