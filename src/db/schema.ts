@@ -93,6 +93,8 @@ export const tenants = pgTable("tenants", {
   birthdayAutoSend: boolean("birthday_auto_send").notNull().default(false),
   /** Pede o aniversário pelo link na 1ª mensagem de agendamento (0114; padrão desligado) */
   profileLinkOn: boolean("profile_link_on").notNull().default(false),
+  /** Meta de ganhos do mês em centavos (0115); null = sem meta */
+  monthlyGoalCents: integer("monthly_goal_cents"),
   /** SHA-256 do token do link de calendário assinado (Calendário do iPhone); null = link desligado */
   calendarTokenHash: text("calendar_token_hash").unique(),
   /** No link do calendário, título sem o nome da cliente (só o serviço) */
@@ -146,6 +148,7 @@ export const tenants = pgTable("tenants", {
 (t) => [
   // Espelho dos CHECKs da 0111 (nomes padrão do Postgres)
   check("tenants_birthday_offer_pct_check", sql`${t.birthdayOfferPct} is null or ${t.birthdayOfferPct} between 5 and 50`),
+  check("tenants_monthly_goal_cents_check", sql`${t.monthlyGoalCents} is null or (${t.monthlyGoalCents} > 0 and ${t.monthlyGoalCents} < 100000000)`),
   check("tenants_birthday_offer_days_check", sql`${t.birthdayOfferDays} between 7 and 90`),
 ]);
 
