@@ -5,6 +5,7 @@ import { Drawer } from "vaul";
 import { SidePanelClose, sheetClass, useSheetSide } from "@/components/ui/AdaptiveSheet";
 import { ChatGlyph, ChatSheet } from "@/features/messaging/ChatSheet";
 import type { BirthdayItem } from "./birthday-data";
+import { grantBirthdayGift } from "./birthday-actions";
 import { firstName } from "./birthday-text";
 
 /** "Ana, Bia" ou "Ana, Bia e mais 2" */
@@ -30,6 +31,9 @@ export function BirthdayChip({ items, today }: { items: BirthdayItem[]; today: s
     <li key={`${i.id}-${i.date}`} className="flex items-center gap-2 py-2.5">
       <p className="min-w-0 flex-1">
         <span className="block truncate font-bold">{i.name}</span>
+        {i.gift ? (
+          <span className="block text-xs font-semibold text-muted">Desconto de {i.gift.pct}% autorizado por você</span>
+        ) : null}
         {showDate ? <span className="block text-xs font-semibold text-muted">{dayMonth(i.date)}</span> : null}
       </p>
       {i.congrats ? (
@@ -39,6 +43,10 @@ export function BirthdayChip({ items, today }: { items: BirthdayItem[]; today: s
           phone={i.phone}
           nested
           initialText={i.congrats}
+          onOpenChange={(o) => {
+            // Abrir o Parabéns autoriza o presente do ano (a ação só faz algo com a oferta ligada)
+            if (o && i.gift) void grantBirthdayGift(i.id).catch(() => {});
+          }}
           triggerLabel={`Mandar parabéns para ${firstName(i.name)}`}
           triggerClassName="btn-tint inline-flex min-h-11 items-center justify-center gap-1.5 rounded-full px-4 text-sm font-bold"
         >

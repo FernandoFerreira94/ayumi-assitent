@@ -204,13 +204,15 @@ export function AppMenu({
               );
             })}
           </ul>
-          {/* As 4 conexões de Ajustes lado a lado, só com ✓/✕ (sem texto): cada uma leva à sua seção */}
-          <div className="conn-strip justify-self-center">
-            <ConnectionTiles items={connections} onNavigate={close} />
-          </div>
-          <div className="flex flex-wrap items-center justify-between gap-2">
+          {/* Sair à esquerda; à direita, em coluna: as 4 conexões de Ajustes (só ✓/✕, cada uma leva à sua seção) e a versão embaixo */}
+          <div className="flex items-end justify-between gap-2">
             <SignOutButton />
-            <span className="ml-auto px-2.5 font-mono text-xs text-muted">Bubbly {version}</span>
+            <div className="flex flex-col items-end gap-1">
+              <div className="conn-strip">
+                <ConnectionTiles items={connections} onNavigate={close} />
+              </div>
+              <span className="px-1 font-mono text-xs text-muted">Bubbly {version}</span>
+            </div>
           </div>
           <button type="button" onClick={close} className="sr-only focus:not-sr-only">
             Fechar menu
