@@ -49,3 +49,4 @@
 - Dinheiro sempre em centavos.
 - Testes: `tests/e2e/financeiro.spec.ts`, `tests/db/expenses.test.ts`, `tests/unit/finance.test.ts`, `pricing.test.ts`.
 - Largura no celular: todo grid de coluna única usa `grid-cols-1` (minmax(0,1fr)); sem isso um texto longo sem espaço (nota do gasto, nome do serviço) alarga a tela inteira.
+- **Taxa do cartão e Líquido** (onda 1, Task 9): no cartão de resumo, abaixo de **Ganhos**, aparecem "Taxas do cartão" e "Líquido" **só quando a taxa gravada no período é maior que 0** (`wallet/core.feesInRange`, por `occurred_at` do extrato). **Ganhos continua bruto**; Líquido = Ganhos − taxas. A taxa é configurada em Pagamentos (ver `carteira.md`).

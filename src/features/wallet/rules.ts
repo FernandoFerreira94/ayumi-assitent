@@ -122,6 +122,38 @@ export function suggestedDeposit(totalCents: number, pct: number): number {
   return Math.min(totalCents, Math.max(100, raw));
 }
 
+/** Taxa máxima aceita da maquininha: 20% (o banco confere o mesmo limite). */
+export const MAX_CARD_FEE_BPS = 2000;
+
+/**
+ * Taxa que a maquininha cobra de um pagamento. Só cartão lançado pelo estabelecimento: o pagamento do provedor
+ * (`external`, Mercado Pago) já vem com a taxa dele e não ganha a da maquininha.
+ */
+export function cardFeeCents(
+  amountCents: number,
+  method: "pix" | "dinheiro" | "cartao" | null,
+  feeBps: number,
+  external: boolean,
+): number {
+  if (method !== "cartao" || external || amountCents <= 0 || feeBps <= 0) return 0;
+  return Math.round((amountCents * feeBps) / 10000);
+}
+
+/** Taxa em texto pt-BR para o campo e o resumo: 399 → "3,99", 500 → "5", 0 → "". */
+export function cardFeePctText(bps: number): string {
+  if (bps <= 0) return "";
+  return String(bps / 100).replace(".", ",");
+}
+
+/** Lê "3,99" ou "3.99" (vazio = 0) em pontos-base. null = inválido ou acima de 20%. */
+function parseCardFeePct(raw: string | undefined): number | null {
+  const v = (raw ?? "").trim().replace(",", ".");
+  if (!v) return 0;
+  if (!/^\d{1,2}(\.\d{1,2})?$/.test(v)) return null;
+  const bps = Math.round(Number(v) * 100);
+  return bps <= MAX_CARD_FEE_BPS ? bps : null;
+}
+
 export type WalletPolicy = {
   depositPct: number;
   cancelNoticeHours: number;
@@ -405,7 +437,7 @@ export const isDeleteWord = (typed: string) => typed.trim().toLowerCase() === DE
 /** Lê o formulário de Ajustes > Pagamentos. Devolve o campo errado quando algo não fecha. */
 export function parsePolicy(
   input: Record<string, string | undefined>,
-): { ok: true; policy: WalletPolicy; pixKey: string | null } | { ok: false; field: string } {
+): { ok: true; policy: WalletPolicy; pixKey: string | null; cardFeeBps: number } | { ok: false; field: string } {
   const int = (v: string | undefined) => (v && /^\d{1,4}$/.test(v) ? Number(v) : NaN);
   const depositPct = int(input.depositPct);
   if (!(depositPct >= 5 && depositPct <= 100)) return { ok: false, field: "depositPct" };
@@ -415,9 +447,12 @@ export function parsePolicy(
   if (!(packageValidDays >= 7 && packageValidDays <= 730)) return { ok: false, field: "packageValidDays" };
   const pix = (input.pixKey ?? "").trim();
   if (pix.length > 140) return { ok: false, field: "pixKey" };
+  const cardFeeBps = parseCardFeePct(input.cardFeePct);
+  if (cardFeeBps === null) return { ok: false, field: "cardFeePct" };
   return {
     ok: true,
     pixKey: pix || null,
+    cardFeeBps,
     policy: {
       depositPct,
       cancelNoticeHours,

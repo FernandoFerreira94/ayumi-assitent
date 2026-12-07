@@ -24,7 +24,7 @@ import { byMonth, monthsUpTo, noShows, topClients } from "@/features/finance/ins
 import { MonthlyBars } from "@/features/finance/MonthlyBars";
 import { PaymentList } from "@/features/finance/PaymentList";
 import { splitPayments } from "@/features/finance/payments";
-import { cashInRange, getWalletSettings } from "@/features/wallet/core";
+import { cashInRange, feesInRange, getWalletSettings } from "@/features/wallet/core";
 import { walletGuide } from "@/features/wallet/rules";
 import { WalletRulesSheet } from "@/features/wallet/WalletRulesSheet";
 import { formatBRL, todayStr } from "@/lib/dates";
@@ -63,11 +63,12 @@ export default async function FinanceiroPage({ searchParams }: PageProps<"/finan
   const first = monthRange(months[0]);
   // Mês atual: garante as despesas fixas do mês mesmo se o worker não rodou na virada
   if (ym === today.slice(0, 7)) await launchRecurringOnOpen(tenantId);
-  const { rows, spent, history, historySpent, cash, policy, fixed, custom, goal } = await withTenant(
+  const { rows, spent, history, historySpent, cash, fees, policy, fixed, custom, goal } = await withTenant(
     tenantId,
     async (tx) => ({
       rows: await listDay(tx, range),
       cash: await cashInRange(tx, range),
+      fees: await feesInRange(tx, range),
       policy: await getWalletSettings(tx),
       spent: await listExpenses(tx, dates[0], dates[1]),
       history: await listDay(tx, [first.range[0], range[1]]),
@@ -137,6 +138,17 @@ export default async function FinanceiroPage({ searchParams }: PageProps<"/finan
                 Ganhos
               </dt>
               <dd className="font-bold tabular-nums">{formatBRL(s.received)}</dd>
+              {/* Ganhos segue bruto; taxas e líquido só aparecem quando houve taxa de cartão no mês */}
+              {fees > 0 ? (
+                <>
+                  <dd className="text-xs font-semibold text-muted">
+                    Taxas do cartão <span className="tabular-nums">-{formatBRL(fees)}</span>
+                  </dd>
+                  <dd className="text-xs font-bold">
+                    Líquido <span className="tabular-nums">{formatBRL(s.received - fees)}</span>
+                  </dd>
+                </>
+              ) : null}
               {prev ? (
                 <dd className="hidden text-xs font-semibold text-muted md:block">
                   mês anterior {formatBRL(prev.received)}

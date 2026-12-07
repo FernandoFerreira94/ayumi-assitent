@@ -2,6 +2,8 @@ import { describe, expect, it } from "vitest";
 import {
   appointmentPaid,
   cancelOutcome,
+  cardFeeCents,
+  cardFeePctText,
   cashIn,
   owedCents,
   sessionCover,
@@ -180,6 +182,23 @@ describe("formulário de Ajustes > Pagamentos", () => {
     expect(parsePolicy({ ...good, packageValidDays: "abc" })).toEqual({ ok: false, field: "packageValidDays" });
     expect(parsePolicy({ ...good, pixKey: "x".repeat(141) })).toEqual({ ok: false, field: "pixKey" });
   });
+  it("taxa do cartão: vazio = 0, aceita vírgula ou ponto e vira pontos-base", () => {
+    expect(parsePolicy(good)).toMatchObject({ ok: true, cardFeeBps: 0 });
+    expect(parsePolicy({ ...good, cardFeePct: "" })).toMatchObject({ ok: true, cardFeeBps: 0 });
+    expect(parsePolicy({ ...good, cardFeePct: "3,99" })).toMatchObject({ ok: true, cardFeeBps: 399 });
+    expect(parsePolicy({ ...good, cardFeePct: " 2.5 " })).toMatchObject({ ok: true, cardFeeBps: 250 });
+    expect(parsePolicy({ ...good, cardFeePct: "20" })).toMatchObject({ ok: true, cardFeeBps: 2000 });
+  });
+  it("taxa do cartão inválida aponta o campo", () => {
+    for (const bad of ["20,01", "-1", "abc", "3,999", "1,2,3", "21"])
+      expect(parsePolicy({ ...good, cardFeePct: bad })).toEqual({ ok: false, field: "cardFeePct" });
+  });
+  it("taxa em texto pt-BR para o campo e o resumo", () => {
+    expect(cardFeePctText(0)).toBe("");
+    expect(cardFeePctText(399)).toBe("3,99");
+    expect(cardFeePctText(250)).toBe("2,5");
+    expect(cardFeePctText(500)).toBe("5");
+  });
 });
 
 describe("extrato do crédito na ficha", () => {
@@ -287,5 +306,16 @@ describe("pacotes", () => {
       "Para os 30 primeiros clientes",
     );
     expect(promoLine({ startsOn: null, endsOn: null, maxClients: null }, 0, fmt)).toBe("");
+  });
+});
+
+describe("taxa do cartão", () => {
+  it("só cartão da maquininha paga taxa, arredondada ao centavo", () => {
+    expect(cardFeeCents(10000, "cartao", 399, false)).toBe(399);
+    expect(cardFeeCents(10000, "pix", 399, false)).toBe(0);
+    expect(cardFeeCents(10000, null, 399, false)).toBe(0);
+    expect(cardFeeCents(10000, "cartao", 399, true)).toBe(0);
+    expect(cardFeeCents(3333, "cartao", 250, false)).toBe(83);
+    expect(cardFeeCents(10000, "cartao", 0, false)).toBe(0);
   });
 });

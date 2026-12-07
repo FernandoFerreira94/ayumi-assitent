@@ -143,12 +143,15 @@ export const tenants = pgTable("tenants", {
   depositMode: text("deposit_mode").$type<"pix_key" | "mercadopago">().notNull().default("pix_key"),
   /** Página de pagamento aceita cartão (taxa maior que Pix) */
   acceptCard: boolean("accept_card").notNull().default(true),
+  /** Taxa da maquininha em pontos-base (399 = 3,99%), 0 a 2000 (0116); 0 = sem taxa */
+  cardFeeBps: integer("card_fee_bps").notNull().default(0),
   createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
 },
 (t) => [
   // Espelho dos CHECKs da 0111 (nomes padrão do Postgres)
   check("tenants_birthday_offer_pct_check", sql`${t.birthdayOfferPct} is null or ${t.birthdayOfferPct} between 5 and 50`),
   check("tenants_monthly_goal_cents_check", sql`${t.monthlyGoalCents} is null or (${t.monthlyGoalCents} > 0 and ${t.monthlyGoalCents} < 100000000)`),
+  check("tenants_card_fee_bps_check", sql`${t.cardFeeBps} between 0 and 2000`),
   check("tenants_birthday_offer_days_check", sql`${t.birthdayOfferDays} between 7 and 90`),
 ]);
 
@@ -609,6 +612,8 @@ export const clientLedger = pgTable(
     reversesId: uuid("reverses_id"),
     /** Id do pagamento no provedor (0085): "mp:<id>" ou "mp:<id>:refund"; único = webhook repetido não duplica */
     externalId: text("external_id"),
+    /** Taxa do cartão gravada no pagamento (0116); a anulação copia o valor negativo */
+    feeCents: integer("fee_cents").notNull().default(0),
     clientPackageId: uuid("client_package_id"),
     createdBy: text("created_by"),
     occurredAt: timestamp("occurred_at", { withTimezone: true }).notNull().defaultNow(),

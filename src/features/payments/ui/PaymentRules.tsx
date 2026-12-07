@@ -6,6 +6,7 @@ import { Drawer } from "vaul";
 import { SHEET_SCROLL, SidePanelClose, sheetClass, useSheetSide } from "@/components/ui/AdaptiveSheet";
 import { Icon, IconTile, type IconName, type Tint } from "@/components/ui/Icon";
 import type { WalletSettings } from "@/features/wallet/core";
+import { cardFeePctText } from "@/features/wallet/rules";
 import { WalletSettingsForm, type WalletPart } from "@/features/wallet/WalletSettingsForm";
 
 type Row = { id: WalletPart; title: string; value: string; icon: IconName; tint: Tint; parts: WalletPart[] };
@@ -33,6 +34,14 @@ export function PaymentRules({ settings }: { settings: WalletSettings }) {
       icon: "pix",
       tint: "teal",
       parts: ["pix"],
+    },
+    {
+      id: "fee",
+      title: "Taxa do cartão",
+      value: settings.cardFeeBps > 0 ? `${cardFeePctText(settings.cardFeeBps)}%` : "Sem taxa",
+      icon: "card",
+      tint: "blue",
+      parts: ["fee"],
     },
     {
       id: "cancel",
