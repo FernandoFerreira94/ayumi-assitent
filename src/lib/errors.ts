@@ -55,6 +55,7 @@ export const ERROR_MESSAGES = {
   PROMO_ALREADY_BOUGHT: "Esse cliente já comprou essa promoção (é 1 por cliente).",
   PACKAGE_LOCKED: "Agendado pelo pacote: o cliente e o serviço ficam como estão.",
   CLIENT_LOCKED_DONE: "Atendimento concluído: o cliente fica como está.",
+  NOT_BIRTHDAY: "Este cliente não faz aniversário hoje, então não dá para dar o presente agora.",
   NETWORK: "Sem conexão. Verifique a internet e tente de novo.",
   UNKNOWN: "Algo deu errado do nosso lado. Tente de novo em instantes.",
 } as const;

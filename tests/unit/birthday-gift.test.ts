@@ -1,6 +1,7 @@
 import { describe, expect, it } from "vitest";
 import { congratsText } from "@/features/clients/birthday-text";
 import {
+  giftBlock,
   giftOffCents,
   giftValidUntil,
   OFFER_DAYS,
@@ -47,5 +48,29 @@ describe("presente de aniversário (regras puras)", () => {
     expect(parseOffer("15,5", "30")).toBeNull();
     expect(parseOffer("", "30")).toBeNull();
     expect(parseOffer("abc", "30")).toBeNull();
+  });
+
+  describe("giftBlock (quem pode receber o presente hoje)", () => {
+    const ana = { birthDay: 10, birthMonth: 1, anonymizedAt: null };
+    it("faz aniversário hoje: pode", () => {
+      expect(giftBlock(ana, "2031-01-10")).toBeNull();
+    });
+    it("não é hoje: bloqueia", () => {
+      expect(giftBlock(ana, "2031-01-11")).toBe("NOT_BIRTHDAY");
+    });
+    it("sem aniversário cadastrado: bloqueia", () => {
+      expect(giftBlock({ birthDay: null, birthMonth: null, anonymizedAt: null }, "2031-01-10")).toBe("NOT_BIRTHDAY");
+    });
+    it("anonimizada ou inexistente: não encontrada", () => {
+      expect(giftBlock({ ...ana, anonymizedAt: new Date() }, "2031-01-10")).toBe("NOT_FOUND");
+      expect(giftBlock(undefined, "2031-01-10")).toBe("NOT_FOUND");
+    });
+    it("29/02 comemora em 28/02 nos anos não bissextos", () => {
+      const leap = { birthDay: 29, birthMonth: 2, anonymizedAt: null };
+      expect(giftBlock(leap, "2031-02-28")).toBeNull();
+      expect(giftBlock(leap, "2031-03-01")).toBe("NOT_BIRTHDAY");
+      expect(giftBlock(leap, "2032-02-29")).toBeNull();
+      expect(giftBlock(leap, "2032-02-28")).toBe("NOT_BIRTHDAY");
+    });
   });
 });
