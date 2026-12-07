@@ -15,6 +15,7 @@ import { timeOptions } from "@/lib/time-grid";
 import { weekdayOf, type Day } from "@/features/hours/slots";
 import { formatDuration } from "@/features/services/catalog";
 import { bookingText } from "@/features/reminders/text";
+import { LINK_HOURS, LINK_MIN_LEAD_MS } from "@/features/payments/link-schedule";
 import { suggestedDeposit } from "@/features/wallet/rules";
 import { loadClientPackages, loadRunningPromotions, type RunningPromotion } from "@/features/wallet/actions";
 import {
@@ -69,7 +70,27 @@ export const shortDay = (date: string) => {
 };
 const firstName = (s: string) => s.trim().split(/\s+/)[0] ?? s;
 
-type Pay = { choice: "none" | "request" | "deposit" | "full"; amount: string; method: PaymentMethod | null };
+type Pay = {
+  choice: "none" | "request" | "deposit" | "full";
+  amount: string;
+  method: PaymentMethod | null;
+  /** Dia (AAAA-MM-DD) e hora (HH:MM) em que o link do pedido sai; vazio = na hora (só com "request") */
+  linkDate?: string;
+  linkTime?: string;
+};
+
+/** "qua 9/12 · 9h": quando o link sai, curto para a pílula da linha do sinal. */
+const linkPill = (date: string, time: string) =>
+  `${weekdayShort(date)} ${Number(date.slice(8))}/${date.slice(5, 7)} · ${Number(time.slice(0, 2))}${time.slice(3) === "00" ? "h" : `:${time.slice(3)}`}`;
+
+/** Dias em que o link ainda pode sair: de hoje até a véspera do horário (no máximo 14), com a hora ainda a tempo. */
+function linkOptions(today: string, apptDate: string, nowMs: number) {
+  const days: string[] = [];
+  for (let d = today; d < apptDate && days.length < 14; d = addDays(d, 1)) days.push(d);
+  const hoursOf = (day: string) =>
+    LINK_HOURS.filter((h) => toInstant(day, h).getTime() >= nowMs + LINK_MIN_LEAD_MS);
+  return days.map((day) => ({ day, hours: hoursOf(day) })).filter((o) => o.hours.length > 0);
+}
 
 export type BookingStepsProps = {
   formDomId: string;
@@ -292,6 +313,18 @@ export function BookingSteps(p: BookingStepsProps) {
   const paidField =
     pay.choice === "full" ? "1" : pay.choice === "request" ? "request" : pay.choice === "deposit" ? "deposit" : "";
   // Prévia do WhatsApp: mesma função que monta a mensagem de verdade
+  // Link agendado só vale com "Pedir ao cliente", com WhatsApp e num dia que ainda é véspera ou antes do horário
+  const linkAt =
+    pay.choice === "request" &&
+    !!extras?.message.sends &&
+    !!client &&
+    !client.noPhone &&
+    !!pay.linkDate &&
+    !!pay.linkTime &&
+    isDateStr(date) &&
+    pay.linkDate < date
+      ? { date: pay.linkDate, time: pay.linkTime }
+      : null;
   const preview = (() => {
     // Sem telefone: nada sai no WhatsApp, então não há prévia
     if (!client || client.noPhone || !picked.length || !time || !isDateStr(date)) return null;
@@ -306,7 +339,14 @@ export function BookingSteps(p: BookingStepsProps) {
             ? { n: pkgPick.total - pkgPick.left, total: pkgPick.total }
             : null,
         deposit:
-          pay.choice === "request" && depositCents ? { cents: depositCents, pixKey: extras?.message.pixKey } : null,
+          pay.choice === "request" && depositCents
+            ? {
+                cents: depositCents,
+                pixKey: extras?.message.pixKey,
+                full: depositCents >= owedCents,
+                laterAt: linkAt ? toInstant(linkAt.date, linkAt.time) : null,
+              }
+            : null,
         paid:
           pay.choice === "full"
             ? { cents: totalCents, full: true }
@@ -363,6 +403,8 @@ export function BookingSteps(p: BookingStepsProps) {
       {pkgPick && !usePkg ? <input type="hidden" name="usePackage" value="0" /> : null}
       <input type="hidden" name="paid" value={paidField} />
       <input type="hidden" name="depositAmount" value={depositCents !== null ? pay.amount : ""} />
+      <input type="hidden" name="depositLinkDate" value={linkAt?.date ?? ""} />
+      <input type="hidden" name="depositLinkTime" value={linkAt?.time ?? ""} />
       <input
         type="hidden"
         name="paymentMethod"
@@ -538,6 +580,9 @@ export function BookingSteps(p: BookingStepsProps) {
                 }}
                 pay={pay}
                 setPay={setPay}
+                today={today}
+                canScheduleLink={!!extras?.message.sends && !!client && !client.noPhone}
+                linkAt={linkAt}
                 depositPct={p.depositPct}
                 depositError={errField === "depositAmount"}
                 pixKey={extras?.message.pixKey ?? null}
@@ -1171,6 +1216,11 @@ function ReviewStep(props: {
   onDiscount: (k: DiscountKind | "", raw: string) => void;
   pay: Pay;
   setPay: (p: Pay) => void;
+  today: string;
+  /** WhatsApp ligado e cliente com telefone: dá para escolher quando o link sai */
+  canScheduleLink: boolean;
+  /** Dia e hora do link já conferidos (null = sai na hora) */
+  linkAt: { date: string; time: string } | null;
   depositPct: number;
   depositError: boolean;
   pixKey: string | null;
@@ -1344,7 +1394,7 @@ function ReviewStep(props: {
             value={
               depositCents
                 ? pay.choice === "request"
-                  ? `Pedir ${formatBRL(depositCents)}`
+                  ? `Pedir ${formatBRL(depositCents)}${props.linkAt ? ` · link ${linkPill(props.linkAt.date, props.linkAt.time)}` : ""}`
                   : `Recebido ${formatBRL(depositCents)}`
                 : null
             }
@@ -1420,6 +1470,9 @@ function ReviewStep(props: {
         depositPct={props.depositPct}
         pay={pay}
         pixKey={props.pixKey}
+        apptDate={props.date}
+        today={props.today}
+        canScheduleLink={props.canScheduleLink}
         noPhone={!!props.client?.noPhone}
         serverError={props.depositError}
         onSave={props.setPay}
@@ -1750,6 +1803,9 @@ function DepositSheet({
   depositPct,
   pay,
   pixKey,
+  apptDate,
+  today,
+  canScheduleLink,
   noPhone,
   serverError,
   onSave,
@@ -1760,6 +1816,10 @@ function DepositSheet({
   depositPct: number;
   pay: Pay;
   pixKey: string | null;
+  /** Dia do horário (o link sai até a véspera), hoje, e se dá para mandar WhatsApp */
+  apptDate: string;
+  today: string;
+  canScheduleLink: boolean;
   /** Cliente sem telefone: o pedido não vai no WhatsApp, a dona combina o Pix por fora */
   noPhone: boolean;
   serverError: boolean;
@@ -1771,10 +1831,15 @@ function DepositSheet({
       : { choice: "request", amount: centsToField(suggestedDeposit(totalCents, depositPct)), method: null };
   const [draft, setDraft] = useState<Pay>(initial);
   const [wasOpen, setWasOpen] = useState(open);
+  // Hora de referência dos horários do link (a de abrir a folha de agendar; o servidor confere de novo ao salvar)
+  const [nowMs] = useState(() => Date.now());
   if (open !== wasOpen) {
     setWasOpen(open);
     if (open) setDraft(initial());
   }
+  const linkDays = useMemo(() => linkOptions(today, apptDate, nowMs), [today, apptDate, nowMs]);
+  const later = !!draft.linkDate;
+  const dayHours = linkDays.find((o) => o.day === draft.linkDate)?.hours ?? [];
   const cents = fieldToCents(draft.amount);
   // Pedir pode ir até o total (pagamento total); "já recebi" o total é o "Já pagou tudo?"
   const requesting = draft.choice === "request";
@@ -1793,7 +1858,13 @@ function DepositSheet({
           type="button"
           disabled={bad}
           onClick={() => {
-            onSave(draft.choice === "none" ? { choice: "none", amount: "", method: null } : draft);
+            onSave(
+              draft.choice === "none"
+                ? { choice: "none", amount: "", method: null }
+                : draft.choice === "request" && later && draft.linkTime
+                  ? draft
+                  : { ...draft, linkDate: "", linkTime: "" },
+            );
             onOpenChange(false);
           }}
           className="btn-tint min-h-13 w-full rounded-full font-bold disabled:opacity-50"
@@ -1879,6 +1950,76 @@ function DepositSheet({
                 </button>
               ))}
           </div>
+          {draft.choice === "request" && canScheduleLink && linkDays.length > 0 ? (
+            <div className="grid gap-2 pt-4" role="group" aria-label="Quando mandar o link?">
+              <p className="text-sm font-bold">Quando mandar o link?</p>
+              <div className="grid grid-cols-2 gap-1 rounded-2xl bg-soft p-1">
+                <button
+                  type="button"
+                  aria-pressed={!later}
+                  onClick={() => setDraft({ ...draft, linkDate: "", linkTime: "" })}
+                  className="min-h-11 rounded-xl px-1 text-sm font-bold text-primary-text aria-pressed:bg-surface aria-pressed:text-fg aria-pressed:shadow-sm"
+                >
+                  Agora
+                </button>
+                <button
+                  type="button"
+                  aria-pressed={later}
+                  onClick={() =>
+                    setDraft({
+                      ...draft,
+                      linkDate: draft.linkDate || linkDays[0]!.day,
+                      linkTime: draft.linkTime || linkDays[0]!.hours[0]!,
+                    })
+                  }
+                  className="min-h-11 rounded-xl px-1 text-sm font-bold text-primary-text aria-pressed:bg-surface aria-pressed:text-fg aria-pressed:shadow-sm"
+                >
+                  Escolher dia
+                </button>
+              </div>
+              {later ? (
+                <>
+                  <div className="flex gap-2 overflow-x-auto pb-1" role="group" aria-label="Dia do link">
+                    {linkDays.map(({ day, hours }) => (
+                      <button
+                        key={day}
+                        type="button"
+                        aria-pressed={draft.linkDate === day}
+                        onClick={() =>
+                          setDraft({
+                            ...draft,
+                            linkDate: day,
+                            // Mantém a hora se ainda couber naquele dia; senão a primeira que cabe
+                            linkTime: draft.linkTime && hours.some((h) => h === draft.linkTime) ? draft.linkTime : hours[0]!,
+                          })
+                        }
+                        className={`${chip} shrink-0`}
+                      >
+                        {shortDay(day)}
+                      </button>
+                    ))}
+                  </div>
+                  <div className="flex gap-2" role="group" aria-label="Hora do link">
+                    {LINK_HOURS.map((h) => (
+                      <button
+                        key={h}
+                        type="button"
+                        disabled={!dayHours.some((x) => x === h)}
+                        aria-pressed={draft.linkTime === h}
+                        onClick={() => setDraft({ ...draft, linkTime: h })}
+                        className={`${chip} flex-1 tabular-nums`}
+                      >
+                        {h}
+                      </button>
+                    ))}
+                  </div>
+                  <p className="text-sm font-semibold text-muted">
+                    Hoje a cliente recebe só o aviso de que o link chega nesse dia. O horário fica reservado.
+                  </p>
+                </>
+              ) : null}
+            </div>
+          ) : null}
           {draft.choice === "request" ? (
             <p className="pt-4 text-center text-sm font-semibold text-muted">
               {noPhone

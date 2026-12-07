@@ -94,6 +94,8 @@ export type MessageData = {
     payUrl?: string | null;
     /** O pedido cobre o total do atendimento: os textos dizem "pagamento" no lugar de "sinal" */
     full?: boolean;
+    /** O link sai só nesse dia (agendado): a mensagem avisa quando chega, sem Pix nem link */
+    laterAt?: Date | null;
   } | null;
   /** Já pago ao agendar ("Já recebi"): vira uma linha "✅ Sinal recebido" / "✅ Pagamento recebido" */
   paid?: { cents: number; full: boolean } | null;
@@ -184,6 +186,26 @@ export function depositLines(
     .join("\n");
 }
 
+/** "qua, 9/12": dia curto do link agendado, no fuso do estúdio. */
+function shortDayLabel(at: Date): string {
+  const day = todayStr(at);
+  const wd = new Intl.DateTimeFormat("pt-BR", { timeZone: "America/Sao_Paulo", weekday: "short" })
+    .format(at)
+    .replace(".", "");
+  return `${wd}, ${Number(day.slice(8))}/${day.slice(5, 7)}`;
+}
+
+/**
+ * Link do pagamento agendado: a reserva sai na hora sem link nem Pix, só dizendo o dia em que ele chega.
+ * `_now` fica na assinatura do plano (o texto de hoje sempre escreve o dia).
+ */
+export function depositLaterLines(cents: number, linkAt: Date, _now: Date, full = false): string {
+  return [
+    `O link para o ${depositWord(full).noun} de ${formatBRL(cents)} chega na ${shortDayLabel(linkAt)}.`,
+    "Com ele pago, seu horário fica confirmado.",
+  ].join("\n");
+}
+
 /** Pago ao agendar: uma linha só, depois do texto. */
 const paidLine = (p: { cents: number; full: boolean }) =>
   p.full ? "✅ Pagamento recebido." : `✅ Sinal de ${formatBRL(p.cents)} recebido.`;
@@ -197,8 +219,9 @@ export function bookingText(a: MessageData, now: Date, salon: SalonMessageOpts =
   const pending = !!a.deposit?.cents;
   // Texto padrão com sinal pendente diz "Reservei" (quem confirma é o sinal); texto da dona é respeitado
   const base = withSession(salon.template?.trim() || (pending ? DEFAULT_BOOKING_DEPOSIT : DEFAULT_BOOKING), a);
+  const d = a.deposit;
   const template = pending
-    ? `${base}\n\n${depositLines(a.deposit!.cents, a.deposit!.pixKey, a.deposit!.copyPaste, a.deposit!.payUrl, a.deposit!.full)}`
+    ? `${base}\n\n${d!.laterAt ? depositLaterLines(d!.cents, d!.laterAt, now, d!.full) : depositLines(d!.cents, d!.pixKey, d!.copyPaste, d!.payUrl, d!.full)}`
     : a.paid?.cents
       ? `${base}\n\n${paidLine(a.paid)}`
       : base;

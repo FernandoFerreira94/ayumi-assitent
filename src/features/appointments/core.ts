@@ -64,6 +64,8 @@ export type BookingInput = {
   payment?: PaymentInput | null;
   /** "Pedir sinal": valor pedido à cliente em centavos (vai na mensagem; não é pagamento). */
   depositRequestCents?: number | null;
+  /** Quando o link do pagamento sai (já validado); só vale com pedido. Null = o link vai na hora. */
+  depositLinkAt?: Date | null;
   /** Quem agendou (vai no extrato da carteira). */
   createdBy?: string | null;
   /** Usar a promoção de desconto que estiver valendo (a folha mostra e deixa desligar). */
@@ -309,6 +311,7 @@ async function insertAppointmentIn(tx: Tx, tenantId: string, input: BookingInput
           paymentMethod: input.payment && paidNow >= owed ? input.payment.method : null,
           clientPackageId: pick?.clientPackageId ?? null,
           depositRequestedCents,
+          depositLinkAt: depositRequestedCents ? (input.depositLinkAt ?? null) : null,
           // Fica confirmado quando a cliente responder "1" ao lembrete da véspera
           status: "pending_confirmation",
         })

@@ -132,3 +132,22 @@ describe("sinal nos avisos e sinal recebido", () => {
     );
   });
 });
+
+describe("link do pagamento agendado", () => {
+  const link = new Date("2026-12-09T12:00:00Z"); // 09:00 BRT, quarta
+  it("diz quando o link chega e que o horário confirma com o pagamento", async () => {
+    const { depositLaterLines } = await import("@/features/reminders/text");
+    expect(depositLaterLines(3000, link, eve, false)).toMatch(
+      /^O link para o sinal de R\$\s30,00 chega na qua, 9\/12\.\nCom ele pago, seu horário fica confirmado\.$/,
+    );
+    expect(depositLaterLines(12000, link, eve, true)).toMatch(
+      /^O link para o pagamento de R\$\s120,00 chega na qua, 9\/12\./,
+    );
+  });
+  it("mensagem de agendamento com link agendado não leva Pix nem link, só o aviso do dia", () => {
+    const t = bookingText({ ...a, deposit: { cents: 3000, pixKey: "chave", payUrl: "https://x/p/abc", laterAt: link } }, eve);
+    expect(t).toContain("chega na qua, 9/12.");
+    expect(t).not.toMatch(/Pix:|\/p\/|comprovante/);
+    expect(t.startsWith("Oi! Reservei seu horário de Gel ✅")).toBe(true);
+  });
+});

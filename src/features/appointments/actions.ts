@@ -19,6 +19,7 @@ import { listBookable } from "@/features/services/core";
 import { getHours } from "@/features/hours/core";
 import { convertExternalBlock, listBlocks } from "@/features/blocks/core";
 import { forceSyncExternalCalendars } from "@/features/blocks/external-sync";
+import { parseLinkSchedule } from "@/features/payments/link-schedule";
 import { dayRange, formatTime, isDateStr, toInstant, todayStr } from "@/lib/dates";
 import { freeSlots, weekdayOf } from "@/features/hours/slots";
 import type { Outcome } from "@/features/wallet/rules";
@@ -338,6 +339,11 @@ export async function createAppointment(_prev: ActionResult<{ id: string }> | nu
   // "Pedir sinal" não é pagamento: vai na mensagem de agendamento e fica "Sinal pedido"
   const depositRequestCents = picked && "requestCents" in picked ? picked.requestCents : null;
   const payment = picked && "requestCents" in picked ? null : picked;
+  // Quando o link do pagamento sai: só vale com "Pedir ao cliente"; sem pedido os campos são ignorados
+  const linkAt = depositRequestCents
+    ? parseLinkSchedule(formData.get("depositLinkDate"), formData.get("depositLinkTime"), parsed.data.date, new Date())
+    : null;
+  if (linkAt === "invalid") return fail("VALIDATION", "depositLinkDate");
   // "Transformar em agendamento": o evento de fora (iPhone/Google) que ocupava o horário sai junto
   const fromBlock = z.string().uuid().safeParse(formData.get("fromBlockId"));
   // Cancelar a reserva que está no horário e agendar no lugar (a tela já perguntou)
@@ -356,6 +362,7 @@ export async function createAppointment(_prev: ActionResult<{ id: string }> | nu
         notes,
         payment,
         depositRequestCents,
+        depositLinkAt: linkAt,
         createdBy: userId,
         usePromotion: formData.get("usePromotion") === "1",
         // Desligado na folha = "0"; sem o campo (outras telas), usa o pacote como antes

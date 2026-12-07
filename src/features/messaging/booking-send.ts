@@ -66,6 +66,7 @@ async function loadBooking(tenantId: string, appointmentId: string) {
         createdAt: appointments.createdAt,
         priceCents: appointments.priceCents,
         depositRequestedCents: appointments.depositRequestedCents,
+        depositLinkAt: appointments.depositLinkAt,
         paidCents: paidCentsSql,
         owedCents: owedCentsSql,
         session: sessionUseSql(appointments.id, appointments.clientPackageId, appointments.startsAt),
@@ -90,7 +91,7 @@ function composeBooking(
   t: Salon | undefined,
   a: Booking,
   now: Date,
-  pay: { left: number; payUrl: string | null; code: string | null },
+  pay: { left: number; payUrl: string | null; code: string | null; laterAt?: Date | null },
 ) {
   const deposit = pay.left
     ? {
@@ -99,6 +100,7 @@ function composeBooking(
         copyPaste: !!pay.code,
         payUrl: pay.payUrl,
         full: isFullRequest(a.depositRequestedCents, a.owedCents),
+        laterAt: pay.laterAt ?? null,
       }
     : null;
   // Sessão do pacote ("Sessão 3 de 6 do seu pacote"), se a dona deixou ligado em Ajustes > Mensagens
@@ -171,10 +173,13 @@ async function deliverBooking(
       return { r: "skipped", code: "APPOINTMENT_CLOSED" };
     // Sinal pedido que o crédito da cliente ainda não cobriu: vai com o valor e o Pix
     const left = depositLeft(a);
+    // Link agendado para um dia que ainda não chegou: a mensagem só avisa o dia, sem cobrança nem Pix
+    const laterAt = left && a.depositLinkAt && a.depositLinkAt > now ? a.depositLinkAt : null;
     if (!opts.manual) {
       // Desligada em Ajustes > Mensagens: nada sai ao agendar (o 1º aviso continua, se estiver ligado). Sinal pendente
       // fica como antes: a mensagem com o valor e o Pix sai mesmo assim, senão a cliente não tem como pagar
-      if (t && !t.on && !left) return { r: "skipped" };
+      // Com o link agendado nada sai agora: ela ainda não tem o que pagar
+      if (t && !t.on && (!left || laterAt)) return { r: "skipped" };
       // Evento da agenda pessoal que virou agendamento e a dona escolheu "Não avisar": a cliente já sabe do horário.
       // Só o pedido de sinal sai (senão ela não tem como pagar); o 1º aviso continua no horário dele
       if (opts.onlyDeposit && !left) return { r: "skipped" };
@@ -183,15 +188,15 @@ async function deliverBooking(
     // Sinal pelo Mercado Pago: link da página de pagamento (o horário confirma sozinho). Sem conta ativa ou sem
     // tempo para o Pix (menos de 30 min), cai no Pix próprio como antes
     const charge =
-      left && t?.depositMode === "mercadopago" && mpEnabled()
+      left && !laterAt && t?.depositMode === "mercadopago" && mpEnabled()
         ? await withTenant(tenantId, (tx) => openCharge(tx, appointmentId, now)).catch((e) => {
             console.error(JSON.stringify({ level: "warn", msg: "booking_charge_failed", ...errCode(e) }));
             return null;
           })
         : null;
     const payUrl = charge ? payLinkUrl(charge.linkToken) : null;
-    const code = left && !payUrl ? pixCopyPaste({ key: t?.pixKey, name: t?.name, city: t?.city, cents: left }) : null;
-    const { text, asReminder } = composeBooking(tenantId, t, a, now, { left, payUrl, code });
+    const code = left && !laterAt && !payUrl ? pixCopyPaste({ key: t?.pixKey, name: t?.name, city: t?.city, cents: left }) : null;
+    const { text, asReminder } = composeBooking(tenantId, t, a, now, { left, payUrl, code, laterAt });
     const res = await sendDirect(port, a.phone, text);
     if (!res.ok) {
       console.error(JSON.stringify({ level: "warn", msg: "booking_message_failed", code: res.code }));
