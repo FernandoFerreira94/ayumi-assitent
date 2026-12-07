@@ -241,11 +241,15 @@ export async function payrollPeriodsOf(
   };
 }
 
-/** Aluguel de uma profissional num período de fechamento (a mesma regra do fechamento: mês e semana cobrados uma vez). */
-export async function closingRentOf(tx: Tx, professionalId: string, p: Period): Promise<number> {
+/** Aluguel de cada profissional num período de fechamento (a regra do fechamento: mês e semana cobrados uma vez). */
+export async function closingRentsOf(tx: Tx, p: Period): Promise<Map<string, number>> {
   const [terms, days] = await Promise.all([listTerms(tx), workedDaysByPro(tx, p)]);
-  const t = terms.get(professionalId);
-  return t ? rentForClosing(t, p, days.get(professionalId) ?? []) : 0;
+  return new Map([...terms].map(([id, t]) => [id, rentForClosing(t, p, days.get(id) ?? [])]));
+}
+
+/** Aluguel de uma profissional num período de fechamento (mesma regra de `closingRentsOf`). */
+export async function closingRentOf(tx: Tx, professionalId: string, p: Period): Promise<number> {
+  return (await closingRentsOf(tx, p)).get(professionalId) ?? 0;
 }
 
 /** Prévia do período em aberto. Só a dona (`payroll.manage`); null com a comissão desligada. Gerente e profissional: erro FORBIDDEN. */

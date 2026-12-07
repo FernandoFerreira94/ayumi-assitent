@@ -32,7 +32,9 @@ export default async function GestaoPage({ searchParams }: PageProps<"/gestao">)
     todayStr(),
     payroll && { open: payroll.open.period, last: payroll.closings[0]?.period ?? null },
   );
-  const view = await loadManagement(me, period.range, period.label);
+  // Período de fechamento (atual/anterior com a comissão ligada): o aluguel segue a regra do fechamento; mês e datas, não
+  const byClosing = payroll != null && (period.key === "atual" || (period.key === "anterior" && payroll.closings.length > 0));
+  const view = await loadManagement(me, period.range, period.label, undefined, { byClosing });
   return (
     <PageShell wide title="Gestão">
       <ManagementView view={view} owner={me.role === "owner"} periodKey={period.key} payroll={payroll} />

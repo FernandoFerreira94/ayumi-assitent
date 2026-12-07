@@ -6,7 +6,7 @@ import { type Day, weekdayOf } from "@/features/hours/slots";
 import { getFeatures } from "@/features/salon/features";
 import { hoursSummary } from "@/features/settings/sections";
 import { canSeeMoney } from "@/features/team/access";
-import { commissionsInRange, type CommissionRow } from "@/features/team/commission";
+import { commissionsInRange, withRent, type CommissionRow } from "@/features/team/commission";
 import { ownerProfessionalOf } from "@/features/team/commission-server";
 import { listPayouts } from "@/features/team/core";
 import { canAs, ownAgendaId, type Actor } from "@/features/team/permissions";
@@ -14,6 +14,7 @@ import type { Payout } from "@/features/team/payout";
 import type { Period as ClosingPeriod } from "@/features/payroll/period";
 import {
   closingRentOf,
+  closingRentsOf,
   closingScope,
   getClosing,
   listClosings,
@@ -141,6 +142,9 @@ const periodOf = ([from, to]: [Date, Date], label: string): Period => ({
   label,
 });
 
+/** Intervalo [início, fim) em instantes como período de fechamento (datas do salão, fim inclusive). */
+const asClosingPeriod = ([from, to]: [Date, Date]): ClosingPeriod => ({ start: todayStr(from), end: addDays(todayStr(to), -1) });
+
 /** Bloqueios que valem para ela: os dela e os do salão todo. */
 const blocksFor = (all: { professionalId: string | null; start: Date; end: Date }[], id: string): Interval[] =>
   all.filter((b) => b.professionalId === id || b.professionalId === null);
@@ -188,12 +192,15 @@ async function hoursOf(tx: Tx, ids: string[]): Promise<Map<string, Day[]>> {
 /**
  * Gestão (dona e gerente). R$ só sai com `canSeeMoney(role)` e a comissão ligada: sem isso a comissão nem é
  * calculada e todo campo de centavos vem null (a gerente nunca recebe valores). Profissional: FORBIDDEN.
+ * `byClosing`: o intervalo é um período de fechamento, então o aluguel segue a regra do fechamento (mês cobrado uma
+ * vez, onde ele termina) e o dinheiro da Gestão bate com o do fechamento. Mês e datas escolhidas seguem `rentDue`.
  */
 export async function loadManagement(
   me: Me,
   range: [Date, Date],
   label: string,
   now = new Date(),
+  opts: { byClosing?: boolean } = {},
 ): Promise<ManagementView> {
   if (!canAs(me, "team.manage")) throw new Error("FORBIDDEN");
   // `memberships` só o dono do banco lê: fora da transação do salão
@@ -211,7 +218,8 @@ export async function loadManagement(
       seeMoney ? commissionsInRange(tx, range) : Promise.resolve([] as CommissionRow[]),
     ]);
     const hours = await hoursOf(tx, stats.map((s) => s.professionalId));
-    const byId = new Map(money.map((c) => [c.professionalId, c]));
+    const rents = seeMoney && opts.byClosing ? await closingRentsOf(tx, asClosingPeriod(range)) : null;
+    const byId = new Map(money.map((c) => [c.professionalId, rents ? withRent(c, rents.get(c.professionalId) ?? 0) : c]));
 
     const cells = new Map<string, ShiftCell>();
     let openTotal = 0;
@@ -309,7 +317,6 @@ export async function loadMyNumbers(
     const { commissionEnabled: showMoney } = await getFeatures(tx);
     const today = todayStr(now);
     const scope = showMoney ? closingScope(me) : null;
-    const asPeriod = ([from, to]: [Date, Date]): ClosingPeriod => ({ start: todayStr(from), end: addDays(todayStr(to), -1) });
     const [[stats], [prevStats], blocks, hours, next, due, cur, prev, closings, payouts, closingRent] = await Promise.all([
       proStats(tx, range, now, id),
       proStats(tx, prevRange, now, id),
@@ -322,7 +329,7 @@ export async function loadMyNumbers(
       // O escopo da profissional devolve só a linha dela; sem comissão ligada nem consulta
       scope ? listClosings(tx, scope, 12) : Promise.resolve(null),
       showMoney ? listPayouts(tx) : Promise.resolve(new Map<string, Payout>()),
-      showMoney && opts.byClosing && bond === "rent" ? closingRentOf(tx, id, asPeriod(range)) : Promise.resolve(null),
+      showMoney && opts.byClosing && bond === "rent" ? closingRentOf(tx, id, asClosingPeriod(range)) : Promise.resolve(null),
     ]);
     // Pedido por id e fora da lista: só um fechamento com linha dela (o escopo filtra); o resto volta null
     const wanted = opts.closingId;
