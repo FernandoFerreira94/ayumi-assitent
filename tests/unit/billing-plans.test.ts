@@ -4,8 +4,10 @@ import {
   EXTRA_PROFESSIONAL_CENTS,
   LAUNCH_FREE,
   PACKS,
+  PIX_DISCOUNT_PERCENT,
   PLANS,
   autoAgendaFor,
+  autoAgendaPriceCents,
   getPlan,
   monthlyEquivalentCents,
   priceCents,
@@ -55,6 +57,47 @@ describe("plans.json", () => {
     expect(priceCents(individual, "year")).toBe(39900);
     expect(monthlyEquivalentCents(individual, "month")).toBe(3990);
     expect(monthlyEquivalentCents(individual, "year")).toBe(3325);
+  });
+});
+
+describe("desconto Pix", () => {
+  const individual = getPlan("individual")!;
+  const empresa = getPlan("empresa_2_3")!;
+
+  it("constante em 5%", () => {
+    expect(PIX_DISCOUNT_PERCENT).toBe(5);
+  });
+
+  it("plano base: Pix = floor(tabela * 95 / 100)", () => {
+    expect(priceCents(individual, "month", "pix")).toBe(3790);
+    expect(priceCents(individual, "year", "pix")).toBe(37905);
+    expect(priceCents(empresa, "month", "pix")).toBe(Math.floor((12990 * 95) / 100));
+    expect(priceCents(empresa, "year", "pix")).toBe(Math.floor((129900 * 95) / 100));
+  });
+
+  it("method omitido ou card = preço de tabela", () => {
+    expect(priceCents(individual, "month")).toBe(3990);
+    expect(priceCents(individual, "month", "card")).toBe(3990);
+    expect(priceCents(individual, "year", "card")).toBe(39900);
+  });
+
+  it("Agenda automática com Pix, mensal e anual", () => {
+    expect(autoAgendaPriceCents("empresa_2_3", "month")).toBe(8490);
+    expect(autoAgendaPriceCents("empresa_2_3", "month", "card")).toBe(8490);
+    expect(autoAgendaPriceCents("empresa_2_3", "month", "pix")).toBe(Math.floor((8490 * 95) / 100));
+    expect(autoAgendaPriceCents("empresa_2_3", "year", "pix")).toBe(Math.floor((84900 * 95) / 100));
+    expect(autoAgendaPriceCents("individual", "year", "pix")).toBe(37905);
+  });
+
+  it("equivalente mensal respeita o método", () => {
+    expect(monthlyEquivalentCents(individual, "month", "pix")).toBe(3790);
+    expect(monthlyEquivalentCents(individual, "year", "pix")).toBe(Math.round(37905 / 12));
+    expect(monthlyEquivalentCents(individual, "year")).toBe(3325);
+  });
+
+  it("pacotes e profissional extra não têm desconto", () => {
+    expect(PACKS.map((p) => p.cents)).toEqual([4490, 8490]);
+    expect(EXTRA_PROFESSIONAL_CENTS).toBe(3490);
   });
 });
 

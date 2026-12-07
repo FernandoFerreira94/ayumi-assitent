@@ -2,6 +2,7 @@
   "launchFree": true,
   "autoAgendaAvailable": true,
   "extraProfessionalCents": 3490,
+  "pixDiscountPercent": 5,
   "plans": [
     {
       "id": "individual",
