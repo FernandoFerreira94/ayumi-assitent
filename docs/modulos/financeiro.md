@@ -1,5 +1,10 @@
 # Financeiro
 
+Atualizado em 07/12/2026 (main em #384).
+
+**Em linguagem simples:** mostra quanto a profissional já ganhou, quanto ainda vai receber, o que gastou (avulso ou fixo todo mês) e o saldo do mês, com meta do mês, taxa do cartão e valor líquido. Tem gráfico por serviço e por categoria de gasto, e as clientes que ainda devem ou pagaram adiantado.
+
+
 **Finalidade:** previsto e recebido por período (mês), despesas lançadas pela dona e pizza de serviços/gastos. Na aba aparece como "Finanças".
 
 ## Arquivos

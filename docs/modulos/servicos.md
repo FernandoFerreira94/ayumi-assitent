@@ -1,5 +1,10 @@
 # Serviços (catálogo)
 
+Atualizado em 07/12/2026 (main em #384).
+
+**Em linguagem simples:** é a lista do que a profissional oferece, com valor, duração, cor e quando a cliente costuma voltar. É daqui que saem o preço e o tempo de cada agendamento. Dá para pausar um serviço sem perder o histórico e, se usa produto no atendimento, cadastrar a receita dele.
+
+
 **Finalidade:** catálogo do estúdio: nome, valor, duração, categoria, cor do bloco no calendário, ordem arrastada, pausar/duplicar.
 
 ## Arquivos
@@ -11,8 +16,12 @@
 ## Dados
 - `services` (valor em centavos, duração de 15 em 15 min, cor, ordem, ativo, excluído, `return_days` = retorno aproximado em dias, null = sem retorno), `service_categories`.
 
+## Receita de produtos (07/12)
+- Em Editar serviço, `consumption/ui/RecipeSection` guarda a receita (`service_products`: quais produtos e quantidades o serviço costuma gastar). Só o dono (`memberships.role = 'owner'`) edita; é sugestão, nunca baixa estoque sozinha: a baixa acontece ao concluir com produtos usados (ver [produtos.md](produtos.md)).
+- `services/NewServiceSheet` abre a folha de novo serviço por cima de outras telas (Vagas, Planos, Agendar); sem serviço cadastrado, `/planos` mostra só o aviso com esse botão (26/11).
+
 ## Ligações
-- **Usado por:** appointments (preço/duração/rótulo; `listBookable`), hours (duração para vagas), finance (pizza por serviço), cards da agenda (cor do serviço).
+- **Usado por:** consumption (receita), wallet/Planos (pacotes e promoções escolhem serviço), appointments (preço/duração/rótulo; `listBookable`), hours (duração para vagas), finance (pizza por serviço), cards da agenda (cor do serviço).
 
 ## Cuidados
 - Mesma ordem em toda tela (a ordem arrastada). Pausado some do agendar mas continua nos antigos.

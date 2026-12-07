@@ -1,12 +1,17 @@
 # WhatsApp, conversas e sino
 
+_Atualizado em 07/12/2026. O agente de IA (Bolha) tem ficha própria: [bolha.md](bolha.md)._
+
 **Finalidade:** ligar o número do estúdio (Evolution API, código de pareamento), mandar mensagens (agendamento, lembretes, avulsas), receber respostas, deixar a IA ler o texto livre da cliente e avisar a dona pelo sino e push.
+
+Conferido com a main em #384 (07/12/2026). O bot de WhatsApp da própria Bubbly (Bolha, vendas e suporte) tem ficha própria: [bolha.md](bolha.md). Aqui fica só o WhatsApp dos salões.
 
 ## Arquivos
 
 - Conexão: `features/whatsapp/core.ts` (`instanceName` = `studio-<id>`, `renewPairing` (código sempre novo), `renewOnce`, `currentState`), `webhook.ts` (garante webhook na instância), `actions.ts`, `WhatsAppCard.tsx`, `QrImage.tsx`, `pairing-guide.tsx` (3 passos ilustrados do código de pareamento, versão iPhone e Android; o sistema vem de `install/platform.detectPlatform` e a dona troca no seletor iPhone|Android, pois o WhatsApp do estúdio pode estar em outro celular; o passo 3 mostra o código real nas caixas). Admin Evolution: `messaging/evolution-admin.ts`. Timer do código: `pairing-timer.ts` (prazo e fases puros + `useNow`).
-- Envio: `messaging/port.ts` (porta), `evolution.ts` (implementação, `messagingForInstance`), `send.ts` (avulsa), `booking-send.ts` (`sent`/`failed`/`skipped`; põe o link do convite .ics, ver `agenda.md`).
+- Envio: `messaging/port.ts` (porta), `evolution.ts` (implementação, `messagingForInstance`), `send.ts` (avulsa), `booking-send.ts` (`sent`/`failed`/`skipped`; põe o link do convite .ics, ver `agenda.md`). Avisos por situação, todos pela mesma porta e gravados em `messages`: `cancel-send.ts` (cancelamento, texto editável), `reschedule-send.ts` (horário remarcado, nova tentativa em 5 min), `deposit-send.ts` (sinal recebido), `pay-instructions.ts` + `pay-state.ts` (como pagar o sinal, com Pix copia e cola; estados `nopay`/`code`/`resend`/`failed`, até 3 tentativas, #377), `pending.ts` + `pending-rules.ts` (respostas guardadas na noite que saem às 6h), `appointment-messages.ts` (envio manual pelo cartão). Textos e liga/desliga ficam na Central (ver `lembretes.md`).
 - Entrada: `app/api/whatsapp/webhook/route.ts` (MESSAGES_UPSERT; segredo na URL via `webhook-url.ts`, derivado do `BETTER_AUTH_SECRET`) → `messaging/inbound.handleInbound` → `replies.parseUpsert` → decisão (02/12, ordem abaixo em "Silêncio por padrão"): número sozinho pela regra, senão IA `classify.ts` + `ai-policy.planAiReply` (aplica confirmar/reagendar/cancelar com certeza ≥ 0,9), com `replies.parseIntent` de reserva → `reminders/text.replyText`.
+- Entrega e respostas não entendidas: `delivery.ts`/`delivery-state.ts` (tiques), `unclear.ts`/`unclear-rules.ts`/`unclear-actions.ts`/`unclear-admin.ts` (ver seção abaixo).
 - Conversa: `store.ts` (`recordMessage`, `listConversation`, `markRead`, `listUnread`), `actions.ts`, `ChatSheet.tsx`, `ConversationHost.tsx` (`?conversa=<id>` abre por cima de qualquer tela).
 - Sino: `features/notifications/core.ts` (`buildAvisos`: mensagens, não respondeu, pendências), `NotificationsSheet.tsx`, `components/nav/NotificationBell.tsx`.
 
@@ -52,7 +57,7 @@ Regra do produto: **o sistema só informa a cliente; a única conversa dele é p
 - **Pergunta em aberto:** lembrete (1º ou 2º) ou aviso de remarcação (gravados como `kind = reminder`). A mensagem da cliente só é tratada como resposta se chegou até **12 h** depois da pergunta (`ANSWER_WINDOW_HOURS`), antes do horário, e tem cara de resposta (até 200 caracteres e 3 linhas, `looksLikeAnswer`). Lista, recado longo ou mensagem fora da janela = conversa: nada automático, só aparece na conversa.
 - **Citação:** resposta citando uma mensagem vale pela mensagem citada (`quotedAppointment`). Citar a confirmação, a conversa da dona ou lembrete de horário já remarcado = conversa.
 - **Dois lembretes em aberto sem citação:** não escolhe; push "tem mais de um horário em aberto".
-- **Ordem da decisão (A4, 02/12):** (1) número sozinho ("2", "opção 2") → regra de número (avisos antigos com menu, respeitando `legacyOptions`), sem IA; (2) IA ligada, dentro da janela e dos limites → `planAiReply` (o modelo lê primeiro, inclusive "ok"/"confirmo"); com certeza ≥ 0,9 ele vence a regra; (3) IA desligada, modelo falhou (`classify` = null), não leu (dona escreveu nas últimas 12 h, teto de 3 leituras) ou não teve certeza para aplicar (abaixo de 0,9, atraso, outro assunto) → `parseIntent` de hoje ("ok" com IA em 0,85 confirma pela regra; a resposta automática sai como hoje, sem o teto de 3 em 24 h, que vale só para o que a IA decide; se a IA viu dia de preferência, remarcar não pergunta a data e marca `ai_handoff_at`); (4) nem IA nem regra → aviso à dona (`ai_handoff_at`) com o palpite da IA, nada para a cliente.
+- **Ordem da decisão (A4, 02/12):** (1) número sozinho ("2", "opção 2") → regra de número (respeitando `legacyOptions`), sem IA; (2) IA ligada, dentro da janela e dos limites → `planAiReply` (o modelo lê primeiro, inclusive "ok"/"confirmo"); com certeza ≥ 0,9 ele vence a regra; (3) IA desligada, modelo falhou (`classify` = null), não leu (dona escreveu nas últimas 12 h, teto de 3 leituras) ou não teve certeza para aplicar (abaixo de 0,9, atraso, outro assunto) → `parseIntent` de hoje ("ok" com IA em 0,85 confirma pela regra; a resposta automática sai como hoje, sem o teto de 3 em 24 h, que vale só para o que a IA decide; se a IA viu dia de preferência, remarcar não pergunta a data e marca `ai_handoff_at`); (4) nem IA nem regra → aviso à dona (`ai_handoff_at`) com o palpite da IA, nada para a cliente.
 - **Única resposta automática:** o agradecimento de confirmar e o "recebi seu pedido" de cancelar/remarcar (regra ou IA com certeza ≥ 0,9). A de remarcar pergunta o dia/horário de preferência. Não existe mais "não entendi, passei para a profissional" nem "não consigo ouvir áudios".
 - **Cancelar/remarcar por texto livre** (regra ou IA) vira pedido: `reschedule_requested` via `STATUS_FOR` (nunca cancela nem move o horário), com a resposta de cancelar/remarcar. A trava "só pelo número" saiu em 02/12.
 - **Remarcar já com o dia** (IA com `preference: true`, ex.: "pode ser sábado à tarde?"): vira pedido, **nenhuma** resposta à cliente e `ai_handoff_at` marcado (a dona combina).
@@ -65,7 +70,7 @@ Regra do produto: **o sistema só informa a cliente; a única conversa dele é p
 - Chamada ao modelo (`classify.ts`): Haiku 5.5 com raciocínio desligado; loga `classify_reply` (intenção + confiança) ou `classify_reply_unparsed`, nunca o texto. Problema com link/endereço/pagamento = `other`. Mudou aqui: Redeploy do **web** (o webhook roda no web).
 - Limites: no máximo 3 respostas automáticas por cliente em 24 h; texto acima de 1.000 caracteres nem vai ao modelo.
 - Regras fixas (`replies.parseIntent`): o sim só vale se a mensagem for o sim e nada mais (cortesia pode vir junto); pergunta sobre cancelar não é pedido. O número só vale sozinho ("2", "opção 2").
-- Os avisos novos não têm menu numerado (A3, 02/12); a resposta é lida como texto livre (IA primeiro). Mapeamento (avisos antigos com menu): 1 = confirma (`confirmed`); 2 = cancelar e 3 = remarcar viram `reschedule_requested` (nunca cancela sozinho). O número só vale sozinho ("2", "opção 2").
+- Os avisos **têm** menu numerado (decisão de 03/12 sobrepôs a A3 de 02/12; `reminders/text.reminderBody` anexa `OPTIONS` a quem ainda não confirmou): número sozinho é lido pela regra, de graça; texto livre é lido pela IA. Hoje 1 = Confirmado, 2 = Reagendar, 3 = Cancelar; 2 e 3 viram `reschedule_requested` (nunca cancela sozinho). Avisos enviados antes de 30/11 seguem a ordem antiga (`legacyOptions`). A versão "Haiku lê todas as respostas, sem menu 1/2/3" (#299) só existiu no histórico do Empresa e não vale hoje em nenhuma branch.
 
 ## Respostas não entendidas (23/11)
 
@@ -97,18 +102,11 @@ evolution-foundation/evolution-api#2778).
 
 ## Bot da Bubbly (Bolha), 07/12
 
-Número de WhatsApp da própria Bubbly para quem chega interessado. Spec:
-`docs/superpowers/specs/2026-12-07-bot-whatsapp-bolha-design.md`.
+Número de WhatsApp **da própria Bubbly**, separado dos salões, para quem chega interessado (vendas e suporte). Não lê nem escreve dado de salão. Ficha completa em [bolha.md](bolha.md). Aqui só o que encosta no WhatsApp:
 
-- **Arquivos:** `src/app/api/whatsapp/bolha/route.ts` (só aceita `BOLHA_INSTANCE`), `src/features/bolha/`
-  (`handle.ts` orquestra; `commands.ts` PARAR/VOLTAR/ATENDENTE/vídeo/menu; `menu.ts` textos fixos e menu de
-  reserva; `knowledge.ts` base fixa e `PLANS_BOLHA`; `reply.ts` Haiku; `store.ts` Postgres).
-- **Dados:** `bolha_contacts` e `bolha_messages`, sem estúdio e sem RLS (só o servidor). Guarda de 90 dias.
-- **Regras:** sem ferramentas nem dado de salão no modelo; aviso de IA na primeira resposta; 30 respostas com IA por
-  telefone/dia e teto global `BOLHA_DAILY_AI_CAP`, depois menu; vídeo só quando a pessoa pede; enquanto
-  `PLANS_BOLHA.pending`, nenhum valor em reais sai (rede de segurança em `sanitizeOutput`); pedido de pessoa silencia
-  o bot por 12 h e manda push aos admins (sem telefone no push).
-- **Pendências:** valores dos planos, chip e instância, vídeos gravados. Envs em `docs/CONFIGURACAO.md`.
+- Rota própria `api/whatsapp/bolha/route.ts` (só aceita `BOLHA_INSTANCE`; sem a env responde 404); o webhook dos salões (`api/whatsapp/webhook`) não muda. Reusa `parseUpsert`, `messagingForInstance` e `isValidWebhookToken` desta pasta.
+- Dados: `bolha_contacts` e `bolha_messages` (migration `0111_bolha.sql`).
+- **Pendente (07/12):** instância/chip na Evolution (`BOLHA_INSTANCE`), valores dos planos no código (`PLANS_BOLHA.pending` segue `true`), gravar e subir os 3 vídeos.
 
 ## Link de cadastro na mensagem de agendamento (07/12, onda 1, Task 6)
 - `booking-send.deliverBooking` pede `profile-link.profileUrlFor` (chave `tenants.profile_link_on`, cliente sem aniversário, 1º agendamento) e `composeBooking` acrescenta `profileLine(url)` antes do 1/2/3. Falha ao criar o link = mensagem sai sem a linha. A prévia usa "(link do cadastro)" e não cria link. Detalhes em [clientes.md](clientes.md).
