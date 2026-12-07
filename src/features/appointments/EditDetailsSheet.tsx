@@ -10,6 +10,7 @@ import { formatBRL, formatShortDate, toInstant } from "@/lib/dates";
 import { timeOptions } from "@/lib/time-grid";
 import { messageFor, type ErrorCode } from "@/lib/errors";
 import { editAppointmentDetailsAction, loadAppointmentDetails, loadBookingOptions } from "./actions";
+import { notifyLinkCleared } from "@/features/payments/link-cleared";
 import { formatDuration } from "@/features/services/catalog";
 import { DURATION_MAX, DURATION_MIN, endTime, stepDuration } from "./duration";
 import { lowerCredit, priceAfterEdit, raiseEffect, sameServices } from "./edit-details";
@@ -230,6 +231,7 @@ export function EditDetailsSheet({
         return;
       }
       if (res.data.sync) warnSync(res.data.sync);
+      if (res.data.linkCleared) notifyLinkCleared();
       // Subiu o valor de um atendimento acertado: diz para onde foi a diferença no mesmo aviso
       const raised = res.data.raised;
       const money =

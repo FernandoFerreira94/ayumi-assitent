@@ -138,3 +138,39 @@ test("arrastar (setas) outro atendimento para cima da reserva abre o aviso; Mant
   await expect(page.getByRole("button", { name: /Ana Lima, Escova, 10:00/ })).toBeVisible();
   expect(await statusDe(page, "Bia Souza")).toEqual(["pending_confirmation"]);
 });
+
+/** Dia (AAAA-MM-DD) como o chip do seletor mostra: "Qua, 09/12". Só dia/mês, sem depender do dia da semana. */
+const diaMes = (d: string) => `${d.slice(8)}/${d.slice(5, 7)}`;
+
+test("link agendado: o cartão mostra 'Link sai ...' e Mudar dia grava a nova data", async ({ page }) => {
+  test.setTimeout(120_000);
+  await prepara(page);
+  // Horário a 5 dias: sobram dias antes dele para escolher quando o link sai
+  let dia = addDays(todayStr(), 5);
+  while (weekdayOf(dia) === 0) dia = addDays(dia, 1);
+  const primeiro = addDays(todayStr(), 1);
+  const segundo = addDays(todayStr(), 2);
+
+  await page.goto(`/calendario?d=${dia}`);
+  await page.getByRole("button", { name: "Agendar", exact: true }).first().click();
+  await preencheAgendar(page, { cliente: /Bia Souza/, servicos: [/Escova/], hora: "09:00" });
+  await page.getByRole("button", { name: /^Sinal/ }).click();
+  const sinal = page.getByRole("dialog", { name: "Sinal" });
+  await sinal.getByRole("button", { name: "Escolher dia" }).click();
+  await sinal.getByRole("group", { name: "Dia do link" }).getByRole("button", { name: new RegExp(diaMes(primeiro)) }).click();
+  await sinal.getByRole("button", { name: "Pronto" }).click();
+  await page.getByRole("button", { name: "Agendar", exact: true }).last().click();
+  await expect(page.getByRole("heading", { name: /Agendado/ })).toBeVisible();
+  await page.getByRole("button", { name: "Fechar" }).click();
+
+  await page.goto(`/calendario?d=${dia}`);
+  await page.getByRole("button", { name: /Bia Souza/ }).click();
+  const linha = page.getByRole("region", { name: "Link do sinal agendado" });
+  await expect(linha.getByText(new RegExp(`Link sai .*${Number(primeiro.slice(8))}/${primeiro.slice(5, 7)} às 9:00`))).toBeVisible();
+  await expect(linha.getByRole("button", { name: "Mandar agora" })).toBeVisible();
+
+  await linha.getByRole("button", { name: "Mudar dia" }).click();
+  await linha.getByRole("group", { name: "Dia do link" }).getByRole("button", { name: new RegExp(diaMes(segundo)) }).click();
+  await linha.getByRole("button", { name: "Salvar" }).click();
+  await expect(linha.getByText(new RegExp(`Link sai .*${Number(segundo.slice(8))}/${segundo.slice(5, 7)} às 9:00`))).toBeVisible();
+});

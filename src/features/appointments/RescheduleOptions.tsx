@@ -5,6 +5,7 @@ import { useRouter } from "next/navigation";
 import { notify } from "@/components/feedback/toast";
 import { formatDatePref, type DatePref } from "@/features/messaging/date-pref";
 import { loadRescheduleOptions, rescheduleAppointment } from "./actions";
+import { notifyLinkCleared } from "@/features/payments/link-cleared";
 import { NotifyAsk } from "./NotifyAsk";
 import { ReservedAsk } from "./ReservedAsk";
 import type { SlotOption } from "./reschedule-options";
@@ -67,6 +68,7 @@ export function RescheduleOptions({ id, clientName, onSettled }: { id: string; c
       warnSync(res.data.sync);
       if (notifyClient) showRescheduleNotice(res.data.notice, clientName.split(" ")[0] ?? clientName);
       notify.success(`Remarcado para ${dayShort(slot.date)} às ${slot.time}`);
+      if (res.data.linkCleared) notifyLinkCleared();
       onSettled?.();
       router.refresh();
     });

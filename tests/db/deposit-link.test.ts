@@ -413,4 +413,124 @@ d("agendar com link do pagamento agendado (Postgres real)", () => {
       );
     });
   });
+
+  describe("cartão do horário: Mandar agora, Mudar dia e telas que limpam o agendado", () => {
+    const schedule = async () => {
+      const r = await actions.createAppointment(null, form({ depositLinkDate: day(3), depositLinkTime: "09:00" }));
+      expect(r.ok).toBe(true);
+      sent.length = 0;
+      return (await row()).id as string;
+    };
+    const charge = () => import("@/features/payments/charge-actions");
+    const linkAt = async (id: string) =>
+      (await admin`select deposit_link_at, deposit_link_sent_at from appointments where id = ${id}`)[0];
+
+    it("Mandar agora manda o link e limpa o agendado", async () => {
+      const id = await schedule();
+      const r = await (await charge()).sendDepositLinkNowAction(id);
+      expect(r.ok).toBe(true);
+      expect(sent).toHaveLength(1);
+      expect(sent[0]).toContain("/p/");
+      const a = await linkAt(id);
+      expect(a.deposit_link_at).toBeNull();
+      expect(a.deposit_link_sent_at).not.toBeNull();
+    });
+
+    it("Mandar agora com o WhatsApp fora devolve o erro e mantém o agendado", async () => {
+      const id = await schedule();
+      failWith.kind = "offline";
+      const r = await (await charge()).sendDepositLinkNowAction(id);
+      expect(r).toMatchObject({ ok: false, code: "WHATSAPP_OFFLINE" });
+      expect((await linkAt(id)).deposit_link_at).not.toBeNull();
+    });
+
+    it("Mandar novo link (reenvio) limpa o agendado e não sai duas vezes junto com o worker", async () => {
+      const id = await schedule();
+      await admin`update appointments set deposit_link_at = ${new Date(Date.now() - 60_000)} where id = ${id}`;
+      const sched = await import("@/features/payments/scheduled-link");
+      const c = await charge();
+      const [, r] = await Promise.all([sched.sendDueDepositLinks(T, new Date()), c.resendDepositLinkAction(id)]);
+      expect(sent.filter((s) => s.startsWith("Oi! Segue o link"))).toHaveLength(1);
+      expect(r.ok || r.code === "MESSAGE_JUST_SENT").toBe(true);
+      expect((await linkAt(id)).deposit_link_at).toBeNull();
+    });
+
+    it("Mudar dia grava a nova data; véspera inválida e dia do horário recusam", async () => {
+      const id = await schedule();
+      const c = await charge();
+      const r = await c.setDepositLinkAtAction(id, day(5), "12:00");
+      expect(r).toMatchObject({ ok: true });
+      const at = dates.toInstant(day(5), "12:00");
+      expect(r.ok && r.data.linkAt).toBe(at.toISOString());
+      expect(new Date((await linkAt(id)).deposit_link_at).toISOString()).toBe(at.toISOString());
+      for (const date of [day(10), day(11), dates.addDays(dates.todayStr(), -1)]) {
+        expect(await c.setDepositLinkAtAction(id, date, "09:00")).toMatchObject({
+          ok: false,
+          code: "VALIDATION",
+          field: "depositLinkDate",
+        });
+      }
+      expect(new Date((await linkAt(id)).deposit_link_at).toISOString()).toBe(at.toISOString());
+    });
+
+    it("Mudar dia sem link agendado (já saiu) não grava nada", async () => {
+      const id = await schedule();
+      await admin`update appointments set deposit_link_at = null, deposit_link_sent_at = now() where id = ${id}`;
+      const r = await (await charge()).setDepositLinkAtAction(id, day(5), "12:00");
+      expect(r).toMatchObject({ ok: false, code: "MESSAGE_JUST_SENT" });
+      expect((await linkAt(id)).deposit_link_at).toBeNull();
+    });
+
+    it("Cobrar sinal limpa o agendado", async () => {
+      const id = await schedule();
+      const { sendConfirmRequestNow } = await import("@/features/messaging/appointment-messages");
+      expect(await sendConfirmRequestNow(T, id)).toMatchObject({ ok: true });
+      expect((await linkAt(id)).deposit_link_at).toBeNull();
+    });
+
+    it("remarcar para antes da data do link limpa o agendado e devolve linkCleared", async () => {
+      const id = await schedule();
+      const r = await actions.rescheduleAppointment(id, day(2), "14:00", 60);
+      expect(r).toMatchObject({ ok: true, data: { moved: true, linkCleared: true } });
+      expect((await linkAt(id)).deposit_link_at).toBeNull();
+    });
+
+    it("remarcar para um dia em que o link ainda é véspera mantém o agendado", async () => {
+      const id = await schedule();
+      const r = await actions.rescheduleAppointment(id, day(12), "14:00", 60);
+      expect(r).toMatchObject({ ok: true, data: { linkCleared: false } });
+      expect((await linkAt(id)).deposit_link_at).not.toBeNull();
+    });
+
+    it("mudar só a hora no mesmo dia mantém o agendado", async () => {
+      const id = await schedule();
+      const r = await actions.rescheduleAppointment(id, day(10), "16:00", 60);
+      expect(r).toMatchObject({ ok: true, data: { linkCleared: false } });
+      expect((await linkAt(id)).deposit_link_at).not.toBeNull();
+    });
+
+    it("Editar (dia/horário) para antes da data do link limpa e devolve linkCleared", async () => {
+      const id = await schedule();
+      const r = await actions.editAppointmentAction({ id, serviceId: S, date: day(2), time: "14:00" });
+      expect(r).toMatchObject({ ok: true, data: { linkCleared: true } });
+      expect((await linkAt(id)).deposit_link_at).toBeNull();
+    });
+
+    it("Editar detalhes com outro dia antes da data do link limpa e devolve linkCleared", async () => {
+      const id = await schedule();
+      const r = await actions.editAppointmentDetailsAction({
+        id,
+        durationMin: 60,
+        discountKind: null,
+        discountRaw: "",
+        extraRaw: "",
+        extraLabel: "",
+        notes: "",
+        date: day(2),
+        time: "14:00",
+      });
+      expect(r).toMatchObject({ ok: true, data: { linkCleared: true } });
+      expect((await linkAt(id)).deposit_link_at).toBeNull();
+    });
+  });
 });

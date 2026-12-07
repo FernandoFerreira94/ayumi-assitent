@@ -21,6 +21,7 @@ import { canMarkNoShow, noShowHint } from "./no-show";
 import type { PaymentView } from "./payment";
 import { PaymentSheet } from "./PaymentSheet";
 import { OnlineDepositStatus } from "@/features/payments/ui/OnlineDepositStatus";
+import { ScheduledLinkRow } from "@/features/payments/ui/ScheduledLinkRow";
 import { warnSync } from "./sync-warning";
 import type { Status } from "./schema";
 import { statusLabel } from "./status-label";
@@ -126,6 +127,8 @@ export function AppointmentCard({
   // velhos (o servidor já confirmou o horário). Some com a faixa na hora e busca a situação nova
   const [onlinePaid, setOnlinePaid] = useState(false);
   const stalePaid = onlinePaid && payment?.state === "deposit_requested";
+  // O link agendado saiu pelo cartão: a cobrança do Mercado Pago passa a existir e a linha do tempo busca de novo
+  const [linkSent, setLinkSent] = useState(0);
   useEffect(() => {
     if (stalePaid) router.refresh();
   }, [stalePaid, router]);
@@ -251,13 +254,16 @@ export function AppointmentCard({
           </span>
         </PaymentSheet>
       ) : null}
+      {payment?.state === "deposit_requested" && !stalePaid && status === "pending_confirmation" ? (
+        <ScheduledLinkRow appointmentId={id} date={date} onChanged={() => setLinkSent((n) => n + 1)} />
+      ) : null}
       {payment &&
       (payment.state === "deposit_requested" ||
         payment.state === "deposit" ||
         (status === "done" && payment.state === "on_service")) &&
       status !== "cancelled" &&
       status !== "no_show" ? (
-        <OnlineDepositStatus appointmentId={id} onPaid={() => setOnlinePaid(true)} />
+        <OnlineDepositStatus key={linkSent} appointmentId={id} onPaid={() => setOnlinePaid(true)} />
       ) : null}
       {session && status !== "cancelled" ? (
         <p

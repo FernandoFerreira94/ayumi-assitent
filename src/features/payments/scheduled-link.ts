@@ -53,7 +53,16 @@ export type DepositLinkOutcome = {
   code?: ErrorCode;
   /** Para o aviso ao responsável e para quem decide tentar de novo */
   info?: { client: string; service: string; startsAt: Date; cents: number };
+  /** Prazo do link do Mercado Pago que saiu; sem = Pix próprio */
+  expiresAt?: Date;
 };
+
+/** Envio recusado dentro da transação da cobrança: desfaz a troca do link. */
+class NotSent extends Error {
+  constructor(readonly code: ErrorCode) {
+    super("deposit_link_not_sent");
+  }
+}
 
 /** Janela em que um envio em andamento (trava em deposit_link_sent_at) barra o outro: "Mandar agora" + worker. */
 const CLAIM_WINDOW_MS = 60_000;
@@ -149,36 +158,56 @@ export async function sendDepositLinkNow(
     claim = await claimSend(tenantId, appointmentId, now);
     if (!claim) return { r: "skipped", code: "MESSAGE_JUST_SENT" };
 
-    // Mercado Pago: cobrança nova com prazo de 24 h a partir de agora (ou até 2 h antes do horário). Sem conta
-    // ativa ou sem tempo para o link, cai no Pix próprio, como na mensagem de agendamento
-    const charge =
-      t.mode === "mercadopago" && mpEnabled()
-        ? await withTenant(tenantId, (tx) => openCharge(tx, appointmentId, now)).catch((e) => {
+    const full = isFullRequest(a.requested, a.owed);
+    const phone = a.phone;
+    // Mercado Pago: cobrança nova com prazo de 24 h a partir de agora (ou até 2 h antes do horário). A cobrança e o
+    // envio vão na mesma transação: se o WhatsApp recusar, o token não troca e o link que a cliente já tem continua
+    // abrindo. Sem conta ativa ou sem tempo para o link, cai no Pix próprio, como na mensagem de agendamento
+    let mp: { text: string; id: string | null; expiresAt: Date } | null = null;
+    if (t.mode === "mercadopago" && mpEnabled()) {
+      try {
+        mp = await withTenant(tenantId, async (tx) => {
+          const charge = await openCharge(tx, appointmentId, now).catch((e) => {
             log("warn", "deposit_link_charge_failed", errCode(e));
             return null;
-          })
-        : null;
+          });
+          if (!charge) return null;
+          const text = depositLinkText(
+            { service: a.service, startsAt: a.startsAt, cents: charge.amountCents, full },
+            { payUrl: payLinkUrl(charge.linkToken) },
+            now,
+          );
+          const res = await sendDirect(port, phone, text);
+          if (!res.ok) throw new NotSent(res.code);
+          return { text, id: res.data.id, expiresAt: charge.expiresAt };
+        });
+      } catch (e) {
+        if (!(e instanceof NotSent)) throw e;
+        log("warn", "deposit_link_failed", { code: e.code });
+        await releaseSend(tenantId, appointmentId, now, claim.prev);
+        return { r: "failed", code: e.code, info };
+      }
+    }
     // Sem cobrança do MP e sem chave Pix não há o que mandar: falha, em vez de "já te passo como pagar"
-    if (!charge && !t.pixKey?.trim()) {
+    if (!mp && !t.pixKey?.trim()) {
       log("warn", "deposit_link_no_way_to_pay", {});
       await releaseSend(tenantId, appointmentId, now, claim.prev);
       return { r: "failed", code: "VALIDATION", info };
     }
-    const full = isFullRequest(a.requested, a.owed);
-    const code = charge ? null : pixCopyPaste({ key: t.pixKey, name: t.name, city: t.city, cents: left });
-    const text = charge
-      ? depositLinkText(
-          { service: a.service, startsAt: a.startsAt, cents: charge.amountCents, full },
-          { payUrl: payLinkUrl(charge.linkToken) },
-          now,
-        )
-      : depositLinkText({ service: a.service, startsAt: a.startsAt, cents: left, full }, { pixKey: t.pixKey, copyPaste: !!code }, now);
-
-    const res = await sendDirect(port, a.phone, text);
-    if (!res.ok) {
-      log("warn", "deposit_link_failed", { code: res.code });
-      await releaseSend(tenantId, appointmentId, now, claim.prev);
-      return { r: "failed", code: res.code, info };
+    const code = mp ? null : pixCopyPaste({ key: t.pixKey, name: t.name, city: t.city, cents: left });
+    let text: string;
+    let externalId: string | null;
+    if (mp) {
+      ({ text, id: externalId } = mp);
+    } else {
+      text = depositLinkText({ service: a.service, startsAt: a.startsAt, cents: left, full }, { pixKey: t.pixKey, copyPaste: !!code }, now);
+      const res = await sendDirect(port, phone, text);
+      if (!res.ok) {
+        log("warn", "deposit_link_failed", { code: res.code });
+        await releaseSend(tenantId, appointmentId, now, claim.prev);
+        return { r: "failed", code: res.code, info };
+      }
+      externalId = res.data.id;
     }
     await withTenant(tenantId, async (tx) => {
       await tx
@@ -191,7 +220,7 @@ export async function sendDepositLinkNow(
         direction: "out",
         kind: "auto_reply",
         body: text,
-        externalId: res.data.id,
+        externalId,
       });
     }).catch((e) => log("warn", "deposit_link_mark_failed", errCode(e)));
     // 2ª mensagem só com o código Pix, para a cliente copiar inteiro. Falha aqui não muda nada: a chave já foi
@@ -210,7 +239,7 @@ export async function sendDepositLinkNow(
         ).catch((e) => log("warn", "deposit_link_pix_record_failed", errCode(e)));
       else log("warn", "deposit_link_pix_failed", { code: second.code });
     }
-    return { r: "sent", info };
+    return { r: "sent", info, expiresAt: mp?.expiresAt };
   } catch (e) {
     log("warn", "deposit_link_error", errCode(e));
     if (claim) await releaseSend(tenantId, appointmentId, now, claim.prev);

@@ -26,6 +26,7 @@ import { fail, failReserved, ok, type ActionResult } from "@/lib/errors";
 import { isDuration } from "./duration";
 import { canMarkNoShow } from "./no-show";
 import type { PaymentInput } from "./payment";
+import { linkScheduleStillValid } from "@/features/payments/link-schedule";
 import { isFullRequest, isReserved } from "./reservation";
 import { applyDiscount, type Discount } from "./pricing";
 import { canEditDetails, identityLock, lowerCredit, priceAfterEdit, raiseEffect, sameServices, servicesSubtotal } from "./edit-details";
@@ -652,6 +653,15 @@ export async function autoConcludePast(tx: Tx, now: Date = new Date()): Promise<
 }
 
 /**
+ * Link do sinal agendado e horário novo: se o dia do link deixou de ser antes do dia do horário, o envio agendado não
+ * vale mais (a tela avisa e a dona manda pelo cartão quando quiser). Devolve o que gravar e se limpou.
+ */
+function linkAfterMove(linkAt: Date | null, startsAt: Date): { set: { depositLinkAt?: null }; cleared: boolean } {
+  const cleared = !!linkAt && !linkScheduleStillValid(linkAt, startsAt);
+  return { set: cleared ? { depositLinkAt: null } : {}, cleared };
+}
+
+/**
  * Muda começo e fim de um atendimento (arrastar na agenda). Com o aviso esperando o Desfazer ("later"), o estado das
  * mensagens só é zerado quando o aviso sai (`sendRescheduleNotice`): arrastar e desfazer não mexe em nada. Só mudar a
  * duração também não.
@@ -664,7 +674,7 @@ export async function moveAppointment(
   endsAt: Date,
   notice: RescheduleNotice = "later",
   replace?: ReplaceReserved,
-): Promise<ActionResult<{ moved: boolean }>> {
+): Promise<ActionResult<{ moved: boolean; linkCleared: boolean }>> {
   return replace
     ? inSavepoint(tx, (sp) => moveAppointmentIn(sp, tenantId, id, startsAt, endsAt, notice, replace))
     : moveAppointmentIn(tx, tenantId, id, startsAt, endsAt, notice);
@@ -678,13 +688,14 @@ async function moveAppointmentIn(
   endsAt: Date,
   notice: RescheduleNotice,
   replace?: ReplaceReserved,
-): Promise<ActionResult<{ moved: boolean }>> {
+): Promise<ActionResult<{ moved: boolean; linkCleared: boolean }>> {
   await lockTenant(tx, tenantId);
   if (await overlapsBlock(tx, startsAt, endsAt)) return fail("SLOT_TAKEN", "time");
   const [before] = await tx
-    .select({ startsAt: appointments.startsAt, bufferMin: appointments.bufferMin })
+    .select({ startsAt: appointments.startsAt, bufferMin: appointments.bufferMin, linkAt: appointments.depositLinkAt })
     .from(appointments)
     .where(eq(appointments.id, id));
+  const link = linkAfterMove(before?.linkAt ?? null, startsAt);
   if (before) {
     const claim = await claimReservedSlot(tx, {
       startsAt,
@@ -704,11 +715,12 @@ async function moveAppointmentIn(
           startsAt,
           endsAt,
           ...(moved ? { ...(notice === "later" ? {} : SCHEDULE_RESET), ...noticeFields(notice, startsAt) } : {}),
+          ...link.set,
         })
         .where(and(eq(appointments.id, id), ne(appointments.status, "cancelled")))
         .returning({ id: appointments.id }),
     );
-    return rows.length ? ok({ moved }) : fail("NOT_ALLOWED");
+    return rows.length ? ok({ moved, linkCleared: link.cleared }) : fail("NOT_ALLOWED");
   } catch (e) {
     if (pgCode(e) === "23P01") return fail("SLOT_TAKEN", "time");
     throw e;
@@ -745,7 +757,7 @@ export async function editAppointment(
   input: { date: string; time: string; serviceId: string; single?: boolean },
   notice: RescheduleNotice = "now",
   replace?: ReplaceReserved,
-): Promise<ActionResult<{ moved: boolean }>> {
+): Promise<ActionResult<{ moved: boolean; linkCleared: boolean }>> {
   return replace
     ? inSavepoint(tx, (sp) => editAppointmentIn(sp, tenantId, id, input, notice, replace))
     : editAppointmentIn(tx, tenantId, id, input, notice);
@@ -758,7 +770,7 @@ async function editAppointmentIn(
   input: { date: string; time: string; serviceId: string; single?: boolean },
   notice: RescheduleNotice,
   replace?: ReplaceReserved,
-): Promise<ActionResult<{ moved: boolean }>> {
+): Promise<ActionResult<{ moved: boolean; linkCleared: boolean }>> {
   const [a] = await tx
     .select({
       startsAt: appointments.startsAt,
@@ -768,6 +780,7 @@ async function editAppointmentIn(
       priceCents: appointments.priceCents,
       extraCents: appointments.extraCents,
       status: appointments.status,
+      linkAt: appointments.depositLinkAt,
     })
     .from(appointments)
     .where(eq(appointments.id, id));
@@ -787,6 +800,7 @@ async function editAppointmentIn(
   const startsAt = toInstant(input.date, input.time);
   const endsAt = new Date(startsAt.getTime() + durationMs);
   const moved = startsAt.getTime() !== a.startsAt.getTime();
+  const link = linkAfterMove(a.linkAt, startsAt);
   await lockTenant(tx, tenantId);
   if (await overlapsBlock(tx, startsAt, endsAt)) return fail("SLOT_TAKEN", "time");
   const claim = await claimReservedSlot(tx, {
@@ -818,6 +832,7 @@ async function editAppointmentIn(
               }
             : {}),
           ...(moved ? { ...SCHEDULE_RESET, ...noticeFields(notice, startsAt) } : {}),
+          ...link.set,
           // Remarcar um concluído ("Trocar status"): o retorno marcado ao concluir não vale mais
           ...(moved && a.status === "done" ? { returnDueOn: null, returnSkippedAt: null } : {}),
         })
@@ -827,7 +842,7 @@ async function editAppointmentIn(
     if (moved && a.status === "done")
       await reverseAppointmentPayments(tx, id, null, { onlyAuto: true, reason: "Saiu de concluído" });
     if (newService) await writeServices(tx, tenantId, id, [newService]);
-    return ok({ moved });
+    return ok({ moved, linkCleared: link.cleared });
   } catch (e) {
     if (pgCode(e) === "23P01") return fail("SLOT_TAKEN", "time");
     throw e;
@@ -947,6 +962,8 @@ type EditedDetails = ActionResult<{
     moved: boolean;
     /** Subiu o valor num atendimento acertado: "receive" = entrou no caixa (concluído); "unmark" = saiu de Pago */
     raised: { effect: "receive" | "unmark"; cents: number } | null;
+    /** O dia do envio agendado do link deixou de ser véspera do horário novo: o agendamento foi limpo */
+    linkCleared: boolean;
     /** O que sobrou do pago virou crédito da cliente (a antiga, se trocou); `refunded` = já devolvido */
     credited: { cents: number; clientId: string; refunded: boolean } | null;
   }>;
@@ -978,6 +995,7 @@ async function editDetailsIn(
       coverCents: sql<number>`${sessionCoverOf(sql`${appointments.id}`)}`.mapWith(Number),
       packaged: sql<boolean>`${appointments.clientPackageId} is not null`,
       depositRequestedCents: appointments.depositRequestedCents,
+      linkAt: appointments.depositLinkAt,
     })
     .from(appointments)
     .where(eq(appointments.id, id));
@@ -1033,6 +1051,7 @@ async function editDetailsIn(
     : raiseEffect({ status: a.status, paidAt: a.paidAt, oldPriceCents: a.priceCents, newPriceCents: next.priceCents });
   const startsAt = input.startsAt ?? a.startsAt;
   const moved = startsAt.getTime() !== a.startsAt.getTime();
+  const link = linkAfterMove(a.linkAt, startsAt);
   if (moved && a.status === "done") return fail("NOT_ALLOWED", "time");
   const endsAt = new Date(startsAt.getTime() + input.durationMin * 60_000);
   const endsMoved = endsAt.getTime() !== a.endsAt.getTime();
@@ -1076,6 +1095,7 @@ async function editDetailsIn(
           // e o aviso de remarcação pendente da cliente antiga não vale mais.
           // Mesma cliente, outro horário: como no Remarcar (volta a aguardar confirmação; aviso só se a dona escolheu)
           ...(moved && !clientChanged ? { ...SCHEDULE_RESET, ...noticeFields(notice, startsAt) } : {}),
+          ...link.set,
           ...(clientChanged
             ? {
                 clientId: input.clientId!,
@@ -1141,6 +1161,7 @@ async function editDetailsIn(
       clientChanged,
       servicesChanged,
       moved,
+      linkCleared: link.cleared,
       raised,
       credited: credited > 0 ? { cents: credited, clientId: a.clientId, refunded: refundNow } : null,
     });

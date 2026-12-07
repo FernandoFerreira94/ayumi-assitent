@@ -10,6 +10,7 @@ import { messageFor, type ErrorCode } from "@/lib/errors";
 import { timeOptions } from "@/lib/time-grid";
 import type { Day } from "@/features/hours/slots";
 import { editAppointmentAction, loadBookingOptions } from "./actions";
+import { notifyLinkCleared } from "@/features/payments/link-cleared";
 import { pauseOverlap, pauseWarning } from "./agenda-grid";
 import { hhmm } from "./timeline";
 import type { ServiceOption } from "./options";
@@ -122,6 +123,7 @@ export function EditAppointmentSheet({
       }
       warnSync(res.data.sync);
       notify.success("Agendamento atualizado");
+      if (res.data.linkCleared) notifyLinkCleared();
       showRescheduleNotice(res.data.notice, clientName);
       setOpen(false);
     });

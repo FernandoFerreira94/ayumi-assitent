@@ -15,7 +15,7 @@ import { timeOptions } from "@/lib/time-grid";
 import { weekdayOf, type Day } from "@/features/hours/slots";
 import { formatDuration } from "@/features/services/catalog";
 import { bookingText } from "@/features/reminders/text";
-import { LINK_HOURS, LINK_MIN_LEAD_MS } from "@/features/payments/link-schedule";
+import { LINK_HOURS, linkOptions } from "@/features/payments/link-schedule";
 import { suggestedDeposit } from "@/features/wallet/rules";
 import { loadClientPackages, loadRunningPromotions, type RunningPromotion } from "@/features/wallet/actions";
 import {
@@ -82,15 +82,6 @@ type Pay = {
 /** "qua 9/12 · 9h": quando o link sai, curto para a pílula da linha do sinal. */
 const linkPill = (date: string, time: string) =>
   `${weekdayShort(date)} ${Number(date.slice(8))}/${date.slice(5, 7)} · ${Number(time.slice(0, 2))}${time.slice(3) === "00" ? "h" : `:${time.slice(3)}`}`;
-
-/** Dias em que o link ainda pode sair: de hoje até a véspera do horário (no máximo 14), com a hora ainda a tempo. */
-function linkOptions(today: string, apptDate: string, nowMs: number) {
-  const days: string[] = [];
-  for (let d = today; d < apptDate && days.length < 14; d = addDays(d, 1)) days.push(d);
-  const hoursOf = (day: string) =>
-    LINK_HOURS.filter((h) => toInstant(day, h).getTime() >= nowMs + LINK_MIN_LEAD_MS);
-  return days.map((day) => ({ day, hours: hoursOf(day) })).filter((o) => o.hours.length > 0);
-}
 
 export type BookingStepsProps = {
   formDomId: string;

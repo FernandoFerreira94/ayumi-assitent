@@ -21,6 +21,7 @@ import type { PaymentView } from "./payment";
 import { statusLabel } from "./status-label";
 import type { SessionUse } from "@/features/wallet/session-use";
 import { rescheduleAppointment } from "./actions";
+import { notifyLinkCleared } from "@/features/payments/link-cleared";
 import { showRescheduleNotice } from "./reschedule-notice";
 import { NotifyAsk } from "./NotifyAsk";
 import { ReservedAsk } from "./ReservedAsk";
@@ -348,6 +349,7 @@ export function AgendaDay({
       return;
     }
     warnSync(res.data.sync);
+    if (res.data.linkCleared) notifyLinkCleared();
     if (notifyClient) showRescheduleNotice(res.data.notice, name);
     if (isUndo) return notify.success(`${name} voltou para ${hhmm(span.start)}`);
     const notes = [pauseHit(span, pause) && "Pega sua pausa", outsideHours(span, hours) && "Fora do expediente"].filter(

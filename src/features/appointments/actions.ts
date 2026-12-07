@@ -415,7 +415,9 @@ export async function rescheduleAppointment(
   durationMin: number,
   notifyClient = false,
   replace?: { reservedId: string; notifyClient: boolean },
-): Promise<ActionResult<{ sync: SyncResult; moved: boolean; notice: RescheduleNoticeResult | null }>> {
+): Promise<
+  ActionResult<{ sync: SyncResult; moved: boolean; notice: RescheduleNoticeResult | null; linkCleared: boolean }>
+> {
   const { tenantId } = await requireTenant();
   const p = z
     .object({
@@ -447,7 +449,7 @@ export async function rescheduleAppointment(
     if (p.data.replace) await syncAppointmentSafe(tenantId, p.data.replace.reservedId);
     const sync = await syncAppointmentSafe(tenantId, p.data.id);
     const notice = res.data.moved && p.data.notifyClient ? await notifyReschedule(tenantId, p.data.id) : null;
-    return ok({ sync, moved: res.data.moved, notice });
+    return ok({ sync, moved: res.data.moved, notice, linkCleared: res.data.linkCleared });
   } catch {
     return fail("UNKNOWN");
   }
@@ -476,7 +478,7 @@ export async function editAppointmentAction(input: {
   notify?: boolean;
   /** Cancelar esta reserva e usar o horário dela. */
   replace?: { reservedId: string; notifyClient: boolean };
-}): Promise<ActionResult<{ sync: SyncResult; notice: RescheduleNoticeResult | null }>> {
+}): Promise<ActionResult<{ sync: SyncResult; notice: RescheduleNoticeResult | null; linkCleared: boolean }>> {
   const { tenantId } = await requireTenant();
   const p = editInput.safeParse(input);
   if (!p.success) return fail("VALIDATION", String(p.error.issues[0]?.path[0] ?? ""));
@@ -492,7 +494,7 @@ export async function editAppointmentAction(input: {
     if (replace) await syncAppointmentSafe(tenantId, replace.reservedId);
     const sync = await syncAppointmentSafe(tenantId, id);
     const notice = res.data.moved && notify === true ? await notifyReschedule(tenantId, id) : null;
-    return ok({ sync, notice });
+    return ok({ sync, notice, linkCleared: res.data.linkCleared });
   } catch {
     return fail("UNKNOWN");
   }
@@ -544,6 +546,8 @@ export async function editAppointmentDetailsAction(
     sync: SyncResult | null;
     message: BookingMessageResult | null;
     notice: RescheduleNoticeResult | null;
+    /** O link do sinal agendado foi cancelado porque o dia novo não deixa mais mandar na véspera */
+    linkCleared: boolean;
     raised: { effect: "receive" | "unmark"; cents: number } | null;
     credited: { cents: number; clientId: string; refunded: boolean } | null;
   }>
@@ -582,7 +586,14 @@ export async function editAppointmentDetailsAction(
     const reschedule = !!p.data.notify && res.data.moved && !res.data.clientChanged;
     const notice = reschedule ? await notifyReschedule(tenantId, p.data.id) : null;
     const message = p.data.notify && !reschedule ? await sendBookingMessage(tenantId, p.data.id) : null;
-    return ok({ sync, message, notice, raised: res.data.raised, credited: res.data.credited });
+    return ok({
+      sync,
+      message,
+      notice,
+      linkCleared: res.data.linkCleared,
+      raised: res.data.raised,
+      credited: res.data.credited,
+    });
   } catch {
     return fail("UNKNOWN");
   }

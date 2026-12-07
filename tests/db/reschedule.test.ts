@@ -38,7 +38,7 @@ d("remarcar pelo arraste (Postgres real)", () => {
     const id = await insert("2030-01-10T12:00:00Z", "2030-01-10T13:00:00Z");
     await admin`update appointments set reply_at = now(), nudge_sent_at = now(), no_reply_at = now(),
       cancel_asked_at = now(), ai_handoff_at = now(), pending_reply = 'Oba, confirmado' where id = ${id}`;
-    expect(await move(id, "2030-01-10T14:15:00Z", "2030-01-10T15:30:00Z")).toEqual({ ok: true, data: { moved: true } });
+    expect(await move(id, "2030-01-10T14:15:00Z", "2030-01-10T15:30:00Z")).toEqual({ ok: true, data: { moved: true, linkCleared: false } });
     const [row] = await admin`select starts_at, ends_at, reminder_sent_at, status from appointments where id = ${id}`;
     expect(new Date(row.starts_at).toISOString()).toBe("2030-01-10T14:15:00.000Z");
     expect(new Date(row.ends_at).toISOString()).toBe("2030-01-10T15:30:00.000Z");

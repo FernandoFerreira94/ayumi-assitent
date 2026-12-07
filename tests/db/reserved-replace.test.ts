@@ -132,7 +132,7 @@ d("agendar/remarcar por cima de reserva (Postgres real)", () => {
       withTenant(T, (tx) => core.moveAppointment(tx, T, mine, start, end, "skip", replace));
     expect(await move()).toEqual({ ok: false, code: "SLOT_RESERVED", field: "time", reservedId: res });
     expect((await statusOf(res)).status).toBe("pending_confirmation");
-    expect(await move({ reservedId: res, notifyClient: true })).toEqual({ ok: true, data: { moved: true } });
+    expect(await move({ reservedId: res, notifyClient: true })).toEqual({ ok: true, data: { moved: true, linkCleared: false } });
     expect((await statusOf(res)).status).toBe("cancelled");
   });
 

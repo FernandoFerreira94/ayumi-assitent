@@ -225,10 +225,8 @@ export async function sendConfirmRequestNow(
   const phone = a.phone;
   // Sinal pendente ("Cobrar sinal"): aviso do sinal com link novo do Mercado Pago (ou Pix), no lugar do 1º aviso
   const data = messageData(t, a);
-  const sentOut: { text: string; res: ActionResult<{ id: string | null }> } = isDepositDue(
-    data,
-    a.status === "confirmed",
-  )
+  const depositDue = isDepositDue(data, a.status === "confirmed");
+  const sentOut: { text: string; res: ActionResult<{ id: string | null }> } = depositDue
     ? await withTenant(tenantId, (tx) =>
         sendDepositDue(
           tx,
@@ -269,7 +267,12 @@ export async function sendConfirmRequestNow(
     );
     return res;
   }
-  // Já saiu: gravar na conversa como lembrete (a resposta citando esta mensagem vale). Falha aqui não volta atrás
+  // Já saiu: gravar na conversa como lembrete (a resposta citando esta mensagem vale). Falha aqui não volta atrás.
+  // "Cobrar sinal" já mandou o link: o envio agendado deixa de valer (senão o worker mandaria outro no dia marcado)
+  if (depositDue)
+    await withTenant(tenantId, (tx) =>
+      tx.update(appointments).set({ depositLinkAt: null }).where(eq(appointments.id, appointmentId)),
+    ).catch((e) => console.error(JSON.stringify({ level: "warn", msg: "deposit_link_clear_failed", ...errCode(e) })));
   await withTenant(tenantId, (tx) =>
     recordMessage(tx, tenantId, {
       clientId: a.clientId,
