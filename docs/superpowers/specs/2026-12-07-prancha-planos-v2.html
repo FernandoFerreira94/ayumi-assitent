@@ -42,7 +42,14 @@ h1,h2,h3,p{margin:0}
 .free b{display:block;font-weight:700;color:#0f4a31}
 .free span{font-size:15px}
 .pgrid{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1fr);gap:18px;align-items:stretch}
-@container (max-width:760px){.pgrid{grid-template-columns:1fr}}
+@container (max-width:760px){
+.pgrid{display:flex;overflow-x:auto;scroll-snap-type:x mandatory;gap:14px;margin:0 -20px;padding:4px 20px 14px;scroll-padding:0 20px;scrollbar-width:none;-webkit-overflow-scrolling:touch}
+.pgrid::-webkit-scrollbar{display:none}
+.pgrid>.plan{flex:0 0 86%;scroll-snap-align:start}
+.dots{display:flex!important}}
+.dots{display:none;justify-content:center;gap:8px;margin-top:-8px}
+.dots button{width:8px;height:8px;border-radius:99px;border:0;padding:0;background:#d6d0ea;cursor:pointer;transition:width .3s var(--ease),background .3s}
+.dots button[aria-current="true"]{width:22px;background:var(--primary)}
 .plan{position:relative;border-radius:28px;padding:28px;display:flex;flex-direction:column;gap:16px;background:#fff;border:1px solid var(--line)}
 .plan.main{border:2px solid var(--primary);box-shadow:0 22px 50px rgba(109,74,255,.16)}
 .pn{display:flex;gap:8px;align-items:center;flex-wrap:wrap;font:700 13px/1 var(--mono);letter-spacing:.1em;color:var(--primary-text)}
@@ -221,6 +228,7 @@ ul.ck li::before{content:"";flex:none;width:20px;height:20px;margin-top:3px;bord
       <a class="btn btn-line" href="#">Quero saber quando sair</a>
     </article>
   </div>
+  <div class="dots" role="tablist" aria-label="Planos"><button aria-label="Individual" aria-current="true"></button><button aria-label="Empresa" aria-current="false"></button></div>
 
   <div class="addon">
     <span class="ic"><svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="4" width="18" height="17" rx="4"/><path d="M8 2v4M16 2v4M3 10h18M9 15l2 2 4-4"/></svg></span>
@@ -478,6 +486,9 @@ document.querySelectorAll(".tog button").forEach(function(b){b.onclick=function(
   var p=b.dataset.p;document.querySelectorAll(".tog button").forEach(function(x){x.setAttribute("aria-pressed",x===b)});
   document.querySelectorAll("[data-m]").forEach(function(e){e.innerHTML=e.dataset[p]});
 }});
+(function(){var g=document.querySelector(".pgrid"),d=[].slice.call(document.querySelectorAll(".dots button"));
+g.addEventListener("scroll",function(){var c=g.children,i=0,best=1e9;for(var k=0;k<c.length;k++){var x=Math.abs(c[k].offsetLeft-g.offsetLeft-g.scrollLeft-20);if(x<best){best=x;i=k}}d.forEach(function(b,k){b.setAttribute("aria-current",k===i)})},{passive:true});
+d.forEach(function(b,k){b.onclick=function(){g.scrollTo({left:g.children[k].offsetLeft-g.offsetLeft-20,behavior:"smooth"})}})})();
 render();
 </script>
 </body>
