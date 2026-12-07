@@ -11,6 +11,7 @@ import { canAs } from "@/features/team/permissions";
 import { addDays, isDateStr, toInstant, todayStr } from "@/lib/dates";
 import { fail, ok, type ActionResult } from "@/lib/errors";
 import { requireTenant } from "@/lib/tenant";
+import { notifyClosed, notifyPaid } from "./notify";
 import { isClosable } from "./period";
 import { RECEIPT_MAX_BYTES, validateReceipt } from "./receipt";
 import { draftOpenPeriod } from "./queries";
@@ -189,8 +190,8 @@ export async function closePeriod(opts: {
     });
     if (!res.ok) return res;
     refresh();
-    // Ponto de extensão (Task 6): depois do commit, avisar as profissionais com `notifyClosed(me.tenantId, res.data.closingId)`.
-    // Falha de aviso nunca desfaz o fechamento; por isso fica aqui fora da transação.
+    // Depois do commit: falha de aviso nunca desfaz o fechamento (notifyClosed não lança)
+    await notifyClosed(me.tenantId, res.data.closingId);
     return res;
   } catch (e) {
     logFailure("payroll_close_failed", e);
@@ -277,7 +278,7 @@ export async function markPaid(lineId: string, form: FormData): Promise<ActionRe
     });
     if (!res.ok) return res;
     refresh();
-    // Ponto de extensão (Task 6): depois do commit, avisar a profissional com `notifyPaid(me.tenantId, lineId)`.
+    await notifyPaid(me.tenantId, lineId);
     return res;
   } catch (e) {
     logFailure("payroll_mark_paid_failed", e);
