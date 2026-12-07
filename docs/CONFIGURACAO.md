@@ -60,3 +60,17 @@ Variáveis do app: `DATABASE_URL` (`${{Postgres.DATABASE_URL}}`), `BETTER_AUTH_S
 
 ## WhatsApp por estúdio
 Cada estúdio conecta o próprio número em **Ajustes > WhatsApp** (código de pareamento). O app cria a instância `studio-<id>` na Evolution. Variáveis no **app e no worker**: `EVOLUTION_URL` e `EVOLUTION_API_KEY` (a `AUTHENTICATION_API_KEY` da Evolution). Não existe instância de reserva: estúdio sem WhatsApp conectado não envia nada (nunca usa o número de outro salão).
+
+## WhatsApp da própria Bubbly (Bolha, bot de vendas e suporte)
+
+Número dedicado (chip só para isso) numa instância própria da mesma Evolution. Sem `BOLHA_INSTANCE` a rota
+`/api/whatsapp/bolha` responde 404 e nada muda para os salões.
+
+1. Criar a instância na Evolution (ex.: `bubbly-bolha`) e conectar o chip.
+2. Webhook da instância: `https://app.bubbly.app.br/api/whatsapp/bolha?token=<token>`, evento `MESSAGES_UPSERT`.
+   O token é o mesmo HMAC por instância dos salões (`webhookUrl("bubbly-bolha")` gera a URL pronta).
+3. Variáveis no serviço do app:
+   - `BOLHA_INSTANCE` — nome da instância.
+   - `BOLHA_DAILY_AI_CAP` — teto de respostas com IA por dia, todos os contatos (padrão 2000).
+   - `BOLHA_VIDEO_SIMPLES_URL`, `BOLHA_VIDEO_AGENDA_URL`, `BOLHA_VIDEO_EMPRESA_URL` — MP4 públicos dos vídeos
+     de demonstração (sem URL, o bot manda o link do site).
