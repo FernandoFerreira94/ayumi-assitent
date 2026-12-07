@@ -6,6 +6,16 @@ Stack: Next.js 16 (App Router, Server Actions) · React 19 · Tailwind 4 · Driz
 
 Este arquivo **roteia**. O detalhe de cada módulo fica em `docs/modulos/`.
 
+## Linha `Modelo:`
+
+Toda task e todo PR traz a linha no formato do `.github/pull_request_template.md`:
+
+`Modelo: <haiku | sonnet | opus | opusplan | Cursor Auto> / esforço medium / subiu: <não | falhou 1x | multi-módulo | risco alto>`
+
+Canal: `<Claude Code no box | Claude Code na nuvem | Cursor Auto>`
+
+Esforço é sempre medium; outro nível só com autorização prévia do Fernando, registrada na task.
+
 ## Caminho de leitura (sempre nesta ordem, só o necessário)
 
 1. **Este arquivo** inteiro (regras e caminho de task).
