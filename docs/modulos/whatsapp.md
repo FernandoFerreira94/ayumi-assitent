@@ -12,7 +12,13 @@
 
 ## Dados
 
-- `messages` (direction, kind, body, intent, external_id, read_at), `tenants.whatsapp_instance`, configs de IA em `tenants` (`ai_enabled`, `ai_rules`), `appointments.ai_handoff_at`.
+- `messages` (direction, kind, body, intent, external_id, read_at, `delivery` + `delivery_at` desde 0089), `tenants.whatsapp_instance`, configs de IA em `tenants` (`ai_enabled`, `ai_rules`), `appointments.ai_handoff_at`.
+
+## Tiques (enviada, entregue, lida), 03/12
+
+- Toda mensagem enviada por nós (`recordMessage` com `external_id`, menos `phone`) nasce `delivery = pending`. O webhook também assina `MESSAGES_UPDATE` (`evolution-admin.setWebhook`; o worker reaponta as instâncias ao iniciar) e `messaging/delivery.ts` aplica: `SERVER_ACK` = sent (1 tique, WhatsApp recebeu), `DELIVERY_ACK` = delivered (chegou no celular), `READ`/`PLAYED` = read (azul), `ERROR` = failed. Só avança (`delivery-state.advances`). Aviso de envio ainda não gravado: 2ª tentativa após 1,5 s (só sent/pending).
+- Telas: folha "Mensagens ao cliente" e a linha do cartão (`ClientMessagesSheet.summary`), linha do link na linha do tempo do sinal (`OnlineDepositStatus`, último envio com `/p/` do horário; sem envio = "O link ainda não saiu"). Desenho em `messaging/ui/DeliveryTicks.tsx`; cor `--read`. Lida depende da confirmação de leitura do cliente (texto na folha). `null` = mensagem antiga: "Enviada".
+- Evolution 2.3.7 só manda o update se guardar as mensagens (`DATABASE_SAVE_DATA_NEW_MESSAGE`); sem isso a tela fica em "Enviando".
 
 ## Ligações
 
@@ -81,3 +87,25 @@ evolution-foundation/evolution-api#2778).
 - A resposta seguinte (até 12 h) é lida primeiro pela regra (`messaging/date-pref.ts`: hoje/amanhã, dia da semana, dd/mm, "dia N", 14h/14:30, manhã/tarde/noite). Só se a regra não achar e a IA estiver ligada, o Haiku extrai (`extractDatePref` em `classify.ts`, saída validada por `parseDateAnswer`).
 - O pedido fica em `appointments.reschedule_pref_{date,time,period,at}` (limpo pelo `SCHEDULE_RESET` ao remarcar). A cliente recebe uma vez "Anotado: … Vou verificar a agenda e confirmo o novo horário por aqui." e a responsável recebe push "{nome} quer remarcar para …" abrindo /pendencias.
 - O card "Quer remarcar" (`RescheduleOptions`) chama `loadRescheduleOptions`: até 4 horários livres de 3 dias antes a 7 depois do pedido (`reschedule-options.ts`), mantendo o horário já agendado quando ela não disse a hora; nota = dias × 60 + minutos, +240 fora do período; no máx. 2 por dia. Tocar num horário pergunta "Remarcar e avisar / sem avisar".
+
+## Mensagens ao cliente pelo cartão (03/12, migration 0088)
+- Linha "Mensagens ao cliente" no `AppointmentCard` (horário futuro, pendente ou confirmado, cliente com telefone) abre `messaging/ClientMessagesSheet.tsx` (folha no celular, painel no desktop).
+- Mostra **Agendamento** (`appointments.booking_sent_at`, gravado por `booking-send` sempre que a mensagem sai; `booking_retry_at` = "falhou, nova tentativa") e **Pedir confirmação** (1º aviso: `reminder_sent_at`, ou quando sai sozinho por `manual-when.firstReminderAt`), com prévia do texto da Central. Sinal pedido e não pago num horário não confirmado: o item vira **Cobrar sinal** (`confirm.deposit`), a prévia mostra "(link do pagamento)" e o envio é o aviso de sinal pendente com link novo (`reminders/deposit-due`; falha desfaz a troca do link). Ver `lembretes.md`.
+- Envio: `actions.sendAppointmentMessageAction` → `booking-send.sendBookingNow` (sai mesmo com a mensagem desligada na Central) ou `appointment-messages.sendConfirmRequestNow` (reserva o `reminder_sent_at` antes de enviar como o `claimDue`; falha devolve o anterior; grava `kind = reminder`, então vale como 1º aviso e a resposta 1/2/3 é lida). Confirmado = só lembrete, sem 1/2/3.
+- Travas: WhatsApp desconectado (`shell/status.whatsappState`, botão Reconectar), SAIR (`CLIENT_OPTED_OUT`), horário fechado/passado (`APPOINTMENT_CLOSED`), limite diário de manuais (`RATE_LIMITED`, conta só as manuais). Reenviar pede 2º toque. O botão de cada mensagem mostra o retorno (`messaging/ui/SendButton.tsx`): spinner "Enviando…", check verde "Mensagem enviada" ou "Não foi enviada" por ~2,5 s, com toast (no reenvio diz "de novo") e anúncio `aria-live`; os dois botões ficam travados enquanto um envio roda.
+- Testes: `tests/db/appointment-messages.test.ts`, `tests/unit/manual-when.test.ts`, `tests/unit/send-button.test.tsx`.
+
+## Bot da Bubbly (Bolha), 07/12
+
+Número de WhatsApp da própria Bubbly para quem chega interessado. Spec:
+`docs/superpowers/specs/2026-12-07-bot-whatsapp-bolha-design.md`.
+
+- **Arquivos:** `src/app/api/whatsapp/bolha/route.ts` (só aceita `BOLHA_INSTANCE`), `src/features/bolha/`
+  (`handle.ts` orquestra; `commands.ts` PARAR/VOLTAR/ATENDENTE/vídeo/menu; `menu.ts` textos fixos e menu de
+  reserva; `knowledge.ts` base fixa e `PLANS_BOLHA`; `reply.ts` Haiku; `store.ts` Postgres).
+- **Dados:** `bolha_contacts` e `bolha_messages`, sem estúdio e sem RLS (só o servidor). Guarda de 90 dias.
+- **Regras:** sem ferramentas nem dado de salão no modelo; aviso de IA na primeira resposta; 30 respostas com IA por
+  telefone/dia e teto global `BOLHA_DAILY_AI_CAP`, depois menu; vídeo só quando a pessoa pede; enquanto
+  `PLANS_BOLHA.pending`, nenhum valor em reais sai (rede de segurança em `sanitizeOutput`); pedido de pessoa silencia
+  o bot por 12 h e manda push aos admins (sem telefone no push).
+- **Pendências:** valores dos planos, chip e instância, vídeos gravados. Envs em `docs/CONFIGURACAO.md`.

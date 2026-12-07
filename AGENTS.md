@@ -15,6 +15,8 @@ Este arquivo **roteia**. O detalhe de cada módulo fica em `docs/modulos/`.
 5. **Código**: só os arquivos que a ficha e o graphify apontaram, com offset/limit. Testes do módulo (`tests/unit`, `tests/db`, `tests/e2e`) antes de mudar regra.
 6. Se a task depende de versão do Next: `node_modules/next/dist/docs/` (bloco abaixo).
 
+Decisões de produto e o que é de cada plano (Individual x Empresa): `docs/decisoes/`.
+
 `.ai/` é histórico da fase sem código (05/11/2026); não use como estado atual. Notion só quando a task pedir decisão de produto.
 
 ## Caminho de task
@@ -32,7 +34,7 @@ Este arquivo **roteia**. O detalhe de cada módulo fica em `docs/modulos/`.
 **Depois**
 - `pnpm typecheck && pnpm lint && pnpm test` (e2e do módulo se mexeu em tela: `pnpm test:e2e tests/e2e/<arquivo>.spec.ts`).
 - Revisão de segurança dos arquivos tocados (tenant/RLS, segredo em log, entrada sem validação).
-- **Atualize a ficha do módulo** se mudou finalidade, ligação, tabela, job ou cuidado, e rode `graphify update .` depois de lote grande (o índice fica fora do git).
+- **Atualize a ficha do módulo** se mudou finalidade, ligação, tabela, job ou cuidado, e **sempre que modificar o projeto (código ou doc), rode `graphify update .` antes de encerrar a task**, para manter o índice atualizado (ele fica fora do git).
 - Commit, PR, merge (autorizado) e avise o Fernando o que precisa de Redeploy no Railway (ele clica).
 
 ## Regras permanentes
@@ -41,6 +43,12 @@ Este arquivo **roteia**. O detalhe de cada módulo fica em `docs/modulos/`.
 - **Nunca página/navegação para ação**: tudo em sheet/diálogo por cima da tela (vaul). Seletores de cliente/serviço = `components/ui/LetterPicker.tsx`. Navegação sem reload; tela abre no topo.
 - **Ajustes = lista + seções** (estilo Ajustes do iPhone): `/ajustes` só lista e resume o estado; cada assunto mora em `/ajustes/<secao>` (whatsapp, calendarios, notificacoes, mensagens, expediente), registrada em `features/settings/sections.ts`. Página nova só para organizar um assunto; ação continua em sheet/diálogo. O tour fica todo em Ajustes e segue a ordem da lista. Detalhes em `docs/modulos/perfil-ajustes.md`.
 - Ícones só de `components/ui/Icon.tsx`. Toasts via `components/feedback/toast.tsx` (`notify`, Sonner no topo; mascote por tipo em `components/brand/moods.ts`). Animação Órbita só no agendar (`BookingOverlay`).
+- **Regra de UX: visual leve** (04/12, do Fernando; vale para toda tela nova e para o que for mexido): o sistema cresceu e a tela não pode crescer junto.
+  - Mostrar só o que é relevante para a pessoa ler e agir agora; o resto fica um toque abaixo (folha, "Ver todas", acordeão).
+  - Componentes flutuantes de vidro, visual clean, muito respiro. Cartão sem nada a dizer **não aparece** (nada de estado vazio ocupando espaço no Painel ou no Financeiro).
+  - Antes de criar um cartão novo, tentar uma linha, chip ou barra dentro de um cartão que já existe. Se couber tudo numa tela sem poluir, melhor.
+  - Praticidade acima de tudo: menos toques, texto curto, número importante grande e com cor.
+  - Na prancha e na revisão (`webcode-design-review`), conferir: o que dá para tirar desta tela sem a pessoa sentir falta?
 - **Regra de UX: teclado no iPhone** (vale para todo campo, sheet e diálogo, atuais e novos):
   1. O campo focado fica sempre visível acima do teclado, com folga; ao trocar de campo ou a textarea crescer, ele continua à vista.
   2. Sheet ou diálogo nunca fica cortado nem escondido atrás do teclado; o botão principal continua alcançável.
