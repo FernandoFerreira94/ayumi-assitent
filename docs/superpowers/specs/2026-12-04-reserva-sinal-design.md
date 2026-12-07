@@ -44,7 +44,7 @@ Data: 04/12/2026 · Thread "Reservar horário aguardando sinal" · Prancha aprov
 - Pago pelo link ou marcado à mão cobrindo o total: confirma e grava `paid_at`/forma (quitado).
 - Editar o valor de um atendimento com pedido total: o pedido acompanha o total novo (continua 100%).
 
-**Link agendado (migration 0092):**
+**Link agendado (migration 0093):**
 - `appointments.deposit_link_at timestamptz` (quando sair; null = sem agendamento) e `deposit_link_sent_at timestamptz`.
 - Validação: futuro (≥ agora + 15 min) e dia antes do dia do horário (até a véspera). Hora fora do silêncio (`nextSendable`).
 - Ao agendar: confirmação da reserva sai na hora **sem link nem Pix**: "O link para o pagamento de R$ X chega na qua, 9/12. Com ele pago, seu horário fica confirmado." Sem cobrança aberta. Mensagem de agendamento desligada na Central: nada sai agora.
@@ -62,7 +62,7 @@ Pagamento total no sinal; reserva na grade do Quando?; prancha e propostas aprov
 - Mensagem de agendamento desligada + link agendado: nada sai ao agendar (hoje, com sinal pedido, sai mesmo desligada).
 - Remarcar que invalida a data do link: limpa e avisa no toast (não pergunta de novo).
 - Editar valor mantém o pedido em 100% quando era total.
-- Migration 0092 só vai para produção no merge, com ok escrito do usuário.
+- Migration 0093 só vai para produção no merge, com ok escrito do usuário.
 
 ## Para quem constrói decidir
 Nomes de componentes, divisão de arquivos, textos de erro curtos no padrão de `lib/errors.ts`.

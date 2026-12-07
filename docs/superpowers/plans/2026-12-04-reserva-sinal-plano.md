@@ -4,7 +4,7 @@
 
 **Goal:** Horário com sinal/pagamento pedido e não pago vira "Reservado" e pode ser trocado com a escolha da dona; o pedido aceita 100%; o link de pagamento pode sair num dia e hora escolhidos.
 
-**Architecture:** "Reservado" é derivado (regra pura `isReserved`), sem status novo. Trocar uma reserva = cancelar + inserir/mover **na mesma transação**, com nova checagem de pagamento. Link agendado = colunas em `appointments` (migration 0092) e uma rodada nova no `runReminders` do worker, no padrão de `booking_retry_at`/`cancel_notice_at`.
+**Architecture:** "Reservado" é derivado (regra pura `isReserved`), sem status novo. Trocar uma reserva = cancelar + inserir/mover **na mesma transação**, com nova checagem de pagamento. Link agendado = colunas em `appointments` (migration 0093) e uma rodada nova no `runReminders` do worker, no padrão de `booking_retry_at`/`cancel_notice_at`.
 
 **Tech Stack:** Next.js (server actions), Drizzle + Postgres (RLS por `withTenant`), vitest (unit + db), Playwright (e2e iphone-15 e desktop), pg-boss worker.
 
@@ -13,7 +13,7 @@
 ## Global Constraints
 
 - Base: `origin/main`. Worktree no PC `C:\Users\ferna\Desktop\WebCode\Projetos\ayumi-reserva-sinal`, branch `claude/project-thread-duhmug`. Nunca usar `.env.local` (é produção). Testes só em Postgres local `_test` (container `bubbly-reserva-pg`, porta 55493).
-- Migration única: `src/db/migrations/0092_deposit_link_schedule.sql`. Só colunas novas, nulas, nenhum dado muda. Merge na main só com ok escrito do usuário na thread.
+- Migration única: `src/db/migrations/0093_deposit_link_schedule.sql`. Só colunas novas, nulas, nenhum dado muda. Merge na main só com ok escrito do usuário na thread.
 - Textos em pt-BR neutros ("o cliente"/primeiro nome); "estabelecimento"; sem "responder SAIR"; sem 1/2/3 em mensagem de cobrança.
 - UI: diálogo/folha (nunca página), fonte ≥16px em campos, cores do app (`--wait`/`--wait-bg` para Reservado), sem bloco novo onde uma cor/palavra basta (regra de leveza). Prancha aprovada é a referência visual.
 - Palavras: "Reservado" (rótulo), "Reservado · aguardando pagamento" (selo do cartão), "Pagamento total" quando o pedido cobre o total, "sinal" nos demais.
@@ -31,10 +31,10 @@
 
 ---
 
-### Task 1: Migration 0092 e regras puras
+### Task 1: Migration 0093 e regras puras
 
 **Files:**
-- Create: `src/db/migrations/0092_deposit_link_schedule.sql`
+- Create: `src/db/migrations/0093_deposit_link_schedule.sql`
 - Modify: `src/db/schema.ts` (tabela `appointments`, perto de `depositRequestedCents`, linha ~277)
 - Create: `src/features/appointments/reservation.ts`
 - Create: `src/features/payments/link-schedule.ts`
@@ -222,5 +222,5 @@
 **Files:** `docs/modulos/agenda.md`, `docs/modulos/carteira.md`, `docs/modulos/lembretes.md`, `docs/superpowers/specs/…-design.md` e este plano copiados para o repo; prints em `/mnt/project-files/reserva-sinal/prints/` (iphone-15 e desktop 1440: Quando? com reserva, aviso, Sinal com Total + link agendado, Tudo certo?, cartão).
 
 - [ ] **Step 1:** `pnpm lint`, `pnpm typecheck`, `pnpm test` (unit + db no `_test`), e2e afetados: `reserva`, `agendamento`, `agenda-dia`, `pagamento`, `agendamentos`, `eventos-externos`. Tudo verde.
-- [ ] **Step 2:** atualizar as fichas dos módulos (seções "Reserva aguardando pagamento (04/12)", "Pagamento total (04/12)", "Link agendado (04/12)", migration 0092, rodada nova do worker).
+- [ ] **Step 2:** atualizar as fichas dos módulos (seções "Reserva aguardando pagamento (04/12)", "Pagamento total (04/12)", "Link agendado (04/12)", migration 0093, rodada nova do worker).
 - [ ] **Step 3:** `git commit -m "docs: reserva, pagamento total e link agendado"` e push; PR rascunho para `main`.

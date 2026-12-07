@@ -65,7 +65,7 @@ d("tabelas do Mercado Pago (0084, 0085)", () => {
     expect(own).toBe(1);
   });
 
-  it("link agendado (0092): as duas colunas existem e aceitam null", async () => {
+  it("link agendado (0093): as duas colunas existem e aceitam null", async () => {
     const [a] = await admin`select deposit_link_at, deposit_link_sent_at from appointments where id = ${appt}`;
     expect(a).toEqual({ deposit_link_at: null, deposit_link_sent_at: null });
     await admin`update appointments set deposit_link_at = ${"2030-04-08 12:00Z"}::timestamptz where id = ${appt}`;

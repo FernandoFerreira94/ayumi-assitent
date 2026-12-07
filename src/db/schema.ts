@@ -275,7 +275,7 @@ export const appointments = pgTable(
     promotionId: uuid("promotion_id"),
     /** Sinal pedido à cliente ao agendar, em centavos (migration 0055); só vira caixa ao marcar recebido */
     depositRequestedCents: integer("deposit_requested_cents"),
-    /** Quando o link de pagamento sai sozinho para a cliente (migration 0092); null = sem agendamento */
+    /** Quando o link de pagamento sai sozinho para a cliente (migration 0093); null = sem agendamento */
     depositLinkAt: timestamp("deposit_link_at", { withTimezone: true }),
     /** Quando esse link agendado saiu; null = ainda não saiu */
     depositLinkSentAt: timestamp("deposit_link_sent_at", { withTimezone: true }),
