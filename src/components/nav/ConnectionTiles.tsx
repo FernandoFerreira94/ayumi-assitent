@@ -1,12 +1,12 @@
 import Link from "next/link";
-import { Icon, tintColor } from "@/components/ui/Icon";
+import { Icon } from "@/components/ui/Icon";
 import type { ConnectionItem } from "./connections";
 
 const STATE = { true: "ligado", false: "desligado", null: "verificando" } as const;
 
 /**
- * Os 4 ícones das conexões lado a lado, cada um dentro de um círculo (como avatar): verde (ligado), vermelho (desligado) ou cinza (verificando).
- * A cor não é o único sinal: o estado vai também no texto escondido e no title. Ícone na cor da conexão.
+ * Os 4 ícones das conexões sobrepostos como avatares, cada um num círculo cheio: verde (ligado), vermelho (desligado) ou cinza (verificando).
+ * A cor não é o único sinal: o estado vai também no texto escondido e no title. Ícone branco sobre o círculo.
  * Cada um leva à seção de Ajustes dessa conexão.
  */
 export function ConnectionTiles({ items, onNavigate }: { items: readonly ConnectionItem[]; onNavigate?: () => void }) {
@@ -27,7 +27,7 @@ export function ConnectionTiles({ items, onNavigate }: { items: readonly Connect
               <span className="sr-only">
                 {i.label}, {state}
               </span>
-              <span aria-hidden="true" style={{ color: tintColor(i.tint) }}>
+              <span aria-hidden="true">
                 <Icon name={i.icon} size={22} />
               </span>
             </Link>
