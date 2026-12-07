@@ -226,6 +226,9 @@ export const clients = pgTable(
     anonymizedAt: timestamp("anonymized_at", { withTimezone: true }),
     /** Respondeu SAIR: não recebe mensagem automática (VOLTAR limpa) */
     optedOutAt: timestamp("opted_out_at", { withTimezone: true }),
+    /** Autorizou receber novidades (0120, plano Empresa): data e origem juntas ou nenhuma. SAIR apaga. */
+    promoConsentAt: timestamp("promo_consent_at", { withTimezone: true }),
+    promoConsentSource: text("promo_consent_source").$type<"owner" | "link">(),
     /** Profissional que cadastrou (0079): entra no recorte "clientes da profissional". Dona e gerente: null */
     createdByProfessionalId: uuid("created_by_professional_id").references(() => professionals.id, {
       onDelete: "set null",
@@ -1028,3 +1031,34 @@ export const payrollReceipts = pgTable(
   },
   (t) => [index("payroll_receipts_line").on(t.lineId)],
 );
+
+/** Divulgação (0120): uma promoção da dona. A lista de quem recebe fica em `promotion_recipients`. */
+export const broadcasts = pgTable("broadcasts", {
+  id: uuid("id").primaryKey().defaultRandom(),
+  tenantId: uuid("tenant_id")
+    .notNull()
+    .references(() => tenants.id, { onDelete: "cascade" }),
+  /** Texto-modelo com {nome}; o rodapé SAIR entra na hora de montar cada mensagem */
+  body: text("body").notNull(),
+  status: text("status").$type<"sending" | "done" | "cancelled">().notNull().default("sending"),
+  total: integer("total").notNull(),
+  createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
+});
+
+export const broadcastRecipients = pgTable("broadcast_recipients", {
+  id: uuid("id").primaryKey().defaultRandom(),
+  tenantId: uuid("tenant_id")
+    .notNull()
+    .references(() => tenants.id, { onDelete: "cascade" }),
+  broadcastId: uuid("broadcast_id").notNull(),
+  clientId: uuid("client_id")
+    .notNull()
+    .references(() => clients.id, { onDelete: "cascade" }),
+  /** Ordem de envio: quem mais usa o salão primeiro */
+  position: integer("position").notNull(),
+  status: text("status")
+    .$type<"pending" | "sent" | "failed" | "skipped" | "cancelled">()
+    .notNull()
+    .default("pending"),
+  sentAt: timestamp("sent_at", { withTimezone: true }),
+});

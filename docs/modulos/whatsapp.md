@@ -109,3 +109,12 @@ Número de WhatsApp da própria Bubbly para quem chega interessado. Spec:
   `PLANS_BOLHA.pending`, nenhum valor em reais sai (rede de segurança em `sanitizeOutput`); pedido de pessoa silencia
   o bot por 12 h e manda push aos admins (sem telefone no push).
 - **Pendências:** valores dos planos, chip e instância, vídeos gravados. Envs em `docs/CONFIGURACAO.md`.
+
+## Divulgação (plano Empresa), base, 07/12
+
+- Código em `features/broadcasts/` (`rules.ts` puro, `store.ts`, `send.ts`, `actions.ts`); tabelas `broadcasts` e `broadcast_recipients` e colunas `clients.promo_consent_at/source` na migration `0120` (número alto: a main já tem 0112 e 0113). Prancha: `bubbly/prancha-divulgacao-empresa.html`; plano: `docs/superpowers/plans/2026-12-07-divulgacao-empresa.md`.
+- Só recebe quem autorizou (data + origem `owner`/`link`, nasce vazia). SAIR (`inbound.ts`) apaga a autorização junto com `opted_out_at`; VOLTAR religa só os avisos da agenda. Toda mensagem termina com o rodapé SAIR (`OPT_OUT_FOOTER`, acrescentado pelo sistema).
+- Franquia: 400 por profissional ativa por mês; usadas = mensagens enviadas pelo sistema no mês (`kind <> phone`). A criação recusa o que não cabe; o envio confere de novo. Só contagem, nunca custo.
+- Envio: `sendDueBroadcasts`, chamado em `reminders/run.ts` a cada rodada de 5 min, 20 por vez, seg a sáb das 9h às 18h; grava `kind = promo`. Porta de envio trocável (`MessagingPort`).
+- Fora desta base: telas, link público, compra de pacote.
+- Testes: `tests/unit/broadcasts-rules.test.ts`, `tests/db/broadcasts.test.ts`.

@@ -99,6 +99,8 @@ const blankClient: Omit<typeof clients.$inferSelect, "id" | "name" | "phoneE164"
   email: null,
   anonymizedAt: null,
   optedOutAt: null,
+  promoConsentAt: null,
+  promoConsentSource: null,
   createdByProfessionalId: null,
   createdAt: new Date(0),
   birthDay: null,

@@ -276,7 +276,8 @@ export async function handleInbound(msg: InboundText, deps: InboundDeps): Promis
       const stop = optOut === "stop";
       const changed = await tx
         .update(clients)
-        .set({ optedOutAt: stop ? now : null })
+        // SAIR também apaga a autorização de promoção; o VOLTAR religa só os avisos da agenda (a cliente autoriza de novo)
+        .set(stop ? { optedOutAt: now, promoConsentAt: null, promoConsentSource: null } : { optedOutAt: null })
         .where(and(eq(clients.id, cli.id), stop ? isNull(clients.optedOutAt) : isNotNull(clients.optedOutAt)))
         .returning({ id: clients.id });
       return { kind: "optout", client: cli, ack: changed.length ? (stop ? OPT_OUT_TEXT : OPT_IN_TEXT) : null } as const;
