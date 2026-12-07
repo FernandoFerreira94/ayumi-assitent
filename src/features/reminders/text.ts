@@ -179,8 +179,8 @@ export function depositLines(
     ask,
     pix ? `Pix: ${pix}` : null,
     pix && copyPaste ? "O Pix copia e cola vai na próxima mensagem." : null,
-    // Sem chave a cliente não tem como pagar ainda: quem manda a forma de pagamento é o estúdio
-    pix ? "Pode me mandar o comprovante por aqui 😊" : "Já te passo por aqui como fazer o pagamento 😊",
+    // Sem chave nada se promete: o worker manda a forma de pagar sozinho quando ela existir (pay-instructions)
+    pix ? "Pode me mandar o comprovante por aqui 😊" : null,
   ]
     .filter(Boolean)
     .join("\n");
@@ -274,16 +274,15 @@ export function depositDueLines(d: NonNullable<MessageData["deposit"]>): string 
   if (d.payUrl)
     return [`Pague por Pix ou cartão: ${d.payUrl}`, "O horário confirma sozinho quando o pagamento cair."].join("\n");
   const pix = d.pixKey?.trim();
-  return pix
-    ? [`Pix: ${pix}`, "Depois é só mandar o comprovante por aqui."].join("\n")
-    : "Já te passo por aqui como fazer o pagamento.";
+  return pix ? [`Pix: ${pix}`, "Depois é só mandar o comprovante por aqui."].join("\n") : "";
 }
 
 /** Aviso de sinal pendente (Central: "Sinal pendente"). `salon.template` = o texto da dona para esta mensagem. */
 export function depositDueText(a: MessageData, now: Date, salon: SalonMessageOpts = {}): string {
   const standard = a.deposit?.full ? DEFAULT_DEPOSIT_DUE_FULL : DEFAULT_DEPOSIT_DUE;
   const text = fill(salon.template?.trim() || standard, a, salon, dayWord(a.startsAt, now));
-  return a.deposit?.cents ? `${text}\n\n${depositDueLines(a.deposit)}` : text;
+  const how = a.deposit?.cents ? depositDueLines(a.deposit) : "";
+  return how ? `${text}\n\n${how}` : text;
 }
 
 /** O aviso deste horário vira o de sinal pendente: falta sinal e o horário ainda não foi confirmado. */

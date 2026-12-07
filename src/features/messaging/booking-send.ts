@@ -21,6 +21,7 @@ import { mapLinkUrl } from "@/features/salon/map-link";
 import { mpEnabled } from "@/features/payments/accounts";
 import { openCharge } from "@/features/payments/charges";
 import { payLinkUrl } from "@/features/payments/urls";
+import { payRetryAt, setPayState } from "./pay-state";
 
 export const BOOKING_RETRY_MS = 5 * 60_000;
 /** Depois disso a mensagem de agendamento não é mais tentada (o 1º aviso cobre). */
@@ -208,6 +209,9 @@ async function deliverBooking(
         : null;
     const payUrl = charge ? payLinkUrl(charge.linkToken) : null;
     const code = left && !laterAt && !payUrl ? pixCopyPaste({ key: t?.pixKey, name: t?.name, city: t?.city, cents: left }) : null;
+    // Sinal pedido, link já devido e sem como pagar (sem Mercado Pago nem chave Pix): a reserva sai assim mesmo e o
+    // worker manda a forma de pagar sozinho quando existir (pay-instructions)
+    const noWay = !!left && !laterAt && !payUrl && !t?.pixKey?.trim();
     const { text, asReminder } = composeBooking(tenantId, t, a, now, { left, payUrl, code, laterAt });
     const res = await sendDirect(port, a.phone, text);
     if (!res.ok) {
@@ -257,6 +261,7 @@ async function deliverBooking(
     }).catch((e) =>
       console.error(JSON.stringify({ level: "warn", msg: "booking_message_record_failed", ...errCode(e) })),
     );
+    if (noWay) await setPayState(tenantId, appointmentId, "nopay");
     // 2ª mensagem só com o código, para a cliente segurar e copiar inteiro. Falha aqui não muda nada: a chave já foi
     if (code) {
       const second = await sendDirect(port, a.phone, code);
@@ -273,7 +278,11 @@ async function deliverBooking(
         ).catch((e) =>
           console.error(JSON.stringify({ level: "warn", msg: "booking_pix_record_failed", ...errCode(e) })),
         );
-      else console.error(JSON.stringify({ level: "warn", msg: "booking_pix_failed", code: second.code }));
+      else {
+        console.error(JSON.stringify({ level: "warn", msg: "booking_pix_failed", code: second.code }));
+        // Só o código faltou: o worker reenvia o código, sem repetir a mensagem toda
+        await setPayState(tenantId, appointmentId, "code", { retryAt: payRetryAt(now) });
+      }
     }
     return { r: "sent" };
   } catch (e) {
