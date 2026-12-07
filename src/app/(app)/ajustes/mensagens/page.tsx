@@ -25,6 +25,7 @@ export default async function MensagensPage() {
         address: tenants.address,
         offerPct: tenants.birthdayOfferPct,
         offerDays: tenants.birthdayOfferDays,
+        autoSend: tenants.birthdayAutoSend,
       })
       .from(tenants).where(eq(tenants.id, tenantId)),
   ]);
@@ -38,7 +39,7 @@ export default async function MensagensPage() {
           extra={
             <>
               <div id="aniversario" className="scroll-mt-6">
-                <BirthdayOfferCard pct={salon?.offerPct ?? null} days={salon?.offerDays ?? 30} />
+                <BirthdayOfferCard pct={salon?.offerPct ?? null} days={salon?.offerDays ?? 30} autoSend={salon?.autoSend ?? false} />
               </div>
               <section id="ia" aria-label="Leitura das respostas" className="scroll-mt-6">
                 <AiRepliesForm />
