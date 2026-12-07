@@ -11,6 +11,7 @@ import { messageFor, type ErrorCode } from "@/lib/errors";
 import type { AppointmentMessages } from "./appointment-messages";
 import { loadAppointmentMessagesAction, sendAppointmentMessageAction } from "./actions";
 import { READ_RECEIPT_NOTE, deliveryView, type Delivery, type DeliveryView } from "./delivery-state";
+import { ChatSheet } from "./ChatSheet";
 import { DeliveryTicks } from "./ui/DeliveryTicks";
 import { SendButton, sentToast, type SendState } from "./ui/SendButton";
 
@@ -297,6 +298,26 @@ export function ClientMessagesSheet({
                   onAsk={setAsking}
                   onSend={send}
                 />
+                {data.balance ? (
+                  <div className="glass flex items-center gap-3 rounded-2xl px-4 py-3">
+                    <p className="min-w-0 flex-1">
+                      <span className="block font-bold">Saldo do pacote</span>
+                      <span className="block text-sm font-semibold text-muted">
+                        Abre a conversa com o texto pronto para você revisar
+                      </span>
+                    </p>
+                    <ChatSheet
+                      clientId={data.balance.clientId}
+                      clientName={clientName}
+                      phone={data.balance.phone}
+                      nested
+                      initialText={data.balance.text}
+                      triggerClassName="btn-tint inline-flex min-h-11 shrink-0 items-center justify-center rounded-full px-4 text-sm font-bold"
+                    >
+                      Enviar saldo
+                    </ChatSheet>
+                  </div>
+                ) : null}
                 <p className="flex items-start gap-2 rounded-2xl bg-soft px-3 py-2.5 text-sm font-semibold text-muted">
                   <span className="mt-0.5 text-read">
                     <DeliveryTicks ticks="read" />

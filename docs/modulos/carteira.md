@@ -174,3 +174,10 @@ Prancha: `/mnt/project-files/pagamentos-pagina/prancha-pagamentos-variacoes.html
 - `reverseMoves` copia `-fee_cents` na anulação, então desmarcar pago/sair de concluído anula a taxa junto. O extrato continua só com INSERT.
 - `feesInRange(tx, range)` soma `fee_cents` por `occurred_at` (anulações já negativas); alimenta "Taxas do cartão" e "Líquido" no Financeiro (ver `financeiro.md`).
 - Testes: `tests/unit/wallet.test.ts`, `tests/db/wallet.test.ts` ("taxa do cartão").
+
+## Saldo do pacote, envio manual (onda 1, Task 10)
+
+- Textos puros em `wallet/package-text.ts` (`packageBalanceText`, `packageNudgeText`; este último é da Task 11). Nada sai sozinho: o texto entra pronto no campo da conversa (`ChatSheet` com `initialText`) e a dona revisa e envia.
+- Dois pontos de entrada: botão "Enviar saldo" por pacote ativo em `ClientPackages` (ficha da cliente) e item "Saldo do pacote" na folha "Mensagens ao cliente" quando o horário usa sessão de pacote (`AppointmentMessages.balance`, montado em `messaging/appointment-messages.ts`).
+- Na ficha, "Próxima sessão" não entra no texto (o cartão não sabe qual horário é do pacote); na folha do horário entra o próprio horário, se ainda for futuro.
+- Testes: `tests/unit/package-text.test.ts`.
