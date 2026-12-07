@@ -44,7 +44,7 @@
 - Produces (`plans.ts`): `type BillingInterval = "month" | "year"`; `type PlanId = "individual" | "empresa_2_3" | "empresa_4_6" | "empresa_7_10"`; `type Plan = { id: PlanId; kind: "individual" | "empresa"; name: string; monthCents: number; yearCents: number; available: boolean }`; `PLANS: readonly Plan[]`; `ADDONS` (agenda automática: `{ individualMonthCents, empresaMonthCents }`, `available: false`); `EXTRA_PROFESSIONAL_CENTS`; `LAUNCH_FREE: boolean`; `getPlan(id: string): Plan | null`; `priceCents(plan: Plan, interval: BillingInterval): number`; `monthlyEquivalentCents(plan: Plan, interval: BillingInterval): number` (anual ÷ 12, arredondado).
 - Produces (`flags.ts`): `billingEnabled(env?): boolean` (só `"true"`); `isCourtesyEmail(email: string, env?): boolean`.
 
-- [ ] **Step 1: Test** `plans.json` tem os valores da spec em centavos (individual 3990/39900; 2–3 9990/99900; 4–6 14990/149900; 7–10 22990/229900; extra 2490; agenda automática 3990 e 7990), só `individual` com `available: true`, `LAUNCH_FREE` true, anual = 10 × mensal, `monthlyEquivalentCents(individual,"year") === 3325`.
+- [ ] **Step 1: Test** `plans.json` tem os valores da spec em centavos (DECISÃO 07/12, substitui os valores de 04/12: individual 3990/39900; empresa_2_3 12990/129900; empresa_4_6 21990/219900; empresa_7_10 35990/359900; profissional extra acima de 10: 3490; Agenda automática individual 3990/39900 e Empresa POR FAIXA 8490/84900, 17990/179900, 30490/304900; anual = 10 × mensal em tudo, inclusive a Agenda automática; franquia 400 msgs por vaga; teto da IA 70 conversas por vaga com 5 msgs por conversa; custo de msg R$0,045; margem mínima 40% no uso máximo), só `individual` com `available: true`, `LAUNCH_FREE` true, anual = 10 × mensal em todos os itens, `monthlyEquivalentCents(individual,"year") === 3325`.
 - [ ] **Step 2: Test** `isCourtesyEmail`: lista `" A@x.com, b@y.com "` reconhece `"a@X.COM"`; variável ausente ou vazia = `false`; `billingEnabled({})` false, `{BILLING_ENABLED:"true"}` true, `"1"` false.
 - [ ] **Step 3: Run** `pnpm vitest run tests/unit/billing-plans.test.ts` → FAIL.
 - [ ] **Step 4: Implement** os três arquivos. `plans.json` com textos curtos de cada plano (nome, "para quem atende sozinho"). `formatBRL` já existe em `src/lib/dates.ts` (reusar, não recriar).
@@ -223,3 +223,26 @@
 - [ ] **Step 2: Verificação final** (no PC, banco `_test`): `pnpm typecheck`, `pnpm lint`, `pnpm test` (suíte inteira uma vez) e `pnpm test:e2e -- --trace off` só `plano.spec.ts` e `ajustes.spec.ts`. Esperado: tudo verde; reportar números reais.
 - [ ] **Step 3: Revisão** por outro Sonnet no branch inteiro, com a spec e o Review Focus em mãos; corrigir o que ele apontar.
 - [ ] **Step 4: Commit** `docs(billing): ficha da assinatura e decisões`; abrir PR (rascunho) e esperar o CI. **Não ligar `BILLING_ENABLED` nem mergear sem os ok do Fernando** (cada merge exige card de decisão).
+
+
+### Task 12: Direitos por plano (entitlements), sem bloqueio
+
+**Files:** Create `src/features/billing/entitlements.ts`, `tests/unit/billing-entitlements.test.ts`.
+
+**Interfaces:**
+- Consumes: `getPlan`, `PLANS` (Task 1).
+- Produces: `entitlementsFor(planId: PlanId, withAutoAgenda: boolean): { seats: number; msgFranchise: number; aiConversations: number; aiMsgsPerConversation: number; autoAgenda: boolean }` e `usageState(used: number, franchise: number): "ok" | "warn80" | "capped"`. Nada chama isso para bloquear: o enforcement fica atrás de `BILLING_ENFORCE` (desligado).
+
+- [ ] **Step 1: Test** franquia agrupada pela faixa (2–3 → 3 vagas × 400 = 1200; 4–6 → 2400; 7–10 → 4000; individual 500 msgs); IA pelo mesmo agrupamento (70 conversas × vagas, 5 msgs); adicionar pessoa dentro da faixa não muda nada nem exige ação; `usageState(959,1200)==="ok"`, `(960,1200)==="warn80"`, `(1200,1200)==="capped"`.
+- [ ] **Step 2: Run** → FAIL. **Step 3: Implement** função pura. **Step 4: Run** → PASS. **Commit** `feat(billing): regra pura de direitos por plano (sem bloqueio)`.
+
+### Task 13: Pacote de mensagens avulso (desligado)
+
+**Decisão 07/12:** nunca ficar no prejuízo. Aviso aos 80% da franquia; ao chegar a 100% a IA e os avisos automáticos pausam (sem tolerância de 125%) até a pessoa comprar um pacote ou virar o ciclo. Pacote avulso, pago uma vez no Mercado Pago (Pix ou cartão, não é assinatura): 500 msgs R$44,90 e 1000 msgs R$84,90 (margem ~45% sobre R$0,045 + taxa MP), valem até o fim do ciclo seguinte. Valores em `plans.json` (`packs`).
+
+**Files:** Modify `plans.json`; Create `src/features/billing/packs.ts`, `tests/unit/billing-packs.test.ts`; migration `billing_message_packs` (próximo número livre, RLS como as outras).
+
+**Interfaces:** `packs: { id: "msgs_500" | "msgs_1000"; cents: number; messages: number }[]`; `remainingMessages(franchise: number, used: number, packsBought: number[]): number`.
+
+- [ ] **Step 1: Test** `remainingMessages(1200,1200,[500])===500`; pacote não compra além do ciclo; valor do pacote vem de `plans.json`, nunca do input.
+- [ ] **Step 2: Run** → FAIL. **Step 3: Implement** regra e tabela; **sem tela de compra nem bloqueio** (flags desligadas). **Step 4: Run** → PASS. **Commit** `feat(billing): pacote de mensagens avulso (desligado)`.
