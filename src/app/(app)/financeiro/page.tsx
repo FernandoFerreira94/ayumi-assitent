@@ -14,6 +14,9 @@ import { NewExpenseSheet } from "@/features/finance/NewExpenseSheet";
 import { RecurringCard } from "@/features/finance/RecurringCard";
 import { listRecurring } from "@/features/finance/recurring";
 import { launchRecurringOnOpen } from "@/features/finance/recurring-run";
+import { GoalBar } from "@/features/finance/GoalBar";
+import { goalProgress } from "@/features/finance/goal";
+import { loadGoal } from "@/features/finance/goal-data";
 import { isMonth, monthRange, shiftMonth } from "@/features/finance/period";
 import { ServicePie } from "@/features/finance/ServicePie";
 import { summarize } from "@/features/finance/summary";
@@ -60,7 +63,7 @@ export default async function FinanceiroPage({ searchParams }: PageProps<"/finan
   const first = monthRange(months[0]);
   // Mês atual: garante as despesas fixas do mês mesmo se o worker não rodou na virada
   if (ym === today.slice(0, 7)) await launchRecurringOnOpen(tenantId);
-  const { rows, spent, history, historySpent, cash, policy, fixed, custom } = await withTenant(
+  const { rows, spent, history, historySpent, cash, policy, fixed, custom, goal } = await withTenant(
     tenantId,
     async (tx) => ({
       rows: await listDay(tx, range),
@@ -71,6 +74,7 @@ export default async function FinanceiroPage({ searchParams }: PageProps<"/finan
       historySpent: await listExpenses(tx, first.dates[0], dates[1]),
       fixed: await listRecurring(tx),
       custom: await listCustomCategories(tx),
+      goal: await loadGoal(tx, today),
     }),
   );
   const molds = Object.fromEntries(fixed.map((f) => [f.id, f.amountCents]));
@@ -80,6 +84,14 @@ export default async function FinanceiroPage({ searchParams }: PageProps<"/finan
   const missed = noShows(rows);
   const s = summarize(rows);
   const pay = splitPayments(rows);
+  const goalState = goal.goalCents
+    ? goalProgress({
+        goalCents: goal.goalCents,
+        earnedCents: s.received,
+        doneCount: s.doneCount,
+        fallbackTicketCents: goal.fallbackTicketCents,
+      })
+    : null;
   const spentCents = spent.reduce((t, e) => t + e.amountCents, 0);
   const balance = s.received - spentCents;
   const sheetDate = ym === today.slice(0, 7) ? today : dates[0];
@@ -152,6 +164,8 @@ export default async function FinanceiroPage({ searchParams }: PageProps<"/finan
               <dd className="font-bold tabular-nums">{formatBRL(s.averageCents)}</dd>
             </div>
           </dl>
+          {/* A meta é do mês corrente: em mês passado ou futuro a barra não faz sentido. */}
+          {ym === today.slice(0, 7) ? <GoalBar goalCents={goal.goalCents} progress={goalState} offer /> : null}
         </section>
 
         {/* Logo abaixo do saldo: lançar despesa é a ação principal da tela */}

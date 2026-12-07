@@ -16,6 +16,7 @@ import {
 } from "./categories";
 import type { CustomCategoryRow } from "./category-ui";
 import { expenseInput, insertExpense, removeExpense, updateExpense } from "./expenses";
+import { parseGoal, setMonthlyGoal } from "./goal";
 import {
   createRecurring,
   currentMonth,
@@ -211,6 +212,21 @@ export async function listCategories(): Promise<ActionResult<CustomCategoryRow[]
   const { tenantId } = await requireTenant();
   try {
     return ok(await withTenant(tenantId, (tx) => listCustomCategories(tx)));
+  } catch {
+    return fail("UNKNOWN");
+  }
+}
+
+/** Define a meta de ganhos do mês (campo "goal" em reais); vazio remove a meta. */
+export async function saveMonthlyGoal(fd: FormData): Promise<ActionResult> {
+  const { tenantId } = await requireTenant();
+  const goal = parseGoal(String(fd.get("goal") ?? ""));
+  if (goal === null) return fail("VALIDATION", "goal");
+  try {
+    await withTenant(tenantId, (tx) => setMonthlyGoal(tx, tenantId, goal ?? null));
+    revalidatePath("/financeiro");
+    revalidatePath("/agenda");
+    return ok();
   } catch {
     return fail("UNKNOWN");
   }
