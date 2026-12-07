@@ -8,7 +8,7 @@ import type { Metadata } from "next";
 export const SITE_NAME = "bubbly";
 export const SHARE_DESCRIPTION = "Agenda, clientes e lembretes do seu estabelecimento, com confirmações automáticas no WhatsApp.";
 
-const SHARE_IMAGE = { url: "/og.png?v=1", width: 1200, height: 630, alt: "bubbly: agenda do seu estabelecimento", type: "image/png" };
+const SHARE_IMAGE = { url: "/og.png?v=2", width: 1200, height: 630, alt: "bubbly: agenda do seu estabelecimento", type: "image/png" };
 
 /** URL pública do app: as tags precisam de endereço absoluto. */
 export function siteUrl(env = process.env): URL {

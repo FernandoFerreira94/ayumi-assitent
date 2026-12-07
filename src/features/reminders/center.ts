@@ -8,7 +8,7 @@ import { DEFAULT_REPLY, type ReplyKind } from "./text";
  */
 export const MESSAGE_GROUPS: { title: string; hint: string; icon: IconName; tint: Tint; keys: MessageKey[] }[] = [
   { title: "Ao agendar", hint: "Logo que você marca", icon: "calendar", tint: "lavender", keys: ["booking"] },
-  { title: "Lembretes", hint: "Antes do horário", icon: "clock", tint: "orange", keys: ["first", "second"] },
+  { title: "Lembretes", hint: "Antes do horário", icon: "clock", tint: "orange", keys: ["first", "second", "deposit"] },
   {
     title: "Mudanças no horário",
     hint: "Quando você mexe no horário",
@@ -29,6 +29,7 @@ export const MESSAGE_NAME: Record<MessageKey, string> = {
   booking: "Agendamento",
   first: "1º aviso",
   second: "2º aviso",
+  deposit: "Sinal pendente",
   reschedule: "Remarcação",
   cancel: "Cancelamento",
   replies: "Respostas",
@@ -41,6 +42,8 @@ export const OFF_CONSEQUENCE: Record<MessageKey, string> = {
   first:
     "O cliente não recebe o lembrete nem o pedido para confirmar o horário. Se o 2º aviso estiver ligado, ele vira o único lembrete.",
   second: "O cliente não recebe o lembrete perto do horário.",
+  deposit:
+    "Quem tem sinal pendente não recebe lembrete nem cobrança antes do horário. O horário continua só reservado até você marcar o sinal como recebido.",
   reschedule: "O cliente não fica sabendo pelo WhatsApp quando você muda o dia ou o horário.",
   cancel: "O cliente não recebe aviso quando você cancela, mesmo com “Avisar o cliente” ligado.",
   replies:
@@ -66,6 +69,8 @@ export function isOn(key: MessageKey, s: MessageSettings): boolean {
       return s.first;
     case "second":
       return s.secondHours !== null;
+    case "deposit":
+      return s.depositOn;
     case "reschedule":
       return s.rescheduleOn;
     case "cancel":
@@ -85,6 +90,8 @@ export function isEdited(key: MessageKey, s: MessageSettings): boolean {
       return own(s.reminderTemplate);
     case "second":
       return own(s.secondTemplate);
+    case "deposit":
+      return own(s.depositTemplate);
     case "reschedule":
       return own(s.rescheduleTemplate);
     case "cancel":
@@ -103,6 +110,8 @@ export function whenLabel(key: MessageKey, s: MessageSettings): string {
       return `Sai ${s.hours} h antes`;
     case "second":
       return `Sai ${s.secondHours ?? 3} h antes`;
+    case "deposit":
+      return "No lugar do 1º e do 2º aviso, enquanto falta o sinal";
     case "reschedule":
       return "Sai ao mudar o dia ou o horário";
     case "cancel":

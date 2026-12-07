@@ -11,6 +11,7 @@ import { membersOf } from "@/features/team/membership";
 import { pushFromEnv } from "@/features/push/webpush";
 import { slotLabel } from "@/features/reminders/text";
 import { formatBRL } from "@/lib/dates";
+import type { Applied } from "./charges";
 import { errCode, log } from "@/lib/log";
 import { firstName } from "@/lib/names";
 
@@ -44,6 +45,7 @@ async function notifyOwnerPaid(tenantId: string, now: Date) {
       .select({
         client: clients.name,
         amountCents: paymentsOnline.amountCents,
+        kind: paymentsOnline.kind,
         method: paymentsOnline.method,
         service: serviceLabel,
         startsAt: appointments.startsAt,
@@ -59,8 +61,8 @@ async function notifyOwnerPaid(tenantId: string, now: Date) {
         tx,
         push,
         {
-          title: `${firstName(p.client)} pagou o sinal 💜`,
-          body: `${formatBRL(p.amountCents)}${p.method === "pix" ? " por Pix" : p.method === "cartao" ? " no cartão" : ""}. ${p.service} ${slotLabel(p.startsAt, now)} confirmado.`,
+          title: `${firstName(p.client)} pagou ${p.kind === "balance" ? "o restante" : "o sinal"} 💜`,
+          body: `${formatBRL(p.amountCents)}${p.method === "pix" ? " por Pix" : p.method === "cartao" ? " no cartão" : ""}. ${p.service} ${slotLabel(p.startsAt, now)}${p.kind === "balance" ? "." : " confirmado."}`,
           url: `/agenda?d=${new Intl.DateTimeFormat("en-CA", { timeZone: "America/Sao_Paulo" }).format(p.startsAt)}`,
           tag: "sinal-pago",
         },
@@ -68,4 +70,60 @@ async function notifyOwnerPaid(tenantId: string, now: Date) {
         members?.length ? appointmentRecipients(members, p.professionalId) : undefined,
       );
   });
+}
+
+export type Outcome = { applied: Applied; chargeId: string; amountCents: number };
+
+/**
+ * Pagamento do Mercado Pago que NÃO confirmou o horário: avisa o responsável no celular, senão o dinheiro mexe no
+ * extrato sem ninguém saber. Estorno/contestação (saiu do extrato), pago tarde (virou crédito) e valor diferente
+ * (não lançado: conferir no Mercado Pago). Chamar depois do commit. Nunca lança.
+ */
+export async function notifyOwnerOutcome(tenantId: string, o: Outcome, now = new Date()): Promise<void> {
+  if (o.applied !== "refunded" && o.applied !== "late_credit" && o.applied !== "mismatch") return;
+  try {
+    const push = pushFromEnv();
+    if (!push) return;
+    await withTenant(tenantId, async (tx) => {
+      const [c] = await tx
+        .select({
+          client: clients.name,
+          amountCents: paymentsOnline.amountCents,
+          kind: paymentsOnline.kind,
+          service: serviceLabel,
+          startsAt: appointments.startsAt,
+        })
+        .from(paymentsOnline)
+        .innerJoin(appointments, eq(appointments.id, paymentsOnline.appointmentId))
+        .innerJoin(clients, eq(clients.id, paymentsOnline.clientId))
+        .innerJoin(services, eq(services.id, appointments.serviceId))
+        .where(eq(paymentsOnline.id, o.chargeId));
+      if (!c) return;
+      const who = firstName(c.client);
+      const slot = `${c.service} ${slotLabel(c.startsAt, now)}`;
+      const what = c.kind === "balance" ? "restante" : "sinal";
+      const msg =
+        o.applied === "refunded"
+          ? {
+              title: `${c.kind === "balance" ? "Restante" : "Sinal"} de ${who} estornado`,
+              body: `${formatBRL(c.amountCents)} voltou pelo Mercado Pago (${slot}). O valor saiu do extrato; confira o horário.`,
+            }
+          : o.applied === "late_credit"
+            ? {
+                title: `${who} pagou o ${what}`,
+                body: `${formatBRL(o.amountCents)} pelo Mercado Pago virou crédito na ficha: o ${what} já estava pago ou o horário (${slot}) não está mais aberto.`,
+              }
+            : {
+                title: `Pagamento de ${who} com valor diferente`,
+                body: `Entrou ${formatBRL(o.amountCents)} no Mercado Pago, mas o ${what} é ${formatBRL(c.amountCents)} (${slot}). Não foi lançado: confira e lance à mão.`,
+              };
+      await sendToAll(tx, push, {
+        ...msg,
+        url: `/agenda?d=${new Intl.DateTimeFormat("en-CA", { timeZone: "America/Sao_Paulo" }).format(c.startsAt)}`,
+        tag: `sinal-${o.applied}`,
+      });
+    });
+  } catch (e) {
+    log("warn", "deposit_outcome_push_failed", errCode(e));
+  }
 }

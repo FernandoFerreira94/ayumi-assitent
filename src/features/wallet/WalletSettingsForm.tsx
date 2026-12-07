@@ -24,7 +24,22 @@ const hoursLabel = (h: number) => (h === 0 ? "qualquer antecedência" : h === 1 
  * Ajustes > Pagamentos. Uma decisão por linha, com a frase pronta do que acontece. Tudo já vem com o padrão
  * aprovado (sinal 30%, 24 h, sinal fica em falta e em cima da hora, pacote 90 dias); a dona só muda se quiser.
  */
-export function WalletSettingsForm({ settings }: { settings: WalletSettings }) {
+export type WalletPart = "deposit" | "cancel" | "package" | "pix";
+
+/**
+ * `only` mostra só alguns cartões (folhas da página Pagamentos); os outros continuam no formulário, escondidos,
+ * para o salvar mandar tudo e nada voltar ao padrão. `onSaved` fecha a folha depois de salvar.
+ */
+export function WalletSettingsForm({
+  settings,
+  only,
+  onSaved,
+}: {
+  settings: WalletSettings;
+  only?: readonly WalletPart[];
+  onSaved?: () => void;
+}) {
+  const show = (p: WalletPart) => !only || only.includes(p);
   const [lateKeeps, setLateKeeps] = useState(settings.lateCancelKeepsDeposit);
   const [noShowKeeps, setNoShowKeeps] = useState(settings.noShowKeepsDeposit);
   const [pix, setPix] = useState(settings.pixKey ?? "");
@@ -33,7 +48,10 @@ export function WalletSettingsForm({ settings }: { settings: WalletSettings }) {
   const [notice, setNotice] = useState(settings.cancelNoticeHours);
   const [state, action, pending] = useActionState(async (prev: ActionResult | null, fd: FormData) => {
     const res = await saveWalletSettingsAction(prev, fd);
-    if (res.ok) notify.success("Pagamentos salvos");
+    if (res.ok) {
+      notify.success("Pagamentos salvos");
+      onSaved?.();
+    }
     else if (res.code !== "VALIDATION") notify.error(res.code);
     return res;
   }, null);
@@ -48,7 +66,7 @@ export function WalletSettingsForm({ settings }: { settings: WalletSettings }) {
       }}
       className="grid gap-3"
     >
-      <Card icon="coins" tint="green" title="Sinal">
+      <Card icon="coins" tint="green" title="Sinal" hidden={!show("deposit")}>
         <Row
           label="Sinal sugerido"
           hint="Opcional. Já vem preenchido ao agendar, e dá para mudar."
@@ -70,7 +88,7 @@ export function WalletSettingsForm({ settings }: { settings: WalletSettings }) {
         />
       </Card>
 
-      <Card icon="reschedule" tint="orange" title="Cancelamento e falta">
+      <Card icon="reschedule" tint="orange" title="Cancelamento e falta" hidden={!show("cancel")}>
         <Row
           label="Prazo para cancelar sem perder nada"
           hint={
@@ -134,7 +152,7 @@ export function WalletSettingsForm({ settings }: { settings: WalletSettings }) {
         </p>
       </Card>
 
-      <Card icon="ticket" tint="lavender" title="Pacotes">
+      <Card icon="ticket" tint="lavender" title="Pacotes" hidden={!show("package")}>
         <Row
           label="Validade padrão"
           hint="Vale para pacotes vendidos daqui para frente. Crédito não vence."
@@ -156,7 +174,7 @@ export function WalletSettingsForm({ settings }: { settings: WalletSettings }) {
         />
       </Card>
 
-      <Card icon="wallet" tint="teal" title="Pix">
+      <Card icon="pix" tint="teal" title="Pix" hidden={!show("pix")}>
         <label htmlFor="pix-key" className="grid gap-1.5">
           <span className="text-sm font-bold">Chave Pix do estabelecimento</span>
           <input
@@ -194,15 +212,17 @@ function Card({
   icon,
   tint,
   title,
+  hidden = false,
   children,
 }: {
   icon: Parameters<typeof TileTitle>[0]["icon"];
   tint: Parameters<typeof TileTitle>[0]["tint"];
   title: string;
+  hidden?: boolean;
   children: ReactNode;
 }) {
   return (
-    <div className="glass grid gap-4 rounded-[1.75rem] p-5">
+    <div hidden={hidden} className="glass grid gap-4 rounded-[1.75rem] p-5">
       <TileTitle as="h2" icon={icon} tint={tint}>
         {title}
       </TileTitle>

@@ -4,8 +4,10 @@ import { isOn } from "./center";
 import {
   bookingText,
   cancelText,
+  depositDueText,
   DEFAULT_BOOKING,
   DEFAULT_CANCEL,
+  DEFAULT_DEPOSIT_DUE,
   DEFAULT_REMINDER,
   DEFAULT_RESCHEDULE,
   DEFAULT_SECOND,
@@ -26,12 +28,15 @@ export const SAMPLE: MessageData = {
   startsAt: toInstant(addDays(todayStr(sampleNow), 1), "14:30"),
   priceCents: 12000,
 };
+/** Sinal de exemplo (30% de R$ 120) e o link como aparece na prévia: o de verdade nasce a cada envio. */
+export const SAMPLE_DEPOSIT = { cents: 3600, payUrl: "(link do pagamento)" };
 
 export function templateOf(key: MessageKey, s: MessageSettings): string | null {
   return {
     booking: s.bookingTemplate,
     first: s.reminderTemplate,
     second: s.secondTemplate,
+    deposit: s.depositTemplate,
     reschedule: s.rescheduleTemplate,
     cancel: s.cancelTemplate,
     replies: null,
@@ -43,6 +48,7 @@ export function fallbackOf(key: MessageKey): string {
     booking: DEFAULT_BOOKING,
     first: DEFAULT_REMINDER,
     second: DEFAULT_SECOND,
+    deposit: DEFAULT_DEPOSIT_DUE,
     reschedule: DEFAULT_RESCHEDULE,
     cancel: DEFAULT_CANCEL,
     replies: "",
@@ -58,6 +64,8 @@ export function previewFor(key: MessageKey, template: string, salon: SalonMessag
       return reminderText(SAMPLE, sampleNow, o, confirmed);
     case "second":
       return secondReminderText(SAMPLE, sampleNow, o, confirmed);
+    case "deposit":
+      return depositDueText({ ...SAMPLE, deposit: SAMPLE_DEPOSIT }, sampleNow, o);
     case "reschedule":
       return rescheduleText(SAMPLE, sampleNow, o);
     case "cancel":
@@ -73,6 +81,8 @@ export function lockedPart(key: MessageKey, confirmed: boolean): string | null {
     // Quem já confirmou recebe só o texto da dona, sem nada automático
     return confirmed ? null : "Pode me confirmar? + opções 1 Confirmado, 2 Reagendar, 3 Cancelar";
   }
+  if (key === "deposit")
+    return "Como pagar entra sozinho: link novo do Mercado Pago (Pix ou cartão) ou a sua chave Pix. Sem 1, 2 ou 3: quem confirma é o sinal";
   if (key === "booking") return "Sinal e Pix, recibo de pagamento e sessão do pacote entram sozinhos quando houver";
   if (key === "reschedule") return "“O que você já pagou continua valendo” entra sozinho quando houver pagamento";
   if (key === "cancel") return "A linha do crédito entra sozinha quando o que ele pagou vira crédito";
@@ -143,7 +153,23 @@ export function phoneConversation(
   const firstDay: ChatItem = { kind: "day", text: `${s.hours} h antes` };
   const secondDay: ChatItem = { kind: "day", text: `${s.secondHours ?? 3} h antes` };
 
-  if (selected === "reschedule" || selected === "cancel") {
+  if (selected === "deposit") {
+    // Sinal pedido ao agendar: a mensagem de agendamento já traz o sinal; nos avisos vai a cobrança
+    const booking: ChatItem | null = isOn("booking", s)
+      ? {
+          kind: "out",
+          key: "booking",
+          text: bookingText({ ...SAMPLE, deposit: SAMPLE_DEPOSIT }, sampleNow, {
+            ...salon,
+            template: s.bookingTemplate,
+          }),
+          current: false,
+          off: false,
+        }
+      : null;
+    items.splice(1, 1, booking);
+    items.push({ kind: "day", text: `${s.first ? s.hours : (s.secondHours ?? 3)} h antes` }, out("deposit", false));
+  } else if (selected === "reschedule" || selected === "cancel") {
     items.push({ kind: "day", text: selected === "reschedule" ? "Quando você remarca" : "Quando você cancela" });
     items.push(out(selected, false));
   } else if (selected === "replies") {

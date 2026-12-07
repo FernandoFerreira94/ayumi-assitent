@@ -52,6 +52,7 @@ export async function createClient(_prev: ActionResult<{ id: string }> | null, f
     name: formData.get("name") ?? "",
     phone: formData.get("phone") ?? "",
     instagram: formData.get("instagram") ?? "",
+    birthday: formData.get("birthday") ?? "",
     email: formData.get("email") ?? undefined,
     notes: formData.get("notes") ?? undefined,
   });
@@ -73,11 +74,16 @@ export async function updateClient(id: string, _prev: ActionResult | null, formD
     name: formData.get("name") ?? "",
     phone: formData.get("phone") ?? "",
     instagram: formData.get("instagram") ?? "",
+    birthday: formData.get("birthday") ?? "",
     email: formData.get("email") ?? undefined,
   });
   if (!parsed.success) return fail("VALIDATION", String(parsed.error.issues[0]?.path[0] ?? ""));
   try {
-    const res = await withTenant(tenantId, (tx) => updateClientRow(tx, id, parsed.data));
+    const res = await withTenant(tenantId, (tx) => updateClientRow(tx, id, {
+        ...parsed.data,
+        // O formulário de edição sempre envia o campo: vazio = a dona quer tirar o aniversário
+        clearBirthday: String(formData.get("birthday") ?? "x").trim() === "",
+      }));
     if (res.ok) revalidatePath("/clientes");
     return res;
   } catch {

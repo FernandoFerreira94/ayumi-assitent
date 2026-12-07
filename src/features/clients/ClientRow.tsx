@@ -10,7 +10,8 @@ import { openReturnPrompt } from "@/features/returns/ReturnPrompt";
 import { ChatGlyph, ChatSheet } from "@/features/messaging/ChatSheet";
 import { ClientPackages, ClientWallet } from "@/features/wallet/ClientWallet";
 import type { ActionResult } from "@/lib/errors";
-import { InstagramField, PhoneField } from "./ContactFields";
+import { BirthdayField, InstagramField, PhoneField } from "./ContactFields";
+import { grantBirthdayGift } from "./birthday-actions";
 import { deleteClient, loadClientCard, updateClient, type ClientCard } from "./actions";
 import { formatBRL } from "@/lib/dates";
 import { useClientSelection } from "./ClientsDesk";
@@ -35,6 +36,12 @@ export type Client = {
   instagram?: string | null;
   email: string | null;
   optedOut?: boolean;
+  /** "05/03" ou null (sem aniversário) */
+  birthday?: string | null;
+  /** Parabéns pronto para o campo da conversa; null = sem aniversário ou sem telefone */
+  congrats?: string | null;
+  /** O parabéns cita um presente: abrir a conversa autoriza o presente do ano */
+  giftOn?: boolean;
 };
 
 /** Linha curta da lista: telefone, senão o @ do Instagram, senão "Sem WhatsApp". */
@@ -357,6 +364,7 @@ export function EditSheet({
             </label>
             <PhoneField phone={phone} setPhone={setPhone} err={err} />
             <InstagramField defaultValue={client.instagram ?? ""} err={err} />
+            <BirthdayField defaultValue={client.birthday ?? ""} err={err} />
             <SubmitButton pendingLabel="Salvando…">Salvar</SubmitButton>
           </form>
         </Drawer.Content>
@@ -592,6 +600,29 @@ export function ClientCardContent({
               </div>
             ))}
           </dl>
+          {client.birthday ? (
+            <div className="glass flex items-center gap-3 rounded-2xl px-4 py-3">
+              <p className="min-w-0 flex-1">
+                <span className="block text-xs font-bold uppercase tracking-wide text-muted">Aniversário</span>
+                <span className="block font-bold">🎂 {client.birthday}</span>
+              </p>
+              {client.congrats ? (
+                <ChatSheet
+                  clientId={client.id}
+                  clientName={client.name}
+                  phone={client.phone}
+                  nested={nested}
+                  initialText={client.congrats}
+                  onOpenChange={(o) => {
+                    if (o && client.giftOn) void grantBirthdayGift(client.id).catch(() => {});
+                  }}
+                  triggerClassName="btn-tint inline-flex min-h-11 shrink-0 items-center justify-center rounded-full px-4 text-sm font-bold"
+                >
+                  Mandar parabéns
+                </ChatSheet>
+              ) : null}
+            </div>
+          ) : null}
           {data.ret ? (
             <div className="glass flex items-center gap-3 rounded-2xl px-4 py-3">
               <p className="min-w-0 flex-1">

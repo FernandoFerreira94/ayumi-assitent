@@ -6,10 +6,11 @@ import { withTenant } from "@/db/client";
 import { paymentAccounts, tenants } from "@/db/schema";
 import { fail, ok, type ActionResult } from "@/lib/errors";
 import { requireTenant } from "@/lib/tenant";
-import { disconnect, mpEnabled } from "./accounts";
+import { cancelOpenCharges, disconnect, mpEnabled } from "./accounts";
 
 const done = () => {
-  revalidatePath("/ajustes/pagamentos");
+  revalidatePath("/pagamentos");
+  revalidatePath("/ajustes");
   return ok();
 };
 
@@ -27,6 +28,7 @@ export async function setDepositModeAction(mode: unknown): Promise<ActionResult>
           .where(eq(paymentAccounts.tenantId, tenantId));
         if (a?.status !== "active") return false;
       }
+      if (mode === "pix_key") await cancelOpenCharges(tx, tenantId);
       await tx.update(tenants).set({ depositMode: mode }).where(eq(tenants.id, tenantId));
       return true;
     });

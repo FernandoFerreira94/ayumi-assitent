@@ -4,6 +4,7 @@ import { useEffect, useRef, useState, useSyncExternalStore, useTransition } from
 import { notify } from "@/components/feedback/toast";
 import { emitPushChanged } from "@/features/settings/live-events";
 import { nativePushPlatform } from "@/features/native/push";
+import { detectPlatform } from "@/features/install/platform";
 import { subscribePush, unsubscribePush } from "./actions";
 import { NativePushToggle } from "./NativePushToggle";
 import { keyToBytes } from "./enable";
@@ -12,6 +13,9 @@ import { PushCard } from "./PushCard";
 type State = "checking" | "unsupported" | "denied" | "off" | "on";
 
 const noop = () => () => {};
+
+/** Computador: nem iOS nem Android (o iPad entra como iOS pelo toque). Servidor e hidratação: false. */
+const isDesktopBrowser = () => detectPlatform(navigator.userAgent, navigator.maxTouchPoints) === "other";
 
 /**
  * Ajustes > Notificação: liga os avisos neste aparelho, sem texto longo nem botão de teste (o que chega é dito no tour).
@@ -25,7 +29,20 @@ export function PushToggle({
   nativeReady: { android: boolean; ios: boolean };
 }) {
   const platform = useSyncExternalStore(noop, nativePushPlatform, () => null);
+  const desktop = useSyncExternalStore(noop, isDesktopBrowser, () => false);
   if (platform) return <NativePushToggle platform={platform} ready={nativeReady[platform]} />;
+  // No computador não há aviso de celular para ativar: explica a limitação em vez de um interruptor travado
+  if (desktop)
+    return (
+      <PushCard
+        hint="Os avisos funcionam no celular, com o app do Bubbly instalado. No computador não há o que ativar."
+        showSwitch={false}
+        checked={false}
+        busy={false}
+        disabled
+        onChange={() => {}}
+      />
+    );
   return <WebPushToggle publicKey={publicKey} />;
 }
 

@@ -20,6 +20,8 @@ const base: MessageSettings = {
   replyConfirm: null,
   replyReschedule: null,
   replyCancel: null,
+  depositOn: true,
+  depositTemplate: null,
 };
 const salon = { name: "Estabelecimento", address: "" };
 const shape = (items: ChatItem[]) => items.map((i) => (i.kind === "out" ? `${i.key}${i.current ? "*" : ""}` : i.text));

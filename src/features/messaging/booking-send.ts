@@ -8,6 +8,7 @@ import { sendDirect } from "./send";
 import { recordMessage } from "./store";
 import { serviceLabel } from "@/features/appointments/core";
 import { errCode } from "@/lib/log";
+import { fail, ok, type ActionResult, type ErrorCode } from "@/lib/errors";
 import { paidCentsSql } from "@/features/wallet/core";
 import { sessionUseSql } from "@/features/wallet/packages";
 import { parseSessionUse } from "@/features/wallet/session-use";
@@ -27,6 +28,100 @@ export const BOOKING_RETRY_FOR_MS = 60 * 60_000;
 /** sent = a cliente recebeu; failed = o WhatsApp não enviou; skipped = nada a enviar (sem WhatsApp configurado) */
 export type BookingMessageResult = "sent" | "failed" | "skipped";
 
+/** No modo manual (botão do cartão), o motivo vira o erro que a tela mostra. */
+type Outcome = { r: BookingMessageResult; code?: ErrorCode };
+
+/** Lugar do link do Mercado Pago na prévia (o link de verdade só nasce ao enviar). */
+const PREVIEW_PAY_URL = "(link do pagamento)";
+
+async function loadBooking(tenantId: string, appointmentId: string) {
+  const [t] = await getDb()
+    .select({
+      instance: tenants.whatsappInstance,
+      name: tenants.name,
+      template: tenants.bookingTemplate,
+      fullName: tenants.clientNameFull,
+      pixKey: tenants.pixKey,
+      depositMode: tenants.depositMode,
+      address: tenants.address,
+      city: tenants.addressCity,
+      packageLine: tenants.packageLine,
+      first: tenants.firstReminder,
+      hours: tenants.reminderHours,
+      on: tenants.bookingNotice,
+    })
+    .from(tenants)
+    .where(eq(tenants.id, tenantId));
+  const [a] = await withTenant(tenantId, (tx) =>
+    tx
+      .select({
+        clientId: clients.id,
+        client: clients.name,
+        phone: clients.phoneE164,
+        optedOut: clients.optedOutAt,
+        service: serviceLabel,
+        startsAt: appointments.startsAt,
+        status: appointments.status,
+        createdAt: appointments.createdAt,
+        priceCents: appointments.priceCents,
+        depositRequestedCents: appointments.depositRequestedCents,
+        paidCents: paidCentsSql,
+        session: sessionUseSql(appointments.id, appointments.clientPackageId, appointments.startsAt),
+        professional: professionals.displayName,
+        teamSize: sql<number>`(select count(*)::int from professionals q where q.tenant_id = ${appointments.tenantId} and q.active)`,
+      })
+      .from(appointments)
+      .innerJoin(clients, eq(clients.id, appointments.clientId))
+      .leftJoin(professionals, eq(professionals.id, appointments.professionalId))
+      .innerJoin(services, eq(services.id, appointments.serviceId))
+      .where(eq(appointments.id, appointmentId)),
+  );
+  return { t, a };
+}
+type Salon = NonNullable<Awaited<ReturnType<typeof loadBooking>>["t"]>;
+type Booking = NonNullable<Awaited<ReturnType<typeof loadBooking>>["a"]>;
+
+/** Sinal pedido que o crédito da cliente ainda não cobriu (centavos). */
+const depositLeft = (a: Booking) =>
+  a.depositRequestedCents && a.paidCents < a.depositRequestedCents ? a.depositRequestedCents - a.paidCents : 0;
+
+/** Texto da mensagem de agendamento (com 1/2/3 quando vale como 1º aviso). */
+function composeBooking(
+  tenantId: string,
+  t: Salon | undefined,
+  a: Booking,
+  now: Date,
+  pay: { left: number; payUrl: string | null; code: string | null },
+) {
+  const deposit = pay.left ? { cents: pay.left, pixKey: t?.pixKey, copyPaste: !!pay.code, payUrl: pay.payUrl } : null;
+  // Sessão do pacote ("Sessão 3 de 6 do seu pacote"), se a dona deixou ligado em Ajustes > Mensagens
+  const session = t?.packageLine ? parseSessionUse(a.session) : null;
+  // Pago ao agendar ("Já recebi"/pagou tudo): uma linha de recibo, sem pedir nada
+  const paid = !deposit && a.paidCents > 0 ? { cents: a.paidCents, full: a.paidCents >= a.priceCents } : null;
+  const professional = professionalLabel(a.professional, a.teamSize);
+  const body = bookingText({ ...a, deposit, session, paid, professional }, now, {
+    template: t?.template,
+    name: t?.name,
+    fullName: t?.fullName,
+    address: t?.address,
+    mapUrl: mapLinkUrl(tenantId),
+  });
+  // Agendou já dentro da janela do 1º aviso: esta mensagem vale como o 1º aviso (pede a confirmação com 1/2/3),
+  // senão o worker mandaria o lembrete minutos depois da confirmação
+  // Com sinal pendente não pede 1/2/3: quem confirma é o sinal (o 1º aviso lembra o sinal, sem opções)
+  const asReminder = !!t && !deposit && asFirstReminder(a, t, now);
+  return { text: asReminder ? [body, ...OPTIONS].join("\n") : body, asReminder };
+}
+
+/** Prévia da mensagem de agendamento para a folha "Mensagens ao cliente" (não abre cobrança nem envia). */
+export async function bookingPreview(tenantId: string, appointmentId: string, now = new Date()): Promise<string | null> {
+  const { t, a } = await loadBooking(tenantId, appointmentId);
+  if (!a) return null;
+  const left = depositLeft(a);
+  const online = left > 0 && t?.depositMode === "mercadopago" && mpEnabled();
+  return composeBooking(tenantId, t, a, now, { left, payUrl: online ? PREVIEW_PAY_URL : null, code: null }).text;
+}
+
 /**
  * Avisa a cliente, pelo WhatsApp do estúdio, que o agendamento deu certo. Nunca lança: o agendamento já
  * existe e a falha só vira um aviso para a profissional.
@@ -37,64 +132,47 @@ export async function sendBookingMessage(
   now = new Date(),
   opts: { onlyDeposit?: boolean } = {},
 ): Promise<BookingMessageResult> {
+  return (await deliverBooking(tenantId, appointmentId, now, opts)).r;
+}
+
+/**
+ * Botão "Enviar agora" do cartão: o estabelecimento pediu, então sai mesmo com a mensagem desligada na Central.
+ * Cliente com SAIR, sem telefone ou horário que já passou/não está em aberto não recebe (o motivo vai para a tela).
+ */
+export async function sendBookingNow(tenantId: string, appointmentId: string, now = new Date()): Promise<ActionResult> {
+  const o = await deliverBooking(tenantId, appointmentId, now, { manual: true });
+  return o.r === "sent" ? ok() : fail(o.code ?? "UNKNOWN");
+}
+
+async function deliverBooking(
+  tenantId: string,
+  appointmentId: string,
+  now: Date,
+  opts: { onlyDeposit?: boolean; manual?: boolean },
+): Promise<Outcome> {
   try {
-    const [t] = await getDb()
-      .select({
-        instance: tenants.whatsappInstance,
-        name: tenants.name,
-        template: tenants.bookingTemplate,
-        fullName: tenants.clientNameFull,
-        pixKey: tenants.pixKey,
-        depositMode: tenants.depositMode,
-        address: tenants.address,
-        city: tenants.addressCity,
-        packageLine: tenants.packageLine,
-        first: tenants.firstReminder,
-        hours: tenants.reminderHours,
-        on: tenants.bookingNotice,
-      })
-      .from(tenants)
-      .where(eq(tenants.id, tenantId));
+    const { t, a } = await loadBooking(tenantId, appointmentId);
     // Só pelo WhatsApp do próprio estúdio: sem instância, não envia
     const port = t?.instance ? messagingForInstance(t.instance) : null;
-    if (!port) return "skipped";
-    const [a] = await withTenant(tenantId, (tx) =>
-      tx
-        .select({
-          clientId: clients.id,
-          client: clients.name,
-          phone: clients.phoneE164,
-          optedOut: clients.optedOutAt,
-          service: serviceLabel,
-          startsAt: appointments.startsAt,
-          status: appointments.status,
-          createdAt: appointments.createdAt,
-          priceCents: appointments.priceCents,
-          depositRequestedCents: appointments.depositRequestedCents,
-          paidCents: paidCentsSql,
-          session: sessionUseSql(appointments.id, appointments.clientPackageId, appointments.startsAt),
-          professional: professionals.displayName,
-          teamSize: sql<number>`(select count(*)::int from professionals q where q.tenant_id = ${appointments.tenantId} and q.active)`,
-        })
-        .from(appointments)
-        .innerJoin(clients, eq(clients.id, appointments.clientId))
-        .leftJoin(professionals, eq(professionals.id, appointments.professionalId))
-        .innerJoin(services, eq(services.id, appointments.serviceId))
-        .where(eq(appointments.id, appointmentId)),
-    );
+    if (!port) return { r: "skipped", code: "WHATSAPP_OFFLINE" };
+    if (!a) return { r: "skipped", code: "NOT_FOUND" };
     // Cliente respondeu SAIR: nada automático. Horário que já passou (atendimento lançado depois) não avisa ninguém
     // Sem telefone (cliente do Instagram): não tem para onde mandar
-    if (!a || !a.phone || a.optedOut || a.startsAt <= now) return "skipped";
-    if (a.status !== "pending_confirmation" && a.status !== "confirmed") return "skipped";
+    if (!a.phone) return { r: "skipped", code: "NO_PHONE" };
+    if (a.optedOut) return { r: "skipped", code: "CLIENT_OPTED_OUT" };
+    if (a.startsAt <= now) return { r: "skipped", code: "APPOINTMENT_CLOSED" };
+    if (a.status !== "pending_confirmation" && a.status !== "confirmed")
+      return { r: "skipped", code: "APPOINTMENT_CLOSED" };
     // Sinal pedido que o crédito da cliente ainda não cobriu: vai com o valor e o Pix
-    const left =
-      a.depositRequestedCents && a.paidCents < a.depositRequestedCents ? a.depositRequestedCents - a.paidCents : 0;
-    // Desligada em Ajustes > Mensagens: nada sai ao agendar (o 1º aviso continua, se estiver ligado). Sinal pendente
-    // fica como antes: a mensagem com o valor e o Pix sai mesmo assim, senão a cliente não tem como pagar
-    if (t && !t.on && !left) return "skipped";
-    // Evento da agenda pessoal que virou agendamento e a dona escolheu "Não avisar": a cliente já sabe do horário.
-    // Só o pedido de sinal sai (senão ela não tem como pagar); o 1º aviso continua no horário dele
-    if (opts.onlyDeposit && !left) return "skipped";
+    const left = depositLeft(a);
+    if (!opts.manual) {
+      // Desligada em Ajustes > Mensagens: nada sai ao agendar (o 1º aviso continua, se estiver ligado). Sinal pendente
+      // fica como antes: a mensagem com o valor e o Pix sai mesmo assim, senão a cliente não tem como pagar
+      if (t && !t.on && !left) return { r: "skipped" };
+      // Evento da agenda pessoal que virou agendamento e a dona escolheu "Não avisar": a cliente já sabe do horário.
+      // Só o pedido de sinal sai (senão ela não tem como pagar); o 1º aviso continua no horário dele
+      if (opts.onlyDeposit && !left) return { r: "skipped" };
+    }
     // Pix "copia e cola" com o valor: vai sozinho numa 2ª mensagem (null = chave não reconhecida; só a chave em texto)
     // Sinal pelo Mercado Pago: link da página de pagamento (o horário confirma sozinho). Sem conta ativa ou sem
     // tempo para o Pix (menos de 30 min), cai no Pix próprio como antes
@@ -107,24 +185,7 @@ export async function sendBookingMessage(
         : null;
     const payUrl = charge ? payLinkUrl(charge.linkToken) : null;
     const code = left && !payUrl ? pixCopyPaste({ key: t?.pixKey, name: t?.name, city: t?.city, cents: left }) : null;
-    const deposit = left ? { cents: left, pixKey: t?.pixKey, copyPaste: !!code, payUrl } : null;
-    // Sessão do pacote ("Sessão 3 de 6 do seu pacote"), se a dona deixou ligado em Ajustes > Mensagens
-    const session = t?.packageLine ? parseSessionUse(a.session) : null;
-    // Pago ao agendar ("Já recebi"/pagou tudo): uma linha de recibo, sem pedir nada
-    const paid = !deposit && a.paidCents > 0 ? { cents: a.paidCents, full: a.paidCents >= a.priceCents } : null;
-    const professional = professionalLabel(a.professional, a.teamSize);
-    const body = bookingText({ ...a, deposit, session, paid, professional }, now, {
-      template: t?.template,
-      name: t?.name,
-      fullName: t?.fullName,
-      address: t?.address,
-      mapUrl: mapLinkUrl(tenantId),
-    });
-    // Agendou já dentro da janela do 1º aviso: esta mensagem vale como o 1º aviso (pede a confirmação com 1/2/3),
-    // senão o worker mandaria o lembrete minutos depois da confirmação
-    // Com sinal pendente não pede 1/2/3: quem confirma é o sinal (o 1º aviso lembra o sinal, sem opções)
-    const asReminder = !!t && !deposit && asFirstReminder(a, t, now);
-    const text = asReminder ? [body, ...OPTIONS].join("\n") : body;
+    const { text, asReminder } = composeBooking(tenantId, t, a, now, { left, payUrl, code });
     const res = await sendDirect(port, a.phone, text);
     if (!res.ok) {
       console.error(JSON.stringify({ level: "warn", msg: "booking_message_failed", code: res.code }));
@@ -139,19 +200,23 @@ export async function sendBookingMessage(
         ).catch((e) =>
           console.error(JSON.stringify({ level: "warn", msg: "booking_retry_mark_failed", ...errCode(e) })),
         );
-      return "failed";
+      return { r: "failed", code: res.code };
     }
-    // Já saiu: falha ao gravar na conversa não pode virar "não enviada". Como 1º aviso, entra como lembrete
-    // (responder citando esta mensagem vale); senão é só a confirmação (citá-la é conversa com a dona)
-    if (asReminder)
-      await withTenant(tenantId, (tx) =>
-        tx
+    // Já saiu: marca quando (a folha do cartão mostra) e tira a nova tentativa pendente. Como 1º aviso, grava também
+    // o reminder_sent_at (responder citando esta mensagem vale); senão é só a confirmação (citá-la é conversa)
+    await withTenant(tenantId, async (tx) => {
+      await tx
+        .update(appointments)
+        .set({ bookingSentAt: now, bookingRetryAt: null })
+        .where(eq(appointments.id, appointmentId));
+      if (asReminder)
+        await tx
           .update(appointments)
           .set({ reminderSentAt: now })
-          .where(and(eq(appointments.id, appointmentId), isNull(appointments.reminderSentAt))),
-      ).catch((e) =>
-        console.error(JSON.stringify({ level: "warn", msg: "booking_reminder_mark_failed", ...errCode(e) })),
-      );
+          .where(and(eq(appointments.id, appointmentId), isNull(appointments.reminderSentAt)));
+    }).catch((e) =>
+      console.error(JSON.stringify({ level: "warn", msg: "booking_reminder_mark_failed", ...errCode(e) })),
+    );
     await withTenant(tenantId, async (tx) => {
       await recordMessage(tx, tenantId, {
         clientId: a.clientId,
@@ -182,10 +247,10 @@ export async function sendBookingMessage(
         );
       else console.error(JSON.stringify({ level: "warn", msg: "booking_pix_failed", code: second.code }));
     }
-    return "sent";
+    return { r: "sent" };
   } catch (e) {
     console.error(JSON.stringify({ level: "warn", msg: "booking_message_error", ...errCode(e) }));
-    return "failed";
+    return { r: "failed", code: "UNKNOWN" };
   }
 }
 

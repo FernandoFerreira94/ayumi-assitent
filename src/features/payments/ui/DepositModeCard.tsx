@@ -6,6 +6,8 @@ import { notify } from "@/components/feedback/toast";
 import { Icon, TileTitle } from "@/components/ui/Icon";
 import { Switch } from "@/components/ui/Switch";
 import type { ActionResult } from "@/lib/errors";
+import type { MpFlash } from "../urls";
+import { MpGuideSheet } from "./MpGuideSheet";
 import { disconnectMercadoPagoAction, setAcceptCardAction, setDepositModeAction } from "../actions";
 
 type Mode = "pix_key" | "mercadopago";
@@ -21,12 +23,15 @@ export function DepositModeCard({
   mode: initialMode,
   acceptCard: initialCard,
   account,
+  mpPaid,
   flash,
 }: {
   mode: Mode;
   acceptCard: boolean;
   account: MpAccountView;
-  flash: "ok" | "erro" | null;
+  /** Já houve sinal pago pelo Mercado Pago (passo "testar" do guia) */
+  mpPaid: boolean;
+  flash: MpFlash | null;
 }) {
   const router = useRouter();
   const [mode, setMode] = useState(initialMode);
@@ -35,12 +40,14 @@ export function DepositModeCard({
   const [confirming, setConfirming] = useState(false);
   const active = account?.status === "active";
 
-  // Volta do Mercado Pago (?mp=ok|erro): avisa uma vez e limpa a URL
+  // Volta do Mercado Pago (?mp=ok|erro|cancelado): avisa uma vez e limpa a URL
   useEffect(() => {
     if (!flash) return;
     if (flash === "ok") notify.success("Mercado Pago conectado", "O sinal agora vai com link de pagamento.");
-    else notify.error("UNKNOWN");
-    router.replace("/ajustes/pagamentos", { scroll: false });
+    else if (flash === "cancelado")
+      notify.problem("Conexão cancelada", "Nada mudou. Toque em Conectar Mercado Pago para tentar de novo.");
+    else notify.problem("Não deu para conectar o Mercado Pago", "Nada mudou. Tente de novo em instantes.");
+    router.replace("/pagamentos?aba=configurar", { scroll: false });
   }, [flash, router]);
 
   async function run(kind: "mode" | "card" | "off", call: () => Promise<ActionResult>, onOk: () => void) {
@@ -96,6 +103,8 @@ export function DepositModeCard({
           hint="O cliente recebe um link para pagar por Pix ou cartão e o horário confirma sozinho. O dinheiro cai direto na sua conta."
         />
       </div>
+
+      <MpGuideSheet facts={{ hasAccount: account !== null, active, testedPaid: mpPaid }} />
 
       {active ? (
         <div className="grid gap-3 border-t border-line pt-3">

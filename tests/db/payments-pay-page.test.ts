@@ -173,4 +173,53 @@ d("página do sinal (/p/<token>)", () => {
     const [l] = await admin`select amount_cents from client_ledger where external_id = 'mp:ORD1'`;
     expect(l.amount_cents).toBe(3000);
   });
+  it("cartão recusado depois do Pix: o QR do Pix e a order dele continuam valendo", async () => {
+    const id = await chargeId();
+    await pp.payByLink(
+      token,
+      { method: "pix", email: "ana@exemplo.com" },
+      gw({}, () => id),
+      now,
+    );
+    const card = {
+      method: "cartao" as const,
+      cardToken: "tok_123456789",
+      paymentMethodId: "visa",
+      paymentType: "credit_card" as const,
+      email: "ana@exemplo.com",
+    };
+    const r = await pp.payByLink(
+      token,
+      card,
+      gw({ id: "ORD2", status: "rejected" }, () => id),
+      now,
+    );
+    expect(r).toMatchObject({ ok: false, code: "CARD_REJECTED" });
+    const [c] = await admin`select mp_payment_id, pix_qr, method from payments_online where id = ${id}`;
+    expect(c).toMatchObject({ mp_payment_id: "ORD1", pix_qr: "00020126…", method: "pix" });
+    expect((await pp.loadPayView(token, now))?.pix?.qr).toBe("00020126…");
+  });
+
+  it("cartão em análise que o banco recusa: a página para de esperar e mostra o motivo", async () => {
+    const id = await chargeId();
+    const card = {
+      method: "cartao" as const,
+      cardToken: "tok_123456789",
+      paymentMethodId: "visa",
+      paymentType: "credit_card" as const,
+      email: "ana@exemplo.com",
+    };
+    const g = gw({ id: "ORD3", status: "in_process" }, () => id);
+    expect(await pp.payByLink(token, card, g, now)).toEqual({ ok: true, state: "open", review: true });
+    const getPayment = vi.fn(async () =>
+      order(id, { id: "ORD3", method: "cartao", status: "rejected", statusDetail: "cc_rejected_insufficient_amount" }),
+    );
+    const g2 = { ...g, getPayment } as unknown as PaymentGateway;
+    expect(await pp.payStatusDetail(token, g2, new Date(now.getTime() + 60_000))).toEqual({
+      state: "open",
+      rejected: "funds",
+    });
+    // A cobrança volta a aceitar outro pagamento (não fica presa na order recusada)
+    expect((await admin`select mp_payment_id from payments_online where id = ${id}`)[0].mp_payment_id).toBeNull();
+  });
 });
