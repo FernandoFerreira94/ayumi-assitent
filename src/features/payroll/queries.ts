@@ -7,6 +7,7 @@ import { getFeatures } from "@/features/salon/features";
 import { commissionsInRange } from "@/features/team/commission";
 import { ownerProfessionalOf } from "@/features/team/commission-server";
 import { listTerms } from "@/features/team/core";
+import type { Terms } from "@/features/team/terms";
 import { canAs, type Actor } from "@/features/team/permissions";
 import { addDays, dayRange, todayStr } from "@/lib/dates";
 import { owedCents, lineTotal, type DraftAdjustment, type DraftLine, type Direction } from "./compute";
@@ -67,11 +68,17 @@ type Figures = { shareCents: number; rentCents: number };
  * trocar o vínculo depois de fechar gera uma correção retroativa nos fechamentos dos últimos 90 dias).
  * Mesma função do fechamento e das correções.
  */
-async function periodFigures(tx: Tx, p: Period, ownerId: string | null) {
+async function periodFigures(
+  tx: Tx,
+  p: Period,
+  ownerId: string | null,
+  /** Vínculos e dias já lidos para vários períodos de uma vez (as correções); sem isso lê só para `p` */
+  shared?: { terms: Map<string, Terms>; days: Map<string, string[]> },
+) {
   const [rows, terms, days] = await Promise.all([
     commissionsInRange(tx, rangeOf(p), undefined, ownerId),
-    listTerms(tx),
-    workedDaysByPro(tx, p),
+    shared?.terms ?? listTerms(tx),
+    shared?.days ?? workedDaysByPro(tx, p),
   ]);
   const figures = new Map<string, Figures>();
   for (const r of rows) {
@@ -114,9 +121,13 @@ async function pendingCorrections(
         ),
       ),
   ]);
+  // Vínculos e dias trabalhados lidos uma vez para a janela toda (os fechamentos vêm ordenados por início): cada
+  // fechamento só refaz a comissão. Dias a mais fora do período não mudam o aluguel (`rentForClosing` olha só o próprio).
+  const window = { start: closings[0]!.periodStart, end: closings.reduce((m, c) => (c.periodEnd > m ? c.periodEnd : m), "") };
+  const shared = { terms: await listTerms(tx), days: await workedDaysByPro(tx, window) };
   for (const c of closings) {
     const period = { start: c.periodStart, end: c.periodEnd };
-    const { rows, figures } = await periodFigures(tx, period, ownerId);
+    const { rows, figures } = await periodFigures(tx, period, ownerId, shared);
     const bondOf = new Map(rows.map((r) => [r.professionalId, r.bond]));
     const old = new Map(lines.filter((l) => l.closingId === c.id).map((l) => [l.professionalId, l]));
     for (const proId of new Set([...figures.keys(), ...old.keys()])) {
