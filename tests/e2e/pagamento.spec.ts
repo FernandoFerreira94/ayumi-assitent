@@ -125,6 +125,29 @@ test("pedir sinal ao agendar: fica a receber até marcar Sinal recebido", async 
   await expect(page.getByRole("button", { name: /Sinal R\$\s35,00 · falta R\$\s45,00/ })).toBeVisible();
 });
 
+test("card do dia mostra o selo de pago e de sinal; a pagar fica igual", async ({ page }) => {
+  await prepara(page);
+  const dia = addDays(todayStr(), 1);
+  await agenda(page, dia, "10:00", "sinal");
+  await agenda(page, dia, "13:00", true);
+  await agenda(page, dia, "16:00", false);
+  await page.goto(`/calendario?d=${dia}`);
+
+  const sinal = page.getByRole("button", { name: /Bia Souza, Escova, 10:00/ });
+  await expect(sinal).toHaveAttribute("aria-label", /sinal de R\$\s30,00 pago, falta R\$\s50,00/);
+  await expect(sinal.locator('.ag-pay[data-pay="deposit"]')).toContainText(/R\$\s30,00\s*de 80/);
+  await expect(sinal.locator(".sub")).toContainText(/Sinal pago · falta R\$\s50,00/);
+
+  const pago = page.getByRole("button", { name: /Bia Souza, Escova, 13:00/ });
+  await expect(pago).toHaveAttribute("aria-label", /, pago/);
+  await expect(pago.locator('.ag-pay[data-pay="paid"]')).toContainText(/R\$\s80,00/);
+  await expect(pago.locator(".sub")).toContainText("Pago · Pix");
+
+  const aPagar = page.getByRole("button", { name: /Bia Souza, Escova, 16:00/ });
+  await expect(aPagar.locator("i")).toContainText(/R\$\s80,00/);
+  await expect(aPagar.locator(".ag-pay")).toHaveCount(0);
+});
+
 test("cancelar o que já foi pago vira crédito, que dá para devolver na ficha", async ({ page }) => {
   await prepara(page);
   const dia = addDays(todayStr(), 3);

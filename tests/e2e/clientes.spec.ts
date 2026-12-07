@@ -56,6 +56,13 @@ test("tocar no nome abre o cartão da cliente com histórico e ações", async (
 });
 
 test("o sino abre um diálogo no meio da tela e, sem respostas de clientes, fica em dia", async ({ page }) => {
+  // O convite de instalar surge em 1,2 s bem em cima do sino e, com o mouse parado nele, não some: tira da frente
+  await page.addInitScript(() =>
+    localStorage.setItem(
+      "mimo:install-nudge",
+      new Intl.DateTimeFormat("sv-SE", { timeZone: "America/Sao_Paulo" }).format(new Date()),
+    ),
+  );
   await page.goto("/agenda");
   const dialog = page.getByRole("dialog", { name: "Notificações" });
   // Antes da hidratação o toque não abre o diálogo: repete até abrir
@@ -156,4 +163,38 @@ test("cadastra cliente sem telefone (Instagram) e mostra Sem WhatsApp na ficha e
     await page.getByRole("dialog", { name: "Novo cliente" }).getByLabel("Nome").fill("Rafa Lima");
     await page.screenshot({ path: `${shots}/desktop-2-cadastro.png` });
   }
+});
+
+test("aniversário de hoje: chip no Painel, parabéns pronto (sem enviar) e apagar o aniversário", async ({ page }) => {
+  // dd/mm de hoje no horário de Brasília
+  const hoje = new Date().toLocaleDateString("pt-BR", { timeZone: "America/Sao_Paulo", day: "2-digit", month: "2-digit" });
+  await page.goto("/agenda");
+  await expect(page.getByRole("button", { name: /Hoje: Cora/ })).toHaveCount(0);
+
+  await page.goto("/clientes");
+  await page.getByRole("button", { name: "Novo cliente" }).click();
+  await page.getByLabel("Nome").fill("Cora Dias");
+  await page.getByLabel("WhatsApp").fill("11987650001");
+  await page.getByLabel("Aniversário").fill(hoje.replace("/", ""));
+  await page.getByRole("button", { name: "Salvar" }).click();
+  await expect(page.getByText("Cliente cadastrado")).toBeVisible();
+
+  await page.goto("/agenda");
+  await page.getByRole("button", { name: /Hoje: Cora/ }).click();
+  await page.getByRole("button", { name: "Mandar parabéns para Cora" }).click();
+  const conversa = page.getByRole("dialog", { name: "Cora Dias" }).last();
+  await expect(conversa.getByRole("textbox", { name: /Mensagem para/ })).toHaveValue(/Feliz aniversário, Cora!/);
+  await page.keyboard.press("Escape");
+
+  // Apagar o campo na edição tira o aniversário: o chip some
+  await page.goto("/clientes");
+  await page.getByRole("button", { name: /^Cora Dias/ }).click();
+  const cartao = page.getByRole("dialog", { name: "Cora Dias" });
+  await expect(cartao.getByText(`🎂 ${hoje}`)).toBeVisible();
+  await cartao.getByRole("button", { name: "Editar" }).click();
+  await page.getByLabel("Aniversário").fill("");
+  await page.getByRole("button", { name: "Salvar" }).click();
+  await expect(page.getByText("Cliente atualizado")).toBeVisible();
+  await page.goto("/agenda");
+  await expect(page.getByRole("button", { name: /Hoje: Cora/ })).toHaveCount(0);
 });

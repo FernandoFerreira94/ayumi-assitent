@@ -33,7 +33,7 @@ const chipOn = "bg-soft text-primary-text shadow-[inset_0_0_0_1.5px_var(--primar
 const chipOff = "bg-bg text-fg active:bg-soft md:hover:bg-soft/60";
 
 /**
- * Campo de dia no padrão do app: atalhos Hoje e Ontem e um calendário redondo que abre ali mesmo
+ * Campo de dia no padrão do app: atalhos Hoje e Ontem (ou Amanhã, com `ahead`) e um calendário redondo que abre ali mesmo
  * (no lugar do <input type="date"> nativo, que no desktop só abria pelo ícone e destoava do resto).
  * O valor (YYYY-MM-DD) vai num input oculto para o <form>.
  */
@@ -42,19 +42,22 @@ export function DateField({
   label,
   today,
   defaultValue,
+  ahead = false,
 }: {
   name: string;
   label: string;
   /** Hoje no fuso do estúdio (YYYY-MM-DD) */
   today: string;
   defaultValue?: string;
+  /** Para datas futuras (ex.: bloquear horário): troca o atalho Ontem por Amanhã */
+  ahead?: boolean;
 }) {
   const id = useId();
   const [value, setValue] = useState(defaultValue || today);
   const [open, setOpen] = useState(false);
   const [month, setMonth] = useState(value.slice(0, 7));
-  const yesterday = addDays(today, -1);
-  const other = value !== today && value !== yesterday;
+  const near = addDays(today, ahead ? 1 : -1);
+  const other = value !== today && value !== near;
   const pick = (d: string) => {
     setValue(d);
     setOpen(false);
@@ -75,11 +78,11 @@ export function DateField({
         </button>
         <button
           type="button"
-          aria-pressed={value === yesterday}
-          onClick={() => pick(yesterday)}
-          className={`${chip} ${value === yesterday ? chipOn : chipOff}`}
+          aria-pressed={value === near}
+          onClick={() => pick(near)}
+          className={`${chip} ${value === near ? chipOn : chipOff}`}
         >
-          Ontem
+          {ahead ? "Amanhã" : "Ontem"}
         </button>
         <button
           type="button"

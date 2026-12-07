@@ -48,7 +48,7 @@
 ### Task 2: Aniversário: dado e regras
 
 **Files:**
-- Create: `src/db/migrations/0100_client_birthday.sql`, `src/features/clients/birthday.ts`
+- Create: `src/db/migrations/0110_client_birthday.sql`, `src/features/clients/birthday.ts`
 - Modify: `src/db/schema.ts` (`clients`), `src/features/clients/schema.ts` (`clientInput`, `ClientInput`), `src/features/clients/core.ts` (`insertClient`, `updateClientRow`)
 - Test: `tests/unit/client-birthday.test.ts`, `tests/db/client-birthday.test.ts`
 

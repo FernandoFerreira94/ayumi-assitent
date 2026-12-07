@@ -48,6 +48,14 @@
 - Valores respeitam o olhinho (`useValuesHidden`); a Semana mostra só contagem (é componente do servidor).
 - `WeekStrip` ganhou `ResizeObserver`: se a largura muda depois de pintar, volta para a semana escolhida.
 
+## Gaveta dos Próximos no celular (04/12)
+
+- Só celular, só Painel (`/agenda`) e só quando o dia aberto é hoje: `features/dashboard/NextDrawer.tsx`. Lingueta roxa 30×104 px na borda direita com quantos faltam; toque ou puxar para a esquerda abre um `<dialog>` de vidro com o `NextClient` e "Depois" (até 5: hora, nome, serviço, situação). Fecha no X, Esc, toque fora ou arrastando para a direita. Some quando não sobra ninguém.
+- Dados: `loadNext` (separado de `loadDashboard`, em `dashboard/data.ts`) + regra pura `upcoming()` em `dashboard/rules.ts`: conta pendente/confirmado/pediu remarcar que ainda não acabaram, incluindo quem está em atendimento.
+- Testes: `tests/unit/next-drawer.test.tsx`, `tests/unit/dashboard-rules.test.ts`, `tests/db/dashboard-next.test.ts`, e2e `shell.spec.ts` "lingueta abre os próximos de hoje" (iphone-15).
+- Pendente: Empresa (chips por profissional, bloco por profissional) vem na branch `claude/empresa`.
+- Tocar num item da gaveta ou no card "Próximo cliente" abre a folha do agendamento (06/12): `appointmentHref` (`dashboard/rules.ts`) monta `/agenda?d=AAAA-MM-DD&appt=<id>` (sem `d` quando é hoje); `PainelPage` repassa `appt` como `openId` ao `DaySchedule`/`AgendaDay`, que abre a folha sozinha. Se o agendamento não existe mais, `notify.warning` avisa. Teste: `appointmentHref` em `dashboard-rules.test.ts`.
+
 ## Lista de agendamentos com sinal (23/11)
 
 - Tela `/agendamentos` (menu "Agendamentos", grupo "more"): só visão. Hoje até 60 dias, sem cancelados/faltas (`appointments/agendamentos.listAhead`, reaproveita `pendencias.appointmentRows`).
@@ -100,6 +108,12 @@
 - 19/11 (carteira PR 3): `setStatus` acerta a carteira ao cancelar/faltar (crédito ou sinal retido) e devolve `wallet`; `insertAppointment` usa o crédito da cliente sozinho. Ver [carteira.md](carteira.md).
 - 19/11 (carteira PR 4): agendar com pacote usa a sessão sozinho; o serviço entra pelo valor da sessão (`appointments.client_package_id`). Ver [carteira.md](carteira.md).
 
+## Pagamento no card do dia (04/12)
+- Só o card da grade do dia (`AgendaDay`, `.ag-ev`). Regra pura `appointments/card-payment.ts` (`cardPayment(view, priceCents, status)`), a partir do `PaymentView` que já chega; `AgendaAppointment` ganhou `priceCents` (preenchido em `DaySchedule`).
+- Pago (`advance`, `paid`, `on_service`) → selo verde `.ag-pay[data-pay="paid"]` "✓ R$ 80,00"; sinal → `.ag-pay[data-pay="deposit"]` "R$ 30,00 de 80". Com 45 min+ a linha `.sub` troca data e duração por "**Pago** · Pix" ou "**Sinal pago** · falta R$ 50,00". `aria-label` ganha ", pago com Pix" ou ", sinal de R$ X pago, falta R$ Y".
+- Sem selo (preço simples como antes): a pagar, sinal pedido, serviço de R$ 0 e status faltou/cancelado (o sinal vira retido ou crédito, ver [carteira.md](carteira.md)).
+- Testes: `tests/unit/card-payment.test.ts`, e2e `tests/e2e/pagamento.spec.ts`.
+
 ## Agendar em 4 passos (23/11)
 
 - `BookingSteps` (dentro de `NewAppointmentSheet`, mesma Órbita e mesmo `createAppointment`, campos do form iguais): **Para quem?** (busca 16px, recentes de `bookingExtras.recentClientIds`, lista por letra com índice; tocou, avança) → **Qual serviço?** (cartões, até 5, total e duração no rodapé; com 1 serviço só, avança) → **Quando?** (faixa de 14 dias + "Outro dia"; horários livres de `bookingSlots(date, serviceIds)` = `freeSlots` com soma das durações + maior intervalo, grade de 15 min; "Outro horário" abre o seletor livre com aviso de fora do expediente/pausa) → **Tudo certo?** (resumo editável, total grande; Desconto, Sinal (Sem/Pedir à cliente/Já recebi), Já pagou tudo, Observação e prévia do WhatsApp = `bookingText`, cada um num diálogo; promoção com interruptor; `PauseConfirm` no rodapé).
@@ -122,3 +136,33 @@
 - Só pergunta quando algo sairia: `bookingExtras().message.sends` (instância do WhatsApp + mensagem de agendamento ativa), cliente com telefone, dia de hoje em diante e sem "Pedir sinal". Com sinal pedido a mensagem sempre vai (leva valor e Pix).
 - Não avisar = form `notifyClient=0` → `sendBookingMessage(..., { onlyDeposit: true })` devolve `skipped` (sem retry). O 1º aviso (1, 2, 3) sai pelo worker no horário de sempre.
 - Testes: `tests/db/booking-first-reminder.test.ts` (não avisar; não avisar com sinal), e2e `eventos-externos.spec.ts`.
+
+## Regras de tempo e pagamento (06/12)
+- **Concluir e faltar só a partir do início:** `appointments/no-show.ts` (`canConclude`, `canMarkNoShow`). `core.setStatus` recusa com `DONE_TOO_EARLY` / `NO_SHOW_TOO_EARLY` (a trava de verdade; vale para `updateStatus`, lote e conclusão automática). O `AppointmentCard` escolhe o botão principal em `main-action.ts`: horário confirmado futuro não oferece "Concluir".
+- **Selo "Pago no atendimento"** (`paymentState`) só em concluído que já começou. Concluído de horário futuro (legado, por engano) mostra o estado real e o cartão oferece **"Reabrir horário"**, que volta o status e anula a baixa automática.
+- **Remarcar concluído:** `moveAppointment` (cartão e arraste) recusa concluído (`NOT_ALLOWED`); só `editAppointment` ("Editar") remarca concluído, e aí volta a `pending_confirmation`, zera `auto_done_at` e anula a baixa automática ("Saiu de concluído").
+- **Sinal no Pix próprio:** o quadro do Mercado Pago (`onlineChargeAction`) só aparece com `deposit_mode = mercadopago` (ou cobrança já paga, que fica no histórico). No Pix próprio o caminho é "Cobrar sinal" em Mensagens. "Mandar novo link" devolve `PAY_LINK_OFF` (Pix próprio) ou `PAY_LINK_CLOSED` (horário fechado) em vez de erro genérico; trocar o modo para Pix cancela as cobranças abertas (`accounts.cancelOpenCharges`). Concluído/cancelado/faltou não mostra botão de novo link.
+- **Matriz de cenários** (`tests/db/agenda-scenarios.test.ts`, o número é o do teste):
+  1. futuro confirmado + Concluir → `DONE_TOO_EARLY`, segue confirmado.
+  2. futuro + Faltou → `NO_SHOW_TOO_EARLY`.
+  3. passado confirmado + Concluir → ok, selo `on_service`.
+  4. passado concluído pelo sistema → `auto_done_at` preenchido, `on_service`.
+  5. futuro com sinal pedido, nada pago → `deposit_requested`.
+  6. futuro com sinal pago → `deposit` (pagamento parcial do pedido segue `deposit_requested`).
+  7. MP sinal vencido → quadro `expired`, horário segue confirmado.
+  8. MP sinal pago → `paid`, horário confirmado.
+  9. Pix próprio com cobrança antiga aberta → sem quadro.
+  10. remarcar concluído para o futuro → `pending_confirmation`, baixa anulada, selo "A pagar".
+  11. cancelar futuro com sinal pago → `cancelled`; com mais de 24 h o sinal vira crédito, nada retido (política padrão, `cancelOutcome`).
+  12. faltou após a hora com sinal pago → `no_show`; a política padrão retém o sinal sugerido (30%, R$ 24 de R$ 80) e o resto vira crédito.
+- Testes: `tests/unit/conclude-rule.test.ts`, `main-action.test.ts`, `payment-future-done.test.ts`, `online-deposit-view.test.tsx`; `tests/db/conclude-guard.test.ts`, `deposit-pix-mode.test.ts`, `agenda-scenarios.test.ts`.
+
+## Remarcar pelo cartão (06/12)
+- RescheduleOptions (cartão do pedido "quer remarcar"): o horário tocado fica **Selecionado** (borda roxa 2 px, check e selo; ria-pressed), o selo "Livre no pedido" cede lugar. Em erro (ex.: SLOT_TAKEN) mostra o aviso, limpa a seleção e recarrega a lista; toque duplo = 1 chamada (useRef).
+- Guardas no servidor: moveAppointment só mexe em pendente/confirmado/pediu remarcar (NOT_ALLOWED nos demais) e confere bloqueio até endsAt + bufferMin; 
+escheduleAppointment recusa (VALIDATION, 	ime) atendimento futuro indo para antes de agora - 2 min (
+eschedule-rules.ts; quem já passou e o Desfazer seguem livres); ao mudar o início, clampOpenDepositCharge (payments/charges.ts) leva o expiresAt das cobranças abertas de sinal para min(expiresAt, novo início - 2 h).
+- 4 caminhos que remarcam: cartão e arraste (
+escheduleAppointment > moveAppointment), Editar (editAppointmentAction > editAppointment), pedido da cliente pelo WhatsApp (só muda status e preferência; aviso por 
+eschedule-send).
+- Sem migration. Testes: 	ests/unit/reschedule-rules.test.ts, 	ests/unit/reschedule-options-ui.test.tsx, 	ests/db/reschedule.test.ts (banco local de teste).

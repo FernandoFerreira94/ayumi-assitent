@@ -90,7 +90,7 @@ export function NewSalonsCard({ rows }: { rows: UsageRow[] }) {
       emptyIcon="users"
       line={(r) => ({
         sub: `${fmtShort(r.createdAt)} · ${r.whatsapp ? "WhatsApp ligado" : "sem WhatsApp"}`,
-        right: `${r.appts30} agend.`,
+        right: `${r.apptsMonth} agend.`,
       })}
     />
   );

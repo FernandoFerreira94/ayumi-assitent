@@ -16,9 +16,15 @@ export type NewMessage = {
   createdAt?: Date;
 };
 
-/** Grava uma mensagem; devolve null quando o id do WhatsApp já existe (webhook repetido ou eco do envio). */
+/**
+ * Grava uma mensagem; devolve null quando o id do WhatsApp já existe (webhook repetido ou eco do envio).
+ * Exceção: o sistema envia antes de gravar, então o eco fromMe pode chegar antes e ficar como 'phone'.
+ * A mensagem do sistema assume essa linha (tipo, agendamento, intenção) e mantém o tique já recebido;
+ * assim o /admin conta o que o sistema enviou e não o que a dona digitou.
+ */
 export async function recordMessage(tx: Tx, tenantId: string, m: NewMessage): Promise<string | null> {
-  const rows = await tx
+  const fromSystem = m.direction === "out" && m.kind !== "phone";
+  const insert = tx
     .insert(messages)
     .values({
       tenantId,
@@ -26,10 +32,23 @@ export async function recordMessage(tx: Tx, tenantId: string, m: NewMessage): Pr
       intent: m.intent ?? null,
       externalId: m.externalId ?? null,
       // Enviada por nós: começa "enviando" até o WhatsApp confirmar (webhook messages.update, ver delivery.ts)
-      delivery: m.direction === "out" && m.externalId && m.kind !== "phone" ? "pending" : null,
-    })
-    .onConflictDoNothing({ target: [messages.tenantId, messages.externalId] })
-    .returning({ id: messages.id });
+      delivery: fromSystem && m.externalId ? "pending" : null,
+    });
+  const target = [messages.tenantId, messages.externalId];
+  const rows = await (
+    fromSystem
+      ? insert.onConflictDoUpdate({
+          target,
+          set: {
+            kind: sql`excluded.kind`,
+            appointmentId: sql`excluded.appointment_id`,
+            intent: sql`excluded.intent`,
+            delivery: sql`coalesce(${messages.delivery}, excluded.delivery)`,
+          },
+          setWhere: sql`${messages.kind} = 'phone'`,
+        })
+      : insert.onConflictDoNothing({ target })
+  ).returning({ id: messages.id });
   return rows[0]?.id ?? null;
 }
 

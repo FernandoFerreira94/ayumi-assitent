@@ -1,6 +1,7 @@
 import { and, asc, desc, eq, gt, gte, inArray, lt } from "drizzle-orm";
 import type { Tx } from "@/db/client";
 import { appointments, blocks, clients, messages, ownerNotices, pushSubscriptions } from "@/db/schema";
+import { listBirthdays } from "@/features/clients/birthday";
 import { getHours } from "@/features/hours/core";
 import { sendToAll, type PushRun } from "@/features/push/core";
 import type { PushPort } from "@/features/push/port";
@@ -12,6 +13,7 @@ import {
   dayEndBank,
   dayEndText,
   HOLIDAY_ASK,
+  isEmptyDay,
   morningBankSize,
   morningText,
   pickVariant,
@@ -104,8 +106,15 @@ async function cancelAsks(tx: Tx, ids: string[]): Promise<Set<string>> {
   return new Set([...last].filter(([, i]) => i === "cancel").map(([id]) => id));
 }
 
-export async function daySummary(tx: Tx, rows: DayRow[]): Promise<DaySummary | null> {
-  if (!rows.length) return null;
+/** Primeiro nome de quem faz aniversário em `today` (sem anonimizadas, sem repetir). */
+async function birthdayNames(tx: Tx, today: string): Promise<string[]> {
+  const list = await listBirthdays(tx, today, 1);
+  return [...new Set(list.map((b) => b.name.trim().split(/\s+/)[0]!))];
+}
+
+export async function daySummary(tx: Tx, rows: DayRow[], today: string): Promise<DaySummary | null> {
+  const birthdays = await birthdayNames(tx, today);
+  if (!rows.length) return birthdays.length ? { names: [], firstTime: "", confirmed: 0, pending: 0, reschedule: 0, cancel: 0, birthdays } : null;
   const asking = rows.filter((r) => r.status === "reschedule_requested").map((r) => r.id);
   const cancel = await cancelAsks(tx, asking);
   return {
@@ -115,6 +124,7 @@ export async function daySummary(tx: Tx, rows: DayRow[]): Promise<DaySummary | n
     pending: rows.filter((r) => r.status === "pending_confirmation").length,
     reschedule: asking.length - cancel.size,
     cancel: cancel.size,
+    birthdays,
   };
 }
 
@@ -182,8 +192,8 @@ async function build(
   const recent = await recentVariants(tx, kind);
   switch (kind) {
     case "morning": {
-      const summary = await daySummary(tx, rows);
-      const variant = pickVariant(morningBankSize(!summary), recent);
+      const summary = await daySummary(tx, rows, today);
+      const variant = pickVariant(morningBankSize(isEmptyDay(summary)), recent);
       const f = await (deps.forecast ?? defaultForecast)(salon);
       const sky = f ? weatherEmoji(f.code, isNight(hello)) : undefined;
       return { ...withWeather(morningText(variant, hello, summary, sky), f), variant, detail: null, tag: kind };
@@ -363,9 +373,9 @@ export async function testNotice(tx: Tx, now: Date, salon: Salon, deps: Pick<Not
   const hello = greeting(now, salon.ownerName);
   const f = await (deps.forecast ?? defaultForecast)(salon);
   const rand = (n: number) => Math.floor(Math.random() * n);
-  const summary = await daySummary(tx, rows);
+  const summary = await daySummary(tx, rows, today);
   const sky = f ? weatherEmoji(f.code, isNight(hello)) : undefined;
-  return withWeather(morningText(rand(morningBankSize(!summary)), hello, summary, sky), f);
+  return withWeather(morningText(rand(morningBankSize(isEmptyDay(summary))), hello, summary, sky), f);
 }
 
 export async function loadNotice(tx: Tx, id: string) {

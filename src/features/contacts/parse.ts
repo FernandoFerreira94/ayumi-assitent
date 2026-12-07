@@ -1,12 +1,13 @@
+import { toBirthday, type Birthday } from "@/features/clients/birthday-rules";
 import { toE164 } from "@/lib/phone";
 
-export type Candidate = { name: string; phone: string; email?: string };
+export type Candidate = { name: string; phone: string; email?: string; birthday?: Birthday };
 export type Parsed = { candidates: Candidate[]; ignored: number };
 
 export const MAX_CANDIDATES = 2000;
 
 /** Junta, tira duplicados por telefone e descarta sem nome ou com telefone inválido. */
-type Raw = { name: string; phone: string; email?: string };
+type Raw = { name: string; phone: string; email?: string; birthday?: Birthday };
 const EMAIL = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
 
 export function normalize(raw: Raw[]): Parsed {
@@ -21,12 +22,24 @@ export function normalize(raw: Raw[]): Parsed {
     }
     if (seen.has(phone)) continue;
     const email = r.email?.trim().toLowerCase();
-    seen.set(phone, { name, phone, ...(email && EMAIL.test(email) ? { email } : {}) });
+    const birthday = r.birthday && toBirthday(r.birthday.day, r.birthday.month);
+    seen.set(phone, {
+      name,
+      phone,
+      ...(email && EMAIL.test(email) ? { email } : {}),
+      ...(birthday ? { birthday } : {}),
+    });
   }
   return { candidates: [...seen.values()].slice(0, MAX_CANDIDATES), ignored };
 }
 
 const unfold = (t: string) => t.replace(/\r\n?/g, "\n").replace(/\n[ \t]/g, "");
+/** BDAY do vCard: `--MMDD`, `--MM-DD`, `YYYYMMDD` ou `YYYY-MM-DD` (hora depois do T é ignorada). Outra coisa = sem aniversário. */
+export function parseVcfBirthday(value: string): Birthday | undefined {
+  const m = value.trim().match(/^(?:--|\d{4}-?)(\d{2})-?(\d{2})(?:T.*)?$/i);
+  return m ? toBirthday(Number(m[2]), Number(m[1])) : undefined;
+}
+
 const vcfUnescape = (s: string) => s.replace(/\\([,;nN\\])/g, (_, c: string) => (c === "n" || c === "N" ? " " : c));
 
 /** vCard 2.1/3.0/4.0: um contato pode ter vários telefones; cada um vira um candidato. */
@@ -41,6 +54,7 @@ export function parseVcf(text: string): Parsed {
     let n = "";
     const phones: string[] = [];
     let email = "";
+    let birthday: Birthday | undefined;
     for (const line of lines) {
       const i = line.indexOf(":");
       if (i < 0) continue;
@@ -54,9 +68,10 @@ export function parseVcf(text: string): Parsed {
       else if (key === "N") n = value.split(";").filter(Boolean).reverse().join(" ");
       else if (key === "TEL") phones.push(value);
       else if (key === "EMAIL" && !email) email = value;
+      else if (key === "BDAY" && !birthday) birthday = parseVcfBirthday(value);
     }
     if (phones.length === 0) ignoredNoPhone++;
-    for (const p of phones) raw.push({ name: fn || n, phone: p, email });
+    for (const p of phones) raw.push({ name: fn || n, phone: p, email, birthday });
   }
   const r = normalize(raw);
   return { ...r, ignored: r.ignored + ignoredNoPhone };

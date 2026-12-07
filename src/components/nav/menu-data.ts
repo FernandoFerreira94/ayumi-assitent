@@ -1,7 +1,7 @@
 import { cache } from "react";
 import { eq } from "drizzle-orm";
 import { getDb, withTenant } from "@/db/client";
-import { tenants } from "@/db/schema";
+import { icloudCalendars, tenants } from "@/db/schema";
 import { isPlatformAdmin } from "@/features/admin/access";
 import { countPendencias } from "@/features/appointments/pendencias";
 import { shellStatus } from "@/features/shell/status";
@@ -11,16 +11,31 @@ import { requireTenant } from "@/lib/tenant";
 /** Dados do menu do avatar (celular) e do menu lateral (tablet/desktop). `cache`: uma consulta por pedido. */
 export const getMenuData = cache(async () => {
   const { tenantId, userId, userName, userEmail } = await requireTenant();
-  const [{ whatsapp, pendencias }, [tenant], supportUnread] = await Promise.all([
+  const [{ whatsapp, google, pendencias }, [tenant], { supportUnread, icloud }] = await Promise.all([
     shellStatus(tenantId),
-    getDb().select({ name: tenants.name, ownerName: tenants.ownerName }).from(tenants).where(eq(tenants.id, tenantId)),
-    withTenant(tenantId, unreadSupportReplies),
+    getDb()
+      .select({
+        name: tenants.name,
+        ownerName: tenants.ownerName,
+        calendarToken: tenants.calendarTokenHash,
+        locationSource: tenants.locationSource,
+      })
+      .from(tenants)
+      .where(eq(tenants.id, tenantId)),
+    withTenant(tenantId, async (tx) => ({
+      supportUnread: await unreadSupportReplies(tx),
+      icloud: (await tx.select({ id: icloudCalendars.id }).from(icloudCalendars).limit(1)).length > 0,
+    })),
   ]);
   return {
     userName: tenant?.ownerName || userName,
     userEmail,
     studioName: tenant?.name ?? null,
     whatsapp,
+    /** Calendário ligado: Google ou iPhone (link assinado ou calendário do iCloud), igual à linha de Ajustes. */
+    calendar: google || !!tenant?.calendarToken || icloud,
+    /** Localização do aparelho ligada (previsão do tempo do bom dia). */
+    locationOn: tenant?.locationSource === "device",
     pendencias: countPendencias(pendencias),
     /** Respostas do suporte ainda não lidas: número no item "Ajuda e suporte" do menu do avatar (desktop). */
     supportUnread,

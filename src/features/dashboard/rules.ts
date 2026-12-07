@@ -1,4 +1,5 @@
 import type { Status } from "@/features/appointments/schema";
+import { todayStr } from "@/lib/dates";
 
 /** Atendimento que ainda vai acontecer (ou está acontecendo): não concluído, sem falta, sem cancelamento. */
 const OPEN: Status[] = ["pending_confirmation", "confirmed", "reschedule_requested"];
@@ -14,6 +15,20 @@ export function pickNext<T extends Row>(rows: T[], now: Date): { row: T; current
   const row = open[0];
   if (!row) return null;
   return { row, current: row.startsAt <= now, after: open[1] ?? null };
+}
+
+/**
+ * Gaveta dos Próximos: `count` = quem ainda vai ser atendida hoje (em andamento conta);
+ * `later` = essas mesmas sem a próxima (já mostrada em destaque), na ordem, até `max`.
+ */
+export function upcoming<T extends Row & { id: string }>(rows: T[], now: Date, nextId: string | null, max = 5): { count: number; later: T[] } {
+  const open = rows.filter((r) => OPEN.includes(r.status) && r.endsAt > now);
+  return { count: open.length, later: open.filter((r) => r.id !== nextId).slice(0, max) };
+}
+
+/** Amanhã na gaveta: os atendimentos abertos do dia, na ordem, até `max`. */
+export function openOfDay<T extends Row>(rows: T[], max = 8): T[] {
+  return rows.filter((r) => OPEN.includes(r.status)).slice(0, max);
 }
 
 /** "em 20 min", "em 2h05", "agora"; null quando já começou. */
@@ -50,4 +65,13 @@ export function sameDayPrevMonth(date: string): string {
   const pm = m === 1 ? 12 : m - 1;
   const last = new Date(Date.UTC(py, pm, 0)).getUTCDate();
   return `${py}-${String(pm).padStart(2, "0")}-${String(Math.min(d, last)).padStart(2, "0")}`;
+}
+
+/**
+ * Endereço que abre a folha de um agendamento: a agenda no dia dele, com `appt` para a folha abrir sozinha.
+ * Pura (recebe `today`) para ficar testável e igual no servidor e no cliente.
+ */
+export function appointmentHref(startsAt: Date, id: string, today: string): string {
+  const day = todayStr(startsAt);
+  return `/agenda?${day === today ? "" : `d=${day}&`}appt=${encodeURIComponent(id)}`;
 }

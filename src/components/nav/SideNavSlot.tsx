@@ -1,12 +1,14 @@
 // src/components/nav/SideNavSlot.tsx
+import { cookies } from "next/headers";
 import { Suspense } from "react";
 // Default import: o bundler só garante o export default de JSON
 import pkg from "../../../package.json";
 import { getMenuData } from "./menu-data";
-import { SideNav } from "./SideNav";
+import { SIDENAV_COOKIE, SideNav } from "./SideNav";
 
 async function SideNavWithData() {
   const m = await getMenuData();
+  const collapsed = (await cookies()).get(SIDENAV_COOKIE)?.value === "collapsed";
   return (
     <SideNav
       studioName={m.studioName}
@@ -16,6 +18,9 @@ async function SideNavWithData() {
       isAdmin={m.isAdmin}
       userEmail={m.userEmail}
       whatsapp={m.whatsapp}
+      calendar={m.calendar}
+      locationOn={m.locationOn}
+      collapsed={collapsed}
       supportUnread={m.supportUnread}
       version={pkg.version}
     />

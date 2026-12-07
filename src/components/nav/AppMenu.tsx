@@ -7,6 +7,8 @@ import { Mascot } from "@/components/brand/Mascot";
 import type { WhatsAppState } from "@/features/shell/status";
 import { NAV_ICONS } from "./nav-icons";
 import { ADMIN_NAV_ITEM } from "./nav-items";
+import { ConnectionTiles } from "./ConnectionTiles";
+import { useConnections } from "./connections";
 import { SignOutButton } from "./SignOutButton";
 import { useCloseOnHide } from "@/lib/use-close-on-hide";
 
@@ -29,6 +31,7 @@ const ITEMS = [
   { href: "/agenda", label: "Painel", icon: icon(NAV_ICONS.painel) },
   { href: "/calendario", label: "Calendário", icon: icon(NAV_ICONS.calendario) },
   { href: "/servicos", label: "Serviços", icon: icon(NAV_ICONS.servicos) },
+  { href: "/produtos", label: "Produtos", icon: icon(NAV_ICONS.produtos) },
   { href: "/clientes", label: "Clientes", icon: icon(NAV_ICONS.clientes) },
   { href: "/financeiro", label: "Financeiro", icon: icon(NAV_ICONS.financeiro) },
   { href: "/pagamentos", label: "Pagamentos", icon: icon(NAV_ICONS.pagamentos) },
@@ -60,6 +63,8 @@ export function AppMenu({
   userName,
   studioName,
   whatsapp,
+  calendar = false,
+  locationOn = false,
   pendencias,
   version,
   isAdmin = false,
@@ -67,6 +72,9 @@ export function AppMenu({
   userName: string | null;
   studioName: string | null;
   whatsapp: WhatsAppState;
+  /** Calendário ligado (Google ou iPhone) e localização do aparelho ligada, para os ✓/✕ das conexões. */
+  calendar?: boolean;
+  locationOn?: boolean;
   pendencias: number;
   version: string;
   isAdmin?: boolean;
@@ -76,6 +84,7 @@ export function AppMenu({
   const dragFrom = useRef<number | null>(null);
   const pathname = usePathname();
   const abbr = initials(userName);
+  const { items: connections } = useConnections({ whatsapp, calendar, locationOn });
   // Conexão que pede ação (hoje: WhatsApp caiu): ponto âmbar no avatar e em Ajustes, para ver sem abrir nada
   const attention = whatsapp === "other";
 
@@ -102,6 +111,16 @@ export function AppMenu({
         className="avatar relative grid size-11 shrink-0 place-content-center rounded-full text-sm font-bold text-white"
       >
         {abbr}
+        {/* Selo ☰: deixa claro que o avatar abre o menu */}
+        <span
+          aria-hidden="true"
+          data-testid="menu-selo"
+          className="absolute -bottom-1 -right-1 grid size-[18px] place-content-center rounded-full bg-white shadow-sm"
+        >
+          <svg viewBox="0 0 24 24" width="12" height="12" fill="none" stroke="var(--primary-text)" strokeWidth="2.6" strokeLinecap="round">
+            <path d="M4 7h16M4 12h16M4 17h10" />
+          </svg>
+        </span>
         {attention ? (
           <span
             aria-hidden="true"
@@ -152,21 +171,6 @@ export function AppMenu({
           >
             Meu perfil
           </Link>
-          {whatsapp === "open" ? (
-            <span className="inline-flex items-center gap-1.5 justify-self-start rounded-full bg-ok-bg px-2.5 py-1 text-xs font-bold text-ok">
-              <span aria-hidden="true" className="size-1.5 rounded-full bg-ok" />
-              WhatsApp conectado
-            </span>
-          ) : whatsapp === "other" ? (
-            <Link
-              href="/ajustes/whatsapp"
-              onClick={close}
-              className="inline-flex items-center gap-1.5 justify-self-start rounded-full bg-fail-bg px-2.5 py-1 text-xs font-bold text-fail"
-            >
-              <span aria-hidden="true" className="size-1.5 rounded-full bg-fail" />
-              WhatsApp desconectado, toque para reconectar
-            </Link>
-          ) : null}
           <ul className="grid grid-cols-3 gap-2 [&>li]:min-w-0">
             {(isAdmin ? [...ITEMS, ADMIN_ITEM] : ITEMS).map((item) => {
               const active = pathname === item.href || pathname.startsWith(`${item.href}/`);
@@ -200,6 +204,10 @@ export function AppMenu({
               );
             })}
           </ul>
+          {/* As 4 conexões de Ajustes lado a lado, só com ✓/✕ (sem texto): cada uma leva à sua seção */}
+          <div className="conn-strip justify-self-center">
+            <ConnectionTiles items={connections} onNavigate={close} />
+          </div>
           <div className="flex flex-wrap items-center justify-between gap-2">
             <SignOutButton />
             <span className="ml-auto px-2.5 font-mono text-xs text-muted">Bubbly {version}</span>

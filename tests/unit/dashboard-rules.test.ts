@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { confirmations, deltaPct, pickNext, sameDayPrevMonth, untilLabel } from "@/features/dashboard/rules";
+import { appointmentHref, confirmations, deltaPct, pickNext, sameDayPrevMonth, untilLabel, upcoming } from "@/features/dashboard/rules";
 
 const at = (h: string) => new Date(`2026-11-18T${h}:00-03:00`);
 const row = (s: string, e: string, status: "confirmed" | "done" | "pending_confirmation" | "no_show" | "reschedule_requested" | "cancelled") => ({
@@ -50,5 +50,49 @@ describe("deltaPct e sameDayPrevMonth", () => {
   it("limita ao último dia do mês anterior e vira o ano", () => {
     expect(sameDayPrevMonth("2026-03-31")).toBe("2026-02-28");
     expect(sameDayPrevMonth("2026-01-15")).toBe("2025-12-15");
+  });
+});
+
+describe("upcoming", () => {
+  const withId = (id: string, r: ReturnType<typeof row>) => ({ ...r, id });
+  it("conta os abertos futuros e lista os outros sem o next", () => {
+    const rows = [
+      withId("a", row("08:00", "09:00", "done")),
+      withId("b", row("10:00", "11:00", "confirmed")),
+      withId("c", row("11:00", "12:00", "pending_confirmation")),
+      withId("d", row("13:00", "14:00", "reschedule_requested")),
+    ];
+    const r = upcoming(rows, at("09:30"), "b");
+    expect(r.count).toBe(3);
+    expect(r.later.map((x) => x.id)).toEqual(["c", "d"]);
+  });
+  it("atendimento em andamento conta", () => {
+    const rows = [withId("a", row("10:00", "11:00", "confirmed")), withId("b", row("12:00", "13:00", "confirmed"))];
+    const r = upcoming(rows, at("10:30"), "a");
+    expect(r.count).toBe(2);
+    expect(r.later.map((x) => x.id)).toEqual(["b"]);
+  });
+  it("só concluídos/falta não conta ninguém", () => {
+    const rows = [withId("a", row("08:00", "09:00", "done")), withId("b", row("10:00", "11:00", "no_show")), withId("c", row("12:00", "13:00", "cancelled"))];
+    expect(upcoming(rows, at("07:00"), null)).toEqual({ count: 0, later: [] });
+  });
+  it("limita a lista a 5", () => {
+    const rows = Array.from({ length: 8 }, (_, i) => withId(`r${i}`, row(`1${i}:00`, `1${i}:30`, "confirmed")));
+    const r = upcoming(rows, at("09:00"), "r0");
+    expect(r.count).toBe(8);
+    expect(r.later).toHaveLength(5);
+    expect(r.later[0].id).toBe("r1");
+  });
+});
+
+describe("appointmentHref", () => {
+  it("hoje: abre a agenda sem data, só com o agendamento", () => {
+    expect(appointmentHref(at("10:00"), "a1", "2026-11-18")).toBe("/agenda?appt=a1");
+  });
+  it("outro dia: leva a data junto para o calendário cair no dia certo", () => {
+    expect(appointmentHref(at("10:00"), "a1", "2026-11-17")).toBe("/agenda?d=2026-11-18&appt=a1");
+  });
+  it("escapa o id", () => {
+    expect(appointmentHref(at("10:00"), "a/b", "2026-11-18")).toBe("/agenda?appt=a%2Fb");
   });
 });

@@ -2,6 +2,7 @@ import type { Metadata } from "next";
 import { headers } from "next/headers";
 import { connection, userAgent } from "next/server";
 import { Suspense } from "react";
+import { BirthdayBox } from "@/features/clients/BirthdayBox";
 import { PageShell } from "@/components/ui/PageShell";
 import { withTenant } from "@/db/client";
 import { dayBriefing } from "@/features/appointments/briefing";
@@ -11,9 +12,12 @@ import { DaySchedule } from "@/features/appointments/DaySchedule";
 import { DayHero } from "@/features/appointments/DayHero";
 import { AgendaTabs } from "@/features/dashboard/AgendaTabs";
 import { loadMascotFacts } from "@/features/dashboard/mascot-facts";
+import { loadNext } from "@/features/dashboard/next";
+import { NextDrawer } from "@/features/dashboard/NextDrawer";
+import { openOfDay, upcoming } from "@/features/dashboard/rules";
 import { BoxSkeleton, DeskKpis, DeskNext, DeskSide, DeskWeek } from "@/features/dashboard/Desk";
 import { PlatformNotices } from "@/features/support/ui/PlatformNotices";
-import { dayRange, formatDayTitle, greeting, isDateStr, todayStr } from "@/lib/dates";
+import { addDays, dayRange, formatDayTitle, greeting, isDateStr, todayStr } from "@/lib/dates";
 import { requireTenant } from "@/lib/tenant";
 
 export const metadata: Metadata = { title: "Painel" };
@@ -25,7 +29,8 @@ export const metadata: Metadata = { title: "Painel" };
  */
 export default async function PainelPage({ searchParams }: PageProps<"/agenda">) {
   await connection(); // "hoje" depende do relógio: renderiza a cada pedido
-  const { d } = await searchParams;
+  const { d, appt } = await searchParams;
+  const openId = typeof appt === "string" ? appt : undefined;
   const today = todayStr();
   const date = typeof d === "string" && isDateStr(d) ? d : today;
   const { tenantId, userId, userName } = await requireTenant();
@@ -37,11 +42,26 @@ export default async function PainelPage({ searchParams }: PageProps<"/agenda">)
   const label = formatDayTitle(date);
   // Celular não carrega as caixas do desktop (nem consulta o banco para elas)
   const desk = userAgent({ headers: await headers() }).device.type !== "mobile";
+  // Gaveta dos próximos: só no celular, para o dia aberto (hoje ou outro) e o dia seguinte; o desktop já tem a caixa DeskNext
+  const now = new Date();
+  const drawer = !desk
+      ? await withTenant(tenantId, async (tx) => {
+          const next = await loadNext(tx, rows, date, now);
+          const tomorrow = openOfDay(await listDay(tx, dayRange(addDays(date, 1))));
+          // Em outro dia a contagem parte do começo dele (hoje, de agora)
+          return { next, tomorrow, ...upcoming(rows, date === today ? now : dayRange(date)[0], next?.appointmentId ?? null) };
+        })
+      : null;
   const p = { tenantId, date };
 
   return (
     <PageShell wide title={greeting(new Date(), userName)} subtitle={label.charAt(0).toUpperCase() + label.slice(1)}>
       {date === today ? <PlatformNotices tenantId={tenantId} userId={userId} /> : null}
+      {date === today ? (
+        <Suspense fallback={null}>
+          <BirthdayBox tenantId={tenantId} today={today} />
+        </Suspense>
+      ) : null}
 
       <div className="md:mb-4 md:grid md:grid-cols-2 md:items-stretch md:gap-3 lg:grid-cols-[minmax(0,1.7fr)_repeat(3,minmax(0,1fr))] lg:gap-4">
         <div className="md:col-span-2 md:[&>div]:mb-0 lg:col-span-1">
@@ -74,7 +94,7 @@ export default async function PainelPage({ searchParams }: PageProps<"/agenda">)
           <div className="min-w-0">
             {desk ? (
               <AgendaTabs
-                day={<DaySchedule tenantId={tenantId} date={date} withStrip base="/agenda" actions={false} />}
+                day={<DaySchedule tenantId={tenantId} date={date} withStrip base="/agenda" actions={false} openId={openId} />}
                 week={
                   <Suspense fallback={<BoxSkeleton h="h-48" />}>
                     <DeskWeek {...p} />
@@ -82,7 +102,7 @@ export default async function PainelPage({ searchParams }: PageProps<"/agenda">)
                 }
               />
             ) : (
-              <DaySchedule tenantId={tenantId} date={date} withStrip base="/agenda" actions={false} />
+              <DaySchedule tenantId={tenantId} date={date} withStrip base="/agenda" actions={false} openId={openId} />
             )}
           </div>
         </div>
@@ -102,6 +122,7 @@ export default async function PainelPage({ searchParams }: PageProps<"/agenda">)
           </aside>
         ) : null}
       </div>
+      {drawer ? <NextDrawer next={drawer.next} later={drawer.later} tomorrow={drawer.tomorrow} isToday={date === today} count={drawer.count} /> : null}
     </PageShell>
   );
 }
