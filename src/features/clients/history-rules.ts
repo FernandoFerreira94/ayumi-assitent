@@ -1,3 +1,4 @@
+import { isUuid } from "@/lib/uuid";
 /**
  * Histórico da cliente: regras puras (sem banco). Junta atendimentos, pacotes e dinheiro numa linha do tempo,
  * do mais novo ao mais velho, com cursor para carregar aos poucos.
@@ -27,7 +28,7 @@ export const encodeCursor = (c: Cursor) => `${c.at.toISOString()}|${c.id}`;
 export function decodeCursor(s: string | null | undefined): Cursor | null {
   if (!s) return null;
   const [iso, id] = s.split("|");
-  if (!iso || !id || !/^[0-9a-f-]{36}$/i.test(id)) return null;
+  if (!iso || !id || !isUuid(id)) return null;
   const at = new Date(iso);
   return Number.isNaN(at.getTime()) ? null : { at, id };
 }

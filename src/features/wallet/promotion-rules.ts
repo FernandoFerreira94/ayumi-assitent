@@ -5,6 +5,7 @@
  */
 
 import { applyDiscount, type Discount } from "@/features/appointments/pricing";
+import { isUuid } from "@/lib/uuid";
 import { formatBRL } from "@/lib/dates";
 import { periodText, type PromoFacts } from "./promo-text";
 import { serviceNames } from "./rules";
@@ -104,7 +105,6 @@ export type PromotionDraft = {
 };
 
 const DAY = /^\d{4}-\d{2}-\d{2}$/;
-const UUID = /^[0-9a-f-]{36}$/i;
 
 /** Lê o formulário da promoção. Devolve o campo errado quando algo não fecha. */
 export function parsePromotionDraft(raw: {
@@ -120,7 +120,7 @@ export function parsePromotionDraft(raw: {
   const d = raw.discount;
   if (!d || d === "invalid" || (d.kind === "pct" && d.value > 99)) return { ok: false, field: "discount" };
   const serviceIds = [...new Set(raw.serviceIds ?? [])];
-  if (serviceIds.length < 1 || serviceIds.length > 30 || !serviceIds.every((id) => UUID.test(id)))
+  if (serviceIds.length < 1 || serviceIds.length > 30 || !serviceIds.every((id) => isUuid(id)))
     return { ok: false, field: "serviceIds" };
   const startsOn = raw.startsOn?.trim() || null;
   const endsOn = raw.endsOn?.trim() || null;

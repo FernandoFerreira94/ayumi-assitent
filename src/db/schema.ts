@@ -147,6 +147,12 @@ export const tenantFeatures = pgTable("tenant_features", {
   worksWithTeam: boolean("works_with_team").notNull().default(false),
   featuresSeenAt: timestamp("features_seen_at", { withTimezone: true }),
   teamSetupDismissedAt: timestamp("team_setup_dismissed_at", { withTimezone: true }),
+  /** Fechamento da equipe (0100): período e dia de partida (null = mês civil / semana de segunda) */
+  payrollPeriod: text("payroll_period")
+    .$type<"weekly" | "biweekly" | "semimonthly" | "monthly">()
+    .notNull()
+    .default("monthly"),
+  payrollAnchor: date("payroll_anchor"),
   updatedAt: timestamp("updated_at", { withTimezone: true }).notNull().defaultNow(),
 });
 
@@ -181,6 +187,9 @@ export const professionals = pgTable(
     payoutTo: text("payout_to").$type<"salon" | "professional">().notNull().default("salon"),
     /** Última vez que a dona salvou o vínculo (passo a passo do salão Empresa) */
     termsSavedAt: timestamp("terms_saved_at", { withTimezone: true }),
+    /** Como a dona paga a profissional (0100) e o detalhe (chave Pix etc.), até 200 caracteres */
+    payoutMethod: text("payout_method").$type<"pix" | "cash" | "transfer" | "other">(),
+    payoutDetails: text("payout_details"),
     createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
   },
   (t) => [index("professionals_tenant_active_position").on(t.tenantId, t.active, t.position)],
@@ -831,4 +840,95 @@ export const depositProofs = pgTable(
     index("deposit_proofs_client").on(t.clientId),
     index("deposit_proofs_created").on(t.createdAt),
   ],
+);
+
+/** Fechamento de um período da equipe (0100). Um por salão e início de período. */
+export const payrollClosings = pgTable(
+  "payroll_closings",
+  {
+    id: uuid("id").primaryKey().defaultRandom(),
+    tenantId: uuid("tenant_id")
+      .notNull()
+      .references(() => tenants.id, { onDelete: "cascade" }),
+    periodStart: date("period_start").notNull(),
+    periodEnd: date("period_end").notNull(),
+    closedAt: timestamp("closed_at", { withTimezone: true }).notNull().defaultNow(),
+    /** Id do login que fechou */
+    closedBy: text("closed_by").notNull(),
+    status: text("status").$type<"open" | "settled">().notNull().default("open"),
+  },
+  (t) => [unique("payroll_closings_tenant_start").on(t.tenantId, t.periodStart)],
+);
+
+/** Uma profissional dentro de um fechamento (0100): o que entrou, a parte dela e o total a pagar/receber. */
+export const payrollLines = pgTable(
+  "payroll_lines",
+  {
+    id: uuid("id").primaryKey().defaultRandom(),
+    tenantId: uuid("tenant_id")
+      .notNull()
+      .references(() => tenants.id, { onDelete: "cascade" }),
+    closingId: uuid("closing_id")
+      .notNull()
+      .references(() => payrollClosings.id, { onDelete: "cascade" }),
+    professionalId: uuid("professional_id")
+      .notNull()
+      .references(() => professionals.id),
+    bond: text("bond").notNull(),
+    appointments: integer("appointments").notNull(),
+    receivedCents: integer("received_cents").notNull(),
+    shareCents: integer("share_cents").notNull(),
+    rentCents: integer("rent_cents").notNull(),
+    salaryCents: integer("salary_cents"),
+    adjustCents: integer("adjust_cents").notNull(),
+    totalCents: integer("total_cents").notNull(),
+    direction: text("direction").$type<"pay" | "receive">().notNull(),
+    detail: jsonb("detail").notNull(),
+    status: text("status").$type<"due" | "paid">().notNull().default("due"),
+    paidAt: timestamp("paid_at", { withTimezone: true }),
+    paidBy: text("paid_by"),
+    paidMethod: text("paid_method"),
+    note: text("note"),
+  },
+  (t) => [
+    unique("payroll_lines_closing_professional").on(t.closingId, t.professionalId),
+    index("payroll_lines_tenant_professional").on(t.tenantId, t.professionalId),
+  ],
+);
+
+/** Ajuste avulso (bônus, desconto) ou correção de fechamento anterior (0100). closing_id null = ainda sem fechamento. */
+export const payrollAdjustments = pgTable("payroll_adjustments", {
+  id: uuid("id").primaryKey().defaultRandom(),
+  tenantId: uuid("tenant_id")
+    .notNull()
+    .references(() => tenants.id, { onDelete: "cascade" }),
+  professionalId: uuid("professional_id")
+    .notNull()
+    .references(() => professionals.id),
+  closingId: uuid("closing_id").references(() => payrollClosings.id),
+  amountCents: integer("amount_cents").notNull(),
+  reason: text("reason").notNull(),
+  source: text("source").$type<"manual" | "correction">().notNull(),
+  originClosingId: uuid("origin_closing_id"),
+  createdBy: text("created_by").notNull(),
+  createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
+});
+
+/** Comprovante do pagamento à profissional (0100): imagem até 2 MB no banco, segue o RLS do salão. */
+export const payrollReceipts = pgTable(
+  "payroll_receipts",
+  {
+    id: uuid("id").primaryKey().defaultRandom(),
+    tenantId: uuid("tenant_id")
+      .notNull()
+      .references(() => tenants.id, { onDelete: "cascade" }),
+    lineId: uuid("line_id")
+      .notNull()
+      .references(() => payrollLines.id, { onDelete: "cascade" }),
+    mime: text("mime").$type<"image/jpeg" | "image/png" | "image/webp">().notNull(),
+    bytes: bytea("bytes").notNull(),
+    size: integer("size").notNull(),
+    createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
+  },
+  (t) => [index("payroll_receipts_line").on(t.lineId)],
 );

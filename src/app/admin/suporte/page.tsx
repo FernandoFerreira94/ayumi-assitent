@@ -8,6 +8,7 @@ import { fmtDate } from "@/features/admin/ui/format";
 import { getConversation, listConversations } from "@/features/support/admin";
 import { preview, sortConversations } from "@/features/support/rules";
 import { SupportSheet } from "@/features/support/ui/SupportSheet";
+import { isUuid } from "@/lib/uuid";
 
 export const metadata: Metadata = { title: "Suporte" };
 
@@ -15,7 +16,7 @@ export const metadata: Metadata = { title: "Suporte" };
 export default async function AdminSupportPage({ searchParams }: PageProps<"/admin/suporte">) {
   const { userId } = await requireAdmin();
   const sp = await searchParams;
-  const salao = typeof sp.salao === "string" && /^[0-9a-f-]{36}$/i.test(sp.salao) ? sp.salao : null;
+  const salao = isUuid(sp.salao) ? sp.salao : null;
   const [rows, open] = await Promise.all([listConversations(), salao ? getConversation(salao) : null]);
   await logAdminAccess({ userId, action: "view_support", target: open ? salao! : undefined });
   const list = sortConversations(rows);

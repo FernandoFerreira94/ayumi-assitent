@@ -133,3 +133,14 @@
 
 ## Textos neutros (03/12, merge da main)
 - Seguem a main (#302/#305): masculino genérico e sem "a profissional/ela". Vínculos na tela: **Vínculo CLT** (`employee`, linha "CLT · 10%"), **Parceria** (`partner`, "Parceria · estabelecimento 30%"; o subtítulo mantém "Salão-Parceiro", nome da Lei 13.352) e **Aluguel de espaço** (`rent`). Filtro da agenda "Todos / por profissional", convite "Você recebeu um convite!", entrada "Você trabalha só ou com equipe?". Identificadores e enums não mudaram.
+
+## Período do fechamento e "Como recebe" (segmento 2B, Task 3, migration 0100)
+- `tenant_features.payroll_period` (`weekly` | `biweekly` | `semimonthly` | `monthly`, padrão mensal) e `payroll_anchor` (segunda de partida da quinzena de 2 semanas). `Features.payrollPeriod/payrollAnchor` em `salon/features.ts`; `setPayrollConfig` zera a âncora fora do `biweekly` e, sem âncora, grava a segunda da semana atual.
+- Action `setPayrollPeriod(kind, anchor?)` em `salon/actions.ts` (`payroll.manage`, só a dona; grava mesmo com a comissão desligada). Tela: linha "Fechamento da equipe" em Recursos (`salon/PayrollPeriodRow.tsx`, folha com as 4 opções), só com a comissão ligada.
+- `professionals.payout_method/payout_details`: regra pura em `team/payout.ts` (`validatePayout`: Pix 1–140, transferência e outro exigem detalhe até 200, dinheiro grava null). `savePayout` (`payroll.manage`) e `listPayouts`/`writePayout` em `team/core.ts`. A folha da profissional ganha a seção "Como recebe" e a tabela desktop da Equipe a coluna, só para a dona: o servidor não manda o dado à gerente.
+- LGPD: "Baixar meus dados" ganhou a planilha `equipe` (nome, como recebe, dados de pagamento); o dado some com a profissional/conta pela cascata do salão (desativar uma profissional só a esconde, o dado fica).
+- Testes: `tests/unit/payout.test.ts`, `tests/db/payroll-config.test.ts`.
+
+## Fechamento e "Como recebe" (segmento 2B)
+- A folha da profissional na Equipe tem "Como recebe" (Pix, dinheiro, transferência, outro; só a dona vê). O período do fechamento fica em Recursos > "Fechamento da equipe". Quem fecha e paga: [fechamento.md](fechamento.md).
+- e2e do fluxo completo: `tests/e2e/fechamento.spec.ts`.

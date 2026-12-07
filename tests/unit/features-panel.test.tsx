@@ -12,7 +12,18 @@ const { FeaturesPanel } = await import("@/features/salon/FeaturesPanel");
 
 /** Ajustes > Recursos (prancha tela 5): plano no topo, três interruptores, IA leva a Ajustes > IA, "em breve" sem interruptor. */
 describe("FeaturesPanel", () => {
-  beforeEach(() => vi.clearAllMocks());
+  beforeEach(() => {
+    vi.clearAllMocks();
+    window.matchMedia ??= (q: string) =>
+      ({
+        matches: false,
+        media: q,
+        addEventListener() {},
+        removeEventListener() {},
+        addListener() {},
+        removeListener() {},
+      }) as unknown as MediaQueryList;
+  });
 
   it("plano Individual ou Empresa, com o selo de teste", () => {
     const { rerender } = render(<FeaturesPanel plan="individual" features={DEFAULT_FEATURES} />);

@@ -31,6 +31,10 @@ export const ACTIONS = [
   "team.terms",
   /** Ajustes > Recursos (comissão automática, o que a profissional vê...): só a dona. */
   "salon.features",
+  /** Fechar o período, ver e pagar a equipe toda: só a dona. */
+  "payroll.manage",
+  /** Fechamento de UMA profissional (alvo = ela): a profissional vê só o próprio. */
+  "payroll.own",
   "billing.manage",
   "salon.delete",
 ] as const;
@@ -66,6 +70,7 @@ export function can(role: Role, action: Action, ctx: Context = {}): boolean {
     case "agenda.edit":
     case "finance.own":
     case "calendar.own":
+    case "payroll.own":
       // Só o que é dela: sem profissional ligada ao login, ou alvo do salão todo/de outra, nega.
       return ctx.ownProfessionalId != null && ctx.targetProfessionalId === ctx.ownProfessionalId;
     default:

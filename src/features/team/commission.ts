@@ -112,6 +112,15 @@ export async function commissionsInRange(
   });
 }
 
+/**
+ * Troca o aluguel da linha por outro (o do fechamento) e refaz o saldo. O aluguel entra no saldo com o mesmo sinal
+ * nos dois destinos de pagamento, então basta somar a diferença.
+ */
+export function withRent(row: CommissionRow, rentCents: number): CommissionRow {
+  const balanceCents = row.balanceCents + row.rentCents - rentCents;
+  return { ...row, rentCents, balanceCents, direction: balanceCents >= 0 ? "pay_professional" : "receive_from_professional" };
+}
+
 /** Comissão do mês "YYYY-MM" com os limites de Brasília (`finance/period.monthRange`). */
 export function commissionsForMonth(
   tx: Tx,

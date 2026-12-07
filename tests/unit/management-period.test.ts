@@ -59,6 +59,9 @@ describe("periodPhrase", () => {
   it("mês com 'em', datas com 'de'", () => {
     expect(periodPhrase("dezembro")).toBe("em dezembro");
     expect(periodPhrase("03/11 a 20/11")).toBe("de 03/11 a 20/11");
+    // rótulo de fechamento ("1 a 15 dez") começa com dígito, mas é um período nomeado: "em"
+    expect(periodPhrase("1 a 15 dez")).toBe("em 1 a 15 dez");
+    expect(periodPhrase("24 nov a 7 dez")).toBe("em 24 nov a 7 dez");
   });
 });
 
@@ -110,5 +113,63 @@ describe("rangeLabel", () => {
     expect(rangeLabel("2026-11-03", "2026-11-20", TODAY)).toBe("03/11 a 20/11");
     expect(rangeLabel("2026-11-03", "2026-11-03", TODAY)).toBe("03/11");
     expect(rangeLabel("2025-12-01", "2026-01-31", "2026-03-01")).toBe("01/12/2025 a 31/01/2026");
+  });
+});
+
+describe("resolvePeriod com o fechamento da equipe", () => {
+  const payroll = { open: { start: "2026-12-16", end: "2026-12-31" }, last: { start: "2026-12-01", end: "2026-12-15" } };
+
+  it("atual = período em aberto e anterior = último fechado, com o rótulo de fechamento", () => {
+    const atual = resolvePeriod(undefined, "2026-12-20", payroll);
+    expect(atual).toMatchObject({ key: "atual", label: "16 a 31 dez" });
+    expect(atual.range).toEqual([dayRange("2026-12-16")[0], dayRange("2026-12-31")[1]]);
+    const anterior = resolvePeriod("anterior", "2026-12-20", payroll);
+    expect(anterior).toMatchObject({ key: "anterior", label: "1 a 15 dez" });
+    expect(anterior.range).toEqual([dayRange("2026-12-01")[0], dayRange("2026-12-15")[1]]);
+  });
+
+  it("sem fechamento anterior, 'anterior' segue o mês passado; datas escolhidas não mudam", () => {
+    expect(resolvePeriod("anterior", "2026-12-20", { ...payroll, last: null })).toMatchObject({ label: "novembro" });
+    expect(resolvePeriod("2026-11-03_2026-11-20", "2026-12-20", payroll)).toMatchObject({ key: "custom" });
+    expect(resolvePeriod(undefined, "2026-12-20")).toMatchObject({ label: "dezembro" });
+  });
+});
+
+describe("previousPeriod com o fechamento da equipe (Meus números da profissional)", () => {
+  const T = "2026-12-20";
+  const payroll = {
+    open: { start: "2026-12-16", end: "2026-12-31" },
+    last: { start: "2026-12-01", end: "2026-12-15" },
+    beforeLast: { start: "2026-11-16", end: "2026-11-30" },
+  };
+
+  it("atual compara com o último fechado; anterior, com o fechamento antes dele", () => {
+    const atual = previousPeriod(resolvePeriod("atual", T, payroll), payroll, T);
+    expect(atual.label).toBe("1 a 15 dez");
+    expect(atual.range).toEqual([dayRange("2026-12-01")[0], dayRange("2026-12-15")[1]]);
+    const anterior = previousPeriod(resolvePeriod("anterior", T, payroll), payroll, T);
+    expect(anterior.label).toBe("16 a 30 nov");
+    expect(anterior.range).toEqual([dayRange("2026-11-16")[0], dayRange("2026-11-30")[1]]);
+  });
+
+  it("sem fechamento: atual compara com o mesmo tanto de dias antes; anterior segue o mês (novembro, comparado com outubro)", () => {
+    const none = { open: payroll.open, last: null };
+    const atual = previousPeriod(resolvePeriod("atual", T, none), none, T);
+    expect(atual.label).toBe("o período anterior");
+    expect(atual.range).toEqual([dayRange("2026-11-30")[0], dayRange("2026-12-16")[0]]);
+    expect(previousPeriod(resolvePeriod("anterior", T, none), none, T).label).toBe("outubro");
+  });
+
+  it("só um fechamento: anterior compara com o mesmo tanto de dias antes dele", () => {
+    const one = { open: payroll.open, last: payroll.last };
+    const anterior = previousPeriod(resolvePeriod("anterior", T, one), one, T);
+    expect(anterior.label).toBe("o período anterior");
+    expect(anterior.range).toEqual([dayRange("2026-11-16")[0], dayRange("2026-12-01")[0]]);
+  });
+
+  it("datas escolhidas e sem fechamento seguem a regra de antes", () => {
+    const custom = resolvePeriod("2026-11-11_2026-11-20", T, payroll);
+    expect(previousPeriod(custom, payroll, T).label).toBe("o período anterior");
+    expect(previousPeriod(resolvePeriod("atual", T), undefined, T).label).toBe("novembro");
   });
 });

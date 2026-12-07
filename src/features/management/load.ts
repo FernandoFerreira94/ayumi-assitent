@@ -6,9 +6,21 @@ import { type Day, weekdayOf } from "@/features/hours/slots";
 import { getFeatures } from "@/features/salon/features";
 import { hoursSummary } from "@/features/settings/sections";
 import { canSeeMoney } from "@/features/team/access";
-import { commissionsInRange, type CommissionRow } from "@/features/team/commission";
+import { commissionsInRange, withRent, type CommissionRow } from "@/features/team/commission";
 import { ownerProfessionalOf } from "@/features/team/commission-server";
+import { listPayouts } from "@/features/team/core";
 import { canAs, ownAgendaId, type Actor } from "@/features/team/permissions";
+import type { Payout } from "@/features/team/payout";
+import type { Period as ClosingPeriod } from "@/features/payroll/period";
+import {
+  closingRentOf,
+  closingRentsOf,
+  closingScope,
+  getClosing,
+  listClosings,
+  payrollPeriodsOf,
+  type ClosingRecord,
+} from "@/features/payroll/queries";
 import type { Bond } from "@/features/team/terms";
 import { addDays, todayStr, toInstant } from "@/lib/dates";
 import {
@@ -63,6 +75,8 @@ export type ManagementView = {
 
 export type MyNumbers = {
   period: Period;
+  /** Hoje (YYYY-MM-DD, fuso do salão): os rótulos dos fechamentos levam o ano quando ele muda */
+  today: string;
   showMoney: boolean;
   bond: Bond;
   /** Parte dela no período (no aluguel, tudo o que recebeu) */
@@ -74,12 +88,20 @@ export type MyNumbers = {
   appointments: number;
   occupancyPct: number | null;
   noShowPct: number | null;
+  /** Faltas % do período anterior, para a variação */
+  prevNoShowPct: number | null;
   /** "Seg a Sex", "Seg, Qua e Sex"... */
   hoursSummary: string;
   /** Dia (YYYY-MM-DD, fuso do salão) da próxima folga ou bloqueio dela ou do salão; null sem nenhum */
   nextOff: string | null;
   /** Clientes dela na hora de voltar (mesma janela do Painel) */
   dueReturns: number;
+  /** Fechamentos dela (só a linha dela), mais novo primeiro. null com a comissão desligada */
+  closings: ClosingRecord[] | null;
+  /** O fechamento pedido por `?fechamento=<id>` que não está na lista (mais antigo que os 12 mostrados); só o dela */
+  openedClosing: ClosingRecord | null;
+  /** "Como recebe" que a dona definiu para ela; null = ainda não definido ou comissão desligada */
+  payout: Payout | null;
 };
 
 /** Comissão de quem não aparece em `commissionsInRange` no período: nada recebido, nada a acertar. */
@@ -119,6 +141,9 @@ const periodOf = ([from, to]: [Date, Date], label: string): Period => ({
   to: todayStr(to),
   label,
 });
+
+/** Intervalo [início, fim) em instantes como período de fechamento (datas do salão, fim inclusive). */
+const asClosingPeriod = ([from, to]: [Date, Date]): ClosingPeriod => ({ start: todayStr(from), end: addDays(todayStr(to), -1) });
 
 /** Bloqueios que valem para ela: os dela e os do salão todo. */
 const blocksFor = (all: { professionalId: string | null; start: Date; end: Date }[], id: string): Interval[] =>
@@ -167,12 +192,15 @@ async function hoursOf(tx: Tx, ids: string[]): Promise<Map<string, Day[]>> {
 /**
  * Gestão (dona e gerente). R$ só sai com `canSeeMoney(role)` e a comissão ligada: sem isso a comissão nem é
  * calculada e todo campo de centavos vem null (a gerente nunca recebe valores). Profissional: FORBIDDEN.
+ * `byClosing`: o intervalo é um período de fechamento, então o aluguel segue a regra do fechamento (mês cobrado uma
+ * vez, onde ele termina) e o dinheiro da Gestão bate com o do fechamento. Mês e datas escolhidas seguem `rentDue`.
  */
 export async function loadManagement(
   me: Me,
   range: [Date, Date],
   label: string,
   now = new Date(),
+  opts: { byClosing?: boolean } = {},
 ): Promise<ManagementView> {
   if (!canAs(me, "team.manage")) throw new Error("FORBIDDEN");
   // `memberships` só o dono do banco lê: fora da transação do salão
@@ -190,7 +218,8 @@ export async function loadManagement(
       seeMoney ? commissionsInRange(tx, range) : Promise.resolve([] as CommissionRow[]),
     ]);
     const hours = await hoursOf(tx, stats.map((s) => s.professionalId));
-    const byId = new Map(money.map((c) => [c.professionalId, c]));
+    const rents = seeMoney && opts.byClosing ? await closingRentsOf(tx, asClosingPeriod(range)) : null;
+    const byId = new Map(money.map((c) => [c.professionalId, rents ? withRent(c, rents.get(c.professionalId) ?? 0) : c]));
 
     const cells = new Map<string, ShiftCell>();
     let openTotal = 0;
@@ -256,8 +285,19 @@ export async function loadManagement(
 }
 
 /**
+ * Períodos de fechamento da profissional (o em aberto, o último fechado e o anterior a ele): é por eles que Meus
+ * números anda com a comissão ligada. Null com a comissão desligada (volta ao mês) ou sem agenda própria.
+ */
+export async function loadMyPayrollPeriods(me: Me, today: string) {
+  if (!ownAgendaId(me)) return null;
+  return withTenant(me.tenantId, (tx) => payrollPeriodsOf(tx, today));
+}
+
+/**
  * Meus números (profissional): só a agenda do próprio login (`ownAgendaId`), nunca um id vindo do navegador.
  * R$ só com a comissão ligada; sem ela a comissão nem é calculada.
+ * `byClosing`: o intervalo é um período de fechamento, então o aluguel segue a regra do fechamento (mês cobrado uma
+ * vez, onde ele termina). `closingId` (`?fechamento=`): abre um fechamento dela mesmo fora dos 12 da lista.
  */
 export async function loadMyNumbers(
   me: Me,
@@ -265,6 +305,7 @@ export async function loadMyNumbers(
   prevRange: [Date, Date],
   label: string,
   now = new Date(),
+  opts: { byClosing?: boolean; closingId?: string | null } = {},
 ): Promise<MyNumbers> {
   const id = ownAgendaId(me);
   if (!id) throw new Error("FORBIDDEN");
@@ -275,33 +316,48 @@ export async function loadMyNumbers(
     if (!bond) throw new Error("FORBIDDEN");
     const { commissionEnabled: showMoney } = await getFeatures(tx);
     const today = todayStr(now);
-    const [[stats], blocks, hours, next, due, cur, prev] = await Promise.all([
+    const scope = showMoney ? closingScope(me) : null;
+    const [[stats], [prevStats], blocks, hours, next, due, cur, prev, closings, payouts, closingRent] = await Promise.all([
       proStats(tx, range, now, id),
+      proStats(tx, prevRange, now, id),
       blocksIn(tx, range, id),
       getHours(tx, id),
       nextBlockStart(tx, id, now),
       listDueReturns(tx, addDays(today, -30), addDays(today, 7), now, undefined, id),
       showMoney ? commissionsInRange(tx, range, id) : Promise.resolve([] as CommissionRow[]),
       showMoney ? commissionsInRange(tx, prevRange, id) : Promise.resolve([] as CommissionRow[]),
+      // O escopo da profissional devolve só a linha dela; sem comissão ligada nem consulta
+      scope ? listClosings(tx, scope, 12) : Promise.resolve(null),
+      showMoney ? listPayouts(tx) : Promise.resolve(new Map<string, Payout>()),
+      showMoney && opts.byClosing && bond === "rent" ? closingRentOf(tx, id, asClosingPeriod(range)) : Promise.resolve(null),
     ]);
+    // Pedido por id e fora da lista: só um fechamento com linha dela (o escopo filtra); o resto volta null
+    const wanted = opts.closingId;
+    const openedClosing =
+      scope && wanted && !closings?.some((c) => c.id === wanted) ? await getClosing(tx, wanted, scope) : null;
     const done = stats?.done ?? 0;
     const noShow = stats?.noShow ?? 0;
     return {
       period: periodOf(range, label),
+      today,
       showMoney,
       bond,
       shareCents: showMoney ? (cur[0]?.professionalCents ?? 0) : null,
-      rentCents: showMoney && bond === "rent" ? (cur[0]?.rentCents ?? 0) : null,
+      rentCents: showMoney && bond === "rent" ? (closingRent ?? cur[0]?.rentCents ?? 0) : null,
       prevShareCents: showMoney ? (prev[0]?.professionalCents ?? 0) : null,
       appointments: done,
       occupancyPct: occupancy(stats?.bookedMinutes ?? 0, openMinutes(hours, blocks, range, now)),
       noShowPct: noShowRate(done, noShow),
+      prevNoShowPct: noShowRate(prevStats?.done ?? 0, prevStats?.noShow ?? 0),
       hoursSummary: hoursSummary(hours),
       // Bloqueio já em andamento: a folga é hoje
       nextOff: next ? todayStr(new Date(Math.max(next.getTime(), now.getTime()))) : null,
       // listDueReturns para em 50 (a lista "Para chamar" não precisa de mais): a dica conta no máximo 50, e acima
       // disso o número exato não muda o recado de chamar as clientes.
       dueReturns: due.length,
+      closings,
+      openedClosing,
+      payout: showMoney ? (payouts.get(id) ?? null) : null,
     };
   });
 }

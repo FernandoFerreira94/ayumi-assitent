@@ -1,5 +1,6 @@
 import "server-only";
 import { createHash, randomBytes } from "node:crypto";
+import { isUuid } from "@/lib/uuid";
 import { and, eq, isNotNull } from "drizzle-orm";
 import type { Tx } from "@/db/client";
 import { appointments, clientLedger, paymentsOnline, tenants } from "@/db/schema";
@@ -139,7 +140,7 @@ export async function applyProviderPayment(
   account: { mpUserId: string },
   now = new Date(),
 ): Promise<Applied> {
-  if (!p.externalReference || !/^[0-9a-f-]{36}$/i.test(p.externalReference)) return "ignored";
+  if (!isUuid(p.externalReference)) return "ignored";
   const [c] = await tx.select().from(paymentsOnline).where(eq(paymentsOnline.id, p.externalReference));
   if (!c) return "ignored";
   const d = decideConfirmation(c, p, account);

@@ -66,6 +66,25 @@ d("Agendamentos de uma profissional num intervalo (Postgres real)", () => {
     expect(r?.rows.map((x) => x.status)).toEqual(["no_show", "confirmed"]);
   });
 
+  it("passou do teto de 600: devolve só 600 e marca truncated; no teto exato não marca", async () => {
+    const days = (n: number) => admin`
+      insert into appointments (tenant_id,client_id,service_id,professional_id,starts_at,ends_at,price_cents,status)
+      select ${T}, (select id from clients where tenant_id = ${T} limit 1), (select id from services where tenant_id = ${T} limit 1), ${ana},
+        ('2028-01-01T10:00:00-03:00'::timestamptz + i * interval '1 day'), ('2028-01-01T10:59:00-03:00'::timestamptz + i * interval '1 day'), 8000, 'done'
+      from generate_series(0, ${n - 1}) i`;
+    const range = { professionalId: ana, from: "2028-01-01", to: "2030-12-31" };
+    await days(601);
+    const big = await db.withTenant(T, (tx) => mod.professionalAppointments(tx, T, range));
+    expect(big?.rows).toHaveLength(mod.MAX_ROWS);
+    expect(big?.truncated).toBe(true);
+    await admin`delete from appointments where professional_id = ${ana} and starts_at >= '2028-01-01'`;
+    await days(600);
+    const exact = await db.withTenant(T, (tx) => mod.professionalAppointments(tx, T, range));
+    expect(exact?.rows).toHaveLength(600);
+    expect(exact?.truncated).toBe(false);
+    await admin`delete from appointments where professional_id = ${ana} and starts_at >= '2028-01-01'`;
+  });
+
   it("profissional de outro salão: null (nada vaza)", async () => {
     const r = await db.withTenant(T, (tx) => mod.professionalAppointments(tx, T, { professionalId: outra, ...nov }));
     expect(r).toBeNull();

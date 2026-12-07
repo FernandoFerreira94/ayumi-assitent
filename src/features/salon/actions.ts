@@ -14,7 +14,9 @@ import { adminFromEnv } from "@/features/messaging/evolution-admin";
 import { revokeGoogleOfUser } from "@/features/google/server";
 import { DELETE_CONFIRM, deleteAccountData } from "./delete-account";
 import { exportTenantData, type ExportFiles } from "./export-data";
-import { markFeaturesSeen, setFeatures, setSetupFlags, type Features } from "./features";
+import { PAYROLL_PERIODS } from "@/features/payroll/period";
+import { todayStr } from "@/lib/dates";
+import { markFeaturesSeen, setFeatures, setPayrollConfig, setSetupFlags, type Features } from "./features";
 
 export type { ExportFiles };
 
@@ -170,6 +172,43 @@ export async function saveFeatures(patch: Partial<Features>): Promise<ActionResu
     revalidatePath("/recursos");
     revalidatePath("/clientes");
     revalidatePath("/agenda");
+    return ok();
+  } catch {
+    return fail("UNKNOWN");
+  }
+}
+
+const payrollSchema = z.object({
+  kind: z.enum(PAYROLL_PERIODS),
+  anchor: z
+    .string()
+    .regex(/^[0-9]{4}-[0-9]{2}-[0-9]{2}$/)
+    .refine(isRealMonday, "anchor deve ser uma segunda-feira real")
+    .nullish(),
+});
+
+/** Data de calendário real (rejeita 2026-02-31) e que cai numa segunda-feira. */
+function isRealMonday(s: string): boolean {
+  const d = new Date(`${s}T00:00:00Z`);
+  return !Number.isNaN(d.getTime()) && d.toISOString().slice(0, 10) === s && d.getUTCDay() === 1;
+}
+
+/**
+ * Período do fechamento da equipe (Recursos > Fechamento da equipe). Só a dona (`payroll.manage`). Grava mesmo com a
+ * comissão desligada: é a tela que esconde a linha. A mudança vale para o próximo período a fechar.
+ */
+export async function setPayrollPeriod(
+  kind: (typeof PAYROLL_PERIODS)[number],
+  anchor?: string | null,
+): Promise<ActionResult> {
+  const p = payrollSchema.safeParse({ kind, anchor });
+  if (!p.success) return fail("VALIDATION", String(p.error.issues[0]?.path[0] ?? "kind"));
+  const me = await requireTenant();
+  if (!canAs(me, "payroll.manage")) return fail("FORBIDDEN");
+  try {
+    await withTenant(me.tenantId, (tx) => setPayrollConfig(tx, p.data.kind, p.data.anchor ?? null, todayStr()));
+    revalidatePath("/recursos");
+    revalidatePath("/gestao");
     return ok();
   } catch {
     return fail("UNKNOWN");

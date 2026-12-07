@@ -13,6 +13,8 @@ export const MESSAGE_DAYS = 365;
 export const UNCLEAR_DAYS = 90;
 /** Comprovantes do sinal (imagem da cliente): 90 dias. */
 export const PROOF_DAYS = 90;
+/** Comprovantes de pagamento da equipe: 5 anos (a linha do pagamento fica). */
+export const PAYROLL_RECEIPT_YEARS = 5;
 /** Registro de acesso ao painel do dono: 12 meses. */
 export const ADMIN_AUDIT_DAYS = 365;
 
@@ -24,6 +26,7 @@ export async function runRetention(
   messages: number;
   unclear: number;
   proofs: number;
+  payrollReceipts: number;
   adminAudit: number;
   adminStepUp: number;
 }> {
@@ -41,6 +44,11 @@ export async function runRetention(
   const proofs = await db.execute(
     sql`delete from deposit_proofs where created_at < ${before(PROOF_DAYS * DAY)} returning id`,
   );
+  const receiptsBefore = new Date(now);
+  receiptsBefore.setUTCFullYear(receiptsBefore.getUTCFullYear() - PAYROLL_RECEIPT_YEARS);
+  const receipts = await db.execute(
+    sql`delete from payroll_receipts where created_at < ${receiptsBefore.toISOString()} returning id`,
+  );
   const audit = await db.execute(
     sql`delete from admin_audit_log where created_at < ${before(ADMIN_AUDIT_DAYS * DAY)} returning id`,
   );
@@ -52,6 +60,7 @@ export async function runRetention(
     messages: msgs.length,
     unclear: unclear.length,
     proofs: proofs.length,
+    payrollReceipts: receipts.length,
     adminAudit: audit.length,
     adminStepUp: stepUp.length,
   };

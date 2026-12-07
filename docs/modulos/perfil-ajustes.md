@@ -57,3 +57,6 @@ Links internos apontam direto para a seção (`/ajustes/whatsapp`, `/ajustes/cal
 - `{mapa}` (30/11): link curto `<app>/mapa/<token>` (`salon/map-link`, token = id do estúdio + HMAC do BETTER_AUTH_SECRET; sem URL/segredo volta o link do Google). A página (`app/mapa/[token]/route.ts`, `salon/map-page`, pública no `proxy.ts`) tem só og:title + og:image (sem descrição: o endereço já está na mensagem) e manda a cliente ao Google Maps por script. A imagem (`app/mapa/[token]/imagem`, `salon/map-image`) é o mapa do Google Maps Static API com pino roxo (`GOOGLE_MAPS_STATIC_KEY`, cache de 1 dia por endereço); sem chave ou com erro, cartão com o nome do estúdio (Quicksand em `public/fonts`). Motivo: o link `maps/search` gerava no WhatsApp a prévia genérica do google.com (mapa dos EUA).
 - `saveAddress` revalida `/perfil` e o layout de `/ajustes`.
 - Testes: unit `studio-address`, `studio-map-link`, `booking-text`, `settings-sections`; e2e `endereco.spec.ts`, acessibilidade de `/perfil` em `ajustes.spec.ts`.
+
+## Fechamento da equipe em Recursos (segmento 2B)
+- Recursos ganha a linha "Fechamento da equipe" (Toda semana, A cada 2 semanas, Quinzenal, Mensal), visível só com a comissão ligada; "Baixar meus dados" da dona inclui a planilha `equipe` com "Como recebe". Ver [fechamento.md](fechamento.md).

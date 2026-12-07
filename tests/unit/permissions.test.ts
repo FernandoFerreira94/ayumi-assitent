@@ -106,3 +106,20 @@ describe("atalhos para as actions", () => {
     expect(ERROR_MESSAGES.FORBIDDEN).toMatch(/permiss/i);
   });
 });
+
+describe("fechamento da equipe (payroll)", () => {
+  it("payroll.manage é só da dona", () => {
+    expect(can("owner", "payroll.manage")).toBe(true);
+    expect(can("admin", "payroll.manage")).toBe(false);
+    expect(can("professional", "payroll.manage")).toBe(false);
+  });
+
+  it("payroll.own: a profissional só vê o próprio; dona sempre; gerente nunca", () => {
+    expect(can("owner", "payroll.own")).toBe(true);
+    expect(can("admin", "payroll.own", { targetProfessionalId: ANA })).toBe(false);
+    expect(can("professional", "payroll.own", { ownProfessionalId: ANA, targetProfessionalId: ANA })).toBe(true);
+    expect(can("professional", "payroll.own", { ownProfessionalId: ANA, targetProfessionalId: BIA })).toBe(false);
+    expect(can("professional", "payroll.own", { ownProfessionalId: null, targetProfessionalId: null })).toBe(false);
+    expect(can("professional", "payroll.own", { ownProfessionalId: ANA })).toBe(false);
+  });
+});

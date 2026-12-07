@@ -16,6 +16,7 @@ import {
   deactivateProfessional,
   planMemberRole,
   revokeInvite,
+  writePayout,
   writeTerms,
   updateProfessional,
 } from "./core";
@@ -33,6 +34,7 @@ import { requireSession } from "@/lib/session";
 import { isEmailAllowed } from "@/lib/allowed-emails";
 import { canAs } from "./permissions";
 import { teamInvitePreview } from "./invite-server";
+import { PAYOUT_METHODS, validatePayout } from "./payout";
 import { BONDS, RENT_PERIODS, validateTerms, type Terms } from "./terms";
 import { SERVICE_COLORS, type ServiceColor } from "@/features/services/catalog";
 import { setSetupFlags } from "@/features/salon/features";
@@ -195,6 +197,35 @@ export async function saveTerms(professionalId: string, terms: Terms): Promise<A
   if (!valid.ok) return valid;
   try {
     const res = await withTenant(me.tenantId, (tx) => writeTerms(tx, professionalId, valid.data, new Date()));
+    if (res.ok) revalidatePath("/equipe");
+    return res;
+  } catch {
+    return fail("UNKNOWN");
+  }
+}
+
+const payoutSchema = z.object({
+  method: z.enum(PAYOUT_METHODS),
+  details: z.string().nullable(),
+});
+
+/**
+ * "Como recebe": como a dona paga a profissional (Pix, dinheiro, transferência, outro) e o detalhe. Só a dona
+ * (`payroll.manage`); a gerente nunca grava nem lê. O dado só volta para a própria profissional pelo fechamento.
+ */
+export async function savePayout(
+  professionalId: string,
+  input: { method: (typeof PAYOUT_METHODS)[number]; details: string | null },
+): Promise<ActionResult> {
+  const p = payoutSchema.safeParse(input);
+  if (!p.success || !idSchema.safeParse(professionalId).success)
+    return fail("VALIDATION", String(p.error?.issues[0]?.path[0] ?? "professionalId"));
+  const me = await requireTenant();
+  if (!canAs(me, "payroll.manage")) return fail("FORBIDDEN");
+  const valid = validatePayout(p.data);
+  if (!valid.ok) return valid;
+  try {
+    const res = await withTenant(me.tenantId, (tx) => writePayout(tx, professionalId, valid.data));
     if (res.ok) revalidatePath("/equipe");
     return res;
   } catch {

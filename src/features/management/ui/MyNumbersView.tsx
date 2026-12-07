@@ -1,5 +1,7 @@
 import Link from "next/link";
 import { Icon } from "@/components/ui/Icon";
+import { MyClosings } from "@/features/payroll/ui/MyClosings";
+import { payoutLine } from "@/features/team/payout";
 import type { MyNumbers } from "../load";
 import { ddmm, periodPhrase, type PeriodKey } from "../period";
 import { PeriodChips } from "./PeriodChips";
@@ -18,6 +20,19 @@ function variation(share: number | null, prev: number | null, prevLabel: string)
 }
 
 /**
+ * Faltas: a variação em pontos percentuais sobre o período anterior. Menos faltas é bom (verde), mais é ruim
+ * (vermelho); a seta diz o mesmo sem depender da cor. Sem o período anterior ou igual: sem linha.
+ */
+function noShowTrend(now: number | null, prev: number | null, prevLabel: string) {
+  if (now == null || prev == null || now === prev) return null;
+  const pts = Math.abs(now - prev);
+  const unit = pts === 1 ? "ponto" : "pontos";
+  return now < prev
+    ? { text: `▼ ${pts} ${unit} sobre ${prevLabel}`, tone: "text-ok" }
+    : { text: `▲ ${pts} ${unit} sobre ${prevLabel}`, tone: "text-fail" };
+}
+
+/**
  * Meus números (prancha tela 3): só o que é dela. Um número grande: a parte dela em verde (CLT e parceria), o
  * aluguel do período em âmbar (aluguel) ou, sem a comissão ligada, a ocupação (nenhum R$). Embaixo, os horários dela
  * com atalho para o Expediente e, se houver, as clientes na hora de voltar. Desktop: coluna central `max-w-2xl`.
@@ -26,11 +41,17 @@ export function MyNumbersView({
   data,
   prevLabel,
   periodKey,
+  openClosingId = null,
+  chipLabels,
 }: {
   data: MyNumbers;
   /** Rótulo do período de comparação ("novembro", "o período anterior") */
   prevLabel: string;
   periodKey: PeriodKey;
+  /** `?fechamento=<id>` (aviso de fechamento): abre a folha desse fechamento */
+  openClosingId?: string | null;
+  /** Fechamento da equipe: rótulos dos dois primeiros chips (período em aberto e "Anterior") */
+  chipLabels?: { current: string; previous: string };
 }) {
   const phrase = periodPhrase(data.period.label);
   const rent = data.bond === "rent";
@@ -43,9 +64,9 @@ export function MyNumbersView({
   // A variação é da parte; no aluguel o número grande é outro, então não entra
   const trend = money && !rent ? variation(data.shareCents, data.prevShareCents, prevLabel) : null;
   const minis = [
-    { value: String(data.appointments), label: "atendimentos" },
-    ...(money ? [{ value: pct(data.occupancyPct), label: "ocupação" }] : []),
-    { value: pct(data.noShowPct), label: "faltas" },
+    { value: String(data.appointments), label: "atendimentos", hint: null },
+    ...(money ? [{ value: pct(data.occupancyPct), label: "ocupação", hint: null }] : []),
+    { value: pct(data.noShowPct), label: "faltas", hint: noShowTrend(data.noShowPct, data.prevNoShowPct, prevLabel) },
   ];
 
   return (
@@ -61,6 +82,7 @@ export function MyNumbersView({
         label={data.period.label}
         from={data.period.from}
         to={data.period.to}
+        labels={chipLabels}
       />
 
       <section aria-label="Resumo" className="glass grid grid-cols-1 gap-4 rounded-[1.75rem] px-5 py-4 md:px-6">
@@ -71,10 +93,14 @@ export function MyNumbersView({
         </div>
         <div className={`grid gap-2 ${minis.length === 3 ? "grid-cols-3" : "grid-cols-2"}`}>
           {minis.map((m) => (
-            <Stat key={m.label} value={m.value} label={m.label} />
+            <Stat key={m.label} value={m.value} label={m.label} hint={m.hint} />
           ))}
         </div>
       </section>
+
+      {data.closings ? (
+        <MyClosings closings={data.closings} today={data.today} initialId={openClosingId} extra={data.openedClosing} />
+      ) : null}
 
       <section aria-labelledby="meus-horarios" className="grid gap-2">
         <div className="flex items-center justify-between px-1">
@@ -90,6 +116,18 @@ export function MyNumbersView({
           {data.nextOff ? <p className="font-bold">Próxima folga marcada: {ddmm(data.nextOff)}</p> : null}
         </div>
       </section>
+
+      {data.showMoney ? (
+        <section aria-labelledby="como-recebo" className="grid gap-2">
+          <h2 id="como-recebo" className="px-1 text-base font-bold">
+            Como recebo
+          </h2>
+          <div className="glass rounded-[1.75rem] px-5 py-4 text-sm font-semibold">
+            <p className="font-bold">{data.payout ? payoutLine(data.payout) : "Ainda não definido"}</p>
+            <p className="text-muted">Para mudar, fale com a dona do estabelecimento.</p>
+          </div>
+        </section>
+      ) : null}
 
       {data.dueReturns > 0 ? (
         <aside className="glass flex items-center gap-3 rounded-[1.75rem] px-5 py-3">

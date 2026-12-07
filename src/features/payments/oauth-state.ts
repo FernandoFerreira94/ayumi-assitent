@@ -1,4 +1,5 @@
 import { createHash, createHmac, randomBytes, timingSafeEqual } from "node:crypto";
+import { isUuid } from "@/lib/uuid";
 
 const TTL_MS = 10 * 60_000;
 const key = () => process.env.BETTER_AUTH_SECRET ?? "";
@@ -20,7 +21,7 @@ export function readState(state: string | null, now = new Date()): { tenantId: s
   const want = Buffer.from(mac(payload));
   if (sig.length !== want.length || !timingSafeEqual(sig, want)) return null;
   const [tenantId, exp] = payload.split(".");
-  if (!tenantId || !/^[0-9a-f-]{36}$/i.test(tenantId) || !(Number(exp) > now.getTime())) return null;
+  if (!isUuid(tenantId) || !(Number(exp) > now.getTime())) return null;
   return { tenantId };
 }
 
