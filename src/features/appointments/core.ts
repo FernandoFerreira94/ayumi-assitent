@@ -593,10 +593,13 @@ export async function afterPaymentChange(
     })
     .from(appointments)
     .where(eq(appointments.id, id));
+  const stillPending = await depositPending(tx, id);
+  // Pedido coberto por qualquer caminho: o link agendado perdeu o sentido e não pode segurar os lembretes
+  const clearLink = stillPending ? {} : { depositLinkAt: null };
   const covered =
     !!a &&
     wasPending &&
-    !(await depositPending(tx, id)) &&
+    !stillPending &&
     a.startsAt > now &&
     (a.status === "pending_confirmation" || a.status === "confirmed");
   // Pedido coberto que já paga o preço todo (link ou "Sinal recebido"; vale também para um pedido parcial que cobre
@@ -608,13 +611,17 @@ export async function afterPaymentChange(
   if (covered && !notifyClient && a.status === "pending_confirmation") {
     await tx
       .update(appointments)
-      .set({ status: "confirmed", depositNoticeAt: null, ...settled })
+      .set({ status: "confirmed", depositNoticeAt: null, ...settled, ...clearLink })
       .where(eq(appointments.id, id));
     return;
   }
   await tx
     .update(appointments)
-    .set({ depositNoticeAt: covered && notifyClient ? new Date(now.getTime() + DEPOSIT_WAIT_MS) : null, ...settled })
+    .set({
+      depositNoticeAt: covered && notifyClient ? new Date(now.getTime() + DEPOSIT_WAIT_MS) : null,
+      ...settled,
+      ...clearLink,
+    })
     .where(eq(appointments.id, id));
 }
 

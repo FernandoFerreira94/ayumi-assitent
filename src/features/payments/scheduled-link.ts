@@ -142,8 +142,10 @@ export async function sendDepositLinkNow(
     const port = t?.instance ? messagingForInstance(t.instance) : null;
     const a = await loadAppointment(tenantId, appointmentId);
     if (!a) return { r: "skipped", code: "NOT_FOUND" };
-    if (!a.phone) return { r: "skipped", code: "NO_PHONE" };
-    if (a.optedOut) return { r: "skipped", code: "CLIENT_OPTED_OUT" };
+    // Com os dados já no aviso: quem ficou sem telefone ou pediu SAIR depois de agendar não recebe o link, e a dona precisa saber
+    info = { client: a.client, service: a.service, startsAt: a.startsAt, cents: (a.requested ?? 0) - a.paid };
+    if (!a.phone) return { r: "skipped", code: "NO_PHONE", info };
+    if (a.optedOut) return { r: "skipped", code: "CLIENT_OPTED_OUT", info };
     const reserved = isReserved(
       { status: a.status, startsAt: a.startsAt, depositRequestedCents: a.requested, paidCents: a.paid },
       now,
@@ -151,7 +153,6 @@ export async function sendDepositLinkNow(
     if (!reserved) return { r: "skipped", code: "APPOINTMENT_CLOSED" };
 
     const left = (a.requested ?? 0) - a.paid;
-    info = { client: a.client, service: a.service, startsAt: a.startsAt, cents: left };
     // Sem WhatsApp do estabelecimento o link não sai: falha (a dona é avisada), não "pulado"
     if (!port || !t) return { r: "failed", code: "WHATSAPP_OFFLINE", info };
 
@@ -295,8 +296,24 @@ export async function sendDueDepositLinks(
   for (const row of due) {
     const o = await sendDepositLinkNow(tenantId, row.id, now);
     if (o.r === "sent") run.sent++;
-    else if (o.r === "skipped") run.skipped++;
-    else {
+    else if (o.r === "skipped") {
+      run.skipped++;
+      // Sem telefone ou pediu SAIR: o link não sai e a dona é avisada (outros "pulados" são corrida normal)
+      if (push && o.info && (o.code === "NO_PHONE" || o.code === "CLIENT_OPTED_OUT")) {
+        const startsAt = new Date(row.starts_at);
+        await withTenant(tenantId, (tx) =>
+          sendToAll(tx, push, {
+            title: `Não mandei o link de ${firstName(o.info!.client)}`,
+            body:
+              o.code === "NO_PHONE"
+                ? `O link de ${formatBRL(o.info!.cents)} (${o.info!.service} ${slotLabel(startsAt, now)}) não saiu: a cliente está sem WhatsApp cadastrado.`
+                : `O link de ${formatBRL(o.info!.cents)} (${o.info!.service} ${slotLabel(startsAt, now)}) não saiu: a cliente pediu para não receber mensagens (SAIR).`,
+            url: `/agenda?d=${todayStr(startsAt)}`,
+            tag: "link-agendado",
+          }),
+        ).catch((e) => log("warn", "deposit_link_push_failed", errCode(e)));
+      }
+    } else {
       run.failed++;
       const startsAt = new Date(row.starts_at);
       if (o.code === "WHATSAPP_UNAVAILABLE" && startsAt.getTime() - now.getTime() >= LINK_RETRY_MIN_LEAD_MS) {

@@ -316,6 +316,47 @@ d("agendar com link do pagamento agendado (Postgres real)", () => {
       return push();
     };
 
+    it("cliente que pediu SAIR ou ficou sem telefone: não manda e avisa a dona; horário fechado não avisa", async () => {
+      const preps: [string, () => Promise<unknown>][] = [
+        ["SAIR", () => admin`update clients set opted_out_at = now() where id = ${C}`],
+        ["sem telefone", () => admin`update clients set phone_e164 = null where id = ${C}`],
+      ];
+      await withPush(); // uma inscrição só; cada rodada usa uma porta nova
+      for (const [, prep] of preps) {
+        await clearAppointments();
+        await admin`update clients set opted_out_at = null, phone_e164 = '+5511987650000' where id = ${C}`;
+        const { at } = await schedule();
+        await prep();
+        const p = push();
+        expect(await (await sched()).sendDueDepositLinks(T, at, p.port)).toEqual({ sent: 0, failed: 0, skipped: 1 });
+        expect(sent).toHaveLength(0);
+        expect(p.calls).toEqual([expect.objectContaining({ title: "Não mandei o link de Ana", tag: "link-agendado" })]);
+      }
+      await clearAppointments();
+      await admin`update clients set opted_out_at = null, phone_e164 = '+5511987650000' where id = ${C}`;
+      const { id, at } = await schedule();
+      await admin`update appointments set status = 'cancelled' where id = ${id}`;
+      const p = push();
+      await (await sched()).sendDueDepositLinks(T, at, p.port);
+      expect(p.calls).toHaveLength(0);
+    });
+
+    it("pedido coberto por qualquer caminho limpa o link agendado (o lembrete segue o fluxo normal)", async () => {
+      const { id } = await schedule();
+      await admin`update appointments set deposit_link_at = ${new Date(Date.now() + 3 * 86_400_000)} where id = ${id}`;
+      const [a] = await admin`select deposit_requested_cents as r from appointments where id = ${id}`;
+      // Pago pela metade: o pedido ainda não foi coberto, o agendamento fica
+      await admin`insert into client_ledger (tenant_id,client_id,appointment_id,kind,amount_cents,method) values (${T},${C},${id},'payment',${Math.floor(a.r / 2)},'pix')`;
+      const core = await import("@/features/appointments/core");
+      const { withTenant } = await import("@/db/client");
+      await withTenant(T, (tx) => core.afterPaymentChange(tx, id, true, false));
+      expect((await state(id)).deposit_link_at).not.toBeNull();
+      // O resto chega: coberto, o agendamento some
+      await admin`insert into client_ledger (tenant_id,client_id,appointment_id,kind,amount_cents,method) values (${T},${C},${id},'payment',${a.r - Math.floor(a.r / 2)},'pix')`;
+      await withTenant(T, (tx) => core.afterPaymentChange(tx, id, true, false));
+      expect((await state(id)).deposit_link_at).toBeNull();
+    });
+
     it("sem WhatsApp do estabelecimento: falha com aviso, não some em silêncio", async () => {
       const { id, at } = await schedule();
       await admin`update tenants set whatsapp_instance = null where id = ${T}`;
