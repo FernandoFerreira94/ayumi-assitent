@@ -192,7 +192,7 @@ export async function sendDepositLinkNow(
     if (!mp && !t.pixKey?.trim()) {
       log("warn", "deposit_link_no_way_to_pay", {});
       await releaseSend(tenantId, appointmentId, now, claim.prev);
-      return { r: "failed", code: "VALIDATION", info };
+      return { r: "failed", code: "PAY_NO_WAY", info };
     }
     const code = mp ? null : pixCopyPaste({ key: t.pixKey, name: t.name, city: t.city, cents: left });
     let text: string;

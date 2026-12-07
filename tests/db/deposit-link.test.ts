@@ -359,6 +359,15 @@ d("agendar com link do pagamento agendado (Postgres real)", () => {
       expect((await state(id)).deposit_link_sent_at).toBeNull();
     });
 
+    it("botão Mandar agora sem Mercado Pago e sem chave Pix: erro claro (PAY_NO_WAY), nada sai", async () => {
+      await admin`update tenants set deposit_mode = 'pix_key', pix_key = null where id = ${T}`;
+      const { id } = await schedule();
+      const c = await import("@/features/payments/charge-actions");
+      expect(await c.sendDepositLinkNowAction(id)).toMatchObject({ ok: false, code: "PAY_NO_WAY" });
+      expect(sent).toHaveLength(0);
+      expect((await state(id)).deposit_link_sent_at).toBeNull();
+    });
+
     it("retry de 5 min só vale se o link continua sem agendamento, sem envio e em aberto", async () => {
       const m = await sched();
       // estado igual ao do claim do worker (deposit_link_at zerado): o retry agenda
