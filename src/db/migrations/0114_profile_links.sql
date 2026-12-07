@@ -1,4 +1,4 @@
--- 0113 · Link "complete seu cadastro" na 1ª mensagem (onda 1, Task 6).
+-- 0114 · Link "complete seu cadastro" na 1ª mensagem (onda 1, Task 6).
 -- Numeração: o plano previa 0103; a pasta já passou de 0112. Só colunas/tabelas novas; nada existente muda.
 --   tenants.profile_link_on     chave "Pedir o aniversário no 1º agendamento" (Ajustes > Mensagens > Aniversário); padrão desligada.
 --   client_profile_links        link de uso público (/c/<token>); guarda só o SHA-256 do token. Vale 60 dias; usado_at marca o

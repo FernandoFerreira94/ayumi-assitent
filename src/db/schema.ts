@@ -91,7 +91,7 @@ export const tenants = pgTable("tenants", {
   birthdayOfferDays: smallint("birthday_offer_days").notNull().default(30),
   /** Parabéns automático às 9h (0111; envio pelo job das 9h, birthday-run.ts) */
   birthdayAutoSend: boolean("birthday_auto_send").notNull().default(false),
-  /** Pede o aniversário pelo link na 1ª mensagem de agendamento (0113; padrão desligado) */
+  /** Pede o aniversário pelo link na 1ª mensagem de agendamento (0114; padrão desligado) */
   profileLinkOn: boolean("profile_link_on").notNull().default(false),
   /** SHA-256 do token do link de calendário assinado (Calendário do iPhone); null = link desligado */
   calendarTokenHash: text("calendar_token_hash").unique(),
