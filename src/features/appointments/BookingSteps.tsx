@@ -18,6 +18,7 @@ import { formatDuration } from "@/features/services/catalog";
 import { bookingText } from "@/features/reminders/text";
 import { LINK_HOURS, linkOptions } from "@/features/payments/link-schedule";
 import { suggestedDeposit } from "@/features/wallet/rules";
+import { SellPackageSheet } from "@/features/wallet/PackageSheets";
 import { loadClientPackages, loadRunningPromotions, type RunningPromotion } from "@/features/wallet/actions";
 import {
   chooseSession,
@@ -147,6 +148,8 @@ export function BookingSteps(p: BookingStepsProps) {
   /** Pacotes da cliente escolhida (com sessão sobrando) e se esta vez usa o pacote. */
   const [pkgs, setPkgs] = useState<{ clientId: string; list: PackageOnHand[] } | null>(null);
   const [usePkg, setUsePkg] = useState(true);
+  /** Sobe depois de vender um pacote na própria folha: recarrega os pacotes da cliente. */
+  const [pkgTick, setPkgTick] = useState(0);
   /** Presente de aniversário livre da cliente escolhida e se esta vez usa o presente. */
   const [gifts, setGifts] = useState<{ clientId: string; gift: Gift | null } | null>(null);
   /** Cliente para quem a pessoa desligou o presente: ao trocar de cliente o presente volta a valer (padrão: usar). */
@@ -190,7 +193,7 @@ export function BookingSteps(p: BookingStepsProps) {
     return () => {
       alive = false;
     };
-  }, [clientId]);
+  }, [clientId, pkgTick]);
 
   useEffect(() => {
     if (!clientId) return;
@@ -609,6 +612,8 @@ export function BookingSteps(p: BookingStepsProps) {
                 pkg={pkgPick}
                 usePkg={usePkg}
                 setUsePkg={setUsePkg}
+                offerTo={clientId && client ? { id: clientId, name: client.name } : null}
+                onSold={() => setPkgTick((n) => n + 1)}
                 outside={outside}
                 kind={kind}
                 raw={raw}
@@ -1253,6 +1258,9 @@ function ReviewStep(props: {
   pkg: PickedSession | null;
   usePkg: boolean;
   setUsePkg: (v: boolean) => void;
+  /** Cliente escolhida: sem pacote ativo, dá para oferecer um aqui mesmo */
+  offerTo: { id: string; name: string } | null;
+  onSold: () => void;
   outside: boolean;
   pauseText: string | null;
   promo: { promo: RunningPromotion; offCents: number } | null;
@@ -1395,6 +1403,18 @@ function ReviewStep(props: {
             Usar sessão do pacote
             <Switch checked={props.usePkg} onChange={props.setUsePkg} label="Usar sessão do pacote" />
           </div>
+        </div>
+      ) : props.offerTo ? (
+        <div className="mt-3 flex items-center justify-between gap-3 rounded-2xl bg-soft px-4 py-3">
+          <p className="min-w-0 flex-1 text-sm font-semibold text-muted">Sem pacote ativo. Oferecer um pacote?</p>
+          <SellPackageSheet
+            clientId={props.offerTo.id}
+            clientName={props.offerTo.name}
+            nested
+            onSold={props.onSold}
+            triggerClassName="btn-tint min-h-11 shrink-0 rounded-full px-4 text-sm font-bold"
+            label="Oferecer pacote"
+          />
         </div>
       ) : null}
       {props.promo ? (
