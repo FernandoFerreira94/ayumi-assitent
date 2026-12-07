@@ -50,11 +50,14 @@ const centsText = (cents: number | null) => (cents == null ? "" : maskMoney(Stri
 export function ProductSheet({
   product,
   creating,
+  categories,
   onClose,
   onMove,
 }: {
   product: ProductRow | null;
   creating: boolean;
+  /** Categorias já usadas nos produtos do estúdio */
+  categories: string[];
   onClose: () => void;
   onMove: (productId: string, kind: SheetKind) => void;
 }) {
@@ -129,6 +132,7 @@ export function ProductSheet({
                 <ProductForm
                   key={product?.id ?? "novo"}
                   product={product}
+                  categories={categories}
                   onSaved={(isNew) => {
                     notify.success(isNew ? "Produto cadastrado" : "Produto salvo");
                     onClose();
@@ -167,10 +171,21 @@ export function ProductSheet({
   );
 }
 
-function ProductForm({ product, onSaved }: { product: ProductRow | null; onSaved: (isNew: boolean) => void }) {
+function ProductForm({
+  product,
+  categories,
+  onSaved,
+}: {
+  product: ProductRow | null;
+  categories: string[];
+  onSaved: (isNew: boolean) => void;
+}) {
   // Campos controlados: o form da ação reinicia os não controlados, e um erro apagaria o que foi digitado
   const [name, setName] = useState(product?.name ?? "");
   const [category, setCategory] = useState(product?.category ?? "");
+  // "Nova" abre o campo de texto; categoria atual que não está na lista também entra como opção
+  const [newCategory, setNewCategory] = useState(false);
+  const options = category && !categories.includes(category) && !newCategory ? [...categories, category] : categories;
   const [initialQty, setInitialQty] = useState("");
   const [minStock, setMinStock] = useState(product?.minStock != null ? String(product.minStock) : "");
   const [useKind, setUseKind] = useState<UseKind>(product?.useKind ?? "sale");
@@ -256,20 +271,56 @@ function ProductForm({ product, onSaved }: { product: ProductRow | null; onSaved
       {margin !== null ? (
         <p className={`text-base font-bold ${margin < 0 ? "text-fail" : "text-ok"}`}>Margem de {margin}%</p>
       ) : null}
-      <div className="grid grid-cols-2 gap-3">
-        <label className="grid gap-1 text-sm font-bold">
+      <div className="grid gap-1">
+        <p id="category-label" className="pb-1 text-sm font-bold">
           Categoria (opcional)
+        </p>
+        <input type="hidden" name="category" value={category} />
+        <div role="radiogroup" aria-labelledby="category-label" className="flex flex-wrap gap-2">
+          {options.map((c) => (
+            <button
+              key={c}
+              type="button"
+              role="radio"
+              aria-checked={!newCategory && category === c}
+              onClick={() => {
+                setNewCategory(false);
+                setCategory(category === c ? "" : c);
+              }}
+              className="btn-glass min-h-11 rounded-full px-4 text-base font-bold aria-checked:bg-primary aria-checked:text-on-primary"
+            >
+              {c}
+            </button>
+          ))}
+          <button
+            type="button"
+            role="radio"
+            aria-checked={newCategory}
+            onClick={() => {
+              setNewCategory(true);
+              setCategory("");
+            }}
+            className="btn-glass inline-flex min-h-11 items-center gap-1 rounded-full px-4 text-base font-bold aria-checked:bg-primary aria-checked:text-on-primary"
+          >
+            <Icon name="plus" size={16} />
+            Nova categoria
+          </button>
+        </div>
+        {newCategory ? (
           <input
-            name="category"
             maxLength={24}
             value={category}
             onChange={(e) => setCategory(e.target.value)}
             placeholder="Ex.: Cabelo"
+            aria-label="Nome da nova categoria"
             className={fieldClass}
             aria-invalid={err?.field === "category"}
             autoComplete="off"
+            autoFocus
           />
-        </label>
+        ) : null}
+      </div>
+      <div className="grid grid-cols-2 gap-3">
         <label className="grid gap-1 text-sm font-bold">
           Estoque mínimo
           <input

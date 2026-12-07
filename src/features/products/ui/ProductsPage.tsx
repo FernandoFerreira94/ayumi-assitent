@@ -259,6 +259,9 @@ export function ProductsPage({
       <ProductSheet
         product={current}
         creating={creating}
+        categories={[...new Set(products.map((p) => p.category).filter((c): c is string => !!c))].sort((a, b) =>
+          a.localeCompare(b, "pt-BR"),
+        )}
         onClose={() => {
           setOpenId(null);
           setCreating(false);
