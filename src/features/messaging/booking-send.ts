@@ -156,7 +156,7 @@ export async function sendBookingMessage(
 
 /**
  * Botão "Enviar agora" do cartão: o estabelecimento pediu, então sai mesmo com a mensagem desligada na Central.
- * Cliente com SAIR, sem telefone ou horário que já passou/não está em aberto não recebe (o motivo vai para a tela).
+ * Cliente com SAIR, sem telefone ou horário que não está em aberto não recebe (o motivo vai para a tela). Horário que já passou recebe, pois o envio foi pedido.
  */
 export async function sendBookingNow(tenantId: string, appointmentId: string, now = new Date()): Promise<ActionResult> {
   const o = await deliverBooking(tenantId, appointmentId, now, { manual: true });
@@ -179,7 +179,8 @@ async function deliverBooking(
     // Sem telefone (cliente do Instagram): não tem para onde mandar
     if (!a.phone) return { r: "skipped", code: "NO_PHONE" };
     if (a.optedOut) return { r: "skipped", code: "CLIENT_OPTED_OUT" };
-    if (a.startsAt <= now) return { r: "skipped", code: "APPOINTMENT_CLOSED" };
+    // Automático nunca avisa horário que já passou; o "Enviar agora" é pedido da dona e sai mesmo assim
+    if (!opts.manual && a.startsAt <= now) return { r: "skipped", code: "APPOINTMENT_CLOSED" };
     if (a.status !== "pending_confirmation" && a.status !== "confirmed")
       return { r: "skipped", code: "APPOINTMENT_CLOSED" };
     // Sinal pedido que o crédito da cliente ainda não cobriu: vai com o valor e o Pix

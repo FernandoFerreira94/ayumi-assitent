@@ -151,9 +151,12 @@ class NotSent extends Error {
   }
 }
 
-/** Horário em aberto e no futuro, de cliente com telefone: só aí a folha tem o que enviar. */
-const sendable = (a: Row, now: Date) =>
-  !!a.phone && a.startsAt > now && (a.status === "pending_confirmation" || a.status === "confirmed");
+/**
+ * Horário em aberto, de cliente com telefone: só aí a folha tem o que enviar. Vale também para horário que já passou:
+ * o envio manual é pedido da dona (só o automático fica em silêncio, e isso é checado nos workers).
+ */
+const sendable = (a: Row) =>
+  !!a.phone && (a.status === "pending_confirmation" || a.status === "confirmed");
 
 export async function loadAppointmentMessages(
   tenantId: string,
@@ -166,7 +169,7 @@ export async function loadAppointmentMessages(
     withTenant(tenantId, (tx) => outgoingOf(tx, appointmentId)),
   ]);
   if (!a) return fail("NOT_FOUND");
-  if (!sendable(a, now)) return fail("APPOINTMENT_CLOSED");
+  if (!sendable(a)) return fail("APPOINTMENT_CLOSED");
   const delivery = (at: Date | null) => (sentAt(sent, at)?.delivery as Delivery | null | undefined) ?? null;
   const auto = firstReminderAt(a.startsAt, now, { first: t?.first ?? true, hours: t?.hours ?? DEFAULT_REMINDER_HOURS });
   return ok({
@@ -206,7 +209,7 @@ export async function sendConfirmRequestNow(
   if (!a) return fail("NOT_FOUND");
   if (!a.phone) return fail("NO_PHONE");
   if (a.optedOut) return fail("CLIENT_OPTED_OUT");
-  if (!sendable(a, now)) return fail("APPOINTMENT_CLOSED");
+  if (!sendable(a)) return fail("APPOINTMENT_CLOSED");
   const prev = a.reminderSentAt;
   // Reserva antes de enviar (como o claimDue do worker): se a rodada pegou o mesmo horário agora, só um manda
   const claimed = await withTenant(tenantId, (tx) =>
