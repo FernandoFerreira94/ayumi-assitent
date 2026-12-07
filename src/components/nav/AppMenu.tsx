@@ -171,10 +171,6 @@ export function AppMenu({
           >
             Meu perfil
           </Link>
-          {/* As 4 conexões de Ajustes lado a lado, só com ✓/✕ (sem texto): cada uma leva à sua seção */}
-          <div className="conn-strip">
-            <ConnectionTiles items={connections} onNavigate={close} />
-          </div>
           <ul className="grid grid-cols-3 gap-2 [&>li]:min-w-0">
             {(isAdmin ? [...ITEMS, ADMIN_ITEM] : ITEMS).map((item) => {
               const active = pathname === item.href || pathname.startsWith(`${item.href}/`);
@@ -208,6 +204,10 @@ export function AppMenu({
               );
             })}
           </ul>
+          {/* As 4 conexões de Ajustes lado a lado, só com ✓/✕ (sem texto): cada uma leva à sua seção */}
+          <div className="conn-strip justify-self-center">
+            <ConnectionTiles items={connections} onNavigate={close} />
+          </div>
           <div className="flex flex-wrap items-center justify-between gap-2">
             <SignOutButton />
             <span className="ml-auto px-2.5 font-mono text-xs text-muted">Bubbly {version}</span>
