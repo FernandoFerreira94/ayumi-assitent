@@ -21,7 +21,7 @@ const d = url ? describe : describe.skip;
 /** Recibo de pagamento (/fechamentos/<id>/recibo/<professionalId>): quem abre o quê. */
 d("recibo da profissional (Postgres real)", () => {
   let admin: ReturnType<typeof postgres>;
-  let T: string, X: string, bia: string, carla: string, closingId: string;
+  let T: string, X: string, bia: string, carla: string, dani: string, closingId: string;
   let Page: typeof import("@/app/(print)/fechamentos/[id]/recibo/[professionalId]/page").default;
   const sfx = Date.now();
 
@@ -41,6 +41,9 @@ d("recibo da profissional (Postgres real)", () => {
       values (${T}, ${closingId}, ${bia}, 'partner', 38, 356000, 142400, 0, 0, 142400, 'pay', '{}'::jsonb, 'paid', '2026-12-16T15:00:00-03:00', 'pix')`;
     await admin`insert into payroll_lines (tenant_id, closing_id, professional_id, bond, appointments, received_cents, share_cents, rent_cents, adjust_cents, total_cents, direction, detail)
       values (${T}, ${closingId}, ${carla}, 'employee', 26, 343400, 171700, 0, -10000, 161700, 'pay', '{}'::jsonb)`;
+    [{ id: dani }] = await admin`insert into professionals (tenant_id, display_name, position) values (${T},'Dani',2) returning id`;
+    await admin`insert into payroll_lines (tenant_id, closing_id, professional_id, bond, appointments, received_cents, share_cents, rent_cents, adjust_cents, total_cents, direction, detail)
+      values (${T}, ${closingId}, ${dani}, 'employee', 5, 50000, 25000, 0, -30000, 5000, 'receive', '{}'::jsonb)`;
   });
   afterAll(async () => {
     await admin`delete from tenants where id in (${T}, ${X})`;
@@ -86,5 +89,14 @@ d("recibo da profissional (Postgres real)", () => {
   it("linha ainda sem pagamento: o recibo diz que o pagamento não foi registrado", async () => {
     as("owner", null);
     expect(await html(closingId, carla)).toContain("Pagamento ainda não registrado");
+  });
+
+  it("funcionária cujo desconto passa da parte (receive sem aluguel): 'A acertar', nunca 'aluguel'", async () => {
+    as("owner", null);
+    const page = await html(closingId, dani);
+    expect(page).not.toMatch(/[Aa]luguel do período|Total do aluguel/);
+    expect(page).toContain("Parte da profissional");
+    expect(page).toContain("A acertar");
+    expect(page).toContain("R$ 250,00");
   });
 });

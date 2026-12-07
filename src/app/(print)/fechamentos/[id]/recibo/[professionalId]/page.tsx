@@ -34,7 +34,8 @@ export default async function ReciboPage({ params }: PageProps<"/fechamentos/[id
   if (!r) notFound();
 
   const { salon, closing, line: l } = r;
-  const rent = l.direction === "receive";
+  const rent = l.bond === "rent"; // direction=receive também ocorre com desconto maior que a parte (sem aluguel)
+  const toSettle = l.direction === "receive" && !rent;
   const paid = paidLine(l);
   const now = new Date();
 
@@ -82,7 +83,7 @@ export default async function ReciboPage({ params }: PageProps<"/fechamentos/[id
           </p>
         ))}
         <div className={`${row} text-base`}>
-          <span className="font-bold">{rent ? "Total do aluguel" : "Total pago"}</span>
+          <span className="font-bold">{rent ? "Total do aluguel" : toSettle ? "A acertar" : "Total pago"}</span>
           <b className="text-lg tabular-nums">{exactMoney(l.totalCents)}</b>
         </div>
         <div className={row}>
