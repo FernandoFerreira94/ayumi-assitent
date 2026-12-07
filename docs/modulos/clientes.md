@@ -40,7 +40,7 @@
 
 - `/clientes` com `PageShell wide`. A partir de 1024 px (`ClientsDesk`, `useIsDesk`): tocar no nome **escolhe** a cliente e a ficha fica aberta ao lado (`ClientPanel`, mesmo miolo da folha: `ClientCardContent` + `useClientCard` exportados de `ClientRow.tsx`); sem ninguém escolhida, o lado mostra o resumo (total, sumidas, novas, para chamar). Abaixo de 1024 px nada muda (folha como antes).
 - Filtros `?f=sumidas|fieis|novas` (`clients/filters.ts`, puro e testado): sumidas = 60+ dias sem vir e sem horário marcado; mais fiéis = top 20 por visitas; novas = cadastro nos últimos 30 dias. Números por cliente em `core.clientStats` (um `group by` em `appointments`); a linha mostra "N visitas · última há X dias" só no desktop.
-- Aniversariantes ficou de fora: `clients` não tem data de nascimento (precisaria de migration).
+- Aniversariantes ficou de fora aqui; entrou na onda 1 (ver "Aniversário" abaixo, 07/12).
 - 19/11 (carteira PR 3): a ficha mostra "Crédito no salão" com extrato e Devolver (`wallet/ClientWallet.tsx`; `loadClientCard` traz `wallet`). Ver [carteira.md](carteira.md).
 - 19/11 (carteira PR 4): a ficha mostra "Pacotes" (sessões que restam, validade) e Vender pacote. Ver [carteira.md](carteira.md).
 
@@ -90,3 +90,29 @@
 - Ligar "Profissional vê todos os clientes" fica em Ajustes > Recursos (`saveFeatures`, ver `equipe.md`); e2e em `tests/e2e/equipe.spec.ts`.
 - Cuidados: "não respondeu" do sino (`listNoReplies`) e "Para chamar" do Painel (`loadDashboard`) ainda são do salão para a profissional.
 - Teste: `tests/db/clients-professional.test.ts`.
+
+## Aniversário (07/12, onda 1)
+
+- **Dado:** migration `0110_client_birthday.sql`: `clients.birth_day` e `birth_month` (smallint, anuláveis, sem ano). CHECK: os dois nulos ou os dois preenchidos, dia válido para o mês (29/02 aceito). Anonimizar a cliente (`deleteClientRow`) zera os dois.
+- **Regras puras** em `clients/birthday-rules.ts` (sem banco, seguro para o bundle do navegador; `birthday.ts` reexporta): `parseBirthday("dd/mm")` (vazio = `undefined`, inválido = `null`), `toBirthday(dia, mês)` (valida números vindos de vCard/Google/celular) e `birthdayOn(b, "YYYY-MM-DD")`: quem faz 29/02 comemora em 28/02 nos anos não bissextos.
+- **Consulta:** `clients/birthday.listBirthdays(tx, from, days)` devolve `{ id, name, phoneE164 | null, date }` por data e nome; **nunca** inclui anonimizada; cliente sem telefone vem com `phoneE164: null` (a tela mostra sem o botão de parabéns e o automático não envia). Vale a janela `from .. from+days-1`, com virada de ano.
+- **Cadastro:** `clientInput.birthday` ("dd/mm", erro "Data inválida") vira `ClientInput.birthday`. `insertClient` grava; `updateClientRow` só mexe se o input trouxer aniversário (mesma regra do e-mail), então editar sem preencher não apaga.
+- **Importação:** `contacts/parse` lê `BDAY` do vCard (`--MMDD`, `--MM-DD`, `YYYYMMDD`, `YYYY-MM-DD`); `contacts/google` pede `birthdays` e usa `date.day/month` (só ano é ignorado); `native/device-contacts-core` leva `birthday` do plugin. `Candidate.birthday` passa pela prévia e por `importSelected`; `contacts/core.importClients` grava só em cliente nova ou que ainda não tem aniversário (nunca sobrescreve).
+- Testes: `tests/unit/client-birthday.test.ts`, `tests/db/client-birthday.test.ts`, `tests/unit/contacts.test.ts`, `tests/unit/device-contacts.test.ts`. Tela: ver abaixo.
+
+### Aniversário na tela (07/12, Task 3)
+
+- **Campo** "Aniversário (opcional)" (`ContactFields.BirthdayField`, máscara dd/mm) em Nova cliente e Editar. **Apagar o campo na edição tira o aniversário**: o formulário de edição sempre envia `birthday`; vazio vira `ClientInput.clearBirthday` (a ação `updateClient` decide; `updateClientRow` zera dia e mês). Importação e sem o campo no input continuam sem apagar.
+- **Ficha:** linha "🎂 05/03" e botão "Mandar parabéns" (só com WhatsApp) que abre a `ChatSheet` com `congratsText` pronto: a dona revisa e envia, nada sai sozinho. `Client.birthday`/`Client.congrats` vêm de `clientes/page.tsx`.
+- **Painel:** `BirthdayBox` (servidor, `birthday-data.loadBirthdays`: hoje + próximos 7 dias) → `BirthdayChip`: chip de vidro "🎂 Hoje: Ana, Bia" que **só existe se alguém faz aniversário hoje**; toque abre a folha com hoje e próximos dias, cada linha com "Parabéns" (sem WhatsApp: "Sem WhatsApp"). Aparece só no dia de hoje, celular e desktop (não passa por `loadDashboard`).
+- **Textos:** `birthday-text.ts` (`congratsText`, `formatBirthday`, `firstName`). Atalho "Aniversários" na ficha de Clientes (listagem completa) ainda não foi feito: o chip já cobre os próximos 7 dias.
+- Testes: `tests/unit/birthday-text.test.ts`, `tests/db/client-birthday.test.ts` (limpar), `tests/e2e/clientes.spec.ts` (chip, parabéns pronto, apagar).
+
+### Presente de aniversário (07/12, onda 1, Task 4)
+
+- **Ideia:** a dona liga uma oferta em Ajustes > Mensagens > Aniversário (% de 5 a 50, validade de 7 a 90 dias). Ao abrir o **Parabéns** (chip do Painel ou "Mandar parabéns" na ficha), a cliente ganha 1 presente no ano: o parabéns já cita o desconto ("Como presente, você tem 15% de desconto no próximo serviço até 04/01. É só agendar 💜") e o próximo agendamento dela sai com o desconto.
+- **Dados** (migration `0111_birthday_gift.sql`; o plano dizia 0101, a pasta já passava de 0110): `tenants.birthday_offer_pct` (null = desligado), `birthday_offer_days` (padrão 30), `birthday_auto_send` (só a coluna; o job das 9h é a Task 5); tabela `birthday_gifts` (RLS por estabelecimento, `UNIQUE (tenant_id, client_id, year)`, `pct` e `valid_until` gravados na criação, `appointment_id` = horário que usa o presente agora); `appointments.birthday_gift_id`.
+- **Código:** `clients/birthday-gift-rules.ts` (puro: `giftOffCents`, `giftValidUntil`, `parseOffer`, faixas), `clients/birthday-gift.ts` (`ensureGift`, `pickBirthdayGift`, `claimGift`, `syncGiftWithStatus`, `giftTextResolver`), `clients/birthday-actions.ts` (`grantBirthdayGift`, `loadBirthdayGift`, `saveBirthdayOffer`), `clients/BirthdayOfferCard.tsx` (Ajustes > Mensagens, entra pelo `extra` da Central), `birthday-text.congratsText(nome, salão, gift?)`.
+- **Quando nasce o presente:** `ensureGift` roda ao **abrir** a conversa de parabéns (`ChatSheet.onOpenChange`, no chip e na ficha), uma vez por ano; abrir e não enviar também autoriza (a dona é quem decide mandar). Mudar a oferta depois não altera o que já foi dado; oferta desligada não cria presente novo, mas os já dados continuam valendo. O texto pronto vem de `giftTextResolver` (o do ano, se livre e dentro da validade; sem presente ainda, a oferta de hoje); a linha "Desconto de 15% autorizado por você" aparece por pessoa no chip.
+- **Aplicação:** ver [agenda.md](agenda.md) (Presente no agendamento).
+- Testes: `tests/unit/birthday-gift.test.ts`, `tests/db/birthday-gift.test.ts`.

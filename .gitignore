@@ -46,3 +46,7 @@ playwright-report/
 
 # Graphify (índice local, regenerável)
 graphify-out/
+
+# Prancha de conferência dos mascotes (gerada por pnpm mascot:board)
+prancha-mascote-3d.html
+prancha-mascote-3d.png
