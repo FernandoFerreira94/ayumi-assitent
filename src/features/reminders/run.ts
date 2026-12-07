@@ -13,6 +13,7 @@ import { membersOf } from "@/features/team/membership";
 import { getReminderSettings, sendReminders, type ReminderRun } from "./core";
 import { notifyNoReplies } from "./no-reply";
 import { sendNudges } from "./nudge";
+import { sendDueBroadcasts } from "@/features/broadcasts/send";
 import { errCode } from "@/lib/log";
 
 /**
@@ -75,6 +76,14 @@ export async function runReminders(
         console.error(JSON.stringify({ level: "warn", msg: "pending_tenant_failed", tenant: t.id, ...errCode(e) }));
         return { sent: 0, failed: 0, offline: false };
       });
+      // Divulgação aberta (plano Empresa): um lote por rodada, só em horário comercial; falha aqui não derruba o resto
+      const pr = await withTenant(t.id, (tx) => sendDueBroadcasts(tx, t.id, port, now)).catch((e) => {
+        console.error(JSON.stringify({ level: "warn", msg: "broadcast_tenant_failed", tenant: t.id, ...errCode(e) }));
+        return { sent: 0, failed: 0, skipped: 0, offline: false };
+      });
+      n.sent += pr.sent;
+      n.failed += pr.failed;
+      n.offline ||= pr.offline;
       n.sent += p.sent;
       n.failed += p.failed;
       n.offline ||= p.offline;

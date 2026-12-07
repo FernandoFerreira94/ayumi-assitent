@@ -4,7 +4,7 @@ import { clients, messages } from "@/db/schema";
 import type { Intent } from "./replies";
 import { clientScope } from "@/features/clients/scope";
 
-export type MessageKind = "manual" | "reminder" | "auto_reply" | "phone" | "client";
+export type MessageKind = "manual" | "reminder" | "auto_reply" | "phone" | "client" | "promo";
 
 export type NewMessage = {
   clientId: string;
