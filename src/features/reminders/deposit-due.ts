@@ -44,7 +44,13 @@ export async function sendDepositDue(
 /** Janela em que o aviso de link vencido ("sinal não pago") segura o aviso de sinal pendente. */
 export const UNPAID_HOLD_HOURS = 12;
 
-/** SQL booleano: o "sinal não pago" deste horário foi tratado nas últimas 12 h (cliente ou só o responsável). */
-export const recentUnpaidWarning = (appointmentId: SQL, now: Date) =>
-  sql`exists (select 1 from payments_online o where o.appointment_id = ${appointmentId}
-    and o.warned_at > ${new Date(now.getTime() - UNPAID_HOLD_HOURS * 3_600_000).toISOString()}::timestamptz)`;
+/**
+ * SQL booleano: a cliente acabou de receber outra cobrança deste horário (últimas 12 h) e não leva "Sinal pendente"
+ * por cima: o "sinal não pago" (cliente ou só o responsável) ou o link agendado que o worker mandou.
+ */
+export const recentUnpaidWarning = (appointmentId: SQL, now: Date) => {
+  const since = new Date(now.getTime() - UNPAID_HOLD_HOURS * 3_600_000).toISOString();
+  return sql`(exists (select 1 from payments_online o where o.appointment_id = ${appointmentId}
+    and o.warned_at > ${since}::timestamptz)
+    or exists (select 1 from appointments l where l.id = ${appointmentId} and l.deposit_link_sent_at > ${since}::timestamptz))`;
+};

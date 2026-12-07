@@ -3,11 +3,19 @@ import postgres from "postgres";
 import { afterAll, beforeAll, beforeEach, describe, expect, it, vi } from "vitest";
 
 const sent = vi.hoisted(() => [] as string[]);
+const ids = vi.hoisted(() => ({ n: 0 }));
+const failWith = vi.hoisted(() => ({ kind: null as null | "transient" | "offline" | "rejected" }));
 vi.mock("@/features/messaging/evolution", () => ({
   messagingForInstance: () => ({
     sendText: async (_to: string, text: string) => {
+      if (failWith.kind) {
+        const m = await import("@/features/messaging/port");
+        if (failWith.kind === "transient") throw new m.MessagingTransientError("503");
+        if (failWith.kind === "offline") throw new m.MessagingOfflineError("off");
+        throw new m.MessagingRejectedError("no");
+      }
       sent.push(text);
-      return { id: `dl${sent.length}` };
+      return { id: `dl${++ids.n}` };
     },
   }),
 }));
@@ -33,6 +41,7 @@ d("agendar com link do pagamento agendado (Postgres real)", () => {
   });
   beforeEach(async () => {
     sent.length = 0;
+    failWith.kind = null;
     await admin`truncate tenants cascade`;
     [{ id: T }] =
       await admin`insert into tenants (name, deposit_mode, whatsapp_instance, pix_key) values ('Studio Link','mercadopago','link','chave@pix.com') returning id`;
@@ -146,5 +155,158 @@ d("agendar com link do pagamento agendado (Postgres real)", () => {
     );
     expect(r.ok).toBe(true);
     expect((await row()).deposit_link_at).toBeNull();
+  });
+
+  describe("worker: link agendado", () => {
+    // Agenda com link na qua (day 3, 9h); `at` = um minuto depois da hora marcada
+    const schedule = async () => {
+      const r = await actions.createAppointment(null, form({ depositLinkDate: day(3), depositLinkTime: "09:00" }));
+      expect(r.ok).toBe(true);
+      sent.length = 0;
+      const a = await row();
+      return { id: a.id as string, at: new Date(new Date(a.deposit_link_at).getTime() + 60_000) };
+    };
+    const sched = () => import("@/features/payments/scheduled-link");
+    const state = async (id: string) =>
+      (await admin`select deposit_link_at, deposit_link_sent_at, status from appointments where id = ${id}`)[0];
+    const push = () => {
+      const calls: { title: string; tag?: string }[] = [];
+      return { calls, port: { send: async (_s: unknown, p: { title: string; tag?: string }) => void calls.push(p) } };
+    };
+    const clearAppointments = async () => {
+      await admin`delete from client_ledger where tenant_id = ${T}`;
+      await admin`delete from appointments where tenant_id = ${T}`;
+    };
+
+    it("manda na hora certa e uma vez só", async () => {
+      const { id, at } = await schedule();
+      const m = await sched();
+      expect(await m.sendDueDepositLinks(T, new Date(at.getTime() - 5 * 60_000))).toEqual({
+        sent: 0,
+        failed: 0,
+        skipped: 0,
+      });
+      expect(sent).toHaveLength(0);
+      expect(await m.sendDueDepositLinks(T, at)).toEqual({ sent: 1, failed: 0, skipped: 0 });
+      expect(await m.sendDueDepositLinks(T, at)).toEqual({ sent: 0, failed: 0, skipped: 0 });
+      expect(sent).toHaveLength(1);
+      expect(sent[0].replace(/ /g, " ")).toMatch(
+        /^Oi! Segue o link para o sinal de R\$ 30,00 do seu horário de Gel .* às 14:00\. Com ele pago, seu horário fica confirmado\.\nhttps:\/\/app\.teste\/p\/[\w-]{20,}$/,
+      );
+      const s = await state(id);
+      expect(s.deposit_link_at).toBeNull();
+      expect(s.deposit_link_sent_at).not.toBeNull();
+      expect(
+        await admin`select kind from messages where appointment_id = ${id} and body like 'Oi! Segue o link%'`,
+      ).toEqual([{ kind: "auto_reply" }]);
+    });
+
+    it("MP: abre a cobrança com prazo de 24 h a partir do envio", async () => {
+      const { id, at } = await schedule();
+      await (await sched()).sendDueDepositLinks(T, at);
+      const [c] = await admin`select status, amount_cents, expires_at from payments_online where appointment_id = ${id}`;
+      expect(c.status).toBe("open");
+      expect(c.amount_cents).toBe(3000);
+      expect(new Date(c.expires_at).getTime()).toBe(at.getTime() + 24 * 3_600_000);
+    });
+
+    it("sem Mercado Pago: Pix com a chave e o copia e cola em outra mensagem", async () => {
+      await admin`update tenants set deposit_mode = 'pix_key', pix_key = '11999998888', address_city = 'Sao Paulo' where id = ${T}`;
+      const { at } = await schedule();
+      await (await sched()).sendDueDepositLinks(T, at);
+      expect(sent[0]).toContain("Pix: 11999998888");
+      expect(sent[0]).not.toContain("/p/");
+      expect(sent).toHaveLength(2);
+      expect(sent[1]).toMatch(/^0002/);
+      expect(await admin`select id from payments_online`).toHaveLength(0);
+    });
+
+    it("não manda se pagou, cancelou ou o cliente pediu SAIR", async () => {
+      const preps = [
+        (id: string) => admin`update appointments set status = 'confirmed' where id = ${id}`,
+        (id: string) => admin`update appointments set status = 'cancelled' where id = ${id}`,
+        (id: string) =>
+          admin`insert into client_ledger (tenant_id,client_id,appointment_id,kind,amount_cents,method) values (${T},${C},${id},'payment',3000,'pix')`,
+        () => admin`update clients set opted_out_at = now() where id = ${C}`,
+      ];
+      for (const prep of preps) {
+        await clearAppointments();
+        await admin`update clients set opted_out_at = null where id = ${C}`;
+        const { id, at } = await schedule();
+        await prep(id);
+        expect((await (await sched()).sendDueDepositLinks(T, at)).sent).toBe(0);
+        expect(sent).toHaveLength(0);
+        expect((await state(id)).deposit_link_at).toBeNull(); // consumido: não tenta de novo
+      }
+    });
+
+    it("horário que já passou não recebe o link", async () => {
+      const { id, at } = await schedule();
+      await admin`update appointments set starts_at = ${new Date(at.getTime() - 3_600_000)}, ends_at = ${at} where id = ${id}`;
+      await (await sched()).sendDueDepositLinks(T, at);
+      expect(sent).toHaveLength(0);
+    });
+
+    it("falha temporária volta em 5 min enquanto faltar 6 h ou mais; depois avisa o responsável", async () => {
+      const { id, at } = await schedule();
+      const m = await sched();
+      failWith.kind = "transient";
+      expect(await m.sendDueDepositLinks(T, at)).toEqual({ sent: 0, failed: 1, skipped: 0 });
+      expect(new Date((await state(id)).deposit_link_at).getTime()).toBe(at.getTime() + 5 * 60_000);
+      expect((await state(id)).deposit_link_sent_at).toBeNull();
+      failWith.kind = null;
+      expect((await m.sendDueDepositLinks(T, new Date(at.getTime() + 6 * 60_000))).sent).toBe(1);
+
+      // Menos de 6 h para o horário: não repete, o responsável é avisado
+      await clearAppointments();
+      await admin`insert into "user" (id,name,email) values ('u1','Dona','u1@t.test') on conflict do nothing`;
+      await admin`insert into push_subscriptions (tenant_id,user_id,endpoint,p256dh,auth) values (${T},'u1','https://push.test/dl','k','a')`;
+      const b = await schedule();
+      await admin`update appointments set starts_at = ${new Date(b.at.getTime() + 3 * 3_600_000)}, ends_at = ${new Date(b.at.getTime() + 4 * 3_600_000)} where id = ${b.id}`;
+      failWith.kind = "transient";
+      const p = push();
+      await m.sendDueDepositLinks(T, b.at, p.port);
+      expect((await state(b.id)).deposit_link_at).toBeNull();
+      expect(p.calls).toEqual([
+        expect.objectContaining({ title: "Não consegui mandar o link de Ana", tag: "link-agendado" }),
+      ]);
+    });
+
+    it("WhatsApp desconectado ou número recusado: não repete e avisa o responsável", async () => {
+      await admin`insert into "user" (id,name,email) values ('u1','Dona','u1@t.test') on conflict do nothing`;
+      await admin`insert into push_subscriptions (tenant_id,user_id,endpoint,p256dh,auth) values (${T},'u1','https://push.test/dl2','k','a')`;
+      for (const kind of ["offline", "rejected"] as const) {
+        await clearAppointments();
+        const { id, at } = await schedule();
+        failWith.kind = kind;
+        const p = push();
+        expect(await (await sched()).sendDueDepositLinks(T, at, p.port)).toEqual({ sent: 0, failed: 1, skipped: 0 });
+        expect((await state(id)).deposit_link_at).toBeNull();
+        expect(p.calls).toHaveLength(1);
+        expect(p.calls[0]).toMatchObject({ title: "Não consegui mandar o link de Ana", tag: "link-agendado" });
+      }
+    });
+
+    it("sendDepositLinkNow manda mesmo antes da hora e limpa o agendado", async () => {
+      const { id, at } = await schedule();
+      const r = await (await sched()).sendDepositLinkNow(T, id, new Date(at.getTime() - 86_400_000));
+      expect(r).toMatchObject({ r: "sent" });
+      expect(sent).toHaveLength(1);
+      const s = await state(id);
+      expect(s.deposit_link_at).toBeNull();
+      expect(s.deposit_link_sent_at).not.toBeNull();
+    });
+
+    it("depositLinkText: pagamento total e Pix", async () => {
+      const m = await sched();
+      const base = { service: "Gel", startsAt: new Date("2030-04-02T17:00:00Z"), cents: 12000, full: true };
+      const now = new Date("2030-04-01T15:00:00Z");
+      expect(m.depositLinkText(base, { payUrl: "https://x/p/abc" }, now).replace(/ /g, " ")).toBe(
+        "Oi! Segue o link para o pagamento de R$ 120,00 do seu horário de Gel amanhã às 14:00. Com ele pago, seu horário fica confirmado.\nhttps://x/p/abc",
+      );
+      expect(m.depositLinkText({ ...base, full: false }, { pixKey: "k@pix", copyPaste: true }, now)).toContain(
+        "Pix: k@pix\nO Pix copia e cola vai na próxima mensagem.\nPode me mandar o comprovante por aqui 😊",
+      );
+    });
   });
 });
