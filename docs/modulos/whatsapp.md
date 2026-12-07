@@ -94,3 +94,18 @@ evolution-foundation/evolution-api#2778).
 - Envio: `actions.sendAppointmentMessageAction` → `booking-send.sendBookingNow` (sai mesmo com a mensagem desligada na Central) ou `appointment-messages.sendConfirmRequestNow` (reserva o `reminder_sent_at` antes de enviar como o `claimDue`; falha devolve o anterior; grava `kind = reminder`, então vale como 1º aviso e a resposta 1/2/3 é lida). Confirmado = só lembrete, sem 1/2/3.
 - Travas: WhatsApp desconectado (`shell/status.whatsappState`, botão Reconectar), SAIR (`CLIENT_OPTED_OUT`), horário fechado/passado (`APPOINTMENT_CLOSED`), limite diário de manuais (`RATE_LIMITED`, conta só as manuais). Reenviar pede 2º toque. O botão de cada mensagem mostra o retorno (`messaging/ui/SendButton.tsx`): spinner "Enviando…", check verde "Mensagem enviada" ou "Não foi enviada" por ~2,5 s, com toast (no reenvio diz "de novo") e anúncio `aria-live`; os dois botões ficam travados enquanto um envio roda.
 - Testes: `tests/db/appointment-messages.test.ts`, `tests/unit/manual-when.test.ts`, `tests/unit/send-button.test.tsx`.
+
+## Bot da Bubbly (Bolha), 07/12
+
+Número de WhatsApp da própria Bubbly para quem chega interessado. Spec:
+`docs/superpowers/specs/2026-12-07-bot-whatsapp-bolha-design.md`.
+
+- **Arquivos:** `src/app/api/whatsapp/bolha/route.ts` (só aceita `BOLHA_INSTANCE`), `src/features/bolha/`
+  (`handle.ts` orquestra; `commands.ts` PARAR/VOLTAR/ATENDENTE/vídeo/menu; `menu.ts` textos fixos e menu de
+  reserva; `knowledge.ts` base fixa e `PLANS_BOLHA`; `reply.ts` Haiku; `store.ts` Postgres).
+- **Dados:** `bolha_contacts` e `bolha_messages`, sem estúdio e sem RLS (só o servidor). Guarda de 90 dias.
+- **Regras:** sem ferramentas nem dado de salão no modelo; aviso de IA na primeira resposta; 30 respostas com IA por
+  telefone/dia e teto global `BOLHA_DAILY_AI_CAP`, depois menu; vídeo só quando a pessoa pede; enquanto
+  `PLANS_BOLHA.pending`, nenhum valor em reais sai (rede de segurança em `sanitizeOutput`); pedido de pessoa silencia
+  o bot por 12 h e manda push aos admins (sem telefone no push).
+- **Pendências:** valores dos planos, chip e instância, vídeos gravados. Envs em `docs/CONFIGURACAO.md`.
