@@ -33,3 +33,6 @@ Painel do dono (`admin_step_up`, `admin_audit_log`, `"twoFactor"`): ver [admin.m
 - Deploy Railway: web `ayumi-assitent` e worker `distinguished-acceptance`; Redeploy é clicado pelo Fernando.
 - `.env.local` = banco de produção.
 - Logs: em caminhos com dado de cliente use `errCode(e)` (`lib/log.ts`: tipo, código e constraint, sem mensagem), nunca `String(e)`. Sentry do navegador (`instrumentation-client.ts`) passa URL e breadcrumbs por `redactUrl` (token, `conversa`, `aviso`) e não manda texto de clique.
+
+## Rota pública /c/<token> (07/12, onda 1)
+- Página "complete seu cadastro" (`app/c/[token]`) e `POST /api/c/<token>`: públicas, sem login; o token (32 bytes, só o hash no banco) é a credencial, vale 60 dias; freio de 10 tentativas por IP por hora em `profile_link_attempts` (Postgres, sem tenant). `/c/` está liberada em `proxy.ts`. Migration `0113`. Ver [clientes.md](clientes.md).

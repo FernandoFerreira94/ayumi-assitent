@@ -50,7 +50,13 @@ function route(request: NextRequest) {
   // Páginas públicas (Google OAuth exige as legais; nova senha vem do link do e-mail): abertas com ou sem login
   // /mapa/<token>: link {mapa} da mensagem, aberto pela cliente (e pela prévia do WhatsApp) sem login
   // /p/<token>: página do sinal pelo Mercado Pago, aberta pela cliente sem login (o token é a credencial)
-  if (PUBLIC_PATHS.has(pathname) || pathname.startsWith("/mapa/") || pathname.startsWith("/p/"))
+  // /c/<token>: página "complete seu cadastro" da 1ª mensagem, aberta pelo cliente sem login (o token é a credencial)
+  if (
+    PUBLIC_PATHS.has(pathname) ||
+    pathname.startsWith("/mapa/") ||
+    pathname.startsWith("/p/") ||
+    pathname.startsWith("/c/")
+  )
     return NextResponse.next();
   if (pathname.startsWith("/login") && searchParams.get("sessao") === "invalida") {
     const res = NextResponse.next();

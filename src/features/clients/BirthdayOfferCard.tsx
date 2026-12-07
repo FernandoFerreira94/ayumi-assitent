@@ -6,7 +6,7 @@ import { SubmitButton } from "@/components/feedback/SubmitButton";
 import { notify } from "@/components/feedback/toast";
 import { IconTile } from "@/components/ui/Icon";
 import { Switch } from "@/components/ui/Switch";
-import { saveBirthdayAutoSend, saveBirthdayOffer } from "./birthday-actions";
+import { saveBirthdayAutoSend, saveBirthdayOffer, saveProfileLink } from "./birthday-actions";
 import { DEFAULT_OFFER_PCT, OFFER_DAYS, OFFER_PCT, parseOffer } from "./birthday-gift-rules";
 import { fieldClass } from "./ContactFields";
 
@@ -15,13 +15,24 @@ import { fieldClass } from "./ContactFields";
  * (aberto pela dona) cita o desconto e o próximo agendamento da cliente ganha o % até o fim da validade.
  * A chave "Parabéns automático" manda o parabéns sozinho às 9h (desligada por padrão).
  */
-export function BirthdayOfferCard({ pct, days, autoSend }: { pct: number | null; days: number; autoSend: boolean }) {
+export function BirthdayOfferCard({
+  pct,
+  days,
+  autoSend,
+  profileLink,
+}: {
+  pct: number | null;
+  days: number;
+  autoSend: boolean;
+  profileLink: boolean;
+}) {
   const router = useRouter();
   const [on, setOn] = useState(pct !== null);
   const [pctRaw, setPctRaw] = useState(String(pct ?? DEFAULT_OFFER_PCT));
   const [daysRaw, setDaysRaw] = useState(String(days));
   const [pending, start] = useTransition();
   const [auto, setAuto] = useState(autoSend);
+  const [link, setLink] = useState(profileLink);
   const valid = parseOffer(pctRaw, daysRaw) !== null;
   const dirty = on !== (pct !== null) || (on && (pctRaw !== String(pct) || daysRaw !== String(days)));
 
@@ -52,6 +63,20 @@ export function BirthdayOfferCard({ pct, days, autoSend }: { pct: number | null;
     });
   }
 
+  function saveLink(next: boolean) {
+    setLink(next);
+    start(async () => {
+      const res = await saveProfileLink({ on: next }).catch(() => null);
+      if (!res?.ok) {
+        setLink(!next);
+        notify.error(res && !res.ok ? res.code : "UNKNOWN", () => saveLink(next));
+        return;
+      }
+      notify.success(next ? "Pedido de aniversário ligado" : "Pedido de aniversário desligado");
+      router.refresh();
+    });
+  }
+
   return (
     <section aria-label="Aniversário" className="glass min-w-0 overflow-hidden rounded-[1.75rem]">
       <header className="flex items-center gap-3 px-4 pb-2 pt-3">
@@ -70,6 +95,17 @@ export function BirthdayOfferCard({ pct, days, autoSend }: { pct: number | null;
             </p>
           </div>
           <Switch checked={auto} busy={pending} onChange={saveAuto} label="Parabéns automático" />
+        </div>
+        <div className="flex items-center justify-between gap-3 border-t border-line pt-3">
+          <div className="min-w-0">
+            <p className="font-bold">Pedir o aniversário no 1º agendamento</p>
+            <p className="text-sm font-semibold text-muted">
+              {link
+                ? "A 1ª mensagem leva um link para o cliente informar o aniversário."
+                : "O aniversário só entra quando você cadastra."}
+            </p>
+          </div>
+          <Switch checked={link} busy={pending} onChange={saveLink} label="Pedir o aniversário no 1º agendamento" />
         </div>
         <div className="flex items-center justify-between gap-3 border-t border-line pt-3">
           <div className="min-w-0">

@@ -1,5 +1,5 @@
 import "server-only";
-import { and, eq, isNotNull, isNull, lte } from "drizzle-orm";
+import { and, eq, isNotNull, isNull, lte, sql } from "drizzle-orm";
 import { getDb, withTenant } from "@/db/client";
 import { appointments, clients, services, tenants } from "@/db/schema";
 import { bookingText } from "./booking";
@@ -21,6 +21,8 @@ import { mapLinkUrl } from "@/features/salon/map-link";
 import { mpEnabled } from "@/features/payments/accounts";
 import { openCharge } from "@/features/payments/charges";
 import { payLinkUrl } from "@/features/payments/urls";
+import { profileUrlFor } from "@/features/clients/profile-link";
+import { profileLine } from "@/features/clients/profile-link-rules";
 
 export const BOOKING_RETRY_MS = 5 * 60_000;
 /** Depois disso a mensagem de agendamento não é mais tentada (o 1º aviso cobre). */
@@ -34,6 +36,11 @@ type Outcome = { r: BookingMessageResult; code?: ErrorCode };
 
 /** Lugar do link do Mercado Pago na prévia (o link de verdade só nasce ao enviar). */
 const PREVIEW_PAY_URL = "(link do pagamento)";
+const PREVIEW_PROFILE_URL = "(link do cadastro)";
+
+/** Pré-filtro barato (sem banco): chave ligada, sem aniversário e com telefone. O "1º agendamento" é conferido ao criar o link. */
+const profileEligible = (a: { hasBirthday: boolean; phone: string | null }, t: { profileLinkOn: boolean } | undefined) =>
+  !!t?.profileLinkOn && !a.hasBirthday && !!a.phone;
 
 async function loadBooking(tenantId: string, appointmentId: string) {
   const [t] = await getDb()
@@ -50,6 +57,7 @@ async function loadBooking(tenantId: string, appointmentId: string) {
       first: tenants.firstReminder,
       hours: tenants.reminderHours,
       on: tenants.bookingNotice,
+      profileLinkOn: tenants.profileLinkOn,
     })
     .from(tenants)
     .where(eq(tenants.id, tenantId));
@@ -59,6 +67,7 @@ async function loadBooking(tenantId: string, appointmentId: string) {
         clientId: clients.id,
         client: clients.name,
         phone: clients.phoneE164,
+        hasBirthday: sql<boolean>`${clients.birthDay} is not null`,
         optedOut: clients.optedOutAt,
         service: serviceLabel,
         startsAt: appointments.startsAt,
@@ -96,6 +105,7 @@ function composeBooking(
   a: Booking,
   now: Date,
   pay: { left: number; payUrl: string | null; code: string | null; laterAt?: Date | null },
+  profileUrl: string | null = null,
 ) {
   const deposit = pay.left
     ? {
@@ -122,7 +132,9 @@ function composeBooking(
   // senão o worker mandaria o lembrete minutos depois da confirmação
   // Com sinal pendente não pede 1/2/3: quem confirma é o sinal (o 1º aviso lembra o sinal, sem opções)
   const asReminder = !!t && !deposit && asFirstReminder(a, t, now);
-  return { text: asReminder ? [body, ...OPTIONS].join("\n") : body, asReminder };
+  // Convite para completar o cadastro (só no 1º agendamento): vem antes do 1/2/3, que precisa ficar no fim
+  const full = profileUrl ? `${body}\n\n${profileLine(profileUrl)}` : body;
+  return { text: asReminder ? [full, ...OPTIONS].join("\n") : full, asReminder };
 }
 
 /** Prévia da mensagem de agendamento para a folha "Mensagens ao cliente" (não abre cobrança nem envia). */
@@ -133,12 +145,14 @@ export async function bookingPreview(tenantId: string, appointmentId: string, no
   const online = left > 0 && t?.depositMode === "mercadopago" && mpEnabled();
   // Mesma regra do envio: link agendado para depois mostra só o dia, sem cobrança
   const laterAt = pendingLinkAt(a, left, now);
-  return composeBooking(tenantId, t, a, now, {
-    left,
-    payUrl: online && !laterAt ? PREVIEW_PAY_URL : null,
-    code: null,
-    laterAt,
-  }).text;
+  return composeBooking(
+    tenantId,
+    t,
+    a,
+    now,
+    { left, payUrl: online && !laterAt ? PREVIEW_PAY_URL : null, code: null, laterAt },
+    profileEligible(a, t) ? PREVIEW_PROFILE_URL : null,
+  ).text;
 }
 
 /**
@@ -208,7 +222,16 @@ async function deliverBooking(
         : null;
     const payUrl = charge ? payLinkUrl(charge.linkToken) : null;
     const code = left && !laterAt && !payUrl ? pixCopyPaste({ key: t?.pixKey, name: t?.name, city: t?.city, cents: left }) : null;
-    const { text, asReminder } = composeBooking(tenantId, t, a, now, { left, payUrl, code, laterAt });
+    // 1º agendamento de cliente sem aniversário, com a chave ligada: leva o link para completar o cadastro
+    const profileUrl = profileEligible(a, t)
+      ? await profileUrlFor(
+          tenantId,
+          { clientId: a.clientId, appointmentId, hasBirthday: a.hasBirthday, hasPhone: !!a.phone },
+          true,
+          now,
+        )
+      : null;
+    const { text, asReminder } = composeBooking(tenantId, t, a, now, { left, payUrl, code, laterAt }, profileUrl);
     const res = await sendDirect(port, a.phone, text);
     if (!res.ok) {
       console.error(JSON.stringify({ level: "warn", msg: "booking_message_failed", code: res.code }));
