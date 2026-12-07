@@ -86,7 +86,7 @@ export const tenants = pgTable("tenants", {
   birthdayOfferPct: smallint("birthday_offer_pct"),
   /** Quantos dias o presente vale depois do parabéns (7 a 90) */
   birthdayOfferDays: smallint("birthday_offer_days").notNull().default(30),
-  /** Parabéns automático às 9h (0111; o envio é do job da Task 5) */
+  /** Parabéns automático às 9h (0111; envio pelo job das 9h, birthday-run.ts) */
   birthdayAutoSend: boolean("birthday_auto_send").notNull().default(false),
   /** SHA-256 do token do link de calendário assinado (Calendário do iPhone); null = link desligado */
   calendarTokenHash: text("calendar_token_hash").unique(),
@@ -700,6 +700,25 @@ export const birthdayGifts = pgTable(
     createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
   },
   (t) => [unique("birthday_gifts_client_year").on(t.tenantId, t.clientId, t.year)],
+);
+
+/** Parabéns automático (0112): 1 linha por cliente por ano, reservada antes do envio (idempotência do job das 9h). */
+export const birthdaySends = pgTable(
+  "birthday_sends",
+  {
+    id: uuid("id").primaryKey().defaultRandom(),
+    tenantId: uuid("tenant_id")
+      .notNull()
+      .references(() => tenants.id, { onDelete: "cascade" }),
+    clientId: uuid("client_id")
+      .notNull()
+      .references(() => clients.id, { onDelete: "cascade" }),
+    year: smallint("year").notNull(),
+    sentAt: timestamp("sent_at", { withTimezone: true }).notNull().defaultNow(),
+    /** sending (reservado) | sent | failed (vira aviso no sino) */
+    status: text("status").notNull().default("sending"),
+  },
+  (t) => [unique("birthday_sends_client_year").on(t.tenantId, t.clientId, t.year)],
 );
 
 /** Pacote vendido para uma cliente (0051): cópia do modelo; as sessões estão no extrato. */
