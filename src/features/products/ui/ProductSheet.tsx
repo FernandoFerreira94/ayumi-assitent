@@ -28,6 +28,7 @@ const FIELD_ERRORS: Record<string, string> = {
   price: "Produto de revenda precisa de preço de venda válido.",
   cost: "Confira o custo.",
   minStock: "Estoque mínimo de 0 a 9999.",
+  initialQty: "Quantidade inicial de 0 a 9999.",
   category: "Categoria com até 24 letras.",
 };
 
@@ -170,6 +171,7 @@ function ProductForm({ product, onSaved }: { product: ProductRow | null; onSaved
   // Campos controlados: o form da ação reinicia os não controlados, e um erro apagaria o que foi digitado
   const [name, setName] = useState(product?.name ?? "");
   const [category, setCategory] = useState(product?.category ?? "");
+  const [initialQty, setInitialQty] = useState("");
   const [minStock, setMinStock] = useState(product?.minStock != null ? String(product.minStock) : "");
   const [useKind, setUseKind] = useState<UseKind>(product?.useKind ?? "sale");
   const [price, setPrice] = useState(centsText(product?.priceCents ?? null));
@@ -201,7 +203,7 @@ function ProductForm({ product, onSaved }: { product: ProductRow | null; onSaved
         />
       </label>
       <div className="grid gap-1">
-        <p id="use-kind-label" className="pb-1 text-sm font-bold">
+        <p id="use-kind-label" className="pb-1 text-sm font-bold text-primary-text">
           Para que serve
         </p>
         <input type="hidden" name="useKind" value={useKind} />
@@ -283,6 +285,22 @@ function ProductForm({ product, onSaved }: { product: ProductRow | null; onSaved
           />
         </label>
       </div>
+      {!product ? (
+        <label className="grid gap-1 text-sm font-bold">
+          Quantidade inicial (opcional)
+          <input
+            name="initialQty"
+            inputMode="numeric"
+            pattern="[0-9]*"
+            value={initialQty}
+            onChange={(e) => setInitialQty(e.target.value.replace(/\D/g, "").slice(0, 4))}
+            placeholder="Quantas unidades você tem agora"
+            className={fieldClass}
+            aria-invalid={err?.field === "initialQty"}
+            autoComplete="off"
+          />
+        </label>
+      ) : null}
       {err?.code === "VALIDATION" ? (
         <p role="alert" className="rounded-2xl bg-fail-bg px-4 py-3 text-base font-semibold text-fail">
           {FIELD_ERRORS[err.field ?? ""] ?? messageFor("VALIDATION")}

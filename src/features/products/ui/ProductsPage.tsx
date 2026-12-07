@@ -26,7 +26,7 @@ const FILTERS: { id: Filter; label: string }[] = [
 const TINTS: Tint[] = ["pink", "lavender", "teal", "orange", "blue", "green"];
 
 const tabClass =
-  "min-h-11 flex-1 rounded-full px-2 text-base font-bold text-muted transition-colors aria-selected:bg-surface aria-selected:text-primary-text aria-selected:shadow-sm";
+  "min-h-11 flex-1 rounded-full px-2 text-base font-bold text-muted transition-colors aria-selected:bg-primary aria-selected:text-on-primary aria-selected:shadow-sm";
 const chipClass =
   "btn-glass inline-flex min-h-11 items-center gap-1.5 rounded-full px-4 text-base font-bold aria-pressed:bg-primary aria-pressed:text-on-primary";
 const card = "glass grid min-w-0 grid-cols-1 rounded-[1.75rem] px-3 py-1.5";
