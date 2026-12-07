@@ -70,7 +70,8 @@ describe("mensagem ao agendar", () => {
     expect(t).toContain("falta só o sinal de");
     expect(t).not.toContain("Pix:");
     expect(t).not.toContain("comprovante");
-    expect(t).toMatch(/Já te passo por aqui como fazer o pagamento 😊$/);
+    expect(t).not.toContain("Já te passo");
+    expect(t).toMatch(/falta só o sinal de R\$\s[\d,]+\.$/);
   });
   it("com sinal pendente, o texto padrão diz Reservei e não diz agendado nem confirmado", () => {
     const t = bookingText({ ...a, deposit: { cents: 3000, pixKey: "x" } }, eve);

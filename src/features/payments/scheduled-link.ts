@@ -41,7 +41,7 @@ export function depositLinkText(
     head,
     pix ? `Pix: ${pix}` : null,
     pix && how.copyPaste ? "O Pix copia e cola vai na próxima mensagem." : null,
-    pix ? "Pode me mandar o comprovante por aqui 😊" : "Já te passo por aqui como fazer o pagamento 😊",
+    pix ? "Pode me mandar o comprovante por aqui 😊" : null,
   ]
     .filter(Boolean)
     .join("\n");
