@@ -8,10 +8,7 @@ import type { SyncResult } from "@/features/google/sync";
 import { formatBRL } from "@/lib/dates";
 import { messageFor, type ErrorCode } from "@/lib/errors";
 import { concludeWithProductsAction, loadConcludeSheet, type PickProduct, type PreItem } from "../actions";
-import { chargedTotal, splitByKind } from "../rules";
-
-/** Cobrar produto do cliente depende da conta (Parte 2). Enquanto isso só o uso do salão é lançado. */
-const CLIENT_CHARGE_ENABLED = false;
+import { CLIENT_CHARGE_ENABLED, chargedTotal, splitByKind } from "../rules";
 
 export type Concluded = { debited: number; pendingClient: number; sync: SyncResult };
 

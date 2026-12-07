@@ -305,4 +305,49 @@ d("consumo de produtos no atendimento: banco (Postgres real)", () => {
     expect(rows[0]).toMatchObject({ kind: "internal_use", qty: -1, createdByName: "Lucas" });
     expect(rows[0].reason).toBe("Atendimento Ana Souza · Corte");
   });
+
+  describe("receita do serviço", () => {
+    let T: string, S: string, P: string, P2: string, core: typeof import("@/features/consumption/core");
+    beforeAll(async () => {
+      core = await import("@/features/consumption/core");
+      const seeded = await seedTenant("Estúdio F");
+      ({ t: T, s: S, p: P } = seeded);
+      [{ id: P2 }] = await admin`insert into products (tenant_id,name,use_kind,price_cents) values (${T},'Creme','both',2000) returning id`;
+    });
+
+    it("salvar substitui a receita sem duplicar", async () => {
+      await withTenant(T, (tx) =>
+        core.saveRecipe(tx, T, S, [
+          { productId: P, qty: 1, kind: "salon" },
+          { productId: P2, qty: 2, kind: "salon" },
+        ]),
+      );
+      await withTenant(T, (tx) => core.saveRecipe(tx, T, S, [{ productId: P, qty: 3, kind: "client" }]));
+      const recipe = await withTenant(T, (tx) => core.getRecipe(tx, S));
+      expect(recipe).toEqual([{ productId: P, name: "Balm", qty: 3, kind: "client" }]);
+    });
+
+    it("produto repetido na lista vira uma linha só", async () => {
+      await withTenant(T, (tx) =>
+        core.saveRecipe(tx, T, S, [
+          { productId: P, qty: 1, kind: "salon" },
+          { productId: P, qty: 4, kind: "salon" },
+        ]),
+      );
+      expect(await withTenant(T, (tx) => core.getRecipe(tx, S))).toHaveLength(1);
+    });
+
+    it("receita vazia limpa tudo", async () => {
+      await withTenant(T, (tx) => core.saveRecipe(tx, T, S, []));
+      expect(await withTenant(T, (tx) => core.getRecipe(tx, S))).toEqual([]);
+    });
+
+    it("só o dono edita a receita", async () => {
+      await admin`insert into "user" (id, name, email) values ('u-dono-r','Dona','dona-r@t.test'),('u-staff-r','Staff','staff-r@t.test') on conflict (id) do nothing`;
+      await admin`insert into memberships (user_id, tenant_id, role) values ('u-dono-r', ${T}, 'owner'), ('u-staff-r', ${T}, 'staff') on conflict do nothing`;
+      expect(await core.canEditRecipe("u-dono-r", T)).toBe(true);
+      expect(await core.canEditRecipe("u-staff-r", T)).toBe(false);
+      expect(await core.canEditRecipe("ninguem", T)).toBe(false);
+    });
+  });
 });

@@ -1,6 +1,6 @@
 import { and, asc, eq, inArray, isNull, ne, notExists, sql } from "drizzle-orm";
 import { alias } from "drizzle-orm/pg-core";
-import type { Tx } from "@/db/client";
+import { getDb, type Tx } from "@/db/client";
 import { appointmentProducts, appointments, clients, products, serviceProducts, services, stockMoves } from "@/db/schema";
 import { lockTenant } from "@/features/blocks/core";
 import { addStockMove } from "@/features/products/core";
@@ -130,4 +130,25 @@ export async function getRecipe(tx: Tx, serviceId: string): Promise<RecipeLine[]
     .innerJoin(products, eq(products.id, serviceProducts.productId))
     .where(eq(serviceProducts.serviceId, serviceId))
     .orderBy(asc(products.name));
+}
+
+/** Troca a receita do serviço pela lista enviada. Produto repetido vale uma vez (a última quantidade vence). */
+export async function saveRecipe(
+  tx: Tx,
+  tenantId: string,
+  serviceId: string,
+  rows: { productId: string; qty: number; kind: "client" | "salon" }[],
+): Promise<void> {
+  const unique = [...new Map(rows.map((r) => [r.productId, r])).values()];
+  await tx.delete(serviceProducts).where(eq(serviceProducts.serviceId, serviceId));
+  if (unique.length === 0) return;
+  await tx.insert(serviceProducts).values(unique.map((r) => ({ tenantId, serviceId, ...r })));
+}
+
+/** Só dono edita a receita; quem atende (staff) só usa. Sem vínculo com o estúdio também não. */
+export async function canEditRecipe(userId: string, tenantId: string): Promise<boolean> {
+  const rows = await getDb().execute<{ role: string }>(
+    sql`select role from memberships where user_id = ${userId} and tenant_id = ${tenantId}`,
+  );
+  return rows[0]?.role === "owner";
 }

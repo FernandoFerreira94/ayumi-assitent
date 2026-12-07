@@ -5,6 +5,7 @@ import { SubmitButton } from "@/components/feedback/SubmitButton";
 import { notify } from "@/components/feedback/toast";
 import type { ActionResult } from "@/lib/errors";
 import { maskMoney } from "@/lib/money";
+import { RecipeSection } from "@/features/consumption/ui/RecipeSection";
 import { saveService } from "./actions";
 import {
   BUFFER_OPTIONS,
@@ -368,6 +369,9 @@ export function ServiceForm({
           onChange={(v) => set("showInSlots", v)}
         />
       </div>
+
+      {/* Receita só de serviço já criado: precisa do id para ligar os produtos */}
+      {service ? <RecipeSection serviceId={service.id} /> : null}
 
       <SubmitButton pendingLabel="Salvando…" className="rounded-full">
         {service ? "Salvar" : "Criar serviço"}

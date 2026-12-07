@@ -11,7 +11,7 @@ import { listProducts } from "@/features/products/core";
 import { fail, ok, type ActionResult } from "@/lib/errors";
 import { requireTenant } from "@/lib/tenant";
 import { concludeWithProducts } from "./conclude";
-import { getRecipe } from "./core";
+import { canEditRecipe, getRecipe, saveRecipe } from "./core";
 import { recipeToItems, usedItemsDraft } from "./rules";
 
 export type PickProduct = { id: string; name: string; priceCents: number | null; stock: number };
@@ -67,6 +67,52 @@ export async function concludeWithProductsAction(
     for (const path of ["/agenda", "/agendamentos", "/calendario", "/pendencias", "/clientes", "/produtos"])
       revalidatePath(path);
     return ok({ ...res.data, sync: await syncAppointmentSafe(tenantId, id.data) });
+  } catch {
+    return fail("UNKNOWN");
+  }
+}
+
+export type RecipeData = { products: PickProduct[]; recipe: { productId: string; qty: number; kind: "client" | "salon" }[]; canEdit: boolean };
+
+/** Receita do serviço e os produtos para escolher (tela de editar serviço). */
+export async function loadRecipeAction(serviceId: string): Promise<ActionResult<RecipeData>> {
+  const { tenantId, userId } = await requireTenant();
+  const id = z.string().uuid().safeParse(serviceId);
+  if (!id.success) return fail("VALIDATION");
+  try {
+    const canEdit = await canEditRecipe(userId, tenantId);
+    return await withTenant(tenantId, async (tx) => {
+      const list = await listProducts(tx);
+      const recipe = await getRecipe(tx, id.data);
+      return ok({
+        products: list.map((p) => ({ id: p.id, name: p.name, priceCents: p.priceCents, stock: p.stock })),
+        recipe: recipe.map(({ productId, qty, kind }) => ({ productId, qty, kind })),
+        canEdit,
+      });
+    });
+  } catch {
+    return fail("UNKNOWN");
+  }
+}
+
+const recipeRows = z
+  .array(z.object({ productId: z.string().uuid(), qty: z.number().int().min(1).max(99), kind: z.enum(["client", "salon"]) }))
+  .max(30);
+
+/** Salva a receita do serviço (só dono). A receita é só sugestão ao concluir: nunca lança sozinha. */
+export async function saveRecipeAction(
+  serviceId: string,
+  rows: { productId: string; qty: number; kind: "client" | "salon" }[],
+): Promise<ActionResult> {
+  const { tenantId, userId } = await requireTenant();
+  const id = z.string().uuid().safeParse(serviceId);
+  const parsed = recipeRows.safeParse(rows);
+  if (!id.success || !parsed.success) return fail("VALIDATION");
+  if (!(await canEditRecipe(userId, tenantId))) return fail("NOT_ALLOWED");
+  try {
+    await withTenant(tenantId, (tx) => saveRecipe(tx, tenantId, id.data, parsed.data));
+    revalidatePath("/servicos");
+    return ok();
   } catch {
     return fail("UNKNOWN");
   }

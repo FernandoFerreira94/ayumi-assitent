@@ -2,6 +2,9 @@ import { z } from "zod";
 
 /** Regras puras do consumo de produtos no atendimento: sem banco, usadas pelas ações e pela folha de concluir. */
 
+/** Cobrar produto do cliente depende da conta (Parte 2). Enquanto isso só o uso do salão é lançado. */
+export const CLIENT_CHARGE_ENABLED = false;
+
 export type ConsumptionKind = "client" | "salon";
 
 export type UsedItem = {
