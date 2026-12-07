@@ -255,7 +255,7 @@
 
 **Regras decididas (valem para todas as tarefas abaixo):**
 - Cancelar não corta na hora: o estabelecimento usa normalmente até `current_period_end`. **Os 90 dias de "só consulta" começam no fim do período pago**, não no clique.
-- No início do "só consulta": novas reservas e automações param (resposta automática e IA do WhatsApp, lembretes, link do sinal `/p/[token]`, avisos automáticos). Clientes com horário futuro recebem uma mensagem para remarcar ou cancelar direto com o estabelecimento.
+- No início do "só consulta": novas reservas e automações param (resposta automática e IA do WhatsApp, lembretes, link do sinal `/p/[token]`, avisos automáticos). DECISÃO 07/12: nenhum aviso é enviado aos clientes finais do estabelecimento; só o dono é avisado.
 - Durante os 90 dias: ver agenda e clientes, exportar dados (`exportTenantData`), apagar já (`deleteAccountData`, não dá para desfazer) ou reativar pagando, com tudo de volta.
 - E-mail ao responsável 7 dias antes do fim dos 90 dias.
 - Depois dos 90 dias: apaga os dados de operação e guarda só o exigido por lei (pagamentos e notas fiscais `billing_*`, "pelo prazo legal", sem fixar anos). O login continua e leva à tela "Conta encerrada", com "Começar de novo" (conta vazia, links novos; o link antigo não volta).
