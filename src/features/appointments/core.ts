@@ -173,6 +173,10 @@ export async function takeReservedSlot(
   reservedId: string,
   opts: { notifyClient: boolean; createdBy: string | null; now: Date },
 ): Promise<ActionResult<{ wallet: Outcome | null }>> {
+  // Trava primeiro e lê o pago depois: em READ COMMITTED a subquery do ledger usa o snapshot do início do
+  // statement, então num SELECT só ela não enxergaria um pagamento (webhook) que commitou enquanto o
+  // FOR UPDATE esperava, e a cliente que acabou de pagar perderia o horário.
+  await tx.select({ id: appointments.id }).from(appointments).where(eq(appointments.id, reservedId)).for("update");
   const [r] = await tx
     .select({
       status: appointments.status,
@@ -181,8 +185,7 @@ export async function takeReservedSlot(
       paidCents: paidCentsSql,
     })
     .from(appointments)
-    .where(eq(appointments.id, reservedId))
-    .for("update");
+    .where(eq(appointments.id, reservedId));
   if (!r || !isReserved(r, opts.now)) return fail("RESERVATION_PAID");
   return setStatus(tx, reservedId, "cancelled", opts.now, opts.createdBy, opts.notifyClient);
 }
