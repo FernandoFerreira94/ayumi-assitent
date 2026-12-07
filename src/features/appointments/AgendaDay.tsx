@@ -18,7 +18,6 @@ import { BlockCard } from "@/features/blocks/BlockCard";
 import { formatDayTitle, formatShortDate, toInstant, todayStr } from "@/lib/dates";
 import { AppointmentCard } from "./AppointmentCard";
 import type { PaymentView } from "./payment";
-import { isReserved } from "./reservation";
 import { statusLabel } from "./status-label";
 import type { SessionUse } from "@/features/wallet/session-use";
 import { rescheduleAppointment } from "./actions";
@@ -206,9 +205,14 @@ export function AgendaDay({
   } | null>(null);
   const [shakeId, setShakeId] = useState<string | null>(null);
   /** Soltou num horário novo de quem tem WhatsApp: pergunta se avisa antes de salvar (fechar = desfazer). */
-  const [ask, setAsk] = useState<{ id: string; span: Span; from: Span; mode: DragMode; name: string; undo: boolean } | null>(
-    null,
-  );
+  const [ask, setAsk] = useState<{
+    id: string;
+    span: Span;
+    from: Span;
+    mode: DragMode;
+    name: string;
+    undo: boolean;
+  } | null>(null);
   const [detailId, setDetailId] = useState<string | null>(null);
   const [showTip, setShowTip] = useState(false);
   const [temp, setTemp] = useState<Span | null>(null);
@@ -576,14 +580,18 @@ export function AgendaDay({
             const span = dragging ? dragging.span : a;
             const box = place(span, a.id);
             const sel = selId === a.id;
-            const reservation = {
-              status: a.status,
-              startsAt: toInstant(date, hhmm(a.start)),
-              depositRequestedCents: a.payment.requestedCents,
-              paidCents: a.payment.paidCents,
-            };
-            const reserved = isReserved(reservation, new Date());
-            const chip = reserved ? { st: "wait" as const, text: statusLabel(reservation, new Date(), true).text } : CONFIRM_CHIP[a.status];
+            const label = statusLabel(
+              {
+                status: a.status,
+                startsAt: toInstant(date, hhmm(a.start)),
+                depositRequestedCents: a.payment.requestedCents,
+                paidCents: a.payment.paidCents,
+              },
+              new Date(),
+              true,
+            );
+            const reserved = label.reserved;
+            const chip = reserved ? { st: "wait" as const, text: label.text } : CONFIRM_CHIP[a.status];
             const cls = [
               "ag-ev",
               span.end - span.start < 45 ? "tight" : "",
@@ -697,7 +705,12 @@ export function AgendaDay({
         }}
       />
 
-      <Drawer.Root direction={side} repositionInputs={false} open={!!ask} onOpenChange={(open) => !open && answer(null)}>
+      <Drawer.Root
+        direction={side}
+        repositionInputs={false}
+        open={!!ask}
+        onOpenChange={(open) => !open && answer(null)}
+      >
         <Drawer.Portal>
           <Drawer.Overlay className="fixed inset-0 z-40 bg-black/30" />
           <Drawer.Content
@@ -708,7 +721,9 @@ export function AgendaDay({
             )}
           >
             <SidePanelClose />
-            <Drawer.Title className="pb-1 text-xl font-bold">{ask ? `${ask.name} foi para ${hhmm(ask.span.start)}` : ""}</Drawer.Title>
+            <Drawer.Title className="pb-1 text-xl font-bold">
+              {ask ? `${ask.name} foi para ${hhmm(ask.span.start)}` : ""}
+            </Drawer.Title>
             <Drawer.Description className="pb-4 text-sm font-semibold text-muted">
               {ask ? `${dayLabel.charAt(0).toUpperCase() + dayLabel.slice(1)} · era ${hhmm(ask.from.start)}` : ""}
             </Drawer.Description>

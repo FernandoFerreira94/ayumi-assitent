@@ -112,7 +112,11 @@ export function DepositAgenda({
   return (
     <div className="grid min-w-0 grid-cols-[minmax(0,1fr)] gap-4">
       {/* Resumo: cada caixa também é o filtro do grupo */}
-      <div className="grid grid-cols-[repeat(2,minmax(0,1fr))] gap-2 lg:grid-cols-[repeat(4,minmax(0,1fr))]" role="group" aria-label="Filtrar pelo sinal">
+      <div
+        className="grid grid-cols-[repeat(2,minmax(0,1fr))] gap-2 lg:grid-cols-[repeat(4,minmax(0,1fr))]"
+        role="group"
+        aria-label="Filtrar pelo sinal"
+      >
         {DEPOSIT_GROUPS.map((g) => {
           const on = group === g;
           return (
@@ -134,7 +138,9 @@ export function DepositAgenda({
                 {GROUP_LABEL[g]}
                 <span className="ml-auto rounded-full bg-soft px-2 tabular-nums">{sum[g].count}</span>
               </span>
-              <span className={`truncate text-[22px] font-bold tabular-nums md:text-2xl ${TONE[g].text}`}>{formatBRL(sum[g].cents)}</span>
+              <span className={`truncate text-[22px] font-bold tabular-nums md:text-2xl ${TONE[g].text}`}>
+                {formatBRL(sum[g].cents)}
+              </span>
               <span className="truncate text-xs font-semibold text-muted">{HINT[g]}</span>
             </button>
           );
@@ -211,7 +217,7 @@ export function DepositAgenda({
                 {d.items.map((x) => {
                   const g = depositGroup(x.payment);
                   const a = amountOf(x);
-                  const reserved = statusLabel(
+                  const label = statusLabel(
                     {
                       status: x.status,
                       startsAt: x.startsAt,
@@ -236,8 +242,8 @@ export function DepositAgenda({
                           <span className="block truncate font-bold">{x.clientName}</span>
                           <span className="block truncate text-xs font-semibold text-muted">
                             {x.serviceName}
-                            {reserved.text === "Reservado"
-                              ? ` · ${reserved.text}`
+                            {label.reserved
+                              ? ` · ${label.text}`
                               : STATUS_LABEL[x.status]
                                 ? ` · ${STATUS_LABEL[x.status]}`
                                 : ""}

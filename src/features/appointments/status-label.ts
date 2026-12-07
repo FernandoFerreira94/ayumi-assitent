@@ -22,7 +22,8 @@ const BY_STATUS: Record<string, { text: string; tone: StatusTone }> = {
  * Situação do agendamento em texto e tom, uma verdade para cartão, grade e listas.
  * Reserva (pagamento pedido e ainda não pago) vira "Reservado"; `short` dá a forma curta da grade e das listas.
  */
-export function statusLabel(a: Input, now: Date, short = false): { text: string; tone: StatusTone } {
-  if (isReserved(a, now)) return { text: short ? "Reservado" : "Reservado · aguardando pagamento", tone: "wait" };
-  return BY_STATUS[a.status] ?? { text: a.status, tone: "muted" };
+export function statusLabel(a: Input, now: Date, short = false): { text: string; tone: StatusTone; reserved: boolean } {
+  if (isReserved(a, now))
+    return { text: short ? "Reservado" : "Reservado · aguardando pagamento", tone: "wait", reserved: true };
+  return { ...(BY_STATUS[a.status] ?? { text: "Status desconhecido", tone: "muted" }), reserved: false };
 }

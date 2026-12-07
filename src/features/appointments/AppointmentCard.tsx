@@ -183,7 +183,7 @@ export function AppointmentCard({
   const tile =
     "btn-glass action-tile flex min-h-16 flex-col items-center justify-center gap-1 rounded-2xl px-1 text-sm font-bold disabled:opacity-60";
   // Reservado: pagamento pedido e ainda não pago; "Sinal recebido" (stalePaid) já não vale
-  const reservation = statusLabel(
+  const label = statusLabel(
     {
       status,
       startsAt,
@@ -192,7 +192,6 @@ export function AppointmentCard({
     },
     new Date(now),
   );
-  const reserved = reservation.text.startsWith("Reservado");
   return (
     // grid-cols-1 = minmax(0, 1fr): texto longo de uma linha (truncate) não alarga o cartão além da tela
     <li className="glass grid min-w-0 grid-cols-1 gap-2 rounded-2xl px-4 py-3" aria-busy={pending}>
@@ -203,15 +202,17 @@ export function AppointmentCard({
         <p className="text-sm font-bold">{price}</p>
       </div>
       <p className="text-sm font-semibold text-muted">
-        {serviceName} · {status === "done" && autoDone ? "Concluído pelo sistema" : reserved ? null : LABEL[status]}
+        {label.reserved
+          ? serviceName
+          : `${serviceName} · ${status === "done" && autoDone ? "Concluído pelo sistema" : LABEL[status]}`}
       </p>
-      {reserved ? (
+      {label.reserved ? (
         <p
           className="flex items-center gap-2 rounded-xl bg-wait-bg px-3 py-2 text-sm font-bold text-wait"
           style={{ boxShadow: "inset 3px 0 0 #e0a21a" }}
         >
           <Icon name="hourglass" size={18} />
-          {reservation.text}
+          {label.text}
         </p>
       ) : null}
       {payment && !stalePaid && status !== "cancelled" && status !== "no_show" ? (
