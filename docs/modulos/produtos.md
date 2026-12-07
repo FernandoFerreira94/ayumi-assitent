@@ -1,5 +1,10 @@
 # Produtos
 
+Atualizado em 07/12/2026 (main em #384).
+
+**Em linguagem simples:** é o controle do que o estabelecimento vende e usa: cadastra o produto, registra o que chegou, o que usou e o que perdeu, avisa quando está acabando e, ao concluir um atendimento, pode baixar do estoque os produtos usados. A venda pela conta da cliente ainda não existe.
+
+
 **Finalidade:** catálogo do que o estabelecimento vende (revenda) e usa no atendimento (uso no salão), com estoque por extrato (entrada de mercadoria, uso, perda, contagem). Menu > Gestão > Produtos. Spec: `docs/superpowers/specs/2026-12-04-produtos-vendas-design.md`. Parte 1 (04/12) = catálogo e estoque; Parte 2 = vendas (conta do cliente, aba Vendas, "Vendido no mês" e "Lucro bruto").
 
 ## Arquivos
@@ -17,6 +22,9 @@
 - **Usa:** finance (`insertExpense`, `monthRange`), blocks (`lockTenant`), salon (`Segment` nas sugestões), `lib/money`.
 - **Financeiro:** compra com "Lançar como despesa" (padrão ligado) vira uma Despesa do dia na categoria padrão **Produtos** (`category: "produtos"`, nota "Compra: <produto>", valor = quantidade × custo de cada); o movimento guarda o `expense_id`. Limite: total até **R$ 99.999,99** (CHECK de `expenses.amount_cents`, 0014); acima disso a folha mostra "Despesa acima de R$ 99.999,99: lance em partes ou desligue a chave".
 - **Usado por:** nav (item Produtos no grupo Gestão: `nav-items.ts` e `AppMenu.tsx`).
+
+## Cadastro (06-07/12)
+- O cadastro tem "Quantidade inicial (opcional)" (0–9999, campo `initialQty` em `saveProductAction`) e a categoria é um seletor das já usadas, com opção de criar nova ali mesmo (`ProductSheet`, #364). Vender (conta da cliente, aba Vendas, "Vendido no mês" e "Lucro bruto" com valores reais) segue **(planejado, não está no código)**: os dois números mostram R$ 0.
 
 ## Tela (Parte 1)
 - Topo: **Vendido no mês** e **Lucro bruto** mostram R$ 0 até a Parte 2; **Estoque baixo** = produtos em low/out/negative.

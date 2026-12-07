@@ -1,5 +1,10 @@
 # Clientes (cadastro e importação)
 
+Atualizado em 07/12/2026 (main em #384).
+
+**Em linguagem simples:** é o cadastro das clientes: buscar enquanto digita, ver a ficha (visitas, faltas, crédito, pacotes, aniversário), conversar no WhatsApp, importar contatos do celular, Google ou arquivo e saber quem está sumida para chamar de volta. A cliente pode não ter telefone, e a profissional manda parabéns (ou deixa automático às 9h) com um presente de desconto.
+
+
 **Finalidade:** lista das clientes do estúdio com busca enquanto digita, cartão com histórico/resumo e conversa, e importação de contatos (Google Contatos, arquivo `.vcf`/`.csv`, iCloud via vCard exportado e, no app da loja, a agenda do celular).
 
 ## Arquivos

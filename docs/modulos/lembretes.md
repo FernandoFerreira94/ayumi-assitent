@@ -1,5 +1,7 @@
 # Lembretes (1º e 2º aviso, não respondeu)
 
+_Atualizado em 07/12/2026 (main em #384). Como a IA lê as respostas e o que ela decide sozinha: [bolha.md](bolha.md)._
+
 **Finalidade:** o worker manda o 1º aviso (padrão 24 h antes) e o 2º aviso (padrão 3 h) pelo WhatsApp, respeitando horário de silêncio, e avisa a dona quando a cliente não respondeu. A dona liga/desliga e edita as mensagens na **Central de mensagens** (Ajustes > Mensagens, 30/11): Agendamento, 1º e 2º aviso, Remarcação, Cancelamento e Respostas da cliente.
 
 ## Arquivos
@@ -43,7 +45,7 @@
 
 ## Textos (24/11, auditoria das mensagens)
 - Doc da auditoria e catálogo de mensagens: `/mnt/project-files/auditoria-mensagens/auditoria-mensagens-whatsapp.md` (pasta do projeto).
-- Ao agendar diz "está **agendado**", nunca "confirmado" (quem confirma é a cliente no 1º aviso). Rótulo em Ajustes: "Texto ao agendar". Horário que já passou não recebe mensagem (`booking-send`).
+- Ao agendar diz "está **agendado**", nunca "confirmado" (quem confirma é a cliente no 1º aviso). Rótulo em Ajustes: "Texto ao agendar". Horário que já passou não recebe mensagem **automática** (`booking-send`); o envio manual pela folha ("Enviar agora") vale também para horário que já passou, desde que em aberto e com telefone (07/12, `appointment-messages.sendable`).
 - 1º aviso padrão termina em "Pode me confirmar?" + 1/2/3.
 - Respostas a 1/2/3 sem nome e na 1ª pessoa (`replies.ackText(intent, quando)`): "Prontinho! Seu horário de … está confirmado 💜", "Recebi seu pedido para cancelar/remarcar … Já te chamo por aqui …".
 - Menu 1/2/3 FICA nos avisos (decisão 03/12: número é lido sem IA, de graça). Texto livre é lido pelo Haiku. A resposta de remarcar pergunta a data: "Recebi seu pedido para remarcar o horário de {dia} às {hora}. Tem algum dia ou horário de preferência? Me diga aqui que eu verifico." (ver whatsapp.md, "Remarcar: dia de preferência").
@@ -91,3 +93,8 @@
 - Enquanto `deposit_link_at` existe, **1º e 2º aviso não saem** para o horário (nem lembrete nem cobrança). Até 12 h depois do envio do link o "Sinal pendente" (`deposit-due`) não sai. Cancelado, concluído, faltou ou pago: o worker não manda.
 - Mudou aqui: Redeploy do **worker** também. Migration 0093 precisa estar aplicada antes do deploy do worker (as colunas são lidas pela rodada).
 - Testes: `tests/db/deposit-link.test.ts`, `deposit-due.test.ts`.
+
+## Mensagens ao cliente no cartão (03 a 07/12)
+- `messaging/ClientMessagesSheet.tsx` (aberta pelo `AppointmentCard`) mostra as duas mensagens do horário, **Agendamento** e **Pedido de confirmação** (ou "Cobrar sinal" quando há sinal pedido e não pago), com o texto da Central, o que já saiu e quando, se falhou e quando sai sozinha. Dados em `messaging/appointment-messages.loadAppointmentMessages`; envio por `sendAppointmentMessageAction`.
+- Tiques por mensagem (`delivery-state.deliveryView`: enviando, enviada, entregue, lida, não chegou; "lida" só aparece se a cliente deixa a confirmação de leitura ligada) e botão com spinner e resultado no próprio botão por ~2,5 s (`ui/SendButton`, `ui/DeliveryTicks`). Reenviar pede um 2º toque. WhatsApp desconectado, SAIR e limite diário explicam e não enviam.
+- Envio manual vale para horário que já passou (#366, 07/12): `sendable` só exige horário em aberto (`pending_confirmation`/`confirmed`) e cliente com telefone; o silêncio de horário passado fica só nos envios automáticos (workers). Teste `tests/db/past-silence.test.ts`.

@@ -1,11 +1,17 @@
 # Google (login, Agenda, Contatos)
 
+Atualizado em 07/12/2026 (main em #384).
+
+**Em linguagem simples:** a profissional entra com a conta Google, e cada agendamento aparece também no Google Agenda dela (a cliente com e-mail recebe o convite). O que ela já tem marcado no Google entra no Bubbly como horário ocupado, e a lista de contatos do Google pode virar clientes. Dá para desligar quando quiser, e isso apaga o que veio do Google.
+
 **Finalidade:** login com Google, espelhar cada agendamento no Google Agenda da dona (a cliente com e-mail recebe convite) e trazer os eventos do Google como horário ocupado. Também fornece o token para importar Google Contatos.
 
 ## Arquivos
 - `features/google/server.ts`: `googleAccessToken`, `calendarForTenant`, `syncAppointmentSafe` (nunca derruba o agendamento), `isGoogleConnected`, `isGoogleCalendarConnected` (exige o escopo da agenda em `account.scope`, `scope.ts`; usado pela entrada de primeiro acesso), `importExternalEvents`.
 - `calendar.ts`: cliente REST mínimo (`fetch` injetável), `refreshAccessToken`, `toExternalEvent`.
-- `sync.ts` (`syncAppointment`: cancelado apaga o evento), `import.ts` (`importGoogleEvents`: janela `[from, to)` vira `blocks.source='google'`, ignora eventos criados pelo app).
+- `sync.ts` (`syncAppointment`: cancelado apaga o evento; o evento leva `location` = `tenants.address` do estúdio), `import.ts` (`importGoogleEvents`: janela `[from, to)` vira `blocks.source='google'`, ignora eventos criados pelo app; grava **em lote** de até 500 por INSERT desde 01/12, #296, sem N+1 na agenda).
+- App da loja (26/11, #244): o Google não abre na WebView, então ligar a agenda em Ajustes > Calendários e no primeiro acesso usa o navegador do sistema com token de uso único (`native-auth/link-start`, `link`, `linked`, volta por `br.app.bubbly://google`); ver [apps-loja.md](apps-loja.md).
+- Primeiro acesso (`onboarding/EntryFlow`): `linkSocial` do Google e `isGoogleCalendarConnected`; a agenda é opcional.
 - UI: `GoogleCard.tsx` (`/ajustes/calendarios`; volta do OAuth cai lá), `RetrySyncButton.tsx`, `actions.disconnectGoogle`/`retrySync`.
 - Desconectar com o Google como única entrada: `disconnectGoogle` devolve `VALIDATION`; o card troca o aviso por "Crie uma senha antes de desconectar" + botão que abre `CreatePasswordSheet.tsx` → `actions.createPassword` (Better Auth `setPassword`, cria a conta `credential`). Depois o desconectar funciona e o login vira e-mail + senha. No sheet, o botão Criar senha só libera quando as duas senhas batem e têm o mínimo (`lib/password.ts` `passwordPairState`, mesmo `PASSWORD_MIN` do zod); aviso vermelho/verde com `aria-live`. Testes: `tests/unit/google-create-password.test.ts`, `tests/unit/password-pair.test.tsx`. Aviso de falha: `appointments/sync-warning.ts`.
 - Auth: `lib/auth.ts` (Better Auth, escopos Google), `lib/auth-client.ts`.

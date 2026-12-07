@@ -1,8 +1,13 @@
 # Carteira da cliente (sinal, crédito, devolução, pacotes)
 
+Atualizado em 07/12/2026 (main em #384).
+
+**Em linguagem simples:** é o dinheiro da cliente dentro do estabelecimento: o sinal para reservar, o que falta pagar, o crédito quando ela cancela, a devolução, os pacotes de sessões e as promoções. Tudo fica num extrato que não se apaga; o sinal pode ser cobrado por link do Mercado Pago ou por Pix próprio, com taxa do cartão opcional.
+
+
 **Finalidade:** controlar o dinheiro da cliente do salão (manual, sem gateway; não é a cobrança do Bubbly): sinal e saldo restante, crédito quando cancela, devolução e, nas próximas fases, pacotes e promoções. Plano completo e decisões D1-D6 (aprovadas em 19/11/2026): doc "Plano: sinal, estorno, créditos e pacotes".
 
-## Fase atual: PR 1 (base)
+## PR 1 (base, 19/11)
 
 - **Extrato imutável** `client_ledger` (migration 0049): cada linha é um movimento; saldos são sempre soma. O app só faz `SELECT`/`INSERT` (GRANT + gatilho `client_ledger_no_change`). Corrigir = linha do **mesmo tipo com valor negativo** e `reverses_id` apontando a original (uma anulação por linha, `UNIQUE`).
 - **Tipos:** `payment`, `refund`, `credit_in`, `credit_use`, `retained`, `expire` e `session_*` (pacotes, ainda sem uso). Efeito de cada um no topo da migration e em `features/wallet/rules.ts`.
@@ -91,6 +96,8 @@
 - **Excluir** à parte, em folha que só libera ao digitar "excluir" (`components/ui/TypeToConfirmSheet`, o mesmo do Excluir minha conta; a ação confere a palavra de novo, `rules.isDeleteWord`). `deleteOfferAction` (no `lockTenant`): **nunca usado** (sem `client_packages` / sem agendamento nenhum, nem cancelado, com a promoção) = `DELETE`; **já vendido/usado** = sai da lista e para de valer, mas a linha fica (pacote `active = false`; promoção `deleted_at`, migration 0062), então as sessões de quem comprou e o desconto de quem agendou continuam. Resultado `DeleteOutcome` = `deleted` | `archived` muda o toast.
 - **Migration 0062:** `promotions.deleted_at`; GRANT UPDATE nas colunas editáveis das duas tabelas e GRANT DELETE nelas.
 
+- Período de promoção e validade do pacote usam `components/ui/DateRangeField` (par de datas no calendário redondo do `DateField`, sem `<input type="date">`; o fim não aceita dia antes do início), em `wallet/PackageSheets` (07/12, #368). No agendar, o passo **Qual serviço?** mostra "Pacote ativo · nome · N sessões" nos serviços cobertos por pacote da cliente com sessão sobrando e dentro da validade (`BookingSteps`).
+
 ## Arquivos
 
 - `features/wallet/rules.ts` (puro): `appointmentPaid`, `walletBalance`, `cashIn`, `remainingCents`, `suggestedDeposit`, `cancelOutcome` (D1/D2), `walletEffect`, `walletStatement`, `payXPrice`, `sessionValue`, `packageExpiresOn`, `parsePolicy`, `DEFAULT_POLICY`.
@@ -100,7 +107,7 @@
 
 ## Próximas fases
 
-5 automações (job `client-wallet-daily`) · 6 fidelidade/aniversário. Assinatura só após o Mercado Pago.
+(planejado, não está no código) automações do job `client-wallet-daily` e fidelidade. O aniversário entrou como presente de desconto (ver [clientes.md](clientes.md)); a assinatura do Bubbly só depois do Mercado Pago.
 
 ## Cuidados
 
