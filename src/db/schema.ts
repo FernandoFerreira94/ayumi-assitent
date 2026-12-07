@@ -93,6 +93,8 @@ export const tenants = pgTable("tenants", {
   birthdayAutoSend: boolean("birthday_auto_send").notNull().default(false),
   /** Pede o aniversário pelo link na 1ª mensagem de agendamento (0114; padrão desligado) */
   profileLinkOn: boolean("profile_link_on").notNull().default(false),
+  /** Aviso automático do saldo do pacote às 10h (0117; padrão desligado) */
+  packageNudgeOn: boolean("package_nudge_on").notNull().default(false),
   /** Meta de ganhos do mês em centavos (0115); null = sem meta */
   monthlyGoalCents: integer("monthly_goal_cents"),
   /** SHA-256 do token do link de calendário assinado (Calendário do iPhone); null = link desligado */
@@ -809,6 +811,24 @@ export const birthdaySends = pgTable(
     status: text("status").notNull().default("sending"),
   },
   (t) => [unique("birthday_sends_client_year").on(t.tenantId, t.clientId, t.year)],
+);
+
+/** Aviso automático do saldo do pacote (0117): 1 linha por pacote, tipo e dia, reservada antes do envio (idempotência do job das 10h). */
+export const packageNudges = pgTable(
+  "package_nudges",
+  {
+    id: uuid("id").primaryKey().defaultRandom(),
+    tenantId: uuid("tenant_id")
+      .notNull()
+      .references(() => tenants.id, { onDelete: "cascade" }),
+    clientPackageId: uuid("client_package_id").notNull(),
+    /** idle (parado há 30+ dias) | expiring (vence em até 15 dias) */
+    kind: text("kind").notNull(),
+    sentOn: date("sent_on").notNull(),
+    /** sending (reservado) | sent | failed */
+    status: text("status").notNull().default("sending"),
+  },
+  (t) => [unique("package_nudges_once").on(t.clientPackageId, t.kind, t.sentOn)],
 );
 
 /** Link público "complete seu cadastro" (0113): só o SHA-256 do token fica guardado; vale 60 dias. */

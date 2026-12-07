@@ -5,6 +5,7 @@ import { runReminders } from "@/features/reminders/run";
 import { pushFromEnv } from "@/features/push/webpush";
 import { runOwnerNotices } from "@/features/owner-notices/run";
 import { runBirthdays } from "@/features/clients/birthday-run";
+import { runPackageNudges } from "@/features/wallet/package-nudge";
 import { runRetention } from "@/features/retention/run";
 import { runAutoDone } from "@/features/appointments/auto-done-run";
 import { runRecurringExpenses } from "@/features/finance/recurring-run";
@@ -30,6 +31,7 @@ const AUTO_DONE_QUEUE = "auto-done";
 const RECURRING_QUEUE = "recurring-expenses";
 const PAYMENTS_QUEUE = "payments-sync";
 const BIRTHDAYS_QUEUE = "birthdays";
+const PACKAGE_NUDGES_QUEUE = "package-nudges";
 const log = ({
   level,
   msg,
@@ -95,6 +97,15 @@ async function main() {
       return log({ level: "warn", msg: "birthdays_skipped", reason: "Evolution não configurada" });
     const r = await runBirthdays((i) => messagingForInstance(i), new Date());
     if (r.sent || r.failed) log({ level: r.failed ? "warn" : "info", msg: "birthdays_run", ...r });
+  });
+  // Aviso do saldo do pacote às 10h BRT (só estabelecimentos com a chave ligada)
+  await boss.createQueue(PACKAGE_NUDGES_QUEUE);
+  await boss.schedule(PACKAGE_NUDGES_QUEUE, "0 13 * * *");
+  await boss.work(PACKAGE_NUDGES_QUEUE, async () => {
+    if (!process.env.EVOLUTION_URL || !process.env.EVOLUTION_API_KEY)
+      return log({ level: "warn", msg: "package_nudges_skipped", reason: "Evolution não configurada" });
+    const r = await runPackageNudges((i) => messagingForInstance(i), new Date());
+    if (r.sent || r.failed) log({ level: r.failed ? "warn" : "info", msg: "package_nudges_run", ...r });
   });
   // Limpeza diária (LGPD/Marco Civil): registro de acesso > 200 dias e conversas > 12 meses
   await boss.createQueue(RETENTION_QUEUE);
