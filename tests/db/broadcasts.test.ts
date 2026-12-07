@@ -44,7 +44,7 @@ d("Divulgação: autorização, fila e envio (Postgres real)", () => {
     admin = postgres(url!, { max: 1 });
     [{ id: T }] = await admin`insert into tenants (name, plan) values ('Salão Divulga', 'empresa') returning id`;
     [{ id: T2 }] = await admin`insert into tenants (name, plan) values ('Outro Divulga', 'empresa') returning id`;
-    await admin`insert into professionals (tenant_id,name) values (${T},'Prof 1')`;
+    await admin`insert into professionals (tenant_id, display_name, position) values (${T},'Prof 1',0)`;
   });
   beforeEach(async () => {
     await admin`delete from broadcasts where tenant_id in (${T}, ${T2})`;
