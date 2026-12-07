@@ -1,6 +1,7 @@
 "use server";
 
 import { revalidatePath } from "next/cache";
+import { isUuid } from "@/lib/uuid";
 import { withTenant } from "@/db/client";
 import { fail, ok, type ActionResult } from "@/lib/errors";
 import { visitHistory } from "@/features/returns/rules";
@@ -95,12 +96,11 @@ export async function deleteClient(id: string): Promise<ActionResult> {
   }
 }
 
-const UUID = /^[0-9a-f-]{36}$/i;
 const validIds = (ids: unknown): ids is string[] =>
   Array.isArray(ids) &&
   ids.length > 0 &&
   ids.length <= BULK_DELETE_MAX &&
-  ids.every((id) => typeof id === "string" && UUID.test(id));
+  ids.every((id) => typeof id === "string" && isUuid(id));
 
 export type BulkDeletePreview = { found: number; anonymize: number; future: number };
 
@@ -163,7 +163,7 @@ export type ClientCard = {
 /** Dados do cartão da cliente, já em texto para a tela (o fuso é o do servidor, igual à agenda). */
 export async function loadClientCard(id: string): Promise<ActionResult<ClientCard>> {
   const me = await requireTenant();
-  if (!/^[0-9a-f-]{36}$/i.test(id)) return fail("VALIDATION");
+  if (!isUuid(id)) return fail("VALIDATION");
   try {
     const res = await withTenant(me.tenantId, async (tx) => {
       const view = await clientViewOf(tx, me, id);
@@ -349,7 +349,7 @@ export async function loadClientHistory(
   cursor: string | null,
 ): Promise<ActionResult<HistoryPage>> {
   const me = await requireTenant();
-  if (!/^[0-9a-f-]{36}$/i.test(id)) return fail("VALIDATION");
+  if (!isUuid(id)) return fail("VALIDATION");
   const f = (HISTORY_FILTERS as readonly string[]).includes(filter) ? (filter as HistoryFilter) : "all";
   const c = decodeCursor(cursor);
   if (cursor && !c) return fail("VALIDATION");

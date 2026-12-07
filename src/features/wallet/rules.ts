@@ -5,6 +5,7 @@
  */
 
 import { applyDiscount, type Discount } from "@/features/appointments/pricing";
+import { isUuid } from "@/lib/uuid";
 
 export const LEDGER_KINDS = [
   "payment",
@@ -302,7 +303,6 @@ export function promoLine(
 }
 
 const DAY = /^\d{4}-\d{2}-\d{2}$/;
-const UUID = /^[0-9a-f-]{36}$/i;
 
 /** Lê o formulário do modelo de pacote. Devolve o campo errado quando algo não fecha. */
 export function parsePackageDraft(raw: {
@@ -323,7 +323,7 @@ export function parsePackageDraft(raw: {
   const name = (raw.name ?? "").trim();
   if (name.length < 1 || name.length > 80) return { ok: false, field: "name" };
   const serviceIds = [...new Set(raw.serviceIds ?? [])];
-  if (serviceIds.length < 1 || serviceIds.length > 30 || !serviceIds.every((id) => UUID.test(id)))
+  if (serviceIds.length < 1 || serviceIds.length > 30 || !serviceIds.every((id) => isUuid(id)))
     return { ok: false, field: "serviceIds" };
   const total = Number(raw.sessionsTotal);
   if (!Number.isInteger(total) || total < 1 || total > 100) return { ok: false, field: "sessionsTotal" };

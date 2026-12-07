@@ -1,6 +1,7 @@
 "use server";
 
 import { desc, eq } from "drizzle-orm";
+import { isUuid } from "@/lib/uuid";
 import { getDb, withTenant } from "@/db/client";
 import { appointments, clients, paymentsOnline, services, tenants } from "@/db/schema";
 import { serviceLabel } from "@/features/appointments/core";
@@ -39,7 +40,7 @@ const fmt = (d: Date) =>
 
 /** Situação do sinal pelo Mercado Pago de um horário (card da agenda). null = não há cobrança online. */
 export async function onlineChargeAction(appointmentId: unknown): Promise<OnlineCharge | null> {
-  if (typeof appointmentId !== "string" || !/^[0-9a-f-]{36}$/i.test(appointmentId) || !mpEnabled()) return null;
+  if (!isUuid(appointmentId) || !mpEnabled()) return null;
   const { tenantId } = await requireTenant();
   const now = new Date();
   const [c] = await withTenant(tenantId, (tx) =>
@@ -81,7 +82,7 @@ export async function onlineChargeAction(appointmentId: unknown): Promise<Online
  * Só com o modo Mercado Pago, conta ativa e sinal ainda pendente num horário futuro.
  */
 export async function resendDepositLinkAction(appointmentId: unknown): Promise<ActionResult<{ expiresLabel: string }>> {
-  if (typeof appointmentId !== "string" || !/^[0-9a-f-]{36}$/i.test(appointmentId)) return fail("VALIDATION");
+  if (!isUuid(appointmentId)) return fail("VALIDATION");
   if (!mpEnabled()) return fail("NOT_ALLOWED");
   const { tenantId } = await requireTenant();
   const now = new Date();
