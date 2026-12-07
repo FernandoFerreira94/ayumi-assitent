@@ -3,7 +3,7 @@
 
 import Link from "next/link";
 import { usePathname } from "next/navigation";
-import { useState } from "react";
+import { useRef, useState } from "react";
 import { Icon } from "@/components/ui/Icon";
 import { openNewAppointment } from "@/features/appointments/QuickBook";
 import { NAV_ICONS } from "./nav-icons";
@@ -11,6 +11,7 @@ import type { WhatsAppState } from "@/features/shell/status";
 import { ADMIN_NAV_ITEM, NAV_GROUPS, NAV_ITEMS, isNavActive, type NavIconKey, type NavItem } from "./nav-items";
 import { SideNavBrand } from "./SideNavBrand";
 import { SideNavConnections } from "./SideNavConnections";
+import { SideNavHoverCard } from "./SideNavHoverCard";
 import { SideNavProfile } from "./SideNavProfile";
 import { useNavIndicator } from "./useNavIndicator";
 
@@ -80,6 +81,7 @@ export function SideNav({
     // Cookie (não localStorage): o servidor lê e já desenha o menu do jeito certo, sem pular na carga
     document.cookie = `${SIDENAV_COOKIE}=${next ? "collapsed" : "open"}; path=/; max-age=31536000; samesite=lax`;
   };
+  const navRef = useRef<HTMLElement>(null);
   const listRef = useNavIndicator<HTMLDivElement>(pathname);
 
   const link = (item: NavItem) => {
@@ -87,7 +89,13 @@ export function SideNav({
     const count = item.href === "/pendencias" && pendencias > 0 ? pendencias : null;
     return (
       <li key={item.href}>
-        <Link href={item.href} title={item.label} aria-current={on ? "page" : undefined} className="sidenav-link">
+        <Link
+          href={item.href}
+          data-tip-title={item.label}
+          data-tip-hint={item.hint}
+          aria-current={on ? "page" : undefined}
+          className="sidenav-link"
+        >
           <NavIcon name={item.icon} />
           <span data-sn-text className="sr-only xl:not-sr-only xl:flex-1">
             {item.label}
@@ -112,7 +120,13 @@ export function SideNav({
 
   const adminLink = (
     <li>
-      <Link href={ADMIN_NAV_ITEM.href} prefetch={false} title="Painel do dono" className="sidenav-link">
+      <Link
+        href={ADMIN_NAV_ITEM.href}
+        prefetch={false}
+        data-tip-title="Painel do dono"
+        data-tip-hint={ADMIN_NAV_ITEM.hint}
+        className="sidenav-link"
+      >
         <NavIcon name={ADMIN_NAV_ITEM.icon} />
         <span data-sn-text className="sr-only xl:not-sr-only xl:flex-1">
           {ADMIN_NAV_ITEM.label}
@@ -123,6 +137,7 @@ export function SideNav({
 
   return (
     <nav
+      ref={navRef}
       aria-label="Navegação principal"
       data-tour="sidenav"
       data-collapsed={collapsed ? "true" : undefined}
@@ -174,6 +189,7 @@ export function SideNav({
         supportUnread={supportUnread}
         version={version}
       />
+      <SideNavHoverCard navRef={navRef} />
     </nav>
   );
 }

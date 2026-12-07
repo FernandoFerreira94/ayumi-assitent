@@ -47,7 +47,8 @@ export function SideNavConnections({
       <button
         ref={btnRef}
         type="button"
-        title="Conexões"
+        data-tip-title="Conexões"
+        data-tip-hint="WhatsApp, calendário e localização: o que está ligado."
         aria-haspopup="dialog"
         onClick={open}
         className="sidenav-link sidenav-conn"
