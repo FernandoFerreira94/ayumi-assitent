@@ -109,3 +109,6 @@ Número de WhatsApp da própria Bubbly para quem chega interessado. Spec:
   `PLANS_BOLHA.pending`, nenhum valor em reais sai (rede de segurança em `sanitizeOutput`); pedido de pessoa silencia
   o bot por 12 h e manda push aos admins (sem telefone no push).
 - **Pendências:** valores dos planos, chip e instância, vídeos gravados. Envs em `docs/CONFIGURACAO.md`.
+
+## Link de cadastro na mensagem de agendamento (07/12, onda 1, Task 6)
+- `booking-send.deliverBooking` pede `profile-link.profileUrlFor` (chave `tenants.profile_link_on`, cliente sem aniversário, 1º agendamento) e `composeBooking` acrescenta `profileLine(url)` antes do 1/2/3. Falha ao criar o link = mensagem sai sem a linha. A prévia usa "(link do cadastro)" e não cria link. Detalhes em [clientes.md](clientes.md).
