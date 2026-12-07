@@ -4,14 +4,15 @@ import { and, eq, inArray, isNull, sql } from "drizzle-orm";
 import { revalidatePath } from "next/cache";
 import { z } from "zod";
 import { withTenant } from "@/db/client";
-import { payrollAdjustments, payrollClosings, payrollLines, professionals } from "@/db/schema";
+import { payrollAdjustments, payrollClosings, payrollLines, payrollReceipts, professionals } from "@/db/schema";
 import type { Tx } from "@/db/client";
 import { ownerProfessionalOf } from "@/features/team/commission-server";
 import { canAs } from "@/features/team/permissions";
-import { isDateStr, todayStr } from "@/lib/dates";
+import { addDays, isDateStr, toInstant, todayStr } from "@/lib/dates";
 import { fail, ok, type ActionResult } from "@/lib/errors";
 import { requireTenant } from "@/lib/tenant";
 import { isClosable } from "./period";
+import { RECEIPT_MAX_BYTES, validateReceipt } from "./receipt";
 import { draftOpenPeriod } from "./queries";
 
 const idSchema = z.string().uuid();
@@ -193,6 +194,134 @@ export async function closePeriod(opts: {
     return res;
   } catch (e) {
     logFailure("payroll_close_failed", e);
+    return fail("UNKNOWN");
+  }
+}
+
+const PAY_METHODS = ["pix", "cash", "transfer", "other"] as const;
+const payLineSchema = z.object({
+  method: z.enum(PAY_METHODS),
+  date: z.string().refine(isDateStr),
+  note: z.string().trim().max(200),
+});
+const reasonSchema = z.string().trim().min(1).max(180);
+
+/**
+ * Registra que a profissional foi paga (ou que a dona recebeu dela). Campos do formulário: `method`, `date` (até hoje
+ * e no máximo 31 dias antes do fim do período), `note` (opcional) e `receipt` (imagem opcional; o servidor confere
+ * os bytes). Comprovante recusado não salva nada: a dona pode registrar de novo sem o arquivo.
+ */
+export async function markPaid(lineId: string, form: FormData): Promise<ActionResult<{ settled: boolean }>> {
+  if (!idSchema.safeParse(lineId).success || !(form instanceof FormData)) return fail("VALIDATION", "lineId");
+  const input = payLineSchema.safeParse({
+    method: form.get("method"),
+    date: form.get("date"),
+    note: form.get("note") ?? "",
+  });
+  if (!input.success) return fail("VALIDATION", String(input.error.issues[0]?.path[0] ?? "method"));
+  const rawReceipt = form.get("receipt");
+  if (rawReceipt !== null && !(rawReceipt instanceof File)) return fail("VALIDATION", "receipt");
+  const me = await requireTenant();
+  if (!canAs(me, "payroll.manage")) return fail("FORBIDDEN");
+  const today = todayStr();
+  if (input.data.date > today) return fail("VALIDATION", "date");
+
+  // O arquivo é lido e conferido antes de abrir a transação (o tamanho que o navegador informa não vale)
+  let receipt: { mime: "image/jpeg" | "image/png" | "image/webp"; bytes: Buffer } | null = null;
+  if (rawReceipt && rawReceipt.size > 0) {
+    if (rawReceipt.size > RECEIPT_MAX_BYTES) return fail("RECEIPT_INVALID", "receipt");
+    const bytes = new Uint8Array(await rawReceipt.arrayBuffer());
+    const valid = validateReceipt(rawReceipt.type, bytes);
+    if (!valid.ok) return valid;
+    receipt = { mime: valid.data.mime, bytes: Buffer.from(bytes) };
+  }
+
+  try {
+    const res = await withTenant(me.tenantId, async (tx) => {
+      await lockPayroll(tx, me.tenantId);
+      const [row] = await tx
+        .select({ status: payrollLines.status, closingId: payrollLines.closingId, periodEnd: payrollClosings.periodEnd })
+        .from(payrollLines)
+        .innerJoin(payrollClosings, eq(payrollClosings.id, payrollLines.closingId))
+        .where(eq(payrollLines.id, lineId));
+      if (!row) return fail("NOT_FOUND");
+      if (row.status === "paid") return fail("ALREADY_PAID");
+      if (input.data.date < addDays(row.periodEnd, -31)) return fail("VALIDATION", "date");
+      await tx
+        .update(payrollLines)
+        .set({
+          status: "paid",
+          // Hoje: o instante do registro (é por ele que o "desfazer no mesmo dia" conta); dia passado: meio-dia
+          paidAt: input.data.date === today ? new Date() : toInstant(input.data.date, "12:00"),
+          paidBy: me.userId,
+          paidMethod: input.data.method,
+          note: input.data.note || null,
+        })
+        .where(eq(payrollLines.id, lineId));
+      if (receipt)
+        await tx.insert(payrollReceipts).values({
+          tenantId: me.tenantId,
+          lineId,
+          mime: receipt.mime,
+          bytes: receipt.bytes,
+          size: receipt.bytes.length,
+        });
+      const open = await tx
+        .select({ id: payrollLines.id })
+        .from(payrollLines)
+        .where(and(eq(payrollLines.closingId, row.closingId), eq(payrollLines.status, "due")))
+        .limit(1);
+      const settled = open.length === 0;
+      if (settled) await tx.update(payrollClosings).set({ status: "settled" }).where(eq(payrollClosings.id, row.closingId));
+      return ok({ settled });
+    });
+    if (!res.ok) return res;
+    refresh();
+    // Ponto de extensão (Task 6): depois do commit, avisar a profissional com `notifyPaid(me.tenantId, lineId)`.
+    return res;
+  } catch (e) {
+    logFailure("payroll_mark_paid_failed", e);
+    return fail("UNKNOWN");
+  }
+}
+
+/**
+ * Desfaz o pagamento, só no mesmo dia (fuso do salão) do registro: volta a "a pagar", apaga o comprovante e reabre o
+ * fechamento. O motivo é obrigatório e fica na observação da linha ("Pagamento desfeito: ...") até o próximo registro.
+ */
+export async function undoPaid(lineId: string, reason: string): Promise<ActionResult> {
+  const why = reasonSchema.safeParse(reason);
+  if (!idSchema.safeParse(lineId).success) return fail("VALIDATION", "lineId");
+  if (!why.success) return fail("VALIDATION", "reason");
+  const me = await requireTenant();
+  if (!canAs(me, "payroll.manage")) return fail("FORBIDDEN");
+  try {
+    const res = await withTenant(me.tenantId, async (tx) => {
+      await lockPayroll(tx, me.tenantId);
+      const [row] = await tx
+        .select({ status: payrollLines.status, paidAt: payrollLines.paidAt, closingId: payrollLines.closingId })
+        .from(payrollLines)
+        .where(eq(payrollLines.id, lineId));
+      if (!row || row.status !== "paid" || !row.paidAt) return fail("NOT_FOUND");
+      if (todayStr(row.paidAt) !== todayStr()) return fail("UNDO_EXPIRED");
+      await tx.delete(payrollReceipts).where(eq(payrollReceipts.lineId, lineId));
+      await tx
+        .update(payrollLines)
+        .set({
+          status: "due",
+          paidAt: null,
+          paidBy: null,
+          paidMethod: null,
+          note: `Pagamento desfeito: ${why.data}`.slice(0, 200),
+        })
+        .where(eq(payrollLines.id, lineId));
+      await tx.update(payrollClosings).set({ status: "open" }).where(eq(payrollClosings.id, row.closingId));
+      return ok();
+    });
+    if (res.ok) refresh();
+    return res;
+  } catch (e) {
+    logFailure("payroll_undo_paid_failed", e);
     return fail("UNKNOWN");
   }
 }

@@ -57,6 +57,9 @@ export const ERROR_MESSAGES = {
   NEEDS_MERCADO_PAGO: "Para o dinheiro cair na conta de quem atende, é preciso conectar o Mercado Pago (em breve).",
   ALREADY_CLOSED: "Esse período já foi fechado. Atualize a tela para ver o fechamento.",
   NOT_YET: "Esse período ainda não terminou. Feche depois do último dia ou escolha fechar antes.",
+  ALREADY_PAID: "Esse pagamento já foi registrado. Atualize a tela para ver.",
+  UNDO_EXPIRED: "Só dá para desfazer no mesmo dia em que o pagamento foi registrado.",
+  RECEIPT_INVALID: "Não deu para usar esse arquivo. Envie uma foto ou print de até 2 MB.",
   NETWORK: "Sem conexão. Verifique a internet e tente de novo.",
   UNKNOWN: "Algo deu errado do nosso lado. Tente de novo em instantes.",
 } as const;
