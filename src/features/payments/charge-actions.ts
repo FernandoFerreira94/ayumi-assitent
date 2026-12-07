@@ -118,7 +118,13 @@ async function sendDepositNow(appointmentId: unknown): Promise<ActionResult<{ ex
  * vez de mandar duas vezes. Limpa o agendamento. Só vale com o sinal ainda pendente num horário futuro.
  */
 export async function resendDepositLinkAction(appointmentId: unknown): Promise<ActionResult<{ expiresLabel: string }>> {
-  return sendDepositNow(appointmentId);
+  if (typeof appointmentId !== "string" || !UUID.test(appointmentId)) return fail("VALIDATION");
+  const { tenantId } = await requireTenant();
+  // "Mandar novo link" é do quadro do Mercado Pago: no Pix próprio o caminho é "Cobrar sinal" em Mensagens
+  const [t] = await getDb().select({ mode: tenants.depositMode }).from(tenants).where(eq(tenants.id, tenantId));
+  if (t?.mode !== "mercadopago") return fail("PAY_LINK_OFF");
+  const r = await sendDepositNow(appointmentId);
+  return !r.ok && r.code === "APPOINTMENT_CLOSED" ? fail("PAY_LINK_CLOSED") : r;
 }
 
 /** "Mandar agora" do cartão: manda o link do sinal já, sem esperar o dia agendado (e limpa o agendamento). */
