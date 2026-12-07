@@ -24,6 +24,12 @@ export const NAV_ICONS = {
       <circle cx="18" cy="18" r="3" />
     </>
   ),
+  produtos: (
+    <>
+      <path d="M4 7.5 12 4l8 3.5v9L12 20l-8-3.5Z" />
+      <path d="M4 7.5l8 3.5 8-3.5M12 11v9" />
+    </>
+  ),
   clientes: (
     <>
       <circle cx="9" cy="8" r="3.5" />
@@ -40,6 +46,13 @@ export const NAV_ICONS = {
     <>
       <path d="M3 8a2 2 0 0 0 2-2h14a2 2 0 0 0 2 2v2a2 2 0 0 0 0 4v2a2 2 0 0 0-2 2H5a2 2 0 0 0-2-2v-2a2 2 0 0 0 0-4z" />
       <path d="M10 6v12" strokeDasharray="2 2.5" />
+    </>
+  ),
+  pagamentos: (
+    <>
+      <path d="M4 7.5A2.5 2.5 0 0 1 6.5 5H18v3" />
+      <rect x="4" y="7.5" width="16.5" height="12" rx="3" />
+      <path d="M16.5 13.5h1.5" />
     </>
   ),
   vagas: (

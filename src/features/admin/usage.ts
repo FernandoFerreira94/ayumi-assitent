@@ -21,10 +21,15 @@ export async function getUsage(): Promise<UsageRow[]> {
     last_seen: string | Date | null;
     whatsapp: boolean;
     clients: number;
-    appts30: number;
-    out30: number;
-    in30: number;
+    appts_month: number;
+    system_out: number;
+    phone_out: number;
+    failed_out: number;
+    msgs_in: number;
   }>(sql`
+    with b as (
+      select (date_trunc('month', now() at time zone 'America/Sao_Paulo')) at time zone 'America/Sao_Paulo' as m0
+    )
     select t.id, t.name, t.owner_name, t.plan, t.created_at,
       (select greatest(max(s."updatedAt"), max(al.created_at))
          from memberships m
@@ -34,13 +39,19 @@ export async function getUsage(): Promise<UsageRow[]> {
       t.whatsapp_instance is not null as whatsapp,
       (select count(*)::int from clients c where c.tenant_id = t.id and c.anonymized_at is null) as clients,
       (select count(*)::int from appointments a
-        where a.tenant_id = t.id and a.status <> 'cancelled'
-          and a.starts_at >= now() - interval '30 days' and a.starts_at < now()) as appts30,
-      (select count(*)::int from messages ms
-        where ms.tenant_id = t.id and ms.direction = 'out' and ms.created_at >= now() - interval '30 days') as out30,
-      (select count(*)::int from messages ms
-        where ms.tenant_id = t.id and ms.direction = 'in' and ms.created_at >= now() - interval '30 days') as in30
+        where a.tenant_id = t.id and a.status <> 'cancelled' and a.created_at >= b.m0) as appts_month,
+      ms.system_out, ms.phone_out, ms.failed_out, ms.msgs_in
     from tenants t
+    cross join b
+    left join lateral (
+      select
+        count(*) filter (where m.direction = 'out' and m.kind <> 'phone' and coalesce(m.delivery, '') <> 'failed')::int as system_out,
+        count(*) filter (where m.direction = 'out' and m.kind = 'phone')::int as phone_out,
+        count(*) filter (where m.direction = 'out' and m.kind <> 'phone' and m.delivery = 'failed')::int as failed_out,
+        count(*) filter (where m.direction = 'in')::int as msgs_in
+      from messages m
+      where m.tenant_id = t.id and m.created_at >= b.m0
+    ) ms on true
     order by t.created_at desc`);
   return rows.map((r) => ({
     tenantId: r.id,
@@ -51,8 +62,10 @@ export async function getUsage(): Promise<UsageRow[]> {
     lastSeenAt: d(r.last_seen),
     whatsapp: r.whatsapp,
     clients: r.clients,
-    appts30: r.appts30,
-    msgsOut30: r.out30,
-    msgsIn30: r.in30,
+    apptsMonth: r.appts_month,
+    systemMsgsMonth: r.system_out,
+    phoneMsgsMonth: r.phone_out,
+    failedMsgsMonth: r.failed_out,
+    msgsInMonth: r.msgs_in,
   }));
 }

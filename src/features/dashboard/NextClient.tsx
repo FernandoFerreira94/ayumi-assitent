@@ -7,7 +7,7 @@ import { useValuesHidden } from "@/features/finance/hide-values";
 import { CHAT_BUTTON, ChatGlyph, ChatSheet } from "@/features/messaging/ChatSheet";
 import { formatBRL, formatShortDate, formatTime, todayStr } from "@/lib/dates";
 import type { Dashboard } from "./data";
-import { untilLabel } from "./rules";
+import { appointmentHref, untilLabel } from "./rules";
 import { BOX, BOX_LINK, BOX_TITLE } from "./ui";
 import { initials, useNow } from "./use-now";
 
@@ -51,7 +51,11 @@ export function NextClient({ next, isToday }: { next: Dashboard["next"]; isToday
           <Icon name="arrowRight" size={14} />
         </Link>
       </h2>
-      <div className="flex items-center gap-4">
+      <Link
+        href={appointmentHref(next.startsAt, next.appointmentId, todayStr())}
+        aria-label={`Abrir o agendamento de ${next.clientName}`}
+        className="flex items-center gap-4 rounded-2xl"
+      >
         <span
           aria-hidden="true"
           className="grid size-14 shrink-0 place-items-center rounded-full text-lg font-bold"
@@ -87,7 +91,7 @@ export function NextClient({ next, isToday }: { next: Dashboard["next"]; isToday
             </p>
           ) : null}
         </div>
-      </div>
+      </Link>
 
       <dl className="mt-4 grid grid-cols-3 gap-3 border-t border-dashed border-line pt-3 text-xs font-semibold text-muted">
         <div>

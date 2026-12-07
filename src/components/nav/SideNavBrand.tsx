@@ -28,7 +28,7 @@ export function SideNavBrand({ href, label, subtitle }: { href: string; label: s
       <span aria-hidden="true" key={bounce} className={`sidenav-mascot ${bounce ? "sidenav-mascot-pop" : ""}`}>
         <Mascot idle size={40} season={null} weather={weather ? outfitFor(weather.now) : undefined} />
       </span>
-      <span className="sr-only xl:not-sr-only xl:grid xl:min-w-0 xl:gap-1">
+      <span data-sn-text className="sr-only xl:not-sr-only xl:grid xl:min-w-0 xl:gap-1">
         <Wordmark className="text-[22px]" />
         {name ? <span className="sidenav-person truncate">{name}</span> : null}
       </span>

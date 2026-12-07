@@ -9,18 +9,24 @@ export type UsageRow = {
   lastSeenAt: Date | null;
   whatsapp: boolean;
   clients: number;
-  appts30: number;
-  msgsOut30: number;
-  msgsIn30: number;
+  /** Agendamentos criados no mês (São Paulo), sem cancelados, seja qual for a data marcada. */
+  apptsMonth: number;
+  /** Enviadas pelo sistema no mês: sem as digitadas no celular e sem as que falharam. */
+  systemMsgsMonth: number;
+  /** Digitadas pela dona no celular (eco do WhatsApp): fora da conta do sistema. */
+  phoneMsgsMonth: number;
+  failedMsgsMonth: number;
+  msgsInMonth: number;
 };
 
 export type UsageSummary = {
   salons: number;
   active7: number;
   whatsapp: number;
-  appts30: number;
-  msgsOut30: number;
-  /** Mensagens enviadas por salão ativo no mês (base para medir custo por salão). */
+  apptsMonth: number;
+  systemMsgsMonth: number;
+  phoneMsgsMonth: number;
+  /** Mensagens do sistema por salão ativo no mês (base para medir custo por salão). */
   msgsPerActive: number | null;
 };
 
@@ -29,14 +35,15 @@ const DAY = 86_400_000;
 /** Totais da tela Uso (puro, testável). */
 export function summarizeUsage(rows: UsageRow[], now: Date): UsageSummary {
   const active = rows.filter((r) => r.lastSeenAt && now.getTime() - r.lastSeenAt.getTime() <= 7 * DAY);
-  const msgsOut30 = rows.reduce((s, r) => s + r.msgsOut30, 0);
+  const sum = (pick: (r: UsageRow) => number, list = rows) => list.reduce((s, r) => s + pick(r), 0);
   return {
     salons: rows.length,
     active7: active.length,
     whatsapp: rows.filter((r) => r.whatsapp).length,
-    appts30: rows.reduce((s, r) => s + r.appts30, 0),
-    msgsOut30,
-    msgsPerActive: active.length ? Math.round(active.reduce((s, r) => s + r.msgsOut30, 0) / active.length) : null,
+    apptsMonth: sum((r) => r.apptsMonth),
+    systemMsgsMonth: sum((r) => r.systemMsgsMonth),
+    phoneMsgsMonth: sum((r) => r.phoneMsgsMonth),
+    msgsPerActive: active.length ? Math.round(sum((r) => r.systemMsgsMonth, active) / active.length) : null,
   };
 }
 

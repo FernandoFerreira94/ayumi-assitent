@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { confirmations, deltaPct, groupUpcoming, pickNext, sameDayPrevMonth, sameTimeNext, untilLabel, upcoming } from "@/features/dashboard/rules";
+import { appointmentHref, confirmations, deltaPct, groupUpcoming, pickNext, sameDayPrevMonth, sameTimeNext, untilLabel, upcoming } from "@/features/dashboard/rules";
 
 const at = (h: string) => new Date(`2026-11-18T${h}:00-03:00`);
 const row = (s: string, e: string, status: "confirmed" | "done" | "pending_confirmation" | "no_show" | "reschedule_requested" | "cancelled") => ({
@@ -147,5 +147,17 @@ describe("groupUpcoming (Empresa: um bloco por profissional)", () => {
   it("uma em atendimento e outra às 11:20: sem aviso", () => {
     const g = groupUpcoming([r("a", "ana", "10:00", "11:30"), r("b", "bia", "11:20", "12:00")], at("10:30"), pros);
     expect(sameTimeNext(g)).toBeNull();
+  });
+});
+
+describe("appointmentHref", () => {
+  it("hoje: abre a agenda sem data, só com o agendamento", () => {
+    expect(appointmentHref(at("10:00"), "a1", "2026-11-18")).toBe("/agenda?appt=a1");
+  });
+  it("outro dia: leva a data junto para o calendário cair no dia certo", () => {
+    expect(appointmentHref(at("10:00"), "a1", "2026-11-17")).toBe("/agenda?d=2026-11-18&appt=a1");
+  });
+  it("escapa o id", () => {
+    expect(appointmentHref(at("10:00"), "a/b", "2026-11-18")).toBe("/agenda?appt=a%2Fb");
   });
 });

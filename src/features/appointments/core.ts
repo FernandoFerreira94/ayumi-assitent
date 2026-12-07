@@ -19,10 +19,11 @@ import type { Outcome } from "@/features/wallet/rules";
 import { pickSession, reserveSession, sessionUseSql } from "@/features/wallet/packages";
 import { totalWithSession } from "@/features/wallet/session-use";
 import { pickPromotion } from "@/features/wallet/promotions";
+import { claimGift, giftOffCents, pickBirthdayGift, syncGiftWithStatus } from "@/features/clients/birthday-gift";
 import { toInstant, todayStr } from "@/lib/dates";
 import { fail, ok, type ActionResult } from "@/lib/errors";
 import { isDuration } from "./duration";
-import { canMarkNoShow } from "./no-show";
+import { canConclude, canMarkNoShow } from "./no-show";
 import type { PaymentInput } from "./payment";
 import { applyDiscount, type Discount } from "./pricing";
 import { canEditDetails, identityLock, lowerCredit, priceAfterEdit, raiseEffect, sameServices, servicesSubtotal } from "./edit-details";
@@ -69,6 +70,8 @@ export type BookingInput = {
   usePackage?: boolean;
   /** Quem atende; sem ela, a profissional padrão do salão. */
   professionalId?: string;
+  /** Usar o presente de aniversário da cliente, se tiver (só vale sem promoção, pacote nem desconto digitado). */
+  useBirthdayGift?: boolean;
 };
 
 /** Busca os serviços na ordem pedida; null se algum não existe, está pausado ou foi excluído. */
@@ -114,6 +117,7 @@ export async function insertAppointment(
     credit: number;
     session: { name: string; left: number; total: number } | null;
     promotion: { name: string | null; offCents: number; used: number; maxClients: number | null } | null;
+    birthdayGift: { pct: number; offCents: number } | null;
   }>
 > {
   const ids = [...new Set(input.serviceIds?.length ? input.serviceIds : input.serviceId ? [input.serviceId] : [])];
@@ -138,12 +142,21 @@ export async function insertAppointment(
     input.usePromotion && !input.discount && !pick
       ? await pickPromotion(tx, { clientId: cli.id, booked: list, today: todayStr() })
       : null;
+  // Presente de aniversário: só se nada mais baixou o preço (promoção, sessão de pacote, desconto digitado)
+  const subtotalCents = list.reduce((c, x) => c + x.priceCents, 0);
+  const giftPick =
+    input.useBirthdayGift && !promo && !pick && !input.discount
+      ? await pickBirthdayGift(tx, cli.id, input.date, true)
+      : null;
+  const giftOff = giftPick ? giftOffCents(subtotalCents, giftPick.pct) : 0;
+  const gift = giftPick && giftOff > 0 ? giftPick : null;
   // Guardada em R$ (o valor certo, mesmo se a promoção cobre só parte dos serviços)
-  const discount = promo ? { kind: "brl" as const, value: promo.offCents } : (input.discount ?? null);
-  const priced = applyDiscount(
-    list.reduce((c, x) => c + x.priceCents, 0),
-    discount,
-  );
+  const discount = promo
+    ? { kind: "brl" as const, value: promo.offCents }
+    : gift
+      ? { kind: "brl" as const, value: giftOff }
+      : (input.discount ?? null);
+  const priced = applyDiscount(subtotalCents, discount);
   const { discountCents } = priced;
   // a sessão cobre 1 serviço do pacote (o mais caro entre os agendados) e entra pelo valor da sessão
   const withSession = totalWithSession(priced.totalCents, list, pick);
@@ -179,6 +192,7 @@ export async function insertAppointment(
           extraCents,
           extraLabel: extraCents ? input.extra?.label?.trim().slice(0, 60) || null : null,
           promotionId: promo?.id ?? null,
+          birthdayGiftId: gift?.id ?? null,
           notes: input.notes || null,
           // Sinal (menos que o total) não marca como pago: fica "Sinal R$ X · falta R$ Y"
           paidAt: (input.payment || pick) && paidNow >= owed ? new Date() : null,
@@ -191,6 +205,8 @@ export async function insertAppointment(
         })
         .returning({ id: appointments.id });
       await writeServices(sp, tenantId, r.id, list);
+      // O presente fica preso a este horário (a linha foi travada em pickBirthdayGift)
+      if (gift) await claimGift(sp, gift.id, r.id);
       if (pick)
         await reserveSession(sp, { tenantId, clientId: cli.id, appointmentId: r.id, pick, createdBy: input.createdBy });
       // Carteira: crédito da cliente paga primeiro, sozinho; o "já pagou"/sinal cobre o resto
@@ -219,6 +235,7 @@ export async function insertAppointment(
         promotion: promo
           ? { name: promo.name, offCents: promo.offCents, used: promo.used, maxClients: promo.maxClients }
           : null,
+        birthdayGift: gift ? { pct: gift.pct, offCents: giftOff } : null,
       };
     });
     return ok(row);
@@ -274,6 +291,8 @@ export async function setStatus(
   if (!before) return fail("NOT_ALLOWED");
   // Falta só depois do horário de início (a tela já esconde; aqui é a trava de verdade)
   if (status === "no_show" && !canMarkNoShow(before.startsAt, now)) return fail("NO_SHOW_TOO_EARLY");
+  // Concluir também só depois do início: um horário futuro "concluído" aparecia como "Pago no atendimento"
+  if (status === "done" && !canConclude(before.startsAt, now)) return fail("DONE_TOO_EARLY");
   try {
     const returnFields =
       status === "done" ? { returnDueOn: await returnDueFor(tx, id) } : { returnDueOn: null, returnSkippedAt: null };
@@ -303,6 +322,8 @@ export async function setStatus(
     );
     const a = rows[0];
     if (!a) return fail("NOT_ALLOWED");
+    // Presente de aniversário: cancelar/faltar devolve; voltar pega de volta se ainda estiver livre
+    await syncGiftWithStatus(tx, id, status);
     // Carteira: concluir dá baixa no que faltava (pago no atendimento); sair de concluído anula essa baixa
     if (status === "done") {
       const rest = a.priceCents - (await appointmentPaidCents(tx, id));
@@ -497,6 +518,8 @@ export async function autoConcludePast(tx: Tx, now: Date = new Date()): Promise<
   return done;
 }
 
+const MOVABLE: Status[] = ["pending_confirmation", "confirmed", "reschedule_requested"];
+
 /**
  * Muda começo e fim de um atendimento (arrastar na agenda). Com o aviso esperando o Desfazer ("later"), o estado das
  * mensagens só é zerado quando o aviso sai (`sendRescheduleNotice`): arrastar e desfazer não mexe em nada. Só mudar a
@@ -512,11 +535,14 @@ export async function moveAppointment(
 ): Promise<ActionResult<{ moved: boolean }>> {
   await lockTenant(tx, tenantId);
   const [before] = await tx
-    .select({ startsAt: appointments.startsAt, professionalId: appointments.professionalId })
+    .select({ startsAt: appointments.startsAt, professionalId: appointments.professionalId, status: appointments.status, bufferMin: appointments.bufferMin })
     .from(appointments)
     .where(eq(appointments.id, id));
-  if (!before) return fail("NOT_ALLOWED");
-  if (await overlapsBlock(tx, before.professionalId, startsAt, endsAt)) return fail("SLOT_TAKEN", "time");
+  // Só pendente, confirmado ou "pediu remarcar" se mexe: concluído/faltou/cancelado já têm baixa e retorno
+  if (!before || !MOVABLE.includes(before.status)) return fail("NOT_ALLOWED");
+  // O intervalo depois do atendimento (bufferMin) também não pode encostar num bloqueio
+  if (await overlapsBlock(tx, before.professionalId, startsAt, new Date(endsAt.getTime() + before.bufferMin * 60_000)))
+    return fail("SLOT_TAKEN", "time");
   const moved = before.startsAt.getTime() !== startsAt.getTime();
   try {
     const rows = await tx.transaction((sp) =>
@@ -527,7 +553,7 @@ export async function moveAppointment(
           endsAt,
           ...(moved ? { ...(notice === "later" ? {} : SCHEDULE_RESET), ...noticeFields(notice, startsAt) } : {}),
         })
-        .where(and(eq(appointments.id, id), ne(appointments.status, "cancelled")))
+        .where(and(eq(appointments.id, id), inArray(appointments.status, MOVABLE)))
         .returning({ id: appointments.id }),
     );
     return rows.length ? ok({ moved }) : fail("NOT_ALLOWED");

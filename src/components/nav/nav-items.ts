@@ -4,7 +4,7 @@ import type { NAV_ICONS } from "./nav-icons";
 
 export type NavIconKey = keyof typeof NAV_ICONS;
 export type NavGroup = "inicio" | "agenda" | "negocio" | "conta";
-export type NavItem = { href: string; label: string; icon: NavIconKey; group: NavGroup };
+export type NavItem = { href: string; label: string; icon: NavIconKey; group: NavGroup; hint: string };
 /** Item já filtrado para o papel; `admin` marca a tela que só a dona abre num salão com equipe (selo "Admin"). */
 export type NavEntry = NavItem & { admin?: true };
 export type NavSection = { group: NavGroup; label: string; items: NavEntry[] };
@@ -22,20 +22,118 @@ export const NAV_GROUPS: readonly { id: NavGroup; label: string }[] = [
  * Planos foi para a Conta). Quem aparece para cada papel decide `navFor`.
  */
 export const NAV_ITEMS: readonly NavItem[] = [
-  { href: "/agenda", label: "Painel", icon: "painel", group: "inicio" },
-  { href: "/pendencias", label: "Pendências", icon: "pendencias", group: "inicio" },
-  { href: "/calendario", label: "Calendário", icon: "calendario", group: "agenda" },
-  { href: "/agendamentos", label: "Agendamentos", icon: "agendamentos", group: "agenda" },
-  { href: "/vagas", label: "Vagas", icon: "vagas", group: "agenda" },
-  { href: "/gestao", label: "Gestão", icon: "gestao", group: "negocio" },
-  { href: "/meus-numeros", label: "Meus números", icon: "meusNumeros", group: "negocio" },
-  { href: "/equipe", label: "Equipe", icon: "equipe", group: "negocio" },
-  { href: "/recursos", label: "Recursos", icon: "recursos", group: "negocio" },
-  { href: "/clientes", label: "Clientes", icon: "clientes", group: "negocio" },
-  { href: "/servicos", label: "Serviços", icon: "servicos", group: "negocio" },
-  { href: "/financeiro", label: "Financeiro", icon: "financeiro", group: "negocio" },
-  { href: "/ajustes", label: "Ajustes", icon: "ajustes", group: "conta" },
-  { href: "/planos", label: "Planos", icon: "planos", group: "conta" },
+  {
+    href: "/agenda",
+    label: "Painel",
+    icon: "painel",
+    group: "inicio",
+    hint: "O dia de hoje num olhar: próximos clientes e resumo.",
+  },
+  {
+    href: "/pendencias",
+    label: "Pendências",
+    icon: "pendencias",
+    group: "inicio",
+    hint: "O que espera uma resposta sua: confirmações e avisos.",
+  },
+  {
+    href: "/calendario",
+    label: "Calendário",
+    icon: "calendario",
+    group: "agenda",
+    hint: "Sua agenda em visão de semana e de mês.",
+  },
+  {
+    href: "/agendamentos",
+    label: "Agendamentos",
+    icon: "agendamentos",
+    group: "agenda",
+    hint: "Todos os horários marcados, com busca e filtros.",
+  },
+  {
+    href: "/vagas",
+    label: "Vagas",
+    icon: "vagas",
+    group: "agenda",
+    hint: "Horários livres para encaixar clientes.",
+  },
+  {
+    href: "/gestao",
+    label: "Gestão",
+    icon: "gestao",
+    group: "negocio",
+    hint: "Como a equipe vai: atendimentos e faturamento de cada profissional.",
+  },
+  {
+    href: "/meus-numeros",
+    label: "Meus números",
+    icon: "meusNumeros",
+    group: "negocio",
+    hint: "Seus atendimentos e ganhos no período.",
+  },
+  {
+    href: "/equipe",
+    label: "Equipe",
+    icon: "equipe",
+    group: "negocio",
+    hint: "Profissionais, acessos e horários de cada uma.",
+  },
+  {
+    href: "/recursos",
+    label: "Recursos",
+    icon: "recursos",
+    group: "negocio",
+    hint: "Plano e recursos do estabelecimento que você liga e desliga.",
+  },
+  {
+    href: "/clientes",
+    label: "Clientes",
+    icon: "clientes",
+    group: "negocio",
+    hint: "Cadastro, histórico e contato de cada cliente.",
+  },
+  {
+    href: "/servicos",
+    label: "Serviços",
+    icon: "servicos",
+    group: "negocio",
+    hint: "O que você oferece, com duração e preço.",
+  },
+  {
+    href: "/produtos",
+    label: "Produtos",
+    icon: "produtos",
+    group: "negocio",
+    hint: "Produtos à venda e o estoque de cada um.",
+  },
+  {
+    href: "/financeiro",
+    label: "Financeiro",
+    icon: "financeiro",
+    group: "negocio",
+    hint: "Entradas, saídas e o resultado do mês.",
+  },
+  {
+    href: "/pagamentos",
+    label: "Pagamentos",
+    icon: "pagamentos",
+    group: "negocio",
+    hint: "Cobranças recebidas e a receber.",
+  },
+  {
+    href: "/ajustes",
+    label: "Ajustes",
+    icon: "ajustes",
+    group: "conta",
+    hint: "Seu perfil, horários, conexões e preferências.",
+  },
+  {
+    href: "/planos",
+    label: "Planos",
+    icon: "planos",
+    group: "conta",
+    hint: "Pacotes e assinaturas dos seus clientes.",
+  },
 ];
 
 /**
@@ -77,4 +175,9 @@ export const isNavActive = (pathname: string, href: string) => pathname === href
  * cliente). Esconder aqui é só conforto: quem barra é o `requireAdmin` do /admin (404, 2FA e step-up de 7 dias).
  * Sem prefetch: o /admin registra cada visita no `admin_audit_log`.
  */
-export const ADMIN_NAV_ITEM = { href: "/admin", label: "Admin", icon: "admin" } as const;
+export const ADMIN_NAV_ITEM = {
+  href: "/admin",
+  label: "Admin",
+  icon: "admin",
+  hint: "Assinaturas, receita e operação do Bubbly.",
+} as const;

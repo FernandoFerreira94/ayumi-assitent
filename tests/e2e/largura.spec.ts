@@ -245,3 +245,42 @@ test("Mensagens: ao abrir uma mensagem a lista sai e ficam o editor e o celular 
   await expect(page.getByRole("region", { name: "Editar Remarcação" })).toBeVisible();
   await expect(phone.getByText("Quando você remarca")).toBeVisible();
 });
+
+test("Produtos: 4 números e tabela no desktop, sem rolagem horizontal", async ({ page }, info) => {
+  await page.goto("/produtos");
+  await page.getByRole("button", { name: "Cadastrar produto" }).click();
+  const ficha = page.getByRole("dialog", { name: "Novo produto" });
+  await ficha.getByLabel("Nome", { exact: true }).fill("Pomada");
+  await ficha.getByLabel("Preço de venda (R$)").fill("4500");
+  await ficha.getByRole("button", { name: "Cadastrar", exact: true }).click();
+  await expect(page.getByText("Produto cadastrado", { exact: true })).toBeVisible();
+
+  // "Chegou mercadoria" direto da linha da tabela: 5 a R$ 18,00
+  const tabela = page.getByRole("table", { name: /Produtos com estoque/ });
+  await tabela.getByRole("button", { name: "Chegou mercadoria: Pomada" }).click();
+  const entrada = page.getByRole("dialog", { name: "Chegou mercadoria" });
+  await entrada.getByLabel("Quantidade").fill("5");
+  await entrada.getByLabel("Custo de cada (R$)").fill("1800");
+  await entrada.getByRole("button", { name: "Somar 5 ao estoque" }).click();
+  await expect(page.getByText("Estoque atualizado", { exact: true })).toBeVisible();
+
+  const linha = tabela.getByRole("row", { name: /Pomada/ });
+  await expect(linha).toContainText("5 un.");
+  await expect(linha).toContainText(/R\$\s18,00/);
+  await expect(linha).toContainText(/R\$\s45,00/);
+  await expect(linha).toContainText("60%");
+  await expect(page.getByRole("group", { name: "Valor em estoque (custo)" })).toContainText(/R\$\s90,00/);
+  // "Vender" só chega com as vendas (Parte 2)
+  await expect(page.getByRole("button", { name: /Vender/ })).toHaveCount(0);
+
+  // A tabela tem rolagem própria por segurança, mas no tablet deitado e no desktop ela cabe inteira
+  const sobra = await page.evaluate(() => {
+    const t = document.querySelector<HTMLElement>("[data-tabela-produtos]")!;
+    return {
+      pagina: document.documentElement.scrollWidth - document.documentElement.clientWidth,
+      tabela: t.scrollWidth - t.clientWidth,
+    };
+  });
+  expect(sobra, "estouro horizontal na página ou na tabela").toEqual({ pagina: 0, tabela: 0 });
+  if (process.env.PRINTS) await page.screenshot({ path: `${process.env.PRINTS}/produtos-${info.project.name}.png` });
+});

@@ -2,7 +2,11 @@ import type { Metadata } from "next";
 import { connection } from "next/server";
 import { EmptyState } from "@/components/feedback/EmptyState";
 import { PageShell } from "@/components/ui/PageShell";
-import { withTenant } from "@/db/client";
+import { eq } from "drizzle-orm";
+import { getDb, withTenant } from "@/db/client";
+import { tenants } from "@/db/schema";
+import { giftTextResolver } from "@/features/clients/birthday-gift";
+import { congratsText, formatBirthday } from "@/features/clients/birthday-text";
 import { clientStats, countClients, listDueReturns, searchClients } from "@/features/clients/core";
 import { ClientCount } from "@/features/clients/ClientCount";
 import { BulkBar, BulkHeader, BulkProvider, SelectButton } from "@/features/clients/BulkSelect";
@@ -44,11 +48,13 @@ export default async function ClientesPage({ searchParams }: PageProps<"/cliente
   const me = await requireTenant();
   const { tenantId } = me;
   const today = todayStr();
-  const { all, total, due, statRows, scoped } = await withTenant(tenantId, async (tx) => {
+  const [{ name: salonName } = { name: "" }] = await getDb().select({ name: tenants.name }).from(tenants).where(eq(tenants.id, tenantId));
+  const { all, total, due, statRows, giftFor, scoped } = await withTenant(tenantId, async (tx) => {
     // Profissional: só as clientes dela (dona e gerente: todas, as mesmas consultas de antes)
     const scopeId = await scopeFor(tx, me);
     return {
       scoped: scopeId != null,
+      giftFor: await giftTextResolver(tx, tenantId, today),
       // Achada fora do recorte pelo telefone completo só serve ao agendar: a lista não mostra
       all: (await searchClients(tx, q, scopeId)).filter((c) => !c.outsideScope),
       total: await countClients(tx, scopeId),
@@ -67,6 +73,12 @@ export default async function ClientesPage({ searchParams }: PageProps<"/cliente
     phone: phoneLabel(c.phoneE164),
     instagram: c.instagram,
     optedOut: !!c.optedOutAt,
+    birthday: c.birthDay && c.birthMonth ? formatBirthday({ day: c.birthDay, month: c.birthMonth }) : null,
+    // Parabéns só para quem tem aniversário e WhatsApp (sem número não há como mandar)
+    congrats:
+      c.birthDay && c.phoneE164 ? congratsText(c.name, salonName, giftFor(c.id) ?? undefined) : null,
+    // Abrir o Parabéns autoriza o presente do ano (a ação só faz algo com a oferta ligada)
+    giftOn: !!(c.birthDay && c.phoneE164 && giftFor(c.id)),
   });
   const summary = {
     total,

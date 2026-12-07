@@ -3,14 +3,21 @@
 
 import Link from "next/link";
 import { usePathname } from "next/navigation";
+import { useRef, useState } from "react";
+import { Icon } from "@/components/ui/Icon";
 import { openNewAppointment } from "@/features/appointments/QuickBook";
 import type { Role } from "@/features/team/permissions";
 import { NAV_ICONS } from "./nav-icons";
 import type { WhatsAppState } from "@/features/shell/status";
 import { ADMIN_NAV_ITEM, isNavActive, navFor, type NavEntry, type NavIconKey } from "./nav-items";
 import { SideNavBrand } from "./SideNavBrand";
+import { SideNavConnections } from "./SideNavConnections";
+import { SideNavHoverCard } from "./SideNavHoverCard";
 import { SideNavProfile } from "./SideNavProfile";
 import { useNavIndicator } from "./useNavIndicator";
+
+/** Cookie do estado do menu lateral (recolhido ou aberto). */
+export const SIDENAV_COOKIE = "bubbly-sidenav";
 
 function NavIcon({ name }: { name: NavIconKey }) {
   return (
@@ -45,6 +52,9 @@ export function SideNav({
   attention = false,
   isAdmin = false,
   whatsapp = "unavailable",
+  calendar = false,
+  locationOn = false,
+  collapsed: initialCollapsed = false,
   supportUnread = 0,
   version,
 }: {
@@ -60,11 +70,24 @@ export function SideNav({
   isAdmin?: boolean;
   userEmail?: string | null;
   whatsapp?: WhatsAppState;
+  /** Calendário ligado (Google ou iPhone) e localização do aparelho ligada: os 2 ✓/✕ do botão Conexões. */
+  calendar?: boolean;
+  locationOn?: boolean;
+  /** Menu recolhido (só ícones) a partir de 1280 px; lembrado num cookie, lido no servidor. */
+  collapsed?: boolean;
   /** Respostas do suporte não lidas (número no item do menu do avatar). */
   supportUnread?: number;
   version?: string;
 }) {
   const pathname = usePathname();
+  const [collapsed, setCollapsed] = useState(initialCollapsed);
+  const toggle = () => {
+    const next = !collapsed;
+    setCollapsed(next);
+    // Cookie (não localStorage): o servidor lê e já desenha o menu do jeito certo, sem pular na carga
+    document.cookie = `${SIDENAV_COOKIE}=${next ? "collapsed" : "open"}; path=/; max-age=31536000; samesite=lax`;
+  };
+  const navRef = useRef<HTMLElement>(null);
   const listRef = useNavIndicator<HTMLDivElement>(pathname);
 
   const link = (item: NavEntry) => {
@@ -72,9 +95,17 @@ export function SideNav({
     const count = item.href === "/pendencias" && pendencias > 0 ? pendencias : null;
     return (
       <li key={item.href}>
-        <Link href={item.href} title={item.label} aria-current={on ? "page" : undefined} className="sidenav-link">
+        <Link
+          href={item.href}
+          data-tip-title={item.label}
+          data-tip-hint={item.hint}
+          aria-current={on ? "page" : undefined}
+          className="sidenav-link"
+        >
           <NavIcon name={item.icon} />
-          <span className="sr-only xl:not-sr-only xl:flex-1">{item.label}</span>
+          <span data-sn-text className="sr-only xl:not-sr-only xl:flex-1">
+            {item.label}
+          </span>
           {item.admin ? (
             // Só com nomes (xl): no trilho o selo não cabe; o leitor de tela ouve "Recursos, só Admin" em qualquer largura
             <span className="sr-only xl:not-sr-only xl:rounded-full xl:bg-wait-bg xl:px-1.5 xl:text-[11px] xl:font-bold xl:leading-5 xl:text-wait">
@@ -102,19 +133,35 @@ export function SideNav({
 
   const adminLink = (
     <li>
-      <Link href={ADMIN_NAV_ITEM.href} prefetch={false} title="Painel do dono" className="sidenav-link">
+      <Link
+        href={ADMIN_NAV_ITEM.href}
+        prefetch={false}
+        data-tip-title="Painel do dono"
+        data-tip-hint={ADMIN_NAV_ITEM.hint}
+        className="sidenav-link"
+      >
         <NavIcon name={ADMIN_NAV_ITEM.icon} />
-        <span className="sr-only xl:not-sr-only xl:flex-1">{ADMIN_NAV_ITEM.label}</span>
+        <span data-sn-text className="sr-only xl:not-sr-only xl:flex-1">
+          {ADMIN_NAV_ITEM.label}
+        </span>
       </Link>
     </li>
   );
 
   return (
-    <nav aria-label="Navegação principal" data-tour="sidenav" className="sidenav">
+    <nav
+      ref={navRef}
+      aria-label="Navegação principal"
+      data-tour="sidenav"
+      data-collapsed={collapsed ? "true" : undefined}
+      className="sidenav"
+    >
       <SideNavBrand href="/agenda" label="Bubbly, início" subtitle={userName} />
       <button type="button" className="sidenav-new" title="Novo agendamento (N)" onClick={() => openNewAppointment()}>
         <NavIcon name="novo" />
-        <span className="sr-only xl:not-sr-only xl:flex-1 xl:whitespace-nowrap xl:text-left">Novo agendamento</span>
+        <span data-sn-text className="sr-only xl:not-sr-only xl:flex-1 xl:whitespace-nowrap xl:text-left">
+          Novo agendamento
+        </span>
         <kbd aria-hidden="true" className="sidenav-kbd">
           N
         </kbd>
@@ -133,7 +180,21 @@ export function SideNav({
           </div>
         ))}
       </div>
+      <div className="sidenav-foot">
+        <SideNavConnections whatsapp={whatsapp} calendar={calendar} locationOn={locationOn} />
+        <button
+          type="button"
+          title={collapsed ? "Expandir menu lateral" : "Recolher menu lateral"}
+          aria-label={collapsed ? "Expandir menu lateral" : "Recolher menu lateral"}
+          aria-expanded={!collapsed}
+          onClick={toggle}
+          className="sidenav-link sidenav-toggle"
+        >
+          <Icon name="panelLeft" size={22} className="sidenav-icon" />
+        </button>
+      </div>
       <SideNavProfile
+        collapsed={collapsed}
         userName={userName}
         userEmail={userEmail}
         studioName={studioName}
@@ -141,6 +202,7 @@ export function SideNav({
         supportUnread={supportUnread}
         version={version}
       />
+      <SideNavHoverCard navRef={navRef} />
     </nav>
   );
 }

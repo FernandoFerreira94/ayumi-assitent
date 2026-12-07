@@ -26,6 +26,15 @@ describe("agenda do celular → import de clientes", () => {
     ]);
   });
 
+  it("leva o aniversário do contato (só com dia e mês válidos)", () => {
+    const rows = flattenContacts([
+      { name: { display: "Ana" }, phones: [{ number: "11 91111-2222" }], birthday: { day: 5, month: 3, year: 1990 } },
+      { name: { display: "Bia" }, phones: [{ number: "11 92222-3333" }], birthday: { year: 1990 } },
+    ]);
+    expect(rows[0].birthday).toEqual({ day: 5, month: 3 });
+    expect(rows[1]).not.toHaveProperty("birthday");
+  });
+
   it("para no limite de linhas", () => {
     const many = Array.from({ length: MAX_DEVICE_ROWS + 10 }, (_, i) => ({
       name: { display: `P${i}` },

@@ -28,15 +28,15 @@ const admins = (groups: ReturnType<typeof navFor>) =>
   groups.flatMap((g) => g.items.filter((i) => i.admin).map((i) => i.label));
 
 describe("navFor", () => {
-  it("dona com 3 ativas: Gestão no grupo Gestão, Planos na Conta e selo Admin em Recursos, Financeiro e Planos", () => {
+  it("dona com 3 ativas: Gestão no grupo Gestão, Planos na Conta e selo Admin em Recursos, Financeiro, Pagamentos e Planos", () => {
     const groups = navFor("owner", 3);
     expect(shape(groups)).toEqual([
       "Início[Painel,Pendências]",
       "Agenda[Calendário,Agendamentos,Vagas]",
-      "Gestão[Gestão,Equipe,Recursos,Clientes,Serviços,Financeiro]",
+      "Gestão[Gestão,Equipe,Recursos,Clientes,Serviços,Produtos,Financeiro,Pagamentos]",
       "Conta[Ajustes,Planos]",
     ]);
-    expect(admins(groups)).toEqual(["Recursos", "Financeiro", "Planos"]);
+    expect(admins(groups)).toEqual(["Recursos", "Financeiro", "Pagamentos", "Planos"]);
   });
 
   it("dona com 1 ativa: sem o item Gestão, Equipe continua e nenhum selo Admin", () => {
@@ -44,7 +44,7 @@ describe("navFor", () => {
     expect(shape(groups)).toEqual([
       "Início[Painel,Pendências]",
       "Agenda[Calendário,Agendamentos,Vagas]",
-      "Gestão[Equipe,Recursos,Clientes,Serviços,Financeiro]",
+      "Gestão[Equipe,Recursos,Clientes,Serviços,Produtos,Financeiro,Pagamentos]",
       "Conta[Ajustes,Planos]",
     ]);
     expect(admins(groups)).toEqual([]);
@@ -54,18 +54,18 @@ describe("navFor", () => {
     // Com 2 ativas ainda é equipe; a contagem vem das ativas de agora, não do plano do salão
     const antes = navFor("owner", 2);
     expect(antes.flatMap((g) => g.items.map((i) => i.href))).toContain("/gestao");
-    expect(admins(antes)).toEqual(["Recursos", "Financeiro", "Planos"]);
+    expect(admins(antes)).toEqual(["Recursos", "Financeiro", "Pagamentos", "Planos"]);
     const depois = navFor("owner", 1);
     expect(depois.flatMap((g) => g.items.map((i) => i.href))).not.toContain("/gestao");
     expect(admins(depois)).toEqual([]);
   });
 
-  it("gerente com 3 ativas: sem Recursos, Financeiro e Planos, sem selo", () => {
+  it("gerente com 3 ativas: sem Recursos, Financeiro, Pagamentos e Planos, sem selo", () => {
     const groups = navFor("admin", 3);
     expect(shape(groups)).toEqual([
       "Início[Painel,Pendências]",
       "Agenda[Calendário,Agendamentos,Vagas]",
-      "Gestão[Gestão,Equipe,Clientes,Serviços]",
+      "Gestão[Gestão,Equipe,Clientes,Serviços,Produtos]",
       "Conta[Ajustes]",
     ]);
     expect(admins(groups)).toEqual([]);

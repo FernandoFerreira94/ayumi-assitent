@@ -1,0 +1,342 @@
+"use client";
+
+import { useState } from "react";
+import { EmptyState } from "@/components/feedback/EmptyState";
+import { Icon, IconTile, type Tint } from "@/components/ui/Icon";
+import { formatBRL } from "@/lib/dates";
+import type { ProductRow } from "../core";
+import { stockState, valueInStock, type StockState } from "../rules";
+import { ProductSheet } from "./ProductSheet";
+import { ProductsTable } from "./ProductsTable";
+import { StockMoveSheet, type SheetKind } from "./StockMoveSheet";
+import { SuggestionsSheet } from "./SuggestionsSheet";
+
+export type ProductsTab = "produtos" | "estoque";
+type Filter = "all" | "sale" | "internal";
+
+const TABS: { id: ProductsTab; label: string }[] = [
+  { id: "produtos", label: "Produtos" },
+  { id: "estoque", label: "Estoque" },
+];
+const FILTERS: { id: Filter; label: string }[] = [
+  { id: "all", label: "Todos" },
+  { id: "sale", label: "Revenda" },
+  { id: "internal", label: "Uso no salão" },
+];
+const TINTS: Tint[] = ["pink", "lavender", "teal", "orange", "blue", "green"];
+
+const tabClass =
+  "min-h-11 flex-1 rounded-full px-2 text-base font-bold text-muted transition-colors aria-selected:bg-primary aria-selected:text-on-primary aria-selected:shadow-sm";
+const chipClass =
+  "btn-glass inline-flex min-h-11 items-center gap-1.5 rounded-full px-4 text-base font-bold aria-pressed:bg-primary aria-pressed:text-on-primary";
+const card = "glass grid min-w-0 grid-cols-1 rounded-[1.75rem] px-3 py-1.5";
+
+/** Revenda inclui "os dois"; uso no salão também. */
+const inFilter = (p: ProductRow, f: Filter) =>
+  f === "all" || (f === "sale" ? p.useKind !== "internal" : p.useKind !== "sale");
+const stateOf = (p: ProductRow) => stockState(p.stock, p.minStock);
+const needsRestock = (p: ProductRow) => stateOf(p) !== "ok";
+// Cor do quadradinho estável por nome: o mesmo produto tem sempre a mesma cor
+const tintOf = (name: string) => TINTS[[...name].reduce((h, c) => h + c.charCodeAt(0), 0) % TINTS.length];
+
+const BADGE: Record<StockState, string> = {
+  ok: "bg-ok-bg text-ok",
+  low: "bg-wait-bg text-wait",
+  out: "bg-fail-bg text-fail",
+  negative: "bg-fail-bg text-fail",
+};
+const BADGE_HINT: Record<StockState, string> = {
+  ok: "",
+  low: "estoque baixo",
+  out: "sem estoque",
+  negative: "estoque negativo",
+};
+
+/** Selo colorido do estoque: verde ok, âmbar abaixo do mínimo, vermelho zerado ou negativo. */
+export function StockBadge({ product }: { product: ProductRow }) {
+  const state = stateOf(product);
+  return (
+    <span
+      data-estado={state}
+      className={`inline-flex shrink-0 items-center gap-1.5 rounded-full px-2.5 py-1 text-sm font-bold tabular-nums ${BADGE[state]}`}
+    >
+      <span aria-hidden="true" className="size-1.5 rounded-full bg-current" />
+      {product.stock} un.
+      {BADGE_HINT[state] ? <span className="sr-only">, {BADGE_HINT[state]}</span> : null}
+    </span>
+  );
+}
+
+function subtitle(p: ProductRow): string {
+  const cost = p.costCents != null ? `custo ${formatBRL(p.costCents)}` : null;
+  if (p.useKind === "internal") return ["Uso no salão", cost].filter(Boolean).join(" · ");
+  return [p.priceCents != null ? formatBRL(p.priceCents) : null, cost].filter(Boolean).join(" · ");
+}
+
+function ProductLine({
+  product,
+  onOpen,
+  action,
+}: {
+  product: ProductRow;
+  onOpen: () => void;
+  action?: React.ReactNode;
+}) {
+  return (
+    <li className="flex min-w-0 items-center gap-2">
+      <button
+        type="button"
+        onClick={onOpen}
+        className="flex min-h-16 min-w-0 flex-1 items-center gap-3 rounded-2xl px-2 py-2.5 text-left active:bg-soft md:hover:bg-soft/50"
+      >
+        <IconTile name="box" tint={tintOf(product.name)} />
+        <span className="min-w-0 flex-1">
+          <span className="block truncate font-bold">{product.name}</span>
+          <span className="block truncate text-sm font-semibold text-muted">{subtitle(product)}</span>
+        </span>
+        <StockBadge product={product} />
+      </button>
+      {action}
+    </li>
+  );
+}
+
+type MoveState = { productId: string; kind: SheetKind };
+
+/**
+ * Página Produtos: 3 números (4 no desktop, com o valor em estoque), abas Produtos · Estoque, lista com selo de
+ * estoque (tabela no desktop) e as folhas de ação.
+ */
+export function ProductsPage({
+  products,
+  segments,
+  initialTab,
+}: {
+  products: ProductRow[];
+  segments: string[];
+  initialTab: ProductsTab;
+}) {
+  const [tab, setTab] = useState<ProductsTab>(initialTab);
+  const [filter, setFilter] = useState<Filter>("all");
+  // Guarda só o id: depois de salvar, a folha mostra o produto já atualizado pelo servidor
+  const [openId, setOpenId] = useState<string | null>(null);
+  const [creating, setCreating] = useState(false);
+  const [move, setMove] = useState<MoveState | null>(null);
+  const [suggesting, setSuggesting] = useState(false);
+
+  const current = openId ? (products.find((p) => p.id === openId) ?? null) : null;
+  const moving = move ? (products.find((p) => p.id === move.productId) ?? null) : null;
+  const lowCount = products.filter(needsRestock).length;
+
+  function pickTab(id: ProductsTab) {
+    setTab(id);
+    const url = new URL(window.location.href);
+    if (id === "produtos") url.searchParams.delete("aba");
+    else url.searchParams.set("aba", id);
+    window.history.replaceState(window.history.state, "", url);
+  }
+
+  function startMove(productId: string, kind: SheetKind) {
+    setOpenId(null);
+    setMove({ productId, kind });
+  }
+
+  const shown = products.filter((p) => inFilter(p, filter));
+
+  return (
+    <>
+      <section aria-label="Resumo do mês" className="mb-4 grid grid-cols-3 gap-2 lg:grid-cols-4 lg:gap-3">
+        {/* Vendido e lucro chegam com as vendas (Parte 2); por enquanto ficam zerados */}
+        <Kpi label="Vendido no mês" value={formatBRL(0)} className="text-primary-text" />
+        <Kpi label="Lucro bruto" value={formatBRL(0)} className="text-ok" />
+        <Kpi
+          label="Valor em estoque (custo)"
+          value={formatBRL(valueInStock(products))}
+          className="text-primary-text"
+          wideOnly
+        />
+        <Kpi label="Estoque baixo" value={String(lowCount)} className={lowCount ? "text-fail" : "text-muted"} />
+      </section>
+
+      <div role="tablist" aria-label="Produtos e estoque" className="glass mb-3 flex gap-1 rounded-full p-1">
+        {TABS.map((t) => (
+          <button
+            key={t.id}
+            type="button"
+            role="tab"
+            id={`tab-${t.id}`}
+            aria-controls={`painel-${t.id}`}
+            aria-selected={tab === t.id}
+            onClick={() => pickTab(t.id)}
+            className={tabClass}
+          >
+            {t.label}
+          </button>
+        ))}
+      </div>
+
+      {products.length === 0 ? (
+        <EmptyState
+          icon="box"
+          title="Nenhum produto ainda"
+          description="Cadastre o que você vende e o que usa no atendimento para acompanhar o estoque."
+          action={
+            <div className="grid gap-2">
+              <button
+                type="button"
+                onClick={() => setSuggesting(true)}
+                className="btn-tint min-h-12 rounded-full px-5 text-base font-bold"
+              >
+                Começar com sugestões
+              </button>
+              <button
+                type="button"
+                onClick={() => setCreating(true)}
+                className="btn-glass min-h-12 rounded-full px-5 text-base font-bold text-primary-text"
+              >
+                Cadastrar produto
+              </button>
+            </div>
+          }
+        />
+      ) : tab === "produtos" ? (
+        <div role="tabpanel" id="painel-produtos" aria-labelledby="tab-produtos" className="grid grid-cols-1 gap-3">
+          <div className="flex flex-wrap gap-2" role="group" aria-label="Filtrar produtos">
+            {FILTERS.map((f) => (
+              <button
+                key={f.id}
+                type="button"
+                aria-pressed={filter === f.id}
+                onClick={() => setFilter(f.id)}
+                className={chipClass}
+              >
+                {f.label}
+                <span className="text-sm opacity-80">{products.filter((p) => inFilter(p, f.id)).length}</span>
+              </button>
+            ))}
+          </div>
+          {shown.length ? (
+            <>
+              <ul className={`${card} lg:hidden`}>
+                {shown.map((p) => (
+                  <ProductLine key={p.id} product={p} onOpen={() => setOpenId(p.id)} />
+                ))}
+              </ul>
+              <div className="hidden lg:block">
+                <ProductsTable
+                  products={shown}
+                  tintOf={tintOf}
+                  onOpen={setOpenId}
+                  onPurchase={(id) => startMove(id, "purchase")}
+                />
+              </div>
+            </>
+          ) : (
+            <p className="px-2 py-6 text-center text-base font-semibold text-muted">Nenhum produto nesse filtro.</p>
+          )}
+          <button
+            type="button"
+            onClick={() => setCreating(true)}
+            className="btn-glass inline-flex min-h-12 items-center justify-center gap-1.5 rounded-full px-5 text-base font-bold text-primary-text lg:justify-self-start"
+          >
+            <Icon name="plus" size={18} />
+            Cadastrar produto
+          </button>
+        </div>
+      ) : (
+        <div role="tabpanel" id="painel-estoque" aria-labelledby="tab-estoque" className="grid gap-4">
+          <StockList
+            title="Precisa repor"
+            items={products.filter(needsRestock)}
+            empty="Nada abaixo do mínimo."
+            onOpen={setOpenId}
+            onCount={(id) => startMove(id, "count")}
+          />
+          <StockList title="Todos" items={products} onOpen={setOpenId} onCount={(id) => startMove(id, "count")} />
+        </div>
+      )}
+
+      <ProductSheet
+        product={current}
+        creating={creating}
+        categories={[...new Set(products.map((p) => p.category).filter((c): c is string => !!c))].sort((a, b) =>
+          a.localeCompare(b, "pt-BR"),
+        )}
+        onClose={() => {
+          setOpenId(null);
+          setCreating(false);
+        }}
+        onMove={startMove}
+      />
+      <StockMoveSheet product={moving} kind={move?.kind ?? "purchase"} onClose={() => setMove(null)} />
+      <SuggestionsSheet open={suggesting} onOpenChange={setSuggesting} segments={segments} />
+    </>
+  );
+}
+
+function Kpi({
+  label,
+  value,
+  className,
+  wideOnly = false,
+}: {
+  label: string;
+  value: string;
+  className: string;
+  /** Só no desktop: no celular cabem 3 números por linha. */
+  wideOnly?: boolean;
+}) {
+  return (
+    <div
+      role="group"
+      aria-label={label}
+      className={`glass min-w-0 content-between gap-1 rounded-3xl px-3 py-3 lg:px-4 ${wideOnly ? "hidden lg:grid" : "grid"}`}
+    >
+      <span className="text-xs font-bold uppercase leading-tight tracking-wide text-muted">{label}</span>
+      <span className={`truncate text-xl font-bold tabular-nums lg:text-2xl ${className}`}>{value}</span>
+    </div>
+  );
+}
+
+function StockList({
+  title,
+  items,
+  empty,
+  onOpen,
+  onCount,
+}: {
+  title: string;
+  items: ProductRow[];
+  empty?: string;
+  onOpen: (id: string) => void;
+  onCount: (id: string) => void;
+}) {
+  return (
+    <section aria-label={title} className="grid gap-2">
+      <h2 className="px-2 text-sm font-bold uppercase tracking-wide text-muted">{title}</h2>
+      {items.length ? (
+        <ul className={card}>
+          {items.map((p) => (
+            <ProductLine
+              key={p.id}
+              product={p}
+              onOpen={() => onOpen(p.id)}
+              action={
+                <button
+                  type="button"
+                  onClick={() => onCount(p.id)}
+                  aria-label={`Contei ${p.name}`}
+                  className="btn-glass min-h-11 shrink-0 rounded-full px-4 text-base font-bold text-primary-text"
+                >
+                  Contei
+                </button>
+              }
+            />
+          ))}
+        </ul>
+      ) : (
+        <p className="px-2 text-base font-semibold text-muted">{empty}</p>
+      )}
+    </section>
+  );
+}
