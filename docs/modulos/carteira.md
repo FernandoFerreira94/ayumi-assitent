@@ -188,3 +188,10 @@ Prancha: `/mnt/project-files/pagamentos-pagina/prancha-pagamentos-variacoes.html
 - Dois pontos de entrada: botão "Enviar saldo" por pacote ativo em `ClientPackages` (ficha da cliente) e item "Saldo do pacote" na folha "Mensagens ao cliente" quando o horário usa sessão de pacote (`AppointmentMessages.balance`, montado em `messaging/appointment-messages.ts`).
 - Na ficha, "Próxima sessão" não entra no texto (o cartão não sabe qual horário é do pacote); na folha do horário entra o próprio horário, se ainda for futuro.
 - Testes: `tests/unit/package-text.test.ts`.
+
+## Saldo do pacote, aviso automático (onda 1, Task 11)
+
+- Job `package-nudges` (pg-boss, `0 13 * * *` = 10h BRT) em `src/worker/index.ts` chama `wallet/package-nudge.ts` (`runPackageNudges`). Só roda para estabelecimentos com `tenants.package_nudge_on` (padrão desligado; chave "Saldo do pacote" em Ajustes > Mensagens, `PackageNudgeCard`) e WhatsApp conectado. Mesmas regras do parabéns: janela 9h–20h, telefone, sem SAIR, não anonimizada.
+- Regra pura em `wallet/package-nudge-rules.ts` (`nudgeKind`): `expiring` se vence em até 15 dias; `idle` se 30+ dias sem uso (ou desde a venda); nada se acabou, venceu ou houve aviso há menos de 30 dias. Texto: `packageNudgeText`.
+- Idempotência: tabela `package_nudges` (migration 0117; o plano previa 0106), UNIQUE (pacote, tipo, dia); a linha é reservada (`sending`) antes do envio. Saldo = grant − reserve + return no `client_ledger`.
+- Testes: `tests/unit/package-nudge.test.ts`, `tests/db/package-nudge.test.ts`.
