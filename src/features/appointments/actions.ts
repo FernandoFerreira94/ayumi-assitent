@@ -370,6 +370,7 @@ export async function createAppointment(_prev: ActionResult<{ id: string }> | nu
         // Desligado na folha = "0"; sem o campo (outras telas), usa o pacote como antes
         usePackage: formData.get("usePackage") !== "0",
         replace,
+        useBirthdayGift: formData.get("useBirthdayGift") === "1",
       });
       // sem agendamento, o evento volta como estava (desfaz a transação)
       if (!r.ok && fromBlock.success) throw new RollbackWith(r);
@@ -395,6 +396,7 @@ export async function createAppointment(_prev: ActionResult<{ id: string }> | nu
       credit: res.data.credit,
       session: res.data.session,
       promotion: res.data.promotion,
+      birthdayGift: res.data.birthdayGift,
       sync,
       message,
     });

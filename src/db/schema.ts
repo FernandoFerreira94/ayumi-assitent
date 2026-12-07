@@ -82,6 +82,12 @@ export const tenants = pgTable("tenants", {
   depositDueNotice: boolean("deposit_due_notice").notNull().default(true),
   /** Texto do aviso de sinal pendente; null = o padrão do app */
   depositDueTemplate: text("deposit_due_template"),
+  /** Presente de aniversário (0111): % de desconto no próximo serviço (5 a 50); null = oferta desligada */
+  birthdayOfferPct: smallint("birthday_offer_pct"),
+  /** Quantos dias o presente vale depois do parabéns (7 a 90) */
+  birthdayOfferDays: smallint("birthday_offer_days").notNull().default(30),
+  /** Parabéns automático às 9h (0111; o envio é do job da Task 5) */
+  birthdayAutoSend: boolean("birthday_auto_send").notNull().default(false),
   /** SHA-256 do token do link de calendário assinado (Calendário do iPhone); null = link desligado */
   calendarTokenHash: text("calendar_token_hash").unique(),
   /** No link do calendário, título sem o nome da cliente (só o serviço) */
@@ -276,6 +282,8 @@ export const appointments = pgTable(
     clientPackageId: uuid("client_package_id"),
     /** Promoção de desconto usada neste atendimento (migration 0054) */
     promotionId: uuid("promotion_id"),
+    /** Presente de aniversário aplicado neste atendimento (migration 0111) */
+    birthdayGiftId: uuid("birthday_gift_id"),
     /** Sinal pedido à cliente ao agendar, em centavos (migration 0055); só vira caixa ao marcar recebido */
     depositRequestedCents: integer("deposit_requested_cents"),
     /** Quando o link de pagamento sai sozinho para a cliente (migration 0093); null = sem agendamento */
@@ -677,6 +685,26 @@ export const promotions = pgTable("promotions", {
   deletedAt: timestamp("deleted_at", { withTimezone: true }),
   createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
 });
+
+/** Presente de aniversário (0111): 1 por cliente por ano; `appointmentId` = horário que usa o presente agora. */
+export const birthdayGifts = pgTable(
+  "birthday_gifts",
+  {
+    id: uuid("id").primaryKey().defaultRandom(),
+    tenantId: uuid("tenant_id")
+      .notNull()
+      .references(() => tenants.id, { onDelete: "cascade" }),
+    clientId: uuid("client_id")
+      .notNull()
+      .references(() => clients.id, { onDelete: "cascade" }),
+    year: smallint("year").notNull(),
+    pct: smallint("pct").notNull(),
+    validUntil: date("valid_until", { mode: "string" }).notNull(),
+    appointmentId: uuid("appointment_id").references(() => appointments.id, { onDelete: "set null" }),
+    createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
+  },
+  (t) => [unique("birthday_gifts_client_year").on(t.tenantId, t.clientId, t.year)],
+);
 
 /** Pacote vendido para uma cliente (0051): cópia do modelo; as sessões estão no extrato. */
 export const clientPackages = pgTable("client_packages", {

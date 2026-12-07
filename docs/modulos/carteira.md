@@ -160,3 +160,9 @@ Prancha: `/mnt/project-files/pagamentos-pagina/prancha-pagamentos-variacoes.html
 - Envio: `payments/scheduled-link.ts` (`sendDepositLinkNow`, `claimSend`/`releaseSend` com trava de ~60 s contra worker x "Mandar agora"; MP abre cobrança nova de 24 h; **sem conta MP ativa, falha de `openCharge` ou sem tempo cai calado no Pix próprio**, igual à mensagem de agendamento; sem Pix nem MP = falha com push).
 - Pendente/atenção: crash entre claim e envio perde o link e retém "Sinal pendente" por 12 h sem aviso; texto do link é fixo (`link-sent-text.depositLinkText`), não editável na Central.
 - Testes: `tests/db/deposit-link.test.ts`, `payments-schema.test.ts`, unit `link-schedule`, `link-sent-text`, `slot-long`; e2e `reserva.spec.ts` (link agendado).
+
+## Presente de aniversário e promoção (07/12, onda 1, Task 4)
+
+- O presente de aniversário **não soma** com promoção, sessão de pacote nem desconto digitado: a promoção (`pickPromotion`) e o pacote (`pickSession`) têm prioridade e, quando um deles aplica, o presente fica livre para o próximo horário. Quem desligou a promoção na folha pode usar o presente.
+- Guardado como desconto em R$ do atendimento (`discount_cents`), então Financeiro, extrato e pizza enxergam o preço já descontado sem regra nova. Cancelar/faltar devolve o presente (`birthday_gifts.appointment_id` = null). Sem lançamento no extrato `client_ledger`.
+- Detalhes em [agenda.md](agenda.md) e [clientes.md](clientes.md).

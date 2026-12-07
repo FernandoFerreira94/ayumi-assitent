@@ -179,3 +179,10 @@ eschedule-rules.ts; quem já passou e o Desfazer seguem livres); ao mudar o iní
 escheduleAppointment > moveAppointment), Editar (editAppointmentAction > editAppointment), pedido da cliente pelo WhatsApp (só muda status e preferência; aviso por 
 eschedule-send).
 - Sem migration. Testes: 	ests/unit/reschedule-rules.test.ts, 	ests/unit/reschedule-options-ui.test.tsx, 	ests/db/reschedule.test.ts (banco local de teste).
+
+## Presente de aniversário no agendamento (07/12, onda 1, Task 4)
+
+- `insertAppointment` aplica o presente **por último**: só com `useBirthdayGift` (interruptor da folha de agendar) e **se nada mais baixou o preço**: sem promoção aplicada, sem sessão de pacote, sem desconto digitado. Pega o presente livre da cliente que vale no **dia do atendimento** (`valid_until >= date`), com `SELECT ... FOR UPDATE` dentro do `lockTenant` (`pickBirthdayGift(..., lock)`), grava o desconto em R$ (`discount_kind = 'brl'`, `giftOffCents` sobre o total dos serviços, sem o extra), `appointments.birthday_gift_id` e liga o presente ao horário (`claimGift`). Retorno ganha `birthdayGift: { pct, offCents } | null`.
+- **Cancelar ou faltar devolve** o presente (`setStatus` > `syncGiftWithStatus`: `birthday_gifts.appointment_id` volta a null); o horário guarda `birthday_gift_id` e o desconto. **Desfazer** pega o presente de volta só se ainda estiver livre; se já foi para outro horário, nada é tirado de lá (o horário antigo fica com o desconto gravado, sem o presente).
+- Folha de agendar (`BookingSteps`): ao escolher a cliente, `birthday-actions.loadBirthdayGift` traz o presente livre; o selo "Presente de aniversário · 15%" com interruptor "Usar o presente" aparece no passo "Tudo certo?" quando a data cabe na validade e não há promoção ligada, pacote ou desconto digitado; a conta do total é a mesma do servidor.
+- Sem presente, nada muda para as outras telas. Migration `0111`. Ver [clientes.md](clientes.md).
