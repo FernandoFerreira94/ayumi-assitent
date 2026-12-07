@@ -39,7 +39,7 @@
 
 - `/clientes` com `PageShell wide`. A partir de 1024 px (`ClientsDesk`, `useIsDesk`): tocar no nome **escolhe** a cliente e a ficha fica aberta ao lado (`ClientPanel`, mesmo miolo da folha: `ClientCardContent` + `useClientCard` exportados de `ClientRow.tsx`); sem ninguém escolhida, o lado mostra o resumo (total, sumidas, novas, para chamar). Abaixo de 1024 px nada muda (folha como antes).
 - Filtros `?f=sumidas|fieis|novas` (`clients/filters.ts`, puro e testado): sumidas = 60+ dias sem vir e sem horário marcado; mais fiéis = top 20 por visitas; novas = cadastro nos últimos 30 dias. Números por cliente em `core.clientStats` (um `group by` em `appointments`); a linha mostra "N visitas · última há X dias" só no desktop.
-- Aniversariantes ficou de fora: `clients` não tem data de nascimento (precisaria de migration).
+- Aniversariantes ficou de fora aqui; entrou na onda 1 (ver "Aniversário" abaixo, 07/12).
 - 19/11 (carteira PR 3): a ficha mostra "Crédito no salão" com extrato e Devolver (`wallet/ClientWallet.tsx`; `loadClientCard` traz `wallet`). Ver [carteira.md](carteira.md).
 - 19/11 (carteira PR 4): a ficha mostra "Pacotes" (sessões que restam, validade) e Vender pacote. Ver [carteira.md](carteira.md).
 
@@ -77,3 +77,12 @@
 - Testes: `tests/unit/clients-schema.test.ts`, `tests/db/client-no-phone.test.ts`, `tests/e2e/clientes.spec.ts`.
 - 30/11: campo E-mail saiu das folhas Nova cliente e Editar (pedido do usuário). `updateClientRow` só mexe no e-mail se vier no input, então o que já está salvo (e o convite do Google Agenda) continua.
 - 30/11 (agendar): `NewClientSheet` aceita uso controlado (`open`/`onOpenChange`, `nested`, `trigger={false}`, `onCreated(id)`). Na folha de agendar (`NewAppointmentSheet`): link **"Nova cliente"** no passo "Para quem?" (`BookingSteps.onNewClient`) e botão "Nova cliente" no estado sem clientes; ao salvar recarrega `loadBookingOptions`, a cliente já vem escolhida e o fluxo pula para o serviço. Teste: `tests/e2e/agendamento.spec.ts`.
+
+## Aniversário (07/12, onda 1)
+
+- **Dado:** migration `0110_client_birthday.sql`: `clients.birth_day` e `birth_month` (smallint, anuláveis, sem ano). CHECK: os dois nulos ou os dois preenchidos, dia válido para o mês (29/02 aceito). Anonimizar a cliente (`deleteClientRow`) zera os dois.
+- **Regras puras** em `clients/birthday-rules.ts` (sem banco, seguro para o bundle do navegador; `birthday.ts` reexporta): `parseBirthday("dd/mm")` (vazio = `undefined`, inválido = `null`), `toBirthday(dia, mês)` (valida números vindos de vCard/Google/celular) e `birthdayOn(b, "YYYY-MM-DD")`: quem faz 29/02 comemora em 28/02 nos anos não bissextos.
+- **Consulta:** `clients/birthday.listBirthdays(tx, from, days)` devolve `{ id, name, phoneE164 | null, date }` por data e nome; **nunca** inclui anonimizada; cliente sem telefone vem com `phoneE164: null` (a tela mostra sem o botão de parabéns e o automático não envia). Vale a janela `from .. from+days-1`, com virada de ano.
+- **Cadastro:** `clientInput.birthday` ("dd/mm", erro "Data inválida") vira `ClientInput.birthday`. `insertClient` grava; `updateClientRow` só mexe se o input trouxer aniversário (mesma regra do e-mail), então editar sem preencher não apaga.
+- **Importação:** `contacts/parse` lê `BDAY` do vCard (`--MMDD`, `--MM-DD`, `YYYYMMDD`, `YYYY-MM-DD`); `contacts/google` pede `birthdays` e usa `date.day/month` (só ano é ignorado); `native/device-contacts-core` leva `birthday` do plugin. `Candidate.birthday` passa pela prévia e por `importSelected`; `contacts/core.importClients` grava só em cliente nova ou que ainda não tem aniversário (nunca sobrescreve).
+- Testes: `tests/unit/client-birthday.test.ts`, `tests/db/client-birthday.test.ts`, `tests/unit/contacts.test.ts`, `tests/unit/device-contacts.test.ts`. Tela (campo, chip, parabéns) é a Task 3.

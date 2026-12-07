@@ -1,4 +1,4 @@
-import { inArray } from "drizzle-orm";
+import { and, inArray, isNull } from "drizzle-orm";
 import type { Tx } from "@/db/client";
 import { clients } from "@/db/schema";
 import type { Candidate } from "./parse";
@@ -29,5 +29,25 @@ export async function importClients(tx: Tx, tenantId: string, list: Candidate[])
     .values(list.map((c) => ({ tenantId, name: c.name, phoneE164: c.phone, email: c.email })))
     .onConflictDoNothing()
     .returning({ id: clients.id });
+  await fillBirthdays(tx, list);
   return { created: rows.length, skipped: list.length - rows.length };
+}
+
+/** Grava o aniversário vindo do contato só em quem ainda não tem (nunca sobrescreve o que a dona digitou). */
+async function fillBirthdays(tx: Tx, list: Candidate[]) {
+  const byDate = new Map<string, { day: number; month: number; phones: string[] }>();
+  for (const c of list) {
+    if (!c.birthday) continue;
+    const key = `${c.birthday.month}-${c.birthday.day}`;
+    const g = byDate.get(key) ?? { ...c.birthday, phones: [] };
+    g.phones.push(c.phone);
+    byDate.set(key, g);
+  }
+  // Uma consulta por data distinta (no máximo 366), não uma por contato
+  for (const g of byDate.values()) {
+    await tx
+      .update(clients)
+      .set({ birthDay: g.day, birthMonth: g.month })
+      .where(and(inArray(clients.phoneE164, g.phones), isNull(clients.birthDay)));
+  }
 }
