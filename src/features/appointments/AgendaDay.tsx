@@ -18,6 +18,8 @@ import { BlockCard } from "@/features/blocks/BlockCard";
 import { formatDayTitle, formatShortDate, toInstant, todayStr } from "@/lib/dates";
 import { AppointmentCard } from "./AppointmentCard";
 import type { PaymentView } from "./payment";
+import { isReserved } from "./reservation";
+import { statusLabel } from "./status-label";
 import type { SessionUse } from "@/features/wallet/session-use";
 import { rescheduleAppointment } from "./actions";
 import { showRescheduleNotice } from "./reschedule-notice";
@@ -574,6 +576,14 @@ export function AgendaDay({
             const span = dragging ? dragging.span : a;
             const box = place(span, a.id);
             const sel = selId === a.id;
+            const reservation = {
+              status: a.status,
+              startsAt: toInstant(date, hhmm(a.start)),
+              depositRequestedCents: a.payment.requestedCents,
+              paidCents: a.payment.paidCents,
+            };
+            const reserved = isReserved(reservation, new Date());
+            const chip = reserved ? { st: "wait" as const, text: statusLabel(reservation, new Date(), true).text } : CONFIRM_CHIP[a.status];
             const cls = [
               "ag-ev",
               span.end - span.start < 45 ? "tight" : "",
@@ -590,6 +600,7 @@ export function AgendaDay({
                 style={box}
                 data-color={a.color}
                 data-status={a.status}
+                data-reserved={reserved ? "" : undefined}
                 data-appointment={a.id}
                 onPointerDown={(e) => press(e, a)}
                 onContextMenu={(e) => e.preventDefault()}
@@ -608,16 +619,18 @@ export function AgendaDay({
                 {/* Cabe o quanto a altura deixa: 30 min nome, valor, horário e serviço; 45 min a data; 90 min telefone e situação */}
                 <span className="row">
                   <b>{a.clientName}</b>
-                  {CONFIRM_CHIP[a.status] ? (
-                    <em className="ag-st" data-st={CONFIRM_CHIP[a.status]!.st}>
+                  {chip ? (
+                    <em className="ag-st" data-st={chip.st}>
                       <svg viewBox="0 0 12 12" aria-hidden="true">
-                        {CONFIRM_CHIP[a.status]!.st === "ok" ? (
+                        {chip.st === "ok" ? (
                           <path d="M2.5 6.4 5 8.9l4.5-5.3" />
+                        ) : reserved ? (
+                          <path d="M3 1.5h6M3 10.5h6M3.8 1.5c0 2 2.2 2.4 2.2 4.5S3.8 8.5 3.8 10.5M8.2 1.5c0 2-2.2 2.4-2.2 4.5s2.2 2.5 2.2 4.5" />
                         ) : (
                           <path d="M6 3.2V6l1.9 1.2" />
                         )}
                       </svg>
-                      <span>{CONFIRM_CHIP[a.status]!.text}</span>
+                      <span>{chip.text}</span>
                     </em>
                   ) : null}
                   <i>{a.price}</i>
@@ -629,7 +642,7 @@ export function AgendaDay({
                   <span className="sub">
                     {formatShortDate(date)} · {duration(span)}
                     {span.end - span.start >= 90
-                      ? ` · ${a.clientPhone}${CONFIRM_CHIP[a.status] ? "" : ` · ${STATUS_SHORT[a.status]}`}`
+                      ? ` · ${a.clientPhone}${chip ? "" : ` · ${STATUS_SHORT[a.status]}`}`
                       : ""}
                   </span>
                 ) : null}

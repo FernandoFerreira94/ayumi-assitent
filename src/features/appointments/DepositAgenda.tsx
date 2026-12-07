@@ -22,6 +22,7 @@ import {
   type Period,
 } from "./deposit-list";
 import type { Status } from "./schema";
+import { statusLabel } from "./status-label";
 
 export type AgendaItem = DepositItem & {
   minutes: number;
@@ -210,6 +211,16 @@ export function DepositAgenda({
                 {d.items.map((x) => {
                   const g = depositGroup(x.payment);
                   const a = amountOf(x);
+                  const reserved = statusLabel(
+                    {
+                      status: x.status,
+                      startsAt: x.startsAt,
+                      depositRequestedCents: x.payment.requestedCents,
+                      paidCents: x.payment.paidCents,
+                    },
+                    now,
+                    true,
+                  );
                   return (
                     <li key={x.id}>
                       <button
@@ -225,7 +236,11 @@ export function DepositAgenda({
                           <span className="block truncate font-bold">{x.clientName}</span>
                           <span className="block truncate text-xs font-semibold text-muted">
                             {x.serviceName}
-                            {STATUS_LABEL[x.status] ? ` · ${STATUS_LABEL[x.status]}` : ""}
+                            {reserved.text === "Reservado"
+                              ? ` · ${reserved.text}`
+                              : STATUS_LABEL[x.status]
+                                ? ` · ${STATUS_LABEL[x.status]}`
+                                : ""}
                           </span>
                         </span>
                         <span className="grid shrink-0 justify-items-end leading-tight">

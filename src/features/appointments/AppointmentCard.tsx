@@ -23,6 +23,7 @@ import { PaymentSheet } from "./PaymentSheet";
 import { OnlineDepositStatus } from "@/features/payments/ui/OnlineDepositStatus";
 import { warnSync } from "./sync-warning";
 import type { Status } from "./schema";
+import { statusLabel } from "./status-label";
 
 type Props = {
   id: string;
@@ -181,6 +182,17 @@ export function AppointmentCard({
   // Bloco com ícone em cima (WhatsApp, Editar, Remarcar): texto em preto, só o ícone colorido
   const tile =
     "btn-glass action-tile flex min-h-16 flex-col items-center justify-center gap-1 rounded-2xl px-1 text-sm font-bold disabled:opacity-60";
+  // Reservado: pagamento pedido e ainda não pago; "Sinal recebido" (stalePaid) já não vale
+  const reservation = statusLabel(
+    {
+      status,
+      startsAt,
+      depositRequestedCents: stalePaid ? null : (payment?.requestedCents ?? null),
+      paidCents: payment?.paidCents ?? 0,
+    },
+    new Date(now),
+  );
+  const reserved = reservation.text.startsWith("Reservado");
   return (
     // grid-cols-1 = minmax(0, 1fr): texto longo de uma linha (truncate) não alarga o cartão além da tela
     <li className="glass grid min-w-0 grid-cols-1 gap-2 rounded-2xl px-4 py-3" aria-busy={pending}>
@@ -191,8 +203,17 @@ export function AppointmentCard({
         <p className="text-sm font-bold">{price}</p>
       </div>
       <p className="text-sm font-semibold text-muted">
-        {serviceName} · {status === "done" && autoDone ? "Concluído pelo sistema" : LABEL[status]}
+        {serviceName} · {status === "done" && autoDone ? "Concluído pelo sistema" : reserved ? null : LABEL[status]}
       </p>
+      {reserved ? (
+        <p
+          className="flex items-center gap-2 rounded-xl bg-wait-bg px-3 py-2 text-sm font-bold text-wait"
+          style={{ boxShadow: "inset 3px 0 0 #e0a21a" }}
+        >
+          <Icon name="hourglass" size={18} />
+          {reservation.text}
+        </p>
+      ) : null}
       {payment && !stalePaid && status !== "cancelled" && status !== "no_show" ? (
         <PaymentSheet
           id={id}
