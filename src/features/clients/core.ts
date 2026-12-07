@@ -99,6 +99,8 @@ const blankClient: Omit<typeof clients.$inferSelect, "id" | "name" | "phoneE164"
   optedOutAt: null,
   createdByProfessionalId: null,
   createdAt: new Date(0),
+  birthDay: null,
+  birthMonth: null,
 };
 
 /** Total de clientes do salão (RLS isola por salão), sem as anonimizadas: um `count`, sem carregar a lista. */

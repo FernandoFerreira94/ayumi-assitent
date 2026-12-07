@@ -79,6 +79,16 @@ export const tenants = pgTable("tenants", {
   replyConfirmTemplate: text("reply_confirm_template"),
   replyRescheduleTemplate: text("reply_reschedule_template"),
   replyCancelTemplate: text("reply_cancel_template"),
+  /** Aviso de sinal pendente no lugar do 1º/2º aviso (Ajustes > Mensagens, padrão ligado) */
+  depositDueNotice: boolean("deposit_due_notice").notNull().default(true),
+  /** Texto do aviso de sinal pendente; null = o padrão do app */
+  depositDueTemplate: text("deposit_due_template"),
+  /** Presente de aniversário (0111): % de desconto no próximo serviço (5 a 50); null = oferta desligada */
+  birthdayOfferPct: smallint("birthday_offer_pct"),
+  /** Quantos dias o presente vale depois do parabéns (7 a 90) */
+  birthdayOfferDays: smallint("birthday_offer_days").notNull().default(30),
+  /** Parabéns automático às 9h (0111; o envio é do job da Task 5) */
+  birthdayAutoSend: boolean("birthday_auto_send").notNull().default(false),
   /** SHA-256 do token do link de calendário assinado (Calendário do iPhone); null = link desligado */
   calendarTokenHash: text("calendar_token_hash").unique(),
   /** No link do calendário, título sem o nome da cliente (só o serviço) */
@@ -207,6 +217,9 @@ export const clients = pgTable(
     phoneE164: text("phone_e164"),
     /** @ do Instagram sem a arroba (opcional) */
     instagram: text("instagram"),
+    /** Aniversário (0100): dia e mês, sem ano; os dois juntos ou nenhum (CHECK no banco) */
+    birthDay: smallint("birth_day"),
+    birthMonth: smallint("birth_month"),
     notes: text("notes"),
     email: text("email"),
     /** Excluída com histórico: nome "Cliente removida", telefone `anon:<id>`, sem contato (LGPD) */
@@ -321,6 +334,8 @@ export const appointments = pgTable(
     depositNoticeAt: timestamp("deposit_notice_at", { withTimezone: true }),
     /** Mensagem de agendamento que falhou por instabilidade: o worker tenta de novo a partir daqui */
     bookingRetryAt: timestamp("booking_retry_at", { withTimezone: true }),
+    /** Quando a mensagem de agendamento saiu (automática ou pelo botão do cartão); null = não saiu */
+    bookingSentAt: timestamp("booking_sent_at", { withTimezone: true }),
     /** Horário que a cliente conhece (da última mensagem); igual ao atual = não há o que avisar */
     notifiedStartsAt: timestamp("notified_starts_at", { withTimezone: true }),
     /** Desconto do agendamento: "pct" (value = %) ou "brl" (value = centavos). price_cents já vem descontado. */
@@ -345,6 +360,8 @@ export const appointments = pgTable(
     clientPackageId: uuid("client_package_id"),
     /** Promoção de desconto usada neste atendimento (migration 0054) */
     promotionId: uuid("promotion_id"),
+    /** Presente de aniversário aplicado neste atendimento (migration 0111) */
+    birthdayGiftId: uuid("birthday_gift_id"),
     /** Sinal pedido à cliente ao agendar, em centavos (migration 0055); só vira caixa ao marcar recebido */
     depositRequestedCents: integer("deposit_requested_cents"),
     /** Concluído sozinho pelo sistema depois do fim (migration 0064); a dona trocar o status zera */
@@ -471,6 +488,9 @@ export const messages = pgTable(
     /** Id da mensagem no WhatsApp: barra o webhook repetido e o eco do próprio envio */
     externalId: text("external_id"),
     readAt: timestamp("read_at", { withTimezone: true }),
+    /** Só nas enviadas: pending (WhatsApp ainda não recebeu), sent, delivered, read, failed. null = antes de 0089 */
+    delivery: text("delivery"),
+    deliveryAt: timestamp("delivery_at", { withTimezone: true }),
     createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
   },
   (t) => [unique().on(t.tenantId, t.externalId), index("messages_client_created").on(t.clientId, t.createdAt)],
@@ -655,6 +675,57 @@ export const clientLedger = pgTable(
   (t) => [index("client_ledger_client").on(t.tenantId, t.clientId, t.occurredAt)],
 );
 
+/** Produto do salão (0092): revenda, uso no salão ou os dois. Estoque = soma de `stockMoves.qty`. */
+export const products = pgTable("products", {
+  id: uuid("id").primaryKey().defaultRandom(),
+  tenantId: uuid("tenant_id")
+    .notNull()
+    .references(() => tenants.id, { onDelete: "cascade" }),
+  name: text("name").notNull(),
+  category: text("category"),
+  /** Revenda exige preço (o banco confere); uso no salão não */
+  useKind: text("use_kind").notNull().default("sale").$type<"sale" | "internal" | "both">(),
+  priceCents: integer("price_cents"),
+  costCents: integer("cost_cents"),
+  minStock: integer("min_stock"),
+  active: boolean("active").notNull().default(true),
+  archivedAt: timestamp("archived_at", { withTimezone: true }),
+  position: integer("position").notNull().default(0),
+  createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
+  updatedAt: timestamp("updated_at", { withTimezone: true }).notNull().defaultNow(),
+});
+
+/**
+ * Extrato de estoque (0092): só inserção. `qty` é a variação (nunca zero). Correção = nova linha com `reversesId`.
+ */
+export const stockMoves = pgTable(
+  "stock_moves",
+  {
+    id: uuid("id").primaryKey().defaultRandom(),
+    tenantId: uuid("tenant_id")
+      .notNull()
+      .references(() => tenants.id, { onDelete: "cascade" }),
+    productId: uuid("product_id").notNull(),
+    kind: text("kind").notNull().$type<"purchase" | "sale" | "internal_use" | "loss" | "count" | "return">(),
+    qty: integer("qty").notNull(),
+    unitCostCents: integer("unit_cost_cents"),
+    /** Linha da conta que vendeu (Parte 2) */
+    tabLineRef: text("tab_line_ref"),
+    /** Compra lançada como gasto; vira null se o gasto for apagado */
+    expenseId: uuid("expense_id"),
+    reversesId: uuid("reverses_id"),
+    reason: text("reason"),
+    createdBy: text("created_by"),
+    occurredAt: timestamp("occurred_at", { withTimezone: true }).notNull().defaultNow(),
+    createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
+  },
+  (t) => [
+    index("stock_moves_product").on(t.tenantId, t.productId, t.occurredAt),
+    index("stock_moves_expense").on(t.tenantId, t.expenseId).where(sql`${t.expenseId} is not null`),
+    index("stock_moves_created_by").on(t.createdBy).where(sql`${t.createdBy} is not null`),
+  ],
+);
+
 /** Modelos de pacote do salão (0051): "Pague X, leve Y" e "Pacote de sessões". */
 export const packageTemplates = pgTable("package_templates", {
   id: uuid("id").primaryKey().defaultRandom(),
@@ -699,6 +770,26 @@ export const promotions = pgTable("promotions", {
   deletedAt: timestamp("deleted_at", { withTimezone: true }),
   createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
 });
+
+/** Presente de aniversário (0111): 1 por cliente por ano; `appointmentId` = horário que usa o presente agora. */
+export const birthdayGifts = pgTable(
+  "birthday_gifts",
+  {
+    id: uuid("id").primaryKey().defaultRandom(),
+    tenantId: uuid("tenant_id")
+      .notNull()
+      .references(() => tenants.id, { onDelete: "cascade" }),
+    clientId: uuid("client_id")
+      .notNull()
+      .references(() => clients.id, { onDelete: "cascade" }),
+    year: smallint("year").notNull(),
+    pct: smallint("pct").notNull(),
+    validUntil: date("valid_until", { mode: "string" }).notNull(),
+    appointmentId: uuid("appointment_id").references(() => appointments.id, { onDelete: "set null" }),
+    createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
+  },
+  (t) => [unique("birthday_gifts_client_year").on(t.tenantId, t.clientId, t.year)],
+);
 
 /** Pacote vendido para uma cliente (0051): cópia do modelo; as sessões estão no extrato. */
 export const clientPackages = pgTable("client_packages", {
@@ -775,6 +866,7 @@ export const paymentAccounts = pgTable("payment_accounts", {
   updatedAt: timestamp("updated_at", { withTimezone: true }).notNull().defaultNow(),
 });
 
+export type ChargeKind = "deposit" | "balance";
 export type ChargeStatus = "open" | "paid" | "expired" | "mismatch" | "refunded" | "cancelled";
 
 /** Cobrança de sinal pelo Mercado Pago (0085). O link da cliente guarda só o hash do token. */
@@ -786,6 +878,8 @@ export const paymentsOnline = pgTable("payments_online", {
   appointmentId: uuid("appointment_id").notNull(),
   clientId: uuid("client_id").notNull(),
   amountCents: integer("amount_cents").notNull(),
+  /** 'deposit' = sinal; 'balance' = restante enviado pelo botão "Enviar link do restante" (0091) */
+  kind: text("kind").$type<ChargeKind>().notNull().default("deposit"),
   status: text("status").$type<ChargeStatus>().notNull().default("open"),
   method: text("method").$type<"pix" | "cartao">(),
   linkTokenHash: text("link_token_hash").notNull().unique(),
@@ -794,6 +888,8 @@ export const paymentsOnline = pgTable("payments_online", {
   pixQrBase64: text("pix_qr_base64"),
   expiresAt: timestamp("expires_at", { withTimezone: true }).notNull(),
   paidAt: timestamp("paid_at", { withTimezone: true }),
+  /** Venceu sem pagamento e gerou o aviso único "ainda não recebi o sinal" (0086) */
+  warnedAt: timestamp("warned_at", { withTimezone: true }),
   createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
 });
 
