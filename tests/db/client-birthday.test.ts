@@ -109,6 +109,20 @@ d("aniversário da cliente (Postgres real)", () => {
     expect(rows.map((x) => [x.birth_day, x.birth_month])).toEqual([[1, 1], [9, 9], [9, 9], [null, null]]);
   });
 
+  it("editar: sem aniversário no input mantém o salvo; clearBirthday tira", async () => {
+    const c = await withTenant(T, (tx) =>
+      insertClient(tx, T, { name: "Limpa", phone: "+5511933330001", birthday: bday(7, 7) }),
+    );
+    if (!c.ok) throw new Error("setup");
+    const get = async () => (await admin`select birth_day, birth_month from clients where id = ${c.data.id}`)[0];
+    await withTenant(T, (tx) => updateClientRow(tx, c.data.id, { name: "Limpa", phone: "+5511933330001" }));
+    expect([(await get()).birth_day, (await get()).birth_month]).toEqual([7, 7]);
+    await withTenant(T, (tx) =>
+      updateClientRow(tx, c.data.id, { name: "Limpa", phone: "+5511933330001", clearBirthday: true }),
+    );
+    expect([(await get()).birth_day, (await get()).birth_month]).toEqual([null, null]);
+  });
+
   it("CHECK do banco: os dois ou nenhum, dia válido para o mês, 29/02 aceito", async () => {
     const ins = (day: number | null, month: number | null) =>
       admin`insert into clients (tenant_id, name, birth_day, birth_month) values (${T}, 'Chk', ${day}, ${month})`;

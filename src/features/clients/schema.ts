@@ -42,6 +42,8 @@ export type ClientInput = {
   instagram?: string;
   /** Dia e mês; ausente = não mexe (na edição) / sem aniversário (no cadastro) */
   birthday?: { day: number; month: number };
+  /** Edição com o campo apagado: tira o aniversário salvo */
+  clearBirthday?: boolean;
   email?: string;
   notes?: string;
 };

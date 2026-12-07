@@ -98,6 +98,7 @@ describe("textos", () => {
       pending: 1,
       reschedule: 1,
       cancel: 2,
+      birthdays: [],
     });
     expect(t.title).toBe("Bom dia, Yumi! ☀️");
     expect(t.body).toBe(
@@ -109,6 +110,17 @@ describe("textos", () => {
     expect(morningText(0, "Boa tarde, Yumi", null).title).toBe("Boa tarde, Yumi! 🌤️");
     expect(morningText(0, "Boa noite, Yumi", null).title).toBe("Boa noite, Yumi! 🌙");
     expect(skyEmoji("Bom dia")).toBe("☀️");
+  });
+  it("aniversariantes de hoje entram no resumo da manhã", () => {
+    const day = { names: ["Ana Souza"], firstTime: "09:00", confirmed: 1, pending: 0, reschedule: 0, cancel: 0 };
+    expect(morningText(0, "Bom dia", { ...day, birthdays: ["Ana", "Bia"] }).body).toContain("Hoje é aniversário de Ana e Bia 🎂");
+    expect(morningText(0, "Bom dia", { ...day, birthdays: [] }).body).not.toContain("aniversário");
+  });
+  it("dia vazio com aniversariante mantém a frase de agenda livre e a linha do aniversário", () => {
+    const empty = { names: [], firstTime: "", confirmed: 0, pending: 0, reschedule: 0, cancel: 0, birthdays: ["Ana"] };
+    const body = morningText(0, "Bom dia", empty).body;
+    expect(body).toContain(EMPTY_DAY[0]);
+    expect(body).toContain("Hoje é aniversário de Ana 🎂");
   });
   it("dia sem nada marcado", () => {
     expect(EMPTY_DAY).toContain(morningText(0, "Bom dia", null).body);

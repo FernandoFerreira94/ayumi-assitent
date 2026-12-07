@@ -40,7 +40,18 @@ export type DaySummary = {
   pending: number;
   reschedule: number;
   cancel: number;
+  /** Primeiros nomes de quem faz aniversário hoje (vazio = ninguém) */
+  birthdays: string[];
 };
+
+/** Dia sem cliente marcado (mesmo que haja aniversariante): usa o banco de frases de agenda livre. */
+export const isEmptyDay = (s: DaySummary | null): boolean => !s || s.names.length === 0;
+
+/** "Hoje é aniversário de Ana e Bia 🎂" */
+export function birthdayLine(names: string[]): string {
+  const list = names.length > 1 ? `${names.slice(0, -1).join(", ")} e ${names[names.length - 1]}` : names[0]!;
+  return `Hoje é aniversário de ${list} 🎂`;
+}
 
 /** Emoji do horário de Brasília, pela saudação: sol de manhã, sol entre nuvens à tarde, lua à noite. */
 export const skyEmoji = (greeting: string) =>
@@ -55,7 +66,10 @@ export function morningText(
   sky: string = skyEmoji(greeting),
 ): NoticeText {
   const title = `${greeting}! ${sky}`;
-  if (!s || s.names.length === 0) return { title, body: EMPTY_DAY[variant % EMPTY_DAY.length]! };
+  if (!s || s.names.length === 0) {
+    const empty = EMPTY_DAY[variant % EMPTY_DAY.length]!;
+    return { title, body: s?.birthdays.length ? `${empty} ${birthdayLine(s.birthdays)}` : empty };
+  }
   const total = s.names.length;
   const status: string[] = [];
   if (s.confirmed) status.push(plural(s.confirmed, "confirmada", "confirmadas"));
@@ -66,6 +80,7 @@ export function morningText(
   ];
   if (s.reschedule) parts.push(`${plural(s.reschedule, "pedido", "pedidos")} para remarcar em aberto.`);
   if (s.cancel) parts.push(`${plural(s.cancel, "pedido", "pedidos")} para cancelar em aberto.`);
+  if (s.birthdays.length) parts.push(`${birthdayLine(s.birthdays)}.`);
   return { title, body: parts.join(" ") };
 }
 

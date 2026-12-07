@@ -20,6 +20,7 @@
 - Precisa de VAPID (`NEXT_PUBLIC_VAPID_PUBLIC_KEY`, `VAPID_PRIVATE_KEY`, `VAPID_SUBJECT`) em web e worker.
 - Toda regra de horário em `plan.ts` (pura e testada); fuso do estúdio.
 - Falha de clima/IA nunca bloqueia o aviso.
+- Bom dia (07/12): `DaySummary.birthdays` (primeiros nomes de quem faz aniversário hoje, sem anonimizadas) vira a linha "Hoje é aniversário de Ana e Bia 🎂" no resumo da manhã; dia sem cliente marcado mas com aniversariante usa a frase de agenda livre + a linha (`isEmptyDay`). `daySummary(tx, rows, today)` consulta `listBirthdays`.
 - Mudou aqui: Redeploy do **worker**.
 - Testes: `tests/db/push.test.ts`, `tests/unit/owner-notices.test.ts`, `push-schema.test.ts`.
 

@@ -164,3 +164,37 @@ test("cadastra cliente sem telefone (Instagram) e mostra Sem WhatsApp na ficha e
     await page.screenshot({ path: `${shots}/desktop-2-cadastro.png` });
   }
 });
+
+test("aniversário de hoje: chip no Painel, parabéns pronto (sem enviar) e apagar o aniversário", async ({ page }) => {
+  // dd/mm de hoje no horário de Brasília
+  const hoje = new Date().toLocaleDateString("pt-BR", { timeZone: "America/Sao_Paulo", day: "2-digit", month: "2-digit" });
+  await page.goto("/agenda");
+  await expect(page.getByRole("button", { name: /Hoje: Cora/ })).toHaveCount(0);
+
+  await page.goto("/clientes");
+  await page.getByRole("button", { name: "Novo cliente" }).click();
+  await page.getByLabel("Nome").fill("Cora Dias");
+  await page.getByLabel("WhatsApp").fill("11987650001");
+  await page.getByLabel("Aniversário").fill(hoje.replace("/", ""));
+  await page.getByRole("button", { name: "Salvar" }).click();
+  await expect(page.getByText("Cliente cadastrado")).toBeVisible();
+
+  await page.goto("/agenda");
+  await page.getByRole("button", { name: /Hoje: Cora/ }).click();
+  await page.getByRole("button", { name: "Mandar parabéns para Cora" }).click();
+  const conversa = page.getByRole("dialog", { name: "Cora Dias" }).last();
+  await expect(conversa.getByRole("textbox", { name: /Mensagem para/ })).toHaveValue(/Feliz aniversário, Cora!/);
+  await page.keyboard.press("Escape");
+
+  // Apagar o campo na edição tira o aniversário: o chip some
+  await page.goto("/clientes");
+  await page.getByRole("button", { name: /^Cora Dias/ }).click();
+  const cartao = page.getByRole("dialog", { name: "Cora Dias" });
+  await expect(cartao.getByText(`🎂 ${hoje}`)).toBeVisible();
+  await cartao.getByRole("button", { name: "Editar" }).click();
+  await page.getByLabel("Aniversário").fill("");
+  await page.getByRole("button", { name: "Salvar" }).click();
+  await expect(page.getByText("Cliente atualizado")).toBeVisible();
+  await page.goto("/agenda");
+  await expect(page.getByRole("button", { name: /Hoje: Cora/ })).toHaveCount(0);
+});
