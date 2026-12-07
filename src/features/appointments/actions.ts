@@ -4,10 +4,10 @@ import { and, count, desc, eq, inArray, isNotNull, max } from "drizzle-orm";
 import { revalidatePath } from "next/cache";
 import { z } from "zod";
 import { getDb, withTenant } from "@/db/client";
-import { appointments, tenants } from "@/db/schema";
+import { appointments, clients, paymentsOnline, services, tenants } from "@/db/schema";
 import { fail, ok, type ActionResult } from "@/lib/errors";
 import { requireTenant } from "@/lib/tenant";
-import { getWalletSettings } from "@/features/wallet/core";
+import { getWalletSettings, owedCentsSql, paidCentsSql } from "@/features/wallet/core";
 import { syncAppointmentSafe } from "@/features/google/server";
 import { sendBookingMessage, type BookingMessageResult } from "@/features/messaging/booking-send";
 import { sendRescheduleNotice } from "@/features/messaging/reschedule-send";
@@ -31,6 +31,7 @@ import {
   loadDetails,
   listDay,
   moveAppointment,
+  serviceLabel,
   setPayment,
   setStatus,
 } from "./core";
@@ -42,6 +43,9 @@ import type { DatePref } from "@/features/messaging/date-pref";
 import { parseDiscount, parseExtraCents, stripThousands } from "./pricing";
 import { firstConflict, isDuration, parseDurationField } from "./duration";
 import { appointmentInput, STATUSES } from "./schema";
+import { isFullRequest, isReserved } from "./reservation";
+import { reservedSlots, type ReservedSlot } from "./reserved-slots";
+import { firstName } from "@/lib/names";
 
 class RollbackWith extends Error {
   constructor(public readonly result: ActionResult<never>) {
@@ -73,7 +77,7 @@ export async function bookingSlots(
   date: string,
   serviceIds: string[],
   durationMin?: number | null,
-): Promise<ActionResult<{ slots: string[]; closed: boolean }>> {
+): Promise<ActionResult<{ slots: string[]; reserved: ReservedSlot[]; closed: boolean }>> {
   const { tenantId } = await requireTenant();
   const ids = z.array(z.string().uuid()).min(1).max(5).safeParse(serviceIds);
   if (!isDateStr(date) || !ids.success) return fail("VALIDATION");
@@ -84,22 +88,20 @@ export async function bookingSlots(
         const list = (await listBookable(tx)).filter((s) => ids.data.includes(s.id));
         const week = await getHours(tx);
         const day = week[weekdayOf(date)];
-        if (!list.length || !day) return { slots: [], closed: !day };
+        if (!list.length || !day) return { slots: [], reserved: [], closed: !day };
         const length = durationMin ?? list.reduce((n, s) => n + s.durationMin, 0);
         const withBuffer = length + Math.max(...list.map((s) => s.bufferMin));
         const range = dayRange(date);
         const [appts, blks] = await Promise.all([listDay(tx, range), listBlocks(tx, range)]);
-        const busy = [...appts.map((x) => ({ startsAt: x.startsAt, endsAt: x.blockedUntil })), ...blks];
         const now = new Date();
-        const slots = freeSlots({
-          date,
-          day,
-          durationMin: withBuffer,
-          busy,
-          stepMin: 15,
-          notBefore: date === todayStr(now) ? now : undefined,
-        });
-        return { slots, closed: false };
+        // Reserva (sinal pedido e não pago) segura o horário, mas a dona pode trocar: vai separada dos ocupados
+        const isHold = (x: (typeof appts)[number]) => isReserved(x, now);
+        const toBusy = (x: (typeof appts)[number]) => ({ startsAt: x.startsAt, endsAt: x.blockedUntil });
+        const busy = [...appts.filter((x) => !isHold(x)).map(toBusy), ...blks];
+        const reserved = appts.filter(isHold).map((x) => ({ ...toBusy(x), id: x.id }));
+        const grid = { date, day, durationMin: withBuffer, stepMin: 15, notBefore: date === todayStr(now) ? now : undefined };
+        const slots = freeSlots({ ...grid, busy: [...busy, ...reserved] });
+        return { slots, reserved: reservedSlots({ ...grid, busy, reserved }), closed: false };
       }),
     );
   } catch {
@@ -700,4 +702,68 @@ export async function updateStatuses(
     else if (sync === "synced") sync = s;
   }
   return ok({ sync, returns });
+}
+
+/** Dados da reserva para a pergunta "cancelar e agendar?"; NOT_FOUND quando deixou de ser reserva (paga, cancelada, passou). */
+export type ReservedInfo = {
+  id: string;
+  client: string;
+  service: string;
+  startsAt: string;
+  endsAt: string;
+  leftCents: number;
+  full: boolean;
+  linkExpiresAt: string | null;
+  linkAt: string | null;
+};
+
+export async function reservedInfo(id: string): Promise<ActionResult<ReservedInfo>> {
+  const { tenantId } = await requireTenant();
+  if (!z.string().uuid().safeParse(id).success) return fail("VALIDATION");
+  try {
+    return await withTenant(tenantId, async (tx) => {
+      const [a] = await tx
+        .select({
+          startsAt: appointments.startsAt,
+          endsAt: appointments.endsAt,
+          status: appointments.status,
+          depositRequestedCents: appointments.depositRequestedCents,
+          paidCents: paidCentsSql,
+          owed: owedCentsSql,
+          linkAt: appointments.depositLinkAt,
+          linkSentAt: appointments.depositLinkSentAt,
+          client: clients.name,
+          service: serviceLabel,
+        })
+        .from(appointments)
+        .innerJoin(clients, eq(clients.id, appointments.clientId))
+        .innerJoin(services, eq(services.id, appointments.serviceId))
+        .where(eq(appointments.id, id));
+      if (!a || !isReserved(a, new Date())) return fail("NOT_FOUND");
+      const requested = a.depositRequestedCents ?? 0;
+      // Link agendado que ainda não saiu: a cliente ainda não tem cobrança aberta
+      const pending = a.linkAt && !a.linkSentAt ? a.linkAt : null;
+      const [charge] = pending
+        ? []
+        : await tx
+            .select({ expiresAt: paymentsOnline.expiresAt })
+            .from(paymentsOnline)
+            .where(and(eq(paymentsOnline.appointmentId, id), eq(paymentsOnline.status, "open")))
+            .orderBy(desc(paymentsOnline.expiresAt))
+            .limit(1);
+      return ok({
+        id,
+        client: firstName(a.client),
+        service: a.service,
+        startsAt: a.startsAt.toISOString(),
+        endsAt: a.endsAt.toISOString(),
+        leftCents: requested - a.paidCents,
+        full: isFullRequest(requested, a.owed),
+        linkExpiresAt: charge?.expiresAt.toISOString() ?? null,
+        linkAt: pending?.toISOString() ?? null,
+      });
+    });
+  } catch {
+    return fail("UNKNOWN");
+  }
 }
