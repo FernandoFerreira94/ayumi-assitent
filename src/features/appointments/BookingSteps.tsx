@@ -134,7 +134,10 @@ export function BookingSteps(p: BookingStepsProps) {
   const [usePkg, setUsePkg] = useState(true);
   /** Presente de aniversário livre da cliente escolhida e se esta vez usa o presente. */
   const [gifts, setGifts] = useState<{ clientId: string; gift: Gift | null } | null>(null);
-  const [useGift, setUseGift] = useState(true);
+  /** Cliente para quem a pessoa desligou o presente: ao trocar de cliente o presente volta a valer (padrão: usar). */
+  const [giftOffFor, setGiftOffFor] = useState<string | null>(null);
+  const useGift = giftOffFor !== clientId;
+  const setUseGift = (v: boolean) => setGiftOffFor(v ? null : clientId);
   /** Dia/horário/duração que a pessoa já confirmou mesmo pegando a pausa. */
   const [pauseOk, setPauseOk] = useState<string | null>(null);
   const [askPause, setAskPause] = useState(false);

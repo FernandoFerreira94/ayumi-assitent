@@ -4,24 +4,33 @@ import { eq } from "drizzle-orm";
 import { revalidatePath } from "next/cache";
 import { z } from "zod";
 import { withTenant } from "@/db/client";
-import { tenants } from "@/db/schema";
+import { clients, tenants } from "@/db/schema";
 import { fail, ok, type ActionResult } from "@/lib/errors";
 import { todayStr } from "@/lib/dates";
 import { requireTenant } from "@/lib/tenant";
-import { ensureGift, parseOffer, pickBirthdayGift, type Gift } from "./birthday-gift";
+import { ensureGift, giftBlock, parseOffer, pickBirthdayGift, type Gift } from "./birthday-gift";
 
 const id = z.string().uuid();
 
 /**
- * A dona abriu o Parabéns de uma cliente: autoriza o presente do ano (se a oferta estiver ligada). Chamada ao abrir a
+ * A dona abriu o Parabéns de uma cliente: autoriza o presente do ano (se a oferta estiver ligada). Só vale se a cliente faz aniversário hoje e não está
+ * anonimizada (o servidor confere; o botão da tela não basta). Chamada ao abrir a
  * conversa; o texto pronto já cita o presente. Sem oferta, não faz nada (`gift: null`).
  */
 export async function grantBirthdayGift(clientId: string): Promise<ActionResult<{ gift: Gift | null }>> {
   const { tenantId } = await requireTenant();
   if (!id.safeParse(clientId).success) return fail("VALIDATION", "clientId");
   try {
-    const gift = await withTenant(tenantId, (tx) => ensureGift(tx, tenantId, clientId, todayStr()));
-    return ok({ gift });
+    const today = todayStr();
+    return await withTenant(tenantId, async (tx): Promise<ActionResult<{ gift: Gift | null }>> => {
+      const [c] = await tx
+        .select({ birthDay: clients.birthDay, birthMonth: clients.birthMonth, anonymizedAt: clients.anonymizedAt })
+        .from(clients)
+        .where(eq(clients.id, clientId));
+      const blocked = giftBlock(c, today);
+      if (blocked) return fail(blocked);
+      return ok({ gift: await ensureGift(tx, tenantId, clientId, today) });
+    });
   } catch {
     return fail("UNKNOWN");
   }

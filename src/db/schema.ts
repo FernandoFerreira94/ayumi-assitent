@@ -1,5 +1,6 @@
 import { sql } from "drizzle-orm";
 import {
+  type AnyPgColumn,
   customType,
   index,
   jsonb,
@@ -14,7 +15,9 @@ import {
   unique,
   uuid,
   boolean,
+  check,
   date,
+  foreignKey,
   doublePrecision,
 } from "drizzle-orm/pg-core";
 
@@ -137,7 +140,12 @@ export const tenants = pgTable("tenants", {
   /** Página de pagamento aceita cartão (taxa maior que Pix) */
   acceptCard: boolean("accept_card").notNull().default(true),
   createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
-});
+},
+(t) => [
+  // Espelho dos CHECKs da 0111 (nomes padrão do Postgres)
+  check("tenants_birthday_offer_pct_check", sql`${t.birthdayOfferPct} is null or ${t.birthdayOfferPct} between 5 and 50`),
+  check("tenants_birthday_offer_days_check", sql`${t.birthdayOfferDays} between 7 and 90`),
+]);
 
 export const clients = pgTable(
   "clients",
@@ -290,7 +298,16 @@ export const appointments = pgTable(
     autoDoneAt: timestamp("auto_done_at", { withTimezone: true }),
     createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
   },
-  (t) => [index("appointments_tenant_start").on(t.tenantId, t.startsAt)],
+  (t) => [
+    index("appointments_tenant_start").on(t.tenantId, t.startsAt),
+    index("appointments_birthday_gift").on(t.birthdayGiftId).where(sql`${t.birthdayGiftId} is not null`),
+    // Presente do mesmo estabelecimento (0111): FK composta para o UNIQUE (tenant_id, id)
+    foreignKey({
+      name: "appointments_birthday_gift_fk",
+      columns: [t.tenantId, t.birthdayGiftId],
+      foreignColumns: [birthdayGifts.tenantId, birthdayGifts.id],
+    }),
+  ],
 );
 
 /** Serviços do atendimento, na ordem escolhida, com valor e duração do momento do agendamento. */
@@ -696,10 +713,20 @@ export const birthdayGifts = pgTable(
     year: smallint("year").notNull(),
     pct: smallint("pct").notNull(),
     validUntil: date("valid_until", { mode: "string" }).notNull(),
-    appointmentId: uuid("appointment_id").references(() => appointments.id, { onDelete: "set null" }),
+    // AnyPgColumn: appointments aponta de volta (FK composta do presente), então o tipo não pode se auto-referenciar
+    appointmentId: uuid("appointment_id").references((): AnyPgColumn => appointments.id, { onDelete: "set null" }),
     createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
   },
-  (t) => [unique("birthday_gifts_client_year").on(t.tenantId, t.clientId, t.year)],
+  (t) => [
+    // Nomes e regras iguais aos da 0111 (constraints sem nome no SQL ganham o nome padrão do Postgres)
+    unique("birthday_gifts_tenant_id_id_key").on(t.tenantId, t.id),
+    unique("birthday_gifts_tenant_id_client_id_year_key").on(t.tenantId, t.clientId, t.year),
+    index("birthday_gifts_appointment")
+      .on(t.appointmentId)
+      .where(sql`${t.appointmentId} is not null`),
+    check("birthday_gifts_year_check", sql`${t.year} between 2000 and 2200`),
+    check("birthday_gifts_pct_check", sql`${t.pct} between 5 and 50`),
+  ],
 );
 
 /** Pacote vendido para uma cliente (0051): cópia do modelo; as sessões estão no extrato. */
