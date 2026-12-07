@@ -195,6 +195,8 @@ d("fechamento: calcular, ajustar e fechar (Postgres real)", () => {
     expect(await dbm.withTenant(T, (tx) => q.listClosings(tx, null))).toEqual([]);
     expect(await dbm.withTenant(X, (tx) => q.getClosing(tx, first, {}))).toBeNull();
     expect(await dbm.withTenant(T, (tx) => q.getClosing(tx, "nao-e-id", {}))).toBeNull();
+    // 36 caracteres que passam pelo regex frouxo mas não são uuid: null, não 22P02
+    for (const bad of ["-".repeat(36), "a".repeat(36)]) expect(await dbm.withTenant(T, (tx) => q.getClosing(tx, bad, {}))).toBeNull();
 
     const listed = await dbm.withTenant(T, (tx) => q.listClosings(tx, asBia));
     expect(listed.map((c) => c.id)).toEqual([first]);

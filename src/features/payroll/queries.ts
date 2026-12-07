@@ -381,8 +381,11 @@ export async function listClosings(tx: Tx, scope: ClosingScope | null, limit = 1
   return loadClosings(tx, scope, hers, limit);
 }
 
+// Estrito: "-"*36 passaria num regex frouxo e o Postgres devolveria 22P02 (500)
+const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
+
 /** Um fechamento. Id de outro salão (RLS), sem linha da profissional pedinte ou escopo null: null, sem vazar existência. */
 export async function getClosing(tx: Tx, id: string, scope: ClosingScope | null): Promise<ClosingRecord | null> {
-  if (!scope || !/^[0-9a-f-]{36}$/i.test(id)) return null;
+  if (!scope || !UUID.test(id)) return null;
   return (await loadClosings(tx, scope, eq(payrollClosings.id, id), 1))[0] ?? null;
 }
