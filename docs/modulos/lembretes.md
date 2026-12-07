@@ -83,3 +83,9 @@
 - **Opções trocadas (pedido do usuário 30/11):** 1 Confirmado, 2 Reagendar, 3 Cancelar (`text.OPTIONS`, `replies.BY_OPTION`). Resposta a aviso enviado antes da troca segue a ordem antiga: `inbound` lê o último `messages.kind = reminder` do horário e `replies.legacyOptions` vê "2 - Cancelar".
 - **Sinal pendente** (03/12) é a 7ª mensagem, no grupo Lembretes (`MessageKey` `deposit`, `depositOn`/`depositTemplate`): liga/desliga + texto com `{sinal}`; o como pagar aparece com cadeado. No desktop o celular mostra o agendamento com sinal e a cobrança.
 - Fora da Central (por decisão): sinal recebido e partes de sinal/Pix do agendamento (automáticas, como antes); resposta ao SAIR/VOLTAR e Pix copia e cola (fixos).
+
+## Link agendado e rodada nova do worker (04/12)
+- `runReminders` ganhou uma rodada **antes do 1º aviso**: `payments/scheduled-link.sendDueDepositLinks` (a cada 5 min, mesma fila). Pega `deposit_link_at <= agora` com UPDATE atômico (`claimSend`), confere reserva viva + telefone + sem SAIR + WhatsApp conectado, abre a cobrança (MP) ou usa a chave Pix, manda o texto fixo e grava `deposit_link_sent_at`. Falha temporária volta para +5 min; recusada desiste e avisa a dona por push. Erro de um estúdio não para os outros.
+- Enquanto `deposit_link_at` existe, **1º e 2º aviso não saem** para o horário (nem lembrete nem cobrança). Até 12 h depois do envio do link o "Sinal pendente" (`deposit-due`) não sai. Cancelado, concluído, faltou ou pago: o worker não manda.
+- Mudou aqui: Redeploy do **worker** também. Migration 0093 precisa estar aplicada antes do deploy do worker (as colunas são lidas pela rodada).
+- Testes: `tests/db/deposit-link.test.ts`, `deposit-due.test.ts`.

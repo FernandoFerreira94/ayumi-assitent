@@ -129,3 +129,16 @@
 - Só pergunta quando algo sairia: `bookingExtras().message.sends` (instância do WhatsApp + mensagem de agendamento ativa), cliente com telefone, dia de hoje em diante e sem "Pedir sinal". Com sinal pedido a mensagem sempre vai (leva valor e Pix).
 - Não avisar = form `notifyClient=0` → `sendBookingMessage(..., { onlyDeposit: true })` devolve `skipped` (sem retry). O 1º aviso (1, 2, 3) sai pelo worker no horário de sempre.
 - Testes: `tests/db/booking-first-reminder.test.ts` (não avisar; não avisar com sinal), e2e `eventos-externos.spec.ts`.
+
+## Reserva aguardando pagamento (04/12)
+- **"Reservado" é derivado, sem status novo:** `reservation.isReserved` = `pending_confirmation` + `deposit_requested_cents` + pago < pedido + horário futuro. Rótulo único em `status-label.statusLabel` (só serve a reserva; cartão `LABEL`, grade `CONFIRM_CHIP` e lista `STATUS_LABEL` ainda são tabelas próprias).
+- **Grade do dia / cartão / lista:** chip âmbar "Reservado" (ampulheta). Passo "Quando?" do agendar mostra o chip nos horários que só não cabem por causa de **uma** reserva: `bookingSlots` devolve `reserved: [{ time, appointmentId }]` (`reserved-slots.ts`).
+- **Trocar a reserva por outro agendamento:** `ReservedAsk` (dados de `actions.reservedInfo`: primeiro nome, serviço, faixa, valor que falta, vencimento do link ou "link sai dia X"; `reserved-facts.ts`) → **Manter a reserva** (principal) ou **Cancelar reserva e agendar** → "Avisar {nome} no WhatsApp?" (`NotifyAsk`: Cancelar e avisar / Cancelar sem avisar / Voltar).
+- **Mesma transação:** `core.claimReservedSlot` (`createAppointment`, `moveAppointment`, `editAppointment`) trava o estúdio, confere que a reserva ainda é reserva (se pagou no meio: `RESERVATION_PAID` "{nome} acabou de pagar. O horário continua com ela."), cancela com `setStatus` (pago vira crédito; aviso pelo worker em ~15 s) e só então grava/move. Falhou = nada é cancelado. Campos do form: `replaceReservedId` + `replaceNotify`.
+- Remarcar (folha), Editar, "Outro horário" e arraste: o servidor devolve `SLOT_RESERVED` com o id quando o único conflito é uma reserva; a tela abre o mesmo `ReservedAsk` e repete com `replaceReservedId`. Confirmado, sem pedido ou já pago continua `SLOT_TAKEN`.
+- **Cuidados:** `createdBy` fica null em move/edit com troca (buraco de auditoria conhecido); o servidor não libera a reserva sozinho quando não pagam (decisão: a dona decide).
+- Testes: `tests/db/reserved-slots.test.ts`, `reserved-replace.test.ts`, unit `reservation`, `reserved-slots`, `reserved-facts`, `appointment-status-label`; e2e `reserva.spec.ts`.
+
+## Link agendado no cartão (04/12)
+- `payments/ui/ScheduledLinkRow` no cartão: "Link sai qua, 9/12 às 9:00" com **Mandar agora** e **Mudar dia** (ações em `payments/scheduled-link.ts`; hoje busca por cartão ao montar). Mandar agora, "Mandar novo link" e "Cobrar sinal" limpam o agendamento.
+- Remarcar para um dia em que a data do link já não é véspera limpa o envio agendado e o toast avisa. Ver `lembretes.md` e `carteira.md` para worker e regras.
