@@ -6,24 +6,29 @@ import { returnDue } from "@/features/returns/rules";
 import {
   AUTO_DONE_REASON,
   appointmentPaidCents,
+  lastPaymentMethod,
   livePaidCents,
+  owedCentsSql,
   paidCentsSql,
   recordPayment,
   refundCredit,
   reverseAppointmentPayments,
+  sessionCoverOf,
   settleStatusChange,
   useCredit,
 } from "@/features/wallet/core";
-import type { Outcome } from "@/features/wallet/rules";
+import { owedCents, type Outcome } from "@/features/wallet/rules";
 import { pickSession, reserveSession, sessionUseSql } from "@/features/wallet/packages";
 import { totalWithSession } from "@/features/wallet/session-use";
 import { pickPromotion } from "@/features/wallet/promotions";
 import { claimGift, giftOffCents, pickBirthdayGift, syncGiftWithStatus } from "@/features/clients/birthday-gift";
 import { toInstant, todayStr } from "@/lib/dates";
-import { fail, ok, type ActionResult } from "@/lib/errors";
+import { fail, failReserved, ok, type ActionResult } from "@/lib/errors";
 import { isDuration } from "./duration";
 import { canConclude, canMarkNoShow } from "./no-show";
 import type { PaymentInput } from "./payment";
+import { linkScheduleStillValid } from "@/features/payments/link-schedule";
+import { isFullRequest, isReserved } from "./reservation";
 import { applyDiscount, type Discount } from "./pricing";
 import { canEditDetails, identityLock, lowerCredit, priceAfterEdit, raiseEffect, sameServices, servicesSubtotal } from "./edit-details";
 import type { Status } from "./schema";
@@ -61,12 +66,16 @@ export type BookingInput = {
   payment?: PaymentInput | null;
   /** "Pedir sinal": valor pedido à cliente em centavos (vai na mensagem; não é pagamento). */
   depositRequestCents?: number | null;
+  /** Quando o link do pagamento sai (já validado); só vale com pedido. Null = o link vai na hora. */
+  depositLinkAt?: Date | null;
   /** Quem agendou (vai no extrato da carteira). */
   createdBy?: string | null;
   /** Usar a promoção de desconto que estiver valendo (a folha mostra e deixa desligar). */
   usePromotion?: boolean;
   /** Usar a sessão do pacote da cliente (padrão sim; a folha mostra e deixa desligar). */
   usePackage?: boolean;
+  /** Cancela esta reserva e usa o horário dela, na mesma transação (falhou o agendamento = nada é cancelado). */
+  replace?: ReplaceReserved;
   /** Usar o presente de aniversário da cliente, se tiver (só vale sem promoção, pacote nem desconto digitado). */
   useBirthdayGift?: boolean;
 };
@@ -99,24 +108,143 @@ async function writeServices(
   );
 }
 
+/** Quem vai ficar com o horário de uma reserva cancelada (a tela pergunta antes; o servidor só confere). */
+export type ReplaceReserved = { reservedId: string; notifyClient: boolean };
+
+class RollbackWith extends Error {
+  constructor(readonly result: ActionResult<never>) {
+    super("rollback");
+  }
+}
+
+/**
+ * Roda `fn` num savepoint: se devolver falha, desfaz tudo o que ela gravou (inclusive o cancelamento da reserva)
+ * e devolve a falha. Sem isso, a transação de fora confirmaria o cancelamento mesmo com o agendamento recusado.
+ */
+async function inSavepoint<T>(tx: Tx, fn: (sp: Tx) => Promise<ActionResult<T>>): Promise<ActionResult<T>> {
+  try {
+    return await tx.transaction(async (sp) => {
+      const r = await fn(sp);
+      if (!r.ok) throw new RollbackWith(r);
+      return r;
+    });
+  } catch (e) {
+    if (e instanceof RollbackWith) return e.result;
+    throw e;
+  }
+}
+
+/** Atendimentos vivos que esbarram no intervalo (o mesmo que a trava `appointments_no_overlap` enxerga). */
+async function overlapping(tx: Tx, startsAt: Date, blockedUntil: Date, ignoreId?: string) {
+  return tx
+    .select({
+      id: appointments.id,
+      status: appointments.status,
+      startsAt: appointments.startsAt,
+      depositRequestedCents: appointments.depositRequestedCents,
+      paidCents: paidCentsSql,
+    })
+    .from(appointments)
+    .where(
+      and(
+        ne(appointments.status, "cancelled"),
+        ignoreId ? ne(appointments.id, ignoreId) : undefined,
+        sql`tstzrange(${appointments.startsAt}, ${appointments.blockedUntil}) && tstzrange(${startsAt.toISOString()}::timestamptz, ${blockedUntil.toISOString()}::timestamptz)`,
+      ),
+    );
+}
+
+/**
+ * Id da reserva que é a ÚNICA coisa no caminho do intervalo; null se está livre ou se há outro ocupado junto
+ * (nesse caso trocar a reserva não adianta e quem chama deixa seguir para o SLOT_TAKEN de sempre).
+ */
+export async function findReservedConflict(
+  tx: Tx,
+  startsAt: Date,
+  blockedUntil: Date,
+  ignoreId?: string,
+  now: Date = new Date(),
+): Promise<string | null> {
+  const rows = await overlapping(tx, startsAt, blockedUntil, ignoreId);
+  return rows.length === 1 && isReserved(rows[0]!, now) ? rows[0]!.id : null;
+}
+
+/**
+ * Cancela a reserva para o horário ser usado, na transação de quem chama. Trava a linha e confere de novo que
+ * ainda é reserva: se a cliente pagou no meio, `RESERVATION_PAID` e nada muda. O pago parcial vira crédito dela
+ * e o aviso de cancelamento sai pelo worker (`notifyClient`).
+ */
+export async function takeReservedSlot(
+  tx: Tx,
+  reservedId: string,
+  opts: { notifyClient: boolean; createdBy: string | null; now: Date },
+): Promise<ActionResult<{ wallet: Outcome | null }>> {
+  // Trava primeiro e lê o pago depois: em READ COMMITTED a subquery do ledger usa o snapshot do início do
+  // statement, então num SELECT só ela não enxergaria um pagamento (webhook) que commitou enquanto o
+  // FOR UPDATE esperava, e a cliente que acabou de pagar perderia o horário.
+  await tx.select({ id: appointments.id }).from(appointments).where(eq(appointments.id, reservedId)).for("update");
+  const [r] = await tx
+    .select({
+      status: appointments.status,
+      startsAt: appointments.startsAt,
+      depositRequestedCents: appointments.depositRequestedCents,
+      paidCents: paidCentsSql,
+    })
+    .from(appointments)
+    .where(eq(appointments.id, reservedId));
+  if (!r || !isReserved(r, opts.now)) return fail("RESERVATION_PAID");
+  return setStatus(tx, reservedId, "cancelled", opts.now, opts.createdBy, opts.notifyClient);
+}
+
+/**
+ * Porteiro do horário (depois de `lockTenant`): se o único que atrapalha é uma reserva, sem `replace` devolve
+ * SLOT_RESERVED; com `replace` cancela aquela reserva. Qualquer outro caso segue e a trava do banco decide.
+ * `ok(true)` = cancelou uma reserva (a chamada precisa estar num savepoint).
+ */
+async function claimReservedSlot(
+  tx: Tx,
+  args: {
+    startsAt: Date;
+    blockedUntil: Date;
+    ignoreId?: string;
+    replace?: ReplaceReserved;
+    createdBy: string | null;
+    field?: string;
+  },
+): Promise<ActionResult<boolean>> {
+  const now = new Date();
+  const rows = await overlapping(tx, args.startsAt, args.blockedUntil, args.ignoreId);
+  if (rows.length !== 1) return ok(false);
+  const only = rows[0]!;
+  const { replace } = args;
+  if (replace && only.id === replace.reservedId) {
+    const r = await takeReservedSlot(tx, only.id, { notifyClient: replace.notifyClient, createdBy: args.createdBy, now });
+    return r.ok ? ok(true) : r;
+  }
+  // Outra reserva que não a combinada (ou nenhuma combinada): a tela pergunta de novo
+  return isReserved(only, now) ? failReserved(only.id, args.field) : ok(false);
+}
+
 function pgCode(e: unknown): string | undefined {
   const x = e as { code?: string; cause?: { code?: string } };
   return x.cause?.code ?? x.code;
 }
 
-export async function insertAppointment(
-  tx: Tx,
-  tenantId: string,
-  input: BookingInput,
-): Promise<
-  ActionResult<{
-    id: string;
-    credit: number;
-    session: { name: string; left: number; total: number } | null;
-    promotion: { name: string | null; offCents: number; used: number; maxClients: number | null } | null;
-    birthdayGift: { pct: number; offCents: number } | null;
-  }>
-> {
+type Inserted = ActionResult<{
+  id: string;
+  credit: number;
+  session: { name: string; left: number; total: number } | null;
+  promotion: { name: string | null; offCents: number; used: number; maxClients: number | null } | null;
+  birthdayGift: { pct: number; offCents: number } | null;
+}>;
+
+export function insertAppointment(tx: Tx, tenantId: string, input: BookingInput): Promise<Inserted> {
+  return input.replace
+    ? inSavepoint(tx, (sp) => insertAppointmentIn(sp, tenantId, input))
+    : insertAppointmentIn(tx, tenantId, input);
+}
+
+async function insertAppointmentIn(tx: Tx, tenantId: string, input: BookingInput): Promise<Inserted> {
   const ids = [...new Set(input.serviceIds?.length ? input.serviceIds : input.serviceId ? [input.serviceId] : [])];
   if (ids.length === 0 || ids.length > 5) return fail("VALIDATION", "serviceIds");
   const list = await bookableServices(tx, ids);
@@ -163,12 +291,15 @@ export async function insertAppointment(
   const owed = withSession.owedCents + extraCents;
   // Sinal nunca passa do que falta; sem valor = pagou tudo
   const paidNow = input.payment ? Math.min(owed, input.payment.amountCents ?? owed) : 0;
-  // Sinal pedido: nunca o total (aí é "a pagar"); sem nada a pagar (pacote cobre tudo), não pede
+  // Pedido à cliente: até o total (igual ao total = "pagamento total"); acima disso é erro. Sem nada a pagar
+  // (pacote cobre tudo), não pede
   const requested = input.payment ? null : (input.depositRequestCents ?? null);
-  if (requested !== null && owed > 0 && requested >= owed) return fail("VALIDATION", "depositAmount");
+  if (requested !== null && owed > 0 && requested > owed) return fail("VALIDATION", "depositAmount");
   const depositRequestedCents = requested && owed > 0 ? requested : null;
   const blockedUntil = new Date(endsAt.getTime() + bufferMin * 60_000);
   if (await overlapsBlock(tx, startsAt, blockedUntil)) return fail("SLOT_TAKEN", "time");
+  const claim = await claimReservedSlot(tx, { startsAt, blockedUntil, replace: input.replace, createdBy: input.createdBy ?? null });
+  if (!claim.ok) return claim;
   try {
     const row = await tx.transaction(async (sp) => {
       const [r] = await sp
@@ -195,6 +326,7 @@ export async function insertAppointment(
           paymentMethod: input.payment && paidNow >= owed ? input.payment.method : null,
           clientPackageId: pick?.clientPackageId ?? null,
           depositRequestedCents,
+          depositLinkAt: depositRequestedCents ? (input.depositLinkAt ?? null) : null,
           // Fica confirmado quando a cliente responder "1" ao lembrete da véspera
           status: "pending_confirmation",
         })
@@ -414,6 +546,20 @@ export async function setPayment(
   return ok();
 }
 
+/**
+ * Pedido à cliente depois de mudar o total (valores = o que ela deve, já sem a sessão do pacote).
+ * Pedido total ainda não pago continua 100% (acompanha o novo total); já pago fica como está, só sai se o novo total
+ * ficou abaixo dele. Sinal parcial que o novo total alcançou é limpo.
+ */
+function depositAfterEdit(requested: number | null, oldOwed: number, newOwed: number, paid: number) {
+  if (!requested) return {};
+  if (isFullRequest(requested, oldOwed)) {
+    if (paid < requested) return newOwed > 0 ? { depositRequestedCents: newOwed } : { depositRequestedCents: null };
+    return requested > newOwed ? { depositRequestedCents: null } : {};
+  }
+  return requested >= newOwed ? { depositRequestedCents: null } : {};
+}
+
 /** O aviso de sinal recebido espera o Desfazer da folha de pagamento antes de poder sair (o worker manda). */
 export const DEPOSIT_WAIT_MS = 15_000;
 
@@ -439,22 +585,43 @@ export async function afterPaymentChange(
   now = new Date(),
 ): Promise<void> {
   const [a] = await tx
-    .select({ status: appointments.status, startsAt: appointments.startsAt })
+    .select({
+      status: appointments.status,
+      startsAt: appointments.startsAt,
+      priceCents: appointments.priceCents,
+      paidAt: appointments.paidAt,
+    })
     .from(appointments)
     .where(eq(appointments.id, id));
+  const stillPending = await depositPending(tx, id);
+  // Pedido coberto por qualquer caminho: o link agendado perdeu o sentido e não pode segurar os lembretes
+  const clearLink = stillPending ? {} : { depositLinkAt: null };
   const covered =
     !!a &&
     wasPending &&
-    !(await depositPending(tx, id)) &&
+    !stillPending &&
     a.startsAt > now &&
     (a.status === "pending_confirmation" || a.status === "confirmed");
+  // Pedido coberto que já paga o preço todo (link ou "Sinal recebido"; vale também para um pedido parcial que cobre
+  // o preço, como o de sessão de pacote): o atendimento fica quitado, com a forma do último pagamento
+  const settled =
+    covered && !a.paidAt && a.priceCents > 0 && (await appointmentPaidCents(tx, id)) >= a.priceCents
+      ? { paidAt: now, paymentMethod: await lastPaymentMethod(tx, id) }
+      : {};
   if (covered && !notifyClient && a.status === "pending_confirmation") {
-    await tx.update(appointments).set({ status: "confirmed", depositNoticeAt: null }).where(eq(appointments.id, id));
+    await tx
+      .update(appointments)
+      .set({ status: "confirmed", depositNoticeAt: null, ...settled, ...clearLink })
+      .where(eq(appointments.id, id));
     return;
   }
   await tx
     .update(appointments)
-    .set({ depositNoticeAt: covered && notifyClient ? new Date(now.getTime() + DEPOSIT_WAIT_MS) : null })
+    .set({
+      depositNoticeAt: covered && notifyClient ? new Date(now.getTime() + DEPOSIT_WAIT_MS) : null,
+      ...settled,
+      ...clearLink,
+    })
     .where(eq(appointments.id, id));
 }
 
@@ -516,6 +683,15 @@ export async function autoConcludePast(tx: Tx, now: Date = new Date()): Promise<
 const MOVABLE: Status[] = ["pending_confirmation", "confirmed", "reschedule_requested"];
 
 /**
+ * Link do sinal agendado e horário novo: se o dia do link deixou de ser antes do dia do horário, o envio agendado não
+ * vale mais (a tela avisa e a dona manda pelo cartão quando quiser). Devolve o que gravar e se limpou.
+ */
+function linkAfterMove(linkAt: Date | null, startsAt: Date): { set: { depositLinkAt?: null }; cleared: boolean } {
+  const cleared = !!linkAt && !linkScheduleStillValid(linkAt, startsAt);
+  return { set: cleared ? { depositLinkAt: null } : {}, cleared };
+}
+
+/**
  * Muda começo e fim de um atendimento (arrastar na agenda). Com o aviso esperando o Desfazer ("later"), o estado das
  * mensagens só é zerado quando o aviso sai (`sendRescheduleNotice`): arrastar e desfazer não mexe em nada. Só mudar a
  * duração também não.
@@ -527,17 +703,40 @@ export async function moveAppointment(
   startsAt: Date,
   endsAt: Date,
   notice: RescheduleNotice = "later",
-): Promise<ActionResult<{ moved: boolean }>> {
+  replace?: ReplaceReserved,
+): Promise<ActionResult<{ moved: boolean; linkCleared: boolean }>> {
+  return replace
+    ? inSavepoint(tx, (sp) => moveAppointmentIn(sp, tenantId, id, startsAt, endsAt, notice, replace))
+    : moveAppointmentIn(tx, tenantId, id, startsAt, endsAt, notice);
+}
+
+async function moveAppointmentIn(
+  tx: Tx,
+  tenantId: string,
+  id: string,
+  startsAt: Date,
+  endsAt: Date,
+  notice: RescheduleNotice,
+  replace?: ReplaceReserved,
+): Promise<ActionResult<{ moved: boolean; linkCleared: boolean }>> {
   await lockTenant(tx, tenantId);
   const [before] = await tx
-    .select({ startsAt: appointments.startsAt, status: appointments.status, bufferMin: appointments.bufferMin })
+    .select({
+      startsAt: appointments.startsAt,
+      status: appointments.status,
+      bufferMin: appointments.bufferMin,
+      linkAt: appointments.depositLinkAt,
+    })
     .from(appointments)
     .where(eq(appointments.id, id));
   // Só pendente, confirmado ou "pediu remarcar" se mexe: concluído/faltou/cancelado já têm baixa e retorno
   if (!before || !MOVABLE.includes(before.status)) return fail("NOT_ALLOWED");
+  const link = linkAfterMove(before.linkAt, startsAt);
   // O intervalo depois do atendimento (bufferMin) também não pode encostar num bloqueio
-  if (await overlapsBlock(tx, startsAt, new Date(endsAt.getTime() + before.bufferMin * 60_000)))
-    return fail("SLOT_TAKEN", "time");
+  const blockedUntil = new Date(endsAt.getTime() + before.bufferMin * 60_000);
+  if (await overlapsBlock(tx, startsAt, blockedUntil)) return fail("SLOT_TAKEN", "time");
+  const claim = await claimReservedSlot(tx, { startsAt, blockedUntil, ignoreId: id, replace, createdBy: null });
+  if (!claim.ok) return claim;
   const moved = before.startsAt.getTime() !== startsAt.getTime();
   try {
     const rows = await tx.transaction((sp) =>
@@ -547,11 +746,12 @@ export async function moveAppointment(
           startsAt,
           endsAt,
           ...(moved ? { ...(notice === "later" ? {} : SCHEDULE_RESET), ...noticeFields(notice, startsAt) } : {}),
+          ...link.set,
         })
         .where(and(eq(appointments.id, id), inArray(appointments.status, MOVABLE)))
         .returning({ id: appointments.id }),
     );
-    return rows.length ? ok({ moved }) : fail("NOT_ALLOWED");
+    return rows.length ? ok({ moved, linkCleared: link.cleared }) : fail("NOT_ALLOWED");
   } catch (e) {
     if (pgCode(e) === "23P01") return fail("SLOT_TAKEN", "time");
     throw e;
@@ -587,15 +787,31 @@ export async function editAppointment(
   id: string,
   input: { date: string; time: string; serviceId: string; single?: boolean },
   notice: RescheduleNotice = "now",
-): Promise<ActionResult<{ moved: boolean }>> {
+  replace?: ReplaceReserved,
+): Promise<ActionResult<{ moved: boolean; linkCleared: boolean }>> {
+  return replace
+    ? inSavepoint(tx, (sp) => editAppointmentIn(sp, tenantId, id, input, notice, replace))
+    : editAppointmentIn(tx, tenantId, id, input, notice);
+}
+
+async function editAppointmentIn(
+  tx: Tx,
+  tenantId: string,
+  id: string,
+  input: { date: string; time: string; serviceId: string; single?: boolean },
+  notice: RescheduleNotice,
+  replace?: ReplaceReserved,
+): Promise<ActionResult<{ moved: boolean; linkCleared: boolean }>> {
   const [a] = await tx
     .select({
       startsAt: appointments.startsAt,
       endsAt: appointments.endsAt,
+      bufferMin: appointments.bufferMin,
       serviceId: appointments.serviceId,
       priceCents: appointments.priceCents,
       extraCents: appointments.extraCents,
       status: appointments.status,
+      linkAt: appointments.depositLinkAt,
     })
     .from(appointments)
     .where(eq(appointments.id, id));
@@ -615,8 +831,17 @@ export async function editAppointment(
   const startsAt = toInstant(input.date, input.time);
   const endsAt = new Date(startsAt.getTime() + durationMs);
   const moved = startsAt.getTime() !== a.startsAt.getTime();
+  const link = linkAfterMove(a.linkAt, startsAt);
   await lockTenant(tx, tenantId);
   if (await overlapsBlock(tx, startsAt, endsAt)) return fail("SLOT_TAKEN", "time");
+  const claim = await claimReservedSlot(tx, {
+    startsAt,
+    blockedUntil: new Date(endsAt.getTime() + (newService ?? a).bufferMin * 60_000),
+    ignoreId: id,
+    replace,
+    createdBy: null,
+  });
+  if (!claim.ok) return claim;
   try {
     await tx.transaction((sp) =>
       sp
@@ -638,6 +863,7 @@ export async function editAppointment(
               }
             : {}),
           ...(moved ? { ...SCHEDULE_RESET, ...noticeFields(notice, startsAt) } : {}),
+          ...link.set,
           // Remarcar um concluído ("Trocar status"): o retorno marcado ao concluir não vale mais
           ...(moved && a.status === "done" ? { returnDueOn: null, returnSkippedAt: null } : {}),
         })
@@ -647,7 +873,7 @@ export async function editAppointment(
     if (moved && a.status === "done")
       await reverseAppointmentPayments(tx, id, null, { onlyAuto: true, reason: "Saiu de concluído" });
     if (newService) await writeServices(tx, tenantId, id, [newService]);
-    return ok({ moved });
+    return ok({ moved, linkCleared: link.cleared });
   } catch (e) {
     if (pgCode(e) === "23P01") return fail("SLOT_TAKEN", "time");
     throw e;
@@ -752,9 +978,14 @@ export async function editDetails(
   /** Mudou o início: "now" = a dona escolheu avisar (aviso de remarcação pendente); "skip" = não avisa. */
   notice: RescheduleNotice = "skip",
   /** refundNow: o crédito que sobrar já sai como devolução (a dona escolheu "Devolver agora") */
-  opts: { refundNow?: boolean; createdBy?: string | null } = {},
-): Promise<
-  ActionResult<{
+  opts: { refundNow?: boolean; createdBy?: string | null; replace?: ReplaceReserved } = {},
+): Promise<EditedDetails> {
+  return opts.replace
+    ? inSavepoint(tx, (sp) => editDetailsIn(sp, tenantId, id, input, notice, opts))
+    : editDetailsIn(tx, tenantId, id, input, notice, opts);
+}
+
+type EditedDetails = ActionResult<{
     endsMoved: boolean;
     priceCents: number;
     clientChanged: boolean;
@@ -762,10 +993,20 @@ export async function editDetails(
     moved: boolean;
     /** Subiu o valor num atendimento acertado: "receive" = entrou no caixa (concluído); "unmark" = saiu de Pago */
     raised: { effect: "receive" | "unmark"; cents: number } | null;
+    /** O dia do envio agendado do link deixou de ser véspera do horário novo: o agendamento foi limpo */
+    linkCleared: boolean;
     /** O que sobrou do pago virou crédito da cliente (a antiga, se trocou); `refunded` = já devolvido */
     credited: { cents: number; clientId: string; refunded: boolean } | null;
-  }>
-> {
+  }>;
+
+async function editDetailsIn(
+  tx: Tx,
+  tenantId: string,
+  id: string,
+  input: DetailsInput,
+  notice: RescheduleNotice,
+  opts: { refundNow?: boolean; createdBy?: string | null; replace?: ReplaceReserved },
+): Promise<EditedDetails> {
   const [a] = await tx
     .select({
       status: appointments.status,
@@ -782,8 +1023,10 @@ export async function editDetails(
       paidAt: appointments.paidAt,
       paymentMethod: appointments.paymentMethod,
       paidCents: paidCentsSql,
+      coverCents: sql<number>`${sessionCoverOf(sql`${appointments.id}`)}`.mapWith(Number),
       packaged: sql<boolean>`${appointments.clientPackageId} is not null`,
       depositRequestedCents: appointments.depositRequestedCents,
+      linkAt: appointments.depositLinkAt,
     })
     .from(appointments)
     .where(eq(appointments.id, id));
@@ -839,14 +1082,24 @@ export async function editDetails(
     : raiseEffect({ status: a.status, paidAt: a.paidAt, oldPriceCents: a.priceCents, newPriceCents: next.priceCents });
   const startsAt = input.startsAt ?? a.startsAt;
   const moved = startsAt.getTime() !== a.startsAt.getTime();
+  const link = linkAfterMove(a.linkAt, startsAt);
   if (moved && a.status === "done") return fail("NOT_ALLOWED", "time");
   const endsAt = new Date(startsAt.getTime() + input.durationMin * 60_000);
   const endsMoved = endsAt.getTime() !== a.endsAt.getTime();
   const bufferMin = list ? Math.max(...list.map((x) => x.bufferMin)) : a.bufferMin;
   if (moved || endsMoved || bufferMin !== a.bufferMin) {
     await lockTenant(tx, tenantId);
-    if (await overlapsBlock(tx, startsAt, new Date(endsAt.getTime() + bufferMin * 60_000)))
-      return fail("SLOT_TAKEN", moved ? "time" : "durationMin");
+    const blockedUntil = new Date(endsAt.getTime() + bufferMin * 60_000);
+    if (await overlapsBlock(tx, startsAt, blockedUntil)) return fail("SLOT_TAKEN", moved ? "time" : "durationMin");
+    const claim = await claimReservedSlot(tx, {
+      startsAt,
+      blockedUntil,
+      ignoreId: id,
+      replace: opts.replace,
+      createdBy: opts.createdBy ?? null,
+      field: moved ? "time" : "durationMin",
+    });
+    if (!claim.ok) return claim;
   }
   try {
     await tx.transaction(async (sp) => {
@@ -873,6 +1126,7 @@ export async function editDetails(
           // e o aviso de remarcação pendente da cliente antiga não vale mais.
           // Mesma cliente, outro horário: como no Remarcar (volta a aguardar confirmação; aviso só se a dona escolheu)
           ...(moved && !clientChanged ? { ...SCHEDULE_RESET, ...noticeFields(notice, startsAt) } : {}),
+          ...link.set,
           ...(clientChanged
             ? {
                 clientId: input.clientId!,
@@ -881,8 +1135,13 @@ export async function editDetails(
                 notifiedStartsAt: startsAt,
               }
             : {}),
-          // Sinal pedido nunca é o total: se o total caiu até ele, vira "a pagar"
-          ...(a.depositRequestedCents && a.depositRequestedCents >= next.priceCents ? { depositRequestedCents: null } : {}),
+          // Pedido total ainda não pago acompanha o total novo (continua 100%); sinal parcial que o total alcançou é limpo
+          ...depositAfterEdit(
+            a.depositRequestedCents,
+            owedCents(a.priceCents, a.coverCents),
+            owedCents(next.priceCents, a.coverCents),
+            a.paidCents,
+          ),
           // Pago e o valor subiu: deixa de estar pago; o que ela pagou continua no extrato e o resto fica a receber
           ...(effect === "unmark" || moveOut ? { paidAt: null, paymentMethod: null } : {}),
           // Baixou até o que ela já pagou (só o sinal, por exemplo): agora está pago
@@ -933,6 +1192,7 @@ export async function editDetails(
       clientChanged,
       servicesChanged,
       moved,
+      linkCleared: link.cleared,
       raised,
       credited: credited > 0 ? { cents: credited, clientId: a.clientId, refunded: refundNow } : null,
     });
@@ -966,6 +1226,7 @@ export function listDay(tx: Tx, [from, to]: [Date, Date]) {
       paidAt: appointments.paidAt,
       paymentMethod: appointments.paymentMethod,
       paidCents: paidCentsSql,
+      owedCents: owedCentsSql,
       depositRequestedCents: appointments.depositRequestedCents,
       autoDoneAt: appointments.autoDoneAt,
       session: sessionUseSql(appointments.id, appointments.clientPackageId, appointments.startsAt),

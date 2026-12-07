@@ -10,12 +10,14 @@ import { formatBRL, formatShortDate, toInstant } from "@/lib/dates";
 import { timeOptions } from "@/lib/time-grid";
 import { messageFor, type ErrorCode } from "@/lib/errors";
 import { editAppointmentDetailsAction, loadAppointmentDetails, loadBookingOptions } from "./actions";
+import { notifyLinkCleared } from "@/features/payments/link-cleared";
 import { formatDuration } from "@/features/services/catalog";
 import { DURATION_MAX, DURATION_MIN, endTime, stepDuration } from "./duration";
 import { lowerCredit, priceAfterEdit, raiseEffect, sameServices } from "./edit-details";
 import { maskMoney } from "@/lib/money";
 import type { ClientOption, ServiceOption } from "./options";
 import { NotifyAsk } from "./NotifyAsk";
+import { ReservedAsk } from "./ReservedAsk";
 import { showRescheduleNotice } from "./reschedule-notice";
 import { ExtraFields } from "./ExtraFields";
 import { parseDiscount, parseExtraCents, type DiscountKind } from "./pricing";
@@ -76,6 +78,8 @@ export function EditDetailsSheet({
   /** Baixou o valor de um pago: "Devolver agora" em vez de deixar como crédito */
   const [refundNow, setRefundNow] = useState(false);
   const [pending, startTransition] = useTransition();
+  /** Reserva que prende o horário pedido; `notifyClient` = a escolha de avisar sobre a edição, repetida ao salvar de novo. */
+  const [reserved, setReserved] = useState<{ id: string; notifyClient: boolean } | null>(null);
 
   function fill(d: Details) {
     setData(d);
@@ -196,10 +200,11 @@ export function EditDetailsSheet({
   /** Dona do crédito: a cliente antiga, se trocou */
   const creditOwner = clientChanged && data ? data.clientName.trim().split(/\s+/)[0] || "o cliente" : who;
 
-  function submit(notifyClient = false) {
+  function submit(notifyClient = false, replace?: { reservedId: string; notifyClient: boolean }) {
     if (!data) return;
     setError(null);
     setAskNotify(false);
+    setReserved(null);
     startTransition(async () => {
       const res = await editAppointmentDetailsAction({
         id,
@@ -214,12 +219,19 @@ export function EditDetailsSheet({
         ...(moved ? { date: day, time } : {}),
         notify: notifyClient && canTell,
         refundNow: creditCents > 0 && refundNow,
+        replace,
       }).catch(() => null);
       if (!res?.ok) {
+        // Horário (ou duração maior) preso só por uma reserva: pergunta e repete com `replace`
+        if (res && res.code === "SLOT_RESERVED" && res.reservedId) {
+          setReserved({ id: res.reservedId, notifyClient });
+          return;
+        }
         setError(res && !res.ok ? res.code : "NETWORK");
         return;
       }
       if (res.data.sync) warnSync(res.data.sync);
+      if (res.data.linkCleared) notifyLinkCleared();
       // Subiu o valor de um atendimento acertado: diz para onde foi a diferença no mesmo aviso
       const raised = res.data.raised;
       const money =
@@ -292,6 +304,15 @@ export function EditDetailsSheet({
           )}
         >
           <SidePanelClose />
+          <ReservedAsk
+            nested
+            reservedId={reserved?.id ?? ""}
+            open={!!reserved}
+            onKeep={() => setReserved(null)}
+            onReplace={(replaceNotify) =>
+              reserved && submit(reserved.notifyClient, { reservedId: reserved.id, notifyClient: replaceNotify })
+            }
+          />
           <header className="px-5 pb-3 md:px-0">
             <Drawer.Title className="text-xl font-bold">Editar {first}</Drawer.Title>
             <Drawer.Description className="text-[15px] font-semibold text-muted">

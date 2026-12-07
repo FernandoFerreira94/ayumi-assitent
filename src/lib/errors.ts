@@ -1,6 +1,8 @@
 /** Catálogo único de erros: código → texto em português para a usuária. */
 export const ERROR_MESSAGES = {
   SLOT_TAKEN: "Esse horário acabou de ser ocupado. Escolha outro.",
+  SLOT_RESERVED: "Esse horário está reservado para outro cliente, aguardando pagamento.",
+  RESERVATION_PAID: "O cliente acabou de pagar. O horário continua com ele.",
   HAS_APPOINTMENTS: "Há agendamentos nesse período. Cancele ou reagende antes de bloquear.",
   PHONE_EXISTS: "Este número já é de outro cliente.",
   GOOGLE_EXPIRED: "O acesso ao Google expirou. Reconecte para sincronizar.",
@@ -22,6 +24,8 @@ export const ERROR_MESSAGES = {
   DONE_TOO_EARLY: "Só dá para concluir depois que o atendimento começa.",
   PAY_LINK_OFF: "Este estabelecimento recebe o sinal pelo Pix próprio. Use Cobrar sinal em Mensagens.",
   PAY_LINK_CLOSED: "Esse horário não aceita mais link de pagamento (já passou, foi cancelado ou o sinal já está pago).",
+  PAY_NO_WAY:
+    "Não deu para gerar a cobrança e não há chave Pix para mandar no lugar. Cadastre a chave Pix em Pagamentos e tente de novo.",
   NOT_FOUND: "Não encontramos esse item. Ele pode ter sido apagado.",
   CITY_NOT_FOUND: "Não encontramos essa cidade. Confira o nome e a UF.",
   CEP_NOT_FOUND: "Não achamos esse CEP. Confira os números ou preencha o endereço à mão.",
@@ -51,16 +55,28 @@ export const ERROR_MESSAGES = {
   PROMO_ALREADY_BOUGHT: "Esse cliente já comprou essa promoção (é 1 por cliente).",
   PACKAGE_LOCKED: "Agendado pelo pacote: o cliente e o serviço ficam como estão.",
   CLIENT_LOCKED_DONE: "Atendimento concluído: o cliente fica como está.",
+  NOT_BIRTHDAY: "Este cliente não faz aniversário hoje, então não dá para dar o presente agora.",
   NETWORK: "Sem conexão. Verifique a internet e tente de novo.",
   UNKNOWN: "Algo deu errado do nosso lado. Tente de novo em instantes.",
 } as const;
 
 export type ErrorCode = keyof typeof ERROR_MESSAGES;
 
-export type ActionResult<T = void> = { ok: true; data: T } | { ok: false; code: ErrorCode; field?: string };
+export type ActionResult<T = void> =
+  | { ok: true; data: T }
+  /** `reservedId`: com SLOT_RESERVED, a reserva que a dona pode cancelar para usar o horário. */
+  | { ok: false; code: ErrorCode; field?: string; reservedId?: string };
 
 export const ok = <T = void>(data?: T): ActionResult<T> => ({ ok: true, data: data as T });
 export const fail = (code: ErrorCode, field?: string): ActionResult<never> => ({ ok: false, code, field });
+
+/** Horário preso só por uma reserva: a tela pergunta se mantém ou cancela e repete com `replace`. */
+export const failReserved = (reservedId: string, field = "time"): ActionResult<never> => ({
+  ok: false,
+  code: "SLOT_RESERVED",
+  field,
+  reservedId,
+});
 
 export const messageFor = (code: ErrorCode | undefined): string =>
   ERROR_MESSAGES[code ?? "UNKNOWN"] ?? ERROR_MESSAGES.UNKNOWN;

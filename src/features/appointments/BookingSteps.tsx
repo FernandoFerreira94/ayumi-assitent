@@ -5,6 +5,7 @@ import { Drawer } from "vaul";
 import { SidePanelClose, sheetClass, useSheetSide } from "@/components/ui/AdaptiveSheet";
 import type { PickerOption } from "@/components/ui/LetterPicker";
 import { Icon } from "@/components/ui/Icon";
+import { notify } from "@/components/feedback/toast";
 import { Skeleton } from "@/components/ui/Skeleton";
 import { Switch } from "@/components/ui/Switch";
 import { groupByLetter } from "@/lib/groupByLetter";
@@ -15,6 +16,7 @@ import { timeOptions } from "@/lib/time-grid";
 import { weekdayOf, type Day } from "@/features/hours/slots";
 import { formatDuration } from "@/features/services/catalog";
 import { bookingText } from "@/features/reminders/text";
+import { LINK_HOURS, linkOptions } from "@/features/payments/link-schedule";
 import { suggestedDeposit } from "@/features/wallet/rules";
 import { loadClientPackages, loadRunningPromotions, type RunningPromotion } from "@/features/wallet/actions";
 import {
@@ -31,6 +33,8 @@ import { bookingConflict, bookingExtras, bookingSlots, type BookingExtras } from
 import { daySpan, OUTSIDE_HOURS, outsideHours, pauseOverlap, pauseWarning } from "./agenda-grid";
 import { PauseConfirm } from "./PauseConfirm";
 import { NotifyAsk } from "./NotifyAsk";
+import { ReservedAsk } from "./ReservedAsk";
+import type { ReservedSlot } from "./reserved-slots";
 import { hhmm } from "./timeline";
 import type { ClientOption, ServiceOption } from "./options";
 import { METHOD_LABEL, PAYMENT_METHODS, type PaymentMethod } from "./payment";
@@ -50,7 +54,7 @@ import { DurationStepper } from "./DurationStepper";
 const STEPS = ["Cliente", "Serviço", "Quando", "Conferir"] as const;
 type StepIx = 0 | 1 | 2 | 3;
 const MAX_SERVICES = 5;
-const DEPOSIT_PCTS = [20, 30, 50] as const;
+const DEPOSIT_PCTS = [30, 50] as const;
 
 const chip =
   "inline-flex min-h-11 items-center justify-center gap-1.5 rounded-full border border-line bg-surface px-4 text-sm font-bold transition-colors aria-pressed:border-primary aria-pressed:bg-primary aria-pressed:text-on-primary disabled:opacity-50";
@@ -69,7 +73,18 @@ export const shortDay = (date: string) => {
 };
 const firstName = (s: string) => s.trim().split(/\s+/)[0] ?? s;
 
-type Pay = { choice: "none" | "request" | "deposit" | "full"; amount: string; method: PaymentMethod | null };
+type Pay = {
+  choice: "none" | "request" | "deposit" | "full";
+  amount: string;
+  method: PaymentMethod | null;
+  /** Dia (AAAA-MM-DD) e hora (HH:MM) em que o link do pedido sai; vazio = na hora (só com "request") */
+  linkDate?: string;
+  linkTime?: string;
+};
+
+/** "qua 9/12 · 9h": quando o link sai, curto para a pílula da linha do sinal. */
+const linkPill = (date: string, time: string) =>
+  `${weekdayShort(date)} ${Number(date.slice(8))}/${Number(date.slice(5, 7))} · ${Number(time.slice(0, 2))}${time.slice(3) === "00" ? "h" : `:${time.slice(3)}`}`;
 
 export type BookingStepsProps = {
   formDomId: string;
@@ -88,7 +103,7 @@ export type BookingStepsProps = {
   depositPct: number;
   working: boolean;
   /** Erro de validação que voltou do servidor: leva ao passo do campo. */
-  fieldErr: { code: ErrorCode; field?: string } | null;
+  fieldErr: { code: ErrorCode; field?: string; reservedId?: string } | null;
   onSubmit: (fd: FormData) => void;
 };
 
@@ -134,12 +149,19 @@ export function BookingSteps(p: BookingStepsProps) {
   const [usePkg, setUsePkg] = useState(true);
   /** Presente de aniversário livre da cliente escolhida e se esta vez usa o presente. */
   const [gifts, setGifts] = useState<{ clientId: string; gift: Gift | null } | null>(null);
-  const [useGift, setUseGift] = useState(true);
+  /** Cliente para quem a pessoa desligou o presente: ao trocar de cliente o presente volta a valer (padrão: usar). */
+  const [giftOffFor, setGiftOffFor] = useState<string | null>(null);
+  const useGift = giftOffFor !== clientId;
+  const setUseGift = (v: boolean) => setGiftOffFor(v ? null : clientId);
   /** Dia/horário/duração que a pessoa já confirmou mesmo pegando a pausa. */
   const [pauseOk, setPauseOk] = useState<string | null>(null);
   const [askPause, setAskPause] = useState(false);
   /** Evento de fora virando agendamento: pergunta se avisa a cliente (padrão: não avisar). */
   const [askNotify, setAskNotify] = useState(false);
+  /** Reserva que a dona está decidindo: `time` = horário tocado no Quando?; null = o servidor barrou ao salvar. */
+  const [askReserved, setAskReserved] = useState<{ id: string; time: string | null } | null>(null);
+  /** "Cancelar reserva e agendar" já escolhido para este dia e horário (vai no formulário). */
+  const [replace, setReplace] = useState<{ id: string; notify: boolean; key: string } | null>(null);
   const formRef = useRef<HTMLFormElement>(null);
   const headRef = useRef<HTMLHeadingElement>(null);
   const scrollRef = useRef<HTMLDivElement>(null);
@@ -186,6 +208,11 @@ export function BookingSteps(p: BookingStepsProps) {
   const [seenErr, setSeenErr] = useState(p.fieldErr);
   if (p.fieldErr !== seenErr) {
     setSeenErr(p.fieldErr);
+    // Horário preso só por uma reserva: pergunta se mantém ou cancela (e repete o agendar se cancelar)
+    if (p.fieldErr?.code === "SLOT_RESERVED" && p.fieldErr.reservedId)
+      setAskReserved({ id: p.fieldErr.reservedId, time: null });
+    // A reserva foi paga enquanto a dona decidia: a escolha de cancelar já não vale
+    if (p.fieldErr) setReplace(null);
     const to: StepIx | null =
       errField === "clientId"
         ? 0
@@ -256,6 +283,7 @@ export function BookingSteps(p: BookingStepsProps) {
   // Pega a pausa (ex.: almoço): aviso e confirmação antes de salvar (não impede)
   const pause = time ? pauseOverlap({ date, time, minutes, week: p.week }) : null;
   const pickKey = `${date}|${time}|${minutes}`;
+  const replaceNow = replace && replace.key === `${date}|${time}` ? replace : null;
   const asking = askPause && pause !== null && pauseOk !== pickKey;
   const depositCents = pay.choice === "request" || pay.choice === "deposit" ? fieldToCents(pay.amount) : null;
   const startMin = time ? Number(time.slice(0, 2)) * 60 + Number(time.slice(3, 5)) : 0;
@@ -309,6 +337,18 @@ export function BookingSteps(p: BookingStepsProps) {
   const paidField =
     pay.choice === "full" ? "1" : pay.choice === "request" ? "request" : pay.choice === "deposit" ? "deposit" : "";
   // Prévia do WhatsApp: mesma função que monta a mensagem de verdade
+  // Link agendado só vale com "Pedir ao cliente", com WhatsApp e num dia que ainda é véspera ou antes do horário
+  const linkAt =
+    pay.choice === "request" &&
+    !!extras?.message.sends &&
+    !!client &&
+    !client.noPhone &&
+    !!pay.linkDate &&
+    !!pay.linkTime &&
+    isDateStr(date) &&
+    pay.linkDate < date
+      ? { date: pay.linkDate, time: pay.linkTime }
+      : null;
   const preview = (() => {
     // Sem telefone: nada sai no WhatsApp, então não há prévia
     if (!client || client.noPhone || !picked.length || !time || !isDateStr(date)) return null;
@@ -323,7 +363,14 @@ export function BookingSteps(p: BookingStepsProps) {
             ? { n: pkgPick.total - pkgPick.left, total: pkgPick.total }
             : null,
         deposit:
-          pay.choice === "request" && depositCents ? { cents: depositCents, pixKey: extras?.message.pixKey } : null,
+          pay.choice === "request" && depositCents
+            ? {
+                cents: depositCents,
+                pixKey: extras?.message.pixKey,
+                full: depositCents >= owedCents,
+                laterAt: linkAt ? toInstant(linkAt.date, linkAt.time) : null,
+              }
+            : null,
         paid:
           pay.choice === "full"
             ? { cents: totalCents, full: true }
@@ -364,6 +411,12 @@ export function BookingSteps(p: BookingStepsProps) {
       ))}
       <input type="hidden" name="date" value={date} />
       <input type="hidden" name="time" value={time} />
+      {replaceNow ? (
+        <>
+          <input type="hidden" name="replaceReservedId" value={replaceNow.id} />
+          <input type="hidden" name="replaceNotify" value={replaceNow.notify ? "1" : "0"} />
+        </>
+      ) : null}
       <input type="hidden" name="discountKind" value={kind} />
       <input type="hidden" name="discountValue" value={kind ? raw : ""} />
       <input type="hidden" name="durationMin" value={durChanged ? String(dur) : ""} />
@@ -375,10 +428,43 @@ export function BookingSteps(p: BookingStepsProps) {
       {pkgPick && !usePkg ? <input type="hidden" name="usePackage" value="0" /> : null}
       <input type="hidden" name="paid" value={paidField} />
       <input type="hidden" name="depositAmount" value={depositCents !== null ? pay.amount : ""} />
+      <input type="hidden" name="depositLinkDate" value={linkAt?.date ?? ""} />
+      <input type="hidden" name="depositLinkTime" value={linkAt?.time ?? ""} />
       <input
         type="hidden"
         name="paymentMethod"
         value={(pay.choice === "full" || pay.choice === "deposit") && pay.method ? pay.method : ""}
+      />
+
+      <ReservedAsk
+        nested
+        reservedId={askReserved?.id ?? ""}
+        open={!!askReserved}
+        onKeep={() => setAskReserved(null)}
+        onReplace={(notifyClient) => {
+          const q = askReserved;
+          setAskReserved(null);
+          if (!q) return;
+          if (q.time !== null) {
+            // Tocou no horário reservado: segue para o "Tudo certo?" já com o cancelamento marcado
+            setTime(q.time);
+            setCustom(false);
+            setReplace({ id: q.id, notify: notifyClient, key: `${date}|${q.time}` });
+            go(3);
+            return;
+          }
+          // O servidor barrou ao salvar: repete o mesmo agendar cancelando a reserva
+          if (p.working) return; // já está salvando: o toque repetido não faz nada
+          if (!formRef.current) {
+            notify.warning("Não deu para cancelar a reserva", "Toque em Agendar de novo para tentar outra vez.");
+            return;
+          }
+          const fd = new FormData(formRef.current);
+          fd.set("replaceReservedId", q.id);
+          fd.set("replaceNotify", notifyClient ? "1" : "0");
+          setReplace({ id: q.id, notify: notifyClient, key: `${date}|${time}` });
+          p.onSubmit(fd);
+        }}
       />
 
       <div className="flex min-h-0 flex-1 flex-col">
@@ -455,7 +541,16 @@ export function BookingSteps(p: BookingStepsProps) {
                 custom={custom}
                 outside={outside}
                 pauseText={pause ? pauseWarning(pause) : null}
-                error={p.fieldErr && (errField === "time" || errField === "date") ? messageFor(p.fieldErr.code) : null}
+                // SLOT_RESERVED e RESERVATION_PAID têm a pergunta e o toast próprios
+                error={
+                  p.fieldErr &&
+                  (errField === "time" || errField === "date") &&
+                  p.fieldErr.code !== "SLOT_RESERVED" &&
+                  p.fieldErr.code !== "RESERVATION_PAID"
+                    ? messageFor(p.fieldErr.code)
+                    : null
+                }
+                onReserved={(t, id) => setAskReserved({ id, time: t })}
                 onDate={(d) => {
                   setDate(d);
                   if (!custom) setTime("");
@@ -519,6 +614,9 @@ export function BookingSteps(p: BookingStepsProps) {
                 }}
                 pay={pay}
                 setPay={setPay}
+                today={today}
+                canScheduleLink={!!extras?.message.sends && !!client && !client.noPhone}
+                linkAt={linkAt}
                 depositPct={p.depositPct}
                 depositError={errField === "depositAmount"}
                 pixKey={extras?.message.pixKey ?? null}
@@ -872,6 +970,7 @@ function WhenStep({
   error,
   onDate,
   onTime,
+  onReserved,
   onCustom,
 }: {
   headRef: React.RefObject<HTMLHeadingElement | null>;
@@ -889,6 +988,8 @@ function WhenStep({
   error: string | null;
   onDate: (d: string) => void;
   onTime: (t: string, fromSlots: boolean) => void;
+  /** Tocou num horário reservado (sinal pedido e não pago): a tela pergunta se mantém ou cancela. */
+  onReserved: (time: string, reservedId: string) => void;
   onCustom: () => void;
 }) {
   const start = date < today ? date : today;
@@ -897,12 +998,16 @@ function WhenStep({
   const key = `${date}|${serviceIds.join(",")}|${durationMin ?? ""}|${retry}`;
   // Resposta marcada com o pedido: trocar de dia mostra o carregando até chegar a do dia novo
   const [res, setRes] = useState<
-    { key: string; list: string[]; closed: boolean } | { key: string; error: true } | null
+    { key: string; list: string[]; reserved: ReservedSlot[]; closed: boolean } | { key: string; error: true } | null
   >(null);
   useEffect(() => {
     let alive = true;
     bookingSlots(date, serviceIds, durationMin)
-      .then((r) => alive && setRes(r.ok ? { key, list: r.data.slots, closed: r.data.closed } : { key, error: true }))
+      .then((r) => alive && setRes(
+            r.ok
+              ? { key, list: r.data.slots, reserved: r.data.reserved, closed: r.data.closed }
+              : { key, error: true },
+          ))
       .catch(() => alive && setRes({ key, error: true }));
     return () => {
       alive = false;
@@ -911,8 +1016,11 @@ function WhenStep({
   const current = res?.key === key ? res : null;
   const slots = current && "error" in current ? "error" : null;
   const ready = current && !("error" in current) ? current : null;
-  const morning = ready?.list.filter((t) => t < "12:00") ?? [];
-  const afternoon = ready?.list.filter((t) => t >= "12:00") ?? [];
+  const reservedBy = new Map((ready?.reserved ?? []).map((r) => [r.time, r.appointmentId]));
+  // Livres e reservados na mesma grade, em ordem de horário
+  const all = ready ? [...new Set([...ready.list, ...reservedBy.keys()])].sort() : [];
+  const morning = all.filter((t) => t < "12:00");
+  const afternoon = all.filter((t) => t >= "12:00");
   const selectedOutside = !!time && !!ready && !ready.list.includes(time);
 
   return (
@@ -971,7 +1079,7 @@ function WhenStep({
               <Skeleton key={i} className="h-11 rounded-full" />
             ))}
           </div>
-        ) : ready.list.length === 0 ? (
+        ) : all.length === 0 ? (
           <p className="rounded-2xl bg-soft px-4 py-3 text-sm font-semibold text-primary-text">
             {ready.closed ? "Dia sem expediente." : "Sem horário livre neste dia."} Escolha outro dia ou use “Outro
             horário”.
@@ -985,17 +1093,30 @@ function WhenStep({
               <div key={label as string} role="group" aria-label={label as string} className="pb-3">
                 <p className="pb-2 text-xs font-bold uppercase tracking-wide text-muted">{label as string}</p>
                 <div className="grid grid-cols-3 gap-2 sm:grid-cols-4">
-                  {(list as string[]).map((t) => (
-                    <button
-                      key={t}
-                      type="button"
-                      aria-pressed={!custom && t === time}
-                      onClick={() => onTime(t, true)}
-                      className={`${chip} px-0 tabular-nums`}
-                    >
-                      {t}
-                    </button>
-                  ))}
+                  {(list as string[]).map((t) => {
+                    const holder = reservedBy.get(t);
+                    return holder ? (
+                      <button
+                        key={t}
+                        type="button"
+                        onClick={() => onReserved(t, holder)}
+                        className={`${chip} grid gap-0 border-wait bg-wait-bg px-0 py-1 leading-tight text-wait tabular-nums`}
+                      >
+                        {t}
+                        <span className="text-[11px] font-bold">Reservado</span>
+                      </button>
+                    ) : (
+                      <button
+                        key={t}
+                        type="button"
+                        aria-pressed={!custom && t === time}
+                        onClick={() => onTime(t, true)}
+                        className={`${chip} px-0 tabular-nums`}
+                      >
+                        {t}
+                      </button>
+                    );
+                  })}
                 </div>
               </div>
             ) : null,
@@ -1132,6 +1253,11 @@ function ReviewStep(props: {
   onDiscount: (k: DiscountKind | "", raw: string) => void;
   pay: Pay;
   setPay: (p: Pay) => void;
+  today: string;
+  /** WhatsApp ligado e cliente com telefone: dá para escolher quando o link sai */
+  canScheduleLink: boolean;
+  /** Dia e hora do link já conferidos (null = sai na hora) */
+  linkAt: { date: string; time: string } | null;
   depositPct: number;
   depositError: boolean;
   pixKey: string | null;
@@ -1328,7 +1454,7 @@ function ReviewStep(props: {
             value={
               depositCents
                 ? pay.choice === "request"
-                  ? `Pedir ${formatBRL(depositCents)}`
+                  ? `Pedir ${formatBRL(depositCents)}${props.linkAt ? ` · link ${linkPill(props.linkAt.date, props.linkAt.time)}` : ""}`
                   : `Recebido ${formatBRL(depositCents)}`
                 : null
             }
@@ -1378,7 +1504,9 @@ function ReviewStep(props: {
 
       {props.fieldErr && !["discountValue", "depositAmount", "time", "date"].includes(props.fieldErr.field ?? "") ? (
         <p role="alert" className="mt-2 rounded-2xl bg-soft px-4 py-3 text-sm font-semibold">
-          {messageFor(props.fieldErr.code)}
+          {props.fieldErr.field === "depositLinkDate"
+            ? "Esse horário do link já passou. Escolha outro."
+            : messageFor(props.fieldErr.code)}
         </p>
       ) : null}
 
@@ -1404,6 +1532,9 @@ function ReviewStep(props: {
         depositPct={props.depositPct}
         pay={pay}
         pixKey={props.pixKey}
+        apptDate={props.date}
+        today={props.today}
+        canScheduleLink={props.canScheduleLink}
         noPhone={!!props.client?.noPhone}
         serverError={props.depositError}
         onSave={props.setPay}
@@ -1734,6 +1865,9 @@ function DepositSheet({
   depositPct,
   pay,
   pixKey,
+  apptDate,
+  today,
+  canScheduleLink,
   noPhone,
   serverError,
   onSave,
@@ -1744,6 +1878,10 @@ function DepositSheet({
   depositPct: number;
   pay: Pay;
   pixKey: string | null;
+  /** Dia do horário (o link sai até a véspera), hoje, e se dá para mandar WhatsApp */
+  apptDate: string;
+  today: string;
+  canScheduleLink: boolean;
   /** Cliente sem telefone: o pedido não vai no WhatsApp, a dona combina o Pix por fora */
   noPhone: boolean;
   serverError: boolean;
@@ -1755,13 +1893,22 @@ function DepositSheet({
       : { choice: "request", amount: centsToField(suggestedDeposit(totalCents, depositPct)), method: null };
   const [draft, setDraft] = useState<Pay>(initial);
   const [wasOpen, setWasOpen] = useState(open);
+  // Hora de referência dos horários do link (a de abrir a folha de agendar; o servidor confere de novo ao salvar)
+  const [nowMs] = useState(() => Date.now());
   if (open !== wasOpen) {
     setWasOpen(open);
     if (open) setDraft(initial());
   }
+  const linkDays = useMemo(() => linkOptions(today, apptDate, nowMs), [today, apptDate, nowMs]);
+  const later = !!draft.linkDate;
+  const dayHours = linkDays.find((o) => o.day === draft.linkDate)?.hours ?? [];
   const cents = fieldToCents(draft.amount);
-  const bad = draft.choice !== "none" && (cents === null || cents >= totalCents);
+  // Pedir pode ir até o total (pagamento total); "já recebi" o total é o "Já pagou tudo?"
+  const requesting = draft.choice === "request";
+  const bad =
+    draft.choice !== "none" && (cents === null || (requesting ? cents > totalCents : cents >= totalCents));
   const rest = cents !== null ? Math.max(0, totalCents - cents) : null;
+  const isTotal = requesting && cents !== null && cents > 0 && cents >= totalCents;
   return (
     <OptionSheet
       open={open}
@@ -1773,7 +1920,13 @@ function DepositSheet({
           type="button"
           disabled={bad}
           onClick={() => {
-            onSave(draft.choice === "none" ? { choice: "none", amount: "", method: null } : draft);
+            onSave(
+              draft.choice === "none"
+                ? { choice: "none", amount: "", method: null }
+                : draft.choice === "request" && later && draft.linkTime
+                  ? draft
+                  : { ...draft, linkDate: "", linkTime: "" },
+            );
             onOpenChange(false);
           }}
           className="btn-tint min-h-13 w-full rounded-full font-bold disabled:opacity-50"
@@ -1828,31 +1981,107 @@ function DepositSheet({
           </label>
           {bad ? (
             <p role="alert" className="pt-1 text-center text-sm font-semibold text-fail">
-              Digite o valor do sinal, menor que o total (ex.: 30,00).
+              {requesting
+                ? "Digite um valor até o total (ex.: 30,00)."
+                : "Digite o valor do sinal, menor que o total (ex.: 30,00)."}
+            </p>
+          ) : isTotal ? (
+            <p className="pt-1 text-center text-sm font-semibold text-muted">
+              Pagamento total: pago, o horário fica confirmado e quitado
             </p>
           ) : rest !== null ? (
             <p className="pt-1 text-center text-sm font-semibold text-muted">
               Falta <b className="text-fg">{formatBRL(rest)}</b> no dia
             </p>
           ) : null}
-          <div className="flex justify-center gap-2 pt-3" role="group" aria-label="Porcentagem do sinal">
+          <div className="flex justify-center gap-2 pt-3" role="group" aria-label="Atalhos do valor">
             {[...new Set([...DEPOSIT_PCTS, depositPct])]
               .sort((a, b) => a - b)
-              .map((pct) => {
-                const v = centsToField(suggestedDeposit(totalCents, pct));
-                return (
-                  <button
-                    key={pct}
-                    type="button"
-                    aria-pressed={draft.amount === v}
-                    onClick={() => setDraft({ ...draft, amount: v })}
-                    className={chip}
-                  >
-                    {pct}%
-                  </button>
-                );
-              })}
+              .map((pct) => ({ key: `${pct}`, label: `${pct}%`, v: centsToField(suggestedDeposit(totalCents, pct)) }))
+              .concat(requesting && totalCents > 0 ? [{ key: "total", label: "Total", v: centsToField(totalCents) }] : [])
+              .map(({ key, label, v }) => (
+                <button
+                  key={key}
+                  type="button"
+                  aria-pressed={draft.amount === v}
+                  onClick={() => setDraft({ ...draft, amount: v })}
+                  className={`${chip} flex-col gap-0 py-1.5 leading-tight`}
+                >
+                  {label}
+                  <span className="text-xs font-semibold opacity-80">R$ {v}</span>
+                </button>
+              ))}
           </div>
+          {draft.choice === "request" && canScheduleLink && linkDays.length > 0 ? (
+            <div className="grid gap-2 pt-4" role="group" aria-label="Quando mandar o link?">
+              <p className="text-sm font-bold">Quando mandar o link?</p>
+              <div className="grid grid-cols-2 gap-1 rounded-2xl bg-soft p-1">
+                <button
+                  type="button"
+                  aria-pressed={!later}
+                  onClick={() => setDraft({ ...draft, linkDate: "", linkTime: "" })}
+                  className="min-h-11 rounded-xl px-1 text-sm font-bold text-primary-text aria-pressed:bg-surface aria-pressed:text-fg aria-pressed:shadow-sm"
+                >
+                  Agora
+                </button>
+                <button
+                  type="button"
+                  aria-pressed={later}
+                  onClick={() =>
+                    setDraft({
+                      ...draft,
+                      linkDate: draft.linkDate || linkDays[0]!.day,
+                      linkTime: draft.linkTime || linkDays[0]!.hours[0]!,
+                    })
+                  }
+                  className="min-h-11 rounded-xl px-1 text-sm font-bold text-primary-text aria-pressed:bg-surface aria-pressed:text-fg aria-pressed:shadow-sm"
+                >
+                  Escolher dia
+                </button>
+              </div>
+              {later ? (
+                <>
+                  <div className="flex gap-2 overflow-x-auto pb-1" role="group" aria-label="Dia do link">
+                    {linkDays.map(({ day, hours }) => (
+                      <button
+                        key={day}
+                        type="button"
+                        aria-pressed={draft.linkDate === day}
+                        onClick={() =>
+                          setDraft({
+                            ...draft,
+                            linkDate: day,
+                            // Mantém a hora se ainda couber naquele dia; senão a primeira que cabe
+                            linkTime: draft.linkTime && hours.some((h) => h === draft.linkTime) ? draft.linkTime : hours[0]!,
+                          })
+                        }
+                        className={`${chip} shrink-0`}
+                      >
+                        {shortDay(day)}
+                      </button>
+                    ))}
+                  </div>
+                  <div className="flex gap-2" role="group" aria-label="Hora do link">
+                    {LINK_HOURS.map((h) => (
+                      <button
+                        key={h}
+                        type="button"
+                        disabled={!dayHours.some((x) => x === h)}
+                        aria-pressed={draft.linkTime === h}
+                        onClick={() => setDraft({ ...draft, linkTime: h })}
+                        className={`${chip} flex-1 tabular-nums`}
+                      >
+                        {h}
+                      </button>
+                    ))}
+                  </div>
+                  <p className="text-sm font-semibold text-muted">
+                    Hoje a cliente recebe só o aviso de que o link chega nesse dia. O horário fica reservado.
+                  </p>
+                </>
+              ) : null}
+            </div>
+          ) : null}
           {draft.choice === "request" ? (
             <p className="pt-4 text-center text-sm font-semibold text-muted">
               {noPhone

@@ -963,6 +963,12 @@ select[aria-invalid="true"] {
 .ag-ev[data-status="no_show"] {
   opacity: 0.6;
 }
+/* Reservado: horário segurado por um pagamento pedido e ainda não pago (âmbar, como "aguardando") */
+.ag-ev[data-reserved] {
+  --c-ink: var(--wait);
+  background: var(--wait-bg);
+  box-shadow: inset 3px 0 0 #e0a21a;
+}
 .ag-ev.pause {
   color: var(--muted);
   background: repeating-linear-gradient(-45deg, #eeeaf7 0 6px, #f7f5fc 6px 12px);

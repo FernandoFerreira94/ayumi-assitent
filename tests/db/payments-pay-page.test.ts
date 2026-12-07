@@ -77,6 +77,14 @@ d("página do sinal (/p/<token>)", () => {
     expect(await pp.loadPayView("../../etc", now)).toBeNull();
   });
 
+  it("pedido igual ao que a cliente deve (preço menos a sessão do pacote) é pagamento total", async () => {
+    expect((await pp.loadPayView(token, now))?.full).toBe(false);
+    await admin`insert into client_ledger (tenant_id,client_id,appointment_id,kind,amount_cents,sessions)
+      values (${T},${cli},${appt},'session_reserve',3000,1)`;
+    await admin`update appointments set deposit_requested_cents = 5000 where id = ${appt}`;
+    expect((await pp.loadPayView(token, now))?.full).toBe(true);
+  });
+
   it("Pix: sem e-mail pede; com e-mail gera uma vez e devolve o mesmo depois", async () => {
     expect(await pp.payByLink(token, { method: "pix" }, gw(), now)).toEqual({ ok: false, code: "EMAIL" });
     const id = await chargeId();

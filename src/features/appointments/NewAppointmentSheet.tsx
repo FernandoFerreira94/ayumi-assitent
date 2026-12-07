@@ -91,7 +91,7 @@ export function NewAppointmentSheet({
   const [open, setOpen] = useState(false);
   /** null = formulário; senão, a Bolha trabalhando ou o resultado por cima de tudo. */
   const [booking, setBooking] = useState<Booking | null>(null);
-  const [fieldErr, setFieldErr] = useState<{ code: ErrorCode; field?: string } | null>(null);
+  const [fieldErr, setFieldErr] = useState<{ code: ErrorCode; field?: string; reservedId?: string } | null>(null);
   /** Troca a cada agendamento salvo, para a próxima folha começar vazia. */
   const [formKey, setFormKey] = useState(0);
   const runId = useRef(0);
@@ -193,6 +193,19 @@ export function NewAppointmentSheet({
     if (!r || !r.ok) {
       if (r?.code === "VALIDATION") {
         setFieldErr({ code: r.code, field: r.field });
+        setBooking(null);
+        return;
+      }
+      // Horário preso por uma reserva: volta ao Quando? e a tela pergunta se mantém ou cancela a reserva
+      if (r?.code === "SLOT_RESERVED" && r.reservedId) {
+        setFieldErr({ code: r.code, field: "time", reservedId: r.reservedId });
+        setBooking(null);
+        return;
+      }
+      // A reserva foi paga enquanto a dona decidia: o horário continua com a cliente, escolhe outro
+      if (r?.code === "RESERVATION_PAID") {
+        notify.error(r.code);
+        setFieldErr({ code: r.code, field: "time" });
         setBooking(null);
         return;
       }

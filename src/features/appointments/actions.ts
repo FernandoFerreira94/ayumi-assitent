@@ -4,10 +4,10 @@ import { and, count, desc, eq, inArray, isNotNull, max } from "drizzle-orm";
 import { revalidatePath } from "next/cache";
 import { z } from "zod";
 import { getDb, withTenant } from "@/db/client";
-import { appointments, tenants } from "@/db/schema";
+import { appointments, clients, paymentsOnline, services, tenants } from "@/db/schema";
 import { fail, ok, type ActionResult } from "@/lib/errors";
 import { requireTenant } from "@/lib/tenant";
-import { getWalletSettings } from "@/features/wallet/core";
+import { getWalletSettings, owedCentsSql, paidCentsSql } from "@/features/wallet/core";
 import { syncAppointmentSafe } from "@/features/google/server";
 import { sendBookingMessage, type BookingMessageResult } from "@/features/messaging/booking-send";
 import { sendRescheduleNotice } from "@/features/messaging/reschedule-send";
@@ -19,6 +19,7 @@ import { listBookable } from "@/features/services/core";
 import { getHours } from "@/features/hours/core";
 import { convertExternalBlock, listBlocks } from "@/features/blocks/core";
 import { forceSyncExternalCalendars } from "@/features/blocks/external-sync";
+import { parseLinkSchedule } from "@/features/payments/link-schedule";
 import { dayRange, formatTime, isDateStr, toInstant, todayStr } from "@/lib/dates";
 import { freeSlots, weekdayOf } from "@/features/hours/slots";
 import type { Outcome } from "@/features/wallet/rules";
@@ -31,6 +32,7 @@ import {
   loadDetails,
   listDay,
   moveAppointment,
+  serviceLabel,
   setPayment,
   setStatus,
 } from "./core";
@@ -44,6 +46,9 @@ import type { DatePref } from "@/features/messaging/date-pref";
 import { parseDiscount, parseExtraCents, stripThousands } from "./pricing";
 import { firstConflict, isDuration, parseDurationField } from "./duration";
 import { appointmentInput, STATUSES } from "./schema";
+import { isFullRequest, isReserved } from "./reservation";
+import { reservedSlots, type ReservedSlot } from "./reserved-slots";
+import { firstName } from "@/lib/names";
 
 class RollbackWith extends Error {
   constructor(public readonly result: ActionResult<never>) {
@@ -75,7 +80,7 @@ export async function bookingSlots(
   date: string,
   serviceIds: string[],
   durationMin?: number | null,
-): Promise<ActionResult<{ slots: string[]; closed: boolean }>> {
+): Promise<ActionResult<{ slots: string[]; reserved: ReservedSlot[]; closed: boolean }>> {
   const { tenantId } = await requireTenant();
   const ids = z.array(z.string().uuid()).min(1).max(5).safeParse(serviceIds);
   if (!isDateStr(date) || !ids.success) return fail("VALIDATION");
@@ -86,22 +91,20 @@ export async function bookingSlots(
         const list = (await listBookable(tx)).filter((s) => ids.data.includes(s.id));
         const week = await getHours(tx);
         const day = week[weekdayOf(date)];
-        if (!list.length || !day) return { slots: [], closed: !day };
+        if (!list.length || !day) return { slots: [], reserved: [], closed: !day };
         const length = durationMin ?? list.reduce((n, s) => n + s.durationMin, 0);
         const withBuffer = length + Math.max(...list.map((s) => s.bufferMin));
         const range = dayRange(date);
         const [appts, blks] = await Promise.all([listDay(tx, range), listBlocks(tx, range)]);
-        const busy = [...appts.map((x) => ({ startsAt: x.startsAt, endsAt: x.blockedUntil })), ...blks];
         const now = new Date();
-        const slots = freeSlots({
-          date,
-          day,
-          durationMin: withBuffer,
-          busy,
-          stepMin: 15,
-          notBefore: date === todayStr(now) ? now : undefined,
-        });
-        return { slots, closed: false };
+        // Reserva (sinal pedido e não pago) segura o horário, mas a dona pode trocar: vai separada dos ocupados
+        const isHold = (x: (typeof appts)[number]) => isReserved(x, now);
+        const toBusy = (x: (typeof appts)[number]) => ({ startsAt: x.startsAt, endsAt: x.blockedUntil });
+        const busy = [...appts.filter((x) => !isHold(x)).map(toBusy), ...blks];
+        const reserved = appts.filter(isHold).map((x) => ({ ...toBusy(x), id: x.id }));
+        const grid = { date, day, durationMin: withBuffer, stepMin: 15, notBefore: date === todayStr(now) ? now : undefined };
+        const slots = freeSlots({ ...grid, busy: [...busy, ...reserved] });
+        return { slots, reserved: reservedSlots({ ...grid, busy, reserved }), closed: false };
       }),
     );
   } catch {
@@ -338,8 +341,18 @@ export async function createAppointment(_prev: ActionResult<{ id: string }> | nu
   // "Pedir sinal" não é pagamento: vai na mensagem de agendamento e fica "Sinal pedido"
   const depositRequestCents = picked && "requestCents" in picked ? picked.requestCents : null;
   const payment = picked && "requestCents" in picked ? null : picked;
+  // Quando o link do pagamento sai: só vale com "Pedir ao cliente"; sem pedido os campos são ignorados
+  const linkAt = depositRequestCents
+    ? parseLinkSchedule(formData.get("depositLinkDate"), formData.get("depositLinkTime"), parsed.data.date, new Date())
+    : null;
+  if (linkAt === "invalid") return fail("VALIDATION", "depositLinkDate");
   // "Transformar em agendamento": o evento de fora (iPhone/Google) que ocupava o horário sai junto
   const fromBlock = z.string().uuid().safeParse(formData.get("fromBlockId"));
+  // Cancelar a reserva que está no horário e agendar no lugar (a tela já perguntou)
+  const replaceId = z.string().uuid().safeParse(formData.get("replaceReservedId"));
+  const replace = replaceId.success
+    ? { reservedId: replaceId.data, notifyClient: formData.get("replaceNotify") === "1" }
+    : undefined;
   try {
     const res = await withTenant(tenantId, async (tx) => {
       if (fromBlock.success && !(await convertExternalBlock(tx, fromBlock.data))) return fail("NOT_FOUND");
@@ -351,10 +364,12 @@ export async function createAppointment(_prev: ActionResult<{ id: string }> | nu
         notes,
         payment,
         depositRequestCents,
+        depositLinkAt: linkAt,
         createdBy: userId,
         usePromotion: formData.get("usePromotion") === "1",
         // Desligado na folha = "0"; sem o campo (outras telas), usa o pacote como antes
         usePackage: formData.get("usePackage") !== "0",
+        replace,
         useBirthdayGift: formData.get("useBirthdayGift") === "1",
       });
       // sem agendamento, o evento volta como estava (desfaz a transação)
@@ -369,6 +384,8 @@ export async function createAppointment(_prev: ActionResult<{ id: string }> | nu
     revalidatePath("/agendamentos");
     revalidatePath("/calendario");
     revalidatePath("/pendencias");
+    // A reserva cancelada sai do Google/iPhone
+    if (replace) await syncAppointmentSafe(tenantId, replace.reservedId);
     const sync = await syncAppointmentSafe(tenantId, res.data.id);
     // Avisa a cliente que deu certo (dia, horário e, se a profissional quiser, o valor)
     // Evento de fora que virou agendamento: a dona responde "Avisar a cliente?" (padrão: não avisar)
@@ -388,6 +405,9 @@ export async function createAppointment(_prev: ActionResult<{ id: string }> | nu
   }
 }
 
+/** Reserva (sinal pedido e não pago) que a dona escolheu cancelar para usar o horário dela. */
+const replaceInput = z.object({ reservedId: z.string().uuid(), notifyClient: z.boolean() });
+
 /**
  * Remarca pelo arraste: novo começo (HH:MM) e duração em minutos, de 15 em 15. A cliente só recebe o aviso se a dona
  * escolheu "Avisar" na pergunta que abre ao soltar (padrão: não avisa).
@@ -398,9 +418,12 @@ export async function rescheduleAppointment(
   time: string,
   durationMin: number,
   notifyClient = false,
+  replace?: { reservedId: string; notifyClient: boolean },
   /** Desfazer do arraste: devolve o horario antigo, mesmo que ja tenha passado. */
   isUndo = false,
-): Promise<ActionResult<{ sync: SyncResult; moved: boolean; notice: RescheduleNoticeResult | null }>> {
+): Promise<
+  ActionResult<{ sync: SyncResult; moved: boolean; notice: RescheduleNoticeResult | null; linkCleared: boolean }>
+> {
   const { tenantId } = await requireTenant();
   const p = z
     .object({
@@ -414,8 +437,9 @@ export async function rescheduleAppointment(
         .max(12 * 60)
         .multipleOf(15),
       notifyClient: z.boolean(),
+      replace: replaceInput.optional(),
     })
-    .safeParse({ id, date, time, durationMin, notifyClient });
+    .safeParse({ id, date, time, durationMin, notifyClient, replace });
   if (!p.success) return fail("VALIDATION");
   const startsAt = toInstant(p.data.date, p.data.time);
   const endsAt = new Date(startsAt.getTime() + p.data.durationMin * 60_000);
@@ -427,7 +451,15 @@ export async function rescheduleAppointment(
         .from(appointments)
         .where(eq(appointments.id, p.data.id));
       if (!isUndo && cur && isPastMove(cur.startsAt, startsAt)) return fail("VALIDATION", "time");
-      const moved = await moveAppointment(tx, tenantId, p.data.id, startsAt, endsAt, p.data.notifyClient ? "now" : "skip");
+      const moved = await moveAppointment(
+        tx,
+        tenantId,
+        p.data.id,
+        startsAt,
+        endsAt,
+        p.data.notifyClient ? "now" : "skip",
+        p.data.replace,
+      );
       if (moved.ok && moved.data.moved) await clampOpenDepositCharge(tx, p.data.id, startsAt);
       return moved;
     });
@@ -436,9 +468,10 @@ export async function rescheduleAppointment(
     revalidatePath("/agendamentos");
     revalidatePath("/calendario");
     revalidatePath("/pendencias");
+    if (p.data.replace) await syncAppointmentSafe(tenantId, p.data.replace.reservedId);
     const sync = await syncAppointmentSafe(tenantId, p.data.id);
     const notice = res.data.moved && p.data.notifyClient ? await notifyReschedule(tenantId, p.data.id) : null;
-    return ok({ sync, moved: res.data.moved, notice });
+    return ok({ sync, moved: res.data.moved, notice, linkCleared: res.data.linkCleared });
   } catch {
     return fail("UNKNOWN");
   }
@@ -452,6 +485,7 @@ const editInput = z.object({
   single: z.boolean().optional(),
   /** true = a dona escolheu avisar a cliente; sem = não avisa (nada sai sem ela escolher) */
   notify: z.boolean().optional(),
+  replace: replaceInput.optional(),
 });
 
 /** Reagenda e/ou troca o serviço pelo card da agenda (a cliente pediu "3" ou combinou por conversa). */
@@ -464,22 +498,25 @@ export async function editAppointmentAction(input: {
   single?: boolean;
   /** Avisar a cliente no WhatsApp se o horário mudou (padrão não: a dona escolhe a cada vez). */
   notify?: boolean;
-}): Promise<ActionResult<{ sync: SyncResult; notice: RescheduleNoticeResult | null }>> {
+  /** Cancelar esta reserva e usar o horário dela. */
+  replace?: { reservedId: string; notifyClient: boolean };
+}): Promise<ActionResult<{ sync: SyncResult; notice: RescheduleNoticeResult | null; linkCleared: boolean }>> {
   const { tenantId } = await requireTenant();
   const p = editInput.safeParse(input);
   if (!p.success) return fail("VALIDATION", String(p.error.issues[0]?.path[0] ?? ""));
   try {
-    const { id, notify, ...fields } = p.data;
+    const { id, notify, replace, ...fields } = p.data;
     const res = await withTenant(tenantId, (tx) =>
-      editAppointment(tx, tenantId, id, fields, notify === true ? "now" : "skip"),
+      editAppointment(tx, tenantId, id, fields, notify === true ? "now" : "skip", replace),
     );
     if (!res.ok) return res;
     revalidatePath("/agenda");
     revalidatePath("/agendamentos");
     revalidatePath("/pendencias");
+    if (replace) await syncAppointmentSafe(tenantId, replace.reservedId);
     const sync = await syncAppointmentSafe(tenantId, id);
     const notice = res.data.moved && notify === true ? await notifyReschedule(tenantId, id) : null;
-    return ok({ sync, notice });
+    return ok({ sync, notice, linkCleared: res.data.linkCleared });
   } catch {
     return fail("UNKNOWN");
   }
@@ -516,6 +553,8 @@ const detailsInput = z.object({
   notify: z.boolean().optional(),
   /** Baixou o valor de um pago: devolver a diferença agora em vez de deixar como crédito */
   refundNow: z.boolean().optional(),
+  /** Cancelar esta reserva e usar o horário dela (só vale com novo dia/horário ou duração maior) */
+  replace: replaceInput.optional(),
 });
 
 /**
@@ -529,6 +568,8 @@ export async function editAppointmentDetailsAction(
     sync: SyncResult | null;
     message: BookingMessageResult | null;
     notice: RescheduleNoticeResult | null;
+    /** O link do sinal agendado foi cancelado porque o dia novo não deixa mais mandar na véspera */
+    linkCleared: boolean;
     raised: { effect: "receive" | "unmark"; cents: number } | null;
     credited: { cents: number; clientId: string; refunded: boolean } | null;
   }>
@@ -549,9 +590,10 @@ export async function editAppointmentDetailsAction(
         clientId: p.data.clientId,
         serviceIds: p.data.serviceIds,
         startsAt: p.data.date && p.data.time ? toInstant(p.data.date, p.data.time) : undefined,
-      }, p.data.notify && !p.data.clientId ? "now" : "skip", { refundNow: p.data.refundNow === true, createdBy: userId }),
+      }, p.data.notify && !p.data.clientId ? "now" : "skip", { refundNow: p.data.refundNow === true, createdBy: userId, replace: p.data.replace }),
     );
     if (!res.ok) return res;
+    if (p.data.replace) await syncAppointmentSafe(tenantId, p.data.replace.reservedId);
     revalidatePath("/agenda");
     revalidatePath("/agendamentos");
     revalidatePath("/pendencias");
@@ -566,7 +608,14 @@ export async function editAppointmentDetailsAction(
     const reschedule = !!p.data.notify && res.data.moved && !res.data.clientChanged;
     const notice = reschedule ? await notifyReschedule(tenantId, p.data.id) : null;
     const message = p.data.notify && !reschedule ? await sendBookingMessage(tenantId, p.data.id) : null;
-    return ok({ sync, message, notice, raised: res.data.raised, credited: res.data.credited });
+    return ok({
+      sync,
+      message,
+      notice,
+      linkCleared: res.data.linkCleared,
+      raised: res.data.raised,
+      credited: res.data.credited,
+    });
   } catch {
     return fail("UNKNOWN");
   }
@@ -714,4 +763,72 @@ export async function updateStatuses(
     else if (sync === "synced") sync = s;
   }
   return ok({ sync, returns });
+}
+
+/** Dados da reserva para a pergunta "cancelar e agendar?"; NOT_FOUND quando deixou de ser reserva (paga, cancelada, passou). */
+export type ReservedInfo = {
+  id: string;
+  client: string;
+  service: string;
+  startsAt: string;
+  endsAt: string;
+  leftCents: number;
+  full: boolean;
+  linkExpiresAt: string | null;
+  linkAt: string | null;
+  /** Cliente com WhatsApp: só então a tela pergunta se avisa do cancelamento. */
+  hasPhone: boolean;
+};
+
+export async function reservedInfo(id: string): Promise<ActionResult<ReservedInfo>> {
+  const { tenantId } = await requireTenant();
+  if (!z.string().uuid().safeParse(id).success) return fail("VALIDATION");
+  try {
+    return await withTenant(tenantId, async (tx) => {
+      const [a] = await tx
+        .select({
+          startsAt: appointments.startsAt,
+          endsAt: appointments.endsAt,
+          status: appointments.status,
+          depositRequestedCents: appointments.depositRequestedCents,
+          paidCents: paidCentsSql,
+          owed: owedCentsSql,
+          linkAt: appointments.depositLinkAt,
+          linkSentAt: appointments.depositLinkSentAt,
+          client: clients.name,
+          phone: clients.phoneE164,
+          service: serviceLabel,
+        })
+        .from(appointments)
+        .innerJoin(clients, eq(clients.id, appointments.clientId))
+        .innerJoin(services, eq(services.id, appointments.serviceId))
+        .where(eq(appointments.id, id));
+      if (!a || !isReserved(a, new Date())) return fail("NOT_FOUND");
+      const requested = a.depositRequestedCents ?? 0;
+      // Link agendado que ainda não saiu: a cliente ainda não tem cobrança aberta
+      const pending = a.linkAt && !a.linkSentAt ? a.linkAt : null;
+      const [charge] = pending
+        ? []
+        : await tx
+            .select({ expiresAt: paymentsOnline.expiresAt })
+            .from(paymentsOnline)
+            .where(and(eq(paymentsOnline.appointmentId, id), eq(paymentsOnline.status, "open")))
+            .orderBy(desc(paymentsOnline.expiresAt))
+            .limit(1);
+      return ok({
+        id,
+        client: firstName(a.client),
+        service: a.service,
+        startsAt: a.startsAt.toISOString(),
+        endsAt: a.endsAt.toISOString(),
+        leftCents: Math.max(0, requested - a.paidCents),
+        full: isFullRequest(requested, a.owed),
+        linkExpiresAt: charge?.expiresAt.toISOString() ?? null,
+        linkAt: pending?.toISOString() ?? null,
+        hasPhone: !!a.phone,
+      });
+    });
+  } catch {
+    return fail("UNKNOWN");
+  }
 }

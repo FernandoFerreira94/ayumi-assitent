@@ -146,6 +146,21 @@ Prancha: `/mnt/project-files/pagamentos-pagina/prancha-pagamentos-variacoes.html
 - Testes: `tests/unit/payments-statement.test.ts`, `tests/db/payments-statement.test.ts`, `tests/e2e/pagamentos-ajustes.spec.ts`.
 - Plano Empresa (depois): profissional vê só os movimentos dele.
 
+## Pagamento total no pedido de sinal (04/12)
+- O pedido pode ser **igual ao valor a pagar** (maior que isso continua erro `depositAmount`). Atalhos 30% · 50% · **Total** no agendar (`BookingSteps`/`DepositSheet`, `appointments/payment.ts`).
+- `wallet/rules.isFullRequest(requested, owed)` e `depositWord(full)` trocam "sinal" por "pagamento" em mensagem de agendamento, "Sinal pendente", link vencido, recibo, selo "Pagamento pedido R$ X", página `/p/` e push.
+- Pago (link ou à mão) cobrindo o total confirma e grava `paid_at`/forma (quitado). Editar o valor de um atendimento com pedido total: o pedido acompanha o total novo.
+- Pagamento com cobrança MP aberta: `leftCents` da reserva sem piso negativo (`Math.max(0, ...)`, 07/12).
+- Testes: `tests/unit/wallet.test.ts`, `tests/unit/payment.test.ts`, `tests/db/payments-flow.test.ts`, `deposit-link.test.ts`.
+
+## Link agendado (04/12, migration 0093)
+- Migration **`0093_deposit_link_schedule.sql`** (era 0092 até 07/12; `main` já tinha `0092_products`): `appointments.deposit_link_at` / `deposit_link_sent_at` (nulas) + índice parcial `appointments_deposit_link_due`. Aplicar em produção só no merge, com ok escrito do Fernando. Banco de teste que já aplicou a antiga `0092_deposit_link_schedule` precisa ter o nome trocado em `_migrations` (colunas já existem).
+- Regras: `payments/link-schedule.ts` (`parseLinkSchedule`: futuro ≥ agora + 15 min, até a véspera do horário, fora do silêncio via `nextSendable`; a UI oferece 09h/12h/18h).
+- Ao agendar com link agendado: a confirmação sai **sem link nem Pix** ("O link para o pagamento de R$ X chega na qua, 9/12...") e não há cobrança aberta. Mensagem de agendamento desligada = nada sai.
+- Envio: `payments/scheduled-link.ts` (`sendDepositLinkNow`, `claimSend`/`releaseSend` com trava de ~60 s contra worker x "Mandar agora"; MP abre cobrança nova de 24 h; **sem conta MP ativa, falha de `openCharge` ou sem tempo cai calado no Pix próprio**, igual à mensagem de agendamento; sem Pix nem MP = falha com push).
+- Pendente/atenção: crash entre claim e envio perde o link e retém "Sinal pendente" por 12 h sem aviso; texto do link é fixo (`link-sent-text.depositLinkText`), não editável na Central.
+- Testes: `tests/db/deposit-link.test.ts`, `payments-schema.test.ts`, unit `link-schedule`, `link-sent-text`, `slot-long`; e2e `reserva.spec.ts` (link agendado).
+
 ## Presente de aniversário e promoção (07/12, onda 1, Task 4)
 
 - O presente de aniversário **não soma** com promoção, sessão de pacote nem desconto digitado: a promoção (`pickPromotion`) e o pacote (`pickSession`) têm prioridade e, quando um deles aplica, o presente fica livre para o próximo horário. Quem desligou a promoção na folha pode usar o presente.

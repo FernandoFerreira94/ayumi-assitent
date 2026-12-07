@@ -3,6 +3,8 @@ import {
   appointmentPaid,
   cancelOutcome,
   cashIn,
+  owedCents,
+  sessionCover,
   DEFAULT_POLICY,
   type Move,
   packageExpiresOn,
@@ -25,6 +27,19 @@ const m = (kind: Move["kind"], amountCents: number, appointmentId: string | null
   kind,
   amountCents,
   appointmentId,
+});
+
+describe("valor devido (preço menos a sessão do pacote)", () => {
+  it("a sessão reservada cobre parte do preço; devolvida (cancelou) deixa de cobrir", () => {
+    const moves = [m("session_reserve", 3000), m("payment", 2000), m("session_reserve", 900, "outra")];
+    expect(sessionCover(moves, A)).toBe(3000);
+    expect(owedCents(10000, sessionCover(moves, A))).toBe(7000);
+    expect(sessionCover([...moves, m("session_return", 3000)], A)).toBe(0);
+  });
+  it("nunca fica negativo e sem sessão é o preço todo", () => {
+    expect(owedCents(10000, 0)).toBe(10000);
+    expect(owedCents(2000, 3000)).toBe(0);
+  });
 });
 
 describe("saldos da carteira", () => {

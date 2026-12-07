@@ -127,6 +127,55 @@ d("Editar agendamento: duração, valores e observação (Postgres real)", () =>
     expect(row).toEqual({ deposit_requested_cents: null, price_cents: 0 });
   });
 
+  it("pedido total acompanha o novo total; pedido parcial continua o mesmo", async () => {
+    const total = await insert("2030-02-13T18:00:00Z");
+    await admin`update appointments set deposit_requested_cents = 10100 where id = ${total}`;
+    // + R$ 20 no adicional (50 → 70): total 10100 → 12100 e o pedido continua sendo o total
+    expect(await edit(total, { extra: { cents: 7000, label: null } })).toMatchObject({ ok: true, data: { priceCents: 12100 } });
+    expect((await admin`select deposit_requested_cents, price_cents from appointments where id = ${total}`)[0]).toEqual({
+      deposit_requested_cents: 12100,
+      price_cents: 12100,
+    });
+    const part = await insert("2030-02-13T20:00:00Z");
+    await admin`update appointments set deposit_requested_cents = 3000 where id = ${part}`;
+    expect(await edit(part, { extra: { cents: 7000, label: null } })).toMatchObject({ ok: true });
+    expect((await admin`select deposit_requested_cents from appointments where id = ${part}`)[0]).toEqual({
+      deposit_requested_cents: 3000,
+    });
+  });
+
+  it("pedido total já pago (pelo link) não acompanha o aumento: não volta a pendente", async () => {
+    const id = await insert("2030-02-13T21:00:00Z");
+    await admin`update appointments set deposit_requested_cents = 10100, paid_at = now(), payment_method = 'pix' where id = ${id}`;
+    await admin`insert into client_ledger (tenant_id,client_id,appointment_id,kind,amount_cents,method)
+      values (${T},${cli},${id},'payment',10100,'pix')`;
+    expect(await edit(id, { extra: { cents: 7000, label: null } })).toMatchObject({ ok: true, data: { priceCents: 12100 } });
+    const [row] = await admin`select deposit_requested_cents, price_cents from appointments where id = ${id}`;
+    expect(row).toEqual({ deposit_requested_cents: 10100, price_cents: 12100 });
+    // pago parcial (menos que o pedido) ainda acompanha
+    const part = await insert("2030-02-13T22:00:00Z");
+    await admin`update appointments set deposit_requested_cents = 10100 where id = ${part}`;
+    await admin`insert into client_ledger (tenant_id,client_id,appointment_id,kind,amount_cents,method)
+      values (${T},${cli},${part},'payment',4000,'pix')`;
+    await edit(part, { extra: { cents: 7000, label: null } });
+    expect((await admin`select deposit_requested_cents from appointments where id = ${part}`)[0]).toEqual({
+      deposit_requested_cents: 12100,
+    });
+  });
+
+  it("com sessão de pacote, o pedido é total quando igual ao que a cliente deve e acompanha o novo valor", async () => {
+    const id = await insert("2030-02-13T23:00:00Z");
+    // preço 10100 com 3100 cobertos pela sessão: deve 7000; pedido de 7000 = pagamento total
+    await admin`insert into client_ledger (tenant_id,client_id,appointment_id,kind,amount_cents,sessions)
+      values (${T},${cli},${id},'session_reserve',3100,1)`;
+    await admin`update appointments set deposit_requested_cents = 7000 where id = ${id}`;
+    await edit(id, { extra: { cents: 7000, label: null } });
+    expect((await admin`select deposit_requested_cents, price_cents from appointments where id = ${id}`)[0]).toEqual({
+      deposit_requested_cents: 9000,
+      price_cents: 12100,
+    });
+  });
+
   it("troca os serviços: preço do catálogo, desconto refeito, adicional mantido e lista nova", async () => {
     const id = await insert("2030-02-14T12:00:00Z");
     await admin`insert into appointment_services (appointment_id,tenant_id,service_id,position,price_cents,duration_min)
