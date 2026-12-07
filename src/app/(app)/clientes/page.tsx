@@ -5,6 +5,7 @@ import { PageShell } from "@/components/ui/PageShell";
 import { eq } from "drizzle-orm";
 import { getDb, withTenant } from "@/db/client";
 import { tenants } from "@/db/schema";
+import { giftTextResolver } from "@/features/clients/birthday-gift";
 import { congratsText, formatBirthday } from "@/features/clients/birthday-text";
 import { clientStats, countClients, listDueReturns, searchClients } from "@/features/clients/core";
 import { ClientCount } from "@/features/clients/ClientCount";
@@ -42,7 +43,8 @@ export default async function ClientesPage({ searchParams }: PageProps<"/cliente
   const { tenantId } = await requireTenant();
   const today = todayStr();
   const [{ name: salonName } = { name: "" }] = await getDb().select({ name: tenants.name }).from(tenants).where(eq(tenants.id, tenantId));
-  const { all, total, due, statRows } = await withTenant(tenantId, async (tx) => ({
+  const { all, total, due, statRows, giftFor } = await withTenant(tenantId, async (tx) => ({
+    giftFor: await giftTextResolver(tx, tenantId, today),
     all: await searchClients(tx, q),
     total: await countClients(tx),
     statRows: await clientStats(tx, now),
@@ -60,7 +62,10 @@ export default async function ClientesPage({ searchParams }: PageProps<"/cliente
     optedOut: !!c.optedOutAt,
     birthday: c.birthDay && c.birthMonth ? formatBirthday({ day: c.birthDay, month: c.birthMonth }) : null,
     // Parabéns só para quem tem aniversário e WhatsApp (sem número não há como mandar)
-    congrats: c.birthDay && c.phoneE164 ? congratsText(c.name, salonName) : null,
+    congrats:
+      c.birthDay && c.phoneE164 ? congratsText(c.name, salonName, giftFor(c.id) ?? undefined) : null,
+    // Abrir o Parabéns autoriza o presente do ano (a ação só faz algo com a oferta ligada)
+    giftOn: !!(c.birthDay && c.phoneE164 && giftFor(c.id)),
   });
   const summary = {
     total,
