@@ -24,7 +24,7 @@ d("fechamento: calcular, ajustar e fechar (Postgres real)", () => {
 
   const at = (date: string) => vi.setSystemTime(new Date(`${date}T15:00:00-03:00`));
   const asOwner = () => (me = { userId: "dona", tenantId: T, role: "owner", professionalId: null });
-  const preview = async () => (await q.previewClosing(T, { ...me, tenantId: T }))!;
+  const preview = async () => (await q.previewClosing({ ...me, tenantId: T }))!;
   const line = (p: Awaited<ReturnType<typeof preview>>, id: string) => p.lines.find((l) => l.professionalId === id);
 
   const appt = async (prof: string, day: string, paid: number) => {
@@ -49,12 +49,12 @@ d("fechamento: calcular, ajustar e fechar (Postgres real)", () => {
     await admin`insert into tenant_features (tenant_id, commission_enabled, payroll_period) values (${T}, true, 'semimonthly')`;
     [{ id: svc }] = await admin`insert into services (tenant_id,name,duration_min,price_cents) values (${T},'Corte',60,10000) returning id`;
     [{ id: cli }] = await admin`insert into clients (tenant_id,name,phone_e164) values (${T},'Cli',${"+5511" + String(sfx).slice(-9)}) returning id`;
-    [{ id: bia }] = await admin`insert into professionals (tenant_id, display_name, position, bond, salon_pct)
-      values (${T},'Bia',0,'partner',60) returning id`;
-    [{ id: carla }] = await admin`insert into professionals (tenant_id, display_name, position, bond, commission_pct, salary_cents)
-      values (${T},'Carla',1,'employee',50,180000) returning id`;
-    [{ id: lu }] = await admin`insert into professionals (tenant_id, display_name, position, bond, rent_cents, rent_period)
-      values (${T},'Lu',2,'rent',90000,'month') returning id`;
+    [{ id: bia }] = await admin`insert into professionals (tenant_id, display_name, position, bond, salon_pct, terms_saved_at)
+      values (${T},'Bia',0,'partner',60, now()) returning id`;
+    [{ id: carla }] = await admin`insert into professionals (tenant_id, display_name, position, bond, commission_pct, salary_cents, terms_saved_at)
+      values (${T},'Carla',1,'employee',50,180000, now()) returning id`;
+    [{ id: lu }] = await admin`insert into professionals (tenant_id, display_name, position, bond, rent_cents, rent_period, terms_saved_at)
+      values (${T},'Lu',2,'rent',90000,'month', now()) returning id`;
     // Bia recebeu 3560,00 (parte dela 40% = 1424,00); Carla 3434,00 (50% = 1717,00); Lu trabalhou em 03/12
     for (const [p, day, cents] of [
       [bia, "2026-12-02", 100000],
@@ -122,8 +122,8 @@ d("fechamento: calcular, ajustar e fechar (Postgres real)", () => {
   it("gerente e profissional: FORBIDDEN em tudo", async () => {
     for (const role of ["admin", "professional"] as const) {
       me = { userId: "u", tenantId: T, role, professionalId: role === "professional" ? bia : null };
-      await expect(q.previewClosing(T, me)).rejects.toThrow("FORBIDDEN");
-      expect(await actions.closePeriod({ early: true })).toMatchObject({ ok: false, code: "FORBIDDEN" });
+      await expect(q.previewClosing({ ...me, tenantId: T })).rejects.toThrow("FORBIDDEN");
+      expect(await actions.closePeriod({ early: true, periodStart: "2026-12-01" })).toMatchObject({ ok: false, code: "FORBIDDEN" });
       expect(await actions.addAdjustment(bia, 100, "x")).toMatchObject({ ok: false, code: "FORBIDDEN" });
       expect(await actions.removeAdjustment(crypto.randomUUID())).toMatchObject({ ok: false, code: "FORBIDDEN" });
     }
@@ -133,7 +133,7 @@ d("fechamento: calcular, ajustar e fechar (Postgres real)", () => {
     at("2026-12-10");
     const p = await preview();
     expect(p.closable).toBe(false);
-    expect(await actions.closePeriod()).toMatchObject({ ok: false, code: "NOT_YET" });
+    expect(await actions.closePeriod({ periodStart: "2026-12-01" })).toMatchObject({ ok: false, code: "NOT_YET" });
     expect(await admin`select 1 from payroll_closings where tenant_id = ${T} and period_start = '2026-12-01'`).toHaveLength(0);
   });
 
@@ -157,9 +157,13 @@ d("fechamento: calcular, ajustar e fechar (Postgres real)", () => {
     expect(await admin`select 1 from payroll_adjustments where tenant_id = ${T} and closing_id = ${first} and source = 'manual'`).toHaveLength(1);
   });
 
-  it("fechar de novo: com a tela velha é ALREADY_CLOSED; sem ela, o próximo período ainda não terminou", async () => {
+  it("fechar de novo: tela velha (início antigo) é ALREADY_CLOSED nas duas vezes; o próximo período ainda não terminou", async () => {
     expect(await actions.closePeriod({ periodStart: "2026-12-01" })).toMatchObject({ ok: false, code: "ALREADY_CLOSED" });
-    expect(await actions.closePeriod()).toMatchObject({ ok: false, code: "NOT_YET" });
+    expect(await actions.closePeriod({ early: true, periodStart: "2026-12-01" })).toMatchObject({ ok: false, code: "ALREADY_CLOSED" });
+    expect(await actions.closePeriod({ periodStart: "2026-12-16" })).toMatchObject({ ok: false, code: "NOT_YET" });
+    // ajuste que já entrou em fechamento não se remove
+    const [{ id }] = await admin`select id from payroll_adjustments where tenant_id = ${T} and closing_id = ${first}`;
+    expect(await actions.removeAdjustment(id)).toMatchObject({ ok: false, code: "NOT_FOUND" });
   });
 
   it("prévia de 16 a 31 dez: o aluguel mensal da Lu aparece uma vez, a receber", async () => {
@@ -232,7 +236,7 @@ d("fechamento: calcular, ajustar e fechar (Postgres real)", () => {
 
   it("comissão desligada: sem prévia e sem fechar", async () => {
     await admin`update tenant_features set commission_enabled = false where tenant_id = ${T}`;
-    expect(await q.previewClosing(T, { ...me, tenantId: T })).toBeNull();
-    expect(await actions.closePeriod({ early: true })).toMatchObject({ ok: false, code: "NOT_FOUND" });
+    expect(await q.previewClosing({ ...me, tenantId: T })).toBeNull();
+    expect(await actions.closePeriod({ early: true, periodStart: "2027-01-01" })).toMatchObject({ ok: false, code: "NOT_FOUND" });
   });
 });

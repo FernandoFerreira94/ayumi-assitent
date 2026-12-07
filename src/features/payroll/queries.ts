@@ -61,7 +61,11 @@ async function detailsByPro(tx: Tx, p: Period): Promise<Map<string, DraftLine["d
 
 type Figures = { shareCents: number; rentCents: number };
 
-/** Parte e aluguel de cada profissional num período, pelo vínculo de hoje. Mesma função do fechamento e das correções. */
+/**
+ * Parte e aluguel de cada profissional num período, pelo vínculo de hoje (o v1 não guarda histórico de vínculo:
+ * trocar o vínculo depois de fechar gera uma correção retroativa nos fechamentos dos últimos 90 dias).
+ * Mesma função do fechamento e das correções.
+ */
 async function periodFigures(tx: Tx, p: Period, ownerId: string | null) {
   const [rows, terms, days] = await Promise.all([
     commissionsInRange(tx, rangeOf(p), undefined, ownerId),
@@ -185,8 +189,10 @@ export async function draftOpenPeriod(
     const adjustments = adjustmentsOf.get(id) ?? [];
     const adjustCents = adjustments.reduce((s, a) => s + a.amountCents, 0);
     const f = figures.get(id) ?? { shareCents: 0, rentCents: 0 };
-    // Aluguel sem cobrança neste período (cobra só no fim do mês/semana) e sem ajuste: nada a acertar
-    const keep = adjustments.length > 0 || f.rentCents > 0 || (t.bond !== "rent" && (row?.services ?? 0) > 0);
+    // Fica fora a linha sem nada a acertar: aluguel ainda não cobrado, sem recebido nem parte, ajustes que se anulam.
+    // Falta com sinal retido conta (recebido > 0 sem atendimento concluído).
+    const keep =
+      adjustCents !== 0 || (t.bond === "rent" ? f.rentCents > 0 : (row?.receivedCents ?? 0) > 0 || f.shareCents !== 0);
     if (!keep) continue;
     lines.push({
       professionalId: id,
@@ -214,10 +220,10 @@ export async function draftOpenPeriod(
 }
 
 /** Prévia do período em aberto. Só a dona (`payroll.manage`); null com a comissão desligada. Gerente e profissional: erro FORBIDDEN. */
-export async function previewClosing(tenantId: string, me: PayrollActor): Promise<ClosingPreview | null> {
+export async function previewClosing(me: PayrollActor): Promise<ClosingPreview | null> {
   if (!canAs(me, "payroll.manage")) throw new Error("FORBIDDEN");
-  const ownerId = await ownerProfessionalOf(tenantId);
-  return withTenant(tenantId, (tx) => draftOpenPeriod(tx, ownerId, todayStr()));
+  const ownerId = await ownerProfessionalOf(me.tenantId);
+  return withTenant(me.tenantId, (tx) => draftOpenPeriod(tx, ownerId, todayStr()));
 }
 
 /**
@@ -339,7 +345,11 @@ async function loadClosings(
 /** Últimos fechamentos (mais novo primeiro). Escopo da profissional: só os que têm linha dela, só com a linha dela. */
 export async function listClosings(tx: Tx, scope: ClosingScope | null, limit = 12): Promise<ClosingRecord[]> {
   if (!scope) return [];
-  return loadClosings(tx, scope, undefined, limit);
+  // O filtro da profissional entra antes do limit, senão fechamentos sem linha dela gastariam a lista
+  const hers = scope.professionalId
+    ? sql`exists (select 1 from payroll_lines pl where pl.closing_id = ${payrollClosings.id} and pl.professional_id = ${scope.professionalId})`
+    : undefined;
+  return loadClosings(tx, scope, hers, limit);
 }
 
 /** Um fechamento. Id de outro salão (RLS), sem linha da profissional pedinte ou escopo null: null, sem vazar existência. */
