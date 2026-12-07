@@ -22,7 +22,7 @@ export const isExpired = (expiresAt: Date, now: Date) => expiresAt.getTime() <= 
 
 export const hourStart = (d: Date) => new Date(Math.floor(d.getTime() / 3_600_000) * 3_600_000);
 
-const nameSchema = z.string().trim().min(2).max(80);
+const nameSchema = z.string().trim().min(2).max(80).refine((s) => !/\p{Cc}/u.test(s));
 
 export type ProfileInput =
   | { ok: true; name: string; birthday: Birthday }
