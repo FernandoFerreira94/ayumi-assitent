@@ -6,6 +6,7 @@ import { notify } from "@/components/feedback/toast";
 import { Icon } from "@/components/ui/Icon";
 import type { SyncResult } from "@/features/google/sync";
 import { ChatGlyph, ChatSheet } from "@/features/messaging/ChatSheet";
+import { ConcludeWithProductsSheet } from "@/features/consumption/ui/UsedProductsSection";
 import { ClientMessagesSheet } from "@/features/messaging/ClientMessagesSheet";
 import { cancelReturnPrompt, openReturnPrompt } from "@/features/returns/ReturnPrompt";
 import { formatBRL, formatShortDate, toInstant } from "@/lib/dates";
@@ -182,6 +183,20 @@ export function AppointmentCard({
     });
   }
 
+  // Concluiu pela folha de produtos: mesmo toast e Desfazer do Concluir de um toque (reabrir devolve o estoque)
+  function concluded(res: { debited: number; sync: SyncResult }) {
+    warnSync(res.sync);
+    onSettled?.();
+    const undo = () => {
+      cancelReturnPrompt(id);
+      change("confirmed");
+    };
+    const used = res.debited > 0 ? `. ${res.debited === 1 ? "1 produto saiu" : `${res.debited} produtos saíram`} do estoque` : "";
+    const toastId = notify.undoable(`${UNDO_TEXT.done}${used}`, undo, undefined, "success");
+    openReturnPrompt({ appointmentId: id, undo, toastId });
+    router.refresh();
+  }
+
   const btn =
     "inline-flex min-h-11 items-center justify-center gap-1.5 rounded-full px-4 text-sm font-bold disabled:opacity-60";
   // Bloco com ícone em cima (WhatsApp, Editar, Remarcar): texto em preto, só o ícone colorido
@@ -329,6 +344,20 @@ export function AppointmentCard({
           <Icon name="checkCircle" size={18} />
           {busy === "done" ? "Salvando…" : "Concluir"}
         </button>
+      ) : null}
+      {action === "conclude" ? (
+        <ConcludeWithProductsSheet
+          appointmentId={id}
+          clientName={clientName}
+          serviceName={serviceName}
+          time={time}
+          nested={inSheet}
+          onConcluded={concluded}
+          triggerClassName={`${btn} btn-glass w-full`}
+        >
+          <Icon name="box" size={18} />
+          Concluir com produtos usados
+        </ConcludeWithProductsSheet>
       ) : null}
       <div className="grid grid-cols-3 gap-2">
         <ChatSheet

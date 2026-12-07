@@ -186,3 +186,6 @@ eschedule-send).
 - **Cancelar ou faltar devolve** o presente (`setStatus` > `syncGiftWithStatus`: `birthday_gifts.appointment_id` volta a null); o horário guarda `birthday_gift_id` e o desconto. **Desfazer** pega o presente de volta só se ainda estiver livre; se já foi para outro horário, nada é tirado de lá (o horário antigo fica com o desconto gravado, sem o presente).
 - Folha de agendar (`BookingSteps`): ao escolher a cliente, `birthday-actions.loadBirthdayGift` traz o presente livre; o selo "Presente de aniversário · 15%" com interruptor "Usar o presente" aparece no passo "Tudo certo?" quando a data cabe na validade e não há promoção ligada, pacote ou desconto digitado; a conta do total é a mesma do servidor.
 - Sem presente, nada muda para as outras telas. Migration `0111`. Ver [clientes.md](clientes.md).
+
+## Concluir com produtos usados (07/12)
+- No cartão em aberto, além do **Concluir** de um toque, há **Concluir com produtos usados**: folha com a receita do serviço já marcada, quantidade 1–99 e busca para somar outro produto; grava o uso do salão e baixa o estoque (`features/consumption/conclude.ts`). Reabrir ou cancelar um horário concluído devolve a baixa (`setStatus` → `undoConsumption`). Detalhes em `produtos.md`.

@@ -1,0 +1,282 @@
+"use client";
+
+import { useState, useTransition } from "react";
+import { Drawer } from "vaul";
+import { SHEET_SCROLL, SidePanelClose, sheetClass, useSheetSide } from "@/components/ui/AdaptiveSheet";
+import { Icon } from "@/components/ui/Icon";
+import type { SyncResult } from "@/features/google/sync";
+import { formatBRL } from "@/lib/dates";
+import { messageFor, type ErrorCode } from "@/lib/errors";
+import { concludeWithProductsAction, loadConcludeSheet, type PickProduct, type PreItem } from "../actions";
+import { CLIENT_CHARGE_ENABLED, chargedTotal, splitByKind } from "../rules";
+
+export type Concluded = { debited: number; pendingClient: number; sync: SyncResult };
+
+/**
+ * Folha "Concluir com produtos usados": a receita do serviço já vem marcada (sugestão), a pessoa confere,
+ * ajusta a quantidade ou soma outro produto. Concluir sem lançar nada continua um toque no cartão.
+ */
+export function ConcludeWithProductsSheet({
+  appointmentId,
+  clientName,
+  serviceName,
+  time,
+  nested = false,
+  onConcluded,
+  triggerClassName,
+  children,
+}: {
+  appointmentId: string;
+  clientName: string;
+  serviceName: string;
+  time: string;
+  nested?: boolean;
+  onConcluded: (res: Concluded) => void;
+  triggerClassName: string;
+  children: React.ReactNode;
+}) {
+  const side = useSheetSide();
+  const Root = nested ? Drawer.NestedRoot : Drawer.Root;
+  const [open, setOpen] = useState(false);
+  const [catalog, setCatalog] = useState<PickProduct[] | null>(null);
+  const [items, setItems] = useState<PreItem[]>([]);
+  const [error, setError] = useState<ErrorCode | null>(null);
+  const [adding, setAdding] = useState(false);
+  const [query, setQuery] = useState("");
+  const [pending, start] = useTransition();
+
+  function onOpenChange(next: boolean) {
+    setOpen(next);
+    setError(null);
+    setAdding(false);
+    setQuery("");
+    if (!next) return;
+    setCatalog(null);
+    void loadConcludeSheet(appointmentId)
+      .then((res) => {
+        if (!res.ok) return setError(res.code);
+        setCatalog(res.data.products);
+        setItems(res.data.suggested);
+      })
+      .catch(() => setError("NETWORK"));
+  }
+
+  const byId = new Map((catalog ?? []).map((p) => [p.id, p]));
+  const priced = items.map((i) => ({ ...i, priceCents: byId.get(i.productId)?.priceCents ?? null }));
+  const { client, salon } = splitByKind(priced);
+
+  const patch = (productId: string, change: Partial<PreItem>) =>
+    setItems((cur) => cur.map((i) => (i.productId === productId ? { ...i, ...change } : i)));
+
+  function conclude(lines: PreItem[]) {
+    setError(null);
+    start(async () => {
+      const res = await concludeWithProductsAction(appointmentId, lines).catch(() => null);
+      if (!res?.ok) {
+        setError(res && !res.ok ? res.code : "NETWORK");
+        return;
+      }
+      setOpen(false);
+      onConcluded(res.data);
+    });
+  }
+
+  const choices = (catalog ?? [])
+    .filter((p) => !items.some((i) => i.productId === p.id))
+    .filter((p) => p.name.toLowerCase().includes(query.trim().toLowerCase()))
+    .slice(0, 8);
+
+  return (
+    <Root direction={side} open={open} onOpenChange={onOpenChange} repositionInputs={false}>
+      <Drawer.Trigger className={triggerClassName}>{children}</Drawer.Trigger>
+      <Drawer.Portal>
+        <Drawer.Overlay className="fixed inset-0 z-40 bg-black/30" />
+        <Drawer.Content
+          className={sheetClass(
+            side,
+            "fixed inset-x-0 bottom-0 mx-auto max-h-[min(90dvh,calc(100dvh-env(safe-area-inset-top)-28px))] max-w-[520px] rounded-t-3xl pt-4 outline-none",
+            "sheet z-50 flex flex-col",
+          )}
+        >
+          <SidePanelClose />
+          <div className={SHEET_SCROLL}>
+            <Drawer.Title className="pb-1 text-xl font-bold">Concluir atendimento</Drawer.Title>
+            <Drawer.Description className="pb-4 text-sm font-semibold text-muted">
+              {clientName} · {serviceName} · {time}
+            </Drawer.Description>
+
+            <h3 className="pb-2 text-sm font-bold uppercase tracking-wide text-muted">Produtos usados</h3>
+            {catalog === null && !error ? (
+              <p className="flex items-center gap-2 py-3 text-base font-semibold text-muted">
+                <span className="spin" aria-hidden="true" />
+                Carregando…
+              </p>
+            ) : (
+              <ul className="grid grid-cols-1 gap-2">
+                {items.map((i) => {
+                  const p = byId.get(i.productId);
+                  const low = p !== undefined && p.stock - i.qty < 0;
+                  return (
+                    <li key={i.productId} className="grid gap-2 rounded-2xl bg-soft px-4 py-3">
+                      <div className="flex items-start justify-between gap-2">
+                        <span className="min-w-0">
+                          <b className="block truncate text-base">{p?.name ?? "Produto"}</b>
+                          <span className="block text-sm font-semibold text-muted">
+                            {i.origin === "recipe" ? "da receita do serviço" : "adicionado agora"}
+                            {i.kind === "client" && p?.priceCents != null ? ` · ${formatBRL(p.priceCents)} cada` : ""}
+                          </span>
+                        </span>
+                        <button
+                          type="button"
+                          aria-label={`Tirar ${p?.name ?? "produto"}`}
+                          onClick={() => setItems((cur) => cur.filter((x) => x.productId !== i.productId))}
+                          className="grid size-11 shrink-0 place-content-center rounded-full text-muted"
+                        >
+                          <Icon name="close" size={18} />
+                        </button>
+                      </div>
+                      <div className="flex items-center justify-between gap-3">
+                        {CLIENT_CHARGE_ENABLED ? (
+                          <div role="group" aria-label="Tipo" className="flex gap-1">
+                            {(["client", "salon"] as const).map((k) => (
+                              <button
+                                key={k}
+                                type="button"
+                                aria-pressed={i.kind === k}
+                                disabled={k === "client" && p?.priceCents == null}
+                                onClick={() => patch(i.productId, { kind: k })}
+                                className={`min-h-11 rounded-full px-4 text-sm font-bold disabled:opacity-40 ${
+                                  i.kind === k ? "bg-primary text-white" : "bg-white/60"
+                                }`}
+                              >
+                                {k === "client" ? "Cliente" : "Salão"}
+                              </button>
+                            ))}
+                          </div>
+                        ) : (
+                          <span className="text-sm font-bold text-muted">Uso do salão</span>
+                        )}
+                        <div className="flex items-center gap-1">
+                          <button
+                            type="button"
+                            aria-label="Menos um"
+                            disabled={i.qty <= 1}
+                            onClick={() => patch(i.productId, { qty: i.qty - 1 })}
+                            className="grid size-11 place-content-center rounded-full bg-white/60 text-lg font-bold disabled:opacity-40"
+                          >
+                            −
+                          </button>
+                          <span className="w-8 text-center text-lg font-bold tabular-nums" aria-live="polite">
+                            {i.qty}
+                          </span>
+                          <button
+                            type="button"
+                            aria-label="Mais um"
+                            disabled={i.qty >= 99}
+                            onClick={() => patch(i.productId, { qty: i.qty + 1 })}
+                            className="grid size-11 place-content-center rounded-full bg-white/60 text-lg font-bold disabled:opacity-40"
+                          >
+                            +
+                          </button>
+                        </div>
+                      </div>
+                      {low ? (
+                        <p className="text-sm font-semibold text-wait">
+                          Estoque de {p.stock} un.: o saldo vai ficar negativo. Dá para concluir mesmo assim.
+                        </p>
+                      ) : null}
+                    </li>
+                  );
+                })}
+                {items.length === 0 ? (
+                  <li className="text-base font-semibold text-muted">Nenhum produto marcado.</li>
+                ) : null}
+              </ul>
+            )}
+
+            {adding ? (
+              <div className="mt-3 grid gap-2">
+                <input
+                  type="search"
+                  value={query}
+                  onChange={(e) => setQuery(e.target.value)}
+                  placeholder="Buscar produto"
+                  aria-label="Buscar produto"
+                  className="min-h-12 rounded-2xl bg-white/70 px-4 text-base font-semibold"
+                />
+                <ul className="grid grid-cols-1 divide-y divide-line/60 rounded-2xl bg-white/50 px-3">
+                  {choices.map((p) => (
+                    <li key={p.id}>
+                      <button
+                        type="button"
+                        onClick={() => {
+                          setItems((cur) => [...cur, { productId: p.id, qty: 1, kind: "salon", origin: "manual" }]);
+                          setAdding(false);
+                          setQuery("");
+                        }}
+                        className="flex min-h-12 w-full items-center justify-between gap-2 py-2 text-left text-base font-bold"
+                      >
+                        <span className="min-w-0 truncate">{p.name}</span>
+                        <span className="shrink-0 text-sm font-semibold text-muted">{p.stock} un.</span>
+                      </button>
+                    </li>
+                  ))}
+                  {choices.length === 0 ? (
+                    <li className="py-3 text-base font-semibold text-muted">Nenhum produto encontrado.</li>
+                  ) : null}
+                </ul>
+              </div>
+            ) : (
+              <button
+                type="button"
+                disabled={catalog === null}
+                onClick={() => setAdding(true)}
+                className="btn-tint mt-3 inline-flex min-h-11 w-full items-center justify-center gap-1.5 rounded-full px-4 text-sm font-bold disabled:opacity-60"
+              >
+                <Icon name="plus" size={18} />
+                Adicionar produto
+              </button>
+            )}
+
+            {items.length > 0 ? (
+              <p className="mt-4 rounded-2xl bg-soft px-4 py-3 text-base font-semibold">
+                {CLIENT_CHARGE_ENABLED && client.length > 0 ? (
+                  <>
+                    Cobrar do cliente: <b className="tabular-nums">{formatBRL(chargedTotal(priced))}</b>
+                    <br />
+                  </>
+                ) : null}
+                Uso do salão: <b>{salon.length === 1 ? "1 item" : `${salon.length} itens`}</b> · baixa agora
+              </p>
+            ) : null}
+
+            {error ? (
+              <p role="alert" className="mt-3 rounded-2xl bg-fail-bg px-4 py-3 text-base font-semibold text-fail">
+                {messageFor(error)}
+              </p>
+            ) : null}
+
+            <div className="mt-4 grid gap-2">
+              <button
+                type="button"
+                disabled={pending || catalog === null}
+                onClick={() => conclude(items)}
+                className="btn-tint inline-flex min-h-12 items-center justify-center rounded-full px-5 text-base font-bold disabled:opacity-60"
+              >
+                {pending ? "Salvando…" : "Concluir"}
+              </button>
+              <button
+                type="button"
+                disabled={pending}
+                onClick={() => conclude([])}
+                className="btn-glass inline-flex min-h-12 items-center justify-center rounded-full px-5 text-base font-bold disabled:opacity-60"
+              >
+                Concluir sem produtos
+              </button>
+            </div>
+          </div>
+        </Drawer.Content>
+      </Drawer.Portal>
+    </Root>
+  );
+}
