@@ -6,6 +6,7 @@ import { notify } from "@/components/feedback/toast";
 import { Icon } from "@/components/ui/Icon";
 import { todayStr } from "@/lib/dates";
 import { scheduledLinkAction, sendDepositLinkNowAction, setDepositLinkAtAction } from "../charge-actions";
+import { linkResentToast } from "../link-sent-text";
 import { LINK_HOURS, linkDayLabel, linkOptions, linkWhenLabel } from "../link-schedule";
 
 const chip =
@@ -70,7 +71,7 @@ export function ScheduledLinkRow({
         notify.error(r ? r.code : "NETWORK", sendNow);
         return;
       }
-      notify.success("Link enviado no WhatsApp", r.data.expiresLabel ? `Vale até ${r.data.expiresLabel}.` : undefined);
+      notify.success("Link enviado no WhatsApp", linkResentToast(r.data.expiresLabel));
       setLinkAt(null);
       onChanged?.();
       router.refresh();
@@ -102,7 +103,7 @@ export function ScheduledLinkRow({
       className="grid gap-2.5 rounded-2xl bg-wait-bg px-3 py-3 text-wait"
       aria-busy={pending}
     >
-      <p className="flex items-center gap-2 text-sm font-bold">
+      <p className="flex items-center gap-2 text-sm font-bold" aria-live="polite">
         <Icon name="clock" size={18} />
         Link sai {linkWhenLabel(new Date(linkAt))}
       </p>

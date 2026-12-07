@@ -255,7 +255,7 @@ export function AppointmentCard({
         </PaymentSheet>
       ) : null}
       {payment?.state === "deposit_requested" && !stalePaid && status === "pending_confirmation" ? (
-        <ScheduledLinkRow appointmentId={id} date={date} onChanged={() => setLinkSent((n) => n + 1)} />
+        <ScheduledLinkRow key={`${id}-${startMs}`} appointmentId={id} date={date} onChanged={() => setLinkSent((n) => n + 1)} />
       ) : null}
       {payment &&
       (payment.state === "deposit_requested" ||
