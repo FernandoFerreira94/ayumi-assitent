@@ -8,7 +8,10 @@ import { hoursSummary } from "@/features/settings/sections";
 import { canSeeMoney } from "@/features/team/access";
 import { commissionsInRange, type CommissionRow } from "@/features/team/commission";
 import { ownerProfessionalOf } from "@/features/team/commission-server";
+import { listPayouts } from "@/features/team/core";
 import { canAs, ownAgendaId, type Actor } from "@/features/team/permissions";
+import type { Payout } from "@/features/team/payout";
+import { closingScope, listClosings, type ClosingRecord } from "@/features/payroll/queries";
 import type { Bond } from "@/features/team/terms";
 import { addDays, todayStr, toInstant } from "@/lib/dates";
 import {
@@ -63,6 +66,8 @@ export type ManagementView = {
 
 export type MyNumbers = {
   period: Period;
+  /** Hoje (YYYY-MM-DD, fuso do salão): os rótulos dos fechamentos levam o ano quando ele muda */
+  today: string;
   showMoney: boolean;
   bond: Bond;
   /** Parte dela no período (no aluguel, tudo o que recebeu) */
@@ -74,12 +79,18 @@ export type MyNumbers = {
   appointments: number;
   occupancyPct: number | null;
   noShowPct: number | null;
+  /** Faltas % do período anterior, para a variação */
+  prevNoShowPct: number | null;
   /** "Seg a Sex", "Seg, Qua e Sex"... */
   hoursSummary: string;
   /** Dia (YYYY-MM-DD, fuso do salão) da próxima folga ou bloqueio dela ou do salão; null sem nenhum */
   nextOff: string | null;
   /** Clientes dela na hora de voltar (mesma janela do Painel) */
   dueReturns: number;
+  /** Fechamentos dela (só a linha dela), mais novo primeiro. null com a comissão desligada */
+  closings: ClosingRecord[] | null;
+  /** "Como recebe" que a dona definiu para ela; null = ainda não definido ou comissão desligada */
+  payout: Payout | null;
 };
 
 /** Comissão de quem não aparece em `commissionsInRange` no período: nada recebido, nada a acertar. */
@@ -275,19 +286,25 @@ export async function loadMyNumbers(
     if (!bond) throw new Error("FORBIDDEN");
     const { commissionEnabled: showMoney } = await getFeatures(tx);
     const today = todayStr(now);
-    const [[stats], blocks, hours, next, due, cur, prev] = await Promise.all([
+    const scope = showMoney ? closingScope(me) : null;
+    const [[stats], [prevStats], blocks, hours, next, due, cur, prev, closings, payouts] = await Promise.all([
       proStats(tx, range, now, id),
+      proStats(tx, prevRange, now, id),
       blocksIn(tx, range, id),
       getHours(tx, id),
       nextBlockStart(tx, id, now),
       listDueReturns(tx, addDays(today, -30), addDays(today, 7), now, undefined, id),
       showMoney ? commissionsInRange(tx, range, id) : Promise.resolve([] as CommissionRow[]),
       showMoney ? commissionsInRange(tx, prevRange, id) : Promise.resolve([] as CommissionRow[]),
+      // O escopo da profissional devolve só a linha dela; sem comissão ligada nem consulta
+      scope ? listClosings(tx, scope, 12) : Promise.resolve(null),
+      showMoney ? listPayouts(tx) : Promise.resolve(new Map<string, Payout>()),
     ]);
     const done = stats?.done ?? 0;
     const noShow = stats?.noShow ?? 0;
     return {
       period: periodOf(range, label),
+      today,
       showMoney,
       bond,
       shareCents: showMoney ? (cur[0]?.professionalCents ?? 0) : null,
@@ -296,12 +313,15 @@ export async function loadMyNumbers(
       appointments: done,
       occupancyPct: occupancy(stats?.bookedMinutes ?? 0, openMinutes(hours, blocks, range, now)),
       noShowPct: noShowRate(done, noShow),
+      prevNoShowPct: noShowRate(prevStats?.done ?? 0, prevStats?.noShow ?? 0),
       hoursSummary: hoursSummary(hours),
       // Bloqueio já em andamento: a folga é hoje
       nextOff: next ? todayStr(new Date(Math.max(next.getTime(), now.getTime()))) : null,
       // listDueReturns para em 50 (a lista "Para chamar" não precisa de mais): a dica conta no máximo 50, e acima
       // disso o número exato não muda o recado de chamar as clientes.
       dueReturns: due.length,
+      closings,
+      payout: showMoney ? (payouts.get(id) ?? null) : null,
     };
   });
 }

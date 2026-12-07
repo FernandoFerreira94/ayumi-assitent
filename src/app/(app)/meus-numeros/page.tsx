@@ -20,13 +20,18 @@ export default async function MeusNumerosPage({ searchParams }: PageProps<"/meus
   const me = await requireTenant();
   if (me.role !== "professional") redirect("/gestao");
 
-  const { p } = await searchParams;
+  const { p, fechamento } = await searchParams;
   const period = resolvePeriod(typeof p === "string" ? p : undefined, todayStr());
   const prev = previousPeriod(period);
   const data = await loadMyNumbers(me, period.range, prev.range, period.label);
   return (
     <PageShell title="Meus números">
-      <MyNumbersView data={data} prevLabel={prev.label} periodKey={period.key} />
+      <MyNumbersView
+        data={data}
+        prevLabel={prev.label}
+        periodKey={period.key}
+        openClosingId={typeof fechamento === "string" ? fechamento : null}
+      />
     </PageShell>
   );
 }

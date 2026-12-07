@@ -3,7 +3,7 @@ import { connection } from "next/server";
 import { EmptyState } from "@/components/feedback/EmptyState";
 import { PageShell } from "@/components/ui/PageShell";
 import { withTenant } from "@/db/client";
-import { listAhead, professionalAppointments } from "@/features/appointments/agendamentos";
+import { listAhead, MAX_ROWS, professionalAppointments } from "@/features/appointments/agendamentos";
 import { DepositAgenda, type AgendaItem } from "@/features/appointments/DepositAgenda";
 import { isGroup, isPeriod, rangeFilter } from "@/features/appointments/deposit-list";
 import { paymentView } from "@/features/appointments/payment";
@@ -65,13 +65,20 @@ export default async function AgendamentosPage({
           }
         />
       ) : (
-        <DepositAgenda
-          items={items}
-          initialPeriod={isPeriod(sp.periodo) ? sp.periodo : "semana"}
-          initialGroup={isGroup(sp.sinal) ? sp.sinal : null}
-          fixedRange={Boolean(one)}
-          hideMoney={Boolean(one) && !canSeeMoney(role)}
-        />
+        <>
+          {one?.truncated ? (
+            <p role="status" className="mb-3 rounded-2xl bg-soft px-4 py-2.5 text-sm font-semibold text-muted">
+              Mostrando os primeiros {MAX_ROWS} atendimentos do período. Escolha um período menor para ver o restante.
+            </p>
+          ) : null}
+          <DepositAgenda
+            items={items}
+            initialPeriod={isPeriod(sp.periodo) ? sp.periodo : "semana"}
+            initialGroup={isGroup(sp.sinal) ? sp.sinal : null}
+            fixedRange={Boolean(one)}
+            hideMoney={Boolean(one) && !canSeeMoney(role)}
+          />
+        </>
       )}
     </PageShell>
   );

@@ -179,6 +179,30 @@ d("Gestão e Meus números por papel (Postgres real)", () => {
     }
   });
 
+  it("Meus números traz só a linha dela dos fechamentos e o 'Como recebe' dela; sem comissão, nada disso", async () => {
+    const [{ id: closing }] = await admin`insert into payroll_closings (tenant_id, period_start, period_end, closed_by)
+      values (${T}, '2026-11-01', '2026-11-30', 'dona') returning id`;
+    for (const [pro, bond, total] of [[bia, "partner", 8000], [lu, "rent", 5000]] as const)
+      await admin`insert into payroll_lines (tenant_id, closing_id, professional_id, bond, appointments, received_cents, share_cents, rent_cents, adjust_cents, total_cents, direction, detail)
+        values (${T}, ${closing}, ${pro}, ${bond}, 2, 20000, ${total}, 0, 0, ${total}, 'pay', '{}'::jsonb)`;
+    await admin`update professionals set payout_method = 'pix', payout_details = 'bia@email.com' where id = ${bia}`;
+    try {
+      const mine = await load.loadMyNumbers(biaMe(), NOV, OCT, "Novembro", NOW);
+      expect(mine.closings).toHaveLength(1);
+      expect(mine.closings![0]!.lines.map((l) => l.professionalId)).toEqual([bia]);
+      expect(mine.payout).toEqual({ method: "pix", details: "bia@email.com" });
+      expect(mine.today).toBe("2026-12-04");
+      await setCommission(false);
+      const off = await load.loadMyNumbers(biaMe(), NOV, OCT, "Novembro", NOW);
+      expect(off.closings).toBeNull();
+      expect(off.payout).toBeNull();
+    } finally {
+      await setCommission(true);
+      await admin`delete from payroll_closings where id = ${closing}`;
+      await admin`update professionals set payout_method = null, payout_details = null where id = ${bia}`;
+    }
+  });
+
   it("profissional: recusada na Gestão; Meus números só com os dela", async () => {
     await expect(load.loadManagement(biaMe(), NOV, "Novembro", NOW)).rejects.toThrow("FORBIDDEN");
     const mine = await load.loadMyNumbers(biaMe(), NOV, OCT, "Novembro", NOW);

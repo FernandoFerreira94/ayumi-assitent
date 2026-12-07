@@ -6,7 +6,7 @@ import { AHEAD_DAYS, type RangeFilter } from "./deposit-list";
 import { appointmentRows } from "./pendencias";
 
 /** Teto de linhas: 60 dias de agenda cheia ainda cabe com folga. */
-const MAX_ROWS = 600;
+export const MAX_ROWS = 600;
 
 /** Atendimentos de hoje até `AHEAD_DAYS` dias à frente, sem cancelados e faltas, por horário. */
 export function listAhead(tx: Tx, now: Date) {
@@ -33,7 +33,8 @@ const COUNTED = ["done", "confirmed", "no_show", "pending_confirmation"] as cons
 
 /**
  * Atendimentos de uma profissional no intervalo (fim inclusive), por horário. null se ela não é deste salão:
- * o id vem da URL, então confere o dono além da RLS antes de listar.
+ * o id vem da URL, então confere o dono além da RLS antes de listar. `truncated`: havia mais que o teto, a lista é
+ * só o começo (a tela avisa).
  */
 export async function professionalAppointments(tx: Tx, tenantId: string, f: RangeFilter) {
   const [pro] = await tx
@@ -51,6 +52,6 @@ export async function professionalAppointments(tx: Tx, tenantId: string, f: Rang
       ),
     )
     .orderBy(asc(appointments.startsAt))
-    .limit(MAX_ROWS);
-  return { name: pro.name, rows };
+    .limit(MAX_ROWS + 1);
+  return { name: pro.name, rows: rows.slice(0, MAX_ROWS), truncated: rows.length > MAX_ROWS };
 }

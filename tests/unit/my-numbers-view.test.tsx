@@ -8,6 +8,7 @@ const { MyNumbersView } = await import("@/features/management/ui/MyNumbersView")
 
 const partner: MyNumbers = {
   period: { from: "2026-12-01", to: "2027-01-01", label: "dezembro" },
+  today: "2026-12-16",
   showMoney: true,
   bond: "partner",
   shareCents: 284800,
@@ -16,9 +17,12 @@ const partner: MyNumbers = {
   appointments: 74,
   occupancyPct: 78,
   noShowPct: 3,
+  prevNoShowPct: null,
   hoursSummary: "Ter a Sáb",
   nextOff: "2026-12-24",
   dueReturns: 12,
+  closings: null,
+  payout: null,
 };
 
 const view = (over: Partial<MyNumbers> = {}, prevLabel = "novembro") =>
