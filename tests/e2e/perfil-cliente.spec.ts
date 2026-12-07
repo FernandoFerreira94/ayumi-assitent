@@ -37,7 +37,7 @@ test("aniversário inválido mostra erro e link vencido avisa", async ({ page })
   await page.goto(`/c/${ok.token}`);
   await page.getByLabel("Aniversário (dia e mês)").fill("3102");
   await page.getByRole("button", { name: "Salvar" }).click();
-  await expect(page.getByRole("alert")).toContainText("Data inválida");
+  await expect(page.getByRole("alert").filter({ hasText: "Data inválida" })).toBeVisible();
 
   const old = await seed(-1);
   await page.goto(`/c/${old.token}`);
