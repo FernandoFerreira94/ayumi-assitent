@@ -3409,7 +3409,7 @@ textarea {
   color: var(--fail);
 }
 
-/* Menu do avatar do menu lateral (SideNavProfile): cartão de vidro no top layer, sem escurecer a tela.
+/* Menu do avatar do menu lateral (SideNavProfile): cartão de fundo branco sólido (sem transparência nem blur) no top layer, sem escurecer a tela.
    Largo: abre acima do avatar e cresce de baixo; trilho: ao lado, cresce da esquerda. */
 .profile-menu {
   position: fixed;
@@ -3427,8 +3427,6 @@ textarea {
     0 0 0 1px var(--line),
     0 24px 48px -12px rgba(40, 24, 110, 0.32),
     0 2px 6px rgba(40, 24, 110, 0.12);
-  backdrop-filter: var(--glass-blur);
-  -webkit-backdrop-filter: var(--glass-blur);
   transform-origin: 24px 100%;
 }
 .profile-menu[data-side="right"] {
@@ -3694,7 +3692,7 @@ html[data-select] .tabbar {
   padding: 10px 14px;
   border-radius: 16px;
   color: var(--fg);
-  background: linear-gradient(180deg, rgba(255, 255, 255, 0.94), rgba(255, 255, 255, 0.86));
+  background: #fff;
   border: 1px solid var(--glass-line);
   box-shadow:
     0 0 0 1px var(--line),
