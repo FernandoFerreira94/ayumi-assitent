@@ -29,6 +29,8 @@ import { bookingConflict, bookingExtras, bookingSlots, type BookingExtras } from
 import { daySpan, OUTSIDE_HOURS, outsideHours, pauseOverlap, pauseWarning } from "./agenda-grid";
 import { PauseConfirm } from "./PauseConfirm";
 import { NotifyAsk } from "./NotifyAsk";
+import { ReservedAsk } from "./ReservedAsk";
+import type { ReservedSlot } from "./reserved-slots";
 import { hhmm } from "./timeline";
 import type { ClientOption, ServiceOption } from "./options";
 import { METHOD_LABEL, PAYMENT_METHODS, type PaymentMethod } from "./payment";
@@ -86,7 +88,7 @@ export type BookingStepsProps = {
   depositPct: number;
   working: boolean;
   /** Erro de validação que voltou do servidor: leva ao passo do campo. */
-  fieldErr: { code: ErrorCode; field?: string } | null;
+  fieldErr: { code: ErrorCode; field?: string; reservedId?: string } | null;
   onSubmit: (fd: FormData) => void;
 };
 
@@ -135,6 +137,10 @@ export function BookingSteps(p: BookingStepsProps) {
   const [askPause, setAskPause] = useState(false);
   /** Evento de fora virando agendamento: pergunta se avisa a cliente (padrão: não avisar). */
   const [askNotify, setAskNotify] = useState(false);
+  /** Reserva que a dona está decidindo: `time` = horário tocado no Quando?; null = o servidor barrou ao salvar. */
+  const [askReserved, setAskReserved] = useState<{ id: string; time: string | null } | null>(null);
+  /** "Cancelar reserva e agendar" já escolhido para este dia e horário (vai no formulário). */
+  const [replace, setReplace] = useState<{ id: string; notify: boolean; key: string } | null>(null);
   const formRef = useRef<HTMLFormElement>(null);
   const headRef = useRef<HTMLHeadingElement>(null);
   const scrollRef = useRef<HTMLDivElement>(null);
@@ -170,6 +176,11 @@ export function BookingSteps(p: BookingStepsProps) {
   const [seenErr, setSeenErr] = useState(p.fieldErr);
   if (p.fieldErr !== seenErr) {
     setSeenErr(p.fieldErr);
+    // Horário preso só por uma reserva: pergunta se mantém ou cancela (e repete o agendar se cancelar)
+    if (p.fieldErr?.code === "SLOT_RESERVED" && p.fieldErr.reservedId)
+      setAskReserved({ id: p.fieldErr.reservedId, time: null });
+    // A reserva foi paga enquanto a dona decidia: a escolha de cancelar já não vale
+    if (p.fieldErr) setReplace(null);
     const to: StepIx | null =
       errField === "clientId"
         ? 0
@@ -227,6 +238,7 @@ export function BookingSteps(p: BookingStepsProps) {
   // Pega a pausa (ex.: almoço): aviso e confirmação antes de salvar (não impede)
   const pause = time ? pauseOverlap({ date, time, minutes, week: p.week }) : null;
   const pickKey = `${date}|${time}|${minutes}`;
+  const replaceNow = replace && replace.key === `${date}|${time}` ? replace : null;
   const asking = askPause && pause !== null && pauseOk !== pickKey;
   const depositCents = pay.choice === "request" || pay.choice === "deposit" ? fieldToCents(pay.amount) : null;
   const startMin = time ? Number(time.slice(0, 2)) * 60 + Number(time.slice(3, 5)) : 0;
@@ -335,6 +347,12 @@ export function BookingSteps(p: BookingStepsProps) {
       ))}
       <input type="hidden" name="date" value={date} />
       <input type="hidden" name="time" value={time} />
+      {replaceNow ? (
+        <>
+          <input type="hidden" name="replaceReservedId" value={replaceNow.id} />
+          <input type="hidden" name="replaceNotify" value={replaceNow.notify ? "1" : "0"} />
+        </>
+      ) : null}
       <input type="hidden" name="discountKind" value={kind} />
       <input type="hidden" name="discountValue" value={kind ? raw : ""} />
       <input type="hidden" name="durationMin" value={durChanged ? String(dur) : ""} />
@@ -349,6 +367,33 @@ export function BookingSteps(p: BookingStepsProps) {
         type="hidden"
         name="paymentMethod"
         value={(pay.choice === "full" || pay.choice === "deposit") && pay.method ? pay.method : ""}
+      />
+
+      <ReservedAsk
+        nested
+        reservedId={askReserved?.id ?? ""}
+        open={!!askReserved}
+        onKeep={() => setAskReserved(null)}
+        onReplace={(notifyClient) => {
+          const q = askReserved;
+          setAskReserved(null);
+          if (!q) return;
+          if (q.time !== null) {
+            // Tocou no horário reservado: segue para o "Tudo certo?" já com o cancelamento marcado
+            setTime(q.time);
+            setCustom(false);
+            setReplace({ id: q.id, notify: notifyClient, key: `${date}|${q.time}` });
+            go(3);
+            return;
+          }
+          // O servidor barrou ao salvar: repete o mesmo agendar cancelando a reserva
+          if (!formRef.current || p.working) return;
+          const fd = new FormData(formRef.current);
+          fd.set("replaceReservedId", q.id);
+          fd.set("replaceNotify", notifyClient ? "1" : "0");
+          setReplace({ id: q.id, notify: notifyClient, key: `${date}|${time}` });
+          p.onSubmit(fd);
+        }}
       />
 
       <div className="flex min-h-0 flex-1 flex-col">
@@ -425,7 +470,16 @@ export function BookingSteps(p: BookingStepsProps) {
                 custom={custom}
                 outside={outside}
                 pauseText={pause ? pauseWarning(pause) : null}
-                error={p.fieldErr && (errField === "time" || errField === "date") ? messageFor(p.fieldErr.code) : null}
+                // SLOT_RESERVED e RESERVATION_PAID têm a pergunta e o toast próprios
+                error={
+                  p.fieldErr &&
+                  (errField === "time" || errField === "date") &&
+                  p.fieldErr.code !== "SLOT_RESERVED" &&
+                  p.fieldErr.code !== "RESERVATION_PAID"
+                    ? messageFor(p.fieldErr.code)
+                    : null
+                }
+                onReserved={(t, id) => setAskReserved({ id, time: t })}
                 onDate={(d) => {
                   setDate(d);
                   if (!custom) setTime("");
@@ -837,6 +891,7 @@ function WhenStep({
   error,
   onDate,
   onTime,
+  onReserved,
   onCustom,
 }: {
   headRef: React.RefObject<HTMLHeadingElement | null>;
@@ -854,6 +909,8 @@ function WhenStep({
   error: string | null;
   onDate: (d: string) => void;
   onTime: (t: string, fromSlots: boolean) => void;
+  /** Tocou num horário reservado (sinal pedido e não pago): a tela pergunta se mantém ou cancela. */
+  onReserved: (time: string, reservedId: string) => void;
   onCustom: () => void;
 }) {
   const start = date < today ? date : today;
@@ -862,12 +919,16 @@ function WhenStep({
   const key = `${date}|${serviceIds.join(",")}|${durationMin ?? ""}|${retry}`;
   // Resposta marcada com o pedido: trocar de dia mostra o carregando até chegar a do dia novo
   const [res, setRes] = useState<
-    { key: string; list: string[]; closed: boolean } | { key: string; error: true } | null
+    { key: string; list: string[]; reserved: ReservedSlot[]; closed: boolean } | { key: string; error: true } | null
   >(null);
   useEffect(() => {
     let alive = true;
     bookingSlots(date, serviceIds, durationMin)
-      .then((r) => alive && setRes(r.ok ? { key, list: r.data.slots, closed: r.data.closed } : { key, error: true }))
+      .then((r) => alive && setRes(
+            r.ok
+              ? { key, list: r.data.slots, reserved: r.data.reserved, closed: r.data.closed }
+              : { key, error: true },
+          ))
       .catch(() => alive && setRes({ key, error: true }));
     return () => {
       alive = false;
@@ -876,8 +937,11 @@ function WhenStep({
   const current = res?.key === key ? res : null;
   const slots = current && "error" in current ? "error" : null;
   const ready = current && !("error" in current) ? current : null;
-  const morning = ready?.list.filter((t) => t < "12:00") ?? [];
-  const afternoon = ready?.list.filter((t) => t >= "12:00") ?? [];
+  const reservedBy = new Map((ready?.reserved ?? []).map((r) => [r.time, r.appointmentId]));
+  // Livres e reservados na mesma grade, em ordem de horário
+  const all = ready ? [...new Set([...ready.list, ...reservedBy.keys()])].sort() : [];
+  const morning = all.filter((t) => t < "12:00");
+  const afternoon = all.filter((t) => t >= "12:00");
   const selectedOutside = !!time && !!ready && !ready.list.includes(time);
 
   return (
@@ -936,7 +1000,7 @@ function WhenStep({
               <Skeleton key={i} className="h-11 rounded-full" />
             ))}
           </div>
-        ) : ready.list.length === 0 ? (
+        ) : all.length === 0 ? (
           <p className="rounded-2xl bg-soft px-4 py-3 text-sm font-semibold text-primary-text">
             {ready.closed ? "Dia sem expediente." : "Sem horário livre neste dia."} Escolha outro dia ou use “Outro
             horário”.
@@ -950,17 +1014,30 @@ function WhenStep({
               <div key={label as string} role="group" aria-label={label as string} className="pb-3">
                 <p className="pb-2 text-xs font-bold uppercase tracking-wide text-muted">{label as string}</p>
                 <div className="grid grid-cols-3 gap-2 sm:grid-cols-4">
-                  {(list as string[]).map((t) => (
-                    <button
-                      key={t}
-                      type="button"
-                      aria-pressed={!custom && t === time}
-                      onClick={() => onTime(t, true)}
-                      className={`${chip} px-0 tabular-nums`}
-                    >
-                      {t}
-                    </button>
-                  ))}
+                  {(list as string[]).map((t) => {
+                    const holder = reservedBy.get(t);
+                    return holder ? (
+                      <button
+                        key={t}
+                        type="button"
+                        onClick={() => onReserved(t, holder)}
+                        className={`${chip} grid gap-0 border-wait bg-wait-bg px-0 py-1 leading-tight text-wait tabular-nums`}
+                      >
+                        {t}
+                        <span className="text-[11px] font-bold">Reservado</span>
+                      </button>
+                    ) : (
+                      <button
+                        key={t}
+                        type="button"
+                        aria-pressed={!custom && t === time}
+                        onClick={() => onTime(t, true)}
+                        className={`${chip} px-0 tabular-nums`}
+                      >
+                        {t}
+                      </button>
+                    );
+                  })}
                 </div>
               </div>
             ) : null,

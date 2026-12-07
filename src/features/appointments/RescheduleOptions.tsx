@@ -6,6 +6,7 @@ import { notify } from "@/components/feedback/toast";
 import { formatDatePref, type DatePref } from "@/features/messaging/date-pref";
 import { loadRescheduleOptions, rescheduleAppointment } from "./actions";
 import { NotifyAsk } from "./NotifyAsk";
+import { ReservedAsk } from "./ReservedAsk";
 import type { SlotOption } from "./reschedule-options";
 import { showRescheduleNotice } from "./reschedule-notice";
 import { warnSync } from "./sync-warning";
@@ -29,6 +30,7 @@ export function RescheduleOptions({ id, clientName, onSettled }: { id: string; c
   const [data, setData] = useState<Loaded | null>(null);
   const [failed, setFailed] = useState(false);
   const [picked, setPicked] = useState<SlotOption | null>(null);
+  const [reserved, setReserved] = useState<{ id: string; slot: SlotOption; notifyClient: boolean } | null>(null);
   const [pending, start] = useTransition();
 
   useEffect(() => {
@@ -45,12 +47,20 @@ export function RescheduleOptions({ id, clientName, onSettled }: { id: string; c
     };
   }, [id]);
 
-  function move(slot: SlotOption, notifyClient: boolean) {
+  function move(slot: SlotOption, notifyClient: boolean, replace?: { reservedId: string; notifyClient: boolean }) {
     if (!data) return;
     start(async () => {
-      const res = await rescheduleAppointment(id, slot.date, slot.time, data.durationMin, notifyClient).catch(() => null);
+      const res = await rescheduleAppointment(id, slot.date, slot.time, data.durationMin, notifyClient, replace).catch(
+        () => null,
+      );
       setPicked(null);
+      setReserved(null);
       if (!res || !res.ok) {
+        // Alguém reservou esse horário depois da busca: pergunta se mantém ou cancela
+        if (res && res.code === "SLOT_RESERVED" && res.reservedId) {
+          setReserved({ id: res.reservedId, slot, notifyClient });
+          return;
+        }
         notify.error(res ? res.code : "NETWORK");
         return;
       }
@@ -111,6 +121,15 @@ export function RescheduleOptions({ id, clientName, onSettled }: { id: string; c
       ) : (
         <p className="text-sm font-semibold">Sem horário livre perto desse dia. Combine pela conversa.</p>
       )}
+      <ReservedAsk
+        reservedId={reserved?.id ?? ""}
+        open={!!reserved}
+        onKeep={() => setReserved(null)}
+        onReplace={(replaceNotify) =>
+          reserved &&
+          move(reserved.slot, reserved.notifyClient, { reservedId: reserved.id, notifyClient: replaceNotify })
+        }
+      />
       {picked ? (
         <NotifyAsk
           title={`Remarcar para ${dayShort(picked.date)} às ${picked.time}?`}

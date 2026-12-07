@@ -23,6 +23,8 @@ import type { SessionUse } from "@/features/wallet/session-use";
 import { rescheduleAppointment } from "./actions";
 import { showRescheduleNotice } from "./reschedule-notice";
 import { NotifyAsk } from "./NotifyAsk";
+import { ReservedAsk } from "./ReservedAsk";
+import { isReserved } from "./reservation";
 import {
   conflictReason,
   dragSpan,
@@ -213,6 +215,16 @@ export function AgendaDay({
     name: string;
     undo: boolean;
   } | null>(null);
+  /** O servidor barrou o arraste por uma reserva: pergunta se mantém ou cancela (manter = o bloco volta). */
+  const [reservedAsk, setReservedAsk] = useState<{
+    reservedId: string;
+    id: string;
+    span: Span;
+    from: Span;
+    mode: DragMode;
+    notifyClient: boolean;
+    undo: boolean;
+  } | null>(null);
   const [detailId, setDetailId] = useState<string | null>(null);
   const [showTip, setShowTip] = useState(false);
   const [temp, setTemp] = useState<Span | null>(null);
@@ -229,8 +241,27 @@ export function AgendaDay({
     ...blocks.map((b) => ({ id: b.id, kind: "block" as const, label: b.reason ?? "", start: b.start, end: b.end })),
     ...(pause ? [{ id: PAUSE_ID, kind: "block" as const, label: "Pausa", ...pause }] : []),
   ];
-  /** Para mover um atendimento: a pausa não impede (só avisa), o resto continua ocupando. */
-  const movable = occupants.filter((o) => o.id !== PAUSE_ID);
+  /**
+   * Reserva (sinal pedido e não pago) não trava o arraste: o servidor decide e, se só ela atrapalha, a dona escolhe
+   * entre manter e cancelar (`ReservedAsk`).
+   */
+  const held = new Set(
+    appts
+      .filter((a) =>
+        isReserved(
+          {
+            status: a.status,
+            startsAt: toInstant(date, hhmm(a.start)),
+            depositRequestedCents: a.payment.requestedCents,
+            paidCents: a.payment.paidCents,
+          },
+          new Date(),
+        ),
+      )
+      .map((a) => a.id),
+  );
+  /** Para mover um atendimento: a pausa não impede (só avisa) e a reserva também não; o resto continua ocupando. */
+  const movable = occupants.filter((o) => o.id !== PAUSE_ID && !held.has(o.id));
   const lay = layoutColumns([...occupants, ...(temp ? [{ id: "temp", ...temp }] : [])]);
 
   const detailAppt = appts.find((a) => a.id === detailId);
@@ -287,13 +318,31 @@ export function AgendaDay({
     void save(q.id, q.span, q.from, q.mode, notifyClient, q.undo);
   }
 
-  async function save(id: string, span: Span, from: Span, mode: DragMode, notifyClient: boolean, isUndo = false) {
+  async function save(
+    id: string,
+    span: Span,
+    from: Span,
+    mode: DragMode,
+    notifyClient: boolean,
+    isUndo = false,
+    replace?: { reservedId: string; notifyClient: boolean },
+  ) {
     setMoved((m) => ({ ...m, [id]: span }));
     const name = firstName(appointments.find((a) => a.id === id)?.clientName ?? "");
-    const res = await rescheduleAppointment(id, date, hhmm(span.start), span.end - span.start, notifyClient).catch(
-      () => null,
-    );
+    const res = await rescheduleAppointment(
+      id,
+      date,
+      hhmm(span.start),
+      span.end - span.start,
+      notifyClient,
+      replace,
+    ).catch(() => null);
     if (!res || !res.ok) {
+      if (res && res.code === "SLOT_RESERVED" && res.reservedId) {
+        // O bloco fica onde foi solto enquanto a dona decide; manter = volta (ver ReservedAsk abaixo)
+        setReservedAsk({ reservedId: res.reservedId, id, span, from, mode, notifyClient, undo: isUndo });
+        return;
+      }
       setMoved((m) => ({ ...m, [id]: from }));
       notify.error(res ? res.code : "NETWORK");
       return;
@@ -742,6 +791,20 @@ export function AgendaDay({
           </Drawer.Content>
         </Drawer.Portal>
       </Drawer.Root>
+
+      <ReservedAsk
+        reservedId={reservedAsk?.reservedId ?? ""}
+        open={!!reservedAsk}
+        onKeep={() => {
+          if (reservedAsk) setMoved((m) => ({ ...m, [reservedAsk.id]: reservedAsk.from }));
+          setReservedAsk(null);
+        }}
+        onReplace={(replaceNotify) => {
+          const q = reservedAsk;
+          setReservedAsk(null);
+          if (q) void save(q.id, q.span, q.from, q.mode, q.notifyClient, q.undo, { reservedId: q.reservedId, notifyClient: replaceNotify });
+        }}
+      />
 
       <Drawer.Root
         direction={side}
