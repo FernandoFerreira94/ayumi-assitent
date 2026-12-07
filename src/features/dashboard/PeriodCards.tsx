@@ -1,5 +1,6 @@
 "use client";
 
+import { GoalBar } from "@/features/finance/GoalBar";
 import { useValuesHidden } from "@/features/finance/hide-values";
 import { formatBRL } from "@/lib/dates";
 import type { Dashboard } from "./data";
@@ -22,7 +23,7 @@ function Bar({ pct, tone = "var(--primary)" }: { pct: number; tone?: string }) {
  * Números do Painel no desktop/tablet: semana, mês (com a comparação ao mesmo período do mês anterior) e
  * confirmações de hoje. Os valores respeitam o olhinho de "ocultar valores" do cartão de hoje.
  */
-export function PeriodCards({ week, month, confirm }: Pick<Dashboard, "week" | "month" | "confirm">) {
+export function PeriodCards({ week, month, confirm, goal }: Pick<Dashboard, "week" | "month" | "confirm" | "goal">) {
   const masked = useValuesHidden() !== false;
   const money = (c: number) => (masked ? MASKED : formatBRL(c));
   const name = monthName(month.label);
@@ -48,7 +49,13 @@ export function PeriodCards({ week, month, confirm }: Pick<Dashboard, "week" | "
           )}
           saldo <span data-money>{money(month.balance)}</span>
         </p>
-        <Bar pct={month.forecast ? month.received / month.forecast : 0} />
+        {goal ? (
+          <div className="mt-2.5">
+            <GoalBar goalCents={goal.cents} progress={goal.progress} masked={masked} />
+          </div>
+        ) : (
+          <Bar pct={month.forecast ? month.received / month.forecast : 0} />
+        )}
       </section>
       <section aria-label="Confirmações de hoje" className={BOX}>
         <h2 className={BOX_TITLE}>Confirmações</h2>
