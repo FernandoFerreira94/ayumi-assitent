@@ -1,5 +1,5 @@
 import "server-only";
-import { eq, sql } from "drizzle-orm";
+import { and, eq, isNull, sql } from "drizzle-orm";
 import { getDb, withTenant } from "@/db/client";
 import { appointments, clients, services, tenants } from "@/db/schema";
 import { serviceLabel } from "@/features/appointments/core";
@@ -55,17 +55,70 @@ export type DepositLinkOutcome = {
   info?: { client: string; service: string; startsAt: Date; cents: number };
 };
 
+/** Janela em que um envio em andamento (trava em deposit_link_sent_at) barra o outro: "Mandar agora" + worker. */
+const CLAIM_WINDOW_MS = 60_000;
+
+const loadAppointment = (tenantId: string, appointmentId: string) =>
+  withTenant(tenantId, (tx) =>
+    tx
+      .select({
+        clientId: clients.id,
+        client: clients.name,
+        phone: clients.phoneE164,
+        optedOut: clients.optedOutAt,
+        service: serviceLabel,
+        startsAt: appointments.startsAt,
+        status: appointments.status,
+        requested: appointments.depositRequestedCents,
+        paid: paidCentsSql,
+        owed: owedCentsSql,
+      })
+      .from(appointments)
+      .innerJoin(clients, eq(clients.id, appointments.clientId))
+      .innerJoin(services, eq(services.id, appointments.serviceId))
+      .where(eq(appointments.id, appointmentId)),
+  ).then((rows) => rows[0]);
+
+/**
+ * Trava o envio: grava deposit_link_sent_at = now só se não há outro envio nos últimos 60 s (a linha fica travada
+ * até o fim da transação, então duas chamadas simultâneas passam uma de cada vez). Devolve o valor anterior, ou
+ * undefined se outra chamada já está mandando.
+ */
+async function claimSend(tenantId: string, appointmentId: string, now: Date): Promise<{ prev: Date | null } | undefined> {
+  const rows = await withTenant(tenantId, (tx) =>
+    tx.execute<{ prev: Date | null }>(sql`
+      with cur as (select id, deposit_link_sent_at as prev from appointments where id = ${appointmentId} for update)
+      update appointments a set deposit_link_sent_at = ${now.toISOString()}::timestamptz from cur
+      where a.id = cur.id
+        and (cur.prev is null or cur.prev <= ${new Date(now.getTime() - CLAIM_WINDOW_MS).toISOString()}::timestamptz)
+      returning cur.prev`),
+  );
+  const row = [...rows][0];
+  return row ? { prev: row.prev ? new Date(row.prev) : null } : undefined;
+}
+
+/** Devolve a trava (envio que não saiu); só mexe se o valor ainda é o da nossa trava. */
+const releaseSend = (tenantId: string, appointmentId: string, now: Date, prev: Date | null) =>
+  withTenant(tenantId, (tx) =>
+    tx
+      .update(appointments)
+      .set({ depositLinkSentAt: prev })
+      .where(and(eq(appointments.id, appointmentId), eq(appointments.depositLinkSentAt, now))),
+  ).catch((e) => log("warn", "deposit_link_release_failed", errCode(e)));
+
 /**
  * Manda a cobrança do sinal agora (sem esperar o dia agendado): usada pela rodada do worker e, depois, pelo botão
  * "Mandar agora". Só envia se o horário ainda é uma reserva, a cliente tem telefone e não pediu SAIR e o
  * estabelecimento tem WhatsApp. Saiu = limpa o agendamento e grava quando o link foi (segura o "Sinal pendente").
- * Nunca lança.
+ * Duas chamadas ao mesmo tempo: só uma envia (trava em deposit_link_sent_at; a outra volta skipped). Nunca lança.
  */
 export async function sendDepositLinkNow(
   tenantId: string,
   appointmentId: string,
   now = new Date(),
 ): Promise<DepositLinkOutcome> {
+  let claim: { prev: Date | null } | undefined;
+  let info: DepositLinkOutcome["info"];
   try {
     const [t] = await getDb()
       .select({
@@ -78,26 +131,7 @@ export async function sendDepositLinkNow(
       .from(tenants)
       .where(eq(tenants.id, tenantId));
     const port = t?.instance ? messagingForInstance(t.instance) : null;
-    if (!port) return { r: "skipped", code: "WHATSAPP_OFFLINE" };
-    const [a] = await withTenant(tenantId, (tx) =>
-      tx
-        .select({
-          clientId: clients.id,
-          client: clients.name,
-          phone: clients.phoneE164,
-          optedOut: clients.optedOutAt,
-          service: serviceLabel,
-          startsAt: appointments.startsAt,
-          status: appointments.status,
-          requested: appointments.depositRequestedCents,
-          paid: paidCentsSql,
-          owed: owedCentsSql,
-        })
-        .from(appointments)
-        .innerJoin(clients, eq(clients.id, appointments.clientId))
-        .innerJoin(services, eq(services.id, appointments.serviceId))
-        .where(eq(appointments.id, appointmentId)),
-    );
+    const a = await loadAppointment(tenantId, appointmentId);
     if (!a) return { r: "skipped", code: "NOT_FOUND" };
     if (!a.phone) return { r: "skipped", code: "NO_PHONE" };
     if (a.optedOut) return { r: "skipped", code: "CLIENT_OPTED_OUT" };
@@ -108,7 +142,13 @@ export async function sendDepositLinkNow(
     if (!reserved) return { r: "skipped", code: "APPOINTMENT_CLOSED" };
 
     const left = (a.requested ?? 0) - a.paid;
-    const info = { client: a.client, service: a.service, startsAt: a.startsAt, cents: left };
+    info = { client: a.client, service: a.service, startsAt: a.startsAt, cents: left };
+    // Sem WhatsApp do estabelecimento o link não sai: falha (a dona é avisada), não "pulado"
+    if (!port || !t) return { r: "failed", code: "WHATSAPP_OFFLINE", info };
+
+    claim = await claimSend(tenantId, appointmentId, now);
+    if (!claim) return { r: "skipped", code: "MESSAGE_JUST_SENT" };
+
     // Mercado Pago: cobrança nova com prazo de 24 h a partir de agora (ou até 2 h antes do horário). Sem conta
     // ativa ou sem tempo para o link, cai no Pix próprio, como na mensagem de agendamento
     const charge =
@@ -118,6 +158,12 @@ export async function sendDepositLinkNow(
             return null;
           })
         : null;
+    // Sem cobrança do MP e sem chave Pix não há o que mandar: falha, em vez de "já te passo como pagar"
+    if (!charge && !t.pixKey?.trim()) {
+      log("warn", "deposit_link_no_way_to_pay", {});
+      await releaseSend(tenantId, appointmentId, now, claim.prev);
+      return { r: "failed", code: "VALIDATION", info };
+    }
     const full = isFullRequest(a.requested, a.owed);
     const code = charge ? null : pixCopyPaste({ key: t.pixKey, name: t.name, city: t.city, cents: left });
     const text = charge
@@ -131,6 +177,7 @@ export async function sendDepositLinkNow(
     const res = await sendDirect(port, a.phone, text);
     if (!res.ok) {
       log("warn", "deposit_link_failed", { code: res.code });
+      await releaseSend(tenantId, appointmentId, now, claim.prev);
       return { r: "failed", code: res.code, info };
     }
     await withTenant(tenantId, async (tx) => {
@@ -166,8 +213,34 @@ export async function sendDepositLinkNow(
     return { r: "sent", info };
   } catch (e) {
     log("warn", "deposit_link_error", errCode(e));
-    return { r: "failed", code: "UNKNOWN" };
+    if (claim) await releaseSend(tenantId, appointmentId, now, claim.prev);
+    // Dados só para o aviso ao responsável; se nem isso der, fica o log
+    if (!info) {
+      const a = await loadAppointment(tenantId, appointmentId).catch(() => undefined);
+      if (a) info = { client: a.client, service: a.service, startsAt: a.startsAt, cents: (a.requested ?? 0) - a.paid };
+    }
+    return { r: "failed", code: "UNKNOWN", info };
   }
+}
+
+/**
+ * Retry de instabilidade: reagenda o link em 5 min, mas só se nada mudou desde que a rodada o tomou (a dona não
+ * agendou outro dia, não foi enviado por outro caminho, o horário continua uma reserva em aberto).
+ */
+export async function rescheduleDepositLink(tenantId: string, appointmentId: string, now: Date): Promise<void> {
+  await withTenant(tenantId, (tx) =>
+    tx
+      .update(appointments)
+      .set({ depositLinkAt: nextSendable(new Date(now.getTime() + LINK_RETRY_MS)) })
+      .where(
+        and(
+          eq(appointments.id, appointmentId),
+          isNull(appointments.depositLinkAt),
+          isNull(appointments.depositLinkSentAt),
+          eq(appointments.status, "pending_confirmation"),
+        ),
+      ),
+  ).catch((e) => log("warn", "deposit_link_retry_mark_failed", errCode(e)));
 }
 
 /**
@@ -198,12 +271,7 @@ export async function sendDueDepositLinks(
       run.failed++;
       const startsAt = new Date(row.starts_at);
       if (o.code === "WHATSAPP_UNAVAILABLE" && startsAt.getTime() - now.getTime() >= LINK_RETRY_MIN_LEAD_MS) {
-        await withTenant(tenantId, (tx) =>
-          tx
-            .update(appointments)
-            .set({ depositLinkAt: nextSendable(new Date(now.getTime() + LINK_RETRY_MS)) })
-            .where(eq(appointments.id, row.id)),
-        ).catch((e) => log("warn", "deposit_link_retry_mark_failed", errCode(e)));
+        await rescheduleDepositLink(tenantId, row.id, now);
       } else if (push && o.info)
         await withTenant(tenantId, (tx) =>
           sendToAll(tx, push, {
