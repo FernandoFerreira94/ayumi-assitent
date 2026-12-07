@@ -1,5 +1,6 @@
 import { describe, expect, it } from "vitest";
-import { buildYearDays, MAX_PILLS } from "@/features/calendar/data";
+import { buildYearDays } from "@/features/calendar/data";
+import { MAX_PILLS } from "@/features/calendar/grid";
 
 // 18:00 em São Paulo (UTC-3) = 21:00Z
 const at = (day: string, hm: string) => new Date(`${day}T${hm}:00-03:00`);
