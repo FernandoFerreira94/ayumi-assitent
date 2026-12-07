@@ -653,6 +653,7 @@ export function ClientCardContent({
           <ClientPackages
             clientId={client.id}
             clientName={client.name}
+            phone={client.phone}
             packages={data.packages}
             nested={nested}
             onChanged={load}

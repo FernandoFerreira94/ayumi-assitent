@@ -9,8 +9,11 @@ import { centsToField } from "@/features/appointments/PaymentFields";
 import { METHOD_LABEL, PAYMENT_METHODS, type PaymentMethod } from "@/features/appointments/payment";
 import { formatBRL } from "@/lib/dates";
 import { messageFor, type ErrorCode } from "@/lib/errors";
+import { firstName } from "@/lib/names";
+import { ChatSheet } from "@/features/messaging/ChatSheet";
 import { refundCreditAction } from "./actions";
 import { SellPackageSheet } from "./PackageSheets";
+import { packageBalanceText } from "./package-text";
 
 const chip =
   "inline-flex min-h-11 flex-1 items-center justify-center rounded-full border border-line bg-surface px-3 text-sm font-bold transition-colors aria-pressed:border-primary aria-pressed:bg-primary aria-pressed:text-on-primary";
@@ -209,18 +212,29 @@ function RefundSheet({
   );
 }
 
-export type PackageCard = { id: string; name: string; left: number; total: number; until: string | null }[];
+export type PackageCard = {
+  id: string;
+  name: string;
+  left: number;
+  total: number;
+  until: string | null;
+  /** AAAA-MM-DD, para o texto do saldo */
+  expiresOn: string | null;
+}[];
 
 /** Pacotes da cliente na ficha (sessões que restam e validade) e "Vender pacote". */
 export function ClientPackages({
   clientId,
   clientName,
+  phone,
   packages,
   nested,
   onChanged,
 }: {
   clientId: string;
   clientName: string;
+  /** Já formatado; vazio = sem telefone */
+  phone: string;
   packages: PackageCard;
   nested: boolean;
   onChanged: () => void;
@@ -242,8 +256,27 @@ export function ClientPackages({
                 {p.name}
                 {p.until ? <span className="text-muted"> · até {p.until}</span> : null}
               </span>
-              <span className="shrink-0 font-bold tabular-nums text-primary-text">
-                {p.left} de {p.total}
+              <span className="flex shrink-0 items-center gap-2">
+                <span className="font-bold tabular-nums text-primary-text">
+                  {p.left} de {p.total}
+                </span>
+                <ChatSheet
+                  clientId={clientId}
+                  clientName={clientName}
+                  phone={phone}
+                  nested={nested}
+                  initialText={packageBalanceText({
+                    firstName: firstName(clientName),
+                    packageName: p.name,
+                    used: p.total - p.left,
+                    total: p.total,
+                    expiresOn: p.expiresOn,
+                    next: null,
+                  })}
+                  triggerClassName="btn-tint inline-flex min-h-9 items-center justify-center rounded-full px-3 text-xs font-bold"
+                >
+                  Enviar saldo
+                </ChatSheet>
               </span>
             </li>
           ))}

@@ -3,8 +3,10 @@ import { and, eq, sql } from "drizzle-orm";
 import { getDb, withTenant } from "@/db/client";
 import { appointments, clients, services, tenants } from "@/db/schema";
 import { fail, ok, type ActionResult } from "@/lib/errors";
+import { formatTime, todayStr } from "@/lib/dates";
 import { errCode } from "@/lib/log";
 import { firstName } from "@/lib/names";
+import { phoneLabel } from "@/lib/phone";
 import { serviceLabel } from "@/features/appointments/core";
 import { isFullRequest } from "@/features/appointments/reservation";
 import { DEFAULT_REMINDER_HOURS, reminderText } from "@/features/reminders/core";
@@ -13,6 +15,7 @@ import { depositDueText, isDepositDue, type MessageData } from "@/features/remin
 import { mpEnabled } from "@/features/payments/accounts";
 import { mapLinkUrl } from "@/features/salon/map-link";
 import { owedCentsSql, paidCentsSql } from "@/features/wallet/core";
+import { packageBalanceText } from "@/features/wallet/package-text";
 import { sessionUseSql } from "@/features/wallet/packages";
 import { parseSessionUse } from "@/features/wallet/session-use";
 import { whatsappState, type WhatsAppState } from "@/features/shell/status";
@@ -51,6 +54,8 @@ export type AppointmentMessages = {
      */
     deposit: { cents: number; online: boolean } | null;
   };
+  /** Horário de pacote: texto do saldo pronto para a dona revisar e enviar na conversa (nada sai sozinho) */
+  balance: { clientId: string; phone: string; text: string } | null;
 };
 
 async function loadRow(tenantId: string, appointmentId: string) {
@@ -85,6 +90,7 @@ async function loadRow(tenantId: string, appointmentId: string) {
         paidCents: paidCentsSql,
         owedCents: owedCentsSql,
         session: sessionUseSql(appointments.id, appointments.clientPackageId, appointments.startsAt),
+        packageExpiresOn: sql<string | null>`(select cp.expires_on::text from client_packages cp where cp.id = ${appointments.clientPackageId})`,
         reminderSentAt: appointments.reminderSentAt,
         bookingSentAt: appointments.bookingSentAt,
         bookingRetryAt: appointments.bookingRetryAt,
@@ -158,6 +164,25 @@ class NotSent extends Error {
 const sendable = (a: Row) =>
   !!a.phone && (a.status === "pending_confirmation" || a.status === "confirmed");
 
+/** "Saldo do pacote": só quando o horário usa uma sessão de pacote. */
+function balanceOf(a: Row, now: Date): AppointmentMessages["balance"] {
+  const use = parseSessionUse(a.session);
+  if (!use) return null;
+  const next = a.startsAt > now ? a.startsAt : null;
+  return {
+    clientId: a.clientId,
+    phone: phoneLabel(a.phone),
+    text: packageBalanceText({
+      firstName: firstName(a.client),
+      packageName: use.name,
+      used: use.total - use.left,
+      total: use.total,
+      expiresOn: a.packageExpiresOn,
+      next: next && { date: todayStr(next), time: formatTime(next) },
+    }),
+  };
+}
+
 export async function loadAppointmentMessages(
   tenantId: string,
   appointmentId: string,
@@ -190,6 +215,7 @@ export async function loadAppointmentMessages(
       preview: confirmText(tenantId, t, a, now),
       deposit: depositDueOf(t, a) ? { cents: depositDueOf(t, a), online: onlineDeposit(t) } : null,
     },
+    balance: balanceOf(a, now),
   });
 }
 
