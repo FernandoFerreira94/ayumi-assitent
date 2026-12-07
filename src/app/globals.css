@@ -3325,18 +3325,30 @@ textarea {
   }
 }
 
-/* Conexões (WhatsApp, calendário, notificação, localização): 4 ícones bem juntos, cada um num círculo verde (ligado) ou vermelho (desligado).
+/* Conexões (WhatsApp, calendário, notificação, localização): 4 ícones sobrepostos como avatares de seguidores, cada um num círculo verde (ligado) ou vermelho (desligado).
    Usado na faixa do menu do celular (.conn-strip) e no cartão do botão Conexões do menu lateral (.conn-menu). */
 .conn-tiles {
   display: flex;
   align-items: center;
-  gap: 12px;
   margin: 0;
   padding: 0;
   list-style: none;
 }
+/* Cada avatar entra por cima do anterior; o anel de fundo (box-shadow) recorta a sobreposição */
+.conn-tiles > li {
+  position: relative;
+}
+.conn-tiles > li + li {
+  margin-left: -10px;
+}
+.conn-tiles > li:hover,
+.conn-tiles > li:focus-within {
+  z-index: 1;
+}
 .conn-tile {
   position: relative;
+  background: var(--surface, #fff);
+  box-shadow: 0 0 0 2px var(--surface, #fff);
   display: grid;
   place-content: center;
   width: 36px;
@@ -3362,8 +3374,8 @@ textarea {
 .conn-strip {
   padding: 2px 0;
 }
-.conn-strip .conn-tiles {
-  gap: 6px;
+.conn-strip .conn-tiles > li + li {
+  margin-left: -8px;
 }
 .conn-strip .conn-tile {
   width: 30px;
