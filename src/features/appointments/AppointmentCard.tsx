@@ -1,12 +1,14 @@
 "use client";
 
+import { useRouter } from "next/navigation";
 import { useEffect, useState, useTransition } from "react";
 import { notify } from "@/components/feedback/toast";
 import { Icon } from "@/components/ui/Icon";
 import type { SyncResult } from "@/features/google/sync";
 import { ChatGlyph, ChatSheet } from "@/features/messaging/ChatSheet";
+import { ClientMessagesSheet } from "@/features/messaging/ClientMessagesSheet";
 import { cancelReturnPrompt, openReturnPrompt } from "@/features/returns/ReturnPrompt";
-import { formatBRL, toInstant } from "@/lib/dates";
+import { formatBRL, formatShortDate, toInstant } from "@/lib/dates";
 import type { Outcome } from "@/features/wallet/rules";
 import { sessionUseText, type SessionUse } from "@/features/wallet/session-use";
 import type { ActionResult } from "@/lib/errors";
@@ -15,6 +17,7 @@ import { NotifyAsk } from "./NotifyAsk";
 import { RescheduleOptions } from "./RescheduleOptions";
 import { EditAppointmentSheet } from "./EditAppointmentSheet";
 import { EditDetailsSheet } from "./EditDetailsSheet";
+import { mainAction } from "./main-action";
 import { canMarkNoShow, noShowHint } from "./no-show";
 import type { PaymentView } from "./payment";
 import { PaymentSheet } from "./PaymentSheet";
@@ -118,7 +121,16 @@ export function AppointmentCard({
   const startsAt = toInstant(date, startHHMM);
   const startMs = startsAt.getTime();
   const [now, setNow] = useState(() => Date.now());
+  const router = useRouter();
+  // Sinal pago pelo Mercado Pago depois que a tela abriu: a faixa "Sinal pedido" e o "Aguardando confirmação" ficaram
+  // velhos (o servidor já confirmou o horário). Some com a faixa na hora e busca a situação nova
+  const [onlinePaid, setOnlinePaid] = useState(false);
+  const stalePaid = onlinePaid && payment?.state === "deposit_requested";
+  useEffect(() => {
+    if (stalePaid) router.refresh();
+  }, [stalePaid, router]);
   const noShowOk = canMarkNoShow(startsAt, new Date(now));
+  const action = mainAction({ status, past, startsAt, now: new Date(now) });
   // Aviso de cancelamento só faz sentido antes do horário
   // Sem telefone (cliente do Instagram): nada para avisar no WhatsApp
   const canTell = !past && startMs > now && !!clientPhone;
@@ -172,7 +184,8 @@ export function AppointmentCard({
   const tile =
     "btn-glass action-tile flex min-h-16 flex-col items-center justify-center gap-1 rounded-2xl px-1 text-sm font-bold disabled:opacity-60";
   return (
-    <li className="glass grid gap-2 rounded-2xl px-4 py-3" aria-busy={pending}>
+    // grid-cols-1 = minmax(0, 1fr): texto longo de uma linha (truncate) não alarga o cartão além da tela
+    <li className="glass grid min-w-0 grid-cols-1 gap-2 rounded-2xl px-4 py-3" aria-busy={pending}>
       <div className="flex items-baseline justify-between gap-3">
         <p className="font-bold">
           <span className="text-primary-text">{time}</span> · {clientName}
@@ -182,7 +195,7 @@ export function AppointmentCard({
       <p className="text-sm font-semibold text-muted">
         {serviceName} · {status === "done" && autoDone ? "Concluído pelo sistema" : LABEL[status]}
       </p>
-      {payment && status !== "cancelled" && status !== "no_show" ? (
+      {payment && !stalePaid && status !== "cancelled" && status !== "no_show" ? (
         <PaymentSheet
           id={id}
           clientName={clientName}
@@ -219,10 +232,12 @@ export function AppointmentCard({
         </PaymentSheet>
       ) : null}
       {payment &&
-      (payment.state === "deposit_requested" || payment.state === "deposit") &&
+      (payment.state === "deposit_requested" ||
+        payment.state === "deposit" ||
+        (status === "done" && payment.state === "on_service")) &&
       status !== "cancelled" &&
       status !== "no_show" ? (
-        <OnlineDepositStatus appointmentId={id} />
+        <OnlineDepositStatus appointmentId={id} canSend={open} onPaid={() => setOnlinePaid(true)} />
       ) : null}
       {session && status !== "cancelled" ? (
         <p
@@ -265,29 +280,27 @@ export function AppointmentCard({
       {status === "reschedule_requested" && !past ? (
         <RescheduleOptions id={id} clientName={clientName} onSettled={onSettled} />
       ) : null}
-      {open ? (
-        /* Ação principal grande; abaixo, todas as outras à vista (sem "Mais") */
-        status !== "confirmed" && !past ? (
-          <button
-            type="button"
-            disabled={pending}
-            onClick={() => change("confirmed")}
-            className={`${btn} btn-tint w-full`}
-          >
-            <Icon name="check" size={18} />
-            {busy === "confirmed" ? "Confirmando…" : "Confirmar"}
-          </button>
-        ) : (
-          <button
-            type="button"
-            disabled={pending}
-            onClick={() => change("done", status)}
-            className={`${btn} btn-tint w-full`}
-          >
-            <Icon name="checkCircle" size={18} />
-            {busy === "done" ? "Salvando…" : "Concluir"}
-          </button>
-        )
+      {/* Ação principal grande; abaixo, todas as outras à vista (sem "Mais") */}
+      {action === "confirm" ? (
+        <button
+          type="button"
+          disabled={pending}
+          onClick={() => change("confirmed")}
+          className={`${btn} btn-tint w-full`}
+        >
+          <Icon name="check" size={18} />
+          {busy === "confirmed" ? "Confirmando…" : "Confirmar"}
+        </button>
+      ) : action === "conclude" ? (
+        <button
+          type="button"
+          disabled={pending}
+          onClick={() => change("done", status)}
+          className={`${btn} btn-tint w-full`}
+        >
+          <Icon name="checkCircle" size={18} />
+          {busy === "done" ? "Salvando…" : "Concluir"}
+        </button>
       ) : null}
       <div className="grid grid-cols-3 gap-2">
         <ChatSheet
@@ -326,12 +339,32 @@ export function AppointmentCard({
           />
         ) : null}
       </div>
+      {/* Mensagem de agendamento e pedido de confirmação na mão (03/12): horário futuro, em aberto, com telefone */}
+      {(status === "pending_confirmation" || status === "confirmed") && canTell ? (
+        <ClientMessagesSheet
+          id={id}
+          clientName={clientName}
+          when={`${formatShortDate(date)} · ${startHHMM} · ${serviceName}`}
+          nested={inSheet}
+        />
+      ) : null}
       {open || status === "done" ? (
         <>
           {/* Concluído (pelo sistema ou sem querer) ainda pode virar falta ou cancelamento */}
           <p className="mt-1 text-xs font-bold uppercase tracking-wide text-muted">
             {open ? "Se não acontecer" : "Trocar status"}
           </p>
+          {status === "done" && startMs > now ? (
+            <button
+              type="button"
+              disabled={pending}
+              onClick={() => change("confirmed", "done")}
+              className={`${btn} btn-tint w-full`}
+            >
+              <Icon name="undo" size={18} />
+              {busy === "confirmed" ? "Reabrindo…" : "Reabrir horário"}
+            </button>
+          ) : null}
           <div className="grid grid-cols-2 gap-2">
             <button
               type="button"

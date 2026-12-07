@@ -12,9 +12,11 @@ const row = (p: Partial<UsageRow>): UsageRow => ({
   whatsapp: false,
   plan: "individual",
   clients: 0,
-  appts30: 0,
-  msgsOut30: 0,
-  msgsIn30: 0,
+  apptsMonth: 0,
+  systemMsgsMonth: 0,
+  phoneMsgsMonth: 0,
+  failedMsgsMonth: 0,
+  msgsInMonth: 0,
   ...p,
 });
 
@@ -22,14 +24,14 @@ describe("summarizeUsage", () => {
   it("ativo = usou em até 7 dias; média de mensagens só entre os ativos", () => {
     const s = summarizeUsage(
       [
-        row({ lastSeenAt: new Date(NOW.getTime() - DAY), whatsapp: true, appts30: 10, msgsOut30: 100 }),
-        row({ lastSeenAt: new Date(NOW.getTime() - 7 * DAY), msgsOut30: 50 }),
-        row({ lastSeenAt: new Date(NOW.getTime() - 8 * DAY), msgsOut30: 999 }),
+        row({ lastSeenAt: new Date(NOW.getTime() - DAY), whatsapp: true, apptsMonth: 10, systemMsgsMonth: 100 }),
+        row({ lastSeenAt: new Date(NOW.getTime() - 7 * DAY), systemMsgsMonth: 50 }),
+        row({ lastSeenAt: new Date(NOW.getTime() - 8 * DAY), systemMsgsMonth: 999 }),
         row({}),
       ],
       NOW,
     );
-    expect(s).toEqual({ salons: 4, active7: 2, whatsapp: 1, appts30: 10, msgsOut30: 1149, msgsPerActive: 75 });
+    expect(s).toEqual({ salons: 4, active7: 2, whatsapp: 1, apptsMonth: 10, systemMsgsMonth: 1149, phoneMsgsMonth: 0, msgsPerActive: 75 });
   });
 
   it("sem salão ativo, média é null", () => {

@@ -1,9 +1,10 @@
 "use client";
 
+import Link from "next/link";
 import type { Status } from "@/features/appointments/schema";
-import { formatTime } from "@/lib/dates";
+import { formatTime, todayStr } from "@/lib/dates";
 import type { TeamGroup } from "./drawer";
-import { sameTimeNext, untilLabel } from "./rules";
+import { appointmentHref, sameTimeNext, untilLabel } from "./rules";
 import { initials, useNow } from "./use-now";
 
 /** Item de "Depois": hora, cliente, serviço e situação. */
@@ -14,6 +15,8 @@ export type LaterItem = {
   serviceName: string;
   serviceColor: string | null;
   status: Status;
+  /** Só nos de "Amanhã": a gaveta filtra pela profissional do chip. */
+  professionalId?: string;
 };
 
 const STATUS: Partial<Record<Status, { text: string; cls: string }>> = {
@@ -26,7 +29,7 @@ const STATUS: Partial<Record<Status, { text: string; cls: string }>> = {
 const softOf = (color: string | null) =>
   color ? { background: `var(--svc-${color}-soft)`, color: `var(--svc-${color}-ink)` } : undefined;
 
-/** Lista de quem vem depois (a mesma na vista única e nos blocos de Todas). */
+/** Lista de quem vem depois (a mesma na vista única e nos blocos de Todas). Tocar leva à agenda do dia dele. */
 export function LaterList({ items, compact = false }: { items: LaterItem[]; compact?: boolean }) {
   return (
     <ul className={compact ? "grid gap-1" : "grid gap-2"}>
@@ -34,23 +37,38 @@ export function LaterList({ items, compact = false }: { items: LaterItem[]; comp
         const status = STATUS[item.status];
         const color = item.serviceColor || "lav";
         return (
-          <li
-            key={item.id}
-            className={`next-later-item flex items-center gap-3 rounded-2xl ${compact ? "px-2 py-1.5" : "px-3 py-2.5"}`}
-          >
-            <span className="w-11 shrink-0 text-sm font-bold tabular-nums">{formatTime(item.startsAt)}</span>
-            <span aria-hidden="true" className="h-9 w-1 shrink-0 rounded-full" style={{ background: `var(--svc-${color})` }} />
-            <div className="min-w-0 flex-1">
-              <p className="truncate text-sm font-bold">{item.clientName}</p>
-              <p className="truncate text-xs font-semibold text-muted">{item.serviceName}</p>
-            </div>
-            {status ? (
-              <span className={`shrink-0 rounded-full px-2.5 py-1 text-xs font-bold ${status.cls}`}>{status.text}</span>
-            ) : null}
+          <li key={item.id}>
+            <Link
+              href={appointmentHref(item.startsAt, item.id, todayStr())}
+              className={`next-later-item flex items-center gap-3 rounded-2xl ${compact ? "px-2 py-1.5" : "px-3 py-2.5"}`}
+            >
+              <span className="w-11 shrink-0 text-sm font-bold tabular-nums">{formatTime(item.startsAt)}</span>
+              <span aria-hidden="true" className="h-9 w-1 shrink-0 rounded-full" style={{ background: `var(--svc-${color})` }} />
+              <div className="min-w-0 flex-1">
+                <p className="truncate text-sm font-bold">{item.clientName}</p>
+                <p className="truncate text-xs font-semibold text-muted">{item.serviceName}</p>
+              </div>
+              {status ? (
+                <span className={`shrink-0 rounded-full px-2.5 py-1 text-xs font-bold ${status.cls}`}>{status.text}</span>
+              ) : null}
+            </Link>
           </li>
         );
       })}
     </ul>
+  );
+}
+
+/** Seção da gaveta com título e a lista; vazia mostra `empty`, se houver (sem `empty`, some). */
+export function LaterSection({ id, title, items, empty }: { id: string; title: string; items: LaterItem[]; empty?: string }) {
+  if (items.length === 0 && !empty) return null;
+  return (
+    <section aria-labelledby={id} className="mt-4">
+      <h3 id={id} className="pb-2 text-xs font-bold uppercase tracking-wide text-muted">
+        {title}
+      </h3>
+      {items.length === 0 ? <p className="text-sm font-semibold text-muted">{empty}</p> : <LaterList items={items} />}
+    </section>
   );
 }
 
@@ -102,7 +120,7 @@ export function TeamChips({
  * ainda tem gente hoje (avatar na cor dela, a próxima em destaque e até 3 depois). Tocar na próxima abre a
  * vista dela (`onPick`), com a ficha completa da cliente.
  */
-export function TeamAll({ groups, onPick }: { groups: TeamGroup[]; onPick: (id: string) => void }) {
+export function TeamAll({ groups, onPick, isToday = true }: { groups: TeamGroup[]; onPick: (id: string) => void; isToday?: boolean }) {
   const now = useNow();
   const same = sameTimeNext(
     groups.map((g) => ({ next: g.next ? { row: { startsAt: g.next.startsAt }, current: g.next.current } : null })),
@@ -127,11 +145,12 @@ export function TeamAll({ groups, onPick }: { groups: TeamGroup[]; onPick: (id: 
                 {g.label.trim().slice(0, 2).toUpperCase()}
               </span>
               <h3 className="truncate text-sm font-bold">{g.label}</h3>
-              <span className="ml-auto shrink-0 text-xs font-semibold text-muted">{g.count} hoje</span>
+              <span className="ml-auto shrink-0 text-xs font-semibold text-muted">{g.count} {isToday ? "hoje" : "no dia"}</span>
             </div>
             {g.next ? (
               <button
                 type="button"
+                data-keep-open
                 onClick={() => onPick(g.professionalId)}
                 className="flex min-h-14 w-full items-center gap-3 rounded-2xl bg-surface px-2.5 py-2 text-left"
               >
@@ -149,7 +168,7 @@ export function TeamAll({ groups, onPick }: { groups: TeamGroup[]; onPick: (id: 
                   </span>
                 </span>
                 <span className="shrink-0 text-base font-bold text-primary-text">
-                  {g.next.current ? "agora" : now ? untilLabel(g.next.startsAt, now) : null}
+                  {g.next.current ? "agora" : isToday && now ? untilLabel(g.next.startsAt, now) : null}
                 </span>
               </button>
             ) : null}

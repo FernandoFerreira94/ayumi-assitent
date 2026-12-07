@@ -4,10 +4,10 @@ import { listDay } from "@/features/appointments/core";
 import { isServiceColor } from "@/features/services/catalog";
 import type { AgendaScope } from "@/features/team/agenda-scope";
 import { listProfessionals } from "@/features/team/core";
-import { dayRange } from "@/lib/dates";
+import { addDays, dayRange, todayStr } from "@/lib/dates";
 import { loadNext, type DayRow, type NextInfo } from "./next";
 import type { LaterItem } from "./NextDrawer";
-import { groupUpcoming, upcoming } from "./rules";
+import { groupUpcoming, openOfDay, upcoming } from "./rules";
 
 /** Um bloco da gaveta no Empresa: a profissional, quantas faltam hoje, a próxima dela e até 3 depois. */
 export type TeamGroup = {
@@ -23,6 +23,8 @@ export type DrawerData = {
   /** Vista única (Individual, login de profissional, ou a profissional do filtro no Empresa). */
   next: NextInfo | null;
   later: LaterItem[];
+  /** Atendimentos abertos do dia seguinte (com a profissional, para o chip filtrar). */
+  tomorrow: LaterItem[];
   /** Número da lingueta: o do filtro do Painel (todas, ou só a profissional escolhida). */
   count: number;
   /** Só com 2+ profissionais ativas: chips "Todas" + uma por profissional. `initial` = o filtro do Painel. */
@@ -36,10 +38,12 @@ const laterItem = (r: DayRow): LaterItem => ({
   serviceName: r.serviceName,
   serviceColor: r.serviceColor,
   status: r.status,
+  professionalId: r.professionalId,
 });
 
 /**
- * Dados da Gaveta dos Próximos (celular, hoje). `rows` = o dia já no filtro do Painel.
+ * Dados da Gaveta dos Próximos (celular, dia aberto + dia seguinte). `rows` = o dia já no filtro do Painel.
+ * Em outro dia que não hoje, a contagem parte do começo dele (hoje, de agora).
  * Sem opções de profissional (salão de uma só, ou login de profissional): o caminho de sempre, com o resumo
  * da cliente contado só nos atendimentos da profissional logada (`professionalId`).
  * Com 2+ ativas: um grupo por profissional, na ordem do filtro, com o dia inteiro (sem filtro); `seeMoney` false
@@ -56,10 +60,13 @@ export async function loadDrawer(
     seeMoney: boolean;
   },
 ): Promise<DrawerData> {
+  const ref = date === todayStr(now) ? now : dayRange(date)[0];
+  const tomorrow = openOfDay(await listDay(tx, dayRange(addDays(date, 1)), scope.filterId)).map(laterItem);
+
   if (scope.choices.length < 2) {
     const next = await loadNext(tx, rows, date, now, professionalId, seeMoney);
-    const { count, later } = upcoming(rows, now, next?.appointmentId ?? null);
-    return { next, later: later.map(laterItem), count };
+    const { count, later } = upcoming(rows, ref, next?.appointmentId ?? null);
+    return { next, later: later.map(laterItem), tomorrow, count };
   }
 
   const [all, pros] = await Promise.all([
@@ -69,7 +76,7 @@ export async function loadDrawer(
   const colorOf = new Map(pros.map((p) => [p.id, isServiceColor(p.color) ? p.color : null]));
   const raw = groupUpcoming(
     all,
-    now,
+    ref,
     scope.choices.map((c) => ({ id: c.id, label: c.label, color: colorOf.get(c.id) ?? null })),
   );
   const groups: TeamGroup[] = await Promise.all(
@@ -88,6 +95,7 @@ export async function loadDrawer(
   return {
     next: picked?.next ?? null,
     later: picked?.later ?? [],
+    tomorrow,
     count: picked ? picked.count : groups.reduce((n, g) => n + g.count, 0),
     team: { initial: scope.filterId ?? "all", groups },
   };

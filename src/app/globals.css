@@ -25,6 +25,9 @@
   --wait-bg: #fbefd5;
   --fail: #b42318;
   --fail-bg: #fde7e4;
+  /* Mensagem lida: os 2 tiques azuis do WhatsApp (escuro o bastante para texto pequeno no branco) */
+  --read: #0a6fb0;
+  --read-bg: #e1f0fb;
   /* Cor do serviço no calendário: faixa, fundo do bloco e texto (catalog.ts SERVICE_COLORS) */
   --svc-lav: #6d4aff;
   --svc-lav-soft: #eee9ff;
@@ -79,6 +82,8 @@
   --color-wait-bg: var(--wait-bg);
   --color-fail: var(--fail);
   --color-fail-bg: var(--fail-bg);
+  --color-read: var(--read);
+  --color-read-bg: var(--read-bg);
   --font-sans: var(--font-quicksand), ui-rounded, "SF Pro Rounded", system-ui, sans-serif;
   --font-brand: var(--font-brand-face), var(--font-sans);
 }
@@ -178,6 +183,20 @@ body::before {
 }
 .action-tile.is-danger svg {
   color: var(--fail);
+}
+/* Tiques do WhatsApp dentro do botão: cinza do texto; lida = azul; não chegou = vermelho */
+.action-tile svg[data-ticks] {
+  color: inherit;
+}
+.action-tile svg[data-ticks="read"] {
+  color: var(--read);
+}
+.action-tile svg[data-ticks="fail"] {
+  color: var(--fail);
+}
+/* Quadradinho colorido (IconTile) dentro do botão: o desenho continua branco, como no resto do app */
+.action-tile .icon-tile svg {
+  color: #fff;
 }
 .btn-glass.action-tile.is-highlight {
   background: var(--soft);
@@ -410,9 +429,13 @@ select[aria-invalid="true"] {
   border-color: var(--fail);
 }
 
-button {
-  font: inherit;
-  cursor: pointer;
+/* Na camada base: assim font-bold, text-sm etc. do Tailwind valem nos botões (fora de camada, isto vencia as classes
+   e todo botão herdava o peso fino do texto em volta) */
+@layer base {
+  button {
+    font: inherit;
+    cursor: pointer;
+  }
 }
 
 :focus-visible {
@@ -1146,6 +1169,22 @@ button {
   border: 2.5px solid currentColor;
   border-right-color: transparent;
   animation: spin 0.8s linear infinite;
+}
+
+/* Check do botão de envio (folha de mensagens): desenha o traço com leve pop */
+.send-check {
+  animation: booking-pop 0.35s var(--spring) both;
+}
+.send-check path {
+  stroke-dasharray: 30;
+  animation: booking-check 0.35s var(--ease) both;
+}
+@media (prefers-reduced-motion: reduce) {
+  .send-check,
+  .send-check *,
+  button .spin {
+    animation: none;
+  }
 }
 
 /* "Agendando…": a barra corre até 90% e só completa quando o servidor responde */
@@ -2394,6 +2433,47 @@ button {
   font-size: 11px;
   opacity: 0.85;
 }
+/* Selo de pagamento no lugar do preço: pago tudo (verde cheio, ✓) ou sinal ("R$ 30,00 de 120", contorno) */
+.ag-pay {
+  display: inline-flex;
+  flex: none;
+  align-items: center;
+  gap: 3px;
+  align-self: center;
+  padding: 1px 6px;
+  border-radius: 999px;
+  font-size: 11px;
+  font-style: normal;
+  font-weight: 700;
+  font-variant-numeric: tabular-nums;
+  line-height: 15px;
+  color: var(--ok);
+}
+.ag-pay[data-pay="paid"] {
+  background: var(--ok-bg);
+}
+.ag-pay[data-pay="deposit"] {
+  background: var(--surface);
+  box-shadow: inset 0 0 0 1px var(--ok-bg);
+}
+.ag-pay svg {
+  width: 10px;
+  height: 10px;
+  fill: none;
+  stroke: currentColor;
+  stroke-width: 2;
+  stroke-linecap: round;
+  stroke-linejoin: round;
+}
+.ag-pay small {
+  font-size: 10px;
+  font-weight: 600;
+  color: var(--muted);
+}
+.ag-ev .sub .ok {
+  color: var(--ok);
+  font-weight: 700;
+}
 
 /* Calendário estilo iPhone: ano, mês e dia numa casca só (zoom entre visões, deslizar entre meses) */
 .cal-layer {
@@ -3004,6 +3084,21 @@ textarea {
   .sidenav > .sidenav-list + .sidenav-profile {
     margin-top: auto;
   }
+  /* Conexões e Recolher: botões no pé, antes do perfil. O contador de Conexões é vermelho (algo desligado). */
+  .sidenav-foot {
+    display: flex;
+    flex: none;
+    flex-direction: column;
+    gap: 4px;
+    margin: 0 12px;
+  }
+  .sidenav-count-alert {
+    background: var(--fail);
+  }
+  /* Recolher só existe onde o menu tem nomes (a partir de 1280 px); no trilho ele já está recolhido */
+  .sidenav-toggle {
+    display: none;
+  }
   /* Sair: logo abaixo do perfil, em rosa (ação de saída, não de navegação) */
   .sidenav-signout {
     margin: 4px 12px 0;
@@ -3122,8 +3217,107 @@ textarea {
   .sidenav-signout {
     margin-inline: 0;
   }
+  /* Conexões e Recolher dividem uma linha (economiza altura); recolhido, ficam um embaixo do outro */
+  .sidenav-foot {
+    flex-direction: row;
+    margin-inline: 0;
+  }
+  .sidenav-foot .sidenav-conn {
+    flex: 1 1 0;
+    min-width: 0;
+  }
+  .sidenav-foot .sidenav-toggle {
+    display: flex;
+    flex: none;
+    justify-content: center;
+    width: 44px;
+    padding: 0;
+  }
+  .sidenav[data-collapsed="true"] .sidenav-foot {
+    flex-direction: column;
+  }
+  .sidenav[data-collapsed="true"] .sidenav-foot .sidenav-conn {
+    flex: none;
+  }
+  .sidenav[data-collapsed="true"] .sidenav-foot .sidenav-toggle {
+    width: auto;
+    padding-inline: 13px;
+  }
+  /* Recolher/abrir com animação: a largura desliza e os nomes somem esmaecendo (max-width + opacidade) */
+  .sidenav {
+    transition:
+      width 0.35s var(--ease),
+      padding 0.35s var(--ease);
+  }
+  .sidenav [data-sn-text] {
+    max-width: 210px;
+    overflow: hidden;
+    white-space: nowrap;
+    transition:
+      max-width 0.35s var(--ease),
+      opacity 0.2s var(--ease);
+  }
+  .sidenav-link,
+  .sidenav-new {
+    transition:
+      background-color 0.2s var(--ease),
+      color 0.2s var(--ease),
+      transform 0.2s var(--ease),
+      box-shadow 0.2s var(--ease),
+      gap 0.35s var(--ease),
+      padding 0.35s var(--ease);
+  }
+  .sidenav[data-collapsed="true"] {
+    width: 76px;
+  }
+  /* Aberto: o texto nunca é cortado (o "Novo agendamento" é justo); recolhendo, passa a cortar e esmaece */
+  .sidenav:not([data-collapsed="true"]) [data-sn-text] {
+    overflow: visible;
+  }
+  .sidenav[data-collapsed="true"] [data-sn-text] {
+    max-width: 0;
+    opacity: 0;
+    flex: 0 0 auto;
+  }
+  .sidenav[data-collapsed="true"] .sidenav-link,
+  .sidenav[data-collapsed="true"] .sidenav-new {
+    gap: 0;
+    padding-inline: 13px;
+  }
+  .sidenav[data-collapsed="true"] .sidenav-profile {
+    padding-inline: 8px;
+  }
+  .sidenav[data-collapsed="true"] .sidenav-profile > svg,
+  .sidenav[data-collapsed="true"] .sidenav-kbd {
+    display: none;
+  }
+  .sidenav[data-collapsed="true"] .sidenav-brand {
+    justify-content: center;
+    padding: 0;
+  }
+  .sidenav[data-collapsed="true"] .sidenav-label,
+  .sidenav[data-collapsed="true"] .sidenav-group:first-child .sidenav-label {
+    height: 0;
+    margin: 0;
+    padding: 0;
+    overflow: hidden;
+    font-size: 0;
+  }
+  .sidenav[data-collapsed="true"] .sidenav-indicator::before {
+    opacity: 0;
+  }
+  .sidenav[data-collapsed="true"] .sidenav-count {
+    position: absolute;
+    top: 2px;
+    right: 2px;
+    box-shadow: 0 0 0 2px var(--surface);
+  }
 }
 @media (prefers-reduced-motion: reduce) {
+  .sidenav,
+  .sidenav [data-sn-text] {
+    transition: none;
+  }
   [data-ind-ready] > .sidenav-indicator,
   .sidenav-link,
   .sidenav-new,
@@ -3137,6 +3331,99 @@ textarea {
   .sidenav-link[aria-current="page"] > span > svg {
     animation: none;
   }
+}
+
+/* Conexões (WhatsApp, calendário, notificação, localização): 4 ícones brancos bem juntos, cada um com selo ✓ verde ou ✕ vermelho.
+   Usado na faixa do menu do celular (.conn-strip) e no cartão do botão Conexões do menu lateral (.conn-menu). */
+.conn-tiles {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+.conn-tile {
+  position: relative;
+  display: grid;
+  place-content: center;
+  width: 32px;
+  height: 32px;
+  border-radius: 10px;
+  transition: transform 0.15s var(--ease);
+}
+.conn-tile:active {
+  transform: scale(0.94);
+}
+.conn-tile:focus-visible {
+  outline: 2px solid var(--primary);
+  outline-offset: 2px;
+}
+.conn-dot {
+  position: absolute;
+  right: -4px;
+  bottom: -4px;
+  display: grid;
+  place-content: center;
+  width: 14px;
+  height: 14px;
+  border-radius: 50%;
+  color: #fff;
+  box-shadow: 0 0 0 2px #fff;
+}
+.conn-dot svg {
+  stroke-width: 4;
+}
+.conn-dot-on {
+  background: #25b864;
+}
+.conn-dot-off {
+  background: #e5484d;
+}
+/* Faixa do celular: compacta, no canto direito do pé do menu (ao lado de "Sair da conta") */
+.conn-strip {
+  padding: 2px 0;
+}
+.conn-strip .conn-tiles {
+  gap: 6px;
+}
+.conn-strip .conn-tile {
+  width: 24px;
+  height: 24px;
+}
+.conn-strip .conn-tile > span[aria-hidden] > svg {
+  width: 18px;
+  height: 18px;
+}
+.conn-strip .conn-dot {
+  right: -5px;
+  bottom: -5px;
+  width: 12px;
+  height: 12px;
+}
+.profile-menu.conn-menu {
+  width: auto;
+  min-width: 232px;
+}
+.conn-menu .conn-tiles {
+  justify-content: center;
+  padding: 8px;
+}
+.conn-menu-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 16px;
+  min-height: 32px;
+  padding: 0 4px;
+  font-size: 16px;
+}
+.conn-menu-note {
+  margin: 0;
+  padding: 0 4px;
+  font-size: 16px;
+  font-weight: 700;
+  color: var(--fail);
 }
 
 /* Menu do avatar do menu lateral (SideNavProfile): cartão de vidro no top layer, sem escurecer a tela.
@@ -3399,5 +3686,66 @@ html[data-select] .tabbar {
   .pay-ping::after,
   .pay-orbit {
     animation: none;
+  }
+}
+
+/* Resultado já no estado final (link do sinal aberto de novo depois de pago): sem animar */
+.result-still :is(.booking-ring circle, .booking-badge circle, .booking-badge path, .booking-spark, .bolha-pula) {
+  animation: none;
+}
+
+/* O "button { font: inherit }" acima fica fora de camada e vence o font-bold do Tailwind.
+   Na página e no card do sinal todo botão é ação e vai em negrito. */
+.pay-page button {
+  font-weight: 700;
+}
+
+/* Cartão de informação do menu lateral (SideNavHoverCard): vidro, ao lado do menu, só com mouse/teclado. */
+.sidenav-tip {
+  position: fixed;
+  z-index: 60;
+  display: grid;
+  gap: 2px;
+  width: max-content;
+  max-width: 240px;
+  padding: 10px 14px;
+  border-radius: 16px;
+  color: var(--fg);
+  background: linear-gradient(180deg, rgba(255, 255, 255, 0.94), rgba(255, 255, 255, 0.86));
+  border: 1px solid var(--glass-line);
+  box-shadow:
+    0 0 0 1px var(--line),
+    0 16px 32px -10px rgba(40, 24, 110, 0.3),
+    0 2px 6px rgba(40, 24, 110, 0.1);
+  backdrop-filter: var(--glass-blur);
+  -webkit-backdrop-filter: var(--glass-blur);
+  translate: 0 -50%;
+  transform-origin: 0 50%;
+  pointer-events: none;
+  animation: sidenav-tip-in 0.16s var(--ease);
+}
+.sidenav-tip b {
+  font-size: 14px;
+  font-weight: 700;
+}
+.sidenav-tip span {
+  font-size: 13px;
+  line-height: 1.35;
+  color: var(--muted);
+}
+@keyframes sidenav-tip-in {
+  from {
+    opacity: 0;
+    transform: translateX(-6px) scale(0.96);
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  .sidenav-tip {
+    animation: none;
+  }
+}
+@media (hover: none) {
+  .sidenav-tip {
+    display: none;
   }
 }

@@ -103,7 +103,7 @@ export function ShortcutsCard({ today }: { today: string }) {
       <h2 className={BOX_TITLE}>Atalhos</h2>
       <div className="grid grid-cols-2 gap-2 [&>*]:w-full [&>*]:whitespace-nowrap [&>*]:!px-3">
         <NewBookingButton />
-        <NewBlockSheet date={today} />
+        <NewBlockSheet date={today} today={today} />
         <NewClientSheet />
         <NewExpenseSheet date={today} today={today} />
       </div>

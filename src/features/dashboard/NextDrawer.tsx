@@ -6,7 +6,7 @@ import { useCloseOnHide } from "@/lib/use-close-on-hide";
 import type { TeamGroup } from "./drawer";
 import type { NextInfo } from "./next";
 import { NextClient } from "./NextClient";
-import { LaterList, TeamAll, TeamChips, type LaterItem } from "./TeamNext";
+import { LaterSection, TeamAll, TeamChips, type LaterItem } from "./TeamNext";
 
 export type { LaterItem };
 
@@ -15,18 +15,22 @@ const OPEN_DRAG_PX = 40;
 const CLOSE_DRAG_PX = 60;
 
 /**
- * Gaveta dos Próximos (Painel do celular, hoje): lingueta na borda direita com quantos faltam e,
- * ao tocar ou puxar, um painel de vidro com a próxima cliente (o mesmo `NextClient` do desktop) e quem vem depois.
- * Some quando não sobra ninguém para hoje.
+ * Gaveta dos Próximos (Painel do celular): lingueta na borda direita com quantos faltam e,
+ * ao tocar ou puxar, um painel de vidro com a próxima cliente (o mesmo `NextClient` do desktop), quem vem depois
+ * e o dia seguinte. Fica sempre na tela; sem ninguém para o dia, a gaveta avisa que não há agendamento.
  */
 export function NextDrawer({
   next,
   later,
+  tomorrow = [],
+  isToday = true,
   count,
   team,
 }: {
   next: NextInfo | null;
   later: LaterItem[];
+  tomorrow?: LaterItem[];
+  isToday?: boolean;
   count: number;
   /** Empresa com 2+ profissionais: chips "Todas" + uma por profissional; abre em `initial` (o filtro do Painel). */
   team?: { initial: string; groups: TeamGroup[] };
@@ -37,11 +41,11 @@ export function NextDrawer({
   const dragFrom = useRef<number | null>(null);
   const [selected, setSelected] = useState(team?.initial ?? "all");
 
-  if (count === 0) return null;
-
   // Vista única: a do Individual, ou a da profissional escolhida no chip
   const group = team && selected !== "all" ? team.groups.find((g) => g.professionalId === selected) : undefined;
   const one = team ? (group ? { next: group.next, later: group.later } : null) : { next, later };
+  // "Amanhã" acompanha o chip: na vista de uma profissional, só os atendimentos dela
+  const tomorrowShown = team && selected !== "all" ? tomorrow.filter((t) => t.professionalId === selected) : tomorrow;
 
   const open = () => {
     if (!ref.current?.open) ref.current?.showModal();
@@ -63,7 +67,7 @@ export function NextDrawer({
     <>
       <button
         type="button"
-        aria-label={`Abrir próximos de hoje (${count})`}
+        aria-label={`Abrir próximos ${isToday ? "de hoje" : "do dia"}${count > 0 ? ` (${count})` : ", nenhum agendamento"}`}
         aria-haspopup="dialog"
         onClick={open}
         onPointerDown={(e) => {
@@ -83,7 +87,7 @@ export function NextDrawer({
         }}
         className="next-tab md:hidden"
       >
-        <span className="next-tab-count">{count}</span>
+        {count > 0 ? <span className="next-tab-count">{count}</span> : null}
         <span aria-hidden="true" className="next-tab-label">
           Próximos
         </span>
@@ -108,7 +112,7 @@ export function NextDrawer({
         <div className="next-drawer-body">
           <div className="flex items-center gap-2 pb-3">
             <h2 id="next-drawer-title" className="text-lg font-bold">
-              Próximos de hoje
+              {isToday ? "Próximos de hoje" : "Próximos do dia"}
             </h2>
             <button
               type="button"
@@ -122,32 +126,35 @@ export function NextDrawer({
 
           {team ? <TeamChips groups={team.groups} selected={selected} onSelect={setSelected} /> : null}
 
-          {one === null ? (
-            <TeamAll groups={team!.groups} onPick={setSelected} />
-          ) : one.next === null ? (
-            <p className="py-6 text-center text-sm font-semibold text-muted">Ninguém mais para hoje</p>
-          ) : (
-            <>
-              {/* Toda ação da próxima (Conversa, Remarcar, Abrir ficha) fecha a gaveta antes, como no menu:
-                  as folhas vão para o body e, com a gaveta modal aberta, ficariam por baixo e sem responder ao toque */}
-              <div
-                onClick={(e) => {
-                  if ((e.target as Element).closest("button, a")) close();
-                }}
-              >
-                <NextClient next={one.next} isToday />
-              </div>
-
-              {one.later.length > 0 ? (
-                <section aria-labelledby="next-drawer-later" className="mt-4">
-                  <h3 id="next-drawer-later" className="pb-2 text-xs font-bold uppercase tracking-wide text-muted">
-                    Depois
-                  </h3>
-                  <LaterList items={one.later} />
-                </section>
-              ) : null}
-            </>
-          )}
+          {/* Toda ação da próxima (Conversa, Remarcar, Abrir ficha) e todo atendimento da lista (leva à agenda do dia
+              dele) fecham a gaveta antes, como no menu: as folhas vão para o body e, com a gaveta modal aberta,
+              ficariam por baixo e sem responder ao toque */}
+          <div
+            onClick={(e) => {
+              if ((e.target as Element).closest("button, a") && !(e.target as Element).closest("[data-keep-open]")) close();
+            }}
+          >
+            {one === null ? (
+              <TeamAll groups={team!.groups} onPick={setSelected} isToday={isToday} />
+            ) : (
+              <>
+                {one.next === null && team ? (
+                  <p className="py-6 text-center text-sm font-semibold text-muted">
+                    {isToday ? "Ninguém mais para hoje" : "Nenhum atendimento nesse dia"}
+                  </p>
+                ) : (
+                  <NextClient next={one.next} isToday={isToday} />
+                )}
+                {one.later.length > 0 ? <LaterSection id="next-drawer-later" title="Depois" items={one.later} /> : null}
+              </>
+            )}
+            <LaterSection
+              id="next-drawer-tomorrow"
+              title={isToday ? "Amanhã" : "Dia seguinte"}
+              items={tomorrowShown}
+              empty={isToday ? "Nenhum agendamento amanhã." : "Nenhum agendamento no dia seguinte."}
+            />
+          </div>
         </div>
       </dialog>
     </>

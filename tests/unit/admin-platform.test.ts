@@ -16,9 +16,11 @@ function row(id: string, created: number, seen: number | null): UsageRow {
     lastSeenAt: seen === null ? null : ago(seen),
     whatsapp: false,
     clients: 0,
-    appts30: 0,
-    msgsOut30: 0,
-    msgsIn30: 0,
+    apptsMonth: 0,
+    systemMsgsMonth: 0,
+    phoneMsgsMonth: 0,
+    failedMsgsMonth: 0,
+    msgsInMonth: 0,
   };
 }
 

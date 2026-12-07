@@ -140,7 +140,7 @@ export function ImportSheet({ google = true }: { google?: boolean } = {}) {
   function doImport() {
     const chosen = (list ?? [])
       .filter((c) => picked.has(c.phone))
-      .map(({ name, phone, email }) => ({ name, phone, email }));
+      .map(({ name, phone, email, birthday }) => ({ name, phone, email, birthday }));
     start(async () => {
       const res = await importSelected(chosen);
       if (!res.ok) return void notify.error(res.code, doImport);

@@ -8,6 +8,8 @@ import type { WhatsAppState } from "@/features/shell/status";
 import type { Role } from "@/features/team/permissions";
 import { NAV_ICONS } from "./nav-icons";
 import { ADMIN_NAV_ITEM, isNavActive, navFor, type NavEntry } from "./nav-items";
+import { ConnectionTiles } from "./ConnectionTiles";
+import { useConnections } from "./connections";
 import { SignOutButton } from "./SignOutButton";
 import { useCloseOnHide } from "@/lib/use-close-on-hide";
 
@@ -50,6 +52,8 @@ export function AppMenu({
   userName,
   studioName,
   whatsapp,
+  calendar = false,
+  locationOn = false,
   pendencias,
   version,
   isAdmin = false,
@@ -61,6 +65,9 @@ export function AppMenu({
   userName: string | null;
   studioName: string | null;
   whatsapp: WhatsAppState;
+  /** Calendário ligado (Google ou iPhone) e localização do aparelho ligada, para os ✓/✕ das conexões. */
+  calendar?: boolean;
+  locationOn?: boolean;
   pendencias: number;
   version: string;
   isAdmin?: boolean;
@@ -70,6 +77,7 @@ export function AppMenu({
   const dragFrom = useRef<number | null>(null);
   const pathname = usePathname();
   const abbr = initials(userName);
+  const { items: connections } = useConnections({ whatsapp, calendar, locationOn });
   // Conexão que pede ação (hoje: WhatsApp caiu): ponto âmbar no avatar e em Ajustes, para ver sem abrir nada
   const attention = whatsapp === "other";
 
@@ -156,21 +164,6 @@ export function AppMenu({
           >
             Meu perfil
           </Link>
-          {whatsapp === "open" ? (
-            <span className="inline-flex items-center gap-1.5 justify-self-start rounded-full bg-ok-bg px-2.5 py-1 text-xs font-bold text-ok">
-              <span aria-hidden="true" className="size-1.5 rounded-full bg-ok" />
-              WhatsApp conectado
-            </span>
-          ) : whatsapp === "other" ? (
-            <Link
-              href="/ajustes/whatsapp"
-              onClick={close}
-              className="inline-flex items-center gap-1.5 justify-self-start rounded-full bg-fail-bg px-2.5 py-1 text-xs font-bold text-fail"
-            >
-              <span aria-hidden="true" className="size-1.5 rounded-full bg-fail" />
-              WhatsApp desconectado, toque para reconectar
-            </Link>
-          ) : null}
           {/* Grupos por intenção (prancha gestão v2, tela 1): título pequeno e cartões de 3 em 3 */}
           <div className="grid gap-1">
             {navFor(role, activePros).map((g) => (
@@ -220,9 +213,15 @@ export function AppMenu({
               </div>
             ))}
           </div>
-          <div className="flex flex-wrap items-center justify-between gap-2">
+          {/* Sair à esquerda; à direita, em coluna: as 4 conexões de Ajustes (só ✓/✕, cada uma leva à sua seção) e a versão embaixo */}
+          <div className="flex items-end justify-between gap-2">
             <SignOutButton />
-            <span className="ml-auto px-2.5 font-mono text-xs text-muted">Bubbly {version}</span>
+            <div className="flex flex-col items-end gap-1">
+              <div className="conn-strip">
+                <ConnectionTiles items={connections} onNavigate={close} />
+              </div>
+              <span className="px-1 font-mono text-xs text-muted">Bubbly {version}</span>
+            </div>
           </div>
           <button type="button" onClick={close} className="sr-only focus:not-sr-only">
             Fechar menu

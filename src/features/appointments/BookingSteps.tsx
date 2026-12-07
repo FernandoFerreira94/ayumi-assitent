@@ -25,6 +25,8 @@ import {
   type PickedSession,
 } from "@/features/wallet/session-use";
 import { bestPromotion } from "@/features/wallet/promotion-rules";
+import { loadBirthdayGift } from "@/features/clients/birthday-actions";
+import { giftOffCents, type Gift } from "@/features/clients/birthday-gift-rules";
 import { bookingConflict, bookingExtras, bookingSlots, type BookingExtras } from "./actions";
 import { daySpan, OUTSIDE_HOURS, outsideHours, pauseOverlap, pauseWarning } from "./agenda-grid";
 import { PauseConfirm } from "./PauseConfirm";
@@ -138,6 +140,9 @@ export function BookingSteps(p: BookingStepsProps) {
   /** Pacotes da cliente escolhida (com sessão sobrando) e se esta vez usa o pacote. */
   const [pkgs, setPkgs] = useState<{ clientId: string; list: PackageOnHand[] } | null>(null);
   const [usePkg, setUsePkg] = useState(true);
+  /** Presente de aniversário livre da cliente escolhida e se esta vez usa o presente. */
+  const [gifts, setGifts] = useState<{ clientId: string; gift: Gift | null } | null>(null);
+  const [useGift, setUseGift] = useState(true);
   /** Dia/horário/duração que a pessoa já confirmou mesmo pegando a pausa. */
   const [pauseOk, setPauseOk] = useState<string | null>(null);
   const [askPause, setAskPause] = useState(false);
@@ -168,6 +173,17 @@ export function BookingSteps(p: BookingStepsProps) {
     void loadClientPackages(clientId)
       .then((r) => alive && setPkgs({ clientId, list: r.ok ? r.data : [] }))
       .catch(() => alive && setPkgs({ clientId, list: [] }));
+    return () => {
+      alive = false;
+    };
+  }, [clientId]);
+
+  useEffect(() => {
+    if (!clientId) return;
+    let alive = true;
+    void loadBirthdayGift(clientId)
+      .then((r) => alive && setGifts({ clientId, gift: r.ok ? r.data : null }))
+      .catch(() => alive && setGifts({ clientId, gift: null }));
     return () => {
       alive = false;
     };
@@ -222,9 +238,22 @@ export function BookingSteps(p: BookingStepsProps) {
   // Promoção não soma com sessão de pacote
   const promo = kind || pkgOn ? null : bestPromotion(promos, picked);
   const promoOn = !!promo && usePromo;
+  // Presente de aniversário: só vale no prazo e sem promoção, sessão de pacote ou desconto digitado (mesma regra do servidor)
+  const giftPick =
+    gifts && gifts.clientId === clientId && gifts.gift && isDateStr(date) && date <= gifts.gift.validUntil && !promoOn && !pkgOn && !kind
+      ? gifts.gift
+      : null;
+  const giftCents = giftPick ? giftOffCents(subtotal, giftPick.pct) : 0;
+  const giftOn = !!giftPick && giftCents > 0 && useGift;
   const priced = applyDiscount(
     subtotal,
-    promoOn ? { kind: "brl", value: promo.offCents } : discount === "invalid" ? null : discount,
+    promoOn
+      ? { kind: "brl", value: promo.offCents }
+      : giftOn
+        ? { kind: "brl", value: giftCents }
+        : discount === "invalid"
+          ? null
+          : discount,
   );
   const { discountCents } = priced;
   const withSession = totalWithSession(priced.totalCents, picked, pkgOn ? pkgPick : null);
@@ -356,6 +385,7 @@ export function BookingSteps(p: BookingStepsProps) {
       <input type="hidden" name="extraLabel" value={extraCents ? extra.label.trim() : ""} />
       <input type="hidden" name="notes" value={notes} />
       {promoOn ? <input type="hidden" name="usePromotion" value="1" /> : null}
+      {giftOn ? <input type="hidden" name="useBirthdayGift" value="1" /> : null}
       {pkgPick && !usePkg ? <input type="hidden" name="usePackage" value="0" /> : null}
       <input type="hidden" name="paid" value={paidField} />
       <input type="hidden" name="depositAmount" value={depositCents !== null ? pay.amount : ""} />
@@ -481,13 +511,18 @@ export function BookingSteps(p: BookingStepsProps) {
                 discountLabel={
                   promoOn
                     ? `${promo.promo.name ?? "promoção"} −${promo.promo.label}`
-                    : kind === "pct" && discount && discount !== "invalid"
+                    : giftOn
+                      ? `presente de aniversário −${giftPick.pct}%`
+                      : kind === "pct" && discount && discount !== "invalid"
                       ? `${discount.value}%`
                       : null
                 }
                 promo={promo}
                 usePromo={usePromo}
                 setUsePromo={setUsePromo}
+                gift={giftPick && giftCents > 0 ? { pct: giftPick.pct, validUntil: giftPick.validUntil, offCents: giftCents } : null}
+                useGift={useGift}
+                setUseGift={setUseGift}
                 pauseText={pause ? pauseWarning(pause) : null}
                 totalCents={totalCents}
                 owedCents={owedCents}
@@ -1130,6 +1165,9 @@ function ReviewStep(props: {
   promo: { promo: RunningPromotion; offCents: number } | null;
   usePromo: boolean;
   setUsePromo: (v: boolean) => void;
+  gift: { pct: number; validUntil: string; offCents: number } | null;
+  useGift: boolean;
+  setUseGift: (v: boolean) => void;
   kind: DiscountKind | "";
   raw: string;
   discountInvalid: boolean;
@@ -1286,6 +1324,29 @@ function ReviewStep(props: {
             <Switch checked={props.usePromo} onChange={props.setUsePromo} label="Usar a promoção" />
           </div>
           <p className="text-xs font-semibold text-muted">Vale 1 vez por cliente e não soma com sessão de pacote.</p>
+        </div>
+      ) : null}
+      {props.gift ? (
+        <div
+          className="mt-3 grid gap-2 rounded-2xl border-2 border-primary/30 bg-soft px-4 py-3"
+          role="group"
+          aria-label="Presente de aniversário"
+        >
+          <div className="flex items-start gap-3">
+            <span className="grid size-9 shrink-0 place-items-center rounded-full bg-surface text-lg" aria-hidden="true">
+              🎂
+            </span>
+            <p className="min-w-0 flex-1 text-sm font-semibold">
+              <b className="block text-base">Presente de aniversário · {props.gift.pct}%</b>
+              {props.useGift
+                ? `−${formatBRL(props.gift.offCents)} neste agendamento · vale até ${props.gift.validUntil.slice(8, 10)}/${props.gift.validUntil.slice(5, 7)}`
+                : "Desligado: cobra o valor normal e o presente continua com ela."}
+            </p>
+          </div>
+          <div className="flex min-h-11 items-center justify-between gap-3 text-sm font-bold">
+            Usar o presente
+            <Switch checked={props.useGift} onChange={props.setUseGift} label="Usar o presente de aniversário" />
+          </div>
         </div>
       ) : null}
 

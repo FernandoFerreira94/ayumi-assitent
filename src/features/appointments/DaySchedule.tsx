@@ -39,6 +39,7 @@ export async function DaySchedule({
   actions = true,
   scope,
   clientScopeId,
+  openId,
 }: {
   tenantId: string;
   date: string;
@@ -52,6 +53,8 @@ export async function DaySchedule({
   scope?: AgendaScope;
   /** Login de profissional: o agendar lista só as clientes dela (`clients/scope-server.clientScopeOf`). */
   clientScopeId?: string;
+  /** Agendamento cuja folha abre sozinha (vem de "Próximos" no Painel). */
+  openId?: string;
 }) {
   const prof = scope?.filterId;
   const today = todayStr();
@@ -90,6 +93,7 @@ export async function DaySchedule({
     serviceId: r.serviceId,
     serviceName: r.serviceName,
     price: formatBRL(r.priceCents),
+    priceCents: r.priceCents,
     status: r.status,
     color: r.serviceColor,
     discount:
@@ -165,7 +169,8 @@ export async function DaySchedule({
           depositPct={wallet.depositPct}
           professionals={team?.choices}
           professionalId={scope?.defaultId}
-          blockButton={actions ? <NewBlockSheet date={date} /> : undefined}
+          openId={openId}
+          blockButton={actions ? <NewBlockSheet date={date} today={today} /> : undefined}
         />
       </div>
     </>

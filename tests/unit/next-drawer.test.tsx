@@ -32,9 +32,26 @@ const later: LaterItem[] = [
 ];
 
 describe("NextDrawer", () => {
-  it("sem ninguém para hoje não mostra nada", () => {
-    const { container } = render(<NextDrawer next={null} later={[]} count={0} />);
-    expect(container).toBeEmptyDOMElement();
+  it("sem ninguém para hoje a lingueta continua e a gaveta avisa que não há agendamento", () => {
+    render(<NextDrawer next={null} later={[]} count={0} />);
+    const tab = screen.getByRole("button", { name: "Abrir próximos de hoje, nenhum agendamento" });
+    expect(tab).not.toHaveTextContent(/\d/);
+    expect(screen.getByText("ninguém", { exact: false })).toBeInTheDocument();
+  });
+
+  it("mostra Amanhã separado, com aviso quando não há agendamento", () => {
+    const { rerender } = render(<NextDrawer next={null} later={[]} tomorrow={[]} count={0} />);
+    expect(screen.getByText("Amanhã", { selector: "h3" })).toBeInTheDocument();
+    expect(screen.getByText("Nenhum agendamento amanhã.")).toBeInTheDocument();
+    rerender(<NextDrawer next={null} later={[]} tomorrow={later} count={0} />);
+    expect(screen.getByText("Bia Lima")).toBeInTheDocument();
+    expect(screen.queryByText("Nenhum agendamento amanhã.")).toBeNull();
+  });
+
+  it("em outro dia traz o dia e o dia seguinte", () => {
+    render(<NextDrawer next={null} later={[]} tomorrow={[]} isToday={false} count={0} />);
+    expect(screen.getByRole("button", { name: "Abrir próximos do dia, nenhum agendamento" })).toBeInTheDocument();
+    expect(screen.getByText("Dia seguinte", { selector: "h3" })).toBeInTheDocument();
   });
 
   it("lingueta mostra quantos faltam", () => {
@@ -111,7 +128,7 @@ describe("NextDrawer no Empresa (chips por profissional)", () => {
   it("Todas: um bloco por profissional com gente hoje e o aviso de mesmo horário", () => {
     open();
     expect(screen.getByText("2 atendimentos às 11:20")).toBeInTheDocument();
-    const blocks = screen.getAllByRole("region");
+    const blocks = screen.getAllByRole("region", { name: /^Próximos da/ });
     expect(blocks.map((b) => b.getAttribute("aria-label"))).toEqual(["Próximos da Bia", "Próximos da Carla"]);
     expect(screen.getByText("Ana Costa")).toBeInTheDocument();
     expect(screen.getByText("Mariana Souza")).toBeInTheDocument();
@@ -136,6 +153,20 @@ describe("NextDrawer no Empresa (chips por profissional)", () => {
     fireEvent.click(screen.getByRole("button", { name: /Lívia Prado/ }));
     expect(screen.getByRole("tab", { name: "Carla" })).toHaveAttribute("aria-selected", "true");
     expect(screen.getByText("próxima: Lívia Prado")).toBeInTheDocument();
+  });
+
+  it("Amanhã acompanha o chip: na vista de uma profissional, só os atendimentos dela", () => {
+    const amanha = [
+      { ...item("t1", "09:00", "Nina Alves"), professionalId: "bia" },
+      { ...item("t2", "10:00", "Olga Reis"), professionalId: "carla" },
+    ];
+    render(<NextDrawer next={null} later={[]} tomorrow={amanha} count={3} team={{ initial: "all", groups }} />);
+    fireEvent.click(screen.getByRole("button", { name: "Abrir próximos de hoje (3)" }));
+    expect(screen.getByText("Nina Alves")).toBeInTheDocument();
+    expect(screen.getByText("Olga Reis")).toBeInTheDocument();
+    fireEvent.click(screen.getByRole("tab", { name: "Carla" }));
+    expect(screen.queryByText("Nina Alves")).toBeNull();
+    expect(screen.getByText("Olga Reis")).toBeInTheDocument();
   });
 
   it("abre já na profissional do filtro do Painel", () => {

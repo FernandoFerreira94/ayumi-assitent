@@ -13,6 +13,8 @@ async function MenuWithData() {
       userName={m.userName}
       studioName={m.studioName}
       whatsapp={m.whatsapp}
+      calendar={m.calendar}
+      locationOn={m.locationOn}
       pendencias={m.pendencias}
       isAdmin={m.isAdmin}
       version={pkg.version}

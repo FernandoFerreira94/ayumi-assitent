@@ -6,7 +6,10 @@ export type PlatformTotals = {
   users: number;
   apptsMonth: number;
   apptsPrevMonth: number;
+  /** Só as enviadas pelo sistema (sem celular e sem falhas). */
   msgsOutMonth: number;
+  /** Digitadas pela dona no celular: fora da conta do sistema. */
+  msgsPhoneMonth: number;
   msgsInMonth: number;
 };
 

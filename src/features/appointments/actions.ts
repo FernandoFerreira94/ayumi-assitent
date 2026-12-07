@@ -42,6 +42,8 @@ import {
 } from "./core";
 import { PAYMENT_METHODS, parsePayment } from "./payment";
 import { dayVersion } from "./version";
+import { isPastMove } from "./reschedule-rules";
+import { clampOpenDepositCharge } from "@/features/payments/charges";
 import { bookingOptions, type BookingOptions } from "./options";
 import { candidateDays, pickRescheduleOptions, type SlotOption } from "./reschedule-options";
 import type { DatePref } from "@/features/messaging/date-pref";
@@ -406,6 +408,7 @@ export async function createAppointment(_prev: ActionResult<{ id: string }> | nu
         // Desligado na folha = "0"; sem o campo (outras telas), usa o pacote como antes
         usePackage: formData.get("usePackage") !== "0",
         professionalId,
+        useBirthdayGift: formData.get("useBirthdayGift") === "1",
       });
       // sem agendamento, o evento volta como estava (desfaz a transação)
       if (!r.ok && fromBlock.success) throw new RollbackWith(r);
@@ -429,6 +432,7 @@ export async function createAppointment(_prev: ActionResult<{ id: string }> | nu
       credit: res.data.credit,
       session: res.data.session,
       promotion: res.data.promotion,
+      birthdayGift: res.data.birthdayGift,
       sync,
       message,
     });
@@ -460,6 +464,8 @@ export async function rescheduleAppointment(
   time: string,
   durationMin: number,
   notifyClient = false,
+  /** Desfazer do arraste: devolve o horario antigo, mesmo que ja tenha passado. */
+  isUndo = false,
 ): Promise<ActionResult<{ sync: SyncResult; moved: boolean; notice: RescheduleNoticeResult | null }>> {
   const me = await requireTenant();
   const { tenantId } = me;
@@ -481,11 +487,18 @@ export async function rescheduleAppointment(
   const startsAt = toInstant(p.data.date, p.data.time);
   const endsAt = new Date(startsAt.getTime() + p.data.durationMin * 60_000);
   try {
-    const res = await withTenant(tenantId, async (tx) =>
-      (await mayEditAppointments(tx, me, [p.data.id]))
-        ? moveAppointment(tx, tenantId, p.data.id, startsAt, endsAt, p.data.notifyClient ? "now" : "skip")
-        : fail("FORBIDDEN"),
-    );
+    const res = await withTenant(tenantId, async (tx) => {
+      if (!(await mayEditAppointments(tx, me, [p.data.id]))) return fail("FORBIDDEN");
+      // Atendimento futuro não vai para um horário que já venceu (corrigir quem passou e o Desfazer recente seguem livres)
+      const [cur] = await tx
+        .select({ startsAt: appointments.startsAt })
+        .from(appointments)
+        .where(eq(appointments.id, p.data.id));
+      if (!isUndo && cur && isPastMove(cur.startsAt, startsAt)) return fail("VALIDATION", "time");
+      const moved = await moveAppointment(tx, tenantId, p.data.id, startsAt, endsAt, p.data.notifyClient ? "now" : "skip");
+      if (moved.ok && moved.data.moved) await clampOpenDepositCharge(tx, p.data.id, startsAt);
+      return moved;
+    });
     if (!res.ok) return res;
     revalidatePath("/agenda");
     revalidatePath("/agendamentos");
