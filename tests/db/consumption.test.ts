@@ -196,4 +196,94 @@ d("consumo de produtos no atendimento: banco (Postgres real)", () => {
       expect(await stock(p3)).toBe(-1);
     });
   });
+
+  describe("concluir com produtos usados", () => {
+    let T: string, P: string, U: string;
+    let conclude: typeof import("@/features/consumption/conclude");
+    let appts: typeof import("@/features/appointments/core");
+    let slot = 40;
+    const newAppt = async (hoursFromNow: number) => {
+      slot += 2;
+      const s = (await admin`select id from services where tenant_id = ${T}`)[0].id;
+      const c = (await admin`select id from clients where tenant_id = ${T}`)[0].id;
+      // hoursFromNow só decide passado/futuro; o deslocamento por `slot` evita sobreposição na agenda
+      const base = hoursFromNow < 0 ? -slot : slot;
+      return (
+        await admin`insert into appointments (tenant_id,client_id,service_id,starts_at,ends_at,price_cents,status)
+          values (${T},${c},${s},now() + ${base} * interval '1 hour',now() + ${base + 1} * interval '1 hour',7000,'confirmed') returning id`
+      )[0].id as string;
+    };
+    const stock = async () =>
+      (await admin`select coalesce(sum(qty),0)::int as s from stock_moves where product_id = ${P}`)[0].s as number;
+    const statusOf = async (id: string) => (await admin`select status from appointments where id = ${id}`)[0].status;
+    const line = { productId: "", qty: 2, kind: "salon" as const, origin: "manual" as const };
+    const run = (appointmentId: string, lines = [{ ...line, productId: P }]) =>
+      withTenant(T, (tx) => conclude.concludeWithProducts(tx, { tenantId: T, appointmentId, lines, userId: U }));
+
+    beforeAll(async () => {
+      conclude = await import("@/features/consumption/conclude");
+      appts = await import("@/features/appointments/core");
+      const seeded = await seedTenant("Estúdio D");
+      T = seeded.t;
+      P = seeded.p;
+      U = "u-consumo-d";
+      await admin`insert into "user" (id, name, email) values (${U}, 'Marina', 'marina-consumo@t.test') on conflict (id) do nothing`;
+      await admin`insert into stock_moves (tenant_id,product_id,kind,qty) values (${T},${P},'purchase',10)`;
+    });
+
+    it("conclui e baixa a quantidade escolhida", async () => {
+      const a = await newAppt(-1);
+      expect(await run(a, [{ ...line, productId: P }])).toMatchObject({ ok: true, data: { debited: 1 } });
+      expect(await statusOf(a)).toBe("done");
+      expect(await stock()).toBe(8);
+    });
+
+    it("sem produtos conclui e não grava nada", async () => {
+      const a = await newAppt(-1);
+      const before = await stock();
+      expect(await run(a, [])).toMatchObject({ ok: true, data: { debited: 0, pendingClient: 0 } });
+      expect(await statusOf(a)).toBe("done");
+      expect(await stock()).toBe(before);
+    });
+
+    it("concluir duas vezes não baixa duas vezes", async () => {
+      const a = await newAppt(-1);
+      const before = await stock();
+      await run(a);
+      await run(a);
+      expect(await stock()).toBe(before - 2);
+    });
+
+    it("horário futuro não conclui e não lança nada", async () => {
+      const a = await newAppt(48);
+      const before = await stock();
+      expect(await run(a)).toMatchObject({ ok: false, code: "DONE_TOO_EARLY" });
+      expect(await statusOf(a)).toBe("confirmed");
+      expect(await stock()).toBe(before);
+    });
+
+    it("item Cliente de produto sem preço é recusado sem concluir", async () => {
+      const a = await newAppt(-1);
+      const [{ id: free }] = await admin`insert into products (tenant_id,name,use_kind) values (${T},'Cortesia','internal') returning id`;
+      expect(await run(a, [{ ...line, productId: free, kind: "client" as never }])).toMatchObject({ ok: false });
+      expect(await statusOf(a)).toBe("confirmed");
+    });
+
+    it("produto arquivado é recusado", async () => {
+      const a = await newAppt(-1);
+      const [{ id: old }] = await admin`insert into products (tenant_id,name,use_kind,active) values (${T},'Antigo','internal',false) returning id`;
+      expect(await run(a, [{ ...line, productId: old }])).toMatchObject({ ok: false, code: "NOT_FOUND" });
+    });
+
+    it("reabrir o horário devolve o estoque uma vez só", async () => {
+      const a = await newAppt(-1);
+      const before = await stock();
+      await run(a);
+      expect(await stock()).toBe(before - 2);
+      await withTenant(T, (tx) => appts.setStatus(tx, a, "confirmed", new Date(), U));
+      expect(await stock()).toBe(before);
+      await withTenant(T, (tx) => appts.setStatus(tx, a, "cancelled", new Date(), U));
+      expect(await stock()).toBe(before);
+    });
+  });
 });

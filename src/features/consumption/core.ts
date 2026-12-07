@@ -57,7 +57,7 @@ export async function confirmConsumption(tx: Tx, input: ConfirmInput): Promise<{
  * Desfaz o consumo do horário (reabrir/cancelar): anula cada baixa com uma linha de estorno e marca os
  * lançamentos como cancelados. Devolve quantas baixas foram estornadas; chamar de novo devolve 0.
  */
-export async function undoConsumption(tx: Tx, tenantId: string, appointmentId: string, createdBy: string): Promise<number> {
+export async function undoConsumption(tx: Tx, tenantId: string, appointmentId: string, createdBy: string | null): Promise<number> {
   await lockTenant(tx, tenantId);
   const reversal = alias(stockMoves, "reversal");
   const toReverse = await tx

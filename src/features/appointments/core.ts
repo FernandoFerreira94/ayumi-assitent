@@ -2,6 +2,7 @@ import { and, asc, eq, gte, inArray, lt, ne, sql } from "drizzle-orm";
 import type { Tx } from "@/db/client";
 import { appointmentServices, appointments, clientLedger, clients, services } from "@/db/schema";
 import { lockTenant, overlapsBlock } from "@/features/blocks/core";
+import { undoConsumption } from "@/features/consumption/core";
 import { returnDue } from "@/features/returns/rules";
 import {
   AUTO_DONE_REASON,
@@ -451,6 +452,8 @@ export async function setStatus(
     if (!a) return fail("NOT_ALLOWED");
     // Presente de aniversário: cancelar/faltar devolve; voltar pega de volta se ainda estiver livre
     await syncGiftWithStatus(tx, id, status);
+    // Saiu de concluído (reabrir, cancelar, faltou): o uso do salão volta para o estoque, uma vez só
+    if (before.status === "done" && status !== "done") await undoConsumption(tx, a.tenantId, id, createdBy ?? null);
     // Carteira: concluir dá baixa no que faltava (pago no atendimento); sair de concluído anula essa baixa
     if (status === "done") {
       const rest = a.priceCents - (await appointmentPaidCents(tx, id));
