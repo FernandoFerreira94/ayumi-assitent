@@ -340,6 +340,11 @@ export async function createAppointment(_prev: ActionResult<{ id: string }> | nu
   const payment = picked && "requestCents" in picked ? null : picked;
   // "Transformar em agendamento": o evento de fora (iPhone/Google) que ocupava o horário sai junto
   const fromBlock = z.string().uuid().safeParse(formData.get("fromBlockId"));
+  // Cancelar a reserva que está no horário e agendar no lugar (a tela já perguntou)
+  const replaceId = z.string().uuid().safeParse(formData.get("replaceReservedId"));
+  const replace = replaceId.success
+    ? { reservedId: replaceId.data, notifyClient: formData.get("replaceNotify") === "1" }
+    : undefined;
   try {
     const res = await withTenant(tenantId, async (tx) => {
       if (fromBlock.success && !(await convertExternalBlock(tx, fromBlock.data))) return fail("NOT_FOUND");
@@ -355,6 +360,7 @@ export async function createAppointment(_prev: ActionResult<{ id: string }> | nu
         usePromotion: formData.get("usePromotion") === "1",
         // Desligado na folha = "0"; sem o campo (outras telas), usa o pacote como antes
         usePackage: formData.get("usePackage") !== "0",
+        replace,
       });
       // sem agendamento, o evento volta como estava (desfaz a transação)
       if (!r.ok && fromBlock.success) throw new RollbackWith(r);
@@ -368,6 +374,8 @@ export async function createAppointment(_prev: ActionResult<{ id: string }> | nu
     revalidatePath("/agendamentos");
     revalidatePath("/calendario");
     revalidatePath("/pendencias");
+    // A reserva cancelada sai do Google/iPhone
+    if (replace) await syncAppointmentSafe(tenantId, replace.reservedId);
     const sync = await syncAppointmentSafe(tenantId, res.data.id);
     // Avisa a cliente que deu certo (dia, horário e, se a profissional quiser, o valor)
     // Evento de fora que virou agendamento: a dona responde "Avisar a cliente?" (padrão: não avisar)
@@ -386,6 +394,9 @@ export async function createAppointment(_prev: ActionResult<{ id: string }> | nu
   }
 }
 
+/** Reserva (sinal pedido e não pago) que a dona escolheu cancelar para usar o horário dela. */
+const replaceInput = z.object({ reservedId: z.string().uuid(), notifyClient: z.boolean() });
+
 /**
  * Remarca pelo arraste: novo começo (HH:MM) e duração em minutos, de 15 em 15. A cliente só recebe o aviso se a dona
  * escolheu "Avisar" na pergunta que abre ao soltar (padrão: não avisa).
@@ -396,6 +407,7 @@ export async function rescheduleAppointment(
   time: string,
   durationMin: number,
   notifyClient = false,
+  replace?: { reservedId: string; notifyClient: boolean },
 ): Promise<ActionResult<{ sync: SyncResult; moved: boolean; notice: RescheduleNoticeResult | null }>> {
   const { tenantId } = await requireTenant();
   const p = z
@@ -410,20 +422,22 @@ export async function rescheduleAppointment(
         .max(12 * 60)
         .multipleOf(15),
       notifyClient: z.boolean(),
+      replace: replaceInput.optional(),
     })
-    .safeParse({ id, date, time, durationMin, notifyClient });
+    .safeParse({ id, date, time, durationMin, notifyClient, replace });
   if (!p.success) return fail("VALIDATION");
   const startsAt = toInstant(p.data.date, p.data.time);
   const endsAt = new Date(startsAt.getTime() + p.data.durationMin * 60_000);
   try {
     const res = await withTenant(tenantId, (tx) =>
-      moveAppointment(tx, tenantId, p.data.id, startsAt, endsAt, p.data.notifyClient ? "now" : "skip"),
+      moveAppointment(tx, tenantId, p.data.id, startsAt, endsAt, p.data.notifyClient ? "now" : "skip", p.data.replace),
     );
     if (!res.ok) return res;
     revalidatePath("/agenda");
     revalidatePath("/agendamentos");
     revalidatePath("/calendario");
     revalidatePath("/pendencias");
+    if (p.data.replace) await syncAppointmentSafe(tenantId, p.data.replace.reservedId);
     const sync = await syncAppointmentSafe(tenantId, p.data.id);
     const notice = res.data.moved && p.data.notifyClient ? await notifyReschedule(tenantId, p.data.id) : null;
     return ok({ sync, moved: res.data.moved, notice });
@@ -440,6 +454,7 @@ const editInput = z.object({
   single: z.boolean().optional(),
   /** true = a dona escolheu avisar a cliente; sem = não avisa (nada sai sem ela escolher) */
   notify: z.boolean().optional(),
+  replace: replaceInput.optional(),
 });
 
 /** Reagenda e/ou troca o serviço pelo card da agenda (a cliente pediu "3" ou combinou por conversa). */
@@ -452,19 +467,22 @@ export async function editAppointmentAction(input: {
   single?: boolean;
   /** Avisar a cliente no WhatsApp se o horário mudou (padrão não: a dona escolhe a cada vez). */
   notify?: boolean;
+  /** Cancelar esta reserva e usar o horário dela. */
+  replace?: { reservedId: string; notifyClient: boolean };
 }): Promise<ActionResult<{ sync: SyncResult; notice: RescheduleNoticeResult | null }>> {
   const { tenantId } = await requireTenant();
   const p = editInput.safeParse(input);
   if (!p.success) return fail("VALIDATION", String(p.error.issues[0]?.path[0] ?? ""));
   try {
-    const { id, notify, ...fields } = p.data;
+    const { id, notify, replace, ...fields } = p.data;
     const res = await withTenant(tenantId, (tx) =>
-      editAppointment(tx, tenantId, id, fields, notify === true ? "now" : "skip"),
+      editAppointment(tx, tenantId, id, fields, notify === true ? "now" : "skip", replace),
     );
     if (!res.ok) return res;
     revalidatePath("/agenda");
     revalidatePath("/agendamentos");
     revalidatePath("/pendencias");
+    if (replace) await syncAppointmentSafe(tenantId, replace.reservedId);
     const sync = await syncAppointmentSafe(tenantId, id);
     const notice = res.data.moved && notify === true ? await notifyReschedule(tenantId, id) : null;
     return ok({ sync, notice });
@@ -504,6 +522,8 @@ const detailsInput = z.object({
   notify: z.boolean().optional(),
   /** Baixou o valor de um pago: devolver a diferença agora em vez de deixar como crédito */
   refundNow: z.boolean().optional(),
+  /** Cancelar esta reserva e usar o horário dela (só vale com novo dia/horário ou duração maior) */
+  replace: replaceInput.optional(),
 });
 
 /**
@@ -537,9 +557,10 @@ export async function editAppointmentDetailsAction(
         clientId: p.data.clientId,
         serviceIds: p.data.serviceIds,
         startsAt: p.data.date && p.data.time ? toInstant(p.data.date, p.data.time) : undefined,
-      }, p.data.notify && !p.data.clientId ? "now" : "skip", { refundNow: p.data.refundNow === true, createdBy: userId }),
+      }, p.data.notify && !p.data.clientId ? "now" : "skip", { refundNow: p.data.refundNow === true, createdBy: userId, replace: p.data.replace }),
     );
     if (!res.ok) return res;
+    if (p.data.replace) await syncAppointmentSafe(tenantId, p.data.replace.reservedId);
     revalidatePath("/agenda");
     revalidatePath("/agendamentos");
     revalidatePath("/pendencias");

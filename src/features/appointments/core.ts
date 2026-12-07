@@ -22,11 +22,11 @@ import { pickSession, reserveSession, sessionUseSql } from "@/features/wallet/pa
 import { totalWithSession } from "@/features/wallet/session-use";
 import { pickPromotion } from "@/features/wallet/promotions";
 import { toInstant, todayStr } from "@/lib/dates";
-import { fail, ok, type ActionResult } from "@/lib/errors";
+import { fail, failReserved, ok, type ActionResult } from "@/lib/errors";
 import { isDuration } from "./duration";
 import { canMarkNoShow } from "./no-show";
 import type { PaymentInput } from "./payment";
-import { isFullRequest } from "./reservation";
+import { isFullRequest, isReserved } from "./reservation";
 import { applyDiscount, type Discount } from "./pricing";
 import { canEditDetails, identityLock, lowerCredit, priceAfterEdit, raiseEffect, sameServices, servicesSubtotal } from "./edit-details";
 import type { Status } from "./schema";
@@ -70,6 +70,8 @@ export type BookingInput = {
   usePromotion?: boolean;
   /** Usar a sessão do pacote da cliente (padrão sim; a folha mostra e deixa desligar). */
   usePackage?: boolean;
+  /** Cancela esta reserva e usa o horário dela, na mesma transação (falhou o agendamento = nada é cancelado). */
+  replace?: ReplaceReserved;
 };
 
 /** Busca os serviços na ordem pedida; null se algum não existe, está pausado ou foi excluído. */
@@ -100,23 +102,139 @@ async function writeServices(
   );
 }
 
+/** Quem vai ficar com o horário de uma reserva cancelada (a tela pergunta antes; o servidor só confere). */
+export type ReplaceReserved = { reservedId: string; notifyClient: boolean };
+
+class RollbackWith extends Error {
+  constructor(readonly result: ActionResult<never>) {
+    super("rollback");
+  }
+}
+
+/**
+ * Roda `fn` num savepoint: se devolver falha, desfaz tudo o que ela gravou (inclusive o cancelamento da reserva)
+ * e devolve a falha. Sem isso, a transação de fora confirmaria o cancelamento mesmo com o agendamento recusado.
+ */
+async function inSavepoint<T>(tx: Tx, fn: (sp: Tx) => Promise<ActionResult<T>>): Promise<ActionResult<T>> {
+  try {
+    return await tx.transaction(async (sp) => {
+      const r = await fn(sp);
+      if (!r.ok) throw new RollbackWith(r);
+      return r;
+    });
+  } catch (e) {
+    if (e instanceof RollbackWith) return e.result;
+    throw e;
+  }
+}
+
+/** Atendimentos vivos que esbarram no intervalo (o mesmo que a trava `appointments_no_overlap` enxerga). */
+async function overlapping(tx: Tx, startsAt: Date, blockedUntil: Date, ignoreId?: string) {
+  return tx
+    .select({
+      id: appointments.id,
+      status: appointments.status,
+      startsAt: appointments.startsAt,
+      depositRequestedCents: appointments.depositRequestedCents,
+      paidCents: paidCentsSql,
+    })
+    .from(appointments)
+    .where(
+      and(
+        ne(appointments.status, "cancelled"),
+        ignoreId ? ne(appointments.id, ignoreId) : undefined,
+        sql`tstzrange(${appointments.startsAt}, ${appointments.blockedUntil}) && tstzrange(${startsAt.toISOString()}::timestamptz, ${blockedUntil.toISOString()}::timestamptz)`,
+      ),
+    );
+}
+
+/**
+ * Id da reserva que é a ÚNICA coisa no caminho do intervalo; null se está livre ou se há outro ocupado junto
+ * (nesse caso trocar a reserva não adianta e quem chama deixa seguir para o SLOT_TAKEN de sempre).
+ */
+export async function findReservedConflict(
+  tx: Tx,
+  startsAt: Date,
+  blockedUntil: Date,
+  ignoreId?: string,
+  now: Date = new Date(),
+): Promise<string | null> {
+  const rows = await overlapping(tx, startsAt, blockedUntil, ignoreId);
+  return rows.length === 1 && isReserved(rows[0]!, now) ? rows[0]!.id : null;
+}
+
+/**
+ * Cancela a reserva para o horário ser usado, na transação de quem chama. Trava a linha e confere de novo que
+ * ainda é reserva: se a cliente pagou no meio, `RESERVATION_PAID` e nada muda. O pago parcial vira crédito dela
+ * e o aviso de cancelamento sai pelo worker (`notifyClient`).
+ */
+export async function takeReservedSlot(
+  tx: Tx,
+  reservedId: string,
+  opts: { notifyClient: boolean; createdBy: string | null; now: Date },
+): Promise<ActionResult<{ wallet: Outcome | null }>> {
+  const [r] = await tx
+    .select({
+      status: appointments.status,
+      startsAt: appointments.startsAt,
+      depositRequestedCents: appointments.depositRequestedCents,
+      paidCents: paidCentsSql,
+    })
+    .from(appointments)
+    .where(eq(appointments.id, reservedId))
+    .for("update");
+  if (!r || !isReserved(r, opts.now)) return fail("RESERVATION_PAID");
+  return setStatus(tx, reservedId, "cancelled", opts.now, opts.createdBy, opts.notifyClient);
+}
+
+/**
+ * Porteiro do horário (depois de `lockTenant`): se o único que atrapalha é uma reserva, sem `replace` devolve
+ * SLOT_RESERVED; com `replace` cancela aquela reserva. Qualquer outro caso segue e a trava do banco decide.
+ * `ok(true)` = cancelou uma reserva (a chamada precisa estar num savepoint).
+ */
+async function claimReservedSlot(
+  tx: Tx,
+  args: {
+    startsAt: Date;
+    blockedUntil: Date;
+    ignoreId?: string;
+    replace?: ReplaceReserved;
+    createdBy: string | null;
+    field?: string;
+  },
+): Promise<ActionResult<boolean>> {
+  const now = new Date();
+  const rows = await overlapping(tx, args.startsAt, args.blockedUntil, args.ignoreId);
+  if (rows.length !== 1) return ok(false);
+  const only = rows[0]!;
+  const { replace } = args;
+  if (replace && only.id === replace.reservedId) {
+    const r = await takeReservedSlot(tx, only.id, { notifyClient: replace.notifyClient, createdBy: args.createdBy, now });
+    return r.ok ? ok(true) : r;
+  }
+  // Outra reserva que não a combinada (ou nenhuma combinada): a tela pergunta de novo
+  return isReserved(only, now) ? failReserved(only.id, args.field) : ok(false);
+}
+
 function pgCode(e: unknown): string | undefined {
   const x = e as { code?: string; cause?: { code?: string } };
   return x.cause?.code ?? x.code;
 }
 
-export async function insertAppointment(
-  tx: Tx,
-  tenantId: string,
-  input: BookingInput,
-): Promise<
-  ActionResult<{
-    id: string;
-    credit: number;
-    session: { name: string; left: number; total: number } | null;
-    promotion: { name: string | null; offCents: number; used: number; maxClients: number | null } | null;
-  }>
-> {
+type Inserted = ActionResult<{
+  id: string;
+  credit: number;
+  session: { name: string; left: number; total: number } | null;
+  promotion: { name: string | null; offCents: number; used: number; maxClients: number | null } | null;
+}>;
+
+export function insertAppointment(tx: Tx, tenantId: string, input: BookingInput): Promise<Inserted> {
+  return input.replace
+    ? inSavepoint(tx, (sp) => insertAppointmentIn(sp, tenantId, input))
+    : insertAppointmentIn(tx, tenantId, input);
+}
+
+async function insertAppointmentIn(tx: Tx, tenantId: string, input: BookingInput): Promise<Inserted> {
   const ids = [...new Set(input.serviceIds?.length ? input.serviceIds : input.serviceId ? [input.serviceId] : [])];
   if (ids.length === 0 || ids.length > 5) return fail("VALIDATION", "serviceIds");
   const list = await bookableServices(tx, ids);
@@ -161,6 +279,8 @@ export async function insertAppointment(
   const depositRequestedCents = requested && owed > 0 ? requested : null;
   const blockedUntil = new Date(endsAt.getTime() + bufferMin * 60_000);
   if (await overlapsBlock(tx, startsAt, blockedUntil)) return fail("SLOT_TAKEN", "time");
+  const claim = await claimReservedSlot(tx, { startsAt, blockedUntil, replace: input.replace, createdBy: input.createdBy ?? null });
+  if (!claim.ok) return claim;
   try {
     const row = await tx.transaction(async (sp) => {
       const [r] = await sp
@@ -537,13 +657,38 @@ export async function moveAppointment(
   startsAt: Date,
   endsAt: Date,
   notice: RescheduleNotice = "later",
+  replace?: ReplaceReserved,
+): Promise<ActionResult<{ moved: boolean }>> {
+  return replace
+    ? inSavepoint(tx, (sp) => moveAppointmentIn(sp, tenantId, id, startsAt, endsAt, notice, replace))
+    : moveAppointmentIn(tx, tenantId, id, startsAt, endsAt, notice);
+}
+
+async function moveAppointmentIn(
+  tx: Tx,
+  tenantId: string,
+  id: string,
+  startsAt: Date,
+  endsAt: Date,
+  notice: RescheduleNotice,
+  replace?: ReplaceReserved,
 ): Promise<ActionResult<{ moved: boolean }>> {
   await lockTenant(tx, tenantId);
   if (await overlapsBlock(tx, startsAt, endsAt)) return fail("SLOT_TAKEN", "time");
   const [before] = await tx
-    .select({ startsAt: appointments.startsAt })
+    .select({ startsAt: appointments.startsAt, bufferMin: appointments.bufferMin })
     .from(appointments)
     .where(eq(appointments.id, id));
+  if (before) {
+    const claim = await claimReservedSlot(tx, {
+      startsAt,
+      blockedUntil: new Date(endsAt.getTime() + before.bufferMin * 60_000),
+      ignoreId: id,
+      replace,
+      createdBy: null,
+    });
+    if (!claim.ok) return claim;
+  }
   const moved = !!before && before.startsAt.getTime() !== startsAt.getTime();
   try {
     const rows = await tx.transaction((sp) =>
@@ -593,11 +738,26 @@ export async function editAppointment(
   id: string,
   input: { date: string; time: string; serviceId: string; single?: boolean },
   notice: RescheduleNotice = "now",
+  replace?: ReplaceReserved,
+): Promise<ActionResult<{ moved: boolean }>> {
+  return replace
+    ? inSavepoint(tx, (sp) => editAppointmentIn(sp, tenantId, id, input, notice, replace))
+    : editAppointmentIn(tx, tenantId, id, input, notice);
+}
+
+async function editAppointmentIn(
+  tx: Tx,
+  tenantId: string,
+  id: string,
+  input: { date: string; time: string; serviceId: string; single?: boolean },
+  notice: RescheduleNotice,
+  replace?: ReplaceReserved,
 ): Promise<ActionResult<{ moved: boolean }>> {
   const [a] = await tx
     .select({
       startsAt: appointments.startsAt,
       endsAt: appointments.endsAt,
+      bufferMin: appointments.bufferMin,
       serviceId: appointments.serviceId,
       priceCents: appointments.priceCents,
       extraCents: appointments.extraCents,
@@ -623,6 +783,14 @@ export async function editAppointment(
   const moved = startsAt.getTime() !== a.startsAt.getTime();
   await lockTenant(tx, tenantId);
   if (await overlapsBlock(tx, startsAt, endsAt)) return fail("SLOT_TAKEN", "time");
+  const claim = await claimReservedSlot(tx, {
+    startsAt,
+    blockedUntil: new Date(endsAt.getTime() + (newService ?? a).bufferMin * 60_000),
+    ignoreId: id,
+    replace,
+    createdBy: null,
+  });
+  if (!claim.ok) return claim;
   try {
     await tx.transaction((sp) =>
       sp
@@ -758,9 +926,14 @@ export async function editDetails(
   /** Mudou o início: "now" = a dona escolheu avisar (aviso de remarcação pendente); "skip" = não avisa. */
   notice: RescheduleNotice = "skip",
   /** refundNow: o crédito que sobrar já sai como devolução (a dona escolheu "Devolver agora") */
-  opts: { refundNow?: boolean; createdBy?: string | null } = {},
-): Promise<
-  ActionResult<{
+  opts: { refundNow?: boolean; createdBy?: string | null; replace?: ReplaceReserved } = {},
+): Promise<EditedDetails> {
+  return opts.replace
+    ? inSavepoint(tx, (sp) => editDetailsIn(sp, tenantId, id, input, notice, opts))
+    : editDetailsIn(tx, tenantId, id, input, notice, opts);
+}
+
+type EditedDetails = ActionResult<{
     endsMoved: boolean;
     priceCents: number;
     clientChanged: boolean;
@@ -770,8 +943,16 @@ export async function editDetails(
     raised: { effect: "receive" | "unmark"; cents: number } | null;
     /** O que sobrou do pago virou crédito da cliente (a antiga, se trocou); `refunded` = já devolvido */
     credited: { cents: number; clientId: string; refunded: boolean } | null;
-  }>
-> {
+  }>;
+
+async function editDetailsIn(
+  tx: Tx,
+  tenantId: string,
+  id: string,
+  input: DetailsInput,
+  notice: RescheduleNotice,
+  opts: { refundNow?: boolean; createdBy?: string | null; replace?: ReplaceReserved },
+): Promise<EditedDetails> {
   const [a] = await tx
     .select({
       status: appointments.status,
@@ -852,8 +1033,17 @@ export async function editDetails(
   const bufferMin = list ? Math.max(...list.map((x) => x.bufferMin)) : a.bufferMin;
   if (moved || endsMoved || bufferMin !== a.bufferMin) {
     await lockTenant(tx, tenantId);
-    if (await overlapsBlock(tx, startsAt, new Date(endsAt.getTime() + bufferMin * 60_000)))
-      return fail("SLOT_TAKEN", moved ? "time" : "durationMin");
+    const blockedUntil = new Date(endsAt.getTime() + bufferMin * 60_000);
+    if (await overlapsBlock(tx, startsAt, blockedUntil)) return fail("SLOT_TAKEN", moved ? "time" : "durationMin");
+    const claim = await claimReservedSlot(tx, {
+      startsAt,
+      blockedUntil,
+      ignoreId: id,
+      replace: opts.replace,
+      createdBy: opts.createdBy ?? null,
+      field: moved ? "time" : "durationMin",
+    });
+    if (!claim.ok) return claim;
   }
   try {
     await tx.transaction(async (sp) => {
