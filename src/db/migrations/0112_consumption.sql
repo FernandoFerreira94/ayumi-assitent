@@ -1,5 +1,5 @@
 -- 0112 · Consumo de produtos no atendimento: o que foi usado/vendido no horário e a receita do serviço.
--- Rollback (só se nada usar ainda): DROP INDEX IF EXISTS stock_moves_one_use_per_appointment, stock_moves_appointment;
+-- Rollback (só se nada usar ainda): DROP INDEX IF EXISTS stock_moves_appointment;
 --   ALTER TABLE stock_moves DROP CONSTRAINT IF EXISTS stock_moves_appointment_fk;
 --   ALTER TABLE stock_moves DROP COLUMN IF EXISTS appointment_id;
 --   DROP TABLE IF EXISTS service_products; DROP TABLE IF EXISTS appointment_products;
@@ -71,7 +71,6 @@ BEGIN
   END IF;
 END $$;
 CREATE INDEX IF NOT EXISTS stock_moves_appointment ON stock_moves (tenant_id, appointment_id) WHERE appointment_id IS NOT NULL;
--- Barra a baixa dupla do mesmo produto no mesmo horário (estorno tem reverses_id e fica de fora)
-CREATE UNIQUE INDEX IF NOT EXISTS stock_moves_one_use_per_appointment
-  ON stock_moves (tenant_id, appointment_id, product_id)
-  WHERE kind = 'internal_use' AND appointment_id IS NOT NULL AND reverses_id IS NULL;
+-- Baixa dupla: quem barra é appointment_products_active_uq (um lançamento ativo por produto/tipo) + a trava do estúdio.
+-- Um índice único em stock_moves por (horário, produto) impediria lançar de novo depois de desfazer, porque a
+-- linha original continua lá ao lado do estorno.

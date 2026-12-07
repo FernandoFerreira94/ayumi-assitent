@@ -120,6 +120,8 @@ export type StockMoveInput = {
   counted?: number;
   reason?: string | null;
   createdBy?: string | null;
+  /** Horário que gerou a baixa (consumo no atendimento) */
+  appointmentId?: string | null;
   occurredAt?: Date;
 };
 
@@ -179,6 +181,7 @@ export async function addStockMove(
       expenseId,
       reason: input.reason ?? null,
       createdBy: input.createdBy ?? null,
+      appointmentId: input.appointmentId ?? null,
       occurredAt,
     })
     .returning({ id: stockMoves.id });
