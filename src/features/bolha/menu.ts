@@ -40,7 +40,7 @@ export function menuAnswer(option: number): string | null {
     case 2:
       return `${PLANS_BOLHA.plans.map((p) => `• ${p.name}`).join("\n")}\n\n${priceLine()}`;
     case 3:
-      return `Você testa ${PLANS_BOLHA.trialDays} dias grátis! Cria a conta em ${PLANS_BOLHA.signupUrl}, cadastra seus serviços e conecta o WhatsApp do salão.`;
+      return `Está grátis no lançamento, e a equipe avisa antes de começar a cobrar! Cria a conta em ${PLANS_BOLHA.signupUrl}, cadastra seus serviços e conecta o WhatsApp do salão.`;
     case 4:
       return ASK_WHICH_VIDEO;
     case 5:
