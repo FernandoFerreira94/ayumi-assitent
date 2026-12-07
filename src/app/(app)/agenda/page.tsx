@@ -2,6 +2,7 @@ import type { Metadata } from "next";
 import { headers } from "next/headers";
 import { connection, userAgent } from "next/server";
 import { Suspense } from "react";
+import { BirthdayBox } from "@/features/clients/BirthdayBox";
 import { PageShell } from "@/components/ui/PageShell";
 import { withTenant } from "@/db/client";
 import { dayBriefing } from "@/features/appointments/briefing";
@@ -56,6 +57,11 @@ export default async function PainelPage({ searchParams }: PageProps<"/agenda">)
   return (
     <PageShell wide title={greeting(new Date(), userName)} subtitle={label.charAt(0).toUpperCase() + label.slice(1)}>
       {date === today ? <PlatformNotices tenantId={tenantId} userId={userId} /> : null}
+      {date === today ? (
+        <Suspense fallback={null}>
+          <BirthdayBox tenantId={tenantId} today={today} />
+        </Suspense>
+      ) : null}
 
       <div className="md:mb-4 md:grid md:grid-cols-2 md:items-stretch md:gap-3 lg:grid-cols-[minmax(0,1.7fr)_repeat(3,minmax(0,1fr))] lg:gap-4">
         <div className="md:col-span-2 md:[&>div]:mb-0 lg:col-span-1">

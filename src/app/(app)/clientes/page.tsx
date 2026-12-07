@@ -2,7 +2,10 @@ import type { Metadata } from "next";
 import { connection } from "next/server";
 import { EmptyState } from "@/components/feedback/EmptyState";
 import { PageShell } from "@/components/ui/PageShell";
-import { withTenant } from "@/db/client";
+import { eq } from "drizzle-orm";
+import { getDb, withTenant } from "@/db/client";
+import { tenants } from "@/db/schema";
+import { congratsText, formatBirthday } from "@/features/clients/birthday-text";
 import { clientStats, countClients, listDueReturns, searchClients } from "@/features/clients/core";
 import { ClientCount } from "@/features/clients/ClientCount";
 import { BulkBar, BulkHeader, BulkProvider, SelectButton } from "@/features/clients/BulkSelect";
@@ -38,6 +41,7 @@ export default async function ClientesPage({ searchParams }: PageProps<"/cliente
   const now = new Date();
   const { tenantId } = await requireTenant();
   const today = todayStr();
+  const [{ name: salonName } = { name: "" }] = await getDb().select({ name: tenants.name }).from(tenants).where(eq(tenants.id, tenantId));
   const { all, total, due, statRows } = await withTenant(tenantId, async (tx) => ({
     all: await searchClients(tx, q),
     total: await countClients(tx),
@@ -54,6 +58,9 @@ export default async function ClientesPage({ searchParams }: PageProps<"/cliente
     phone: phoneLabel(c.phoneE164),
     instagram: c.instagram,
     optedOut: !!c.optedOutAt,
+    birthday: c.birthDay && c.birthMonth ? formatBirthday({ day: c.birthDay, month: c.birthMonth }) : null,
+    // Parabéns só para quem tem aniversário e WhatsApp (sem número não há como mandar)
+    congrats: c.birthDay && c.phoneE164 ? congratsText(c.name, salonName) : null,
   });
   const summary = {
     total,

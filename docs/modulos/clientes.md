@@ -85,4 +85,12 @@
 - **Consulta:** `clients/birthday.listBirthdays(tx, from, days)` devolve `{ id, name, phoneE164 | null, date }` por data e nome; **nunca** inclui anonimizada; cliente sem telefone vem com `phoneE164: null` (a tela mostra sem o botão de parabéns e o automático não envia). Vale a janela `from .. from+days-1`, com virada de ano.
 - **Cadastro:** `clientInput.birthday` ("dd/mm", erro "Data inválida") vira `ClientInput.birthday`. `insertClient` grava; `updateClientRow` só mexe se o input trouxer aniversário (mesma regra do e-mail), então editar sem preencher não apaga.
 - **Importação:** `contacts/parse` lê `BDAY` do vCard (`--MMDD`, `--MM-DD`, `YYYYMMDD`, `YYYY-MM-DD`); `contacts/google` pede `birthdays` e usa `date.day/month` (só ano é ignorado); `native/device-contacts-core` leva `birthday` do plugin. `Candidate.birthday` passa pela prévia e por `importSelected`; `contacts/core.importClients` grava só em cliente nova ou que ainda não tem aniversário (nunca sobrescreve).
-- Testes: `tests/unit/client-birthday.test.ts`, `tests/db/client-birthday.test.ts`, `tests/unit/contacts.test.ts`, `tests/unit/device-contacts.test.ts`. Tela (campo, chip, parabéns) é a Task 3.
+- Testes: `tests/unit/client-birthday.test.ts`, `tests/db/client-birthday.test.ts`, `tests/unit/contacts.test.ts`, `tests/unit/device-contacts.test.ts`. Tela: ver abaixo.
+
+### Aniversário na tela (07/12, Task 3)
+
+- **Campo** "Aniversário (opcional)" (`ContactFields.BirthdayField`, máscara dd/mm) em Nova cliente e Editar. **Apagar o campo na edição tira o aniversário**: o formulário de edição sempre envia `birthday`; vazio vira `ClientInput.clearBirthday` (a ação `updateClient` decide; `updateClientRow` zera dia e mês). Importação e sem o campo no input continuam sem apagar.
+- **Ficha:** linha "🎂 05/03" e botão "Mandar parabéns" (só com WhatsApp) que abre a `ChatSheet` com `congratsText` pronto: a dona revisa e envia, nada sai sozinho. `Client.birthday`/`Client.congrats` vêm de `clientes/page.tsx`.
+- **Painel:** `BirthdayBox` (servidor, `birthday-data.loadBirthdays`: hoje + próximos 7 dias) → `BirthdayChip`: chip de vidro "🎂 Hoje: Ana, Bia" que **só existe se alguém faz aniversário hoje**; toque abre a folha com hoje e próximos dias, cada linha com "Parabéns" (sem WhatsApp: "Sem WhatsApp"). Aparece só no dia de hoje, celular e desktop (não passa por `loadDashboard`).
+- **Textos:** `birthday-text.ts` (`congratsText`, `formatBirthday`, `firstName`). Atalho "Aniversários" na ficha de Clientes (listagem completa) ainda não foi feito: o chip já cobre os próximos 7 dias.
+- Testes: `tests/unit/birthday-text.test.ts`, `tests/db/client-birthday.test.ts` (limpar), `tests/e2e/clientes.spec.ts` (chip, parabéns pronto, apagar).
