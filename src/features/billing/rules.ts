@@ -1,0 +1,41 @@
+import type { MpPreapproval } from "./gateway";
+import { getPlan, priceCents, type BillingInterval } from "./plans";
+
+export type SubStatus = "pending" | "active" | "past_due" | "canceled" | "expired";
+
+/**
+ * Status da nossa assinatura a partir do status lido no Mercado Pago.
+ * `canceled` e `expired` são finais: nenhum aviso atrasado reativa.
+ * `pending` no MP não muda o que já temos.
+ */
+export function mapPreapprovalStatus(mp: MpPreapproval["status"], current: SubStatus): SubStatus {
+  if (current === "canceled" || current === "expired") return current;
+  switch (mp) {
+    case "authorized":
+      return "active";
+    case "paused":
+      return "past_due";
+    case "cancelled":
+      return "canceled";
+    case "pending":
+      return current;
+  }
+}
+
+/**
+ * O que o MP devolveu é exatamente o que nós criamos? Valor vem do plans.json
+ * (preço de tabela no cartão, que é o que vai para o `/preapproval`), nunca do aviso.
+ */
+export function matchesPlan(
+  sub: { id: string; planId: string; interval: BillingInterval },
+  mp: { externalReference: string | null; amountCents: number; currency: string; interval: BillingInterval },
+): boolean {
+  const plan = getPlan(sub.planId);
+  if (!plan) return false;
+  return (
+    mp.externalReference === sub.id &&
+    mp.currency === "BRL" &&
+    mp.interval === sub.interval &&
+    mp.amountCents === priceCents(plan, sub.interval)
+  );
+}

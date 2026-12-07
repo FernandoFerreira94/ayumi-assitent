@@ -1,0 +1,170 @@
+import { and, eq } from "drizzle-orm";
+import type { getDb } from "@/db/client";
+import { billingPayments, billingSubscriptions, type BillingPayStatus } from "@/db/schema";
+import type { MpAuthorizedPayment, MpPreapproval } from "./gateway";
+import { mapPreapprovalStatus, matchesPlan } from "./rules";
+
+type Db = ReturnType<typeof getDb>;
+
+export type Applied = "activated" | "past_due" | "canceled" | "unchanged" | "ignored";
+
+const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
+/** Pagamento devolvido/contestado não volta a "aprovado" por uma leitura atrasada. */
+const FINAL_PAY: readonly BillingPayStatus[] = ["refunded", "charged_back"];
+
+/**
+ * Aplica o preapproval lido na API do MP. Decide só pelo objeto lido (nunca pela ordem
+ * dos avisos), em uma transação com a linha da assinatura travada. Não chama o MP:
+ * se `cancelOldMpId` vier, quem chamou cancela a antiga no MP depois do commit.
+ */
+export async function applyPreapproval(
+  db: Db,
+  mp: MpPreapproval,
+  now: Date,
+): Promise<{ applied: Applied; tenantId?: string; cancelOldMpId?: string }> {
+  const ref = mp.externalReference;
+  if (!ref || !UUID.test(ref)) return { applied: "ignored" };
+
+  return db.transaction(async (tx) => {
+    const [sub] = await tx
+      .select()
+      .from(billingSubscriptions)
+      .where(eq(billingSubscriptions.id, ref))
+      .for("update");
+    if (!sub) return { applied: "ignored" as const };
+    if (sub.mpPreapprovalId && sub.mpPreapprovalId !== mp.id) return { applied: "ignored" as const };
+    if (!matchesPlan(sub, mp)) return { applied: "ignored" as const };
+
+    const target = mapPreapprovalStatus(mp.status, sub.status);
+    const adopt = sub.mpPreapprovalId ? {} : { mpPreapprovalId: mp.id };
+
+    // paused só vira past_due para quem estava ativo; pendente pausada não ocupa a vaga de assinatura vigente
+    const next = target === "past_due" && sub.status !== "active" && sub.status !== "past_due" ? sub.status : target;
+
+    if (next === sub.status) {
+      const nextPaymentAt = sub.status === "active" || sub.status === "past_due" ? mp.nextPaymentAt : null;
+      const changed =
+        Object.keys(adopt).length > 0 || (nextPaymentAt && nextPaymentAt.getTime() !== sub.nextPaymentAt?.getTime());
+      if (changed) {
+        await tx
+          .update(billingSubscriptions)
+          .set({ ...adopt, ...(nextPaymentAt ? { nextPaymentAt } : {}), updatedAt: now })
+          .where(eq(billingSubscriptions.id, sub.id));
+      }
+      return { applied: "unchanged" as const, tenantId: sub.tenantId };
+    }
+
+    if (next === "canceled") {
+      await tx
+        .update(billingSubscriptions)
+        .set({ ...adopt, status: "canceled", canceledAt: now, nextPaymentAt: null, updatedAt: now })
+        .where(eq(billingSubscriptions.id, sub.id));
+      return { applied: "canceled" as const, tenantId: sub.tenantId };
+    }
+
+    if (next === "past_due") {
+      await tx
+        .update(billingSubscriptions)
+        .set({ ...adopt, status: "past_due", nextPaymentAt: mp.nextPaymentAt, updatedAt: now })
+        .where(eq(billingSubscriptions.id, sub.id));
+      return { applied: "past_due" as const, tenantId: sub.tenantId };
+    }
+
+    // next === "active": libera a vaga da assinatura vigente que esta substitui (índice único) antes de ativar
+    let cancelOldMpId: string | undefined;
+    if (sub.replacesId) {
+      const [old] = await tx
+        .select()
+        .from(billingSubscriptions)
+        .where(eq(billingSubscriptions.id, sub.replacesId))
+        .for("update");
+      if (old && old.tenantId === sub.tenantId && (old.status === "active" || old.status === "past_due")) {
+        await tx
+          .update(billingSubscriptions)
+          .set({ status: "canceled", canceledAt: now, nextPaymentAt: null, updatedAt: now })
+          .where(and(eq(billingSubscriptions.id, old.id), eq(billingSubscriptions.tenantId, sub.tenantId)));
+        cancelOldMpId = old.mpPreapprovalId ?? undefined;
+      }
+    }
+    await tx
+      .update(billingSubscriptions)
+      .set({
+        ...adopt,
+        status: "active",
+        nextPaymentAt: mp.nextPaymentAt,
+        currentPeriodEnd: mp.nextPaymentAt ?? sub.currentPeriodEnd,
+        updatedAt: now,
+      })
+      .where(eq(billingSubscriptions.id, sub.id));
+    return { applied: "activated" as const, tenantId: sub.tenantId, cancelOldMpId };
+  });
+}
+
+/**
+ * Aplica uma cobrança do ciclo (authorized_payment) lida na API. `mpSubscriptionId` é o id
+ * do preapproval a que ela pertence. Registra o pagamento (um por `mp_payment_id`) e ajusta
+ * a assinatura: recusado/devolvido/contestado → past_due; aprovado → active.
+ */
+export async function applyAuthorizedPayment(
+  db: Db,
+  ap: MpAuthorizedPayment,
+  mpSubscriptionId: string,
+  now: Date,
+): Promise<{ applied: Applied; tenantId?: string }> {
+  if (ap.preapprovalId !== mpSubscriptionId) return { applied: "ignored" };
+
+  return db.transaction(async (tx) => {
+    const [sub] = await tx
+      .select()
+      .from(billingSubscriptions)
+      .where(eq(billingSubscriptions.mpPreapprovalId, mpSubscriptionId))
+      .for("update");
+    if (!sub) return { applied: "ignored" as const };
+    if (ap.amountCents !== sub.amountCents) return { applied: "ignored" as const };
+    // Cobrança agendada, ainda sem pagamento no MP: nada a registrar
+    if (!ap.paymentId) return { applied: "unchanged" as const, tenantId: sub.tenantId };
+
+    const [existing] = await tx
+      .select()
+      .from(billingPayments)
+      .where(eq(billingPayments.mpPaymentId, ap.paymentId));
+    if (existing && existing.subscriptionId !== sub.id) return { applied: "ignored" as const };
+
+    let status: BillingPayStatus = ap.paymentStatus;
+    if (existing && FINAL_PAY.includes(existing.status) && !FINAL_PAY.includes(status)) status = existing.status;
+
+    if (!existing) {
+      await tx.insert(billingPayments).values({
+        tenantId: sub.tenantId,
+        subscriptionId: sub.id,
+        mpPaymentId: ap.paymentId,
+        amountCents: ap.amountCents,
+        status,
+        statusDetail: ap.statusDetail ?? null,
+        paidAt: ap.paidAt,
+      });
+    } else if (existing.status !== status || existing.paidAt?.getTime() !== ap.paidAt?.getTime()) {
+      await tx
+        .update(billingPayments)
+        .set({ status, statusDetail: ap.statusDetail ?? existing.statusDetail, paidAt: ap.paidAt ?? existing.paidAt })
+        .where(eq(billingPayments.id, existing.id));
+    }
+
+    // Só mexe na assinatura quando esta leitura traz novidade sobre o pagamento
+    if (existing && existing.status === status) return { applied: "unchanged" as const, tenantId: sub.tenantId };
+
+    let target: "active" | "past_due" | null = null;
+    if (status === "rejected" || status === "refunded" || status === "charged_back") {
+      if (sub.status === "active") target = "past_due";
+    } else if (status === "approved") {
+      if (sub.status === "past_due") target = "active";
+    }
+    if (!target) return { applied: "unchanged" as const, tenantId: sub.tenantId };
+
+    await tx
+      .update(billingSubscriptions)
+      .set({ status: target, updatedAt: now })
+      .where(eq(billingSubscriptions.id, sub.id));
+    return { applied: target === "active" ? ("activated" as const) : ("past_due" as const), tenantId: sub.tenantId };
+  });
+}

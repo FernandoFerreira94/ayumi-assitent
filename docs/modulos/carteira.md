@@ -145,3 +145,11 @@ Prancha: `/mnt/project-files/pagamentos-pagina/prancha-pagamentos-variacoes.html
 - **Ajustes:** a linha Pagamentos (`settings/sections.ts`) leva a `/pagamentos?aba=configurar`; `/ajustes/pagamentos` só redireciona (`?aba=pacotes` → Planos; `?mp=ok|erro` vai junto). Retorno do OAuth (`urls.settingsUrl`) e `DepositModeCard` usam o endereço novo. Ações revalidam `/pagamentos`.
 - Testes: `tests/unit/payments-statement.test.ts`, `tests/db/payments-statement.test.ts`, `tests/e2e/pagamentos-ajustes.spec.ts`.
 - Plano Empresa (depois): profissional vê só os movimentos dele.
+
+## Cobrança do assinante: regras e transições (07/12, `features/billing`)
+
+Assinatura da própria Bubbly pelo Mercado Pago (desligada por `BILLING_ENABLED`). Tabelas `billing_subscriptions`, `billing_payments`, `billing_events` (migration 0117; escrita só pelo dono do banco, `app_user` só lê).
+
+- `rules.ts` (puro): `mapPreapprovalStatus` (authorized→active, paused→past_due, cancelled→canceled; `canceled`/`expired` nunca voltam) e `matchesPlan` (id, valor do `plans.json` no cartão, BRL e intervalo iguais).
+- `apply.ts`: `applyPreapproval` e `applyAuthorizedPayment` decidem pelo objeto lido na API, uma transação por assinatura com a linha travada (`for update`), sem chamar o MP. Aviso com valor/moeda/intervalo/`external_reference` diferente = `ignored`. Troca de plano (`replaces_id`): a antiga vira `canceled` na mesma transação e `cancelOldMpId` volta para quem chamou cancelar no MP depois do commit. Pagamento: um por `mp_payment_id`; `refunded`/`charged_back` são finais (leitura atrasada não desfaz); `rejected`/devolvido põe `active`→`past_due`, `approved` põe `past_due`→`active`.
+- Testes: `tests/unit/billing-rules.test.ts`, `tests/db/billing-apply.test.ts`.
