@@ -10,7 +10,6 @@ d("consumo de produtos no atendimento: banco (Postgres real)", () => {
   let A: string, B: string, productA: string, apptA: string, serviceA: string;
   let withTenant: typeof import("@/db/client").withTenant;
   let appointmentProducts: typeof import("@/db/schema").appointmentProducts;
-  let stockMoves: typeof import("@/db/schema").stockMoves;
 
   const seedTenant = async (name: string) => {
     const [{ id: t }] = await admin`insert into tenants (name) values (${name}) returning id`;
@@ -27,7 +26,7 @@ d("consumo de produtos no atendimento: banco (Postgres real)", () => {
 
   beforeAll(async () => {
     ({ withTenant } = await import("@/db/client"));
-    ({ appointmentProducts, stockMoves } = await import("@/db/schema"));
+    ({ appointmentProducts } = await import("@/db/schema"));
     admin = postgres(url!, { max: 1 });
     await admin`truncate tenants cascade`;
     const a = await seedTenant("Estúdio A");
@@ -285,5 +284,25 @@ d("consumo de produtos no atendimento: banco (Postgres real)", () => {
       await withTenant(T, (tx) => appts.setStatus(tx, a, "cancelled", new Date(), U));
       expect(await stock()).toBe(before);
     });
+  });
+
+  it("extrato do produto mostra quem lançou e o motivo", async () => {
+    const core = await import("@/features/consumption/core");
+    const products = await import("@/features/products/core");
+    const seeded = await seedTenant("Estúdio E");
+    const uid = "u-extrato";
+    await admin`insert into "user" (id, name, email) values (${uid}, 'Lucas', 'lucas-extrato@t.test') on conflict (id) do nothing`;
+    await withTenant(seeded.t, (tx) =>
+      core.confirmConsumption(tx, {
+        tenantId: seeded.t,
+        appointmentId: seeded.a,
+        items: [{ productId: seeded.p, qty: 1, kind: "salon", origin: "recipe", priceCents: 4500 }],
+        createdBy: uid,
+      }),
+    );
+    const rows = await withTenant(seeded.t, (tx) => products.productHistory(tx, seeded.p));
+    expect(rows).toHaveLength(1);
+    expect(rows[0]).toMatchObject({ kind: "internal_use", qty: -1, createdByName: "Lucas" });
+    expect(rows[0].reason).toBe("Atendimento Ana Souza · Corte");
   });
 });

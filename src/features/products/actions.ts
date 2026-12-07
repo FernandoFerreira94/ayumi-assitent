@@ -190,7 +190,13 @@ export async function addSuggestionsAction(
   }
 }
 
-export type HistoryRow = { kind: StockKind; qty: number; occurredAt: string; reason: string | null };
+export type HistoryRow = {
+  kind: StockKind;
+  qty: number;
+  occurredAt: string;
+  reason: string | null;
+  createdByName: string | null;
+};
 
 /** Extrato do produto para a folha (carrega ao abrir, não na lista). */
 export async function productHistoryAction(productId: string): Promise<ActionResult<HistoryRow[]>> {

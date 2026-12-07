@@ -1,7 +1,7 @@
-import { and, eq, inArray, isNull, ne, notExists, sql } from "drizzle-orm";
+import { and, asc, eq, inArray, isNull, ne, notExists, sql } from "drizzle-orm";
 import { alias } from "drizzle-orm/pg-core";
 import type { Tx } from "@/db/client";
-import { appointmentProducts, appointments, clients, services, stockMoves } from "@/db/schema";
+import { appointmentProducts, appointments, clients, products, serviceProducts, services, stockMoves } from "@/db/schema";
 import { lockTenant } from "@/features/blocks/core";
 import { addStockMove } from "@/features/products/core";
 import { splitByKind, type UsedItem } from "./rules";
@@ -118,4 +118,16 @@ async function appointmentLabel(tx: Tx, appointmentId: string): Promise<string> 
     .where(eq(appointments.id, appointmentId));
   if (!row) throw new Error(`Horário ${appointmentId} não encontrado neste estúdio`);
   return `Atendimento ${row.client} · ${row.service}`;
+}
+
+export type RecipeLine = { productId: string; name: string; qty: number; kind: "client" | "salon" };
+
+/** Receita do serviço (produtos que ele costuma usar), para pré-marcar a folha de concluir. */
+export async function getRecipe(tx: Tx, serviceId: string): Promise<RecipeLine[]> {
+  return tx
+    .select({ productId: serviceProducts.productId, name: products.name, qty: serviceProducts.qty, kind: serviceProducts.kind })
+    .from(serviceProducts)
+    .innerJoin(products, eq(products.id, serviceProducts.productId))
+    .where(eq(serviceProducts.serviceId, serviceId))
+    .orderBy(asc(products.name));
 }

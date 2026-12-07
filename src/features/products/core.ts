@@ -193,7 +193,9 @@ export async function productHistory(
   tx: Tx,
   productId: string,
   opts: { limit?: number } = {},
-): Promise<{ kind: StockKind; qty: number; occurredAt: Date; reason: string | null }[]> {
+): Promise<
+  { kind: StockKind; qty: number; occurredAt: Date; reason: string | null; createdByName: string | null }[]
+> {
   const reversal = alias(stockMoves, "reversal");
   const query = tx
     .select({
@@ -201,6 +203,8 @@ export async function productHistory(
       qty: stockMoves.qty,
       occurredAt: stockMoves.occurredAt,
       reason: stockMoves.reason,
+      // Quem lançou; null = o próprio app (ou usuário apagado)
+      createdByName: sql<string | null>`stock_author_name(${stockMoves.createdBy})`,
     })
     .from(stockMoves)
     .where(

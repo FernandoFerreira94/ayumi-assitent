@@ -1,5 +1,5 @@
 -- 0112 · Consumo de produtos no atendimento: o que foi usado/vendido no horário e a receita do serviço.
--- Rollback (só se nada usar ainda): DROP INDEX IF EXISTS stock_moves_appointment;
+-- Rollback (só se nada usar ainda): DROP FUNCTION IF EXISTS stock_author_name(text); DROP INDEX IF EXISTS stock_moves_appointment;
 --   ALTER TABLE stock_moves DROP CONSTRAINT IF EXISTS stock_moves_appointment_fk;
 --   ALTER TABLE stock_moves DROP COLUMN IF EXISTS appointment_id;
 --   DROP TABLE IF EXISTS service_products; DROP TABLE IF EXISTS appointment_products;
@@ -74,3 +74,17 @@ CREATE INDEX IF NOT EXISTS stock_moves_appointment ON stock_moves (tenant_id, ap
 -- Baixa dupla: quem barra é appointment_products_active_uq (um lançamento ativo por produto/tipo) + a trava do estúdio.
 -- Um índice único em stock_moves por (horário, produto) impediria lançar de novo depois de desfazer, porque a
 -- linha original continua lá ao lado do estorno.
+
+-- Nome de quem lançou, para o extrato do produto. app_user não lê a tabela "user" (e-mails de todos os estúdios):
+-- esta função devolve só o nome, e só de quem mexeu no estoque do estúdio da sessão.
+CREATE OR REPLACE FUNCTION stock_author_name(uid text) RETURNS text
+  LANGUAGE sql STABLE SECURITY DEFINER SET search_path = public AS $$
+  SELECT u.name FROM "user" u
+  WHERE u.id = uid
+    AND EXISTS (
+      SELECT 1 FROM stock_moves m
+      WHERE m.created_by = u.id AND m.tenant_id = nullif(current_setting('app.tenant_id', true), '')::uuid
+    )
+$$;
+REVOKE ALL ON FUNCTION stock_author_name(text) FROM PUBLIC;
+GRANT EXECUTE ON FUNCTION stock_author_name(text) TO app_user;
