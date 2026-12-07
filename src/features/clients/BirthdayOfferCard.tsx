@@ -6,21 +6,22 @@ import { SubmitButton } from "@/components/feedback/SubmitButton";
 import { notify } from "@/components/feedback/toast";
 import { IconTile } from "@/components/ui/Icon";
 import { Switch } from "@/components/ui/Switch";
-import { saveBirthdayOffer } from "./birthday-actions";
+import { saveBirthdayAutoSend, saveBirthdayOffer } from "./birthday-actions";
 import { DEFAULT_OFFER_PCT, OFFER_DAYS, OFFER_PCT, parseOffer } from "./birthday-gift-rules";
 import { fieldClass } from "./ContactFields";
 
 /**
  * Ajustes > Mensagens > grupo "Aniversário": o presente de desconto que acompanha o parabéns. Ligado, o parabéns
  * (aberto pela dona) cita o desconto e o próximo agendamento da cliente ganha o % até o fim da validade.
- * O envio automático das 9h (Task 5) ganha a chave dele aqui depois; hoje o parabéns é sempre manual.
+ * A chave "Parabéns automático" manda o parabéns sozinho às 9h (desligada por padrão).
  */
-export function BirthdayOfferCard({ pct, days }: { pct: number | null; days: number }) {
+export function BirthdayOfferCard({ pct, days, autoSend }: { pct: number | null; days: number; autoSend: boolean }) {
   const router = useRouter();
   const [on, setOn] = useState(pct !== null);
   const [pctRaw, setPctRaw] = useState(String(pct ?? DEFAULT_OFFER_PCT));
   const [daysRaw, setDaysRaw] = useState(String(days));
   const [pending, start] = useTransition();
+  const [auto, setAuto] = useState(autoSend);
   const valid = parseOffer(pctRaw, daysRaw) !== null;
   const dirty = on !== (pct !== null) || (on && (pctRaw !== String(pct) || daysRaw !== String(days)));
 
@@ -37,6 +38,20 @@ export function BirthdayOfferCard({ pct, days }: { pct: number | null; days: num
     });
   }
 
+  function saveAuto(next: boolean) {
+    setAuto(next);
+    start(async () => {
+      const res = await saveBirthdayAutoSend({ on: next }).catch(() => null);
+      if (!res?.ok) {
+        setAuto(!next);
+        notify.error(res && !res.ok ? res.code : "UNKNOWN", () => saveAuto(next));
+        return;
+      }
+      notify.success(next ? "Parabéns automático ligado" : "Parabéns automático desligado");
+      router.refresh();
+    });
+  }
+
   return (
     <section aria-label="Aniversário" className="glass min-w-0 overflow-hidden rounded-[1.75rem]">
       <header className="flex items-center gap-3 px-4 pb-2 pt-3">
@@ -48,6 +63,15 @@ export function BirthdayOfferCard({ pct, days }: { pct: number | null; days: num
       </header>
       <div className="grid gap-3 border-t border-line px-4 py-3">
         <div className="flex items-center justify-between gap-3">
+          <div className="min-w-0">
+            <p className="font-bold">Parabéns automático</p>
+            <p className="text-sm font-semibold text-muted">
+              {auto ? "Às 9h o WhatsApp manda o parabéns sozinho." : "Você manda o parabéns quando quiser."}
+            </p>
+          </div>
+          <Switch checked={auto} busy={pending} onChange={saveAuto} label="Parabéns automático" />
+        </div>
+        <div className="flex items-center justify-between gap-3 border-t border-line pt-3">
           <div className="min-w-0">
             <p className="font-bold">Desconto no próximo serviço</p>
             <p className="text-sm font-semibold text-muted">

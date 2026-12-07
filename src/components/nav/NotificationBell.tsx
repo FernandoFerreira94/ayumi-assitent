@@ -1,8 +1,9 @@
 import { Suspense } from "react";
 import { withTenant } from "@/db/client";
 import { listUnread } from "@/features/messaging/store";
-import { buildAvisos, messageAvisos, noReplyAvisos } from "@/features/notifications/core";
+import { birthdayFailAvisos, buildAvisos, messageAvisos, noReplyAvisos } from "@/features/notifications/core";
 import { NotificationsSheet } from "@/features/notifications/NotificationsSheet";
+import { listFailedBirthdays } from "@/features/clients/birthday-run";
 import { listNoReplies } from "@/features/reminders/no-reply";
 import { whatsappState } from "@/features/shell/status";
 import { requireTenant } from "@/lib/tenant";
@@ -14,12 +15,13 @@ import { requireTenant } from "@/lib/tenant";
 async function BellWithAvisos() {
   const { tenantId } = await requireTenant();
   const now = new Date();
-  const [whatsapp, unread, noReply] = await Promise.all([
+  const [whatsapp, unread, noReply, birthdayFails] = await Promise.all([
     whatsappState(tenantId),
     withTenant(tenantId, (tx) => listUnread(tx)),
     withTenant(tenantId, (tx) => listNoReplies(tx, now)),
+    withTenant(tenantId, (tx) => listFailedBirthdays(tx, now)),
   ]);
-  const avisos = [...messageAvisos(unread), ...noReplyAvisos(noReply), ...buildAvisos({ whatsapp, google: true })];
+  const avisos = [...messageAvisos(unread), ...noReplyAvisos(noReply), ...birthdayFailAvisos(birthdayFails), ...buildAvisos({ whatsapp, google: true })];
   return <NotificationsSheet avisos={avisos} />;
 }
 

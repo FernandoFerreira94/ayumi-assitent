@@ -74,3 +74,19 @@ export async function saveBirthdayOffer(input: { on: boolean; pct: string; days:
     return fail("UNKNOWN");
   }
 }
+
+/** Ajustes > Mensagens > Aniversário: liga ou desliga o parabéns automático das 9h (padrão desligado). */
+export async function saveBirthdayAutoSend(input: { on: boolean }): Promise<ActionResult> {
+  const { tenantId } = await requireTenant();
+  const p = z.object({ on: z.boolean() }).safeParse(input);
+  if (!p.success) return fail("VALIDATION");
+  try {
+    await withTenant(tenantId, (tx) =>
+      tx.update(tenants).set({ birthdayAutoSend: p.data.on }).where(eq(tenants.id, tenantId)),
+    );
+    revalidatePath("/ajustes", "layout");
+    return ok();
+  } catch {
+    return fail("UNKNOWN");
+  }
+}

@@ -104,3 +104,12 @@
 - **Aplicação:** ver [agenda.md](agenda.md) (Presente no agendamento).
 - Testes: `tests/unit/birthday-gift.test.ts`, `tests/db/birthday-gift.test.ts`.
 - **Conferência no servidor (pós-review):** `grantBirthdayGift` só cria o presente se a cliente faz aniversário hoje (`giftBlock` + `birthdayOn`, 29/02 incluído) e não está anonimizada; senão devolve `NOT_FOUND` ou `NOT_BIRTHDAY`. Na folha de agendar, `useGift` volta a ligado ao trocar de cliente.
+
+### Parabéns automático às 9h (07/12, onda 1, Task 5)
+
+- **Job:** fila `birthdays` do worker (`0 12 * * *` = 9h BRT), `clients/birthday-run.runBirthdays(portFor, now)`. Só salões com `tenants.birthday_auto_send` ligado (padrão desligado; a chave fica no card Aniversário em Ajustes > Mensagens (`saveBirthdayAutoSend`)) e WhatsApp conectado. Fora de 9h-20h (Brasília) não envia nada.
+- **Quem recebe:** aniversário hoje (`birthdayOn`, 29/02 vale em 28/02), com telefone, sem `opted_out_at`, não anonimizada. O texto é o `congratsText`; com oferta ligada, `ensureGift` cria o presente do ano e o texto o cita.
+- **Idempotência:** migration `0112_birthday_sends.sql` (o plano dizia 0102): `birthday_sends` (id, tenant_id, client_id, year, sent_at, status `sending|sent|failed`, `UNIQUE birthday_sends_client_year`). A linha é reservada (INSERT ... ON CONFLICT DO NOTHING, commit) **antes** de enviar; rodar 2x ou dois workers = 1 envio. Queda entre reservar e enviar deixa `sending` sem reenvio (prefere não mandar a mandar em dobro). Falha **não** tenta de novo no dia (`failed`).
+- **Registro:** envio via `sendDirect`; grava em `messages` (`kind: reminder`, `out`) para os tiques, como os lembretes.
+- **Sino:** `failed` de hoje vira "Não consegui mandar parabéns para Ana" (`listFailedBirthdays` + `birthdayFailAvisos`, toque abre a conversa; some no dia seguinte).
+- Teste: `tests/db/birthday-run.test.ts`. Redeploy do worker é automático no merge.

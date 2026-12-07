@@ -81,6 +81,7 @@ Gerada por varredura de `@/features/*`. "Usa" = depende de; "Usado por" = quem q
 | `recurring-expenses` | 00:10 BRT | lança no mês atual as despesas fixas ativas que ainda não entraram (idempotente) |
 | `retention` | 04:15 BRT | apaga `access_log` > 200 dias, `messages` > 365, `admin_audit_log` > 365, `admin_step_up` > 7 dias |
 | `admin-digest` | 09:00 BRT | resumo do dia anterior ao dono (precisa `ADMIN_USER_IDS` no worker) |
+| `birthdays` | 09:00 BRT (`0 12 * * *`) | parabéns automático (`clients/birthday-run`): só salões com `birthday_auto_send` e WhatsApp; janela 9h-20h; idempotente por cliente/ano (`birthday_sends`) |
 
 Partida do worker: desagenda `push-pendencias` (antiga) e reaponta o webhook de todas as instâncias.
 

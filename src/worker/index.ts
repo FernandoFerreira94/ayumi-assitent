@@ -4,6 +4,7 @@ import { messagingForInstance } from "@/features/messaging/evolution";
 import { runReminders } from "@/features/reminders/run";
 import { pushFromEnv } from "@/features/push/webpush";
 import { runOwnerNotices } from "@/features/owner-notices/run";
+import { runBirthdays } from "@/features/clients/birthday-run";
 import { runRetention } from "@/features/retention/run";
 import { runAutoDone } from "@/features/appointments/auto-done-run";
 import { runRecurringExpenses } from "@/features/finance/recurring-run";
@@ -28,6 +29,7 @@ const ADMIN_DIGEST_QUEUE = "admin-digest";
 const AUTO_DONE_QUEUE = "auto-done";
 const RECURRING_QUEUE = "recurring-expenses";
 const PAYMENTS_QUEUE = "payments-sync";
+const BIRTHDAYS_QUEUE = "birthdays";
 const log = ({
   level,
   msg,
@@ -84,6 +86,15 @@ async function main() {
     if (!mpEnabled()) return;
     const r = await runPaymentsSync(createMercadoPago());
     if (r.checked) log({ level: r.failed ? "warn" : "info", msg: "payments_sync_run", ...r });
+  });
+  // Parabéns automático às 9h BRT (só salões que ligaram a chave e têm WhatsApp); idempotente por cliente/ano
+  await boss.createQueue(BIRTHDAYS_QUEUE);
+  await boss.schedule(BIRTHDAYS_QUEUE, "0 12 * * *"); // 09:00 BRT
+  await boss.work(BIRTHDAYS_QUEUE, async () => {
+    if (!process.env.EVOLUTION_URL || !process.env.EVOLUTION_API_KEY)
+      return log({ level: "warn", msg: "birthdays_skipped", reason: "Evolution não configurada" });
+    const r = await runBirthdays((i) => messagingForInstance(i), new Date());
+    if (r.sent || r.failed) log({ level: r.failed ? "warn" : "info", msg: "birthdays_run", ...r });
   });
   // Limpeza diária (LGPD/Marco Civil): registro de acesso > 200 dias e conversas > 12 meses
   await boss.createQueue(RETENTION_QUEUE);
