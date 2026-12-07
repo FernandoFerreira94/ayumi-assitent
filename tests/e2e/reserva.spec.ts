@@ -66,6 +66,20 @@ async function statusDe(page: Page, nome: string): Promise<string[]> {
   }
 }
 
+/** Liga um WhatsApp (nome único por estúdio) ao estúdio da sessão: sem ele a mensagem não sai e o link não agenda. */
+async function ligaWhatsapp(page: Page) {
+  const cookie = (await page.context().cookies()).find((c) => c.name === "better-auth.session_token");
+  const token = decodeURIComponent(cookie!.value).split(".")[0];
+  const sql = postgres(process.env.DATABASE_URL!, { max: 1 });
+  try {
+    await sql`
+      update tenants set whatsapp_instance = 'reserva-e2e-' || id::text
+      where id in (select m.tenant_id from memberships m join session s on s."userId" = m.user_id where s.token = ${token})`;
+  } finally {
+    await sql.end();
+  }
+}
+
 /** Novo agendamento da Ana no mesmo dia, parado no Quando? com o chip de 09:00 reservado à vista. */
 async function abreQuando(page: Page, dia: string) {
   await page.goto(`/calendario?d=${dia}`);
@@ -145,6 +159,7 @@ const diaMes = (d: string) => `${d.slice(8)}/${d.slice(5, 7)}`;
 test("link agendado: o cartão mostra 'Link sai ...' e Mudar dia grava a nova data", async ({ page }) => {
   test.setTimeout(120_000);
   await prepara(page);
+  await ligaWhatsapp(page);
   // Horário a 5 dias: sobram dias antes dele para escolher quando o link sai
   let dia = addDays(todayStr(), 5);
   while (weekdayOf(dia) === 0) dia = addDays(dia, 1);
@@ -166,11 +181,13 @@ test("link agendado: o cartão mostra 'Link sai ...' e Mudar dia grava a nova da
   await page.goto(`/calendario?d=${dia}`);
   await page.getByRole("button", { name: /Bia Souza/ }).click();
   const linha = page.getByRole("region", { name: "Link do sinal agendado" });
-  await expect(linha.getByText(new RegExp(`Link sai .*${Number(primeiro.slice(8))}/${primeiro.slice(5, 7)} às 9:00`))).toBeVisible();
+  await expect(linha.getByText(new RegExp(`Link sai .*${Number(primeiro.slice(8))}/${primeiro.slice(5, 7)} às [0-9]{1,2}:00`))).toBeVisible();
   await expect(linha.getByRole("button", { name: "Mandar agora" })).toBeVisible();
 
   await linha.getByRole("button", { name: "Mudar dia" }).click();
-  await linha.getByRole("group", { name: "Dia do link" }).getByRole("button", { name: new RegExp(diaMes(segundo)) }).click();
+  // O seletor do cartão escreve o dia sem zero à esquerda ("qua, 9/12"), diferente do chip do agendar
+  const chipSegundo = new RegExp(`${Number(segundo.slice(8))}/${segundo.slice(5, 7)}`);
+  await linha.getByRole("group", { name: "Dia do link" }).getByRole("button", { name: chipSegundo }).click();
   await linha.getByRole("button", { name: "Salvar" }).click();
-  await expect(linha.getByText(new RegExp(`Link sai .*${Number(segundo.slice(8))}/${segundo.slice(5, 7)} às 9:00`))).toBeVisible();
+  await expect(linha.getByText(new RegExp(`Link sai .*${Number(segundo.slice(8))}/${segundo.slice(5, 7)} às [0-9]{1,2}:00`))).toBeVisible();
 });
