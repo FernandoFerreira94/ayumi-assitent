@@ -3668,3 +3668,53 @@ html[data-select] .tabbar {
 .pay-page button {
   font-weight: 700;
 }
+
+/* Cartão de informação do menu lateral (SideNavHoverCard): vidro, ao lado do menu, só com mouse/teclado. */
+.sidenav-tip {
+  position: fixed;
+  z-index: 60;
+  display: grid;
+  gap: 2px;
+  width: max-content;
+  max-width: 240px;
+  padding: 10px 14px;
+  border-radius: 16px;
+  color: var(--fg);
+  background: linear-gradient(180deg, rgba(255, 255, 255, 0.94), rgba(255, 255, 255, 0.86));
+  border: 1px solid var(--glass-line);
+  box-shadow:
+    0 0 0 1px var(--line),
+    0 16px 32px -10px rgba(40, 24, 110, 0.3),
+    0 2px 6px rgba(40, 24, 110, 0.1);
+  backdrop-filter: var(--glass-blur);
+  -webkit-backdrop-filter: var(--glass-blur);
+  translate: 0 -50%;
+  transform-origin: 0 50%;
+  pointer-events: none;
+  animation: sidenav-tip-in 0.16s var(--ease);
+}
+.sidenav-tip b {
+  font-size: 14px;
+  font-weight: 700;
+}
+.sidenav-tip span {
+  font-size: 13px;
+  line-height: 1.35;
+  color: var(--muted);
+}
+@keyframes sidenav-tip-in {
+  from {
+    opacity: 0;
+    transform: translateX(-6px) scale(0.96);
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  .sidenav-tip {
+    animation: none;
+  }
+}
+@media (hover: none) {
+  .sidenav-tip {
+    display: none;
+  }
+}
