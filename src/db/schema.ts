@@ -1,5 +1,6 @@
 import { sql } from "drizzle-orm";
 import {
+  type AnyPgColumn,
   customType,
   index,
   jsonb,
@@ -740,6 +741,55 @@ export const paymentsOnline = pgTable("payments_online", {
 
 /** Avisos do Mercado Pago já tratados (0085); só o dono do banco usa. */
 export const paymentEvents = pgTable("payment_events", {
+  id: text("id").primaryKey(),
+  receivedAt: timestamp("received_at", { withTimezone: true }).notNull().defaultNow(),
+  processedAt: timestamp("processed_at", { withTimezone: true }),
+});
+
+export type BillingSubStatus = "pending" | "active" | "past_due" | "canceled" | "expired";
+export type BillingPayStatus = "approved" | "pending" | "rejected" | "refunded" | "charged_back" | "cancelled";
+
+/** Assinatura do estabelecimento na Bubbly (0117). Escrita só pelo dono do banco; app_user só lê. */
+export const billingSubscriptions = pgTable("billing_subscriptions", {
+  id: uuid("id").primaryKey().defaultRandom(),
+  tenantId: uuid("tenant_id")
+    .notNull()
+    .references(() => tenants.id, { onDelete: "cascade" }),
+  planId: text("plan_id").$type<"individual" | "empresa_2_3" | "empresa_4_6" | "empresa_7_10">().notNull(),
+  interval: text("interval").$type<"month" | "year">().notNull(),
+  /** 'card' renova sozinho; 'pix' é cobrança avulsa por período */
+  paymentMethod: text("payment_method").$type<"card" | "pix">().notNull().default("card"),
+  status: text("status").$type<BillingSubStatus>().notNull(),
+  amountCents: integer("amount_cents").notNull(),
+  mpPreapprovalId: text("mp_preapproval_id").unique(),
+  replacesId: uuid("replaces_id").references((): AnyPgColumn => billingSubscriptions.id),
+  currentPeriodEnd: timestamp("current_period_end", { withTimezone: true }),
+  nextPaymentAt: timestamp("next_payment_at", { withTimezone: true }),
+  canceledAt: timestamp("canceled_at", { withTimezone: true }),
+  createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
+  updatedAt: timestamp("updated_at", { withTimezone: true }).notNull().defaultNow(),
+});
+
+/** Pagamento de assinatura no Mercado Pago (0117). O status avança; o valor não muda (trigger). */
+export const billingPayments = pgTable("billing_payments", {
+  id: uuid("id").primaryKey().defaultRandom(),
+  tenantId: uuid("tenant_id")
+    .notNull()
+    .references(() => tenants.id, { onDelete: "cascade" }),
+  subscriptionId: uuid("subscription_id")
+    .notNull()
+    .references(() => billingSubscriptions.id, { onDelete: "cascade" }),
+  mpPaymentId: text("mp_payment_id").notNull().unique(),
+  amountCents: integer("amount_cents").notNull(),
+  paymentMethod: text("payment_method").$type<"card" | "pix">().notNull().default("card"),
+  status: text("status").$type<BillingPayStatus>().notNull(),
+  statusDetail: text("status_detail"),
+  paidAt: timestamp("paid_at", { withTimezone: true }),
+  createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
+});
+
+/** Avisos de cobrança do Mercado Pago já tratados (0117); sem policy nem grant, só o dono do banco usa. */
+export const billingEvents = pgTable("billing_events", {
   id: text("id").primaryKey(),
   receivedAt: timestamp("received_at", { withTimezone: true }).notNull().defaultNow(),
   processedAt: timestamp("processed_at", { withTimezone: true }),
