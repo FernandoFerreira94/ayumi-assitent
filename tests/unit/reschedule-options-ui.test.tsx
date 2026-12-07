@@ -16,6 +16,10 @@ vi.mock("@/features/appointments/reschedule-notice", () => ({ showRescheduleNoti
 
 import { RescheduleOptions } from "@/features/appointments/RescheduleOptions";
 
+// ReservedAsk (folha adaptável) lê matchMedia; jsdom não tem
+window.matchMedia ??= ((q: string) =>
+  ({ matches: false, media: q, addEventListener() {}, removeEventListener() {} }) as unknown as MediaQueryList) as typeof window.matchMedia;
+
 const loaded = {
   ok: true,
   data: {

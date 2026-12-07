@@ -6,12 +6,13 @@ import { fail, ok, type ActionResult } from "@/lib/errors";
 import { errCode } from "@/lib/log";
 import { firstName } from "@/lib/names";
 import { serviceLabel } from "@/features/appointments/core";
+import { isFullRequest } from "@/features/appointments/reservation";
 import { DEFAULT_REMINDER_HOURS, reminderText } from "@/features/reminders/core";
 import { sendDepositDue } from "@/features/reminders/deposit-due";
 import { depositDueText, isDepositDue, type MessageData } from "@/features/reminders/text";
 import { mpEnabled } from "@/features/payments/accounts";
 import { mapLinkUrl } from "@/features/salon/map-link";
-import { paidCentsSql } from "@/features/wallet/core";
+import { owedCentsSql, paidCentsSql } from "@/features/wallet/core";
 import { sessionUseSql } from "@/features/wallet/packages";
 import { parseSessionUse } from "@/features/wallet/session-use";
 import { whatsappState, type WhatsAppState } from "@/features/shell/status";
@@ -82,6 +83,7 @@ async function loadRow(tenantId: string, appointmentId: string) {
         priceCents: appointments.priceCents,
         depositRequestedCents: appointments.depositRequestedCents,
         paidCents: paidCentsSql,
+        owedCents: owedCentsSql,
         session: sessionUseSql(appointments.id, appointments.clientPackageId, appointments.startsAt),
         reminderSentAt: appointments.reminderSentAt,
         bookingSentAt: appointments.bookingSentAt,
@@ -111,7 +113,8 @@ function messageData(t: Salon | undefined, a: Row): MessageData {
     startsAt: a.startsAt,
     priceCents: a.priceCents,
     session: t?.packageLine ? parseSessionUse(a.session) : null,
-    deposit: left > 0 ? { cents: left, pixKey: t?.pixKey } : null,
+    deposit:
+      left > 0 ? { cents: left, pixKey: t?.pixKey, full: isFullRequest(a.depositRequestedCents, a.owedCents) } : null,
   };
 }
 
@@ -129,7 +132,12 @@ function confirmText(tenantId: string, t: Salon | undefined, a: Row, now: Date):
   const opts = t && { ...t, mapUrl: mapLinkUrl(tenantId) };
   if (isDepositDue(data, a.status === "confirmed"))
     return depositDueText(
-      { ...data, deposit: onlineDeposit(t) ? { cents: data.deposit!.cents, payUrl: PREVIEW_PAY_URL } : data.deposit },
+      {
+        ...data,
+        deposit: onlineDeposit(t)
+          ? { cents: data.deposit!.cents, payUrl: PREVIEW_PAY_URL, full: data.deposit!.full }
+          : data.deposit,
+      },
       now,
       { ...opts, template: t?.depositTemplate },
     );
@@ -217,10 +225,8 @@ export async function sendConfirmRequestNow(
   const phone = a.phone;
   // Sinal pendente ("Cobrar sinal"): aviso do sinal com link novo do Mercado Pago (ou Pix), no lugar do 1º aviso
   const data = messageData(t, a);
-  const sentOut: { text: string; res: ActionResult<{ id: string | null }> } = isDepositDue(
-    data,
-    a.status === "confirmed",
-  )
+  const depositDue = isDepositDue(data, a.status === "confirmed");
+  const sentOut: { text: string; res: ActionResult<{ id: string | null }> } = depositDue
     ? await withTenant(tenantId, (tx) =>
         sendDepositDue(
           tx,
@@ -261,7 +267,12 @@ export async function sendConfirmRequestNow(
     );
     return res;
   }
-  // Já saiu: gravar na conversa como lembrete (a resposta citando esta mensagem vale). Falha aqui não volta atrás
+  // Já saiu: gravar na conversa como lembrete (a resposta citando esta mensagem vale). Falha aqui não volta atrás.
+  // "Cobrar sinal" já mandou o link: o envio agendado deixa de valer (senão o worker mandaria outro no dia marcado)
+  if (depositDue)
+    await withTenant(tenantId, (tx) =>
+      tx.update(appointments).set({ depositLinkAt: null }).where(eq(appointments.id, appointmentId)),
+    ).catch((e) => console.error(JSON.stringify({ level: "warn", msg: "deposit_link_clear_failed", ...errCode(e) })));
   await withTenant(tenantId, (tx) =>
     recordMessage(tx, tenantId, {
       clientId: a.clientId,

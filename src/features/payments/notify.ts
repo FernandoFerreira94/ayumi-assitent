@@ -1,8 +1,10 @@
 import "server-only";
 import { and, eq } from "drizzle-orm";
+import { owedCentsSql } from "@/features/wallet/core";
 import { getDb, withTenant } from "@/db/client";
 import { appointments, clients, paymentsOnline, services, tenants } from "@/db/schema";
 import { serviceLabel } from "@/features/appointments/core";
+import { depositWord, isFullRequest } from "@/features/appointments/reservation";
 import { sendDueDepositNotices } from "@/features/messaging/deposit-send";
 import { messagingForInstance } from "@/features/messaging/evolution";
 import { sendToAll } from "@/features/push/core";
@@ -45,6 +47,8 @@ async function notifyOwnerPaid(tenantId: string, now: Date) {
         method: paymentsOnline.method,
         service: serviceLabel,
         startsAt: appointments.startsAt,
+        requested: appointments.depositRequestedCents,
+        owed: owedCentsSql,
       })
       .from(paymentsOnline)
       .innerJoin(appointments, eq(appointments.id, paymentsOnline.appointmentId))
@@ -53,7 +57,7 @@ async function notifyOwnerPaid(tenantId: string, now: Date) {
       .where(and(eq(paymentsOnline.status, "paid"), eq(paymentsOnline.paidAt, now)));
     for (const p of paid)
       await sendToAll(tx, push, {
-        title: `${firstName(p.client)} pagou ${p.kind === "balance" ? "o restante" : "o sinal"} 💜`,
+        title: `${firstName(p.client)} pagou ${p.kind === "balance" ? "o restante" : isFullRequest(p.requested, p.owed) ? "o total" : "o sinal"} 💜`,
         body: `${formatBRL(p.amountCents)}${p.method === "pix" ? " por Pix" : p.method === "cartao" ? " no cartão" : ""}. ${p.service} ${slotLabel(p.startsAt, now)}${p.kind === "balance" ? "." : " confirmado."}`,
         url: `/agenda?d=${new Intl.DateTimeFormat("en-CA", { timeZone: "America/Sao_Paulo" }).format(p.startsAt)}`,
         tag: "sinal-pago",
@@ -81,6 +85,8 @@ export async function notifyOwnerOutcome(tenantId: string, o: Outcome, now = new
           kind: paymentsOnline.kind,
           service: serviceLabel,
           startsAt: appointments.startsAt,
+          requested: appointments.depositRequestedCents,
+          owed: owedCentsSql,
         })
         .from(paymentsOnline)
         .innerJoin(appointments, eq(appointments.id, paymentsOnline.appointmentId))
@@ -90,16 +96,16 @@ export async function notifyOwnerOutcome(tenantId: string, o: Outcome, now = new
       if (!c) return;
       const who = firstName(c.client);
       const slot = `${c.service} ${slotLabel(c.startsAt, now)}`;
-      const what = c.kind === "balance" ? "restante" : "sinal";
+      const what = c.kind === "balance" ? "restante" : depositWord(isFullRequest(c.requested, c.owed)).noun;
       const msg =
         o.applied === "refunded"
           ? {
-              title: `${c.kind === "balance" ? "Restante" : "Sinal"} de ${who} estornado`,
+              title: `${what[0].toUpperCase()}${what.slice(1)} de ${who} estornado`,
               body: `${formatBRL(c.amountCents)} voltou pelo Mercado Pago (${slot}). O valor saiu do extrato; confira o horário.`,
             }
           : o.applied === "late_credit"
             ? {
-                title: `${who} pagou o ${what}`,
+                title: what === "pagamento" ? `${who} fez o pagamento` : `${who} pagou o ${what}`,
                 body: `${formatBRL(o.amountCents)} pelo Mercado Pago virou crédito na ficha: o ${what} já estava pago ou o horário (${slot}) não está mais aberto.`,
               }
             : {

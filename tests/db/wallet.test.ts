@@ -167,17 +167,19 @@ d("carteira da cliente (Postgres real)", () => {
     expect(await paid(r.data.id)).toBe(1500);
   });
 
-  it("pedir sinal do valor todo é recusado (é a pagar)", async () => {
-    const r = await withTenant(T, (tx) =>
-      core.insertAppointment(tx, T, {
-        clientId: cli,
-        serviceIds: [svc],
-        date: "2030-06-10",
-        time: `${String(hour++).padStart(2, "0")}:00`,
-        depositRequestCents: 5000,
-      }),
-    );
-    expect(r).toMatchObject({ ok: false, code: "VALIDATION", field: "depositAmount" });
+  it("pedir o valor todo vale (pagamento total); acima do total é recusado", async () => {
+    const book = (cents: number) =>
+      withTenant(T, (tx) =>
+        core.insertAppointment(tx, T, {
+          clientId: cli,
+          serviceIds: [svc],
+          date: "2030-06-10",
+          time: `${String(hour++).padStart(2, "0")}:00`,
+          depositRequestCents: cents,
+        }),
+      );
+    expect(await book(5000)).toMatchObject({ ok: true });
+    expect(await book(5001)).toMatchObject({ ok: false, code: "VALIDATION", field: "depositAmount" });
   });
 
   it("receber o resto grava só a diferença, na forma nova; baixar para sinal anula e regrava", async () => {

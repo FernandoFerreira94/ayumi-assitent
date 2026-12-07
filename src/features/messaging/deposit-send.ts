@@ -2,9 +2,10 @@ import { and, eq, isNotNull, lte, sql } from "drizzle-orm";
 import type { Tx } from "@/db/client";
 import { appointments, clients, services } from "@/db/schema";
 import { serviceLabel } from "@/features/appointments/core";
+import { isFullRequest } from "@/features/appointments/reservation";
 import { nextSendable } from "@/features/reminders/quiet";
 import { depositReceivedText } from "@/features/reminders/text";
-import { paidCentsSql } from "@/features/wallet/core";
+import { owedCentsSql, paidCentsSql } from "@/features/wallet/core";
 import { errCode, log } from "@/lib/log";
 import { MessagingOfflineError, MessagingRejectedError, sendFailReason, type MessagingPort } from "./port";
 import { recordMessage } from "./store";
@@ -47,7 +48,9 @@ export async function sendDepositNotice(
         startsAt: appointments.startsAt,
         status: appointments.status,
         requested: appointments.depositRequestedCents,
+        price: appointments.priceCents,
         paid: paidCentsSql,
+        owed: owedCentsSql,
       })
       .from(appointments)
       .innerJoin(clients, eq(clients.id, appointments.clientId))
@@ -63,7 +66,16 @@ export async function sendDepositNotice(
     if (a.optedOut) return "opted_out";
     // Cliente sem telefone: o sinal confirma o horário, mas não há para onde mandar o recibo
     if (!a.phone) return "none";
-    const text = depositReceivedText({ client: a.client, service: a.service, startsAt: a.startsAt, receivedCents: a.paid }, now);
+    const text = depositReceivedText(
+      {
+        client: a.client,
+        service: a.service,
+        startsAt: a.startsAt,
+        receivedCents: a.paid,
+        full: isFullRequest(a.requested, a.owed),
+      },
+      now,
+    );
     try {
       const res = await port.sendText(a.phone, text);
       // Já saiu: falha ao gravar na conversa não pode virar "não enviada"

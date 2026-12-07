@@ -42,6 +42,25 @@ export function appointmentPaid(moves: readonly Move[], appointmentId: string): 
   return paid;
 }
 
+/** Quanto do atendimento a sessão do pacote já cobre (reservada menos devolvida ao pacote). */
+export function sessionCover(moves: readonly Move[], appointmentId: string): number {
+  let cover = 0;
+  for (const m of moves) {
+    if (m.appointmentId !== appointmentId) continue;
+    if (m.kind === "session_reserve") cover += m.amountCents;
+    else if (m.kind === "session_return") cover -= m.amountCents;
+  }
+  return cover;
+}
+
+/**
+ * O que a cliente deve pagar: preço menos o que a sessão do pacote cobre. É a referência de "pagamento total":
+ * pedido ≥ devido = pede tudo (texto "pagamento", não "sinal"). A validação do pedido usa o mesmo valor.
+ */
+export function owedCents(priceCents: number, coverCents: number): number {
+  return Math.max(0, priceCents - coverCents);
+}
+
 /** Efeito de um movimento no crédito da cliente (0 = não mexe no crédito). */
 export function walletEffect(m: Move): number {
   if (m.kind === "credit_in") return m.amountCents;

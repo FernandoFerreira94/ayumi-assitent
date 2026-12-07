@@ -6,6 +6,8 @@ import type { PaymentMethod } from "@/features/appointments/payment";
 import {
   appointmentPaid,
   cancelOutcome,
+  owedCents,
+  sessionCover,
   walletBalance,
   type LedgerKind,
   type Move,
@@ -32,6 +34,18 @@ export const paidCentsOf = (id: SQL) => sql`coalesce((
 ), 0)`;
 
 export const paidCentsSql = sql<number>`${paidCentsOf(sql`${appointments.id}`)}`.mapWith(Number);
+
+/** Quanto a sessão do pacote cobre do atendimento, em SQL (mesma regra de `rules.sessionCover`). */
+export const sessionCoverOf = (id: SQL) => sql`coalesce((
+  select sum(case when l.kind = 'session_reserve' then l.amount_cents
+                  when l.kind = 'session_return' then -l.amount_cents else 0 end)
+  from client_ledger l where l.appointment_id = ${id}
+), 0)`;
+
+/** Coluna "o que a cliente deve" (preço menos a sessão do pacote), para os selects que decidem "sinal" x "pagamento". */
+export const owedCentsSql = sql<number>`greatest(0, ${appointments.priceCents} - ${sessionCoverOf(sql`${appointments.id}`)})`.mapWith(
+  Number,
+);
 
 /** Dinheiro que entrou no caixa no período (pagamentos menos devoluções), pela data do movimento. */
 export async function cashInRange(tx: Tx, [from, to]: [Date, Date]): Promise<number> {
@@ -132,6 +146,13 @@ export async function livePaidCents(tx: Tx, appointmentId: string) {
   return (await livePayments(tx, appointmentId)).reduce((t, m) => t + m.amountCents, 0);
 }
 
+/** Forma do último pagamento valendo do atendimento (null = sem pagamento ou sem forma, como o crédito). */
+export async function lastPaymentMethod(tx: Tx, appointmentId: string): Promise<PaymentMethod | null> {
+  const moves = await livePayments(tx, appointmentId);
+  const last = moves.sort((x, y) => x.createdAt.getTime() - y.createdAt.getTime()).at(-1);
+  return last?.method ?? null;
+}
+
 /** Parte do pago de um atendimento que é só a baixa automática de "concluir" (não é dinheiro que entrou de fato). */
 export async function autoDonePaidCents(tx: Tx, appointmentId: string) {
   return (await livePayments(tx, appointmentId, eq(clientLedger.reason, AUTO_DONE_REASON))).reduce(
@@ -199,6 +220,11 @@ export async function reverseAppointmentPayments(
 /** Quanto do atendimento está pago agora (pagamentos e crédito usado, menos o que saiu dele). */
 export async function appointmentPaidCents(tx: Tx, appointmentId: string) {
   return appointmentPaid(await appointmentMoves(tx, [appointmentId]), appointmentId);
+}
+
+/** O que a cliente deve do atendimento agora: preço menos o que a sessão do pacote cobre. */
+export async function appointmentOwedCents(tx: Tx, appointmentId: string, priceCents: number) {
+  return owedCents(priceCents, sessionCover(await appointmentMoves(tx, [appointmentId]), appointmentId));
 }
 
 /** Crédito da cliente agora (soma do extrato). */

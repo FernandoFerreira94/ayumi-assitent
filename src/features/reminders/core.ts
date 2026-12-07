@@ -70,6 +70,7 @@ export async function claimDue(tx: Tx, now: Date, hours = DEFAULT_REMINDER_HOURS
       where id in (
         select id from appointments
         where reminder_sent_at is null
+          and deposit_link_at is null
           and status in ('pending_confirmation','confirmed')
           and starts_at > ${from.toISOString()} and starts_at <= ${until.toISOString()}
           and client_id not in (select id from clients where opted_out_at is not null or phone_e164 is null)

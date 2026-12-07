@@ -13,6 +13,7 @@ import {
   sendBalanceLinkAction,
   type OnlineCharge,
 } from "../charge-actions";
+import { linkResentToast } from "../link-sent-text";
 
 /**
  * Sinal pelo Mercado Pago no card do horário: selo (aguardando, pago, vencido) e a linha do tempo (link enviado,
@@ -68,7 +69,7 @@ export function OnlineDepositStatus({
         notify.error(r.code, send);
         return;
       }
-      notify.success("Link novo enviado no WhatsApp", `Vale até ${r.data.expiresLabel}. O anterior não abre mais.`);
+      notify.success("Link novo enviado no WhatsApp", linkResentToast(r.data.expiresLabel, { replacesOld: true }));
       await load().catch(() => {});
     });
 
