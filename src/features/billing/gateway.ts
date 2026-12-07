@@ -1,0 +1,47 @@
+import type { BillingInterval } from "./plans";
+
+/** Erros compartilhados com o gateway de sinal: 401/403 = MpAuthError, demais = MpApiError (sem corpo). */
+export { MpApiError, MpAuthError } from "@/features/payments/gateway";
+
+/** Assinatura recorrente (preapproval) lida na API do Mercado Pago. */
+export type MpPreapproval = {
+  id: string;
+  status: "pending" | "authorized" | "paused" | "cancelled";
+  /** = id da nossa linha em billing_subscriptions */
+  externalReference: string | null;
+  amountCents: number;
+  currency: string;
+  interval: BillingInterval;
+  nextPaymentAt: Date | null;
+  initPoint?: string;
+};
+
+/** Uma cobrança do ciclo (authorized_payment) com o resultado do pagamento. */
+export type MpAuthorizedPayment = {
+  id: string;
+  preapprovalId: string;
+  /** Status da cobrança no MP (scheduled, processed, recycling, cancelled) */
+  status: string;
+  paymentStatus: "approved" | "pending" | "rejected" | "refunded" | "charged_back" | "cancelled";
+  /** Só código, sem texto livre */
+  statusDetail?: string;
+  paymentId: string | null;
+  amountCents: number;
+  paidAt: Date | null;
+};
+
+/** Porta da cobrança de assinatura da própria plataforma (hoje só Mercado Pago; trocar = novo adaptador). */
+export interface BillingGateway {
+  createPreapproval(i: {
+    subscriptionId: string;
+    reason: string;
+    payerEmail: string;
+    amountCents: number;
+    interval: BillingInterval;
+    backUrl: string;
+    startAt?: Date;
+  }): Promise<{ id: string; initPoint: string }>;
+  getPreapproval(id: string): Promise<MpPreapproval>;
+  getAuthorizedPayment(id: string): Promise<MpAuthorizedPayment>;
+  cancelPreapproval(id: string): Promise<void>;
+}
