@@ -258,6 +258,11 @@ export const appointments = pgTable(
     bookingRetryAt: timestamp("booking_retry_at", { withTimezone: true }),
     /** Quando a mensagem de agendamento saiu (automática ou pelo botão do cartão); null = não saiu */
     bookingSentAt: timestamp("booking_sent_at", { withTimezone: true }),
+    /** Instruções de pagamento a entregar (migration 0113): nopay | code | resend | failed; null = nada pendente */
+    payInstructionsState: text("pay_instructions_state").$type<"nopay" | "code" | "resend" | "failed">(),
+    payInstructionsRetryAt: timestamp("pay_instructions_retry_at", { withTimezone: true }),
+    payInstructionsTries: smallint("pay_instructions_tries").notNull().default(0),
+    payInstructionsNotifiedAt: timestamp("pay_instructions_notified_at", { withTimezone: true }),
     /** Horário que a cliente conhece (da última mensagem); igual ao atual = não há o que avisar */
     notifiedStartsAt: timestamp("notified_starts_at", { withTimezone: true }),
     /** Desconto do agendamento: "pct" (value = %) ou "brl" (value = centavos). price_cents já vem descontado. */

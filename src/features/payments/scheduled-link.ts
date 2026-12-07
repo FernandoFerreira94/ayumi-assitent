@@ -5,6 +5,7 @@ import { appointments, clients, services, tenants } from "@/db/schema";
 import { serviceLabel } from "@/features/appointments/core";
 import { depositWord, isFullRequest, isReserved } from "@/features/appointments/reservation";
 import { messagingForInstance } from "@/features/messaging/evolution";
+import { payRetryAt, setPayState } from "@/features/messaging/pay-state";
 import { sendDirect } from "@/features/messaging/send";
 import { recordMessage } from "@/features/messaging/store";
 import { sendToAll } from "@/features/push/core";
@@ -55,6 +56,8 @@ export type DepositLinkOutcome = {
   info?: { client: string; service: string; startsAt: Date; cents: number };
   /** Prazo do link do Mercado Pago que saiu; sem = Pix próprio */
   expiresAt?: Date;
+  /** O Pix copia e cola não saiu (a rodada de instruções reenvia só o código) */
+  codeFailed?: boolean;
 };
 
 /** Envio recusado dentro da transação da cobrança: desfaz a troca do link. */
@@ -225,6 +228,7 @@ export async function sendDepositLinkNow(
       });
     }).catch((e) => log("warn", "deposit_link_mark_failed", errCode(e)));
     // 2ª mensagem só com o código Pix, para a cliente copiar inteiro. Falha aqui não muda nada: a chave já foi
+    let codeFailed = false;
     if (code) {
       const second = await sendDirect(port, a.phone, code);
       if (second.ok)
@@ -238,9 +242,13 @@ export async function sendDepositLinkNow(
             externalId: second.data.id,
           }),
         ).catch((e) => log("warn", "deposit_link_pix_record_failed", errCode(e)));
-      else log("warn", "deposit_link_pix_failed", { code: second.code });
+      else {
+        log("warn", "deposit_link_pix_failed", { code: second.code });
+        codeFailed = true;
+        await setPayState(tenantId, appointmentId, "code", { retryAt: payRetryAt(now) });
+      }
     }
-    return { r: "sent", info, expiresAt: mp?.expiresAt };
+    return { r: "sent", info, expiresAt: mp?.expiresAt, ...(codeFailed ? { codeFailed } : {}) };
   } catch (e) {
     log("warn", "deposit_link_error", errCode(e));
     if (claim) await releaseSend(tenantId, appointmentId, now, claim.prev);
