@@ -5,8 +5,8 @@ import type { ConnectionItem } from "./connections";
 const STATE = { true: "ligado", false: "desligado", null: "verificando" } as const;
 
 /**
- * Os 4 ícones das conexões lado a lado, soltos, cada um com um selo ✓ verde (ligado) ou ✕ vermelho (desligado).
- * Sem fundo nem cartão (ícones soltos), ícone na cor da conexão; sem texto à vista: o nome e o estado vão em texto escondido e no title.
+ * Os 4 ícones das conexões lado a lado, cada um dentro de um círculo (como avatar): verde (ligado), vermelho (desligado) ou cinza (verificando).
+ * A cor não é o único sinal: o estado vai também no texto escondido e no title. Ícone na cor da conexão.
  * Cada um leva à seção de Ajustes dessa conexão.
  */
 export function ConnectionTiles({ items, onNavigate }: { items: readonly ConnectionItem[]; onNavigate?: () => void }) {
@@ -30,11 +30,6 @@ export function ConnectionTiles({ items, onNavigate }: { items: readonly Connect
               <span aria-hidden="true" style={{ color: tintColor(i.tint) }}>
                 <Icon name={i.icon} size={22} />
               </span>
-              {i.ok === null ? null : (
-                <span aria-hidden="true" className={`conn-dot ${i.ok ? "conn-dot-on" : "conn-dot-off"}`}>
-                  <Icon name={i.ok ? "check" : "close"} size={9} />
-                </span>
-              )}
             </Link>
           </li>
         );
