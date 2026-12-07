@@ -113,3 +113,12 @@
 - **Registro:** envio via `sendDirect`; grava em `messages` (`kind: reminder`, `out`) para os tiques, como os lembretes.
 - **Sino:** `failed` de hoje vira "Não consegui mandar parabéns para Ana" (`listFailedBirthdays` + `birthdayFailAvisos`, toque abre a conversa; some no dia seguinte).
 - Teste: `tests/db/birthday-run.test.ts`. Redeploy do worker é automático no merge.
+
+### Link "complete seu cadastro" (07/12, onda 1, Task 6)
+
+- **Ideia:** com a chave "Pedir o aniversário no 1º agendamento" ligada (Ajustes > Mensagens > Aniversário, padrão desligada, `tenants.profile_link_on`), a mensagem de agendamento do **1º agendamento** de um cliente **sem aniversário** e com WhatsApp ganha a linha "Quer receber um mimo no seu aniversário? Complete aqui: {link}" (antes do 1/2/3 quando a mensagem vale como 1º aviso). A prévia da folha de mensagens mostra "(link do cadastro)".
+- **Dados** (migration `0113_profile_links.sql`; o plano dizia 0103): `client_profile_links` (só o SHA-256 do token; 60 dias; `used_at`; FK composta tenant+cliente, RLS por estabelecimento) e `profile_link_attempts` (freio por IP: hash do IP + hora, **sem tenant**, de propósito: a página é pública). `tenants.profile_link_on` com `GRANT UPDATE`.
+- **Código:** `clients/profile-link-rules.ts` (puro: `shouldAskProfile`, `profileLine`, `parseProfileInput`, validade e hora do freio), `clients/profile-link.ts` (`createProfileLink`, `profileUrlFor` = confere o "1º agendamento" e cria o link, nunca derruba o envio; `loadProfileView`; `saveProfile`), `clients/ProfileForm.tsx`, página `app/c/[token]/page.tsx`, rota `app/api/c/[token]/route.ts` (POST), ação `birthday-actions.saveProfileLink`.
+- **Regras:** link usado reabre para corrigir até vencer; cliente anonimizada = link inexistente (404); só mexe em nome e aniversário (nunca telefone); 11ª tentativa do mesmo IP na hora = `LINK_RATE_LIMITED` (429); vencido = `EXPIRED` (410). Os dois códigos novos estão em `lib/errors.ts`. Dado do cliente só pelo tenant do link (`withTenant`); leitura do link por hash usa `getDb()` como a página de sinal (`/p/`).
+- **Rota pública:** `/c/` liberada no `proxy.ts` (`/api` já fica fora do matcher). Ver [plataforma.md](plataforma.md) e [whatsapp.md](whatsapp.md).
+- Testes: `tests/unit/profile-link.test.ts`, `tests/db/profile-link.test.ts`, `tests/e2e/perfil-cliente.spec.ts`.
