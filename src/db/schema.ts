@@ -653,14 +653,58 @@ export const stockMoves = pgTable(
     reversesId: uuid("reverses_id"),
     reason: text("reason"),
     createdBy: text("created_by"),
+    /** Horário que gerou a baixa (0112); null = movimento avulso */
+    appointmentId: uuid("appointment_id"),
     occurredAt: timestamp("occurred_at", { withTimezone: true }).notNull().defaultNow(),
     createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
   },
   (t) => [
     index("stock_moves_product").on(t.tenantId, t.productId, t.occurredAt),
+    index("stock_moves_appointment")
+      .on(t.tenantId, t.appointmentId)
+      .where(sql`${t.appointmentId} is not null`),
     index("stock_moves_expense").on(t.tenantId, t.expenseId).where(sql`${t.expenseId} is not null`),
     index("stock_moves_created_by").on(t.createdBy).where(sql`${t.createdBy} is not null`),
   ],
+);
+
+/**
+ * Produto usado/vendido num horário (0112). `client` = cobrado; `salon` = só baixa de estoque.
+ * Sem DELETE: desfazer = state 'cancelled'.
+ */
+export const appointmentProducts = pgTable(
+  "appointment_products",
+  {
+    id: uuid("id").primaryKey().defaultRandom(),
+    tenantId: uuid("tenant_id")
+      .notNull()
+      .references(() => tenants.id, { onDelete: "cascade" }),
+    appointmentId: uuid("appointment_id").notNull(),
+    productId: uuid("product_id").notNull(),
+    qty: integer("qty").notNull(),
+    kind: text("kind").notNull().$type<"client" | "salon">(),
+    origin: text("origin").notNull().$type<"manual" | "recipe">(),
+    state: text("state").notNull().default("pending").$type<"pending" | "debited" | "charged" | "cancelled">(),
+    createdBy: text("created_by"),
+    createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
+  },
+  (t) => [index("appointment_products_product").on(t.tenantId, t.productId)],
+);
+
+/** Receita do serviço (0112): sugestão que pré-marca a folha de concluir. */
+export const serviceProducts = pgTable(
+  "service_products",
+  {
+    id: uuid("id").primaryKey().defaultRandom(),
+    tenantId: uuid("tenant_id")
+      .notNull()
+      .references(() => tenants.id, { onDelete: "cascade" }),
+    serviceId: uuid("service_id").notNull(),
+    productId: uuid("product_id").notNull(),
+    qty: integer("qty").notNull(),
+    kind: text("kind").notNull().default("salon").$type<"client" | "salon">(),
+  },
+  (t) => [unique("service_products_uq").on(t.tenantId, t.serviceId, t.productId)],
 );
 
 /** Modelos de pacote do salão (0051): "Pague X, leve Y" e "Pacote de sessões". */
