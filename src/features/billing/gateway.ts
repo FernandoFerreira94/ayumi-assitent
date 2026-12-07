@@ -13,6 +13,8 @@ export type MpPreapproval = {
   currency: string;
   interval: BillingInterval;
   nextPaymentAt: Date | null;
+  /** Conta que recebe (collector_id); o webhook confere com MP_BILLING_COLLECTOR_ID quando definido */
+  collectorId?: string;
   initPoint?: string;
 };
 

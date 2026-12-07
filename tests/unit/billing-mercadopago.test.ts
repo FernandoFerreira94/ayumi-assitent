@@ -61,6 +61,7 @@ describe("getPreapproval", () => {
         id: "mp-1",
         status: "authorized",
         external_reference: "sub-1",
+        collector_id: 123456,
         next_payment_date: "2027-01-10T12:00:00.000-03:00",
         auto_recurring: { frequency: 12, frequency_type: "months", transaction_amount: 499.9, currency_id: "BRL" },
       }),
@@ -74,6 +75,7 @@ describe("getPreapproval", () => {
       amountCents: 49990,
       currency: "BRL",
       interval: "year",
+      collectorId: "123456",
     });
     expect(r.nextPaymentAt).toEqual(new Date("2027-01-10T15:00:00.000Z"));
   });
@@ -85,6 +87,7 @@ describe("getPreapproval", () => {
     const r = await gw.getPreapproval("mp-1");
     expect(r.nextPaymentAt).toBeNull();
     expect(r.externalReference).toBeNull();
+    expect(r.collectorId).toBeUndefined();
     expect(r.interval).toBe("month");
   });
 

@@ -1,0 +1,259 @@
+// @vitest-environment node
+import { createHmac } from "node:crypto";
+import postgres from "postgres";
+import { afterAll, beforeAll, beforeEach, describe, expect, it, vi } from "vitest";
+import { assertTestDatabase } from "../db-guard";
+import type { BillingGateway, MpAuthorizedPayment, MpPreapproval } from "@/features/billing/gateway";
+
+const url = process.env.DATABASE_URL;
+const d = url ? describe : describe.skip;
+const secret = "whsec-billing-teste";
+const env = { BILLING_ENABLED: "true", MP_BILLING_WEBHOOK_SECRET: secret };
+const NEXT = new Date("2027-01-07T12:00:00Z");
+
+d("webhook de assinaturas do Mercado Pago (Postgres real)", () => {
+  let admin: ReturnType<typeof postgres>;
+  let wh: typeof import("@/features/billing/webhook");
+  let A: string;
+
+  const sub = async (
+    status: string,
+    o: { mp?: string | null; replaces?: string | null } = {},
+  ): Promise<string> => {
+    const [{ id }] = await admin`insert into billing_subscriptions
+      (tenant_id, plan_id, interval, status, amount_cents, mp_preapproval_id, replaces_id)
+      values (${A}, 'individual', 'month', ${status}, 3990, ${o.mp ?? null}, ${o.replaces ?? null})
+      returning id`;
+    return id;
+  };
+  const pre = (ref: string | null, o: Partial<MpPreapproval> = {}): MpPreapproval => ({
+    id: "pre-1",
+    status: "authorized",
+    externalReference: ref,
+    amountCents: 3990,
+    currency: "BRL",
+    interval: "month",
+    nextPaymentAt: NEXT,
+    ...o,
+  });
+  const ap = (o: Partial<MpAuthorizedPayment> = {}): MpAuthorizedPayment => ({
+    id: "ap-1",
+    preapprovalId: "pre-1",
+    status: "processed",
+    paymentStatus: "approved",
+    paymentId: "pay-1",
+    amountCents: 3990,
+    paidAt: new Date("2026-12-07T12:00:00Z"),
+    ...o,
+  });
+  const gwWith = (p?: MpPreapproval, a?: MpAuthorizedPayment) =>
+    ({
+      getPreapproval: vi.fn().mockResolvedValue(p),
+      getAuthorizedPayment: vi.fn().mockResolvedValue(a),
+      cancelPreapproval: vi.fn().mockResolvedValue(undefined),
+      createPreapproval: vi.fn(),
+    }) satisfies BillingGateway;
+
+  const request = (
+    o: { topic?: string; dataId?: string; requestId?: string; secretUsed?: string } = {},
+  ): Request => {
+    const topic = o.topic ?? "subscription_preapproval";
+    const dataId = o.dataId ?? "pre-1";
+    const ts = String(Math.floor(Date.now() / 1000));
+    const rid = o.requestId ?? `req-${Math.random()}`;
+    const id = /^[a-z0-9]+$/i.test(dataId) ? dataId.toLowerCase() : dataId;
+    const v1 = createHmac("sha256", o.secretUsed ?? secret)
+      .update(`id:${id};request-id:${rid};ts:${ts};`)
+      .digest("hex");
+    return new Request(`https://app.test/api/billing/mercadopago?data.id=${dataId}&type=${topic}`, {
+      method: "POST",
+      headers: { "x-signature": `ts=${ts},v1=${v1}`, "x-request-id": rid, "content-type": "application/json" },
+      body: JSON.stringify({ type: topic, action: "updated", data: { id: dataId } }),
+    });
+  };
+  const row = async (id: string) => (await admin`select * from billing_subscriptions where id = ${id}`)[0];
+  const events = () => admin`select * from billing_events`;
+
+  beforeAll(async () => {
+    assertTestDatabase();
+    admin = postgres(url!, { max: 1, onnotice: () => {} });
+    wh = await import("@/features/billing/webhook");
+  });
+  beforeEach(async () => {
+    await admin`truncate tenants cascade`;
+    await admin`truncate billing_events`;
+    [{ id: A }] = await admin`insert into tenants (name) values ('Estúdio A') returning id`;
+  });
+  afterAll(async () => {
+    await admin`truncate tenants cascade`;
+    await admin`truncate billing_events`;
+    await admin.end();
+  });
+
+  it("assinatura inválida: 401 e nada lido nem gravado", async () => {
+    const gw = gwWith(pre(null));
+    expect(await wh.handleBillingWebhook(request({ secretUsed: "outro" }), gw, env)).toEqual({ status: 401 });
+    expect(gw.getPreapproval).not.toHaveBeenCalled();
+    expect(await events()).toHaveLength(0);
+  });
+
+  it("chave desligada: 200 disabled sem tocar no banco nem na API", async () => {
+    const id = await sub("pending");
+    const gw = gwWith(pre(id));
+    const r = await wh.handleBillingWebhook(request(), gw, { MP_BILLING_WEBHOOK_SECRET: secret });
+    expect(r).toEqual({ status: 200, result: "disabled" });
+    expect(gw.getPreapproval).not.toHaveBeenCalled();
+    expect(await events()).toHaveLength(0);
+    expect((await row(id)).status).toBe("pending");
+  });
+
+  it("subscription_preapproval ativa a assinatura relendo na API e marca processed_at", async () => {
+    const id = await sub("pending");
+    const gw = gwWith(pre(id));
+    const r = await wh.handleBillingWebhook(request({ requestId: "r1" }), gw, env);
+    expect(r).toEqual({ status: 200, result: "activated" });
+    expect(gw.getPreapproval).toHaveBeenCalledWith("pre-1");
+    const s = await row(id);
+    expect(s.status).toBe("active");
+    expect(s.mp_preapproval_id).toBe("pre-1");
+    const ev = await events();
+    expect(ev).toHaveLength(1);
+    expect(ev[0].id).toBe("billing:subscription_preapproval:r1");
+    expect(ev[0].processed_at).not.toBeNull();
+  });
+
+  it("aviso repetido (mesmo x-request-id) responde duplicate sem reler a API", async () => {
+    const id = await sub("pending");
+    const gw = gwWith(pre(id));
+    await wh.handleBillingWebhook(request({ requestId: "r1" }), gw, env);
+    const again = await wh.handleBillingWebhook(request({ requestId: "r1" }), gw, env);
+    expect(again).toEqual({ status: 200, result: "duplicate" });
+    expect(gw.getPreapproval).toHaveBeenCalledTimes(1);
+    expect(await events()).toHaveLength(1);
+  });
+
+  it.each([
+    ["valor diferente", { amountCents: 100 }],
+    ["moeda errada", { currency: "USD" }],
+    ["intervalo trocado", { interval: "year" as const }],
+  ])("%s: 200 ignored e a linha segue pending", async (_n, over) => {
+    const id = await sub("pending");
+    const r = await wh.handleBillingWebhook(request(), gwWith(pre(id, over)), env);
+    expect(r).toEqual({ status: 200, result: "ignored" });
+    expect((await row(id)).status).toBe("pending");
+  });
+
+  it("external_reference desconhecido: 200 ignored e a linha segue pending", async () => {
+    const id = await sub("pending");
+    const stranger = "11111111-1111-4111-8111-111111111111";
+    const r = await wh.handleBillingWebhook(request(), gwWith(pre(stranger)), env);
+    expect(r).toEqual({ status: 200, result: "ignored" });
+    expect((await row(id)).status).toBe("pending");
+  });
+
+  it("subscription_authorized_payment grava o pagamento", async () => {
+    const id = await sub("active", { mp: "pre-1" });
+    const gw = gwWith(undefined, ap());
+    const r = await wh.handleBillingWebhook(
+      request({ topic: "subscription_authorized_payment", dataId: "ap-1", requestId: "r9" }),
+      gw,
+      env,
+    );
+    expect(r.status).toBe(200);
+    expect(gw.getAuthorizedPayment).toHaveBeenCalledWith("ap-1");
+    const pays = await admin`select * from billing_payments where subscription_id = ${id}`;
+    expect(pays).toHaveLength(1);
+    expect(pays[0].mp_payment_id).toBe("pay-1");
+    expect(pays[0].status).toBe("approved");
+    expect((await events())[0].id).toBe("billing:subscription_authorized_payment:r9");
+  });
+
+  it("tópico payment (ou desconhecido) é ignorado sem chamar a API", async () => {
+    const gw = gwWith(pre(null), ap());
+    expect(await wh.handleBillingWebhook(request({ topic: "payment", dataId: "123" }), gw, env)).toEqual({
+      status: 200,
+      result: "ignored",
+    });
+    expect(gw.getPreapproval).not.toHaveBeenCalled();
+    expect(gw.getAuthorizedPayment).not.toHaveBeenCalled();
+  });
+
+  it("depois de ativar com replaces_id, cancela a antiga no MP só depois do commit", async () => {
+    const old = await sub("active", { mp: "old-1" });
+    const id = await sub("pending", { replaces: old });
+    const gw = gwWith(pre(id));
+    let oldStatusAtCancel = "";
+    gw.cancelPreapproval.mockImplementation(async () => {
+      oldStatusAtCancel = (await row(old)).status;
+    });
+    const r = await wh.handleBillingWebhook(request(), gw, env);
+    expect(r).toEqual({ status: 200, result: "activated" });
+    expect(gw.cancelPreapproval).toHaveBeenCalledExactlyOnceWith("old-1");
+    expect(oldStatusAtCancel).toBe("canceled");
+    expect((await row(id)).status).toBe("active");
+  });
+
+  it("falha ao cancelar a antiga no MP não derruba o aviso (já aplicado)", async () => {
+    const old = await sub("active", { mp: "old-1" });
+    const id = await sub("pending", { replaces: old });
+    const gw = gwWith(pre(id));
+    gw.cancelPreapproval.mockRejectedValue(new Error("boom"));
+    const r = await wh.handleBillingWebhook(request(), gw, env);
+    expect(r).toEqual({ status: 200, result: "activated" });
+    expect((await row(id)).status).toBe("active");
+  });
+
+  it("MP_BILLING_COLLECTOR_ID definido e recebedor diferente: ignorado", async () => {
+    const id = await sub("pending");
+    const e = { ...env, MP_BILLING_COLLECTOR_ID: "111" };
+    const bad = await wh.handleBillingWebhook(request(), gwWith(pre(id, { collectorId: "999" })), e);
+    expect(bad).toEqual({ status: 200, result: "ignored" });
+    expect((await row(id)).status).toBe("pending");
+    const missing = await wh.handleBillingWebhook(request(), gwWith(pre(id)), e);
+    expect(missing).toEqual({ status: 200, result: "ignored" });
+    const ok = await wh.handleBillingWebhook(request(), gwWith(pre(id, { collectorId: "111" })), e);
+    expect(ok).toEqual({ status: 200, result: "activated" });
+  });
+
+  it("MP_BILLING_COLLECTOR_ID também vale para a cobrança do ciclo (lê o preapproval dela)", async () => {
+    await sub("active", { mp: "pre-1" });
+    const e = { ...env, MP_BILLING_COLLECTOR_ID: "111" };
+    const gw = gwWith(pre(null, { collectorId: "999" }), ap());
+    const r = await wh.handleBillingWebhook(
+      request({ topic: "subscription_authorized_payment", dataId: "ap-1" }),
+      gw,
+      e,
+    );
+    expect(r).toEqual({ status: 200, result: "ignored" });
+    expect(await admin`select 1 from billing_payments`).toHaveLength(0);
+  });
+
+  it("cobrança recusada chama o push injetado depois do commit", async () => {
+    const id = await sub("active", { mp: "pre-1" });
+    const notifyPastDue = vi.fn().mockResolvedValue(undefined);
+    const gw = gwWith(undefined, ap({ paymentStatus: "rejected" }));
+    const r = await wh.handleBillingWebhook(
+      request({ topic: "subscription_authorized_payment", dataId: "ap-1" }),
+      gw,
+      env,
+      new Date(),
+      { notifyPastDue },
+    );
+    expect(r).toEqual({ status: 200, result: "past_due" });
+    expect(notifyPastDue).toHaveBeenCalledExactlyOnceWith(A);
+    expect((await row(id)).status).toBe("past_due");
+  });
+
+  it("erro inesperado propaga (rota responde 500) e o evento fica sem processed_at", async () => {
+    const id = await sub("pending");
+    const gw = gwWith(pre(id));
+    gw.getPreapproval.mockRejectedValue(new Error("MP fora do ar"));
+    await expect(wh.handleBillingWebhook(request({ requestId: "r5" }), gw, env)).rejects.toThrow();
+    const ev = await events();
+    expect(ev).toHaveLength(1);
+    expect(ev[0].processed_at).toBeNull();
+    // o reenvio do MP (mesmo x-request-id) é tratado de novo
+    const ok = await wh.handleBillingWebhook(request({ requestId: "r5" }), gwWith(pre(id)), env);
+    expect(ok.result).toBe("activated");
+  });
+});
