@@ -15,7 +15,8 @@ const FINAL_PAY: readonly BillingPayStatus[] = ["refunded", "charged_back"];
 /**
  * Aplica o preapproval lido na API do MP. Decide só pelo objeto lido (nunca pela ordem
  * dos avisos), em uma transação com a linha da assinatura travada. Não chama o MP:
- * se `cancelOldMpId` vier, quem chamou cancela a antiga no MP depois do commit.
+ * se `cancelOldMpId` vier, quem chamou cancela a antiga no MP depois do commit. Esse id continua
+ * vindo nos reenvios enquanto a nova estiver ativa: o cancelamento no MP precisa ser confirmado.
  */
 export async function applyPreapproval(
   db: Db,
@@ -39,7 +40,9 @@ export async function applyPreapproval(
     const adopt = sub.mpPreapprovalId ? {} : { mpPreapprovalId: mp.id };
 
     // paused só vira past_due para quem estava ativo; pendente pausada não ocupa a vaga de assinatura vigente
-    const next = target === "past_due" && sub.status !== "active" && sub.status !== "past_due" ? sub.status : target;
+    // past_due (cobrança recusada ou pausa) só sai por pagamento aprovado (applyAuthorizedPayment): um "authorized" não basta
+    let next = target === "past_due" && sub.status !== "active" && sub.status !== "past_due" ? sub.status : target;
+    if (next === "active" && sub.status === "past_due") next = "past_due";
 
     if (next === sub.status) {
       const nextPaymentAt = sub.status === "active" || sub.status === "past_due" ? mp.nextPaymentAt : null;
@@ -51,7 +54,15 @@ export async function applyPreapproval(
           .set({ ...adopt, ...(nextPaymentAt ? { nextPaymentAt } : {}), updatedAt: now })
           .where(eq(billingSubscriptions.id, sub.id));
       }
-      return { applied: "unchanged" as const, tenantId: sub.tenantId };
+      // Reenvio depois de a antiga ter sido cancelada aqui: devolve o id de novo até o MP confirmar o cancelamento (quem chama confere)
+      let retryCancelMpId: string | undefined;
+      if (sub.status === "active" && sub.replacesId) {
+        const [old] = await tx.select().from(billingSubscriptions).where(eq(billingSubscriptions.id, sub.replacesId));
+        if (old && old.tenantId === sub.tenantId && old.status === "canceled") {
+          retryCancelMpId = old.mpPreapprovalId ?? undefined;
+        }
+      }
+      return { applied: "unchanged" as const, tenantId: sub.tenantId, cancelOldMpId: retryCancelMpId };
     }
 
     if (next === "canceled") {

@@ -3,7 +3,7 @@ import { createHmac } from "node:crypto";
 import postgres from "postgres";
 import { afterAll, beforeAll, beforeEach, describe, expect, it, vi } from "vitest";
 import { assertTestDatabase } from "../db-guard";
-import type { BillingGateway, MpAuthorizedPayment, MpPreapproval } from "@/features/billing/gateway";
+import { MpApiError, type BillingGateway, type MpAuthorizedPayment, type MpPreapproval } from "@/features/billing/gateway";
 
 const url = process.env.DATABASE_URL;
 const d = url ? describe : describe.skip;
@@ -193,14 +193,34 @@ d("webhook de assinaturas do Mercado Pago (Postgres real)", () => {
     expect((await row(id)).status).toBe("active");
   });
 
-  it("falha ao cancelar a antiga no MP não derruba o aviso (já aplicado)", async () => {
+  it("falha ao cancelar a antiga no MP: erro (500), aviso não fica tratado e o reenvio cancela", async () => {
     const old = await sub("active", { mp: "old-1" });
     const id = await sub("pending", { replaces: old });
     const gw = gwWith(pre(id));
-    gw.cancelPreapproval.mockRejectedValue(new Error("boom"));
-    const r = await wh.handleBillingWebhook(request(), gw, env);
-    expect(r).toEqual({ status: 200, result: "activated" });
+    gw.cancelPreapproval.mockRejectedValueOnce(new Error("boom"));
+    await expect(wh.handleBillingWebhook(request({ requestId: "r9" }), gw, env)).rejects.toThrow("boom");
     expect((await row(id)).status).toBe("active");
+    expect((await events())[0].processed_at).toBeNull();
+    const r = await wh.handleBillingWebhook(request({ requestId: "r9" }), gw, env);
+    expect(r.status).toBe(200);
+    expect(gw.cancelPreapproval).toHaveBeenCalledTimes(2);
+    expect((await events())[0].processed_at).not.toBeNull();
+  });
+
+  it("antiga já cancelada no MP: não chama cancelar de novo", async () => {
+    const old = await sub("canceled", { mp: "old-1" });
+    const id = await sub("active", { mp: "pre-1", replaces: old });
+    const gw = gwWith(pre(id));
+    gw.getPreapproval.mockImplementation(async (pid: string) => (pid === "old-1" ? pre(null, { id: "old-1", status: "cancelled" }) : pre(id)));
+    await wh.handleBillingWebhook(request(), gw, env);
+    expect(gw.cancelPreapproval).not.toHaveBeenCalled();
+  });
+
+  it("preapproval que o MP não conhece (404): 200 ignored", async () => {
+    const gw = gwWith(pre(null));
+    gw.getPreapproval.mockRejectedValue(new MpApiError(404));
+    const r = await wh.handleBillingWebhook(request(), gw, env);
+    expect(r).toEqual({ status: 200, result: "ignored" });
   });
 
   it("MP_BILLING_COLLECTOR_ID definido e recebedor diferente: ignorado", async () => {

@@ -103,12 +103,21 @@ d("transições da assinatura (Postgres real)", () => {
     expect((await row(id)).status).toBe("canceled");
   });
 
-  it("paused põe past_due e authorized volta para active", async () => {
+  it("paused põe past_due; authorized sozinho não reativa, só pagamento aprovado", async () => {
     const id = await sub(A, "active", { mp: "pre-1" });
     expect((await apply.applyPreapproval(db, pre("pre-1", id, { status: "paused" }), NOW)).applied).toBe("past_due");
     expect((await row(id)).status).toBe("past_due");
-    expect((await apply.applyPreapproval(db, pre("pre-1", id), NOW)).applied).toBe("activated");
+    expect((await apply.applyPreapproval(db, pre("pre-1", id), NOW)).applied).toBe("unchanged");
+    expect((await row(id)).status).toBe("past_due");
+    expect((await apply.applyAuthorizedPayment(db, ap("1", "pre-1"), "pre-1", NOW)).applied).toBe("activated");
     expect((await row(id)).status).toBe("active");
+  });
+
+  it("recusa seguida de authorized atrasado mantém past_due", async () => {
+    const id = await sub(A, "active", { mp: "pre-1" });
+    await apply.applyAuthorizedPayment(db, ap("1", "pre-1", { paymentStatus: "rejected", paidAt: null }), "pre-1", NOW);
+    expect((await apply.applyPreapproval(db, pre("pre-1", id), NOW)).applied).toBe("unchanged");
+    expect((await row(id)).status).toBe("past_due");
   });
 
   it("pagamento rejected → past_due; approved → active; sem duplicar pagamento", async () => {
@@ -166,14 +175,14 @@ d("transições da assinatura (Postgres real)", () => {
     expect((await row(old)).status).toBe("canceled");
     expect((await row(old)).canceled_at).toEqual(NOW);
     expect((await row(neu)).status).toBe("active");
-    // repetir não devolve cancelOldMpId de novo
+    // repetir devolve cancelOldMpId de novo: o cancelamento no MP ainda não foi confirmado
     const again = await apply.applyPreapproval(
       db,
       pre("pre-new", neu, { interval: "year", amountCents: 39900 }),
       NOW,
     );
     expect(again).toMatchObject({ applied: "unchanged" });
-    expect(again.cancelOldMpId).toBeUndefined();
+    expect(again.cancelOldMpId).toBe("pre-old");
   });
 
   it("falha no meio desfaz tudo: a antiga continua active se a nova não pode ativar", async () => {

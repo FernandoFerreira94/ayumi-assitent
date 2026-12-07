@@ -6,7 +6,7 @@ import { errCode } from "@/lib/log";
 import { verifyMpSignature } from "@/features/payments/signature";
 import { applyAuthorizedPayment, applyPreapproval, type Applied } from "./apply";
 import { billingEnabled } from "./flags";
-import type { BillingGateway } from "./gateway";
+import { MpApiError, type BillingGateway } from "./gateway";
 
 type Env = Record<string, string | undefined>;
 type Body = { type?: unknown; topic?: unknown; data?: { id?: unknown } };
@@ -71,6 +71,7 @@ export async function handleBillingWebhook(
   let tenantId: string | undefined;
   let cancelOldMpId: string | undefined;
 
+  try {
   if (topic === "subscription_preapproval") {
     const mp = await gw.getPreapproval(mpId);
     if (wrongCollector(mp.collectorId)) {
@@ -87,17 +88,17 @@ export async function handleBillingWebhook(
       ({ applied, tenantId } = await applyAuthorizedPayment(db, ap, ap.preapprovalId, now));
     }
   }
+  } catch (e) {
+    // id que o MP não conhece: não adianta ele reenviar
+    if (e instanceof MpApiError && e.status === 404) applied = "ignored";
+    else throw e;
+  }
+
+  // Antes de marcar o aviso como tratado: se o cancelamento falhar, o 500 faz o MP reenviar e o apply devolve o id de novo
+  if (cancelOldMpId) await cancelOldInMp(gw, cancelOldMpId);
 
   if (eventId) await db.update(billingEvents).set({ processedAt: now }).where(eq(billingEvents.id, eventId));
 
-  // Depois do commit e do registro do aviso: falha aqui não desfaz o que já foi aplicado
-  if (cancelOldMpId) {
-    try {
-      await gw.cancelPreapproval(cancelOldMpId);
-    } catch (e) {
-      console.error(JSON.stringify({ level: "error", msg: "billing_cancel_old_failed", ...errCode(e) }));
-    }
-  }
   if (applied === "past_due" && tenantId && hooks.notifyPastDue) {
     try {
       await hooks.notifyPastDue(tenantId);
@@ -106,4 +107,15 @@ export async function handleBillingWebhook(
     }
   }
   return { status: 200, result: applied };
+}
+
+/** Cancela a assinatura antiga no MP, a menos que ela já esteja cancelada lá (reenvios não repetem a chamada). */
+async function cancelOldInMp(gw: BillingGateway, oldId: string): Promise<void> {
+  try {
+    if ((await gw.getPreapproval(oldId)).status === "cancelled") return;
+  } catch (e) {
+    if (e instanceof MpApiError && e.status === 404) return;
+    throw e;
+  }
+  await gw.cancelPreapproval(oldId);
 }
