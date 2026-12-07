@@ -18,7 +18,7 @@ describe("reservedFacts", () => {
     const f = reservedFacts(base, now);
     expect(f.title).toBe("Horário reservado para Ana");
     expect(f.when).toContain("09:00–10:00 · Corte");
-    expect(f.pay).toBe("Sinal R$ 30,00 · aguardando pagamento".replace("R$ ", "R$ "));
+    expect(f.pay).toBe("Sinal R$ 30,00 · aguardando pagamento");
   });
 
   it("link aberto: mostra quando vence; pedido total diz Pagamento", () => {
