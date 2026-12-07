@@ -145,6 +145,9 @@ export const clients = pgTable(
     phoneE164: text("phone_e164"),
     /** @ do Instagram sem a arroba (opcional) */
     instagram: text("instagram"),
+    /** Aniversário (0100): dia e mês, sem ano; os dois juntos ou nenhum (CHECK no banco) */
+    birthDay: smallint("birth_day"),
+    birthMonth: smallint("birth_month"),
     notes: text("notes"),
     email: text("email"),
     /** Excluída com histórico: nome "Cliente removida", telefone `anon:<id>`, sem contato (LGPD) */
