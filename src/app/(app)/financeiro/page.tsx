@@ -164,7 +164,8 @@ export default async function FinanceiroPage({ searchParams }: PageProps<"/finan
               <dd className="font-bold tabular-nums">{formatBRL(s.averageCents)}</dd>
             </div>
           </dl>
-          <GoalBar goalCents={goal.goalCents} progress={goalState} offer />
+          {/* A meta é do mês corrente: em mês passado ou futuro a barra não faz sentido. */}
+          {ym === today.slice(0, 7) ? <GoalBar goalCents={goal.goalCents} progress={goalState} offer /> : null}
         </section>
 
         {/* Logo abaixo do saldo: lançar despesa é a ação principal da tela */}

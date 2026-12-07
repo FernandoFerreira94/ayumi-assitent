@@ -27,7 +27,9 @@ export function GoalBar({
     <div className="grid gap-1.5">
       <div className="flex items-baseline justify-between gap-2 text-xs font-bold text-muted">
         <span>
-          {progress.reached ? "Meta batida 🎉" : `${progress.pct}%`} de <span data-money>{money(goalCents)}</span>
+          {progress.reached ? "Meta de " : `${progress.pct}% de `}
+          <span data-money>{money(goalCents)}</span>
+          {progress.reached ? " batida" : ""}
         </span>
         <GoalSheet goalCents={goalCents} />
       </div>

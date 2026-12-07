@@ -67,6 +67,8 @@ export function GoalSheet({ goalCents }: { goalCents: number | null }) {
               className="grid gap-3"
               onSubmit={(e) => {
                 e.preventDefault();
+                // Vazio não grava: remover meta é só pelo botão próprio, com aviso certo.
+                if (!value) return setError("Informe um valor maior que zero.");
                 submit(value, "Meta salva");
               }}
             >
