@@ -23,6 +23,7 @@ export function PeriodChips({
   label,
   from,
   to,
+  labels,
 }: {
   /** Página que recebe o `?p=` */
   basePath?: string;
@@ -32,6 +33,8 @@ export function PeriodChips({
   /** Início e fim (exclusivo) do período carregado, YYYY-MM-DD: preenchem as datas da folha */
   from: string;
   to: string;
+  /** Fechamento da equipe: rótulos dos dois primeiros chips (o período em aberto e o último fechado) */
+  labels?: { current: string; previous: string };
 }) {
   const [open, setOpen] = useState(false);
   return (
@@ -43,7 +46,7 @@ export function PeriodChips({
           aria-current={current === "atual" ? "page" : undefined}
           className={chip}
         >
-          Este mês
+          {labels?.current ?? "Este mês"}
         </Link>
         <Link
           href={`${basePath}?p=anterior`}
@@ -51,7 +54,7 @@ export function PeriodChips({
           aria-current={current === "anterior" ? "page" : undefined}
           className={chip}
         >
-          Mês passado
+          {labels?.previous ?? "Mês passado"}
         </Link>
         <button type="button" aria-pressed={current === "custom"} onClick={() => setOpen(true)} className={chip}>
           {current === "custom" ? label : "Escolher…"}

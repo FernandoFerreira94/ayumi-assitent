@@ -1,5 +1,8 @@
 import Link from "next/link";
 import { Icon } from "@/components/ui/Icon";
+import type { PayrollView } from "@/features/payroll/load";
+import { ClosingSection } from "@/features/payroll/ui/ClosingSection";
+import { CloseControls } from "@/features/payroll/ui/CloseControls";
 import type { ManagementView as View } from "../load";
 import { periodParam, periodPhrase, type PeriodKey } from "../period";
 import { ExportSheet } from "./ExportSheet";
@@ -13,7 +16,19 @@ import { Stat, brl, pct } from "./Stat";
  * ocupação do salão. Celular: chips, cartão de vidro, por profissional e dica. Desktop (≥ 1280): a tabela ao lado
  * do mapa de horários; tablet empilha. Os valores em R$ já chegam null para quem não pode ver (o loader decide).
  */
-export function ManagementView({ view, owner, periodKey }: { view: View; owner: boolean; periodKey: PeriodKey }) {
+export function ManagementView({
+  view,
+  owner,
+  periodKey,
+  payroll,
+}: {
+  view: View;
+  owner: boolean;
+  periodKey: PeriodKey;
+  /** Fechamento da equipe: só a dona com a comissão ligada (a página manda null para os outros) */
+  payroll?: PayrollView | null;
+}) {
+  const closing = owner ? (payroll ?? null) : null;
   const { totals, seeMoney } = view;
   const phrase = periodPhrase(view.period.label);
   const big =
@@ -35,16 +50,25 @@ export function ManagementView({ view, owner, periodKey }: { view: View; owner: 
   return (
     <div className="grid min-w-0 grid-cols-1 gap-4">
       <div className="flex flex-wrap items-center gap-3">
-        <PeriodChips current={periodKey} label={view.period.label} from={view.period.from} to={view.period.to} />
+        <PeriodChips
+          current={periodKey}
+          label={view.period.label}
+          from={view.period.from}
+          to={view.period.to}
+          labels={closing ? { current: closing.open.label, previous: "Anterior" } : undefined}
+        />
         {owner ? (
           <ExportSheet
-            p={periodParam(periodKey, view.period.from, view.period.to)}
+            // Com o fechamento, "atual" e "anterior" são períodos próprios: a exportação leva as datas, não o nome
+            p={periodParam(closing ? "custom" : periodKey, view.period.from, view.period.to)}
             label={view.period.label}
             pros={view.pros}
             seeMoney={seeMoney}
           />
         ) : null}
       </div>
+
+      {closing ? <CloseControls open={closing.open} /> : null}
 
       <section
         aria-label="Resumo"
@@ -68,7 +92,10 @@ export function ManagementView({ view, owner, periodKey }: { view: View; owner: 
       ) : null}
 
       <div className="grid min-w-0 grid-cols-1 gap-4 xl:grid-cols-[minmax(0,1.6fr)_minmax(0,1fr)] xl:items-start">
-        <ProList pros={view.pros} seeMoney={seeMoney} owner={owner} period={view.period} />
+        <div className="grid min-w-0 grid-cols-1 gap-4">
+          <ProList pros={view.pros} seeMoney={seeMoney} owner={owner} period={view.period} />
+          {closing ? <ClosingSection payroll={closing} /> : null}
+        </div>
         <div className="grid min-w-0 grid-cols-1 gap-4">
           <FreeHeat heat={view.heat} />
           {view.tip ? (

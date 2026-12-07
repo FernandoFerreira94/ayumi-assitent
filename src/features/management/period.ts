@@ -1,8 +1,12 @@
 // Período da Gestão pela query `?p=`: "atual" (mês corrente), "anterior" ou "AAAA-MM-DD_AAAA-MM-DD" (fim inclusive).
 import { monthRange, shiftMonth } from "@/features/finance/period";
+import { periodLabel, type Period } from "@/features/payroll/period";
 import { addDays, dayRange, isDateStr, todayStr } from "@/lib/dates";
 
 export type PeriodKey = "atual" | "anterior" | "custom";
+
+/** Períodos de fechamento da equipe (dona com a comissão ligada): o em aberto e o último fechado. */
+export type PayrollPeriods = { open: Period; last: Period | null };
 
 export type ResolvedPeriod = { key: PeriodKey; range: [Date, Date]; label: string };
 
@@ -35,9 +39,17 @@ export const customParam = (from: string, to: string) => `${from}_${to}`;
 export const periodParam = (key: PeriodKey, from: string, to: string) =>
   key === "custom" ? customParam(from, addDays(to, -1)) : key;
 
-/** Lê `?p=`. Qualquer coisa inválida (datas invertidas, formato errado, mais de 366 dias) volta para o mês atual. */
-export function resolvePeriod(p: string | undefined, today: string): ResolvedPeriod {
+/**
+ * Lê `?p=`. Com `payroll` (dona, comissão ligada) "atual" é o período de fechamento em aberto e "anterior" o último
+ * fechado; sem fechamento anterior, "anterior" segue o mês passado. Qualquer coisa inválida (datas invertidas, formato errado, mais de 366 dias) volta para o mês atual. */
+export function resolvePeriod(p: string | undefined, today: string, payroll?: PayrollPeriods | null): ResolvedPeriod {
   const ym = today.slice(0, 7);
+  const ofPeriod = (key: "atual" | "anterior", per: Period): ResolvedPeriod => ({
+    key,
+    range: [dayRange(per.start)[0], dayRange(per.end)[1]],
+    label: periodLabel(per, today),
+  });
+  if (p === "anterior" && payroll?.last) return ofPeriod("anterior", payroll.last);
   if (p === "anterior") {
     const prev = shiftMonth(ym, -1);
     return { key: "anterior", range: monthRange(prev).range, label: monthLabel(prev) };
@@ -58,6 +70,7 @@ export function resolvePeriod(p: string | undefined, today: string): ResolvedPer
       label: rangeLabel(from, to, today),
     };
   }
+  if (payroll) return ofPeriod("atual", payroll.open);
   return { key: "atual", range: monthRange(ym).range, label: monthLabel(ym) };
 }
 

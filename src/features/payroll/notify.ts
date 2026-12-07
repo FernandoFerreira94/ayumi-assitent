@@ -6,17 +6,12 @@ import { sendToAll } from "@/features/push/core";
 import type { PushPort } from "@/features/push/port";
 import { pushFromEnv } from "@/features/push/webpush";
 import { membersOf } from "@/features/team/membership";
-import { formatBRL, todayStr } from "@/lib/dates";
+import { todayStr } from "@/lib/dates";
 import { errCode, log } from "@/lib/log";
+import { money } from "./format";
 import { periodLabel, type Period } from "./period";
 
 const METHOD_LABEL: Record<string, string> = { pix: "Pix", cash: "dinheiro", transfer: "transferência", other: "outro" };
-
-/** "R$ 1.424" quando fecha em reais cheios, "R$ 1.424,50" nos demais (espaço comum, não o inseparável do Intl). */
-const money = (cents: number) =>
-  cents % 100 === 0
-    ? `R$ ${(cents / 100).toLocaleString("pt-BR")}`
-    : formatBRL(cents).replace(/ /g, " ");
 
 type NoticeLine = {
   professionalId: string;

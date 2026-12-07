@@ -112,3 +112,22 @@ describe("rangeLabel", () => {
     expect(rangeLabel("2025-12-01", "2026-01-31", "2026-03-01")).toBe("01/12/2025 a 31/01/2026");
   });
 });
+
+describe("resolvePeriod com o fechamento da equipe", () => {
+  const payroll = { open: { start: "2026-12-16", end: "2026-12-31" }, last: { start: "2026-12-01", end: "2026-12-15" } };
+
+  it("atual = período em aberto e anterior = último fechado, com o rótulo de fechamento", () => {
+    const atual = resolvePeriod(undefined, "2026-12-20", payroll);
+    expect(atual).toMatchObject({ key: "atual", label: "16 a 31 dez" });
+    expect(atual.range).toEqual([dayRange("2026-12-16")[0], dayRange("2026-12-31")[1]]);
+    const anterior = resolvePeriod("anterior", "2026-12-20", payroll);
+    expect(anterior).toMatchObject({ key: "anterior", label: "1 a 15 dez" });
+    expect(anterior.range).toEqual([dayRange("2026-12-01")[0], dayRange("2026-12-15")[1]]);
+  });
+
+  it("sem fechamento anterior, 'anterior' segue o mês passado; datas escolhidas não mudam", () => {
+    expect(resolvePeriod("anterior", "2026-12-20", { ...payroll, last: null })).toMatchObject({ label: "novembro" });
+    expect(resolvePeriod("2026-11-03_2026-11-20", "2026-12-20", payroll)).toMatchObject({ key: "custom" });
+    expect(resolvePeriod(undefined, "2026-12-20")).toMatchObject({ label: "dezembro" });
+  });
+});
