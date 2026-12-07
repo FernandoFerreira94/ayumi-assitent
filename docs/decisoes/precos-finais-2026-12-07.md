@@ -9,3 +9,4 @@ Substituem os valores de `proposta-planos-precos.md` onde diferirem.
 - Franquia 400 msgs por vaga e teto da IA (70 conversas por vaga, 5 msgs) valem agrupados pela faixa. Adicionar pessoa dentro da faixa é livre; passar da faixa = upgrade self-service.
 - Aviso aos 80%; a 100% IA e avisos automáticos pausam; pacote avulso 500 msgs R$44,90 / 1000 msgs R$84,90. Nunca operar no prejuízo.
 - Enforcement desligado; contas do dono em cortesia.
+- 07/12 09h51: Empresa e Agenda automática (Individual e Empresa) já cobráveis no app (código pronto, chave BILLING_ENABLED desligada). Vitrine do site segue "em breve" até o Empresa e a IA estarem no ar. Subir faixa/ligar IA vale na hora (atualiza valor da assinatura no MP); descer vale na próxima cobrança se a equipe couber. Aumento de mensagens = só pacote avulso. Telas: prancha v2.
