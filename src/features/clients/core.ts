@@ -23,6 +23,8 @@ export async function insertClient(
           name: input.name,
           phoneE164: input.phone ?? null,
           instagram: input.instagram ?? null,
+          birthDay: input.birthday?.day ?? null,
+          birthMonth: input.birthday?.month ?? null,
           email: input.email,
           notes: input.notes,
           createdByProfessionalId: createdBy,
@@ -121,6 +123,12 @@ export async function updateClientRow(tx: Tx, id: string, input: ClientInput): P
           name: input.name,
           phoneE164: input.phone ?? null,
           instagram: input.instagram ?? null,
+          // Sem aniversário no input = não mexe no que já está salvo (como o e-mail)
+          ...(input.birthday
+            ? { birthDay: input.birthday.day, birthMonth: input.birthday.month }
+            : input.clearBirthday
+              ? { birthDay: null, birthMonth: null }
+              : {}),
           // E-mail não é mais pedido nas folhas: o que já está salvo continua (só o Google Agenda usa)
           ...(input.email !== undefined ? { email: input.email } : {}),
         })
@@ -169,6 +177,8 @@ export async function deleteClientRow(tx: Tx, id: string): Promise<ActionResult>
       instagram: null,
       email: null,
       notes: null,
+      birthDay: null,
+      birthMonth: null,
       anonymizedAt: new Date(),
     })
     .where(eq(clients.id, id));

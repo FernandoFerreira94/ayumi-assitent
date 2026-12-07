@@ -60,6 +60,19 @@ d("conta Mercado Pago do estabelecimento", () => {
     expect((await admin`select deposit_mode from tenants where id = ${T}`)[0].deposit_mode).toBe("pix_key");
   });
 
+  it("conectar (volta do Mercado Pago) já deixa o sinal pelo Mercado Pago", async () => {
+    await admin`update tenants set deposit_mode = 'pix_key' where id = ${T}`;
+    await withTenant(T, (tx) => acc.connectAccount(tx, T, tokens(), now));
+    expect((await admin`select deposit_mode from tenants where id = ${T}`)[0].deposit_mode).toBe("mercadopago");
+    expect((await admin`select status from payment_accounts`)[0].status).toBe("active");
+  });
+
+  it("renovar o token não muda a escolha do estabelecimento", async () => {
+    await admin`update tenants set deposit_mode = 'pix_key' where id = ${T}`;
+    await withTenant(T, (tx) => acc.saveAccount(tx, T, tokens(), now));
+    expect((await admin`select deposit_mode from tenants where id = ${T}`)[0].deposit_mode).toBe("pix_key");
+  });
+
   it("desconectar apaga a conta", async () => {
     await withTenant(T, (tx) => acc.disconnect(tx, T));
     expect(await admin`select 1 from payment_accounts`).toHaveLength(0);

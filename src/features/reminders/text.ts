@@ -38,6 +38,7 @@ export const REMINDER_VARS = [
   "endereco",
   "mapa",
   "profissional",
+  "sinal",
 ] as const;
 type Var = (typeof REMINDER_VARS)[number];
 
@@ -159,6 +160,7 @@ function fill(rawTemplate: string, a: MessageData, salon: SalonMessageOpts, day:
     endereco: address,
     mapa: address ? salon.mapUrl || mapsUrl(address) : "",
     profissional: professional,
+    sinal: a.deposit?.cents ? formatBRL(a.deposit.cents) : "",
   };
   return template
     .replace(/\{(\w+)\}/g, (whole, key: string) => (key in values ? values[key as Var] : whole))
@@ -238,6 +240,33 @@ function reminderBody(
   const body = a.session ? `${withTail}\n\n${sessionMessageLine(a.session)}` : withTail;
   return ask ? [body, ...OPTIONS].join("\n") : body;
 }
+
+/**
+ * Sinal pendente (03/12): no lugar do 1º e do 2º aviso, quem tem sinal pedido e ainda não pago recebe que o horário
+ * está só reservado, quanto falta e como pagar. Nunca "Passando para lembrar" (a cliente achava que estava garantido)
+ * e nunca 1/2/3: quem confirma é o sinal. Como pagar é automático: link do Mercado Pago ou a chave Pix.
+ */
+export const DEFAULT_DEPOSIT_DUE =
+  "Oi! Seu horário de {servico} {dia} às {hora} está reservado, mas ainda não foi confirmado: falta o sinal de {sinal}.\nSem o sinal, o horário pode ser liberado para outra pessoa.";
+
+/** Como pagar, depois do texto do sinal pendente (fora do texto editável). */
+export function depositDueLines(d: NonNullable<MessageData["deposit"]>): string {
+  if (d.payUrl)
+    return [`Pague por Pix ou cartão: ${d.payUrl}`, "O horário confirma sozinho quando o pagamento cair."].join("\n");
+  const pix = d.pixKey?.trim();
+  return pix
+    ? [`Pix: ${pix}`, "Depois é só mandar o comprovante por aqui."].join("\n")
+    : "Já te passo por aqui como fazer o pagamento.";
+}
+
+/** Aviso de sinal pendente (Central: "Sinal pendente"). `salon.template` = o texto da dona para esta mensagem. */
+export function depositDueText(a: MessageData, now: Date, salon: SalonMessageOpts = {}): string {
+  const text = fill(salon.template?.trim() || DEFAULT_DEPOSIT_DUE, a, salon, dayWord(a.startsAt, now));
+  return a.deposit?.cents ? `${text}\n\n${depositDueLines(a.deposit)}` : text;
+}
+
+/** O aviso deste horário vira o de sinal pendente: falta sinal e o horário ainda não foi confirmado. */
+export const isDepositDue = (a: Pick<MessageData, "deposit">, confirmed: boolean) => !confirmed && !!a.deposit?.cents;
 
 /** 1º aviso (pede a confirmação a quem ainda não confirmou). */
 export function reminderText(a: MessageData, now: Date, salon: SalonMessageOpts = {}, confirmed = false): string {

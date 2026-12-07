@@ -4,7 +4,7 @@ import { getDb, withTenant } from "@/db/client";
 import { paymentsOnline } from "@/db/schema";
 import { activeAccount } from "./accounts";
 import { applyProviderPayment } from "./charges";
-import { sendDepositNoticesNow } from "./notify";
+import { notifyOwnerOutcome, sendDepositNoticesNow, type Outcome } from "./notify";
 import type { PaymentGateway } from "./gateway";
 import { errCode } from "@/lib/log";
 
@@ -28,14 +28,17 @@ export async function runPaymentsSync(gw: PaymentGateway, now = new Date()) {
   let expired = 0;
   let failed = 0;
   const paidTenants = new Set<string>();
+  const outcomes: { tenantId: string; o: Outcome }[] = [];
   for (const c of open) {
     try {
       await withTenant(c.tenantId, async (tx) => {
         if (c.mpPaymentId) {
           const a = await activeAccount(tx, c.tenantId, gw, now);
           if (a) {
-            const r = await applyProviderPayment(tx, await gw.getPayment(a.accessToken, c.mpPaymentId), a, now);
+            const p = await gw.getPayment(a.accessToken, c.mpPaymentId);
+            const r = await applyProviderPayment(tx, p, a, now);
             if (r === "confirmed") paidTenants.add(c.tenantId);
+            else outcomes.push({ tenantId: c.tenantId, o: { applied: r, chargeId: c.id, amountCents: p.amountCents } });
             if (r === "confirmed" || r === "late_credit") return void confirmed++;
           }
         }
@@ -53,5 +56,6 @@ export async function runPaymentsSync(gw: PaymentGateway, now = new Date()) {
     }
   }
   for (const t of paidTenants) await sendDepositNoticesNow(t, now);
+  for (const { tenantId, o } of outcomes) await notifyOwnerOutcome(tenantId, o, now);
   return { checked: open.length, confirmed, expired, failed };
 }

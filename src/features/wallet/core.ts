@@ -132,6 +132,14 @@ export async function livePaidCents(tx: Tx, appointmentId: string) {
   return (await livePayments(tx, appointmentId)).reduce((t, m) => t + m.amountCents, 0);
 }
 
+/** Parte do pago de um atendimento que é só a baixa automática de "concluir" (não é dinheiro que entrou de fato). */
+export async function autoDonePaidCents(tx: Tx, appointmentId: string) {
+  return (await livePayments(tx, appointmentId, eq(clientLedger.reason, AUTO_DONE_REASON))).reduce(
+    (t, m) => t + m.amountCents,
+    0,
+  );
+}
+
 /**
  * Grava um pagamento da cliente (com atendimento = pago nele; sem = entra no crédito). Com `externalId`
  * (pagamento do Mercado Pago), repetir não grava de novo; devolve se gravou.

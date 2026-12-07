@@ -194,6 +194,7 @@ const PATHS = {
     </>
   ),
   plus: <path d="M12 5v14M5 12h14" />,
+  minus: <path d="M5 12h14" />,
   copy: (
     <>
       <rect x="8.5" y="8.5" width="12" height="12" rx="3" />
@@ -256,6 +257,32 @@ const PATHS = {
       <path d="M8 11.5H6.5A2.5 2.5 0 0 0 4 14v4a2.5 2.5 0 0 0 2.5 2.5h11A2.5 2.5 0 0 0 20 18v-4a2.5 2.5 0 0 0-2.5-2.5H16" />
     </>
   ),
+  pix: <path d="M12 3.2 16.3 7.5 12 11.8 7.7 7.5ZM12 12.2l4.3 4.3-4.3 4.3-4.3-4.3ZM3.2 12l4.3-4.3 4.3 4.3-4.3 4.3ZM12.2 12l4.3-4.3 4.3 4.3-4.3 4.3Z" />,
+  card: (
+    <>
+      <rect x="3" y="5.5" width="18" height="13" rx="3" />
+      <path d="M3 10h18M7 15h4" />
+    </>
+  ),
+  image: (
+    <>
+      <rect x="3.5" y="4.5" width="17" height="15" rx="3" />
+      <circle cx="9" cy="10" r="1.8" />
+      <path d="m20.5 15.5-4.5-4.5-8.5 8.5" />
+    </>
+  ),
+  undo: (
+    <>
+      <path d="M9 14 4 9l5-5" />
+      <path d="M4 9h10.5a5.5 5.5 0 0 1 0 11H11" />
+    </>
+  ),
+  send: (
+    <>
+      <path d="M21 3 3 10.5l7.2 2.6L13.5 21Z" />
+      <path d="m10.2 13.1 4.6-4.6" />
+    </>
+  ),
   pause: <path d="M9 5.5v13M15 5.5v13" />,
   play: <path d="M8 5.5v13l10-6.5-10-6.5Z" />,
   percent: (
@@ -274,6 +301,12 @@ const PATHS = {
     </>
   ),
   stop: <rect x="6" y="6" width="12" height="12" rx="2.5" />,
+  panelLeft: (
+    <>
+      <rect x="3.5" y="4.5" width="17" height="15" rx="4" />
+      <path d="M9.5 4.5v15" />
+    </>
+  ),
   pencil: <path d="M4.5 19.5l1-4.2L15.8 5a2.1 2.1 0 0 1 3 3L8.7 18.5l-4.2 1ZM13.8 7l3 3" />,
   trash: (
     <>
@@ -318,12 +351,15 @@ const TILE = {
 
 export type Tint = keyof typeof TILE;
 
+/** Cor cheia de um tom (para ícone de traço sobre fundo branco). */
+export const tintColor = (t: Tint): string => TILE[t];
+
 /** Quadradinho colorido com o desenho branco dentro (título dos cartões de Ajustes). */
 export function IconTile({ name, tint, size = "md" }: { name: IconName; tint: Tint; size?: "md" | "lg" }) {
   return (
     <span
       aria-hidden="true"
-      className={`grid shrink-0 place-content-center text-white shadow-[0_2px_6px_-2px_rgba(23,20,43,0.35)] ${
+      className={`icon-tile grid shrink-0 place-content-center text-white shadow-[0_2px_6px_-2px_rgba(23,20,43,0.35)] ${
         size === "lg" ? "size-12 rounded-[14px]" : "size-8 rounded-[9px]"
       }`}
       style={{ background: TILE[tint] }}

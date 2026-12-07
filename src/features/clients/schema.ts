@@ -1,5 +1,6 @@
 import { z } from "zod";
 import { toE164 } from "@/lib/phone";
+import { parseBirthday } from "./birthday-rules";
 
 export const clientInput = z.object({
   name: z.string().trim().min(2, "Informe o nome").max(80),
@@ -14,6 +15,13 @@ export const clientInput = z.object({
     .optional()
     .transform((v) => normalizeInstagram(v ?? ""))
     .refine((v): v is string | undefined => v !== null, "Instagram inválido"),
+  // "dd/mm"; vazio = sem aniversário
+  birthday: z
+    .string()
+    .optional()
+    .transform((v) => parseBirthday(v ?? ""))
+    .refine((v) => v !== null, "Data inválida")
+    .transform((v) => v ?? undefined),
   email: z
     .string()
     .trim()
@@ -28,7 +36,17 @@ export const clientInput = z.object({
     .optional()
     .transform((v) => v || undefined),
 });
-export type ClientInput = { name: string; phone?: string; instagram?: string; email?: string; notes?: string };
+export type ClientInput = {
+  name: string;
+  phone?: string;
+  instagram?: string;
+  /** Dia e mês; ausente = não mexe (na edição) / sem aniversário (no cadastro) */
+  birthday?: { day: number; month: number };
+  /** Edição com o campo apagado: tira o aniversário salvo */
+  clearBirthday?: boolean;
+  email?: string;
+  notes?: string;
+};
 
 /**
  * @ do Instagram sem a arroba, em minúsculas. Aceita "@maria", "maria" e o link do perfil.

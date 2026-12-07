@@ -1,11 +1,16 @@
 import "server-only";
 import { createHash, randomBytes } from "node:crypto";
 import { isUuid } from "@/lib/uuid";
-import { and, eq, isNotNull } from "drizzle-orm";
+import { and, eq, isNotNull, sql } from "drizzle-orm";
 import type { Tx } from "@/db/client";
 import { appointments, clientLedger, paymentsOnline, tenants } from "@/db/schema";
 import { afterPaymentChange, depositPending } from "@/features/appointments/core";
-import { appointmentPaidCents, recordPayment } from "@/features/wallet/core";
+import {
+  appointmentPaidCents,
+  autoDonePaidCents,
+  recordPayment,
+  reverseAppointmentPayments,
+} from "@/features/wallet/core";
 import { activeAccount } from "./accounts";
 import { chargeExpiry, decideConfirmation } from "./confirm-rules";
 import type { MpPayment, PaymentGateway } from "./gateway";
@@ -13,6 +18,28 @@ import type { MpPayment, PaymentGateway } from "./gateway";
 export const hashLinkToken = (token: string) => createHash("sha256").update(token).digest("hex");
 const LIVE = new Set(["pending_confirmation", "confirmed", "reschedule_requested"]);
 export const MP_REASON = "Sinal pelo Mercado Pago";
+
+/** Quanto vale o link do restante (o pagamento pode ser feito depois do horário, não há "2 h antes"). */
+export const BALANCE_LINK_HOURS = 48;
+export const BALANCE_REASON = "Restante pelo Mercado Pago";
+
+/**
+ * Ao remarcar para mais cedo, o link do sinal aberto não pode valer além de "2 h antes" do novo horário.
+ * Só encurta: validade já menor fica como está.
+ */
+export async function clampOpenDepositCharge(tx: Tx, appointmentId: string, newStartsAt: Date): Promise<void> {
+  const limit = new Date(newStartsAt.getTime() - 2 * 3_600_000);
+  await tx
+    .update(paymentsOnline)
+    .set({ expiresAt: sql`least(${paymentsOnline.expiresAt}, ${limit.toISOString()}::timestamptz)` })
+    .where(
+      and(
+        eq(paymentsOnline.appointmentId, appointmentId),
+        eq(paymentsOnline.status, "open"),
+        eq(paymentsOnline.kind, "deposit"),
+      ),
+    );
+}
 
 export type OpenCharge = { id: string; linkToken: string; amountCents: number; expiresAt: Date };
 
@@ -40,10 +67,10 @@ export async function openCharge(tx: Tx, appointmentId: string, now = new Date()
   if (amountCents <= 0 || !expiresAt) return null;
   const linkToken = randomBytes(24).toString("base64url");
   const [open] = await tx
-    .select({ id: paymentsOnline.id, amountCents: paymentsOnline.amountCents, mpPaymentId: paymentsOnline.mpPaymentId })
+    .select({ id: paymentsOnline.id, amountCents: paymentsOnline.amountCents, kind: paymentsOnline.kind })
     .from(paymentsOnline)
     .where(and(eq(paymentsOnline.appointmentId, appointmentId), eq(paymentsOnline.status, "open")));
-  if (open && open.amountCents === amountCents) {
+  if (open && open.kind === "deposit" && open.amountCents === amountCents) {
     await tx
       .update(paymentsOnline)
       .set({ linkTokenHash: hashLinkToken(linkToken), expiresAt })
@@ -58,6 +85,65 @@ export async function openCharge(tx: Tx, appointmentId: string, now = new Date()
       tenantId: a.tenantId,
       appointmentId,
       clientId: a.clientId,
+      amountCents,
+      linkTokenHash: hashLinkToken(linkToken),
+      expiresAt,
+    })
+    .returning({ id: paymentsOnline.id });
+  return { id: c.id, linkToken, amountCents, expiresAt };
+}
+
+/**
+ * O que falta do atendimento para o link do restante: preço − o que já foi pago de verdade (sinal, crédito,
+ * dinheiro). Atendimento concluído também vale: a baixa automática de "concluir" não é dinheiro recebido e é
+ * desfeita quando o link é pago. 0 = não cabe link: não usa o Mercado Pago, horário cancelado, sinal pedido ainda
+ * não pago (vale o link do sinal) ou não falta nada.
+ */
+export async function balanceDue(tx: Tx, appointmentId: string): Promise<number> {
+  const [a] = await tx
+    .select({ status: appointments.status, priceCents: appointments.priceCents, mode: tenants.depositMode })
+    .from(appointments)
+    .innerJoin(tenants, eq(tenants.id, appointments.tenantId))
+    .where(eq(appointments.id, appointmentId));
+  if (!a || a.mode !== "mercadopago" || !(LIVE.has(a.status) || a.status === "done")) return 0;
+  if (a.status !== "done" && (await depositPending(tx, appointmentId))) return 0;
+  const auto = a.status === "done" ? await autoDonePaidCents(tx, appointmentId) : 0;
+  return Math.max(0, a.priceCents - ((await appointmentPaidCents(tx, appointmentId)) - auto));
+}
+
+/**
+ * Abre (ou reaproveita) a cobrança do RESTANTE (`balanceDue`). Vale 48 h. Reaproveitar troca o token (o antigo
+ * deixa de abrir); valor diferente cancela a aberta e abre outra. null = não cabe link.
+ */
+export async function openBalanceCharge(tx: Tx, appointmentId: string, now = new Date()): Promise<OpenCharge | null> {
+  const amountCents = await balanceDue(tx, appointmentId);
+  if (amountCents <= 0) return null;
+  const [a] = await tx
+    .select({ tenantId: appointments.tenantId, clientId: appointments.clientId })
+    .from(appointments)
+    .where(eq(appointments.id, appointmentId));
+  if (!a) return null;
+  const expiresAt = new Date(now.getTime() + BALANCE_LINK_HOURS * 3_600_000);
+  const linkToken = randomBytes(24).toString("base64url");
+  const [open] = await tx
+    .select({ id: paymentsOnline.id, amountCents: paymentsOnline.amountCents, kind: paymentsOnline.kind })
+    .from(paymentsOnline)
+    .where(and(eq(paymentsOnline.appointmentId, appointmentId), eq(paymentsOnline.status, "open")));
+  if (open && open.kind === "balance" && open.amountCents === amountCents) {
+    await tx
+      .update(paymentsOnline)
+      .set({ linkTokenHash: hashLinkToken(linkToken), expiresAt })
+      .where(eq(paymentsOnline.id, open.id));
+    return { id: open.id, linkToken, amountCents, expiresAt };
+  }
+  if (open) await tx.update(paymentsOnline).set({ status: "cancelled" }).where(eq(paymentsOnline.id, open.id));
+  const [c] = await tx
+    .insert(paymentsOnline)
+    .values({
+      tenantId: a.tenantId,
+      appointmentId,
+      clientId: a.clientId,
+      kind: "balance",
       amountCents,
       linkTokenHash: hashLinkToken(linkToken),
       expiresAt,
@@ -100,7 +186,7 @@ export async function payCharge(tx: Tx, gw: PaymentGateway, chargeId: string, in
     .from(tenants)
     .where(eq(tenants.id, c.tenantId));
   if (input.method === "cartao" && !t?.card) return { ok: false as const, code: "CARD_OFF" as const };
-  const description = `Sinal · ${t?.name ?? "agendamento"}`.slice(0, 120);
+  const description = `${c.kind === "balance" ? "Restante" : "Sinal"} · ${t?.name ?? "agendamento"}`.slice(0, 120);
   const p =
     input.method === "pix"
       ? await gw.createPix(acc.accessToken, {
@@ -119,10 +205,18 @@ export async function payCharge(tx: Tx, gw: PaymentGateway, chargeId: string, in
           paymentType: input.paymentType,
           payerEmail: input.payerEmail,
         });
-  await tx
-    .update(paymentsOnline)
-    .set({ mpPaymentId: p.id, method: p.method, pixQr: p.pixQr ?? null, pixQrBase64: p.pixQrBase64 ?? null })
-    .where(eq(paymentsOnline.id, c.id));
+  // Cartão recusado não toca na cobrança: um Pix já gerado continua valendo (QR na página e conferido pelo worker
+  // pelo id da order dele). Cartão aprovado/em análise passa a ser o pagamento acompanhado; o QR do Pix fica guardado.
+  const refused = p.method === "cartao" && (p.status === "rejected" || p.status === "cancelled");
+  if (!refused)
+    await tx
+      .update(paymentsOnline)
+      .set({
+        mpPaymentId: p.id,
+        method: p.method,
+        ...(p.method === "pix" ? { pixQr: p.pixQr ?? null, pixQrBase64: p.pixQrBase64 ?? null } : {}),
+      })
+      .where(eq(paymentsOnline.id, c.id));
   const applied = p.status === "approved" ? await applyProviderPayment(tx, p, acc, now) : "pending";
   return { ok: true as const, payment: p, applied };
 }
@@ -153,6 +247,7 @@ export async function applyProviderPayment(
   }
   const externalId = `mp:${p.id}`;
   if (d === "refund") return (await reverseProviderPayment(tx, c.id, externalId)) ? "refunded" : "duplicate";
+  if (c.kind === "balance") return applyBalancePayment(tx, c, p, externalId, now);
 
   const [a] = await tx
     .select({ status: appointments.status, startsAt: appointments.startsAt })
@@ -192,6 +287,53 @@ export async function applyProviderPayment(
   return "confirmed";
 }
 
+/**
+ * Restante pago pelo link: entra no extrato do atendimento (baixa o "falta") e, se zerou o saldo, marca o
+ * atendimento como pago. Não mexe em confirmação nem no recibo do sinal. Horário cancelado/faltou: vira crédito.
+ */
+async function applyBalancePayment(
+  tx: Tx,
+  c: { id: string; tenantId: string; clientId: string; appointmentId: string },
+  p: MpPayment,
+  externalId: string,
+  now: Date,
+): Promise<Applied> {
+  const [a] = await tx
+    .select({ status: appointments.status, priceCents: appointments.priceCents, paidAt: appointments.paidAt })
+    .from(appointments)
+    .where(eq(appointments.id, c.appointmentId));
+  let intoAppointment = !!a && a.status !== "cancelled" && a.status !== "no_show";
+  // Concluído: a baixa automática ("Recebido ao concluir") dá lugar ao pagamento de verdade. Já quitado por outro
+  // meio (cobrança paga em dinheiro enquanto o link estava no ar): o link vira crédito do cliente, nada se perde.
+  const doneAuto = intoAppointment && a.status === "done" ? await autoDonePaidCents(tx, c.appointmentId) : 0;
+  if (intoAppointment && (await appointmentPaidCents(tx, c.appointmentId)) - doneAuto >= a.priceCents)
+    intoAppointment = false;
+  if (intoAppointment && doneAuto > 0)
+    await reverseAppointmentPayments(tx, c.appointmentId, null, { onlyAuto: true, reason: "Pago pelo link do Mercado Pago" });
+  const wrote = await recordPayment(tx, {
+    tenantId: c.tenantId,
+    clientId: c.clientId,
+    appointmentId: intoAppointment ? c.appointmentId : null,
+    amountCents: p.amountCents,
+    method: p.method,
+    reason: BALANCE_REASON,
+    externalId,
+    occurredAt: now,
+  });
+  if (!wrote) return "duplicate";
+  await tx
+    .update(paymentsOnline)
+    .set({ status: "paid", paidAt: now, mpPaymentId: p.id, method: p.method })
+    .where(eq(paymentsOnline.id, c.id));
+  if (!intoAppointment) return "late_credit";
+  if (!a.paidAt && (await appointmentPaidCents(tx, c.appointmentId)) >= a.priceCents)
+    await tx
+      .update(appointments)
+      .set({ paidAt: now, paymentMethod: p.method })
+      .where(eq(appointments.id, c.appointmentId));
+  return "confirmed";
+}
+
 /** Estorno/chargeback feito no Mercado Pago: anula o lançamento daquele pagamento (uma vez só). */
 async function reverseProviderPayment(tx: Tx, chargeId: string, externalId: string): Promise<boolean> {
   const [orig] = await tx.select().from(clientLedger).where(eq(clientLedger.externalId, externalId));
@@ -212,5 +354,17 @@ async function reverseProviderPayment(tx: Tx, chargeId: string, externalId: stri
     })
     .onConflictDoNothing()
     .returning({ id: clientLedger.id });
+  // Estornou o restante que fechava o atendimento: ele volta a ter "falta"
+  if (rows.length > 0 && orig.appointmentId) {
+    const [a] = await tx
+      .select({ priceCents: appointments.priceCents, paidAt: appointments.paidAt })
+      .from(appointments)
+      .where(eq(appointments.id, orig.appointmentId));
+    if (a?.paidAt && (await appointmentPaidCents(tx, orig.appointmentId)) < a.priceCents)
+      await tx
+        .update(appointments)
+        .set({ paidAt: null, paymentMethod: null })
+        .where(eq(appointments.id, orig.appointmentId));
+  }
   return rows.length > 0;
 }

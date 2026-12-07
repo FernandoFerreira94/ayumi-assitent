@@ -1,0 +1,67 @@
+"use server";
+
+import { eq } from "drizzle-orm";
+import { revalidatePath } from "next/cache";
+import { z } from "zod";
+import { withTenant } from "@/db/client";
+import { tenants } from "@/db/schema";
+import { fail, ok, type ActionResult } from "@/lib/errors";
+import { todayStr } from "@/lib/dates";
+import { requireTenant } from "@/lib/tenant";
+import { ensureGift, parseOffer, pickBirthdayGift, type Gift } from "./birthday-gift";
+
+const id = z.string().uuid();
+
+/**
+ * A dona abriu o Parabéns de uma cliente: autoriza o presente do ano (se a oferta estiver ligada). Chamada ao abrir a
+ * conversa; o texto pronto já cita o presente. Sem oferta, não faz nada (`gift: null`).
+ */
+export async function grantBirthdayGift(clientId: string): Promise<ActionResult<{ gift: Gift | null }>> {
+  const { tenantId } = await requireTenant();
+  if (!id.safeParse(clientId).success) return fail("VALIDATION", "clientId");
+  try {
+    const gift = await withTenant(tenantId, (tx) => ensureGift(tx, tenantId, clientId, todayStr()));
+    return ok({ gift });
+  } catch {
+    return fail("UNKNOWN");
+  }
+}
+
+/** Presente livre da cliente, para o selo da folha de agendar (a conta de verdade é feita ao salvar). */
+export async function loadBirthdayGift(clientId: string): Promise<ActionResult<Gift | null>> {
+  const { tenantId } = await requireTenant();
+  if (!id.safeParse(clientId).success) return fail("VALIDATION", "clientId");
+  try {
+    const g = await withTenant(tenantId, (tx) => pickBirthdayGift(tx, clientId, todayStr()));
+    return ok(g ? { pct: g.pct, validUntil: g.validUntil } : null);
+  } catch {
+    return fail("UNKNOWN");
+  }
+}
+
+/**
+ * Ajustes > Mensagens > Aniversário: liga ou desliga o presente e guarda o % (5 a 50) e os dias de validade (7 a 90).
+ * Desligar guarda os dias e esquece o % (no banco, sem % = desligado; ao religar a tela sugere 15%). Presentes já
+ * dados continuam valendo.
+ */
+export async function saveBirthdayOffer(input: { on: boolean; pct: string; days: string }): Promise<ActionResult> {
+  const { tenantId } = await requireTenant();
+  const p = z.object({ on: z.boolean(), pct: z.string().max(5), days: z.string().max(5) }).safeParse(input);
+  if (!p.success) return fail("VALIDATION");
+  const offer = parseOffer(p.data.pct, p.data.days);
+  if (!offer) return fail("VALIDATION", "birthdayOffer");
+  try {
+    await withTenant(tenantId, (tx) =>
+      tx
+        .update(tenants)
+        .set({ birthdayOfferPct: p.data.on ? offer.pct : null, birthdayOfferDays: offer.days })
+        .where(eq(tenants.id, tenantId)),
+    );
+    revalidatePath("/ajustes", "layout");
+    revalidatePath("/agenda");
+    revalidatePath("/clientes");
+    return ok();
+  } catch {
+    return fail("UNKNOWN");
+  }
+}

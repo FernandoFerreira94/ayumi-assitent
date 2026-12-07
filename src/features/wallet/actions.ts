@@ -51,6 +51,7 @@ export async function saveWalletSettingsAction(_prev: ActionResult | null, fd: F
     await withTenant(tenantId, (tx) => saveWalletSettings(tx, tenantId, { ...parsed.policy, pixKey: parsed.pixKey }));
     revalidatePath("/ajustes", "layout");
     revalidatePath("/planos");
+    revalidatePath("/pagamentos");
     return ok();
   } catch {
     return fail("UNKNOWN");

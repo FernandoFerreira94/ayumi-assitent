@@ -2,6 +2,8 @@
 export interface MessagingPort {
   /** Devolve o id da mensagem no WhatsApp (null se o provedor não informar), para o eco do webhook não duplicar. */
   sendText(toE164: string, text: string): Promise<{ id: string | null }>;
+  /** Vídeo por URL pública, com legenda (usado pelo bot da Bubbly; os salões não mandam vídeo). */
+  sendVideo?(toE164: string, url: string, caption: string): Promise<{ id: string | null }>;
 }
 
 /** WhatsApp desconectado/credencial inválida: precisa reconectar. */

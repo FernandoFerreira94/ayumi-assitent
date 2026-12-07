@@ -2,7 +2,7 @@ import { connection } from "next/server";
 import { mpEnabled } from "@/features/payments/accounts";
 import { MpApiError } from "@/features/payments/gateway";
 import { createMercadoPago } from "@/features/payments/mercadopago";
-import { parsePayRequest, payByLink, payStatus } from "@/features/payments/pay-page";
+import { parsePayRequest, payByLink, payStatusDetail } from "@/features/payments/pay-page";
 import { rejectReason } from "@/features/payments/reject-reason";
 import { errCode } from "@/lib/log";
 
@@ -25,8 +25,8 @@ export async function GET(_req: Request, ctx: RouteContext<"/api/p/[token]">) {
   if (!mpEnabled()) return Response.json({ state: null }, { status: 404, headers: HEADERS });
   if (tooMany(`g:${token}`, 40)) return Response.json({ state: null }, { status: 429, headers: HEADERS });
   try {
-    const state = await payStatus(token, createMercadoPago());
-    return Response.json({ state }, { status: state ? 200 : 404, headers: HEADERS });
+    const r = await payStatusDetail(token, createMercadoPago());
+    return Response.json(r ?? { state: null }, { status: r ? 200 : 404, headers: HEADERS });
   } catch (e) {
     console.error(JSON.stringify({ level: "error", msg: "pay_status_failed", ...errCode(e) }));
     return Response.json({ state: null }, { status: 500, headers: HEADERS });

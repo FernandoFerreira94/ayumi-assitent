@@ -31,6 +31,7 @@ import { fallbackOf, lockedPart, previewFor, SAMPLE, sampleNow, templateOf, type
 import {
   DEFAULT_BOOKING,
   DEFAULT_CANCEL,
+  DEFAULT_DEPOSIT_DUE,
   DEFAULT_REMINDER,
   DEFAULT_REPLY,
   DEFAULT_RESCHEDULE,
@@ -53,6 +54,8 @@ const CHIPS = [
   ["{mapa}", "link do mapa do estabelecimento"],
   ["{profissional}", "quem atende (some se o estabelecimento tem só uma)"],
 ] as const;
+/** No sinal pendente entra também o valor que falta do sinal. */
+const DEPOSIT_CHIPS = [...CHIPS.slice(0, 4), ["{sinal}", "valor do sinal que falta"] as const, ...CHIPS.slice(4)];
 /** Nas respostas o app só sabe o dia e a hora do horário (e o nome dela). */
 const REPLY_CHIPS = CHIPS.filter(([t]) => ["{nome}", "{dia}", "{hora}", "{estabelecimento}"].includes(t));
 
@@ -171,7 +174,7 @@ export function MessagesCenter({
 
   const groups = (
     <div
-      className={`grid min-w-0 items-start gap-3 ${compact ? "text-left" : desk ? "xl:grid-cols-2" : "lg:grid-cols-2"}`}
+      className={`grid min-w-0 gap-3 ${compact ? "text-left" : ""}`}
     >
       {SHOWN_GROUPS.map((g) => {
         const on = g.keys.filter((k) => isOn(k, s)).length;
@@ -378,6 +381,8 @@ function applyOn(s: MessageSettings, key: MessageKey, on: boolean): MessageSetti
       return { ...s, first: on };
     case "second":
       return { ...s, secondHours: on ? (s.secondHours ?? Math.max(1, Math.min(3, s.hours - 1))) : null };
+    case "deposit":
+      return { ...s, depositOn: on };
     case "reschedule":
       return { ...s, rescheduleOn: on };
     case "cancel":
@@ -720,6 +725,8 @@ function EditorForm({
         return { ...ownReplies(), first: on, hours: h, reminderTemplate: own(template, DEFAULT_REMINDER) };
       case "second":
         return { ...ownReplies(), secondHours: on ? h : null, secondTemplate: own(template, DEFAULT_SECOND) };
+      case "deposit":
+        return { ...s, depositOn: on, depositTemplate: own(template, DEFAULT_DEPOSIT_DUE) };
       case "reschedule":
         return { ...s, rescheduleOn: on, rescheduleTemplate: own(template, DEFAULT_RESCHEDULE) };
       case "cancel":
@@ -843,7 +850,7 @@ function EditorForm({
         }
         value={current}
         onChange={setCurrent}
-        chips={k === "replies" ? REPLY_CHIPS : CHIPS}
+        chips={k === "replies" ? REPLY_CHIPS : k === "deposit" ? DEPOSIT_CHIPS : CHIPS}
         tall={panel}
         invalid={err === "template"}
         onReset={() => setCurrent(k === "replies" ? DEFAULT_REPLY[tab] : fallbackOf(k))}

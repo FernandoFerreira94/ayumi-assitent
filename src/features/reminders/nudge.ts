@@ -8,7 +8,8 @@ import type { MessagingPort } from "@/features/messaging/port";
 import { MessagingOfflineError, MessagingRejectedError, sendFailReason } from "@/features/messaging/port";
 import { recordMessage } from "@/features/messaging/store";
 import { getReminderSettings } from "./core";
-import { professionalLabel, secondReminderText } from "./text";
+import { isDepositDue, professionalLabel, secondReminderText } from "./text";
+import { proofUnderReview, recentUnpaidWarning, sendDepositDue } from "./deposit-due";
 
 import { isQuietHour } from "./quiet";
 import { errCode } from "@/lib/log";
@@ -33,6 +34,10 @@ type Due = {
   depositLeft: number;
   /** Nome da profissional para {profissional}; vazio no salão com uma só */
   professional: string;
+  /** "Sinal não pago" (link vencido) tratado há pouco: não cobra de novo (`recentUnpaidWarning`) */
+  unpaidWarned: boolean;
+  /** Comprovante deste horário esperando a profissional: não cobra o sinal de novo (`proofUnderReview`) */
+  proofPending: boolean;
 };
 
 /**
@@ -60,6 +65,8 @@ export async function claimNudges(tx: Tx, now: Date, hours: number, firstOn = tr
     deposit_left: number;
     professional: string | null;
     team_size: number;
+    unpaid_warned: boolean;
+    proof_pending: boolean;
   }>(sql`
     with claimed as (
       update appointments set nudge_sent_at = ${iso}
@@ -83,7 +90,9 @@ export async function claimNudges(tx: Tx, now: Date, hours: number, firstOn = tr
       s.name as service, c.status = 'confirmed' as confirmed,
       greatest(coalesce(c.deposit_requested_cents, 0) - ${paidCentsOf(sql`c.id`)}, 0) as deposit_left,
       p.display_name as professional,
-      (select count(*)::int from professionals q where q.tenant_id = c.tenant_id and q.active) as team_size
+      (select count(*)::int from professionals q where q.tenant_id = c.tenant_id and q.active) as team_size,
+      ${recentUnpaidWarning(sql`c.id`, now)} as unpaid_warned,
+      ${proofUnderReview(sql`c.id`, now)} as proof_pending
     from claimed c join clients cl on cl.id = c.client_id join services s on s.id = c.service_id
     left join professionals p on p.id = c.professional_id
     order by c.starts_at`);
@@ -100,6 +109,8 @@ export async function claimNudges(tx: Tx, now: Date, hours: number, firstOn = tr
     confirmed: r.confirmed === true,
     depositLeft: Number(r.deposit_left ?? 0),
     professional: professionalLabel(r.professional, r.team_size),
+    unpaidWarned: r.unpaid_warned === true,
+    proofPending: r.proof_pending === true,
   }));
 }
 
@@ -131,6 +142,9 @@ export async function sendNudges(tx: Tx, port: MessagingPort, now: Date): Promis
       address: tenants.address,
       packageLine: tenants.packageLine,
       pixKey: tenants.pixKey,
+      depositMode: tenants.depositMode,
+      depositOn: tenants.depositDueNotice,
+      depositTemplate: tenants.depositDueTemplate,
     })
     .from(tenants);
   const failedIds: string[] = [];
@@ -143,17 +157,31 @@ export async function sendNudges(tx: Tx, port: MessagingPort, now: Date): Promis
       continue;
     }
     try {
-      const text = secondReminderText(
-        {
-          ...a,
-          session: salon?.packageLine ? a.session : null,
-          deposit: a.depositLeft > 0 ? { cents: a.depositLeft, pixKey: salon?.pixKey } : null,
-        },
-        now,
-        salon && { ...salon, mapUrl: mapLinkUrl(a.tenantId) },
-        a.confirmed,
-      );
-      const { id } = await port.sendText(a.phone, text);
+      const data = {
+        ...a,
+        session: salon?.packageLine ? a.session : null,
+        deposit: a.depositLeft > 0 ? { cents: a.depositLeft, pixKey: salon?.pixKey } : null,
+      };
+      const opts = salon && { ...salon, mapUrl: mapLinkUrl(a.tenantId) };
+      // Sinal pendente: vai o aviso do sinal no lugar do lembrete. Não sai se está desligado na Central ou se o
+      // aviso de link vencido ("sinal não pago") acabou de ser tratado: nunca as duas cobranças juntas
+      const due = isDepositDue(data, a.confirmed);
+      if (due && (a.unpaidWarned || (salon && !salon.depositOn))) continue;
+      // Comprovante esperando a profissional: vai o lembrete normal, sem cobrar de quem diz que já pagou
+      const charge = due && !a.proofPending;
+      const { text, id } = charge
+        ? await sendDepositDue(
+            tx,
+            a.id,
+            { ...data, deposit: data.deposit! },
+            { ...opts, template: salon?.depositTemplate },
+            now,
+            (t) => port.sendText(a.phone, t),
+          )
+        : await (async () => {
+            const t = secondReminderText(a.proofPending ? { ...data, deposit: null } : data, now, opts, a.confirmed);
+            return { text: t, ...(await port.sendText(a.phone, t)) };
+          })();
       sent++;
       await tx
         .transaction((sp) =>

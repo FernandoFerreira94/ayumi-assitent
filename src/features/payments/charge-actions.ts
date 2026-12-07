@@ -6,6 +6,8 @@ import { getDb, withTenant } from "@/db/client";
 import { appointments, clients, paymentsOnline, services, tenants } from "@/db/schema";
 import { serviceLabel } from "@/features/appointments/core";
 import { messagingForInstance } from "@/features/messaging/evolution";
+import { lastPayLink, outgoingOf } from "@/features/messaging/delivery";
+import type { Delivery } from "@/features/messaging/delivery-state";
 import { sendDirect } from "@/features/messaging/send";
 import { recordMessage } from "@/features/messaging/store";
 import { slotLabel } from "@/features/reminders/text";
@@ -15,14 +17,27 @@ import { errCode } from "@/lib/log";
 import { firstName } from "@/lib/names";
 import { requireTenant } from "@/lib/tenant";
 import { mpEnabled } from "./accounts";
-import { openCharge } from "./charges";
+import { appointmentPaidCents, autoDonePaidCents } from "@/features/wallet/core";
+import type { ChargeKind } from "@/db/schema";
+import { balanceDue, openBalanceCharge, openCharge } from "./charges";
+import { balanceLinkText } from "./balance-text";
+import { paymentAccounts } from "@/db/schema";
 import { payLinkUrl } from "./urls";
 
+/** Envio recusado dentro da transação do link novo: desfaz a troca do token. */
+class NotSent extends Error {
+  constructor(readonly result: ActionResult<never>) {
+    super("deposit_link_not_sent");
+  }
+}
+
 export type OnlineCharge = {
+  kind: ChargeKind;
   state: "open" | "paid" | "expired" | "closed";
   method: "pix" | "cartao" | null;
   amountCents: number;
-  sentLabel: string;
+  /** Último link enviado no WhatsApp; null = a cobrança abriu, mas nenhum link chegou a sair */
+  link: { at: string; delivery: Delivery | null } | null;
   paidLabel: string | null;
   expiresLabel: string;
 };
@@ -43,9 +58,10 @@ export async function onlineChargeAction(appointmentId: unknown): Promise<Online
   if (!isUuid(appointmentId) || !mpEnabled()) return null;
   const { tenantId } = await requireTenant();
   const now = new Date();
-  const [c] = await withTenant(tenantId, (tx) =>
-    tx
+  const [[c], sent] = await withTenant(tenantId, async (tx) => [
+    await tx
       .select({
+        kind: paymentsOnline.kind,
         status: paymentsOnline.status,
         method: paymentsOnline.method,
         amountCents: paymentsOnline.amountCents,
@@ -57,8 +73,13 @@ export async function onlineChargeAction(appointmentId: unknown): Promise<Online
       .where(eq(paymentsOnline.appointmentId, appointmentId))
       .orderBy(desc(paymentsOnline.createdAt))
       .limit(1),
-  );
+    await outgoingOf(tx, appointmentId),
+  ] as const);
   if (!c) return null;
+  // Pix próprio: o quadro do Mercado Pago não vale mais (só o que já foi pago continua no histórico do horário)
+  const [t] = await getDb().select({ mode: tenants.depositMode }).from(tenants).where(eq(tenants.id, tenantId));
+  if (t?.mode !== "mercadopago" && c.status !== "paid") return null;
+  const link = lastPayLink(sent);
   const state =
     c.status === "paid"
       ? "paid"
@@ -68,10 +89,11 @@ export async function onlineChargeAction(appointmentId: unknown): Promise<Online
           ? "open"
           : "closed";
   return {
+    kind: c.kind,
     state,
     method: c.method ?? null,
     amountCents: c.amountCents,
-    sentLabel: fmt(c.createdAt),
+    link: link ? { at: fmt(link.createdAt), delivery: (link.delivery as Delivery | null) ?? null } : null,
     paidLabel: c.paidAt ? fmt(c.paidAt) : null,
     expiresLabel: fmt(c.expiresAt),
   };
@@ -82,15 +104,28 @@ export async function onlineChargeAction(appointmentId: unknown): Promise<Online
  * Só com o modo Mercado Pago, conta ativa e sinal ainda pendente num horário futuro.
  */
 export async function resendDepositLinkAction(appointmentId: unknown): Promise<ActionResult<{ expiresLabel: string }>> {
+  return sendPayLink(appointmentId, "deposit");
+}
+
+/**
+ * Manda ao cliente o link para pagar só o RESTANTE do atendimento (Pix ou cartão, mesma página do sinal). Só com
+ * Mercado Pago ativo, sinal já coberto e saldo maior que zero; reenviar troca o link (o anterior para de abrir).
+ */
+export async function sendBalanceLinkAction(appointmentId: unknown): Promise<ActionResult<{ expiresLabel: string }>> {
+  return sendPayLink(appointmentId, "balance");
+}
+
+async function sendPayLink(appointmentId: unknown, kind: ChargeKind): Promise<ActionResult<{ expiresLabel: string }>> {
   if (!isUuid(appointmentId)) return fail("VALIDATION");
   if (!mpEnabled()) return fail("NOT_ALLOWED");
   const { tenantId } = await requireTenant();
   const now = new Date();
   try {
     const [t] = await getDb()
-      .select({ instance: tenants.whatsappInstance })
+      .select({ instance: tenants.whatsappInstance, mode: tenants.depositMode })
       .from(tenants)
       .where(eq(tenants.id, tenantId));
+    if (t?.mode !== "mercadopago") return fail("PAY_LINK_OFF");
     const port = t?.instance ? messagingForInstance(t.instance) : null;
     if (!port) return fail("WHATSAPP_OFFLINE");
     const [a] = await withTenant(tenantId, (tx) =>
@@ -102,6 +137,7 @@ export async function resendDepositLinkAction(appointmentId: unknown): Promise<A
           optedOut: clients.optedOutAt,
           service: serviceLabel,
           startsAt: appointments.startsAt,
+          priceCents: appointments.priceCents,
         })
         .from(appointments)
         .innerJoin(clients, eq(clients.id, appointments.clientId))
@@ -111,15 +147,35 @@ export async function resendDepositLinkAction(appointmentId: unknown): Promise<A
     if (!a) return fail("NOT_FOUND");
     if (!a.phone) return fail("NO_PHONE");
     if (a.optedOut) return fail("NOT_ALLOWED");
-    const charge = await withTenant(tenantId, (tx) => openCharge(tx, appointmentId, now));
-    if (!charge) return fail("VALIDATION", "charge");
-    const text = [
-      `Oi, ${firstName(a.client)}! Segue o link para pagar o sinal de ${formatBRL(charge.amountCents)} do seu horário de ${a.service} ${slotLabel(a.startsAt, now)}:`,
-      payLinkUrl(charge.linkToken),
-      "O horário confirma sozinho quando o pagamento cair.",
-    ].join("\n");
-    const res = await sendDirect(port, a.phone, text);
-    if (!res.ok) return res;
+    // Link novo e envio na mesma transação: se o WhatsApp falhar, o token não troca e o link que a cliente já tem
+    // continua abrindo (trocar antes de enviar matava o link antigo sem mandar o novo)
+    const out = await withTenant(tenantId, async (tx) => {
+      const charge =
+        kind === "balance" ? await openBalanceCharge(tx, appointmentId, now) : await openCharge(tx, appointmentId, now);
+      if (!charge) return null;
+      const text =
+        kind === "balance"
+          ? balanceLinkText({
+              service: a.service,
+              paidCents: (await appointmentPaidCents(tx, appointmentId)) - (await autoDonePaidCents(tx, appointmentId)),
+              restCents: charge.amountCents,
+              url: payLinkUrl(charge.linkToken),
+            })
+          : [
+              `Oi, ${firstName(a.client)}! Segue o link para pagar o sinal de ${formatBRL(charge.amountCents)} do seu horário de ${a.service} ${slotLabel(a.startsAt, now)}:`,
+              payLinkUrl(charge.linkToken),
+              "O horário confirma sozinho quando o pagamento cair.",
+            ].join("\n");
+      const res = await sendDirect(port, a.phone!, text);
+      if (!res.ok) throw new NotSent(res);
+      return { charge, text, externalId: res.data.id };
+    }).catch((e) => {
+      if (e instanceof NotSent) return e.result;
+      throw e;
+    });
+    if (!out) return fail("PAY_LINK_CLOSED");
+    if ("ok" in out) return out;
+    const { charge, text } = out;
     await withTenant(tenantId, (tx) =>
       recordMessage(tx, tenantId, {
         clientId: a.clientId,
@@ -127,12 +183,30 @@ export async function resendDepositLinkAction(appointmentId: unknown): Promise<A
         direction: "out",
         kind: "auto_reply",
         body: text,
-        externalId: res.data.id,
+        externalId: out.externalId,
       }),
     ).catch((e) => console.error(JSON.stringify({ level: "warn", msg: "deposit_link_record_failed", ...errCode(e) })));
     return ok({ expiresLabel: fmt(charge.expiresAt) });
   } catch (e) {
-    console.error(JSON.stringify({ level: "warn", msg: "deposit_link_resend_failed", ...errCode(e) }));
+    console.error(JSON.stringify({ level: "warn", msg: "pay_link_resend_failed", ...errCode(e) }));
     return fail("UNKNOWN");
   }
+}
+
+/**
+ * O botão "Enviar link do restante" do card: devolve quanto falta quando dá para cobrar o restante pelo Mercado
+ * Pago (modo ligado, conta ativa, sinal coberto, horário aberto, saldo > 0); senão null e o botão não aparece.
+ */
+export async function balanceOfferAction(appointmentId: unknown): Promise<{ amountCents: number } | null> {
+  if (typeof appointmentId !== "string" || !/^[0-9a-f-]{36}$/i.test(appointmentId) || !mpEnabled()) return null;
+  const { tenantId } = await requireTenant();
+  return withTenant(tenantId, async (tx) => {
+    const amountCents = await balanceDue(tx, appointmentId);
+    if (amountCents <= 0) return null;
+    const [acc] = await tx
+      .select({ status: paymentAccounts.status })
+      .from(paymentAccounts)
+      .where(eq(paymentAccounts.tenantId, tenantId));
+    return acc?.status === "active" ? { amountCents } : null;
+  });
 }

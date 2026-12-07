@@ -181,19 +181,23 @@ export function parseUpsert(body: unknown): InboundText | null {
   if (!b || (b.event !== "messages.upsert" && b.event !== "MESSAGES_UPSERT") || !b.instance) return null;
   const key = b.data?.key;
   const m = b.data?.message;
-  // PDF (banco que compartilha o comprovante como arquivo): só PDF vale; outros arquivos seguem ignorados
+  // Arquivo (banco que compartilha o comprovante como PDF, ou foto enviada "como documento" no WhatsApp):
+  // vale PDF e imagem; outros arquivos seguem ignorados
   const doc = m?.documentMessage ?? m?.documentWithCaptionMessage?.message?.documentMessage;
-  const pdf = doc?.mimetype === "application/pdf" ? doc : undefined;
+  const docMime = doc?.mimetype?.split(";")[0].trim().toLowerCase() ?? "";
+  const pdf = docMime === "application/pdf" ? doc : undefined;
+  const docImage = docMime.startsWith("image/") ? doc : undefined;
+  const image = m?.imageMessage ?? docImage;
   const text =
     m?.conversation ??
     m?.extendedTextMessage?.text ??
-    m?.imageMessage?.caption ??
+    image?.caption ??
     m?.videoMessage?.caption ??
     pdf?.caption;
   const fromMe = key?.fromMe === true;
   const mediaLabel = m?.audioMessage
     ? "[áudio]"
-    : m?.imageMessage
+    : image
       ? "[foto]"
       : m?.videoMessage
         ? "[vídeo]"
@@ -203,10 +207,10 @@ export function parseUpsert(body: unknown): InboundText | null {
             ? "[documento]"
             : null;
   const attachment =
-    fromMe || !(m?.imageMessage || pdf)
+    fromMe || !(image || pdf)
       ? undefined
-      : m?.imageMessage
-        ? { kind: "image" as const, mime: m.imageMessage.mimetype || "image/jpeg" }
+      : image
+        ? { kind: "image" as const, mime: image.mimetype || "image/jpeg" }
         : { kind: "pdf" as const, mime: "application/pdf" };
   const media = !text?.trim() && !!mediaLabel && !fromMe;
   if (!key?.id || (!text?.trim() && !media)) return null;
@@ -216,7 +220,7 @@ export function parseUpsert(body: unknown): InboundText | null {
   const quotedId =
     b.data?.contextInfo?.stanzaId ??
     m?.extendedTextMessage?.contextInfo?.stanzaId ??
-    m?.imageMessage?.contextInfo?.stanzaId ??
+    image?.contextInfo?.stanzaId ??
     m?.videoMessage?.contextInfo?.stanzaId ??
     pdf?.contextInfo?.stanzaId ??
     null;

@@ -12,9 +12,11 @@ const HIDDEN_FOR_PROFESSIONAL = [
   "/planos",
   "/agendamentos",
   "/servicos",
+  "/produtos",
   "/vagas",
   "/ajustes/whatsapp",
   "/ajustes/mensagens",
+  "/pagamentos",
   "/ajustes/pagamentos",
   "/equipe",
   "/recursos",
@@ -30,6 +32,7 @@ const HIDDEN_FOR_ADMIN = [
   "/planos",
   "/ajustes/whatsapp",
   "/ajustes/mensagens",
+  "/pagamentos",
   "/ajustes/pagamentos",
   "/recursos",
 ] as const;
@@ -39,10 +42,11 @@ const HIDDEN: Partial<Record<Role, readonly string[]>> = {
   admin: HIDDEN_FOR_ADMIN,
 };
 
-/** Caminho (ou filho dele) que o papel não abre. */
+/** Caminho (ou filho dele) que o papel não abre. Aceita href com `?aba=...` ou `#`: só o caminho conta. */
 export function canOpenPath(role: Role, pathname: string): boolean {
   const hidden = HIDDEN[role] ?? [];
-  return !hidden.some((p) => pathname === p || pathname.startsWith(`${p}/`));
+  const path = pathname.split(/[?#]/)[0];
+  return !hidden.some((p) => path === p || path.startsWith(`${p}/`));
 }
 
 /** Dinheiro do salão nas telas que todos abrem (caixas do Painel, receita por serviço, gasto da cliente): só a dona. */
