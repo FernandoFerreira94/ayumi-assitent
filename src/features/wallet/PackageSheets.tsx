@@ -5,6 +5,7 @@ import { useEffect, useState, useTransition } from "react";
 import { Drawer } from "vaul";
 import { SHEET_SCROLL, SidePanelClose, sheetClass, useSheetSide } from "@/components/ui/AdaptiveSheet";
 import { notify } from "@/components/feedback/toast";
+import { DateRangeField } from "@/components/ui/DateRangeField";
 import { Icon, TileTitle } from "@/components/ui/Icon";
 import { METHOD_LABEL, PAYMENT_METHODS, type PaymentMethod } from "@/features/appointments/payment";
 import { fieldToCents } from "@/features/appointments/PaymentFields";
@@ -299,29 +300,15 @@ function EditTemplateSheet({ t }: { t: TemplateView }) {
                   className={field}
                 />
               </label>
-              <div className="grid grid-cols-2 gap-2">
-                <label className="grid min-w-0 gap-1.5">
-                  <span className="text-sm font-bold">Vende a partir de</span>
-                  <input
-                    type="date"
-                    value={startsOn}
-                    onChange={(e) => setStartsOn(e.target.value)}
-                    aria-invalid={bad === "startsOn"}
-                    className={`${field} min-w-0 px-3`}
-                  />
-                </label>
-                <label className="grid min-w-0 gap-1.5">
-                  <span className="text-sm font-bold">Vende até</span>
-                  <input
-                    type="date"
-                    value={endsOn}
-                    min={startsOn || undefined}
-                    onChange={(e) => setEndsOn(e.target.value)}
-                    aria-invalid={bad === "endsOn"}
-                    className={`${field} min-w-0 px-3`}
-                  />
-                </label>
-              </div>
+              <DateRangeField
+                startLabel="Vende a partir de"
+                endLabel="Vende até"
+                startsOn={startsOn}
+                endsOn={endsOn}
+                onStartsOn={setStartsOn}
+                onEndsOn={setEndsOn}
+                invalid={bad}
+              />
               <label className="grid gap-1.5">
                 <span className="text-sm font-bold">Limite de clientes (vazio = sem limite)</span>
                 <input
@@ -764,31 +751,15 @@ function NewTemplateSheet({ services, validDays, salon }: { services: Svc[]; val
                       Tudo opcional. Fora das datas ou sem vagas, sai da venda sozinho.
                     </p>
                     <NameField value={name} onChange={setName} placeholder={autoName} invalid={bad === "name"} />
-                    <div className="grid grid-cols-2 gap-2">
-                      <label className="grid min-w-0 gap-1.5">
-                        <span className="text-sm font-bold">Começa</span>
-                        <input
-                          type="date"
-                          aria-label="Início da promoção"
-                          value={startsOn}
-                          onChange={(e) => setStartsOn(e.target.value)}
-                          aria-invalid={bad === "startsOn"}
-                          className={`${field} min-w-0 px-3`}
-                        />
-                      </label>
-                      <label className="grid min-w-0 gap-1.5">
-                        <span className="text-sm font-bold">Termina</span>
-                        <input
-                          type="date"
-                          aria-label="Fim da promoção"
-                          value={endsOn}
-                          min={startsOn || undefined}
-                          onChange={(e) => setEndsOn(e.target.value)}
-                          aria-invalid={bad === "endsOn"}
-                          className={`${field} min-w-0 px-3`}
-                        />
-                      </label>
-                    </div>
+                    <DateRangeField
+                      startLabel="Começa"
+                      endLabel="Termina"
+                      startsOn={startsOn}
+                      endsOn={endsOn}
+                      onStartsOn={setStartsOn}
+                      onEndsOn={setEndsOn}
+                      invalid={bad}
+                    />
                     <label className="grid gap-1.5">
                       <span className="text-sm font-bold">Só para os primeiros clientes?</span>
                       <input

@@ -521,6 +521,11 @@ export function BookingSteps(p: BookingStepsProps) {
               <ServiceStep
                 headRef={headRef}
                 services={p.services}
+                packages={
+                  pkgs && pkgs.clientId === clientId
+                    ? pkgs.list.filter((k) => k.left > 0 && (k.expiresOn === null || k.expiresOn >= today))
+                    : []
+                }
                 value={serviceIds}
                 onChange={(ids) => {
                   setServiceIds(ids);
@@ -899,11 +904,14 @@ function ClientStep({
 function ServiceStep({
   headRef,
   services,
+  packages,
   value,
   onChange,
 }: {
   headRef: React.RefObject<HTMLHeadingElement | null>;
   services: ServiceOption[];
+  /** pacotes ativos da cliente (com sessão sobrando e dentro da validade); vazio = não mostra nada */
+  packages: PackageOnHand[];
   value: string[];
   onChange: (ids: string[]) => void;
 }) {
@@ -914,6 +922,7 @@ function ServiceStep({
       <ul className="grid gap-2">
         {services.map((s) => {
           const on = value.includes(s.id);
+          const pkg = packages.find((k) => k.serviceIds.includes(s.id));
           return (
             <li key={s.id}>
               <button
@@ -944,6 +953,11 @@ function ServiceStep({
                 <span className="grid min-w-0 flex-1">
                   <span className="truncate text-base">{s.label}</span>
                   <span className="text-xs font-semibold text-muted">{formatDuration(s.durationMin)}</span>
+                  {pkg ? (
+                    <span className="truncate text-xs font-semibold text-primary">
+                      Pacote ativo · {pkg.name} · {pkg.left} {pkg.left === 1 ? "sessão" : "sessões"}
+                    </span>
+                  ) : null}
                 </span>
                 <span className="text-base tabular-nums">{formatBRL(s.priceCents)}</span>
               </button>
