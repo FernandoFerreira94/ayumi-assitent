@@ -8,17 +8,19 @@ test.describe("Plano com a cobrança desligada (padrão)", () => {
     await expect(page.getByRole("link", { name: /^Plano/ })).toHaveCount(0);
   });
 
-  test("/ajustes/plano responde 404", async ({ page }) => {
-    const res = await page.goto("/ajustes/plano");
-    expect(res?.status()).toBe(404);
+  test("/ajustes/plano mostra a tela de não encontrado", async ({ page }) => {
+    // Dentro do layout do app a resposta vem em streaming (200); o que vale é a tela de "não encontrado"
+    await page.goto("/ajustes/plano");
+    await expect(page.getByText("Não encontramos isto")).toBeVisible();
   });
 });
 
 // Só consulta e Conta encerrada também são atrás da chave: com a cobrança desligada nenhuma tela nova age
 test.describe("Pós-cancelamento com a cobrança desligada (padrão)", () => {
-  test("/conta-encerrada responde 404", async ({ page }) => {
-    const res = await page.goto("/conta-encerrada");
-    expect(res?.status()).toBe(404);
+  test("/conta-encerrada mostra a tela de não encontrado", async ({ page }) => {
+    // Dentro do layout do app a resposta vem em streaming (200); o que vale é a tela de "não encontrado"
+    await page.goto("/conta-encerrada");
+    await expect(page.getByText("Não encontramos isto")).toBeVisible();
   });
 
   test("a faixa de só consulta não aparece na agenda", async ({ page }) => {
