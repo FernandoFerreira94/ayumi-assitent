@@ -73,6 +73,8 @@ export type BookingInput = {
   createdBy?: string | null;
   /** Usar a promoção de desconto que estiver valendo (a folha mostra e deixa desligar). */
   usePromotion?: boolean;
+  /** Promoção em %: o desconto vale também sobre o valor adicional (padrão: só sobre o serviço). */
+  promotionOnExtra?: boolean;
   /** Usar a sessão do pacote da cliente (padrão sim; a folha mostra e deixa desligar). */
   usePackage?: boolean;
   /** Cancela esta reserva e usa o horário dela, na mesma transação (falhou o agendamento = nada é cancelado). */
@@ -262,10 +264,18 @@ async function insertAppointmentIn(tx: Tx, tenantId: string, input: BookingInput
   await lockTenant(tx, tenantId);
   // Pacote da cliente para um dos serviços (valendo no dia): o serviço entra pelo valor da sessão, já pago
   const pick = input.usePackage === false ? null : await pickSession(tx, cli.id, ids, input.date);
+  // Extra: soma no total (e no que a cliente paga); o pacote e o desconto não cobrem
+  const extraCents = input.extra && input.extra.cents > 0 ? input.extra.cents : 0;
+  if (extraCents >= 10_000_000) return fail("VALIDATION", "extraValue");
   // Promoção de desconto: não soma com desconto digitado nem com sessão de pacote; a vaga é contada aqui (lock)
   const promo =
     input.usePromotion && !input.discount && !pick
-      ? await pickPromotion(tx, { clientId: cli.id, booked: list, today: todayStr() })
+      ? await pickPromotion(tx, {
+          clientId: cli.id,
+          booked: list,
+          today: todayStr(),
+          extraCents: input.promotionOnExtra ? extraCents : 0,
+        })
       : null;
   // Presente de aniversário: só se nada mais baixou o preço (promoção, sessão de pacote, desconto digitado)
   const subtotalCents = list.reduce((c, x) => c + x.priceCents, 0);
@@ -285,9 +295,6 @@ async function insertAppointmentIn(tx: Tx, tenantId: string, input: BookingInput
   const { discountCents } = priced;
   // a sessão cobre 1 serviço do pacote (o mais caro entre os agendados) e entra pelo valor da sessão
   const withSession = totalWithSession(priced.totalCents, list, pick);
-  // Extra: soma no total (e no que a cliente paga); o pacote e o desconto não cobrem
-  const extraCents = input.extra && input.extra.cents > 0 ? input.extra.cents : 0;
-  if (extraCents >= 10_000_000) return fail("VALIDATION", "extraValue");
   const totalCents = withSession.totalCents + extraCents;
   const owed = withSession.owedCents + extraCents;
   // Sinal nunca passa do que falta; sem valor = pagou tudo

@@ -33,23 +33,35 @@ export function promotionStatus(p: Omit<PromotionCore, "discount" | "serviceIds"
   return "running" as const;
 }
 
-/** Desconto em centavos no agendamento: só sobre os serviços da promoção (o % vale sobre a soma deles). */
+/**
+ * Desconto em centavos no agendamento: só sobre os serviços da promoção (o % vale sobre a soma deles).
+ * `extraCents` (valor adicional) só entra na base de promoção em % e quando a dona escolhe "serviço + adicional";
+ * o desconto nunca passa da soma dos serviços agendados (o adicional não vira crédito).
+ */
 export function promotionOffCents(
   p: Pick<PromotionCore, "discount" | "serviceIds">,
   booked: readonly { id: string; priceCents: number }[],
+  extraCents = 0,
 ): number {
   const base = booked.filter((s) => p.serviceIds.includes(s.id)).reduce((c, s) => c + s.priceCents, 0);
-  return base > 0 ? applyDiscount(base, p.discount).discountCents : 0;
+  if (base <= 0) return 0;
+  const withExtra = p.discount.kind === "pct" ? base + Math.max(0, extraCents) : base;
+  const off = applyDiscount(withExtra, p.discount).discountCents;
+  return Math.min(
+    off,
+    booked.reduce((c, s) => c + s.priceCents, 0),
+  );
 }
 
 /** A que dá o maior desconto entre as que valem (null = nenhuma cobre os serviços). */
 export function bestPromotion<T extends Pick<PromotionCore, "discount" | "serviceIds">>(
   list: readonly T[],
   booked: readonly { id: string; priceCents: number }[],
+  extraCents = 0,
 ): { promo: T; offCents: number } | null {
   let best: { promo: T; offCents: number } | null = null;
   for (const promo of list) {
-    const offCents = promotionOffCents(promo, booked);
+    const offCents = promotionOffCents(promo, booked, extraCents);
     if (offCents > 0 && (!best || offCents > best.offCents)) best = { promo, offCents };
   }
   return best;

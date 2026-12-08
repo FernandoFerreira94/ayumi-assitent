@@ -370,6 +370,7 @@ export async function createAppointment(_prev: ActionResult<{ id: string }> | nu
         depositLinkAt: linkAt,
         createdBy: userId,
         usePromotion: formData.get("usePromotion") === "1",
+        promotionOnExtra: formData.get("promotionOnExtra") === "1",
         // Desligado na folha = "0"; sem o campo (outras telas), usa o pacote como antes
         usePackage: formData.get("usePackage") !== "0",
         replace,
