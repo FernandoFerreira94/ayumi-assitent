@@ -86,7 +86,7 @@ d("conta só para consulta: guarda de escrita e automações paradas (Postgres r
   it("escrita é barrada com ACCOUNT_READ_ONLY e a leitura continua; o estabelecimento normal escreve", async () => {
     const { requireWritableTenant, requireTenant, isTenantReadOnly } = await import("@/lib/tenant");
     const { createAppointment } = await import("@/features/appointments/actions");
-    const { loadClientCard } = await import("@/features/clients/actions");
+    const { loadClientCard, createClient } = await import("@/features/clients/actions");
 
     session.userId = "u-ro-A";
     expect(await isTenantReadOnly(RO)).toBe(true);
@@ -94,7 +94,9 @@ d("conta só para consulta: guarda de escrita e automações paradas (Postgres r
       code: "ACCOUNT_READ_ONLY",
       message: "Sua conta está só para consulta. Reative o plano para voltar a agendar.",
     });
-    await expect(createAppointment(null, new FormData())).rejects.toMatchObject({ code: "ACCOUNT_READ_ONLY" });
+    // a action devolve o erro do catálogo (a tela mostra o texto), não lança
+    expect(await createAppointment(null, new FormData())).toEqual({ ok: false, code: "ACCOUNT_READ_ONLY" });
+    expect(await createClient(null, new FormData())).toMatchObject({ ok: false, code: "ACCOUNT_READ_ONLY" });
     // leitura: agenda e clientes funcionam
     expect(await requireTenant()).toMatchObject({ tenantId: RO });
     expect(await loadClientCard(cli[RO])).toMatchObject({ ok: true });
@@ -134,6 +136,35 @@ d("conta só para consulta: guarda de escrita e automações paradas (Postgres r
     const r = await handleInbound({ ...msg, instance: "inst-ok", externalId: "m2", phoneDigits: "5511977770002" }, deps);
     expect(r).toMatchObject({ handled: true, intent: "confirm" });
     expect(sendText).toHaveBeenCalled();
+  });
+
+  it("abrir a agenda e o financeiro não escreve na conta só consulta", async () => {
+    const { concludePastOnOpen } = await import("@/features/appointments/auto-done-run");
+    const { launchRecurringOnOpen } = await import("@/features/finance/recurring-run");
+    const rec = await import("@/features/finance/recurring");
+    const { withTenant } = await import("@/db/client");
+    const roAppt = await appt(RO, hours(-3), "confirmed");
+    const okAppt = await appt(OK, hours(-3), "confirmed");
+    await concludePastOnOpen(RO, now);
+    await concludePastOnOpen(OK, now);
+    expect((await admin`select status from appointments where id = ${roAppt}`)[0].status).toBe("confirmed");
+    expect((await admin`select status from appointments where id = ${okAppt}`)[0].status).toBe("done");
+
+    for (const t of [RO, OK])
+      await withTenant(t, (tx) =>
+        rec.createRecurring(
+          tx,
+          t,
+          rec.recurringInput.parse({ name: "Aluguel", amount: "100,00", category: "aluguel", dueDay: 5 }),
+          "2030-03",
+        ),
+      );
+    await launchRecurringOnOpen(RO, now);
+    await launchRecurringOnOpen(OK, now);
+    const count = async (t: string) =>
+      (await admin`select count(*)::int as n from expenses where tenant_id = ${t} and spent_on >= '2030-04-01'`)[0].n;
+    expect(await count(OK)).toBe(1);
+    expect(await count(RO)).toBe(0);
   });
 
   it("lembretes saem só para o estabelecimento normal", async () => {

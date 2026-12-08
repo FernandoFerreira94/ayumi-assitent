@@ -5,7 +5,8 @@ import { withTenant } from "@/db/client";
 import { fail, ok, type ActionResult } from "@/lib/errors";
 import { visitHistory } from "@/features/returns/rules";
 import { formatBRL, formatDayTitle, formatMonthYear, formatShortDate, formatTime, todayStr } from "@/lib/dates";
-import { requireTenant, requireWritableTenant } from "@/lib/tenant";
+import { requireTenant } from "@/lib/tenant";
+import { writableOrReadOnly } from "@/lib/writable";
 import {
   bulkDeletePreview,
   clientSummary,
@@ -35,7 +36,9 @@ import {
 } from "./history-rules";
 
 export async function createClient(_prev: ActionResult<{ id: string }> | null, formData: FormData) {
-  const { tenantId } = await requireWritableTenant();
+  const writable = await writableOrReadOnly();
+  if (!writable.ok) return fail("ACCOUNT_READ_ONLY");
+  const { tenantId } = writable;
   const parsed = clientInput.safeParse({
     name: formData.get("name") ?? "",
     phone: formData.get("phone") ?? "",
@@ -56,7 +59,9 @@ export async function createClient(_prev: ActionResult<{ id: string }> | null, f
 }
 
 export async function updateClient(id: string, _prev: ActionResult | null, formData: FormData): Promise<ActionResult> {
-  const { tenantId } = await requireWritableTenant();
+  const writable = await writableOrReadOnly();
+  if (!writable.ok) return fail("ACCOUNT_READ_ONLY");
+  const { tenantId } = writable;
   const parsed = clientInput.safeParse({
     name: formData.get("name") ?? "",
     phone: formData.get("phone") ?? "",
@@ -79,7 +84,9 @@ export async function updateClient(id: string, _prev: ActionResult | null, formD
 }
 
 export async function deleteClient(id: string): Promise<ActionResult> {
-  const { tenantId } = await requireWritableTenant();
+  const writable = await writableOrReadOnly();
+  if (!writable.ok) return fail("ACCOUNT_READ_ONLY");
+  const { tenantId } = writable;
   try {
     const res = await withTenant(tenantId, (tx) => deleteClientRow(tx, id));
     if (res.ok) revalidatePath("/clientes");
@@ -113,7 +120,9 @@ export type BulkDeleteResult = { removed: number; anonymized: number; failed: nu
 
 /** Exclusão em lote (até BULK_DELETE_MAX por vez), com resultado parcial. */
 export async function deleteClients(ids: string[]): Promise<ActionResult<BulkDeleteResult>> {
-  const { tenantId } = await requireWritableTenant();
+  const writable = await writableOrReadOnly();
+  if (!writable.ok) return fail("ACCOUNT_READ_ONLY");
+  const { tenantId } = writable;
   if (!validIds(ids)) return fail("VALIDATION");
   try {
     const res = await withTenant(tenantId, (tx) => deleteClientRows(tx, ids));

@@ -3,12 +3,15 @@ import { and, isNull } from "drizzle-orm";
 import { getDb, withTenant } from "@/db/client";
 import { tenants } from "@/db/schema";
 import { errCode, log } from "@/lib/log";
+import { isTenantReadOnly } from "@/lib/read-only";
 import { autoConcludePast } from "./core";
 
 /**
  * Ao abrir a agenda: não espera a próxima rodada do worker. Falha aqui não derruba a tela (o worker tenta de novo).
  */
 export async function concludePastOnOpen(tenantId: string, now = new Date()): Promise<void> {
+  // Conta só para consulta: abrir a tela não escreve nada
+  if (await isTenantReadOnly(tenantId).catch(() => false)) return;
   await withTenant(tenantId, (tx) => autoConcludePast(tx, now)).catch((e) =>
     log("warn", "auto_done_open_failed", { tenant: tenantId, ...errCode(e) }),
   );

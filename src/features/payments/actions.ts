@@ -5,7 +5,7 @@ import { revalidatePath } from "next/cache";
 import { withTenant } from "@/db/client";
 import { paymentAccounts, tenants } from "@/db/schema";
 import { fail, ok, type ActionResult } from "@/lib/errors";
-import { requireWritableTenant } from "@/lib/tenant";
+import { writableOrReadOnly } from "@/lib/writable";
 import { cancelOpenCharges, disconnect, mpEnabled } from "./accounts";
 
 const done = () => {
@@ -18,7 +18,9 @@ const done = () => {
 export async function setDepositModeAction(mode: unknown): Promise<ActionResult> {
   if (mode !== "pix_key" && mode !== "mercadopago") return fail("VALIDATION", "mode");
   if (mode === "mercadopago" && !mpEnabled()) return fail("VALIDATION", "mode");
-  const { tenantId } = await requireWritableTenant();
+  const writable = await writableOrReadOnly();
+  if (!writable.ok) return fail("ACCOUNT_READ_ONLY");
+  const { tenantId } = writable;
   try {
     const okMode = await withTenant(tenantId, async (tx) => {
       if (mode === "mercadopago") {
@@ -41,7 +43,9 @@ export async function setDepositModeAction(mode: unknown): Promise<ActionResult>
 /** Página de pagamento oferece cartão além do Pix. */
 export async function setAcceptCardAction(on: unknown): Promise<ActionResult> {
   if (typeof on !== "boolean") return fail("VALIDATION", "acceptCard");
-  const { tenantId } = await requireWritableTenant();
+  const writable = await writableOrReadOnly();
+  if (!writable.ok) return fail("ACCOUNT_READ_ONLY");
+  const { tenantId } = writable;
   try {
     await withTenant(tenantId, (tx) => tx.update(tenants).set({ acceptCard: on }).where(eq(tenants.id, tenantId)));
     return done();
@@ -52,7 +56,9 @@ export async function setAcceptCardAction(on: unknown): Promise<ActionResult> {
 
 /** Desliga o Mercado Pago aqui: apaga os tokens e o sinal volta para o Pix próprio. */
 export async function disconnectMercadoPagoAction(): Promise<ActionResult> {
-  const { tenantId } = await requireWritableTenant();
+  const writable = await writableOrReadOnly();
+  if (!writable.ok) return fail("ACCOUNT_READ_ONLY");
+  const { tenantId } = writable;
   try {
     await withTenant(tenantId, (tx) => disconnect(tx, tenantId));
     return done();

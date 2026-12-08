@@ -6,7 +6,8 @@ import { z } from "zod";
 import { getDb, withTenant } from "@/db/client";
 import { appointments, tenants } from "@/db/schema";
 import { fail, ok, type ActionResult } from "@/lib/errors";
-import { requireTenant, requireWritableTenant } from "@/lib/tenant";
+import { requireTenant } from "@/lib/tenant";
+import { writableOrReadOnly } from "@/lib/writable";
 import { getWalletSettings } from "@/features/wallet/core";
 import { syncAppointmentSafe } from "@/features/google/server";
 import { sendBookingMessage, type BookingMessageResult } from "@/features/messaging/booking-send";
@@ -302,7 +303,9 @@ export async function refreshAgenda(): Promise<ActionResult> {
 }
 
 export async function createAppointment(_prev: ActionResult<{ id: string }> | null, formData: FormData) {
-  const { tenantId, userId } = await requireWritableTenant();
+  const writable = await writableOrReadOnly();
+  if (!writable.ok) return fail("ACCOUNT_READ_ONLY");
+  const { tenantId, userId } = writable;
   const parsed = appointmentInput.safeParse({
     clientId: formData.get("clientId") ?? "",
     // Cada serviço escolhido vem num campo "serviceIds"; vazios são seletores extras ainda sem escolha
@@ -399,7 +402,9 @@ export async function rescheduleAppointment(
   /** Desfazer do arraste: devolve o horario antigo, mesmo que ja tenha passado. */
   isUndo = false,
 ): Promise<ActionResult<{ sync: SyncResult; moved: boolean; notice: RescheduleNoticeResult | null }>> {
-  const { tenantId } = await requireWritableTenant();
+  const writable = await writableOrReadOnly();
+  if (!writable.ok) return fail("ACCOUNT_READ_ONLY");
+  const { tenantId } = writable;
   const p = z
     .object({
       id: z.string().uuid(),
@@ -463,7 +468,9 @@ export async function editAppointmentAction(input: {
   /** Avisar a cliente no WhatsApp se o horário mudou (padrão não: a dona escolhe a cada vez). */
   notify?: boolean;
 }): Promise<ActionResult<{ sync: SyncResult; notice: RescheduleNoticeResult | null }>> {
-  const { tenantId } = await requireWritableTenant();
+  const writable = await writableOrReadOnly();
+  if (!writable.ok) return fail("ACCOUNT_READ_ONLY");
+  const { tenantId } = writable;
   const p = editInput.safeParse(input);
   if (!p.success) return fail("VALIDATION", String(p.error.issues[0]?.path[0] ?? ""));
   try {
@@ -531,7 +538,9 @@ export async function editAppointmentDetailsAction(
     credited: { cents: number; clientId: string; refunded: boolean } | null;
   }>
 > {
-  const { tenantId, userId } = await requireWritableTenant();
+  const writable = await writableOrReadOnly();
+  if (!writable.ok) return fail("ACCOUNT_READ_ONLY");
+  const { tenantId, userId } = writable;
   const p = detailsInput.safeParse(input);
   if (!p.success) return fail("VALIDATION", String(p.error.issues[0]?.path[0] ?? ""));
   const discount = parseDiscount(p.data.discountKind, p.data.discountRaw);
@@ -602,7 +611,9 @@ export async function updatePayment(input: {
   amountCents?: number | null;
   notifyClient?: boolean;
 }): Promise<ActionResult> {
-  const { tenantId, userId } = await requireWritableTenant();
+  const writable = await writableOrReadOnly();
+  if (!writable.ok) return fail("ACCOUNT_READ_ONLY");
+  const { tenantId, userId } = writable;
   const p = paymentInput.safeParse(input);
   if (!p.success) return fail("VALIDATION");
   try {
@@ -636,7 +647,9 @@ export async function updateStatus(
   /** Cancelar: avisar a cliente no WhatsApp (sai depois do Desfazer) */
   notifyClient = false,
 ): Promise<ActionResult<{ sync: SyncResult; wallet: Outcome | null; told: boolean }>> {
-  const { tenantId, userId } = await requireWritableTenant();
+  const writable = await writableOrReadOnly();
+  if (!writable.ok) return fail("ACCOUNT_READ_ONLY");
+  const { tenantId, userId } = writable;
   const p = z
     .object({ id: z.string().uuid(), status: z.enum(STATUSES), notifyClient: z.boolean() })
     .safeParse({ id, status, notifyClient });
@@ -679,7 +692,9 @@ class Rollback {
 export async function updateStatuses(
   items: { id: string; status: string }[],
 ): Promise<ActionResult<{ sync: SyncResult; returns: number }>> {
-  const { tenantId, userId } = await requireWritableTenant();
+  const writable = await writableOrReadOnly();
+  if (!writable.ok) return fail("ACCOUNT_READ_ONLY");
+  const { tenantId, userId } = writable;
   const p = manyInput.safeParse(items);
   if (!p.success) return fail("VALIDATION");
   let returns = 0;

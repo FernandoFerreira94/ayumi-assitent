@@ -4,6 +4,9 @@ import { getDb } from "@/db/client";
 import { getSession, requireSession } from "./session";
 import { redirect } from "next/navigation";
 import { ERROR_MESSAGES } from "./errors";
+import { isTenantReadOnly } from "./read-only";
+
+export { isTenantReadOnly };
 
 /** Usuário logado + estúdio dele. Sem vínculo, volta ao login. */
 export async function requireTenant() {
@@ -33,14 +36,6 @@ export class AccountReadOnlyError extends Error {
     super(ERROR_MESSAGES.ACCOUNT_READ_ONLY);
     this.name = "AccountReadOnlyError";
   }
-}
-
-/** Estúdio em "só consulta" (`read_only_since`) ou encerrado (`closed_at`): lê tudo, não escreve nem automatiza. */
-export async function isTenantReadOnly(tenantId: string): Promise<boolean> {
-  const rows = await getDb().execute<{ ro: boolean }>(
-    sql`select (read_only_since is not null or closed_at is not null) as ro from tenants where id = ${tenantId}`,
-  );
-  return rows[0]?.ro === true;
 }
 
 /** Como `requireTenant`, mas lança `AccountReadOnlyError` se a conta está só para consulta. Use em toda ação de escrita. */

@@ -3,6 +3,7 @@ import { and, isNull } from "drizzle-orm";
 import { getDb, withTenant } from "@/db/client";
 import { tenants } from "@/db/schema";
 import { errCode, log } from "@/lib/log";
+import { isTenantReadOnly } from "@/lib/read-only";
 import { currentMonth, launchMonth } from "./recurring";
 
 /**
@@ -10,6 +11,8 @@ import { currentMonth, launchMonth } from "./recurring";
  * Falha aqui não derruba a tela (o worker tenta de novo).
  */
 export async function launchRecurringOnOpen(tenantId: string, now = new Date()): Promise<void> {
+  // Conta só para consulta: abrir a tela não escreve nada
+  if (await isTenantReadOnly(tenantId).catch(() => false)) return;
   await withTenant(tenantId, (tx) => launchMonth(tx, tenantId, currentMonth(now))).catch((e) =>
     log("warn", "recurring_open_failed", { tenant: tenantId, ...errCode(e) }),
   );
