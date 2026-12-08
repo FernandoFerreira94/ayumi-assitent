@@ -17,6 +17,9 @@ import { getDb } from "@/db/client";
 import { runPaymentsSync } from "@/features/payments/sync-run";
 import { createMercadoPago } from "@/features/payments/mercadopago";
 import { mpEnabled } from "@/features/payments/accounts";
+import { runBillingSync } from "@/features/billing/sync-run";
+import { createMercadoPagoBilling } from "@/features/billing/mercadopago-billing";
+import { billingEnabled } from "@/features/billing/flags";
 import { tenants } from "@/db/schema";
 import { isNotNull } from "drizzle-orm";
 
@@ -28,6 +31,7 @@ const ADMIN_DIGEST_QUEUE = "admin-digest";
 const AUTO_DONE_QUEUE = "auto-done";
 const RECURRING_QUEUE = "recurring-expenses";
 const PAYMENTS_QUEUE = "payments-sync";
+const BILLING_QUEUE = "billing-sync";
 const log = ({
   level,
   msg,
@@ -84,6 +88,14 @@ async function main() {
     if (!mpEnabled()) return;
     const r = await runPaymentsSync(createMercadoPago());
     if (r.checked) log({ level: r.failed ? "warn" : "info", msg: "payments_sync_run", ...r });
+  });
+  // Assinatura do Bubbly pelo Mercado Pago: confere o que o aviso perdeu (só com BILLING_ENABLED)
+  await boss.createQueue(BILLING_QUEUE);
+  await boss.schedule(BILLING_QUEUE, "*/15 * * * *");
+  await boss.work(BILLING_QUEUE, async () => {
+    if (!billingEnabled()) return;
+    const r = await runBillingSync(createMercadoPagoBilling());
+    if (r.checked) log({ level: r.failed ? "warn" : "info", msg: "billing_sync_run", ...r });
   });
   // Limpeza diária (LGPD/Marco Civil): registro de acesso > 200 dias e conversas > 12 meses
   await boss.createQueue(RETENTION_QUEUE);
