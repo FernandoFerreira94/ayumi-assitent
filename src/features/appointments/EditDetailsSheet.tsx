@@ -657,11 +657,9 @@ export function EditDetailsSheet({
                         ? "Ele recebe a mensagem no WhatsApp e confirma o horário novo."
                         : "Ele recebe no WhatsApp o resumo do agendamento atualizado."
                     }
-                    yesLabel="Salvar e avisar"
-                    noLabel="Salvar sem avisar"
+                    confirmLabel="Salvar"
                     busy={pending}
-                    onYes={() => submit(true)}
-                    onNo={() => submit(false)}
+                    onConfirm={submit}
                     onBack={() => setAskNotify(false)}
                   />
                 ) : (

@@ -465,17 +465,11 @@ export function AppointmentCard({
             <NotifyAsk
               danger
               title={`Cancelar o horário de ${clientName} às ${time}?`}
-              text="Quer avisar o cliente no WhatsApp?"
-              yesLabel="Cancelar e avisar"
-              noLabel="Cancelar sem avisar"
+              confirmLabel="Cancelar horário"
               busy={pending}
-              onYes={() => {
+              onConfirm={(notify) => {
                 setAsking(false);
-                change("cancelled", status, true);
-              }}
-              onNo={() => {
-                setAsking(false);
-                change("cancelled", status, false);
+                change("cancelled", status, notify);
               }}
               onBack={() => setAsking(false)}
             />
