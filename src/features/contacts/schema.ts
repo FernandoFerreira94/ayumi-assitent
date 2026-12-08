@@ -30,3 +30,18 @@ export const deviceInput = z
     }),
   )
   .max(MAX_DEVICE_ROWS);
+
+/** Atualizar/Manter dos avisos do Google; nome e telefone são os valores do Google mostrados no aviso. */
+export const googleChoiceInput = z
+  .array(
+    z
+      .object({
+        clientId: z.uuid(),
+        accept: z.boolean(),
+        name: z.string().trim().min(2).max(80).optional(),
+        phone: z.string().regex(/^\+55\d{10,11}$/).optional(),
+      })
+      .refine((c) => c.name !== undefined || c.phone !== undefined),
+  )
+  .min(1)
+  .max(200);
