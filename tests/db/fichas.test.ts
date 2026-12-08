@@ -6,6 +6,7 @@ import { afterAll, beforeAll, describe, expect, it, vi } from "vitest";
 const session = { tenantId: "", userId: "" };
 vi.mock("@/lib/tenant", () => ({
   requireTenant: async () => ({ tenantId: session.tenantId, userId: session.userId }),
+  requireWritableTenant: async () => ({ tenantId: session.tenantId, userId: session.userId }),
 }));
 vi.mock("next/cache", () => ({ revalidatePath: () => {} }));
 

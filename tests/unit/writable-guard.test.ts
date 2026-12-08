@@ -48,6 +48,8 @@ const ALLOWED: Record<string, string> = {
   "consumption/actions.ts:loadConcludeSheet": "leitura",
   "consumption/actions.ts:loadRecipeAction": "leitura",
   "deposit-proofs/actions.ts:loadOpenProofs": "leitura",
+  "fichas/actions.ts:loadFichaVersions": "leitura",
+  "fichas/actions.ts:loadFichaHint": "leitura",
   "finance/actions.ts:getCategoryUsage": "leitura",
   "finance/actions.ts:listCategories": "leitura",
   "hours/custom-actions.ts:computeCustomSlots": "leitura (cálculo)",
