@@ -3,14 +3,16 @@
 import { revalidatePath } from "next/cache";
 import { withTenant } from "@/db/client";
 import { fail, ok, type ActionResult } from "@/lib/errors";
-import { requireTenant } from "@/lib/tenant";
+import { writableOrReadOnly } from "@/lib/writable";
 import { saveHours } from "./core";
 import type { Day } from "./slots";
 
 const HHMM = /^([01]\d|2[0-3]):[0-5]\d$/;
 
 export async function saveWorkingHours(_prev: ActionResult | null, fd: FormData): Promise<ActionResult> {
-  const { tenantId } = await requireTenant();
+  const writable = await writableOrReadOnly();
+  if (!writable.ok) return fail("ACCOUNT_READ_ONLY");
+  const { tenantId } = writable;
   // Pausa única para todos os dias abertos (o banco guarda por dia, para no futuro variar)
   const pauseOn = fd.get("break-on") === "on";
   const breakStart = String(fd.get("break-start") ?? "");

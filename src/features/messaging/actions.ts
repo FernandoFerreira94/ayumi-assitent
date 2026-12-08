@@ -7,6 +7,7 @@ import { clients, tenants } from "@/db/schema";
 import { fail, ok, type ActionResult } from "@/lib/errors";
 import { maskPhone } from "@/lib/phone";
 import { requireTenant } from "@/lib/tenant";
+import { writableOrReadOnly } from "@/lib/writable";
 import { messagingForInstance } from "./evolution";
 import { overDailyLimit } from "./quota";
 import { MAX_MESSAGE, sendDirect } from "./send";
@@ -23,7 +24,9 @@ const clientIdOnly = z.string().uuid();
  * deste salão), nunca do navegador: assim não dá para usar a ação para escrever a qualquer número.
  */
 export async function sendClientMessage(clientId: string, text: string): Promise<ActionResult> {
-  const { tenantId } = await requireTenant();
+  const writable = await writableOrReadOnly();
+  if (!writable.ok) return fail("ACCOUNT_READ_ONLY");
+  const { tenantId } = writable;
   const p = input.safeParse({ clientId, text });
   if (!p.success) return fail("VALIDATION", String(p.error.issues[0]?.path[0] ?? ""));
   try {
@@ -109,7 +112,9 @@ export async function sendAppointmentMessageAction(
   appointmentId: string,
   which: "booking" | "confirm",
 ): Promise<ActionResult> {
-  const { tenantId } = await requireTenant();
+  const writable = await writableOrReadOnly();
+  if (!writable.ok) return fail("ACCOUNT_READ_ONLY");
+  const { tenantId } = writable;
   const p = appointmentMessageInput.safeParse({ id: appointmentId, which });
   if (!p.success) return fail("VALIDATION");
   try {

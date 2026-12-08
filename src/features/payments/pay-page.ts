@@ -91,6 +91,12 @@ const expiresFmt = (d: Date) =>
 export async function loadPayView(linkToken: string, now = new Date()): Promise<PayView | null> {
   const tenantId = await tenantOf(linkToken);
   if (!tenantId) return null;
+  // Conta só para consulta: o link do sinal deixa de abrir (404)
+  const [state] = await getDb()
+    .select({ ro: tenants.readOnlySince, closed: tenants.closedAt })
+    .from(tenants)
+    .where(eq(tenants.id, tenantId));
+  if (!state || state.ro || state.closed) return null;
   return withTenant(tenantId, async (tx) => {
     const [r] = await tx
       .select({

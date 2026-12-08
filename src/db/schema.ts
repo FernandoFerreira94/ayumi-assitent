@@ -148,6 +148,14 @@ export const tenants = pgTable("tenants", {
   /** Taxa da maquininha em pontos-base (399 = 3,99%), 0 a 2000 (0116); 0 = sem taxa */
   cardFeeBps: integer("card_fee_bps").notNull().default(0),
   createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
+  /** Pós-cancelamento (0124): início do "só consulta" (fim do período pago); null = conta normal */
+  readOnlySince: timestamp("read_only_since", { withTimezone: true }),
+  /** Quando os dados de operação são apagados (read_only_since + 90 dias) */
+  purgeAt: timestamp("purge_at", { withTimezone: true }),
+  /** Quando o e-mail de 7 dias antes foi enviado (uma vez) */
+  purgeWarnedAt: timestamp("purge_warned_at", { withTimezone: true }),
+  /** Quando a limpeza rodou: a conta fica "encerrada" até "Começar de novo" */
+  closedAt: timestamp("closed_at", { withTimezone: true }),
 },
 (t) => [
   // Espelho dos CHECKs da 0111 (nomes padrão do Postgres)
@@ -940,6 +948,105 @@ export const paymentsOnline = pgTable("payments_online", {
 
 /** Avisos do Mercado Pago já tratados (0085); só o dono do banco usa. */
 export const paymentEvents = pgTable("payment_events", {
+  id: text("id").primaryKey(),
+  receivedAt: timestamp("received_at", { withTimezone: true }).notNull().defaultNow(),
+  processedAt: timestamp("processed_at", { withTimezone: true }),
+});
+
+export type BillingSubStatus = "pending" | "active" | "past_due" | "canceled" | "expired";
+export type BillingPayStatus = "approved" | "pending" | "rejected" | "refunded" | "charged_back" | "cancelled";
+
+/** Mudança agendada para a próxima cobrança (descer faixa ou desligar a Agenda automática). */
+export type PendingPlanChange = {
+  planId: "individual" | "empresa_2_3" | "empresa_4_6" | "empresa_7_10";
+  interval: "month" | "year";
+  autoAgenda: boolean;
+  amountCents: number;
+  requestedAt: string;
+};
+
+/** Assinatura do estabelecimento na Bubbly (0122). Escrita só pelo dono do banco; app_user só lê. */
+export const billingSubscriptions = pgTable("billing_subscriptions", {
+  id: uuid("id").primaryKey().defaultRandom(),
+  tenantId: uuid("tenant_id")
+    .notNull()
+    .references(() => tenants.id, { onDelete: "cascade" }),
+  planId: text("plan_id").$type<"individual" | "empresa_2_3" | "empresa_4_6" | "empresa_7_10">().notNull(),
+  interval: text("interval").$type<"month" | "year">().notNull(),
+  /** 'card' renova sozinho; 'pix' é cobrança avulsa por período */
+  paymentMethod: text("payment_method").$type<"card" | "pix">().notNull().default("card"),
+  status: text("status").$type<BillingSubStatus>().notNull(),
+  amountCents: integer("amount_cents").notNull(),
+  mpPreapprovalId: text("mp_preapproval_id").unique(),
+  replacesId: uuid("replaces_id").references((): AnyPgColumn => billingSubscriptions.id),
+  currentPeriodEnd: timestamp("current_period_end", { withTimezone: true }),
+  nextPaymentAt: timestamp("next_payment_at", { withTimezone: true }),
+  canceledAt: timestamp("canceled_at", { withTimezone: true }),
+  cancelAtPeriodEnd: boolean("cancel_at_period_end").notNull().default(false),
+  autoAgenda: boolean("auto_agenda").notNull().default(false),
+  pendingChange: jsonb("pending_change").$type<PendingPlanChange | null>(),
+  /** Motivo escolhido ao cancelar (0124): caro, pouco_movimento, nao_consegui_usar, outro_sistema, outro */
+  cancelReason: text("cancel_reason"),
+  /** Marcou "Receber novidades da Bubbly" ao cancelar (0124) */
+  marketingOptIn: boolean("marketing_opt_in").notNull().default(false),
+  createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
+  updatedAt: timestamp("updated_at", { withTimezone: true }).notNull().defaultNow(),
+});
+
+/** Pagamento de assinatura no Mercado Pago (0122). O status avança; o valor não muda (trigger). */
+export const billingPayments = pgTable("billing_payments", {
+  id: uuid("id").primaryKey().defaultRandom(),
+  tenantId: uuid("tenant_id")
+    .notNull()
+    .references(() => tenants.id, { onDelete: "cascade" }),
+  subscriptionId: uuid("subscription_id")
+    .notNull()
+    .references(() => billingSubscriptions.id, { onDelete: "cascade" }),
+  mpPaymentId: text("mp_payment_id").notNull().unique(),
+  amountCents: integer("amount_cents").notNull(),
+  paymentMethod: text("payment_method").$type<"card" | "pix">().notNull().default("card"),
+  status: text("status").$type<BillingPayStatus>().notNull(),
+  statusDetail: text("status_detail"),
+  paidAt: timestamp("paid_at", { withTimezone: true }),
+  createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
+});
+
+/** Cortesia por período (0124): usa tudo sem pagar e a cobrança volta no fim. Uma `cancel_offer` por assinatura. */
+export const billingCourtesyGrants = pgTable("billing_courtesy_grants", {
+  id: uuid("id").primaryKey().defaultRandom(),
+  tenantId: uuid("tenant_id")
+    .notNull()
+    .references(() => tenants.id, { onDelete: "cascade" }),
+  subscriptionId: uuid("subscription_id").references(() => billingSubscriptions.id, { onDelete: "cascade" }),
+  days: integer("days").notNull(),
+  source: text("source").$type<"cancel_offer" | "admin">().notNull(),
+  reason: text("reason"),
+  grantedBy: text("granted_by"),
+  startsAt: timestamp("starts_at", { withTimezone: true }).notNull(),
+  endsAt: timestamp("ends_at", { withTimezone: true }).notNull(),
+  createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
+});
+
+export type BillingPackStatus = "pending" | "approved" | "rejected" | "refunded" | "cancelled";
+
+/** Pacote de mensagens avulso (0123): compra única, vale até o fim do ciclo seguinte. Escrita só pelo dono do banco. */
+export const billingMessagePacks = pgTable("billing_message_packs", {
+  id: uuid("id").primaryKey().defaultRandom(),
+  tenantId: uuid("tenant_id")
+    .notNull()
+    .references(() => tenants.id, { onDelete: "cascade" }),
+  packId: text("pack_id").$type<"msgs_500" | "msgs_1000">().notNull(),
+  messages: integer("messages").notNull(),
+  amountCents: integer("amount_cents").notNull(),
+  mpPaymentId: text("mp_payment_id").unique(),
+  status: text("status").$type<BillingPackStatus>().notNull(),
+  paidAt: timestamp("paid_at", { withTimezone: true }),
+  validUntil: timestamp("valid_until", { withTimezone: true }),
+  createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
+});
+
+/** Avisos de cobrança do Mercado Pago já tratados (0122); sem policy nem grant, só o dono do banco usa. */
+export const billingEvents = pgTable("billing_events", {
   id: text("id").primaryKey(),
   receivedAt: timestamp("received_at", { withTimezone: true }).notNull().defaultNow(),
   processedAt: timestamp("processed_at", { withTimezone: true }),

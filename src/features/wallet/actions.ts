@@ -4,6 +4,7 @@ import { revalidatePath } from "next/cache";
 import { withTenant } from "@/db/client";
 import { fail, ok, type ActionResult, type ErrorCode } from "@/lib/errors";
 import { requireTenant } from "@/lib/tenant";
+import { writableOrReadOnly } from "@/lib/writable";
 import { z } from "zod";
 import { lockTenant } from "@/features/blocks/core";
 import { PAYMENT_METHODS } from "@/features/appointments/payment";
@@ -28,7 +29,9 @@ import { promotionView, templateView, type PromotionView, type TemplateView } fr
 
 /** Ajustes > Pagamentos: sinal sugerido, política de cancelamento/falta, validade de pacote, chave Pix e taxa do cartão. */
 export async function saveWalletSettingsAction(_prev: ActionResult | null, fd: FormData): Promise<ActionResult> {
-  const { tenantId } = await requireTenant();
+  const writable = await writableOrReadOnly();
+  if (!writable.ok) return fail("ACCOUNT_READ_ONLY");
+  const { tenantId } = writable;
   const get = (k: string) => {
     const v = fd.get(k);
     return typeof v === "string" ? v : undefined;
@@ -61,7 +64,9 @@ export async function refundCreditAction(input: {
   amount: string;
   method: string | null;
 }): Promise<ActionResult> {
-  const { tenantId, userId } = await requireTenant();
+  const writable = await writableOrReadOnly();
+  if (!writable.ok) return fail("ACCOUNT_READ_ONLY");
+  const { tenantId, userId } = writable;
   const p = z
     .object({ clientId: z.string().uuid(), method: z.enum(PAYMENT_METHODS).nullable() })
     .safeParse({ clientId: input.clientId, method: input.method });
@@ -116,7 +121,9 @@ export async function createPackageTemplateAction(input: {
   endsOn?: string;
   maxClients?: string;
 }): Promise<ActionResult> {
-  const { tenantId } = await requireTenant();
+  const writable = await writableOrReadOnly();
+  if (!writable.ok) return fail("ACCOUNT_READ_ONLY");
+  const { tenantId } = writable;
   const byDiscount = input.kind === "sessions" && (input.priceMode === "pct" || input.priceMode === "brl");
   const price = parseDiscount(byDiscount ? input.priceMode : "brl", input.price);
   if (byDiscount && (!price || price === "invalid")) return fail("VALIDATION", "priceCents");
@@ -146,7 +153,9 @@ export async function updatePackageTemplateAction(input: {
   endsOn?: string;
   maxClients?: string;
 }): Promise<ActionResult> {
-  const { tenantId } = await requireTenant();
+  const writable = await writableOrReadOnly();
+  if (!writable.ok) return fail("ACCOUNT_READ_ONLY");
+  const { tenantId } = writable;
   if (!z.string().uuid().safeParse(input.id).success) return fail("VALIDATION");
   const parsed = parseOfferEdit(input);
   if (!parsed.ok) return fail("VALIDATION", parsed.field);
@@ -169,7 +178,9 @@ export async function deleteOfferAction(input: {
   id: string;
   confirm: string;
 }): Promise<ActionResult<{ outcome: DeleteOutcome }>> {
-  const { tenantId } = await requireTenant();
+  const writable = await writableOrReadOnly();
+  if (!writable.ok) return fail("ACCOUNT_READ_ONLY");
+  const { tenantId } = writable;
   const p = z
     .object({ target: z.enum(["promotion", "package"]), id: z.string().uuid(), confirm: z.string().max(40) })
     .safeParse(input);
@@ -199,7 +210,9 @@ export async function updatePromotionAction(input: {
   endsOn?: string;
   maxClients?: string;
 }): Promise<ActionResult> {
-  const { tenantId } = await requireTenant();
+  const writable = await writableOrReadOnly();
+  if (!writable.ok) return fail("ACCOUNT_READ_ONLY");
+  const { tenantId } = writable;
   if (!z.string().uuid().safeParse(input.id).success) return fail("VALIDATION");
   const parsed = parsePromotionDraft({
     ...input,
@@ -225,7 +238,9 @@ export async function sellPackageAction(input: {
   templateId: string;
   method: string | null;
 }): Promise<ActionResult<{ name: string; sessions: number; expiresOn: string }>> {
-  const { tenantId, userId } = await requireTenant();
+  const writable = await writableOrReadOnly();
+  if (!writable.ok) return fail("ACCOUNT_READ_ONLY");
+  const { tenantId, userId } = writable;
   const p = z
     .object({
       clientId: z.string().uuid(),
@@ -279,7 +294,9 @@ export async function createPromotionAction(input: {
   endsOn?: string;
   maxClients?: string;
 }): Promise<ActionResult> {
-  const { tenantId } = await requireTenant();
+  const writable = await writableOrReadOnly();
+  if (!writable.ok) return fail("ACCOUNT_READ_ONLY");
+  const { tenantId } = writable;
   const parsed = parsePromotionDraft({
     ...input,
     discount: parseDiscount(input.discountKind, input.discountValue),
@@ -303,7 +320,9 @@ export async function promotionControlAction(input: {
   id: string;
   action: "pause" | "resume";
 }): Promise<ActionResult> {
-  const { tenantId } = await requireTenant();
+  const writable = await writableOrReadOnly();
+  if (!writable.ok) return fail("ACCOUNT_READ_ONLY");
+  const { tenantId } = writable;
   const p = z
     .object({
       target: z.enum(["promotion", "package"]),

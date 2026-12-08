@@ -4,6 +4,7 @@ import { revalidatePath } from "next/cache";
 import { withTenant } from "@/db/client";
 import { fail, ok, type ActionResult } from "@/lib/errors";
 import { requireTenant } from "@/lib/tenant";
+import { writableOrReadOnly } from "@/lib/writable";
 import { GoogleAuthError } from "@/features/google/calendar";
 import { googleAccessToken } from "@/features/google/server";
 import { importClients, markExisting, type Preview } from "./core";
@@ -62,7 +63,9 @@ export async function previewFromDevice(raw: unknown): Promise<ActionResult<Prev
 }
 
 export async function importSelected(raw: unknown): Promise<ActionResult<{ created: number; skipped: number }>> {
-  const { tenantId } = await requireTenant();
+  const writable = await writableOrReadOnly();
+  if (!writable.ok) return fail("ACCOUNT_READ_ONLY");
+  const { tenantId } = writable;
   const p = importInput.safeParse(raw);
   if (!p.success) return fail("VALIDATION");
   try {

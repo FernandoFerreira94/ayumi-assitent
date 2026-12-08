@@ -1,0 +1,56 @@
+{
+  "launchFree": true,
+  "autoAgendaAvailable": true,
+  "extraProfessionalCents": 3490,
+  "pixDiscountPercent": 5,
+  "plans": [
+    {
+      "id": "individual",
+      "kind": "individual",
+      "name": "Individual",
+      "description": "Para quem atende sozinho.",
+      "monthCents": 3990,
+      "yearCents": 39900,
+      "available": true,
+      "sellable": true,
+      "autoAgenda": { "monthCents": 3990, "yearCents": 39900 }
+    },
+    {
+      "id": "empresa_2_3",
+      "kind": "empresa",
+      "name": "Empresa 2 a 3",
+      "description": "Para equipes de 2 a 3 profissionais.",
+      "monthCents": 12990,
+      "yearCents": 129900,
+      "available": true,
+      "sellable": true,
+      "autoAgenda": { "monthCents": 8490, "yearCents": 84900 }
+    },
+    {
+      "id": "empresa_4_6",
+      "kind": "empresa",
+      "name": "Empresa 4 a 6",
+      "description": "Para equipes de 4 a 6 profissionais.",
+      "monthCents": 21990,
+      "yearCents": 219900,
+      "available": true,
+      "sellable": true,
+      "autoAgenda": { "monthCents": 17990, "yearCents": 179900 }
+    },
+    {
+      "id": "empresa_7_10",
+      "kind": "empresa",
+      "name": "Empresa 7 a 10",
+      "description": "Para equipes de 7 a 10 profissionais.",
+      "monthCents": 35990,
+      "yearCents": 359900,
+      "available": true,
+      "sellable": true,
+      "autoAgenda": { "monthCents": 30490, "yearCents": 304900 }
+    }
+  ],
+  "packs": [
+    { "messages": 500, "cents": 4490 },
+    { "messages": 1000, "cents": 8490 }
+  ]
+}

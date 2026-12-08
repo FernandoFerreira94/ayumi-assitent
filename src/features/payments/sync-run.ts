@@ -1,7 +1,7 @@
 import "server-only";
-import { and, eq, lt } from "drizzle-orm";
+import { and, eq, inArray, isNull, lt } from "drizzle-orm";
 import { getDb, withTenant } from "@/db/client";
-import { paymentsOnline } from "@/db/schema";
+import { paymentsOnline, tenants } from "@/db/schema";
 import { activeAccount } from "./accounts";
 import { applyProviderPayment } from "./charges";
 import { notifyOwnerOutcome, sendDepositNoticesNow, type Outcome } from "./notify";
@@ -22,7 +22,17 @@ export async function runPaymentsSync(gw: PaymentGateway, now = new Date()) {
       expiresAt: paymentsOnline.expiresAt,
     })
     .from(paymentsOnline)
-    .where(and(eq(paymentsOnline.status, "open"), lt(paymentsOnline.createdAt, new Date(now.getTime() - 2 * 60_000))))
+    .where(
+      and(
+        eq(paymentsOnline.status, "open"),
+        lt(paymentsOnline.createdAt, new Date(now.getTime() - 2 * 60_000)),
+        // Conta só para consulta: não confere nem vence cobrança (os links já não abrem)
+        inArray(
+          paymentsOnline.tenantId,
+          db.select({ id: tenants.id }).from(tenants).where(and(isNull(tenants.readOnlySince), isNull(tenants.closedAt))),
+        ),
+      ),
+    )
     .limit(200);
   let confirmed = 0;
   let expired = 0;

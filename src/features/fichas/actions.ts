@@ -6,6 +6,7 @@ import { withTenant } from "@/db/client";
 import { clients } from "@/db/schema";
 import { fail, ok, type ActionResult } from "@/lib/errors";
 import { requireTenant } from "@/lib/tenant";
+import { writableOrReadOnly } from "@/lib/writable";
 import { fichaCardData, insertFicha, listFichaVersions, tenantFichaKinds } from "./core";
 import { parseFicha, type FichaKind } from "./rules";
 import { fichaBlocks, toFichaView, type FichaBlockData, type FichaView } from "./view";
@@ -17,7 +18,9 @@ export type SaveFichaInput = { clientId: string; kind: FichaKind; data: unknown;
 
 /** Grava uma versão nova da ficha; o tipo precisa estar entre os segmentos do estúdio. */
 export async function saveFicha(input: SaveFichaInput): Promise<ActionResult<{ id: string }>> {
-  const { tenantId, userId } = await requireTenant();
+  const writable = await writableOrReadOnly();
+  if (!writable.ok) return fail("ACCOUNT_READ_ONLY");
+  const { tenantId, userId } = writable;
   if (!UUID.test(input.clientId) || !isKind(input.kind)) return fail("VALIDATION");
   if (input.appointmentId !== undefined && !UUID.test(input.appointmentId)) return fail("VALIDATION", "appointmentId");
   const data = parseFicha(input.kind, input.data);

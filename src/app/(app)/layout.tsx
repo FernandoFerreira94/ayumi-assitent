@@ -20,6 +20,9 @@ import { ProofHost } from "@/features/deposit-proofs/ProofHost";
 import { TourGate } from "@/features/tour/TourGate";
 import { LoadingRegion, Skeleton } from "@/components/ui/Skeleton";
 import { requireSession } from "@/lib/session";
+import { billingEnabled } from "@/features/billing/flags";
+import { ClosedGate } from "@/features/billing/ui/ClosedGate";
+import { ReadOnlyBanner } from "@/features/shell/ReadOnlyBanner";
 
 // Valida a sessão no servidor sem bloquear o shell (dock e faixa offline ficam estáticos).
 // Aproveita para alinhar o mascote/cores do aparelho com o escolhido em Meu perfil, e lembrar se o salão é barbearia.
@@ -27,15 +30,28 @@ import { requireSession } from "@/lib/session";
 async function AuthGate({ children }: { children: React.ReactNode }) {
   const session = await requireSession();
   const [rows, pending] = await Promise.all([
-    getDb().execute<{ mascot: string; segments: string[] | null }>(
-      sql`select m.mascot, t.segments from memberships m join tenants t on t.id = m.tenant_id where m.user_id = ${session.user.id} limit 1`,
+    getDb().execute<{
+      mascot: string;
+      segments: string[] | null;
+      read_only_since: Date | null;
+      purge_at: Date | null;
+      closed_at: Date | null;
+    }>(
+      sql`select m.mascot, t.segments, t.read_only_since, t.purge_at, t.closed_at from memberships m join tenants t on t.id = m.tenant_id where m.user_id = ${session.user.id} limit 1`,
     ),
     entryPending(session.user.id),
   ]);
-  if (pending) redirect("/primeiro-acesso");
+  // Com a cobrança desligada nada do pós-cancelamento age (as colunas ficam nulas de qualquer jeito)
+  const billing = billingEnabled();
+  const closed = billing && !!rows[0]?.closed_at;
+  const readOnly = billing && !closed && !!rows[0]?.read_only_since;
+  // Conta encerrada vem antes da entrada: o estabelecimento voltou vazio e o perfil está incompleto de propósito
+  if (pending && !closed) redirect("/primeiro-acesso");
   const mascot = rows[0]?.mascot;
+  if (closed) return <ClosedGate>{children}</ClosedGate>;
   return (
     <>
+      {readOnly ? <ReadOnlyBanner until={rows[0]?.purge_at ? new Date(rows[0].purge_at) : null} /> : null}
       <MascotSync value={isMascotKind(mascot) ? mascot : DEFAULT_MASCOT} />
       {rows[0] ? <SegmentSync value={segmentOf(rows[0].segments)} /> : null}
       {children}

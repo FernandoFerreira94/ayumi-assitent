@@ -8,6 +8,7 @@ import { products } from "@/db/schema";
 import { fail, ok, type ActionResult } from "@/lib/errors";
 import { parseMoney } from "@/lib/money";
 import { requireTenant } from "@/lib/tenant";
+import { writableOrReadOnly } from "@/lib/writable";
 import {
   addStockMove,
   createProduct,
@@ -32,7 +33,9 @@ export async function saveProductAction(
   _prev: ActionResult<{ id: string }> | null,
   fd: FormData,
 ): Promise<ActionResult<{ id: string }>> {
-  const { tenantId } = await requireTenant();
+  const writable = await writableOrReadOnly();
+  if (!writable.ok) return fail("ACCOUNT_READ_ONLY");
+  const { tenantId } = writable;
   const rawId = text(fd, "id");
   const id = rawId ? z.string().uuid().safeParse(rawId) : null;
   if (id && !id.success) return fail("VALIDATION");
@@ -81,7 +84,9 @@ export async function deleteProductAction(
   _prev: ActionResult<{ result: "deleted" | "archived" }> | null,
   fd: FormData,
 ): Promise<ActionResult<{ result: "deleted" | "archived" }>> {
-  const { tenantId } = await requireTenant();
+  const writable = await writableOrReadOnly();
+  if (!writable.ok) return fail("ACCOUNT_READ_ONLY");
+  const { tenantId } = writable;
   const id = z.string().uuid().safeParse(fd.get("id"));
   if (!id.success) return fail("VALIDATION");
   try {
@@ -109,7 +114,9 @@ export async function stockMoveAction(
   _prev: ActionResult<{ changed: boolean; expense: boolean }> | null,
   fd: FormData,
 ): Promise<ActionResult<{ changed: boolean; expense: boolean }>> {
-  const { tenantId, userId } = await requireTenant();
+  const writable = await writableOrReadOnly();
+  if (!writable.ok) return fail("ACCOUNT_READ_ONLY");
+  const { tenantId, userId } = writable;
   const head = z
     .object({ productId: z.string().uuid(), kind: z.enum(SHEET_KINDS) })
     .safeParse({ productId: fd.get("productId"), kind: fd.get("kind") });
@@ -165,7 +172,9 @@ export async function addSuggestionsAction(
   _prev: ActionResult<{ count: number }> | null,
   fd: FormData,
 ): Promise<ActionResult<{ count: number }>> {
-  const { tenantId } = await requireTenant();
+  const writable = await writableOrReadOnly();
+  if (!writable.ok) return fail("ACCOUNT_READ_ONLY");
+  const { tenantId } = writable;
   let raw: unknown;
   try {
     raw = JSON.parse(text(fd, "items") ?? "");

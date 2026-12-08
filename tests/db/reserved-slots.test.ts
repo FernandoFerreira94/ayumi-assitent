@@ -3,7 +3,10 @@ import postgres from "postgres";
 import { afterAll, beforeAll, describe, expect, it, vi } from "vitest";
 
 const session = { tenantId: "" };
-vi.mock("@/lib/tenant", () => ({ requireTenant: async () => ({ tenantId: session.tenantId }) }));
+vi.mock("@/lib/tenant", () => {
+  const who = async () => ({ tenantId: session.tenantId });
+  return { requireTenant: who, requireWritableTenant: who };
+});
 
 const url = process.env.DATABASE_URL;
 const d = url ? describe : describe.skip;

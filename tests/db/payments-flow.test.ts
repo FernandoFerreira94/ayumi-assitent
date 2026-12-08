@@ -19,7 +19,10 @@ vi.mock("@/features/messaging/evolution", () => ({
 
 // Sessão logada do estabelecimento (ações do app)
 const session = { tenantId: "" };
-vi.mock("@/lib/tenant", () => ({ requireTenant: async () => ({ tenantId: session.tenantId }) }));
+vi.mock("@/lib/tenant", () => {
+  const t = async () => ({ tenantId: session.tenantId });
+  return { requireTenant: t, requireWritableTenant: t };
+});
 
 // Aviso no celular do responsável simulado
 const pushed: { title: string; body: string; url: string }[] = [];

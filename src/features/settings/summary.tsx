@@ -2,6 +2,9 @@ import { cache } from "react";
 import { eq } from "drizzle-orm";
 import { getDb, withTenant } from "@/db/client";
 import { icloudCalendars, tenants } from "@/db/schema";
+import { billingEnabled } from "@/features/billing/flags";
+import { planStatusLine } from "@/features/billing/ui/status-line";
+import { loadPlanView } from "@/features/billing/view";
 import { getHours } from "@/features/hours/core";
 import { getReminderSettings } from "@/features/reminders/core";
 import { shellStatus } from "@/features/shell/status";
@@ -46,6 +49,8 @@ export const loadSettingsSummary = cache(async (tenantId: string): Promise<Setti
       .from(tenants)
       .where(eq(tenants.id, tenantId)),
   ]);
+  // Plano só existe com a cobrança ligada: desligada, nem consulta nem mostra a linha
+  const plan = billingEnabled() ? await loadPlanView(tenantId, "") : null;
   const iphone = !!salon?.calendarOn || icloud;
   const avisos = [
     reminders.first ? `1º aviso ${reminders.hours}h antes` : null,
@@ -72,6 +77,9 @@ export const loadSettingsSummary = cache(async (tenantId: string): Promise<Setti
         },
       ],
     },
+    ...(plan && plan.state !== "off"
+      ? [{ title: "Assinatura", lines: [{ section: "plano" as const, status: planStatusLine(plan), todo: plan.state === "past_due" ? "Cobrança" : undefined }] }]
+      : []),
     {
       title: "Ajuda",
       lines: [

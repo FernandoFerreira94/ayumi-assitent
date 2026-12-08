@@ -1,4 +1,5 @@
 import "server-only";
+import { and, isNull } from "drizzle-orm";
 import { getDb, withTenant } from "@/db/client";
 import { tenants } from "@/db/schema";
 import type { MessagingPort } from "@/features/messaging/port";
@@ -25,7 +26,10 @@ export async function runReminders(
   now = new Date(),
   push: PushPort | null = null,
 ): Promise<ReminderRun> {
-  const all = await getDb().select({ id: tenants.id, instance: tenants.whatsappInstance }).from(tenants);
+  const all = await getDb().select({ id: tenants.id, instance: tenants.whatsappInstance })
+    .from(tenants)
+    // Conta só para consulta: nenhuma mensagem automática sai (decisão 07/12)
+    .where(and(isNull(tenants.readOnlySince), isNull(tenants.closedAt)));
   const total: ReminderRun = { sent: 0, failed: 0, offline: false };
   for (const t of all) {
     // Só a instância do próprio estúdio: nunca enviar pelo WhatsApp de outro salão

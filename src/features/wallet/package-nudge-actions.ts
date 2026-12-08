@@ -6,11 +6,13 @@ import { z } from "zod";
 import { withTenant } from "@/db/client";
 import { tenants } from "@/db/schema";
 import { fail, ok, type ActionResult } from "@/lib/errors";
-import { requireTenant } from "@/lib/tenant";
+import { writableOrReadOnly } from "@/lib/writable";
 
 /** Ajustes > Mensagens > Saldo do pacote: liga ou desliga o aviso automático das 10h (padrão desligado). */
 export async function savePackageNudge(input: { on: boolean }): Promise<ActionResult> {
-  const { tenantId } = await requireTenant();
+  const writable = await writableOrReadOnly();
+  if (!writable.ok) return fail("ACCOUNT_READ_ONLY");
+  const { tenantId } = writable;
   const p = z.object({ on: z.boolean() }).safeParse(input);
   if (!p.success) return fail("VALIDATION");
   try {

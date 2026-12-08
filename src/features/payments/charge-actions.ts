@@ -16,6 +16,7 @@ import { fail, ok, type ActionResult } from "@/lib/errors";
 import { errCode } from "@/lib/log";
 import { firstName } from "@/lib/names";
 import { requireTenant } from "@/lib/tenant";
+import { writableOrReadOnly } from "@/lib/writable";
 import { mpEnabled } from "./accounts";
 import { appointmentPaidCents, autoDonePaidCents, paidCentsSql } from "@/features/wallet/core";
 import type { ChargeKind } from "@/db/schema";
@@ -58,7 +59,9 @@ const fmt = (d: Date) =>
 /** Situação do sinal pelo Mercado Pago de um horário (card da agenda). null = não há cobrança online. */
 export async function onlineChargeAction(appointmentId: unknown): Promise<OnlineCharge | null> {
   if (typeof appointmentId !== "string" || !/^[0-9a-f-]{36}$/i.test(appointmentId) || !mpEnabled()) return null;
-  const { tenantId } = await requireTenant();
+  const writable = await writableOrReadOnly();
+  if (!writable.ok) return null; // só consulta: sem cobrança nova
+  const { tenantId } = writable;
   const now = new Date();
   const [[c], sent] = await withTenant(tenantId, async (tx) => [
     await tx
@@ -106,7 +109,9 @@ const UUID = /^[0-9a-f-]{36}$/i;
 /** Resultado de sendDepositLinkNow como ação: erro vira o código do catálogo; "pulado" também (não saiu nada). */
 async function sendDepositNow(appointmentId: unknown): Promise<ActionResult<{ expiresLabel: string }>> {
   if (typeof appointmentId !== "string" || !UUID.test(appointmentId)) return fail("VALIDATION");
-  const { tenantId } = await requireTenant();
+  const writable = await writableOrReadOnly();
+  if (!writable.ok) return fail("ACCOUNT_READ_ONLY");
+  const { tenantId } = writable;
   const o = await sendDepositLinkNow(tenantId, appointmentId);
   if (o.r !== "sent") return fail(o.code ?? "UNKNOWN");
   return ok({ expiresLabel: o.expiresAt ? fmt(o.expiresAt) : "" });
@@ -119,7 +124,9 @@ async function sendDepositNow(appointmentId: unknown): Promise<ActionResult<{ ex
  */
 export async function resendDepositLinkAction(appointmentId: unknown): Promise<ActionResult<{ expiresLabel: string }>> {
   if (typeof appointmentId !== "string" || !UUID.test(appointmentId)) return fail("VALIDATION");
-  const { tenantId } = await requireTenant();
+  const writable = await writableOrReadOnly();
+  if (!writable.ok) return fail("ACCOUNT_READ_ONLY");
+  const { tenantId } = writable;
   // "Mandar novo link" é do quadro do Mercado Pago: no Pix próprio o caminho é "Cobrar sinal" em Mensagens
   const [t] = await getDb().select({ mode: tenants.depositMode }).from(tenants).where(eq(tenants.id, tenantId));
   if (t?.mode !== "mercadopago") return fail("PAY_LINK_OFF");
@@ -155,7 +162,9 @@ export async function setDepositLinkAtAction(
   time: unknown,
 ): Promise<ActionResult<{ linkAt: string }>> {
   if (typeof appointmentId !== "string" || !UUID.test(appointmentId)) return fail("VALIDATION");
-  const { tenantId } = await requireTenant();
+  const writable = await writableOrReadOnly();
+  if (!writable.ok) return fail("ACCOUNT_READ_ONLY");
+  const { tenantId } = writable;
   const now = new Date();
   try {
     return await withTenant(tenantId, async (tx) => {
@@ -199,7 +208,9 @@ export async function sendBalanceLinkAction(appointmentId: unknown): Promise<Act
 async function sendPayLink(appointmentId: unknown, kind: ChargeKind): Promise<ActionResult<{ expiresLabel: string }>> {
   if (typeof appointmentId !== "string" || !/^[0-9a-f-]{36}$/i.test(appointmentId)) return fail("VALIDATION");
   if (!mpEnabled()) return fail("NOT_ALLOWED");
-  const { tenantId } = await requireTenant();
+  const writable = await writableOrReadOnly();
+  if (!writable.ok) return fail("ACCOUNT_READ_ONLY");
+  const { tenantId } = writable;
   const now = new Date();
   try {
     const [t] = await getDb()

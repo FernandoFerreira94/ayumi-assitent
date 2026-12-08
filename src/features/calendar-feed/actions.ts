@@ -8,6 +8,7 @@ import { withTenant } from "@/db/client";
 import { icloudCalendars, tenants } from "@/db/schema";
 import { fail, ok, type ActionResult } from "@/lib/errors";
 import { requireTenant } from "@/lib/tenant";
+import { writableOrReadOnly } from "@/lib/writable";
 import { normalizeIcloudUrl } from "./icloud";
 import { clearIcloudEvents, clearOrphanIcloudEvents } from "./icloud-import";
 import { IcloudFetchError, readIcloud, resetIcloudThrottle, storeIcloudRead } from "./icloud-server";
@@ -23,7 +24,9 @@ async function baseUrl() {
 
 /** Gera o link (ou troca por um novo: o antigo para na hora). O link só é mostrado agora. */
 export async function createCalendarLink(): Promise<ActionResult<{ url: string }>> {
-  const { tenantId } = await requireTenant();
+  const writable = await writableOrReadOnly();
+  if (!writable.ok) return fail("ACCOUNT_READ_ONLY");
+  const { tenantId } = writable;
   try {
     const token = newToken();
     await withTenant(tenantId, (tx) =>
@@ -39,7 +42,9 @@ export async function createCalendarLink(): Promise<ActionResult<{ url: string }
 }
 
 export async function disableCalendarLink(): Promise<ActionResult> {
-  const { tenantId } = await requireTenant();
+  const writable = await writableOrReadOnly();
+  if (!writable.ok) return fail("ACCOUNT_READ_ONLY");
+  const { tenantId } = writable;
   try {
     await withTenant(tenantId, (tx) =>
       tx.update(tenants).set({ calendarTokenHash: null, calendarFetchedAt: null }).where(eq(tenants.id, tenantId)),
@@ -69,7 +74,9 @@ export async function calendarLinkStatus(): Promise<ActionResult<{ subscribed: b
 export async function setCalendarHideNames(hide: boolean): Promise<ActionResult> {
   const parsed = z.boolean().safeParse(hide);
   if (!parsed.success) return fail("VALIDATION");
-  const { tenantId } = await requireTenant();
+  const writable = await writableOrReadOnly();
+  if (!writable.ok) return fail("ACCOUNT_READ_ONLY");
+  const { tenantId } = writable;
   try {
     await withTenant(tenantId, (tx) =>
       tx.update(tenants).set({ calendarHideNames: parsed.data }).where(eq(tenants.id, tenantId)),
@@ -98,7 +105,9 @@ export async function saveIcloudCalendar(raw: string): Promise<ActionResult<Iclo
   const p = z.string().max(1000).safeParse(raw);
   const url = p.success ? normalizeIcloudUrl(p.data) : null;
   if (!url) return fail("ICLOUD_LINK_INVALID", "url");
-  const { tenantId } = await requireTenant();
+  const writable = await writableOrReadOnly();
+  if (!writable.ok) return fail("ACCOUNT_READ_ONLY");
+  const { tenantId } = writable;
   try {
     const read = await readIcloud(url);
     const view = await withTenant(tenantId, async (tx) => {
@@ -124,7 +133,9 @@ export async function saveIcloudCalendar(raw: string): Promise<ActionResult<Iclo
 export async function removeIcloudCalendar(id?: string): Promise<ActionResult> {
   const p = z.string().uuid().optional().safeParse(id);
   if (!p.success) return fail("VALIDATION");
-  const { tenantId } = await requireTenant();
+  const writable = await writableOrReadOnly();
+  if (!writable.ok) return fail("ACCOUNT_READ_ONLY");
+  const { tenantId } = writable;
   try {
     await withTenant(tenantId, async (tx) => {
       if (p.data) {

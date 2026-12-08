@@ -12,6 +12,7 @@ import { freeSlots, weekdayOf } from "@/features/hours/slots";
 import { dayRange, todayStr } from "@/lib/dates";
 import { fail, ok, type ActionResult } from "@/lib/errors";
 import { requireTenant } from "@/lib/tenant";
+import { writableOrReadOnly } from "@/lib/writable";
 import { pickReturnDays, returnWindow, type ReturnDay } from "./rules";
 
 const uuid = z.string().uuid();
@@ -119,7 +120,9 @@ export async function loadReturnSuggestions(appointmentId: string): Promise<Acti
 
 /** "Não precisa": tira o retorno deste atendimento da pergunta e da lista Para chamar. */
 export async function skipReturn(appointmentId: string): Promise<ActionResult> {
-  const { tenantId } = await requireTenant();
+  const writable = await writableOrReadOnly();
+  if (!writable.ok) return fail("ACCOUNT_READ_ONLY");
+  const { tenantId } = writable;
   if (!uuid.safeParse(appointmentId).success) return fail("NOT_ALLOWED");
   try {
     const rows = await withTenant(tenantId, (tx) =>

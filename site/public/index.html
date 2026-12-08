@@ -4,7 +4,7 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
 <title>Bubbly · app de agenda, lembretes no WhatsApp e financeiro para salões e profissionais de beleza e barbearia</title>
-<meta name="description" content="O Bubbly manda o lembrete pelo seu WhatsApp, a IA entende a resposta do cliente e sua agenda se organiza sozinha. Agenda, financeiro, clientes e vagas num app só. A partir de R$ 39,90/mês, com 14 dias grátis.">
+<meta name="description" content="O Bubbly manda o lembrete pelo seu WhatsApp, a IA entende a resposta do cliente e sua agenda se organiza sozinha. Agenda, financeiro, clientes e vagas num app só. A partir de R$ 39,90/mês, grátis no lançamento.">
 <link rel="canonical" href="https://bubbly.app.br/">
 <meta name="theme-color" content="#f8f7fc">
 <meta name="color-scheme" content="light">
@@ -26,9 +26,7 @@
 <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Nunito:wght@900&family=Quicksand:wght@500;600;700&family=JetBrains+Mono:wght@500;700&display=swap">
 <link rel="stylesheet" href="/css/site.css?v=3">
 <link rel="preload" href="/video/nao-dorme.jpg" as="image">
-<script type="application/ld+json">
-{"@context":"https://schema.org","@type":"SoftwareApplication","name":"Bubbly","applicationCategory":"BusinessApplication","operatingSystem":"iOS, Android, Web","url":"https://bubbly.app.br/","description":"Agenda, lembretes no WhatsApp com IA, clientes e financeiro para quem atende com hora marcada.","inLanguage":"pt-BR","offers":{"@type":"Offer","name":"Essencial","price":"39.90","priceCurrency":"BRL","description":"Plano mensal com 14 dias grátis"},"publisher":{"@type":"Organization","name":"WEB CODE DESENVOLVIMENTO SOFTWARE LTDA","taxID":"67.637.219/0001-77","address":{"@type":"PostalAddress","streetAddress":"Rua Anna Ortega Traballi, 430","addressLocality":"São José dos Campos","addressRegion":"SP","addressCountry":"BR"}}}
-</script>
+<script type="application/ld+json">{"@context":"https://schema.org","@type":"SoftwareApplication","name":"Bubbly","applicationCategory":"BusinessApplication","operatingSystem":"iOS, Android, Web","url":"https://bubbly.app.br/","description":"Agenda, lembretes no WhatsApp com IA, clientes e financeiro para quem atende com hora marcada.","inLanguage":"pt-BR","offers":{"@type":"Offer","name":"Individual","price":"39.90","priceCurrency":"BRL","description":"Plano mensal do Bubbly"},"publisher":{"@type":"Organization","name":"WEB CODE DESENVOLVIMENTO SOFTWARE LTDA","taxID":"67.637.219/0001-77","address":{"@type":"PostalAddress","streetAddress":"Rua Anna Ortega Traballi, 430","addressLocality":"São José dos Campos","addressRegion":"SP","addressCountry":"BR"}}}</script>
 <script>document.documentElement.classList.add("js")</script>
 <link rel="stylesheet" href="/css/home.css?v=1">
 </head>
@@ -172,32 +170,93 @@
   </div>
 </section>
 
-<section class="plans gut" id="planos" aria-labelledby="h-planos">
-  <h2 id="h-planos">Um plano, tudo incluso</h2>
-  <p>Preço único e claro. Teste 14 dias grátis e só continue se fizer sentido para o seu negócio.</p>
-  <div class="pgrid">
-    <article class="plan main" aria-labelledby="pl-ess">
-      <span class="pn" id="pl-ess">ESSENCIAL</span>
-      <div class="pp"><b>R$&nbsp;39,90</b><span>/mês</span></div>
-      <span class="pt">14 dias grátis, sem cartão</span>
-      <ul>
-        <li>Agenda com vários serviços, pausas e bloqueios</li>
+<section class="plans gut" id="planos" aria-labelledby="h-planos" data-period="m">
+  <span class="ey">PLANOS</span>
+  <div class="phead">
+    <div>
+      <h2 id="h-planos">Um plano para cada tamanho de negócio</h2>
+      <p>Preço claro, sem taxa de adesão. Cancele quando quiser.</p>
+    </div>
+    <div class="tog" role="group" aria-label="Período"><button type="button" aria-pressed="true" data-p="m">Mensal</button><button type="button" aria-pressed="false" data-p="a">Anual <span class="off">2 MESES GRÁTIS</span></button></div>
+  </div>
+  <div class="free" data-launch-free><span class="m"><svg viewBox="0 0 100 90" aria-hidden="true"><defs><linearGradient id="fbg" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="#6d4aff"/><stop offset=".5" stop-color="#ff8fb1"/><stop offset="1" stop-color="#b9a6ff"/></linearGradient></defs><g fill="url(#fbg)"><circle cx="30" cy="54" r="20"/><circle cx="70" cy="56" r="18"/><circle cx="50" cy="40" r="25"/><circle cx="50" cy="62" r="20"/></g><path d="M38 46a5 5 0 0 1 9 0M54 46a5 5 0 0 1 9 0" fill="none" stroke="#3b22b8" stroke-width="3" stroke-linecap="round"/></svg></span><div><b>Grátis no lançamento</b><span>Use tudo sem pagar. Antes de a cobrança começar, você recebe um aviso com antecedência.</span></div></div>
+  <div class="pgrid" role="group" aria-label="Planos">
+    <article class="plan" aria-label="Individual">
+      <span class="pn">INDIVIDUAL <small>· para quem atende sozinho</small></span>
+      <p class="ps"><span class="pm">Cobrança mensal no cartão</span><span class="pa"><span data-price="individual.year">R$ 399</span> por ano · <em>você economiza <span data-price="individual.save">R$ 79,80</span></em></span></p>
+      <div class="pp"><span class="pm"><b data-price="individual.month">R$ 39,90</b><span>/mês</span></span><span class="pa"><b data-price="individual.monthEq">R$ 33,25</b><span>/mês</span></span></div>
+      <ul class="ck">
+        <li>Agenda com serviços, pausas e bloqueios</li>
         <li>Lembretes automáticos pelo seu WhatsApp</li>
         <li>IA que entende a resposta do cliente</li>
+        <li>Sinal e restante pelo seu Mercado Pago</li>
         <li>Clientes, histórico e aviso de retorno</li>
-        <li>Financeiro: recebidos, despesas e resumo do dia</li>
+        <li>Financeiro, crédito e pacotes</li>
         <li>Google Agenda e Calendário do iPhone</li>
-        <li>Celular, tablet e computador</li>
       </ul>
-      <a class="btn btn-tint" href="https://app.bubbly.app.br/login?criar=1">Testar grátis</a>
+      <label class="iao"><input type="checkbox" data-ia><span class="sw" aria-hidden="true"></span><span><b>+ Agenda automática</b><small><span class="pm"><span data-price="individual.ia.month">R$ 39,90</span>/mês, atende você</span><span class="pa"><span data-price="individual.ia.year">R$ 399</span>/ano, atende você</span></small></span></label>
+      <a class="btn btn-tint" data-plan="individual" data-base="https://app.bubbly.app.br/login?criar=1" href="https://app.bubbly.app.br/login?criar=1&amp;plano=individual&amp;ia=0&amp;periodo=m">Contratar</a>
     </article>
-    <article class="plan soon" aria-labelledby="pl-pro">
-      <span class="tagsoon">EM BREVE</span>
-      <span class="pn" id="pl-pro">PRO</span>
-      <p>Para quem quer ir além: mais recursos para crescer o negócio. Estamos finalizando e você fica sabendo primeiro.</p>
+    <article class="plan emp main" aria-label="Empresa 2 a 3 profissionais">
+      <span class="pn">EMPRESA <span class="tag">MAIS ESCOLHIDO</span></span>
+      <span class="who">2 a 3 profissionais</span>
+      <div class="pp"><span class="pm"><b data-price="empresa_2_3.month">R$ 129,90</b><span>/mês</span></span><span class="pa"><b data-price="empresa_2_3.year">R$ 1.299</b><span>/ano</span></span></div>
+      <ul class="ck">
+        <li>Agenda de cada profissional, comissão e fechamento</li>
+        <li>WhatsApp oficial do estabelecimento</li>
+        <li><span><b>1.200</b> mensagens por mês para o time</span></li>
+        <li>Tudo do Individual incluso</li>
+      </ul>
+      <label class="iao"><input type="checkbox" data-ia><span class="sw" aria-hidden="true"></span><span><b>+ Agenda automática</b><small><span class="pm"><span data-price="empresa_2_3.ia.month">R$ 84,90</span>/mês, atende todos</span><span class="pa"><span data-price="empresa_2_3.ia.year">R$ 849</span>/ano, atende todos</span></small></span></label>
+      <a class="btn btn-tint" data-plan="empresa_2_3" data-base="https://app.bubbly.app.br/login?criar=1" href="https://app.bubbly.app.br/login?criar=1&amp;plano=empresa_2_3&amp;ia=0&amp;periodo=m">Contratar</a>
+    </article>
+    <article class="plan emp" aria-label="Empresa 4 a 6 profissionais">
+      <span class="pn">EMPRESA</span>
+      <span class="who">4 a 6 profissionais</span>
+      <div class="pp"><span class="pm"><b data-price="empresa_4_6.month">R$ 219,90</b><span>/mês</span></span><span class="pa"><b data-price="empresa_4_6.year">R$ 2.199</b><span>/ano</span></span></div>
+      <ul class="ck">
+        <li>Agenda de cada profissional, comissão e fechamento</li>
+        <li>WhatsApp oficial do estabelecimento</li>
+        <li><span><b>2.400</b> mensagens por mês para o time</span></li>
+        <li>Tudo do Individual incluso</li>
+      </ul>
+      <label class="iao"><input type="checkbox" data-ia><span class="sw" aria-hidden="true"></span><span><b>+ Agenda automática</b><small><span class="pm"><span data-price="empresa_4_6.ia.month">R$ 179,90</span>/mês, atende todos</span><span class="pa"><span data-price="empresa_4_6.ia.year">R$ 1.799</span>/ano, atende todos</span></small></span></label>
+      <a class="btn btn-tint" data-plan="empresa_4_6" data-base="https://app.bubbly.app.br/login?criar=1" href="https://app.bubbly.app.br/login?criar=1&amp;plano=empresa_4_6&amp;ia=0&amp;periodo=m">Contratar</a>
+    </article>
+    <article class="plan emp" aria-label="Empresa 7 a 10 profissionais">
+      <span class="pn">EMPRESA</span>
+      <span class="who">7 a 10 profissionais</span>
+      <div class="pp"><span class="pm"><b data-price="empresa_7_10.month">R$ 359,90</b><span>/mês</span></span><span class="pa"><b data-price="empresa_7_10.year">R$ 3.599</b><span>/ano</span></span></div>
+      <ul class="ck">
+        <li>Agenda de cada profissional, comissão e fechamento</li>
+        <li>WhatsApp oficial do estabelecimento</li>
+        <li><span><b>4.000</b> mensagens por mês para o time</span></li>
+        <li>Tudo do Individual incluso</li>
+      </ul>
+      <label class="iao"><input type="checkbox" data-ia><span class="sw" aria-hidden="true"></span><span><b>+ Agenda automática</b><small><span class="pm"><span data-price="empresa_7_10.ia.month">R$ 304,90</span>/mês, atende todos</span><span class="pa"><span data-price="empresa_7_10.ia.year">R$ 3.049</span>/ano, atende todos</span></small></span></label>
+      <a class="btn btn-tint" data-plan="empresa_7_10" data-base="https://app.bubbly.app.br/login?criar=1" href="https://app.bubbly.app.br/login?criar=1&amp;plano=empresa_7_10&amp;ia=0&amp;periodo=m">Contratar</a>
     </article>
   </div>
-  <p class="pfine">Cobrança mensal, cancele quando quiser.</p>
+  <div class="carnav"><button type="button" class="arr" data-d="-1" aria-label="Plano anterior">‹</button><div class="dots" aria-hidden="true"><button type="button" tabindex="-1" aria-current="false"></button><button type="button" tabindex="-1" aria-current="true"></button><button type="button" tabindex="-1" aria-current="false"></button><button type="button" tabindex="-1" aria-current="false"></button></div><button type="button" class="arr" data-d="1" aria-label="Próximo plano">›</button></div>
+  <p class="pfine pc">Mais de 10 profissionais: + <span data-price="extra">R$ 34,90</span> por pessoa. Entrou alguém dentro da faixa? Não muda nada.</p>
+
+  <div class="addon">
+    <span class="ic"><svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="3" y="4" width="18" height="17" rx="4"/><path d="M8 2v4M16 2v4M3 10h18M9 15l2 2 4-4"/></svg></span>
+    <div class="tx"><b>Agenda automática</b><p>A IA agenda, remarca e cancela sozinha pelo WhatsApp. Você só acompanha.</p></div>
+    <div class="pr">+ <span data-price="individual.ia.month">R$ 39,90</span><small>/mês no Individual · Empresa: <span data-price="empresa_2_3.ia.month">R$ 84,90</span> / <span data-price="empresa_4_6.ia.month">R$ 179,90</span> / <span data-price="empresa_7_10.ia.month">R$ 304,90</span> por faixa, atende todos</small></div>
+  </div>
+
+  <div class="lim">
+    <div class="limh"><span class="ey">O QUE ESTÁ INCLUÍDO POR MÊS</span><p>Sem surpresa: você vê o uso no app e recebe aviso antes de acabar.</p></div>
+    <div class="limg">
+      <div><b>Individual</b><span>Lembretes e avisos <em>sem limite</em>, pelo seu próprio WhatsApp.</span></div>
+      <div><b>Empresa</b><span><em>400 mensagens por profissional</em> da faixa, somadas para o time todo. Na faixa 2 a 3: 1.200 por mês.</span></div>
+      <div><b>Agenda automática</b><span><em>150 conversas</em> no Individual · <em>70 por profissional</em> no Empresa, somadas.</span></div>
+      <div><b>Acabou antes do mês virar?</b><span>Aviso aos 80%. Ao chegar a 100%, os envios automáticos pausam até você comprar <em>+500 por <span data-price="pack.500">R$ 44,90</span></em> ou <em>+1.000 por <span data-price="pack.1000">R$ 84,90</span></em>, pago uma vez, ou até o mês virar.</span></div>
+    </div>
+  </div>
+
+  <p class="pfine"><span class="mp">Mercado Pago</span> Pagamento seguro no cartão, direto no Mercado Pago. O Bubbly não guarda dados do seu cartão.</p>
 </section>
 
 <section class="faq gut" id="duvidas" aria-labelledby="h-faq">
@@ -211,7 +270,8 @@
     <details><summary>Funciona com o Google Agenda e o Calendário do iPhone?</summary><p>Sim. Seus agendamentos aparecem no Google Agenda e no Calendário do iPhone, e compromissos de lá bloqueiam o horário no bubbly.</p></details>
     <details><summary>E se o cliente não quiser receber mensagens?</summary><p>Basta responder SAIR. O Bubbly para de mandar lembretes, e volta quando ele responder VOLTAR.</p></details>
     <details><summary>Meus dados e os dos meus clientes ficam seguros?</summary><p>Ficam. Cada estabelecimento só vê os próprios dados, as conexões com o Google são protegidas e você pode baixar ou excluir sua conta quando quiser, como manda a LGPD.</p></details>
-    <details><summary>Quanto custa?</summary><p>O plano Essencial custa R$ 39,90 por mês, com tudo incluso. Antes, você testa 14 dias grátis, sem cartão. O plano Pro está chegando.</p></details>
+    <details><summary>E se as mensagens acabarem antes do mês virar?</summary><p>Você recebe um aviso aos 80%. Se chegar a 100%, os envios automáticos pausam e nada é cobrado sem você pedir. Você pode comprar +500 mensagens por <span data-price="pack.500">R$ 44,90</span> ou +1.000 por <span data-price="pack.1000">R$ 84,90</span>, pago uma vez, dentro do app. Se faltar todo mês, o app sugere a faixa certa.</p></details>
+    <details><summary>Quanto custa?</summary><p><span data-launch-free>Hoje é grátis, durante o lançamento. Antes de qualquer cobrança, você recebe um aviso. </span>O Individual custa <span data-price="individual.month">R$ 39,90</span> por mês (ou <span data-price="individual.year">R$ 399</span> por ano). Para equipes, o plano Empresa vai de <span data-price="empresa_2_3.month">R$ 129,90</span> a <span data-price="empresa_7_10.month">R$ 359,90</span> por mês, conforme o tamanho do time.</p></details>
   </div>
 </section>
 
@@ -239,7 +299,7 @@
 <section class="end gut" id="fim" aria-labelledby="h-fim">
   <div id="be" role="button" tabindex="0" aria-label="Bolha. Toque para ela pular."></div>
   <h2 id="h-fim">Menos falta. Mais agenda cheia.</h2>
-  <p class="sub" style="color:var(--muted)">14 dias grátis, sem cartão. Crie sua conta em um minuto.</p>
+  <p class="sub" style="color:var(--muted)">Grátis no lançamento, sem cartão. Crie sua conta em um minuto.</p>
   <a class="btn btn-tint" href="https://app.bubbly.app.br/login?criar=1">Testar grátis</a>
 </section>
 <footer class="ft" aria-label="Rodapé">
@@ -408,4 +468,5 @@ function spy(){top.classList.toggle("stuck",scrollY>60);var y=innerHeight*.4,hit
 addEventListener("scroll",spy,{passive:true});addEventListener("resize",function(){var c=cur;cur=null;mv(c)});spy();
 if(document.fonts&&document.fonts.ready)document.fonts.ready.then(function(){var c=cur;cur=null;mv(c)});})();
 </script>
+<script src="/js/planos.js?v=1" defer></script>
 </body></html>

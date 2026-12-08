@@ -7,6 +7,7 @@ import { tenants } from "@/db/schema";
 import { adminFromEnv, WhatsAppAdminError, type WaState } from "@/features/messaging/evolution-admin";
 import { fail, ok, type ActionResult } from "@/lib/errors";
 import { requireTenant } from "@/lib/tenant";
+import { writableOrReadOnly } from "@/lib/writable";
 import { currentState, renewOnce, renewPairing } from "./core";
 import { ensureWebhook } from "./webhook";
 
@@ -53,7 +54,9 @@ async function freshCode(
   phone: string,
   previousCode?: string | null,
 ): Promise<ActionResult<PairingData>> {
-  const { tenantId } = await requireTenant();
+  const writable = await writableOrReadOnly();
+  if (!writable.ok) return fail("ACCOUNT_READ_ONLY");
+  const { tenantId } = writable;
   const admin = adminFromEnv();
   if (!admin) return fail("WHATSAPP_UNAVAILABLE");
   const previous = typeof previousCode === "string" && CODE_RE.test(previousCode) ? previousCode : null;
@@ -86,7 +89,9 @@ export async function renewWhatsappPairing(
 }
 
 export async function disconnectWhatsapp(): Promise<ActionResult> {
-  const { tenantId } = await requireTenant();
+  const writable = await writableOrReadOnly();
+  if (!writable.ok) return fail("ACCOUNT_READ_ONLY");
+  const { tenantId } = writable;
   const admin = adminFromEnv();
   if (!admin) return fail("WHATSAPP_UNAVAILABLE");
   try {

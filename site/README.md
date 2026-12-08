@@ -16,3 +16,10 @@ HTML/CSS estático em `public/`, servido pelo Caddy (`Caddyfile`, `Dockerfile`).
 - Animações: GSAP 3.12.5 + ScrollTrigger e Lenis 1.1.13 servidos daqui (`public/js/`), porque a CSP só aceita script do próprio site. `js/bolha.js` desenha a Bolha (mesmo traço do `Mascot.tsx`). `js/topete.js` (só em `/barbearia`): ferramentas douradas no fundo do topo (as mesmas do login do Topete) e o scroll suave; a cena do Topete (gira, solta as ferramentas nos cartões, mergulha no celular) fica no fim de `barbearia.html`.
 - Vídeos em `public/video/` (720p, gerados dos reels da Bolha). Quem pede menos movimento vê a página sem animação.
 - Fonte das pranchas: `/mnt/project-files/site-pranchas/` (projeto Claude).
+
+## Planos e preços (07/12/2026)
+- Seção `#planos` nas duas páginas: carrossel de 4 cartões (Individual, Empresa 2 a 3 "mais escolhido", 4 a 6, 7 a 10), chave Mensal/Anual, "+ Agenda automática" por cartão e botão **Contratar** para `https://app.bubbly.app.br/login?criar=1[&seg=barbearia]&plano=<id>&ia=<0|1>&periodo=<m|a>` (o app guarda a escolha até o login e abre a folha "Contratar"). No celular os cartões rolam para o lado (scroll-snap).
+- **Preço nunca é escrito à mão**: vem de `src/features/billing/plans.json`. Mudou o JSON, rode `node scripts/site-planos.mjs` (reescreve `index.html` e `barbearia.html`; `--check` só compara). O teste `tests/unit/site-planos.test.ts` falha se os HTML ficarem fora de sincronia.
+- Marcadores no HTML: `data-price="individual.month|year|monthEq|save|ia.month|ia.year"` (idem `empresa_2_3`, `empresa_4_6`, `empresa_7_10`), `data-price="extra"`, `data-price="pack.500|pack.1000"`; `data-launch-free` (faixa "Grátis no lançamento" e frase da FAQ) ganha `hidden` quando `launchFree` é `false`. O script também reescreve o JSON-LD (`offers`) e o "A partir de R$ ..." da meta description.
+- `js/planos.js` (sem lib): chave de período, carrossel, setas, pontinhos e montagem do link do Contratar. Sem JS a página mostra o preço mensal e o link já vem com `ia=0&periodo=m`.
+- Prévia: a porta 8080 pode estar ocupada (Evolution API local); use `python -m http.server -d site/public 8099`.

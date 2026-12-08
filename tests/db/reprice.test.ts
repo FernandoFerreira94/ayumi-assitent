@@ -6,7 +6,10 @@ const url = process.env.DATABASE_URL;
 const d = url ? describe : describe.skip;
 
 const state = vi.hoisted(() => ({ tenantId: "", sent: [] as string[] }));
-vi.mock("@/lib/tenant", () => ({ requireTenant: async () => ({ tenantId: state.tenantId }) }));
+vi.mock("@/lib/tenant", () => {
+  const who = async () => ({ tenantId: state.tenantId });
+  return { requireTenant: who, requireWritableTenant: who };
+});
 vi.mock("next/cache", () => ({ revalidatePath: () => undefined }));
 vi.mock("@/features/messaging/evolution", () => ({
   messagingForInstance: () => ({
