@@ -99,7 +99,7 @@ export function PlanSheet({
               role="radio"
               aria-checked={interval === i}
               onClick={() => setInterval(i)}
-              className={`min-h-11 rounded-full px-3 text-sm font-bold ${interval === i ? "btn-tint" : "text-muted"}`}
+              className={`min-h-11 rounded-full px-3 text-sm font-bold ${interval === i ? "bg-primary text-on-primary shadow-sm" : "text-muted"}`}
             >
               {i === "month" ? "Mensal" : "Anual"}
               {i === "year" ? <span className="ml-1.5 text-xs font-bold">−2 meses</span> : null}
