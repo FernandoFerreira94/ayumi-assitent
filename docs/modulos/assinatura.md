@@ -11,12 +11,23 @@ Não confundir com o **sinal** do cliente final ([carteira.md](carteira.md), `fe
 | Preços e chaves (`plans.json`, `plans.ts`, `flags.ts`) | feito |
 | Tabelas (migration `0122_billing.sql`), porta e adaptador do MP, regras de estado, webhook, conferência no worker | feito |
 | Direitos por plano (`entitlements.ts`), sem bloqueio | feito |
-| Regra pura do pós-cancelamento (`closure.ts`) | feito |
 | Site com planos (`scripts/site-planos.mjs`, páginas do site) | feito |
-| Ações do estabelecimento (assinar, cancelar, trocar para anual) e tela `/ajustes/plano` | **em andamento** |
-| Admin lendo `billing_*` (Assinantes e Pagamentos) | **em andamento** (`BILLING_LIVE` ainda é `false`) |
-| Pacote de mensagens avulso (migration 0123 prevista) | a fazer, desligado |
-| Cancelar em 3 etapas, cortesia por período, só consulta de 90 dias, limpeza e tela "Conta encerrada" (migration 0124 prevista) | a fazer |
+| Ações do estabelecimento (assinar, cancelar, trocar para anual, trocar de plano) e tela `/ajustes/plano` | feito (atrás de `BILLING_ENABLED`) |
+| Admin lendo `billing_*` (Assinantes e Pagamentos) | feito no código; `BILLING_LIVE` segue a chave |
+| Pacote de mensagens avulso (`0123_billing_message_packs.sql`, `packs.ts`) | feito, sem tela de compra ligada |
+| Cancelar em 3 etapas, oferta de 14 dias, cortesia por período (`0124_billing_courtesy_closure.sql`, `courtesy.ts`) | feito |
+| Só consulta de 90 dias, guarda de escrita, aviso de 7 dias, limpeza e tela "Conta encerrada" com "Começar de novo" | feito |
+| Cortesia concedida pelo admin (`features/admin/courtesy-*.ts`) | feito |
+| Validação real no MP e e-mail/NF/termos para ligar a chave | **pendente** (ver "Pendências") |
+
+## Pendências reais
+
+- **Step 0 da Task 15, no sandbox do MP, ainda não feito:** confirmar que `PUT /preapproval` com `paused` não cobra e que retomar (`authorized`) volta a cobrar ao fim da cortesia, e se a retomada cobra na hora ou só na data. O código assume isso (`pausePreapproval` ao conceder, `resumeEndedCourtesies` ao acabar); sem a confirmação, não ligar a chave.
+- **Não existe e2e com a chave ligada.** `plano.spec.ts` e `ajustes.spec.ts` rodam com `BILLING_ENABLED` desligado; o fluxo cancelar, só consulta e conta encerrada só tem teste unitário e de banco.
+- **`onlineChargeAction` (`features/payments/charge-actions.ts`) não mostra o texto do "só consulta":** em conta só para consulta devolve o erro genérico em vez da mensagem de `ACCOUNT_READ_ONLY`.
+- **A conta encerrada ainda vê a barra de navegação** do app; só o conteúdo é trocado pela tela "Conta encerrada" (`ClosedGate`).
+- **No reinício ("Começar de novo") as assinaturas `canceled` viram `expired`**, para o job `account-closure` não recolocar a conta em "só consulta" por um cancelamento antigo. Pagamentos e cortesias ficam; só o status muda.
+- **Decisão de 07/12: nada é enviado aos clientes finais** do estabelecimento (nem aviso de "só consulta", nem de encerramento); só o dono é avisado, por e-mail. Qualquer envio novo a cliente final nessa fase precisa de nova decisão.
 
 ## Arquivos
 
@@ -28,16 +39,27 @@ Não confundir com o **sinal** do cliente final ([carteira.md](carteira.md), `fe
 - `webhook.ts` + `app/api/billing/mercadopago/route.ts`: rota **independente** da do sinal. Confere `x-signature` (`verifyMpSignature` com `MP_BILLING_WEBHOOK_SECRET`), grava `billing_events` (aviso repetido só responde 200), relê o recurso na API e aplica. Chave desligada: 200 sem processar. Erro inesperado: 500 (o MP repete; aplicar de novo é idempotente).
 - `sync-run.ts` + `src/worker/index.ts` (fila `billing-sync`, a cada 15 min, só com a chave ligada): relê assinaturas `pending` com mais de 2 min e `active`/`past_due` com preapproval (pega aviso perdido e cancelamento feito direto no painel do MP); `pending` com mais de 24 h vira `expired` e a preapproval é cancelada no MP.
 - `entitlements.ts`: `entitlementsFor(planId, withAutoAgenda)` e `usageState(used, franchise)` (`ok`, `warn80`, `capped`). Franquia de 400 mensagens e 70 conversas de IA por vaga, agrupadas pela faixa (2–3 = 3 vagas, 4–6 = 6, 7–10 = 10); Individual sem franquia de mensagens e com 150 conversas de IA; 5 mensagens por conversa. **Nada chama isto para bloquear**: o enforcement fica atrás de `BILLING_ENFORCE` (não existe, desligado).
-- `closure.ts`: `closureDates(periodEnd)` (os 90 dias de "só consulta" começam no **fim do período pago**, não no clique de cancelar; aviso 7 dias antes da limpeza) e `accountPhase` (`normal`, `read_only`, `closed`; `closedAt` vence). Função pura, ainda sem quem a use.
+- `closure.ts`: `closureDates(periodEnd)` (os 90 dias de "só consulta" começam no **fim do período pago**, não no clique de cancelar; aviso 7 dias antes da limpeza) e `accountPhase` (`normal`, `read_only`, `closed`; `closedAt` vence). Função pura.
+- `courtesy.ts`: `grantCourtesy` (cortesia de 14, 30, 60 ou 90 dias, origem `cancel_offer` ou `admin`; com cartão **pausa** a preapproval no MP e empurra `next_payment_at`/`current_period_end`; se o MP falhar nada é gravado; `cancel_offer` vale uma vez por assinatura: lock por estabelecimento + índice único), `activeCourtesy`, `resumeEndedCourtesies` (retoma no MP o que o MP ainda diz `paused`, só para cortesia encerrada nos últimos 30 dias; roda no `billing-sync`).
+- `actions.ts`: `startSubscriptionAction`, `cancelSubscriptionAction` (motivo + opt-in de novidades; cancela a renovação no MP, usa até o fim do período pago), `acceptRetentionOfferAction` (oferta de 14 dias das etapas 1 e 2 do cancelar), `switchToYearlyAction`, `changePlanAction` (subir vale na hora; descer fica em `pending_change` até a próxima cobrança aprovada), `syncMySubscriptionAction`, `restartAccountAction` ("Começar de novo"). Telas em `features/billing/ui/` (`CancelFlow` em 3 etapas, `StayedCard`, `ReadOnlyCard`, `AccountClosed`, `ClosedGate`).
+- `closure-run.ts` (fila `account-closure`, de hora em hora, só com a chave ligada): (1) quem cancelou e passou do fim do período pago, sem cortesia em curso, entra em "só consulta" (`read_only_since` = fim do período, `purge_at` = +90 dias); (2) e-mail ao **dono** 7 dias antes da limpeza (`closure-email.ts`; reserva `purge_warned_at` antes de enviar, libera se nada saiu); (3) depois de `purge_at` chama `purge.ts`. Só vale a assinatura mais recente que já foi de verdade; cortesia por e-mail (`BILLING_COURTESY_EMAILS`) nunca entra no pós-cancelamento. Cada passo é idempotente e erro de um estabelecimento não para os outros.
+- `purge.ts` (`purgeTenantData`): apaga **toda** tabela com `tenant_id` que não esteja em `KEEP_TABLES` (`tenants`, `billing_subscriptions`, `billing_payments`, `billing_message_packs`, `billing_courtesy_grants`, `billing_events`, `memberships`), na ordem das FKs, na mesma transação, só se o estabelecimento ainda está em "só consulta" e vencido (quem reativou no meio não é tocado). Antes, fora do banco, revoga o Google e remove a instância do WhatsApp. A linha de `tenants` fica anonimizada ("Estabelecimento encerrado", contatos, endereço, modelos de mensagem e instância zerados) com `closed_at`. Tabela nova com `tenant_id` é apagada por padrão: só entra em `KEEP_TABLES` o que a lei exige guardar.
+- Guarda de "só consulta": `lib/read-only.ts` (`isTenantReadOnly`: `read_only_since` ou `closed_at`), `lib/tenant.ts` (`requireWritableTenant` lança `AccountReadOnlyError`, código `ACCOUNT_READ_ONLY`) e `lib/writable.ts` (`writableOrReadOnly` para actions que devolvem `ActionResult`). Toda action de escrita (agenda, clientes, serviços, horários, finanças, mensagens, pagamentos, produtos, etc.) passa por ela; a varredura de teste (`tests/unit/writable-guard.test.ts`) falha se surgir action nova sem a guarda. Jobs e entradas automáticas filtram por `read_only_since is null and closed_at is null`: lembretes (`reminders/run.ts`), avisos ao dono (`owner-notices/run.ts`), respostas do WhatsApp (`messaging/inbound.ts`), link do sinal `/p/[token]` (`payments/pay-page.ts`), conferência do sinal (`payments/sync-run.ts`), despesas recorrentes e concluir sozinho.
+- Cortesia pelo admin: `features/admin/courtesy-actions.ts` (`grantCourtesyAdminAction`, só com `requireAdmin`), `courtesy-core.ts` (valida, concede, grava `courtesy_granted` em `admin_audit_log` e só então avisa), `courtesy-rules.ts` (esquema, texto e prévia "Sem cobrança até …"), `courtesy-notify.ts` (push + e-mail só ao responsável). Ver [admin.md](admin.md).
 - Site: `scripts/site-planos.mjs` reescreve os preços do `site/public/index.html` e `barbearia.html` a partir do `plans.json` (`--check` só compara). Teste: `tests/unit/site-planos.test.ts`.
-- Em andamento: `actions.ts` (assinar, cancelar, trocar para anual), `view.ts`, seção `/ajustes/plano` em `features/settings/sections.ts` e `features/billing/ui/*`; `features/admin/queries.ts` (corpo das funções de cobrança).
+- `view.ts`: `PlanView` (inclui `courtesyUntil` e `retentionOfferUsed`) e seção `/ajustes/plano` em `features/settings/sections.ts`; `features/admin/queries.ts` (corpo das funções de cobrança).
 
 ## Tabelas (migration `0122_billing.sql`)
 
 - `billing_subscriptions`: `tenant_id`, `plan_id`, `interval` (`month`/`year`), `payment_method` (`card` renova sozinho; `pix` é cobrança avulsa por período), `status` (`pending`, `active`, `past_due`, `canceled`, `expired`), `amount_cents`, `mp_preapproval_id` (único), `replaces_id` (troca mensal para anual, mantém histórico), `current_period_end`, `next_payment_at`, `canceled_at`. Índices parciais: no máximo uma `pending` e uma `active`/`past_due` por estabelecimento (as duas convivem na troca para anual).
 - `billing_payments`: um pagamento do MP por linha (`mp_payment_id` único), `status` (`approved`, `pending`, `rejected`, `refunded`, `charged_back`, `cancelled`), `status_detail` só código. Trigger impede mudar `amount_cents`: o status avança, o valor não.
 - `billing_events`: ids dos avisos já tratados (idempotência). Sem policy e sem GRANT.
-- RLS ligada sem `FORCE`: `app_user` só **lê** a própria assinatura e pagamentos (`tenant_isolation`, SELECT). A escrita é do dono do banco (webhook, worker, actions via `getDb()`). Rollback no cabeçalho da migration. Próximas previstas: 0123 (pacote de mensagens) e 0124 (cortesia e só consulta), ainda não criadas.
+- RLS ligada sem `FORCE`: `app_user` só **lê** a própria assinatura e pagamentos (`tenant_isolation`, SELECT). A escrita é do dono do banco (webhook, worker, actions via `getDb()`). Rollback no cabeçalho da migration. Pacote de mensagens avulso na `0123_billing_message_packs.sql` e cortesia/só consulta na `0124` (abaixo).
+
+## Tabelas da parte 2 (migrations `0123` e `0124`)
+
+- `0123_billing_message_packs.sql`: `billing_message_packs` (compra única de 500 ou 1000 mensagens, `mp_payment_id` único, `valid_until` = fim do ciclo seguinte). Só leitura para `app_user`.
+- `0124_billing_courtesy_closure.sql`: `billing_courtesy_grants` (`days`, `source` `cancel_offer` ou `admin`, `reason`, `granted_by`, `starts_at`, `ends_at`; índice único parcial `(subscription_id) where source = 'cancel_offer'`; leitura própria para `app_user`); `billing_subscriptions.cancel_reason` e `marketing_opt_in`; em `tenants`: `read_only_since`, `purge_at`, `purge_warned_at`, `closed_at` (índice parcial `tenants_purge_at`). Rollback no cabeçalho da migration.
 
 ## Variáveis
 
@@ -57,11 +79,14 @@ Segredos só no Railway, colados pelo Fernando; a thread nunca digita nem lê va
 2. O MP avisa o webhook. O Bubbly **relê** a preapproval ou a cobrança na API e só então aplica: `pending → active` (autorizada + 1º pagamento aprovado), `active → past_due` (cobrança recusada; o MP tenta de novo), `past_due → active` só por pagamento aprovado, `→ canceled` (app ou painel do MP). Estorno ou chargeback marca o pagamento e deixa a assinatura `past_due`.
 3. Datas (`next_payment_at`, `current_period_end`) vêm do MP, que também decide quanto tempo dura a tentativa de cobrança.
 4. Trocar para anual: nova linha `pending` com `replaces_id` e início no fim do período; quando a anual fica autorizada, ela vira `active` e a mensal é cancelada no MP, sem dupla cobrança no período. `applyPreapproval` devolve `cancelOldMpId` e quem chamou cancela depois do commit.
-5. Cancelar não corta na hora: usa até `current_period_end`. Só depois entram os 90 dias de "só consulta" (parte 2, a fazer): novas reservas e automações param, nenhum aviso vai aos clientes finais, depois dos 90 dias os dados de operação são apagados e fica só o exigido por lei (`billing_*`).
+5. Cancelar (3 etapas, com motivo): nas etapas 1 e 2 há a oferta de 14 dias de cortesia (uma por assinatura); se aceita, a preapproval é pausada no MP e a cobrança volta sozinha no fim. Se segue, cancela a renovação no MP e o estabelecimento usa até `current_period_end`.
+6. Fim do período pago sem renovação: `account-closure` põe a conta em "só consulta" por 90 dias (lê agenda e clientes, exporta os dados, apaga já ou reativa pagando, com tudo de volta; reservas, automações, lembretes, IA do WhatsApp e link do sinal param; **nenhum aviso vai aos clientes finais**). Reativar zera `read_only_since`/`purge_at`.
+7. Dia 83: e-mail ao dono. Dia 90: limpeza (`purge.ts`); o login continua e leva à tela "Conta encerrada" com "Começar de novo" (conta vazia, links novos; o link antigo não volta; assinaturas `canceled` viram `expired`).
+8. Cortesia: `cancel_offer` (oferta ao cancelar) ou `admin`. Soma ao que já está pago, nunca cobra antes de `ends_at`. Cortesia por e-mail (`BILLING_COURTESY_EMAILS`) é outra coisa e nunca entra no pós-cancelamento.
 
 ## Estados
 
-`pending` (aguarda pagamento; vence em 24 h) · `active` · `past_due` · `canceled` · `expired`. Cortesia por e-mail não cria linha em `billing_subscriptions` e não aparece em Assinantes; a tela mostra "Cortesia" e a action recusa assinar. Fase da conta (`closure.ts`): `normal`, `read_only`, `closed`.
+`pending` (aguarda pagamento; vence em 24 h) · `active` · `past_due` · `canceled` · `expired`. Cortesia por e-mail não cria linha em `billing_subscriptions` e não aparece em Assinantes; a tela mostra "Cortesia" e a action recusa assinar. Fase da conta (`closure.ts`): `normal`, `read_only` (`tenants.read_only_since`), `closed` (`tenants.closed_at`).
 
 ## Como ligar (antes de `BILLING_ENABLED=true`, §10 da spec)
 
@@ -79,6 +104,6 @@ Não ligar a chave nem mergear sem o ok do Fernando (cada merge passa por card d
 
 - Preço só no `plans.json`; "R$ 39,90" digitado em outro lugar é erro. Site e app não podem divergir (teste do site).
 - Nunca confiar no corpo do aviso; nunca logar e-mail, payload ou token (use `errCode`).
-- Tabela nova com `tenant_id` criada no futuro precisa entrar na limpeza dos 90 dias (parte 2).
+- Tabela nova com `tenant_id` é apagada pela limpeza dos 90 dias por padrão; só vai para `KEEP_TABLES` (`purge.ts`) o que a lei exige guardar. Action de escrita nova precisa da guarda (`requireWritableTenant`/`writableOrReadOnly`), senão o teste de varredura falha.
 - A thread do admin repaginado mexe em `features/admin`: ao ligar `BILLING_LIVE`, trocar só o corpo de `queries.ts`.
 - Testes: `tests/unit/billing-*.test.ts` e `site-planos.test.ts`; banco em `tests/db/` só no Postgres `_test`, nunca com o `.env.local`.
