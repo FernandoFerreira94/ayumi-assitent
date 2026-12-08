@@ -8,9 +8,11 @@ import { writableOrReadOnly } from "@/lib/writable";
 import { GoogleAuthError } from "@/features/google/calendar";
 import { googleAccessToken } from "@/features/google/server";
 import { importClients, markExisting, type Preview } from "./core";
-import { fetchGoogleContacts } from "./google";
+import { fetchGoogleContacts, fetchGooglePeople } from "./google";
+import { applyGoogleChoice, syncGoogleContacts } from "./google-sync";
+import type { Warning } from "./google-sync-rules";
 import { normalize, parseContactsFile, type Parsed } from "./parse";
-import { deviceInput, importInput, MAX_FILE_BYTES } from "./schema";
+import { deviceInput, googleChoiceInput, importInput, MAX_FILE_BYTES } from "./schema";
 
 type PreviewResult = { list: Preview; ignored: number };
 
@@ -72,6 +74,50 @@ export async function importSelected(raw: unknown): Promise<ActionResult<{ creat
     const r = await withTenant(tenantId, (tx) => importClients(tx, tenantId, p.data));
     revalidatePath("/clientes");
     return ok(r);
+  } catch {
+    return fail("UNKNOWN");
+  }
+}
+
+type GoogleCheck = { warnings: Warning[]; autoUpdated: number };
+const NOTHING: GoogleCheck = { warnings: [], autoUpdated: 0 };
+
+/**
+ * Checagem do vínculo com o Google ao abrir Clientes (roda por trás da tela). Nunca falha para a tela: sem Google,
+ * sem permissão de contatos, token expirado ou rede fora = nada a mostrar. Conta só leitura não grava nem avisa.
+ */
+export async function checkGoogleContacts(): Promise<ActionResult<GoogleCheck>> {
+  const { tenantId } = await requireTenant();
+  try {
+    const token = await googleAccessToken(tenantId);
+    if (!token) return ok(NOTHING);
+    const people = await fetchGooglePeople(token);
+    const writable = await writableOrReadOnly();
+    const r = await withTenant(tenantId, (tx) => syncGoogleContacts(tx, people, writable.ok));
+    if (r.autoUpdated > 0) revalidatePath("/clientes");
+    return ok(r);
+  } catch (e) {
+    if (!(e instanceof GoogleAuthError)) {
+      console.error("google_contacts_check_failed", { tenantId, error: e instanceof Error ? e.message : String(e) });
+    }
+    return ok(NOTHING);
+  }
+}
+
+/** Atualizar ou Manter em um ou mais avisos da checagem. */
+export async function resolveGoogleChanges(raw: unknown): Promise<ActionResult<{ done: number }>> {
+  const writable = await writableOrReadOnly();
+  if (!writable.ok) return fail("ACCOUNT_READ_ONLY");
+  const p = googleChoiceInput.safeParse(raw);
+  if (!p.success) return fail("VALIDATION");
+  try {
+    const done = await withTenant(writable.tenantId, async (tx) => {
+      let n = 0;
+      for (const c of p.data) if (await applyGoogleChoice(tx, c)) n++;
+      return n;
+    });
+    revalidatePath("/clientes");
+    return ok({ done });
   } catch {
     return fail("UNKNOWN");
   }

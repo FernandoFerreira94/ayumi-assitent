@@ -73,4 +73,10 @@ d("vínculo com contatos do Google (Postgres real)", () => {
     );
     expect(await row(A, "+5511944445555")).toMatchObject({ google_contact_id: null });
   });
+
+  it("desligar o Google apaga o vínculo e mantém nome e telefone da cliente", async () => {
+    await withTenant(A, (tx) => sync.forgetGoogleLinks(tx));
+    expect(await row(A, P3)).toMatchObject({ name: "Maria Silva", google_contact_id: null, google_name: null, google_phone: null });
+    expect((await admin`select count(*)::int n from clients where google_contact_id is not null`)[0].n).toBe(0);
+  });
 });

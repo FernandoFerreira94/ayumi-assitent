@@ -1,4 +1,4 @@
-import { and, eq, isNull, ne } from "drizzle-orm";
+import { and, eq, isNotNull, isNull, ne } from "drizzle-orm";
 import type { Tx } from "@/db/client";
 import { clients } from "@/db/schema";
 import { diffGoogle, type GPerson, type Warning } from "./google-sync-rules";
@@ -69,4 +69,12 @@ export async function applyGoogleChoice(tx: Tx, c: GoogleChoice): Promise<boolea
     .where(and(eq(clients.id, c.clientId), isNull(clients.anonymizedAt)))
     .returning({ id: clients.id });
   return rows.length > 0;
+}
+
+/** Desligar o Google apaga o que veio de lá (Uso Limitado): o vínculo e os últimos valores vistos. */
+export async function forgetGoogleLinks(tx: Tx): Promise<void> {
+  await tx
+    .update(clients)
+    .set({ googleContactId: null, googleName: null, googlePhone: null })
+    .where(isNotNull(clients.googleContactId));
 }

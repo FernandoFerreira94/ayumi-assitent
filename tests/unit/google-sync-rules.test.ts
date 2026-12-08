@@ -27,7 +27,7 @@ describe("diffGoogle: cliente vinculada", () => {
     const r = diffGoogle([linked({ name: "Maria do Salão" })], [{ id: "people/1", name: "Maria Silva", phones: [P1] }]);
     expect(r.patches).toEqual([]);
     expect(r.warnings).toEqual([
-      { clientId: "c1", googleId: "people/1", name: { from: "Maria do Salão", to: "Maria Silva" }, phone: null },
+      { clientId: "c1", client: "Maria do Salão", googleId: "people/1", name: { from: "Maria do Salão", to: "Maria Silva" }, phone: null },
     ]);
     expect(r.autoUpdated).toBe(0);
   });
@@ -52,7 +52,7 @@ describe("diffGoogle: cliente vinculada", () => {
 
   it("telefone editado no Bubbly: avisa", () => {
     const r = diffGoogle([linked({ phone: P3 })], [{ id: "people/1", name: "Maria S.", phones: [P2] }]);
-    expect(r.warnings).toEqual([{ clientId: "c1", googleId: "people/1", name: null, phone: { from: P3, to: P2 } }]);
+    expect(r.warnings).toEqual([{ clientId: "c1", client: "Maria S.", googleId: "people/1", name: null, phone: { from: P3, to: P2 } }]);
   });
 
   it("telefone novo já é de outra cliente: não troca nem avisa", () => {
@@ -94,7 +94,7 @@ describe("diffGoogle: cliente antiga sem vínculo", () => {
     const r = diffGoogle([legacy()], [{ id: "people/1", name: "Maria Silva", phones: [P1] }]);
     expect(r.patches).toEqual([{ clientId: "c1", set: { googleId: "people/1", googlePhone: P1 } }]);
     expect(r.warnings).toEqual([
-      { clientId: "c1", googleId: "people/1", name: { from: "Maria S.", to: "Maria Silva" }, phone: null },
+      { clientId: "c1", client: "Maria S.", googleId: "people/1", name: { from: "Maria S.", to: "Maria Silva" }, phone: null },
     ]);
     expect(r.autoUpdated).toBe(0);
   });

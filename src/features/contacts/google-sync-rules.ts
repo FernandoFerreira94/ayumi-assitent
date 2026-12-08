@@ -20,6 +20,8 @@ export type Patch = {
 };
 export type Warning = {
   clientId: string;
+  /** Nome atual no Bubbly, para a dona saber de quem é o aviso */
+  client: string;
   googleId: string;
   name: { from: string; to: string } | null;
   phone: { from: string | null; to: string } | null;
@@ -36,7 +38,7 @@ export function diffGoogle(clients: LocalClient[], people: GPerson[]): Diff {
 
   for (const c of clients) {
     const set: Patch["set"] = {};
-    const warn: Warning = { clientId: c.id, googleId: "", name: null, phone: null };
+    const warn: Warning = { clientId: c.id, client: c.name, googleId: "", name: null, phone: null };
     let auto = false;
 
     if (c.googleId) {
