@@ -8,7 +8,7 @@ import { setValuesHidden, useValuesHidden } from "@/features/finance/hide-values
 import { formatBRL } from "@/lib/dates";
 import { nowLine, outfitFor, weatherLine } from "@/features/owner-notices/weather";
 import type { Briefing } from "./briefing";
-import { CloudBubble } from "./CloudBubble";
+import { SpeechBubble } from "./SpeechBubble";
 import { agendaLines, HIGHLIGHT, type MascotFacts, moneyLines, rotation } from "./mascot-lines";
 
 /** Balão na tela antes de sumir sozinho. */
@@ -107,9 +107,9 @@ export function DayHero({
       {/* Balão por cima dos ganhos, saindo da Bolha; some sozinho ou ao toque */}
       <div aria-live="polite" className="pointer-events-none absolute inset-y-0 left-[88px] right-0 flex items-center">
         {shown ? (
-          <CloudBubble key={i} onClick={() => setShown(false)} label={`${line} Toque para fechar.`}>
+          <SpeechBubble key={i} onClick={() => setShown(false)} label={`${line} Toque para fechar.`}>
             {line === undefined ? null : <Spoken text={line} />}
-          </CloudBubble>
+          </SpeechBubble>
         ) : null}
       </div>
     </div>

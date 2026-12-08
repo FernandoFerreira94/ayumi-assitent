@@ -1854,17 +1854,10 @@ select[aria-invalid="true"] {
       border-box;
   animation: speech-current 3.5s linear infinite;
 }
-.speech-rim {
-  background: conic-gradient(
-    from var(--speech-angle),
-    var(--m-rim-0),
-    var(--m-rim-1),
-    var(--m-rim-2),
-    var(--m-rim-3),
-    var(--m-rim-4),
-    var(--m-rim-0)
-  );
-  animation: speech-current 3.5s linear infinite;
+.speech-glow.speech-pop {
+  animation:
+    speech-pop 0.42s var(--spring) both,
+    speech-current 3.5s linear infinite;
 }
 @keyframes speech-current {
   to {
@@ -1884,7 +1877,7 @@ select[aria-invalid="true"] {
 @media (prefers-reduced-motion: reduce) {
   .speech-pop,
   .speech-glow,
-  .speech-rim,
+  .speech-glow.speech-pop,
   .earn-arc {
     animation: none;
     transition: none;
