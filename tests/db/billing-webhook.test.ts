@@ -51,6 +51,7 @@ d("webhook de assinaturas do Mercado Pago (Postgres real)", () => {
       getPreapproval: vi.fn().mockResolvedValue(p),
       getAuthorizedPayment: vi.fn().mockResolvedValue(a),
       cancelPreapproval: vi.fn().mockResolvedValue(undefined),
+      updatePreapprovalAmount: vi.fn().mockResolvedValue(undefined),
       createPreapproval: vi.fn(),
     }) satisfies BillingGateway;
 
@@ -166,6 +167,43 @@ d("webhook de assinaturas do Mercado Pago (Postgres real)", () => {
     expect(pays[0].mp_payment_id).toBe("pay-1");
     expect(pays[0].status).toBe("approved");
     expect((await events())[0].id).toBe("billing:subscription_authorized_payment:r9");
+  });
+
+  it("Individual com Agenda automática (7980) é ativada; valor diferente segue ignorado", async () => {
+    const [{ id }] = await admin`insert into billing_subscriptions
+      (tenant_id, plan_id, interval, status, amount_cents, auto_agenda) values (${A}, 'individual', 'month', 'pending', 7980, true)
+      returning id`;
+    const bad = gwWith(pre(id, { amountCents: 3990 }));
+    expect(await wh.handleBillingWebhook(request({ requestId: "ra" }), bad, env)).toEqual({ status: 200, result: "ignored" });
+    expect((await row(id)).status).toBe("pending");
+    const good = gwWith(pre(id, { amountCents: 7980 }));
+    expect(await wh.handleBillingWebhook(request({ requestId: "rb" }), good, env)).toEqual({ status: 200, result: "activated" });
+    expect((await row(id)).status).toBe("active");
+  });
+
+  it("cobrança aprovada depois de pending_change: atualiza o valor no MP, aplica a mudança e limpa", async () => {
+    const id = await sub("active", { mp: "pre-1" });
+    const requestedAt = new Date(Date.now() - 86_400_000).toISOString();
+    await admin`update billing_subscriptions set pending_change = ${admin.json({ planId: "individual", interval: "month", autoAgenda: false, amountCents: 3000, requestedAt })},
+      auto_agenda = true, amount_cents = 3990 where id = ${id}`;
+    const gw = gwWith(undefined, ap());
+    await wh.handleBillingWebhook(request({ topic: "subscription_authorized_payment", dataId: "ap-1", requestId: "rc" }), gw, env);
+    expect(gw.updatePreapprovalAmount).toHaveBeenCalledWith("pre-1", 3000);
+    const s = await row(id);
+    expect(s).toMatchObject({ amount_cents: 3000, auto_agenda: false, pending_change: null });
+  });
+
+  it("se o MP recusar a troca de valor, a mudança segue agendada e o aviso vira 500", async () => {
+    const id = await sub("active", { mp: "pre-1" });
+    const requestedAt = new Date(Date.now() - 86_400_000).toISOString();
+    await admin`update billing_subscriptions set pending_change = ${admin.json({ planId: "individual", interval: "month", autoAgenda: false, amountCents: 3000, requestedAt })} where id = ${id}`;
+    const gw = gwWith(undefined, ap());
+    gw.updatePreapprovalAmount.mockRejectedValue(new MpApiError(500));
+    await expect(
+      wh.handleBillingWebhook(request({ topic: "subscription_authorized_payment", dataId: "ap-1", requestId: "rd" }), gw, env),
+    ).rejects.toBeInstanceOf(MpApiError);
+    expect((await row(id)).pending_change).not.toBeNull();
+    expect((await row(id)).amount_cents).toBe(3990);
   });
 
   it("tópico payment (ou desconhecido) é ignorado sem chamar a API", async () => {

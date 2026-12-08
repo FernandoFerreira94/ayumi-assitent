@@ -39,6 +39,8 @@ const startInput = z.object({
     .pipe(z.email()),
 });
 
+const changeInput = startInput.omit({ payerEmail: true });
+
 const done = () => {
   revalidatePath("/ajustes/plano");
   revalidatePath("/ajustes");
@@ -59,6 +61,17 @@ function reasonFor(plan: Plan, interval: BillingInterval, autoAgenda: boolean): 
   return `Bubbly ${plan.name}${autoAgenda ? " + Agenda automática" : ""}${interval === "year" ? " (anual)" : ""}`;
 }
 
+/** Mais de 5 linhas criadas na última hora: limite de inícios e de trocas por estabelecimento. */
+async function overHourlyLimit(q: Pick<Db, "select">, tenantId: string, now: Date): Promise<boolean> {
+  const [{ n }] = await q
+    .select({ n: count() })
+    .from(billingSubscriptions)
+    .where(
+      and(eq(billingSubscriptions.tenantId, tenantId), gte(billingSubscriptions.createdAt, new Date(now.getTime() - HOUR_MS))),
+    );
+  return n >= MAX_STARTS_PER_HOUR;
+}
+
 /** Cancela no MP sem deixar o erro subir: quem chama já decidiu o que é nosso. */
 async function cancelQuietly(gw: BillingGateway, id: string): Promise<void> {
   try {
@@ -74,6 +87,7 @@ type Checkout = {
   tenantId: string;
   planId: Plan["id"];
   interval: BillingInterval;
+  autoAgenda: boolean;
   amountCents: number;
   payerEmail: string;
   reason: string;
@@ -119,6 +133,7 @@ async function openCheckout(db: Db, gw: BillingGateway, c: Checkout, now: Date):
       const same =
         pending.planId === c.planId &&
         pending.interval === c.interval &&
+        pending.autoAgenda === c.autoAgenda &&
         pending.amountCents === c.amountCents &&
         (pending.replacesId ?? null) === (c.replacesId ?? null);
       if (same) {
@@ -134,22 +149,14 @@ async function openCheckout(db: Db, gw: BillingGateway, c: Checkout, now: Date):
     }
 
     if (!row) {
-      const [{ n }] = await tx
-        .select({ n: count() })
-        .from(billingSubscriptions)
-        .where(
-          and(
-            eq(billingSubscriptions.tenantId, c.tenantId),
-            gte(billingSubscriptions.createdAt, new Date(now.getTime() - HOUR_MS)),
-          ),
-        );
-      if (n >= MAX_STARTS_PER_HOUR) return { code: "RATE_LIMITED" };
+      if (await overHourlyLimit(tx, c.tenantId, now)) return { code: "RATE_LIMITED" };
       [row] = await tx
         .insert(billingSubscriptions)
         .values({
           tenantId: c.tenantId,
           planId: c.planId,
           interval: c.interval,
+          autoAgenda: c.autoAgenda,
           paymentMethod: "card",
           status: "pending",
           amountCents: c.amountCents,
@@ -229,6 +236,7 @@ export async function startSubscriptionAction(input: {
         tenantId,
         planId: plan.id,
         interval,
+        autoAgenda,
         amountCents: amountFor(plan, interval, autoAgenda),
         payerEmail,
         reason: reasonFor(plan, interval, autoAgenda),
@@ -260,7 +268,7 @@ export async function cancelSubscriptionAction(): Promise<ActionResult> {
         ),
       );
     if (!s) return fail("NOT_FOUND");
-    if (s.canceledAt) return ok();
+    if (s.cancelAtPeriodEnd) return ok();
 
     const gw = createMercadoPagoBilling();
     if (s.mpPreapprovalId) {
@@ -273,7 +281,7 @@ export async function cancelSubscriptionAction(): Promise<ActionResult> {
     }
     await db
       .update(billingSubscriptions)
-      .set({ canceledAt: now, updatedAt: now })
+      .set({ canceledAt: now, cancelAtPeriodEnd: true, updatedAt: now })
       .where(eq(billingSubscriptions.id, s.id));
 
     // Troca para anual ainda pendente não pode reviver o que a pessoa acabou de cancelar
@@ -308,14 +316,14 @@ export async function switchToYearlyAction(): Promise<ActionResult<{ url: string
         ),
       );
     if (!s) return fail("NOT_FOUND");
-    if (s.interval !== "month" || s.status !== "active" || s.canceledAt) return fail("VALIDATION");
+    if (s.interval !== "month" || s.status !== "active" || s.cancelAtPeriodEnd) return fail("VALIDATION");
     const plan = getPlan(s.planId);
     if (!plan) return fail("BILLING_PLAN_UNAVAILABLE");
     const startAt = s.currentPeriodEnd ?? s.nextPaymentAt;
     if (!startAt) return fail("UNKNOWN");
 
-    // Mantém a Agenda automática se a mensal a incluía (o valor da mensal só bate com uma das combinações)
-    const autoAgenda = AUTO_AGENDA_AVAILABLE && s.amountCents === amountFor(plan, "month", true);
+    // Mantém a Agenda automática se a mensal a incluía
+    const autoAgenda = s.autoAgenda;
     const r = await openCheckout(
       db,
       createMercadoPagoBilling(),
@@ -323,6 +331,7 @@ export async function switchToYearlyAction(): Promise<ActionResult<{ url: string
         tenantId,
         planId: plan.id,
         interval: "year",
+        autoAgenda,
         amountCents: amountFor(plan, "year", autoAgenda),
         payerEmail: userEmail,
         reason: reasonFor(plan, "year", autoAgenda),
@@ -363,5 +372,89 @@ export async function syncMySubscriptionAction(): Promise<ActionResult<PlanView>
   } catch (e) {
     log("warn", "billing_sync_mine_failed", errCode(e));
     return fail("BILLING_UNAVAILABLE");
+  }
+}
+
+/**
+ * Trocar de faixa ou ligar/desligar a Agenda automática na assinatura vigente.
+ * Subir (valor maior ou igual): vale na hora, o valor novo vai ao MP e à linha.
+ * Descer: fica em `pending_change` e vale a partir da próxima cobrança aprovada.
+ * Mensal para anual segue `switchToYearlyAction`; anual para mensal não existe.
+ */
+export async function changePlanAction(input: {
+  planId: unknown;
+  interval: unknown;
+  autoAgenda: unknown;
+}): Promise<ActionResult<{ url?: string }>> {
+  const { tenantId } = await requireTenant();
+  if (!billingEnabled()) return fail("BILLING_UNAVAILABLE");
+  try {
+    const p = changeInput.safeParse(input);
+    if (!p.success) return fail("VALIDATION", String(p.error.issues[0]?.path[0] ?? ""));
+    const { interval, autoAgenda } = p.data;
+    const plan = getPlan(p.data.planId);
+    if (!plan || !plan.sellable || (autoAgenda && !AUTO_AGENDA_AVAILABLE)) return fail("BILLING_PLAN_UNAVAILABLE");
+
+    const db = getDb();
+    const now = new Date();
+    const [s] = await db
+      .select()
+      .from(billingSubscriptions)
+      .where(
+        and(eq(billingSubscriptions.tenantId, tenantId), inArray(billingSubscriptions.status, ["active", "past_due"])),
+      );
+    if (!s || !s.mpPreapprovalId) return fail("NOT_FOUND");
+    if (s.cancelAtPeriodEnd || s.status !== "active") return fail("VALIDATION");
+
+    if (interval !== s.interval) {
+      // Só mensal para anual, mantendo faixa e Agenda; qualquer outra combinação é uma troca de cada vez
+      if (interval !== "year" || plan.id !== s.planId || autoAgenda !== s.autoAgenda) return fail("VALIDATION");
+      return switchToYearlyAction();
+    }
+
+    const team = (await teamEmails(tenantId)).length;
+    if (team > entitlementsFor(plan.id, false).seats) return fail("BILLING_SEATS_EXCEED", String(team));
+
+    const amountCents = amountFor(plan, interval, autoAgenda);
+    if (plan.id === s.planId && autoAgenda === s.autoAgenda) {
+      // Voltou ao que já tem: só desfaz uma descida agendada
+      await db
+        .update(billingSubscriptions)
+        .set({ pendingChange: null, updatedAt: now })
+        .where(eq(billingSubscriptions.id, s.id));
+      done();
+      return ok({});
+    }
+    if (await overHourlyLimit(db, tenantId, now)) return fail("RATE_LIMITED");
+
+    if (amountCents < s.amountCents) {
+      await db
+        .update(billingSubscriptions)
+        .set({
+          pendingChange: { planId: plan.id, interval, autoAgenda, amountCents, requestedAt: now.toISOString() },
+          updatedAt: now,
+        })
+        .where(eq(billingSubscriptions.id, s.id));
+      done();
+      return ok({});
+    }
+
+    if (amountCents > s.amountCents) {
+      try {
+        await createMercadoPagoBilling().updatePreapprovalAmount(s.mpPreapprovalId, amountCents);
+      } catch (e) {
+        log("warn", "billing_change_failed", errCode(e));
+        return fail("BILLING_UNAVAILABLE");
+      }
+    }
+    await db
+      .update(billingSubscriptions)
+      .set({ planId: plan.id, autoAgenda, amountCents, pendingChange: null, updatedAt: now })
+      .where(eq(billingSubscriptions.id, s.id));
+    done();
+    return ok({});
+  } catch (e) {
+    log("error", "billing_change_failed", errCode(e));
+    return fail("UNKNOWN");
   }
 }

@@ -27,6 +27,14 @@ describe("matchesPlan", () => {
   const sub = { id: "11111111-1111-4111-8111-111111111111", planId: "individual", interval: "month" as const };
   const ok = { externalReference: sub.id, amountCents: 3990, currency: "BRL", interval: "month" as const };
 
+  it("com Agenda automática espera plano + Agenda (do plans.json) e recusa o valor sem ela", () => {
+    const withAgenda = { ...sub, autoAgenda: true };
+    expect(matchesPlan(withAgenda, { ...ok, amountCents: 7980 })).toBe(true);
+    expect(matchesPlan(withAgenda, ok)).toBe(false);
+    expect(matchesPlan(sub, { ...ok, amountCents: 7980 })).toBe(false);
+    expect(matchesPlan(withAgenda, { ...ok, amountCents: 7981 })).toBe(false);
+  });
+
   it("aceita referência, valor, moeda e intervalo iguais", () => {
     expect(matchesPlan(sub, ok)).toBe(true);
     expect(

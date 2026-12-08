@@ -1,7 +1,7 @@
-import { and, eq } from "drizzle-orm";
+import { and, eq, isNotNull } from "drizzle-orm";
 import type { getDb } from "@/db/client";
-import { billingPayments, billingSubscriptions, tenants, type BillingPayStatus } from "@/db/schema";
-import type { MpAuthorizedPayment, MpPreapproval } from "./gateway";
+import { billingPayments, billingSubscriptions, tenants, type BillingPayStatus, type PendingPlanChange } from "@/db/schema";
+import type { BillingGateway, MpAuthorizedPayment, MpPreapproval } from "./gateway";
 import { mapPreapprovalStatus, matchesPlan } from "./rules";
 
 type Db = ReturnType<typeof getDb>;
@@ -126,7 +126,7 @@ export async function applyAuthorizedPayment(
   ap: MpAuthorizedPayment,
   mpSubscriptionId: string,
   now: Date,
-): Promise<{ applied: Applied; tenantId?: string }> {
+): Promise<{ applied: Applied; tenantId?: string; settle?: PendingSettle }> {
   if (ap.preapprovalId !== mpSubscriptionId) return { applied: "ignored" };
 
   return db.transaction(async (tx) => {
@@ -166,8 +166,17 @@ export async function applyAuthorizedPayment(
         .where(eq(billingPayments.id, existing.id));
     }
 
+    // Descida de faixa/Agenda desligada agendada: vale a partir da primeira cobrança aprovada depois do pedido.
+    // Quem chama atualiza o valor no MP e só então grava (settlePendingChange); repetir não faz mal.
+    const pc = sub.pendingChange;
+    const settle: PendingSettle | undefined =
+      status === "approved" && pc && sub.mpPreapprovalId && ap.paidAt && ap.paidAt.getTime() > Date.parse(pc.requestedAt)
+        ? { subscriptionId: sub.id, mpPreapprovalId: sub.mpPreapprovalId, change: pc }
+        : undefined;
+    const extra = settle ? { settle } : {};
+
     // Só mexe na assinatura quando esta leitura traz novidade sobre o pagamento
-    if (existing && existing.status === status) return { applied: "unchanged" as const, tenantId: sub.tenantId };
+    if (existing && existing.status === status) return { applied: "unchanged" as const, tenantId: sub.tenantId, ...extra };
 
     let target: "active" | "past_due" | null = null;
     if (status === "rejected" || status === "refunded" || status === "charged_back") {
@@ -175,12 +184,36 @@ export async function applyAuthorizedPayment(
     } else if (status === "approved") {
       if (sub.status === "past_due") target = "active";
     }
-    if (!target) return { applied: "unchanged" as const, tenantId: sub.tenantId };
+    if (!target) return { applied: "unchanged" as const, tenantId: sub.tenantId, ...extra };
 
     await tx
       .update(billingSubscriptions)
       .set({ status: target, updatedAt: now })
       .where(eq(billingSubscriptions.id, sub.id));
-    return { applied: target === "active" ? ("activated" as const) : ("past_due" as const), tenantId: sub.tenantId };
+    return {
+      applied: target === "active" ? ("activated" as const) : ("past_due" as const),
+      tenantId: sub.tenantId,
+      ...extra,
+    };
   });
+}
+
+export type PendingSettle = { subscriptionId: string; mpPreapprovalId: string; change: PendingPlanChange };
+
+/**
+ * Efetiva a mudança agendada: primeiro o valor no MP (se falhar, nada muda aqui e o aviso é reenviado),
+ * depois a linha. O filtro por `pending_change` não nulo torna o segundo passo seguro de repetir.
+ */
+export async function settlePendingChange(db: Db, gw: BillingGateway, s: PendingSettle, now: Date): Promise<void> {
+  await gw.updatePreapprovalAmount(s.mpPreapprovalId, s.change.amountCents);
+  await db
+    .update(billingSubscriptions)
+    .set({
+      planId: s.change.planId,
+      autoAgenda: s.change.autoAgenda,
+      amountCents: s.change.amountCents,
+      pendingChange: null,
+      updatedAt: now,
+    })
+    .where(and(eq(billingSubscriptions.id, s.subscriptionId), isNotNull(billingSubscriptions.pendingChange)));
 }

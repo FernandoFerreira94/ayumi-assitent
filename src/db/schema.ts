@@ -757,6 +757,15 @@ export const paymentEvents = pgTable("payment_events", {
 export type BillingSubStatus = "pending" | "active" | "past_due" | "canceled" | "expired";
 export type BillingPayStatus = "approved" | "pending" | "rejected" | "refunded" | "charged_back" | "cancelled";
 
+/** Mudança agendada para a próxima cobrança (descer faixa ou desligar a Agenda automática). */
+export type PendingPlanChange = {
+  planId: "individual" | "empresa_2_3" | "empresa_4_6" | "empresa_7_10";
+  interval: "month" | "year";
+  autoAgenda: boolean;
+  amountCents: number;
+  requestedAt: string;
+};
+
 /** Assinatura do estabelecimento na Bubbly (0122). Escrita só pelo dono do banco; app_user só lê. */
 export const billingSubscriptions = pgTable("billing_subscriptions", {
   id: uuid("id").primaryKey().defaultRandom(),
@@ -774,6 +783,9 @@ export const billingSubscriptions = pgTable("billing_subscriptions", {
   currentPeriodEnd: timestamp("current_period_end", { withTimezone: true }),
   nextPaymentAt: timestamp("next_payment_at", { withTimezone: true }),
   canceledAt: timestamp("canceled_at", { withTimezone: true }),
+  cancelAtPeriodEnd: boolean("cancel_at_period_end").notNull().default(false),
+  autoAgenda: boolean("auto_agenda").notNull().default(false),
+  pendingChange: jsonb("pending_change").$type<PendingPlanChange | null>(),
   /** Motivo escolhido ao cancelar (0124): caro, pouco_movimento, nao_consegui_usar, outro_sistema, outro */
   cancelReason: text("cancel_reason"),
   /** Marcou "Receber novidades da Bubbly" ao cancelar (0124) */

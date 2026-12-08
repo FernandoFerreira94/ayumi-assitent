@@ -66,8 +66,8 @@ export async function loadPlanView(tenantId: string, userEmail: string, env: Env
   const state = s.status === "expired" ? "none" : s.status;
   const cancelAtPeriodEnd =
     s.status === "canceled"
-      ? !!s.currentPeriodEnd && s.currentPeriodEnd.getTime() > Date.now()
-      : s.canceledAt !== null && (s.status === "active" || s.status === "past_due");
+      ? s.cancelAtPeriodEnd || (!!s.currentPeriodEnd && s.currentPeriodEnd.getTime() > Date.now())
+      : s.cancelAtPeriodEnd && (s.status === "active" || s.status === "past_due");
   return {
     ...base,
     state,

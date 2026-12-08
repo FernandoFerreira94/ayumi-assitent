@@ -4,7 +4,7 @@ import { getDb } from "@/db/client";
 import { billingEvents } from "@/db/schema";
 import { errCode } from "@/lib/log";
 import { verifyMpSignature } from "@/features/payments/signature";
-import { applyAuthorizedPayment, applyPreapproval, type Applied } from "./apply";
+import { applyAuthorizedPayment, applyPreapproval, settlePendingChange, type Applied, type PendingSettle } from "./apply";
 import { billingEnabled } from "./flags";
 import { MpApiError, type BillingGateway } from "./gateway";
 
@@ -85,7 +85,10 @@ export async function handleBillingWebhook(
     if (collector !== null && wrongCollector((await gw.getPreapproval(ap.preapprovalId)).collectorId)) {
       applied = "ignored";
     } else {
-      ({ applied, tenantId } = await applyAuthorizedPayment(db, ap, ap.preapprovalId, now));
+      let settle: PendingSettle | undefined;
+      ({ applied, tenantId, settle } = await applyAuthorizedPayment(db, ap, ap.preapprovalId, now));
+      // Antes de marcar o aviso como tratado: se o MP recusar o novo valor, o 500 faz o aviso voltar
+      if (settle) await settlePendingChange(db, gw, settle, now);
     }
   }
   } catch (e) {

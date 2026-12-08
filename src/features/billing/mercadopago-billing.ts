@@ -147,5 +147,13 @@ export function createMercadoPagoBilling(env: Env = process.env, fetchImpl: Fetc
       checkId(id);
       await call(`/preapproval/${id}`, { method: "PUT", body: { status: "cancelled" } });
     },
+
+    async updatePreapprovalAmount(id, amountCents) {
+      checkId(id);
+      await call(`/preapproval/${id}`, {
+        method: "PUT",
+        body: { auto_recurring: { transaction_amount: toAmount(amountCents), currency_id: "BRL" } },
+      });
+    },
   };
 }

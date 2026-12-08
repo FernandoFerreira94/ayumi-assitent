@@ -1,5 +1,5 @@
 import type { MpPreapproval } from "./gateway";
-import { getPlan, priceCents, type BillingInterval } from "./plans";
+import { autoAgendaPriceCents, getPlan, priceCents, type BillingInterval } from "./plans";
 
 export type SubStatus = "pending" | "active" | "past_due" | "canceled" | "expired";
 
@@ -27,7 +27,7 @@ export function mapPreapprovalStatus(mp: MpPreapproval["status"], current: SubSt
  * (preço de tabela no cartão, que é o que vai para o `/preapproval`), nunca do aviso.
  */
 export function matchesPlan(
-  sub: { id: string; planId: string; interval: BillingInterval },
+  sub: { id: string; planId: string; interval: BillingInterval; autoAgenda?: boolean },
   mp: { externalReference: string | null; amountCents: number; currency: string; interval: BillingInterval },
 ): boolean {
   const plan = getPlan(sub.planId);
@@ -36,6 +36,7 @@ export function matchesPlan(
     mp.externalReference === sub.id &&
     mp.currency === "BRL" &&
     mp.interval === sub.interval &&
-    mp.amountCents === priceCents(plan, sub.interval)
+    mp.amountCents ===
+      priceCents(plan, sub.interval) + (sub.autoAgenda ? autoAgendaPriceCents(plan.id, sub.interval) : 0)
   );
 }

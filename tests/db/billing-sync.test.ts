@@ -49,6 +49,9 @@ d("conferência periódica das assinaturas (Postgres real)", () => {
       async cancelPreapproval(id) {
         canceled.push(id);
       },
+      async updatePreapprovalAmount() {
+        throw new Error("não deve alterar valor");
+      },
     };
     return { gw, canceled, reads };
   };

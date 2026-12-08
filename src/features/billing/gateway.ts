@@ -46,4 +46,6 @@ export interface BillingGateway {
   getPreapproval(id: string): Promise<MpPreapproval>;
   getAuthorizedPayment(id: string): Promise<MpAuthorizedPayment>;
   cancelPreapproval(id: string): Promise<void>;
+  /** Muda o valor das próximas cobranças da assinatura (vale na hora). */
+  updatePreapprovalAmount(id: string, amountCents: number): Promise<void>;
 }

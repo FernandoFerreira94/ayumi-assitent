@@ -12,6 +12,7 @@ const gw = {
   getPreapproval: vi.fn(),
   getAuthorizedPayment: vi.fn(),
   cancelPreapproval: vi.fn(),
+  updatePreapprovalAmount: vi.fn(),
 } satisfies BillingGateway;
 vi.mock("@/features/billing/mercadopago-billing", () => ({ createMercadoPagoBilling: () => gw }));
 
@@ -177,6 +178,86 @@ d("ações de assinatura do estabelecimento (Postgres real)", () => {
     expect(gw.createPreapproval).not.toHaveBeenCalled();
   });
 
+  it("início grava auto_agenda conforme o pedido", async () => {
+    await act.startSubscriptionAction(input({ autoAgenda: true }));
+    expect((await rows())[0]).toMatchObject({ auto_agenda: true, amount_cents: 7980 });
+  });
+
+  describe("changePlanAction", () => {
+    const change = (o: Record<string, unknown> = {}) =>
+      act.changePlanAction({ planId: "individual", interval: "month", autoAgenda: false, ...o });
+    const team = async (n: number) => {
+      for (let i = 0; i < n; i++) await member(`u-t${i}`, `t${i}@teste.local`);
+    };
+
+    it("ligar Agenda (subir): atualiza o valor no MP na hora e na linha", async () => {
+      const id = await live();
+      expect(await change({ autoAgenda: true })).toEqual({ ok: true, data: {} });
+      expect(gw.updatePreapprovalAmount).toHaveBeenCalledWith("pre-live", 7980);
+      expect((await rows()).find((s) => s.id === id)).toMatchObject({ amount_cents: 7980, auto_agenda: true, pending_change: null });
+    });
+
+    it("subir de faixa (com a equipe cabendo): troca plano e valor; faixa pequena demais: BILLING_SEATS_EXCEED", async () => {
+      await live();
+      await team(2);
+      expect(await change({ planId: "empresa_2_3" })).toMatchObject({ ok: true });
+      expect(gw.updatePreapprovalAmount).toHaveBeenCalledWith("pre-live", 12990);
+      expect((await rows())[0]).toMatchObject({ plan_id: "empresa_2_3", amount_cents: 12990 });
+      expect(await change({ planId: "individual" })).toMatchObject({ ok: false, code: "BILLING_SEATS_EXCEED", field: "3" });
+    });
+
+    it("descer ou desligar Agenda: só grava pending_change, sem tocar no MP nem no valor atual", async () => {
+      await live({ plan: "empresa_2_3", amount: 21480 });
+      await admin`update billing_subscriptions set auto_agenda = true where tenant_id = ${T}`;
+      await team(2);
+      expect(await change({ planId: "empresa_2_3", autoAgenda: false })).toEqual({ ok: true, data: {} });
+      expect(gw.updatePreapprovalAmount).not.toHaveBeenCalled();
+      const [s] = await rows();
+      expect(s.amount_cents).toBe(21480);
+      expect(s.pending_change).toMatchObject({ planId: "empresa_2_3", interval: "month", autoAgenda: false, amountCents: 12990 });
+    });
+
+    it("subir depois de agendar descida cancela o agendamento", async () => {
+      await live();
+      await admin`update billing_subscriptions set pending_change = ${admin.json({ planId: "individual", interval: "month", autoAgenda: false, amountCents: 3990, requestedAt: new Date().toISOString() })} where tenant_id = ${T}`;
+      await change({ autoAgenda: true });
+      expect((await rows())[0].pending_change).toBeNull();
+    });
+
+    it("MP recusa o novo valor: BILLING_UNAVAILABLE e nada muda", async () => {
+      await live();
+      gw.updatePreapprovalAmount.mockRejectedValueOnce(new MpApiError(500));
+      expect(await change({ autoAgenda: true })).toMatchObject({ ok: false, code: "BILLING_UNAVAILABLE" });
+      expect((await rows())[0]).toMatchObject({ amount_cents: 3990, auto_agenda: false });
+    });
+
+    it("mensal para anual reaproveita switchToYearly; anual para mensal é recusado", async () => {
+      await live();
+      gw.createPreapproval.mockResolvedValueOnce({ id: "pre-y", initPoint: "https://mp.test/checkout/pre-y" });
+      expect(await change({ interval: "year" })).toEqual({ ok: true, data: { url: "https://mp.test/checkout/pre-y" } });
+      await admin`delete from billing_subscriptions where tenant_id = ${T} and status = 'pending'`;
+      await admin`update billing_subscriptions set interval = 'year', amount_cents = 39900 where tenant_id = ${T}`;
+      expect(await change({ interval: "month" })).toMatchObject({ ok: false, code: "VALIDATION" });
+    });
+
+    it("sem assinatura: NOT_FOUND; chave desligada: BILLING_UNAVAILABLE; plano à venda inexistente: BILLING_PLAN_UNAVAILABLE", async () => {
+      expect(await change()).toMatchObject({ ok: false, code: "NOT_FOUND" });
+      await live();
+      expect(await change({ planId: "x" })).toMatchObject({ ok: false, code: "BILLING_PLAN_UNAVAILABLE" });
+      vi.stubEnv("BILLING_ENABLED", "");
+      expect(await change()).toMatchObject({ ok: false, code: "BILLING_UNAVAILABLE" });
+    });
+
+    it("limite por hora: RATE_LIMITED", async () => {
+      await live();
+      for (let i = 0; i < 4; i++) {
+        await admin`insert into billing_subscriptions (tenant_id, plan_id, interval, status, amount_cents)
+          values (${T}, 'individual', 'month', 'expired', 3990)`;
+      }
+      expect(await change({ autoAgenda: true })).toMatchObject({ ok: false, code: "RATE_LIMITED" });
+    });
+  });
+
   it("cancelar chama o MP, marca canceled_at e não apaga nada", async () => {
     const id = await live();
     expect(await act.cancelSubscriptionAction()).toEqual({ ok: true, data: undefined });
@@ -185,6 +266,7 @@ d("ações de assinatura do estabelecimento (Postgres real)", () => {
     expect(s.id).toBe(id);
     expect(s.status).toBe("active");
     expect(s.canceled_at).not.toBeNull();
+    expect(s.cancel_at_period_end).toBe(true);
     const pv = await view.loadPlanView(T, session.userEmail, { BILLING_ENABLED: "true" });
     expect(pv).toMatchObject({ state: "active", cancelAtPeriodEnd: true, planId: "individual", amountCents: 3990 });
   });
@@ -214,6 +296,7 @@ d("ações de assinatura do estabelecimento (Postgres real)", () => {
   it("switchToYearly mantém a Agenda automática no valor anual e recusa quem não tem assinatura ou já é anual", async () => {
     expect(await act.switchToYearlyAction()).toMatchObject({ ok: false, code: "NOT_FOUND" });
     await live({ amount: 7980 });
+    await admin`update billing_subscriptions set auto_agenda = true where tenant_id = ${T}`;
     await act.switchToYearlyAction();
     expect((await rows()).find((s) => s.status === "pending")!.amount_cents).toBe(79800);
     await admin`delete from billing_subscriptions where tenant_id = ${T} and status = 'pending'`;

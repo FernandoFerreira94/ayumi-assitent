@@ -21,6 +21,12 @@ CREATE TABLE billing_subscriptions (
   current_period_end timestamptz,
   next_payment_at timestamptz,
   canceled_at timestamptz,
+  -- Cancelada, mas vale até o fim do período já pago
+  cancel_at_period_end boolean NOT NULL DEFAULT false,
+  -- Inclui a Agenda automática no valor (o valor esperado vem sempre do plans.json)
+  auto_agenda boolean NOT NULL DEFAULT false,
+  -- Descida de faixa ou Agenda desligada, aplicada na próxima cobrança: { planId, interval, autoAgenda, amountCents, requestedAt }
+  pending_change jsonb,
   created_at timestamptz NOT NULL DEFAULT now(),
   updated_at timestamptz NOT NULL DEFAULT now()
 );

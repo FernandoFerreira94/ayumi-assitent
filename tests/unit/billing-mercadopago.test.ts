@@ -158,6 +158,22 @@ describe("cancelPreapproval", () => {
   });
 });
 
+describe("updatePreapprovalAmount", () => {
+  it("faz PUT só com o novo valor em reais", async () => {
+    const { fetchFn, gw } = setup(json({ id: "mp-1" }));
+    await gw.updatePreapprovalAmount("mp-1", 7980);
+    const c = lastCall(fetchFn);
+    expect(c.url).toBe("https://api.mercadopago.com/preapproval/mp-1");
+    expect(c.init.method).toBe("PUT");
+    expect(c.body).toEqual({ auto_recurring: { transaction_amount: "79.80", currency_id: "BRL" } });
+  });
+
+  it("recusa id inválido", async () => {
+    const { gw } = setup(json({}));
+    await expect(gw.updatePreapprovalAmount("../1", 100)).rejects.toBeInstanceOf(MpApiError);
+  });
+});
+
 describe("erros", () => {
   it.each([401, 403])("%i vira MpAuthError", async (status) => {
     const { gw } = setup(json({ message: "x" }, status));
