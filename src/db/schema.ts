@@ -1089,3 +1089,32 @@ export const depositProofs = pgTable(
     index("deposit_proofs_created").on(t.createdAt),
   ],
 );
+
+/** Lista de espera (0125): cliente que quer vaga quando nenhum horário serve. Vale 30 dias; `service_ids` fica ordenado. */
+export const waitlistEntries = pgTable(
+  "waitlist_entries",
+  {
+    id: uuid("id").primaryKey().defaultRandom(),
+    tenantId: uuid("tenant_id")
+      .notNull()
+      .references(() => tenants.id, { onDelete: "cascade" }),
+    clientId: uuid("client_id").notNull(),
+    serviceIds: uuid("service_ids").array().notNull(),
+    /** 0-6 (0 = domingo); vazio = qualquer dia */
+    weekdays: smallint("weekdays")
+      .array()
+      .notNull()
+      .default(sql`'{}'`),
+    /** manha | tarde | noite; vazio = qualquer turno */
+    shifts: text("shifts")
+      .array()
+      .notNull()
+      .default(sql`'{}'`),
+    status: text("status").notNull().default("waiting").$type<"waiting" | "booked" | "removed" | "expired">(),
+    source: text("source").notNull().default("owner").$type<"owner" | "public">(),
+    expiresAt: timestamp("expires_at", { withTimezone: true }).notNull(),
+    appointmentId: uuid("appointment_id"),
+    createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
+  },
+  (t) => [index("waitlist_entries_status").on(t.tenantId, t.status, t.expiresAt)],
+);

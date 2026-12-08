@@ -1,0 +1,44 @@
+"use server";
+
+import { revalidatePath } from "next/cache";
+import { z } from "zod";
+import { withTenant } from "@/db/client";
+import { fail, ok, type ActionResult } from "@/lib/errors";
+import { requireTenant } from "@/lib/tenant";
+import { addToWaitlist, removeFromWaitlist } from "./core";
+
+const addInput = z.object({
+  clientId: z.uuid(),
+  serviceIds: z.array(z.uuid(), "Escolha o serviço").min(1, "Escolha o serviço").max(10),
+  weekdays: z.array(z.number().int().min(0).max(6)).max(7),
+  shifts: z.array(z.enum(["manha", "tarde", "noite"])).max(3),
+});
+
+/** A dona coloca a cliente na lista de espera (a entrada pelo link público é da Task 8). */
+export async function addToWaitlistAction(raw: unknown): Promise<ActionResult<{ id: string }>> {
+  const { tenantId } = await requireTenant();
+  const parsed = addInput.safeParse(raw);
+  if (!parsed.success) return fail("VALIDATION", String(parsed.error.issues[0]?.path[0] ?? ""));
+  try {
+    const res = await withTenant(tenantId, (tx) =>
+      addToWaitlist(tx, tenantId, { ...parsed.data, source: "owner" }, new Date()),
+    );
+    if (res.ok) revalidatePath("/clientes");
+    return res;
+  } catch {
+    return fail("UNKNOWN");
+  }
+}
+
+export async function removeFromWaitlistAction(id: string): Promise<ActionResult> {
+  const { tenantId } = await requireTenant();
+  if (!z.uuid().safeParse(id).success) return fail("VALIDATION");
+  try {
+    const changed = await withTenant(tenantId, (tx) => removeFromWaitlist(tx, id));
+    if (!changed) return fail("NOT_FOUND");
+    revalidatePath("/clientes");
+    return ok();
+  } catch {
+    return fail("UNKNOWN");
+  }
+}

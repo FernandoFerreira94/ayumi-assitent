@@ -1,0 +1,131 @@
+"use client";
+
+import { useState, useTransition } from "react";
+import { Drawer } from "vaul";
+import { notify } from "@/components/feedback/toast";
+import { SidePanelClose, sheetClass, useSheetSide } from "@/components/ui/AdaptiveSheet";
+import { messageFor, type ErrorCode } from "@/lib/errors";
+import { firstName } from "@/lib/names";
+import { addToWaitlistAction } from "./actions";
+import { SHIFT_LABEL, WAITLIST_DAYS, type Shift } from "./rules";
+
+const chip =
+  "inline-flex min-h-11 items-center justify-center rounded-full border border-line bg-surface px-4 text-sm font-bold transition-colors aria-pressed:border-primary aria-pressed:bg-primary aria-pressed:text-on-primary";
+const DAYS = ["Dom", "Seg", "Ter", "Qua", "Qui", "Sex", "Sáb"];
+const SHIFTS: Shift[] = ["manha", "tarde", "noite"];
+
+const toggle = <T,>(list: T[], v: T) => (list.includes(v) ? list.filter((x) => x !== v) : [...list, v]);
+
+/**
+ * Folha "Lista de espera": cliente e serviço já vêm do Agendar; a dona só marca dias e turnos
+ * (sem marcar = qualquer um). Nada é enviado para a cliente. Abre por cima do Agendar, por isso é aninhada.
+ */
+export function WaitlistSheet({
+  open,
+  onOpenChange,
+  clientId,
+  clientName,
+  serviceIds,
+  serviceNames,
+  onAdded,
+}: {
+  open: boolean;
+  onOpenChange: (open: boolean) => void;
+  clientId: string;
+  clientName: string;
+  serviceIds: string[];
+  serviceNames: string;
+  onAdded?: () => void;
+}) {
+  const side = useSheetSide();
+  const [weekdays, setWeekdays] = useState<number[]>([]);
+  const [shifts, setShifts] = useState<Shift[]>([]);
+  const [error, setError] = useState<ErrorCode | null>(null);
+  const [pending, start] = useTransition();
+
+  function save() {
+    setError(null);
+    start(async () => {
+      const res = await addToWaitlistAction({ clientId, serviceIds, weekdays, shifts }).catch(() => null);
+      if (!res?.ok) {
+        setError(res && !res.ok ? res.code : "NETWORK");
+        return;
+      }
+      onOpenChange(false);
+      notify.success(`${firstName(clientName)} entrou na lista de espera`);
+      onAdded?.();
+    });
+  }
+
+  return (
+    <Drawer.NestedRoot
+      direction={side}
+      open={open}
+      onOpenChange={(next) => {
+        onOpenChange(next);
+        if (next) setError(null);
+      }}
+      repositionInputs={false}
+    >
+      <Drawer.Portal>
+        <Drawer.Overlay className="fixed inset-0 z-50 bg-black/30" />
+        <Drawer.Content
+          className={sheetClass(
+            side,
+            "fixed inset-x-0 bottom-0 mx-auto max-h-[86dvh] max-w-[520px] rounded-t-3xl outline-none",
+            "sheet z-60 flex flex-col",
+          )}
+        >
+          <SidePanelClose />
+          <div className="min-h-0 flex-1 overflow-y-auto px-5 pt-4 md:px-0">
+            <Drawer.Title className="text-xl font-bold">Lista de espera</Drawer.Title>
+            <Drawer.Description className="pb-3 text-sm font-semibold text-muted">
+              {clientName} · {serviceNames}
+            </Drawer.Description>
+            <p className="pb-2 text-xs font-bold uppercase tracking-wide text-muted">Dias</p>
+            <div role="group" aria-label="Dias" className="flex flex-wrap gap-2">
+              {DAYS.map((label, i) => (
+                <button key={label} type="button" aria-pressed={weekdays.includes(i)} onClick={() => setWeekdays(toggle(weekdays, i))} className={chip}>
+                  {label}
+                </button>
+              ))}
+              <button type="button" aria-pressed={weekdays.length === 0} onClick={() => setWeekdays([])} className={chip}>
+                Qualquer dia
+              </button>
+            </div>
+            <p className="pb-2 pt-4 text-xs font-bold uppercase tracking-wide text-muted">Turno</p>
+            <div role="group" aria-label="Turno" className="flex flex-wrap gap-2">
+              {SHIFTS.map((s) => (
+                <button key={s} type="button" aria-pressed={shifts.includes(s)} onClick={() => setShifts(toggle(shifts, s))} className={chip}>
+                  {SHIFT_LABEL[s]}
+                </button>
+              ))}
+              <button type="button" aria-pressed={shifts.length === 0} onClick={() => setShifts([])} className={chip}>
+                Qualquer turno
+              </button>
+            </div>
+            <p className="pt-4 text-sm font-semibold text-muted">
+              Vale {WAITLIST_DAYS} dias. Quando abrir um horário que sirva, você recebe um aviso. Nada é enviado para o cliente.
+            </p>
+            {error ? (
+              <p role="alert" className="mt-3 rounded-2xl bg-fail-bg px-4 py-3 text-sm font-semibold text-fail">
+                {error === "VALIDATION" || error === "NOT_FOUND" ? "Escolha o serviço" : messageFor(error)}
+              </p>
+            ) : null}
+          </div>
+          <div className="px-5 pt-3 pb-[max(env(safe-area-inset-bottom),20px)] md:px-0 md:pb-0">
+            <button
+              type="button"
+              onClick={save}
+              disabled={pending}
+              className="btn-tint flex min-h-13 w-full items-center justify-center gap-2 rounded-full px-5 font-bold disabled:opacity-70"
+            >
+              {pending ? <span className="spin" aria-hidden="true" /> : null}
+              {pending ? "Colocando…" : "Colocar na lista"}
+            </button>
+          </div>
+        </Drawer.Content>
+      </Drawer.Portal>
+    </Drawer.NestedRoot>
+  );
+}
