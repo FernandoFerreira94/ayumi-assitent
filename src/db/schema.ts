@@ -132,6 +132,14 @@ export const tenants = pgTable("tenants", {
   /** Página de pagamento aceita cartão (taxa maior que Pix) */
   acceptCard: boolean("accept_card").notNull().default(true),
   createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
+  /** Pós-cancelamento (0124): início do "só consulta" (fim do período pago); null = conta normal */
+  readOnlySince: timestamp("read_only_since", { withTimezone: true }),
+  /** Quando os dados de operação são apagados (read_only_since + 90 dias) */
+  purgeAt: timestamp("purge_at", { withTimezone: true }),
+  /** Quando o e-mail de 7 dias antes foi enviado (uma vez) */
+  purgeWarnedAt: timestamp("purge_warned_at", { withTimezone: true }),
+  /** Quando a limpeza rodou: a conta fica "encerrada" até "Começar de novo" */
+  closedAt: timestamp("closed_at", { withTimezone: true }),
 });
 
 export const clients = pgTable(
@@ -766,6 +774,10 @@ export const billingSubscriptions = pgTable("billing_subscriptions", {
   currentPeriodEnd: timestamp("current_period_end", { withTimezone: true }),
   nextPaymentAt: timestamp("next_payment_at", { withTimezone: true }),
   canceledAt: timestamp("canceled_at", { withTimezone: true }),
+  /** Motivo escolhido ao cancelar (0124): caro, pouco_movimento, nao_consegui_usar, outro_sistema, outro */
+  cancelReason: text("cancel_reason"),
+  /** Marcou "Receber novidades da Bubbly" ao cancelar (0124) */
+  marketingOptIn: boolean("marketing_opt_in").notNull().default(false),
   createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
   updatedAt: timestamp("updated_at", { withTimezone: true }).notNull().defaultNow(),
 });
@@ -785,6 +797,22 @@ export const billingPayments = pgTable("billing_payments", {
   status: text("status").$type<BillingPayStatus>().notNull(),
   statusDetail: text("status_detail"),
   paidAt: timestamp("paid_at", { withTimezone: true }),
+  createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
+});
+
+/** Cortesia por período (0124): usa tudo sem pagar e a cobrança volta no fim. Uma `cancel_offer` por assinatura. */
+export const billingCourtesyGrants = pgTable("billing_courtesy_grants", {
+  id: uuid("id").primaryKey().defaultRandom(),
+  tenantId: uuid("tenant_id")
+    .notNull()
+    .references(() => tenants.id, { onDelete: "cascade" }),
+  subscriptionId: uuid("subscription_id").references(() => billingSubscriptions.id, { onDelete: "cascade" }),
+  days: integer("days").notNull(),
+  source: text("source").$type<"cancel_offer" | "admin">().notNull(),
+  reason: text("reason"),
+  grantedBy: text("granted_by"),
+  startsAt: timestamp("starts_at", { withTimezone: true }).notNull(),
+  endsAt: timestamp("ends_at", { withTimezone: true }).notNull(),
   createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
 });
 

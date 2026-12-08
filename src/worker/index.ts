@@ -20,6 +20,7 @@ import { mpEnabled } from "@/features/payments/accounts";
 import { runBillingSync } from "@/features/billing/sync-run";
 import { createMercadoPagoBilling } from "@/features/billing/mercadopago-billing";
 import { billingEnabled } from "@/features/billing/flags";
+import { realClosureDeps, runAccountClosure } from "@/features/billing/closure-run";
 import { tenants } from "@/db/schema";
 import { isNotNull } from "drizzle-orm";
 
@@ -32,6 +33,7 @@ const AUTO_DONE_QUEUE = "auto-done";
 const RECURRING_QUEUE = "recurring-expenses";
 const PAYMENTS_QUEUE = "payments-sync";
 const BILLING_QUEUE = "billing-sync";
+const CLOSURE_QUEUE = "account-closure";
 const log = ({
   level,
   msg,
@@ -96,6 +98,15 @@ async function main() {
     if (!billingEnabled()) return;
     const r = await runBillingSync(createMercadoPagoBilling());
     if (r.checked) log({ level: r.failed ? "warn" : "info", msg: "billing_sync_run", ...r });
+  });
+  // Pós-cancelamento: quem passou do fim do período pago entra em "só consulta" e, depois, aviso e limpeza (só com BILLING_ENABLED)
+  await boss.createQueue(CLOSURE_QUEUE);
+  await boss.schedule(CLOSURE_QUEUE, "0 * * * *");
+  await boss.work(CLOSURE_QUEUE, async () => {
+    if (!billingEnabled()) return;
+    const r = await runAccountClosure(realClosureDeps());
+    if (r.enteredReadOnly || r.warned || r.purged || r.failed)
+      log({ level: r.failed ? "warn" : "info", msg: "account_closure_run", ...r });
   });
   // Limpeza diária (LGPD/Marco Civil): registro de acesso > 200 dias e conversas > 12 meses
   await boss.createQueue(RETENTION_QUEUE);

@@ -243,4 +243,24 @@ d("transições da assinatura (Postgres real)", () => {
     expect((await row(id)).status).toBe("canceled");
     expect(await payments()).toHaveLength(1);
   });
+  it("ativar zera read_only_since, purge_at e purge_warned_at só do próprio estabelecimento", async () => {
+    await admin`update tenants set read_only_since = ${NOW}, purge_at = ${NEXT}, purge_warned_at = ${NOW} where id in (${A}, ${B})`;
+    const id = await sub(A, "pending");
+    expect((await apply.applyPreapproval(db, pre("pre-1", id), NOW)).applied).toBe("activated");
+    const [a] = await admin`select read_only_since, purge_at, purge_warned_at from tenants where id = ${A}`;
+    expect(a).toEqual({ read_only_since: null, purge_at: null, purge_warned_at: null });
+    const [b] = await admin`select read_only_since, purge_at, purge_warned_at from tenants where id = ${B}`;
+    expect(b.read_only_since).toEqual(NOW);
+    expect(b.purge_at).toEqual(NEXT);
+  });
+
+  it("aviso repetido ou cancelamento não mexem nas datas do só consulta", async () => {
+    const id = await sub(A, "canceled", { mp: "pre-1" });
+    await admin`update tenants set read_only_since = ${NOW}, purge_at = ${NEXT} where id = ${A}`;
+    await apply.applyPreapproval(db, pre("pre-1", id, { status: "cancelled" }), NOW);
+    await apply.applyPreapproval(db, pre("pre-1", id), NOW);
+    const [a] = await admin`select read_only_since, purge_at from tenants where id = ${A}`;
+    expect(a.read_only_since).toEqual(NOW);
+    expect(a.purge_at).toEqual(NEXT);
+  });
 });

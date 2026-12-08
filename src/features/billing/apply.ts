@@ -1,6 +1,6 @@
 import { and, eq } from "drizzle-orm";
 import type { getDb } from "@/db/client";
-import { billingPayments, billingSubscriptions, type BillingPayStatus } from "@/db/schema";
+import { billingPayments, billingSubscriptions, tenants, type BillingPayStatus } from "@/db/schema";
 import type { MpAuthorizedPayment, MpPreapproval } from "./gateway";
 import { mapPreapprovalStatus, matchesPlan } from "./rules";
 
@@ -107,6 +107,11 @@ export async function applyPreapproval(
         updatedAt: now,
       })
       .where(eq(billingSubscriptions.id, sub.id));
+    // Reativar sai do "só consulta" na mesma transação: o job do dia seguinte não apaga nada
+    await tx
+      .update(tenants)
+      .set({ readOnlySince: null, purgeAt: null, purgeWarnedAt: null })
+      .where(eq(tenants.id, sub.tenantId));
     return { applied: "activated" as const, tenantId: sub.tenantId, cancelOldMpId };
   });
 }
