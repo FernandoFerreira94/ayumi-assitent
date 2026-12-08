@@ -84,16 +84,18 @@ const NOTHING: GoogleCheck = { warnings: [], autoUpdated: 0 };
 
 /**
  * Checagem do vínculo com o Google ao abrir Clientes (roda por trás da tela). Nunca falha para a tela: sem Google,
- * sem permissão de contatos, token expirado ou rede fora = nada a mostrar. Conta só leitura não grava nem avisa.
+ * sem permissão de contatos, token expirado ou rede fora = nada a mostrar. Conta só leitura não checa.
  */
 export async function checkGoogleContacts(): Promise<ActionResult<GoogleCheck>> {
-  const { tenantId } = await requireTenant();
+  // Só leitura: nem chama o Google (não grava vínculo nem mostra aviso que não daria para resolver)
+  const writable = await writableOrReadOnly();
+  if (!writable.ok) return ok(NOTHING);
+  const { tenantId } = writable;
   try {
     const token = await googleAccessToken(tenantId);
     if (!token) return ok(NOTHING);
     const people = await fetchGooglePeople(token);
-    const writable = await writableOrReadOnly();
-    const r = await withTenant(tenantId, (tx) => syncGoogleContacts(tx, people, writable.ok));
+    const r = await withTenant(tenantId, (tx) => syncGoogleContacts(tx, people, true));
     if (r.autoUpdated > 0) revalidatePath("/clientes");
     return ok(r);
   } catch (e) {
