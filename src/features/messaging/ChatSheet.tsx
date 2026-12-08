@@ -106,11 +106,21 @@ export function ChatSheet({
   const [history, setHistory] = useState<ConversationMessage[] | null>(null);
   const [loadFailed, setLoadFailed] = useState(false);
   const [locals, setLocals] = useState<Local[]>([]);
-  const [text, setText] = useState("");
+  // Montada já aberta (controlada de fora): o texto pronto entra de uma vez
+  const [text, setText] = useState(() => (controlledOpen ? (initialText ?? "") : ""));
   const seq = useRef(0);
   const end = useRef<HTMLDivElement>(null);
   const lastCount = useRef(0);
   const Root = nested ? Drawer.NestedRoot : Drawer.Root;
+  const field = useRef<HTMLTextAreaElement>(null);
+
+  // O campo cresce com o texto (até ~5 linhas, como o do WhatsApp), inclusive com o texto pronto que já entra grande
+  useEffect(() => {
+    const el = field.current;
+    if (!el) return;
+    el.style.height = "auto";
+    el.style.height = `${Math.min(el.scrollHeight, 128)}px`;
+  }, [text, open]);
 
   async function refresh() {
     const res = await loadConversation(clientId).catch(() => null);
@@ -314,18 +324,14 @@ export function ChatSheet({
               className="flex items-end gap-2 px-2 pt-2 pb-[max(env(safe-area-inset-bottom),10px)] [html[data-kb]_&]:pb-2"
             >
               <textarea
+                ref={field}
                 value={text}
-                onChange={(e) => {
-                  setText(e.target.value);
-                  // Cresce com o texto até umas 5 linhas, como o campo do WhatsApp
-                  e.target.style.height = "auto";
-                  e.target.style.height = `${Math.min(e.target.scrollHeight, 128)}px`;
-                }}
+                onChange={(e) => setText(e.target.value)}
                 rows={1}
                 maxLength={MAX_MESSAGE}
                 aria-label={`Mensagem para ${clientName}`}
                 placeholder="Mensagem"
-                className="min-h-11 flex-1 resize-none rounded-3xl bg-surface px-4 py-2.5 text-base leading-6 shadow-sm focus:outline-none"
+                className="max-h-32 min-h-11 flex-1 resize-none overflow-y-auto rounded-3xl bg-surface px-4 py-2.5 text-base leading-6 shadow-sm focus:outline-none"
               />
               <button
                 type="submit"
