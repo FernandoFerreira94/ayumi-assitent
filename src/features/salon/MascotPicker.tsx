@@ -45,7 +45,7 @@ export function MascotPicker() {
           disabled={pending}
           className="flex min-h-16 items-center gap-3 rounded-3xl bg-soft px-3 py-2 text-left disabled:opacity-60"
         >
-          <Mascot size={52} mood="happy" season={null} />
+          <Mascot size={52} mood="neutral" season={null} />
           <span className="grid flex-1">
             <b className="text-base">{info.name}</b>
             <span className="text-sm font-semibold text-muted">{info.tag}</span>
