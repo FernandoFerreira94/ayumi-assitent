@@ -114,12 +114,16 @@ export function ChatSheet({
   const Root = nested ? Drawer.NestedRoot : Drawer.Root;
   const field = useRef<HTMLTextAreaElement>(null);
 
-  // O campo cresce com o texto (até ~5 linhas, como o do WhatsApp), inclusive com o texto pronto que já entra grande
+  // Linha = 24px (leading-6), padding vertical = 20px. Com texto, o campo abre com 3 linhas
+  // e cresce até 6; passando disso rola. Vazio, fica numa linha só.
   useEffect(() => {
     const el = field.current;
     if (!el) return;
+    const min = text ? 92 : 44;
     el.style.height = "auto";
-    el.style.height = `${Math.min(el.scrollHeight, 128)}px`;
+    el.style.height = `${Math.min(Math.max(el.scrollHeight, min), 164)}px`;
+    // Texto pronto nunca abre rolado: a primeira linha precisa aparecer
+    if (document.activeElement !== el) el.scrollTop = 0;
   }, [text, open]);
 
   async function refresh() {
@@ -331,7 +335,7 @@ export function ChatSheet({
                 maxLength={MAX_MESSAGE}
                 aria-label={`Mensagem para ${clientName}`}
                 placeholder="Mensagem"
-                className="max-h-32 min-h-11 flex-1 resize-none overflow-y-auto rounded-3xl bg-surface px-4 py-2.5 text-base leading-6 shadow-sm focus:outline-none"
+                className="max-h-[164px] min-h-11 flex-1 resize-none overflow-y-auto rounded-3xl bg-surface px-4 py-2.5 text-base leading-6 shadow-sm focus:outline-none"
               />
               <button
                 type="submit"
