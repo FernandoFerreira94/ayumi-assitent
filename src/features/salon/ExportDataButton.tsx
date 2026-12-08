@@ -3,6 +3,7 @@
 import { useState } from "react";
 import { notify } from "@/components/feedback/toast";
 import { exportMyData } from "./actions";
+import { TileTitle } from "@/components/ui/Icon";
 
 function download(name: string, content: string) {
   const url = URL.createObjectURL(new Blob([content], { type: "text/csv;charset=utf-8" }));
@@ -31,7 +32,9 @@ export function ExportDataButton() {
 
   return (
     <section aria-label="Seus dados" className="glass grid gap-2 rounded-[1.75rem] p-5">
-      <h2 className="font-bold">Seus dados</h2>
+      <TileTitle as="h2" icon="download" tint="blue">
+        Seus dados
+      </TileTitle>
       <p className="text-sm font-semibold text-muted">Baixe seus clientes, agendamentos e despesas em planilhas.</p>
       <button
         type="button"

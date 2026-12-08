@@ -1,6 +1,7 @@
 "use client";
 
 import { useActionState, useState } from "react";
+import { TileTitle } from "@/components/ui/Icon";
 import { MultiSelect } from "@/components/ui/MultiSelect";
 import { SubmitButton } from "@/components/feedback/SubmitButton";
 import { notify } from "@/components/feedback/toast";
@@ -38,7 +39,9 @@ export function SalonForm({
   return (
     <form action={action} className="grid gap-6">
       <section aria-label="Você" className="glass grid gap-3 rounded-[1.75rem] p-5">
-        <h2 className="font-bold">Você</h2>
+        <TileTitle as="h2" icon="user" tint="lavender">
+          Você
+        </TileTitle>
         <label className="grid gap-1 text-sm font-bold">
           Seu nome
           <input
@@ -53,7 +56,9 @@ export function SalonForm({
       </section>
 
       <section aria-label="Seu estabelecimento" className="glass grid gap-3 rounded-[1.75rem] p-5">
-        <h2 className="font-bold">Seu estabelecimento</h2>
+        <TileTitle as="h2" icon="home" tint="orange">
+          Seu estabelecimento
+        </TileTitle>
         <label className="grid gap-1 text-sm font-bold">
           Nome do estabelecimento
           <input
