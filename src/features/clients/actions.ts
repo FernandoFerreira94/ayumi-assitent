@@ -20,8 +20,7 @@ import { clientPackageList } from "@/features/wallet/packages";
 import { walletBalance, walletStatement } from "@/features/wallet/rules";
 import { BULK_DELETE_MAX, clientInput } from "./schema";
 import { fichaCardData, tenantFichaKinds } from "@/features/fichas/core";
-import { fichaSummary } from "@/features/fichas/rules";
-import type { FichaBlockData } from "@/features/fichas/actions";
+import { fichaBlocks, type FichaBlockData } from "@/features/fichas/view";
 import { clientHistoryPage, clientHistorySummary, type HistoryEvent } from "./history";
 import {
   attendanceRate,
@@ -206,18 +205,7 @@ export async function loadClientCard(id: string): Promise<ActionResult<ClientCar
           expiresOn: p.expiresOn,
           expired: p.expired,
         })),
-      fichas: fichaCards.map((c) => ({
-        kind: c.kind,
-        count: c.count,
-        last: c.last
-          ? {
-              id: c.last.id,
-              day: formatShortDate(todayStr(c.last.createdAt)),
-              summary: fichaSummary(c.kind, c.last.data),
-              data: c.last.data,
-            }
-          : null,
-      })),
+      fichas: fichaBlocks(fichaCards),
     });
   } catch {
     return fail("UNKNOWN");

@@ -6,26 +6,12 @@ import { withTenant } from "@/db/client";
 import { clients } from "@/db/schema";
 import { fail, ok, type ActionResult } from "@/lib/errors";
 import { requireTenant } from "@/lib/tenant";
-import { fichaCardData, insertFicha, listFichaVersions, tenantFichaKinds, type FichaVersion } from "./core";
-import { fichaSummary, parseFicha, type ColorData, type FichaKind, type LashData } from "./rules";
-import { formatShortDate, todayStr } from "@/lib/dates";
+import { fichaCardData, insertFicha, listFichaVersions, tenantFichaKinds } from "./core";
+import { parseFicha, type FichaKind } from "./rules";
+import { fichaBlocks, toFichaView, type FichaBlockData, type FichaView } from "./view";
 
 const UUID = /^[0-9a-f-]{36}$/i;
 const isKind = (kind: unknown): kind is FichaKind => kind === "lash" || kind === "color";
-
-export type FichaView = { id: string; day: string; summary: string; data: LashData | ColorData };
-export type FichaBlockData = { kind: FichaKind; last: FichaView | null; count: number };
-
-// Arquivo "use server" só exporta ações assíncronas: os mapeadores ficam locais.
-const toFichaView = (v: FichaVersion): FichaView => ({
-  id: v.id,
-  day: formatShortDate(todayStr(v.createdAt)),
-  summary: fichaSummary(v.kind, v.data),
-  data: v.data,
-});
-
-const fichaBlocks = (cards: { kind: FichaKind; last: FichaVersion | null; count: number }[]): FichaBlockData[] =>
-  cards.map((c) => ({ kind: c.kind, last: c.last ? toFichaView(c.last) : null, count: c.count }));
 
 export type SaveFichaInput = { clientId: string; kind: FichaKind; data: unknown; appointmentId?: string };
 
@@ -63,7 +49,7 @@ export async function loadFichaVersions(clientId: string, kind: FichaKind): Prom
   const { tenantId } = await requireTenant();
   if (!UUID.test(clientId) || !isKind(kind)) return fail("VALIDATION");
   try {
-    const versions: FichaVersion[] = await withTenant(tenantId, (tx) => listFichaVersions(tx, clientId, kind));
+    const versions = await withTenant(tenantId, (tx) => listFichaVersions(tx, clientId, kind));
     return ok(versions.map(toFichaView));
   } catch {
     return fail("UNKNOWN");
