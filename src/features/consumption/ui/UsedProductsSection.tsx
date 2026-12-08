@@ -43,6 +43,7 @@ export function ConcludeWithProductsSheet({
   const [error, setError] = useState<ErrorCode | null>(null);
   const [adding, setAdding] = useState(false);
   const [query, setQuery] = useState("");
+  const [category, setCategory] = useState<string | null>(null);
   const [pending, start] = useTransition();
 
   function onOpenChange(next: boolean) {
@@ -50,6 +51,7 @@ export function ConcludeWithProductsSheet({
     setError(null);
     setAdding(false);
     setQuery("");
+    setCategory(null);
     if (!next) return;
     setCatalog(null);
     void loadConcludeSheet(appointmentId)
@@ -81,8 +83,12 @@ export function ConcludeWithProductsSheet({
     });
   }
 
+  const categories = [...new Set((catalog ?? []).map((p) => p.category).filter((c): c is string => !!c))].sort((a, b) =>
+    a.localeCompare(b, "pt-BR"),
+  );
   const choices = (catalog ?? [])
     .filter((p) => !items.some((i) => i.productId === p.id))
+    .filter((p) => category === null || p.category === category)
     .filter((p) => p.name.toLowerCase().includes(query.trim().toLowerCase()))
     .slice(0, 8);
 
@@ -117,11 +123,12 @@ export function ConcludeWithProductsSheet({
                   const p = byId.get(i.productId);
                   const low = p !== undefined && p.stock - i.qty < 0;
                   return (
-                    <li key={i.productId} className="grid gap-2 rounded-2xl bg-soft px-4 py-3">
+                    <li key={i.productId} className="grid gap-2 rounded-2xl border border-line/60 bg-soft px-4 py-3">
                       <div className="flex items-start justify-between gap-2">
                         <span className="min-w-0">
                           <b className="block truncate text-base">{p?.name ?? "Produto"}</b>
                           <span className="block text-sm font-semibold text-muted">
+                            {p?.category ? `${p.category} · ` : ""}
                             {i.origin === "recipe" ? "da receita do serviço" : "adicionado agora"}
                             {i.kind === "client" && p?.priceCents != null ? ` · ${formatBRL(p.priceCents)} cada` : ""}
                           </span>
@@ -204,6 +211,23 @@ export function ConcludeWithProductsSheet({
                   aria-label="Buscar produto"
                   className="min-h-12 rounded-2xl bg-white/70 px-4 text-base font-semibold"
                 />
+                {categories.length > 0 ? (
+                  <div role="group" aria-label="Categoria" className="flex flex-wrap gap-2">
+                    {categories.map((c) => (
+                      <button
+                        key={c}
+                        type="button"
+                        aria-pressed={category === c}
+                        onClick={() => setCategory(category === c ? null : c)}
+                        className={`min-h-11 rounded-full px-4 text-sm font-bold ${
+                          category === c ? "bg-primary text-white" : "bg-white/60"
+                        }`}
+                      >
+                        {c}
+                      </button>
+                    ))}
+                  </div>
+                ) : null}
                 <ul className="grid grid-cols-1 divide-y divide-line/60 rounded-2xl bg-white/50 px-3">
                   {choices.map((p) => (
                     <li key={p.id}>
@@ -213,10 +237,16 @@ export function ConcludeWithProductsSheet({
                           setItems((cur) => [...cur, { productId: p.id, qty: 1, kind: "salon", origin: "manual" }]);
                           setAdding(false);
                           setQuery("");
+                          setCategory(null);
                         }}
                         className="flex min-h-12 w-full items-center justify-between gap-2 py-2 text-left text-base font-bold"
                       >
-                        <span className="min-w-0 truncate">{p.name}</span>
+                        <span className="min-w-0">
+                          <span className="block truncate">{p.name}</span>
+                          {p.category ? (
+                            <span className="block truncate text-sm font-semibold text-muted">{p.category}</span>
+                          ) : null}
+                        </span>
                         <span className="shrink-0 text-sm font-semibold text-muted">{p.stock} un.</span>
                       </button>
                     </li>
