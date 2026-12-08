@@ -185,7 +185,7 @@ export type PickedPromotion = {
  */
 export async function pickPromotion(
   tx: Tx,
-  input: { clientId: string; booked: { id: string; priceCents: number }[]; today: string },
+  input: { clientId: string; booked: { id: string; priceCents: number }[]; today: string; extraCents?: number },
 ): Promise<PickedPromotion | null> {
   const rows = await tx
     .select()
@@ -221,7 +221,7 @@ export async function pickPromotion(
       ) as PromotionStatus,
     }))
     .filter((r) => r.status === "running");
-  const best = bestPromotion(open, input.booked);
+  const best = bestPromotion(open, input.booked, input.extraCents ?? 0);
   if (!best) return null;
   return {
     id: best.promo.id,

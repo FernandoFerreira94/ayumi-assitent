@@ -145,6 +145,8 @@ export function BookingSteps(p: BookingStepsProps) {
   const [extras, setExtras] = useState<BookingExtras | null>(null);
   const [promos, setPromos] = useState<RunningPromotion[]>([]);
   const [usePromo, setUsePromo] = useState(true);
+  /** Promoção em %: vale também sobre o valor adicional (padrão: só sobre o serviço). */
+  const [promoOnExtra, setPromoOnExtra] = useState(false);
   /** Pacotes da cliente escolhida (com sessão sobrando) e se esta vez usa o pacote. */
   const [pkgs, setPkgs] = useState<{ clientId: string; list: PackageOnHand[] } | null>(null);
   const [usePkg, setUsePkg] = useState(true);
@@ -266,7 +268,8 @@ export function BookingSteps(p: BookingStepsProps) {
     pkgs && pkgs.clientId === clientId && isDateStr(date) ? chooseSession(pkgs.list, serviceIds, date) : null;
   const pkgOn = !!pkgPick && usePkg;
   // Promoção não soma com sessão de pacote
-  const promo = kind || pkgOn ? null : bestPromotion(promos, picked);
+  const extraCents = parseExtraCents(extra.raw) ?? 0;
+  const promo = kind || pkgOn ? null : bestPromotion(promos, picked, promoOnExtra ? extraCents : 0);
   const promoOn = !!promo && usePromo;
   // Presente de aniversário: só vale no prazo e sem promoção, sessão de pacote ou desconto digitado (mesma regra do servidor)
   const giftPick =
@@ -295,7 +298,6 @@ export function BookingSteps(p: BookingStepsProps) {
   const { discountCents } = priced;
   const withSession = totalWithSession(priced.totalCents, picked, pkgOn ? pkgPick : null);
   // Extra soma depois do desconto e do pacote (mesma conta do servidor)
-  const extraCents = parseExtraCents(extra.raw) ?? 0;
   const totalCents = withSession.totalCents + extraCents;
   const owedCents = withSession.owedCents + extraCents;
   // Pega a pausa (ex.: almoço): aviso e confirmação antes de salvar (não impede)
@@ -442,6 +444,7 @@ export function BookingSteps(p: BookingStepsProps) {
       <input type="hidden" name="extraLabel" value={extraCents ? extra.label.trim() : ""} />
       <input type="hidden" name="notes" value={notes} />
       {promoOn ? <input type="hidden" name="usePromotion" value="1" /> : null}
+      {promoOn && promoOnExtra ? <input type="hidden" name="promotionOnExtra" value="1" /> : null}
       {giftOn ? <input type="hidden" name="useBirthdayGift" value="1" /> : null}
       {pkgPick && !usePkg ? <input type="hidden" name="usePackage" value="0" /> : null}
       <input type="hidden" name="paid" value={paidField} />
@@ -619,6 +622,8 @@ export function BookingSteps(p: BookingStepsProps) {
                 promo={promo}
                 usePromo={usePromo}
                 setUsePromo={setUsePromo}
+                promoOnExtra={promoOnExtra}
+                setPromoOnExtra={setPromoOnExtra}
                 gift={
                   giftPick && giftCents > 0
                     ? { pct: giftPick.pct, validUntil: giftPick.validUntil, offCents: giftCents }
@@ -1298,6 +1303,9 @@ function ReviewStep(props: {
   promo: { promo: RunningPromotion; offCents: number } | null;
   usePromo: boolean;
   setUsePromo: (v: boolean) => void;
+  /** Base do desconto da promoção em %: só o serviço (false) ou serviço + valor adicional (true) */
+  promoOnExtra: boolean;
+  setPromoOnExtra: (v: boolean) => void;
   gift: { pct: number; validUntil: string; offCents: number } | null;
   useGift: boolean;
   setUseGift: (v: boolean) => void;
@@ -1473,6 +1481,31 @@ function ReviewStep(props: {
             Usar a promoção
             <Switch checked={props.usePromo} onChange={props.setUsePromo} label="Usar a promoção" />
           </div>
+          {props.promo.promo.discount.kind === "pct" &&
+          props.usePromo &&
+          (props.extraCents > 0 || props.promoOnExtra) ? (
+            <div role="radiogroup" aria-label="Base do desconto" className="grid grid-cols-2 gap-2">
+              {[
+                { on: false, label: "Só o serviço" },
+                { on: true, label: "Serviço + adicional" },
+              ].map((o) => (
+                <button
+                  key={o.label}
+                  type="button"
+                  role="radio"
+                  aria-checked={props.promoOnExtra === o.on}
+                  onClick={() => props.setPromoOnExtra(o.on)}
+                  className={`min-h-11 rounded-xl border-2 px-2 text-sm font-bold ${
+                    props.promoOnExtra === o.on
+                      ? "border-primary bg-surface text-primary-text"
+                      : "border-line bg-surface"
+                  }`}
+                >
+                  {o.label}
+                </button>
+              ))}
+            </div>
+          ) : null}
           <p className="text-xs font-semibold text-muted">Vale 1 vez por cliente e não soma com sessão de pacote.</p>
         </div>
       ) : null}
