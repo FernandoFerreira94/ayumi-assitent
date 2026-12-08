@@ -4,7 +4,7 @@ import { revalidatePath } from "next/cache";
 import { z } from "zod";
 import { withTenant } from "@/db/client";
 import { fail, ok, type ActionResult } from "@/lib/errors";
-import { requireTenant } from "@/lib/tenant";
+import { requireWritableTenant } from "@/lib/tenant";
 import { addToWaitlist, removeFromWaitlist } from "./core";
 
 const addInput = z.object({
@@ -16,7 +16,7 @@ const addInput = z.object({
 
 /** A dona coloca a cliente na lista de espera (a entrada pelo link público é da Task 8). */
 export async function addToWaitlistAction(raw: unknown): Promise<ActionResult<{ id: string }>> {
-  const { tenantId } = await requireTenant();
+  const { tenantId } = await requireWritableTenant();
   const parsed = addInput.safeParse(raw);
   if (!parsed.success) return fail("VALIDATION", String(parsed.error.issues[0]?.path[0] ?? ""));
   try {
@@ -32,7 +32,7 @@ export async function addToWaitlistAction(raw: unknown): Promise<ActionResult<{ 
 }
 
 export async function removeFromWaitlistAction(id: string): Promise<ActionResult> {
-  const { tenantId } = await requireTenant();
+  const { tenantId } = await requireWritableTenant();
   if (!z.uuid().safeParse(id).success) return fail("VALIDATION");
   try {
     const changed = await withTenant(tenantId, (tx) => removeFromWaitlist(tx, id));
