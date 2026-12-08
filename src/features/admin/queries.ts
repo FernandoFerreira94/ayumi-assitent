@@ -4,7 +4,7 @@ import { getDb } from "@/db/client";
 import { billingEnabled } from "@/features/billing/flags";
 import { requireAdmin } from "./guard";
 import { toOverviewRow, toPaymentRow, type BillingPaymentJoinRow, type BillingSubJoinRow } from "./billing-rows";
-import type { BillingHealth, MrrMonthRow, OverviewRow, PaymentRow, SubscriptionEventRow } from "./types";
+import type { BillingHealth, CourtesyRow, MrrMonthRow, OverviewRow, PaymentRow, SubscriptionEventRow } from "./types";
 
 /**
  * Leituras de COBRANÇA do painel do dono. Cada uma confere o admin de novo (defesa em profundidade).
@@ -71,4 +71,30 @@ export async function getEvents(): Promise<SubscriptionEventRow[]> {
 export async function getBillingHealth(): Promise<BillingHealth> {
   await requireAdmin();
   return { lastEventAt: null, pendingCount: 0, failed24h: 0, oldestPendingAt: null };
+}
+
+/** Cortesias e ofertas aceitas do estabelecimento, da mais nova para a mais antiga (histórico do detalhe). */
+export async function getCourtesyHistory(tenantId: string): Promise<CourtesyRow[]> {
+  const { userId } = await requireAdmin();
+  if (!BILLING_LIVE) return [];
+  const rows = await getDb().execute<{
+    id: string;
+    createdAt: string | Date;
+    days: number;
+    source: CourtesyRow["source"];
+    reason: string | null;
+    grantedBy: string | null;
+  }>(sql`
+    select g.id, g.created_at as "createdAt", g.days, g.source, g.reason, g.granted_by as "grantedBy"
+    from billing_courtesy_grants g
+    where g.tenant_id = ${tenantId}
+    order by g.created_at desc`);
+  return rows.map((r) => ({
+    id: r.id,
+    createdAt: new Date(r.createdAt),
+    days: r.days,
+    source: r.source,
+    reason: r.reason,
+    byYou: r.source === "admin" && r.grantedBy === userId,
+  }));
 }
