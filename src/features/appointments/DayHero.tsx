@@ -77,7 +77,6 @@ export function DayHero({
 
   // i começa em 1 na primeira fala: o resumo do dia
   const line = lines[(Math.max(i, 1) - 1) % lines.length];
-  const mood = (Math.max(i, 1) - 1) % lines.length === 0 ? briefing.mood : "happy";
 
   return (
     <div className="relative mb-3 flex items-center gap-3">
@@ -95,7 +94,7 @@ export function DayHero({
         <span key={hop} className={hop ? "mascot-hop" : "mascot-float"}>
           <Mascot
             size={80}
-            mood={shown ? mood : briefing.mood}
+            mood="neutral"
             weather={isToday && weather ? outfitFor(weather.now) : undefined}
             idle
           />
