@@ -4,6 +4,7 @@ import { getDb } from "@/db/client";
 import { billingSubscriptions } from "@/db/schema";
 import { errCode } from "@/lib/log";
 import { applyPreapproval } from "./apply";
+import { notifyBillingPastDue } from "./notify";
 import { MpApiError, type BillingGateway } from "./gateway";
 
 const PENDING_MIN_AGE_MS = 2 * 60_000; // dá tempo ao aviso normal chegar antes
@@ -52,6 +53,7 @@ export async function runBillingSync(gw: BillingGateway, now = new Date()) {
           if (res.applied !== "unchanged" && res.applied !== "ignored") changed++;
           stillPending = stillPending && (res.applied === "unchanged" || res.applied === "ignored");
           if (res.cancelOldMpId) await cancelInMp(gw, res.cancelOldMpId);
+          if (res.applied === "past_due" && res.tenantId) await notifyBillingPastDue(res.tenantId);
         }
       }
       const old = r.createdAt.getTime() <= now.getTime() - PENDING_EXPIRES_MS;

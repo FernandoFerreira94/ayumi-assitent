@@ -6,6 +6,7 @@ import { errCode } from "@/lib/log";
 import { verifyMpSignature } from "@/features/payments/signature";
 import { applyAuthorizedPayment, applyPreapproval, settlePendingChange, type Applied, type PendingSettle } from "./apply";
 import { billingEnabled } from "./flags";
+import { notifyBillingPastDue } from "./notify";
 import { MpApiError, type BillingGateway } from "./gateway";
 
 type Env = Record<string, string | undefined>;
@@ -29,7 +30,7 @@ export async function handleBillingWebhook(
   gw: BillingGateway,
   env: Env = process.env,
   now = new Date(),
-  hooks: BillingWebhookHooks = {},
+  hooks: BillingWebhookHooks = { notifyPastDue: notifyBillingPastDue },
 ): Promise<{ status: number; result?: string }> {
   const q = new URL(req.url).searchParams;
   const body = ((await req.json().catch(() => null)) ?? {}) as Body;

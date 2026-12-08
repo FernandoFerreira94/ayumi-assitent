@@ -11,6 +11,7 @@ export const SECTIONS = {
   mensagens: { href: "/ajustes/mensagens", title: "Mensagens para o cliente", icon: "message", tint: "lavender" },
   expediente: { href: "/ajustes/expediente", title: "Expediente", icon: "clock", tint: "teal" },
   pagamentos: { href: "/pagamentos?aba=configurar", title: "Pagamentos", icon: "wallet", tint: "green" },
+  plano: { href: "/ajustes/plano", title: "Plano", icon: "sparkles", tint: "lavender" },
   suporte: { href: "/ajustes/suporte", title: "Ajuda e suporte", icon: "chat", tint: "teal" },
 } as const satisfies Record<string, { href: string; title: string; icon: IconName; tint: Tint }>;
 
