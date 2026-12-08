@@ -1,19 +1,42 @@
 import "server-only";
+import { sql } from "drizzle-orm";
+import { getDb } from "@/db/client";
+import { billingEnabled } from "@/features/billing/flags";
 import { requireAdmin } from "./guard";
+import { toOverviewRow, toPaymentRow, type BillingPaymentJoinRow, type BillingSubJoinRow } from "./billing-rows";
 import type { BillingHealth, MrrMonthRow, OverviewRow, PaymentRow, SubscriptionEventRow } from "./types";
 
 /**
  * Leituras de COBRANÇA do painel do dono. Cada uma confere o admin de novo (defesa em profundidade).
- * As tabelas de cobrança (planos, assinaturas, pagamentos) ainda não estão na main: enquanto BILLING_LIVE = false,
- * as funções devolvem vazio e as telas mostram estado vazio honesto (nunca número inventado).
- * O Bloco 2 troca o corpo por SQL nas views (withAdmin + papel bubbly_admin) e liga BILLING_LIVE, sem mudar a assinatura.
- * Números reais que não dependem da cobrança: platform.ts (visão geral) e usage.ts (tela Uso).
+ * Leem billing_* como dono do banco (padrão de platform.ts). Com BILLING_ENABLED desligado, BILLING_LIVE = false:
+ * as telas mostram "Cobrança ainda não está no ar" e as funções devolvem vazio sem tocar no banco.
+ * MRR por mês e eventos continuam vazios (ainda não há histórico de mudança de plano).
  */
-export const BILLING_LIVE = false;
+export const BILLING_LIVE = billingEnabled();
 
+/** Última assinatura de cada estabelecimento (ignora as ainda pendentes de checkout). */
 export async function getOverview(): Promise<OverviewRow[]> {
   await requireAdmin();
-  return [];
+  if (!BILLING_LIVE) return [];
+  const rows = await getDb().execute<BillingSubJoinRow>(sql`
+    select distinct on (s.tenant_id)
+      s.tenant_id as "tenantId", t.name as "salonName",
+      coalesce(t.owner_name, o.name, '') as "ownerName", coalesce(o.email, '') as "ownerEmail",
+      s.plan_id as "planId", s.interval, s.payment_method as "paymentMethod", s.status,
+      s.amount_cents as "amountCents", s.mp_preapproval_id as "mpPreapprovalId",
+      s.current_period_end as "currentPeriodEnd", s.next_payment_at as "nextPaymentAt",
+      s.canceled_at as "canceledAt", s.created_at as "createdAt", s.updated_at as "updatedAt",
+      (select max(p.paid_at) from billing_payments p where p.subscription_id = s.id and p.status = 'approved') as "lastPaidAt"
+    from billing_subscriptions s
+    join tenants t on t.id = s.tenant_id
+    left join lateral (
+      select u.name, u.email from memberships m join "user" u on u.id = m.user_id
+      where m.tenant_id = s.tenant_id and m.role = 'owner' order by u.email limit 1
+    ) o on true
+    where s.status <> 'pending'
+    order by s.tenant_id, s.created_at desc`);
+  const now = new Date();
+  return rows.map((r) => toOverviewRow(r, now));
 }
 
 export async function getMrrMonths(): Promise<MrrMonthRow[]> {
@@ -21,11 +44,23 @@ export async function getMrrMonths(): Promise<MrrMonthRow[]> {
   return [];
 }
 
-/** month = 'YYYY-MM' (já validado por quem chama). */
-// eslint-disable-next-line @typescript-eslint/no-unused-vars -- o mês filtra a consulta do Bloco 2
+/** month = 'YYYY-MM' (já validado por quem chama); o mês é o de São Paulo. */
 export async function getPayments(month: string): Promise<PaymentRow[]> {
   await requireAdmin();
-  return [];
+  if (!BILLING_LIVE) return [];
+  const start = `${month}-01`;
+  const rows = await getDb().execute<BillingPaymentJoinRow>(sql`
+    select p.id, p.tenant_id as "tenantId", t.name as "salonName", s.plan_id as "planId",
+      p.payment_method as "paymentMethod", p.status, p.amount_cents as "amountCents",
+      p.status_detail as "statusDetail", p.paid_at as "paidAt", p.mp_payment_id as "mpPaymentId",
+      p.created_at as "createdAt"
+    from billing_payments p
+    join tenants t on t.id = p.tenant_id
+    join billing_subscriptions s on s.id = p.subscription_id
+    where p.created_at >= (${start}::date)::timestamp at time zone 'America/Sao_Paulo'
+      and p.created_at < ((${start}::date) + interval '1 month')::timestamp at time zone 'America/Sao_Paulo'
+    order by p.created_at desc`);
+  return rows.map(toPaymentRow);
 }
 
 export async function getEvents(): Promise<SubscriptionEventRow[]> {
