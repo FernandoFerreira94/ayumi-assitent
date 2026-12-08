@@ -21,7 +21,6 @@ import { TourGate } from "@/features/tour/TourGate";
 import { LoadingRegion, Skeleton } from "@/components/ui/Skeleton";
 import { requireSession } from "@/lib/session";
 import { billingEnabled } from "@/features/billing/flags";
-import { ClosedGate } from "@/features/billing/ui/ClosedGate";
 import { ReadOnlyBanner } from "@/features/shell/ReadOnlyBanner";
 
 // Valida a sessão no servidor sem bloquear o shell (dock e faixa offline ficam estáticos).
@@ -48,7 +47,8 @@ async function AuthGate({ children }: { children: React.ReactNode }) {
   // Conta encerrada vem antes da entrada: o estabelecimento voltou vazio e o perfil está incompleto de propósito
   if (pending && !closed) redirect("/primeiro-acesso");
   const mascot = rows[0]?.mascot;
-  if (closed) return <ClosedGate>{children}</ClosedGate>;
+  // A tela "Conta encerrada" fica fora deste layout (sem barra de navegação): qualquer tela do app leva até ela
+  if (closed) redirect("/conta-encerrada");
   return (
     <>
       {readOnly ? <ReadOnlyBanner until={rows[0]?.purge_at ? new Date(rows[0].purge_at) : null} /> : null}
