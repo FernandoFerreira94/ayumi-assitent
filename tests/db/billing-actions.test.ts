@@ -1,0 +1,256 @@
+// @vitest-environment node
+import postgres from "postgres";
+import { afterAll, beforeAll, beforeEach, describe, expect, it, vi } from "vitest";
+import { assertTestDatabase } from "../db-guard";
+import { MpApiError, type BillingGateway, type MpPreapproval } from "@/features/billing/gateway";
+
+const session = { tenantId: "", userId: "u-owner", userEmail: "dona@teste.local" };
+vi.mock("@/lib/tenant", () => ({ requireTenant: async () => ({ ...session, userName: "Dona" }) }));
+vi.mock("next/cache", () => ({ revalidatePath: vi.fn() }));
+const gw = {
+  createPreapproval: vi.fn(),
+  getPreapproval: vi.fn(),
+  getAuthorizedPayment: vi.fn(),
+  cancelPreapproval: vi.fn(),
+} satisfies BillingGateway;
+vi.mock("@/features/billing/mercadopago-billing", () => ({ createMercadoPagoBilling: () => gw }));
+
+const url = process.env.DATABASE_URL;
+const d = url ? describe : describe.skip;
+
+d("ações de assinatura do estabelecimento (Postgres real)", () => {
+  let admin: ReturnType<typeof postgres>;
+  let act: typeof import("@/features/billing/actions");
+  let view: typeof import("@/features/billing/view");
+  let T: string;
+
+  const rows = () => admin`select * from billing_subscriptions where tenant_id = ${T} order by created_at`;
+  const member = async (id: string, email: string) => {
+    await admin`insert into "user" (id, name, email) values (${id}, ${id}, ${email}) on conflict do nothing`;
+    await admin`insert into memberships (user_id, tenant_id, role) values (${id}, ${T}, 'staff') on conflict do nothing`;
+  };
+  const input = (o: Record<string, unknown> = {}) => ({
+    planId: "individual",
+    interval: "month",
+    autoAgenda: false,
+    payerEmail: "pagador@teste.local",
+    ...o,
+  });
+  const live = async (o: { interval?: string; amount?: number; plan?: string; mp?: string; end?: string } = {}) =>
+    (
+      await admin`insert into billing_subscriptions
+        (tenant_id, plan_id, interval, status, amount_cents, mp_preapproval_id, current_period_end, next_payment_at)
+        values (${T}, ${o.plan ?? "individual"}, ${o.interval ?? "month"}, 'active', ${o.amount ?? 3990},
+                ${o.mp ?? "pre-live"}, ${o.end ?? "2027-01-07T12:00:00Z"}, ${o.end ?? "2027-01-07T12:00:00Z"})
+        returning id`
+    )[0].id as string;
+
+  beforeAll(async () => {
+    assertTestDatabase();
+    admin = postgres(url!, { max: 1, onnotice: () => {} });
+    act = await import("@/features/billing/actions");
+    view = await import("@/features/billing/view");
+  });
+  beforeEach(async () => {
+    await admin`truncate tenants cascade`;
+    await admin`delete from "user" where id like 'u-%'`;
+    [{ id: T }] = await admin`insert into tenants (name) values ('Estúdio A') returning id`;
+    session.tenantId = T;
+    await member("u-owner", session.userEmail);
+    Object.values(gw).forEach((f) => f.mockReset());
+    gw.createPreapproval.mockResolvedValue({ id: "pre-new", initPoint: "https://mp.test/checkout/pre-new" });
+    vi.stubEnv("BILLING_ENABLED", "true");
+    vi.stubEnv("BILLING_COURTESY_EMAILS", "");
+    vi.stubEnv("BETTER_AUTH_URL", "https://app.bubbly.app.br");
+  });
+  afterAll(async () => {
+    await admin`truncate tenants cascade`;
+    await admin`delete from "user" where id like 'u-%'`;
+    await admin.end();
+    vi.unstubAllEnvs();
+  });
+
+  it("chave desligada: BILLING_UNAVAILABLE e nada gravado", async () => {
+    vi.stubEnv("BILLING_ENABLED", "");
+    expect(await act.startSubscriptionAction(input())).toMatchObject({ ok: false, code: "BILLING_UNAVAILABLE" });
+    expect(await rows()).toHaveLength(0);
+    expect(gw.createPreapproval).not.toHaveBeenCalled();
+  });
+
+  it("cortesia (e-mail de qualquer membro, com caixa e espaços): BILLING_COURTESY", async () => {
+    await member("u-staff", "Equipe@Teste.local");
+    vi.stubEnv("BILLING_COURTESY_EMAILS", " outro@x.local , EQUIPE@teste.local ");
+    expect(await act.startSubscriptionAction(input())).toMatchObject({ ok: false, code: "BILLING_COURTESY" });
+    expect(await rows()).toHaveLength(0);
+  });
+
+  it("plano que não pode ser vendido ou desconhecido: BILLING_PLAN_UNAVAILABLE", async () => {
+    expect(await act.startSubscriptionAction(input({ planId: "plano_inexistente" }))).toMatchObject({
+      ok: false,
+      code: "BILLING_PLAN_UNAVAILABLE",
+    });
+    expect(await rows()).toHaveLength(0);
+  });
+
+  it.each([
+    ["empresa_2_3", "month", true, 21480],
+    ["empresa_2_3", "year", true, 214800],
+    ["individual", "month", true, 7980],
+    ["individual", "month", false, 3990],
+    ["empresa_2_3", "year", false, 129900],
+  ])("%s %s agenda=%s grava amount_cents %i vindo do plans.json", async (planId, interval, autoAgenda, cents) => {
+    if (planId !== "individual") await member("u-b", "b@teste.local");
+    const r = await act.startSubscriptionAction(input({ planId, interval, autoAgenda, amountCents: 1, amount: 1 }));
+    expect(r).toEqual({ ok: true, data: { url: "https://mp.test/checkout/pre-new" } });
+    const [s] = await rows();
+    expect(s.amount_cents).toBe(cents);
+    expect(s.status).toBe("pending");
+    expect(gw.createPreapproval).toHaveBeenCalledWith(
+      expect.objectContaining({ subscriptionId: s.id, amountCents: cents, interval, payerEmail: "pagador@teste.local" }),
+    );
+  });
+
+  it("back_url vem de BETTER_AUTH_URL e a linha adota o id da preapproval", async () => {
+    await act.startSubscriptionAction(input());
+    const call = gw.createPreapproval.mock.calls[0][0];
+    expect(call.backUrl).toBe("https://app.bubbly.app.br/ajustes/plano?voltou=1");
+    expect((await rows())[0].mp_preapproval_id).toBe("pre-new");
+  });
+
+  it("faixa menor que a equipe: BILLING_SEATS_EXCEED com o tamanho da equipe", async () => {
+    await member("u-b", "b@teste.local");
+    const r = await act.startSubscriptionAction(input({ planId: "individual" }));
+    expect(r).toMatchObject({ ok: false, code: "BILLING_SEATS_EXCEED", field: "2" });
+    expect(view.seatsExceedMessage(2)).toBe("Sua equipe tem 2 pessoas. Escolha a faixa de 2 ou mais.");
+    expect(await rows()).toHaveLength(0);
+  });
+
+  it.each([
+    ["e-mail inválido", { payerEmail: "nao-e-email" }],
+    ["intervalo inválido", { interval: "week" }],
+    ["plano não textual", { planId: 7 }],
+    ["agenda não booleana", { autoAgenda: "sim" }],
+  ])("%s: VALIDATION", async (_n, over) => {
+    expect(await act.startSubscriptionAction(input(over))).toMatchObject({ ok: false, code: "VALIDATION" });
+    expect(await rows()).toHaveLength(0);
+  });
+
+  it("dois cliques seguidos (e em paralelo): uma linha pending e uma criação no gateway", async () => {
+    gw.getPreapproval.mockResolvedValue({ id: "pre-new", status: "pending", initPoint: "https://mp.test/checkout/pre-new" } as MpPreapproval);
+    const [a, b] = await Promise.all([act.startSubscriptionAction(input()), act.startSubscriptionAction(input())]);
+    const c = await act.startSubscriptionAction(input());
+    for (const r of [a, b, c]) expect(r).toEqual({ ok: true, data: { url: "https://mp.test/checkout/pre-new" } });
+    expect(await rows()).toHaveLength(1);
+    expect(gw.createPreapproval).toHaveBeenCalledTimes(1);
+  });
+
+  it("pending de outro intervalo é substituída pela nova escolha e a antiga é cancelada no MP", async () => {
+    await act.startSubscriptionAction(input());
+    gw.getPreapproval.mockResolvedValue({ id: "pre-new", status: "pending" } as MpPreapproval);
+    gw.createPreapproval.mockResolvedValueOnce({ id: "pre-2", initPoint: "https://mp.test/checkout/pre-2" });
+    const r = await act.startSubscriptionAction(input({ interval: "year" }));
+    expect(r).toEqual({ ok: true, data: { url: "https://mp.test/checkout/pre-2" } });
+    expect((await rows()).map((s) => s.status)).toEqual(["expired", "pending"]);
+    expect(gw.cancelPreapproval).toHaveBeenCalledWith("pre-new");
+  });
+
+  it("já ativo: BILLING_ALREADY_ACTIVE", async () => {
+    await live();
+    expect(await act.startSubscriptionAction(input())).toMatchObject({ ok: false, code: "BILLING_ALREADY_ACTIVE" });
+    expect(gw.createPreapproval).not.toHaveBeenCalled();
+  });
+
+  it("falha do gateway: BILLING_UNAVAILABLE e o novo clique reaproveita a mesma linha", async () => {
+    gw.createPreapproval.mockRejectedValueOnce(new MpApiError(500));
+    expect(await act.startSubscriptionAction(input())).toMatchObject({ ok: false, code: "BILLING_UNAVAILABLE" });
+    expect(await rows()).toHaveLength(1);
+    expect(await act.startSubscriptionAction(input())).toMatchObject({ ok: true });
+    expect(await rows()).toHaveLength(1);
+  });
+
+  it("limite de 5 inícios por hora por estabelecimento: RATE_LIMITED", async () => {
+    for (let i = 0; i < 5; i++) {
+      await admin`insert into billing_subscriptions (tenant_id, plan_id, interval, status, amount_cents)
+        values (${T}, 'individual', 'month', 'expired', 3990)`;
+    }
+    expect(await act.startSubscriptionAction(input())).toMatchObject({ ok: false, code: "RATE_LIMITED" });
+    expect(gw.createPreapproval).not.toHaveBeenCalled();
+  });
+
+  it("cancelar chama o MP, marca canceled_at e não apaga nada", async () => {
+    const id = await live();
+    expect(await act.cancelSubscriptionAction()).toEqual({ ok: true, data: undefined });
+    expect(gw.cancelPreapproval).toHaveBeenCalledWith("pre-live");
+    const [s] = await rows();
+    expect(s.id).toBe(id);
+    expect(s.status).toBe("active");
+    expect(s.canceled_at).not.toBeNull();
+    const pv = await view.loadPlanView(T, session.userEmail, { BILLING_ENABLED: "true" });
+    expect(pv).toMatchObject({ state: "active", cancelAtPeriodEnd: true, planId: "individual", amountCents: 3990 });
+  });
+
+  it("cancelar sem assinatura: NOT_FOUND; com chave desligada: BILLING_UNAVAILABLE", async () => {
+    expect(await act.cancelSubscriptionAction()).toMatchObject({ ok: false, code: "NOT_FOUND" });
+    vi.stubEnv("BILLING_ENABLED", "");
+    expect(await act.cancelSubscriptionAction()).toMatchObject({ ok: false, code: "BILLING_UNAVAILABLE" });
+  });
+
+  it("switchToYearly cria linha anual pending com replaces_id e startAt = fim do período", async () => {
+    const id = await live();
+    gw.createPreapproval.mockResolvedValueOnce({ id: "pre-y", initPoint: "https://mp.test/checkout/pre-y" });
+    const r = await act.switchToYearlyAction();
+    expect(r).toEqual({ ok: true, data: { url: "https://mp.test/checkout/pre-y" } });
+    const y = (await rows()).find((s) => s.status === "pending")!;
+    expect(y).toMatchObject({ interval: "year", amount_cents: 39900, replaces_id: id });
+    expect(gw.createPreapproval).toHaveBeenCalledWith(
+      expect.objectContaining({ subscriptionId: y.id, interval: "year", startAt: new Date("2027-01-07T12:00:00Z") }),
+    );
+    // segundo clique reaproveita
+    gw.getPreapproval.mockResolvedValue({ id: "pre-y", status: "pending", initPoint: "https://mp.test/checkout/pre-y" } as MpPreapproval);
+    expect(await act.switchToYearlyAction()).toMatchObject({ ok: true });
+    expect(gw.createPreapproval).toHaveBeenCalledTimes(1);
+  });
+
+  it("switchToYearly mantém a Agenda automática no valor anual e recusa quem não tem assinatura ou já é anual", async () => {
+    expect(await act.switchToYearlyAction()).toMatchObject({ ok: false, code: "NOT_FOUND" });
+    await live({ amount: 7980 });
+    await act.switchToYearlyAction();
+    expect((await rows()).find((s) => s.status === "pending")!.amount_cents).toBe(79800);
+    await admin`delete from billing_subscriptions where tenant_id = ${T} and status = 'pending'`;
+    await admin`delete from billing_subscriptions where tenant_id = ${T}`;
+    await live({ interval: "year", amount: 39900, mp: "pre-y2" });
+    expect(await act.switchToYearlyAction()).toMatchObject({ ok: false, code: "VALIDATION" });
+  });
+
+  it("syncMySubscription: relê a preapproval, ativa e devolve a visão", async () => {
+    await act.startSubscriptionAction(input());
+    const [s] = await rows();
+    gw.getPreapproval.mockResolvedValue({
+      id: "pre-new",
+      status: "authorized",
+      externalReference: s.id,
+      amountCents: 3990,
+      currency: "BRL",
+      interval: "month",
+      nextPaymentAt: new Date("2027-01-07T12:00:00Z"),
+    } satisfies MpPreapproval);
+    const r = await act.syncMySubscriptionAction();
+    expect(r).toMatchObject({ ok: true, data: { state: "active", planId: "individual", amountCents: 3990 } });
+    expect((await rows())[0].status).toBe("active");
+  });
+
+  it("loadPlanView: off, courtesy, none, pending", async () => {
+    expect((await view.loadPlanView(T, "x@y.local", {})).state).toBe("off");
+    const on = { BILLING_ENABLED: "true" };
+    expect(await view.loadPlanView(T, "Dona@teste.local", on)).toMatchObject({
+      state: "none",
+      planId: null,
+      defaultPayerEmail: "Dona@teste.local",
+    });
+    const courtesy = { ...on, BILLING_COURTESY_EMAILS: "DONA@teste.local " };
+    expect((await view.loadPlanView(T, "x@y.local", courtesy)).state).toBe("courtesy");
+    await admin`insert into billing_subscriptions (tenant_id, plan_id, interval, status, amount_cents)
+      values (${T}, 'individual', 'month', 'pending', 3990)`;
+    expect(await view.loadPlanView(T, "x@y.local", on)).toMatchObject({ state: "pending", amountCents: 3990 });
+  });
+});

@@ -51,6 +51,11 @@ export const ERROR_MESSAGES = {
   PROMO_ALREADY_BOUGHT: "Esse cliente já comprou essa promoção (é 1 por cliente).",
   PACKAGE_LOCKED: "Agendado pelo pacote: o cliente e o serviço ficam como estão.",
   CLIENT_LOCKED_DONE: "Atendimento concluído: o cliente fica como está.",
+  BILLING_UNAVAILABLE: "A assinatura não está disponível agora. Tente de novo em instantes.",
+  BILLING_COURTESY: "Sua conta está em cortesia: não há nada para assinar.",
+  BILLING_ALREADY_ACTIVE: "Você já tem uma assinatura ativa. Veja os detalhes em Ajustes > Plano.",
+  BILLING_PLAN_UNAVAILABLE: "Esse plano ainda não está disponível para assinar.",
+  BILLING_SEATS_EXCEED: "Sua equipe tem mais gente do que essa faixa comporta. Escolha uma faixa maior.",
   NETWORK: "Sem conexão. Verifique a internet e tente de novo.",
   UNKNOWN: "Algo deu errado do nosso lado. Tente de novo em instantes.",
 } as const;
