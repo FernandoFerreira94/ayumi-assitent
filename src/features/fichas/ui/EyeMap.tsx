@@ -10,13 +10,15 @@ const ZONES = [
 ] as const;
 
 const PILL_H = 32;
+/** Área de toque invisível atrás de cada pílula: 48 px, acima do mínimo de 44 px. */
+const HIT = 48;
 
 /** 8 → "8", 8.5 → "8,5": vírgula na tela. */
 const fmt = (mm: number) => String(mm).replace(".", ",");
 
 /**
  * Olho com as 5 partes do mapa de cílios, do canto interno ao externo.
- * Cada parte é um botão (alvo de toque de 44 px de altura) com o comprimento em mm.
+ * Cada parte é um botão (área de toque invisível de 48 px) com o comprimento em mm.
  */
 export function EyeMap({
   lengths,
@@ -49,7 +51,7 @@ export function EyeMap({
               tabIndex={0}
               aria-label={`Parte ${i + 1}, ${fmt(mm)} mm`}
               aria-pressed={on}
-              className="cursor-pointer outline-none [&:focus-visible>rect]:stroke-primary-text [&:focus-visible>rect]:stroke-[3]"
+              className="cursor-pointer outline-none [&:focus-visible>rect.pill]:stroke-primary-text [&:focus-visible>rect.pill]:stroke-[3]"
               onClick={() => onSelect(i)}
               onKeyDown={(e) => {
                 if (e.key === "Enter" || e.key === " ") {
@@ -59,6 +61,15 @@ export function EyeMap({
               }}
             >
               <rect
+                x={zone.x - Math.max(HIT, zone.pillW + 8) / 2}
+                y={zone.y - HIT / 2}
+                width={Math.max(HIT, zone.pillW + 8)}
+                height={HIT}
+                fill="transparent"
+                aria-hidden
+              />
+              <rect
+                className="pill"
                 x={x}
                 y={y}
                 width={zone.pillW}
