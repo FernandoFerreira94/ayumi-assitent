@@ -22,8 +22,8 @@ Não confundir com o **sinal** do cliente final ([carteira.md](carteira.md), `fe
 
 ## Pendências reais
 
-- **Step 0 da Task 15, no sandbox do MP, ainda não feito:** confirmar que `PUT /preapproval` com `paused` não cobra e que retomar (`authorized`) volta a cobrar ao fim da cortesia, e se a retomada cobra na hora ou só na data. O código assume isso (`pausePreapproval` ao conceder, `resumeEndedCourtesies` ao acabar); sem a confirmação, não ligar a chave.
-- **Não existe e2e com a chave ligada.** `plano.spec.ts` e `ajustes.spec.ts` rodam com `BILLING_ENABLED` desligado; o fluxo cancelar, só consulta e conta encerrada só tem teste unitário e de banco.
+- **Step 0 da Task 15, no sandbox do MP, ainda não feito:** roteiro em `scripts/mp-sandbox-cortesia.mjs` (criar, pausar, ver, retomar, com o token do vendedor de teste e `MP_BILLING_SANDBOX=1`). Confirmar que `PUT /preapproval` com `paused` não cobra e que retomar (`authorized`) volta a cobrar ao fim da cortesia, e se a retomada cobra na hora ou só na data. O código assume isso (`pausePreapproval` ao conceder, `resumeEndedCourtesies` ao acabar); sem a confirmação, não ligar a chave.
+- **E2e com a chave ligada:** `tests/e2e/cobranca-ligada.spec.ts` (`pnpm test:e2e:billing`, servidor na 3101 reusando o build do `pnpm test:e2e`; estados gravados pela opção `billing` de `fixtures.ts`) cobre escolher plano, Empresa ativo, só consulta (faixa e gravação bloqueada) e conta encerrada sem barra. O fluxo de cancelar em 3 etapas e o Assinar com o MP ainda não têm e2e.
 - **`onlineChargeAction` (`features/payments/charge-actions.ts`) não mostra o texto do "só consulta":** em conta só para consulta devolve o erro genérico em vez da mensagem de `ACCOUNT_READ_ONLY`.
 - **No reinício ("Começar de novo") as assinaturas `canceled` viram `expired`**, para o job `account-closure` não recolocar a conta em "só consulta" por um cancelamento antigo. Pagamentos e cortesias ficam; só o status muda.
 - **Decisão de 07/12: nada é enviado aos clientes finais** do estabelecimento (nem aviso de "só consulta", nem de encerramento); só o dono é avisado, por e-mail. Qualquer envio novo a cliente final nessa fase precisa de nova decisão.
@@ -105,4 +105,5 @@ Não ligar a chave nem mergear sem o ok do Fernando (cada merge passa por card d
 - Nunca confiar no corpo do aviso; nunca logar e-mail, payload ou token (use `errCode`).
 - Tabela nova com `tenant_id` é apagada pela limpeza dos 90 dias por padrão; só vai para `KEEP_TABLES` (`purge.ts`) o que a lei exige guardar. Action de escrita nova precisa da guarda (`requireWritableTenant`/`writableOrReadOnly`), senão o teste de varredura falha.
 - A thread do admin repaginado mexe em `features/admin`: ao ligar `BILLING_LIVE`, trocar só o corpo de `queries.ts`.
+- Ver as telas no PC sem o MP: `DATABASE_URL` do banco local + `node scripts/dev-billing-seed.mjs <email> <individual|empresa_2_3|empresa_4_6|empresa_7_10|read_only|closed|reset>` e o app com `BILLING_ENABLED=true` (o script recusa banco que não seja local).
 - Testes: `tests/unit/billing-*.test.ts` e `site-planos.test.ts`; banco em `tests/db/` só no Postgres `_test`, nunca com o `.env.local`.

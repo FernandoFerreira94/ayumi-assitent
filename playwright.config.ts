@@ -9,6 +9,8 @@ export default defineConfig({
   retries: process.env.CI ? 1 : 0,
   reporter: process.env.CI ? [["github"], ["list"]] : "list",
   use: { baseURL: "http://localhost:3100", trace: "retain-on-failure" },
+  // O spec com a cobrança ligada roda à parte (playwright.billing.config.ts, outro servidor)
+  testIgnore: /cobranca-ligada\.spec\.ts/,
   projects: [
     {
       name: "iphone-15",
