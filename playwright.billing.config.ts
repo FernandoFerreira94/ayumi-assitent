@@ -9,7 +9,6 @@ const iphone = base.projects!.find((p) => p.name === "iphone-15")!;
 
 export default defineConfig({
   ...base,
-  testIgnore: undefined,
   // Poucos testes; em paralelo, 5 páginas frias no mesmo `next start` estouravam os 30 s localmente
   fullyParallel: false,
   workers: 1,
