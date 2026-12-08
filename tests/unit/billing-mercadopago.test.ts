@@ -174,6 +174,27 @@ describe("updatePreapprovalAmount", () => {
   });
 });
 
+describe("pausePreapproval e resumePreapproval", () => {
+  it.each([
+    ["pausePreapproval", "paused"],
+    ["resumePreapproval", "authorized"],
+  ] as const)("%s faz PUT só com status %s", async (method, status) => {
+    const { fetchFn, gw } = setup(json({ id: "mp-1" }));
+    await gw[method]("mp-1");
+    const c = lastCall(fetchFn);
+    expect(c.url).toBe("https://api.mercadopago.com/preapproval/mp-1");
+    expect(c.init.method).toBe("PUT");
+    expect(c.body).toEqual({ status });
+  });
+
+  it("recusa id inválido e erro do MP vira MpApiError", async () => {
+    const { gw } = setup(json({}));
+    await expect(gw.pausePreapproval("../1")).rejects.toBeInstanceOf(MpApiError);
+    const bad = setup(json({ message: "x" }, 500));
+    await expect(bad.gw.resumePreapproval("mp-1")).rejects.toBeInstanceOf(MpApiError);
+  });
+});
+
 describe("erros", () => {
   it.each([401, 403])("%i vira MpAuthError", async (status) => {
     const { gw } = setup(json({ message: "x" }, status));

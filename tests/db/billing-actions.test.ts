@@ -2,8 +2,7 @@
 import postgres from "postgres";
 import { afterAll, beforeAll, beforeEach, describe, expect, it, vi } from "vitest";
 import { assertTestDatabase } from "../db-guard";
-import type { CourtesyGateway } from "@/features/billing/courtesy";
-import { MpApiError, type MpPreapproval } from "@/features/billing/gateway";
+import { MpApiError, type BillingGateway, type MpPreapproval } from "@/features/billing/gateway";
 
 const session = { tenantId: "", userId: "u-owner", userEmail: "dona@teste.local" };
 vi.mock("@/lib/tenant", () => ({ requireTenant: async () => ({ ...session, userName: "Dona" }) }));
@@ -16,7 +15,7 @@ const gw = {
   updatePreapprovalAmount: vi.fn(),
   pausePreapproval: vi.fn(),
   resumePreapproval: vi.fn(),
-} satisfies CourtesyGateway;
+} satisfies BillingGateway;
 vi.mock("@/features/billing/mercadopago-billing", () => ({ createMercadoPagoBilling: () => gw }));
 
 const url = process.env.DATABASE_URL;
@@ -321,7 +320,7 @@ d("ações de assinatura do estabelecimento (Postgres real)", () => {
       await live();
       const first = await act.acceptRetentionOfferAction();
       expect(first).toEqual({ ok: true, data: { nextPaymentAt: "2027-01-21T12:00:00.000Z" } });
-      expect(await act.acceptRetentionOfferAction()).toMatchObject({ ok: false });
+      expect(await act.acceptRetentionOfferAction()).toMatchObject({ ok: false, code: "BILLING_OFFER_USED" });
       expect(await grants()).toHaveLength(1);
       expect(gw.pausePreapproval).toHaveBeenCalledTimes(1);
       expect(gw.pausePreapproval).toHaveBeenCalledWith("pre-live");

@@ -16,21 +16,6 @@ const DAY_MS = 86_400_000;
 /** Cortesia que acabou há mais que isso não manda retomar nada: a pausa passa a ser de outra causa. */
 const RESUME_WINDOW_MS = 30 * DAY_MS;
 
-/**
- * Pausa e retomada da cobrança no Mercado Pago. O adaptador real (`createMercadoPagoBilling`) precisa expor
- * `pausePreapproval` (PUT status "paused") e `resumePreapproval` (PUT status "authorized"); sem eles a cortesia
- * por período responde "indisponível" em vez de conceder sem segurar a cobrança.
- */
-export interface CourtesyGateway extends BillingGateway {
-  pausePreapproval(id: string): Promise<void>;
-  resumePreapproval(id: string): Promise<void>;
-}
-
-export function supportsCourtesy(gw: BillingGateway): gw is CourtesyGateway {
-  const g = gw as Partial<CourtesyGateway>;
-  return typeof g.pausePreapproval === "function" && typeof g.resumePreapproval === "function";
-}
-
 export type CourtesyErrorCode = "OFFER_USED" | "NO_SUBSCRIPTION" | "NOT_ELIGIBLE" | "UNAVAILABLE";
 
 /** Erro de regra da cortesia; quem chama traduz para o catálogo de erros da tela. */
@@ -91,7 +76,6 @@ export async function grantCourtesy(
 
       const holdsCharge = !!sub?.mpPreapprovalId && !sub.cancelAtPeriodEnd;
       if (sub && holdsCharge) {
-        if (!supportsCourtesy(gw)) throw new CourtesyError("UNAVAILABLE");
         try {
           await gw.pausePreapproval(sub.mpPreapprovalId!);
         } catch (e) {
@@ -146,7 +130,6 @@ export async function activeCourtesy(
  * repetir a rodada não faz nada. Falha numa linha não para as outras. Devolve quantas foram retomadas.
  */
 export async function resumeEndedCourtesies(gw: BillingGateway, now: Date): Promise<number> {
-  if (!supportsCourtesy(gw)) return 0;
   const db = getDb();
   const rows = await db
     .selectDistinct({ id: billingSubscriptions.id, mp: billingSubscriptions.mpPreapprovalId })

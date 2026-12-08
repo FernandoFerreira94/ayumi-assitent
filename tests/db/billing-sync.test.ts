@@ -52,6 +52,12 @@ d("conferência periódica das assinaturas (Postgres real)", () => {
       async updatePreapprovalAmount() {
         throw new Error("não deve alterar valor");
       },
+      async pausePreapproval() {
+        throw new Error("não deve pausar");
+      },
+      async resumePreapproval() {
+        throw new Error("não deve retomar");
+      },
     };
     return { gw, canceled, reads };
   };

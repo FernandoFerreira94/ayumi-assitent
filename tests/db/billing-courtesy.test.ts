@@ -2,8 +2,7 @@
 import postgres from "postgres";
 import { afterAll, beforeAll, beforeEach, describe, expect, it, vi } from "vitest";
 import { assertTestDatabase } from "../db-guard";
-import type { CourtesyGateway } from "@/features/billing/courtesy";
-import type { MpPreapproval } from "@/features/billing/gateway";
+import type { BillingGateway, MpPreapproval } from "@/features/billing/gateway";
 
 const gw = {
   createPreapproval: vi.fn(),
@@ -13,7 +12,7 @@ const gw = {
   updatePreapprovalAmount: vi.fn(),
   pausePreapproval: vi.fn(),
   resumePreapproval: vi.fn(),
-} satisfies CourtesyGateway;
+} satisfies BillingGateway;
 
 const url = process.env.DATABASE_URL;
 const d = url ? describe : describe.skip;
@@ -93,20 +92,6 @@ d("cortesia por período (Postgres real)", () => {
     });
     expect(await grants()).toHaveLength(0);
     expect((await sub()).next_payment_at).toEqual(new Date(NEXT));
-  });
-
-  it("sem pausa/retomada no adaptador: UNAVAILABLE, nunca concede sem segurar a cobrança", async () => {
-    const plain = {
-      createPreapproval: gw.createPreapproval,
-      getPreapproval: gw.getPreapproval,
-      getAuthorizedPayment: gw.getAuthorizedPayment,
-      cancelPreapproval: gw.cancelPreapproval,
-      updatePreapprovalAmount: gw.updatePreapprovalAmount,
-    };
-    await expect(C.grantCourtesy(db, plain, { tenantId: T, days: 14, source: "cancel_offer" }, now)).rejects.toMatchObject({
-      code: "UNAVAILABLE",
-    });
-    expect(await grants()).toHaveLength(0);
   });
 
   it("admin sem assinatura: registra a cortesia a partir de agora, sem chamar o MP", async () => {

@@ -332,7 +332,6 @@ export async function cancelSubscriptionAction(input: {
 /**
  * "Fica mais 14 dias grátis" (etapa 1 ou 2 de cancelar). Uma vez por assinatura: o segundo pedido (duplo clique,
  * outra aba, mês seguinte) não concede nada. A cobrança é pausada no MP e a próxima passa a ser daqui a 14 dias.
- * A "oferta já usada" responde VALIDATION até existir BILLING_OFFER_USED no catálogo de erros.
  */
 export async function acceptRetentionOfferAction(): Promise<ActionResult<{ nextPaymentAt: string }>> {
   const { tenantId } = await requireTenant();
@@ -348,7 +347,8 @@ export async function acceptRetentionOfferAction(): Promise<ActionResult<{ nextP
     return ok({ nextPaymentAt: r.nextPaymentAt.toISOString() });
   } catch (e) {
     if (e instanceof CourtesyError) {
-      if (e.code === "OFFER_USED" || e.code === "NOT_ELIGIBLE") return fail("VALIDATION");
+      if (e.code === "OFFER_USED") return fail("BILLING_OFFER_USED");
+      if (e.code === "NOT_ELIGIBLE") return fail("VALIDATION");
       if (e.code === "NO_SUBSCRIPTION") return fail("NOT_FOUND");
       return fail("BILLING_UNAVAILABLE");
     }

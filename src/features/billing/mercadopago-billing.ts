@@ -148,6 +148,16 @@ export function createMercadoPagoBilling(env: Env = process.env, fetchImpl: Fetc
       await call(`/preapproval/${id}`, { method: "PUT", body: { status: "cancelled" } });
     },
 
+    async pausePreapproval(id) {
+      checkId(id);
+      await call(`/preapproval/${id}`, { method: "PUT", body: { status: "paused" } });
+    },
+
+    async resumePreapproval(id) {
+      checkId(id);
+      await call(`/preapproval/${id}`, { method: "PUT", body: { status: "authorized" } });
+    },
+
     async updatePreapprovalAmount(id, amountCents) {
       checkId(id);
       await call(`/preapproval/${id}`, {

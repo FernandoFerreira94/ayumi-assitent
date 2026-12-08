@@ -55,6 +55,7 @@ export const ERROR_MESSAGES = {
   BILLING_COURTESY: "Sua conta está em cortesia: não há nada para assinar.",
   BILLING_ALREADY_ACTIVE: "Você já tem uma assinatura ativa. Veja os detalhes em Ajustes > Plano.",
   BILLING_PLAN_UNAVAILABLE: "Esse plano ainda não está disponível para assinar.",
+  BILLING_OFFER_USED: "Você já usou essa oferta.",
   BILLING_SEATS_EXCEED: "Sua equipe tem mais gente do que essa faixa comporta. Escolha uma faixa maior.",
   ACCOUNT_READ_ONLY: "Sua conta está só para consulta. Reative o plano para voltar a agendar.",
   NETWORK: "Sem conexão. Verifique a internet e tente de novo.",

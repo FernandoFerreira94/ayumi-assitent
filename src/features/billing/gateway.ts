@@ -48,4 +48,8 @@ export interface BillingGateway {
   cancelPreapproval(id: string): Promise<void>;
   /** Muda o valor das próximas cobranças da assinatura (vale na hora). */
   updatePreapprovalAmount(id: string, amountCents: number): Promise<void>;
+  /** Pausa a cobrança (cortesia por período). */
+  pausePreapproval(id: string): Promise<void>;
+  /** Retoma a cobrança pausada (fim da cortesia). */
+  resumePreapproval(id: string): Promise<void>;
 }

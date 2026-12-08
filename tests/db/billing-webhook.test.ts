@@ -52,6 +52,8 @@ d("webhook de assinaturas do Mercado Pago (Postgres real)", () => {
       getAuthorizedPayment: vi.fn().mockResolvedValue(a),
       cancelPreapproval: vi.fn().mockResolvedValue(undefined),
       updatePreapprovalAmount: vi.fn().mockResolvedValue(undefined),
+      pausePreapproval: vi.fn().mockResolvedValue(undefined),
+      resumePreapproval: vi.fn().mockResolvedValue(undefined),
       createPreapproval: vi.fn(),
     }) satisfies BillingGateway;
 
