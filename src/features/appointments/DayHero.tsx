@@ -8,6 +8,7 @@ import { setValuesHidden, useValuesHidden } from "@/features/finance/hide-values
 import { formatBRL } from "@/lib/dates";
 import { nowLine, outfitFor, weatherLine } from "@/features/owner-notices/weather";
 import type { Briefing } from "./briefing";
+import { CloudBubble } from "./CloudBubble";
 import { agendaLines, HIGHLIGHT, type MascotFacts, moneyLines, rotation } from "./mascot-lines";
 
 /** Balão na tela antes de sumir sozinho. */
@@ -104,17 +105,11 @@ export function DayHero({
       <DayEarnings isToday={isToday} receivedCents={receivedCents} forecastCents={forecastCents} />
 
       {/* Balão por cima dos ganhos, saindo da Bolha; some sozinho ou ao toque */}
-      <div aria-live="polite" className="pointer-events-none absolute inset-y-0 left-[92px] right-0 flex items-center">
+      <div aria-live="polite" className="pointer-events-none absolute inset-y-0 left-[88px] right-0 flex items-center">
         {shown ? (
-          <button
-            key={i}
-            type="button"
-            onClick={() => setShown(false)}
-            aria-label={`${line} Toque para fechar.`}
-            className="speech speech-solid speech-glow speech-pop pointer-events-auto relative w-full rounded-3xl px-4 py-3 text-left text-sm font-semibold leading-snug"
-          >
+          <CloudBubble key={i} onClick={() => setShown(false)} label={`${line} Toque para fechar.`}>
             {line === undefined ? null : <Spoken text={line} />}
-          </button>
+          </CloudBubble>
         ) : null}
       </div>
     </div>
