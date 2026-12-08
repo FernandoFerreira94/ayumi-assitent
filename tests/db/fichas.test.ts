@@ -1,7 +1,13 @@
 // @vitest-environment node
 import postgres from "postgres";
 import { eq } from "drizzle-orm";
-import { afterAll, beforeAll, describe, expect, it } from "vitest";
+import { afterAll, beforeAll, describe, expect, it, vi } from "vitest";
+
+const session = { tenantId: "", userId: "" };
+vi.mock("@/lib/tenant", () => ({
+  requireTenant: async () => ({ tenantId: session.tenantId, userId: session.userId }),
+}));
+vi.mock("next/cache", () => ({ revalidatePath: () => {} }));
 
 const url = process.env.DATABASE_URL;
 const d = url ? describe : describe.skip;
@@ -192,6 +198,89 @@ d("ficha técnica da cliente: banco (Postgres real)", () => {
       expect(await withTenant(s.tenant, (tx) => core.tenantFichaKinds(tx))).toEqual(["lash", "color"]);
       await admin`update tenants set segments = '{}' where id = ${s.tenant}`;
       expect(await withTenant(s.tenant, (tx) => core.tenantFichaKinds(tx))).toEqual([]);
+    });
+  });
+
+  describe("ações e cartão da cliente", () => {
+    let actions: typeof import("@/features/fichas/actions");
+    let clientActions: typeof import("@/features/clients/actions");
+    let formatShortDate: typeof import("@/lib/dates").formatShortDate;
+    let todayStr: typeof import("@/lib/dates").todayStr;
+    const USER = "user-fichas-actions";
+    const lash = {
+      technique: "volume_brasileiro",
+      curl: "D",
+      thickness: "0.07",
+      right: [8, 9, 10, 11, 12],
+      left: null,
+    };
+
+    const fresh = async (segments: string) => {
+      const s = await seedTenant(`Estúdio ${Math.random()}`);
+      await admin`update tenants set segments = ${segments}::text[] where id = ${s.t}`;
+      session.tenantId = s.t;
+      session.userId = USER;
+      return s;
+    };
+    const rowCount = async (clientId: string) =>
+      (await admin`select 1 from client_fichas where client_id = ${clientId}`).length;
+
+    beforeAll(async () => {
+      actions = await import("@/features/fichas/actions");
+      clientActions = await import("@/features/clients/actions");
+      ({ formatShortDate, todayStr } = await import("@/lib/dates"));
+      await admin`insert into "user" (id, name, email) values (${USER}, 'Dona', 'fichas-actions@t.test') on conflict do nothing`;
+    });
+
+    it("saveFicha recusa tipo sem o segmento", async () => {
+      const s = await fresh("{nail_designer}");
+      const res = await actions.saveFicha({ clientId: s.c, kind: "lash", data: lash });
+      expect(res).toMatchObject({ ok: false, code: "VALIDATION" });
+      expect(await rowCount(s.c)).toBe(0);
+    });
+
+    it("saveFicha recusa dado inválido", async () => {
+      const s = await fresh("{lash_designer}");
+      const res = await actions.saveFicha({ clientId: s.c, kind: "lash", data: { technique: "x" } });
+      expect(res).toMatchObject({ ok: false, code: "VALIDATION" });
+      expect(await rowCount(s.c)).toBe(0);
+    });
+
+    it("saveFicha recusa cliente inexistente e id inválido", async () => {
+      const s = await fresh("{lash_designer}");
+      const missing = await actions.saveFicha({ clientId: "00000000-0000-0000-0000-000000000000", kind: "lash", data: lash });
+      expect(missing).toMatchObject({ ok: false, code: "NOT_FOUND" });
+      const bad = await actions.saveFicha({ clientId: "nao-e-uuid", kind: "lash", data: lash });
+      expect(bad).toMatchObject({ ok: false, code: "VALIDATION" });
+      expect(await rowCount(s.c)).toBe(0);
+    });
+
+    it("salva, aparece no cartão e no histórico", async () => {
+      const s = await fresh("{lash_designer}");
+      const saved = await actions.saveFicha({ clientId: s.c, kind: "lash", data: lash });
+      expect(saved.ok).toBe(true);
+
+      const card = await clientActions.loadClientCard(s.c);
+      if (!card.ok) throw new Error("cartão não carregou");
+      expect(card.data.fichas).toHaveLength(1);
+      expect(card.data.fichas[0]).toMatchObject({ kind: "lash", count: 1 });
+      expect(card.data.fichas[0].last?.day).toBe(formatShortDate(todayStr()));
+      expect(card.data.fichas[0].last?.summary).toBe("Volume brasileiro, D 0,07");
+
+      const hint = await actions.loadFichaHint(s.c);
+      expect(hint.ok && hint.data).toEqual(card.data.fichas);
+      const versions = await actions.loadFichaVersions(s.c, "lash");
+      expect(versions.ok && versions.data).toHaveLength(1);
+    });
+
+    it("segmento desmarcado esconde mas não apaga", async () => {
+      const s = await fresh("{lash_designer}");
+      expect((await actions.saveFicha({ clientId: s.c, kind: "lash", data: lash })).ok).toBe(true);
+      await admin`update tenants set segments = '{}' where id = ${s.t}`;
+
+      const card = await clientActions.loadClientCard(s.c);
+      expect(card.ok && card.data.fichas).toEqual([]);
+      expect(await rowCount(s.c)).toBe(1);
     });
   });
 
