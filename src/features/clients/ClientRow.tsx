@@ -6,6 +6,7 @@ import { SidePanelClose, sheetClass, useSheetSide } from "@/components/ui/Adapti
 import { SubmitButton } from "@/components/feedback/SubmitButton";
 import { notify } from "@/components/feedback/toast";
 import { openNewAppointment } from "@/features/appointments/QuickBook";
+import { FichaBlock } from "@/features/fichas/ui/FichaBlock";
 import { openReturnPrompt } from "@/features/returns/ReturnPrompt";
 import { ChatGlyph, ChatSheet } from "@/features/messaging/ChatSheet";
 import { ClientPackages, ClientWallet } from "@/features/wallet/ClientWallet";
@@ -681,6 +682,16 @@ export function ClientCardContent({
               </ul>
             </section>
           ) : null}
+          {data.fichas.map((block) => (
+            <FichaBlock
+              key={block.kind}
+              clientId={client.id}
+              clientName={client.name}
+              block={block}
+              nested={nested}
+              onChanged={load}
+            />
+          ))}
         </div>
       )}
 

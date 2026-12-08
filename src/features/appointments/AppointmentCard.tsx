@@ -8,6 +8,7 @@ import type { SyncResult } from "@/features/google/sync";
 import { ChatGlyph, ChatSheet } from "@/features/messaging/ChatSheet";
 import { ConcludeWithProductsSheet } from "@/features/consumption/ui/UsedProductsSection";
 import { ClientMessagesSheet } from "@/features/messaging/ClientMessagesSheet";
+import { askSaveDraft, FichaHint } from "@/features/fichas/ui/FichaHint";
 import { cancelReturnPrompt, openReturnPrompt } from "@/features/returns/ReturnPrompt";
 import { formatBRL, formatShortDate, toInstant } from "@/lib/dates";
 import type { Outcome } from "@/features/wallet/rules";
@@ -176,7 +177,11 @@ export function AppointmentCard({
           next === "done" ? "success" : "warning",
         );
         // Concluiu: pergunta se já marca o retorno (só abre se o serviço tem retorno)
-        if (next === "done") openReturnPrompt({ appointmentId: id, undo, toastId });
+        if (next === "done") {
+          openReturnPrompt({ appointmentId: id, undo, toastId });
+          // Ficha fechada sem salvar: só oferece depois; concluir não espera por isso
+          askSaveDraft(id, clientId);
+        }
       } else {
         notify.success(LABEL[next]);
       }
@@ -194,6 +199,7 @@ export function AppointmentCard({
     const used = res.debited > 0 ? `. ${res.debited === 1 ? "1 produto saiu" : `${res.debited} produtos saíram`} do estoque` : "";
     const toastId = notify.undoable(`${UNDO_TEXT.done}${used}`, undo, undefined, "success");
     openReturnPrompt({ appointmentId: id, undo, toastId });
+    askSaveDraft(id, clientId);
     router.refresh();
   }
 
@@ -320,6 +326,7 @@ export function AppointmentCard({
           {notes}
         </p>
       ) : null}
+      {inSheet ? <FichaHint clientId={clientId} clientName={clientName} appointmentId={id} nested /> : null}
       {status === "reschedule_requested" && !past ? (
         <RescheduleOptions id={id} clientName={clientName} onSettled={onSettled} />
       ) : null}
