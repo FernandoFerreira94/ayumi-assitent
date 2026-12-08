@@ -1,6 +1,6 @@
-import { and, eq, isNotNull } from "drizzle-orm";
+import { and, eq, gt, isNotNull } from "drizzle-orm";
 import type { getDb } from "@/db/client";
-import { billingPayments, billingSubscriptions, tenants, type BillingPayStatus, type PendingPlanChange } from "@/db/schema";
+import { billingCourtesyGrants, billingPayments, billingSubscriptions, tenants, type BillingPayStatus, type PendingPlanChange } from "@/db/schema";
 import type { BillingGateway, MpAuthorizedPayment, MpPreapproval } from "./gateway";
 import { mapPreapprovalStatus, matchesPlan } from "./rules";
 
@@ -44,14 +44,24 @@ export async function applyPreapproval(
     let next = target === "past_due" && sub.status !== "active" && sub.status !== "past_due" ? sub.status : target;
     if (next === "active" && sub.status === "past_due") next = "past_due";
 
+    // Cortesia em curso: a pausa da cobrança é nossa, não é cobrança recusada, e a data da próxima cobrança já foi empurrada
+    const [courtesy] = await tx
+      .select({ id: billingCourtesyGrants.id })
+      .from(billingCourtesyGrants)
+      .where(and(eq(billingCourtesyGrants.tenantId, sub.tenantId), gt(billingCourtesyGrants.endsAt, now)))
+      .limit(1);
+    if (courtesy && target === "past_due") next = sub.status;
+
     if (next === sub.status) {
-      const nextPaymentAt = sub.status === "active" || sub.status === "past_due" ? mp.nextPaymentAt : null;
+      const nextPaymentAt = (sub.status === "active" || sub.status === "past_due") && !courtesy ? mp.nextPaymentAt : null;
       const changed =
         Object.keys(adopt).length > 0 || (nextPaymentAt && nextPaymentAt.getTime() !== sub.nextPaymentAt?.getTime());
       if (changed) {
+        // Fim do período pago acompanha a próxima cobrança de quem está em dia
+        const period = nextPaymentAt && sub.status === "active" ? { currentPeriodEnd: nextPaymentAt } : {};
         await tx
           .update(billingSubscriptions)
-          .set({ ...adopt, ...(nextPaymentAt ? { nextPaymentAt } : {}), updatedAt: now })
+          .set({ ...adopt, ...(nextPaymentAt ? { nextPaymentAt } : {}), ...period, updatedAt: now })
           .where(eq(billingSubscriptions.id, sub.id));
       }
       // Reenvio depois de a antiga ter sido cancelada aqui: devolve o id de novo até o MP confirmar o cancelamento (quem chama confere)

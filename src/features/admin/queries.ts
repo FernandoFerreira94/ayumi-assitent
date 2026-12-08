@@ -25,7 +25,7 @@ export async function getOverview(): Promise<OverviewRow[]> {
       s.plan_id as "planId", s.interval, s.payment_method as "paymentMethod", s.status,
       s.amount_cents as "amountCents", s.mp_preapproval_id as "mpPreapprovalId",
       s.current_period_end as "currentPeriodEnd", s.next_payment_at as "nextPaymentAt",
-      s.canceled_at as "canceledAt", s.created_at as "createdAt", s.updated_at as "updatedAt",
+      s.canceled_at as "canceledAt", s.cancel_reason as "cancelReason", s.created_at as "createdAt", s.updated_at as "updatedAt",
       (select max(p.paid_at) from billing_payments p where p.subscription_id = s.id and p.status = 'approved') as "lastPaidAt"
     from billing_subscriptions s
     join tenants t on t.id = s.tenant_id

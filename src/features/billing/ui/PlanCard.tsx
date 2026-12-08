@@ -7,10 +7,12 @@ import { formatBRL } from "@/lib/dates";
 import { switchToYearlyAction } from "../actions";
 import { getPlan } from "../plans";
 import type { PlanView } from "../view";
-import { CancelPlanSheet } from "./CancelPlanSheet";
+import { AdjustPlanSheet } from "./AdjustPlanSheet";
+import { CancelFlow } from "./CancelFlow";
 import { PlanConfirming } from "./PlanConfirming";
 import { PlanSheet } from "./PlanSheet";
 import { Spinner } from "./PlanSheetShell";
+import { StayedCard } from "./StayedCard";
 import { fmtPlanDate } from "./status-line";
 
 const MP_SUBSCRIPTIONS = "https://www.mercadopago.com.br/subscriptions";
@@ -28,6 +30,10 @@ function Row({ label, children }: { label: string; children: React.ReactNode }) 
 export function PlanCard({ view, returned = false }: { view: PlanView; returned?: boolean }) {
   const [choose, setChoose] = useState(false);
   const [cancel, setCancel] = useState(false);
+  // Cada abertura recomeça o cancelar na etapa 1
+  const [cancelRun, setCancelRun] = useState(0);
+  const [adjust, setAdjust] = useState(false);
+  const [stayed, setStayed] = useState<string | null>(null);
   const [switching, setSwitching] = useState(false);
   const plan = view.planId ? getPlan(view.planId) : null;
 
@@ -52,8 +58,15 @@ export function PlanCard({ view, returned = false }: { view: PlanView; returned?
     <IconTile name={icon} tint={tint} />
   );
 
+  // Fim do período pago (a próxima cobrança é nulada ao cancelar); cai na próxima cobrança se faltar
+  const endsAt = view.currentPeriodEnd ?? view.nextPaymentAt;
+
   let body: React.ReactNode;
-  switch (view.state) {
+  switch (stayed ? "stayed" : view.state) {
+    case "stayed":
+      body = <StayedCard view={view} nextPaymentAt={stayed!} />;
+      break;
+
     case "courtesy":
       body = (
         <div className="flex items-center gap-3">
@@ -110,15 +123,16 @@ export function PlanCard({ view, returned = false }: { view: PlanView; returned?
           </div>
           {ending ? (
             <p className="rounded-2xl bg-soft px-4 py-3 text-sm font-semibold">
-              {view.nextPaymentAt ? (
+              {endsAt ? (
                 <>
-                  Você continua usando até <strong>{fmtPlanDate(view.nextPaymentAt)}</strong>.{" "}
+                  Você continua usando até <strong>{fmtPlanDate(endsAt)}</strong>.{" "}
                 </>
               ) : null}
               Nada é apagado.
             </p>
           ) : (
             <dl>
+              {view.courtesyUntil ? <Row label="Grátis até">{fmtPlanDate(view.courtesyUntil)}</Row> : null}
               <Row label="Próxima cobrança">{fmtPlanDate(view.nextPaymentAt)}</Row>
               <Row label="Valor">{view.amountCents != null ? formatBRL(view.amountCents) : "-"}</Row>
               <Row label="Forma">Cartão pelo Mercado Pago</Row>
@@ -149,10 +163,22 @@ export function PlanCard({ view, returned = false }: { view: PlanView; returned?
               Assinar de novo
             </button>
           ) : null}
+          {view.state === "active" && !ending && plan ? (
+            <button
+              type="button"
+              onClick={() => setAdjust(true)}
+              className="btn-glass min-h-12 rounded-2xl px-5 font-bold"
+            >
+              Ajustar plano
+            </button>
+          ) : null}
           {view.state === "active" && !ending ? (
             <button
               type="button"
-              onClick={() => setCancel(true)}
+              onClick={() => {
+                setCancelRun((n) => n + 1);
+                setCancel(true);
+              }}
               className="min-h-12 rounded-2xl px-5 font-bold text-fail active:opacity-60"
             >
               Cancelar assinatura
@@ -186,7 +212,25 @@ export function PlanCard({ view, returned = false }: { view: PlanView; returned?
         {body}
       </section>
       <PlanSheet open={choose} onOpenChange={setChoose} defaultPayerEmail={view.defaultPayerEmail} />
-      <CancelPlanSheet open={cancel} onOpenChange={setCancel} until={view.nextPaymentAt} />
+      {view.planId && view.interval ? (
+        <AdjustPlanSheet
+          key={`${view.planId}-${view.autoAgenda}`}
+          open={adjust}
+          onOpenChange={setAdjust}
+          planId={view.planId}
+          interval={view.interval}
+          autoAgenda={view.autoAgenda}
+        />
+      ) : null}
+      <CancelFlow
+        key={cancelRun}
+        open={cancel}
+        onOpenChange={setCancel}
+        currentPeriodEnd={view.currentPeriodEnd}
+        nextPaymentAt={view.nextPaymentAt}
+        offerUsed={view.retentionOfferUsed}
+        onStayed={setStayed}
+      />
     </>
   );
 }

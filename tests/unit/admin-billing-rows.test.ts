@@ -30,6 +30,11 @@ describe("toOverviewRow", () => {
       pastDueSince: null, daysPastDue: null,
     });
   });
+  it("cancelReason vem da coluna, com o texto do motivo; valor desconhecido passa como veio", () => {
+    expect(toOverviewRow({ ...sub, cancelReason: "caro" }, now).cancelReason).toBe("Está caro para mim agora");
+    expect(toOverviewRow({ ...sub, cancelReason: "xyz" }, now).cancelReason).toBe("xyz");
+    expect(toOverviewRow({ ...sub, cancelReason: null }, now).cancelReason).toBeNull();
+  });
   it("past_due há 3 dias calcula daysPastDue = 3", () => {
     const updatedAt = new Date("2026-12-07T11:00:00Z");
     const r = toOverviewRow({ ...sub, interval: "month", amountCents: 3990, status: "past_due", updatedAt }, now);

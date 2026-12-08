@@ -30,3 +30,10 @@ export function fmtPlanDate(iso: string | null): string {
     year: "numeric",
   }).format(new Date(iso));
 }
+
+/** "07/01", dia e mês no fuso do estabelecimento (linhas do tempo do cancelamento). */
+export function fmtPlanDay(iso: string | Date): string {
+  return new Intl.DateTimeFormat("pt-BR", { timeZone: "America/Sao_Paulo", day: "2-digit", month: "2-digit" }).format(
+    typeof iso === "string" ? new Date(iso) : iso,
+  );
+}

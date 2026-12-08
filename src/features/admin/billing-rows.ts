@@ -1,4 +1,5 @@
 import { getPlan } from "@/features/billing/plans";
+import { cancelReasonLabel } from "@/features/billing/ui/cancel-reasons";
 import type { BillingPayStatus, BillingSubStatus } from "@/db/schema";
 import type { OverviewRow, PaymentRow, SubscriptionStatus } from "./types";
 
@@ -17,6 +18,8 @@ export type BillingSubJoinRow = {
   currentPeriodEnd: Date | null;
   nextPaymentAt: Date | null;
   canceledAt: Date | null;
+  /** Motivo escolhido ao cancelar (coluna cancel_reason, 0124). */
+  cancelReason?: string | null;
   createdAt: Date;
   updatedAt: Date;
   lastPaidAt: Date | null;
@@ -65,7 +68,7 @@ export function toOverviewRow(r: BillingSubJoinRow, now: Date = new Date()): Ove
     nextDueAt: r.nextPaymentAt,
     cancelAtPeriodEnd: false,
     canceledAt: r.canceledAt,
-    cancelReason: null,
+    cancelReason: cancelReasonLabel(r.cancelReason ?? null),
     pastDueSince: pastDue ? r.updatedAt : null,
     daysPastDue: pastDue ? Math.max(0, Math.floor((now.getTime() - r.updatedAt.getTime()) / DAY_MS)) : null,
     lastPaidAt: r.lastPaidAt,

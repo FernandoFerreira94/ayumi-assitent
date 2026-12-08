@@ -1,7 +1,8 @@
 import "server-only";
-import { desc, eq, sql } from "drizzle-orm";
+import { and, desc, eq, sql } from "drizzle-orm";
 import { getDb, withTenant } from "@/db/client";
-import { billingSubscriptions } from "@/db/schema";
+import { billingCourtesyGrants, billingSubscriptions } from "@/db/schema";
+import { activeCourtesy } from "./courtesy";
 import { billingEnabled, isCourtesyEmail } from "./flags";
 import type { BillingInterval, PlanId } from "./plans";
 
@@ -13,6 +14,14 @@ export type PlanView = {
   interval: BillingInterval | null;
   amountCents: number | null;
   nextPaymentAt: string | null;
+  /** Fim do período já pago (ISO): até quando segue usando se cancelar. */
+  currentPeriodEnd: string | null;
+  /** Agenda automática está na assinatura. */
+  autoAgenda: boolean;
+  /** Cortesia por período em curso: a cobrança volta nesta data (ISO). */
+  courtesyUntil: string | null;
+  /** A oferta de 14 dias da tela de cancelar já foi usada nesta assinatura. */
+  retentionOfferUsed: boolean;
   /** Cancelada: segue valendo até o fim do período já pago. */
   cancelAtPeriodEnd: boolean;
   /** E-mail sugerido no campo "e-mail do pagamento" (o de quem está logado). */
@@ -44,19 +53,28 @@ export async function loadPlanView(tenantId: string, userEmail: string, env: Env
     interval: null,
     amountCents: null,
     nextPaymentAt: null,
+    currentPeriodEnd: null,
+    autoAgenda: false,
+    courtesyUntil: null,
+    retentionOfferUsed: false,
     cancelAtPeriodEnd: false,
     defaultPayerEmail: userEmail,
   };
   if (!billingEnabled(env)) return { ...base, state: "off" };
   if (await tenantInCourtesy(tenantId, env)) return { ...base, state: "courtesy" };
 
-  const subs = await withTenant(tenantId, (tx) =>
-    tx
+  const { subs, courtesy, offers } = await withTenant(tenantId, async (tx) => ({
+    subs: await tx
       .select()
       .from(billingSubscriptions)
       .where(eq(billingSubscriptions.tenantId, tenantId))
       .orderBy(desc(billingSubscriptions.createdAt)),
-  );
+    courtesy: await activeCourtesy(tx, tenantId, new Date()),
+    offers: await tx
+      .select({ subscriptionId: billingCourtesyGrants.subscriptionId })
+      .from(billingCourtesyGrants)
+      .where(and(eq(billingCourtesyGrants.tenantId, tenantId), eq(billingCourtesyGrants.source, "cancel_offer"))),
+  }));
   const s =
     subs.find((x) => x.status === "active" || x.status === "past_due") ??
     subs.find((x) => x.status === "pending") ??
@@ -75,6 +93,10 @@ export async function loadPlanView(tenantId: string, userEmail: string, env: Env
     interval: s.interval,
     amountCents: s.amountCents,
     nextPaymentAt: s.nextPaymentAt ? s.nextPaymentAt.toISOString() : null,
+    currentPeriodEnd: s.currentPeriodEnd ? s.currentPeriodEnd.toISOString() : null,
+    autoAgenda: s.autoAgenda,
+    courtesyUntil: courtesy && (s.status === "active" || s.status === "past_due") ? courtesy.endsAt.toISOString() : null,
+    retentionOfferUsed: offers.some((o) => o.subscriptionId === s.id),
     cancelAtPeriodEnd,
   };
 }

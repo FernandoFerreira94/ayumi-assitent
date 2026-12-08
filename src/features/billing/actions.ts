@@ -9,6 +9,8 @@ import { fail, ok, type ActionResult, type ErrorCode } from "@/lib/errors";
 import { errCode, log } from "@/lib/log";
 import { requireTenant } from "@/lib/tenant";
 import { applyPreapproval } from "./apply";
+import { closureDates } from "./closure";
+import { CourtesyError, grantCourtesy, RETENTION_OFFER_DAYS } from "./courtesy";
 import { entitlementsFor } from "./entitlements";
 import { billingEnabled } from "./flags";
 import { MpApiError, type BillingGateway } from "./gateway";
@@ -21,6 +23,7 @@ import {
   type BillingInterval,
   type Plan,
 } from "./plans";
+import { CANCEL_REASON_IDS } from "./ui/cancel-reasons";
 import { loadPlanView, teamEmails, tenantInCourtesy, type PlanView } from "./view";
 
 type Db = ReturnType<typeof getDb>;
@@ -251,11 +254,31 @@ export async function startSubscriptionAction(input: {
   }
 }
 
-/** Cancela a renovação no MP. A assinatura segue valendo até o fim do período já pago; nada é apagado. */
-export async function cancelSubscriptionAction(): Promise<ActionResult> {
+const cancelInput = z.object({
+  reason: z.enum(CANCEL_REASON_IDS),
+  marketingOptIn: z.boolean(),
+});
+
+/** Datas que a tela de cancelar mostra: usa até o fim do período pago; os 90 dias de só consulta vêm depois. */
+function cancelDates(s: { currentPeriodEnd: Date | null; nextPaymentAt: Date | null }, now: Date) {
+  const usable = s.currentPeriodEnd ?? s.nextPaymentAt ?? now;
+  return { usableUntil: usable.toISOString(), readOnlyUntil: closureDates(usable).purgeAt.toISOString() };
+}
+
+/**
+ * Cancela a renovação no MP e guarda motivo e opt-in de novidades. A assinatura segue valendo até o fim do período
+ * já pago; os 90 dias de "só consulta" começam depois dele. Nada é apagado. Repetir não faz nada a mais.
+ */
+export async function cancelSubscriptionAction(input: {
+  reason: unknown;
+  marketingOptIn: unknown;
+}): Promise<ActionResult<{ usableUntil: string; readOnlyUntil: string }>> {
   const { tenantId } = await requireTenant();
   if (!billingEnabled()) return fail("BILLING_UNAVAILABLE");
   try {
+    const p = cancelInput.safeParse(input);
+    if (!p.success) return fail("VALIDATION", String(p.error.issues[0]?.path[0] ?? ""));
+
     const db = getDb();
     const now = new Date();
     const [s] = await db
@@ -268,7 +291,7 @@ export async function cancelSubscriptionAction(): Promise<ActionResult> {
         ),
       );
     if (!s) return fail("NOT_FOUND");
-    if (s.cancelAtPeriodEnd) return ok();
+    if (s.cancelAtPeriodEnd) return ok(cancelDates(s, now));
 
     const gw = createMercadoPagoBilling();
     if (s.mpPreapprovalId) {
@@ -281,7 +304,13 @@ export async function cancelSubscriptionAction(): Promise<ActionResult> {
     }
     await db
       .update(billingSubscriptions)
-      .set({ canceledAt: now, cancelAtPeriodEnd: true, updatedAt: now })
+      .set({
+        canceledAt: now,
+        cancelAtPeriodEnd: true,
+        cancelReason: p.data.reason,
+        marketingOptIn: p.data.marketingOptIn,
+        updatedAt: now,
+      })
       .where(eq(billingSubscriptions.id, s.id));
 
     // Troca para anual ainda pendente não pode reviver o que a pessoa acabou de cancelar
@@ -293,9 +322,37 @@ export async function cancelSubscriptionAction(): Promise<ActionResult> {
     for (const r of pend) if (r.mp) await cancelQuietly(gw, r.mp);
 
     done();
-    return ok();
+    return ok(cancelDates(s, now));
   } catch (e) {
     log("error", "billing_cancel_failed", errCode(e));
+    return fail("UNKNOWN");
+  }
+}
+
+/**
+ * "Fica mais 14 dias grátis" (etapa 1 ou 2 de cancelar). Uma vez por assinatura: o segundo pedido (duplo clique,
+ * outra aba, mês seguinte) não concede nada. A cobrança é pausada no MP e a próxima passa a ser daqui a 14 dias.
+ * A "oferta já usada" responde VALIDATION até existir BILLING_OFFER_USED no catálogo de erros.
+ */
+export async function acceptRetentionOfferAction(): Promise<ActionResult<{ nextPaymentAt: string }>> {
+  const { tenantId } = await requireTenant();
+  if (!billingEnabled()) return fail("BILLING_UNAVAILABLE");
+  try {
+    const r = await grantCourtesy(
+      getDb(),
+      createMercadoPagoBilling(),
+      { tenantId, days: RETENTION_OFFER_DAYS, source: "cancel_offer", reason: "Aceitou a oferta ao cancelar" },
+      new Date(),
+    );
+    done();
+    return ok({ nextPaymentAt: r.nextPaymentAt.toISOString() });
+  } catch (e) {
+    if (e instanceof CourtesyError) {
+      if (e.code === "OFFER_USED" || e.code === "NOT_ELIGIBLE") return fail("VALIDATION");
+      if (e.code === "NO_SUBSCRIPTION") return fail("NOT_FOUND");
+      return fail("BILLING_UNAVAILABLE");
+    }
+    log("error", "billing_offer_failed", errCode(e));
     return fail("UNKNOWN");
   }
 }

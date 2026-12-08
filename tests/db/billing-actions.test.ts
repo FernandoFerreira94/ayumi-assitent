@@ -2,7 +2,8 @@
 import postgres from "postgres";
 import { afterAll, beforeAll, beforeEach, describe, expect, it, vi } from "vitest";
 import { assertTestDatabase } from "../db-guard";
-import { MpApiError, type BillingGateway, type MpPreapproval } from "@/features/billing/gateway";
+import type { CourtesyGateway } from "@/features/billing/courtesy";
+import { MpApiError, type MpPreapproval } from "@/features/billing/gateway";
 
 const session = { tenantId: "", userId: "u-owner", userEmail: "dona@teste.local" };
 vi.mock("@/lib/tenant", () => ({ requireTenant: async () => ({ ...session, userName: "Dona" }) }));
@@ -13,7 +14,9 @@ const gw = {
   getAuthorizedPayment: vi.fn(),
   cancelPreapproval: vi.fn(),
   updatePreapprovalAmount: vi.fn(),
-} satisfies BillingGateway;
+  pausePreapproval: vi.fn(),
+  resumePreapproval: vi.fn(),
+} satisfies CourtesyGateway;
 vi.mock("@/features/billing/mercadopago-billing", () => ({ createMercadoPagoBilling: () => gw }));
 
 const url = process.env.DATABASE_URL;
@@ -258,23 +261,97 @@ d("ações de assinatura do estabelecimento (Postgres real)", () => {
     });
   });
 
-  it("cancelar chama o MP, marca canceled_at e não apaga nada", async () => {
-    const id = await live();
-    expect(await act.cancelSubscriptionAction()).toEqual({ ok: true, data: undefined });
-    expect(gw.cancelPreapproval).toHaveBeenCalledWith("pre-live");
-    const [s] = await rows();
-    expect(s.id).toBe(id);
-    expect(s.status).toBe("active");
-    expect(s.canceled_at).not.toBeNull();
-    expect(s.cancel_at_period_end).toBe(true);
-    const pv = await view.loadPlanView(T, session.userEmail, { BILLING_ENABLED: "true" });
-    expect(pv).toMatchObject({ state: "active", cancelAtPeriodEnd: true, planId: "individual", amountCents: 3990 });
-  });
+  describe("cancelar e oferta de 14 dias", () => {
+    const cancel = (o: Record<string, unknown> = {}) =>
+      act.cancelSubscriptionAction({ reason: "caro", marketingOptIn: false, ...o });
+    const grants = () => admin`select * from billing_courtesy_grants where tenant_id = ${T}`;
 
-  it("cancelar sem assinatura: NOT_FOUND; com chave desligada: BILLING_UNAVAILABLE", async () => {
-    expect(await act.cancelSubscriptionAction()).toMatchObject({ ok: false, code: "NOT_FOUND" });
-    vi.stubEnv("BILLING_ENABLED", "");
-    expect(await act.cancelSubscriptionAction()).toMatchObject({ ok: false, code: "BILLING_UNAVAILABLE" });
+    it("cancelar chama o MP, grava motivo e opt-in, não apaga nada e devolve as datas", async () => {
+      const id = await live();
+      expect(await cancel({ reason: "pouco_movimento", marketingOptIn: true })).toEqual({
+        ok: true,
+        data: { usableUntil: "2027-01-07T12:00:00.000Z", readOnlyUntil: "2027-04-07T12:00:00.000Z" },
+      });
+      expect(gw.cancelPreapproval).toHaveBeenCalledWith("pre-live");
+      const [s] = await rows();
+      expect(s).toMatchObject({
+        id,
+        status: "active",
+        cancel_at_period_end: true,
+        cancel_reason: "pouco_movimento",
+        marketing_opt_in: true,
+      });
+      expect(s.canceled_at).not.toBeNull();
+      const pv = await view.loadPlanView(T, session.userEmail, { BILLING_ENABLED: "true" });
+      expect(pv).toMatchObject({
+        state: "active",
+        cancelAtPeriodEnd: true,
+        planId: "individual",
+        amountCents: 3990,
+        currentPeriodEnd: "2027-01-07T12:00:00.000Z",
+      });
+    });
+
+    it("cancelar de novo não chama o MP outra vez nem troca o motivo", async () => {
+      await live();
+      await cancel({ reason: "caro" });
+      expect(await cancel({ reason: "outro" })).toMatchObject({ ok: true });
+      expect(gw.cancelPreapproval).toHaveBeenCalledTimes(1);
+      expect((await rows())[0].cancel_reason).toBe("caro");
+    });
+
+    it.each([
+      ["motivo fora da lista", { reason: "sei lá" }],
+      ["motivo ausente", { reason: undefined }],
+      ["opt-in não booleano", { marketingOptIn: "sim" }],
+    ])("%s: VALIDATION e nada muda", async (_n, over) => {
+      await live();
+      expect(await cancel(over)).toMatchObject({ ok: false, code: "VALIDATION" });
+      expect(gw.cancelPreapproval).not.toHaveBeenCalled();
+      expect((await rows())[0].cancel_at_period_end).toBe(false);
+    });
+
+    it("cancelar sem assinatura: NOT_FOUND; com chave desligada: BILLING_UNAVAILABLE", async () => {
+      expect(await cancel()).toMatchObject({ ok: false, code: "NOT_FOUND" });
+      vi.stubEnv("BILLING_ENABLED", "");
+      expect(await cancel()).toMatchObject({ ok: false, code: "BILLING_UNAVAILABLE" });
+    });
+
+    it("aceitar a oferta duas vezes seguidas: uma cortesia e uma pausa no MP", async () => {
+      await live();
+      const first = await act.acceptRetentionOfferAction();
+      expect(first).toEqual({ ok: true, data: { nextPaymentAt: "2027-01-21T12:00:00.000Z" } });
+      expect(await act.acceptRetentionOfferAction()).toMatchObject({ ok: false });
+      expect(await grants()).toHaveLength(1);
+      expect(gw.pausePreapproval).toHaveBeenCalledTimes(1);
+      expect(gw.pausePreapproval).toHaveBeenCalledWith("pre-live");
+      const pv = await view.loadPlanView(T, session.userEmail, { BILLING_ENABLED: "true" });
+      expect(pv).toMatchObject({ retentionOfferUsed: true, courtesyUntil: "2027-01-21T12:00:00.000Z" });
+    });
+
+    it("duplo clique em paralelo: ainda uma só cortesia", async () => {
+      await live();
+      const rs = await Promise.all([act.acceptRetentionOfferAction(), act.acceptRetentionOfferAction()]);
+      expect(rs.filter((r) => r.ok)).toHaveLength(1);
+      expect(await grants()).toHaveLength(1);
+      expect(gw.pausePreapproval).toHaveBeenCalledTimes(1);
+    });
+
+    it("MP falha ao pausar: BILLING_UNAVAILABLE e nada é gravado (dá para tentar de novo)", async () => {
+      await live();
+      gw.pausePreapproval.mockRejectedValueOnce(new MpApiError(500));
+      expect(await act.acceptRetentionOfferAction()).toMatchObject({ ok: false, code: "BILLING_UNAVAILABLE" });
+      expect(await grants()).toHaveLength(0);
+      expect(await act.acceptRetentionOfferAction()).toMatchObject({ ok: true });
+    });
+
+    it("oferta sem assinatura: NOT_FOUND; já cancelada: recusa", async () => {
+      expect(await act.acceptRetentionOfferAction()).toMatchObject({ ok: false, code: "NOT_FOUND" });
+      await live();
+      await cancel();
+      expect(await act.acceptRetentionOfferAction()).toMatchObject({ ok: false });
+      expect(await grants()).toHaveLength(0);
+    });
   });
 
   it("switchToYearly cria linha anual pending com replaces_id e startAt = fim do período", async () => {

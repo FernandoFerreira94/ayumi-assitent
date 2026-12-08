@@ -4,6 +4,7 @@ import { getDb } from "@/db/client";
 import { billingSubscriptions } from "@/db/schema";
 import { errCode } from "@/lib/log";
 import { applyPreapproval } from "./apply";
+import { resumeEndedCourtesies } from "./courtesy";
 import { notifyBillingPastDue } from "./notify";
 import { MpApiError, type BillingGateway } from "./gateway";
 
@@ -19,6 +20,14 @@ const BATCH = 200;
 export async function runBillingSync(gw: BillingGateway, now = new Date()) {
   const db = getDb();
   const collector = process.env.MP_BILLING_COLLECTOR_ID?.trim() || null;
+  // Cortesia que acabou volta a cobrar antes da conferência, que então já lê o MP retomado
+  let resumed = 0; // só para o log: o formato do retorno da rodada não muda
+  try {
+    resumed = await resumeEndedCourtesies(gw, now);
+  } catch (e) {
+    console.error(JSON.stringify({ level: "warn", msg: "billing_courtesy_resume_failed", ...errCode(e) }));
+  }
+  if (resumed > 0) console.log(JSON.stringify({ level: "info", msg: "billing_courtesy_resumed", n: resumed }));
   const rows = await db
     .select({
       id: billingSubscriptions.id,
