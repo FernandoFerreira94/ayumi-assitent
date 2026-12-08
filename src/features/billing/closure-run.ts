@@ -27,22 +27,22 @@ export type ClosureRun = {
 type Candidate = { id: string; name: string; timezone: string; period_end: Date; emails: string[] };
 
 /**
- * Estabelecimentos cujo período pago acabou sem renovação: última assinatura cancelada com período vencido,
- * sem assinatura vigente (active/past_due), sem cortesia em curso e ainda fora do "só consulta".
+ * Estabelecimentos cujo período pago acabou sem renovação: a assinatura mais recente é cancelada com período
+ * vencido, sem cortesia em curso e ainda fora do "só consulta".
  */
 async function findCandidates(now: Date): Promise<Candidate[]> {
+  // Só vale a assinatura mais recente que já foi de verdade (active/past_due/canceled): um cancelamento antigo,
+  // anterior a uma reativação ou a um novo cancelamento, nunca recoloca a conta em "só consulta".
   const rows = await getDb().execute<Candidate>(sql`
-    select t.id, t.name, t.timezone,
-      (select max(s.current_period_end) from billing_subscriptions s
-        where s.tenant_id = t.id and s.status = 'canceled') as period_end,
+    select t.id, t.name, t.timezone, last.current_period_end as period_end,
       coalesce((select array_agg(u.email) from memberships m join "user" u on u.id = m.user_id
         where m.tenant_id = t.id), '{}') as emails
     from tenants t
+    join lateral (select s.status, s.current_period_end from billing_subscriptions s
+      where s.tenant_id = t.id and s.status in ('active', 'past_due', 'canceled')
+      order by s.created_at desc, s.id desc limit 1) last on true
     where t.read_only_since is null and t.closed_at is null
-      and exists (select 1 from billing_subscriptions s
-        where s.tenant_id = t.id and s.status = 'canceled' and s.current_period_end <= ${now.toISOString()}::timestamptz)
-      and not exists (select 1 from billing_subscriptions s
-        where s.tenant_id = t.id and s.status in ('active', 'past_due'))
+      and last.status = 'canceled' and last.current_period_end <= ${now.toISOString()}::timestamptz
       and not exists (select 1 from billing_courtesy_grants g
         where g.tenant_id = t.id and g.ends_at > ${now.toISOString()}::timestamptz)`);
   return Array.from(rows).map((r) => ({ ...r, period_end: new Date(r.period_end) }));

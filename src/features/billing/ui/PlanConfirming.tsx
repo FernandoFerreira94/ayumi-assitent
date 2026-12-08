@@ -10,7 +10,7 @@ const GIVE_UP_MS = 60_000;
 
 /**
  * "Confirmando o pagamento…". Na volta do Mercado Pago (`poll`) relê a assinatura a cada 4 s por até 60 s,
- * sem esperar o aviso do MP; quando ela deixa de ser pendente, atualiza a tela. Depois disso só o aviso resolve.
+ * sem esperar o aviso do MP (em "só consulta" a pendente aparece como read_only até ativar); quando ela deixa de ser pendente, atualiza a tela. Depois disso só o aviso resolve.
  */
 export function PlanConfirming({ poll }: { poll: boolean }) {
   const router = useRouter();
@@ -32,7 +32,7 @@ export function PlanConfirming({ poll }: { poll: boolean }) {
       busy = true;
       try {
         const r = await syncMySubscriptionAction();
-        if (!stopped && r.ok && r.data.state !== "pending") {
+        if (!stopped && r.ok && r.data.state !== "pending" && r.data.state !== "read_only") {
           stopped = true;
           clearInterval(tick);
           router.refresh();

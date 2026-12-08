@@ -1,10 +1,10 @@
 "use server";
 
-import { and, count, eq, gte, inArray, sql } from "drizzle-orm";
+import { and, count, eq, gte, inArray, isNotNull, sql } from "drizzle-orm";
 import { revalidatePath } from "next/cache";
 import { z } from "zod";
 import { getDb } from "@/db/client";
-import { billingSubscriptions } from "@/db/schema";
+import { billingSubscriptions, tenants } from "@/db/schema";
 import { fail, ok, type ActionResult, type ErrorCode } from "@/lib/errors";
 import { errCode, log } from "@/lib/log";
 import { requireTenant } from "@/lib/tenant";
@@ -209,6 +209,11 @@ async function openCheckout(db: Db, gw: BillingGateway, c: Checkout, now: Date):
 
 const sqlLock = (tenantId: string) => sql`select pg_advisory_xact_lock(hashtext(${`billing:${tenantId}`}))`;
 
+async function isClosed(tenantId: string): Promise<boolean> {
+  const [t] = await getDb().select({ closedAt: tenants.closedAt }).from(tenants).where(eq(tenants.id, tenantId));
+  return !!t?.closedAt;
+}
+
 /** Assinar o plano escolhido. O valor vem do plans.json; nada do que o navegador mandar entra na conta. */
 export async function startSubscriptionAction(input: {
   planId: unknown;
@@ -220,6 +225,8 @@ export async function startSubscriptionAction(input: {
   if (!billingEnabled()) return fail("BILLING_UNAVAILABLE");
   try {
     if (await tenantInCourtesy(tenantId)) return fail("BILLING_COURTESY");
+    // "Só consulta" assina normalmente (a ativação zera as datas); conta encerrada precisa "Começar de novo" antes
+    if (await isClosed(tenantId)) return fail("NOT_ALLOWED");
 
     const p = startInput.safeParse(input);
     if (!p.success) return fail("VALIDATION", String(p.error.issues[0]?.path[0] ?? ""));
@@ -512,6 +519,47 @@ export async function changePlanAction(input: {
     return ok({});
   } catch (e) {
     log("error", "billing_change_failed", errCode(e));
+    return fail("UNKNOWN");
+  }
+}
+
+/** Para onde "Começar de novo" leva: a entrada do estabelecimento (nome, horários, avisos). */
+const RESTART_REDIRECT = "/primeiro-acesso";
+
+/**
+ * "Começar de novo" na tela Conta encerrada: tira o estabelecimento de `closed_at` (e zera as datas do pós-cancelamento),
+ * refaz a entrada (os dados de operação já foram apagados na limpeza dos 90 dias) e põe as assinaturas canceladas antigas
+ * em `expired`, para o job `account-closure` não recolocar a conta em "só consulta" por um cancelamento anterior.
+ * Pagamentos e o restante do histórico `billing_*` ficam. Só vale para conta encerrada; repetir devolve VALIDATION.
+ */
+export async function restartAccountAction(): Promise<ActionResult<{ redirect: string }>> {
+  const { tenantId } = await requireTenant();
+  if (!billingEnabled()) return fail("BILLING_UNAVAILABLE");
+  try {
+    const now = new Date();
+    const restarted = await getDb().transaction(async (tx) => {
+      const moved = await tx
+        .update(tenants)
+        .set({ closedAt: null, readOnlySince: null, purgeAt: null, purgeWarnedAt: null })
+        .where(and(eq(tenants.id, tenantId), isNotNull(tenants.closedAt)))
+        .returning({ id: tenants.id });
+      if (!moved.length) return false;
+      await tx
+        .update(billingSubscriptions)
+        .set({ status: "expired", nextPaymentAt: null, updatedAt: now })
+        .where(and(eq(billingSubscriptions.tenantId, tenantId), eq(billingSubscriptions.status, "canceled")));
+      // A entrada (horários, permissões, tour) recomeça: o estabelecimento voltou vazio
+      await tx.execute(
+        sql`update memberships set onboarding_done_at = null, tour_done_at = null where tenant_id = ${tenantId}`,
+      );
+      return true;
+    });
+    if (!restarted) return fail("VALIDATION");
+    log("info", "billing_account_restarted", { tenant: tenantId });
+    revalidatePath("/", "layout");
+    return ok({ redirect: RESTART_REDIRECT });
+  } catch (e) {
+    log("error", "billing_restart_failed", errCode(e));
     return fail("UNKNOWN");
   }
 }

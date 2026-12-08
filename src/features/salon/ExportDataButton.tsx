@@ -2,6 +2,7 @@
 
 import { useState } from "react";
 import { notify } from "@/components/feedback/toast";
+import { IconTile } from "@/components/ui/Icon";
 import { exportMyData } from "./actions";
 
 function download(name: string, content: string) {
@@ -14,7 +15,7 @@ function download(name: string, content: string) {
 }
 
 /** Baixar meus dados (LGPD, portabilidade): clientes, agendamentos e despesas em planilhas CSV. */
-export function ExportDataButton() {
+export function ExportDataButton({ variant = "card" }: { variant?: "card" | "row" } = {}) {
   const [busy, setBusy] = useState(false);
 
   async function run() {
@@ -28,6 +29,23 @@ export function ExportDataButton() {
     download(`bubbly-despesas-${day}.csv`, res.data.despesas);
     notify.success("Planilhas baixadas");
   }
+
+  if (variant === "row")
+    return (
+      <button
+        type="button"
+        onClick={() => void run()}
+        disabled={busy}
+        aria-busy={busy}
+        className="flex min-h-14 w-full items-center gap-3 text-left disabled:opacity-70"
+      >
+        <IconTile name="download" tint="blue" />
+        <span className="grid">
+          <span className="font-bold">{busy ? "Preparando…" : "Exportar meus dados"}</span>
+          <span className="text-sm font-semibold text-muted">Planilha com clientes, serviços e histórico</span>
+        </span>
+      </button>
+    );
 
   return (
     <section aria-label="Seus dados" className="glass grid gap-2 rounded-[1.75rem] p-5">

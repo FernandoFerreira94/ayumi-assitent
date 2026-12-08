@@ -11,6 +11,7 @@ import { AdjustPlanSheet } from "./AdjustPlanSheet";
 import { CancelFlow } from "./CancelFlow";
 import { PlanConfirming } from "./PlanConfirming";
 import { PlanSheet } from "./PlanSheet";
+import { ReadOnlyCard } from "./ReadOnlyCard";
 import { Spinner } from "./PlanSheetShell";
 import { StayedCard } from "./StayedCard";
 import { fmtPlanDate } from "./status-line";
@@ -61,6 +62,9 @@ export function PlanCard({ view, returned = false }: { view: PlanView; returned?
   // Fim do período pago (a próxima cobrança é nulada ao cancelar); cai na próxima cobrança se faltar
   const endsAt = view.currentPeriodEnd ?? view.nextPaymentAt;
 
+  // "Só consulta" tem cartão próprio; recém-voltado do Mercado Pago espera a confirmação do pagamento
+  if (view.state === "read_only" && !returned) return <ReadOnlyCard view={view} />;
+
   let body: React.ReactNode;
   switch (stayed ? "stayed" : view.state) {
     case "stayed":
@@ -80,6 +84,7 @@ export function PlanCard({ view, returned = false }: { view: PlanView; returned?
       break;
 
     case "pending":
+    case "read_only":
       body = <PlanConfirming poll={returned} />;
       break;
 

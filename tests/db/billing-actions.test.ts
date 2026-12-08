@@ -412,4 +412,80 @@ d("ações de assinatura do estabelecimento (Postgres real)", () => {
       values (${T}, 'individual', 'month', 'pending', 3990)`;
     expect(await view.loadPlanView(T, "x@y.local", on)).toMatchObject({ state: "pending", amountCents: 3990 });
   });
+
+  describe("só consulta e conta encerrada", () => {
+    const PURGE = new Date("2027-04-07T03:00:00Z");
+    const readOnly = () =>
+      admin`update tenants set read_only_since = '2027-01-07T03:00:00Z', purge_at = ${PURGE} where id = ${T}`;
+    const closed = () => admin`update tenants set closed_at = now(), name = 'Estabelecimento encerrado' where id = ${T}`;
+    const canceled = () =>
+      admin`insert into billing_subscriptions (tenant_id, plan_id, interval, status, amount_cents, current_period_end, canceled_at, cancel_at_period_end)
+        values (${T}, 'individual', 'month', 'canceled', 3990, '2027-01-07T03:00:00Z', now(), true)`;
+    const tenantRow = async () => (await admin`select * from tenants where id = ${T}`)[0];
+
+    it("loadPlanView: read_only com o plano anterior e a data da limpeza; a pendente não o esconde", async () => {
+      const on = { BILLING_ENABLED: "true" };
+      await canceled();
+      await readOnly();
+      await admin`insert into billing_subscriptions (tenant_id, plan_id, interval, status, amount_cents)
+        values (${T}, 'individual', 'month', 'pending', 3990)`;
+      expect(await view.loadPlanView(T, "x@y.local", on)).toMatchObject({
+        state: "read_only",
+        planId: "individual",
+        interval: "month",
+        amountCents: 3990,
+        readOnlyUntil: PURGE.toISOString(),
+      });
+    });
+
+    it("reativar em só consulta cria a linha pending normal e abre o checkout", async () => {
+      await canceled();
+      await readOnly();
+      const r = await act.startSubscriptionAction(input());
+      expect(r).toEqual({ ok: true, data: { url: "https://mp.test/checkout/pre-new" } });
+      expect((await rows()).map((x) => x.status)).toEqual(["canceled", "pending"]);
+    });
+
+    it("conta encerrada não assina antes de começar de novo", async () => {
+      await closed();
+      expect(await act.startSubscriptionAction(input())).toMatchObject({ ok: false, code: "NOT_ALLOWED" });
+      expect(gw.createPreapproval).not.toHaveBeenCalled();
+    });
+
+    it("restartAccountAction: só com closed_at; zera as datas, refaz a entrada e devolve o redirect", async () => {
+      expect(await act.restartAccountAction()).toMatchObject({ ok: false, code: "VALIDATION" }); // não está encerrada
+      await readOnly();
+      expect(await act.restartAccountAction()).toMatchObject({ ok: false, code: "VALIDATION" }); // só consulta não reinicia
+      expect((await tenantRow()).read_only_since).not.toBeNull();
+
+      await canceled();
+      await admin`update memberships set onboarding_done_at = now(), tour_done_at = now() where tenant_id = ${T}`;
+      await admin`update tenants set closed_at = now(), purge_warned_at = now() where id = ${T}`;
+      expect(await act.restartAccountAction()).toEqual({ ok: true, data: { redirect: "/primeiro-acesso" } });
+      const t = await tenantRow();
+      expect([t.closed_at, t.read_only_since, t.purge_at, t.purge_warned_at]).toEqual([null, null, null, null]);
+      const [m] = await admin`select onboarding_done_at, tour_done_at from memberships where tenant_id = ${T} limit 1`;
+      expect([m.onboarding_done_at, m.tour_done_at]).toEqual([null, null]);
+      expect((await rows()).map((x) => x.status)).toEqual(["expired"]);
+      // Segunda vez (duplo clique): nada a fazer
+      expect(await act.restartAccountAction()).toMatchObject({ ok: false, code: "VALIDATION" });
+    });
+
+    it("depois de começar de novo, o job account-closure não recoloca a conta em só consulta", async () => {
+      await canceled();
+      await closed();
+      await act.restartAccountAction();
+      const run = await import("@/features/billing/closure-run");
+      const r = await run.runAccountClosure({ sendEmail: async () => true, purge: async () => undefined }, new Date("2027-06-01T12:00:00Z"));
+      expect(r.enteredReadOnly).toBe(0);
+      expect((await tenantRow()).read_only_since).toBeNull();
+    });
+
+    it("restartAccountAction com a chave desligada: BILLING_UNAVAILABLE", async () => {
+      await closed();
+      vi.stubEnv("BILLING_ENABLED", "");
+      expect(await act.restartAccountAction()).toMatchObject({ ok: false, code: "BILLING_UNAVAILABLE" });
+      expect((await tenantRow()).closed_at).not.toBeNull();
+    });
+  });
 });

@@ -15,6 +15,8 @@ export function planStatusLine(v: PlanView): string {
       return "Confirmando o pagamento";
     case "canceled":
       return `${name} · Cancelado`;
+    case "read_only":
+      return v.readOnlyUntil ? `Só consulta até ${fmtPlanDay(v.readOnlyUntil)}` : "Só consulta";
     default:
       return "Escolher plano";
   }

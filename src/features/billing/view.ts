@@ -1,7 +1,7 @@
 import "server-only";
 import { and, desc, eq, sql } from "drizzle-orm";
 import { getDb, withTenant } from "@/db/client";
-import { billingCourtesyGrants, billingSubscriptions } from "@/db/schema";
+import { billingCourtesyGrants, billingSubscriptions, tenants } from "@/db/schema";
 import { activeCourtesy } from "./courtesy";
 import { billingEnabled, isCourtesyEmail } from "./flags";
 import type { BillingInterval, PlanId } from "./plans";
@@ -9,7 +9,7 @@ import type { BillingInterval, PlanId } from "./plans";
 type Env = Record<string, string | undefined>;
 
 export type PlanView = {
-  state: "off" | "courtesy" | "none" | "pending" | "active" | "past_due" | "canceled";
+  state: "off" | "courtesy" | "none" | "pending" | "active" | "past_due" | "canceled" | "read_only";
   planId: PlanId | null;
   interval: BillingInterval | null;
   amountCents: number | null;
@@ -22,6 +22,8 @@ export type PlanView = {
   courtesyUntil: string | null;
   /** A oferta de 14 dias da tela de cancelar já foi usada nesta assinatura. */
   retentionOfferUsed: boolean;
+  /** "Só consulta": até quando (ISO, dia em que os dados são apagados); reativar até lá não perde nada. */
+  readOnlyUntil: string | null;
   /** Cancelada: segue valendo até o fim do período já pago. */
   cancelAtPeriodEnd: boolean;
   /** E-mail sugerido no campo "e-mail do pagamento" (o de quem está logado). */
@@ -57,11 +59,17 @@ export async function loadPlanView(tenantId: string, userEmail: string, env: Env
     autoAgenda: false,
     courtesyUntil: null,
     retentionOfferUsed: false,
+    readOnlyUntil: null,
     cancelAtPeriodEnd: false,
     defaultPayerEmail: userEmail,
   };
   if (!billingEnabled(env)) return { ...base, state: "off" };
   if (await tenantInCourtesy(tenantId, env)) return { ...base, state: "courtesy" };
+
+  const [tenant] = await getDb()
+    .select({ readOnlySince: tenants.readOnlySince, purgeAt: tenants.purgeAt, closedAt: tenants.closedAt })
+    .from(tenants)
+    .where(eq(tenants.id, tenantId));
 
   const { subs, courtesy, offers } = await withTenant(tenantId, async (tx) => ({
     subs: await tx
@@ -75,8 +83,22 @@ export async function loadPlanView(tenantId: string, userEmail: string, env: Env
       .from(billingCourtesyGrants)
       .where(and(eq(billingCourtesyGrants.tenantId, tenantId), eq(billingCourtesyGrants.source, "cancel_offer"))),
   }));
+  const liveSub = subs.find((x) => x.status === "active" || x.status === "past_due");
+  if (!liveSub && tenant?.readOnlySince && !tenant.closedAt) {
+    // "Só consulta" vence a pendente: quem reativa e volta do Mercado Pago vê a confirmação pela tela (PlanCard)
+    const last = subs.find((x) => x.status === "canceled");
+    return {
+      ...base,
+      state: "read_only",
+      planId: last?.planId ?? null,
+      interval: last?.interval ?? null,
+      amountCents: last?.amountCents ?? null,
+      autoAgenda: last?.autoAgenda ?? false,
+      readOnlyUntil: tenant.purgeAt ? tenant.purgeAt.toISOString() : null,
+    };
+  }
   const s =
-    subs.find((x) => x.status === "active" || x.status === "past_due") ??
+    liveSub ??
     subs.find((x) => x.status === "pending") ??
     subs.find((x) => x.status === "canceled");
   if (!s) return base;

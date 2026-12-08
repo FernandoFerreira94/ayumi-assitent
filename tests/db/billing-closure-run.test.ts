@@ -108,6 +108,28 @@ d("pós-cancelamento: entrada no só consulta (Postgres real)", () => {
     expect((await tenant(T)).read_only_since).toBeNull();
   });
 
+  it("cancelamento antigo não vale depois de uma reativação: só a assinatura mais recente conta", async () => {
+    await sub(T, "canceled", { mp: "pre-old" }); // período de 07/12 já vencido
+    await sub(T, "canceled", { mp: "pre-new", periodEnd: new Date(NOW.getTime() + 20 * DAY) }); // reativou e cancelou de novo
+    expect((await run.runAccountClosure(deps, NOW)).enteredReadOnly).toBe(0);
+    expect((await tenant(T)).read_only_since).toBeNull();
+    // Chegando o fim do período novo, entra contado a partir dele (não do antigo)
+    const later = new Date(NOW.getTime() + 21 * DAY);
+    expect((await run.runAccountClosure(deps, later)).enteredReadOnly).toBe(1);
+    expect((await tenant(T)).read_only_since).toEqual(new Date(NOW.getTime() + 20 * DAY));
+  });
+
+  it("cancelamento antigo marcado como encerrado (reinício da conta) e pendente/expirada novas não reentram", async () => {
+    await sub(T, "expired", { mp: "pre-old" }); // o reinício vira a cancelada antiga em expired
+    expect((await run.runAccountClosure(deps, NOW)).enteredReadOnly).toBe(0);
+    await admin`delete from billing_subscriptions`;
+    await sub(T, "canceled", { mp: "pre-old2" });
+    await sub(T, "pending", { periodEnd: null }); // clicou em assinar de novo e ainda não pagou
+    await sub(T, "expired", { periodEnd: null });
+    // a mais recente "de verdade" ainda é a cancelada: entra (pendente/expirada não a escondem)
+    expect((await run.runAccountClosure(deps, NOW)).enteredReadOnly).toBe(1);
+  });
+
   it("conta de cortesia por e-mail nunca entra", async () => {
     await admin`insert into "user" (id, name, email) values ('u-c', 'Lia', 'Cortesia@Example.test')`;
     await admin`insert into memberships (user_id, tenant_id) values ('u-c', ${T})`;

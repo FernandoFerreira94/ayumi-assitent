@@ -13,3 +13,16 @@ test.describe("Plano com a cobrança desligada (padrão)", () => {
     expect(res?.status()).toBe(404);
   });
 });
+
+// Só consulta e Conta encerrada também são atrás da chave: com a cobrança desligada nenhuma tela nova age
+test.describe("Pós-cancelamento com a cobrança desligada (padrão)", () => {
+  test("/conta-encerrada responde 404", async ({ page }) => {
+    const res = await page.goto("/conta-encerrada");
+    expect(res?.status()).toBe(404);
+  });
+
+  test("a faixa de só consulta não aparece na agenda", async ({ page }) => {
+    await page.goto("/agenda");
+    await expect(page.getByText(/Conta só para consulta/)).toHaveCount(0);
+  });
+});

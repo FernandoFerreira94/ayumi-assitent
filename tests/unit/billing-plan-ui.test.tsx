@@ -4,7 +4,10 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import type { PlanView } from "@/features/billing/view";
 
 const refresh = vi.fn();
-vi.mock("next/navigation", () => ({ useRouter: () => ({ refresh, replace: vi.fn() }) }));
+const replace = vi.fn();
+vi.mock("next/navigation", () => ({ useRouter: () => ({ refresh, replace }) }));
+vi.mock("@/features/salon/actions", () => ({ exportMyData: vi.fn(), deleteAccount: vi.fn() }));
+vi.mock("@/lib/auth-client", () => ({ authClient: { signOut: vi.fn() } }));
 vi.mock("@/features/billing/actions", () => ({
   startSubscriptionAction: vi.fn(),
   changePlanAction: vi.fn(),
@@ -12,6 +15,7 @@ vi.mock("@/features/billing/actions", () => ({
   acceptRetentionOfferAction: vi.fn(),
   switchToYearlyAction: vi.fn(),
   syncMySubscriptionAction: vi.fn(),
+  restartAccountAction: vi.fn(),
 }));
 const problem = vi.fn();
 const success = vi.fn();
@@ -25,6 +29,7 @@ vi.mock("@/components/feedback/toast", () => ({
 
 import * as actions from "@/features/billing/actions";
 import { PlanCard } from "@/features/billing/ui/PlanCard";
+import { AccountClosed } from "@/features/billing/ui/AccountClosed";
 import { PlanConfirming } from "@/features/billing/ui/PlanConfirming";
 import { planStatusLine } from "@/features/billing/ui/status-line";
 
@@ -51,6 +56,7 @@ const base: PlanView = {
   autoAgenda: false,
   courtesyUntil: null,
   retentionOfferUsed: false,
+  readOnlyUntil: null,
   cancelAtPeriodEnd: false,
   defaultPayerEmail: "dona@exemplo.test",
 };
@@ -385,5 +391,86 @@ describe("planStatusLine (linha de Ajustes)", () => {
     expect(planStatusLine({ ...active, state: "past_due" })).toBe("Individual · Cobrança recusada");
     expect(planStatusLine({ ...base, state: "pending" })).toBe("Confirmando o pagamento");
     expect(planStatusLine({ ...active, state: "canceled" })).toBe("Individual · Cancelado");
+  });
+});
+
+describe("Só consulta e Conta encerrada (prancha)", () => {
+  const readOnly: PlanView = {
+    ...base,
+    state: "read_only",
+    planId: "individual",
+    interval: "month",
+    amountCents: 3990,
+    readOnlyUntil: "2027-04-07T03:00:00.000Z",
+  };
+
+  it("só consulta: aviso com a data, o que está liberado e pausado, dados e reativar", () => {
+    render(<PlanCard view={readOnly} />);
+    expect(screen.getByText(/Sua conta está só para consulta até/)).toHaveTextContent("07/04");
+    expect(screen.getByText(/Reative até lá e nada se perde/)).toBeInTheDocument();
+    expect(screen.getByText("Ver agenda e clientes")).toBeInTheDocument();
+    expect(screen.getByText("Liberado")).toBeInTheDocument();
+    expect(screen.getByText("Novos agendamentos e link de reservas")).toBeInTheDocument();
+    expect(screen.getByText("Pausado")).toBeInTheDocument();
+    expect(screen.getByRole("button", { name: /Exportar meus dados/ })).toBeInTheDocument();
+    expect(screen.getByRole("button", { name: /Apagar meus dados agora/ })).toHaveTextContent("Não dá para desfazer");
+    expect(screen.getByRole("button", { name: /^Reativar por R\$\s39,90 por mês$/ })).toBeInTheDocument();
+    expect(screen.getByRole("link", { name: "Ver minha agenda" })).toHaveAttribute("href", "/agenda");
+    expect(planStatusLine(readOnly)).toBe("Só consulta até 07/04");
+  });
+
+  it("reativar assina o plano anterior pelo servidor e segue para o Mercado Pago", async () => {
+    vi.mocked(actions.startSubscriptionAction).mockResolvedValue({ ok: true, data: { url: "https://mp.test/x" } });
+    const assign = vi.fn();
+    vi.stubGlobal("location", { ...window.location, assign });
+    render(<PlanCard view={readOnly} />);
+    await userEvent.click(screen.getByRole("button", { name: /Reativar por/ }));
+    await waitFor(() => expect(assign).toHaveBeenCalledWith("https://mp.test/x"));
+    expect(actions.startSubscriptionAction).toHaveBeenCalledWith({
+      planId: "individual",
+      interval: "month",
+      autoAgenda: false,
+      payerEmail: "dona@exemplo.test",
+    });
+    vi.unstubAllGlobals();
+  });
+
+  it("erro ao reativar aparece e libera o botão", async () => {
+    vi.mocked(actions.startSubscriptionAction).mockResolvedValue({ ok: false, code: "BILLING_UNAVAILABLE" });
+    render(<PlanCard view={readOnly} />);
+    await userEvent.click(screen.getByRole("button", { name: /Reativar por/ }));
+    await waitFor(() => expect(problem).toHaveBeenCalledWith("BILLING_UNAVAILABLE", expect.any(Function)));
+    expect(screen.getByRole("button", { name: /Reativar por/ })).toBeEnabled();
+  });
+
+  it("recém-voltado do Mercado Pago em só consulta: mostra a confirmação, não o cartão", () => {
+    render(<PlanCard view={readOnly} returned />);
+    expect(screen.getByRole("status")).toHaveTextContent("Confirmando o pagamento…");
+    expect(screen.queryByText("Pausado")).toBeNull();
+  });
+
+  it("conta encerrada: textos da prancha e Começar de novo leva à entrada", async () => {
+    vi.mocked(actions.restartAccountAction).mockResolvedValue({ ok: true, data: { redirect: "/primeiro-acesso" } });
+    render(<AccountClosed closedAt="2027-04-07T03:00:00.000Z" planName="Individual" amountCents={3990} interval="month" />);
+    expect(screen.getByText("Sua conta foi encerrada")).toBeInTheDocument();
+    expect(screen.getByText(/os dados foram apagados em/)).toHaveTextContent("07/04");
+    expect(screen.getByText("Bubbly Individual")).toBeInTheDocument();
+    expect(screen.getByText(/^R\$\s39,90 por mês$/)).toBeInTheDocument();
+    expect(screen.getByText("Começa do zero")).toBeInTheDocument();
+    expect(screen.getByText("Link de reservas novo")).toBeInTheDocument();
+    expect(screen.getByText("O antigo não volta a funcionar")).toBeInTheDocument();
+    expect(screen.getByText("Pagamentos e notas fiscais, pelo prazo legal")).toBeInTheDocument();
+    expect(screen.getByRole("link", { name: "Falar com o suporte" })).toHaveAttribute("href", expect.stringContaining("mailto:"));
+    await userEvent.click(screen.getByRole("button", { name: "Começar de novo" }));
+    await waitFor(() => expect(replace).toHaveBeenCalledWith("/primeiro-acesso"));
+  });
+
+  it("falha ao começar de novo: erro com tentar de novo e botão liberado", async () => {
+    vi.mocked(actions.restartAccountAction).mockResolvedValue({ ok: false, code: "UNKNOWN" });
+    render(<AccountClosed closedAt={null} planName="Individual" amountCents={3990} interval="month" />);
+    await userEvent.click(screen.getByRole("button", { name: "Começar de novo" }));
+    await waitFor(() => expect(problem).toHaveBeenCalledWith("UNKNOWN", expect.any(Function)));
+    expect(replace).not.toHaveBeenCalled();
+    expect(screen.getByRole("button", { name: "Começar de novo" })).toBeEnabled();
   });
 });
