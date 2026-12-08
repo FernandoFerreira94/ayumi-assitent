@@ -788,6 +788,24 @@ export const billingPayments = pgTable("billing_payments", {
   createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
 });
 
+export type BillingPackStatus = "pending" | "approved" | "rejected" | "refunded" | "cancelled";
+
+/** Pacote de mensagens avulso (0123): compra única, vale até o fim do ciclo seguinte. Escrita só pelo dono do banco. */
+export const billingMessagePacks = pgTable("billing_message_packs", {
+  id: uuid("id").primaryKey().defaultRandom(),
+  tenantId: uuid("tenant_id")
+    .notNull()
+    .references(() => tenants.id, { onDelete: "cascade" }),
+  packId: text("pack_id").$type<"msgs_500" | "msgs_1000">().notNull(),
+  messages: integer("messages").notNull(),
+  amountCents: integer("amount_cents").notNull(),
+  mpPaymentId: text("mp_payment_id").unique(),
+  status: text("status").$type<BillingPackStatus>().notNull(),
+  paidAt: timestamp("paid_at", { withTimezone: true }),
+  validUntil: timestamp("valid_until", { withTimezone: true }),
+  createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
+});
+
 /** Avisos de cobrança do Mercado Pago já tratados (0122); sem policy nem grant, só o dono do banco usa. */
 export const billingEvents = pgTable("billing_events", {
   id: text("id").primaryKey(),
