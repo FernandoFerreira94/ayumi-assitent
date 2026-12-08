@@ -86,6 +86,115 @@ d("ficha técnica da cliente: banco (Postgres real)", () => {
     expect(rows[0].appointment_id).toBeNull();
   });
 
+  describe("gravar e ler versões", () => {
+    let core: typeof import("@/features/fichas/core");
+    const lash = (right: number[] = [8, 9, 10, 11, 12]) => ({
+      technique: "volume_brasileiro" as const,
+      curl: "D" as const,
+      thickness: "0.07" as const,
+      right,
+      left: null,
+    });
+    const color = { base: "6", target: "9", products: [{ name: "Tinta 9.1", amount: 40, unit: "g" as const }] };
+
+    // Estúdio novo por teste: os cenários não dependem da ordem nem dos dados dos outros.
+    const fresh = async () => {
+      const s = await seedTenant(`Estúdio ${Math.random()}`);
+      return { tenant: s.t, client: s.c };
+    };
+    const save = (
+      s: { tenant: string; client: string },
+      kind: "lash" | "color",
+      data: Parameters<typeof core.insertFicha>[1]["data"],
+    ) =>
+      withTenant(s.tenant, (tx) =>
+        core.insertFicha(tx, { tenantId: s.tenant, clientId: s.client, kind, data, appointmentId: null, createdBy: USER }),
+      );
+
+    const USER = "user-fichas-core";
+    beforeAll(async () => {
+      core = await import("@/features/fichas/core");
+      // created_by é FK para "user": a versão precisa de quem salvou
+      await admin`insert into "user" (id, name, email) values (${USER}, 'Dona', 'fichas-core@t.test') on conflict do nothing`;
+    });
+
+    it("duas versões: a última é a mais nova e count = 2", async () => {
+      const s = await fresh();
+      await save(s, "lash", lash([8, 9, 10, 11, 12]));
+      const second = await save(s, "lash", lash([7, 8, 9, 10, 11]));
+      expect(second.duplicate).toBe(false);
+
+      const [card] = await withTenant(s.tenant, (tx) => core.fichaCardData(tx, s.client, ["lash"]));
+      expect(card.count).toBe(2);
+      expect(card.last?.id).toBe(second.id);
+      expect(card.last?.data).toMatchObject({ right: [7, 8, 9, 10, 11] });
+    });
+
+    it("mesmo dado em menos de 60 s não duplica", async () => {
+      const s = await fresh();
+      const first = await save(s, "lash", lash());
+      const again = await save(s, "lash", lash());
+      expect(again).toEqual({ id: first.id, duplicate: true });
+
+      const [card] = await withTenant(s.tenant, (tx) => core.fichaCardData(tx, s.client, ["lash"]));
+      expect(card.count).toBe(1);
+    });
+
+    it("mesmo dado depois de 60 s vira versão nova", async () => {
+      const s = await fresh();
+      await save(s, "lash", lash());
+      await admin`update client_fichas set created_at = now() - interval '2 minutes' where client_id = ${s.client}`;
+      expect((await save(s, "lash", lash())).duplicate).toBe(false);
+    });
+
+    it("versão com JSON inválido é pulada", async () => {
+      const s = await fresh();
+      const valid = await save(s, "lash", lash());
+      await admin`insert into client_fichas (tenant_id,client_id,kind,data,created_at)
+        values (${s.tenant},${s.client},'lash','{"x":1}'::jsonb, now() + interval '1 second')`;
+
+      const [card] = await withTenant(s.tenant, (tx) => core.fichaCardData(tx, s.client, ["lash"]));
+      expect(card.last?.id).toBe(valid.id);
+      expect(card.count).toBe(1);
+      const history = await withTenant(s.tenant, (tx) => core.listFichaVersions(tx, s.client, "lash"));
+      expect(history.map((v) => v.id)).toEqual([valid.id]);
+    });
+
+    it("dois tipos no mesmo cartão", async () => {
+      const s = await fresh();
+      await save(s, "lash", lash());
+
+      const cards = await withTenant(s.tenant, (tx) => core.fichaCardData(tx, s.client, ["lash", "color"]));
+      expect(cards.map((c) => c.kind)).toEqual(["lash", "color"]);
+      expect(cards[0].last).not.toBeNull();
+      expect(cards[1]).toEqual({ kind: "color", last: null, count: 0 });
+
+      await save(s, "color", color);
+      const both = await withTenant(s.tenant, (tx) => core.fichaCardData(tx, s.client, ["lash", "color"]));
+      expect(both.map((c) => c.count)).toEqual([1, 1]);
+    });
+
+    it("histórico vem da mais nova para a mais antiga", async () => {
+      const s = await fresh();
+      const a = await save(s, "color", color);
+      const b = await save(s, "color", { ...color, target: "10" });
+      const history = await withTenant(s.tenant, (tx) => core.listFichaVersions(tx, s.client, "color", 1));
+      expect(history.map((v) => v.id)).toEqual([b.id]);
+      const all = await withTenant(s.tenant, (tx) => core.listFichaVersions(tx, s.client, "color"));
+      expect(all.map((v) => v.id)).toEqual([b.id, a.id]);
+    });
+
+    it("tenantFichaKinds segue os segmentos", async () => {
+      const s = await fresh();
+      await admin`update tenants set segments = '{lash_designer}' where id = ${s.tenant}`;
+      expect(await withTenant(s.tenant, (tx) => core.tenantFichaKinds(tx))).toEqual(["lash"]);
+      await admin`update tenants set segments = '{lash_designer,colorista}' where id = ${s.tenant}`;
+      expect(await withTenant(s.tenant, (tx) => core.tenantFichaKinds(tx))).toEqual(["lash", "color"]);
+      await admin`update tenants set segments = '{}' where id = ${s.tenant}`;
+      expect(await withTenant(s.tenant, (tx) => core.tenantFichaKinds(tx))).toEqual([]);
+    });
+  });
+
   it("apagar a cliente leva as fichas", async () => {
     await admin`delete from clients where id = ${ctx[A].c}`;
     expect(await admin`select 1 from client_fichas where tenant_id = ${A}`).toHaveLength(0);
