@@ -612,7 +612,7 @@ export function BookingSteps(p: BookingStepsProps) {
                 pkg={pkgPick}
                 usePkg={usePkg}
                 setUsePkg={setUsePkg}
-                offerTo={clientId && client ? { id: clientId, name: client.name } : null}
+                offerTo={clientId && client ? { id: clientId, name: client.label } : null}
                 onSold={() => setPkgTick((n) => n + 1)}
                 outside={outside}
                 kind={kind}
