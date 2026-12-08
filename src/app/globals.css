@@ -3421,7 +3421,7 @@ textarea {
   overflow-y: auto;
   color: var(--fg);
   border-radius: 24px;
-  background: linear-gradient(180deg, rgba(255, 255, 255, 0.94), rgba(255, 255, 255, 0.86));
+  background: #fff;
   border: 1px solid var(--glass-line);
   box-shadow:
     0 0 0 1px var(--line),
@@ -3692,7 +3692,7 @@ html[data-select] .tabbar {
   padding: 10px 14px;
   border-radius: 16px;
   color: var(--fg);
-  background: #fff;
+  background: linear-gradient(180deg, rgba(255, 255, 255, 0.94), rgba(255, 255, 255, 0.86));
   border: 1px solid var(--glass-line);
   box-shadow:
     0 0 0 1px var(--line),
