@@ -29,6 +29,7 @@ import { isDuration } from "./duration";
 import { canConclude, canMarkNoShow } from "./no-show";
 import type { PaymentInput } from "./payment";
 import { linkScheduleStillValid } from "@/features/payments/link-schedule";
+import { markBooked } from "@/features/waitlist/core";
 import { isFullRequest, isReserved } from "./reservation";
 import { applyDiscount, type Discount } from "./pricing";
 import { canEditDetails, identityLock, lowerCredit, priceAfterEdit, raiseEffect, sameServices, servicesSubtotal } from "./edit-details";
@@ -79,6 +80,8 @@ export type BookingInput = {
   replace?: ReplaceReserved;
   /** Usar o presente de aniversário da cliente, se tiver (só vale sem promoção, pacote nem desconto digitado). */
   useBirthdayGift?: boolean;
+  /** Veio do aviso da lista de espera: a entrada vira "booked" na mesma transação (conflito = continua esperando). */
+  waitlistEntryId?: string;
 };
 
 /** Busca os serviços na ordem pedida; null se algum não existe, está pausado ou foi excluído. */
@@ -356,6 +359,8 @@ async function insertAppointmentIn(tx: Tx, tenantId: string, input: BookingInput
           method: input.payment.method,
           createdBy: input.createdBy,
         });
+      // Entrada de outro estúdio (RLS) ou que já saiu da fila só devolve false: o agendamento segue
+      if (input.waitlistEntryId) await markBooked(sp, input.waitlistEntryId, r.id);
       return {
         id: r.id,
         credit,

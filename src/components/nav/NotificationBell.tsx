@@ -9,6 +9,9 @@ import { matchWaitlist } from "@/features/waitlist/match";
 import { whatsappState } from "@/features/shell/status";
 import { requireTenant } from "@/lib/tenant";
 
+/** O sino roda a cada render: olha só a próxima semana (o worker cobre os 14 dias). */
+const BELL_HORIZON_DAYS = 7;
+
 /**
  * O sino só fala da resposta da cliente: confirmou, quer cancelar, quer remarcar ou não respondeu (pedido da
  * dona) e do horário que abriu para quem está na lista de espera. A outra exceção é o WhatsApp desconectado, porque
@@ -22,7 +25,7 @@ async function BellWithAvisos() {
     withTenant(tenantId, (tx) => listUnread(tx)),
     withTenant(tenantId, (tx) => listNoReplies(tx, now)),
     withTenant(tenantId, (tx) => listFailedBirthdays(tx, now)),
-    withTenant(tenantId, (tx) => matchWaitlist(tx, now)),
+    withTenant(tenantId, (tx) => matchWaitlist(tx, now, BELL_HORIZON_DAYS)),
   ]);
   const avisos = [...messageAvisos(unread), ...noReplyAvisos(noReply), ...birthdayFailAvisos(birthdayFails), ...waitlistAvisos(openings), ...buildAvisos({ whatsapp, google: true })];
   return <NotificationsSheet avisos={avisos} />;

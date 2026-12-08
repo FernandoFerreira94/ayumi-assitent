@@ -13,6 +13,7 @@ import {
   text,
   timestamp,
   unique,
+  uniqueIndex,
   uuid,
   boolean,
   check,
@@ -1116,7 +1117,13 @@ export const waitlistEntries = pgTable(
     appointmentId: uuid("appointment_id"),
     createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
   },
-  (t) => [index("waitlist_entries_status").on(t.tenantId, t.status, t.expiresAt)],
+  (t) => [
+    index("waitlist_entries_status").on(t.tenantId, t.status, t.expiresAt),
+    index("waitlist_entries_client").on(t.tenantId, t.clientId),
+    uniqueIndex("waitlist_entries_one_waiting")
+      .on(t.tenantId, t.clientId, t.serviceIds)
+      .where(sql`${t.status} = 'waiting'`),
+  ],
 );
 
 /** Horário já avisado para uma entrada da lista (0126): o UNIQUE (entry_id, slot_start) impede avisar duas vezes. */

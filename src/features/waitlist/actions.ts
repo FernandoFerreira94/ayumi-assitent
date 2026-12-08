@@ -25,7 +25,8 @@ export async function addToWaitlistAction(raw: unknown): Promise<ActionResult<{ 
     );
     if (res.ok) revalidatePath("/clientes");
     return res;
-  } catch {
+  } catch (e) {
+    console.error(JSON.stringify({ level: "error", msg: "waitlist_add_failed", error: e instanceof Error ? e.message : String(e) }));
     return fail("UNKNOWN");
   }
 }
@@ -38,7 +39,8 @@ export async function removeFromWaitlistAction(id: string): Promise<ActionResult
     if (!changed) return fail("NOT_FOUND");
     revalidatePath("/clientes");
     return ok();
-  } catch {
+  } catch (e) {
+    console.error(JSON.stringify({ level: "error", msg: "waitlist_remove_failed", error: e instanceof Error ? e.message : String(e) }));
     return fail("UNKNOWN");
   }
 }

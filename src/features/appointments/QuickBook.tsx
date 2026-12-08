@@ -17,7 +17,7 @@ export type BookingPreset = {
   date?: string;
   time?: string;
   serviceIds?: string[];
-  /** Vem do aviso da lista de espera. Só viaja no preset; quem grava o agendamento e chama markBooked é a Task 5. */
+  /** Vem do aviso da lista de espera. Segue até a action de criar, que tira a entrada da fila na mesma transação. */
   waitlistEntryId?: string;
 };
 
@@ -55,6 +55,7 @@ export function QuickBook() {
       clientId={preset.clientId}
       time={preset.time}
       serviceIds={preset.serviceIds}
+      waitlistEntryId={preset.waitlistEntryId}
       clients={options?.clients ?? null}
       services={options?.services ?? null}
       week={options?.week ?? null}

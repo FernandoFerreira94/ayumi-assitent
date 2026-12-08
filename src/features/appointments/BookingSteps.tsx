@@ -99,6 +99,7 @@ export type BookingStepsProps = {
   clientId?: string;
   serviceIds?: string[];
   fromBlockId?: string;
+  waitlistEntryId?: string;
   /** Abre o cadastro de cliente por cima do agendar ("Nova cliente"). */
   onNewClient?: () => void;
   week?: Day[] | null;
@@ -409,6 +410,7 @@ export function BookingSteps(p: BookingStepsProps) {
       }
     >
       {p.fromBlockId ? <input type="hidden" name="fromBlockId" value={p.fromBlockId} /> : null}
+      {p.waitlistEntryId ? <input type="hidden" name="waitlistEntryId" value={p.waitlistEntryId} /> : null}
       <input type="hidden" name="clientId" value={clientId} />
       {serviceIds.map((id) => (
         <input key={id} type="hidden" name="serviceIds" value={id} />

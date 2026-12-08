@@ -58,6 +58,8 @@ export function ConversationHost() {
   if (!client || client.id !== id) return null;
   return (
     <ChatSheet
+      // texto novo para a mesma cliente: o campo só lê initialText ao montar
+      key={`${client.id}:${draft}`}
       clientId={client.id}
       clientName={client.name}
       phone={client.phone}
