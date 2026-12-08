@@ -719,6 +719,25 @@ export const serviceProducts = pgTable(
   (t) => [unique("service_products_uq").on(t.tenantId, t.serviceId, t.productId)],
 );
 
+/** Ficha técnica da cliente (0121): versões só de inserção do mapa de cílios e da fórmula de cor. */
+export const clientFichas = pgTable(
+  "client_fichas",
+  {
+    id: uuid("id").primaryKey().defaultRandom(),
+    tenantId: uuid("tenant_id")
+      .notNull()
+      .references(() => tenants.id, { onDelete: "cascade" }),
+    clientId: uuid("client_id").notNull(),
+    kind: text("kind").notNull().$type<"lash" | "color">(),
+    /** Formato por tipo validado com zod no código */
+    data: jsonb("data").notNull().$type<unknown>(),
+    appointmentId: uuid("appointment_id"),
+    createdBy: text("created_by"),
+    createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
+  },
+  (t) => [index("client_fichas_latest").on(t.tenantId, t.clientId, t.kind, t.createdAt.desc())],
+);
+
 /** Modelos de pacote do salão (0051): "Pague X, leve Y" e "Pacote de sessões". */
 export const packageTemplates = pgTable("package_templates", {
   id: uuid("id").primaryKey().defaultRandom(),
