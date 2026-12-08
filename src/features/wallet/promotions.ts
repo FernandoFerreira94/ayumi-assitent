@@ -38,6 +38,21 @@ async function usedBy(tx: Tx, ids: string[]): Promise<Map<string, number>> {
   return new Map(rows.map((r) => [r.id!, Number(r.n)]));
 }
 
+/** Promoções que esta cliente já usou (atendimento não cancelado): vale 1 vez por cliente. */
+export async function promotionIdsUsedBy(tx: Tx, clientId: string): Promise<Set<string>> {
+  const rows = await tx
+    .selectDistinct({ id: appointments.promotionId })
+    .from(appointments)
+    .where(
+      and(
+        eq(appointments.clientId, clientId),
+        isNotNull(appointments.promotionId),
+        ne(appointments.status, "cancelled"),
+      ),
+    );
+  return new Set(rows.flatMap((r) => (r.id ? [r.id] : [])));
+}
+
 /** Promoções não excluídas, com os serviços e quantas clientes usaram. */
 export async function listPromotions(tx: Tx): Promise<PromotionRow[]> {
   const rows = await tx

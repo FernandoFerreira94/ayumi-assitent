@@ -21,7 +21,14 @@ import {
   updateTemplate,
   type SellRefusal,
 } from "./packages";
-import { createPromotion, deletePromotion, listPromotions, setPromotionPaused, updatePromotion } from "./promotions";
+import {
+  createPromotion,
+  deletePromotion,
+  listPromotions,
+  promotionIdsUsedBy,
+  setPromotionPaused,
+  updatePromotion,
+} from "./promotions";
 import { parsePromotionDraft } from "./promotion-rules";
 import { isDeleteWord, parseOfferEdit, parsePackageDraft, parsePolicy, type DeleteOutcome } from "./rules";
 import type { PackageOnHand } from "./session-use";
@@ -48,7 +55,9 @@ export async function saveWalletSettingsAction(_prev: ActionResult | null, fd: F
   });
   if (!parsed.ok) return fail("VALIDATION", parsed.field);
   try {
-    await withTenant(tenantId, (tx) => saveWalletSettings(tx, tenantId, { ...parsed.policy, pixKey: parsed.pixKey, cardFeeBps: parsed.cardFeeBps }));
+    await withTenant(tenantId, (tx) =>
+      saveWalletSettings(tx, tenantId, { ...parsed.policy, pixKey: parsed.pixKey, cardFeeBps: parsed.cardFeeBps }),
+    );
     revalidatePath("/ajustes", "layout");
     revalidatePath("/planos");
     revalidatePath("/pagamentos");
@@ -353,15 +362,22 @@ export type RunningPromotion = Pick<
 >;
 
 /** Promoções valendo hoje, para a folha de agendar mostrar e aplicar (a vaga de verdade é contada ao salvar). */
-export async function loadRunningPromotions(): Promise<ActionResult<RunningPromotion[]>> {
+export async function loadRunningPromotions(clientId?: string): Promise<ActionResult<RunningPromotion[]>> {
   const { tenantId } = await requireTenant();
+  if (clientId !== undefined && !z.string().uuid().safeParse(clientId).success) return fail("VALIDATION", "clientId");
   try {
     const today = todayStr();
-    const rows = await withTenant(tenantId, (tx) => listPromotions(tx));
+    // Com a cliente escolhida, some a que ela já usou (vale 1 vez): a tela só mostra o que ela ainda pode usar
+    const [rows, usedByClient] = await withTenant(tenantId, (tx) =>
+      Promise.all([
+        listPromotions(tx),
+        clientId ? promotionIdsUsedBy(tx, clientId) : Promise.resolve(new Set<string>()),
+      ]),
+    );
     return ok(
       rows
         .map((p) => promotionView(p, today))
-        .filter((p) => p.status === "running")
+        .filter((p) => p.status === "running" && !usedByClient.has(p.id))
         .map(({ id, name, discount, serviceIds, label, left, maxClients }) => ({
           id,
           name,
