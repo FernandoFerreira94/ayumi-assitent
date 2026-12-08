@@ -843,6 +843,7 @@ export function SellPackageSheet({
   nested,
   onSold,
   triggerClassName = "btn-glass min-h-11 shrink-0 rounded-full px-4 text-sm font-bold",
+  label = "Vender pacote",
 }: {
   clientId?: string;
   clientName?: string;
@@ -850,6 +851,7 @@ export function SellPackageSheet({
   nested: boolean;
   onSold: () => void;
   triggerClassName?: string;
+  label?: string;
 }) {
   const [chosen, setChosen] = useState<{ id: string; label: string } | null>(null);
   const [query, setQuery] = useState("");
@@ -917,7 +919,7 @@ export function SellPackageSheet({
       }}
       repositionInputs={false}
     >
-      <Drawer.Trigger className={triggerClassName}>Vender pacote</Drawer.Trigger>
+      <Drawer.Trigger className={triggerClassName}>{label}</Drawer.Trigger>
       <Drawer.Portal>
         <Drawer.Overlay className="fixed inset-0 z-40 bg-black/30" />
         <Drawer.Content className={sheet(side)}>
