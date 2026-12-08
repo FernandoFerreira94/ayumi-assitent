@@ -133,12 +133,10 @@ function Body({
         <Drawer.Description className="sr-only">Avisar {info.client} do cancelamento</Drawer.Description>
         <NotifyAsk
           title={`Avisar ${info.client} no WhatsApp?`}
-          text="Ele recebe a mensagem de que o horário foi cancelado."
-          yesLabel="Cancelar e avisar"
-          noLabel="Cancelar sem avisar"
+          text="Se marcar, ele recebe a mensagem de que o horário foi cancelado."
+          confirmLabel="Cancelar reserva e agendar"
           danger
-          onYes={() => onReplace(true)}
-          onNo={() => onReplace(false)}
+          onConfirm={onReplace}
           onBack={() => setAsking(false)}
         />
       </>

@@ -120,7 +120,7 @@ test("Cancelar reserva e agendar: sem avisar, a Ana ocupa o horário e a reserva
   await aviso.getByRole("button", { name: "Cancelar reserva e agendar" }).click();
   // A Bia tem WhatsApp: pergunta se avisa; aqui não avisa
   await expect(aviso.getByText("Avisar Bia no WhatsApp?")).toBeVisible();
-  await aviso.getByRole("button", { name: "Cancelar sem avisar" }).click();
+  await aviso.getByRole("button", { name: "Cancelar reserva e agendar" }).click();
 
   await expect(sheet.getByRole("heading", { name: "Tudo certo?" })).toBeVisible();
   await page.getByRole("button", { name: "Agendar", exact: true }).last().click();
@@ -143,7 +143,7 @@ test("arrastar (setas) outro atendimento para cima da reserva abre o aviso; Mant
   await bloco.focus();
   // 15 min para cima encosta na reserva das 09:00 às 10:00: o bloco não fica vermelho, o servidor é quem decide
   await page.keyboard.press("ArrowUp");
-  await page.getByRole("dialog", { name: "Ana foi para 09:45" }).getByRole("button", { name: "Não avisar" }).click();
+  await page.getByRole("dialog", { name: "Ana foi para 09:45" }).getByRole("button", { name: "Confirmar novo horário" }).click();
 
   const aviso = page.getByRole("dialog", { name: /Horário reservado para Bia/ });
   await expect(aviso).toBeVisible();

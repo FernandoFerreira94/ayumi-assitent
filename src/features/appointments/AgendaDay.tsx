@@ -827,11 +827,9 @@ export function AgendaDay({
               <NotifyAsk
                 title={`Avisar ${ask.name} do novo horário?`}
                 text="Ele recebe a mensagem no WhatsApp e confirma o horário novo."
-                yesLabel="Avisar no WhatsApp"
-                noLabel="Não avisar"
+                confirmLabel="Confirmar novo horário"
                 backLabel="Desfazer"
-                onYes={() => answer(true)}
-                onNo={() => answer(false)}
+                onConfirm={answer}
                 onBack={() => answer(null)}
               />
             ) : null}

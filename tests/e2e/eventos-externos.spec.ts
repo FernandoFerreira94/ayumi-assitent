@@ -51,7 +51,7 @@ test("evento do iPhone aparece cinza, mostra a origem e vira agendamento", async
   await expect(page.getByRole("button", { name: /Maria Souza/ }).first()).toBeVisible();
 });
 
-test("evento virando agendamento com WhatsApp: pergunta se avisa, com Não avisar em destaque", async ({
+test("evento virando agendamento com WhatsApp: pergunta se avisa, com a caixa desmarcada", async ({
   page,
   context,
 }) => {
@@ -76,15 +76,13 @@ test("evento virando agendamento com WhatsApp: pergunta se avisa, com Não avisa
   const ask = form.getByRole("alertdialog", { name: "Avisar Carla agora?" });
   await expect(ask).toBeVisible();
   await expect(ask.getByText(/1º aviso, que pede a confirmação, sai sozinho/)).toBeVisible();
-  // "Não avisar" vem primeiro (padrão); "Voltar" desfaz a pergunta
-  const buttons = ask.getByRole("button");
-  await expect(buttons.nth(0)).toHaveText("Não avisar");
-  await expect(buttons.nth(1)).toHaveText("Avisar agora");
+  // A caixa nasce desmarcada; "Voltar" desfaz a pergunta
+  await expect(ask.getByRole("checkbox", { name: "Avisar o cliente no WhatsApp" })).not.toBeChecked();
   if (process.env.SHOT_DIR) await page.screenshot({ path: `${process.env.SHOT_DIR}/avisar-cliente.png` });
   await ask.getByRole("button", { name: "Voltar" }).click();
   await expect(ask).toHaveCount(0);
   await form.getByRole("button", { name: "Agendar", exact: true }).click();
-  await form.getByRole("button", { name: "Não avisar" }).click();
+  await form.getByRole("button", { name: "Agendar", exact: true }).click();
   await expect(page.getByRole("heading", { name: /Agendado/ })).toBeVisible();
 });
 
