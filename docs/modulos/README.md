@@ -23,6 +23,7 @@ Atualizado em 17/11/2026 (main em #162, auditoria completa). Ache o módulo da t
 | Suporte e avisos do dono | [suporte.md](suporte.md) | `features/support`, telas `ajustes/suporte`, `admin/suporte`, `admin/avisos` | Conversa salão ↔ dono, avisos do dono no Painel de todos os salões | Painel (cartões no topo), Ajustes (linha Ajuda), admin (menu, registro), push (`notifyAdmins`, `sendToAll`) |
 | Apps da loja | [apps-loja.md](apps-loja.md) | `mobile/`, `codemagic.yaml`, `features/native`, `app/.well-known` | Casca Capacitor do Android e iPhone que carrega o app web; links do domínio abrem o app | Domínio do app (`server.url`), instalar PWA (`isNativeShell`), login Google e push no app, regras de loja (sem venda no app) |
 | Siri e Atalhos | [atalhos.md](atalhos.md) | `features/atalhos`, rotas `api/v1/atalhos/*` (sem tela no PWA desde 23/11; Siri só no app nativo) | Chave pessoal só leitura; a Siri lê agenda de hoje/amanhã, próxima cliente e resumo do dia | Agenda (`listDay`), tabela `api_tokens` |
+| Assinatura do Bubbly | [assinatura.md](assinatura.md) | `features/billing`, `api/billing/mercadopago`, worker `billing-sync`, `scripts/site-planos.mjs`, tela `ajustes/plano` (em andamento) | Planos e cobrança do assinante pelo Mercado Pago da WEB CODE (desligada por `BILLING_ENABLED`), direitos por plano sem bloqueio, regra do pós-cancelamento, preços no site | Carteira (não confundir com o sinal), Painel do dono (Assinantes e Pagamentos), worker, site (`plans.json`), Ajustes (seção Plano) |
 | Plataforma | [plataforma.md](plataforma.md) | `db`, `lib`, `worker`, `proxy.ts`, `api/*`, `scripts`, `features/auth` (esqueci a senha), `features/retention`, `lib/legal.ts` | Auth, estúdio/RLS, migrations, worker, retenção LGPD, privacidade/termos, deploy, backup | Tudo |
 
 ## Matriz de ligações (imports entre features)
@@ -56,6 +57,7 @@ Gerada por varredura de `@/features/*`. "Usa" = depende de; "Usado por" = quem q
 | whatsapp | messaging | appointments, shell | tenants (instância) |
 | admin | messaging, push, support | telas admin, nav (`isAdmin`), `lib/auth` (2FA), retention, support, worker | admin_step_up, admin_audit_log, "twoFactor", leitura de todas as tabelas como dono do banco |
 | native | install | layout, login, `.well-known`, `api/native-auth`, clients, contacts | verification (código de uso único do Better Auth) |
+| billing | payments (assinatura `verifyMpSignature`, erros do gateway) | worker, webhook `api/billing/mercadopago`, admin (em andamento), settings (seção Plano, em andamento) | billing_subscriptions, billing_payments, billing_events |
 | retention | admin | worker | access_log, messages, admin_audit_log, admin_step_up |
 | atalhos | appointments, dashboard (rules) | rotas da API | api_tokens, appointments (leitura) |
 | auth | — | `lib/auth`, tela `redefinir-senha` | tabelas do Better Auth |
