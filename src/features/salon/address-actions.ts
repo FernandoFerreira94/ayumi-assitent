@@ -5,7 +5,7 @@ import { revalidatePath } from "next/cache";
 import { getDb } from "@/db/client";
 import { tenants } from "@/db/schema";
 import { fail, ok, type ActionResult } from "@/lib/errors";
-import { requireTenant } from "@/lib/tenant";
+import { requireTenant, requireWritableTenant } from "@/lib/tenant";
 import { addressInput, cepDigits, formatAddress, fromBrasilApi, fromViaCep, type StudioAddress } from "./address";
 
 type CepResult = Omit<StudioAddress, "number" | "complement">;
@@ -44,7 +44,7 @@ export async function lookupCep(cep: string): Promise<ActionResult<CepResult>> {
 
 /** Salva o endereço do estúdio em campos e a linha pronta (`address`). O papel do app só lê `tenants`: grava pelo dono. */
 export async function saveAddress(_prev: ActionResult | null, form: FormData): Promise<ActionResult> {
-  const { tenantId } = await requireTenant();
+  const { tenantId } = await requireWritableTenant();
   const p = addressInput.safeParse({
     cep: form.get("cep") ?? "",
     street: form.get("street") ?? "",

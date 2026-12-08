@@ -5,7 +5,7 @@ import { revalidatePath } from "next/cache";
 import { getDb } from "@/db/client";
 import { tenants } from "@/db/schema";
 import { fail, ok, type ActionResult } from "@/lib/errors";
-import { requireTenant } from "@/lib/tenant";
+import { requireTenant, requireWritableTenant } from "@/lib/tenant";
 import { joinOwnerName } from "./owner-name";
 import { aiSettingsInput, onboardingSalonInput, personNameInput, salonInput } from "./schema";
 import { adminFromEnv } from "@/features/messaging/evolution-admin";
@@ -17,7 +17,7 @@ export type { ExportFiles };
 
 /** Dados do salão e da pessoa. O papel do app só lê `tenants`, então grava pelo dono. */
 export async function saveSalon(_prev: ActionResult | null, form: FormData): Promise<ActionResult> {
-  const { tenantId } = await requireTenant();
+  const { tenantId } = await requireWritableTenant();
   const p = salonInput.safeParse({
     name: form.get("name") ?? "",
     ownerName: form.get("ownerName") ?? "",
@@ -44,7 +44,7 @@ export async function saveSalon(_prev: ActionResult | null, form: FormData): Pro
 
 /** Dados da entrada (Você + Seu salão): nome (e sobrenome, se houver) vira `owner_name`; telefone é opcional. */
 export async function saveOnboardingSalon(form: FormData): Promise<ActionResult> {
-  const { tenantId } = await requireTenant();
+  const { tenantId } = await requireWritableTenant();
   const person = personNameInput.safeParse({
     firstName: form.get("firstName") ?? "",
     lastName: form.get("lastName") ?? "",
@@ -77,7 +77,7 @@ export async function saveOnboardingSalon(form: FormData): Promise<ActionResult>
 
 /** Regras da profissional para a IA (Ajustes). A IA fica sempre ligada. */
 export async function saveAiSettings(_prev: ActionResult | null, form: FormData): Promise<ActionResult> {
-  const { tenantId } = await requireTenant();
+  const { tenantId } = await requireWritableTenant();
   const p = aiSettingsInput.safeParse({
     aiRules: form.get("aiRules") ?? "",
   });

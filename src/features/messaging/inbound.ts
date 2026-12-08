@@ -222,10 +222,14 @@ export async function handleInbound(msg: InboundText, deps: InboundDeps): Promis
       replyConfirm: tenants.replyConfirmTemplate,
       replyReschedule: tenants.replyRescheduleTemplate,
       replyCancel: tenants.replyCancelTemplate,
+      readOnlySince: tenants.readOnlySince,
+      closedAt: tenants.closedAt,
     })
     .from(tenants)
     .where(eq(tenants.whatsappInstance, msg.instance));
   if (!t) return { handled: false, reason: "tenant" };
+  // Conta só para consulta: nada de resposta automática, IA ou aviso (decisão 07/12)
+  if (t.readOnlySince || t.closedAt) return { handled: false, reason: "tenant" };
   const tenantId = t.id;
   const hoursAgo = (h: number) => new Date(now.getTime() - h * 3_600_000);
 

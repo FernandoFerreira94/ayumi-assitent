@@ -4,7 +4,7 @@ import { revalidatePath } from "next/cache";
 import { z } from "zod";
 import { withTenant } from "@/db/client";
 import { fail, ok, type ActionResult } from "@/lib/errors";
-import { requireTenant } from "@/lib/tenant";
+import { requireWritableTenant } from "@/lib/tenant";
 import { getMessageSettings, MESSAGE_KEYS, saveMessageSettings, type MessageKey, type MessageSettings } from "./core";
 import {
   DEFAULT_BOOKING,
@@ -53,7 +53,7 @@ const done = () => {
 
 /** Switch da linha na Central: liga ou desliga uma mensagem sem abrir o editor. */
 export async function setMessageOn(key: MessageKey, on: boolean): Promise<ActionResult> {
-  const { tenantId } = await requireTenant();
+  const { tenantId } = await requireWritableTenant();
   if (!MESSAGE_KEYS.includes(key) || typeof on !== "boolean") return fail("VALIDATION");
   try {
     await withTenant(tenantId, async (tx) =>
@@ -67,7 +67,7 @@ export async function setMessageOn(key: MessageKey, on: boolean): Promise<Action
 
 /** Preferências do topo da Central: como chamar a cliente e a linha da sessão do pacote. */
 export async function saveMessagePrefs(prefs: { fullName: boolean; packageLine: boolean }): Promise<ActionResult> {
-  const { tenantId } = await requireTenant();
+  const { tenantId } = await requireWritableTenant();
   const p = z.object({ fullName: z.boolean(), packageLine: z.boolean() }).safeParse(prefs);
   if (!p.success) return fail("VALIDATION");
   try {
@@ -83,7 +83,7 @@ export async function saveMessagePrefs(prefs: { fullName: boolean; packageLine: 
  * Texto em branco = volta ao padrão do app.
  */
 export async function saveMessage(key: MessageKey, fd: FormData): Promise<ActionResult> {
-  const { tenantId } = await requireTenant();
+  const { tenantId } = await requireWritableTenant();
   if (!MESSAGE_KEYS.includes(key)) return fail("VALIDATION");
   const on = fd.get("on") === "1";
   const text = (field: string, fallback: string) => {

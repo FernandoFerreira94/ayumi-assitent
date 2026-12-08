@@ -8,7 +8,7 @@ import { tenants } from "@/db/schema";
 import { sendToAll } from "@/features/push/core";
 import { pushFromEnv } from "@/features/push/webpush";
 import { fail, ok, type ActionResult } from "@/lib/errors";
-import { findTenantId, requireTenant } from "@/lib/tenant";
+import { findTenantId, requireTenant, requireWritableTenant } from "@/lib/tenant";
 import { loadNotice as load, mascotTitle, testNotice } from "./core";
 import { mascotsOf } from "./mascots";
 import { type Coords, geocodeCity, UF_NAMES } from "./weather";
@@ -30,7 +30,7 @@ async function salonOf(tenantId: string) {
 
 /** Botão "Enviar aviso de teste" em Ajustes: manda agora o aviso do dia para os aparelhos com aviso ligado. */
 export async function sendTestNotice(): Promise<ActionResult<{ sent: number }>> {
-  const { tenantId } = await requireTenant();
+  const { tenantId } = await requireWritableTenant();
   const push = pushFromEnv();
   if (!push) return fail("PUSH_NOT_CONFIGURED");
   try {
@@ -97,7 +97,7 @@ const deviceInput = z.object({
 export async function saveDeviceLocation(
   raw: unknown,
 ): Promise<ActionResult<{ city: string | null; state: string | null }>> {
-  const { tenantId } = await requireTenant();
+  const { tenantId } = await requireWritableTenant();
   const p = deviceInput.safeParse(raw);
   if (!p.success) return fail("VALIDATION");
   const state = p.data.state && p.data.state in UF_NAMES ? p.data.state : null;
@@ -121,7 +121,7 @@ export async function saveDeviceLocation(
 
 /** Desliga a localização do aparelho (os avisos seguem, só sem previsão do tempo e feriados da cidade). */
 export async function clearLocation(): Promise<ActionResult> {
-  const { tenantId } = await requireTenant();
+  const { tenantId } = await requireWritableTenant();
   try {
     await getDb()
       .update(tenants)

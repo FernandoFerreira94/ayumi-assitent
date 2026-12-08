@@ -7,7 +7,7 @@ import { getDb, withTenant } from "@/db/client";
 import { tenants } from "@/db/schema";
 import { messagingForInstance } from "@/features/messaging/evolution";
 import { fail, ok, type ActionResult } from "@/lib/errors";
-import { requireTenant } from "@/lib/tenant";
+import { requireTenant, requireWritableTenant } from "@/lib/tenant";
 import { acceptProof, dismissProof, listOpenProofs, requestDifference, type OpenProof } from "./core";
 
 const idInput = z.string().uuid();
@@ -38,7 +38,7 @@ export async function loadOpenProofs(): Promise<ActionResult<OpenProof[]>> {
 }
 
 export async function acceptProofAction(id: string): Promise<ActionResult> {
-  const { tenantId } = await requireTenant();
+  const { tenantId } = await requireWritableTenant();
   const p = idInput.safeParse(id);
   if (!p.success) return fail("VALIDATION");
   try {
@@ -51,7 +51,7 @@ export async function acceptProofAction(id: string): Promise<ActionResult> {
 }
 
 export async function requestDifferenceAction(id: string): Promise<ActionResult> {
-  const { tenantId } = await requireTenant();
+  const { tenantId } = await requireWritableTenant();
   const p = idInput.safeParse(id);
   if (!p.success) return fail("VALIDATION");
   try {
@@ -64,7 +64,7 @@ export async function requestDifferenceAction(id: string): Promise<ActionResult>
 }
 
 export async function dismissProofAction(id: string): Promise<ActionResult> {
-  const { tenantId } = await requireTenant();
+  const { tenantId } = await requireWritableTenant();
   const p = idInput.safeParse(id);
   if (!p.success) return fail("VALIDATION");
   try {

@@ -9,7 +9,7 @@ import { z } from "zod";
 import { auth } from "@/lib/auth";
 import { fail, ok, type ActionResult } from "@/lib/errors";
 import { PASSWORD_MAX, PASSWORD_MIN, isStrongPassword } from "@/lib/password";
-import { requireTenant } from "@/lib/tenant";
+import { requireTenant, requireWritableTenant } from "@/lib/tenant";
 import { revokeToken } from "./calendar";
 import { syncAppointmentSafe } from "./server";
 import { readToken } from "./token-crypto";
@@ -20,7 +20,7 @@ import { readToken } from "./token-crypto";
  * Não apaga se for a única forma de entrar no app (a conta ficaria sem acesso).
  */
 export async function disconnectGoogle(): Promise<ActionResult<{ onlyLogin?: boolean }>> {
-  const { tenantId } = await requireTenant();
+  const { tenantId } = await requireWritableTenant();
   try {
     const rows = await getDb().execute<{
       id: string;
@@ -79,7 +79,7 @@ export async function createPassword(_prev: ActionResult | null, fd: FormData): 
 
 /** Tenta de novo mandar um agendamento para o Google. */
 export async function retrySync(id: string): Promise<ActionResult> {
-  const { tenantId } = await requireTenant();
+  const { tenantId } = await requireWritableTenant();
   const p = z.string().uuid().safeParse(id);
   if (!p.success) return fail("VALIDATION");
   const r = await syncAppointmentSafe(tenantId, p.data);

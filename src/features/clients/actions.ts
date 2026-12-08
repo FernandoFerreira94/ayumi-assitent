@@ -5,7 +5,7 @@ import { withTenant } from "@/db/client";
 import { fail, ok, type ActionResult } from "@/lib/errors";
 import { visitHistory } from "@/features/returns/rules";
 import { formatBRL, formatDayTitle, formatMonthYear, formatShortDate, formatTime, todayStr } from "@/lib/dates";
-import { requireTenant } from "@/lib/tenant";
+import { requireTenant, requireWritableTenant } from "@/lib/tenant";
 import {
   bulkDeletePreview,
   clientSummary,
@@ -35,7 +35,7 @@ import {
 } from "./history-rules";
 
 export async function createClient(_prev: ActionResult<{ id: string }> | null, formData: FormData) {
-  const { tenantId } = await requireTenant();
+  const { tenantId } = await requireWritableTenant();
   const parsed = clientInput.safeParse({
     name: formData.get("name") ?? "",
     phone: formData.get("phone") ?? "",
@@ -56,7 +56,7 @@ export async function createClient(_prev: ActionResult<{ id: string }> | null, f
 }
 
 export async function updateClient(id: string, _prev: ActionResult | null, formData: FormData): Promise<ActionResult> {
-  const { tenantId } = await requireTenant();
+  const { tenantId } = await requireWritableTenant();
   const parsed = clientInput.safeParse({
     name: formData.get("name") ?? "",
     phone: formData.get("phone") ?? "",
@@ -79,7 +79,7 @@ export async function updateClient(id: string, _prev: ActionResult | null, formD
 }
 
 export async function deleteClient(id: string): Promise<ActionResult> {
-  const { tenantId } = await requireTenant();
+  const { tenantId } = await requireWritableTenant();
   try {
     const res = await withTenant(tenantId, (tx) => deleteClientRow(tx, id));
     if (res.ok) revalidatePath("/clientes");
@@ -113,7 +113,7 @@ export type BulkDeleteResult = { removed: number; anonymized: number; failed: nu
 
 /** Exclusão em lote (até BULK_DELETE_MAX por vez), com resultado parcial. */
 export async function deleteClients(ids: string[]): Promise<ActionResult<BulkDeleteResult>> {
-  const { tenantId } = await requireTenant();
+  const { tenantId } = await requireWritableTenant();
   if (!validIds(ids)) return fail("VALIDATION");
   try {
     const res = await withTenant(tenantId, (tx) => deleteClientRows(tx, ids));

@@ -1,4 +1,5 @@
 import "server-only";
+import { and, isNull } from "drizzle-orm";
 import { getDb, withTenant } from "@/db/client";
 import { tenants } from "@/db/schema";
 import { errCode, log } from "@/lib/log";
@@ -15,7 +16,7 @@ export async function concludePastOnOpen(tenantId: string, now = new Date()): Pr
 
 /** Uma rodada para todos os estúdios (worker, a cada 5 min). Erro num estúdio não para os outros. */
 export async function runAutoDone(now = new Date()): Promise<{ done: number; failed: number }> {
-  const all = await getDb().select({ id: tenants.id }).from(tenants);
+  const all = await getDb().select({ id: tenants.id }).from(tenants).where(and(isNull(tenants.readOnlySince), isNull(tenants.closedAt)));
   const total = { done: 0, failed: 0 };
   for (const t of all) {
     try {

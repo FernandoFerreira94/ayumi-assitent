@@ -14,7 +14,7 @@ import { formatBRL } from "@/lib/dates";
 import { fail, ok, type ActionResult } from "@/lib/errors";
 import { errCode } from "@/lib/log";
 import { firstName } from "@/lib/names";
-import { requireTenant } from "@/lib/tenant";
+import { requireTenant, requireWritableTenant } from "@/lib/tenant";
 import { mpEnabled } from "./accounts";
 import { appointmentPaidCents, autoDonePaidCents } from "@/features/wallet/core";
 import type { ChargeKind } from "@/db/schema";
@@ -55,7 +55,7 @@ const fmt = (d: Date) =>
 /** Situação do sinal pelo Mercado Pago de um horário (card da agenda). null = não há cobrança online. */
 export async function onlineChargeAction(appointmentId: unknown): Promise<OnlineCharge | null> {
   if (typeof appointmentId !== "string" || !/^[0-9a-f-]{36}$/i.test(appointmentId) || !mpEnabled()) return null;
-  const { tenantId } = await requireTenant();
+  const { tenantId } = await requireWritableTenant();
   const now = new Date();
   const [[c], sent] = await withTenant(tenantId, async (tx) => [
     await tx
@@ -117,7 +117,7 @@ export async function sendBalanceLinkAction(appointmentId: unknown): Promise<Act
 async function sendPayLink(appointmentId: unknown, kind: ChargeKind): Promise<ActionResult<{ expiresLabel: string }>> {
   if (typeof appointmentId !== "string" || !/^[0-9a-f-]{36}$/i.test(appointmentId)) return fail("VALIDATION");
   if (!mpEnabled()) return fail("NOT_ALLOWED");
-  const { tenantId } = await requireTenant();
+  const { tenantId } = await requireWritableTenant();
   const now = new Date();
   try {
     const [t] = await getDb()

@@ -1,4 +1,5 @@
 import "server-only";
+import { and, isNull } from "drizzle-orm";
 import { getDb, withTenant } from "@/db/client";
 import { tenants } from "@/db/schema";
 import type { PushPort } from "@/features/push/port";
@@ -21,7 +22,8 @@ export async function runOwnerNotices(push: PushPort, now = new Date()) {
       latitude: tenants.latitude,
       longitude: tenants.longitude,
     })
-    .from(tenants);
+    .from(tenants)
+    .where(and(isNull(tenants.readOnlySince), isNull(tenants.closedAt)));
   const total = { sent: 0, removed: 0, failed: 0, kinds: [] as string[] };
   for (const t of all) {
     try {

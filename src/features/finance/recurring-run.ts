@@ -1,4 +1,5 @@
 import "server-only";
+import { and, isNull } from "drizzle-orm";
 import { getDb, withTenant } from "@/db/client";
 import { tenants } from "@/db/schema";
 import { errCode, log } from "@/lib/log";
@@ -17,7 +18,7 @@ export async function launchRecurringOnOpen(tenantId: string, now = new Date()):
 /** Uma rodada para todos os estúdios (worker, todo dia 00:10 BRT). Erro num estúdio não para os outros. */
 export async function runRecurringExpenses(now = new Date()): Promise<{ launched: number; failed: number }> {
   const ym = currentMonth(now);
-  const all = await getDb().select({ id: tenants.id }).from(tenants);
+  const all = await getDb().select({ id: tenants.id }).from(tenants).where(and(isNull(tenants.readOnlySince), isNull(tenants.closedAt)));
   const total = { launched: 0, failed: 0 };
   for (const t of all) {
     try {

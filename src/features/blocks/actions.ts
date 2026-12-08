@@ -4,12 +4,12 @@ import { revalidatePath } from "next/cache";
 import { z } from "zod";
 import { withTenant } from "@/db/client";
 import { fail, type ActionResult } from "@/lib/errors";
-import { requireTenant } from "@/lib/tenant";
+import { requireWritableTenant } from "@/lib/tenant";
 import { insertBlock, removeBlock } from "./core";
 import { blockInput } from "./schema";
 
 export async function createBlock(_prev: ActionResult<{ id: string }> | null, fd: FormData) {
-  const { tenantId } = await requireTenant();
+  const { tenantId } = await requireWritableTenant();
   const parsed = blockInput.safeParse({
     date: fd.get("date") ?? "",
     start: fd.get("start") ?? "",
@@ -31,7 +31,7 @@ export async function createBlock(_prev: ActionResult<{ id: string }> | null, fd
 }
 
 export async function deleteBlock(id: string): Promise<ActionResult> {
-  const { tenantId } = await requireTenant();
+  const { tenantId } = await requireWritableTenant();
   const p = z.string().uuid().safeParse(id);
   if (!p.success) return fail("VALIDATION");
   try {

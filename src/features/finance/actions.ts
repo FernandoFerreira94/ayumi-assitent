@@ -4,7 +4,7 @@ import { revalidatePath } from "next/cache";
 import { z } from "zod";
 import { withTenant } from "@/db/client";
 import { fail, ok, type ActionResult } from "@/lib/errors";
-import { requireTenant } from "@/lib/tenant";
+import { requireTenant, requireWritableTenant } from "@/lib/tenant";
 import {
   categoryExists,
   categoryNameInput,
@@ -29,7 +29,7 @@ const fieldOf = (e: z.ZodError) => String(e.issues[0]?.path[0] ?? "");
 
 /** Lança um gasto. Com "Repetir todo mês" ligado, cria a despesa fixa (que já lança o mês atual). */
 export async function createExpense(_prev: ActionResult | null, fd: FormData): Promise<ActionResult> {
-  const { tenantId } = await requireTenant();
+  const { tenantId } = await requireWritableTenant();
   if (fd.get("repeat") === "on") return saveRecurring(tenantId, fd, null);
   const parsed = expenseInput.safeParse({
     spentOn: fd.get("spentOn") ?? "",
@@ -54,7 +54,7 @@ export async function createExpense(_prev: ActionResult | null, fd: FormData): P
 
 /** Muda um gasto lançado (num gasto de despesa fixa, só aquele mês). */
 export async function editExpense(_prev: ActionResult | null, fd: FormData): Promise<ActionResult> {
-  const { tenantId } = await requireTenant();
+  const { tenantId } = await requireWritableTenant();
   const id = z.string().uuid().safeParse(fd.get("id"));
   const parsed = expenseInput.safeParse({
     spentOn: fd.get("spentOn") ?? "",
@@ -78,7 +78,7 @@ export async function editExpense(_prev: ActionResult | null, fd: FormData): Pro
 }
 
 export async function deleteExpense(id: string): Promise<ActionResult> {
-  const { tenantId } = await requireTenant();
+  const { tenantId } = await requireWritableTenant();
   const p = z.string().uuid().safeParse(id);
   if (!p.success) return fail("VALIDATION");
   try {
@@ -117,7 +117,7 @@ async function saveRecurring(tenantId: string, fd: FormData, id: string | null):
 
 /** Edita uma despesa fixa (vale para os próximos meses; "alsoMonth" muda também o mês atual). */
 export async function editRecurring(_prev: ActionResult | null, fd: FormData): Promise<ActionResult> {
-  const { tenantId } = await requireTenant();
+  const { tenantId } = await requireWritableTenant();
   const id = z.string().uuid().safeParse(fd.get("id"));
   if (!id.success) return fail("VALIDATION");
   return saveRecurring(tenantId, fd, id.data);
@@ -125,7 +125,7 @@ export async function editRecurring(_prev: ActionResult | null, fd: FormData): P
 
 /** Pausar, retomar ou encerrar uma despesa fixa. */
 export async function setRecurringStatus(id: string, status: RecurringStatus): Promise<ActionResult> {
-  const { tenantId } = await requireTenant();
+  const { tenantId } = await requireWritableTenant();
   const p = z
     .object({ id: z.string().uuid(), status: z.enum(["active", "paused", "ended"]) })
     .safeParse({ id, status });
@@ -149,7 +149,7 @@ export async function createCategory(
   tint: string,
   icon: string,
 ): Promise<ActionResult<CustomCategoryRow>> {
-  const { tenantId } = await requireTenant();
+  const { tenantId } = await requireWritableTenant();
   const p = categoryNameInput.safeParse({ name, tint, icon });
   if (!p.success) return fail("VALIDATION", "name");
   try {
@@ -164,7 +164,7 @@ export async function createCategory(
 
 /** Renomeia ou troca cor e desenho de uma categoria criada (vale para todo o histórico). */
 export async function editCategory(id: string, name: string, tint: string, icon: string): Promise<ActionResult> {
-  const { tenantId } = await requireTenant();
+  const { tenantId } = await requireWritableTenant();
   const i = z.string().uuid().safeParse(id);
   const p = categoryNameInput.safeParse({ name, tint, icon });
   if (!i.success) return fail("VALIDATION");
@@ -193,7 +193,7 @@ export async function getCategoryUsage(id: string): Promise<ActionResult<{ expen
 
 /** Exclui uma categoria criada, movendo os gastos e as fixas dela para `moveTo` (padrão: Outros). */
 export async function deleteCategory(id: string, moveTo = "outros"): Promise<ActionResult> {
-  const { tenantId } = await requireTenant();
+  const { tenantId } = await requireWritableTenant();
   const p = z.object({ id: z.string().uuid(), moveTo: z.string().min(1).max(40) }).safeParse({ id, moveTo });
   if (!p.success) return fail("VALIDATION");
   try {
