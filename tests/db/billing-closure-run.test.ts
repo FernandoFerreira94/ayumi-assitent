@@ -161,4 +161,117 @@ d("pós-cancelamento: entrada no só consulta (Postgres real)", () => {
     expect(t.purge_warned_at).toBeNull();
     expect((await run.runAccountClosure(deps, new Date(NOW.getTime() + DAY))).enteredReadOnly).toBe(0);
   });
+
+  describe("aviso de 7 dias e limpeza", () => {
+    const readOnly = (id: string, purgeAt: Date) =>
+      admin`update tenants set read_only_since = ${new Date(purgeAt.getTime() - 90 * DAY)}, purge_at = ${purgeAt}, purge_warned_at = null, closed_at = null where id = ${id}`;
+    const owner = async (id: string, email: string, tenantId: string, role = "owner") => {
+      await admin`insert into "user" (id, name, email) values (${id}, 'Lia', ${email})`;
+      await admin`insert into memberships (user_id, tenant_id, role) values (${id}, ${tenantId}, ${role})`;
+    };
+    let mails: { to: string; subject: string; text: string }[];
+    beforeEach(() => {
+      mails = [];
+      deps.sendEmail = async (m) => {
+        mails.push(m);
+        return true;
+      };
+    });
+
+    it("a partir de 7 dias antes: um e-mail só ao dono, grava purge_warned_at e não reenvia", async () => {
+      await owner("u-1", "dona@example.test", T);
+      await owner("u-2", "equipe@example.test", T, "staff");
+      await appt(T, "+5511999990001", "Ana Lima", new Date(NOW.getTime() + 2 * DAY));
+      await readOnly(T, new Date(NOW.getTime() + 6 * DAY));
+      const r1 = await run.runAccountClosure(deps, NOW);
+      expect(r1).toMatchObject({ warned: 1, purged: 0, failed: 0 });
+      expect(mails.map((m) => m.to)).toEqual(["dona@example.test"]);
+      expect(mails[0].subject).toBe("Seus dados na Bubbly serão apagados em 7 dias");
+      expect(mails[0].text).toContain("/ajustes/plano");
+      expect((await tenant(T)).purge_warned_at).toEqual(NOW);
+      const r2 = await run.runAccountClosure(deps, new Date(NOW.getTime() + 3_600_000));
+      expect(r2.warned).toBe(0);
+      expect(mails).toHaveLength(1);
+    });
+
+    it("antes da janela de 7 dias, ou com a conta reativada, não avisa", async () => {
+      await owner("u-1", "dona@example.test", T);
+      await readOnly(T, new Date(NOW.getTime() + 10 * DAY));
+      expect((await run.runAccountClosure(deps, NOW)).warned).toBe(0);
+      await readOnly(T, new Date(NOW.getTime() + 5 * DAY));
+      await admin`update tenants set read_only_since = null, purge_at = null where id = ${T}`; // reativou
+      expect((await run.runAccountClosure(deps, NOW)).warned).toBe(0);
+      expect(mails).toHaveLength(0);
+    });
+
+    it("e-mail que não sai libera nova tentativa e não impede o aviso de outro estabelecimento", async () => {
+      await owner("u-1", "dona@example.test", T);
+      await owner("u-3", "outra@example.test", U);
+      await readOnly(T, new Date(NOW.getTime() + 6 * DAY));
+      await readOnly(U, new Date(NOW.getTime() + 6 * DAY));
+      deps.sendEmail = async (m) => {
+        if (m.to.startsWith("dona")) return false;
+        mails.push(m);
+        return true;
+      };
+      const r1 = await run.runAccountClosure(deps, NOW);
+      expect(r1).toMatchObject({ warned: 1, failed: 1 });
+      expect((await tenant(T)).purge_warned_at).toBeNull();
+      expect((await tenant(U)).purge_warned_at).not.toBeNull();
+      deps.sendEmail = async (m) => {
+        mails.push(m);
+        return true;
+      };
+      expect((await run.runAccountClosure(deps, new Date(NOW.getTime() + 3_600_000))).warned).toBe(1);
+      expect(mails.map((m) => m.to)).toEqual(["outra@example.test", "dona@example.test"]);
+    });
+
+    it("depois dos 90 dias: chama a limpeza do estabelecimento vencido, só dele", async () => {
+      const purged: string[] = [];
+      deps.purge = async (id) => void purged.push(id);
+      await readOnly(T, new Date(NOW.getTime() - DAY));
+      await readOnly(U, new Date(NOW.getTime() + 30 * DAY));
+      const r = await run.runAccountClosure(deps, NOW);
+      expect(r).toMatchObject({ purged: 1, failed: 0 });
+      expect(purged).toEqual([T]);
+    });
+
+    it("reativado (colunas zeradas) não é limpo; já encerrado não repete", async () => {
+      const purged: string[] = [];
+      deps.purge = async (id) => void purged.push(id);
+      await readOnly(T, new Date(NOW.getTime() - DAY));
+      await admin`update tenants set read_only_since = null, purge_at = null, purge_warned_at = null where id = ${T}`;
+      await readOnly(U, new Date(NOW.getTime() - DAY));
+      await admin`update tenants set closed_at = ${NOW} where id = ${U}`;
+      expect((await run.runAccountClosure(deps, NOW)).purged).toBe(0);
+      expect(purged).toEqual([]);
+    });
+
+    it("falha na limpeza de um não impede a do outro", async () => {
+      const purged: string[] = [];
+      deps.purge = async (id) => {
+        if (id === T) throw new Error("falhou");
+        purged.push(id);
+      };
+      await readOnly(T, new Date(NOW.getTime() - DAY));
+      await readOnly(U, new Date(NOW.getTime() - DAY));
+      const r = await run.runAccountClosure(deps, NOW);
+      expect(r).toMatchObject({ purged: 1, failed: 1 });
+      expect(purged).toEqual([U]);
+    });
+
+    it("com a limpeza real: apaga os dados do vencido, encerra a conta e deixa o outro intacto", async () => {
+      const purgeMod = await import("@/features/billing/purge");
+      deps.purge = (id) => purgeMod.purgeTenantData(id, { revokeGoogle: async () => undefined, removeInstance: async () => undefined }, NOW);
+      await appt(T, "+5511999990001", "Ana Lima", new Date(NOW.getTime() + 2 * DAY));
+      await admin`insert into clients (tenant_id, name) values (${U}, 'Bia')`;
+      await readOnly(T, new Date(NOW.getTime() - DAY));
+      const r = await run.runAccountClosure(deps, NOW);
+      expect(r.purged).toBe(1);
+      expect((await tenant(T)).closed_at).toEqual(NOW);
+      expect((await admin`select count(*)::int as n from clients where tenant_id = ${T}`)[0].n).toBe(0);
+      expect((await admin`select count(*)::int as n from clients where tenant_id = ${U}`)[0].n).toBe(1);
+      expect((await run.runAccountClosure(deps, new Date(NOW.getTime() + 3_600_000))).purged).toBe(0);
+    });
+  });
 });

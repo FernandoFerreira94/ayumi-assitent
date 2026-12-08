@@ -4,12 +4,16 @@ import { getDb } from "@/db/client";
 import { tenants } from "@/db/schema";
 import { sendEmail } from "@/lib/email";
 import { errCode, log } from "@/lib/log";
-import { closureDates } from "./closure";
+import { PURGE_WARN_DAYS, closureDates } from "./closure";
+import { adminFromEnv } from "@/features/messaging/evolution-admin";
+import { revokeGoogleOfUser } from "@/features/google/server";
+import { closureWarningEmail } from "./closure-email";
 import { isCourtesyEmail } from "./flags";
+import { purgeTenantData } from "./purge";
 
 export type ClosureDeps = {
   sendEmail: typeof sendEmail;
-  /** Task 18: apaga os dados de operação do estabelecimento. */
+  /** Apaga os dados de operação do estabelecimento (só se ele ainda estiver em "só consulta" e vencido). */
   purge: (tenantId: string) => Promise<void>;
 };
 
@@ -44,11 +48,36 @@ async function findCandidates(now: Date): Promise<Candidate[]> {
   return Array.from(rows).map((r) => ({ ...r, period_end: new Date(r.period_end) }));
 }
 
+type Due = { id: string; name: string; purge_at: Date; emails: string[] };
+
+const ownerEmails = sql`coalesce((select array_agg(u.email) from memberships m join "user" u on u.id = m.user_id
+  where m.tenant_id = t.id and m.role = 'owner'), '{}')`;
+
+/** Link base dos botões do e-mail; só configuração, nunca do request. */
+const appBase = () => process.env.BETTER_AUTH_URL?.replace(/\/$/, "") || "https://app.bubbly.app.br";
+
+/** Em "só consulta", dentro dos 7 dias finais e ainda sem aviso. O e-mail só vai ao dono (nada aos clientes finais). */
+async function findToWarn(now: Date): Promise<Due[]> {
+  const rows = await getDb().execute<Due>(sql`
+    select t.id, t.name, t.purge_at, ${ownerEmails} as emails from tenants t
+    where t.read_only_since is not null and t.closed_at is null and t.purge_warned_at is null
+      and t.purge_at - make_interval(days => ${PURGE_WARN_DAYS}) <= ${now.toISOString()}::timestamptz
+      and t.purge_at > ${now.toISOString()}::timestamptz`);
+  return Array.from(rows).map((r) => ({ ...r, purge_at: new Date(r.purge_at) }));
+}
+
+async function findToPurge(now: Date): Promise<string[]> {
+  const rows = await getDb().execute<{ id: string }>(sql`
+    select id from tenants where read_only_since is not null and closed_at is null
+      and purge_at <= ${now.toISOString()}::timestamptz`);
+  return Array.from(rows).map((r) => r.id);
+}
+
 /**
- * De hora em hora: põe em "só consulta" quem cancelou e já passou do fim do período pago. Nenhuma mensagem sai
- * para os clientes finais (decisão 07/12: só o dono é avisado). A transição é uma atualização condicional
- * (`read_only_since` nulo → preenchido), então reexecutar o job não repete nada. Erro de um estabelecimento
- * não para os outros. Os passos `warned` e `purged` são da Task 18.
+ * De hora em hora: (1) põe em "só consulta" quem cancelou e já passou do fim do período pago; (2) avisa o dono por
+ * e-mail 7 dias antes de apagar; (3) apaga os dados de operação depois dos 90 dias. Nenhuma mensagem sai para os
+ * clientes finais (decisão 07/12). Cada passo é idempotente (atualização condicional) e erro de um estabelecimento
+ * não para os outros. Nunca loga e-mail.
  */
 export async function runAccountClosure(deps: ClosureDeps, now = new Date()): Promise<ClosureRun> {
   const db = getDb();
@@ -71,16 +100,67 @@ export async function runAccountClosure(deps: ClosureDeps, now = new Date()): Pr
     }
   }
 
-  // Task 18: aviso de 7 dias (`warned`) e limpeza depois dos 90 dias (`purged`) entram aqui.
+  for (const w of await findToWarn(now)) {
+    let claimed = false;
+    try {
+      // Reserva o aviso antes de enviar: duas rodadas juntas não mandam duas vezes
+      const got = await db
+        .update(tenants)
+        .set({ purgeWarnedAt: now })
+        .where(and(eq(tenants.id, w.id), isNull(tenants.purgeWarnedAt), isNull(tenants.closedAt)))
+        .returning({ id: tenants.id });
+      if (!got.length) continue;
+      claimed = true;
+      if (!w.emails.length) continue; // sem dono para avisar: a reserva fica, não há o que reenviar
+      const base = appBase();
+      const mail = closureWarningEmail({
+        name: w.name,
+        purgeAt: w.purge_at,
+        reactivateUrl: `${base}/ajustes/plano`,
+        exportUrl: `${base}/ajustes/plano`,
+      });
+      let sent = 0;
+      for (const to of w.emails) if (await deps.sendEmail({ to, ...mail })) sent++;
+      if (!sent) throw new Error("nenhum e-mail de aviso saiu");
+      out.warned++;
+    } catch (e) {
+      out.failed++;
+      log("warn", "closure_warn_failed", { tenant: w.id, ...errCode(e) });
+      // Nada saiu: libera para a próxima rodada tentar de novo
+      if (claimed)
+        await db.update(tenants).set({ purgeWarnedAt: null }).where(eq(tenants.id, w.id)).catch(() => undefined);
+    }
+  }
+
+  for (const id of await findToPurge(now)) {
+    try {
+      await deps.purge(id);
+      out.purged++;
+    } catch (e) {
+      out.failed++;
+      log("warn", "closure_purge_failed", { tenant: id, ...errCode(e) });
+    }
+  }
   return out;
 }
 
-/** Dependências reais do worker. `purge` ainda não existe (Task 18) e nenhum passo atual o chama. */
+/** Dependências reais do worker. */
 export function realClosureDeps(): ClosureDeps {
   return {
     sendEmail,
-    purge: async () => {
-      throw new Error("purge ainda não implementado (Task 18)");
-    },
+    purge: (tenantId) =>
+      purgeTenantData(
+        tenantId,
+        {
+          revokeGoogle: revokeGoogleOfUser,
+          removeInstance: async (i) => {
+            const admin = adminFromEnv();
+            if (!admin) return;
+            await admin.logout(i).catch(() => undefined);
+            await admin.remove(i);
+          },
+        },
+        new Date(),
+      ),
   };
 }
