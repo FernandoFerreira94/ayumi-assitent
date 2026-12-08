@@ -749,7 +749,7 @@ export const paymentEvents = pgTable("payment_events", {
 export type BillingSubStatus = "pending" | "active" | "past_due" | "canceled" | "expired";
 export type BillingPayStatus = "approved" | "pending" | "rejected" | "refunded" | "charged_back" | "cancelled";
 
-/** Assinatura do estabelecimento na Bubbly (0117). Escrita só pelo dono do banco; app_user só lê. */
+/** Assinatura do estabelecimento na Bubbly (0122). Escrita só pelo dono do banco; app_user só lê. */
 export const billingSubscriptions = pgTable("billing_subscriptions", {
   id: uuid("id").primaryKey().defaultRandom(),
   tenantId: uuid("tenant_id")
@@ -770,7 +770,7 @@ export const billingSubscriptions = pgTable("billing_subscriptions", {
   updatedAt: timestamp("updated_at", { withTimezone: true }).notNull().defaultNow(),
 });
 
-/** Pagamento de assinatura no Mercado Pago (0117). O status avança; o valor não muda (trigger). */
+/** Pagamento de assinatura no Mercado Pago (0122). O status avança; o valor não muda (trigger). */
 export const billingPayments = pgTable("billing_payments", {
   id: uuid("id").primaryKey().defaultRandom(),
   tenantId: uuid("tenant_id")
@@ -788,7 +788,7 @@ export const billingPayments = pgTable("billing_payments", {
   createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
 });
 
-/** Avisos de cobrança do Mercado Pago já tratados (0117); sem policy nem grant, só o dono do banco usa. */
+/** Avisos de cobrança do Mercado Pago já tratados (0122); sem policy nem grant, só o dono do banco usa. */
 export const billingEvents = pgTable("billing_events", {
   id: text("id").primaryKey(),
   receivedAt: timestamp("received_at", { withTimezone: true }).notNull().defaultNow(),

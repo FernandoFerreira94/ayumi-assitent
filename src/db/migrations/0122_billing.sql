@@ -1,4 +1,4 @@
--- 0117 · Cobrança do assinante: assinaturas, pagamentos e avisos do Mercado Pago (07/12).
+-- 0122 · Cobrança do assinante: assinaturas, pagamentos e avisos do Mercado Pago (07/12).
 -- billing_subscriptions: uma linha por tentativa/ciclo de assinatura; troca de plano cria nova linha com replaces_id.
 -- billing_payments: um pagamento do Mercado Pago por linha (mp_payment_id único); o valor nunca muda depois de gravado.
 -- billing_events: ids dos avisos já tratados (idempotência). Sem policy e sem GRANT: só o dono do banco usa.
