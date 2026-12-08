@@ -1,6 +1,6 @@
 import { and, asc, eq, gt, inArray } from "drizzle-orm";
 import type { Tx } from "@/db/client";
-import { services, waitlistEntries } from "@/db/schema";
+import { clients, services, waitlistEntries } from "@/db/schema";
 import { fail, ok, type ActionResult } from "@/lib/errors";
 import { WAITLIST_DAYS, type Shift } from "./rules";
 
@@ -37,6 +37,9 @@ export async function addToWaitlist(
 ): Promise<ActionResult<{ id: string }>> {
   const serviceIds = unique(input.serviceIds).sort();
   if (serviceIds.length === 0) return fail("VALIDATION", "serviceIds");
+  // RLS esconde cliente de outro estabelecimento: sem esta checagem o erro seria a FK no INSERT, e a dona veria "erro desconhecido"
+  const [client] = await tx.select({ id: clients.id }).from(clients).where(eq(clients.id, input.clientId));
+  if (!client) return fail("NOT_FOUND", "clientId");
   const found = await tx.select({ id: services.id }).from(services).where(inArray(services.id, serviceIds));
   if (found.length !== serviceIds.length) return fail("NOT_FOUND", "serviceIds");
 

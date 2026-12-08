@@ -43,6 +43,12 @@ export function WaitlistSheet({
   const [error, setError] = useState<ErrorCode | null>(null);
   const [pending, start] = useTransition();
 
+  function reset() {
+    setError(null);
+    setWeekdays([]);
+    setShifts([]);
+  }
+
   function save() {
     setError(null);
     start(async () => {
@@ -51,6 +57,7 @@ export function WaitlistSheet({
         setError(res && !res.ok ? res.code : "NETWORK");
         return;
       }
+      reset();
       onOpenChange(false);
       notify.success(`${firstName(clientName)} entrou na lista de espera`);
       onAdded?.();
@@ -63,7 +70,8 @@ export function WaitlistSheet({
       open={open}
       onOpenChange={(next) => {
         onOpenChange(next);
-        if (next) setError(null);
+        // Abrir ou fechar sempre limpa: a preferência anterior já foi salva ou descartada
+        reset();
       }}
       repositionInputs={false}
     >

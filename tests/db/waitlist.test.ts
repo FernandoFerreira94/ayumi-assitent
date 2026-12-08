@@ -86,7 +86,7 @@ d("lista de espera (Postgres real)", () => {
     expect(list).toHaveLength(0);
     const [row] = await admin`select id from waitlist_entries where tenant_id = ${A} limit 1`;
     expect(await withTenant(B, (tx) => m.removeFromWaitlist(tx, row.id))).toBe(false);
-    // cliente de outro estabelecimento não entra (FK composta)
-    await expect(add(B, ana, [sB])).rejects.toThrow();
+    // cliente de outro estabelecimento não entra, com erro claro (não estoura na FK composta)
+    expect(await add(B, ana, [sB])).toMatchObject({ ok: false, code: "NOT_FOUND", field: "clientId" });
   });
 });
