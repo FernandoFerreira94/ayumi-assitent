@@ -25,7 +25,7 @@ Atualizado em 07/12/2026 (main em #384).
 
 ## Cuidados
 - Mesma ordem em toda tela (a ordem arrastada). Pausado some do agendar mas continua nos antigos.
-- Mudar preço não altera agendamentos já feitos (valor guardado no agendamento).
+- Mudar preço não altera agendamentos já feitos (valor guardado no agendamento), a não ser que a dona escolha "Também nos marcados" (ver abaixo).
 - Limite de valor < R$ 100.000 (`lib/money.ts` casa com o schema).
 - Retorno sugerido (16/11, migration `0042_client_return`): chips Sem retorno/7/15/21/30/45/60 dias/Outro (1–365) no `ServiceForm`; a lista mostra "volta em ~N dias". Regra pura em `features/returns/rules.ts` (`returnDue` = menor retorno entre os serviços do atendimento). Plano completo (pergunta ao concluir, histórico, Para chamar): `docs/superpowers/plans/2026-11-16-retorno-cliente.md`.
 - Testes: `tests/e2e/servicos.spec.ts`, `tests/unit/returns.test.ts`.
@@ -33,3 +33,9 @@ Atualizado em 07/12/2026 (main em #384).
 ## Desktop (18/11)
 - `/servicos` com `PageShell wide` (loading também). No `lg` a lista vira tabela com cabeçalho: duração, preço, feitos no mês e receita do mês; no `xl` também retorno e marcados. Números do topo ganham "atendimentos no mês" e "receita do mês". Celular igual.
 - Dados: `core.doneInRange` (concluídos do mês, partes por id do serviço) + `stats.salesByService` (divide o valor como a pizza do Financeiro). Teste: `tests/unit/service-sales.test.ts`.
+
+## Preço novo nos horários marcados (onda 1, Task 12)
+- `saveService` (edição com preço diferente) devolve `ok({ reprice })` com `repricePreview`: horários futuros e ativos do serviço que podem ganhar o valor novo (`eligible`) e quantos ficam como estão (`kept`). Com algum elegível, `ServiceForm` abre `RepriceSheet` antes de fechar: "Só nos novos" fecha; "Também nos marcados" lista (nome, dia, hora), chave "Avisar esses clientes pelo WhatsApp" (desligada) e Confirmar.
+- Regra pura `repriceEligible` (`services/reprice.ts`): futuro, ativo, nada pago, sem pacote, promoção, presente, desconto nem sinal pedido.
+- `applyServicePrice(serviceId, ids, notify)`: dentro de `lockTenant`, só os `ids` que ainda passam na regra (um horário que ganhou sinal no meio-tempo não muda); atualiza `appointment_services.price_cents` e refaz `appointments.price_cents` = serviços + `extra_cents`. Com `notify`, avisa quem tem telefone e não pediu SAIR e grava em `messages`. Não mexe no Google.
+- Testes: `tests/unit/reprice.test.ts`, `tests/db/reprice.test.ts`.
