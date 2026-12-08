@@ -13,8 +13,9 @@ export const metadata: Metadata = { title: "Conta encerrada" };
 
 /** Para onde o login leva depois da limpeza dos 90 dias. Cobrança desligada: a tela não existe (404); conta ativa: volta à agenda. */
 export default async function ContaEncerradaPage() {
-  if (!billingEnabled()) notFound();
+  // A sessão vem antes da chave: lê cookies, então a página nunca é pré-renderizada com o 404 da chave desligada
   const { tenantId } = await requireTenant();
+  if (!billingEnabled()) notFound();
   const db = getDb();
   const [t] = await db.select({ closedAt: tenants.closedAt }).from(tenants).where(eq(tenants.id, tenantId));
   if (!t?.closedAt) redirect("/agenda");

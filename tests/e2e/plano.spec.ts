@@ -18,7 +18,7 @@ test.describe("Plano com a cobrança desligada (padrão)", () => {
 // Só consulta e Conta encerrada também são atrás da chave: com a cobrança desligada nenhuma tela nova age
 test.describe("Pós-cancelamento com a cobrança desligada (padrão)", () => {
   test("/conta-encerrada mostra a tela de não encontrado", async ({ page }) => {
-    // Dentro do layout do app a resposta vem em streaming (200); o que vale é a tela de "não encontrado"
+    // Fica fora do layout do app (sem barra de navegação); o que vale é a tela de "não encontrado"
     await page.goto("/conta-encerrada");
     await expect(page.getByText("Não encontramos isto")).toBeVisible();
   });
