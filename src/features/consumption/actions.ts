@@ -15,7 +15,7 @@ import { getRecipe, saveRecipe } from "./core";
 import { canEditRecipe } from "./recipe-access";
 import { recipeToItems, usedItemsDraft } from "./rules";
 
-export type PickProduct = { id: string; name: string; priceCents: number | null; stock: number };
+export type PickProduct = { id: string; name: string; priceCents: number | null; stock: number; category: string | null };
 export type PreItem = { productId: string; qty: number; kind: "client" | "salon"; origin: "manual" | "recipe" };
 
 /** O que a folha de concluir precisa: produtos ativos para escolher e a receita do serviço já como sugestão. */
@@ -42,7 +42,7 @@ export async function loadConcludeSheet(
         origin,
       }));
       return ok({
-        products: list.map((p) => ({ id: p.id, name: p.name, priceCents: p.priceCents, stock: p.stock })),
+        products: list.map((p) => ({ id: p.id, name: p.name, priceCents: p.priceCents, stock: p.stock, category: p.category })),
         suggested,
       });
     });
@@ -86,7 +86,7 @@ export async function loadRecipeAction(serviceId: string): Promise<ActionResult<
       const list = await listProducts(tx);
       const recipe = await getRecipe(tx, id.data);
       return ok({
-        products: list.map((p) => ({ id: p.id, name: p.name, priceCents: p.priceCents, stock: p.stock })),
+        products: list.map((p) => ({ id: p.id, name: p.name, priceCents: p.priceCents, stock: p.stock, category: p.category })),
         recipe: recipe.map(({ productId, qty, kind }) => ({ productId, qty, kind })),
         canEdit,
       });
