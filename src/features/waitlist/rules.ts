@@ -33,3 +33,29 @@ export function preferenceText(weekdays: number[], shifts: string[]): string {
   if (!days && !turns) return "qualquer dia e horário";
   return [days || "qualquer dia", turns].filter(Boolean).join(" ");
 }
+
+/** Um horário livre que serve para quem está na lista, com as entradas na ordem da fila (mais antiga primeiro). */
+export type WaitlistOpening = {
+  slotStart: Date;
+  date: string;
+  time: string;
+  /** Primeiro serviço do conjunto (a entrada pode ter vários: `serviceIds`) */
+  serviceId: string;
+  serviceIds: string[];
+  serviceName: string;
+  entries: { id: string; clientId: string; clientName: string }[];
+};
+
+const WEEKDAY_NAME = ["domingo", "segunda", "terça", "quarta", "quinta", "sexta", "sábado"];
+
+/** "quinta 14h" ou "quinta 14h30". */
+export function openingLabel(date: string, time: string): string {
+  const [h, m] = time.split(":");
+  return `${WEEKDAY_NAME[weekdayOf(date)]} ${Number(h)}h${m === "00" ? "" : m}`;
+}
+
+/** Para a frase do convite: "na quinta às 14h", "no sábado às 9h". */
+export function openingPhrase(date: string, time: string): string {
+  const [day, hour] = openingLabel(date, time).split(" ");
+  return `${weekdayOf(date) % 6 === 0 ? "no" : "na"} ${day} às ${hour}`;
+}

@@ -106,7 +106,8 @@ export function ChatSheet({
   const [history, setHistory] = useState<ConversationMessage[] | null>(null);
   const [loadFailed, setLoadFailed] = useState(false);
   const [locals, setLocals] = useState<Local[]>([]);
-  const [text, setText] = useState("");
+  // Aberta de fora (controlada), a folha já nasce aberta: o texto pronto entra aqui, não no setOpen
+  const [text, setText] = useState(controlledOpen && initialText ? initialText : "");
   const seq = useRef(0);
   const end = useRef<HTMLDivElement>(null);
   const lastCount = useRef(0);

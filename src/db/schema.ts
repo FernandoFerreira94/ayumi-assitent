@@ -1118,3 +1118,20 @@ export const waitlistEntries = pgTable(
   },
   (t) => [index("waitlist_entries_status").on(t.tenantId, t.status, t.expiresAt)],
 );
+
+/** Horário já avisado para uma entrada da lista (0126): o UNIQUE (entry_id, slot_start) impede avisar duas vezes. */
+export const waitlistOffers = pgTable(
+  "waitlist_offers",
+  {
+    id: uuid("id").primaryKey().defaultRandom(),
+    tenantId: uuid("tenant_id")
+      .notNull()
+      .references(() => tenants.id, { onDelete: "cascade" }),
+    entryId: uuid("entry_id")
+      .notNull()
+      .references(() => waitlistEntries.id, { onDelete: "cascade" }),
+    slotStart: timestamp("slot_start", { withTimezone: true }).notNull(),
+    notifiedAt: timestamp("notified_at", { withTimezone: true }).notNull().defaultNow(),
+  },
+  (t) => [unique("waitlist_offers_entry_slot").on(t.entryId, t.slotStart)],
+);

@@ -37,3 +37,8 @@ Atualizado em 07/12/2026 (main em #384).
 - Sino (`notifications/core.ts`): mensagens (só confirmou/cancelar/remarcar), "não respondeu" (60 min depois do 2º aviso), pendências, aniversário que não saiu, WhatsApp e Google desconectados.
 - Bolha da Bubbly: quem pede uma pessoa gera push só aos admins (`admin/alerts.notifyAdmins`, tag `bolha-human`, sem telefone nem texto). Ver [bolha.md](bolha.md) (Parte B).
 - Não existe configuração por tipo de aviso de WhatsApp: o push liga/desliga junto de Ajustes > Notificações.
+
+## Lista de espera: horário aberto (08/12/2026, onda 2)
+- Detecção no job, não em gancho: fila `waitlist-offers` do worker (a cada 5 min) chama `waitlist/run.ts` (`runWaitlist` → `notifyWaitlist` por estúdio): vence entradas velhas, `matchWaitlist` acha os horários livres (14 dias, via `loadFreeSlots`) que servem (`fits`, duração = soma dos serviços + maior intervalo, 1º horário por entrada por dia) e grava `waitlist_offers` (UNIQUE `entry_id, slot_start`, migration 0126) com `ON CONFLICT DO NOTHING`; só o que entrou é avisado, num único push (tag `waitlist`).
+- Sino: `waitlistAvisos` (tom info, "Abriu quinta 14h" + quem quer) usa o `matchWaitlist` ao vivo; some quando o horário é ocupado. Botões **Chamar** (`openConversation`, conversa da 1ª da fila com convite pronto) e **Agendar** (`openNewAppointment` já preenchido, com `waitlistEntryId` que a Task 5 grava).
+- Mudou aqui: Redeploy do **worker** e da web. Testes: `tests/unit/waitlist-avisos.test.ts`, `tests/db/waitlist-match.test.ts`.

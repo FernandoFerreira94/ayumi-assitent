@@ -12,7 +12,14 @@ import type { BookingOptions } from "./options";
 export const OPEN_NEW_APPOINTMENT = "ayumi:novo-agendamento";
 
 /** O que já vem escolhido ao abrir: cliente (em Clientes) ou dia, horário e serviço (em Vagas). */
-export type BookingPreset = { clientId?: string; date?: string; time?: string; serviceIds?: string[] };
+export type BookingPreset = {
+  clientId?: string;
+  date?: string;
+  time?: string;
+  serviceIds?: string[];
+  /** Vem do aviso da lista de espera. Só viaja no preset; quem grava o agendamento e chama markBooked é a Task 5. */
+  waitlistEntryId?: string;
+};
 
 export function openNewAppointment(preset: BookingPreset = {}) {
   window.dispatchEvent(new CustomEvent<BookingPreset>(OPEN_NEW_APPOINTMENT, { detail: preset }));
