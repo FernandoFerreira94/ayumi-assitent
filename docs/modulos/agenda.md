@@ -198,4 +198,4 @@ eschedule-send).
 ## Agendar pela lista de espera (08/12, onda 2, Task 5)
 - O "Agendar" do aviso da lista (sino) abre o agendar já preenchido e leva `waitlistEntryId`: `QuickBook` → `NewAppointmentSheet` → `BookingSteps` (input oculto) → `createAppointment` (zod uuid) → `BookingInput.waitlistEntryId` → `insertAppointment`.
 - Dentro da transação da gravação, `markBooked` (`features/waitlist/core.ts`) deixa a entrada `booked` com `appointment_id`. Conflito (`appointments_no_overlap`, `SLOT_TAKEN`) desfaz tudo e a entrada continua `waiting`. Entrada de outro estúdio (RLS) ou que não está `waiting` é ignorada, sem quebrar o agendamento.
-- Se a dona trocar a cliente ou o serviço na folha, a entrada ainda sai da fila (ela agendou pelo aviso). Testes: `tests/db/waitlist-book.test.ts`, e2e `tests/e2e/lista-espera.spec.ts`.
+- Se a dona trocar a **cliente** na folha, a entrada de quem pediu continua na fila (`markBooked` exige a mesma cliente); trocar só o serviço ainda tira a entrada (ela agendou pelo aviso). Testes: `tests/db/waitlist-book.test.ts`, e2e `tests/e2e/lista-espera.spec.ts`.

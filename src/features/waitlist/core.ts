@@ -90,11 +90,23 @@ export async function removeFromWaitlist(tx: Tx, id: string): Promise<boolean> {
 }
 
 /** A cliente foi agendada: a entrada sai da fila e guarda o atendimento. */
-export async function markBooked(tx: Tx, entryId: string, appointmentId: string): Promise<boolean> {
+export async function markBooked(
+  tx: Tx,
+  entryId: string,
+  clientId: string,
+  appointmentId: string,
+): Promise<boolean> {
+  // A cliente precisa bater: se a dona trocou a cliente na folha, quem pediu continua na fila.
   const rows = await tx
     .update(waitlistEntries)
     .set({ status: "booked", appointmentId })
-    .where(and(eq(waitlistEntries.id, entryId), eq(waitlistEntries.status, "waiting")))
+    .where(
+      and(
+        eq(waitlistEntries.id, entryId),
+        eq(waitlistEntries.clientId, clientId),
+        eq(waitlistEntries.status, "waiting"),
+      ),
+    )
     .returning({ id: waitlistEntries.id });
   return rows.length > 0;
 }

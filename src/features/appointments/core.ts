@@ -359,8 +359,8 @@ async function insertAppointmentIn(tx: Tx, tenantId: string, input: BookingInput
           method: input.payment.method,
           createdBy: input.createdBy,
         });
-      // Entrada de outro estúdio (RLS) ou que já saiu da fila só devolve false: o agendamento segue
-      if (input.waitlistEntryId) await markBooked(sp, input.waitlistEntryId, r.id);
+      // Entrada de outro estúdio (RLS), de outra cliente ou que já saiu da fila só devolve false: o agendamento segue
+      if (input.waitlistEntryId) await markBooked(sp, input.waitlistEntryId, cli.id, r.id);
       return {
         id: r.id,
         credit,

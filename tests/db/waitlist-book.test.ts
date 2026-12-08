@@ -68,4 +68,11 @@ d("agendar pela lista de espera (Postgres real)", () => {
     expect(r.ok).toBe(true);
     expect(await state(id)).toMatchObject({ status: "removed", appointment_id: null });
   });
+
+  it("agendamento de outra cliente não tira da fila a entrada de quem pediu", async () => {
+    const id = await entry(ana);
+    const r = await book(bia, "15:00", id);
+    expect(r.ok).toBe(true);
+    expect(await state(id)).toMatchObject({ status: "waiting", appointment_id: null });
+  });
 });

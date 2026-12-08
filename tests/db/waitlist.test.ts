@@ -75,8 +75,8 @@ d("lista de espera (Postgres real)", () => {
     const res = await add(A, eva, [s1]);
     if (!res.ok) throw new Error("setup");
     const [{ id: appt }] = [{ id: "00000000-0000-4000-8000-000000000001" }];
-    expect(await withTenant(A, (tx) => m.markBooked(tx, res.data.id, appt))).toBe(true);
-    expect(await withTenant(A, (tx) => m.markBooked(tx, res.data.id, appt))).toBe(false);
+    expect(await withTenant(A, (tx) => m.markBooked(tx, res.data.id, eva, appt))).toBe(true);
+    expect(await withTenant(A, (tx) => m.markBooked(tx, res.data.id, eva, appt))).toBe(false);
     const list = await withTenant(A, (tx) => m.listWaitlist(tx, NOW));
     expect(list.map((e) => e.id)).not.toContain(res.data.id);
   });
