@@ -159,12 +159,9 @@ export function RescheduleOptions({ id, clientName, onSettled }: { id: string; c
       {picked ? (
         <NotifyAsk
           title={`Remarcar para ${dayShort(picked.date)} às ${picked.time}?`}
-          text="Avisar o cliente no WhatsApp?"
-          yesLabel="Remarcar e avisar"
-          noLabel="Remarcar sem avisar"
+          confirmLabel="Remarcar"
           busy={pending}
-          onYes={() => move(picked, true)}
-          onNo={() => move(picked, false)}
+          onConfirm={(notify) => move(picked, notify)}
           onBack={() => setPicked(null)}
         />
       ) : null}

@@ -263,11 +263,9 @@ export function EditAppointmentSheet({
                 <NotifyAsk
                   title={`Avisar ${first} do novo horário?`}
                   text="Ele recebe a mensagem no WhatsApp e confirma o horário novo."
-                  yesLabel="Salvar e avisar"
-                  noLabel="Salvar sem avisar"
+                  confirmLabel="Salvar"
                   busy={pending}
-                  onYes={() => save(true)}
-                  onNo={() => save(false)}
+                  onConfirm={save}
                   onBack={() => setAskNotify(false)}
                 />
               ) : (

@@ -691,12 +691,9 @@ export function BookingSteps(p: BookingStepsProps) {
             <NotifyAsk
               title={`Avisar ${client ? firstName(client.label) : "o cliente"} agora?`}
               text="Esse horário veio da sua agenda, então ele já deve saber. O 1º aviso, que pede a confirmação, sai sozinho no horário de sempre."
-              noLabel="Não avisar"
-              yesLabel="Avisar agora"
-              preferNo
+              confirmLabel="Agendar"
               busy={p.working}
-              onNo={() => submitWith("0")}
-              onYes={() => submitWith("1")}
+              onConfirm={(notify) => submitWith(notify ? "1" : "0")}
               onBack={() => setAskNotify(false)}
             />
           ) : (
