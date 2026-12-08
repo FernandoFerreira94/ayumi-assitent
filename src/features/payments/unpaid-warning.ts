@@ -3,13 +3,14 @@ import { and, eq, inArray, isNotNull, isNull, lte, or, sql } from "drizzle-orm";
 import type { Tx } from "@/db/client";
 import { appointments, clients, paymentsOnline, services, tenants } from "@/db/schema";
 import { serviceLabel } from "@/features/appointments/core";
+import { depositWord, isFullRequest } from "@/features/appointments/reservation";
 import { MessagingRejectedError, sendFailReason, type MessagingPort } from "@/features/messaging/port";
 import { recordMessage } from "@/features/messaging/store";
 import { sendToAll } from "@/features/push/core";
 import type { PushPort } from "@/features/push/port";
 import { isQuietHour } from "@/features/reminders/quiet";
 import { slotLabel } from "@/features/reminders/text";
-import { paidCentsSql } from "@/features/wallet/core";
+import { owedCentsSql, paidCentsSql } from "@/features/wallet/core";
 import { formatBRL } from "@/lib/dates";
 import { errCode, log } from "@/lib/log";
 import { firstName } from "@/lib/names";
@@ -21,15 +22,17 @@ import { payLinkUrl } from "./urls";
 export const WARN_MIN_LEAD_MS = 6 * 3_600_000;
 
 export const unpaidWarningText = (
-  a: { client: string; cents: number; service: string; startsAt: Date },
+  a: { client: string; cents: number; service: string; startsAt: Date; full?: boolean },
   url: string,
   now: Date,
-) =>
-  [
-    `Oi, ${firstName(a.client)}! Ainda não recebi o sinal de ${formatBRL(a.cents)} do seu horário de ${a.service} ${slotLabel(a.startsAt, now)}.`,
-    "Sem o sinal, o horário pode ser liberado para outra pessoa. Para garantir, pague por aqui:",
+) => {
+  const word = depositWord(a.full === true).noun;
+  return [
+    `Oi, ${firstName(a.client)}! Ainda não recebi o ${word} de ${formatBRL(a.cents)} do seu horário de ${a.service} ${slotLabel(a.startsAt, now)}.`,
+    `Sem o ${word}, o horário pode ser liberado para outra pessoa. Para garantir, pague por aqui:`,
     url,
   ].join("\n");
+};
 
 /** Envio recusado dentro do savepoint: desfaz o link novo e a marca, para tentar de novo na próxima rodada. */
 class Retry extends Error {}
@@ -67,7 +70,9 @@ export async function sendUnpaidDepositWarnings(
       service: serviceLabel,
       startsAt: appointments.startsAt,
       requested: appointments.depositRequestedCents,
+      price: appointments.priceCents,
       paid: paidCentsSql,
+      owed: owedCentsSql,
     })
     .from(paymentsOnline)
     .innerJoin(appointments, eq(appointments.id, paymentsOnline.appointmentId))
@@ -92,6 +97,7 @@ export async function sendUnpaidDepositWarnings(
   for (const c of due) {
     const left = (c.requested ?? 0) - c.paid;
     if (left <= 0) continue;
+    const full = isFullRequest(c.requested, c.owed);
     const toClient = !!c.phone && !c.optedOut && c.startsAt.getTime() - now.getTime() >= WARN_MIN_LEAD_MS;
     try {
       const outcome = await tx.transaction(async (sp) => {
@@ -106,7 +112,7 @@ export async function sendUnpaidDepositWarnings(
         const charge = await openCharge(sp, c.appointmentId, now);
         // Sem link possível (menos de 30 min de prazo, sinal coberto): só o responsável
         if (!charge) return "owner" as const;
-        const text = unpaidWarningText({ ...c, cents: charge.amountCents }, payLinkUrl(charge.linkToken), now);
+        const text = unpaidWarningText({ ...c, cents: charge.amountCents, full }, payLinkUrl(charge.linkToken), now);
         let res: { id: string | null };
         try {
           res = await port.sendText(c.phone!, text);
@@ -137,7 +143,7 @@ export async function sendUnpaidDepositWarnings(
       if (outcome === "rejected") run.failed++;
       if (push)
         await sendToAll(tx, push, {
-          title: `${firstName(c.client)} não pagou o sinal`,
+          title: `${firstName(c.client)} não pagou o ${full ? "total" : "sinal"}`,
           body:
             outcome === "sent"
               ? `O link de ${formatBRL(left)} venceu (${c.service} ${slotLabel(c.startsAt, now)}). Mandei um link novo avisando que o horário pode ser liberado.`

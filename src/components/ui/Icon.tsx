@@ -105,6 +105,12 @@ const PATHS = {
       <path d="M12 7v5l3 2" />
     </>
   ),
+  hourglass: (
+    <>
+      <path d="M7 3.5h10M7 20.5h10" />
+      <path d="M8 3.5c0 4 4 5 4 8.5s-4 4.5-4 8.5M16 3.5c0 4-4 5-4 8.5s4 4.5 4 8.5" />
+    </>
+  ),
   scissors: (
     <>
       <circle cx="6" cy="6.5" r="2.8" />

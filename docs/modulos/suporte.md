@@ -1,5 +1,9 @@
 # Suporte e avisos do dono
 
+Atualizado em 07/12/2026 (main em #384).
+
+**Em linguagem simples:** é o canal de ajuda dentro do app. A profissional escreve para o Bubbly e recebe a resposta no celular; o Bubbly também publica avisos que aparecem no Painel de todo mundo e pergunta, depois de uma semana, o que está achando.
+
 **Finalidade:** o salão fala com o dono do produto dentro do app (Ajustes > Ajuda e suporte) e o dono publica avisos que aparecem como cartão no Painel de todos os salões.
 
 ## Arquivos
@@ -7,6 +11,7 @@
 - Lado do salão (dentro de `withTenant`, RLS): `features/support/core.ts` (`listSupportMessages`, `unreadSupportReplies`, `markSupportRepliesRead`, `sendSupportMessage` com trava por salão e limite de 10 por hora, `liveNoticesFor` no máximo 3 com importante na frente, `dismissNotice`). Actions: `features/support/actions.ts` (`sendSupport`, `markSupportRead`, `dismissPlatformNotice`).
 - Lado do dono: `features/support/admin.ts` (leituras com `requireAdmin`, como dono do banco), `admin-write.ts` (escritas sem checagem, chamadas só pelas actions; separado para os testes), `admin-actions.ts` (`replySupport`, `markSupportSeen`, `createPlatformNotice`, `endPlatformNotice`, todas com `requireAdmin` e registro).
 - UI: `ui/SupportThread.tsx` (conversa nos dois lados, balões no visual do chat da cliente, envio otimista com "Tentar de novo"), `ui/SupportSheet.tsx` (admin, vaul, `?salao=`), `ui/PlatformNotices.tsx` + `ui/NoticeCard.tsx` (topo do Painel só no dia de hoje; falha não derruba o Painel), `ui/NoticeComposer.tsx` (formulário com prévia), `ui/faq.ts`.
+- Entradas no app (30/11): o menu do avatar no menu lateral (`SideNavProfile`) tem "Ajuda e suporte" com o número de respostas não lidas (`getMenuData().supportUnread`); no celular, a linha Ajuda de Ajustes. Textos do FAQ em gênero neutro e "estabelecimento" desde 03/12 (#302, #305).
 - Telas: `app/(app)/ajustes/suporte` (conversa, dúvidas comuns, WhatsApp e e-mail), `app/admin/suporte`, `app/admin/avisos`. Menu do admin mostra quantos salões esperam resposta (`unreadSupportCount` no `AdminShell`).
 
 ## Fluxo

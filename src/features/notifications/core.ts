@@ -16,7 +16,8 @@ export type Aviso = {
     | "unsynced"
     | "to-reschedule"
     | `message-${string}`
-    | `noreply-${string}`;
+    | `noreply-${string}`
+    | `birthday-${string}`;
   title: string;
   hint: string;
   href: string;
@@ -111,6 +112,19 @@ export function noReplyAvisos(rows: { id: string; clientId: string; clientName: 
     id: `noreply-${r.id}` as const,
     title: `${r.clientName.trim().split(/\s+/)[0]} não respondeu`,
     hint: `Ainda não confirmou o horário das ${r.time}. Toque para ver a conversa.`,
+    href: conversationHref(r.clientId),
+    icon: "message",
+    tone: "warning",
+    client: { id: r.clientId, name: r.clientName },
+  }));
+}
+
+/** Parabéns automático de hoje que não saiu: a dona abre a conversa e manda o parabéns na mão. */
+export function birthdayFailAvisos(rows: { id: string; clientId: string; clientName: string }[]): Aviso[] {
+  return rows.map((r) => ({
+    id: `birthday-${r.id}` as const,
+    title: `Não consegui mandar parabéns para ${r.clientName.trim().split(/\s+/)[0]}`,
+    hint: "O WhatsApp não enviou. Toque para abrir a conversa e mandar o parabéns.",
     href: conversationHref(r.clientId),
     icon: "message",
     tone: "warning",

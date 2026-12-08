@@ -1,12 +1,17 @@
 # Vagas e expediente
 
+Atualizado em 07/12/2026 (main em #384).
+
+**Em linguagem simples:** mostra quando a profissional trabalha (expediente, com pausa) e calcula os horários livres de cada serviço. Dali ela copia um texto pronto com as vagas para divulgar no WhatsApp ou Instagram, e toca numa vaga para já abrir o agendamento. Compromissos do Google e do iPhone entram como ocupados.
+
+
 **Finalidade:** expediente por dia da semana (com pausa), cálculo dos horários livres por serviço e o "Copiar texto para divulgar" (formatos Padrão e Agenda aberta, horários exclusivos marcados como "(blindagem)" só no texto, listas personalizadas salvas).
 
 ## Arquivos
 - `features/hours/core.ts` (`getHours`, `saveHours`; sem linha salva usa seg–sáb 09–18), `slots.ts` (livres = expediente − agendamentos − bloqueios − pausa), `actions.saveWorkingHours`, `HoursForm.tsx` (`/ajustes/expediente`).
 - Divulgar: `ShareSheet.tsx`, `share-text.ts` (faixas "09:00 às 11:30"), `CustomSheet.tsx` + `custom-actions.ts` (`computeCustomSlots`, `saveCustomList`, `deleteCustomList`), `custom-slots.ts` (turnos pelo horário de início), `slot-lists.ts`.
 - `SlotButton.tsx`: tocar na vaga abre o agendamento já preenchido.
-- Tela: `app/(app)/vagas` (chama `blocks/external-sync.syncExternalCalendars`, Google e iCloud em paralelo, antes de calcular). "+ Serviço" abre `services/NewServiceSheet` por cima, sem ir para Serviços.
+- Tela: `app/(app)/vagas` (`PageShell back wide`: seta de voltar no celular desde 26/11; sem serviço cadastrado mostra vazio com "Novo serviço"; só entram serviços com "Mostrar nas vagas" ligado; a duração usada é duração + intervalo do serviço (`bufferMin`) e o intervalo depois de cada atendimento também ocupa a agenda; chama `blocks/external-sync.syncExternalCalendars`, Google e iCloud em paralelo, antes de calcular). "+ Serviço" abre `services/NewServiceSheet` por cima, sem ir para Serviços.
 
 ## Dados
 - `working_hours` (por dia, com pausa), `slot_lists` (listas personalizadas, `config` jsonb), lê `appointments` e `blocks`.

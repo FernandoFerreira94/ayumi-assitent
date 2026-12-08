@@ -6,6 +6,7 @@ import { notify } from "@/components/feedback/toast";
 import { Icon } from "@/components/ui/Icon";
 import type { SyncResult } from "@/features/google/sync";
 import { ChatGlyph, ChatSheet } from "@/features/messaging/ChatSheet";
+import { ConcludeWithProductsSheet } from "@/features/consumption/ui/UsedProductsSection";
 import { ClientMessagesSheet } from "@/features/messaging/ClientMessagesSheet";
 import { cancelReturnPrompt, openReturnPrompt } from "@/features/returns/ReturnPrompt";
 import { formatBRL, formatShortDate, toInstant } from "@/lib/dates";
@@ -22,8 +23,10 @@ import { canMarkNoShow, noShowHint } from "./no-show";
 import type { PaymentView } from "./payment";
 import { PaymentSheet } from "./PaymentSheet";
 import { OnlineDepositStatus } from "@/features/payments/ui/OnlineDepositStatus";
+import { ScheduledLinkRow } from "@/features/payments/ui/ScheduledLinkRow";
 import { warnSync } from "./sync-warning";
 import type { Status } from "./schema";
+import { statusLabel } from "./status-label";
 
 type Props = {
   id: string;
@@ -126,6 +129,8 @@ export function AppointmentCard({
   // velhos (o servidor já confirmou o horário). Some com a faixa na hora e busca a situação nova
   const [onlinePaid, setOnlinePaid] = useState(false);
   const stalePaid = onlinePaid && payment?.state === "deposit_requested";
+  // O link agendado saiu pelo cartão: a cobrança do Mercado Pago passa a existir e a linha do tempo busca de novo
+  const [linkSent, setLinkSent] = useState(0);
   useEffect(() => {
     if (stalePaid) router.refresh();
   }, [stalePaid, router]);
@@ -178,11 +183,35 @@ export function AppointmentCard({
     });
   }
 
+  // Concluiu pela folha de produtos: mesmo toast e Desfazer do Concluir de um toque (reabrir devolve o estoque)
+  function concluded(res: { debited: number; sync: SyncResult }) {
+    warnSync(res.sync);
+    onSettled?.();
+    const undo = () => {
+      cancelReturnPrompt(id);
+      change("confirmed");
+    };
+    const used = res.debited > 0 ? `. ${res.debited === 1 ? "1 produto saiu" : `${res.debited} produtos saíram`} do estoque` : "";
+    const toastId = notify.undoable(`${UNDO_TEXT.done}${used}`, undo, undefined, "success");
+    openReturnPrompt({ appointmentId: id, undo, toastId });
+    router.refresh();
+  }
+
   const btn =
     "inline-flex min-h-11 items-center justify-center gap-1.5 rounded-full px-4 text-sm font-bold disabled:opacity-60";
   // Bloco com ícone em cima (WhatsApp, Editar, Remarcar): texto em preto, só o ícone colorido
   const tile =
     "btn-glass action-tile flex min-h-16 flex-col items-center justify-center gap-1 rounded-2xl px-1 text-sm font-bold disabled:opacity-60";
+  // Reservado: pagamento pedido e ainda não pago; "Sinal recebido" (stalePaid) já não vale
+  const label = statusLabel(
+    {
+      status,
+      startsAt,
+      depositRequestedCents: stalePaid ? null : (payment?.requestedCents ?? null),
+      paidCents: payment?.paidCents ?? 0,
+    },
+    new Date(now),
+  );
   return (
     // grid-cols-1 = minmax(0, 1fr): texto longo de uma linha (truncate) não alarga o cartão além da tela
     <li className="glass grid min-w-0 grid-cols-1 gap-2 rounded-2xl px-4 py-3" aria-busy={pending}>
@@ -193,8 +222,19 @@ export function AppointmentCard({
         <p className="text-sm font-bold">{price}</p>
       </div>
       <p className="text-sm font-semibold text-muted">
-        {serviceName} · {status === "done" && autoDone ? "Concluído pelo sistema" : LABEL[status]}
+        {label.reserved
+          ? serviceName
+          : `${serviceName} · ${status === "done" && autoDone ? "Concluído pelo sistema" : LABEL[status]}`}
       </p>
+      {label.reserved ? (
+        <p
+          className="flex items-center gap-2 rounded-xl bg-wait-bg px-3 py-2 text-sm font-bold text-wait"
+          style={{ boxShadow: "inset 3px 0 0 #e0a21a" }}
+        >
+          <Icon name="hourglass" size={18} />
+          {label.text}
+        </p>
+      ) : null}
       {payment && !stalePaid && status !== "cancelled" && status !== "no_show" ? (
         <PaymentSheet
           id={id}
@@ -231,13 +271,16 @@ export function AppointmentCard({
           </span>
         </PaymentSheet>
       ) : null}
+      {payment?.state === "deposit_requested" && !stalePaid && status === "pending_confirmation" ? (
+        <ScheduledLinkRow key={`${id}-${startMs}`} appointmentId={id} date={date} onChanged={() => setLinkSent((n) => n + 1)} />
+      ) : null}
       {payment &&
       (payment.state === "deposit_requested" ||
         payment.state === "deposit" ||
         (status === "done" && payment.state === "on_service")) &&
       status !== "cancelled" &&
       status !== "no_show" ? (
-        <OnlineDepositStatus appointmentId={id} canSend={open} onPaid={() => setOnlinePaid(true)} />
+        <OnlineDepositStatus key={linkSent} appointmentId={id} canSend={open} onPaid={() => setOnlinePaid(true)} />
       ) : null}
       {session && status !== "cancelled" ? (
         <p
@@ -301,6 +344,20 @@ export function AppointmentCard({
           <Icon name="checkCircle" size={18} />
           {busy === "done" ? "Salvando…" : "Concluir"}
         </button>
+      ) : null}
+      {action === "conclude" ? (
+        <ConcludeWithProductsSheet
+          appointmentId={id}
+          clientName={clientName}
+          serviceName={serviceName}
+          time={time}
+          nested={inSheet}
+          onConcluded={concluded}
+          triggerClassName={`${btn} btn-glass w-full`}
+        >
+          <Icon name="box" size={18} />
+          Concluir com produtos usados
+        </ConcludeWithProductsSheet>
       ) : null}
       <div className="grid grid-cols-3 gap-2">
         <ChatSheet

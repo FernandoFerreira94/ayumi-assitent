@@ -148,7 +148,7 @@ export type ClientCard = {
   /** Carteira: crédito da cliente e os últimos movimentos dele */
   wallet: { balanceCents: number; moves: { day: string; label: string; cents: number }[] };
   /** Pacotes da cliente (os que ainda têm sessão ou venceram há pouco aparecem primeiro) */
-  packages: { id: string; name: string; left: number; total: number; until: string | null; expired: boolean }[];
+  packages: { id: string; name: string; left: number; total: number; until: string | null; expiresOn: string | null; expired: boolean }[];
 };
 
 /** Dados do cartão da cliente, já em texto para a tela (o fuso é o do servidor, igual à agenda). */
@@ -202,6 +202,7 @@ export async function loadClientCard(id: string): Promise<ActionResult<ClientCar
           left: p.left,
           total: p.sessionsTotal,
           until: p.expiresOn ? formatShortDate(p.expiresOn) : null,
+          expiresOn: p.expiresOn,
           expired: p.expired,
         })),
     });

@@ -27,7 +27,7 @@ async function load(tenantId: string, date: string): Promise<Dashboard | null> {
 export async function DeskKpis({ tenantId, date }: P) {
   const d = await load(tenantId, date);
   if (!d) return <DeskError what="os números" />;
-  return <PeriodCards week={d.week} month={d.month} confirm={d.confirm} />;
+  return <PeriodCards week={d.week} month={d.month} confirm={d.confirm} goal={d.goal} />;
 }
 
 export async function DeskNext({ tenantId, date }: P) {

@@ -49,9 +49,25 @@ export async function saveProductAction(
     minStock: intOrUndefined(text(fd, "minStock")),
   });
   if (!parsed.success) return fail("VALIDATION", fieldOf(parsed.error));
+  // Só no cadastro: vira uma contagem no extrato, para o estoque já nascer com saldo
+  const initialQty = intOrUndefined(text(fd, "initialQty")) ?? 0;
+  if (!Number.isInteger(initialQty) || initialQty < 0 || initialQty > 9999) return fail("VALIDATION", "initialQty");
   try {
     const saved = await withTenant(tenantId, async (tx) => {
-      if (!id) return createProduct(tx, tenantId, parsed.data);
+      if (!id) {
+        const created = await createProduct(tx, tenantId, parsed.data);
+        if (initialQty > 0) {
+          await addStockMove(tx, {
+            tenantId,
+            productId: created,
+            kind: "count",
+            qty: initialQty,
+            counted: initialQty,
+            reason: "Quantidade inicial",
+          });
+        }
+        return created;
+      }
       return (await updateProduct(tx, id.data, parsed.data)) ? id.data : null;
     });
     if (!saved) return fail("NOT_FOUND");
@@ -183,7 +199,13 @@ export async function addSuggestionsAction(
   }
 }
 
-export type HistoryRow = { kind: StockKind; qty: number; occurredAt: string; reason: string | null };
+export type HistoryRow = {
+  kind: StockKind;
+  qty: number;
+  occurredAt: string;
+  reason: string | null;
+  createdByName: string | null;
+};
 
 /** Extrato do produto para a folha (carrega ao abrir, não na lista). */
 export async function productHistoryAction(productId: string): Promise<ActionResult<HistoryRow[]>> {

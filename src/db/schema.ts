@@ -15,7 +15,9 @@ import {
   unique,
   uuid,
   boolean,
+  check,
   date,
+  foreignKey,
   doublePrecision,
 } from "drizzle-orm/pg-core";
 
@@ -83,6 +85,18 @@ export const tenants = pgTable("tenants", {
   depositDueNotice: boolean("deposit_due_notice").notNull().default(true),
   /** Texto do aviso de sinal pendente; null = o padrão do app */
   depositDueTemplate: text("deposit_due_template"),
+  /** Presente de aniversário (0111): % de desconto no próximo serviço (5 a 50); null = oferta desligada */
+  birthdayOfferPct: smallint("birthday_offer_pct"),
+  /** Quantos dias o presente vale depois do parabéns (7 a 90) */
+  birthdayOfferDays: smallint("birthday_offer_days").notNull().default(30),
+  /** Parabéns automático às 9h (0111; envio pelo job das 9h, birthday-run.ts) */
+  birthdayAutoSend: boolean("birthday_auto_send").notNull().default(false),
+  /** Pede o aniversário pelo link na 1ª mensagem de agendamento (0114; padrão desligado) */
+  profileLinkOn: boolean("profile_link_on").notNull().default(false),
+  /** Aviso automático do saldo do pacote às 10h (0117; padrão desligado) */
+  packageNudgeOn: boolean("package_nudge_on").notNull().default(false),
+  /** Meta de ganhos do mês em centavos (0115); null = sem meta */
+  monthlyGoalCents: integer("monthly_goal_cents"),
   /** SHA-256 do token do link de calendário assinado (Calendário do iPhone); null = link desligado */
   calendarTokenHash: text("calendar_token_hash").unique(),
   /** No link do calendário, título sem o nome da cliente (só o serviço) */
@@ -131,6 +145,8 @@ export const tenants = pgTable("tenants", {
   depositMode: text("deposit_mode").$type<"pix_key" | "mercadopago">().notNull().default("pix_key"),
   /** Página de pagamento aceita cartão (taxa maior que Pix) */
   acceptCard: boolean("accept_card").notNull().default(true),
+  /** Taxa da maquininha em pontos-base (399 = 3,99%), 0 a 2000 (0116); 0 = sem taxa */
+  cardFeeBps: integer("card_fee_bps").notNull().default(0),
   createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
   /** Pós-cancelamento (0124): início do "só consulta" (fim do período pago); null = conta normal */
   readOnlySince: timestamp("read_only_since", { withTimezone: true }),
@@ -140,7 +156,14 @@ export const tenants = pgTable("tenants", {
   purgeWarnedAt: timestamp("purge_warned_at", { withTimezone: true }),
   /** Quando a limpeza rodou: a conta fica "encerrada" até "Começar de novo" */
   closedAt: timestamp("closed_at", { withTimezone: true }),
-});
+},
+(t) => [
+  // Espelho dos CHECKs da 0111 (nomes padrão do Postgres)
+  check("tenants_birthday_offer_pct_check", sql`${t.birthdayOfferPct} is null or ${t.birthdayOfferPct} between 5 and 50`),
+  check("tenants_monthly_goal_cents_check", sql`${t.monthlyGoalCents} is null or (${t.monthlyGoalCents} > 0 and ${t.monthlyGoalCents} < 100000000)`),
+  check("tenants_card_fee_bps_check", sql`${t.cardFeeBps} between 0 and 2000`),
+  check("tenants_birthday_offer_days_check", sql`${t.birthdayOfferDays} between 7 and 90`),
+]);
 
 export const clients = pgTable(
   "clients",
@@ -261,6 +284,11 @@ export const appointments = pgTable(
     bookingRetryAt: timestamp("booking_retry_at", { withTimezone: true }),
     /** Quando a mensagem de agendamento saiu (automática ou pelo botão do cartão); null = não saiu */
     bookingSentAt: timestamp("booking_sent_at", { withTimezone: true }),
+    /** Instruções de pagamento a entregar (migration 0113): nopay | code | resend | failed; null = nada pendente */
+    payInstructionsState: text("pay_instructions_state").$type<"nopay" | "code" | "resend" | "failed">(),
+    payInstructionsRetryAt: timestamp("pay_instructions_retry_at", { withTimezone: true }),
+    payInstructionsTries: smallint("pay_instructions_tries").notNull().default(0),
+    payInstructionsNotifiedAt: timestamp("pay_instructions_notified_at", { withTimezone: true }),
     /** Horário que a cliente conhece (da última mensagem); igual ao atual = não há o que avisar */
     notifiedStartsAt: timestamp("notified_starts_at", { withTimezone: true }),
     /** Desconto do agendamento: "pct" (value = %) ou "brl" (value = centavos). price_cents já vem descontado. */
@@ -285,13 +313,28 @@ export const appointments = pgTable(
     clientPackageId: uuid("client_package_id"),
     /** Promoção de desconto usada neste atendimento (migration 0054) */
     promotionId: uuid("promotion_id"),
+    /** Presente de aniversário aplicado neste atendimento (migration 0111) */
+    birthdayGiftId: uuid("birthday_gift_id"),
     /** Sinal pedido à cliente ao agendar, em centavos (migration 0055); só vira caixa ao marcar recebido */
     depositRequestedCents: integer("deposit_requested_cents"),
+    /** Quando o link de pagamento sai sozinho para a cliente (migration 0093); null = sem agendamento */
+    depositLinkAt: timestamp("deposit_link_at", { withTimezone: true }),
+    /** Quando esse link agendado saiu; null = ainda não saiu */
+    depositLinkSentAt: timestamp("deposit_link_sent_at", { withTimezone: true }),
     /** Concluído sozinho pelo sistema depois do fim (migration 0064); a dona trocar o status zera */
     autoDoneAt: timestamp("auto_done_at", { withTimezone: true }),
     createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
   },
-  (t) => [index("appointments_tenant_start").on(t.tenantId, t.startsAt)],
+  (t) => [
+    index("appointments_tenant_start").on(t.tenantId, t.startsAt),
+    index("appointments_birthday_gift").on(t.birthdayGiftId).where(sql`${t.birthdayGiftId} is not null`),
+    // Presente do mesmo estabelecimento (0111): FK composta para o UNIQUE (tenant_id, id)
+    foreignKey({
+      name: "appointments_birthday_gift_fk",
+      columns: [t.tenantId, t.birthdayGiftId],
+      foreignColumns: [birthdayGifts.tenantId, birthdayGifts.id],
+    }),
+  ],
 );
 
 /** Serviços do atendimento, na ordem escolhida, com valor e duração do momento do agendamento. */
@@ -579,6 +622,8 @@ export const clientLedger = pgTable(
     reversesId: uuid("reverses_id"),
     /** Id do pagamento no provedor (0085): "mp:<id>" ou "mp:<id>:refund"; único = webhook repetido não duplica */
     externalId: text("external_id"),
+    /** Taxa do cartão gravada no pagamento (0116); a anulação copia o valor negativo */
+    feeCents: integer("fee_cents").notNull().default(0),
     clientPackageId: uuid("client_package_id"),
     createdBy: text("created_by"),
     occurredAt: timestamp("occurred_at", { withTimezone: true }).notNull().defaultNow(),
@@ -628,14 +673,58 @@ export const stockMoves = pgTable(
     reversesId: uuid("reverses_id"),
     reason: text("reason"),
     createdBy: text("created_by"),
+    /** Horário que gerou a baixa (0112); null = movimento avulso */
+    appointmentId: uuid("appointment_id"),
     occurredAt: timestamp("occurred_at", { withTimezone: true }).notNull().defaultNow(),
     createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
   },
   (t) => [
     index("stock_moves_product").on(t.tenantId, t.productId, t.occurredAt),
+    index("stock_moves_appointment")
+      .on(t.tenantId, t.appointmentId)
+      .where(sql`${t.appointmentId} is not null`),
     index("stock_moves_expense").on(t.tenantId, t.expenseId).where(sql`${t.expenseId} is not null`),
     index("stock_moves_created_by").on(t.createdBy).where(sql`${t.createdBy} is not null`),
   ],
+);
+
+/**
+ * Produto usado/vendido num horário (0112). `client` = cobrado; `salon` = só baixa de estoque.
+ * Sem DELETE: desfazer = state 'cancelled'.
+ */
+export const appointmentProducts = pgTable(
+  "appointment_products",
+  {
+    id: uuid("id").primaryKey().defaultRandom(),
+    tenantId: uuid("tenant_id")
+      .notNull()
+      .references(() => tenants.id, { onDelete: "cascade" }),
+    appointmentId: uuid("appointment_id").notNull(),
+    productId: uuid("product_id").notNull(),
+    qty: integer("qty").notNull(),
+    kind: text("kind").notNull().$type<"client" | "salon">(),
+    origin: text("origin").notNull().$type<"manual" | "recipe">(),
+    state: text("state").notNull().default("pending").$type<"pending" | "debited" | "charged" | "cancelled">(),
+    createdBy: text("created_by"),
+    createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
+  },
+  (t) => [index("appointment_products_product").on(t.tenantId, t.productId)],
+);
+
+/** Receita do serviço (0112): sugestão que pré-marca a folha de concluir. */
+export const serviceProducts = pgTable(
+  "service_products",
+  {
+    id: uuid("id").primaryKey().defaultRandom(),
+    tenantId: uuid("tenant_id")
+      .notNull()
+      .references(() => tenants.id, { onDelete: "cascade" }),
+    serviceId: uuid("service_id").notNull(),
+    productId: uuid("product_id").notNull(),
+    qty: integer("qty").notNull(),
+    kind: text("kind").notNull().default("salon").$type<"client" | "salon">(),
+  },
+  (t) => [unique("service_products_uq").on(t.tenantId, t.serviceId, t.productId)],
 );
 
 /** Modelos de pacote do salão (0051): "Pague X, leve Y" e "Pacote de sessões". */
@@ -682,6 +771,97 @@ export const promotions = pgTable("promotions", {
   deletedAt: timestamp("deleted_at", { withTimezone: true }),
   createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
 });
+
+/** Presente de aniversário (0111): 1 por cliente por ano; `appointmentId` = horário que usa o presente agora. */
+export const birthdayGifts = pgTable(
+  "birthday_gifts",
+  {
+    id: uuid("id").primaryKey().defaultRandom(),
+    tenantId: uuid("tenant_id")
+      .notNull()
+      .references(() => tenants.id, { onDelete: "cascade" }),
+    clientId: uuid("client_id")
+      .notNull()
+      .references(() => clients.id, { onDelete: "cascade" }),
+    year: smallint("year").notNull(),
+    pct: smallint("pct").notNull(),
+    validUntil: date("valid_until", { mode: "string" }).notNull(),
+    // AnyPgColumn: appointments aponta de volta (FK composta do presente), então o tipo não pode se auto-referenciar
+    appointmentId: uuid("appointment_id").references((): AnyPgColumn => appointments.id, { onDelete: "set null" }),
+    createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
+  },
+  (t) => [
+    // Nomes e regras iguais aos da 0111 (constraints sem nome no SQL ganham o nome padrão do Postgres)
+    unique("birthday_gifts_tenant_id_id_key").on(t.tenantId, t.id),
+    unique("birthday_gifts_tenant_id_client_id_year_key").on(t.tenantId, t.clientId, t.year),
+    index("birthday_gifts_appointment")
+      .on(t.appointmentId)
+      .where(sql`${t.appointmentId} is not null`),
+    check("birthday_gifts_year_check", sql`${t.year} between 2000 and 2200`),
+    check("birthday_gifts_pct_check", sql`${t.pct} between 5 and 50`),
+  ],
+);
+
+/** Parabéns automático (0112): 1 linha por cliente por ano, reservada antes do envio (idempotência do job das 9h). */
+export const birthdaySends = pgTable(
+  "birthday_sends",
+  {
+    id: uuid("id").primaryKey().defaultRandom(),
+    tenantId: uuid("tenant_id")
+      .notNull()
+      .references(() => tenants.id, { onDelete: "cascade" }),
+    clientId: uuid("client_id")
+      .notNull()
+      .references(() => clients.id, { onDelete: "cascade" }),
+    year: smallint("year").notNull(),
+    sentAt: timestamp("sent_at", { withTimezone: true }).notNull().defaultNow(),
+    /** sending (reservado) | sent | failed (vira aviso no sino) */
+    status: text("status").notNull().default("sending"),
+  },
+  (t) => [unique("birthday_sends_client_year").on(t.tenantId, t.clientId, t.year)],
+);
+
+/** Aviso automático do saldo do pacote (0117): 1 linha por pacote, tipo e dia, reservada antes do envio (idempotência do job das 10h). */
+export const packageNudges = pgTable(
+  "package_nudges",
+  {
+    id: uuid("id").primaryKey().defaultRandom(),
+    tenantId: uuid("tenant_id")
+      .notNull()
+      .references(() => tenants.id, { onDelete: "cascade" }),
+    clientPackageId: uuid("client_package_id").notNull(),
+    /** idle (parado há 30+ dias) | expiring (vence em até 15 dias) */
+    kind: text("kind").notNull(),
+    sentOn: date("sent_on").notNull(),
+    /** sending (reservado) | sent | failed */
+    status: text("status").notNull().default("sending"),
+  },
+  (t) => [unique("package_nudges_once").on(t.clientPackageId, t.kind, t.sentOn)],
+);
+
+/** Link público "complete seu cadastro" (0113): só o SHA-256 do token fica guardado; vale 60 dias. */
+export const clientProfileLinks = pgTable("client_profile_links", {
+  id: uuid("id").primaryKey().defaultRandom(),
+  tenantId: uuid("tenant_id")
+    .notNull()
+    .references(() => tenants.id, { onDelete: "cascade" }),
+  clientId: uuid("client_id").notNull(),
+  tokenHash: text("token_hash").notNull().unique(),
+  expiresAt: timestamp("expires_at", { withTimezone: true }).notNull(),
+  usedAt: timestamp("used_at", { withTimezone: true }),
+  createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
+});
+
+/** Freio por IP da página pública do link (0113): 1 linha por (hash do IP, hora), sem tenant. */
+export const profileLinkAttempts = pgTable(
+  "profile_link_attempts",
+  {
+    ipHash: text("ip_hash").notNull(),
+    hourStart: timestamp("hour_start", { withTimezone: true }).notNull(),
+    tries: integer("tries").notNull().default(1),
+  },
+  (t) => [primaryKey({ columns: [t.ipHash, t.hourStart] })],
+);
 
 /** Pacote vendido para uma cliente (0051): cópia do modelo; as sessões estão no extrato. */
 export const clientPackages = pgTable("client_packages", {

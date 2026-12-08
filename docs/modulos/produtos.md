@@ -1,5 +1,10 @@
 # Produtos
 
+Atualizado em 07/12/2026 (main em #384).
+
+**Em linguagem simples:** é o controle do que o estabelecimento vende e usa: cadastra o produto, registra o que chegou, o que usou e o que perdeu, avisa quando está acabando e, ao concluir um atendimento, pode baixar do estoque os produtos usados. A venda pela conta da cliente ainda não existe.
+
+
 **Finalidade:** catálogo do que o estabelecimento vende (revenda) e usa no atendimento (uso no salão), com estoque por extrato (entrada de mercadoria, uso, perda, contagem). Menu > Gestão > Produtos. Spec: `docs/superpowers/specs/2026-12-04-produtos-vendas-design.md`. Parte 1 (04/12) = catálogo e estoque; Parte 2 = vendas (conta do cliente, aba Vendas, "Vendido no mês" e "Lucro bruto").
 
 ## Arquivos
@@ -18,6 +23,9 @@
 - **Financeiro:** compra com "Lançar como despesa" (padrão ligado) vira uma Despesa do dia na categoria padrão **Produtos** (`category: "produtos"`, nota "Compra: <produto>", valor = quantidade × custo de cada); o movimento guarda o `expense_id`. Limite: total até **R$ 99.999,99** (CHECK de `expenses.amount_cents`, 0014); acima disso a folha mostra "Despesa acima de R$ 99.999,99: lance em partes ou desligue a chave".
 - **Usado por:** nav (item Produtos no grupo Gestão: `nav-items.ts` e `AppMenu.tsx`).
 
+## Cadastro (06-07/12)
+- O cadastro tem "Quantidade inicial (opcional)" (0–9999, campo `initialQty` em `saveProductAction`) e a categoria é um seletor das já usadas, com opção de criar nova ali mesmo (`ProductSheet`, #364). Vender (conta da cliente, aba Vendas, "Vendido no mês" e "Lucro bruto" com valores reais) segue **(planejado, não está no código)**: os dois números mostram R$ 0.
+
 ## Tela (Parte 1)
 - Topo: **Vendido no mês** e **Lucro bruto** mostram R$ 0 até a Parte 2; **Estoque baixo** = produtos em low/out/negative.
 - Selo: verde ok, âmbar abaixo do mínimo, vermelho zerado ou negativo (`data-estado` no selo).
@@ -33,3 +41,11 @@
 - Campos da folha são controlados e as escolhas são botões `role=radio`/`checkbox`: o `<form action>` do React reinicia os campos nativos depois de enviar.
 - Dinheiro em centavos; campos R$ com `maskMoney`.
 - Testes: `tests/unit/products-rules.test.ts`, `tests/db/products.test.ts`, e2e `tests/e2e/produtos.spec.ts` (celular, inclui 390 px sem rolagem) e `tests/e2e/largura.spec.ts` (tabela no tablet/desktop).
+
+## Consumo no atendimento (07/12, migration 0114)
+- **Dados:** `appointment_products` (o que foi usado num horário: `kind` client/salon, `origin` manual/recipe, `state` pending/debited/charged/cancelled, `created_by`; sem DELETE, desfazer = `cancelled`), `service_products` (receita do serviço, uma linha por produto) e `stock_moves.appointment_id` (liga a baixa ao horário). Função `stock_author_name(uid)` devolve só o nome de quem lançou, do estúdio da sessão (app_user não lê a tabela `user`).
+- **Código:** `features/consumption/` — `rules.ts` (receita → sugestão, total cobrado, `usedItemsDraft` 1–99), `core.ts` (`confirmConsumption`, `undoConsumption`, `getRecipe`, `saveRecipe` em `recipe-access.ts`), `conclude.ts` (`concludeWithProducts`: conclui e lança na mesma transação), `actions.ts`, `ui/UsedProductsSection.tsx` (folha "Concluir com produtos usados"), `ui/RecipeSection.tsx` (em Editar serviço).
+- **Regras:** Salão baixa `internal_use` ao concluir (reason "Atendimento <cliente> · <serviço>", `created_by`, `appointment_id`); concluir de novo não baixa de novo (um lançamento ativo por horário/produto/tipo + `lockTenant`). Sair de concluído (reabrir, cancelar, faltou) estorna a baixa uma vez só (`setStatus` chama `undoConsumption`). Estoque zerado só avisa. Não há índice único em `stock_moves` por horário+produto: ele impediria lançar de novo depois de desfazer.
+- **Cliente (cobrado)** fica desligado (`CLIENT_CHARGE_ENABLED = false` em `rules.ts`) até a Parte 2 (conta e link do restante).
+- Extrato do produto (`productHistory`) mostra autor e motivo. Receita: só o dono (`memberships.role = 'owner'`) edita; é sugestão, nunca lança sozinha.
+- Testes: `tests/unit/consumption-rules.test.ts`, `tests/db/consumption.test.ts`.

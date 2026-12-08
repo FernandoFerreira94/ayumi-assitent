@@ -11,6 +11,7 @@ import { ChatGlyph, ChatSheet } from "@/features/messaging/ChatSheet";
 import { ClientPackages, ClientWallet } from "@/features/wallet/ClientWallet";
 import type { ActionResult } from "@/lib/errors";
 import { BirthdayField, InstagramField, PhoneField } from "./ContactFields";
+import { grantBirthdayGift } from "./birthday-actions";
 import { deleteClient, loadClientCard, updateClient, type ClientCard } from "./actions";
 import { formatBRL } from "@/lib/dates";
 import { useClientSelection } from "./ClientsDesk";
@@ -39,6 +40,8 @@ export type Client = {
   birthday?: string | null;
   /** Parabéns pronto para o campo da conversa; null = sem aniversário ou sem telefone */
   congrats?: string | null;
+  /** O parabéns cita um presente: abrir a conversa autoriza o presente do ano */
+  giftOn?: boolean;
 };
 
 /** Linha curta da lista: telefone, senão o @ do Instagram, senão "Sem WhatsApp". */
@@ -609,6 +612,9 @@ export function ClientCardContent({
                   phone={client.phone}
                   nested={nested}
                   initialText={client.congrats}
+                  onOpenChange={(o) => {
+                    if (o && client.giftOn) void grantBirthdayGift(client.id).catch(() => {});
+                  }}
                   triggerClassName="btn-tint inline-flex min-h-11 shrink-0 items-center justify-center rounded-full px-4 text-sm font-bold"
                 >
                   Mandar parabéns
@@ -647,6 +653,7 @@ export function ClientCardContent({
           <ClientPackages
             clientId={client.id}
             clientName={client.name}
+            phone={client.phone}
             packages={data.packages}
             nested={nested}
             onChanged={load}

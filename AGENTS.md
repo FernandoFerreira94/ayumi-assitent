@@ -34,7 +34,7 @@ Decisões de produto e o que é de cada plano (Individual x Empresa): `docs/deci
 **Depois**
 - `pnpm typecheck && pnpm lint && pnpm test` (e2e do módulo se mexeu em tela: `pnpm test:e2e tests/e2e/<arquivo>.spec.ts`).
 - Revisão de segurança dos arquivos tocados (tenant/RLS, segredo em log, entrada sem validação).
-- **Atualize a ficha do módulo** se mudou finalidade, ligação, tabela, job ou cuidado, e rode `graphify update .` depois de lote grande (o índice fica fora do git).
+- **Atualize a ficha do módulo** se mudou finalidade, ligação, tabela, job ou cuidado, e **sempre que modificar o projeto (código ou doc), rode `graphify update .` antes de encerrar a task**, para manter o índice atualizado (ele fica fora do git).
 - Commit, PR, merge (autorizado) e avise o Fernando o que precisa de Redeploy no Railway (ele clica).
 
 ## Regras permanentes

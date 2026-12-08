@@ -27,7 +27,7 @@ import { isDeleteWord, parseOfferEdit, parsePackageDraft, parsePolicy, type Dele
 import type { PackageOnHand } from "./session-use";
 import { promotionView, templateView, type PromotionView, type TemplateView } from "./views";
 
-/** Ajustes > Pagamentos: sinal sugerido, política de cancelamento/falta, validade de pacote e chave Pix. */
+/** Ajustes > Pagamentos: sinal sugerido, política de cancelamento/falta, validade de pacote, chave Pix e taxa do cartão. */
 export async function saveWalletSettingsAction(_prev: ActionResult | null, fd: FormData): Promise<ActionResult> {
   const writable = await writableOrReadOnly();
   if (!writable.ok) return fail("ACCOUNT_READ_ONLY");
@@ -41,13 +41,14 @@ export async function saveWalletSettingsAction(_prev: ActionResult | null, fd: F
     cancelNoticeHours: get("cancelNoticeHours"),
     packageValidDays: get("packageValidDays"),
     pixKey: get("pixKey"),
+    cardFeePct: get("cardFeePct"),
     lateCancelKeepsDeposit: get("lateCancelKeepsDeposit"),
     noShowKeepsDeposit: get("noShowKeepsDeposit"),
     noShowUsesSession: get("noShowUsesSession"),
   });
   if (!parsed.ok) return fail("VALIDATION", parsed.field);
   try {
-    await withTenant(tenantId, (tx) => saveWalletSettings(tx, tenantId, { ...parsed.policy, pixKey: parsed.pixKey }));
+    await withTenant(tenantId, (tx) => saveWalletSettings(tx, tenantId, { ...parsed.policy, pixKey: parsed.pixKey, cardFeeBps: parsed.cardFeeBps }));
     revalidatePath("/ajustes", "layout");
     revalidatePath("/planos");
     revalidatePath("/pagamentos");

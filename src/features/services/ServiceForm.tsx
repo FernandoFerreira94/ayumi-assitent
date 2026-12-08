@@ -4,8 +4,10 @@ import { useActionState, useState } from "react";
 import { SubmitButton } from "@/components/feedback/SubmitButton";
 import { notify } from "@/components/feedback/toast";
 import type { ActionResult } from "@/lib/errors";
-import { maskMoney } from "@/lib/money";
-import { saveService } from "./actions";
+import { maskMoney, parseMoney } from "@/lib/money";
+import { RecipeSection } from "@/features/consumption/ui/RecipeSection";
+import { saveService, type RepriceInfo } from "./actions";
+import { RepriceSheet } from "./RepriceSheet";
 import {
   BUFFER_OPTIONS,
   formatDuration,
@@ -71,14 +73,19 @@ export function ServiceForm({
     () => d.returnDays !== null && !(RETURN_OPTIONS as readonly number[]).includes(d.returnDays),
   );
 
-  const [state, action] = useActionState(async (prev: ActionResult | null, fd: FormData) => {
+  // Preço mudou e há horários marcados que podem ganhar o valor novo: a folha decide antes de fechar este formulário
+  const [reprice, setReprice] = useState<{ info: RepriceInfo; priceCents: number } | null>(null);
+
+  const [state, action] = useActionState(async (prev: ActionResult<{ reprice: RepriceInfo }> | null, fd: FormData) => {
     const res = await saveService(prev, fd);
     if (res.ok) {
       const changed =
         service && (service.durationMin !== d.durationMin || maskMoney(String(service.priceCents)) !== d.price);
       if (service) notify.success("Salvo", changed ? "Vale para os próximos agendamentos" : undefined);
       else notify.success("Serviço criado", `${d.name.trim()} · ${formatDuration(d.durationMin)} · R$ ${d.price}`);
-      onSaved();
+      if (service && res.data.reprice.eligible.length > 0)
+        setReprice({ info: res.data.reprice, priceCents: parseMoney(d.price) ?? 0 });
+      else onSaved();
     } else if (res.code !== "VALIDATION" && res.code !== "NAME_TAKEN") notify.error(res.code);
     return res;
   }, null);
@@ -369,6 +376,9 @@ export function ServiceForm({
         />
       </div>
 
+      {/* Receita só de serviço já criado: precisa do id para ligar os produtos */}
+      {service ? <RecipeSection serviceId={service.id} /> : null}
+
       <SubmitButton pendingLabel="Salvando…" className="rounded-full">
         {service ? "Salvar" : "Criar serviço"}
       </SubmitButton>
@@ -394,6 +404,17 @@ export function ServiceForm({
                 : "Toque de novo para excluir"}
           </button>
         </div>
+      ) : null}
+      {service && reprice ? (
+        <RepriceSheet
+          serviceId={service.id}
+          priceCents={reprice.priceCents}
+          info={reprice.info}
+          onClose={() => {
+            setReprice(null);
+            onSaved();
+          }}
+        />
       ) : null}
     </form>
   );

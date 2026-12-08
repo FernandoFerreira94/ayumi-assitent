@@ -3,9 +3,10 @@ import { and, eq } from "drizzle-orm";
 import { getDb, withTenant } from "@/db/client";
 import { appointments, clients, paymentAccounts, paymentsOnline, services, tenants } from "@/db/schema";
 import { serviceLabel } from "@/features/appointments/core";
+import { isFullRequest } from "@/features/appointments/reservation";
 import { slotLabel } from "@/features/reminders/text";
 import { slotLong } from "./slot-long";
-import { appointmentPaidCents } from "@/features/wallet/core";
+import { appointmentPaidCents, owedCentsSql } from "@/features/wallet/core";
 import { firstName } from "@/lib/names";
 import { errCode } from "@/lib/log";
 import { inviteUrl } from "@/features/calendar-feed/invite-token";
@@ -49,6 +50,8 @@ export type PayView = {
   method: "pix" | "cartao" | null;
   /** Preço total do horário (para mostrar sinal agora × resto no dia) */
   priceCents: number;
+  /** O pedido cobre o total (a página diz "pagamento", não "sinal"); sempre false no link do restante */
+  full: boolean;
   /** Prazo do link (ISO), para a contagem regressiva */
   expiresAt: string;
   address: string | null;
@@ -109,6 +112,8 @@ export async function loadPayView(linkToken: string, now = new Date()): Promise<
         apptStatus: appointments.status,
         startsAt: appointments.startsAt,
         priceCents: appointments.priceCents,
+        owedCents: owedCentsSql,
+        requestedCents: appointments.depositRequestedCents,
         service: serviceLabel,
         client: clients.name,
         email: clients.email,
@@ -162,6 +167,7 @@ export async function loadPayView(linkToken: string, now = new Date()): Promise<
       pix: r.pixQr ? { qr: r.pixQr, qrBase64: r.pixQrBase64 } : null,
       method: r.method ?? null,
       priceCents: r.priceCents,
+      full: r.kind === "deposit" && isFullRequest(r.requestedCents, r.owedCents),
       expiresAt: r.expiresAt.toISOString(),
       address: r.address?.trim() || null,
       mapUrl: r.address?.trim() ? mapLinkUrl(tenantId) : null,

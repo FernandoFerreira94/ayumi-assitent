@@ -8,6 +8,7 @@ import { SubmitButton } from "@/components/feedback/SubmitButton";
 import { SHEET_SCROLL, SidePanelClose, sheetClass, useSheetSide } from "@/components/ui/AdaptiveSheet";
 import { IconTile, type IconName, type Tint } from "@/components/ui/Icon";
 import { resendDepositLinkAction, sendBalanceLinkAction } from "../charge-actions";
+import { linkResentToast } from "../link-sent-text";
 import {
   FILTERS,
   filterCounts,
@@ -207,7 +208,7 @@ function MoveDetail({ m, onDone }: { m: PayMove; onDone: () => void }) {
       notify.error(res ? (res.code === "VALIDATION" ? "UNKNOWN" : res.code) : "NETWORK", resend);
       return;
     }
-    notify.success("Novo link enviado", `Vale até ${res.data.expiresLabel}.`);
+    notify.success("Novo link enviado", linkResentToast(res.data.expiresLabel));
     onDone();
   }
 

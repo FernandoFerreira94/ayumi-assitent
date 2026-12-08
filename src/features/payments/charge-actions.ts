@@ -1,28 +1,31 @@
 "use server";
 
-import { desc, eq } from "drizzle-orm";
+import { and, desc, eq, isNotNull } from "drizzle-orm";
 import { getDb, withTenant } from "@/db/client";
 import { appointments, clients, paymentsOnline, services, tenants } from "@/db/schema";
 import { serviceLabel } from "@/features/appointments/core";
+import { isReserved } from "@/features/appointments/reservation";
 import { messagingForInstance } from "@/features/messaging/evolution";
 import { lastPayLink, outgoingOf } from "@/features/messaging/delivery";
 import type { Delivery } from "@/features/messaging/delivery-state";
 import { sendDirect } from "@/features/messaging/send";
 import { recordMessage } from "@/features/messaging/store";
 import { slotLabel } from "@/features/reminders/text";
-import { formatBRL } from "@/lib/dates";
+import { formatBRL, todayStr } from "@/lib/dates";
 import { fail, ok, type ActionResult } from "@/lib/errors";
 import { errCode } from "@/lib/log";
 import { firstName } from "@/lib/names";
 import { requireTenant } from "@/lib/tenant";
 import { writableOrReadOnly } from "@/lib/writable";
 import { mpEnabled } from "./accounts";
-import { appointmentPaidCents, autoDonePaidCents } from "@/features/wallet/core";
+import { appointmentPaidCents, autoDonePaidCents, paidCentsSql } from "@/features/wallet/core";
 import type { ChargeKind } from "@/db/schema";
 import { balanceDue, openBalanceCharge, openCharge } from "./charges";
 import { balanceLinkText } from "./balance-text";
 import { paymentAccounts } from "@/db/schema";
 import { payLinkUrl } from "./urls";
+import { parseLinkSchedule } from "./link-schedule";
+import { sendDepositLinkNow } from "./scheduled-link";
 
 /** Envio recusado dentro da transação do link novo: desfaz a troca do token. */
 class NotSent extends Error {
@@ -101,12 +104,91 @@ export async function onlineChargeAction(appointmentId: unknown): Promise<Online
   };
 }
 
+const UUID = /^[0-9a-f-]{36}$/i;
+
+/** Resultado de sendDepositLinkNow como ação: erro vira o código do catálogo; "pulado" também (não saiu nada). */
+async function sendDepositNow(appointmentId: unknown): Promise<ActionResult<{ expiresLabel: string }>> {
+  if (typeof appointmentId !== "string" || !UUID.test(appointmentId)) return fail("VALIDATION");
+  const { tenantId } = await requireTenant();
+  const o = await sendDepositLinkNow(tenantId, appointmentId);
+  if (o.r !== "sent") return fail(o.code ?? "UNKNOWN");
+  return ok({ expiresLabel: o.expiresAt ? fmt(o.expiresAt) : "" });
+}
+
 /**
- * Manda um link novo do sinal pelo WhatsApp do estabelecimento (o anterior deixa de abrir) com prazo novo.
- * Só com o modo Mercado Pago, conta ativa e sinal ainda pendente num horário futuro.
+ * Manda um link novo do sinal pelo WhatsApp do estabelecimento (o anterior deixa de abrir) com prazo novo. Passa pela
+ * mesma trava do worker (sendDepositLinkNow): se o link agendado saiu agora, este reenvio volta MESSAGE_JUST_SENT em
+ * vez de mandar duas vezes. Limpa o agendamento. Só vale com o sinal ainda pendente num horário futuro.
  */
 export async function resendDepositLinkAction(appointmentId: unknown): Promise<ActionResult<{ expiresLabel: string }>> {
-  return sendPayLink(appointmentId, "deposit");
+  if (typeof appointmentId !== "string" || !UUID.test(appointmentId)) return fail("VALIDATION");
+  const { tenantId } = await requireTenant();
+  // "Mandar novo link" é do quadro do Mercado Pago: no Pix próprio o caminho é "Cobrar sinal" em Mensagens
+  const [t] = await getDb().select({ mode: tenants.depositMode }).from(tenants).where(eq(tenants.id, tenantId));
+  if (t?.mode !== "mercadopago") return fail("PAY_LINK_OFF");
+  const r = await sendDepositNow(appointmentId);
+  return !r.ok && r.code === "APPOINTMENT_CLOSED" ? fail("PAY_LINK_CLOSED") : r;
+}
+
+/** "Mandar agora" do cartão: manda o link do sinal já, sem esperar o dia agendado (e limpa o agendamento). */
+export async function sendDepositLinkNowAction(appointmentId: unknown): Promise<ActionResult<{ expiresLabel: string }>> {
+  return sendDepositNow(appointmentId);
+}
+
+/** Link do sinal ainda agendado (não saiu) de um horário; null = nada agendado. Alimenta a linha do cartão. */
+export async function scheduledLinkAction(appointmentId: unknown): Promise<{ linkAt: string } | null> {
+  if (typeof appointmentId !== "string" || !UUID.test(appointmentId)) return null;
+  const { tenantId } = await requireTenant();
+  const [a] = await withTenant(tenantId, (tx) =>
+    tx
+      .select({ linkAt: appointments.depositLinkAt })
+      .from(appointments)
+      .where(and(eq(appointments.id, appointmentId), isNotNull(appointments.depositLinkAt))),
+  );
+  return a?.linkAt ? { linkAt: a.linkAt.toISOString() } : null;
+}
+
+/**
+ * "Mudar dia" do cartão: troca o dia/hora em que o link sai. Mesma validação do agendar (futuro, ao menos 15 min,
+ * até a véspera do horário, fora do silêncio da noite). Só enquanto o link está agendado: se saiu agora, recusa.
+ */
+export async function setDepositLinkAtAction(
+  appointmentId: unknown,
+  date: unknown,
+  time: unknown,
+): Promise<ActionResult<{ linkAt: string }>> {
+  if (typeof appointmentId !== "string" || !UUID.test(appointmentId)) return fail("VALIDATION");
+  const { tenantId } = await requireTenant();
+  const now = new Date();
+  try {
+    return await withTenant(tenantId, async (tx) => {
+      const [a] = await tx
+        .select({
+          startsAt: appointments.startsAt,
+          status: appointments.status,
+          requested: appointments.depositRequestedCents,
+          paid: paidCentsSql,
+          linkAt: appointments.depositLinkAt,
+        })
+        .from(appointments)
+        .where(eq(appointments.id, appointmentId));
+      if (!a) return fail("NOT_FOUND");
+      if (!a.linkAt) return fail("MESSAGE_JUST_SENT");
+      if (!isReserved({ status: a.status, startsAt: a.startsAt, depositRequestedCents: a.requested, paidCents: a.paid }, now))
+        return fail("APPOINTMENT_CLOSED");
+      const at = parseLinkSchedule(date, time, todayStr(a.startsAt), now);
+      if (at === null || at === "invalid") return fail("VALIDATION", "depositLinkDate");
+      // O worker pode ter tomado o link entre a leitura e aqui: só grava enquanto continua agendado
+      const rows = await tx
+        .update(appointments)
+        .set({ depositLinkAt: at })
+        .where(and(eq(appointments.id, appointmentId), isNotNull(appointments.depositLinkAt)))
+        .returning({ id: appointments.id });
+      return rows.length ? ok({ linkAt: at.toISOString() }) : fail("MESSAGE_JUST_SENT");
+    });
+  } catch {
+    return fail("UNKNOWN");
+  }
 }
 
 /**

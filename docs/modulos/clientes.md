@@ -1,5 +1,10 @@
 # Clientes (cadastro e importação)
 
+Atualizado em 07/12/2026 (main em #384).
+
+**Em linguagem simples:** é o cadastro das clientes: buscar enquanto digita, ver a ficha (visitas, faltas, crédito, pacotes, aniversário), conversar no WhatsApp, importar contatos do celular, Google ou arquivo e saber quem está sumida para chamar de volta. A cliente pode não ter telefone, e a profissional manda parabéns (ou deixa automático às 9h) com um presente de desconto.
+
+
 **Finalidade:** lista das clientes do estúdio com busca enquanto digita, cartão com histórico/resumo e conversa, e importação de contatos (Google Contatos, arquivo `.vcf`/`.csv`, iCloud via vCard exportado e, no app da loja, a agenda do celular).
 
 ## Arquivos
@@ -94,3 +99,31 @@
 - **Painel:** `BirthdayBox` (servidor, `birthday-data.loadBirthdays`: hoje + próximos 7 dias) → `BirthdayChip`: chip de vidro "🎂 Hoje: Ana, Bia" que **só existe se alguém faz aniversário hoje**; toque abre a folha com hoje e próximos dias, cada linha com "Parabéns" (sem WhatsApp: "Sem WhatsApp"). Aparece só no dia de hoje, celular e desktop (não passa por `loadDashboard`).
 - **Textos:** `birthday-text.ts` (`congratsText`, `formatBirthday`, `firstName`). Atalho "Aniversários" na ficha de Clientes (listagem completa) ainda não foi feito: o chip já cobre os próximos 7 dias.
 - Testes: `tests/unit/birthday-text.test.ts`, `tests/db/client-birthday.test.ts` (limpar), `tests/e2e/clientes.spec.ts` (chip, parabéns pronto, apagar).
+
+### Presente de aniversário (07/12, onda 1, Task 4)
+
+- **Ideia:** a dona liga uma oferta em Ajustes > Mensagens > Aniversário (% de 5 a 50, validade de 7 a 90 dias). Ao abrir o **Parabéns** (chip do Painel ou "Mandar parabéns" na ficha), a cliente ganha 1 presente no ano: o parabéns já cita o desconto ("Como presente, você tem 15% de desconto no próximo serviço até 04/01. É só agendar 💜") e o próximo agendamento dela sai com o desconto.
+- **Dados** (migration `0111_birthday_gift.sql`; o plano dizia 0101, a pasta já passava de 0110): `tenants.birthday_offer_pct` (null = desligado), `birthday_offer_days` (padrão 30), `birthday_auto_send` (só a coluna; o job das 9h é a Task 5); tabela `birthday_gifts` (RLS por estabelecimento, `UNIQUE (tenant_id, client_id, year)`, `pct` e `valid_until` gravados na criação, `appointment_id` = horário que usa o presente agora); `appointments.birthday_gift_id`.
+- **Código:** `clients/birthday-gift-rules.ts` (puro: `giftOffCents`, `giftValidUntil`, `parseOffer`, faixas), `clients/birthday-gift.ts` (`ensureGift`, `pickBirthdayGift`, `claimGift`, `syncGiftWithStatus`, `giftTextResolver`), `clients/birthday-actions.ts` (`grantBirthdayGift`, `loadBirthdayGift`, `saveBirthdayOffer`), `clients/BirthdayOfferCard.tsx` (Ajustes > Mensagens, entra pelo `extra` da Central), `birthday-text.congratsText(nome, salão, gift?)`.
+- **Quando nasce o presente:** `ensureGift` roda ao **abrir** a conversa de parabéns (`ChatSheet.onOpenChange`, no chip e na ficha), uma vez por ano; abrir e não enviar também autoriza (a dona é quem decide mandar). Mudar a oferta depois não altera o que já foi dado; oferta desligada não cria presente novo, mas os já dados continuam valendo. O texto pronto vem de `giftTextResolver` (o do ano, se livre e dentro da validade; sem presente ainda, a oferta de hoje); a linha "Desconto de 15% autorizado por você" aparece por pessoa no chip.
+- **Aplicação:** ver [agenda.md](agenda.md) (Presente no agendamento).
+- Testes: `tests/unit/birthday-gift.test.ts`, `tests/db/birthday-gift.test.ts`.
+- **Conferência no servidor (pós-review):** `grantBirthdayGift` só cria o presente se a cliente faz aniversário hoje (`giftBlock` + `birthdayOn`, 29/02 incluído) e não está anonimizada; senão devolve `NOT_FOUND` ou `NOT_BIRTHDAY`. Na folha de agendar, `useGift` volta a ligado ao trocar de cliente.
+
+### Parabéns automático às 9h (07/12, onda 1, Task 5)
+
+- **Job:** fila `birthdays` do worker (`0 12 * * *` = 9h BRT), `clients/birthday-run.runBirthdays(portFor, now)`. Só salões com `tenants.birthday_auto_send` ligado (padrão desligado; a chave fica no card Aniversário em Ajustes > Mensagens (`saveBirthdayAutoSend`)) e WhatsApp conectado. Fora de 9h-20h (Brasília) não envia nada.
+- **Quem recebe:** aniversário hoje (`birthdayOn`, 29/02 vale em 28/02), com telefone, sem `opted_out_at`, não anonimizada. O texto é o `congratsText`; com oferta ligada, `ensureGift` cria o presente do ano e o texto o cita.
+- **Idempotência:** migration `0112_birthday_sends.sql` (o plano dizia 0102): `birthday_sends` (id, tenant_id, client_id, year, sent_at, status `sending|sent|failed`, `UNIQUE birthday_sends_client_year`). A linha é reservada (INSERT ... ON CONFLICT DO NOTHING, commit) **antes** de enviar; rodar 2x ou dois workers = 1 envio. Queda entre reservar e enviar deixa `sending` sem reenvio (prefere não mandar a mandar em dobro). Falha **não** tenta de novo no dia (`failed`).
+- **Registro:** envio via `sendDirect`; grava em `messages` (`kind: reminder`, `out`) para os tiques, como os lembretes.
+- **Sino:** `failed` de hoje vira "Não consegui mandar parabéns para Ana" (`listFailedBirthdays` + `birthdayFailAvisos`, toque abre a conversa; some no dia seguinte).
+- Teste: `tests/db/birthday-run.test.ts`. Redeploy do worker é automático no merge.
+
+### Link "complete seu cadastro" (07/12, onda 1, Task 6)
+
+- **Ideia:** com a chave "Pedir o aniversário no 1º agendamento" ligada (Ajustes > Mensagens > Aniversário, padrão desligada, `tenants.profile_link_on`), a mensagem de agendamento do **1º agendamento** de um cliente **sem aniversário** e com WhatsApp ganha a linha "Quer receber um mimo no seu aniversário? Complete aqui: {link}" (antes do 1/2/3 quando a mensagem vale como 1º aviso). A prévia da folha de mensagens mostra "(link do cadastro)".
+- **Dados** (migration `0113_profile_links.sql`; o plano dizia 0103): `client_profile_links` (só o SHA-256 do token; 60 dias; `used_at`; FK composta tenant+cliente, RLS por estabelecimento) e `profile_link_attempts` (freio por IP: hash do IP + hora, **sem tenant**, de propósito: a página é pública). `tenants.profile_link_on` com `GRANT UPDATE`.
+- **Código:** `clients/profile-link-rules.ts` (puro: `shouldAskProfile`, `profileLine`, `parseProfileInput`, validade e hora do freio), `clients/profile-link.ts` (`createProfileLink`, `profileUrlFor` = confere o "1º agendamento" e cria o link, nunca derruba o envio; `loadProfileView`; `saveProfile`), `clients/ProfileForm.tsx`, página `app/c/[token]/page.tsx`, rota `app/api/c/[token]/route.ts` (POST), ação `birthday-actions.saveProfileLink`.
+- **Regras:** link usado reabre para corrigir até vencer; cliente anonimizada = link inexistente (404); só mexe em nome e aniversário (nunca telefone); 11ª tentativa do mesmo IP na hora = `LINK_RATE_LIMITED` (429); vencido = `EXPIRED` (410). Os dois códigos novos estão em `lib/errors.ts`. Dado do cliente só pelo tenant do link (`withTenant`); leitura do link por hash usa `getDb()` como a página de sinal (`/p/`).
+- **Rota pública:** `/c/` liberada no `proxy.ts` (`/api` já fica fora do matcher). Ver [plataforma.md](plataforma.md) e [whatsapp.md](whatsapp.md).
+- Testes: `tests/unit/profile-link.test.ts`, `tests/db/profile-link.test.ts`, `tests/e2e/perfil-cliente.spec.ts`.

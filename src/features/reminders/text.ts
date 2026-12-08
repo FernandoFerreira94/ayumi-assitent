@@ -1,3 +1,4 @@
+import { depositWord } from "@/features/appointments/reservation";
 import { mapsUrl } from "@/features/salon/address";
 import { sessionMessageLine } from "@/features/wallet/session-use";
 import { addDays, formatBRL, formatTime, todayStr } from "@/lib/dates";
@@ -86,7 +87,16 @@ export type MessageData = {
   startsAt: Date;
   priceCents?: number | null;
   /** Sinal pedido que ainda falta (centavos) e a chave Pix do salão: na mensagem de agendamento e nos avisos */
-  deposit?: { cents: number; pixKey?: string | null; copyPaste?: boolean; payUrl?: string | null } | null;
+  deposit?: {
+    cents: number;
+    pixKey?: string | null;
+    copyPaste?: boolean;
+    payUrl?: string | null;
+    /** O pedido cobre o total do atendimento: os textos dizem "pagamento" no lugar de "sinal" */
+    full?: boolean;
+    /** O link sai só nesse dia (agendado): a mensagem avisa quando chega, sem Pix nem link */
+    laterAt?: Date | null;
+  } | null;
   /** Já pago ao agendar ("Já recebi"): vira uma linha "✅ Sinal recebido" / "✅ Pagamento recebido" */
   paid?: { cents: number; full: boolean } | null;
   /** Sessão de pacote deste horário ("3 de 6"): vira uma linha sutil (Ajustes > Mensagens liga/desliga) */
@@ -150,23 +160,50 @@ function fill(rawTemplate: string, a: MessageData, salon: SalonMessageOpts, day:
  * Pedido do sinal: valor e Pix. Vai sempre (mesmo com texto editado), no fim da mensagem de agendamento.
  * Com o Mercado Pago (`payUrl`): o link da página de pagamento no lugar da chave, e o horário confirma sozinho.
  */
-export function depositLines(cents: number, pixKey?: string | null, copyPaste = false, payUrl?: string | null): string {
+export function depositLines(
+  cents: number,
+  pixKey?: string | null,
+  copyPaste = false,
+  payUrl?: string | null,
+  full = false,
+): string {
+  const ask = `Para confirmar, falta só o ${depositWord(full).noun} de ${formatBRL(cents)}.`;
   if (payUrl)
     return [
-      `Para confirmar, falta só o sinal de ${formatBRL(cents)}.`,
+      ask,
       `Pague por Pix ou cartão: ${payUrl}`,
       "O horário confirma sozinho quando o pagamento cair 😊",
     ].join("\n");
   const pix = pixKey?.trim();
   return [
-    `Para confirmar, falta só o sinal de ${formatBRL(cents)}.`,
+    ask,
     pix ? `Pix: ${pix}` : null,
     pix && copyPaste ? "O Pix copia e cola vai na próxima mensagem." : null,
-    // Sem chave a cliente não tem como pagar ainda: quem manda a forma de pagamento é o estúdio
-    pix ? "Pode me mandar o comprovante por aqui 😊" : "Já te passo por aqui como fazer o pagamento 😊",
+    // Sem chave nada se promete: o worker manda a forma de pagar sozinho quando ela existir (pay-instructions)
+    pix ? "Pode me mandar o comprovante por aqui 😊" : null,
   ]
     .filter(Boolean)
     .join("\n");
+}
+
+/** "qua, 9/12": dia curto do link agendado, no fuso do estúdio. */
+function shortDayLabel(at: Date): string {
+  const day = todayStr(at);
+  const wd = new Intl.DateTimeFormat("pt-BR", { timeZone: "America/Sao_Paulo", weekday: "short" })
+    .format(at)
+    .replace(".", "");
+  return `${wd}, ${Number(day.slice(8))}/${day.slice(5, 7)}`;
+}
+
+/**
+ * Link do pagamento agendado: a reserva sai na hora sem link nem Pix, só dizendo o dia em que ele chega.
+ * `_now` fica na assinatura do plano (o texto de hoje sempre escreve o dia).
+ */
+export function depositLaterLines(cents: number, linkAt: Date, _now: Date, full = false): string {
+  return [
+    `O link para o ${depositWord(full).noun} de ${formatBRL(cents)} chega na ${shortDayLabel(linkAt)}.`,
+    "Com ele pago, seu horário fica confirmado.",
+  ].join("\n");
 }
 
 /** Pago ao agendar: uma linha só, depois do texto. */
@@ -182,8 +219,9 @@ export function bookingText(a: MessageData, now: Date, salon: SalonMessageOpts =
   const pending = !!a.deposit?.cents;
   // Texto padrão com sinal pendente diz "Reservei" (quem confirma é o sinal); texto da dona é respeitado
   const base = withSession(salon.template?.trim() || (pending ? DEFAULT_BOOKING_DEPOSIT : DEFAULT_BOOKING), a);
+  const d = a.deposit;
   const template = pending
-    ? `${base}\n\n${depositLines(a.deposit!.cents, a.deposit!.pixKey, a.deposit!.copyPaste, a.deposit!.payUrl)}`
+    ? `${base}\n\n${d!.laterAt ? depositLaterLines(d!.cents, d!.laterAt, now, d!.full) : depositLines(d!.cents, d!.pixKey, d!.copyPaste, d!.payUrl, d!.full)}`
     : a.paid?.cents
       ? `${base}\n\n${paidLine(a.paid)}`
       : base;
@@ -227,20 +265,24 @@ function reminderBody(
 export const DEFAULT_DEPOSIT_DUE =
   "Oi! Seu horário de {servico} {dia} às {hora} está reservado, mas ainda não foi confirmado: falta o sinal de {sinal}.\nSem o sinal, o horário pode ser liberado para outra pessoa.";
 
+/** Mesmo aviso quando o pedido cobre o total: "pagamento" no lugar de "sinal". Texto da dona não muda. */
+export const DEFAULT_DEPOSIT_DUE_FULL =
+  "Oi! Seu horário de {servico} {dia} às {hora} está reservado, mas ainda não foi confirmado: falta o pagamento de {sinal}.\nSem o pagamento, o horário pode ser liberado para outra pessoa.";
+
 /** Como pagar, depois do texto do sinal pendente (fora do texto editável). */
 export function depositDueLines(d: NonNullable<MessageData["deposit"]>): string {
   if (d.payUrl)
     return [`Pague por Pix ou cartão: ${d.payUrl}`, "O horário confirma sozinho quando o pagamento cair."].join("\n");
   const pix = d.pixKey?.trim();
-  return pix
-    ? [`Pix: ${pix}`, "Depois é só mandar o comprovante por aqui."].join("\n")
-    : "Já te passo por aqui como fazer o pagamento.";
+  return pix ? [`Pix: ${pix}`, "Depois é só mandar o comprovante por aqui."].join("\n") : "";
 }
 
 /** Aviso de sinal pendente (Central: "Sinal pendente"). `salon.template` = o texto da dona para esta mensagem. */
 export function depositDueText(a: MessageData, now: Date, salon: SalonMessageOpts = {}): string {
-  const text = fill(salon.template?.trim() || DEFAULT_DEPOSIT_DUE, a, salon, dayWord(a.startsAt, now));
-  return a.deposit?.cents ? `${text}\n\n${depositDueLines(a.deposit)}` : text;
+  const standard = a.deposit?.full ? DEFAULT_DEPOSIT_DUE_FULL : DEFAULT_DEPOSIT_DUE;
+  const text = fill(salon.template?.trim() || standard, a, salon, dayWord(a.startsAt, now));
+  const how = a.deposit?.cents ? depositDueLines(a.deposit) : "";
+  return how ? `${text}\n\n${how}` : text;
 }
 
 /** O aviso deste horário vira o de sinal pendente: falta sinal e o horário ainda não foi confirmado. */
@@ -289,8 +331,8 @@ export function cancelText(a: MessageData & { creditCents?: number }, now: Date,
 }
 
 /** Sinal recebido (a dona marcou "Sinal recebido" com "Avisar a cliente" ligado). Confirma o horário; não pede resposta. */
-export function depositReceivedText(a: MessageData & { receivedCents: number }, now: Date): string {
-  return `Recebi seu sinal de ${formatBRL(a.receivedCents)} ✅\nSeu horário de ${a.service} ${slotLabel(a.startsAt, now)} está confirmado.`;
+export function depositReceivedText(a: MessageData & { receivedCents: number; full?: boolean }, now: Date): string {
+  return `Recebi seu ${depositWord(a.full === true).noun} de ${formatBRL(a.receivedCents)} ✅\nSeu horário de ${a.service} ${slotLabel(a.startsAt, now)} está confirmado.`;
 }
 
 /** Respostas a 1/2/3 (Ajustes > Mensagens > Respostas da cliente): sem nome e na 1ª pessoa, como os avisos. */

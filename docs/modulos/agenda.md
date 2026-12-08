@@ -1,5 +1,10 @@
 # Agenda (agendamentos, calendário, bloqueios, pendências)
 
+Atualizado em 07/12/2026 (main em #384).
+
+**Em linguagem simples:** é o dia a dia da profissional: marcar a cliente (um ou mais serviços, desconto, valor adicional, sinal), ver o dia, a semana e o mês, confirmar, concluir, remarcar ou cancelar, e fechar o que ficou pendente. O app pode avisar a cliente no WhatsApp, mas sempre pergunta antes de avisar uma mudança.
+
+
 **Finalidade:** o centro do app. A profissional agenda uma cliente (um ou mais serviços, desconto, observação), vê o dia/semana/mês/ano, muda status, remarca, bloqueia horário/pausa e fecha o que passou em Pendências.
 
 ## Arquivos
@@ -11,7 +16,7 @@
 - `features/calendar/*`: casca do Calendário com zoom ano ↔ mês ↔ dia (`motion.ts`, `Pager.tsx`, `nav.ts`), dados por ano (`actions.calendarYear`, `data.ts`).
 - `features/calendar/data.ts` (13/11): `loadYearDays` traz atendimentos **e eventos de fora** (`blocks.source` google/icloud, não convertidos) do ano; `buildYearDays` (puro) junta por dia no fuso do estúdio, em ordem de horário: `n` atendimentos, `x` eventos de fora, até 3 pílulas (evento de fora = pílula cinza `data-ext` com ícone Google/iPhone, título cortado em 24 letras). O "+N" conta os dois; o ano (pontinho) só conta atendimento. O layout do Calendário chama `syncExternalCalendars` antes de carregar (limite de 2 min por estúdio; importação em andamento é compartilhada com a tela do dia).
 - `features/calendar/MonthStream.tsx`: no mês, rolagem vertical como no iPhone (caixa `.cal-scroll` própria, dias da semana fixos, `overflow-anchor: none`), **limitada a 3 meses** (13/11): o anterior, o aberto e o próximo (abrindo pelo Calendário, o aberto é o de hoje); folga no fim para o último mês chegar ao topo. O mês no topo vira `view.month` + URL (replace com atraso de 250ms); setas, deslizar, Hoje, ano ou URL reabrem a lista em volta do novo mês (`streamKey`).
-- `features/blocks/*`: bloqueios/pausas (`insertBlock`, `removeBlock`, `listBlocks`, `overlapsBlock`, `lockTenant`).
+- `features/blocks/*`: bloqueios/pausas (o campo **Dia** do "Bloquear horário" usa o `DateField` com calendário, 06/12) (`insertBlock`, `removeBlock`, `listBlocks`, `overlapsBlock`, `lockTenant`).
 - Telas: `app/(app)/agenda`, `app/(app)/calendario`, `app/(app)/pendencias`, `app/(app)/agendamentos`.
 
 ## Dados
@@ -38,22 +43,22 @@
 
 - `core.setStatus`: virar `done` grava `appointments.return_due_on` (menor `services.return_days` entre os serviços do atendimento, contado do dia no fuso do estúdio; `returns/rules.returnDue`). Qualquer outro status (inclusive Desfazer) limpa `return_due_on` e `return_skipped_at`. Vale para um e para o lote (`updateStatuses`, que devolve `returns` = quantos ganharam data; o toast do "Concluir todos" mostra "N retornos previstos").
 - `AppointmentCard` → Concluir → `returns/ReturnPrompt.openReturnPrompt` (folha global no layout, como o `QuickBook`). Ela chama `returns/actions.loadReturnSuggestions` e só abre se há data, sem "Não precisa" e a cliente **não** tem horário futuro; aí some o toast e a folha traz o próprio Desfazer. Sugere até 4 dias perto da data (2 antes a 5 depois, nunca hoje) com 3 horários espalhados (`freeSlots` com a duração dos serviços + maior intervalo, ocupados = agendamentos + bloqueios + Google/iCloud). Tocar no horário abre `openNewAppointment` preenchido (fluxo normal). "Não precisa" = `skipReturn` (`return_skipped_at`).
-- Profissional (plano Empresa, **ainda não existe na main** em 17/11; está na branch local de pagamentos): quando `appointments.professional_id` existir, passe a profissional do atendimento para os ocupados e o expediente.
+- (planejado, não está no código) Profissional (plano Empresa; sem `professional_id` na main): quando `appointments.professional_id` existir, passe a profissional do atendimento para os ocupados e o expediente.
 
 ## Painel no tablet/desktop (18/11)
 
 - `/agenda` com `PageShell wide`. Celular igual a antes: a página detecta o aparelho (`userAgent().device.type === "mobile"`) e **não monta nem consulta** as caixas do desktop.
 - Tablet/desktop (`md`/`lg`): faixa de números (DayHero + `PeriodCards`: semana, mês com % vs. o mesmo período do mês anterior e saldo, confirmações de hoje), `NextClient` (atendendo agora/próxima; em outro dia, a primeira; visitas, última visita, faltas, observação da ficha + do atendimento, Conversa e Remarcar em folha), agenda com abas Dia/Semana (`AgendaTabs`, escolha em localStorage `bubbly:painel-visao`; Semana = `WeekGlance`) e coluna lateral: `MiniMonth` (setas trocam o mês; outro ano via `calendar/actions.calendarYear`; clique leva a `/agenda?d=`), pendências (resumo de `listPendencias`), Para chamar (`DueReturns`), vagas de hoje/amanhã do 1º serviço de Vagas (`freeSlots`) e atalhos (Agendar, Bloquear, Nova cliente, Lançar gasto).
 - Dados: `features/dashboard/data.ts` → `loadDashboard` com `cache()` do React (as caixas chamam separado, o banco é lido uma vez por pedido). Regras puras em `dashboard/rules.ts` (testes em `tests/unit/dashboard-rules.test.ts`). Cada caixa tem esqueleto (Suspense) e erro com "Tentar de novo" (`DeskError`).
-- Valores respeitam o olhinho (`useValuesHidden`); a Semana mostra só contagem (é componente do servidor).
+- Com **meta do mês** definida (ver [financeiro.md](financeiro.md)), a barra de meta substitui a barra do cartão do mês em `PeriodCards` (`dashboard/data.goal`). Valores respeitam o olhinho (`useValuesHidden`); a Semana mostra só contagem (é componente do servidor).
 - `WeekStrip` ganhou `ResizeObserver`: se a largura muda depois de pintar, volta para a semana escolhida.
 
 ## Gaveta dos Próximos no celular (04/12)
 
-- Só celular, só Painel (`/agenda`) e só quando o dia aberto é hoje: `features/dashboard/NextDrawer.tsx`. Lingueta roxa 30×104 px na borda direita com quantos faltam; toque ou puxar para a esquerda abre um `<dialog>` de vidro com o `NextClient` e "Depois" (até 5: hora, nome, serviço, situação). Fecha no X, Esc, toque fora ou arrastando para a direita. Some quando não sobra ninguém.
+- Só celular, só Painel (`/agenda`) e só quando o dia aberto é hoje: `features/dashboard/NextDrawer.tsx`. Lingueta roxa 30×104 px na borda direita com quantos faltam; toque ou puxar para a esquerda abre um `<dialog>` de vidro com o `NextClient` e "Depois" (até 5: hora, nome, serviço, situação). Desde 04/12 a gaveta tem duas seções: **Depois** (o resto de hoje) e **Dia seguinte** (`dashboard/rules.openOfDay`, abertos de amanhã, até 8; sem ninguém: "Nenhum agendamento amanhã"). Fecha no X, Esc, toque fora ou arrastando para a direita. Some quando não sobra ninguém.
 - Dados: `loadNext` (separado de `loadDashboard`, em `dashboard/data.ts`) + regra pura `upcoming()` em `dashboard/rules.ts`: conta pendente/confirmado/pediu remarcar que ainda não acabaram, incluindo quem está em atendimento.
 - Testes: `tests/unit/next-drawer.test.tsx`, `tests/unit/dashboard-rules.test.ts`, `tests/db/dashboard-next.test.ts`, e2e `shell.spec.ts` "lingueta abre os próximos de hoje" (iphone-15).
-- Pendente: Empresa (chips por profissional, bloco por profissional) vem na branch `claude/empresa`.
+- (planejado, não está no código) Empresa: chips e bloco por profissional vêm na branch `claude/empresa`.
 - Tocar num item da gaveta ou no card "Próximo cliente" abre a folha do agendamento (06/12): `appointmentHref` (`dashboard/rules.ts`) monta `/agenda?d=AAAA-MM-DD&appt=<id>` (sem `d` quando é hoje); `PainelPage` repassa `appt` como `openId` ao `DaySchedule`/`AgendaDay`, que abre a folha sozinha. Se o agendamento não existe mais, `notify.warning` avisa. Teste: `appointmentHref` em `dashboard-rules.test.ts`.
 
 ## Lista de agendamentos com sinal (23/11)
@@ -116,7 +121,7 @@
 
 ## Agendar em 4 passos (23/11)
 
-- `BookingSteps` (dentro de `NewAppointmentSheet`, mesma Órbita e mesmo `createAppointment`, campos do form iguais): **Para quem?** (busca 16px, recentes de `bookingExtras.recentClientIds`, lista por letra com índice; tocou, avança) → **Qual serviço?** (cartões, até 5, total e duração no rodapé; com 1 serviço só, avança) → **Quando?** (faixa de 14 dias + "Outro dia"; horários livres de `bookingSlots(date, serviceIds)` = `freeSlots` com soma das durações + maior intervalo, grade de 15 min; "Outro horário" abre o seletor livre com aviso de fora do expediente/pausa) → **Tudo certo?** (resumo editável, total grande; Desconto, Sinal (Sem/Pedir à cliente/Já recebi), Já pagou tudo, Observação e prévia do WhatsApp = `bookingText`, cada um num diálogo; promoção com interruptor; `PauseConfirm` no rodapé).
+- `BookingSteps` (dentro de `NewAppointmentSheet`, mesma Órbita e mesmo `createAppointment`, campos do form iguais): **Para quem?** (busca 16px, recentes de `bookingExtras.recentClientIds`, lista por letra com índice; tocou, avança) → **Qual serviço?** (cartões, até 5, total e duração no rodapé; com 1 serviço só, avança; se a cliente tem pacote ativo para o serviço, o cartão mostra "Pacote ativo · nome · N sessões", 07/12) → **Quando?** (faixa de 14 dias + "Outro dia"; horários livres de `bookingSlots(date, serviceIds)` = `freeSlots` com soma das durações + maior intervalo, grade de 15 min; "Outro horário" abre o seletor livre com aviso de fora do expediente/pausa) → **Tudo certo?** (resumo editável, total grande; Desconto, Sinal (Sem/Pedir à cliente/Já recebi), Já pagou tudo, Observação e prévia do WhatsApp = `bookingText`, cada um num diálogo; promoção com interruptor; `PauseConfirm` no rodapé).
 - **Duração ajustável no Tudo certo?** (prancha D1, 29/11): `DurationStepper` (− / + de 15 em 15 min, 15 min a 8h, `duration.ts`) começa na soma do catálogo e mostra "Voltar ao padrão" quando muda; o Quando vira `Ter, 2/12 · 14:00–15:30`. Só muda o término: o valor do serviço não muda. Vai no form como `durationMin` (vazio = catálogo) e `insertAppointment` grava em `ends_at` (sem coluna nova; `appointment_services.duration_min` continua a do catálogo). Os horários livres do Quando? usam a duração corrente (`bookingSlots(date, ids, durationMin)`). Com a duração mudada, `bookingConflict` confere o próximo atendimento/bloqueio (mesma regra do servidor: com o intervalo; terminar quando o próximo começa não é conflito; ignora o evento que está virando agendamento) e mostra aviso âmbar com Agendar desabilitado. Trocar os serviços volta ao padrão. Remarcar mantém a duração gravada (`editAppointment` usa `ends_at − starts_at`).
 - **Valor adicional** (D1, migration `0068_appointment_extra`): no Tudo certo?, `OptionButton` "+ Valor adicional" (preenchido: "Valor adicional" e a pílula, o mesmo peso do Desconto) abre `ExtraSheet` (padrão da `DiscountSheet`; `ExtraFields` usa a máscara de reais `maskMoney` (enche pela direita, milhar com ponto, `inputMode="numeric"`; desde 01/12, vale também no Editar; `parseExtraCents`/`stripThousands` aceitam "1.234,56"), `aria-label` "Valor adicional em reais"; Aplicar desabilitado com vazio/zero; "Remover valor adicional"). No resumo (mobile e desktop) a ordem é Serviço → Valor adicional → Desconto → Trocar serviços → Total. Form: `extraValue`/`extraLabel`. `insertAppointment` grava `extra_cents`/`extra_label` e `price_cents` = serviço − desconto (só sobre os serviços) ± pacote + extra, então Financeiro, listas, export e WhatsApp já somam o extra. Card do dia mostra "Valor adicional: Hidratação + R$ 20,00" e o histórico da cliente ganha a tag. Trocar o serviço no editar mantém o extra somado. Na pizza do Financeiro o extra é dividido entre os serviços na proporção (`splitTotal`).
 - Sem serviço que dê para agendar (25/11): a folha mostra o aviso com o botão **Criar serviço**, que abre o `services/ServiceForm` dentro da própria folha (sem sair do agendar; cliente/dia/horário pré-escolhidos continuam). Ao salvar, `loadBookingOptions` recarrega os serviços e a folha vira o agendar. Vale para o "Novo" do nav (`QuickBook`, Vagas, Clientes) e para a Agenda (`AgendaDay`). Sem cliente continua só o aviso.
@@ -136,6 +141,19 @@
 - Só pergunta quando algo sairia: `bookingExtras().message.sends` (instância do WhatsApp + mensagem de agendamento ativa), cliente com telefone, dia de hoje em diante e sem "Pedir sinal". Com sinal pedido a mensagem sempre vai (leva valor e Pix).
 - Não avisar = form `notifyClient=0` → `sendBookingMessage(..., { onlyDeposit: true })` devolve `skipped` (sem retry). O 1º aviso (1, 2, 3) sai pelo worker no horário de sempre.
 - Testes: `tests/db/booking-first-reminder.test.ts` (não avisar; não avisar com sinal), e2e `eventos-externos.spec.ts`.
+
+## Reserva aguardando pagamento (04/12)
+- **"Reservado" é derivado, sem status novo:** `reservation.isReserved` = `pending_confirmation` + `deposit_requested_cents` + pago < pedido + horário futuro. Rótulo único em `status-label.statusLabel` (só serve a reserva; cartão `LABEL`, grade `CONFIRM_CHIP` e lista `STATUS_LABEL` ainda são tabelas próprias).
+- **Grade do dia / cartão / lista:** chip âmbar "Reservado" (ampulheta). Passo "Quando?" do agendar mostra o chip nos horários que só não cabem por causa de **uma** reserva: `bookingSlots` devolve `reserved: [{ time, appointmentId }]` (`reserved-slots.ts`).
+- **Trocar a reserva por outro agendamento:** `ReservedAsk` (dados de `actions.reservedInfo`: primeiro nome, serviço, faixa, valor que falta, vencimento do link ou "link sai dia X"; `reserved-facts.ts`) → **Manter a reserva** (principal) ou **Cancelar reserva e agendar** → "Avisar {nome} no WhatsApp?" (`NotifyAsk`: Cancelar e avisar / Cancelar sem avisar / Voltar).
+- **Mesma transação:** `core.claimReservedSlot` (`createAppointment`, `moveAppointment`, `editAppointment`) trava o estúdio, confere que a reserva ainda é reserva (se pagou no meio: `RESERVATION_PAID` "{nome} acabou de pagar. O horário continua com ela."), cancela com `setStatus` (pago vira crédito; aviso pelo worker em ~15 s) e só então grava/move. Falhou = nada é cancelado. Campos do form: `replaceReservedId` + `replaceNotify`.
+- Remarcar (folha), Editar, "Outro horário" e arraste: o servidor devolve `SLOT_RESERVED` com o id quando o único conflito é uma reserva; a tela abre o mesmo `ReservedAsk` e repete com `replaceReservedId`. Confirmado, sem pedido ou já pago continua `SLOT_TAKEN`.
+- **Cuidados:** `createdBy` fica null em move/edit com troca (buraco de auditoria conhecido); o servidor não libera a reserva sozinho quando não pagam (decisão: a dona decide).
+- Testes: `tests/db/reserved-slots.test.ts`, `reserved-replace.test.ts`, unit `reservation`, `reserved-slots`, `reserved-facts`, `appointment-status-label`; e2e `reserva.spec.ts`.
+
+## Link agendado no cartão (04/12)
+- `payments/ui/ScheduledLinkRow` no cartão: "Link sai qua, 9/12 às 9:00" com **Mandar agora** e **Mudar dia** (ações em `payments/scheduled-link.ts`; hoje busca por cartão ao montar). Mandar agora, "Mandar novo link" e "Cobrar sinal" limpam o agendamento.
+- Remarcar para um dia em que a data do link já não é véspera limpa o envio agendado e o toast avisa. Ver `lembretes.md` e `carteira.md` para worker e regras.
 
 ## Regras de tempo e pagamento (06/12)
 - **Concluir e faltar só a partir do início:** `appointments/no-show.ts` (`canConclude`, `canMarkNoShow`). `core.setStatus` recusa com `DONE_TOO_EARLY` / `NO_SHOW_TOO_EARLY` (a trava de verdade; vale para `updateStatus`, lote e conclusão automática). O `AppointmentCard` escolhe o botão principal em `main-action.ts`: horário confirmado futuro não oferece "Concluir".
@@ -166,3 +184,13 @@ eschedule-rules.ts; quem já passou e o Desfazer seguem livres); ao mudar o iní
 escheduleAppointment > moveAppointment), Editar (editAppointmentAction > editAppointment), pedido da cliente pelo WhatsApp (só muda status e preferência; aviso por 
 eschedule-send).
 - Sem migration. Testes: 	ests/unit/reschedule-rules.test.ts, 	ests/unit/reschedule-options-ui.test.tsx, 	ests/db/reschedule.test.ts (banco local de teste).
+
+## Presente de aniversário no agendamento (07/12, onda 1, Task 4)
+
+- `insertAppointment` aplica o presente **por último**: só com `useBirthdayGift` (interruptor da folha de agendar) e **se nada mais baixou o preço**: sem promoção aplicada, sem sessão de pacote, sem desconto digitado. Pega o presente livre da cliente que vale no **dia do atendimento** (`valid_until >= date`), com `SELECT ... FOR UPDATE` dentro do `lockTenant` (`pickBirthdayGift(..., lock)`), grava o desconto em R$ (`discount_kind = 'brl'`, `giftOffCents` sobre o total dos serviços, sem o extra), `appointments.birthday_gift_id` e liga o presente ao horário (`claimGift`). Retorno ganha `birthdayGift: { pct, offCents } | null`.
+- **Cancelar ou faltar devolve** o presente (`setStatus` > `syncGiftWithStatus`: `birthday_gifts.appointment_id` volta a null); o horário guarda `birthday_gift_id` e o desconto. **Desfazer** pega o presente de volta só se ainda estiver livre; se já foi para outro horário, nada é tirado de lá (o horário antigo fica com o desconto gravado, sem o presente).
+- Folha de agendar (`BookingSteps`): ao escolher a cliente, `birthday-actions.loadBirthdayGift` traz o presente livre; o selo "Presente de aniversário · 15%" com interruptor "Usar o presente" aparece no passo "Tudo certo?" quando a data cabe na validade e não há promoção ligada, pacote ou desconto digitado; a conta do total é a mesma do servidor.
+- Sem presente, nada muda para as outras telas. Migration `0111`. Ver [clientes.md](clientes.md).
+
+## Concluir com produtos usados (07/12)
+- No cartão em aberto, além do **Concluir** de um toque, há **Concluir com produtos usados**: folha com a receita do serviço já marcada, quantidade 1–99 e busca para somar outro produto; grava o uso do salão e baixa o estoque (`features/consumption/conclude.ts`). Reabrir ou cancelar um horário concluído devolve a baixa (`setStatus` → `undoConsumption`). Detalhes em `produtos.md`.

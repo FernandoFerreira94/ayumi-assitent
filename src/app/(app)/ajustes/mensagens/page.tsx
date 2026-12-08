@@ -3,6 +3,8 @@ import { eq } from "drizzle-orm";
 import { PageShell } from "@/components/ui/PageShell";
 import { getDb, withTenant } from "@/db/client";
 import { tenants } from "@/db/schema";
+import { BirthdayOfferCard } from "@/features/clients/BirthdayOfferCard";
+import { PackageNudgeCard } from "@/features/wallet/PackageNudgeCard";
 import { getMessageSettings } from "@/features/reminders/core";
 import { MessagesCenter } from "@/features/reminders/MessagesCenter";
 import { AiRepliesForm } from "@/features/salon/AiRepliesForm";
@@ -18,7 +20,17 @@ export default async function MensagensPage() {
   const { tenantId } = await requireTenant();
   const [messages, [salon]] = await Promise.all([
     withTenant(tenantId, (tx) => getMessageSettings(tx)),
-    getDb().select({ name: tenants.name, address: tenants.address }).from(tenants).where(eq(tenants.id, tenantId)),
+    getDb()
+      .select({
+        name: tenants.name,
+        address: tenants.address,
+        offerPct: tenants.birthdayOfferPct,
+        offerDays: tenants.birthdayOfferDays,
+        autoSend: tenants.birthdayAutoSend,
+        profileLink: tenants.profileLinkOn,
+        packageNudge: tenants.packageNudgeOn,
+      })
+      .from(tenants).where(eq(tenants.id, tenantId)),
   ]);
   return (
     <PageShell back backDesktop backHref="/ajustes" title="Mensagens" wide>
@@ -28,9 +40,17 @@ export default async function MensagensPage() {
           salonName={salon?.name ?? ""}
           address={salon?.address ?? ""}
           extra={
-            <section id="ia" aria-label="Leitura das respostas" className="scroll-mt-6">
-              <AiRepliesForm />
-            </section>
+            <>
+              <div id="aniversario" className="scroll-mt-6">
+                <BirthdayOfferCard pct={salon?.offerPct ?? null} days={salon?.offerDays ?? 30} autoSend={salon?.autoSend ?? false} profileLink={salon?.profileLink ?? false} />
+              </div>
+              <div id="saldo-pacote" className="scroll-mt-6">
+                <PackageNudgeCard enabled={salon?.packageNudge ?? false} />
+              </div>
+              <section id="ia" aria-label="Leitura das respostas" className="scroll-mt-6">
+                <AiRepliesForm />
+              </section>
+            </>
           }
         />
       </section>
