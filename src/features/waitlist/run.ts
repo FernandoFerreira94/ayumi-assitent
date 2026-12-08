@@ -1,5 +1,5 @@
 import "server-only";
-import { and, eq, lte, sql } from "drizzle-orm";
+import { and, eq, inArray, lte, sql } from "drizzle-orm";
 import { getDb, withTenant, type Tx } from "@/db/client";
 import { tenants, waitlistEntries, waitlistOffers } from "@/db/schema";
 import { waitlistAvisos } from "@/features/notifications/core";
@@ -14,7 +14,8 @@ const TENANT = sql`nullif(current_setting('app.tenant_id', true), '')::uuid`;
 
 /**
  * Uma rodada de um estúdio: vence as entradas velhas, acha os horários que servem e avisa só o que ainda não foi
- * avisado (o UNIQUE de `waitlist_offers` decide). Vários horários novos viram um único push, para não encher a tela.
+ * avisado. Vários horários novos viram um único push, para não encher a tela. A oferta só é gravada depois que o
+ * push chegou a alguém: sem aparelho inscrito ou com falha de envio, a próxima rodada tenta de novo.
  */
 export async function notifyWaitlist(tx: Tx, port: PushPort, now: Date): Promise<PushRun> {
   await tx
@@ -23,27 +24,40 @@ export async function notifyWaitlist(tx: Tx, port: PushPort, now: Date): Promise
     .where(and(eq(waitlistEntries.status, "waiting"), lte(waitlistEntries.expiresAt, now)));
 
   const openings = await matchWaitlist(tx, now);
+  if (openings.length === 0) return { sent: 0, removed: 0, failed: 0 };
+
+  const offered = await tx
+    .select({ entryId: waitlistOffers.entryId, slotStart: waitlistOffers.slotStart })
+    .from(waitlistOffers)
+    .where(
+      inArray(
+        waitlistOffers.entryId,
+        openings.flatMap((o) => o.entries.map((e) => e.id)),
+      ),
+    );
+  const seen = new Set(offered.map((r) => `${r.entryId}|${r.slotStart.getTime()}`));
   const fresh: typeof openings = [];
   for (const o of openings) {
-    const inserted = await tx
-      .insert(waitlistOffers)
-      .values(o.entries.map((e) => ({ tenantId: TENANT, entryId: e.id, slotStart: o.slotStart })))
-      .onConflictDoNothing()
-      .returning({ entryId: waitlistOffers.entryId });
-    const ids = new Set(inserted.map((r) => r.entryId));
-    const entries = o.entries.filter((e) => ids.has(e.id));
+    const entries = o.entries.filter((e) => !seen.has(`${e.id}|${o.slotStart.getTime()}`));
     if (entries.length > 0) fresh.push({ ...o, entries });
   }
   if (fresh.length === 0) return { sent: 0, removed: 0, failed: 0 };
 
   const [first] = waitlistAvisos(fresh);
-  return sendToAll(tx, port, {
+  const result = await sendToAll(tx, port, {
     title: "bubbly",
     body:
       fresh.length === 1 ? `${first.title}. ${first.hint}` : `Abriram ${fresh.length} horários para a lista de espera.`,
     url: `/calendario?d=${fresh[0].date}`,
     tag: "waitlist",
   });
+  if (result.sent > 0) {
+    await tx
+      .insert(waitlistOffers)
+      .values(fresh.flatMap((o) => o.entries.map((e) => ({ tenantId: TENANT, entryId: e.id, slotStart: o.slotStart }))))
+      .onConflictDoNothing();
+  }
+  return result;
 }
 
 /** Todos os estúdios. Erro de um não para os outros. */

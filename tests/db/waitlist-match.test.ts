@@ -113,4 +113,40 @@ d("aviso de horário aberto (Postgres real)", () => {
     expect(rows).toHaveLength(1);
     expect(rows[0].entries.map((e) => e.clientName)).toEqual(["Bia Lima", "Ana Souza"]);
   });
+
+  it("push que não chega a ninguém não queima o horário: a próxima rodada tenta de novo", async () => {
+    await reset();
+    await entry(ana, curto);
+    const failing = { send: async () => { throw new Error("rede fora"); } };
+    const a = await withTenant(T, (tx) => run.notifyWaitlist(tx, failing, NOW));
+    expect(a).toMatchObject({ sent: 0, failed: 1 });
+    expect(await admin`select 1 from waitlist_offers where tenant_id = ${T}`).toHaveLength(0);
+    const b = await withTenant(T, (tx) => run.notifyWaitlist(tx, port, NOW));
+    expect(b.sent).toBe(1);
+  });
+
+  it("entrada nova no mesmo horário já avisado para outra gera aviso novo", async () => {
+    await reset();
+    await entry(ana, curto);
+    await withTenant(T, (tx) => run.notifyWaitlist(tx, port, NOW));
+    await entry(bia, curto);
+    const r = await withTenant(T, (tx) => run.notifyWaitlist(tx, port, NOW));
+    expect(r.sent).toBe(1);
+    expect(await admin`select 1 from waitlist_offers where tenant_id = ${T}`).toHaveLength(4);
+  });
+
+  it("outro estúdio não vê a lista nem recebe ofertas", async () => {
+    await reset();
+    await entry(ana, curto);
+    const [{ id: O }] = await admin`insert into tenants (name) values ('Estúdio Outro') returning id`;
+    try {
+      await admin`insert into working_hours (tenant_id,weekday,opens,closes) values (${O},4,'14:00','15:00')`;
+      expect(await withTenant(O, (tx) => match.matchWaitlist(tx, NOW))).toEqual([]);
+      const r = await withTenant(O, (tx) => run.notifyWaitlist(tx, port, NOW));
+      expect(r.sent).toBe(0);
+      expect(await admin`select 1 from waitlist_offers where tenant_id = ${O}`).toHaveLength(0);
+    } finally {
+      await admin`delete from tenants where id = ${O}`;
+    }
+  });
 });
