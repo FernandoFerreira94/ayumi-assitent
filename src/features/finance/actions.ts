@@ -236,7 +236,9 @@ export async function listCategories(): Promise<ActionResult<CustomCategoryRow[]
 
 /** Define a meta de ganhos do mês (campo "goal" em reais); vazio remove a meta. */
 export async function saveMonthlyGoal(fd: FormData): Promise<ActionResult> {
-  const { tenantId } = await requireTenant();
+  const writable = await writableOrReadOnly();
+  if (!writable.ok) return fail("ACCOUNT_READ_ONLY");
+  const { tenantId } = writable;
   const goal = parseGoal(String(fd.get("goal") ?? ""));
   if (goal === null) return fail("VALIDATION", "goal");
   try {

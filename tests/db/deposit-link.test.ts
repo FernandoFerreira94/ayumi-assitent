@@ -32,7 +32,10 @@ vi.mock("@/features/payments/urls", async (orig) => {
   };
 });
 const session = vi.hoisted(() => ({ tenantId: "" }));
-vi.mock("@/lib/tenant", () => ({ requireTenant: async () => ({ tenantId: session.tenantId, userId: null }) }));
+vi.mock("@/lib/tenant", () => {
+  const who = async () => ({ tenantId: session.tenantId, userId: null });
+  return { requireTenant: who, requireWritableTenant: who };
+});
 vi.mock("next/cache", () => ({ revalidatePath: vi.fn() }));
 
 const url = process.env.DATABASE_URL;

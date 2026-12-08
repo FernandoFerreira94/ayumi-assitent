@@ -142,7 +142,9 @@ export async function applyServicePrice(
   ids: string[],
   notify: boolean,
 ): Promise<ActionResult<{ changed: number; kept: number; notified: number }>> {
-  const { tenantId } = await requireTenant();
+  const writable = await writableOrReadOnly();
+  if (!writable.ok) return fail("ACCOUNT_READ_ONLY");
+  const { tenantId } = writable;
   const p = z.object({ serviceId: uuid, ids: z.array(uuid).max(500), notify: z.boolean() }).safeParse({ serviceId, ids, notify });
   if (!p.success) return fail("VALIDATION");
   try {

@@ -109,7 +109,9 @@ const UUID = /^[0-9a-f-]{36}$/i;
 /** Resultado de sendDepositLinkNow como ação: erro vira o código do catálogo; "pulado" também (não saiu nada). */
 async function sendDepositNow(appointmentId: unknown): Promise<ActionResult<{ expiresLabel: string }>> {
   if (typeof appointmentId !== "string" || !UUID.test(appointmentId)) return fail("VALIDATION");
-  const { tenantId } = await requireTenant();
+  const writable = await writableOrReadOnly();
+  if (!writable.ok) return fail("ACCOUNT_READ_ONLY");
+  const { tenantId } = writable;
   const o = await sendDepositLinkNow(tenantId, appointmentId);
   if (o.r !== "sent") return fail(o.code ?? "UNKNOWN");
   return ok({ expiresLabel: o.expiresAt ? fmt(o.expiresAt) : "" });
@@ -122,7 +124,9 @@ async function sendDepositNow(appointmentId: unknown): Promise<ActionResult<{ ex
  */
 export async function resendDepositLinkAction(appointmentId: unknown): Promise<ActionResult<{ expiresLabel: string }>> {
   if (typeof appointmentId !== "string" || !UUID.test(appointmentId)) return fail("VALIDATION");
-  const { tenantId } = await requireTenant();
+  const writable = await writableOrReadOnly();
+  if (!writable.ok) return fail("ACCOUNT_READ_ONLY");
+  const { tenantId } = writable;
   // "Mandar novo link" é do quadro do Mercado Pago: no Pix próprio o caminho é "Cobrar sinal" em Mensagens
   const [t] = await getDb().select({ mode: tenants.depositMode }).from(tenants).where(eq(tenants.id, tenantId));
   if (t?.mode !== "mercadopago") return fail("PAY_LINK_OFF");
@@ -158,7 +162,9 @@ export async function setDepositLinkAtAction(
   time: unknown,
 ): Promise<ActionResult<{ linkAt: string }>> {
   if (typeof appointmentId !== "string" || !UUID.test(appointmentId)) return fail("VALIDATION");
-  const { tenantId } = await requireTenant();
+  const writable = await writableOrReadOnly();
+  if (!writable.ok) return fail("ACCOUNT_READ_ONLY");
+  const { tenantId } = writable;
   const now = new Date();
   try {
     return await withTenant(tenantId, async (tx) => {

@@ -185,7 +185,8 @@ d("webhook de assinaturas do Mercado Pago (Postgres real)", () => {
 
   it("cobrança aprovada depois de pending_change: atualiza o valor no MP, aplica a mudança e limpa", async () => {
     const id = await sub("active", { mp: "pre-1" });
-    const requestedAt = new Date(Date.now() - 86_400_000).toISOString();
+    // um dia antes do pagamento do fixture (data fixa): não depende do relógio da máquina
+    const requestedAt = new Date(Date.parse("2026-12-07T12:00:00Z") - 86_400_000).toISOString();
     await admin`update billing_subscriptions set pending_change = ${admin.json({ planId: "individual", interval: "month", autoAgenda: false, amountCents: 3000, requestedAt })},
       auto_agenda = true, amount_cents = 3990 where id = ${id}`;
     const gw = gwWith(undefined, ap());
@@ -197,7 +198,8 @@ d("webhook de assinaturas do Mercado Pago (Postgres real)", () => {
 
   it("se o MP recusar a troca de valor, a mudança segue agendada e o aviso vira 500", async () => {
     const id = await sub("active", { mp: "pre-1" });
-    const requestedAt = new Date(Date.now() - 86_400_000).toISOString();
+    // um dia antes do pagamento do fixture (data fixa): não depende do relógio da máquina
+    const requestedAt = new Date(Date.parse("2026-12-07T12:00:00Z") - 86_400_000).toISOString();
     await admin`update billing_subscriptions set pending_change = ${admin.json({ planId: "individual", interval: "month", autoAgenda: false, amountCents: 3000, requestedAt })} where id = ${id}`;
     const gw = gwWith(undefined, ap());
     gw.updatePreapprovalAmount.mockRejectedValue(new MpApiError(500));
