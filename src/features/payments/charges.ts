@@ -2,7 +2,7 @@ import "server-only";
 import { createHash, randomBytes } from "node:crypto";
 import { and, eq, isNotNull, isNull, sql } from "drizzle-orm";
 import type { Tx } from "@/db/client";
-import { appointments, clientLedger, paymentsOnline, tenants } from "@/db/schema";
+import { appointments, clientLedger, clientPackages, paymentsOnline, tenants } from "@/db/schema";
 import { activatePaidPackage } from "@/features/wallet/packages";
 import { afterPaymentChange, depositPending } from "@/features/appointments/core";
 import {
@@ -186,7 +186,14 @@ export async function payCharge(tx: Tx, gw: PaymentGateway, chargeId: string, in
     .from(tenants)
     .where(eq(tenants.id, c.tenantId));
   if (input.method === "cartao" && !t?.card) return { ok: false as const, code: "CARD_OFF" as const };
-  const description = `${c.kind === "balance" ? "Restante" : "Sinal"} · ${t?.name ?? "agendamento"}`.slice(0, 120);
+  let description = `${c.kind === "balance" ? "Restante" : "Sinal"} · ${t?.name ?? "agendamento"}`.slice(0, 120);
+  if (c.kind === "package" && c.clientPackageId) {
+    const [pk] = await tx
+      .select({ name: clientPackages.name })
+      .from(clientPackages)
+      .where(eq(clientPackages.id, c.clientPackageId));
+    description = `Pacote · ${pk?.name ?? t?.name ?? "pacote"}`.slice(0, 120);
+  }
   const p =
     input.method === "pix"
       ? await gw.createPix(acc.accessToken, {

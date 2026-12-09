@@ -1,7 +1,7 @@
 import "server-only";
 import { and, eq } from "drizzle-orm";
 import { getDb, withTenant } from "@/db/client";
-import { appointments, clients, paymentAccounts, paymentsOnline, services, tenants } from "@/db/schema";
+import { appointments, clientPackages, clients, paymentAccounts, paymentsOnline, services, tenants } from "@/db/schema";
 import { serviceLabel } from "@/features/appointments/core";
 import { isFullRequest } from "@/features/appointments/reservation";
 import { slotLabel } from "@/features/reminders/text";
@@ -27,7 +27,9 @@ export type PayState = "open" | "paid" | "expired" | "closed";
 export type PayView = {
   state: PayState;
   /** 'balance' = link do restante (a página fala em "restante", não em "sinal", e não pede confirmar o horário) */
-  kind: "deposit" | "balance";
+  kind: "deposit" | "balance" | "package";
+  /** Cobrança de pacote (venda por link): nome e sessões; null nos demais. A página não fala de horário. */
+  pkg: { name: string; sessions: number } | null;
   salon: string;
   city: string | null;
   client: string;
@@ -109,6 +111,10 @@ export async function loadPayView(linkToken: string, now = new Date()): Promise<
         pixQr: paymentsOnline.pixQr,
         pixQrBase64: paymentsOnline.pixQrBase64,
         appointmentId: appointments.id,
+        pkgName: clientPackages.name,
+        pkgSessions: clientPackages.sessionsTotal,
+        pkgCancelledAt: clientPackages.cancelledAt,
+        pkgAwaiting: clientPackages.awaitingCents,
         apptStatus: appointments.status,
         startsAt: appointments.startsAt,
         priceCents: appointments.priceCents,
@@ -129,17 +135,67 @@ export async function loadPayView(linkToken: string, now = new Date()): Promise<
         accountStatus: paymentAccounts.status,
       })
       .from(paymentsOnline)
-      .innerJoin(appointments, eq(appointments.id, paymentsOnline.appointmentId))
-      .innerJoin(services, eq(services.id, appointments.serviceId))
+      // Cobrança de pacote (0128) não tem horário: appointments/services/client_packages entram por left join
+      .leftJoin(appointments, eq(appointments.id, paymentsOnline.appointmentId))
+      .leftJoin(services, eq(services.id, appointments.serviceId))
+      .leftJoin(clientPackages, eq(clientPackages.id, paymentsOnline.clientPackageId))
       .innerJoin(clients, eq(clients.id, paymentsOnline.clientId))
       .innerJoin(tenants, eq(tenants.id, paymentsOnline.tenantId))
       .leftJoin(paymentAccounts, eq(paymentAccounts.tenantId, paymentsOnline.tenantId))
       .where(eq(paymentsOnline.linkTokenHash, hashLinkToken(linkToken)));
     if (!r) return null;
-    // Cobrança de pacote (0128) tem outra página; esta só atende horário (o join acima já a exclui)
-    if (r.kind === "package") return null;
-    const paid = await appointmentPaidCents(tx, r.appointmentId);
     const connected = r.depositMode === "mercadopago" && r.accountStatus === "active";
+    if (r.kind === "package") {
+      if (!r.pkgName || r.pkgSessions === null) return null;
+      // Pacote cancelado ou já pago por outro meio: o link fecha (pago por este link continua "paid")
+      const live = !r.pkgCancelledAt && r.pkgAwaiting !== null;
+      const state: PayState =
+        r.status === "paid"
+          ? "paid"
+          : r.status !== "open" || !live || !connected
+            ? r.status === "expired"
+              ? "expired"
+              : "closed"
+            : r.expiresAt <= now
+              ? "expired"
+              : "open";
+      return {
+        state,
+        kind: "package",
+        pkg: { name: r.pkgName, sessions: r.pkgSessions },
+        salon: r.salon,
+        city: r.city,
+        client: firstName(r.client),
+        service: r.pkgName,
+        when: "",
+        whenLong: "",
+        untilLabel: "",
+        amountCents: r.amountCents,
+        restCents: 0,
+        expiresLabel: expiresFmt(r.expiresAt),
+        acceptCard: r.acceptCard && !!r.publicKey,
+        publicKey: r.publicKey ?? null,
+        hasEmail: !!r.email && EMAIL.test(r.email),
+        pix: r.pixQr ? { qr: r.pixQr, qrBase64: r.pixQrBase64 } : null,
+        method: r.method ?? null,
+        priceCents: r.amountCents,
+        full: true,
+        expiresAt: r.expiresAt.toISOString(),
+        address: r.address?.trim() || null,
+        mapUrl: r.address?.trim() ? mapLinkUrl(tenantId) : null,
+        calendarUrl: null,
+        contactPhone: r.businessPhone ? r.businessPhone.replace(/\D/g, "") : null,
+        receipt:
+          state === "paid"
+            ? {
+                paidLabel: expiresFmt(r.paidAt ?? now),
+                ref: r.mpPaymentId ? r.mpPaymentId.slice(-6).toUpperCase() : null,
+              }
+            : null,
+      };
+    }
+    if (!r.appointmentId || !r.startsAt || !r.apptStatus || r.priceCents === null) return null;
+    const paid = await appointmentPaidCents(tx, r.appointmentId);
     const state: PayState =
       r.status === "paid"
         ? "paid"
@@ -154,6 +210,7 @@ export async function loadPayView(linkToken: string, now = new Date()): Promise<
     return {
       state,
       kind: r.kind,
+      pkg: null,
       salon: r.salon,
       city: r.city,
       client: firstName(r.client),
