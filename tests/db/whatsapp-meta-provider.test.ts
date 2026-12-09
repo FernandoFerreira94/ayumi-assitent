@@ -131,4 +131,46 @@ d("WhatsApp Meta no provedor e no encerramento (Postgres real)", () => {
     expect(sent.some((s) => s.method === "DELETE" && s.url.endsWith("/waba-M/subscribed_apps"))).toBe(true);
     expect((await admin`select count(*)::int as n from whatsapp_meta_accounts where tenant_id = ${M}`)[0].n).toBe(0);
   });
+
+  it("tenantIdByPhoneNumberId: acha o salão Meta pelo phone_number_id", async () => {
+    expect(await provider.tenantIdByPhoneNumberId("pn-M")).toBe(M);
+    expect(await provider.tenantIdByPhoneNumberId("pn-fantasma")).toBeNull();
+  });
+
+  it("tenantIdByPhoneNumberId: salão que voltou para a Evolution não processa", async () => {
+    await admin`update tenants set whatsapp_provider = 'evolution' where id = ${M}`;
+    expect(await provider.tenantIdByPhoneNumberId("pn-M")).toBeNull();
+  });
+
+  it("fetchMedia: salão Meta baixa pela Graph com o token do salão; salão Evolution sem instância segue null", async () => {
+    const prev = { ...process.env };
+    process.env.WHATSAPP_META_ENABLED = "1";
+    process.env.META_GRAPH_VERSION = "v99.0";
+    const auths: string[] = [];
+    vi.stubGlobal(
+      "fetch",
+      vi.fn(async (u: string, init?: RequestInit) => {
+        sent.push({ method: "GET", url: String(u), body: "" });
+        auths.push(String((init?.headers as Record<string, string>)?.Authorization));
+        return String(u).endsWith("/MEDIA9")
+          ? new Response(JSON.stringify({ url: "https://lookaside.fbsbx.com/m", mime_type: "application/pdf", file_size: 2 }), { status: 200 })
+          : new Response(new Uint8Array([1, 2]), { status: 200 });
+      }),
+    );
+    try {
+      const { fetchMedia } = await import("@/features/deposit-proofs/media");
+      const file = await fetchMedia(M, "MEDIA9");
+      expect(file?.mime).toBe("application/pdf");
+      expect(file?.data.length).toBe(2);
+      expect(auths).toEqual([`Bearer ${FAKE}`, `Bearer ${FAKE}`]);
+      expect(sent[0].url).toBe("https://graph.facebook.com/v99.0/MEDIA9");
+      // Flag desligada: nenhuma chamada
+      sent.length = 0;
+      process.env.WHATSAPP_META_ENABLED = "";
+      expect(await fetchMedia(M, "MEDIA9")).toBeNull();
+      expect(sent).toHaveLength(0);
+    } finally {
+      process.env = prev;
+    }
+  });
 });

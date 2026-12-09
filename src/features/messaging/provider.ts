@@ -113,6 +113,19 @@ export async function tenantIdByInstance(instance: string): Promise<string | nul
   return r?.id ?? null;
 }
 
+/**
+ * O salão dono de um número da Meta (`phone_number_id` do webhook); null se nenhum.
+ * Só conta quem está no provedor Meta: conta que ficou para trás depois de voltar à Evolution não processa.
+ */
+export async function tenantIdByPhoneNumberId(phoneNumberId: string): Promise<string | null> {
+  const [r] = await getDb()
+    .select({ id: tenants.id })
+    .from(whatsappMetaAccounts)
+    .innerJoin(tenants, eq(tenants.id, whatsappMetaAccounts.tenantId))
+    .where(and(eq(whatsappMetaAccounts.phoneNumberId, phoneNumberId), eq(tenants.whatsappProvider, "meta")));
+  return r?.id ?? null;
+}
+
 /** Administração do WhatsApp de um salão (estado, número, desconectar), qualquer que seja o provedor. */
 export interface TenantWaAdmin {
   state(): Promise<WaState>;

@@ -493,7 +493,8 @@ export async function handleInbound(msg: InboundText, deps: InboundDeps): Promis
         client: step.client,
         appointmentId: step.appointmentId,
         messageId: step.messageId,
-        externalId: msg.externalId,
+        // Evolution baixa pelo id da mensagem; a Meta, pelo id da mídia
+        externalId: msg.attachment?.externalId ?? msg.externalId,
       },
       { ...deps.proofs!, port: await deps.portFor(tenantId).catch(() => null), push: deps.push, now },
     );

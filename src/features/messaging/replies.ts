@@ -146,7 +146,12 @@ export type InboundText = {
   /** Id da mensagem que a cliente citou ao responder (resposta com citação no WhatsApp) */
   quotedId?: string | null;
   /** Foto ou PDF que a cliente mandou (pode ser o comprovante do sinal): baixado pela Evolution só se precisar */
-  attachment?: { kind: "image" | "pdf"; mime: string };
+  attachment?: {
+    kind: "image" | "pdf";
+    mime: string;
+    /** Id para baixar o arquivo quando difere do da mensagem (Meta: media_id; Evolution baixa pelo id da mensagem). */
+    externalId?: string;
+  };
 };
 
 type Key = { remoteJid?: string; remoteJidAlt?: string; senderPn?: string; fromMe?: boolean; id?: string };
