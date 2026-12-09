@@ -32,12 +32,12 @@ describe("tiques da mensagem (situação no WhatsApp)", () => {
 
   it("lê o messages.update da Evolution 2.3 e ignora o que não é nosso", () => {
     const body = (data: object) => ({ event: "messages.update", instance: "studio-x", data });
-    expect(parseDeliveryUpdate(body({ keyId: "ABC", fromMe: true, status: "DELIVERY_ACK" }))).toEqual([
-      { instance: "studio-x", externalId: "ABC", delivery: "delivered" },
+    expect(parseDeliveryUpdate(body({ keyId: "ABC", fromMe: true, status: "DELIVERY_ACK" }), "t-1")).toEqual([
+      { tenantId: "t-1", externalId: "ABC", delivery: "delivered" },
     ]);
-    expect(parseDeliveryUpdate(body({ keyId: "ABC", fromMe: false, status: "READ" }))).toEqual([]);
-    expect(parseDeliveryUpdate(body({ keyId: "ABC", fromMe: true, status: "DELETED" }))).toEqual([]);
-    expect(parseDeliveryUpdate({ event: "messages.upsert", instance: "studio-x", data: {} })).toBeNull();
+    expect(parseDeliveryUpdate(body({ keyId: "ABC", fromMe: false, status: "READ" }), "t-1")).toEqual([]);
+    expect(parseDeliveryUpdate(body({ keyId: "ABC", fromMe: true, status: "DELETED" }), "t-1")).toEqual([]);
+    expect(parseDeliveryUpdate({ event: "messages.upsert", instance: "studio-x", data: {} }, "t-1")).toBeNull();
   });
 
   it("acha a mensagem do envio marcado e o último link de pagamento", () => {

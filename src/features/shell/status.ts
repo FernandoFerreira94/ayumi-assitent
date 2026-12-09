@@ -1,21 +1,18 @@
 import "server-only";
-import { eq } from "drizzle-orm";
 import { cache } from "react";
 import { getDb, withTenant } from "@/db/client";
-import { tenants } from "@/db/schema";
 import { listPendencias } from "@/features/appointments/pendencias";
 import { isGoogleConnected } from "@/features/google/server";
-import { adminFromEnv } from "@/features/messaging/evolution-admin";
-import { currentState } from "@/features/whatsapp/core";
+import { adminForTenant, loadWaTenant } from "@/features/messaging/provider";
 
 export type WhatsAppState = "open" | "other" | "unavailable";
 
 export async function whatsappState(tenantId: string): Promise<WhatsAppState> {
-  const admin = adminFromEnv();
-  if (!admin) return "unavailable";
   try {
-    const [t] = await getDb().select({ i: tenants.whatsappInstance }).from(tenants).where(eq(tenants.id, tenantId));
-    return (await currentState(admin, t?.i ?? null)) === "open" ? "open" : "other";
+    const t = await loadWaTenant(getDb(), tenantId);
+    const admin = t ? adminForTenant(t) : null;
+    if (!admin) return "unavailable";
+    return (await admin.state()) === "open" ? "open" : "other";
   } catch {
     return "unavailable";
   }

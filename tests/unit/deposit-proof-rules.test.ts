@@ -141,7 +141,7 @@ describe("webhook: foto e PDF", () => {
       event: "messages.upsert",
       instance: "s1",
       data: { key: { id: "m1", remoteJid: "5511987655555@s.whatsapp.net", fromMe: false }, message },
-    });
+    }, "t-1");
   it("foto sem legenda vira mídia com anexo; com legenda mantém o texto e o anexo", () => {
     expect(up({ imageMessage: { mimetype: "image/png" } })).toMatchObject({
       text: "[foto]",
@@ -183,7 +183,7 @@ describe("webhook: foto e PDF", () => {
         key: { id: "m2", remoteJid: "5511987655555@s.whatsapp.net", fromMe: true },
         message: { imageMessage: { caption: "olha" } },
       },
-    });
+    }, "t-1");
     expect(r?.attachment).toBeUndefined();
   });
 });

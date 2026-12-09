@@ -15,7 +15,7 @@ d("cliente responde SAIR / VOLTAR (Postgres real)", () => {
   const sent: string[] = [];
   const classify = vi.fn(async () => null);
   const deps = {
-    portFor: () => ({
+    portFor: async () => ({
       sendText: async (_to: string, t: string) => {
         sent.push(t);
         return { id: `ack${sent.length}` };
@@ -26,7 +26,7 @@ d("cliente responde SAIR / VOLTAR (Postgres real)", () => {
     now,
   };
   const msg = (id: string, text: string) => ({
-    instance: "studio-o",
+    tenantId: T,
     externalId: id,
     fromMe: false,
     phoneDigits: "5511987650000",

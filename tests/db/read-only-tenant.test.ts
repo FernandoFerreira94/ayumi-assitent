@@ -121,8 +121,8 @@ d("conta só para consulta: guarda de escrita e automações paradas (Postgres r
     await admin`update appointments set reminder_sent_at = ${now.toISOString()} where tenant_id = ${RO}`;
     const sendText = vi.fn(async () => ({ id: "x" }));
     const classify = vi.fn(async () => null);
-    const deps = { portFor: () => ({ sendText }), push: null, classify, now };
-    const msg = { instance: "inst-ro", externalId: "m1", fromMe: false, phoneDigits: "5511977770001", text: "1" };
+    const deps = { portFor: async () => ({ sendText }), push: null, classify, now };
+    const msg = { tenantId: RO, externalId: "m1", fromMe: false, phoneDigits: "5511977770001", text: "1" };
 
     expect(await handleInbound(msg, deps)).toEqual({ handled: false, reason: "tenant" });
     expect(sendText).not.toHaveBeenCalled();
@@ -133,7 +133,7 @@ d("conta só para consulta: guarda de escrita e automações paradas (Postgres r
     // controle: o estabelecimento normal, com o mesmo cenário, responde
     await appt(OK, hours(20), "pending_confirmation");
     await admin`update appointments set reminder_sent_at = ${now.toISOString()} where tenant_id = ${OK}`;
-    const r = await handleInbound({ ...msg, instance: "inst-ok", externalId: "m2", phoneDigits: "5511977770002" }, deps);
+    const r = await handleInbound({ ...msg, tenantId: OK, externalId: "m2", phoneDigits: "5511977770002" }, deps);
     expect(r).toMatchObject({ handled: true, intent: "confirm" });
     expect(sendText).toHaveBeenCalled();
   });

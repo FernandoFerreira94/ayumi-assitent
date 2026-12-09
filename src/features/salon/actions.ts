@@ -9,7 +9,7 @@ import { requireTenant } from "@/lib/tenant";
 import { writableOrReadOnly } from "@/lib/writable";
 import { joinOwnerName } from "./owner-name";
 import { aiSettingsInput, onboardingSalonInput, personNameInput, salonInput } from "./schema";
-import { adminFromEnv } from "@/features/messaging/evolution-admin";
+import { disconnectTenantWa } from "@/features/messaging/provider";
 import { revokeGoogleOfUser } from "@/features/google/server";
 import { DELETE_CONFIRM, deleteAccountData } from "./delete-account";
 import { exportTenantData, type ExportFiles } from "./export-data";
@@ -106,15 +106,7 @@ export async function deleteAccount(confirm: string): Promise<ActionResult> {
   const { userId } = await requireTenant();
   if (String(confirm ?? "").trim().toUpperCase() !== DELETE_CONFIRM) return fail("VALIDATION", "confirm");
   try {
-    const admin = adminFromEnv();
-    await deleteAccountData(userId, {
-      revokeGoogle: revokeGoogleOfUser,
-      removeInstance: async (i) => {
-        if (!admin) return;
-        await admin.logout(i).catch(() => undefined);
-        await admin.remove(i);
-      },
-    });
+    await deleteAccountData(userId, { revokeGoogle: revokeGoogleOfUser, disconnect: disconnectTenantWa });
     return ok();
   } catch (e) {
     console.error(JSON.stringify({ level: "error", msg: "delete_account_failed", err: e instanceof Error ? e.name : "unknown" }));

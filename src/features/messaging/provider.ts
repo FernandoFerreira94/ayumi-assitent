@@ -1,6 +1,7 @@
 import { eq, sql, type SQL } from "drizzle-orm";
-import type { getDb, Tx } from "@/db/client";
+import { getDb, type Tx } from "@/db/client";
 import { tenants, whatsappMetaAccounts } from "@/db/schema";
+import { adminFromEnv, type WaState } from "./evolution-admin";
 import { messagingForInstance } from "./evolution";
 import type { MessagingPort } from "./port";
 
@@ -73,4 +74,39 @@ export const waConnectedSql: SQL = sql`(
 export async function messagingForTenant(t: WaTenant, env = process.env): Promise<MessagingPort | null> {
   if (t.provider === "evolution") return t.instance ? messagingForInstance(t.instance, env) : null;
   return null; // Meta: ligado na Tarefa 7
+}
+
+/** O salão dono de uma instância da Evolution (o webhook traduz uma vez na entrada); null se nenhum. */
+export async function tenantIdByInstance(instance: string): Promise<string | null> {
+  const [r] = await getDb().select({ id: tenants.id }).from(tenants).where(eq(tenants.whatsappInstance, instance));
+  return r?.id ?? null;
+}
+
+/** Administração do WhatsApp de um salão (estado, número, desconectar), qualquer que seja o provedor. */
+export interface TenantWaAdmin {
+  state(): Promise<WaState>;
+  number(): Promise<string | null>;
+  disconnect(): Promise<void>;
+}
+
+/** null = sem como administrar (Evolution sem configuração no ambiente; Meta, até a Tarefa 7). */
+export function adminForTenant(t: WaTenant, env = process.env): TenantWaAdmin | null {
+  if (t.provider !== "evolution") return null;
+  const admin = adminFromEnv(env);
+  if (!admin) return null;
+  const instance = t.instance;
+  return {
+    state: async () => (instance ? admin.state(instance) : "none"),
+    number: async () => (instance ? admin.number(instance) : null),
+    disconnect: async () => {
+      if (!instance) return;
+      await admin.logout(instance).catch(() => undefined);
+      await admin.remove(instance);
+    },
+  };
+}
+
+/** Desconecta o WhatsApp do salão (exclusão/limpeza de conta). Sem administração disponível, não faz nada. */
+export async function disconnectTenantWa(t: WaTenant): Promise<void> {
+  await adminForTenant(t)?.disconnect();
 }

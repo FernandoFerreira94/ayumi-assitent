@@ -56,7 +56,7 @@ function memoryStore() {
 
 let n = 0;
 const inbound = (text: string, extra: Partial<InboundText> = {}): InboundText => ({
-  instance: "bubbly-bolha",
+  tenantId: "bolha",
   externalId: `M${++n}`,
   fromMe: false,
   phoneDigits: PHONE.slice(1),

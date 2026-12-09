@@ -15,13 +15,13 @@ d("eco do WhatsApp x mensagem do sistema (Postgres real)", () => {
   const now = new Date();
   const at = (h: number) => new Date(now.getTime() + h * 3_600_000).toISOString();
   const deps = {
-    portFor: () => ({ sendText: async () => ({ id: "nunca" }) }),
+    portFor: async () => ({ sendText: async () => ({ id: "nunca" }) }),
     push: null,
     now,
   };
   const echo = (id: string, text: string) =>
     handleInbound(
-      { instance: "studio-eco", externalId: id, fromMe: true, phoneDigits: "5511987650009", text },
+      { tenantId: T, externalId: id, fromMe: true, phoneDigits: "5511987650009", text },
       deps,
     );
   const system = (id: string, kind: "reminder" | "auto_reply" | "manual", body: string) =>
@@ -65,7 +65,7 @@ d("eco do WhatsApp x mensagem do sistema (Postgres real)", () => {
   it("eco com tique já recebido mantém o tique", async () => {
     const { applyDeliveries } = await import("@/features/messaging/delivery");
     await echo("e2", "Resposta automática");
-    expect(await applyDeliveries([{ instance: "studio-eco", externalId: "e2", delivery: "delivered" }])).toBe(1);
+    expect(await applyDeliveries([{ tenantId: T, externalId: "e2", delivery: "delivered" }])).toBe(1);
     await system("e2", "auto_reply", "Resposta automática");
     expect((await row("e2"))[0]).toMatchObject({ kind: "auto_reply", delivery: "delivered" });
   });

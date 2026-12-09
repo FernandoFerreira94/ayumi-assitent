@@ -51,35 +51,35 @@ d("tiques das mensagens enviadas (Postgres real)", () => {
     expect(await state()).toBe("pending");
 
     // Celular do cliente sem internet: o WhatsApp recebeu, mas não entregou
-    expect(await applyDeliveries(parseDeliveryUpdate(upd("SERVER_ACK"))!)).toBe(1);
+    expect(await applyDeliveries(parseDeliveryUpdate(upd("SERVER_ACK"), T)!)).toBe(1);
     const off = await loadAppointmentMessages(T, A, now);
     expect(off.ok && off.data.booking.delivery).toBe("sent");
 
-    await applyDeliveries(parseDeliveryUpdate(upd("READ"))!);
+    await applyDeliveries(parseDeliveryUpdate(upd("READ"), T)!);
     expect(await state()).toBe("read");
     // Entregue atrasado não desfaz o "lida"
-    expect(await applyDeliveries(parseDeliveryUpdate(upd("DELIVERY_ACK"))!)).toBe(0);
+    expect(await applyDeliveries(parseDeliveryUpdate(upd("DELIVERY_ACK"), T)!)).toBe(0);
     expect(await state()).toBe("read");
   });
 
   it("aviso de mensagem que não é nossa espera um instante e desiste sem erro", async () => {
     const { applyDeliveries, parseDeliveryUpdate } = await import("@/features/messaging/delivery");
     const waits: number[] = [];
-    const saved = await applyDeliveries(parseDeliveryUpdate(upd("SERVER_ACK", "outra"))!, async (ms) => {
+    const saved = await applyDeliveries(parseDeliveryUpdate(upd("SERVER_ACK", "outra"), T)!, async (ms) => {
       waits.push(ms);
     });
     expect(saved).toBe(0);
     expect(waits).toEqual([1500]);
     // Entregue/lida de mensagem desconhecida nem espera
-    await applyDeliveries(parseDeliveryUpdate(upd("READ", "outra"))!, async (ms) => {
+    await applyDeliveries(parseDeliveryUpdate(upd("READ", "outra"), T)!, async (ms) => {
       waits.push(ms);
     });
     expect(waits).toEqual([1500]);
   });
 
-  it("instância de outro estabelecimento não mexe nas mensagens daqui", async () => {
+  it("outro estabelecimento não mexe nas mensagens daqui", async () => {
     const { applyDelivery } = await import("@/features/messaging/delivery");
-    expect(await applyDelivery({ instance: "studio-outro", externalId: "tick1", delivery: "failed" })).toBe("unknown");
+    expect(await applyDelivery({ tenantId: "00000000-0000-0000-0000-000000000000", externalId: "tick1", delivery: "failed" })).toBe("unknown");
     expect(await state()).toBe("read");
   });
 });

@@ -1,4 +1,6 @@
 import "server-only";
+import { getDb } from "@/db/client";
+import { loadWaTenant } from "@/features/messaging/provider";
 import type { ProofFile } from "./read";
 
 /** Comprovante maior que isso não é guardado nem lido (foto de celular comum fica bem abaixo). */
@@ -9,7 +11,7 @@ const TIMEOUT_MS = 15_000;
  * Baixa a foto/PDF de uma mensagem recebida pela Evolution (o webhook vem sem a mídia: `base64: false`).
  * `null` em qualquer falha: a profissional confere pela conversa.
  */
-export async function fetchMedia(
+export async function fetchEvolutionMedia(
   instance: string,
   messageId: string,
   env = process.env,
@@ -36,4 +38,11 @@ export async function fetchMedia(
   } catch {
     return null;
   }
+}
+
+/** Mídia do salão: só a Evolution entrega o arquivo por aqui (Meta ainda não); null se o salão não for dela. */
+export async function fetchMedia(tenantId: string, messageId: string): Promise<ProofFile | null> {
+  const t = await loadWaTenant(getDb(), tenantId);
+  if (!t || t.provider !== "evolution" || !t.instance) return null;
+  return fetchEvolutionMedia(t.instance, messageId);
 }

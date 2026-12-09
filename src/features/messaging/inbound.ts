@@ -67,7 +67,7 @@ const pushTitle = (
 };
 
 export type InboundDeps = {
-  portFor: (instance: string) => MessagingPort | null;
+  portFor: (tenantId: string) => Promise<MessagingPort | null>;
   push: PushPort | null;
   /** Modelo que entende mensagens que as regras simples não entenderam (opcional; sem ele, só avisa a dona) */
   classify?: (text: string, rules: string | null) => Promise<AiVerdict | null>;
@@ -205,7 +205,7 @@ async function quotedAppointment(
 }
 
 /**
- * Uma mensagem chegou pelo webhook. Liga ao estúdio (pela instância) e à cliente (pelo telefone),
+ * Uma mensagem chegou pelo webhook. Liga ao estúdio (pelo `tenantId` que a rota já resolveu) e à cliente (pelo telefone),
  * guarda na conversa e, se havia lembrete esperando resposta (ou resposta recente que ela pode corrigir),
  * entende a mensagem: o número sozinho ("2") vale pela regra (avisos antigos com menu); o resto, com a IA ligada,
  * vai primeiro para o modelo, e as regras de palavras ("ok", "confirmo"...) ficam de reserva (IA desligada, falhou,
@@ -229,7 +229,7 @@ export async function handleInbound(msg: InboundText, deps: InboundDeps): Promis
       closedAt: tenants.closedAt,
     })
     .from(tenants)
-    .where(eq(tenants.whatsappInstance, msg.instance));
+    .where(eq(tenants.id, msg.tenantId));
   if (!t) return { handled: false, reason: "tenant" };
   // Conta só para consulta: nada de resposta automática, IA ou aviso (decisão 07/12)
   if (t.readOnlySince || t.closedAt) return { handled: false, reason: "tenant" };
@@ -490,20 +490,19 @@ export async function handleInbound(msg: InboundText, deps: InboundDeps): Promis
     await handleDepositProof(
       {
         tenantId,
-        instance: msg.instance,
         client: step.client,
         appointmentId: step.appointmentId,
         messageId: step.messageId,
         externalId: msg.externalId,
       },
-      { ...deps.proofs!, port: deps.portFor(msg.instance), push: deps.push, now },
+      { ...deps.proofs!, port: await deps.portFor(tenantId), push: deps.push, now },
     );
     return { handled: true, intent: null, appointmentId: step.appointmentId };
   }
   if (step.kind === "optout") {
     // Responde uma vez (só quando mudou), mesmo à noite: é a resposta a um pedido dela e, sem ela, a cliente
     // não sabe se o SAIR valeu. A escolha já está gravada
-    if (step.ack) await sendAutoReply(deps, msg.instance, tenantId, step.client, null, step.ack);
+    if (step.ack) await sendAutoReply(deps, tenantId, step.client, null, step.ack);
     return { handled: true, intent: null, appointmentId: null };
   }
 
@@ -692,8 +691,8 @@ export async function handleInbound(msg: InboundText, deps: InboundDeps): Promis
     ack = null;
   }
 
-  if (ack) await sendAutoReply(deps, msg.instance, tenantId, client, target?.id ?? null, ack);
-  if (prefAck) await sendAutoReply(deps, msg.instance, tenantId, client, target?.id ?? null, prefAck);
+  if (ack) await sendAutoReply(deps, tenantId, client, target?.id ?? null, ack);
+  if (prefAck) await sendAutoReply(deps, tenantId, client, target?.id ?? null, prefAck);
 
   if (deps.push) {
     const push = deps.push;
@@ -713,14 +712,13 @@ export async function handleInbound(msg: InboundText, deps: InboundDeps): Promis
 /** Resposta automática à cliente, gravada na conversa. Falha só loga: o que mudou no banco já vale. */
 async function sendAutoReply(
   deps: InboundDeps,
-  instance: string,
   tenantId: string,
   client: { id: string; phone: string },
   appointmentId: string | null,
   body: string,
 ) {
-  const port = deps.portFor(instance);
   try {
+    const port = await deps.portFor(tenantId);
     const sent = port ? await port.sendText(client.phone, body) : null;
     if (sent)
       await withTenant(tenantId, (tx) =>

@@ -110,3 +110,8 @@ Número de WhatsApp **da própria Bubbly**, separado dos salões, para quem cheg
 
 ## Link de cadastro na mensagem de agendamento (07/12, onda 1, Task 6)
 - `booking-send.deliverBooking` pede `profile-link.profileUrlFor` (chave `tenants.profile_link_on`, cliente sem aniversário, 1º agendamento) e `composeBooking` acrescenta `profileLine(url)` antes do 1/2/3. Falha ao criar o link = mensagem sai sem a linha. A prévia usa "(link do cadastro)" e não cria link. Detalhes em [clientes.md](clientes.md).
+
+## Recebimento e administração por salão
+
+- O webhook da Evolution traduz a instância em `tenantId` uma vez (`tenantIdByInstance`, em `messaging/provider.ts`; instância sem salão = 200 `ignored`). `InboundText`, `DeliveryUpdate`, `handleInbound` (`portFor(tenantId)`) e `fetchMedia(tenantId, id)` trabalham só com `tenantId`.
+- `adminForTenant(wa)` (estado, número, desconectar) serve status do shell, sugestão de telefone, resumo do admin, limpeza pós-cancelamento e exclusão de conta. Pareamento (`whatsapp/actions`) e `repointWebhooks` do worker seguem em `adminFromEnv` (só Evolution). Meta devolve `null` até a Tarefa 7.

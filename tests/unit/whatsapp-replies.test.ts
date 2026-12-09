@@ -196,9 +196,9 @@ describe("webhook da Evolution", () => {
     instance: "studio-x",
     data: { key, message },
   });
-  it("tira instância, id, número e texto", () => {
-    expect(parseUpsert(body({ remoteJid: "5511987654321@s.whatsapp.net", fromMe: false, id: "ABC" }))).toEqual({
-      instance: "studio-x",
+  it("tira id, número e texto", () => {
+    expect(parseUpsert(body({ remoteJid: "5511987654321@s.whatsapp.net", fromMe: false, id: "ABC" }), "t-1")).toEqual({
+      tenantId: "t-1",
       externalId: "ABC",
       fromMe: false,
       phoneDigits: "5511987654321",
@@ -207,24 +207,24 @@ describe("webhook da Evolution", () => {
   });
   it("usa o número alternativo quando o contato vem por LID", () => {
     expect(
-      parseUpsert(body({ remoteJid: "123456@lid", remoteJidAlt: "5511987654321@s.whatsapp.net", id: "A" }))
+      parseUpsert(body({ remoteJid: "123456@lid", remoteJidAlt: "5511987654321@s.whatsapp.net", id: "A" }), "t-1")
         ?.phoneDigits,
     ).toBe("5511987654321");
   });
   it("ignora grupo e outros eventos", () => {
-    expect(parseUpsert(body({ remoteJid: "1203630@g.us", id: "A" }))).toBeNull();
-    expect(parseUpsert({ event: "connection.update", instance: "x" })).toBeNull();
+    expect(parseUpsert(body({ remoteJid: "1203630@g.us", id: "A" }), "t-1")).toBeNull();
+    expect(parseUpsert({ event: "connection.update", instance: "x" }, "t-1")).toBeNull();
   });
   it("áudio, foto e figurinha sem legenda chegam marcados como mídia; os da própria dona são ignorados", () => {
     const jid = { remoteJid: "5511987654321@s.whatsapp.net", id: "A" };
-    expect(parseUpsert(body(jid, { imageMessage: {} }))).toMatchObject({ media: true, text: "[foto]" });
-    expect(parseUpsert(body(jid, { audioMessage: {} }))).toMatchObject({ media: true, text: "[áudio]" });
-    expect(parseUpsert(body({ ...jid, fromMe: true }, { audioMessage: {} }))).toBeNull();
+    expect(parseUpsert(body(jid, { imageMessage: {} }), "t-1")).toMatchObject({ media: true, text: "[foto]" });
+    expect(parseUpsert(body(jid, { audioMessage: {} }), "t-1")).toMatchObject({ media: true, text: "[áudio]" });
+    expect(parseUpsert(body({ ...jid, fromMe: true }, { audioMessage: {} }), "t-1")).toBeNull();
   });
   it("aceita texto estendido (resposta citando o lembrete)", () => {
     expect(
       parseUpsert(
-        body({ remoteJid: "5511987654321@s.whatsapp.net", id: "A" }, { extendedTextMessage: { text: "Confirmo" } }),
+        body({ remoteJid: "5511987654321@s.whatsapp.net", id: "A" }, { extendedTextMessage: { text: "Confirmo" } }), "t-1",
       )?.text,
     ).toBe("Confirmo");
   });
@@ -279,18 +279,18 @@ describe("resposta com citação (webhook)", () => {
           contextInfo: { stanzaId: "OUT9" },
           message: { extendedTextMessage: { text: "Esse link nao da" } },
         },
-      }),
+      }, "t-1"),
     ).toMatchObject({ text: "Esse link nao da", quotedId: "OUT9" });
     expect(
       parseUpsert({
         event: "messages.upsert",
         instance: "s",
         data: { key, message: { extendedTextMessage: { text: "1", contextInfo: { stanzaId: "OUT7" } } } },
-      }),
+      }, "t-1"),
     ).toMatchObject({ quotedId: "OUT7" });
   });
   it("sem citação não inventa id", () => {
-    const r = parseUpsert({ event: "messages.upsert", instance: "s", data: { key, message: { conversation: "1" } } });
+    const r = parseUpsert({ event: "messages.upsert", instance: "s", data: { key, message: { conversation: "1" } } }, "t-1");
     expect(r).not.toHaveProperty("quotedId");
   });
 });

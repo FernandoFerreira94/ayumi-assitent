@@ -40,7 +40,6 @@ export default async function PrimeiroAcessoPage({ searchParams }: PageProps<"/p
         name: tenants.name,
         ownerName: tenants.ownerName,
         businessPhone: tenants.businessPhone,
-        instance: tenants.whatsappInstance,
         connected: sql<boolean>`${waConnectedSql}`,
         fullAddress: tenants.address,
         segments: tenants.segments,
@@ -56,7 +55,7 @@ export default async function PrimeiroAcessoPage({ searchParams }: PageProps<"/p
       .from(tenants)
       .where(eq(tenants.id, tenantId)),
   ]);
-  const phone = salon?.businessPhone ?? (await suggestBusinessPhone(salon?.instance ?? null));
+  const phone = salon?.businessPhone ?? (await suggestBusinessPhone(tenantId));
   const fromOwner = splitOwnerName(salon?.ownerName);
   const fromGoogle = splitOwnerName(userName);
   const person = {

@@ -1,14 +1,13 @@
 import "server-only";
 import { and, eq, sql } from "drizzle-orm";
-import { getDb, withTenant, type Tx } from "@/db/client";
-import { messages, tenants } from "@/db/schema";
+import { withTenant, type Tx } from "@/db/client";
+import { messages } from "@/db/schema";
 import { advances, deliveryFromEvolution, type Delivery } from "./delivery-state";
 
-export type DeliveryUpdate = { instance: string; externalId: string; delivery: Delivery };
+export type DeliveryUpdate = { tenantId: string; externalId: string; delivery: Delivery };
 
 type UpdateBody = {
   event?: unknown;
-  instance?: unknown;
   data?: unknown;
 };
 type UpdateData = { keyId?: unknown; key?: { id?: unknown; fromMe?: unknown }; fromMe?: unknown; status?: unknown };
@@ -17,10 +16,9 @@ type UpdateData = { keyId?: unknown; key?: { id?: unknown; fromMe?: unknown }; f
  * Evento messages.update da Evolution (2.3.x manda `data` com keyId, fromMe e status). Só as mensagens que nós
  * enviamos (fromMe). null = não é esse evento (segue para as mensagens novas).
  */
-export function parseDeliveryUpdate(body: unknown): DeliveryUpdate[] | null {
+export function parseDeliveryUpdate(body: unknown, tenantId: string): DeliveryUpdate[] | null {
   const b = body as UpdateBody | null;
   if (!b || (b.event !== "messages.update" && b.event !== "MESSAGES_UPDATE")) return null;
-  if (typeof b.instance !== "string") return [];
   const list = (Array.isArray(b.data) ? b.data : [b.data]) as (UpdateData | null | undefined)[];
   const out: DeliveryUpdate[] = [];
   for (const d of list) {
@@ -29,7 +27,7 @@ export function parseDeliveryUpdate(body: unknown): DeliveryUpdate[] | null {
     const id = d.keyId ?? d.key?.id;
     const delivery = deliveryFromEvolution(d.status);
     if (fromMe !== true || typeof id !== "string" || !id || !delivery) continue;
-    out.push({ instance: b.instance, externalId: id, delivery });
+    out.push({ tenantId, externalId: id, delivery });
   }
   return out;
 }
@@ -39,9 +37,7 @@ export function parseDeliveryUpdate(body: unknown): DeliveryUpdate[] | null {
  * existe aqui: o aviso pode chegar antes de gravarmos o envio, aí o chamador tenta de novo.
  */
 export async function applyDelivery(u: DeliveryUpdate, now = new Date()): Promise<"saved" | "kept" | "unknown"> {
-  const [t] = await getDb().select({ id: tenants.id }).from(tenants).where(eq(tenants.whatsappInstance, u.instance));
-  if (!t) return "unknown";
-  return withTenant(t.id, async (tx) => {
+  return withTenant(u.tenantId, async (tx) => {
     const [m] = await tx
       .select({ id: messages.id, delivery: messages.delivery })
       .from(messages)

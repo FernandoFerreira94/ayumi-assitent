@@ -284,7 +284,7 @@ d("pós-cancelamento: entrada no só consulta (Postgres real)", () => {
 
     it("com a limpeza real: apaga os dados do vencido, encerra a conta e deixa o outro intacto", async () => {
       const purgeMod = await import("@/features/billing/purge");
-      deps.purge = (id) => purgeMod.purgeTenantData(id, { revokeGoogle: async () => undefined, removeInstance: async () => undefined }, NOW);
+      deps.purge = (id) => purgeMod.purgeTenantData(id, { revokeGoogle: async () => undefined, disconnect: async () => undefined }, NOW);
       await appt(T, "+5511999990001", "Ana Lima", new Date(NOW.getTime() + 2 * DAY));
       await admin`insert into clients (tenant_id, name) values (${U}, 'Bia')`;
       await readOnly(T, new Date(NOW.getTime() - DAY));

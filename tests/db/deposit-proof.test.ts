@@ -24,7 +24,7 @@ d("comprovante do sinal pelo WhatsApp (Postgres real)", () => {
   const reading = { next: null as ProofReading | null, file: true, calls: 0 };
   const png = Buffer.from("89504e470d0a1a0a", "hex");
   const deps = {
-    portFor: () => port,
+    portFor: async () => port,
     push: null,
     now,
     proofs: {
@@ -34,7 +34,7 @@ d("comprovante do sinal pelo WhatsApp (Postgres real)", () => {
   };
   let msgN = 0;
   const photo = () => ({
-    instance: "studio-p",
+    tenantId: T,
     externalId: `in${++msgN}`,
     fromMe: false,
     phoneDigits: "5511977770003",

@@ -5,7 +5,7 @@ import { tenants } from "@/db/schema";
 import { sendEmail } from "@/lib/email";
 import { errCode, log } from "@/lib/log";
 import { PURGE_WARN_DAYS, closureDates } from "./closure";
-import { adminFromEnv } from "@/features/messaging/evolution-admin";
+import { disconnectTenantWa } from "@/features/messaging/provider";
 import { revokeGoogleOfUser } from "@/features/google/server";
 import { closureWarningEmail } from "./closure-email";
 import { isCourtesyEmail } from "./flags";
@@ -153,12 +153,7 @@ export function realClosureDeps(): ClosureDeps {
         tenantId,
         {
           revokeGoogle: revokeGoogleOfUser,
-          removeInstance: async (i) => {
-            const admin = adminFromEnv();
-            if (!admin) return;
-            await admin.logout(i).catch(() => undefined);
-            await admin.remove(i);
-          },
+          disconnect: disconnectTenantWa,
         },
         new Date(),
       ),

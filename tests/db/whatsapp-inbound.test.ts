@@ -20,19 +20,16 @@ d("resposta da cliente pelo WhatsApp (Postgres real)", () => {
   const now = new Date("2026-11-10T15:00:00Z");
   const sent: string[] = [];
   let ackSeq = 0;
-  const deps = {
-    portFor: () => ({
+  const port = () => ({
       sendText: async (to: string, t: string) => {
         sent.push(`${to}|${t}`);
         // Id único em todo o arquivo (o sent é zerado entre testes; o id da Evolution nunca se repete)
         return { id: `ack${++ackSeq}` };
       },
-    }),
-    push: null,
-    now,
-  };
+    });
+  const deps = { portFor: async () => port(), push: null, now };
   const msg = (id: string, text: string, over: object = {}) => ({
-    instance: "studio-r",
+    tenantId: T,
     externalId: id,
     fromMe: false,
     // Sem o nono dígito, como o WhatsApp às vezes manda
@@ -62,7 +59,7 @@ d("resposta da cliente pelo WhatsApp (Postgres real)", () => {
       handled: false,
       reason: "client",
     });
-    expect(await handleInbound(msg("x2", "oi", { instance: "outra" }), deps)).toEqual({
+    expect(await handleInbound(msg("x2", "oi", { tenantId: "00000000-0000-0000-0000-000000000000" }), deps)).toEqual({
       handled: false,
       reason: "tenant",
     });
@@ -239,15 +236,15 @@ d("resposta da cliente pelo WhatsApp (Postgres real)", () => {
       expect(await handleInbound(msg("n1", "1"), deps)).toMatchObject({ intent: "confirm" });
       expect((await apptRow()).status).toBe("confirmed");
       expect(sent).toHaveLength(0);
-      const port = deps.portFor();
-      expect(await withTenant(T, (tx) => sendPendingReplies(tx, port, now))).toMatchObject({ sent: 0 });
+      const wa = port();
+      expect(await withTenant(T, (tx) => sendPendingReplies(tx, wa, now))).toMatchObject({ sent: 0 });
     } finally {
       quiet.on = false;
     }
     // Guarda só o pedido; o texto sai montado às 6h do dia do horário ("hoje", não "amanhã")
     expect((await admin`select pending_reply from appointments where id = ${A}`)[0].pending_reply).toBe("@confirm");
     const six = new Date("2026-11-11T09:00:00Z");
-    expect(await withTenant(T, (tx) => sendPendingReplies(tx, deps.portFor(), six))).toMatchObject({ sent: 1 });
+    expect(await withTenant(T, (tx) => sendPendingReplies(tx, port(), six))).toMatchObject({ sent: 1 });
     const body = "Prontinho! Seu horário de hoje às 10:00 está confirmado.";
     expect(sent).toEqual([`+5511987655555|${body}`]);
     expect((await admin`select pending_reply from appointments where id = ${A}`)[0].pending_reply).toBeNull();
@@ -271,7 +268,7 @@ d("resposta da cliente pelo WhatsApp (Postgres real)", () => {
     }
     // A dona mudou o estado de madrugada (ex.: a cliente pediu para remarcar por outro caminho)
     await admin`update appointments set status = 'reschedule_requested' where id = ${A}`;
-    expect(await withTenant(T, (tx) => sendPendingReplies(tx, deps.portFor(), now))).toMatchObject({ sent: 0 });
+    expect(await withTenant(T, (tx) => sendPendingReplies(tx, port(), now))).toMatchObject({ sent: 0 });
     expect(sent).toHaveLength(0);
     expect((await admin`select pending_reply from appointments where id = ${A}`)[0].pending_reply).toBeNull();
   });
@@ -681,7 +678,7 @@ d("resposta da cliente pelo WhatsApp (Postgres real)", () => {
       expect((await apptRow()).status).toBe("reschedule_requested");
       expect(await handoff()).not.toBeNull();
       expect((await admin`select pending_reply from appointments where id = ${A}`)[0].pending_reply).toBeNull();
-      expect(await withTenant(T, (tx) => sendPendingReplies(tx, deps.portFor(), at(9 * 60)))).toMatchObject({
+      expect(await withTenant(T, (tx) => sendPendingReplies(tx, port(), at(9 * 60)))).toMatchObject({
         sent: 0,
       });
       expect(sent).toHaveLength(0);

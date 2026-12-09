@@ -18,7 +18,7 @@ d("limpeza dos 90 dias (Postgres real)", () => {
   let removed: string[];
   const deps = () => ({
     revokeGoogle: async (id: string) => void revoked.push(id),
-    removeInstance: async (i: string) => void removed.push(i),
+    disconnect: async (wa: { instance: string | null }) => void (wa.instance && removed.push(wa.instance)),
   });
 
   /** Dados de operação encadeados por FK sem cascata (ledger→agendamento, stock→despesa) para provar a ordem. */
@@ -140,7 +140,7 @@ d("limpeza dos 90 dias (Postgres real)", () => {
   it("falha ao revogar Google ou remover instância não impede a limpeza", async () => {
     await mod.purgeTenantData(
       T,
-      { revokeGoogle: async () => Promise.reject(new Error("x")), removeInstance: async () => Promise.reject(new Error("y")) },
+      { revokeGoogle: async () => Promise.reject(new Error("x")), disconnect: async () => Promise.reject(new Error("y")) },
       NOW,
     );
     expect((await admin`select closed_at from tenants where id = ${T}`)[0].closed_at).toEqual(NOW);

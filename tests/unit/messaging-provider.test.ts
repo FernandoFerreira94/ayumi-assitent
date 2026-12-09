@@ -1,5 +1,5 @@
-import { describe, expect, it } from "vitest";
-import { isWhatsAppConnected, messagingForTenant, type WaTenant } from "@/features/messaging/provider";
+import { describe, expect, it, vi } from "vitest";
+import { adminForTenant, isWhatsAppConnected, messagingForTenant, type WaTenant } from "@/features/messaging/provider";
 
 const evo = (instance: string | null): WaTenant => ({ id: "t1", provider: "evolution", instance, meta: null });
 const meta = (withAccount: boolean): WaTenant => ({
@@ -29,5 +29,44 @@ describe("messagingForTenant", () => {
   });
   it("meta ainda devolve null (Tarefa 7 liga)", async () => {
     expect(await messagingForTenant(meta(true), evoEnv)).toBeNull();
+  });
+});
+
+describe("adminForTenant", () => {
+  const calls: string[] = [];
+  const fetchOk = (status: number, body: unknown = {}) =>
+    vi.fn(async (url: string, init?: { method?: string }) => {
+      calls.push(`${init?.method} ${url}`);
+      return new Response(JSON.stringify(body), { status });
+    });
+
+  it("meta ainda não tem administração (Tarefa 7)", () => {
+    expect(adminForTenant(meta(true), evoEnv)).toBeNull();
+  });
+  it("evolution sem env: null", () => {
+    expect(adminForTenant(evo("salao-1"), {} as unknown as NodeJS.ProcessEnv)).toBeNull();
+  });
+  it("evolution sem instância: estado 'none', sem número e desconectar não faz nada", async () => {
+    const a = adminForTenant(evo(null), evoEnv)!;
+    expect(await a.state()).toBe("none");
+    expect(await a.number()).toBeNull();
+    await expect(a.disconnect()).resolves.toBeUndefined();
+  });
+  it("evolution com instância fala só da instância do salão; disconnect = logout + remove", async () => {
+    calls.length = 0;
+    const f = fetchOk(200, { instance: { state: "open" } });
+    vi.stubGlobal("fetch", f);
+    try {
+      const a = adminForTenant(evo("salao-1"), evoEnv)!;
+      expect(await a.state()).toBe("open");
+      await a.disconnect();
+    } finally {
+      vi.unstubAllGlobals();
+    }
+    expect(calls).toEqual([
+      "GET http://evo.local/instance/connectionState/salao-1",
+      "DELETE http://evo.local/instance/logout/salao-1",
+      "DELETE http://evo.local/instance/delete/salao-1",
+    ]);
   });
 });

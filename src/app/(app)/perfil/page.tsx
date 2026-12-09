@@ -23,7 +23,6 @@ export default async function PerfilPage() {
       name: tenants.name,
       ownerName: tenants.ownerName,
       businessPhone: tenants.businessPhone,
-      instance: tenants.whatsappInstance,
       segments: tenants.segments,
       cep: tenants.addressCep,
       street: tenants.addressStreet,
@@ -36,7 +35,7 @@ export default async function PerfilPage() {
     .from(tenants)
     .where(eq(tenants.id, tenantId));
   // Ainda sem telefone salvo: já vem o do WhatsApp conectado (editável)
-  const phone = t?.businessPhone ?? (await suggestBusinessPhone(t?.instance ?? null));
+  const phone = t?.businessPhone ?? (await suggestBusinessPhone(tenantId));
   return (
     <PageShell back title="Meu perfil">
       <div className="grid gap-6">
