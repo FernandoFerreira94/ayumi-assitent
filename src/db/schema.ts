@@ -96,6 +96,12 @@ export const tenants = pgTable("tenants", {
   profileLinkOn: boolean("profile_link_on").notNull().default(false),
   /** Aviso automático do saldo do pacote às 10h (0117; padrão desligado) */
   packageNudgeOn: boolean("package_nudge_on").notNull().default(false),
+  /** Endereço curto do agendamento online (/s/<nome>, 0130); único no app. null = ainda sem endereço */
+  publicSlug: text("public_slug").unique(),
+  /** Chave "Receber agendamentos pelo link" (0130; padrão desligada) */
+  publicBookingOn: boolean("public_booking_on").notNull().default(false),
+  /** true = agendamento feito pelo link espera o ok da dona; false = vale na hora (0130) */
+  publicNeedsOk: boolean("public_needs_ok").notNull().default(false),
   /** Meta de ganhos do mês em centavos (0115); null = sem meta */
   monthlyGoalCents: integer("monthly_goal_cents"),
   /** SHA-256 do token do link de calendário assinado (Calendário do iPhone); null = link desligado */
@@ -226,6 +232,10 @@ export const services = pgTable("services", {
   notes: text("notes"),
   /** Retorno aproximado em dias (ex.: unha 15); null = serviço sem retorno */
   returnDays: integer("return_days"),
+  /** false = não aparece no link de agendamento online (0130) */
+  publicVisible: boolean("public_visible").notNull().default(true),
+  /** true = exige sinal: o agendamento online não marca, manda chamar no WhatsApp (0130) */
+  depositRequired: boolean("deposit_required").notNull().default(false),
 });
 
 export const appointmentStatus = pgEnum("appointment_status", [

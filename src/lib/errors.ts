@@ -71,6 +71,9 @@ export const ERROR_MESSAGES = {
   EXPIRED: "Este link venceu. Peça um novo ao estabelecimento.",
   LINK_RATE_LIMITED: "Muitas tentativas seguidas. Espere um pouco e tente de novo.",
   WAITLIST_DUPLICATE: "Este cliente já está na lista de espera para esse serviço.",
+  WHATSAPP_REQUIRED: "Conecte o WhatsApp para ligar: o código vai por ele.",
+  SLUG_TAKEN: "Esse endereço já está em uso.",
+  SLUG_RESERVED: "Esse nome não pode ser usado como endereço.",
   NETWORK:"Sem conexão. Verifique a internet e tente de novo.",
   UNKNOWN: "Algo deu errado do nosso lado. Tente de novo em instantes.",
 } as const;

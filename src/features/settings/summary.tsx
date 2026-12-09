@@ -6,6 +6,7 @@ import { billingEnabled } from "@/features/billing/flags";
 import { planStatusLine } from "@/features/billing/ui/status-line";
 import { loadPlanView } from "@/features/billing/view";
 import { getHours } from "@/features/hours/core";
+import { loadPublicSettings } from "@/features/public-booking/settings";
 import { getReminderSettings } from "@/features/reminders/core";
 import { shellStatus } from "@/features/shell/status";
 import { unreadSupportReplies } from "@/features/support/core";
@@ -32,13 +33,14 @@ export type SettingsGroupData = { title: string; lines: SettingsLine[] };
  * Usado pela lista de `/ajustes` e pela coluna lateral das seções no desktop; `cache` evita consultar duas vezes.
  */
 export const loadSettingsSummary = cache(async (tenantId: string): Promise<SettingsGroupData[]> => {
-  const [{ whatsapp, google }, { week, reminders, replies, wallet, icloud }, [salon]] = await Promise.all([
+  const [{ whatsapp, google }, { week, reminders, replies, wallet, icloud, online }, [salon]] = await Promise.all([
     shellStatus(tenantId),
     withTenant(tenantId, async (tx) => ({
       week: await getHours(tx),
       reminders: await getReminderSettings(tx),
       replies: await unreadSupportReplies(tx),
       wallet: await getWalletSettings(tx),
+      online: await loadPublicSettings(tx, tenantId),
       icloud: (await tx.select({ id: icloudCalendars.id }).from(icloudCalendars).limit(1)).length > 0,
     })),
     getDb()
@@ -71,6 +73,7 @@ export const loadSettingsSummary = cache(async (tenantId: string): Promise<Setti
       lines: [
         { section: "mensagens", status: avisos.length ? avisos.join(" · ") : "Avisos desligados" },
         { section: "expediente", status: hoursSummary(week) },
+        { section: "agendamento", status: online.on ? `Ligado · /s/${online.slug}` : "Desligado" },
         {
           section: "pagamentos",
           status: `Sinal ${wallet.depositPct}% · crédito com ${wallet.cancelNoticeHours}h de antecedência`,

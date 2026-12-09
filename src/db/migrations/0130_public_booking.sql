@@ -1,0 +1,24 @@
+-- 0130 · Agendamento online pelo link público /s/<nome> (onda 2, PR 2.2).
+-- Numeração: o plano previa 0120; a main já passou de 0127 e outras threads usam 0128 e 0129.
+-- Rollback (Task 6): ALTER TABLE services DROP COLUMN IF EXISTS public_visible, DROP COLUMN IF EXISTS deposit_required;
+--   ALTER TABLE tenants DROP COLUMN IF EXISTS public_needs_ok, DROP COLUMN IF EXISTS public_booking_on, DROP COLUMN IF EXISTS public_slug;
+-- Só colunas novas, nulas ou com default; nenhuma linha existente muda. A Task 7 acrescenta as tabelas do código
+-- de confirmação neste mesmo arquivo, na seção "Código pelo WhatsApp" abaixo.
+
+-- ── Ajustes > Agendamento online (Task 6) ──────────────────────────────────────────────────────────────────
+--   tenants.public_slug          endereço curto (/s/<nome>); único no app todo, 3 a 30 caracteres [a-z0-9-].
+--   tenants.public_booking_on    chave "Receber agendamentos pelo link"; padrão desligada.
+--   tenants.public_needs_ok      true = o agendamento do link espera o ok da dona; false = vale na hora.
+--   services.public_visible      serviço aparece no link (padrão sim).
+--   services.deposit_required    serviço que exige sinal: o link não agenda, manda chamar no WhatsApp (padrão não).
+ALTER TABLE tenants ADD COLUMN public_slug text UNIQUE;
+ALTER TABLE tenants ADD COLUMN public_booking_on boolean NOT NULL DEFAULT false;
+ALTER TABLE tenants ADD COLUMN public_needs_ok boolean NOT NULL DEFAULT false;
+ALTER TABLE tenants ADD CONSTRAINT tenants_public_slug_format CHECK (public_slug ~ '^[a-z0-9](-?[a-z0-9]){2,29}$');
+GRANT UPDATE (public_slug, public_booking_on, public_needs_ok) ON tenants TO app_user;
+
+ALTER TABLE services ADD COLUMN public_visible boolean NOT NULL DEFAULT true;
+ALTER TABLE services ADD COLUMN deposit_required boolean NOT NULL DEFAULT false;
+GRANT UPDATE (public_visible, deposit_required) ON services TO app_user;
+
+-- ── Código pelo WhatsApp (Task 7) ──────────────────────────────────────────────────────────────────────────

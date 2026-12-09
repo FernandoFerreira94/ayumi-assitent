@@ -1,0 +1,108 @@
+// @vitest-environment node
+import postgres from "postgres";
+import { afterAll, beforeAll, describe, expect, it } from "vitest";
+
+const url = process.env.DATABASE_URL;
+const d = url ? describe : describe.skip;
+const DATE = "2030-05-14"; // terça
+const EARLY = new Date("2030-05-01T12:00:00-03:00");
+const at = (date: string, time: string) => `${date} ${time}-03`;
+
+d("agendamento online: leitura pública e ajustes (Postgres real)", () => {
+  let admin: ReturnType<typeof postgres>;
+  let A: string, B: string, svcShown: string, svcHidden: string, svcDeposit: string, cli: string;
+  let withTenant: typeof import("@/db/client").withTenant;
+  let savePublicSettings: typeof import("@/features/public-booking/settings").savePublicSettings;
+  let loadPublicPage: typeof import("@/features/public-booking/public").loadPublicPage;
+  let loadPublicSlots: typeof import("@/features/public-booking/public").loadPublicSlots;
+
+  beforeAll(async () => {
+    ({ withTenant } = await import("@/db/client"));
+    ({ savePublicSettings } = await import("@/features/public-booking/settings"));
+    ({ loadPublicPage, loadPublicSlots } = await import("@/features/public-booking/public"));
+    admin = postgres(url!, { max: 1 });
+    await admin`truncate tenants cascade`;
+    [{ id: A }] = await admin`insert into tenants (name, whatsapp_instance) values ('Studio Ana', 'inst-a') returning id`;
+    [{ id: B }] = await admin`insert into tenants (name) values ('Outro Estúdio') returning id`;
+    [{ id: svcShown }] =
+      await admin`insert into services (tenant_id,name,duration_min,price_cents) values (${A},'Limpeza de pele',60,12000) returning id`;
+    [{ id: svcHidden }] =
+      await admin`insert into services (tenant_id,name,duration_min,price_cents) values (${A},'Escondido',30,5000) returning id`;
+    [{ id: svcDeposit }] =
+      await admin`insert into services (tenant_id,name,duration_min,price_cents,deposit_required) values (${A},'Peeling',90,20000,true) returning id`;
+    [{ id: cli }] =
+      await admin`insert into clients (tenant_id,name,phone_e164) values (${A},'Maria Segredo','+5511977774444') returning id`;
+    await admin`insert into working_hours (tenant_id,weekday,opens,closes) values (${A},2,'09:00','12:00')`;
+  });
+  afterAll(async () => admin.end());
+
+  const save = (tenantId: string, over: Partial<Parameters<typeof savePublicSettings>[2]> = {}) =>
+    withTenant(tenantId, (tx) =>
+      savePublicSettings(tx, tenantId, {
+        on: true,
+        slug: "studio-ana",
+        needsOk: false,
+        serviceIds: [svcShown, svcDeposit],
+        ...over,
+      }),
+    );
+
+  it("ligar sem WhatsApp falha com WHATSAPP_REQUIRED", async () => {
+    const r = await save(B, { slug: "outro-estudio", serviceIds: [] });
+    expect(r).toMatchObject({ ok: false, code: "WHATSAPP_REQUIRED" });
+  });
+
+  it("link desligado: a página não existe", async () => {
+    expect(await loadPublicPage("studio-ana", EARLY)).toBeNull();
+  });
+
+  it("endereço reservado ou inválido é recusado", async () => {
+    expect(await save(A, { slug: "admin" })).toMatchObject({ ok: false, code: "SLUG_RESERVED" });
+    expect(await save(A, { slug: "ab" })).toMatchObject({ ok: false, code: "VALIDATION", field: "slug" });
+  });
+
+  it("liga, e a página mostra só serviço visível, com needsDeposit", async () => {
+    expect(await save(A)).toMatchObject({ ok: true });
+    const page = await loadPublicPage("studio-ana", EARLY);
+    expect(page?.name).toBe("Studio Ana");
+    // "Escondido" ficou fora da lista salva
+    expect(page!.services.map((s) => s.name).sort()).toEqual(["Limpeza de pele", "Peeling"]);
+    expect(page!.services.find((s) => s.name === "Peeling")?.needsDeposit).toBe(true);
+    expect(page!.services.find((s) => s.name === "Limpeza de pele")?.needsDeposit).toBe(false);
+    expect(page!.services.find((s) => s.id === svcHidden)).toBeUndefined();
+  });
+
+  it("slug repetido em outro estabelecimento: SLUG_TAKEN, e a transação segue viva", async () => {
+    await admin`update tenants set whatsapp_instance = 'inst-b' where id = ${B}`;
+    const r = await save(B, { slug: "studio-ana", serviceIds: [] });
+    expect(r).toMatchObject({ ok: false, code: "SLUG_TAKEN" });
+    expect(await save(B, { slug: "outro-estudio", serviceIds: [] })).toMatchObject({ ok: true });
+  });
+
+  it("horários públicos: só HH:mm, sem nome de cliente nem id de agendamento", async () => {
+    const [{ id: apptId }] = await admin`insert into appointments (tenant_id,client_id,service_id,price_cents,starts_at,ends_at,blocked_until,status)
+      values (${A},${cli},${svcShown},12000,${at(DATE, "10:00")}::timestamptz,${at(DATE, "11:00")}::timestamptz,${at(DATE, "11:00")}::timestamptz,'confirmed') returning id`;
+    const slots = await loadPublicSlots("studio-ana", svcShown, DATE, EARLY);
+    // 09:00-12:00, serviço de 60 min, 10:00-11:00 ocupado: sobra 09:00 (e 11:00 não cabe antes de 12:00? cabe: 11:00-12:00)
+    expect(slots).toEqual([{ date: DATE, times: ["09:00", "11:00"] }]);
+    const json = JSON.stringify(slots);
+    expect(json).not.toContain("Maria");
+    expect(json).not.toContain("Segredo");
+    expect(json).not.toContain(apptId);
+    expect(json).not.toContain(cli);
+    expect(Object.keys(slots![0]).sort()).toEqual(["date", "times"]);
+  });
+
+  it("serviço escondido, com sinal obrigatório ou data inválida não devolve horários", async () => {
+    expect(await loadPublicSlots("studio-ana", svcHidden, DATE, EARLY)).toBeNull();
+    expect(await loadPublicSlots("studio-ana", svcDeposit, DATE, EARLY)).toBeNull();
+    expect(await loadPublicSlots("studio-ana", svcShown, "lixo", EARLY)).toBeNull();
+  });
+
+  it("a janela é de 14 dias a partir de hoje", async () => {
+    // terças: 07/05 (6 dias) e 14/05 (13 dias) entram; 21/05 (20 dias) fica fora
+    const dates = (await loadPublicSlots("studio-ana", svcShown, "2030-05-01", EARLY))!.map((x) => x.date);
+    expect(dates).toEqual(["2030-05-07", DATE]);
+    expect(await loadPublicSlots("studio-ana", svcShown, "2030-05-21", EARLY)).toEqual([]);
+  });
+});
