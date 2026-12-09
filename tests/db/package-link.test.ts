@@ -80,6 +80,12 @@ https://x/p/t`,
     );
   });
 
+  it("texto tira o prefixo \"pacote\" do nome", () => {
+    const t = (packageName: string) => m.packageLinkText({ firstName: "Ana", packageName, cents: 22500 }, "u");
+    expect(t("  Pacote Limpeza ")).toContain("Seu pacote de limpeza está");
+    expect(t("Natal")).toContain("Seu pacote de natal está");
+  });
+
   it("sendPackageLinkNow envia 1 mensagem, abre cobrança do pacote e grava link_sent_at", async () => {
     const id = await pkg({ linkAt: new Date(NOW.getTime() - 1000) });
     expect(await m.sendPackageLinkNow(T, id, NOW)).toBe("sent");

@@ -34,7 +34,9 @@ export type PackageLinkOutcome =
 
 /** Texto exato combinado com o produto; o nome do pacote vai em minúsculas depois de "pacote de". */
 export function packageLinkText(p: { firstName: string; packageName: string; cents: number }, payUrl: string): string {
-  return `Oi, ${p.firstName}! Seu pacote de ${p.packageName.toLowerCase()} está reservado. Pague ${formatBRL(p.cents)} por Pix ou cartão para liberar as sessões:\n${payUrl}`;
+  // "Pacote Limpeza" vira "limpeza": evita "pacote de pacote limpeza"
+  const name = p.packageName.trim().toLowerCase().replace(/^pacote\s+/, "");
+  return `Oi, ${p.firstName}! Seu pacote de ${name} está reservado. Pague ${formatBRL(p.cents)} por Pix ou cartão para liberar as sessões:\n${payUrl}`;
 }
 
 /**
