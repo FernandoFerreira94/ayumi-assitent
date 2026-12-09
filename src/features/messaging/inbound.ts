@@ -177,6 +177,7 @@ async function quotedAppointment(
       id: appointments.id,
       handoff: appointments.aiHandoffAt,
       status: appointments.status,
+      awaiting: appointments.awaitingOwner,
       startsAt: appointments.startsAt,
       reminderAt: appointments.reminderSentAt,
       replyAt: appointments.replyAt,
@@ -186,6 +187,8 @@ async function quotedAppointment(
     .where(eq(appointments.id, q.appointmentId));
   // Remarcado depois do lembrete (lembrete zerado ou mais novo que a citação), passado ou fechado: não vale mais
   if (!a || a.startsAt <= now || !a.reminderAt || a.reminderAt > q.at) return null;
+  // "Espera meu ok" do link: a dona ainda não aprovou, então a resposta da cliente não confirma nada
+  if (a.awaiting) return null;
   if (!["pending_confirmation", "confirmed", "reschedule_requested"].includes(a.status)) return null;
   const correction = !!a.replyAt && a.replyAt >= new Date(now.getTime() - CORRECTION_HOURS * 3_600_000);
   const followUp = !!a.replyAt && isRescheduleFollowUp(a.status, a.askedAt, now);
@@ -310,6 +313,7 @@ export async function handleInbound(msg: InboundText, deps: InboundDeps): Promis
             eq(appointments.clientId, cli.id),
             isNotNull(appointments.reminderSentAt),
             isNull(appointments.replyAt),
+            eq(appointments.awaitingOwner, false),
             inArray(appointments.status, ["pending_confirmation", "confirmed"]),
             gt(appointments.startsAt, now),
           ),
@@ -608,6 +612,8 @@ export async function handleInbound(msg: InboundText, deps: InboundDeps): Promis
         .where(
           and(
             eq(appointments.id, apptId),
+            // Agendamento do link ainda sem o ok da dona nunca é confirmado pela cliente
+            eq(appointments.awaitingOwner, false),
             // Comparação em milissegundos (o Date do JS não guarda os microssegundos do Postgres)
             sql`date_trunc('milliseconds', ${appointments.startsAt}) = ${target!.startsAt.toISOString()}::timestamptz`,
             inArray(appointments.status, ["pending_confirmation", "confirmed", "reschedule_requested"]),

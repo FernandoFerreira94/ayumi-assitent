@@ -1,0 +1,257 @@
+import "server-only";
+import { and, eq, gt, isNull } from "drizzle-orm";
+import { withTenant, type Tx } from "@/db/client";
+import { appointments, clients, publicBookingCodes, services, tenants } from "@/db/schema";
+import { insertAppointment } from "@/features/appointments/core";
+import { lockTenant } from "@/features/blocks/core";
+import { loadFreeSlots } from "@/features/hours/free";
+import { syncAppointmentSafe } from "@/features/google/server";
+import { sendBookingNow } from "@/features/messaging/booking-send";
+import { publicBookingText, publicBookingUrl } from "@/features/notifications/core";
+import { sendToAll } from "@/features/push/core";
+import { pushFromEnv } from "@/features/push/webpush";
+import { addToWaitlist, markBookedForService } from "@/features/waitlist/core";
+import type { Shift } from "@/features/waitlist/rules";
+import { addDays, isDateStr, todayStr } from "@/lib/dates";
+import { fail, ok, type ActionResult, type ErrorCode } from "@/lib/errors";
+import { errCode, log } from "@/lib/log";
+import { hasPgCode } from "@/lib/pg-error";
+import { matchClients, realDeps, type OtpDeps } from "./otp";
+import { hashTicket } from "./otp-rules";
+import { tenantBySlug } from "./public";
+
+const PUBLIC_DAYS = 14;
+
+export type BookDeps = Pick<OtpDeps, "whatsappOpen"> & {
+  /** Depois do commit: confirmação à cliente e aviso à dona. Troca de teste; em produção é `notifyBooked`. */
+  afterBooked: (tenantId: string, appointmentId: string, now: Date) => Promise<void>;
+  /** Só para teste: roda entre a conferência do horário e o INSERT, para provar a trava final do banco. Nunca vem da entrada pública. */
+  afterSlotCheck?: () => Promise<void>;
+};
+const realBookDeps: BookDeps = { whatsappOpen: realDeps.whatsappOpen, afterBooked: notifyBooked };
+
+type Birthday = { day: number; month: number };
+
+/** Lançada de dentro da transação para desfazer tudo (ticket gasto, cliente criada) e devolver o motivo. */
+class Abort extends Error {
+  constructor(readonly result: ActionResult<never>) {
+    super("public_booking_abort");
+  }
+}
+const abort = (code: ErrorCode, field?: string): never => {
+  throw new Abort(fail(code, field));
+};
+
+/**
+ * Gasta o ticket de forma atômica: o UPDATE só acerta se ele é deste estabelecimento, não venceu e não foi usado.
+ * Dois pedidos com o mesmo ticket não passam juntos (o 2º espera a linha e a vê usada). Roda na mesma transação do
+ * agendamento: se algo falha depois (horário tomado, nome faltando), tudo volta e o ticket segue valendo até vencer.
+ */
+async function consumeTicket(tx: Tx, tenantId: string, ticket: string, now: Date): Promise<string> {
+  const [row] = await tx
+    .update(publicBookingCodes)
+    .set({ ticketUsedAt: now })
+    .where(
+      and(
+        eq(publicBookingCodes.tenantId, tenantId),
+        eq(publicBookingCodes.ticketHash, hashTicket(ticket)),
+        isNull(publicBookingCodes.ticketUsedAt),
+        gt(publicBookingCodes.ticketExpiresAt, now),
+      ),
+    )
+    .returning({ phone: publicBookingCodes.phoneE164 });
+  return row?.phone ?? abort("TICKET_INVALID");
+}
+
+const validBirthday = (b: Birthday) =>
+  Number.isInteger(b.day) &&
+  Number.isInteger(b.month) &&
+  b.month >= 1 &&
+  b.month <= 12 &&
+  b.day >= 1 &&
+  // 2024 é bissexto: 29/02 vale
+  new Date(Date.UTC(2024, b.month - 1, b.day)).getUTCDate() === b.day;
+
+/**
+ * A cliente do telefone verificado (com e sem o nono dígito). Só cria uma nova se não existe; aí o nome é obrigatório.
+ * O aniversário só entra em cliente nova ou que ainda não tem (nunca sobrescreve).
+ */
+async function clientFor(
+  tx: Tx,
+  tenantId: string,
+  phone: string,
+  name: string | undefined,
+  birthday: Birthday | undefined,
+): Promise<{ id: string; name: string }> {
+  const { client } = await matchClients(tx, phone);
+  if (client) {
+    if (birthday && client.birthDay == null && client.birthMonth == null)
+      await tx.update(clients).set({ birthDay: birthday.day, birthMonth: birthday.month }).where(eq(clients.id, client.id));
+    return { id: client.id, name: client.name };
+  }
+  const clean = name?.trim().replace(/\s+/g, " ").slice(0, 80);
+  if (!clean) return abort("VALIDATION", "name");
+  const [row] = await tx
+    .insert(clients)
+    .values({ tenantId, name: clean, phoneE164: phone, birthDay: birthday?.day ?? null, birthMonth: birthday?.month ?? null })
+    .returning({ id: clients.id });
+  return { id: row.id, name: clean };
+}
+
+/** Serviço que o link pode oferecer; com sinal obrigatório a cliente é mandada ao WhatsApp. */
+async function linkService(tx: Tx, serviceId: string) {
+  const [svc] = await tx
+    .select({ durationMin: services.durationMin, bufferMin: services.bufferMin, deposit: services.depositRequired })
+    .from(services)
+    .where(
+      and(eq(services.id, serviceId), eq(services.active, true), eq(services.bookable, true), eq(services.publicVisible, true)),
+    );
+  if (!svc) return abort("NOT_FOUND", "serviceId");
+  if (svc.deposit) return abort("NEEDS_WHATSAPP");
+  return svc;
+}
+
+/** Link ligado e WhatsApp aberto (sem ele o código não chega e a confirmação não sai). */
+async function openTenant(slug: string, deps: Pick<OtpDeps, "whatsappOpen">) {
+  const t = await tenantBySlug(slug);
+  if (!t) return abort("NOT_FOUND");
+  if (!t.whatsappInstance || !(await deps.whatsappOpen(t.id))) return abort("WHATSAPP_OFF");
+  return t;
+}
+
+/** Roda o corpo; `Abort` vira o resultado de erro (a transação já voltou), qualquer outro erro vira UNKNOWN com log. */
+async function guarded<T>(msg: string, run: () => Promise<ActionResult<T>>): Promise<ActionResult<T>> {
+  try {
+    return await run();
+  } catch (e) {
+    if (e instanceof Abort) return e.result;
+    // Última trava do horário: a exclusão `appointments_no_overlap` (23P01) venceu uma corrida
+    if (hasPgCode(e, "23P01")) return fail("SLOT_TAKEN", "time");
+    log("error", msg, errCode(e));
+    return fail("UNKNOWN");
+  }
+}
+
+/**
+ * Confirma o agendamento do link. Numa transação só: trava o estabelecimento, gasta o ticket, acha/cria a cliente,
+ * reconfere o horário em `loadFreeSlots` e grava por `insertAppointment`. A exclusão `appointments_no_overlap` é a última
+ * trava: quem perde a corrida recebe SLOT_TAKEN e a transação inteira volta (ticket intacto para escolher outro horário).
+ * Com `public_needs_ok` o agendamento fica `pending_confirmation` + `awaiting_owner` (sem mensagem à cliente até a dona
+ * aprovar no sino); senão, `confirmed`.
+ * Depois do commit: confirmação à cliente (WhatsApp, só se não espera o ok da dona), Google Agenda e aviso à dona (push);
+ * falha nisso nunca derruba o agendamento.
+ */
+export async function bookPublic(
+  slug: string,
+  input: { ticket: string; serviceId: string; date: string; time: string; name?: string; birthday?: Birthday },
+  now: Date,
+  deps: BookDeps = realBookDeps,
+): Promise<ActionResult<{ status: "confirmed" | "pending_confirmation" }>> {
+  return guarded("public_book_failed", async () => {
+    if (!input.ticket || !isDateStr(input.date) || !/^([01]\d|2[0-3]):[0-5]\d$/.test(input.time)) return fail("VALIDATION");
+    if (input.birthday && !validBirthday(input.birthday)) return fail("VALIDATION", "birthday");
+    const t = await openTenant(slug, deps);
+    const done = await withTenant(t.id, async (tx) => {
+      // Um agendamento por vez por estabelecimento: a conferência do horário e o INSERT enxergam o mesmo estado
+      await lockTenant(tx, t.id);
+      const phone = await consumeTicket(tx, t.id, input.ticket, now);
+      const svc = await linkService(tx, input.serviceId);
+      const [cfg] = await tx.select({ needsOk: tenants.publicNeedsOk }).from(tenants).where(eq(tenants.id, t.id));
+      const today = todayStr(now);
+      if (input.date < today || input.date > addDays(today, PUBLIC_DAYS - 1)) return abort("SLOT_TAKEN", "time");
+      const free = await loadFreeSlots(tx, { from: input.date, days: 1, durationMin: svc.durationMin + svc.bufferMin, now });
+      if (!free.some((d) => d.date === input.date && d.times.includes(input.time))) return abort("SLOT_TAKEN", "time");
+      await deps.afterSlotCheck?.();
+      const client = await clientFor(tx, t.id, phone, input.name, input.birthday);
+      const ins = await insertAppointment(tx, t.id, {
+        clientId: client.id,
+        serviceId: input.serviceId,
+        date: input.date,
+        time: input.time,
+        createdBy: null,
+      });
+      if (!ins.ok) throw new Abort(ins);
+      const needsOk = !!cfg?.needsOk;
+      const status = needsOk ? "pending_confirmation" : "confirmed";
+      // `booked_via` põe o agendamento no sino da dona. Com "Espera meu ok" ele nasce `awaiting_owner`: nenhuma mensagem
+      // automática sai para a cliente até a dona tocar em Aprovar (ou Recusar) no sino
+      await tx
+        .update(appointments)
+        .set({ bookedVia: "public", status, awaitingOwner: needsOk })
+        .where(eq(appointments.id, ins.data.id));
+      // Quem marcou sozinha sai da lista de espera desse serviço (como quando a dona agenda pela lista)
+      await markBookedForService(tx, client.id, input.serviceId, ins.data.id);
+      return { id: ins.data.id, status } as const;
+    });
+    try {
+      await deps.afterBooked(t.id, done.id, now);
+    } catch (e) {
+      log("warn", "public_book_after_failed", errCode(e));
+    }
+    return ok({ status: done.status });
+  });
+}
+
+/**
+ * Depois do commit: confirmação à cliente com o texto de hoje (`sendBookingNow` já respeita SAIR, falta de telefone,
+ * WhatsApp fora e "Espera meu ok"), Google Agenda e push à dona. Cada parte falha sozinha, sem afetar as outras nem o agendamento.
+ */
+export async function notifyBooked(tenantId: string, appointmentId: string, now: Date): Promise<void> {
+  const sent = await sendBookingNow(tenantId, appointmentId, now).catch((e) => {
+    log("warn", "public_book_confirm_failed", errCode(e));
+    return null;
+  });
+  // Cliente com SAIR, sem como receber ou esperando o ok da dona não é erro: só fica registrado
+  if (sent && !sent.ok) log("info", "public_book_confirm_skipped", { code: sent.code });
+  // Igual a quando a dona agenda no app: o horário vai para o Google Agenda (nunca lança)
+  await syncAppointmentSafe(tenantId, appointmentId);
+  try {
+    const push = pushFromEnv();
+    if (!push) return;
+    await withTenant(tenantId, async (tx) => {
+      const [a] = await tx
+        .select({ startsAt: appointments.startsAt, client: clients.name, awaiting: appointments.awaitingOwner })
+        .from(appointments)
+        .innerJoin(clients, eq(clients.id, appointments.clientId))
+        .where(eq(appointments.id, appointmentId));
+      if (!a) return;
+      await sendToAll(tx, push, {
+        title: a.awaiting ? "Agendamento esperando seu ok" : "Novo agendamento pelo link",
+        body: publicBookingText(a.client, a.startsAt),
+        url: publicBookingUrl(a.startsAt),
+        tag: "agendamento-link",
+      });
+    });
+  } catch (e) {
+    log("warn", "public_book_push_failed", errCode(e));
+  }
+}
+
+/** Entra na lista de espera pelo link: mesmas regras de ticket e de cliente do agendamento (gasta o ticket). */
+export async function joinWaitlistPublic(
+  slug: string,
+  input: { ticket: string; serviceId: string; weekdays: number[]; shifts: Shift[]; name?: string },
+  now: Date,
+  deps: Pick<BookDeps, "whatsappOpen"> = realBookDeps,
+): Promise<ActionResult> {
+  return guarded("public_waitlist_failed", async () => {
+    const okDays = input.weekdays.every((d) => Number.isInteger(d) && d >= 0 && d <= 6) && input.weekdays.length <= 7;
+    const okShifts = input.shifts.every((s) => s === "manha" || s === "tarde" || s === "noite") && input.shifts.length <= 3;
+    if (!input.ticket || !okDays || !okShifts) return fail("VALIDATION");
+    const t = await openTenant(slug, deps);
+    await withTenant(t.id, async (tx) => {
+      await lockTenant(tx, t.id);
+      const phone = await consumeTicket(tx, t.id, input.ticket, now);
+      await linkService(tx, input.serviceId);
+      const client = await clientFor(tx, t.id, phone, input.name, undefined);
+      const res = await addToWaitlist(
+        tx,
+        t.id,
+        { clientId: client.id, serviceIds: [input.serviceId], weekdays: input.weekdays, shifts: input.shifts, source: "public" },
+        now,
+      );
+      if (!res.ok) throw new Abort(res);
+    });
+    return ok();
+  });
+}

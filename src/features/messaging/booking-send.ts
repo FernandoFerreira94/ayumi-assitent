@@ -73,6 +73,7 @@ async function loadBooking(tenantId: string, appointmentId: string) {
         service: serviceLabel,
         startsAt: appointments.startsAt,
         status: appointments.status,
+        awaitingOwner: appointments.awaitingOwner,
         createdAt: appointments.createdAt,
         priceCents: appointments.priceCents,
         depositRequestedCents: appointments.depositRequestedCents,
@@ -198,6 +199,8 @@ async function deliverBooking(
     if (!opts.manual && a.startsAt <= now) return { r: "skipped", code: "APPOINTMENT_CLOSED" };
     if (a.status !== "pending_confirmation" && a.status !== "confirmed")
       return { r: "skipped", code: "APPOINTMENT_CLOSED" };
+    // "Espera meu ok" do link: a cliente só recebe depois que a dona aprova (Aprovar zera a marca e envia)
+    if (a.awaitingOwner) return { r: "skipped", code: "NOT_ALLOWED" };
     // Sinal pedido que o crédito da cliente ainda não cobriu: vai com o valor e o Pix
     const left = depositLeft(a);
     // Link agendado para um dia que ainda não chegou: a mensagem só avisa o dia, sem cobrança nem Pix

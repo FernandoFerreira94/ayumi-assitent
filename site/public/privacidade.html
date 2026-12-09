@@ -77,6 +77,7 @@
       <li><strong>Avisos no celular:</strong> o endereço técnico de notificação do aparelho e, se você ligar a previsão do tempo, a localização aproximada do celular.</li>
       <li><strong>Dados técnicos:</strong> registros de acesso (data, hora, IP e aparelho) e registros de erros, para segurança e correção de problemas.</li>
     </ul>
+    <p><strong>Agendamento pelo link público do estabelecimento.</strong> Quando o cliente marca horário pelo link do estabelecimento, pedimos o telefone, o nome (só na primeira vez) e, se o cliente quiser, o aniversário (apenas dia e mês). Para confirmar que o telefone é do cliente, um código de 6 dígitos é enviado pelo WhatsApp do próprio estabelecimento e vale 10 minutos. Do código guardamos apenas um resumo criptográfico (hash), nunca o código em si. Códigos antigos são apagados depois de 1 dia. Para limitar pedidos em excesso, contamos as tentativas por hora usando apenas o hash do telefone e do IP, sem guardar o IP nem o telefone em texto claro nessa contagem. Os dados do agendamento vão para a agenda daquele estabelecimento, e o cliente pode receber a confirmação do agendamento pelo WhatsApp. Quem não quiser mais receber mensagens pode pedir ao estabelecimento para parar.</p>
   </section>
 
   <section id="uso" class="glass">

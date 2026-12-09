@@ -62,8 +62,10 @@ function route(request: NextRequest) {
   // /mapa/<token>: link {mapa} da mensagem, aberto pela cliente (e pela prévia do WhatsApp) sem login
   // /p/<token>: página do sinal pelo Mercado Pago, aberta pela cliente sem login (o token é a credencial)
   // /c/<token>: página "complete seu cadastro" da 1ª mensagem, aberta pelo cliente sem login (o token é a credencial)
+  // /s/<nome>: link de agendamento online do estabelecimento, aberto pelo cliente sem login
   if (
     PUBLIC_PATHS.has(pathname) ||
+    pathname.startsWith("/s/") ||
     pathname.startsWith("/mapa/") ||
     pathname.startsWith("/p/") ||
     pathname.startsWith("/c/")

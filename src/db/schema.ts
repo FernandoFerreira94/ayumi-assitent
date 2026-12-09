@@ -96,6 +96,12 @@ export const tenants = pgTable("tenants", {
   profileLinkOn: boolean("profile_link_on").notNull().default(false),
   /** Aviso automático do saldo do pacote às 10h (0117; padrão desligado) */
   packageNudgeOn: boolean("package_nudge_on").notNull().default(false),
+  /** Endereço curto do agendamento online (/s/<nome>, 0130); único no app. null = ainda sem endereço */
+  publicSlug: text("public_slug").unique(),
+  /** Chave "Receber agendamentos pelo link" (0130; padrão desligada) */
+  publicBookingOn: boolean("public_booking_on").notNull().default(false),
+  /** true = agendamento feito pelo link espera o ok da dona; false = vale na hora (0130) */
+  publicNeedsOk: boolean("public_needs_ok").notNull().default(false),
   /** Meta de ganhos do mês em centavos (0115); null = sem meta */
   monthlyGoalCents: integer("monthly_goal_cents"),
   /** SHA-256 do token do link de calendário assinado (Calendário do iPhone); null = link desligado */
@@ -226,6 +232,10 @@ export const services = pgTable("services", {
   notes: text("notes"),
   /** Retorno aproximado em dias (ex.: unha 15); null = serviço sem retorno */
   returnDays: integer("return_days"),
+  /** false = não aparece no link de agendamento online (0130) */
+  publicVisible: boolean("public_visible").notNull().default(true),
+  /** true = exige sinal: o agendamento online não marca, manda chamar no WhatsApp (0130) */
+  depositRequired: boolean("deposit_required").notNull().default(false),
 });
 
 export const appointmentStatus = pgEnum("appointment_status", [
@@ -328,6 +338,10 @@ export const appointments = pgTable(
     depositLinkSentAt: timestamp("deposit_link_sent_at", { withTimezone: true }),
     /** Concluído sozinho pelo sistema depois do fim (migration 0064); a dona trocar o status zera */
     autoDoneAt: timestamp("auto_done_at", { withTimezone: true }),
+    /** De onde veio (0130): "public" = o próprio cliente marcou pelo link; null = a dona pelo app. Alimenta o sino. */
+    bookedVia: text("booked_via").$type<"public">(),
+    /** "Espera meu ok" (0130): o agendamento do link ainda não foi aprovado pela dona; nada automático sai para a cliente */
+    awaitingOwner: boolean("awaiting_owner").notNull().default(false),
     createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
   },
   (t) => [
@@ -885,6 +899,34 @@ export const profileLinkAttempts = pgTable(
     tries: integer("tries").notNull().default(1),
   },
   (t) => [primaryKey({ columns: [t.ipHash, t.hourStart] })],
+);
+
+/** Código de confirmação do agendamento online (0130): só hashes; vale 10 min e 5 tentativas; o ticket (15 min) libera o agendamento. */
+export const publicBookingCodes = pgTable("public_booking_codes", {
+  id: uuid("id").primaryKey().defaultRandom(),
+  tenantId: uuid("tenant_id")
+    .notNull()
+    .references(() => tenants.id, { onDelete: "cascade" }),
+  phoneE164: text("phone_e164").notNull(),
+  codeHash: text("code_hash").notNull(),
+  expiresAt: timestamp("expires_at", { withTimezone: true }).notNull(),
+  tries: smallint("tries").notNull().default(0),
+  usedAt: timestamp("used_at", { withTimezone: true }),
+  ticketHash: text("ticket_hash").unique(),
+  ticketExpiresAt: timestamp("ticket_expires_at", { withTimezone: true }),
+  ticketUsedAt: timestamp("ticket_used_at", { withTimezone: true }),
+  createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
+});
+
+/** Freio por hora do código (0130): 1 linha por (hash do telefone ou do IP, hora), sem tenant. */
+export const publicBookingAttempts = pgTable(
+  "public_booking_attempts",
+  {
+    keyHash: text("key_hash").notNull(),
+    hour: timestamp("hour", { withTimezone: true }).notNull(),
+    count: integer("count").notNull().default(1),
+  },
+  (t) => [primaryKey({ columns: [t.keyHash, t.hour] })],
 );
 
 /** Pacote vendido para uma cliente (0051): cópia do modelo; as sessões estão no extrato. */

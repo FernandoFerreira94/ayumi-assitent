@@ -1,8 +1,9 @@
 import { Suspense } from "react";
 import { withTenant } from "@/db/client";
 import { listUnread } from "@/features/messaging/store";
-import { birthdayFailAvisos, buildAvisos, messageAvisos, noReplyAvisos, waitlistAvisos } from "@/features/notifications/core";
+import { birthdayFailAvisos, buildAvisos, messageAvisos, noReplyAvisos, publicBookingAvisos, waitlistAvisos } from "@/features/notifications/core";
 import { NotificationsSheet } from "@/features/notifications/NotificationsSheet";
+import { listRecentPublicBookings } from "@/features/public-booking/bell";
 import { listFailedBirthdays } from "@/features/clients/birthday-run";
 import { listNoReplies } from "@/features/reminders/no-reply";
 import { matchWaitlist } from "@/features/waitlist/match";
@@ -14,20 +15,21 @@ const BELL_HORIZON_DAYS = 7;
 
 /**
  * O sino só fala da resposta da cliente: confirmou, quer cancelar, quer remarcar ou não respondeu (pedido da
- * dona) e do horário que abriu para quem está na lista de espera. A outra exceção é o WhatsApp desconectado, porque
+ * dona), do horário que abriu para quem está na lista de espera e de quem marcou sozinha pelo link. A outra exceção é o WhatsApp desconectado, porque
  * sem ele nenhum aviso sai. O resto fica em Pendências.
  */
 async function BellWithAvisos() {
   const { tenantId } = await requireTenant();
   const now = new Date();
-  const [whatsapp, unread, noReply, birthdayFails, openings] = await Promise.all([
+  const [whatsapp, unread, noReply, birthdayFails, openings, linkBookings] = await Promise.all([
     whatsappState(tenantId),
     withTenant(tenantId, (tx) => listUnread(tx)),
     withTenant(tenantId, (tx) => listNoReplies(tx, now)),
     withTenant(tenantId, (tx) => listFailedBirthdays(tx, now)),
     withTenant(tenantId, (tx) => matchWaitlist(tx, now, BELL_HORIZON_DAYS)),
+    withTenant(tenantId, (tx) => listRecentPublicBookings(tx, now, BELL_HORIZON_DAYS)),
   ]);
-  const avisos = [...messageAvisos(unread), ...noReplyAvisos(noReply), ...birthdayFailAvisos(birthdayFails), ...waitlistAvisos(openings), ...buildAvisos({ whatsapp, google: true })];
+  const avisos = [...messageAvisos(unread), ...noReplyAvisos(noReply), ...birthdayFailAvisos(birthdayFails), ...waitlistAvisos(openings), ...publicBookingAvisos(linkBookings), ...buildAvisos({ whatsapp, google: true })];
   return <NotificationsSheet avisos={avisos} />;
 }
 

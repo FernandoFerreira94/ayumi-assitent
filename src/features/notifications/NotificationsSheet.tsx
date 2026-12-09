@@ -11,6 +11,7 @@ import { avatarColor, type Aviso, type AvisoTone } from "./core";
 import { useCloseOnHide } from "@/lib/use-close-on-hide";
 import { openNewAppointment } from "@/features/appointments/QuickBook";
 import { openConversation } from "@/features/messaging/ConversationHost";
+import { approvePublicBookingAction, refusePublicBookingAction } from "@/features/public-booking/actions";
 
 const READ_KEY = "mimo:avisos-lidos";
 /** Quanto arrastar para o lado (px) para o aviso contar como visto. */
@@ -49,6 +50,8 @@ export function NotificationsSheet({ avisos }: { avisos: Aviso[] }) {
   const [seen, setSeen] = useState<string[]>([]);
   const [gone, setGone] = useState<Set<string>>(new Set());
   const [busy, setBusy] = useState(false);
+  // Aprovar/Recusar do link em andamento: `<appointmentId>:approve|refuse`
+  const [deciding, setDeciding] = useState<string | null>(null);
   // O painel só entra na página na primeira abertura: fechado, o diálogo não deixa texto escondido no DOM
   const [opened, setOpened] = useState(false);
 
@@ -79,6 +82,23 @@ export function NotificationsSheet({ avisos }: { avisos: Aviso[] }) {
       setSeen(next);
       writeSeen(next);
     }
+  }
+
+  /** "Espera meu ok" do link: Aprovar confirma e avisa a cliente; Recusar cancela e libera o horário. */
+  async function decide(a: Aviso, kind: "approve" | "refuse") {
+    if (deciding || !a.approval) return;
+    setDeciding(`${a.approval.appointmentId}:${kind}`);
+    const id = a.approval.appointmentId;
+    const approved = kind === "approve" ? await approvePublicBookingAction(id).catch(() => null) : null;
+    const refused = kind === "refuse" ? await refusePublicBookingAction(id).catch(() => null) : null;
+    setDeciding(null);
+    const res = approved ?? refused;
+    if (!res || !res.ok) return notify.error(res && !res.ok ? res.code : "NETWORK", () => void decide(a, kind));
+    setGone((g) => new Set(g).add(a.id));
+    if (refused) notify.success("Agendamento recusado", "O horário voltou a ficar livre.");
+    else if (approved?.ok && approved.data.messaged) notify.success("Agendamento aprovado", "A cliente recebeu a confirmação.");
+    else notify.warning("Agendamento aprovado", "A cliente não recebeu mensagem (sem WhatsApp ou pediu para parar).");
+    router.refresh();
   }
 
   async function markAll() {
@@ -183,6 +203,8 @@ export function NotificationsSheet({ avisos }: { avisos: Aviso[] }) {
                         close();
                       }}
                       onRead={() => void markRead(a)}
+                      deciding={deciding?.startsWith(`${a.approval?.appointmentId}:`) ? (deciding.split(":")[1] as "approve" | "refuse") : null}
+                      onDecide={(kind) => void decide(a, kind)}
                     />
                   ))}
                 </ul>
@@ -208,7 +230,19 @@ export function NotificationsSheet({ avisos }: { avisos: Aviso[] }) {
 }
 
 /** Aviso que acompanha o dedo para o lado; passou do ponto ao soltar, sai da lista como visto. */
-function AvisoRow({ aviso, onOpen, onRead }: { aviso: Aviso; onOpen: () => void; onRead: () => void }) {
+function AvisoRow({
+  aviso,
+  onOpen,
+  onRead,
+  deciding,
+  onDecide,
+}: {
+  aviso: Aviso;
+  onOpen: () => void;
+  onRead: () => void;
+  deciding: "approve" | "refuse" | null;
+  onDecide: (kind: "approve" | "refuse") => void;
+}) {
   const [x, setX] = useState(0);
   const [dragging, setDragging] = useState(false);
   const drag = useRef<{ id: number; sx: number; sy: number; live: boolean } | null>(null);
@@ -282,7 +316,43 @@ function AvisoRow({ aviso, onOpen, onRead }: { aviso: Aviso; onOpen: () => void;
       data-tone={aviso.tone}
       className="aviso-row flex items-center gap-1 rounded-2xl pr-1"
     >
-      {aviso.waitlist ? (
+      {aviso.approval ? (
+        <div className="min-w-0 flex-1 py-3 pl-3 pr-2">
+          <Link
+            href={aviso.href}
+            draggable={false}
+            onClick={(e) => {
+              if (moved.current) return e.preventDefault();
+              onOpen();
+            }}
+            className="flex items-start gap-3"
+          >
+            {body}
+          </Link>
+          <div className="flex gap-2 pt-3">
+            <button
+              type="button"
+              onClick={() => onDecide("refuse")}
+              disabled={!!deciding}
+              aria-busy={deciding === "refuse"}
+              className="btn-glass flex min-h-11 flex-1 items-center justify-center gap-2 rounded-full px-4 text-sm font-bold disabled:opacity-60"
+            >
+              {deciding === "refuse" ? <span className="spin" aria-hidden="true" /> : null}
+              {deciding === "refuse" ? "Recusando…" : "Recusar"}
+            </button>
+            <button
+              type="button"
+              onClick={() => onDecide("approve")}
+              disabled={!!deciding}
+              aria-busy={deciding === "approve"}
+              className="btn-tint flex min-h-11 flex-1 items-center justify-center gap-2 rounded-full px-4 text-sm font-bold disabled:opacity-60"
+            >
+              {deciding === "approve" ? <span className="spin" aria-hidden="true" /> : null}
+              {deciding === "approve" ? "Aprovando…" : "Aprovar"}
+            </button>
+          </div>
+        </div>
+      ) : aviso.waitlist ? (
         <div className="min-w-0 flex-1 py-3 pl-3 pr-2">
           <div className="flex items-start gap-3">{body}</div>
           <div className="flex gap-2 pt-3">

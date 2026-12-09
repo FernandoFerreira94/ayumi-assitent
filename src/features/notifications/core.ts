@@ -20,7 +20,8 @@ export type Aviso = {
     | `message-${string}`
     | `noreply-${string}`
     | `birthday-${string}`
-    | `waitlist-${string}`;
+    | `waitlist-${string}`
+    | `public-${string}`;
   title: string;
   hint: string;
   href: string;
@@ -28,6 +29,8 @@ export type Aviso = {
   tone: AvisoTone;
   /** Aviso de uma cliente: a linha mostra o avatar com as iniciais (cor fixa por cliente) no lugar do quadradinho. */
   client?: { id: string; name: string };
+  /** Agendamento do link que espera o ok da dona: a linha ganha "Aprovar" e "Recusar". */
+  approval?: { appointmentId: string };
   /** Horário aberto para a lista de espera: a linha ganha "Chamar" (conversa da 1ª da fila) e "Agendar" (já preenchido). */
   waitlist?: {
     entryId: string;
@@ -236,4 +239,39 @@ export function avatarColor(clientId: string): (typeof AVATAR_COLORS)[number] {
   let h = 0;
   for (const ch of clientId) h = (h * 31 + ch.charCodeAt(0)) >>> 0;
   return AVATAR_COLORS[h % AVATAR_COLORS.length]!;
+}
+
+const WEEKDAY = new Intl.DateTimeFormat("pt-BR", { timeZone: "America/Sao_Paulo", weekday: "long" });
+const HM = new Intl.DateTimeFormat("pt-BR", { timeZone: "America/Sao_Paulo", hour: "numeric", minute: "2-digit", hourCycle: "h23" });
+
+/** "Novo agendamento pelo link: Ana, quinta 14h" (14h30 quando não é hora cheia). */
+export function publicBookingText(clientName: string, startsAt: Date): string {
+  const day = WEEKDAY.format(startsAt).replace("-feira", "");
+  const [h, m] = HM.format(startsAt).split(":");
+  return `Novo agendamento pelo link: ${firstName(clientName)}, ${day} ${Number(h)}h${m === "00" ? "" : m}`;
+}
+
+/** "Pedido pelo link: Ana, quinta 14h" (o horário só vale depois do ok da dona). */
+export function publicBookingAwaitingText(clientName: string, startsAt: Date): string {
+  return publicBookingText(clientName, startsAt).replace("Novo agendamento pelo link", "Pedido pelo link");
+}
+
+/** Para onde o aviso leva (push e sino): a agenda no dia do horário. */
+export const publicBookingUrl = (startsAt: Date) =>
+  `/agenda?d=${new Intl.DateTimeFormat("en-CA", { timeZone: "America/Sao_Paulo" }).format(startsAt)}`;
+
+/** Quem marcou pelo link público: uma linha por agendamento. Esperando o ok da dona vira aviso de ação (Aprovar/Recusar). */
+export function publicBookingAvisos(
+  rows: { id: string; clientId: string; clientName: string; startsAt: Date; awaitingOwner?: boolean }[],
+): Aviso[] {
+  return rows.map((r) => ({
+    id: `public-${r.id}` as const,
+    title: r.awaitingOwner ? publicBookingAwaitingText(r.clientName, r.startsAt) : publicBookingText(r.clientName, r.startsAt),
+    hint: r.awaitingOwner ? "Só fica confirmado quando você aprovar." : "Marcou pelo link. Toque para ver na agenda.",
+    href: publicBookingUrl(r.startsAt),
+    icon: "calendar",
+    tone: r.awaitingOwner ? "warning" : "success",
+    client: { id: r.clientId, name: r.clientName },
+    ...(r.awaitingOwner ? { approval: { appointmentId: r.id } } : {}),
+  }));
 }
