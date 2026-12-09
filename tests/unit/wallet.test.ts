@@ -4,6 +4,7 @@ import {
   cancelOutcome,
   cardFeeCents,
   cardFeePctText,
+  maskPercentInput,
   cashIn,
   owedCents,
   sessionCover,
@@ -317,5 +318,25 @@ describe("taxa do cartão", () => {
     expect(cardFeeCents(10000, "cartao", 399, true)).toBe(0);
     expect(cardFeeCents(3333, "cartao", 250, false)).toBe(83);
     expect(cardFeeCents(10000, "cartao", 0, false)).toBe(0);
+  });
+});
+
+describe("maskPercentInput (campo Taxa do cartão)", () => {
+  it("aceita vírgula ou ponto, até 2 casas", () => {
+    expect(maskPercentInput("4,5")).toBe("4,5");
+    expect(maskPercentInput("3.99")).toBe("3,99");
+    expect(maskPercentInput("3,999")).toBe("3,99");
+  });
+  it("três dígitos sem vírgula viram casas decimais", () => {
+    expect(maskPercentInput("399")).toBe("3,99");
+  });
+  it("descarta letras e símbolos e limita a 20", () => {
+    expect(maskPercentInput("4a,5%")).toBe("4,5");
+    expect(maskPercentInput("25")).toBe("2");
+    expect(maskPercentInput("20,5")).toBe("20,");
+    expect(maskPercentInput("")).toBe("");
+  });
+  it("vírgula sozinha vira 0,", () => {
+    expect(maskPercentInput(",")).toBe("0,");
   });
 });
