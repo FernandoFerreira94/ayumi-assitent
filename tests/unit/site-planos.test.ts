@@ -46,7 +46,7 @@ describe("applyPlans", () => {
           expect(html).toMatch(p.available ? href : off);
           expect(html).not.toMatch(p.available ? off : href);
         }
-        expect(html.match(/class="plan[ "]/g)?.length).toBe(4);
+        expect(html.match(/data-plan-id="/g)?.length).toBe(4);
       });
 
       it("preços do HTML vêm de plans.json", () => {
@@ -54,6 +54,44 @@ describe("applyPlans", () => {
         expect(html).toMatch(/data-price="individual\.monthEq"[^>]*>R\$ 33,25</);
         expect(html).toMatch(/data-price="empresa_2_3\.year"[^>]*>R\$ 1\.299</);
         expect(html).toMatch(/data-price="empresa_7_10\.ia\.month"[^>]*>R\$ 304,90</);
+      });
+
+      const secao = html.slice(html.indexOf('<section class="plans'), html.indexOf('id="duvidas"'));
+      const bloco = (abre: string, fecha: string) => {
+        const i = secao.indexOf(abre);
+        return i < 0 ? "" : secao.slice(i, secao.indexOf(fecha, i));
+      };
+
+      it("seção de planos sem carrossel nem mascote", () => {
+        expect(html).not.toMatch(/class="pgrid"|class="carnav"|class="dots"/);
+        expect(secao).not.toContain('<svg viewBox="0 0 100 90"');
+      });
+
+      it("cartão do Individual não começa hidden e os do Empresa sim", () => {
+        const tag = (id: string) => secao.match(new RegExp(`<article[^>]*data-plan-id="${id}"[^>]*>`))?.[0] ?? "";
+        expect(tag("individual")).not.toMatch(/\shidden[\s>]/);
+        expect(tag("individual")).not.toBe("");
+        for (const id of ["empresa_2_3", "empresa_4_6", "empresa_7_10"]) expect(tag(id)).toMatch(/\shidden[\s>]/);
+      });
+
+      it("tabela e lista têm os 4 planos com preço do plans.json", () => {
+        for (const [abre, fecha] of [['<table class="cmp"', "</table>"], ['<ul class="cmp-list"', "</ul>"]]) {
+          const b = bloco(abre, fecha);
+          expect(b.match(/data-plan="/g)?.length).toBe(4);
+          expect(b).toMatch(/data-price="empresa_7_10\.month"[^>]*>R\$ 359,90</);
+        }
+      });
+
+      it("Agenda automática é switch com aria-checked", () => {
+        expect(secao.match(/role="switch"[^>]*data-ia[^>]*aria-checked="false"/g)?.length).toBe(4);
+      });
+
+      it("controles seguem o contrato de atributos do planos.js", () => {
+        expect(secao).toMatch(/<section[^>]*data-period="m"/);
+        expect(secao.match(/role="radio"[^>]*data-p="[ma]"|data-p="[ma]"[^>]*role="radio"/g)?.length).toBe(2);
+        expect(secao.match(/data-who="(solo|team)"/g)?.length).toBe(2);
+        expect(secao.match(/data-size="empresa_(2_3|4_6|7_10)"/g)?.length).toBe(3);
+        expect(secao).toMatch(/<details class="all"/);
       });
 
       it("não tem e-mail no HTML (site público)", () => {
