@@ -1,15 +1,16 @@
 /**
  * Lançamento grátis: uma verdade só para o texto do aviso e para a regra de fundadora.
  *
- * Ainda não há data de cobrança (decisão do Fernando, 26/11/2026). Quando houver, ela entra em
+ * Grátis até 31/12/2026 e, a partir de 01/01/2027, 14 dias de teste antes do plano (decisão do Fernando, 09/12/2026;
+ * a promessa de preço de fundadora saiu do aviso). A data de cobrança, quando houver, entra em
  * `BILLING_STARTS_AT` (ISO, horário de Brasília), o aviso passa a mostrar a data e quem já tinha
  * estúdio antes dela fica como fundadora.
  */
 export const BILLING_STARTS_AT: string | null = null;
 
 export const LAUNCH_NOTICE = {
-  title: "Grátis durante o lançamento",
-  text: "Nenhuma cobrança está marcada. Antes de qualquer cobrança, avisamos aqui no app, e quem já usa o Bubbly ganha preço de fundadora travado por 12 meses.",
+  title: "Grátis até 31/12",
+  text: "Até 31 de dezembro o Bubbly é grátis, sem cartão. A partir de 1º de janeiro você tem 14 dias de teste grátis e, depois deles, escolhe um plano para continuar.",
 } as const;
 
 /**
