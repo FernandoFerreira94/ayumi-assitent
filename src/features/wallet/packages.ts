@@ -1,8 +1,16 @@
 import { and, asc, countDistinct, eq, inArray, isNull, sql, type Column, type SQL } from "drizzle-orm";
 import type { Tx } from "@/db/client";
-import { clientLedger, clientPackages, packageTemplates, paymentsOnline, services } from "@/db/schema";
+import {
+  appointments,
+  appointmentServices,
+  clientLedger,
+  clientPackages,
+  packageTemplates,
+  paymentsOnline,
+  services,
+} from "@/db/schema";
 import type { PaymentMethod } from "@/features/appointments/payment";
-import { getWalletSettings } from "./core";
+import { appointmentPaidCents, getWalletSettings } from "./core";
 import {
   packageExpiresOn,
   packagePrice,
@@ -370,7 +378,77 @@ export async function cancelPendingPackage(
     .update(paymentsOnline)
     .set({ status: "cancelled" })
     .where(and(eq(paymentsOnline.clientPackageId, clientPackageId), eq(paymentsOnline.status, "open")));
+  await releaseHeldSessions(tx, clientPackageId);
   return "cancelled";
+}
+
+/**
+ * Horários que seguravam sessão do pacote cancelado: a sessão volta (`session_return`), o atendimento solta o
+ * pacote e volta à cobrança normal (preço cheio dos serviços, sem o "já pago pelo pacote").
+ */
+async function releaseHeldSessions(tx: Tx, clientPackageId: string) {
+  const held = await tx
+    .select({
+      appointmentId: clientLedger.appointmentId,
+      tenantId: sql<string>`min(${clientLedger.tenantId}::text)::uuid`,
+      clientId: sql<string>`min(${clientLedger.clientId}::text)::uuid`,
+      sessions: sql<number>`sum(case when ${clientLedger.kind} = 'session_reserve' then ${clientLedger.sessions} else -${clientLedger.sessions} end)::int`,
+      cents: sql<number>`sum(case when ${clientLedger.kind} = 'session_reserve' then ${clientLedger.amountCents} else -${clientLedger.amountCents} end)::int`,
+    })
+    .from(clientLedger)
+    .where(
+      and(
+        eq(clientLedger.clientPackageId, clientPackageId),
+        inArray(clientLedger.kind, ["session_reserve", "session_return"]),
+        sql`${clientLedger.appointmentId} is not null`,
+      ),
+    )
+    .groupBy(clientLedger.appointmentId)
+    .having(
+      sql`sum(case when ${clientLedger.kind} = 'session_reserve' then ${clientLedger.sessions} else -${clientLedger.sessions} end) > 0`,
+    );
+  for (const h of held) {
+    if (!h.appointmentId) continue;
+    await tx.insert(clientLedger).values({
+      tenantId: h.tenantId,
+      clientId: h.clientId,
+      appointmentId: h.appointmentId,
+      clientPackageId,
+      kind: "session_return",
+      amountCents: h.cents,
+      sessions: h.sessions,
+      reason: "Venda do pacote cancelada: sessão devolvida",
+    });
+    // O serviço que a sessão cobria volta a custar o preço cheio (o mais caro entre os do pacote, como na venda)
+    const [pkg] = await tx
+      .select({ serviceIds: clientPackages.serviceIds })
+      .from(clientPackages)
+      .where(eq(clientPackages.id, clientPackageId));
+    const booked = await tx
+      .select({ serviceId: appointmentServices.serviceId, priceCents: appointmentServices.priceCents })
+      .from(appointmentServices)
+      .where(eq(appointmentServices.appointmentId, h.appointmentId));
+    const covered = Math.max(
+      0,
+      ...booked.filter((b) => pkg?.serviceIds.includes(b.serviceId)).map((b) => b.priceCents),
+    );
+    const [a] = await tx
+      .select({ priceCents: appointments.priceCents, paidAt: appointments.paidAt })
+      .from(appointments)
+      .where(eq(appointments.id, h.appointmentId));
+    if (!a) continue;
+    const priceCents = a.priceCents - h.cents + covered;
+    // Só continua "pago" se o que entrou de fato (sem a sessão devolvida) cobre o preço cheio
+    const stillPaid = a.paidAt !== null && (await appointmentPaidCents(tx, h.appointmentId)) >= priceCents;
+    await tx
+      .update(appointments)
+      .set({
+        clientPackageId: null,
+        priceCents,
+        ...(stillPaid ? {} : { paidAt: null, paymentMethod: null }),
+      })
+      .where(eq(appointments.id, h.appointmentId));
+  }
 }
 
 export type PackagePayState = "scheduled" | "awaiting" | "paid" | "cancelled";
@@ -395,6 +473,10 @@ export type ClientPackage = {
   priceCents: number;
   expiresOn: string | null;
   left: number;
+  /** Sessões que um horário novo pode segurar: `left`, ou, com a venda por link não paga, o total menos o já segurado */
+  usable: number;
+  /** Venda por link ainda não paga */
+  pending: boolean;
   expired: boolean;
   payState: PackagePayState;
   awaitingCents: number | null;
@@ -437,15 +519,22 @@ export async function clientPackageList(tx: Tx, clientId: string, today: string)
         pkgs.map((p) => p.id),
       ),
     );
-  return pkgs.map(({ cancelledAt, ...p }) => ({
-    ...p,
-    left: packageSessionsLeft(moves, p.id),
-    expired: p.expiresOn !== null && p.expiresOn < today,
-    payState: packagePayState({ ...p, cancelledAt }),
-    paidCents: moves
-      .filter((m) => m.clientPackageId === p.id && m.kind === "payment")
-      .reduce((sum, m) => sum + m.amountCents, 0),
-  }));
+  return pkgs.map(({ cancelledAt, ...p }) => {
+    const left = packageSessionsLeft(moves, p.id);
+    // Sem pagamento não há `session_grant`: o saldo do extrato só tem reservas (negativo); o pacote conta o total
+    const pending = p.awaitingCents !== null;
+    return {
+      ...p,
+      left: pending ? 0 : left,
+      usable: pending ? Math.max(0, p.sessionsTotal + left) : left,
+      pending,
+      expired: p.expiresOn !== null && p.expiresOn < today,
+      payState: packagePayState({ ...p, cancelledAt }),
+      paidCents: moves
+        .filter((m) => m.clientPackageId === p.id && m.kind === "payment")
+        .reduce((sum, m) => sum + m.amountCents, 0),
+    };
+  });
 }
 
 export type { PickedSession } from "./session-use";
@@ -544,9 +633,10 @@ export async function listSoldPackages(tx: Tx): Promise<SoldPackageRow[]> {
       cp.expires_on::text as expires_on, cp.price_cents, cp.awaiting_cents, cp.link_at,
       (select coalesce(sum(l.amount_cents), 0) from client_ledger l
         where l.client_package_id = cp.id and l.kind = 'payment')::int as paid_cents,
-      (select coalesce(sum(case when l.kind in ('session_grant', 'session_return') then l.sessions
+      (case when cp.awaiting_cents is not null then 0 else
+        (select coalesce(sum(case when l.kind in ('session_grant', 'session_return') then l.sessions
                  when l.kind in ('session_reserve', 'expire') then -l.sessions else 0 end), 0)
-        from client_ledger l where l.client_package_id = cp.id)::int as left,
+        from client_ledger l where l.client_package_id = cp.id) end)::int as left,
       (select min(a.starts_at) from appointments a
         where a.client_package_id = cp.id and a.starts_at > now()
           and a.status in ('pending_confirmation', 'confirmed', 'reschedule_requested')) as next_at

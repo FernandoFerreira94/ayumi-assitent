@@ -438,7 +438,13 @@ const PRICE_MODES: [PriceMode, string][] = [
   ["brl", "Em R$"],
   ["final", "Preço final"],
 ];
-export const NAME_IDEAS = ["Natal", "Black Friday", "Dia das Mães", "Dia dos Namorados", "Aniversário do estabelecimento"];
+export const NAME_IDEAS = [
+  "Natal",
+  "Black Friday",
+  "Dia das Mães",
+  "Dia dos Namorados",
+  "Aniversário do estabelecimento",
+];
 
 function NewTemplateSheet({ services, validDays, salon }: { services: Svc[]; validDays: number; salon: SalonInfo }) {
   const side = useSheetSide();
@@ -859,6 +865,7 @@ export function SellPackageSheet({
   onSold,
   linkEnabled = false,
   phone: fixedPhone = "",
+  templateId,
   triggerClassName = "btn-glass min-h-11 shrink-0 rounded-full px-4 text-sm font-bold",
   label = "Vender pacote",
 }: {
@@ -870,10 +877,12 @@ export function SellPackageSheet({
   linkEnabled?: boolean;
   /** Telefone da cliente (quando vem fixa) já formatado; vazio = sem telefone, sem "Link" */
   phone?: string;
+  /** Pacote já marcado ao abrir (a lista continua à mostra para trocar); some se não estiver à venda */
+  templateId?: string;
   nested: boolean;
   onSold: () => void;
   triggerClassName?: string;
-  label?: string;
+  label?: React.ReactNode;
 }) {
   const [chosen, setChosen] = useState<{ id: string; label: string; phone?: string } | null>(null);
   const [query, setQuery] = useState("");
@@ -910,13 +919,13 @@ export function SellPackageSheet({
         if (r?.ok) {
           const running = r.data.templates.filter((t) => t.status === "running");
           setList(running);
-          setPick((p) => p ?? running[0]?.id ?? null);
+          setPick((p) => p ?? running.find((t) => t.id === templateId)?.id ?? running[0]?.id ?? null);
         } else setError("NETWORK");
       });
     return () => {
       alive = false;
     };
-  }, [open]);
+  }, [open, templateId]);
 
   const showLink = linkEnabled && phone !== "";
   const isLink = showLink && method === "link";

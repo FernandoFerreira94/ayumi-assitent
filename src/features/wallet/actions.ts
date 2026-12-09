@@ -266,7 +266,11 @@ const LINK_FAILURE: Record<Exclude<PackageLinkOutcome, "sent">, ErrorCode> = {
 
 type SaleTx = { refused: ErrorCode; field?: string } | { sold: Awaited<ReturnType<typeof sellPackage>> };
 
-const CHECK_FAILURE = { closed: "PACKAGE_LINK_CLOSED", too_soon: "PACKAGE_LINK_TOO_SOON", invalid: "VALIDATION" } as const;
+const CHECK_FAILURE = {
+  closed: "PACKAGE_LINK_CLOSED",
+  too_soon: "PACKAGE_LINK_TOO_SOON",
+  invalid: "VALIDATION",
+} as const;
 
 /** Vale para vender "por link": Mercado Pago ligado e cliente com telefone que não pediu SAIR. */
 async function linkSaleBlocker(tx: Tx, tenantId: string, clientId: string): Promise<ErrorCode | null> {
@@ -347,7 +351,11 @@ export async function sellPackageAction(input: {
     const sold = result.sold;
     revalidatePackages();
     // Fora da transação da venda: o envio abre a própria e nunca lança
-    const link: SaleLink | null = !isLink ? null : scheduled ? "scheduled" : await sendPackageLinkNow(tenantId, sold.clientPackageId);
+    const link: SaleLink | null = !isLink
+      ? null
+      : scheduled
+        ? "scheduled"
+        : await sendPackageLinkNow(tenantId, sold.clientPackageId);
     if (link === "sent") revalidatePackages();
     return ok({
       name: sold.name,
@@ -399,7 +407,11 @@ export async function setPackageLinkAtAction(
     return await withTenant(tenantId, async (tx) => {
       await lockTenant(tx, tenantId);
       const [p] = await tx
-        .select({ linkAt: clientPackages.linkAt, awaiting: clientPackages.awaitingCents, cancelledAt: clientPackages.cancelledAt })
+        .select({
+          linkAt: clientPackages.linkAt,
+          awaiting: clientPackages.awaitingCents,
+          cancelledAt: clientPackages.cancelledAt,
+        })
         .from(clientPackages)
         .where(eq(clientPackages.id, clientPackageId));
       if (!p) return fail("NOT_FOUND");
@@ -432,7 +444,10 @@ export async function cancelPackageSaleAction(clientPackageId: unknown): Promise
     const r = await withTenant(tenantId, async (tx) => {
       await lockTenant(tx, tenantId);
       // cancelPendingPackage trata linha ausente como "already"; id errado ou de outro salão (RLS) é NOT_FOUND
-      const [exists] = await tx.select({ id: clientPackages.id }).from(clientPackages).where(eq(clientPackages.id, clientPackageId));
+      const [exists] = await tx
+        .select({ id: clientPackages.id })
+        .from(clientPackages)
+        .where(eq(clientPackages.id, clientPackageId));
       return exists ? cancelPendingPackage(tx, clientPackageId) : "not_found";
     });
     if (r === "not_found") return fail("NOT_FOUND");
@@ -591,8 +606,8 @@ export async function loadClientPackages(clientId: string): Promise<ActionResult
     const rows = await withTenant(tenantId, (tx) => clientPackageList(tx, clientId, todayStr()));
     return ok(
       rows
-        .filter((p) => p.left > 0)
-        .map(({ id, name, serviceIds, sessionsTotal, priceCents, expiresOn, left }) => ({
+        .filter((p) => p.usable > 0)
+        .map(({ id, name, serviceIds, sessionsTotal, priceCents, expiresOn, left, usable, pending }) => ({
           id,
           name,
           serviceIds,
@@ -600,6 +615,8 @@ export async function loadClientPackages(clientId: string): Promise<ActionResult
           priceCents,
           expiresOn,
           left,
+          usable,
+          pending,
         })),
     );
   } catch {
