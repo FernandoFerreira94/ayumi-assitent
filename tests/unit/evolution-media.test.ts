@@ -36,3 +36,21 @@ describe("evolutionMessaging.sendVideo", () => {
     expect(f).not.toHaveBeenCalled();
   });
 });
+
+describe("evolutionMessaging.sendImage", () => {
+  it("manda a foto em base64 como JPEG com legenda", async () => {
+    const f = vi.fn().mockResolvedValue(res(201, { key: { id: "I1" } }));
+    const out = await evolutionMessaging(cfg, f).sendImage!("+5511999990000", "QUJD", "Seu corte");
+    expect(out).toEqual({ id: "I1" });
+    const [url, init] = f.mock.calls[0];
+    expect(url).toBe("https://evo.test/message/sendMedia/bubbly-bolha");
+    expect(JSON.parse(init.body)).toEqual({
+      number: "5511999990000",
+      mediatype: "image",
+      mimetype: "image/jpeg",
+      fileName: "foto.jpg",
+      media: "QUJD",
+      caption: "Seu corte",
+    });
+  });
+});
