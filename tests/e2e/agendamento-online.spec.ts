@@ -190,8 +190,11 @@ test.describe("link público de agendamento", () => {
     const { id, slug } = await seed();
     const phone = await identify(page);
     // 3 pedidos já feitos nesta hora para este telefone: o próximo passa do limite
-    await sql`insert into public_booking_attempts (key_hash, hour, count)
-      values (${sha256(`phone:${id}:${phone.e164}`)}, date_trunc('hour', now()), 3)`;
+    // A chave usa a forma canônica do número (com e sem o nono dígito dividem a cota): grava as duas formas
+    const noNine = phone.e164.replace(/^(\+55\d{2})9(\d{8})$/, "$1$2");
+    for (const form of new Set([phone.e164, noNine]))
+      await sql`insert into public_booking_attempts (key_hash, hour, count)
+        values (${sha256(`phone:${id}:${form}`)}, date_trunc('hour', now()), 3)`;
     await pickSlot(page, slug);
     await page.getByLabel("Seu WhatsApp").fill(phone.masked);
     await page.getByRole("button", { name: "Enviar código" }).click();
