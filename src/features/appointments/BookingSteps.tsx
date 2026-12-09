@@ -1022,7 +1022,7 @@ export function ServiceStep({
           const offer = pkg ? null : bestPromotion(promos, [{ id: s.id, priceCents: s.priceCents }]);
           const sale = pkg || !offerTo || pendingServiceIds.includes(s.id) ? null : offerForService(offers, s.id);
           return (
-            <li key={s.id}>
+            <li key={s.id} className="min-w-0">
               <button
                 type="button"
                 aria-pressed={on}
