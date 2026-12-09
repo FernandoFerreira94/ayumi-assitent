@@ -58,7 +58,7 @@ export function SubscribersView({ rows }: { rows: OverviewRow[] }) {
             role="tab"
             aria-selected={tab === t.id}
             onClick={() => setTab(t.id)}
-            className="flex min-h-11 shrink-0 items-center gap-1.5 rounded-xl px-3 text-sm font-bold text-muted aria-selected:bg-soft aria-selected:text-primary-text"
+            className="flex min-h-11 shrink-0 items-center gap-1.5 rounded-xl px-3 text-base font-bold text-muted aria-selected:bg-primary aria-selected:text-on-primary"
           >
             {t.label}
             <span className="rounded-full bg-bg px-2 text-xs font-bold text-fg tabular-nums">{counts[t.id]}</span>

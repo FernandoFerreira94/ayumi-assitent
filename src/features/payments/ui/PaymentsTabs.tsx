@@ -9,7 +9,7 @@ const TABS: { id: PaymentsTab; label: string }[] = [
 ];
 
 const tab =
-  "min-h-11 flex-1 rounded-full px-2 text-base font-bold text-muted transition-colors aria-selected:bg-surface aria-selected:text-primary-text aria-selected:shadow-sm";
+  "min-h-11 flex-1 rounded-full px-2 text-base font-bold text-muted transition-colors aria-selected:bg-primary aria-selected:text-on-primary aria-selected:shadow-sm";
 
 /**
  * Celular e tablet: abas Movimentos | Configurar (?aba=configurar abre direto; troca sem recarregar e guarda na URL).

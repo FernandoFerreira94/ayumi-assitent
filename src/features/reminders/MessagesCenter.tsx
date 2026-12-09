@@ -603,7 +603,7 @@ function Prefs({
                   role="radio"
                   aria-checked={fullName === value}
                   onClick={() => setFullName(value)}
-                  className="min-h-11 rounded-full px-3 text-sm font-bold text-muted transition-colors aria-checked:bg-surface aria-checked:text-fg aria-checked:shadow-sm"
+                  className="min-h-11 rounded-full px-3 text-sm font-bold text-muted transition-colors aria-checked:bg-primary aria-checked:text-on-primary aria-checked:shadow-sm"
                 >
                   {label}
                 </button>
