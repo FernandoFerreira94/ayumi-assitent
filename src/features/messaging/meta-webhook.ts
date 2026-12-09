@@ -4,13 +4,13 @@ import type { Delivery } from "./delivery-state";
 import type { InboundText } from "./replies";
 
 /**
- * Confere o `X-Hub-Signature-256` da Meta: HMAC-SHA256 do corpo BRUTO com o app secret, no formato `sha256=<hex>`.
+ * Confere o `X-Hub-Signature-256` da Meta: HMAC-SHA256 dos bytes BRUTOS do corpo com o app secret, no formato `sha256=<hex>`.
  * Tem que rodar antes de qualquer JSON.parse ou consulta ao banco. Comparação em tempo constante.
  */
-export function verifyMetaSignature(rawBody: string, header: string | null, appSecret: string): boolean {
+export function verifyMetaSignature(rawBody: string | Buffer, header: string | null, appSecret: string): boolean {
   if (!appSecret || !header || !header.startsWith("sha256=")) return false;
   const given = Buffer.from(header.slice(7), "hex");
-  const expected = createHmac("sha256", appSecret).update(rawBody, "utf8").digest();
+  const expected = createHmac("sha256", appSecret).update(rawBody).digest();
   // Hex inválido ou de outro tamanho gera buffer menor: timingSafeEqual lançaria, então recusa antes
   return given.length === expected.length && timingSafeEqual(given, expected);
 }

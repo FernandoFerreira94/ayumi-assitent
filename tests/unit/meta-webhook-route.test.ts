@@ -141,3 +141,25 @@ describe("/api/whatsapp/meta/webhook", () => {
     });
   });
 });
+
+describe("POST: assinatura sobre os bytes brutos", () => {
+  it("corpo com UTF-8 válido e acentos continua passando", async () => {
+    vi.stubEnv("META_APP_SECRET", SECRET);
+    vi.stubEnv("WHATSAPP_META_ENABLED", "1");
+    tenantIdByPhoneNumberId.mockReset().mockResolvedValue("T1");
+    handleInbound.mockReset().mockResolvedValue({ handled: true });
+    const raw = payload({ messages: [{ from: "5511988887777", id: "w", type: "text", text: { body: "não vou, ação" } }] });
+    expect((await post(raw, sign(raw))).status).toBe(200);
+    expect(handleInbound.mock.calls[0][0].text).toBe("não vou, ação");
+    vi.unstubAllEnvs();
+  });
+  it("bytes inválidos assinados sobre os bytes originais passam na assinatura (JSON ruim: 200 ignorado)", async () => {
+    vi.stubEnv("META_APP_SECRET", SECRET);
+    vi.stubEnv("WHATSAPP_META_ENABLED", "1");
+    const bytes = Buffer.from([0x7b, 0xff, 0x7d]);
+    const sig = "sha256=" + createHmac("sha256", SECRET).update(bytes).digest("hex");
+    const res = await POST(new Request("https://app.test/api/whatsapp/meta/webhook", { method: "POST", body: bytes, headers: { "x-hub-signature-256": sig } }));
+    expect(res.status).toBe(200);
+    vi.unstubAllEnvs();
+  });
+});

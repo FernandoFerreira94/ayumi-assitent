@@ -31,7 +31,8 @@ export async function GET(req: Request) {
  * bruto antes de qualquer parse ou consulta ao banco. Nunca loga corpo, token ou segredo.
  */
 export async function POST(req: Request) {
-  const raw = await req.text();
+  // Bytes brutos: a assinatura é sobre eles, não sobre o texto decodificado
+  const raw = Buffer.from(await req.arrayBuffer());
   const secret = process.env.META_APP_SECRET;
   // Sem segredo configurado não há como autenticar: não processa
   if (!secret) return new Response(null, { status: 503 });
@@ -40,7 +41,7 @@ export async function POST(req: Request) {
   if (process.env.WHATSAPP_META_ENABLED !== "1") return Response.json({ ok: true, ignored: true });
   let body: unknown;
   try {
-    body = JSON.parse(raw);
+    body = JSON.parse(raw.toString("utf8"));
   } catch {
     return Response.json({ ok: true, ignored: true });
   }

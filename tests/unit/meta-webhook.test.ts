@@ -139,3 +139,12 @@ describe("parseMetaWebhook", () => {
     }
   });
 });
+
+describe("verifyMetaSignature com bytes", () => {
+  it("aceita Buffer e confere os bytes, não o texto decodificado", () => {
+    const bytes = Buffer.from([0x7b, 0xff, 0xfe, 0x7d]); // UTF-8 inválido
+    const sig = "sha256=" + createHmac("sha256", SECRET).update(bytes).digest("hex");
+    expect(verifyMetaSignature(bytes, sig, SECRET)).toBe(true);
+    expect(verifyMetaSignature(bytes.toString("utf8"), sig, SECRET)).toBe(false);
+  });
+});

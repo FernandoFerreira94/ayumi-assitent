@@ -56,3 +56,72 @@ describe("fetchMetaMedia", () => {
     expect(f).toHaveBeenCalledTimes(1);
   });
 });
+
+describe("fetchMetaMedia: endurecimento do download", () => {
+  const info = (url: string) => json({ url, mime_type: "image/jpeg" });
+  const run = async (url: string) => {
+    const f = vi.fn().mockResolvedValueOnce(info(url)).mockResolvedValueOnce(bin(3));
+    const r = await fetchMetaMedia(cfg, "M", f as unknown as typeof fetch);
+    return { r, f };
+  };
+
+  it.each([
+    ["host estranho", "https://evil.example/x"],
+    ["userinfo disfarçando o host", "https://lookaside.fbsbx.com@evil.com/x"],
+    ["usuário e senha", "https://user:pass@lookaside.fbsbx.com/x"],
+    ["http", "http://lookaside.fbsbx.com/x"],
+    ["sufixo colado sem ponto", "https://evilfbsbx.com/x"],
+    ["URL inválida", "https://"],
+  ])("%s: null sem enviar o Bearer ao download", async (_n, url) => {
+    const { r, f } = await run(url);
+    expect(r).toBeNull();
+    expect(f).toHaveBeenCalledTimes(1);
+  });
+
+  it.each(["https://lookaside.fbsbx.com/x", "https://scontent.xx.fbcdn.net/x", "https://mmg.whatsapp.net/x", "https://fbsbx.com/x"])(
+    "host da Meta %s é aceito",
+    async (url) => {
+      const { r, f } = await run(url);
+      expect(r?.data.length).toBe(3);
+      expect(f).toHaveBeenCalledTimes(2);
+    },
+  );
+
+  it("download sem seguir redirecionamento (o Bearer não vai para outro host)", async () => {
+    const { f } = await run("https://lookaside.fbsbx.com/x");
+    expect(f.mock.calls[1][1].redirect).toBe("error");
+  });
+
+  it("redirecionamento rejeitado pelo fetch vira null", async () => {
+    const f = vi.fn().mockResolvedValueOnce(info("https://lookaside.fbsbx.com/x")).mockRejectedValueOnce(new TypeError("redirect"));
+    expect(await fetchMetaMedia(cfg, "M", f as unknown as typeof fetch)).toBeNull();
+  });
+
+  it("Content-Length acima do limite: null sem ler o corpo", async () => {
+    const res = new Response(new Uint8Array(3), { status: 200, headers: { "content-length": String(MAX_PROOF_BYTES + 1) } });
+    const arrayBuffer = vi.spyOn(res, "arrayBuffer");
+    const f = vi.fn().mockResolvedValueOnce(info("https://lookaside.fbsbx.com/x")).mockResolvedValueOnce(res);
+    expect(await fetchMetaMedia(cfg, "M", f as unknown as typeof fetch)).toBeNull();
+    expect(arrayBuffer).not.toHaveBeenCalled();
+  });
+
+  it("corpo maior que o limite sem file_size nem Content-Length: aborta o stream no meio", async () => {
+    const chunk = new Uint8Array(1024 * 1024);
+    let pulled = 0;
+    let cancelled = false;
+    const body = new ReadableStream<Uint8Array>({
+      pull(c) {
+        pulled++;
+        c.enqueue(chunk);
+        if (pulled >= 100) c.close();
+      },
+      cancel() {
+        cancelled = true;
+      },
+    });
+    const f = vi.fn().mockResolvedValueOnce(info("https://lookaside.fbsbx.com/x")).mockResolvedValueOnce(new Response(body, { status: 200 }));
+    expect(await fetchMetaMedia(cfg, "M", f as unknown as typeof fetch)).toBeNull();
+    expect(cancelled).toBe(true);
+    expect(pulled).toBeLessThan(20);
+  });
+});
