@@ -83,7 +83,7 @@ d("agendamento online: leitura pública e ajustes (Postgres real)", () => {
     const [{ id: apptId }] = await admin`insert into appointments (tenant_id,client_id,service_id,price_cents,starts_at,ends_at,blocked_until,status)
       values (${A},${cli},${svcShown},12000,${at(DATE, "10:00")}::timestamptz,${at(DATE, "11:00")}::timestamptz,${at(DATE, "11:00")}::timestamptz,'confirmed') returning id`;
     const slots = await loadPublicSlots("studio-ana", svcShown, DATE, EARLY);
-    // 09:00-12:00, serviço de 60 min, 10:00-11:00 ocupado: sobra 09:00 (e 11:00 não cabe antes de 12:00? cabe: 11:00-12:00)
+    // Expediente 09:00-12:00, serviço de 60 min, 10:00-11:00 ocupado: sobram 09:00-10:00 e 11:00-12:00, então só 09:00 e 11:00 começam um serviço inteiro.
     expect(slots).toEqual([{ date: DATE, times: ["09:00", "11:00"] }]);
     const json = JSON.stringify(slots);
     expect(json).not.toContain("Maria");

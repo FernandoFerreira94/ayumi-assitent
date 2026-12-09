@@ -8,7 +8,7 @@ import { SidePanelClose, sheetClass, useSheetSide } from "@/components/ui/Adapti
 import { Switch } from "@/components/ui/Switch";
 import { ERROR_MESSAGES, messageFor, type ErrorCode } from "@/lib/errors";
 import { savePublicSettingsAction } from "./actions";
-import { slugProblem } from "./slug";
+import { normalizeSlug, slugProblem } from "./slug";
 import type { PublicSettings } from "./settings";
 
 const radio =
@@ -17,7 +17,8 @@ const radio =
 /** Texto do erro do endereço; vazio quando o endereço serve (o botão Salvar fica apagado enquanto isso). */
 function slugMessage(slug: string): string | null {
   if (!slug) return null;
-  const p = slugProblem(slug);
+  // O servidor normaliza ao salvar ("Ána" vira "ana"), então a mensagem vale para o endereço já normalizado.
+  const p = slugProblem(normalizeSlug(slug));
   if (p === "formato") return "Use de 3 a 30 letras, números ou hífen.";
   if (p === "reservado") return ERROR_MESSAGES.SLUG_RESERVED;
   return null;
@@ -25,7 +26,7 @@ function slugMessage(slug: string): string | null {
 
 /**
  * Ajustes > Agendamento online. A seção mostra o estado e o link; a edição é nesta folha (uma folha, um lugar só).
- * Sem WhatsApp conectado a chave fica travada: o código de confirmação do cliente vai por ele.
+ * Sem WhatsApp conectado não dá para LIGAR (o código de confirmação do cliente vai por ele), mas desligar é sempre possível.
  */
 export function SettingsSheet({ settings }: { settings: PublicSettings }) {
   const side = useSheetSide();
@@ -89,11 +90,12 @@ export function SettingsSheet({ settings }: { settings: PublicSettings }) {
             <Link href="/ajustes/whatsapp" className="btn-tint flex min-h-12 items-center rounded-full px-5 font-bold">
               Conectar o WhatsApp
             </Link>
-          ) : (
+          ) : null}
+          {!locked || settings.on ? (
             <button type="button" onClick={() => setOpen(true)} className="btn-tint min-h-12 rounded-full px-5 font-bold">
               {settings.on ? "Editar" : "Configurar"}
             </button>
-          )}
+          ) : null}
           {settings.on && settings.slug ? (
             <button type="button" onClick={copy} className="min-h-12 rounded-full border border-line px-5 font-bold">
               Copiar link
@@ -129,7 +131,7 @@ export function SettingsSheet({ settings }: { settings: PublicSettings }) {
                   <p className="font-bold">Receber agendamentos pelo link</p>
                   <p className="text-sm font-semibold text-muted">{on ? "Ligado" : "Desligado"}</p>
                 </div>
-                <Switch checked={on} onChange={setOn} label="Receber agendamentos pelo link" />
+                <Switch checked={on} onChange={setOn} label="Receber agendamentos pelo link" disabled={!settings.on && locked} />
               </div>
 
               <label htmlFor="public-slug" className="block pb-2 pt-2 text-xs font-bold uppercase tracking-wide text-muted">
