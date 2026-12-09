@@ -77,8 +77,9 @@ export async function sendClientPhoto(clientId: string, form: FormData): Promise
     if (!cli) return fail("NOT_ALLOWED");
     if (!cli.phone) return fail("NO_PHONE");
     if (limited) return fail("RATE_LIMITED");
-    const [t] = await getDb().select({ i: tenants.whatsappInstance }).from(tenants).where(eq(tenants.id, tenantId));
-    const res = await sendDirectImage(t?.i ? messagingForInstance(t.i) : null, cli.phone, jpeg, caption);
+    const wa = await loadWaTenant(getDb(), tenantId);
+    // Salão na Meta ainda não tem envio de foto (sendImage ausente) e cai em WHATSAPP_OFFLINE
+    const res = await sendDirectImage(wa ? await messagingForTenant(wa) : null, cli.phone, jpeg, caption);
     if (!res.ok) {
       console.error(JSON.stringify({ level: "error", msg: "client_photo_failed", code: res.code }));
       return res;

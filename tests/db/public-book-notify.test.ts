@@ -4,15 +4,15 @@ import { afterAll, beforeAll, beforeEach, describe, expect, it, vi } from "vites
 
 const sent = vi.hoisted(() => ({ texts: [] as string[], fail: false }));
 const pushed = vi.hoisted(() => ({ payloads: [] as { title: string; body: string; url: string }[], fail: false }));
-vi.mock("@/features/messaging/evolution", () => ({
-  messagingForInstance: () => ({
-    sendText: async (_to: string, text: string) => {
-      if (sent.fail) throw new Error("rede");
-      sent.texts.push(text);
-      return { id: "m1" };
-    },
-  }),
-}));
+vi.mock("@/features/messaging/evolution", () => {
+  const sendText = async (_to: string, text: string) => {
+    if (sent.fail) throw new Error("rede");
+    sent.texts.push(text);
+    return { id: "m1" };
+  };
+  // Aviso com modelo sai como o texto pronto, igual à Evolution
+  return { messagingForInstance: () => ({ sendText, sendNotice: (to: string, n: { text: string }) => sendText(to, n.text) }) };
+});
 const synced = vi.hoisted(() => ({ ids: [] as string[] }));
 vi.mock("@/features/google/server", () => ({
   syncAppointmentSafe: async (_t: string, id: string) => {

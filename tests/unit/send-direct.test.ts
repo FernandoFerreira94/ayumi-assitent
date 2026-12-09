@@ -37,7 +37,7 @@ describe("mensagem avulsa para a cliente", () => {
 describe("foto avulsa para a cliente", () => {
   const jpeg = new Uint8Array([0xff, 0xd8, 0xff, 0xe0, 1, 2]);
   const imagePort = (sendImage: NonNullable<MessagingPort["sendImage"]>): MessagingPort => ({
-    sendText: async () => ({ id: null }),
+    ...fakePort({ sendText: async () => ({ id: null }) }),
     sendImage,
   });
   it("só aceita JPEG de verdade", () => {
