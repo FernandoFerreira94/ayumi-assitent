@@ -217,6 +217,20 @@ d("agendamento online: confirmar e entrar na lista (Postgres real)", () => {
     expect(await count()).toBe(0);
   });
 
+  it("conta em só consulta ou encerrada: agendar e entrar na lista viram NOT_FOUND (link desligado)", async () => {
+    const t = await ticketFor("+5511911110030");
+    for (const col of ["read_only_since", "closed_at"]) {
+      await admin.unsafe(`update tenants set ${col} = now() where id = '${A}'`);
+      expect(await book(t)).toMatchObject({ ok: false, code: "NOT_FOUND" });
+      expect(
+        await joinWaitlistPublic("studio-ana", { ticket: t, serviceId: svc, weekdays: [2], shifts: ["manha"], name: "X" }, NOW, deps),
+      ).toMatchObject({ ok: false, code: "NOT_FOUND" });
+      await admin.unsafe(`update tenants set ${col} = null where id = '${A}'`);
+    }
+    expect(await ticketUsed(t)).toBe(false);
+    expect(await count()).toBe(0);
+  });
+
   it("depois de gravar chama o aviso; se o aviso falhar, o agendamento fica", async () => {
     expect((await book(await ticketFor("+5511911110012"))).ok).toBe(true);
     const [a] = await admin`select id from appointments`;

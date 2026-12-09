@@ -187,4 +187,13 @@ d("agendamento online: código pelo WhatsApp (Postgres real)", () => {
     const r = await verifyCode("studio-ana", "11 95555-4444", lastCode(), later(1));
     expect(r).toMatchObject({ ok: true, data: { knownName: null } });
   });
+  it("conta em só consulta ou encerrada: pedir e conferir código viram link desligado", async () => {
+    for (const col of ["read_only_since", "closed_at"]) {
+      await admin.unsafe(`update tenants set ${col} = now() where id = '${A}'`);
+      expect(await req("11 98765-4321")).toMatchObject({ ok: false, code: "WHATSAPP_OFF" });
+      expect(await verifyCode("studio-ana", "11 98765-4321", "123456", NOW)).toMatchObject({ ok: false, code: "CODE_INVALID" });
+      await admin.unsafe(`update tenants set ${col} = null where id = '${A}'`);
+    }
+    expect(sent).toHaveLength(0);
+  });
 });

@@ -117,4 +117,14 @@ d("agendamento online: leitura pública e ajustes (Postgres real)", () => {
     expect(dates).toEqual(["2030-05-07", DATE]);
     expect(await loadPublicSlots("studio-ana", svcShown, "2030-05-21", EARLY)).toEqual([]);
   });
+  it("conta em só consulta ou encerrada: o link se comporta como desligado", async () => {
+    expect(await loadPublicPage("studio-ana", EARLY)).not.toBeNull();
+    for (const col of ["read_only_since", "closed_at"]) {
+      await admin.unsafe(`update tenants set ${col} = now() where id = '${A}'`);
+      expect(await loadPublicPage("studio-ana", EARLY)).toBeNull();
+      expect(await loadPublicSlots("studio-ana", svcShown, DATE, EARLY)).toBeNull();
+      await admin.unsafe(`update tenants set ${col} = null where id = '${A}'`);
+    }
+    expect(await loadPublicPage("studio-ana", EARLY)).not.toBeNull();
+  });
 });

@@ -1,4 +1,4 @@
-import { and, eq } from "drizzle-orm";
+import { and, eq, isNull } from "drizzle-orm";
 import { getDb, withTenant } from "@/db/client";
 import { services, tenants } from "@/db/schema";
 import { loadFreeSlots } from "@/features/hours/free";
@@ -11,13 +11,16 @@ export type PublicPage = { tenantId: string; name: string; contactPhone: string 
 
 const PUBLIC_DAYS = 14;
 
-/** Estabelecimento com o link ligado; sem RLS de propósito (a página é pública e ainda não sabe de quem é). */
+/**
+ * Estabelecimento com o link ligado; sem RLS de propósito (a página é pública e ainda não sabe de quem é).
+ * Conta em "só consulta" (`read_only_since`) ou encerrada (`closed_at`) é link desligado: não aceita agendamento novo.
+ */
 export async function tenantBySlug(slug: string) {
   if (normalizeSlug(slug) !== slug || slugProblem(slug)) return null;
   const [t] = await getDb()
     .select({ id: tenants.id, name: tenants.name, whatsappInstance: tenants.whatsappInstance, businessPhone: tenants.businessPhone })
     .from(tenants)
-    .where(and(eq(tenants.publicSlug, slug), eq(tenants.publicBookingOn, true)));
+    .where(and(eq(tenants.publicSlug, slug), eq(tenants.publicBookingOn, true), isNull(tenants.readOnlySince), isNull(tenants.closedAt)));
   return t ?? null;
 }
 
