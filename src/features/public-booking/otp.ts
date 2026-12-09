@@ -1,10 +1,11 @@
 import "server-only";
 import { randomBytes, timingSafeEqual } from "node:crypto";
-import { and, desc, eq, isNull, lt, sql } from "drizzle-orm";
-import { getDb, withTenant } from "@/db/client";
+import { and, desc, eq, inArray, isNull, lt, sql } from "drizzle-orm";
+import { getDb, withTenant, type Tx } from "@/db/client";
 import { clients, publicBookingAttempts, publicBookingCodes } from "@/db/schema";
 import { messagingForInstance } from "@/features/messaging/evolution";
 import { sendFailReason, type MessagingPort } from "@/features/messaging/port";
+import { phoneCandidates } from "@/features/messaging/replies";
 import { whatsappState } from "@/features/shell/status";
 import { fail, ok, type ActionResult } from "@/lib/errors";
 import { errCode } from "@/lib/log";
@@ -32,6 +33,20 @@ const realDeps: OtpDeps = {
   portFor: (instance) => messagingForInstance(instance),
   whatsappOpen: async (tenantId) => (await whatsappState(tenantId)) === "open",
 };
+
+/**
+ * Clientes deste telefone, com e sem o nono dígito (o cadastro pode ter um e a cliente digitar o outro).
+ * Se qualquer um pediu SAIR ou foi anonimizado, `blocked` é true. `name` é da cliente ativa, preferindo o número exato.
+ */
+async function matchClients(tx: Tx, phone: string) {
+  const rows = await tx
+    .select({ name: clients.name, phone: clients.phoneE164, optedOut: clients.optedOutAt, anon: clients.anonymizedAt })
+    .from(clients)
+    .where(inArray(clients.phoneE164, phoneCandidates(phone)));
+  const active = rows.filter((r) => !r.optedOut && !r.anon);
+  const best = active.find((r) => r.phone === phone) ?? active[0];
+  return { blocked: rows.some((r) => r.optedOut || r.anon), name: best?.name ?? null };
+}
 
 /** Conta 1 uso desta chave (hash) na hora, atômico, e devolve quantos já foram. */
 async function bump(key: string, now: Date): Promise<number> {
@@ -73,11 +88,7 @@ export async function requestCode(
 
     const code = newCode();
     const send = await withTenant(t.id, async (tx) => {
-      const [c] = await tx
-        .select({ optedOut: clients.optedOutAt })
-        .from(clients)
-        .where(and(eq(clients.phoneE164, phone), isNull(clients.anonymizedAt)));
-      if (c?.optedOut) return false;
+      if ((await matchClients(tx, phone)).blocked) return false;
       // O código novo vale sozinho: os anteriores deste telefone deixam de valer
       await tx
         .update(publicBookingCodes)
@@ -144,11 +155,7 @@ export async function verifyCode(
         .update(publicBookingCodes)
         .set({ usedAt: now, ticketHash: hashTicket(ticket), ticketExpiresAt: new Date(now.getTime() + TICKET_MINUTES * 60_000) })
         .where(eq(publicBookingCodes.id, row.id));
-      const [c] = await tx
-        .select({ name: clients.name })
-        .from(clients)
-        .where(and(eq(clients.phoneE164, phone), isNull(clients.anonymizedAt)));
-      return ok({ ticket, knownName: c?.name ?? null });
+      return ok({ ticket, knownName: (await matchClients(tx, phone)).name });
     });
   } catch (e) {
     console.error(JSON.stringify({ level: "error", msg: "public_code_verify_failed", ...errCode(e) }));

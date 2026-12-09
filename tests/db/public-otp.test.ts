@@ -40,6 +40,8 @@ d("agendamento online: código pelo WhatsApp (Postgres real)", () => {
     await admin`insert into clients (tenant_id,name,phone_e164) values (${A},'Maria Silva','+5511987654321')`;
     await admin`insert into clients (tenant_id,name,phone_e164,opted_out_at) values (${A},'Bia Sair','+5511911112222', now())`;
     await admin`insert into clients (tenant_id,name,phone_e164,anonymized_at) values (${A},'Anon','anon:x', now())`;
+    await admin`insert into clients (tenant_id,name,phone_e164,opted_out_at) values (${A},'Cris Sair','+5511966665555', now())`;
+    await admin`insert into clients (tenant_id,name,phone_e164,opted_out_at) values (${A},'Duda Sair Sem9','+551188887777', now())`;
     void Off;
     void NoWa;
   });
@@ -162,5 +164,27 @@ d("agendamento online: código pelo WhatsApp (Postgres real)", () => {
     const second = lastCode();
     if (first !== second) expect((await verifyCode("studio-ana", "11 98765-4321", first, later(1))).ok).toBe(false);
     expect((await verifyCode("studio-ana", "11 98765-4321", second, later(1))).ok).toBe(true);
+  });
+
+  it("cliente cadastrada COM o 9 que digita SEM o 9 é reconhecida (knownName)", async () => {
+    await req("11 8765-4321");
+    expect(sent[0].to).toBe("+551187654321");
+    const r = await verifyCode("studio-ana", "11 8765-4321", lastCode(), later(1));
+    expect(r).toMatchObject({ ok: true, data: { knownName: "Maria Silva" } });
+  });
+
+  it("cliente com SAIR digitando a outra variante (com ou sem o 9) recebe ok() e nenhuma mensagem", async () => {
+    const normal = await req("11 98765-4321");
+    sent.length = 0;
+    expect(await req("11 6666-5555")).toEqual(normal); // cadastrada +5511966665555
+    expect(await req("11 98888-7777")).toEqual(normal); // cadastrada +551188887777
+    expect(sent).toHaveLength(0);
+    expect(await admin`select 1 from public_booking_codes where phone_e164 in ('+551166665555','+5511988887777')`).toHaveLength(0);
+  });
+
+  it("anonimizada (telefone vira anon:<id>) nunca casa: não é reconhecida e o pedido segue como número novo", async () => {
+    await req("11 95555-4444");
+    const r = await verifyCode("studio-ana", "11 95555-4444", lastCode(), later(1));
+    expect(r).toMatchObject({ ok: true, data: { knownName: null } });
   });
 });
