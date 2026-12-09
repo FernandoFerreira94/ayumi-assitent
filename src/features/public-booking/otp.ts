@@ -29,7 +29,7 @@ export type OtpDeps = {
   portFor: (instance: string) => MessagingPort | null;
   whatsappOpen: (tenantId: string) => Promise<boolean>;
 };
-const realDeps: OtpDeps = {
+export const realDeps: OtpDeps = {
   portFor: (instance) => messagingForInstance(instance),
   whatsappOpen: async (tenantId) => (await whatsappState(tenantId)) === "open",
 };
@@ -38,14 +38,26 @@ const realDeps: OtpDeps = {
  * Clientes deste telefone, com e sem o nono dígito (o cadastro pode ter um e a cliente digitar o outro).
  * Se qualquer um pediu SAIR ou foi anonimizado, `blocked` é true. `name` é da cliente ativa, preferindo o número exato.
  */
-async function matchClients(tx: Tx, phone: string) {
+export async function matchClients(tx: Tx, phone: string) {
   const rows = await tx
-    .select({ name: clients.name, phone: clients.phoneE164, optedOut: clients.optedOutAt, anon: clients.anonymizedAt })
+    .select({
+      id: clients.id,
+      name: clients.name,
+      phone: clients.phoneE164,
+      optedOut: clients.optedOutAt,
+      anon: clients.anonymizedAt,
+      birthDay: clients.birthDay,
+      birthMonth: clients.birthMonth,
+    })
     .from(clients)
     .where(inArray(clients.phoneE164, phoneCandidates(phone)));
   const active = rows.filter((r) => !r.optedOut && !r.anon);
   const best = active.find((r) => r.phone === phone) ?? active[0];
-  return { blocked: rows.some((r) => r.optedOut || r.anon), name: best?.name ?? null };
+  // `client`: a cliente a quem o agendamento pertence. Quem pediu SAIR depois de receber o código continua sendo ela
+  // (não se cria outra com o mesmo telefone); só não recebe mensagem (o envio respeita o SAIR).
+  const kept = rows.filter((r) => !r.anon);
+  const client = best ?? kept.find((r) => r.phone === phone) ?? kept[0] ?? null;
+  return { blocked: rows.some((r) => r.optedOut || r.anon), name: best?.name ?? null, client };
 }
 
 /** Conta 1 uso desta chave (hash) na hora, atômico, e devolve quantos já foram. */

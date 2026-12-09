@@ -20,7 +20,8 @@ export type Aviso = {
     | `message-${string}`
     | `noreply-${string}`
     | `birthday-${string}`
-    | `waitlist-${string}`;
+    | `waitlist-${string}`
+    | `public-${string}`;
   title: string;
   hint: string;
   href: string;
@@ -236,4 +237,27 @@ export function avatarColor(clientId: string): (typeof AVATAR_COLORS)[number] {
   let h = 0;
   for (const ch of clientId) h = (h * 31 + ch.charCodeAt(0)) >>> 0;
   return AVATAR_COLORS[h % AVATAR_COLORS.length]!;
+}
+
+const WEEKDAY = new Intl.DateTimeFormat("pt-BR", { timeZone: "America/Sao_Paulo", weekday: "long" });
+const HM = new Intl.DateTimeFormat("pt-BR", { timeZone: "America/Sao_Paulo", hour: "numeric", minute: "2-digit", hourCycle: "h23" });
+
+/** "Novo agendamento pelo link: Ana, quinta 14h" (14h30 quando não é hora cheia). */
+export function publicBookingText(clientName: string, startsAt: Date): string {
+  const day = WEEKDAY.format(startsAt).replace("-feira", "");
+  const [h, m] = HM.format(startsAt).split(":");
+  return `Novo agendamento pelo link: ${firstName(clientName)}, ${day} ${Number(h)}h${m === "00" ? "" : m}`;
+}
+
+/** Quem marcou pelo link público: uma linha por agendamento, tom de sucesso. */
+export function publicBookingAvisos(rows: { id: string; clientId: string; clientName: string; startsAt: Date }[]): Aviso[] {
+  return rows.map((r) => ({
+    id: `public-${r.id}` as const,
+    title: publicBookingText(r.clientName, r.startsAt),
+    hint: "Marcou sozinha pelo link. Toque para ver na agenda.",
+    href: "/calendario",
+    icon: "calendar",
+    tone: "success",
+    client: { id: r.clientId, name: r.clientName },
+  }));
 }

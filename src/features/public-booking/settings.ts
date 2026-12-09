@@ -1,6 +1,7 @@
 import { and, eq, inArray, sql } from "drizzle-orm";
 import type { Tx } from "@/db/client";
 import { services, tenants } from "@/db/schema";
+import { hasPgCode } from "@/lib/pg-error";
 import { fail, ok, type ActionResult } from "@/lib/errors";
 import { normalizeSlug, slugProblem } from "./slug";
 
@@ -72,7 +73,7 @@ export async function savePublicSettings(
         .where(eq(tenants.id, tenantId));
     });
   } catch (e) {
-    if (isUniqueViolation(e)) return fail("SLUG_TAKEN", "slug");
+    if (hasPgCode(e, "23505")) return fail("SLUG_TAKEN", "slug");
     throw e;
   }
 
@@ -83,11 +84,4 @@ export async function savePublicSettings(
   await tx.update(services).set({ publicVisible: false }).where(managed);
   if (visible.length) await tx.update(services).set({ publicVisible: true }).where(and(managed, inArray(services.id, visible)));
   return ok();
-}
-
-function isUniqueViolation(e: unknown): boolean {
-  for (let c: unknown = e; c && typeof c === "object"; c = (c as { cause?: unknown }).cause) {
-    if ((c as { code?: unknown }).code === "23505") return true;
-  }
-  return false;
 }

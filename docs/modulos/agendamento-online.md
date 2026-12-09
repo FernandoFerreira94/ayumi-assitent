@@ -1,6 +1,6 @@
 # Agendamento online (link público /s/<nome>)
 
-Atualizado em 09/12/2026 (onda 2, PR 2.2, Tasks 6 e 7). Plano: `docs/superpowers/plans/2026-12-08-onda2-lacunas-minha-agenda.md`.
+Atualizado em 09/12/2026 (onda 2, PR 2.2, Tasks 6, 7 e 8). Plano: `docs/superpowers/plans/2026-12-08-onda2-lacunas-minha-agenda.md`.
 
 **Finalidade:** o cliente marca sozinho pelo link do estabelecimento, sem login e sem sinal online (serviço com sinal manda chamar no WhatsApp). Só o plano Individual.
 
@@ -18,6 +18,17 @@ Atualizado em 09/12/2026 (onda 2, PR 2.2, Tasks 6 e 7). Plano: `docs/superpowers
 - `deps` (`portFor`, `whatsappOpen`) é o ponto de troca dos testes e do e2e: a porta falsa recebe o texto com o código. Em produção usa `messagingForInstance` e `whatsappState`.
 - Link desligado, sem instância ou WhatsApp fechado → `WHATSAPP_OFF` (o link para de aceitar). Cliente com SAIR recebe a mesma resposta de sucesso e nenhuma mensagem. Pedir código novo invalida os anteriores do telefone.
 - Testes: `tests/unit/public-otp-rules.test.ts`, `tests/db/public-otp.test.ts`.
+
+## Confirmar e entrar na lista (Task 8)
+- `book.ts`: `bookPublic(slug, { ticket, serviceId, date, time, name?, birthday? }, now, deps?)` e `joinWaitlistPublic(slug, { ticket, serviceId, weekdays, shifts, name? }, now, deps?)`.
+- Uma transação só (`withTenant`): `lockTenant`, gasta o ticket (UPDATE atômico por `hashTicket(ticket)`, do estabelecimento, `ticket_expires_at > now`, `ticket_used_at IS NULL`; ticket repetido ou vencido → `TICKET_INVALID`), confere serviço (ativo, agendável, `public_visible`; com `deposit_required` → `NEEDS_WHATSAPP`; outro → `NOT_FOUND`), reconfere o horário em `loadFreeSlots` (janela de 14 dias; fora dele → `SLOT_TAKEN`), acha ou cria a cliente e grava por `insertAppointment`. A exclusão `appointments_no_overlap` é a última trava (`SLOT_TAKEN`). Qualquer falha desfaz tudo: o ticket continua valendo (até vencer) para escolher outro horário.
+- Cliente: `matchClients` (otp.ts, com e sem o nono dígito, prefere o número exato; quem pediu SAIR depois do código continua sendo a mesma ficha). Nome obrigatório só para cliente nova (`VALIDATION` em `name`). Aniversário `{ day, month }` opcional: só entra em cliente nova ou sem aniversário, nunca sobrescreve.
+- Status: `public_needs_ok` → `pending_confirmation` (cai nas pendências); senão `confirmed`.
+- Link desligado → `NOT_FOUND`; WhatsApp fora do ar → `WHATSAPP_OFF` (mesma conferência da Task 7, `deps.whatsappOpen`).
+- Depois do commit, `notifyBooked`: confirmação à cliente por `sendBookingNow` (que já pula SAIR, sem telefone e WhatsApp fora) e push à dona ("Novo agendamento pelo link: Ana, quinta 14h"). Falha em qualquer um só é logada.
+- `notifications/core.ts`: `publicBookingText` e `publicBookingAvisos` (tom `success`, id `public-<agendamento>`). Ainda não ligados ao sino (`NotificationBell`): não há marca no agendamento dizendo que veio do link.
+- `lib/pg-error.ts`: `hasPgCode(e, code)` (anda pela cadeia `cause`), usado também em `settings.ts`.
+- Testes: `tests/db/public-book.test.ts` (corrida com `Promise.all`, ticket, janela, cliente, aviso).
 
 ## Cuidados
 - A página pública nunca devolve nome de cliente nem id de agendamento (teste `tests/db/public-booking-read.test.ts`).
