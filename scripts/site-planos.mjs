@@ -34,7 +34,7 @@ function priceTable(data) {
 /**
  * @param {string} html
  * @param {{ launchFree: boolean, extraProfessionalCents: number,
- *   plans: { id: string, name: string, monthCents: number, yearCents: number,
+ *   plans: { id: string, name: string, available: boolean, monthCents: number, yearCents: number,
  *     autoAgenda: { monthCents: number, yearCents: number } }[],
  *   packs: { messages: number, cents: number }[] }} data
  */
@@ -49,6 +49,19 @@ export function applyPlans(html, data) {
       return `${open}${formatPrice(table[key])}${close}`;
     },
   );
+
+  // Botão Contratar: com link para o app quando o plano está disponível no site; senão "Em breve", sem link.
+  // Reescreve a partir de data-base, então ligar e desligar `available` no JSON é idempotente nos dois sentidos.
+  out = out.replace(/<a\b([^>]*\bdata-plan="([^"]+)"[^>]*)>[^<]*<\/a>/g, (_m, attrs, id) => {
+    const plan = data.plans.find((p) => p.id === id);
+    if (!plan) throw new Error(`data-plan desconhecido: ${id}`);
+    const base = attrs.match(/\bdata-base="([^"]*)"/)?.[1];
+    if (base === undefined) throw new Error(`data-plan="${id}" sem data-base`);
+    const clean = attrs.replace(/\s+(href="[^"]*"|aria-disabled="true"|tabindex="-1")/g, "");
+    return plan.available
+      ? `<a${clean} href="${base}&amp;plano=${id}&amp;ia=0&amp;periodo=m">Contratar</a>`
+      : `<a${clean} aria-disabled="true" tabindex="-1">Em breve</a>`;
+  });
 
   // Texto que só vale no lançamento grátis.
   out = out.replace(/<[a-z0-9]+\b[^>]*\bdata-launch-free\b[^>]*>/g, (tag) => {

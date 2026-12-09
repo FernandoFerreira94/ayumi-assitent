@@ -22,7 +22,7 @@
       "description": "Para equipes de 2 a 3 profissionais.",
       "monthCents": 12990,
       "yearCents": 129900,
-      "available": true,
+      "available": false,
       "sellable": true,
       "autoAgenda": { "monthCents": 8490, "yearCents": 84900 }
     },
@@ -33,7 +33,7 @@
       "description": "Para equipes de 4 a 6 profissionais.",
       "monthCents": 21990,
       "yearCents": 219900,
-      "available": true,
+      "available": false,
       "sellable": true,
       "autoAgenda": { "monthCents": 17990, "yearCents": 179900 }
     },
@@ -44,7 +44,7 @@
       "description": "Para equipes de 7 a 10 profissionais.",
       "monthCents": 35990,
       "yearCents": 359900,
-      "available": true,
+      "available": false,
       "sellable": true,
       "autoAgenda": { "monthCents": 30490, "yearCents": 304900 }
     }

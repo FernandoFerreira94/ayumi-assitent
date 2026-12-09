@@ -24,7 +24,7 @@
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
 <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Nunito:wght@900&family=Quicksand:wght@500;600;700&family=JetBrains+Mono:wght@500;700&display=swap">
 <link rel="stylesheet" href="/css/site.css?v=3">
-<link rel="stylesheet" href="/css/home.css?v=1">
+<link rel="stylesheet" href="/css/home.css?v=2">
 <style>
 /* Página de barbearia: mesmo sistema da página inicial, sem as cenas pesadas de scroll */
 [data-mascot="topete"]{--m-rim-0: #1e40af;--m-rim-1: #93c5fd;--m-rim-2: #38bdf8;--m-rim-3: #172554;--m-rim-4: #60a5fa;--m-body-0: #fafcff;--m-body-1: #d9e6ff;--m-eye: #0f1e4a;--m-paw: #93c5fd;--m-cheek: #8db8f2;--m-x: #16245a}
@@ -212,7 +212,7 @@ html:not(.anim) .tstage{display:none}
         <li>Tudo do Individual incluso</li>
       </ul>
       <label class="iao"><input type="checkbox" data-ia><span class="sw" aria-hidden="true"></span><span><b>+ Agenda automática</b><small><span class="pm"><span data-price="empresa_2_3.ia.month">R$ 84,90</span>/mês, atende todos</span><span class="pa"><span data-price="empresa_2_3.ia.year">R$ 849</span>/ano, atende todos</span></small></span></label>
-      <a class="btn btn-tint" data-plan="empresa_2_3" data-base="https://app.bubbly.app.br/login?criar=1&amp;seg=barbearia" href="https://app.bubbly.app.br/login?criar=1&amp;seg=barbearia&amp;plano=empresa_2_3&amp;ia=0&amp;periodo=m">Contratar</a>
+      <a class="btn btn-tint" data-plan="empresa_2_3" data-base="https://app.bubbly.app.br/login?criar=1&amp;seg=barbearia" aria-disabled="true" tabindex="-1">Em breve</a>
     </article>
     <article class="plan emp" aria-label="Empresa 4 a 6 profissionais">
       <span class="pn">EMPRESA</span>
@@ -225,7 +225,7 @@ html:not(.anim) .tstage{display:none}
         <li>Tudo do Individual incluso</li>
       </ul>
       <label class="iao"><input type="checkbox" data-ia><span class="sw" aria-hidden="true"></span><span><b>+ Agenda automática</b><small><span class="pm"><span data-price="empresa_4_6.ia.month">R$ 179,90</span>/mês, atende todos</span><span class="pa"><span data-price="empresa_4_6.ia.year">R$ 1.799</span>/ano, atende todos</span></small></span></label>
-      <a class="btn btn-tint" data-plan="empresa_4_6" data-base="https://app.bubbly.app.br/login?criar=1&amp;seg=barbearia" href="https://app.bubbly.app.br/login?criar=1&amp;seg=barbearia&amp;plano=empresa_4_6&amp;ia=0&amp;periodo=m">Contratar</a>
+      <a class="btn btn-tint" data-plan="empresa_4_6" data-base="https://app.bubbly.app.br/login?criar=1&amp;seg=barbearia" aria-disabled="true" tabindex="-1">Em breve</a>
     </article>
     <article class="plan emp" aria-label="Empresa 7 a 10 profissionais">
       <span class="pn">EMPRESA</span>
@@ -238,7 +238,7 @@ html:not(.anim) .tstage{display:none}
         <li>Tudo do Individual incluso</li>
       </ul>
       <label class="iao"><input type="checkbox" data-ia><span class="sw" aria-hidden="true"></span><span><b>+ Agenda automática</b><small><span class="pm"><span data-price="empresa_7_10.ia.month">R$ 304,90</span>/mês, atende todos</span><span class="pa"><span data-price="empresa_7_10.ia.year">R$ 3.049</span>/ano, atende todos</span></small></span></label>
-      <a class="btn btn-tint" data-plan="empresa_7_10" data-base="https://app.bubbly.app.br/login?criar=1&amp;seg=barbearia" href="https://app.bubbly.app.br/login?criar=1&amp;seg=barbearia&amp;plano=empresa_7_10&amp;ia=0&amp;periodo=m">Contratar</a>
+      <a class="btn btn-tint" data-plan="empresa_7_10" data-base="https://app.bubbly.app.br/login?criar=1&amp;seg=barbearia" aria-disabled="true" tabindex="-1">Em breve</a>
     </article>
   </div>
   <div class="carnav"><button type="button" class="arr" data-d="-1" aria-label="Plano anterior">‹</button><div class="dots" aria-hidden="true"><button type="button" tabindex="-1" aria-current="false"></button><button type="button" tabindex="-1" aria-current="true"></button><button type="button" tabindex="-1" aria-current="false"></button><button type="button" tabindex="-1" aria-current="false"></button></div><button type="button" class="arr" data-d="1" aria-label="Próximo plano">›</button></div>
@@ -421,6 +421,6 @@ seg("barbearia");var s=document.querySelector('.segsw a[href="/"]');if(s)s.addEv
   addEventListener("scroll",spy,{passive:true});addEventListener("resize",function(){var c=cur;cur=null;mv(c)});spy();
 })();
 </script>
-<script src="/js/planos.js?v=1" defer></script>
+<script src="/js/planos.js?v=2" defer></script>
 </body>
 </html>

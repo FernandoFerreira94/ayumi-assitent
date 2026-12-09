@@ -30,20 +30,21 @@ describe("applyPlans", () => {
         expect(html).toBe(applyPlans(html, plans));
       });
 
-      it("não sobra texto de plano antigo nem 'em breve'", () => {
+      it("não sobra texto de plano antigo", () => {
         expect(html).not.toMatch(/14 dias gr[aá]tis/i);
         expect(html).not.toMatch(/Testar 14 dias/i);
         expect(html).not.toContain("Essencial");
         expect(html).not.toContain("49,90");
-        expect(html).not.toMatch(/em breve/i);
       });
 
-      it("tem os 4 cartões com Contratar apontando para o app com a escolha", () => {
-        for (const id of ["individual", "empresa_2_3", "empresa_4_6", "empresa_7_10"]) {
-          const re = new RegExp(
-            `href="https://app\\.bubbly\\.app\\.br/login\\?criar=1(&amp;seg=barbearia)?&amp;plano=${id}&amp;ia=0&amp;periodo=m"`,
+      it("tem os 4 cartões; Contratar leva ao app só nos planos disponíveis, os outros ficam 'Em breve'", () => {
+        for (const p of plans.plans) {
+          const href = new RegExp(
+            `href="https://app\\.bubbly\\.app\\.br/login\\?criar=1(&amp;seg=barbearia)?&amp;plano=${p.id}&amp;ia=0&amp;periodo=m"`,
           );
-          expect(html).toMatch(re);
+          const off = new RegExp(`data-plan="${p.id}"[^>]*aria-disabled="true"[^>]*>Em breve</a>`);
+          expect(html).toMatch(p.available ? href : off);
+          expect(html).not.toMatch(p.available ? off : href);
         }
         expect(html.match(/class="plan[ "]/g)?.length).toBe(4);
       });
@@ -69,6 +70,24 @@ describe("applyPlans", () => {
     expect(ld.offers.price).toBe("39.90");
     expect(ld.offers.priceCurrency).toBe("BRL");
     expect(JSON.stringify(ld)).not.toMatch(/14 dias/);
+  });
+
+  it("plano indisponível vira 'Em breve' sem link e volta a ter link quando fica disponível", () => {
+    const html = read("barbearia.html");
+    const off = structuredClone(plans);
+    for (const p of off.plans) p.available = p.id === "individual";
+    const closed = applyPlans(html, off);
+    expect(closed).toMatch(/data-plan="empresa_2_3"[^>]*aria-disabled="true" tabindex="-1">Em breve<\/a>/);
+    expect(closed).not.toContain("plano=empresa_4_6");
+    expect(closed).toContain("&amp;seg=barbearia&amp;plano=individual&amp;ia=0&amp;periodo=m");
+
+    const on = structuredClone(plans);
+    for (const p of on.plans) p.available = true;
+    const open = applyPlans(closed, on);
+    expect(open).toContain(
+      'href="https://app.bubbly.app.br/login?criar=1&amp;seg=barbearia&amp;plano=empresa_2_3&amp;ia=0&amp;periodo=m">Contratar</a>',
+    );
+    expect(open).not.toMatch(/aria-disabled|Em breve/);
   });
 
   it("muda o preço quando plans.json muda", () => {
