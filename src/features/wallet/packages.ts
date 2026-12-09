@@ -322,14 +322,20 @@ export async function activatePaidPackage(
     clientPackageId: input.clientPackageId,
     reason: `Pacote ${p.name}`,
   };
-  await tx
-    .insert(clientLedger)
-    .values([
-      { ...base, kind: "session_grant" as const, sessions: p.sessionsTotal },
-      ...(input.paidCents > 0
-        ? [{ ...base, kind: "payment" as const, amountCents: input.paidCents, method: input.method }]
-        : []),
-    ]);
+  await tx.insert(clientLedger).values([
+    { ...base, kind: "session_grant" as const, sessions: p.sessionsTotal },
+    ...(input.paidCents > 0
+      ? [
+          {
+            ...base,
+            kind: "payment" as const,
+            amountCents: input.paidCents,
+            method: input.method,
+            externalId: input.externalId,
+          },
+        ]
+      : []),
+  ]);
   // validade = mesma duração da venda, contada do dia do pagamento
   await tx
     .update(clientPackages)

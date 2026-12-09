@@ -24,7 +24,7 @@ d("pacote vendido por link (Postgres real)", () => {
       }),
     );
   const ledger = (id: string) =>
-    admin`select kind, amount_cents, method from client_ledger where client_package_id = ${id} order by kind`;
+    admin`select kind, amount_cents, method, external_id from client_ledger where client_package_id = ${id} order by kind`;
   const list = () => withTenant(T, (tx) => pk.clientPackageList(tx, cli, "2030-08-01"));
   const pay = (clientPackageId: string, externalId: string, method: "pix" | "cartao" = "pix") => ({
     clientPackageId,
@@ -85,7 +85,9 @@ d("pacote vendido por link (Postgres real)", () => {
     expect(await withTenant(T, (tx) => pk.activatePaidPackage(tx, p))).toBe("already");
     const rows = await ledger(r.clientPackageId);
     expect(rows.filter((x) => x.kind === "session_grant")).toHaveLength(1);
-    expect(rows.filter((x) => x.kind === "payment")).toMatchObject([{ amount_cents: 15000, method: "pix" }]);
+    expect(rows.filter((x) => x.kind === "payment")).toMatchObject([
+      { amount_cents: 15000, method: "pix", external_id: "mp-1" },
+    ]);
     const [row] =
       await admin`select awaiting_cents, link_at, expires_on::text from client_packages where id = ${r.clientPackageId}`;
     expect(row).toMatchObject({ awaiting_cents: null, link_at: null });
