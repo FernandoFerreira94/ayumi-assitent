@@ -197,3 +197,8 @@ eschedule-send).
 
 ## Pacote à venda no passo "Qual serviço?" (09/12)
 - Com cliente escolhida, o serviço coberto por um pacote à venda mostra o selo "Pacote à venda" (`BookingSteps`, `wallet/offer-pick.ts`) que abre a folha de venda (Pix na hora, Link agora ou agendado). O horário usa a 1ª sessão **mesmo com o link ainda não pago** (`pickSession` aceita pacote pendente); se a venda for cancelada antes de pagar, a sessão volta e o preço do horário volta ao cheio. Regras completas em [carteira.md](carteira.md), "Venda de pacote por link de pagamento".
+
+## Agendar pela lista de espera (08/12, onda 2, Task 5)
+- O "Agendar" do aviso da lista (sino) abre o agendar já preenchido e leva `waitlistEntryId`: `QuickBook` → `NewAppointmentSheet` → `BookingSteps` (input oculto) → `createAppointment` (zod uuid) → `BookingInput.waitlistEntryId` → `insertAppointment`.
+- Dentro da transação da gravação, `markBooked` (`features/waitlist/core.ts`) deixa a entrada `booked` com `appointment_id`. Conflito (`appointments_no_overlap`, `SLOT_TAKEN`) desfaz tudo e a entrada continua `waiting`. Entrada de outro estúdio (RLS) ou que não está `waiting` é ignorada, sem quebrar o agendamento.
+- Se a dona trocar a **cliente** na folha, a entrada de quem pediu continua na fila (`markBooked` exige a mesma cliente); trocar só o serviço ainda tira a entrada (ela agendou pelo aviso). Testes: `tests/db/waitlist-book.test.ts`, e2e `tests/e2e/lista-espera.spec.ts`.

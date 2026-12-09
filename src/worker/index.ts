@@ -3,6 +3,7 @@ import { PgBoss } from "pg-boss";
 import { messagingForInstance } from "@/features/messaging/evolution";
 import { runReminders } from "@/features/reminders/run";
 import { pushFromEnv } from "@/features/push/webpush";
+import { runWaitlist } from "@/features/waitlist/run";
 import { runOwnerNotices } from "@/features/owner-notices/run";
 import { runBirthdays } from "@/features/clients/birthday-run";
 import { runPackageNudges } from "@/features/wallet/package-nudge";
@@ -29,6 +30,7 @@ import { isNotNull } from "drizzle-orm";
 const QUEUE = "send-reminders";
 const PUSH_QUEUE = "push-pendencias";
 const NOTICES_QUEUE = "owner-notices";
+const WAITLIST_QUEUE = "waitlist-offers";
 const RETENTION_QUEUE = "retention";
 const ADMIN_DIGEST_QUEUE = "admin-digest";
 const AUTO_DONE_QUEUE = "auto-done";
@@ -71,6 +73,15 @@ async function main() {
     if (!push) return log({ level: "warn", msg: "owner_notices_skipped", reason: "VAPID não configurado" });
     const r = await runOwnerNotices(push);
     if (r.kinds.length || r.failed) log({ level: r.failed ? "warn" : "info", msg: "owner_notices_run", ...r });
+  });
+  // Abriu horário que serve para alguém da lista de espera: push (o sino mostra por conta própria). Idempotente por horário.
+  await boss.createQueue(WAITLIST_QUEUE);
+  await boss.schedule(WAITLIST_QUEUE, "*/5 * * * *");
+  await boss.work(WAITLIST_QUEUE, async () => {
+    const push = pushFromEnv();
+    if (!push) return log({ level: "warn", msg: "waitlist_skipped", reason: "VAPID não configurado" });
+    const r = await runWaitlist(push);
+    if (r.sent || r.failed) log({ level: r.failed ? "warn" : "info", msg: "waitlist_run", ...r });
   });
   // Conclui sozinho o que já terminou e ninguém fechou ("Concluído pelo sistema"); não manda WhatsApp
   await boss.createQueue(AUTO_DONE_QUEUE);

@@ -127,3 +127,7 @@ Atualizado em 07/12/2026 (main em #384).
 - **Regras:** link usado reabre para corrigir até vencer; cliente anonimizada = link inexistente (404); só mexe em nome e aniversário (nunca telefone); 11ª tentativa do mesmo IP na hora = `LINK_RATE_LIMITED` (429); vencido = `EXPIRED` (410). Os dois códigos novos estão em `lib/errors.ts`. Dado do cliente só pelo tenant do link (`withTenant`); leitura do link por hash usa `getDb()` como a página de sinal (`/p/`).
 - **Rota pública:** `/c/` liberada no `proxy.ts` (`/api` já fica fora do matcher). Ver [plataforma.md](plataforma.md) e [whatsapp.md](whatsapp.md).
 - Testes: `tests/unit/profile-link.test.ts`, `tests/db/profile-link.test.ts`, `tests/e2e/perfil-cliente.spec.ts`.
+
+### Lista de espera na ficha (08/12, onda 2)
+- A linha "Lista de espera" da ficha (`clientWaitlist`) só mostra entrada `waiting`; ao agendar pelo aviso do sino (`waitlistEntryId`) a entrada vira `booked` e a linha some. Detalhe do fluxo em agenda.md ("Agendar pela lista de espera"). Índices `waitlist_entries_client` e `waitlist_entries_one_waiting` (migration 0125) agora também no `schema.ts`.
+- Entrar na lista pela ficha (09/12): sem entrada valendo, a mesma linha mostra "Colocar na lista" e abre o `WaitlistSheet` com os serviços à venda (`listBookable`) para escolher; o da última visita concluída (`clientSummary.lastServiceId`) já vem marcado se ainda estiver à venda (`initialServiceIds` em `waitlist/rules.ts`). Cliente nova começa sem serviço. Sem banco novo. Pelo Agendar continua igual (serviço fixo, só em dia lotado).

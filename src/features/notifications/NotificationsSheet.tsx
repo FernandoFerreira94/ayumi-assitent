@@ -9,6 +9,8 @@ import { Icon, IconTile, type Tint } from "@/components/ui/Icon";
 import { markAllAvisosRead, markClientAvisoRead } from "./actions";
 import { avatarColor, type Aviso, type AvisoTone } from "./core";
 import { useCloseOnHide } from "@/lib/use-close-on-hide";
+import { openNewAppointment } from "@/features/appointments/QuickBook";
+import { openConversation } from "@/features/messaging/ConversationHost";
 
 const READ_KEY = "mimo:avisos-lidos";
 /** Quanto arrastar para o lado (px) para o aviso contar como visto. */
@@ -251,6 +253,20 @@ function AvisoRow({ aviso, onOpen, onRead }: { aviso: Aviso; onOpen: () => void;
     } else move(0);
   }
 
+  const body = (
+    <>
+      {aviso.client ? (
+        <ClientAvatar client={aviso.client} icon={aviso.icon} tint={TONE_TINT[aviso.tone]} />
+      ) : (
+        <IconTile name={aviso.icon} tint={TONE_TINT[aviso.tone]} />
+      )}
+      <span className="min-w-0">
+        <span className="block font-bold">{aviso.title}</span>
+        <span className="block text-sm font-semibold text-muted">{aviso.hint}</span>
+      </span>
+    </>
+  );
+
   return (
     <li
       style={{
@@ -266,26 +282,53 @@ function AvisoRow({ aviso, onOpen, onRead }: { aviso: Aviso; onOpen: () => void;
       data-tone={aviso.tone}
       className="aviso-row flex items-center gap-1 rounded-2xl pr-1"
     >
-      <Link
-        href={aviso.href}
-        draggable={false}
-        onClick={(e) => {
-          // Arrastou: não é toque
-          if (moved.current) return e.preventDefault();
-          onOpen();
-        }}
-        className="flex min-w-0 flex-1 items-start gap-3 py-3 pl-3 pr-2"
-      >
-        {aviso.client ? (
-          <ClientAvatar client={aviso.client} icon={aviso.icon} tint={TONE_TINT[aviso.tone]} />
-        ) : (
-          <IconTile name={aviso.icon} tint={TONE_TINT[aviso.tone]} />
-        )}
-        <span className="min-w-0">
-          <span className="block font-bold">{aviso.title}</span>
-          <span className="block text-sm font-semibold text-muted">{aviso.hint}</span>
-        </span>
-      </Link>
+      {aviso.waitlist ? (
+        <div className="min-w-0 flex-1 py-3 pl-3 pr-2">
+          <div className="flex items-start gap-3">{body}</div>
+          <div className="flex gap-2 pt-3">
+            <button
+              type="button"
+              onClick={() => {
+                onOpen();
+                openConversation(aviso.waitlist!.clientId, aviso.waitlist!.chatText);
+              }}
+              className="btn-glass min-h-11 flex-1 rounded-full px-4 text-sm font-bold"
+            >
+              Chamar
+            </button>
+            <button
+              type="button"
+              onClick={() => {
+                onOpen();
+                const w = aviso.waitlist!;
+                openNewAppointment({
+                  clientId: w.clientId,
+                  date: w.date,
+                  time: w.time,
+                  serviceIds: w.serviceIds,
+                  waitlistEntryId: w.entryId,
+                });
+              }}
+              className="btn-tint min-h-11 flex-1 rounded-full px-4 text-sm font-bold"
+            >
+              Agendar
+            </button>
+          </div>
+        </div>
+      ) : (
+        <Link
+          href={aviso.href}
+          draggable={false}
+          onClick={(e) => {
+            // Arrastou: não é toque
+            if (moved.current) return e.preventDefault();
+            onOpen();
+          }}
+          className="flex min-w-0 flex-1 items-start gap-3 py-3 pl-3 pr-2"
+        >
+          {body}
+        </Link>
+      )}
       <button
         type="button"
         onClick={onRead}

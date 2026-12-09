@@ -1,6 +1,7 @@
 import { getSessionCookie } from "better-auth/cookies";
 import { NextResponse, type NextRequest } from "next/server";
 import { canonicalRedirect } from "@/lib/canonical-host";
+import { SITE_PLAN_COOKIE, SITE_PLAN_MAX_AGE, encodeSiteChoice, parseSiteChoice } from "@/features/billing/site-choice";
 import { SEG_COOKIE, SEG_MAX_AGE, isDeviceSegment, segCookieDomain } from "@/lib/segment-device";
 
 // Checagem otimista (só olha o cookie). A validação real é feita no servidor por requireSession().
@@ -34,6 +35,16 @@ export function proxy(request: NextRequest) {
       maxAge: SEG_MAX_AGE,
       sameSite: "lax",
       domain: segCookieDomain(host),
+    });
+  }
+  // ?plano=&ia=&periodo= (Contratar do site): guarda a escolha até o login; o /entrar leva para Ajustes › Plano
+  const choice = request.nextUrl.pathname.startsWith("/login") ? parseSiteChoice(request.nextUrl.searchParams) : null;
+  if (choice) {
+    res.cookies.set(SITE_PLAN_COOKIE, encodeSiteChoice(choice), {
+      path: "/",
+      maxAge: SITE_PLAN_MAX_AGE,
+      sameSite: "lax",
+      httpOnly: true,
     });
   }
   return res;

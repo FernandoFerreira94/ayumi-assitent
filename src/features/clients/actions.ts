@@ -24,6 +24,9 @@ import { walletBalance, walletStatement } from "@/features/wallet/rules";
 import { BULK_DELETE_MAX, clientInput } from "./schema";
 import { fichaCardData, tenantFichaKinds } from "@/features/fichas/core";
 import { fichaBlocks, type FichaBlockData } from "@/features/fichas/view";
+import { clientWaitlist } from "@/features/waitlist/core";
+import { initialServiceIds, preferenceText } from "@/features/waitlist/rules";
+import { listBookable } from "@/features/services/core";
 import { clientHistoryPage, clientHistorySummary, type HistoryEvent } from "./history";
 import {
   attendanceRate,
@@ -175,6 +178,11 @@ export type ClientCard = {
   linkEnabled: boolean;
   /** Fichas técnicas dos segmentos do estúdio (vazio quando não há segmento com ficha) */
   fichas: FichaBlockData[];
+  /** Lista de espera: entradas ainda valendo (a linha some quando vazio) */
+  waitlist: { id: string; services: string; preference: string }[];
+  /** Para "Colocar na lista" pela ficha: serviços à venda e o da última visita, já marcado */
+  waitlistServices: { id: string; name: string }[];
+  waitlistServiceIds: string[];
 };
 
 /** Dados do cartão da cliente, já em texto para a tela (o fuso é o do servidor, igual à agenda). */
@@ -182,7 +190,7 @@ export async function loadClientCard(id: string): Promise<ActionResult<ClientCar
   const { tenantId } = await requireTenant();
   if (!/^[0-9a-f-]{36}$/i.test(id)) return fail("VALIDATION");
   try {
-    const [s, moves, pkgs, fichaCards, deposit] = await withTenant(
+    const [s, moves, pkgs, fichaCards, deposit, waiting, bookable] = await withTenant(
       tenantId,
       async (tx) =>
         [
@@ -191,6 +199,8 @@ export async function loadClientCard(id: string): Promise<ActionResult<ClientCar
           await clientPackageList(tx, id, todayStr()),
           await fichaCardData(tx, id, await tenantFichaKinds(tx)),
           (await tx.select({ mode: tenants.depositMode }).from(tenants).where(eq(tenants.id, tenantId)))[0],
+          await clientWaitlist(tx, id, new Date()),
+          await listBookable(tx),
         ] as const,
     );
     const day = (d: Date) => formatDayTitle(todayStr(d));
@@ -246,6 +256,9 @@ export async function loadClientCard(id: string): Promise<ActionResult<ClientCar
         })),
       linkEnabled: deposit?.mode === "mercadopago",
       fichas: fichaBlocks(fichaCards),
+      waitlist: waiting.map((w) => ({ id: w.id, services: w.services, preference: preferenceText(w.weekdays, w.shifts) })),
+      waitlistServices: bookable.map((b) => ({ id: b.id, name: b.name })),
+      waitlistServiceIds: initialServiceIds(s.lastServiceId, bookable),
     });
   } catch {
     return fail("UNKNOWN");

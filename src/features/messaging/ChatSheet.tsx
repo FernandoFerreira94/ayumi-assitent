@@ -112,19 +112,25 @@ export function ChatSheet({
   const end = useRef<HTMLDivElement>(null);
   const lastCount = useRef(0);
   const Root = nested ? Drawer.NestedRoot : Drawer.Root;
-  const field = useRef<HTMLTextAreaElement>(null);
+  const field = useRef<HTMLTextAreaElement | null>(null);
 
   // Linha = 24px (leading-6), padding vertical = 20px. Com texto, o campo abre com 3 linhas
   // e cresce até 6; passando disso rola. Vazio, fica numa linha só.
-  useEffect(() => {
-    const el = field.current;
+  // No desktop a folha monta o campo depois do primeiro efeito: por isso o ajuste também roda
+  // quando o campo entra na tela (ref de callback), não só quando o texto muda.
+  function fit(el: HTMLTextAreaElement | null) {
     if (!el) return;
-    const min = text ? 92 : 44;
+    const min = el.value ? 92 : 44;
     el.style.height = "auto";
     el.style.height = `${Math.min(Math.max(el.scrollHeight, min), 164)}px`;
     // Texto pronto nunca abre rolado: a primeira linha precisa aparecer
     if (document.activeElement !== el) el.scrollTop = 0;
-  }, [text, open]);
+  }
+  function attachField(el: HTMLTextAreaElement | null) {
+    field.current = el;
+    fit(el);
+  }
+  useEffect(() => fit(field.current), [text, open]);
 
   async function refresh() {
     const res = await loadConversation(clientId).catch(() => null);
@@ -260,7 +266,7 @@ export function ChatSheet({
               return (
                 <div key={m.id} className="contents">
                   {sep ? <p className="mx-auto my-1 rounded-lg bg-surface/80 px-2.5 py-0.5 text-xs font-bold text-muted">{day}</p> : null}
-                  <div className={`grid max-w-[82%] gap-0.5 ${out ? "justify-items-end self-end" : "justify-items-start self-start"}`}>
+                  <div className={`grid max-w-[min(82%,22rem)] gap-0.5 ${out ? "justify-items-end self-end" : "justify-items-start self-start"}`}>
                     {KIND_LABEL[m.kind] ? <span className="px-1 text-xs font-bold text-muted">{KIND_LABEL[m.kind]}</span> : null}
                     <p
                       className={`whitespace-pre-wrap break-words rounded-xl px-3 pb-1 pt-1.5 text-[15px] leading-5 shadow-sm ${
@@ -283,7 +289,7 @@ export function ChatSheet({
               );
             })}
             {locals.map((b) => (
-              <div key={`l${b.id}`} className="grid max-w-[82%] justify-items-end gap-1 self-end">
+              <div key={`l${b.id}`} className="grid max-w-[min(82%,22rem)] justify-items-end gap-1 self-end">
                 <p className="whitespace-pre-wrap break-words rounded-xl rounded-tr-sm bg-chat-out px-3 pb-1 pt-1.5 text-[15px] leading-5 shadow-sm">
                   {b.text}
                   <span className="float-right ml-2 mt-1.5 flex translate-y-0.5 items-center gap-0.5 text-xs font-semibold tabular-nums text-muted">
@@ -328,7 +334,7 @@ export function ChatSheet({
               className="flex items-end gap-2 px-2 pt-2 pb-[max(env(safe-area-inset-bottom),10px)] [html[data-kb]_&]:pb-2"
             >
               <textarea
-                ref={field}
+                ref={attachField}
                 value={text}
                 onChange={(e) => setText(e.target.value)}
                 rows={1}

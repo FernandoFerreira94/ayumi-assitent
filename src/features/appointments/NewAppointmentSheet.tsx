@@ -60,6 +60,7 @@ export function NewAppointmentSheet({
   clientId: clientIdProp,
   serviceIds,
   fromBlockId,
+  waitlistEntryId,
   week,
   depositPct,
   onClosed,
@@ -80,6 +81,8 @@ export function NewAppointmentSheet({
   serviceIds?: string[];
   /** Evento de fora (iPhone/Google) que vira este atendimento: sai da agenda quando salvar. */
   fromBlockId?: string;
+  /** Aviso da lista de espera: vai no envio e a entrada sai da fila ao agendar. */
+  waitlistEntryId?: string;
   /** Expediente da semana (0 = domingo); com ele a folha avisa quando o horário cai fora (pode agendar mesmo assim). */
   week?: Day[] | null;
   /** Sinal sugerido (% do total), de Ajustes > Pagamentos. */
@@ -153,7 +156,7 @@ export function NewAppointmentSheet({
   // O botão Agendar fica fora do <form> (no rodapé fixo) e aponta para ele pelo id
   const formDomId = useId();
   const working = booking !== null && booking.result === null;
-  const formId = `${openKey ?? ""}-${formKey}-${date}-${time ?? ""}-${clientId ?? ""}-${serviceIds?.join(",") ?? ""}-${fromBlockId ?? ""}`;
+  const formId = `${openKey ?? ""}-${formKey}-${date}-${time ?? ""}-${clientId ?? ""}-${serviceIds?.join(",") ?? ""}-${fromBlockId ?? ""}-${waitlistEntryId ?? ""}`;
   const closedRef = useRef(onClosed);
   useEffect(() => {
     closedRef.current = onClosed;
@@ -414,6 +417,7 @@ export function NewAppointmentSheet({
                 clientId={clientId}
                 serviceIds={serviceIds}
                 fromBlockId={fromBlockId}
+                waitlistEntryId={waitlistEntryId}
                 onNewClient={() => setNewClient(true)}
                 week={week}
                 depositPct={depositPct ?? DEFAULT_POLICY.depositPct}
