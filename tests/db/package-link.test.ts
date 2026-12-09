@@ -184,6 +184,7 @@ https://x/p/t`,
 
   it("outro erro: link_at fica nulo e o dono recebe push", async () => {
     const id = await pkg({ linkAt: new Date(NOW.getTime() - 1000) });
+    await admin`insert into "user" (id, name, email) values ('u1', 'Dona', 'u1@t.test') on conflict do nothing`;
     await admin`insert into push_subscriptions (tenant_id, user_id, endpoint, p256dh, auth) values (${T}, 'u1', 'e1', 'p', 'a')`;
     failWith.kind = "offline";
     const p = pushes();
