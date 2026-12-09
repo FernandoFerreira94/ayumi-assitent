@@ -18,10 +18,18 @@ import { formatDuration } from "@/features/services/catalog";
 import { bookingText } from "@/features/reminders/text";
 import { LINK_HOURS, linkOptions } from "@/features/payments/link-schedule";
 import { suggestedDeposit } from "@/features/wallet/rules";
+import { offerForService } from "@/features/wallet/offer-pick";
+import type { TemplateView } from "@/features/wallet/views";
 import { SellPackageSheet } from "@/features/wallet/PackageSheets";
-import { loadClientPackages, loadRunningPromotions, type RunningPromotion } from "@/features/wallet/actions";
+import {
+  loadClientPackages,
+  loadPackageTemplates,
+  loadRunningPromotions,
+  type RunningPromotion,
+} from "@/features/wallet/actions";
 import {
   chooseSession,
+  sessionsAvailable,
   sessionUseText,
   totalWithSession,
   type PackageOnHand,
@@ -150,8 +158,16 @@ export function BookingSteps(p: BookingStepsProps) {
   /** Promoção em %: vale também sobre o valor adicional (padrão: só sobre o serviço). */
   const [promoOnExtra, setPromoOnExtra] = useState(false);
   /** Pacotes da cliente escolhida (com sessão sobrando) e se esta vez usa o pacote. */
-  const [pkgs, setPkgs] = useState<{ clientId: string; list: PackageOnHand[] } | null>(null);
+  const [pkgs, setPkgs] = useState<{
+    clientId: string;
+    list: PackageOnHand[];
+    /** modelos que ela já comprou (vale para o limite "1 por cliente") e serviços de venda pendente */
+    bought: string[];
+    pendingServiceIds: string[];
+  } | null>(null);
   const [usePkg, setUsePkg] = useState(true);
+  /** Pacotes à venda e valendo (não depende da cliente): vira o selo "Pacote à venda" no passo dos serviços. */
+  const [offers, setOffers] = useState<TemplateView[]>([]);
   /** Sobe depois de vender um pacote na própria folha: recarrega os pacotes da cliente. */
   const [pkgTick, setPkgTick] = useState(0);
   /** Presente de aniversário livre da cliente escolhida e se esta vez usa o presente. */
@@ -197,11 +213,30 @@ export function BookingSteps(p: BookingStepsProps) {
   }, [clientId]);
 
   useEffect(() => {
+    let alive = true;
+    void loadPackageTemplates()
+      .then((r) => alive && r.ok && setOffers(r.data.templates.filter((t) => t.status === "running")))
+      .catch(() => {});
+    return () => {
+      alive = false;
+    };
+  }, []);
+
+  useEffect(() => {
     if (!clientId) return;
     let alive = true;
     void loadClientPackages(clientId)
-      .then((r) => alive && setPkgs({ clientId, list: r.ok ? r.data : [] }))
-      .catch(() => alive && setPkgs({ clientId, list: [] }));
+      .then(
+        (r) =>
+          alive &&
+          setPkgs({
+            clientId,
+            list: r.ok ? r.data.packages : [],
+            bought: r.ok ? r.data.boughtTemplateIds : [],
+            pendingServiceIds: r.ok ? r.data.pendingServiceIds : [],
+          }),
+      )
+      .catch(() => alive && setPkgs({ clientId, list: [], bought: [], pendingServiceIds: [] }));
     return () => {
       alive = false;
     };
@@ -547,10 +582,25 @@ export function BookingSteps(p: BookingStepsProps) {
                 services={p.services}
                 packages={
                   pkgs && pkgs.clientId === clientId
-                    ? pkgs.list.filter((k) => k.left > 0 && (k.expiresOn === null || k.expiresOn >= today))
+                    ? pkgs.list.filter(
+                        (k) => sessionsAvailable(k) > 0 && (k.expiresOn === null || k.expiresOn >= today),
+                      )
                     : []
                 }
                 promos={promos}
+                // O selo espera os pacotes da cliente carregarem: não pisca nem oferece o que ela já tem
+                offers={
+                  pkgs && pkgs.clientId === clientId
+                    ? offers.filter((t) => t.maxClients === null || !pkgs.bought.includes(t.id))
+                    : []
+                }
+                pendingServiceIds={pkgs && pkgs.clientId === clientId ? pkgs.pendingServiceIds : []}
+                offerTo={
+                  pkgs && pkgs.clientId === clientId && clientId && client ? { id: clientId, name: client.label } : null
+                }
+                phone={client && !client.noPhone ? (client.hint ?? "") : ""}
+                linkEnabled={extras?.linkEnabled ?? false}
+                onSold={() => setPkgTick((n) => n + 1)}
                 value={serviceIds}
                 onChange={(ids) => {
                   setServiceIds(ids);
@@ -643,6 +693,8 @@ export function BookingSteps(p: BookingStepsProps) {
                 usePkg={usePkg}
                 setUsePkg={setUsePkg}
                 offerTo={clientId && client ? { id: clientId, name: client.label } : null}
+                phone={client && !client.noPhone ? (client.hint ?? "") : ""}
+                linkEnabled={extras?.linkEnabled ?? false}
                 onSold={() => setPkgTick((n) => n + 1)}
                 outside={outside}
                 kind={kind}
@@ -933,11 +985,17 @@ function ClientStep({
 }
 
 /** Passo 2: serviços em cartões (vários, na ordem do toque), com valor e duração. */
-function ServiceStep({
+export function ServiceStep({
   headRef,
   services,
   packages,
   promos,
+  offers,
+  pendingServiceIds,
+  offerTo,
+  phone,
+  linkEnabled,
+  onSold,
   value,
   onChange,
 }: {
@@ -947,6 +1005,14 @@ function ServiceStep({
   packages: PackageOnHand[];
   /** promoções valendo que a cliente ainda pode usar (o pacote do mesmo serviço vale mais: não soma) */
   promos: RunningPromotion[];
+  /** pacotes à venda e valendo; o selo só aparece com cliente escolhida e sem pacote dela para o serviço */
+  offers: TemplateView[];
+  /** serviços de uma venda de pacote ainda aberta (link não pago): não oferece de novo */
+  pendingServiceIds: string[];
+  offerTo: { id: string; name: string } | null;
+  phone: string;
+  linkEnabled: boolean;
+  onSold: () => void;
   value: string[];
   onChange: (ids: string[]) => void;
 }) {
@@ -959,8 +1025,9 @@ function ServiceStep({
           const on = value.includes(s.id);
           const pkg = packages.find((k) => k.serviceIds.includes(s.id));
           const offer = pkg ? null : bestPromotion(promos, [{ id: s.id, priceCents: s.priceCents }]);
+          const sale = pkg || !offerTo || pendingServiceIds.includes(s.id) ? null : offerForService(offers, s.id);
           return (
-            <li key={s.id}>
+            <li key={s.id} className="min-w-0">
               <button
                 type="button"
                 aria-pressed={on}
@@ -991,7 +1058,8 @@ function ServiceStep({
                   <span className="text-xs font-semibold text-muted">{formatDuration(s.durationMin)}</span>
                   {pkg ? (
                     <span className="truncate text-xs font-semibold text-primary">
-                      Pacote ativo · {pkg.name} · {pkg.left} {pkg.left === 1 ? "sessão" : "sessões"}
+                      {pkg.pending ? "Pacote aguardando pagamento" : "Pacote ativo"} · {pkg.name} ·{" "}
+                      {sessionsAvailable(pkg)} {sessionsAvailable(pkg) === 1 ? "sessão" : "sessões"}
                     </span>
                   ) : null}
                   {offer ? (
@@ -1006,6 +1074,26 @@ function ServiceStep({
                   {formatBRL(offer ? s.priceCents - offer.offCents : s.priceCents)}
                 </span>
               </button>
+              {sale && offerTo ? (
+                <SellPackageSheet
+                  clientId={offerTo.id}
+                  clientName={offerTo.name}
+                  phone={phone}
+                  linkEnabled={linkEnabled}
+                  templateId={sale.id}
+                  nested
+                  onSold={onSold}
+                  triggerClassName="btn-tint mt-1 flex min-h-11 w-full items-center gap-2 rounded-full px-4 text-left text-xs font-bold"
+                  label={
+                    <>
+                      <Icon name="ticket" size={16} />
+                      <span className="min-w-0 flex-1 truncate">
+                        Pacote à venda · {sale.name} · {sale.sessionsTotal} sessões · {formatBRL(sale.pricedCents)}
+                      </span>
+                    </>
+                  }
+                />
+              ) : null}
             </li>
           );
         })}
@@ -1335,6 +1423,8 @@ function ReviewStep(props: {
   setUsePkg: (v: boolean) => void;
   /** Cliente escolhida: sem pacote ativo, dá para oferecer um aqui mesmo */
   offerTo: { id: string; name: string } | null;
+  phone: string;
+  linkEnabled: boolean;
   onSold: () => void;
   outside: boolean;
   pauseText: string | null;
@@ -1466,7 +1556,10 @@ function ReviewStep(props: {
               <Icon name="ticket" size={18} />
             </span>
             <p className="min-w-0 flex-1 text-sm font-semibold">
-              <span className="block text-muted">Pelo pacote {props.pkg.name}</span>
+              <span className="block text-muted">
+                Pelo pacote {props.pkg.name}
+                {props.pkg.pending ? " · aguardando pagamento" : ""}
+              </span>
               <b className="block text-lg text-primary-text">
                 {sessionUseText({ n: props.pkg.total - props.pkg.left, total: props.pkg.total, left: props.pkg.left })}
               </b>
@@ -1488,6 +1581,8 @@ function ReviewStep(props: {
           <SellPackageSheet
             clientId={props.offerTo.id}
             clientName={props.offerTo.name}
+            phone={props.phone}
+            linkEnabled={props.linkEnabled}
             nested
             onSold={props.onSold}
             triggerClassName="btn-tint min-h-11 shrink-0 rounded-full px-4 text-sm font-bold"

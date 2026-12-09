@@ -663,6 +663,7 @@ export function ClientCardContent({
             clientName={client.name}
             phone={client.phone}
             packages={data.packages}
+            linkEnabled={data.linkEnabled}
             nested={nested}
             onChanged={load}
           />

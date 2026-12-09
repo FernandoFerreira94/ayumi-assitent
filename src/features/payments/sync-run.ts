@@ -1,18 +1,21 @@
 import "server-only";
 import { and, eq, inArray, isNull, lt } from "drizzle-orm";
 import { getDb, withTenant } from "@/db/client";
-import { paymentsOnline, tenants } from "@/db/schema";
+import { clientPackages, clients, paymentsOnline, tenants } from "@/db/schema";
+import { sendToAll } from "@/features/push/core";
+import type { PushPort } from "@/features/push/port";
 import { activeAccount } from "./accounts";
 import { applyProviderPayment } from "./charges";
 import { notifyOwnerOutcome, sendDepositNoticesNow, type Outcome } from "./notify";
 import type { PaymentGateway } from "./gateway";
-import { errCode } from "@/lib/log";
+import { errCode, log } from "@/lib/log";
+import { firstName } from "@/lib/names";
 
 /**
  * De 5 em 5 min: confere na API as cobranças abertas que já geraram pagamento (aviso perdido) e marca como
  * vencidas as que passaram do prazo sem pagar (depois de conferir uma última vez).
  */
-export async function runPaymentsSync(gw: PaymentGateway, now = new Date()) {
+export async function runPaymentsSync(gw: PaymentGateway, now = new Date(), push: PushPort | null = null) {
   const db = getDb();
   const open = await db
     .select({
@@ -20,6 +23,8 @@ export async function runPaymentsSync(gw: PaymentGateway, now = new Date()) {
       tenantId: paymentsOnline.tenantId,
       mpPaymentId: paymentsOnline.mpPaymentId,
       expiresAt: paymentsOnline.expiresAt,
+      clientPackageId: paymentsOnline.clientPackageId,
+      clientId: paymentsOnline.clientId,
     })
     .from(paymentsOnline)
     .where(
@@ -39,6 +44,8 @@ export async function runPaymentsSync(gw: PaymentGateway, now = new Date()) {
   let failed = 0;
   const paidTenants = new Set<string>();
   const outcomes: { tenantId: string; o: Outcome }[] = [];
+  // Links de pacote que venceram com a venda ainda aguardando: a dona decide reenviar ou cancelar
+  const expiredPackages: { tenantId: string; clientId: string }[] = [];
   for (const c of open) {
     try {
       await withTenant(c.tenantId, async (tx) => {
@@ -49,15 +56,25 @@ export async function runPaymentsSync(gw: PaymentGateway, now = new Date()) {
             const r = await applyProviderPayment(tx, p, a, now);
             if (r === "confirmed") paidTenants.add(c.tenantId);
             else outcomes.push({ tenantId: c.tenantId, o: { applied: r, chargeId: c.id, amountCents: p.amountCents } });
-            if (r === "confirmed" || r === "late_credit") return void confirmed++;
+            if (r === "confirmed" || r === "late_credit" || r === "package_paid" || r === "package_credit")
+              return void confirmed++;
           }
         }
         if (c.expiresAt <= now) {
-          await tx
+          const done = await tx
             .update(paymentsOnline)
             .set({ status: "expired" })
-            .where(and(eq(paymentsOnline.id, c.id), eq(paymentsOnline.status, "open")));
+            .where(and(eq(paymentsOnline.id, c.id), eq(paymentsOnline.status, "open")))
+            .returning({ id: paymentsOnline.id });
           expired++;
+          if (done.length && c.clientPackageId) {
+            const [p] = await tx
+              .select({ awaiting: clientPackages.awaitingCents, cancelledAt: clientPackages.cancelledAt })
+              .from(clientPackages)
+              .where(eq(clientPackages.id, c.clientPackageId));
+            if (p && p.awaiting !== null && !p.cancelledAt)
+              expiredPackages.push({ tenantId: c.tenantId, clientId: c.clientId });
+          }
         }
       });
     } catch (e) {
@@ -67,5 +84,16 @@ export async function runPaymentsSync(gw: PaymentGateway, now = new Date()) {
   }
   for (const t of paidTenants) await sendDepositNoticesNow(t, now);
   for (const { tenantId, o } of outcomes) await notifyOwnerOutcome(tenantId, o, now);
+  if (push)
+    for (const { tenantId, clientId } of expiredPackages)
+      await withTenant(tenantId, async (tx) => {
+        const [cl] = await tx.select({ name: clients.name }).from(clients).where(eq(clients.id, clientId));
+        await sendToAll(tx, push, {
+          title: `O link do pacote de ${firstName(cl?.name) || "uma cliente"} venceu`,
+          body: 'Ela não pagou em 48 h e a 1ª sessão segue reservada. Abra a carteira e use "Reenviar link" ou cancele a venda.',
+          url: "/clientes",
+          tag: "link-pacote-vencido",
+        });
+      }).catch((e) => log("warn", "package_link_expired_push_failed", errCode(e)));
   return { checked: open.length, confirmed, expired, failed };
 }

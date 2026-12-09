@@ -237,6 +237,8 @@ export type BookingExtras = {
     /** WhatsApp ligado e mensagem de agendamento ativa: agendar manda algo para a cliente. */
     sends: boolean;
   };
+  /** Mercado Pago ligado no salão: a venda de pacote pode ir por link */
+  linkEnabled: boolean;
 };
 
 export async function bookingExtras(): Promise<ActionResult<BookingExtras>> {
@@ -259,6 +261,7 @@ export async function bookingExtras(): Promise<ActionResult<BookingExtras>> {
             packageLine: tenants.packageLine,
             instance: tenants.whatsappInstance,
             bookingOn: tenants.bookingNotice,
+            depositMode: tenants.depositMode,
           })
           .from(tenants)
           .where(eq(tenants.id, tenantId));
@@ -272,6 +275,7 @@ export async function bookingExtras(): Promise<ActionResult<BookingExtras>> {
             packageLine: t?.packageLine ?? true,
             sends: !!t?.instance && t.bookingOn !== false,
           },
+          linkEnabled: t?.depositMode === "mercadopago",
         };
       }),
     );

@@ -10,6 +10,7 @@ import { sendDueBookingRetries } from "@/features/messaging/booking-send";
 import { sendDuePayInstructions } from "@/features/messaging/pay-instructions";
 import { sendDueRescheduleNotices } from "@/features/messaging/reschedule-send";
 import { sendDueDepositLinks } from "@/features/payments/scheduled-link";
+import { sendDuePackageLinks } from "@/features/payments/package-link";
 import { sendUnpaidDepositWarnings } from "@/features/payments/unpaid-warning";
 import type { PushPort } from "@/features/push/port";
 import { getReminderSettings, sendReminders, type ReminderRun } from "./core";
@@ -65,6 +66,11 @@ export async function runReminders(
         console.error(JSON.stringify({ level: "warn", msg: "deposit_link_tenant_failed", tenant: t.id, ...errCode(e) }));
         return { sent: 0, failed: 0, skipped: 0 };
       });
+      // Link de pagamento de pacote agendado que chegou na hora
+      const pl = await sendDuePackageLinks(t.id, now, push).catch((e) => {
+        console.error(JSON.stringify({ level: "warn", msg: "package_link_tenant_failed", tenant: t.id, ...errCode(e) }));
+        return 0;
+      });
       // Mensagens de agendamento que falharam por instabilidade (rede, 5xx): nova tentativa, antes do 1º aviso
       const bs = await sendDueBookingRetries(t.id, now).catch((e) => {
         console.error(
@@ -80,7 +86,7 @@ export async function runReminders(
         return { sent: 0, failed: 0 };
       });
       const r = await withTenant(t.id, (tx) => sendReminders(tx, port, now));
-      r.sent += rs.sent + cs.sent + ds.sent + us.sent + ls.sent + bs.sent + ps.sent;
+      r.sent += rs.sent + cs.sent + ds.sent + us.sent + ls.sent + pl + bs.sent + ps.sent;
       r.failed += rs.failed + cs.failed + ds.failed + us.failed + ls.failed + bs.failed + ps.failed;
       // Reforço único de confirmação (mesma rodada de 5 min); falha aqui não derruba o lembrete
       const n = await withTenant(t.id, (tx) => sendNudges(tx, port, now)).catch((e) => {

@@ -5,6 +5,7 @@ import { Drawer } from "vaul";
 import { SHEET_SCROLL, SidePanelClose, sheetClass, useSheetSide } from "@/components/ui/AdaptiveSheet";
 import { notify } from "@/components/feedback/toast";
 import { Icon } from "@/components/ui/Icon";
+import { PackagePayBadge } from "./ui/PackagePayBadge";
 import { centsToField } from "@/features/appointments/PaymentFields";
 import { METHOD_LABEL, PAYMENT_METHODS, type PaymentMethod } from "@/features/appointments/payment";
 import { formatBRL } from "@/lib/dates";
@@ -220,6 +221,13 @@ export type PackageCard = {
   until: string | null;
   /** AAAA-MM-DD, para o texto do saldo */
   expiresOn: string | null;
+  payState: "scheduled" | "awaiting" | "paid";
+  priceCents: number;
+  /** o que entrou de fato pelo pacote */
+  paidCents: number;
+  awaitingCents: number | null;
+  linkAt: string | null;
+  linkExpired?: boolean;
 }[];
 
 /** Pacotes da cliente na ficha (sessões que restam e validade) e "Vender pacote". */
@@ -228,6 +236,7 @@ export function ClientPackages({
   clientName,
   phone,
   packages,
+  linkEnabled = false,
   nested,
   onChanged,
 }: {
@@ -236,6 +245,8 @@ export function ClientPackages({
   /** Já formatado; vazio = sem telefone */
   phone: string;
   packages: PackageCard;
+  /** Mercado Pago ligado: libera a forma Link na venda */
+  linkEnabled?: boolean;
   nested: boolean;
   onChanged: () => void;
 }) {
@@ -246,40 +257,75 @@ export function ClientPackages({
           <Icon name="ticket" size={14} className="text-primary-text" />
           Pacotes
         </span>
-        <SellPackageSheet clientId={clientId} clientName={clientName} nested={nested} onSold={onChanged} />
+        <SellPackageSheet
+          clientId={clientId}
+          clientName={clientName}
+          linkEnabled={linkEnabled}
+          phone={phone}
+          nested={nested}
+          onSold={onChanged}
+        />
       </div>
       {packages.length ? (
         <ul className="divide-y divide-line border-t border-line">
-          {packages.map((p) => (
-            <li key={p.id} className="flex items-baseline justify-between gap-3 py-2 text-sm">
-              <span className="min-w-0 font-semibold">
-                {p.name}
-                {p.until ? <span className="text-muted"> · até {p.until}</span> : null}
-              </span>
-              <span className="flex shrink-0 items-center gap-2">
-                <span className="font-bold tabular-nums text-primary-text">
-                  {p.left} de {p.total}
-                </span>
-                <ChatSheet
-                  clientId={clientId}
-                  clientName={clientName}
-                  phone={phone}
-                  nested={nested}
-                  initialText={packageBalanceText({
-                    firstName: firstName(clientName),
-                    packageName: p.name,
-                    used: p.total - p.left,
-                    total: p.total,
-                    expiresOn: p.expiresOn,
-                    next: null,
-                  })}
-                  triggerClassName="btn-tint inline-flex min-h-9 items-center justify-center rounded-full px-3 text-xs font-bold"
-                >
-                  Enviar saldo
-                </ChatSheet>
-              </span>
-            </li>
-          ))}
+          {packages.map((p) => {
+            const badge = (
+              <PackagePayBadge
+                pkg={{
+                  id: p.id,
+                  payState: p.payState,
+                  awaitingCents: p.awaitingCents,
+                  linkAt: p.linkAt,
+                  linkExpired: p.linkExpired,
+                  priceCents: p.priceCents,
+                  paidCents: p.paidCents,
+                  left: p.left,
+                  sessionsTotal: p.total,
+                  expiresOn: p.expiresOn,
+                }}
+                clientFirstName={firstName(clientName)}
+                onChanged={onChanged}
+              />
+            );
+            return p.payState !== "paid" ? (
+              <li key={p.id} className="grid gap-2 py-2 text-sm">
+                <span className="min-w-0 font-semibold">{p.name}</span>
+                {badge}
+              </li>
+            ) : (
+              <li key={p.id} className="grid gap-1.5 py-2 text-sm">
+                <div className="flex items-baseline justify-between gap-3">
+                  <span className="min-w-0 font-semibold">
+                    {p.name}
+                    {p.until ? <span className="text-muted"> · até {p.until}</span> : null}
+                  </span>
+                  <span className="flex shrink-0 items-center gap-2">
+                    <span className="font-bold tabular-nums text-primary-text">
+                      {p.left} de {p.total}
+                    </span>
+                    <ChatSheet
+                      clientId={clientId}
+                      clientName={clientName}
+                      phone={phone}
+                      nested={nested}
+                      initialText={packageBalanceText({
+                        firstName: firstName(clientName),
+                        packageName: p.name,
+                        used: p.total - p.left,
+                        total: p.total,
+                        expiresOn: p.expiresOn,
+                        next: null,
+                      })}
+                      triggerClassName="btn-tint inline-flex min-h-9 items-center justify-center rounded-full px-3 text-xs font-bold"
+                    >
+                      Enviar saldo
+                    </ChatSheet>
+                  </span>
+                </div>
+                {badge}
+              </li>
+            );
+          })}
         </ul>
       ) : (
         <p className="text-sm font-semibold text-muted">Nenhum pacote valendo.</p>

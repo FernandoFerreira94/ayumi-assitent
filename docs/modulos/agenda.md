@@ -195,6 +195,9 @@ eschedule-send).
 ## Concluir com produtos usados (07/12)
 - No cartão em aberto, além do **Concluir** de um toque, há **Concluir com produtos usados**: folha com a receita do serviço já marcada, quantidade 1–99 e busca para somar outro produto; grava o uso do salão e baixa o estoque (`features/consumption/conclude.ts`). Reabrir ou cancelar um horário concluído devolve a baixa (`setStatus` → `undoConsumption`). Detalhes em `produtos.md`.
 
+## Pacote à venda no passo "Qual serviço?" (09/12)
+- Com cliente escolhida, o serviço coberto por um pacote à venda mostra o selo "Pacote à venda" (`BookingSteps`, `wallet/offer-pick.ts`) que abre a folha de venda (Pix na hora, Link agora ou agendado). O horário usa a 1ª sessão **mesmo com o link ainda não pago** (`pickSession` aceita pacote pendente); se a venda for cancelada antes de pagar, a sessão volta e o preço do horário volta ao cheio. Regras completas em [carteira.md](carteira.md), "Venda de pacote por link de pagamento".
+
 ## Agendar pela lista de espera (08/12, onda 2, Task 5)
 - O "Agendar" do aviso da lista (sino) abre o agendar já preenchido e leva `waitlistEntryId`: `QuickBook` → `NewAppointmentSheet` → `BookingSteps` (input oculto) → `createAppointment` (zod uuid) → `BookingInput.waitlistEntryId` → `insertAppointment`.
 - Dentro da transação da gravação, `markBooked` (`features/waitlist/core.ts`) deixa a entrada `booked` com `appointment_id`. Conflito (`appointments_no_overlap`, `SLOT_TAKEN`) desfaz tudo e a entrada continua `waiting`. Entrada de outro estúdio (RLS) ou que não está `waiting` é ignorada, sem quebrar o agendamento.

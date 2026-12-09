@@ -109,6 +109,7 @@ export async function sendUnpaidDepositWarnings(
           .returning({ id: paymentsOnline.id });
         if (!claimed) return "skip" as const;
         if (!toClient) return "owner" as const;
+        if (c.appointmentId === null) throw new Error(`Cobrança ${c.id} de sinal sem horário`);
         const charge = await openCharge(sp, c.appointmentId, now);
         // Sem link possível (menos de 30 min de prazo, sinal coberto): só o responsável
         if (!charge) return "owner" as const;

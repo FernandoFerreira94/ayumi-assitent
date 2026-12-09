@@ -1,8 +1,16 @@
-import { and, asc, countDistinct, eq, inArray, sql, type Column, type SQL } from "drizzle-orm";
+import { and, asc, countDistinct, eq, inArray, isNull, sql, type Column, type SQL } from "drizzle-orm";
 import type { Tx } from "@/db/client";
-import { clientLedger, clientPackages, packageTemplates, services } from "@/db/schema";
+import {
+  appointments,
+  appointmentServices,
+  clientLedger,
+  clientPackages,
+  packageTemplates,
+  paymentsOnline,
+  services,
+} from "@/db/schema";
 import type { PaymentMethod } from "@/features/appointments/payment";
-import { getWalletSettings } from "./core";
+import { appointmentPaidCents, getWalletSettings } from "./core";
 import {
   packageExpiresOn,
   packagePrice,
@@ -81,9 +89,12 @@ export async function listTemplates(tx: Tx): Promise<TemplateRow[]> {
       .select({ templateId: clientPackages.templateId, n: countDistinct(clientPackages.clientId) })
       .from(clientPackages)
       .where(
-        inArray(
-          clientPackages.templateId,
-          rows.map((r) => r.id),
+        and(
+          inArray(
+            clientPackages.templateId,
+            rows.map((r) => r.id),
+          ),
+          isNull(clientPackages.cancelledAt),
         ),
       )
       .groupBy(clientPackages.templateId),
@@ -186,12 +197,23 @@ export async function sellPackage(
     tenantId: string;
     clientId: string;
     templateId: string;
-    method: PaymentMethod | null;
+    /** "link" = venda pendente: nada entra no extrato até `activatePaidPackage` */
+    method: PaymentMethod | "link" | null;
     today: string;
     createdBy?: string | null;
+    /** obrigatório com `method: "link"`: valor a cobrar e quando enviar o link (null = já enviado/sem agenda) */
+    link?: { chargeCents: number; linkAt: Date | null };
   },
 ): Promise<
-  | { ok: true; id: string; name: string; priceCents: number; sessions: number; expiresOn: string }
+  | {
+      ok: true;
+      id: string;
+      clientPackageId: string;
+      name: string;
+      priceCents: number;
+      sessions: number;
+      expiresOn: string;
+    }
   | { ok: false; reason: SellRefusal }
 > {
   const [t] = await tx
@@ -218,7 +240,7 @@ export async function sellPackage(
     const buyers = await tx
       .selectDistinct({ clientId: clientPackages.clientId })
       .from(clientPackages)
-      .where(eq(clientPackages.templateId, input.templateId));
+      .where(and(eq(clientPackages.templateId, input.templateId), isNull(clientPackages.cancelledAt)));
     if (buyers.some((b) => b.clientId === input.clientId)) return { ok: false, reason: "already_bought" };
     const status = promoStatus(t, input.today, buyers.length);
     if (status !== "running") return { ok: false, reason: status };
@@ -226,6 +248,7 @@ export async function sellPackage(
     const status = promoStatus(t, input.today, 0);
     if (status !== "running") return { ok: false, reason: status };
   }
+  if (input.method === "link" && !input.link) throw new Error("sellPackage: method 'link' exige `link`");
   const price = packagePrice(t, t.servicePriceCents);
   const days = t.validDays ?? (await getWalletSettings(tx)).packageValidDays;
   const expiresOn = packageExpiresOn(input.today, days);
@@ -243,8 +266,21 @@ export async function sellPackage(
       soldOn: input.today,
       expiresOn,
       createdBy: input.createdBy ?? null,
+      ...(input.method === "link" && input.link
+        ? { awaitingCents: input.link.chargeCents, linkAt: input.link.linkAt }
+        : {}),
     })
     .returning({ id: clientPackages.id });
+  const sold = {
+    ok: true as const,
+    id: p!.id,
+    clientPackageId: p!.id,
+    name: t.name,
+    priceCents: price,
+    sessions: t.sessionsTotal,
+    expiresOn,
+  };
+  if (input.method === "link") return sold;
   const base = {
     tenantId: input.tenantId,
     clientId: input.clientId,
@@ -259,7 +295,177 @@ export async function sellPackage(
         ? [{ ...base, kind: "payment" as const, amountCents: price, method: input.method, reason: `Pacote ${t.name}` }]
         : []),
     ]);
-  return { ok: true, id: p!.id, name: t.name, priceCents: price, sessions: t.sessionsTotal, expiresOn };
+  return sold;
+}
+
+/**
+ * Pagamento do link confirmado: grava o pagamento e as sessões (uma vez só), zera o pendente e conta a
+ * validade a partir do pagamento. "already" = já ativado (webhook repetido); "cancelled" = o salão cancelou antes.
+ * Chame dentro do `withTenant`; trava a linha, então duas confirmações juntas não duplicam as sessões.
+ */
+export async function activatePaidPackage(
+  tx: Tx,
+  input: {
+    clientPackageId: string;
+    paidCents: number;
+    method: "pix" | "cartao";
+    paidOn: string;
+    externalId: string;
+  },
+): Promise<"activated" | "already" | "cancelled"> {
+  const [p] = await tx
+    .select({
+      tenantId: clientPackages.tenantId,
+      clientId: clientPackages.clientId,
+      name: clientPackages.name,
+      sessionsTotal: clientPackages.sessionsTotal,
+      awaitingCents: clientPackages.awaitingCents,
+      cancelledAt: clientPackages.cancelledAt,
+    })
+    .from(clientPackages)
+    .where(eq(clientPackages.id, input.clientPackageId))
+    .for("update");
+  if (!p || p.cancelledAt) return "cancelled";
+  if (p.awaitingCents === null) return "already";
+  const base = {
+    tenantId: p.tenantId,
+    clientId: p.clientId,
+    clientPackageId: input.clientPackageId,
+    reason: `Pacote ${p.name}`,
+  };
+  await tx.insert(clientLedger).values([
+    { ...base, kind: "session_grant" as const, sessions: p.sessionsTotal },
+    ...(input.paidCents > 0
+      ? [
+          {
+            ...base,
+            kind: "payment" as const,
+            amountCents: input.paidCents,
+            method: input.method,
+            externalId: input.externalId,
+          },
+        ]
+      : []),
+  ]);
+  // validade = mesma duração da venda, contada do dia do pagamento
+  await tx
+    .update(clientPackages)
+    .set({
+      awaitingCents: null,
+      linkAt: null,
+      expiresOn: sql`case when ${clientPackages.expiresOn} is null then null
+        else (${input.paidOn}::date + (${clientPackages.expiresOn} - ${clientPackages.soldOn})) end`,
+    })
+    .where(eq(clientPackages.id, input.clientPackageId));
+  return "activated";
+}
+
+/** Cancela a venda pendente (link não pago). Só quem ainda aguarda pagamento: pago = "already_paid". */
+export async function cancelPendingPackage(
+  tx: Tx,
+  clientPackageId: string,
+): Promise<"cancelled" | "already_paid" | "already"> {
+  const [p] = await tx
+    .select({ awaitingCents: clientPackages.awaitingCents, cancelledAt: clientPackages.cancelledAt })
+    .from(clientPackages)
+    .where(eq(clientPackages.id, clientPackageId))
+    .for("update");
+  if (!p || p.cancelledAt) return "already";
+  if (p.awaitingCents === null) return "already_paid";
+  await tx
+    .update(clientPackages)
+    .set({ cancelledAt: sql`now()` })
+    .where(eq(clientPackages.id, clientPackageId));
+  // O link já enviado deixa de abrir a página de pagamento
+  await tx
+    .update(paymentsOnline)
+    .set({ status: "cancelled" })
+    .where(and(eq(paymentsOnline.clientPackageId, clientPackageId), eq(paymentsOnline.status, "open")));
+  await releaseHeldSessions(tx, clientPackageId);
+  return "cancelled";
+}
+
+/**
+ * Horários que seguravam sessão do pacote cancelado: a sessão volta (`session_return`), o atendimento solta o
+ * pacote e volta à cobrança normal (preço cheio dos serviços, sem o "já pago pelo pacote").
+ */
+async function releaseHeldSessions(tx: Tx, clientPackageId: string) {
+  const held = await tx
+    .select({
+      appointmentId: clientLedger.appointmentId,
+      tenantId: sql<string>`min(${clientLedger.tenantId}::text)::uuid`,
+      clientId: sql<string>`min(${clientLedger.clientId}::text)::uuid`,
+      sessions: sql<number>`sum(case when ${clientLedger.kind} = 'session_reserve' then ${clientLedger.sessions} else -${clientLedger.sessions} end)::int`,
+      cents: sql<number>`sum(case when ${clientLedger.kind} = 'session_reserve' then ${clientLedger.amountCents} else -${clientLedger.amountCents} end)::int`,
+    })
+    .from(clientLedger)
+    .where(
+      and(
+        eq(clientLedger.clientPackageId, clientPackageId),
+        inArray(clientLedger.kind, ["session_reserve", "session_return"]),
+        sql`${clientLedger.appointmentId} is not null`,
+      ),
+    )
+    .groupBy(clientLedger.appointmentId)
+    .having(
+      sql`sum(case when ${clientLedger.kind} = 'session_reserve' then ${clientLedger.sessions} else -${clientLedger.sessions} end) > 0`,
+    );
+  if (!held.length) return;
+  const [pkg] = await tx
+    .select({ serviceIds: clientPackages.serviceIds })
+    .from(clientPackages)
+    .where(eq(clientPackages.id, clientPackageId));
+  for (const h of held) {
+    if (!h.appointmentId) continue;
+    await tx.insert(clientLedger).values({
+      tenantId: h.tenantId,
+      clientId: h.clientId,
+      appointmentId: h.appointmentId,
+      clientPackageId,
+      kind: "session_return",
+      amountCents: h.cents,
+      sessions: h.sessions,
+      reason: "Venda do pacote cancelada: sessão devolvida",
+    });
+    // O serviço que a sessão cobria volta a custar o preço cheio (o mais caro entre os do pacote, como na venda)
+    const booked = await tx
+      .select({ serviceId: appointmentServices.serviceId, priceCents: appointmentServices.priceCents })
+      .from(appointmentServices)
+      .where(eq(appointmentServices.appointmentId, h.appointmentId));
+    const covered = Math.max(
+      0,
+      ...booked.filter((b) => pkg?.serviceIds.includes(b.serviceId)).map((b) => b.priceCents),
+    );
+    const [a] = await tx
+      .select({ priceCents: appointments.priceCents, paidAt: appointments.paidAt })
+      .from(appointments)
+      .where(eq(appointments.id, h.appointmentId));
+    if (!a) continue;
+    const priceCents = a.priceCents - h.cents + covered;
+    // Só continua "pago" se o que entrou de fato (sem a sessão devolvida) cobre o preço cheio
+    const stillPaid = a.paidAt !== null && (await appointmentPaidCents(tx, h.appointmentId)) >= priceCents;
+    await tx
+      .update(appointments)
+      .set({
+        clientPackageId: null,
+        priceCents,
+        ...(stillPaid ? {} : { paidAt: null, paymentMethod: null }),
+      })
+      .where(eq(appointments.id, h.appointmentId));
+  }
+}
+
+export type PackagePayState = "scheduled" | "awaiting" | "paid" | "cancelled";
+
+/** Estado do pagamento do pacote: cancelado, pago (nada a receber), link agendado ou enviado e aguardando. */
+export function packagePayState(row: {
+  awaitingCents: number | null;
+  linkAt: Date | null;
+  cancelledAt: Date | null;
+}): PackagePayState {
+  if (row.cancelledAt) return "cancelled";
+  if (row.awaitingCents === null) return "paid";
+  return row.linkAt ? "scheduled" : "awaiting";
 }
 
 export type ClientPackage = {
@@ -271,7 +477,18 @@ export type ClientPackage = {
   priceCents: number;
   expiresOn: string | null;
   left: number;
+  /** Sessões que um horário novo pode segurar: `left`, ou, com a venda por link não paga, o total menos o já segurado */
+  usable: number;
+  /** Venda por link ainda não paga */
+  pending: boolean;
   expired: boolean;
+  payState: PackagePayState;
+  awaitingCents: number | null;
+  linkAt: Date | null;
+  /** Aguardando pagamento e o link enviado venceu (48 h) sem outro aberto: a carteira diz "Link vencido" */
+  linkExpired: boolean;
+  /** Quanto entrou de fato pelo pacote (pagamentos no extrato); 0 enquanto pendente */
+  paidCents: number;
 };
 
 /** Pacotes da cliente com as sessões que restam. */
@@ -285,9 +502,12 @@ export async function clientPackageList(tx: Tx, clientId: string, today: string)
       sessionsTotal: clientPackages.sessionsTotal,
       priceCents: clientPackages.priceCents,
       expiresOn: clientPackages.expiresOn,
+      awaitingCents: clientPackages.awaitingCents,
+      linkAt: clientPackages.linkAt,
+      cancelledAt: clientPackages.cancelledAt,
     })
     .from(clientPackages)
-    .where(eq(clientPackages.clientId, clientId))
+    .where(and(eq(clientPackages.clientId, clientId), isNull(clientPackages.cancelledAt)))
     .orderBy(asc(clientPackages.expiresOn), asc(clientPackages.createdAt));
   if (!pkgs.length) return [];
   const moves = await tx
@@ -305,11 +525,36 @@ export async function clientPackageList(tx: Tx, clientId: string, today: string)
         pkgs.map((p) => p.id),
       ),
     );
-  return pkgs.map((p) => ({
-    ...p,
-    left: packageSessionsLeft(moves, p.id),
-    expired: p.expiresOn !== null && p.expiresOn < today,
-  }));
+  const charges = await tx
+    .select({ pkgId: paymentsOnline.clientPackageId, status: paymentsOnline.status })
+    .from(paymentsOnline)
+    .where(
+      and(
+        inArray(
+          paymentsOnline.clientPackageId,
+          pkgs.map((p) => p.id),
+        ),
+        inArray(paymentsOnline.status, ["open", "expired"]),
+      ),
+    );
+  const chargeStates = (id: string) => charges.filter((c) => c.pkgId === id).map((c) => c.status);
+  return pkgs.map(({ cancelledAt, ...p }) => {
+    const left = packageSessionsLeft(moves, p.id);
+    // Sem pagamento não há `session_grant`: o saldo do extrato só tem reservas (negativo); o pacote conta o total
+    const pending = p.awaitingCents !== null;
+    return {
+      ...p,
+      left: pending ? 0 : left,
+      usable: pending ? Math.max(0, p.sessionsTotal + left) : left,
+      pending,
+      expired: p.expiresOn !== null && p.expiresOn < today,
+      payState: packagePayState({ ...p, cancelledAt }),
+      linkExpired: pending && !chargeStates(p.id).includes("open") && chargeStates(p.id).includes("expired"),
+      paidCents: moves
+        .filter((m) => m.clientPackageId === p.id && m.kind === "payment")
+        .reduce((sum, m) => sum + m.amountCents, 0),
+    };
+  });
 }
 
 export type { PickedSession } from "./session-use";
@@ -341,7 +586,8 @@ export function sessionUseSql(id: SQL | Column, pkg: SQL | Column, startsAt: SQL
       'n', (select count(*) from appointments a2 where a2.client_package_id = cp.id
               and (a2.starts_at < ${startsAt} or (a2.starts_at = ${startsAt} and a2.id <= ${id}))
               and ${net(sql`a2.id`)} > 0),
-      'left', (select coalesce(sum(case when l.kind in ('session_grant', 'session_return') then l.sessions
+      'left', (case when cp.awaiting_cents is not null then cp.sessions_total else 0 end)
+              + (select coalesce(sum(case when l.kind in ('session_grant', 'session_return') then l.sessions
                  when l.kind in ('session_reserve', 'expire') then -l.sessions else 0 end), 0)
                from client_ledger l where l.client_package_id = cp.id))
     from client_packages cp where cp.id = ${pkg}) end`;
@@ -376,6 +622,14 @@ export type SoldPackageRow = {
   left: number;
   /** próximo horário marcado com sessão deste pacote (ISO), se houver */
   nextAt: Date | null;
+  payState: PackagePayState;
+  priceCents: number;
+  awaitingCents: number | null;
+  linkAt: Date | null;
+  /** aguardando pagamento e o link venceu sem outro aberto */
+  linkExpired: boolean;
+  /** quanto entrou de fato pelo pacote */
+  paidCents: number;
 };
 
 /**
@@ -393,16 +647,29 @@ export async function listSoldPackages(tx: Tx): Promise<SoldPackageRow[]> {
     expires_on: string | null;
     left: number;
     next_at: Date | string | null;
+    price_cents: number;
+    awaiting_cents: number | null;
+    link_at: Date | string | null;
+    link_expired: boolean;
+    paid_cents: number;
   }>(sql`
     select cp.id, cp.client_id, c.name as client_name, cp.name, cp.sessions_total, cp.sold_on::text as sold_on,
-      cp.expires_on::text as expires_on,
-      (select coalesce(sum(case when l.kind in ('session_grant', 'session_return') then l.sessions
+      cp.expires_on::text as expires_on, cp.price_cents, cp.awaiting_cents, cp.link_at,
+      (cp.awaiting_cents is not null
+        and exists (select 1 from payments_online po where po.client_package_id = cp.id and po.status = 'expired')
+        and not exists (select 1 from payments_online po where po.client_package_id = cp.id and po.status = 'open')
+      ) as link_expired,
+      (select coalesce(sum(l.amount_cents), 0) from client_ledger l
+        where l.client_package_id = cp.id and l.kind = 'payment')::int as paid_cents,
+      (case when cp.awaiting_cents is not null then 0 else
+        (select coalesce(sum(case when l.kind in ('session_grant', 'session_return') then l.sessions
                  when l.kind in ('session_reserve', 'expire') then -l.sessions else 0 end), 0)
-        from client_ledger l where l.client_package_id = cp.id)::int as left,
+        from client_ledger l where l.client_package_id = cp.id) end)::int as left,
       (select min(a.starts_at) from appointments a
         where a.client_package_id = cp.id and a.starts_at > now()
           and a.status in ('pending_confirmation', 'confirmed', 'reschedule_requested')) as next_at
     from client_packages cp join clients c on c.id = cp.client_id
+    where cp.cancelled_at is null
     order by cp.expires_on nulls last, cp.created_at`);
   return rows.map((r) => ({
     id: r.id,
@@ -414,5 +681,15 @@ export async function listSoldPackages(tx: Tx): Promise<SoldPackageRow[]> {
     expiresOn: r.expires_on,
     left: Number(r.left),
     nextAt: r.next_at ? new Date(r.next_at) : null,
+    priceCents: Number(r.price_cents),
+    awaitingCents: r.awaiting_cents === null ? null : Number(r.awaiting_cents),
+    linkAt: r.link_at ? new Date(r.link_at) : null,
+    linkExpired: r.link_expired,
+    paidCents: Number(r.paid_cents),
+    payState: packagePayState({
+      awaitingCents: r.awaiting_cents === null ? null : Number(r.awaiting_cents),
+      linkAt: r.link_at ? new Date(r.link_at) : null,
+      cancelledAt: null,
+    }),
   }));
 }

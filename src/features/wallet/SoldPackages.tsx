@@ -5,6 +5,7 @@ import { useRouter } from "next/navigation";
 import { useState } from "react";
 import { Icon } from "@/components/ui/Icon";
 import { SellPackageSheet } from "./PackageSheets";
+import { PackagePayBadge } from "./ui/PackagePayBadge";
 import type { SoldState } from "./plan-views";
 import { dayMonth } from "./rules";
 
@@ -19,9 +20,17 @@ export type SoldItem = {
   /** "qua., 25 de nov. às 10:00" já formatado */
   next: string | null;
   state: SoldState;
+  payState: "scheduled" | "awaiting" | "paid";
+  priceCents: number;
+  /** o que entrou de fato pelo pacote */
+  paidCents: number;
+  awaitingCents: number | null;
+  /** ISO do envio agendado do link */
+  linkAt: string | null;
+  linkExpired?: boolean;
 };
 
-const STATE: Record<SoldState, { label: string; cls: string }> = {
+const STATE: Record<Exclude<SoldState, "pending">, { label: string; cls: string }> = {
   active: { label: "Em uso", cls: "bg-ok-bg text-ok" },
   ending: { label: "Acabando", cls: "bg-wait-bg text-wait" },
   finished: { label: "Acabou", cls: "bg-soft text-muted" },
@@ -29,11 +38,19 @@ const STATE: Record<SoldState, { label: string; cls: string }> = {
 };
 
 /** Botão "Vender pacote" da página Planos: pergunta a cliente e vende; recarrega a lista ao vender. */
-export function SellFromPlans({ clients }: { clients: { id: string; label: string }[] }) {
+export function SellFromPlans({
+  clients,
+  linkEnabled,
+}: {
+  clients: { id: string; label: string; phone: string }[];
+  /** Mercado Pago ligado no salão */
+  linkEnabled: boolean;
+}) {
   const router = useRouter();
   return (
     <SellPackageSheet
       clients={clients}
+      linkEnabled={linkEnabled}
       nested={false}
       onSold={() => router.refresh()}
       triggerClassName="btn-tint flex min-h-12 items-center justify-center gap-2 rounded-full px-5 font-bold"
@@ -84,7 +101,38 @@ export function SoldPackages({ current, past }: { current: SoldItem[]; past: Sol
 }
 
 function SoldCard({ p }: { p: SoldItem }) {
+  const router = useRouter();
   const used = Math.max(0, p.sessionsTotal - p.left);
+  const payInfo = {
+    id: p.id,
+    payState: p.payState,
+    awaitingCents: p.awaitingCents,
+    linkAt: p.linkAt,
+    linkExpired: p.linkExpired,
+    priceCents: p.priceCents,
+    paidCents: p.paidCents,
+    left: p.left,
+    sessionsTotal: p.sessionsTotal,
+    expiresOn: p.expiresOn,
+  };
+  const firstName = p.clientName.split(/\s+/)[0] ?? "";
+  if (p.state === "pending")
+    // Ainda não pagou: sem sessões para mostrar, só o selo com as ações
+    return (
+      <li className="glass grid gap-2 rounded-3xl px-4 py-3" aria-label={`${p.clientName}: ${p.name}`}>
+        <div className="min-w-0">
+          <p className="truncate font-bold">{p.clientName}</p>
+          <p className="truncate text-sm font-semibold text-muted">{p.name}</p>
+        </div>
+        <PackagePayBadge pkg={payInfo} clientFirstName={firstName} onChanged={() => router.refresh()} />
+        <Link
+          href={`/clientes?q=${encodeURIComponent(p.clientName)}`}
+          className="min-h-11 justify-self-start content-center text-sm font-bold text-primary-text"
+        >
+          Ver ficha de {firstName}
+        </Link>
+      </li>
+    );
   const s = STATE[p.state];
   return (
     <li className="glass grid gap-2 rounded-3xl px-4 py-3" aria-label={`${p.clientName}: ${p.name}`}>
@@ -116,6 +164,10 @@ function SoldCard({ p }: { p: SoldItem }) {
         {used} {used === 1 ? "usada" : "usadas"}
         {p.expiresOn ? ` · vale até ${dayMonth(p.expiresOn)}` : " · sem validade"}
       </p>
+      {/* "Ativo" contradiz o selo Acabou/Venceu: encerrado fica só com o selo de situação */}
+      {p.state === "finished" || p.state === "expired" ? null : (
+        <PackagePayBadge pkg={payInfo} clientFirstName={firstName} onChanged={() => router.refresh()} />
+      )}
       {p.next ? (
         <p className="flex items-center gap-1.5 text-sm font-semibold">
           <Icon name="calendar" size={16} />
@@ -126,7 +178,7 @@ function SoldCard({ p }: { p: SoldItem }) {
         href={`/clientes?q=${encodeURIComponent(p.clientName)}`}
         className="min-h-11 justify-self-start content-center text-sm font-bold text-primary-text"
       >
-        Ver ficha de {p.clientName.split(/\s+/)[0]}
+        Ver ficha de {firstName}
       </Link>
     </li>
   );

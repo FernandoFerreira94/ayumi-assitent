@@ -1,0 +1,275 @@
+import "server-only";
+import { randomBytes } from "node:crypto";
+import { and, eq, sql } from "drizzle-orm";
+import { getDb, withTenant, type Tx } from "@/db/client";
+import { clientPackages, clients, paymentsOnline, tenants } from "@/db/schema";
+import { messagingForInstance } from "@/features/messaging/evolution";
+import { sendDirect } from "@/features/messaging/send";
+import { recordMessage } from "@/features/messaging/store";
+import { sendToAll } from "@/features/push/core";
+import type { PushPort } from "@/features/push/port";
+import { isQuietHour, nextSendable } from "@/features/reminders/quiet";
+import { formatBRL } from "@/lib/dates";
+import type { ErrorCode } from "@/lib/errors";
+import { errCode, log } from "@/lib/log";
+import { firstName } from "@/lib/names";
+import { mpEnabled } from "./accounts";
+import { hashLinkToken, type OpenCharge } from "./charges";
+import { payLinkUrl } from "./urls";
+
+/** Quanto vale o link do pacote (a cliente pode pagar no dia seguinte; não há horário de atendimento a respeitar). */
+export const PACKAGE_LINK_HOURS = 48;
+/** Instabilidade do WhatsApp: o link agendado volta em 5 min. */
+export const PACKAGE_LINK_RETRY_MS = 5 * 60_000;
+/** Janela em que um envio em andamento (trava em link_sent_at) barra o outro: "Reenviar" + varredor. */
+const CLAIM_WINDOW_MS = 60_000;
+
+export type PackageLinkOutcome =
+  | "sent"
+  | "not_pending"
+  | "no_phone"
+  | "no_mercadopago"
+  | "whatsapp_unavailable"
+  | "send_failed";
+
+/** Texto exato combinado com o produto; o nome do pacote vai em minúsculas depois de "pacote de". */
+export function packageLinkText(p: { firstName: string; packageName: string; cents: number }, payUrl: string): string {
+  // "Pacote Limpeza" vira "limpeza": evita "pacote de pacote limpeza"
+  const name = p.packageName.trim().toLowerCase().replace(/^pacote\s+/, "");
+  return `Oi, ${p.firstName}! Seu pacote de ${name} está reservado. Pague ${formatBRL(p.cents)} por Pix ou cartão para liberar as sessões:\n${payUrl}`;
+}
+
+/**
+ * Abre (ou reaproveita) a cobrança do pacote: valor = `awaitingCents`, vale 48 h. Reaproveitar uma cobrança aberta,
+ * do mesmo valor e ainda não vencida troca o token (o antigo deixa de abrir; o banco só guarda o hash). Outra
+ * aberta (valor mudou, vencida) é cancelada. null = não cabe cobrança: pacote inexistente, cancelado, já pago,
+ * sem valor ou o estabelecimento não usa o Mercado Pago. Trava a linha do pacote: um "Cancelar" concorrente espera.
+ */
+export async function openPackageCharge(tx: Tx, clientPackageId: string, now = new Date()): Promise<OpenCharge | null> {
+  const [p] = await tx
+    .select({
+      tenantId: clientPackages.tenantId,
+      clientId: clientPackages.clientId,
+      awaitingCents: clientPackages.awaitingCents,
+      cancelledAt: clientPackages.cancelledAt,
+      mode: tenants.depositMode,
+    })
+    .from(clientPackages)
+    .innerJoin(tenants, eq(tenants.id, clientPackages.tenantId))
+    .where(eq(clientPackages.id, clientPackageId))
+    .for("update", { of: clientPackages });
+  if (!p || p.cancelledAt || !p.awaitingCents || p.awaitingCents <= 0 || p.mode !== "mercadopago") return null;
+  const amountCents = p.awaitingCents;
+  const expiresAt = new Date(now.getTime() + PACKAGE_LINK_HOURS * 3_600_000);
+  const linkToken = randomBytes(24).toString("base64url");
+  const open = await tx
+    .select({ id: paymentsOnline.id, amountCents: paymentsOnline.amountCents, expiresAt: paymentsOnline.expiresAt })
+    .from(paymentsOnline)
+    .where(and(eq(paymentsOnline.clientPackageId, clientPackageId), eq(paymentsOnline.status, "open")));
+  const reuse = open.find((o) => o.amountCents === amountCents && o.expiresAt > now);
+  if (reuse) {
+    await tx
+      .update(paymentsOnline)
+      .set({ linkTokenHash: hashLinkToken(linkToken), expiresAt })
+      .where(eq(paymentsOnline.id, reuse.id));
+    return { id: reuse.id, linkToken, amountCents, expiresAt };
+  }
+  if (open.length)
+    await tx
+      .update(paymentsOnline)
+      .set({ status: "cancelled" })
+      .where(and(eq(paymentsOnline.clientPackageId, clientPackageId), eq(paymentsOnline.status, "open")));
+  const [c] = await tx
+    .insert(paymentsOnline)
+    .values({
+      tenantId: p.tenantId,
+      clientPackageId,
+      clientId: p.clientId,
+      kind: "package",
+      amountCents,
+      linkTokenHash: hashLinkToken(linkToken),
+      expiresAt,
+    })
+    .returning({ id: paymentsOnline.id });
+  return { id: c!.id, linkToken, amountCents, expiresAt };
+}
+
+/** Recusa dentro da transação da cobrança: desfaz a troca do token e devolve o resultado. */
+class Refused extends Error {
+  constructor(
+    readonly outcome: PackageLinkOutcome,
+    readonly code?: ErrorCode,
+  ) {
+    super("package_link_refused");
+  }
+}
+
+/**
+ * Trava o envio: grava link_sent_at = now só se o pacote ainda aguarda pagamento, não foi cancelado e não há outro
+ * envio nos últimos 60 s. A linha fica travada até o fim da transação, então duas chamadas passam uma de cada vez.
+ * Devolve o valor anterior, ou undefined se não coube enviar.
+ */
+async function claimSend(tenantId: string, id: string, now: Date): Promise<{ prev: Date | null } | undefined> {
+  const rows = await withTenant(tenantId, (tx) =>
+    tx.execute<{ prev: Date | null }>(sql`
+      with cur as (
+        select id, link_sent_at as prev, cancelled_at, awaiting_cents from client_packages where id = ${id} for update)
+      update client_packages p set link_sent_at = ${now.toISOString()}::timestamptz from cur
+      where p.id = cur.id and cur.cancelled_at is null and cur.awaiting_cents is not null
+        and (cur.prev is null or cur.prev <= ${new Date(now.getTime() - CLAIM_WINDOW_MS).toISOString()}::timestamptz)
+      returning cur.prev`),
+  );
+  const row = [...rows][0];
+  return row ? { prev: row.prev ? new Date(row.prev) : null } : undefined;
+}
+
+/** Devolve a trava (envio que não saiu); só mexe se o valor ainda é o da nossa trava. */
+const releaseSend = (tenantId: string, id: string, now: Date, prev: Date | null) =>
+  withTenant(tenantId, (tx) =>
+    tx
+      .update(clientPackages)
+      .set({ linkSentAt: prev })
+      .where(and(eq(clientPackages.id, id), eq(clientPackages.linkSentAt, now))),
+  ).catch((e) => log("warn", "package_link_release_failed", errCode(e)));
+
+/**
+ * Manda o link de pagamento do pacote agora (varredor do agendado e "Reenviar link"). Só envia se o pacote ainda
+ * aguarda pagamento, a cliente tem telefone e não pediu SAIR e o estabelecimento usa o Mercado Pago. A cobrança e o
+ * envio vão na mesma transação: se o WhatsApp recusar, o token não troca e o link que a cliente já tem continua
+ * abrindo. Saiu = zera link_at, grava link_sent_at e registra a mensagem. Duas chamadas ao mesmo tempo: só uma
+ * envia (a outra volta "not_pending"). Nunca lança.
+ */
+export async function sendPackageLinkNow(
+  tenantId: string,
+  clientPackageId: string,
+  now = new Date(),
+): Promise<PackageLinkOutcome> {
+  let claim: { prev: Date | null } | undefined;
+  try {
+    const [t] = await getDb()
+      .select({ instance: tenants.whatsappInstance, mode: tenants.depositMode })
+      .from(tenants)
+      .where(eq(tenants.id, tenantId));
+    const [p] = await withTenant(tenantId, (tx) =>
+      tx
+        .select({
+          clientId: clientPackages.clientId,
+          name: clientPackages.name,
+          awaiting: clientPackages.awaitingCents,
+          cancelledAt: clientPackages.cancelledAt,
+          client: clients.name,
+          phone: clients.phoneE164,
+          optedOut: clients.optedOutAt,
+        })
+        .from(clientPackages)
+        .innerJoin(clients, eq(clients.id, clientPackages.clientId))
+        .where(eq(clientPackages.id, clientPackageId)),
+    );
+    if (!p || p.cancelledAt || p.awaiting === null) return "not_pending";
+    if (!p.phone || p.optedOut) return "no_phone";
+    if (!t || t.mode !== "mercadopago" || !mpEnabled()) return "no_mercadopago";
+    const port = t.instance ? messagingForInstance(t.instance) : null;
+    if (!port) return "send_failed";
+
+    claim = await claimSend(tenantId, clientPackageId, now);
+    if (!claim) return "not_pending";
+
+    const phone = p.phone;
+    let sent: { text: string; id: string | null };
+    try {
+      sent = await withTenant(tenantId, async (tx) => {
+        const charge = await openPackageCharge(tx, clientPackageId, now);
+        // Cancelado/pago entre a leitura e a trava, ou sem como cobrar
+        if (!charge) throw new Refused("not_pending");
+        const text = packageLinkText(
+          { firstName: firstName(p.client), packageName: p.name, cents: charge.amountCents },
+          payLinkUrl(charge.linkToken),
+        );
+        const res = await sendDirect(port, phone, text);
+        if (!res.ok) throw new Refused(res.code === "WHATSAPP_UNAVAILABLE" ? "whatsapp_unavailable" : "send_failed", res.code);
+        return { text, id: res.data.id };
+      });
+    } catch (e) {
+      if (!(e instanceof Refused)) throw e;
+      if (e.code) log("warn", "package_link_failed", { code: e.code });
+      await releaseSend(tenantId, clientPackageId, now, claim.prev);
+      return e.outcome;
+    }
+    await withTenant(tenantId, async (tx) => {
+      await tx
+        .update(clientPackages)
+        .set({ linkAt: null, linkSentAt: now })
+        .where(eq(clientPackages.id, clientPackageId));
+      await recordMessage(tx, tenantId, {
+        clientId: p.clientId,
+        direction: "out",
+        kind: "auto_reply",
+        body: sent.text,
+        externalId: sent.id,
+      });
+    }).catch((e) => log("warn", "package_link_mark_failed", errCode(e)));
+    return "sent";
+  } catch (e) {
+    log("warn", "package_link_error", errCode(e));
+    if (claim) await releaseSend(tenantId, clientPackageId, now, claim.prev);
+    return "send_failed";
+  }
+}
+
+/** Reagenda o link em 5 min, só se nada mudou desde que a rodada o tomou (segue "Link agendado"). */
+async function reschedulePackageLink(tenantId: string, id: string, now: Date): Promise<void> {
+  await withTenant(tenantId, (tx) =>
+    tx
+      .update(clientPackages)
+      .set({ linkAt: nextSendable(new Date(now.getTime() + PACKAGE_LINK_RETRY_MS)) })
+      .where(
+        and(
+          eq(clientPackages.id, id),
+          sql`${clientPackages.linkAt} is null and ${clientPackages.cancelledAt} is null and ${clientPackages.awaitingCents} is not null`,
+        ),
+      ),
+  ).catch((e) => log("warn", "package_link_retry_mark_failed", errCode(e)));
+}
+
+/**
+ * Rodada do worker: links de pacote agendados cuja hora chegou. Toma os vencidos num UPDATE atômico (skip locked:
+ * pacote que está sendo cancelado nesse instante fica de fora; duas rodadas nunca mandam o mesmo) e manda cada um.
+ * WhatsApp instável volta em 5 min; qualquer outro erro deixa link_at nulo (a carteira mostra "Aguardando
+ * pagamento" com "Reenviar link") e avisa o responsável no celular. Nada sai de madrugada. Devolve quantos saíram.
+ */
+export async function sendDuePackageLinks(
+  tenantId: string,
+  now = new Date(),
+  push: PushPort | null = null,
+): Promise<number> {
+  if (isQuietHour(now)) return 0;
+  const due = await withTenant(tenantId, (tx) =>
+    tx.execute<{ id: string; client_id: string }>(sql`
+      with due as (
+        select id from client_packages
+        where link_at <= ${now.toISOString()}::timestamptz and cancelled_at is null and awaiting_cents is not null
+        for update skip locked)
+      update client_packages p set link_at = null from due where p.id = due.id
+      returning p.id, p.client_id`),
+  );
+  let sent = 0;
+  for (const row of due) {
+    const o = await sendPackageLinkNow(tenantId, row.id, now);
+    if (o === "sent") sent++;
+    else if (o === "whatsapp_unavailable") await reschedulePackageLink(tenantId, row.id, now);
+    else if (o !== "not_pending" && push) {
+      const [c] = await withTenant(tenantId, (tx) =>
+        tx.select({ name: clients.name }).from(clients).where(eq(clients.id, row.client_id)),
+      ).catch(() => []);
+      await withTenant(tenantId, (tx) =>
+        sendToAll(tx, push, {
+          title: `O link do pacote de ${firstName(c?.name) || "uma cliente"} não saiu`,
+          body: "Abra a carteira da cliente e use \"Reenviar link\".",
+          url: "/clientes",
+          tag: "link-pacote",
+        }),
+      ).catch((e) => log("warn", "package_link_push_failed", errCode(e)));
+    }
+  }
+  return sent;
+}

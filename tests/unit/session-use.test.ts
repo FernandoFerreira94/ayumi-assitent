@@ -79,4 +79,16 @@ describe("uso do pacote (agendar, cartão e mensagens)", () => {
     expect(rem.indexOf(line)).toBeLessThan(rem.indexOf("1 - Confirmado"));
     expect(secondReminderText({ ...a, session: { n: 3, total: 6 } }, now, {}, true)).toContain(line);
   });
+
+  it("pending package: usable sessions (not left) are what a new slot can hold", () => {
+    const pending = pkg({ left: 0, usable: 4, pending: true, sessionsTotal: 4, priceCents: 20000 });
+    const p = chooseSession([pending], ["fibra"], "2030-08-01");
+    expect(p).toMatchObject({ clientPackageId: "p1", left: 3, total: 4, pending: true, valueCents: 5000 });
+    // sem `usable` (pacote pago), vale `left`
+    expect(chooseSession([pkg({ left: 2 })], ["fibra"], "2030-08-01")).toMatchObject({ left: 1, pending: false });
+  });
+
+  it("pending package with every session already held offers nothing", () => {
+    expect(chooseSession([pkg({ left: 0, usable: 0, pending: true })], ["fibra"], "2030-08-01")).toBeNull();
+  });
 });

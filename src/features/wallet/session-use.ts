@@ -15,7 +15,17 @@ export type PackageOnHand = {
   priceCents: number;
   expiresOn: string | null;
   left: number;
+  /**
+   * Sessões que o horário pode segurar. Pacote pago: igual a `left`. Pacote vendido por link ainda não pago
+   * (sem `session_grant`): sessions_total − reservas + devoluções, para o horário marcado segurar a 1ª sessão.
+   */
+  usable?: number;
+  /** Venda por link ainda não paga (o horário segura a sessão, mas ela só vira paga quando o link cair). */
+  pending?: boolean;
 };
+
+/** Sessões que o pacote oferece a um novo horário. */
+export const sessionsAvailable = (p: Pick<PackageOnHand, "left" | "usable">) => p.usable ?? p.left;
 
 export type PickedSession = {
   clientPackageId: string;
@@ -26,6 +36,8 @@ export type PickedSession = {
   /** sessões que restam depois desta */
   left: number;
   total: number;
+  /** pacote ainda não pago (link): a sessão fica "aguardando pagamento" */
+  pending: boolean;
 };
 
 /**
@@ -39,17 +51,21 @@ export function chooseSession(
 ): PickedSession | null {
   const pkg = pkgs.find(
     (p) =>
-      (p.expiresOn === null || p.expiresOn >= day) && p.left > 0 && p.serviceIds.some((id) => serviceIds.includes(id)),
+      (p.expiresOn === null || p.expiresOn >= day) &&
+      sessionsAvailable(p) > 0 &&
+      p.serviceIds.some((id) => serviceIds.includes(id)),
   );
   if (!pkg) return null;
-  const used = pkg.sessionsTotal - pkg.left;
+  const avail = sessionsAvailable(pkg);
+  const used = pkg.sessionsTotal - avail;
   return {
     clientPackageId: pkg.id,
     name: pkg.name,
     serviceIds: pkg.serviceIds,
     valueCents: sessionValue(pkg.priceCents, pkg.sessionsTotal, Math.min(used, pkg.sessionsTotal - 1)),
-    left: pkg.left - 1,
+    left: avail - 1,
     total: pkg.sessionsTotal,
+    pending: pkg.pending === true,
   };
 }
 

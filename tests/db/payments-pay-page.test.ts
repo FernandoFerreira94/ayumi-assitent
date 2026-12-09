@@ -230,4 +230,61 @@ d("página do sinal (/p/<token>)", () => {
     // A cobrança volta a aceitar outro pagamento (não fica presa na order recusada)
     expect((await admin`select mp_payment_id from payments_online where id = ${id}`)[0].mp_payment_id).toBeNull();
   });
+
+  describe("cobrança de pacote (link enviado pelo WhatsApp)", () => {
+    let pkgId: string, pkgToken: string, pkgChargeId: string;
+    beforeEach(async () => {
+      [{ id: pkgId }] = await admin`insert into client_packages
+        (tenant_id, client_id, name, service_id, service_ids, sessions_total, price_cents, sold_on, awaiting_cents)
+        values (${T}, ${cli}, 'Pacote Limpeza', ${svc}, ${[svc]}::uuid[], 5, 22500, '2030-04-01', 22500) returning id`;
+      const pl = await import("@/features/payments/package-link");
+      const c = (await withTenant(T, (tx) => pl.openPackageCharge(tx, pkgId, now)))!;
+      pkgToken = c.linkToken;
+      pkgChargeId = c.id;
+    });
+
+    it("a página abre com o nome do pacote, as sessões e o valor (sem horário)", async () => {
+      const v = await pp.loadPayView(pkgToken, now);
+      expect(v).toMatchObject({
+        state: "open",
+        kind: "package",
+        pkg: { name: "Pacote Limpeza", sessions: 5 },
+        salon: "Studio Yumi",
+        client: "Ana",
+        amountCents: 22500,
+        restCents: 0,
+        calendarUrl: null,
+      });
+    });
+
+    it("pacote cancelado fecha o link; link vencido aparece como vencido", async () => {
+      expect((await pp.loadPayView(pkgToken, new Date(now.getTime() + 49 * 3_600_000)))?.state).toBe("expired");
+      await admin`update client_packages set cancelled_at = ${now} where id = ${pkgId}`;
+      expect((await pp.loadPayView(pkgToken, now))?.state).toBe("closed");
+    });
+
+    it("Pix do pacote vai ao Mercado Pago com a descrição 'Pacote · nome'", async () => {
+      const g = gw({ amountCents: 22500 }, () => pkgChargeId);
+      expect(await pp.payByLink(pkgToken, { method: "pix", email: "ana@exemplo.com" }, g, now)).toMatchObject({
+        ok: true,
+        state: "open",
+      });
+      expect((g.createPix as ReturnType<typeof vi.fn>).mock.calls[0]![1]).toMatchObject({
+        description: "Pacote · Pacote Limpeza",
+        amountCents: 22500,
+      });
+    });
+
+    it("payStatusDetail: Pix tardio aprovado vira 'paid' e libera as sessões", async () => {
+      const g = gw({ amountCents: 22500 }, () => pkgChargeId);
+      await pp.payByLink(pkgToken, { method: "pix", email: "ana@exemplo.com" }, g, now);
+      const getPayment = vi.fn(async () =>
+        order(pkgChargeId, { id: "ORD1", status: "approved", amountCents: 22500, collectorId: "777" }),
+      );
+      const g2 = { ...g, getPayment } as unknown as PaymentGateway;
+      expect(await pp.payStatusDetail(pkgToken, g2, new Date(now.getTime() + 60_000))).toEqual({ state: "paid" });
+      expect((await admin`select awaiting_cents from client_packages where id = ${pkgId}`)[0].awaiting_cents).toBeNull();
+      expect((await pp.loadPayView(pkgToken, now))).toMatchObject({ state: "paid", receipt: { ref: "ORD1" } });
+    });
+  });
 });
