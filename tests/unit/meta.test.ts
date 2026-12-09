@@ -1,0 +1,101 @@
+import { describe, expect, it, vi } from "vitest";
+import { metaMessaging } from "@/features/messaging/meta";
+import type { Notice } from "@/features/messaging/notice";
+import { MessagingOfflineError, MessagingRejectedError, MessagingTransientError } from "@/features/messaging/port";
+
+const base = { graphVersion: "v99.0", phoneNumberId: "1234567890", accessToken: "token-falso" };
+const ok = (id = "wamid.ABC") => ({ ok: true, status: 200, json: async () => ({ messages: [{ id }] }) }) as unknown as Response;
+const fail = (status: number, code?: number) =>
+  ({ ok: false, status, json: async () => (code ? { error: { code } } : {}) }) as unknown as Response;
+const mk = (f: ReturnType<typeof vi.fn>, open = true) =>
+  metaMessaging({ ...base, windowOpen: async () => open }, f as unknown as typeof fetch);
+const notice: Notice = {
+  kind: "lembrete",
+  vars: { nome: "Ana", data: "amanhã", hora: "14:00", servico: "Corte", salao: "Studio" },
+  text: "Oi Ana, lembrete do seu horário",
+};
+const to = "+5511987654321";
+
+describe("Meta (WhatsApp Cloud API)", () => {
+  it("texto: URL, cabeçalho, número só com dígitos e wamid", async () => {
+    const f = vi.fn().mockResolvedValue(ok("wamid.XYZ"));
+    expect(await mk(f).sendText(to, "oi")).toEqual({ id: "wamid.XYZ" });
+    const [url, init] = f.mock.calls[0];
+    expect(url).toBe("https://graph.facebook.com/v99.0/1234567890/messages");
+    expect(init.headers.Authorization).toBe("Bearer token-falso");
+    expect(JSON.parse(init.body)).toMatchObject({
+      messaging_product: "whatsapp",
+      to: "5511987654321",
+      type: "text",
+      text: { body: "oi" },
+    });
+  });
+  it("resposta sem corpo legível: id null", async () => {
+    const f = vi.fn().mockResolvedValue({ ok: true, status: 200, json: async () => { throw new Error("x"); } });
+    expect(await mk(f).sendText(to, "oi")).toEqual({ id: null });
+  });
+  it("não-E.164 é recusado sem chamar a API", async () => {
+    const f = vi.fn();
+    await expect(mk(f).sendText("anon:123", "oi")).rejects.toThrow(MessagingRejectedError);
+    await expect(mk(f).sendNotice("anon:123", notice)).rejects.toThrow("not_e164");
+    expect(f).not.toHaveBeenCalled();
+  });
+  it("sendText com janela fechada: Rejected sem chamar fetch", async () => {
+    const f = vi.fn();
+    await expect(mk(f, false).sendText(to, "oi")).rejects.toThrow("window_closed");
+    expect(f).not.toHaveBeenCalled();
+  });
+  it("sendNotice com janela aberta manda texto", async () => {
+    const f = vi.fn().mockResolvedValue(ok());
+    await mk(f).sendNotice(to, notice);
+    expect(JSON.parse(f.mock.calls[0][1].body)).toMatchObject({ type: "text", text: { body: notice.text } });
+  });
+  it("sendNotice com janela fechada manda modelo, variáveis na ordem de TEMPLATE_VARS", async () => {
+    const f = vi.fn().mockResolvedValue(ok());
+    await mk(f, false).sendNotice(to, notice);
+    expect(JSON.parse(f.mock.calls[0][1].body).template).toEqual({
+      name: "lembrete",
+      language: { code: "pt_BR" },
+      components: [
+        { type: "body", parameters: ["Ana", "amanhã", "14:00", "Corte", "Studio"].map((text) => ({ type: "text", text })) },
+      ],
+    });
+  });
+  it("131047 no texto: reenvia uma vez como modelo", async () => {
+    const f = vi.fn().mockResolvedValueOnce(fail(400, 131047)).mockResolvedValueOnce(ok("wamid.T"));
+    expect(await mk(f).sendNotice(to, notice)).toEqual({ id: "wamid.T" });
+    expect(f).toHaveBeenCalledTimes(2);
+    expect(JSON.parse(f.mock.calls[1][1].body).type).toBe("template");
+  });
+  it("131047 duas vezes: Rejected, sem 3ª chamada", async () => {
+    const f = vi.fn().mockResolvedValue(fail(400, 131047));
+    await expect(mk(f).sendNotice(to, notice)).rejects.toThrow(MessagingRejectedError);
+    expect(f).toHaveBeenCalledTimes(2);
+  });
+  it("modelo com variável vazia: Rejected e nenhuma chamada (janela fechada e reenvio por 131047)", async () => {
+    const vazio: Notice = { kind: "cobranca", vars: { nome: "Ana", valor: "R$ 30", link: " " }, text: "cobrança" };
+    const f = vi.fn();
+    await expect(mk(f, false).sendNotice(to, vazio)).rejects.toThrow("empty_param");
+    expect(f).not.toHaveBeenCalled();
+    // texto com janela aberta segue normal
+    const g = vi.fn().mockResolvedValue(ok());
+    await mk(g).sendNotice(to, vazio);
+    expect(g).toHaveBeenCalledTimes(1);
+    // reenvio por 131047 também recusa o modelo vazio
+    const h = vi.fn().mockResolvedValue(fail(400, 131047));
+    await expect(mk(h).sendNotice(to, vazio)).rejects.toThrow("empty_param");
+    expect(h).toHaveBeenCalledTimes(1);
+  });
+  it("classes de erro: 401/190 offline; 131026 rejected; 429/503/rede/timeout transient", async () => {
+    const run = (r: Response) => mk(vi.fn().mockResolvedValue(r)).sendText(to, "oi");
+    await expect(run(fail(401))).rejects.toThrow(MessagingOfflineError);
+    await expect(run(fail(400, 190))).rejects.toThrow(MessagingOfflineError);
+    await expect(run(fail(400, 131026))).rejects.toThrow(MessagingRejectedError);
+    await expect(run(fail(400))).rejects.toThrow(MessagingRejectedError);
+    await expect(run(fail(429))).rejects.toThrow(MessagingTransientError);
+    await expect(run(fail(503))).rejects.toThrow(MessagingTransientError);
+    await expect(mk(vi.fn().mockRejectedValue(new TypeError("fetch failed"))).sendText(to, "oi")).rejects.toThrow("network");
+    const te = Object.assign(new Error("t"), { name: "TimeoutError" });
+    await expect(mk(vi.fn().mockRejectedValue(te)).sendText(to, "oi")).rejects.toThrow("timeout");
+  });
+});
