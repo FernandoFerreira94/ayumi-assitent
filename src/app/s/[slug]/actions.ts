@@ -4,7 +4,7 @@ import { headers } from "next/headers";
 import { z } from "zod";
 import { bookPublic, joinWaitlistPublic } from "@/features/public-booking/book";
 import { requestCode, verifyCode } from "@/features/public-booking/otp";
-import { loadPublicSlots } from "@/features/public-booking/public";
+import { loadPublicSlots, tenantBySlug } from "@/features/public-booking/public";
 import { todayStr } from "@/lib/dates";
 import { fail, type ActionResult } from "@/lib/errors";
 
@@ -23,7 +23,9 @@ export async function loadSlotsAction(slug: string, serviceId: string): Promise<
   if (!p.success) return fail("VALIDATION");
   const now = new Date();
   const days = await loadPublicSlots(p.data.slug, p.data.serviceId, todayStr(now), now);
-  return days ? { ok: true, data: days } : fail("NOT_FOUND");
+  if (days) return { ok: true, data: days };
+  // Link ainda de pé: o serviço sumiu ou foi escondido (a tela volta à escolha). Link fora do ar: NOT_FOUND sem campo
+  return fail("NOT_FOUND", (await tenantBySlug(p.data.slug)) ? "serviceId" : undefined);
 }
 
 export async function requestCodeAction(slug: string, phone: string): Promise<ActionResult> {

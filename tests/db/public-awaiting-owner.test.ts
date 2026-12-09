@@ -97,6 +97,7 @@ d("agendamento online: Espera meu ok (Postgres real)", () => {
     h.texts.length = 0;
     h.pushes.length = 0;
     h.synced.length = 0;
+    await admin`delete from client_ledger`;
     await admin`delete from appointments`;
     await admin`delete from public_booking_codes`;
     await admin`update clients set opted_out_at = null where tenant_id = ${A}`;
@@ -154,6 +155,60 @@ d("agendamento online: Espera meu ok (Postgres real)", () => {
     const [a] = await admin`select awaiting_owner from appointments`;
     expect(a.awaiting_owner).toBe(false);
     expect(h.texts).toHaveLength(1);
+  });
+
+  it("a dona decidir pela agenda (setStatus) conta como decisão: a marca sai e o aviso some do sino", async () => {
+    const { setStatus } = await import("@/features/appointments/core");
+    const { listRecentPublicBookings } = await import("@/features/public-booking/bell");
+    const { withTenant } = await import("@/db/client");
+    const bell = () => withTenant(A, (tx) => listRecentPublicBookings(tx, NOW, 7));
+    const confirmed = await bookNeedsOk("09:00");
+    expect((await bell()).map((r) => r.awaitingOwner)).toEqual([true]);
+    expect((await withTenant(A, (tx) => setStatus(tx, confirmed, "confirmed", NOW, null))).ok).toBe(true);
+    expect(await row(confirmed)).toMatchObject({ status: "confirmed", awaiting_owner: false });
+    // sai da lista de "esperando ok" (o relógio do teste é de 2030; created_at nasce com o relógio real)
+    expect((await bell()).filter((r) => r.awaitingOwner)).toEqual([]);
+    const cancelled = await bookNeedsOk("10:00");
+    expect((await withTenant(A, (tx) => setStatus(tx, cancelled, "cancelled", NOW, null))).ok).toBe(true);
+    expect(await row(cancelled)).toMatchObject({ status: "cancelled", awaiting_owner: false });
+    // Aprovar/Recusar no sino depois disso: já decidido
+    expect(await approveAction(cancelled)).toMatchObject({ ok: false, code: "NOT_FOUND" });
+  });
+
+  it("conclusão automática ignora pedido do link que a dona nunca aprovou", async () => {
+    const { autoConcludePast } = await import("@/features/appointments/core");
+    const { withTenant } = await import("@/db/client");
+    const id = await bookNeedsOk("09:00");
+    const after = new Date("2030-05-14T16:00:00-03:00"); // depois do fim (10:00), dentro dos 7 dias
+    expect(await withTenant(A, (tx) => autoConcludePast(tx, after))).toBe(0);
+    expect((await row(id)).status).toBe("pending_confirmation");
+    await admin`update appointments set awaiting_owner = false where id = ${id}`;
+    expect(await withTenant(A, (tx) => autoConcludePast(tx, after))).toBe(1);
+  });
+
+  it("Aprovar e Recusar ao mesmo tempo (dois aparelhos): só uma decisão vence", async () => {
+    for (let i = 0; i < 4; i++) {
+      await admin`delete from client_ledger`;
+      await admin`delete from appointments`;
+      const id = await bookNeedsOk("09:00");
+      const [ap, re] = await Promise.all([approveAction(id), refuseAction(id)]);
+      expect([ap.ok, re.ok].filter(Boolean)).toHaveLength(1);
+      const r = await row(id);
+      expect(r.awaiting_owner).toBe(false);
+      expect(r.status).toBe(ap.ok ? "confirmed" : "cancelled");
+    }
+  });
+
+  it("loadSlotsAction: serviço sumido com o link de pé volta NOT_FOUND com serviceId; link fora do ar, sem campo", async () => {
+    const { loadSlotsAction } = await import("@/app/s/[slug]/actions");
+    const hidden = (await admin`insert into services (tenant_id,name,duration_min,price_cents,public_visible) values (${A},'Escondido',30,5000,false) returning id`)[0].id;
+    expect(await loadSlotsAction("studio-ana", hidden)).toMatchObject({ ok: false, code: "NOT_FOUND", field: "serviceId" });
+    await admin`update tenants set public_booking_on = false where id = ${A}`;
+    const off = await loadSlotsAction("studio-ana", svc);
+    await admin`update tenants set public_booking_on = true where id = ${A}`;
+    expect(off).toMatchObject({ ok: false, code: "NOT_FOUND" });
+    expect((off as { field?: string }).field).toBeUndefined();
+    await admin`delete from services where id = ${hidden}`;
   });
 
   describe("rotinas automáticas ignoram quem espera o ok", () => {

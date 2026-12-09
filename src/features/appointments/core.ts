@@ -443,6 +443,8 @@ export async function setStatus(
         .set({
           status,
           ...returnFields,
+          // Qualquer mudança de status da dona é a decisão dela sobre um pedido do link que esperava o ok
+          awaitingOwner: false,
           // Troca de status (da dona ou o Desfazer) tira o "Concluído pelo sistema"; a conclusão automática regrava depois
           autoDoneAt: null,
           ...(CLOSED.has(status) ? { pendingReply: null } : {}),
@@ -626,7 +628,7 @@ export async function afterPaymentChange(
   if (covered && !notifyClient && a.status === "pending_confirmation") {
     await tx
       .update(appointments)
-      .set({ status: "confirmed", depositNoticeAt: null, ...settled, ...clearLink })
+      .set({ status: "confirmed", awaitingOwner: false, depositNoticeAt: null, ...settled, ...clearLink })
       .where(eq(appointments.id, id));
     return;
   }
@@ -680,6 +682,8 @@ export async function autoConcludePast(tx: Tx, now: Date = new Date()): Promise<
     .where(
       and(
         inArray(appointments.status, AUTO_DONE_OPEN),
+        // Pedido do link que a dona nunca aprovou não vira "Concluído pelo sistema" (com baixa de pagamento)
+        eq(appointments.awaitingOwner, false),
         lt(appointments.endsAt, now),
         gte(appointments.endsAt, since),
       ),

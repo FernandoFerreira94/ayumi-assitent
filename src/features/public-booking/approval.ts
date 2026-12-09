@@ -26,7 +26,8 @@ export async function approvePublicBooking(tx: Tx, appointmentId: string): Promi
 }
 
 /**
- * Recusa: cancela pelo caminho de sempre (`setStatus`, que libera o horário) e tira a marca. `notifyClient` usa o
+ * Recusa: primeiro pega o pedido (UPDATE condicional que tira a marca), depois cancela pelo caminho de sempre
+ * (`setStatus`, que libera o horário). Só uma decisão (Aprovar ou Recusar) vence, mesmo de dois aparelhos. `notifyClient` usa o
  * aviso de cancelamento já existente (sai depois da janela do Desfazer e respeita SAIR e a chave da Central).
  */
 export async function refusePublicBooking(
@@ -36,9 +37,10 @@ export async function refusePublicBooking(
   userId: string | null,
   notifyClient: boolean,
 ): Promise<ActionResult> {
-  const [a] = await tx
-    .select({ id: appointments.id })
-    .from(appointments)
+  // Pega o pedido de forma atômica: se o Aprovar de outro aparelho já levou, não sobra linha e nada é cancelado
+  const claimed = await tx
+    .update(appointments)
+    .set({ awaitingOwner: false })
     .where(
       and(
         eq(appointments.id, appointmentId),
@@ -46,10 +48,11 @@ export async function refusePublicBooking(
         eq(appointments.awaitingOwner, true),
         eq(appointments.status, "pending_confirmation"),
       ),
-    );
-  if (!a) return fail("NOT_FOUND");
+    )
+    .returning({ id: appointments.id });
+  if (!claimed.length) return fail("NOT_FOUND");
   const res = await setStatus(tx, appointmentId, "cancelled", now, userId, notifyClient);
-  if (!res.ok) return res;
-  await tx.update(appointments).set({ awaitingOwner: false }).where(eq(appointments.id, appointmentId));
+  // Desfaz o "pegar" junto (a transação inteira volta) se o cancelamento não passou
+  if (!res.ok) throw new Error(`public_refuse_cancel_failed:${res.code}`);
   return ok();
 }
