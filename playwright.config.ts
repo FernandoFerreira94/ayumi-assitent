@@ -53,6 +53,7 @@ export default defineConfig({
       ADMIN_USER_IDS: "e2e-admin",
       DATABASE_URL: process.env.DATABASE_URL ?? "",
       // WhatsApp falso do link público: o código de confirmação cai neste arquivo (só vale com o banco local _test)
+      E2E: "1",
       E2E_FAKE_WHATSAPP_FILE: FAKE_WHATSAPP_FILE,
     },
     reuseExistingServer: !process.env.CI,

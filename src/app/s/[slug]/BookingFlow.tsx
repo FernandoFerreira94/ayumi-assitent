@@ -562,7 +562,7 @@ export function BookingFlow({
             </p>
             <p className="font-semibold text-muted">
               {status === "confirmed"
-                ? "Enviamos a confirmação no seu WhatsApp. Para remarcar ou cancelar, responda por lá."
+                ? "Você recebe a confirmação no seu WhatsApp. Para remarcar ou cancelar, responda por lá."
                 : "Você recebe a resposta no WhatsApp assim que o estabelecimento confirmar."}
             </p>
           </div>

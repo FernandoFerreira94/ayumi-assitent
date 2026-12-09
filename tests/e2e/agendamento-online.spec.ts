@@ -88,7 +88,7 @@ test.describe("link público de agendamento", () => {
     await page.getByRole("button", { name: "Agendar" }).click();
     await expect(page.getByRole("heading", { name: "Agendamento confirmado" })).toBeVisible();
     await expect(page.getByText(/às 9h/)).toBeVisible();
-    await expect(page.getByText(/Enviamos a confirmação no seu WhatsApp/)).toBeVisible();
+    await expect(page.getByText(/Você recebe a confirmação no seu WhatsApp/)).toBeVisible();
 
     const [a] = await sql`select a.status, a.booked_via, c.name, c.birth_day, c.birth_month, c.phone_e164
       from appointments a join clients c on c.id = a.client_id where a.tenant_id = ${id}`;
