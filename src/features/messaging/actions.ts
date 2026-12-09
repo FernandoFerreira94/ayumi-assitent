@@ -10,7 +10,7 @@ import { requireTenant } from "@/lib/tenant";
 import { writableOrReadOnly } from "@/lib/writable";
 import { messagingForInstance } from "./evolution";
 import { overDailyLimit } from "./quota";
-import { MAX_MESSAGE, sendDirect } from "./send";
+import { isJpeg, MAX_MESSAGE, MAX_PHOTO_BYTES, photoBody, sendDirect, sendDirectImage } from "./send";
 import { listConversation, markRead, recordMessage, type ConversationMessage } from "./store";
 import { errCode } from "@/lib/log";
 import { loadAppointmentMessages, sendConfirmRequestNow, type AppointmentMessages } from "./appointment-messages";
@@ -48,6 +48,44 @@ export async function sendClientMessage(clientId: string, text: string): Promise
     await withTenant(tenantId, (tx) =>
       recordMessage(tx, tenantId, { clientId: p.data.clientId, direction: "out", kind: "manual", body: p.data.text, externalId: res.data.id }),
     ).catch((e) => console.error(JSON.stringify({ level: "warn", msg: "client_message_record_failed", ...errCode(e) })));
+    return ok();
+  } catch {
+    return fail("UNKNOWN");
+  }
+}
+
+/**
+ * Foto da dona para uma cliente (mesmas regras do texto: número do banco, limite diário, só o WhatsApp do salão).
+ * O arquivo não é guardado: o histórico registra "📷 Foto" com a legenda.
+ */
+export async function sendClientPhoto(clientId: string, form: FormData): Promise<ActionResult> {
+  const writable = await writableOrReadOnly();
+  if (!writable.ok) return fail("ACCOUNT_READ_ONLY");
+  const { tenantId } = writable;
+  const file = form.get("photo");
+  const caption = String(form.get("caption") ?? "").trim();
+  const id = clientIdOnly.safeParse(clientId);
+  if (!id.success || !(file instanceof File) || caption.length > MAX_MESSAGE) return fail("VALIDATION");
+  if (file.size === 0 || file.size > MAX_PHOTO_BYTES) return fail("VALIDATION", "photo");
+  const jpeg = new Uint8Array(await file.arrayBuffer());
+  if (!isJpeg(jpeg)) return fail("VALIDATION", "photo");
+  try {
+    const { cli, limited } = await withTenant(tenantId, async (tx) => {
+      const [c] = await tx.select({ phone: clients.phoneE164 }).from(clients).where(eq(clients.id, id.data));
+      return { cli: c, limited: c ? await overDailyLimit(tx) : false };
+    });
+    if (!cli) return fail("NOT_ALLOWED");
+    if (!cli.phone) return fail("NO_PHONE");
+    if (limited) return fail("RATE_LIMITED");
+    const [t] = await getDb().select({ i: tenants.whatsappInstance }).from(tenants).where(eq(tenants.id, tenantId));
+    const res = await sendDirectImage(t?.i ? messagingForInstance(t.i) : null, cli.phone, jpeg, caption);
+    if (!res.ok) {
+      console.error(JSON.stringify({ level: "error", msg: "client_photo_failed", code: res.code }));
+      return res;
+    }
+    await withTenant(tenantId, (tx) =>
+      recordMessage(tx, tenantId, { clientId: id.data, direction: "out", kind: "manual", body: photoBody(caption), externalId: res.data.id }),
+    ).catch((e) => console.error(JSON.stringify({ level: "warn", msg: "client_photo_record_failed", ...errCode(e) })));
     return ok();
   } catch {
     return fail("UNKNOWN");

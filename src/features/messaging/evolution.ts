@@ -38,6 +38,8 @@ export function evolutionMessaging(cfg: Config, fetchImpl: typeof fetch = fetch)
   return {
     sendText: (toE164, text) => send("sendText", toE164, { text }),
     sendVideo: (toE164, url, caption) => send("sendMedia", toE164, { mediatype: "video", media: url, caption }),
+    sendImage: (toE164, base64, caption) =>
+      send("sendMedia", toE164, { mediatype: "image", mimetype: "image/jpeg", fileName: "foto.jpg", media: base64, caption }),
   };
 }
 
