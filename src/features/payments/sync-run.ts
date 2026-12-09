@@ -49,7 +49,8 @@ export async function runPaymentsSync(gw: PaymentGateway, now = new Date()) {
             const r = await applyProviderPayment(tx, p, a, now);
             if (r === "confirmed") paidTenants.add(c.tenantId);
             else outcomes.push({ tenantId: c.tenantId, o: { applied: r, chargeId: c.id, amountCents: p.amountCents } });
-            if (r === "confirmed" || r === "late_credit") return void confirmed++;
+            if (r === "confirmed" || r === "late_credit" || r === "package_paid" || r === "package_credit")
+              return void confirmed++;
           }
         }
         if (c.expiresAt <= now) {

@@ -1,8 +1,9 @@
 import "server-only";
 import { createHash, randomBytes } from "node:crypto";
-import { and, eq, isNotNull, sql } from "drizzle-orm";
+import { and, eq, isNotNull, isNull, sql } from "drizzle-orm";
 import type { Tx } from "@/db/client";
 import { appointments, clientLedger, paymentsOnline, tenants } from "@/db/schema";
+import { activatePaidPackage } from "@/features/wallet/packages";
 import { afterPaymentChange, depositPending } from "@/features/appointments/core";
 import {
   appointmentPaidCents,
@@ -220,7 +221,18 @@ export async function payCharge(tx: Tx, gw: PaymentGateway, chargeId: string, in
   return { ok: true as const, payment: p, applied };
 }
 
-export type Applied = "confirmed" | "duplicate" | "mismatch" | "refunded" | "pending" | "ignored" | "late_credit";
+export type Applied =
+  | "confirmed"
+  | "duplicate"
+  | "mismatch"
+  | "refunded"
+  | "pending"
+  | "ignored"
+  | "late_credit"
+  /** pacote vendido por link: pago, ativo e com as sessões liberadas */
+  | "package_paid"
+  /** pacote vendido por link: pago depois de cancelado; o valor virou crédito da cliente */
+  | "package_credit";
 
 /**
  * Aplica um pagamento lido na API. Aprovado: entra no extrato uma vez só (`external_id`); se cobriu o sinal pedido,
@@ -247,9 +259,12 @@ export async function applyProviderPayment(
   const externalId = `mp:${p.id}`;
   if (d === "refund") return (await reverseProviderPayment(tx, c.id, externalId)) ? "refunded" : "duplicate";
   const appointmentId = c.appointmentId;
-  // Cobrança de pacote (0128) não tem horário; o tratamento dela vem em outra etapa
-  if (appointmentId === null)
-    throw new Error(`Cobrança ${c.id} (kind=${c.kind}) sem horário: pagamento de pacote ainda não é tratado aqui`);
+  if (appointmentId === null) {
+    // Cobrança de pacote (0128): sem horário, só tem `client_package_id` (o banco exige um dos dois)
+    if (c.kind === "package" && c.clientPackageId)
+      return applyPackagePayment(tx, { ...c, clientPackageId: c.clientPackageId }, p, externalId, now);
+    throw new Error(`Cobrança ${c.id} (kind=${c.kind}) sem horário nem pacote`);
+  }
   if (c.kind === "balance") return applyBalancePayment(tx, { ...c, appointmentId }, p, externalId, now);
 
   const [a] = await tx
@@ -337,6 +352,57 @@ async function applyBalancePayment(
   return "confirmed";
 }
 
+/**
+ * Pacote vendido por link pago: ativa o pacote (sessões e validade contada de hoje). Se o salão cancelou a venda
+ * antes (ou o pacote sumiu), o dinheiro não se perde: entra como pagamento do pacote e vira crédito da cliente.
+ */
+async function applyPackagePayment(
+  tx: Tx,
+  c: { id: string; tenantId: string; clientId: string; clientPackageId: string },
+  p: MpPayment,
+  externalId: string,
+  now: Date,
+): Promise<Applied> {
+  const paidOn = new Intl.DateTimeFormat("en-CA", { timeZone: "America/Sao_Paulo" }).format(now);
+  const outcome = await activatePaidPackage(tx, {
+    clientPackageId: c.clientPackageId,
+    paidCents: p.amountCents,
+    method: p.method,
+    paidOn,
+    externalId,
+  });
+  if (outcome === "already") return "duplicate";
+  if (outcome === "cancelled") {
+    const base = { tenantId: c.tenantId, clientId: c.clientId, clientPackageId: c.clientPackageId };
+    const rows = await tx
+      .insert(clientLedger)
+      .values({
+        ...base,
+        kind: "payment",
+        amountCents: p.amountCents,
+        method: p.method,
+        reason: "Pacote cancelado pago pelo Mercado Pago",
+        externalId,
+        occurredAt: now,
+      })
+      .onConflictDoNothing({ target: clientLedger.externalId })
+      .returning({ id: clientLedger.id });
+    if (rows.length === 0) return "duplicate";
+    await tx.insert(clientLedger).values({
+      ...base,
+      kind: "credit_in",
+      amountCents: p.amountCents,
+      reason: "Pacote cancelado pago pelo Mercado Pago",
+      occurredAt: now,
+    });
+  }
+  await tx
+    .update(paymentsOnline)
+    .set({ status: "paid", paidAt: now, mpPaymentId: p.id, method: p.method })
+    .where(eq(paymentsOnline.id, c.id));
+  return outcome === "activated" ? "package_paid" : "package_credit";
+}
+
 /** Estorno/chargeback feito no Mercado Pago: anula o lançamento daquele pagamento (uma vez só). */
 async function reverseProviderPayment(tx: Tx, chargeId: string, externalId: string): Promise<boolean> {
   const [orig] = await tx.select().from(clientLedger).where(eq(clientLedger.externalId, externalId));
@@ -348,6 +414,7 @@ async function reverseProviderPayment(tx: Tx, chargeId: string, externalId: stri
       tenantId: orig.tenantId,
       clientId: orig.clientId,
       appointmentId: orig.appointmentId,
+      clientPackageId: orig.clientPackageId,
       kind: "payment",
       amountCents: -orig.amountCents,
       method: orig.method,
@@ -357,6 +424,33 @@ async function reverseProviderPayment(tx: Tx, chargeId: string, externalId: stri
     })
     .onConflictDoNothing()
     .returning({ id: clientLedger.id });
+  // Pacote vendido por link: as sessões ficam como estão (decisão do salão). Se o pagamento tinha virado crédito
+  // (pacote cancelado), o crédito sai junto, senão a cliente guardaria um dinheiro que já voltou para ela.
+  if (rows.length > 0 && orig.clientPackageId) {
+    const credits = await tx
+      .select()
+      .from(clientLedger)
+      .where(
+        and(
+          eq(clientLedger.clientPackageId, orig.clientPackageId),
+          eq(clientLedger.kind, "credit_in"),
+          isNull(clientLedger.reversesId),
+          sql`not exists (select 1 from client_ledger r where r.reverses_id = ${clientLedger.id})`,
+        ),
+      );
+    if (credits.length)
+      await tx.insert(clientLedger).values(
+        credits.map((m) => ({
+          tenantId: m.tenantId,
+          clientId: m.clientId,
+          clientPackageId: m.clientPackageId,
+          kind: m.kind,
+          amountCents: -m.amountCents,
+          reason: "Estorno no Mercado Pago",
+          reversesId: m.id,
+        })),
+      );
+  }
   // Estornou o restante que fechava o atendimento: ele volta a ter "falta"
   if (rows.length > 0 && orig.appointmentId) {
     const [a] = await tx

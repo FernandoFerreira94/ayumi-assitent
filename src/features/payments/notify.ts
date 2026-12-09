@@ -73,11 +73,32 @@ export type Outcome = { applied: Applied; chargeId: string; amountCents: number 
  * (não lançado: conferir no Mercado Pago). Chamar depois do commit. Nunca lança.
  */
 export async function notifyOwnerOutcome(tenantId: string, o: Outcome, now = new Date()): Promise<void> {
-  if (o.applied !== "refunded" && o.applied !== "late_credit" && o.applied !== "mismatch") return;
+  if (
+    o.applied !== "refunded" &&
+    o.applied !== "late_credit" &&
+    o.applied !== "mismatch" &&
+    o.applied !== "package_credit"
+  )
+    return;
   try {
     const push = pushFromEnv();
     if (!push) return;
     await withTenant(tenantId, async (tx) => {
+      if (o.applied === "package_credit") {
+        const [pc] = await tx
+          .select({ client: clients.name })
+          .from(paymentsOnline)
+          .innerJoin(clients, eq(clients.id, paymentsOnline.clientId))
+          .where(eq(paymentsOnline.id, o.chargeId));
+        if (!pc) return;
+        await sendToAll(tx, push, {
+          title: `${firstName(pc.client)} pagou um pacote cancelado; o valor virou crédito`,
+          body: `${formatBRL(o.amountCents)} pelo Mercado Pago entrou como crédito na ficha da cliente.`,
+          url: "/clientes",
+          tag: "pacote-credito",
+        });
+        return;
+      }
       const [c] = await tx
         .select({
           client: clients.name,

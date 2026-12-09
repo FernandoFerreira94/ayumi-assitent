@@ -286,7 +286,13 @@ export async function payByLink(
         ? {
             ok: true,
             state:
-              r.applied === "confirmed" || r.applied === "duplicate" || r.applied === "late_credit" ? "paid" : "open",
+              r.applied === "confirmed" ||
+              r.applied === "duplicate" ||
+              r.applied === "late_credit" ||
+              r.applied === "package_paid" ||
+              r.applied === "package_credit"
+                ? "paid"
+                : "open",
           }
         : r.payment.status === "pending" || r.payment.status === "in_process"
           ? { ok: true, state: "open", review: true }
