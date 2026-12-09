@@ -115,3 +115,8 @@ Número de WhatsApp **da própria Bubbly**, separado dos salões, para quem cheg
 
 - O webhook da Evolution traduz a instância em `tenantId` uma vez (`tenantIdByInstance`, em `messaging/provider.ts`; instância sem salão = 200 `ignored`). `InboundText`, `DeliveryUpdate`, `handleInbound` (`portFor(tenantId)`) e `fetchMedia(tenantId, id)` trabalham só com `tenantId`.
 - `adminForTenant(wa)` (estado, número, desconectar) serve status do shell, sugestão de telefone, resumo do admin, limpeza pós-cancelamento e exclusão de conta. Pareamento (`whatsapp/actions`) e `repointWebhooks` do worker seguem em `adminFromEnv` (só Evolution). Meta devolve `null` até a Tarefa 7.
+
+## Janela de 24h (WhatsApp oficial), 09/12
+
+- `messaging/window.ts`: `isWindowOpen(lastInboundAt, now)` (aberta só com menos de 24h; exatamente 24h fecha) e `lastInboundAt(tx, tenantId, phoneE164)` (maior `messages.created_at` com `direction='in'` da cliente com esse telefone no salão; mensagem `out` ou de outro salão não conta).
+- Sem índice novo: a consulta usa `clients_tenant_id_phone_e164_key` e `messages_client_created` (explain em volume: 0,2 ms).
