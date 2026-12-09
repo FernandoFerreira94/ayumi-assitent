@@ -162,7 +162,10 @@ function SoldCard({ p }: { p: SoldItem }) {
         {used} {used === 1 ? "usada" : "usadas"}
         {p.expiresOn ? ` · vale até ${dayMonth(p.expiresOn)}` : " · sem validade"}
       </p>
-      <PackagePayBadge pkg={payInfo} clientFirstName={firstName} onChanged={() => router.refresh()} />
+      {/* "Ativo" contradiz o selo Acabou/Venceu: encerrado fica só com o selo de situação */}
+      {p.state === "finished" || p.state === "expired" ? null : (
+        <PackagePayBadge pkg={payInfo} clientFirstName={firstName} onChanged={() => router.refresh()} />
+      )}
       {p.next ? (
         <p className="flex items-center gap-1.5 text-sm font-semibold">
           <Icon name="calendar" size={16} />
