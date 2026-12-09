@@ -99,12 +99,16 @@ export async function requestCode(
     if (!port) return fail("WHATSAPP_OFF");
 
     if ((await bump(`ip:${ip}`, now)) > MAX_CODES_PER_IP_HOUR) return fail("CODE_RATE_LIMITED");
-    if ((await bump(`phone:${t.id}:${phone}`, now)) > MAX_CODES_PER_PHONE_HOUR) return fail("CODE_RATE_LIMITED");
+    // Mesma cota para o número com e sem o nono dígito (senão digitar os dois formas dobraria o limite)
+    const canonical = [...phoneCandidates(phone)].sort()[0];
+    if ((await bump(`phone:${t.id}:${canonical}`, now)) > MAX_CODES_PER_PHONE_HOUR) return fail("CODE_RATE_LIMITED");
     // Limpeza barata: horas de ontem para trás não servem mais
     await getDb().delete(publicBookingAttempts).where(lt(publicBookingAttempts.hour, new Date(now.getTime() - 86_400_000)));
 
     const code = newCode();
     const send = await withTenant(t.id, async (tx) => {
+      // Retenção: código velho (usado ou não) é apagado cerca de 1 dia depois de vencer (a política de privacidade promete isso)
+      await tx.delete(publicBookingCodes).where(lt(publicBookingCodes.expiresAt, new Date(now.getTime() - CODE_RETENTION_MS)));
       if ((await matchClients(tx, phone)).blocked) return false;
       // O código novo vale sozinho: os anteriores deste telefone deixam de valer
       await tx
@@ -132,6 +136,9 @@ export async function requestCode(
     return fail("UNKNOWN");
   }
 }
+
+/** Quanto o código vencido ainda fica guardado: cerca de 1 dia (conta pelo vencimento, que usa o mesmo relógio do pedido). */
+const CODE_RETENTION_MS = 86_400_000;
 
 const sameHash = (a: string, b: string) => a.length === b.length && timingSafeEqual(Buffer.from(a), Buffer.from(b));
 

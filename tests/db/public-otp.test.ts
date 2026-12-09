@@ -196,4 +196,19 @@ d("agendamento online: código pelo WhatsApp (Postgres real)", () => {
     }
     expect(sent).toHaveLength(0);
   });
+  it("cota por telefone é a mesma com e sem o nono dígito", async () => {
+    // 3 por hora: três pedidos alternando os dois formatos já esgotam; o 4º é barrado
+    expect((await req("11 98765-4321", "9.9.9.1")).ok).toBe(true);
+    expect((await req("11 8765-4321", "9.9.9.2")).ok).toBe(true);
+    expect((await req("11 98765-4321", "9.9.9.3")).ok).toBe(true);
+    expect(await req("11 8765-4321", "9.9.9.4")).toMatchObject({ ok: false, code: "CODE_RATE_LIMITED" });
+  });
+
+  it("retenção: código vencido há mais de 1 dia é apagado no próximo pedido; o recente fica", async () => {
+    await admin`insert into public_booking_codes (tenant_id, phone_e164, code_hash, expires_at) values (${A}, '+5511900000001', 'old', ${later(-60 * 24 - 5)})`;
+    await admin`insert into public_booking_codes (tenant_id, phone_e164, code_hash, expires_at) values (${A}, '+5511900000002', 'recent', ${later(-60)})`;
+    expect((await req("11 98765-4321")).ok).toBe(true);
+    const hashes = (await admin`select code_hash from public_booking_codes where code_hash in ('old','recent')`).map((r) => r.code_hash);
+    expect(hashes).toEqual(["recent"]);
+  });
 });
