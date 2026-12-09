@@ -5,7 +5,7 @@ import { getDb, withTenant } from "@/db/client";
 import { appointments, clients, paymentsOnline, services, tenants } from "@/db/schema";
 import { serviceLabel } from "@/features/appointments/core";
 import { isReserved } from "@/features/appointments/reservation";
-import { messagingForInstance } from "@/features/messaging/evolution";
+import { loadWaTenant, messagingForTenant } from "@/features/messaging/provider";
 import { lastPayLink, outgoingOf } from "@/features/messaging/delivery";
 import type { Delivery } from "@/features/messaging/delivery-state";
 import { sendDirect } from "@/features/messaging/send";
@@ -214,11 +214,12 @@ async function sendPayLink(appointmentId: unknown, kind: ChargeKind): Promise<Ac
   const now = new Date();
   try {
     const [t] = await getDb()
-      .select({ instance: tenants.whatsappInstance, mode: tenants.depositMode })
+      .select({ mode: tenants.depositMode })
       .from(tenants)
       .where(eq(tenants.id, tenantId));
     if (t?.mode !== "mercadopago") return fail("PAY_LINK_OFF");
-    const port = t?.instance ? messagingForInstance(t.instance) : null;
+    const wa = await loadWaTenant(getDb(), tenantId);
+    const port = wa ? await messagingForTenant(wa) : null;
     if (!port) return fail("WHATSAPP_OFFLINE");
     const [a] = await withTenant(tenantId, (tx) =>
       tx

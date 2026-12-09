@@ -12,7 +12,7 @@ import { pixCopyPaste } from "@/features/wallet/pix-brcode";
 import { todayStr } from "@/lib/dates";
 import type { ErrorCode } from "@/lib/errors";
 import { errCode, log } from "@/lib/log";
-import { messagingForInstance } from "./evolution";
+import { loadWaTenant, messagingForTenant } from "./provider";
 import {
   PAY_MAX_TRIES,
   PAY_MIN_LEAD_MS,
@@ -48,7 +48,7 @@ async function resendCode(
   appointmentId: string,
 ): Promise<{ ok: true } | { ok: false; code: ErrorCode }> {
   const [t] = await getDb()
-    .select({ instance: tenants.whatsappInstance, name: tenants.name, pixKey: tenants.pixKey, city: tenants.addressCity })
+    .select({ name: tenants.name, pixKey: tenants.pixKey, city: tenants.addressCity })
     .from(tenants)
     .where(eq(tenants.id, tenantId));
   const [a] = await withTenant(tenantId, (tx) =>
@@ -63,7 +63,8 @@ async function resendCode(
       .innerJoin(clients, eq(clients.id, appointments.clientId))
       .where(eq(appointments.id, appointmentId)),
   );
-  const port = t?.instance ? messagingForInstance(t.instance) : null;
+  const wa = await loadWaTenant(getDb(), tenantId);
+  const port = wa ? await messagingForTenant(wa) : null;
   const left = a ? (a.requested ?? 0) - a.paid : 0;
   const code = a && left > 0 ? pixCopyPaste({ key: t?.pixKey, name: t?.name, city: t?.city, cents: left }) : null;
   // Nada a reenviar (pagou, sem chave reconhecida, sem telefone): o estado só se limpa

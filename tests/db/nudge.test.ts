@@ -10,7 +10,7 @@ d("reforço único de confirmação (Postgres real)", () => {
   let T: string, C: string, S: string;
   let runReminders: typeof import("@/features/reminders/run").runReminders;
   const sent: string[] = [];
-  const portFor = () => ({
+  const portFor = async () => ({
     sendText: async (to: string, t: string) => {
       sent.push(`${to}|${t}`);
       return { id: `n${sent.length}` };
@@ -142,8 +142,8 @@ d("reforço único de confirmação (Postgres real)", () => {
     await admin`insert into appointments (tenant_id,client_id,service_id,starts_at,ends_at,price_cents)
       values (${T2},${C2},${S2},'2026-12-01T18:00:00Z','2026-12-01T19:00:00Z',5000)`;
     const asked: string[] = [];
-    await runReminders((i) => {
-      asked.push(i);
+    await runReminders((t) => {
+      asked.push(t.instance ?? "");
       return portFor();
     }, at("2026-11-30T18:00:00Z"));
     expect(asked.every((i) => i === "studio-n")).toBe(true);

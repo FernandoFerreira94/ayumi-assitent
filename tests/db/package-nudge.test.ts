@@ -16,7 +16,7 @@ d("aviso automático do saldo do pacote (Postgres real)", () => {
       return { id: `n${sent.length}` };
     },
   };
-  const portFor = (i: string) => (i.startsWith("pnudge-") ? port : null);
+  const portFor = async (t: { instance: string | null }) => (t.instance?.startsWith("pnudge-") ? port : null);
   const NOW = new Date("2031-03-05T13:00:00Z"); // 10:00 BRT, 05/03/2031
 
   // Pacote de 6 sessões vendido em `soldOn`, com `used` sessões usadas

@@ -14,7 +14,7 @@ d("silêncio automático para horário passado (Postgres real)", () => {
   let runReminders: typeof import("@/features/reminders/run").runReminders;
   let sendBookingMessage: typeof import("@/features/messaging/booking-send").sendBookingMessage;
   const sent: string[] = [];
-  const portFor = () => ({
+  const portFor = async () => ({
     sendText: async (to: string, t: string) => {
       sent.push(`${to}|${t}`);
       return { id: `m${sent.length}` };

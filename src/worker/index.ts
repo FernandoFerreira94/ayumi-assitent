@@ -1,6 +1,6 @@
 // Processo separado do app (serviço "worker" no Railway): pnpm worker
 import { PgBoss } from "pg-boss";
-import { messagingForInstance } from "@/features/messaging/evolution";
+import { messagingForTenant } from "@/features/messaging/provider";
 import { runReminders } from "@/features/reminders/run";
 import { pushFromEnv } from "@/features/push/webpush";
 import { runWaitlist } from "@/features/waitlist/run";
@@ -50,6 +50,12 @@ const log = ({
   [k: string]: unknown;
 }) => jlog(level, msg, rest);
 
+/** Rotinas de WhatsApp rodam se a Evolution estiver configurada ou a Meta ligada; cada salão sem porta é pulado. */
+function whatsappConfigured(): boolean {
+  const evolution = !!process.env.EVOLUTION_URL && !!process.env.EVOLUTION_API_KEY;
+  return evolution || process.env.WHATSAPP_META_ENABLED === "1";
+}
+
 async function main() {
   const url = process.env.DATABASE_URL;
   if (!url) throw new Error("DATABASE_URL não configurada");
@@ -59,10 +65,10 @@ async function main() {
   await boss.createQueue(QUEUE);
   await boss.schedule(QUEUE, "*/5 * * * *"); // a cada 5 minutos
   await boss.work(QUEUE, async () => {
-    if (!process.env.EVOLUTION_URL || !process.env.EVOLUTION_API_KEY)
-      return log({ level: "warn", msg: "reminders_skipped", reason: "Evolution não configurada" });
+    if (!whatsappConfigured())
+      return log({ level: "warn", msg: "reminders_skipped", reason: "WhatsApp não configurado" });
     // O aviso de "não respondeu" vai junto: depende do horário de cada lembrete, não de uma hora fixa
-    const r = await runReminders((i) => messagingForInstance(i), new Date(), pushFromEnv());
+    const r = await runReminders((t) => messagingForTenant(t), new Date(), pushFromEnv());
     log({ level: r.failed ? "warn" : "info", msg: "reminders_run", ...r });
   });
   // Avisos do dia no celular da dona: folga, resumo da manhã, fim do expediente, semana e datas comemorativas
@@ -127,18 +133,18 @@ async function main() {
   await boss.createQueue(BIRTHDAYS_QUEUE);
   await boss.schedule(BIRTHDAYS_QUEUE, "0 12 * * *"); // 09:00 BRT
   await boss.work(BIRTHDAYS_QUEUE, async () => {
-    if (!process.env.EVOLUTION_URL || !process.env.EVOLUTION_API_KEY)
-      return log({ level: "warn", msg: "birthdays_skipped", reason: "Evolution não configurada" });
-    const r = await runBirthdays((i) => messagingForInstance(i), new Date());
+    if (!whatsappConfigured())
+      return log({ level: "warn", msg: "birthdays_skipped", reason: "WhatsApp não configurado" });
+    const r = await runBirthdays((t) => messagingForTenant(t), new Date());
     if (r.sent || r.failed) log({ level: r.failed ? "warn" : "info", msg: "birthdays_run", ...r });
   });
   // Aviso do saldo do pacote às 10h BRT (só estabelecimentos com a chave ligada)
   await boss.createQueue(PACKAGE_NUDGES_QUEUE);
   await boss.schedule(PACKAGE_NUDGES_QUEUE, "0 13 * * *");
   await boss.work(PACKAGE_NUDGES_QUEUE, async () => {
-    if (!process.env.EVOLUTION_URL || !process.env.EVOLUTION_API_KEY)
-      return log({ level: "warn", msg: "package_nudges_skipped", reason: "Evolution não configurada" });
-    const r = await runPackageNudges((i) => messagingForInstance(i), new Date());
+    if (!whatsappConfigured())
+      return log({ level: "warn", msg: "package_nudges_skipped", reason: "WhatsApp não configurado" });
+    const r = await runPackageNudges((t) => messagingForTenant(t), new Date());
     if (r.sent || r.failed) log({ level: r.failed ? "warn" : "info", msg: "package_nudges_run", ...r });
   });
   // Limpeza diária (LGPD/Marco Civil): registro de acesso > 200 dias e conversas > 12 meses

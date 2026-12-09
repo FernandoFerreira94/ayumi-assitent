@@ -21,7 +21,7 @@ d("parabéns automático às 9h (Postgres real)", () => {
       return { id: `b${sent.length}` };
     },
   };
-  const portFor = (i: string) => (i.startsWith("bday-") ? port : null);
+  const portFor = async (t: { instance: string | null }) => (t.instance?.startsWith("bday-") ? port : null);
   const NOW = new Date("2031-03-05T12:00:00Z"); // 09:00 BRT, 05/03
 
   const client = async (tenant: string, name: string, phone: string | null, extra = "") =>

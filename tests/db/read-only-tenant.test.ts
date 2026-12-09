@@ -172,8 +172,8 @@ d("conta só para consulta: guarda de escrita e automações paradas (Postgres r
     await appt(RO, hours(5), "pending_confirmation");
     await appt(OK, hours(5), "pending_confirmation");
     const sentTo: string[] = [];
-    const portFor = (instance: string) => ({
-      sendText: async (to: string) => (sentTo.push(`${instance}|${to}`), { id: `r${sentTo.length}` }),
+    const portFor = async (t: { instance: string | null }) => ({
+      sendText: async (to: string) => (sentTo.push(`${t.instance}|${to}`), { id: `r${sentTo.length}` }),
     });
     await runReminders(portFor, now, null);
     expect(sentTo.length).toBeGreaterThan(0);

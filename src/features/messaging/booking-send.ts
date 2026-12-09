@@ -3,7 +3,7 @@ import { and, eq, isNotNull, isNull, lte, sql } from "drizzle-orm";
 import { getDb, withTenant } from "@/db/client";
 import { appointments, clients, services, tenants } from "@/db/schema";
 import { bookingText } from "./booking";
-import { messagingForInstance } from "./evolution";
+import { loadWaTenant, messagingForTenant } from "./provider";
 import { sendDirect } from "./send";
 import { recordMessage } from "./store";
 import { serviceLabel } from "@/features/appointments/core";
@@ -46,7 +46,6 @@ const profileEligible = (a: { hasBirthday: boolean; phone: string | null }, t: {
 async function loadBooking(tenantId: string, appointmentId: string) {
   const [t] = await getDb()
     .select({
-      instance: tenants.whatsappInstance,
       name: tenants.name,
       template: tenants.bookingTemplate,
       fullName: tenants.clientNameFull,
@@ -187,8 +186,9 @@ async function deliverBooking(
 ): Promise<Outcome> {
   try {
     const { t, a } = await loadBooking(tenantId, appointmentId);
-    // Só pelo WhatsApp do próprio estúdio: sem instância, não envia
-    const port = t?.instance ? messagingForInstance(t.instance) : null;
+    // Só pelo WhatsApp do próprio estúdio: sem WhatsApp conectado, não envia
+    const wa = await loadWaTenant(getDb(), tenantId);
+    const port = wa ? await messagingForTenant(wa) : null;
     if (!port) return { r: "skipped", code: "WHATSAPP_OFFLINE" };
     if (!a) return { r: "skipped", code: "NOT_FOUND" };
     // Cliente respondeu SAIR: nada automático. Horário que já passou (atendimento lançado depois) não avisa ninguém

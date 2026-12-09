@@ -1,0 +1,33 @@
+import { describe, expect, it } from "vitest";
+import { isWhatsAppConnected, messagingForTenant, type WaTenant } from "@/features/messaging/provider";
+
+const evo = (instance: string | null): WaTenant => ({ id: "t1", provider: "evolution", instance, meta: null });
+const meta = (withAccount: boolean): WaTenant => ({
+  id: "t2",
+  provider: "meta",
+  instance: null,
+  meta: withAccount ? { phoneNumberId: "123", accessToken: "cifrado" } : null,
+});
+const evoEnv = { EVOLUTION_URL: "http://evo.local", EVOLUTION_API_KEY: "k" } as unknown as NodeJS.ProcessEnv;
+
+describe("isWhatsAppConnected", () => {
+  it("evolution com instância está conectado", () => expect(isWhatsAppConnected(evo("salao-1"))).toBe(true));
+  it("evolution sem instância não está conectado", () => expect(isWhatsAppConnected(evo(null))).toBe(false));
+  it("meta com conta está conectado", () => expect(isWhatsAppConnected(meta(true))).toBe(true));
+  it("meta sem conta não está conectado", () => expect(isWhatsAppConnected(meta(false))).toBe(false));
+});
+
+describe("messagingForTenant", () => {
+  it("evolution com env devolve porta", async () => {
+    expect(await messagingForTenant(evo("salao-1"), evoEnv)).not.toBeNull();
+  });
+  it("evolution sem env devolve null", async () => {
+    expect(await messagingForTenant(evo("salao-1"), {} as unknown as NodeJS.ProcessEnv)).toBeNull();
+  });
+  it("evolution sem instância devolve null", async () => {
+    expect(await messagingForTenant(evo(null), evoEnv)).toBeNull();
+  });
+  it("meta ainda devolve null (Tarefa 7 liga)", async () => {
+    expect(await messagingForTenant(meta(true), evoEnv)).toBeNull();
+  });
+});

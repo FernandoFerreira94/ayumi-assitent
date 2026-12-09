@@ -4,7 +4,7 @@ import { getDb, withTenant } from "@/db/client";
 import { appointments, clients, services, tenants } from "@/db/schema";
 import { serviceLabel } from "@/features/appointments/core";
 import { depositWord, isFullRequest, isReserved } from "@/features/appointments/reservation";
-import { messagingForInstance } from "@/features/messaging/evolution";
+import { loadWaTenant, messagingForTenant } from "@/features/messaging/provider";
 import { payRetryAt, setPayState } from "@/features/messaging/pay-state";
 import { sendDirect } from "@/features/messaging/send";
 import { recordMessage } from "@/features/messaging/store";
@@ -134,7 +134,6 @@ export async function sendDepositLinkNow(
   try {
     const [t] = await getDb()
       .select({
-        instance: tenants.whatsappInstance,
         name: tenants.name,
         pixKey: tenants.pixKey,
         city: tenants.addressCity,
@@ -142,7 +141,8 @@ export async function sendDepositLinkNow(
       })
       .from(tenants)
       .where(eq(tenants.id, tenantId));
-    const port = t?.instance ? messagingForInstance(t.instance) : null;
+    const wa = await loadWaTenant(getDb(), tenantId);
+    const port = wa ? await messagingForTenant(wa) : null;
     const a = await loadAppointment(tenantId, appointmentId);
     if (!a) return { r: "skipped", code: "NOT_FOUND" };
     // Com os dados já no aviso: quem ficou sem telefone ou pediu SAIR depois de agendar não recebe o link, e a dona precisa saber
