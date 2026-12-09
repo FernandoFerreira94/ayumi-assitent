@@ -11,6 +11,7 @@
 
   function link(card) {
     var a = card.querySelector("a[data-plan]");
+    if (!a || a.hasAttribute("aria-disabled")) return; // "Em breve": sem link
     var ia = card.querySelector("input[data-ia]");
     a.href = a.getAttribute("data-base") + "&plano=" + a.getAttribute("data-plan") +
       "&ia=" + (ia && ia.checked ? 1 : 0) + "&periodo=" + period;
@@ -53,5 +54,8 @@
   });
 
   links();
-  g.scrollLeft = left(1); // abre no "Empresa 2 a 3", o mais escolhido
+  // Abre no "Empresa 2 a 3" (o mais escolhido) quando ele está à venda no site; senão no primeiro disponível.
+  function onSale(c) { return c && !c.querySelector("a[aria-disabled]"); }
+  var open = onSale(cards[1]) ? 1 : Math.max(0, cards.findIndex(onSale));
+  g.scrollLeft = left(open);
 })();

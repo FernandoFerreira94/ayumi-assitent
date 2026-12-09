@@ -217,6 +217,7 @@ h1 em{font-style:normal;color:var(--primary)}
 .plan .pn{display:flex;gap:8px;align-items:center;flex-wrap:wrap;font:700 13px/1 var(--mono);letter-spacing:.1em;color:var(--primary-text)}
 .plan .pn small{font:600 14px/1.2 var(--display);letter-spacing:0;color:var(--muted)}
 .plan .tag{padding:6px 10px;border-radius:999px;font:700 11px/1 var(--mono);letter-spacing:.08em;background:var(--soft);color:var(--primary-text)}
+.plan a[aria-disabled]{background:var(--page);color:var(--muted);box-shadow:none;pointer-events:none;cursor:default}
 .plan .who{font-weight:700;font-size:20px;letter-spacing:-.02em;margin-top:-6px}
 .plan .pp{display:flex;align-items:baseline;gap:6px;font-weight:700}
 .plan .pp b{font:900 clamp(44px,5vw,60px)/1 var(--brand);letter-spacing:-.04em;color:var(--fg)}
