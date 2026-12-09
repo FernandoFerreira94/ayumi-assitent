@@ -45,9 +45,11 @@ test("lista de espera: aviso no sino, Agendar, salvar e a linha some da ficha", 
   await expect(page.getByRole("heading", { name: /Agendado/ })).toBeVisible();
   await page.getByRole("button", { name: "Fechar" }).click();
 
-  // A entrada saiu da fila: a ficha não mostra mais "Lista de espera"
+  // A entrada saiu da fila: a ficha troca "Tirar da lista" por "Colocar na lista" (a linha "Lista de espera"
+  // continua na ficha desde o #405, oferecendo entrar de novo)
   await page.goto("/clientes");
   await page.getByRole("button", { name: new RegExp(nome) }).first().click();
   await expect(page.getByText(nome).first()).toBeVisible();
-  await expect(page.getByText("Lista de espera", { exact: true })).toHaveCount(0);
+  await expect(page.getByRole("button", { name: "Colocar na lista" })).toBeVisible();
+  await expect(page.getByRole("button", { name: "Tirar da lista" })).toHaveCount(0);
 });
