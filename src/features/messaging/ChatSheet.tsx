@@ -106,12 +106,25 @@ export function ChatSheet({
   const [history, setHistory] = useState<ConversationMessage[] | null>(null);
   const [loadFailed, setLoadFailed] = useState(false);
   const [locals, setLocals] = useState<Local[]>([]);
-  // Aberta de fora (controlada), a folha já nasce aberta: o texto pronto entra aqui, não no setOpen
-  const [text, setText] = useState(controlledOpen && initialText ? initialText : "");
+  // Montada já aberta (controlada de fora): o texto pronto entra de uma vez
+  const [text, setText] = useState(() => (controlledOpen ? (initialText ?? "") : ""));
   const seq = useRef(0);
   const end = useRef<HTMLDivElement>(null);
   const lastCount = useRef(0);
   const Root = nested ? Drawer.NestedRoot : Drawer.Root;
+  const field = useRef<HTMLTextAreaElement>(null);
+
+  // Linha = 24px (leading-6), padding vertical = 20px. Com texto, o campo abre com 3 linhas
+  // e cresce até 6; passando disso rola. Vazio, fica numa linha só.
+  useEffect(() => {
+    const el = field.current;
+    if (!el) return;
+    const min = text ? 92 : 44;
+    el.style.height = "auto";
+    el.style.height = `${Math.min(Math.max(el.scrollHeight, min), 164)}px`;
+    // Texto pronto nunca abre rolado: a primeira linha precisa aparecer
+    if (document.activeElement !== el) el.scrollTop = 0;
+  }, [text, open]);
 
   async function refresh() {
     const res = await loadConversation(clientId).catch(() => null);
@@ -247,7 +260,7 @@ export function ChatSheet({
               return (
                 <div key={m.id} className="contents">
                   {sep ? <p className="mx-auto my-1 rounded-lg bg-surface/80 px-2.5 py-0.5 text-xs font-bold text-muted">{day}</p> : null}
-                  <div className={`grid max-w-[82%] gap-0.5 ${out ? "justify-items-end self-end" : "justify-items-start self-start"}`}>
+                  <div className={`grid max-w-[min(82%,22rem)] gap-0.5 ${out ? "justify-items-end self-end" : "justify-items-start self-start"}`}>
                     {KIND_LABEL[m.kind] ? <span className="px-1 text-xs font-bold text-muted">{KIND_LABEL[m.kind]}</span> : null}
                     <p
                       className={`whitespace-pre-wrap break-words rounded-xl px-3 pb-1 pt-1.5 text-[15px] leading-5 shadow-sm ${
@@ -270,7 +283,7 @@ export function ChatSheet({
               );
             })}
             {locals.map((b) => (
-              <div key={`l${b.id}`} className="grid max-w-[82%] justify-items-end gap-1 self-end">
+              <div key={`l${b.id}`} className="grid max-w-[min(82%,22rem)] justify-items-end gap-1 self-end">
                 <p className="whitespace-pre-wrap break-words rounded-xl rounded-tr-sm bg-chat-out px-3 pb-1 pt-1.5 text-[15px] leading-5 shadow-sm">
                   {b.text}
                   <span className="float-right ml-2 mt-1.5 flex translate-y-0.5 items-center gap-0.5 text-xs font-semibold tabular-nums text-muted">
@@ -315,18 +328,14 @@ export function ChatSheet({
               className="flex items-end gap-2 px-2 pt-2 pb-[max(env(safe-area-inset-bottom),10px)] [html[data-kb]_&]:pb-2"
             >
               <textarea
+                ref={field}
                 value={text}
-                onChange={(e) => {
-                  setText(e.target.value);
-                  // Cresce com o texto até umas 5 linhas, como o campo do WhatsApp
-                  e.target.style.height = "auto";
-                  e.target.style.height = `${Math.min(e.target.scrollHeight, 128)}px`;
-                }}
+                onChange={(e) => setText(e.target.value)}
                 rows={1}
                 maxLength={MAX_MESSAGE}
                 aria-label={`Mensagem para ${clientName}`}
                 placeholder="Mensagem"
-                className="min-h-11 flex-1 resize-none rounded-3xl bg-surface px-4 py-2.5 text-base leading-6 shadow-sm focus:outline-none"
+                className="max-h-[164px] min-h-11 flex-1 resize-none overflow-y-auto rounded-3xl bg-surface px-4 py-2.5 text-base leading-6 shadow-sm focus:outline-none"
               />
               <button
                 type="submit"

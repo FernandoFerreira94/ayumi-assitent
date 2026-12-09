@@ -147,6 +147,8 @@ export function BookingSteps(p: BookingStepsProps) {
   const [extras, setExtras] = useState<BookingExtras | null>(null);
   const [promos, setPromos] = useState<RunningPromotion[]>([]);
   const [usePromo, setUsePromo] = useState(true);
+  /** Promoção em %: vale também sobre o valor adicional (padrão: só sobre o serviço). */
+  const [promoOnExtra, setPromoOnExtra] = useState(false);
   /** Pacotes da cliente escolhida (com sessão sobrando) e se esta vez usa o pacote. */
   const [pkgs, setPkgs] = useState<{ clientId: string; list: PackageOnHand[] } | null>(null);
   const [usePkg, setUsePkg] = useState(true);
@@ -178,13 +180,21 @@ export function BookingSteps(p: BookingStepsProps) {
     void bookingExtras()
       .then((r) => alive && r.ok && setExtras(r.data))
       .catch(() => {});
-    void loadRunningPromotions()
+    return () => {
+      alive = false;
+    };
+  }, []);
+
+  // Promoções que ESTA cliente ainda pode usar (some a que já usou): recarrega ao trocar de cliente
+  useEffect(() => {
+    let alive = true;
+    void loadRunningPromotions(clientId || undefined)
       .then((r) => alive && r.ok && setPromos(r.data))
       .catch(() => {});
     return () => {
       alive = false;
     };
-  }, []);
+  }, [clientId]);
 
   useEffect(() => {
     if (!clientId) return;
@@ -260,11 +270,19 @@ export function BookingSteps(p: BookingStepsProps) {
     pkgs && pkgs.clientId === clientId && isDateStr(date) ? chooseSession(pkgs.list, serviceIds, date) : null;
   const pkgOn = !!pkgPick && usePkg;
   // Promoção não soma com sessão de pacote
-  const promo = kind || pkgOn ? null : bestPromotion(promos, picked);
+  const extraCents = parseExtraCents(extra.raw) ?? 0;
+  const promo = kind || pkgOn ? null : bestPromotion(promos, picked, promoOnExtra ? extraCents : 0);
   const promoOn = !!promo && usePromo;
   // Presente de aniversário: só vale no prazo e sem promoção, sessão de pacote ou desconto digitado (mesma regra do servidor)
   const giftPick =
-    gifts && gifts.clientId === clientId && gifts.gift && isDateStr(date) && date <= gifts.gift.validUntil && !promoOn && !pkgOn && !kind
+    gifts &&
+    gifts.clientId === clientId &&
+    gifts.gift &&
+    isDateStr(date) &&
+    date <= gifts.gift.validUntil &&
+    !promoOn &&
+    !pkgOn &&
+    !kind
       ? gifts.gift
       : null;
   const giftCents = giftPick ? giftOffCents(subtotal, giftPick.pct) : 0;
@@ -282,7 +300,6 @@ export function BookingSteps(p: BookingStepsProps) {
   const { discountCents } = priced;
   const withSession = totalWithSession(priced.totalCents, picked, pkgOn ? pkgPick : null);
   // Extra soma depois do desconto e do pacote (mesma conta do servidor)
-  const extraCents = parseExtraCents(extra.raw) ?? 0;
   const totalCents = withSession.totalCents + extraCents;
   const owedCents = withSession.owedCents + extraCents;
   // Pega a pausa (ex.: almoço): aviso e confirmação antes de salvar (não impede)
@@ -430,6 +447,7 @@ export function BookingSteps(p: BookingStepsProps) {
       <input type="hidden" name="extraLabel" value={extraCents ? extra.label.trim() : ""} />
       <input type="hidden" name="notes" value={notes} />
       {promoOn ? <input type="hidden" name="usePromotion" value="1" /> : null}
+      {promoOn && promoOnExtra ? <input type="hidden" name="promotionOnExtra" value="1" /> : null}
       {giftOn ? <input type="hidden" name="useBirthdayGift" value="1" /> : null}
       {pkgPick && !usePkg ? <input type="hidden" name="usePackage" value="0" /> : null}
       <input type="hidden" name="paid" value={paidField} />
@@ -532,6 +550,7 @@ export function BookingSteps(p: BookingStepsProps) {
                     ? pkgs.list.filter((k) => k.left > 0 && (k.expiresOn === null || k.expiresOn >= today))
                     : []
                 }
+                promos={promos}
                 value={serviceIds}
                 onChange={(ids) => {
                   setServiceIds(ids);
@@ -602,13 +621,19 @@ export function BookingSteps(p: BookingStepsProps) {
                     : giftOn
                       ? `presente de aniversário −${giftPick.pct}%`
                       : kind === "pct" && discount && discount !== "invalid"
-                      ? `${discount.value}%`
-                      : null
+                        ? `${discount.value}%`
+                        : null
                 }
                 promo={promo}
                 usePromo={usePromo}
                 setUsePromo={setUsePromo}
-                gift={giftPick && giftCents > 0 ? { pct: giftPick.pct, validUntil: giftPick.validUntil, offCents: giftCents } : null}
+                promoOnExtra={promoOnExtra}
+                setPromoOnExtra={setPromoOnExtra}
+                gift={
+                  giftPick && giftCents > 0
+                    ? { pct: giftPick.pct, validUntil: giftPick.validUntil, offCents: giftCents }
+                    : null
+                }
                 useGift={useGift}
                 setUseGift={setUseGift}
                 pauseText={pause ? pauseWarning(pause) : null}
@@ -912,6 +937,7 @@ function ServiceStep({
   headRef,
   services,
   packages,
+  promos,
   value,
   onChange,
 }: {
@@ -919,6 +945,8 @@ function ServiceStep({
   services: ServiceOption[];
   /** pacotes ativos da cliente (com sessão sobrando e dentro da validade); vazio = não mostra nada */
   packages: PackageOnHand[];
+  /** promoções valendo que a cliente ainda pode usar (o pacote do mesmo serviço vale mais: não soma) */
+  promos: RunningPromotion[];
   value: string[];
   onChange: (ids: string[]) => void;
 }) {
@@ -930,6 +958,7 @@ function ServiceStep({
         {services.map((s) => {
           const on = value.includes(s.id);
           const pkg = packages.find((k) => k.serviceIds.includes(s.id));
+          const offer = pkg ? null : bestPromotion(promos, [{ id: s.id, priceCents: s.priceCents }]);
           return (
             <li key={s.id}>
               <button
@@ -965,8 +994,17 @@ function ServiceStep({
                       Pacote ativo · {pkg.name} · {pkg.left} {pkg.left === 1 ? "sessão" : "sessões"}
                     </span>
                   ) : null}
+                  {offer ? (
+                    <span className="truncate text-xs font-semibold text-primary">
+                      Promoção −{offer.promo.label}
+                      {offer.promo.left !== null ? ` · restam ${offer.promo.left} de ${offer.promo.maxClients}` : ""}
+                    </span>
+                  ) : null}
                 </span>
-                <span className="text-base tabular-nums">{formatBRL(s.priceCents)}</span>
+                <span className="grid justify-items-end text-base tabular-nums">
+                  {offer ? <s className="text-xs font-semibold text-muted">{formatBRL(s.priceCents)}</s> : null}
+                  {formatBRL(offer ? s.priceCents - offer.offCents : s.priceCents)}
+                </span>
               </button>
             </li>
           );
@@ -1030,11 +1068,13 @@ function WhenStep({
   useEffect(() => {
     let alive = true;
     bookingSlots(date, serviceIds, durationMin)
-      .then((r) => alive && setRes(
-            r.ok
-              ? { key, list: r.data.slots, reserved: r.data.reserved, closed: r.data.closed }
-              : { key, error: true },
-          ))
+      .then(
+        (r) =>
+          alive &&
+          setRes(
+            r.ok ? { key, list: r.data.slots, reserved: r.data.reserved, closed: r.data.closed } : { key, error: true },
+          ),
+      )
       .catch(() => alive && setRes({ key, error: true }));
     return () => {
       alive = false;
@@ -1301,6 +1341,9 @@ function ReviewStep(props: {
   promo: { promo: RunningPromotion; offCents: number } | null;
   usePromo: boolean;
   setUsePromo: (v: boolean) => void;
+  /** Base do desconto da promoção em %: só o serviço (false) ou serviço + valor adicional (true) */
+  promoOnExtra: boolean;
+  setPromoOnExtra: (v: boolean) => void;
   gift: { pct: number; validUntil: string; offCents: number } | null;
   useGift: boolean;
   setUseGift: (v: boolean) => void;
@@ -1476,6 +1519,31 @@ function ReviewStep(props: {
             Usar a promoção
             <Switch checked={props.usePromo} onChange={props.setUsePromo} label="Usar a promoção" />
           </div>
+          {props.promo.promo.discount.kind === "pct" &&
+          props.usePromo &&
+          (props.extraCents > 0 || props.promoOnExtra) ? (
+            <div role="radiogroup" aria-label="Base do desconto" className="grid grid-cols-2 gap-2">
+              {[
+                { on: false, label: "Só o serviço" },
+                { on: true, label: "Serviço + adicional" },
+              ].map((o) => (
+                <button
+                  key={o.label}
+                  type="button"
+                  role="radio"
+                  aria-checked={props.promoOnExtra === o.on}
+                  onClick={() => props.setPromoOnExtra(o.on)}
+                  className={`min-h-11 rounded-xl border-2 px-2 text-sm font-bold ${
+                    props.promoOnExtra === o.on
+                      ? "border-primary bg-surface text-primary-text"
+                      : "border-line bg-surface"
+                  }`}
+                >
+                  {o.label}
+                </button>
+              ))}
+            </div>
+          ) : null}
           <p className="text-xs font-semibold text-muted">Vale 1 vez por cliente e não soma com sessão de pacote.</p>
         </div>
       ) : null}
@@ -1486,7 +1554,10 @@ function ReviewStep(props: {
           aria-label="Presente de aniversário"
         >
           <div className="flex items-start gap-3">
-            <span className="grid size-9 shrink-0 place-items-center rounded-full bg-surface text-lg" aria-hidden="true">
+            <span
+              className="grid size-9 shrink-0 place-items-center rounded-full bg-surface text-lg"
+              aria-hidden="true"
+            >
               🎂
             </span>
             <p className="min-w-0 flex-1 text-sm font-semibold">
@@ -1974,8 +2045,7 @@ function DepositSheet({
   const cents = fieldToCents(draft.amount);
   // Pedir pode ir até o total (pagamento total); "já recebi" o total é o "Já pagou tudo?"
   const requesting = draft.choice === "request";
-  const bad =
-    draft.choice !== "none" && (cents === null || (requesting ? cents > totalCents : cents >= totalCents));
+  const bad = draft.choice !== "none" && (cents === null || (requesting ? cents > totalCents : cents >= totalCents));
   const rest = cents !== null ? Math.max(0, totalCents - cents) : null;
   const isTotal = requesting && cents !== null && cents > 0 && cents >= totalCents;
   return (
@@ -2067,7 +2137,9 @@ function DepositSheet({
             {[...new Set([...DEPOSIT_PCTS, depositPct])]
               .sort((a, b) => a - b)
               .map((pct) => ({ key: `${pct}`, label: `${pct}%`, v: centsToField(suggestedDeposit(totalCents, pct)) }))
-              .concat(requesting && totalCents > 0 ? [{ key: "total", label: "Total", v: centsToField(totalCents) }] : [])
+              .concat(
+                requesting && totalCents > 0 ? [{ key: "total", label: "Total", v: centsToField(totalCents) }] : [],
+              )
               .map(({ key, label, v }) => (
                 <button
                   key={key}
@@ -2121,7 +2193,8 @@ function DepositSheet({
                             ...draft,
                             linkDate: day,
                             // Mantém a hora se ainda couber naquele dia; senão a primeira que cabe
-                            linkTime: draft.linkTime && hours.some((h) => h === draft.linkTime) ? draft.linkTime : hours[0]!,
+                            linkTime:
+                              draft.linkTime && hours.some((h) => h === draft.linkTime) ? draft.linkTime : hours[0]!,
                           })
                         }
                         className={`${chip} shrink-0`}

@@ -352,7 +352,7 @@ export function WhatsAppCard({
               aria-checked={os === value}
               onClick={() => setOs(value)}
               className={`min-h-10 rounded-full text-sm font-bold transition-colors ${
-                os === value ? "bg-surface text-primary-text shadow-sm" : "text-muted"
+                os === value ? "bg-primary text-on-primary shadow-sm" : "text-muted"
               }`}
             >
               {name}

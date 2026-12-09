@@ -11,6 +11,7 @@ import { fail, ok, type ActionResult } from "@/lib/errors";
 import { PASSWORD_MAX, PASSWORD_MIN, isStrongPassword } from "@/lib/password";
 import { requireTenant } from "@/lib/tenant";
 import { writableOrReadOnly } from "@/lib/writable";
+import { forgetGoogleLinks } from "@/features/contacts/google-sync";
 import { revokeToken } from "./calendar";
 import { syncAppointmentSafe } from "./server";
 import { readToken } from "./token-crypto";
@@ -44,9 +45,11 @@ export async function disconnectGoogle(): Promise<ActionResult<{ onlyLogin?: boo
     if (token) await revokeToken(token).catch(() => undefined);
     await getDb().execute(sql`delete from account where id = ${acc.id}`);
     // Uso Limitado do Google: os eventos trazidos como horário ocupado saem junto (política de privacidade, seção 5)
-    await withTenant(tenantId, (tx) =>
-      tx.delete(blocks).where(and(eq(blocks.tenantId, tenantId), eq(blocks.source, "google"))),
-    );
+    // e o vínculo das clientes com os contatos do Google (nome e telefone que a cliente tem no Bubbly ficam)
+    await withTenant(tenantId, async (tx) => {
+      await tx.delete(blocks).where(and(eq(blocks.tenantId, tenantId), eq(blocks.source, "google")));
+      await forgetGoogleLinks(tx);
+    });
     revalidatePath("/ajustes", "layout");
     return ok();
   } catch (e) {

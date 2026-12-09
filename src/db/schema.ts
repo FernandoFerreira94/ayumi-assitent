@@ -187,6 +187,10 @@ export const clients = pgTable(
     anonymizedAt: timestamp("anonymized_at", { withTimezone: true }),
     /** Respondeu SAIR: não recebe mensagem automática (VOLTAR limpa) */
     optedOutAt: timestamp("opted_out_at", { withTimezone: true }),
+    /** Vínculo com o contato do Google (0127): resourceName da People API e o último nome/telefone vistos lá */
+    googleContactId: text("google_contact_id"),
+    googleName: text("google_name"),
+    googlePhone: text("google_phone"),
     createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
   },
   (t) => [unique().on(t.tenantId, t.phoneE164)],
