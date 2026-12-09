@@ -245,6 +245,7 @@ h1 em{font-style:normal;color:var(--primary)}
 .plan .pp span,.cmp .pr span{color:var(--muted)}
 .plan .eq{font-size:14px;color:var(--muted);min-height:20px;margin:-8px 0 0}
 .plan .eq em,.cmp-list em{font-style:normal;color:var(--ok);font-weight:700}
+.cmp td>.pm>span:last-child,.cmp td>.pa>span:last-child{color:var(--muted);font-size:13px}
 .pm,.pa{display:inline-flex;align-items:baseline;gap:6px}
 .iao small .pm,.iao small .pa,.eq .pm,.eq .pa,.cmp td>.pm,.cmp td>.pa{display:inline}
 .plans[data-period="m"] .pa,.plans[data-period="a"] .pm{display:none}
@@ -288,6 +289,7 @@ details.all summary::-webkit-details-marker{display:none}
 .limg b{display:block}.limg span{font-size:15px;color:var(--muted)}.limg em{font-style:normal;color:var(--fg);font-weight:700}
 .pfine{font-size:14px;color:var(--muted);display:flex;gap:8px;flex-wrap:wrap;align-items:center}
 .mp{display:inline-flex;align-items:center;padding:4px 10px;border-radius:999px;background:#fff;border:1px solid var(--line);font-weight:700;color:var(--fg)}
+@media (min-width:821px) and (max-width:1000px){.cmp .pr b{font-size:22px}.cmp th,.cmp td{padding-inline:10px}}
 @media (max-width:820px){.cmp{display:none}.cmp-list{display:block}.alli{grid-template-columns:1fr}}
 @media (max-width:480px){.sizes{grid-template-columns:1fr}.pick .who{display:flex;width:100%}.pick .who button{flex:1}}
 .faq{max-width:900px;margin:0 auto;padding-block:40px 40px;display:flex;flex-direction:column;gap:22px}
