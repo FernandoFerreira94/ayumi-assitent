@@ -22,3 +22,38 @@ ALTER TABLE services ADD COLUMN deposit_required boolean NOT NULL DEFAULT false;
 GRANT UPDATE (public_visible, deposit_required) ON services TO app_user;
 
 -- ── Código pelo WhatsApp (Task 7) ──────────────────────────────────────────────────────────────────────────
+
+--   public_booking_codes     código de 6 dígitos mandado pelo WhatsApp do estabelecimento; guarda só o SHA-256 (com tenant e
+--                            telefone no sal). Vale 10 min, 5 tentativas. Ao acertar, grava o hash do "ticket" (15 min) que a
+--                            Task 8 exige para criar o agendamento.
+--   public_booking_attempts  freio por hora: 1 linha por (hash do telefone ou do IP, hora). Sem tenant_id de propósito (a página
+--                            é pública e o freio vale antes de saber de quem é); guarda só hash, nunca IP nem telefone em claro.
+CREATE TABLE public_booking_codes (
+  id uuid PRIMARY KEY DEFAULT gen_random_uuid(),
+  tenant_id uuid NOT NULL REFERENCES tenants(id) ON DELETE CASCADE,
+  phone_e164 text NOT NULL,
+  code_hash text NOT NULL,
+  expires_at timestamptz NOT NULL,
+  tries smallint NOT NULL DEFAULT 0,
+  used_at timestamptz,
+  ticket_hash text UNIQUE,
+  ticket_expires_at timestamptz,
+  ticket_used_at timestamptz,
+  created_at timestamptz NOT NULL DEFAULT now()
+);
+CREATE INDEX public_booking_codes_phone ON public_booking_codes (tenant_id, phone_e164, created_at DESC);
+
+GRANT SELECT, INSERT, UPDATE (tries, used_at, ticket_hash, ticket_expires_at, ticket_used_at), DELETE ON public_booking_codes TO app_user;
+ALTER TABLE public_booking_codes ENABLE ROW LEVEL SECURITY;
+ALTER TABLE public_booking_codes FORCE ROW LEVEL SECURITY;
+CREATE POLICY tenant_isolation ON public_booking_codes TO app_user
+  USING (tenant_id = nullif(current_setting('app.tenant_id', true), '')::uuid)
+  WITH CHECK (tenant_id = nullif(current_setting('app.tenant_id', true), '')::uuid);
+
+CREATE TABLE public_booking_attempts (
+  key_hash text NOT NULL CHECK (length(key_hash) <= 64),
+  hour timestamptz NOT NULL,
+  count integer NOT NULL DEFAULT 1,
+  PRIMARY KEY (key_hash, hour)
+);
+CREATE INDEX public_booking_attempts_hour ON public_booking_attempts (hour);

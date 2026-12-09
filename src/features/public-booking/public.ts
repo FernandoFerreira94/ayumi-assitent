@@ -11,10 +11,10 @@ export type PublicPage = { tenantId: string; name: string; services: PublicServi
 const PUBLIC_DAYS = 14;
 
 /** Estabelecimento com o link ligado; sem RLS de propósito (a página é pública e ainda não sabe de quem é). */
-async function tenantBySlug(slug: string) {
+export async function tenantBySlug(slug: string) {
   if (normalizeSlug(slug) !== slug || slugProblem(slug)) return null;
   const [t] = await getDb()
-    .select({ id: tenants.id, name: tenants.name })
+    .select({ id: tenants.id, name: tenants.name, whatsappInstance: tenants.whatsappInstance })
     .from(tenants)
     .where(and(eq(tenants.publicSlug, slug), eq(tenants.publicBookingOn, true)));
   return t ?? null;

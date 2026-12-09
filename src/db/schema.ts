@@ -897,6 +897,34 @@ export const profileLinkAttempts = pgTable(
   (t) => [primaryKey({ columns: [t.ipHash, t.hourStart] })],
 );
 
+/** Código de confirmação do agendamento online (0130): só hashes; vale 10 min e 5 tentativas; o ticket (15 min) libera o agendamento. */
+export const publicBookingCodes = pgTable("public_booking_codes", {
+  id: uuid("id").primaryKey().defaultRandom(),
+  tenantId: uuid("tenant_id")
+    .notNull()
+    .references(() => tenants.id, { onDelete: "cascade" }),
+  phoneE164: text("phone_e164").notNull(),
+  codeHash: text("code_hash").notNull(),
+  expiresAt: timestamp("expires_at", { withTimezone: true }).notNull(),
+  tries: smallint("tries").notNull().default(0),
+  usedAt: timestamp("used_at", { withTimezone: true }),
+  ticketHash: text("ticket_hash").unique(),
+  ticketExpiresAt: timestamp("ticket_expires_at", { withTimezone: true }),
+  ticketUsedAt: timestamp("ticket_used_at", { withTimezone: true }),
+  createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
+});
+
+/** Freio por hora do código (0130): 1 linha por (hash do telefone ou do IP, hora), sem tenant. */
+export const publicBookingAttempts = pgTable(
+  "public_booking_attempts",
+  {
+    keyHash: text("key_hash").notNull(),
+    hour: timestamp("hour", { withTimezone: true }).notNull(),
+    count: integer("count").notNull().default(1),
+  },
+  (t) => [primaryKey({ columns: [t.keyHash, t.hour] })],
+);
+
 /** Pacote vendido para uma cliente (0051): cópia do modelo; as sessões estão no extrato. */
 export const clientPackages = pgTable(
   "client_packages",
