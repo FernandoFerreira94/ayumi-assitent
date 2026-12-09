@@ -93,6 +93,18 @@ d("agendamento online: leitura pública e ajustes (Postgres real)", () => {
     expect(Object.keys(slots![0]).sort()).toEqual(["date", "times"]);
   });
 
+  it("serviço pausado mantém a visibilidade; id de outro estabelecimento não muda nada", async () => {
+    const [{ id: paused }] =
+      await admin`insert into services (tenant_id,name,duration_min,price_cents,active,public_visible) values (${A},'Pausado',30,5000,false,true) returning id`;
+    const [{ id: foreign }] =
+      await admin`insert into services (tenant_id,name,duration_min,price_cents,public_visible) values (${B},'De B',30,5000,false) returning id`;
+    expect(await save(A, { serviceIds: [svcShown, svcDeposit, foreign] })).toMatchObject({ ok: true });
+    const [p] = await admin`select public_visible from services where id = ${paused}`;
+    const [f] = await admin`select public_visible from services where id = ${foreign}`;
+    expect(p.public_visible).toBe(true);
+    expect(f.public_visible).toBe(false);
+  });
+
   it("serviço escondido, com sinal obrigatório ou data inválida não devolve horários", async () => {
     expect(await loadPublicSlots("studio-ana", svcHidden, DATE, EARLY)).toBeNull();
     expect(await loadPublicSlots("studio-ana", svcDeposit, DATE, EARLY)).toBeNull();

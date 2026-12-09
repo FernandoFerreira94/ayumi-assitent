@@ -1,4 +1,4 @@
-import { eq, inArray, sql } from "drizzle-orm";
+import { and, eq, inArray, sql } from "drizzle-orm";
 import type { Tx } from "@/db/client";
 import { services, tenants } from "@/db/schema";
 import { fail, ok, type ActionResult } from "@/lib/errors";
@@ -76,10 +76,12 @@ export async function savePublicSettings(
     throw e;
   }
 
-  // Quem não veio na lista some do link; quem veio aparece. Só mexe nos serviços do estabelecimento (RLS).
+  // Quem não veio na lista some do link; quem veio aparece. Só os serviços que a folha lista (ativos e agendáveis)
+  // do próprio estabelecimento: pausados mantêm o que tinham, e id de outro estabelecimento não muda nada.
   const visible = [...new Set(input.serviceIds)];
-  await tx.update(services).set({ publicVisible: false });
-  if (visible.length) await tx.update(services).set({ publicVisible: true }).where(inArray(services.id, visible));
+  const managed = and(eq(services.tenantId, tenantId), eq(services.active, true), eq(services.bookable, true));
+  await tx.update(services).set({ publicVisible: false }).where(managed);
+  if (visible.length) await tx.update(services).set({ publicVisible: true }).where(and(managed, inArray(services.id, visible)));
   return ok();
 }
 

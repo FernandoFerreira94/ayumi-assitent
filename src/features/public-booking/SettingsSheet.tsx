@@ -39,7 +39,7 @@ export function SettingsSheet({ settings }: { settings: PublicSettings }) {
   const [pending, start] = useTransition();
 
   const locked = !settings.whatsappConnected;
-  const problem = slugMessage(slug);
+  const problem = slugMessage(slug) ?? (error === "SLUG_TAKEN" ? ERROR_MESSAGES.SLUG_TAKEN : null);
   const link = (s: string) => `${typeof window === "undefined" ? "" : window.location.origin}/s/${s}`;
 
   function reset() {
@@ -144,7 +144,10 @@ export function SettingsSheet({ settings }: { settings: PublicSettings }) {
                 <input
                   id="public-slug"
                   value={slug}
-                  onChange={(e) => setSlug(e.target.value.toLowerCase().replace(/\s+/g, "-"))}
+                  onChange={(e) => {
+                    setSlug(e.target.value.toLowerCase().replace(/\s+/g, "-"));
+                    if (error === "SLUG_TAKEN") setError(null);
+                  }}
                   autoCapitalize="none"
                   autoCorrect="off"
                   spellCheck={false}
@@ -192,7 +195,7 @@ export function SettingsSheet({ settings }: { settings: PublicSettings }) {
                 </button>
               </div>
 
-              {error ? (
+              {error && error !== "SLUG_TAKEN" ? (
                 <p role="alert" className="mt-4 rounded-2xl bg-fail-bg px-4 py-3 text-sm font-semibold text-fail">
                   {messageFor(error)}
                 </p>
