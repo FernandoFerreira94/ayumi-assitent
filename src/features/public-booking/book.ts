@@ -5,11 +5,12 @@ import { appointments, clients, publicBookingCodes, services, tenants } from "@/
 import { insertAppointment } from "@/features/appointments/core";
 import { lockTenant } from "@/features/blocks/core";
 import { loadFreeSlots } from "@/features/hours/free";
+import { syncAppointmentSafe } from "@/features/google/server";
 import { sendBookingNow } from "@/features/messaging/booking-send";
 import { publicBookingText, publicBookingUrl } from "@/features/notifications/core";
 import { sendToAll } from "@/features/push/core";
 import { pushFromEnv } from "@/features/push/webpush";
-import { addToWaitlist } from "@/features/waitlist/core";
+import { addToWaitlist, markBookedForService } from "@/features/waitlist/core";
 import type { Shift } from "@/features/waitlist/rules";
 import { addDays, isDateStr, todayStr } from "@/lib/dates";
 import { fail, ok, type ActionResult, type ErrorCode } from "@/lib/errors";
@@ -135,8 +136,10 @@ async function guarded<T>(msg: string, run: () => Promise<ActionResult<T>>): Pro
  * Confirma o agendamento do link. Numa transação só: trava o estabelecimento, gasta o ticket, acha/cria a cliente,
  * reconfere o horário em `loadFreeSlots` e grava por `insertAppointment`. A exclusão `appointments_no_overlap` é a última
  * trava: quem perde a corrida recebe SLOT_TAKEN e a transação inteira volta (ticket intacto para escolher outro horário).
- * Com `public_needs_ok` o agendamento fica `pending_confirmation`; senão, `confirmed`.
- * Depois do commit: confirmação à cliente (WhatsApp) e aviso à dona (push); falha nisso nunca derruba o agendamento.
+ * Com `public_needs_ok` o agendamento fica `pending_confirmation` + `awaiting_owner` (sem mensagem à cliente até a dona
+ * aprovar no sino); senão, `confirmed`.
+ * Depois do commit: confirmação à cliente (WhatsApp, só se não espera o ok da dona), Google Agenda e aviso à dona (push);
+ * falha nisso nunca derruba o agendamento.
  */
 export async function bookPublic(
   slug: string,
@@ -168,9 +171,16 @@ export async function bookPublic(
         createdBy: null,
       });
       if (!ins.ok) throw new Abort(ins);
-      const status = cfg?.needsOk ? "pending_confirmation" : "confirmed";
-      // `booked_via` é o que põe o agendamento no sino da dona; o status só muda se não precisa do ok dela
-      await tx.update(appointments).set({ bookedVia: "public", status }).where(eq(appointments.id, ins.data.id));
+      const needsOk = !!cfg?.needsOk;
+      const status = needsOk ? "pending_confirmation" : "confirmed";
+      // `booked_via` põe o agendamento no sino da dona. Com "Espera meu ok" ele nasce `awaiting_owner`: nenhuma mensagem
+      // automática sai para a cliente até a dona tocar em Aprovar (ou Recusar) no sino
+      await tx
+        .update(appointments)
+        .set({ bookedVia: "public", status, awaitingOwner: needsOk })
+        .where(eq(appointments.id, ins.data.id));
+      // Quem marcou sozinha sai da lista de espera desse serviço (como quando a dona agenda pela lista)
+      await markBookedForService(tx, client.id, input.serviceId, ins.data.id);
       return { id: ins.data.id, status } as const;
     });
     try {
@@ -183,28 +193,30 @@ export async function bookPublic(
 }
 
 /**
- * Depois do commit: confirmação à cliente com o texto de hoje (`sendBookingNow` já respeita SAIR, falta de telefone e
- * WhatsApp fora) e push à dona. Cada parte falha sozinha, sem afetar a outra nem o agendamento.
+ * Depois do commit: confirmação à cliente com o texto de hoje (`sendBookingNow` já respeita SAIR, falta de telefone,
+ * WhatsApp fora e "Espera meu ok"), Google Agenda e push à dona. Cada parte falha sozinha, sem afetar as outras nem o agendamento.
  */
 export async function notifyBooked(tenantId: string, appointmentId: string, now: Date): Promise<void> {
   const sent = await sendBookingNow(tenantId, appointmentId, now).catch((e) => {
     log("warn", "public_book_confirm_failed", errCode(e));
     return null;
   });
-  // Cliente com SAIR ou sem como receber não é erro: só fica registrado
+  // Cliente com SAIR, sem como receber ou esperando o ok da dona não é erro: só fica registrado
   if (sent && !sent.ok) log("info", "public_book_confirm_skipped", { code: sent.code });
+  // Igual a quando a dona agenda no app: o horário vai para o Google Agenda (nunca lança)
+  await syncAppointmentSafe(tenantId, appointmentId);
   try {
     const push = pushFromEnv();
     if (!push) return;
     await withTenant(tenantId, async (tx) => {
       const [a] = await tx
-        .select({ startsAt: appointments.startsAt, client: clients.name })
+        .select({ startsAt: appointments.startsAt, client: clients.name, awaiting: appointments.awaitingOwner })
         .from(appointments)
         .innerJoin(clients, eq(clients.id, appointments.clientId))
         .where(eq(appointments.id, appointmentId));
       if (!a) return;
       await sendToAll(tx, push, {
-        title: "Novo agendamento pelo link",
+        title: a.awaiting ? "Agendamento esperando seu ok" : "Novo agendamento pelo link",
         body: publicBookingText(a.client, a.startsAt),
         url: publicBookingUrl(a.startsAt),
         tag: "agendamento-link",

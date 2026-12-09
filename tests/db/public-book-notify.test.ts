@@ -13,6 +13,13 @@ vi.mock("@/features/messaging/evolution", () => ({
     },
   }),
 }));
+const synced = vi.hoisted(() => ({ ids: [] as string[] }));
+vi.mock("@/features/google/server", () => ({
+  syncAppointmentSafe: async (_t: string, id: string) => {
+    synced.ids.push(id);
+    return "synced";
+  },
+}));
 vi.mock("@/features/push/webpush", () => ({ pushFromEnv: () => ({ send: async () => {} }) }));
 vi.mock("@/features/push/core", () => ({
   sendToAll: async (_tx: unknown, _port: unknown, payload: { title: string; body: string; url: string }) => {
@@ -51,6 +58,7 @@ d("agendamento online: avisos depois de gravar (Postgres real)", () => {
     sent.fail = false;
     pushed.payloads.length = 0;
     pushed.fail = false;
+    synced.ids.length = 0;
     await admin`delete from appointments`;
   });
   afterAll(async () => admin.end());
@@ -67,6 +75,14 @@ d("agendamento online: avisos depois de gravar (Postgres real)", () => {
     expect(pushed.payloads).toEqual([
       expect.objectContaining({ body: "Novo agendamento pelo link: Ana, quinta 14h", url: "/agenda?d=2030-05-16" }),
     ]);
+  });
+
+  it("o horário vai para o Google Agenda depois do commit (mesmo com envio e push falhando)", async () => {
+    const id = await appt(C);
+    sent.fail = true;
+    pushed.fail = true;
+    await notifyBooked(T, id, NOW);
+    expect(synced.ids).toEqual([id]);
   });
 
   it("envio ou push que falham não derrubam nada (e um não impede o outro)", async () => {

@@ -231,6 +231,20 @@ d("agendamento online: confirmar e entrar na lista (Postgres real)", () => {
     expect(await count()).toBe(0);
   });
 
+  it("quem marcou pelo link sai da lista de espera daquele serviço (e só dele)", async () => {
+    const phone = "+5511911110040";
+    const [c] = await admin`insert into clients (tenant_id,name,phone_e164) values (${A},'Gabi','+5511911110040') returning id`;
+    const other = (await admin`insert into services (tenant_id,name,duration_min,price_cents) values (${A},'Outro',30,5000) returning id`)[0].id;
+    await admin`insert into waitlist_entries (tenant_id,client_id,service_ids,expires_at) values (${A},${c.id},${[svc]},${later(60 * 24)})`;
+    await admin`insert into waitlist_entries (tenant_id,client_id,service_ids,expires_at) values (${A},${c.id},${[other]},${later(60 * 24)})`;
+    expect((await book(await ticketFor(phone))).ok).toBe(true);
+    const [a] = await admin`select id from appointments`;
+    const rows = await admin`select service_ids, status, appointment_id from waitlist_entries order by status`;
+    expect(rows.map((r) => r.status)).toEqual(["booked", "waiting"]);
+    expect(rows.find((r) => r.status === "booked")).toMatchObject({ service_ids: [svc], appointment_id: a.id });
+    await admin`delete from services where id = ${other}`;
+  });
+
   it("depois de gravar chama o aviso; se o aviso falhar, o agendamento fica", async () => {
     expect((await book(await ticketFor("+5511911110012"))).ok).toBe(true);
     const [a] = await admin`select id from appointments`;

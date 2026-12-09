@@ -194,6 +194,11 @@ export function SettingsSheet({ settings }: { settings: PublicSettings }) {
                   Espera meu ok
                 </button>
               </div>
+              {needsOk ? (
+                <p className="pt-2 text-sm font-semibold text-muted">
+                  Você aprova ou recusa cada pedido no sino. Só depois o cliente recebe a confirmação no WhatsApp.
+                </p>
+              ) : null}
 
               {error && error !== "SLUG_TAKEN" ? (
                 <p role="alert" className="mt-4 rounded-2xl bg-fail-bg px-4 py-3 text-sm font-semibold text-fail">

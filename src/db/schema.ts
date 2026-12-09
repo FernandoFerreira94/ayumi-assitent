@@ -340,6 +340,8 @@ export const appointments = pgTable(
     autoDoneAt: timestamp("auto_done_at", { withTimezone: true }),
     /** De onde veio (0130): "public" = o próprio cliente marcou pelo link; null = a dona pelo app. Alimenta o sino. */
     bookedVia: text("booked_via").$type<"public">(),
+    /** "Espera meu ok" (0130): o agendamento do link ainda não foi aprovado pela dona; nada automático sai para a cliente */
+    awaitingOwner: boolean("awaiting_owner").notNull().default(false),
     createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
   },
   (t) => [

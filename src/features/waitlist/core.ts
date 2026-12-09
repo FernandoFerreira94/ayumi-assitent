@@ -1,4 +1,4 @@
-import { and, asc, eq, gt, inArray } from "drizzle-orm";
+import { and, asc, eq, gt, inArray, sql } from "drizzle-orm";
 import type { Tx } from "@/db/client";
 import { clients, services, waitlistEntries } from "@/db/schema";
 import { fail, ok, type ActionResult } from "@/lib/errors";
@@ -109,6 +109,31 @@ export async function markBooked(
     )
     .returning({ id: waitlistEntries.id });
   return rows.length > 0;
+}
+
+/**
+ * A cliente marcou sozinha (link público): as entradas dela que esperavam esse serviço saem da fila, como quando a dona
+ * agenda pela lista. Devolve quantas fecharam.
+ */
+export async function markBookedForService(
+  tx: Tx,
+  clientId: string,
+  serviceId: string,
+  appointmentId: string,
+): Promise<number> {
+  const rows = await tx
+    .select({ id: waitlistEntries.id })
+    .from(waitlistEntries)
+    .where(
+      and(
+        eq(waitlistEntries.clientId, clientId),
+        eq(waitlistEntries.status, "waiting"),
+        sql`${serviceId}::uuid = any(${waitlistEntries.serviceIds})`,
+      ),
+    );
+  let n = 0;
+  for (const r of rows) if (await markBooked(tx, r.id, clientId, appointmentId)) n++;
+  return n;
 }
 
 /** Entradas em espera de uma cliente, com o nome dos serviços (ficha da cliente). */

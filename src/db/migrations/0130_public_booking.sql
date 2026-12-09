@@ -26,6 +26,10 @@ GRANT UPDATE (public_visible, deposit_required) ON services TO app_user;
 --   (app_user já tem INSERT/UPDATE na tabela inteira desde a 0001; coluna nova entra no GRANT de tabela.)
 ALTER TABLE appointments ADD COLUMN booked_via text;
 ALTER TABLE appointments ADD CONSTRAINT appointments_booked_via_check CHECK (booked_via IN ('public'));
+--   appointments.awaiting_owner  "Espera meu ok": agendamento do link que a dona ainda não aprovou. Enquanto for true nada
+--   automático sai para a cliente (confirmação, 1º aviso, sem resposta, "1"); Aprovar/Recusar no sino zera.
+--   (mesmo GRANT de tabela da 0001: app_user já altera appointments inteira.)
+ALTER TABLE appointments ADD COLUMN awaiting_owner boolean NOT NULL DEFAULT false;
 
 -- ── Código pelo WhatsApp (Task 7) ──────────────────────────────────────────────────────────────────────────
 

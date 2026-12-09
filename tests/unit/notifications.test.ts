@@ -97,6 +97,14 @@ describe("avatar da cliente", () => {
 
   it("agendamento pelo link: aviso de sucesso com id estável", () => {
     const [a] = publicBookingAvisos([{ id: "p1", clientId: "c1", clientName: "Ana Souza", startsAt: new Date("2030-05-16T14:00:00-03:00") }]);
-    expect(a).toMatchObject({ id: "public-p1", tone: "success", title: "Novo agendamento pelo link: Ana, quinta 14h" });
+    expect(a).toMatchObject({ id: "public-p1", tone: "success", title: "Novo agendamento pelo link: Ana, quinta 14h", hint: "Marcou pelo link. Toque para ver na agenda." });
+    expect(a.approval).toBeUndefined();
+  });
+
+  it("agendamento do link que espera o ok: aviso de ação com Aprovar/Recusar", () => {
+    const [a] = publicBookingAvisos([
+      { id: "p2", clientId: "c1", clientName: "Ana Souza", startsAt: new Date("2030-05-16T14:00:00-03:00"), awaitingOwner: true },
+    ]);
+    expect(a).toMatchObject({ id: "public-p2", tone: "warning", title: "Pedido pelo link: Ana, quinta 14h", approval: { appointmentId: "p2" } });
   });
 });

@@ -148,6 +148,11 @@ export function BookingFlow({
       setStep("verify");
       return setError({ message: messageFor("TICKET_INVALID") });
     }
+    // Sem `field`: o link inteiro saiu do ar no meio do fluxo (desligado ou conta em só consulta), não o serviço
+    if (r.code === "NOT_FOUND" && r.field !== "serviceId") {
+      setClosedCode("WHATSAPP_OFF");
+      return go("closed");
+    }
     if (r.code === "NOT_FOUND") {
       setStep("service");
       return setError({ message: "Esse serviço não está mais disponível." });
@@ -500,7 +505,7 @@ export function BookingFlow({
                   className={fieldClass}
                   aria-invalid={error?.field === "birthday"}
                 />
-                <span className="text-xs font-semibold text-muted">Dia e mês. Usamos só para te mandar um mimo no seu dia.</span>
+                <span className="text-xs font-semibold text-muted">Opcional. Só dia e mês.</span>
               </label>
               <SubmitButton pending={pending} pendingLabel="Agendando…">
                 Agendar
