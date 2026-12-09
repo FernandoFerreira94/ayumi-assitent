@@ -130,3 +130,4 @@ Atualizado em 07/12/2026 (main em #384).
 
 ### Lista de espera na ficha (08/12, onda 2)
 - A linha "Lista de espera" da ficha (`clientWaitlist`) só mostra entrada `waiting`; ao agendar pelo aviso do sino (`waitlistEntryId`) a entrada vira `booked` e a linha some. Detalhe do fluxo em agenda.md ("Agendar pela lista de espera"). Índices `waitlist_entries_client` e `waitlist_entries_one_waiting` (migration 0125) agora também no `schema.ts`.
+- Entrar na lista pela ficha (09/12): sem entrada valendo, a mesma linha mostra "Colocar na lista" e abre o `WaitlistSheet` com os serviços à venda (`listBookable`) para escolher; o da última visita concluída (`clientSummary.lastServiceId`) já vem marcado se ainda estiver à venda (`initialServiceIds` em `waitlist/rules.ts`). Cliente nova começa sem serviço. Sem banco novo. Pelo Agendar continua igual (serviço fixo, só em dia lotado).

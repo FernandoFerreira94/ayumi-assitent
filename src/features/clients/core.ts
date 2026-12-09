@@ -257,6 +257,7 @@ export async function clientSummary(tx: Tx, clientId: string, now = new Date()) 
         id: appointments.id,
         startsAt: appointments.startsAt,
         service: serviceLabel,
+        serviceId: appointments.serviceId,
         returnDueOn: appointments.returnDueOn,
         returnSkippedAt: appointments.returnSkippedAt,
       })
@@ -279,6 +280,8 @@ export async function clientSummary(tx: Tx, clientId: string, now = new Date()) 
     spentCents: Number(totals?.spent ?? 0),
     noShows: faltas?.n ?? 0,
     history: visits.map((v) => ({ startsAt: v.startsAt, service: v.service })),
+    /** serviço da visita concluída mais recente (já vem marcado na lista de espera pela ficha) */
+    lastServiceId: latest?.serviceId ?? null,
     ret,
   };
 }

@@ -59,3 +59,11 @@ export function openingPhrase(date: string, time: string): string {
   const [day, hour] = openingLabel(date, time).split(" ");
   return `${weekdayOf(date) % 6 === 0 ? "no" : "na"} ${day} às ${hour}`;
 }
+
+/**
+ * Serviço já marcado ao abrir a lista de espera pela ficha: o da última visita dela,
+ * se ainda está à venda. Cliente nova ou serviço fora do catálogo = nenhum (a dona escolhe).
+ */
+export function initialServiceIds(lastServiceId: string | null, bookable: { id: string }[]): string[] {
+  return lastServiceId && bookable.some((s) => s.id === lastServiceId) ? [lastServiceId] : [];
+}

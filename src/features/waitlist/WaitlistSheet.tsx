@@ -19,6 +19,8 @@ const toggle = <T,>(list: T[], v: T) => (list.includes(v) ? list.filter((x) => x
 /**
  * Folha "Lista de espera": cliente e serviço já vêm do Agendar; a dona só marca dias e turnos
  * (sem marcar = qualquer um). Nada é enviado para a cliente. Abre por cima do Agendar, por isso é aninhada.
+ * Pela ficha da cliente o serviço não vem pronto: com `serviceChoices` a folha mostra os serviços
+ * para escolher, com `serviceIds` (o da última visita) já marcado.
  */
 export function WaitlistSheet({
   open,
@@ -27,6 +29,8 @@ export function WaitlistSheet({
   clientName,
   serviceIds,
   serviceNames,
+  serviceChoices,
+  nested = true,
   onAdded,
 }: {
   open: boolean;
@@ -34,10 +38,15 @@ export function WaitlistSheet({
   clientId: string;
   clientName: string;
   serviceIds: string[];
-  serviceNames: string;
+  serviceNames?: string;
+  /** Serviços para escolher (entrada pela ficha); sem isto o serviço é fixo (vem do Agendar). */
+  serviceChoices?: { id: string; name: string }[];
+  /** Por cima de outra folha (Agendar, ficha no celular); no painel do desktop abre sozinha. */
+  nested?: boolean;
   onAdded?: () => void;
 }) {
   const side = useSheetSide();
+  const [picked, setPicked] = useState<string[]>(serviceIds);
   const [weekdays, setWeekdays] = useState<number[]>([]);
   const [shifts, setShifts] = useState<Shift[]>([]);
   const [error, setError] = useState<ErrorCode | null>(null);
@@ -47,12 +56,13 @@ export function WaitlistSheet({
     setError(null);
     setWeekdays([]);
     setShifts([]);
+    setPicked(serviceIds);
   }
 
   function save() {
     setError(null);
     start(async () => {
-      const res = await addToWaitlistAction({ clientId, serviceIds, weekdays, shifts }).catch(() => null);
+      const res = await addToWaitlistAction({ clientId, serviceIds: serviceChoices ? picked : serviceIds, weekdays, shifts }).catch(() => null);
       if (!res?.ok) {
         setError(res && !res.ok ? res.code : "NETWORK");
         return;
@@ -64,8 +74,9 @@ export function WaitlistSheet({
     });
   }
 
+  const Root = nested ? Drawer.NestedRoot : Drawer.Root;
   return (
-    <Drawer.NestedRoot
+    <Root
       direction={side}
       open={open}
       onOpenChange={(next) => {
@@ -88,8 +99,30 @@ export function WaitlistSheet({
           <div className="min-h-0 flex-1 overflow-y-auto px-5 pt-4 md:px-0">
             <Drawer.Title className="text-xl font-bold">Lista de espera</Drawer.Title>
             <Drawer.Description className="pb-3 text-sm font-semibold text-muted">
-              {clientName} · {serviceNames}
+              {serviceChoices ? clientName : `${clientName} · ${serviceNames ?? ""}`}
             </Drawer.Description>
+            {serviceChoices ? (
+              <>
+                <p className="pb-2 text-xs font-bold uppercase tracking-wide text-muted">Serviço</p>
+                {serviceChoices.length ? (
+                  <div role="group" aria-label="Serviço" className="flex flex-wrap gap-2 pb-4">
+                    {serviceChoices.map((sv) => (
+                      <button
+                        key={sv.id}
+                        type="button"
+                        aria-pressed={picked.includes(sv.id)}
+                        onClick={() => setPicked(toggle(picked, sv.id))}
+                        className={chip}
+                      >
+                        {sv.name}
+                      </button>
+                    ))}
+                  </div>
+                ) : (
+                  <p className="pb-4 text-sm font-semibold text-muted">Nenhum serviço à venda. Cadastre um em Serviços.</p>
+                )}
+              </>
+            ) : null}
             <p className="pb-2 text-xs font-bold uppercase tracking-wide text-muted">Dias</p>
             <div role="group" aria-label="Dias" className="flex flex-wrap gap-2">
               {DAYS.map((label, i) => (
@@ -134,6 +167,6 @@ export function WaitlistSheet({
           </div>
         </Drawer.Content>
       </Drawer.Portal>
-    </Drawer.NestedRoot>
+    </Root>
   );
 }
