@@ -96,6 +96,17 @@ d("comprovante do sinal pelo WhatsApp (Postgres real)", () => {
     expect(sent[0]).toMatch(/^Recebi seu sinal de R\$/);
   });
 
+  it("portFor falhando não derruba o fluxo do comprovante (segue sem porta, sem recibo)", async () => {
+    const id = await appt();
+    sent.length = 0;
+    reading.next = good();
+    const { handleInbound } = await import("@/features/messaging/inbound");
+    const failing = { ...deps, portFor: async () => Promise.reject(new Error("porta fora")) };
+    await expect(handleInbound(photo(), failing)).resolves.toEqual({ handled: true, intent: null, appointmentId: id });
+    expect(await paid(id)).toBe(3000);
+    expect(sent).toHaveLength(0);
+  });
+
   it("mesmo comprovante de novo (ID repetido): não confirma, pede desculpas e a profissional decide", async () => {
     const first = await appt();
     reading.next = good({ txnId: "EREPETIDO123" });

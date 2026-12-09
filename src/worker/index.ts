@@ -167,7 +167,7 @@ async function main() {
         msg: "admin_digest_skipped",
         reason: push ? "ADMIN_USER_IDS vazio" : "VAPID não configurado",
       });
-    const d = await collectDigest(new Date(), adminForTenant);
+    const d = await collectDigest(new Date(), adminFromEnv() ? adminForTenant : null);
     const r = await notifyAdmins(push, digestAlert(d));
     log({ level: r.failed ? "warn" : "info", msg: "admin_digest_run", ...r });
   });

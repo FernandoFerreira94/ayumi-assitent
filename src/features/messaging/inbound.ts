@@ -495,7 +495,7 @@ export async function handleInbound(msg: InboundText, deps: InboundDeps): Promis
         messageId: step.messageId,
         externalId: msg.externalId,
       },
-      { ...deps.proofs!, port: await deps.portFor(tenantId), push: deps.push, now },
+      { ...deps.proofs!, port: await deps.portFor(tenantId).catch(() => null), push: deps.push, now },
     );
     return { handled: true, intent: null, appointmentId: step.appointmentId };
   }
