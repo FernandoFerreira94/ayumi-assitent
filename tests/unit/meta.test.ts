@@ -92,10 +92,25 @@ describe("Meta (WhatsApp Cloud API)", () => {
     await expect(run(fail(400, 190))).rejects.toThrow(MessagingOfflineError);
     await expect(run(fail(400, 131026))).rejects.toThrow(MessagingRejectedError);
     await expect(run(fail(400))).rejects.toThrow(MessagingRejectedError);
+    await expect(run(fail(403))).rejects.toThrow(MessagingOfflineError);
+    await expect(run(fail(400, 130429))).rejects.toThrow(MessagingTransientError);
+    await expect(run(fail(400, 131056))).rejects.toThrow(MessagingTransientError);
+    await expect(run(fail(400, 4))).rejects.toThrow(MessagingTransientError);
+    await expect(run(fail(400, 80007))).rejects.toThrow(MessagingTransientError);
     await expect(run(fail(429))).rejects.toThrow(MessagingTransientError);
     await expect(run(fail(503))).rejects.toThrow(MessagingTransientError);
     await expect(mk(vi.fn().mockRejectedValue(new TypeError("fetch failed"))).sendText(to, "oi")).rejects.toThrow("network");
     const te = Object.assign(new Error("t"), { name: "TimeoutError" });
     await expect(mk(vi.fn().mockRejectedValue(te)).sendText(to, "oi")).rejects.toThrow("timeout");
+  });
+  it("400 sem código: motivo do Rejected leva um trecho curto da explicação da Meta", async () => {
+    const r = (error: object) =>
+      mk(vi.fn().mockResolvedValue({ ok: false, status: 400, json: async () => ({ error }) })).sendText(to, "oi");
+    await expect(r({ message: "Param to is invalid" })).rejects.toThrow("400: Param to is invalid");
+    await expect(r({ code: 100, message: "m", error_data: { details: "d".repeat(300) } })).rejects.toThrow(`100: ${"d".repeat(120)}`);
+    const e = await r({ message: "x".repeat(300) }).catch((x: Error) => x);
+    expect((e as Error).message).toHaveLength("400: ".length + 120);
+    // com código conhecido o motivo continua sendo só o código
+    await expect(r({ code: 131026, message: "Undeliverable" })).rejects.toThrow(/^131026$/);
   });
 });

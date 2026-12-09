@@ -33,7 +33,7 @@ export function metaMessaging(cfg: Config, fetchImpl: typeof fetch = fetch): Mes
       // Timeout: pode ter saído mesmo assim; volta para a fila como falha temporária (o webhook registra)
       throw new MessagingTransientError((e as Error)?.name === "TimeoutError" ? "timeout" : "network");
     }
-    let body: { error?: { code?: number }; messages?: { id?: string }[] } | null = null;
+    let body: { error?: { code?: number; message?: string; error_data?: { details?: string } }; messages?: { id?: string }[] } | null = null;
     try {
       body = await res.json();
     } catch {}
@@ -43,7 +43,11 @@ export function metaMessaging(cfg: Config, fetchImpl: typeof fetch = fetch): Mes
     if (res.status === 429 || res.status >= 500 || (code !== undefined && RATE_LIMIT_CODES.has(code)))
       throw new MessagingTransientError(String(code ?? res.status));
     // Demais 4xx (131026, 131047, 400 de número...): repetir o mesmo pedido não muda nada
-    throw new MessagingRejectedError(String(code ?? res.status));
+    // Sem código (ou 100, parâmetro inválido) o status sozinho não diz o motivo: junta um trecho da explicação da Meta
+    // (nunca contém o token: a Meta não o ecoa e ele só vai no cabeçalho).
+    const detail = body?.error?.error_data?.details ?? body?.error?.message;
+    const reason = String(code ?? res.status);
+    throw new MessagingRejectedError(detail && (code === undefined || code === 100) ? `${reason}: ${detail.slice(0, 120)}` : reason);
   }
 
   const assertE164 = (toE164: string) => {
