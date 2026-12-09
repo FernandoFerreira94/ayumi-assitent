@@ -1,6 +1,6 @@
 # Agendamento online (link público /s/<nome>)
 
-Atualizado em 09/12/2026 (onda 2, PR 2.2, Tasks 6, 7, 8 e 9). Plano: `docs/superpowers/plans/2026-12-08-onda2-lacunas-minha-agenda.md`.
+Atualizado em 09/12/2026 (onda 2, PR 2.2, Tasks 6 a 10). Plano: `docs/superpowers/plans/2026-12-08-onda2-lacunas-minha-agenda.md`.
 
 **Finalidade:** o cliente marca sozinho pelo link do estabelecimento, sem login e sem sinal online (serviço com sinal manda chamar no WhatsApp). Só o plano Individual.
 
@@ -45,3 +45,13 @@ Atualizado em 09/12/2026 (onda 2, PR 2.2, Tasks 6, 7, 8 e 9). Plano: `docs/super
 - A página pública nunca devolve nome de cliente nem id de agendamento (teste `tests/db/public-booking-read.test.ts`).
 - Textos neutros ("o cliente", "estabelecimento"); nunca citar o nome do fundador.
 - Testes: `tests/unit/public-slug.test.ts`, `tests/db/public-booking-read.test.ts`.
+
+## Privacidade
+- Parágrafo "Agendamento pelo link público" na seção 2 de `site/public/privacidade.html` (telefone, nome, aniversário opcional, código de 6 dígitos pelo WhatsApp do estabelecimento válido por 10 min, só hash do código e das chaves de limite, confirmação pelo WhatsApp, pedir para parar as mensagens).
+- Na `public_booking_codes` o telefone fica em claro (`phone_e164`, isolado por RLS do estabelecimento); só o código e as chaves de `public_booking_attempts` são hash.
+
+## Pendências conhecidas
+- `services.deposit_required` ainda não tem chave na tela de serviços: só o banco/teste liga. O sinal online é a entrega 2b (plano próprio).
+- `/s/<nome>` inexistente ou desligado responde HTTP 200 com `noindex` (como `/c/`), não 404 de verdade.
+- Migration `0130` ainda não está em produção: aplicar antes de ligar o link a qualquer estabelecimento.
+- "Escolher profissional" no link: onda 3.
