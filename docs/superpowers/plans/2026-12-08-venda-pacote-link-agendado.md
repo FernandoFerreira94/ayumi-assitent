@@ -178,6 +178,25 @@
 - [ ] **Step 2: Run** → FAIL. **Step 3: Implement** seguindo as skills `webcode-*` (tokens, sem `dark:`, foco visível) e os componentes já usados na gaveta. "Outra data" e "Mudar horário" abrem os mesmos inputs de data/hora do `ScheduledLinkRow`. **Step 4: Run** → PASS.
 - [ ] **Step 5: Commit** `feat(pacotes): chip Link, agendamento e selo na carteira`.
 
+### Task 9: Vender pacote no passo "Qual serviço?" do agendamento
+
+Spec: `docs/superpowers/specs/2026-12-09-vender-pacote-no-agendar-design.md` (aprovado 09/12). Executar depois da Task 7 e antes da Task 8.
+
+**Files:**
+- Create: `src/features/wallet/offer-pick.ts` (puro)
+- Modify: `src/features/wallet/PackageSheets.tsx` (`SellPackageSheet` l.839: prop nova), `src/features/appointments/BookingSteps.tsx` (passo "Qual serviço?", cartão l.~930-1000; carga junto de `loadRunningPromotions` l.~186)
+- Test: `tests/unit/offer-pick.test.ts`, `tests/unit/booking-package-offer.test.tsx`
+
+**Interfaces:**
+- Consumes: `loadPackageTemplates()` (`wallet/actions.ts`; filtrar `status === "running"` como a folha faz), `TemplateView` (`wallet/views.ts`: `service_ids`, `saveCents`, `sessions_total`, `pricedCents`, `name`), `loadClientPackages` e o `onSold` já usado no "Tudo certo?"; folha com link da Task 7.
+- Produces: `offerForService(templates: TemplateView[], serviceId: string): TemplateView | null` (só `status === "running"` que cobre o serviço; vários → maior `saveCents / sessions_total`, empate → menor `pricedCents`); `SellPackageSheet` ganha `templateId?: string` (pré-seleciona o pacote; a lista continua visível para trocar).
+
+- [ ] **Step 1: Write failing tests.** `offer-pick.test.ts`: `returns null when no running template covers the service`; `ignores paused/scheduled/sold_out templates`; `picks the best saving per session among two covering templates`. `booking-package-offer.test.tsx` (mesmo padrão de render dos testes de `tests/unit` com componentes): sem cliente escolhida → nenhum texto "Pacote à venda"; com cliente e template valendo que cobre "Escova" → cartão mostra "Pacote à venda · {nome} · {N} sessões · {R$}"; cliente com pacote ativo do serviço → mostra "Pacote ativo" e não "Pacote à venda"; tocar no selo abre a folha com o pacote marcado.
+- [ ] **Step 2: Run** `pnpm vitest run tests/unit/offer-pick.test.ts tests/unit/booking-package-offer.test.tsx` → FAIL.
+- [ ] **Step 3: Implement.** `offer-pick.ts` puro. No `BookingSteps`, carregar os templates uma vez ao abrir (não depende da cliente) e mostrar o selo só com cliente escolhida e sem pacote ativo do serviço. Selo = botão discreto (ícone `ticket`, `btn-tint`, texto pequeno, min-h-11) abrindo `SellPackageSheet nested clientId clientName templateId onSold` (mesmo `onSold` do "Tudo certo?", que recarrega `loadClientPackages`). Promoção some quando há pacote (regra atual). Skills `webcode-*`: tokens, sem `dark:`, foco visível, leveza (um selo por serviço).
+- [ ] **Step 4: Run** os testes do Step 2 + `pnpm typecheck` → PASS.
+- [ ] **Step 5: Commit** `feat(agenda): vender pacote no passo Qual serviço`.
+
 ### Task 8: Verificação ponta a ponta e documentação
 
 - [ ] `pnpm typecheck && pnpm lint && pnpm test` → tudo verde (colar saída no PR).
