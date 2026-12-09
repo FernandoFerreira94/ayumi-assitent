@@ -24,6 +24,10 @@ export const ERROR_MESSAGES = {
   DONE_TOO_EARLY: "Só dá para concluir depois que o atendimento começa.",
   PAY_LINK_OFF: "Este estabelecimento recebe o sinal pelo Pix próprio. Use Cobrar sinal em Mensagens.",
   PAY_LINK_CLOSED: "Esse horário não aceita mais link de pagamento (já passou, foi cancelado ou o sinal já está pago).",
+  PACKAGE_LINK_CLOSED: "Esse horário está fora do expediente do salão.",
+  PACKAGE_LINK_TOO_SOON: "Escolha um horário daqui a pelo menos 15 minutos.",
+  PACKAGE_ALREADY_PAID: "Esse pacote já foi pago.",
+  PACKAGE_NOT_PENDING: "Esse pacote não está mais aguardando pagamento.",
   PAY_NO_WAY:
     "Não deu para gerar a cobrança e não há chave Pix para mandar no lugar. Cadastre a chave Pix em Pagamentos e tente de novo.",
   NOT_FOUND: "Não encontramos esse item. Ele pode ter sido apagado.",
