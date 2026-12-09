@@ -80,6 +80,46 @@ d("agendamento online: confirmar e entrar na lista (Postgres real)", () => {
     expect(await count()).toBe(2);
   });
 
+  it("trava final: horário tomado depois da conferência (fora da vista de loadFreeSlots) vira SLOT_TAKEN pela exclusão do banco", async () => {
+    const t = await ticketFor("+5511911110020");
+    const [other] = await admin`insert into clients (tenant_id,name,phone_e164) values (${A},'Outra','+5511911119999') returning id`;
+    const res = await bookPublic("studio-ana", { ticket: t, serviceId: svc, date: DATE, time: "09:00", name: "Ana Nova" }, NOW, {
+      ...deps,
+      // outra conexão grava e confirma o mesmo horário depois que a conferência já passou
+      afterSlotCheck: async () => {
+        await admin`insert into appointments (tenant_id,client_id,service_id,starts_at,ends_at,price_cents,status)
+          values (${A}, ${other.id}, ${svc}, ${`${DATE} 09:00-03`}, ${`${DATE} 10:00-03`}, 12000, 'confirmed')`;
+      },
+    });
+    expect(res).toMatchObject({ ok: false, code: "SLOT_TAKEN" });
+    expect(await count()).toBe(1);
+    expect(await ticketUsed(t)).toBe(false);
+    expect(await clientCount()).toBe(1);
+    expect(booked).toHaveLength(0);
+  });
+
+  it("sino: agendamento do link aparece, o feito no app não (e some depois de passar ou cancelar)", async () => {
+    const { listRecentPublicBookings } = await import("@/features/public-booking/bell");
+    const { publicBookingAvisos } = await import("@/features/notifications/core");
+    const { withTenant } = await import("@/db/client");
+    expect((await book(await ticketFor("+5511911110021"), { name: "Fabi Souza" })).ok).toBe(true);
+    const [app] = await admin`insert into clients (tenant_id,name,phone_e164) values (${A},'Pelo App','+5511911118888') returning id`;
+    await admin`insert into appointments (tenant_id,client_id,service_id,starts_at,ends_at,price_cents,status)
+      values (${A}, ${app.id}, ${svc}, ${`${DATE} 11:00-03`}, ${`${DATE} 12:00-03`}, 12000, 'confirmed')`;
+    // o relógio do teste é de 2030; created_at nasce com o relógio real
+    await admin`update appointments set created_at = ${NOW}`;
+    const list = () => withTenant(A, (tx) => listRecentPublicBookings(tx, NOW, 7));
+    const rows = await list();
+    expect(rows.map((r) => r.clientName)).toEqual(["Fabi Souza"]);
+    const [aviso] = publicBookingAvisos(rows);
+    expect(aviso).toMatchObject({ tone: "success", title: "Novo agendamento pelo link: Fabi, terça 9h", href: `/agenda?d=${DATE}` });
+    expect((await admin`select booked_via from appointments order by starts_at`).map((r) => r.booked_via)).toEqual(["public", null]);
+    // já passou: sai do sino
+    expect(await withTenant(A, (tx) => listRecentPublicBookings(tx, new Date("2030-05-15T12:00:00-03:00"), 7))).toEqual([]);
+    await admin`update appointments set status = 'cancelled' where booked_via = 'public'`;
+    expect(await list()).toEqual([]);
+  });
+
   it("ticket usado de novo é recusado", async () => {
     const t = await ticketFor("+5511911110003");
     expect((await book(t)).ok).toBe(true);

@@ -6,7 +6,7 @@ import { insertAppointment } from "@/features/appointments/core";
 import { lockTenant } from "@/features/blocks/core";
 import { loadFreeSlots } from "@/features/hours/free";
 import { sendBookingNow } from "@/features/messaging/booking-send";
-import { publicBookingText } from "@/features/notifications/core";
+import { publicBookingText, publicBookingUrl } from "@/features/notifications/core";
 import { sendToAll } from "@/features/push/core";
 import { pushFromEnv } from "@/features/push/webpush";
 import { addToWaitlist } from "@/features/waitlist/core";
@@ -24,6 +24,8 @@ const PUBLIC_DAYS = 14;
 export type BookDeps = Pick<OtpDeps, "whatsappOpen"> & {
   /** Depois do commit: confirmação à cliente e aviso à dona. Troca de teste; em produção é `notifyBooked`. */
   afterBooked: (tenantId: string, appointmentId: string, now: Date) => Promise<void>;
+  /** Só para teste: roda entre a conferência do horário e o INSERT, para provar a trava final do banco. Nunca vem da entrada pública. */
+  afterSlotCheck?: () => Promise<void>;
 };
 const realBookDeps: BookDeps = { whatsappOpen: realDeps.whatsappOpen, afterBooked: notifyBooked };
 
@@ -156,6 +158,7 @@ export async function bookPublic(
       if (input.date < today || input.date > addDays(today, PUBLIC_DAYS - 1)) return abort("SLOT_TAKEN", "time");
       const free = await loadFreeSlots(tx, { from: input.date, days: 1, durationMin: svc.durationMin + svc.bufferMin, now });
       if (!free.some((d) => d.date === input.date && d.times.includes(input.time))) return abort("SLOT_TAKEN", "time");
+      await deps.afterSlotCheck?.();
       const client = await clientFor(tx, t.id, phone, input.name, input.birthday);
       const ins = await insertAppointment(tx, t.id, {
         clientId: client.id,
@@ -166,7 +169,8 @@ export async function bookPublic(
       });
       if (!ins.ok) throw new Abort(ins);
       const status = cfg?.needsOk ? "pending_confirmation" : "confirmed";
-      if (status === "confirmed") await tx.update(appointments).set({ status }).where(eq(appointments.id, ins.data.id));
+      // `booked_via` é o que põe o agendamento no sino da dona; o status só muda se não precisa do ok dela
+      await tx.update(appointments).set({ bookedVia: "public", status }).where(eq(appointments.id, ins.data.id));
       return { id: ins.data.id, status } as const;
     });
     try {
@@ -202,7 +206,7 @@ export async function notifyBooked(tenantId: string, appointmentId: string, now:
       await sendToAll(tx, push, {
         title: "Novo agendamento pelo link",
         body: publicBookingText(a.client, a.startsAt),
-        url: `/agenda?d=${todayStr(a.startsAt)}`,
+        url: publicBookingUrl(a.startsAt),
         tag: "agendamento-link",
       });
     });

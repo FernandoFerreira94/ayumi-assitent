@@ -21,6 +21,12 @@ ALTER TABLE services ADD COLUMN public_visible boolean NOT NULL DEFAULT true;
 ALTER TABLE services ADD COLUMN deposit_required boolean NOT NULL DEFAULT false;
 GRANT UPDATE (public_visible, deposit_required) ON services TO app_user;
 
+-- ── Sino do link (Task 8) ──────────────────────────────────────────────────────────────────────────────────
+--   appointments.booked_via      "public" = o próprio cliente marcou pelo link; nulo = a dona pelo app. O sino lista só os do link.
+--   (app_user já tem INSERT/UPDATE na tabela inteira desde a 0001; coluna nova entra no GRANT de tabela.)
+ALTER TABLE appointments ADD COLUMN booked_via text;
+ALTER TABLE appointments ADD CONSTRAINT appointments_booked_via_check CHECK (booked_via IN ('public'));
+
 -- ── Código pelo WhatsApp (Task 7) ──────────────────────────────────────────────────────────────────────────
 
 --   public_booking_codes     código de 6 dígitos mandado pelo WhatsApp do estabelecimento; guarda só o SHA-256 (com tenant e

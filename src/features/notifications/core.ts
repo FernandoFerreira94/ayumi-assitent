@@ -249,13 +249,17 @@ export function publicBookingText(clientName: string, startsAt: Date): string {
   return `Novo agendamento pelo link: ${firstName(clientName)}, ${day} ${Number(h)}h${m === "00" ? "" : m}`;
 }
 
+/** Para onde o aviso leva (push e sino): a agenda no dia do horário. */
+export const publicBookingUrl = (startsAt: Date) =>
+  `/agenda?d=${new Intl.DateTimeFormat("en-CA", { timeZone: "America/Sao_Paulo" }).format(startsAt)}`;
+
 /** Quem marcou pelo link público: uma linha por agendamento, tom de sucesso. */
 export function publicBookingAvisos(rows: { id: string; clientId: string; clientName: string; startsAt: Date }[]): Aviso[] {
   return rows.map((r) => ({
     id: `public-${r.id}` as const,
     title: publicBookingText(r.clientName, r.startsAt),
     hint: "Marcou sozinha pelo link. Toque para ver na agenda.",
-    href: "/calendario",
+    href: publicBookingUrl(r.startsAt),
     icon: "calendar",
     tone: "success",
     client: { id: r.clientId, name: r.clientName },

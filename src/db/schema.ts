@@ -338,6 +338,8 @@ export const appointments = pgTable(
     depositLinkSentAt: timestamp("deposit_link_sent_at", { withTimezone: true }),
     /** Concluído sozinho pelo sistema depois do fim (migration 0064); a dona trocar o status zera */
     autoDoneAt: timestamp("auto_done_at", { withTimezone: true }),
+    /** De onde veio (0130): "public" = o próprio cliente marcou pelo link; null = a dona pelo app. Alimenta o sino. */
+    bookedVia: text("booked_via").$type<"public">(),
     createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
   },
   (t) => [

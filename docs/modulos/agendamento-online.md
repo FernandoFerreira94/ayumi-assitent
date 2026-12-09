@@ -26,9 +26,11 @@ Atualizado em 09/12/2026 (onda 2, PR 2.2, Tasks 6, 7 e 8). Plano: `docs/superpow
 - Status: `public_needs_ok` → `pending_confirmation` (cai nas pendências); senão `confirmed`.
 - Link desligado → `NOT_FOUND`; WhatsApp fora do ar → `WHATSAPP_OFF` (mesma conferência da Task 7, `deps.whatsappOpen`).
 - Depois do commit, `notifyBooked`: confirmação à cliente por `sendBookingNow` (que já pula SAIR, sem telefone e WhatsApp fora) e push à dona ("Novo agendamento pelo link: Ana, quinta 14h"). Falha em qualquer um só é logada.
-- `notifications/core.ts`: `publicBookingText` e `publicBookingAvisos` (tom `success`, id `public-<agendamento>`). Ainda não ligados ao sino (`NotificationBell`): não há marca no agendamento dizendo que veio do link.
+- `notifications/core.ts`: `publicBookingText` e `publicBookingAvisos` (tom `success`, id `public-<agendamento>`). O sino (`NotificationBell`) lista os do link por `appointments.booked_via = 'public'` (coluna da `0130`; `bell.ts` `listRecentPublicBookings`: ainda por vir, criados nos últimos 7 dias, pendentes ou confirmados). Push e sino levam à mesma rota, `/agenda?d=<dia>` (`publicBookingUrl`).
+- Pacote e crédito da cliente valem como num agendamento feito no app (`insertAppointment` sem mudança): a sessão do pacote ou o crédito é usada.
+- `BookDeps.afterSlotCheck` é só gancho de teste (prova a exclusão `appointments_no_overlap` fim a fim); nunca vem da entrada pública.
 - `lib/pg-error.ts`: `hasPgCode(e, code)` (anda pela cadeia `cause`), usado também em `settings.ts`.
-- Testes: `tests/db/public-book.test.ts` (corrida com `Promise.all`, ticket, janela, cliente, aviso).
+- Testes: `tests/db/public-book.test.ts` (corrida com `Promise.all`, trava final, sino, ticket, janela, cliente), `tests/db/public-book-notify.test.ts` (`notifyBooked`).
 
 ## Cuidados
 - A página pública nunca devolve nome de cliente nem id de agendamento (teste `tests/db/public-booking-read.test.ts`).
