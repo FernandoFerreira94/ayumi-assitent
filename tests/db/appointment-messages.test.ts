@@ -1,11 +1,15 @@
 // @vitest-environment node
 import postgres from "postgres";
 import { afterAll, beforeAll, describe, expect, it, vi } from "vitest";
+import { fakePort } from "../fake-port";
 
 const sent = vi.hoisted(() => [] as string[]);
 const seq = vi.hoisted(() => ({ n: 0, failNext: false }));
+type NoticeLike = { kind: import("@/features/messaging/notice").TemplateKey; vars: Record<string, string>; text: string };
+const notices = vi.hoisted(() => [] as { kind: string; vars: Record<string, string>; text: string }[]);
 vi.mock("@/features/messaging/evolution", () => ({
-  messagingForInstance: () => ({
+  messagingForInstance: () => {
+    const p = {
     sendText: async (_to: string, text: string) => {
       if (seq.failNext) {
         seq.failNext = false;
@@ -15,7 +19,16 @@ vi.mock("@/features/messaging/evolution", () => ({
       sent.push(text);
       return { id: `mm${++seq.n}` };
     },
-  }),
+  };
+    return {
+      ...p,
+      sendNotice: async (to: string, n: NoticeLike) => {
+        (await import("@/features/messaging/notice")).assertNoticeVars(n);
+        notices.push(n);
+        return p.sendText(to, n.text);
+      },
+    };
+  },
 }));
 vi.mock("@/features/reminders/quiet", () => ({
   isQuietHour: () => false,
@@ -112,7 +125,7 @@ d("mensagens ao cliente pelo cartão do agendamento (Postgres real)", () => {
     expect(r.reminder_sent_at).not.toBeNull();
     const msgs = await admin`select kind from messages where appointment_id = ${id}`;
     expect(msgs.map((m) => m.kind)).toEqual(["reminder"]);
-    const port = { sendText: async (_: string, t: string) => (sent.push(t), { id: "w1" }) };
+    const port = fakePort({ sendText: async (_: string, t: string) => (sent.push(t), { id: "w1" }) });
     await withTenant(T, (tx) => sendReminders(tx, port, now));
     expect(sent.filter((t) => t.includes("Escova") && t.includes("Responda"))).toHaveLength(1);
   });
@@ -142,5 +155,14 @@ d("mensagens ao cliente pelo cartão do agendamento (Postgres real)", () => {
     expect(await sendBookingNow(T, id, now)).toMatchObject({ ok: false, code: "WHATSAPP_OFFLINE" });
     expect(await sendConfirmRequestNow(T, id, now)).toMatchObject({ ok: false, code: "WHATSAPP_OFFLINE" });
     await admin`update tenants set whatsapp_instance = 'studio-m' where id = ${T}`;
+  });
+
+  // Todo aviso do arquivo passou pela porta com as variáveis completas do modelo (a porta falsa confere TEMPLATE_VARS)
+  it("avisos do salão saem como sendNotice, com o tipo e as variáveis do modelo", async () => {
+    const { TEMPLATE_VARS } = await import("@/features/messaging/notice");
+    expect(notices.length).toBeGreaterThan(0);
+    for (const n of notices) expect(Object.keys(n.vars)).toEqual([...TEMPLATE_VARS[n.kind as keyof typeof TEMPLATE_VARS]]);
+    const kinds = new Set(notices.map((n) => n.kind));
+    for (const k of ["lembrete"]) expect(kinds).toContain(k);
   });
 });

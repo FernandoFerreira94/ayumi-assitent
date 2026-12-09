@@ -6,7 +6,8 @@ import { serviceLabel } from "@/features/appointments/core";
 import { depositWord, isFullRequest, isReserved } from "@/features/appointments/reservation";
 import { loadWaTenant, messagingForTenant } from "@/features/messaging/provider";
 import { payRetryAt, setPayState } from "@/features/messaging/pay-state";
-import { sendDirect } from "@/features/messaging/send";
+import { buildNotice } from "@/features/messaging/notice";
+import { sendNoticeDirect } from "@/features/messaging/send";
 import { recordMessage } from "@/features/messaging/store";
 import { sendToAll } from "@/features/push/core";
 import type { PushPort } from "@/features/push/port";
@@ -181,7 +182,15 @@ export async function sendDepositLinkNow(
             { payUrl: payLinkUrl(charge.linkToken) },
             now,
           );
-          const res = await sendDirect(port, phone, text);
+          const res = await sendNoticeDirect(
+            port,
+            phone,
+            buildNotice("cobranca", text, {
+              nome: firstName(a.client),
+              valor: formatBRL(charge.amountCents),
+              link: payLinkUrl(charge.linkToken),
+            }),
+          );
           if (!res.ok) throw new NotSent(res.code);
           return { text, id: res.data.id, expiresAt: charge.expiresAt };
         });
@@ -205,7 +214,11 @@ export async function sendDepositLinkNow(
       ({ text, id: externalId } = mp);
     } else {
       text = depositLinkText({ service: a.service, startsAt: a.startsAt, cents: left, full }, { pixKey: t.pixKey, copyPaste: !!code }, now);
-      const res = await sendDirect(port, phone, text);
+      const res = await sendNoticeDirect(
+        port,
+        phone,
+        buildNotice("cobranca", text, { nome: firstName(a.client), valor: formatBRL(left), link: t.pixKey?.trim() ?? "" }),
+      );
       if (!res.ok) {
         log("warn", "deposit_link_failed", { code: res.code });
         await releaseSend(tenantId, appointmentId, now, claim.prev);
@@ -230,7 +243,11 @@ export async function sendDepositLinkNow(
     // 2ª mensagem só com o código Pix, para a cliente copiar inteiro. Falha aqui não muda nada: a chave já foi
     let codeFailed = false;
     if (code) {
-      const second = await sendDirect(port, a.phone, code);
+      const second = await sendNoticeDirect(
+        port,
+        a.phone,
+        buildNotice("cobranca", code, { nome: firstName(a.client), valor: formatBRL(left), link: code }),
+      );
       if (second.ok)
         await withTenant(tenantId, (tx) =>
           recordMessage(tx, tenantId, {

@@ -4,7 +4,8 @@ import { packageNudges, tenants } from "@/db/schema";
 import { inBirthdayWindow } from "@/features/clients/birthday-run";
 import { firstName } from "@/lib/names";
 import { recordMessage } from "@/features/messaging/store";
-import { sendDirect } from "@/features/messaging/send";
+import { buildNotice } from "@/features/messaging/notice";
+import { sendNoticeDirect } from "@/features/messaging/send";
 import type { MessagingPort } from "@/features/messaging/port";
 import { loadWaTenants, waConnectedSql, type WaTenant } from "@/features/messaging/provider";
 import { todayStr } from "@/lib/dates";
@@ -102,7 +103,11 @@ async function runTenant(tenantId: string, port: MessagingPort, now: Date): Prom
       left: Number(p.left),
       expiresOn: p.expires_on,
     });
-    const res = await sendDirect(port, p.phone, text);
+    const res = await sendNoticeDirect(
+      port,
+      p.phone,
+      buildNotice("pacote", text, { nome: firstName(p.client_name), servico: p.name, sessoes: String(Number(p.left)) }),
+    );
     await withTenant(tenantId, async (tx) => {
       await tx
         .update(packageNudges)

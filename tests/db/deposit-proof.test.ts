@@ -2,6 +2,7 @@
 import postgres from "postgres";
 import { afterAll, beforeAll, describe, expect, it, vi } from "vitest";
 import type { ProofReading } from "@/features/deposit-proofs/rules";
+import { fakePort } from "../fake-port";
 
 vi.mock("@/features/reminders/quiet", () => ({
   isQuietHour: () => false,
@@ -20,7 +21,7 @@ d("comprovante do sinal pelo WhatsApp (Postgres real)", () => {
   const at = (h: number) => new Date(now.getTime() + h * 3_600_000);
   const sent: string[] = [];
   let seq = 0;
-  const port = { sendText: async (_: string, t: string) => (sent.push(t), { id: `pr${++seq}` }) };
+  const port = fakePort({ sendText: async (_: string, t: string) => (sent.push(t), { id: `pr${++seq}` }) });
   const reading = { next: null as ProofReading | null, file: true, calls: 0 };
   const png = Buffer.from("89504e470d0a1a0a", "hex");
   const deps = {

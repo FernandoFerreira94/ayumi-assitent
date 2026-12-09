@@ -8,7 +8,8 @@ import { isReserved } from "@/features/appointments/reservation";
 import { loadWaTenant, messagingForTenant } from "@/features/messaging/provider";
 import { lastPayLink, outgoingOf } from "@/features/messaging/delivery";
 import type { Delivery } from "@/features/messaging/delivery-state";
-import { sendDirect } from "@/features/messaging/send";
+import { buildNotice } from "@/features/messaging/notice";
+import { sendNoticeDirect } from "@/features/messaging/send";
 import { recordMessage } from "@/features/messaging/store";
 import { slotLabel } from "@/features/reminders/text";
 import { formatBRL, todayStr } from "@/lib/dates";
@@ -259,7 +260,12 @@ async function sendPayLink(appointmentId: unknown, kind: ChargeKind): Promise<Ac
               payLinkUrl(charge.linkToken),
               "O horário confirma sozinho quando o pagamento cair.",
             ].join("\n");
-      const res = await sendDirect(port, a.phone!, text);
+      const notice = buildNotice("cobranca", text, {
+        nome: firstName(a.client),
+        valor: formatBRL(charge.amountCents),
+        link: payLinkUrl(charge.linkToken),
+      });
+      const res = await sendNoticeDirect(port, a.phone!, notice);
       if (!res.ok) throw new NotSent(res);
       return { charge, text, externalId: res.data.id };
     }).catch((e) => {

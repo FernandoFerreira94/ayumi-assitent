@@ -1,6 +1,7 @@
 // @vitest-environment node
 import postgres from "postgres";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
+import { fakePort } from "../fake-port";
 
 const url = process.env.DATABASE_URL;
 const d = url ? describe : describe.skip;
@@ -10,12 +11,12 @@ d("aviso automático do saldo do pacote (Postgres real)", () => {
   let On: string, Off: string;
   let runPackageNudges: typeof import("@/features/wallet/package-nudge").runPackageNudges;
   const sent: string[] = [];
-  const port = {
+  const port = fakePort({
     sendText: async (to: string, t: string) => {
       sent.push(`${to}|${t}`);
       return { id: `n${sent.length}` };
     },
-  };
+  });
   const portFor = async (t: { instance: string | null }) => (t.instance?.startsWith("pnudge-") ? port : null);
   const NOW = new Date("2031-03-05T13:00:00Z"); // 10:00 BRT, 05/03/2031
 
@@ -53,6 +54,10 @@ d("aviso automático do saldo do pacote (Postgres real)", () => {
     expect(r).toEqual({ sent: 1, skipped: 0, failed: 0 });
     expect(sent).toEqual([
       "+5511911000001|Ana, você ainda tem 6 sessões de Limpeza de pele com a gente, válidas até 01/09. Quer marcar? 💜",
+    ]);
+    // Modelo "pacote": nome, serviço (nome do pacote) e sessões
+    expect(port.notices).toEqual([
+      { kind: "pacote", vars: { nome: "Ana", servico: "Limpeza de pele", sessoes: "6" }, text: expect.any(String) },
     ]);
     const msgs = await admin`select kind, direction from messages where tenant_id = ${On}`;
     expect(msgs).toHaveLength(1);

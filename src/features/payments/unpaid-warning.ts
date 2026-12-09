@@ -5,11 +5,12 @@ import { appointments, clients, paymentsOnline, services, tenants } from "@/db/s
 import { serviceLabel } from "@/features/appointments/core";
 import { depositWord, isFullRequest } from "@/features/appointments/reservation";
 import { MessagingRejectedError, sendFailReason, type MessagingPort } from "@/features/messaging/port";
+import { buildNotice } from "@/features/messaging/notice";
 import { recordMessage } from "@/features/messaging/store";
 import { sendToAll } from "@/features/push/core";
 import type { PushPort } from "@/features/push/port";
 import { isQuietHour } from "@/features/reminders/quiet";
-import { slotLabel } from "@/features/reminders/text";
+import { noticeVars, slotLabel } from "@/features/reminders/text";
 import { owedCentsSql, paidCentsSql } from "@/features/wallet/core";
 import { formatBRL } from "@/lib/dates";
 import { errCode, log } from "@/lib/log";
@@ -116,7 +117,7 @@ export async function sendUnpaidDepositWarnings(
         const text = unpaidWarningText({ ...c, cents: charge.amountCents, full }, payLinkUrl(charge.linkToken), now);
         let res: { id: string | null };
         try {
-          res = await port.sendText(c.phone!, text);
+          res = await port.sendNotice(c.phone!, buildNotice("link_vencido", text, noticeVars(c, now)));
         } catch (e) {
           log("warn", "unpaid_warning_send_failed", { appointment: c.appointmentId, reason: sendFailReason(e) });
           // Número sem WhatsApp: fica marcado e o responsável é avisado; o resto tenta na próxima rodada

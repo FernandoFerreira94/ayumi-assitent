@@ -1,6 +1,7 @@
 // @vitest-environment node
 import postgres from "postgres";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
+import { fakePort } from "../fake-port";
 
 const url = process.env.DATABASE_URL;
 const d = url ? describe : describe.skip;
@@ -413,12 +414,12 @@ d("lembretes (núcleo)", () => {
     await mk("2026-11-10T10:00:00Z", "2026-11-10T11:00:00Z", "confirmed"); // já passou → não
 
     const sent: string[] = [];
-    const ok = {
+    const ok = fakePort({
       sendText: async (to: string, t: string) => {
         sent.push(`${to}|${t}`);
         return { id: `m${sent.length}` };
       },
-    };
+    });
     expect(await withTenant(T, (tx) => sendReminders(tx, ok, now))).toEqual({ sent: 1, failed: 0, offline: false });
     expect(sent[0]).toContain("+5511900005555|Oi! Passando para lembrar");
     // segunda rodada: nada novo
@@ -426,22 +427,22 @@ d("lembretes (núcleo)", () => {
 
     // novo agendamento; falha temporária devolve à fila e a próxima rodada envia
     await mk("2026-11-11T14:00:00Z", "2026-11-11T15:00:00Z", "pending_confirmation");
-    const flaky = {
+    const flaky = fakePort({
       sendText: async () => {
         throw new MessagingTransientError("500");
       },
-    };
+    });
     expect(await withTenant(T, (tx) => sendReminders(tx, flaky, now))).toEqual({ sent: 0, failed: 1, offline: false });
     expect(await withTenant(T, (tx) => sendReminders(tx, ok, now))).toMatchObject({ sent: 1, failed: 0 });
 
     // offline: marca e para
     await mk("2026-11-11T11:00:00Z", "2026-11-11T11:30:00Z", "confirmed");
     await mk("2026-11-11T13:00:00Z", "2026-11-11T14:00:00Z", "confirmed");
-    const off = {
+    const off = fakePort({
       sendText: async () => {
         throw new MessagingOfflineError("401");
       },
-    };
+    });
     expect(await withTenant(T, (tx) => sendReminders(tx, off, now))).toEqual({ sent: 0, failed: 2, offline: true });
     expect(await withTenant(T, (tx) => sendReminders(tx, ok, now))).toMatchObject({ sent: 2 });
     await admin.end();
@@ -470,7 +471,7 @@ d("lembretes (núcleo)", () => {
       await admin`insert into clients (tenant_id,name,phone_e164) values (${T},'Bia Souza','+5511900006666') returning id`;
     await admin`insert into appointments (tenant_id,client_id,service_id,starts_at,ends_at,price_cents,status) values (${T},${C},${S},'2026-11-11T10:00:00Z','2026-11-11T11:00:00Z',10000,'confirmed')`;
     const now = new Date("2026-11-10T15:00:00Z"); // faltam 19h
-    const ok = { sendText: async () => ({ id: null }) };
+    const ok = fakePort({ sendText: async () => ({ id: null }) });
 
     expect(await withTenant(T, getReminderHours)).toBe(24);
     await withTenant(T, (tx) => saveMessageSettings(tx, T, { hours: 2, secondHours: 1, ...texts }));

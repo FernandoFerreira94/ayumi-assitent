@@ -2,6 +2,7 @@
 import postgres from "postgres";
 import { afterAll, beforeAll, beforeEach, describe, expect, it, vi } from "vitest";
 import { MessagingOfflineError, MessagingTransientError, type MessagingPort } from "@/features/messaging/port";
+import { fakePort } from "../fake-port";
 
 const url = process.env.DATABASE_URL;
 const d = url ? describe : describe.skip;
@@ -16,13 +17,13 @@ d("aviso de remarcação no WhatsApp (Postgres real)", () => {
   // Porta falsa: guarda o que saiu; `fail` faz a próxima chamada lançar
   let sent: { to: string; text: string }[] = [];
   let fail: Error | null = null;
-  const port: MessagingPort = {
-    sendText: async (to, text) => {
+  const port = fakePort({
+    sendText: async (to: string, text: string) => {
       if (fail) throw fail;
       sent.push({ to, text });
       return { id: `wa-${sent.length}-${Math.random()}` };
     },
-  };
+  });
 
   beforeAll(async () => {
     ({ withTenant } = await import("@/db/client"));
@@ -77,6 +78,10 @@ d("aviso de remarcação no WhatsApp (Postgres real)", () => {
     expect(sent[0].text).toContain("📍 Rua A, 10");
     expect(sent[0].text).not.toContain("Ana");
     expect(sent[0].text).not.toContain("1 - Confirmado");
+    // Modelo "remarcacao": nome, data nova e hora nova
+    expect(port.notices).toHaveLength(1);
+    expect(port.notices[0]).toMatchObject({ kind: "remarcacao", vars: { nome: "Ana", hora: "15:30" } });
+    expect(port.notices[0].vars.data).toContain("12/03");
     const r = await row(id);
     expect(r.reschedule_notice_at).toBeNull();
     expect(new Date(r.notified_starts_at).toISOString()).toBe("2030-03-12T18:30:00.000Z");

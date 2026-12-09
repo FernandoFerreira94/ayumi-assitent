@@ -2,6 +2,7 @@
 import postgres from "postgres";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import { MessagingOfflineError } from "@/features/messaging/port";
+import { fakePort } from "../fake-port";
 
 const url = process.env.DATABASE_URL;
 const d = url ? describe : describe.skip;
@@ -14,13 +15,13 @@ d("parabéns automático às 9h (Postgres real)", () => {
   let withTenant: typeof import("@/db/client").withTenant;
   const sent: string[] = [];
   let offline = false;
-  const port = {
+  const port = fakePort({
     sendText: async (to: string, t: string) => {
       if (offline) throw new MessagingOfflineError("fora");
       sent.push(`${to}|${t}`);
       return { id: `b${sent.length}` };
     },
-  };
+  });
   const portFor = async (t: { instance: string | null }) => (t.instance?.startsWith("bday-") ? port : null);
   const NOW = new Date("2031-03-05T12:00:00Z"); // 09:00 BRT, 05/03
 
@@ -62,6 +63,8 @@ d("parabéns automático às 9h (Postgres real)", () => {
     expect(sent).toEqual([
       "+5511900000001|Feliz aniversário, Ana! 🎉 Toda a equipe do Estúdio Aniv deseja um dia lindo.",
     ]);
+    // Modelo "aniversario": só o nome
+    expect(port.notices).toEqual([{ kind: "aniversario", vars: { nome: "Ana" }, text: expect.any(String) }]);
     const msgs = await admin`select kind, direction, delivery from messages where tenant_id = ${T}`;
     expect(msgs).toHaveLength(1);
     expect(msgs[0]).toMatchObject({ kind: "reminder", direction: "out" });

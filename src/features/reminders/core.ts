@@ -4,11 +4,12 @@ import { sessionUseSql } from "@/features/wallet/packages";
 import { paidCentsOf } from "@/features/wallet/core";
 import { parseSessionUse, type SessionUse } from "@/features/wallet/session-use";
 import { tenants } from "@/db/schema";
+import { buildNotice } from "@/features/messaging/notice";
 import type { MessagingPort } from "@/features/messaging/port";
 import { MessagingOfflineError, MessagingRejectedError, sendFailReason } from "@/features/messaging/port";
 import { recordMessage } from "@/features/messaging/store";
 import { isQuietHour } from "./quiet";
-import { isDepositDue, reminderText } from "./text";
+import { isDepositDue, noticeVars, reminderText } from "./text";
 import { proofUnderReview, recentUnpaidWarning, sendDepositDue } from "./deposit-due";
 import { errCode } from "@/lib/log";
 import { mapLinkUrl } from "@/features/salon/map-link";
@@ -167,11 +168,12 @@ export async function sendReminders(tx: Tx, port: MessagingPort, now: Date): Pro
             { ...data, deposit: data.deposit! },
             { ...opts, template: salon?.depositTemplate },
             now,
-            (t) => port.sendText(a.phone, t),
+            (t, notice) => port.sendNotice(a.phone, notice),
           )
         : await (async () => {
             const t = reminderText(a.proofPending ? { ...data, deposit: null } : data, now, opts, a.confirmed);
-            return { text: t, ...(await port.sendText(a.phone, t)) };
+            const notice = buildNotice("lembrete", t, noticeVars(data, now, opts, "word"));
+            return { text: t, ...(await port.sendNotice(a.phone, notice)) };
           })();
       sent++;
       // Entra na conversa da cliente. Num savepoint e fora do catch de envio: se gravar falhar,

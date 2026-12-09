@@ -1,6 +1,7 @@
 // @vitest-environment node
 import postgres from "postgres";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
+import { fakePort } from "../fake-port";
 
 const url = process.env.DATABASE_URL;
 const d = url ? describe : describe.skip;
@@ -15,7 +16,7 @@ d("eco do WhatsApp x mensagem do sistema (Postgres real)", () => {
   const now = new Date();
   const at = (h: number) => new Date(now.getTime() + h * 3_600_000).toISOString();
   const deps = {
-    portFor: async () => ({ sendText: async () => ({ id: "nunca" }) }),
+    portFor: async () => (fakePort({ sendText: async () => ({ id: "nunca" }) })),
     push: null,
     now,
   };

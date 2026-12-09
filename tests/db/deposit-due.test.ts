@@ -1,11 +1,15 @@
 // @vitest-environment node
 import postgres from "postgres";
 import { afterAll, beforeAll, beforeEach, describe, expect, it, vi } from "vitest";
+import { fakePort } from "../fake-port";
 
 const sent = vi.hoisted(() => [] as string[]);
 const fail = vi.hoisted(() => ({ next: false }));
+type NoticeLike = { kind: import("@/features/messaging/notice").TemplateKey; vars: Record<string, string>; text: string };
+const notices = vi.hoisted(() => [] as { kind: string; vars: Record<string, string>; text: string }[]);
 vi.mock("@/features/messaging/evolution", () => ({
-  messagingForInstance: () => ({
+  messagingForInstance: () => {
+    const p = {
     sendText: async (_to: string, text: string) => {
       if (fail.next) {
         fail.next = false;
@@ -15,7 +19,16 @@ vi.mock("@/features/messaging/evolution", () => ({
       sent.push(text.replace(/\u00a0/g, " "));
       return { id: `dd${sent.length}` };
     },
-  }),
+  };
+    return {
+      ...p,
+      sendNotice: async (to: string, n: NoticeLike) => {
+        (await import("@/features/messaging/notice")).assertNoticeVars(n);
+        notices.push(n);
+        return p.sendText(to, n.text);
+      },
+    };
+  },
 }));
 
 const url = process.env.DATABASE_URL;
@@ -30,7 +43,7 @@ d("sinal pendente no lugar do lembrete (Postgres real)", () => {
   let core: typeof import("@/features/reminders/core");
   let nudge: typeof import("@/features/reminders/nudge");
   let am: typeof import("@/features/messaging/appointment-messages");
-  const port = {
+  const port = fakePort({
     sendText: async (_to: string, text: string) => {
       if (fail.next) {
         fail.next = false;
@@ -40,7 +53,7 @@ d("sinal pendente no lugar do lembrete (Postgres real)", () => {
       sent.push(text.replace(/\u00a0/g, " "));
       return { id: `w${sent.length}` };
     },
-  };
+  });
 
   /** Horário com sinal de R$ 30 pedido; `paid` = quanto já entrou no extrato. */
   const appt = async (h: number, opts: { paid?: number; status?: string; reminder?: string | null } = {}) => {
@@ -239,5 +252,14 @@ d("sinal pendente no lugar do lembrete (Postgres real)", () => {
     await second();
     expect(sent).toHaveLength(1);
     expect(sent[0]).toContain("falta o sinal de R$ 30,00");
+  });
+
+  // Todo aviso do arquivo passou pela porta com as variáveis completas do modelo (a porta falsa confere TEMPLATE_VARS)
+  it("avisos do salão saem como sendNotice, com o tipo e as variáveis do modelo", async () => {
+    const { TEMPLATE_VARS } = await import("@/features/messaging/notice");
+    expect(notices.length).toBeGreaterThan(0);
+    for (const n of notices) expect(Object.keys(n.vars)).toEqual([...TEMPLATE_VARS[n.kind as keyof typeof TEMPLATE_VARS]]);
+    const kinds = new Set(notices.map((n) => n.kind));
+    for (const k of ["cobranca"]) expect(kinds).toContain(k);
   });
 });

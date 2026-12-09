@@ -1,6 +1,7 @@
 // @vitest-environment node
 import postgres from "postgres";
 import { afterAll, beforeAll, describe, expect, it, vi } from "vitest";
+import { fakePort } from "../fake-port";
 
 // Horário de silêncio (21h–6h) controlado pelo teste: parte daqui usa o relógio real
 const quiet = vi.hoisted(() => ({ on: false }));
@@ -20,13 +21,13 @@ d("resposta da cliente pelo WhatsApp (Postgres real)", () => {
   const now = new Date("2026-11-10T15:00:00Z");
   const sent: string[] = [];
   let ackSeq = 0;
-  const port = () => ({
+  const port = () => (fakePort({
       sendText: async (to: string, t: string) => {
         sent.push(`${to}|${t}`);
         // Id único em todo o arquivo (o sent é zerado entre testes; o id da Evolution nunca se repete)
         return { id: `ack${++ackSeq}` };
       },
-    });
+    }));
   const deps = { portFor: async () => port(), push: null, now };
   const msg = (id: string, text: string, over: object = {}) => ({
     tenantId: T,

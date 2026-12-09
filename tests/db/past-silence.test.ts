@@ -1,6 +1,7 @@
 // @vitest-environment node
 import postgres from "postgres";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
+import { fakePort } from "../fake-port";
 
 // Matriz "horário já passou": nenhum envio AUTOMÁTICO sai para atendimento cujo início ficou para trás, seja qual
 // for o status e qualquer que seja o marcador pendente (nova tentativa, aviso de remarcação/cancelamento/sinal,
@@ -14,12 +15,12 @@ d("silêncio automático para horário passado (Postgres real)", () => {
   let runReminders: typeof import("@/features/reminders/run").runReminders;
   let sendBookingMessage: typeof import("@/features/messaging/booking-send").sendBookingMessage;
   const sent: string[] = [];
-  const portFor = async () => ({
+  const portFor = async () => (fakePort({
     sendText: async (to: string, t: string) => {
       sent.push(`${to}|${t}`);
       return { id: `m${sent.length}` };
     },
-  });
+  }));
   const now = new Date();
   const at = (h: number) => new Date(now.getTime() + h * 3_600_000).toISOString();
 

@@ -1,8 +1,9 @@
 import { describe, expect, it } from "vitest";
 import { isJpeg, photoBody, sendDirect, sendDirectImage } from "@/features/messaging/send";
 import { MessagingOfflineError, MessagingTransientError, type MessagingPort } from "@/features/messaging/port";
+import { fakePort } from "../fake-port";
 
-const port = (impl: MessagingPort["sendText"]): MessagingPort => ({ sendText: impl });
+const port = (impl: MessagingPort["sendText"]): MessagingPort => (fakePort({ sendText: impl }));
 
 describe("mensagem avulsa para a cliente", () => {
   it("envia para o número da cliente com o texto digitado", async () => {

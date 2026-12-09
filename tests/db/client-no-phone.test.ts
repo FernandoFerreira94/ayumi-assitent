@@ -1,6 +1,7 @@
 // @vitest-environment node
 import postgres from "postgres";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
+import { fakePort } from "../fake-port";
 
 const url = process.env.DATABASE_URL;
 const d = url ? describe : describe.skip;
@@ -63,7 +64,7 @@ d("cliente sem telefone (Postgres real)", () => {
     expect(await withTenant(T, (tx) => claimDue(tx, now))).toHaveLength(0);
     expect((await admin`select reminder_sent_at from appointments where id = ${A}`)[0].reminder_sent_at).toBeNull();
     const sent: string[] = [];
-    const port = { sendText: async (_to: string, t: string) => (sent.push(t), { id: "x" }) };
+    const port = fakePort({ sendText: async (_to: string, t: string) => (sent.push(t), { id: "x" }) });
     const r = await withTenant(T, (tx) => sendRescheduleNotice(tx, T, A, port, now));
     expect(r).toBe("no_phone");
     expect(sent).toHaveLength(0);

@@ -120,3 +120,11 @@ Número de WhatsApp **da própria Bubbly**, separado dos salões, para quem cheg
 
 - `messaging/window.ts`: `isWindowOpen(lastInboundAt, now)` (aberta só com menos de 24h; exatamente 24h fecha) e `lastInboundAt(tx, tenantId, phoneE164)` (maior `messages.created_at` com `direction='in'` da cliente com esse telefone no salão; mensagem `out` ou de outro salão não conta).
 - Sem índice novo: a consulta usa `clients_tenant_id_phone_e164_key` e `messages_client_created` (explain em volume: 0,2 ms).
+
+## Avisos do salão por `sendNotice` (WhatsApp oficial), 09/12
+
+- Aviso iniciado pelo salão sai por `port.sendNotice(to, notice)` (ou `sendNoticeDirect`, em `send.ts`, com a mesma tradução de erros de `sendDirect`). `notice = { kind, vars, text }`, em `messaging/notice.ts`: `TemplateKey`, `TEMPLATE_VARS` (ordem das variáveis do modelo, spec §4.5), `buildNotice(kind, text, origem)` (pega só as variáveis do modelo e lança `notice_vars_missing` se faltar) e `assertNoticeVars`. Evolution manda `notice.text` por `sendText`: o texto da cliente não mudou. A Meta (Tarefa 6) decide entre texto e modelo.
+- Chaves: `lembrete` (`reminders/core`, `nudge`, `sendConfirmRequestNow`), `agendamento_confirmado` (`booking-send`), `remarcacao` (`reschedule-send`), `cancelamento` (`cancel-send`), `cobranca` (sinal pendente em `deposit-due`, `charge-actions`, `scheduled-link`, código Pix de `booking-send`, `pay-instructions` e `scheduled-link`), `link_vencido` (`payments/unpaid-warning`), `pagamento_recebido` (`deposit-send`), `aniversario` (`birthday-run`), `pacote` (`wallet/package-nudge`). `convite_conversa` só tem a chave (entra no plano 2).
+- Variáveis do horário vêm de `reminders/text.noticeVars` (`data` = "hoje/amanhã/dia 12/11" no lembrete, "amanhã, dia 11/11" nos demais). Em `cobranca`, `link` é o link do Mercado Pago, a chave Pix ou o código copia e cola.
+- Seguem em `sendText` (resposta à mensagem da cliente ou conversa livre): `inbound`, `pending`, `deposit-proofs/core`, `messaging/actions`, o Bolha e **`services/actions.applyServicePrice`** (aviso de preço alterado, sem modelo na spec: com janela fechada na Meta o envio é recusado, `notified` não sobe e nada é gravado).
+- Testes: `tests/fake-port.ts` (`fakePort` guarda `notices` e confere `TEMPLATE_VARS`); `tests/unit/notice.test.ts`.
