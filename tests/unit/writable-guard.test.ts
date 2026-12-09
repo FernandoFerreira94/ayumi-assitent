@@ -59,6 +59,7 @@ const ALLOWED: Record<string, string> = {
   "owner-notices/actions.ts:loadNotice": "leitura",
   "payments/charge-actions.ts:balanceOfferAction": "leitura",
   "payments/charge-actions.ts:scheduledLinkAction": "leitura",
+  "wallet/actions.ts:packageLinkShortcutsAction": "leitura",
   "products/actions.ts:productHistoryAction": "leitura",
   "returns/actions.ts:loadReturnSuggestions": "leitura",
   "salon/address-actions.ts:lookupCep": "consulta de CEP, não escreve",
