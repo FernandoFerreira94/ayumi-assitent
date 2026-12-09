@@ -27,30 +27,42 @@ const weekdayShort = (date: string) => {
   return wd.charAt(0).toUpperCase() + wd.slice(1);
 };
 
-/** 09:00 só vale se cai no expediente e fora da pausa; senão o link sai na abertura. */
-function defaultTime(date: string, day: NonNullable<Day>): string {
-  if (day.opens > DEFAULT_TIME || day.closes <= DEFAULT_TIME) return day.opens;
+/** Se `time` cai dentro da pausa do dia, pula para o fim dela. */
+function afterPause(date: string, day: NonNullable<Day>, time: string): string {
   const pause = dayBreak(date, day);
-  if (pause && toInstant(date, DEFAULT_TIME) >= pause.startsAt && toInstant(date, DEFAULT_TIME) < pause.endsAt)
-    return day.opens;
-  return DEFAULT_TIME;
+  const at = toInstant(date, time);
+  return pause && at >= pause.startsAt && at < pause.endsAt && day.breakEnd ? day.breakEnd.slice(0, 5) : time;
 }
 
-/** Atalhos do formulário: "Amanhã 9h" (ou o primeiro dia aberto) e, se a cliente tem sessão marcada, "Na 1ª sessão". */
-export function packageLinkShortcuts(hours: Day[], today: string, firstSession: string | null): LinkShortcut[] {
+/** Horário do atalho no dia: 09:00 se cabe no expediente, senão a abertura; dentro da pausa vai para o fim dela. */
+const shortcutTime = (date: string, day: NonNullable<Day>, preferred: string) =>
+  afterPause(date, day, day.opens > preferred || day.closes <= preferred ? day.opens : preferred);
+
+/**
+ * Atalhos do formulário: "Amanhã 9h" (ou o primeiro dia aberto) e, se a cliente tem sessão marcada, "Na 1ª sessão".
+ * Todo atalho passa na mesma regra de checkPackageLinkAt; o que cairia fora do expediente, no passado ou a menos de
+ * 15 min de `now` é omitido (ou, no de amanhã, pula para o próximo dia aberto).
+ */
+export function packageLinkShortcuts(hours: Day[], today: string, firstSession: string | null, now: Date): LinkShortcut[] {
   const out: LinkShortcut[] = [];
   const tomorrow = addDays(today, 1);
   for (let i = 0; i < LOOKAHEAD_DAYS; i++) {
     const date = addDays(tomorrow, i);
     const day = hours[weekdayOf(date)];
     if (!day) continue;
-    const time = defaultTime(date, day);
-    const label = date === tomorrow && time === DEFAULT_TIME ? "Amanhã 9h" : `${date === tomorrow ? "Amanhã" : weekdayShort(date)} ${hhmm(time)}`;
+    const time = shortcutTime(date, day, DEFAULT_TIME);
+    if (!(checkPackageLinkAt(hours, date, time, now.getTime()) instanceof Date)) continue;
+    const label =
+      date === tomorrow && time === DEFAULT_TIME ? "Amanhã 9h" : `${date === tomorrow ? "Amanhã" : weekdayShort(date)} ${hhmm(time)}`;
     out.push({ key: "tomorrow", date, time, label });
     break;
   }
   const sessionDay = firstSession ? hours[weekdayOf(firstSession)] : null;
-  if (firstSession && sessionDay) out.push({ key: "first_session", date: firstSession, time: sessionDay.opens, label: "Na 1ª sessão" });
+  if (firstSession && sessionDay) {
+    const time = afterPause(firstSession, sessionDay, sessionDay.opens);
+    if (checkPackageLinkAt(hours, firstSession, time, now.getTime()) instanceof Date)
+      out.push({ key: "first_session", date: firstSession, time, label: "Na 1ª sessão" });
+  }
   return out;
 }
 
