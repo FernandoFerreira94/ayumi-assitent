@@ -199,4 +199,20 @@ d("pagamento do link do pacote (Postgres real)", () => {
     expect(await withTenant(T, (tx) => pk.cancelPendingPackage(tx, id))).toBe("cancelled");
     expect(await status(c.id)).toBe("cancelled");
   });
+  it("estorno anula só o crédito do próprio pagamento", async () => {
+    const id = await pkg();
+    const c = await charge(id);
+    const p1 = pay(c.id);
+    const p2 = pay(c.id, { method: "cartao" });
+    await apply(p1);
+    expect(await apply(p2)).toBe("package_credit");
+    const credits = async () =>
+      admin`select amount_cents, external_id, reverses_id, reason from client_ledger where client_package_id = ${id} and kind = 'credit_in' order by amount_cents`;
+    expect((await credits())[0]).toMatchObject({ reason: "Pacote pago duas vezes pelo Mercado Pago" });
+    expect(await apply({ ...p1, status: "refunded" })).toBe("refunded");
+    expect(await credits()).toHaveLength(1); // o crédito do p2 segue
+    expect(await apply({ ...p2, status: "refunded" })).toBe("refunded");
+    const after = await credits();
+    expect(after.map((x) => x.amount_cents)).toEqual([-22500, 22500]);
+  });
 });

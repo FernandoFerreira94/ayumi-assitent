@@ -374,6 +374,8 @@ async function applyPackagePayment(
   // "already" = pacote já ativado: o mesmo pagamento de novo (webhook repetido) é duplicado; um pagamento NOVO na
   // mesma cobrança (Pix pago duas vezes, Pix e depois cartão) não pode sumir: vira crédito, como o do pacote cancelado.
   if (outcome === "cancelled" || outcome === "already") {
+    const reason =
+      outcome === "already" ? "Pacote pago duas vezes pelo Mercado Pago" : "Pacote cancelado pago pelo Mercado Pago";
     const base = { tenantId: c.tenantId, clientId: c.clientId, clientPackageId: c.clientPackageId };
     const rows = await tx
       .insert(clientLedger)
@@ -382,7 +384,7 @@ async function applyPackagePayment(
         kind: "payment",
         amountCents: p.amountCents,
         method: p.method,
-        reason: "Pacote cancelado pago pelo Mercado Pago",
+        reason,
         externalId,
         occurredAt: now,
       })
@@ -393,7 +395,9 @@ async function applyPackagePayment(
       ...base,
       kind: "credit_in",
       amountCents: p.amountCents,
-      reason: "Pacote cancelado pago pelo Mercado Pago",
+      reason,
+      // Liga o crédito ao pagamento que o gerou: o estorno daquele pagamento anula só este crédito
+      externalId: `${externalId}:credit`,
       occurredAt: now,
     });
   }
@@ -425,15 +429,15 @@ async function reverseProviderPayment(tx: Tx, chargeId: string, externalId: stri
     })
     .onConflictDoNothing()
     .returning({ id: clientLedger.id });
-  // Pacote vendido por link: as sessões ficam como estão (decisão do salão). Se o pagamento tinha virado crédito
-  // (pacote cancelado), o crédito sai junto, senão a cliente guardaria um dinheiro que já voltou para ela.
+  // Pacote vendido por link: as sessões ficam como estão (decisão do salão). Se ESTE pagamento tinha virado crédito
+  // (pacote cancelado ou pago duas vezes), só o crédito dele sai junto; o de outro pagamento continua.
   if (rows.length > 0 && orig.clientPackageId) {
     const credits = await tx
       .select()
       .from(clientLedger)
       .where(
         and(
-          eq(clientLedger.clientPackageId, orig.clientPackageId),
+          eq(clientLedger.externalId, `${externalId}:credit`),
           eq(clientLedger.kind, "credit_in"),
           isNull(clientLedger.reversesId),
           sql`not exists (select 1 from client_ledger r where r.reverses_id = ${clientLedger.id})`,
