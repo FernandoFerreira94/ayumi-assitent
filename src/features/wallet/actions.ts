@@ -1,6 +1,6 @@
 "use server";
 
-import { and, eq, isNotNull } from "drizzle-orm";
+import { and, eq, isNotNull, isNull } from "drizzle-orm";
 import { revalidatePath } from "next/cache";
 import { withTenant, type Tx } from "@/db/client";
 import { clientPackages, clients, tenants } from "@/db/schema";
@@ -266,11 +266,7 @@ const LINK_FAILURE: Record<Exclude<PackageLinkOutcome, "sent">, ErrorCode> = {
 
 type SaleTx = { refused: ErrorCode; field?: string } | { sold: Awaited<ReturnType<typeof sellPackage>> };
 
-const CHECK_FAILURE = {
-  closed: "PACKAGE_LINK_CLOSED",
-  too_soon: "PACKAGE_LINK_TOO_SOON",
-  invalid: "VALIDATION",
-} as const;
+const CHECK_FAILURE = { closed: "PACKAGE_LINK_CLOSED", too_soon: "PACKAGE_LINK_TOO_SOON", invalid: "VALIDATION" } as const;
 
 /** Vale para vender "por link": Mercado Pago ligado e cliente com telefone que não pediu SAIR. */
 async function linkSaleBlocker(tx: Tx, tenantId: string, clientId: string): Promise<ErrorCode | null> {
@@ -351,11 +347,7 @@ export async function sellPackageAction(input: {
     const sold = result.sold;
     revalidatePackages();
     // Fora da transação da venda: o envio abre a própria e nunca lança
-    const link: SaleLink | null = !isLink
-      ? null
-      : scheduled
-        ? "scheduled"
-        : await sendPackageLinkNow(tenantId, sold.clientPackageId);
+    const link: SaleLink | null = !isLink ? null : scheduled ? "scheduled" : await sendPackageLinkNow(tenantId, sold.clientPackageId);
     if (link === "sent") revalidatePackages();
     return ok({
       name: sold.name,
@@ -407,11 +399,7 @@ export async function setPackageLinkAtAction(
     return await withTenant(tenantId, async (tx) => {
       await lockTenant(tx, tenantId);
       const [p] = await tx
-        .select({
-          linkAt: clientPackages.linkAt,
-          awaiting: clientPackages.awaitingCents,
-          cancelledAt: clientPackages.cancelledAt,
-        })
+        .select({ linkAt: clientPackages.linkAt, awaiting: clientPackages.awaitingCents, cancelledAt: clientPackages.cancelledAt })
         .from(clientPackages)
         .where(eq(clientPackages.id, clientPackageId));
       if (!p) return fail("NOT_FOUND");
@@ -444,10 +432,7 @@ export async function cancelPackageSaleAction(clientPackageId: unknown): Promise
     const r = await withTenant(tenantId, async (tx) => {
       await lockTenant(tx, tenantId);
       // cancelPendingPackage trata linha ausente como "already"; id errado ou de outro salão (RLS) é NOT_FOUND
-      const [exists] = await tx
-        .select({ id: clientPackages.id })
-        .from(clientPackages)
-        .where(eq(clientPackages.id, clientPackageId));
+      const [exists] = await tx.select({ id: clientPackages.id }).from(clientPackages).where(eq(clientPackages.id, clientPackageId));
       return exists ? cancelPendingPackage(tx, clientPackageId) : "not_found";
     });
     if (r === "not_found") return fail("NOT_FOUND");
@@ -597,28 +582,40 @@ export async function loadRunningPromotions(clientId?: string): Promise<ActionRe
 
 /**
  * Pacotes da cliente com sessão sobrando (folha de agendar): a tela mostra antes de salvar "Sessão 3 de 6" e o
- * total certo, com a mesma regra que o servidor usa ao gravar (`session-use.chooseSession`).
+ * total certo, com a mesma regra que o servidor usa ao gravar (`session-use.chooseSession`). Junto vão o que o
+ * selo "Pacote à venda" precisa saber da cliente: quais modelos ela já comprou (venda cancelada não conta) e os
+ * serviços de venda pendente (mesmo sem sessão sobrando), para não oferecer o que a venda recusaria ou duplicaria.
  */
-export async function loadClientPackages(clientId: string): Promise<ActionResult<PackageOnHand[]>> {
+export async function loadClientPackages(
+  clientId: string,
+): Promise<ActionResult<{ packages: PackageOnHand[]; boughtTemplateIds: string[]; pendingServiceIds: string[] }>> {
   const { tenantId } = await requireTenant();
   if (!z.string().uuid().safeParse(clientId).success) return fail("VALIDATION", "clientId");
   try {
-    const rows = await withTenant(tenantId, (tx) => clientPackageList(tx, clientId, todayStr()));
-    return ok(
-      rows
-        .filter((p) => p.usable > 0)
-        .map(({ id, name, serviceIds, sessionsTotal, priceCents, expiresOn, left, usable, pending }) => ({
-          id,
-          name,
-          serviceIds,
-          sessionsTotal,
-          priceCents,
-          expiresOn,
-          left,
-          usable,
-          pending,
-        })),
-    );
+    return await withTenant(tenantId, async (tx) => {
+      const rows = await clientPackageList(tx, clientId, todayStr());
+      const bought = await tx
+        .selectDistinct({ templateId: clientPackages.templateId })
+        .from(clientPackages)
+        .where(and(eq(clientPackages.clientId, clientId), isNull(clientPackages.cancelledAt)));
+      return ok({
+        packages: rows
+          .filter((p) => p.usable > 0)
+          .map(({ id, name, serviceIds, sessionsTotal, priceCents, expiresOn, left, usable, pending }) => ({
+            id,
+            name,
+            serviceIds,
+            sessionsTotal,
+            priceCents,
+            expiresOn,
+            left,
+            usable,
+            pending,
+          })),
+        boughtTemplateIds: bought.flatMap((b) => (b.templateId ? [b.templateId] : [])),
+        pendingServiceIds: [...new Set(rows.filter((p) => p.pending).flatMap((p) => p.serviceIds))],
+      });
+    });
   } catch {
     return fail("UNKNOWN");
   }

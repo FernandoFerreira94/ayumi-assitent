@@ -156,7 +156,13 @@ export function BookingSteps(p: BookingStepsProps) {
   /** Promoção em %: vale também sobre o valor adicional (padrão: só sobre o serviço). */
   const [promoOnExtra, setPromoOnExtra] = useState(false);
   /** Pacotes da cliente escolhida (com sessão sobrando) e se esta vez usa o pacote. */
-  const [pkgs, setPkgs] = useState<{ clientId: string; list: PackageOnHand[] } | null>(null);
+  const [pkgs, setPkgs] = useState<{
+    clientId: string;
+    list: PackageOnHand[];
+    /** modelos que ela já comprou (vale para o limite "1 por cliente") e serviços de venda pendente */
+    bought: string[];
+    pendingServiceIds: string[];
+  } | null>(null);
   const [usePkg, setUsePkg] = useState(true);
   /** Pacotes à venda e valendo (não depende da cliente): vira o selo "Pacote à venda" no passo dos serviços. */
   const [offers, setOffers] = useState<TemplateView[]>([]);
@@ -218,8 +224,17 @@ export function BookingSteps(p: BookingStepsProps) {
     if (!clientId) return;
     let alive = true;
     void loadClientPackages(clientId)
-      .then((r) => alive && setPkgs({ clientId, list: r.ok ? r.data : [] }))
-      .catch(() => alive && setPkgs({ clientId, list: [] }));
+      .then(
+        (r) =>
+          alive &&
+          setPkgs({
+            clientId,
+            list: r.ok ? r.data.packages : [],
+            bought: r.ok ? r.data.boughtTemplateIds : [],
+            pendingServiceIds: r.ok ? r.data.pendingServiceIds : [],
+          }),
+      )
+      .catch(() => alive && setPkgs({ clientId, list: [], bought: [], pendingServiceIds: [] }));
     return () => {
       alive = false;
     };
@@ -570,8 +585,16 @@ export function BookingSteps(p: BookingStepsProps) {
                     : []
                 }
                 promos={promos}
-                offers={offers}
-                offerTo={clientId && client ? { id: clientId, name: client.label } : null}
+                // O selo espera os pacotes da cliente carregarem: não pisca nem oferece o que ela já tem
+                offers={
+                  pkgs && pkgs.clientId === clientId
+                    ? offers.filter((t) => t.maxClients === null || !pkgs.bought.includes(t.id))
+                    : []
+                }
+                pendingServiceIds={pkgs && pkgs.clientId === clientId ? pkgs.pendingServiceIds : []}
+                offerTo={
+                  pkgs && pkgs.clientId === clientId && clientId && client ? { id: clientId, name: client.label } : null
+                }
                 phone={client && !client.noPhone ? (client.hint ?? "") : ""}
                 linkEnabled={extras?.linkEnabled ?? false}
                 onSold={() => setPkgTick((n) => n + 1)}
@@ -963,6 +986,7 @@ export function ServiceStep({
   packages,
   promos,
   offers,
+  pendingServiceIds,
   offerTo,
   phone,
   linkEnabled,
@@ -978,6 +1002,8 @@ export function ServiceStep({
   promos: RunningPromotion[];
   /** pacotes à venda e valendo; o selo só aparece com cliente escolhida e sem pacote dela para o serviço */
   offers: TemplateView[];
+  /** serviços de uma venda de pacote ainda aberta (link não pago): não oferece de novo */
+  pendingServiceIds: string[];
   offerTo: { id: string; name: string } | null;
   phone: string;
   linkEnabled: boolean;
@@ -994,7 +1020,7 @@ export function ServiceStep({
           const on = value.includes(s.id);
           const pkg = packages.find((k) => k.serviceIds.includes(s.id));
           const offer = pkg ? null : bestPromotion(promos, [{ id: s.id, priceCents: s.priceCents }]);
-          const sale = pkg || !offerTo ? null : offerForService(offers, s.id);
+          const sale = pkg || !offerTo || pendingServiceIds.includes(s.id) ? null : offerForService(offers, s.id);
           return (
             <li key={s.id}>
               <button

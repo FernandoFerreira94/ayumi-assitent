@@ -1,5 +1,6 @@
 // @vitest-environment node
 import postgres from "postgres";
+import { sql } from "drizzle-orm";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 
 const url = process.env.DATABASE_URL;
@@ -7,7 +8,7 @@ const d = url ? describe : describe.skip;
 
 d("horário que segura sessão de pacote ainda não pago (Postgres real)", () => {
   let admin: ReturnType<typeof postgres>;
-  let T: string, svc: string, cli: string, tpl: string;
+  let T: string, svc: string, svc2: string, cli: string, tpl: string;
   let withTenant: typeof import("@/db/client").withTenant;
   let pk: typeof import("@/features/wallet/packages");
   let core: typeof import("@/features/appointments/core");
@@ -49,6 +50,8 @@ d("horário que segura sessão de pacote ainda não pago (Postgres real)", () =>
     [{ id: T }] = await admin`insert into tenants (name) values ('Estúdio Pendente') returning id`;
     [{ id: svc }] =
       await admin`insert into services (tenant_id,name,duration_min,price_cents) values (${T},'Unha',60,5000) returning id`;
+    [{ id: svc2 }] =
+      await admin`insert into services (tenant_id,name,duration_min,price_cents) values (${T},'Esmalte',30,3000) returning id`;
     [{ id: cli }] =
       await admin`insert into clients (tenant_id,name,phone_e164) values (${T},'Ana','+5511977775555') returning id`;
     tpl = (await withTenant(T, (tx) =>
@@ -110,5 +113,99 @@ d("horário que segura sessão de pacote ainda não pago (Postgres real)", () =>
     expect(await appt(r.data.id)).toMatchObject({ client_package_id: null, price_cents: 5000, paid_at: null });
     expect(await withTenant(T, (tx) => pk.cancelPendingPackage(tx, s.clientPackageId))).toBe("already");
     expect((await kinds(r.data.id)).filter((k) => k.kind === "session_return")).toHaveLength(1);
+  });
+
+  it("sessionUseSql counts the whole pending package: 1 reserve of 4 leaves 3", async () => {
+    await dropOld();
+    const s = await sellLink();
+    if (!s.ok) throw new Error(s.reason);
+    const r = await book();
+    if (!r.ok) throw new Error(r.code);
+    const { parseSessionUse } = await import("@/features/wallet/session-use");
+    const [raw] = await withTenant(T, (tx) =>
+      tx
+        .select({ s: pk.sessionUseSql(sql`a.id`, sql`a.client_package_id`, sql`a.starts_at`) })
+        .from(sql`appointments a`)
+        .where(sql`a.id = ${r.data.id}`),
+    );
+    expect(parseSessionUse(raw!.s)).toEqual({ name: "Pague 3 leve 4", n: 1, total: 4, left: 3 });
+  });
+
+  it("cancelPendingPackage with several services and money already paid keeps paid_at only when covered", async () => {
+    await dropOld();
+    const s = await sellLink();
+    if (!s.ok) throw new Error(s.reason);
+    const r = await withTenant(T, (tx) =>
+      core.insertAppointment(tx, T, {
+        clientId: cli,
+        serviceIds: [svc, svc2],
+        date: "2030-08-02",
+        time: `${String((hour += 2) - 2).padStart(2, "0")}:00`,
+        payment: { method: "pix" },
+      }),
+    );
+    if (!r.ok) throw new Error(r.code);
+    // sessão cobre a Unha (5000 → 3750) e o Esmalte (3000) fica por conta da cliente
+    expect(await appt(r.data.id)).toMatchObject({ price_cents: 6750 });
+    expect((await appt(r.data.id)).paid_at).not.toBeNull();
+    await withTenant(T, (tx) => pk.cancelPendingPackage(tx, s.clientPackageId));
+    // preço cheio 8000; só entraram 3000, então deixa de estar pago
+    expect(await appt(r.data.id)).toMatchObject({ client_package_id: null, price_cents: 8000, paid_at: null });
+
+    // com o preço cheio já pago, continua pago
+    await dropOld();
+    const s2 = await sellLink();
+    if (!s2.ok) throw new Error(s2.reason);
+    const r2 = await withTenant(T, (tx) =>
+      core.insertAppointment(tx, T, {
+        clientId: cli,
+        serviceIds: [svc, svc2],
+        date: "2030-08-02",
+        time: `${String((hour += 2) - 2).padStart(2, "0")}:00`,
+        payment: { method: "pix" },
+      }),
+    );
+    if (!r2.ok) throw new Error(r2.code);
+    await admin`insert into client_ledger (tenant_id, client_id, appointment_id, kind, amount_cents, method)
+      values (${T}, ${cli}, ${r2.data.id}, 'payment', 5000, 'pix')`;
+    await withTenant(T, (tx) => pk.cancelPendingPackage(tx, s2.clientPackageId));
+    const after = await appt(r2.data.id);
+    expect(after).toMatchObject({ client_package_id: null, price_cents: 8000 });
+    expect(after.paid_at).not.toBeNull();
+  });
+
+  it("a cancelled sale is not a purchase: 1-per-client template can be sold again", async () => {
+    const one = (await withTenant(T, (tx) =>
+      pk.createTemplate(tx, T, {
+        kind: "sessions",
+        name: "Só 1 por cliente",
+        serviceIds: [svc],
+        sessionsPaid: null,
+        sessionsTotal: 2,
+        priceCents: 9000,
+        startsOn: null,
+        endsOn: null,
+        maxClients: 5,
+      }),
+    ))!;
+    const sell = () =>
+      withTenant(T, (tx) =>
+        pk.sellPackage(tx, {
+          tenantId: T,
+          clientId: cli,
+          templateId: one,
+          method: "link",
+          today: "2030-08-01",
+          link: { chargeCents: 9000, linkAt: null },
+        }),
+      );
+    const first = await sell();
+    if (!first.ok) throw new Error(first.reason);
+    expect(await sell()).toMatchObject({ ok: false, reason: "already_bought" });
+    await withTenant(T, (tx) => pk.cancelPendingPackage(tx, first.clientPackageId));
+    const again = await sell();
+    expect(again.ok).toBe(true);
+    const row = (await withTenant(T, (tx) => pk.listTemplates(tx))).find((t) => t.id === one)!;
+    expect(row.soldClients).toBe(1);
   });
 });

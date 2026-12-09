@@ -89,9 +89,12 @@ export async function listTemplates(tx: Tx): Promise<TemplateRow[]> {
       .select({ templateId: clientPackages.templateId, n: countDistinct(clientPackages.clientId) })
       .from(clientPackages)
       .where(
-        inArray(
-          clientPackages.templateId,
-          rows.map((r) => r.id),
+        and(
+          inArray(
+            clientPackages.templateId,
+            rows.map((r) => r.id),
+          ),
+          isNull(clientPackages.cancelledAt),
         ),
       )
       .groupBy(clientPackages.templateId),
@@ -237,7 +240,7 @@ export async function sellPackage(
     const buyers = await tx
       .selectDistinct({ clientId: clientPackages.clientId })
       .from(clientPackages)
-      .where(eq(clientPackages.templateId, input.templateId));
+      .where(and(eq(clientPackages.templateId, input.templateId), isNull(clientPackages.cancelledAt)));
     if (buyers.some((b) => b.clientId === input.clientId)) return { ok: false, reason: "already_bought" };
     const status = promoStatus(t, input.today, buyers.length);
     if (status !== "running") return { ok: false, reason: status };
@@ -407,6 +410,11 @@ async function releaseHeldSessions(tx: Tx, clientPackageId: string) {
     .having(
       sql`sum(case when ${clientLedger.kind} = 'session_reserve' then ${clientLedger.sessions} else -${clientLedger.sessions} end) > 0`,
     );
+  if (!held.length) return;
+  const [pkg] = await tx
+    .select({ serviceIds: clientPackages.serviceIds })
+    .from(clientPackages)
+    .where(eq(clientPackages.id, clientPackageId));
   for (const h of held) {
     if (!h.appointmentId) continue;
     await tx.insert(clientLedger).values({
@@ -420,10 +428,6 @@ async function releaseHeldSessions(tx: Tx, clientPackageId: string) {
       reason: "Venda do pacote cancelada: sessão devolvida",
     });
     // O serviço que a sessão cobria volta a custar o preço cheio (o mais caro entre os do pacote, como na venda)
-    const [pkg] = await tx
-      .select({ serviceIds: clientPackages.serviceIds })
-      .from(clientPackages)
-      .where(eq(clientPackages.id, clientPackageId));
     const booked = await tx
       .select({ serviceId: appointmentServices.serviceId, priceCents: appointmentServices.priceCents })
       .from(appointmentServices)
@@ -566,7 +570,8 @@ export function sessionUseSql(id: SQL | Column, pkg: SQL | Column, startsAt: SQL
       'n', (select count(*) from appointments a2 where a2.client_package_id = cp.id
               and (a2.starts_at < ${startsAt} or (a2.starts_at = ${startsAt} and a2.id <= ${id}))
               and ${net(sql`a2.id`)} > 0),
-      'left', (select coalesce(sum(case when l.kind in ('session_grant', 'session_return') then l.sessions
+      'left', (case when cp.awaiting_cents is not null then cp.sessions_total else 0 end)
+              + (select coalesce(sum(case when l.kind in ('session_grant', 'session_return') then l.sessions
                  when l.kind in ('session_reserve', 'expire') then -l.sessions else 0 end), 0)
                from client_ledger l where l.client_package_id = cp.id))
     from client_packages cp where cp.id = ${pkg}) end`;

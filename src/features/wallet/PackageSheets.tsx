@@ -438,7 +438,13 @@ const PRICE_MODES: [PriceMode, string][] = [
   ["brl", "Em R$"],
   ["final", "Preço final"],
 ];
-export const NAME_IDEAS = ["Natal", "Black Friday", "Dia das Mães", "Dia dos Namorados", "Aniversário do estabelecimento"];
+export const NAME_IDEAS = [
+  "Natal",
+  "Black Friday",
+  "Dia das Mães",
+  "Dia dos Namorados",
+  "Aniversário do estabelecimento",
+];
 
 function NewTemplateSheet({ services, validDays, salon }: { services: Svc[]; validDays: number; salon: SalonInfo }) {
   const side = useSheetSide();
@@ -956,6 +962,8 @@ export function SellPackageSheet({
     setChosen(null);
     setQuery("");
     resetLink();
+    // Aberta pelo selo do agendamento: sempre volta ao pacote do selo
+    if (templateId) setPick(templateId);
   }
 
   function chooseLater(on: boolean) {

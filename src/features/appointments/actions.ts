@@ -103,13 +103,7 @@ export async function bookingSlots(
         const toBusy = (x: (typeof appts)[number]) => ({ startsAt: x.startsAt, endsAt: x.blockedUntil });
         const busy = [...appts.filter((x) => !isHold(x)).map(toBusy), ...blks];
         const reserved = appts.filter(isHold).map((x) => ({ ...toBusy(x), id: x.id }));
-        const grid = {
-          date,
-          day,
-          durationMin: withBuffer,
-          stepMin: 15,
-          notBefore: date === todayStr(now) ? now : undefined,
-        };
+        const grid = { date, day, durationMin: withBuffer, stepMin: 15, notBefore: date === todayStr(now) ? now : undefined };
         const slots = freeSlots({ ...grid, busy: [...busy, ...reserved] });
         return { slots, reserved: reservedSlots({ ...grid, busy, reserved }), closed: false };
       }),
@@ -566,10 +560,7 @@ const detailsInput = z.object({
   serviceIds: z.array(z.string().uuid()).min(1).max(5).optional(),
   /** Novo dia (AAAA-MM-DD) e horário (HH:MM); sem = o mesmo início */
   date: z.string().refine(isDateStr).optional(),
-  time: z
-    .string()
-    .regex(/^([01]\d|2[0-3]):[0-5]\d$/)
-    .optional(),
+  time: z.string().regex(/^([01]\d|2[0-3]):[0-5]\d$/).optional(),
   /** A dona escolheu avisar a cliente na pergunta ao salvar (padrão: não) */
   notify: z.boolean().optional(),
   /** Baixou o valor de um pago: devolver a diferença agora em vez de deixar como crédito */
@@ -582,7 +573,9 @@ const detailsInput = z.object({
  * "Editar" pelo card: muda cliente, serviços, duração, desconto, valor adicional e observação. Não muda o início
  * nem manda nada para a cliente (WhatsApp); o Google só é atualizado se o evento mudou (fim, cliente, serviços).
  */
-export async function editAppointmentDetailsAction(input: z.input<typeof detailsInput>): Promise<
+export async function editAppointmentDetailsAction(
+  input: z.input<typeof detailsInput>,
+): Promise<
   ActionResult<{
     sync: SyncResult | null;
     message: BookingMessageResult | null;
@@ -603,22 +596,15 @@ export async function editAppointmentDetailsAction(input: z.input<typeof details
   const extraCents = p.data.extraRaw.trim() ? parseExtraCents(p.data.extraRaw) : null;
   try {
     const res = await withTenant(tenantId, (tx) =>
-      editDetails(
-        tx,
-        tenantId,
-        p.data.id,
-        {
-          durationMin: p.data.durationMin,
-          discount,
-          extra: extraCents ? { cents: extraCents, label: p.data.extraLabel.trim().slice(0, 60) || null } : null,
-          notes: p.data.notes.trim().slice(0, 300) || null,
-          clientId: p.data.clientId,
-          serviceIds: p.data.serviceIds,
-          startsAt: p.data.date && p.data.time ? toInstant(p.data.date, p.data.time) : undefined,
-        },
-        p.data.notify && !p.data.clientId ? "now" : "skip",
-        { refundNow: p.data.refundNow === true, createdBy: userId, replace: p.data.replace },
-      ),
+      editDetails(tx, tenantId, p.data.id, {
+        durationMin: p.data.durationMin,
+        discount,
+        extra: extraCents ? { cents: extraCents, label: p.data.extraLabel.trim().slice(0, 60) || null } : null,
+        notes: p.data.notes.trim().slice(0, 300) || null,
+        clientId: p.data.clientId,
+        serviceIds: p.data.serviceIds,
+        startsAt: p.data.date && p.data.time ? toInstant(p.data.date, p.data.time) : undefined,
+      }, p.data.notify && !p.data.clientId ? "now" : "skip", { refundNow: p.data.refundNow === true, createdBy: userId, replace: p.data.replace }),
     );
     if (!res.ok) return res;
     if (p.data.replace) await syncAppointmentSafe(tenantId, p.data.replace.reservedId);
@@ -787,7 +773,7 @@ export async function updateStatuses(
     return e instanceof Rollback ? e.res : fail("UNKNOWN");
   }
   revalidatePath("/agenda");
-  revalidatePath("/agendamentos");
+    revalidatePath("/agendamentos");
   revalidatePath("/calendario");
   revalidatePath("/pendencias");
   let sync: SyncResult = "synced";

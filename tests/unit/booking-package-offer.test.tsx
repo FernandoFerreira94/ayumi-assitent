@@ -61,14 +61,22 @@ const active: PackageOnHand = {
   left: 5,
 };
 
-function step(over: { offerTo?: { id: string; name: string } | null; packages?: PackageOnHand[] } = {}) {
+function step(
+  over: {
+    offerTo?: { id: string; name: string } | null;
+    packages?: PackageOnHand[];
+    offers?: TemplateView[];
+    pendingServiceIds?: string[];
+  } = {},
+) {
   render(
     <ServiceStep
       headRef={{ current: null }}
       services={services}
       packages={over.packages ?? []}
       promos={[]}
-      offers={[template]}
+      offers={over.offers ?? [template]}
+      pendingServiceIds={over.pendingServiceIds ?? []}
       offerTo={over.offerTo === undefined ? { id: "c1", name: "Ana Souza" } : over.offerTo}
       phone="(11) 99999-0000"
       linkEnabled={false}
@@ -102,9 +110,34 @@ describe("selo Pacote à venda no passo Qual serviço?", () => {
     expect(screen.queryByText(/Pacote à venda/)).not.toBeInTheDocument();
   });
 
+  it("venda pendente aberta do mesmo serviço (sem sessão sobrando) não recebe o selo de novo", () => {
+    step({ pendingServiceIds: ["escova"] });
+    expect(screen.queryByText(/Pacote à venda/)).not.toBeInTheDocument();
+  });
+
+  it("sem pacotes à venda (já comprado o 1 por cliente, filtrado antes) não mostra o selo", () => {
+    step({ offers: [] });
+    expect(screen.queryByText(/Pacote à venda/)).not.toBeInTheDocument();
+  });
+
   it("tocar no selo abre a folha com o pacote marcado", async () => {
     step();
     fireEvent.click(screen.getByRole("button", { name: /Pacote à venda/ }));
+    const radio = await screen.findByRole("radio", { name: /Escova 4x/ });
+    await waitFor(() => expect(radio).toHaveAttribute("aria-checked", "true"));
+  });
+
+  it("reabrir o selo volta ao pacote do selo e à forma padrão", async () => {
+    const other = { ...template, id: "22222222-2222-4222-8222-222222222222", name: "Outro pacote" };
+    loadTemplates.mockResolvedValue({ ok: true, data: { templates: [other, template] } });
+    step();
+    fireEvent.click(screen.getByRole("button", { name: /Pacote à venda/ }));
+    fireEvent.click(await screen.findByRole("radio", { name: /Outro pacote/ }));
+    await waitFor(() =>
+      expect(screen.getByRole("radio", { name: /Outro pacote/ })).toHaveAttribute("aria-checked", "true"),
+    );
+    fireEvent.keyDown(document.body, { key: "Escape" });
+    // o fechamento zera a escolha (a folha pode levar uns instantes para sair da tela)
     const radio = await screen.findByRole("radio", { name: /Escova 4x/ });
     await waitFor(() => expect(radio).toHaveAttribute("aria-checked", "true"));
   });
