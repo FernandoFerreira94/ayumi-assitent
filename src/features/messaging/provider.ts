@@ -1,9 +1,13 @@
-import { eq, sql, type SQL } from "drizzle-orm";
-import { getDb, type Tx } from "@/db/client";
+import { and, eq, sql, type SQL } from "drizzle-orm";
+import { getDb, withTenant, type Tx } from "@/db/client";
+import { readToken } from "@/features/google/token-crypto";
 import { tenants, whatsappMetaAccounts } from "@/db/schema";
 import { adminFromEnv, type WaState } from "./evolution-admin";
 import { messagingForInstance } from "./evolution";
-import type { MessagingPort } from "./port";
+import { metaMessaging } from "./meta";
+import { metaAdmin } from "./meta-admin";
+import { MessagingTransientError, type MessagingPort } from "./port";
+import { isWindowOpen, lastInboundAt } from "./window";
 
 type Db = ReturnType<typeof getDb>;
 
@@ -13,7 +17,7 @@ export type WaTenant = {
   provider: "evolution" | "meta";
   instance: string | null;
   /** Token cifrado (`writeToken`); só é decifrado na hora de enviar. */
-  meta: { phoneNumberId: string; accessToken: string } | null;
+  meta: { phoneNumberId: string; wabaId: string | null; accessToken: string } | null;
 };
 
 const waTenantColumns = {
@@ -21,6 +25,7 @@ const waTenantColumns = {
   provider: tenants.whatsappProvider,
   instance: tenants.whatsappInstance,
   phoneNumberId: whatsappMetaAccounts.phoneNumberId,
+  wabaId: whatsappMetaAccounts.wabaId,
   accessToken: whatsappMetaAccounts.accessToken,
 };
 
@@ -29,13 +34,16 @@ function toWaTenant(r: {
   provider: string;
   instance: string | null;
   phoneNumberId: string | null;
+  wabaId: string | null;
   accessToken: string | null;
 }): WaTenant {
   return {
     id: r.id,
     provider: r.provider === "meta" ? "meta" : "evolution",
     instance: r.instance,
-    meta: r.phoneNumberId && r.accessToken ? { phoneNumberId: r.phoneNumberId, accessToken: r.accessToken } : null,
+    meta: r.phoneNumberId && r.accessToken
+        ? { phoneNumberId: r.phoneNumberId, wabaId: r.wabaId, accessToken: r.accessToken }
+        : null,
   };
 }
 
@@ -73,12 +81,35 @@ export const waConnectedSql: SQL = sql`(
 /** Porta do salão (só dele: nunca o WhatsApp de outro); null se não houver WhatsApp conectado ou configurado. */
 export async function messagingForTenant(t: WaTenant, env = process.env): Promise<MessagingPort | null> {
   if (t.provider === "evolution") return t.instance ? messagingForInstance(t.instance, env) : null;
-  return null; // Meta: ligado na Tarefa 7
+  // Meta: só com a chave geral ligada e a versão da Graph API configurada (senão o salão fica sem porta)
+  const graphVersion = env.META_GRAPH_VERSION;
+  if (env.WHATSAPP_META_ENABLED !== "1" || !graphVersion || !t.meta) return null;
+  const accessToken = await readToken(t.meta.accessToken).catch(() => null);
+  if (!accessToken) return null;
+  return metaMessaging({
+    graphVersion,
+    phoneNumberId: t.meta.phoneNumberId,
+    accessToken,
+    // Falha do banco aqui não é recusa da Meta: o envio volta para a fila em vez de subir erro sem classe
+    windowOpen: async (to) => {
+      try {
+        return isWindowOpen(await withTenant(t.id, (tx) => lastInboundAt(tx, t.id, to)), new Date());
+      } catch {
+        throw new MessagingTransientError("window_lookup");
+      }
+    },
+  });
 }
 
-/** O salão dono de uma instância da Evolution (o webhook traduz uma vez na entrada); null se nenhum. */
+/**
+ * O salão dono de uma instância da Evolution (o webhook traduz uma vez na entrada); null se nenhum.
+ * Salão que migrou para a Meta e ainda guarda a instância antiga não conta: a Evolution não fala mais por ele.
+ */
 export async function tenantIdByInstance(instance: string): Promise<string | null> {
-  const [r] = await getDb().select({ id: tenants.id }).from(tenants).where(eq(tenants.whatsappInstance, instance));
+  const [r] = await getDb()
+    .select({ id: tenants.id })
+    .from(tenants)
+    .where(and(eq(tenants.whatsappInstance, instance), eq(tenants.whatsappProvider, "evolution")));
   return r?.id ?? null;
 }
 
@@ -89,9 +120,38 @@ export interface TenantWaAdmin {
   disconnect(): Promise<void>;
 }
 
-/** null = sem como administrar (Evolution sem configuração no ambiente; Meta, até a Tarefa 7). */
+/** Administração do salão na Meta. O token é decifrado só na hora de usar; a flag geral não é exigida (desconectar sempre pode). */
+function metaAdminForTenant(t: WaTenant, env: NodeJS.ProcessEnv): TenantWaAdmin | null {
+  const graphVersion = env.META_GRAPH_VERSION;
+  if (!t.meta || !graphVersion) return null;
+  const account = t.meta;
+  const evo = adminFromEnv(env);
+  const build = async (readable: boolean) =>
+    metaAdmin({
+      graphVersion,
+      // Token que não decifra: não há como falar com a Meta, mas o salão ainda precisa poder ser desconectado
+      wabaId: readable ? account.wabaId : null,
+      phoneNumberId: account.phoneNumberId,
+      accessToken: readable ? ((await readToken(account.accessToken).catch(() => null)) ?? "") : "",
+      deleteAccount: () =>
+        withTenant(t.id, async (tx) => {
+          await tx.delete(whatsappMetaAccounts).where(eq(whatsappMetaAccounts.tenantId, t.id));
+        }),
+      legacyEvolution: evo && t.instance ? { admin: evo, instance: t.instance } : undefined,
+    });
+  return {
+    state: async () => (await build(true)).state(),
+    number: async () => (await build(true)).number(),
+    disconnect: async () => {
+      const token = await readToken(account.accessToken).catch(() => null);
+      await (await build(!!token)).disconnect();
+    },
+  };
+}
+
+/** null = sem como administrar (Evolution sem configuração no ambiente; Meta sem versão da Graph API). */
 export function adminForTenant(t: WaTenant, env = process.env): TenantWaAdmin | null {
-  if (t.provider !== "evolution") return null;
+  if (t.provider === "meta") return metaAdminForTenant(t, env);
   const admin = adminFromEnv(env);
   if (!admin) return null;
   const instance = t.instance;

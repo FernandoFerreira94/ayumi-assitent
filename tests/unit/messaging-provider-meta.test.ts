@@ -1,0 +1,94 @@
+// @vitest-environment node
+import { afterEach, beforeAll, describe, expect, it, vi } from "vitest";
+import { MessagingTransientError } from "@/features/messaging/port";
+import type { WaTenant } from "@/features/messaging/provider";
+
+const withTenant = vi.fn();
+vi.mock("@/db/client", () => ({ getDb: () => ({}), withTenant: (...a: unknown[]) => withTenant(...a) }));
+
+const { messagingForTenant, adminForTenant } = await import("@/features/messaging/provider");
+const { writeToken } = await import("@/features/google/token-crypto");
+
+const FAKE = "EAAFAKE-token-de-teste";
+const envOn = { WHATSAPP_META_ENABLED: "1", META_GRAPH_VERSION: "v99.0" } as unknown as NodeJS.ProcessEnv;
+let tenant: WaTenant;
+
+beforeAll(async () => {
+  process.env.BETTER_AUTH_SECRET = "segredo-de-teste-para-cifrar-0123456789";
+  tenant = {
+    id: "t-meta",
+    provider: "meta",
+    instance: null,
+    meta: { phoneNumberId: "pn-1", wabaId: "waba-1", accessToken: await writeToken(FAKE) },
+  };
+});
+afterEach(() => {
+  withTenant.mockReset();
+  vi.unstubAllGlobals();
+});
+
+describe("messagingForTenant (Meta)", () => {
+  it("flag desligada: null", async () => {
+    expect(await messagingForTenant(tenant, { META_GRAPH_VERSION: "v99.0" } as unknown as NodeJS.ProcessEnv)).toBeNull();
+    expect(await messagingForTenant(tenant, { ...envOn, WHATSAPP_META_ENABLED: "0" } as unknown as NodeJS.ProcessEnv)).toBeNull();
+  });
+  it("sem META_GRAPH_VERSION: null", async () => {
+    expect(await messagingForTenant(tenant, { WHATSAPP_META_ENABLED: "1" } as unknown as NodeJS.ProcessEnv)).toBeNull();
+  });
+  it("sem conta Meta: null", async () => {
+    expect(await messagingForTenant({ ...tenant, meta: null }, envOn)).toBeNull();
+  });
+  it("flag ligada com conta: devolve a porta", async () => {
+    expect(await messagingForTenant(tenant, envOn)).not.toBeNull();
+  });
+  it("consulta da janela que falha vira MessagingTransientError (volta para a fila)", async () => {
+    withTenant.mockRejectedValue(new Error("connection terminated"));
+    const fetchSpy = vi.fn();
+    vi.stubGlobal("fetch", fetchSpy);
+    const port = (await messagingForTenant(tenant, envOn))!;
+    await expect(port.sendText("+5511999990001", "oi")).rejects.toBeInstanceOf(MessagingTransientError);
+    await expect(
+      port.sendNotice("+5511999990001", { kind: "lembrete", text: "t", vars: {} } as never),
+    ).rejects.toBeInstanceOf(MessagingTransientError);
+    expect(fetchSpy).not.toHaveBeenCalled();
+  });
+  it("janela aberta (recebida há 1h) manda texto livre com o token decifrado", async () => {
+    withTenant.mockResolvedValue(new Date(Date.now() - 3_600_000));
+    const seen: { url: string; auth: string | null; body: string }[] = [];
+    vi.stubGlobal(
+      "fetch",
+      vi.fn(async (url: string, init: RequestInit) => {
+        seen.push({ url, auth: new Headers(init.headers).get("authorization"), body: String(init.body) });
+        return new Response(JSON.stringify({ messages: [{ id: "wamid.1" }] }), { status: 200 });
+      }),
+    );
+    const port = (await messagingForTenant(tenant, envOn))!;
+    expect(await port.sendText("+5511999990001", "oi")).toEqual({ id: "wamid.1" });
+    expect(seen[0].url).toBe("https://graph.facebook.com/v99.0/pn-1/messages");
+    expect(seen[0].auth).toBe(`Bearer ${FAKE}`);
+    expect(JSON.parse(seen[0].body).type).toBe("text");
+  });
+});
+
+describe("adminForTenant (Meta)", () => {
+  it("sem META_GRAPH_VERSION: null", () => {
+    expect(adminForTenant(tenant, {} as unknown as NodeJS.ProcessEnv)).toBeNull();
+  });
+  it("meta sem conta: null", () => {
+    expect(adminForTenant({ ...tenant, meta: null }, envOn)).toBeNull();
+  });
+  it("funciona mesmo com a flag desligada (dá para desconectar); state usa o token decifrado", async () => {
+    const auth: (string | null)[] = [];
+    vi.stubGlobal(
+      "fetch",
+      vi.fn(async (_u: string, init: RequestInit) => {
+        auth.push(new Headers(init.headers).get("authorization"));
+        return new Response(JSON.stringify({ status: "CONNECTED" }), { status: 200 });
+      }),
+    );
+    const admin = adminForTenant(tenant, { META_GRAPH_VERSION: "v99.0" } as unknown as NodeJS.ProcessEnv)!;
+    expect(admin).not.toBeNull();
+    expect(await admin.state()).toBe("open");
+    expect(auth).toEqual([`Bearer ${FAKE}`]);
+  });
+});

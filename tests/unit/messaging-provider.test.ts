@@ -6,7 +6,7 @@ const meta = (withAccount: boolean): WaTenant => ({
   id: "t2",
   provider: "meta",
   instance: null,
-  meta: withAccount ? { phoneNumberId: "123", accessToken: "cifrado" } : null,
+  meta: withAccount ? { phoneNumberId: "123", wabaId: null, accessToken: "cifrado" } : null,
 });
 const evoEnv = { EVOLUTION_URL: "http://evo.local", EVOLUTION_API_KEY: "k" } as unknown as NodeJS.ProcessEnv;
 
@@ -27,7 +27,7 @@ describe("messagingForTenant", () => {
   it("evolution sem instância devolve null", async () => {
     expect(await messagingForTenant(evo(null), evoEnv)).toBeNull();
   });
-  it("meta ainda devolve null (Tarefa 7 liga)", async () => {
+  it("meta com a flag desligada no ambiente devolve null", async () => {
     expect(await messagingForTenant(meta(true), evoEnv)).toBeNull();
   });
 });
@@ -40,7 +40,7 @@ describe("adminForTenant", () => {
       return new Response(JSON.stringify(body), { status });
     });
 
-  it("meta ainda não tem administração (Tarefa 7)", () => {
+  it("meta sem META_GRAPH_VERSION no ambiente não tem administração", () => {
     expect(adminForTenant(meta(true), evoEnv)).toBeNull();
   });
   it("evolution sem env: null", () => {
