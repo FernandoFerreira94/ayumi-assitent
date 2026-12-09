@@ -3,17 +3,19 @@ import { and, eq, isNotNull, isNull, lte, sql } from "drizzle-orm";
 import { getDb, withTenant } from "@/db/client";
 import { appointments, clients, services, tenants } from "@/db/schema";
 import { bookingText } from "./booking";
-import { messagingForInstance } from "./evolution";
-import { sendDirect } from "./send";
+import { loadWaTenant, messagingForTenant } from "./provider";
+import { buildNotice } from "./notice";
+import { sendNoticeDirect } from "./send";
 import { recordMessage } from "./store";
 import { serviceLabel } from "@/features/appointments/core";
 import { isFullRequest } from "@/features/appointments/reservation";
+import { formatBRL } from "@/lib/dates";
 import { errCode } from "@/lib/log";
 import { fail, ok, type ActionResult, type ErrorCode } from "@/lib/errors";
 import { owedCentsSql, paidCentsSql } from "@/features/wallet/core";
 import { sessionUseSql } from "@/features/wallet/packages";
 import { parseSessionUse } from "@/features/wallet/session-use";
-import { OPTIONS } from "@/features/reminders/text";
+import { OPTIONS, clientCall, noticeVars } from "@/features/reminders/text";
 import { asFirstReminder } from "./reschedule-send";
 import { pixCopyPaste } from "@/features/wallet/pix-brcode";
 import { nextSendable } from "@/features/reminders/quiet";
@@ -46,7 +48,6 @@ const profileEligible = (a: { hasBirthday: boolean; phone: string | null }, t: {
 async function loadBooking(tenantId: string, appointmentId: string) {
   const [t] = await getDb()
     .select({
-      instance: tenants.whatsappInstance,
       name: tenants.name,
       template: tenants.bookingTemplate,
       fullName: tenants.clientNameFull,
@@ -187,8 +188,9 @@ async function deliverBooking(
 ): Promise<Outcome> {
   try {
     const { t, a } = await loadBooking(tenantId, appointmentId);
-    // Só pelo WhatsApp do próprio estúdio: sem instância, não envia
-    const port = t?.instance ? messagingForInstance(t.instance) : null;
+    // Só pelo WhatsApp do próprio estúdio: sem WhatsApp conectado, não envia
+    const wa = await loadWaTenant(getDb(), tenantId);
+    const port = wa ? await messagingForTenant(wa) : null;
     if (!port) return { r: "skipped", code: "WHATSAPP_OFFLINE" };
     if (!a) return { r: "skipped", code: "NOT_FOUND" };
     // Cliente respondeu SAIR: nada automático. Horário que já passou (atendimento lançado depois) não avisa ninguém
@@ -239,7 +241,11 @@ async function deliverBooking(
         )
       : null;
     const { text, asReminder } = composeBooking(tenantId, t, a, now, { left, payUrl, code, laterAt }, profileUrl);
-    const res = await sendDirect(port, a.phone, text);
+    const res = await sendNoticeDirect(
+      port,
+      a.phone,
+      buildNotice("agendamento_confirmado", text, noticeVars(a, now, t)),
+    );
     if (!res.ok) {
       console.error(JSON.stringify({ level: "warn", msg: "booking_message_failed", code: res.code }));
       // Instabilidade (rede, 5xx, tempo esgotado): o worker tenta de novo em 5 min, por até 1 h desde o agendamento
@@ -290,7 +296,13 @@ async function deliverBooking(
     if (noWay) await setPayState(tenantId, appointmentId, "nopay");
     // 2ª mensagem só com o código, para a cliente segurar e copiar inteiro. Falha aqui não muda nada: a chave já foi
     if (code) {
-      const second = await sendDirect(port, a.phone, code);
+      // Modelo "cobranca": o código Pix copia e cola vai no lugar do link
+      const pixNotice = buildNotice("cobranca", code, {
+        nome: clientCall(a.client, t?.fullName),
+        valor: formatBRL(left),
+        link: code,
+      });
+      const second = await sendNoticeDirect(port, a.phone, pixNotice);
       if (second.ok)
         await withTenant(tenantId, (tx) =>
           recordMessage(tx, tenantId, {

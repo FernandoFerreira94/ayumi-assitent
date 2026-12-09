@@ -18,7 +18,7 @@ d("limpeza dos 90 dias (Postgres real)", () => {
   let removed: string[];
   const deps = () => ({
     revokeGoogle: async (id: string) => void revoked.push(id),
-    removeInstance: async (i: string) => void removed.push(i),
+    disconnect: async (wa: { instance: string | null }) => void (wa.instance && removed.push(wa.instance)),
   });
 
   /** Dados de operação encadeados por FK sem cascata (ledger→agendamento, stock→despesa) para provar a ordem. */
@@ -99,6 +99,16 @@ d("limpeza dos 90 dias (Postgres real)", () => {
     expect(revoked).toEqual(["u-own"]);
   });
 
+  it("a conta da Meta (token cifrado) é apagada na limpeza e nunca entra em KEEP_TABLES", async () => {
+    expect(mod.KEEP_TABLES).not.toContain("whatsapp_meta_accounts");
+    await admin`insert into whatsapp_meta_accounts (tenant_id, waba_id, phone_number_id, access_token)
+      values (${T}, 'waba-T', 'pn-T', 'enc:t'), (${U}, 'waba-U', 'pn-U', 'enc:u')`;
+    expect((await tenantTables()).includes("whatsapp_meta_accounts")).toBe(true);
+    await mod.purgeTenantData(T, deps(), NOW);
+    expect((await counts(T)).whatsapp_meta_accounts).toBe(0);
+    expect((await counts(U)).whatsapp_meta_accounts).toBe(1);
+  });
+
   it("preserva o exigido por lei e o acesso: assinaturas, pagamentos, pacotes pagos, cortesias, vínculo e usuário", async () => {
     await mod.purgeTenantData(T, deps(), NOW);
     expect(await counts(T)).toMatchObject({
@@ -130,7 +140,7 @@ d("limpeza dos 90 dias (Postgres real)", () => {
   it("falha ao revogar Google ou remover instância não impede a limpeza", async () => {
     await mod.purgeTenantData(
       T,
-      { revokeGoogle: async () => Promise.reject(new Error("x")), removeInstance: async () => Promise.reject(new Error("y")) },
+      { revokeGoogle: async () => Promise.reject(new Error("x")), disconnect: async () => Promise.reject(new Error("y")) },
       NOW,
     );
     expect((await admin`select closed_at from tenants where id = ${T}`)[0].closed_at).toEqual(NOW);

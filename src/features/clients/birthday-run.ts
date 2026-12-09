@@ -2,11 +2,13 @@ import { and, eq, isNotNull, isNull } from "drizzle-orm";
 import { getDb, withTenant, type Tx } from "@/db/client";
 import { birthdaySends, clients, tenants } from "@/db/schema";
 import { ensureGift } from "@/features/clients/birthday-gift";
-import { congratsText } from "@/features/clients/birthday-text";
+import { congratsText, firstName } from "@/features/clients/birthday-text";
 import { birthdayOn } from "@/features/clients/birthday-rules";
 import { recordMessage } from "@/features/messaging/store";
-import { sendDirect } from "@/features/messaging/send";
+import { buildNotice } from "@/features/messaging/notice";
+import { sendNoticeDirect } from "@/features/messaging/send";
 import type { MessagingPort } from "@/features/messaging/port";
+import { loadWaTenants, waConnectedSql, type WaTenant } from "@/features/messaging/provider";
 import { todayStr } from "@/lib/dates";
 import { errCode } from "@/lib/log";
 
@@ -27,18 +29,15 @@ export type BirthdayRun = { sent: number; skipped: number; failed: number };
  * Erro de um estabelecimento não para os outros.
  */
 export async function runBirthdays(
-  portFor: (instance: string) => MessagingPort | null,
+  portFor: (tenant: WaTenant) => Promise<MessagingPort | null>,
   now: Date,
 ): Promise<BirthdayRun> {
   const total: BirthdayRun = { sent: 0, skipped: 0, failed: 0 };
   if (!inBirthdayWindow(now)) return total;
-  const salons = await getDb()
-    .select({ id: tenants.id, instance: tenants.whatsappInstance })
-    .from(tenants)
-    .where(and(eq(tenants.birthdayAutoSend, true), isNotNull(tenants.whatsappInstance)));
+  const salons = await loadWaTenants(getDb(), and(eq(tenants.birthdayAutoSend, true), waConnectedSql));
   for (const t of salons) {
-    // Só a instância do próprio estabelecimento: nunca enviar pelo WhatsApp de outro
-    const port = t.instance ? portFor(t.instance) : null;
+    // Só o WhatsApp do próprio estabelecimento: nunca enviar pelo de outro
+    const port = await portFor(t);
     if (!port) continue;
     try {
       const r = await runTenant(t.id, port, now);
@@ -99,7 +98,7 @@ async function runTenant(tenantId: string, port: MessagingPort, now: Date): Prom
     // 2) Presente (se a oferta estiver ligada) e envio, fora de transação
     const gift = await withTenant(tenantId, (tx) => ensureGift(tx, tenantId, c.id, today)).catch(() => null);
     const text = congratsText(c.name, salon, gift ?? undefined);
-    const res = await sendDirect(port, c.phone!, text);
+    const res = await sendNoticeDirect(port, c.phone!, buildNotice("aniversario", text, { nome: firstName(c.name) }));
     // 3) Resultado e conversa (os tiques seguem o webhook, como nos lembretes)
     await withTenant(tenantId, async (tx) => {
       await tx

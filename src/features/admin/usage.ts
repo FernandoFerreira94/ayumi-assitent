@@ -37,7 +37,8 @@ export async function getUsage(month: string): Promise<UsageRow[]> {
          left join session s on s."userId" = m.user_id
          left join access_log al on al.user_id = m.user_id
         where m.tenant_id = t.id) as last_seen,
-      t.whatsapp_instance is not null as whatsapp,
+      ((t.whatsapp_provider = 'evolution' and t.whatsapp_instance is not null)
+        or (t.whatsapp_provider = 'meta' and exists (select 1 from whatsapp_meta_accounts wm where wm.tenant_id = t.id))) as whatsapp,
       (select count(*)::int from clients c where c.tenant_id = t.id and c.anonymized_at is null) as clients,
       (select count(*)::int from appointments a
         where a.tenant_id = t.id and a.status <> 'cancelled' and a.starts_at >= b.m0 and a.starts_at < b.m2) as appts_month,

@@ -3,6 +3,7 @@ import { and, isNull } from "drizzle-orm";
 import { getDb, withTenant } from "@/db/client";
 import { tenants } from "@/db/schema";
 import type { MessagingPort } from "@/features/messaging/port";
+import { isWhatsAppConnected, loadWaTenants, type WaTenant } from "@/features/messaging/provider";
 import { sendPendingReplies } from "@/features/messaging/pending";
 import { sendDueCancelNotices } from "@/features/messaging/cancel-send";
 import { sendDueDepositNotices } from "@/features/messaging/deposit-send";
@@ -23,19 +24,18 @@ import { errCode } from "@/lib/log";
  * Erros de um estúdio não param os outros.
  */
 export async function runReminders(
-  portFor: (instance: string) => MessagingPort | null,
+  portFor: (tenant: WaTenant) => Promise<MessagingPort | null>,
   now = new Date(),
   push: PushPort | null = null,
 ): Promise<ReminderRun> {
-  const all = await getDb().select({ id: tenants.id, instance: tenants.whatsappInstance })
-    .from(tenants)
-    // Conta só para consulta: nenhuma mensagem automática sai (decisão 07/12)
-    .where(and(isNull(tenants.readOnlySince), isNull(tenants.closedAt)));
+  // Conta só para consulta: nenhuma mensagem automática sai (decisão 07/12)
+  const all = await loadWaTenants(getDb(), and(isNull(tenants.readOnlySince), isNull(tenants.closedAt)));
   const total: ReminderRun = { sent: 0, failed: 0, offline: false };
   for (const t of all) {
-    // Só a instância do próprio estúdio: nunca enviar pelo WhatsApp de outro salão
-    const port = t.instance ? portFor(t.instance) : null;
-    if (!port) continue; // estúdio sem WhatsApp conectado
+    // Só o WhatsApp do próprio estúdio: nunca enviar pelo de outro salão
+    if (!isWhatsAppConnected(t)) continue; // estúdio sem WhatsApp conectado
+    const port = await portFor(t);
+    if (!port) continue;
     try {
       // Avisos de remarcação que a tela não mandou (app fechado no Desfazer, nova tentativa): antes do lembrete,
       // porque o aviso dentro da janela já vale como 1º aviso

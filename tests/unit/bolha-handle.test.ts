@@ -1,4 +1,5 @@
 import { beforeEach, describe, expect, it, vi } from "vitest";
+import { fakePort } from "../fake-port";
 import { handleBolha, type BolhaDeps } from "@/features/bolha/handle";
 import {
   ASK_TEXT,
@@ -56,7 +57,7 @@ function memoryStore() {
 
 let n = 0;
 const inbound = (text: string, extra: Partial<InboundText> = {}): InboundText => ({
-  instance: "bubbly-bolha",
+  tenantId: "bolha",
   externalId: `M${++n}`,
   fromMe: false,
   phoneDigits: PHONE.slice(1),
@@ -72,7 +73,7 @@ function setup(answer: BolhaOutput | null = { text: "Oi! Sou a Bolha.", handoff:
   const notifyHuman = vi.fn().mockResolvedValue(undefined);
   const deps: BolhaDeps = {
     store: mem.store,
-    port: { sendText, sendVideo },
+    port: fakePort({ sendText, sendVideo }),
     ask,
     notifyHuman,
     videos: { agenda: "https://cdn.test/agenda.mp4" },

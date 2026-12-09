@@ -4,11 +4,12 @@ import { sessionUseSql } from "@/features/wallet/packages";
 import { paidCentsOf } from "@/features/wallet/core";
 import { parseSessionUse, type SessionUse } from "@/features/wallet/session-use";
 import { tenants } from "@/db/schema";
+import { buildNotice } from "@/features/messaging/notice";
 import type { MessagingPort } from "@/features/messaging/port";
 import { MessagingOfflineError, MessagingRejectedError, sendFailReason } from "@/features/messaging/port";
 import { recordMessage } from "@/features/messaging/store";
 import { getReminderSettings } from "./core";
-import { isDepositDue, secondReminderText } from "./text";
+import { isDepositDue, noticeVars, secondReminderText } from "./text";
 import { proofUnderReview, recentUnpaidWarning, sendDepositDue } from "./deposit-due";
 
 import { isQuietHour } from "./quiet";
@@ -170,11 +171,12 @@ export async function sendNudges(tx: Tx, port: MessagingPort, now: Date): Promis
             { ...data, deposit: data.deposit! },
             { ...opts, template: salon?.depositTemplate },
             now,
-            (t) => port.sendText(a.phone, t),
+            (t, notice) => port.sendNotice(a.phone, notice),
           )
         : await (async () => {
             const t = secondReminderText(a.proofPending ? { ...data, deposit: null } : data, now, opts, a.confirmed);
-            return { text: t, ...(await port.sendText(a.phone, t)) };
+            const notice = buildNotice("lembrete", t, noticeVars(data, now, opts, "word"));
+            return { text: t, ...(await port.sendNotice(a.phone, notice)) };
           })();
       sent++;
       await tx

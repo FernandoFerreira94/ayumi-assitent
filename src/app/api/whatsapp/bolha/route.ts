@@ -24,7 +24,8 @@ export async function POST(req: Request) {
   const body = (await req.json().catch(() => null)) as { instance?: unknown } | null;
   const instance = typeof body?.instance === "string" ? body.instance : null;
   if (instance !== bolha || !isValidWebhookToken(token, instance)) return new Response(null, { status: 401 });
-  const msg = parseUpsert(body);
+  // A Bolha não é um salão: o `tenantId` da mensagem não é usado por `handleBolha`
+  const msg = parseUpsert(body, "");
   // Entrega/leitura, grupos e outros eventos: 200 para a Evolution não reenviar
   if (!msg) return Response.json({ ok: true, ignored: true });
   const port = messagingForInstance(bolha);

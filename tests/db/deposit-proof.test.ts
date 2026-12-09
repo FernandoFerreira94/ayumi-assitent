@@ -2,6 +2,7 @@
 import postgres from "postgres";
 import { afterAll, beforeAll, describe, expect, it, vi } from "vitest";
 import type { ProofReading } from "@/features/deposit-proofs/rules";
+import { fakePort } from "../fake-port";
 
 vi.mock("@/features/reminders/quiet", () => ({
   isQuietHour: () => false,
@@ -20,11 +21,11 @@ d("comprovante do sinal pelo WhatsApp (Postgres real)", () => {
   const at = (h: number) => new Date(now.getTime() + h * 3_600_000);
   const sent: string[] = [];
   let seq = 0;
-  const port = { sendText: async (_: string, t: string) => (sent.push(t), { id: `pr${++seq}` }) };
+  const port = fakePort({ sendText: async (_: string, t: string) => (sent.push(t), { id: `pr${++seq}` }) });
   const reading = { next: null as ProofReading | null, file: true, calls: 0 };
   const png = Buffer.from("89504e470d0a1a0a", "hex");
   const deps = {
-    portFor: () => port,
+    portFor: async () => port,
     push: null,
     now,
     proofs: {
@@ -34,7 +35,7 @@ d("comprovante do sinal pelo WhatsApp (Postgres real)", () => {
   };
   let msgN = 0;
   const photo = () => ({
-    instance: "studio-p",
+    tenantId: T,
     externalId: `in${++msgN}`,
     fromMe: false,
     phoneDigits: "5511977770003",
@@ -94,6 +95,17 @@ d("comprovante do sinal pelo WhatsApp (Postgres real)", () => {
     expect(Buffer.from(p.image).equals(png)).toBe(true);
     expect(sent).toHaveLength(1);
     expect(sent[0]).toMatch(/^Recebi seu sinal de R\$/);
+  });
+
+  it("portFor falhando não derruba o fluxo do comprovante (segue sem porta, sem recibo)", async () => {
+    const id = await appt();
+    sent.length = 0;
+    reading.next = good();
+    const { handleInbound } = await import("@/features/messaging/inbound");
+    const failing = { ...deps, portFor: async () => Promise.reject(new Error("porta fora")) };
+    await expect(handleInbound(photo(), failing)).resolves.toEqual({ handled: true, intent: null, appointmentId: id });
+    expect(await paid(id)).toBe(3000);
+    expect(sent).toHaveLength(0);
   });
 
   it("mesmo comprovante de novo (ID repetido): não confirma, pede desculpas e a profissional decide", async () => {

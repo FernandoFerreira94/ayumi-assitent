@@ -6,7 +6,9 @@ import { owedCentsSql } from "@/features/wallet/core";
 import { mpEnabled } from "@/features/payments/accounts";
 import { openCharge } from "@/features/payments/charges";
 import { payLinkUrl } from "@/features/payments/urls";
-import { depositDueText, type MessageData, type SalonMessageOpts } from "./text";
+import { formatBRL } from "@/lib/dates";
+import { buildNotice, type Notice } from "@/features/messaging/notice";
+import { clientCall, depositDueText, type MessageData, type SalonMessageOpts } from "./text";
 
 export type DepositDueSalon = SalonMessageOpts & { depositMode?: string | null; pixKey?: string | null };
 
@@ -22,7 +24,7 @@ export async function sendDepositDue(
   a: MessageData & { deposit: NonNullable<MessageData["deposit"]> },
   salon: DepositDueSalon,
   now: Date,
-  send: (text: string) => Promise<{ id: string | null }>,
+  send: (text: string, notice: Notice) => Promise<{ id: string | null }>,
 ): Promise<{ text: string; id: string | null }> {
   return tx.transaction(async (sp) => {
     const charge = salon.depositMode === "mercadopago" && mpEnabled() ? await openCharge(sp, appointmentId, now) : null;
@@ -36,7 +38,14 @@ export async function sendDepositDue(
       ? { cents: charge.amountCents, payUrl: payLinkUrl(charge.linkToken), full }
       : { cents: a.deposit.cents, pixKey: salon.pixKey, full };
     const text = depositDueText({ ...a, deposit }, now, salon);
-    const { id } = await send(text);
+    // Modelo "cobranca": link do Mercado Pago ou, sem ele, a chave Pix
+    const link = (charge ? payLinkUrl(charge.linkToken) : salon.pixKey?.trim()) || "";
+    const notice = buildNotice("cobranca", text, {
+      nome: clientCall(a.client, salon.fullName),
+      valor: formatBRL(deposit.cents),
+      link,
+    });
+    const { id } = await send(text, notice);
     return { text, id };
   });
 }

@@ -2,11 +2,11 @@ import "server-only";
 import { and, eq } from "drizzle-orm";
 import { owedCentsSql } from "@/features/wallet/core";
 import { getDb, withTenant } from "@/db/client";
-import { appointments, clientPackages, clients, paymentsOnline, services, tenants } from "@/db/schema";
+import { appointments, clientPackages, clients, paymentsOnline, services } from "@/db/schema";
 import { serviceLabel } from "@/features/appointments/core";
 import { depositWord, isFullRequest } from "@/features/appointments/reservation";
 import { sendDueDepositNotices } from "@/features/messaging/deposit-send";
-import { messagingForInstance } from "@/features/messaging/evolution";
+import { loadWaTenant, messagingForTenant } from "@/features/messaging/provider";
 import { sendToAll } from "@/features/push/core";
 import { pushFromEnv } from "@/features/push/webpush";
 import { slotLabel } from "@/features/reminders/text";
@@ -22,11 +22,8 @@ import { firstName } from "@/lib/names";
  */
 export async function sendDepositNoticesNow(tenantId: string, now = new Date()): Promise<void> {
   try {
-    const [t] = await getDb()
-      .select({ instance: tenants.whatsappInstance })
-      .from(tenants)
-      .where(eq(tenants.id, tenantId));
-    const port = t?.instance ? messagingForInstance(t.instance) : null;
+    const wa = await loadWaTenant(getDb(), tenantId);
+    const port = wa ? await messagingForTenant(wa) : null;
     if (port) await withTenant(tenantId, (tx) => sendDueDepositNotices(tx, tenantId, port, now));
   } catch (e) {
     log("warn", "deposit_notice_now_failed", errCode(e));

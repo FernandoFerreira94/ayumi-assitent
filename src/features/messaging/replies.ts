@@ -136,7 +136,8 @@ export function phoneCandidates(digits: string): string[] {
  * figurinha sem legenda: o texto vira um rótulo ("[áudio]") para aparecer na conversa.
  */
 export type InboundText = {
-  instance: string;
+  /** Salão dono da mensagem (a rota já traduziu a instância da Evolution). */
+  tenantId: string;
   externalId: string;
   fromMe: boolean;
   phoneDigits: string;
@@ -145,14 +146,18 @@ export type InboundText = {
   /** Id da mensagem que a cliente citou ao responder (resposta com citação no WhatsApp) */
   quotedId?: string | null;
   /** Foto ou PDF que a cliente mandou (pode ser o comprovante do sinal): baixado pela Evolution só se precisar */
-  attachment?: { kind: "image" | "pdf"; mime: string };
+  attachment?: {
+    kind: "image" | "pdf";
+    mime: string;
+    /** Id para baixar o arquivo quando difere do da mensagem (Meta: media_id; Evolution baixa pelo id da mensagem). */
+    externalId?: string;
+  };
 };
 
 type Key = { remoteJid?: string; remoteJidAlt?: string; senderPn?: string; fromMe?: boolean; id?: string };
 type Ctx = { contextInfo?: { stanzaId?: string } };
 type Upsert = {
   event?: string;
-  instance?: string;
   data?: {
     key?: Key;
     contextInfo?: { stanzaId?: string };
@@ -176,9 +181,9 @@ const jidDigits = (jid?: string) =>
  * Tira do corpo do webhook só o que importa. Ignora grupos, status, mídia enviada pela própria dona e
  * contatos que só aparecem por LID (identificador sem telefone) quando não vem o número junto.
  */
-export function parseUpsert(body: unknown): InboundText | null {
+export function parseUpsert(body: unknown, tenantId: string): InboundText | null {
   const b = body as Upsert;
-  if (!b || (b.event !== "messages.upsert" && b.event !== "MESSAGES_UPSERT") || !b.instance) return null;
+  if (!b || (b.event !== "messages.upsert" && b.event !== "MESSAGES_UPSERT")) return null;
   const key = b.data?.key;
   const m = b.data?.message;
   // Arquivo (banco que compartilha o comprovante como PDF, ou foto enviada "como documento" no WhatsApp):
@@ -225,7 +230,7 @@ export function parseUpsert(body: unknown): InboundText | null {
     pdf?.contextInfo?.stanzaId ??
     null;
   const base = {
-    instance: b.instance,
+    tenantId,
     externalId: key.id,
     fromMe,
     phoneDigits,

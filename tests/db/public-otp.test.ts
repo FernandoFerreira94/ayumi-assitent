@@ -1,6 +1,7 @@
 // @vitest-environment node
 import postgres from "postgres";
 import { afterAll, beforeAll, beforeEach, describe, expect, it } from "vitest";
+import { fakePort } from "../fake-port";
 
 const url = process.env.DATABASE_URL;
 const d = url ? describe : describe.skip;
@@ -16,12 +17,13 @@ d("agendamento online: código pelo WhatsApp (Postgres real)", () => {
   let waOpen = true;
   // Porta falsa: o teste lê o código da mensagem que "saiu" (a Task 9 faz o mesmo no e2e)
   const deps = {
-    portFor: () => ({
-      sendText: async (to: string, text: string) => {
-        sent.push({ to, text });
-        return { id: `m${sent.length}` };
-      },
-    }),
+    portFor: () =>
+      fakePort({
+        sendText: async (to: string, text: string) => {
+          sent.push({ to, text });
+          return { id: `m${sent.length}` };
+        },
+      }),
     whatsappOpen: async () => waOpen,
   };
   const req = (phone: string, ip = "1.1.1.1", now = NOW, slug = "studio-ana") => requestCode(slug, phone, ip, now, deps);

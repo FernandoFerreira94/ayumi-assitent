@@ -33,7 +33,7 @@ d("excluir minha conta (Postgres real)", () => {
     const revoked: string[] = [];
     await deleteAccountData("del-a", {
       revokeGoogle: async (u) => void revoked.push(u),
-      removeInstance: async (i) => void removed.push(i),
+      disconnect: async (wa) => void (wa.instance && removed.push(wa.instance)),
     });
     expect(revoked).toEqual(["del-a"]);
     expect(removed).toEqual(["studio-a"]);
@@ -52,7 +52,7 @@ d("excluir minha conta (Postgres real)", () => {
       revokeGoogle: async () => {
         throw new Error("rede");
       },
-      removeInstance: async () => {
+      disconnect: async () => {
         throw new Error("evolution fora");
       },
     });

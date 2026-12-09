@@ -1,13 +1,15 @@
 import "server-only";
-import { adminFromEnv } from "@/features/messaging/evolution-admin";
+import { getDb } from "@/db/client";
+import { adminForTenant, loadWaTenant } from "@/features/messaging/provider";
 import { phoneFromWhatsapp } from "./schema";
 
 /** Número do WhatsApp conectado, para sugerir no telefone comercial. Sem conexão ou lento = sem sugestão. */
-export async function suggestBusinessPhone(instance: string | null): Promise<string | null> {
-  const admin = adminFromEnv();
-  if (!admin || !instance) return null;
+export async function suggestBusinessPhone(tenantId: string): Promise<string | null> {
   try {
-    const n = await Promise.race([admin.number(instance), new Promise<null>((r) => setTimeout(() => r(null), 2500))]);
+    const t = await loadWaTenant(getDb(), tenantId);
+    const admin = t ? adminForTenant(t) : null;
+    if (!admin) return null;
+    const n = await Promise.race([admin.number(), new Promise<null>((r) => setTimeout(() => r(null), 2500))]);
     return phoneFromWhatsapp(n);
   } catch {
     return null;

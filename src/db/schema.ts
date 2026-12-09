@@ -27,6 +27,8 @@ export const tenants = pgTable("tenants", {
   name: text("name").notNull(),
   timezone: text("timezone").notNull().default("America/Sao_Paulo"),
   whatsappInstance: text("whatsapp_instance").unique(),
+  /** Caminho de envio do WhatsApp (0131): evolution = QR code, meta = API oficial (conta em whatsapp_meta_accounts) */
+  whatsappProvider: text("whatsapp_provider").$type<"evolution" | "meta">().notNull().default("evolution"),
   /** Linha pronta do endereço do estúdio (formatAddress): convite .ics, Google e {endereco}/{mapa}. null = sem endereço */
   address: text("address"),
   /** Endereço do estúdio em campos (0054), editado em Ajustes > Endereço. CEP só com os 8 dígitos. */
@@ -197,10 +199,27 @@ export const clients = pgTable(
     googleContactId: text("google_contact_id"),
     googleName: text("google_name"),
     googlePhone: text("google_phone"),
+    /** Aceitou receber mensagem pela API oficial do WhatsApp (0131); null = ainda sem consentimento registrado */
+    waOptinAt: timestamp("wa_optin_at", { withTimezone: true }),
     createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
   },
   (t) => [unique().on(t.tenantId, t.phoneE164)],
 );
+
+/** Conta do WhatsApp oficial (Meta) do salão (0131). access_token e register_pin ficam cifrados (token-crypto do Google). */
+export const whatsappMetaAccounts = pgTable("whatsapp_meta_accounts", {
+  tenantId: uuid("tenant_id")
+    .primaryKey()
+    .references(() => tenants.id, { onDelete: "cascade" }),
+  wabaId: text("waba_id"),
+  phoneNumberId: text("phone_number_id").notNull().unique(),
+  displayPhone: text("display_phone"),
+  accessToken: text("access_token").notNull(),
+  registerPin: text("register_pin"),
+  quality: text("quality"),
+  connectedAt: timestamp("connected_at", { withTimezone: true }),
+  templatesSyncedAt: timestamp("templates_synced_at", { withTimezone: true }),
+});
 
 export const serviceCategories = pgTable("service_categories", {
   id: uuid("id").primaryKey().defaultRandom(),

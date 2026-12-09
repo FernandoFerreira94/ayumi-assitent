@@ -1,6 +1,7 @@
 import "server-only";
 import { sql } from "drizzle-orm";
 import { getDb } from "@/db/client";
+import { loadWaTenant, type WaTenant } from "@/features/messaging/provider";
 
 /**
  * Tabelas com `tenant_id` que a limpeza dos 90 dias NÃO apaga: o estabelecimento em si, o que a lei exige guardar
@@ -19,7 +20,7 @@ export const KEEP_TABLES = [
 
 export type PurgeDeps = {
   revokeGoogle: (userId: string) => Promise<void>;
-  removeInstance: (instance: string) => Promise<void>;
+  disconnect: (wa: WaTenant) => Promise<void>;
 };
 
 /** Tabelas de operação (com `tenant_id`, fora de KEEP_TABLES) na ordem em que podem ser esvaziadas sem violar FK. */
@@ -70,15 +71,15 @@ export async function purgeTenantData(tenantId: string, deps: PurgeDeps, now: Da
   const nowIso = now.toISOString();
   const due = sql`read_only_since is not null and closed_at is null and purge_at <= ${nowIso}::timestamptz`;
   const [t] = Array.from(
-    await db.execute<{ instance: string | null }>(sql`
-      select whatsapp_instance as instance from tenants where id = ${tenantId} and ${due}`),
+    await db.execute<{ id: string }>(sql`select id from tenants where id = ${tenantId} and ${due}`),
   );
   if (!t) return;
   const members = Array.from(
     await db.execute<{ user_id: string }>(sql`select user_id from memberships where tenant_id = ${tenantId}`),
   );
   for (const m of members) await deps.revokeGoogle(m.user_id).catch(() => undefined);
-  if (t.instance) await deps.removeInstance(t.instance).catch(() => undefined);
+  const wa = await loadWaTenant(db, tenantId);
+  if (wa) await deps.disconnect(wa).catch(() => undefined);
 
   await db.transaction(async (tx) => {
     const locked = Array.from(

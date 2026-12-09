@@ -2,9 +2,10 @@ import { and, eq, isNotNull, lte, sql } from "drizzle-orm";
 import type { Tx } from "@/db/client";
 import { appointments, clients, services, tenants } from "@/db/schema";
 import { serviceLabel } from "@/features/appointments/core";
-import { cancelText } from "@/features/reminders/text";
+import { cancelText, noticeVars } from "@/features/reminders/text";
 import { errCode, log } from "@/lib/log";
 import { MessagingOfflineError, MessagingRejectedError, sendFailReason, type MessagingPort } from "./port";
+import { buildNotice } from "./notice";
 import { recordMessage } from "./store";
 import { nextSendable } from "@/features/reminders/quiet";
 import { creditFromAppointment } from "@/features/wallet/core";
@@ -70,15 +71,16 @@ export async function sendCancelNotice(
     if (t && !t.on) return "none";
     // O que ela já tinha pago e virou crédito vai numa linha; sinal retido nunca aparece (é conversa da dona)
     const creditCents = await creditFromAppointment(tx, appointmentId);
-    const text = cancelText({ ...a, creditCents }, now, {
+    const salon = {
       name: t?.name,
       fullName: t?.fullName,
       template: t?.template,
       address: t?.address,
       mapUrl: mapLinkUrl(tenantId),
-    });
+    };
+    const text = cancelText({ ...a, creditCents }, now, salon);
     try {
-      const res = await port.sendText(a.phone, text);
+      const res = await port.sendNotice(a.phone, buildNotice("cancelamento", text, noticeVars(a, now, salon)));
       // Já saiu: falha ao gravar na conversa não pode virar "não enviada"
       await tx
         .transaction((sp) =>

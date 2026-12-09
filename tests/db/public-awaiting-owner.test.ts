@@ -1,6 +1,7 @@
 // @vitest-environment node
 import postgres from "postgres";
 import { afterAll, beforeAll, beforeEach, describe, expect, it, vi } from "vitest";
+import { fakePort } from "../fake-port";
 
 const h = vi.hoisted(() => ({
   tenantId: "",
@@ -8,14 +9,14 @@ const h = vi.hoisted(() => ({
   pushes: [] as { title: string }[],
   synced: [] as string[],
 }));
-vi.mock("@/features/messaging/evolution", () => ({
-  messagingForInstance: () => ({
-    sendText: async (_to: string, text: string) => {
-      h.texts.push(text);
-      return { id: `m${h.texts.length}` };
-    },
-  }),
-}));
+vi.mock("@/features/messaging/evolution", () => {
+  const sendText = async (_to: string, text: string) => {
+    h.texts.push(text);
+    return { id: `m${h.texts.length}` };
+  };
+  // Aviso com modelo sai como o texto pronto, igual à Evolution
+  return { messagingForInstance: () => ({ sendText, sendNotice: (to: string, n: { text: string }) => sendText(to, n.text) }) };
+});
 vi.mock("@/features/push/webpush", () => ({ pushFromEnv: () => ({ send: async () => {} }) }));
 vi.mock("@/features/push/core", () => ({
   sendToAll: async (_tx: unknown, _port: unknown, payload: { title: string }) => {
@@ -217,12 +218,13 @@ d("agendamento online: Espera meu ok (Postgres real)", () => {
         await admin`insert into appointments (tenant_id,client_id,service_id,starts_at,ends_at,price_cents,status,booked_via,awaiting_owner,reminder_sent_at,nudge_sent_at)
           values (${A},${cli},${svc},${starts},${new Date(Date.parse(starts) + 3600_000).toISOString()},12000,'pending_confirmation','public',${over.awaiting},${over.reminder ?? null},${over.nudge ?? null}) returning id`
       )[0].id as string;
-    const port = () => ({
-      sendText: async (_to: string, t: string) => {
-        h.texts.push(t);
-        return { id: `r${h.texts.length}` };
-      },
-    });
+    const port = async () =>
+      fakePort({
+        sendText: async (_to: string, t: string) => {
+          h.texts.push(t);
+          return { id: `r${h.texts.length}` };
+        },
+      });
 
     it("lembrete (1º aviso com 1/2/3): só sai depois do Aprovar", async () => {
       const { runReminders } = await import("@/features/reminders/run");
@@ -262,7 +264,7 @@ d("agendamento online: Espera meu ok (Postgres real)", () => {
       // estado forçado: já com lembrete gravado, para provar a trava do inbound e não só a falta de lembrete
       const id = await add("2030-05-14T13:00:00Z", { awaiting: true, reminder: now.toISOString() });
       const deps = { portFor: port, push: null, now };
-      const msg = { instance: "inst-a", externalId: "in-1", fromMe: false, phoneDigits: "5511987655555", text: "1" };
+      const msg = { tenantId: A, externalId: "in-1", fromMe: false, phoneDigits: "5511987655555", text: "1" };
       await handleInbound(msg, deps);
       expect(await row(id)).toMatchObject({ status: "pending_confirmation", awaiting_owner: true });
       expect((await admin`select reply_at from appointments where id = ${id}`)[0].reply_at).toBeNull();

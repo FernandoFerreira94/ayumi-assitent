@@ -1,11 +1,13 @@
-import { and, eq, isNotNull, sql } from "drizzle-orm";
+import { and, eq, sql } from "drizzle-orm";
 import { getDb, withTenant } from "@/db/client";
 import { packageNudges, tenants } from "@/db/schema";
 import { inBirthdayWindow } from "@/features/clients/birthday-run";
 import { firstName } from "@/lib/names";
 import { recordMessage } from "@/features/messaging/store";
-import { sendDirect } from "@/features/messaging/send";
+import { buildNotice } from "@/features/messaging/notice";
+import { sendNoticeDirect } from "@/features/messaging/send";
 import type { MessagingPort } from "@/features/messaging/port";
+import { loadWaTenants, waConnectedSql, type WaTenant } from "@/features/messaging/provider";
 import { todayStr } from "@/lib/dates";
 import { errCode } from "@/lib/log";
 import { nudgeKind } from "./package-nudge-rules";
@@ -21,17 +23,14 @@ export type NudgeRun = { sent: number; skipped: number; failed: number };
  * Erro de um estabelecimento não para os outros.
  */
 export async function runPackageNudges(
-  portFor: (instance: string) => MessagingPort | null,
+  portFor: (tenant: WaTenant) => Promise<MessagingPort | null>,
   now: Date,
 ): Promise<NudgeRun> {
   const total: NudgeRun = { sent: 0, skipped: 0, failed: 0 };
   if (!inBirthdayWindow(now)) return total;
-  const salons = await getDb()
-    .select({ id: tenants.id, instance: tenants.whatsappInstance })
-    .from(tenants)
-    .where(and(eq(tenants.packageNudgeOn, true), isNotNull(tenants.whatsappInstance)));
+  const salons = await loadWaTenants(getDb(), and(eq(tenants.packageNudgeOn, true), waConnectedSql));
   for (const t of salons) {
-    const port = t.instance ? portFor(t.instance) : null;
+    const port = await portFor(t);
     if (!port) continue;
     try {
       const r = await runTenant(t.id, port, now);
@@ -104,7 +103,11 @@ async function runTenant(tenantId: string, port: MessagingPort, now: Date): Prom
       left: Number(p.left),
       expiresOn: p.expires_on,
     });
-    const res = await sendDirect(port, p.phone, text);
+    const res = await sendNoticeDirect(
+      port,
+      p.phone,
+      buildNotice("pacote", text, { nome: firstName(p.client_name), servico: p.name, sessoes: String(Number(p.left)) }),
+    );
     await withTenant(tenantId, async (tx) => {
       await tx
         .update(packageNudges)

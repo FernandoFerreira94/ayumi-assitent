@@ -112,6 +112,25 @@ export type SalonMessageOpts = {
   mapUrl?: string | null;
 };
 
+/**
+ * Variáveis do horário para o modelo da Meta (messaging/notice.ts). `data` é "hoje"/"amanhã"/"dia 12/11" no lembrete
+ * ("... {data} às {hora}") e "amanhã, dia 11/11" nos demais avisos.
+ */
+export function noticeVars(
+  a: Pick<MessageData, "client" | "service" | "startsAt">,
+  now: Date,
+  salon: Pick<SalonMessageOpts, "name" | "fullName"> = {},
+  day: "word" | "label" = "label",
+): Record<"nome" | "data" | "hora" | "servico" | "salao", string> {
+  return {
+    nome: clientCall(a.client, salon.fullName),
+    data: day === "word" ? dayWord(a.startsAt, now) : dayLabel(a.startsAt, now),
+    hora: formatTime(a.startsAt),
+    servico: a.service,
+    salao: salon.name?.trim() || "",
+  };
+}
+
 /** Sem endereço cadastrado, a linha que só tinha {endereco}/{mapa} (e emoji/pontuação) sai inteira. */
 function dropEmptyAddressLines(template: string, address: string): string {
   if (address) return template;
