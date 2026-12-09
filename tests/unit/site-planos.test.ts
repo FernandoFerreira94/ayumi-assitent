@@ -94,6 +94,16 @@ describe("applyPlans", () => {
         expect(secao).toMatch(/<details class="all"/);
       });
 
+      it("vídeos em Stories, sem trilho 3D, título Bubbly", () => {
+        expect(html).not.toMatch(/id="track"|class="rc"/);
+        expect(html).not.toContain("trilho horizontal com giro 3D");
+        expect(html).toContain("Um dia inteiro <span>com a Bubbly.</span>");
+        expect(html.match(/<figure class="st-item"/g)?.length).toBe(3);
+        expect(html.match(/<video [^>]*preload="none"/g)?.length).toBe(3);
+        expect(html).toContain('<script src="/js/stories.js?v=1" defer>');
+        expect(html).toContain("/css/home.css?v=4");
+      });
+
       it("não tem e-mail no HTML (site público)", () => {
         expect(html).not.toMatch(/[\w.+-]+@[\w-]+\.[a-z]{2,}/i);
       });

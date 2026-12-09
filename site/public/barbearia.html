@@ -24,7 +24,7 @@
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
 <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Nunito:wght@900&family=Quicksand:wght@500;600;700&family=JetBrains+Mono:wght@500;700&display=swap">
 <link rel="stylesheet" href="/css/site.css?v=3">
-<link rel="stylesheet" href="/css/home.css?v=3">
+<link rel="stylesheet" href="/css/home.css?v=4">
 <style>
 /* Página de barbearia: mesmo sistema da página inicial, sem as cenas pesadas de scroll */
 [data-mascot="topete"]{--m-rim-0: #1e40af;--m-rim-1: #93c5fd;--m-rim-2: #38bdf8;--m-rim-3: #172554;--m-rim-4: #60a5fa;--m-body-0: #fafcff;--m-body-1: #d9e6ff;--m-eye: #0f1e4a;--m-paw: #93c5fd;--m-cheek: #8db8f2;--m-x: #16245a}
@@ -102,7 +102,7 @@ html:not(.anim) .tstage{display:none}
 <body>
 <header class="top gut" id="top"><div class="seg">
 <div class="seg-logo seg-p"><a href="/" class="word" style="font-size:26px" aria-label="Bubbly, página inicial">bubbly</a></div>
-<nav class="seg-nav seg-p glass" aria-label="Seções"><span class="seg-ind" aria-hidden="true"></span><a href="#passos">Como funciona</a><a href="#recursos">Recursos</a><a href="#planos">Planos</a><a href="#duvidas">Dúvidas</a></nav>
+<nav class="seg-nav seg-p glass" aria-label="Seções"><span class="seg-ind" aria-hidden="true"></span><a href="#passos">Como funciona</a><a href="#recursos">Recursos</a><a href="#reels">Vídeos</a><a href="#planos">Planos</a><a href="#duvidas">Dúvidas</a></nav>
 <div class="seg-r seg-p"><a class="enter" href="https://app.bubbly.app.br/login?seg=barbearia">Entrar</a><a class="btn btn-tint" href="https://app.bubbly.app.br/login?criar=1&amp;seg=barbearia">Testar grátis</a></div>
 </div></header>
 
@@ -173,6 +173,29 @@ html:not(.anim) .tstage{display:none}
     <p>Horário livre vira texto pronto para o status. Encaixe sem ficar respondendo um por um.</p></article>
 </section>
 <div class="extras gut" id="extras"><span data-i0="pause">Pausas e bloqueios</span><span data-i0="tag">Combos e desconto</span><span data-i0="bell">Avisos no celular</span><span data-i0="phone">Instala na tela do celular</span><span data-i0="monitor">Computador e tablet</span><span data-i0="shield">Dados protegidos (LGPD)</span></div>
+
+<section id="reels" aria-labelledby="h-reels">
+  <div class="st-wrap gut">
+    <div class="st-copy">
+      <span class="ey">VÍDEOS</span>
+      <h2 id="h-reels">Um dia inteiro <span>com a Bubbly.</span></h2>
+      <p>Veja a agenda de uma barbearia do primeiro ao último corte, com a Bolha cuidando das mensagens do cliente.</p>
+      <ol class="st-list">
+        <li><button type="button" data-st="0" aria-current="true"><b>Antes e depois</b><small>A agenda no caderno contra a agenda que se confirma sozinha.</small></button></li>
+        <li><button type="button" data-st="1"><b>Um dia com a Bolha</b><small>Das 7h às 22h, lembrete, resposta e vaga preenchida.</small></button></li>
+        <li><button type="button" data-st="2"><b>A Bolha não dorme</b><small>Respondeu 23:47. Confirmado na hora.</small></button></li>
+      </ol>
+    </div>
+    <div class="st-phone">
+      <div class="st-bars" aria-hidden="true"><i><b></b></i><i><b></b></i><i><b></b></i></div>
+      <figure class="st-item" data-st="0"><video src="/video/antes-depois.mp4" poster="/video/antes-depois.jpg" muted loop playsinline preload="none"></video><figcaption><b>Antes e depois</b><small>A agenda no caderno contra a agenda que se confirma sozinha.</small></figcaption></figure>
+      <figure class="st-item" data-st="1" hidden><video src="/video/um-dia.mp4" poster="/video/um-dia.jpg" muted loop playsinline preload="none"></video><figcaption><b>Um dia com a Bolha</b><small>Das 7h às 22h, lembrete, resposta e vaga preenchida.</small></figcaption></figure>
+      <figure class="st-item" data-st="2" hidden><video src="/video/nao-dorme.mp4" poster="/video/nao-dorme.jpg" muted loop playsinline preload="none"></video><figcaption><b>A Bolha não dorme</b><small>Respondeu 23:47. Confirmado na hora.</small></figcaption></figure>
+      <button type="button" class="st-prev" aria-label="Vídeo anterior"></button>
+      <button type="button" class="st-next" aria-label="Próximo vídeo"></button>
+    </div>
+  </div>
+</section>
 
 <section class="plans gut barb" id="planos" aria-labelledby="h-planos" data-period="m">
   <span class="ey">PLANOS</span>
@@ -423,5 +446,6 @@ seg("barbearia");var s=document.querySelector('.segsw a[href="/"]');if(s)s.addEv
 })();
 </script>
 <script src="/js/planos.js?v=3" defer></script>
+<script src="/js/stories.js?v=1" defer></script>
 </body>
 </html>

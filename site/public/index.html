@@ -28,7 +28,7 @@
 <link rel="preload" href="/video/nao-dorme.jpg" as="image">
 <script type="application/ld+json">{"@context":"https://schema.org","@type":"SoftwareApplication","name":"Bubbly","applicationCategory":"BusinessApplication","operatingSystem":"iOS, Android, Web","url":"https://bubbly.app.br/","description":"Agenda, lembretes no WhatsApp com IA, clientes e financeiro para quem atende com hora marcada.","inLanguage":"pt-BR","offers":{"@type":"Offer","name":"Individual","price":"39.90","priceCurrency":"BRL","description":"Plano mensal do Bubbly"},"publisher":{"@type":"Organization","name":"WEB CODE DESENVOLVIMENTO SOFTWARE LTDA","taxID":"67.637.219/0001-77","address":{"@type":"PostalAddress","streetAddress":"Rua Anna Ortega Traballi, 430","addressLocality":"São José dos Campos","addressRegion":"SP","addressCountry":"BR"}}}</script>
 <script>document.documentElement.classList.add("js")</script>
-<link rel="stylesheet" href="/css/home.css?v=3">
+<link rel="stylesheet" href="/css/home.css?v=4">
 </head>
 <body>
 <div class="splash" id="splash">
@@ -161,12 +161,26 @@
 <div class="extras gut" id="extras"><span data-i0="pause">Pausas e bloqueios</span><span data-i0="tag">Vários serviços e desconto</span><span data-i0="bell">Avisos no celular</span><span data-i0="phone">Instala na tela do celular</span><span data-i0="monitor">Funciona no computador e no tablet</span><span data-i0="shield">Seus dados protegidos (LGPD)</span><span data-i0="help">Ajuda dentro do app</span></div>
 
 
-<section id="reels" aria-label="Vídeos">
-  <div class="gut" style="max-width:1240px;margin:0 auto;width:100%"><h2>Um dia inteiro <span>com a Bolha.</span></h2></div>
-  <div class="track" id="track">
-    <div class="rc"><div class="phone"><video src="/video/antes-depois.mp4" poster="/video/antes-depois.jpg" muted loop playsinline preload="none"></video></div><b>Antes e depois</b><small>A agenda no caderno contra a agenda que se confirma sozinha.</small></div>
-    <div class="rc"><div class="phone"><video src="/video/um-dia.mp4" poster="/video/um-dia.jpg" muted loop playsinline preload="none"></video></div><b>Um dia com a Bolha</b><small>Das 7h às 22h, lembrete, resposta e vaga preenchida.</small></div>
-    <div class="rc"><div class="phone"><video src="/video/nao-dorme.mp4" poster="/video/nao-dorme.jpg" muted loop playsinline preload="none"></video></div><b>A Bolha não dorme</b><small>Respondeu 23:47. Confirmado na hora.</small></div>
+<section id="reels" aria-labelledby="h-reels">
+  <div class="st-wrap gut">
+    <div class="st-copy">
+      <span class="ey">VÍDEOS</span>
+      <h2 id="h-reels">Um dia inteiro <span>com a Bubbly.</span></h2>
+      <p>Veja a agenda de um salão do primeiro ao último horário, com a Bolha cuidando das mensagens.</p>
+      <ol class="st-list">
+        <li><button type="button" data-st="0" aria-current="true"><b>Antes e depois</b><small>A agenda no caderno contra a agenda que se confirma sozinha.</small></button></li>
+        <li><button type="button" data-st="1"><b>Um dia com a Bolha</b><small>Das 7h às 22h, lembrete, resposta e vaga preenchida.</small></button></li>
+        <li><button type="button" data-st="2"><b>A Bolha não dorme</b><small>Respondeu 23:47. Confirmado na hora.</small></button></li>
+      </ol>
+    </div>
+    <div class="st-phone">
+      <div class="st-bars" aria-hidden="true"><i><b></b></i><i><b></b></i><i><b></b></i></div>
+      <figure class="st-item" data-st="0"><video src="/video/antes-depois.mp4" poster="/video/antes-depois.jpg" muted loop playsinline preload="none"></video><figcaption><b>Antes e depois</b><small>A agenda no caderno contra a agenda que se confirma sozinha.</small></figcaption></figure>
+      <figure class="st-item" data-st="1" hidden><video src="/video/um-dia.mp4" poster="/video/um-dia.jpg" muted loop playsinline preload="none"></video><figcaption><b>Um dia com a Bolha</b><small>Das 7h às 22h, lembrete, resposta e vaga preenchida.</small></figcaption></figure>
+      <figure class="st-item" data-st="2" hidden><video src="/video/nao-dorme.mp4" poster="/video/nao-dorme.jpg" muted loop playsinline preload="none"></video><figcaption><b>A Bolha não dorme</b><small>Respondeu 23:47. Confirmado na hora.</small></figcaption></figure>
+      <button type="button" class="st-prev" aria-label="Vídeo anterior"></button>
+      <button type="button" class="st-next" aria-label="Próximo vídeo"></button>
+    </div>
   </div>
 </section>
 
@@ -443,13 +457,6 @@
   var IA=[["“vou chegar uns 10 min depois”","→ vai atrasar · avisando você"],["“estou na faculdade, dá pra outro dia?”","→ quer remarcar · mostrando vagas"],["“pode contar comigo!”","→ confirmou · 98%"],["“quanto fica a mão?”","→ não tem certeza · passa para você"]],ii=0;
   setInterval(function(){if(document.hidden)return;ii=(ii+1)%IA.length;gsap.to("#iaq,#iaa",{autoAlpha:0,y:-6,duration:.25,onComplete:function(){$("#iaq").textContent=IA[ii][0];$("#iaa").textContent=IA[ii][1];gsap.fromTo("#iaq,#iaa",{autoAlpha:0,y:6},{autoAlpha:1,y:0,duration:.35,stagger:.25});}});},3200);
 
-  /* reels: trilho horizontal com giro 3D */
-  var track=$("#track"), cards=gsap.utils.toArray(".rc");
-  function tilt(){var c=innerWidth/2;cards.forEach(function(el){var r=el.getBoundingClientRect(),d=(r.left+r.width/2-c)/innerWidth;gsap.set(el,{rotationY:d*-55,z:-Math.abs(d)*260,opacity:1-Math.min(.6,Math.abs(d))});});}
-  gsap.to(track,{x:function(){return -(track.scrollWidth-innerWidth)},ease:"none",
-    scrollTrigger:{trigger:"#reels",start:"top top",end:function(){return "+="+(track.scrollWidth-innerWidth)*1.2},pin:true,scrub:.6,invalidateOnRefresh:true,onUpdate:tilt,onRefresh:tilt}});
-  tilt();
-
   /* passos empilham */
   var st=gsap.utils.toArray(".st");
   st.forEach(function(el,k){if(k===st.length-1)return;gsap.to(el,{scale:.93,scrollTrigger:{trigger:st[k+1],start:"top bottom",end:"top 120px",scrub:true}});});
@@ -470,4 +477,5 @@ addEventListener("scroll",spy,{passive:true});addEventListener("resize",function
 if(document.fonts&&document.fonts.ready)document.fonts.ready.then(function(){var c=cur;cur=null;mv(c)});})();
 </script>
 <script src="/js/planos.js?v=3" defer></script>
+<script src="/js/stories.js?v=1" defer></script>
 </body></html>
