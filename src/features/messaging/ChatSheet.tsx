@@ -226,7 +226,7 @@ export function ChatSheet({
     setPreparing(true);
     const blob = await compressPhoto(file);
     setPreparing(false);
-    if (!blob) return void notify.error("Não consegui usar essa foto", "Escolha uma imagem JPG ou PNG.");
+    if (!blob) return void notify.problem("Não consegui usar essa foto", "Escolha uma imagem JPG ou PNG.");
     setPhoto((old) => {
       if (old) URL.revokeObjectURL(old.url);
       return { blob, url: URL.createObjectURL(blob) };
