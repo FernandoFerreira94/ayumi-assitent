@@ -107,4 +107,51 @@ describe("PackagePayBadge", () => {
     fireEvent.click(btn("Sim, cancelar"));
     await waitFor(() => expect(cancel).toHaveBeenCalledWith("p1"));
   });
+
+  it("pago usa o valor realmente pago", () => {
+    render(<PackagePayBadge pkg={{ ...base, paidCents: 20000 }} clientFirstName="Ana" onChanged={onChanged} />);
+    expect(screen.getByText("R$ 200,00 pago · 5 de 5 sessões · vence em 90 dias")).toBeInTheDocument();
+  });
+
+  it("cancelar: grupo sem alerta, texto por estado, foco vai e volta", () => {
+    render(
+      <PackagePayBadge
+        pkg={{ ...base, payState: "scheduled", awaitingCents: 22500, linkAt: "2025-12-09T12:00:00Z", left: 0 }}
+        clientFirstName="Ana"
+        onChanged={onChanged}
+      />,
+    );
+    fireEvent.click(btn("Cancelar"));
+    expect(screen.queryByRole("alert")).not.toBeInTheDocument();
+    expect(screen.getByRole("group", { name: "Confirmar cancelamento da venda" })).toBeInTheDocument();
+    expect(screen.getByText("Cancelar essa venda? O link agendado não será enviado.")).toBeInTheDocument();
+    expect(btn("Voltar")).toHaveFocus();
+    fireEvent.click(btn("Voltar"));
+    expect(btn("Cancelar")).toHaveFocus();
+  });
+
+  it("aguardando: o texto avisa que o link já enviado deixa de valer", () => {
+    render(
+      <PackagePayBadge pkg={{ ...base, payState: "awaiting", awaitingCents: 22500, left: 0 }} clientFirstName="Ana" onChanged={onChanged} />,
+    );
+    fireEvent.click(btn("Cancelar venda"));
+    expect(screen.getByText("Cancelar essa venda? O link já enviado deixa de valer.")).toBeInTheDocument();
+  });
+
+  it("mudar horário abre com o horário atual marcado e o foco no bloco novo", () => {
+    render(
+      <PackagePayBadge
+        pkg={{ ...base, payState: "scheduled", awaitingCents: 22500, linkAt: "2025-12-09T12:00:00Z", left: 0 }}
+        clientFirstName="Ana"
+        onChanged={onChanged}
+      />,
+    );
+    fireEvent.click(btn("Mudar horário"));
+    expect(screen.getByRole("button", { name: "ter, 9/12" })).toHaveAttribute("aria-pressed", "true");
+    expect(btn("09:00")).toHaveAttribute("aria-pressed", "true");
+    expect(btn("12:00")).toBeEnabled();
+    expect(screen.getByRole("button", { name: "ter, 9/12" })).toHaveFocus();
+    fireEvent.click(btn("Voltar"));
+    expect(btn("Mudar horário")).toHaveFocus();
+  });
 });

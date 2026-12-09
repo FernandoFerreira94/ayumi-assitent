@@ -123,4 +123,23 @@ d("pacote vendido por link (Postgres real)", () => {
     const p = (await list()).find((x) => x.id === r.id);
     expect(p).toMatchObject({ payState: "paid", awaitingCents: null, left: 4 });
   });
+
+  it("lista de vendidos: traz pendente com o estado, oculta cancelado e informa o valor pago", async () => {
+    const pending = await sellLink();
+    const cancelled = await sellLink();
+    const paid = await sellLink({ chargeCents: 12345, linkAt: null });
+    if (!pending.ok || !cancelled.ok || !paid.ok) throw new Error("venda");
+    await withTenant(T, (tx) => pk.cancelPendingPackage(tx, cancelled.clientPackageId));
+    await withTenant(T, (tx) => pk.activatePaidPackage(tx, { ...pay(paid.clientPackageId, "mp-sold"), paidCents: 12345 }));
+    const sold = await withTenant(T, (tx) => pk.listSoldPackages(tx));
+    expect(sold.find((x) => x.id === cancelled.clientPackageId)).toBeUndefined();
+    expect(sold.find((x) => x.id === pending.clientPackageId)).toMatchObject({
+      payState: "scheduled",
+      awaitingCents: 15000,
+      paidCents: 0,
+    });
+    expect(sold.find((x) => x.id === paid.clientPackageId)).toMatchObject({ payState: "paid", paidCents: 12345 });
+    const mine = (await list()).find((x) => x.id === paid.clientPackageId);
+    expect(mine?.paidCents).toBe(12345);
+  });
 });

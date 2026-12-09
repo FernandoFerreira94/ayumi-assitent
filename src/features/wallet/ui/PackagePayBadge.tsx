@@ -1,6 +1,6 @@
 "use client";
 
-import { useState, useTransition } from "react";
+import { useEffect, useRef, useState, useTransition } from "react";
 import { notify } from "@/components/feedback/toast";
 import { formatBRL, todayStr } from "@/lib/dates";
 import type { ActionResult } from "@/lib/errors";
@@ -19,6 +19,8 @@ export type PackagePayInfo = {
   /** Quando o link sai (agendado); ISO ou Date */
   linkAt: string | Date | null;
   priceCents: number;
+  /** O que entrou de fato pelo pacote; sem o campo usa o preço */
+  paidCents?: number;
   left: number;
   sessionsTotal: number;
   /** AAAA-MM-DD */
@@ -28,6 +30,8 @@ export type PackagePayInfo = {
 const pill = "inline-flex shrink-0 items-center rounded-full px-2.5 py-1 text-xs font-bold";
 const btnTint =
   "btn-tint inline-flex min-h-11 items-center justify-center rounded-full px-4 text-sm font-bold disabled:opacity-60";
+const btnDanger =
+  "inline-flex min-h-11 items-center justify-center rounded-full bg-fail px-4 text-sm font-bold text-white focus-visible:outline-2 focus-visible:outline-solid focus-visible:outline-ring disabled:opacity-60";
 const btnGlass =
   "btn-glass inline-flex min-h-11 items-center justify-center rounded-full px-4 text-sm font-bold disabled:opacity-60";
 
@@ -54,9 +58,30 @@ export function PackagePayBadge({
   onChanged: () => void;
 }) {
   const [pending, start] = useTransition();
-  const [editing, setEditing] = useState(false);
-  const [confirming, setConfirming] = useState(false);
+  const [mode, setMode] = useState<"idle" | "edit" | "cancel">("idle");
   const [when, setWhen] = useState<LinkWhen | null>(null);
+  const root = useRef<HTMLDivElement>(null);
+  // Botão que abriu o bloco: o foco volta para ele ao fechar (o botão sai da árvore enquanto o bloco está aberto)
+  const opener = useRef<string | null>(null);
+  const editing = mode === "edit";
+  const confirming = mode === "cancel";
+
+  useEffect(() => {
+    const el = root.current;
+    if (!el) return;
+    if (mode !== "idle") el.querySelector<HTMLElement>("[data-block] button")?.focus();
+    else if (opener.current) el.querySelector<HTMLElement>(`[data-act="${opener.current}"]`)?.focus();
+    opener.current = null;
+  }, [mode]);
+
+  const open = (m: "edit" | "cancel") => {
+    opener.current = m;
+    setMode(m);
+  };
+  const back = () => {
+    opener.current = mode;
+    setMode("idle");
+  };
 
   if (pkg.payState === "cancelled") return null;
 
@@ -69,8 +94,7 @@ export function PackagePayBadge({
         notify.error(r ? r.code : "NETWORK", retry);
         return;
       }
-      setEditing(false);
-      setConfirming(false);
+      setMode("idle");
       notify.success(done);
       onChanged();
     });
@@ -81,7 +105,7 @@ export function PackagePayBadge({
       <div className="grid gap-1">
         <span className={`${pill} justify-self-start bg-ok-bg text-ok`}>Ativo</span>
         <p className="text-xs font-semibold text-muted">
-          {formatBRL(pkg.priceCents)} pago · {pkg.left} de {pkg.sessionsTotal} sessões · {expiryText(pkg.expiresOn)}
+          {formatBRL(pkg.paidCents ?? pkg.priceCents)} pago · {pkg.left} de {pkg.sessionsTotal} sessões · {expiryText(pkg.expiresOn)}
         </p>
       </div>
     );
@@ -93,7 +117,7 @@ export function PackagePayBadge({
   const resend = () => run(() => resendPackageLinkAction(pkg.id), `Link reenviado para ${clientFirstName}`, resend);
 
   return (
-    <div className="grid gap-2" aria-busy={pending}>
+    <div ref={root} className="grid gap-2" aria-busy={pending}>
       <div className="grid gap-1">
         <span className={`${pill} justify-self-start bg-wait-bg text-wait`}>
           {scheduled ? "🕘 Link agendado" : "Aguardando pagamento"}
@@ -105,10 +129,10 @@ export function PackagePayBadge({
         </p>
       </div>
       {editing ? (
-        <div className="grid gap-2">
+        <div data-block className="grid gap-2">
           <LinkWhenPicker value={when} onChange={setWhen} />
           <div className="grid grid-cols-2 gap-2">
-            <button type="button" disabled={pending} onClick={() => setEditing(false)} className={btnGlass}>
+            <button type="button" disabled={pending} onClick={back} className={btnGlass}>
               Voltar
             </button>
             <button
@@ -124,17 +148,26 @@ export function PackagePayBadge({
           </div>
         </div>
       ) : confirming ? (
-        <div className="grid gap-2 rounded-2xl bg-fail-bg px-3 py-3 text-fail" role="alert">
-          <p className="text-sm font-bold">Cancelar essa venda? O link deixa de valer.</p>
+        <div
+          data-block
+          role="group"
+          aria-label="Confirmar cancelamento da venda"
+          className="grid gap-2 rounded-2xl bg-fail-bg px-3 py-3 text-fail"
+        >
+          <p className="text-sm font-bold">
+            {scheduled
+              ? "Cancelar essa venda? O link agendado não será enviado."
+              : "Cancelar essa venda? O link já enviado deixa de valer."}
+          </p>
           <div className="grid grid-cols-2 gap-2">
-            <button type="button" disabled={pending} onClick={() => setConfirming(false)} className={btnGlass}>
+            <button type="button" disabled={pending} onClick={back} className={btnGlass}>
               Voltar
             </button>
             <button
               type="button"
               disabled={pending}
               onClick={() => run(() => cancelPackageSaleAction(pkg.id), "Venda cancelada")}
-              className={btnTint}
+              className={btnDanger}
             >
               {pending ? "Cancelando…" : "Sim, cancelar"}
             </button>
@@ -150,15 +183,20 @@ export function PackagePayBadge({
               <button
                 type="button"
                 disabled={pending}
+                data-act="edit"
                 onClick={() => {
-                  setWhen(null);
-                  setEditing(true);
+                  // Abre com o horário atual marcado
+                  if (pkg.linkAt) {
+                    const at = new Date(pkg.linkAt);
+                    setWhen({ date: todayStr(at), time: linkMoment(at).time });
+                  } else setWhen(null);
+                  open("edit");
                 }}
                 className={btnGlass}
               >
                 Mudar horário
               </button>
-              <button type="button" disabled={pending} onClick={() => setConfirming(true)} className={btnGlass}>
+              <button type="button" disabled={pending} data-act="cancel" onClick={() => open("cancel")} className={btnGlass}>
                 Cancelar
               </button>
             </>
@@ -167,7 +205,7 @@ export function PackagePayBadge({
               <button type="button" disabled={pending} onClick={resend} className={btnTint}>
                 Reenviar link
               </button>
-              <button type="button" disabled={pending} onClick={() => setConfirming(true)} className={btnGlass}>
+              <button type="button" disabled={pending} data-act="cancel" onClick={() => open("cancel")} className={btnGlass}>
                 Cancelar venda
               </button>
             </>

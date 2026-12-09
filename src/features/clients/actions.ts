@@ -75,13 +75,11 @@ export async function updateClient(id: string, _prev: ActionResult | null, formD
   });
   if (!parsed.success) return fail("VALIDATION", String(parsed.error.issues[0]?.path[0] ?? ""));
   try {
-    const res = await withTenant(tenantId, (tx) =>
-      updateClientRow(tx, id, {
+    const res = await withTenant(tenantId, (tx) => updateClientRow(tx, id, {
         ...parsed.data,
         // O formulário de edição sempre envia o campo: vazio = a dona quer tirar o aniversário
         clearBirthday: String(formData.get("birthday") ?? "x").trim() === "",
-      }),
-    );
+      }));
     if (res.ok) revalidatePath("/clientes");
     return res;
   } catch {
@@ -165,6 +163,8 @@ export type ClientCard = {
     /** Pagamento: pendente (link agendado ou aguardando) aparece mesmo sem sessão liberada */
     payState: "scheduled" | "awaiting" | "paid";
     priceCents: number;
+    /** o que entrou de fato pelo pacote */
+    paidCents: number;
     awaitingCents: number | null;
     /** ISO do envio agendado do link */
     linkAt: string | null;
@@ -237,6 +237,7 @@ export async function loadClientCard(id: string): Promise<ActionResult<ClientCar
           expired: p.expired,
           payState: p.payState as "scheduled" | "awaiting" | "paid",
           priceCents: p.priceCents,
+          paidCents: p.paidCents,
           awaitingCents: p.awaitingCents,
           linkAt: p.linkAt ? p.linkAt.toISOString() : null,
         })),

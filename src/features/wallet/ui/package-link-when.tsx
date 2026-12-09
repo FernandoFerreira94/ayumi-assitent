@@ -40,8 +40,13 @@ export function whenSummary({ date, time }: LinkWhen): string {
 export function LinkWhenPicker({ value, onChange }: { value: LinkWhen | null; onChange: (v: LinkWhen) => void }) {
   const [now] = useState(() => Date.now());
   const today = todayStr(new Date(now));
-  const days = linkOptions(today, addDays(today, AHEAD_DAYS), now);
+  const options = linkOptions(today, addDays(today, AHEAD_DAYS), now);
+  // Dia atual fora do alcance (ex.: "Na 1ª sessão" daqui a um mês): vira um botão a mais, com todas as horas
+  const outside = value && !options.some((o) => o.day === value.date);
+  const days = outside ? [{ day: value.date, hours: [...LINK_HOURS] }, ...options] : options;
   const hours = days.find((d) => d.day === value?.date)?.hours ?? [];
+  // Hora atual que não é uma das três (ex.: abertura do salão às 08:00) também aparece, marcada
+  const times = [...new Set<string>([...LINK_HOURS, ...(value ? [value.time] : [])])].sort();
 
   if (!days.length) return <p className="text-sm font-semibold">Não sobrou dia para agendar.</p>;
   return (
@@ -63,11 +68,11 @@ export function LinkWhenPicker({ value, onChange }: { value: LinkWhen | null; on
         ))}
       </div>
       <div className="flex gap-2" role="group" aria-label="Hora do link">
-        {LINK_HOURS.map((h) => (
+        {times.map((h) => (
           <button
             key={h}
             type="button"
-            disabled={!value || !hours.some((x) => x === h)}
+            disabled={!value || (h !== value.time && !hours.some((x) => x === h))}
             aria-pressed={value?.time === h}
             onClick={() => value && onChange({ ...value, time: h })}
             className={`${chip} flex-1`}

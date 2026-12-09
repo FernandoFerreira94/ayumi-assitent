@@ -34,4 +34,12 @@ describe("página Planos", () => {
     );
     expect(t).toEqual({ clients: 1, sessions: 4, forSale: 1, promotions: 2 });
   });
+
+  it("pacote com link pendente vai primeiro em Em uso e não entra nos números", () => {
+    const pending = { ...p("n", 0, "2030-12-01", "bia"), payState: "awaiting" as const };
+    expect(soldState(pending, today)).toBe("pending");
+    const g = groupSold([p("a", 1, null), pending], today);
+    expect(g.current.map((x) => x.id)).toEqual(["n", "a"]);
+    expect(planTotals([p("a", 1, null, "ana"), pending], [], [], today).clients).toBe(1);
+  });
 });

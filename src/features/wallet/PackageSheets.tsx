@@ -1,7 +1,7 @@
 "use client";
 
 import Link from "next/link";
-import { useEffect, useState, useTransition } from "react";
+import { useEffect, useId, useState, useTransition } from "react";
 import { Drawer } from "vaul";
 import { SHEET_SCROLL, SidePanelClose, sheetClass, useSheetSide } from "@/components/ui/AdaptiveSheet";
 import { notify } from "@/components/feedback/toast";
@@ -438,13 +438,7 @@ const PRICE_MODES: [PriceMode, string][] = [
   ["brl", "Em R$"],
   ["final", "Preço final"],
 ];
-export const NAME_IDEAS = [
-  "Natal",
-  "Black Friday",
-  "Dia das Mães",
-  "Dia dos Namorados",
-  "Aniversário do estabelecimento",
-];
+export const NAME_IDEAS = ["Natal", "Black Friday", "Dia das Mães", "Dia dos Namorados", "Aniversário do estabelecimento"];
 
 function NewTemplateSheet({ services, validDays, salon }: { services: Svc[]; validDays: number; salon: SalonInfo }) {
   const side = useSheetSide();
@@ -864,26 +858,29 @@ export function SellPackageSheet({
   nested,
   onSold,
   linkEnabled = false,
-  phone = "",
+  phone: fixedPhone = "",
   triggerClassName = "btn-glass min-h-11 shrink-0 rounded-full px-4 text-sm font-bold",
   label = "Vender pacote",
 }: {
   clientId?: string;
   clientName?: string;
-  clients?: { id: string; label: string }[];
-  /** Mercado Pago ligado no salão: libera a forma "Link" (junto com `phone`) */
+  /** Na página Planos: cada cliente traz o telefone já formatado (vazio = sem telefone) */
+  clients?: { id: string; label: string; phone?: string }[];
+  /** Mercado Pago ligado no salão: libera a forma "Link" (junto com o telefone da cliente) */
   linkEnabled?: boolean;
-  /** Telefone da cliente já formatado; vazio = sem telefone, sem "Link" */
+  /** Telefone da cliente (quando vem fixa) já formatado; vazio = sem telefone, sem "Link" */
   phone?: string;
   nested: boolean;
   onSold: () => void;
   triggerClassName?: string;
   label?: string;
 }) {
-  const [chosen, setChosen] = useState<{ id: string; label: string } | null>(null);
+  const [chosen, setChosen] = useState<{ id: string; label: string; phone?: string } | null>(null);
   const [query, setQuery] = useState("");
   const clientId = fixedId ?? chosen?.id ?? "";
   const clientName = fixedName ?? chosen?.label ?? "";
+  const phone = fixedId ? fixedPhone : (chosen?.phone ?? "");
+  const amountId = useId();
   const asking = !fixedId && !chosen;
   const side = useSheetSide();
   const Root = nested ? Drawer.NestedRoot : Drawer.Root;
@@ -941,15 +938,21 @@ export function SellPackageSheet({
     };
   }, [open, isLink, clientId]);
 
-  function reset() {
-    setChosen(null);
-    setQuery("");
+  /** Volta o Link ao começo: forma, horário e atalhos (que são da cliente anterior) */
+  function resetLink() {
     setAmount(null);
     setLater(false);
     setWhen(null);
     setPicking(false);
+    setShortcuts([]);
     setUnsent(null);
     setMethod("pix");
+  }
+
+  function reset() {
+    setChosen(null);
+    setQuery("");
+    resetLink();
   }
 
   function chooseLater(on: boolean) {
@@ -1055,7 +1058,10 @@ export function SellPackageSheet({
                     <li key={c.id}>
                       <button
                         type="button"
-                        onClick={() => setChosen(c)}
+                        onClick={() => {
+                          setChosen(c);
+                          resetLink();
+                        }}
                         className="flex min-h-12 w-full items-center rounded-2xl bg-surface px-4 text-left font-bold hover:bg-soft"
                       >
                         {c.label}
@@ -1155,15 +1161,15 @@ export function SellPackageSheet({
                 {isLink ? (
                   <div className="grid gap-3 rounded-2xl bg-soft px-4 py-3">
                     <div className="grid gap-1">
-                      <span className="flex items-baseline justify-between gap-2 text-xs font-bold text-muted">
-                        Total a cobrar no link
+                      <div className="flex items-baseline justify-between gap-2 text-xs font-bold text-muted">
+                        <label htmlFor={amountId}>Total a cobrar no link</label>
                         <span className="font-semibold">pode mudar</span>
-                      </span>
+                      </div>
                       <input
+                        id={amountId}
                         inputMode="numeric"
                         value={amountText}
                         onChange={(e) => setAmount(maskMoney(e.target.value))}
-                        aria-label="Total a cobrar no link"
                         placeholder="0,00"
                         className={`${field} font-bold tabular-nums`}
                       />

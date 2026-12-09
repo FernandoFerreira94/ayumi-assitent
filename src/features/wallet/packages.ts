@@ -399,6 +399,8 @@ export type ClientPackage = {
   payState: PackagePayState;
   awaitingCents: number | null;
   linkAt: Date | null;
+  /** Quanto entrou de fato pelo pacote (pagamentos no extrato); 0 enquanto pendente */
+  paidCents: number;
 };
 
 /** Pacotes da cliente com as sessões que restam. */
@@ -440,6 +442,9 @@ export async function clientPackageList(tx: Tx, clientId: string, today: string)
     left: packageSessionsLeft(moves, p.id),
     expired: p.expiresOn !== null && p.expiresOn < today,
     payState: packagePayState({ ...p, cancelledAt }),
+    paidCents: moves
+      .filter((m) => m.clientPackageId === p.id && m.kind === "payment")
+      .reduce((sum, m) => sum + m.amountCents, 0),
   }));
 }
 
@@ -507,6 +512,12 @@ export type SoldPackageRow = {
   left: number;
   /** próximo horário marcado com sessão deste pacote (ISO), se houver */
   nextAt: Date | null;
+  payState: PackagePayState;
+  priceCents: number;
+  awaitingCents: number | null;
+  linkAt: Date | null;
+  /** quanto entrou de fato pelo pacote */
+  paidCents: number;
 };
 
 /**
@@ -524,9 +535,15 @@ export async function listSoldPackages(tx: Tx): Promise<SoldPackageRow[]> {
     expires_on: string | null;
     left: number;
     next_at: Date | string | null;
+    price_cents: number;
+    awaiting_cents: number | null;
+    link_at: Date | string | null;
+    paid_cents: number;
   }>(sql`
     select cp.id, cp.client_id, c.name as client_name, cp.name, cp.sessions_total, cp.sold_on::text as sold_on,
-      cp.expires_on::text as expires_on,
+      cp.expires_on::text as expires_on, cp.price_cents, cp.awaiting_cents, cp.link_at,
+      (select coalesce(sum(l.amount_cents), 0) from client_ledger l
+        where l.client_package_id = cp.id and l.kind = 'payment')::int as paid_cents,
       (select coalesce(sum(case when l.kind in ('session_grant', 'session_return') then l.sessions
                  when l.kind in ('session_reserve', 'expire') then -l.sessions else 0 end), 0)
         from client_ledger l where l.client_package_id = cp.id)::int as left,
@@ -534,6 +551,7 @@ export async function listSoldPackages(tx: Tx): Promise<SoldPackageRow[]> {
         where a.client_package_id = cp.id and a.starts_at > now()
           and a.status in ('pending_confirmation', 'confirmed', 'reschedule_requested')) as next_at
     from client_packages cp join clients c on c.id = cp.client_id
+    where cp.cancelled_at is null
     order by cp.expires_on nulls last, cp.created_at`);
   return rows.map((r) => ({
     id: r.id,
@@ -545,5 +563,14 @@ export async function listSoldPackages(tx: Tx): Promise<SoldPackageRow[]> {
     expiresOn: r.expires_on,
     left: Number(r.left),
     nextAt: r.next_at ? new Date(r.next_at) : null,
+    priceCents: Number(r.price_cents),
+    awaitingCents: r.awaiting_cents === null ? null : Number(r.awaiting_cents),
+    linkAt: r.link_at ? new Date(r.link_at) : null,
+    paidCents: Number(r.paid_cents),
+    payState: packagePayState({
+      awaitingCents: r.awaiting_cents === null ? null : Number(r.awaiting_cents),
+      linkAt: r.link_at ? new Date(r.link_at) : null,
+      cancelledAt: null,
+    }),
   }));
 }

@@ -175,4 +175,62 @@ describe("SellPackageSheet: forma Link", () => {
     fireEvent.click(btn("Reenviar link"));
     await waitFor(() => expect(resend).toHaveBeenCalledWith("p1"));
   });
+
+  it("'Na 1ª sessão' escolhe o dia da sessão, mesmo fora do alcance dos botões, e vende com ele", async () => {
+    await open({ linkEnabled: true, phone: "(11) 99999-0000" });
+    fireEvent.click(btn("Link"));
+    fireEvent.click(btn("Agendar"));
+    fireEvent.click(await screen.findByRole("button", { name: "Na 1ª sessão" }));
+    expect(screen.getByText("Qui, 12/12 · 09:00")).toBeInTheDocument();
+    // Dia longe de hoje: o seletor mostra esse dia marcado e as horas continuam ativas
+    fireEvent.click(btn("Outra data"));
+    expect(screen.getByRole("button", { name: "qui, 12/12" })).toHaveAttribute("aria-pressed", "true");
+    expect(btn("12:00")).toBeEnabled();
+    fireEvent.click(btn("Vender e agendar link"));
+    await waitFor(() =>
+      expect(sell).toHaveBeenCalledWith(expect.objectContaining({ linkDate: "2030-12-12", linkTime: "09:00" })),
+    );
+  });
+
+  it("'Outra data' abre os botões de dia e hora e o resumo acompanha a escolha", async () => {
+    await open({ linkEnabled: true, phone: "(11) 99999-0000" });
+    fireEvent.click(btn("Link"));
+    fireEvent.click(btn("Agendar"));
+    fireEvent.click(btn("Outra data"));
+    const days = screen.getByRole("group", { name: "Dia do link" }).querySelectorAll("button");
+    fireEvent.click(days[days.length - 1]!);
+    fireEvent.click(btn("18:00"));
+    expect(screen.getByText("toque para mudar")).toBeInTheDocument();
+    expect(screen.getByText(/· 18:00$/)).toBeInTheDocument();
+    expect(btn("Vender e agendar link")).toBeEnabled();
+  });
+});
+
+describe("SellPackageSheet: Planos (cliente escolhida na gaveta)", () => {
+  const clients = [
+    { id: "c1", label: "Ana Souza", phone: "(11) 99999-0000" },
+    { id: "c2", label: "Bia Lima", phone: "" },
+  ];
+  const openPlans = () => {
+    render(<SellPackageSheet clients={clients} linkEnabled nested={false} onSold={vi.fn()} />);
+    fireEvent.click(screen.getByRole("button", { name: "Vender pacote" }));
+  };
+
+  it("usa o telefone da cliente escolhida; sem telefone, sem Link", async () => {
+    openPlans();
+    fireEvent.click(await screen.findByRole("button", { name: "Bia Lima" }));
+    await screen.findByRole("radio", { name: /Pacote 5 sessões/ });
+    expect(screen.queryByRole("button", { name: "Link" })).not.toBeInTheDocument();
+  });
+
+  it("com telefone mostra Link e a legenda com o número dela", async () => {
+    openPlans();
+    fireEvent.click(await screen.findByRole("button", { name: "Ana Souza" }));
+    await screen.findByRole("radio", { name: /Pacote 5 sessões/ });
+    fireEvent.click(btn("Link"));
+    expect(
+      screen.getByText("Vai pelo WhatsApp para (11) 99999-0000. Pix ou cartão, pelo Mercado Pago."),
+    ).toBeInTheDocument();
+    await waitFor(() => expect(shortcuts).toHaveBeenCalledWith("c1"));
+  });
 });
