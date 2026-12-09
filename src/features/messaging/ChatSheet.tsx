@@ -430,7 +430,7 @@ export function ChatSheet({
                 type="button"
                 onClick={() => picker.current?.click()}
                 disabled={preparing}
-                aria-label={preparing ? "Preparando a foto" : "Enviar foto"}
+                aria-label={preparing ? "Preparando a foto" : "Anexar foto"}
                 className="grid size-11 shrink-0 place-content-center rounded-full text-muted disabled:opacity-60"
               >
                 <svg viewBox="0 0 24 24" className="size-6" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
