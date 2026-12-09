@@ -1,7 +1,9 @@
 "use server";
 
 import { revalidatePath } from "next/cache";
+import { eq } from "drizzle-orm";
 import { withTenant } from "@/db/client";
+import { tenants } from "@/db/schema";
 import { fail, ok, type ActionResult } from "@/lib/errors";
 import { visitHistory } from "@/features/returns/rules";
 import { formatBRL, formatDayTitle, formatMonthYear, formatShortDate, formatTime, todayStr } from "@/lib/dates";
@@ -73,11 +75,13 @@ export async function updateClient(id: string, _prev: ActionResult | null, formD
   });
   if (!parsed.success) return fail("VALIDATION", String(parsed.error.issues[0]?.path[0] ?? ""));
   try {
-    const res = await withTenant(tenantId, (tx) => updateClientRow(tx, id, {
+    const res = await withTenant(tenantId, (tx) =>
+      updateClientRow(tx, id, {
         ...parsed.data,
         // O formulário de edição sempre envia o campo: vazio = a dona quer tirar o aniversário
         clearBirthday: String(formData.get("birthday") ?? "x").trim() === "",
-      }));
+      }),
+    );
     if (res.ok) revalidatePath("/clientes");
     return res;
   } catch {
@@ -150,7 +154,23 @@ export type ClientCard = {
   /** Carteira: crédito da cliente e os últimos movimentos dele */
   wallet: { balanceCents: number; moves: { day: string; label: string; cents: number }[] };
   /** Pacotes da cliente (os que ainda têm sessão ou venceram há pouco aparecem primeiro) */
-  packages: { id: string; name: string; left: number; total: number; until: string | null; expiresOn: string | null; expired: boolean }[];
+  packages: {
+    id: string;
+    name: string;
+    left: number;
+    total: number;
+    until: string | null;
+    expiresOn: string | null;
+    expired: boolean;
+    /** Pagamento: pendente (link agendado ou aguardando) aparece mesmo sem sessão liberada */
+    payState: "scheduled" | "awaiting" | "paid";
+    priceCents: number;
+    awaitingCents: number | null;
+    /** ISO do envio agendado do link */
+    linkAt: string | null;
+  }[];
+  /** Mercado Pago ligado no salão: a gaveta "Vender pacote" oferece a forma Link */
+  linkEnabled: boolean;
   /** Fichas técnicas dos segmentos do estúdio (vazio quando não há segmento com ficha) */
   fichas: FichaBlockData[];
 };
@@ -160,7 +180,7 @@ export async function loadClientCard(id: string): Promise<ActionResult<ClientCar
   const { tenantId } = await requireTenant();
   if (!/^[0-9a-f-]{36}$/i.test(id)) return fail("VALIDATION");
   try {
-    const [s, moves, pkgs, fichaCards] = await withTenant(
+    const [s, moves, pkgs, fichaCards, deposit] = await withTenant(
       tenantId,
       async (tx) =>
         [
@@ -168,6 +188,7 @@ export async function loadClientCard(id: string): Promise<ActionResult<ClientCar
           await clientMoves(tx, id),
           await clientPackageList(tx, id, todayStr()),
           await fichaCardData(tx, id, await tenantFichaKinds(tx)),
+          (await tx.select({ mode: tenants.depositMode }).from(tenants).where(eq(tenants.id, tenantId)))[0],
         ] as const,
     );
     const day = (d: Date) => formatDayTitle(todayStr(d));
@@ -204,7 +225,8 @@ export async function loadClientCard(id: string): Promise<ActionResult<ClientCar
         })),
       },
       packages: pkgs
-        .filter((p) => p.left > 0 && !p.expired)
+        // Pendente de pagamento ainda não liberou sessão: aparece com o selo, não como "0 de N"
+        .filter((p) => (p.payState === "paid" ? p.left > 0 && !p.expired : p.payState !== "cancelled"))
         .map((p) => ({
           id: p.id,
           name: p.name,
@@ -213,7 +235,12 @@ export async function loadClientCard(id: string): Promise<ActionResult<ClientCar
           until: p.expiresOn ? formatShortDate(p.expiresOn) : null,
           expiresOn: p.expiresOn,
           expired: p.expired,
+          payState: p.payState as "scheduled" | "awaiting" | "paid",
+          priceCents: p.priceCents,
+          awaitingCents: p.awaitingCents,
+          linkAt: p.linkAt ? p.linkAt.toISOString() : null,
         })),
+      linkEnabled: deposit?.mode === "mercadopago",
       fichas: fichaBlocks(fichaCards),
     });
   } catch {

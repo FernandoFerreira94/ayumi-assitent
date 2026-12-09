@@ -9,14 +9,20 @@ import { DateRangeField } from "@/components/ui/DateRangeField";
 import { Icon, TileTitle } from "@/components/ui/Icon";
 import { METHOD_LABEL, PAYMENT_METHODS, type PaymentMethod } from "@/features/appointments/payment";
 import { fieldToCents } from "@/features/appointments/PaymentFields";
+import type { LinkShortcut } from "@/features/payments/package-link-schedule";
+import type { PackageLinkOutcome } from "@/features/payments/package-link";
 import { formatBRL } from "@/lib/dates";
 import { messageFor, type ErrorCode } from "@/lib/errors";
+import { maskMoney, parseMoney } from "@/lib/money";
 import {
   createPackageTemplateAction,
   loadPackageTemplates,
+  packageLinkShortcutsAction,
+  resendPackageLinkAction,
   sellPackageAction,
   updatePackageTemplateAction,
 } from "./actions";
+import { LinkWhenPicker, whenSummary, type LinkWhen } from "./ui/package-link-when";
 import { DeleteOffer, isLive, splitByLive, StatusBadge, statusLabel, ToggleOffer } from "./OfferControls";
 import { parseDiscount } from "@/features/appointments/pricing";
 import { packageFacts, type SalonInfo } from "./promo-text";
@@ -44,6 +50,15 @@ const sheet = (side: ReturnType<typeof useSheetSide>) =>
   );
 
 type Svc = { id: string; name: string; priceCents: number };
+
+/** Motivo de o link não ter saído na hora (a venda fica; a dona reenvia). */
+const UNSENT_CODE: Record<Exclude<PackageLinkOutcome, "sent">, ErrorCode> = {
+  not_pending: "PACKAGE_NOT_PENDING",
+  no_phone: "NO_PHONE",
+  no_mercadopago: "PAY_LINK_OFF",
+  whatsapp_unavailable: "WHATSAPP_UNAVAILABLE",
+  send_failed: "PACKAGE_LINK_NOT_SENT",
+};
 
 const pill = "inline-flex items-center gap-1 rounded-full px-2.5 py-1 text-xs font-bold";
 
@@ -423,7 +438,13 @@ const PRICE_MODES: [PriceMode, string][] = [
   ["brl", "Em R$"],
   ["final", "Preço final"],
 ];
-export const NAME_IDEAS = ["Natal", "Black Friday", "Dia das Mães", "Dia dos Namorados", "Aniversário do estabelecimento"];
+export const NAME_IDEAS = [
+  "Natal",
+  "Black Friday",
+  "Dia das Mães",
+  "Dia dos Namorados",
+  "Aniversário do estabelecimento",
+];
 
 function NewTemplateSheet({ services, validDays, salon }: { services: Svc[]; validDays: number; salon: SalonInfo }) {
   const side = useSheetSide();
@@ -842,12 +863,18 @@ export function SellPackageSheet({
   clients,
   nested,
   onSold,
+  linkEnabled = false,
+  phone = "",
   triggerClassName = "btn-glass min-h-11 shrink-0 rounded-full px-4 text-sm font-bold",
   label = "Vender pacote",
 }: {
   clientId?: string;
   clientName?: string;
   clients?: { id: string; label: string }[];
+  /** Mercado Pago ligado no salão: libera a forma "Link" (junto com `phone`) */
+  linkEnabled?: boolean;
+  /** Telefone da cliente já formatado; vazio = sem telefone, sem "Link" */
+  phone?: string;
   nested: boolean;
   onSold: () => void;
   triggerClassName?: string;
@@ -863,7 +890,13 @@ export function SellPackageSheet({
   const [open, setOpen] = useState(false);
   const [list, setList] = useState<TemplateView[] | null>(null);
   const [pick, setPick] = useState<string | null>(null);
-  const [method, setMethod] = useState<PaymentMethod | null>("pix");
+  const [method, setMethod] = useState<PaymentMethod | "link" | null>("pix");
+  const [amount, setAmount] = useState<string | null>(null);
+  const [later, setLater] = useState(false);
+  const [when, setWhen] = useState<LinkWhen | null>(null);
+  const [picking, setPicking] = useState(false);
+  const [shortcuts, setShortcuts] = useState<LinkShortcut[]>([]);
+  const [unsent, setUnsent] = useState<{ id: string; code: ErrorCode } | null>(null);
   const [error, setError] = useState<ErrorCode | null>(null);
   const [pending, start] = useTransition();
   const first = clientName.split(/\s+/)[0];
@@ -888,19 +921,91 @@ export function SellPackageSheet({
     };
   }, [open]);
 
+  const showLink = linkEnabled && phone !== "";
+  const isLink = showLink && method === "link";
+  const price = list?.find((t) => t.id === pick)?.pricedCents ?? 0;
+  const amountText = amount ?? (price ? maskMoney(String(price)) : "");
+  const chargeCents = parseMoney(amountText);
+  const linkReady = chargeCents !== null && chargeCents > 0 && (!later || when !== null);
+
+  useEffect(() => {
+    if (!open || !isLink || !clientId) return;
+    let alive = true;
+    packageLinkShortcutsAction(clientId)
+      .catch(() => null)
+      .then((r) => {
+        if (alive && r?.ok) setShortcuts(r.data);
+      });
+    return () => {
+      alive = false;
+    };
+  }, [open, isLink, clientId]);
+
+  function reset() {
+    setChosen(null);
+    setQuery("");
+    setAmount(null);
+    setLater(false);
+    setWhen(null);
+    setPicking(false);
+    setUnsent(null);
+    setMethod("pix");
+  }
+
+  function chooseLater(on: boolean) {
+    setLater(on);
+    setPicking(false);
+    const tomorrow = shortcuts.find((s) => s.key === "tomorrow");
+    if (on && !when && tomorrow) setWhen({ date: tomorrow.date, time: tomorrow.time });
+  }
+
   function sell() {
     if (!pick) return;
     setError(null);
     start(async () => {
-      const r = await sellPackageAction({ clientId, templateId: pick, method }).catch(() => null);
+      const r = await sellPackageAction(
+        isLink && chargeCents
+          ? {
+              clientId,
+              templateId: pick,
+              method: "link",
+              chargeCents,
+              ...(later && when ? { linkDate: when.date, linkTime: when.time } : {}),
+            }
+          : { clientId, templateId: pick, method: method === "link" ? null : method },
+      ).catch(() => null);
       if (!r?.ok) {
         setError(r && !r.ok ? r.code : "NETWORK");
         return;
       }
+      onSold();
+      const link = r.data.link;
+      if (link && link !== "scheduled" && link !== "sent") {
+        // A venda ficou na carteira: o link não saiu, a dona reenvia daqui mesmo
+        setUnsent({ id: r.data.clientPackageId, code: UNSENT_CODE[link] });
+        return;
+      }
       setOpen(false);
-      setChosen(null);
-      setQuery("");
-      notify.success(`Pacote vendido para ${first}: ${r.data.sessions} sessões até ${r.data.expiresOn}`);
+      reset();
+      if (link === "scheduled" && when) notify.success(`Link agendado para ${first}`, `Sai ${whenSummary(when)}.`);
+      else if (link === "sent") notify.success(`Venda feita. Link enviado para ${first}`);
+      else notify.success(`Pacote vendido para ${first}: ${r.data.sessions} sessões até ${r.data.expiresOn}`);
+    });
+  }
+
+  function resend() {
+    if (!unsent) return;
+    const id = unsent.id;
+    setError(null);
+    start(async () => {
+      const r = await resendPackageLinkAction(id).catch(() => null);
+      if (!r?.ok) {
+        setUnsent({ id, code: r && !r.ok ? r.code : "NETWORK" });
+        return;
+      }
+      setOpen(false);
+      reset();
+      notify.success(`Link enviado para ${first}`);
       onSold();
     });
   }
@@ -912,10 +1017,7 @@ export function SellPackageSheet({
       onOpenChange={(o) => {
         setOpen(o);
         // Fechou: na próxima vez pergunta a cliente de novo
-        if (!o) {
-          setChosen(null);
-          setQuery("");
-        }
+        if (!o) reset();
       }}
       repositionInputs={false}
     >
@@ -929,7 +1031,13 @@ export function SellPackageSheet({
               {asking ? "Vender pacote" : `Vender pacote para ${first}`}
             </Drawer.Title>
             <Drawer.Description className="pb-4 text-sm font-semibold text-muted">
-              {asking ? "Para quem?" : "Pago agora. As sessões são usadas sozinhas ao agendar."}
+              {asking
+                ? "Para quem?"
+                : isLink
+                  ? later
+                    ? "O link sai sozinho no horário escolhido."
+                    : "Ela paga pelo link. As sessões liberam quando cair."
+                  : "Pago agora. As sessões são usadas sozinhas ao agendar."}
             </Drawer.Description>
             {asking ? (
               <div className="grid gap-2">
@@ -959,6 +1067,28 @@ export function SellPackageSheet({
                   <p className="rounded-2xl bg-soft px-4 py-3 text-sm font-semibold">Nenhum cliente com esse nome.</p>
                 ) : null}
               </div>
+            ) : unsent ? (
+              <div className="grid gap-3">
+                <p role="alert" className="rounded-2xl bg-wait-bg px-4 py-3 text-sm font-semibold text-wait">
+                  A venda está na carteira, mas o link não saiu. {messageFor(unsent.code)}
+                </p>
+                <button
+                  type="button"
+                  onClick={resend}
+                  disabled={pending}
+                  className="btn-tint flex min-h-13 items-center justify-center gap-2 rounded-full px-5 font-bold disabled:opacity-70"
+                >
+                  {pending ? <span className="spin" aria-hidden="true" /> : null}
+                  {pending ? "Enviando…" : "Reenviar link"}
+                </button>
+                <button
+                  type="button"
+                  onClick={() => setOpen(false)}
+                  className="btn-glass min-h-11 rounded-full px-5 font-bold"
+                >
+                  Fechar
+                </button>
+              </div>
             ) : list === null && !error ? (
               <div className="grid gap-2" aria-busy="true" aria-label="Carregando pacotes">
                 <div className="skel h-16 rounded-2xl" />
@@ -980,7 +1110,10 @@ export function SellPackageSheet({
                       type="button"
                       role="radio"
                       aria-checked={pick === t.id}
-                      onClick={() => setPick(t.id)}
+                      onClick={() => {
+                        setPick(t.id);
+                        setAmount(null);
+                      }}
                       className="grid gap-2 rounded-2xl border-2 border-line bg-surface px-4 py-3 text-left aria-checked:border-primary aria-checked:bg-soft"
                     >
                       <span className="flex items-start gap-3">
@@ -1007,16 +1140,107 @@ export function SellPackageSheet({
                         {METHOD_LABEL[m]}
                       </button>
                     ))}
+                    {showLink ? (
+                      <button
+                        type="button"
+                        aria-pressed={method === "link"}
+                        onClick={() => setMethod(method === "link" ? null : "link")}
+                        className={chip}
+                      >
+                        Link
+                      </button>
+                    ) : null}
                   </div>
                 </div>
+                {isLink ? (
+                  <div className="grid gap-3 rounded-2xl bg-soft px-4 py-3">
+                    <div className="grid gap-1">
+                      <span className="flex items-baseline justify-between gap-2 text-xs font-bold text-muted">
+                        Total a cobrar no link
+                        <span className="font-semibold">pode mudar</span>
+                      </span>
+                      <input
+                        inputMode="numeric"
+                        value={amountText}
+                        onChange={(e) => setAmount(maskMoney(e.target.value))}
+                        aria-label="Total a cobrar no link"
+                        placeholder="0,00"
+                        className={`${field} font-bold tabular-nums`}
+                      />
+                    </div>
+                    <div className="grid gap-1">
+                      <p className="text-xs font-bold text-muted">Quando enviar</p>
+                      <div className="flex gap-2" role="group" aria-label="Quando enviar o link">
+                        <button type="button" aria-pressed={!later} onClick={() => chooseLater(false)} className={chip}>
+                          Agora
+                        </button>
+                        <button type="button" aria-pressed={later} onClick={() => chooseLater(true)} className={chip}>
+                          Agendar
+                        </button>
+                      </div>
+                    </div>
+                    {later ? (
+                      <div className="grid gap-2">
+                        <div className="flex flex-wrap gap-2" role="group" aria-label="Atalhos de horário">
+                          {shortcuts.map((s) => (
+                            <button
+                              key={s.key}
+                              type="button"
+                              aria-pressed={!picking && when?.date === s.date && when.time === s.time}
+                              onClick={() => {
+                                setPicking(false);
+                                setWhen({ date: s.date, time: s.time });
+                              }}
+                              className={`${chip} flex-none`}
+                            >
+                              {s.label}
+                            </button>
+                          ))}
+                          <button
+                            type="button"
+                            aria-pressed={picking}
+                            onClick={() => setPicking(!picking)}
+                            className={`${chip} flex-none`}
+                          >
+                            Outra data
+                          </button>
+                        </div>
+                        {picking ? <LinkWhenPicker value={when} onChange={setWhen} /> : null}
+                        {when ? (
+                          <button
+                            type="button"
+                            onClick={() => setPicking(true)}
+                            className="flex min-h-11 items-center justify-between gap-3 rounded-2xl bg-surface px-4 text-left focus-visible:outline-2 focus-visible:outline-solid focus-visible:outline-ring"
+                          >
+                            <b className="tabular-nums">{whenSummary(when)}</b>
+                            <span className="text-xs font-semibold text-muted">toque para mudar</span>
+                          </button>
+                        ) : null}
+                        <p className="text-xs font-semibold text-muted">
+                          Até lá, a venda fica na carteira como &quot;Link agendado&quot;. Dá para enviar antes ou
+                          cancelar.
+                        </p>
+                      </div>
+                    ) : null}
+                    <p className="text-xs font-semibold text-muted">
+                      Vai pelo WhatsApp para {phone}. Pix ou cartão, pelo Mercado Pago.
+                    </p>
+                  </div>
+                ) : null}
                 <button
                   type="button"
                   onClick={sell}
-                  disabled={pending || !pick}
+                  disabled={pending || !pick || (isLink && !linkReady)}
                   className="btn-tint mt-1 flex min-h-13 items-center justify-center gap-2 rounded-full px-5 font-bold disabled:opacity-70"
                 >
                   {pending ? <span className="spin" aria-hidden="true" /> : null}
-                  {pending ? "Vendendo…" : "Vender"}
+                  {pending
+                    ? "Vendendo…"
+                    : isLink
+                      ? later
+                        ? "Vender e agendar link"
+                        : "Vender e enviar link"
+                      : "Vender"}
                 </button>
               </div>
             ) : null}
