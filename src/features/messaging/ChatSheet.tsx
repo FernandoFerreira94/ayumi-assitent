@@ -112,19 +112,25 @@ export function ChatSheet({
   const end = useRef<HTMLDivElement>(null);
   const lastCount = useRef(0);
   const Root = nested ? Drawer.NestedRoot : Drawer.Root;
-  const field = useRef<HTMLTextAreaElement>(null);
+  const field = useRef<HTMLTextAreaElement | null>(null);
 
   // Linha = 24px (leading-6), padding vertical = 20px. Com texto, o campo abre com 3 linhas
   // e cresce até 6; passando disso rola. Vazio, fica numa linha só.
-  useEffect(() => {
-    const el = field.current;
+  // No desktop a folha monta o campo depois do primeiro efeito: por isso o ajuste também roda
+  // quando o campo entra na tela (ref de callback), não só quando o texto muda.
+  function fit(el: HTMLTextAreaElement | null) {
     if (!el) return;
-    const min = text ? 92 : 44;
+    const min = el.value ? 92 : 44;
     el.style.height = "auto";
     el.style.height = `${Math.min(Math.max(el.scrollHeight, min), 164)}px`;
     // Texto pronto nunca abre rolado: a primeira linha precisa aparecer
     if (document.activeElement !== el) el.scrollTop = 0;
-  }, [text, open]);
+  }
+  function attachField(el: HTMLTextAreaElement | null) {
+    field.current = el;
+    fit(el);
+  }
+  useEffect(() => fit(field.current), [text, open]);
 
   async function refresh() {
     const res = await loadConversation(clientId).catch(() => null);
@@ -328,7 +334,7 @@ export function ChatSheet({
               className="flex items-end gap-2 px-2 pt-2 pb-[max(env(safe-area-inset-bottom),10px)] [html[data-kb]_&]:pb-2"
             >
               <textarea
-                ref={field}
+                ref={attachField}
                 value={text}
                 onChange={(e) => setText(e.target.value)}
                 rows={1}
