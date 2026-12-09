@@ -22,6 +22,7 @@ import {
   newCode,
   sha256,
 } from "./otp-rules";
+import { e2eFakePort, e2eFakeWhatsappFile } from "./e2e-fake";
 import { tenantBySlug } from "./public";
 
 /** Pontos de troca para teste: a porta de WhatsApp e a conferência ao vivo de que o WhatsApp do estabelecimento está aberto. */
@@ -29,9 +30,13 @@ export type OtpDeps = {
   portFor: (instance: string) => MessagingPort | null;
   whatsappOpen: (tenantId: string) => Promise<boolean>;
 };
+// O WhatsApp falso do e2e (e2e-fake.ts) só existe em Postgres local _test; fora dele estas são as portas reais.
 export const realDeps: OtpDeps = {
-  portFor: (instance) => messagingForInstance(instance),
-  whatsappOpen: async (tenantId) => (await whatsappState(tenantId)) === "open",
+  portFor: (instance) => {
+    const fake = e2eFakeWhatsappFile();
+    return fake ? e2eFakePort(fake) : messagingForInstance(instance);
+  },
+  whatsappOpen: async (tenantId) => !!e2eFakeWhatsappFile() || (await whatsappState(tenantId)) === "open",
 };
 
 /**

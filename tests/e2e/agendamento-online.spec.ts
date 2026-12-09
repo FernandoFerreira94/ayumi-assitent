@@ -1,0 +1,228 @@
+import { createHash, randomUUID } from "node:crypto";
+import { expect as baseExpect, test, type Page } from "@playwright/test";
+import postgres from "postgres";
+import { lastCodeSentTo } from "./fake-whatsapp";
+
+// Servidor de produção com vários navegadores em paralelo: as ações do servidor demoram mais que os 5 s padrão
+const expect = baseExpect.configure({ timeout: 15_000 });
+
+// Página pública /s/<nome>: o cliente marca sozinho, sem login. O código do WhatsApp vem do WhatsApp falso do
+// servidor de teste (tests/e2e/fake-whatsapp.ts). Cada teste cria o próprio estabelecimento (slug único) e o apaga no fim.
+
+const TZ = "America/Sao_Paulo";
+const dayStr = (offset: number) => {
+  const d = new Date(Date.now() + offset * 86_400_000);
+  return new Intl.DateTimeFormat("en-CA", { timeZone: TZ }).format(d);
+};
+const sha256 = (v: string) => createHash("sha256").update(v).digest("hex");
+
+type Seed = { whatsapp?: boolean; needsOk?: boolean; hours?: boolean; on?: boolean };
+let sql: ReturnType<typeof postgres>;
+const created: string[] = [];
+
+test.beforeAll(() => {
+  sql = postgres(process.env.DATABASE_URL!, { max: 2 });
+});
+test.afterEach(async () => {
+  while (created.length) await sql`delete from tenants where id = ${created.pop()!}`;
+});
+test.afterAll(async () => {
+  await sql.end();
+});
+
+/** Estabelecimento com o link ligado, um serviço comum e outro que pede sinal. */
+async function seed(o: Seed = {}) {
+  const slug = `ana-${randomUUID().slice(0, 8)}`;
+  const [t] = await sql`insert into tenants (name, business_phone, whatsapp_instance, public_slug, public_booking_on, public_needs_ok)
+    values ('Studio Ana', '+5511987654321', ${o.whatsapp === false ? null : `e2e-${slug}`}, ${slug}, ${o.on !== false}, ${o.needsOk ?? false})
+    returning id`;
+  created.push(t.id);
+  await sql`insert into services (tenant_id, name, duration_min, price_cents) values (${t.id}, 'Limpeza de pele', 60, 12000)`;
+  await sql`insert into services (tenant_id, name, duration_min, price_cents, deposit_required) values (${t.id}, 'Peeling', 90, 20000, true)`;
+  // Sem expediente cadastrado o app usa o padrão; "sem horário" = só domingo, 30 min (serviço de 60 min não cabe)
+  if (o.hours === false) await sql`insert into working_hours (tenant_id, weekday, opens, closes) values (${t.id}, 0, '09:00', '09:30')`;
+  else
+    for (let wd = 0; wd < 7; wd++)
+      await sql`insert into working_hours (tenant_id, weekday, opens, closes) values (${t.id}, ${wd}, '09:00', '18:00')`;
+  return { id: t.id as string, slug };
+}
+
+/** Telefone e IP únicos por teste: o limite de códigos é por telefone e por IP, por hora. */
+async function identify(page: Page) {
+  const n = String(Math.floor(Math.random() * 90_000_000) + 10_000_000);
+  await page.context().setExtraHTTPHeaders({ "x-forwarded-for": `10.${n.slice(0, 2)}.${n.slice(2, 4)}.${n.slice(4, 6)}` });
+  return { masked: `(11) 9${n.slice(0, 4)}-${n.slice(4, 8)}`, e164: `+55119${n}` };
+}
+
+/** Serviço → amanhã 09:00 → Continuar. */
+async function pickSlot(page: Page, slug: string) {
+  await page.goto(`/s/${slug}`);
+  await expect(page.getByRole("heading", { name: "Escolha o serviço" })).toBeVisible();
+  await page.getByRole("button", { name: /Limpeza de pele/ }).click();
+  await expect(page.getByRole("heading", { name: "Escolha o dia e o horário" })).toBeVisible();
+  const [, m, d] = dayStr(1).split("-");
+  await page.getByRole("button", { name: new RegExp(`${d}/${m}`) }).click();
+  await page.getByRole("button", { name: "09:00", exact: true }).click();
+  await page.getByRole("button", { name: "Continuar" }).click();
+}
+
+/** Telefone → código lido do WhatsApp falso → Confirmar. */
+async function verifyPhone(page: Page, phone: { masked: string; e164: string }) {
+  await page.getByLabel("Seu WhatsApp").fill(phone.masked);
+  await page.getByRole("button", { name: "Enviar código" }).click();
+  await expect(page.getByLabel(/Código que chegou/)).toBeVisible();
+  await expect.poll(() => lastCodeSentTo(phone.e164)).not.toBeNull();
+  await page.getByLabel(/Código que chegou/).fill(lastCodeSentTo(phone.e164)!);
+  await page.getByRole("button", { name: "Confirmar" }).click();
+}
+
+test.describe("link público de agendamento", () => {
+  test("cliente nova: serviço, dia, horário, telefone, código, nome e aniversário → confirmado", async ({ page }) => {
+    const { id, slug } = await seed();
+    const phone = await identify(page);
+    await pickSlot(page, slug);
+    await verifyPhone(page, phone);
+    await expect(page.getByRole("heading", { name: "Falta pouco" })).toBeVisible();
+    await page.getByLabel("Seu nome").fill("Bia Souza");
+    await page.getByLabel(/Aniversário/).fill("0512");
+    await page.getByRole("button", { name: "Agendar" }).click();
+    await expect(page.getByRole("heading", { name: "Agendamento confirmado" })).toBeVisible();
+    await expect(page.getByText(/às 9h/)).toBeVisible();
+    await expect(page.getByText(/Enviamos a confirmação no seu WhatsApp/)).toBeVisible();
+
+    const [a] = await sql`select a.status, a.booked_via, c.name, c.birth_day, c.birth_month, c.phone_e164
+      from appointments a join clients c on c.id = a.client_id where a.tenant_id = ${id}`;
+    expect(a).toMatchObject({ status: "confirmed", booked_via: "public", name: "Bia Souza", birth_day: 5, birth_month: 12, phone_e164: phone.e164 });
+  });
+
+  test("estabelecimento que pede ok: 'Aguardando o ok do estabelecimento'", async ({ page }) => {
+    const { id, slug } = await seed({ needsOk: true });
+    const phone = await identify(page);
+    await pickSlot(page, slug);
+    await verifyPhone(page, phone);
+    await page.getByLabel("Seu nome").fill("Carla Dias");
+    await page.getByRole("button", { name: "Agendar" }).click();
+    await expect(page.getByRole("heading", { name: "Aguardando o ok do estabelecimento" })).toBeVisible();
+    const [a] = await sql`select status from appointments where tenant_id = ${id}`;
+    expect(a.status).toBe("pending_confirmation");
+  });
+
+  test("cliente que já agendou antes não vê o campo de nome", async ({ page }) => {
+    const { id, slug } = await seed();
+    const phone = await identify(page);
+    await sql`insert into clients (tenant_id, name, phone_e164) values (${id}, 'Dani Antiga', ${phone.e164})`;
+    await pickSlot(page, slug);
+    await verifyPhone(page, phone);
+    await expect(page.getByText("Olá, Dani!")).toBeVisible();
+    await expect(page.getByLabel("Seu nome")).toHaveCount(0);
+    await page.getByRole("button", { name: "Agendar" }).click();
+    await expect(page.getByRole("heading", { name: "Agendamento confirmado" })).toBeVisible();
+  });
+
+  test("sem horário nos 14 dias: lista de espera pelo mesmo telefone e código", async ({ page }) => {
+    const { id, slug } = await seed({ hours: false });
+    const phone = await identify(page);
+    await page.goto(`/s/${slug}`);
+    await page.getByRole("button", { name: /Limpeza de pele/ }).click();
+    await expect(page.getByRole("heading", { name: "Sem horário nos próximos 14 dias" })).toBeVisible();
+    await page.getByRole("button", { name: "Entrar na lista de espera" }).click();
+    await verifyPhone(page, phone);
+    await expect(page.getByRole("heading", { name: "Quando você pode?" })).toBeVisible();
+    await page.getByRole("button", { name: "Sex" }).click();
+    await page.getByRole("button", { name: "Tarde" }).click();
+    await page.getByLabel("Seu nome").fill("Eva Lima");
+    await page.getByRole("button", { name: "Entrar na lista de espera" }).click();
+    await expect(page.getByRole("heading", { name: "Você está na lista de espera" })).toBeVisible();
+
+    const [w] = await sql`select weekdays, shifts, source from waitlist_entries where tenant_id = ${id}`;
+    expect(w).toMatchObject({ weekdays: [5], shifts: ["tarde"], source: "public" });
+  });
+
+  test("horário ocupado: volta à lista atualizada sem pedir telefone e código de novo", async ({ page }) => {
+    const { id, slug } = await seed();
+    const phone = await identify(page);
+    await pickSlot(page, slug);
+    await verifyPhone(page, phone);
+    await page.getByLabel("Seu nome").fill("Flávia Reis");
+
+    // Outro cliente pegou o horário (amanhã 09:00, fuso do estabelecimento) enquanto ela preenchia
+    const [svc] = await sql`select id from services where tenant_id = ${id} and name = 'Limpeza de pele'`;
+    const [cli] = await sql`insert into clients (tenant_id, name, phone_e164) values (${id}, 'Outra Pessoa', '+5511900000099') returning id`;
+    await sql`insert into appointments (tenant_id, client_id, service_id, starts_at, ends_at, price_cents, status)
+      values (${id}, ${cli.id}, ${svc.id}, ${`${dayStr(1)}T09:00:00-03:00`}, ${`${dayStr(1)}T10:00:00-03:00`}, 12000, 'confirmed')`;
+
+    await page.getByRole("button", { name: "Agendar" }).click();
+    await expect(page.locator('p[role="alert"]')).toHaveText("Esse horário acabou de ser ocupado. Escolha outro.");
+    await expect(page.getByRole("heading", { name: "Escolha o dia e o horário" })).toBeVisible();
+    await expect(page.getByRole("button", { name: "09:00", exact: true })).toHaveCount(0);
+
+    // Escolhe outro horário e agenda: o telefone confirmado (ticket) segue valendo
+    await page.getByRole("button", { name: "11:00", exact: true }).click();
+    await page.getByRole("button", { name: "Continuar" }).click();
+    await expect(page.getByRole("heading", { name: "Falta pouco" })).toBeVisible();
+    await expect(page.getByLabel("Seu WhatsApp")).toHaveCount(0);
+    await page.getByRole("button", { name: "Agendar" }).click();
+    await expect(page.getByRole("heading", { name: "Agendamento confirmado" })).toBeVisible();
+    await expect(page.getByText(/às 11h/)).toBeVisible();
+  });
+
+  test("serviço com sinal leva ao WhatsApp do estabelecimento (wa.me), sem agendar aqui", async ({ page }) => {
+    const { slug } = await seed();
+    await page.goto(`/s/${slug}`);
+    const link = page.getByRole("link", { name: "Chame no WhatsApp" });
+    await expect(link).toHaveAttribute("href", /^https:\/\/wa\.me\/5511987654321\?text=/);
+    await expect(page.getByRole("button", { name: /Peeling/ })).toHaveCount(0);
+  });
+
+  test("código errado mostra erro e permite tentar de novo", async ({ page }) => {
+    const { slug } = await seed();
+    const phone = await identify(page);
+    await pickSlot(page, slug);
+    await page.getByLabel("Seu WhatsApp").fill(phone.masked);
+    await page.getByRole("button", { name: "Enviar código" }).click();
+    await page.getByLabel(/Código que chegou/).fill("000000");
+    await page.getByRole("button", { name: "Confirmar" }).click();
+    await expect(page.locator('p[role="alert"]')).toContainText("Código incorreto ou vencido");
+    await expect(page.getByRole("button", { name: "Confirmar" })).toBeVisible();
+  });
+
+  test("limite de códigos: 'Muitos pedidos. Tente de novo mais tarde.'", async ({ page }) => {
+    const { id, slug } = await seed();
+    const phone = await identify(page);
+    // 3 pedidos já feitos nesta hora para este telefone: o próximo passa do limite
+    await sql`insert into public_booking_attempts (key_hash, hour, count)
+      values (${sha256(`phone:${id}:${phone.e164}`)}, date_trunc('hour', now()), 3)`;
+    await pickSlot(page, slug);
+    await page.getByLabel("Seu WhatsApp").fill(phone.masked);
+    await page.getByRole("button", { name: "Enviar código" }).click();
+    await expect(page.locator('p[role="alert"]')).toHaveText("Muitos pedidos. Tente de novo mais tarde.");
+  });
+
+  test("WhatsApp do estabelecimento fora do ar: indisponível, com 'Chamar no WhatsApp'", async ({ page }) => {
+    const { slug } = await seed({ whatsapp: false });
+    const phone = await identify(page);
+    await pickSlot(page, slug);
+    await page.getByLabel("Seu WhatsApp").fill(phone.masked);
+    await page.getByRole("button", { name: "Enviar código" }).click();
+    await expect(page.getByRole("heading", { name: "Agendamento online indisponível no momento" })).toBeVisible();
+    await expect(page.getByRole("link", { name: "Chamar no WhatsApp" })).toHaveAttribute("href", /^https:\/\/wa\.me\/5511987654321/);
+  });
+
+  test("endereço inexistente ou link desligado: página 404 (sem revelar qual dos dois)", async ({ page }) => {
+    const off = await seed({ on: false });
+    for (const slug of ["nao-existe-mesmo", off.slug]) {
+      await page.goto(`/s/${slug}`);
+      await expect(page.getByRole("heading", { name: "Link não encontrado" })).toBeVisible();
+      // Com a página em streaming (cacheComponents) o status HTTP já saiu 200; o Next marca noindex ao achar o 404
+      await expect(page.locator('meta[name="robots"]').first()).toHaveAttribute("content", /noindex/);
+      await expect(page.getByRole("button", { name: /Limpeza de pele/ })).toHaveCount(0);
+    }
+  });
+
+  test("não é indexada e o título leva o nome do estabelecimento", async ({ page }) => {
+    const { slug } = await seed();
+    await page.goto(`/s/${slug}`);
+    await expect(page).toHaveTitle(/Studio Ana/);
+    await expect(page.locator('meta[name="robots"]')).toHaveAttribute("content", /noindex/);
+  });
+});

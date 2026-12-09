@@ -1,6 +1,6 @@
 # Agendamento online (link público /s/<nome>)
 
-Atualizado em 09/12/2026 (onda 2, PR 2.2, Tasks 6, 7 e 8). Plano: `docs/superpowers/plans/2026-12-08-onda2-lacunas-minha-agenda.md`.
+Atualizado em 09/12/2026 (onda 2, PR 2.2, Tasks 6, 7, 8 e 9). Plano: `docs/superpowers/plans/2026-12-08-onda2-lacunas-minha-agenda.md`.
 
 **Finalidade:** o cliente marca sozinho pelo link do estabelecimento, sem login e sem sinal online (serviço com sinal manda chamar no WhatsApp). Só o plano Individual.
 
@@ -31,6 +31,15 @@ Atualizado em 09/12/2026 (onda 2, PR 2.2, Tasks 6, 7 e 8). Plano: `docs/superpow
 - `BookDeps.afterSlotCheck` é só gancho de teste (prova a exclusão `appointments_no_overlap` fim a fim); nunca vem da entrada pública.
 - `lib/pg-error.ts`: `hasPgCode(e, code)` (anda pela cadeia `cause`), usado também em `settings.ts`.
 - Testes: `tests/db/public-book.test.ts` (corrida com `Promise.all`, trava final, sino, ticket, janela, cliente), `tests/db/public-book-notify.test.ts` (`notifyBooked`).
+
+## Página pública `/s/<nome>` (Task 9)
+- `src/app/s/[slug]/`: `page.tsx` (sem login; `noindex`; `generateMetadata` com o nome do estabelecimento; link inexistente ou desligado → `notFound()` com `not-found.tsx` próprio, sem link para o app), `BookingFlow.tsx` (client: os 4 passos numa tela, estado no cliente) e `actions.ts` (server actions públicas, validadas com zod, que chamam `loadPublicSlots`, `requestCode`, `verifyCode`, `bookPublic`, `joinWaitlistPublic`).
+- `proxy.ts`: `/s/` é rota pública (como `/c/` e `/p/`).
+- IP do pedido de código: lido como em `/api/c/[token]` (primeiro item de `x-forwarded-for`). Nada vindo do pedido entra em `deps`/`afterSlotCheck` (pontos de troca só de teste).
+- `loadPublicPage` devolve também `contactPhone` (`tenants.business_phone`), só para os links `wa.me` ("Chame no WhatsApp" no serviço com sinal e "Chamar no WhatsApp" quando o WhatsApp do estabelecimento está fora). Sem telefone cadastrado, só a mensagem.
+- Fluxo: serviço → dia e horário (14 dias) → telefone e código → nome (só 1ª vez) e aniversário opcional → "Agendamento confirmado" ou "Aguardando o ok do estabelecimento". Sem horário em 14 dias → "Entrar na lista de espera" (mesmo telefone e código, depois dias e turnos). `SLOT_TAKEN` volta à lista atualizada com o ticket vivo (sem pedir telefone e código de novo). `WHATSAPP_OFF`/`WHATSAPP_UNAVAILABLE`/`NEEDS_WHATSAPP` → tela "indisponível", `CODE_RATE_LIMITED` → "Muitos pedidos. Tente de novo mais tarde.", `WAITLIST_DUPLICATE` com texto do cliente.
+- WhatsApp falso do e2e: `features/public-booking/e2e-fake.ts`. `realDeps` (otp.ts) troca a porta e a conferência "WhatsApp aberto" pela porta falsa, que anota cada mensagem em `E2E_FAKE_WHATSAPP_FILE`, SÓ se essa variável existir E `DATABASE_URL` for Postgres local cujo nome termina em `_test` (`next start` força NODE_ENV=production, por isso a trava é o banco). `playwright.config.ts` passa o caminho; `tests/e2e/fake-whatsapp.ts` lê o código. Em produção o banco nunca é assim: o código jamais sai do WhatsApp real.
+- Testes: `tests/e2e/agendamento-online.spec.ts` (celular e desktop), `tests/unit/public-e2e-fake.test.ts` (a trava).
 
 ## Cuidados
 - A página pública nunca devolve nome de cliente nem id de agendamento (teste `tests/db/public-booking-read.test.ts`).

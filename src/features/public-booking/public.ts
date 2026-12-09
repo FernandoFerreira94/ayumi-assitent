@@ -6,7 +6,8 @@ import { addDays, isDateStr, todayStr } from "@/lib/dates";
 import { normalizeSlug, slugProblem } from "./slug";
 
 export type PublicService = { id: string; name: string; durationMin: number; priceCents: number; needsDeposit: boolean };
-export type PublicPage = { tenantId: string; name: string; services: PublicService[] };
+/** `contactPhone`: telefone do estabelecimento (E.164) só para o link "Chamar no WhatsApp"; null se não cadastrou. */
+export type PublicPage = { tenantId: string; name: string; contactPhone: string | null; services: PublicService[] };
 
 const PUBLIC_DAYS = 14;
 
@@ -14,7 +15,7 @@ const PUBLIC_DAYS = 14;
 export async function tenantBySlug(slug: string) {
   if (normalizeSlug(slug) !== slug || slugProblem(slug)) return null;
   const [t] = await getDb()
-    .select({ id: tenants.id, name: tenants.name, whatsappInstance: tenants.whatsappInstance })
+    .select({ id: tenants.id, name: tenants.name, whatsappInstance: tenants.whatsappInstance, businessPhone: tenants.businessPhone })
     .from(tenants)
     .where(and(eq(tenants.publicSlug, slug), eq(tenants.publicBookingOn, true)));
   return t ?? null;
@@ -39,7 +40,7 @@ export async function loadPublicPage(slug: string, now: Date): Promise<PublicPag
       .where(and(eq(services.active, true), eq(services.bookable, true), eq(services.publicVisible, true)))
       .orderBy(services.position, services.name),
   );
-  return { tenantId: t.id, name: t.name, services: list };
+  return { tenantId: t.id, name: t.name, contactPhone: t.businessPhone, services: list };
 }
 
 /**
