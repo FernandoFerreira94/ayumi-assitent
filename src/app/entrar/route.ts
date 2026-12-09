@@ -1,4 +1,7 @@
+import { cookies } from "next/headers";
 import { isPlatformAdmin } from "@/features/admin/access";
+import { billingEnabled } from "@/features/billing/flags";
+import { SITE_PLAN_COOKIE, afterLoginTarget, decodeSiteChoice } from "@/features/billing/site-choice";
 import { getSession } from "@/lib/session";
 import { landingAfterLogin } from "@/features/admin/landing";
 
@@ -12,6 +15,14 @@ import { landingAfterLogin } from "@/features/admin/landing";
  */
 export async function GET() {
   const session = await getSession();
-  const to = landingAfterLogin(session ? isPlatformAdmin(session.user.id) : null);
-  return new Response(null, { status: 307, headers: { Location: to, "Cache-Control": "no-store" } });
+  const landing = landingAfterLogin(session ? isPlatformAdmin(session.user.id) : null);
+  // Escolheu um plano no site antes de entrar: vai direto para a folha de assinar (uma vez só; o cookie é apagado)
+  const jar = await cookies();
+  const choice = decodeSiteChoice(jar.get(SITE_PLAN_COOKIE)?.value);
+  const to = afterLoginTarget(landing, choice, billingEnabled());
+  const headers = new Headers({ Location: to, "Cache-Control": "no-store" });
+  if (jar.has(SITE_PLAN_COOKIE) && landing !== "/login?sessao=invalida") {
+    headers.append("Set-Cookie", `${SITE_PLAN_COOKIE}=; Path=/; Max-Age=0; HttpOnly; SameSite=Lax`);
+  }
+  return new Response(null, { status: 307, headers });
 }

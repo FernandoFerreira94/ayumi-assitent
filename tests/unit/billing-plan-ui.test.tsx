@@ -290,6 +290,19 @@ describe("PlanSheet: escolher e assinar", () => {
     await screen.findByText("Escolha seu plano");
   }
 
+  it("escolha vinda do site abre a folha já marcada (faixa, anual e Agenda automática)", async () => {
+    render(<PlanCard view={base} choice={{ planId: "empresa_2_3", interval: "year", autoAgenda: true }} />);
+    await screen.findByText("Escolha seu plano");
+    expect(screen.getByRole("radio", { name: /Empresa 2 a 3/ })).toHaveAttribute("aria-checked", "true");
+    expect(screen.getByRole("radio", { name: /Anual/ })).toHaveAttribute("aria-checked", "true");
+    expect(screen.getByRole("switch", { name: /Agenda automática/ })).toHaveAttribute("aria-checked", "true");
+  });
+
+  it("com assinatura ativa a escolha do site não abre a folha", () => {
+    render(<PlanCard view={active} choice={{ planId: "empresa_2_3", interval: "year", autoAgenda: true }} />);
+    expect(screen.queryByText("Escolha seu plano")).toBeNull();
+  });
+
   it("mensal mostra R$ 39,90 e anual mostra R$ 33,25 por mês", async () => {
     await abrir();
     expect(screen.getByTestId("plan-total")).toHaveTextContent("R$ 39,90");

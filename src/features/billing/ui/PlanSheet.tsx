@@ -14,6 +14,7 @@ import {
   type BillingInterval,
   type Plan,
 } from "../plans";
+import type { SiteChoice } from "../site-choice";
 import { PlanSheetShell, Spinner } from "./PlanSheetShell";
 
 /** Total da assinatura como o servidor vai cobrar: faixa mais Agenda automática (sempre do plans.json). */
@@ -28,14 +29,17 @@ export function PlanSheet({
   open,
   onOpenChange,
   defaultPayerEmail,
+  initial,
 }: {
   open: boolean;
   onOpenChange: (open: boolean) => void;
   defaultPayerEmail: string;
+  /** Escolha que veio do site: a folha abre já marcada com ela. */
+  initial?: SiteChoice | null;
 }) {
-  const [planId, setPlanId] = useState<Plan["id"]>(SELLABLE[0]?.id ?? "individual");
-  const [interval, setInterval] = useState<BillingInterval>("month");
-  const [autoAgenda, setAutoAgenda] = useState(false);
+  const [planId, setPlanId] = useState<Plan["id"]>(initial?.planId ?? SELLABLE[0]?.id ?? "individual");
+  const [interval, setInterval] = useState<BillingInterval>(initial?.interval ?? "month");
+  const [autoAgenda, setAutoAgenda] = useState(initial?.autoAgenda ?? false);
   const [email, setEmail] = useState(defaultPayerEmail);
   const [busy, setBusy] = useState(false);
 

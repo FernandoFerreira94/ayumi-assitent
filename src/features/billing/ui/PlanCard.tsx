@@ -7,6 +7,7 @@ import { formatBRL } from "@/lib/dates";
 import { switchToYearlyAction } from "../actions";
 import { getPlan } from "../plans";
 import type { PlanView } from "../view";
+import type { SiteChoice } from "../site-choice";
 import { AdjustPlanSheet } from "./AdjustPlanSheet";
 import { CancelFlow } from "./CancelFlow";
 import { PlanConfirming } from "./PlanConfirming";
@@ -28,8 +29,17 @@ function Row({ label, children }: { label: string; children: React.ReactNode }) 
 }
 
 /** Cartão do Plano em Ajustes: um estado por vez, como na prancha. `returned` = acabou de voltar do Mercado Pago. */
-export function PlanCard({ view, returned = false }: { view: PlanView; returned?: boolean }) {
-  const [choose, setChoose] = useState(false);
+export function PlanCard({
+  view,
+  returned = false,
+  choice = null,
+}: {
+  view: PlanView;
+  returned?: boolean;
+  /** Plano escolhido no site: abre a folha já marcada, só quando ainda dá para assinar. */
+  choice?: SiteChoice | null;
+}) {
+  const [choose, setChoose] = useState(() => !!choice && !returned && (view.state === "none" || view.state === "canceled"));
   const [cancel, setCancel] = useState(false);
   // Cada abertura recomeça o cancelar na etapa 1
   const [cancelRun, setCancelRun] = useState(0);
@@ -216,7 +226,12 @@ export function PlanCard({ view, returned = false }: { view: PlanView; returned?
       <section aria-label="Plano" className="glass rounded-[1.4rem] p-4">
         {body}
       </section>
-      <PlanSheet open={choose} onOpenChange={setChoose} defaultPayerEmail={view.defaultPayerEmail} />
+      <PlanSheet
+        open={choose}
+        onOpenChange={setChoose}
+        defaultPayerEmail={view.defaultPayerEmail}
+        initial={choice}
+      />
       {view.planId && view.interval ? (
         <AdjustPlanSheet
           key={`${view.planId}-${view.autoAgenda}`}
