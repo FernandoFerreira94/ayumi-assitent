@@ -78,6 +78,7 @@ export default async function PlanosPage({ searchParams }: PageProps<"/planos">)
         paidCents: p.paidCents,
         awaitingCents: p.awaitingCents,
         linkAt: p.linkAt ? p.linkAt.toISOString() : null,
+        linkExpired: p.linkExpired,
       }),
     ),
     today,

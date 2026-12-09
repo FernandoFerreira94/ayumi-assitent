@@ -485,6 +485,8 @@ export type ClientPackage = {
   payState: PackagePayState;
   awaitingCents: number | null;
   linkAt: Date | null;
+  /** Aguardando pagamento e o link enviado venceu (48 h) sem outro aberto: a carteira diz "Link vencido" */
+  linkExpired: boolean;
   /** Quanto entrou de fato pelo pacote (pagamentos no extrato); 0 enquanto pendente */
   paidCents: number;
 };
@@ -523,6 +525,19 @@ export async function clientPackageList(tx: Tx, clientId: string, today: string)
         pkgs.map((p) => p.id),
       ),
     );
+  const charges = await tx
+    .select({ pkgId: paymentsOnline.clientPackageId, status: paymentsOnline.status })
+    .from(paymentsOnline)
+    .where(
+      and(
+        inArray(
+          paymentsOnline.clientPackageId,
+          pkgs.map((p) => p.id),
+        ),
+        inArray(paymentsOnline.status, ["open", "expired"]),
+      ),
+    );
+  const chargeStates = (id: string) => charges.filter((c) => c.pkgId === id).map((c) => c.status);
   return pkgs.map(({ cancelledAt, ...p }) => {
     const left = packageSessionsLeft(moves, p.id);
     // Sem pagamento não há `session_grant`: o saldo do extrato só tem reservas (negativo); o pacote conta o total
@@ -534,6 +549,7 @@ export async function clientPackageList(tx: Tx, clientId: string, today: string)
       pending,
       expired: p.expiresOn !== null && p.expiresOn < today,
       payState: packagePayState({ ...p, cancelledAt }),
+      linkExpired: pending && !chargeStates(p.id).includes("open") && chargeStates(p.id).includes("expired"),
       paidCents: moves
         .filter((m) => m.clientPackageId === p.id && m.kind === "payment")
         .reduce((sum, m) => sum + m.amountCents, 0),
@@ -610,6 +626,8 @@ export type SoldPackageRow = {
   priceCents: number;
   awaitingCents: number | null;
   linkAt: Date | null;
+  /** aguardando pagamento e o link venceu sem outro aberto */
+  linkExpired: boolean;
   /** quanto entrou de fato pelo pacote */
   paidCents: number;
 };
@@ -632,10 +650,15 @@ export async function listSoldPackages(tx: Tx): Promise<SoldPackageRow[]> {
     price_cents: number;
     awaiting_cents: number | null;
     link_at: Date | string | null;
+    link_expired: boolean;
     paid_cents: number;
   }>(sql`
     select cp.id, cp.client_id, c.name as client_name, cp.name, cp.sessions_total, cp.sold_on::text as sold_on,
       cp.expires_on::text as expires_on, cp.price_cents, cp.awaiting_cents, cp.link_at,
+      (cp.awaiting_cents is not null
+        and exists (select 1 from payments_online po where po.client_package_id = cp.id and po.status = 'expired')
+        and not exists (select 1 from payments_online po where po.client_package_id = cp.id and po.status = 'open')
+      ) as link_expired,
       (select coalesce(sum(l.amount_cents), 0) from client_ledger l
         where l.client_package_id = cp.id and l.kind = 'payment')::int as paid_cents,
       (case when cp.awaiting_cents is not null then 0 else
@@ -661,6 +684,7 @@ export async function listSoldPackages(tx: Tx): Promise<SoldPackageRow[]> {
     priceCents: Number(r.price_cents),
     awaitingCents: r.awaiting_cents === null ? null : Number(r.awaiting_cents),
     linkAt: r.link_at ? new Date(r.link_at) : null,
+    linkExpired: r.link_expired,
     paidCents: Number(r.paid_cents),
     payState: packagePayState({
       awaitingCents: r.awaiting_cents === null ? null : Number(r.awaiting_cents),

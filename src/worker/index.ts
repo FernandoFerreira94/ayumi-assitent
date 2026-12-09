@@ -92,7 +92,7 @@ async function main() {
   await boss.schedule(PAYMENTS_QUEUE, "*/5 * * * *");
   await boss.work(PAYMENTS_QUEUE, async () => {
     if (!mpEnabled()) return;
-    const r = await runPaymentsSync(createMercadoPago());
+    const r = await runPaymentsSync(createMercadoPago(), new Date(), pushFromEnv());
     if (r.checked) log({ level: r.failed ? "warn" : "info", msg: "payments_sync_run", ...r });
   });
   // Assinatura do Bubbly pelo Mercado Pago: confere o que o aviso perdeu (só com BILLING_ENABLED)

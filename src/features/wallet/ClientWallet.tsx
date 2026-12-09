@@ -227,6 +227,7 @@ export type PackageCard = {
   paidCents: number;
   awaitingCents: number | null;
   linkAt: string | null;
+  linkExpired?: boolean;
 }[];
 
 /** Pacotes da cliente na ficha (sessões que restam e validade) e "Vender pacote". */
@@ -275,6 +276,7 @@ export function ClientPackages({
                   payState: p.payState,
                   awaitingCents: p.awaitingCents,
                   linkAt: p.linkAt,
+                  linkExpired: p.linkExpired,
                   priceCents: p.priceCents,
                   paidCents: p.paidCents,
                   left: p.left,

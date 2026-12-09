@@ -168,6 +168,8 @@ export type ClientCard = {
     awaitingCents: number | null;
     /** ISO do envio agendado do link */
     linkAt: string | null;
+    /** link enviado venceu e a venda segue aguardando */
+    linkExpired: boolean;
   }[];
   /** Mercado Pago ligado no salão: a gaveta "Vender pacote" oferece a forma Link */
   linkEnabled: boolean;
@@ -240,6 +242,7 @@ export async function loadClientCard(id: string): Promise<ActionResult<ClientCar
           paidCents: p.paidCents,
           awaitingCents: p.awaitingCents,
           linkAt: p.linkAt ? p.linkAt.toISOString() : null,
+          linkExpired: p.linkExpired,
         })),
       linkEnabled: deposit?.mode === "mercadopago",
       fichas: fichaBlocks(fichaCards),

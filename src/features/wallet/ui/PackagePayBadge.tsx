@@ -18,6 +18,8 @@ export type PackagePayInfo = {
   awaitingCents: number | null;
   /** Quando o link sai (agendado); ISO ou Date */
   linkAt: string | Date | null;
+  /** Aguardando e o link venceu (48 h) sem outro aberto: o selo diz "Link vencido" */
+  linkExpired?: boolean;
   priceCents: number;
   /** O que entrou de fato pelo pacote; sem o campo usa o preço */
   paidCents?: number;
@@ -120,12 +122,14 @@ export function PackagePayBadge({
     <div ref={root} className="grid gap-2" aria-busy={pending}>
       <div className="grid gap-1">
         <span className={`${pill} justify-self-start bg-wait-bg text-wait`}>
-          {scheduled ? "🕘 Link agendado" : "Aguardando pagamento"}
+          {scheduled ? "🕘 Link agendado" : pkg.linkExpired ? "Link vencido" : "Aguardando pagamento"}
         </span>
         <p className="text-xs font-semibold text-muted">
           {scheduled && at
             ? `${charge} · sai ${at.day} às ${at.time} pelo WhatsApp`
-            : `${charge} · sessões liberam quando ela pagar`}
+            : pkg.linkExpired
+              ? `${charge} · o link venceu sem pagamento. Reenvie ou cancele a venda`
+              : `${charge} · sessões liberam quando ela pagar`}
         </p>
       </div>
       {editing ? (

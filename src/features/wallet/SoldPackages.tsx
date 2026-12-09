@@ -27,6 +27,7 @@ export type SoldItem = {
   awaitingCents: number | null;
   /** ISO do envio agendado do link */
   linkAt: string | null;
+  linkExpired?: boolean;
 };
 
 const STATE: Record<Exclude<SoldState, "pending">, { label: string; cls: string }> = {
@@ -107,6 +108,7 @@ function SoldCard({ p }: { p: SoldItem }) {
     payState: p.payState,
     awaitingCents: p.awaitingCents,
     linkAt: p.linkAt,
+    linkExpired: p.linkExpired,
     priceCents: p.priceCents,
     paidCents: p.paidCents,
     left: p.left,
