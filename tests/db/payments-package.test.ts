@@ -173,4 +173,30 @@ d("pagamento do link do pacote (Postgres real)", () => {
     expect(l.filter((x) => x.kind === "credit_in").map((x) => x.amount_cents)).toEqual([-22500, 22500]);
     expect(l.filter((x) => x.kind === "session_grant")).toHaveLength(0);
   });
+  it("segundo pagamento distinto na mesma cobrança já ativada vira crédito; o mesmo id repetido é duplicado", async () => {
+    const id = await pkg();
+    const c = await charge(id);
+    const p1 = pay(c.id);
+    const p2 = pay(c.id, { method: "cartao" });
+    expect(await apply(p1)).toBe("package_paid");
+    expect(await apply(p2)).toBe("package_credit");
+    expect(await apply(p2)).toBe("duplicate");
+    expect(await apply(p1)).toBe("duplicate");
+    const l = await ledger(id);
+    expect(l.filter((x) => x.kind === "session_grant")).toHaveLength(1);
+    expect(l.filter((x) => x.kind === "payment").map((x) => x.external_id).sort()).toEqual(
+      [`mp:${p1.id}`, `mp:${p2.id}`].sort(),
+    );
+    expect(l.filter((x) => x.kind === "credit_in").map((x) => x.amount_cents)).toEqual([22500]);
+    await nt.notifyOwnerOutcome(T, { applied: "package_credit", chargeId: c.id, amountCents: 22500 }, now);
+    expect(pushed[0].title).toContain("duas vezes");
+  });
+
+  it("cancelar a venda pendente fecha a cobrança aberta do pacote", async () => {
+    const id = await pkg();
+    const c = await charge(id);
+    const pk = await import("@/features/wallet/packages");
+    expect(await withTenant(T, (tx) => pk.cancelPendingPackage(tx, id))).toBe("cancelled");
+    expect(await status(c.id)).toBe("cancelled");
+  });
 });

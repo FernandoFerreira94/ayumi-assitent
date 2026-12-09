@@ -2,7 +2,7 @@ import "server-only";
 import { and, eq } from "drizzle-orm";
 import { owedCentsSql } from "@/features/wallet/core";
 import { getDb, withTenant } from "@/db/client";
-import { appointments, clients, paymentsOnline, services, tenants } from "@/db/schema";
+import { appointments, clientPackages, clients, paymentsOnline, services, tenants } from "@/db/schema";
 import { serviceLabel } from "@/features/appointments/core";
 import { depositWord, isFullRequest } from "@/features/appointments/reservation";
 import { sendDueDepositNotices } from "@/features/messaging/deposit-send";
@@ -86,13 +86,16 @@ export async function notifyOwnerOutcome(tenantId: string, o: Outcome, now = new
     await withTenant(tenantId, async (tx) => {
       if (o.applied === "package_credit") {
         const [pc] = await tx
-          .select({ client: clients.name })
+          .select({ client: clients.name, cancelledAt: clientPackages.cancelledAt })
           .from(paymentsOnline)
           .innerJoin(clients, eq(clients.id, paymentsOnline.clientId))
+          .leftJoin(clientPackages, eq(clientPackages.id, paymentsOnline.clientPackageId))
           .where(eq(paymentsOnline.id, o.chargeId));
         if (!pc) return;
         await sendToAll(tx, push, {
-          title: `${firstName(pc.client)} pagou um pacote cancelado; o valor virou crédito`,
+          title: pc.cancelledAt || !pc.client
+            ? `${firstName(pc.client)} pagou um pacote cancelado; o valor virou crédito`
+            : `${firstName(pc.client)} pagou o pacote duas vezes; o valor virou crédito`,
           body: `${formatBRL(o.amountCents)} pelo Mercado Pago entrou como crédito na ficha da cliente.`,
           url: "/clientes",
           tag: "pacote-credito",

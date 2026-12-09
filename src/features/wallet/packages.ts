@@ -1,6 +1,6 @@
 import { and, asc, countDistinct, eq, inArray, isNull, sql, type Column, type SQL } from "drizzle-orm";
 import type { Tx } from "@/db/client";
-import { clientLedger, clientPackages, packageTemplates, services } from "@/db/schema";
+import { clientLedger, clientPackages, packageTemplates, paymentsOnline, services } from "@/db/schema";
 import type { PaymentMethod } from "@/features/appointments/payment";
 import { getWalletSettings } from "./core";
 import {
@@ -365,6 +365,11 @@ export async function cancelPendingPackage(
     .update(clientPackages)
     .set({ cancelledAt: sql`now()` })
     .where(eq(clientPackages.id, clientPackageId));
+  // O link já enviado deixa de abrir a página de pagamento
+  await tx
+    .update(paymentsOnline)
+    .set({ status: "cancelled" })
+    .where(and(eq(paymentsOnline.clientPackageId, clientPackageId), eq(paymentsOnline.status, "open")));
   return "cancelled";
 }
 

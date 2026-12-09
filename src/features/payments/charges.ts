@@ -371,8 +371,9 @@ async function applyPackagePayment(
     paidOn,
     externalId,
   });
-  if (outcome === "already") return "duplicate";
-  if (outcome === "cancelled") {
+  // "already" = pacote já ativado: o mesmo pagamento de novo (webhook repetido) é duplicado; um pagamento NOVO na
+  // mesma cobrança (Pix pago duas vezes, Pix e depois cartão) não pode sumir: vira crédito, como o do pacote cancelado.
+  if (outcome === "cancelled" || outcome === "already") {
     const base = { tenantId: c.tenantId, clientId: c.clientId, clientPackageId: c.clientPackageId };
     const rows = await tx
       .insert(clientLedger)
