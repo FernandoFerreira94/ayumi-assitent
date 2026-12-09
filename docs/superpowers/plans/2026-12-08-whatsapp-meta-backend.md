@@ -16,7 +16,7 @@
 
 - Base: branch nova a partir de `origin/main` atual (`git switch -c feat/whatsapp-meta-servidor origin/main`). Nunca a partir de `feat/conexoes-avatar-sobrepostos`.
 - Nada do Empresa vai para a `main` antes de validar tudo local; migration em produção só com OK do Fernando.
-- Migration: próximo número livre no momento da execução (era `0128`; ficou `0130` porque o PR 414, de pacotes, usa 0128 e 0129), um arquivo só.
+- Migration: próximo número livre no momento da execução (era `0128`; ficou `0131` porque o PR 414 usa 0128 e 0129 e o PR 419 usa 0130), um arquivo só.
 - Refatoração e mudança de comportamento em commits separados (Tarefas 2 e 3 são refatoração pura).
 - O Bolha (`/api/whatsapp/bolha`) continua em `messagingForInstance` + Evolution, sem passar pelo provedor por salão.
 - Variáveis só no servidor: `META_APP_ID`, `META_APP_SECRET`, `META_ES_CONFIG_ID`, `META_WEBHOOK_VERIFY_TOKEN`, `META_GRAPH_VERSION`, `WHATSAPP_META_ENABLED`.
@@ -38,7 +38,7 @@
 ### Task 1: Migration e schema do provedor
 
 **Files:**
-- Create: `src/db/migrations/0130_whatsapp_meta.sql`
+- Create: `src/db/migrations/0131_whatsapp_meta.sql`
 - Modify: `src/db/schema.ts` (tabela `tenants`, nova `whatsappMetaAccounts`, `clients.waOptinAt`)
 - Modify: `src/features/billing/purge.ts` (só conferir: a tabela nova não entra em `KEEP_TABLES`; ajustar a ordem de FK se a lista for explícita)
 - Test: `src/features/billing/purge.test.ts` (ou o teste existente da ordem de purge)

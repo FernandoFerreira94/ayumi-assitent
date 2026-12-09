@@ -1,4 +1,4 @@
--- 0130 · WhatsApp oficial (Meta Cloud API) no Empresa, parte 1 (09/12). Provedor escolhido por salão.
+-- 0131 · WhatsApp oficial (Meta Cloud API) no Empresa, parte 1 (09/12). Provedor escolhido por salão.
 -- 0128 e 0129 são da venda de pacote por link (PR 414). Spec: docs/decisoes/whatsapp-oficial-empresa.md.
 -- Só aditiva: whatsapp_provider nasce 'evolution' para todos (nada muda para quem usa QR code); wa_optin_at nula.
 -- access_token e register_pin cifrados no app (features/google/token-crypto), nunca em texto puro nem em log.
