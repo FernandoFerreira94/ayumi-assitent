@@ -1,4 +1,4 @@
-import { and, asc, countDistinct, eq, inArray, sql, type Column, type SQL } from "drizzle-orm";
+import { and, asc, countDistinct, eq, inArray, isNull, sql, type Column, type SQL } from "drizzle-orm";
 import type { Tx } from "@/db/client";
 import { clientLedger, clientPackages, packageTemplates, services } from "@/db/schema";
 import type { PaymentMethod } from "@/features/appointments/payment";
@@ -186,12 +186,23 @@ export async function sellPackage(
     tenantId: string;
     clientId: string;
     templateId: string;
-    method: PaymentMethod | null;
+    /** "link" = venda pendente: nada entra no extrato até `activatePaidPackage` */
+    method: PaymentMethod | "link" | null;
     today: string;
     createdBy?: string | null;
+    /** obrigatório com `method: "link"`: valor a cobrar e quando enviar o link (null = já enviado/sem agenda) */
+    link?: { chargeCents: number; linkAt: Date | null };
   },
 ): Promise<
-  | { ok: true; id: string; name: string; priceCents: number; sessions: number; expiresOn: string }
+  | {
+      ok: true;
+      id: string;
+      clientPackageId: string;
+      name: string;
+      priceCents: number;
+      sessions: number;
+      expiresOn: string;
+    }
   | { ok: false; reason: SellRefusal }
 > {
   const [t] = await tx
@@ -226,6 +237,7 @@ export async function sellPackage(
     const status = promoStatus(t, input.today, 0);
     if (status !== "running") return { ok: false, reason: status };
   }
+  if (input.method === "link" && !input.link) throw new Error("sellPackage: method 'link' exige `link`");
   const price = packagePrice(t, t.servicePriceCents);
   const days = t.validDays ?? (await getWalletSettings(tx)).packageValidDays;
   const expiresOn = packageExpiresOn(input.today, days);
@@ -243,8 +255,21 @@ export async function sellPackage(
       soldOn: input.today,
       expiresOn,
       createdBy: input.createdBy ?? null,
+      ...(input.method === "link" && input.link
+        ? { awaitingCents: input.link.chargeCents, linkAt: input.link.linkAt }
+        : {}),
     })
     .returning({ id: clientPackages.id });
+  const sold = {
+    ok: true as const,
+    id: p!.id,
+    clientPackageId: p!.id,
+    name: t.name,
+    priceCents: price,
+    sessions: t.sessionsTotal,
+    expiresOn,
+  };
+  if (input.method === "link") return sold;
   const base = {
     tenantId: input.tenantId,
     clientId: input.clientId,
@@ -259,7 +284,95 @@ export async function sellPackage(
         ? [{ ...base, kind: "payment" as const, amountCents: price, method: input.method, reason: `Pacote ${t.name}` }]
         : []),
     ]);
-  return { ok: true, id: p!.id, name: t.name, priceCents: price, sessions: t.sessionsTotal, expiresOn };
+  return sold;
+}
+
+/**
+ * Pagamento do link confirmado: grava o pagamento e as sessões (uma vez só), zera o pendente e conta a
+ * validade a partir do pagamento. "already" = já ativado (webhook repetido); "cancelled" = o salão cancelou antes.
+ * Chame dentro do `withTenant`; trava a linha, então duas confirmações juntas não duplicam as sessões.
+ */
+export async function activatePaidPackage(
+  tx: Tx,
+  input: {
+    clientPackageId: string;
+    paidCents: number;
+    method: "pix" | "cartao";
+    paidOn: string;
+    externalId: string;
+  },
+): Promise<"activated" | "already" | "cancelled"> {
+  const [p] = await tx
+    .select({
+      tenantId: clientPackages.tenantId,
+      clientId: clientPackages.clientId,
+      name: clientPackages.name,
+      sessionsTotal: clientPackages.sessionsTotal,
+      awaitingCents: clientPackages.awaitingCents,
+      cancelledAt: clientPackages.cancelledAt,
+    })
+    .from(clientPackages)
+    .where(eq(clientPackages.id, input.clientPackageId))
+    .for("update");
+  if (!p || p.cancelledAt) return "cancelled";
+  if (p.awaitingCents === null) return "already";
+  const base = {
+    tenantId: p.tenantId,
+    clientId: p.clientId,
+    clientPackageId: input.clientPackageId,
+    reason: `Pacote ${p.name}`,
+  };
+  await tx
+    .insert(clientLedger)
+    .values([
+      { ...base, kind: "session_grant" as const, sessions: p.sessionsTotal },
+      ...(input.paidCents > 0
+        ? [{ ...base, kind: "payment" as const, amountCents: input.paidCents, method: input.method }]
+        : []),
+    ]);
+  // validade = mesma duração da venda, contada do dia do pagamento
+  await tx
+    .update(clientPackages)
+    .set({
+      awaitingCents: null,
+      linkAt: null,
+      expiresOn: sql`case when ${clientPackages.expiresOn} is null then null
+        else (${input.paidOn}::date + (${clientPackages.expiresOn} - ${clientPackages.soldOn})) end`,
+    })
+    .where(eq(clientPackages.id, input.clientPackageId));
+  return "activated";
+}
+
+/** Cancela a venda pendente (link não pago). Só quem ainda aguarda pagamento: pago = "already_paid". */
+export async function cancelPendingPackage(
+  tx: Tx,
+  clientPackageId: string,
+): Promise<"cancelled" | "already_paid" | "already"> {
+  const [p] = await tx
+    .select({ awaitingCents: clientPackages.awaitingCents, cancelledAt: clientPackages.cancelledAt })
+    .from(clientPackages)
+    .where(eq(clientPackages.id, clientPackageId))
+    .for("update");
+  if (!p || p.cancelledAt) return "already";
+  if (p.awaitingCents === null) return "already_paid";
+  await tx
+    .update(clientPackages)
+    .set({ cancelledAt: sql`now()` })
+    .where(eq(clientPackages.id, clientPackageId));
+  return "cancelled";
+}
+
+export type PackagePayState = "scheduled" | "awaiting" | "paid" | "cancelled";
+
+/** Estado do pagamento do pacote: cancelado, pago (nada a receber), link agendado ou enviado e aguardando. */
+export function packagePayState(row: {
+  awaitingCents: number | null;
+  linkAt: Date | null;
+  cancelledAt: Date | null;
+}): PackagePayState {
+  if (row.cancelledAt) return "cancelled";
+  if (row.awaitingCents === null) return "paid";
+  return row.linkAt ? "scheduled" : "awaiting";
 }
 
 export type ClientPackage = {
@@ -272,6 +385,9 @@ export type ClientPackage = {
   expiresOn: string | null;
   left: number;
   expired: boolean;
+  payState: PackagePayState;
+  awaitingCents: number | null;
+  linkAt: Date | null;
 };
 
 /** Pacotes da cliente com as sessões que restam. */
@@ -285,9 +401,12 @@ export async function clientPackageList(tx: Tx, clientId: string, today: string)
       sessionsTotal: clientPackages.sessionsTotal,
       priceCents: clientPackages.priceCents,
       expiresOn: clientPackages.expiresOn,
+      awaitingCents: clientPackages.awaitingCents,
+      linkAt: clientPackages.linkAt,
+      cancelledAt: clientPackages.cancelledAt,
     })
     .from(clientPackages)
-    .where(eq(clientPackages.clientId, clientId))
+    .where(and(eq(clientPackages.clientId, clientId), isNull(clientPackages.cancelledAt)))
     .orderBy(asc(clientPackages.expiresOn), asc(clientPackages.createdAt));
   if (!pkgs.length) return [];
   const moves = await tx
@@ -305,10 +424,11 @@ export async function clientPackageList(tx: Tx, clientId: string, today: string)
         pkgs.map((p) => p.id),
       ),
     );
-  return pkgs.map((p) => ({
+  return pkgs.map(({ cancelledAt, ...p }) => ({
     ...p,
     left: packageSessionsLeft(moves, p.id),
     expired: p.expiresOn !== null && p.expiresOn < today,
+    payState: packagePayState({ ...p, cancelledAt }),
   }));
 }
 
