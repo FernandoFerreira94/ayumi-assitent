@@ -887,23 +887,37 @@ export const profileLinkAttempts = pgTable(
 );
 
 /** Pacote vendido para uma cliente (0051): cópia do modelo; as sessões estão no extrato. */
-export const clientPackages = pgTable("client_packages", {
-  id: uuid("id").primaryKey().defaultRandom(),
-  tenantId: uuid("tenant_id")
-    .notNull()
-    .references(() => tenants.id, { onDelete: "cascade" }),
-  clientId: uuid("client_id").notNull(),
-  templateId: uuid("template_id"),
-  name: text("name").notNull(),
-  serviceId: uuid("service_id").notNull(),
-  serviceIds: uuid("service_ids").array().notNull(),
-  sessionsTotal: smallint("sessions_total").notNull(),
-  priceCents: integer("price_cents").notNull(),
-  soldOn: date("sold_on", { mode: "string" }).notNull(),
-  expiresOn: date("expires_on", { mode: "string" }),
-  createdBy: text("created_by"),
-  createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
-});
+export const clientPackages = pgTable(
+  "client_packages",
+  {
+    id: uuid("id").primaryKey().defaultRandom(),
+    tenantId: uuid("tenant_id")
+      .notNull()
+      .references(() => tenants.id, { onDelete: "cascade" }),
+    clientId: uuid("client_id").notNull(),
+    templateId: uuid("template_id"),
+    name: text("name").notNull(),
+    serviceId: uuid("service_id").notNull(),
+    serviceIds: uuid("service_ids").array().notNull(),
+    sessionsTotal: smallint("sessions_total").notNull(),
+    priceCents: integer("price_cents").notNull(),
+    soldOn: date("sold_on", { mode: "string" }).notNull(),
+    expiresOn: date("expires_on", { mode: "string" }),
+    createdBy: text("created_by"),
+    createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
+    /** Venda por link (0128): valor ainda a receber; não nulo = link não pago */
+    awaitingCents: integer("awaiting_cents"),
+    /** Quando enviar o link de pagamento */
+    linkAt: timestamp("link_at", { withTimezone: true }),
+    linkSentAt: timestamp("link_sent_at", { withTimezone: true }),
+    cancelledAt: timestamp("cancelled_at", { withTimezone: true }),
+  },
+  (t) => [
+    index("client_packages_link_due_idx")
+      .on(t.linkAt)
+      .where(sql`${t.linkAt} is not null and ${t.cancelledAt} is null`),
+  ],
+);
 
 /** Conta Mercado Pago do estabelecimento (0084). Tokens cifrados; professional_id reservado ao plano Empresa. */
 export const paymentAccounts = pgTable("payment_accounts", {
@@ -923,32 +937,43 @@ export const paymentAccounts = pgTable("payment_accounts", {
   updatedAt: timestamp("updated_at", { withTimezone: true }).notNull().defaultNow(),
 });
 
-export type ChargeKind = "deposit" | "balance";
+export type ChargeKind = "deposit" | "balance" | "package";
 export type ChargeStatus = "open" | "paid" | "expired" | "mismatch" | "refunded" | "cancelled";
 
 /** Cobrança de sinal pelo Mercado Pago (0085). O link da cliente guarda só o hash do token. */
-export const paymentsOnline = pgTable("payments_online", {
-  id: uuid("id").primaryKey().defaultRandom(),
-  tenantId: uuid("tenant_id")
-    .notNull()
-    .references(() => tenants.id, { onDelete: "cascade" }),
-  appointmentId: uuid("appointment_id").notNull(),
-  clientId: uuid("client_id").notNull(),
-  amountCents: integer("amount_cents").notNull(),
-  /** 'deposit' = sinal; 'balance' = restante enviado pelo botão "Enviar link do restante" (0091) */
-  kind: text("kind").$type<ChargeKind>().notNull().default("deposit"),
-  status: text("status").$type<ChargeStatus>().notNull().default("open"),
-  method: text("method").$type<"pix" | "cartao">(),
-  linkTokenHash: text("link_token_hash").notNull().unique(),
-  mpPaymentId: text("mp_payment_id").unique(),
-  pixQr: text("pix_qr"),
-  pixQrBase64: text("pix_qr_base64"),
-  expiresAt: timestamp("expires_at", { withTimezone: true }).notNull(),
-  paidAt: timestamp("paid_at", { withTimezone: true }),
-  /** Venceu sem pagamento e gerou o aviso único "ainda não recebi o sinal" (0086) */
-  warnedAt: timestamp("warned_at", { withTimezone: true }),
-  createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
-});
+export const paymentsOnline = pgTable(
+  "payments_online",
+  {
+    id: uuid("id").primaryKey().defaultRandom(),
+    tenantId: uuid("tenant_id")
+      .notNull()
+      .references(() => tenants.id, { onDelete: "cascade" }),
+    /** Nulo quando a cobrança é de um pacote (0128); exatamente um de appointmentId/clientPackageId */
+    appointmentId: uuid("appointment_id"),
+    clientPackageId: uuid("client_package_id").references(() => clientPackages.id),
+    clientId: uuid("client_id").notNull(),
+    amountCents: integer("amount_cents").notNull(),
+    /** 'deposit' = sinal; 'balance' = restante enviado pelo botão "Enviar link do restante" (0091); 'package' = venda de pacote por link (0128) */
+    kind: text("kind").$type<ChargeKind>().notNull().default("deposit"),
+    status: text("status").$type<ChargeStatus>().notNull().default("open"),
+    method: text("method").$type<"pix" | "cartao">(),
+    linkTokenHash: text("link_token_hash").notNull().unique(),
+    mpPaymentId: text("mp_payment_id").unique(),
+    pixQr: text("pix_qr"),
+    pixQrBase64: text("pix_qr_base64"),
+    expiresAt: timestamp("expires_at", { withTimezone: true }).notNull(),
+    paidAt: timestamp("paid_at", { withTimezone: true }),
+    /** Venceu sem pagamento e gerou o aviso único "ainda não recebi o sinal" (0086) */
+    warnedAt: timestamp("warned_at", { withTimezone: true }),
+    createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
+  },
+  (t) => [
+    check("payments_online_target_chk", sql`(${t.appointmentId} is null) <> (${t.clientPackageId} is null)`),
+    index("payments_online_package")
+      .on(t.clientPackageId)
+      .where(sql`${t.clientPackageId} is not null`),
+  ],
+);
 
 /** Avisos do Mercado Pago já tratados (0085); só o dono do banco usa. */
 export const paymentEvents = pgTable("payment_events", {

@@ -136,6 +136,8 @@ export async function loadPayView(linkToken: string, now = new Date()): Promise<
       .leftJoin(paymentAccounts, eq(paymentAccounts.tenantId, paymentsOnline.tenantId))
       .where(eq(paymentsOnline.linkTokenHash, hashLinkToken(linkToken)));
     if (!r) return null;
+    // Cobrança de pacote (0128) tem outra página; esta só atende horário (o join acima já a exclui)
+    if (r.kind === "package") return null;
     const paid = await appointmentPaidCents(tx, r.appointmentId);
     const connected = r.depositMode === "mercadopago" && r.accountStatus === "active";
     const state: PayState =

@@ -246,18 +246,22 @@ export async function applyProviderPayment(
   }
   const externalId = `mp:${p.id}`;
   if (d === "refund") return (await reverseProviderPayment(tx, c.id, externalId)) ? "refunded" : "duplicate";
-  if (c.kind === "balance") return applyBalancePayment(tx, c, p, externalId, now);
+  const appointmentId = c.appointmentId;
+  // Cobrança de pacote (0128) não tem horário; o tratamento dela vem em outra etapa
+  if (appointmentId === null)
+    throw new Error(`Cobrança ${c.id} (kind=${c.kind}) sem horário: pagamento de pacote ainda não é tratado aqui`);
+  if (c.kind === "balance") return applyBalancePayment(tx, { ...c, appointmentId }, p, externalId, now);
 
   const [a] = await tx
     .select({ status: appointments.status, startsAt: appointments.startsAt })
     .from(appointments)
-    .where(eq(appointments.id, c.appointmentId));
-  const wasPending = await depositPending(tx, c.appointmentId);
+    .where(eq(appointments.id, appointmentId));
+  const wasPending = await depositPending(tx, appointmentId);
   const intoAppointment = !!a && wasPending && LIVE.has(a.status) && a.startsAt > now;
   const wrote = await recordPayment(tx, {
     tenantId: c.tenantId,
     clientId: c.clientId,
-    appointmentId: intoAppointment ? c.appointmentId : null,
+    appointmentId: intoAppointment ? appointmentId : null,
     amountCents: p.amountCents,
     method: p.method,
     reason: MP_REASON,
@@ -270,19 +274,19 @@ export async function applyProviderPayment(
     .set({ status: "paid", paidAt: now, mpPaymentId: p.id, method: p.method })
     .where(eq(paymentsOnline.id, c.id));
   if (!intoAppointment) return "late_credit";
-  await afterPaymentChange(tx, c.appointmentId, wasPending, true, now);
+  await afterPaymentChange(tx, appointmentId, wasPending, true, now);
   // Pago no Mercado Pago não tem Desfazer: o horário confirma já (mesmo sem WhatsApp conectado) e o recibo pode
   // sair na hora (sendDepositNoticesNow, depois do commit)
   const [due] = await tx
     .update(appointments)
     .set({ depositNoticeAt: now })
-    .where(and(eq(appointments.id, c.appointmentId), isNotNull(appointments.depositNoticeAt)))
+    .where(and(eq(appointments.id, appointmentId), isNotNull(appointments.depositNoticeAt)))
     .returning({ id: appointments.id });
   if (due)
     await tx
       .update(appointments)
       .set({ status: "confirmed" })
-      .where(and(eq(appointments.id, c.appointmentId), eq(appointments.status, "pending_confirmation")));
+      .where(and(eq(appointments.id, appointmentId), eq(appointments.status, "pending_confirmation")));
   return "confirmed";
 }
 
