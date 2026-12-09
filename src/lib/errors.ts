@@ -65,6 +65,7 @@ export const ERROR_MESSAGES = {
   NOT_BIRTHDAY: "Este cliente não faz aniversário hoje, então não dá para dar o presente agora.",
   EXPIRED: "Este link venceu. Peça um novo ao estabelecimento.",
   LINK_RATE_LIMITED: "Muitas tentativas seguidas. Espere um pouco e tente de novo.",
+  WAITLIST_DUPLICATE: "Este cliente já está na lista de espera para esse serviço.",
   NETWORK:"Sem conexão. Verifique a internet e tente de novo.",
   UNKNOWN: "Algo deu errado do nosso lado. Tente de novo em instantes.",
 } as const;

@@ -32,6 +32,7 @@ import { loadBirthdayGift } from "@/features/clients/birthday-actions";
 import { giftOffCents, type Gift } from "@/features/clients/birthday-gift-rules";
 import { bookingConflict, bookingExtras, bookingSlots, type BookingExtras } from "./actions";
 import { daySpan, OUTSIDE_HOURS, outsideHours, pauseOverlap, pauseWarning } from "./agenda-grid";
+import { WaitlistSheet } from "@/features/waitlist/WaitlistSheet";
 import { PauseConfirm } from "./PauseConfirm";
 import { NotifyAsk } from "./NotifyAsk";
 import { ReservedAsk } from "./ReservedAsk";
@@ -98,6 +99,7 @@ export type BookingStepsProps = {
   clientId?: string;
   serviceIds?: string[];
   fromBlockId?: string;
+  waitlistEntryId?: string;
   /** Abre o cadastro de cliente por cima do agendar ("Nova cliente"). */
   onNewClient?: () => void;
   week?: Day[] | null;
@@ -425,6 +427,7 @@ export function BookingSteps(p: BookingStepsProps) {
       }
     >
       {p.fromBlockId ? <input type="hidden" name="fromBlockId" value={p.fromBlockId} /> : null}
+      {p.waitlistEntryId ? <input type="hidden" name="waitlistEntryId" value={p.waitlistEntryId} /> : null}
       <input type="hidden" name="clientId" value={clientId} />
       {serviceIds.map((id) => (
         <input key={id} type="hidden" name="serviceIds" value={id} />
@@ -563,6 +566,8 @@ export function BookingSteps(p: BookingStepsProps) {
                 date={date}
                 time={time}
                 serviceIds={serviceIds}
+                client={client}
+                serviceNames={picked.map((s) => s.label).join(" + ")}
                 minutes={minutes}
                 durationMin={durChanged ? dur : null}
                 custom={custom}
@@ -1016,6 +1021,8 @@ function WhenStep({
   date,
   time,
   serviceIds,
+  client,
+  serviceNames,
   minutes,
   durationMin,
   custom,
@@ -1032,6 +1039,9 @@ function WhenStep({
   date: string;
   time: string;
   serviceIds: string[];
+  /** Cliente escolhida e nome dos serviços: a lista de espera já nasce com eles */
+  client: ClientOption | null;
+  serviceNames: string;
   minutes: number;
   /** Duração ajustada no "Tudo certo?" (null = a do catálogo): os horários livres usam a corrente. */
   durationMin: number | null;
@@ -1049,6 +1059,7 @@ function WhenStep({
   const start = date < today ? date : today;
   const days = Array.from({ length: 14 }, (_, i) => addDays(start, i));
   const [retry, setRetry] = useState(0);
+  const [waitOpen, setWaitOpen] = useState(false);
   const key = `${date}|${serviceIds.join(",")}|${durationMin ?? ""}|${retry}`;
   // Resposta marcada com o pedido: trocar de dia mostra o carregando até chegar a do dia novo
   const [res, setRes] = useState<
@@ -1136,10 +1147,27 @@ function WhenStep({
             ))}
           </div>
         ) : all.length === 0 ? (
-          <p className="rounded-2xl bg-soft px-4 py-3 text-sm font-semibold text-primary-text">
-            {ready.closed ? "Dia sem expediente." : "Sem horário livre neste dia."} Escolha outro dia ou use “Outro
-            horário”.
-          </p>
+          <div className="grid gap-3">
+            <p className="rounded-2xl bg-soft px-4 py-3 text-sm font-semibold text-primary-text">
+              {ready.closed ? "Dia sem expediente." : "Sem horário livre neste dia."} Escolha outro dia ou use “Outro
+              horário”.
+            </p>
+            {client && serviceIds.length > 0 ? (
+              <div className="glass grid justify-items-center gap-2 rounded-2xl px-4 py-4 text-center">
+                <b>Nenhum horário serve?</b>
+                <p className="text-sm font-semibold text-muted">
+                  Coloque {firstName(client.label)} na lista de espera. Nada é enviado para o cliente.
+                </p>
+                <button
+                  type="button"
+                  onClick={() => setWaitOpen(true)}
+                  className="btn-tint min-h-12 rounded-full px-5 text-sm font-bold"
+                >
+                  Colocar na lista de espera
+                </button>
+              </div>
+            ) : null}
+          </div>
         ) : (
           [
             ["Manhã", morning],
@@ -1180,6 +1208,16 @@ function WhenStep({
         )}
       </div>
 
+      {client ? (
+        <WaitlistSheet
+          open={waitOpen}
+          onOpenChange={setWaitOpen}
+          clientId={client.id}
+          clientName={client.label}
+          serviceIds={serviceIds}
+          serviceNames={serviceNames}
+        />
+      ) : null}
       {custom || (selectedOutside && time) ? (
         <label className="grid gap-1 pt-1 text-sm font-bold">
           Horário

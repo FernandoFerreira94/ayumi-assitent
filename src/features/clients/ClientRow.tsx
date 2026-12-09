@@ -1,6 +1,6 @@
 "use client";
 
-import { useActionState, useEffect, useRef, useState } from "react";
+import { useActionState, useEffect, useRef, useState, useTransition } from "react";
 import { Drawer } from "vaul";
 import { SidePanelClose, sheetClass, useSheetSide } from "@/components/ui/AdaptiveSheet";
 import { SubmitButton } from "@/components/feedback/SubmitButton";
@@ -13,6 +13,8 @@ import { ClientPackages, ClientWallet } from "@/features/wallet/ClientWallet";
 import type { ActionResult } from "@/lib/errors";
 import { BirthdayField, InstagramField, PhoneField } from "./ContactFields";
 import { grantBirthdayGift } from "./birthday-actions";
+import { removeFromWaitlistAction } from "@/features/waitlist/actions";
+import { WaitlistSheet } from "@/features/waitlist/WaitlistSheet";
 import { deleteClient, loadClientCard, updateClient, type ClientCard } from "./actions";
 import { formatBRL } from "@/lib/dates";
 import { useClientSelection } from "./ClientsDesk";
@@ -644,6 +646,11 @@ export function ClientCardContent({
               </button>
             </div>
           ) : null}
+          {data.waitlist.length ? (
+            data.waitlist.map((w) => <WaitlistLine key={w.id} entry={w} onRemoved={load} />)
+          ) : (
+            <WaitlistJoinLine client={client} card={data} nested={nested} onAdded={load} />
+          )}
           <ClientWallet
             clientId={client.id}
             clientName={client.name}
@@ -734,5 +741,85 @@ export function ClientCardContent({
         </div>
       </div>
     </>
+  );
+}
+
+/** Linha "Lista de espera" da ficha: só existe com entrada valendo; "Tirar da lista" é um toque, sem diálogo. */
+function WaitlistLine({
+  entry,
+  onRemoved,
+}: {
+  entry: ClientCard["waitlist"][number];
+  onRemoved: () => void;
+}) {
+  const [pending, start] = useTransition();
+  function remove() {
+    start(async () => {
+      const res = await removeFromWaitlistAction(entry.id).catch(() => null);
+      if (!res?.ok) {
+        notify.error(res && !res.ok ? res.code : "NETWORK");
+        return;
+      }
+      notify.success("Tirado da lista de espera");
+      onRemoved();
+    });
+  }
+  return (
+    <div className="glass flex items-center gap-3 rounded-2xl px-4 py-3">
+      <p className="min-w-0 flex-1">
+        <span className="block text-xs font-bold uppercase tracking-wide text-muted">Lista de espera</span>
+        <span className="block font-bold">
+          {entry.services} <span className="font-semibold text-muted">· {entry.preference}</span>
+        </span>
+      </p>
+      <button
+        type="button"
+        onClick={remove}
+        disabled={pending}
+        className="btn-tint min-h-11 shrink-0 rounded-full px-4 text-sm font-bold disabled:opacity-70"
+      >
+        {pending ? "Tirando…" : "Tirar da lista"}
+      </button>
+    </div>
+  );
+}
+
+/** Sem entrada valendo: a mesma linha oferece "Colocar na lista" (sem precisar ir ao Agendar num dia lotado). */
+function WaitlistJoinLine({
+  client,
+  card,
+  nested,
+  onAdded,
+}: {
+  client: Client;
+  card: ClientCard;
+  nested: boolean;
+  onAdded: () => void;
+}) {
+  const [open, setOpen] = useState(false);
+  return (
+    <div className="glass flex items-center gap-3 rounded-2xl px-4 py-3">
+      <p className="min-w-0 flex-1">
+        <span className="block text-xs font-bold uppercase tracking-wide text-muted">Lista de espera</span>
+        <span className="block font-semibold text-muted">Avisa você quando abrir um horário</span>
+      </p>
+      <button
+        type="button"
+        onClick={() => setOpen(true)}
+        className="btn-tint min-h-11 shrink-0 rounded-full px-4 text-sm font-bold"
+      >
+        Colocar na lista
+      </button>
+      <WaitlistSheet
+        open={open}
+        onOpenChange={setOpen}
+        clientId={client.id}
+        clientName={client.name}
+        serviceIds={card.waitlistServiceIds}
+        serviceChoices={card.waitlistServices}
+        nested={nested}
+        onAdded={onAdded}
+      />
+    </div>
   );
 }

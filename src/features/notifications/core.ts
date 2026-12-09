@@ -1,4 +1,6 @@
 import type { IconName } from "@/components/ui/Icon";
+import { firstName } from "@/lib/names";
+import { openingLabel, openingPhrase, type WaitlistOpening } from "@/features/waitlist/rules";
 
 /**
  * Cor do aviso, sempre junto de um ícone e do texto (a cor nunca é a única pista):
@@ -17,7 +19,8 @@ export type Aviso = {
     | "to-reschedule"
     | `message-${string}`
     | `noreply-${string}`
-    | `birthday-${string}`;
+    | `birthday-${string}`
+    | `waitlist-${string}`;
   title: string;
   hint: string;
   href: string;
@@ -25,6 +28,16 @@ export type Aviso = {
   tone: AvisoTone;
   /** Aviso de uma cliente: a linha mostra o avatar com as iniciais (cor fixa por cliente) no lugar do quadradinho. */
   client?: { id: string; name: string };
+  /** Horário aberto para a lista de espera: a linha ganha "Chamar" (conversa da 1ª da fila) e "Agendar" (já preenchido). */
+  waitlist?: {
+    entryId: string;
+    clientId: string;
+    date: string;
+    time: string;
+    serviceIds: string[];
+    /** Convite pronto para a conversa; a dona edita e envia ela mesma. */
+    chatText: string;
+  };
 };
 
 type Inputs = {
@@ -130,6 +143,37 @@ export function birthdayFailAvisos(rows: { id: string; clientId: string; clientN
     tone: "warning",
     client: { id: r.clientId, name: r.clientName },
   }));
+}
+
+/** Quem quer o horário: uma pessoa por extenso, até três pelo nome, daí em diante as duas primeiras e "e mais N". */
+function whoWants(names: string[]): string {
+  if (names.length === 1) return `${names[0]} quer esse horário`;
+  const list = names.length <= 3 ? names.join(", ") : `${names.slice(0, 2).join(", ")} e mais ${names.length - 2}`;
+  return `${names.length} pessoas querem: ${list}`;
+}
+
+/** Uma linha por horário que abriu e serve para alguém da lista de espera. */
+export function waitlistAvisos(rows: WaitlistOpening[]): Aviso[] {
+  return rows.map((r) => {
+    const first = r.entries[0];
+    return {
+      id: `waitlist-${r.slotStart.toISOString()}-${r.serviceIds.join(",")}` as const,
+      title: `Abriu ${openingLabel(r.date, r.time)}`,
+      hint: whoWants(r.entries.map((e) => firstName(e.clientName))),
+      href: "/calendario",
+      icon: "clock",
+      tone: "info",
+      client: { id: first.clientId, name: first.clientName },
+      waitlist: {
+        entryId: first.id,
+        clientId: first.clientId,
+        date: r.date,
+        time: r.time,
+        serviceIds: r.serviceIds,
+        chatText: `Oi, ${firstName(first.clientName)}! Abriu um horário ${openingPhrase(r.date, r.time)} para ${r.serviceName}. Quer que eu reserve para você?`,
+      },
+    };
+  });
 }
 
 const atendimentos = (n: number) => (n === 1 ? "1 atendimento" : `${n} atendimentos`);

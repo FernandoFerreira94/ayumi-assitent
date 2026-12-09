@@ -12,7 +12,14 @@ import type { BookingOptions } from "./options";
 export const OPEN_NEW_APPOINTMENT = "ayumi:novo-agendamento";
 
 /** O que já vem escolhido ao abrir: cliente (em Clientes) ou dia, horário e serviço (em Vagas). */
-export type BookingPreset = { clientId?: string; date?: string; time?: string; serviceIds?: string[] };
+export type BookingPreset = {
+  clientId?: string;
+  date?: string;
+  time?: string;
+  serviceIds?: string[];
+  /** Vem do aviso da lista de espera. Segue até a action de criar, que tira a entrada da fila na mesma transação. */
+  waitlistEntryId?: string;
+};
 
 export function openNewAppointment(preset: BookingPreset = {}) {
   window.dispatchEvent(new CustomEvent<BookingPreset>(OPEN_NEW_APPOINTMENT, { detail: preset }));
@@ -48,6 +55,7 @@ export function QuickBook() {
       clientId={preset.clientId}
       time={preset.time}
       serviceIds={preset.serviceIds}
+      waitlistEntryId={preset.waitlistEntryId}
       clients={options?.clients ?? null}
       services={options?.services ?? null}
       week={options?.week ?? null}

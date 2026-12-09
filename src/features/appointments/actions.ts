@@ -356,6 +356,8 @@ export async function createAppointment(_prev: ActionResult<{ id: string }> | nu
   const replace = replaceId.success
     ? { reservedId: replaceId.data, notifyClient: formData.get("replaceNotify") === "1" }
     : undefined;
+  // Agendado pelo aviso da lista de espera: a entrada sai da fila junto com a gravação
+  const waitlistEntry = z.string().uuid().safeParse(formData.get("waitlistEntryId"));
   try {
     const res = await withTenant(tenantId, async (tx) => {
       if (fromBlock.success && !(await convertExternalBlock(tx, fromBlock.data))) return fail("NOT_FOUND");
@@ -375,6 +377,7 @@ export async function createAppointment(_prev: ActionResult<{ id: string }> | nu
         usePackage: formData.get("usePackage") !== "0",
         replace,
         useBirthdayGift: formData.get("useBirthdayGift") === "1",
+        waitlistEntryId: waitlistEntry.success ? waitlistEntry.data : undefined,
       });
       // sem agendamento, o evento volta como estava (desfaz a transação)
       if (!r.ok && fromBlock.success) throw new RollbackWith(r);
