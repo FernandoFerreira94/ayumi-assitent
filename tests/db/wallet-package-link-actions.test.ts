@@ -108,12 +108,68 @@ d("actions de venda de pacote por link (Postgres real)", () => {
     expect(await pkgs()).toHaveLength(0);
   });
 
-  it("horário no passado ou a menos de 15 min: erro e nenhum pacote criado", async () => {
-    const r = await sell({ linkDate: dates.addDays(dates.todayStr(), -1), linkTime: "10:00" });
-    expect(r.ok).toBe(false);
+  it("horário a menos de 15 min: PACKAGE_LINK_TOO_SOON e nenhum pacote criado", async () => {
+    // quarta 10:00 em São Paulo (expediente aberto), com só o relógio falso
+    const wed = nextWeekday(3);
+    vi.useFakeTimers({ toFake: ["Date"], now: dates.toInstant(wed, "10:00") });
+    try {
+      expect(await sell({ linkDate: wed, linkTime: "10:10" })).toMatchObject({ ok: false, code: "PACKAGE_LINK_TOO_SOON" });
+      expect(await sell({ linkDate: wed, linkTime: "09:30" })).toMatchObject({ ok: false, code: "PACKAGE_LINK_TOO_SOON" });
+    } finally {
+      vi.useRealTimers();
+    }
     expect(await pkgs()).toHaveLength(0);
     const { messageFor } = await import("@/lib/errors");
     expect(messageFor("PACKAGE_LINK_TOO_SOON")).toBe("Escolha um horário daqui a pelo menos 15 minutos.");
+  });
+
+  it("só a data ou só a hora: VALIDATION e nenhum pacote criado", async () => {
+    expect(await sell({ linkDate: nextWeekday(3) })).toMatchObject({ ok: false, code: "VALIDATION" });
+    expect(await sell({ linkTime: "10:00" })).toMatchObject({ ok: false, code: "VALIDATION" });
+    expect(await pkgs()).toHaveLength(0);
+  });
+
+  it("link com data sem Mercado Pago ou sem telefone: recusa sem criar pacote", async () => {
+    const when = { linkDate: nextWeekday(3), linkTime: "10:00" };
+    await admin`update tenants set deposit_mode = 'pix_key' where id = ${T}`;
+    expect(await sell(when)).toMatchObject({ ok: false, code: "PAY_LINK_OFF" });
+    await admin`update tenants set deposit_mode = 'mercadopago' where id = ${T}`;
+    await admin`update clients set phone_e164 = null where id = ${C}`;
+    expect(await sell(when)).toMatchObject({ ok: false, code: "NO_PHONE" });
+    expect(await pkgs()).toHaveLength(0);
+  });
+
+  it("envio que falha mantém a venda e devolve send_failed; Reenviar explica o erro", async () => {
+    await admin`update tenants set whatsapp_instance = null where id = ${T}`;
+    const r = await sell();
+    expect(r).toMatchObject({ ok: true, data: { link: "send_failed" } });
+    const [p] = await pkgs();
+    expect(p).toMatchObject({ awaiting_cents: 22550, cancelled_at: null });
+    expect(await actions.resendPackageLinkAction(p!.id)).toMatchObject({ ok: false, code: "PACKAGE_LINK_NOT_SENT" });
+    const { messageFor } = await import("@/lib/errors");
+    expect(messageFor("PACKAGE_LINK_NOT_SENT")).toContain("Reenviar link");
+  });
+
+  it("outro salão não cancela nem manda link do pacote alheio", async () => {
+    await sell({ linkDate: nextWeekday(3), linkTime: "10:00" });
+    const [{ id }] = await pkgs();
+    const [{ id: T2 }] =
+      await admin`insert into tenants (name, deposit_mode, whatsapp_instance) values ('Outro Studio','mercadopago','pk2') returning id`;
+    session.tenantId = T2;
+    expect(await actions.cancelPackageSaleAction(id)).toMatchObject({ ok: false, code: "NOT_FOUND" });
+    expect(await actions.sendPackageLinkNowAction(id)).toMatchObject({ ok: false });
+    expect(await actions.resendPackageLinkAction(id)).toMatchObject({ ok: false });
+    expect(await actions.setPackageLinkAtAction(id, nextWeekday(4), "11:00")).toMatchObject({ ok: false, code: "NOT_FOUND" });
+    session.tenantId = T;
+    expect(sent).toHaveLength(0);
+    expect((await pkgs())[0]).toMatchObject({ cancelled_at: null, awaiting_cents: 22550 });
+  });
+
+  it("cancelar id inexistente: NOT_FOUND", async () => {
+    expect(await actions.cancelPackageSaleAction("00000000-0000-4000-8000-000000000000")).toMatchObject({
+      ok: false,
+      code: "NOT_FOUND",
+    });
   });
 
   it("valor zero, ausente ou fracionado é recusado", async () => {

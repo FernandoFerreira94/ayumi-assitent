@@ -27,6 +27,7 @@ export const ERROR_MESSAGES = {
   PACKAGE_LINK_CLOSED: "Esse horário está fora do expediente do salão.",
   PACKAGE_LINK_TOO_SOON: "Escolha um horário daqui a pelo menos 15 minutos.",
   PACKAGE_ALREADY_PAID: "Esse pacote já foi pago.",
+  PACKAGE_LINK_NOT_SENT: "O link não saiu pelo WhatsApp. Confira a conexão do WhatsApp e toque em Reenviar link.",
   PACKAGE_NOT_PENDING: "Esse pacote não está mais aguardando pagamento.",
   PAY_NO_WAY:
     "Não deu para gerar a cobrança e não há chave Pix para mandar no lugar. Cadastre a chave Pix em Pagamentos e tente de novo.",

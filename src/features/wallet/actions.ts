@@ -261,7 +261,7 @@ const LINK_FAILURE: Record<Exclude<PackageLinkOutcome, "sent">, ErrorCode> = {
   no_phone: "NO_PHONE",
   no_mercadopago: "PAY_LINK_OFF",
   whatsapp_unavailable: "WHATSAPP_UNAVAILABLE",
-  send_failed: "UNKNOWN",
+  send_failed: "PACKAGE_LINK_NOT_SENT",
 };
 
 type SaleTx = { refused: ErrorCode; field?: string } | { sold: Awaited<ReturnType<typeof sellPackage>> };
@@ -431,8 +431,11 @@ export async function cancelPackageSaleAction(clientPackageId: unknown): Promise
   try {
     const r = await withTenant(tenantId, async (tx) => {
       await lockTenant(tx, tenantId);
-      return cancelPendingPackage(tx, clientPackageId);
+      // cancelPendingPackage trata linha ausente como "already"; id errado ou de outro salão (RLS) é NOT_FOUND
+      const [exists] = await tx.select({ id: clientPackages.id }).from(clientPackages).where(eq(clientPackages.id, clientPackageId));
+      return exists ? cancelPendingPackage(tx, clientPackageId) : "not_found";
     });
+    if (r === "not_found") return fail("NOT_FOUND");
     if (r === "already_paid") return fail("PACKAGE_ALREADY_PAID");
     revalidatePackages();
     return ok();
