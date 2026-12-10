@@ -59,13 +59,55 @@ export async function openPackageCharge(tx: Tx, clientPackageId: string, now = n
     .where(eq(clientPackages.id, clientPackageId))
     .for("update", { of: clientPackages });
   if (!p || p.cancelledAt || !p.awaitingCents || p.awaitingCents <= 0 || p.mode !== "mercadopago") return null;
-  const amountCents = p.awaitingCents;
+  return openLink(tx, { ...p, clientPackageId, kind: "package", amountCents: p.awaitingCents }, now);
+}
+
+/**
+ * Abre (ou reaproveita) a cobrança do restante do pacote: valor = `balanceCents`, vale 48 h, mesma lógica de
+ * `openPackageCharge`. Só cabe com o pacote já ativo (sinal pago: `awaiting_cents` nulo). null = pacote inexistente,
+ * cancelado, ainda aguardando o sinal, sem restante ou o estabelecimento não usa o Mercado Pago.
+ */
+export async function openPackageBalanceCharge(
+  tx: Tx,
+  clientPackageId: string,
+  now = new Date(),
+): Promise<OpenCharge | null> {
+  const [p] = await tx
+    .select({
+      tenantId: clientPackages.tenantId,
+      clientId: clientPackages.clientId,
+      awaitingCents: clientPackages.awaitingCents,
+      balanceCents: clientPackages.balanceCents,
+      cancelledAt: clientPackages.cancelledAt,
+      mode: tenants.depositMode,
+    })
+    .from(clientPackages)
+    .innerJoin(tenants, eq(tenants.id, clientPackages.tenantId))
+    .where(eq(clientPackages.id, clientPackageId))
+    .for("update", { of: clientPackages });
+  if (!p || p.cancelledAt || p.awaitingCents !== null || !p.balanceCents || p.balanceCents <= 0 || p.mode !== "mercadopago")
+    return null;
+  return openLink(tx, { ...p, clientPackageId, kind: "package_balance", amountCents: p.balanceCents }, now);
+}
+
+/** Reaproveita a cobrança aberta do mesmo tipo e valor (troca o token) ou cancela as abertas e cria outra. */
+async function openLink(
+  tx: Tx,
+  p: { tenantId: string; clientId: string; clientPackageId: string; kind: "package" | "package_balance"; amountCents: number },
+  now: Date,
+): Promise<OpenCharge> {
+  const { clientPackageId, kind, amountCents } = p;
   const expiresAt = new Date(now.getTime() + PACKAGE_LINK_HOURS * 3_600_000);
   const linkToken = randomBytes(24).toString("base64url");
+  const mine = and(
+    eq(paymentsOnline.clientPackageId, clientPackageId),
+    eq(paymentsOnline.kind, kind),
+    eq(paymentsOnline.status, "open"),
+  );
   const open = await tx
     .select({ id: paymentsOnline.id, amountCents: paymentsOnline.amountCents, expiresAt: paymentsOnline.expiresAt })
     .from(paymentsOnline)
-    .where(and(eq(paymentsOnline.clientPackageId, clientPackageId), eq(paymentsOnline.status, "open")));
+    .where(mine);
   const reuse = open.find((o) => o.amountCents === amountCents && o.expiresAt > now);
   if (reuse) {
     await tx
@@ -74,18 +116,14 @@ export async function openPackageCharge(tx: Tx, clientPackageId: string, now = n
       .where(eq(paymentsOnline.id, reuse.id));
     return { id: reuse.id, linkToken, amountCents, expiresAt };
   }
-  if (open.length)
-    await tx
-      .update(paymentsOnline)
-      .set({ status: "cancelled" })
-      .where(and(eq(paymentsOnline.clientPackageId, clientPackageId), eq(paymentsOnline.status, "open")));
+  if (open.length) await tx.update(paymentsOnline).set({ status: "cancelled" }).where(mine);
   const [c] = await tx
     .insert(paymentsOnline)
     .values({
       tenantId: p.tenantId,
       clientPackageId,
       clientId: p.clientId,
-      kind: "package",
+      kind,
       amountCents,
       linkTokenHash: hashLinkToken(linkToken),
       expiresAt,

@@ -373,6 +373,53 @@ export async function activatePaidPackage(
   return "activated";
 }
 
+/**
+ * "Recebi o restante" (dinheiro, Pix ou cartão fora do link): grava o pagamento do restante, zera `balance_cents` e
+ * cancela o link aberto (deixa de abrir). "nothing_due" = não há restante a receber (já quitado, cancelado ou sem pacote).
+ */
+export async function receivePackageBalance(
+  tx: Tx,
+  input: { clientPackageId: string; method: PaymentMethod; createdBy: string | null },
+): Promise<"received" | "nothing_due"> {
+  const [p] = await tx
+    .select({
+      tenantId: clientPackages.tenantId,
+      clientId: clientPackages.clientId,
+      name: clientPackages.name,
+      balanceCents: clientPackages.balanceCents,
+      cancelledAt: clientPackages.cancelledAt,
+    })
+    .from(clientPackages)
+    .where(eq(clientPackages.id, input.clientPackageId))
+    .for("update");
+  if (!p || p.cancelledAt || !p.balanceCents || p.balanceCents <= 0) return "nothing_due";
+  await tx.insert(clientLedger).values({
+    tenantId: p.tenantId,
+    clientId: p.clientId,
+    clientPackageId: input.clientPackageId,
+    kind: "payment",
+    amountCents: p.balanceCents,
+    method: input.method,
+    reason: `Restante do pacote ${p.name}`,
+    createdBy: input.createdBy,
+  });
+  await tx
+    .update(clientPackages)
+    .set({ balanceCents: null, balanceLinkAt: null })
+    .where(eq(clientPackages.id, input.clientPackageId));
+  await tx
+    .update(paymentsOnline)
+    .set({ status: "cancelled" })
+    .where(
+      and(
+        eq(paymentsOnline.clientPackageId, input.clientPackageId),
+        eq(paymentsOnline.kind, "package_balance"),
+        eq(paymentsOnline.status, "open"),
+      ),
+    );
+  return "received";
+}
+
 /** Cancela a venda pendente (link não pago). Só quem ainda aguarda pagamento: pago = "already_paid". */
 export async function cancelPendingPackage(
   tx: Tx,
