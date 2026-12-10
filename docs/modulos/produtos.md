@@ -37,6 +37,10 @@ Atualizado em 07/12/2026 (main em #384).
 - `PageShell wide`. No `lg`: 4 números (entra **Valor em estoque (custo)** = `valueInStock`, `hidden lg:grid` no celular) e, na aba Produtos, `ProductsTable` no lugar da lista: Produto · Tipo · Estoque (selo) · Custo · Preço · Margem · Vendidos no mês + botão "Chegou mercadoria" por linha. Tocar no nome abre a folha do produto.
 - A tabela tem `overflow-x-auto` por segurança, mas cabe em 1024 px e 1440 px (e2e `largura.spec.ts` confere página e tabela sem rolagem). Aba Estoque igual ao celular.
 
+## Card "Entrou de mercadoria" (10/12)
+- Abaixo dos números de cima (só com produto cadastrado): custo das compras do mês (sem lucro) com barras por semana (1–7, 8–14, 15–21, 22+), "Usado no salão" (custo líquido de `internal_use`), "Parado no estoque" (só celular; no desktop vira "Perdas do mês") e "Lucro na revenda" (média de `marginPct` dos produtos de revenda com preço e custo). Perdas aparecem como linha só se houver. "Ver compras" abre a folha com as compras do mês e o valor de venda.
+- Código: `core.monthStock` (mês de Brasília; baixa sem custo usa o custo atual do produto), `rules.monthSummary` / `resaleMarginPct`, `ui/MonthCard.tsx`. Sem migration.
+
 ## Cuidados
 - Entrada e saída não se cruzam (10/12): `stockSheetKinds("in"|"out")` em `rules.ts`. "Contei" da folha só abaixa (máximo = estoque atual); o servidor manda `lowerOnly` e `countToMove` lança `CountAboveStockError` → erro no campo `qty`. A contagem do cadastro (quantidade inicial) continua livre.
 - Campos da folha são controlados e as escolhas são botões `role=radio`/`checkbox`: o `<form action>` do React reinicia os campos nativos depois de enviar.
