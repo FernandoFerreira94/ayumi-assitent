@@ -52,7 +52,7 @@ describe("avisos da lista de espera: oferta pelo WhatsApp", () => {
     expect(a.waitlist?.offer).toEqual({ stage: "offered", at });
   });
   it("recusada ainda conta como aberta; tomada por outra volta à frase da fila", () => {
-    const [a] = waitlistAvisos([r], new Map([[key, { stage: "declined" as const, at }], ]), now);
+    const [a] = waitlistAvisos([r], new Map([[key, { stage: "declined" as const, at }]]), now);
     expect(a.hint).toBe("Oferta enviada há 3 min · Ana");
     const [b] = waitlistAvisos([r], new Map([[key, { stage: "taken" as const, at }]]), now);
     expect(b.hint).toBe("2 pessoas querem: Ana, Bia");

@@ -111,4 +111,28 @@ describe("OfferSheet", () => {
     await userEvent.click(screen.getByRole("button", { name: "Abrir no meu WhatsApp" }));
     expect(onOpenWhatsApp).toHaveBeenCalledWith(expect.objectContaining({ id: "e1" }));
   });
+
+  it("depois de enviar, reabrir com oferta aberta mostra leitura e não a pessoa armada", async () => {
+    const props = { open: true, onOpenChange: () => {}, entries, date: "2030-05-17", time: "09:00", onSent: vi.fn() };
+    const { rerender } = render(<OfferSheet {...props} offer={null} />);
+    await screen.findByText(/Oi, Ana!/);
+    await waitFor(() => expect((screen.getByRole("button", { name: "Enviar pelo WhatsApp" }) as HTMLButtonElement).disabled).toBe(false));
+    await userEvent.click(screen.getByRole("button", { name: "Enviar pelo WhatsApp" }));
+    await waitFor(() => expect(props.onSent).toHaveBeenCalled());
+    rerender(<OfferSheet {...props} offer={{ stage: "offered", at: new Date().toISOString() }} />);
+    expect(await screen.findByText(/Oferta enviada/)).toBeTruthy();
+    expect(screen.queryByRole("button", { name: "Enviar pelo WhatsApp" })).toBeNull();
+  });
+
+  it("recusada mostra o texto da etapa", async () => {
+    abrir({ offer: { stage: "declined", at: new Date().toISOString() } });
+    expect(await screen.findByText(/Recusou este horário/)).toBeTruthy();
+  });
+
+  it("falha ao carregar o rascunho oferece tentar de novo", async () => {
+    vi.mocked(offerDraftAction).mockResolvedValueOnce({ ok: false, code: "NETWORK" } as never);
+    abrir();
+    await userEvent.click(await screen.findByRole("button", { name: "Tentar de novo" }));
+    expect(await screen.findByText(/Oi, Ana!/)).toBeTruthy();
+  });
 });

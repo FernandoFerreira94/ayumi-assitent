@@ -20,6 +20,11 @@ export type OfferEntry = { id: string; clientName: string; days: number; clientI
 type Draft = { service: string; depositDefaultOn: boolean; suggestedDepositCents: number; preview: string };
 
 const centsToMask = (cents: number) => maskMoney(String(cents));
+const READ_COPY: Partial<Record<OfferStage, string>> = {
+  offered: "Esperando a resposta pelo WhatsApp.",
+  declined: "Recusou este horário. Perguntei se quer continuar na lista.",
+  ask_day: "Perguntei qual dia fica melhor.",
+};
 const waitedText = (days: number) => (days <= 0 ? "entrou hoje na lista" : days === 1 ? "na lista há 1 dia" : `na lista há ${days} dias`);
 
 /**
@@ -62,7 +67,19 @@ export function OfferSheet({
   const [amount, setAmount] = useState("");
   const [error, setError] = useState<ErrorCode | null>(null);
   const [pending, start] = useTransition();
+  const [attempt, setAttempt] = useState(0);
   const seq = useRef(0);
+
+  // Reabriu ou a oferta mudou (enviada, nova resposta): volta ao modo certo, sem herdar a pessoa da vez anterior
+  const resetKey = `${open}|${offer?.stage ?? ""}|${offer?.at ?? ""}`;
+  const [seenKey, setSeenKey] = useState(resetKey);
+  if (seenKey !== resetKey) {
+    setSeenKey(resetKey);
+    setMode(reading ? "view" : "compose");
+    setPickedId((reading ? entries.slice(1) : entries)[0]?.id ?? entries[0]?.id ?? "");
+    setDraft(null);
+    setError(null);
+  }
 
   const picked = candidates.find((e) => e.id === pickedId) ?? candidates[0];
   const composing = mode === "compose";
@@ -86,7 +103,7 @@ export function OfferSheet({
       setDeposit(res.data.depositDefaultOn);
       setAmount(centsToMask(res.data.suggestedDepositCents));
     });
-  }, [open, composing, picked?.id, date, time]); // eslint-disable-line react-hooks/exhaustive-deps
+  }, [open, composing, picked?.id, date, time, attempt]); // eslint-disable-line react-hooks/exhaustive-deps
 
   function reset() {
     setMode(reading ? "view" : "compose");
@@ -149,7 +166,7 @@ export function OfferSheet({
               <div className="mt-4 rounded-2xl bg-white/60 px-4 py-3">
                 <p className="font-bold">Oferta enviada {agoText(offer.at, new Date())}</p>
                 <p className="text-sm font-semibold text-muted">
-                  Para {entries[0]?.clientName}. Esperando a resposta pelo WhatsApp.
+                  Para {entries[0]?.clientName}. {READ_COPY[offer.stage] ?? READ_COPY.offered}
                 </p>
               </div>
             ) : (
@@ -224,6 +241,11 @@ export function OfferSheet({
               <p role="alert" className="mt-3 rounded-2xl bg-fail-bg px-4 py-3 text-sm font-semibold text-fail">
                 {error === "VALIDATION" ? "Digite o valor do sinal ou desligue a chave." : messageFor(error)}
               </p>
+            ) : null}
+            {composing && !loading && !draft && error ? (
+              <button type="button" onClick={() => setAttempt((n) => n + 1)} className="mt-2 min-h-11 rounded-full px-4 text-sm font-bold text-primary">
+                Tentar de novo
+              </button>
             ) : null}
           </div>
           <div className="grid gap-1 px-5 pt-3 pb-[max(env(safe-area-inset-bottom),20px)] md:px-0 md:pb-0">

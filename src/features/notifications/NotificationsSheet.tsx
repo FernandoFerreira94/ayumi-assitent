@@ -57,7 +57,7 @@ export function NotificationsSheet({ avisos }: { avisos: Aviso[] }) {
   // O painel só entra na página na primeira abertura: fechado, o diálogo não deixa texto escondido no DOM
   const [opened, setOpened] = useState(false);
   // "Oferecer a vaga": a folha abre depois de fechar o diálogo (o diálogo modal ficaria por cima dela)
-  const [offering, setOffering] = useState<Aviso | null>(null);
+  const [offeringId, setOfferingId] = useState<string | null>(null);
   const [offerOpen, setOfferOpen] = useState(false);
 
   // localStorage só existe no navegador: lê depois da hidratação, fora do corpo do efeito
@@ -65,6 +65,8 @@ export function NotificationsSheet({ avisos }: { avisos: Aviso[] }) {
     void Promise.resolve().then(() => setSeen(readSeen()));
   }, []);
 
+  // O aviso vem sempre do `avisos` atual: depois do router.refresh a folha enxerga a oferta e a fila novas
+  const offering = avisos.find((a) => a.id === offeringId) ?? null;
   const shown = avisos.filter((a) => !gone.has(a.id) && !seen.includes(keyOf(a)));
   const count = shown.length;
   const close = () => ref.current?.close();
@@ -209,7 +211,7 @@ export function NotificationsSheet({ avisos }: { avisos: Aviso[] }) {
                       }}
                       onRead={() => void markRead(a)}
                       onOffer={() => {
-                        setOffering(a);
+                        setOfferingId(a.id);
                         setOfferOpen(true);
                         close();
                       }}
@@ -237,6 +239,7 @@ export function NotificationsSheet({ avisos }: { avisos: Aviso[] }) {
       </dialog>
       {offering?.waitlist ? (
         <OfferSheet
+          key={`${offering.id}|${offering.waitlist.offer?.stage ?? ""}|${offering.waitlist.offer?.at ?? ""}`}
           open={offerOpen}
           onOpenChange={setOfferOpen}
           entries={offering.waitlist.entries}

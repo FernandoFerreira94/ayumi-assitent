@@ -1,5 +1,5 @@
 import "server-only";
-import { and, desc, inArray, ne } from "drizzle-orm";
+import { and, desc, inArray, ne, sql } from "drizzle-orm";
 import type { Tx } from "@/db/client";
 import { waitlistOffers } from "@/db/schema";
 import { offerKey } from "@/features/notifications/core";
@@ -18,7 +18,7 @@ export async function loadOpeningOffers(tx: Tx, openings: WaitlistOpening[]): Pr
     .select()
     .from(waitlistOffers)
     .where(and(inArray(waitlistOffers.entryId, ids), ne(waitlistOffers.stage, "notified")))
-    .orderBy(desc(waitlistOffers.questionAt), desc(waitlistOffers.notifiedAt));
+    .orderBy(sql`${waitlistOffers.questionAt} desc nulls last`, desc(waitlistOffers.notifiedAt));
   const wanted = new Set(openings.flatMap((o) => (o.entries[0] ? [offerKey(o.entries[0].id, o.slotStart)] : [])));
   for (const r of rows) {
     const key = offerKey(r.entryId, r.slotStart);
