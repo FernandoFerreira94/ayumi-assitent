@@ -39,10 +39,29 @@ export function expenseTooBig(qty: number, unitCostCents: number): boolean {
   return Math.abs(qty) * unitCostCents >= EXPENSE_LIMIT_CENTS;
 }
 
-/** "Contei 7" com 9 no sistema vira −2; contagem igual não gera linha (o banco recusa qty 0). */
-export function countToMove(current: number, counted: number): number | null {
+/** Contagem acima do sistema dentro de "Tirar do estoque": quem tem mais usa "Chegou mercadoria". */
+export class CountAboveStockError extends Error {
+  constructor() {
+    super("Contagem acima do estoque em Tirar do estoque");
+  }
+}
+
+/**
+ * "Contei 7" com 9 no sistema vira −2; contagem igual não gera linha (o banco recusa qty 0).
+ * `lowerOnly` (folha "Tirar do estoque"): contar mais do que o sistema tem lança `CountAboveStockError`.
+ */
+export function countToMove(current: number, counted: number, opts?: { lowerOnly?: boolean }): number | null {
   const diff = counted - current;
+  if (opts?.lowerOnly && diff > 0) throw new CountAboveStockError();
   return diff === 0 ? null : diff;
+}
+
+/** Folha de estoque: "in" = Chegou mercadoria (só soma), "out" = Tirar do estoque (só tira). */
+export type StockSheetMode = "in" | "out";
+
+/** Tipos que cada folha oferece. Nenhum tipo de "out" soma, e "in" não tira. */
+export function stockSheetKinds(mode: StockSheetMode): ("purchase" | "internal_use" | "loss" | "count")[] {
+  return mode === "in" ? ["purchase"] : ["internal_use", "loss", "count"];
 }
 
 /** A pessoa digita quantidade positiva; o sinal vem do tipo. Contagem já chega com sinal (countToMove). */

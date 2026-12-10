@@ -17,7 +17,7 @@ import {
   productHistory,
   updateProduct,
 } from "./core";
-import { expenseTooBig, moveDraft, productDraft, type StockKind } from "./rules";
+import { CountAboveStockError, expenseTooBig, moveDraft, productDraft, type StockKind } from "./rules";
 
 const PATH = "/produtos";
 const fieldOf = (e: z.ZodError) => e.issues[0]?.path.join(".") ?? "";
@@ -106,7 +106,8 @@ export async function deleteProductAction(
 const SHEET_KINDS = ["purchase", "internal_use", "loss", "count"] as const satisfies readonly StockKind[];
 
 /**
- * Compra, uso no salão, perda ou contagem. Na contagem `qty` é quanto tem na prateleira (pode ser 0).
+ * Compra, uso no salão, perda ou contagem. Na contagem `qty` é quanto tem na prateleira (pode ser 0)
+ * e nunca acima do estoque: a contagem fica em "Tirar do estoque" (quem tem mais usa "Chegou mercadoria").
  * Compra com "Lançar como despesa" exige o custo de cada (sem ele o núcleo não lançaria nada no Financeiro)
  * e total abaixo de R$ 100.000. Produto arquivado não recebe movimento (NOT_FOUND).
  */
@@ -128,7 +129,8 @@ export async function stockMoveAction(
   if (kind === "count") {
     const counted = z.number().int().min(0).max(9999).safeParse(qty);
     if (!counted.success) return fail("VALIDATION", "qty");
-    input = { tenantId, productId, kind, qty: 0, counted: counted.data, createdBy: userId };
+    // A contagem da folha está em "Tirar do estoque": só abaixa o saldo
+    input = { tenantId, productId, kind, qty: 0, counted: counted.data, lowerOnly: true, createdBy: userId };
   } else {
     const isPurchase = kind === "purchase";
     const parsed = moveDraft.safeParse({
@@ -159,7 +161,8 @@ export async function stockMoveAction(
     revalidatePath(PATH);
     if (r.expenseId) revalidatePath("/financeiro");
     return ok({ changed: r.moveId !== null, expense: r.expenseId !== null });
-  } catch {
+  } catch (e) {
+    if (e instanceof CountAboveStockError) return fail("VALIDATION", "qty");
     return fail("UNKNOWN");
   }
 }

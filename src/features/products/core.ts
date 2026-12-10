@@ -118,6 +118,8 @@ export type StockMoveInput = {
   asExpense?: boolean;
   /** Contagem: quanto a pessoa contou na prateleira */
   counted?: number;
+  /** Contagem vinda de "Tirar do estoque": nunca sobe o saldo (CountAboveStockError) */
+  lowerOnly?: boolean;
   reason?: string | null;
   createdBy?: string | null;
   /** Horário que gerou a baixa (consumo no atendimento) */
@@ -142,7 +144,7 @@ export async function addStockMove(
       .select({ stock: sql<number>`coalesce(sum(${stockMoves.qty}), 0)::int` })
       .from(stockMoves)
       .where(eq(stockMoves.productId, input.productId));
-    const diff = countToMove(stock, input.counted);
+    const diff = countToMove(stock, input.counted, { lowerOnly: input.lowerOnly });
     if (diff === null) return { moveId: null, expenseId: null };
     qty = diff;
   } else {
