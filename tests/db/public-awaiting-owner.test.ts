@@ -68,7 +68,7 @@ d("agendamento online: Espera meu ok (Postgres real)", () => {
       afterBooked: notifyBooked,
     });
   const bookNeedsOk = async (time = "09:00") => {
-    expect(await book(time)).toEqual({ ok: true, data: { status: "pending_confirmation" } });
+    expect(await book(time)).toEqual({ ok: true, data: { status: "pending_confirmation", payUrl: null } });
     return (await admin`select id from appointments order by created_at desc limit 1`)[0].id as string;
   };
   const timesOn = async (date: string) =>
@@ -151,7 +151,7 @@ d("agendamento online: Espera meu ok (Postgres real)", () => {
     await admin`update tenants set public_needs_ok = false where id = ${A}`;
     const r = await book();
     await admin`update tenants set public_needs_ok = true where id = ${A}`;
-    expect(r).toEqual({ ok: true, data: { status: "confirmed" } });
+    expect(r).toEqual({ ok: true, data: { status: "confirmed", payUrl: null } });
     const [a] = await admin`select awaiting_owner from appointments`;
     expect(a.awaiting_owner).toBe(false);
     expect(h.texts).toHaveLength(1);

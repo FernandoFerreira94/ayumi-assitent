@@ -32,6 +32,18 @@ export type PublicSettings = {
   services: { id: string; name: string; durationMin: number; visible: boolean; depositRequired: boolean }[];
 };
 
+/** Mercado Pago ligado nos ajustes (`deposit_mode`) e conta conectada ativa: o link pode cobrar sinal ou o total. */
+export async function payOnlineFor(tx: Tx, tenantId: string, depositMode?: string): Promise<boolean> {
+  const mode =
+    depositMode ?? (await tx.select({ m: tenants.depositMode }).from(tenants).where(eq(tenants.id, tenantId)))[0]?.m;
+  if (mode !== "mercadopago") return false;
+  const [acct] = await tx
+    .select({ tenantId: paymentAccounts.tenantId })
+    .from(paymentAccounts)
+    .where(and(eq(paymentAccounts.tenantId, tenantId), eq(paymentAccounts.status, "active")));
+  return !!acct;
+}
+
 /** Estado atual da folha Ajustes > Agendamento online. "WhatsApp conectado" aqui é ter instância; o estado ao vivo é conferido na action. */
 export async function loadPublicSettings(tx: Tx, tenantId: string): Promise<PublicSettings> {
   const [t] = await tx
@@ -47,10 +59,7 @@ export async function loadPublicSettings(tx: Tx, tenantId: string): Promise<Publ
     })
     .from(tenants)
     .where(eq(tenants.id, tenantId));
-  const [acct] = await tx
-    .select({ tenantId: paymentAccounts.tenantId })
-    .from(paymentAccounts)
-    .where(and(eq(paymentAccounts.tenantId, tenantId), eq(paymentAccounts.status, "active")));
+  const payOnline = await payOnlineFor(tx, tenantId, t?.depositMode ?? "");
   const [{ n: waitlistCount }] = await tx
     .select({ n: sql<number>`count(*)::int` })
     .from(waitlistEntries)
@@ -74,7 +83,7 @@ export async function loadPublicSettings(tx: Tx, tenantId: string): Promise<Publ
     windowDays: t?.windowDays ?? 14,
     payFull: t?.payFull ?? false,
     waitlistOn: t?.waitlistOn ?? true,
-    payOnline: t?.depositMode === "mercadopago" && !!acct,
+    payOnline,
     waitlistCount,
     services: list,
   };

@@ -94,8 +94,8 @@ d("agendamento online: lembrar o celular (Postgres real)", () => {
   it("bookPublic com device agenda e pode agendar de novo com o mesmo device", async () => {
     const token = await withTenant(A, (tx) => identity.createDevice(tx, A, "+5511911110001", NOW));
     const go = (time: string) => bookPublic("studio-ana", { device: token, serviceId: svc, date: DATE, time, name: "Ana Nova" }, NOW, deps);
-    expect(await go("09:00")).toEqual({ ok: true, data: { status: "confirmed" } });
-    expect(await go("11:00")).toEqual({ ok: true, data: { status: "confirmed" } });
+    expect(await go("09:00")).toEqual({ ok: true, data: { status: "confirmed", payUrl: null } });
+    expect(await go("11:00")).toEqual({ ok: true, data: { status: "confirmed", payUrl: null } });
     expect(await admin`select 1 from appointments`).toHaveLength(2);
     expect(await admin`select 1 from clients`).toHaveLength(1);
   });

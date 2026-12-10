@@ -88,9 +88,10 @@ const bookSchema = z.object({
   time: z.string().regex(/^\d{2}:\d{2}$/),
   name: z.string().max(80).optional(),
   birthday: z.object({ day: z.number().int(), month: z.number().int() }).optional(),
+  pay: z.enum(["local", "deposit", "full"]).optional(),
 });
 
-export async function bookAction(raw: unknown): Promise<ActionResult<{ status: "confirmed" | "pending_confirmation" }>> {
+export async function bookAction(raw: unknown): Promise<ActionResult<{ status: "confirmed" | "pending_confirmation"; payUrl: string | null }>> {
   const p = bookSchema.safeParse(raw);
   if (!p.success) return fail("VALIDATION");
   const { slug, ...input } = p.data;

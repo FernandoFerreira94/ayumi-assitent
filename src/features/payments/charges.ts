@@ -48,7 +48,12 @@ export type OpenCharge = { id: string; linkToken: string; amountCents: number; e
  * Mercado Pago, a conta não está ativa, não falta sinal ou não dá tempo (menos de 30 min de validade).
  * Reaproveitar troca o token do link (o antigo deixa de abrir): o banco só guarda o hash.
  */
-export async function openCharge(tx: Tx, appointmentId: string, now = new Date()): Promise<OpenCharge | null> {
+export async function openCharge(
+  tx: Tx,
+  appointmentId: string,
+  now = new Date(),
+  opts: { maxExpiry?: Date } = {},
+): Promise<OpenCharge | null> {
   const [a] = await tx
     .select({
       tenantId: appointments.tenantId,
@@ -63,8 +68,10 @@ export async function openCharge(tx: Tx, appointmentId: string, now = new Date()
     .where(eq(appointments.id, appointmentId));
   if (!a || a.mode !== "mercadopago" || !a.requested || !LIVE.has(a.status)) return null;
   const amountCents = a.requested - (await appointmentPaidCents(tx, appointmentId));
-  const expiresAt = chargeExpiry(a.startsAt, now);
-  if (amountCents <= 0 || !expiresAt) return null;
+  const base = chargeExpiry(a.startsAt, now);
+  // Teto de validade (reserva do link público: 30 min). Aceita 1 s de folga para o teto de exatamente `now + 30 min`
+  const expiresAt = base && opts.maxExpiry && opts.maxExpiry < base ? opts.maxExpiry : base;
+  if (amountCents <= 0 || !expiresAt || expiresAt.getTime() - now.getTime() < 30 * 60_000 - 1000) return null;
   const linkToken = randomBytes(24).toString("base64url");
   const [open] = await tx
     .select({ id: paymentsOnline.id, amountCents: paymentsOnline.amountCents, kind: paymentsOnline.kind })

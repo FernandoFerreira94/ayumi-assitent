@@ -76,3 +76,10 @@ Atualizado em 09/12/2026 (onda 2, PR 2.2, Tasks 6 a 10). Plano: `docs/superpower
 - `bookPublic`/`joinWaitlistPublic` aceitam `ticket?` ou `device?` (`phoneFor` em `book.ts`): ticket é gasto; device não. Sem nenhum ou inválido → `TICKET_INVALID`. `bookAction`/`joinWaitlistAction` leem o cookie quando não vem `ticket`.
 - `home.ts`: `loadClientHome(slug, token, now)` (token cru do cookie) → `{ firstName, next, visits (2 done), total }` ou null (aparelho inválido ou sem ficha). `next` = status vivo (pendente, confirmado, remarcação pedida) futuro. Sem id de agendamento. Sem UI ainda (BookingFlow passa `remember=false`).
 - Testes: `tests/db/public-device.test.ts`, `tests/db/public-home.test.ts`.
+
+## Pagar adiantado pelo link (v2, Task 4)
+- `pay-rules.ts` (puro): `payOptions(svc, { needsOk, payFull, payOnline })` → `local`/`deposit`/`full` (needsOk → só `local`, a dona decide a cobrança ao aprovar; sinal sem Mercado Pago → `[]` = "Chame no WhatsApp"), `payAmount`, `HOLD_MINUTES = 30`. `payOnlineFor(tx, tenantId)` (em `settings.ts`) = `deposit_mode='mercadopago'` + conta `active`.
+- `bookPublic(..., input.pay?)` (padrão `local`) devolve `{ status, payUrl }`. Pagando: `pending_confirmation`, `deposit_requested_cents` = `payAmount` sobre `appointments.price_cents`, `public_hold_until = now + 30 min` e `openCharge(tx, id, now, { maxExpiry: hold })` na mesma transação (sem cobrança → `PAY_LINK_OFF`, tudo volta). Opção fora de `payOptions`: `NEEDS_WHATSAPP` (lista vazia) ou `VALIDATION`.
+- `PublicService` ganha `payOptions` e `depositCents`; `loadPublicSlots` só aceita serviço com sinal quando `payOptions` não é vazio. Lista de espera continua recusando serviço com sinal.
+- `sendBookingNow` pula (`NOT_ALLOWED`) agendamento com `public_hold_until`; o push à dona sai como "Novo agendamento pelo link (aguardando pagamento)".
+- Pendência (Tasks seguintes): limpar `public_hold_until` ao pagar e liberar o horário quando a reserva vence sem pagamento; UI do pagamento na página (Task 8).

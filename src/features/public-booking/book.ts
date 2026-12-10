@@ -6,6 +6,8 @@ import { insertAppointment } from "@/features/appointments/core";
 import { lockTenant } from "@/features/blocks/core";
 import { loadFreeSlots } from "@/features/hours/free";
 import { syncAppointmentSafe } from "@/features/google/server";
+import { openCharge } from "@/features/payments/charges";
+import { payLinkUrl } from "@/features/payments/urls";
 import { sendBookingNow } from "@/features/messaging/booking-send";
 import { publicBookingText, publicBookingUrl } from "@/features/notifications/core";
 import { sendToAll } from "@/features/push/core";
@@ -19,7 +21,9 @@ import { hasPgCode } from "@/lib/pg-error";
 import { matchClients, realDeps, type OtpDeps } from "./otp";
 import { deviceIdentity } from "./identity";
 import { hashTicket } from "./otp-rules";
+import { HOLD_MINUTES, payAmount, payOptions, type PublicPay } from "./pay-rules";
 import { tenantBySlug } from "./public";
+import { payOnlineFor } from "./settings";
 
 
 export type BookDeps = Pick<OtpDeps, "whatsappOpen"> & {
@@ -105,7 +109,7 @@ async function clientFor(
   return { id: row.id, name: clean };
 }
 
-/** Serviço que o link pode oferecer; com sinal obrigatório a cliente é mandada ao WhatsApp. */
+/** Serviço que o link pode oferecer (a regra do sinal fica em quem chama: agendar usa `payOptions`, a lista de espera não aceita). */
 async function linkService(tx: Tx, serviceId: string) {
   const [svc] = await tx
     .select({ durationMin: services.durationMin, bufferMin: services.bufferMin, deposit: services.depositRequired })
@@ -114,7 +118,6 @@ async function linkService(tx: Tx, serviceId: string) {
       and(eq(services.id, serviceId), eq(services.active, true), eq(services.bookable, true), eq(services.publicVisible, true)),
     );
   if (!svc) return abort("NOT_FOUND", "serviceId");
-  if (svc.deposit) return abort("NEEDS_WHATSAPP");
   return svc;
 }
 
@@ -150,10 +153,19 @@ async function guarded<T>(msg: string, run: () => Promise<ActionResult<T>>): Pro
  */
 export async function bookPublic(
   slug: string,
-  input: { ticket?: string; device?: string; serviceId: string; date: string; time: string; name?: string; birthday?: Birthday },
+  input: {
+    ticket?: string;
+    device?: string;
+    serviceId: string;
+    date: string;
+    time: string;
+    name?: string;
+    birthday?: Birthday;
+    pay?: PublicPay;
+  },
   now: Date,
   deps: BookDeps = realBookDeps,
-): Promise<ActionResult<{ status: "confirmed" | "pending_confirmation" }>> {
+): Promise<ActionResult<{ status: "confirmed" | "pending_confirmation"; payUrl: string | null }>> {
   return guarded("public_book_failed", async () => {
     if (!isDateStr(input.date) || !/^([01]\d|2[0-3]):[0-5]\d$/.test(input.time)) return fail("VALIDATION");
     if (input.birthday && !validBirthday(input.birthday)) return fail("VALIDATION", "birthday");
@@ -163,7 +175,18 @@ export async function bookPublic(
       await lockTenant(tx, t.id);
       const phone = await phoneFor(tx, t.id, input, now);
       const svc = await linkService(tx, input.serviceId);
-      const [cfg] = await tx.select({ needsOk: tenants.publicNeedsOk }).from(tenants).where(eq(tenants.id, t.id));
+      const [cfg] = await tx
+        .select({ needsOk: tenants.publicNeedsOk, pct: tenants.depositPct })
+        .from(tenants)
+        .where(eq(tenants.id, t.id));
+      // Como pagar: fora das opções do serviço, sem nenhuma opção = sinal sem pagamento online (WhatsApp); senão pedido inválido
+      const pay = input.pay ?? "local";
+      const options = payOptions(
+        { depositRequired: svc.deposit },
+        { needsOk: !!cfg?.needsOk, payFull: t.payFull, payOnline: await payOnlineFor(tx, t.id) },
+      );
+      if (!options.length) return abort("NEEDS_WHATSAPP");
+      if (!options.includes(pay)) return abort("VALIDATION", "pay");
       const today = todayStr(now);
       if (input.date < today || input.date > addDays(today, t.windowDays - 1)) return abort("SLOT_TAKEN", "time");
       const free = await loadFreeSlots(tx, { from: input.date, days: 1, durationMin: svc.durationMin + svc.bufferMin, now });
@@ -179,7 +202,8 @@ export async function bookPublic(
       });
       if (!ins.ok) throw new Abort(ins);
       const needsOk = !!cfg?.needsOk;
-      const status = needsOk ? "pending_confirmation" : "confirmed";
+      const paying = pay !== "local";
+      const status: "confirmed" | "pending_confirmation" = needsOk || paying ? "pending_confirmation" : "confirmed";
       // `booked_via` põe o agendamento no sino da dona. Com "Espera meu ok" ele nasce `awaiting_owner`: nenhuma mensagem
       // automática sai para a cliente até a dona tocar em Aprovar (ou Recusar) no sino
       await tx
@@ -188,14 +212,24 @@ export async function bookPublic(
         .where(eq(appointments.id, ins.data.id));
       // Quem marcou sozinha sai da lista de espera desse serviço (como quando a dona agenda pela lista)
       await markBookedForService(tx, client.id, input.serviceId, ins.data.id);
-      return { id: ins.data.id, status } as const;
+      if (!paying) return { id: ins.data.id, status, payUrl: null };
+      // Pagamento adiantado: horário reservado por 30 min; o link do pagamento nasce aqui e vale no máximo até o fim da reserva
+      const holdUntil = new Date(now.getTime() + HOLD_MINUTES * 60_000);
+      const [appt] = await tx.select({ price: appointments.priceCents }).from(appointments).where(eq(appointments.id, ins.data.id));
+      await tx
+        .update(appointments)
+        .set({ depositRequestedCents: payAmount(pay, appt.price, cfg?.pct ?? 30), publicHoldUntil: holdUntil })
+        .where(eq(appointments.id, ins.data.id));
+      const charge = await openCharge(tx, ins.data.id, now, { maxExpiry: holdUntil });
+      if (!charge) return abort("PAY_LINK_OFF");
+      return { id: ins.data.id, status, payUrl: payLinkUrl(charge.linkToken) };
     });
     try {
       await deps.afterBooked(t.id, done.id, now);
     } catch (e) {
       log("warn", "public_book_after_failed", errCode(e));
     }
-    return ok({ status: done.status });
+    return ok({ status: done.status, payUrl: done.payUrl });
   });
 }
 
@@ -217,13 +251,22 @@ export async function notifyBooked(tenantId: string, appointmentId: string, now:
     if (!push) return;
     await withTenant(tenantId, async (tx) => {
       const [a] = await tx
-        .select({ startsAt: appointments.startsAt, client: clients.name, awaiting: appointments.awaitingOwner })
+        .select({
+          startsAt: appointments.startsAt,
+          client: clients.name,
+          awaiting: appointments.awaitingOwner,
+          hold: appointments.publicHoldUntil,
+        })
         .from(appointments)
         .innerJoin(clients, eq(clients.id, appointments.clientId))
         .where(eq(appointments.id, appointmentId));
       if (!a) return;
       await sendToAll(tx, push, {
-        title: a.awaiting ? "Agendamento esperando seu ok" : "Novo agendamento pelo link",
+        title: a.awaiting
+          ? "Agendamento esperando seu ok"
+          : a.hold
+            ? "Novo agendamento pelo link (aguardando pagamento)"
+            : "Novo agendamento pelo link",
         body: publicBookingText(a.client, a.startsAt),
         url: publicBookingUrl(a.startsAt),
         tag: "agendamento-link",
@@ -249,7 +292,7 @@ export async function joinWaitlistPublic(
     await withTenant(t.id, async (tx) => {
       await lockTenant(tx, t.id);
       const phone = await phoneFor(tx, t.id, input, now);
-      await linkService(tx, input.serviceId);
+      if ((await linkService(tx, input.serviceId)).deposit) return abort("NEEDS_WHATSAPP");
       const client = await clientFor(tx, t.id, phone, input.name, undefined);
       const res = await addToWaitlist(
         tx,
