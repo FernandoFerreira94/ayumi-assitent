@@ -224,6 +224,13 @@ Assinatura da própria Bubbly pelo Mercado Pago (desligada por `BILLING_ENABLED`
 - Depois do commit: confirmação de sempre e, com `via: "link"` e não `later`, `sendPackageLinkNow`; o retorno traz `packageLink: "sent" | "scheduled" | <falha> | null` para o toast. Falha no envio não desfaz a venda (a carteira oferece "Reenviar link").
 - `wallet/sale-guards.ts` concentra `REFUSAL`, `CHECK_FAILURE` e `linkSaleBlocker` (antes locais de `wallet/actions.ts`; agora o bloqueio também exige `MP_ENABLED`). Testes: `tests/unit/package-sale.test.ts`, `tests/db/booking-package-sale.test.ts`.
 
+## Pacote como serviço no agendar: restante na ficha, Planos e cartão (10/12, migration 0132)
+
+A venda no agendar, o desconto e a cobrança do restante estão nas duas seções acima; aqui só o que aparece depois da venda.
+- **Selo do pacote** (`wallet/ui/PackagePayBadge`, usado na ficha do cliente `ClientWallet`, em Planos `SoldPackages` e na lista de `loadClientCard`): pacote ativo com `balance_cents` > 0 mostra "R$ X a receber" um toque acima das ações, mais "Link do restante sai ter, 09/12 às 09:00 pelo WhatsApp" (`balance_link_at` ainda preenchido) ou "Link do restante vencido" (`balanceLinkExpired`). O `PayoutChip` diz por onde recebe (Mercado Pago ou chave Pix) sempre que há restante.
+- **Ações** (`packageBalanceAction`, carregando/erro/sucesso com `notify`): **Mandar link do restante** só com o payout em Mercado Pago (`usePayout`) e cliente com telefone (`clientHasPhone`; em Planos vem de `listSoldPackages.hasPhone`); **Restante recebido** abre um bloco pequeno com Pix, Dinheiro ou Cartão (forma obrigatória) e só grava ao confirmar (`receivePackageBalance`). Pacote pago com restante aparece na ficha mesmo sem sessões.
+- **Cartão do horário:** `sessionUseSql` ganhou `'due', cp.balance_cents`; `parseSessionUse` devolve `due` e o selo "Pelo pacote" mostra "· R$ X a receber". `listSoldPackages` devolve `balanceCents`, `balanceLinkAt`, `balanceLinkExpired`, `hasPhone`. Testes: `tests/unit/package-pay-badge.test.tsx`, `session-use.test.ts`, `tests/db/wallet-package-link.test.ts`.
+
 ## Venda de pacote por link de pagamento (09/12, migrations 0128 e 0129)
 
 Plano: `docs/superpowers/plans/2026-12-08-venda-pacote-link-agendado.md`. Mesmo Mercado Pago do sinal (só com `MP_ENABLED` e `deposit_mode = 'mercadopago'`); sem isso a folha "Vender pacote" não mostra a forma **Link**.
