@@ -2,6 +2,7 @@ import { createHash, randomUUID } from "node:crypto";
 import { expect as baseExpect, test, type Page } from "@playwright/test";
 import postgres from "postgres";
 import { lastCodeSentTo } from "./fake-whatsapp";
+import { test as authed } from "./fixtures";
 
 // Servidor de produção com vários navegadores em paralelo: as ações do servidor demoram mais que os 5 s padrão
 const expect = baseExpect.configure({ timeout: 15_000 });
@@ -227,5 +228,50 @@ test.describe("link público de agendamento", () => {
     await page.goto(`/s/${slug}`);
     await expect(page).toHaveTitle(/Studio Ana/);
     await expect(page.locator('meta[name="robots"]')).toHaveAttribute("content", /noindex/);
+  });
+});
+
+// Ajustes > Agendamento online (dona logada): chave no cartão e folha "Como funciona"
+authed.describe("Ajustes > Agendamento online", () => {
+  /** Liga o link no estúdio da sessão atual (a fixture cria usuário e estúdio) e devolve o id. */
+  async function enableLink(page: Page) {
+    const cookie = (await page.context().cookies()).find((c) => c.name === "better-auth.session_token")!;
+    const token = decodeURIComponent(cookie.value).split(".")[0];
+    const [m] = await sql`select m.tenant_id from memberships m join session s on s."userId" = m.user_id where s.token = ${token}`;
+    const slug = `ana-${randomUUID().slice(0, 8)}`;
+    await sql`update tenants set whatsapp_instance = ${`e2e-${slug}`}, public_slug = ${slug}, public_booking_on = true where id = ${m.tenant_id}`;
+    await sql`insert into services (tenant_id, name, duration_min, price_cents) values (${m.tenant_id}, 'Limpeza de pele', 60, 12000)`;
+    return slug;
+  }
+
+  authed("chave desliga com aviso e a folha Como funciona salva o período de 30 dias", async ({ page }) => {
+    await enableLink(page);
+    await page.goto("/ajustes/agendamento");
+    await expect(page.getByRole("heading", { name: "Agendamento online", level: 2 })).toBeVisible();
+    const key = page.getByRole("switch", { name: "Agendamento online" });
+    await expect(key).toBeChecked();
+
+    await key.click();
+    await expect(page.getByText("Agendamento online desligado")).toBeVisible();
+    await expect(key).not.toBeChecked();
+    // Religar confere o WhatsApp ao vivo (no teste a instância não existe): recusa com a mensagem do catálogo e a chave volta
+    await key.click();
+    await expect(page.getByText(/Conecte o WhatsApp para ligar|Não conseguimos falar com o WhatsApp/).first()).toBeVisible();
+    await expect(key).not.toBeChecked();
+
+    await page.getByRole("button", { name: "Editar" }).click();
+    for (const title of [
+      "Quando o horário vale",
+      "Agenda aberta para os próximos",
+      "Pagamento pelo link",
+      "Fila de espera",
+      "Serviços no link",
+    ])
+      await expect(page.getByRole("heading", { name: title })).toBeVisible();
+    await expect(page.getByRole("button", { name: "Conectar Mercado Pago" }).or(page.getByRole("link", { name: "Conectar Mercado Pago" }))).toBeVisible();
+
+    await page.getByRole("button", { name: "30 dias" }).click();
+    await page.getByRole("button", { name: "Salvar" }).click();
+    await expect(page.getByText("Próximos 30 dias")).toBeVisible();
   });
 });

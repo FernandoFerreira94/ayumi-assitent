@@ -9,7 +9,7 @@ Atualizado em 09/12/2026 (onda 2, PR 2.2, Tasks 6 a 10). Plano: `docs/superpower
 - `features/public-booking/slug.ts` (puro): `normalizeSlug`, `slugProblem`, `RESERVED_SLUGS`.
 - `settings.ts`: `loadPublicSettings`, `savePublicSettings(tx, tenantId, input)`; ligar exige WhatsApp (`WHATSAPP_REQUIRED`); endereço em uso por outro estabelecimento → `SLUG_TAKEN` (UNIQUE do banco, num savepoint, porque a RLS esconde a linha do outro). `actions.ts` confere o WhatsApp ao vivo (`whatsappState`) antes de ligar.
 - `public.ts`: `loadPublicPage(slug, now)` (link desligado → `null`) e `loadPublicSlots(slug, serviceId, from, now)`: `tenants.public_window_days` (7/14/30, padrão 14) a partir de hoje, usa `loadFreeSlots`, resposta só `{ date, times }`. Serviço escondido ou com sinal obrigatório → `null`.
-- Tela: Ajustes > Agendamento online (`/ajustes/agendamento`, `SettingsSheet.tsx`); a edição é numa folha.
+- Tela: Ajustes > Agendamento online (`/ajustes/agendamento`). `OnlineCard.tsx`: cartão com ícone `calLink`, chave otimista (`togglePublicBookingAction`, reverte com a mensagem do catálogo), link e Compartilhar (`navigator.share`, senão copia) e cartão "Como funciona" (resumo; Editar abre a folha). `SettingsSheet.tsx`: folha com confirmação, período 7/14/30, pagamento (escondido com "Espera meu ok"; sem Mercado Pago, "Conectar Mercado Pago"), fila, serviços e endereço.
 
 ## Código pelo WhatsApp (Task 7)
 - Tabelas na mesma `0130`: `public_booking_codes` (RLS por tenant; só hash do código, `tries`, `used_at`, `ticket_hash`/`ticket_expires_at`/`ticket_used_at`) e `public_booking_attempts` (sem tenant, como `profile_link_attempts`: 1 linha por hash de telefone ou IP e hora).
