@@ -284,7 +284,11 @@ export async function applyProviderPayment(
   const [a] = await tx
     .select({ status: appointments.status, startsAt: appointments.startsAt })
     .from(appointments)
-    .where(eq(appointments.id, appointmentId));
+    .where(eq(appointments.id, appointmentId))
+    // Trava o horário antes de ler o status e gravar o pagamento: o worker de reservas vencidas
+    // (releaseExpiredHolds) trava a mesma linha, então um decide antes do outro (nunca cancela com pagamento no ar).
+    // Ordem de travas: appointments -> payments_online/ledger, igual ao worker; ninguém aqui trava payments_online antes.
+    .for("update");
   const wasPending = await depositPending(tx, appointmentId);
   const intoAppointment = !!a && wasPending && LIVE.has(a.status) && a.startsAt > now;
   const wrote = await recordPayment(tx, {

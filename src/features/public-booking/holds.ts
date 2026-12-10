@@ -24,7 +24,14 @@ export async function releaseExpiredHolds(now: Date, push: PushPort | null): Pro
   let released = 0;
   for (const { id: tenantId } of tenantIds) {
     try {
-      released += await withTenant(tenantId, (tx) => releaseTenant(tx, now, push));
+      // Os avisos saem depois do commit: falha de push não desfaz a liberação do horário
+      const { n, notices } = await withTenant(tenantId, (tx) => releaseTenant(tx, now));
+      released += n;
+      if (push && notices.length)
+        await withTenant(tenantId, async (tx) => {
+          for (const m of notices)
+            await sendToAll(tx, push, m).catch((e) => log("warn", "public_hold_push_failed", errCode(e)));
+        }).catch((e) => log("warn", "public_hold_push_failed", errCode(e)));
     } catch (e) {
       log("warn", "public_hold_release_failed", errCode(e));
     }
@@ -32,7 +39,9 @@ export async function releaseExpiredHolds(now: Date, push: PushPort | null): Pro
   return { released };
 }
 
-async function releaseTenant(tx: Tx, now: Date, push: PushPort | null): Promise<number> {
+type Notice = { title: string; body: string; url: string; tag: string };
+
+async function releaseTenant(tx: Tx, now: Date): Promise<{ n: number; notices: Notice[] }> {
   const due = await tx
     .select({
       id: appointments.id,
@@ -46,28 +55,32 @@ async function releaseTenant(tx: Tx, now: Date, push: PushPort | null): Promise<
     .where(and(isNotNull(appointments.publicHoldUntil), lte(appointments.publicHoldUntil, now)))
     .for("update", { of: appointments });
   let n = 0;
+  const notices: Notice[] = [];
   for (const a of due) {
     const paid = await appointmentPaidCents(tx, a.id);
     const unpaid = a.status === "pending_confirmation" && paid < (a.requested ?? 0);
     if (unpaid) {
-      await setStatus(tx, a.id, "cancelled", now, null, false);
+      const r = await setStatus(tx, a.id, "cancelled", now, null, false);
+      if (!r.ok) {
+        // Não cancelou: mantém a reserva marcada e tenta de novo na próxima rodada
+        log("warn", "public_hold_cancel_failed", { appointmentId: a.id, code: r.code });
+        continue;
+      }
       await tx
         .update(paymentsOnline)
         .set({ status: "cancelled" })
         .where(and(eq(paymentsOnline.appointmentId, a.id), eq(paymentsOnline.status, "open")));
       n++;
-    }
-    // Pago ou já decidido por outro caminho: a reserva não vale mais, só sai a marca
-    await tx.update(appointments).set({ publicHoldUntil: null }).where(eq(appointments.id, a.id));
-    if (unpaid && push) {
       const day = todayStr(a.startsAt);
-      await sendToAll(tx, push, {
+      notices.push({
         title: `${firstName(a.clientName) || "A cliente"} não pagou`,
         body: `O horário de ${openingLabel(day, formatTime(a.startsAt))} ficou livre de novo.`,
         url: `/agenda?d=${day}`,
         tag: "reserva-link-vencida",
-      }).catch((e) => log("warn", "public_hold_push_failed", errCode(e)));
+      });
     }
+    // Pago ou já decidido por outro caminho: a reserva não vale mais, só sai a marca
+    await tx.update(appointments).set({ publicHoldUntil: null }).where(eq(appointments.id, a.id));
   }
-  return n;
+  return { n, notices };
 }

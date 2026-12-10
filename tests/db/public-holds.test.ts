@@ -125,7 +125,7 @@ d("agendamento online: reserva do link vence e pagamento zera a reserva (Postgre
     expect(await releaseExpiredHolds(min(60), push)).toEqual({ released: 0 });
     const { sendDepositNoticesNow } = await import("@/features/payments/notify");
     await sendDepositNoticesNow(T, NOW);
-    expect(h.texts.some((t) => /sinal/i.test(t))).toBe(true);
+    expect(h.texts.some((t) => /^Recebi seu sinal de R\$\s?30,00 ✅\nSeu horário de Limpeza .* está confirmado\.$/.test(t))).toBe(true);
   });
 
   it("pagamento depois da liberação vira crédito e não reabre o horário", async () => {
@@ -135,6 +135,69 @@ d("agendamento online: reserva do link vence e pagamento zera a reserva (Postgre
     expect(r).toBe("late_credit");
     expect(await row(id)).toMatchObject({ status: "cancelled", public_hold_until: null });
     expect(await admin`select 1 from client_ledger where client_id = ${cli} and appointment_id is null`).toHaveLength(1);
+  });
+
+  // Duas conexões de verdade: `admin.begin` segura a trava da linha do horário enquanto o outro caminho roda em paralelo.
+  const settledWithin = async <T,>(p: Promise<T>, ms: number) =>
+    Promise.race([p.then(() => true), new Promise<boolean>((r) => setTimeout(() => r(false), ms))]);
+  const holdingLock = async (id: string, work: (tx: postgres.TransactionSql) => Promise<void>, during: () => Promise<void>) => {
+    let release!: () => void;
+    const gate = new Promise<void>((r) => (release = r));
+    let locked!: () => void;
+    const ready = new Promise<void>((r) => (locked = r));
+    const tx = admin.begin(async (sql) => {
+      await sql`select 1 from appointments where id = ${id} for update`;
+      locked();
+      await gate;
+      await work(sql);
+    });
+    await ready;
+    try {
+      await during();
+    } finally {
+      release();
+    }
+    await tx;
+  };
+
+  describe("webhook e worker se serializam pela trava do horário", () => {
+    it("worker liberando primeiro: o pagamento que chega junto vê o horário cancelado e vira crédito", async () => {
+      const { id, chargeId } = await hold(min(10));
+      let applied: Promise<string> | undefined;
+      await holdingLock(
+        id,
+        async (sql) => {
+          await sql`update appointments set status = 'cancelled', public_hold_until = null where id = ${id}`;
+        },
+        async () => {
+          applied = withTenant(T, (tx) => ch.applyProviderPayment(tx, pay(chargeId), { mpUserId: "777" }, NOW));
+          // enquanto a trava está presa, o pagamento espera (sem a trava ele leria "pendente" e confirmaria)
+          expect(await settledWithin(applied, 400)).toBe(false);
+        },
+      );
+      expect(await applied).toBe("late_credit");
+      expect(await row(id)).toMatchObject({ status: "cancelled" });
+      expect(await admin`select 1 from client_ledger where client_id = ${cli} and appointment_id is null`).toHaveLength(1);
+    });
+
+    it("pagamento gravando primeiro: o worker espera, relê o pago e não cancela", async () => {
+      const { id } = await hold(min(-1));
+      let released: Promise<{ released: number }> | undefined;
+      await holdingLock(
+        id,
+        async (sql) => {
+          await sql`insert into client_ledger (tenant_id,client_id,appointment_id,amount_cents,kind,reason,method)
+            values (${T},${cli},${id},3000,'payment','Sinal pelo Mercado Pago','pix')`;
+        },
+        async () => {
+          released = releaseExpiredHolds(NOW, push);
+          expect(await settledWithin(released, 400)).toBe(false);
+        },
+      );
+      expect(await released).toEqual({ released: 0 });
+      expect(await row(id)).toMatchObject({ status: "pending_confirmation", public_hold_until: null });
+      expect(h.pushes).toHaveLength(0);
+    });
   });
 
   describe("rotinas automáticas ignoram a reserva em andamento", () => {
