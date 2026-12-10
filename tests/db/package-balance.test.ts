@@ -1,7 +1,15 @@
 // @vitest-environment node
 import postgres from "postgres";
-import { afterAll, beforeAll, beforeEach, describe, expect, it } from "vitest";
+import { afterAll, beforeAll, beforeEach, describe, expect, it, vi } from "vitest";
 import type { MpPayment } from "@/features/payments/gateway";
+
+// Aviso no celular do responsável simulado
+const pushed: { title: string; body: string }[] = [];
+vi.mock("@/features/push/webpush", () => ({
+  pushFromEnv: () => ({
+    send: async (_sub: unknown, p: { title: string; body: string }) => void pushed.push(p),
+  }),
+}));
 
 const url = process.env.DATABASE_URL;
 const d = url ? describe : describe.skip;
@@ -15,6 +23,7 @@ d("cobrança e pagamento do restante do pacote (Postgres real)", () => {
   let ch: typeof import("@/features/payments/charges");
   let pl: typeof import("@/features/payments/package-link");
   let wp: typeof import("@/features/wallet/packages");
+  let nt: typeof import("@/features/payments/notify");
 
   /** Pacote ativo (sinal pago) com restante de R$ 105,00 */
   const pkg = async (over: { awaiting?: number | null; balance?: number | null; cancelled?: boolean } = {}) => {
@@ -52,9 +61,11 @@ d("cobrança e pagamento do restante do pacote (Postgres real)", () => {
     ch = await import("@/features/payments/charges");
     pl = await import("@/features/payments/package-link");
     wp = await import("@/features/wallet/packages");
+    nt = await import("@/features/payments/notify");
     admin = postgres(url!, { max: 1 });
   });
   beforeEach(async () => {
+    pushed.length = 0;
     await admin`delete from tenants`;
     [{ id: T }] =
       await admin`insert into tenants (name, deposit_mode) values ('Studio Restante','mercadopago') returning id`;
@@ -62,6 +73,8 @@ d("cobrança e pagamento do restante do pacote (Postgres real)", () => {
       await admin`insert into services (tenant_id,name,duration_min,price_cents) values (${T},'Escova',60,5000) returning id`;
     [{ id: C }] =
       await admin`insert into clients (tenant_id,name,phone_e164) values (${T},'Ana Souza','+5511977771111') returning id`;
+    await admin`insert into "user" (id,name,email) values ('pb1','Dona','pb1@t.test') on conflict do nothing`;
+    await admin`insert into push_subscriptions (tenant_id,user_id,endpoint,p256dh,auth) values (${T},'pb1','https://push.test/pb1','k','a')`;
   });
   afterAll(async () => {
     delete process.env.MP_ENABLED;
@@ -141,5 +154,73 @@ d("cobrança e pagamento do restante do pacote (Postgres real)", () => {
     expect(l[0]).toMatchObject({ kind: "payment", amount_cents: 10500, method: "dinheiro" });
     expect(await status(c.id)).toBe("cancelled");
     expect(await withTenant(T, (tx) => wp.receivePackageBalance(tx, { clientPackageId: id, method: "dinheiro", createdBy: null }))).toBe("nothing_due");
+  });
+
+  it("estorno do restante pago devolve a dívida e reabre o link", async () => {
+    const id = await pkg();
+    const c = (await open(id))!;
+    const p = pay(c.id);
+    expect(await apply(p)).toBe("package_paid");
+    expect(await row(id)).toMatchObject({ balance_cents: null });
+    expect(await apply({ ...p, status: "refunded" })).toBe("refunded");
+    expect(await row(id)).toMatchObject({ balance_cents: 10500, balance_link_at: null });
+    // outro estorno do mesmo pagamento não soma de novo
+    expect(await apply({ ...p, status: "charged_back" })).toBe("duplicate");
+    expect(await row(id)).toMatchObject({ balance_cents: 10500 });
+  });
+
+  it("estorno do restante soma ao restante que já existe", async () => {
+    const id = await pkg();
+    const c = (await open(id))!;
+    const p = pay(c.id);
+    await apply(p);
+    await admin`update client_packages set balance_cents = 2000 where id = ${id}`;
+    expect(await apply({ ...p, status: "refunded" })).toBe("refunded");
+    expect(await row(id)).toMatchObject({ balance_cents: 12500, balance_link_at: null });
+  });
+
+  it("estorno do restante que virou crédito anula o crédito e o restante segue nulo", async () => {
+    const id = await pkg();
+    const c = (await open(id))!;
+    await apply(pay(c.id));
+    const p2 = pay(c.id, { method: "cartao" });
+    expect(await apply(p2)).toBe("package_credit");
+    expect(await apply({ ...p2, status: "refunded" })).toBe("refunded");
+    expect(await row(id)).toMatchObject({ balance_cents: null });
+    const credit = await admin`select amount_cents, reverses_id from client_ledger where client_package_id = ${id} and kind = 'credit_in' order by amount_cents`;
+    expect(credit.map((r) => r.amount_cents)).toEqual([-10500, 10500]);
+  });
+
+  it("restante pago enquanto o pacote aguarda o sinal vira crédito e não quita nada", async () => {
+    const id = await pkg();
+    const c = (await open(id))!;
+    await admin`update client_packages set awaiting_cents = 12000 where id = ${id}`;
+    expect(await apply(pay(c.id))).toBe("package_credit");
+    expect(await row(id)).toMatchObject({ balance_cents: 10500 });
+  });
+
+  it("avisa o responsável: restante pago, crédito do restante e estorno de pacote/restante", async () => {
+    const id = await pkg();
+    const c = (await open(id))!;
+    await nt.notifyOwnerOutcome(T, { applied: "package_paid", chargeId: c.id, amountCents: 10500 }, now);
+    expect(pushed[0].title).toBe("Ana pagou o restante do pacote");
+    expect(pushed[0].body).toContain("R$");
+    await nt.notifyOwnerOutcome(T, { applied: "package_credit", chargeId: c.id, amountCents: 10500 }, now);
+    expect(pushed[1].title).toContain("restante");
+    await admin`update client_packages set cancelled_at = ${now} where id = ${id}`;
+    await nt.notifyOwnerOutcome(T, { applied: "package_credit", chargeId: c.id, amountCents: 10500 }, now);
+    expect(pushed[2].title).toContain("restante");
+    expect(pushed[2].title).toContain("cancelado");
+    await nt.notifyOwnerOutcome(T, { applied: "refunded", chargeId: c.id, amountCents: 10500 }, now);
+    expect(pushed[3].title).toBe("O pagamento do restante de Ana foi estornado");
+  });
+
+  it("avisa o estorno de pagamento do pacote (sinal)", async () => {
+    const [p] = await admin`insert into client_packages
+      (tenant_id, client_id, name, service_id, service_ids, sessions_total, price_cents, sold_on, expires_on, awaiting_cents)
+      values (${T}, ${C}, '5 Escovas', ${S}, ${[S]}::uuid[], 5, 22500, '2031-03-05', '2031-04-04', 22500) returning id`;
+    const c = (await withTenant(T, (tx) => pl.openPackageCharge(tx, p.id, now)))!;
+    await nt.notifyOwnerOutcome(T, { applied: "refunded", chargeId: c.id, amountCents: 22500 }, now);
+    expect(pushed[0].title).toBe("O pagamento do pacote de Ana foi estornado");
   });
 });

@@ -71,7 +71,6 @@ export async function runReminders(
         console.error(JSON.stringify({ level: "warn", msg: "package_link_tenant_failed", tenant: t.id, ...errCode(e) }));
         return 0;
       });
-      // Mensagens de agendamento que falharam por instabilidade (rede, 5xx): nova tentativa, antes do 1º aviso
       // Link do restante do pacote agendado que chegou na hora
       const pb = await sendDuePackageBalanceLinks(t.id, now, push).catch((e) => {
         console.error(
@@ -79,6 +78,7 @@ export async function runReminders(
         );
         return 0;
       });
+      // Mensagens de agendamento que falharam por instabilidade (rede, 5xx): nova tentativa, antes do 1º aviso
       const bs = await sendDueBookingRetries(t.id, now).catch((e) => {
         console.error(
           JSON.stringify({ level: "warn", msg: "booking_retry_tenant_failed", tenant: t.id, ...errCode(e) }),

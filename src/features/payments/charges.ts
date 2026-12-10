@@ -437,12 +437,18 @@ async function applyPackageBalancePayment(
   now: Date,
 ): Promise<Applied> {
   const [pk] = await tx
-    .select({ name: clientPackages.name, balanceCents: clientPackages.balanceCents, cancelledAt: clientPackages.cancelledAt })
+    .select({
+      name: clientPackages.name,
+      awaitingCents: clientPackages.awaitingCents,
+      balanceCents: clientPackages.balanceCents,
+      cancelledAt: clientPackages.cancelledAt,
+    })
     .from(clientPackages)
     .where(eq(clientPackages.id, c.clientPackageId))
     .for("update");
   const base = { tenantId: c.tenantId, clientId: c.clientId, clientPackageId: c.clientPackageId };
-  const settles = !!pk && !pk.cancelledAt && pk.balanceCents !== null;
+  // Só quita se o pacote está ativo (sinal pago) e tem restante; senão o valor vira crédito
+  const settles = !!pk && !pk.cancelledAt && pk.awaitingCents === null && pk.balanceCents !== null;
   const reason = settles
     ? `Restante do pacote ${pk.name}`
     : pk?.cancelledAt
@@ -478,6 +484,7 @@ async function applyPackageBalancePayment(
 /** Estorno/chargeback feito no Mercado Pago: anula o lançamento daquele pagamento (uma vez só). */
 async function reverseProviderPayment(tx: Tx, chargeId: string, externalId: string): Promise<boolean> {
   const [orig] = await tx.select().from(clientLedger).where(eq(clientLedger.externalId, externalId));
+  const [charge] = await tx.select({ kind: paymentsOnline.kind }).from(paymentsOnline).where(eq(paymentsOnline.id, chargeId));
   await tx.update(paymentsOnline).set({ status: "refunded" }).where(eq(paymentsOnline.id, chargeId));
   if (!orig) return false;
   const rows = await tx
@@ -522,6 +529,13 @@ async function reverseProviderPayment(tx: Tx, chargeId: string, externalId: stri
           reversesId: m.id,
         })),
       );
+    // Restante que quitou a dívida e foi estornado: a dívida volta (soma ao que já houver) e o link pode ser reenviado.
+    // Se o pagamento tinha virado crédito, a dívida nunca foi quitada por ele: só o crédito sai (acima).
+    else if (charge?.kind === "package_balance")
+      await tx
+        .update(clientPackages)
+        .set({ balanceCents: sql`coalesce(${clientPackages.balanceCents}, 0) + ${orig.amountCents}`, balanceLinkAt: null })
+        .where(and(eq(clientPackages.id, orig.clientPackageId), isNull(clientPackages.cancelledAt)));
   }
   // Estornou o restante que fechava o atendimento: ele volta a ter "falta"
   if (rows.length > 0 && orig.appointmentId) {

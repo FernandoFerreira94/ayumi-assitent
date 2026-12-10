@@ -37,7 +37,7 @@ export type PackageLinkOutcome =
 const plainPackageName = (name: string) => name.trim().toLowerCase().replace(/^pacote\s+/, "");
 
 /** Texto do link do restante: o que falta pagar do pacote já ativo. */
-export function packageBalanceText(p: { firstName: string; packageName: string; cents: number }, payUrl: string): string {
+export function packageBalanceLinkText(p: { firstName: string; packageName: string; cents: number }, payUrl: string): string {
   return `Oi, ${p.firstName}! Falta ${formatBRL(p.cents)} do seu pacote de ${plainPackageName(p.packageName)}. Pague por Pix ou cartão:\n${payUrl}`;
 }
 
@@ -159,7 +159,7 @@ type Variant = {
   linkAt: string;
   sentAt: string;
   /** condição SQL de pacote elegível, sobre o alias `p` */
-  eligible: string;
+  eligible: (alias: string) => string;
   ready: (p: { awaiting: number | null; balance: number | null }) => boolean;
   open: (tx: Tx, id: string, now: Date) => Promise<OpenCharge | null>;
   text: typeof packageLinkText;
@@ -176,7 +176,7 @@ type Variant = {
 const PACKAGE: Variant = {
   linkAt: "link_at",
   sentAt: "link_sent_at",
-  eligible: "p.cancelled_at is null and p.awaiting_cents is not null",
+  eligible: (a) => `${a}.cancelled_at is null and ${a}.awaiting_cents is not null`,
   ready: (p) => p.awaiting !== null,
   open: openPackageCharge,
   text: packageLinkText,
@@ -193,10 +193,10 @@ const PACKAGE: Variant = {
 const BALANCE: Variant = {
   linkAt: "balance_link_at",
   sentAt: "balance_link_sent_at",
-  eligible: "p.cancelled_at is null and p.awaiting_cents is null and p.balance_cents is not null",
+  eligible: (a) => `${a}.cancelled_at is null and ${a}.awaiting_cents is null and ${a}.balance_cents is not null`,
   ready: (p) => p.awaiting === null && p.balance !== null,
   open: openPackageBalanceCharge,
-  text: packageBalanceText,
+  text: packageBalanceLinkText,
   setLinkAt: (balanceLinkAt) => ({ balanceLinkAt }),
   setSentAt: (balanceLinkSentAt) => ({ balanceLinkSentAt }),
   linkAtCol: clientPackages.balanceLinkAt,
@@ -219,7 +219,7 @@ async function claimSend(tenantId: string, id: string, now: Date, v: Variant): P
       with cur as (
         select id, ${sent} as prev, cancelled_at, awaiting_cents, balance_cents from client_packages where id = ${id} for update)
       update client_packages p set ${sent} = ${now.toISOString()}::timestamptz from cur
-      where p.id = cur.id and ${sql.raw(v.eligible.replaceAll("p.", "cur."))}
+      where p.id = cur.id and ${sql.raw(v.eligible("cur"))}
         and (cur.prev is null or cur.prev <= ${new Date(now.getTime() - CLAIM_WINDOW_MS).toISOString()}::timestamptz)
       returning cur.prev`),
   );
@@ -337,7 +337,7 @@ async function rescheduleLink(tenantId: string, id: string, now: Date, v: Varian
     tx
       .update(clientPackages)
       .set(v.setLinkAt(nextSendable(new Date(now.getTime() + PACKAGE_LINK_RETRY_MS))))
-      .where(and(eq(clientPackages.id, id), sql`${v.linkAtCol} is null and ${sql.raw(v.eligible.replaceAll("p.", "client_packages."))}`)),
+      .where(and(eq(clientPackages.id, id), sql`${v.linkAtCol} is null and ${sql.raw(v.eligible("client_packages"))}`)),
   ).catch((e) => log("warn", `${v.logPrefix}_retry_mark_failed`, errCode(e)));
 }
 
@@ -348,7 +348,7 @@ async function sendDueLinks(tenantId: string, now: Date, push: PushPort | null, 
     tx.execute<{ id: string; client_id: string }>(sql`
       with due as (
         select id from client_packages p
-        where ${linkAt} <= ${now.toISOString()}::timestamptz and ${sql.raw(v.eligible)}
+        where ${linkAt} <= ${now.toISOString()}::timestamptz and ${sql.raw(v.eligible("p"))}
         for update skip locked)
       update client_packages p set ${linkAt} = null from due where p.id = due.id
       returning p.id, p.client_id`),
