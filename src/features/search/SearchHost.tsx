@@ -89,7 +89,8 @@ function SearchPanel({ onClose, closeButton }: { onClose: () => void; closeButto
 
   const searching = normalize(q).length >= 3;
   const hits = searching ? searchCatalog(q) : [];
-  const popular = POPULAR_IDS.flatMap((id) => BY_ID.get(id) ?? []);
+  // Um destino que já está em "Últimos" não repete em "Mais usados"
+  const popular = POPULAR_IDS.flatMap((id) => BY_ID.get(id) ?? []).filter((p) => !recent.some((r) => r.id === p.id));
   const rows: Row[] = searching
     ? hits.map((h) => ({ item: h.item, hit: h }))
     : [...recent, ...popular].map((item) => ({ item }));
@@ -125,8 +126,8 @@ function SearchPanel({ onClose, closeButton }: { onClose: () => void; closeButto
 
   const section = (label: string, from: number, count: number) =>
     count > 0 ? (
-      <div key={label} className="grid gap-2">
-        <h3 className="px-1 text-xs font-bold uppercase tracking-wide text-muted">{label}</h3>
+      <div key={label} role="group" aria-label={label} className="grid gap-2">
+        <h3 aria-hidden="true" className="px-1 text-xs font-bold uppercase tracking-wide text-muted">{label}</h3>
         {rows.slice(from, from + count).map((row, i) => (
           <ResultRow
             key={row.item.id}

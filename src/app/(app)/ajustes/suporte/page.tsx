@@ -48,6 +48,7 @@ export default async function SuportePage({ searchParams }: { searchParams: Prom
           }))}
           className="glass max-h-[60dvh]"
           initialText={searchedText(texto)}
+          key={searchedText(texto)}
         />
       </section>
 
