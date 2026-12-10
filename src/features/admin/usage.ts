@@ -10,7 +10,7 @@ const d = (v: string | Date | null) => (v ? new Date(v) : null);
  * Rotina de plataforma: roda como dono do banco em todos os salões, igual ao worker de lembretes e à limpeza.
  * "Último uso" = sessão renovada ou login mais recente de quem é membro do salão.
  */
-export async function getUsage(): Promise<UsageRow[]> {
+export async function getUsage(month: string): Promise<UsageRow[]> {
   await requireAdmin();
   const rows = await getDb().execute<{
     id: string;
@@ -22,13 +22,15 @@ export async function getUsage(): Promise<UsageRow[]> {
     whatsapp: boolean;
     clients: number;
     appts_month: number;
+    appts_created: number;
     system_out: number;
     phone_out: number;
     failed_out: number;
     msgs_in: number;
   }>(sql`
     with b as (
-      select (date_trunc('month', now() at time zone 'America/Sao_Paulo')) at time zone 'America/Sao_Paulo' as m0
+      select (${month}::text || '-01')::timestamp at time zone 'America/Sao_Paulo' as m0,
+             ((${month}::text || '-01')::timestamp + interval '1 month') at time zone 'America/Sao_Paulo' as m2
     )
     select t.id, t.name, t.owner_name, t.plan, t.created_at,
       (select greatest(max(s."updatedAt"), max(al.created_at))
@@ -39,7 +41,9 @@ export async function getUsage(): Promise<UsageRow[]> {
       t.whatsapp_instance is not null as whatsapp,
       (select count(*)::int from clients c where c.tenant_id = t.id and c.anonymized_at is null) as clients,
       (select count(*)::int from appointments a
-        where a.tenant_id = t.id and a.status <> 'cancelled' and a.created_at >= b.m0) as appts_month,
+        where a.tenant_id = t.id and a.status <> 'cancelled' and a.starts_at >= b.m0 and a.starts_at < b.m2) as appts_month,
+      (select count(*)::int from appointments a
+        where a.tenant_id = t.id and a.status <> 'cancelled' and a.created_at >= b.m0 and a.created_at < b.m2) as appts_created,
       ms.system_out, ms.phone_out, ms.failed_out, ms.msgs_in
     from tenants t
     cross join b
@@ -50,7 +54,7 @@ export async function getUsage(): Promise<UsageRow[]> {
         count(*) filter (where m.direction = 'out' and m.kind <> 'phone' and m.delivery = 'failed')::int as failed_out,
         count(*) filter (where m.direction = 'in')::int as msgs_in
       from messages m
-      where m.tenant_id = t.id and m.created_at >= b.m0
+      where m.tenant_id = t.id and m.created_at >= b.m0 and m.created_at < b.m2
     ) ms on true
     order by t.created_at desc`);
   return rows.map((r) => ({
@@ -63,6 +67,7 @@ export async function getUsage(): Promise<UsageRow[]> {
     whatsapp: r.whatsapp,
     clients: r.clients,
     apptsMonth: r.appts_month,
+    apptsCreatedMonth: r.appts_created,
     systemMsgsMonth: r.system_out,
     phoneMsgsMonth: r.phone_out,
     failedMsgsMonth: r.failed_out,

@@ -1,0 +1,219 @@
+// @vitest-environment node
+import { describe, expect, it, vi } from "vitest";
+import { createMercadoPagoBilling } from "@/features/billing/mercadopago-billing";
+import { MpApiError, MpAuthError } from "@/features/payments/gateway";
+
+const env = { MP_BILLING_ACCESS_TOKEN: "TOKEN-1" };
+const json = (body: unknown, status = 200) => new Response(JSON.stringify(body), { status });
+
+function setup(reply: Response) {
+  const fetchFn = vi.fn(async () => reply);
+  return { fetchFn, gw: createMercadoPagoBilling(env, fetchFn as unknown as typeof fetch) };
+}
+const lastCall = (f: ReturnType<typeof vi.fn>) => {
+  const [url, init] = f.mock.calls[0] as unknown as [string, RequestInit];
+  return { url, init, body: init.body ? JSON.parse(String(init.body)) : undefined, headers: init.headers as Record<string, string> };
+};
+
+describe("createPreapproval", () => {
+  const input = {
+    subscriptionId: "sub-1",
+    reason: "Plano Individual",
+    payerEmail: "a@b.com",
+    amountCents: 4990,
+    interval: "month" as const,
+    backUrl: "https://app.test/plano",
+  };
+
+  it("envia a assinatura mensal e devolve id e init_point", async () => {
+    const { fetchFn, gw } = setup(json({ id: "mp-1", init_point: "https://mp.test/checkout" }, 201));
+    const r = await gw.createPreapproval(input);
+    const c = lastCall(fetchFn);
+    expect(r).toEqual({ id: "mp-1", initPoint: "https://mp.test/checkout" });
+    expect(c.url).toBe("https://api.mercadopago.com/preapproval");
+    expect(c.init.method).toBe("POST");
+    expect(c.headers.Authorization).toBe("Bearer TOKEN-1");
+    expect(c.headers["X-Idempotency-Key"]).toBe("sub-1");
+    expect(c.body).toMatchObject({
+      status: "pending",
+      external_reference: "sub-1",
+      payer_email: "a@b.com",
+      reason: "Plano Individual",
+      back_url: "https://app.test/plano",
+      auto_recurring: { frequency: 1, frequency_type: "months", transaction_amount: "49.90", currency_id: "BRL" },
+    });
+    expect(c.body.auto_recurring).not.toHaveProperty("start_date");
+  });
+
+  it("anual usa 12 meses e start_date só quando há startAt", async () => {
+    const { fetchFn, gw } = setup(json({ id: "mp-2", init_point: "x" }, 201));
+    await gw.createPreapproval({ ...input, interval: "year", startAt: new Date("2027-01-10T12:00:00Z") });
+    const { body } = lastCall(fetchFn);
+    expect(body.auto_recurring.frequency).toBe(12);
+    expect(body.auto_recurring.start_date).toBe("2027-01-10T12:00:00.000Z");
+  });
+});
+
+describe("getPreapproval", () => {
+  it("converte reais em centavos e a data em Date", async () => {
+    const { fetchFn, gw } = setup(
+      json({
+        id: "mp-1",
+        status: "authorized",
+        external_reference: "sub-1",
+        collector_id: 123456,
+        next_payment_date: "2027-01-10T12:00:00.000-03:00",
+        auto_recurring: { frequency: 12, frequency_type: "months", transaction_amount: 499.9, currency_id: "BRL" },
+      }),
+    );
+    const r = await gw.getPreapproval("mp-1");
+    expect(lastCall(fetchFn).url).toBe("https://api.mercadopago.com/preapproval/mp-1");
+    expect(r).toMatchObject({
+      id: "mp-1",
+      status: "authorized",
+      externalReference: "sub-1",
+      amountCents: 49990,
+      currency: "BRL",
+      interval: "year",
+      collectorId: "123456",
+    });
+    expect(r.nextPaymentAt).toEqual(new Date("2027-01-10T15:00:00.000Z"));
+  });
+
+  it("sem next_payment_date devolve null e mensal", async () => {
+    const { gw } = setup(
+      json({ id: "mp-1", status: "pending", auto_recurring: { frequency: 1, frequency_type: "months", transaction_amount: 10, currency_id: "BRL" } }),
+    );
+    const r = await gw.getPreapproval("mp-1");
+    expect(r.nextPaymentAt).toBeNull();
+    expect(r.externalReference).toBeNull();
+    expect(r.collectorId).toBeUndefined();
+    expect(r.interval).toBe("month");
+  });
+
+  it.each(["../x", "a/b", "", "a b", "x".repeat(65)])("recusa id inválido %j antes de chamar a API", async (id) => {
+    const { fetchFn, gw } = setup(json({}));
+    await expect(gw.getPreapproval(id)).rejects.toBeInstanceOf(MpApiError);
+    expect(fetchFn).not.toHaveBeenCalled();
+  });
+});
+
+describe("getAuthorizedPayment", () => {
+  it("lê o pagamento da cobrança", async () => {
+    const { fetchFn, gw } = setup(
+      json({
+        id: 777,
+        preapproval_id: "mp-1",
+        status: "processed",
+        transaction_amount: 49.9,
+        debit_date: "2026-12-10T10:00:00.000-03:00",
+        payment: { id: 123456, status: "approved", status_detail: "accredited" },
+      }),
+    );
+    const r = await gw.getAuthorizedPayment("777");
+    expect(lastCall(fetchFn).url).toBe("https://api.mercadopago.com/authorized_payments/777");
+    expect(r).toEqual({
+      id: "777",
+      preapprovalId: "mp-1",
+      status: "processed",
+      paymentStatus: "approved",
+      statusDetail: "accredited",
+      paymentId: "123456",
+      amountCents: 4990,
+      paidAt: new Date("2026-12-10T13:00:00.000Z"),
+    });
+  });
+
+  it("sem pagamento ainda fica pending e sem paidAt", async () => {
+    const { gw } = setup(json({ id: 8, preapproval_id: "mp-1", status: "scheduled", transaction_amount: 10 }));
+    const r = await gw.getAuthorizedPayment("8");
+    expect(r).toMatchObject({ paymentStatus: "pending", paymentId: null, paidAt: null });
+  });
+
+  it.each([
+    ["rejected", "rejected"],
+    ["refunded", "refunded"],
+    ["charged_back", "charged_back"],
+    ["cancelled", "cancelled"],
+    ["in_process", "pending"],
+  ])("status %s do pagamento vira %s", async (mp, ours) => {
+    const { gw } = setup(json({ id: 8, preapproval_id: "mp-1", status: "processed", transaction_amount: 10, payment: { id: 1, status: mp } }));
+    expect((await gw.getAuthorizedPayment("8")).paymentStatus).toBe(ours);
+  });
+
+  it("recusa id inválido", async () => {
+    const { gw } = setup(json({}));
+    await expect(gw.getAuthorizedPayment("../1")).rejects.toBeInstanceOf(MpApiError);
+  });
+});
+
+describe("cancelPreapproval", () => {
+  it("faz PUT com status cancelled", async () => {
+    const { fetchFn, gw } = setup(json({ id: "mp-1", status: "cancelled" }));
+    await gw.cancelPreapproval("mp-1");
+    const c = lastCall(fetchFn);
+    expect(c.url).toBe("https://api.mercadopago.com/preapproval/mp-1");
+    expect(c.init.method).toBe("PUT");
+    expect(c.body).toEqual({ status: "cancelled" });
+  });
+});
+
+describe("updatePreapprovalAmount", () => {
+  it("faz PUT só com o novo valor em reais", async () => {
+    const { fetchFn, gw } = setup(json({ id: "mp-1" }));
+    await gw.updatePreapprovalAmount("mp-1", 7980);
+    const c = lastCall(fetchFn);
+    expect(c.url).toBe("https://api.mercadopago.com/preapproval/mp-1");
+    expect(c.init.method).toBe("PUT");
+    expect(c.body).toEqual({ auto_recurring: { transaction_amount: "79.80", currency_id: "BRL" } });
+  });
+
+  it("recusa id inválido", async () => {
+    const { gw } = setup(json({}));
+    await expect(gw.updatePreapprovalAmount("../1", 100)).rejects.toBeInstanceOf(MpApiError);
+  });
+});
+
+describe("pausePreapproval e resumePreapproval", () => {
+  it.each([
+    ["pausePreapproval", "paused"],
+    ["resumePreapproval", "authorized"],
+  ] as const)("%s faz PUT só com status %s", async (method, status) => {
+    const { fetchFn, gw } = setup(json({ id: "mp-1" }));
+    await gw[method]("mp-1");
+    const c = lastCall(fetchFn);
+    expect(c.url).toBe("https://api.mercadopago.com/preapproval/mp-1");
+    expect(c.init.method).toBe("PUT");
+    expect(c.body).toEqual({ status });
+  });
+
+  it("recusa id inválido e erro do MP vira MpApiError", async () => {
+    const { gw } = setup(json({}));
+    await expect(gw.pausePreapproval("../1")).rejects.toBeInstanceOf(MpApiError);
+    const bad = setup(json({ message: "x" }, 500));
+    await expect(bad.gw.resumePreapproval("mp-1")).rejects.toBeInstanceOf(MpApiError);
+  });
+});
+
+describe("erros", () => {
+  it.each([401, 403])("%i vira MpAuthError", async (status) => {
+    const { gw } = setup(json({ message: "x" }, status));
+    await expect(gw.getPreapproval("mp-1")).rejects.toBeInstanceOf(MpAuthError);
+  });
+
+  it("outros status viram MpApiError sem o corpo", async () => {
+    const { gw } = setup(json({ message: "dado pessoal fulano@x.com" }, 500));
+    const err = await gw.getPreapproval("mp-1").catch((e) => e);
+    expect(err).toBeInstanceOf(MpApiError);
+    expect(err.status).toBe(500);
+    expect(JSON.stringify(err)).not.toContain("fulano");
+    expect(err.message).not.toContain("fulano");
+  });
+
+  it("sem token configurado vira MpAuthError sem chamar a API", async () => {
+    const fetchFn = vi.fn();
+    const gw = createMercadoPagoBilling({}, fetchFn as unknown as typeof fetch);
+    await expect(gw.getPreapproval("mp-1")).rejects.toBeInstanceOf(MpAuthError);
+    expect(fetchFn).not.toHaveBeenCalled();
+  });
+});

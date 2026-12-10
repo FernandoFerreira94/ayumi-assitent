@@ -13,6 +13,7 @@ import { dayRange, todayStr } from "@/lib/dates";
 import { fail, ok, type ActionResult } from "@/lib/errors";
 import { requireTenant } from "@/lib/tenant";
 import { canAs } from "@/features/team/permissions";
+import { writableOrReadOnly } from "@/lib/writable";
 import { pickReturnDays, returnWindow, type ReturnDay } from "./rules";
 
 const uuid = z.string().uuid();
@@ -124,7 +125,8 @@ export async function loadReturnSuggestions(appointmentId: string): Promise<Acti
 
 /** "Não precisa": tira o retorno deste atendimento da pergunta e da lista Para chamar. */
 export async function skipReturn(appointmentId: string): Promise<ActionResult> {
-  const me = await requireTenant();
+  const me = await writableOrReadOnly();
+  if (!me.ok) return fail("ACCOUNT_READ_ONLY");
   // Dinheiro do salão: só quem mexe no Financeiro do salão (a dona)
   if (!canAs(me, "finance.salon")) return fail("FORBIDDEN");
   const { tenantId } = me;

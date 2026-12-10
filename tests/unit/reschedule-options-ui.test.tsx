@@ -16,6 +16,10 @@ vi.mock("@/features/appointments/reschedule-notice", () => ({ showRescheduleNoti
 
 import { RescheduleOptions } from "@/features/appointments/RescheduleOptions";
 
+// ReservedAsk (folha adaptável) lê matchMedia; jsdom não tem
+window.matchMedia ??= ((q: string) =>
+  ({ matches: false, media: q, addEventListener() {}, removeEventListener() {} }) as unknown as MediaQueryList) as typeof window.matchMedia;
+
 const loaded = {
   ok: true,
   data: {
@@ -52,7 +56,7 @@ describe("RescheduleOptions", () => {
     render(<RescheduleOptions id="a1" clientName="Ana" />);
     await screen.findByText("10:00");
     fireEvent.click(slot("10:00"));
-    fireEvent.click(screen.getByRole("button", { name: /Remarcar sem avisar/ }));
+    fireEvent.click(screen.getByRole("button", { name: /^Remarcar$/ }));
     await waitFor(() => expect(error).toHaveBeenCalledWith("SLOT_TAKEN"));
     await waitFor(() => expect(load).toHaveBeenCalledTimes(2));
     await screen.findByText("11:00");
@@ -61,13 +65,13 @@ describe("RescheduleOptions", () => {
       expect(b).not.toHaveAttribute("aria-pressed", "true");
   });
 
-  it("dois toques seguidos em Remarcar e avisar chamam a ação uma vez", async () => {
+  it("dois toques seguidos em Remarcar chamam a ação uma vez", async () => {
     let done!: (v: unknown) => void;
     resched.mockReturnValue(new Promise((r) => (done = r)));
     render(<RescheduleOptions id="a1" clientName="Ana" />);
     await screen.findByText("10:00");
     fireEvent.click(slot("10:00"));
-    const yes = screen.getByRole("button", { name: /Remarcar e avisar/ });
+    const yes = screen.getByRole("button", { name: /^Remarcar$/ });
     fireEvent.click(yes);
     fireEvent.click(yes);
     expect(resched).toHaveBeenCalledTimes(1);

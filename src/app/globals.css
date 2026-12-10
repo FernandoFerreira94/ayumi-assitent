@@ -977,6 +977,12 @@ select[aria-invalid="true"] {
 .ag-ev[data-status="no_show"] {
   opacity: 0.6;
 }
+/* Reservado: horário segurado por um pagamento pedido e ainda não pago (âmbar, como "aguardando") */
+.ag-ev[data-reserved] {
+  --c-ink: var(--wait);
+  background: var(--wait-bg);
+  box-shadow: inset 3px 0 0 #e0a21a;
+}
 .ag-ev.pause {
   color: var(--muted);
   background: repeating-linear-gradient(-45deg, #eeeaf7 0 6px, #f7f5fc 6px 12px);
@@ -1826,16 +1832,6 @@ select[aria-invalid="true"] {
 
 /* Balão da Bolha no Painel: surge da Bolha (à esquerda) e some sozinho */
 /* Borda (e pontinha) na cor do mascote escolhido em Meu perfil: --m-rim-0 vem de mascot-themes.css */
-.speech-solid {
-  background: var(--surface);
-  border: 1.5px solid var(--m-rim-0);
-  box-shadow: var(--shadow);
-}
-.speech-solid::before {
-  background: var(--surface) !important;
-  border-color: var(--m-rim-0) !important;
-  border-width: 1.5px !important;
-}
 .speech-pop {
   transform-origin: 0 50%;
   animation: speech-pop 0.42s var(--spring) both;
@@ -1902,19 +1898,6 @@ select[aria-invalid="true"] {
   }
 }
 
-.speech::before {
-  content: "";
-  position: absolute;
-  left: -6px;
-  top: 50%;
-  width: 14px;
-  height: 14px;
-  background: rgba(255, 255, 255, 0.66);
-  border-left: 1px solid var(--glass-line);
-  border-bottom: 1px solid var(--glass-line);
-  border-bottom-left-radius: 4px;
-  transform: translateY(-50%) rotate(45deg);
-}
 
 @media (prefers-reduced-motion: reduce) {
   .booking-bar,
@@ -3042,6 +3025,19 @@ textarea {
   .sidenav-new .sidenav-icon {
     transition: transform 0.35s var(--spring);
   }
+  /* Campo "Buscar no Bubbly": é um botão com cara de campo (abre a busca por cima da tela) */
+  .sidenav-search {
+    flex: none;
+    width: 44px;
+    margin-bottom: 8px;
+    border: 1px solid var(--line);
+    background: #fff;
+    color: var(--muted);
+  }
+  .sidenav-search .sidenav-kbd {
+    color: var(--muted);
+    background: var(--soft);
+  }
   .sidenav-icon {
     width: 22px;
     height: 22px;
@@ -3189,7 +3185,8 @@ textarea {
     justify-content: flex-start;
     padding: 0 12px;
   }
-  .sidenav-new {
+  .sidenav-new,
+  .sidenav-search {
     width: auto;
     white-space: nowrap;
   }
@@ -3333,24 +3330,47 @@ textarea {
   }
 }
 
-/* Conexões (WhatsApp, calendário, notificação, localização): 4 ícones brancos bem juntos, cada um com selo ✓ verde ou ✕ vermelho.
+/* Conexões (WhatsApp, calendário, notificação, localização): 4 ícones sobrepostos como avatares de seguidores, cada um num círculo verde (ligado) ou vermelho (desligado).
    Usado na faixa do menu do celular (.conn-strip) e no cartão do botão Conexões do menu lateral (.conn-menu). */
 .conn-tiles {
   display: flex;
   align-items: center;
-  gap: 12px;
   margin: 0;
   padding: 0;
   list-style: none;
 }
+/* Cada avatar entra por cima do anterior; o anel de fundo (box-shadow) recorta a sobreposição */
+.conn-tiles > li {
+  position: relative;
+}
+.conn-tiles > li + li {
+  margin-left: -8px;
+}
+.conn-tiles > li:hover,
+.conn-tiles > li:focus-within {
+  z-index: 1;
+}
+/* Círculo pequeno e cheio: verde (ligado), vermelho (desligado), cinza (verificando); ícone branco, anel branco recorta a sobreposição */
 .conn-tile {
   position: relative;
   display: grid;
   place-content: center;
-  width: 32px;
-  height: 32px;
-  border-radius: 10px;
-  transition: transform 0.15s var(--ease);
+  width: 22px;
+  height: 22px;
+  border-radius: 50%;
+  background: #9a98ad;
+  color: #fff;
+  box-shadow: 0 0 0 2px var(--surface, #fff);
+  opacity: 0.85;
+  transition: transform 0.15s var(--ease), opacity 0.15s;
+}
+.conn-tile:hover,
+.conn-tile:focus-visible {
+  opacity: 1;
+}
+.conn-tile > span[aria-hidden] > svg {
+  width: 12px;
+  height: 12px;
 }
 .conn-tile:active {
   transform: scale(0.94);
@@ -3359,47 +3379,15 @@ textarea {
   outline: 2px solid var(--primary);
   outline-offset: 2px;
 }
-.conn-dot {
-  position: absolute;
-  right: -4px;
-  bottom: -4px;
-  display: grid;
-  place-content: center;
-  width: 14px;
-  height: 14px;
-  border-radius: 50%;
-  color: #fff;
-  box-shadow: 0 0 0 2px #fff;
-}
-.conn-dot svg {
-  stroke-width: 4;
-}
-.conn-dot-on {
+.conn-tile[data-state="ligado"] {
   background: #25b864;
 }
-.conn-dot-off {
+.conn-tile[data-state="desligado"] {
   background: #e5484d;
 }
-/* Faixa do celular: compacta, no canto direito do pé do menu (ao lado de "Sair da conta") */
+/* Faixa do celular: no canto direito do pé do menu (ao lado de "Sair da conta") */
 .conn-strip {
   padding: 2px 0;
-}
-.conn-strip .conn-tiles {
-  gap: 6px;
-}
-.conn-strip .conn-tile {
-  width: 24px;
-  height: 24px;
-}
-.conn-strip .conn-tile > span[aria-hidden] > svg {
-  width: 18px;
-  height: 18px;
-}
-.conn-strip .conn-dot {
-  right: -5px;
-  bottom: -5px;
-  width: 12px;
-  height: 12px;
 }
 .profile-menu.conn-menu {
   width: auto;
@@ -3426,7 +3414,7 @@ textarea {
   color: var(--fail);
 }
 
-/* Menu do avatar do menu lateral (SideNavProfile): cartão de vidro no top layer, sem escurecer a tela.
+/* Menu do avatar do menu lateral (SideNavProfile): cartão de fundo branco sólido (sem transparência nem blur) no top layer, sem escurecer a tela.
    Largo: abre acima do avatar e cresce de baixo; trilho: ao lado, cresce da esquerda. */
 .profile-menu {
   position: fixed;
@@ -3438,14 +3426,12 @@ textarea {
   overflow-y: auto;
   color: var(--fg);
   border-radius: 24px;
-  background: linear-gradient(180deg, rgba(255, 255, 255, 0.94), rgba(255, 255, 255, 0.86));
+  background: #fff;
   border: 1px solid var(--glass-line);
   box-shadow:
     0 0 0 1px var(--line),
     0 24px 48px -12px rgba(40, 24, 110, 0.32),
     0 2px 6px rgba(40, 24, 110, 0.12);
-  backdrop-filter: var(--glass-blur);
-  -webkit-backdrop-filter: var(--glass-blur);
   transform-origin: 24px 100%;
 }
 .profile-menu[data-side="right"] {

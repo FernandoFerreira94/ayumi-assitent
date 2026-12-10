@@ -8,7 +8,7 @@ import type { PaymentItem } from "./payments";
 
 const day = new Intl.DateTimeFormat("pt-BR", { timeZone: "America/Sao_Paulo", day: "2-digit", month: "2-digit" });
 const tab =
-  "flex min-h-11 flex-1 items-center justify-center gap-1.5 whitespace-nowrap rounded-full px-3 text-sm font-bold aria-selected:bg-surface aria-selected:shadow-sm";
+  "flex min-h-11 flex-1 items-center justify-center gap-1.5 whitespace-nowrap rounded-full px-3 text-base font-bold text-muted transition-colors aria-selected:bg-primary aria-selected:text-on-primary aria-selected:shadow-sm";
 
 /**
  * Lista do Financeiro: "Entrou no caixa" do mês, "A pagar" e "Adiantado" (pago antes ou sinal); tocar numa linha

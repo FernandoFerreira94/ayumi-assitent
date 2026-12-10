@@ -13,6 +13,8 @@ import {
   sendBalanceLinkAction,
   type OnlineCharge,
 } from "../charge-actions";
+import { linkResentToast } from "../link-sent-text";
+import { PayoutChip } from "./PayoutChip";
 
 /**
  * Sinal pelo Mercado Pago no card do horário: selo (aguardando, pago, vencido) e a linha do tempo (link enviado,
@@ -68,7 +70,7 @@ export function OnlineDepositStatus({
         notify.error(r.code, send);
         return;
       }
-      notify.success("Link novo enviado no WhatsApp", `Vale até ${r.data.expiresLabel}. O anterior não abre mais.`);
+      notify.success("Link novo enviado no WhatsApp", linkResentToast(r.data.expiresLabel, { replacesOld: true }));
       await load().catch(() => {});
     });
 
@@ -80,6 +82,7 @@ export function OnlineDepositStatus({
   return (
     <>
       {view ? <OnlineDepositView c={view} pending={pending} onResend={send} canSend={canSend} /> : null}
+      {showOffer && !view ? <PayoutChip /> : null}
       {showOffer ? (
         <button
           type="button"
@@ -196,6 +199,7 @@ export function OnlineDepositView({
                 : "O horário continua na agenda. Você decide: mandar outro link ou cancelar."}
             </p>
           ) : null}
+          {canSend ? <PayoutChip /> : null}
           {canSend ? (
           <button
             type="button"

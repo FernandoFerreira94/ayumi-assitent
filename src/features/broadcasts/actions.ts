@@ -7,6 +7,7 @@ import { withTenant } from "@/db/client";
 import { tenants } from "@/db/schema";
 import { fail, ok, type ActionResult } from "@/lib/errors";
 import { requireTenant } from "@/lib/tenant";
+import { writableOrReadOnly } from "@/lib/writable";
 import { canAs } from "@/features/team/permissions";
 import { cancelBroadcast, createBroadcast, previewBroadcast, setPromoConsent, whyNotListed } from "./store";
 import type { Exclusion } from "./rules";
@@ -18,7 +19,8 @@ const id = z.string().uuid();
 type Gate =
   { me: Awaited<ReturnType<typeof requireTenant>>; error?: undefined } | { me?: undefined; error: ActionResult<never> };
 async function gate(): Promise<Gate> {
-  const me = await requireTenant();
+  const me = await writableOrReadOnly();
+  if (!me.ok) return { error: fail("ACCOUNT_READ_ONLY") };
   if (!canAs(me, "salon.settings")) return { error: fail("FORBIDDEN") };
   const plan = await withTenant(me.tenantId, async (tx) => {
     const [t] = await tx.select({ plan: tenants.plan }).from(tenants).where(eq(tenants.id, me.tenantId));
@@ -30,7 +32,8 @@ async function gate(): Promise<Gate> {
 
 /** A dona marca ou desmarca "autorizou receber novidades" na ficha da cliente (origem: ela). */
 export async function setClientPromoConsent(clientId: string, on: boolean): Promise<ActionResult> {
-  const me = await requireTenant();
+  const me = await writableOrReadOnly();
+  if (!me.ok) return fail("ACCOUNT_READ_ONLY");
   if (!canAs(me, "clients.manage")) return fail("FORBIDDEN");
   if (!id.safeParse(clientId).success) return fail("VALIDATION", "clientId");
   try {

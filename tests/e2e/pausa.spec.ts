@@ -71,6 +71,6 @@ test("agendar na pausa do almoço avisa e pede confirmação, sem impedir", asyn
   await folha.getByRole("button", { name: "Salvar" }).click();
   await folha.getByRole("alertdialog").getByRole("button", { name: "Salvar mesmo assim" }).click();
   // Depois da pausa, a pergunta do aviso à cliente
-  await folha.getByRole("button", { name: "Salvar sem avisar" }).click();
+  await folha.getByRole("button", { name: "Salvar", exact: true }).click();
   await expect(page.getByText("Agendamento atualizado")).toBeVisible();
 });

@@ -3,11 +3,13 @@ import { TileTitle } from "@/components/ui/Icon";
 import { logAdminAccess } from "@/features/admin/audit";
 import { requireAdmin } from "@/features/admin/guard";
 import { getPlatformStats } from "@/features/admin/platform";
+import { parseMonth } from "@/features/admin/month";
 import { idleSalons, pctChange, recentSalons } from "@/features/admin/platform-rules";
 import { AdminShell } from "@/features/admin/ui/AdminShell";
 import { BillingPending } from "@/features/admin/ui/BillingPending";
 import { fmtPct } from "@/features/admin/ui/format";
 import { KpiCard } from "@/features/admin/ui/KpiCard";
+import { MonthNav } from "@/features/admin/ui/MonthNav";
 import { MonthBars } from "@/features/admin/ui/MonthBars";
 import { IdleSalonsCard, NewSalonsCard } from "@/features/admin/ui/SalonLists";
 import { adminCard } from "@/features/admin/ui/styles";
@@ -29,16 +31,18 @@ function vsPrev(cur: number, prev: number): string {
  * Visão geral com números REAIS da plataforma (salões, uso, agendamentos e WhatsApp). Só agregados e nome do salão:
  * nenhum dado de cliente final. A parte de cobrança mostra estado vazio até o Mercado Pago entrar.
  */
-export default async function AdminOverviewPage() {
+export default async function AdminOverviewPage({ searchParams }: PageProps<"/admin">) {
   const { userId } = await requireAdmin();
   await logAdminAccess({ userId, action: "view_overview" });
   const now = new Date();
-  const [usage, { totals: t, months }] = await Promise.all([getUsage(), getPlatformStats()]);
+  const month = parseMonth((await searchParams).mes, now);
+  const [usage, { totals: t, months }] = await Promise.all([getUsage(month), getPlatformStats(month)]);
   const u = summarizeUsage(usage, now);
   const newThisMonth = months.at(-1)?.salons ?? 0;
 
   return (
     <AdminShell title="Visão geral" subtitle="Números reais do Bubbly, atualizados a cada visita" icon="compass">
+      <MonthNav basePath="/admin" month={month} now={now} />
       <h2 className="sr-only">Números do mês</h2>
       <div className="grid grid-cols-2 gap-3 md:grid-cols-3 xl:grid-cols-6">
         <KpiCard
@@ -71,7 +75,7 @@ export default async function AdminOverviewPage() {
           tone="brand"
           label="Agendamentos"
           value={num(t.apptsMonth)}
-          note={`no mês · ${vsPrev(t.apptsMonth, t.apptsPrevMonth)}`}
+          note={`marcados no mês · ${vsPrev(t.apptsMonth, t.apptsPrevMonth)}`}
         />
         <KpiCard
           icon="message"

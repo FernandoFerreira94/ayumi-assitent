@@ -4,19 +4,19 @@ import { connection } from "next/server";
 import { EmptyState } from "@/components/feedback/EmptyState";
 import { PageShell } from "@/components/ui/PageShell";
 import { withTenant } from "@/db/client";
-import { listDay } from "@/features/appointments/core";
-import { listBlocks } from "@/features/blocks/core";
 import { syncExternalCalendars } from "@/features/blocks/external-sync";
-import { getHours } from "@/features/hours/core";
 import { CustomSheet } from "@/features/hours/CustomSheet";
 import { shortDayLabel } from "@/features/hours/custom-slots";
+import { loadFreeSlots } from "@/features/hours/free";
 import { ShareSheet } from "@/features/hours/ShareSheet";
 import { listSlotLists } from "@/features/hours/slot-lists";
 import { SlotButton } from "@/features/hours/SlotButton";
-import { freeSlots, weekdayOf } from "@/features/hours/slots";
+import { searchClients } from "@/features/clients/core";
+import { listQueue } from "@/features/waitlist/core";
+import { WaitlistCard } from "@/features/waitlist/WaitlistCard";
 import { NewServiceSheet } from "@/features/services/NewServiceSheet";
 import { listBookable, listServices } from "@/features/services/core";
-import { addDays, dayRange, formatDayTitle, todayStr } from "@/lib/dates";
+import { formatDayTitle, todayStr } from "@/lib/dates";
 import { requireTenantFor } from "@/lib/tenant";
 
 export const metadata: Metadata = { title: "Vagas" };
@@ -29,20 +29,20 @@ export default async function VagasPage({ searchParams }: PageProps<"/vagas">) {
   const now = new Date();
 
   await syncExternalCalendars(tenantId);
-  const { services, all, week, busy, lists } = await withTenant(tenantId, async (tx) => {
-    const range: [Date, Date] = [dayRange(today)[0], dayRange(addDays(today, 6))[1]];
-    const [appts, blks] = await Promise.all([listDay(tx, range), listBlocks(tx, range)]);
-    return {
-      // "Mostrar nas vagas" desligado tira o serviço da mensagem de horários livres
-      services: (await listBookable(tx)).filter((x) => x.showInSlots),
-      // todos, para o "+ Serviço" não deixar repetir nome
-      all: (await listServices(tx)).map((x) => ({ id: x.id, name: x.name })),
-      week: await getHours(tx),
-      lists: await listSlotLists(tx),
-      // o intervalo depois de cada atendimento também ocupa a agenda
-      busy: [...appts.map((a) => ({ startsAt: a.startsAt, endsAt: a.blockedUntil })), ...blks],
-    };
-  });
+  const { services, all, lists, queue, clientOptions } = await withTenant(tenantId, async (tx) => ({
+    // "Mostrar nas vagas" desligado tira o serviço da mensagem de horários livres
+    services: (await listBookable(tx)).filter((x) => x.showInSlots),
+    // todos, para o "+ Serviço" não deixar repetir nome
+    all: (await listServices(tx)).map((x) => ({ id: x.id, name: x.name })),
+    lists: await listSlotLists(tx),
+    queue: await listQueue(tx, now),
+  })).then(async (r) => ({
+    ...r,
+    // Seletor do "+ Adicionar à lista": só carrega os clientes quando o card aparece
+    clientOptions: r.queue.length
+      ? await withTenant(tenantId, async (tx) => (await searchClients(tx, "")).map((c) => ({ id: c.id, label: c.name })))
+      : [],
+  }));
 
   if (services.length === 0) {
     return (
@@ -58,20 +58,19 @@ export default async function VagasPage({ searchParams }: PageProps<"/vagas">) {
   }
 
   const service = services.find((x) => x.id === s) ?? services[0];
-  const days = Array.from({ length: 7 }, (_, i) => addDays(today, i)).map((date) => ({
-    date,
-    slots: freeSlots({
-      date,
-      day: week[weekdayOf(date)],
-      durationMin: service.durationMin + service.bufferMin,
-      busy,
-      notBefore: date === today ? now : undefined,
-    }),
-  }));
-  const withSlots = days.filter((d) => d.slots.length > 0);
+  const withSlots = (
+    await withTenant(tenantId, (tx) =>
+      loadFreeSlots(tx, { from: today, days: 7, durationMin: service.durationMin + service.bufferMin, now }),
+    )
+  ).map((d) => ({ date: d.date, slots: d.times }));
 
   return (
     <PageShell back wide title="Vagas" subtitle="Toque num horário para agendar">
+      <WaitlistCard
+        items={queue}
+        clients={clientOptions}
+        serviceChoices={services.map((x) => ({ id: x.id, name: x.name }))}
+      />
       <nav aria-label="Serviço" className="mb-4 flex gap-2 overflow-x-auto pb-1">
         {services.map((x) => (
           <Link

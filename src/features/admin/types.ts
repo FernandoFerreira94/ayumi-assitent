@@ -107,3 +107,14 @@ export type BillingHealth = {
   failed24h: number;
   oldestPendingAt: Date | null;
 };
+
+/** Uma cortesia ou oferta aceita, para o histórico do detalhe do assinante. */
+export type CourtesyRow = {
+  id: string;
+  createdAt: Date;
+  days: number;
+  source: "cancel_offer" | "admin";
+  reason: string | null;
+  /** Concedida pelo admin que está olhando (a tela mostra "você"). */
+  byYou: boolean;
+};

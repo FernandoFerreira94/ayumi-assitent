@@ -44,7 +44,7 @@ Legenda: ✅ no ar · 🧪 pronto na `claude/empresa` · 📝 decidido, sem cód
 | Adicional pago "IA agenda sozinha" | 📝 |
 
 ## Preços para começar (aprovados 04/12; revisar após medir custo real)
-Cobrança ainda não começou; uso grátis. Detalhe, custo e margem em [proposta-planos-precos.md](proposta-planos-precos.md).
+Cobrança ainda não começou; uso grátis. **Plano no ar, desligado (07/12):** tabelas, webhook e conferência do Mercado Pago prontos; ações e tela Plano em andamento; liga só com `BILLING_ENABLED` e ok do Fernando (ver [assinatura.md](../modulos/assinatura.md)). Valores finais em [precos-finais-2026-12-07.md](precos-finais-2026-12-07.md). Detalhe, custo e margem em [proposta-planos-precos.md](proposta-planos-precos.md).
 
 | Plano | Mensal | Anual (2 meses grátis) |
 |---|---|---|

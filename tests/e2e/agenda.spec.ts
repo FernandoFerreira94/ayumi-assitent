@@ -48,7 +48,7 @@ test("cria serviço, cliente e agendamento; avisa conflito; cancela com desfazer
   await page.getByRole("button", { name: "Cancelar" }).click();
   await expect(page.getByRole("alertdialog", { name: /Cancelar o horário de Maria Silva/ })).toBeVisible();
   await expect(page.getByRole("button", { name: "Voltar" })).toBeFocused();
-  await page.getByRole("button", { name: "Cancelar sem avisar" }).click();
+  await page.getByRole("button", { name: "Cancelar horário" }).click();
   await expect(page.getByText("Agendamento cancelado")).toBeVisible();
   await expect(bloco).toHaveCount(0);
   await page.getByRole("button", { name: "Desfazer" }).click();

@@ -155,7 +155,8 @@ test("cancelar o que já foi pago vira crédito, que dá para devolver na ficha"
   await page.getByRole("button", { name: /Bia Souza, Escova, 10:00/ }).click();
   await page.getByRole("button", { name: "Cancelar" }).click();
   // Horário futuro: pergunta se avisa a cliente (a dona escolhe; nada vai marcado)
-  await page.getByRole("button", { name: "Cancelar e avisar" }).click();
+  await page.getByRole("checkbox", { name: "Avisar o cliente no WhatsApp" }).check();
+  await page.getByRole("button", { name: "Cancelar horário" }).click();
   // com 24 h ou mais de antecedência, tudo vira crédito (Ajustes > Pagamentos)
   await expect(page.getByText(/Agendamento cancelado\. R\$\s80,00 virou crédito do cliente/)).toBeVisible();
 
@@ -195,7 +196,7 @@ test("Editar soma valor adicional em atendimento pago: sai de Pago e a diferenç
   await expect(folha.getByText(/Sai de Pago: R\$\s20,00 ficam a receber/)).toBeVisible();
   await folha.getByRole("button", { name: "Salvar" }).click();
   // Mudou o total: pergunta se avisa a cliente
-  await folha.getByRole("button", { name: "Salvar sem avisar" }).click();
+  await folha.getByRole("button", { name: "Salvar", exact: true }).click();
   await expect(page.getByText(/Saiu de Pago: falta receber R\$\s20,00\. Bia não recebe mensagem/)).toBeVisible();
 
   // O que ela pagou continua no extrato e o resto aparece para receber
@@ -228,7 +229,7 @@ test("Editar baixa o valor de um pago: a diferença vira crédito da cliente, se
     await page.screenshot({ path: `${process.env.PRINTS}/2-credito.png` });
   }
   await folha.getByRole("button", { name: "Salvar" }).click();
-  await folha.getByRole("button", { name: "Salvar sem avisar" }).click();
+  await folha.getByRole("button", { name: "Salvar", exact: true }).click();
   await expect(page.getByText(/R\$\s20,00 viraram crédito de Bia\. Bia não recebe mensagem/)).toBeVisible();
   if (process.env.PRINTS) await page.screenshot({ path: `${process.env.PRINTS}/3-salvo.png` });
 

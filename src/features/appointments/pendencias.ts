@@ -1,7 +1,7 @@
 import { and, asc, eq, isNull, lt, gte, inArray } from "drizzle-orm";
 import type { Tx } from "@/db/client";
 import { appointments, clients, services } from "@/db/schema";
-import { paidCentsSql } from "@/features/wallet/core";
+import { owedCentsSql, paidCentsSql } from "@/features/wallet/core";
 import { sessionUseSql } from "@/features/wallet/packages";
 import { serviceLabel } from "./core";
 
@@ -22,6 +22,7 @@ export const appointmentRows = (tx: Tx) =>
       paidAt: appointments.paidAt,
       paymentMethod: appointments.paymentMethod,
       paidCents: paidCentsSql,
+      owedCents: owedCentsSql,
       depositRequestedCents: appointments.depositRequestedCents,
       session: sessionUseSql(appointments.id, appointments.clientPackageId, appointments.startsAt),
     })

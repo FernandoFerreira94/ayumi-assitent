@@ -1,10 +1,10 @@
 "use client";
 
-import { useEffect, useMemo, useRef, useState } from "react";
-import { Drawer } from "vaul";
-import { SidePanelClose, sheetClass, useSheetSide } from "@/components/ui/AdaptiveSheet";
+import { useEffect, useMemo, useRef, useState, type ReactNode } from "react";
+import { useSheetSide } from "@/components/ui/AdaptiveSheet";
 import type { PickerOption } from "@/components/ui/LetterPicker";
 import { Icon } from "@/components/ui/Icon";
+import { notify } from "@/components/feedback/toast";
 import { Skeleton } from "@/components/ui/Skeleton";
 import { Switch } from "@/components/ui/Switch";
 import { groupByLetter } from "@/lib/groupByLetter";
@@ -15,10 +15,20 @@ import { timeOptions } from "@/lib/time-grid";
 import { weekdayOf, type Day } from "@/features/hours/slots";
 import { formatDuration } from "@/features/services/catalog";
 import { bookingText } from "@/features/reminders/text";
-import { suggestedDeposit } from "@/features/wallet/rules";
-import { loadClientPackages, loadRunningPromotions, type RunningPromotion } from "@/features/wallet/actions";
+import { LINK_HOURS, linkOptions } from "@/features/payments/link-schedule";
+import { packageExpiresOn, sessionValue, suggestedDeposit } from "@/features/wallet/rules";
+import { offerForService } from "@/features/wallet/offer-pick";
+import type { TemplateView } from "@/features/wallet/views";
+import { SellPackageSheet } from "@/features/wallet/PackageSheets";
+import {
+  loadClientPackages,
+  loadPackageTemplates,
+  loadRunningPromotions,
+  type RunningPromotion,
+} from "@/features/wallet/actions";
 import {
   chooseSession,
+  sessionsAvailable,
   sessionUseText,
   totalWithSession,
   type PackageOnHand,
@@ -29,17 +39,38 @@ import { loadBirthdayGift } from "@/features/clients/birthday-actions";
 import { giftOffCents, type Gift } from "@/features/clients/birthday-gift-rules";
 import { bookingConflict, bookingExtras, bookingSlots, type BookingExtras } from "./actions";
 import { daySpan, OUTSIDE_HOURS, outsideHours, pauseOverlap, pauseWarning } from "./agenda-grid";
+import { WaitlistSheet } from "@/features/waitlist/WaitlistSheet";
 import { PauseConfirm } from "./PauseConfirm";
 import { NotifyAsk } from "./NotifyAsk";
+import { ReservedAsk } from "./ReservedAsk";
+import type { ReservedSlot } from "./reserved-slots";
 import { hhmm } from "./timeline";
 import type { ClientOption, ServiceOption } from "./options";
 import { chosenWeek, type ProfessionalOption } from "@/features/team/agenda-scope";
-import { METHOD_LABEL, PAYMENT_METHODS, type PaymentMethod } from "./payment";
+import { METHOD_LABEL, type PaymentMethod } from "./payment";
 import { centsToField, fieldToCents } from "./PaymentFields";
 import { applyDiscount, parseDiscount, parseExtraCents, type DiscountKind } from "./pricing";
 import { canApplyExtra, ExtraFields } from "./ExtraFields";
 import { endTime } from "./duration";
 import { DurationStepper } from "./DurationStepper";
+import {
+  PayoutChip,
+  PayoutStatusLine,
+  usePayout,
+  usePayoutState,
+  type PayoutState,
+} from "@/features/payments/ui/PayoutChip";
+import { chip, MethodChips, OptionSheet } from "./booking-ui";
+import { PackagePaySheet } from "./PackagePaySheet";
+import {
+  defaultPackagePlan,
+  packageDiscount,
+  planDetail,
+  planStillValid,
+  planUsesLink,
+  planValue,
+} from "./package-pay";
+import type { PackageSalePlan } from "@/features/wallet/package-sale";
 
 /**
  * Agendar em 4 passos curtos, uma pergunta por vez (prancha aprovada em 23/11): Para quem? → Qual serviço? →
@@ -51,10 +82,8 @@ import { DurationStepper } from "./DurationStepper";
 const STEPS = ["Cliente", "Serviço", "Quando", "Conferir"] as const;
 type StepIx = 0 | 1 | 2 | 3;
 const MAX_SERVICES = 5;
-const DEPOSIT_PCTS = [20, 30, 50] as const;
+const DEPOSIT_PCTS = [30, 50] as const;
 
-const chip =
-  "inline-flex min-h-11 items-center justify-center gap-1.5 rounded-full border border-line bg-surface px-4 text-sm font-bold transition-colors aria-pressed:border-primary aria-pressed:bg-primary aria-pressed:text-on-primary disabled:opacity-50";
 const field = "min-h-12 w-full rounded-2xl border border-line bg-surface px-4 text-base font-semibold";
 const optionRow =
   "flex min-h-13 w-full items-center gap-3 rounded-2xl border px-3 text-left text-sm font-bold transition-colors";
@@ -70,7 +99,18 @@ export const shortDay = (date: string) => {
 };
 const firstName = (s: string) => s.trim().split(/\s+/)[0] ?? s;
 
-type Pay = { choice: "none" | "request" | "deposit" | "full"; amount: string; method: PaymentMethod | null };
+type Pay = {
+  choice: "none" | "request" | "deposit" | "full";
+  amount: string;
+  method: PaymentMethod | null;
+  /** Dia (AAAA-MM-DD) e hora (HH:MM) em que o link do pedido sai; vazio = na hora (só com "request") */
+  linkDate?: string;
+  linkTime?: string;
+};
+
+/** "qua 9/12 · 9h": quando o link sai, curto para a pílula da linha do sinal. */
+const linkPill = (date: string, time: string) =>
+  `${weekdayShort(date)} ${Number(date.slice(8))}/${Number(date.slice(5, 7))} · ${Number(time.slice(0, 2))}${time.slice(3) === "00" ? "h" : `:${time.slice(3)}`}`;
 
 export type BookingStepsProps = {
   formDomId: string;
@@ -83,6 +123,7 @@ export type BookingStepsProps = {
   clientId?: string;
   serviceIds?: string[];
   fromBlockId?: string;
+  waitlistEntryId?: string;
   /** Abre o cadastro de cliente por cima do agendar ("Nova cliente"). */
   onNewClient?: () => void;
   week?: Day[] | null;
@@ -93,7 +134,7 @@ export type BookingStepsProps = {
   professionalId?: string;
   working: boolean;
   /** Erro de validação que voltou do servidor: leva ao passo do campo. */
-  fieldErr: { code: ErrorCode; field?: string } | null;
+  fieldErr: { code: ErrorCode; field?: string; reservedId?: string } | null;
   onSubmit: (fd: FormData) => void;
 };
 
@@ -137,17 +178,42 @@ export function BookingSteps(p: BookingStepsProps) {
   const [extras, setExtras] = useState<BookingExtras | null>(null);
   const [promos, setPromos] = useState<RunningPromotion[]>([]);
   const [usePromo, setUsePromo] = useState(true);
+  /** Promoção em %: vale também sobre o valor adicional (padrão: só sobre o serviço). */
+  const [promoOnExtra, setPromoOnExtra] = useState(false);
   /** Pacotes da cliente escolhida (com sessão sobrando) e se esta vez usa o pacote. */
-  const [pkgs, setPkgs] = useState<{ clientId: string; list: PackageOnHand[] } | null>(null);
+  const [pkgs, setPkgs] = useState<{
+    clientId: string;
+    list: PackageOnHand[];
+    /** modelos que ela já comprou (vale para o limite "1 por cliente") e serviços de venda pendente */
+    bought: string[];
+    pendingServiceIds: string[];
+  } | null>(null);
   const [usePkg, setUsePkg] = useState(true);
+  /** Pacote à venda escolhido no "Qual serviço?": entra no agendamento como serviço e é vendido junto. */
+  const [saleId, setSaleId] = useState<string | null>(null);
+  /** Como o pacote à venda é pago (null = o padrão: tudo agora). */
+  const [salePlan, setSalePlan] = useState<PackageSalePlan | null>(null);
+  /** Pacotes à venda e valendo (não depende da cliente): vira o selo "Pacote à venda" no passo dos serviços. */
+  const [offers, setOffers] = useState<TemplateView[]>([]);
+  /** Validade padrão da carteira (dias): vale para o modelo que não define a sua */
+  const [defaultValidDays, setDefaultValidDays] = useState<number | null>(null);
+  /** Sobe depois de vender um pacote na própria folha: recarrega os pacotes da cliente. */
+  const [pkgTick, setPkgTick] = useState(0);
   /** Presente de aniversário livre da cliente escolhida e se esta vez usa o presente. */
   const [gifts, setGifts] = useState<{ clientId: string; gift: Gift | null } | null>(null);
-  const [useGift, setUseGift] = useState(true);
+  /** Cliente para quem a pessoa desligou o presente: ao trocar de cliente o presente volta a valer (padrão: usar). */
+  const [giftOffFor, setGiftOffFor] = useState<string | null>(null);
+  const useGift = giftOffFor !== clientId;
+  const setUseGift = (v: boolean) => setGiftOffFor(v ? null : clientId);
   /** Dia/horário/duração que a pessoa já confirmou mesmo pegando a pausa. */
   const [pauseOk, setPauseOk] = useState<string | null>(null);
   const [askPause, setAskPause] = useState(false);
   /** Evento de fora virando agendamento: pergunta se avisa a cliente (padrão: não avisar). */
   const [askNotify, setAskNotify] = useState(false);
+  /** Reserva que a dona está decidindo: `time` = horário tocado no Quando?; null = o servidor barrou ao salvar. */
+  const [askReserved, setAskReserved] = useState<{ id: string; time: string | null } | null>(null);
+  /** "Cancelar reserva e agendar" já escolhido para este dia e horário (vai no formulário). */
+  const [replace, setReplace] = useState<{ id: string; notify: boolean; key: string } | null>(null);
   const formRef = useRef<HTMLFormElement>(null);
   const headRef = useRef<HTMLHeadingElement>(null);
   const scrollRef = useRef<HTMLDivElement>(null);
@@ -159,8 +225,30 @@ export function BookingSteps(p: BookingStepsProps) {
     void bookingExtras()
       .then((r) => alive && r.ok && setExtras(r.data))
       .catch(() => {});
-    void loadRunningPromotions()
+    return () => {
+      alive = false;
+    };
+  }, []);
+
+  // Promoções que ESTA cliente ainda pode usar (some a que já usou): recarrega ao trocar de cliente
+  useEffect(() => {
+    let alive = true;
+    void loadRunningPromotions(clientId || undefined)
       .then((r) => alive && r.ok && setPromos(r.data))
+      .catch(() => {});
+    return () => {
+      alive = false;
+    };
+  }, [clientId]);
+
+  useEffect(() => {
+    let alive = true;
+    void loadPackageTemplates()
+      .then((r) => {
+        if (!alive || !r.ok) return;
+        setOffers(r.data.templates.filter((t) => t.status === "running"));
+        setDefaultValidDays(r.data.validDays);
+      })
       .catch(() => {});
     return () => {
       alive = false;
@@ -171,12 +259,21 @@ export function BookingSteps(p: BookingStepsProps) {
     if (!clientId) return;
     let alive = true;
     void loadClientPackages(clientId)
-      .then((r) => alive && setPkgs({ clientId, list: r.ok ? r.data : [] }))
-      .catch(() => alive && setPkgs({ clientId, list: [] }));
+      .then(
+        (r) =>
+          alive &&
+          setPkgs({
+            clientId,
+            list: r.ok ? r.data.packages : [],
+            bought: r.ok ? r.data.boughtTemplateIds : [],
+            pendingServiceIds: r.ok ? r.data.pendingServiceIds : [],
+          }),
+      )
+      .catch(() => alive && setPkgs({ clientId, list: [], bought: [], pendingServiceIds: [] }));
     return () => {
       alive = false;
     };
-  }, [clientId]);
+  }, [clientId, pkgTick]);
 
   useEffect(() => {
     if (!clientId) return;
@@ -194,6 +291,11 @@ export function BookingSteps(p: BookingStepsProps) {
   const [seenErr, setSeenErr] = useState(p.fieldErr);
   if (p.fieldErr !== seenErr) {
     setSeenErr(p.fieldErr);
+    // Horário preso só por uma reserva: pergunta se mantém ou cancela (e repete o agendar se cancelar)
+    if (p.fieldErr?.code === "SLOT_RESERVED" && p.fieldErr.reservedId)
+      setAskReserved({ id: p.fieldErr.reservedId, time: null });
+    // A reserva foi paga enquanto a dona decidia: a escolha de cancelar já não vale
+    if (p.fieldErr) setReplace(null);
     const to: StepIx | null =
       errField === "clientId"
         ? 0
@@ -232,15 +334,50 @@ export function BookingSteps(p: BookingStepsProps) {
   const discount = parseDiscount(kind, raw);
   // Promoção valendo: só sem desconto digitado (não somam); o servidor confere a vaga e se a cliente já usou
   // Pacote da cliente que cobre um dos serviços: mesma regra do servidor (session-use.chooseSession)
+  // Pacote à venda escolhido: só vale se cobre um serviço marcado; a sessão 1 é dele (o servidor força) e ele
+  // tira o pacote que a cliente já tinha, a promoção e o presente
+  const clientOffers =
+    pkgs && pkgs.clientId === clientId
+      ? offers.filter((t) => t.maxClients === null || !pkgs.bought.includes(t.id))
+      : [];
+  const sale = saleId
+    ? (clientOffers.find((t) => t.id === saleId && t.serviceIds.some((id) => serviceIds.includes(id))) ?? null)
+    : null;
+  // Por onde se recebe: só com Mercado Pago ativo (e a cliente com WhatsApp) dá para mandar link
+  const payoutState = usePayoutState(!sale);
+  const { payout } = payoutState;
+  // Com pacote escolhido, o desconto digitado vale sobre o preço do pacote (o servidor não recebe desconto do horário)
+  const pkgDisc = sale ? packageDiscount(sale.pricedCents, discount) : null;
+  const salePrice = pkgDisc?.priceCents ?? 0;
+  const salePick: PickedSession | null = sale
+    ? {
+        clientPackageId: "",
+        name: sale.name,
+        serviceIds: sale.serviceIds,
+        valueCents: sessionValue(salePrice, sale.sessionsTotal, 0),
+        left: sale.sessionsTotal - 1,
+        total: sale.sessionsTotal,
+        pending: true,
+      }
+    : null;
   const pkgPick =
-    pkgs && pkgs.clientId === clientId && isDateStr(date) ? chooseSession(pkgs.list, serviceIds, date) : null;
+    !sale && pkgs && pkgs.clientId === clientId && isDateStr(date) ? chooseSession(pkgs.list, serviceIds, date) : null;
   const pkgOn = !!pkgPick && usePkg;
   // Promoção não soma com sessão de pacote
-  const promo = kind || pkgOn ? null : bestPromotion(promos, picked);
+  const extraCents = parseExtraCents(extra.raw) ?? 0;
+  const promo = kind || pkgOn || sale ? null : bestPromotion(promos, picked, promoOnExtra ? extraCents : 0);
   const promoOn = !!promo && usePromo;
   // Presente de aniversário: só vale no prazo e sem promoção, sessão de pacote ou desconto digitado (mesma regra do servidor)
   const giftPick =
-    gifts && gifts.clientId === clientId && gifts.gift && isDateStr(date) && date <= gifts.gift.validUntil && !promoOn && !pkgOn && !kind
+    gifts &&
+    gifts.clientId === clientId &&
+    gifts.gift &&
+    isDateStr(date) &&
+    date <= gifts.gift.validUntil &&
+    !promoOn &&
+    !pkgOn &&
+    !sale &&
+    !kind
       ? gifts.gift
       : null;
   const giftCents = giftPick ? giftOffCents(subtotal, giftPick.pct) : 0;
@@ -251,23 +388,52 @@ export function BookingSteps(p: BookingStepsProps) {
       ? { kind: "brl", value: promo.offCents }
       : giftOn
         ? { kind: "brl", value: giftCents }
-        : discount === "invalid"
+        : discount === "invalid" || sale
           ? null
           : discount,
   );
-  const { discountCents } = priced;
-  const withSession = totalWithSession(priced.totalCents, picked, pkgOn ? pkgPick : null);
+  const discountCents = pkgDisc ? pkgDisc.discountCents : priced.discountCents;
+  const withSession = totalWithSession(priced.totalCents, picked, sale ? salePick : pkgOn ? pkgPick : null);
   // Extra soma depois do desconto e do pacote (mesma conta do servidor)
-  const extraCents = parseExtraCents(extra.raw) ?? 0;
   const totalCents = withSession.totalCents + extraCents;
   const owedCents = withSession.owedCents + extraCents;
+  // Com o pacote à venda, o que se paga no total é o preço do pacote + o resto (a sessão 1 já está no pacote)
+  const grandCents = totalCents + (salePick && sale ? salePrice - salePick.valueCents : 0);
+  const coveredCents = salePick
+    ? Math.max(0, ...picked.filter((x) => salePick.serviceIds.includes(x.id)).map((x) => x.priceCents))
+    : 0;
+  const coveredId = salePick
+    ? (picked.filter((x) => salePick.serviceIds.includes(x.id)).sort((a, b) => b.priceCents - a.priceCents)[0]?.id ??
+      null)
+    : null;
+  /** Link de pagamento só com Mercado Pago ativo (conferido no payout real) e cliente com WhatsApp */
+  const canLink = payout?.kind === "mercadopago" && !!client && !client.noPhone;
+  // Payout ainda não veio (ou falhou): o Agendar fica desabilitado e o plano escolhido não é descartado
+  const payoutPending = !!sale && payoutState.status !== "ready";
+  const plan: PackageSalePlan | null = sale
+    ? salePlan &&
+      (payoutPending ||
+        planStillValid(salePlan, { templateId: sale.id, priceCents: salePrice, canLink, today, apptDate: date }))
+      ? salePlan
+      : defaultPackagePlan({ id: sale.id, pricedCents: salePrice }, canLink)
+    : null;
+  /** Total do passo "Qual serviço?": os outros serviços + o preço do pacote */
+  const stepSubtotal = sale ? subtotal - coveredCents + salePrice : subtotal;
   // Pega a pausa (ex.: almoço): aviso e confirmação antes de salvar (não impede)
   // Pausa e "fora do expediente": pelo expediente de quem atende (com 2+ profissionais)
   const week = chosenWeek(pros, pro, p.week);
   const pause = time ? pauseOverlap({ date, time, minutes, week }) : null;
   const pickKey = `${date}|${time}|${minutes}`;
+  const replaceNow = replace && replace.key === `${date}|${time}` ? replace : null;
   const asking = askPause && pause !== null && pauseOk !== pickKey;
   const depositCents = pay.choice === "request" || pay.choice === "deposit" ? fieldToCents(pay.amount) : null;
+  // Marcou ou desmarcou o pacote (ou mudou o desconto dele): o Sinal que passa do novo valor a pagar volta a "Sem sinal"
+  const saleKey = sale ? `${sale.id}|${salePrice}` : "";
+  const [prevSaleKey, setPrevSaleKey] = useState(saleKey);
+  if (saleKey !== prevSaleKey) {
+    setPrevSaleKey(saleKey);
+    if (depositCents !== null && depositCents > owedCents) setPay({ choice: "none", amount: "", method: null });
+  }
   const startMin = time ? Number(time.slice(0, 2)) * 60 + Number(time.slice(3, 5)) : 0;
   const outside =
     !!week &&
@@ -321,6 +487,18 @@ export function BookingSteps(p: BookingStepsProps) {
   const paidField =
     pay.choice === "full" ? "1" : pay.choice === "request" ? "request" : pay.choice === "deposit" ? "deposit" : "";
   // Prévia do WhatsApp: mesma função que monta a mensagem de verdade
+  // Link agendado só vale com "Pedir ao cliente", com WhatsApp e num dia que ainda é véspera ou antes do horário
+  const linkAt =
+    pay.choice === "request" &&
+    !!extras?.message.sends &&
+    !!client &&
+    !client.noPhone &&
+    !!pay.linkDate &&
+    !!pay.linkTime &&
+    isDateStr(date) &&
+    pay.linkDate < date
+      ? { date: pay.linkDate, time: pay.linkTime }
+      : null;
   const preview = (() => {
     // Sem telefone: nada sai no WhatsApp, então não há prévia
     if (!client || client.noPhone || !picked.length || !time || !isDateStr(date)) return null;
@@ -336,7 +514,14 @@ export function BookingSteps(p: BookingStepsProps) {
             ? { n: pkgPick.total - pkgPick.left, total: pkgPick.total }
             : null,
         deposit:
-          pay.choice === "request" && depositCents ? { cents: depositCents, pixKey: extras?.message.pixKey } : null,
+          pay.choice === "request" && depositCents
+            ? {
+                cents: depositCents,
+                pixKey: extras?.message.pixKey,
+                full: depositCents >= owedCents,
+                laterAt: linkAt ? toInstant(linkAt.date, linkAt.time) : null,
+              }
+            : null,
         paid:
           pay.choice === "full"
             ? { cents: totalCents, full: true }
@@ -361,7 +546,7 @@ export function BookingSteps(p: BookingStepsProps) {
           if (canContinue(step)) go(nextAfter(step));
           return;
         }
-        if (conflictHit) return;
+        if (conflictHit || payoutPending) return;
         if (pause && pauseOk !== pickKey) return setAskPause(true);
         if (askTell) return setAskNotify(true);
         p.onSubmit(new FormData(e.currentTarget));
@@ -371,6 +556,7 @@ export function BookingSteps(p: BookingStepsProps) {
       }
     >
       {p.fromBlockId ? <input type="hidden" name="fromBlockId" value={p.fromBlockId} /> : null}
+      {p.waitlistEntryId ? <input type="hidden" name="waitlistEntryId" value={p.waitlistEntryId} /> : null}
       <input type="hidden" name="clientId" value={clientId} />
       {pros ? <input type="hidden" name="professionalId" value={pro} /> : null}
       {serviceIds.map((id) => (
@@ -378,21 +564,62 @@ export function BookingSteps(p: BookingStepsProps) {
       ))}
       <input type="hidden" name="date" value={date} />
       <input type="hidden" name="time" value={time} />
-      <input type="hidden" name="discountKind" value={kind} />
-      <input type="hidden" name="discountValue" value={kind ? raw : ""} />
+      {replaceNow ? (
+        <>
+          <input type="hidden" name="replaceReservedId" value={replaceNow.id} />
+          <input type="hidden" name="replaceNotify" value={replaceNow.notify ? "1" : "0"} />
+        </>
+      ) : null}
+      <input type="hidden" name="discountKind" value={sale ? "" : kind} />
+      <input type="hidden" name="discountValue" value={kind && !sale ? raw : ""} />
       <input type="hidden" name="durationMin" value={durChanged ? String(dur) : ""} />
       <input type="hidden" name="extraValue" value={extraCents ? extra.raw : ""} />
       <input type="hidden" name="extraLabel" value={extraCents ? extra.label.trim() : ""} />
       <input type="hidden" name="notes" value={notes} />
       {promoOn ? <input type="hidden" name="usePromotion" value="1" /> : null}
+      {promoOn && promoOnExtra ? <input type="hidden" name="promotionOnExtra" value="1" /> : null}
       {giftOn ? <input type="hidden" name="useBirthdayGift" value="1" /> : null}
       {pkgPick && !usePkg ? <input type="hidden" name="usePackage" value="0" /> : null}
+      {plan ? <input type="hidden" name="packageSale" value={JSON.stringify(plan)} /> : null}
       <input type="hidden" name="paid" value={paidField} />
       <input type="hidden" name="depositAmount" value={depositCents !== null ? pay.amount : ""} />
+      <input type="hidden" name="depositLinkDate" value={linkAt?.date ?? ""} />
+      <input type="hidden" name="depositLinkTime" value={linkAt?.time ?? ""} />
       <input
         type="hidden"
         name="paymentMethod"
         value={(pay.choice === "full" || pay.choice === "deposit") && pay.method ? pay.method : ""}
+      />
+
+      <ReservedAsk
+        nested
+        reservedId={askReserved?.id ?? ""}
+        open={!!askReserved}
+        onKeep={() => setAskReserved(null)}
+        onReplace={(notifyClient) => {
+          const q = askReserved;
+          setAskReserved(null);
+          if (!q) return;
+          if (q.time !== null) {
+            // Tocou no horário reservado: segue para o "Tudo certo?" já com o cancelamento marcado
+            setTime(q.time);
+            setCustom(false);
+            setReplace({ id: q.id, notify: notifyClient, key: `${date}|${q.time}` });
+            go(3);
+            return;
+          }
+          // O servidor barrou ao salvar: repete o mesmo agendar cancelando a reserva
+          if (p.working) return; // já está salvando: o toque repetido não faz nada
+          if (!formRef.current) {
+            notify.warning("Não deu para cancelar a reserva", "Toque em Agendar de novo para tentar outra vez.");
+            return;
+          }
+          const fd = new FormData(formRef.current);
+          fd.set("replaceReservedId", q.id);
+          fd.set("replaceNotify", notifyClient ? "1" : "0");
+          setReplace({ id: q.id, notify: notifyClient, key: `${date}|${time}` });
+          p.onSubmit(fd);
+        }}
       />
 
       <div className="flex min-h-0 flex-1 flex-col">
@@ -441,6 +668,7 @@ export function BookingSteps(p: BookingStepsProps) {
                 value={clientId}
                 onPick={(id) => {
                   setClientId(id);
+                  setSaleId(null);
                   go(nextAfter(0));
                 }}
                 onNewClient={p.onNewClient}
@@ -449,10 +677,34 @@ export function BookingSteps(p: BookingStepsProps) {
               <ServiceStep
                 headRef={headRef}
                 services={p.services}
+                packages={
+                  pkgs && pkgs.clientId === clientId
+                    ? pkgs.list.filter(
+                        (k) => sessionsAvailable(k) > 0 && (k.expiresOn === null || k.expiresOn >= today),
+                      )
+                    : []
+                }
+                promos={promos}
+                // O selo espera os pacotes da cliente carregarem: não pisca nem oferece o que ela já tem
+                offers={clientOffers}
+                pendingServiceIds={pkgs && pkgs.clientId === clientId ? pkgs.pendingServiceIds : []}
+                offerTo={
+                  pkgs && pkgs.clientId === clientId && clientId && client ? { id: clientId, name: client.label } : null
+                }
+                saleId={sale?.id ?? null}
+                onSale={(t, serviceId) => {
+                  setDur(null);
+                  if (!t) return setSaleId(null);
+                  setSaleId(t.id);
+                  if (!serviceIds.includes(serviceId)) setServiceIds([...serviceIds, serviceId]);
+                }}
                 value={serviceIds}
                 onChange={(ids) => {
                   setServiceIds(ids);
                   setDur(null);
+                  // Tirou todos os serviços que o pacote cobre: o pacote sai junto
+                  const t = clientOffers.find((o) => o.id === saleId);
+                  if (t && !t.serviceIds.some((id) => ids.includes(id))) setSaleId(null);
                   // Só existe um serviço: escolheu, avança
                   if (p.services.length === 1 && ids.length === 1) go(nextAfter(1));
                 }}
@@ -470,12 +722,23 @@ export function BookingSteps(p: BookingStepsProps) {
                   setPro(id);
                   if (!custom) setTime("");
                 }}
+                client={client}
+                serviceNames={picked.map((s) => s.label).join(" + ")}
                 minutes={minutes}
                 durationMin={durChanged ? dur : null}
                 custom={custom}
                 outside={outside}
                 pauseText={pause ? pauseWarning(pause) : null}
-                error={p.fieldErr && (errField === "time" || errField === "date") ? messageFor(p.fieldErr.code) : null}
+                // SLOT_RESERVED e RESERVATION_PAID têm a pergunta e o toast próprios
+                error={
+                  p.fieldErr &&
+                  (errField === "time" || errField === "date") &&
+                  p.fieldErr.code !== "SLOT_RESERVED" &&
+                  p.fieldErr.code !== "RESERVATION_PAID"
+                    ? messageFor(p.fieldErr.code)
+                    : null
+                }
+                onReserved={(t, id) => setAskReserved({ id, time: t })}
                 onDate={(d) => {
                   setDate(d);
                   if (!custom) setTime("");
@@ -514,34 +777,54 @@ export function BookingSteps(p: BookingStepsProps) {
                     : giftOn
                       ? `presente de aniversário −${giftPick.pct}%`
                       : kind === "pct" && discount && discount !== "invalid"
-                      ? `${discount.value}%`
-                      : null
+                        ? `${discount.value}%`
+                        : null
                 }
                 promo={promo}
                 usePromo={usePromo}
                 setUsePromo={setUsePromo}
-                gift={giftPick && giftCents > 0 ? { pct: giftPick.pct, validUntil: giftPick.validUntil, offCents: giftCents } : null}
+                promoOnExtra={promoOnExtra}
+                setPromoOnExtra={setPromoOnExtra}
+                gift={
+                  giftPick && giftCents > 0
+                    ? { pct: giftPick.pct, validUntil: giftPick.validUntil, offCents: giftCents }
+                    : null
+                }
                 useGift={useGift}
                 setUseGift={setUseGift}
                 pauseText={pause ? pauseWarning(pause) : null}
-                totalCents={totalCents}
+                totalCents={grandCents}
                 owedCents={owedCents}
                 pkg={pkgPick}
                 usePkg={usePkg}
                 setUsePkg={setUsePkg}
+                offerTo={!sale && clientId && client ? { id: clientId, name: client.label } : null}
+                phone={client && !client.noPhone ? (client.hint ?? "") : ""}
+                sale={sale}
+                coveredId={coveredId}
+                plan={plan}
+                setPlan={setSalePlan}
+                canLink={canLink}
+                payoutState={payoutState}
+                validDays={sale?.validDays ?? defaultValidDays}
+                linkEnabled={extras?.linkEnabled ?? false}
+                onSold={() => setPkgTick((n) => n + 1)}
                 outside={outside}
                 kind={kind}
                 raw={raw}
-                discountInvalid={discount === "invalid" || errField === "discountValue"}
+                discountInvalid={discount === "invalid" || !!pkgDisc?.tooBig || errField === "discountValue"}
+                discountTooBig={!!pkgDisc?.tooBig}
                 onDiscount={(k, r) => {
                   setKind(k);
                   setRaw(r);
                 }}
                 pay={pay}
                 setPay={setPay}
+                today={today}
+                canScheduleLink={!!extras?.message.sends && !!client && !client.noPhone}
+                linkAt={linkAt}
                 depositPct={p.depositPct}
                 depositError={errField === "depositAmount"}
-                pixKey={extras?.message.pixKey ?? null}
                 notes={notes}
                 setNotes={setNotes}
                 preview={preview}
@@ -561,8 +844,9 @@ export function BookingSteps(p: BookingStepsProps) {
                 {step === 1 ? (
                   picked.length ? (
                     <>
-                      {picked.length} {picked.length > 1 ? "serviços" : "serviço"} · {formatDuration(minutes)}
-                      <b className="block text-lg tabular-nums text-fg">{formatBRL(subtotal)}</b>
+                      {picked.length} {picked.length > 1 ? "serviços" : "serviço"}
+                      {sale ? " + pacote" : ""} · {formatDuration(minutes)}
+                      <b className="block text-lg tabular-nums text-fg">{formatBRL(stepSubtotal)}</b>
                     </>
                   ) : (
                     "Escolha pelo menos um"
@@ -603,18 +887,17 @@ export function BookingSteps(p: BookingStepsProps) {
             <NotifyAsk
               title={`Avisar ${client ? firstName(client.label) : "o cliente"} agora?`}
               text="Esse horário veio da sua agenda, então ele já deve saber. O 1º aviso, que pede a confirmação, sai sozinho no horário de sempre."
-              noLabel="Não avisar"
-              yesLabel="Avisar agora"
-              preferNo
+              confirmLabel="Agendar"
               busy={p.working}
-              onNo={() => submitWith("0")}
-              onYes={() => submitWith("1")}
+              onConfirm={(notify) => submitWith(notify ? "1" : "0")}
               onBack={() => setAskNotify(false)}
             />
           ) : (
             <button
               type="submit"
-              disabled={p.working || !clientId || !picked.length || !time || !!conflictHit}
+              disabled={
+                p.working || !clientId || !picked.length || !time || !!conflictHit || !!pkgDisc?.tooBig || payoutPending
+              }
               className="btn-tint flex min-h-13 w-full items-center justify-center rounded-full px-5 font-bold disabled:opacity-50"
             >
               Agendar
@@ -655,7 +938,7 @@ export function BookingSteps(p: BookingStepsProps) {
           ) : null}
           <p className="mt-1 flex items-baseline justify-between border-t border-dashed border-line pt-2">
             <span className="text-sm font-bold">Total</span>
-            <b className="text-2xl tabular-nums text-primary-text">{formatBRL(totalCents)}</b>
+            <b className="text-2xl tabular-nums text-primary-text">{formatBRL(grandCents)}</b>
           </p>
           {step < 3 ? <p className="text-xs font-semibold text-muted">Desconto e sinal no último passo.</p> : null}
         </aside>
@@ -818,14 +1101,33 @@ function ClientStep({
 }
 
 /** Passo 2: serviços em cartões (vários, na ordem do toque), com valor e duração. */
-function ServiceStep({
+export function ServiceStep({
   headRef,
   services,
+  packages,
+  promos,
+  offers,
+  pendingServiceIds,
+  offerTo,
+  saleId,
+  onSale,
   value,
   onChange,
 }: {
   headRef: React.RefObject<HTMLHeadingElement | null>;
   services: ServiceOption[];
+  /** pacotes ativos da cliente (com sessão sobrando e dentro da validade); vazio = não mostra nada */
+  packages: PackageOnHand[];
+  /** promoções valendo que a cliente ainda pode usar (o pacote do mesmo serviço vale mais: não soma) */
+  promos: RunningPromotion[];
+  /** pacotes à venda e valendo; o selo só aparece com cliente escolhida e sem pacote dela para o serviço */
+  offers: TemplateView[];
+  /** serviços de uma venda de pacote ainda aberta (link não pago): não oferece de novo */
+  pendingServiceIds: string[];
+  offerTo: { id: string; name: string } | null;
+  /** Pacote à venda já escolhido (null = nenhum); tocar no selo marca ou desmarca */
+  saleId: string | null;
+  onSale: (t: TemplateView | null, serviceId: string) => void;
   value: string[];
   onChange: (ids: string[]) => void;
 }) {
@@ -836,8 +1138,11 @@ function ServiceStep({
       <ul className="grid gap-2">
         {services.map((s) => {
           const on = value.includes(s.id);
+          const pkg = packages.find((k) => k.serviceIds.includes(s.id));
+          const offer = pkg ? null : bestPromotion(promos, [{ id: s.id, priceCents: s.priceCents }]);
+          const sale = pkg || !offerTo || pendingServiceIds.includes(s.id) ? null : offerForService(offers, s.id);
           return (
-            <li key={s.id}>
+            <li key={s.id} className="min-w-0">
               <button
                 type="button"
                 aria-pressed={on}
@@ -866,9 +1171,41 @@ function ServiceStep({
                 <span className="grid min-w-0 flex-1">
                   <span className="truncate text-base">{s.label}</span>
                   <span className="text-xs font-semibold text-muted">{formatDuration(s.durationMin)}</span>
+                  {pkg ? (
+                    <span className="truncate text-xs font-semibold text-primary">
+                      {pkg.pending ? "Pacote aguardando pagamento" : "Pacote ativo"} · {pkg.name} ·{" "}
+                      {sessionsAvailable(pkg)} {sessionsAvailable(pkg) === 1 ? "sessão" : "sessões"}
+                    </span>
+                  ) : null}
+                  {offer ? (
+                    <span className="truncate text-xs font-semibold text-primary">
+                      Promoção −{offer.promo.label}
+                      {offer.promo.left !== null ? ` · restam ${offer.promo.left} de ${offer.promo.maxClients}` : ""}
+                    </span>
+                  ) : null}
                 </span>
-                <span className="text-base tabular-nums">{formatBRL(s.priceCents)}</span>
+                <span className="grid justify-items-end text-base tabular-nums">
+                  {offer ? <s className="text-xs font-semibold text-muted">{formatBRL(s.priceCents)}</s> : null}
+                  {formatBRL(offer ? s.priceCents - offer.offCents : s.priceCents)}
+                </span>
               </button>
+              {sale && offerTo ? (
+                <button
+                  type="button"
+                  aria-pressed={saleId === sale.id}
+                  disabled={saleId !== sale.id && !value.includes(s.id) && full}
+                  onClick={() => onSale(saleId === sale.id ? null : sale, s.id)}
+                  className={`mt-1 flex min-h-11 w-full items-center gap-2 rounded-full px-4 text-left text-sm font-bold transition-colors disabled:opacity-50 ${
+                    saleId === sale.id ? "bg-primary text-on-primary" : "btn-tint"
+                  }`}
+                >
+                  <Icon name="ticket" size={16} />
+                  <span className="min-w-0 flex-1 truncate">
+                    {saleId === sale.id ? "Levar o pacote" : "Pacote à venda"} · {sale.name} · {sale.sessionsTotal}{" "}
+                    sessões · {formatBRL(sale.pricedCents)}
+                  </span>
+                </button>
+              ) : null}
             </li>
           );
         })}
@@ -887,6 +1224,8 @@ function WhenStep({
   professionals,
   professionalId,
   onProfessional,
+  client,
+  serviceNames,
   minutes,
   durationMin,
   custom,
@@ -895,6 +1234,7 @@ function WhenStep({
   error,
   onDate,
   onTime,
+  onReserved,
   onCustom,
 }: {
   headRef: React.RefObject<HTMLHeadingElement | null>;
@@ -902,10 +1242,13 @@ function WhenStep({
   date: string;
   time: string;
   serviceIds: string[];
-  /** Com 2+ profissionais: quem atende (os horários livres são os da agenda dela). null = sem escolha. */
+  /** Com 2+ profissionais: quem atende (os horÃ¡rios livres sÃ£o os da agenda dela). null = sem escolha. */
   professionals: ProfessionalOption[] | null;
   professionalId: string;
   onProfessional: (id: string) => void;
+  /** Cliente escolhida e nome dos serviÃ§os: a lista de espera jÃ¡ nasce com eles */
+  client: ClientOption | null;
+  serviceNames: string;
   minutes: number;
   /** Duração ajustada no "Tudo certo?" (null = a do catálogo): os horários livres usam a corrente. */
   durationMin: number | null;
@@ -916,20 +1259,29 @@ function WhenStep({
   error: string | null;
   onDate: (d: string) => void;
   onTime: (t: string, fromSlots: boolean) => void;
+  /** Tocou num horário reservado (sinal pedido e não pago): a tela pergunta se mantém ou cancela. */
+  onReserved: (time: string, reservedId: string) => void;
   onCustom: () => void;
 }) {
   const start = date < today ? date : today;
   const days = Array.from({ length: 14 }, (_, i) => addDays(start, i));
   const [retry, setRetry] = useState(0);
+  const [waitOpen, setWaitOpen] = useState(false);
   const key = `${date}|${serviceIds.join(",")}|${durationMin ?? ""}|${professionalId}|${retry}`;
   // Resposta marcada com o pedido: trocar de dia mostra o carregando até chegar a do dia novo
   const [res, setRes] = useState<
-    { key: string; list: string[]; closed: boolean } | { key: string; error: true } | null
+    { key: string; list: string[]; reserved: ReservedSlot[]; closed: boolean } | { key: string; error: true } | null
   >(null);
   useEffect(() => {
     let alive = true;
     bookingSlots(date, serviceIds, durationMin, professionalId || null)
-      .then((r) => alive && setRes(r.ok ? { key, list: r.data.slots, closed: r.data.closed } : { key, error: true }))
+      .then(
+        (r) =>
+          alive &&
+          setRes(
+            r.ok ? { key, list: r.data.slots, reserved: r.data.reserved, closed: r.data.closed } : { key, error: true },
+          ),
+      )
       .catch(() => alive && setRes({ key, error: true }));
     return () => {
       alive = false;
@@ -938,8 +1290,11 @@ function WhenStep({
   const current = res?.key === key ? res : null;
   const slots = current && "error" in current ? "error" : null;
   const ready = current && !("error" in current) ? current : null;
-  const morning = ready?.list.filter((t) => t < "12:00") ?? [];
-  const afternoon = ready?.list.filter((t) => t >= "12:00") ?? [];
+  const reservedBy = new Map((ready?.reserved ?? []).map((r) => [r.time, r.appointmentId]));
+  // Livres e reservados na mesma grade, em ordem de horário
+  const all = ready ? [...new Set([...ready.list, ...reservedBy.keys()])].sort() : [];
+  const morning = all.filter((t) => t < "12:00");
+  const afternoon = all.filter((t) => t >= "12:00");
   const selectedOutside = !!time && !!ready && !ready.list.includes(time);
 
   return (
@@ -1013,11 +1368,28 @@ function WhenStep({
               <Skeleton key={i} className="h-11 rounded-full" />
             ))}
           </div>
-        ) : ready.list.length === 0 ? (
-          <p className="rounded-2xl bg-soft px-4 py-3 text-sm font-semibold text-primary-text">
-            {ready.closed ? "Dia sem expediente." : "Sem horário livre neste dia."} Escolha outro dia ou use “Outro
-            horário”.
-          </p>
+        ) : all.length === 0 ? (
+          <div className="grid gap-3">
+            <p className="rounded-2xl bg-soft px-4 py-3 text-sm font-semibold text-primary-text">
+              {ready.closed ? "Dia sem expediente." : "Sem horário livre neste dia."} Escolha outro dia ou use “Outro
+              horário”.
+            </p>
+            {client && serviceIds.length > 0 ? (
+              <div className="glass grid justify-items-center gap-2 rounded-2xl px-4 py-4 text-center">
+                <b>Nenhum horário serve?</b>
+                <p className="text-sm font-semibold text-muted">
+                  Coloque {firstName(client.label)} na lista de espera. Nada é enviado para o cliente.
+                </p>
+                <button
+                  type="button"
+                  onClick={() => setWaitOpen(true)}
+                  className="btn-tint min-h-12 rounded-full px-5 text-sm font-bold"
+                >
+                  Colocar na lista de espera
+                </button>
+              </div>
+            ) : null}
+          </div>
         ) : (
           [
             ["Manhã", morning],
@@ -1027,17 +1399,30 @@ function WhenStep({
               <div key={label as string} role="group" aria-label={label as string} className="pb-3">
                 <p className="pb-2 text-xs font-bold uppercase tracking-wide text-muted">{label as string}</p>
                 <div className="grid grid-cols-3 gap-2 sm:grid-cols-4">
-                  {(list as string[]).map((t) => (
-                    <button
-                      key={t}
-                      type="button"
-                      aria-pressed={!custom && t === time}
-                      onClick={() => onTime(t, true)}
-                      className={`${chip} px-0 tabular-nums`}
-                    >
-                      {t}
-                    </button>
-                  ))}
+                  {(list as string[]).map((t) => {
+                    const holder = reservedBy.get(t);
+                    return holder ? (
+                      <button
+                        key={t}
+                        type="button"
+                        onClick={() => onReserved(t, holder)}
+                        className={`${chip} grid gap-0 border-wait bg-wait-bg px-0 py-1 leading-tight text-wait tabular-nums`}
+                      >
+                        {t}
+                        <span className="text-[11px] font-bold">Reservado</span>
+                      </button>
+                    ) : (
+                      <button
+                        key={t}
+                        type="button"
+                        aria-pressed={!custom && t === time}
+                        onClick={() => onTime(t, true)}
+                        className={`${chip} px-0 tabular-nums`}
+                      >
+                        {t}
+                      </button>
+                    );
+                  })}
                 </div>
               </div>
             ) : null,
@@ -1045,6 +1430,16 @@ function WhenStep({
         )}
       </div>
 
+      {client ? (
+        <WaitlistSheet
+          open={waitOpen}
+          onOpenChange={setWaitOpen}
+          clientId={client.id}
+          clientName={client.label}
+          serviceIds={serviceIds}
+          serviceNames={serviceNames}
+        />
+      ) : null}
       {custom || (selectedOutside && time) ? (
         <label className="grid gap-1 pt-1 text-sm font-bold">
           Horário
@@ -1093,46 +1488,6 @@ function WhenStep({
 }
 
 /** Diálogo pequeno por cima do agendar (desconto, sinal, já pagou, prévia). */
-function OptionSheet({
-  open,
-  onOpenChange,
-  title,
-  description,
-  children,
-  footer,
-}: {
-  open: boolean;
-  onOpenChange: (o: boolean) => void;
-  title: string;
-  description: string;
-  children: React.ReactNode;
-  footer: React.ReactNode;
-}) {
-  const side = useSheetSide();
-  return (
-    <Drawer.NestedRoot direction={side} open={open} onOpenChange={onOpenChange} repositionInputs={false}>
-      <Drawer.Portal>
-        <Drawer.Overlay className="fixed inset-0 z-50 bg-black/30" />
-        <Drawer.Content
-          className={sheetClass(
-            side,
-            "fixed inset-x-0 bottom-0 mx-auto max-h-[86dvh] max-w-[520px] rounded-t-3xl outline-none",
-            "sheet z-60 flex flex-col",
-          )}
-        >
-          <SidePanelClose />
-          <div className="min-h-0 flex-1 overflow-y-auto px-5 pt-4 md:px-0">
-            <Drawer.Title className="text-xl font-bold">{title}</Drawer.Title>
-            <Drawer.Description className="pb-3 text-sm font-semibold text-muted">{description}</Drawer.Description>
-            {children}
-          </div>
-          <div className="px-5 pt-3 pb-[max(env(safe-area-inset-bottom),20px)] md:px-0 md:pb-0">{footer}</div>
-        </Drawer.Content>
-      </Drawer.Portal>
-    </Drawer.NestedRoot>
-  );
-}
-
 /** Passo 4: resumo com o total grande; desconto, sinal, "já pagou", observação e prévia são opcionais. */
 function ReviewStep(props: {
   headRef: React.RefObject<HTMLHeadingElement | null>;
@@ -1160,23 +1515,47 @@ function ReviewStep(props: {
   pkg: PickedSession | null;
   usePkg: boolean;
   setUsePkg: (v: boolean) => void;
+  /** Pacote à venda escolhido, o serviço que ele cobre e como será pago */
+  sale: TemplateView | null;
+  coveredId: string | null;
+  plan: PackageSalePlan | null;
+  setPlan: (p: PackageSalePlan) => void;
+  canLink: boolean;
+  /** Por onde se recebe (uma busca só, vinda do BookingSteps) */
+  payoutState: PayoutState;
+  /** Validade do pacote em dias: a do modelo ou o padrão da carteira (null = ainda não carregou) */
+  validDays: number | null;
+  /** Cliente escolhida: sem pacote ativo, dá para oferecer um aqui mesmo */
+  offerTo: { id: string; name: string } | null;
+  phone: string;
+  linkEnabled: boolean;
+  onSold: () => void;
   outside: boolean;
   pauseText: string | null;
   promo: { promo: RunningPromotion; offCents: number } | null;
   usePromo: boolean;
   setUsePromo: (v: boolean) => void;
+  /** Base do desconto da promoção em %: só o serviço (false) ou serviço + valor adicional (true) */
+  promoOnExtra: boolean;
+  setPromoOnExtra: (v: boolean) => void;
   gift: { pct: number; validUntil: string; offCents: number } | null;
   useGift: boolean;
   setUseGift: (v: boolean) => void;
   kind: DiscountKind | "";
   raw: string;
   discountInvalid: boolean;
+  /** Desconto zera ou passa do pacote */
+  discountTooBig: boolean;
   onDiscount: (k: DiscountKind | "", raw: string) => void;
   pay: Pay;
   setPay: (p: Pay) => void;
+  today: string;
+  /** WhatsApp ligado e cliente com telefone: dá para escolher quando o link sai */
+  canScheduleLink: boolean;
+  /** Dia e hora do link já conferidos (null = sai na hora) */
+  linkAt: { date: string; time: string } | null;
   depositPct: number;
   depositError: boolean;
-  pixKey: string | null;
   notes: string;
   setNotes: (n: string) => void;
   preview: string | null;
@@ -1184,11 +1563,14 @@ function ReviewStep(props: {
   fieldErr: { code: ErrorCode; field?: string } | null;
 }) {
   const { pay, totalCents } = props;
-  const [sheet, setSheet] = useState<"extra" | "discount" | "deposit" | "full" | "preview" | null>(
+  const [sheet, setSheet] = useState<"extra" | "discount" | "deposit" | "full" | "preview" | "package" | null>(
     props.depositError ? "deposit" : props.discountInvalid && props.kind ? "discount" : null,
   );
   const [showNotes, setShowNotes] = useState(!!props.notes);
   const first = props.client ? firstName(props.client.label) : "o cliente";
+  const { sale, plan } = props;
+  const { payout, status: payoutStatus } = props.payoutState;
+  const expires = sale && props.validDays ? packageExpiresOn(props.today, props.validDays) : null;
   const depositCents = pay.choice === "request" || pay.choice === "deposit" ? fieldToCents(pay.amount) : null;
 
   return (
@@ -1206,13 +1588,32 @@ function ReviewStep(props: {
           onEdit={() => props.onEdit(2)}
         />
         <DurationStepper minutes={props.minutes} changed={props.durChanged} onChange={props.onDuration} />
-        <div className="mt-1 border-t border-line pt-2">
+        <div className="mt-1 min-w-0 border-t border-line pt-2">
           {props.picked.map((s) => (
             <p key={s.id} className="flex justify-between gap-3 py-0.5 text-sm font-semibold">
               <span className="truncate">{s.label}</span>
-              <span className="tabular-nums">{formatBRL(s.priceCents)}</span>
+              {sale && s.id === props.coveredId ? (
+                <span className="text-muted">sessão 1 de {sale.sessionsTotal}</span>
+              ) : (
+                <span className="tabular-nums">{formatBRL(s.priceCents)}</span>
+              )}
             </p>
           ))}
+          {sale ? (
+            <>
+              <p className="flex justify-between gap-3 py-0.5 text-sm font-semibold">
+                <span className="truncate">
+                  Pacote {sale.name} · {sale.sessionsTotal} sessões
+                </span>
+                <span className="tabular-nums">{formatBRL(sale.pricedCents)}</span>
+              </p>
+              {expires ? (
+                <p className="py-0.5 text-sm font-semibold text-muted">
+                  Vale até {expires.slice(8)}/{expires.slice(5, 7)}
+                </p>
+              ) : null}
+            </>
+          ) : null}
           {props.extraCents ? (
             <p className="flex justify-between gap-3 py-0.5 text-sm font-semibold">
               <span className="truncate">{props.extra.label.trim() || "Valor adicional"}</span>
@@ -1282,7 +1683,10 @@ function ReviewStep(props: {
               <Icon name="ticket" size={18} />
             </span>
             <p className="min-w-0 flex-1 text-sm font-semibold">
-              <span className="block text-muted">Pelo pacote {props.pkg.name}</span>
+              <span className="block text-muted">
+                Pelo pacote {props.pkg.name}
+                {props.pkg.pending ? " · aguardando pagamento" : ""}
+              </span>
               <b className="block text-lg text-primary-text">
                 {sessionUseText({ n: props.pkg.total - props.pkg.left, total: props.pkg.total, left: props.pkg.left })}
               </b>
@@ -1297,6 +1701,20 @@ function ReviewStep(props: {
             Usar sessão do pacote
             <Switch checked={props.usePkg} onChange={props.setUsePkg} label="Usar sessão do pacote" />
           </div>
+        </div>
+      ) : props.offerTo ? (
+        <div className="mt-3 flex items-center justify-between gap-3 rounded-2xl bg-soft px-4 py-3">
+          <p className="min-w-0 flex-1 text-sm font-semibold text-muted">Sem pacote ativo. Oferecer um pacote?</p>
+          <SellPackageSheet
+            clientId={props.offerTo.id}
+            clientName={props.offerTo.name}
+            phone={props.phone}
+            linkEnabled={props.linkEnabled}
+            nested
+            onSold={props.onSold}
+            triggerClassName="btn-tint min-h-11 shrink-0 rounded-full px-4 text-sm font-bold"
+            label="Oferecer pacote"
+          />
         </div>
       ) : null}
       {props.promo ? (
@@ -1323,6 +1741,31 @@ function ReviewStep(props: {
             Usar a promoção
             <Switch checked={props.usePromo} onChange={props.setUsePromo} label="Usar a promoção" />
           </div>
+          {props.promo.promo.discount.kind === "pct" &&
+          props.usePromo &&
+          (props.extraCents > 0 || props.promoOnExtra) ? (
+            <div role="radiogroup" aria-label="Base do desconto" className="grid grid-cols-2 gap-2">
+              {[
+                { on: false, label: "Só o serviço" },
+                { on: true, label: "Serviço + adicional" },
+              ].map((o) => (
+                <button
+                  key={o.label}
+                  type="button"
+                  role="radio"
+                  aria-checked={props.promoOnExtra === o.on}
+                  onClick={() => props.setPromoOnExtra(o.on)}
+                  className={`min-h-11 rounded-xl border-2 px-2 text-sm font-bold ${
+                    props.promoOnExtra === o.on
+                      ? "border-primary bg-surface text-primary-text"
+                      : "border-line bg-surface"
+                  }`}
+                >
+                  {o.label}
+                </button>
+              ))}
+            </div>
+          ) : null}
           <p className="text-xs font-semibold text-muted">Vale 1 vez por cliente e não soma com sessão de pacote.</p>
         </div>
       ) : null}
@@ -1333,7 +1776,10 @@ function ReviewStep(props: {
           aria-label="Presente de aniversário"
         >
           <div className="flex items-start gap-3">
-            <span className="grid size-9 shrink-0 place-items-center rounded-full bg-surface text-lg" aria-hidden="true">
+            <span
+              className="grid size-9 shrink-0 place-items-center rounded-full bg-surface text-lg"
+              aria-hidden="true"
+            >
               🎂
             </span>
             <p className="min-w-0 flex-1 text-sm font-semibold">
@@ -1351,6 +1797,23 @@ function ReviewStep(props: {
       ) : null}
 
       <div className="grid gap-2 pt-3">
+        {sale && plan ? (
+          <>
+            <OptionButton
+              icon={<Icon name="ticket" size={16} />}
+              label="Pagamento do pacote"
+              value={planValue(plan).text}
+              tone={planValue(plan).tone}
+              onClick={() => setSheet("package")}
+            />
+            {planDetail(plan) ? <p className="px-1 text-sm font-semibold text-muted">{planDetail(plan)}</p> : null}
+            {payoutStatus === "loading" || payoutStatus === "failed" ? (
+              <PayoutStatusLine status={payoutStatus} onRetry={props.payoutState.retry} />
+            ) : planUsesLink(plan) && payout ? (
+              <PayoutChip payout={payout} />
+            ) : null}
+          </>
+        ) : null}
         <OptionButton
           icon="+"
           label={props.extraCents ? "Valor adicional" : "+ Valor adicional"}
@@ -1370,7 +1833,7 @@ function ReviewStep(props: {
             value={
               depositCents
                 ? pay.choice === "request"
-                  ? `Pedir ${formatBRL(depositCents)}`
+                  ? `Pedir ${formatBRL(depositCents)}${props.linkAt ? ` · link ${linkPill(props.linkAt.date, props.linkAt.time)}` : ""}`
                   : `Recebido ${formatBRL(depositCents)}`
                 : null
             }
@@ -1420,7 +1883,9 @@ function ReviewStep(props: {
 
       {props.fieldErr && !["discountValue", "depositAmount", "time", "date"].includes(props.fieldErr.field ?? "") ? (
         <p role="alert" className="mt-2 rounded-2xl bg-soft px-4 py-3 text-sm font-semibold">
-          {messageFor(props.fieldErr.code)}
+          {props.fieldErr.field === "depositLinkDate"
+            ? "Esse horário do link já passou. Escolha outro."
+            : messageFor(props.fieldErr.code)}
         </p>
       ) : null}
 
@@ -1433,19 +1898,39 @@ function ReviewStep(props: {
       <DiscountSheet
         open={sheet === "discount"}
         onOpenChange={(o) => setSheet(o ? "discount" : null)}
-        subtotal={props.subtotal}
+        subtotal={sale ? sale.pricedCents : props.subtotal}
+        onPackage={!!sale}
+        tooBig={props.discountTooBig}
         kind={props.kind}
         raw={props.raw}
         invalid={props.discountInvalid}
         onSave={props.onDiscount}
       />
+      {sale && plan ? (
+        <PackagePaySheet
+          open={sheet === "package"}
+          onOpenChange={(o) => setSheet(o ? "package" : null)}
+          totalCents={plan.priceCents}
+          depositPct={props.depositPct}
+          canLink={props.canLink}
+          noPhone={!!props.client?.noPhone}
+          payout={payout}
+          payoutStatus={payoutStatus}
+          today={props.today}
+          apptDate={props.date}
+          value={plan}
+          onSave={props.setPlan}
+        />
+      ) : null}
       <DepositSheet
         open={sheet === "deposit"}
         onOpenChange={(o) => setSheet(o ? "deposit" : null)}
         totalCents={props.owedCents}
         depositPct={props.depositPct}
         pay={pay}
-        pixKey={props.pixKey}
+        apptDate={props.date}
+        today={props.today}
+        canScheduleLink={props.canScheduleLink}
         noPhone={!!props.client?.noPhone}
         serverError={props.depositError}
         onSave={props.setPay}
@@ -1544,7 +2029,7 @@ function OptionButton({
   tone = "primary",
   onClick,
 }: {
-  icon: string;
+  icon: ReactNode;
   label: string;
   value: string | null;
   tone?: "primary" | "wait" | "ok";
@@ -1571,33 +2056,6 @@ function OptionButton({
   );
 }
 
-function MethodChips({
-  value,
-  onChange,
-}: {
-  value: PaymentMethod | null;
-  onChange: (m: PaymentMethod | null) => void;
-}) {
-  return (
-    <div className="grid gap-1">
-      <p className="text-xs font-bold text-muted">Forma (opcional)</p>
-      <div className="flex gap-2" role="group" aria-label="Forma de pagamento">
-        {PAYMENT_METHODS.map((m) => (
-          <button
-            key={m}
-            type="button"
-            aria-pressed={value === m}
-            onClick={() => onChange(value === m ? null : m)}
-            className={`${chip} flex-1`}
-          >
-            {METHOD_LABEL[m]}
-          </button>
-        ))}
-      </div>
-    </div>
-  );
-}
-
 function DiscountSheet({
   open,
   onOpenChange,
@@ -1605,11 +2063,17 @@ function DiscountSheet({
   kind: savedKind,
   raw: savedRaw,
   invalid,
+  onPackage = false,
+  tooBig = false,
   onSave,
 }: {
   open: boolean;
   onOpenChange: (o: boolean) => void;
   subtotal: number;
+  /** Com pacote escolhido o desconto é sobre o preço do pacote (`subtotal` é o preço dele) */
+  onPackage?: boolean;
+  /** O desconto já salvo zera ou passa do pacote */
+  tooBig?: boolean;
   kind: DiscountKind | "";
   raw: string;
   invalid: boolean;
@@ -1626,14 +2090,19 @@ function DiscountSheet({
     }
   }
   const d = parseDiscount(kind, raw);
-  const bad = d === "invalid" || (invalid && raw === savedRaw && kind === savedKind && !!kind);
-  const { discountCents, totalCents } = applyDiscount(subtotal, d === "invalid" ? null : d);
+  const pkg = onPackage ? packageDiscount(subtotal, d) : null;
+  const tooBigNow = pkg ? pkg.tooBig : false;
+  const unchanged = raw === savedRaw && kind === savedKind && !!kind;
+  const bad = d === "invalid" || tooBigNow || (invalid && unchanged) || (tooBig && unchanged);
+  const { discountCents, totalCents } = pkg
+    ? { discountCents: pkg.discountCents, totalCents: pkg.priceCents }
+    : applyDiscount(subtotal, d === "invalid" ? null : d);
   return (
     <OptionSheet
       open={open}
       onOpenChange={onOpenChange}
       title="Desconto"
-      description={`Serviços: ${formatBRL(subtotal)}`}
+      description={`${onPackage ? "Pacote" : "Serviços"}: ${formatBRL(subtotal)}`}
       footer={
         <div className="flex gap-2">
           {savedKind ? (
@@ -1695,7 +2164,11 @@ function DiscountSheet({
       />
       {bad ? (
         <p role="alert" className="pt-1 text-sm font-semibold text-fail">
-          {kind === "pct" ? "Use um número de 1 a 100." : "Use um valor em reais, como 15 ou 15,50."}
+          {d !== "invalid" && (tooBigNow || tooBig)
+            ? "Desconto maior que o pacote"
+            : kind === "pct"
+              ? "Use um número de 1 a 100."
+              : "Use um valor em reais, como 15 ou 15,50."}
         </p>
       ) : discountCents ? (
         <p className="pt-2 text-center text-sm font-semibold text-muted">
@@ -1775,7 +2248,9 @@ function DepositSheet({
   totalCents,
   depositPct,
   pay,
-  pixKey,
+  apptDate,
+  today,
+  canScheduleLink,
   noPhone,
   serverError,
   onSave,
@@ -1785,7 +2260,10 @@ function DepositSheet({
   totalCents: number;
   depositPct: number;
   pay: Pay;
-  pixKey: string | null;
+  /** Dia do horário (o link sai até a véspera), hoje, e se dá para mandar WhatsApp */
+  apptDate: string;
+  today: string;
+  canScheduleLink: boolean;
   /** Cliente sem telefone: o pedido não vai no WhatsApp, a dona combina o Pix por fora */
   noPhone: boolean;
   serverError: boolean;
@@ -1797,13 +2275,23 @@ function DepositSheet({
       : { choice: "request", amount: centsToField(suggestedDeposit(totalCents, depositPct)), method: null };
   const [draft, setDraft] = useState<Pay>(initial);
   const [wasOpen, setWasOpen] = useState(open);
+  // Hora de referência dos horários do link (a de abrir a folha de agendar; o servidor confere de novo ao salvar)
+  const [nowMs] = useState(() => Date.now());
   if (open !== wasOpen) {
     setWasOpen(open);
     if (open) setDraft(initial());
   }
+  const linkDays = useMemo(() => linkOptions(today, apptDate, nowMs), [today, apptDate, nowMs]);
+  // Mostra por onde o dinheiro entra (Pix próprio ou Mercado Pago) só quando a folha está aberta
+  const payout = usePayout(!open);
+  const later = !!draft.linkDate;
+  const dayHours = linkDays.find((o) => o.day === draft.linkDate)?.hours ?? [];
   const cents = fieldToCents(draft.amount);
-  const bad = draft.choice !== "none" && (cents === null || cents >= totalCents);
+  // Pedir pode ir até o total (pagamento total); "já recebi" o total é o "Já pagou tudo?"
+  const requesting = draft.choice === "request";
+  const bad = draft.choice !== "none" && (cents === null || (requesting ? cents > totalCents : cents >= totalCents));
   const rest = cents !== null ? Math.max(0, totalCents - cents) : null;
+  const isTotal = requesting && cents !== null && cents > 0 && cents >= totalCents;
   return (
     <OptionSheet
       open={open}
@@ -1815,7 +2303,13 @@ function DepositSheet({
           type="button"
           disabled={bad}
           onClick={() => {
-            onSave(draft.choice === "none" ? { choice: "none", amount: "", method: null } : draft);
+            onSave(
+              draft.choice === "none"
+                ? { choice: "none", amount: "", method: null }
+                : draft.choice === "request" && later && draft.linkTime
+                  ? draft
+                  : { ...draft, linkDate: "", linkTime: "" },
+            );
             onOpenChange(false);
           }}
           className="btn-tint min-h-13 w-full rounded-full font-bold disabled:opacity-50"
@@ -1870,38 +2364,128 @@ function DepositSheet({
           </label>
           {bad ? (
             <p role="alert" className="pt-1 text-center text-sm font-semibold text-fail">
-              Digite o valor do sinal, menor que o total (ex.: 30,00).
+              {requesting
+                ? "Digite um valor até o total (ex.: 30,00)."
+                : "Digite o valor do sinal, menor que o total (ex.: 30,00)."}
+            </p>
+          ) : isTotal ? (
+            <p className="pt-1 text-center text-sm font-semibold text-muted">
+              Pagamento total: pago, o horário fica confirmado e quitado
             </p>
           ) : rest !== null ? (
             <p className="pt-1 text-center text-sm font-semibold text-muted">
               Falta <b className="text-fg">{formatBRL(rest)}</b> no dia
             </p>
           ) : null}
-          <div className="flex justify-center gap-2 pt-3" role="group" aria-label="Porcentagem do sinal">
+          <div className="flex justify-center gap-2 pt-3" role="group" aria-label="Atalhos do valor">
             {[...new Set([...DEPOSIT_PCTS, depositPct])]
               .sort((a, b) => a - b)
-              .map((pct) => {
-                const v = centsToField(suggestedDeposit(totalCents, pct));
-                return (
-                  <button
-                    key={pct}
-                    type="button"
-                    aria-pressed={draft.amount === v}
-                    onClick={() => setDraft({ ...draft, amount: v })}
-                    className={chip}
-                  >
-                    {pct}%
-                  </button>
-                );
-              })}
+              .map((pct) => ({ key: `${pct}`, label: `${pct}%`, v: centsToField(suggestedDeposit(totalCents, pct)) }))
+              .concat(
+                requesting && totalCents > 0 ? [{ key: "total", label: "Total", v: centsToField(totalCents) }] : [],
+              )
+              .map(({ key, label, v }) => (
+                <button
+                  key={key}
+                  type="button"
+                  aria-pressed={draft.amount === v}
+                  onClick={() => setDraft({ ...draft, amount: v })}
+                  className={`${chip} flex-col gap-0 py-1.5 leading-tight`}
+                >
+                  {label}
+                  <span className="text-xs font-semibold opacity-80">R$ {v}</span>
+                </button>
+              ))}
           </div>
+          {draft.choice === "request" && canScheduleLink && linkDays.length > 0 ? (
+            <div className="grid gap-2 pt-4" role="group" aria-label="Quando mandar o link?">
+              <p className="text-sm font-bold">Quando mandar o link?</p>
+              <div className="grid grid-cols-2 gap-1 rounded-2xl bg-soft p-1">
+                <button
+                  type="button"
+                  aria-pressed={!later}
+                  onClick={() => setDraft({ ...draft, linkDate: "", linkTime: "" })}
+                  className="min-h-11 rounded-xl px-1 text-sm font-bold text-primary-text aria-pressed:bg-surface aria-pressed:text-fg aria-pressed:shadow-sm"
+                >
+                  Agora
+                </button>
+                <button
+                  type="button"
+                  aria-pressed={later}
+                  onClick={() =>
+                    setDraft({
+                      ...draft,
+                      linkDate: draft.linkDate || linkDays[0]!.day,
+                      linkTime: draft.linkTime || linkDays[0]!.hours[0]!,
+                    })
+                  }
+                  className="min-h-11 rounded-xl px-1 text-sm font-bold text-primary-text aria-pressed:bg-surface aria-pressed:text-fg aria-pressed:shadow-sm"
+                >
+                  Escolher dia
+                </button>
+              </div>
+              {later ? (
+                <>
+                  <div className="flex gap-2 overflow-x-auto pb-1" role="group" aria-label="Dia do link">
+                    {linkDays.map(({ day, hours }) => (
+                      <button
+                        key={day}
+                        type="button"
+                        aria-pressed={draft.linkDate === day}
+                        onClick={() =>
+                          setDraft({
+                            ...draft,
+                            linkDate: day,
+                            // Mantém a hora se ainda couber naquele dia; senão a primeira que cabe
+                            linkTime:
+                              draft.linkTime && hours.some((h) => h === draft.linkTime) ? draft.linkTime : hours[0]!,
+                          })
+                        }
+                        className={`${chip} shrink-0`}
+                      >
+                        {shortDay(day)}
+                      </button>
+                    ))}
+                  </div>
+                  <div className="flex gap-2" role="group" aria-label="Hora do link">
+                    {LINK_HOURS.map((h) => (
+                      <button
+                        key={h}
+                        type="button"
+                        disabled={!dayHours.some((x) => x === h)}
+                        aria-pressed={draft.linkTime === h}
+                        onClick={() => setDraft({ ...draft, linkTime: h })}
+                        className={`${chip} flex-1 tabular-nums`}
+                      >
+                        {h}
+                      </button>
+                    ))}
+                  </div>
+                  <p className="text-sm font-semibold text-muted">
+                    Hoje a cliente recebe só o aviso de que o link chega nesse dia. O horário fica reservado.
+                  </p>
+                </>
+              ) : null}
+            </div>
+          ) : null}
           {draft.choice === "request" ? (
-            <p className="pt-4 text-center text-sm font-semibold text-muted">
-              {noPhone
-                ? "Ele não tem WhatsApp: combine o Pix por onde vocês conversam."
-                : `Vai no WhatsApp ${pixKey ? "com a sua chave Pix" : "(cadastre a chave Pix em Ajustes › Pagamentos)"}.`}{" "}
-              Fica <b className="text-wait">a receber</b> até você marcar &quot;Sinal recebido&quot;.
-            </p>
+            <div className="grid justify-items-center gap-2 pt-4">
+              <PayoutChip payout={payout} />
+              <p className="text-center text-sm font-semibold text-muted">
+                {noPhone
+                  ? "Ele não tem WhatsApp: combine o pagamento por onde vocês conversam."
+                  : payout?.kind === "mercadopago"
+                    ? "Vai um link de pagamento no WhatsApp. Pago, o horário confirma sozinho."
+                    : payout?.kind === "pix"
+                      ? "Vai no WhatsApp com a sua chave Pix."
+                      : "Vai no WhatsApp."}{" "}
+                {payout?.kind === "mercadopago" && !noPhone ? null : (
+                  <>
+                    Fica <b className="text-wait">a receber</b> até você marcar &quot;Sinal recebido&quot;.
+                  </>
+                )}
+              </p>
+            </div>
           ) : (
             <div className="pt-4">
               <MethodChips value={draft.method} onChange={(m) => setDraft({ ...draft, method: m })} />

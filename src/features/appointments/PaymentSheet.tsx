@@ -15,6 +15,9 @@ import { Switch } from "@/components/ui/Switch";
 function pickOf(p: PaymentView): PaymentPick {
   if (p.state === "deposit") return { choice: "deposit", method: p.method, amount: centsToField(p.paidCents) };
   // Sinal pedido: abre no sinal com o valor pedido ("Sinal recebido")
+  // Pedido de pagamento total: receber é "Já pagou" (o valor do sinal tem que ser menor que o total)
+  if (p.state === "deposit_requested" && p.requestedCents >= p.paidCents + p.remainingCents)
+    return { choice: "full", method: p.method, amount: "" };
   if (p.state === "deposit_requested")
     return { choice: "deposit", method: p.method, amount: centsToField(Math.max(p.requestedCents, p.paidCents)) };
   if (p.state === "advance" || p.state === "paid") return { choice: "full", method: p.method, amount: "" };

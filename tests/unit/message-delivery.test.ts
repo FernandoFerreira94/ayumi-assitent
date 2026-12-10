@@ -61,6 +61,7 @@ describe("resumo da linha Mensagens ao cliente", () => {
     optedOut: false,
     booking: { sentLabel: "hoje às 20:18", delivery: "sent", retryLabel: null, preview: null },
     confirm: { confirmed: false, sentLabel: null, delivery: null, autoLabel: "06/12 às 10:30", preview: "", deposit: null },
+    balance: null,
   };
   it("mostra a situação real do agendamento", () => {
     expect(summary(base)).toEqual({

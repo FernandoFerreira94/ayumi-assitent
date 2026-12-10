@@ -71,3 +71,6 @@ export function parseView(
   if (params.d && isDate(params.d)) return { kind: "day", date: params.d };
   return { kind: "month", month: today.slice(0, 7) };
 }
+
+/** Até quantas pílulas o mês mostra por dia; o resto vira "+N". Fica aqui (sem servidor) porque o MonthView, de cliente, usa. */
+export const MAX_PILLS = 3;

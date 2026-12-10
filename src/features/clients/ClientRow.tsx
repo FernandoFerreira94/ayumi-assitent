@@ -1,17 +1,21 @@
 "use client";
 
-import { useActionState, useEffect, useRef, useState } from "react";
+import { useActionState, useEffect, useRef, useState, useTransition } from "react";
 import { Drawer } from "vaul";
-import { SidePanelClose, sheetClass, useSheetSide } from "@/components/ui/AdaptiveSheet";
+import { SHEET_SCROLL, SidePanelClose, sheetClass, useSheetSide } from "@/components/ui/AdaptiveSheet";
 import { SubmitButton } from "@/components/feedback/SubmitButton";
 import { notify } from "@/components/feedback/toast";
 import { openNewAppointment } from "@/features/appointments/QuickBook";
+import { FichaBlock } from "@/features/fichas/ui/FichaBlock";
 import { openReturnPrompt } from "@/features/returns/ReturnPrompt";
 import { ChatGlyph, ChatSheet } from "@/features/messaging/ChatSheet";
 import { ClientPackages, ClientWallet } from "@/features/wallet/ClientWallet";
 import type { ActionResult } from "@/lib/errors";
 import { BirthdayField, InstagramField, PhoneField } from "./ContactFields";
 import { grantBirthdayGift } from "./birthday-actions";
+import { removeFromWaitlistAction } from "@/features/waitlist/actions";
+import { tagClass } from "@/features/waitlist/queue-tag";
+import { WaitlistSheet } from "@/features/waitlist/WaitlistSheet";
 import { deleteClient, loadClientCard, updateClient, type ClientCard } from "./actions";
 import { formatBRL } from "@/lib/dates";
 import { useClientSelection } from "./ClientsDesk";
@@ -472,11 +476,13 @@ function CardSheet({
         <Drawer.Content
           className={sheetClass(
             side,
-            "fixed inset-x-0 bottom-0 mx-auto max-h-[min(86dvh,calc(100dvh-env(safe-area-inset-top)-28px))] max-w-[520px] overflow-y-auto overscroll-contain rounded-t-3xl px-5 pb-[max(env(safe-area-inset-bottom),20px)] pt-4 outline-none",
-            "sheet z-50",
+            "fixed inset-x-0 bottom-0 mx-auto max-h-[min(86dvh,calc(100dvh-env(safe-area-inset-top)-28px))] max-w-[520px] rounded-t-3xl pt-4 outline-none",
+            // Sem overflow na própria folha: o vaul põe touch-action none nela e o iPhone travava a rolagem (SHEET_SCROLL)
+            "sheet z-50 flex flex-col",
           )}
         >
           <SidePanelClose />
+          <div className={SHEET_SCROLL}>
           <Drawer.Title className="text-xl font-bold">{client.name}</Drawer.Title>
           <Drawer.Description className="pb-4 text-sm font-semibold text-muted">
             <ContactLine client={client} />
@@ -489,6 +495,7 @@ function CardSheet({
             onEdit={onEdit}
             onDelete={onDelete}
           />
+          </div>
         </Drawer.Content>
       </Drawer.Portal>
     </Drawer.Root>
@@ -644,7 +651,12 @@ export function ClientCardContent({
               </button>
             </div>
           ) : null}
-          {/* Carteira é dinheiro do salão: só a dona (a gerente e a profissional nem recebem) */}
+          {data.waitlist.length ? (
+            data.waitlist.map((w) => <WaitlistLine key={w.id} entry={w} onRemoved={load} />)
+          ) : (
+            <WaitlistJoinLine client={client} card={data} nested={nested} onAdded={load} />
+          )}
+          {/* Carteira Ã© dinheiro do salÃ£o: sÃ³ a dona (a gerente e a profissional nem recebem) */}
           {data.salonMoney ? (
             <ClientWallet
               clientId={client.id}
@@ -654,11 +666,13 @@ export function ClientCardContent({
               onChanged={load}
             />
           ) : null}
-          {/* Pacotes: todos veem as sessões; vender, só a dona */}
+          {/* Pacotes: todos veem as sessÃµes; vender, sÃ³ a dona */}
           <ClientPackages
             clientId={client.id}
             clientName={client.name}
+            phone={client.phone}
             packages={data.packages}
+            linkEnabled={data.linkEnabled}
             nested={nested}
             onChanged={load}
             canSell={data.salonMoney}
@@ -686,6 +700,16 @@ export function ClientCardContent({
               </ul>
             </section>
           ) : null}
+          {data.fichas.map((block) => (
+            <FichaBlock
+              key={block.kind}
+              clientId={client.id}
+              clientName={client.name}
+              block={block}
+              nested={nested}
+              onChanged={load}
+            />
+          ))}
         </div>
       )}
 
@@ -728,5 +752,86 @@ export function ClientCardContent({
         </div>
       </div>
     </>
+  );
+}
+
+/** Linha "Lista de espera" da ficha: só existe com entrada valendo; "Tirar da lista" é um toque, sem diálogo. */
+function WaitlistLine({
+  entry,
+  onRemoved,
+}: {
+  entry: ClientCard["waitlist"][number];
+  onRemoved: () => void;
+}) {
+  const [pending, start] = useTransition();
+  function remove() {
+    start(async () => {
+      const res = await removeFromWaitlistAction(entry.id).catch(() => null);
+      if (!res?.ok) {
+        notify.error(res && !res.ok ? res.code : "NETWORK");
+        return;
+      }
+      notify.success("Tirado da lista de espera");
+      onRemoved();
+    });
+  }
+  return (
+    <div className="glass flex items-center gap-3 rounded-2xl px-4 py-3">
+      <p className="min-w-0 flex-1">
+        <span className="block text-xs font-bold uppercase tracking-wide text-muted">Lista de espera</span>
+        <span className="block font-bold">
+          {entry.services} <span className="font-semibold text-muted">· {entry.preference}</span>
+        </span>
+        <span className={`mt-1 inline-block ${tagClass(entry.tag.tone)}`}>{entry.tag.label}</span>
+      </p>
+      <button
+        type="button"
+        onClick={remove}
+        disabled={pending}
+        className="btn-tint min-h-11 shrink-0 rounded-full px-4 text-sm font-bold disabled:opacity-70"
+      >
+        {pending ? "Tirando…" : "Tirar da lista"}
+      </button>
+    </div>
+  );
+}
+
+/** Sem entrada valendo: a mesma linha oferece "Colocar na lista" (sem precisar ir ao Agendar num dia lotado). */
+function WaitlistJoinLine({
+  client,
+  card,
+  nested,
+  onAdded,
+}: {
+  client: Client;
+  card: ClientCard;
+  nested: boolean;
+  onAdded: () => void;
+}) {
+  const [open, setOpen] = useState(false);
+  return (
+    <div className="glass flex items-center gap-3 rounded-2xl px-4 py-3">
+      <p className="min-w-0 flex-1">
+        <span className="block text-xs font-bold uppercase tracking-wide text-muted">Lista de espera</span>
+        <span className="block font-semibold text-muted">Avisa você quando abrir um horário</span>
+      </p>
+      <button
+        type="button"
+        onClick={() => setOpen(true)}
+        className="btn-tint min-h-11 shrink-0 rounded-full px-4 text-sm font-bold"
+      >
+        Colocar na lista
+      </button>
+      <WaitlistSheet
+        open={open}
+        onOpenChange={setOpen}
+        clientId={client.id}
+        clientName={client.name}
+        serviceIds={card.waitlistServiceIds}
+        serviceChoices={card.waitlistServices}
+        nested={nested}
+        onAdded={onAdded}
+      />
+    </div>
   );
 }

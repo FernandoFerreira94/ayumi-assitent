@@ -10,6 +10,7 @@ import { fail, ok, type ActionResult } from "@/lib/errors";
 import { requireTenant } from "@/lib/tenant";
 import { canAs } from "@/features/team/permissions";
 import { calendarProfessionalId } from "@/features/team/professional-server";
+import { writableOrReadOnly } from "@/lib/writable";
 import { normalizeIcloudUrl } from "./icloud";
 import { clearIcloudEvents, clearOrphanIcloudEvents } from "./icloud-import";
 import { IcloudFetchError, readIcloud, resetIcloudThrottle, storeIcloudRead } from "./icloud-server";
@@ -28,7 +29,8 @@ async function baseUrl() {
  * O link é da profissional do login (owner/admin sem profissional ligada: a padrão do salão).
  */
 export async function createCalendarLink(): Promise<ActionResult<{ url: string }>> {
-  const me = await requireTenant();
+  const me = await writableOrReadOnly();
+  if (!me.ok) return fail("ACCOUNT_READ_ONLY");
   const { tenantId } = me;
   try {
     const professionalId = await calendarProfessionalId(me);
@@ -47,7 +49,8 @@ export async function createCalendarLink(): Promise<ActionResult<{ url: string }
 }
 
 export async function disableCalendarLink(): Promise<ActionResult> {
-  const me = await requireTenant();
+  const me = await writableOrReadOnly();
+  if (!me.ok) return fail("ACCOUNT_READ_ONLY");
   const { tenantId } = me;
   try {
     const professionalId = await calendarProfessionalId(me);
@@ -85,7 +88,8 @@ export async function calendarLinkStatus(): Promise<ActionResult<{ subscribed: b
 export async function setCalendarHideNames(hide: boolean): Promise<ActionResult> {
   const parsed = z.boolean().safeParse(hide);
   if (!parsed.success) return fail("VALIDATION");
-  const me = await requireTenant();
+  const me = await writableOrReadOnly();
+  if (!me.ok) return fail("ACCOUNT_READ_ONLY");
   const { tenantId } = me;
   try {
     const professionalId = await calendarProfessionalId(me);
@@ -117,7 +121,8 @@ export async function saveIcloudCalendar(raw: string): Promise<ActionResult<Iclo
   const p = z.string().max(1000).safeParse(raw);
   const url = p.success ? normalizeIcloudUrl(p.data) : null;
   if (!url) return fail("ICLOUD_LINK_INVALID", "url");
-  const me = await requireTenant();
+  const me = await writableOrReadOnly();
+  if (!me.ok) return fail("ACCOUNT_READ_ONLY");
   // iCloud é do salão (tabela icloud_calendars, por estúdio): fica com quem mexe nos ajustes do salão
   if (!canAs(me, "salon.settings")) return fail("FORBIDDEN");
   const { tenantId } = me;
@@ -146,7 +151,8 @@ export async function saveIcloudCalendar(raw: string): Promise<ActionResult<Iclo
 export async function removeIcloudCalendar(id?: string): Promise<ActionResult> {
   const p = z.string().uuid().optional().safeParse(id);
   if (!p.success) return fail("VALIDATION");
-  const me = await requireTenant();
+  const me = await writableOrReadOnly();
+  if (!me.ok) return fail("ACCOUNT_READ_ONLY");
   // iCloud é do salão (tabela icloud_calendars, por estúdio): fica com quem mexe nos ajustes do salão
   if (!canAs(me, "salon.settings")) return fail("FORBIDDEN");
   const { tenantId } = me;

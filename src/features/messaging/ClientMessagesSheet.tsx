@@ -1,7 +1,7 @@
 "use client";
 
 import Link from "next/link";
-import { useCallback, useEffect, useState, useTransition } from "react";
+import { useCallback, useEffect, useState, useTransition, type ReactNode } from "react";
 import { Drawer } from "vaul";
 import { SHEET_SCROLL, SidePanelClose, sheetClass, useSheetSide } from "@/components/ui/AdaptiveSheet";
 import { notify } from "@/components/feedback/toast";
@@ -11,7 +11,9 @@ import { messageFor, type ErrorCode } from "@/lib/errors";
 import type { AppointmentMessages } from "./appointment-messages";
 import { loadAppointmentMessagesAction, sendAppointmentMessageAction } from "./actions";
 import { READ_RECEIPT_NOTE, deliveryView, type Delivery, type DeliveryView } from "./delivery-state";
+import { ChatSheet } from "./ChatSheet";
 import { DeliveryTicks } from "./ui/DeliveryTicks";
+import { PayoutChip } from "@/features/payments/ui/PayoutChip";
 import { SendButton, sentToast, type SendState } from "./ui/SendButton";
 
 type Which = "booking" | "confirm";
@@ -257,6 +259,7 @@ export function ClientMessagesSheet({
                 />
                 <Item
                   which="confirm"
+                  extra={data.confirm.deposit ? <PayoutChip /> : null}
                   icon={data.confirm.deposit ? "pix" : "bell"}
                   tint="orange"
                   title={
@@ -297,6 +300,26 @@ export function ClientMessagesSheet({
                   onAsk={setAsking}
                   onSend={send}
                 />
+                {data.balance ? (
+                  <div className="glass flex items-center gap-3 rounded-2xl px-4 py-3">
+                    <p className="min-w-0 flex-1">
+                      <span className="block font-bold">Saldo do pacote</span>
+                      <span className="block text-sm font-semibold text-muted">
+                        Abre a conversa com o texto pronto para você revisar
+                      </span>
+                    </p>
+                    <ChatSheet
+                      clientId={data.balance.clientId}
+                      clientName={clientName}
+                      phone={data.balance.phone}
+                      nested
+                      initialText={data.balance.text}
+                      triggerClassName="btn-tint inline-flex min-h-11 shrink-0 items-center justify-center rounded-full px-4 text-sm font-bold"
+                    >
+                      Enviar saldo
+                    </ChatSheet>
+                  </div>
+                ) : null}
                 <p className="flex items-start gap-2 rounded-2xl bg-soft px-3 py-2.5 text-sm font-semibold text-muted">
                   <span className="mt-0.5 text-read">
                     <DeliveryTicks ticks="read" />
@@ -356,6 +379,7 @@ function Item({
   onTogglePreview,
   onAsk,
   onSend,
+  extra,
 }: {
   which: Which;
   icon: "calendar" | "bell" | "pix";
@@ -375,6 +399,8 @@ function Item({
   onTogglePreview: () => void;
   onAsk: (w: Which | null) => void;
   onSend: (w: Which) => void;
+  /** Linha a mais abaixo do título (ex.: por onde o sinal é recebido) */
+  extra?: ReactNode;
 }) {
   const state: SendState =
     busy === which ? "sending" : result?.which === which ? (result.ok ? "done" : "failed") : "idle";
@@ -391,6 +417,7 @@ function Item({
           <p className="text-sm font-semibold text-muted">{hint}</p>
         </div>
       </div>
+      {extra}
       <span className={`${chip} ${TONE[status.tone]}`}>
         {status.ticks ? (
           <DeliveryTicks ticks={status.ticks} />

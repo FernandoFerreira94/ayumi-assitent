@@ -79,17 +79,25 @@ d("mensagens ao cliente pelo cartão do agendamento (Postgres real)", () => {
     await admin`update tenants set booking_notice = true where id = ${T}`;
   });
 
-  it("cliente com SAIR e horário que já passou não recebem (o motivo volta para a tela)", async () => {
+  it("cliente com SAIR não recebe (o motivo volta para a tela); horário que já passou recebe, pois foi pedido", async () => {
     const { sendBookingNow } = await import("@/features/messaging/booking-send");
     const { sendConfirmRequestNow } = await import("@/features/messaging/appointment-messages");
     const out = await appt(76, Out);
     const past = await appt(-2);
+    const closed = await appt(78, C, "cancelled");
     sent.length = 0;
     expect(await sendBookingNow(T, out, now)).toMatchObject({ ok: false, code: "CLIENT_OPTED_OUT" });
     expect(await sendConfirmRequestNow(T, out, now)).toMatchObject({ ok: false, code: "CLIENT_OPTED_OUT" });
-    expect(await sendBookingNow(T, past, now)).toMatchObject({ ok: false, code: "APPOINTMENT_CLOSED" });
-    expect(await sendConfirmRequestNow(T, past, now)).toMatchObject({ ok: false, code: "APPOINTMENT_CLOSED" });
+    expect(await sendBookingNow(T, closed, now)).toMatchObject({ ok: false, code: "APPOINTMENT_CLOSED" });
+    expect(await sendConfirmRequestNow(T, closed, now)).toMatchObject({ ok: false, code: "APPOINTMENT_CLOSED" });
     expect(sent).toHaveLength(0);
+    // Manual em horário passado: abre a folha com o texto e envia
+    const { loadAppointmentMessages } = await import("@/features/messaging/appointment-messages");
+    const sheet = await loadAppointmentMessages(T, past, now);
+    expect(sheet.ok && sheet.data.confirm.preview).toBeTruthy();
+    expect(await sendBookingNow(T, past, now)).toEqual({ ok: true, data: undefined });
+    expect(await sendConfirmRequestNow(T, past, now)).toEqual({ ok: true, data: undefined });
+    expect(sent).toHaveLength(2);
   });
 
   it("Pedir confirmação vale como 1º aviso: 1/2/3, lembrete na conversa e o worker não manda de novo", async () => {

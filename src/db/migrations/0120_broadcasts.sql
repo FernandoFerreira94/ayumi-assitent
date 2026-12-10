@@ -12,7 +12,7 @@ ALTER TABLE clients
 -- A mensagem da divulgação entra na conversa como kind 'promo': amplia o CHECK de messages.kind.
 ALTER TABLE messages DROP CONSTRAINT messages_kind_check;
 ALTER TABLE messages ADD CONSTRAINT messages_kind_check
-  CHECK (kind IN ('manual', 'reminder', 'auto_reply', 'phone', 'client', 'promo'));
+  CHECK (kind IN ('manual', 'reminder', 'auto_reply', 'phone', 'client', 'waitlist', 'promo'));
 
 CREATE TABLE broadcasts (
   id uuid PRIMARY KEY DEFAULT gen_random_uuid(),

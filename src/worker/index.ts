@@ -3,7 +3,10 @@ import { PgBoss } from "pg-boss";
 import { messagingForInstance } from "@/features/messaging/evolution";
 import { runReminders } from "@/features/reminders/run";
 import { pushFromEnv } from "@/features/push/webpush";
+import { runWaitlist } from "@/features/waitlist/run";
 import { runOwnerNotices } from "@/features/owner-notices/run";
+import { runBirthdays } from "@/features/clients/birthday-run";
+import { runPackageNudges } from "@/features/wallet/package-nudge";
 import { runRetention } from "@/features/retention/run";
 import { runAutoDone } from "@/features/appointments/auto-done-run";
 import { runRecurringExpenses } from "@/features/finance/recurring-run";
@@ -14,20 +17,30 @@ import { log as jlog, errCode } from "@/lib/log";
 import { adminFromEnv } from "@/features/messaging/evolution-admin";
 import { ensureWebhook } from "@/features/whatsapp/webhook";
 import { getDb } from "@/db/client";
+import { releaseExpiredHolds } from "@/features/public-booking/holds";
 import { runPaymentsSync } from "@/features/payments/sync-run";
 import { createMercadoPago } from "@/features/payments/mercadopago";
 import { mpEnabled } from "@/features/payments/accounts";
+import { runBillingSync } from "@/features/billing/sync-run";
+import { createMercadoPagoBilling } from "@/features/billing/mercadopago-billing";
+import { billingEnabled } from "@/features/billing/flags";
+import { realClosureDeps, runAccountClosure } from "@/features/billing/closure-run";
 import { tenants } from "@/db/schema";
 import { isNotNull } from "drizzle-orm";
 
 const QUEUE = "send-reminders";
 const PUSH_QUEUE = "push-pendencias";
 const NOTICES_QUEUE = "owner-notices";
+const WAITLIST_QUEUE = "waitlist-offers";
 const RETENTION_QUEUE = "retention";
 const ADMIN_DIGEST_QUEUE = "admin-digest";
 const AUTO_DONE_QUEUE = "auto-done";
 const RECURRING_QUEUE = "recurring-expenses";
 const PAYMENTS_QUEUE = "payments-sync";
+const BILLING_QUEUE = "billing-sync";
+const CLOSURE_QUEUE = "account-closure";
+const BIRTHDAYS_QUEUE = "birthdays";
+const PACKAGE_NUDGES_QUEUE = "package-nudges";
 const log = ({
   level,
   msg,
@@ -62,6 +75,15 @@ async function main() {
     const r = await runOwnerNotices(push);
     if (r.kinds.length || r.failed) log({ level: r.failed ? "warn" : "info", msg: "owner_notices_run", ...r });
   });
+  // Abriu horário que serve para alguém da lista de espera: push (o sino mostra por conta própria). Idempotente por horário.
+  await boss.createQueue(WAITLIST_QUEUE);
+  await boss.schedule(WAITLIST_QUEUE, "*/5 * * * *");
+  await boss.work(WAITLIST_QUEUE, async () => {
+    const push = pushFromEnv();
+    if (!push) return log({ level: "warn", msg: "waitlist_skipped", reason: "VAPID não configurado" });
+    const r = await runWaitlist(push);
+    if (r.sent || r.failed) log({ level: r.failed ? "warn" : "info", msg: "waitlist_run", ...r });
+  });
   // Conclui sozinho o que já terminou e ninguém fechou ("Concluído pelo sistema"); não manda WhatsApp
   await boss.createQueue(AUTO_DONE_QUEUE);
   await boss.schedule(AUTO_DONE_QUEUE, "*/5 * * * *");
@@ -81,9 +103,50 @@ async function main() {
   await boss.createQueue(PAYMENTS_QUEUE);
   await boss.schedule(PAYMENTS_QUEUE, "*/5 * * * *");
   await boss.work(PAYMENTS_QUEUE, async () => {
-    if (!mpEnabled()) return;
-    const r = await runPaymentsSync(createMercadoPago());
-    if (r.checked) log({ level: r.failed ? "warn" : "info", msg: "payments_sync_run", ...r });
+    const now = new Date();
+    const push = pushFromEnv();
+    if (mpEnabled()) {
+      const r = await runPaymentsSync(createMercadoPago(), now, push);
+      if (r.checked) log({ level: r.failed ? "warn" : "info", msg: "payments_sync_run", ...r });
+    }
+    // Reserva do link público vencida sem pagar: libera o horário (depois de conferir os pagamentos acima)
+    const h = await releaseExpiredHolds(now, push);
+    if (h.released) log({ level: "info", msg: "public_holds_released", ...h });
+  });
+  // Assinatura do Bubbly pelo Mercado Pago: confere o que o aviso perdeu (só com BILLING_ENABLED)
+  await boss.createQueue(BILLING_QUEUE);
+  await boss.schedule(BILLING_QUEUE, "*/15 * * * *");
+  await boss.work(BILLING_QUEUE, async () => {
+    if (!billingEnabled()) return;
+    const r = await runBillingSync(createMercadoPagoBilling());
+    if (r.checked) log({ level: r.failed ? "warn" : "info", msg: "billing_sync_run", ...r });
+  });
+  // Pós-cancelamento: quem passou do fim do período pago entra em "só consulta" e, depois, aviso e limpeza (só com BILLING_ENABLED)
+  await boss.createQueue(CLOSURE_QUEUE);
+  await boss.schedule(CLOSURE_QUEUE, "0 * * * *");
+  await boss.work(CLOSURE_QUEUE, async () => {
+    if (!billingEnabled()) return;
+    const r = await runAccountClosure(realClosureDeps());
+    if (r.enteredReadOnly || r.warned || r.purged || r.failed)
+      log({ level: r.failed ? "warn" : "info", msg: "account_closure_run", ...r });
+  });
+  // Parabéns automático às 9h BRT (só salões que ligaram a chave e têm WhatsApp); idempotente por cliente/ano
+  await boss.createQueue(BIRTHDAYS_QUEUE);
+  await boss.schedule(BIRTHDAYS_QUEUE, "0 12 * * *"); // 09:00 BRT
+  await boss.work(BIRTHDAYS_QUEUE, async () => {
+    if (!process.env.EVOLUTION_URL || !process.env.EVOLUTION_API_KEY)
+      return log({ level: "warn", msg: "birthdays_skipped", reason: "Evolution não configurada" });
+    const r = await runBirthdays((i) => messagingForInstance(i), new Date());
+    if (r.sent || r.failed) log({ level: r.failed ? "warn" : "info", msg: "birthdays_run", ...r });
+  });
+  // Aviso do saldo do pacote às 10h BRT (só estabelecimentos com a chave ligada)
+  await boss.createQueue(PACKAGE_NUDGES_QUEUE);
+  await boss.schedule(PACKAGE_NUDGES_QUEUE, "0 13 * * *");
+  await boss.work(PACKAGE_NUDGES_QUEUE, async () => {
+    if (!process.env.EVOLUTION_URL || !process.env.EVOLUTION_API_KEY)
+      return log({ level: "warn", msg: "package_nudges_skipped", reason: "Evolution não configurada" });
+    const r = await runPackageNudges((i) => messagingForInstance(i), new Date());
+    if (r.sent || r.failed) log({ level: r.failed ? "warn" : "info", msg: "package_nudges_run", ...r });
   });
   // Limpeza diária (LGPD/Marco Civil): registro de acesso > 200 dias e conversas > 12 meses
   await boss.createQueue(RETENTION_QUEUE);

@@ -8,7 +8,10 @@ const withTenant = vi.fn(async () => {
   throw new Error("não devia chegar ao banco");
 });
 vi.mock("@/db/client", () => ({ withTenant }));
-vi.mock("@/lib/tenant", () => ({ requireTenant: async () => ({ tenantId: "t", role: "owner", professionalId: null }) }));
+vi.mock("@/lib/tenant", () => {
+  const t = async () => ({ tenantId: "t", role: "owner", professionalId: null });
+  return { requireTenant: t, requireWritableTenant: t };
+});
 vi.mock("next/cache", () => ({ revalidatePath: () => {} }));
 
 const getConversation = vi.fn(async () => null);

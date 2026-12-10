@@ -5,6 +5,7 @@ import { useCallback, useEffect, useRef, useState } from "react";
 import { Mascot } from "@/components/brand/Mascot";
 import { ResultBubble, StepIcon } from "@/components/feedback/ResultBubble";
 import { Icon } from "@/components/ui/Icon";
+import { depositWord } from "@/features/appointments/reservation";
 import { formatBRL } from "@/lib/dates";
 import type { PayState, PayView } from "../pay-page";
 import { REJECT_TEXT, type RejectReason } from "../reject-reason";
@@ -253,7 +254,7 @@ export function PayClient({ token, view }: { token: string; view: PayView }) {
         <div className="min-w-0 flex-1">
           <p className="truncate text-base font-bold">{view.salon}</p>
           <p className="truncate text-sm font-semibold text-muted">
-            {showBack ? (method === "pix" ? "Pagar com Pix" : "Pagar no cartão") : view.kind === "balance" ? "Pagamento do restante" : "Pagamento do sinal"}
+            {showBack ? (method === "pix" ? "Pagar com Pix" : "Pagar no cartão") : view.kind === "package" ? "Pagamento do pacote" : view.kind === "package_balance" ? "Restante do pacote" : view.kind === "balance" ? "Pagamento do restante" : view.full ? "Pagamento total" : "Pagamento do sinal"}
           </p>
         </div>
         <span className="flex shrink-0 items-center gap-1 text-xs font-bold text-muted">
@@ -345,7 +346,7 @@ export function PayClient({ token, view }: { token: string; view: PayView }) {
                     </p>
                     <p className="text-4xl font-bold text-primary-text">{formatBRL(view.amountCents)}</p>
                     <p className="mt-0.5 text-sm font-semibold text-muted">
-                      {method === "pix" ? `${view.service} · ${view.whenLong}` : "À vista · crédito ou débito"}
+                      {method === "pix" ? [view.service, view.whenLong].filter(Boolean).join(" · ") : "À vista · crédito ou débito"}
                     </p>
                   </div>
                   {method === "pix" ? (
@@ -374,7 +375,7 @@ export function PayClient({ token, view }: { token: string; view: PayView }) {
                       : "Pagamento processado pelo Mercado Pago"}
                   </p>
                 </div>
-                {steps && <Processing steps={steps} slow={slow} what={view.kind === "balance" ? "restante" : "sinal"} />}
+                {steps && <Processing steps={steps} slow={slow} what={payWord(view)} full={view.full} />}
               </>
             )}
           </section>
@@ -382,6 +383,13 @@ export function PayClient({ token, view }: { token: string; view: PayView }) {
       )}
     </main>
   );
+}
+
+/** "restante", "pagamento" (pedido cobre o total) ou "sinal": a palavra da página inteira. */
+function payWord(view: PayView): string {
+  if (view.kind === "package") return "pacote";
+  if (view.kind === "package_balance") return "restante do pacote";
+  return view.kind === "balance" ? "restante" : depositWord(view.full).noun;
 }
 
 function Summary({ view, left, paid }: { view: PayView; left: string | null; paid: boolean }) {
@@ -392,16 +400,24 @@ function Summary({ view, left, paid }: { view: PayView; left: string | null; pai
       {!paid && (
         <p className="mb-3 text-base font-semibold text-muted md:hidden">
           Oi, <b className="text-fg">{view.client}</b>!{" "}
-          {view.kind === "balance" ? "Falta só o restante do seu atendimento." : "Falta só o sinal para confirmar seu horário."}
+          {view.kind === "package"
+            ? "Falta só o pagamento para liberar as sessões do seu pacote."
+            : view.kind === "package_balance"
+              ? "Falta só o restante do seu pacote."
+              : view.kind === "balance"
+              ? "Falta só o restante do seu atendimento."
+              : `Falta só o ${payWord(view)} para confirmar seu horário.`}
         </p>
       )}
       <div className="glass rounded-3xl p-4 md:p-5">
-        <p className="text-xs font-bold uppercase tracking-wide text-muted">Seu horário</p>
-        <p className="mt-1 text-lg font-bold">{view.service}</p>
+        <p className="text-xs font-bold uppercase tracking-wide text-muted">
+          {view.pkg ? "Seu pacote" : "Seu horário"}
+        </p>
+        <p className="mt-1 text-lg font-bold">{view.pkg ? `Pacote ${packageTitle(view.pkg.name)}` : view.service}</p>
         <ul className="mt-2 grid gap-1.5 text-[15px] font-semibold">
           <li className="flex items-start gap-2">
-            <Icon name="calendar" size={18} className="mt-0.5 shrink-0 text-primary" />
-            <span>{view.whenLong}</span>
+            <Icon name={view.pkg ? "checkCircle" : "calendar"} size={18} className="mt-0.5 shrink-0 text-primary" />
+            <span>{view.pkg ? `${view.pkg.sessions} ${view.pkg.sessions === 1 ? "sessão" : "sessões"}` : view.whenLong}</span>
           </li>
           {view.address && (
             <li className="flex items-start gap-2">
@@ -429,10 +445,10 @@ function Summary({ view, left, paid }: { view: PayView; left: string | null; pai
           <>
             <div className="my-4 border-t border-dashed border-line" />
             <p className="text-xs font-bold uppercase tracking-wide text-muted">
-              {view.kind === "balance" ? "Restante a pagar" : "Sinal para confirmar"}
+              {view.kind === "package" ? "Valor do pacote" : view.kind === "package_balance" ? "Restante do pacote" : view.kind === "balance" ? "Restante a pagar" : view.full ? "Pagamento para confirmar" : "Sinal para confirmar"}
             </p>
             <p className="text-4xl font-bold text-primary-text md:text-5xl">{formatBRL(view.amountCents)}</p>
-            {view.kind === "deposit" && view.priceCents > view.amountCents && (
+            {view.kind === "deposit" && !view.full && view.priceCents > view.amountCents && (
               <>
                 <div className="mt-3 h-2 overflow-hidden rounded-full bg-soft" aria-hidden="true">
                   <div className="h-full rounded-full bg-primary" style={{ width: `${done}%` }} />
@@ -461,9 +477,11 @@ function Summary({ view, left, paid }: { view: PayView; left: string | null; pai
       </div>
       {!paid && (
         <p className="mt-3 hidden px-1 text-sm font-semibold text-muted md:block">
-          {view.kind === "balance"
-            ? "Ao pagar, o estabelecimento recebe na hora e o comprovante fica aqui na página."
-            : "Ao pagar, seu horário confirma na hora e o recibo vai para o seu WhatsApp."}
+          {view.kind === "package"
+            ? "Ao pagar, as sessões do pacote são liberadas na hora e o comprovante fica aqui na página."
+            : view.kind === "package_balance" || view.kind === "balance"
+              ? "Ao pagar, o estabelecimento recebe na hora e o comprovante fica aqui na página."
+              : "Ao pagar, seu horário confirma na hora e o recibo vai para o seu WhatsApp."}
         </p>
       )}
     </>
@@ -633,14 +651,14 @@ function PixPanel({
   );
 }
 
-function Processing({ steps, slow, what }: { steps: Step[]; slow: boolean; what: string }) {
+function Processing({ steps, slow, what, full }: { steps: Step[]; slow: boolean; what: string; full: boolean }) {
   return (
     <div className="grid place-items-center gap-2 py-4 text-center" role="status" aria-live="polite">
       <div className="relative grid size-50 place-items-center">
         <span className="pay-orbit absolute inset-1.5 rounded-full" aria-hidden="true" />
         <Mascot mood="focused" size={130} />
       </div>
-      <h2 className="text-2xl font-bold">Pagando seu {what}</h2>
+      <h2 className="text-2xl font-bold">{full ? "Processando seu pagamento" : `Pagando seu ${what}`}</h2>
       <p className="min-h-5 text-sm font-semibold text-muted">
         {slow ? "A conexão está lenta, mas sigo tentando." : "Não feche esta tela."}
       </p>
@@ -652,7 +670,7 @@ function Processing({ steps, slow, what }: { steps: Step[]; slow: boolean; what:
             className="booking-step grid grid-cols-[24px_1fr] items-center gap-2.5 text-sm font-semibold"
           >
             <StepIcon />
-            <span>{label}</span>
+            <span>{what === "pacote" && i === 2 ? "Liberando suas sessões" : label}</span>
           </li>
         ))}
       </ul>
@@ -676,8 +694,13 @@ function ResultView({
   onRetryCard: () => void;
 }) {
   if (result.kind === "paid") {
-    const balance = view.kind === "balance";
-    const talk = contact(`Oi! Paguei o ${balance ? "restante" : "sinal"} da ${view.service} (${view.when}).`);
+    const pkg = view.pkg;
+    const balance = view.kind === "balance" || !!pkg;
+    const talk = contact(
+      pkg
+        ? `Oi! Paguei ${view.kind === "package_balance" ? "o restante do pacote" : "o pacote"} ${packageTitle(pkg.name)}.`
+        : `Oi! Paguei o ${payWord(view)} da ${view.service} (${view.when}).`,
+    );
     return (
       <div className="grid justify-items-center gap-2 text-center" aria-live="polite">
         {/* Abriu o link de novo depois de pago: mesma tela, sem animação */}
@@ -687,10 +710,19 @@ function ResultView({
           {balance ? "Obrigada" : `Até ${view.untilLabel}`}, {view.client} 💜
         </p>
         <dl className="booking-res glass mt-2 grid w-full max-w-sm rounded-2xl px-4 py-2 text-left text-sm">
-          <Row k="Serviço" v={view.service} />
-          <Row k="Quando" v={view.whenLong} />
+          {pkg ? (
+            <>
+              <Row k="Pacote" v={packageTitle(pkg.name)} />
+              <Row k="Sessões" v={String(pkg.sessions)} />
+            </>
+          ) : (
+            <>
+              <Row k="Serviço" v={view.service} />
+              <Row k="Quando" v={view.whenLong} />
+            </>
+          )}
           <Row
-            k={balance ? "Restante pago" : "Sinal pago"}
+            k={pkg ? "Pacote pago" : balance ? "Restante pago" : view.full ? "Pagamento total" : "Sinal pago"}
             v={`${formatBRL(view.amountCents)}${paidBy ? (paidBy === "pix" ? " · Pix" : " · Cartão") : ""}`}
             ok
           />
@@ -736,8 +768,8 @@ function ResultView({
         <ResultBubble kind="review" />
         <h1 className="text-2xl font-bold">Pagamento em análise</h1>
         <p className="max-w-[34ch] text-base font-semibold text-muted">
-          O Mercado Pago está conferindo. Costuma levar poucos minutos. Quando aprovar, seu horário confirma sozinho e
-          avisamos no WhatsApp.
+          O Mercado Pago está conferindo. Costuma levar poucos minutos. Quando aprovar, {view.pkg ? "as sessões são liberadas" : "seu horário confirma"} sozinho
+          {view.pkg ? "" : " e avisamos no WhatsApp"}.
         </p>
         <div className="mt-2 flex items-center gap-3 rounded-2xl border border-dashed border-wait/40 bg-surface px-4 py-3">
           <span className="pay-ping size-2.5 rounded-full bg-wait" aria-hidden="true" />
@@ -752,7 +784,7 @@ function ResultView({
       <h1 className="text-2xl font-bold">Pagamento não aprovado</h1>
       <p className="max-w-[34ch] text-base font-bold">{REJECT_TEXT[result.reason]}</p>
       <p className="max-w-[34ch] text-base font-semibold text-muted">
-        Nada foi cobrado e seu horário segue reservado até {view.expiresLabel}.
+        Nada foi cobrado e {view.pkg ? "seu pacote" : "seu horário"} segue reservado até {view.expiresLabel}.
       </p>
       <div className="booking-res mt-3 grid w-full max-w-sm gap-2">
         <button type="button" onClick={onPix} className="btn-tint min-h-13 rounded-full px-5 font-bold">
@@ -765,6 +797,9 @@ function ResultView({
     </div>
   );
 }
+
+/** "Pacote Limpeza" vira "Limpeza": a página já escreve "Pacote" antes. */
+const packageTitle = (name: string) => name.trim().replace(/^pacote\s+/i, "");
 
 function Row({ k, v, ok }: { k: string; v: string; ok?: boolean }) {
   return (
@@ -785,12 +820,9 @@ function Closed({
   contact: (text: string) => string | null;
 }) {
   const expired = state === "expired";
-  const what = view.kind === "balance" ? "restante" : "sinal";
-  const talk = contact(
-    expired
-      ? `Oi! Meu link do ${what} da ${view.service} (${view.when}) venceu. Pode mandar outro?`
-      : `Oi! Sobre o ${what} da ${view.service} (${view.when}).`,
-  );
+  const what = payWord(view);
+  const of = view.pkg ? `${what} ${packageTitle(view.pkg.name)}` : `${what} da ${view.service} (${view.when})`;
+  const talk = contact(expired ? `Oi! Meu link do ${of} venceu. Pode mandar outro?` : `Oi! Sobre o ${of}.`);
   return (
     <section
       className="glass mx-auto mt-8 grid w-full max-w-md justify-items-center gap-2 rounded-3xl p-6 text-center"
@@ -803,7 +835,7 @@ function Closed({
       <h1 className="text-2xl font-bold">{expired ? "Este link venceu" : "Este link não vale mais"}</h1>
       <p className="text-base font-semibold text-muted">
         {expired
-          ? `O prazo para o ${what} da ${view.service} (${view.whenLong}) acabou. ${talk ? "Toque abaixo para pedir um link novo." : `Peça um link novo para ${view.salon}.`}`
+          ? `O prazo para o ${view.pkg ? `${what} ${packageTitle(view.pkg.name)}` : `${what} da ${view.service} (${view.whenLong})`} acabou. ${talk ? "Toque abaixo para pedir um link novo." : `Peça um link novo para ${view.salon}.`}`
           : `Fale com ${view.salon} para combinar o ${what}.`}
       </p>
       {talk && (

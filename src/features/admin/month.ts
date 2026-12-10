@@ -14,6 +14,11 @@ export function shiftMonth(month: string, n: number): string {
   return `${d.getUTCFullYear()}-${String(d.getUTCMonth() + 1).padStart(2, "0")}`;
 }
 
+/** O mês é o atual (o seletor só olha para trás, nunca para o futuro). */
+export function isCurrentMonth(month: string, now: Date): boolean {
+  return month === monthKey(now);
+}
+
 /** Mês do ?mes= (YYYY-MM). Inválido, ausente ou no futuro vira o mês atual (UTC-3). */
 export function parseMonth(raw: unknown, now: Date): string {
   const cur = monthKey(now);
