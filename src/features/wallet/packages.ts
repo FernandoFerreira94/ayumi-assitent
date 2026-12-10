@@ -183,7 +183,7 @@ export async function setTemplatePaused(tx: Tx, id: string, paused: boolean): Pr
   return r.length > 0;
 }
 
-export type SellRefusal = "not_found" | "scheduled" | "ended" | "sold_out" | "already_bought" | "paused";
+export type SellRefusal = "not_found" | "scheduled" | "ended" | "sold_out" | "already_bought" | "paused" | "bad_price";
 
 /**
  * Vende um pacote para a cliente: copia o modelo, dá as sessões e grava o pagamento (entra no caixa do dia,
@@ -203,6 +203,10 @@ export async function sellPackage(
     createdBy?: string | null;
     /** obrigatório com `method: "link"`: valor a cobrar e quando enviar o link (null = já enviado/sem agenda) */
     link?: { chargeCents: number; linkAt: Date | null };
+    /** Preço final (com desconto) no lugar do calculado pelo modelo: 0 < x ≤ preço do modelo */
+    priceCents?: number;
+    /** Sinal + restante: cobra/paga só `depositCents` agora; o resto fica em `balanceCents` (0 < sinal < preço final) */
+    split?: { depositCents: number; balanceLinkAt: Date | null };
   },
 ): Promise<
   | {
@@ -249,7 +253,15 @@ export async function sellPackage(
     if (status !== "running") return { ok: false, reason: status };
   }
   if (input.method === "link" && !input.link) throw new Error("sellPackage: method 'link' exige `link`");
-  const price = packagePrice(t, t.servicePriceCents);
+  const modelPrice = packagePrice(t, t.servicePriceCents);
+  const price = input.priceCents ?? modelPrice;
+  if (input.priceCents !== undefined && (!Number.isInteger(price) || price <= 0 || price > modelPrice))
+    return { ok: false, reason: "bad_price" };
+  const split = input.split;
+  if (split && (!Number.isInteger(split.depositCents) || split.depositCents <= 0 || split.depositCents >= price))
+    return { ok: false, reason: "bad_price" };
+  if (split && input.method === "link" && input.link?.chargeCents !== split.depositCents)
+    return { ok: false, reason: "bad_price" };
   const days = t.validDays ?? (await getWalletSettings(tx)).packageValidDays;
   const expiresOn = packageExpiresOn(input.today, days);
   const [p] = await tx
@@ -269,6 +281,7 @@ export async function sellPackage(
       ...(input.method === "link" && input.link
         ? { awaitingCents: input.link.chargeCents, linkAt: input.link.linkAt }
         : {}),
+      ...(split ? { balanceCents: price - split.depositCents, balanceLinkAt: split.balanceLinkAt } : {}),
     })
     .returning({ id: clientPackages.id });
   const sold = {
@@ -292,7 +305,7 @@ export async function sellPackage(
     .values([
       { ...base, kind: "session_grant" as const, sessions: t.sessionsTotal, reason: `Pacote ${t.name}` },
       ...(price > 0
-        ? [{ ...base, kind: "payment" as const, amountCents: price, method: input.method, reason: `Pacote ${t.name}` }]
+        ? [{ ...base, kind: "payment" as const, amountCents: split?.depositCents ?? price, method: input.method, reason: `Pacote ${t.name}` }]
         : []),
     ]);
   return sold;
@@ -485,6 +498,12 @@ export type ClientPackage = {
   payState: PackagePayState;
   awaitingCents: number | null;
   linkAt: Date | null;
+  /** Venda com sinal: restante a receber (nulo = sem restante) */
+  balanceCents: number | null;
+  /** Quando enviar o link do restante */
+  balanceLinkAt: Date | null;
+  /** O link do restante venceu sem outro aberto */
+  balanceLinkExpired: boolean;
   /** Aguardando pagamento e o link enviado venceu (48 h) sem outro aberto: a carteira diz "Link vencido" */
   linkExpired: boolean;
   /** Quanto entrou de fato pelo pacote (pagamentos no extrato); 0 enquanto pendente */
@@ -504,6 +523,8 @@ export async function clientPackageList(tx: Tx, clientId: string, today: string)
       expiresOn: clientPackages.expiresOn,
       awaitingCents: clientPackages.awaitingCents,
       linkAt: clientPackages.linkAt,
+      balanceCents: clientPackages.balanceCents,
+      balanceLinkAt: clientPackages.balanceLinkAt,
       cancelledAt: clientPackages.cancelledAt,
     })
     .from(clientPackages)
@@ -526,7 +547,7 @@ export async function clientPackageList(tx: Tx, clientId: string, today: string)
       ),
     );
   const charges = await tx
-    .select({ pkgId: paymentsOnline.clientPackageId, status: paymentsOnline.status })
+    .select({ pkgId: paymentsOnline.clientPackageId, status: paymentsOnline.status, kind: paymentsOnline.kind })
     .from(paymentsOnline)
     .where(
       and(
@@ -537,7 +558,8 @@ export async function clientPackageList(tx: Tx, clientId: string, today: string)
         inArray(paymentsOnline.status, ["open", "expired"]),
       ),
     );
-  const chargeStates = (id: string) => charges.filter((c) => c.pkgId === id).map((c) => c.status);
+  const chargeStates = (id: string, balance = false) =>
+    charges.filter((c) => c.pkgId === id && (c.kind === "package_balance") === balance).map((c) => c.status);
   return pkgs.map(({ cancelledAt, ...p }) => {
     const left = packageSessionsLeft(moves, p.id);
     // Sem pagamento não há `session_grant`: o saldo do extrato só tem reservas (negativo); o pacote conta o total
@@ -550,6 +572,10 @@ export async function clientPackageList(tx: Tx, clientId: string, today: string)
       expired: p.expiresOn !== null && p.expiresOn < today,
       payState: packagePayState({ ...p, cancelledAt }),
       linkExpired: pending && !chargeStates(p.id).includes("open") && chargeStates(p.id).includes("expired"),
+      balanceLinkExpired:
+        p.balanceCents !== null &&
+        !chargeStates(p.id, true).includes("open") &&
+        chargeStates(p.id, true).includes("expired"),
       paidCents: moves
         .filter((m) => m.clientPackageId === p.id && m.kind === "payment")
         .reduce((sum, m) => sum + m.amountCents, 0),

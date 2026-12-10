@@ -467,6 +467,7 @@ const REFUSAL: Record<SellRefusal, ErrorCode> = {
   sold_out: "PROMO_SOLD_OUT",
   already_bought: "PROMO_ALREADY_BOUGHT",
   paused: "PROMO_PAUSED",
+  bad_price: "VALIDATION",
 };
 
 /** Promoções de desconto (com situação, usos e o texto para divulgar). */

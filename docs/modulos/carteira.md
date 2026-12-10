@@ -210,6 +210,11 @@ Assinatura da própria Bubbly pelo Mercado Pago (desligada por `BILLING_ENABLED`
 - `webhook.ts` + rota `POST /api/billing/mercadopago` (07/12): `handleBillingWebhook(req, gw, env?, now?, hooks?)`. Confere `x-signature` com `MP_BILLING_WEBHOOK_SECRET` (`verifyMpSignature` de payments) → 401; `BILLING_ENABLED` desligado → 200 `disabled` sem tocar no banco. Só os tópicos `subscription_preapproval` e `subscription_authorized_payment` agem (o resto = `ignored`); nunca confia no corpo, relê na API e aplica via `apply.ts`. Evento `billing:<tópico>:<x-request-id>` em `billing_events` (repetido já processado = `duplicate`; `processed_at` marcado ao fim). Com `MP_BILLING_COLLECTOR_ID` definido, recebedor lido (`MpPreapproval.collectorId`, para a cobrança do ciclo lê o preapproval dela) diferente = `ignored`. `cancelOldMpId` → `gw.cancelPreapproval` depois do commit (falha só é logada); `past_due` chama `hooks.notifyPastDue(tenantId)` (no-op até a Task 8). Erro inesperado (inclui índice único do apply) propaga e a rota responde 500 para o MP reenviar.
 - Testes: `tests/unit/billing-rules.test.ts`, `tests/db/billing-apply.test.ts`, `tests/db/billing-webhook.test.ts`.
 
+## Pacote com desconto e sinal + restante (10/12, migration 0132)
+
+- **Migration `0132_package_balance`** (só aditiva): `client_packages.balance_cents` / `balance_link_at` / `balance_link_sent_at` (nulas), `payments_online.kind` ganha `'package_balance'` (check recriado) e índice parcial `client_packages_balance_due_idx`. Aplicar em produção só no merge, com OK do dono.
+- **`sellPackage`** (`wallet/packages.ts`): `priceCents` substitui o preço do modelo (0 < x ≤ preço do modelo, senão `bad_price`, mapeado a `VALIDATION` em `wallet/actions.ts`). `split: { depositCents, balanceLinkAt }`: 0 < sinal < preço final; `balance_cents = preço − sinal`; com `method: "link"`, `link.chargeCents` tem de ser o sinal; método pago grava o `payment` só do sinal. `activatePaidPackage` não zera o restante. `clientPackageList` devolve `balanceCents`, `balanceLinkAt`, `balanceLinkExpired`.
+
 ## Venda de pacote por link de pagamento (09/12, migrations 0128 e 0129)
 
 Plano: `docs/superpowers/plans/2026-12-08-venda-pacote-link-agendado.md`. Mesmo Mercado Pago do sinal (só com `MP_ENABLED` e `deposit_mode = 'mercadopago'`); sem isso a folha "Vender pacote" não mostra a forma **Link**.
