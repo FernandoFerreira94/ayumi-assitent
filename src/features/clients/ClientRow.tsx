@@ -14,6 +14,7 @@ import type { ActionResult } from "@/lib/errors";
 import { BirthdayField, InstagramField, PhoneField } from "./ContactFields";
 import { grantBirthdayGift } from "./birthday-actions";
 import { removeFromWaitlistAction } from "@/features/waitlist/actions";
+import { tagClass } from "@/features/waitlist/queue-tag";
 import { WaitlistSheet } from "@/features/waitlist/WaitlistSheet";
 import { deleteClient, loadClientCard, updateClient, type ClientCard } from "./actions";
 import { formatBRL } from "@/lib/dates";
@@ -775,6 +776,7 @@ function WaitlistLine({
         <span className="block font-bold">
           {entry.services} <span className="font-semibold text-muted">· {entry.preference}</span>
         </span>
+        <span className={`mt-1 inline-block ${tagClass(entry.tag.tone)}`}>{entry.tag.label}</span>
       </p>
       <button
         type="button"
