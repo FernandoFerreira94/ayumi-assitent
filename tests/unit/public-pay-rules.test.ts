@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { HOLD_MINUTES, payAmount, payOptions } from "@/features/public-booking/pay-rules";
+import { canPayFor, HOLD_MINUTES, payAmount, payOptions, payChoices } from "@/features/public-booking/pay-rules";
 
 const cfg = (o: Partial<{ needsOk: boolean; payFull: boolean; payOnline: boolean }> = {}) => ({
   needsOk: false,
@@ -36,5 +36,27 @@ describe("payAmount", () => {
   });
   it("reserva de 30 minutos", () => {
     expect(HOLD_MINUTES).toBe(30);
+  });
+});
+
+describe("canPayFor", () => {
+  const now = new Date("2026-12-10T12:00:00Z");
+  it("não cabe link para horário a menos de 2h30", () => {
+    expect(canPayFor(new Date("2026-12-10T14:29:00Z"), now)).toBe(false);
+    expect(canPayFor(new Date("2026-12-10T12:30:00Z"), now)).toBe(false);
+  });
+  it("cabe a partir de 2h30 (2 h de antecedência + 30 min do Pix)", () => {
+    expect(canPayFor(new Date("2026-12-10T14:30:00Z"), now)).toBe(true);
+    expect(canPayFor(new Date("2026-12-12T14:00:00Z"), now)).toBe(true);
+  });
+});
+
+describe("payChoices", () => {
+  it("horário perto: só 'no atendimento'; serviço com sinal fica sem opção", () => {
+    expect(payChoices(["local", "full"], false)).toEqual(["local"]);
+    expect(payChoices(["deposit", "full"], false)).toEqual([]);
+  });
+  it("horário que dá para pagar: mantém tudo", () => {
+    expect(payChoices(["deposit", "full"], true)).toEqual(["deposit", "full"]);
   });
 });

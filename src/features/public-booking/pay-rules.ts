@@ -1,3 +1,5 @@
+import { chargeExpiry } from "@/features/payments/confirm-rules";
+
 /** Como a cliente paga ao agendar pelo link. */
 export type PublicPay = "local" | "deposit" | "full";
 
@@ -22,4 +24,14 @@ export function payOptions(
 export function payAmount(pay: PublicPay, priceCents: number, depositPct: number): number {
   if (pay === "deposit") return Math.round((priceCents * depositPct) / 100);
   return pay === "full" ? priceCents : 0;
+}
+
+/** Dá para abrir o link de pagamento para este horário? (24 h ou 2 h antes, mínimo de 30 min: a regra da cobrança) */
+export function canPayFor(startsAt: Date, now: Date): boolean {
+  return chargeExpiry(startsAt, now) !== null;
+}
+
+/** Opções que a tela mostra para o horário escolhido: perto demais, só pagar no atendimento (vazio se o serviço pede sinal). */
+export function payChoices(options: PublicPay[], canPay: boolean): PublicPay[] {
+  return canPay ? options : options.filter((o) => o === "local");
 }

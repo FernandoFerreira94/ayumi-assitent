@@ -4,6 +4,7 @@ import { cookies, headers } from "next/headers";
 import { z } from "zod";
 import { withTenant } from "@/db/client";
 import { bookPublic, joinWaitlistPublic } from "@/features/public-booking/book";
+import { loadClientHome, type ClientHome } from "@/features/public-booking/home";
 import { DEVICE_DAYS, deviceCookieName, forgetDevice } from "@/features/public-booking/identity";
 import { requestCode, verifyCode } from "@/features/public-booking/otp";
 import { loadPublicSlots, tenantBySlug } from "@/features/public-booking/public";
@@ -72,6 +73,15 @@ export async function forgetDeviceAction(slug: string): Promise<ActionResult> {
   if (t && token) await withTenant(t.id, (tx) => forgetDevice(tx, t.id, token));
   jar.set(name, "", { httpOnly: true, secure: process.env.NODE_ENV === "production", sameSite: "lax", path: `/s/${p.data}`, maxAge: 0 });
   return { ok: true, data: undefined };
+}
+
+/** Folha "Ver todas": as visitas da cliente do aparelho lembrado (até 50). Sem cookie válido → null. */
+export async function loadVisitsAction(slug: string): Promise<ActionResult<ClientHome["visits"]>> {
+  const p = slugSchema.safeParse(slug);
+  if (!p.success) return fail("VALIDATION");
+  const token = (await cookies()).get(deviceCookieName(p.data))?.value;
+  const home = token ? await loadClientHome(p.data, token, new Date(), { visitsLimit: 50 }) : null;
+  return home ? { ok: true, data: home.visits } : fail("TICKET_INVALID");
 }
 
 /** Sem `ticket`, quem agenda é o aparelho lembrado (cookie); sem nenhum dos dois, TICKET_INVALID (decidido em `bookPublic`). */

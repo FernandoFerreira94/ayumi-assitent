@@ -19,7 +19,15 @@ export type PublicService = {
   depositCents: number;
 };
 /** `contactPhone`: telefone do estabelecimento (E.164) só para o link "Chamar no WhatsApp"; null se não cadastrou. */
-export type PublicPage = { tenantId: string; name: string; contactPhone: string | null; services: PublicService[] };
+export type PublicPage = {
+  tenantId: string;
+  name: string;
+  contactPhone: string | null;
+  /** Dias de agenda aberta (7, 14 ou 30) e se a fila de espera está ligada: a página usa nos textos e no cartão da fila. */
+  windowDays: number;
+  waitlistOn: boolean;
+  services: PublicService[];
+};
 
 /**
  * Estabelecimento com o link ligado; sem RLS de propósito (a página é pública e ainda não sabe de quem é).
@@ -72,7 +80,7 @@ export async function loadPublicPage(slug: string, now: Date): Promise<PublicPag
       depositCents: payAmount("deposit", s.priceCents, pct),
     }));
   });
-  return { tenantId: t.id, name: t.name, contactPhone: t.businessPhone, services: list };
+  return { tenantId: t.id, name: t.name, contactPhone: t.businessPhone, windowDays: t.windowDays, waitlistOn: t.waitlistOn, services: list };
 }
 
 /**
