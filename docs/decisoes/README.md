@@ -71,6 +71,7 @@ Onde moram os planos: `docs/superpowers/` (repo), pasta do projeto `/mnt/project
 | Várias Points com nome, uma cobrança por vez em cada; só dono/gerente gerencia | 04/12 | Controle e segurança | 📝 | idem §6.9 |
 | Guia "Confira seus ajustes" logo após conectar o MP (taxas, juros, Points, chave Pix, recibo) | 04/12 | Nada fica mal configurado | 📝 | idem §6.9 |
 | Taxa da maquininha repassada na comissão só para parceiro/aluguel; bloqueada para CLT | 04/12 | Leitura jurídica (TST); **confirmar com contador** | 📝 | idem §6.6 |
+| Agendamento online v2: celular lembrado 180 dias (cookie httpOnly, só hash no banco, "Não é você?"), histórico só no aparelho confirmado, pagar sinal/total pelo link com o Mercado Pago do estabelecimento (reserva de 30 min) e fila de espera pelo link | 10/12 | Menos atrito para quem volta, sem login e sem expor dados; o convite pelo WhatsApp é de outra entrega (lista de espera) | 🛠️ | `docs/superpowers/specs/2026-12-10-agendamento-online-v2-design.md`, `docs/modulos/agendamento-online.md` |
 
 ## Produtos
 

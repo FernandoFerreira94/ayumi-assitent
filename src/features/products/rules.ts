@@ -165,3 +165,45 @@ export function suggestionsFor(segments: readonly string[]): Suggestion[] {
   const seen = new Set<string>();
   return lists.flat().filter((s) => !seen.has(s.name) && seen.add(s.name));
 }
+
+/** Movimento do mês para o card "Entrou de mercadoria": `qty` com sinal, `day` no fuso de Brasília. */
+export type MonthMove = { kind: StockKind; qty: number; day: number; unitCostCents: number | null };
+
+export type MonthSummary = {
+  /** Custo do que entrou (compras), sem lucro */
+  inCents: number;
+  inQty: number;
+  purchases: number;
+  /** Custo das compras por semana do mês (dias 1–7, 8–14, 15–21, 22 em diante) */
+  weeks: [number, number, number, number];
+  /** Custo do que saiu em uso no salão (líquido: estorno de atendimento devolve) */
+  usedCents: number;
+  lossCents: number;
+};
+
+/** Resumo do mês. Compra sem custo conta na quantidade, não no valor; contagem não entra (é ajuste). */
+export function monthSummary(moves: MonthMove[]): MonthSummary {
+  const s: MonthSummary = { inCents: 0, inQty: 0, purchases: 0, weeks: [0, 0, 0, 0], usedCents: 0, lossCents: 0 };
+  for (const m of moves) {
+    const cost = m.unitCostCents ?? 0;
+    if (m.kind === "purchase") {
+      s.inQty += m.qty;
+      s.inCents += m.qty * cost;
+      if (m.qty > 0) s.purchases += 1;
+      s.weeks[Math.min(3, Math.floor((m.day - 1) / 7))] += m.qty * cost;
+    } else if (m.kind === "internal_use") s.usedCents -= m.qty * cost;
+    else if (m.kind === "loss") s.lossCents -= m.qty * cost;
+  }
+  return s;
+}
+
+/** Margem média (sobre o preço) dos produtos de revenda com preço e custo; null quando nenhum tem. */
+export function resaleMarginPct(
+  rows: { useKind: UseKind; priceCents: number | null; costCents: number | null }[],
+): number | null {
+  const margins = rows
+    .filter((r) => r.useKind !== "internal")
+    .map((r) => marginPct(r.priceCents, r.costCents))
+    .filter((m): m is number => m !== null);
+  return margins.length ? Math.round(margins.reduce((a, b) => a + b, 0) / margins.length) : null;
+}

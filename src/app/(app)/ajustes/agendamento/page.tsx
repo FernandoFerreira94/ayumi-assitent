@@ -2,7 +2,7 @@ import type { Metadata } from "next";
 import { PageShell } from "@/components/ui/PageShell";
 import { withTenant } from "@/db/client";
 import { loadPublicSettings } from "@/features/public-booking/settings";
-import { SettingsSheet } from "@/features/public-booking/SettingsSheet";
+import { OnlineCard } from "@/features/public-booking/OnlineCard";
 import { requireTenant } from "@/lib/tenant";
 
 export const metadata: Metadata = { title: "Agendamento online" };
@@ -14,7 +14,7 @@ export default async function AgendamentoPage() {
   return (
     <PageShell back backDesktop backHref="/ajustes" title="Agendamento online">
       <section id="agendamento" aria-label="Agendamento online" className="scroll-mt-6">
-        <SettingsSheet settings={settings} />
+        <OnlineCard settings={settings} />
       </section>
     </PageShell>
   );

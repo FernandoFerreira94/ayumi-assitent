@@ -25,12 +25,17 @@ export async function sendDepositDue(
   send: (text: string) => Promise<{ id: string | null }>,
 ): Promise<{ text: string; id: string | null }> {
   return tx.transaction(async (sp) => {
-    const charge = salon.depositMode === "mercadopago" && mpEnabled() ? await openCharge(sp, appointmentId, now) : null;
     // "Pagamento" no lugar de "sinal" quando o pedido cobre o total (uma verdade só: o que está no agendamento)
     const [ap] = await sp
-      .select({ requested: appointments.depositRequestedCents, owed: owedCentsSql })
+      .select({ requested: appointments.depositRequestedCents, owed: owedCentsSql, hold: appointments.publicHoldUntil })
       .from(appointments)
       .where(eq(appointments.id, appointmentId));
+    // Reserva do link ainda aberta: o novo link não vale além dela; reserva já vencida: sem link (vai a chave Pix)
+    const holdOpen = !ap?.hold || ap.hold > now;
+    const charge =
+      salon.depositMode === "mercadopago" && mpEnabled() && holdOpen
+        ? await openCharge(sp, appointmentId, now, ap?.hold ? { maxExpiry: ap.hold } : {})
+        : null;
     const full = !!ap && isFullRequest(ap.requested, ap.owed);
     const deposit = charge
       ? { cents: charge.amountCents, payUrl: payLinkUrl(charge.linkToken), full }

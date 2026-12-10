@@ -45,10 +45,16 @@ export type OpenCharge = { id: string; linkToken: string; amountCents: number; e
 
 /**
  * Abre (ou reaproveita) a cobrança do sinal pedido de um horário. null quando o estabelecimento não usa o
- * Mercado Pago, a conta não está ativa, não falta sinal ou não dá tempo (menos de 30 min de validade).
+ * Mercado Pago (`deposit_mode`), não falta sinal ou não dá tempo (`chargeExpiry` garante ao menos 30 min de validade).
+ * Conta do Mercado Pago ativa é conferida por quem chama (`payOnlineFor`).
  * Reaproveitar troca o token do link (o antigo deixa de abrir): o banco só guarda o hash.
  */
-export async function openCharge(tx: Tx, appointmentId: string, now = new Date()): Promise<OpenCharge | null> {
+export async function openCharge(
+  tx: Tx,
+  appointmentId: string,
+  now = new Date(),
+  opts: { maxExpiry?: Date } = {},
+): Promise<OpenCharge | null> {
   const [a] = await tx
     .select({
       tenantId: appointments.tenantId,
@@ -63,7 +69,9 @@ export async function openCharge(tx: Tx, appointmentId: string, now = new Date()
     .where(eq(appointments.id, appointmentId));
   if (!a || a.mode !== "mercadopago" || !a.requested || !LIVE.has(a.status)) return null;
   const amountCents = a.requested - (await appointmentPaidCents(tx, appointmentId));
-  const expiresAt = chargeExpiry(a.startsAt, now);
+  const base = chargeExpiry(a.startsAt, now);
+  // Teto de validade (reserva do link público: 30 min); `chargeExpiry` já garante >= 30 min e o teto é now + 30 min
+  const expiresAt = base && opts.maxExpiry && opts.maxExpiry < base ? opts.maxExpiry : base;
   if (amountCents <= 0 || !expiresAt) return null;
   const linkToken = randomBytes(24).toString("base64url");
   const [open] = await tx
@@ -286,7 +294,11 @@ export async function applyProviderPayment(
   const [a] = await tx
     .select({ status: appointments.status, startsAt: appointments.startsAt })
     .from(appointments)
-    .where(eq(appointments.id, appointmentId));
+    .where(eq(appointments.id, appointmentId))
+    // Trava o horário antes de ler o status e gravar o pagamento: o worker de reservas vencidas
+    // (releaseExpiredHolds) trava a mesma linha, então um decide antes do outro (nunca cancela com pagamento no ar).
+    // Ordem de travas: appointments -> payments_online/ledger, igual ao worker; ninguém aqui trava payments_online antes.
+    .for("update");
   const wasPending = await depositPending(tx, appointmentId);
   const intoAppointment = !!a && wasPending && LIVE.has(a.status) && a.startsAt > now;
   const wrote = await recordPayment(tx, {
@@ -305,6 +317,8 @@ export async function applyProviderPayment(
     .set({ status: "paid", paidAt: now, mpPaymentId: p.id, method: p.method })
     .where(eq(paymentsOnline.id, c.id));
   if (!intoAppointment) return "late_credit";
+  // Pagou dentro da reserva do link público: ela deixa de valer e a confirmação/recibo seguem como sempre
+  await tx.update(appointments).set({ publicHoldUntil: null }).where(eq(appointments.id, appointmentId));
   await afterPaymentChange(tx, appointmentId, wasPending, true, now);
   // Pago no Mercado Pago não tem Desfazer: o horário confirma já (mesmo sem WhatsApp conectado) e o recibo pode
   // sair na hora (sendDepositNoticesNow, depois do commit)
