@@ -303,6 +303,8 @@ export async function applyProviderPayment(
     .set({ status: "paid", paidAt: now, mpPaymentId: p.id, method: p.method })
     .where(eq(paymentsOnline.id, c.id));
   if (!intoAppointment) return "late_credit";
+  // Pagou dentro da reserva do link público: ela deixa de valer e a confirmação/recibo seguem como sempre
+  await tx.update(appointments).set({ publicHoldUntil: null }).where(eq(appointments.id, appointmentId));
   await afterPaymentChange(tx, appointmentId, wasPending, true, now);
   // Pago no Mercado Pago não tem Desfazer: o horário confirma já (mesmo sem WhatsApp conectado) e o recibo pode
   // sair na hora (sendDepositNoticesNow, depois do commit)

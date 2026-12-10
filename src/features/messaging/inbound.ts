@@ -314,6 +314,7 @@ export async function handleInbound(msg: InboundText, deps: InboundDeps): Promis
             isNotNull(appointments.reminderSentAt),
             isNull(appointments.replyAt),
             eq(appointments.awaitingOwner, false),
+            isNull(appointments.publicHoldUntil),
             inArray(appointments.status, ["pending_confirmation", "confirmed"]),
             gt(appointments.startsAt, now),
           ),
@@ -614,6 +615,7 @@ export async function handleInbound(msg: InboundText, deps: InboundDeps): Promis
             eq(appointments.id, apptId),
             // Agendamento do link ainda sem o ok da dona nunca é confirmado pela cliente
             eq(appointments.awaitingOwner, false),
+            isNull(appointments.publicHoldUntil),
             // Comparação em milissegundos (o Date do JS não guarda os microssegundos do Postgres)
             sql`date_trunc('milliseconds', ${appointments.startsAt}) = ${target!.startsAt.toISOString()}::timestamptz`,
             inArray(appointments.status, ["pending_confirmation", "confirmed", "reschedule_requested"]),
