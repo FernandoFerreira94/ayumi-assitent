@@ -31,7 +31,7 @@ export type PayMove = {
   /** Comprovante aceito do horário (imagem em /api/deposit-proofs/<id>, some em 90 dias). */
   proofId: string | null;
   /** Aguardando/vencido pelo Mercado Pago: era o link do sinal ou o do restante (ausente = sinal). */
-  chargeKind?: "deposit" | "balance" | "package";
+  chargeKind?: "deposit" | "balance" | "package" | "package_balance";
 };
 
 export type LedgerRow = {

@@ -954,11 +954,19 @@ export const clientPackages = pgTable(
     linkAt: timestamp("link_at", { withTimezone: true }),
     linkSentAt: timestamp("link_sent_at", { withTimezone: true }),
     cancelledAt: timestamp("cancelled_at", { withTimezone: true }),
+    /** Venda com sinal (0132): restante a receber depois do sinal; nulo = sem restante */
+    balanceCents: integer("balance_cents"),
+    /** Quando enviar o link do restante */
+    balanceLinkAt: timestamp("balance_link_at", { withTimezone: true }),
+    balanceLinkSentAt: timestamp("balance_link_sent_at", { withTimezone: true }),
   },
   (t) => [
     index("client_packages_link_due_idx")
       .on(t.linkAt)
       .where(sql`${t.linkAt} is not null and ${t.cancelledAt} is null`),
+    index("client_packages_balance_due_idx")
+      .on(t.balanceLinkAt)
+      .where(sql`${t.balanceLinkAt} is not null and ${t.cancelledAt} is null`),
   ],
 );
 
@@ -980,7 +988,7 @@ export const paymentAccounts = pgTable("payment_accounts", {
   updatedAt: timestamp("updated_at", { withTimezone: true }).notNull().defaultNow(),
 });
 
-export type ChargeKind = "deposit" | "balance" | "package";
+export type ChargeKind = "deposit" | "balance" | "package" | "package_balance";
 export type ChargeStatus = "open" | "paid" | "expired" | "mismatch" | "refunded" | "cancelled";
 
 /** Cobrança de sinal pelo Mercado Pago (0085). O link da cliente guarda só o hash do token. */
@@ -996,7 +1004,7 @@ export const paymentsOnline = pgTable(
     clientPackageId: uuid("client_package_id").references(() => clientPackages.id),
     clientId: uuid("client_id").notNull(),
     amountCents: integer("amount_cents").notNull(),
-    /** 'deposit' = sinal; 'balance' = restante enviado pelo botão "Enviar link do restante" (0091); 'package' = venda de pacote por link (0128) */
+    /** 'deposit' = sinal; 'balance' = restante enviado pelo botão "Enviar link do restante" (0091); 'package' = venda de pacote por link (0128); 'package_balance' = restante do pacote (0132) */
     kind: text("kind").$type<ChargeKind>().notNull().default("deposit"),
     status: text("status").$type<ChargeStatus>().notNull().default("open"),
     method: text("method").$type<"pix" | "cartao">(),

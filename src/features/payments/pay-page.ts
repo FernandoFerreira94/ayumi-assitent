@@ -27,7 +27,7 @@ export type PayState = "open" | "paid" | "expired" | "closed";
 export type PayView = {
   state: PayState;
   /** 'balance' = link do restante (a página fala em "restante", não em "sinal", e não pede confirmar o horário) */
-  kind: "deposit" | "balance" | "package";
+  kind: "deposit" | "balance" | "package" | "package_balance";
   /** Cobrança de pacote (venda por link): nome e sessões; null nos demais. A página não fala de horário. */
   pkg: { name: string; sessions: number } | null;
   salon: string;
