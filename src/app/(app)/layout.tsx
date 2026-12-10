@@ -16,6 +16,7 @@ import { QuickBook } from "@/features/appointments/QuickBook";
 import { ReturnPrompt } from "@/features/returns/ReturnPrompt";
 import { ConversationHost } from "@/features/messaging/ConversationHost";
 import { NoticeHost } from "@/features/owner-notices/NoticeHost";
+import { SearchHost } from "@/features/search/SearchHost";
 import { ProofHost } from "@/features/deposit-proofs/ProofHost";
 import { TourGate } from "@/features/tour/TourGate";
 import { LoadingRegion, Skeleton } from "@/components/ui/Skeleton";
@@ -87,6 +88,10 @@ export default function AppLayout({ children }: LayoutProps<"/">) {
         <QuickBook />
       </Suspense>
       <ReturnPrompt />
+      {/* Lupa do topo, campo do menu e Ctrl+K: busca de telas, seções e folhas por cima da tela atual */}
+      <Suspense fallback={null}>
+        <SearchHost />
+      </Suspense>
       <Suspense fallback={null}>
         <TourGate />
       </Suspense>
