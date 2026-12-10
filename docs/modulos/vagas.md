@@ -30,3 +30,4 @@ Atualizado em 07/12/2026 (main em #384).
 
 ## Lista de espera (08/12, onda 2)
 - Horário livre que serve para alguém da lista vira aviso no sino e push (`features/waitlist`, ver avisos-push.md); "Agendar" no aviso grava o agendamento e tira a entrada da fila (ver agenda.md). Sem tela própria nem ajuste.
+- 10/12: aviso mostra a data (`openingLabel`: "Abriu sex 10/12 · 9h"; convite "na sexta, 10/12, às 9h"). Folha `WaitlistSheet` com ícones nos títulos (`TileTitle`).

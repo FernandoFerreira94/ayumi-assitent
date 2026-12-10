@@ -11,6 +11,7 @@ import {
   setPackageLinkAtAction,
 } from "../actions";
 import { LinkWhenPicker, linkMoment, type LinkWhen } from "./package-link-when";
+import { PayoutChip } from "@/features/payments/ui/PayoutChip";
 
 export type PackagePayInfo = {
   id: string;
@@ -179,6 +180,7 @@ export function PackagePayBadge({
         </div>
       ) : (
         <div className="flex flex-wrap gap-2">
+          <PayoutChip className="basis-full" />
           {scheduled ? (
             <>
               <button type="button" disabled={pending} onClick={sendNow} className={btnTint}>

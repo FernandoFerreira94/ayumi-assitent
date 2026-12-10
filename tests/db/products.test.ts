@@ -152,6 +152,21 @@ d("produtos e extrato de estoque (Postgres real)", () => {
       expect(n).toBe(2);
     });
 
+    it("contagem de Tirar do estoque não sobe o saldo", async () => {
+      const id = await create("Água com gás");
+      await withTenant(C, (tx) => core.addStockMove(tx, { tenantId: C, productId: id, kind: "purchase", qty: 5 }));
+      await expect(
+        withTenant(C, (tx) =>
+          core.addStockMove(tx, { tenantId: C, productId: id, kind: "count", qty: 0, counted: 8, lowerOnly: true }),
+        ),
+      ).rejects.toThrow(/acima do estoque/);
+      expect(await stockOf(id)).toBe(5);
+      await withTenant(C, (tx) =>
+        core.addStockMove(tx, { tenantId: C, productId: id, kind: "count", qty: 0, counted: 4, lowerOnly: true }),
+      );
+      expect(await stockOf(id)).toBe(4);
+    });
+
     it("excluir produto com movimento arquiva", async () => {
       const semMov = await create("Colônia");
       expect(await withTenant(C, (tx) => core.deleteProduct(tx, semMov))).toBe("deleted");
