@@ -6,12 +6,15 @@ import { formatBRL, todayStr } from "@/lib/dates";
 import type { ActionResult } from "@/lib/errors";
 import {
   cancelPackageSaleAction,
+  packageBalanceAction,
   resendPackageLinkAction,
   sendPackageLinkNowAction,
   setPackageLinkAtAction,
 } from "../actions";
 import { LinkWhenPicker, linkMoment, type LinkWhen } from "./package-link-when";
-import { PayoutChip } from "@/features/payments/ui/PayoutChip";
+import { METHOD_LABEL, PAYMENT_METHODS, type PaymentMethod } from "@/features/appointments/payment";
+import { chip } from "@/features/appointments/booking-ui";
+import { PayoutChip, usePayout } from "@/features/payments/ui/PayoutChip";
 
 export type PackagePayInfo = {
   id: string;
@@ -28,6 +31,12 @@ export type PackagePayInfo = {
   sessionsTotal: number;
   /** AAAA-MM-DD */
   expiresOn: string | null;
+  /** Venda com sinal: restante a receber (nulo ou 0 = sem restante) */
+  balanceCents?: number | null;
+  /** Quando o link do restante sai (agendado) */
+  balanceLinkAt?: string | Date | null;
+  /** O link do restante venceu sem outro aberto */
+  balanceLinkExpired?: boolean;
 };
 
 const pill = "inline-flex shrink-0 items-center rounded-full px-2.5 py-1 text-xs font-bold";
@@ -54,20 +63,28 @@ function expiryText(expiresOn: string | null): string {
 export function PackagePayBadge({
   pkg,
   clientFirstName,
+  clientHasPhone = false,
   onChanged,
 }: {
   pkg: PackagePayInfo;
   clientFirstName: string;
+  /** O link do restante vai pelo WhatsApp: sem telefone o botão não aparece */
+  clientHasPhone?: boolean;
   onChanged: () => void;
 }) {
   const [pending, start] = useTransition();
-  const [mode, setMode] = useState<"idle" | "edit" | "cancel">("idle");
+  const [mode, setMode] = useState<"idle" | "edit" | "cancel" | "received">("idle");
+  const [method, setMethod] = useState<PaymentMethod | null>(null);
+  const due = pkg.payState === "paid" && (pkg.balanceCents ?? 0) > 0 ? (pkg.balanceCents ?? 0) : 0;
+  // Só pede a busca da forma de receber quando há restante (o chip do pacote já a pede nos outros estados)
+  const payout = usePayout(due === 0);
   const [when, setWhen] = useState<LinkWhen | null>(null);
   const root = useRef<HTMLDivElement>(null);
   // Botão que abriu o bloco: o foco volta para ele ao fechar (o botão sai da árvore enquanto o bloco está aberto)
   const opener = useRef<string | null>(null);
   const editing = mode === "edit";
   const confirming = mode === "cancel";
+  const receiving = mode === "received";
 
   useEffect(() => {
     const el = root.current;
@@ -77,7 +94,7 @@ export function PackagePayBadge({
     opener.current = null;
   }, [mode]);
 
-  const open = (m: "edit" | "cancel") => {
+  const open = (m: "edit" | "cancel" | "received") => {
     opener.current = m;
     setMode(m);
   };
@@ -104,12 +121,93 @@ export function PackagePayBadge({
   }
 
   if (pkg.payState === "paid") {
-    return (
+    const paidLine = (
       <div className="grid gap-1">
         <span className={`${pill} justify-self-start bg-ok-bg text-ok`}>Ativo</span>
         <p className="text-xs font-semibold text-muted">
           {formatBRL(pkg.paidCents ?? pkg.priceCents)} pago · {pkg.left} de {pkg.sessionsTotal} sessões · {expiryText(pkg.expiresOn)}
         </p>
+      </div>
+    );
+    if (!due) return paidLine;
+    // `balance_link_at` é limpo quando o link sai: se está preenchido, o link ainda vai sair
+    const at = pkg.balanceLinkAt ? linkMoment(new Date(pkg.balanceLinkAt)) : null;
+    const canSend = payout?.kind === "mercadopago" && clientHasPhone;
+    const send = () =>
+      run(
+        () => packageBalanceAction({ id: pkg.id, op: "send" }),
+        `Link do restante enviado para ${clientFirstName}`,
+        send,
+      );
+    const received = () =>
+      method &&
+      run(() => packageBalanceAction({ id: pkg.id, op: "received", method }), "Restante recebido", received);
+    return (
+      <div ref={root} className="grid gap-2" aria-busy={pending}>
+        {paidLine}
+        <div className="grid gap-0.5">
+          <p className="text-sm font-bold text-wait">{formatBRL(due)} a receber</p>
+          {pkg.balanceLinkExpired ? (
+            <p className="text-xs font-semibold text-muted">Link do restante vencido</p>
+          ) : at ? (
+            <p className="text-xs font-semibold text-muted">
+              Link do restante sai {at.day} às {at.time} pelo WhatsApp
+            </p>
+          ) : null}
+        </div>
+        {receiving ? (
+          <div
+            data-block
+            role="group"
+            aria-label="Confirmar restante recebido"
+            className="grid gap-2 rounded-2xl bg-soft px-3 py-3"
+          >
+            <p className="text-sm font-bold">Como {clientFirstName} pagou {formatBRL(due)}?</p>
+            <div className="flex gap-2" role="group" aria-label="Forma de pagamento">
+              {PAYMENT_METHODS.map((m) => (
+                <button
+                  key={m}
+                  type="button"
+                  aria-pressed={method === m}
+                  disabled={pending}
+                  onClick={() => setMethod(m)}
+                  className={`${chip} flex-1`}
+                >
+                  {METHOD_LABEL[m]}
+                </button>
+              ))}
+            </div>
+            <div className="grid grid-cols-2 gap-2">
+              <button type="button" disabled={pending} onClick={back} className={btnGlass}>
+                Voltar
+              </button>
+              <button type="button" disabled={pending || !method} onClick={received} className={btnTint}>
+                {pending ? "Salvando…" : "Confirmar"}
+              </button>
+            </div>
+          </div>
+        ) : (
+          <div className="flex flex-wrap gap-2">
+            <PayoutChip payout={payout} className="basis-full" />
+            {canSend ? (
+              <button type="button" disabled={pending} onClick={send} className={btnTint}>
+                {pending ? "Enviando…" : "Mandar link do restante"}
+              </button>
+            ) : null}
+            <button
+              type="button"
+              disabled={pending}
+              data-act="received"
+              onClick={() => {
+                setMethod(null);
+                open("received");
+              }}
+              className={btnGlass}
+            >
+              Restante recebido
+            </button>
+          </div>
+        )}
       </div>
     );
   }

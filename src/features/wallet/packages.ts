@@ -660,6 +660,7 @@ export function sessionUseSql(id: SQL | Column, pkg: SQL | Column, startsAt: SQL
     select json_build_object(
       'name', cp.name,
       'total', cp.sessions_total,
+      'due', cp.balance_cents,
       'held', ${net(id)} > 0,
       'n', (select count(*) from appointments a2 where a2.client_package_id = cp.id
               and (a2.starts_at < ${startsAt} or (a2.starts_at = ${startsAt} and a2.id <= ${id}))
@@ -708,6 +709,13 @@ export type SoldPackageRow = {
   linkExpired: boolean;
   /** quanto entrou de fato pelo pacote */
   paidCents: number;
+  /** restante a receber (venda com sinal); nulo = sem restante */
+  balanceCents: number | null;
+  balanceLinkAt: Date | null;
+  /** o link do restante venceu sem outro aberto */
+  balanceLinkExpired: boolean;
+  /** a cliente tem telefone (o link do restante vai pelo WhatsApp) */
+  hasPhone: boolean;
 };
 
 /**
@@ -730,6 +738,10 @@ export async function listSoldPackages(tx: Tx): Promise<SoldPackageRow[]> {
     link_at: Date | string | null;
     link_expired: boolean;
     paid_cents: number;
+    balance_cents: number | null;
+    balance_link_at: Date | string | null;
+    balance_link_expired: boolean;
+    has_phone: boolean;
   }>(sql`
     select cp.id, cp.client_id, c.name as client_name, cp.name, cp.sessions_total, cp.sold_on::text as sold_on,
       cp.expires_on::text as expires_on, cp.price_cents, cp.awaiting_cents, cp.link_at,
@@ -739,6 +751,14 @@ export async function listSoldPackages(tx: Tx): Promise<SoldPackageRow[]> {
       ) as link_expired,
       (select coalesce(sum(l.amount_cents), 0) from client_ledger l
         where l.client_package_id = cp.id and l.kind = 'payment')::int as paid_cents,
+      cp.balance_cents, cp.balance_link_at,
+      (cp.balance_cents is not null
+        and exists (select 1 from payments_online po where po.client_package_id = cp.id
+          and po.kind = 'package_balance' and po.status = 'expired')
+        and not exists (select 1 from payments_online po where po.client_package_id = cp.id
+          and po.kind = 'package_balance' and po.status = 'open')
+      ) as balance_link_expired,
+      (c.phone_e164 is not null and c.phone_e164 <> '') as has_phone,
       (case when cp.awaiting_cents is not null then 0 else
         (select coalesce(sum(case when l.kind in ('session_grant', 'session_return') then l.sessions
                  when l.kind in ('session_reserve', 'expire') then -l.sessions else 0 end), 0)
@@ -764,6 +784,10 @@ export async function listSoldPackages(tx: Tx): Promise<SoldPackageRow[]> {
     linkAt: r.link_at ? new Date(r.link_at) : null,
     linkExpired: r.link_expired,
     paidCents: Number(r.paid_cents),
+    balanceCents: r.balance_cents === null ? null : Number(r.balance_cents),
+    balanceLinkAt: r.balance_link_at ? new Date(r.balance_link_at) : null,
+    balanceLinkExpired: r.balance_link_expired,
+    hasPhone: r.has_phone,
     payState: packagePayState({
       awaitingCents: r.awaiting_cents === null ? null : Number(r.awaiting_cents),
       linkAt: r.link_at ? new Date(r.link_at) : null,

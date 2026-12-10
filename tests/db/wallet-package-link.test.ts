@@ -142,4 +142,19 @@ d("pacote vendido por link (Postgres real)", () => {
     const mine = (await list()).find((x) => x.id === paid.clientPackageId);
     expect(mine?.paidCents).toBe(12345);
   });
+
+  it("lista de vendidos: traz o restante a receber e o link do restante", async () => {
+    const paid = await sellLink({ chargeCents: 12345, linkAt: null });
+    if (!paid.ok) throw new Error("venda");
+    await withTenant(T, (tx) => pk.activatePaidPackage(tx, { ...pay(paid.clientPackageId, "mp-bal"), paidCents: 12345 }));
+    await admin`update client_packages set balance_cents = 10500 where id = ${paid.clientPackageId}`;
+    const sold = await withTenant(T, (tx) => pk.listSoldPackages(tx));
+    expect(sold.find((x) => x.id === paid.clientPackageId)).toMatchObject({
+      balanceCents: 10500,
+      balanceLinkAt: null,
+      balanceLinkExpired: false,
+    });
+    const plain = sold.find((x) => x.balanceCents === null);
+    expect(plain).toMatchObject({ balanceCents: null, balanceLinkExpired: false });
+  });
 });

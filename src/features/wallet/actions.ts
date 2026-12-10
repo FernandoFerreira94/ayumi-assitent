@@ -384,10 +384,9 @@ export async function packageBalanceAction(
       if (outcome !== "sent") return fail(LINK_FAILURE[outcome]);
     } else {
       const { id, method } = p.data;
-      const { userId } = await requireTenant();
       const r = await withTenant(writable.tenantId, async (tx) => {
         const [exists] = await tx.select({ id: clientPackages.id }).from(clientPackages).where(eq(clientPackages.id, id));
-        return exists ? receivePackageBalance(tx, { clientPackageId: id, method, createdBy: userId }) : "not_found";
+        return exists ? receivePackageBalance(tx, { clientPackageId: id, method, createdBy: writable.userId }) : "not_found";
       });
       if (r === "not_found") return fail("NOT_FOUND");
       if (r === "nothing_due") return fail("PACKAGE_NOT_PENDING");
