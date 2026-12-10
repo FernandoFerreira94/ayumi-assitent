@@ -1,6 +1,8 @@
 /** Catálogo único de erros: código → texto em português para a usuária. */
 export const ERROR_MESSAGES = {
   SLOT_TAKEN: "Esse horário acabou de ser ocupado. Escolha outro.",
+  SLOT_RESERVED: "Esse horário está reservado para outro cliente, aguardando pagamento.",
+  RESERVATION_PAID: "O cliente acabou de pagar. O horário continua com ele.",
   HAS_APPOINTMENTS: "Há agendamentos nesse período. Cancele ou reagende antes de bloquear.",
   PHONE_EXISTS: "Este número já é de outro cliente.",
   GOOGLE_EXPIRED: "O acesso ao Google expirou. Reconecte para sincronizar.",
@@ -31,6 +33,13 @@ export const ERROR_MESSAGES = {
   DONE_TOO_EARLY: "Só dá para concluir depois que o atendimento começa.",
   PAY_LINK_OFF: "Este estabelecimento recebe o sinal pelo Pix próprio. Use Cobrar sinal em Mensagens.",
   PAY_LINK_CLOSED: "Esse horário não aceita mais link de pagamento (já passou, foi cancelado ou o sinal já está pago).",
+  PACKAGE_LINK_CLOSED: "Esse horário está fora do expediente do salão.",
+  PACKAGE_LINK_TOO_SOON: "Escolha um horário daqui a pelo menos 15 minutos.",
+  PACKAGE_ALREADY_PAID: "Esse pacote já foi pago.",
+  PACKAGE_LINK_NOT_SENT: "O link não saiu pelo WhatsApp. Confira a conexão do WhatsApp e toque em Reenviar link.",
+  PACKAGE_NOT_PENDING: "Esse pacote não está mais aguardando pagamento.",
+  PAY_NO_WAY:
+    "Não deu para gerar a cobrança e não há chave Pix para mandar no lugar. Cadastre a chave Pix em Pagamentos e tente de novo.",
   NOT_FOUND: "Não encontramos esse item. Ele pode ter sido apagado.",
   CITY_NOT_FOUND: "Não encontramos essa cidade. Confira o nome e a UF.",
   CEP_NOT_FOUND: "Não achamos esse CEP. Confira os números ou preencha o endereço à mão.",
@@ -73,15 +82,46 @@ export const ERROR_MESSAGES = {
   UNDO_EXPIRED: "Só dá para desfazer no mesmo dia em que o pagamento foi registrado.",
   RECEIPT_INVALID: "Não deu para usar esse arquivo. Envie uma foto ou print de até 2 MB.",
   NETWORK: "Sem conexão. Verifique a internet e tente de novo.",
+  BILLING_UNAVAILABLE: "A assinatura não está disponível agora. Tente de novo em instantes.",
+  BILLING_COURTESY: "Sua conta está em cortesia: não há nada para assinar.",
+  BILLING_ALREADY_ACTIVE: "Você já tem uma assinatura ativa. Veja os detalhes em Ajustes > Plano.",
+  BILLING_PLAN_UNAVAILABLE: "Esse plano ainda não está disponível para assinar.",
+  BILLING_OFFER_USED: "Você já usou essa oferta.",
+  BILLING_SEATS_EXCEED: "Sua equipe tem mais gente do que essa faixa comporta. Escolha uma faixa maior.",
+  ACCOUNT_READ_ONLY: "Sua conta está só para consulta. Reative o plano para voltar a agendar.",
+  NOT_BIRTHDAY: "Este cliente não faz aniversário hoje, então não dá para dar o presente agora.",
+  EXPIRED: "Este link venceu. Peça um novo ao estabelecimento.",
+  LINK_RATE_LIMITED: "Muitas tentativas seguidas. Espere um pouco e tente de novo.",
+  WAITLIST_DUPLICATE: "Este cliente já está na lista de espera para esse serviço.",
+  WHATSAPP_REQUIRED: "Conecte o WhatsApp para ligar: o código vai por ele.",
+  WHATSAPP_OFF: "Agendamento online indisponível no momento. Chame o estabelecimento no WhatsApp.",
+  CODE_RATE_LIMITED: "Muitos códigos pedidos. Espere um pouco e tente de novo.",
+  CODE_INVALID: "Código incorreto ou vencido. Peça um novo código.",
+  TICKET_INVALID: "A confirmação do telefone venceu. Peça um novo código.",
+  NEEDS_WHATSAPP: "Esse serviço pede sinal. Chame o estabelecimento no WhatsApp para agendar.",
+  PUBLIC_LIMIT: "Você já tem horários marcados pelo link. Fale com o estabelecimento para marcar mais.",
+  SLUG_TAKEN: "Esse endereço já está em uso.",
+  SLUG_RESERVED: "Esse nome não pode ser usado como endereço.",
   UNKNOWN: "Algo deu errado do nosso lado. Tente de novo em instantes.",
 } as const;
 
 export type ErrorCode = keyof typeof ERROR_MESSAGES;
 
-export type ActionResult<T = void> = { ok: true; data: T } | { ok: false; code: ErrorCode; field?: string };
+export type ActionResult<T = void> =
+  | { ok: true; data: T }
+  /** `reservedId`: com SLOT_RESERVED, a reserva que a dona pode cancelar para usar o horário. */
+  | { ok: false; code: ErrorCode; field?: string; reservedId?: string };
 
 export const ok = <T = void>(data?: T): ActionResult<T> => ({ ok: true, data: data as T });
 export const fail = (code: ErrorCode, field?: string): ActionResult<never> => ({ ok: false, code, field });
+
+/** Horário preso só por uma reserva: a tela pergunta se mantém ou cancela e repete com `replace`. */
+export const failReserved = (reservedId: string, field = "time"): ActionResult<never> => ({
+  ok: false,
+  code: "SLOT_RESERVED",
+  field,
+  reservedId,
+});
 
 export const messageFor = (code: ErrorCode | undefined): string =>
   ERROR_MESSAGES[code ?? "UNKNOWN"] ?? ERROR_MESSAGES.UNKNOWN;

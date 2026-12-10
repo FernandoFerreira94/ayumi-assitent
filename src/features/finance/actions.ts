@@ -6,6 +6,7 @@ import { withTenant } from "@/db/client";
 import { fail, ok, type ActionResult } from "@/lib/errors";
 import { requireTenant } from "@/lib/tenant";
 import { canAs } from "@/features/team/permissions";
+import { writableOrReadOnly } from "@/lib/writable";
 import {
   categoryExists,
   categoryNameInput,
@@ -17,6 +18,7 @@ import {
 } from "./categories";
 import type { CustomCategoryRow } from "./category-ui";
 import { expenseInput, insertExpense, removeExpense, updateExpense } from "./expenses";
+import { parseGoal, setMonthlyGoal } from "./goal";
 import {
   createRecurring,
   currentMonth,
@@ -30,7 +32,8 @@ const fieldOf = (e: z.ZodError) => String(e.issues[0]?.path[0] ?? "");
 
 /** Lança um gasto. Com "Repetir todo mês" ligado, cria a despesa fixa (que já lança o mês atual). */
 export async function createExpense(_prev: ActionResult | null, fd: FormData): Promise<ActionResult> {
-  const me = await requireTenant();
+  const me = await writableOrReadOnly();
+  if (!me.ok) return fail("ACCOUNT_READ_ONLY");
   if (!canAs(me, "finance.salon")) return fail("FORBIDDEN");
   const { tenantId } = me;
   if (fd.get("repeat") === "on") return saveRecurring(tenantId, fd, null);
@@ -57,7 +60,8 @@ export async function createExpense(_prev: ActionResult | null, fd: FormData): P
 
 /** Muda um gasto lançado (num gasto de despesa fixa, só aquele mês). */
 export async function editExpense(_prev: ActionResult | null, fd: FormData): Promise<ActionResult> {
-  const me = await requireTenant();
+  const me = await writableOrReadOnly();
+  if (!me.ok) return fail("ACCOUNT_READ_ONLY");
   if (!canAs(me, "finance.salon")) return fail("FORBIDDEN");
   const { tenantId } = me;
   const id = z.string().uuid().safeParse(fd.get("id"));
@@ -83,7 +87,8 @@ export async function editExpense(_prev: ActionResult | null, fd: FormData): Pro
 }
 
 export async function deleteExpense(id: string): Promise<ActionResult> {
-  const me = await requireTenant();
+  const me = await writableOrReadOnly();
+  if (!me.ok) return fail("ACCOUNT_READ_ONLY");
   if (!canAs(me, "finance.salon")) return fail("FORBIDDEN");
   const { tenantId } = me;
   const p = z.string().uuid().safeParse(id);
@@ -124,7 +129,8 @@ async function saveRecurring(tenantId: string, fd: FormData, id: string | null):
 
 /** Edita uma despesa fixa (vale para os próximos meses; "alsoMonth" muda também o mês atual). */
 export async function editRecurring(_prev: ActionResult | null, fd: FormData): Promise<ActionResult> {
-  const me = await requireTenant();
+  const me = await writableOrReadOnly();
+  if (!me.ok) return fail("ACCOUNT_READ_ONLY");
   if (!canAs(me, "finance.salon")) return fail("FORBIDDEN");
   const { tenantId } = me;
   const id = z.string().uuid().safeParse(fd.get("id"));
@@ -134,7 +140,8 @@ export async function editRecurring(_prev: ActionResult | null, fd: FormData): P
 
 /** Pausar, retomar ou encerrar uma despesa fixa. */
 export async function setRecurringStatus(id: string, status: RecurringStatus): Promise<ActionResult> {
-  const me = await requireTenant();
+  const me = await writableOrReadOnly();
+  if (!me.ok) return fail("ACCOUNT_READ_ONLY");
   if (!canAs(me, "finance.salon")) return fail("FORBIDDEN");
   const { tenantId } = me;
   const p = z
@@ -160,7 +167,8 @@ export async function createCategory(
   tint: string,
   icon: string,
 ): Promise<ActionResult<CustomCategoryRow>> {
-  const me = await requireTenant();
+  const me = await writableOrReadOnly();
+  if (!me.ok) return fail("ACCOUNT_READ_ONLY");
   if (!canAs(me, "finance.salon")) return fail("FORBIDDEN");
   const { tenantId } = me;
   const p = categoryNameInput.safeParse({ name, tint, icon });
@@ -177,7 +185,8 @@ export async function createCategory(
 
 /** Renomeia ou troca cor e desenho de uma categoria criada (vale para todo o histórico). */
 export async function editCategory(id: string, name: string, tint: string, icon: string): Promise<ActionResult> {
-  const me = await requireTenant();
+  const me = await writableOrReadOnly();
+  if (!me.ok) return fail("ACCOUNT_READ_ONLY");
   if (!canAs(me, "finance.salon")) return fail("FORBIDDEN");
   const { tenantId } = me;
   const i = z.string().uuid().safeParse(id);
@@ -208,7 +217,8 @@ export async function getCategoryUsage(id: string): Promise<ActionResult<{ expen
 
 /** Exclui uma categoria criada, movendo os gastos e as fixas dela para `moveTo` (padrão: Outros). */
 export async function deleteCategory(id: string, moveTo = "outros"): Promise<ActionResult> {
-  const me = await requireTenant();
+  const me = await writableOrReadOnly();
+  if (!me.ok) return fail("ACCOUNT_READ_ONLY");
   if (!canAs(me, "finance.salon")) return fail("FORBIDDEN");
   const { tenantId } = me;
   const p = z.object({ id: z.string().uuid(), moveTo: z.string().min(1).max(40) }).safeParse({ id, moveTo });
@@ -228,6 +238,23 @@ export async function listCategories(): Promise<ActionResult<CustomCategoryRow[]
   const { tenantId } = await requireTenant();
   try {
     return ok(await withTenant(tenantId, (tx) => listCustomCategories(tx)));
+  } catch {
+    return fail("UNKNOWN");
+  }
+}
+
+/** Define a meta de ganhos do mês (campo "goal" em reais); vazio remove a meta. */
+export async function saveMonthlyGoal(fd: FormData): Promise<ActionResult> {
+  const writable = await writableOrReadOnly();
+  if (!writable.ok) return fail("ACCOUNT_READ_ONLY");
+  const { tenantId } = writable;
+  const goal = parseGoal(String(fd.get("goal") ?? ""));
+  if (goal === null) return fail("VALIDATION", "goal");
+  try {
+    await withTenant(tenantId, (tx) => setMonthlyGoal(tx, tenantId, goal ?? null));
+    revalidatePath("/financeiro");
+    revalidatePath("/agenda");
+    return ok();
   } catch {
     return fail("UNKNOWN");
   }

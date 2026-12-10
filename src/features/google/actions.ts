@@ -12,6 +12,8 @@ import { PASSWORD_MAX, PASSWORD_MIN, isStrongPassword } from "@/lib/password";
 import { requireTenant } from "@/lib/tenant";
 import { mayEditAppointments } from "@/features/team/guard";
 import { canAs } from "@/features/team/permissions";
+import { writableOrReadOnly } from "@/lib/writable";
+import { forgetGoogleLinks } from "@/features/contacts/google-sync";
 import { revokeToken } from "./calendar";
 import { calendarProfessionalId } from "@/features/team/professional-server";
 import { professionalGoogleAccountRaw, syncAppointmentSafe } from "./server";
@@ -24,7 +26,8 @@ import { readToken } from "./token-crypto";
  * Não apaga se for a única forma de entrar no app (a conta ficaria sem acesso).
  */
 export async function disconnectGoogle(): Promise<ActionResult<{ onlyLogin?: boolean }>> {
-  const me = await requireTenant();
+  const me = await writableOrReadOnly();
+  if (!me.ok) return fail("ACCOUNT_READ_ONLY");
   const { tenantId } = me;
   try {
     const professionalId = await calendarProfessionalId(me);
@@ -40,9 +43,16 @@ export async function disconnectGoogle(): Promise<ActionResult<{ onlyLogin?: boo
       (await readToken(acc.refreshToken).catch(() => null)) ?? (await readToken(acc.accessToken).catch(() => null));
     if (token) await revokeToken(token).catch(() => undefined);
     await getDb().execute(sql`delete from account where id = ${acc.id}`);
+    // O vínculo cliente-contato é do salão (não tem profissional): só some quando não resta nenhuma conta Google nele
+    const [{ remaining }] = await getDb().execute<{ remaining: number }>(
+      sql`select count(*)::int as remaining from account a join memberships m on m.user_id = a."userId"
+          where a."providerId" = 'google' and m.tenant_id = ${tenantId}`,
+    );
+    const otherGoogleLeft = remaining > 0;
     // Uso Limitado do Google: os eventos trazidos como horário ocupado saem junto (política de privacidade, seção 5)
-    await withTenant(tenantId, (tx) =>
-      tx
+    // e o vínculo das clientes com os contatos do Google (nome e telefone que a cliente tem no Bubbly ficam)
+    await withTenant(tenantId, async (tx) => {
+      await tx
         .delete(blocks)
         .where(
           and(
@@ -50,8 +60,9 @@ export async function disconnectGoogle(): Promise<ActionResult<{ onlyLogin?: boo
             eq(blocks.source, "google"),
             or(eq(blocks.professionalId, professionalId), isNull(blocks.professionalId)),
           ),
-        ),
-    );
+        );
+      if (!otherGoogleLeft) await forgetGoogleLinks(tx);
+    });
     revalidatePath("/ajustes", "layout");
     return ok();
   } catch (e) {
@@ -87,7 +98,8 @@ export async function createPassword(_prev: ActionResult | null, fd: FormData): 
 
 /** Tenta de novo mandar um agendamento para o Google. */
 export async function retrySync(id: string): Promise<ActionResult> {
-  const me = await requireTenant();
+  const me = await writableOrReadOnly();
+  if (!me.ok) return fail("ACCOUNT_READ_ONLY");
   const { tenantId } = me;
   const p = z.string().uuid().safeParse(id);
   if (!p.success) return fail("VALIDATION");

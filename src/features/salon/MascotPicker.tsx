@@ -10,6 +10,7 @@ import { useMascotKind } from "@/components/brand/useMascotKind";
 import { notify } from "@/components/feedback/toast";
 import { saveMascot } from "./mascot-actions";
 import { MascotChooser } from "./MascotChooser";
+import { TileTitle } from "@/components/ui/Icon";
 
 /** Meu perfil: escolher o mascote, que troca as cores do app inteiro na hora. Bolha em destaque e o resto por categoria. */
 export function MascotPicker() {
@@ -37,12 +38,14 @@ export function MascotPicker() {
   return (
     <Drawer.Root direction={side} open={open} onOpenChange={setOpen}>
       <section aria-label="Mascote e cores" className="glass grid gap-3 rounded-[1.75rem] p-5">
-        <h2 className="font-bold">Mascote e cores</h2>
+        <TileTitle as="h2" icon="sparkles" tint="lavender">
+          Mascote e cores
+        </TileTitle>
         <Drawer.Trigger
           disabled={pending}
           className="flex min-h-16 items-center gap-3 rounded-3xl bg-soft px-3 py-2 text-left disabled:opacity-60"
         >
-          <Mascot size={52} mood="happy" season={null} />
+          <Mascot size={52} mood="neutral" season={null} />
           <span className="grid flex-1">
             <b className="text-base">{info.name}</b>
             <span className="text-sm font-semibold text-muted">{info.tag}</span>

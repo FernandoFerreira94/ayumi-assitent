@@ -8,6 +8,7 @@ import { products } from "@/db/schema";
 import { fail, ok, type ActionResult } from "@/lib/errors";
 import { parseMoney } from "@/lib/money";
 import { requireTenant } from "@/lib/tenant";
+import { writableOrReadOnly } from "@/lib/writable";
 import {
   addStockMove,
   createProduct,
@@ -16,7 +17,7 @@ import {
   productHistory,
   updateProduct,
 } from "./core";
-import { expenseTooBig, moveDraft, productDraft, type StockKind } from "./rules";
+import { CountAboveStockError, expenseTooBig, moveDraft, productDraft, type StockKind } from "./rules";
 
 const PATH = "/produtos";
 const fieldOf = (e: z.ZodError) => e.issues[0]?.path.join(".") ?? "";
@@ -32,7 +33,9 @@ export async function saveProductAction(
   _prev: ActionResult<{ id: string }> | null,
   fd: FormData,
 ): Promise<ActionResult<{ id: string }>> {
-  const { tenantId } = await requireTenant();
+  const writable = await writableOrReadOnly();
+  if (!writable.ok) return fail("ACCOUNT_READ_ONLY");
+  const { tenantId } = writable;
   const rawId = text(fd, "id");
   const id = rawId ? z.string().uuid().safeParse(rawId) : null;
   if (id && !id.success) return fail("VALIDATION");
@@ -81,7 +84,9 @@ export async function deleteProductAction(
   _prev: ActionResult<{ result: "deleted" | "archived" }> | null,
   fd: FormData,
 ): Promise<ActionResult<{ result: "deleted" | "archived" }>> {
-  const { tenantId } = await requireTenant();
+  const writable = await writableOrReadOnly();
+  if (!writable.ok) return fail("ACCOUNT_READ_ONLY");
+  const { tenantId } = writable;
   const id = z.string().uuid().safeParse(fd.get("id"));
   if (!id.success) return fail("VALIDATION");
   try {
@@ -101,7 +106,8 @@ export async function deleteProductAction(
 const SHEET_KINDS = ["purchase", "internal_use", "loss", "count"] as const satisfies readonly StockKind[];
 
 /**
- * Compra, uso no salão, perda ou contagem. Na contagem `qty` é quanto tem na prateleira (pode ser 0).
+ * Compra, uso no salão, perda ou contagem. Na contagem `qty` é quanto tem na prateleira (pode ser 0)
+ * e nunca acima do estoque: a contagem fica em "Tirar do estoque" (quem tem mais usa "Chegou mercadoria").
  * Compra com "Lançar como despesa" exige o custo de cada (sem ele o núcleo não lançaria nada no Financeiro)
  * e total abaixo de R$ 100.000. Produto arquivado não recebe movimento (NOT_FOUND).
  */
@@ -109,7 +115,9 @@ export async function stockMoveAction(
   _prev: ActionResult<{ changed: boolean; expense: boolean }> | null,
   fd: FormData,
 ): Promise<ActionResult<{ changed: boolean; expense: boolean }>> {
-  const { tenantId, userId } = await requireTenant();
+  const writable = await writableOrReadOnly();
+  if (!writable.ok) return fail("ACCOUNT_READ_ONLY");
+  const { tenantId, userId } = writable;
   const head = z
     .object({ productId: z.string().uuid(), kind: z.enum(SHEET_KINDS) })
     .safeParse({ productId: fd.get("productId"), kind: fd.get("kind") });
@@ -121,7 +129,8 @@ export async function stockMoveAction(
   if (kind === "count") {
     const counted = z.number().int().min(0).max(9999).safeParse(qty);
     if (!counted.success) return fail("VALIDATION", "qty");
-    input = { tenantId, productId, kind, qty: 0, counted: counted.data, createdBy: userId };
+    // A contagem da folha está em "Tirar do estoque": só abaixa o saldo
+    input = { tenantId, productId, kind, qty: 0, counted: counted.data, lowerOnly: true, createdBy: userId };
   } else {
     const isPurchase = kind === "purchase";
     const parsed = moveDraft.safeParse({
@@ -152,7 +161,8 @@ export async function stockMoveAction(
     revalidatePath(PATH);
     if (r.expenseId) revalidatePath("/financeiro");
     return ok({ changed: r.moveId !== null, expense: r.expenseId !== null });
-  } catch {
+  } catch (e) {
+    if (e instanceof CountAboveStockError) return fail("VALIDATION", "qty");
     return fail("UNKNOWN");
   }
 }
@@ -165,7 +175,9 @@ export async function addSuggestionsAction(
   _prev: ActionResult<{ count: number }> | null,
   fd: FormData,
 ): Promise<ActionResult<{ count: number }>> {
-  const { tenantId } = await requireTenant();
+  const writable = await writableOrReadOnly();
+  if (!writable.ok) return fail("ACCOUNT_READ_ONLY");
+  const { tenantId } = writable;
   let raw: unknown;
   try {
     raw = JSON.parse(text(fd, "items") ?? "");
@@ -190,7 +202,13 @@ export async function addSuggestionsAction(
   }
 }
 
-export type HistoryRow = { kind: StockKind; qty: number; occurredAt: string; reason: string | null };
+export type HistoryRow = {
+  kind: StockKind;
+  qty: number;
+  occurredAt: string;
+  reason: string | null;
+  createdByName: string | null;
+};
 
 /** Extrato do produto para a folha (carrega ao abrir, não na lista). */
 export async function productHistoryAction(productId: string): Promise<ActionResult<HistoryRow[]>> {

@@ -3,9 +3,8 @@ import type { Tx } from "@/db/client";
 import { blocks } from "@/db/schema";
 import { listDay } from "@/features/appointments/core";
 import { dayRange, todayStr } from "@/lib/dates";
+import { MAX_PILLS } from "./grid";
 
-/** Até quantas pílulas o mês mostra por dia; o resto vira "+N". */
-export const MAX_PILLS = 3;
 /** Título de evento de fora cortado no servidor: a célula só mostra umas 8 letras e o ano inteiro vai para o celular. */
 const EXT_TITLE_MAX = 24;
 

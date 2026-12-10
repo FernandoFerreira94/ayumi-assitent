@@ -9,6 +9,7 @@ import type { ActionResult } from "@/lib/errors";
 import { saveWalletSettingsAction } from "./actions";
 import type { WalletSettings } from "./core";
 import { normalizePixKey } from "./pix-brcode";
+import { cardFeePctText, maskPercentInput } from "./rules";
 
 // 16px: abaixo disso o iPhone dá zoom ao tocar no campo
 const sel = "min-h-11 rounded-full border border-line bg-white px-3 text-base font-semibold";
@@ -24,7 +25,7 @@ const hoursLabel = (h: number) => (h === 0 ? "qualquer antecedência" : h === 1 
  * Ajustes > Pagamentos. Uma decisão por linha, com a frase pronta do que acontece. Tudo já vem com o padrão
  * aprovado (sinal 30%, 24 h, sinal fica em falta e em cima da hora, pacote 90 dias); a dona só muda se quiser.
  */
-export type WalletPart = "deposit" | "cancel" | "package" | "pix";
+export type WalletPart = "deposit" | "cancel" | "package" | "pix" | "fee";
 
 /**
  * `only` mostra só alguns cartões (folhas da página Pagamentos); os outros continuam no formulário, escondidos,
@@ -46,6 +47,7 @@ export function WalletSettingsForm({
   const pixOk = !pix.trim() || normalizePixKey(pix) !== null;
   const [noShowSession, setNoShowSession] = useState(settings.noShowUsesSession);
   const [notice, setNotice] = useState(settings.cancelNoticeHours);
+  const [cardFee, setCardFee] = useState(cardFeePctText(settings.cardFeeBps));
   const [state, action, pending] = useActionState(async (prev: ActionResult | null, fd: FormData) => {
     const res = await saveWalletSettingsAction(prev, fd);
     if (res.ok) {
@@ -192,6 +194,35 @@ export function WalletSettingsForm({
             {pixOk
               ? "Opcional. Vai na mensagem do sinal, com o Pix copia e cola já com o valor."
               : "Não reconheci o tipo da chave: o cliente recebe só a chave em texto, sem o copia e cola."}
+          </span>
+        </label>
+      </Card>
+
+      <Card icon="card" tint="blue" title="Taxa do cartão" hidden={!show("fee")}>
+        <label htmlFor="card-fee" className="grid gap-1.5">
+          <span className="text-sm font-bold">Taxa do cartão (%)</span>
+          <div className="relative">
+            <input
+              id="card-fee"
+              name="cardFeePct"
+              value={cardFee}
+              onChange={(e) => setCardFee(maskPercentInput(e.target.value))}
+              inputMode="decimal"
+              maxLength={5}
+              autoComplete="off"
+              placeholder="Ex.: 4,5"
+              aria-invalid={bad === "cardFeePct"}
+              aria-describedby="card-fee-help"
+              className="min-h-12 w-full rounded-2xl border border-line bg-white py-0 pl-4 pr-10 text-base"
+            />
+            <span aria-hidden className="pointer-events-none absolute inset-y-0 right-4 grid place-items-center text-base font-bold text-muted">
+              %
+            </span>
+          </div>
+          <span id="card-fee-help" className="text-sm font-semibold text-muted">
+            {bad === "cardFeePct"
+              ? "Use um número de 0 a 20, com até 2 casas (ex.: 4,5)."
+              : "É o quanto o Mercado Pago desconta de cada pagamento no cartão. Ex.: taxa de 4,5% e o cliente paga R$ 100,00 no cartão: a taxa é R$ 4,50 e você recebe R$ 95,50. No Pix não tem taxa. Veja o número no painel do Mercado Pago."}
           </span>
         </label>
       </Card>

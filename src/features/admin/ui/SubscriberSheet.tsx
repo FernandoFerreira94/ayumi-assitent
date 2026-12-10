@@ -4,7 +4,9 @@ import { usePathname, useRouter } from "next/navigation";
 import { Drawer } from "vaul";
 import { SHEET_SCROLL, sheetClass, SidePanelClose, useSheetSide } from "@/components/ui/AdaptiveSheet";
 import { Icon, IconTile } from "@/components/ui/Icon";
-import type { OverviewRow, PaymentRow } from "../types";
+import type { CourtesyRow, OverviewRow, PaymentRow } from "../types";
+import { CourtesyHistory } from "./CourtesyHistory";
+import { CourtesySheet } from "./CourtesySheet";
 import { fmtDate, formatBRL, METHOD_LABEL } from "./format";
 import { PaymentBadge, StatusBadge } from "./StatusBadge";
 import { adminFigure } from "./styles";
@@ -19,7 +21,17 @@ function Item({ label, children }: { label: string; children: React.ReactNode })
 }
 
 /** Detalhe do salão (folha no celular, painel à direita no desktop). Abre pelo ?salao= e fecha voltando à lista. */
-export function SubscriberSheet({ row, payments }: { row: OverviewRow | null; payments: PaymentRow[] }) {
+export function SubscriberSheet({
+  row,
+  payments,
+  courtesies,
+  courtesyChoices,
+}: {
+  row: OverviewRow | null;
+  payments: PaymentRow[];
+  courtesies: CourtesyRow[];
+  courtesyChoices: readonly number[];
+}) {
   const side = useSheetSide();
   const router = useRouter();
   const pathname = usePathname();
@@ -109,6 +121,8 @@ export function SubscriberSheet({ row, payments }: { row: OverviewRow | null; pa
                 ) : (
                   <p className="rounded-2xl bg-bg px-4 py-3 text-sm font-semibold text-muted">Nenhum pagamento ainda.</p>
                 )}
+                <CourtesyHistory rows={courtesies} />
+                <CourtesySheet row={row} choices={courtesyChoices} />
               </div>
             </>
           ) : (

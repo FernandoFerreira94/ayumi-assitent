@@ -1,4 +1,4 @@
-import { and, asc, desc, eq, isNull, notExists, sql } from "drizzle-orm";
+import { and, asc, desc, eq, gte, inArray, isNull, lt, notExists, sql } from "drizzle-orm";
 import { alias } from "drizzle-orm/pg-core";
 import type { Tx } from "@/db/client";
 import { expenses, products, stockMoves } from "@/db/schema";
@@ -7,7 +7,7 @@ import { parseMoney } from "@/lib/money";
 import { lockTenant } from "@/features/blocks/core";
 import { insertExpense } from "@/features/finance/expenses";
 import { monthRange } from "@/features/finance/period";
-import { countToMove, moveSign, type ProductDraft, type StockKind, type UseKind } from "./rules";
+import { countToMove, moveSign, type MonthMove, type ProductDraft, type StockKind, type UseKind } from "./rules";
 
 export type ProductRow = {
   id: string;
@@ -70,6 +70,71 @@ export async function listProducts(tx: Tx, opts: { includeArchived?: boolean } =
     .orderBy(asc(products.position), asc(products.name));
 }
 
+export type MonthStockMove = MonthMove & { productId: string };
+export type PurchaseLine = {
+  id: string;
+  productId: string;
+  name: string;
+  useKind: UseKind;
+  qty: number;
+  unitCostCents: number | null;
+  priceCents: number | null;
+  occurredAt: Date;
+};
+
+/**
+ * Compras, uso no salão e perdas do mês corrente de Brasília (card "Entrou de mercadoria").
+ * Baixa sem custo próprio usa o custo atual do produto; `purchases` é a lista da folha "Ver compras".
+ */
+export async function monthStock(tx: Tx): Promise<{ moves: MonthStockMove[]; purchases: PurchaseLine[] }> {
+  const [from, to] = monthRange(todayStr().slice(0, 7)).range;
+  const rows = await tx
+    .select({
+      id: stockMoves.id,
+      productId: stockMoves.productId,
+      kind: stockMoves.kind,
+      qty: stockMoves.qty,
+      occurredAt: stockMoves.occurredAt,
+      day: sql<number>`extract(day from ${stockMoves.occurredAt} at time zone 'America/Sao_Paulo')::int`,
+      unitCostCents: sql<number | null>`coalesce(${stockMoves.unitCostCents}, ${products.costCents})`,
+      name: products.name,
+      useKind: products.useKind,
+      priceCents: products.priceCents,
+    })
+    .from(stockMoves)
+    .innerJoin(products, eq(products.id, stockMoves.productId))
+    .where(
+      and(
+        inArray(stockMoves.kind, ["purchase", "internal_use", "loss"]),
+        gte(stockMoves.occurredAt, from),
+        lt(stockMoves.occurredAt, to),
+      ),
+    )
+    .orderBy(asc(stockMoves.occurredAt));
+  return {
+    moves: rows.map((r) => ({
+      productId: r.productId,
+      kind: r.kind as StockKind,
+      qty: r.qty,
+      day: r.day,
+      unitCostCents: r.unitCostCents,
+    })),
+    purchases: rows
+      .filter((r) => r.kind === "purchase" && r.qty > 0)
+      .reverse()
+      .map((r) => ({
+        id: r.id,
+        productId: r.productId,
+        name: r.name,
+        useKind: r.useKind as UseKind,
+        qty: r.qty,
+        unitCostCents: r.unitCostCents,
+        priceCents: r.priceCents,
+        occurredAt: r.occurredAt,
+      })),
+  };
+}
+
 export async function createProduct(tx: Tx, tenantId: string, draft: ProductDraft): Promise<string> {
   const [row] = await tx
     .insert(products)
@@ -118,8 +183,12 @@ export type StockMoveInput = {
   asExpense?: boolean;
   /** Contagem: quanto a pessoa contou na prateleira */
   counted?: number;
+  /** Contagem vinda de "Tirar do estoque": nunca sobe o saldo (CountAboveStockError) */
+  lowerOnly?: boolean;
   reason?: string | null;
   createdBy?: string | null;
+  /** Horário que gerou a baixa (consumo no atendimento) */
+  appointmentId?: string | null;
   occurredAt?: Date;
 };
 
@@ -140,7 +209,7 @@ export async function addStockMove(
       .select({ stock: sql<number>`coalesce(sum(${stockMoves.qty}), 0)::int` })
       .from(stockMoves)
       .where(eq(stockMoves.productId, input.productId));
-    const diff = countToMove(stock, input.counted);
+    const diff = countToMove(stock, input.counted, { lowerOnly: input.lowerOnly });
     if (diff === null) return { moveId: null, expenseId: null };
     qty = diff;
   } else {
@@ -179,6 +248,7 @@ export async function addStockMove(
       expenseId,
       reason: input.reason ?? null,
       createdBy: input.createdBy ?? null,
+      appointmentId: input.appointmentId ?? null,
       occurredAt,
     })
     .returning({ id: stockMoves.id });
@@ -190,7 +260,7 @@ export async function productHistory(
   tx: Tx,
   productId: string,
   opts: { limit?: number } = {},
-): Promise<{ kind: StockKind; qty: number; occurredAt: Date; reason: string | null }[]> {
+): Promise<{ kind: StockKind; qty: number; occurredAt: Date; reason: string | null; createdByName: string | null }[]> {
   const reversal = alias(stockMoves, "reversal");
   const query = tx
     .select({
@@ -198,6 +268,8 @@ export async function productHistory(
       qty: stockMoves.qty,
       occurredAt: stockMoves.occurredAt,
       reason: stockMoves.reason,
+      // Quem lançou; null = o próprio app (ou usuário apagado)
+      createdByName: sql<string | null>`stock_author_name(${stockMoves.createdBy})`,
     })
     .from(stockMoves)
     .where(

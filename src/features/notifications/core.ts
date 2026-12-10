@@ -1,4 +1,7 @@
 import type { IconName } from "@/components/ui/Icon";
+import { firstName } from "@/lib/names";
+import { OPEN_STAGES, type OfferStage } from "@/features/waitlist/answer-rules";
+import { openingLabel, openingPhrase, type WaitlistOpening } from "@/features/waitlist/rules";
 
 /**
  * Cor do aviso, sempre junto de um ícone e do texto (a cor nunca é a única pista):
@@ -16,7 +19,10 @@ export type Aviso = {
     | "unsynced"
     | "to-reschedule"
     | `message-${string}`
-    | `noreply-${string}`;
+    | `noreply-${string}`
+    | `birthday-${string}`
+    | `waitlist-${string}`
+    | `public-${string}`;
   title: string;
   hint: string;
   href: string;
@@ -24,6 +30,22 @@ export type Aviso = {
   tone: AvisoTone;
   /** Aviso de uma cliente: a linha mostra o avatar com as iniciais (cor fixa por cliente) no lugar do quadradinho. */
   client?: { id: string; name: string };
+  /** Agendamento do link que espera o ok da dona: a linha ganha "Aprovar" e "Recusar". */
+  approval?: { appointmentId: string };
+  /** Horário aberto para a lista de espera: a linha ganha "Chamar" (conversa da 1ª da fila) e "Agendar" (já preenchido). */
+  waitlist?: {
+    entryId: string;
+    clientId: string;
+    date: string;
+    time: string;
+    serviceIds: string[];
+    /** Convite pronto para a conversa; a dona edita e envia ela mesma. */
+    chatText: string;
+    /** Quem está na fila para esse horário, a mais antiga primeiro (a folha "Oferecer a vaga" lista todas). */
+    entries: { id: string; clientId: string; clientName: string; days: number; chatText: string }[];
+    /** Oferta pelo WhatsApp da 1ª da fila, quando já houve uma (etapa e quando foi a pergunta, ISO). */
+    offer?: { stage: OfferStage; at: string } | null;
+  };
 };
 
 type Inputs = {
@@ -118,6 +140,84 @@ export function noReplyAvisos(rows: { id: string; clientId: string; clientName: 
   }));
 }
 
+/** Parabéns automático de hoje que não saiu: a dona abre a conversa e manda o parabéns na mão. */
+export function birthdayFailAvisos(rows: { id: string; clientId: string; clientName: string }[]): Aviso[] {
+  return rows.map((r) => ({
+    id: `birthday-${r.id}` as const,
+    title: `Não consegui mandar parabéns para ${r.clientName.trim().split(/\s+/)[0]}`,
+    hint: "O WhatsApp não enviou. Toque para abrir a conversa e mandar o parabéns.",
+    href: conversationHref(r.clientId),
+    icon: "message",
+    tone: "warning",
+    client: { id: r.clientId, name: r.clientName },
+  }));
+}
+
+/** Quem quer o horário: uma pessoa por extenso, até três pelo nome, daí em diante as duas primeiras e "e mais N". */
+function whoWants(names: string[]): string {
+  if (names.length === 1) return `${names[0]} quer esse horário`;
+  const list = names.length <= 3 ? names.join(", ") : `${names.slice(0, 2).join(", ")} e mais ${names.length - 2}`;
+  return `${names.length} pessoas querem: ${list}`;
+}
+
+/** Chave da oferta de uma entrada para um horário (como a tabela `waitlist_offers`). */
+export const offerKey = (entryId: string, slotStart: Date) => `${entryId}|${slotStart.toISOString()}`;
+
+const DAY_MS = 86_400_000;
+
+/** "há 3 min", "há 2 h", "há 4 d": quando foi (nunca negativo). */
+export function agoText(at: string, now: Date): string {
+  const min = Math.max(0, Math.floor((now.getTime() - new Date(at).getTime()) / 60_000));
+  if (min < 1) return "agora há pouco";
+  if (min < 60) return `há ${min} min`;
+  if (min < 1440) return `há ${Math.floor(min / 60)} h`;
+  return `há ${Math.floor(min / 1440)} d`;
+}
+
+/**
+ * Uma linha por horário que abriu e serve para alguém da lista de espera.
+ * `offers` traz a oferta mais recente (que não seja só o aviso antigo) da 1ª da fila, por `offerKey`:
+ * enquanto ela espera resposta, a linha diz "Oferta enviada há X min".
+ */
+export function waitlistAvisos(
+  rows: WaitlistOpening[],
+  offers: ReadonlyMap<string, { stage: OfferStage; at: string }> = new Map(),
+  now: Date = new Date(),
+): Aviso[] {
+  return rows.map((r) => {
+    const first = r.entries[0];
+    const offer = offers.get(offerKey(first.id, r.slotStart)) ?? null;
+    const waiting = offer !== null && OPEN_STAGES.includes(offer.stage);
+    const chatFor = (name: string) =>
+      `Oi, ${firstName(name)}! Abriu um horário ${openingPhrase(r.date, r.time)} para ${r.serviceName}. Quer que eu reserve para você?`;
+    return {
+      id: `waitlist-${r.slotStart.toISOString()}-${r.serviceIds.join(",")}` as const,
+      title: `Abriu ${openingLabel(r.date, r.time)}`,
+      hint: waiting ? `Oferta enviada ${agoText(offer.at, now)} · ${firstName(first.clientName)}` : whoWants(r.entries.map((e) => firstName(e.clientName))),
+      href: "/calendario",
+      icon: "clock",
+      tone: "info",
+      client: { id: first.clientId, name: first.clientName },
+      waitlist: {
+        entryId: first.id,
+        clientId: first.clientId,
+        date: r.date,
+        time: r.time,
+        serviceIds: r.serviceIds,
+        chatText: chatFor(first.clientName),
+        entries: r.entries.map((e) => ({
+          id: e.id,
+          clientId: e.clientId,
+          clientName: e.clientName,
+          days: e.createdAt ? Math.max(0, Math.floor((now.getTime() - e.createdAt.getTime()) / DAY_MS)) : 0,
+          chatText: chatFor(e.clientName),
+        })),
+        offer,
+      },
+    };
+  });
+}
+
 const atendimentos = (n: number) => (n === 1 ? "1 atendimento" : `${n} atendimentos`);
 
 /** Uma linha por tipo de pendência, só para os tipos que têm algo a resolver. */
@@ -178,4 +278,56 @@ export function avatarColor(clientId: string): (typeof AVATAR_COLORS)[number] {
   let h = 0;
   for (const ch of clientId) h = (h * 31 + ch.charCodeAt(0)) >>> 0;
   return AVATAR_COLORS[h % AVATAR_COLORS.length]!;
+}
+
+const WEEKDAY = new Intl.DateTimeFormat("pt-BR", { timeZone: "America/Sao_Paulo", weekday: "long" });
+const HM = new Intl.DateTimeFormat("pt-BR", { timeZone: "America/Sao_Paulo", hour: "numeric", minute: "2-digit", hourCycle: "h23" });
+
+/** "Novo agendamento pelo link: Ana, quinta 14h" (14h30 quando não é hora cheia). */
+export function publicBookingText(clientName: string, startsAt: Date): string {
+  const day = WEEKDAY.format(startsAt).replace("-feira", "");
+  const [h, m] = HM.format(startsAt).split(":");
+  return `Novo agendamento pelo link: ${firstName(clientName)}, ${day} ${Number(h)}h${m === "00" ? "" : m}`;
+}
+
+/** "Pedido pelo link: Ana, quinta 14h" (o horário só vale depois do ok da dona). */
+export function publicBookingAwaitingText(clientName: string, startsAt: Date): string {
+  return publicBookingText(clientName, startsAt).replace("Novo agendamento pelo link", "Pedido pelo link");
+}
+
+/** "Aguardando pagamento: Ana, quinta 14h" (reserva do pagar-agora, 30 min). */
+export function publicBookingHoldText(clientName: string, startsAt: Date): string {
+  return publicBookingText(clientName, startsAt).replace("Novo agendamento pelo link", "Aguardando pagamento");
+}
+
+/** Para onde o aviso leva (push e sino): a agenda no dia do horário. */
+export const publicBookingUrl = (startsAt: Date) =>
+  `/agenda?d=${new Intl.DateTimeFormat("en-CA", { timeZone: "America/Sao_Paulo" }).format(startsAt)}`;
+
+/** Quem marcou pelo link público: uma linha por agendamento. Esperando o ok da dona vira aviso de ação (Aprovar/Recusar). */
+export function publicBookingAvisos(
+  rows: { id: string; clientId: string; clientName: string; startsAt: Date; awaitingOwner?: boolean; holdUntil?: Date | null }[],
+  now: Date = new Date(),
+): Aviso[] {
+  return rows.map((r) => {
+    const holding = !r.awaitingOwner && !!r.holdUntil && r.holdUntil > now;
+    return {
+    id: `public-${r.id}` as const,
+    title: r.awaitingOwner
+      ? publicBookingAwaitingText(r.clientName, r.startsAt)
+      : holding
+        ? publicBookingHoldText(r.clientName, r.startsAt)
+        : publicBookingText(r.clientName, r.startsAt),
+    hint: r.awaitingOwner
+      ? "Só fica confirmado quando você aprovar."
+      : holding
+        ? "Reservado por 30 min. Libera sozinho se não pagar."
+        : "Marcou pelo link. Toque para ver na agenda.",
+    href: publicBookingUrl(r.startsAt),
+    icon: "calendar",
+    tone: r.awaitingOwner || holding ? "warning" : "success",
+    client: { id: r.clientId, name: r.clientName },
+    ...(r.awaitingOwner ? { approval: { appointmentId: r.id } } : {}),
+    };
+  });
 }

@@ -8,7 +8,10 @@ let me = {
   professionalId: null as string | null,
 };
 const setFeatures = vi.hoisted(() => vi.fn(async () => {}));
-vi.mock("@/lib/tenant", () => ({ requireTenant: vi.fn(async () => me) }));
+vi.mock("@/lib/tenant", () => {
+  const t = vi.fn(async () => me);
+  return { requireTenant: t, requireWritableTenant: t };
+});
 vi.mock("next/cache", () => ({ revalidatePath: vi.fn() }));
 vi.mock("@/db/client", () => ({
   getDb: vi.fn(),

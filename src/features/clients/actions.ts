@@ -2,7 +2,9 @@
 
 import { revalidatePath } from "next/cache";
 import { isUuid } from "@/lib/uuid";
+import { eq } from "drizzle-orm";
 import { withTenant } from "@/db/client";
+import { tenants } from "@/db/schema";
 import { fail, ok, type ActionResult } from "@/lib/errors";
 import { visitHistory } from "@/features/returns/rules";
 import { formatBRL, formatDayTitle, formatMonthYear, formatShortDate, formatTime, todayStr } from "@/lib/dates";
@@ -11,6 +13,7 @@ import { ownAgendaId, type Actor } from "@/features/team/permissions";
 import { canSeeMoney } from "@/features/team/access";
 import type { Tx } from "@/db/client";
 import { inClientScope, scopeFor } from "./scope";
+import { writableOrReadOnly } from "@/lib/writable";
 import {
   bulkDeletePreview,
   clientSummary,
@@ -24,6 +27,12 @@ import { clientMoves } from "@/features/wallet/core";
 import { clientPackageList } from "@/features/wallet/packages";
 import { walletBalance, walletStatement } from "@/features/wallet/rules";
 import { BULK_DELETE_MAX, clientInput } from "./schema";
+import { fichaCardData, tenantFichaKinds } from "@/features/fichas/core";
+import { fichaBlocks, type FichaBlockData } from "@/features/fichas/view";
+import { clientWaitlist } from "@/features/waitlist/core";
+import { offerTag } from "@/features/waitlist/queue-tag";
+import { initialServiceIds, preferenceText } from "@/features/waitlist/rules";
+import { listBookable } from "@/features/services/core";
 import {
   clientHistoryPage,
   clientHistorySummary,
@@ -46,7 +55,8 @@ import {
 } from "./history-rules";
 
 export async function createClient(_prev: ActionResult<{ id: string }> | null, formData: FormData) {
-  const me = await requireTenant();
+  const me = await writableOrReadOnly();
+  if (!me.ok) return fail("ACCOUNT_READ_ONLY");
   const { tenantId } = me;
   const parsed = clientInput.safeParse({
     name: formData.get("name") ?? "",
@@ -69,7 +79,9 @@ export async function createClient(_prev: ActionResult<{ id: string }> | null, f
 }
 
 export async function updateClient(id: string, _prev: ActionResult | null, formData: FormData): Promise<ActionResult> {
-  const { tenantId } = await requireTenant();
+  const writable = await writableOrReadOnly();
+  if (!writable.ok) return fail("ACCOUNT_READ_ONLY");
+  const { tenantId } = writable;
   const parsed = clientInput.safeParse({
     name: formData.get("name") ?? "",
     phone: formData.get("phone") ?? "",
@@ -92,7 +104,9 @@ export async function updateClient(id: string, _prev: ActionResult | null, formD
 }
 
 export async function deleteClient(id: string): Promise<ActionResult> {
-  const { tenantId } = await requireTenant();
+  const writable = await writableOrReadOnly();
+  if (!writable.ok) return fail("ACCOUNT_READ_ONLY");
+  const { tenantId } = writable;
   try {
     const res = await withTenant(tenantId, (tx) => deleteClientRow(tx, id));
     if (res.ok) revalidatePath("/clientes");
@@ -125,7 +139,9 @@ export type BulkDeleteResult = { removed: number; anonymized: number; failed: nu
 
 /** Exclusão em lote (até BULK_DELETE_MAX por vez), com resultado parcial. */
 export async function deleteClients(ids: string[]): Promise<ActionResult<BulkDeleteResult>> {
-  const { tenantId } = await requireTenant();
+  const writable = await writableOrReadOnly();
+  if (!writable.ok) return fail("ACCOUNT_READ_ONLY");
+  const { tenantId } = writable;
   if (!validIds(ids)) return fail("VALIDATION");
   try {
     const res = await withTenant(tenantId, (tx) => deleteClientRows(tx, ids));
@@ -160,10 +176,41 @@ export type ClientCard = {
   ret: { appointmentId: string; day: string; service: string; late: boolean } | null;
   /** Carteira: crédito da cliente e os últimos movimentos dele (zerada fora da dona) */
   wallet: { balanceCents: number; moves: { day: string; label: string; cents: number }[] };
-  /** Pacotes da cliente (nome, sessões e validade; nunca o preço). Todos os papéis recebem */
-  packages: { id: string; name: string; left: number; total: number; until: string | null; expired: boolean }[];
-  /** Só a dona: a ficha mostra a Carteira e o "Vender pacote" */
+  /** SÃ³ a dona: a ficha mostra a Carteira e o "Vender pacote" */
   salonMoney: boolean;
+  /** Pacotes da cliente (os que ainda têm sessão ou venceram há pouco aparecem primeiro) */
+  packages: {
+    id: string;
+    name: string;
+    left: number;
+    total: number;
+    until: string | null;
+    expiresOn: string | null;
+    expired: boolean;
+    /** Pagamento: pendente (link agendado ou aguardando) aparece mesmo sem sessão liberada */
+    payState: "scheduled" | "awaiting" | "paid";
+    priceCents: number;
+    /** o que entrou de fato pelo pacote */
+    paidCents: number;
+    awaitingCents: number | null;
+    /** ISO do envio agendado do link */
+    linkAt: string | null;
+    /** link enviado venceu e a venda segue aguardando */
+    linkExpired: boolean;
+    /** restante a receber (venda com sinal) */
+    balanceCents: number | null;
+    balanceLinkAt: string | null;
+    balanceLinkExpired: boolean;
+  }[];
+  /** Mercado Pago ligado no salão: a gaveta "Vender pacote" oferece a forma Link */
+  linkEnabled: boolean;
+  /** Fichas técnicas dos segmentos do estúdio (vazio quando não há segmento com ficha) */
+  fichas: FichaBlockData[];
+  /** Lista de espera: entradas ainda valendo (a linha some quando vazio) */
+  waitlist: { id: string; services: string; preference: string; tag: { label: string; tone: "w" | "p" } }[];
+  /** Para "Colocar na lista" pela ficha: serviços à venda e o da última visita, já marcado */
+  waitlistServices: { id: string; name: string }[];
+  waitlistServiceIds: string[];
 };
 
 /** Dados do cartão da cliente, já em texto para a tela (o fuso é o do servidor, igual à agenda). */
@@ -177,14 +224,18 @@ export async function loadClientCard(id: string): Promise<ActionResult<ClientCar
       return {
         view,
         s: await clientSummary(tx, id, new Date(), view.professionalId),
-        // Crédito no salão é dinheiro do salão: só a dona (os outros nem consultam)
+        // CrÃ©dito no salÃ£o Ã© dinheiro do salÃ£o: sÃ³ a dona (os outros nem consultam)
         moves: view.salonMoney ? await clientMoves(tx, id) : [],
-        // Pacotes: todos veem as sessões; o map abaixo não leva preço nenhum
+        // Pacotes: todos veem as sessÃµes; o map abaixo nÃ£o leva preÃ§o nenhum
         pkgs: await clientPackageList(tx, id, todayStr()),
+        fichaCards: await fichaCardData(tx, id, await tenantFichaKinds(tx)),
+        deposit: (await tx.select({ mode: tenants.depositMode }).from(tenants).where(eq(tenants.id, me.tenantId)))[0],
+        waiting: await clientWaitlist(tx, id, new Date()),
+        bookable: await listBookable(tx),
       };
     });
     if (!res) return fail("NOT_ALLOWED");
-    const { view, s, moves, pkgs } = res;
+    const { view, s, moves, pkgs, fichaCards, deposit, waiting, bookable } = res;
     const day = (d: Date) => formatDayTitle(todayStr(d));
     const { visits, averageGap } = visitHistory(
       s.history.map((v) => ({ date: todayStr(v.startsAt), service: v.service })),
@@ -220,15 +271,31 @@ export async function loadClientCard(id: string): Promise<ActionResult<ClientCar
         })),
       },
       packages: pkgs
-        .filter((p) => p.left > 0 && !p.expired)
+        // Pendente de pagamento ainda não liberou sessão: aparece com o selo, não como "0 de N"
+        .filter((p) => (p.payState === "paid" ? (p.left > 0 && !p.expired) || (p.balanceCents ?? 0) > 0 : p.payState !== "cancelled"))
         .map((p) => ({
           id: p.id,
           name: p.name,
           left: p.left,
           total: p.sessionsTotal,
           until: p.expiresOn ? formatShortDate(p.expiresOn) : null,
+          expiresOn: p.expiresOn,
           expired: p.expired,
+          payState: p.payState as "scheduled" | "awaiting" | "paid",
+          priceCents: p.priceCents,
+          paidCents: p.paidCents,
+          awaitingCents: p.awaitingCents,
+          linkAt: p.linkAt ? p.linkAt.toISOString() : null,
+          linkExpired: p.linkExpired,
+          balanceCents: p.balanceCents,
+          balanceLinkAt: p.balanceLinkAt ? p.balanceLinkAt.toISOString() : null,
+          balanceLinkExpired: p.balanceLinkExpired,
         })),
+      linkEnabled: deposit?.mode === "mercadopago",
+      fichas: fichaBlocks(fichaCards),
+      waitlist: waiting.map((w) => ({ id: w.id, services: w.services, preference: preferenceText(w.weekdays, w.shifts), tag: offerTag(w.offer) })),
+      waitlistServices: bookable.map((b) => ({ id: b.id, name: b.name })),
+      waitlistServiceIds: initialServiceIds(s.lastServiceId, bookable),
     });
   } catch {
     return fail("UNKNOWN");

@@ -38,6 +38,21 @@ async function usedBy(tx: Tx, ids: string[]): Promise<Map<string, number>> {
   return new Map(rows.map((r) => [r.id!, Number(r.n)]));
 }
 
+/** Promoções que esta cliente já usou (atendimento não cancelado): vale 1 vez por cliente. */
+export async function promotionIdsUsedBy(tx: Tx, clientId: string): Promise<Set<string>> {
+  const rows = await tx
+    .selectDistinct({ id: appointments.promotionId })
+    .from(appointments)
+    .where(
+      and(
+        eq(appointments.clientId, clientId),
+        isNotNull(appointments.promotionId),
+        ne(appointments.status, "cancelled"),
+      ),
+    );
+  return new Set(rows.flatMap((r) => (r.id ? [r.id] : [])));
+}
+
 /** Promoções não excluídas, com os serviços e quantas clientes usaram. */
 export async function listPromotions(tx: Tx): Promise<PromotionRow[]> {
   const rows = await tx
@@ -170,7 +185,7 @@ export type PickedPromotion = {
  */
 export async function pickPromotion(
   tx: Tx,
-  input: { clientId: string; booked: { id: string; priceCents: number }[]; today: string },
+  input: { clientId: string; booked: { id: string; priceCents: number }[]; today: string; extraCents?: number },
 ): Promise<PickedPromotion | null> {
   const rows = await tx
     .select()
@@ -206,7 +221,7 @@ export async function pickPromotion(
       ) as PromotionStatus,
     }))
     .filter((r) => r.status === "running");
-  const best = bestPromotion(open, input.booked);
+  const best = bestPromotion(open, input.booked, input.extraCents ?? 0);
   if (!best) return null;
   return {
     id: best.promo.id,

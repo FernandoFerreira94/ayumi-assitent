@@ -25,6 +25,7 @@ import {
 import { DueReturns, type DueReturn } from "@/features/returns/DueReturns";
 import { daysBetween } from "@/features/returns/rules";
 import { addDays, formatShortDate, todayStr } from "@/lib/dates";
+import { GoogleChanges } from "@/features/contacts/GoogleChanges";
 import { ImportSheet } from "@/features/contacts/ImportSheet";
 import { NewClientSheet } from "@/features/clients/NewClientSheet";
 import { ClientRow } from "@/features/clients/ClientRow";
@@ -110,6 +111,8 @@ export default async function ClientesPage({ searchParams }: PageProps<"/cliente
             <ImportSheet google={canEditSalon(me.role)} />
             <NewClientSheet />
           </div>
+          {/* Checa por trás da tela se contatos do Google mudaram; só na lista cheia, não na busca nem no filtro */}
+          {q || filter ? null : <GoogleChanges />}
           {q ? null : <ClientFilters active={filter} />}
           {filter ? null : <DueReturns items={dueItems} />}
           {list.length === 0 ? (

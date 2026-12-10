@@ -9,6 +9,9 @@ import { loadYearDays } from "@/features/calendar/data";
 import { listDueReturns } from "@/features/clients/core";
 import { listExpenses } from "@/features/finance/expenses";
 import { connectedProfessionalIds } from "@/features/google/server";
+import { goalProgress } from "@/features/finance/goal";
+import { loadGoal } from "@/features/finance/goal-data";
+import { isGoogleConnected } from "@/features/google/server";
 import { getHours } from "@/features/hours/core";
 import { freeSlots, weekdayOf } from "@/features/hours/slots";
 import { daysBetween } from "@/features/returns/rules";
@@ -88,12 +91,24 @@ export const loadDashboard = cache(async (tenantId: string, date: string, profes
     const spent = expenses.reduce((s, e) => s + e.amountCents, 0);
     const todayRows = nearRows.filter((r) => todayStr(r.startsAt) === today);
 
+    // Meta do mês (só vai ao Painel se existir); o ticket de apoio vem da mesma consulta do Financeiro
+    const goal = await loadGoal(tx, today);
+    const goalProg = goal.goalCents
+      ? goalProgress({
+          goalCents: goal.goalCents,
+          earnedCents: monthSum.received,
+          doneCount: monthRows.filter((r) => r.status === "done").length,
+          fallbackTicketCents: goal.fallbackTicketCents,
+        })
+      : null;
+
     return {
       today,
       week: money ? sum(weekRows) : null,
       month: money
         ? { ...monthSum, label: month, balance: monthSum.received - spent, delta: deltaPct(monthSum.received, prevSum.received) }
         : null,
+      goal: money && goal.goalCents && goalProg ? { cents: goal.goalCents, progress: goalProg } : null,
       confirm: confirmations(todayRows),
       next,
       pend: {

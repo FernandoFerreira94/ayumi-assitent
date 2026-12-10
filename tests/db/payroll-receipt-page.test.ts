@@ -7,6 +7,7 @@ type Me = { userId: string; tenantId: string; role: "owner" | "admin" | "profess
 let me: Me = { userId: "dona", tenantId: "", role: "owner", professionalId: null };
 vi.mock("@/lib/tenant", () => ({
   requireTenant: vi.fn(async () => ({ ...me, userName: "x", userEmail: "x@x.com" })),
+  requireWritableTenant: vi.fn(async () => ({ ...me, userName: "x", userEmail: "x@x.com" })),
 }));
 vi.mock("next/server", () => ({ connection: vi.fn(async () => {}) }));
 vi.mock("next/navigation", () => ({

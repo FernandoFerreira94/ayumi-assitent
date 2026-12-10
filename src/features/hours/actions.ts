@@ -7,6 +7,7 @@ import { professionals } from "@/db/schema";
 import { fail, ok, type ActionResult } from "@/lib/errors";
 import { requireTenant } from "@/lib/tenant";
 import { canAs, ownAgendaId } from "@/features/team/permissions";
+import { writableOrReadOnly } from "@/lib/writable";
 import { saveHours } from "./core";
 import type { Day } from "./slots";
 
@@ -14,7 +15,8 @@ const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 const HHMM = /^([01]\d|2[0-3]):[0-5]\d$/;
 
 export async function saveWorkingHours(_prev: ActionResult | null, fd: FormData): Promise<ActionResult> {
-  const me = await requireTenant();
+  const me = await writableOrReadOnly();
+  if (!me.ok) return fail("ACCOUNT_READ_ONLY");
   const { tenantId } = me;
   // Profissional edita o próprio expediente; dona e gerente, o da profissional padrão (como sempre) ou, pela folha
   // da equipe (`professional-id`), o de uma profissional do salão

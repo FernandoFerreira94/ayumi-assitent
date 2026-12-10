@@ -3,7 +3,7 @@ import { beforeEach, describe, expect, it, vi } from "vitest";
 
 const me = { userId: "u1", tenantId: "t1", role: "owner" as string, professionalId: null as string | null };
 vi.mock("next/cache", () => ({ revalidatePath: vi.fn() }));
-vi.mock("@/lib/tenant", () => ({ requireTenant: vi.fn(async () => me) }));
+vi.mock("@/lib/tenant", () => ({ requireTenant: vi.fn(async () => me), requireWritableTenant: vi.fn(async () => me) }));
 // O que passa da checagem chega ao banco; aqui o banco só responde vazio
 vi.mock("@/db/client", () => ({ withTenant: vi.fn(async () => []), getDb: vi.fn() }));
 vi.mock("@/features/blocks/external-sync", () => ({ syncExternalCalendars: vi.fn() }));

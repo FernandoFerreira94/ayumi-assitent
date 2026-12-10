@@ -86,7 +86,10 @@ describe("arquivo de contatos grande demais", () => {
 });
 
 // ---- previewFromFile (server action) com banco simulado ----
-vi.mock("@/lib/tenant", () => ({ requireTenant: async () => ({ tenantId: "t", userId: "u", userName: "U", role: "owner", professionalId: null }) }));
+vi.mock("@/lib/tenant", () => {
+  const t = async () => ({ tenantId: "t", userId: "u", userName: "U", role: "owner", professionalId: null });
+  return { requireTenant: t, requireWritableTenant: t };
+});
 vi.mock("next/cache", () => ({ revalidatePath: vi.fn() }));
 vi.mock("@/db/client", () => ({ withTenant: async (_t: string, fn: (tx: unknown) => unknown) => fn({}) }));
 vi.mock("@/features/google/server", () => ({ googleAccessToken: vi.fn() }));

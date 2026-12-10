@@ -11,6 +11,7 @@ import { canAs } from "@/features/team/permissions";
 import { addDays, isDateStr, toInstant, todayStr } from "@/lib/dates";
 import { fail, ok, type ActionResult } from "@/lib/errors";
 import { requireTenant } from "@/lib/tenant";
+import { writableOrReadOnly } from "@/lib/writable";
 import { notifyClosed, notifyPaid } from "./notify";
 import { isClosable } from "./period";
 import { RECEIPT_MAX_BYTES, validateReceipt } from "./receipt";
@@ -50,7 +51,8 @@ export async function addAdjustment(
 ): Promise<ActionResult<{ id: string }>> {
   const p = adjustmentSchema.safeParse({ professionalId, amountCents, reason });
   if (!p.success) return fail("VALIDATION", String(p.error.issues[0]?.path[0] ?? "amountCents"));
-  const me = await requireTenant();
+  const me = await writableOrReadOnly();
+  if (!me.ok) return fail("ACCOUNT_READ_ONLY");
   if (!canAs(me, "payroll.manage")) return fail("FORBIDDEN");
   const ownerId = await ownerProfessionalOf(me.tenantId);
   try {
@@ -89,7 +91,8 @@ export async function addAdjustment(
 /** Tira um ajuste avulso que ainda não entrou em fechamento. Só a dona. */
 export async function removeAdjustment(id: string): Promise<ActionResult> {
   if (!idSchema.safeParse(id).success) return fail("VALIDATION", "id");
-  const me = await requireTenant();
+  const me = await writableOrReadOnly();
+  if (!me.ok) return fail("ACCOUNT_READ_ONLY");
   if (!canAs(me, "payroll.manage")) return fail("FORBIDDEN");
   try {
     const gone = await withTenant(me.tenantId, async (tx) => {
@@ -121,7 +124,8 @@ export async function closePeriod(opts: {
 }): Promise<ActionResult<{ closingId: string }>> {
   const input = closeSchema.safeParse(opts);
   if (!input.success) return fail("VALIDATION", String(input.error.issues[0]?.path[0] ?? "periodStart"));
-  const me = await requireTenant();
+  const me = await writableOrReadOnly();
+  if (!me.ok) return fail("ACCOUNT_READ_ONLY");
   if (!canAs(me, "payroll.manage")) return fail("FORBIDDEN");
   const ownerId = await ownerProfessionalOf(me.tenantId);
   const today = todayStr();
@@ -222,7 +226,8 @@ export async function markPaid(lineId: string, form: FormData): Promise<ActionRe
   if (!input.success) return fail("VALIDATION", String(input.error.issues[0]?.path[0] ?? "method"));
   const rawReceipt = form.get("receipt");
   if (rawReceipt !== null && !(rawReceipt instanceof File)) return fail("VALIDATION", "receipt");
-  const me = await requireTenant();
+  const me = await writableOrReadOnly();
+  if (!me.ok) return fail("ACCOUNT_READ_ONLY");
   if (!canAs(me, "payroll.manage")) return fail("FORBIDDEN");
   const today = todayStr();
   if (input.data.date > today) return fail("VALIDATION", "date");
@@ -294,7 +299,8 @@ export async function undoPaid(lineId: string, reason: string): Promise<ActionRe
   const why = reasonSchema.safeParse(reason);
   if (!idSchema.safeParse(lineId).success) return fail("VALIDATION", "lineId");
   if (!why.success) return fail("VALIDATION", "reason");
-  const me = await requireTenant();
+  const me = await writableOrReadOnly();
+  if (!me.ok) return fail("ACCOUNT_READ_ONLY");
   if (!canAs(me, "payroll.manage")) return fail("FORBIDDEN");
   try {
     const res = await withTenant(me.tenantId, async (tx) => {

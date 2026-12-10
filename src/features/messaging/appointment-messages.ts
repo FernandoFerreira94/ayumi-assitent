@@ -3,15 +3,19 @@ import { and, eq, sql } from "drizzle-orm";
 import { getDb, withTenant } from "@/db/client";
 import { appointments, clients, services, tenants } from "@/db/schema";
 import { fail, ok, type ActionResult } from "@/lib/errors";
+import { formatTime, todayStr } from "@/lib/dates";
 import { errCode } from "@/lib/log";
 import { firstName } from "@/lib/names";
+import { phoneLabel } from "@/lib/phone";
 import { serviceLabel } from "@/features/appointments/core";
+import { isFullRequest } from "@/features/appointments/reservation";
 import { DEFAULT_REMINDER_HOURS, reminderText } from "@/features/reminders/core";
 import { sendDepositDue } from "@/features/reminders/deposit-due";
 import { depositDueText, isDepositDue, type MessageData } from "@/features/reminders/text";
 import { mpEnabled } from "@/features/payments/accounts";
 import { mapLinkUrl } from "@/features/salon/map-link";
-import { paidCentsSql } from "@/features/wallet/core";
+import { owedCentsSql, paidCentsSql } from "@/features/wallet/core";
+import { packageBalanceText } from "@/features/wallet/package-text";
 import { sessionUseSql } from "@/features/wallet/packages";
 import { parseSessionUse } from "@/features/wallet/session-use";
 import { whatsappState, type WhatsAppState } from "@/features/shell/status";
@@ -50,6 +54,8 @@ export type AppointmentMessages = {
      */
     deposit: { cents: number; online: boolean } | null;
   };
+  /** Horário de pacote: texto do saldo pronto para a dona revisar e enviar na conversa (nada sai sozinho) */
+  balance: { clientId: string; phone: string; text: string } | null;
 };
 
 async function loadRow(tenantId: string, appointmentId: string) {
@@ -82,7 +88,9 @@ async function loadRow(tenantId: string, appointmentId: string) {
         priceCents: appointments.priceCents,
         depositRequestedCents: appointments.depositRequestedCents,
         paidCents: paidCentsSql,
+        owedCents: owedCentsSql,
         session: sessionUseSql(appointments.id, appointments.clientPackageId, appointments.startsAt),
+        packageExpiresOn: sql<string | null>`(select cp.expires_on::text from client_packages cp where cp.id = ${appointments.clientPackageId})`,
         reminderSentAt: appointments.reminderSentAt,
         bookingSentAt: appointments.bookingSentAt,
         bookingRetryAt: appointments.bookingRetryAt,
@@ -111,7 +119,8 @@ function messageData(t: Salon | undefined, a: Row): MessageData {
     startsAt: a.startsAt,
     priceCents: a.priceCents,
     session: t?.packageLine ? parseSessionUse(a.session) : null,
-    deposit: left > 0 ? { cents: left, pixKey: t?.pixKey } : null,
+    deposit:
+      left > 0 ? { cents: left, pixKey: t?.pixKey, full: isFullRequest(a.depositRequestedCents, a.owedCents) } : null,
   };
 }
 
@@ -129,7 +138,12 @@ function confirmText(tenantId: string, t: Salon | undefined, a: Row, now: Date):
   const opts = t && { ...t, mapUrl: mapLinkUrl(tenantId) };
   if (isDepositDue(data, a.status === "confirmed"))
     return depositDueText(
-      { ...data, deposit: onlineDeposit(t) ? { cents: data.deposit!.cents, payUrl: PREVIEW_PAY_URL } : data.deposit },
+      {
+        ...data,
+        deposit: onlineDeposit(t)
+          ? { cents: data.deposit!.cents, payUrl: PREVIEW_PAY_URL, full: data.deposit!.full }
+          : data.deposit,
+      },
       now,
       { ...opts, template: t?.depositTemplate },
     );
@@ -143,9 +157,31 @@ class NotSent extends Error {
   }
 }
 
-/** Horário em aberto e no futuro, de cliente com telefone: só aí a folha tem o que enviar. */
-const sendable = (a: Row, now: Date) =>
-  !!a.phone && a.startsAt > now && (a.status === "pending_confirmation" || a.status === "confirmed");
+/**
+ * Horário em aberto, de cliente com telefone: só aí a folha tem o que enviar. Vale também para horário que já passou:
+ * o envio manual é pedido da dona (só o automático fica em silêncio, e isso é checado nos workers).
+ */
+const sendable = (a: Row) =>
+  !!a.phone && (a.status === "pending_confirmation" || a.status === "confirmed");
+
+/** "Saldo do pacote": só quando o horário usa uma sessão de pacote. */
+function balanceOf(a: Row, now: Date): AppointmentMessages["balance"] {
+  const use = parseSessionUse(a.session);
+  if (!use) return null;
+  const next = a.startsAt > now ? a.startsAt : null;
+  return {
+    clientId: a.clientId,
+    phone: phoneLabel(a.phone),
+    text: packageBalanceText({
+      firstName: firstName(a.client),
+      packageName: use.name,
+      used: use.total - use.left,
+      total: use.total,
+      expiresOn: a.packageExpiresOn,
+      next: next && { date: todayStr(next), time: formatTime(next) },
+    }),
+  };
+}
 
 export async function loadAppointmentMessages(
   tenantId: string,
@@ -158,7 +194,7 @@ export async function loadAppointmentMessages(
     withTenant(tenantId, (tx) => outgoingOf(tx, appointmentId)),
   ]);
   if (!a) return fail("NOT_FOUND");
-  if (!sendable(a, now)) return fail("APPOINTMENT_CLOSED");
+  if (!sendable(a)) return fail("APPOINTMENT_CLOSED");
   const delivery = (at: Date | null) => (sentAt(sent, at)?.delivery as Delivery | null | undefined) ?? null;
   const auto = firstReminderAt(a.startsAt, now, { first: t?.first ?? true, hours: t?.hours ?? DEFAULT_REMINDER_HOURS });
   return ok({
@@ -179,6 +215,7 @@ export async function loadAppointmentMessages(
       preview: confirmText(tenantId, t, a, now),
       deposit: depositDueOf(t, a) ? { cents: depositDueOf(t, a), online: onlineDeposit(t) } : null,
     },
+    balance: balanceOf(a, now),
   });
 }
 
@@ -198,7 +235,7 @@ export async function sendConfirmRequestNow(
   if (!a) return fail("NOT_FOUND");
   if (!a.phone) return fail("NO_PHONE");
   if (a.optedOut) return fail("CLIENT_OPTED_OUT");
-  if (!sendable(a, now)) return fail("APPOINTMENT_CLOSED");
+  if (!sendable(a)) return fail("APPOINTMENT_CLOSED");
   const prev = a.reminderSentAt;
   // Reserva antes de enviar (como o claimDue do worker): se a rodada pegou o mesmo horário agora, só um manda
   const claimed = await withTenant(tenantId, (tx) =>
@@ -217,10 +254,8 @@ export async function sendConfirmRequestNow(
   const phone = a.phone;
   // Sinal pendente ("Cobrar sinal"): aviso do sinal com link novo do Mercado Pago (ou Pix), no lugar do 1º aviso
   const data = messageData(t, a);
-  const sentOut: { text: string; res: ActionResult<{ id: string | null }> } = isDepositDue(
-    data,
-    a.status === "confirmed",
-  )
+  const depositDue = isDepositDue(data, a.status === "confirmed");
+  const sentOut: { text: string; res: ActionResult<{ id: string | null }> } = depositDue
     ? await withTenant(tenantId, (tx) =>
         sendDepositDue(
           tx,
@@ -261,7 +296,12 @@ export async function sendConfirmRequestNow(
     );
     return res;
   }
-  // Já saiu: gravar na conversa como lembrete (a resposta citando esta mensagem vale). Falha aqui não volta atrás
+  // Já saiu: gravar na conversa como lembrete (a resposta citando esta mensagem vale). Falha aqui não volta atrás.
+  // "Cobrar sinal" já mandou o link: o envio agendado deixa de valer (senão o worker mandaria outro no dia marcado)
+  if (depositDue)
+    await withTenant(tenantId, (tx) =>
+      tx.update(appointments).set({ depositLinkAt: null }).where(eq(appointments.id, appointmentId)),
+    ).catch((e) => console.error(JSON.stringify({ level: "warn", msg: "deposit_link_clear_failed", ...errCode(e) })));
   await withTenant(tenantId, (tx) =>
     recordMessage(tx, tenantId, {
       clientId: a.clientId,

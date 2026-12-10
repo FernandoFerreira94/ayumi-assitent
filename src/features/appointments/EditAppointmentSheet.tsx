@@ -10,12 +10,14 @@ import { messageFor, type ErrorCode } from "@/lib/errors";
 import { timeOptions } from "@/lib/time-grid";
 import type { Day } from "@/features/hours/slots";
 import { editAppointmentAction, loadBookingOptions } from "./actions";
+import { notifyLinkCleared } from "@/features/payments/link-cleared";
 import { pauseOverlap, pauseWarning } from "./agenda-grid";
 import { hhmm } from "./timeline";
 import type { ServiceOption } from "./options";
 import { PauseConfirm } from "./PauseConfirm";
 import { warnSync } from "./sync-warning";
 import { NotifyAsk } from "./NotifyAsk";
+import { ReservedAsk } from "./ReservedAsk";
 import { toInstant } from "@/lib/dates";
 import { showRescheduleNotice } from "./reschedule-notice";
 
@@ -64,6 +66,8 @@ export function EditAppointmentSheet({
   const [pending, startTransition] = useTransition();
   /** Mudou o dia/horário de quem tem WhatsApp: antes de salvar, pergunta se avisa a cliente (nada marcado) */
   const [askNotify, setAskNotify] = useState(false);
+  /** Reserva que prende o horário escolhido, com o pedido para repetir se a dona cancelar. */
+  const [reserved, setReserved] = useState<{ id: string; form: FormData; notifyClient: boolean } | null>(null);
   const Root = nested ? Drawer.NestedRoot : Drawer.Root;
   /** Mais de um serviço: a primeira opção mantém todos; escolher outra deixa só aquele. */
   const multi = serviceName.includes(" + ");
@@ -94,9 +98,10 @@ export function EditAppointmentSheet({
       });
   }
 
-  function submit(form: FormData, notifyClient = false) {
+  function submit(form: FormData, notifyClient = false, replace?: { reservedId: string; notifyClient: boolean }) {
     setError(null);
     setAskNotify(false);
+    setReserved(null);
     startTransition(async () => {
       const res = await editAppointmentAction({
         id,
@@ -105,13 +110,20 @@ export function EditAppointmentSheet({
         date: String(form.get("date")),
         time: String(form.get("time")),
         notify: notifyClient && canTell,
+        replace,
       }).catch(() => null);
       if (!res?.ok) {
+        // Horário preso só por uma reserva: pergunta se mantém ou cancela e repete com `replace`
+        if (res && res.code === "SLOT_RESERVED" && res.reservedId) {
+          setReserved({ id: res.reservedId, form, notifyClient });
+          return;
+        }
         setError(res && !res.ok ? res.code : "NETWORK");
         return;
       }
       warnSync(res.data.sync);
       notify.success("Agendamento atualizado");
+      if (res.data.linkCleared) notifyLinkCleared();
       showRescheduleNotice(res.data.notice, clientName);
       setOpen(false);
     });
@@ -132,6 +144,15 @@ export function EditAppointmentSheet({
         <Drawer.Overlay className="fixed inset-0 z-40 bg-black/30" />
         <Drawer.Content className={sheetClass(side, "fixed inset-x-0 bottom-0 mx-auto max-h-[min(86dvh,calc(100dvh-env(safe-area-inset-top)-28px))] max-w-[520px] rounded-t-3xl pt-4 outline-none", "sheet z-50 flex flex-col")}>
           <SidePanelClose />
+          <ReservedAsk
+            nested
+            reservedId={reserved?.id ?? ""}
+            open={!!reserved}
+            onKeep={() => setReserved(null)}
+            onReplace={(replaceNotify) =>
+              reserved && submit(reserved.form, reserved.notifyClient, { reservedId: reserved.id, notifyClient: replaceNotify })
+            }
+          />
           <div className={SHEET_SCROLL}>
             <Drawer.Title className="pb-1 text-xl font-bold">Editar {clientName.split(/\s+/)[0]}</Drawer.Title>
             <Drawer.Description className="pb-4 text-sm font-semibold text-muted">
@@ -242,11 +263,9 @@ export function EditAppointmentSheet({
                 <NotifyAsk
                   title={`Avisar ${first} do novo horário?`}
                   text="Ele recebe a mensagem no WhatsApp e confirma o horário novo."
-                  yesLabel="Salvar e avisar"
-                  noLabel="Salvar sem avisar"
+                  confirmLabel="Salvar"
                   busy={pending}
-                  onYes={() => save(true)}
-                  onNo={() => save(false)}
+                  onConfirm={save}
                   onBack={() => setAskNotify(false)}
                 />
               ) : (

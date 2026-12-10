@@ -1,5 +1,6 @@
 "use client";
 
+import { GoalBar } from "@/features/finance/GoalBar";
 import { useValuesHidden } from "@/features/finance/hide-values";
 import { formatBRL } from "@/lib/dates";
 import type { Dashboard } from "./data";
@@ -26,10 +27,12 @@ export function PeriodCards({
   week,
   month,
   confirm,
+  goal,
 }: {
   week: NonNullable<Dashboard["week"]>;
   month: NonNullable<Dashboard["month"]>;
   confirm: Dashboard["confirm"];
+  goal: Dashboard["goal"];
 }) {
   const masked = useValuesHidden() !== false;
   const money = (c: number) => (masked ? MASKED : formatBRL(c));
@@ -56,7 +59,13 @@ export function PeriodCards({
           )}
           saldo <span data-money>{money(month.balance)}</span>
         </p>
-        <Bar pct={month.forecast ? month.received / month.forecast : 0} />
+        {goal ? (
+          <div className="mt-2.5">
+            <GoalBar goalCents={goal.cents} progress={goal.progress} masked={masked} />
+          </div>
+        ) : (
+          <Bar pct={month.forecast ? month.received / month.forecast : 0} />
+        )}
       </section>
       <section aria-label="Confirmações de hoje" className={BOX}>
         <h2 className={BOX_TITLE}>Confirmações</h2>

@@ -1,5 +1,10 @@
 # Financeiro
 
+Atualizado em 07/12/2026 (main em #384).
+
+**Em linguagem simples:** mostra quanto a profissional já ganhou, quanto ainda vai receber, o que gastou (avulso ou fixo todo mês) e o saldo do mês, com meta do mês, taxa do cartão e valor líquido. Tem gráfico por serviço e por categoria de gasto, e as clientes que ainda devem ou pagaram adiantado.
+
+
 **Finalidade:** previsto e recebido por período (mês), despesas lançadas pela dona e pizza de serviços/gastos. Na aba aparece como "Finanças".
 
 ## Arquivos
@@ -38,8 +43,16 @@
 - Excluir com gastos/fixas: move para a categoria escolhida (padrão Outros) na mesma transação (`removeCategory`).
 - UI: `CategoryField.tsx` (quadradinhos, "Nova" ali mesmo, "Editar" em folha aninhada), `DueDayField.tsx` (vencimento 1–31) e `components/ui/DateField.tsx` (Hoje/Ontem/Outro dia + calendário que abre dentro da folha). Sem `<select>`/`<input type=date>` nativo no Financeiro.
 
+## Meta do mês (07/12)
+- `tenants.monthly_goal_cents` (migration 0115, CHECK > 0 e < 100000000, `GRANT UPDATE` ao `app_user`); null = sem meta. Config em um lugar só: aqui, pela `GoalSheet.tsx` (vaul, campo em R$ com `maskMoney`, "Remover meta"), ação `actions.saveMonthlyGoal` (campo `goal`; vazio remove).
+- Regra pura em `finance/goal.ts` (`goalProgress`, `parseGoal`): `pct` 0–100 (99 no máximo até bater a meta), ticket = ganho/concluídos do mês se houver 5 ou mais, senão a média dos concluídos dos últimos 90 dias (`goal-data.loadGoal`); `visitsLeft` com `ceil`, `null` com ticket 0 ou meta batida (nunca divide por zero, e a tela então só mostra "Faltam R$ X").
+- UI: `GoalBar.tsx` (barra fina + "Faltam R$ X · cerca de N atendimentos") dentro do cartão de Saldo/Ganhos; sem meta, só o link "Definir meta". No Painel (desktop/tablet) a mesma barra substitui a barra do cartão do mês, só quando há meta (`dashboard/data.goal`, `PeriodCards`); respeita o olhinho de ocultar valores.
+- Testes: `tests/unit/finance-goal.test.ts`, e2e em `financeiro.spec.ts` (só roda no CI).
+
 ## Cuidados
 - Previsto = tudo que não foi cancelado nem faltou (`no_show`); recebido = só `done`; o resumo mostra **A receber** = previsto − recebido (`summary.pending`, 19/11), para não repetir o valor de Ganhos (`appointments/core.forecastCents`/`receivedCents`). Remarcado transfere sem duplicar. Mudança em status ou desconto mexe aqui.
 - Dinheiro sempre em centavos.
 - Testes: `tests/e2e/financeiro.spec.ts`, `tests/db/expenses.test.ts`, `tests/unit/finance.test.ts`, `pricing.test.ts`.
 - Largura no celular: todo grid de coluna única usa `grid-cols-1` (minmax(0,1fr)); sem isso um texto longo sem espaço (nota do gasto, nome do serviço) alarga a tela inteira.
+- **Taxa do cartão e Líquido** (onda 1, Task 9): no cartão de resumo, abaixo de **Ganhos**, aparecem "Taxas do cartão" e "Líquido" **só quando a taxa gravada no período é diferente de 0** (`wallet/core.feesInRange`, por `occurred_at` do extrato). **Ganhos continua bruto**; Líquido = Ganhos − taxas. A taxa é configurada em Pagamentos (ver `carteira.md`).
+- Pendências decididas (07/12), mantidas como estão: (1) Saldo e meta do mês seguem **brutos**; Líquido é só linha extra em Ganhos. (2) A taxa conta pela **data do pagamento**, então o sinal de um atendimento ainda não concluído já entra em Líquido e Ganhos/Líquido podem divergir no mês. Rever se o dono pedir Saldo líquido.

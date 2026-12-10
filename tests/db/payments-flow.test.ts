@@ -19,7 +19,10 @@ vi.mock("@/features/messaging/evolution", () => ({
 
 // Sessão logada do estabelecimento (ações do app)
 const session = { tenantId: "" };
-vi.mock("@/lib/tenant", () => ({ requireTenant: async () => ({ tenantId: session.tenantId }) }));
+vi.mock("@/lib/tenant", () => {
+  const t = async () => ({ tenantId: session.tenantId });
+  return { requireTenant: t, requireWritableTenant: t };
+});
 
 // Aviso no celular do responsável simulado
 const pushed: { title: string; body: string; url: string }[] = [];
@@ -134,6 +137,28 @@ d("sinal pelo Mercado Pago de ponta a ponta (WhatsApp simulado)", () => {
     expect(sent).toHaveLength(2);
   });
 
+  it("pagamento total pelo link quita: confirma, grava paid_at e a forma, e fala em pagamento", async () => {
+    const { paymentState } = await import("@/features/appointments/payment");
+    await admin`update appointments set deposit_requested_cents = 8000 where id = ${appt}`;
+    expect(await booking.sendBookingMessage(T, appt, now)).toBe("sent");
+    expect(sent[0].text).toMatch(/Para confirmar, falta só o pagamento de R\$\s80,00\./);
+    expect(sent[0].text).not.toMatch(/sinal/i);
+    const token = tokenFrom(sent[0].text);
+    const id = await chargeId();
+    const gw = {
+      createPix: vi.fn(async () => order(id, { amountCents: 8000 })),
+      getPayment: vi.fn(async () => order(id, { status: "approved", amountCents: 8000 })),
+    } as unknown as PaymentGateway;
+    await pp.payByLink(token, { method: "pix", email: "ana@exemplo.com" }, gw, now);
+    expect(await pp.payStatus(token, gw, new Date(now.getTime() + 20_000))).toBe("paid");
+    const [a] = await admin`select status, paid_at, payment_method, starts_at from appointments where id = ${appt}`;
+    expect(a).toMatchObject({ status: "confirmed", payment_method: "pix" });
+    expect(a.paid_at).toBeInstanceOf(Date);
+    expect(paymentState({ paidAt: a.paid_at, startsAt: a.starts_at, status: a.status, paidCents: 8000, priceCents: 8000 })).toBe("advance");
+    expect(sent[1].text).toMatch(/^Recebi seu pagamento de R\$\s80,00 ✅/);
+    expect(pushed[0].title).toBe("Ana pagou o total 💜");
+  });
+
   it("aviso do Mercado Pago (webhook) confirma e manda o recibo uma vez só", async () => {
     await booking.sendBookingMessage(T, appt, now);
     const token = tokenFrom(sent[0].text);
@@ -198,6 +223,43 @@ d("sinal pelo Mercado Pago de ponta a ponta (WhatsApp simulado)", () => {
     // Estorno repetido não avisa de novo
     expect(await send("r3")).toEqual({ status: 200, result: "duplicate" });
     expect(pushed).toHaveLength(1);
+  });
+
+  it("estorno depois de quitar pelo pedido total: volta a não pago e o aviso diz pagamento", async () => {
+    const { createHmac: hmac } = await import("node:crypto");
+    await admin`update appointments set deposit_requested_cents = price_cents where id = ${appt}`;
+    await booking.sendBookingMessage(T, appt, now);
+    const token = tokenFrom(sent[0].text);
+    const id = await chargeId();
+    let status: MpPayment["status"] = "approved";
+    const gw = {
+      createPix: vi.fn(async () => order(id, { amountCents: 8000 })),
+      getPayment: vi.fn(async () => order(id, { status, amountCents: 8000 })),
+    } as unknown as PaymentGateway;
+    await pp.payByLink(token, { method: "pix", email: "ana@exemplo.com" }, gw, now);
+    const send = (requestId: string) => {
+      const ts = Math.floor(Date.now() / 1000);
+      const v1 = hmac("sha256", "segredo-teste").update(`id:ord9;request-id:${requestId};ts:${ts};`).digest("hex");
+      return wh.handleMpWebhook(
+        new Request("https://app.teste/api/payments/mercadopago?data.id=ord9&type=order", {
+          method: "POST",
+          headers: { "x-signature": `ts=${ts},v1=${v1}`, "x-request-id": requestId },
+          body: JSON.stringify({ type: "order", user_id: 777, data: { id: "ORD9" } }),
+        }),
+        gw,
+        process.env,
+      );
+    };
+    await send("q1");
+    expect((await admin`select paid_at from appointments where id = ${appt}`)[0].paid_at).toBeInstanceOf(Date);
+    pushed.length = 0;
+    status = "refunded";
+    expect(await send("q2")).toEqual({ status: 200, result: "refunded" });
+    expect(pushed[0].title).toBe("Pagamento de Ana estornado");
+    expect((await admin`select paid_at, payment_method from appointments where id = ${appt}`)[0]).toEqual({
+      paid_at: null,
+      payment_method: null,
+    });
   });
 
   it("mandar novo link com o WhatsApp fora: o link antigo continua abrindo", async () => {

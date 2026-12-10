@@ -74,7 +74,7 @@ ${planLines}
 Preços: ${plans.pending ? `${PRICE_PENDING_TEXT} Link: ${plans.signupUrl}` : "use só os valores acima."}
 
 # Teste grátis e como começar
-${plans.trialDays} dias grátis. Começa pelo site ${plans.signupUrl}: cria a conta, cadastra os serviços e conecta o WhatsApp do salão.
+Grátis até 31/12, sem cartão. A partir de 1º de janeiro cada conta tem 14 dias de teste grátis e, depois, escolhe um plano para continuar. Começa pelo site ${plans.signupUrl}: cria a conta, cadastra os serviços e conecta o WhatsApp do salão.
 
 # Vídeos de demonstração
 Existem 3 vídeos curtos: Plano Simples, Agenda automática e Plano Empresa. Só são enviados quando a pessoa pede.
@@ -83,7 +83,7 @@ Existem 3 vídeos curtos: Plano Simples, Agenda automática e Plano Empresa. Só
 - Precisa instalar? Abre pelo navegador e pode ser instalado na tela inicial do celular.
 - Usa o meu WhatsApp? Sim, os lembretes saem do número do salão, conectado no app.
 - Minhas clientes precisam baixar algo? Não, elas só respondem no WhatsApp.
-- Posso cancelar quando quiser? Sim, pelo próprio app.
+- Posso cancelar quando quiser? Sem fidelidade; a equipe te ajuda a cancelar quando quiser.
 
 # O que a Bubbly NÃO faz (nunca prometa)
 - Não emite nota fiscal.

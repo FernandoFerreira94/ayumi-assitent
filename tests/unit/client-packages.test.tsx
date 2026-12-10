@@ -2,7 +2,26 @@ import { render, screen } from "@testing-library/react";
 import { beforeEach, describe, expect, it } from "vitest";
 import { ClientPackages } from "@/features/wallet/ClientWallet";
 
-const packages = [{ id: "p1", name: "Pacote 6", left: 3, total: 6, until: null }];
+const packages = [
+  {
+    id: "p1",
+    name: "Pacote 6",
+    left: 3,
+    total: 6,
+    until: null,
+    expiresOn: null,
+    expired: false,
+    payState: "paid" as const,
+    priceCents: 0,
+    paidCents: 0,
+    awaitingCents: null,
+    linkAt: null,
+    linkExpired: false,
+    balanceCents: null,
+    balanceLinkAt: null,
+    balanceLinkExpired: false,
+  },
+];
 
 /** Ficha da cliente: todos veem as sessões do pacote; "Vender pacote" só a dona. */
 describe("ClientPackages", () => {
@@ -19,7 +38,7 @@ describe("ClientPackages", () => {
   });
 
   it("dona: sessões e Vender pacote", () => {
-    render(<ClientPackages clientId="c" clientName="Ana" packages={packages} nested={false} onChanged={() => {}} />);
+    render(<ClientPackages clientId="c" clientName="Ana" phone="" packages={packages} nested={false} onChanged={() => {}} />);
     expect(screen.getByText("Pacote 6")).toBeInTheDocument();
     expect(screen.getByText("3 de 6")).toBeInTheDocument();
     expect(screen.getByRole("button", { name: "Vender pacote" })).toBeInTheDocument();
@@ -30,6 +49,7 @@ describe("ClientPackages", () => {
       <ClientPackages
         clientId="c"
         clientName="Ana"
+        phone=""
         packages={packages}
         nested={false}
         onChanged={() => {}}
@@ -47,6 +67,7 @@ describe("ClientPackages", () => {
       <ClientPackages
         clientId="c"
         clientName="Ana"
+        phone=""
         packages={[]}
         nested={false}
         onChanged={() => {}}

@@ -9,7 +9,10 @@ vi.mock("next/headers", () => ({
   cookies: async () => ({ get: () => ({ value: "verifier" }), delete: cookieDelete }),
 }));
 vi.mock("@/db/client", () => ({ withTenant: (_t: string, fn: (tx: unknown) => unknown) => fn("tx") }));
-vi.mock("@/lib/tenant", () => ({ requireTenant: async () => ({ tenantId: "T1" }) }));
+vi.mock("@/lib/tenant", () => {
+  const t = async () => ({ tenantId: "T1" });
+  return { requireTenant: t, requireWritableTenant: t };
+});
 vi.mock("@/features/payments/accounts", () => ({ mpEnabled: () => true, connectAccount }));
 vi.mock("@/features/payments/mercadopago", () => ({ createMercadoPago: () => ({ exchangeCode }) }));
 vi.mock("@/features/payments/oauth-state", () => ({

@@ -4,24 +4,36 @@ import { eq } from "drizzle-orm";
 import { revalidatePath } from "next/cache";
 import { z } from "zod";
 import { withTenant } from "@/db/client";
-import { tenants } from "@/db/schema";
+import { clients, tenants } from "@/db/schema";
 import { fail, ok, type ActionResult } from "@/lib/errors";
 import { todayStr } from "@/lib/dates";
 import { requireTenant } from "@/lib/tenant";
-import { ensureGift, parseOffer, pickBirthdayGift, type Gift } from "./birthday-gift";
+import { writableOrReadOnly } from "@/lib/writable";
+import { ensureGift, giftBlock, parseOffer, pickBirthdayGift, type Gift } from "./birthday-gift";
 
 const id = z.string().uuid();
 
 /**
- * A dona abriu o Parabéns de uma cliente: autoriza o presente do ano (se a oferta estiver ligada). Chamada ao abrir a
+ * A dona abriu o Parabéns de uma cliente: autoriza o presente do ano (se a oferta estiver ligada). Só vale se a cliente faz aniversário hoje e não está
+ * anonimizada (o servidor confere; o botão da tela não basta). Chamada ao abrir a
  * conversa; o texto pronto já cita o presente. Sem oferta, não faz nada (`gift: null`).
  */
 export async function grantBirthdayGift(clientId: string): Promise<ActionResult<{ gift: Gift | null }>> {
-  const { tenantId } = await requireTenant();
+  const writable = await writableOrReadOnly();
+  if (!writable.ok) return fail("ACCOUNT_READ_ONLY");
+  const { tenantId } = writable;
   if (!id.safeParse(clientId).success) return fail("VALIDATION", "clientId");
   try {
-    const gift = await withTenant(tenantId, (tx) => ensureGift(tx, tenantId, clientId, todayStr()));
-    return ok({ gift });
+    const today = todayStr();
+    return await withTenant(tenantId, async (tx): Promise<ActionResult<{ gift: Gift | null }>> => {
+      const [c] = await tx
+        .select({ birthDay: clients.birthDay, birthMonth: clients.birthMonth, anonymizedAt: clients.anonymizedAt })
+        .from(clients)
+        .where(eq(clients.id, clientId));
+      const blocked = giftBlock(c, today);
+      if (blocked) return fail(blocked);
+      return ok({ gift: await ensureGift(tx, tenantId, clientId, today) });
+    });
   } catch {
     return fail("UNKNOWN");
   }
@@ -45,7 +57,9 @@ export async function loadBirthdayGift(clientId: string): Promise<ActionResult<G
  * dados continuam valendo.
  */
 export async function saveBirthdayOffer(input: { on: boolean; pct: string; days: string }): Promise<ActionResult> {
-  const { tenantId } = await requireTenant();
+  const writable = await writableOrReadOnly();
+  if (!writable.ok) return fail("ACCOUNT_READ_ONLY");
+  const { tenantId } = writable;
   const p = z.object({ on: z.boolean(), pct: z.string().max(5), days: z.string().max(5) }).safeParse(input);
   if (!p.success) return fail("VALIDATION");
   const offer = parseOffer(p.data.pct, p.data.days);
@@ -60,6 +74,42 @@ export async function saveBirthdayOffer(input: { on: boolean; pct: string; days:
     revalidatePath("/ajustes", "layout");
     revalidatePath("/agenda");
     revalidatePath("/clientes");
+    return ok();
+  } catch {
+    return fail("UNKNOWN");
+  }
+}
+
+/** Ajustes > Mensagens > Aniversário: liga ou desliga o link "complete seu cadastro" na 1ª mensagem de agendamento (padrão desligado). */
+export async function saveProfileLink(input: { on: boolean }): Promise<ActionResult> {
+  const writable = await writableOrReadOnly();
+  if (!writable.ok) return fail("ACCOUNT_READ_ONLY");
+  const { tenantId } = writable;
+  const p = z.object({ on: z.boolean() }).safeParse(input);
+  if (!p.success) return fail("VALIDATION");
+  try {
+    await withTenant(tenantId, (tx) =>
+      tx.update(tenants).set({ profileLinkOn: p.data.on }).where(eq(tenants.id, tenantId)),
+    );
+    revalidatePath("/ajustes", "layout");
+    return ok();
+  } catch {
+    return fail("UNKNOWN");
+  }
+}
+
+/** Ajustes > Mensagens > Aniversário: liga ou desliga o parabéns automático das 9h (padrão desligado). */
+export async function saveBirthdayAutoSend(input: { on: boolean }): Promise<ActionResult> {
+  const writable = await writableOrReadOnly();
+  if (!writable.ok) return fail("ACCOUNT_READ_ONLY");
+  const { tenantId } = writable;
+  const p = z.object({ on: z.boolean() }).safeParse(input);
+  if (!p.success) return fail("VALIDATION");
+  try {
+    await withTenant(tenantId, (tx) =>
+      tx.update(tenants).set({ birthdayAutoSend: p.data.on }).where(eq(tenants.id, tenantId)),
+    );
+    revalidatePath("/ajustes", "layout");
     return ok();
   } catch {
     return fail("UNKNOWN");

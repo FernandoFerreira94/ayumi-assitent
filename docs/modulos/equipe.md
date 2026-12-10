@@ -144,3 +144,13 @@
 ## Fechamento e "Como recebe" (segmento 2B)
 - A folha da profissional na Equipe tem "Como recebe" (Pix, dinheiro, transferência, outro; só a dona vê). O período do fechamento fica em Recursos > "Fechamento da equipe". Quem fecha e paga: [fechamento.md](fechamento.md).
 - e2e do fluxo completo: `tests/e2e/fechamento.spec.ts`.
+
+## Main atualizada na Empresa (10/12, PR `claude/empresa-merge-main`)
+- A `claude/empresa` recebeu a main inteira (até a 0135). Base do merge: `1af0195e` (#361), o último ponto da main que a Empresa já tinha; o `merge-base` do git (`64e88e77`) enganava e faria o git tratar como "apagado pela Empresa" tudo da main entre #365 e #371 (reserva aguardando pagamento, lista de espera etc.).
+- Reserva (`claimReservedSlot`/`overlapping`/`findReservedConflict`, `appointments/core.ts`) recebe `professionalId`: só a reserva da mesma profissional segura o horário (a trava `appointments_no_overlap` da 0074 também é por profissional). `bookingSlots` devolve `reserved` e aceita `professionalId`.
+- `messages.kind`: as migrations 0120 (`promo`) e 0134 (`waitlist`) trocam o mesmo CHECK; as duas passaram a aceitar os dois valores, porque 0134 já está em produção e a 0120 roda depois dela.
+- Ações de escrita da main (`writableOrReadOnly`) ganharam as checagens de papel (`canAs`) onde a Empresa já tinha; o objeto devolvido traz `role` e `professionalId` (mesmo de `requireTenant`).
+- Ajustes: `settingsGroups(f, role)` agora recebe também `online` (Agendamento online) e `plan` (assinatura).
+- Papel nas ações vindas da main: `billing/*`, `savePublicSettings`, `togglePublicBooking` e `savePackageNudge` = só a dona (`billing.manage` / `salon.settings`); aprovar/recusar pedido do link e lista de espera = dona e gerente (`agenda.edit`). Ações públicas (`/s/[slug]`) não têm login (o salão vem do slug) e as de admin do Bubbly seguem com `requireAdmin`. Receita (`saveRecipeAction`) já checava `canEditRecipe`; fichas ficam liberadas a quem gerencia clientes.
+- Desconectar o Google de uma profissional apaga os blocos dela; os vínculos cliente-contato (`clients.google_*`, do salão, sem coluna de profissional) só são esquecidos quando não resta nenhuma conta Google no salão.
+

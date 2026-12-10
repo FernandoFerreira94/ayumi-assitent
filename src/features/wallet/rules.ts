@@ -43,6 +43,25 @@ export function appointmentPaid(moves: readonly Move[], appointmentId: string): 
   return paid;
 }
 
+/** Quanto do atendimento a sessão do pacote já cobre (reservada menos devolvida ao pacote). */
+export function sessionCover(moves: readonly Move[], appointmentId: string): number {
+  let cover = 0;
+  for (const m of moves) {
+    if (m.appointmentId !== appointmentId) continue;
+    if (m.kind === "session_reserve") cover += m.amountCents;
+    else if (m.kind === "session_return") cover -= m.amountCents;
+  }
+  return cover;
+}
+
+/**
+ * O que a cliente deve pagar: preço menos o que a sessão do pacote cobre. É a referência de "pagamento total":
+ * pedido ≥ devido = pede tudo (texto "pagamento", não "sinal"). A validação do pedido usa o mesmo valor.
+ */
+export function owedCents(priceCents: number, coverCents: number): number {
+  return Math.max(0, priceCents - coverCents);
+}
+
 /** Efeito de um movimento no crédito da cliente (0 = não mexe no crédito). */
 export function walletEffect(m: Move): number {
   if (m.kind === "credit_in") return m.amountCents;
@@ -102,6 +121,62 @@ export function suggestedDeposit(totalCents: number, pct: number): number {
   if (totalCents <= 0) return 0;
   const raw = Math.round((totalCents * pct) / 100 / 100) * 100;
   return Math.min(totalCents, Math.max(100, raw));
+}
+
+/** Taxa máxima aceita da maquininha: 20% (o banco confere o mesmo limite). */
+export const MAX_CARD_FEE_BPS = 2000;
+
+/**
+ * Taxa que a maquininha cobra de um pagamento. Só cartão lançado pelo estabelecimento: o pagamento do provedor
+ * (`external`, Mercado Pago) já vem com a taxa dele e não ganha a da maquininha.
+ */
+export function cardFeeCents(
+  amountCents: number,
+  method: "pix" | "dinheiro" | "cartao" | null,
+  feeBps: number,
+  external: boolean,
+): number {
+  if (method !== "cartao" || external || amountCents <= 0 || feeBps <= 0) return 0;
+  return Math.round((amountCents * feeBps) / 10000);
+}
+
+/** Taxa em texto pt-BR para o campo e o resumo: 399 → "3,99", 500 → "5", 0 → "". */
+export function cardFeePctText(bps: number): string {
+  if (bps <= 0) return "";
+  return String(bps / 100).replace(".", ",");
+}
+
+/**
+ * Máscara do campo de porcentagem enquanto a pessoa digita: só dígitos e uma vírgula, até 2 casas e no máximo `maxPct`.
+ * Três dígitos sem vírgula ("399") viram "3,99": é o que quem digita no teclado numérico quis dizer.
+ */
+export function maskPercentInput(raw: string, maxPct = MAX_CARD_FEE_BPS / 100): string {
+  const cleaned = raw.replace(/[^\d.,]/g, "").replace(/\./g, ",");
+  const comma = cleaned.indexOf(",");
+  let intPart = (comma === -1 ? cleaned : cleaned.slice(0, comma)).replace(/\D/g, "");
+  let decPart = comma === -1 ? "" : cleaned.slice(comma + 1).replace(/\D/g, "");
+  if (comma === -1 && intPart.length >= 3) {
+    decPart = intPart.slice(1, 3);
+    intPart = intPart.slice(0, 1);
+    return withinMax(`${intPart},${decPart}`, maxPct);
+  }
+  intPart = intPart.slice(0, 2);
+  decPart = decPart.slice(0, 2);
+  const out = comma === -1 ? intPart : `${intPart || "0"},${decPart}`;
+  return withinMax(out, maxPct);
+}
+
+function withinMax(text: string, maxPct: number): string {
+  return Number(text.replace(",", ".")) > maxPct ? text.slice(0, -1) : text;
+}
+
+/** Lê "3,99" ou "3.99" (vazio = 0) em pontos-base. null = inválido ou acima de 20%. */
+function parseCardFeePct(raw: string | undefined): number | null {
+  const v = (raw ?? "").trim().replace(",", ".");
+  if (!v) return 0;
+  if (!/^\d{1,2}(\.\d{1,2})?$/.test(v)) return null;
+  const bps = Math.round(Number(v) * 100);
+  return bps <= MAX_CARD_FEE_BPS ? bps : null;
 }
 
 export type WalletPolicy = {
@@ -386,7 +461,7 @@ export const isDeleteWord = (typed: string) => typed.trim().toLowerCase() === DE
 /** Lê o formulário de Ajustes > Pagamentos. Devolve o campo errado quando algo não fecha. */
 export function parsePolicy(
   input: Record<string, string | undefined>,
-): { ok: true; policy: WalletPolicy; pixKey: string | null } | { ok: false; field: string } {
+): { ok: true; policy: WalletPolicy; pixKey: string | null; cardFeeBps: number } | { ok: false; field: string } {
   const int = (v: string | undefined) => (v && /^\d{1,4}$/.test(v) ? Number(v) : NaN);
   const depositPct = int(input.depositPct);
   if (!(depositPct >= 5 && depositPct <= 100)) return { ok: false, field: "depositPct" };
@@ -396,9 +471,12 @@ export function parsePolicy(
   if (!(packageValidDays >= 7 && packageValidDays <= 730)) return { ok: false, field: "packageValidDays" };
   const pix = (input.pixKey ?? "").trim();
   if (pix.length > 140) return { ok: false, field: "pixKey" };
+  const cardFeeBps = parseCardFeePct(input.cardFeePct);
+  if (cardFeeBps === null) return { ok: false, field: "cardFeePct" };
   return {
     ok: true,
     pixKey: pix || null,
+    cardFeeBps,
     policy: {
       depositPct,
       cancelNoticeHours,

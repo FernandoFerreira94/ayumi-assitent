@@ -73,6 +73,9 @@ export async function claimNudges(tx: Tx, now: Date, hours: number, firstOn = tr
       where id in (
         select id from appointments
         where nudge_sent_at is null and cancel_asked_at is null
+          and deposit_link_at is null
+          and awaiting_owner = false
+          and public_hold_until is null
           and (status = 'confirmed' or (status = 'pending_confirmation' and reply_at is null))
           and (
             (reminder_sent_at is not null
