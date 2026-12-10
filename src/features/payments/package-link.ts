@@ -42,8 +42,14 @@ export function packageBalanceLinkText(p: { firstName: string; packageName: stri
 }
 
 /** Texto exato combinado com o produto; o nome do pacote vai em minúsculas depois de "pacote de". */
-export function packageLinkText(p: { firstName: string; packageName: string; cents: number }, payUrl: string): string {
+export function packageLinkText(
+  p: { firstName: string; packageName: string; cents: number; balanceCents?: number | null },
+  payUrl: string,
+): string {
   const name = plainPackageName(p.packageName);
+  // Com restante a receber depois, o que se paga agora é o sinal
+  if (p.balanceCents)
+    return `Oi, ${p.firstName}! Seu pacote de ${name} está reservado. Pague o sinal de ${formatBRL(p.cents)} por Pix ou cartão para liberar as sessões:\n${payUrl}`;
   return `Oi, ${p.firstName}! Seu pacote de ${name} está reservado. Pague ${formatBRL(p.cents)} por Pix ou cartão para liberar as sessões:\n${payUrl}`;
 }
 
@@ -283,7 +289,7 @@ async function sendLinkNow(tenantId: string, clientPackageId: string, now: Date,
         // Cancelado/pago entre a leitura e a trava, ou sem como cobrar
         if (!charge) throw new Refused("not_pending");
         const text = v.text(
-          { firstName: firstName(p.client), packageName: p.name, cents: charge.amountCents },
+          { firstName: firstName(p.client), packageName: p.name, cents: charge.amountCents, balanceCents: p.balance },
           payLinkUrl(charge.linkToken),
         );
         const res = await sendDirect(port, phone, text);

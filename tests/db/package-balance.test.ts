@@ -156,6 +156,13 @@ d("cobrança e pagamento do restante do pacote (Postgres real)", () => {
     expect(await withTenant(T, (tx) => wp.receivePackageBalance(tx, { clientPackageId: id, method: "dinheiro", createdBy: null }))).toBe("nothing_due");
   });
 
+  it("receivePackageBalance: com o sinal ainda a pagar (awaiting_cents) não há restante a receber", async () => {
+    const id = await pkg({ awaiting: 4500 });
+    expect(await withTenant(T, (tx) => wp.receivePackageBalance(tx, { clientPackageId: id, method: "dinheiro", createdBy: null }))).toBe("nothing_due");
+    expect(await ledger(id)).toHaveLength(0);
+    expect(await row(id)).toMatchObject({ balance_cents: 10500 });
+  });
+
   it("estorno do restante pago devolve a dívida e reabre o link", async () => {
     const id = await pkg();
     const c = (await open(id))!;

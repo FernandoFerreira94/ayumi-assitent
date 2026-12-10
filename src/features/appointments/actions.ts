@@ -383,7 +383,8 @@ export async function createAppointment(_prev: ActionResult<{ id: string }> | nu
       }
       const r = await insertAppointment(tx, tenantId, {
         ...parsed.data,
-        discount,
+        // Com pacote à venda o desconto já vem no preço do pacote (priceCents): o do horário não vale
+        discount: sale ? null : discount,
         durationMin,
         extra,
         notes,

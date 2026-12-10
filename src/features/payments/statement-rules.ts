@@ -176,9 +176,12 @@ export function methodLabel(m: PayMove): string {
 /** O que é o movimento, para o subtítulo do detalhe. */
 export function moveTitle(m: PayMove): string {
   if (m.kind === "refund") return m.source === "mercadopago" ? "Estorno no Mercado Pago" : "Devolvido ao cliente";
-  const what = m.chargeKind === "balance" ? "restante" : "sinal";
-  if (m.kind === "waiting") return m.chargeKind === "balance" ? "Restante aguardando pagamento" : "Sinal aguardando pagamento";
+  const isBalance = m.chargeKind === "balance" || m.chargeKind === "package_balance";
+  const what = isBalance ? "restante" : "sinal";
+  if (m.kind === "waiting") return isBalance ? "Restante aguardando pagamento" : "Sinal aguardando pagamento";
   if (m.kind === "expired") return `Link do ${what} vencido`;
+  if (m.chargeKind === "package_balance") return "Restante do pacote";
+  if (m.chargeKind === "package") return "Pacote";
   if (m.source === "done") return "Recebido ao concluir";
   if (m.source === "package") return "Venda de pacote";
   if (m.source === "credit") return "Crédito lançado";

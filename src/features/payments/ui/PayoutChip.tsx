@@ -19,11 +19,14 @@ export type PayoutState = {
   payout: Payout | null;
   /** idle = não pediu a busca; loading = buscando; ready = veio; failed = a busca falhou */
   status: "idle" | "loading" | "ready" | "failed";
+  /** Refaz a busca (depois de uma falha) */
+  retry: () => void;
 };
 
 /** Forma de receber do estabelecimento, com o estado da busca (quem decide link precisa saber se falhou). */
 export function usePayoutState(skip = false): PayoutState {
   const [res, setRes] = useState<{ p: Payout | null } | null>(null);
+  const [attempt, setAttempt] = useState(0);
   useEffect(() => {
     if (skip) return;
     let gone = false;
@@ -31,9 +34,14 @@ export function usePayoutState(skip = false): PayoutState {
     return () => {
       gone = true;
     };
-  }, [skip]);
-  if (!res) return { payout: null, status: skip ? "idle" : "loading" };
-  return { payout: res.p, status: res.p ? "ready" : "failed" };
+  }, [skip, attempt]);
+  const retry = () => {
+    cache = null;
+    setRes(null);
+    setAttempt((n) => n + 1);
+  };
+  if (!res) return { payout: null, status: skip ? "idle" : "loading", retry };
+  return { payout: res.p, status: res.p ? "ready" : "failed", retry };
 }
 
 /** Forma de receber do estabelecimento (null enquanto carrega ou se a busca falhar). */
@@ -42,7 +50,16 @@ export function usePayout(skip = false): Payout | null {
 }
 
 /** Enquanto a forma de receber carrega (placeholder do chip) ou quando a busca falha (aviso curto). */
-export function PayoutStatusLine({ status, className = "" }: { status: PayoutState["status"]; className?: string }) {
+export function PayoutStatusLine({
+  status,
+  onRetry,
+  className = "",
+}: {
+  status: PayoutState["status"];
+  /** Com ele, a falha ganha o botão "Tentar de novo" */
+  onRetry?: () => void;
+  className?: string;
+}) {
   if (status === "loading")
     return (
       <span
@@ -52,7 +69,16 @@ export function PayoutStatusLine({ status, className = "" }: { status: PayoutSta
       />
     );
   if (status === "failed")
-    return <p className={`text-sm font-semibold text-muted ${className}`}>Não deu para conferir por onde recebe.</p>;
+    return (
+      <div className={`flex flex-wrap items-center gap-x-3 gap-y-1 ${className}`}>
+        <p className="text-sm font-semibold text-muted">Não deu para conferir por onde recebe.</p>
+        {onRetry ? (
+          <button type="button" onClick={onRetry} className="text-sm font-bold underline underline-offset-2">
+            Tentar de novo
+          </button>
+        ) : null}
+      </div>
+    );
   return null;
 }
 

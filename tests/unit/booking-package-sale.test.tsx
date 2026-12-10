@@ -214,6 +214,22 @@ describe("link só com Mercado Pago ativo", () => {
     );
   });
 
+  it("enquanto carrega: o Agendar fica desabilitado", async () => {
+    payoutNow.pending = true;
+    await toReview();
+    expect(screen.getByRole("button", { name: "Agendar" })).toBeDisabled();
+  });
+
+  it("quando a busca falha: Agendar desabilitado e Tentar de novo refaz a busca", async () => {
+    payoutNow.value = new Error("falhou");
+    await toReview();
+    expect(await screen.findByRole("button", { name: "Tentar de novo" })).toBeInTheDocument();
+    expect(screen.getByRole("button", { name: "Agendar" })).toBeDisabled();
+    payoutNow.value = { kind: "mercadopago" };
+    fireEvent.click(screen.getByRole("button", { name: "Tentar de novo" }));
+    await waitFor(() => expect(screen.getByRole("button", { name: "Agendar" })).toBeEnabled());
+  });
+
   it("quando a busca falha: avisa e fica sem link", async () => {
     payoutNow.value = new Error("falhou");
     await toReview();

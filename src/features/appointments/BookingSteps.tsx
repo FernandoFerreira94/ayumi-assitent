@@ -400,9 +400,12 @@ export function BookingSteps(p: BookingStepsProps) {
     : null;
   /** Link de pagamento só com Mercado Pago ativo (conferido no payout real) e cliente com WhatsApp */
   const canLink = payout?.kind === "mercadopago" && !!client && !client.noPhone;
+  // Payout ainda não veio (ou falhou): o Agendar fica desabilitado e o plano escolhido não é descartado
+  const payoutPending = !!sale && payoutState.status !== "ready";
   const plan: PackageSalePlan | null = sale
     ? salePlan &&
-      planStillValid(salePlan, { templateId: sale.id, priceCents: salePrice, canLink, today, apptDate: date })
+      (payoutPending ||
+        planStillValid(salePlan, { templateId: sale.id, priceCents: salePrice, canLink, today, apptDate: date }))
       ? salePlan
       : defaultPackagePlan({ id: sale.id, pricedCents: salePrice }, canLink)
     : null;
@@ -530,7 +533,7 @@ export function BookingSteps(p: BookingStepsProps) {
           if (canContinue(step)) go(nextAfter(step));
           return;
         }
-        if (conflictHit) return;
+        if (conflictHit || payoutPending) return;
         if (pause && pauseOk !== pickKey) return setAskPause(true);
         if (askTell) return setAskNotify(true);
         p.onSubmit(new FormData(e.currentTarget));
@@ -872,7 +875,9 @@ export function BookingSteps(p: BookingStepsProps) {
           ) : (
             <button
               type="submit"
-              disabled={p.working || !clientId || !picked.length || !time || !!conflictHit || !!pkgDisc?.tooBig}
+              disabled={
+                p.working || !clientId || !picked.length || !time || !!conflictHit || !!pkgDisc?.tooBig || payoutPending
+              }
               className="btn-tint flex min-h-13 w-full items-center justify-center rounded-full px-5 font-bold disabled:opacity-50"
             >
               Agendar
@@ -1761,7 +1766,7 @@ function ReviewStep(props: {
             />
             {planDetail(plan) ? <p className="px-1 text-sm font-semibold text-muted">{planDetail(plan)}</p> : null}
             {payoutStatus === "loading" || payoutStatus === "failed" ? (
-              <PayoutStatusLine status={payoutStatus} />
+              <PayoutStatusLine status={payoutStatus} onRetry={props.payoutState.retry} />
             ) : planUsesLink(plan) && payout ? (
               <PayoutChip payout={payout} />
             ) : null}

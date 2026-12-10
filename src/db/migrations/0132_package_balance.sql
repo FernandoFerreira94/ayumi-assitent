@@ -7,7 +7,6 @@
 --   ALTER TABLE payments_online DROP CONSTRAINT payments_online_kind_check;
 --   ALTER TABLE payments_online ADD CONSTRAINT payments_online_kind_check CHECK (kind IN ('deposit', 'balance', 'package'));
 --   ALTER TABLE client_packages DROP COLUMN balance_cents, DROP COLUMN balance_link_at, DROP COLUMN balance_link_sent_at;
---   REVOKE UPDATE (balance_cents, balance_link_at, balance_link_sent_at) ON client_packages FROM app_user;
 -- Só aditiva: colunas novas nulas, nenhuma linha existente muda.
 
 ALTER TABLE client_packages

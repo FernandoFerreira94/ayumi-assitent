@@ -375,7 +375,7 @@ export async function activatePaidPackage(
 
 /**
  * "Recebi o restante" (dinheiro, Pix ou cartão fora do link): grava o pagamento do restante, zera `balance_cents` e
- * cancela o link aberto (deixa de abrir). "nothing_due" = não há restante a receber (já quitado, cancelado ou sem pacote).
+ * cancela o link aberto (deixa de abrir). "nothing_due" = não há restante a receber (já quitado, cancelado, sinal ainda a pagar ou sem pacote).
  */
 export async function receivePackageBalance(
   tx: Tx,
@@ -387,12 +387,14 @@ export async function receivePackageBalance(
       clientId: clientPackages.clientId,
       name: clientPackages.name,
       balanceCents: clientPackages.balanceCents,
+      awaitingCents: clientPackages.awaitingCents,
       cancelledAt: clientPackages.cancelledAt,
     })
     .from(clientPackages)
     .where(eq(clientPackages.id, input.clientPackageId))
     .for("update");
-  if (!p || p.cancelledAt || !p.balanceCents || p.balanceCents <= 0) return "nothing_due";
+  // Sinal ainda a pagar (awaiting_cents): o restante só existe depois dele
+  if (!p || p.cancelledAt || p.awaitingCents !== null || !p.balanceCents || p.balanceCents <= 0) return "nothing_due";
   await tx.insert(clientLedger).values({
     tenantId: p.tenantId,
     clientId: p.clientId,
