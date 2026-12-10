@@ -43,7 +43,7 @@ export type WaitlistOpening = {
   serviceId: string;
   serviceIds: string[];
   serviceName: string;
-  entries: { id: string; clientId: string; clientName: string }[];
+  entries: { id: string; clientId: string; clientName: string; createdAt?: Date }[];
 };
 
 const WEEKDAY_NAME = ["domingo", "segunda", "terça", "quarta", "quinta", "sexta", "sábado"];

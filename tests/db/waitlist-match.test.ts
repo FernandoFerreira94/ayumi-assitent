@@ -63,7 +63,7 @@ d("aviso de horário aberto (Postgres real)", () => {
     const rows = (await withTenant(T, (tx) => match.matchWaitlist(tx, NOW))).filter((r) => r.date === DATE);
     expect(rows).toHaveLength(1);
     expect(rows[0]).toMatchObject({ time: "14:00", serviceId: curto, serviceName: "Corte" });
-    expect(rows[0].entries).toEqual([{ id, clientId: ana, clientName: "Ana Souza" }]);
+    expect(rows[0].entries).toEqual([{ id, clientId: ana, clientName: "Ana Souza", createdAt: expect.any(Date) }]);
   });
 
   it("rodar duas vezes seguidas avisa uma vez só", async () => {

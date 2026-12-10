@@ -110,3 +110,9 @@ Número de WhatsApp **da própria Bubbly**, separado dos salões, para quem cheg
 
 ## Link de cadastro na mensagem de agendamento (07/12, onda 1, Task 6)
 - `booking-send.deliverBooking` pede `profile-link.profileUrlFor` (chave `tenants.profile_link_on`, cliente sem aniversário, 1º agendamento) e `composeBooking` acrescenta `profileLine(url)` antes do 1/2/3. Falha ao criar o link = mensagem sai sem a linha. A prévia usa "(link do cadastro)" e não cria link. Detalhes em [clientes.md](clientes.md).
+
+## Resposta à oferta da lista de espera (10/12)
+
+- `waitlist/answer.ts` (`openOfferFor`, `offerBeatsReminder`, `answerOffer`), chamado pelo `handleInbound` logo depois do comprovante e antes do alvo do lembrete. Oferta aberta = `waitlist_offers.stage in (offered, declined, ask_day)`, pergunta há até 12 h, entrada ainda `waiting` e, em `offered`, horário a mais de 2 h. Citada por `question_external_id` vale fora da ordem; sem citação vale a pergunta mais nova (a oferta só vence o lembrete se saiu depois do último lembrete/2º aviso em aberto). Dona escreveu depois da pergunta (`ownerWroteSince`) = conversa.
+- Silêncio por padrão preservado: recado longo/lista (`looksLikeAnswer`) não muda nada nem avisa; mídia ou texto que ninguém entende = `handoff` (aviso à dona, nada à cliente, a oferta fecha). IA só em `offered`, texto livre, certeza ≥ 0,9. `parseWaitPref` só em `declined`/`ask_day` (cumprimento como "boa tarde" não vira preferência). Máx. 3 respostas automáticas por oferta (contadas desde a última mensagem `waitlist`); a 4ª vira `handoff`.
+- Aceite: trava a agenda, reconfere (`loadFreeSlots`), `insertAppointment` com `waitlistEntryId` (sai da fila) e `depositRequestCents`; ocupado (inclusive 23P01) = `taken` + TAKEN. Depois do commit: `sendBookingMessage`, Google e push. Teste: `tests/db/waitlist-answer.test.ts`.

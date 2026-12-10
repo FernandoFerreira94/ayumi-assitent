@@ -5,7 +5,11 @@ import { z } from "zod";
 import { withTenant } from "@/db/client";
 import { fail, ok, type ActionResult } from "@/lib/errors";
 import { requireWritableTenant } from "@/lib/tenant";
+import { messagingForInstance } from "@/features/messaging/evolution";
+import { isDateStr } from "@/lib/dates";
+import { errCode } from "@/lib/log";
 import { addToWaitlist, removeFromWaitlist } from "./core";
+import { offerDraft, sendOffer } from "./offer";
 
 const addInput = z.object({
   clientId: z.uuid(),
@@ -41,6 +45,45 @@ export async function removeFromWaitlistAction(id: string): Promise<ActionResult
     return ok();
   } catch (e) {
     console.error(JSON.stringify({ level: "error", msg: "waitlist_remove_failed", error: e instanceof Error ? e.message : String(e) }));
+    return fail("UNKNOWN");
+  }
+}
+
+const slotInput = z.object({
+  entryId: z.uuid(),
+  date: z.string().refine(isDateStr),
+  time: z.string().regex(/^([01]\d|2[0-3]):[0-5]\d$/),
+});
+const offerInput = slotInput.extend({ depositCents: z.number().int().min(0).max(10_000_000).nullable() });
+
+/** Rascunho da oferta (sinal sugerido e prévia do texto) para a dona conferir. */
+export async function offerDraftAction(raw: unknown): ReturnType<typeof offerDraft> {
+  const { tenantId } = await requireWritableTenant();
+  const parsed = slotInput.safeParse(raw);
+  if (!parsed.success) return fail("VALIDATION", String(parsed.error.issues[0]?.path[0] ?? ""));
+  try {
+    const { entryId, date, time } = parsed.data;
+    return await withTenant(tenantId, (tx) => offerDraft(tx, entryId, date, time));
+  } catch (e) {
+    console.error(JSON.stringify({ level: "error", msg: "waitlist_offer_draft_failed", ...errCode(e) }));
+    return fail("UNKNOWN");
+  }
+}
+
+/** A dona oferece a vaga à cliente da lista pelo WhatsApp. */
+export async function offerWaitlistSlotAction(raw: unknown): Promise<ActionResult<{ offerId: string }>> {
+  const { tenantId } = await requireWritableTenant();
+  const parsed = offerInput.safeParse(raw);
+  if (!parsed.success) return fail("VALIDATION", String(parsed.error.issues[0]?.path[0] ?? ""));
+  try {
+    const res = await sendOffer(tenantId, parsed.data, { portFor: messagingForInstance, now: new Date() });
+    if (res.ok) {
+      revalidatePath("/clientes");
+      revalidatePath("/vagas");
+    }
+    return res;
+  } catch (e) {
+    console.error(JSON.stringify({ level: "error", msg: "waitlist_offer_failed", ...errCode(e) }));
     return fail("UNKNOWN");
   }
 }

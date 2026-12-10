@@ -25,6 +25,7 @@ import { BULK_DELETE_MAX, clientInput } from "./schema";
 import { fichaCardData, tenantFichaKinds } from "@/features/fichas/core";
 import { fichaBlocks, type FichaBlockData } from "@/features/fichas/view";
 import { clientWaitlist } from "@/features/waitlist/core";
+import { offerTag } from "@/features/waitlist/queue-tag";
 import { initialServiceIds, preferenceText } from "@/features/waitlist/rules";
 import { listBookable } from "@/features/services/core";
 import { clientHistoryPage, clientHistorySummary, type HistoryEvent } from "./history";
@@ -183,7 +184,7 @@ export type ClientCard = {
   /** Fichas técnicas dos segmentos do estúdio (vazio quando não há segmento com ficha) */
   fichas: FichaBlockData[];
   /** Lista de espera: entradas ainda valendo (a linha some quando vazio) */
-  waitlist: { id: string; services: string; preference: string }[];
+  waitlist: { id: string; services: string; preference: string; tag: { label: string; tone: "w" | "p" } }[];
   /** Para "Colocar na lista" pela ficha: serviços à venda e o da última visita, já marcado */
   waitlistServices: { id: string; name: string }[];
   waitlistServiceIds: string[];
@@ -263,7 +264,7 @@ export async function loadClientCard(id: string): Promise<ActionResult<ClientCar
         })),
       linkEnabled: deposit?.mode === "mercadopago",
       fichas: fichaBlocks(fichaCards),
-      waitlist: waiting.map((w) => ({ id: w.id, services: w.services, preference: preferenceText(w.weekdays, w.shifts) })),
+      waitlist: waiting.map((w) => ({ id: w.id, services: w.services, preference: preferenceText(w.weekdays, w.shifts), tag: offerTag(w.offer) })),
       waitlistServices: bookable.map((b) => ({ id: b.id, name: b.name })),
       waitlistServiceIds: initialServiceIds(s.lastServiceId, bookable),
     });

@@ -39,3 +39,28 @@ describe("avisos da lista de espera", () => {
     });
   });
 });
+
+describe("avisos da lista de espera: oferta pelo WhatsApp", () => {
+  const now = new Date("2030-05-15T12:00:00-03:00");
+  const r = row(["Ana", "Bia"]);
+  const key = `e0|${r.slotStart.toISOString()}`;
+  const at = new Date(now.getTime() - 3 * 60_000).toISOString();
+
+  it("oferta aberta mostra 'Oferta enviada há 3 min' e leva a oferta", () => {
+    const [a] = waitlistAvisos([r], new Map([[key, { stage: "offered" as const, at }]]), now);
+    expect(a.hint).toBe("Oferta enviada há 3 min · Ana");
+    expect(a.waitlist?.offer).toEqual({ stage: "offered", at });
+  });
+  it("recusada ainda conta como aberta; tomada por outra volta à frase da fila", () => {
+    const [a] = waitlistAvisos([r], new Map([[key, { stage: "declined" as const, at }]]), now);
+    expect(a.hint).toBe("Oferta enviada há 3 min · Ana");
+    const [b] = waitlistAvisos([r], new Map([[key, { stage: "taken" as const, at }]]), now);
+    expect(b.hint).toBe("2 pessoas querem: Ana, Bia");
+  });
+  it("sem oferta: nula, e a fila inteira vai para a folha com os dias de espera", () => {
+    const withDates: Row = { ...r, entries: r.entries.map((e) => ({ ...e, createdAt: new Date(now.getTime() - 6 * 86_400_000) })) };
+    const [a] = waitlistAvisos([withDates], new Map(), now);
+    expect(a.waitlist?.offer).toBeNull();
+    expect(a.waitlist?.entries.map((e) => [e.id, e.days])).toEqual([["e0", 6], ["e1", 6]]);
+  });
+});

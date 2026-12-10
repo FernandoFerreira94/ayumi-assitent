@@ -33,6 +33,7 @@ import { recordUnclear } from "./unclear";
 import { errCode } from "@/lib/log";
 import { todayStr } from "@/lib/dates";
 import { formatDatePref, parseDatePref, type DatePref } from "./date-pref";
+import { answerOffer, offerBeatsReminder, openOfferFor } from "@/features/waitlist/answer";
 import { handleDepositProof, pendingDepositFor, type ProofDeps } from "@/features/deposit-proofs/core";
 
 const GUESS_LABEL: Record<Intent, string> = {
@@ -289,6 +290,15 @@ export async function handleInbound(msg: InboundText, deps: InboundDeps): Promis
       if (appointmentId) return { kind: "proof", client: cli, messageId, appointmentId } as const;
     }
 
+    // Oferta de vaga da lista de espera esperando resposta (a pergunta mais nova vence o lembrete; dona na conversa = conversa)
+    const offer = await openOfferFor(tx, cli.id, msg.quotedId ?? null, now);
+    if (
+      offer &&
+      !(await ownerWroteSince(tx, cli.id, offer.questionAt)) &&
+      (await offerBeatsReminder(tx, cli.id, offer, msg.quotedId ?? null, now))
+    )
+      return { kind: "offer", client: cli, offer } as const;
+
     // Alvo da mensagem. Com citação, vale a mensagem citada: só um lembrete (ou pergunta do sistema) liga a resposta
     // a um agendamento; citar a confirmação ou uma conversa é falar com a dona. Sem citação: o lembrete que ainda
     // espera resposta, se for um só; se não há, a resposta dada há pouco (a cliente pode ter errado o número e corrigir)
@@ -505,6 +515,24 @@ export async function handleInbound(msg: InboundText, deps: InboundDeps): Promis
     // Responde uma vez (só quando mudou), mesmo à noite: é a resposta a um pedido dela e, sem ela, a cliente
     // não sabe se o SAIR valeu. A escolha já está gravada
     if (step.ack) await sendAutoReply(deps, msg.instance, tenantId, step.client, null, step.ack);
+    return { handled: true, intent: null, appointmentId: null };
+  }
+
+  if (step.kind === "offer") {
+    // Fora da transação: o modelo, o WhatsApp e o agendamento vão para a rede
+    await answerOffer(
+      {
+        tenantId,
+        instance: msg.instance,
+        client: step.client,
+        offer: step.offer,
+        text: msg.text,
+        media: !!msg.media,
+        aiEnabled: t.aiEnabled,
+        aiRules: t.aiRules,
+      },
+      { ...deps, now },
+    );
     return { handled: true, intent: null, appointmentId: null };
   }
 
