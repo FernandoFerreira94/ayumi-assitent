@@ -56,6 +56,7 @@ Onde moram os planos: `docs/superpowers/` (repo), pasta do projeto `/mnt/project
 
 | Decisão | Data | Motivo | Status | Onde |
 |---|---|---|---|---|
+| Pacote vendido no agendar: sinal libera as sessões (opção A), padrão é pagar tudo, só "Já recebi" grava pago, desconto vale sobre o pacote, link só com Mercado Pago | 10/12 | Vender sem sair do agendar, sem marcar pago o que não caiu | 🛠️ em revisão | [pacote-no-agendar.md](pacote-no-agendar.md) |
 | Sinal pelo Mercado Pago de cada estabelecimento (OAuth), link `/p/<token>` | 03/12 | Bubbly nunca toca no dinheiro | ✅ #310, #315 (falta pôr variáveis no Railway) | MEM `mercado-pago-sinal.md` |
 | Página Pagamentos (extrato do mês, regras do sinal) | 03/12 | Ver o que entrou | ✅ [#320](https://github.com/FernandoFerreira94/ayumi-assitent/pull/320) | MEM `carteira-pacotes.md` |
 | Guia passo a passo do MP em Pagamentos; MP já selecionado ao voltar | 04/12 | Conexão sem suporte | ✅ [#325](https://github.com/FernandoFerreira94/ayumi-assitent/pull/325), [#322](https://github.com/FernandoFerreira94/ayumi-assitent/pull/322) | MEM `mercado-pago-guia.md` |

@@ -27,7 +27,7 @@ export type PayState = "open" | "paid" | "expired" | "closed";
 export type PayView = {
   state: PayState;
   /** 'balance' = link do restante (a página fala em "restante", não em "sinal", e não pede confirmar o horário) */
-  kind: "deposit" | "balance" | "package";
+  kind: "deposit" | "balance" | "package" | "package_balance";
   /** Cobrança de pacote (venda por link): nome e sessões; null nos demais. A página não fala de horário. */
   pkg: { name: string; sessions: number } | null;
   salon: string;
@@ -115,6 +115,7 @@ export async function loadPayView(linkToken: string, now = new Date()): Promise<
         pkgSessions: clientPackages.sessionsTotal,
         pkgCancelledAt: clientPackages.cancelledAt,
         pkgAwaiting: clientPackages.awaitingCents,
+        pkgBalance: clientPackages.balanceCents,
         apptStatus: appointments.status,
         startsAt: appointments.startsAt,
         priceCents: appointments.priceCents,
@@ -145,10 +146,13 @@ export async function loadPayView(linkToken: string, now = new Date()): Promise<
       .where(eq(paymentsOnline.linkTokenHash, hashLinkToken(linkToken)));
     if (!r) return null;
     const connected = r.depositMode === "mercadopago" && r.accountStatus === "active";
-    if (r.kind === "package") {
+    if (r.kind === "package" || r.kind === "package_balance") {
       if (!r.pkgName || r.pkgSessions === null) return null;
-      // Pacote cancelado ou já pago por outro meio: o link fecha (pago por este link continua "paid")
-      const live = !r.pkgCancelledAt && r.pkgAwaiting !== null;
+      // Pacote cancelado ou já pago por outro meio: o link fecha (pago por este link continua "paid").
+      // Restante: vale só com o pacote ativo e restante em aberto
+      const live =
+        !r.pkgCancelledAt &&
+        (r.kind === "package" ? r.pkgAwaiting !== null : r.pkgAwaiting === null && r.pkgBalance !== null);
       const state: PayState =
         r.status === "paid"
           ? "paid"
@@ -161,7 +165,7 @@ export async function loadPayView(linkToken: string, now = new Date()): Promise<
               : "open";
       return {
         state,
-        kind: "package",
+        kind: r.kind,
         pkg: { name: r.pkgName, sessions: r.pkgSessions },
         salon: r.salon,
         city: r.city,

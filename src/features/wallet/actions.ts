@@ -2,10 +2,10 @@
 
 import { and, eq, isNotNull, isNull } from "drizzle-orm";
 import { revalidatePath } from "next/cache";
-import { withTenant, type Tx } from "@/db/client";
-import { clientPackages, clients, tenants } from "@/db/schema";
+import { withTenant } from "@/db/client";
+import { clientPackages } from "@/db/schema";
 import { getHours } from "@/features/hours/core";
-import { sendPackageLinkNow, type PackageLinkOutcome } from "@/features/payments/package-link";
+import { sendPackageBalanceLinkNow, sendPackageLinkNow, type PackageLinkOutcome } from "@/features/payments/package-link";
 import {
   checkPackageLinkAt,
   firstBookedDate,
@@ -17,7 +17,7 @@ import { requireTenant } from "@/lib/tenant";
 import { writableOrReadOnly } from "@/lib/writable";
 import { z } from "zod";
 import { lockTenant } from "@/features/blocks/core";
-import { PAYMENT_METHODS } from "@/features/appointments/payment";
+import { PAYMENT_METHODS, type PaymentMethod } from "@/features/appointments/payment";
 import { parseDiscount } from "@/features/appointments/pricing";
 import { formatShortDate, todayStr } from "@/lib/dates";
 import { getWalletSettings, refundCredit, saveWalletSettings } from "./core";
@@ -27,10 +27,10 @@ import {
   createTemplate,
   deleteTemplate,
   listTemplates,
+  receivePackageBalance,
   sellPackage,
   setTemplatePaused,
   updateTemplate,
-  type SellRefusal,
 } from "./packages";
 import {
   createPromotion,
@@ -43,6 +43,7 @@ import {
 import { parsePromotionDraft } from "./promotion-rules";
 import { isDeleteWord, parseOfferEdit, parsePackageDraft, parsePolicy, type DeleteOutcome } from "./rules";
 import type { PackageOnHand } from "./session-use";
+import { CHECK_FAILURE, linkSaleBlocker, REFUSAL } from "./sale-guards";
 import { promotionView, templateView, type PromotionView, type TemplateView } from "./views";
 
 /** Ajustes > Pagamentos: sinal sugerido, política de cancelamento/falta, validade de pacote, chave Pix e taxa do cartão. */
@@ -266,19 +267,6 @@ const LINK_FAILURE: Record<Exclude<PackageLinkOutcome, "sent">, ErrorCode> = {
 
 type SaleTx = { refused: ErrorCode; field?: string } | { sold: Awaited<ReturnType<typeof sellPackage>> };
 
-const CHECK_FAILURE = { closed: "PACKAGE_LINK_CLOSED", too_soon: "PACKAGE_LINK_TOO_SOON", invalid: "VALIDATION" } as const;
-
-/** Vale para vender "por link": Mercado Pago ligado e cliente com telefone que não pediu SAIR. */
-async function linkSaleBlocker(tx: Tx, tenantId: string, clientId: string): Promise<ErrorCode | null> {
-  const [t] = await tx.select({ mode: tenants.depositMode }).from(tenants).where(eq(tenants.id, tenantId));
-  if (t?.mode !== "mercadopago") return "PAY_LINK_OFF";
-  const [c] = await tx
-    .select({ phone: clients.phoneE164, optedOut: clients.optedOutAt })
-    .from(clients)
-    .where(eq(clients.id, clientId));
-  if (!c) return "NOT_FOUND";
-  return c.phone && !c.optedOut ? null : "NO_PHONE";
-}
 
 const revalidatePackages = () => {
   revalidatePath("/financeiro");
@@ -374,6 +362,43 @@ async function sendPackageLink(clientPackageId: unknown): Promise<ActionResult> 
   return ok();
 }
 
+/**
+ * Restante do pacote: "send" manda (ou reenvia) o link agora; "received" marca como recebido fora do link (dinheiro,
+ * Pix ou cartão) e fecha o link aberto. Mesma trava do varredor: o link não sai em dobro.
+ */
+export async function packageBalanceAction(
+  input: { id: string; op: "send" } | { id: string; op: "received"; method: PaymentMethod },
+): Promise<ActionResult> {
+  const p = z
+    .discriminatedUnion("op", [
+      z.object({ op: z.literal("send"), id: z.string().regex(UUID) }),
+      z.object({ op: z.literal("received"), id: z.string().regex(UUID), method: z.enum(PAYMENT_METHODS) }),
+    ])
+    .safeParse(input);
+  if (!p.success) return fail("VALIDATION");
+  const writable = await writableOrReadOnly();
+  if (!writable.ok) return fail("ACCOUNT_READ_ONLY");
+  try {
+    if (p.data.op === "send") {
+      const outcome = await sendPackageBalanceLinkNow(writable.tenantId, p.data.id);
+      if (outcome !== "sent") return fail(LINK_FAILURE[outcome]);
+    } else {
+      const { id, method } = p.data;
+      const r = await withTenant(writable.tenantId, async (tx) => {
+        const [exists] = await tx.select({ id: clientPackages.id }).from(clientPackages).where(eq(clientPackages.id, id));
+        return exists ? receivePackageBalance(tx, { clientPackageId: id, method, createdBy: writable.userId }) : "not_found";
+      });
+      if (r === "not_found") return fail("NOT_FOUND");
+      if (r === "nothing_due") return fail("PACKAGE_NOT_PENDING");
+    }
+    revalidatePackages();
+    revalidatePath("/agenda");
+    return ok();
+  } catch {
+    return fail("UNKNOWN");
+  }
+}
+
 /** "Mandar agora" do link agendado: sai já e limpa o agendamento. */
 export async function sendPackageLinkNowAction(clientPackageId: unknown): Promise<ActionResult> {
   return sendPackageLink(clientPackageId);
@@ -460,14 +485,6 @@ export async function packageLinkShortcutsAction(clientId: unknown): Promise<Act
   }
 }
 
-const REFUSAL: Record<SellRefusal, ErrorCode> = {
-  not_found: "NOT_FOUND",
-  scheduled: "PROMO_NOT_STARTED",
-  ended: "PROMO_ENDED",
-  sold_out: "PROMO_SOLD_OUT",
-  already_bought: "PROMO_ALREADY_BOUGHT",
-  paused: "PROMO_PAUSED",
-};
 
 /** Promoções de desconto (com situação, usos e o texto para divulgar). */
 export async function loadPromotions(): Promise<ActionResult<PromotionView[]>> {

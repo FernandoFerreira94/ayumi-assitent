@@ -173,6 +173,10 @@ export type ClientCard = {
     linkAt: string | null;
     /** link enviado venceu e a venda segue aguardando */
     linkExpired: boolean;
+    /** restante a receber (venda com sinal) */
+    balanceCents: number | null;
+    balanceLinkAt: string | null;
+    balanceLinkExpired: boolean;
   }[];
   /** Mercado Pago ligado no salão: a gaveta "Vender pacote" oferece a forma Link */
   linkEnabled: boolean;
@@ -238,7 +242,7 @@ export async function loadClientCard(id: string): Promise<ActionResult<ClientCar
       },
       packages: pkgs
         // Pendente de pagamento ainda não liberou sessão: aparece com o selo, não como "0 de N"
-        .filter((p) => (p.payState === "paid" ? p.left > 0 && !p.expired : p.payState !== "cancelled"))
+        .filter((p) => (p.payState === "paid" ? (p.left > 0 && !p.expired) || (p.balanceCents ?? 0) > 0 : p.payState !== "cancelled"))
         .map((p) => ({
           id: p.id,
           name: p.name,
@@ -253,6 +257,9 @@ export async function loadClientCard(id: string): Promise<ActionResult<ClientCar
           awaitingCents: p.awaitingCents,
           linkAt: p.linkAt ? p.linkAt.toISOString() : null,
           linkExpired: p.linkExpired,
+          balanceCents: p.balanceCents,
+          balanceLinkAt: p.balanceLinkAt ? p.balanceLinkAt.toISOString() : null,
+          balanceLinkExpired: p.balanceLinkExpired,
         })),
       linkEnabled: deposit?.mode === "mercadopago",
       fichas: fichaBlocks(fichaCards),

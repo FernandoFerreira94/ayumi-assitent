@@ -228,6 +228,9 @@ export type PackageCard = {
   awaitingCents: number | null;
   linkAt: string | null;
   linkExpired?: boolean;
+  balanceCents?: number | null;
+  balanceLinkAt?: string | null;
+  balanceLinkExpired?: boolean;
 }[];
 
 /** Pacotes da cliente na ficha (sessões que restam e validade) e "Vender pacote". */
@@ -277,6 +280,9 @@ export function ClientPackages({
                   awaitingCents: p.awaitingCents,
                   linkAt: p.linkAt,
                   linkExpired: p.linkExpired,
+                  balanceCents: p.balanceCents,
+                  balanceLinkAt: p.balanceLinkAt,
+                  balanceLinkExpired: p.balanceLinkExpired,
                   priceCents: p.priceCents,
                   paidCents: p.paidCents,
                   left: p.left,
@@ -284,6 +290,7 @@ export function ClientPackages({
                   expiresOn: p.expiresOn,
                 }}
                 clientFirstName={firstName(clientName)}
+                clientHasPhone={phone !== ""}
                 onChanged={onChanged}
               />
             );

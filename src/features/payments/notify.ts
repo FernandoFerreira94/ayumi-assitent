@@ -77,31 +77,60 @@ export async function notifyOwnerOutcome(tenantId: string, o: Outcome, now = new
     o.applied !== "refunded" &&
     o.applied !== "late_credit" &&
     o.applied !== "mismatch" &&
-    o.applied !== "package_credit"
+    o.applied !== "package_credit" &&
+    o.applied !== "package_paid"
   )
     return;
   try {
     const push = pushFromEnv();
     if (!push) return;
     await withTenant(tenantId, async (tx) => {
-      if (o.applied === "package_credit") {
-        const [pc] = await tx
-          .select({ client: clients.name, cancelledAt: clientPackages.cancelledAt })
-          .from(paymentsOnline)
-          .innerJoin(clients, eq(clients.id, paymentsOnline.clientId))
-          .leftJoin(clientPackages, eq(clientPackages.id, paymentsOnline.clientPackageId))
-          .where(eq(paymentsOnline.id, o.chargeId));
-        if (!pc) return;
-        await sendToAll(tx, push, {
-          title: pc.cancelledAt || !pc.client
-            ? `${firstName(pc.client)} pagou um pacote cancelado; o valor virou crédito`
-            : `${firstName(pc.client)} pagou o pacote duas vezes; o valor virou crédito`,
-          body: `${formatBRL(o.amountCents)} pelo Mercado Pago entrou como crédito na ficha da cliente.`,
-          url: "/clientes",
-          tag: "pacote-credito",
-        });
+      // Cobrança de pacote (sinal ou restante): não tem horário, então não passa pela consulta de atendimento abaixo
+      const [pc] = await tx
+        .select({
+          client: clients.name,
+          kind: paymentsOnline.kind,
+          clientPackageId: paymentsOnline.clientPackageId,
+          cancelledAt: clientPackages.cancelledAt,
+        })
+        .from(paymentsOnline)
+        .innerJoin(clients, eq(clients.id, paymentsOnline.clientId))
+        .leftJoin(clientPackages, eq(clientPackages.id, paymentsOnline.clientPackageId))
+        .where(eq(paymentsOnline.id, o.chargeId));
+      if (pc?.clientPackageId) {
+        const who = firstName(pc.client);
+        const rest = pc.kind === "package_balance";
+        const noun = rest ? "restante" : "pacote";
+        if (o.applied === "package_paid") {
+          if (!rest) return;
+          await sendToAll(tx, push, {
+            title: `${who} pagou o restante do pacote`,
+            body: `${formatBRL(o.amountCents)} pelo Mercado Pago. O pacote está quitado.`,
+            url: "/clientes",
+            tag: "pacote-restante-pago",
+          });
+          return;
+        }
+        const msg =
+          o.applied === "package_credit"
+            ? {
+                title: pc.cancelledAt
+                  ? `${who} pagou ${rest ? "o restante de " : ""}um pacote cancelado; o valor virou crédito`
+                  : `${who} pagou ${rest ? "o restante do pacote" : "o pacote"} duas vezes; o valor virou crédito`,
+                body: `${formatBRL(o.amountCents)} pelo Mercado Pago entrou como crédito na ficha da cliente.`,
+                tag: "pacote-credito",
+              }
+            : o.applied === "refunded"
+              ? {
+                  title: `O pagamento do ${noun} de ${who} foi estornado`,
+                  body: `${formatBRL(o.amountCents)} voltou pelo Mercado Pago e saiu do extrato da cliente.${rest ? " O restante voltou a ficar em aberto." : ""}`,
+                  tag: "pacote-estornado",
+                }
+              : null;
+        if (msg) await sendToAll(tx, push, { title: msg.title, body: msg.body, url: "/clientes", tag: msg.tag });
         return;
       }
+      if (o.applied === "package_credit" || o.applied === "package_paid") return;
       const [c] = await tx
         .select({
           client: clients.name,

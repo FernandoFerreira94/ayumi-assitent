@@ -202,6 +202,13 @@ export async function payCharge(tx: Tx, gw: PaymentGateway, chargeId: string, in
       .where(eq(clientPackages.id, c.clientPackageId));
     description = `Pacote · ${pk?.name ?? t?.name ?? "pacote"}`.slice(0, 120);
   }
+  if (c.kind === "package_balance" && c.clientPackageId) {
+    const [pk] = await tx
+      .select({ name: clientPackages.name })
+      .from(clientPackages)
+      .where(eq(clientPackages.id, c.clientPackageId));
+    description = `Restante do pacote · ${pk?.name ?? t?.name ?? "pacote"}`.slice(0, 120);
+  }
   const p =
     input.method === "pix"
       ? await gw.createPix(acc.accessToken, {
@@ -278,6 +285,8 @@ export async function applyProviderPayment(
     // Cobrança de pacote (0128): sem horário, só tem `client_package_id` (o banco exige um dos dois)
     if (c.kind === "package" && c.clientPackageId)
       return applyPackagePayment(tx, { ...c, clientPackageId: c.clientPackageId }, p, externalId, now);
+    if (c.kind === "package_balance" && c.clientPackageId)
+      return applyPackageBalancePayment(tx, { ...c, clientPackageId: c.clientPackageId }, p, externalId, now);
     throw new Error(`Cobrança ${c.id} (kind=${c.kind}) sem horário nem pacote`);
   }
   if (c.kind === "balance") return applyBalancePayment(tx, { ...c, appointmentId }, p, externalId, now);
@@ -429,9 +438,67 @@ async function applyPackagePayment(
   return outcome === "activated" ? "package_paid" : "package_credit";
 }
 
+/**
+ * Restante do pacote pago pelo link: com restante aberto, grava o pagamento e zera `balance_cents`/`balance_link_at`.
+ * Sem restante (já quitado à mão ou por outro pagamento) ou pacote cancelado, o dinheiro não se perde: entra como
+ * pagamento do pacote e vira crédito da cliente. Trava a linha do pacote: duas confirmações juntas não quitam duas vezes.
+ */
+async function applyPackageBalancePayment(
+  tx: Tx,
+  c: { id: string; tenantId: string; clientId: string; clientPackageId: string },
+  p: MpPayment,
+  externalId: string,
+  now: Date,
+): Promise<Applied> {
+  const [pk] = await tx
+    .select({
+      name: clientPackages.name,
+      awaitingCents: clientPackages.awaitingCents,
+      balanceCents: clientPackages.balanceCents,
+      cancelledAt: clientPackages.cancelledAt,
+    })
+    .from(clientPackages)
+    .where(eq(clientPackages.id, c.clientPackageId))
+    .for("update");
+  const base = { tenantId: c.tenantId, clientId: c.clientId, clientPackageId: c.clientPackageId };
+  // Só quita se o pacote está ativo (sinal pago) e tem restante; senão o valor vira crédito
+  const settles = !!pk && !pk.cancelledAt && pk.awaitingCents === null && pk.balanceCents !== null;
+  const reason = settles
+    ? `Restante do pacote ${pk.name}`
+    : pk?.cancelledAt
+      ? "Pacote cancelado pago pelo Mercado Pago"
+      : "Restante do pacote pago duas vezes pelo Mercado Pago";
+  const rows = await tx
+    .insert(clientLedger)
+    .values({ ...base, kind: "payment", amountCents: p.amountCents, method: p.method, reason, externalId, occurredAt: now })
+    .onConflictDoNothing({ target: clientLedger.externalId })
+    .returning({ id: clientLedger.id });
+  if (rows.length === 0) return "duplicate";
+  if (settles)
+    await tx
+      .update(clientPackages)
+      .set({ balanceCents: null, balanceLinkAt: null })
+      .where(eq(clientPackages.id, c.clientPackageId));
+  else
+    await tx.insert(clientLedger).values({
+      ...base,
+      kind: "credit_in",
+      amountCents: p.amountCents,
+      reason,
+      externalId: `${externalId}:credit`,
+      occurredAt: now,
+    });
+  await tx
+    .update(paymentsOnline)
+    .set({ status: "paid", paidAt: now, mpPaymentId: p.id, method: p.method })
+    .where(eq(paymentsOnline.id, c.id));
+  return settles ? "package_paid" : "package_credit";
+}
+
 /** Estorno/chargeback feito no Mercado Pago: anula o lançamento daquele pagamento (uma vez só). */
 async function reverseProviderPayment(tx: Tx, chargeId: string, externalId: string): Promise<boolean> {
   const [orig] = await tx.select().from(clientLedger).where(eq(clientLedger.externalId, externalId));
+  const [charge] = await tx.select({ kind: paymentsOnline.kind }).from(paymentsOnline).where(eq(paymentsOnline.id, chargeId));
   await tx.update(paymentsOnline).set({ status: "refunded" }).where(eq(paymentsOnline.id, chargeId));
   if (!orig) return false;
   const rows = await tx
@@ -476,6 +543,13 @@ async function reverseProviderPayment(tx: Tx, chargeId: string, externalId: stri
           reversesId: m.id,
         })),
       );
+    // Restante que quitou a dívida e foi estornado: a dívida volta (soma ao que já houver) e o link pode ser reenviado.
+    // Se o pagamento tinha virado crédito, a dívida nunca foi quitada por ele: só o crédito sai (acima).
+    else if (charge?.kind === "package_balance")
+      await tx
+        .update(clientPackages)
+        .set({ balanceCents: sql`coalesce(${clientPackages.balanceCents}, 0) + ${orig.amountCents}`, balanceLinkAt: null })
+        .where(and(eq(clientPackages.id, orig.clientPackageId), isNull(clientPackages.cancelledAt)));
   }
   // Estornou o restante que fechava o atendimento: ele volta a ter "falta"
   if (rows.length > 0 && orig.appointmentId) {

@@ -15,18 +15,71 @@ const loadPayout = () => {
   return cache.p;
 };
 
-/** Forma de receber do estabelecimento (null enquanto carrega ou se a busca falhar). */
-export function usePayout(skip = false): Payout | null {
-  const [p, setP] = useState<Payout | null>(null);
+export type PayoutState = {
+  payout: Payout | null;
+  /** idle = não pediu a busca; loading = buscando; ready = veio; failed = a busca falhou */
+  status: "idle" | "loading" | "ready" | "failed";
+  /** Refaz a busca (depois de uma falha) */
+  retry: () => void;
+};
+
+/** Forma de receber do estabelecimento, com o estado da busca (quem decide link precisa saber se falhou). */
+export function usePayoutState(skip = false): PayoutState {
+  const [res, setRes] = useState<{ p: Payout | null } | null>(null);
+  const [attempt, setAttempt] = useState(0);
   useEffect(() => {
     if (skip) return;
     let gone = false;
-    void loadPayout().then((v) => !gone && setP(v));
+    void loadPayout().then((v) => !gone && setRes({ p: v }));
     return () => {
       gone = true;
     };
-  }, [skip]);
-  return p;
+  }, [skip, attempt]);
+  const retry = () => {
+    cache = null;
+    setRes(null);
+    setAttempt((n) => n + 1);
+  };
+  if (!res) return { payout: null, status: skip ? "idle" : "loading", retry };
+  return { payout: res.p, status: res.p ? "ready" : "failed", retry };
+}
+
+/** Forma de receber do estabelecimento (null enquanto carrega ou se a busca falhar). */
+export function usePayout(skip = false): Payout | null {
+  return usePayoutState(skip).payout;
+}
+
+/** Enquanto a forma de receber carrega (placeholder do chip) ou quando a busca falha (aviso curto). */
+export function PayoutStatusLine({
+  status,
+  onRetry,
+  className = "",
+}: {
+  status: PayoutState["status"];
+  /** Com ele, a falha ganha o botão "Tentar de novo" */
+  onRetry?: () => void;
+  className?: string;
+}) {
+  if (status === "loading")
+    return (
+      <span
+        role="status"
+        aria-label="Conferindo por onde recebe"
+        className={`block h-7 w-52 max-w-full animate-pulse rounded-full bg-soft ${className}`}
+      />
+    );
+  if (status === "failed")
+    return (
+      <div className={`flex flex-wrap items-center gap-x-3 gap-y-1 ${className}`}>
+        <p className="text-sm font-semibold text-muted">Não deu para conferir por onde recebe.</p>
+        {onRetry ? (
+          <button type="button" onClick={onRetry} className="text-sm font-bold underline underline-offset-2">
+            Tentar de novo
+          </button>
+        ) : null}
+      </div>
+    );
+  return null;
 }
 
 /**
@@ -50,7 +103,15 @@ export function PayoutChip({
 }
 
 /** Só o desenho (sem busca), para teste e para quem já tem a forma de receber. */
-export function PayoutChipView({ p, onSoft = false, className = "" }: { p: Payout; onSoft?: boolean; className?: string }) {
+export function PayoutChipView({
+  p,
+  onSoft = false,
+  className = "",
+}: {
+  p: Payout;
+  onSoft?: boolean;
+  className?: string;
+}) {
   const warn = payoutNeedsSetup(p);
   return (
     <p
