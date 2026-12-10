@@ -1,5 +1,6 @@
 import "server-only";
 import { and, eq, inArray, isNull, lt } from "drizzle-orm";
+import { formatBRL } from "@/lib/dates";
 import { getDb, withTenant } from "@/db/client";
 import { clientPackages, clients, paymentsOnline, tenants } from "@/db/schema";
 import { sendToAll } from "@/features/push/core";
@@ -25,6 +26,8 @@ export async function runPaymentsSync(gw: PaymentGateway, now = new Date(), push
       expiresAt: paymentsOnline.expiresAt,
       clientPackageId: paymentsOnline.clientPackageId,
       clientId: paymentsOnline.clientId,
+      kind: paymentsOnline.kind,
+      amountCents: paymentsOnline.amountCents,
     })
     .from(paymentsOnline)
     .where(
@@ -46,6 +49,8 @@ export async function runPaymentsSync(gw: PaymentGateway, now = new Date(), push
   const outcomes: { tenantId: string; o: Outcome }[] = [];
   // Links de pacote que venceram com a venda ainda aguardando: a dona decide reenviar ou cancelar
   const expiredPackages: { tenantId: string; clientId: string }[] = [];
+  // Links do restante que venceram com o restante ainda aberto
+  const expiredBalances: { tenantId: string; clientId: string; cents: number }[] = [];
   for (const c of open) {
     try {
       await withTenant(c.tenantId, async (tx) => {
@@ -69,11 +74,19 @@ export async function runPaymentsSync(gw: PaymentGateway, now = new Date(), push
           expired++;
           if (done.length && c.clientPackageId) {
             const [p] = await tx
-              .select({ awaiting: clientPackages.awaitingCents, cancelledAt: clientPackages.cancelledAt })
+              .select({
+                awaiting: clientPackages.awaitingCents,
+                balance: clientPackages.balanceCents,
+                cancelledAt: clientPackages.cancelledAt,
+              })
               .from(clientPackages)
               .where(eq(clientPackages.id, c.clientPackageId));
-            if (p && p.awaiting !== null && !p.cancelledAt)
-              expiredPackages.push({ tenantId: c.tenantId, clientId: c.clientId });
+            if (p && !p.cancelledAt) {
+              if (c.kind === "package_balance") {
+                if (p.awaiting === null && p.balance !== null)
+                  expiredBalances.push({ tenantId: c.tenantId, clientId: c.clientId, cents: c.amountCents });
+              } else if (p.awaiting !== null) expiredPackages.push({ tenantId: c.tenantId, clientId: c.clientId });
+            }
           }
         }
       });
@@ -95,5 +108,16 @@ export async function runPaymentsSync(gw: PaymentGateway, now = new Date(), push
           tag: "link-pacote-vencido",
         });
       }).catch((e) => log("warn", "package_link_expired_push_failed", errCode(e)));
+  if (push)
+    for (const { tenantId, clientId, cents } of expiredBalances)
+      await withTenant(tenantId, async (tx) => {
+        const [cl] = await tx.select({ name: clients.name }).from(clients).where(eq(clients.id, clientId));
+        await sendToAll(tx, push, {
+          title: `Restante do pacote de ${firstName(cl?.name) || "uma cliente"} em aberto`,
+          body: `O link de ${formatBRL(cents)} venceu sem pagamento. Abra a carteira para reenviar ou marcar recebido.`,
+          url: "/clientes",
+          tag: "restante-pacote",
+        });
+      }).catch((e) => log("warn", "package_balance_expired_push_failed", errCode(e)));
   return { checked: open.length, confirmed, expired, failed };
 }

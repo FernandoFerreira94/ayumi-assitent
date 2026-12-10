@@ -5,7 +5,7 @@ import { revalidatePath } from "next/cache";
 import { withTenant, type Tx } from "@/db/client";
 import { clientPackages, clients, tenants } from "@/db/schema";
 import { getHours } from "@/features/hours/core";
-import { sendPackageLinkNow, type PackageLinkOutcome } from "@/features/payments/package-link";
+import { sendPackageBalanceLinkNow, sendPackageLinkNow, type PackageLinkOutcome } from "@/features/payments/package-link";
 import {
   checkPackageLinkAt,
   firstBookedDate,
@@ -17,7 +17,7 @@ import { requireTenant } from "@/lib/tenant";
 import { writableOrReadOnly } from "@/lib/writable";
 import { z } from "zod";
 import { lockTenant } from "@/features/blocks/core";
-import { PAYMENT_METHODS } from "@/features/appointments/payment";
+import { PAYMENT_METHODS, type PaymentMethod } from "@/features/appointments/payment";
 import { parseDiscount } from "@/features/appointments/pricing";
 import { formatShortDate, todayStr } from "@/lib/dates";
 import { getWalletSettings, refundCredit, saveWalletSettings } from "./core";
@@ -27,6 +27,7 @@ import {
   createTemplate,
   deleteTemplate,
   listTemplates,
+  receivePackageBalance,
   sellPackage,
   setTemplatePaused,
   updateTemplate,
@@ -372,6 +373,44 @@ async function sendPackageLink(clientPackageId: unknown): Promise<ActionResult> 
   if (outcome !== "sent") return fail(LINK_FAILURE[outcome]);
   revalidatePackages();
   return ok();
+}
+
+/**
+ * Restante do pacote: "send" manda (ou reenvia) o link agora; "received" marca como recebido fora do link (dinheiro,
+ * Pix ou cartão) e fecha o link aberto. Mesma trava do varredor: o link não sai em dobro.
+ */
+export async function packageBalanceAction(
+  input: { id: string; op: "send" } | { id: string; op: "received"; method: PaymentMethod },
+): Promise<ActionResult> {
+  const p = z
+    .discriminatedUnion("op", [
+      z.object({ op: z.literal("send"), id: z.string().regex(UUID) }),
+      z.object({ op: z.literal("received"), id: z.string().regex(UUID), method: z.enum(PAYMENT_METHODS) }),
+    ])
+    .safeParse(input);
+  if (!p.success) return fail("VALIDATION");
+  const writable = await writableOrReadOnly();
+  if (!writable.ok) return fail("ACCOUNT_READ_ONLY");
+  try {
+    if (p.data.op === "send") {
+      const outcome = await sendPackageBalanceLinkNow(writable.tenantId, p.data.id);
+      if (outcome !== "sent") return fail(LINK_FAILURE[outcome]);
+    } else {
+      const { id, method } = p.data;
+      const { userId } = await requireTenant();
+      const r = await withTenant(writable.tenantId, async (tx) => {
+        const [exists] = await tx.select({ id: clientPackages.id }).from(clientPackages).where(eq(clientPackages.id, id));
+        return exists ? receivePackageBalance(tx, { clientPackageId: id, method, createdBy: userId }) : "not_found";
+      });
+      if (r === "not_found") return fail("NOT_FOUND");
+      if (r === "nothing_due") return fail("PACKAGE_NOT_PENDING");
+    }
+    revalidatePackages();
+    revalidatePath("/agenda");
+    return ok();
+  } catch {
+    return fail("UNKNOWN");
+  }
 }
 
 /** "Mandar agora" do link agendado: sai já e limpa o agendamento. */
