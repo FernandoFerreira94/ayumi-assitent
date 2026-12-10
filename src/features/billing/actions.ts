@@ -12,8 +12,7 @@ import { applyPreapproval } from "./apply";
 import { closureDates } from "./closure";
 import { CourtesyError, grantCourtesy, RETENTION_OFFER_DAYS } from "./courtesy";
 import { entitlementsFor } from "./entitlements";
-import { billingEnabled } from "./flags";
-import { billingEnabledFor } from "./tenant-flag";
+import { billingEnabledFor, canCheckout, isTestAccount } from "./tenant-flag";
 import { MpApiError, type BillingGateway } from "./gateway";
 import { createMercadoPagoBilling } from "./mercadopago-billing";
 import {
@@ -223,7 +222,7 @@ export async function startSubscriptionAction(input: {
   payerEmail: unknown;
 }): Promise<ActionResult<{ url: string }>> {
   const { tenantId } = await requireTenant();
-  if (!billingEnabled()) return fail("BILLING_UNAVAILABLE");
+  if (!(await canCheckout(tenantId))) return fail("BILLING_UNAVAILABLE");
   try {
     if (await tenantInCourtesy(tenantId)) return fail("BILLING_COURTESY");
     // "Só consulta" assina normalmente (a ativação zera as datas); conta encerrada precisa "Começar de novo" antes
@@ -368,7 +367,7 @@ export async function acceptRetentionOfferAction(): Promise<ActionResult<{ nextP
 /** Mensal para anual: a anual começa no fim do período já pago e substitui a mensal quando ativar. */
 export async function switchToYearlyAction(): Promise<ActionResult<{ url: string }>> {
   const { tenantId, userEmail } = await requireTenant();
-  if (!billingEnabled()) return fail("BILLING_UNAVAILABLE");
+  if (!(await canCheckout(tenantId))) return fail("BILLING_UNAVAILABLE");
   try {
     const db = getDb();
     const [s] = await db
@@ -452,7 +451,7 @@ export async function changePlanAction(input: {
   autoAgenda: unknown;
 }): Promise<ActionResult<{ url?: string }>> {
   const { tenantId } = await requireTenant();
-  if (!billingEnabled()) return fail("BILLING_UNAVAILABLE");
+  if (!(await canCheckout(tenantId))) return fail("BILLING_UNAVAILABLE");
   try {
     const p = changeInput.safeParse(input);
     if (!p.success) return fail("VALIDATION", String(p.error.issues[0]?.path[0] ?? ""));
@@ -538,10 +537,12 @@ export async function restartAccountAction(): Promise<ActionResult<{ redirect: s
   if (!(await billingEnabledFor(tenantId))) return fail("BILLING_UNAVAILABLE");
   try {
     const now = new Date();
+    // Conta de teste: nada foi apagado, então volta ao normal sem refazer a entrada
+    const test = await isTestAccount(tenantId);
     const restarted = await getDb().transaction(async (tx) => {
       const moved = await tx
         .update(tenants)
-        .set({ closedAt: null, readOnlySince: null, purgeAt: null, purgeWarnedAt: null })
+        .set({ closedAt: null, readOnlySince: null, purgeAt: null, purgeWarnedAt: null, billingTest: false })
         .where(and(eq(tenants.id, tenantId), isNotNull(tenants.closedAt)))
         .returning({ id: tenants.id });
       if (!moved.length) return false;
@@ -550,9 +551,10 @@ export async function restartAccountAction(): Promise<ActionResult<{ redirect: s
         .set({ status: "expired", nextPaymentAt: null, updatedAt: now })
         .where(and(eq(billingSubscriptions.tenantId, tenantId), eq(billingSubscriptions.status, "canceled")));
       // A entrada (horários, permissões, tour) recomeça: o estabelecimento voltou vazio
-      await tx.execute(
-        sql`update memberships set onboarding_done_at = null, tour_done_at = null where tenant_id = ${tenantId}`,
-      );
+      if (!test)
+        await tx.execute(
+          sql`update memberships set onboarding_done_at = null, tour_done_at = null where tenant_id = ${tenantId}`,
+        );
       return true;
     });
     if (!restarted) return fail("VALIDATION");

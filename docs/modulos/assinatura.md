@@ -86,7 +86,7 @@ Segredos só no Railway, colados pelo Fernando; a thread nunca digita nem lê va
 
 ## Plano de teste por conta (10/12, migration `0135`)
 - `tenants.billing_test`: a conta marcada vê as telas de plano com `BILLING_ENABLED` desligado, sem Mercado Pago. Quem marca é o admin em Assinantes (cartão "Plano de teste"): Individual, Empresa (3 faixas), Só consulta, Conta encerrada ou Normal.
-- Regra única de leitura: `billing/tenant-flag.ts#billingEnabledFor`. Assinar, trocar de plano, anual, webhook e worker seguem na chave global; cancelar, a oferta de 14 dias, atualizar e "Começar de novo" funcionam na conta de teste.
+- Regra única de leitura: `billing/tenant-flag.ts#billingEnabledFor`. Assinar, trocar de plano e anual são recusados na conta de teste mesmo com a chave ligada (`canCheckout`); webhook e worker seguem na chave global; cancelar, a oferta de 14 dias, atualizar e "Começar de novo" funcionam na conta de teste.
 - `admin/test-plan-core.ts#setTestPlan` recusa conta com cobrança de verdade (pagamento, assinatura no MP, ou qualquer assinatura/cortesia fora do teste) e nunca apaga isso.
 - Conta de teste não entra no `account-closure` (sem aviso e sem limpeza) nem nos números de Assinantes.
 - "Só consulta" e "Encerrada" bloqueiam a conta de verdade: sem escrita, sem lembretes de WhatsApp, link público desligado.

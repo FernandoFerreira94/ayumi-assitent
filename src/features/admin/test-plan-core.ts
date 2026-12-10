@@ -44,8 +44,11 @@ export async function setTestPlan(
     if (state === "off" && !t.test) return "ok";
     if (t.real) {
       if (state !== "off") return "real_subscription";
-      // Virou cliente de verdade durante o teste: só desmarca, não apaga nada
-      await tx.update(tenants).set({ billingTest: false }).where(eq(tenants.id, tenantId));
+      // Ganhou cobrança de verdade durante o teste: desfaz o bloqueio de teste e desmarca, sem apagar nada
+      await tx
+        .update(tenants)
+        .set({ billingTest: false, readOnlySince: null, purgeAt: null, purgeWarnedAt: null, closedAt: null })
+        .where(eq(tenants.id, tenantId));
       return "ok";
     }
 

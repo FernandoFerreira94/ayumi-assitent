@@ -22,11 +22,11 @@ function Row({ account }: { account: TestPlanAccount }) {
   const warning = changed ? BLOCKING[choice] : undefined;
   const id = `teste-${account.tenantId}`;
 
-  function apply() {
+  function apply(state: TestPlanState) {
     start(async () => {
-      const res = await setTestPlanAdminAction({ tenantId: account.tenantId, state: choice }).catch(() => null);
+      const res = await setTestPlanAdminAction({ tenantId: account.tenantId, state }).catch(() => null);
       if (res?.ok) {
-        notify.success("Plano de teste atualizado", `${account.name}: ${TEST_PLAN_LABEL[choice]}.`);
+        notify.success("Plano de teste atualizado", `${account.name}: ${TEST_PLAN_LABEL[state]}.`);
         router.refresh();
       } else notify.error(res && !res.ok ? res.code : "NETWORK");
     });
@@ -39,7 +39,14 @@ function Row({ account }: { account: TestPlanAccount }) {
         <span className="truncate text-sm font-semibold text-muted">{account.ownerEmail || "sem e-mail"}</span>
       </label>
       {account.locked ? (
-        <p className="text-sm font-semibold text-muted">Tem cobrança de verdade: não dá para testar nela.</p>
+        <div className="grid justify-items-start gap-2">
+          <p className="text-sm font-semibold text-muted">Tem cobrança de verdade: não dá para testar nela.</p>
+          {account.test ? (
+            <button type="button" onClick={() => apply("off")} disabled={pending} className="btn-glass min-h-11 rounded-2xl px-4 font-bold">
+              Voltar ao normal
+            </button>
+          ) : null}
+        </div>
       ) : (
         <select
           id={id}
@@ -59,7 +66,7 @@ function Row({ account }: { account: TestPlanAccount }) {
         <div className="grid gap-2 sm:col-span-2" aria-live="polite">
           {warning ? <p className="rounded-2xl bg-soft px-4 py-3 text-sm font-bold">{warning}</p> : null}
           <div className="flex flex-wrap gap-2">
-            <button type="button" onClick={apply} disabled={pending} className="btn-tint min-h-11 rounded-2xl px-4 font-bold disabled:opacity-60">
+            <button type="button" onClick={() => apply(choice)} disabled={pending} className="btn-tint min-h-11 rounded-2xl px-4 font-bold disabled:opacity-60">
               {pending ? "Aplicando…" : warning ? "Sim, bloquear a conta" : "Aplicar"}
             </button>
             <button type="button" onClick={() => setChoice(account.state)} disabled={pending} className="btn-glass min-h-11 rounded-2xl px-4 font-bold">

@@ -28,6 +28,8 @@ export type TestPlanAccount = {
   name: string;
   ownerEmail: string;
   state: TestPlanState;
+  /** Está marcada como conta de teste. */
+  test: boolean;
   /** Tem cobrança de verdade: o teste não pode mexer. */
   locked: boolean;
 };

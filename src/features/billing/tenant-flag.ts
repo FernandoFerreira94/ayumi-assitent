@@ -19,3 +19,8 @@ export async function isTestAccount(tenantId: string): Promise<boolean> {
 export async function billingEnabledFor(tenantId: string, env: Env = process.env): Promise<boolean> {
   return billingEnabled(env) || (await isTestAccount(tenantId));
 }
+
+/** Pode abrir ou mudar cobrança no Mercado Pago: só com a chave global ligada, e nunca numa conta de teste. */
+export async function canCheckout(tenantId: string): Promise<boolean> {
+  return billingEnabled() && !(await isTestAccount(tenantId));
+}

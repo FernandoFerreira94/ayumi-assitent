@@ -26,6 +26,8 @@ vi.mock("next/navigation", () => ({
 }));
 vi.mock("next/headers", () => ({ headers: async () => new Headers() }));
 vi.mock("next/cache", () => ({ revalidatePath: vi.fn() }));
+const owner = vi.hoisted(() => ({ tenantId: "" }));
+vi.mock("@/lib/tenant", () => ({ requireTenant: async () => ({ tenantId: owner.tenantId, userEmail: "dona@t.test" }) }));
 
 const ADMIN = "adm-testplan-u";
 const OTHER = "adm-testplan-other";
@@ -154,6 +156,41 @@ d("plano de teste por conta (Postgres real)", () => {
     expect(await closure.runAccountClosure(deps)).toMatchObject({ warned: 0 });
     expect(deps.purge).not.toHaveBeenCalled();
     expect(deps.sendEmail).not.toHaveBeenCalled();
+  });
+
+  it("com a chave ligada, a conta de teste não abre cobrança de verdade", async () => {
+    await set("read_only");
+    owner.tenantId = T;
+    process.env.BILLING_ENABLED = "true";
+    const billing = await import("@/features/billing/actions");
+    const unavailable = { ok: false, code: "BILLING_UNAVAILABLE" };
+    const input = { planId: "individual", interval: "month", autoAgenda: false, payerEmail: "dona@t.test" };
+    expect(await billing.startSubscriptionAction(input)).toMatchObject(unavailable);
+    expect(await billing.switchToYearlyAction()).toMatchObject(unavailable);
+    expect(await billing.changePlanAction(input)).toMatchObject(unavailable);
+    delete process.env.BILLING_ENABLED;
+    expect(await subs()).toHaveLength(1);
+  });
+
+  it("Começar de novo na conta de teste volta ao normal sem refazer a entrada", async () => {
+    await db`insert into memberships (tenant_id, user_id, role, onboarding_done_at) values (${T}, ${OTHER}, 'owner', now())`;
+    await set("closed");
+    owner.tenantId = T;
+    const billing = await import("@/features/billing/actions");
+    expect(await billing.restartAccountAction()).toMatchObject({ ok: true });
+    expect(await tenant()).toMatchObject({ billing_test: false, closed_at: null });
+    const [m] = await db`select onboarding_done_at from memberships where tenant_id = ${T}`;
+    expect(m.onboarding_done_at).not.toBeNull();
+  });
+
+  it("conta de teste que ganhou cobrança de verdade aparece travada, mas ainda pode voltar ao normal", async () => {
+    await set("read_only");
+    await db`insert into billing_subscriptions (tenant_id, plan_id, interval, status, amount_cents, mp_preapproval_id)
+      values (${T}, 'individual', 'month', 'pending', 3990, 'pre-pend')`;
+    expect(await queries.getTestPlanAccounts()).toEqual([expect.objectContaining({ locked: true, test: true })]);
+    expect(await set("off")).toEqual({ ok: true, data: null });
+    expect(await tenant()).toMatchObject({ billing_test: false, read_only_since: null });
+    expect(await subs()).toHaveLength(2);
   });
 
   it("a lista do admin mostra o estado de cada conta e Assinantes não conta a de teste", async () => {

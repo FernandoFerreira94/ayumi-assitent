@@ -113,6 +113,7 @@ export async function getTestPlanAccounts(): Promise<TestPlanAccount[]> {
         else coalesce((select s.plan_id from billing_subscriptions s where s.tenant_id = t.id
           order by s.created_at desc limit 1), 'off')
       end as state,
+      t.billing_test as test,
       ${hasRealBilling} as locked
     from tenants t
     left join lateral (
