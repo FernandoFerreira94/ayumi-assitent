@@ -1,4 +1,5 @@
 import { sql } from "drizzle-orm";
+import type { OfferStage } from "@/features/waitlist/answer-rules";
 import {
   type AnyPgColumn,
   customType,
@@ -1210,6 +1211,18 @@ export const waitlistOffers = pgTable(
       .references(() => waitlistEntries.id, { onDelete: "cascade" }),
     slotStart: timestamp("slot_start", { withTimezone: true }).notNull(),
     notifiedAt: timestamp("notified_at", { withTimezone: true }).notNull().defaultNow(),
+    /** Etapa da conversa: 'notified' = aviso antigo (só push); ver features/waitlist/answer-rules */
+    stage: text("stage").$type<OfferStage>().notNull().default("notified"),
+    questionAt: timestamp("question_at", { withTimezone: true }),
+    questionExternalId: text("question_external_id"),
+    depositCents: integer("deposit_cents"),
+    /** Serviços ofertados; nulo nas linhas antigas */
+    serviceIds: uuid("service_ids").array(),
+    appointmentId: uuid("appointment_id").references(() => appointments.id, { onDelete: "set null" }),
+    answeredAt: timestamp("answered_at", { withTimezone: true }),
   },
-  (t) => [unique("waitlist_offers_entry_slot").on(t.entryId, t.slotStart)],
+  (t) => [
+    unique("waitlist_offers_entry_slot").on(t.entryId, t.slotStart),
+    index("waitlist_offers_open").on(t.tenantId, t.stage, t.questionAt),
+  ],
 );
