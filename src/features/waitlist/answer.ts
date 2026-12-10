@@ -151,8 +151,7 @@ type Deps = InboundDeps & { now: Date };
 
 type Pref = { weekdays: number[]; shifts: Shift[] };
 type Decision =
-  | { kind: "accept" | "decline" | "keep" | "ask_day" | "out" | "handoff" | "ignore" }
-  | ({ kind: "pref" } & Pref);
+  { kind: "accept" | "decline" | "keep" | "ask_day" | "out" | "handoff" | "ignore" } | ({ kind: "pref" } & Pref);
 
 /** O que a cliente quis dizer. Regras primeiro (de graça); a IA só no texto livre da oferta, com certeza alta. */
 async function decide(c: Ctx, deps: Deps): Promise<Decision> {
@@ -194,7 +193,7 @@ async function decide(c: Ctx, deps: Deps): Promise<Decision> {
   // Saudação sozinha ("boa tarde") não é preferência de turno: tira o cumprimento antes de ler
   const rule = n === null ? parseWaitPref(stripGreeting(text)) : null;
   if (rule) return { kind: "pref", ...rule };
-  if (offer.stage === "ask_day" && n === null && c.aiEnabled && deps.extractDate) {
+  if (offer.stage === "ask_day" && n === null && stripGreeting(text) !== "" && c.aiEnabled && deps.extractDate) {
     const p = await deps.extractDate(text, today).catch(() => null);
     const pref = p ? prefFromDatePref(p) : null;
     if (pref) return { kind: "pref", ...pref };
@@ -291,7 +290,10 @@ async function bookInTx(c: Ctx, now: Date): Promise<Booked> {
   return withTenant(c.tenantId, async (tx): Promise<Booked> => {
     await lockTenant(tx, c.tenantId);
     // Sob a trava: se outra mensagem já fechou a oferta, não agenda de novo
-    const [cur] = await tx.select({ stage: waitlistOffers.stage }).from(waitlistOffers).where(eq(waitlistOffers.id, offer.id));
+    const [cur] = await tx
+      .select({ stage: waitlistOffers.stage })
+      .from(waitlistOffers)
+      .where(eq(waitlistOffers.id, offer.id));
     if (cur?.stage !== offer.stage) return { kind: "gone" };
     const [entry] = await tx
       .select({ id: waitlistEntries.id })
@@ -356,8 +358,7 @@ export async function answerOffer(c: Ctx, deps: Deps): Promise<void> {
 
   switch (d.kind) {
     case "handoff":
-      if (await move("handoff"))
-        await notifyOwner(c, deps, `${first} respondeu a oferta: confira a conversa`, "");
+      if (await move("handoff")) await notifyOwner(c, deps, `${first} respondeu a oferta: confira a conversa`, "");
       return;
     case "decline":
       if (await move("declined")) await replyToClient(c, deps, KEEP_OR_CHANGE_TEXT, true);
@@ -390,7 +391,12 @@ export async function answerOffer(c: Ctx, deps: Deps): Promise<void> {
       });
       if (!done) return;
       await replyToClient(c, deps, changedText(weekdays, shifts), false);
-      await notifyOwner(c, deps, `${first} mudou para ${preferenceText(weekdays, shifts)}`, "Preferência atualizada na lista.");
+      await notifyOwner(
+        c,
+        deps,
+        `${first} mudou para ${preferenceText(weekdays, shifts)}`,
+        "Preferência atualizada na lista.",
+      );
       return;
     }
     case "accept": {
@@ -406,9 +412,16 @@ export async function answerOffer(c: Ctx, deps: Deps): Promise<void> {
         return;
       }
       // Depois do commit: mensagem de agendamento (com o sinal, se pedido) e Google; cada uma falha sozinha
-      await sendBookingMessage(c.tenantId, r.appointmentId, now).catch((e) => log("warn", "waitlist_booking_msg_failed", errCode(e)));
+      await sendBookingMessage(c.tenantId, r.appointmentId, now).catch((e) =>
+        log("warn", "waitlist_booking_msg_failed", errCode(e)),
+      );
       await syncAppointmentSafe(c.tenantId, r.appointmentId);
-      await notifyOwner(c, deps, `${first} aceitou ${label}`, offer.depositCents ? "Agendado, aguardando o sinal." : "Agendado.");
+      await notifyOwner(
+        c,
+        deps,
+        `${first} aceitou ${label}`,
+        offer.depositCents ? "Agendado, aguardando o sinal." : "Agendado.",
+      );
       return;
     }
   }
