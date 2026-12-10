@@ -13,6 +13,7 @@ import { closureDates } from "./closure";
 import { CourtesyError, grantCourtesy, RETENTION_OFFER_DAYS } from "./courtesy";
 import { entitlementsFor } from "./entitlements";
 import { billingEnabled } from "./flags";
+import { billingEnabledFor } from "./tenant-flag";
 import { MpApiError, type BillingGateway } from "./gateway";
 import { createMercadoPagoBilling } from "./mercadopago-billing";
 import {
@@ -281,7 +282,7 @@ export async function cancelSubscriptionAction(input: {
   marketingOptIn: unknown;
 }): Promise<ActionResult<{ usableUntil: string; readOnlyUntil: string }>> {
   const { tenantId } = await requireTenant();
-  if (!billingEnabled()) return fail("BILLING_UNAVAILABLE");
+  if (!(await billingEnabledFor(tenantId))) return fail("BILLING_UNAVAILABLE");
   try {
     const p = cancelInput.safeParse(input);
     if (!p.success) return fail("VALIDATION", String(p.error.issues[0]?.path[0] ?? ""));
@@ -342,7 +343,7 @@ export async function cancelSubscriptionAction(input: {
  */
 export async function acceptRetentionOfferAction(): Promise<ActionResult<{ nextPaymentAt: string }>> {
   const { tenantId } = await requireTenant();
-  if (!billingEnabled()) return fail("BILLING_UNAVAILABLE");
+  if (!(await billingEnabledFor(tenantId))) return fail("BILLING_UNAVAILABLE");
   try {
     const r = await grantCourtesy(
       getDb(),
@@ -415,7 +416,7 @@ export async function switchToYearlyAction(): Promise<ActionResult<{ url: string
 /** Na volta do MP: relê a assinatura pendente na API e aplica, sem esperar o aviso. */
 export async function syncMySubscriptionAction(): Promise<ActionResult<PlanView>> {
   const { tenantId, userEmail } = await requireTenant();
-  if (!billingEnabled()) return fail("BILLING_UNAVAILABLE");
+  if (!(await billingEnabledFor(tenantId))) return fail("BILLING_UNAVAILABLE");
   try {
     const db = getDb();
     const [pending] = await db
@@ -534,7 +535,7 @@ const RESTART_REDIRECT = "/primeiro-acesso";
  */
 export async function restartAccountAction(): Promise<ActionResult<{ redirect: string }>> {
   const { tenantId } = await requireTenant();
-  if (!billingEnabled()) return fail("BILLING_UNAVAILABLE");
+  if (!(await billingEnabledFor(tenantId))) return fail("BILLING_UNAVAILABLE");
   try {
     const now = new Date();
     const restarted = await getDb().transaction(async (tx) => {

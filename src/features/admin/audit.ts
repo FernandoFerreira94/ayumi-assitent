@@ -22,6 +22,7 @@ export type AdminAction =
   | "notice_ended"
   | "sessions_revoked"
   | "courtesy_granted"
+  | "test_plan_set"
   | "step_up_ok"
   | "step_up_failed"
   | "2fa_enabled"
@@ -45,6 +46,7 @@ export const ADMIN_ACTION_LABEL: Record<AdminAction, string> = {
   notice_ended: "Encerrou um aviso",
   sessions_revoked: "Encerrou outras sessões",
   courtesy_granted: "Concedeu cortesia",
+  test_plan_set: "Mudou o plano de teste de uma conta",
   step_up_ok: "Código confirmado",
   step_up_failed: "Código errado",
   "2fa_enabled": "Ativou o 2FA",

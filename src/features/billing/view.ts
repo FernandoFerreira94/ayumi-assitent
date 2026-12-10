@@ -5,6 +5,7 @@ import { billingCourtesyGrants, billingSubscriptions, tenants } from "@/db/schem
 import { activeCourtesy } from "./courtesy";
 import { billingEnabled, isCourtesyEmail } from "./flags";
 import type { BillingInterval, PlanId } from "./plans";
+import { isTestAccount } from "./tenant-flag";
 
 type Env = Record<string, string | undefined>;
 
@@ -63,8 +64,10 @@ export async function loadPlanView(tenantId: string, userEmail: string, env: Env
     cancelAtPeriodEnd: false,
     defaultPayerEmail: userEmail,
   };
-  if (!billingEnabled(env)) return { ...base, state: "off" };
-  if (await tenantInCourtesy(tenantId, env)) return { ...base, state: "courtesy" };
+  const test = await isTestAccount(tenantId);
+  if (!billingEnabled(env) && !test) return { ...base, state: "off" };
+  // Na conta de teste a cortesia por e-mail não esconde o estado que o admin escolheu
+  if (!test && (await tenantInCourtesy(tenantId, env))) return { ...base, state: "courtesy" };
 
   const [tenant] = await getDb()
     .select({ readOnlySince: tenants.readOnlySince, purgeAt: tenants.purgeAt, closedAt: tenants.closedAt })
