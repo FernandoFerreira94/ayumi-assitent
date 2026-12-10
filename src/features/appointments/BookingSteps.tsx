@@ -16,7 +16,7 @@ import { weekdayOf, type Day } from "@/features/hours/slots";
 import { formatDuration } from "@/features/services/catalog";
 import { bookingText } from "@/features/reminders/text";
 import { LINK_HOURS, linkOptions } from "@/features/payments/link-schedule";
-import { sessionValue, suggestedDeposit } from "@/features/wallet/rules";
+import { packageExpiresOn, sessionValue, suggestedDeposit } from "@/features/wallet/rules";
 import { offerForService } from "@/features/wallet/offer-pick";
 import type { TemplateView } from "@/features/wallet/views";
 import { SellPackageSheet } from "@/features/wallet/PackageSheets";
@@ -54,6 +54,9 @@ import { endTime } from "./duration";
 import { DurationStepper } from "./DurationStepper";
 import { PayoutChip, usePayout } from "@/features/payments/ui/PayoutChip";
 import { chip, MethodChips, OptionSheet } from "./booking-ui";
+import { PackagePaySheet } from "./PackagePaySheet";
+import { defaultPackagePlan, planDetail, planStillValid, planUsesLink, planValue } from "./package-pay";
+import type { PackageSalePlan } from "@/features/wallet/package-sale";
 
 /**
  * Agendar em 4 passos curtos, uma pergunta por vez (prancha aprovada em 23/11): Para quem? → Qual serviço? →
@@ -167,6 +170,8 @@ export function BookingSteps(p: BookingStepsProps) {
   const [usePkg, setUsePkg] = useState(true);
   /** Pacote à venda escolhido no "Qual serviço?": entra no agendamento como serviço e é vendido junto. */
   const [saleId, setSaleId] = useState<string | null>(null);
+  /** Como o pacote à venda é pago (null = o padrão: tudo agora). */
+  const [salePlan, setSalePlan] = useState<PackageSalePlan | null>(null);
   /** Pacotes à venda e valendo (não depende da cliente): vira o selo "Pacote à venda" no passo dos serviços. */
   const [offers, setOffers] = useState<TemplateView[]>([]);
   /** Sobe depois de vender um pacote na própria folha: recarrega os pacotes da cliente. */
@@ -359,6 +364,18 @@ export function BookingSteps(p: BookingStepsProps) {
   const coveredCents = salePick
     ? Math.max(0, ...picked.filter((x) => salePick.serviceIds.includes(x.id)).map((x) => x.priceCents))
     : 0;
+  const coveredId = salePick
+    ? (picked
+        .filter((x) => salePick.serviceIds.includes(x.id))
+        .sort((a, b) => b.priceCents - a.priceCents)[0]?.id ?? null)
+    : null;
+  /** Link de pagamento só com Mercado Pago ativo e cliente com WhatsApp */
+  const canLink = (extras?.linkEnabled ?? false) && !!client && !client.noPhone;
+  const plan: PackageSalePlan | null = sale
+    ? salePlan && planStillValid(salePlan, { templateId: sale.id, priceCents: sale.pricedCents, canLink, today, apptDate: date })
+      ? salePlan
+      : defaultPackagePlan(sale, canLink)
+    : null;
   /** Total do passo "Qual serviço?": os outros serviços + o preço do pacote */
   const stepSubtotal = sale ? subtotal - coveredCents + sale.pricedCents : subtotal;
   // Pega a pausa (ex.: almoço): aviso e confirmação antes de salvar (não impede)
@@ -509,6 +526,7 @@ export function BookingSteps(p: BookingStepsProps) {
       {promoOn && promoOnExtra ? <input type="hidden" name="promotionOnExtra" value="1" /> : null}
       {giftOn ? <input type="hidden" name="useBirthdayGift" value="1" /> : null}
       {pkgPick && !usePkg ? <input type="hidden" name="usePackage" value="0" /> : null}
+      {plan ? <input type="hidden" name="packageSale" value={JSON.stringify(plan)} /> : null}
       <input type="hidden" name="paid" value={paidField} />
       <input type="hidden" name="depositAmount" value={depositCents !== null ? pay.amount : ""} />
       <input type="hidden" name="depositLinkDate" value={linkAt?.date ?? ""} />
@@ -720,8 +738,13 @@ export function BookingSteps(p: BookingStepsProps) {
                 pkg={pkgPick}
                 usePkg={usePkg}
                 setUsePkg={setUsePkg}
-                offerTo={clientId && client ? { id: clientId, name: client.label } : null}
+                offerTo={!sale && clientId && client ? { id: clientId, name: client.label } : null}
                 phone={client && !client.noPhone ? (client.hint ?? "") : ""}
+                sale={sale}
+                coveredId={coveredId}
+                plan={plan}
+                setPlan={setSalePlan}
+                canLink={canLink}
                 linkEnabled={extras?.linkEnabled ?? false}
                 onSold={() => setPkgTick((n) => n + 1)}
                 outside={outside}
@@ -1405,6 +1428,12 @@ function ReviewStep(props: {
   pkg: PickedSession | null;
   usePkg: boolean;
   setUsePkg: (v: boolean) => void;
+  /** Pacote à venda escolhido, o serviço que ele cobre e como será pago */
+  sale: TemplateView | null;
+  coveredId: string | null;
+  plan: PackageSalePlan | null;
+  setPlan: (p: PackageSalePlan) => void;
+  canLink: boolean;
   /** Cliente escolhida: sem pacote ativo, dá para oferecer um aqui mesmo */
   offerTo: { id: string; name: string } | null;
   phone: string;
@@ -1441,11 +1470,14 @@ function ReviewStep(props: {
   fieldErr: { code: ErrorCode; field?: string } | null;
 }) {
   const { pay, totalCents } = props;
-  const [sheet, setSheet] = useState<"extra" | "discount" | "deposit" | "full" | "preview" | null>(
+  const [sheet, setSheet] = useState<"extra" | "discount" | "deposit" | "full" | "preview" | "package" | null>(
     props.depositError ? "deposit" : props.discountInvalid && props.kind ? "discount" : null,
   );
   const [showNotes, setShowNotes] = useState(!!props.notes);
   const first = props.client ? firstName(props.client.label) : "o cliente";
+  const { sale, plan } = props;
+  const payout = usePayout(!sale);
+  const expires = sale?.validDays ? packageExpiresOn(props.today, sale.validDays) : null;
   const depositCents = pay.choice === "request" || pay.choice === "deposit" ? fieldToCents(pay.amount) : null;
 
   return (
@@ -1467,9 +1499,28 @@ function ReviewStep(props: {
           {props.picked.map((s) => (
             <p key={s.id} className="flex justify-between gap-3 py-0.5 text-sm font-semibold">
               <span className="truncate">{s.label}</span>
-              <span className="tabular-nums">{formatBRL(s.priceCents)}</span>
+              {sale && s.id === props.coveredId ? (
+                <span className="text-muted">sessão 1 de {sale.sessionsTotal}</span>
+              ) : (
+                <span className="tabular-nums">{formatBRL(s.priceCents)}</span>
+              )}
             </p>
           ))}
+          {sale ? (
+            <>
+              <p className="flex justify-between gap-3 py-0.5 text-sm font-semibold">
+                <span className="truncate">
+                  Pacote {sale.name} · {sale.sessionsTotal} sessões
+                </span>
+                <span className="tabular-nums">{formatBRL(sale.pricedCents)}</span>
+              </p>
+              {expires ? (
+                <p className="py-0.5 text-sm font-semibold text-muted">
+                  Vale até {expires.slice(8)}/{expires.slice(5, 7)}
+                </p>
+              ) : null}
+            </>
+          ) : null}
           {props.extraCents ? (
             <p className="flex justify-between gap-3 py-0.5 text-sm font-semibold">
               <span className="truncate">{props.extra.label.trim() || "Valor adicional"}</span>
@@ -1653,6 +1704,19 @@ function ReviewStep(props: {
       ) : null}
 
       <div className="grid gap-2 pt-3">
+        {sale && plan ? (
+          <>
+            <OptionButton
+              icon="🎟"
+              label="Pagamento do pacote"
+              value={planValue(plan).text}
+              tone={planValue(plan).tone}
+              onClick={() => setSheet("package")}
+            />
+            {planDetail(plan) ? <p className="px-1 text-sm font-semibold text-muted">{planDetail(plan)}</p> : null}
+            {planUsesLink(plan) ? <PayoutChip payout={payout} /> : null}
+          </>
+        ) : null}
         <OptionButton
           icon="+"
           label={props.extraCents ? "Valor adicional" : "+ Valor adicional"}
@@ -1743,6 +1807,21 @@ function ReviewStep(props: {
         invalid={props.discountInvalid}
         onSave={props.onDiscount}
       />
+      {sale && plan ? (
+        <PackagePaySheet
+          open={sheet === "package"}
+          onOpenChange={(o) => setSheet(o ? "package" : null)}
+          totalCents={sale.pricedCents}
+          depositPct={props.depositPct}
+          canLink={props.canLink}
+          noPhone={!!props.client?.noPhone}
+          payout={payout}
+          today={props.today}
+          apptDate={props.date}
+          value={plan}
+          onSave={props.setPlan}
+        />
+      ) : null}
       <DepositSheet
         open={sheet === "deposit"}
         onOpenChange={(o) => setSheet(o ? "deposit" : null)}

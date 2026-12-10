@@ -18,6 +18,8 @@ import { BookingSteps } from "./BookingSteps";
 import { NewClientSheet } from "@/features/clients/NewClientSheet";
 import type { ServiceOption } from "./options";
 import { warnSync } from "./sync-warning";
+import { packageToast } from "./package-pay";
+import { parsePackageSale } from "@/features/wallet/package-sale";
 import { createAppointment, loadBookingOptions } from "./actions";
 
 /** Só carrega quando a dona toca em "Criar serviço" (caso raro): não pesa na folha de agendar. */
@@ -220,7 +222,15 @@ export function NewAppointmentSheet({
 
     const created = r.data;
     warnSync(created.sync);
-    if (created.session)
+    // Pacote vendido junto: a sessão é a 1ª dele, então o aviso é o do pagamento (e o do link)
+    const salePlan = parsePackageSale(fd.get("packageSale"));
+    const pkgToast = packageToast(
+      salePlan === "invalid" ? null : salePlan,
+      created.packageLink,
+      String(client).trim().split(/\s+/)[0] || "o cliente",
+    );
+    if (pkgToast) notify[pkgToast.kind](pkgToast.title, pkgToast.description);
+    else if (created.session)
       notify.success(
         `Usou 1 sessão do pacote ${created.session.name}. Restam ${created.session.left} de ${created.session.total}`,
       );

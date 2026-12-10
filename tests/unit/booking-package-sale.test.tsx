@@ -61,13 +61,14 @@ const services = [
 ];
 const clients = [{ id: "c1", label: "Ana Souza", hint: "(11) 99999-0000", noPhone: false }];
 
-function open() {
+function open(over: { time?: string } = {}) {
   render(
     <BookingSteps
       formDomId="f"
       clients={clients as never}
       services={services}
       date="2099-12-11"
+      time={over.time}
       clientId="c1"
       depositPct={30}
       working={false}
@@ -114,5 +115,42 @@ describe("pacote à venda escolhido no agendar", () => {
       expect(screen.getByRole("button", { name: /Pacote à venda/ })).toHaveAttribute("aria-pressed", "false"),
     );
     expect(screen.getByText("Escolha pelo menos um")).toBeInTheDocument();
+  });
+});
+
+describe("Conferir com o pacote à venda", () => {
+  async function toReview(extraService?: RegExp) {
+    open({ time: "09:00" });
+    fireEvent.click(await screen.findByRole("button", { name: /Pacote à venda/ }));
+    if (extraService) fireEvent.click(screen.getByRole("button", { name: extraService }));
+    fireEvent.click(screen.getByRole("button", { name: "Continuar" }));
+    await screen.findByText("Pagamento do pacote");
+  }
+  const packageSale = () =>
+    JSON.parse((document.querySelector('input[name="packageSale"]') as HTMLInputElement).value);
+
+  it("mostra o pacote, a sessão 1, o total e o pagamento padrão (tudo agora por link)", async () => {
+    await toReview();
+    expect(screen.getByText(/sessão 1 de 3/)).toBeInTheDocument();
+    expect(screen.getByText(/Pacote Escova 4x · 3 sessões/)).toBeInTheDocument();
+    expect(screen.getByText(/Tudo agora · link de R\$\s*150,00/)).toBeInTheDocument();
+    expect(await screen.findByText("Recebe pelo Mercado Pago")).toBeInTheDocument();
+    expect(packageSale()).toMatchObject({ templateId: template.id, mode: "full", via: "link", priceCents: 15000 });
+    // o pacote cobre tudo: não pede sinal do horário
+    expect(screen.queryByText("Sinal")).not.toBeInTheDocument();
+  });
+
+  it("outro serviço no mesmo agendamento mantém o Sinal normal", async () => {
+    await toReview(/^Unha/);
+    expect(screen.getByText("Sinal")).toBeInTheDocument();
+  });
+
+  it("escolher sinal + restante na folha atualiza a linha e o formulário", async () => {
+    await toReview();
+    fireEvent.click(screen.getByRole("button", { name: /Pagamento do pacote/ }));
+    fireEvent.click(await screen.findByRole("button", { name: "Sinal + restante" }));
+    fireEvent.click(screen.getByRole("button", { name: "Pronto" }));
+    await waitFor(() => expect(packageSale()).toMatchObject({ mode: "split", depositCents: 4500 }));
+    expect(screen.getByText(/Sinal R\$\s*45,00 · resta R\$\s*105,00/)).toBeInTheDocument();
   });
 });
