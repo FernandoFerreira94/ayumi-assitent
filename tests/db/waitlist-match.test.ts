@@ -85,7 +85,7 @@ d("aviso de horário aberto (Postgres real)", () => {
     await admin`insert into blocks (tenant_id,starts_at,ends_at) values (${T},${at("2030-05-23", "14:00")}::timestamptz,${at("2030-05-23", "15:00")}::timestamptz)`;
     await withTenant(T, (tx) => run.notifyWaitlist(tx, port, NOW));
     await admin`delete from blocks where tenant_id = ${T}`;
-    expect(sent.map((p) => p.body)).toEqual(["Abriu quinta 14h. Ana quer esse horário"]);
+    expect(sent.map((p) => p.body)).toEqual(["Abriu qui 16/05 · 14h. Ana quer esse horário"]);
   });
 
   it("entrada vencida vira expired e não aparece", async () => {

@@ -18,14 +18,14 @@ const text = (r: Row) => {
 };
 
 describe("avisos da lista de espera", () => {
-  it("uma pessoa", () => expect(text(row(["Ana"]))).toBe("Abriu quinta 14h. Ana quer esse horário"));
-  it("duas pessoas", () => expect(text(row(["Ana", "Bia"]))).toBe("Abriu quinta 14h. 2 pessoas querem: Ana, Bia"));
+  it("uma pessoa", () => expect(text(row(["Ana"]))).toBe("Abriu qui 16/05 · 14h. Ana quer esse horário"));
+  it("duas pessoas", () => expect(text(row(["Ana", "Bia"]))).toBe("Abriu qui 16/05 · 14h. 2 pessoas querem: Ana, Bia"));
   it("três pessoas listam todas", () =>
-    expect(text(row(["Ana", "Bia", "Cris"]))).toBe("Abriu quinta 14h. 3 pessoas querem: Ana, Bia, Cris"));
+    expect(text(row(["Ana", "Bia", "Cris"]))).toBe("Abriu qui 16/05 · 14h. 3 pessoas querem: Ana, Bia, Cris"));
   it("quatro pessoas resumem", () =>
-    expect(text(row(["Ana", "Bia", "Cris", "Dani"]))).toBe("Abriu quinta 14h. 4 pessoas querem: Ana, Bia e mais 2"));
+    expect(text(row(["Ana", "Bia", "Cris", "Dani"]))).toBe("Abriu qui 16/05 · 14h. 4 pessoas querem: Ana, Bia e mais 2"));
   it("hora quebrada mostra os minutos", () =>
-    expect(text(row(["Ana"], "14:30"))).toBe("Abriu quinta 14h30. Ana quer esse horário"));
+    expect(text(row(["Ana"], "14:30"))).toBe("Abriu qui 16/05 · 14h30. Ana quer esse horário"));
   it("tom info, ações da 1ª da fila e texto do convite", () => {
     const [a] = waitlistAvisos([row(["Ana", "Bia"])]);
     expect(a.tone).toBe("info");
@@ -35,7 +35,7 @@ describe("avisos da lista de espera", () => {
       date: "2030-05-16",
       time: "14:00",
       serviceIds: ["s1"],
-      chatText: "Oi, Ana! Abriu um horário na quinta às 14h para Limpeza de pele. Quer que eu reserve para você?",
+      chatText: "Oi, Ana! Abriu um horário na quinta, 16/05, às 14h para Limpeza de pele. Quer que eu reserve para você?",
     });
   });
 });

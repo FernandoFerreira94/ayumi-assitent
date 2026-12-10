@@ -48,16 +48,22 @@ export type WaitlistOpening = {
 
 const WEEKDAY_NAME = ["domingo", "segunda", "terça", "quarta", "quinta", "sexta", "sábado"];
 
-/** "quinta 14h" ou "quinta 14h30". */
-export function openingLabel(date: string, time: string): string {
+const hourText = (time: string) => {
   const [h, m] = time.split(":");
-  return `${WEEKDAY_NAME[weekdayOf(date)]} ${Number(h)}h${m === "00" ? "" : m}`;
+  return `${Number(h)}h${m === "00" ? "" : m}`;
+};
+/** "10/12" a partir de YYYY-MM-DD. */
+const dayMonth = (date: string) => `${date.slice(8, 10)}/${date.slice(5, 7)}`;
+
+/** "sex 10/12 · 14h" ou "sex 10/12 · 14h30": com a data, para não confundir sextas de semanas diferentes. */
+export function openingLabel(date: string, time: string): string {
+  return `${DAY_SHORT[weekdayOf(date)]} ${dayMonth(date)} · ${hourText(time)}`;
 }
 
-/** Para a frase do convite: "na quinta às 14h", "no sábado às 9h". */
+/** Para a frase do convite: "na quinta, 10/12, às 14h", "no sábado, 12/12, às 9h". */
 export function openingPhrase(date: string, time: string): string {
-  const [day, hour] = openingLabel(date, time).split(" ");
-  return `${weekdayOf(date) % 6 === 0 ? "no" : "na"} ${day} às ${hour}`;
+  const wd = weekdayOf(date);
+  return `${wd % 6 === 0 ? "no" : "na"} ${WEEKDAY_NAME[wd]}, ${dayMonth(date)}, às ${hourText(time)}`;
 }
 
 /**
