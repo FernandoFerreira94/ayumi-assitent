@@ -10,6 +10,7 @@ import { sendBookingNow } from "@/features/messaging/booking-send";
 import { whatsappState } from "@/features/shell/status";
 import { fail, ok, type ActionResult } from "@/lib/errors";
 import { requireWritableTenant } from "@/lib/tenant";
+import { canAs } from "@/features/team/permissions";
 import { writableOrReadOnly } from "@/lib/writable";
 import { approvePublicBooking, refusePublicBooking, type ApprovePay } from "./approval";
 import { savePublicSettings, setPublicBookingOn } from "./settings";
@@ -26,7 +27,9 @@ const input = z.object({
 
 /** Ajustes > Agendamento online. Ligar confere o WhatsApp ao vivo: sem ele o cliente não recebe o código. */
 export async function savePublicSettingsAction(raw: unknown): Promise<ActionResult> {
-  const { tenantId } = await requireWritableTenant();
+  const me = await requireWritableTenant();
+  if (!canAs(me, "salon.settings")) return fail("FORBIDDEN");
+  const { tenantId } = me;
   const parsed = input.safeParse(raw);
   if (!parsed.success) return fail("VALIDATION");
   try {
@@ -46,7 +49,9 @@ export async function savePublicSettingsAction(raw: unknown): Promise<ActionResu
 
 /** Chave "Receber agendamentos pelo link" sozinha, sem reenviar o resto da folha. Ligar confere o WhatsApp ao vivo. */
 export async function togglePublicBookingAction(on: boolean): Promise<ActionResult> {
-  const { tenantId } = await requireWritableTenant();
+  const me = await requireWritableTenant();
+  if (!canAs(me, "salon.settings")) return fail("FORBIDDEN");
+  const { tenantId } = me;
   if (typeof on !== "boolean") return fail("VALIDATION");
   try {
     if (on) {
@@ -89,7 +94,7 @@ export type ApproveInfo = {
 /** Folha Aprovar do sino: dados do pedido que ainda espera o ok e a forma de receber (sinal sugerido = preço x % do sinal). */
 export async function approveInfoAction(id: string): Promise<ApproveInfo | null> {
   const writable = await writableOrReadOnly();
-  if (!writable.ok) return null;
+  if (!writable.ok || !canAs(writable, "agenda.edit")) return null;
   const parsed = idInput.safeParse(id);
   if (!parsed.success) return null;
   try {
@@ -139,6 +144,7 @@ export async function approvePublicBookingAction(
 ): Promise<ActionResult<{ messaged: boolean }>> {
   const writable = await writableOrReadOnly();
   if (!writable.ok) return fail("ACCOUNT_READ_ONLY");
+  if (!canAs(writable, "agenda.edit")) return fail("FORBIDDEN");
   const parsed = idInput.safeParse(id);
   const payParsed = payInput.safeParse(pay);
   if (!parsed.success || !payParsed.success) return fail("VALIDATION");
@@ -160,6 +166,7 @@ export async function approvePublicBookingAction(
 export async function refusePublicBookingAction(id: string): Promise<ActionResult> {
   const writable = await writableOrReadOnly();
   if (!writable.ok) return fail("ACCOUNT_READ_ONLY");
+  if (!canAs(writable, "agenda.edit")) return fail("FORBIDDEN");
   const parsed = idInput.safeParse(id);
   if (!parsed.success) return fail("VALIDATION");
   const { tenantId, userId } = writable;

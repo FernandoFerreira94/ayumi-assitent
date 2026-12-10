@@ -5,6 +5,7 @@ import { z } from "zod";
 import { withTenant } from "@/db/client";
 import { fail, ok, type ActionResult } from "@/lib/errors";
 import { requireWritableTenant } from "@/lib/tenant";
+import { canAs } from "@/features/team/permissions";
 import { messagingForInstance } from "@/features/messaging/evolution";
 import { isDateStr } from "@/lib/dates";
 import { errCode } from "@/lib/log";
@@ -20,7 +21,9 @@ const addInput = z.object({
 
 /** A dona coloca a cliente na lista de espera (a entrada pelo link público é da Task 8). */
 export async function addToWaitlistAction(raw: unknown): Promise<ActionResult<{ id: string }>> {
-  const { tenantId } = await requireWritableTenant();
+  const me = await requireWritableTenant();
+  if (!canAs(me, "agenda.edit")) return fail("FORBIDDEN");
+  const { tenantId } = me;
   const parsed = addInput.safeParse(raw);
   if (!parsed.success) return fail("VALIDATION", String(parsed.error.issues[0]?.path[0] ?? ""));
   try {
@@ -36,7 +39,9 @@ export async function addToWaitlistAction(raw: unknown): Promise<ActionResult<{ 
 }
 
 export async function removeFromWaitlistAction(id: string): Promise<ActionResult> {
-  const { tenantId } = await requireWritableTenant();
+  const me = await requireWritableTenant();
+  if (!canAs(me, "agenda.edit")) return fail("FORBIDDEN");
+  const { tenantId } = me;
   if (!z.uuid().safeParse(id).success) return fail("VALIDATION");
   try {
     const changed = await withTenant(tenantId, (tx) => removeFromWaitlist(tx, id));
@@ -58,7 +63,9 @@ const offerInput = slotInput.extend({ depositCents: z.number().int().min(0).max(
 
 /** Rascunho da oferta (sinal sugerido e prévia do texto) para a dona conferir. */
 export async function offerDraftAction(raw: unknown): ReturnType<typeof offerDraft> {
-  const { tenantId } = await requireWritableTenant();
+  const me = await requireWritableTenant();
+  if (!canAs(me, "agenda.edit")) return fail("FORBIDDEN");
+  const { tenantId } = me;
   const parsed = slotInput.safeParse(raw);
   if (!parsed.success) return fail("VALIDATION", String(parsed.error.issues[0]?.path[0] ?? ""));
   try {
@@ -72,7 +79,9 @@ export async function offerDraftAction(raw: unknown): ReturnType<typeof offerDra
 
 /** A dona oferece a vaga à cliente da lista pelo WhatsApp. */
 export async function offerWaitlistSlotAction(raw: unknown): Promise<ActionResult<{ offerId: string }>> {
-  const { tenantId } = await requireWritableTenant();
+  const me = await requireWritableTenant();
+  if (!canAs(me, "agenda.edit")) return fail("FORBIDDEN");
+  const { tenantId } = me;
   const parsed = offerInput.safeParse(raw);
   if (!parsed.success) return fail("VALIDATION", String(parsed.error.issues[0]?.path[0] ?? ""));
   try {
