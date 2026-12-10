@@ -56,7 +56,7 @@ export async function matchWaitlist(tx: Tx, now: Date, horizonDays = 14): Promis
         };
         rows.set(key, row);
       }
-      row.entries.push({ id: e.id, clientId: e.clientId, clientName: nameOf.get(e.clientId) ?? "Cliente" });
+      row.entries.push({ id: e.id, clientId: e.clientId, clientName: nameOf.get(e.clientId) ?? "Cliente", createdAt: e.createdAt });
     }
   }
   return [...rows.values()].sort((a, b) => a.slotStart.getTime() - b.slotStart.getTime());

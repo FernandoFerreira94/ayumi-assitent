@@ -11,6 +11,8 @@ import { avatarColor, type Aviso, type AvisoTone } from "./core";
 import { useCloseOnHide } from "@/lib/use-close-on-hide";
 import { openNewAppointment } from "@/features/appointments/QuickBook";
 import { openConversation } from "@/features/messaging/ConversationHost";
+import { OfferSheet } from "@/features/waitlist/OfferSheet";
+import { OPEN_STAGES } from "@/features/waitlist/answer-rules";
 import { approvePublicBookingAction, refusePublicBookingAction } from "@/features/public-booking/actions";
 
 const READ_KEY = "mimo:avisos-lidos";
@@ -54,6 +56,9 @@ export function NotificationsSheet({ avisos }: { avisos: Aviso[] }) {
   const [deciding, setDeciding] = useState<string | null>(null);
   // O painel só entra na página na primeira abertura: fechado, o diálogo não deixa texto escondido no DOM
   const [opened, setOpened] = useState(false);
+  // "Oferecer a vaga": a folha abre depois de fechar o diálogo (o diálogo modal ficaria por cima dela)
+  const [offering, setOffering] = useState<Aviso | null>(null);
+  const [offerOpen, setOfferOpen] = useState(false);
 
   // localStorage só existe no navegador: lê depois da hidratação, fora do corpo do efeito
   useEffect(() => {
@@ -203,6 +208,11 @@ export function NotificationsSheet({ avisos }: { avisos: Aviso[] }) {
                         close();
                       }}
                       onRead={() => void markRead(a)}
+                      onOffer={() => {
+                        setOffering(a);
+                        setOfferOpen(true);
+                        close();
+                      }}
                       deciding={deciding?.startsWith(`${a.approval?.appointmentId}:`) ? (deciding.split(":")[1] as "approve" | "refuse") : null}
                       onDecide={(kind) => void decide(a, kind)}
                     />
@@ -225,6 +235,21 @@ export function NotificationsSheet({ avisos }: { avisos: Aviso[] }) {
           </div>
         ) : null}
       </dialog>
+      {offering?.waitlist ? (
+        <OfferSheet
+          open={offerOpen}
+          onOpenChange={setOfferOpen}
+          entries={offering.waitlist.entries}
+          date={offering.waitlist.date}
+          time={offering.waitlist.time}
+          offer={offering.waitlist.offer && OPEN_STAGES.includes(offering.waitlist.offer.stage) ? offering.waitlist.offer : null}
+          onSent={() => router.refresh()}
+          onOpenWhatsApp={(e) => {
+            setOfferOpen(false);
+            if (e.clientId) openConversation(e.clientId, e.chatText ?? "");
+          }}
+        />
+      ) : null}
     </>
   );
 }
@@ -234,12 +259,14 @@ function AvisoRow({
   aviso,
   onOpen,
   onRead,
+  onOffer,
   deciding,
   onDecide,
 }: {
   aviso: Aviso;
   onOpen: () => void;
   onRead: () => void;
+  onOffer: () => void;
   deciding: "approve" | "refuse" | null;
   onDecide: (kind: "approve" | "refuse") => void;
 }) {
@@ -360,16 +387,6 @@ function AvisoRow({
               type="button"
               onClick={() => {
                 onOpen();
-                openConversation(aviso.waitlist!.clientId, aviso.waitlist!.chatText);
-              }}
-              className="btn-glass min-h-11 flex-1 rounded-full px-4 text-sm font-bold"
-            >
-              Chamar
-            </button>
-            <button
-              type="button"
-              onClick={() => {
-                onOpen();
                 const w = aviso.waitlist!;
                 openNewAppointment({
                   clientId: w.clientId,
@@ -382,6 +399,13 @@ function AvisoRow({
               className="btn-tint min-h-11 flex-1 rounded-full px-4 text-sm font-bold"
             >
               Agendar
+            </button>
+            <button
+              type="button"
+              onClick={onOffer}
+              className="min-h-11 flex-[1.4] rounded-full bg-primary px-4 text-sm font-bold text-on-primary"
+            >
+              {aviso.waitlist.offer && OPEN_STAGES.includes(aviso.waitlist.offer.stage) ? "Ver oferta" : "Oferecer"}
             </button>
           </div>
         </div>
