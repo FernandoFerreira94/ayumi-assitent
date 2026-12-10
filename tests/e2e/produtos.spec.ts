@@ -67,6 +67,17 @@ test("produtos: sugestões, cadastro, chegou mercadoria, contei e estoque baixo"
   await page.getByRole("button", { name: /Produtos\s*1 despesa/ }).click();
   await expect(page.getByRole("button", { name: /Editar Compra: Pomada, R\$\s90,00/ })).toBeVisible();
 
+  // Tirar do estoque só tira: sem "Compra" entre os motivos
+  await page.goto("/produtos");
+  await pomada.click();
+  await page.getByRole("button", { name: "Tirar do estoque" }).click();
+  const saida = page.getByRole("dialog", { name: "Uso no salão" });
+  await expect(saida.getByRole("radio", { name: "Compra" })).toHaveCount(0);
+  await expect(saida.getByRole("radio", { name: "Perda ou vencido" })).toBeVisible();
+  await saida.getByRole("button", { name: "Tirar 1 do estoque" }).click();
+  await expect(page.getByText("Estoque atualizado", { exact: true }).first()).toBeVisible();
+  await expect(pomada).toContainText("4 un.");
+
   // Aba Estoque: Contei 3
   await page.goto("/produtos?aba=estoque");
   await page.getByRole("button", { name: "Contei Pomada" }).click();
