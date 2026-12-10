@@ -1,7 +1,9 @@
 import { and, eq } from "drizzle-orm";
 import type { Tx } from "@/db/client";
-import { appointments, tenants } from "@/db/schema";
+import { appointments, paymentAccounts, tenants } from "@/db/schema";
 import { setStatus } from "@/features/appointments/core";
+import { mpEnabled } from "@/features/payments/accounts";
+import { payoutNeedsSetup, payoutOf } from "@/features/payments/payout";
 import { fail, ok, type ActionResult } from "@/lib/errors";
 
 /** Como a dona decide cobrar ao aprovar: nada, um sinal (centavos inteiros, de 1 até o preço) ou o valor total. */
@@ -12,7 +14,7 @@ export type ApprovePay = { kind: "none" } | { kind: "deposit"; cents: number } |
  * a dona confirma no app). Com sinal ou valor total o horário continua `pending_confirmation` com `deposit_requested_cents`
  * (a confirmação à cliente leva o link ou a chave Pix, e o pagamento confirma). Em todos os casos a marca `awaiting_owner`
  * sai; só a partir daí a cliente pode receber mensagem. Só vale para agendamento do link que ainda espera o ok.
- * Cobrar com a chave Pix como forma de receber e sem chave cadastrada → `PAY_NO_WAY`.
+ * Cobrar sem forma de receber (sem chave Pix, ou Mercado Pago desconectado) → `PAY_NO_WAY`.
  */
 export async function approvePublicBooking(
   tx: Tx,
@@ -31,8 +33,12 @@ export async function approvePublicBooking(
     if (!a) return fail("NOT_FOUND");
     if (pay.kind === "deposit" && !(Number.isInteger(pay.cents) && pay.cents >= 1 && pay.cents <= a.price)) return fail("VALIDATION");
     if (pay.kind === "full" && a.price < 1) return fail("VALIDATION");
-    const [t] = await tx.select({ mode: tenants.depositMode, pixKey: tenants.pixKey }).from(tenants);
-    if (t?.mode === "pix_key" && !t.pixKey?.trim()) return fail("PAY_NO_WAY");
+    const [t] = await tx
+      .select({ mode: tenants.depositMode, pixKey: tenants.pixKey, account: paymentAccounts.status })
+      .from(tenants)
+      .leftJoin(paymentAccounts, eq(paymentAccounts.tenantId, tenants.id));
+    const payout = payoutOf({ mode: t?.mode, pixKey: t?.pixKey, mpOn: mpEnabled(), accountActive: t?.account === "active" });
+    if (payoutNeedsSetup(payout)) return fail("PAY_NO_WAY");
     depositRequestedCents = pay.kind === "full" ? a.price : pay.cents;
   }
   const rows = await tx

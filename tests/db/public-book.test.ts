@@ -114,6 +114,12 @@ d("agendamento online: confirmar e entrar na lista (Postgres real)", () => {
     const [aviso] = publicBookingAvisos(rows);
     expect(aviso).toMatchObject({ tone: "success", title: "Novo agendamento pelo link: Fabi, terça 9h", href: `/agenda?d=${DATE}` });
     expect((await admin`select booked_via from appointments order by starts_at`).map((r) => r.booked_via)).toEqual(["public", null]);
+    // reserva do pagar-agora: "Aguardando pagamento" em aviso de atenção; vencida (ou paga), volta ao aviso normal
+    await admin`update appointments set public_hold_until = ${new Date(NOW.getTime() + 20 * 60_000)} where booked_via = 'public'`;
+    const [held] = publicBookingAvisos(await list(), NOW);
+    expect(held).toMatchObject({ tone: "warning", title: "Aguardando pagamento: Fabi, terça 9h" });
+    await admin`update appointments set public_hold_until = null where booked_via = 'public'`;
+    expect(publicBookingAvisos(await list(), NOW)[0]).toMatchObject({ tone: "success" });
     // já passou: sai do sino
     expect(await withTenant(A, (tx) => listRecentPublicBookings(tx, new Date("2030-05-15T12:00:00-03:00"), 7))).toEqual([]);
     await admin`update appointments set status = 'cancelled' where booked_via = 'public'`;

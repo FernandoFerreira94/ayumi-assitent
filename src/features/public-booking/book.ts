@@ -1,5 +1,5 @@
 import "server-only";
-import { and, eq, gt, isNull } from "drizzle-orm";
+import { and, count, eq, gt, inArray, isNull } from "drizzle-orm";
 import { withTenant, type Tx } from "@/db/client";
 import { appointments, clients, publicBookingCodes, services, tenants } from "@/db/schema";
 import { insertAppointment } from "@/features/appointments/core";
@@ -71,6 +71,31 @@ async function phoneFor(tx: Tx, tenantId: string, who: { ticket?: string; device
   if (who.ticket) return consumeTicket(tx, tenantId, who.ticket, now);
   if (who.device) return (await deviceIdentity(tx, tenantId, who.device, now))?.phone ?? abort("TICKET_INVALID");
   return abort("TICKET_INVALID");
+}
+
+/** Teto de horários vivos marcados pelo link por cliente (aparelho lembrado não cria reservas sem fim). */
+export const PUBLIC_MAX_LIVE = 3;
+
+/**
+ * Limite por cliente do link: com reserva de pagamento aberta não entra outro pagar-agora, e no máximo
+ * `PUBLIC_MAX_LIVE` horários vivos futuros marcados pelo link. Dentro da transação (com `lockTenant`), então não há corrida.
+ */
+async function enforceClientLimit(tx: Tx, clientId: string, paying: boolean, now: Date): Promise<void> {
+  const mine = and(eq(appointments.clientId, clientId), eq(appointments.bookedVia, "public"));
+  if (paying) {
+    const [h] = await tx
+      .select({ n: count() })
+      .from(appointments)
+      .where(and(mine, gt(appointments.publicHoldUntil, now)));
+    if ((h?.n ?? 0) > 0) return abort("PUBLIC_LIMIT");
+  }
+  const [live] = await tx
+    .select({ n: count() })
+    .from(appointments)
+    .where(
+      and(mine, inArray(appointments.status, ["pending_confirmation", "confirmed", "reschedule_requested"]), gt(appointments.startsAt, now)),
+    );
+  if ((live?.n ?? 0) >= PUBLIC_MAX_LIVE) return abort("PUBLIC_LIMIT");
 }
 
 const validBirthday = (b: Birthday) =>
@@ -192,6 +217,7 @@ export async function bookPublic(
       if (!free.some((d) => d.date === input.date && d.times.includes(input.time))) return abort("SLOT_TAKEN", "time");
       await deps.afterSlotCheck?.();
       const client = await clientFor(tx, t.id, phone, input.name, input.birthday);
+      await enforceClientLimit(tx, client.id, pay !== "local", now);
       const ins = await insertAppointment(tx, t.id, {
         clientId: client.id,
         serviceId: input.serviceId,

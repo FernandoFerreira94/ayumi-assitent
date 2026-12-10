@@ -84,9 +84,6 @@ export type ApproveInfo = {
   whenLabel: string;
   priceCents: number;
   suggestedDepositCents: number;
-  /** Como o sinal é recebido hoje: Mercado Pago (link) ou chave Pix do estabelecimento */
-  payMethod: "mercadopago" | "pix_key";
-  pixConfigured: boolean;
 };
 
 /** Folha Aprovar do sino: dados do pedido que ainda espera o ok e a forma de receber (sinal sugerido = preço x % do sinal). */
@@ -104,8 +101,6 @@ export async function approveInfoAction(id: string): Promise<ApproveInfo | null>
           startsAt: appointments.startsAt,
           price: appointments.priceCents,
           pct: tenants.depositPct,
-          mode: tenants.depositMode,
-          pixKey: tenants.pixKey,
         })
         .from(appointments)
         .innerJoin(clients, eq(clients.id, appointments.clientId))
@@ -120,8 +115,6 @@ export async function approveInfoAction(id: string): Promise<ApproveInfo | null>
         whenLabel: when,
         priceCents: r.price,
         suggestedDepositCents: Math.min(r.price, Math.round((r.price * r.pct) / 100)),
-        payMethod: r.mode,
-        pixConfigured: !!r.pixKey?.trim(),
       };
     });
   } catch {

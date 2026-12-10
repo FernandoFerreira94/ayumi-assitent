@@ -11,21 +11,25 @@ import { formatTime, todayStr } from "@/lib/dates";
 import { errCode, log } from "@/lib/log";
 import { firstName } from "@/lib/names";
 
+/** Folga depois do fim da reserva (um Pix pago no último minuto ainda precisa do webhook ou do sync para chegar). */
+export const HOLD_GRACE_MIN = 5;
+
 /**
  * Reserva do link público (pagar adiantado) que venceu sem o pagamento: o horário volta a ficar livre.
- * Só pending_confirmation com o pedido ainda não coberto; cancela a cobrança aberta (um Pix pago depois vira
+ * Só 5 min depois do fim da reserva (`HOLD_GRACE_MIN`; a cobrança continua vencendo no fim dela). Só pending_confirmation com o pedido ainda não coberto; cancela a cobrança aberta (um Pix pago depois vira
  * crédito, sem reabrir o horário) e avisa a dona. Roda a cada 5 min no worker, depois do runPaymentsSync.
  */
 export async function releaseExpiredHolds(now: Date, push: PushPort | null): Promise<{ released: number }> {
+  const cutoff = new Date(now.getTime() - HOLD_GRACE_MIN * 60_000);
   const tenantIds = await getDb()
     .selectDistinct({ id: appointments.tenantId })
     .from(appointments)
-    .where(and(isNotNull(appointments.publicHoldUntil), lte(appointments.publicHoldUntil, now)));
+    .where(and(isNotNull(appointments.publicHoldUntil), lte(appointments.publicHoldUntil, cutoff)));
   let released = 0;
   for (const { id: tenantId } of tenantIds) {
     try {
       // Os avisos saem depois do commit: falha de push não desfaz a liberação do horário
-      const { n, notices } = await withTenant(tenantId, (tx) => releaseTenant(tx, now));
+      const { n, notices } = await withTenant(tenantId, (tx) => releaseTenant(tx, now, cutoff));
       released += n;
       if (push && notices.length)
         await withTenant(tenantId, async (tx) => {
@@ -41,7 +45,7 @@ export async function releaseExpiredHolds(now: Date, push: PushPort | null): Pro
 
 type Notice = { title: string; body: string; url: string; tag: string };
 
-async function releaseTenant(tx: Tx, now: Date): Promise<{ n: number; notices: Notice[] }> {
+async function releaseTenant(tx: Tx, now: Date, cutoff: Date): Promise<{ n: number; notices: Notice[] }> {
   const due = await tx
     .select({
       id: appointments.id,
@@ -52,7 +56,7 @@ async function releaseTenant(tx: Tx, now: Date): Promise<{ n: number; notices: N
     })
     .from(appointments)
     .innerJoin(clients, eq(clients.id, appointments.clientId))
-    .where(and(isNotNull(appointments.publicHoldUntil), lte(appointments.publicHoldUntil, now)))
+    .where(and(isNotNull(appointments.publicHoldUntil), lte(appointments.publicHoldUntil, cutoff)))
     .for("update", { of: appointments });
   let n = 0;
   const notices: Notice[] = [];

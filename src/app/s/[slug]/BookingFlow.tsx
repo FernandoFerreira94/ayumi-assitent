@@ -95,7 +95,9 @@ export function BookingFlow({
   const [knownName, setKnownName] = useState<string | null>(initialHome?.firstName ?? null);
   const [name, setName] = useState("");
   const [birthday, setBirthday] = useState("");
-  const [pay, setPay] = useState<PublicPay>("local");
+  // null = a cliente ainda não escolheu (vale a 1ª opção do horário); `payReset` = a escolha caiu ao trocar de horário
+  const [pay, setPay] = useState<PublicPay | null>(null);
+  const [payReset, setPayReset] = useState(false);
   const [redirecting, setRedirecting] = useState(false);
   const [weekdays, setWeekdays] = useState<number[]>([]);
   const [shifts, setShifts] = useState<Shift[]>([]);
@@ -204,7 +206,9 @@ export function BookingFlow({
       return setError({ message: "Esse serviço não está mais disponível." });
     }
     const message =
-      r.code === "CODE_RATE_LIMITED"
+      r.code === "PUBLIC_LIMIT"
+        ? messageFor("PUBLIC_LIMIT")
+        : r.code === "CODE_RATE_LIMITED"
         ? "Muitos pedidos. Tente de novo mais tarde."
         : r.code === "PAY_LINK_OFF"
           ? "Não foi possível abrir o pagamento agora. Tente outro horário ou chame o estabelecimento no WhatsApp."
@@ -225,7 +229,8 @@ export function BookingFlow({
     setMode("book");
     setDate("");
     setTime("");
-    setPay("local");
+    setPay(null);
+    setPayReset(false);
     setError(null);
     setDays(null);
     setStep("slot");
@@ -290,12 +295,27 @@ export function BookingFlow({
   // O que a cliente pode escolher para ESTE horário: perto demais (menos de 2h30) não dá para pagar pelo link
   const startsAt = date && time ? toInstant(date, time) : null;
   const choices = service && startsAt ? payChoices(service.payOptions, canPayFor(startsAt, new Date())) : [];
-  const chosen: PublicPay = choices.includes(pay) ? pay : (choices[0] ?? "local");
+  // Escolha que não existe mais neste horário não vira outra em silêncio: fica sem escolha até a cliente decidir
+  const chosen: PublicPay | null = pay && choices.includes(pay) ? pay : payReset ? null : (choices[0] ?? "local");
+  const showPay = asksPayment(choices) || (payReset && choices.length > 0);
+  const choosePay = (p: PublicPay) => {
+    setPay(p);
+    setPayReset(false);
+  };
+  function pickTime(t: string) {
+    setTime(t);
+    if (!service || !pay) return;
+    const next = payChoices(service.payOptions, canPayFor(toInstant(date, t), new Date()));
+    if (!next.includes(pay)) {
+      setPay(null);
+      setPayReset(true);
+    }
+  }
   const tooClose = !!service && service.needsDeposit && service.payOptions.length > 0 && choices.length === 0;
 
   function book(e: React.FormEvent) {
     e.preventDefault();
-    if (!service || !identified || tooClose) return;
+    if (!service || !identified || tooClose || !chosen) return;
     const bday = parseBirthday(birthday);
     if (bday === null) return setError({ message: "Data inválida. Use dia e mês, como 05/03.", field: "birthday" });
     if (needsName && !name.trim()) return setError({ message: "Informe seu nome.", field: "name" });
@@ -499,7 +519,7 @@ export function BookingFlow({
                 </TileTitle>
                 <div role="group" aria-label="Horários livres" className="flex flex-wrap gap-2">
                   {dayTimes.map((t) => (
-                    <button key={t} type="button" aria-pressed={t === time} onClick={() => setTime(t)} className={chip}>
+                    <button key={t} type="button" aria-pressed={t === time} onClick={() => pickTime(t)} className={chip}>
                       {t}
                     </button>
                   ))}
@@ -692,8 +712,15 @@ export function BookingFlow({
                   ) : null;
                 })()}
               </section>
-            ) : asksPayment(choices) ? (
-              <PayStep choices={choices} value={chosen} onChange={setPay} priceCents={service.priceCents} depositCents={service.depositCents} />
+            ) : showPay ? (
+              <>
+                {payReset && !chosen ? (
+                  <p role="status" className="px-1 text-sm font-bold text-wait">
+                    A forma de pagamento mudou para este horário. Escolha de novo.
+                  </p>
+                ) : null}
+                <PayStep choices={choices} value={chosen} onChange={choosePay} priceCents={service.priceCents} depositCents={service.depositCents} />
+              </>
             ) : null}
           </form>
           {bar(
@@ -704,6 +731,7 @@ export function BookingFlow({
             ) : (
               <SubmitButton
                 form="confirm-form"
+                disabled={!chosen}
                 pending={pending || redirecting}
                 pendingLabel={redirecting || chosen !== "local" ? "Abrindo o pagamento…" : "Agendando…"}
               >

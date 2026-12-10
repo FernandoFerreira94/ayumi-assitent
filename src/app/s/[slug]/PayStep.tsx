@@ -22,7 +22,7 @@ export function PayStep({
   depositCents,
 }: {
   choices: PublicPay[];
-  value: PublicPay;
+  value: PublicPay | null;
   onChange: (pay: PublicPay) => void;
   priceCents: number;
   depositCents: number;

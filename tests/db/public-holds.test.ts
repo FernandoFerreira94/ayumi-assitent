@@ -88,13 +88,22 @@ d("agendamento online: reserva do link vence e pagamento zera a reserva (Postgre
   });
   afterAll(async () => admin.end());
 
+  it("hold vencido há menos de 5 min ainda espera (folga para o Pix tardio); depois libera", async () => {
+    const { id } = await hold(min(-4));
+    expect(await releaseExpiredHolds(NOW, push)).toEqual({ released: 0 });
+    expect(await row(id)).toMatchObject({ status: "pending_confirmation" });
+    expect(h.pushes).toHaveLength(0);
+    expect(await releaseExpiredHolds(min(2), push)).toEqual({ released: 1 });
+    expect(await row(id)).toMatchObject({ status: "cancelled", public_hold_until: null });
+  });
+
   it("libera hold vencido não pago: cancela, zera a reserva, cancela a cobrança e avisa a dona", async () => {
-    const { id, chargeId } = await hold(min(-1));
+    const { id, chargeId } = await hold(min(-6));
     expect(await releaseExpiredHolds(NOW, push)).toEqual({ released: 1 });
     expect(await row(id)).toMatchObject({ status: "cancelled", public_hold_until: null });
     expect((await admin`select status from payments_online where id = ${chargeId}`)[0].status).toBe("cancelled");
     expect(h.pushes).toEqual([
-      { title: "Bia não pagou", body: "O horário de terça 10h ficou livre de novo.", url: "/agenda?d=2030-05-14", tag: "reserva-link-vencida" },
+      { title: "Bia não pagou", body: "O horário de ter 14/05 · 10h ficou livre de novo.", url: "/agenda?d=2030-05-14", tag: "reserva-link-vencida" },
     ]);
     expect(h.texts).toHaveLength(0);
   });
@@ -109,7 +118,7 @@ d("agendamento online: reserva do link vence e pagamento zera a reserva (Postgre
   });
 
   it("não mexe em hold pago: só tira a marca e o horário segue", async () => {
-    const { id } = await hold(min(-1));
+    const { id } = await hold(min(-6));
     await admin`insert into client_ledger (tenant_id,client_id,appointment_id,amount_cents,kind,reason,method)
       values (${T},${cli},${id},3000,'payment','Sinal pelo Mercado Pago','pix')`;
     expect(await releaseExpiredHolds(NOW, push)).toEqual({ released: 0 });
@@ -129,12 +138,38 @@ d("agendamento online: reserva do link vence e pagamento zera a reserva (Postgre
   });
 
   it("pagamento depois da liberação vira crédito e não reabre o horário", async () => {
-    const { id, chargeId } = await hold(min(-1));
+    const { id, chargeId } = await hold(min(-6));
     await releaseExpiredHolds(NOW, push);
     const r = await withTenant(T, (tx) => ch.applyProviderPayment(tx, pay(chargeId), { mpUserId: "777" }, NOW));
     expect(r).toBe("late_credit");
     expect(await row(id)).toMatchObject({ status: "cancelled", public_hold_until: null });
     expect(await admin`select 1 from client_ledger where client_id = ${cli} and appointment_id is null`).toHaveLength(1);
+  });
+
+  it("Cobrar sinal da dona numa reserva do link: o novo link não passa do fim da reserva; vencida, sem link (Pix)", async () => {
+    process.env.MP_ENABLED = "true";
+    process.env.BETTER_AUTH_URL = "https://app.teste";
+    const { sendDepositDue } = await import("@/features/reminders/deposit-due");
+    const due = (id: string) =>
+      withTenant(T, (tx) =>
+        sendDepositDue(
+          tx,
+          id,
+          { client: "Bia Souza", service: "Limpeza", startsAt: new Date(STARTS), deposit: { cents: 3000 } },
+          { depositMode: "mercadopago", pixKey: "11987654321" },
+          NOW,
+          async () => ({ id: "x" }),
+        ),
+      );
+    const open = await hold(min(10));
+    const r1 = await due(open.id);
+    expect(r1.text).toContain("/p/");
+    expect((await admin`select expires_at from payments_online where id = ${open.chargeId}`)[0].expires_at.getTime()).toBe(min(10).getTime());
+    await admin`update appointments set starts_at = starts_at + interval '3 hours', ends_at = ends_at + interval '3 hours' where id = ${open.id}`;
+    const past = await hold(min(-1));
+    const r2 = await due(past.id);
+    expect(r2.text).not.toContain("/p/");
+    expect((await admin`select expires_at from payments_online where id = ${past.chargeId}`)[0].expires_at.getTime()).toBe(min(-1).getTime());
   });
 
   // Duas conexões de verdade: `admin.begin` segura a trava da linha do horário enquanto o outro caminho roda em paralelo.
@@ -181,7 +216,7 @@ d("agendamento online: reserva do link vence e pagamento zera a reserva (Postgre
     });
 
     it("pagamento gravando primeiro: o worker espera, relê o pago e não cancela", async () => {
-      const { id } = await hold(min(-1));
+      const { id } = await hold(min(-6));
       let released: Promise<{ released: number }> | undefined;
       await holdingLock(
         id,

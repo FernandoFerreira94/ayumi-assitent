@@ -160,12 +160,16 @@ d("agendamento online: Espera meu ok (Postgres real)", () => {
     await admin`update tenants set pix_key = null, deposit_mode = 'pix_key' where id = ${A}`;
     expect(await approveAction(id, { kind: "full" })).toMatchObject({ ok: false, code: "PAY_NO_WAY" });
     expect(await depositRow(id)).toMatchObject({ awaiting_owner: true, deposit_requested_cents: null });
+    // Mercado Pago escolhido sem conta ativa (ou desligado no servidor) também não tem como receber
+    await admin`update tenants set deposit_mode = 'mercadopago' where id = ${A}`;
+    expect(await approveAction(id, { kind: "deposit", cents: 3000 })).toMatchObject({ ok: false, code: "PAY_NO_WAY" });
+    await admin`update tenants set deposit_mode = 'pix_key' where id = ${A}`;
     // sem cobrança a aprovação segue valendo
     expect(await approveAction(id)).toMatchObject({ ok: true });
-    await admin`update tenants set pix_key = '11987654321'`;
+    await admin`update tenants set pix_key = '11987654321', deposit_mode = 'pix_key' where id = ${A}`;
   });
 
-  it("approveInfoAction: dados do pedido, sinal sugerido e forma de receber", async () => {
+  it("approveInfoAction: dados do pedido e sinal sugerido", async () => {
     const id = await bookNeedsOk();
     await admin`update tenants set deposit_pct = 25, deposit_mode = 'pix_key', pix_key = '11987654321' where id = ${A}`;
     expect(await infoAction(id)).toMatchObject({
@@ -173,13 +177,7 @@ d("agendamento online: Espera meu ok (Postgres real)", () => {
       service: "Limpeza",
       priceCents: 12000,
       suggestedDepositCents: 3000,
-      payMethod: "pix_key",
-      pixConfigured: true,
     });
-    await admin`update tenants set deposit_mode = 'mercadopago', pix_key = null where id = ${A}`;
-    expect(await infoAction(id)).toMatchObject({ payMethod: "mercadopago", pixConfigured: false });
-    await admin`update tenants set deposit_mode = 'pix_key' where id = ${A}`;
-    expect(await infoAction(id)).toMatchObject({ payMethod: "pix_key", pixConfigured: false });
     await admin`update tenants set pix_key = '11987654321', deposit_pct = 30 where id = ${A}`;
     expect(await approveAction(id)).toMatchObject({ ok: true });
     expect(await infoAction(id)).toBeNull(); // já decidido

@@ -67,6 +67,34 @@ d("agendamento online: pagar adiantado pelo link (Postgres real)", () => {
     expect(c.expires_at.getTime()).toBeLessThanOrEqual(later(30).getTime());
   });
 
+  it("limite por cliente: com reserva aberta o 2º pagar-agora é PUBLIC_LIMIT, mas agendar no atendimento passa", async () => {
+    const phone = "+5511911110077";
+    expect((await book({ pay: "full" }, phone)).ok).toBe(true);
+    expect(await book({ pay: "full", time: "11:00" }, phone)).toMatchObject({ ok: false, code: "PUBLIC_LIMIT" });
+    expect(await book({ pay: "deposit", time: "11:00", serviceId: svcDeposit }, phone)).toMatchObject({ ok: false, code: "PUBLIC_LIMIT" });
+    expect(await admin`select 1 from appointments`).toHaveLength(1);
+    expect((await book({ time: "11:00" }, phone)).ok).toBe(true);
+    // outra cliente não é afetada
+    expect((await book({ pay: "full", date: "2030-05-21" }, "+5511911110078")).ok).toBe(true);
+    // reserva vencida (ou paga: hold zerado) não trava mais
+    await admin`update appointments set public_hold_until = null`;
+    expect((await book({ pay: "full", date: "2030-05-21", time: "11:00" }, phone)).ok).toBe(true);
+  });
+
+  it("limite por cliente: 3 horários vivos pelo link; o 4º é PUBLIC_LIMIT; cancelado e passado não contam", async () => {
+    const phone = "+5511911110079";
+    for (const [date, time] of [[DATE, "09:00"], [DATE, "11:00"], ["2030-05-21", "09:00"]] as const) {
+      expect((await book({ date, time }, phone)).ok).toBe(true);
+    }
+    expect(await book({ date: "2030-05-21", time: "11:00" }, phone)).toMatchObject({ ok: false, code: "PUBLIC_LIMIT" });
+    expect(await admin`select 1 from appointments`).toHaveLength(3);
+    await admin`update appointments set status = 'cancelled' where starts_at < ${`2030-05-14 10:00-03`}`;
+    expect((await book({ date: "2030-05-21", time: "11:00" }, phone)).ok).toBe(true);
+    // horário já passado não conta
+    await admin`update appointments set starts_at = starts_at - interval '30 days', ends_at = ends_at - interval '30 days' where status <> 'cancelled' and starts_at < ${`2030-05-20`}`;
+    expect((await book({ date: DATE, time: "09:00" }, phone)).ok).toBe(true);
+  });
+
   it("sinal em serviço com sinal: 30% de 6500 = 1950", async () => {
     const r = await book({ pay: "deposit", serviceId: svcDeposit });
     expect(r.ok && r.data.payUrl).toBeTruthy();

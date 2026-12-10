@@ -8,9 +8,10 @@ import { IconTile } from "@/components/ui/Icon";
 import { formatBRL } from "@/lib/dates";
 import { messageFor } from "@/lib/errors";
 import { maskMoney, parseMoney } from "@/lib/money";
+import { payoutNeedsSetup } from "@/features/payments/payout";
+import { PayoutChip, usePayout } from "@/features/payments/ui/PayoutChip";
 import { approveInfoAction, approvePublicBookingAction, type ApproveInfo } from "./actions";
 import type { ApprovePay } from "./approval";
-import { PayMethodLine } from "./PayMethodLine";
 
 type Choice = "none" | "deposit" | "full";
 
@@ -18,7 +19,7 @@ const centsToMask = (cents: number) => maskMoney(String(cents));
 
 /**
  * Folha do Aprovar do sino ("Espera meu ok"): escolhe sem pagamento, sinal ou valor total. Com sinal ou total mostra
- * por onde a cobrança sai (Chave Pix ou Mercado Pago). Recusar continua direto, pelo rodapé.
+ * por onde a cobrança sai (`PayoutChip`). Recusar continua direto, pelo rodapé.
  */
 export function ApproveSheet({
   appointmentId,
@@ -39,6 +40,7 @@ export function ApproveSheet({
   const [choice, setChoice] = useState<Choice>("none");
   const [raw, setRaw] = useState("");
   const [busy, setBusy] = useState(false);
+  const payout = usePayout(!open);
 
   useEffect(() => {
     if (!open || !appointmentId) return;
@@ -62,7 +64,7 @@ export function ApproveSheet({
     };
   }, [open, appointmentId]);
 
-  const payOff = !!info && info.payMethod === "pix_key" && !info.pixConfigured;
+  const payOff = !!payout && payoutNeedsSetup(payout);
   const depositCents = parseMoney(raw);
   const depositOk = depositCents !== null && depositCents >= 1 && !!info && depositCents <= info.priceCents;
   const canApprove = !!info && !busy && (choice === "none" || (!payOff && (choice === "full" ? info.priceCents >= 1 : depositOk)));
@@ -175,7 +177,7 @@ export function ApproveSheet({
                 ) : null}
                 {choice !== "none" || payOff ? (
                   <div className="pt-3">
-                    <PayMethodLine method={info.payMethod} pixConfigured={info.pixConfigured} />
+                    <PayoutChip payout={payout} />
                   </div>
                 ) : null}
               </>

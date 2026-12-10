@@ -54,10 +54,9 @@ async function seed(o: Seed = {}) {
   return { id: t.id as string, slug };
 }
 
-/** Tira o print do celular (só no projeto iphone) para a revisão visual. */
+/** Tira o print do celular (só no projeto iphone e com E2E_SHOTS=1) para a revisão visual. */
 async function shot(page: Page, name: string) {
-  if ((page.viewportSize()?.width ?? 0) >= 600) return;
-  await page.waitForTimeout(500);
+  if (!process.env.E2E_SHOTS || (page.viewportSize()?.width ?? 0) >= 600) return;
   await page.screenshot({ path: `.superpowers/sdd/2026-12-10-agendamento-online-v2/task-8-${name}.png`, scale: "css" });
 }
 
@@ -492,15 +491,15 @@ authed.describe("Ajustes > Agendamento online", () => {
     await expect(sheet.getByRole("radio", { name: /Não pedir/ })).toBeChecked();
     // Chave Pix sem chave cadastrada: sinal e total ficam travados com o aviso e o atalho para Pagamentos
     await expect(sheet.getByRole("radio", { name: /Sinal/ })).toBeDisabled();
-    await expect(sheet.getByRole("link", { name: "Pagamentos" })).toHaveAttribute("href", "/pagamentos?aba=configurar");
+    await expect(sheet.getByText("Sem forma de receber")).toBeVisible();
+    await expect(sheet.getByRole("link", { name: "Cadastrar" })).toHaveAttribute("href", "/pagamentos?aba=configurar");
 
     await sql`update tenants set pix_key = '11987654321' where id = ${tid}`;
     await openApprove();
     await sheet.getByRole("radio", { name: /Sinal/ }).click();
-    await expect(sheet.getByTestId("pay-method")).toContainText("Chave Pix");
+    await expect(sheet.getByText(/Recebe na sua chave Pix/)).toBeVisible();
     await expect(sheet.getByLabel("Valor do sinal em reais")).toHaveValue("36,00");
-    if ((page.viewportSize()?.width ?? 0) < 600) await page.waitForTimeout(600);
-    if ((page.viewportSize()?.width ?? 0) < 600) await page.screenshot({ path: ".superpowers/sdd/2026-12-10-agendamento-online-v2/task-6-approve.png" });
+    if (process.env.E2E_SHOTS && (page.viewportSize()?.width ?? 0) < 600) await page.screenshot({ path: ".superpowers/sdd/2026-12-10-agendamento-online-v2/task-6-approve.png" });
     await sheet.getByRole("radio", { name: /Valor total/ }).click();
     await sheet.getByRole("button", { name: "Aprovar", exact: true }).click();
     await expect(page.getByText(/Agendamento aprovado/)).toBeVisible();
