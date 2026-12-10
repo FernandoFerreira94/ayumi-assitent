@@ -13,8 +13,10 @@ export default defineConfig({
   projects: [
     {
       name: "iphone-15",
-      // Os specs do celular continuam só aqui; os de tela larga rodam nos dois projetos abaixo
-      testIgnore: /largura\.spec\.ts/,
+      // Os specs do celular continuam só aqui; os de tela larga rodam nos dois projetos abaixo.
+      // O da cobrança ligada roda à parte (playwright.billing.config.ts, outro servidor); o testIgnore do projeto
+      // substitui o da raiz, então ele precisa estar nesta lista.
+      testIgnore: [/largura\.spec\.ts/, /cobranca-ligada\.spec\.ts/],
       use: {
         ...iphone,
         browserName: "chromium",
