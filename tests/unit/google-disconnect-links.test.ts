@@ -2,8 +2,7 @@
 import { beforeEach, describe, expect, it, vi } from "vitest";
 
 const me = { userId: "u1", tenantId: "t1", role: "professional" as string, professionalId: "p1" as string | null };
-const execute = vi.fn();
-const forget = vi.fn(async () => {});
+const { execute, forget } = vi.hoisted(() => ({ execute: vi.fn(), forget: vi.fn(async () => {}) }));
 vi.mock("next/cache", () => ({ revalidatePath: vi.fn() }));
 vi.mock("next/headers", () => ({ headers: async () => new Headers() }));
 vi.mock("@/lib/tenant", () => ({ requireTenant: async () => me, requireWritableTenant: async () => me }));

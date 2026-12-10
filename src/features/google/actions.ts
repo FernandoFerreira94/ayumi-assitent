@@ -43,6 +43,12 @@ export async function disconnectGoogle(): Promise<ActionResult<{ onlyLogin?: boo
       (await readToken(acc.refreshToken).catch(() => null)) ?? (await readToken(acc.accessToken).catch(() => null));
     if (token) await revokeToken(token).catch(() => undefined);
     await getDb().execute(sql`delete from account where id = ${acc.id}`);
+    // O vínculo cliente-contato é do salão (não tem profissional): só some quando não resta nenhuma conta Google nele
+    const [{ remaining }] = await getDb().execute<{ remaining: number }>(
+      sql`select count(*)::int as remaining from account a join memberships m on m.user_id = a."userId"
+          where a."providerId" = 'google' and m.tenant_id = ${tenantId}`,
+    );
+    const otherGoogleLeft = remaining > 0;
     // Uso Limitado do Google: os eventos trazidos como horário ocupado saem junto (política de privacidade, seção 5)
     // e o vínculo das clientes com os contatos do Google (nome e telefone que a cliente tem no Bubbly ficam)
     await withTenant(tenantId, async (tx) => {
@@ -55,7 +61,7 @@ export async function disconnectGoogle(): Promise<ActionResult<{ onlyLogin?: boo
             or(eq(blocks.professionalId, professionalId), isNull(blocks.professionalId)),
           ),
         );
-      await forgetGoogleLinks(tx);
+      if (!otherGoogleLeft) await forgetGoogleLinks(tx);
     });
     revalidatePath("/ajustes", "layout");
     return ok();
