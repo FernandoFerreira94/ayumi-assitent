@@ -1,8 +1,7 @@
 "use client";
 
 import { useEffect, useMemo, useRef, useState } from "react";
-import { Drawer } from "vaul";
-import { SidePanelClose, sheetClass, useSheetSide } from "@/components/ui/AdaptiveSheet";
+import { useSheetSide } from "@/components/ui/AdaptiveSheet";
 import type { PickerOption } from "@/components/ui/LetterPicker";
 import { Icon } from "@/components/ui/Icon";
 import { notify } from "@/components/feedback/toast";
@@ -17,7 +16,7 @@ import { weekdayOf, type Day } from "@/features/hours/slots";
 import { formatDuration } from "@/features/services/catalog";
 import { bookingText } from "@/features/reminders/text";
 import { LINK_HOURS, linkOptions } from "@/features/payments/link-schedule";
-import { suggestedDeposit } from "@/features/wallet/rules";
+import { sessionValue, suggestedDeposit } from "@/features/wallet/rules";
 import { offerForService } from "@/features/wallet/offer-pick";
 import type { TemplateView } from "@/features/wallet/views";
 import { SellPackageSheet } from "@/features/wallet/PackageSheets";
@@ -47,13 +46,14 @@ import { ReservedAsk } from "./ReservedAsk";
 import type { ReservedSlot } from "./reserved-slots";
 import { hhmm } from "./timeline";
 import type { ClientOption, ServiceOption } from "./options";
-import { METHOD_LABEL, PAYMENT_METHODS, type PaymentMethod } from "./payment";
+import { METHOD_LABEL, type PaymentMethod } from "./payment";
 import { centsToField, fieldToCents } from "./PaymentFields";
 import { applyDiscount, parseDiscount, parseExtraCents, type DiscountKind } from "./pricing";
 import { canApplyExtra, ExtraFields } from "./ExtraFields";
 import { endTime } from "./duration";
 import { DurationStepper } from "./DurationStepper";
 import { PayoutChip, usePayout } from "@/features/payments/ui/PayoutChip";
+import { chip, MethodChips, OptionSheet } from "./booking-ui";
 
 /**
  * Agendar em 4 passos curtos, uma pergunta por vez (prancha aprovada em 23/11): Para quem? → Qual serviço? →
@@ -67,8 +67,6 @@ type StepIx = 0 | 1 | 2 | 3;
 const MAX_SERVICES = 5;
 const DEPOSIT_PCTS = [30, 50] as const;
 
-const chip =
-  "inline-flex min-h-11 items-center justify-center gap-1.5 rounded-full border border-line bg-surface px-4 text-sm font-bold transition-colors aria-pressed:border-primary aria-pressed:bg-primary aria-pressed:text-on-primary disabled:opacity-50";
 const field = "min-h-12 w-full rounded-2xl border border-line bg-surface px-4 text-base font-semibold";
 const optionRow =
   "flex min-h-13 w-full items-center gap-3 rounded-2xl border px-3 text-left text-sm font-bold transition-colors";
@@ -167,6 +165,8 @@ export function BookingSteps(p: BookingStepsProps) {
     pendingServiceIds: string[];
   } | null>(null);
   const [usePkg, setUsePkg] = useState(true);
+  /** Pacote à venda escolhido no "Qual serviço?": entra no agendamento como serviço e é vendido junto. */
+  const [saleId, setSaleId] = useState<string | null>(null);
   /** Pacotes à venda e valendo (não depende da cliente): vira o selo "Pacote à venda" no passo dos serviços. */
   const [offers, setOffers] = useState<TemplateView[]>([]);
   /** Sobe depois de vender um pacote na própria folha: recarrega os pacotes da cliente. */
@@ -302,12 +302,27 @@ export function BookingSteps(p: BookingStepsProps) {
   const discount = parseDiscount(kind, raw);
   // Promoção valendo: só sem desconto digitado (não somam); o servidor confere a vaga e se a cliente já usou
   // Pacote da cliente que cobre um dos serviços: mesma regra do servidor (session-use.chooseSession)
+  // Pacote à venda escolhido: só vale se cobre um serviço marcado; a sessão 1 é dele (o servidor força) e ele
+  // tira o pacote que a cliente já tinha, a promoção e o presente
+  const clientOffers = pkgs && pkgs.clientId === clientId ? offers.filter((t) => t.maxClients === null || !pkgs.bought.includes(t.id)) : [];
+  const sale = saleId ? (clientOffers.find((t) => t.id === saleId && t.serviceIds.some((id) => serviceIds.includes(id))) ?? null) : null;
+  const salePick: PickedSession | null = sale
+    ? {
+        clientPackageId: "",
+        name: sale.name,
+        serviceIds: sale.serviceIds,
+        valueCents: sessionValue(sale.pricedCents, sale.sessionsTotal, 0),
+        left: sale.sessionsTotal - 1,
+        total: sale.sessionsTotal,
+        pending: true,
+      }
+    : null;
   const pkgPick =
-    pkgs && pkgs.clientId === clientId && isDateStr(date) ? chooseSession(pkgs.list, serviceIds, date) : null;
+    !sale && pkgs && pkgs.clientId === clientId && isDateStr(date) ? chooseSession(pkgs.list, serviceIds, date) : null;
   const pkgOn = !!pkgPick && usePkg;
   // Promoção não soma com sessão de pacote
   const extraCents = parseExtraCents(extra.raw) ?? 0;
-  const promo = kind || pkgOn ? null : bestPromotion(promos, picked, promoOnExtra ? extraCents : 0);
+  const promo = kind || pkgOn || sale ? null : bestPromotion(promos, picked, promoOnExtra ? extraCents : 0);
   const promoOn = !!promo && usePromo;
   // Presente de aniversário: só vale no prazo e sem promoção, sessão de pacote ou desconto digitado (mesma regra do servidor)
   const giftPick =
@@ -318,6 +333,7 @@ export function BookingSteps(p: BookingStepsProps) {
     date <= gifts.gift.validUntil &&
     !promoOn &&
     !pkgOn &&
+    !sale &&
     !kind
       ? gifts.gift
       : null;
@@ -334,10 +350,17 @@ export function BookingSteps(p: BookingStepsProps) {
           : discount,
   );
   const { discountCents } = priced;
-  const withSession = totalWithSession(priced.totalCents, picked, pkgOn ? pkgPick : null);
+  const withSession = totalWithSession(priced.totalCents, picked, sale ? salePick : pkgOn ? pkgPick : null);
   // Extra soma depois do desconto e do pacote (mesma conta do servidor)
   const totalCents = withSession.totalCents + extraCents;
   const owedCents = withSession.owedCents + extraCents;
+  // Com o pacote à venda, o que se paga no total é o preço do pacote + o resto (a sessão 1 já está no pacote)
+  const grandCents = totalCents + (salePick && sale ? sale.pricedCents - salePick.valueCents : 0);
+  const coveredCents = salePick
+    ? Math.max(0, ...picked.filter((x) => salePick.serviceIds.includes(x.id)).map((x) => x.priceCents))
+    : 0;
+  /** Total do passo "Qual serviço?": os outros serviços + o preço do pacote */
+  const stepSubtotal = sale ? subtotal - coveredCents + sale.pricedCents : subtotal;
   // Pega a pausa (ex.: almoço): aviso e confirmação antes de salvar (não impede)
   const pause = time ? pauseOverlap({ date, time, minutes, week: p.week }) : null;
   const pickKey = `${date}|${time}|${minutes}`;
@@ -573,6 +596,7 @@ export function BookingSteps(p: BookingStepsProps) {
                 value={clientId}
                 onPick={(id) => {
                   setClientId(id);
+                  setSaleId(null);
                   go(nextAfter(0));
                 }}
                 onNewClient={p.onNewClient}
@@ -590,22 +614,25 @@ export function BookingSteps(p: BookingStepsProps) {
                 }
                 promos={promos}
                 // O selo espera os pacotes da cliente carregarem: não pisca nem oferece o que ela já tem
-                offers={
-                  pkgs && pkgs.clientId === clientId
-                    ? offers.filter((t) => t.maxClients === null || !pkgs.bought.includes(t.id))
-                    : []
-                }
+                offers={clientOffers}
                 pendingServiceIds={pkgs && pkgs.clientId === clientId ? pkgs.pendingServiceIds : []}
                 offerTo={
                   pkgs && pkgs.clientId === clientId && clientId && client ? { id: clientId, name: client.label } : null
                 }
-                phone={client && !client.noPhone ? (client.hint ?? "") : ""}
-                linkEnabled={extras?.linkEnabled ?? false}
-                onSold={() => setPkgTick((n) => n + 1)}
+                saleId={sale?.id ?? null}
+                onSale={(t, serviceId) => {
+                  setDur(null);
+                  if (!t) return setSaleId(null);
+                  setSaleId(t.id);
+                  if (!serviceIds.includes(serviceId)) setServiceIds([...serviceIds, serviceId]);
+                }}
                 value={serviceIds}
                 onChange={(ids) => {
                   setServiceIds(ids);
                   setDur(null);
+                  // Tirou todos os serviços que o pacote cobre: o pacote sai junto
+                  const t = clientOffers.find((o) => o.id === saleId);
+                  if (t && !t.serviceIds.some((id) => ids.includes(id))) setSaleId(null);
                   // Só existe um serviço: escolheu, avança
                   if (p.services.length === 1 && ids.length === 1) go(nextAfter(1));
                 }}
@@ -688,7 +715,7 @@ export function BookingSteps(p: BookingStepsProps) {
                 useGift={useGift}
                 setUseGift={setUseGift}
                 pauseText={pause ? pauseWarning(pause) : null}
-                totalCents={totalCents}
+                totalCents={grandCents}
                 owedCents={owedCents}
                 pkg={pkgPick}
                 usePkg={usePkg}
@@ -731,8 +758,9 @@ export function BookingSteps(p: BookingStepsProps) {
                 {step === 1 ? (
                   picked.length ? (
                     <>
-                      {picked.length} {picked.length > 1 ? "serviços" : "serviço"} · {formatDuration(minutes)}
-                      <b className="block text-lg tabular-nums text-fg">{formatBRL(subtotal)}</b>
+                      {picked.length} {picked.length > 1 ? "serviços" : "serviço"}
+                      {sale ? " + pacote" : ""} · {formatDuration(minutes)}
+                      <b className="block text-lg tabular-nums text-fg">{formatBRL(stepSubtotal)}</b>
                     </>
                   ) : (
                     "Escolha pelo menos um"
@@ -822,7 +850,7 @@ export function BookingSteps(p: BookingStepsProps) {
           ) : null}
           <p className="mt-1 flex items-baseline justify-between border-t border-dashed border-line pt-2">
             <span className="text-sm font-bold">Total</span>
-            <b className="text-2xl tabular-nums text-primary-text">{formatBRL(totalCents)}</b>
+            <b className="text-2xl tabular-nums text-primary-text">{formatBRL(grandCents)}</b>
           </p>
           {step < 3 ? <p className="text-xs font-semibold text-muted">Desconto e sinal no último passo.</p> : null}
         </aside>
@@ -993,9 +1021,8 @@ export function ServiceStep({
   offers,
   pendingServiceIds,
   offerTo,
-  phone,
-  linkEnabled,
-  onSold,
+  saleId,
+  onSale,
   value,
   onChange,
 }: {
@@ -1010,9 +1037,9 @@ export function ServiceStep({
   /** serviços de uma venda de pacote ainda aberta (link não pago): não oferece de novo */
   pendingServiceIds: string[];
   offerTo: { id: string; name: string } | null;
-  phone: string;
-  linkEnabled: boolean;
-  onSold: () => void;
+  /** Pacote à venda já escolhido (null = nenhum); tocar no selo marca ou desmarca */
+  saleId: string | null;
+  onSale: (t: TemplateView | null, serviceId: string) => void;
   value: string[];
   onChange: (ids: string[]) => void;
 }) {
@@ -1075,24 +1102,21 @@ export function ServiceStep({
                 </span>
               </button>
               {sale && offerTo ? (
-                <SellPackageSheet
-                  clientId={offerTo.id}
-                  clientName={offerTo.name}
-                  phone={phone}
-                  linkEnabled={linkEnabled}
-                  templateId={sale.id}
-                  nested
-                  onSold={onSold}
-                  triggerClassName="btn-tint mt-1 flex min-h-11 w-full items-center gap-2 rounded-full px-4 text-left text-xs font-bold"
-                  label={
-                    <>
-                      <Icon name="ticket" size={16} />
-                      <span className="min-w-0 flex-1 truncate">
-                        Pacote à venda · {sale.name} · {sale.sessionsTotal} sessões · {formatBRL(sale.pricedCents)}
-                      </span>
-                    </>
-                  }
-                />
+                <button
+                  type="button"
+                  aria-pressed={saleId === sale.id}
+                  disabled={saleId !== sale.id && !value.includes(s.id) && full}
+                  onClick={() => onSale(saleId === sale.id ? null : sale, s.id)}
+                  className={`mt-1 flex min-h-11 w-full items-center gap-2 rounded-full px-4 text-left text-sm font-bold transition-colors disabled:opacity-50 ${
+                    saleId === sale.id ? "bg-primary text-on-primary" : "btn-tint"
+                  }`}
+                >
+                  <Icon name="ticket" size={16} />
+                  <span className="min-w-0 flex-1 truncate">
+                    {saleId === sale.id ? "Levar o pacote" : "Pacote à venda"} · {sale.name} · {sale.sessionsTotal}{" "}
+                    sessões · {formatBRL(sale.pricedCents)}
+                  </span>
+                </button>
               ) : null}
             </li>
           );
@@ -1354,46 +1378,6 @@ function WhenStep({
 }
 
 /** Diálogo pequeno por cima do agendar (desconto, sinal, já pagou, prévia). */
-function OptionSheet({
-  open,
-  onOpenChange,
-  title,
-  description,
-  children,
-  footer,
-}: {
-  open: boolean;
-  onOpenChange: (o: boolean) => void;
-  title: string;
-  description: string;
-  children: React.ReactNode;
-  footer: React.ReactNode;
-}) {
-  const side = useSheetSide();
-  return (
-    <Drawer.NestedRoot direction={side} open={open} onOpenChange={onOpenChange} repositionInputs={false}>
-      <Drawer.Portal>
-        <Drawer.Overlay className="fixed inset-0 z-50 bg-black/30" />
-        <Drawer.Content
-          className={sheetClass(
-            side,
-            "fixed inset-x-0 bottom-0 mx-auto max-h-[86dvh] max-w-[520px] rounded-t-3xl outline-none",
-            "sheet z-60 flex flex-col",
-          )}
-        >
-          <SidePanelClose />
-          <div className="min-h-0 flex-1 overflow-y-auto px-5 pt-4 md:px-0">
-            <Drawer.Title className="text-xl font-bold">{title}</Drawer.Title>
-            <Drawer.Description className="pb-3 text-sm font-semibold text-muted">{description}</Drawer.Description>
-            {children}
-          </div>
-          <div className="px-5 pt-3 pb-[max(env(safe-area-inset-bottom),20px)] md:px-0 md:pb-0">{footer}</div>
-        </Drawer.Content>
-      </Drawer.Portal>
-    </Drawer.NestedRoot>
-  );
-}
-
 /** Passo 4: resumo com o total grande; desconto, sinal, "já pagou", observação e prévia são opcionais. */
 function ReviewStep(props: {
   headRef: React.RefObject<HTMLHeadingElement | null>;
@@ -1890,33 +1874,6 @@ function OptionButton({
         <span className="text-xs font-semibold text-muted">Opcional</span>
       )}
     </button>
-  );
-}
-
-function MethodChips({
-  value,
-  onChange,
-}: {
-  value: PaymentMethod | null;
-  onChange: (m: PaymentMethod | null) => void;
-}) {
-  return (
-    <div className="grid gap-1">
-      <p className="text-xs font-bold text-muted">Forma (opcional)</p>
-      <div className="flex gap-2" role="group" aria-label="Forma de pagamento">
-        {PAYMENT_METHODS.map((m) => (
-          <button
-            key={m}
-            type="button"
-            aria-pressed={value === m}
-            onClick={() => onChange(value === m ? null : m)}
-            className={`${chip} flex-1`}
-          >
-            {METHOD_LABEL[m]}
-          </button>
-        ))}
-      </div>
-    </div>
   );
 }
 
