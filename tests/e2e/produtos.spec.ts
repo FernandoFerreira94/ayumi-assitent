@@ -78,6 +78,17 @@ test("produtos: sugestões, cadastro, chegou mercadoria, contei e estoque baixo"
   await expect(page.getByText("Estoque atualizado", { exact: true }).first()).toBeVisible();
   await expect(pomada).toContainText("4 un.");
 
+  // Card do mês: entrou R$ 90 (5 × 18), usado no salão R$ 18, lucro na revenda 60%; folha com a compra
+  const mes = page.getByRole("region", { name: "Mercadoria do mês" });
+  await expect(mes).toContainText(/R\$\s90,00/);
+  await expect(mes).toContainText("5 un. em 1 compra");
+  await expect(mes.getByRole("group", { name: "Usado no salão" })).toContainText(/R\$\s18,00/);
+  await expect(mes.getByRole("group", { name: "Lucro na revenda" })).toContainText("60%");
+  await mes.getByRole("button", { name: "Ver compras" }).click();
+  const compras = page.getByRole("dialog", { name: /Compras de/ });
+  await expect(compras).toContainText(/vende por R\$\s225,00/);
+  await page.keyboard.press("Escape");
+
   // Aba Estoque: Contei 3
   await page.goto("/produtos?aba=estoque");
   await page.getByRole("button", { name: "Contei Pomada" }).click();
