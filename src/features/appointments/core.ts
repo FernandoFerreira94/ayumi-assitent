@@ -78,6 +78,8 @@ export type BookingInput = {
   promotionOnExtra?: boolean;
   /** Usar a sessão do pacote da cliente (padrão sim; a folha mostra e deixa desligar). */
   usePackage?: boolean;
+  /** Só este pacote pode dar a sessão (o recém-vendido no agendar); sem cobrir os serviços, falha com VALIDATION. */
+  packageId?: string;
   /** Cancela esta reserva e usa o horário dela, na mesma transação (falhou o agendamento = nada é cancelado). */
   replace?: ReplaceReserved;
   /** Usar o presente de aniversário da cliente, se tiver (só vale sem promoção, pacote nem desconto digitado). */
@@ -266,7 +268,8 @@ async function insertAppointmentIn(tx: Tx, tenantId: string, input: BookingInput
   const endsAt = new Date(startsAt.getTime() + durationMin * 60_000);
   await lockTenant(tx, tenantId);
   // Pacote da cliente para um dos serviços (valendo no dia): o serviço entra pelo valor da sessão, já pago
-  const pick = input.usePackage === false ? null : await pickSession(tx, cli.id, ids, input.date);
+  const pick = input.usePackage === false ? null : await pickSession(tx, cli.id, ids, input.date, input.packageId);
+  if (input.packageId && !pick) return fail("VALIDATION", "serviceIds");
   // Extra: soma no total (e no que a cliente paga); o pacote e o desconto não cobrem
   const extraCents = input.extra && input.extra.cents > 0 ? input.extra.cents : 0;
   if (extraCents >= 10_000_000) return fail("VALIDATION", "extraValue");

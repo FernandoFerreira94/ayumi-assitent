@@ -50,6 +50,9 @@ import { appointmentInput, STATUSES } from "./schema";
 import { isFullRequest, isReserved } from "./reservation";
 import { reservedSlots, type ReservedSlot } from "./reserved-slots";
 import { firstName } from "@/lib/names";
+import { parsePackageSale } from "@/features/wallet/package-sale";
+import { sellWithBooking } from "@/features/wallet/book-sale";
+import { sendPackageLinkNow, type PackageLinkOutcome } from "@/features/payments/package-link";
 
 class RollbackWith extends Error {
   constructor(public readonly result: ActionResult<never>) {
@@ -362,9 +365,22 @@ export async function createAppointment(_prev: ActionResult<{ id: string }> | nu
     : undefined;
   // Agendado pelo aviso da lista de espera: a entrada sai da fila junto com a gravação
   const waitlistEntry = z.string().uuid().safeParse(formData.get("waitlistEntryId"));
+  // Vender o pacote junto: a venda e o horário gravam na mesma transação (um falhando, nenhum fica)
+  const sale = parsePackageSale(formData.get("packageSale"));
+  if (sale === "invalid") return fail("VALIDATION", "packageSale");
+  let packageLink: "now" | "scheduled" | null = null;
+  let soldPackageId: string | null = null;
   try {
     const res = await withTenant(tenantId, async (tx) => {
       if (fromBlock.success && !(await convertExternalBlock(tx, fromBlock.data))) return fail("NOT_FOUND");
+      let packageId: string | undefined;
+      if (sale) {
+        const sold = await sellWithBooking(tx, { tenantId, clientId: parsed.data.clientId, plan: sale, createdBy: userId });
+        if (!sold.ok) throw new RollbackWith(fail(sold.code, sold.field));
+        packageId = sold.clientPackageId;
+        soldPackageId = sold.clientPackageId;
+        packageLink = sold.link;
+      }
       const r = await insertAppointment(tx, tenantId, {
         ...parsed.data,
         discount,
@@ -375,16 +391,18 @@ export async function createAppointment(_prev: ActionResult<{ id: string }> | nu
         depositRequestCents,
         depositLinkAt: linkAt,
         createdBy: userId,
-        usePromotion: formData.get("usePromotion") === "1",
+        // Promoção e presente de aniversário não somam com pacote
+        usePromotion: !sale && formData.get("usePromotion") === "1",
         promotionOnExtra: formData.get("promotionOnExtra") === "1",
-        // Desligado na folha = "0"; sem o campo (outras telas), usa o pacote como antes
-        usePackage: formData.get("usePackage") !== "0",
+        // Desligado na folha = "0"; sem o campo (outras telas), usa o pacote como antes; vendendo, a sessão é do novo
+        usePackage: sale ? true : formData.get("usePackage") !== "0",
+        packageId,
         replace,
-        useBirthdayGift: formData.get("useBirthdayGift") === "1",
+        useBirthdayGift: !sale && formData.get("useBirthdayGift") === "1",
         waitlistEntryId: waitlistEntry.success ? waitlistEntry.data : undefined,
       });
       // sem agendamento, o evento volta como estava (desfaz a transação)
-      if (!r.ok && fromBlock.success) throw new RollbackWith(r);
+      if (!r.ok && (fromBlock.success || sale)) throw new RollbackWith(r);
       return r;
     }).catch((e) => {
       if (e instanceof RollbackWith) return e.result;
@@ -395,6 +413,11 @@ export async function createAppointment(_prev: ActionResult<{ id: string }> | nu
     revalidatePath("/agendamentos");
     revalidatePath("/calendario");
     revalidatePath("/pendencias");
+    if (sale) {
+      revalidatePath("/financeiro");
+      revalidatePath("/clientes");
+      revalidatePath("/planos");
+    }
     // A reserva cancelada sai do Google/iPhone
     if (replace) await syncAppointmentSafe(tenantId, replace.reservedId);
     const sync = await syncAppointmentSafe(tenantId, res.data.id);
@@ -402,6 +425,11 @@ export async function createAppointment(_prev: ActionResult<{ id: string }> | nu
     // Evento de fora que virou agendamento: a dona responde "Avisar a cliente?" (padrão: não avisar)
     const quiet = fromBlock.success && formData.get("notifyClient") === "0";
     const message = await sendBookingMessage(tenantId, res.data.id, new Date(), { onlyDeposit: quiet });
+    // Link do pacote (sinal ou total): fora da transação, o envio abre a própria e nunca lança. Falha aqui não
+    // desfaz a venda; a carteira oferece "Reenviar link"
+    const packageLinkResult: PackageSaleLink | null =
+      packageLink === "scheduled" ? "scheduled" : packageLink === "now" && soldPackageId ? await sendPackageLinkNow(tenantId, soldPackageId) : null;
+    if (packageLinkResult === "sent") revalidatePath("/clientes");
     return ok({
       id: res.data.id,
       credit: res.data.credit,
@@ -410,11 +438,15 @@ export async function createAppointment(_prev: ActionResult<{ id: string }> | nu
       birthdayGift: res.data.birthdayGift,
       sync,
       message,
+      packageLink: packageLinkResult,
     });
   } catch {
     return fail("UNKNOWN");
   }
 }
+
+/** O que aconteceu com o link do pacote vendido junto: agendado, ou o resultado do envio na hora. */
+export type PackageSaleLink = "scheduled" | PackageLinkOutcome;
 
 /** Reserva (sinal pedido e não pago) que a dona escolheu cancelar para usar o horário dela. */
 const replaceInput = z.object({ reservedId: z.string().uuid(), notifyClient: z.boolean() });

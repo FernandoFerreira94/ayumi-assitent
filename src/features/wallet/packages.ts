@@ -632,14 +632,19 @@ export async function clientPackageList(tx: Tx, clientId: string, today: string)
 
 export type { PickedSession } from "./session-use";
 
-/** Pacote valendo da cliente para um dos serviços no dia (regra em `session-use.chooseSession`). */
+/**
+ * Pacote valendo da cliente para um dos serviços no dia (regra em `session-use.chooseSession`). Com `packageId`
+ * só esse pacote entra na escolha (agendar vendendo o pacote: a sessão tem de vir do recém-vendido).
+ */
 export async function pickSession(
   tx: Tx,
   clientId: string,
   serviceIds: string[],
   today: string,
+  packageId?: string,
 ): Promise<PickedSession | null> {
-  return chooseSession(await clientPackageList(tx, clientId, today), serviceIds, today);
+  const list = await clientPackageList(tx, clientId, today);
+  return chooseSession(packageId ? list.filter((p) => p.id === packageId) : list, serviceIds, today);
 }
 
 /**

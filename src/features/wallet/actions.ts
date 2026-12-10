@@ -2,8 +2,8 @@
 
 import { and, eq, isNotNull, isNull } from "drizzle-orm";
 import { revalidatePath } from "next/cache";
-import { withTenant, type Tx } from "@/db/client";
-import { clientPackages, clients, tenants } from "@/db/schema";
+import { withTenant } from "@/db/client";
+import { clientPackages } from "@/db/schema";
 import { getHours } from "@/features/hours/core";
 import { sendPackageBalanceLinkNow, sendPackageLinkNow, type PackageLinkOutcome } from "@/features/payments/package-link";
 import {
@@ -31,7 +31,6 @@ import {
   sellPackage,
   setTemplatePaused,
   updateTemplate,
-  type SellRefusal,
 } from "./packages";
 import {
   createPromotion,
@@ -44,6 +43,7 @@ import {
 import { parsePromotionDraft } from "./promotion-rules";
 import { isDeleteWord, parseOfferEdit, parsePackageDraft, parsePolicy, type DeleteOutcome } from "./rules";
 import type { PackageOnHand } from "./session-use";
+import { CHECK_FAILURE, linkSaleBlocker, REFUSAL } from "./sale-guards";
 import { promotionView, templateView, type PromotionView, type TemplateView } from "./views";
 
 /** Ajustes > Pagamentos: sinal sugerido, política de cancelamento/falta, validade de pacote, chave Pix e taxa do cartão. */
@@ -267,19 +267,6 @@ const LINK_FAILURE: Record<Exclude<PackageLinkOutcome, "sent">, ErrorCode> = {
 
 type SaleTx = { refused: ErrorCode; field?: string } | { sold: Awaited<ReturnType<typeof sellPackage>> };
 
-const CHECK_FAILURE = { closed: "PACKAGE_LINK_CLOSED", too_soon: "PACKAGE_LINK_TOO_SOON", invalid: "VALIDATION" } as const;
-
-/** Vale para vender "por link": Mercado Pago ligado e cliente com telefone que não pediu SAIR. */
-async function linkSaleBlocker(tx: Tx, tenantId: string, clientId: string): Promise<ErrorCode | null> {
-  const [t] = await tx.select({ mode: tenants.depositMode }).from(tenants).where(eq(tenants.id, tenantId));
-  if (t?.mode !== "mercadopago") return "PAY_LINK_OFF";
-  const [c] = await tx
-    .select({ phone: clients.phoneE164, optedOut: clients.optedOutAt })
-    .from(clients)
-    .where(eq(clients.id, clientId));
-  if (!c) return "NOT_FOUND";
-  return c.phone && !c.optedOut ? null : "NO_PHONE";
-}
 
 const revalidatePackages = () => {
   revalidatePath("/financeiro");
@@ -499,15 +486,6 @@ export async function packageLinkShortcutsAction(clientId: unknown): Promise<Act
   }
 }
 
-const REFUSAL: Record<SellRefusal, ErrorCode> = {
-  not_found: "NOT_FOUND",
-  scheduled: "PROMO_NOT_STARTED",
-  ended: "PROMO_ENDED",
-  sold_out: "PROMO_SOLD_OUT",
-  already_bought: "PROMO_ALREADY_BOUGHT",
-  paused: "PROMO_PAUSED",
-  bad_price: "VALIDATION",
-};
 
 /** Promoções de desconto (com situação, usos e o texto para divulgar). */
 export async function loadPromotions(): Promise<ActionResult<PromotionView[]>> {
