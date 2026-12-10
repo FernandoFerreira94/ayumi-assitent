@@ -211,7 +211,7 @@ export function BookingFlow({
     e.preventDefault();
     setError(null);
     start(async () => {
-      const r = await call(() => verifyCodeAction(slug, phone, code));
+      const r = await call(() => verifyCodeAction(slug, phone, code, false));
       if (!r.ok) return onFail(r);
       setTicket(r.data.ticket);
       setKnownName(r.data.knownName);

@@ -22,6 +22,7 @@ import {
   newCode,
   sha256,
 } from "./otp-rules";
+import { createDevice } from "./identity";
 import { e2eFakePort, e2eFakeWhatsappFile } from "./e2e-fake";
 import { tenantBySlug } from "./public";
 
@@ -143,7 +144,7 @@ const CODE_RETENTION_MS = 86_400_000;
 const sameHash = (a: string, b: string) => a.length === b.length && timingSafeEqual(Buffer.from(a), Buffer.from(b));
 
 /**
- * Confere o código. Acertou: o código é gasto e sai um ticket de uso único (só o hash fica no banco, vale 15 min)
+ * Confere o código. Com `remember`, também lembra o celular (`deviceToken`). Acertou: o código é gasto e sai um ticket de uso único (só o hash fica no banco, vale 15 min)
  * que a criação do agendamento exige. `knownName` é o nome da cliente já cadastrada com este telefone.
  */
 export async function verifyCode(
@@ -151,7 +152,8 @@ export async function verifyCode(
   rawPhone: string,
   code: string,
   now: Date,
-): Promise<ActionResult<{ ticket: string; knownName: string | null }>> {
+  opts: { remember?: boolean } = {},
+): Promise<ActionResult<{ ticket: string; knownName: string | null; deviceToken: string | null }>> {
   try {
     const phone = toE164(rawPhone);
     const t = await tenantBySlug(slug);
@@ -179,7 +181,9 @@ export async function verifyCode(
         .update(publicBookingCodes)
         .set({ usedAt: now, ticketHash: hashTicket(ticket), ticketExpiresAt: new Date(now.getTime() + TICKET_MINUTES * 60_000) })
         .where(eq(publicBookingCodes.id, row.id));
-      return ok({ ticket, knownName: (await matchClients(tx, phone)).name });
+      // "Lembrar neste celular": o token sai só para a action gravar o cookie (nunca vai ao navegador)
+      const deviceToken = opts.remember ? await createDevice(tx, t.id, phone, now) : null;
+      return ok({ ticket, knownName: (await matchClients(tx, phone)).name, deviceToken });
     });
   } catch (e) {
     console.error(JSON.stringify({ level: "error", msg: "public_code_verify_failed", ...errCode(e) }));

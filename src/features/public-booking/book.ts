@@ -17,6 +17,7 @@ import { fail, ok, type ActionResult, type ErrorCode } from "@/lib/errors";
 import { errCode, log } from "@/lib/log";
 import { hasPgCode } from "@/lib/pg-error";
 import { matchClients, realDeps, type OtpDeps } from "./otp";
+import { deviceIdentity } from "./identity";
 import { hashTicket } from "./otp-rules";
 import { tenantBySlug } from "./public";
 
@@ -60,6 +61,13 @@ async function consumeTicket(tx: Tx, tenantId: string, ticket: string, now: Date
     )
     .returning({ phone: publicBookingCodes.phoneE164 });
   return row?.phone ?? abort("TICKET_INVALID");
+}
+
+/** Quem está agendando: ticket (gasto, 1 uso) ou aparelho lembrado (não gasta nada). Sem nenhum dos dois, ou inválido → TICKET_INVALID. */
+async function phoneFor(tx: Tx, tenantId: string, who: { ticket?: string; device?: string }, now: Date): Promise<string> {
+  if (who.ticket) return consumeTicket(tx, tenantId, who.ticket, now);
+  if (who.device) return (await deviceIdentity(tx, tenantId, who.device, now))?.phone ?? abort("TICKET_INVALID");
+  return abort("TICKET_INVALID");
 }
 
 const validBirthday = (b: Birthday) =>
@@ -142,18 +150,18 @@ async function guarded<T>(msg: string, run: () => Promise<ActionResult<T>>): Pro
  */
 export async function bookPublic(
   slug: string,
-  input: { ticket: string; serviceId: string; date: string; time: string; name?: string; birthday?: Birthday },
+  input: { ticket?: string; device?: string; serviceId: string; date: string; time: string; name?: string; birthday?: Birthday },
   now: Date,
   deps: BookDeps = realBookDeps,
 ): Promise<ActionResult<{ status: "confirmed" | "pending_confirmation" }>> {
   return guarded("public_book_failed", async () => {
-    if (!input.ticket || !isDateStr(input.date) || !/^([01]\d|2[0-3]):[0-5]\d$/.test(input.time)) return fail("VALIDATION");
+    if (!isDateStr(input.date) || !/^([01]\d|2[0-3]):[0-5]\d$/.test(input.time)) return fail("VALIDATION");
     if (input.birthday && !validBirthday(input.birthday)) return fail("VALIDATION", "birthday");
     const t = await openTenant(slug, deps);
     const done = await withTenant(t.id, async (tx) => {
       // Um agendamento por vez por estabelecimento: a conferência do horário e o INSERT enxergam o mesmo estado
       await lockTenant(tx, t.id);
-      const phone = await consumeTicket(tx, t.id, input.ticket, now);
+      const phone = await phoneFor(tx, t.id, input, now);
       const svc = await linkService(tx, input.serviceId);
       const [cfg] = await tx.select({ needsOk: tenants.publicNeedsOk }).from(tenants).where(eq(tenants.id, t.id));
       const today = todayStr(now);
@@ -229,18 +237,18 @@ export async function notifyBooked(tenantId: string, appointmentId: string, now:
 /** Entra na lista de espera pelo link: mesmas regras de ticket e de cliente do agendamento (gasta o ticket). */
 export async function joinWaitlistPublic(
   slug: string,
-  input: { ticket: string; serviceId: string; weekdays: number[]; shifts: Shift[]; name?: string },
+  input: { ticket?: string; device?: string; serviceId: string; weekdays: number[]; shifts: Shift[]; name?: string },
   now: Date,
   deps: Pick<BookDeps, "whatsappOpen"> = realBookDeps,
 ): Promise<ActionResult> {
   return guarded("public_waitlist_failed", async () => {
     const okDays = input.weekdays.every((d) => Number.isInteger(d) && d >= 0 && d <= 6) && input.weekdays.length <= 7;
     const okShifts = input.shifts.every((s) => s === "manha" || s === "tarde" || s === "noite") && input.shifts.length <= 3;
-    if (!input.ticket || !okDays || !okShifts) return fail("VALIDATION");
+    if (!okDays || !okShifts) return fail("VALIDATION");
     const t = await openTenant(slug, deps);
     await withTenant(t.id, async (tx) => {
       await lockTenant(tx, t.id);
-      const phone = await consumeTicket(tx, t.id, input.ticket, now);
+      const phone = await phoneFor(tx, t.id, input, now);
       await linkService(tx, input.serviceId);
       const client = await clientFor(tx, t.id, phone, input.name, undefined);
       const res = await addToWaitlist(

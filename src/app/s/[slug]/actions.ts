@@ -1,8 +1,10 @@
 "use server";
 
-import { headers } from "next/headers";
+import { cookies, headers } from "next/headers";
 import { z } from "zod";
+import { withTenant } from "@/db/client";
 import { bookPublic, joinWaitlistPublic } from "@/features/public-booking/book";
+import { DEVICE_DAYS, deviceCookieName, forgetDevice } from "@/features/public-booking/identity";
 import { requestCode, verifyCode } from "@/features/public-booking/otp";
 import { loadPublicSlots, tenantBySlug } from "@/features/public-booking/public";
 import { todayStr } from "@/lib/dates";
@@ -38,15 +40,49 @@ export async function verifyCodeAction(
   slug: string,
   phone: string,
   code: string,
+  remember: boolean,
 ): Promise<ActionResult<{ ticket: string; knownName: string | null }>> {
-  const p = z.object({ slug: slugSchema, phone: phoneSchema, code: z.string().regex(/^\d{6}$/) }).safeParse({ slug, phone, code });
+  const p = z
+    .object({ slug: slugSchema, phone: phoneSchema, code: z.string().regex(/^\d{6}$/), remember: z.boolean() })
+    .safeParse({ slug, phone, code, remember });
   if (!p.success) return fail("CODE_INVALID");
-  return verifyCode(p.data.slug, p.data.phone, p.data.code, new Date());
+  const res = await verifyCode(p.data.slug, p.data.phone, p.data.code, new Date(), { remember: p.data.remember });
+  if (!res.ok) return res;
+  const { deviceToken, ...data } = res.data;
+  // O token do aparelho só vai para o cookie httpOnly: o navegador (JS) nunca o vê
+  if (deviceToken)
+    (await cookies()).set(deviceCookieName(p.data.slug), deviceToken, {
+      httpOnly: true,
+      secure: process.env.NODE_ENV === "production",
+      sameSite: "lax",
+      path: `/s/${p.data.slug}`,
+      maxAge: DEVICE_DAYS * 86_400,
+    });
+  return { ok: true, data };
+}
+
+/** "Não sou eu / esquecer este celular": apaga o aparelho no banco e o cookie. */
+export async function forgetDeviceAction(slug: string): Promise<ActionResult> {
+  const p = slugSchema.safeParse(slug);
+  if (!p.success) return fail("VALIDATION");
+  const jar = await cookies();
+  const name = deviceCookieName(p.data);
+  const token = jar.get(name)?.value;
+  const t = token ? await tenantBySlug(p.data) : null;
+  if (t && token) await withTenant(t.id, (tx) => forgetDevice(tx, t.id, token));
+  jar.set(name, "", { httpOnly: true, secure: process.env.NODE_ENV === "production", sameSite: "lax", path: `/s/${p.data}`, maxAge: 0 });
+  return { ok: true, data: undefined };
+}
+
+/** Sem `ticket`, quem agenda é o aparelho lembrado (cookie); sem nenhum dos dois, TICKET_INVALID (decidido em `bookPublic`). */
+async function withWho<T extends { ticket?: string }>(slug: string, input: T): Promise<T & { device?: string }> {
+  if (input.ticket) return input;
+  return { ...input, device: (await cookies()).get(deviceCookieName(slug))?.value };
 }
 
 const bookSchema = z.object({
   slug: slugSchema,
-  ticket: z.string().min(10).max(100),
+  ticket: z.string().min(10).max(100).optional(),
   serviceId: idSchema,
   date: z.string().regex(/^\d{4}-\d{2}-\d{2}$/),
   time: z.string().regex(/^\d{2}:\d{2}$/),
@@ -58,12 +94,12 @@ export async function bookAction(raw: unknown): Promise<ActionResult<{ status: "
   const p = bookSchema.safeParse(raw);
   if (!p.success) return fail("VALIDATION");
   const { slug, ...input } = p.data;
-  return bookPublic(slug, input, new Date());
+  return bookPublic(slug, await withWho(slug, input), new Date());
 }
 
 const waitlistSchema = z.object({
   slug: slugSchema,
-  ticket: z.string().min(10).max(100),
+  ticket: z.string().min(10).max(100).optional(),
   serviceId: idSchema,
   weekdays: z.array(z.number().int().min(0).max(6)).max(7),
   shifts: z.array(z.enum(["manha", "tarde", "noite"])).max(3),
@@ -74,5 +110,5 @@ export async function joinWaitlistAction(raw: unknown): Promise<ActionResult> {
   const p = waitlistSchema.safeParse(raw);
   if (!p.success) return fail("VALIDATION");
   const { slug, ...input } = p.data;
-  return joinWaitlistPublic(slug, input, new Date());
+  return joinWaitlistPublic(slug, await withWho(slug, input), new Date());
 }
