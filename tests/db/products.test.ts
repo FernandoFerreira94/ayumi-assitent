@@ -96,6 +96,35 @@ d("produtos e extrato de estoque (Postgres real)", () => {
     const stockOf = async (id: string) =>
       (await withTenant(C, (tx) => core.listProducts(tx, { includeArchived: true }))).find((p) => p.id === id)!.stock;
 
+    it("mercadoria do mês: só o mês corrente, com o custo do produto nas baixas", async () => {
+      const id = await create("Água com gás do mês");
+      const lastMonth = new Date(Date.now() - 40 * 86_400_000);
+      await withTenant(C, (tx) =>
+        core.addStockMove(tx, {
+          tenantId: C,
+          productId: id,
+          kind: "purchase",
+          qty: 9,
+          unitCostCents: 100,
+          occurredAt: lastMonth,
+        }),
+      );
+      await withTenant(C, (tx) =>
+        core.addStockMove(tx, { tenantId: C, productId: id, kind: "purchase", qty: 3, unitCostCents: 240 }),
+      );
+      await withTenant(C, (tx) => core.addStockMove(tx, { tenantId: C, productId: id, kind: "internal_use", qty: 2 }));
+
+      const m = await withTenant(C, (tx) => core.monthStock(tx));
+      const mine = m.moves.filter((x) => x.productId === id);
+      expect(mine.map((x) => [x.kind, x.qty, x.unitCostCents])).toEqual([
+        ["purchase", 3, 240],
+        ["internal_use", -2, 240],
+      ]);
+      expect(mine.every((x) => x.day >= 1 && x.day <= 31)).toBe(true);
+      const compra = m.purchases.find((x) => x.productId === id)!;
+      expect(compra).toMatchObject({ name: "Água com gás do mês", qty: 3, unitCostCents: 240, priceCents: 4500 });
+    });
+
     it("compra soma ao estoque e lança despesa quando pedido", async () => {
       const id = await create("Pomada modeladora");
       const r = await withTenant(C, (tx) =>
