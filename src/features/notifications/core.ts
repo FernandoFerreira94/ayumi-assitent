@@ -295,22 +295,39 @@ export function publicBookingAwaitingText(clientName: string, startsAt: Date): s
   return publicBookingText(clientName, startsAt).replace("Novo agendamento pelo link", "Pedido pelo link");
 }
 
+/** "Aguardando pagamento: Ana, quinta 14h" (reserva do pagar-agora, 30 min). */
+export function publicBookingHoldText(clientName: string, startsAt: Date): string {
+  return publicBookingText(clientName, startsAt).replace("Novo agendamento pelo link", "Aguardando pagamento");
+}
+
 /** Para onde o aviso leva (push e sino): a agenda no dia do horário. */
 export const publicBookingUrl = (startsAt: Date) =>
   `/agenda?d=${new Intl.DateTimeFormat("en-CA", { timeZone: "America/Sao_Paulo" }).format(startsAt)}`;
 
 /** Quem marcou pelo link público: uma linha por agendamento. Esperando o ok da dona vira aviso de ação (Aprovar/Recusar). */
 export function publicBookingAvisos(
-  rows: { id: string; clientId: string; clientName: string; startsAt: Date; awaitingOwner?: boolean }[],
+  rows: { id: string; clientId: string; clientName: string; startsAt: Date; awaitingOwner?: boolean; holdUntil?: Date | null }[],
+  now: Date = new Date(),
 ): Aviso[] {
-  return rows.map((r) => ({
+  return rows.map((r) => {
+    const holding = !r.awaitingOwner && !!r.holdUntil && r.holdUntil > now;
+    return {
     id: `public-${r.id}` as const,
-    title: r.awaitingOwner ? publicBookingAwaitingText(r.clientName, r.startsAt) : publicBookingText(r.clientName, r.startsAt),
-    hint: r.awaitingOwner ? "Só fica confirmado quando você aprovar." : "Marcou pelo link. Toque para ver na agenda.",
+    title: r.awaitingOwner
+      ? publicBookingAwaitingText(r.clientName, r.startsAt)
+      : holding
+        ? publicBookingHoldText(r.clientName, r.startsAt)
+        : publicBookingText(r.clientName, r.startsAt),
+    hint: r.awaitingOwner
+      ? "Só fica confirmado quando você aprovar."
+      : holding
+        ? "Reservado por 30 min. Libera sozinho se não pagar."
+        : "Marcou pelo link. Toque para ver na agenda.",
     href: publicBookingUrl(r.startsAt),
     icon: "calendar",
-    tone: r.awaitingOwner ? "warning" : "success",
+    tone: r.awaitingOwner || holding ? "warning" : "success",
     client: { id: r.clientId, name: r.clientName },
     ...(r.awaitingOwner ? { approval: { appointmentId: r.id } } : {}),
-  }));
+    };
+  });
 }

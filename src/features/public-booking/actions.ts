@@ -2,23 +2,26 @@
 
 import { revalidatePath } from "next/cache";
 import { z } from "zod";
-import { eq } from "drizzle-orm";
+import { and, eq } from "drizzle-orm";
 import { withTenant } from "@/db/client";
-import { tenants } from "@/db/schema";
+import { appointments, clients, services, tenants } from "@/db/schema";
 import { syncAppointmentSafe } from "@/features/google/server";
 import { sendBookingNow } from "@/features/messaging/booking-send";
 import { whatsappState } from "@/features/shell/status";
 import { fail, ok, type ActionResult } from "@/lib/errors";
 import { requireWritableTenant } from "@/lib/tenant";
 import { writableOrReadOnly } from "@/lib/writable";
-import { approvePublicBooking, refusePublicBooking } from "./approval";
-import { savePublicSettings } from "./settings";
+import { approvePublicBooking, refusePublicBooking, type ApprovePay } from "./approval";
+import { savePublicSettings, setPublicBookingOn } from "./settings";
 
 const input = z.object({
   on: z.boolean(),
   slug: z.string().max(80),
   needsOk: z.boolean(),
   serviceIds: z.array(z.uuid()).max(200),
+  windowDays: z.union([z.literal(7), z.literal(14), z.literal(30)]),
+  payFull: z.boolean(),
+  waitlistOn: z.boolean(),
 });
 
 /** Ajustes > Agendamento online. Ligar confere o WhatsApp ao vivo: sem ele o cliente não recebe o código. */
@@ -41,7 +44,83 @@ export async function savePublicSettingsAction(raw: unknown): Promise<ActionResu
   }
 }
 
+/** Chave "Receber agendamentos pelo link" sozinha, sem reenviar o resto da folha. Ligar confere o WhatsApp ao vivo. */
+export async function togglePublicBookingAction(on: boolean): Promise<ActionResult> {
+  const { tenantId } = await requireWritableTenant();
+  if (typeof on !== "boolean") return fail("VALIDATION");
+  try {
+    if (on) {
+      const wa = await whatsappState(tenantId);
+      if (wa === "other") return fail("WHATSAPP_REQUIRED");
+      if (wa === "unavailable") return fail("WHATSAPP_UNAVAILABLE");
+    }
+    const res = await withTenant(tenantId, (tx) => setPublicBookingOn(tx, tenantId, on));
+    if (res.ok) revalidatePath("/ajustes", "layout");
+    return res;
+  } catch (e) {
+    console.error(JSON.stringify({ level: "error", msg: "public_toggle_failed", error: e instanceof Error ? e.message : String(e) }));
+    return fail("UNKNOWN");
+  }
+}
+
 const idInput = z.string().uuid();
+const payInput = z.union([
+  z.object({ kind: z.literal("none") }),
+  z.object({ kind: z.literal("deposit"), cents: z.number() }),
+  z.object({ kind: z.literal("full") }),
+]);
+
+const WHEN = new Intl.DateTimeFormat("pt-BR", {
+  timeZone: "America/Sao_Paulo",
+  weekday: "long",
+  hour: "2-digit",
+  minute: "2-digit",
+  hourCycle: "h23",
+});
+
+export type ApproveInfo = {
+  client: string;
+  service: string;
+  whenLabel: string;
+  priceCents: number;
+  suggestedDepositCents: number;
+};
+
+/** Folha Aprovar do sino: dados do pedido que ainda espera o ok e a forma de receber (sinal sugerido = preço x % do sinal). */
+export async function approveInfoAction(id: string): Promise<ApproveInfo | null> {
+  const writable = await writableOrReadOnly();
+  if (!writable.ok) return null;
+  const parsed = idInput.safeParse(id);
+  if (!parsed.success) return null;
+  try {
+    return await withTenant(writable.tenantId, async (tx) => {
+      const [r] = await tx
+        .select({
+          client: clients.name,
+          service: services.name,
+          startsAt: appointments.startsAt,
+          price: appointments.priceCents,
+          pct: tenants.depositPct,
+        })
+        .from(appointments)
+        .innerJoin(clients, eq(clients.id, appointments.clientId))
+        .innerJoin(services, eq(services.id, appointments.serviceId))
+        .innerJoin(tenants, eq(tenants.id, appointments.tenantId))
+        .where(and(eq(appointments.id, parsed.data), eq(appointments.bookedVia, "public"), eq(appointments.awaitingOwner, true)));
+      if (!r) return null;
+      const when = WHEN.format(r.startsAt).replace("-feira", "").replace(",", "");
+      return {
+        client: r.client,
+        service: r.service,
+        whenLabel: when,
+        priceCents: r.price,
+        suggestedDepositCents: Math.min(r.price, Math.round((r.price * r.pct) / 100)),
+      };
+    });
+  } catch {
+    return null;
+  }
+}
 
 function refreshAgenda() {
   revalidatePath("/", "layout");
@@ -54,14 +133,18 @@ function refreshAgenda() {
  * dela ao tocar, então sai mesmo com o aviso de agendamento desligado na Central; SAIR e falta de telefone continuam
  * valendo) e atualiza o Google. `messaged` diz se a cliente recebeu a mensagem.
  */
-export async function approvePublicBookingAction(id: string): Promise<ActionResult<{ messaged: boolean }>> {
+export async function approvePublicBookingAction(
+  id: string,
+  pay: ApprovePay = { kind: "none" },
+): Promise<ActionResult<{ messaged: boolean }>> {
   const writable = await writableOrReadOnly();
   if (!writable.ok) return fail("ACCOUNT_READ_ONLY");
   const parsed = idInput.safeParse(id);
-  if (!parsed.success) return fail("VALIDATION");
+  const payParsed = payInput.safeParse(pay);
+  if (!parsed.success || !payParsed.success) return fail("VALIDATION");
   const { tenantId } = writable;
   try {
-    const res = await withTenant(tenantId, (tx) => approvePublicBooking(tx, parsed.data));
+    const res = await withTenant(tenantId, (tx) => approvePublicBooking(tx, parsed.data, payParsed.data));
     if (!res.ok) return res;
     const sent = await sendBookingNow(tenantId, parsed.data).catch(() => null);
     await syncAppointmentSafe(tenantId, parsed.data);

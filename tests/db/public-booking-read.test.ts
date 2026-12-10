@@ -43,6 +43,9 @@ d("agendamento online: leitura pública e ajustes (Postgres real)", () => {
         slug: "studio-ana",
         needsOk: false,
         serviceIds: [svcShown, svcDeposit],
+        windowDays: 14,
+        payFull: false,
+        waitlistOn: true,
         ...over,
       }),
     );

@@ -31,7 +31,7 @@ age (agenda, manda o sinal, mantém ou muda a preferência na fila), com a dona 
 3. Só abrir a conversa com texto pronto (hoje): o sistema não lê a resposta. Descartada pelo pedido.
 
 ## Como funciona
-**Dados (migration 0133, `waitlist_offers`):** `stage` (`notified` padrão = só avisou a dona; `offered`, `declined`
+**Dados (migration 0134, `waitlist_offers`):** `stage` (`notified` padrão = só avisou a dona; `offered`, `declined`
 (perguntou manter/mudar), `ask_day` (perguntou o dia), `accepted`, `taken`, `kept`, `changed`, `removed`, `handoff`),
 `question_at` (última pergunta ao cliente), `question_external_id` (id do WhatsApp da última pergunta, para citação),
 `deposit_cents` (sinal a pedir no aceite, nulo = sem), `appointment_id`, `answered_at`, `service_ids` (conjunto ofertado).

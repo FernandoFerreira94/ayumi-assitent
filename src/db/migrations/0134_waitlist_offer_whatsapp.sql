@@ -1,4 +1,4 @@
--- 0133 · Lista de espera: oferta do horário pelo WhatsApp.
+-- 0134 · Lista de espera: oferta do horário pelo WhatsApp.
 -- A oferta passa a ter etapa (stage): 'notified' é o aviso antigo (só push para a dona); as demais acompanham a
 -- conversa com a cliente. service_ids fica nulo nas linhas antigas (guardam o conjunto de serviços ofertado).
 -- O worker/webhook agora atualizam a linha, então app_user ganha UPDATE.

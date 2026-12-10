@@ -26,6 +26,7 @@ export async function claimNoReplies(tx: Tx, now: Date, secondHours: number | nu
         select id from appointments
         where no_reply_at is null and reply_at is null and cancel_asked_at is null
           and awaiting_owner = false
+          and public_hold_until is null
           and status = 'pending_confirmation'
           and (reminder_sent_at is not null or nudge_sent_at is not null)
           and starts_at > ${iso}
@@ -68,6 +69,7 @@ export async function listNoReplies(
     from appointments a join clients cl on cl.id = a.client_id
     where a.no_reply_at is not null and a.reply_at is null and a.status = 'pending_confirmation'
       and a.awaiting_owner = false
+      and a.public_hold_until is null
       and a.starts_at > ${now.toISOString()}
     order by a.starts_at`);
   return rows.map((r) => ({

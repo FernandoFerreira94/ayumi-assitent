@@ -103,6 +103,12 @@ export const tenants = pgTable("tenants", {
   publicBookingOn: boolean("public_booking_on").notNull().default(false),
   /** true = agendamento feito pelo link espera o ok da dona; false = vale na hora (0130) */
   publicNeedsOk: boolean("public_needs_ok").notNull().default(false),
+  /** Dias à frente com horários no link (0132): 7, 14 ou 30 */
+  publicWindowDays: smallint("public_window_days").$type<7 | 14 | 30>().notNull().default(14),
+  /** O link oferece "pagar tudo agora" (0132); só vale com agendamento na hora */
+  publicPayFull: boolean("public_pay_full").notNull().default(false),
+  /** Convite automático da fila quando abre horário (0132) */
+  publicWaitlistOn: boolean("public_waitlist_on").notNull().default(true),
   /** Meta de ganhos do mês em centavos (0115); null = sem meta */
   monthlyGoalCents: integer("monthly_goal_cents"),
   /** SHA-256 do token do link de calendário assinado (Calendário do iPhone); null = link desligado */
@@ -343,6 +349,8 @@ export const appointments = pgTable(
     bookedVia: text("booked_via").$type<"public">(),
     /** "Espera meu ok" (0130): o agendamento do link ainda não foi aprovado pela dona; nada automático sai para a cliente */
     awaitingOwner: boolean("awaiting_owner").notNull().default(false),
+    /** Reserva do link aguardando pagamento até esta hora (0132); null = nada reservado */
+    publicHoldUntil: timestamp("public_hold_until", { withTimezone: true }),
     createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
   },
   (t) => [
@@ -919,6 +927,23 @@ export const publicBookingCodes = pgTable("public_booking_codes", {
   createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
 });
 
+/** "Lembrar neste celular" (0132): hash do token do cookie por estabelecimento e telefone. */
+export const publicBookingDevices = pgTable(
+  "public_booking_devices",
+  {
+    id: uuid("id").primaryKey().defaultRandom(),
+    tenantId: uuid("tenant_id")
+      .notNull()
+      .references(() => tenants.id, { onDelete: "cascade" }),
+    phoneE164: text("phone_e164").notNull(),
+    tokenHash: text("token_hash").notNull().unique(),
+    expiresAt: timestamp("expires_at", { withTimezone: true }).notNull(),
+    lastUsedAt: timestamp("last_used_at", { withTimezone: true }),
+    createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
+  },
+  (t) => [index("public_booking_devices_phone").on(t.tenantId, t.phoneE164)],
+);
+
 /** Freio por hora do código (0130): 1 linha por (hash do telefone ou do IP, hora), sem tenant. */
 export const publicBookingAttempts = pgTable(
   "public_booking_attempts",
@@ -1187,6 +1212,8 @@ export const waitlistEntries = pgTable(
     source: text("source").notNull().default("owner").$type<"owner" | "public">(),
     expiresAt: timestamp("expires_at", { withTimezone: true }).notNull(),
     appointmentId: uuid("appointment_id"),
+    /** Último convite por WhatsApp (0132) */
+    invitedAt: timestamp("invited_at", { withTimezone: true }),
     createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
   },
   (t) => [

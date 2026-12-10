@@ -4,14 +4,14 @@
 
 **Goal:** a dona toca "Oferecer" numa vaga da lista de espera, o cliente recebe a oferta pelo WhatsApp e o sistema age pela resposta (agenda com sinal, mantém, muda o dia, tira da lista ou passa para a dona).
 
-**Architecture:** a oferta é uma "pergunta em aberto" própria em `waitlist_offers` (migration 0133). Envio em `features/waitlist/offer.ts`; respostas em `features/waitlist/answer.ts` (regras puras em `answer-rules.ts`), chamadas pelo `messaging/inbound.handleInbound` antes da busca de lembretes. UI: botão no sino + folha de oferta, etiqueta na ficha, card + folha da fila em Vagas.
+**Architecture:** a oferta é uma "pergunta em aberto" própria em `waitlist_offers` (migration 0134). Envio em `features/waitlist/offer.ts`; respostas em `features/waitlist/answer.ts` (regras puras em `answer-rules.ts`), chamadas pelo `messaging/inbound.handleInbound` antes da busca de lembretes. UI: botão no sino + folha de oferta, etiqueta na ficha, card + folha da fila em Vagas.
 
 **Tech Stack:** Next.js (server actions), Drizzle + Postgres (RLS via `withTenant`), vaul (folhas), vitest (unit + `tests/db` com Postgres real), Haiku via `messaging/classify.ts`.
 
 **Spec:** `docs/superpowers/specs/2026-12-10-lista-espera-oferta-whatsapp-design.md` (leia antes; textos exatos estão lá).
 
 ## Global Constraints
-- Migration nova: `src/db/migrations/0133_waitlist_offer_whatsapp.sql` (0131/0132 são de outras branches; não usar). Só `alter table ... add column` com default/nulo; nunca apagar dados. Grants seguem o padrão de 0126 (`app_user`).
+- Migration nova: `src/db/migrations/0134_waitlist_offer_whatsapp.sql` (0131/0132 são de outras branches; não usar). Só `alter table ... add column` com default/nulo; nunca apagar dados. Grants seguem o padrão de 0126 (`app_user`).
 - Português BR, 1ª pessoa, textos neutros ("o cliente"). Textos de WhatsApp exatamente os do spec.
 - IA só aplica com certeza ≥ `AI_MIN_CONFIDENCE` (0,9); só para texto livre, com `looksLikeAnswer`, IA ligada (`tenants.aiEnabled`) e dona sem escrever depois da pergunta (`ownerWroteSince`).
 - Janela: resposta vale até `ANSWER_WINDOW_HOURS` (12 h) após `question_at`; `offered` só se `slot_start > now + 2 h`.
@@ -33,7 +33,7 @@
 ### Task 1: Migration, schema e regras puras
 
 **Files:**
-- Create: `src/db/migrations/0133_waitlist_offer_whatsapp.sql`
+- Create: `src/db/migrations/0134_waitlist_offer_whatsapp.sql`
 - Modify: `src/db/schema.ts` (`waitlistOffers`)
 - Create: `src/features/waitlist/answer-rules.ts`
 - Modify: `src/features/messaging/store.ts` (`MessageKind` ganha `"waitlist"`)
@@ -67,7 +67,7 @@ expect(prefFromDatePref({ date: "2026-12-12", time: null, period: "tarde" })).to
 ```
 - [ ] **Step 2:** rodar, ver falhar.
 - [ ] **Step 3:** implementar. `offerText` usa `openingPhrase` de `rules.ts` e `formatBRL` de `@/lib/dates`. `changedText` usa `preferenceText`.
-- [ ] **Step 4:** SQL 0133 (`alter table waitlist_offers add column ...`; `stage text not null default 'notified'`; check constraint com os 10 valores), schema Drizzle igual, `pnpm db:migrate` no banco de teste.
+- [ ] **Step 4:** SQL 0134 (`alter table waitlist_offers add column ...`; `stage text not null default 'notified'`; check constraint com os 10 valores), schema Drizzle igual, `pnpm db:migrate` no banco de teste.
 - [ ] **Step 5:** testes passando + `tests/db/waitlist-match.test.ts` ainda verde. Commit `feat(lista-espera): oferta pelo WhatsApp: tabela e regras`.
 
 ### Task 2: Enviar a oferta (servidor)
