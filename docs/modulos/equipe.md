@@ -151,5 +151,6 @@
 - `messages.kind`: as migrations 0120 (`promo`) e 0134 (`waitlist`) trocam o mesmo CHECK; as duas passaram a aceitar os dois valores, porque 0134 já está em produção e a 0120 roda depois dela.
 - Ações de escrita da main (`writableOrReadOnly`) ganharam as checagens de papel (`canAs`) onde a Empresa já tinha; o objeto devolvido traz `role` e `professionalId` (mesmo de `requireTenant`).
 - Ajustes: `settingsGroups(f, role)` agora recebe também `online` (Agendamento online) e `plan` (assinatura).
-- Pendência: as ações novas da main (`consumption`, `fichas`, `public-booking`, `waitlist`, `billing`, `wallet/package-nudge`) ainda não checam papel; profissional logada consegue chamá-las. Decidir quais são só da dona/gerente.
+- Papel nas ações vindas da main: `billing/*`, `savePublicSettings`, `togglePublicBooking` e `savePackageNudge` = só a dona (`billing.manage` / `salon.settings`); aprovar/recusar pedido do link e lista de espera = dona e gerente (`agenda.edit`). Ações públicas (`/s/[slug]`) não têm login (o salão vem do slug) e as de admin do Bubbly seguem com `requireAdmin`. Receita (`saveRecipeAction`) já checava `canEditRecipe`; fichas ficam liberadas a quem gerencia clientes.
+- Pendência: desconectar o Google de uma profissional ainda esquece os vínculos cliente-contato do salão todo (`clients.google_*` não tem coluna de profissional).
 
