@@ -1495,7 +1495,7 @@ function ReviewStep(props: {
           onEdit={() => props.onEdit(2)}
         />
         <DurationStepper minutes={props.minutes} changed={props.durChanged} onChange={props.onDuration} />
-        <div className="mt-1 border-t border-line pt-2">
+        <div className="mt-1 min-w-0 border-t border-line pt-2">
           {props.picked.map((s) => (
             <p key={s.id} className="flex justify-between gap-3 py-0.5 text-sm font-semibold">
               <span className="truncate">{s.label}</span>
