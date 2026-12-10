@@ -170,6 +170,8 @@ export const tenants = pgTable("tenants", {
   purgeWarnedAt: timestamp("purge_warned_at", { withTimezone: true }),
   /** Quando a limpeza rodou: a conta fica "encerrada" até "Começar de novo" */
   closedAt: timestamp("closed_at", { withTimezone: true }),
+  /** Conta de teste da cobrança (0135): vê as telas de plano com a chave desligada e nunca entra na limpeza */
+  billingTest: boolean("billing_test").notNull().default(false),
 },
 (t) => [
   // Espelho dos CHECKs da 0111 (nomes padrão do Postgres)

@@ -208,12 +208,15 @@ test.describe("link público de agendamento", () => {
     const on = await seed();
     await page.goto(`/s/${on.slug}`);
     await page.getByRole("button", { name: /Limpeza de pele/ }).click();
+    // Amanhã: depois das 9h o horário de hoje já passou
+    await pickDay(page, 1);
     await expect(page.getByRole("button", { name: "09:00", exact: true })).toBeVisible();
     await expect(page.getByRole("button", { name: /Não achou um bom horário\?/ })).toBeVisible();
 
     const off = await seed({ waitlist: false });
     await page.goto(`/s/${off.slug}`);
     await page.getByRole("button", { name: /Limpeza de pele/ }).click();
+    await pickDay(page, 1);
     await expect(page.getByRole("button", { name: "09:00", exact: true })).toBeVisible();
     await expect(page.getByRole("button", { name: /Não achou um bom horário/ })).toHaveCount(0);
 

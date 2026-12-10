@@ -4,7 +4,7 @@ import { notFound, redirect } from "next/navigation";
 import { PageShell } from "@/components/ui/PageShell";
 import { getDb } from "@/db/client";
 import { billingSubscriptions, tenants } from "@/db/schema";
-import { billingEnabled } from "@/features/billing/flags";
+import { billingEnabledFor } from "@/features/billing/tenant-flag";
 import { getPlan, priceCents } from "@/features/billing/plans";
 import { AccountClosed } from "@/features/billing/ui/AccountClosed";
 import { requireTenant } from "@/lib/tenant";
@@ -15,7 +15,7 @@ export const metadata: Metadata = { title: "Conta encerrada" };
 export default async function ContaEncerradaPage() {
   // A sessão vem antes da chave: lê cookies, então a página nunca é pré-renderizada com o 404 da chave desligada
   const { tenantId } = await requireTenant();
-  if (!billingEnabled()) notFound();
+  if (!(await billingEnabledFor(tenantId))) notFound();
   const db = getDb();
   const [t] = await db.select({ closedAt: tenants.closedAt }).from(tenants).where(eq(tenants.id, tenantId));
   if (!t?.closedAt) redirect("/agenda");
