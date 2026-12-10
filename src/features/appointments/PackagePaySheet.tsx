@@ -5,7 +5,7 @@ import { addDays, formatBRL } from "@/lib/dates";
 import { maskMoney } from "@/lib/money";
 import { linkDayLabel, LINK_HOURS, packageLinkDays } from "@/features/payments/link-schedule";
 import type { Payout } from "@/features/payments/payout";
-import { PayoutChip, usePayout } from "@/features/payments/ui/PayoutChip";
+import { PayoutChip, PayoutStatusLine, usePayoutState, type PayoutState } from "@/features/payments/ui/PayoutChip";
 import type { PackageSalePlan } from "@/features/wallet/package-sale";
 import { suggestedDeposit } from "@/features/wallet/rules";
 import { chip, OptionSheet } from "./booking-ui";
@@ -45,6 +45,8 @@ type Props = {
   noPhone?: boolean;
   /** Por onde o dinheiro entra; sem isso a folha busca sozinha quando abre */
   payout?: Payout | null;
+  /** Com `payout` vindo de fora e ainda null: carregando ou falhou (para o chip mostrar o estado certo) */
+  payoutStatus?: PayoutState["status"];
   today: string;
   apptDate: string;
   value: PackageSalePlan;
@@ -140,7 +142,13 @@ function WhenPicker({
       {showDays ? (
         <div className="flex gap-2 overflow-x-auto pb-1" role="group" aria-label="Dia do link">
           {days.map(({ day }) => (
-            <button key={day} type="button" aria-pressed={date === day} onClick={() => pickDay(day)} className={`${chip} shrink-0`}>
+            <button
+              key={day}
+              type="button"
+              aria-pressed={date === day}
+              onClick={() => pickDay(day)}
+              className={`${chip} shrink-0`}
+            >
               {linkDayLabel(day)}
             </button>
           ))}
@@ -179,8 +187,10 @@ export function PackagePaySheet(p: Props) {
     [p.today, p.apptDate, nowMs],
   );
   const apptHours = lateDays.find((d) => d.day === p.apptDate)?.hours[0] ?? "";
-  const fetched = usePayout(!open || p.payout !== undefined);
-  const payout = p.payout === undefined ? fetched : p.payout;
+  const fetched = usePayoutState(!open || p.payout !== undefined);
+  const payout = p.payout === undefined ? fetched.payout : p.payout;
+  const payoutStatus = payout ? "ready" : p.payout === undefined ? fetched.status : (p.payoutStatus ?? "ready");
+  const payoutPending = payoutStatus === "loading" || payoutStatus === "failed";
 
   const fromValue = (v: PackageSalePlan): Draft => ({
     mode: v.mode,
@@ -203,7 +213,11 @@ export function PackagePaySheet(p: Props) {
   const cents = fieldToCents(draft.amount);
   const split = draft.mode === "split";
   const later = draft.mode === "later";
-  const bad = split ? cents === null || cents <= 0 || cents >= totalCents : later ? !draft.linkDate || !draft.linkTime : false;
+  const bad = split
+    ? cents === null || cents <= 0 || cents >= totalCents
+    : later
+      ? !draft.linkDate || !draft.linkTime
+      : false;
   const rest = split && cents !== null ? Math.max(0, totalCents - cents) : null;
   // "Já recebi" só existe em tudo agora e no sinal; agendar um dia é sempre link
   const paid = !later && (draft.via === "paid" || !p.canLink);
@@ -251,7 +265,12 @@ export function PackagePaySheet(p: Props) {
       title="Pagamento do pacote"
       description={`Total ${formatBRL(totalCents)}${split ? ` · sugestão ${p.depositPct}%` : ""}`}
       footer={
-        <button type="button" disabled={bad} onClick={save} className="btn-tint min-h-13 w-full rounded-full font-bold disabled:opacity-50">
+        <button
+          type="button"
+          disabled={bad}
+          onClick={save}
+          className="btn-tint min-h-13 w-full rounded-full font-bold disabled:opacity-50"
+        >
           Pronto
         </button>
       }
@@ -264,7 +283,7 @@ export function PackagePaySheet(p: Props) {
         cols={modes.length === 3 ? "grid-cols-3" : "grid-cols-2"}
       />
 
-      {!p.canLink ? (
+      {!p.canLink && !payoutPending ? (
         <p className="pt-3 text-sm font-semibold text-muted">
           {p.noPhone ? "O cliente não tem WhatsApp." : "Para mandar link, conecte o Mercado Pago em Pagamentos."}
         </p>
@@ -288,7 +307,9 @@ export function PackagePaySheet(p: Props) {
       {split ? (
         <>
           <label className="relative mx-auto mt-4 block w-52">
-            <span className="pointer-events-none absolute left-4 top-1/2 -translate-y-1/2 text-xl font-bold text-muted">R$</span>
+            <span className="pointer-events-none absolute left-4 top-1/2 -translate-y-1/2 text-xl font-bold text-muted">
+              R$
+            </span>
             <input
               inputMode="numeric"
               autoComplete="off"
@@ -310,7 +331,13 @@ export function PackagePaySheet(p: Props) {
               .sort((a, b) => a - b)
               .map((pct) => ({ pct, v: centsToField(suggestedDeposit(totalCents, pct)) }))
               .map(({ pct, v }) => (
-                <button key={pct} type="button" aria-pressed={draft.amount === v} onClick={() => set({ amount: v })} className={chip}>
+                <button
+                  key={pct}
+                  type="button"
+                  aria-pressed={draft.amount === v}
+                  onClick={() => set({ amount: v })}
+                  className={chip}
+                >
                   {pct}%
                 </button>
               ))}
@@ -369,7 +396,13 @@ export function PackagePaySheet(p: Props) {
           <p className="text-xs font-bold text-muted">Forma</p>
           <div className="flex gap-2" role="group" aria-label="Forma de pagamento">
             {PAYMENT_METHODS.map((m) => (
-              <button key={m} type="button" aria-pressed={draft.method === m} onClick={() => set({ method: m })} className={`${chip} flex-1`}>
+              <button
+                key={m}
+                type="button"
+                aria-pressed={draft.method === m}
+                onClick={() => set({ method: m })}
+                className={`${chip} flex-1`}
+              >
                 {METHOD_LABEL[m]}
               </button>
             ))}
@@ -377,7 +410,11 @@ export function PackagePaySheet(p: Props) {
         </div>
       ) : null}
 
-      {planUsesLink(preview) && payout ? (
+      {payoutPending ? (
+        <div className="grid justify-items-center gap-2 pt-4">
+          <PayoutStatusLine status={payoutStatus} />
+        </div>
+      ) : planUsesLink(preview) && payout ? (
         <div className="grid justify-items-center gap-2 pt-4">
           <PayoutChip payout={payout} />
         </div>

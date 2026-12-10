@@ -15,18 +15,45 @@ const loadPayout = () => {
   return cache.p;
 };
 
-/** Forma de receber do estabelecimento (null enquanto carrega ou se a busca falhar). */
-export function usePayout(skip = false): Payout | null {
-  const [p, setP] = useState<Payout | null>(null);
+export type PayoutState = {
+  payout: Payout | null;
+  /** idle = não pediu a busca; loading = buscando; ready = veio; failed = a busca falhou */
+  status: "idle" | "loading" | "ready" | "failed";
+};
+
+/** Forma de receber do estabelecimento, com o estado da busca (quem decide link precisa saber se falhou). */
+export function usePayoutState(skip = false): PayoutState {
+  const [res, setRes] = useState<{ p: Payout | null } | null>(null);
   useEffect(() => {
     if (skip) return;
     let gone = false;
-    void loadPayout().then((v) => !gone && setP(v));
+    void loadPayout().then((v) => !gone && setRes({ p: v }));
     return () => {
       gone = true;
     };
   }, [skip]);
-  return p;
+  if (!res) return { payout: null, status: skip ? "idle" : "loading" };
+  return { payout: res.p, status: res.p ? "ready" : "failed" };
+}
+
+/** Forma de receber do estabelecimento (null enquanto carrega ou se a busca falhar). */
+export function usePayout(skip = false): Payout | null {
+  return usePayoutState(skip).payout;
+}
+
+/** Enquanto a forma de receber carrega (placeholder do chip) ou quando a busca falha (aviso curto). */
+export function PayoutStatusLine({ status, className = "" }: { status: PayoutState["status"]; className?: string }) {
+  if (status === "loading")
+    return (
+      <span
+        role="status"
+        aria-label="Conferindo por onde recebe"
+        className={`block h-7 w-52 max-w-full animate-pulse rounded-full bg-soft ${className}`}
+      />
+    );
+  if (status === "failed")
+    return <p className={`text-sm font-semibold text-muted ${className}`}>Não deu para conferir por onde recebe.</p>;
+  return null;
 }
 
 /**
@@ -50,7 +77,15 @@ export function PayoutChip({
 }
 
 /** Só o desenho (sem busca), para teste e para quem já tem a forma de receber. */
-export function PayoutChipView({ p, onSoft = false, className = "" }: { p: Payout; onSoft?: boolean; className?: string }) {
+export function PayoutChipView({
+  p,
+  onSoft = false,
+  className = "",
+}: {
+  p: Payout;
+  onSoft?: boolean;
+  className?: string;
+}) {
   const warn = payoutNeedsSetup(p);
   return (
     <p

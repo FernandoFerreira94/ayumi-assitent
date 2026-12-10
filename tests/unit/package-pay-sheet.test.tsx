@@ -4,18 +4,35 @@ import { beforeEach, describe, expect, it, vi } from "vitest";
 vi.mock("@/features/payments/actions", () => ({ payoutAction: vi.fn(() => Promise.resolve(null)) }));
 
 import { PackagePaySheet } from "@/features/appointments/PackagePaySheet";
-import { defaultPackagePlan, packageToast, planDetail, planStillValid, planValue } from "@/features/appointments/package-pay";
+import {
+  defaultPackagePlan,
+  packageDiscount,
+  packageToast,
+  planDetail,
+  planStillValid,
+  planValue,
+} from "@/features/appointments/package-pay";
 import type { PackageSalePlan } from "@/features/wallet/package-sale";
 
 window.matchMedia ??= ((q: string) =>
-  ({ matches: false, media: q, addEventListener() {}, removeEventListener() {} }) as unknown as MediaQueryList) as typeof window.matchMedia;
+  ({
+    matches: false,
+    media: q,
+    addEventListener() {},
+    removeEventListener() {},
+  }) as unknown as MediaQueryList) as typeof window.matchMedia;
 
 const TPL = { id: "11111111-1111-4111-8111-111111111111", pricedCents: 15000 };
 const onSave = vi.fn();
 const onOpenChange = vi.fn();
 
 function sheet(
-  over: Partial<{ canLink: boolean; noPhone: boolean; value: PackageSalePlan; payout: { kind: "mercadopago" } | { kind: "pix"; key: string } }> = {},
+  over: Partial<{
+    canLink: boolean;
+    noPhone: boolean;
+    value: PackageSalePlan;
+    payout: { kind: "mercadopago" } | { kind: "pix"; key: string };
+  }> = {},
 ) {
   const canLink = over.canLink ?? true;
   render(
@@ -138,7 +155,12 @@ describe("package-pay", () => {
 
   it("escolha guardada deixa de valer sem link, com outro valor ou com dia passado", () => {
     const base = { templateId: TPL.id, priceCents: 15000, canLink: true, today: "2099-12-01", apptDate: "2099-12-11" };
-    const later = { ...defaultPackagePlan(TPL, true), mode: "later" as const, linkDate: "2099-12-05", linkTime: "09:00" };
+    const later = {
+      ...defaultPackagePlan(TPL, true),
+      mode: "later" as const,
+      linkDate: "2099-12-05",
+      linkTime: "09:00",
+    };
     expect(planStillValid(later, base)).toBe(true);
     expect(planStillValid(later, { ...base, canLink: false })).toBe(false);
     expect(planStillValid(later, { ...base, priceCents: 9000 })).toBe(false);
@@ -150,7 +172,8 @@ describe("package-pay", () => {
 describe("packageToast", () => {
   const d = defaultPackagePlan(TPL, true);
   it("sem pacote vendido não avisa", () => expect(packageToast(null, null, "Ana")).toBeNull());
-  it("link enviado", () => expect(packageToast(d, "sent", "Ana")?.title).toBe("Agendado. Link do pacote enviado para Ana"));
+  it("link enviado", () =>
+    expect(packageToast(d, "sent", "Ana")?.title).toBe("Agendado. Link do pacote enviado para Ana"));
   it("link agendado diz o dia e a hora", () => {
     const later = { ...d, mode: "later" as const, linkDate: "2099-12-11", linkTime: "09:00" };
     expect(packageToast(later, "scheduled", "Ana")?.title).toBe("Agendado. Link do pacote sai sex, 11/12 às 9:00");
@@ -162,5 +185,33 @@ describe("packageToast", () => {
     const t = packageToast(d, "send_failed", "Ana");
     expect(t?.kind).toBe("warning");
     expect(t?.description).toMatch(/ficha do cliente/);
+  });
+});
+
+describe("packageDiscount", () => {
+  it("sem desconto devolve o preço cheio", () => {
+    expect(packageDiscount(15000, null)).toEqual({ discountCents: 0, priceCents: 15000, tooBig: false });
+  });
+  it("em reais abate do preço do pacote", () => {
+    expect(packageDiscount(15000, { kind: "brl", value: 2500 })).toEqual({
+      discountCents: 2500,
+      priceCents: 12500,
+      tooBig: false,
+    });
+  });
+  it("em % é sobre o preço do pacote, arredondado ao centavo", () => {
+    expect(packageDiscount(15000, { kind: "pct", value: 10 }).priceCents).toBe(13500);
+    expect(packageDiscount(9999, { kind: "pct", value: 15 })).toMatchObject({ discountCents: 1500, priceCents: 8499 });
+  });
+  it("desconto que zera ou passa do pacote é erro e não aplica", () => {
+    expect(packageDiscount(15000, { kind: "pct", value: 100 })).toEqual({
+      discountCents: 0,
+      priceCents: 15000,
+      tooBig: true,
+    });
+    expect(packageDiscount(15000, { kind: "brl", value: 20000 }).tooBig).toBe(true);
+  });
+  it("desconto inválido não aplica", () => {
+    expect(packageDiscount(15000, "invalid")).toEqual({ discountCents: 0, priceCents: 15000, tooBig: false });
   });
 });

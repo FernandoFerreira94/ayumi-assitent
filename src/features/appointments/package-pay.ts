@@ -2,6 +2,7 @@ import { formatBRL, toInstant } from "@/lib/dates";
 import { linkShortWhen, linkWhenLabel } from "@/features/payments/link-schedule";
 import type { PackageSalePlan } from "@/features/wallet/package-sale";
 import { METHOD_LABEL } from "./payment";
+import type { Discount } from "./pricing";
 
 /** Regras puras do "Pagamento do pacote" no Conferir (a folha PackagePaySheet e a linha do resumo). */
 
@@ -19,6 +20,21 @@ export function defaultPackagePlan(t: { id: string; pricedCents: number }, canLi
     restDate: null,
     restTime: null,
   };
+}
+
+/**
+ * Desconto do Conferir com pacote escolhido: vale sobre o preço do pacote (% arredondado ao centavo).
+ * Desconto que zera ou passa do pacote é erro (`tooBig`) e não se aplica; desconto inválido também não.
+ */
+export function packageDiscount(
+  priceCents: number,
+  discount: Discount | null | "invalid",
+): { discountCents: number; priceCents: number; tooBig: boolean } {
+  if (!discount || discount === "invalid") return { discountCents: 0, priceCents, tooBig: false };
+  const off = discount.kind === "pct" ? Math.round((priceCents * discount.value) / 100) : discount.value;
+  if (off >= priceCents) return { discountCents: 0, priceCents, tooBig: true };
+  const discountCents = Math.max(off, 0);
+  return { discountCents, priceCents: priceCents - discountCents, tooBig: false };
 }
 
 /** A escolha guardada ainda vale? Não vale com outro pacote, sem link, ou com dia do link já passado/depois do horário. */
@@ -55,11 +71,10 @@ export function planValue(p: PackageSalePlan): { text: string; tone: "wait" | "o
 /** Linha de apoio abaixo da linha: como o sinal entra e quando sai o link do restante. */
 export function planDetail(p: PackageSalePlan): string | null {
   if (p.mode !== "split" || !p.depositCents) return null;
-  const sinal = p.via === "paid" ? `Sinal recebido${p.method ? ` (${METHOD_LABEL[p.method]})` : ""}` : "Link do sinal agora";
+  const sinal =
+    p.via === "paid" ? `Sinal recebido${p.method ? ` (${METHOD_LABEL[p.method]})` : ""}` : "Link do sinal agora";
   const rest =
-    p.restDate && p.restTime
-      ? `link do restante ${linkShortWhen(p.restDate, p.restTime)}`
-      : "restante fica a receber";
+    p.restDate && p.restTime ? `link do restante ${linkShortWhen(p.restDate, p.restTime)}` : "restante fica a receber";
   return `${sinal} · ${rest}`;
 }
 
@@ -76,7 +91,10 @@ export function packageToast(
     const time = plan.linkTime ?? plan.restTime;
     return {
       kind: "success",
-      title: date && time ? `Agendado. Link do pacote sai ${linkWhenLabel(toInstant(date, time))}` : "Agendado. Link do pacote agendado",
+      title:
+        date && time
+          ? `Agendado. Link do pacote sai ${linkWhenLabel(toInstant(date, time))}`
+          : "Agendado. Link do pacote agendado",
     };
   }
   if (link)
@@ -85,5 +103,8 @@ export function packageToast(
       title: "Agendado, mas o link do pacote não saiu",
       description: "Dá para reenviar pela ficha do cliente.",
     };
-  return { kind: "success", title: plan.mode === "split" ? "Agendado. Sinal do pacote recebido" : "Agendado. Pacote pago" };
+  return {
+    kind: "success",
+    title: plan.mode === "split" ? "Agendado. Sinal do pacote recebido" : "Agendado. Pacote pago",
+  };
 }

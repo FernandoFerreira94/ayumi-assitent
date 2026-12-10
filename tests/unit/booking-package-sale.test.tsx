@@ -22,7 +22,7 @@ const template = {
   services: [],
 };
 vi.mock("@/features/wallet/actions", () => ({
-  loadPackageTemplates: () => Promise.resolve({ ok: true, data: { templates: [template] } }),
+  loadPackageTemplates: () => Promise.resolve({ ok: true, data: { templates: [template], validDays: 90 } }),
   loadClientPackages: () =>
     Promise.resolve({ ok: true, data: { packages: [], boughtTemplateIds: [], pendingServiceIds: [] } }),
   loadRunningPromotions: () => Promise.resolve({ ok: true, data: [] }),
@@ -44,8 +44,14 @@ vi.mock("@/features/appointments/actions", () => ({
 vi.mock("@/features/clients/birthday-actions", () => ({
   loadBirthdayGift: () => Promise.resolve({ ok: true, data: null }),
 }));
+const payoutNow = vi.hoisted(() => ({ value: { kind: "mercadopago" } as unknown, pending: false }));
 vi.mock("@/features/payments/actions", () => ({
-  payoutAction: () => Promise.resolve({ kind: "mercadopago" }),
+  payoutAction: () =>
+    payoutNow.pending
+      ? new Promise(() => {})
+      : payoutNow.value instanceof Error
+        ? Promise.reject(payoutNow.value)
+        : Promise.resolve(payoutNow.value),
 }));
 
 import { BookingSteps } from "@/features/appointments/BookingSteps";
@@ -53,7 +59,12 @@ import { BookingSteps } from "@/features/appointments/BookingSteps";
 Element.prototype.scrollTo ??= () => {};
 
 window.matchMedia ??= ((q: string) =>
-  ({ matches: false, media: q, addEventListener() {}, removeEventListener() {} }) as unknown as MediaQueryList) as typeof window.matchMedia;
+  ({
+    matches: false,
+    media: q,
+    addEventListener() {},
+    removeEventListener() {},
+  }) as unknown as MediaQueryList) as typeof window.matchMedia;
 
 const services = [
   { id: "escova", label: "Escova", priceCents: 8000, durationMin: 60 },
@@ -78,7 +89,15 @@ function open(over: { time?: string } = {}) {
   );
 }
 
-beforeEach(() => vi.clearAllMocks());
+let clock = 0;
+beforeEach(() => {
+  vi.clearAllMocks();
+  payoutNow.value = { kind: "mercadopago" };
+  payoutNow.pending = false;
+  // a busca do payout é guardada por 20 s: cada teste avança o relógio para começar do zero
+  clock += 60_000;
+  vi.spyOn(Date, "now").mockReturnValue(Date.UTC(2099, 11, 1) + clock);
+});
 
 describe("pacote à venda escolhido no agendar", () => {
   it("marca o serviço e o rodapé vira serviço + pacote com o preço do pacote", async () => {
@@ -126,8 +145,7 @@ describe("Conferir com o pacote à venda", () => {
     fireEvent.click(screen.getByRole("button", { name: "Continuar" }));
     await screen.findByText("Pagamento do pacote");
   }
-  const packageSale = () =>
-    JSON.parse((document.querySelector('input[name="packageSale"]') as HTMLInputElement).value);
+  const packageSale = () => JSON.parse((document.querySelector('input[name="packageSale"]') as HTMLInputElement).value);
 
   it("mostra o pacote, a sessão 1, o total e o pagamento padrão (tudo agora por link)", async () => {
     await toReview();
@@ -152,5 +170,108 @@ describe("Conferir com o pacote à venda", () => {
     fireEvent.click(screen.getByRole("button", { name: "Pronto" }));
     await waitFor(() => expect(packageSale()).toMatchObject({ mode: "split", depositCents: 4500 }));
     expect(screen.getByText(/Sinal R\$\s*45,00 · resta R\$\s*105,00/)).toBeInTheDocument();
+  });
+});
+
+describe("link só com Mercado Pago ativo", () => {
+  async function toReview() {
+    open({ time: "09:00" });
+    fireEvent.click(await screen.findByRole("button", { name: /Pacote à venda/ }));
+    fireEvent.click(screen.getByRole("button", { name: "Continuar" }));
+    await screen.findByText("Pagamento do pacote");
+  }
+  const packageSale = () => JSON.parse((document.querySelector('input[name="packageSale"]') as HTMLInputElement).value);
+
+  it("com chave Pix (mesmo com Mercado Pago no tenant) não oferece link e vira já recebido", async () => {
+    payoutNow.value = { kind: "pix", key: "CPF final 1234" };
+    await toReview();
+    await waitFor(() => expect(packageSale()).toMatchObject({ via: "paid", method: "pix" }));
+    fireEvent.click(screen.getByRole("button", { name: /Pagamento do pacote/ }));
+    await screen.findByRole("button", { name: "Pronto" });
+    expect(screen.queryByRole("button", { name: "Mandar link" })).not.toBeInTheDocument();
+    expect(screen.queryByRole("button", { name: "Agendar um dia" })).not.toBeInTheDocument();
+  });
+
+  it("conta do Mercado Pago desconectada também não oferece link", async () => {
+    payoutNow.value = { kind: "mercadopago_off" };
+    await toReview();
+    await waitFor(() => expect(packageSale()).toMatchObject({ via: "paid" }));
+    fireEvent.click(screen.getByRole("button", { name: /Pagamento do pacote/ }));
+    await screen.findByRole("button", { name: "Pronto" });
+    expect(screen.queryByRole("button", { name: "Mandar link" })).not.toBeInTheDocument();
+  });
+
+  it("enquanto carrega: sem link e com placeholder no lugar do chip", async () => {
+    payoutNow.pending = true;
+    await toReview();
+    expect(packageSale()).toMatchObject({ via: "paid" });
+    expect(screen.getByRole("status", { name: "Conferindo por onde recebe" })).toBeInTheDocument();
+    fireEvent.click(screen.getByRole("button", { name: /Pagamento do pacote/ }));
+    await screen.findByRole("button", { name: "Pronto" });
+    expect(screen.queryByRole("button", { name: "Mandar link" })).not.toBeInTheDocument();
+    expect(screen.getAllByRole("status", { name: "Conferindo por onde recebe", hidden: true }).length).toBeGreaterThan(
+      1,
+    );
+  });
+
+  it("quando a busca falha: avisa e fica sem link", async () => {
+    payoutNow.value = new Error("falhou");
+    await toReview();
+    expect((await screen.findAllByText("Não deu para conferir por onde recebe.")).length).toBeGreaterThan(0);
+    expect(packageSale()).toMatchObject({ via: "paid" });
+  });
+});
+
+describe("Sinal ao marcar o pacote", () => {
+  it("o Sinal que passa do novo valor a pagar volta a Sem sinal", async () => {
+    open({ time: "09:00" });
+    fireEvent.click(await screen.findByRole("button", { name: /^Escova/ }));
+    fireEvent.click(screen.getByRole("button", { name: /^Unha/ }));
+    fireEvent.click(screen.getByRole("button", { name: "Continuar", hidden: true }));
+    fireEvent.click(await screen.findByRole("button", { name: /Sinal/ }));
+    fireEvent.change(await screen.findByLabelText("Valor do sinal"), { target: { value: "100,00" } });
+    fireEvent.click(screen.getByRole("button", { name: "Pronto" }));
+    const deposit = () => (document.querySelector('input[name="depositAmount"]') as HTMLInputElement).value;
+    await waitFor(() => expect(deposit()).toBe("100,00"));
+    fireEvent.click(await screen.findByRole("button", { name: "Trocar serviços", hidden: true }));
+    fireEvent.click(await screen.findByRole("button", { name: /Pacote à venda/, hidden: true }));
+    fireEvent.click(screen.getByRole("button", { name: "Continuar", hidden: true }));
+    await screen.findByText("Pagamento do pacote");
+    expect(deposit()).toBe("");
+  });
+});
+
+describe("desconto vale sobre o pacote", () => {
+  async function toReviewWithDiscount(pct: string) {
+    open({ time: "09:00" });
+    fireEvent.click(await screen.findByRole("button", { name: /Pacote à venda/ }));
+    fireEvent.click(screen.getByRole("button", { name: "Continuar" }));
+    fireEvent.click(await screen.findByRole("button", { name: /Desconto/, hidden: true }));
+    fireEvent.change(await screen.findByLabelText("Desconto em porcentagem"), { target: { value: pct } });
+  }
+  const hidden = (n: string) => (document.querySelector(`input[name="${n}"]`) as HTMLInputElement).value;
+
+  it("10% reduz o preço do pacote e não vai como desconto do horário", async () => {
+    await toReviewWithDiscount("10");
+    fireEvent.click(screen.getByRole("button", { name: "Aplicar" }));
+    await waitFor(() => expect(JSON.parse(hidden("packageSale")).priceCents).toBe(13500));
+    expect(hidden("discountKind")).toBe("");
+    expect(hidden("discountValue")).toBe("");
+    expect(screen.getAllByText("R$ 135,00", { selector: "b" }).length).toBeGreaterThan(0);
+  });
+
+  it("100% dá erro de desconto maior que o pacote", async () => {
+    await toReviewWithDiscount("100");
+    expect(screen.getByText("Desconto maior que o pacote")).toBeInTheDocument();
+    expect(screen.getByRole("button", { name: "Aplicar" })).toBeDisabled();
+  });
+});
+
+describe("validade do pacote", () => {
+  it("sem validDays no modelo usa o padrão da carteira", async () => {
+    open({ time: "09:00" });
+    fireEvent.click(await screen.findByRole("button", { name: /Pacote à venda/ }));
+    fireEvent.click(screen.getByRole("button", { name: "Continuar" }));
+    expect(await screen.findByText(/Vale até \d\d\/\d\d/)).toBeInTheDocument();
   });
 });
