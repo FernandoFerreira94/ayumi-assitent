@@ -1,8 +1,14 @@
 # Agendamento online (link público /s/<nome>)
 
-Atualizado em 09/12/2026 (onda 2, PR 2.2, Tasks 6 a 10). Plano: `docs/superpowers/plans/2026-12-08-onda2-lacunas-minha-agenda.md`.
+Atualizado em 10/12/2026 (onda 2 PR 2.2, Tasks 6 a 10, e v2 do agendamento online). Planos: `docs/superpowers/plans/2026-12-08-onda2-lacunas-minha-agenda.md` e a v2, desenho em `docs/superpowers/specs/2026-12-10-agendamento-online-v2-design.md`.
 
-**Finalidade:** o cliente marca sozinho pelo link do estabelecimento, sem login e sem sinal online (serviço com sinal manda chamar no WhatsApp). Entregue primeiro para o Individual; sem trava por plano.
+**Finalidade:** o cliente marca sozinho pelo link do estabelecimento, sem login. Na v2 o celular fica lembrado (180 dias), o cliente vê o próprio histórico, paga sinal ou valor total pelo Mercado Pago do estabelecimento (reserva de 30 min) e entra na fila de espera. Sem Mercado Pago, serviço com sinal manda chamar no WhatsApp. Entregue primeiro para o Individual; sem trava por plano.
+
+## Estado e Redeploy (v2)
+- Migrations: `0130_public_booking.sql` (base) e `0132_public_booking_v2.sql` (v2: `tenants.public_window_days` 7/14/30, `public_pay_full`, `public_waitlist_on`; `appointments.public_hold_until`; `waitlist_entries.invited_at`; tabela `public_booking_devices`, RLS por tenant, só hash do token). Aplicar as duas antes de ligar o link a qualquer estabelecimento (nenhuma está em produção ainda).
+- **Redeploy de web e worker:** o worker mudou (`releaseExpiredHolds` na fila de pagamentos, `charges.ts`) e a web muda página, ações e cookie. Subir os dois juntos.
+- Convite pelo WhatsApp (avisar quem está na fila de que abriu horário) NÃO é desta entrega: é feito pela entrega "lista de espera e respostas WhatsApp". Aqui só existe o lado do link: `/s/<nome>` aceita `?servico=<id>&dia=YYYY-MM-DD&hora=HH:MM` para esse convite (`invited_at` já existe na `0132`, sem uso aqui).
+- Limpeza: `createDevice` apaga os aparelhos vencidos do estabelecimento antes de gravar o novo (a tabela não cresce sem fim).
 
 ## Estado (Task 6: endereço, ajustes e leitura pública)
 - Migration `0130_public_booking.sql`: `tenants.public_slug` (UNIQUE, CHECK `^[a-z0-9](-?[a-z0-9]){2,29}$`), `public_booking_on`, `public_needs_ok`; `services.public_visible` (padrão sim) e `services.deposit_required` (padrão não; ainda sem tela, só o link o lê). A Task 7 acrescentou as tabelas do código neste mesmo arquivo.
@@ -46,12 +52,12 @@ Atualizado em 09/12/2026 (onda 2, PR 2.2, Tasks 6 a 10). Plano: `docs/superpower
   - Tocar de novo em quem já foi decidido devolve `NOT_FOUND`.
 - Testes: `tests/db/public-awaiting-owner.test.ts` (inclui sinal, total, validação, `PAY_NO_WAY` e `approveInfoAction`), e2e do sino em `tests/e2e/agendamento-online.spec.ts`.
 
-## Página pública `/s/<nome>` (Task 9)
+## Página pública `/s/<nome>` (v1, Task 9 da onda 2)
 - `src/app/s/[slug]/`: `page.tsx` (sem login; `noindex`; `generateMetadata` com o nome do estabelecimento; link inexistente ou desligado → `notFound()` com `not-found.tsx` próprio, sem link para o app), `BookingFlow.tsx` (client: os 4 passos numa tela, estado no cliente) e `actions.ts` (server actions públicas, validadas com zod, que chamam `loadPublicSlots`, `requestCode`, `verifyCode`, `bookPublic`, `joinWaitlistPublic`).
 - `proxy.ts`: `/s/` é rota pública (como `/c/` e `/p/`).
 - IP do pedido de código: lido como em `/api/c/[token]` (primeiro item de `x-forwarded-for`): o freio por IP usa o 1º item do X-Forwarded-For, como `/api/c`; conferir se a borda do Railway sobrescreve o cabeçalho. Nada vindo do pedido entra em `deps`/`afterSlotCheck` (pontos de troca só de teste).
 - `loadPublicPage` devolve também `contactPhone` (`tenants.business_phone`), só para os links `wa.me` ("Chame no WhatsApp" no serviço com sinal e "Chamar no WhatsApp" quando o WhatsApp do estabelecimento está fora). Sem telefone cadastrado, só a mensagem.
-- Fluxo: serviço → dia e horário (14 dias) → telefone e código → nome (só 1ª vez) e aniversário opcional → "Agendamento confirmado" ou "Aguardando o ok do estabelecimento". Sem horário em 14 dias → "Entrar na lista de espera" (mesmo telefone e código, depois dias e turnos). `SLOT_TAKEN` volta à lista atualizada com o ticket vivo (sem pedir telefone e código de novo). `WHATSAPP_OFF`/`WHATSAPP_UNAVAILABLE`/`NEEDS_WHATSAPP` → tela "indisponível", `CODE_RATE_LIMITED` → "Muitos pedidos. Tente de novo mais tarde.", `WAITLIST_DUPLICATE` com texto do cliente.
+- Fluxo: serviço → dia e horário (`public_window_days`) → telefone e código → nome (só 1ª vez) e aniversário opcional → "Agendamento confirmado" ou "Aguardando o ok do estabelecimento". Sem horário na janela → "Entrar na lista de espera" (mesmo telefone e código, depois dias e turnos). `SLOT_TAKEN` volta à lista atualizada com o ticket vivo (sem pedir telefone e código de novo). `WHATSAPP_OFF`/`WHATSAPP_UNAVAILABLE`/`NEEDS_WHATSAPP` → tela "indisponível", `CODE_RATE_LIMITED` → "Muitos pedidos. Tente de novo mais tarde.", `WAITLIST_DUPLICATE` com texto do cliente.
 - WhatsApp falso do e2e: `features/public-booking/e2e-fake.ts`. `realDeps` (otp.ts) troca a porta e a conferência "WhatsApp aberto" pela porta falsa, que anota cada mensagem em `E2E_FAKE_WHATSAPP_FILE`, SÓ se essa variável existir E `DATABASE_URL` for Postgres local cujo nome termina em `_test` (`next start` força NODE_ENV=production, por isso a trava é o banco). `playwright.config.ts` passa o caminho; `tests/e2e/fake-whatsapp.ts` lê o código. Em produção o banco nunca é assim: o código jamais sai do WhatsApp real.
 - Testes: `tests/e2e/agendamento-online.spec.ts` (celular e desktop), `tests/unit/public-e2e-fake.test.ts` (a trava).
 
@@ -62,20 +68,22 @@ Atualizado em 09/12/2026 (onda 2, PR 2.2, Tasks 6 a 10). Plano: `docs/superpower
 
 ## Privacidade
 - Parágrafo "Agendamento pelo link público" na seção 2 de `site/public/privacidade.html` (telefone, nome, aniversário opcional, código de 6 dígitos pelo WhatsApp do estabelecimento válido por 10 min, só hash do código e das chaves de limite, confirmação pelo WhatsApp, pedir para parar as mensagens; códigos antigos apagados após 1 dia). Texto aprovado aguardando o OK do Fernando; cópia em `.superpowers/sdd/2026-12-08-onda2-lacunas-minha-agenda/privacidade-texto.md`.
+- v2: segundo parágrafo da mesma seção: celular lembrado (cookie httpOnly de 180 dias com só um código aleatório; o banco guarda o hash; "Não é você?" apaga), histórico só no aparelho confirmado e pagamento pelo Mercado Pago do próprio estabelecimento (a Bubbly não vê dados do cartão).
 - Na `public_booking_codes` o telefone fica em claro (`phone_e164`, isolado por RLS do estabelecimento); só o código e as chaves de `public_booking_attempts` são hash.
 
 ## Pendências conhecidas
-- `services.deposit_required` ainda não tem chave na tela de serviços: só o banco/teste liga. O sinal online é a entrega 2b (plano próprio).
+- `services.deposit_required` ainda não tem chave na tela de serviços: só o banco/teste liga (o sinal online da v2 usa `deposit_pct`/`payOptions`, ver "Pagar adiantado").
 - `/s/<nome>` inexistente ou desligado responde HTTP 200 com `noindex` (como `/c/`), não 404 de verdade.
-- Migration `0132_public_booking_v2.sql` (v2, Task 1): `tenants.public_window_days` (CHECK 7/14/30), `public_pay_full`, `public_waitlist_on` (padrão ligado); `appointments.public_hold_until`; `waitlist_entries.invited_at`; tabela `public_booking_devices` (RLS por tenant, só hash do token). `settings.ts`: `PublicSettingsInput` ganha `windowDays/payFull/waitlistOn` (`payFull` gravado false com `needsOk`), `PublicSettings` ganha também `payOnline` (`deposit_mode = mercadopago` + `payment_accounts.status = active`) e `waitlistCount`; `setPublicBookingOn` + `togglePublicBookingAction` ligam/desligam sem reenviar a folha. `tenantBySlug` devolve `windowDays/payFull/waitlistOn/needsOk`. Colunas de `public_hold_until`, `invited_at` e a tabela de aparelhos só serão usadas pelas próximas tasks.
-- Migration `0130` ainda não está em produção: aplicar antes de ligar o link a qualquer estabelecimento.
 - "Escolher profissional" no link: onda 3.
+
+## Colunas e ajustes da v2 (Task 1)
+- `tenants.public_window_days` (CHECK 7/14/30), `public_pay_full`, `public_waitlist_on` (padrão ligado); `appointments.public_hold_until`; `waitlist_entries.invited_at`; tabela `public_booking_devices` (RLS por tenant, só hash do token). `settings.ts`: `PublicSettingsInput` ganha `windowDays/payFull/waitlistOn` (`payFull` gravado false com `needsOk`), `PublicSettings` ganha também `payOnline` (`deposit_mode = mercadopago` + `payment_accounts.status = active`) e `waitlistCount`; `setPublicBookingOn` + `togglePublicBookingAction` ligam/desligam sem reenviar a folha. `tenantBySlug` devolve `windowDays/payFull/waitlistOn/needsOk`.
 
 ## Lembrar o celular e início do cliente (v2, Task 2)
 - `identity.ts`: `DEVICE_DAYS=180`, `deviceCookieName(slug)` = `bb_s_<slug>`, `createDevice`, `deviceIdentity` (por estabelecimento, não vencido, marca `last_used_at`), `forgetDevice`. Só o hash do token fica em `public_booking_devices`.
 - `verifyCode(..., { remember })` devolve também `deviceToken` (null sem `remember`). `verifyCodeAction(slug, phone, code, remember)` grava o cookie (httpOnly, secure em produção, sameSite lax, path `/s/<slug>`, 180 dias) e NÃO devolve o token ao navegador. `forgetDeviceAction(slug)` apaga linha e cookie.
 - `bookPublic`/`joinWaitlistPublic` aceitam `ticket?` ou `device?` (`phoneFor` em `book.ts`): ticket é gasto; device não. Sem nenhum ou inválido → `TICKET_INVALID`. `bookAction`/`joinWaitlistAction` leem o cookie quando não vem `ticket`.
-- `home.ts`: `loadClientHome(slug, token, now)` (token cru do cookie) → `{ firstName, next, visits (2 done), total }` ou null (aparelho inválido ou sem ficha). `next` = status vivo (pendente, confirmado, remarcação pedida) futuro. Sem id de agendamento. Sem UI ainda (BookingFlow passa `remember=false`).
+- `home.ts`: `loadClientHome(slug, token, now)` (token cru do cookie) → `{ firstName, next, visits (2 done), total }` ou null (aparelho inválido ou sem ficha). `next` = status vivo (pendente, confirmado, remarcação pedida) futuro. Sem id de agendamento. A tela usa isso na "Página do cliente v2" (abaixo).
 - Testes: `tests/db/public-device.test.ts`, `tests/db/public-home.test.ts`.
 
 ## Pagar adiantado pelo link (v2, Task 4)
@@ -96,4 +104,5 @@ Atualizado em 09/12/2026 (onda 2, PR 2.2, Tasks 6 a 10). Plano: `docs/superpower
 - Convite: horário livre vem marcado; ocupado ou fora da janela mostra "Esse horário já foi pego" com a lista do serviço.
 - Fila: o cartão "Não achou um bom horário?" aparece sempre que `waitlistOn` (e o serviço não pede sinal); com a fila desligada some também o botão do estado vazio (fica só o WhatsApp).
 - Layout: botão principal colado embaixo (`sticky`) com o resumo ("Continuar · qui 11/12 às 14:00"); campos com 16 px; títulos com `TileTitle`.
+- Acabamentos da revisão: `preselect.ts` (`parsePreselect`, puro; `tests/unit/public-preselect.test.ts`); `?servico` válido fora da lista mostra "Esse serviço não está disponível pelo link."; `pageshow` com `persisted` desfaz o "Abrindo o pagamento…"; a barra de baixo só renderiza com conteúdo; `ApproveSheet` sugere o valor total quando `deposit_pct` é 0.
 - Testes: `tests/unit/public-pay-rules.test.ts` (`canPayFor`, `payChoices`), `tests/e2e/agendamento-online.spec.ts` (celular e desktop: lembrar, Olá, Repetir, Ver todas, Não é você?, convite, fila, pagar com Mercado Pago de mentira no banco).
