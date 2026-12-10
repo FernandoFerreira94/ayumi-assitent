@@ -20,7 +20,6 @@ import { matchClients, realDeps, type OtpDeps } from "./otp";
 import { hashTicket } from "./otp-rules";
 import { tenantBySlug } from "./public";
 
-const PUBLIC_DAYS = 14;
 
 export type BookDeps = Pick<OtpDeps, "whatsappOpen"> & {
   /** Depois do commit: confirmação à cliente e aviso à dona. Troca de teste; em produção é `notifyBooked`. */
@@ -158,7 +157,7 @@ export async function bookPublic(
       const svc = await linkService(tx, input.serviceId);
       const [cfg] = await tx.select({ needsOk: tenants.publicNeedsOk }).from(tenants).where(eq(tenants.id, t.id));
       const today = todayStr(now);
-      if (input.date < today || input.date > addDays(today, PUBLIC_DAYS - 1)) return abort("SLOT_TAKEN", "time");
+      if (input.date < today || input.date > addDays(today, t.windowDays - 1)) return abort("SLOT_TAKEN", "time");
       const free = await loadFreeSlots(tx, { from: input.date, days: 1, durationMin: svc.durationMin + svc.bufferMin, now });
       if (!free.some((d) => d.date === input.date && d.times.includes(input.time))) return abort("SLOT_TAKEN", "time");
       await deps.afterSlotCheck?.();

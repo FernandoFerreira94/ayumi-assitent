@@ -12,13 +12,16 @@ import { fail, ok, type ActionResult } from "@/lib/errors";
 import { requireWritableTenant } from "@/lib/tenant";
 import { writableOrReadOnly } from "@/lib/writable";
 import { approvePublicBooking, refusePublicBooking } from "./approval";
-import { savePublicSettings } from "./settings";
+import { savePublicSettings, setPublicBookingOn } from "./settings";
 
 const input = z.object({
   on: z.boolean(),
   slug: z.string().max(80),
   needsOk: z.boolean(),
   serviceIds: z.array(z.uuid()).max(200),
+  windowDays: z.union([z.literal(7), z.literal(14), z.literal(30)]),
+  payFull: z.boolean(),
+  waitlistOn: z.boolean(),
 });
 
 /** Ajustes > Agendamento online. Ligar confere o WhatsApp ao vivo: sem ele o cliente não recebe o código. */
@@ -37,6 +40,25 @@ export async function savePublicSettingsAction(raw: unknown): Promise<ActionResu
     return res;
   } catch (e) {
     console.error(JSON.stringify({ level: "error", msg: "public_settings_failed", error: e instanceof Error ? e.message : String(e) }));
+    return fail("UNKNOWN");
+  }
+}
+
+/** Chave "Receber agendamentos pelo link" sozinha, sem reenviar o resto da folha. Ligar confere o WhatsApp ao vivo. */
+export async function togglePublicBookingAction(on: boolean): Promise<ActionResult> {
+  const { tenantId } = await requireWritableTenant();
+  if (typeof on !== "boolean") return fail("VALIDATION");
+  try {
+    if (on) {
+      const wa = await whatsappState(tenantId);
+      if (wa === "other") return fail("WHATSAPP_REQUIRED");
+      if (wa === "unavailable") return fail("WHATSAPP_UNAVAILABLE");
+    }
+    const res = await withTenant(tenantId, (tx) => setPublicBookingOn(tx, tenantId, on));
+    if (res.ok) revalidatePath("/ajustes", "layout");
+    return res;
+  } catch (e) {
+    console.error(JSON.stringify({ level: "error", msg: "public_toggle_failed", error: e instanceof Error ? e.message : String(e) }));
     return fail("UNKNOWN");
   }
 }

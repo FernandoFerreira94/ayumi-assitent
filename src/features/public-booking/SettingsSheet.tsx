@@ -53,7 +53,16 @@ export function SettingsSheet({ settings }: { settings: PublicSettings }) {
   function save() {
     setError(null);
     start(async () => {
-      const res = await savePublicSettingsAction({ on, slug, needsOk, serviceIds: picked }).catch(() => null);
+      const res = await savePublicSettingsAction({
+        on,
+        slug,
+        needsOk,
+        serviceIds: picked,
+        // A tela nova (Task seguinte) edita estes três; até lá a folha mantém o que já está salvo.
+        windowDays: settings.windowDays,
+        payFull: settings.payFull,
+        waitlistOn: settings.waitlistOn,
+      }).catch(() => null);
       if (!res?.ok) {
         setError(res && !res.ok ? res.code : "NETWORK");
         return;
