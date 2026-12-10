@@ -1,5 +1,6 @@
 // @vitest-environment node
 import postgres from "postgres";
+import { MessagingRejectedError } from "@/features/messaging/port";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 
 const url = process.env.DATABASE_URL;
@@ -111,6 +112,47 @@ d("oferta da vaga pelo WhatsApp (Postgres real)", () => {
     expect((await send(id, "15:00", DATE2)).ok).toBe(true);
     const rows = await admin`select stage, slot_start from waitlist_offers where entry_id = ${id} order by slot_start`;
     expect(rows.map((r) => r.stage)).toEqual(["kept", "offered"]);
+  });
+
+  it("segunda chamada em menos de 60 s não envia de novo", async () => {
+    await reset();
+    const id = await entry(ana, curto);
+    expect((await send(id)).ok).toBe(true);
+    expect(await send(id)).toMatchObject({ ok: false, code: "LINK_RATE_LIMITED" });
+    expect(sent).toHaveLength(1);
+    const later = { portFor: () => port, now: new Date(NOW.getTime() + 61_000) };
+    expect((await offer.sendOffer(T, { entryId: id, date: DATE, time: "14:00", depositCents: null }, later)).ok).toBe(true);
+    expect(sent).toHaveLength(2);
+  });
+
+  it("falha de envio desfaz a oferta (stage volta) e devolve o código", async () => {
+    await reset();
+    const id = await entry(ana, curto);
+    const failing = {
+      portFor: () => ({ sendText: async () => { throw new MessagingRejectedError("bad"); } }),
+      now: NOW,
+    };
+    const input = { entryId: id, date: DATE, time: "14:00", depositCents: null };
+    // sem linha anterior: fica 'notified', sem pergunta pendente
+    expect(await offer.sendOffer(T, input, failing as never)).toMatchObject({ ok: false, code: "WHATSAPP_INVALID_NUMBER" });
+    const [first] = await admin`select stage from waitlist_offers where entry_id = ${id}`;
+    expect(first.stage).toBe("notified");
+    // com linha 'declined' anterior: volta ao que era
+    await admin`update waitlist_offers set stage = 'declined', answered_at = ${NOW} where entry_id = ${id}`;
+    expect(await offer.sendOffer(T, input, failing as never)).toMatchObject({ ok: false, code: "WHATSAPP_INVALID_NUMBER" });
+    const [o] = await admin`select stage, question_at from waitlist_offers where entry_id = ${id}`;
+    expect(o.stage).toBe("declined");
+    expect(o.question_at).toBeNull();
+    expect((await send(id)).ok).toBe(true);
+  });
+
+  it("depositCents 0 grava null", async () => {
+    await reset();
+    const id = await entry(ana, curto);
+    expect((await send(id, "14:00", DATE, 0)).ok).toBe(true);
+    const [o] = await admin`select deposit_cents from waitlist_offers where entry_id = ${id}`;
+    expect(o.deposit_cents).toBeNull();
+    expect(sent[0].body).not.toContain("sinal");
   });
 
   it("offerDraft liga o sinal quando algum serviço tem deposit_required e sugere depositPct do total", async () => {

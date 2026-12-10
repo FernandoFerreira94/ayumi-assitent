@@ -68,6 +68,7 @@ export async function offerDraft(
   entryId: string,
   date: string,
   time: string,
+  now: Date = new Date(),
 ): Promise<
   ActionResult<{
     clientName: string;
@@ -79,7 +80,7 @@ export async function offerDraft(
     preview: string;
   }>
 > {
-  const p = await prepare(tx, entryId, new Date());
+  const p = await prepare(tx, entryId, now);
   if (!p) return fail("NOT_FOUND");
   const suggestedDepositCents = suggestedDeposit(p.totalCents, p.depositPct);
   const depositDefaultOn = p.depositRequired;
@@ -100,47 +101,45 @@ export async function offerDraft(
   });
 }
 
+/** Segunda chamada para o mesmo horário dentro dessa janela não envia de novo (duplo toque, retry). */
+const RESEND_GUARD_MS = 60_000;
+
+type Claimed = { p: Prepared; offerId: string; previous: typeof waitlistOffers.$inferSelect | null };
+
 /**
  * Manda a oferta da vaga pelo WhatsApp e grava a conversa em `waitlist_offers` (stage 'offered').
- * Confere tudo antes de enviar; o envio fica fora da transação (rede lenta não segura conexão).
+ * Primeiro reserva a linha da oferta (sob o lock da agenda), depois envia fora da transação
+ * (rede lenta não segura conexão); se o envio falha, a linha volta ao que era.
  */
 export async function sendOffer(
   tenantId: string,
   input: { entryId: string; date: string; time: string; depositCents: number | null },
   deps: { portFor: (instance: string) => MessagingPort | null; now: Date },
 ): Promise<ActionResult<{ offerId: string }>> {
-  const { entryId, date, time, depositCents } = input;
+  const { entryId, date, time } = input;
+  const depositCents = input.depositCents || null; // 0 = sem sinal
   const { now } = deps;
+  const slotStart = toInstant(date, time);
 
-  const checked = await withTenant(tenantId, async (tx): Promise<ActionResult<Prepared>> => {
+  const [t] = await getDb().select({ instance: tenants.whatsappInstance }).from(tenants).where(eq(tenants.id, tenantId));
+  const port = t?.instance ? deps.portFor(t.instance) : null;
+
+  const claimed = await withTenant(tenantId, async (tx): Promise<ActionResult<Claimed>> => {
+    await lockTenant(tx, tenantId);
     const p = await prepare(tx, entryId, now);
     if (!p) return fail("NOT_FOUND");
     if (!(await slotIsFree(tx, p, date, time, now))) return fail("SLOT_TAKEN");
     if (!p.phone) return fail("NO_PHONE");
     if (p.optedOut) return fail("CLIENT_OPTED_OUT");
-    return ok(p);
-  });
-  if (!checked.ok) return checked;
-  const p = checked.data;
+    if (!port) return fail("WHATSAPP_OFFLINE");
 
-  const [t] = await getDb().select({ instance: tenants.whatsappInstance }).from(tenants).where(eq(tenants.id, tenantId));
-  const port = t?.instance ? deps.portFor(t.instance) : null;
-  if (!port) return fail("WHATSAPP_OFFLINE");
-
-  const body = offerText({ clientName: p.clientName, date, time, service: p.service, depositCents });
-  let externalId: string | null;
-  try {
-    externalId = (await port.sendText(p.phone!, body)).id;
-  } catch (e) {
-    console.error(JSON.stringify({ level: "warn", msg: "waitlist_offer_send_failed", entry: entryId, reason: sendFailReason(e) }));
-    if (e instanceof MessagingOfflineError) return fail("WHATSAPP_OFFLINE");
-    if (e instanceof MessagingRejectedError) return fail("WHATSAPP_INVALID_NUMBER");
-    return fail("WHATSAPP_UNAVAILABLE");
-  }
-
-  const slotStart = toInstant(date, time);
-  return withTenant(tenantId, async (tx) => {
-    await lockTenant(tx, tenantId);
+    const [previous] = await tx
+      .select()
+      .from(waitlistOffers)
+      .where(and(eq(waitlistOffers.entryId, entryId), eq(waitlistOffers.slotStart, slotStart)));
+    if (previous?.stage === "offered" && previous.questionAt && now.getTime() - previous.questionAt.getTime() < RESEND_GUARD_MS) {
+      return fail("LINK_RATE_LIMITED");
+    }
     // Quem tinha outra oferta aberta continua na lista: a nova passa a ser a que espera resposta
     await tx
       .update(waitlistOffers)
@@ -155,7 +154,7 @@ export async function sendOffer(
     const fields = {
       stage: "offered" as const,
       questionAt: now,
-      questionExternalId: externalId,
+      questionExternalId: null,
       depositCents,
       serviceIds: p.serviceIds,
       appointmentId: null,
@@ -166,6 +165,48 @@ export async function sendOffer(
       .values({ tenantId, entryId, slotStart, notifiedAt: now, ...fields })
       .onConflictDoUpdate({ target: [waitlistOffers.entryId, waitlistOffers.slotStart], set: fields })
       .returning({ id: waitlistOffers.id });
+    return ok({ p, offerId: row.id, previous: previous ?? null });
+  });
+  if (!claimed.ok) return claimed;
+  const { p, offerId, previous } = claimed.data;
+
+  const body = offerText({ clientName: p.clientName, date, time, service: p.service, depositCents });
+  let externalId: string | null;
+  try {
+    externalId = (await port!.sendText(p.phone!, body)).id;
+  } catch (e) {
+    console.error(JSON.stringify({ level: "warn", msg: "waitlist_offer_send_failed", entry: entryId, reason: sendFailReason(e) }));
+    await withTenant(tenantId, async (tx) => {
+      await lockTenant(tx, tenantId);
+      const mine = and(eq(waitlistOffers.id, offerId), eq(waitlistOffers.stage, "offered"), eq(waitlistOffers.questionAt, now));
+      // o app não apaga ofertas: sem linha anterior, volta a 'notified' (a vaga continua avisada)
+      if (!previous) {
+        await tx
+          .update(waitlistOffers)
+          .set({ stage: "notified", questionAt: null, questionExternalId: null, depositCents: null })
+          .where(mine);
+        return;
+      }
+      await tx
+        .update(waitlistOffers)
+        .set({
+          stage: previous.stage,
+          questionAt: previous.questionAt,
+          questionExternalId: previous.questionExternalId,
+          depositCents: previous.depositCents,
+          serviceIds: previous.serviceIds,
+          appointmentId: previous.appointmentId,
+          answeredAt: previous.answeredAt,
+        })
+        .where(mine);
+    });
+    if (e instanceof MessagingOfflineError) return fail("WHATSAPP_OFFLINE");
+    if (e instanceof MessagingRejectedError) return fail("WHATSAPP_INVALID_NUMBER");
+    return fail("WHATSAPP_UNAVAILABLE");
+  }
+
+  return withTenant(tenantId, async (tx) => {
+    await tx.update(waitlistOffers).set({ questionExternalId: externalId }).where(eq(waitlistOffers.id, offerId));
     await recordMessage(tx, tenantId, {
       clientId: p.clientId,
       direction: "out",
@@ -173,6 +214,6 @@ export async function sendOffer(
       body,
       externalId,
     });
-    return ok({ offerId: row.id });
+    return ok({ offerId });
   });
 }
