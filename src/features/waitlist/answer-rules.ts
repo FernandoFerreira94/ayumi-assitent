@@ -100,7 +100,9 @@ export function parseWaitPref(raw: string): { weekdays: number[]; shifts: Shift[
 export function wantsOut(raw: string): boolean {
   const t = plain(raw);
   return (
-    /\b(pode )?(me )?tira(r)?\b/.test(t) ||
+    // "tirar" solto é outro assunto ("tira uma dúvida", "tirar o sinal"): só vale no fim da frase ou com "da lista"
+    /\b(pode (me )?tira(r)?|me tira(r)?)( da lista)?$/.test(t) ||
+    /\btira(r)? (me )?da lista\b/.test(t) ||
     /\b(nao quero mais|nao quero ficar|nao tenho mais interesse|cancela(r)? (a |minha )?(lista|espera))\b/.test(t) ||
     /\bsai(r)? da lista\b/.test(t)
   );

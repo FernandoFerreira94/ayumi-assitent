@@ -49,6 +49,16 @@ describe("wantsOut", () => {
     expect(wantsOut("pode me tirar da lista")).toBe(true);
     expect(wantsOut("não quero mais")).toBe(true);
     expect(wantsOut("quero sim")).toBe(false);
+    expect(wantsOut("me tira")).toBe(true);
+    expect(wantsOut("pode tirar")).toBe(true);
+    expect(wantsOut("pode me tirar!")).toBe(true);
+    expect(wantsOut("tira da lista por favor")).toBe(true);
+    expect(wantsOut("quero sair da lista")).toBe(true);
+  });
+  it("não confunde com outros usos de tirar", () => {
+    expect(wantsOut("tira uma dúvida?")).toBe(false);
+    expect(wantsOut("posso tirar o sinal?")).toBe(false);
+    expect(wantsOut("pode tirar uma foto do horário?")).toBe(false);
   });
 });
 
