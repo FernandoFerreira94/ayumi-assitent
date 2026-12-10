@@ -1,26 +1,48 @@
 import { and, eq } from "drizzle-orm";
 import type { Tx } from "@/db/client";
-import { appointments } from "@/db/schema";
+import { appointments, tenants } from "@/db/schema";
 import { setStatus } from "@/features/appointments/core";
 import { fail, ok, type ActionResult } from "@/lib/errors";
 
+/** Como a dona decide cobrar ao aprovar: nada, um sinal (centavos inteiros, de 1 até o preço) ou o valor total. */
+export type ApprovePay = { kind: "none" } | { kind: "deposit"; cents: number } | { kind: "full" };
+
 /**
- * "Espera meu ok": a dona aprova o agendamento do link. Vira `confirmed` (o mesmo estado de um horário que a dona
- * confirma no app) e a marca `awaiting_owner` sai; só a partir daí a cliente pode receber mensagem.
- * Só vale para agendamento do link que ainda espera o ok (tocar duas vezes não faz nada na segunda).
+ * "Espera meu ok": a dona aprova o agendamento do link. Sem pagamento vira `confirmed` (o mesmo estado de um horário que
+ * a dona confirma no app). Com sinal ou valor total o horário continua `pending_confirmation` com `deposit_requested_cents`
+ * (a confirmação à cliente leva o link ou a chave Pix, e o pagamento confirma). Em todos os casos a marca `awaiting_owner`
+ * sai; só a partir daí a cliente pode receber mensagem. Só vale para agendamento do link que ainda espera o ok.
+ * Cobrar com a chave Pix como forma de receber e sem chave cadastrada → `PAY_NO_WAY`.
  */
-export async function approvePublicBooking(tx: Tx, appointmentId: string): Promise<ActionResult> {
+export async function approvePublicBooking(
+  tx: Tx,
+  appointmentId: string,
+  pay: ApprovePay = { kind: "none" },
+): Promise<ActionResult> {
+  const waiting = and(
+    eq(appointments.id, appointmentId),
+    eq(appointments.bookedVia, "public"),
+    eq(appointments.awaitingOwner, true),
+    eq(appointments.status, "pending_confirmation"),
+  );
+  let depositRequestedCents: number | undefined;
+  if (pay.kind !== "none") {
+    const [a] = await tx.select({ price: appointments.priceCents }).from(appointments).where(waiting);
+    if (!a) return fail("NOT_FOUND");
+    if (pay.kind === "deposit" && !(Number.isInteger(pay.cents) && pay.cents >= 1 && pay.cents <= a.price)) return fail("VALIDATION");
+    if (pay.kind === "full" && a.price < 1) return fail("VALIDATION");
+    const [t] = await tx.select({ mode: tenants.depositMode, pixKey: tenants.pixKey }).from(tenants);
+    if (t?.mode === "pix_key" && !t.pixKey?.trim()) return fail("PAY_NO_WAY");
+    depositRequestedCents = pay.kind === "full" ? a.price : pay.cents;
+  }
   const rows = await tx
     .update(appointments)
-    .set({ awaitingOwner: false, status: "confirmed" })
-    .where(
-      and(
-        eq(appointments.id, appointmentId),
-        eq(appointments.bookedVia, "public"),
-        eq(appointments.awaitingOwner, true),
-        eq(appointments.status, "pending_confirmation"),
-      ),
-    )
+    .set({
+      awaitingOwner: false,
+      status: depositRequestedCents ? "pending_confirmation" : "confirmed",
+      ...(depositRequestedCents ? { depositRequestedCents } : {}),
+    })
+    .where(waiting)
     .returning({ id: appointments.id });
   return rows.length ? ok() : fail("NOT_FOUND");
 }

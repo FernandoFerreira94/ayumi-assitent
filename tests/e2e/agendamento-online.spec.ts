@@ -274,4 +274,54 @@ authed.describe("Ajustes > Agendamento online", () => {
     await page.getByRole("button", { name: "Salvar" }).click();
     await expect(page.getByText("Próximos 30 dias")).toBeVisible();
   });
+
+  authed("sino: Aprovar abre a folha, mostra por onde recebe e aprova com sinal", async ({ page }) => {
+    await enableLink(page);
+    const cookie = (await page.context().cookies()).find((c) => c.name === "better-auth.session_token")!;
+    const token = decodeURIComponent(cookie.value).split(".")[0];
+    const [m] = await sql`select m.tenant_id from memberships m join session s on s."userId" = m.user_id where s.token = ${token}`;
+    const tid = m.tenant_id as string;
+    await sql`update tenants set public_needs_ok = true, deposit_mode = 'pix_key', pix_key = null, deposit_pct = 30 where id = ${tid}`;
+    const [svc] = await sql`select id from services where tenant_id = ${tid} limit 1`;
+    const [cli] = await sql`insert into clients (tenant_id, name, phone_e164) values (${tid}, 'Ana Souza', '+5511987654321') returning id`;
+    const starts = new Date(Date.now() + 2 * 86_400_000);
+    starts.setUTCHours(17, 0, 0, 0);
+    const [appt] = await sql`insert into appointments (tenant_id, client_id, service_id, starts_at, ends_at, price_cents, status, booked_via, awaiting_owner)
+      values (${tid}, ${cli.id}, ${svc.id}, ${starts}, ${new Date(starts.getTime() + 3_600_000)}, 12000, 'pending_confirmation', 'public', true) returning id`;
+
+    await page.addInitScript(() =>
+      localStorage.setItem("mimo:install-nudge", new Intl.DateTimeFormat("sv-SE", { timeZone: "America/Sao_Paulo" }).format(new Date())),
+    );
+    const openApprove = async () => {
+      await page.goto("/agenda");
+      const bell = page.getByRole("dialog", { name: "Notificações" });
+      // Antes da hidratação o toque não abre o diálogo: repete até abrir
+      await expect(async () => {
+        await page.getByRole("button", { name: /^Notificações/ }).click({ timeout: 1000 });
+        await expect(bell).toBeVisible({ timeout: 1000 });
+      }).toPass();
+      await bell.getByRole("button", { name: "Aprovar" }).click();
+    };
+    await openApprove();
+    const sheet = page.getByRole("dialog", { name: /Pedido pelo link/ });
+    await expect(sheet.getByText("Ana Souza")).toBeVisible();
+    await expect(sheet.getByRole("radio", { name: /Não pedir/ })).toBeChecked();
+    // Chave Pix sem chave cadastrada: sinal e total ficam travados com o aviso e o atalho para Pagamentos
+    await expect(sheet.getByRole("radio", { name: /Sinal/ })).toBeDisabled();
+    await expect(sheet.getByRole("link", { name: "Pagamentos" })).toHaveAttribute("href", "/pagamentos?aba=configurar");
+
+    await sql`update tenants set pix_key = '11987654321' where id = ${tid}`;
+    await openApprove();
+    await sheet.getByRole("radio", { name: /Sinal/ }).click();
+    await expect(sheet.getByTestId("pay-method")).toContainText("Chave Pix");
+    await expect(sheet.getByLabel("Valor do sinal em reais")).toHaveValue("36,00");
+    if ((page.viewportSize()?.width ?? 0) < 600) await page.waitForTimeout(600);
+    if ((page.viewportSize()?.width ?? 0) < 600) await page.screenshot({ path: ".superpowers/sdd/2026-12-10-agendamento-online-v2/task-6-approve.png" });
+    await sheet.getByRole("radio", { name: /Valor total/ }).click();
+    await sheet.getByRole("button", { name: "Aprovar", exact: true }).click();
+    await expect(page.getByText(/Agendamento aprovado/)).toBeVisible();
+    await expect
+      .poll(async () => (await sql`select status, awaiting_owner, deposit_requested_cents from appointments where id = ${appt.id}`)[0])
+      .toMatchObject({ status: "pending_confirmation", awaiting_owner: false, deposit_requested_cents: 12000 });
+  });
 });

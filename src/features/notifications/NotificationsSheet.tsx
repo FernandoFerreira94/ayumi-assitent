@@ -11,7 +11,8 @@ import { avatarColor, type Aviso, type AvisoTone } from "./core";
 import { useCloseOnHide } from "@/lib/use-close-on-hide";
 import { openNewAppointment } from "@/features/appointments/QuickBook";
 import { openConversation } from "@/features/messaging/ConversationHost";
-import { approvePublicBookingAction, refusePublicBookingAction } from "@/features/public-booking/actions";
+import { refusePublicBookingAction } from "@/features/public-booking/actions";
+import { ApproveSheet } from "@/features/public-booking/ApproveSheet";
 
 const READ_KEY = "mimo:avisos-lidos";
 /** Quanto arrastar para o lado (px) para o aviso contar como visto. */
@@ -52,6 +53,9 @@ export function NotificationsSheet({ avisos }: { avisos: Aviso[] }) {
   const [busy, setBusy] = useState(false);
   // Aprovar/Recusar do link em andamento: `<appointmentId>:approve|refuse`
   const [deciding, setDeciding] = useState<string | null>(null);
+  // Folha do Aprovar (escolhe sinal, total ou nada): fica fora do diálogo do sino, que a fecha ao abrir
+  const [approving, setApproving] = useState<Aviso | null>(null);
+  const [approveOpen, setApproveOpen] = useState(false);
   // O painel só entra na página na primeira abertura: fechado, o diálogo não deixa texto escondido no DOM
   const [opened, setOpened] = useState(false);
 
@@ -84,19 +88,27 @@ export function NotificationsSheet({ avisos }: { avisos: Aviso[] }) {
     }
   }
 
-  /** "Espera meu ok" do link: Aprovar confirma e avisa a cliente; Recusar cancela e libera o horário. */
+  /** "Espera meu ok" do link: Aprovar abre a folha (sem pagamento, sinal ou total); Recusar cancela e libera o horário. */
   async function decide(a: Aviso, kind: "approve" | "refuse") {
     if (deciding || !a.approval) return;
-    setDeciding(`${a.approval.appointmentId}:${kind}`);
-    const id = a.approval.appointmentId;
-    const approved = kind === "approve" ? await approvePublicBookingAction(id).catch(() => null) : null;
-    const refused = kind === "refuse" ? await refusePublicBookingAction(id).catch(() => null) : null;
+    if (kind === "approve") {
+      setApproving(a);
+      setApproveOpen(true);
+      close();
+      return;
+    }
+    setDeciding(`${a.approval.appointmentId}:refuse`);
+    const refused = await refusePublicBookingAction(a.approval.appointmentId).catch(() => null);
     setDeciding(null);
-    const res = approved ?? refused;
-    if (!res || !res.ok) return notify.error(res && !res.ok ? res.code : "NETWORK", () => void decide(a, kind));
+    if (!refused || !refused.ok) return notify.error(refused && !refused.ok ? refused.code : "NETWORK", () => void decide(a, kind));
     setGone((g) => new Set(g).add(a.id));
-    if (refused) notify.success("Agendamento recusado", "O horário voltou a ficar livre.");
-    else if (approved?.ok && approved.data.messaged) notify.success("Agendamento aprovado", "A cliente recebeu a confirmação.");
+    notify.success("Agendamento recusado", "O horário voltou a ficar livre.");
+    router.refresh();
+  }
+
+  function approved(a: Aviso, messaged: boolean) {
+    setGone((g) => new Set(g).add(a.id));
+    if (messaged) notify.success("Agendamento aprovado", "A cliente recebeu a confirmação.");
     else notify.warning("Agendamento aprovado", "A cliente não recebeu mensagem (sem WhatsApp ou pediu para parar).");
     router.refresh();
   }
@@ -225,6 +237,13 @@ export function NotificationsSheet({ avisos }: { avisos: Aviso[] }) {
           </div>
         ) : null}
       </dialog>
+      <ApproveSheet
+        appointmentId={approving?.approval?.appointmentId ?? null}
+        open={approveOpen}
+        onOpenChange={setApproveOpen}
+        onApproved={(messaged) => approving && approved(approving, messaged)}
+        onRefuse={() => approving && void decide(approving, "refuse")}
+      />
     </>
   );
 }

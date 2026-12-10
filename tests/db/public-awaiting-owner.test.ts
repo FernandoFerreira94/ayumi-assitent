@@ -53,6 +53,7 @@ d("agendamento online: Espera meu ok (Postgres real)", () => {
   let hashTicket: typeof import("@/features/public-booking/otp-rules").hashTicket;
   let approveAction: typeof import("@/features/public-booking/actions").approvePublicBookingAction;
   let refuseAction: typeof import("@/features/public-booking/actions").refusePublicBookingAction;
+  let infoAction: typeof import("@/features/public-booking/actions").approveInfoAction;
   let loadPublicSlots: typeof import("@/features/public-booking/public").loadPublicSlots;
   let n = 0;
 
@@ -79,7 +80,11 @@ d("agendamento online: Espera meu ok (Postgres real)", () => {
   beforeAll(async () => {
     ({ bookPublic, notifyBooked } = await import("@/features/public-booking/book"));
     ({ hashTicket } = await import("@/features/public-booking/otp-rules"));
-    ({ approvePublicBookingAction: approveAction, refusePublicBookingAction: refuseAction } = await import(
+    ({
+      approvePublicBookingAction: approveAction,
+      refusePublicBookingAction: refuseAction,
+      approveInfoAction: infoAction,
+    } = await import(
       "@/features/public-booking/actions"
     ));
     ({ loadPublicSlots } = await import("@/features/public-booking/public"));
@@ -100,6 +105,7 @@ d("agendamento online: Espera meu ok (Postgres real)", () => {
     await admin`delete from client_ledger`;
     await admin`delete from appointments`;
     await admin`delete from public_booking_codes`;
+    await admin`update tenants set pix_key = '11987654321', deposit_mode = 'pix_key', deposit_pct = 30 where id = ${A}`;
     await admin`update clients set opted_out_at = null where tenant_id = ${A}`;
   });
   afterAll(async () => admin.end());
@@ -122,6 +128,61 @@ d("agendamento online: Espera meu ok (Postgres real)", () => {
     // tocar de novo não confirma nem manda de novo
     expect(await approveAction(id)).toMatchObject({ ok: false, code: "NOT_FOUND" });
     expect(h.texts).toHaveLength(1);
+  });
+
+  const depositRow = async (id: string) =>
+    (await admin`select status, awaiting_owner, deposit_requested_cents from appointments where id = ${id}`)[0];
+
+  it("aprovar com sinal deixa pending e deposit_requested", async () => {
+    const id = await bookNeedsOk();
+    expect(await approveAction(id, { kind: "deposit", cents: 3000 })).toMatchObject({ ok: true });
+    expect(await depositRow(id)).toMatchObject({ status: "pending_confirmation", awaiting_owner: false, deposit_requested_cents: 3000 });
+    // a mensagem leva a chave Pix (modo pix_key)
+    expect(h.texts.join("\n")).toContain("11987654321");
+  });
+
+  it("aprovar com full usa o preço", async () => {
+    const id = await bookNeedsOk();
+    expect(await approveAction(id, { kind: "full" })).toMatchObject({ ok: true });
+    expect(await depositRow(id)).toMatchObject({ status: "pending_confirmation", awaiting_owner: false, deposit_requested_cents: 12000 });
+  });
+
+  it("sinal 0 ou maior que o preço, ou fração, é VALIDATION e o pedido continua esperando", async () => {
+    const id = await bookNeedsOk();
+    for (const cents of [0, -5, 12001, 10.5]) {
+      expect(await approveAction(id, { kind: "deposit", cents })).toMatchObject({ ok: false, code: "VALIDATION" });
+    }
+    expect(await depositRow(id)).toMatchObject({ status: "pending_confirmation", awaiting_owner: true, deposit_requested_cents: null });
+  });
+
+  it("cobrar sem chave Pix nem Mercado Pago é recusado e nada muda", async () => {
+    const id = await bookNeedsOk();
+    await admin`update tenants set pix_key = null, deposit_mode = 'pix_key' where id = ${A}`;
+    expect(await approveAction(id, { kind: "full" })).toMatchObject({ ok: false, code: "PAY_NO_WAY" });
+    expect(await depositRow(id)).toMatchObject({ awaiting_owner: true, deposit_requested_cents: null });
+    // sem cobrança a aprovação segue valendo
+    expect(await approveAction(id)).toMatchObject({ ok: true });
+    await admin`update tenants set pix_key = '11987654321'`;
+  });
+
+  it("approveInfoAction: dados do pedido, sinal sugerido e forma de receber", async () => {
+    const id = await bookNeedsOk();
+    await admin`update tenants set deposit_pct = 25, deposit_mode = 'pix_key', pix_key = '11987654321' where id = ${A}`;
+    expect(await infoAction(id)).toMatchObject({
+      client: "Ana",
+      service: "Limpeza",
+      priceCents: 12000,
+      suggestedDepositCents: 3000,
+      payMethod: "pix_key",
+      pixConfigured: true,
+    });
+    await admin`update tenants set deposit_mode = 'mercadopago', pix_key = null where id = ${A}`;
+    expect(await infoAction(id)).toMatchObject({ payMethod: "mercadopago", pixConfigured: false });
+    await admin`update tenants set deposit_mode = 'pix_key' where id = ${A}`;
+    expect(await infoAction(id)).toMatchObject({ payMethod: "pix_key", pixConfigured: false });
+    await admin`update tenants set pix_key = '11987654321', deposit_pct = 30 where id = ${A}`;
+    expect(await approveAction(id)).toMatchObject({ ok: true });
+    expect(await infoAction(id)).toBeNull(); // já decidido
   });
 
   it("Aprovar respeita SAIR: aprova, mas a cliente não recebe mensagem", async () => {
