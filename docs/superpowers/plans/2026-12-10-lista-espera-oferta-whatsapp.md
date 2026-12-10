@@ -66,7 +66,7 @@ expect(changedText([2, 4], ["manha"])).toBe("Anotado: ter/qui de manhã. Aviso q
 expect(prefFromDatePref({ date: "2026-12-12", time: null, period: "tarde" })).toEqual({ weekdays: [6], shifts: ["tarde"] });
 ```
 - [ ] **Step 2:** rodar, ver falhar.
-- [ ] **Step 3:** implementar. `offerText` usa `openingPhrase` de `rules.ts` e `formatBRL` de `@/lib/money` (confira o nome real do helper de moeda no projeto). `changedText` usa `preferenceText`.
+- [ ] **Step 3:** implementar. `offerText` usa `openingPhrase` de `rules.ts` e `formatBRL` de `@/lib/dates`. `changedText` usa `preferenceText`.
 - [ ] **Step 4:** SQL 0133 (`alter table waitlist_offers add column ...`; `stage text not null default 'notified'`; check constraint com os 10 valores), schema Drizzle igual, `pnpm db:migrate` no banco de teste.
 - [ ] **Step 5:** testes passando + `tests/db/waitlist-match.test.ts` ainda verde. Commit `feat(lista-espera): oferta pelo WhatsApp: tabela e regras`.
 
