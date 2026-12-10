@@ -13,7 +13,7 @@
 ## Global Constraints
 - Ler `AGENTS.md` (regras permanentes) e `docs/modulos/carteira.md` (seções PR 4, link de pacote, link do restante) antes de codar.
 - Dinheiro em centavos; datas pelo `src/lib/dates.ts`; erros só pelo catálogo `src/lib/errors.ts`; dados por `withTenant`.
-- Migration única e aditiva: `src/db/migrations/0132_package_balance.sql` (0131 é da PR #420), rollback comentado no topo.
+- Migration única e aditiva: `src/db/migrations/0133_package_balance.sql` (0131 é da PR #420), rollback comentado no topo.
 - UI: folha (vaul/`OptionSheet`), fonte de campo ≥ 16px, ícones só de `Icon.tsx`, toasts via `notify`, visual leve (prancha).
 - Só "Já recebi" grava pago na hora. Link exige Mercado Pago ativo (`depositMode === "mercadopago"` + `mpEnabled()`) e cliente com telefone.
 - Toda folha/linha que pede sinal ou pagamento por link mostra o recebimento em uso: "Recebe pelo Mercado Pago" ou "Recebe na chave Pix". Antes da Task 7, procurar componente compartilhado já mergeado (`grep -rn "chave Pix\|Mercado Pago" src/components src/features/payments/ui`) e usar se existir.
@@ -32,7 +32,7 @@
 ### Task 1: Migration do restante do pacote
 
 **Files:**
-- Create: `src/db/migrations/0132_package_balance.sql`
+- Create: `src/db/migrations/0133_package_balance.sql`
 - Modify: `src/db/schema.ts` (tabela `clientPackages` e enum/check de `paymentsOnline.kind`)
 - Test: `tests/db/package-balance-schema.test.ts`
 
@@ -43,7 +43,7 @@
 - [ ] Step 2: rodar `pnpm vitest run tests/db/package-balance-schema.test.ts` → FAIL.
 - [ ] Step 3: migration (drop/add `payments_online_kind_check` como na 0128) + schema.ts; `node scripts/migrate.mjs`.
 - [ ] Step 4: teste passa; `pnpm typecheck`.
-- [ ] Step 5: commit `feat(pacotes): migration 0132 restante do pacote`.
+- [ ] Step 5: commit `feat(pacotes): migration 0133 restante do pacote`.
 
 ### Task 2: Venda com desconto e com sinal + restante
 
@@ -153,6 +153,6 @@
 ### Task 9: Fecho
 
 - [ ] `pnpm typecheck && pnpm lint && pnpm test` (com `DATABASE_URL`) verdes.
-- [ ] Atualizar `docs/modulos/carteira.md` (seção nova "Pacote como serviço no agendar (10/12, migration 0132)") e `docs/modulos/agenda.md` (passo Qual serviço/Conferir); registrar a decisão em `docs/decisoes/` (arquivo novo `pacote-no-agendar.md` + linha no README).
+- [ ] Atualizar `docs/modulos/carteira.md` (seção nova "Pacote como serviço no agendar (10/12, migration 0133)") e `docs/modulos/agenda.md` (passo Qual serviço/Conferir); registrar a decisão em `docs/decisoes/` (arquivo novo `pacote-no-agendar.md` + linha no README).
 - [ ] `graphify update .` (se o comando existir na nuvem).
 - [ ] Commit `docs: pacote como serviço no agendar`.

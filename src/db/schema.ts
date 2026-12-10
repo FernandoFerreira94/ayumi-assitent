@@ -979,7 +979,7 @@ export const clientPackages = pgTable(
     linkAt: timestamp("link_at", { withTimezone: true }),
     linkSentAt: timestamp("link_sent_at", { withTimezone: true }),
     cancelledAt: timestamp("cancelled_at", { withTimezone: true }),
-    /** Venda com sinal (0132): restante a receber depois do sinal; nulo = sem restante */
+    /** Venda com sinal (0133): restante a receber depois do sinal; nulo = sem restante */
     balanceCents: integer("balance_cents"),
     /** Quando enviar o link do restante */
     balanceLinkAt: timestamp("balance_link_at", { withTimezone: true }),
@@ -1029,7 +1029,7 @@ export const paymentsOnline = pgTable(
     clientPackageId: uuid("client_package_id").references(() => clientPackages.id),
     clientId: uuid("client_id").notNull(),
     amountCents: integer("amount_cents").notNull(),
-    /** 'deposit' = sinal; 'balance' = restante enviado pelo botão "Enviar link do restante" (0091); 'package' = venda de pacote por link (0128); 'package_balance' = restante do pacote (0132) */
+    /** 'deposit' = sinal; 'balance' = restante enviado pelo botão "Enviar link do restante" (0091); 'package' = venda de pacote por link (0128); 'package_balance' = restante do pacote (0133) */
     kind: text("kind").$type<ChargeKind>().notNull().default("deposit"),
     status: text("status").$type<ChargeStatus>().notNull().default("open"),
     method: text("method").$type<"pix" | "cartao">(),

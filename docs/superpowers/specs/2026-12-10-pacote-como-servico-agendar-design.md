@@ -31,7 +31,7 @@ Hoje (PR #414) o selo "Pacote à venda" no passo **Qual serviço?** abre a `Sell
 3. Pacote como serviço no catálogo: mistura preço de serviço e de pacote, bagunça Financeiro. Descartada.
 
 ## Como (decidido)
-### Banco (migration `0132_package_balance.sql`, aditiva)
+### Banco (migration `0133_package_balance.sql`, aditiva)
 - `client_packages.balance_cents int null` (restante a receber depois de ativo), `balance_link_at timestamptz null`, `balance_link_sent_at timestamptz null`; índice parcial do varredor.
 - `payments_online.kind` aceita `package_balance`.
 - Rollback no topo do arquivo, como nas outras.
