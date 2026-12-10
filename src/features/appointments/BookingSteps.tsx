@@ -53,6 +53,7 @@ import { applyDiscount, parseDiscount, parseExtraCents, type DiscountKind } from
 import { canApplyExtra, ExtraFields } from "./ExtraFields";
 import { endTime } from "./duration";
 import { DurationStepper } from "./DurationStepper";
+import { PayoutChip, usePayout } from "@/features/payments/ui/PayoutChip";
 
 /**
  * Agendar em 4 passos curtos, uma pergunta por vez (prancha aprovada em 23/11): Para quem? → Qual serviço? →
@@ -711,7 +712,6 @@ export function BookingSteps(p: BookingStepsProps) {
                 linkAt={linkAt}
                 depositPct={p.depositPct}
                 depositError={errField === "depositAmount"}
-                pixKey={extras?.message.pixKey ?? null}
                 notes={notes}
                 setNotes={setNotes}
                 preview={preview}
@@ -1450,7 +1450,6 @@ function ReviewStep(props: {
   linkAt: { date: string; time: string } | null;
   depositPct: number;
   depositError: boolean;
-  pixKey: string | null;
   notes: string;
   setNotes: (n: string) => void;
   preview: string | null;
@@ -1766,7 +1765,6 @@ function ReviewStep(props: {
         totalCents={props.owedCents}
         depositPct={props.depositPct}
         pay={pay}
-        pixKey={props.pixKey}
         apptDate={props.date}
         today={props.today}
         canScheduleLink={props.canScheduleLink}
@@ -2099,7 +2097,6 @@ function DepositSheet({
   totalCents,
   depositPct,
   pay,
-  pixKey,
   apptDate,
   today,
   canScheduleLink,
@@ -2112,7 +2109,6 @@ function DepositSheet({
   totalCents: number;
   depositPct: number;
   pay: Pay;
-  pixKey: string | null;
   /** Dia do horário (o link sai até a véspera), hoje, e se dá para mandar WhatsApp */
   apptDate: string;
   today: string;
@@ -2135,6 +2131,8 @@ function DepositSheet({
     if (open) setDraft(initial());
   }
   const linkDays = useMemo(() => linkOptions(today, apptDate, nowMs), [today, apptDate, nowMs]);
+  // Mostra por onde o dinheiro entra (Pix próprio ou Mercado Pago) só quando a folha está aberta
+  const payout = usePayout(!open);
   const later = !!draft.linkDate;
   const dayHours = linkDays.find((o) => o.day === draft.linkDate)?.hours ?? [];
   const cents = fieldToCents(draft.amount);
@@ -2320,12 +2318,23 @@ function DepositSheet({
             </div>
           ) : null}
           {draft.choice === "request" ? (
-            <p className="pt-4 text-center text-sm font-semibold text-muted">
-              {noPhone
-                ? "Ele não tem WhatsApp: combine o Pix por onde vocês conversam."
-                : `Vai no WhatsApp ${pixKey ? "com a sua chave Pix" : "(cadastre a chave Pix em Ajustes › Pagamentos)"}.`}{" "}
-              Fica <b className="text-wait">a receber</b> até você marcar &quot;Sinal recebido&quot;.
-            </p>
+            <div className="grid justify-items-center gap-2 pt-4">
+              <PayoutChip payout={payout} />
+              <p className="text-center text-sm font-semibold text-muted">
+                {noPhone
+                  ? "Ele não tem WhatsApp: combine o pagamento por onde vocês conversam."
+                  : payout?.kind === "mercadopago"
+                    ? "Vai um link de pagamento no WhatsApp. Pago, o horário confirma sozinho."
+                    : payout?.kind === "pix"
+                      ? "Vai no WhatsApp com a sua chave Pix."
+                      : "Vai no WhatsApp."}{" "}
+                {payout?.kind === "mercadopago" && !noPhone ? null : (
+                  <>
+                    Fica <b className="text-wait">a receber</b> até você marcar &quot;Sinal recebido&quot;.
+                  </>
+                )}
+              </p>
+            </div>
           ) : (
             <div className="pt-4">
               <MethodChips value={draft.method} onChange={(m) => setDraft({ ...draft, method: m })} />

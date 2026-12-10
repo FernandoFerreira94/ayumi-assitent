@@ -1,11 +1,13 @@
 import { describe, expect, it } from "vitest";
 import {
+  CountAboveStockError,
   countToMove,
   expenseTooBig,
   marginPct,
   moveDraft,
   moveSign,
   productDraft,
+  stockSheetKinds,
   stockLevel,
   stockState,
   suggestionsFor,
@@ -31,6 +33,21 @@ describe("estoque", () => {
     expect(countToMove(9, 7)).toBe(-2);
     expect(countToMove(7, 9)).toBe(2);
     expect(countToMove(7, 7)).toBeNull();
+  });
+
+  it("Chegou mercadoria só soma; Tirar do estoque só tira", () => {
+    expect(stockSheetKinds("in")).toEqual(["purchase"]);
+    expect(stockSheetKinds("out")).toEqual(["internal_use", "loss", "count"]);
+    for (const k of stockSheetKinds("out")) {
+      if (k !== "count") expect(moveSign(k, 3)).toBeLessThan(0);
+    }
+    expect(moveSign("purchase", 3)).toBeGreaterThan(0);
+  });
+
+  it("contagem em Tirar do estoque não pode subir o estoque", () => {
+    expect(countToMove(9, 7, { lowerOnly: true })).toBe(-2);
+    expect(countToMove(7, 7, { lowerOnly: true })).toBeNull();
+    expect(() => countToMove(7, 9, { lowerOnly: true })).toThrow(CountAboveStockError);
   });
 
   it("sinal do movimento segue o tipo", () => {

@@ -23,6 +23,7 @@ import {
   updatePackageTemplateAction,
 } from "./actions";
 import { LinkWhenPicker, whenSummary, type LinkWhen } from "./ui/package-link-when";
+import { PayoutChip } from "@/features/payments/ui/PayoutChip";
 import { DeleteOffer, isLive, splitByLive, StatusBadge, statusLabel, ToggleOffer } from "./OfferControls";
 import { parseDiscount } from "@/features/appointments/pricing";
 import { packageFacts, type SalonInfo } from "./promo-text";
@@ -1165,6 +1166,7 @@ export function SellPackageSheet({
                 </div>
                 {isLink ? (
                   <div className="grid gap-3 rounded-2xl bg-soft px-4 py-3">
+                    <PayoutChip onSoft />
                     <div className="grid gap-1">
                       <div className="flex items-baseline justify-between gap-2 text-xs font-bold text-muted">
                         <label htmlFor={amountId}>Total a cobrar no link</label>
