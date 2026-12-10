@@ -105,6 +105,15 @@ export function BookingFlow({
   const [pending, start] = useTransition();
   const mainRef = useRef<HTMLElement>(null);
 
+  // Voltar pelo botão do navegador restaura a página do cache: sem isso o botão ficaria preso em "Abrindo o pagamento…"
+  useEffect(() => {
+    const onShow = (e: PageTransitionEvent) => {
+      if (e.persisted) setRedirecting(false);
+    };
+    window.addEventListener("pageshow", onShow);
+    return () => window.removeEventListener("pageshow", onShow);
+  }, []);
+
   // Cada passo novo começa no topo, com o foco no título (leitor de tela e teclado acompanham)
   const firstStep = useRef(true);
   useEffect(() => {
@@ -356,11 +365,12 @@ export function BookingFlow({
     </div>
   );
   /** Botão principal sempre à vista, colado embaixo, com o resumo do que vai acontecer. */
-  const bar = (node: React.ReactNode) => (
-    <div className="sticky bottom-0 z-10 -mx-5 mt-auto border-t border-line/60 bg-white/75 px-5 pb-[max(env(safe-area-inset-bottom),12px)] pt-3 backdrop-blur-md">
-      {node}
-    </div>
-  );
+  const bar = (node: React.ReactNode) =>
+    node ? (
+      <div className="sticky bottom-0 z-10 -mx-5 mt-auto border-t border-line/60 bg-white/75 px-5 pb-[max(env(safe-area-inset-bottom),12px)] pt-3 backdrop-blur-md">
+        {node}
+      </div>
+    ) : null;
   const dayTimes = days?.find((d) => d.date === date)?.times ?? [];
   const waitCard =
     waitlistOn && service && !service.needsDeposit ? (
@@ -374,7 +384,7 @@ export function BookingFlow({
     ) : null;
 
   return (
-    <main ref={mainRef} className="mx-auto flex min-h-dvh w-full max-w-md flex-col gap-3 px-5 pb-0 pt-6" aria-live="polite">
+    <main ref={mainRef} className="mx-auto flex min-h-dvh w-full max-w-md flex-col gap-3 px-5 pb-0 pt-6">
       <header className={step === "service" ? "flex items-center gap-3 pb-1" : "sr-only"}>
         <span aria-hidden="true" className="grid size-10 flex-none place-items-center rounded-full bg-soft text-sm font-bold text-primary-text">
           {initials(salon)}
@@ -402,6 +412,9 @@ export function BookingFlow({
               Escolha o serviço
             </TileTitle>
             {alert}
+            {preselect && !services.some((x) => x.id === preselect.serviceId) ? (
+              <p className="text-sm font-semibold text-muted">Esse serviço não está disponível pelo link.</p>
+            ) : null}
             {services.length === 0 ? (
               <p className="font-semibold text-muted">Nenhum serviço disponível para agendar por aqui no momento.</p>
             ) : (
@@ -451,7 +464,7 @@ export function BookingFlow({
           {stepHeader(`${service.name} · ${service.durationMin} min`, "service")}
           {alert}
           {days === null ? (
-            <p role="status" className="glass flex items-center gap-2 rounded-[1.75rem] p-4 font-semibold text-muted">
+            <p role="status" aria-live="polite" className="glass flex items-center gap-2 rounded-[1.75rem] p-4 font-semibold text-muted">
               <span className="spin" aria-hidden="true" /> Buscando horários…
             </p>
           ) : (
@@ -747,7 +760,7 @@ export function BookingFlow({
 
       {step === "done" && service ? (
         <section className={card}>
-          <div role="status" className="grid justify-items-center gap-2 py-2 text-center">
+          <div role="status" aria-live="polite" className="grid justify-items-center gap-2 py-2 text-center">
             <span aria-hidden="true" className={`grid size-14 place-items-center rounded-full ${status === "confirmed" ? "bg-ok-bg text-ok" : "bg-wait-bg text-wait"}`}>
               <Icon name={status === "confirmed" ? "checkCircle" : "reschedule"} size={30} />
             </span>
@@ -767,7 +780,7 @@ export function BookingFlow({
 
       {step === "wait-done" && service ? (
         <section className={card}>
-          <div role="status" className="grid justify-items-center gap-2 py-2 text-center">
+          <div role="status" aria-live="polite" className="grid justify-items-center gap-2 py-2 text-center">
             <span aria-hidden="true" className="grid size-14 place-items-center rounded-full bg-ok-bg text-ok">
               <Icon name="checkCircle" size={30} />
             </span>

@@ -45,7 +45,8 @@ export type OpenCharge = { id: string; linkToken: string; amountCents: number; e
 
 /**
  * Abre (ou reaproveita) a cobrança do sinal pedido de um horário. null quando o estabelecimento não usa o
- * Mercado Pago, a conta não está ativa, não falta sinal ou não dá tempo (menos de 30 min de validade).
+ * Mercado Pago (`deposit_mode`), não falta sinal ou não dá tempo (`chargeExpiry` garante ao menos 30 min de validade).
+ * Conta do Mercado Pago ativa é conferida por quem chama (`payOnlineFor`).
  * Reaproveitar troca o token do link (o antigo deixa de abrir): o banco só guarda o hash.
  */
 export async function openCharge(
@@ -69,9 +70,9 @@ export async function openCharge(
   if (!a || a.mode !== "mercadopago" || !a.requested || !LIVE.has(a.status)) return null;
   const amountCents = a.requested - (await appointmentPaidCents(tx, appointmentId));
   const base = chargeExpiry(a.startsAt, now);
-  // Teto de validade (reserva do link público: 30 min). Aceita 1 s de folga para o teto de exatamente `now + 30 min`
+  // Teto de validade (reserva do link público: 30 min); `chargeExpiry` já garante >= 30 min e o teto é now + 30 min
   const expiresAt = base && opts.maxExpiry && opts.maxExpiry < base ? opts.maxExpiry : base;
-  if (amountCents <= 0 || !expiresAt || expiresAt.getTime() - now.getTime() < 30 * 60_000 - 1000) return null;
+  if (amountCents <= 0 || !expiresAt) return null;
   const linkToken = randomBytes(24).toString("base64url");
   const [open] = await tx
     .select({ id: paymentsOnline.id, amountCents: paymentsOnline.amountCents, kind: paymentsOnline.kind })

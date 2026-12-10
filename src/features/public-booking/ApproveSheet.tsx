@@ -54,7 +54,7 @@ export function ApproveSheet({
       .then((r) => {
         if (!live) return;
         setInfo(r);
-        setRaw(r ? centsToMask(r.suggestedDepositCents) : "");
+        setRaw(r ? centsToMask(r.suggestedDepositCents > 0 ? r.suggestedDepositCents : r.priceCents) : "");
         setLoaded(true);
       });
     return () => {
@@ -123,7 +123,7 @@ export function ApproveSheet({
                     const disabled = o.value !== "none" && payOff;
                     const on = choice === o.value;
                     return (
-                      <div key={o.value} className={`rounded-2xl border ${on ? "border-primary bg-soft" : "border-line"} ${disabled ? "opacity-50" : ""}`}>
+                      <div key={o.value} className={`rounded-2xl border ${on ? "border-primary bg-soft" : "border-line bg-surface"} ${disabled ? "opacity-50" : ""}`}>
                         <button
                           type="button"
                           role="radio"

@@ -91,6 +91,15 @@ d("agendamento online: lembrar o celular (Postgres real)", () => {
     expect(await withTenant(A, (tx) => identity.deviceIdentity(tx, A, token, after))).toBeNull();
   });
 
+  it("createDevice apaga os aparelhos vencidos do estabelecimento (e só dele)", async () => {
+    await withTenant(A, (tx) => identity.createDevice(tx, A, "+5511911110001", NOW));
+    await withTenant(B, (tx) => identity.createDevice(tx, B, "+5511911110002", NOW));
+    const later = new Date(NOW.getTime() + identity.DEVICE_DAYS * DAY + 1000);
+    await withTenant(A, (tx) => identity.createDevice(tx, A, "+5511911110003", later));
+    const rows = await admin`select tenant_id, phone_e164 from public_booking_devices order by phone_e164`;
+    expect(rows.map((r) => r.phone_e164)).toEqual(["+5511911110002", "+5511911110003"]);
+  });
+
   it("bookPublic com device agenda e pode agendar de novo com o mesmo device", async () => {
     const token = await withTenant(A, (tx) => identity.createDevice(tx, A, "+5511911110001", NOW));
     const go = (time: string) => bookPublic("studio-ana", { device: token, serviceId: svc, date: DATE, time, name: "Ana Nova" }, NOW, deps);

@@ -1,6 +1,6 @@
 import "server-only";
 import { randomBytes } from "node:crypto";
-import { and, eq, gt } from "drizzle-orm";
+import { and, eq, gt, lt } from "drizzle-orm";
 import type { Tx } from "@/db/client";
 import { publicBookingDevices } from "@/db/schema";
 import { hashTicket } from "./otp-rules";
@@ -12,8 +12,9 @@ const DAY_MS = 86_400_000;
 /** Nome do cookie do aparelho lembrado; um por estabelecimento. */
 export const deviceCookieName = (slug: string) => `bb_s_${slug}`;
 
-/** Lembra este celular: devolve o token (só o hash fica no banco). */
+/** Lembra este celular: devolve o token (só o hash fica no banco). Apaga antes os aparelhos vencidos do estabelecimento. */
 export async function createDevice(tx: Tx, tenantId: string, phone: string, now: Date): Promise<string> {
+  await tx.delete(publicBookingDevices).where(and(eq(publicBookingDevices.tenantId, tenantId), lt(publicBookingDevices.expiresAt, now)));
   const token = randomBytes(32).toString("base64url");
   await tx.insert(publicBookingDevices).values({
     tenantId,

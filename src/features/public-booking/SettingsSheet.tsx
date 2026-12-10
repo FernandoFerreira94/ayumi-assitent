@@ -5,7 +5,7 @@ import { useState, useTransition, type ReactNode } from "react";
 import { Drawer } from "vaul";
 import { notify } from "@/components/feedback/toast";
 import { SidePanelClose, sheetClass, useSheetSide } from "@/components/ui/AdaptiveSheet";
-import { TileTitle } from "@/components/ui/Icon";
+import { Icon, TileTitle } from "@/components/ui/Icon";
 import { Switch } from "@/components/ui/Switch";
 import { ERROR_MESSAGES, messageFor, type ErrorCode } from "@/lib/errors";
 import { savePublicSettingsAction } from "./actions";
@@ -214,19 +214,21 @@ export function SettingsSheet({
             </Block>
 
             <Block>
-              <button
-                type="button"
-                aria-expanded={showServices}
-                onClick={() => setShowServices(!showServices)}
-                className="flex min-h-11 items-center justify-between gap-3 text-left"
-              >
+              <div className="flex min-h-11 items-center justify-between gap-3">
                 <TileTitle icon="scissors" tint="pink" as="h3">
                   Serviços no link
                 </TileTitle>
-                <span className="shrink-0 text-sm font-bold text-primary">
-                  {picked.length} de {settings.services.length} {showServices ? "⌃" : "›"}
-                </span>
-              </button>
+                <button
+                  type="button"
+                  aria-expanded={showServices}
+                  aria-label={`Serviços no link: ${picked.length} de ${settings.services.length}`}
+                  onClick={() => setShowServices(!showServices)}
+                  className="flex min-h-11 shrink-0 items-center gap-1 text-sm font-bold text-primary"
+                >
+                  {picked.length} de {settings.services.length}
+                  <Icon name={showServices ? "chevronUp" : "chevronRight"} size={16} />
+                </button>
+              </div>
               {showServices ? (
                 settings.services.length ? (
                   <ul className="grid gap-2">

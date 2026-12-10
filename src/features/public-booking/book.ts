@@ -25,7 +25,6 @@ import { HOLD_MINUTES, payAmount, payOptions, type PublicPay } from "./pay-rules
 import { tenantBySlug } from "./public";
 import { payOnlineFor } from "./settings";
 
-
 export type BookDeps = Pick<OtpDeps, "whatsappOpen"> & {
   /** Depois do commit: confirmação à cliente e aviso à dona. Troca de teste; em produção é `notifyBooked`. */
   afterBooked: (tenantId: string, appointmentId: string, now: Date) => Promise<void>;
