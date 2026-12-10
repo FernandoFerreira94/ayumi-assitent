@@ -2,39 +2,41 @@
 
 import { useEffect, useRef, useState, useTransition } from "react";
 import { SubmitButton } from "@/components/feedback/SubmitButton";
-import { Icon } from "@/components/ui/Icon";
+import { Icon, TileTitle } from "@/components/ui/Icon";
 import { fieldClass, maskBirthday } from "@/features/clients/ContactFields";
+import type { ClientHome } from "@/features/public-booking/home";
+import { canPayFor, payChoices, type PublicPay } from "@/features/public-booking/pay-rules";
 import { SHIFT_LABEL, type Shift } from "@/features/waitlist/rules";
-import { formatBRL } from "@/lib/dates";
+import { formatBRL, toInstant } from "@/lib/dates";
 import { messageFor, type ActionResult } from "@/lib/errors";
 import { firstName } from "@/lib/names";
 import { maskPhone } from "@/lib/phone";
-import { bookAction, joinWaitlistAction, loadSlotsAction, requestCodeAction, verifyCodeAction } from "./actions";
+import { bookAction, forgetDeviceAction, joinWaitlistAction, loadSlotsAction, requestCodeAction, verifyCodeAction } from "./actions";
+import { ClientHomeCard } from "./ClientHomeCard";
+import { dayMonth, monthLong, weekdayShort, when, WEEKDAYS } from "./dates";
+import { asksPayment, PayStep } from "./PayStep";
 
-type Service = { id: string; name: string; durationMin: number; priceCents: number; needsDeposit: boolean };
+type Service = {
+  id: string;
+  name: string;
+  durationMin: number;
+  priceCents: number;
+  needsDeposit: boolean;
+  payOptions: PublicPay[];
+  depositCents: number;
+};
 type Day = { date: string; times: string[] };
-type Step = "service" | "slot" | "none" | "verify" | "details" | "done" | "wait-prefs" | "wait-done" | "closed";
+type Step = "service" | "slot" | "none" | "verify" | "confirm" | "done" | "wait-prefs" | "wait-done" | "closed";
 type Fail = Extract<ActionResult, { ok: false }>;
+type Preselect = { serviceId: string; date: string; time: string } | null;
 
 const RESEND_SECONDS = 30;
-const WEEKDAYS = ["Dom", "Seg", "Ter", "Qua", "Qui", "Sex", "Sáb"];
 const SHIFTS: Shift[] = ["manha", "tarde", "noite"];
 const chip =
   "inline-flex min-h-11 items-center justify-center rounded-full border border-line bg-surface px-4 text-sm font-bold transition-colors focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary aria-pressed:border-primary aria-pressed:bg-primary aria-pressed:text-on-primary";
 const linkButton = "grid min-h-11 place-items-center text-sm font-bold text-primary-text underline disabled:opacity-60 disabled:no-underline";
+const card = "glass grid gap-3 rounded-[1.75rem] p-4";
 const toggle = <T,>(list: T[], v: T) => (list.includes(v) ? list.filter((x) => x !== v) : [...list, v]);
-
-// Datas "YYYY-MM-DD" são do calendário do estabelecimento: UTC ao meio-dia evita qualquer virada de dia
-const asDate = (date: string) => new Date(`${date}T12:00:00Z`);
-const weekdayLong = (date: string) => {
-  const w = new Intl.DateTimeFormat("pt-BR", { timeZone: "UTC", weekday: "long" }).format(asDate(date)).replace("-feira", "");
-  return w.charAt(0).toUpperCase() + w.slice(1);
-};
-const weekdayShort = (date: string) => WEEKDAYS[asDate(date).getUTCDay()].toLowerCase();
-const dayMonth = (date: string) => date.slice(8, 10) + "/" + date.slice(5, 7);
-/** "14:00" → "14h"; "14:30" → "14h30". */
-const hourLabel = (time: string) => (time.endsWith(":00") ? `${Number(time.slice(0, 2))}h` : `${Number(time.slice(0, 2))}h${time.slice(3)}`);
-const when = (date: string, time: string) => `${weekdayLong(date)}, ${dayMonth(date)} às ${hourLabel(time)}`;
 
 /** "05/12" → { day, month }; vazio → undefined; formato errado → null. A validade do dia fica com o servidor. */
 function parseBirthday(text: string): { day: number; month: number } | undefined | null {
@@ -56,18 +58,28 @@ function whatsappLink(phone: string | null, text: string): string | null {
   return digits ? `https://wa.me/${digits}?text=${encodeURIComponent(text)}` : null;
 }
 
-/** Os 4 passos numa tela só (estado no cliente): serviço → dia e horário → telefone e código → nome. Sem login. */
+/** Os passos numa tela só (estado no cliente): serviço → dia e horário → telefone e código (só 1ª vez no celular) → confirmar e pagar. Sem login. */
 export function BookingFlow({
   slug,
   salon,
   contactPhone,
+  windowDays,
+  waitlistOn,
   services,
+  home: initialHome,
+  preselect,
 }: {
   slug: string;
   salon: string;
   contactPhone: string | null;
+  windowDays: number;
+  waitlistOn: boolean;
   services: Service[];
+  /** Resumo da cliente do aparelho lembrado (lido no servidor pelo cookie; o token nunca chega aqui). */
+  home: ClientHome | null;
+  preselect: Preselect;
 }) {
+  const [home, setHome] = useState(initialHome);
   const [step, setStep] = useState<Step>("service");
   const [mode, setMode] = useState<"book" | "waitlist">("book");
   const [service, setService] = useState<Service | null>(null);
@@ -77,18 +89,32 @@ export function BookingFlow({
   const [phone, setPhone] = useState("");
   const [codeSent, setCodeSent] = useState(false);
   const [code, setCode] = useState("");
+  const [remember, setRemember] = useState(true);
   const [cooldown, setCooldown] = useState(0);
   const [ticket, setTicket] = useState<string | null>(null);
-  const [knownName, setKnownName] = useState<string | null>(null);
+  const [knownName, setKnownName] = useState<string | null>(initialHome?.firstName ?? null);
   const [name, setName] = useState("");
   const [birthday, setBirthday] = useState("");
+  // null = a cliente ainda não escolheu (vale a 1ª opção do horário); `payReset` = a escolha caiu ao trocar de horário
+  const [pay, setPay] = useState<PublicPay | null>(null);
+  const [payReset, setPayReset] = useState(false);
+  const [redirecting, setRedirecting] = useState(false);
   const [weekdays, setWeekdays] = useState<number[]>([]);
   const [shifts, setShifts] = useState<Shift[]>([]);
   const [status, setStatus] = useState<"confirmed" | "pending_confirmation">("confirmed");
   const [closedCode, setClosedCode] = useState<"WHATSAPP_OFF" | "NEEDS_WHATSAPP">("WHATSAPP_OFF");
   const [error, setError] = useState<{ message: string; field?: string } | null>(null);
   const [pending, start] = useTransition();
-  const headingRef = useRef<HTMLHeadingElement>(null);
+  const mainRef = useRef<HTMLElement>(null);
+
+  // Voltar pelo botão do navegador restaura a página do cache: sem isso o botão ficaria preso em "Abrindo o pagamento…"
+  useEffect(() => {
+    const onShow = (e: PageTransitionEvent) => {
+      if (e.persisted) setRedirecting(false);
+    };
+    window.addEventListener("pageshow", onShow);
+    return () => window.removeEventListener("pageshow", onShow);
+  }, []);
 
   // Cada passo novo começa no topo, com o foco no título (leitor de tela e teclado acompanham)
   const firstStep = useRef(true);
@@ -99,7 +125,12 @@ export function BookingFlow({
       return;
     }
     window.scrollTo({ top: 0 });
-    headingRef.current?.focus({ preventScroll: true });
+    const h = mainRef.current?.querySelector<HTMLElement>("h2");
+    if (h) {
+      h.tabIndex = -1;
+      h.classList.add("outline-none");
+      h.focus({ preventScroll: true });
+    }
   }, [step]);
 
   // Reenviar o código só depois de alguns segundos
@@ -109,12 +140,26 @@ export function BookingFlow({
     return () => clearTimeout(id);
   }, [cooldown]);
 
+  // Convite do WhatsApp (?servico=&dia=&hora=): já abre no serviço, com o horário marcado se ainda estiver livre
+  const preselected = useRef(false);
+  useEffect(() => {
+    if (preselected.current || !preselect) return;
+    preselected.current = true;
+    const s = services.find((x) => x.id === preselect.serviceId);
+    if (s && bookable(s)) pickService(s, preselect);
+    // Roda só na abertura da página
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, []);
+
   const go = (next: Step) => {
     setError(null);
     setStep(next);
   };
   const needsName = knownName === null;
+  const identified = home !== null || ticket !== null;
   const summary = service ? (mode === "book" && date ? `${when(date, time)} · ${service.name}` : service.name) : "";
+  /** Serviço com sinal sem como cobrar online só se agenda pelo WhatsApp. */
+  const bookable = (s: Service) => !s.needsDeposit || s.payOptions.length > 0;
 
   /** Roda a ação do servidor; falha de rede vira a mensagem de sem conexão. */
   async function call<T>(run: () => Promise<ActionResult<T>>): Promise<ActionResult<T>> {
@@ -142,7 +187,10 @@ export function BookingFlow({
       return go("closed");
     }
     if (r.code === "TICKET_INVALID") {
+      // Sem ticket quem valia era o aparelho lembrado: ele venceu, então volta a pedir o telefone
       setTicket(null);
+      setHome(null);
+      setKnownName(null);
       setCodeSent(false);
       setCode("");
       setStep("verify");
@@ -158,25 +206,31 @@ export function BookingFlow({
       return setError({ message: "Esse serviço não está mais disponível." });
     }
     const message =
-      r.code === "CODE_RATE_LIMITED"
+      r.code === "PUBLIC_LIMIT"
+        ? messageFor("PUBLIC_LIMIT")
+        : r.code === "CODE_RATE_LIMITED"
         ? "Muitos pedidos. Tente de novo mais tarde."
-        : r.code === "WAITLIST_DUPLICATE"
-          ? "Você já está na lista para esse serviço."
-          : r.code === "VALIDATION" && r.field === "phone"
-            ? "Confira o telefone com DDD."
-            : r.code === "VALIDATION" && r.field === "name"
-              ? "Informe seu nome."
-              : r.code === "VALIDATION" && r.field === "birthday"
-                ? "Data inválida. Use dia e mês, como 05/03."
-                : messageFor(r.code);
+        : r.code === "PAY_LINK_OFF"
+          ? "Não foi possível abrir o pagamento agora. Tente outro horário ou chame o estabelecimento no WhatsApp."
+          : r.code === "WAITLIST_DUPLICATE"
+            ? "Você já está na lista para esse serviço."
+            : r.code === "VALIDATION" && r.field === "phone"
+              ? "Confira o telefone com DDD."
+              : r.code === "VALIDATION" && r.field === "name"
+                ? "Informe seu nome."
+                : r.code === "VALIDATION" && r.field === "birthday"
+                  ? "Data inválida. Use dia e mês, como 05/03."
+                  : messageFor(r.code);
     setError({ message, field: r.field });
   }
 
-  function pickService(s: Service) {
+  function pickService(s: Service, pre?: Preselect) {
     setService(s);
     setMode("book");
     setDate("");
     setTime("");
+    setPay(null);
+    setPayReset(false);
     setError(null);
     setDays(null);
     setStep("slot");
@@ -185,14 +239,33 @@ export function BookingFlow({
       // Falha ao buscar: volta para a lista de serviços (a mensagem de erro fica visível), sem ficar carregando
       if (!list) return setStep((cur) => (cur === "slot" ? "service" : cur));
       if (list.length === 0) return setStep("none");
+      if (pre) {
+        if (list.find((d) => d.date === pre.date)?.times.includes(pre.time)) {
+          setDate(pre.date);
+          return setTime(pre.time);
+        }
+        setError({ message: "Esse horário já foi pego" });
+      }
       setDate(list[0].date);
     });
   }
 
   function startWaitlist() {
     setMode("waitlist");
-    // Quem já confirmou o telefone (horário ocupado e sem outro) segue direto para os dias e turnos
-    go(ticket ? "wait-prefs" : "verify");
+    // Quem já está identificada (celular lembrado ou telefone confirmado) segue direto para os dias e turnos
+    go(identified ? "wait-prefs" : "verify");
+  }
+
+  function forget() {
+    setError(null);
+    start(async () => {
+      const r = await call(() => forgetDeviceAction(slug));
+      if (!r.ok) return onFail(r);
+      setHome(null);
+      setKnownName(null);
+      setTicket(null);
+      go("service");
+    });
   }
 
   function sendCode(e?: React.FormEvent) {
@@ -211,31 +284,66 @@ export function BookingFlow({
     e.preventDefault();
     setError(null);
     start(async () => {
-      const r = await call(() => verifyCodeAction(slug, phone, code));
+      const r = await call(() => verifyCodeAction(slug, phone, code, remember));
       if (!r.ok) return onFail(r);
       setTicket(r.data.ticket);
       setKnownName(r.data.knownName);
-      go(mode === "book" ? "details" : "wait-prefs");
+      go(mode === "book" ? "confirm" : "wait-prefs");
     });
   }
 
+  // O que a cliente pode escolher para ESTE horário: perto demais (menos de 2h30) não dá para pagar pelo link
+  const startsAt = date && time ? toInstant(date, time) : null;
+  const choices = service && startsAt ? payChoices(service.payOptions, canPayFor(startsAt, new Date())) : [];
+  // Escolha que não existe mais neste horário não vira outra em silêncio: fica sem escolha até a cliente decidir
+  const chosen: PublicPay | null = pay && choices.includes(pay) ? pay : payReset ? null : (choices[0] ?? "local");
+  const showPay = asksPayment(choices) || (payReset && choices.length > 0);
+  const choosePay = (p: PublicPay) => {
+    setPay(p);
+    setPayReset(false);
+  };
+  function pickTime(t: string) {
+    setTime(t);
+    if (!service || !pay) return;
+    const next = payChoices(service.payOptions, canPayFor(toInstant(date, t), new Date()));
+    if (!next.includes(pay)) {
+      setPay(null);
+      setPayReset(true);
+    }
+  }
+  const tooClose = !!service && service.needsDeposit && service.payOptions.length > 0 && choices.length === 0;
+
   function book(e: React.FormEvent) {
     e.preventDefault();
-    if (!service || !ticket) return;
+    if (!service || !identified || tooClose || !chosen) return;
     const bday = parseBirthday(birthday);
     if (bday === null) return setError({ message: "Data inválida. Use dia e mês, como 05/03.", field: "birthday" });
     if (needsName && !name.trim()) return setError({ message: "Informe seu nome.", field: "name" });
     setError(null);
     start(async () => {
       const r = await call(() =>
-        bookAction({ slug, ticket, serviceId: service.id, date, time, name: needsName ? name : undefined, birthday: bday }),
+        bookAction({
+          slug,
+          ticket: ticket ?? undefined,
+          serviceId: service.id,
+          date,
+          time,
+          name: needsName ? name : undefined,
+          birthday: home ? undefined : bday,
+          pay: chosen,
+        }),
       );
       if (r.ok) {
+        if (r.data.payUrl) {
+          // Reserva de 30 min feita: segue para a página de pagamento (o botão fica "Abrindo…" até sair daqui)
+          setRedirecting(true);
+          return window.location.assign(r.data.payUrl);
+        }
         setStatus(r.data.status);
         return go("done");
       }
       if (r.code === "SLOT_TAKEN") {
-        // O telefone já está confirmado (o ticket segue valendo): volta para a lista atualizada
+        // A identificação segue valendo (ticket vivo ou aparelho lembrado): volta para a lista atualizada
         setTime("");
         setStep("slot");
         const list = await loadDays(service);
@@ -250,12 +358,12 @@ export function BookingFlow({
 
   function joinWaitlist(e: React.FormEvent) {
     e.preventDefault();
-    if (!service || !ticket) return;
+    if (!service || !identified) return;
     if (needsName && !name.trim()) return setError({ message: "Informe seu nome.", field: "name" });
     setError(null);
     start(async () => {
       const r = await call(() =>
-        joinWaitlistAction({ slug, ticket, serviceId: service.id, weekdays, shifts, name: needsName ? name : undefined }),
+        joinWaitlistAction({ slug, ticket: ticket ?? undefined, serviceId: service.id, weekdays, shifts, name: needsName ? name : undefined }),
       );
       if (!r.ok) return onFail(r);
       go("wait-done");
@@ -267,32 +375,66 @@ export function BookingFlow({
       {error.message}
     </p>
   ) : null;
-  const heading = (text: string) => (
-    <h2 ref={headingRef} tabIndex={-1} className="text-lg font-bold outline-none">
-      {text}
-    </h2>
+  /** Topo dos passos: voltar (‹) e o título, como na prancha. */
+  const stepHeader = (title: string, to: Step) => (
+    <div className="flex items-center gap-1">
+      <button type="button" aria-label="Voltar" onClick={() => go(to)} className="-ml-2 grid size-11 place-items-center rounded-full text-3xl font-bold leading-none text-primary-text">
+        <span aria-hidden="true">‹</span>
+      </button>
+      <h2 className="min-w-0 truncate text-lg font-bold">{title}</h2>
+    </div>
   );
-  const back = (to: Step, label = "Voltar") => (
-    <button type="button" onClick={() => go(to)} className={linkButton}>
-      {label}
-    </button>
-  );
+  /** Botão principal sempre à vista, colado embaixo, com o resumo do que vai acontecer. */
+  const bar = (node: React.ReactNode) =>
+    node ? (
+      <div className="sticky bottom-0 z-10 -mx-5 mt-auto border-t border-line/60 bg-white/75 px-5 pb-[max(env(safe-area-inset-bottom),12px)] pt-3 backdrop-blur-md">
+        {node}
+      </div>
+    ) : null;
   const dayTimes = days?.find((d) => d.date === date)?.times ?? [];
+  const waitCard =
+    waitlistOn && service && !service.needsDeposit ? (
+      <button type="button" onClick={startWaitlist} className="glass flex w-full items-center gap-3 rounded-[1.75rem] p-4 text-left">
+        <TileTitle icon="hourglass" tint="orange" className="min-w-0 flex-1 items-start">
+          <span className="block">Não achou um bom horário?</span>
+          <span className="block text-sm font-semibold text-muted">Entre na fila e receba no WhatsApp se alguém desistir.</span>
+        </TileTitle>
+        <span aria-hidden="true" className="text-2xl font-bold text-primary-text">›</span>
+      </button>
+    ) : null;
 
   return (
-    <main className="mx-auto grid min-h-dvh w-full max-w-md content-start gap-4 px-5 py-8">
-      <header className="flex items-center gap-3">
+    <main ref={mainRef} className="mx-auto flex min-h-dvh w-full max-w-md flex-col gap-3 px-5 pb-0 pt-6">
+      <header className={step === "service" ? "flex items-center gap-3 pb-1" : "sr-only"}>
         <span aria-hidden="true" className="grid size-10 flex-none place-items-center rounded-full bg-soft text-sm font-bold text-primary-text">
           {initials(salon)}
         </span>
         <h1 className="text-xl font-bold">{salon}</h1>
       </header>
 
-      <section className="glass grid gap-4 rounded-[1.75rem] p-5" aria-live="polite">
-        {step === "service" ? (
-          <>
-            {heading("Escolha o serviço")}
+      {step === "service" ? (
+        <>
+          {home ? (
+            <ClientHomeCard
+              slug={slug}
+              home={home}
+              busy={pending}
+              canRepeat={(id) => services.some((s) => s.id === id && bookable(s))}
+              onRepeat={(id) => {
+                const s = services.find((x) => x.id === id);
+                if (s) pickService(s);
+              }}
+              onForget={forget}
+            />
+          ) : null}
+          <section className={card}>
+            <TileTitle icon="scissors" tint="pink" as="h2">
+              Escolha o serviço
+            </TileTitle>
             {alert}
+            {preselect && !services.some((x) => x.id === preselect.serviceId) ? (
+              <p className="text-sm font-semibold text-muted">Esse serviço não está disponível pelo link.</p>
+            ) : null}
             {services.length === 0 ? (
               <p className="font-semibold text-muted">Nenhum serviço disponível para agendar por aqui no momento.</p>
             ) : (
@@ -301,7 +443,7 @@ export function BookingFlow({
                   const wa = whatsappLink(contactPhone, `Olá! Quero agendar ${s.name}.`);
                   return (
                     <li key={s.id}>
-                      {s.needsDeposit ? (
+                      {!bookable(s) ? (
                         <div className="grid gap-1 rounded-2xl border border-line bg-surface px-4 py-3">
                           <span className="font-bold">{s.name}</span>
                           <span className="text-sm font-semibold text-muted">
@@ -324,6 +466,7 @@ export function BookingFlow({
                           <span className="font-bold">{s.name}</span>
                           <span className="text-sm font-semibold text-muted">
                             {s.durationMin} min · {formatBRL(s.priceCents)}
+                            {s.needsDeposit ? " · pede sinal" : ""}
                           </span>
                         </button>
                       )}
@@ -332,22 +475,27 @@ export function BookingFlow({
                 })}
               </ul>
             )}
-          </>
-        ) : null}
+          </section>
+        </>
+      ) : null}
 
-        {step === "slot" && service ? (
-          <>
-            {heading("Escolha o dia e o horário")}
-            <p className="text-sm font-semibold text-muted">
-              {service.name} · {service.durationMin} min · {formatBRL(service.priceCents)}
+      {step === "slot" && service ? (
+        <>
+          {stepHeader(`${service.name} · ${service.durationMin} min`, "service")}
+          {alert}
+          {days === null ? (
+            <p role="status" aria-live="polite" className="glass flex items-center gap-2 rounded-[1.75rem] p-4 font-semibold text-muted">
+              <span className="spin" aria-hidden="true" /> Buscando horários…
             </p>
-            {alert}
-            {days === null ? (
-              <p role="status" className="flex items-center gap-2 font-semibold text-muted">
-                <span className="spin" aria-hidden="true" /> Buscando horários…
-              </p>
-            ) : (
-              <>
+          ) : (
+            <>
+              <section className={card}>
+                <div className="flex items-center gap-2">
+                  <TileTitle icon="calendar" tint="blue" className="flex-1">
+                    Escolha o dia
+                  </TileTitle>
+                  {date ? <span className="text-sm font-semibold text-muted">{monthLong(date)}</span> : null}
+                </div>
                 <div role="group" aria-label="Dia" className="-mx-1 flex gap-2 overflow-x-auto px-1 pb-1">
                   {days.map((d) => (
                     <button
@@ -366,117 +514,157 @@ export function BookingFlow({
                     </button>
                   ))}
                 </div>
-                <p className="text-xs font-bold uppercase tracking-wide text-muted">Horários livres</p>
+                <TileTitle icon="clock" tint="teal" className="pt-1">
+                  Escolha o horário
+                </TileTitle>
                 <div role="group" aria-label="Horários livres" className="flex flex-wrap gap-2">
                   {dayTimes.map((t) => (
-                    <button key={t} type="button" aria-pressed={t === time} onClick={() => setTime(t)} className={chip}>
+                    <button key={t} type="button" aria-pressed={t === time} onClick={() => pickTime(t)} className={chip}>
                       {t}
                     </button>
                   ))}
                 </div>
+              </section>
+              {waitCard}
+            </>
+          )}
+          {bar(
+            <button
+              type="button"
+              disabled={!time}
+              // Já identificada (celular lembrado ou telefone confirmado): segue direto para confirmar
+              onClick={() => go(identified ? "confirm" : "verify")}
+              className="btn-tint min-h-13 w-full rounded-2xl px-5 font-bold disabled:opacity-60"
+            >
+              {time ? `Continuar · ${weekdayShort(date)} ${dayMonth(date)} às ${time}` : "Escolha um horário"}
+            </button>,
+          )}
+        </>
+      ) : null}
+
+      {step === "none" && service ? (
+        <>
+          {stepHeader(`Sem horário nos próximos ${windowDays} dias`, "service")}
+          <section className={card}>
+            <p className="font-semibold text-muted">
+              {waitlistOn && !service.needsDeposit
+                ? `Entre na lista de espera e o estabelecimento avisa você se abrir uma vaga para ${service.name}.`
+                : "Chame o estabelecimento no WhatsApp para combinar um horário."}
+            </p>
+            {alert}
+            {waitlistOn && !service.needsDeposit ? (
+              <p className="text-sm font-semibold text-muted">Depois você escolhe dias e turnos{identified ? "" : ", e confirma o WhatsApp com o código"}.</p>
+            ) : null}
+          </section>
+          {bar(
+            waitlistOn && !service.needsDeposit ? (
+              <button type="button" onClick={startWaitlist} className="btn-tint min-h-13 w-full rounded-2xl px-5 font-bold">
+                Entrar na lista de espera
+              </button>
+            ) : (
+              (() => {
+                const wa = whatsappLink(contactPhone, `Olá! Quero agendar ${service.name}.`);
+                return wa ? (
+                  <a href={wa} target="_blank" rel="noopener noreferrer" className="btn-tint grid min-h-13 place-items-center rounded-2xl px-5 font-bold">
+                    Chamar no WhatsApp
+                  </a>
+                ) : null;
+              })()
+            ),
+          )}
+        </>
+      ) : null}
+
+      {step === "verify" && service ? (
+        <>
+          {stepHeader("Seu WhatsApp", mode === "book" ? "slot" : "none")}
+          <form id="verify-form" onSubmit={codeSent ? confirmCode : sendCode} noValidate className={card}>
+            <TileTitle icon="chat" tint="green">
+              Confirme seu número
+            </TileTitle>
+            <p className="text-sm font-semibold text-muted">{mode === "book" ? summary : `Lista de espera · ${summary}`}</p>
+            {alert}
+            <label className="grid gap-1 text-sm font-bold">
+              Seu WhatsApp
+              <input
+                name="phone"
+                type="tel"
+                inputMode="tel"
+                autoComplete="tel-national"
+                value={phone}
+                readOnly={codeSent}
+                onChange={(e) => setPhone(maskPhone(e.target.value))}
+                placeholder="(11) 98765-4321"
+                className={fieldClass}
+                aria-invalid={error?.field === "phone"}
+              />
+            </label>
+            {codeSent ? (
+              <>
+                <label className="grid gap-1 text-sm font-bold">
+                  Código que chegou no WhatsApp
+                  <input
+                    name="code"
+                    inputMode="numeric"
+                    autoComplete="one-time-code"
+                    maxLength={6}
+                    value={code}
+                    onChange={(e) => setCode(e.target.value.replace(/\D/g, "").slice(0, 6))}
+                    placeholder="000000"
+                    className={`${fieldClass} tracking-[0.4em]`}
+                  />
+                  <span className="text-xs font-semibold text-muted">O código vale 10 minutos.</span>
+                </label>
+                <label className="flex min-h-11 cursor-pointer items-center gap-3 text-sm font-bold">
+                  <input type="checkbox" checked={remember} onChange={(e) => setRemember(e.target.checked)} className="size-5 accent-[var(--primary)]" />
+                  Lembrar neste celular
+                </label>
+                <p className="-mt-2 text-xs font-semibold text-muted">Na próxima vez não pedimos o código de novo.</p>
+                <button type="button" onClick={() => sendCode()} disabled={pending || cooldown > 0} className={linkButton}>
+                  {cooldown > 0 ? `Reenviar código em ${cooldown}s` : "Reenviar código"}
+                </button>
                 <button
                   type="button"
-                  disabled={!time}
-                  // Telefone já confirmado (voltou por horário ocupado): segue direto para o nome
-                  onClick={() => go(ticket ? "details" : "verify")}
-                  className="btn-tint min-h-13 rounded-2xl px-5 font-bold disabled:opacity-60"
+                  onClick={() => {
+                    setCodeSent(false);
+                    setCode("");
+                    setError(null);
+                  }}
+                  className={linkButton}
                 >
-                  Continuar
+                  Trocar o número
                 </button>
               </>
+            ) : (
+              <p className="text-sm font-semibold text-muted">Mandamos um código de 6 números no seu WhatsApp.</p>
             )}
-            {back("service")}
-          </>
-        ) : null}
+          </form>
+          {bar(
+            codeSent ? (
+              <SubmitButton form="verify-form" pending={pending} pendingLabel="Conferindo…" disabled={code.length !== 6}>
+                Confirmar
+              </SubmitButton>
+            ) : (
+              <SubmitButton form="verify-form" pending={pending} pendingLabel="Enviando…" disabled={maskPhone(phone).replace(/\D/g, "").length < 10}>
+                Enviar código
+              </SubmitButton>
+            ),
+          )}
+        </>
+      ) : null}
 
-        {step === "none" && service ? (
-          <>
-            {heading("Sem horário nos próximos 14 dias")}
-            <p className="font-semibold text-muted">
-              Entre na lista de espera e o estabelecimento avisa você se abrir uma vaga para {service.name}.
-            </p>
-            {alert}
-            <button type="button" onClick={startWaitlist} className="btn-tint min-h-13 rounded-2xl px-5 font-bold">
-              Entrar na lista de espera
-            </button>
-            <p className="text-sm font-semibold text-muted">Depois você escolhe dias e turnos, e confirma o WhatsApp com o código.</p>
-            {back("service")}
-          </>
-        ) : null}
-
-        {step === "verify" && service ? (
-          <>
-            {heading(mode === "book" ? "Confirme seu WhatsApp" : "Lista de espera: confirme seu WhatsApp")}
-            <p className="text-sm font-semibold text-muted">{summary}</p>
-            {alert}
-            <form onSubmit={codeSent ? confirmCode : sendCode} className="grid gap-4" noValidate>
-              <label className="grid gap-1 text-sm font-bold">
-                Seu WhatsApp
-                <input
-                  name="phone"
-                  type="tel"
-                  inputMode="tel"
-                  autoComplete="tel-national"
-                  value={phone}
-                  readOnly={codeSent}
-                  onChange={(e) => setPhone(maskPhone(e.target.value))}
-                  placeholder="(11) 98765-4321"
-                  className={fieldClass}
-                  aria-invalid={error?.field === "phone"}
-                />
-              </label>
-              {codeSent ? (
-                <>
-                  <label className="grid gap-1 text-sm font-bold">
-                    Código que chegou no WhatsApp
-                    <input
-                      name="code"
-                      inputMode="numeric"
-                      autoComplete="one-time-code"
-                      maxLength={6}
-                      value={code}
-                      onChange={(e) => setCode(e.target.value.replace(/\D/g, "").slice(0, 6))}
-                      placeholder="000000"
-                      className={`${fieldClass} tracking-[0.4em]`}
-                    />
-                    <span className="text-xs font-semibold text-muted">O código vale 10 minutos.</span>
-                  </label>
-                  <SubmitButton pending={pending} pendingLabel="Conferindo…" disabled={code.length !== 6}>
-                    Confirmar
-                  </SubmitButton>
-                  <button type="button" onClick={() => sendCode()} disabled={pending || cooldown > 0} className={linkButton}>
-                    {cooldown > 0 ? `Reenviar código em ${cooldown}s` : "Reenviar código"}
-                  </button>
-                  <button
-                    type="button"
-                    onClick={() => {
-                      setCodeSent(false);
-                      setCode("");
-                      setError(null);
-                    }}
-                    className={linkButton}
-                  >
-                    Trocar o número
-                  </button>
-                </>
-              ) : (
-                <SubmitButton pending={pending} pendingLabel="Enviando…" disabled={maskPhone(phone).replace(/\D/g, "").length < 10}>
-                  Enviar código
-                </SubmitButton>
-              )}
-            </form>
-            {back(mode === "book" ? "slot" : "none")}
-          </>
-        ) : null}
-
-        {step === "details" && service ? (
-          <>
-            {heading("Falta pouco")}
-            <p className="text-sm font-semibold text-muted">
-              {summary} · {formatBRL(service.priceCents)}
-            </p>
-            {alert}
-            <form onSubmit={book} className="grid gap-4" noValidate>
+      {step === "confirm" && service ? (
+        <>
+          {stepHeader("Confirmar", "slot")}
+          <form id="confirm-form" onSubmit={book} noValidate className="grid gap-3">
+            <section className={card}>
+              <TileTitle icon="scissors" tint="pink">
+                {service.name}
+              </TileTitle>
+              <p className="text-sm font-semibold text-muted">
+                {when(date, time)} · {service.durationMin} min
+              </p>
+              {alert}
               {needsName ? (
                 <label className="grid gap-1 text-sm font-bold">
                   Seu nome
@@ -492,75 +680,119 @@ export function BookingFlow({
               ) : (
                 <p className="font-bold">Olá, {firstName(knownName)}!</p>
               )}
-              <label className="grid gap-1 text-sm font-bold">
-                Aniversário (opcional)
-                <input
-                  name="birthday"
-                  inputMode="numeric"
-                  autoComplete="off"
-                  value={birthday}
-                  onChange={(e) => setBirthday(maskBirthday(e.target.value))}
-                  placeholder="05/12"
-                  maxLength={5}
-                  className={fieldClass}
-                  aria-invalid={error?.field === "birthday"}
-                />
-                <span className="text-xs font-semibold text-muted">Opcional. Só dia e mês.</span>
-              </label>
-              <SubmitButton pending={pending} pendingLabel="Agendando…">
-                Agendar
+              {home ? null : (
+                <label className="grid gap-1 text-sm font-bold">
+                  Aniversário (opcional)
+                  <input
+                    name="birthday"
+                    inputMode="numeric"
+                    autoComplete="off"
+                    value={birthday}
+                    onChange={(e) => setBirthday(maskBirthday(e.target.value))}
+                    placeholder="05/12"
+                    maxLength={5}
+                    className={fieldClass}
+                    aria-invalid={error?.field === "birthday"}
+                  />
+                  <span className="text-xs font-semibold text-muted">Opcional. Só dia e mês.</span>
+                </label>
+              )}
+            </section>
+            {tooClose ? (
+              <section className={card}>
+                <p role="alert" className="font-bold">
+                  Esse horário é muito próximo para pagar pelo link. Escolha outro horário ou chame no WhatsApp.
+                </p>
+                {(() => {
+                  const wa = whatsappLink(contactPhone, `Olá! Quero agendar ${service.name} em ${when(date, time)}.`);
+                  return wa ? (
+                    <a href={wa} target="_blank" rel="noopener noreferrer" className="btn-glass grid min-h-11 place-items-center rounded-2xl px-4 text-sm font-bold">
+                      Chame no WhatsApp
+                    </a>
+                  ) : null;
+                })()}
+              </section>
+            ) : showPay ? (
+              <>
+                {payReset && !chosen ? (
+                  <p role="status" className="px-1 text-sm font-bold text-wait">
+                    A forma de pagamento mudou para este horário. Escolha de novo.
+                  </p>
+                ) : null}
+                <PayStep choices={choices} value={chosen} onChange={choosePay} priceCents={service.priceCents} depositCents={service.depositCents} />
+              </>
+            ) : null}
+          </form>
+          {bar(
+            tooClose ? (
+              <button type="button" onClick={() => go("slot")} className="btn-tint min-h-13 w-full rounded-2xl px-5 font-bold">
+                Escolher outro horário
+              </button>
+            ) : (
+              <SubmitButton
+                form="confirm-form"
+                disabled={!chosen}
+                pending={pending || redirecting}
+                pendingLabel={redirecting || chosen !== "local" ? "Abrindo o pagamento…" : "Agendando…"}
+              >
+                {chosen === "local" ? "Agendar" : "Ir para o pagamento"}
               </SubmitButton>
-            </form>
-          </>
-        ) : null}
+            ),
+          )}
+        </>
+      ) : null}
 
-        {step === "wait-prefs" && service ? (
-          <>
-            {heading("Quando você pode?")}
+      {step === "wait-prefs" && service ? (
+        <>
+          {stepHeader("Lista de espera", "none")}
+          <form id="wait-form" onSubmit={joinWaitlist} noValidate className={card}>
+            <TileTitle icon="hourglass" tint="orange">
+              Quando você pode?
+            </TileTitle>
             <p className="text-sm font-semibold text-muted">{service.name}. Sem marcar nada, serve qualquer dia e turno.</p>
             {alert}
-            <form onSubmit={joinWaitlist} className="grid gap-4" noValidate>
-              <div className="grid gap-2">
-                <p className="text-xs font-bold uppercase tracking-wide text-muted">Dias</p>
-                <div role="group" aria-label="Dias" className="flex flex-wrap gap-2">
-                  {WEEKDAYS.map((label, i) => (
-                    <button key={label} type="button" aria-pressed={weekdays.includes(i)} onClick={() => setWeekdays(toggle(weekdays, i))} className={chip}>
-                      {label}
-                    </button>
-                  ))}
-                </div>
+            <div className="grid gap-2">
+              <p className="text-xs font-bold uppercase tracking-wide text-muted">Dias</p>
+              <div role="group" aria-label="Dias" className="flex flex-wrap gap-2">
+                {WEEKDAYS.map((label, i) => (
+                  <button key={label} type="button" aria-pressed={weekdays.includes(i)} onClick={() => setWeekdays(toggle(weekdays, i))} className={chip}>
+                    {label}
+                  </button>
+                ))}
               </div>
-              <div className="grid gap-2">
-                <p className="text-xs font-bold uppercase tracking-wide text-muted">Turno</p>
-                <div role="group" aria-label="Turno" className="flex flex-wrap gap-2">
-                  {SHIFTS.map((s) => (
-                    <button key={s} type="button" aria-pressed={shifts.includes(s)} onClick={() => setShifts(toggle(shifts, s))} className={chip}>
-                      {SHIFT_LABEL[s]}
-                    </button>
-                  ))}
-                </div>
+            </div>
+            <div className="grid gap-2">
+              <p className="text-xs font-bold uppercase tracking-wide text-muted">Turno</p>
+              <div role="group" aria-label="Turno" className="flex flex-wrap gap-2">
+                {SHIFTS.map((s) => (
+                  <button key={s} type="button" aria-pressed={shifts.includes(s)} onClick={() => setShifts(toggle(shifts, s))} className={chip}>
+                    {SHIFT_LABEL[s]}
+                  </button>
+                ))}
               </div>
-              {needsName ? (
-                <label className="grid gap-1 text-sm font-bold">
-                  Seu nome
-                  <input name="name" autoComplete="name" value={name} onChange={(e) => setName(e.target.value)} className={fieldClass} aria-invalid={error?.field === "name"} />
-                </label>
-              ) : null}
-              <SubmitButton pending={pending} pendingLabel="Entrando…">
-                Entrar na lista de espera
-              </SubmitButton>
-            </form>
-          </>
-        ) : null}
+            </div>
+            {needsName ? (
+              <label className="grid gap-1 text-sm font-bold">
+                Seu nome
+                <input name="name" autoComplete="name" value={name} onChange={(e) => setName(e.target.value)} className={fieldClass} aria-invalid={error?.field === "name"} />
+              </label>
+            ) : null}
+          </form>
+          {bar(
+            <SubmitButton form="wait-form" pending={pending} pendingLabel="Entrando…">
+              Entrar na lista de espera
+            </SubmitButton>,
+          )}
+        </>
+      ) : null}
 
-        {step === "done" && service ? (
-          <div role="status" className="grid justify-items-center gap-2 py-2 text-center">
+      {step === "done" && service ? (
+        <section className={card}>
+          <div role="status" aria-live="polite" className="grid justify-items-center gap-2 py-2 text-center">
             <span aria-hidden="true" className={`grid size-14 place-items-center rounded-full ${status === "confirmed" ? "bg-ok-bg text-ok" : "bg-wait-bg text-wait"}`}>
               <Icon name={status === "confirmed" ? "checkCircle" : "reschedule"} size={30} />
             </span>
-            <h2 ref={headingRef} tabIndex={-1} className="text-xl font-bold outline-none">
-              {status === "confirmed" ? "Agendamento confirmado" : "Aguardando o ok do estabelecimento"}
-            </h2>
+            <h2 className="text-xl font-bold">{status === "confirmed" ? "Agendamento confirmado" : "Aguardando o ok do estabelecimento"}</h2>
             <p className="font-bold">{when(date, time)}</p>
             <p className="font-semibold text-muted">
               {service.name} · {salon}
@@ -571,44 +803,43 @@ export function BookingFlow({
                 : "Você recebe a resposta no WhatsApp assim que o estabelecimento confirmar."}
             </p>
           </div>
-        ) : null}
+        </section>
+      ) : null}
 
-        {step === "wait-done" && service ? (
-          <div role="status" className="grid justify-items-center gap-2 py-2 text-center">
+      {step === "wait-done" && service ? (
+        <section className={card}>
+          <div role="status" aria-live="polite" className="grid justify-items-center gap-2 py-2 text-center">
             <span aria-hidden="true" className="grid size-14 place-items-center rounded-full bg-ok-bg text-ok">
               <Icon name="checkCircle" size={30} />
             </span>
-            <h2 ref={headingRef} tabIndex={-1} className="text-xl font-bold outline-none">
-              Você está na lista de espera
-            </h2>
+            <h2 className="text-xl font-bold">Você está na lista de espera</h2>
             <p className="font-semibold text-muted">
               {service.name} · {salon}
             </p>
             <p className="font-semibold text-muted">Se abrir uma vaga, o estabelecimento avisa você pelo WhatsApp.</p>
           </div>
-        ) : null}
+        </section>
+      ) : null}
 
-        {step === "closed" ? (
-          <div className="grid gap-3 py-2 text-center">
-            <h2 ref={headingRef} tabIndex={-1} className="text-xl font-bold outline-none">
-              {closedCode === "NEEDS_WHATSAPP" ? "Esse serviço pede sinal" : "Agendamento online indisponível no momento"}
-            </h2>
-            <p className="font-semibold text-muted">
-              {closedCode === "NEEDS_WHATSAPP"
-                ? messageFor("NEEDS_WHATSAPP")
-                : "Chame o estabelecimento no WhatsApp para agendar."}
-            </p>
-            {(() => {
-              const wa = whatsappLink(contactPhone, service ? `Olá! Quero agendar ${service.name}.` : "Olá! Quero agendar um horário.");
-              return wa ? (
-                <a href={wa} target="_blank" rel="noopener noreferrer" className="btn-tint grid min-h-13 place-items-center rounded-2xl px-5 font-bold">
-                  Chamar no WhatsApp
-                </a>
-              ) : null;
-            })()}
-          </div>
-        ) : null}
-      </section>
+      {step === "closed" ? (
+        <section className={`${card} text-center`}>
+          <h2 className="text-xl font-bold">
+            {closedCode === "NEEDS_WHATSAPP" ? "Esse serviço pede sinal" : "Agendamento online indisponível no momento"}
+          </h2>
+          <p className="font-semibold text-muted">
+            {closedCode === "NEEDS_WHATSAPP" ? messageFor("NEEDS_WHATSAPP") : "Chame o estabelecimento no WhatsApp para agendar."}
+          </p>
+          {(() => {
+            const wa = whatsappLink(contactPhone, service ? `Olá! Quero agendar ${service.name}.` : "Olá! Quero agendar um horário.");
+            return wa ? (
+              <a href={wa} target="_blank" rel="noopener noreferrer" className="btn-tint grid min-h-13 place-items-center rounded-2xl px-5 font-bold">
+                Chamar no WhatsApp
+              </a>
+            ) : null;
+          })()}
+        </section>
+      ) : null}
+      <div className="pb-6" aria-hidden="true" />
     </main>
   );
 }

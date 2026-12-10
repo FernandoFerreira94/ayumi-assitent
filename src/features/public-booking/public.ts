@@ -1,15 +1,33 @@
 import { and, eq, isNull } from "drizzle-orm";
 import { getDb, withTenant } from "@/db/client";
 import { services, tenants } from "@/db/schema";
+import { payAmount, payOptions, type PublicPay } from "./pay-rules";
+import { payOnlineFor } from "./settings";
 import { loadFreeSlots } from "@/features/hours/free";
 import { addDays, isDateStr, todayStr } from "@/lib/dates";
 import { normalizeSlug, slugProblem } from "./slug";
 
-export type PublicService = { id: string; name: string; durationMin: number; priceCents: number; needsDeposit: boolean };
+export type PublicService = {
+  id: string;
+  name: string;
+  durationMin: number;
+  priceCents: number;
+  needsDeposit: boolean;
+  /** Como a cliente pode pagar; vazio = pede sinal e não há pagamento online (só "Chame no WhatsApp"). */
+  payOptions: PublicPay[];
+  /** Sinal em centavos (preço × % do estabelecimento) */
+  depositCents: number;
+};
 /** `contactPhone`: telefone do estabelecimento (E.164) só para o link "Chamar no WhatsApp"; null se não cadastrou. */
-export type PublicPage = { tenantId: string; name: string; contactPhone: string | null; services: PublicService[] };
-
-const PUBLIC_DAYS = 14;
+export type PublicPage = {
+  tenantId: string;
+  name: string;
+  contactPhone: string | null;
+  /** Dias de agenda aberta (7, 14 ou 30) e se a fila de espera está ligada: a página usa nos textos e no cartão da fila. */
+  windowDays: number;
+  waitlistOn: boolean;
+  services: PublicService[];
+};
 
 /**
  * Estabelecimento com o link ligado; sem RLS de propósito (a página é pública e ainda não sabe de quem é).
@@ -18,7 +36,16 @@ const PUBLIC_DAYS = 14;
 export async function tenantBySlug(slug: string) {
   if (normalizeSlug(slug) !== slug || slugProblem(slug)) return null;
   const [t] = await getDb()
-    .select({ id: tenants.id, name: tenants.name, whatsappInstance: tenants.whatsappInstance, businessPhone: tenants.businessPhone })
+    .select({
+      id: tenants.id,
+      name: tenants.name,
+      whatsappInstance: tenants.whatsappInstance,
+      businessPhone: tenants.businessPhone,
+      windowDays: tenants.publicWindowDays,
+      payFull: tenants.publicPayFull,
+      waitlistOn: tenants.publicWaitlistOn,
+      needsOk: tenants.publicNeedsOk,
+    })
     .from(tenants)
     .where(and(eq(tenants.publicSlug, slug), eq(tenants.publicBookingOn, true), isNull(tenants.readOnlySince), isNull(tenants.closedAt)));
   return t ?? null;
@@ -30,8 +57,10 @@ export async function tenantBySlug(slug: string) {
 export async function loadPublicPage(slug: string, now: Date): Promise<PublicPage | null> {
   const t = await tenantBySlug(slug);
   if (!t) return null;
-  const list = await withTenant(t.id, (tx) =>
-    tx
+  const list = await withTenant(t.id, async (tx) => {
+    const payOnline = await payOnlineFor(tx, t.id);
+    const [{ pct }] = await tx.select({ pct: tenants.depositPct }).from(tenants).where(eq(tenants.id, t.id));
+    const rows = await tx
       .select({
         id: services.id,
         name: services.name,
@@ -41,14 +70,22 @@ export async function loadPublicPage(slug: string, now: Date): Promise<PublicPag
       })
       .from(services)
       .where(and(eq(services.active, true), eq(services.bookable, true), eq(services.publicVisible, true)))
-      .orderBy(services.position, services.name),
-  );
-  return { tenantId: t.id, name: t.name, contactPhone: t.businessPhone, services: list };
+      .orderBy(services.position, services.name);
+    return rows.map((s) => ({
+      ...s,
+      payOptions: payOptions(
+        { depositRequired: s.needsDeposit },
+        { needsOk: t.needsOk, payFull: t.payFull, payOnline },
+      ),
+      depositCents: payAmount("deposit", s.priceCents, pct),
+    }));
+  });
+  return { tenantId: t.id, name: t.name, contactPhone: t.businessPhone, windowDays: t.windowDays, waitlistOn: t.waitlistOn, services: list };
 }
 
 /**
- * Horários livres dos próximos 14 dias para um serviço. A resposta é só `{ date, times }`: nenhum nome,
- * serviço ou id de agendamento ocupado sai daqui (Review Focus 4). Serviço escondido ou que exige sinal → null.
+ * Horários livres dos próximos dias da janela do estabelecimento (7, 14 ou 30) para um serviço. A resposta é só `{ date, times }`: nenhum nome,
+ * serviço ou id de agendamento ocupado sai daqui (Review Focus 4). Serviço escondido, ou com sinal sem pagamento online → null.
  */
 export async function loadPublicSlots(
   slug: string,
@@ -61,7 +98,7 @@ export async function loadPublicSlots(
   if (!t) return null;
   return withTenant(t.id, async (tx) => {
     const [svc] = await tx
-      .select({ durationMin: services.durationMin, bufferMin: services.bufferMin })
+      .select({ durationMin: services.durationMin, bufferMin: services.bufferMin, deposit: services.depositRequired })
       .from(services)
       .where(
         and(
@@ -69,16 +106,18 @@ export async function loadPublicSlots(
           eq(services.active, true),
           eq(services.bookable, true),
           eq(services.publicVisible, true),
-          eq(services.depositRequired, false),
         ),
       );
     if (!svc) return null;
-    // Nunca antes de hoje, nunca além da janela de 14 dias
+    // Serviço com sinal só agenda quando o link consegue cobrar (senão: "Chame no WhatsApp")
+    if (svc.deposit && !payOptions({ depositRequired: true }, { needsOk: t.needsOk, payFull: t.payFull, payOnline: await payOnlineFor(tx, t.id) }).length)
+      return null;
+    // Nunca antes de hoje, nunca além da janela do estabelecimento
     const today = todayStr(now);
     const start = from < today ? today : from;
-    const limit = addDays(today, PUBLIC_DAYS - 1);
+    const limit = addDays(today, t.windowDays - 1);
     if (start > limit) return [];
-    const days = Math.min(PUBLIC_DAYS, 1 + daysBetween(start, limit));
+    const days = Math.min(t.windowDays, 1 + daysBetween(start, limit));
     const slots = await loadFreeSlots(tx, { from: start, days, durationMin: svc.durationMin + svc.bufferMin, now });
     return slots.map((d) => ({ date: d.date, times: d.times }));
   });

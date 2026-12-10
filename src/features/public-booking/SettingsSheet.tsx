@@ -1,18 +1,63 @@
 "use client";
 
 import Link from "next/link";
-import { useState, useTransition } from "react";
+import { useState, useTransition, type ReactNode } from "react";
 import { Drawer } from "vaul";
 import { notify } from "@/components/feedback/toast";
 import { SidePanelClose, sheetClass, useSheetSide } from "@/components/ui/AdaptiveSheet";
+import { Icon, TileTitle } from "@/components/ui/Icon";
 import { Switch } from "@/components/ui/Switch";
 import { ERROR_MESSAGES, messageFor, type ErrorCode } from "@/lib/errors";
 import { savePublicSettingsAction } from "./actions";
 import { normalizeSlug, slugProblem } from "./slug";
-import type { PublicSettings } from "./settings";
+import type { PublicSettings, PublicWindowDays } from "./settings";
 
-const radio =
-  "flex min-h-12 w-full items-center gap-3 rounded-2xl border border-line bg-surface px-4 text-left font-bold aria-pressed:border-primary aria-pressed:bg-soft";
+const WINDOWS: PublicWindowDays[] = [7, 14, 30];
+
+/** Controle segmentado (botões com aria-pressed, como o resto do app). */
+function Segmented<T extends string | number | boolean>({
+  label,
+  value,
+  options,
+  onChange,
+}: {
+  label: string;
+  value: T;
+  options: { value: T; text: string }[];
+  onChange: (v: T) => void;
+}) {
+  return (
+    <div role="group" aria-label={label} className="grid auto-cols-fr grid-flow-col gap-1 rounded-2xl bg-soft p-1">
+      {options.map((o) => (
+        <button
+          key={String(o.value)}
+          type="button"
+          aria-pressed={value === o.value}
+          onClick={() => onChange(o.value)}
+          className="min-h-11 rounded-xl px-3 text-sm font-bold text-muted aria-pressed:bg-surface aria-pressed:text-ink aria-pressed:shadow-sm"
+        >
+          {o.text}
+        </button>
+      ))}
+    </div>
+  );
+}
+
+function Setting({ title, hint, checked, onChange }: { title: string; hint: string; checked: boolean; onChange: (v: boolean) => void }) {
+  return (
+    <div className="flex items-center justify-between gap-3">
+      <div className="min-w-0">
+        <p className="font-bold">{title}</p>
+        <p className="text-sm font-semibold text-muted">{hint}</p>
+      </div>
+      <Switch checked={checked} onChange={onChange} label={title} />
+    </div>
+  );
+}
+
+function Block({ children }: { children: ReactNode }) {
+  return <section className="grid gap-3 pt-5">{children}</section>;
+}
 
 /** Texto do erro do endereço; vazio quando o endereço serve (o botão Salvar fica apagado enquanto isso). */
 function slugMessage(slug: string): string | null {
@@ -25,120 +70,197 @@ function slugMessage(slug: string): string | null {
 }
 
 /**
- * Ajustes > Agendamento online. A seção mostra o estado e o link; a edição é nesta folha (uma folha, um lugar só).
- * Sem WhatsApp conectado não dá para LIGAR (o código de confirmação do cliente vai por ele), mas desligar é sempre possível.
+ * Folha "Como funciona" (Ajustes > Agendamento online): confirmação, período, pagamento, fila, serviços e endereço.
+ * A chave de ligar fica no cartão; aqui `on` só viaja junto no Salvar.
  */
-export function SettingsSheet({ settings }: { settings: PublicSettings }) {
+export function SettingsSheet({
+  settings,
+  on,
+  open,
+  onOpenChange,
+}: {
+  settings: PublicSettings;
+  on: boolean;
+  open: boolean;
+  onOpenChange: (open: boolean) => void;
+}) {
   const side = useSheetSide();
-  const [open, setOpen] = useState(false);
-  const [on, setOn] = useState(settings.on);
   const [slug, setSlug] = useState(settings.slug ?? "");
   const [needsOk, setNeedsOk] = useState(settings.needsOk);
+  const [windowDays, setWindowDays] = useState<PublicWindowDays>(settings.windowDays);
+  const [payFull, setPayFull] = useState(settings.payFull);
+  const [waitlistOn, setWaitlistOn] = useState(settings.waitlistOn);
   const [picked, setPicked] = useState<string[]>(settings.services.filter((s) => s.visible).map((s) => s.id));
+  const [showServices, setShowServices] = useState(false);
   const [error, setError] = useState<ErrorCode | null>(null);
   const [pending, start] = useTransition();
 
-  const locked = !settings.whatsappConnected;
   const problem = slugMessage(slug) ?? (error === "SLUG_TAKEN" ? ERROR_MESSAGES.SLUG_TAKEN : null);
-  const link = (s: string) => `${typeof window === "undefined" ? "" : window.location.origin}/s/${s}`;
 
   function reset() {
     setError(null);
-    setOn(settings.on);
     setSlug(settings.slug ?? "");
     setNeedsOk(settings.needsOk);
+    setWindowDays(settings.windowDays);
+    setPayFull(settings.payFull);
+    setWaitlistOn(settings.waitlistOn);
     setPicked(settings.services.filter((s) => s.visible).map((s) => s.id));
+    setShowServices(false);
   }
 
   function save() {
     setError(null);
     start(async () => {
-      const res = await savePublicSettingsAction({ on, slug, needsOk, serviceIds: picked }).catch(() => null);
+      const res = await savePublicSettingsAction({ on, slug, needsOk, serviceIds: picked, windowDays, payFull, waitlistOn }).catch(() => null);
       if (!res?.ok) {
         setError(res && !res.ok ? res.code : "NETWORK");
         return;
       }
-      setOpen(false);
-      notify.success(on ? "Agendamento online ligado" : "Agendamento online desligado");
+      onOpenChange(false);
+      notify.success("Configurações salvas");
     });
-  }
-
-  async function copy() {
-    try {
-      await navigator.clipboard.writeText(link(settings.slug ?? slug));
-      notify.success("Link copiado");
-    } catch {
-      notify.problem(ERROR_MESSAGES.CLIPBOARD);
-    }
   }
 
   const canSave = !pending && !problem && (!on || !!slug);
   return (
-    <>
-      <div className="glass grid gap-3 rounded-[1.4rem] p-4">
-        <p className="font-bold">{settings.on ? "Ligado" : "Desligado"}</p>
-        <p className="text-sm font-semibold text-muted">
-          {settings.on && settings.slug
-            ? `Seus clientes marcam sozinhos em /s/${settings.slug}. Só aparecem horários livres.`
-            : "O cliente escolhe o serviço e o horário livre, confirma o telefone com um código no WhatsApp e agenda sem você."}
-        </p>
-        {locked ? (
-          <p className="rounded-2xl bg-soft px-4 py-3 text-sm font-semibold">{ERROR_MESSAGES.WHATSAPP_REQUIRED}</p>
-        ) : null}
-        <div className="flex flex-wrap gap-2">
-          {locked ? (
-            <Link href="/ajustes/whatsapp" className="btn-tint flex min-h-12 items-center rounded-full px-5 font-bold">
-              Conectar o WhatsApp
-            </Link>
-          ) : null}
-          {!locked || settings.on ? (
-            <button type="button" onClick={() => setOpen(true)} className="btn-tint min-h-12 rounded-full px-5 font-bold">
-              {settings.on ? "Editar" : "Configurar"}
-            </button>
-          ) : null}
-          {settings.on && settings.slug ? (
-            <button type="button" onClick={copy} className="min-h-12 rounded-full border border-line px-5 font-bold">
-              Copiar link
-            </button>
-          ) : null}
-        </div>
-      </div>
+    <Drawer.Root
+      direction={side}
+      open={open}
+      onOpenChange={(next) => {
+        onOpenChange(next);
+        reset();
+      }}
+      repositionInputs={false}
+    >
+      <Drawer.Portal>
+        <Drawer.Overlay className="fixed inset-0 z-50 bg-black/30" />
+        <Drawer.Content
+          className={sheetClass(
+            side,
+            "fixed inset-x-0 bottom-0 mx-auto max-h-[90dvh] max-w-[520px] rounded-t-3xl outline-none",
+            "sheet z-60 flex flex-col",
+          )}
+        >
+          <SidePanelClose />
+          <div className="min-h-0 flex-1 overflow-y-auto px-5 pt-4 md:px-0">
+            <Drawer.Title className="text-xl font-bold">Como funciona</Drawer.Title>
+            <Drawer.Description className="sr-only">Confirmação, período, pagamento, fila de espera, serviços e endereço do link</Drawer.Description>
 
-      <Drawer.Root
-        direction={side}
-        open={open}
-        onOpenChange={(next) => {
-          setOpen(next);
-          reset();
-        }}
-        repositionInputs={false}
-      >
-        <Drawer.Portal>
-          <Drawer.Overlay className="fixed inset-0 z-50 bg-black/30" />
-          <Drawer.Content
-            className={sheetClass(
-              side,
-              "fixed inset-x-0 bottom-0 mx-auto max-h-[90dvh] max-w-[520px] rounded-t-3xl outline-none",
-              "sheet z-60 flex flex-col",
+            <Block>
+              <TileTitle icon="check" tint="green" as="h3">
+                Quando o horário vale
+              </TileTitle>
+              <Segmented
+                label="Quando o horário vale"
+                value={needsOk}
+                onChange={setNeedsOk}
+                options={[
+                  { value: false, text: "Na hora" },
+                  { value: true, text: "Espera meu ok" },
+                ]}
+              />
+              {needsOk ? (
+                <p className="text-sm font-semibold text-muted">
+                  Você aprova ou recusa cada pedido no sino e decide o sinal ao aprovar. Só depois o cliente recebe a confirmação no WhatsApp.
+                </p>
+              ) : null}
+            </Block>
+
+            <Block>
+              <TileTitle icon="calendar" tint="blue" as="h3">
+                Agenda aberta para os próximos
+              </TileTitle>
+              <Segmented
+                label="Agenda aberta para os próximos"
+                value={windowDays}
+                onChange={setWindowDays}
+                options={WINDOWS.map((d) => ({ value: d, text: `${d} dias` }))}
+              />
+            </Block>
+
+            {needsOk ? null : (
+              <Block>
+                <TileTitle icon="wallet" tint="green" as="h3">
+                  Pagamento pelo link
+                </TileTitle>
+                {settings.payOnline ? (
+                  <Setting
+                    title="Deixar pagar tudo adiantado"
+                    hint="Pix ou cartão no seu Mercado Pago. Serviço com sinal sempre pede o sinal."
+                    checked={payFull}
+                    onChange={setPayFull}
+                  />
+                ) : (
+                  <>
+                    <p className="text-sm font-semibold text-muted">Conecte o Mercado Pago para o cliente pagar pelo link.</p>
+                    <Link href="/pagamentos?aba=configurar" className="btn-tint flex min-h-12 items-center justify-center rounded-full px-5 font-bold">
+                      Conectar Mercado Pago
+                    </Link>
+                  </>
+                )}
+              </Block>
             )}
-          >
-            <SidePanelClose />
-            <div className="min-h-0 flex-1 overflow-y-auto px-5 pt-4 md:px-0">
-              <Drawer.Title className="text-xl font-bold">Agendamento online</Drawer.Title>
-              <Drawer.Description className="sr-only">Endereço, serviços e confirmação do agendamento pelo link</Drawer.Description>
-              <div className="flex items-center justify-between gap-3 py-3">
-                <div>
-                  <p className="font-bold">Receber agendamentos pelo link</p>
-                  <p className="text-sm font-semibold text-muted">{on ? "Ligado" : "Desligado"}</p>
-                </div>
-                <Switch checked={on} onChange={setOn} label="Receber agendamentos pelo link" disabled={!settings.on && locked} />
-              </div>
 
-              <label htmlFor="public-slug" className="block pb-2 pt-2 text-xs font-bold uppercase tracking-wide text-muted">
-                Endereço
-              </label>
+            <Block>
+              <TileTitle icon="hourglass" tint="orange" as="h3">
+                Fila de espera
+              </TileTitle>
+              <Setting
+                title="Cliente entra na fila pelo link"
+                hint="Quando alguém desistir, quem está na fila recebe o horário no WhatsApp."
+                checked={waitlistOn}
+                onChange={setWaitlistOn}
+              />
+            </Block>
+
+            <Block>
+              <div className="flex min-h-11 items-center justify-between gap-3">
+                <TileTitle icon="scissors" tint="pink" as="h3">
+                  Serviços no link
+                </TileTitle>
+                <button
+                  type="button"
+                  aria-expanded={showServices}
+                  aria-label={`Serviços no link: ${picked.length} de ${settings.services.length}`}
+                  onClick={() => setShowServices(!showServices)}
+                  className="flex min-h-11 shrink-0 items-center gap-1 text-sm font-bold text-primary"
+                >
+                  {picked.length} de {settings.services.length}
+                  <Icon name={showServices ? "chevronUp" : "chevronRight"} size={16} />
+                </button>
+              </div>
+              {showServices ? (
+                settings.services.length ? (
+                  <ul className="grid gap-2">
+                    {settings.services.map((s) => (
+                      <li key={s.id}>
+                        <label className="flex min-h-12 items-center gap-3 rounded-2xl border border-line bg-surface px-4 font-bold">
+                          <input
+                            type="checkbox"
+                            checked={picked.includes(s.id)}
+                            onChange={() => setPicked(picked.includes(s.id) ? picked.filter((x) => x !== s.id) : [...picked, s.id])}
+                            className="size-5 accent-[var(--primary)]"
+                          />
+                          <span className="min-w-0 flex-1 truncate">{s.name}</span>
+                          <span className="shrink-0 text-sm font-semibold text-muted">
+                            {s.depositRequired ? "sinal: só WhatsApp" : `${s.durationMin} min`}
+                          </span>
+                        </label>
+                      </li>
+                    ))}
+                  </ul>
+                ) : (
+                  <p className="text-sm font-semibold text-muted">Nenhum serviço à venda. Cadastre um em Serviços.</p>
+                )
+              ) : null}
+            </Block>
+
+            <Block>
+              <TileTitle icon="link" tint="gray" as="h3">
+                <label htmlFor="public-slug">Endereço do link</label>
+              </TileTitle>
               <div
-                className={`flex min-h-12 items-center rounded-2xl border bg-surface px-4 text-sm font-semibold ${problem ? "border-fail" : "border-line"}`}
+                className={`flex min-h-12 items-center rounded-2xl border bg-surface px-4 text-base font-semibold ${problem ? "border-fail" : "border-line"}`}
               >
                 <span className="shrink-0 text-muted">/s/</span>
                 <input
@@ -157,69 +279,40 @@ export function SettingsSheet({ settings }: { settings: PublicSettings }) {
                   className="min-w-0 flex-1 bg-transparent py-3 outline-none"
                 />
               </div>
-              <p id="public-slug-help" role={problem ? "alert" : undefined} className={`pt-2 text-sm font-semibold ${problem ? "text-fail" : "text-muted"}`}>
+              <p id="public-slug-help" role={problem ? "alert" : undefined} className={`text-sm font-semibold ${problem ? "text-fail" : "text-muted"}`}>
                 {problem ?? 'Use de 3 a 30 letras, números ou hífen. Nomes como "admin" e "login" não podem.'}
               </p>
+            </Block>
 
-              <p className="pb-2 pt-5 text-xs font-bold uppercase tracking-wide text-muted">Serviços que aparecem</p>
-              {settings.services.length ? (
-                <ul className="grid gap-2">
-                  {settings.services.map((s) => (
-                    <li key={s.id}>
-                      <label className="flex min-h-12 items-center gap-3 rounded-2xl border border-line bg-surface px-4 font-bold">
-                        <input
-                          type="checkbox"
-                          checked={picked.includes(s.id)}
-                          onChange={() => setPicked(picked.includes(s.id) ? picked.filter((x) => x !== s.id) : [...picked, s.id])}
-                          className="size-5 accent-[var(--primary)]"
-                        />
-                        <span className="min-w-0 flex-1 truncate">{s.name}</span>
-                        <span className="shrink-0 text-sm font-semibold text-muted">
-                          {s.depositRequired ? "sinal: só WhatsApp" : `${s.durationMin} min`}
-                        </span>
-                      </label>
-                    </li>
-                  ))}
-                </ul>
-              ) : (
-                <p className="text-sm font-semibold text-muted">Nenhum serviço à venda. Cadastre um em Serviços.</p>
-              )}
-
-              <p className="pb-2 pt-5 text-xs font-bold uppercase tracking-wide text-muted">Quando o cliente marca</p>
-              <div role="group" aria-label="Quando o cliente marca" className="grid gap-2">
-                <button type="button" aria-pressed={!needsOk} onClick={() => setNeedsOk(false)} className={radio}>
-                  Vale na hora
-                </button>
-                <button type="button" aria-pressed={needsOk} onClick={() => setNeedsOk(true)} className={radio}>
-                  Espera meu ok
-                </button>
-              </div>
-              {needsOk ? (
-                <p className="pt-2 text-sm font-semibold text-muted">
-                  Você aprova ou recusa cada pedido no sino. Só depois o cliente recebe a confirmação no WhatsApp.
-                </p>
-              ) : null}
-
-              {error && error !== "SLUG_TAKEN" ? (
-                <p role="alert" className="mt-4 rounded-2xl bg-fail-bg px-4 py-3 text-sm font-semibold text-fail">
-                  {messageFor(error)}
-                </p>
-              ) : null}
-            </div>
-            <div className="px-5 pt-3 pb-[max(env(safe-area-inset-bottom),20px)] md:px-0 md:pb-0">
-              <button
-                type="button"
-                onClick={save}
-                disabled={!canSave}
-                className="btn-tint flex min-h-13 w-full items-center justify-center gap-2 rounded-full px-5 font-bold disabled:opacity-60"
-              >
-                {pending ? <span className="spin" aria-hidden="true" /> : null}
-                {pending ? "Salvando…" : "Salvar"}
-              </button>
-            </div>
-          </Drawer.Content>
-        </Drawer.Portal>
-      </Drawer.Root>
-    </>
+            {error && error !== "SLUG_TAKEN" ? (
+              <p role="alert" className="mt-4 rounded-2xl bg-fail-bg px-4 py-3 text-sm font-semibold text-fail">
+                {messageFor(error)}
+              </p>
+            ) : null}
+          </div>
+          <div className="flex gap-2 px-5 pt-3 pb-[max(env(safe-area-inset-bottom),20px)] md:px-0 md:pb-0">
+            <button
+              type="button"
+              onClick={() => {
+                onOpenChange(false);
+                reset();
+              }}
+              className="min-h-13 flex-1 rounded-full border border-line px-5 font-bold"
+            >
+              Cancelar
+            </button>
+            <button
+              type="button"
+              onClick={save}
+              disabled={!canSave}
+              className="btn-tint flex min-h-13 flex-1 items-center justify-center gap-2 rounded-full px-5 font-bold disabled:opacity-60"
+            >
+              {pending ? <span className="spin" aria-hidden="true" /> : null}
+              {pending ? "Salvando…" : "Salvar"}
+            </button>
+          </div>
+        </Drawer.Content>
+      </Drawer.Portal>
+    </Drawer.Root>
   );
 }
