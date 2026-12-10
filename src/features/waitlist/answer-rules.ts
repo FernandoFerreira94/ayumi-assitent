@@ -96,6 +96,12 @@ export function parseWaitPref(raw: string): { weekdays: number[]; shifts: Shift[
   return { weekdays: [...days].sort((a, b) => a - b), shifts };
 }
 
+/** Só a saudação do começo ("boa tarde!", "bom dia, tudo bem?"): sobra o que a cliente de fato pediu ("" = só cumprimentou). */
+export function stripGreeting(raw: string): string {
+  const t = plain(raw).replace(/^(bom dia|boa tarde|boa noite)\b( (tudo bem|td bem|tudo bom|como vai))?/, "").trim();
+  return t === plain(raw) ? raw : t;
+}
+
 /** Pedido para sair da lista ("pode tirar", "não quero mais", "me tira da lista"). */
 export function wantsOut(raw: string): boolean {
   const t = plain(raw);

@@ -25,6 +25,7 @@ import {
   changedText,
   parseOfferNumber,
   parseWaitPref,
+  stripGreeting,
   prefFromDatePref,
   wantsOut,
   type OfferStage,
@@ -190,7 +191,8 @@ async function decide(c: Ctx, deps: Deps): Promise<Decision> {
     if (n === null && parseIntent(text) === "confirm") return { kind: "keep" };
   }
   // declined e ask_day: o dia escrito (regra; só no ask_day a IA lê o dia)
-  const rule = n === null ? parseWaitPref(text) : null;
+  // Saudação sozinha ("boa tarde") não é preferência de turno: tira o cumprimento antes de ler
+  const rule = n === null ? parseWaitPref(stripGreeting(text)) : null;
   if (rule) return { kind: "pref", ...rule };
   if (offer.stage === "ask_day" && n === null && c.aiEnabled && deps.extractDate) {
     const p = await deps.extractDate(text, today).catch(() => null);
@@ -271,6 +273,18 @@ type Booked = { kind: "accepted"; appointmentId: string } | { kind: "taken" } | 
 
 /** Aceite: trava a agenda, reconfere o horário e agenda; ocupado = TAKEN (a cliente segue na lista). */
 async function book(c: Ctx, now: Date): Promise<Booked> {
+  try {
+    return await bookInTx(c, now);
+  } catch (e) {
+    if (e instanceof StageLost) return { kind: "gone" };
+    throw e;
+  }
+}
+
+/** A oferta mudou de etapa no meio do aceite: desfaz a transação inteira (sem agendamento). */
+class StageLost extends Error {}
+
+async function bookInTx(c: Ctx, now: Date): Promise<Booked> {
   const { offer } = c;
   const date = todayStr(offer.slotStart);
   const time = formatTime(offer.slotStart);
@@ -309,7 +323,7 @@ async function book(c: Ctx, now: Date): Promise<Booked> {
       await moveStage(tx, offer, "handoff", now);
       return { kind: "handoff" };
     }
-    await moveStage(tx, offer, "accepted", now);
+    if (!(await moveStage(tx, offer, "accepted", now))) throw new StageLost();
     await tx.update(waitlistOffers).set({ appointmentId: ins.data.id }).where(eq(waitlistOffers.id, offer.id));
     return { kind: "accepted", appointmentId: ins.data.id };
   });
@@ -343,7 +357,7 @@ export async function answerOffer(c: Ctx, deps: Deps): Promise<void> {
   switch (d.kind) {
     case "handoff":
       if (await move("handoff"))
-        await notifyOwner(c, deps, `${first} respondeu a oferta: confira a conversa`, c.media ? "" : c.text.slice(0, 140));
+        await notifyOwner(c, deps, `${first} respondeu a oferta: confira a conversa`, "");
       return;
     case "decline":
       if (await move("declined")) await replyToClient(c, deps, KEEP_OR_CHANGE_TEXT, true);

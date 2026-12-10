@@ -1,5 +1,6 @@
 import { describe, expect, it } from "vitest";
 import {
+  stripGreeting,
   OPEN_STAGES,
   changedText,
   offerText,
@@ -70,4 +71,13 @@ it("changedText e prefFromDatePref", () => {
 
 it("OPEN_STAGES", () => {
   expect(OPEN_STAGES).toEqual(["offered", "declined", "ask_day"]);
+});
+
+describe("stripGreeting", () => {
+  it("tira só a saudação do começo", () => {
+    expect(stripGreeting("boa tarde")).toBe("");
+    expect(stripGreeting("Bom dia, tudo bem?")).toBe("");
+    expect(stripGreeting("boa tarde! pode ser quinta à tarde")).toBe("pode ser quinta a tarde");
+    expect(stripGreeting("pode ser à tarde")).toBe("pode ser à tarde");
+  });
 });

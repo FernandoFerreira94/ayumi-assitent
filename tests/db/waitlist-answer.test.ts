@@ -204,6 +204,63 @@ d("resposta da cliente à oferta da lista de espera (Postgres real)", () => {
     expect(sent).toEqual([]);
   });
 
+  it('"boa tarde" em declined e em ask_day não muda a preferência nem manda CHANGED', async () => {
+    for (const stage of ["declined", "ask_day"]) {
+      const { entry, offer } = await open(stage);
+      extractDate.mockResolvedValueOnce(null);
+      sent.length = 0;
+      await say("boa tarde");
+      const e = await entryRow(entry);
+      expect(e.weekdays).toEqual([4]);
+      expect(e.shifts).toEqual(["tarde"]);
+      expect((await offerRow(offer)).stage).toBe("handoff");
+      expect(sent).toEqual([]);
+      await admin`delete from waitlist_entries where tenant_id = ${T}`;
+    }
+  });
+
+  it('"bom dia, tudo bem?" em declined vira handoff sem mudar nada', async () => {
+    const { entry, offer } = await open("declined");
+    await say("bom dia, tudo bem?");
+    expect((await entryRow(entry)).shifts).toEqual(["tarde"]);
+    expect((await offerRow(offer)).stage).toBe("handoff");
+    expect(sent).toEqual([]);
+  });
+
+  it('"boa tarde! pode ser quinta à tarde" em ask_day muda para quinta/tarde', async () => {
+    const { entry, offer } = await open("ask_day");
+    await say("boa tarde! pode ser quinta à tarde");
+    const e = await entryRow(entry);
+    expect(e.weekdays).toEqual([4]);
+    expect(e.shifts).toEqual(["tarde"]);
+    expect((await offerRow(offer)).stage).toBe("changed");
+  });
+
+  it("recusa com preferência=true e o dia no texto vai direto para changed", async () => {
+    const { entry, offer } = await open();
+    classify.mockResolvedValueOnce({ intent: "cancel", confidence: 0.95, preference: true });
+    extractDate.mockResolvedValueOnce({ date: "2030-05-18", time: null, period: null }); // sábado
+    await say("não posso nesse, só sábado");
+    expect((await entryRow(entry)).weekdays).toEqual([6]);
+    expect((await offerRow(offer)).stage).toBe("changed");
+    expect(sent).toEqual([R.changedText([6], [])]);
+  });
+
+  it("mídia numa oferta aberta vira handoff sem resposta", async () => {
+    const { offer } = await open();
+    await say("[áudio]", { media: true });
+    expect((await offerRow(offer)).stage).toBe("handoff");
+    expect(sent).toEqual([]);
+    expect(pushes[0]).toMatchObject({ title: "Ana respondeu a oferta: confira a conversa", body: "" });
+  });
+
+  it("o aviso de handoff não leva o texto da cliente", async () => {
+    await open();
+    classify.mockResolvedValueOnce({ intent: "other", confidence: 0.99 });
+    await say("depende do meu segredo");
+    expect(pushes[0].body).toBe("");
+  });
+
   it("recado longo é conversa: nada muda, nada sai", async () => {
     const { offer } = await open();
     await say("x".repeat(250));
