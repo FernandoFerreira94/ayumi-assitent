@@ -1,10 +1,10 @@
 import type { Email } from "@/lib/email";
 
-const esc = (s: string) =>
+export const esc = (s: string) =>
   s.replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" })[c]!);
 
 /** Data no fuso de São Paulo, `dd/mm/aaaa` (o responsável lê a data em horário local). */
-function dateBR(d: Date): string {
+export function dateBR(d: Date): string {
   return new Intl.DateTimeFormat("pt-BR", { timeZone: "America/Sao_Paulo", day: "2-digit", month: "2-digit", year: "numeric" }).format(d);
 }
 
