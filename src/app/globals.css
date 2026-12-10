@@ -3011,6 +3011,19 @@ textarea {
   .sidenav-new .sidenav-icon {
     transition: transform 0.35s var(--spring);
   }
+  /* Campo "Buscar no Bubbly": é um botão com cara de campo (abre a busca por cima da tela) */
+  .sidenav-search {
+    flex: none;
+    width: 44px;
+    margin-bottom: 8px;
+    border: 1px solid var(--line);
+    background: #fff;
+    color: var(--muted);
+  }
+  .sidenav-search .sidenav-kbd {
+    color: var(--muted);
+    background: var(--soft);
+  }
   .sidenav-icon {
     width: 22px;
     height: 22px;
@@ -3158,7 +3171,8 @@ textarea {
     justify-content: flex-start;
     padding: 0 12px;
   }
-  .sidenav-new {
+  .sidenav-new,
+  .sidenav-search {
     width: auto;
     white-space: nowrap;
   }
