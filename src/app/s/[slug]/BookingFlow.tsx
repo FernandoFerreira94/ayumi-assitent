@@ -240,11 +240,14 @@ export function BookingFlow({
       if (!list) return setStep((cur) => (cur === "slot" ? "service" : cur));
       if (list.length === 0) return setStep("none");
       if (pre) {
-        if (list.find((d) => d.date === pre.date)?.times.includes(pre.time)) {
+        const day = list.find((d) => d.date === pre.date);
+        if (day?.times.includes(pre.time)) {
           setDate(pre.date);
           return setTime(pre.time);
         }
         setError({ message: "Esse horário já foi pego" });
+        // Mostra os outros horários do mesmo dia do convite, quando ainda houver
+        if (day) return setDate(day.date);
       }
       setDate(list[0].date);
     });

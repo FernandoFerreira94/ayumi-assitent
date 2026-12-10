@@ -6,6 +6,7 @@ import { usePathname } from "next/navigation";
 import { useRef, useState } from "react";
 import { Icon } from "@/components/ui/Icon";
 import { openNewAppointment } from "@/features/appointments/QuickBook";
+import { openSearch } from "@/features/search/open";
 import { NAV_ICONS } from "./nav-icons";
 import type { WhatsAppState } from "@/features/shell/status";
 import { ADMIN_NAV_ITEM, NAV_GROUPS, NAV_ITEMS, isNavActive, type NavIconKey, type NavItem } from "./nav-items";
@@ -144,6 +145,22 @@ export function SideNav({
       className="sidenav"
     >
       <SideNavBrand href="/agenda" label="Bubbly, início" subtitle={userName} />
+      <button
+        type="button"
+        className="sidenav-link sidenav-search"
+        title="Buscar (Ctrl K)"
+        data-tip-title="Buscar no Bubbly"
+        data-tip-hint="Telas, seções e folhas do app."
+        onClick={() => openSearch()}
+      >
+        <Icon name="search" size={22} className="sidenav-icon" />
+        <span data-sn-text className="sr-only xl:not-sr-only xl:flex-1 xl:whitespace-nowrap xl:text-left">
+          Buscar no Bubbly
+        </span>
+        <kbd aria-hidden="true" className="sidenav-kbd">
+          Ctrl K
+        </kbd>
+      </button>
       <button type="button" className="sidenav-new" title="Novo agendamento (N)" onClick={() => openNewAppointment()}>
         <NavIcon name="novo" />
         <span data-sn-text className="sr-only xl:not-sr-only xl:flex-1 xl:whitespace-nowrap xl:text-left">
