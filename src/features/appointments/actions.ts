@@ -530,6 +530,8 @@ export async function rescheduleAppointment(
   replace?: { reservedId: string; notifyClient: boolean },
   /** Desfazer do arraste: devolve o horario antigo, mesmo que ja tenha passado. */
   isUndo = false,
+  /** Arraste entre colunas: passa para esta profissional. */
+  professionalId?: string | null,
 ): Promise<
   ActionResult<{ sync: SyncResult; moved: boolean; notice: RescheduleNoticeResult | null; linkCleared: boolean }>
 > {
@@ -555,6 +557,11 @@ export async function rescheduleAppointment(
   const startsAt = toInstant(p.data.date, p.data.time);
   const endsAt = new Date(startsAt.getTime() + p.data.durationMin * 60_000);
   try {
+    // Só vale a profissional que o agendar também aceitaria (ativa, deste salão) e que este login pode mexer
+    const to = professionalId ?? undefined;
+    if (to && (bookingProfessionalId(await loadAgendaScope(me), to) !== to || !canAs(me, "agenda.edit", to))) {
+      return fail("FORBIDDEN");
+    }
     const res = await withTenant(tenantId, async (tx) => {
       if (!(await mayEditAppointments(tx, me, [p.data.id]))) return fail("FORBIDDEN");
       // Atendimento futuro não vai para um horário que já venceu (corrigir quem passou e o Desfazer recente seguem livres)
@@ -571,6 +578,7 @@ export async function rescheduleAppointment(
         endsAt,
         p.data.notifyClient ? "now" : "skip",
         p.data.replace,
+        to,
       );
       if (moved.ok && moved.data.moved) await clampOpenDepositCharge(tx, p.data.id, startsAt);
       return moved;

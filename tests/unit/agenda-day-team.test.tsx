@@ -1,5 +1,5 @@
-import { fireEvent, render, screen } from "@testing-library/react";
-import { beforeEach, describe, expect, it, vi } from "vitest";
+import { act, fireEvent, render, screen } from "@testing-library/react";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 vi.mock("next/navigation", () => ({ useSearchParams: () => new URLSearchParams() }));
 vi.mock("@/features/appointments/actions", () => ({ rescheduleAppointment: vi.fn() }));
@@ -13,6 +13,7 @@ vi.mock("@/features/appointments/NewAppointmentSheet", () => ({
 }));
 
 const { AgendaDay } = await import("@/features/appointments/AgendaDay");
+const { rescheduleAppointment } = await import("@/features/appointments/actions");
 type Props = Parameters<typeof AgendaDay>[0];
 
 function screenWidth(wide: boolean) {
@@ -144,5 +145,51 @@ describe("linha do dia em colunas por profissional", () => {
     render(day({ team: undefined, appointments: [{ ...appt("a", "p2", "rosa", 600), proColor: undefined }] }));
     expect(screen.queryByRole("columnheader")).toBeNull();
     expect(screen.getByRole("button", { name: /Cliente a/ })).toHaveAttribute("data-color", "mel");
+  });
+});
+
+describe("arrastar para outra coluna", () => {
+  // jsdom não tem PointerEvent: sem isso o fireEvent perde botão e posição
+  beforeEach(() => {
+    screenWidth(true);
+    vi.useFakeTimers();
+    window.PointerEvent = class extends MouseEvent {
+      pointerId = 1;
+    } as never;
+    vi.mocked(rescheduleAppointment).mockReset();
+    vi.mocked(rescheduleAppointment).mockResolvedValue({ ok: false, code: "UNKNOWN" } as never);
+  });
+  afterEach(() => vi.useRealTimers());
+
+  /** Segura o card da Bia (2ª coluna) e solta em x (colunas de 200 px depois dos 48 px das horas). */
+  function dragTo(x: number) {
+    const { container } = render(day());
+    container.querySelector<HTMLElement>(".ag-grid")!.getBoundingClientRect = () =>
+      ({ left: 0, top: 0, width: 648, height: 1368 }) as DOMRect;
+    fireEvent.pointerDown(screen.getByRole("button", { name: /Cliente a/ }), { button: 0, clientX: 300, clientY: 400 });
+    act(() => void vi.advanceTimersByTime(500));
+    fireEvent.pointerMove(window, { clientX: x, clientY: 400 });
+    fireEvent.pointerUp(window, { clientX: x, clientY: 400 });
+  }
+
+  it("pergunta antes e só então grava a nova profissional", () => {
+    dragTo(100);
+    expect(screen.getByRole("alertdialog")).toHaveTextContent("Passar para Ana?");
+    expect(rescheduleAppointment).not.toHaveBeenCalled();
+    act(() => void fireEvent.click(screen.getByRole("button", { name: "Passar" })));
+    expect(rescheduleAppointment).toHaveBeenCalledWith("a", "2030-01-07", "10:00", 60, false, undefined, false, "p1");
+  });
+
+  it("Voltar não grava nada e o card fica na coluna de antes", () => {
+    dragTo(100);
+    act(() => void fireEvent.click(screen.getByRole("button", { name: "Voltar" })));
+    expect(rescheduleAppointment).not.toHaveBeenCalled();
+    expect(screen.getByRole("button", { name: /Cliente a/, hidden: true }).style.left).toContain("33.3333%");
+  });
+
+  it("soltar na própria coluna no mesmo horário não faz nada", () => {
+    dragTo(320);
+    expect(screen.queryByRole("alertdialog")).toBeNull();
+    expect(rescheduleAppointment).not.toHaveBeenCalled();
   });
 });
