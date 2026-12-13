@@ -213,12 +213,10 @@ function RefundSheet({
   );
 }
 
-export type PackageCard = {
-  id: string;
-  name: string;
-  left: number;
-  total: number;
-  until: string | null;
+type PackageSessions = { id: string; name: string; left: number; total: number; until: string | null; expired?: boolean };
+
+/** Preço e pagamento do pacote: dinheiro do salão, só a dona recebe do servidor. */
+type PackageMoney = {
   /** AAAA-MM-DD, para o texto do saldo */
   expiresOn: string | null;
   payState: "scheduled" | "awaiting" | "paid";
@@ -231,7 +229,9 @@ export type PackageCard = {
   balanceCents?: number | null;
   balanceLinkAt?: string | null;
   balanceLinkExpired?: boolean;
-}[];
+};
+
+export type PackageCard = (PackageSessions | (PackageSessions & PackageMoney))[];
 
 /**
  * Pacotes da cliente na ficha (sessões que restam e validade) e "Vender pacote". `canSell` falso (gerente,
@@ -280,30 +280,30 @@ export function ClientPackages({
       {packages.length ? (
         <ul className="divide-y divide-line border-t border-line">
           {packages.map((p) => {
-            const badge = (
+            const money = canSell && "payState" in p ? p : null;
+            const badge = money ? (
               <PackagePayBadge
                 pkg={{
                   id: p.id,
-                  payState: p.payState,
-                  awaitingCents: p.awaitingCents,
-                  linkAt: p.linkAt,
-                  linkExpired: p.linkExpired,
-                  balanceCents: p.balanceCents,
-                  balanceLinkAt: p.balanceLinkAt,
-                  balanceLinkExpired: p.balanceLinkExpired,
-                  priceCents: p.priceCents,
-                  paidCents: p.paidCents,
+                  payState: money.payState,
+                  awaitingCents: money.awaitingCents,
+                  linkAt: money.linkAt,
+                  linkExpired: money.linkExpired,
+                  balanceCents: money.balanceCents,
+                  balanceLinkAt: money.balanceLinkAt,
+                  balanceLinkExpired: money.balanceLinkExpired,
+                  priceCents: money.priceCents,
+                  paidCents: money.paidCents,
                   left: p.left,
                   sessionsTotal: p.total,
-                  expiresOn: p.expiresOn,
+                  expiresOn: money.expiresOn,
                 }}
                 clientFirstName={firstName(clientName)}
                 clientHasPhone={phone !== ""}
-                hideMoney={!canSell}
                 onChanged={onChanged}
               />
-            );
-            return p.payState !== "paid" ? (
+            ) : null;
+            return money && money.payState !== "paid" ? (
               <li key={p.id} className="grid gap-2 py-2 text-sm">
                 <span className="min-w-0 font-semibold">{p.name}</span>
                 {badge}
@@ -329,7 +329,7 @@ export function ClientPackages({
                         packageName: p.name,
                         used: p.total - p.left,
                         total: p.total,
-                        expiresOn: p.expiresOn,
+                        expiresOn: money?.expiresOn ?? null,
                         next: null,
                       })}
                       triggerClassName="btn-tint inline-flex min-h-9 items-center justify-center rounded-full px-3 text-xs font-bold"

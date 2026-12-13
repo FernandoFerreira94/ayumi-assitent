@@ -13,8 +13,9 @@ vi.mock("@/features/messaging/evolution", () => ({
   }),
 }));
 const session = vi.hoisted(() => ({ tenantId: "" }));
+vi.mock("next/headers", () => ({ cookies: async () => ({ get: () => undefined }), headers: async () => new Headers() }));
 vi.mock("@/lib/tenant", () => {
-  const who = async () => ({ tenantId: session.tenantId, userId: null });
+  const who = async () => ({ tenantId: session.tenantId, userId: null, role: "owner" as const, professionalId: null });
   return { requireTenant: who, requireWritableTenant: who };
 });
 vi.mock("next/cache", () => ({ revalidatePath: vi.fn() }));

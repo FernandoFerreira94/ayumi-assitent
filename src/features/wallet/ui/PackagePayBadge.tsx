@@ -64,15 +64,12 @@ export function PackagePayBadge({
   pkg,
   clientFirstName,
   clientHasPhone = false,
-  hideMoney = false,
   onChanged,
 }: {
   pkg: PackagePayInfo;
   clientFirstName: string;
   /** O link do restante vai pelo WhatsApp: sem telefone o botão não aparece */
   clientHasPhone?: boolean;
-  /** Gerente e profissional veem as sessões, não o valor pago (dinheiro do salão é da dona) */
-  hideMoney?: boolean;
   onChanged: () => void;
 }) {
   const [pending, start] = useTransition();
@@ -128,7 +125,7 @@ export function PackagePayBadge({
       <div className="grid gap-1">
         <span className={`${pill} justify-self-start bg-ok-bg text-ok`}>Ativo</span>
         <p className="text-xs font-semibold text-muted">
-          {hideMoney ? null : `${formatBRL(pkg.paidCents ?? pkg.priceCents)} pago · `}{pkg.left} de {pkg.sessionsTotal} sessões · {expiryText(pkg.expiresOn)}
+          {formatBRL(pkg.paidCents ?? pkg.priceCents)} pago · {pkg.left} de {pkg.sessionsTotal} sessões · {expiryText(pkg.expiresOn)}
         </p>
       </div>
     );
