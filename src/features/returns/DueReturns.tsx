@@ -3,6 +3,7 @@
 import { useState } from "react";
 import { CHAT_BUTTON, ChatGlyph, ChatSheet } from "@/features/messaging/ChatSheet";
 import { openReturnPrompt } from "./ReturnPrompt";
+import { TileTitle } from "@/components/ui/Icon";
 
 export type DueReturn = {
   appointmentId: string;
@@ -40,8 +41,10 @@ export function DueReturns({ items }: { items: DueReturn[] }) {
   const btn = "inline-flex min-h-11 items-center justify-center gap-1.5 rounded-full px-3.5 text-sm font-bold";
   return (
     <section aria-labelledby="para-chamar" className="glass mb-3 rounded-2xl px-4 py-3">
-      <h2 id="para-chamar" className="flex items-baseline justify-between gap-2 pb-1">
-        <span className="text-base font-bold">Para chamar</span>
+      <h2 id="para-chamar" className="flex items-center justify-between gap-2 pb-1">
+        <TileTitle icon="phone" tint="green" className="text-base">
+          Para chamar
+        </TileTitle>
         <span className="text-xs font-semibold text-muted">
           {items.length === 1 ? "1 retorno" : `${items.length} retornos`} sem horário
         </span>

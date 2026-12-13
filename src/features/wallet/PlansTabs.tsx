@@ -3,7 +3,7 @@
 import { useState, type ReactNode } from "react";
 
 const tab =
-  "min-h-11 flex-1 rounded-full px-2 text-sm font-bold text-muted transition-colors aria-selected:bg-surface aria-selected:text-primary-text aria-selected:shadow-sm md:text-base";
+  "min-h-11 flex-1 rounded-full px-2 text-sm font-bold text-muted transition-colors aria-selected:bg-primary aria-selected:text-on-primary aria-selected:shadow-sm md:text-base";
 
 export type PlansTab = "clientes" | "pacotes" | "promocoes";
 const TABS: { id: PlansTab; label: string }[] = [

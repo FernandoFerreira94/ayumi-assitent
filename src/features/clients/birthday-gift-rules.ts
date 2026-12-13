@@ -1,5 +1,6 @@
 // Regras puras do presente de aniversário (sem banco): seguras para o navegador.
 import { addDays } from "@/lib/dates";
+import { birthdayOn } from "./birthday-rules";
 
 /** Faixas aceitas na oferta (Ajustes > Mensagens > Aniversário); o banco confere de novo (CHECK da 0111). */
 export const OFFER_PCT = { min: 5, max: 50 } as const;
@@ -24,4 +25,17 @@ export function parseOffer(pctRaw: string, daysRaw: string): { pct: number; days
   const pct = num(pctRaw);
   const days = num(daysRaw);
   return inRange(pct, OFFER_PCT) && inRange(days, OFFER_DAYS) ? { pct, days } : null;
+}
+
+/**
+ * O presente só nasce para quem faz aniversário hoje (29/02 vale em 28/02 nos anos não bissextos, via `birthdayOn`) e
+ * não está anonimizada. `null` = pode; senão o código do erro. Cliente de outro estabelecimento chega como `undefined`.
+ */
+export function giftBlock(
+  client: { birthDay: number | null; birthMonth: number | null; anonymizedAt: Date | null } | undefined,
+  today: string,
+): "NOT_FOUND" | "NOT_BIRTHDAY" | null {
+  if (!client || client.anonymizedAt) return "NOT_FOUND";
+  if (client.birthDay == null || client.birthMonth == null) return "NOT_BIRTHDAY";
+  return birthdayOn({ day: client.birthDay, month: client.birthMonth }, today) ? null : "NOT_BIRTHDAY";
 }

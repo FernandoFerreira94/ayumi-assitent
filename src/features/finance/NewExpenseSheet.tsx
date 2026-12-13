@@ -1,5 +1,6 @@
 "use client";
 
+import { usePathname, useRouter, useSearchParams } from "next/navigation";
 import { useActionState, useState } from "react";
 import { Drawer } from "vaul";
 import { SHEET_SCROLL, SidePanelClose, sheetClass, useSheetSide } from "@/components/ui/AdaptiveSheet";
@@ -28,6 +29,7 @@ export function NewExpenseSheet({
   today,
   recurring = false,
   categories,
+  openFromUrl = false,
 }: {
   /** Dia sugerido para a despesa avulsa */
   date: string;
@@ -37,11 +39,35 @@ export function NewExpenseSheet({
   recurring?: boolean;
   /** Categorias criadas pelo salão (sem elas, o seletor busca sozinho) */
   categories?: CustomCategoryRow[];
+  /** Abre sozinha com `?abrir=despesa` (destino da busca) e tira o parâmetro da URL ao fechar. Só a instância principal da tela. */
+  openFromUrl?: boolean;
 }) {
   const side = useSheetSide();
+  const router = useRouter();
+  const pathname = usePathname();
+  const params = useSearchParams();
+  const wantsOpen = params.get("abrir") === "despesa";
   const [open, setOpen] = useState(false);
   const [amount, setAmount] = useState("");
   const [repeat, setRepeat] = useState(recurring);
+  // Vale também com a tela já aberta: a busca navega para a mesma rota com o parâmetro novo
+  // (ajuste de estado durante a renderização, sem efeito: abre uma vez por vez que o parâmetro aparece)
+  const [urlSeen, setUrlSeen] = useState(false);
+  if (openFromUrl && wantsOpen !== urlSeen) {
+    setUrlSeen(wantsOpen);
+    if (wantsOpen) {
+      setOpen(true);
+      setRepeat(recurring);
+    }
+  }
+  /** Tira `?abrir=despesa` da URL (mantém o resto, como o mês); sem isso a busca não reabriria a folha na mesma tela. */
+  const clearUrl = () => {
+    if (!openFromUrl || !wantsOpen) return;
+    const rest = new URLSearchParams(params);
+    rest.delete("abrir");
+    const qs = rest.toString();
+    router.replace(qs ? `${pathname}?${qs}` : pathname, { scroll: false });
+  };
   const [dueDay, setDueDay] = useState(Number(today.slice(8, 10)));
   const ym = today.slice(0, 7);
   const [state, action] = useActionState(async (prev: ActionResult | null, fd: FormData) => {
@@ -50,6 +76,7 @@ export function NewExpenseSheet({
       notify.success(repeat ? "Despesa fixa salva" : "Despesa lançada");
       setAmount("");
       setOpen(false);
+      clearUrl();
     } else if (res.code !== "VALIDATION") notify.error(res.code);
     return res;
   }, null);
@@ -63,6 +90,7 @@ export function NewExpenseSheet({
       onOpenChange={(o) => {
         setOpen(o);
         if (o) setRepeat(recurring);
+        else clearUrl();
       }}
     >
       <Drawer.Trigger

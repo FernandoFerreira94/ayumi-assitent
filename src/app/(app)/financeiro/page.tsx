@@ -14,6 +14,9 @@ import { NewExpenseSheet } from "@/features/finance/NewExpenseSheet";
 import { RecurringCard } from "@/features/finance/RecurringCard";
 import { listRecurring } from "@/features/finance/recurring";
 import { launchRecurringOnOpen } from "@/features/finance/recurring-run";
+import { GoalBar } from "@/features/finance/GoalBar";
+import { goalProgress } from "@/features/finance/goal";
+import { loadGoal } from "@/features/finance/goal-data";
 import { isMonth, monthRange, shiftMonth } from "@/features/finance/period";
 import { ServicePie } from "@/features/finance/ServicePie";
 import { summarize } from "@/features/finance/summary";
@@ -21,7 +24,7 @@ import { byMonth, monthsUpTo, noShows, topClients } from "@/features/finance/ins
 import { MonthlyBars } from "@/features/finance/MonthlyBars";
 import { PaymentList } from "@/features/finance/PaymentList";
 import { splitPayments } from "@/features/finance/payments";
-import { cashInRange, getWalletSettings } from "@/features/wallet/core";
+import { cashInRange, feesInRange, getWalletSettings } from "@/features/wallet/core";
 import { walletGuide } from "@/features/wallet/rules";
 import { WalletRulesSheet } from "@/features/wallet/WalletRulesSheet";
 import { formatBRL, todayStr } from "@/lib/dates";
@@ -60,17 +63,19 @@ export default async function FinanceiroPage({ searchParams }: PageProps<"/finan
   const first = monthRange(months[0]);
   // Mês atual: garante as despesas fixas do mês mesmo se o worker não rodou na virada
   if (ym === today.slice(0, 7)) await launchRecurringOnOpen(tenantId);
-  const { rows, spent, history, historySpent, cash, policy, fixed, custom } = await withTenant(
+  const { rows, spent, history, historySpent, cash, fees, policy, fixed, custom, goal } = await withTenant(
     tenantId,
     async (tx) => ({
       rows: await listDay(tx, range),
       cash: await cashInRange(tx, range),
+      fees: await feesInRange(tx, range),
       policy: await getWalletSettings(tx),
       spent: await listExpenses(tx, dates[0], dates[1]),
       history: await listDay(tx, [first.range[0], range[1]]),
       historySpent: await listExpenses(tx, first.dates[0], dates[1]),
       fixed: await listRecurring(tx),
       custom: await listCustomCategories(tx),
+      goal: await loadGoal(tx, today),
     }),
   );
   const molds = Object.fromEntries(fixed.map((f) => [f.id, f.amountCents]));
@@ -80,6 +85,14 @@ export default async function FinanceiroPage({ searchParams }: PageProps<"/finan
   const missed = noShows(rows);
   const s = summarize(rows);
   const pay = splitPayments(rows);
+  const goalState = goal.goalCents
+    ? goalProgress({
+        goalCents: goal.goalCents,
+        earnedCents: s.received,
+        doneCount: s.doneCount,
+        fallbackTicketCents: goal.fallbackTicketCents,
+      })
+    : null;
   const spentCents = spent.reduce((t, e) => t + e.amountCents, 0);
   const balance = s.received - spentCents;
   const sheetDate = ym === today.slice(0, 7) ? today : dates[0];
@@ -125,6 +138,17 @@ export default async function FinanceiroPage({ searchParams }: PageProps<"/finan
                 Ganhos
               </dt>
               <dd className="font-bold tabular-nums">{formatBRL(s.received)}</dd>
+              {/* Ganhos segue bruto; taxas e líquido só aparecem quando houve taxa de cartão no mês (taxa real cobrada no mês, pela data do pagamento; pode incluir sinal de atendimento ainda não concluído) */}
+              {fees !== 0 ? (
+                <>
+                  <dd className="text-xs font-semibold text-muted">
+                    Taxas do cartão <span className="tabular-nums">{fees > 0 ? "-" : "+"}{formatBRL(Math.abs(fees))}</span>
+                  </dd>
+                  <dd className="text-xs font-bold">
+                    Líquido <span className="tabular-nums">{formatBRL(s.received - fees)}</span>
+                  </dd>
+                </>
+              ) : null}
               {prev ? (
                 <dd className="hidden text-xs font-semibold text-muted md:block">
                   mês anterior {formatBRL(prev.received)}
@@ -152,11 +176,13 @@ export default async function FinanceiroPage({ searchParams }: PageProps<"/finan
               <dd className="font-bold tabular-nums">{formatBRL(s.averageCents)}</dd>
             </div>
           </dl>
+          {/* A meta é do mês corrente: em mês passado ou futuro a barra não faz sentido. */}
+          {ym === today.slice(0, 7) ? <GoalBar goalCents={goal.goalCents} progress={goalState} offer /> : null}
         </section>
 
         {/* Logo abaixo do saldo: lançar despesa é a ação principal da tela */}
         <div className="lg:col-span-2">
-          <NewExpenseSheet date={sheetDate} today={today} categories={custom} />
+          <NewExpenseSheet date={sheetDate} today={today} categories={custom} openFromUrl />
         </div>
 
         {/* Coluna da esquerda (tablet/desktop): evolução, quem mais trouxe e faltas */}

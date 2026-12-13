@@ -2,7 +2,7 @@
 
 import Link from "next/link";
 import { createContext, useContext, useState } from "react";
-import { Icon } from "@/components/ui/Icon";
+import { Icon, TileTitle } from "@/components/ui/Icon";
 import { useMediaQuery } from "@/lib/use-media";
 import { ClientCardContent, ContactLine, DeleteSheet, EditSheet, useClientCard, type Client } from "./ClientRow";
 import { CLIENT_FILTERS, type ClientFilter } from "./filters";
@@ -119,7 +119,9 @@ function Overview({ summary }: { summary: { total: number; gone: number; fresh: 
   );
   return (
     <section aria-label="Resumo dos clientes" className="glass rounded-[1.75rem] px-6 py-5">
-      <h2 className="text-lg font-bold">Sua carteira</h2>
+      <TileTitle as="h2" icon="wallet" tint="teal" className="text-lg">
+        Sua carteira
+      </TileTitle>
       <p className="pb-4 text-sm font-semibold text-muted">Clique num cliente para ver a ficha aqui do lado.</p>
       <div className="grid grid-cols-2 gap-3">
         <div className={tile}>

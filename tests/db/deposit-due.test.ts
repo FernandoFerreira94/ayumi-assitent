@@ -214,4 +214,30 @@ d("sinal pendente no lugar do lembrete (Postgres real)", () => {
     expect((await am.sendConfirmRequestNow(T, id, now)).ok).toBe(true);
     expect(sent[0]).toMatch(/https:\/\/app\.teste\/p\/[\w-]{20,}/);
   });
+
+  it("1º aviso não sai enquanto o link do sinal está agendado (nem lembrete nem sinal pendente)", async () => {
+    const id = await appt(20);
+    await admin`update appointments set deposit_link_at = ${at(5)} where id = ${id}`;
+    await first();
+    expect(sent).toHaveLength(0);
+    const [r] = await admin`select reminder_sent_at from appointments where id = ${id}`;
+    expect(r.reminder_sent_at).toBeNull();
+    // Depois que o link sai (agendamento limpo), o aviso volta a valer
+    await admin`update appointments set deposit_link_at = null where id = ${id}`;
+    await first();
+    expect(sent).toHaveLength(1);
+  });
+
+  it("Sinal pendente não sai nas 12 h depois do link e sai depois", async () => {
+    const id = await appt(2.5, { reminder: at(-20) });
+    await admin`update appointments set deposit_link_sent_at = ${at(-1)} where id = ${id}`;
+    await second();
+    expect(sent).toHaveLength(0);
+
+    const id2 = await appt(1.2, { reminder: at(-20) });
+    await admin`update appointments set deposit_link_sent_at = ${at(-13)} where id = ${id2}`;
+    await second();
+    expect(sent).toHaveLength(1);
+    expect(sent[0]).toContain("falta o sinal de R$ 30,00");
+  });
 });

@@ -15,7 +15,10 @@ vi.mock("@/features/messaging/evolution", () => ({
   }),
 }));
 const session = { tenantId: "" };
-vi.mock("@/lib/tenant", () => ({ requireTenant: async () => ({ tenantId: session.tenantId }) }));
+vi.mock("@/lib/tenant", () => {
+  const t = async () => ({ tenantId: session.tenantId });
+  return { requireTenant: t, requireWritableTenant: t };
+});
 
 const url = process.env.DATABASE_URL;
 const d = url ? describe : describe.skip;
