@@ -5,6 +5,8 @@ import { z } from "zod";
 import { withTenant } from "@/db/client";
 import { fail, type ActionResult } from "@/lib/errors";
 import { requireTenant } from "@/lib/tenant";
+import { bookingProfessionalId } from "@/features/team/agenda-scope";
+import { loadAgendaScope } from "@/features/team/agenda-scope-server";
 import { mayEditBlock } from "@/features/team/guard";
 import { canAs, ownAgendaId } from "@/features/team/permissions";
 import { writableOrReadOnly } from "@/lib/writable";
@@ -15,8 +17,10 @@ export async function createBlock(_prev: ActionResult<{ id: string }> | null, fd
   const me = await writableOrReadOnly();
   if (!me.ok) return fail("ACCOUNT_READ_ONLY");
   const { tenantId } = me;
-  // Profissional bloqueia só a agenda dela; dona e gerente bloqueiam o salão todo, como sempre
-  const professionalId = ownAgendaId(me);
+  // Profissional bloqueia só a agenda dela; dona e gerente escolhem na folha (vazio = o salão todo, como sempre)
+  const picked = me.role === "professional" ? "" : String(fd.get("professionalId") ?? "");
+  if (picked && bookingProfessionalId(await loadAgendaScope(me), picked) !== picked) return fail("FORBIDDEN");
+  const professionalId = picked || ownAgendaId(me);
   if (!canAs(me, "agenda.edit", professionalId)) return fail("FORBIDDEN");
   const parsed = blockInput.safeParse({
     date: fd.get("date") ?? "",

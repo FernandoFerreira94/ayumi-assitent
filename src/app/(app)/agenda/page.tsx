@@ -137,7 +137,11 @@ export default async function PainelPage({ searchParams }: PageProps<"/agenda">)
                 </>
               }
             >
-              <DeskSide {...p} team={scope.choices.length ? scope.choices.map(({ id, color }) => ({ id, color })) : undefined} />
+              <DeskSide
+                {...p}
+                team={scope.choices.length ? scope.choices.map(({ id, color }) => ({ id, color })) : undefined}
+                block={{ choices: scope.choices, defaultId: scope.filterId }}
+              />
             </Suspense>
           </aside>
         ) : null}

@@ -203,7 +203,11 @@ export async function DaySchedule({
           professionals={team?.choices}
           professionalId={scope?.defaultId}
           openId={openId}
-          blockButton={actions ? <NewBlockSheet date={date} today={today} /> : undefined}
+          blockButton={
+            actions ? (
+              <NewBlockSheet date={date} today={today} choices={team?.choices} defaultId={scope?.filterId} />
+            ) : undefined
+          }
         />
       </div>
     </>
