@@ -8,6 +8,7 @@ import { tenants } from "@/db/schema";
 import { fail, ok, type ActionResult } from "@/lib/errors";
 import { requireTenant } from "@/lib/tenant";
 import { canAs } from "@/features/team/permissions";
+import { writableOrReadOnly } from "@/lib/writable";
 import { joinOwnerName } from "./owner-name";
 import { aiSettingsInput, onboardingSalonInput, personNameInput, salonInput } from "./schema";
 import { adminFromEnv } from "@/features/messaging/evolution-admin";
@@ -22,7 +23,8 @@ export type { ExportFiles };
 
 /** Dados do salão e da pessoa. O papel do app só lê `tenants`, então grava pelo dono. */
 export async function saveSalon(_prev: ActionResult | null, form: FormData): Promise<ActionResult> {
-  const me = await requireTenant();
+  const me = await writableOrReadOnly();
+  if (!me.ok) return fail("ACCOUNT_READ_ONLY");
   if (!canAs(me, "salon.settings")) return fail("FORBIDDEN");
   const { tenantId } = me;
   const p = salonInput.safeParse({
@@ -51,7 +53,8 @@ export async function saveSalon(_prev: ActionResult | null, form: FormData): Pro
 
 /** Dados da entrada (Você + Seu salão): nome (e sobrenome, se houver) vira `owner_name`; telefone é opcional. */
 export async function saveOnboardingSalon(form: FormData): Promise<ActionResult> {
-  const me = await requireTenant();
+  const me = await writableOrReadOnly();
+  if (!me.ok) return fail("ACCOUNT_READ_ONLY");
   if (!canAs(me, "salon.settings")) return fail("FORBIDDEN");
   const { tenantId } = me;
   const person = personNameInput.safeParse({
@@ -90,7 +93,8 @@ export async function saveOnboardingSalon(form: FormData): Promise<ActionResult>
 
 /** Regras da profissional para a IA (Ajustes). A IA fica sempre ligada. */
 export async function saveAiSettings(_prev: ActionResult | null, form: FormData): Promise<ActionResult> {
-  const me = await requireTenant();
+  const me = await writableOrReadOnly();
+  if (!me.ok) return fail("ACCOUNT_READ_ONLY");
   if (!canAs(me, "salon.settings")) return fail("FORBIDDEN");
   const { tenantId } = me;
   const p = aiSettingsInput.safeParse({
@@ -161,7 +165,8 @@ const featuresSchema = z
 export async function saveFeatures(patch: Partial<Features>): Promise<ActionResult> {
   const p = featuresSchema.safeParse(patch);
   if (!p.success) return fail("VALIDATION");
-  const me = await requireTenant();
+  const me = await writableOrReadOnly();
+  if (!me.ok) return fail("ACCOUNT_READ_ONLY");
   if (!canAs(me, "salon.features")) return fail("FORBIDDEN");
   try {
     await withTenant(me.tenantId, async (tx) => {
@@ -203,7 +208,8 @@ export async function setPayrollPeriod(
 ): Promise<ActionResult> {
   const p = payrollSchema.safeParse({ kind, anchor });
   if (!p.success) return fail("VALIDATION", String(p.error.issues[0]?.path[0] ?? "kind"));
-  const me = await requireTenant();
+  const me = await writableOrReadOnly();
+  if (!me.ok) return fail("ACCOUNT_READ_ONLY");
   if (!canAs(me, "payroll.manage")) return fail("FORBIDDEN");
   try {
     await withTenant(me.tenantId, (tx) => setPayrollConfig(tx, p.data.kind, p.data.anchor ?? null, todayStr()));

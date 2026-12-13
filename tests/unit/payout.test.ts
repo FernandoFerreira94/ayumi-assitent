@@ -1,43 +1,42 @@
 import { describe, expect, it } from "vitest";
-import { validatePayout } from "@/features/team/payout";
+import { maskPixKey, payoutLabel, payoutNeedsSetup, payoutOf } from "@/features/payments/payout";
 
-describe("validatePayout", () => {
-  it("pix exige a chave (1 a 140 caracteres) e apara espaços", () => {
-    expect(validatePayout({ method: "pix", details: "  ana@x.com " })).toEqual({
-      ok: true,
-      data: { method: "pix", details: "ana@x.com" },
-    });
-    expect(validatePayout({ method: "pix", details: "   " })).toMatchObject({ ok: false, code: "VALIDATION", field: "details" });
-    expect(validatePayout({ method: "pix", details: null })).toMatchObject({ ok: false, field: "details" });
-    expect(validatePayout({ method: "pix", details: "x".repeat(140) }).ok).toBe(true);
-    expect(validatePayout({ method: "pix", details: "x".repeat(141) })).toMatchObject({ ok: false, field: "details" });
+const base = { mode: "pix_key" as const, mpOn: true, accountActive: true, pixKey: null };
+
+describe("payoutOf", () => {
+  it("Mercado Pago escolhido, ligado e com conta ativa", () => {
+    expect(payoutOf({ ...base, mode: "mercadopago", pixKey: "a@b.com" })).toEqual({ kind: "mercadopago" });
   });
-
-  it("transferência e outro exigem o detalhe", () => {
-    expect(validatePayout({ method: "transfer", details: "Banco 1, ag 2, cc 3" }).ok).toBe(true);
-    expect(validatePayout({ method: "transfer", details: "" })).toMatchObject({ ok: false, field: "details" });
-    expect(validatePayout({ method: "other", details: "Vale-presente" }).ok).toBe(true);
-    expect(validatePayout({ method: "other", details: null })).toMatchObject({ ok: false, field: "details" });
+  it("Mercado Pago escolhido com a conta caída avisa", () => {
+    expect(payoutOf({ ...base, mode: "mercadopago", accountActive: false })).toEqual({ kind: "mercadopago_off" });
   });
-
-  it("dinheiro ignora o detalhe e grava null", () => {
-    expect(validatePayout({ method: "cash", details: "lixo" })).toEqual({
-      ok: true,
-      data: { method: "cash", details: null },
+  it("Mercado Pago desligado no servidor cai na chave Pix (igual ao envio)", () => {
+    expect(payoutOf({ ...base, mode: "mercadopago", mpOn: false, pixKey: "ana@gmail.com" })).toEqual({
+      kind: "pix",
+      key: "a•••@gmail.com",
     });
   });
-
-  it("detalhe com 201 caracteres é VALIDATION no campo details", () => {
-    for (const method of ["pix", "transfer", "other"] as const)
-      expect(validatePayout({ method, details: "x".repeat(201) })).toMatchObject({
-        ok: false,
-        code: "VALIDATION",
-        field: "details",
-      });
-    expect(validatePayout({ method: "transfer", details: "x".repeat(200) }).ok).toBe(true);
+  it("Pix próprio sem chave = nada configurado", () => {
+    expect(payoutOf(base)).toEqual({ kind: "none" });
+    expect(payoutOf({ ...base, pixKey: "   " })).toEqual({ kind: "none" });
   });
+});
 
-  it("forma desconhecida é VALIDATION em method", () => {
-    expect(validatePayout({ method: "cheque" as never, details: "x" })).toMatchObject({ ok: false, field: "method" });
+describe("maskPixKey", () => {
+  it("nunca mostra a chave inteira", () => {
+    expect(maskPixKey("ana.silva@gmail.com")).toBe("a•••@gmail.com");
+    expect(maskPixKey("(12) 98123-4567")).toBe("celular final 4567");
+    expect(maskPixKey("529.982.247-25")).toBe("CPF final 4725");
+    expect(maskPixKey("11.222.333/0001-81")).toBe("CNPJ final 0181");
+    expect(maskPixKey("123e4567-e89b-12d3-a456-426614174000")).toBe("aleatória final 4000");
+  });
+});
+
+describe("payoutLabel", () => {
+  it("diz por onde entra o dinheiro", () => {
+    expect(payoutLabel({ kind: "mercadopago" })).toBe("Recebe pelo Mercado Pago");
+    expect(payoutLabel({ kind: "pix", key: "CPF final 4725" })).toBe("Recebe na sua chave Pix · CPF final 4725");
+    expect(payoutNeedsSetup({ kind: "none" })).toBe(true);
+    expect(payoutNeedsSetup({ kind: "mercadopago" })).toBe(false);
   });
 });

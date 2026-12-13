@@ -20,3 +20,30 @@ export async function sendDirect(
     return fail("WHATSAPP_UNAVAILABLE");
   }
 }
+
+/** Foto que a dona manda: o navegador já reduziu para JPEG; acima disso o servidor recusa (não confia no cliente). */
+export const MAX_PHOTO_BYTES = 2 * 1024 * 1024;
+
+/** Só JPEG de verdade (assinatura FF D8 FF), nunca o tipo declarado pelo navegador. */
+export const isJpeg = (b: Uint8Array) => b.length > 3 && b[0] === 0xff && b[1] === 0xd8 && b[2] === 0xff;
+
+/** Texto gravado no histórico no lugar da imagem (o arquivo não fica guardado). */
+export const photoBody = (caption: string) => (caption ? `📷 Foto
+${caption}` : "📷 Foto");
+
+/** Envia uma foto avulsa e traduz a falha da porta, como o texto. */
+export async function sendDirectImage(
+  port: MessagingPort | null,
+  phoneE164: string,
+  jpeg: Uint8Array,
+  caption: string,
+): Promise<ActionResult<{ id: string | null }>> {
+  if (!port?.sendImage) return fail("WHATSAPP_OFFLINE");
+  try {
+    return ok(await port.sendImage(phoneE164, Buffer.from(jpeg).toString("base64"), caption));
+  } catch (e) {
+    if (e instanceof MessagingOfflineError) return fail("WHATSAPP_OFFLINE");
+    if (e instanceof MessagingRejectedError) return fail("WHATSAPP_INVALID_NUMBER");
+    return fail("WHATSAPP_UNAVAILABLE");
+  }
+}

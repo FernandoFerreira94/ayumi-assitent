@@ -1,6 +1,6 @@
 import type { UsageRow } from "./usage-rules";
 
-/** Totais reais da plataforma no mês corrente (São Paulo). Só contagens. */
+/** Totais reais da plataforma no mês olhado (São Paulo). Só contagens. */
 export type PlatformTotals = {
   clients: number;
   users: number;
