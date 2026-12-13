@@ -31,15 +31,15 @@
 ### Task 1: Migration e schema
 
 **Files:**
-- Create: `src/db/migrations/0136_service_professionals.sql` (número = próximo livre)
+- Create: `src/db/migrations/0137_service_professionals.sql` (número = próximo livre)
 - Modify: `src/db/schema.ts` (tabela `services` e nova `serviceProfessionals`)
-- Test: `tests/db/migration-0136.test.ts` (banco descartável `assist_mig0136_test`, como `tests/db/migration-0080.test.ts`)
+- Test: `tests/db/migration-0137.test.ts` (banco descartável `assist_mig0137_test`, como `tests/db/migration-0080.test.ts`)
 
 **Interfaces:**
 - Produces: colunas `services.assign_all boolean not null default true` (`assignAll`), `services.owner_professional_id uuid null references professionals(id) on delete restrict` (`ownerProfessionalId`); tabela `service_professionals(tenant_id uuid not null references tenants on delete cascade, service_id uuid not null references services on delete cascade, professional_id uuid not null references professionals on delete cascade, price_cents integer null check (price_cents >= 0 and price_cents < 10000000), duration_min integer null check (duration_min between 15 and 480 and duration_min % 15 = 0), primary key (service_id, professional_id))`, índice `(tenant_id, professional_id)`, `GRANT SELECT, INSERT, UPDATE, DELETE ... TO app_user`, RLS `tenant_isolation` + FORCE (mesmo texto de `0010_service_catalog.sql`). Drizzle: `serviceProfessionals` com `priceCents`, `durationMin`.
 
 - [ ] **Step 1: Teste da migration**: aplica tudo até a anterior, insere salão + serviço, aplica a nova e confere: `assign_all = true` no serviço antigo, `owner_professional_id is null`; `app_user` de outro salão não lê linha de `service_professionals` (RLS); `duration_min = 20` falha no check.
-- [ ] **Step 2: Rodar** `npx vitest run tests/db/migration-0136.test.ts` → FAIL (tabela não existe).
+- [ ] **Step 2: Rodar** `npx vitest run tests/db/migration-0137.test.ts` → FAIL (tabela não existe).
 - [ ] **Step 3: Escrever a migration e o schema Drizzle.**
 - [ ] **Step 4: Rodar de novo** → PASS (precisa da liberação de migrations do usuário).
 - [ ] **Step 5: Commit** `feat(servicos): quem faz e serviço próprio no banco`.
