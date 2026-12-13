@@ -202,7 +202,7 @@ d("pós-cancelamento: entrada no só consulta (Postgres real)", () => {
 
     it("a partir de 7 dias antes: um e-mail só ao dono, grava purge_warned_at e não reenvia", async () => {
       await owner("u-1", "dona@example.test", T);
-      await owner("u-2", "equipe@example.test", T, "staff");
+      await owner("u-2", "equipe@example.test", T, "professional");
       await appt(T, "+5511999990001", "Ana Lima", new Date(NOW.getTime() + 2 * DAY));
       await readOnly(T, new Date(NOW.getTime() + 6 * DAY));
       const r1 = await run.runAccountClosure(deps, NOW);
