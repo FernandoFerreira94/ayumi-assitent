@@ -4,6 +4,7 @@ import { appointments, professionals, teamInvites, tenants } from "@/db/schema";
 import { fail, ok, type ActionResult } from "@/lib/errors";
 import { hashInviteToken, inviteExpiresAt, newInviteToken } from "./invite";
 import type { Payout } from "./payout";
+import type { Role } from "./permissions";
 import type { Terms } from "./terms";
 
 /** Atendimentos que ainda ocupam a agenda (cancelado, feito e falta já são histórico). */
@@ -190,7 +191,7 @@ export async function deactivateProfessional(
 
 /* ───────────── papel de quem já entrou ───────────── */
 
-type Member = { userId: string; role: "owner" | "admin" | "professional"; professionalId: string | null };
+type Member = { userId: string; role: Role; professionalId: string | null };
 
 /**
  * Regra da troca de papel (só gerente ↔ profissional; o papel de dona não muda). Devolve a profissional que o

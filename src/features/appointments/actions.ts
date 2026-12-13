@@ -779,7 +779,7 @@ export async function updatePayment(input: {
   if (!p.success) return fail("VALIDATION");
   try {
     const res = await withTenant(tenantId, async (tx) => {
-      if (!(await mayEditAppointments(tx, me, [p.data.id]))) return fail("FORBIDDEN");
+      if (!(await mayEditAppointments(tx, me, [p.data.id], "payment.register"))) return fail("FORBIDDEN");
       const wasPending = await depositPending(tx, p.data.id);
       const r = await setPayment(
         tx,

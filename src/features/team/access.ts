@@ -41,9 +41,13 @@ const HIDDEN_FOR_ADMIN = [
   "/recursos",
 ] as const;
 
+/** Recepção (balcão): nada com número do salão (inclusive Produtos, que mostra o vendido no mês) nem equipe. */
+const HIDDEN_FOR_RECEPTION = [...HIDDEN_FOR_ADMIN, "/produtos", "/equipe", "/gestao"] as const;
+
 const HIDDEN: Partial<Record<Role, readonly string[]>> = {
   professional: HIDDEN_FOR_PROFESSIONAL,
   admin: HIDDEN_FOR_ADMIN,
+  reception: HIDDEN_FOR_RECEPTION,
 };
 
 /** Caminho (ou filho dele) que o papel não abre. Aceita href com `?aba=...` ou `#`: só o caminho conta. */
@@ -58,9 +62,9 @@ export const canSeeMoney = (role: Role) => role === "owner";
 
 /**
  * Ganhos do dia no topo do Painel: a dona vê os do salão e a profissional os dela (a agenda já vem só com os
- * atendimentos dela). A gerente não recebe os valores.
+ * atendimentos dela). Gerente e recepção não recebem os valores.
  */
-export const canSeeDayMoney = (role: Role) => role !== "admin";
+export const canSeeDayMoney = (role: Role) => role === "owner" || role === "professional";
 
 /**
  * Controles do salão nas telas que todos abrem (iCloud em Calendários, perfil e endereço do salão, contatos do

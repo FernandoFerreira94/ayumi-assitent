@@ -16,6 +16,9 @@ d("pagamento do agendamento (Postgres real)", () => {
     core = await import("@/features/appointments/core");
     admin = postgres(url!, { max: 1 });
     await admin`truncate tenants cascade`;
+    // o extrato exige um login de verdade em created_by
+    for (const u of ["balcao", "dona"])
+      await admin`insert into "user" (id, name, email) values (${u}, ${u}, ${u + "@pago.test"}) on conflict (id) do nothing`;
     [{ id: T }] = await admin`insert into tenants (name) values ('Estúdio Pago') returning id`;
     [{ id: T2 }] = await admin`insert into tenants (name) values ('Outro') returning id`;
     [{ id: svc }] =
@@ -108,6 +111,22 @@ d("pagamento do agendamento (Postgres real)", () => {
     expect(await paidBy()).toBe("balcao");
     await withTenant(T, (tx) => core.setPayment(tx, r.data.id, null, "dona"));
     expect(await paidBy()).toBeNull();
+  });
+
+  it("agendar já pago guarda quem agendou", async () => {
+    const r = await withTenant(T, (tx) =>
+      core.insertAppointment(tx, T, {
+        clientId: cli,
+        serviceIds: [svc],
+        date: "2030-04-15",
+        time: "10:00",
+        payment: { method: "pix" },
+        createdBy: "balcao",
+      }),
+    );
+    if (!r.ok) throw new Error(r.code);
+    const [a] = await admin`select paid_by from appointments where id = ${r.data.id}`;
+    expect(a.paid_by).toBe("balcao");
   });
 
   it("cancelado não aceita marcação nova", async () => {

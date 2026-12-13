@@ -16,9 +16,9 @@ describe("permissões por papel (can)", () => {
   });
 
   it("gerente (admin): equipe, agenda de todas, clientes e serviços; sem dinheiro nem ajustes do salão", () => {
-    const allowed: Action[] = ["team.manage", "agenda.edit", "clients.manage", "services.manage", "finance.own", "calendar.own"];
+    const allowed: Action[] = ["team.manage", "agenda.edit", "clients.manage", "services.manage", "finance.own", "calendar.own", "payment.register"];
     for (const a of ACTIONS)
-      expect(can("admin", a, { ownProfessionalId: null, targetProfessionalId: BIA }), a).toBe(allowed.includes(a));
+      expect(can("admin", a,{ ownProfessionalId: null, targetProfessionalId: BIA }), a).toBe(allowed.includes(a));
     for (const a of ["finance.salon", "salon.settings", "team.terms", "salon.features", "billing.manage", "salon.delete"] as Action[])
       expect(can("admin", a, {}), a).toBe(false);
   });

@@ -7,9 +7,10 @@
  *   salão (financeiro, carteira), Ajustes do salão, vínculo/comissão, Recursos, plano nem excluir o salão.
  * - professional (D5): edita só a própria agenda (atendimentos, bloqueios, expediente), vê e edita os clientes
  *   do salão, vê só o próprio faturamento; só visualiza serviços; sem Ajustes do salão, financeiro do salão, equipe nem plano. Gerencia o próprio calendário (calendar.own).
+ * - reception (balcão): agenda de todas, clientes e registrar pagamento. Nenhum número do salão.
  */
 
-export const ROLES = ["owner", "admin", "professional"] as const;
+export const ROLES = ["owner", "admin", "professional", "reception"] as const;
 export type Role = (typeof ROLES)[number];
 
 export const ACTIONS = [
@@ -17,6 +18,8 @@ export const ACTIONS = [
   "agenda.edit",
   "clients.manage",
   "services.manage",
+  /** Marcar o atendimento como pago (alvo = a profissional dele). */
+  "payment.register",
   /** Despesas e números do salão todo. */
   "finance.salon",
   /** Faturamento de uma profissional (alvo = ela). */
@@ -58,16 +61,21 @@ const ADMIN_ACTIONS: ReadonlySet<Action> = new Set<Action>([
   "services.manage",
   "finance.own",
   "calendar.own",
+  "payment.register",
 ]);
+
+const RECEPTION_ACTIONS: ReadonlySet<Action> = new Set<Action>(["agenda.edit", "clients.manage", "payment.register"]);
 
 export function can(role: Role, action: Action, ctx: Context = {}): boolean {
   if (role === "owner") return true;
   if (role === "admin") return ADMIN_ACTIONS.has(action);
+  if (role === "reception") return RECEPTION_ACTIONS.has(action);
   if (role !== "professional") return false;
   switch (action) {
     case "clients.manage":
       return true;
     case "agenda.edit":
+    case "payment.register":
     case "finance.own":
     case "calendar.own":
     case "payroll.own":

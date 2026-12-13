@@ -22,13 +22,14 @@ import {
   setMemberRole,
   type InviteLink,
 } from "./actions";
+import type { Role } from "./permissions";
 import type { CommissionRow } from "./commission";
 import { PAYOUT_DETAILS_MAX, PAYOUT_LABEL, PAYOUT_METHODS, PIX_KEY_MAX, type Payout, type PayoutMethod } from "./payout";
 import { DEFAULT_TERMS, type Bond, type RentPeriod, type Terms } from "./terms";
 
 export { Dot } from "./Dot";
 
-export type TeamRole = "owner" | "admin" | "professional";
+export type TeamRole = Role;
 
 /** Resumo do mês de uma profissional (só chega para a dona, com a comissão ligada). */
 export type MonthSummary = Pick<
@@ -80,10 +81,11 @@ const BADGE: Record<TeamRole | "pending", { label: string; cls: string }> = {
   owner: { label: "Responsável", cls: "bg-soft text-primary-text" },
   professional: { label: "Profissional", cls: "bg-ok-bg text-ok" },
   admin: { label: "Gerente", cls: "bg-wait-bg text-wait" },
+  reception: { label: "Recepção", cls: "bg-[#e0f4f4] text-[#0b6b6d]" },
   pending: { label: "Pendente", cls: "bg-surface text-muted ring-1 ring-line" },
 };
 
-/** Selo do papel: Dona roxo, Profissional verde, Gerente âmbar (decisão c da prancha). */
+/** Selo do papel: Dona roxo, Profissional verde, Gerente âmbar, Recepção teal (pranchas). */
 export function RoleBadge({ role }: { role: TeamRole | "pending" }) {
   const b = BADGE[role];
   return <span className={`shrink-0 rounded-full px-2.5 py-0.5 text-xs font-bold ${b.cls}`}>{b.label}</span>;
