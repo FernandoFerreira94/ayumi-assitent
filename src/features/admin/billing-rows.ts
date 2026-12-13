@@ -25,6 +25,16 @@ export type BillingSubJoinRow = {
   lastPaidAt: Date | null;
 };
 
+/** Estabelecimento em teste grátis (sem assinatura ainda), junto com o dono. */
+export type TrialJoinRow = {
+  tenantId: string;
+  salonName: string;
+  ownerName: string;
+  ownerEmail: string;
+  trialEndsAt: Date;
+  createdAt: Date;
+};
+
 export type BillingPaymentJoinRow = {
   id: string;
   tenantId: string;
@@ -73,6 +83,39 @@ export function toOverviewRow(r: BillingSubJoinRow, now: Date = new Date()): Ove
     daysPastDue: pastDue ? Math.max(0, Math.floor((now.getTime() - r.updatedAt.getTime()) / DAY_MS)) : null,
     lastPaidAt: r.lastPaidAt,
     providerSubscriptionId: r.mpPreapprovalId,
+    createdAt: r.createdAt,
+  };
+}
+
+/** Conta em teste grátis: aparece em Assinantes como "trialing", sem valor nem MRR. */
+export function toTrialRow(r: TrialJoinRow): OverviewRow {
+  const plan = getPlan("individual");
+  return {
+    tenantId: r.tenantId,
+    salonName: r.salonName,
+    ownerName: r.ownerName,
+    ownerEmail: r.ownerEmail,
+    planId: "individual",
+    planName: "Teste grátis",
+    planKind: plan?.kind ?? "individual",
+    planInterval: "month",
+    status: "trialing",
+    founder: false,
+    paymentMethod: null,
+    seats: 1,
+    activeProfessionals: 1,
+    amountCents: 0,
+    mrrCents: 0,
+    trialEndsAt: r.trialEndsAt,
+    currentPeriodEnd: null,
+    nextDueAt: null,
+    cancelAtPeriodEnd: false,
+    canceledAt: null,
+    cancelReason: null,
+    pastDueSince: null,
+    daysPastDue: null,
+    lastPaidAt: null,
+    providerSubscriptionId: null,
     createdAt: r.createdAt,
   };
 }
