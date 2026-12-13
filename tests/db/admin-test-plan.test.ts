@@ -150,12 +150,13 @@ d("plano de teste por conta (Postgres real)", () => {
   it("com a chave ligada depois, o job nunca avisa nem apaga a conta de teste", async () => {
     await set("read_only");
     await db`update tenants set purge_at = now() - interval '1 day' where id = ${T}`;
-    const deps = { sendEmail: vi.fn(async () => true), purge: vi.fn(async () => {}) };
+    const deps = { sendEmail: vi.fn(async () => true), purge: vi.fn(async () => {}), pushTenant: vi.fn(async () => 0) };
     expect(await closure.runAccountClosure(deps)).toMatchObject({ enteredReadOnly: 0, warned: 0, purged: 0 });
     await db`update tenants set purge_at = now() + interval '3 days' where id = ${T}`;
     expect(await closure.runAccountClosure(deps)).toMatchObject({ warned: 0 });
     expect(deps.purge).not.toHaveBeenCalled();
     expect(deps.sendEmail).not.toHaveBeenCalled();
+    expect(deps.pushTenant).not.toHaveBeenCalled();
   });
 
   it("com a chave ligada, a conta de teste não abre cobrança de verdade", async () => {
