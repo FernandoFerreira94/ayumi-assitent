@@ -28,7 +28,7 @@ vi.mock("next/headers", () => ({ headers: async () => new Headers() }));
 vi.mock("next/cache", () => ({ revalidatePath: vi.fn() }));
 const owner = vi.hoisted(() => ({ tenantId: "" }));
 vi.mock("@/lib/tenant", () => {
-  const t = async () => ({ tenantId: owner.tenantId, userEmail: "dona@t.test" });
+  const t = async () => ({ tenantId: owner.tenantId, userEmail: "dona@t.test", role: "owner" as const, professionalId: null });
   return { requireTenant: t, requireWritableTenant: t };
 });
 
