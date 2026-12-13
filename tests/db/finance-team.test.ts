@@ -11,6 +11,8 @@ d("Financeiro › Equipe (Postgres real)", () => {
   let T: string, T2: string, svcA: string, svcB: string, bia: string, carla: string;
   const sfx = Date.now();
   let queries: typeof import("@/features/finance/team/queries");
+  let load: typeof import("@/features/finance/team/load");
+  const ownerUser = `dona-equipe-${sfx}`;
   let client: typeof import("@/db/client");
 
   const NOV: [Date, Date] = [new Date("2026-11-01T00:00:00-03:00"), new Date("2026-12-01T00:00:00-03:00")];
@@ -35,6 +37,7 @@ d("Financeiro › Equipe (Postgres real)", () => {
   beforeAll(async () => {
     queries = await import("@/features/finance/team/queries");
     client = await import("@/db/client");
+    load = await import("@/features/finance/team/load");
     admin = postgres(url!, { max: 1, onnotice: () => {} });
     [{ id: T }] = await admin`insert into tenants (name) values (${"Salão Equipe " + sfx}) returning id`;
     svcA = await service(T, "Corte");
@@ -57,6 +60,7 @@ d("Financeiro › Equipe (Postgres real)", () => {
     await appt(T2, svc2, await newClient(T2, 2), outra, "2026-11-03T10:00:00-03:00", "done", 99000);
   });
   afterAll(async () => {
+    await admin`delete from "user" where id = ${ownerUser}`;
     await admin`delete from tenants where id in (${T}, ${T2})`;
     await admin.end();
   });
@@ -84,5 +88,30 @@ d("Financeiro › Equipe (Postgres real)", () => {
       [svcA, 10000],
       [svcB, 5000],
     ]);
+  });
+
+  it("loader: só a dona; parte de cada uma, a dona na lista e comissão desligada", async () => {
+    const [{ id: dona }] = await admin`insert into professionals (tenant_id, display_name, position) values (${T},'Dona',0) returning id`;
+    await admin`insert into "user" (id, name, email) values (${ownerUser}, 'Dona', ${ownerUser + "@x.com"})`;
+    await admin`insert into memberships (user_id, tenant_id, role, professional_id) values (${ownerUser}, ${T}, 'owner', ${dona})`;
+    await appt(T, svcA, await newClient(T, 3), dona, "2026-11-11T10:00:00-03:00", "done", 3000);
+    const on = (value: boolean) =>
+      admin`insert into tenant_features (tenant_id, commission_enabled) values (${T}, ${value})
+        on conflict (tenant_id) do update set commission_enabled = ${value}`;
+    await on(true);
+
+    await expect(load.loadTeamFinance({ tenantId: T, role: "admin" }, "2026-11")).rejects.toThrow("FORBIDDEN");
+    const v = await load.loadTeamFinance({ tenantId: T, role: "owner" }, "2026-11");
+    const of = (id: string) => v.pros.find((p) => p.professionalId === id);
+    expect(v).toMatchObject({ ym: "2026-11", label: "novembro", commissionEnabled: true });
+    expect(of(bia)).toMatchObject({ receivedCents: 15000, shareCents: 6000, color: "rosa", weeks: [10000, 5000, 0, 0, 0] });
+    expect(of(bia)!.topServices.map((s) => s.name)).toEqual(["Corte", "Escova"]);
+    expect(of(carla)).toMatchObject({ salonCents: 80000, shareCents: 7000 - 80000 });
+    expect(of(dona)).toMatchObject({ isOwner: true, shareCents: null, salonCents: 3000 });
+    expect(JSON.stringify(v)).not.toContain("Outra");
+
+    await on(false);
+    const off = await load.loadTeamFinance({ tenantId: T, role: "owner" }, "2026-11");
+    expect(off.total.shareCents).toBeNull();
   });
 });
