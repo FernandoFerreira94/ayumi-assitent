@@ -30,6 +30,7 @@ const h = vi.hoisted(() => ({
   getHours: vi.fn(async () => Array(7).fill(null)),
   listDay: vi.fn(async () => []),
   listBlocks: vi.fn(async () => []),
+  packageList: vi.fn(),
 }));
 
 vi.mock("next/cache", () => ({ revalidatePath: vi.fn() }));
@@ -77,6 +78,7 @@ vi.mock("@/features/messaging/appointment-messages", () => ({
 vi.mock("@/features/hours/core", () => ({ getHours: h.getHours }));
 vi.mock("@/features/appointments/core", async (orig) => ({ ...(await orig<object>()), listDay: h.listDay }));
 vi.mock("@/features/blocks/core", async (orig) => ({ ...(await orig<object>()), listBlocks: h.listBlocks }));
+vi.mock("@/features/wallet/packages", async (orig) => ({ ...(await orig<object>()), clientPackageList: h.packageList }));
 vi.mock("@/features/consumption/conclude", () => ({ concludeWithProducts: h.conclude }));
 
 import { membershipOf } from "@/features/team/membership";
@@ -235,5 +237,81 @@ describe("8. remarcar usa a agenda de quem atende", () => {
     expect(h.getHours).toHaveBeenCalledWith(tx, "prof-2");
     expect(h.listDay).toHaveBeenCalledWith(tx, expect.anything(), "prof-2");
     expect(h.listBlocks).toHaveBeenCalledWith(tx, expect.anything(), "prof-2");
+  });
+});
+
+describe("9. contatos do Google: profissional só nas clientes do recorte dela", () => {
+  const local = (id: string) => ({
+    id,
+    name: "Nome antigo",
+    phone: "+5511999990001",
+    googleId: `g-${id}`,
+    googleName: "Nome antigo",
+    googlePhone: "+5511999990001",
+  });
+  const people = ["minha", "outra"].map((id) => ({ id: `g-${id}`, name: "Nome novo", phones: ["+5511999990001"] }));
+  const fakeTx = () => {
+    const rows = [[local("minha"), local("outra")], [{ id: "minha" }]];
+    const written: unknown[] = [];
+    const tx = {
+      select: () => ({ from: () => ({ where: async () => rows.shift() }) }),
+      update: () => ({ set: (v: unknown) => ({ where: async () => void written.push(v) }) }),
+    };
+    return { tx: tx as never, written };
+  };
+
+  it("checagem: só a cliente dela é atualizada e avisada", async () => {
+    const { syncGoogleContacts } = await import("@/features/contacts/google-sync");
+    const { tx, written } = fakeTx();
+    const r = await syncGoogleContacts(tx, people, true, "p1");
+    expect(written).toHaveLength(1);
+    expect(r.autoUpdated).toBe(1);
+  });
+
+  it("sem recorte (dona e gerente): todas", async () => {
+    const { syncGoogleContacts } = await import("@/features/contacts/google-sync");
+    const { tx, written } = fakeTx();
+    expect((await syncGoogleContacts(tx, people, true)).autoUpdated).toBe(2);
+    expect(written).toHaveLength(2);
+  });
+
+  it("responder aviso de cliente de outra: FORBIDDEN e nada gravado", async () => {
+    const update = vi.fn();
+    h.withTenant.mockImplementation(async (_t: string, fn: (tx: unknown) => unknown) => fn({ update }));
+    const { resolveGoogleChanges } = await import("@/features/contacts/actions");
+    expect(code(await resolveGoogleChanges([{ clientId: ID, accept: true, name: "Ana Nova" }]))).toBe("FORBIDDEN");
+    expect(update).not.toHaveBeenCalled();
+  });
+});
+
+describe("10. pacotes no agendar: valor só para a dona (pendente leva o preço da venda)", () => {
+  const pkg = (id: string, pending: boolean) => ({
+    id,
+    name: "Pacote",
+    serviceIds: ["s1"],
+    sessionsTotal: 4,
+    priceCents: 20000,
+    expiresOn: null,
+    left: 3,
+    usable: 3,
+    pending,
+  });
+  const load = async () => {
+    h.packageList.mockResolvedValue([pkg("pago", false), pkg("pendente", true)]);
+    const tx = { selectDistinct: () => ({ from: () => ({ where: async () => [] }) }) };
+    h.withTenant.mockImplementation(async (_t: string, fn: (tx: unknown) => unknown) => fn(tx));
+    const { loadClientPackages } = await import("@/features/wallet/actions");
+    const r = await loadClientPackages(ID);
+    return r.ok ? r.data.packages.map((p) => p.priceCents) : r.code;
+  };
+
+  it.each(["professional", "admin"] as const)("%s", async (role) => {
+    as(role);
+    expect(await load()).toEqual([0, 20000]);
+  });
+
+  it("dona", async () => {
+    as("owner");
+    expect(await load()).toEqual([20000, 20000]);
   });
 });
