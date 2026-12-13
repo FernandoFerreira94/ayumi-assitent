@@ -77,6 +77,8 @@ export async function repriceCandidates(tx: Tx, serviceId: string, now: Date, id
       birthdayGiftId: appointments.birthdayGiftId,
       discountCents: appointments.discountCents,
       depositRequestedCents: appointments.depositRequestedCents,
+      // Quem tem preço próprio no serviço não recebe o preço dele.
+      ownPrice: sql<boolean>`exists (select 1 from service_professionals p where p.service_id = ${serviceId} and p.professional_id = ${appointments.professionalId} and p.price_cents is not null)`,
     })
     .from(appointments)
     .innerJoin(clients, eq(clients.id, appointments.clientId))
@@ -96,7 +98,7 @@ export async function repriceCandidates(tx: Tx, serviceId: string, now: Date, id
     phone: r.phone,
     startsAt: r.startsAt,
     optedOut: r.optedOut,
-    eligible: repriceEligible(r, now),
+    eligible: !r.ownPrice && repriceEligible(r, now),
   }));
 }
 

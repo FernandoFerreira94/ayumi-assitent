@@ -1,4 +1,5 @@
 // Quem faz cada serviço e por quanto. Regra pura, usada pelas leituras e pelas telas.
+import { can, type Actor } from "@/features/team/permissions";
 import type { Bond } from "@/features/team/terms";
 
 export type ProLite = { id: string; name: string; color: string; bond: Bond; active: boolean };
@@ -43,4 +44,10 @@ export function priceRange(s: ServiceLite, links: ServiceLink[], pros: ProLite[]
     minDur: Math.min(...durations),
     maxDur: Math.max(...durations),
   };
+}
+
+/** Do estabelecimento: quem tem `services.manage`. Próprio: só a dona dele, e só enquanto aluga o espaço. */
+export function mayEditService(actor: Actor, actorBond: Bond | null, s: { ownerProfessionalId: string | null }): boolean {
+  if (!s.ownerProfessionalId) return can(actor.role, "services.manage");
+  return actorBond === "rent" && actor.professionalId === s.ownerProfessionalId;
 }
