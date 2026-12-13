@@ -26,9 +26,9 @@ describe("aviso de sinal pendente (no lugar do lembrete)", () => {
     expect(depositDueText({ ...a, deposit: { cents: 3000, pixKey: "salao@pix.com" } }, eve)).toMatch(
       /\n\nPix: salao@pix\.com\nDepois é só mandar o comprovante por aqui\.$/,
     );
-    expect(depositDueText({ ...a, deposit: { cents: 3000 } }, eve)).toMatch(
-      /\n\nJá te passo por aqui como fazer o pagamento\.$/,
-    );
+    const none = depositDueText({ ...a, deposit: { cents: 3000 } }, eve);
+    expect(none).not.toContain("Já te passo");
+    expect(none.endsWith("\n")).toBe(false);
   });
   it("texto da dona com {nome} e {sinal}; o como pagar continua automático", () => {
     const t = depositDueText({ ...a, deposit: { cents: 4550, payUrl: "L" } }, eve, {

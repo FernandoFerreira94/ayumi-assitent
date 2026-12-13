@@ -1,0 +1,166 @@
+import "server-only";
+import { and, eq, isNull, sql } from "drizzle-orm";
+import { getDb } from "@/db/client";
+import { tenants } from "@/db/schema";
+import { sendEmail } from "@/lib/email";
+import { errCode, log } from "@/lib/log";
+import { PURGE_WARN_DAYS, closureDates } from "./closure";
+import { adminFromEnv } from "@/features/messaging/evolution-admin";
+import { revokeGoogleOfUser } from "@/features/google/server";
+import { closureWarningEmail } from "./closure-email";
+import { isCourtesyEmail } from "./flags";
+import { purgeTenantData } from "./purge";
+
+export type ClosureDeps = {
+  sendEmail: typeof sendEmail;
+  /** Apaga os dados de operação do estabelecimento (só se ele ainda estiver em "só consulta" e vencido). */
+  purge: (tenantId: string) => Promise<void>;
+};
+
+export type ClosureRun = {
+  enteredReadOnly: number;
+  warned: number;
+  purged: number;
+  failed: number;
+};
+
+type Candidate = { id: string; name: string; timezone: string; period_end: Date; emails: string[] };
+
+/**
+ * Estabelecimentos cujo período pago acabou sem renovação: a assinatura mais recente é cancelada com período
+ * vencido, sem cortesia em curso e ainda fora do "só consulta".
+ */
+async function findCandidates(now: Date): Promise<Candidate[]> {
+  // Só vale a assinatura mais recente que já foi de verdade (active/past_due/canceled): um cancelamento antigo,
+  // anterior a uma reativação ou a um novo cancelamento, nunca recoloca a conta em "só consulta".
+  const rows = await getDb().execute<Candidate>(sql`
+    select t.id, t.name, t.timezone, last.current_period_end as period_end,
+      coalesce((select array_agg(u.email) from memberships m join "user" u on u.id = m.user_id
+        where m.tenant_id = t.id), '{}') as emails
+    from tenants t
+    join lateral (select s.status, s.current_period_end from billing_subscriptions s
+      where s.tenant_id = t.id and s.status in ('active', 'past_due', 'canceled')
+      order by s.created_at desc, s.id desc limit 1) last on true
+    where t.read_only_since is null and t.closed_at is null and not t.billing_test
+      and last.status = 'canceled' and last.current_period_end <= ${now.toISOString()}::timestamptz
+      and not exists (select 1 from billing_courtesy_grants g
+        where g.tenant_id = t.id and g.ends_at > ${now.toISOString()}::timestamptz)`);
+  return Array.from(rows).map((r) => ({ ...r, period_end: new Date(r.period_end) }));
+}
+
+type Due = { id: string; name: string; purge_at: Date; emails: string[] };
+
+const ownerEmails = sql`coalesce((select array_agg(u.email) from memberships m join "user" u on u.id = m.user_id
+  where m.tenant_id = t.id and m.role = 'owner'), '{}')`;
+
+/** Link base dos botões do e-mail; só configuração, nunca do request. */
+const appBase = () => process.env.BETTER_AUTH_URL?.replace(/\/$/, "") || "https://app.bubbly.app.br";
+
+/** Em "só consulta", dentro dos 7 dias finais e ainda sem aviso. O e-mail só vai ao dono (nada aos clientes finais). */
+async function findToWarn(now: Date): Promise<Due[]> {
+  const rows = await getDb().execute<Due>(sql`
+    select t.id, t.name, t.purge_at, ${ownerEmails} as emails from tenants t
+    where t.read_only_since is not null and t.closed_at is null and t.purge_warned_at is null and not t.billing_test
+      and t.purge_at - make_interval(days => ${PURGE_WARN_DAYS}) <= ${now.toISOString()}::timestamptz
+      and t.purge_at > ${now.toISOString()}::timestamptz`);
+  return Array.from(rows).map((r) => ({ ...r, purge_at: new Date(r.purge_at) }));
+}
+
+async function findToPurge(now: Date): Promise<string[]> {
+  const rows = await getDb().execute<{ id: string }>(sql`
+    select id from tenants where read_only_since is not null and closed_at is null and not billing_test
+      and purge_at <= ${now.toISOString()}::timestamptz`);
+  return Array.from(rows).map((r) => r.id);
+}
+
+/**
+ * De hora em hora: (1) põe em "só consulta" quem cancelou e já passou do fim do período pago; (2) avisa o dono por
+ * e-mail 7 dias antes de apagar; (3) apaga os dados de operação depois dos 90 dias. Nenhuma mensagem sai para os
+ * clientes finais (decisão 07/12). Cada passo é idempotente (atualização condicional) e erro de um estabelecimento
+ * não para os outros. Nunca loga e-mail.
+ */
+export async function runAccountClosure(deps: ClosureDeps, now = new Date()): Promise<ClosureRun> {
+  const db = getDb();
+  const out: ClosureRun = { enteredReadOnly: 0, warned: 0, purged: 0, failed: 0 };
+
+  for (const c of await findCandidates(now)) {
+    try {
+      if (c.emails.some((e) => isCourtesyEmail(e))) continue; // cortesia por e-mail nunca entra no pós-cancelamento
+      const { readOnlyFrom, purgeAt } = closureDates(c.period_end);
+      const moved = await db
+        .update(tenants)
+        .set({ readOnlySince: readOnlyFrom, purgeAt })
+        .where(and(eq(tenants.id, c.id), isNull(tenants.readOnlySince), isNull(tenants.closedAt)))
+        .returning({ id: tenants.id });
+      if (!moved.length) continue; // outra rodada já moveu
+      out.enteredReadOnly++;
+    } catch (e) {
+      out.failed++;
+      log("warn", "closure_tenant_failed", { tenant: c.id, ...errCode(e) });
+    }
+  }
+
+  for (const w of await findToWarn(now)) {
+    let claimed = false;
+    try {
+      // Reserva o aviso antes de enviar: duas rodadas juntas não mandam duas vezes
+      const got = await db
+        .update(tenants)
+        .set({ purgeWarnedAt: now })
+        .where(and(eq(tenants.id, w.id), isNull(tenants.purgeWarnedAt), isNull(tenants.closedAt)))
+        .returning({ id: tenants.id });
+      if (!got.length) continue;
+      claimed = true;
+      if (!w.emails.length) continue; // sem dono para avisar: a reserva fica, não há o que reenviar
+      const base = appBase();
+      const mail = closureWarningEmail({
+        name: w.name,
+        purgeAt: w.purge_at,
+        reactivateUrl: `${base}/ajustes/plano`,
+        exportUrl: `${base}/ajustes/plano`,
+      });
+      let sent = 0;
+      for (const to of w.emails) if (await deps.sendEmail({ to, ...mail })) sent++;
+      if (!sent) throw new Error("nenhum e-mail de aviso saiu");
+      out.warned++;
+    } catch (e) {
+      out.failed++;
+      log("warn", "closure_warn_failed", { tenant: w.id, ...errCode(e) });
+      // Nada saiu: libera para a próxima rodada tentar de novo
+      if (claimed)
+        await db.update(tenants).set({ purgeWarnedAt: null }).where(eq(tenants.id, w.id)).catch(() => undefined);
+    }
+  }
+
+  for (const id of await findToPurge(now)) {
+    try {
+      await deps.purge(id);
+      out.purged++;
+    } catch (e) {
+      out.failed++;
+      log("warn", "closure_purge_failed", { tenant: id, ...errCode(e) });
+    }
+  }
+  return out;
+}
+
+/** Dependências reais do worker. */
+export function realClosureDeps(): ClosureDeps {
+  return {
+    sendEmail,
+    purge: (tenantId) =>
+      purgeTenantData(
+        tenantId,
+        {
+          revokeGoogle: revokeGoogleOfUser,
+          removeInstance: async (i) => {
+            const admin = adminFromEnv();
+            if (!admin) return;
+            await admin.logout(i).catch(() => undefined);
+            await admin.remove(i);
+          },
+        },
+        new Date(),
+      ),
+  };
+}

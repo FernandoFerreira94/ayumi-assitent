@@ -58,6 +58,13 @@ export const notify = {
       icon: icon("success"),
       action: { label: "Como instalar", onClick: onAction },
     }),
+  /** Pergunta curta com botão de ação e um "Agora não" (ex.: salvar a ficha do atendimento). Some em 10 s. */
+  ask: (title: string, actionLabel: string, onAction: () => void, cancelLabel = "Agora não") =>
+    show("info", title, {
+      duration: 10000,
+      action: { label: actionLabel, onClick: onAction },
+      cancel: { label: cancelLabel, onClick: () => {} },
+    }),
   error: (code: ErrorCode | undefined, retry?: () => void) =>
     show("error", messageFor(code), retry ? { action: { label: "Tentar de novo", onClick: retry } } : undefined),
   /** Falha explicada na hora, com texto próprio, sem código de erro do servidor. */

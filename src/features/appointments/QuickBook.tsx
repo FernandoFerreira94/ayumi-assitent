@@ -18,6 +18,8 @@ export type BookingPreset = {
   time?: string;
   serviceIds?: string[];
   professionalId?: string;
+  /** Vem do aviso da lista de espera. Segue até a action de criar, que tira a entrada da fila na mesma transação. */
+  waitlistEntryId?: string;
 };
 
 export function openNewAppointment(preset: BookingPreset = {}) {
@@ -54,6 +56,7 @@ export function QuickBook() {
       clientId={preset.clientId}
       time={preset.time}
       serviceIds={preset.serviceIds}
+      waitlistEntryId={preset.waitlistEntryId}
       clients={options?.clients ?? null}
       services={options?.services ?? null}
       week={options?.week ?? null}

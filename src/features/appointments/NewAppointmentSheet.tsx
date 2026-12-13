@@ -19,6 +19,8 @@ import { NewClientSheet } from "@/features/clients/NewClientSheet";
 import type { ServiceOption } from "./options";
 import type { ProfessionalOption } from "@/features/team/agenda-scope";
 import { warnSync } from "./sync-warning";
+import { packageToast } from "./package-pay";
+import { parsePackageSale } from "@/features/wallet/package-sale";
 import { createAppointment, loadBookingOptions } from "./actions";
 
 /** Só carrega quando a dona toca em "Criar serviço" (caso raro): não pesa na folha de agendar. */
@@ -61,6 +63,7 @@ export function NewAppointmentSheet({
   clientId: clientIdProp,
   serviceIds,
   fromBlockId,
+  waitlistEntryId,
   week,
   depositPct,
   onClosed,
@@ -83,6 +86,8 @@ export function NewAppointmentSheet({
   serviceIds?: string[];
   /** Evento de fora (iPhone/Google) que vira este atendimento: sai da agenda quando salvar. */
   fromBlockId?: string;
+  /** Aviso da lista de espera: vai no envio e a entrada sai da fila ao agendar. */
+  waitlistEntryId?: string;
   /** Expediente da semana (0 = domingo); com ele a folha avisa quando o horário cai fora (pode agendar mesmo assim). */
   week?: Day[] | null;
   /** Sinal sugerido (% do total), de Ajustes > Pagamentos. */
@@ -98,7 +103,7 @@ export function NewAppointmentSheet({
   const [open, setOpen] = useState(false);
   /** null = formulário; senão, a Bolha trabalhando ou o resultado por cima de tudo. */
   const [booking, setBooking] = useState<Booking | null>(null);
-  const [fieldErr, setFieldErr] = useState<{ code: ErrorCode; field?: string } | null>(null);
+  const [fieldErr, setFieldErr] = useState<{ code: ErrorCode; field?: string; reservedId?: string } | null>(null);
   /** Troca a cada agendamento salvo, para a próxima folha começar vazia. */
   const [formKey, setFormKey] = useState(0);
   const runId = useRef(0);
@@ -160,7 +165,7 @@ export function NewAppointmentSheet({
   // O botão Agendar fica fora do <form> (no rodapé fixo) e aponta para ele pelo id
   const formDomId = useId();
   const working = booking !== null && booking.result === null;
-  const formId = `${openKey ?? ""}-${formKey}-${date}-${time ?? ""}-${clientId ?? ""}-${serviceIds?.join(",") ?? ""}-${fromBlockId ?? ""}-${professionalId ?? ""}`;
+  const formId = `${openKey ?? ""}-${formKey}-${date}-${time ?? ""}-${clientId ?? ""}-${serviceIds?.join(",") ?? ""}-${fromBlockId ?? ""}-${professionalId ?? ""}-${waitlistEntryId ?? ""}`;
   const closedRef = useRef(onClosed);
   useEffect(() => {
     closedRef.current = onClosed;
@@ -203,6 +208,19 @@ export function NewAppointmentSheet({
         setBooking(null);
         return;
       }
+      // Horário preso por uma reserva: volta ao Quando? e a tela pergunta se mantém ou cancela a reserva
+      if (r?.code === "SLOT_RESERVED" && r.reservedId) {
+        setFieldErr({ code: r.code, field: "time", reservedId: r.reservedId });
+        setBooking(null);
+        return;
+      }
+      // A reserva foi paga enquanto a dona decidia: o horário continua com a cliente, escolhe outro
+      if (r?.code === "RESERVATION_PAID") {
+        notify.error(r.code);
+        setFieldErr({ code: r.code, field: "time" });
+        setBooking(null);
+        return;
+      }
       const code = r ? r.code : res === "timeout" ? "TIMEOUT" : "NETWORK";
       steps(["fail", "wait", "wait"]);
       patch((b) => ({ ...b, result: { kind: "error", code } }));
@@ -211,7 +229,15 @@ export function NewAppointmentSheet({
 
     const created = r.data;
     warnSync(created.sync);
-    if (created.session)
+    // Pacote vendido junto: a sessão é a 1ª dele, então o aviso é o do pagamento (e o do link)
+    const salePlan = parsePackageSale(fd.get("packageSale"));
+    const pkgToast = packageToast(
+      salePlan === "invalid" ? null : salePlan,
+      created.packageLink,
+      String(client).trim().split(/\s+/)[0] || "o cliente",
+    );
+    if (pkgToast) notify[pkgToast.kind](pkgToast.title, pkgToast.description);
+    else if (created.session)
       notify.success(
         `Usou 1 sessão do pacote ${created.session.name}. Restam ${created.session.left} de ${created.session.total}`,
       );
@@ -408,6 +434,7 @@ export function NewAppointmentSheet({
                 clientId={clientId}
                 serviceIds={serviceIds}
                 fromBlockId={fromBlockId}
+                waitlistEntryId={waitlistEntryId}
                 onNewClient={() => setNewClient(true)}
                 week={week}
                 depositPct={depositPct ?? DEFAULT_POLICY.depositPct}

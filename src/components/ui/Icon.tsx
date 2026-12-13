@@ -105,6 +105,12 @@ const PATHS = {
       <path d="M12 7v5l3 2" />
     </>
   ),
+  hourglass: (
+    <>
+      <path d="M7 3.5h10M7 20.5h10" />
+      <path d="M8 3.5c0 4 4 5 4 8.5s-4 4.5-4 8.5M16 3.5c0 4-4 5-4 8.5s4 4.5 4 8.5" />
+    </>
+  ),
   scissors: (
     <>
       <circle cx="6" cy="6.5" r="2.8" />
@@ -144,6 +150,7 @@ const PATHS = {
     </>
   ),
   chevronUp: <path d="M6 15l6-6 6 6" />,
+  chevronRight: <path d="M9 6l6 6-6 6" />,
   logout: <path d="M15 4h3a2 2 0 0 1 2 2v12a2 2 0 0 1-2 2h-3M10 17l-5-5 5-5M5 12h11" />,
   message: (
     <>
@@ -205,6 +212,21 @@ const PATHS = {
     <>
       <rect x="5" y="4.5" width="14" height="17" rx="3" />
       <path d="M9 4.5V3.8a1 1 0 0 1 1-1h4a1 1 0 0 1 1 1v.7a1 1 0 0 1-1 1h-4a1 1 0 0 1-1-1ZM9 12h6M9 16h4" />
+    </>
+  ),
+  sliders: (
+    <>
+      <path d="M4 7h10M18 7h2M4 17h4M12 17h8" />
+      <circle cx="16" cy="7" r="2" />
+      <circle cx="10" cy="17" r="2" />
+    </>
+  ),
+  calLink: (
+    <>
+      <rect x="3.5" y="5" width="17" height="15" rx="4.5" />
+      <path d="M8 3v3.5M16 3v3.5M3.5 10h17" />
+      <path d="M10.5 16.2a2 2 0 0 0 2.8 0l1.4-1.4a2 2 0 0 0-2.8-2.8" />
+      <path d="M13.5 13.8a2 2 0 0 0-2.8 0l-1.4 1.4a2 2 0 0 0 2.8 2.8" />
     </>
   ),
   link: (

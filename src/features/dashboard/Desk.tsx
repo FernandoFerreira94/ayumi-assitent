@@ -28,9 +28,9 @@ async function load({ tenantId, date, professionalId, seeMoney = true }: P): Pro
 export async function DeskKpis(p: P) {
   const d = await load(p);
   if (!d) return <DeskError what="os números" />;
-  // Profissional e gerente: sem os números do salão
+  // Profissional e gerente: sem os nÃºmeros do salÃ£o
   if (!d.week || !d.month) return null;
-  return <PeriodCards week={d.week} month={d.month} confirm={d.confirm} />;
+  return <PeriodCards week={d.week} month={d.month} confirm={d.confirm} goal={d.goal} />;
 }
 
 export async function DeskNext(p: P) {
