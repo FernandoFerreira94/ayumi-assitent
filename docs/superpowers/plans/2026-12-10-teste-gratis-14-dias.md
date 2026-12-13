@@ -17,7 +17,7 @@
 - Datas na tela/e-mail em `America/Sao_Paulo` com `fmtPlanDay`/`fmtPlanDate` (`ui/status-line.ts`).
 - Cortesia por e-mail (`isCourtesyEmail`/`tenantInCourtesy`) nunca recebe estado, aviso nem só consulta do teste.
 - Nada enviado a clientes finais. Nunca logar e-mail (`errCode`).
-- Migration nova: `0135_tenant_trial.sql` (0131 reservada pelo PR #420; 0133/0134 na main). O guard do repo exige `.claude/liberar-migrations` criado **pelo usuário**; não burlar.
+- Migration nova: `0145_tenant_trial.sql` (0135 já é billing_test na main; 0136-0143 reservadas por outras threads). O guard do repo exige `.claude/liberar-migrations` criado **pelo usuário**; não burlar.
 - Banco de teste só `*_test` (Docker `bubbly-local-db:5451` ou o da worktree), nunca `.env.local`.
 - Textos neutros, pt-BR, visual leve (uma faixa, um cartão). Fonte >= 16px em botões.
 - Ao final: ficha `docs/modulos/assinatura.md` atualizada e `graphify update .`.
@@ -35,7 +35,7 @@
 ### Task 1: Coluna `trial_ends_at` e regras puras
 
 **Files:**
-- Create: `src/db/migrations/0135_tenant_trial.sql`, `src/features/billing/trial.ts`, `tests/unit/billing-trial.test.ts`
+- Create: `src/db/migrations/0145_tenant_trial.sql`, `src/features/billing/trial.ts`, `tests/unit/billing-trial.test.ts`
 - Modify: `src/db/schema.ts` (tabela `tenants`, perto de `readOnlySince` ~l.166), `tests/db/billing-schema.test.ts`
 
 **Interfaces — Produces:**
@@ -45,7 +45,7 @@
 - [ ] **Step 1: testes unitários** em `billing-trial.test.ts`: `trialEndFor(new Date("2026-12-10T12:00Z"))` === LAUNCH_TRIAL_END; `trialEndFor(new Date("2027-01-10T15:00Z"))` === `2027-01-24T15:00Z`; `trialInfo(LAUNCH_TRIAL_END, new Date("2027-01-11T12:00Z"))` → `{active:true, daysLeft:3, lastDays:true, lastDay:false}`; em `2027-01-14T23:00Z` (20h SP) → `daysLeft:0, lastDay:true`; em `2027-01-15T03:00Z` → `active:false`; em `2027-01-05T12:00Z` → `lastDays:false`.
 - [ ] **Step 2:** rodar `npx vitest run tests/unit/billing-trial.test.ts` → FAIL.
 - [ ] **Step 3:** implementar `trial.ts` (puro, sem `server-only`). Dia em SP via `Intl.DateTimeFormat("en-CA",{timeZone:"America/Sao_Paulo"})`.
-- [ ] **Step 4:** migration `0135_tenant_trial.sql` com cabeçalho de rollback no padrão da 0124:
+- [ ] **Step 4:** migration `0145_tenant_trial.sql` com cabeçalho de rollback no padrão da 0124:
   ```sql
   ALTER TABLE tenants
     ADD COLUMN trial_ends_at timestamptz,
@@ -130,5 +130,5 @@ Regras (spec §Regras): candidato sem "assinatura vigente" = nenhuma `billing_su
 - [ ] **Step 1:** teste de `toTrialRow` (status, mrr 0, trialEndsAt). FAIL.
 - [ ] **Step 2:** implementar; `getOverview` concatena uma 2ª query: tenants sem nenhuma linha em `billing_subscriptions` com status <> 'pending', `read_only_since is null`, `closed_at is null`, `trial_ends_at > now()`. Não mexer em mais nada do admin (outra thread trabalha lá: manter a mudança mínima).
 - [ ] **Step 3:** `plans.json`: `sellable: false` nos 3 Empresa; rodar `node scripts/site-planos.mjs --check` e `npx vitest run tests/unit/billing-plans.test.ts tests/unit/site-planos.test.ts` (ajustar teste só se ele fixa `sellable` do Empresa). `knowledge.ts`: `trialDays: 14`.
-- [ ] **Step 4:** ficha `assinatura.md`: seção "Teste grátis (0135)" com regras, colunas, passos do job, variáveis do Resend no **worker**, e pendência "ligar = `BILLING_ENABLED` + `launchFree:false` no mesmo dia". Linha no registro de decisões.
+- [ ] **Step 4:** ficha `assinatura.md`: seção "Teste grátis (0145)" com regras, colunas, passos do job, variáveis do Resend no **worker**, e pendência "ligar = `BILLING_ENABLED` + `launchFree:false` no mesmo dia". Linha no registro de decisões.
 - [ ] **Step 5:** suíte: `npx vitest run tests/unit` + `tests/db/billing-*` no `_test`, `npx tsc --noEmit`, `npx eslint src`. `graphify update .`. Commit `feat(admin): contas em teste em Assinantes; docs do teste grátis`.
