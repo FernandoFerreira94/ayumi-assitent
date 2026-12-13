@@ -6,6 +6,7 @@ import { EmptyState } from "@/components/feedback/EmptyState";
 import { Icon } from "@/components/ui/Icon";
 import { SummaryCard, type SummaryTone } from "@/components/ui/SummaryCard";
 import { SidePanelClose, sheetClass, useSheetSide } from "@/components/ui/AdaptiveSheet";
+import { Dot } from "@/features/team/Dot";
 import { formatBRL, formatTime, todayStr } from "@/lib/dates";
 import { AppointmentCard } from "./AppointmentCard";
 import {
@@ -15,6 +16,7 @@ import {
   DEPOSIT_GROUPS,
   GROUP_LABEL,
   inPeriod,
+  inProfessional,
   inSearch,
   PERIOD_LABEL,
   PERIODS,
@@ -63,6 +65,10 @@ const HINT: Record<DepositGroup, string> = {
 const chip =
   "flex min-h-11 shrink-0 items-center justify-center gap-1.5 whitespace-nowrap rounded-full px-4 text-sm font-bold aria-pressed:bg-surface aria-pressed:shadow-sm";
 
+/** Chip de profissional: o escolhido fica escuro. */
+const proChip =
+  "flex min-h-11 shrink-0 items-center gap-1.5 whitespace-nowrap rounded-full bg-surface text-sm font-bold [box-shadow:var(--card-shadow)] aria-pressed:bg-fg aria-pressed:text-surface";
+
 /** Valor grande da linha e a frase embaixo, por grupo. */
 function amountOf(x: DepositItem): { main: string; sub: string } {
   const p = x.payment;
@@ -88,6 +94,8 @@ export function DepositAgenda({
   initialGroup,
   fixedRange = false,
   hideMoney = false,
+  pros = [],
+  initialPro = null,
 }: {
   /** Profissionais ativas quando há 2 ou mais; vazio = sem filtro por profissional. */
   pros?: ProOption[];
@@ -105,6 +113,8 @@ export function DepositAgenda({
   const [group, setGroup] = useState<DepositGroup | null>(initialGroup);
   const [q, setQ] = useState("");
   const [openId, setOpenId] = useState<string | null>(null);
+  const team = !fixedRange && pros.length >= 2;
+  const [pro, setPro] = useState<string | null>(team ? initialPro : null);
   // "Agora" fixo na montagem: a lista não muda de dia sozinha enquanto a pessoa olha
   const [now] = useState(() => new Date());
 
@@ -112,16 +122,19 @@ export function DepositAgenda({
     () => (fixedRange ? inSearch(items, q) : inPeriod(items, period, q, now)),
     [items, period, q, now, fixedRange],
   );
-  const sum = useMemo(() => summarize(scoped), [scoped]);
-  const shown = group ? scoped.filter((x) => depositGroup(x.payment) === group) : scoped;
+  const filtered = useMemo(() => inProfessional(scoped, pro), [scoped, pro]);
+  const sum = useMemo(() => summarize(filtered), [filtered]);
+  const shown = group ? filtered.filter((x) => depositGroup(x.payment) === group) : filtered;
   const days = byDay(shown);
   const detail = openId ? items.find((x) => x.id === openId) : undefined;
 
-  function syncUrl(p: Period, g: DepositGroup | null) {
+  function syncUrl(p: Period, g: DepositGroup | null, who: string | null) {
     const u = new URL(window.location.href);
     u.searchParams.set("periodo", p);
     if (g) u.searchParams.set("sinal", g);
     else u.searchParams.delete("sinal");
+    if (who) u.searchParams.set("quem", who);
+    else u.searchParams.delete("quem");
     window.history.replaceState(window.history.state, "", u);
   }
 
@@ -148,12 +161,48 @@ export function DepositAgenda({
             onClick={() => {
               const next = group === g ? null : g;
               setGroup(next);
-              syncUrl(period, next);
+              syncUrl(period, next, pro);
             }}
           />
         ))}
       </div>
       )}
+
+      {team ? (
+        <div
+          role="group"
+          aria-label="Quem atende"
+          className="-mx-4 -mb-2 flex gap-2 overflow-x-auto px-4 pb-3 pt-0.5 [scrollbar-width:none] md:mx-0 md:px-0"
+        >
+          <button
+            type="button"
+            aria-pressed={pro === null}
+            onClick={() => {
+              setPro(null);
+              syncUrl(period, group, null);
+            }}
+            className={`${proChip} px-4`}
+          >
+            Todos
+          </button>
+          {pros.map((p) => (
+            <button
+              key={p.id}
+              type="button"
+              aria-pressed={pro === p.id}
+              onClick={() => {
+                const next = pro === p.id ? null : p.id;
+                setPro(next);
+                syncUrl(period, group, next);
+              }}
+              className={`${proChip} pl-1.5 pr-3.5`}
+            >
+              <Dot name={p.name} color={p.color} size="sm" />
+              {p.name} · {inProfessional(scoped, p.id).length}
+            </button>
+          ))}
+        </div>
+      ) : null}
 
       <div className="grid gap-2 md:flex md:items-center">
         {fixedRange ? null : (
@@ -165,7 +214,7 @@ export function DepositAgenda({
                 aria-pressed={period === p}
                 onClick={() => {
                   setPeriod(p);
-                  syncUrl(p, group);
+                  syncUrl(p, group, pro);
                 }}
                 className={`${chip} flex-1`}
               >
@@ -195,7 +244,7 @@ export function DepositAgenda({
             type="button"
             onClick={() => {
               setGroup(null);
-              syncUrl(period, null);
+              syncUrl(period, null, pro);
             }}
             className="min-h-11 rounded-full px-3 font-bold text-primary-text underline"
           >
@@ -227,6 +276,7 @@ export function DepositAgenda({
                 {d.items.map((x) => {
                   const g = depositGroup(x.payment);
                   const a = amountOf(x);
+                  const by = team && pro === null ? pros.find((p) => p.id === x.professionalId) : undefined;
                   const label = statusLabel(
                     {
                       status: x.status,
@@ -248,6 +298,15 @@ export function DepositAgenda({
                         <span className="w-12 shrink-0 text-base font-bold tabular-nums text-primary-text">
                           {formatTime(x.startsAt)}
                         </span>
+                        {by ? (
+                          <span className="flex shrink-0 items-center gap-1.5 text-xs font-bold text-muted md:w-32">
+                            <Dot name={by.name} color={by.color} size="sm" />
+                            {/* No celular só a bolinha; o nome continua para o leitor de tela */}
+                            <span className="sr-only min-w-0 md:not-sr-only">
+                              <span className="block truncate">{by.name}</span>
+                            </span>
+                          </span>
+                        ) : null}
                         <span className="min-w-0 flex-1">
                           <span className="block truncate font-bold">{x.clientName}</span>
                           <span className="block truncate text-xs font-semibold text-muted">
