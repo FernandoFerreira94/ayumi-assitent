@@ -1,6 +1,6 @@
 "use client";
 
-import { useMemo, useState } from "react";
+import { useEffect, useMemo, useState } from "react";
 import { Drawer } from "vaul";
 import { EmptyState } from "@/components/feedback/EmptyState";
 import { Icon } from "@/components/ui/Icon";
@@ -8,9 +8,12 @@ import { SummaryCard, type SummaryTone } from "@/components/ui/SummaryCard";
 import { SidePanelClose, sheetClass, useSheetSide } from "@/components/ui/AdaptiveSheet";
 import { Dot } from "@/features/team/Dot";
 import { formatBRL, formatTime, todayStr } from "@/lib/dates";
+import { useIsWide } from "@/lib/use-media";
 import { AppointmentCard } from "./AppointmentCard";
+import { ProfessionalColumns } from "./ProfessionalColumns";
 import {
   byDay,
+  byProfessional,
   dayHeading,
   depositGroup,
   DEPOSIT_GROUPS,
@@ -69,6 +72,14 @@ const chip =
 const proChip =
   "flex min-h-11 shrink-0 items-center gap-1.5 whitespace-nowrap rounded-full bg-surface text-sm font-bold [box-shadow:var(--card-shadow)] aria-pressed:bg-fg aria-pressed:text-surface";
 
+/** Lista ou colunas: a escolha fica no aparelho. */
+type View = "list" | "pros";
+const VIEW_KEY = "bubbly.agendamentos.view";
+const VIEWS: { id: View; label: string; icon: "list" | "columns" }[] = [
+  { id: "list", label: "Lista", icon: "list" },
+  { id: "pros", label: "Por profissional", icon: "columns" },
+];
+
 /** Valor grande da linha e a frase embaixo, por grupo. */
 function amountOf(x: DepositItem): { main: string; sub: string } {
   const p = x.payment;
@@ -82,6 +93,80 @@ function amountOf(x: DepositItem): { main: string; sub: string } {
     default:
       return { main: formatBRL(p.paidCents), sub: "pago" };
   }
+}
+
+/** Uma linha da lista: hora, (quem atende), cliente e o valor do sinal. Tocar abre a folha do atendimento. */
+function AgendaRow({
+  x,
+  now,
+  hideMoney,
+  by,
+  compact = false,
+  onOpen,
+}: {
+  x: AgendaItem;
+  now: Date;
+  hideMoney: boolean;
+  /** Bolinha e nome de quem atende (lista com 2 ou mais profissionais). */
+  by?: ProOption;
+  /** Medidas menores, para caber na coluna. */
+  compact?: boolean;
+  onOpen: (id: string) => void;
+}) {
+  const g = depositGroup(x.payment);
+  const a = amountOf(x);
+  const label = statusLabel(
+    {
+      status: x.status,
+      startsAt: x.startsAt,
+      depositRequestedCents: x.payment.requestedCents,
+      paidCents: x.payment.paidCents,
+    },
+    now,
+    true,
+  );
+  return (
+    <li>
+      <button
+        type="button"
+        onClick={() => onOpen(x.id)}
+        data-group={g}
+        className={`flex min-h-16 w-full items-center rounded-xl py-2.5 text-left ${compact ? "gap-2.5 px-1.5" : "gap-3 px-2"}`}
+      >
+        <span
+          className={`shrink-0 font-bold tabular-nums text-primary-text ${compact ? "w-11 text-[15px]" : "w-12 text-base"}`}
+        >
+          {formatTime(x.startsAt)}
+        </span>
+        {by ? (
+          <span className="flex shrink-0 items-center gap-1.5 text-xs font-bold text-muted md:w-32">
+            <Dot name={by.name} color={by.color} size="sm" />
+            {/* No celular só a bolinha; o nome continua para o leitor de tela */}
+            <span className="sr-only min-w-0 md:not-sr-only">
+              <span className="block truncate">{by.name}</span>
+            </span>
+          </span>
+        ) : null}
+        <span className="min-w-0 flex-1">
+          <span className={`block truncate font-bold ${compact ? "text-[14.5px]" : ""}`}>{x.clientName}</span>
+          <span className="block truncate text-xs font-semibold text-muted">
+            {x.serviceName}
+            {label.reserved ? ` · ${label.text}` : STATUS_LABEL[x.status] ? ` · ${STATUS_LABEL[x.status]}` : ""}
+          </span>
+        </span>
+        {hideMoney ? null : (
+          <span className="grid shrink-0 justify-items-end leading-tight">
+            <span className={`font-bold tabular-nums ${compact ? "text-[15px]" : "text-lg"} ${TONE[g].text}`}>{a.main}</span>
+            <span
+              className={`font-semibold ${compact ? "text-[11px]" : "text-xs"} ${g === "none" ? "text-muted" : TONE[g].text}`}
+            >
+              {a.sub}
+            </span>
+          </span>
+        )}
+      </button>
+    </li>
+  );
 }
 
 /**
@@ -115,6 +200,21 @@ export function DepositAgenda({
   const [openId, setOpenId] = useState<string | null>(null);
   const team = !fixedRange && pros.length >= 2;
   const [pro, setPro] = useState<string | null>(team ? initialPro : null);
+  const wide = useIsWide();
+  const [view, setView] = useState<View>("list");
+  // Lido depois da montagem: o servidor não conhece o aparelho e a primeira pintura precisa bater com a dele
+  useEffect(() => {
+    try {
+      // eslint-disable-next-line react-hooks/set-state-in-effect
+      if (window.localStorage.getItem(VIEW_KEY) === "pros") setView("pros");
+    } catch {
+      // armazenamento bloqueado: fica na Lista
+    }
+  }, []);
+  // No celular é sempre a lista: a alternância não aparece lá
+  const columns = team && wide && view === "pros";
+  // Nas colunas os chips somem, então o escolhido não filtra (volta a valer na Lista)
+  const selected = columns ? null : pro;
   // "Agora" fixo na montagem: a lista não muda de dia sozinha enquanto a pessoa olha
   const [now] = useState(() => new Date());
 
@@ -122,7 +222,7 @@ export function DepositAgenda({
     () => (fixedRange ? inSearch(items, q) : inPeriod(items, period, q, now)),
     [items, period, q, now, fixedRange],
   );
-  const filtered = useMemo(() => inProfessional(scoped, pro), [scoped, pro]);
+  const filtered = useMemo(() => inProfessional(scoped, selected), [scoped, selected]);
   const sum = useMemo(() => summarize(filtered), [filtered]);
   const shown = group ? filtered.filter((x) => depositGroup(x.payment) === group) : filtered;
   const days = byDay(shown);
@@ -136,6 +236,15 @@ export function DepositAgenda({
     if (who) u.searchParams.set("quem", who);
     else u.searchParams.delete("quem");
     window.history.replaceState(window.history.state, "", u);
+  }
+
+  function chooseView(next: View) {
+    setView(next);
+    try {
+      window.localStorage.setItem(VIEW_KEY, next);
+    } catch {
+      // sem armazenamento a escolha vale só nesta visita
+    }
   }
 
   return (
@@ -168,7 +277,7 @@ export function DepositAgenda({
       </div>
       )}
 
-      {team ? (
+      {team && !columns ? (
         <div
           role="group"
           aria-label="Quem atende"
@@ -204,7 +313,7 @@ export function DepositAgenda({
         </div>
       ) : null}
 
-      <div className="grid gap-2 md:flex md:items-center">
+      <div className="grid gap-2 md:flex md:flex-wrap md:items-center">
         {fixedRange ? null : (
           <div role="group" aria-label="Período" className="flex gap-1 rounded-full bg-soft p-1 md:w-auto">
             {PERIODS.map((p) => (
@@ -223,6 +332,22 @@ export function DepositAgenda({
             ))}
           </div>
         )}
+        {team && wide ? (
+          <div role="group" aria-label="Visão" className="flex gap-1 rounded-full bg-soft p-1">
+            {VIEWS.map((v) => (
+              <button
+                key={v.id}
+                type="button"
+                aria-pressed={view === v.id}
+                onClick={() => chooseView(v.id)}
+                className={chip}
+              >
+                <Icon name={v.icon} size={16} />
+                {v.label}
+              </button>
+            ))}
+          </div>
+        ) : null}
         <div className="relative md:ml-auto md:w-72">
           <input
             type="search"
@@ -253,7 +378,14 @@ export function DepositAgenda({
         </p>
       ) : null}
 
-      {days.length === 0 ? (
+      {columns ? (
+        <ProfessionalColumns
+          columns={byProfessional(shown, pros)}
+          now={now}
+          hideMoney={hideMoney}
+          renderRow={(x) => <AgendaRow key={x.id} x={x} now={now} hideMoney={hideMoney} compact onOpen={setOpenId} />}
+        />
+      ) : days.length === 0 ? (
         <EmptyState
           icon="calendar"
           title={q ? "Nenhum cliente com esse nome" : "Nada por aqui"}
@@ -273,63 +405,16 @@ export function DepositAgenda({
                 {dayHeading(d.date, now)} <span className="normal-case tracking-normal">· {d.items.length}</span>
               </h2>
               <ul className="glass divide-y divide-line rounded-2xl px-2">
-                {d.items.map((x) => {
-                  const g = depositGroup(x.payment);
-                  const a = amountOf(x);
-                  const by = team && pro === null ? pros.find((p) => p.id === x.professionalId) : undefined;
-                  const label = statusLabel(
-                    {
-                      status: x.status,
-                      startsAt: x.startsAt,
-                      depositRequestedCents: x.payment.requestedCents,
-                      paidCents: x.payment.paidCents,
-                    },
-                    now,
-                    true,
-                  );
-                  return (
-                    <li key={x.id}>
-                      <button
-                        type="button"
-                        onClick={() => setOpenId(x.id)}
-                        data-group={g}
-                        className="flex min-h-16 w-full items-center gap-3 rounded-xl px-2 py-2.5 text-left"
-                      >
-                        <span className="w-12 shrink-0 text-base font-bold tabular-nums text-primary-text">
-                          {formatTime(x.startsAt)}
-                        </span>
-                        {by ? (
-                          <span className="flex shrink-0 items-center gap-1.5 text-xs font-bold text-muted md:w-32">
-                            <Dot name={by.name} color={by.color} size="sm" />
-                            {/* No celular só a bolinha; o nome continua para o leitor de tela */}
-                            <span className="sr-only min-w-0 md:not-sr-only">
-                              <span className="block truncate">{by.name}</span>
-                            </span>
-                          </span>
-                        ) : null}
-                        <span className="min-w-0 flex-1">
-                          <span className="block truncate font-bold">{x.clientName}</span>
-                          <span className="block truncate text-xs font-semibold text-muted">
-                            {x.serviceName}
-                            {label.reserved
-                              ? ` · ${label.text}`
-                              : STATUS_LABEL[x.status]
-                                ? ` · ${STATUS_LABEL[x.status]}`
-                                : ""}
-                          </span>
-                        </span>
-                        {hideMoney ? null : (
-                          <span className="grid shrink-0 justify-items-end leading-tight">
-                            <span className={`text-lg font-bold tabular-nums ${TONE[g].text}`}>{a.main}</span>
-                            <span className={`text-xs font-semibold ${g === "none" ? "text-muted" : TONE[g].text}`}>
-                              {a.sub}
-                            </span>
-                          </span>
-                        )}
-                      </button>
-                    </li>
-                  );
-                })}
+                {d.items.map((x) => (
+                  <AgendaRow
+                    key={x.id}
+                    x={x}
+                    now={now}
+                    hideMoney={hideMoney}
+                    by={team && selected === null ? pros.find((p) => p.id === x.professionalId) : undefined}
+                    onOpen={setOpenId}
+                  />
+                ))}
               </ul>
             </section>
           ))}

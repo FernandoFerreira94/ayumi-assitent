@@ -6,6 +6,14 @@ import type { ReactNode } from "react";
  */
 const PATHS = {
   check: <path d="M5 12.5l4.5 4.5L19 7.5" />,
+  list: <path d="M5 7h14M5 12h14M5 17h14" />,
+  columns: (
+    <>
+      <rect x="4" y="5" width="4.5" height="14" rx="1.5" />
+      <rect x="10" y="5" width="4.5" height="14" rx="1.5" />
+      <rect x="16" y="5" width="4" height="14" rx="1.5" />
+    </>
+  ),
   checkCircle: (
     <>
       <circle cx="12" cy="12" r="9" />
