@@ -16,10 +16,17 @@ const ID = "11111111-1111-4111-8111-111111111111";
 const fd = new FormData();
 for (const [k, v] of Object.entries({ depositPct: "30", cancelNoticeHours: "24", packageValidDays: "90" })) fd.set(k, v);
 
-/** Cada ação que mexe no dinheiro do salão, com uma entrada válida. */
-const CALLS: [string, () => Promise<{ ok: boolean; code?: string }>][] = [
+type Calls = [string, () => Promise<{ ok: boolean; code?: string }>][];
+
+/** Cada ação de dinheiro do salão, com uma entrada válida: só a dona. */
+const SALON: Calls = [
   ["saveWalletSettingsAction", () => wallet.saveWalletSettingsAction(null, fd)],
   ["refundCreditAction", () => wallet.refundCreditAction({ clientId: ID, amount: "10,00", method: "pix" })],
+  ["skipReturn", () => skipReturn(ID)],
+];
+
+/** Ações de oferta: a dona, ou a profissional com a chave do contrato (conferida no banco). */
+const OFFERS: Calls = [
   [
     "createPackageTemplateAction",
     () =>
@@ -44,16 +51,23 @@ const CALLS: [string, () => Promise<{ ok: boolean; code?: string }>][] = [
     () => wallet.createPromotionAction({ discountKind: "pct", discountValue: "10", serviceIds: [ID] }),
   ],
   ["promotionControlAction", () => wallet.promotionControlAction({ target: "promotion", id: ID, action: "pause" })],
-  ["skipReturn", () => skipReturn(ID)],
 ];
+const CALLS: Calls = [...SALON, ...OFFERS];
 
 describe("carteira, pacotes, promoções e retorno: só a dona mexe (gerente sem dinheiro do salão, segmento 1)", () => {
   beforeEach(() => vi.clearAllMocks());
 
-  it.each(CALLS)("profissional recebe FORBIDDEN e nada chega ao banco: %s", async (_name, call) => {
+  it.each(SALON)("profissional recebe FORBIDDEN e nada chega ao banco: %s", async (_name, call) => {
     Object.assign(me, { role: "professional", professionalId: "p1" });
     expect(await call()).toMatchObject({ ok: false, code: "FORBIDDEN" });
     expect(withTenant).not.toHaveBeenCalled();
+  });
+
+  it.each(OFFERS)("profissional sem a chave recebe FORBIDDEN e só a chave é consultada: %s", async (_name, call) => {
+    Object.assign(me, { role: "professional", professionalId: "p1" });
+    vi.mocked(withTenant).mockResolvedValueOnce(null);
+    expect(await call()).toMatchObject({ ok: false, code: "FORBIDDEN" });
+    expect(withTenant).toHaveBeenCalledTimes(1);
   });
 
   it.each(CALLS)("dona segue como antes (não é barrada): %s", async (_name, call) => {

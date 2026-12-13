@@ -3,13 +3,12 @@ import { can, type Role } from "./permissions";
 /**
  * Telas que cada papel enxerga. Função pura: o menu esconde o item e a página redireciona.
  * Profissional (D5, vê só o próprio faturamento e a própria agenda): sem Financeiro do salão, WhatsApp, Mensagens,
- * Pagamentos (sinal e crédito do salão), Equipe, Recursos e Gestão (números do salão); sem Planos (vendas de
- * pacotes), Agendamentos (todos do salão, com sinal e pagamento), Serviços (receita do mês por serviço) e Vagas
- * (horários do salão todo). A visão de ano do Calendário fica em `canOpenYearView`.
+ * Pagamentos (sinal e crédito do salão), Equipe, Recursos e Gestão (números do salão); sem Agendamentos (todos do salão, com sinal e pagamento), Serviços (receita do mês por serviço) e Vagas
+ * (horários do salão todo). Planos depende do contrato dela (`canOpenPlans`) e a visão de ano do Calendário fica
+ * em `canOpenYearView`.
  */
 const HIDDEN_FOR_PROFESSIONAL = [
   "/financeiro",
-  "/planos",
   "/agendamentos",
   "/servicos",
   "/produtos",
@@ -48,6 +47,13 @@ export function canOpenPath(role: Role, pathname: string): boolean {
   const path = pathname.split(/[?#]/)[0];
   return !hidden.some((p) => path === p || path.startsWith(`${p}/`));
 }
+
+/**
+ * Planos: a dona sempre; a profissional só com a chave do contrato (`ownsOffers`, ver `offerActorOf`); a gerente
+ * nunca. A página e o menu usam esta regra, que o `canOpenPath` sozinho não alcança (a chave é de cada uma).
+ */
+export const canOpenPlans = (role: Role, ownsOffers: boolean) =>
+  role === "owner" || (role === "professional" && ownsOffers);
 
 /** Dinheiro do salão nas telas que todos abrem (caixas do Painel, receita por serviço, gasto da cliente): só a dona. */
 export const canSeeMoney = (role: Role) => role === "owner";

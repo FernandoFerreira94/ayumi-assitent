@@ -37,7 +37,7 @@ async function offerSession() {
   if (me.role === "admin") return null;
   const actor: OfferActor =
     me.role === "owner" ? { mode: "salon" } : await withTenant(me.tenantId, (tx) => offerActorOf(tx, me));
-  return actor?.mode ? { ...me, actor } : null;
+  return actor ? { ...me, actor } : null;
 }
 
 /** A oferta existe e quem pediu mexe nela. A dona não precisa olhar a linha: o update já diz se achou. */

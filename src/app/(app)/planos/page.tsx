@@ -1,4 +1,5 @@
 import type { Metadata } from "next";
+import { redirect } from "next/navigation";
 import { and, asc, eq, isNull } from "drizzle-orm";
 import { PageShell } from "@/components/ui/PageShell";
 import { withTenant } from "@/db/client";
@@ -10,6 +11,7 @@ import { listSoldPackages, listTemplates } from "@/features/wallet/packages";
 import { groupSold, planTotals } from "@/features/wallet/plan-views";
 import { PlansSetup } from "@/features/wallet/PlansSetup";
 import { PlansTabs, type PlansTab } from "@/features/wallet/PlansTabs";
+import { offerActorOf } from "@/features/wallet/offer-actor";
 import { listPromotions } from "@/features/wallet/promotions";
 import { walletGuide } from "@/features/wallet/rules";
 import { SellFromPlans, SoldPackages, type SoldItem } from "@/features/wallet/SoldPackages";
@@ -28,7 +30,10 @@ const TAB: Record<string, PlansTab> = { pacotes: "pacotes", promocoes: "promocoe
  */
 export default async function PlanosPage({ searchParams }: PageProps<"/planos">) {
   const { aba } = await searchParams;
-  const { tenantId } = await requireTenantFor("/planos");
+  const me = await requireTenantFor("/planos");
+  const { tenantId } = me;
+  // Profissional só entra com a chave do contrato (`canOpenPlans`); a gerente o `requireTenantFor` já barra
+  if (me.role === "professional" && !(await withTenant(tenantId, (tx) => offerActorOf(tx, me)))) redirect("/agenda");
   const today = todayStr();
   const data = await withTenant(tenantId, async (tx) => ({
     settings: await getWalletSettings(tx),
