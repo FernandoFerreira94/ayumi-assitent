@@ -5,6 +5,7 @@ import { billingCourtesyGrants, billingSubscriptions, tenants } from "@/db/schem
 import { activeCourtesy } from "./courtesy";
 import { billingEnabled, isCourtesyEmail } from "./flags";
 import type { BillingInterval, PlanId } from "./plans";
+import { trialInfo } from "./trial";
 
 type Env = Record<string, string | undefined>;
 
@@ -73,7 +74,12 @@ export async function loadPlanView(tenantId: string, userEmail: string, env: Env
   if (await tenantInCourtesy(tenantId, env)) return { ...base, state: "courtesy" };
 
   const [tenant] = await getDb()
-    .select({ readOnlySince: tenants.readOnlySince, purgeAt: tenants.purgeAt, closedAt: tenants.closedAt })
+    .select({
+      readOnlySince: tenants.readOnlySince,
+      purgeAt: tenants.purgeAt,
+      closedAt: tenants.closedAt,
+      trialEndsAt: tenants.trialEndsAt,
+    })
     .from(tenants)
     .where(eq(tenants.id, tenantId));
 
@@ -105,12 +111,16 @@ export async function loadPlanView(tenantId: string, userEmail: string, env: Env
       readOnlyReason: last ? "canceled" : "trial",
     };
   }
-  // TODO(teste 14 dias): o estado "trial" de verdade (trialEndsAt + trialInfo) entra com a coluna trial_ends_at (migration 0135).
   const s =
     liveSub ??
     subs.find((x) => x.status === "pending") ??
     subs.find((x) => x.status === "canceled");
-  if (!s) return base;
+  if (!s) {
+    // Sem nenhuma assinatura em curso: teste grátis enquanto não vence (depois, o job leva a "só consulta")
+    if (tenant && !tenant.closedAt && trialInfo(tenant.trialEndsAt, new Date()).active)
+      return { ...base, state: "trial", trialEndsAt: tenant.trialEndsAt.toISOString() };
+    return base;
+  }
 
   const state = s.status === "expired" ? "none" : s.status;
   const cancelAtPeriodEnd =
