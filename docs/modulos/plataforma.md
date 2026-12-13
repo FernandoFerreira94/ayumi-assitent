@@ -44,3 +44,5 @@ Painel do dono (`admin_step_up`, `admin_audit_log`, `"twoFactor"`): ver [admin.m
 
 ## Rota pública /c/<token> (07/12, onda 1)
 - Página "complete seu cadastro" (`app/c/[token]`) e `POST /api/c/<token>`: públicas, sem login; o token (32 bytes, só o hash no banco) é a credencial, vale 60 dias; freio de 10 tentativas por IP por hora em `profile_link_attempts` (Postgres, sem tenant). `/c/` está liberada em `proxy.ts`. Migration `0113`. Ver [clientes.md](clientes.md).
+
+- Cadastro e teste grátis (13/12): "Testar grátis"/"Começar grátis" do site levam a `/login` (sem `?criar=1`; "Contratar" segue com `criar=1` + plano). `/entrar` manda conta com entrada pendente (e não encerrada) direto a `/primeiro-acesso`. E-mails saem com `reply_to` (`EMAIL_REPLY_TO`, padrão suporte@bubbly.app.br); remetente recomendado `EMAIL_FROM` com endereço real, não "nao-responda".
