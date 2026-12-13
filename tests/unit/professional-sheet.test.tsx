@@ -169,4 +169,18 @@ describe("ProfessionalSheet", () => {
     expect(screen.queryByRole("radiogroup", { name: "Papel" })).toBeNull();
     expect(screen.queryByRole("radiogroup", { name: "Vínculo" })).toBeNull();
   });
+
+  it("aberta pelo Editar do perfil: a seção pedida recebe o foco", () => {
+    sheet({ focus: "terms" });
+    const vinculo = screen.getByRole("radiogroup", { name: "Vínculo" });
+    expect(vinculo).toContainElement(document.activeElement as HTMLElement);
+    expect(screen.getByRole("radio", { name: /Parceria/ })).toHaveFocus();
+  });
+
+  it("aberta em Horários, o expediente já vem em edição", () => {
+    sheet({ focus: "hours" });
+    const hours = screen.getByRole("region", { name: "Horários" });
+    expect(within(hours).queryByRole("button", { name: /Editar/ })).toBeNull();
+    expect(hours).toContainElement(document.activeElement as HTMLElement);
+  });
 });
