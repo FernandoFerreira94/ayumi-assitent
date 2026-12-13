@@ -16,7 +16,7 @@ export type PackageOnHand = {
   priceCents: number;
   expiresOn: string | null;
   left: number;
-  /** 0136: só com estas profissionais (null = salão todo) */
+  /** 0138: só com estas profissionais (null = salão todo) */
   professionalIds?: Scope;
   /** nomes de quem está no escopo, para a tela explicar (só o que `loadClientPackages` devolve) */
   professionalNames?: string[];

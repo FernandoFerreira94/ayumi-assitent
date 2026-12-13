@@ -103,7 +103,7 @@ Atualizado em 07/12/2026 (main em #384).
 
 - Período de promoção e validade do pacote usam `components/ui/DateRangeField` (par de datas no calendário redondo do `DateField`, sem `<input type="date">`; o fim não aceita dia antes do início), em `wallet/PackageSheets` (07/12, #368). No agendar, o passo **Qual serviço?** mostra "Pacote ativo · nome · N sessões" nos serviços cobertos por pacote da cliente com sessão sobrando e dentro da validade (`BookingSteps`).
 
-## Escopo por profissional (Empresa, 13/12, migration 0136)
+## Escopo por profissional (Empresa, 13/12, migration 0138)
 
 Spec: `docs/superpowers/specs/2026-12-13-planos-por-profissional-design.md`. Puro em `features/wallet/offer-scope.ts` (`Scope` null = salão todo); quem pode em `offer-actor.ts`.
 

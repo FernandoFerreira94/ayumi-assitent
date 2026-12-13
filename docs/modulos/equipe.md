@@ -154,7 +154,7 @@
 - Papel nas ações vindas da main: `billing/*`, `savePublicSettings`, `togglePublicBooking` e `savePackageNudge` = só a dona (`billing.manage` / `salon.settings`); aprovar/recusar pedido do link e lista de espera = dona e gerente (`agenda.edit`). Ações públicas (`/s/[slug]`) não têm login (o salão vem do slug) e as de admin do Bubbly seguem com `requireAdmin`. Receita (`saveRecipeAction`) já checava `canEditRecipe`; fichas ficam liberadas a quem gerencia clientes.
 - Desconectar o Google de uma profissional apaga os blocos dela; os vínculos cliente-contato (`clients.google_*`, do salão, sem coluna de profissional) só são esquecidos quando não resta nenhuma conta Google no salão.
 
-## Chave de ofertas no contrato (13/12, migration 0136)
+## Chave de ofertas no contrato (13/12, migration 0138)
 
 - `professionals.can_own_offers` ("Pode criar os próprios pacotes e promoções"): grupo "Planos" da `ProfessionalSheet`, gravada por `saveTerms` (só a dona). null = segue o vínculo (parceira e aluguel podem, CLT não).
 - `/planos` saiu de `HIDDEN_FOR_PROFESSIONAL`: página e menu usam `canOpenPlans(role, chave)` (`menu-data.ownsOffers`). Regras em `carteira.md`, "Escopo por profissional".

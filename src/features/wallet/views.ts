@@ -23,7 +23,7 @@ import {
   type PromoStatus,
 } from "./rules";
 
-/** Para quem vale e quem criou, do jeito que o cartão mostra (0136). */
+/** Para quem vale e quem criou, do jeito que o cartão mostra (0138). */
 type OfferTags = {
   scopeLabel: string;
   /** nome de quem criou, quando foi uma profissional */

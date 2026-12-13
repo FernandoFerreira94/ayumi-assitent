@@ -50,7 +50,7 @@ d("uso respeita o escopo por profissional (Postgres real)", () => {
     if (!r.ok) throw new Error(r.code);
     return r.data;
   };
-  /** Vende um pacote de 4 sessões com o escopo dado (null = salão todo, como os vendidos antes da 0136). */
+  /** Vende um pacote de 4 sessões com o escopo dado (null = salão todo, como os vendidos antes da 0138). */
   const sell = async (clientId: string, scope: string[] | null) => {
     const [{ id: template }] = await admin`insert into package_templates
       (tenant_id, kind, name, service_id, service_ids, sessions_total, price_cents, professional_ids)

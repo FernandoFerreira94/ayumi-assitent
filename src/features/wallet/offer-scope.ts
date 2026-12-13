@@ -3,7 +3,7 @@ import { fail, ok, type ActionResult } from "@/lib/errors";
 
 /**
  * Escopo de pacote e promoção por profissional (Empresa). Puro: roda no navegador e no servidor.
- * null = salão todo (o que existia antes da 0136).
+ * null = salão todo (o que existia antes da 0138).
  */
 export type Scope = string[] | null;
 

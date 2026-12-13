@@ -1,4 +1,4 @@
--- 0136 · Planos por profissional (Empresa): pacote e promoção podem valer só para profissionais escolhidas.
+-- 0138 · Planos por profissional (Empresa): pacote e promoção podem valer só para profissionais escolhidas.
 -- null = salão todo (o que já existe continua igual). Idempotente e não apaga nada.
 
 -- Alvo da FK composta: quem criou tem que ser do mesmo salão.

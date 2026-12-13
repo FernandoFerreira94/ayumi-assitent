@@ -13,7 +13,7 @@ export type OfferActor = { mode: "salon" } | { mode: "own"; professionalId: stri
 
 export type OfferOwnership = { professionalIds: Scope; createdByProfessionalId: string | null };
 
-/** Oferta da dona para o salão todo (como tudo o que existia antes da 0136). */
+/** Oferta da dona para o salão todo (como tudo o que existia antes da 0138). */
 export const SALON_OFFER: OfferOwnership = { professionalIds: null, createdByProfessionalId: null };
 
 export async function offerActorOf(tx: Tx, me: Actor): Promise<OfferActor> {

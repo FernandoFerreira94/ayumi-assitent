@@ -54,7 +54,7 @@ export type TemplateRow = {
   soldClients: number;
   /** venda pausada */
   paused: boolean;
-  /** 0136: só com estas profissionais (null = salão todo) e quem criou (null = a dona) */
+  /** 0138: só com estas profissionais (null = salão todo) e quem criou (null = a dona) */
   professionalIds: string[] | null;
   createdByProfessionalId: string | null;
 };

@@ -20,7 +20,7 @@ export type Terms = {
   rentPeriod: RentPeriod | null;
   /** Onde cai o dinheiro (§6.3). "professional" pede o Mercado Pago dela (segmento 5). */
   payoutTo: "salon" | "professional";
-  /** 0136: pode criar os próprios pacotes e promoções (null = segue o vínculo, ver `canOwnOffers`) */
+  /** 0138: pode criar os próprios pacotes e promoções (null = segue o vínculo, ver `canOwnOffers`) */
   canOwnOffers: boolean | null;
 };
 
