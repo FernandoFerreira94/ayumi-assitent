@@ -4,6 +4,7 @@ import { useMemo, useState } from "react";
 import { Drawer } from "vaul";
 import { EmptyState } from "@/components/feedback/EmptyState";
 import { Icon } from "@/components/ui/Icon";
+import { SummaryCard, type SummaryTone } from "@/components/ui/SummaryCard";
 import { SidePanelClose, sheetClass, useSheetSide } from "@/components/ui/AdaptiveSheet";
 import { formatBRL, formatTime, todayStr } from "@/lib/dates";
 import { AppointmentCard } from "./AppointmentCard";
@@ -44,11 +45,11 @@ const STATUS_LABEL: Partial<Record<Status, string>> = {
 };
 
 /** Cor de cada grupo: pago/sinal pago em verde, pedido em âmbar, sem sinal em lavanda. */
-const TONE: Record<DepositGroup, { card: string; text: string; icon: "checkCircle" | "wallet" | "clock" }> = {
-  deposit: { card: "border-ok", text: "text-ok", icon: "checkCircle" },
-  requested: { card: "border-wait", text: "text-wait", icon: "clock" },
-  none: { card: "border-primary", text: "text-primary-text", icon: "wallet" },
-  paid: { card: "border-ok", text: "text-ok", icon: "checkCircle" },
+const TONE: Record<DepositGroup, { tone: SummaryTone; text: string; icon: "check" | "wallet" | "clock" }> = {
+  deposit: { tone: "ok", text: "text-ok", icon: "check" },
+  requested: { tone: "wait", text: "text-wait", icon: "clock" },
+  none: { tone: "primary", text: "text-primary-text", icon: "wallet" },
+  paid: { tone: "ok", text: "text-ok", icon: "check" },
 };
 
 /** Frase curta do resumo, embaixo do número. */
@@ -129,38 +130,28 @@ export function DepositAgenda({
       {/* Resumo: cada caixa também é o filtro do grupo */}
       {hideMoney ? null : (
       <div
-        className="grid grid-cols-[repeat(2,minmax(0,1fr))] gap-2 lg:grid-cols-[repeat(4,minmax(0,1fr))]"
+        className="grid grid-cols-[repeat(2,minmax(0,1fr))] gap-2.5 lg:grid-cols-[repeat(4,minmax(0,1fr))] lg:gap-3.5"
         role="group"
         aria-label="Filtrar pelo sinal"
       >
-        {DEPOSIT_GROUPS.map((g) => {
-          const on = group === g;
-          return (
-            <button
-              key={g}
-              type="button"
-              aria-pressed={on}
-              onClick={() => {
-                const next = on ? null : g;
-                setGroup(next);
-                syncUrl(period, next);
-              }}
-              className={`grid min-h-24 min-w-0 content-start gap-0.5 rounded-2xl border-[1.5px] bg-surface px-4 py-3 text-left shadow-[0_8px_20px_-8px_rgba(40,24,110,0.3)] outline-offset-2 transition-shadow ${TONE[g].card} ${
-                on ? "ring-2 ring-primary" : ""
-              }`}
-            >
-              <span className={`flex min-w-0 items-center gap-1.5 text-xs font-bold ${TONE[g].text}`}>
-                <Icon name={TONE[g].icon} size={16} />
-                {GROUP_LABEL[g]}
-                <span className="ml-auto rounded-full bg-soft px-2 tabular-nums">{sum[g].count}</span>
-              </span>
-              <span className={`truncate text-[22px] font-bold tabular-nums md:text-2xl ${TONE[g].text}`}>
-                {formatBRL(sum[g].cents)}
-              </span>
-              <span className="truncate text-xs font-semibold text-muted">{HINT[g]}</span>
-            </button>
-          );
-        })}
+        {DEPOSIT_GROUPS.map((g) => (
+          <SummaryCard
+            key={g}
+            tone={TONE[g].tone}
+            icon={TONE[g].icon}
+            label={GROUP_LABEL[g]}
+            count={sum[g].count}
+            value={formatBRL(sum[g].cents)}
+            zero={sum[g].cents === 0}
+            hint={HINT[g]}
+            pressed={group === g}
+            onClick={() => {
+              const next = group === g ? null : g;
+              setGroup(next);
+              syncUrl(period, next);
+            }}
+          />
+        ))}
       </div>
       )}
 
