@@ -7,7 +7,7 @@ import { fail, ok, type ActionResult } from "@/lib/errors";
  */
 export type Scope = string[] | null;
 
-export const inScope = (scope: Scope, professionalId: string) => scope === null || scope.includes(professionalId);
+export const inScope = (scope: Scope, professionalId: string) => scope == null || scope.includes(professionalId);
 
 /** Chave "pode criar os próprios pacotes e promoções"; nunca mexida (null) segue o vínculo. */
 export const canOwnOffers = (bond: Bond, flag: boolean | null) => flag ?? bond !== "employee";

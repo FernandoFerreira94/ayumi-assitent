@@ -19,11 +19,13 @@ import { suggestedDeposit } from "@/features/wallet/rules";
 import { loadClientPackages, loadRunningPromotions, type RunningPromotion } from "@/features/wallet/actions";
 import {
   chooseSession,
+  outOfScopePackage,
   sessionUseText,
   totalWithSession,
   type PackageOnHand,
   type PickedSession,
 } from "@/features/wallet/session-use";
+import { inScope, scopeNames } from "@/features/wallet/offer-scope";
 import { bestPromotion } from "@/features/wallet/promotion-rules";
 import { loadBirthdayGift } from "@/features/clients/birthday-actions";
 import { giftOffCents, type Gift } from "@/features/clients/birthday-gift-rules";
@@ -232,11 +234,20 @@ export function BookingSteps(p: BookingStepsProps) {
   const discount = parseDiscount(kind, raw);
   // Promoção valendo: só sem desconto digitado (não somam); o servidor confere a vaga e se a cliente já usou
   // Pacote da cliente que cobre um dos serviços: mesma regra do servidor (session-use.chooseSession)
-  const pkgPick =
-    pkgs && pkgs.clientId === clientId && isDateStr(date) ? chooseSession(pkgs.list, serviceIds, date) : null;
+  // Quem atende: a escolhida aqui ou, sem escolha (login de profissional), a que a tela recebeu
+  const who = pro || p.professionalId || "";
+  const mine = pkgs && pkgs.clientId === clientId && isDateStr(date) ? pkgs.list : null;
+  const pkgPick = mine ? chooseSession(mine, serviceIds, date, who) : null;
   const pkgOn = !!pkgPick && usePkg;
-  // Promoção não soma com sessão de pacote
-  const promo = kind || pkgOn ? null : bestPromotion(promos, picked);
+  const blocked = mine ? outOfScopePackage(mine, serviceIds, date, who) : null;
+  // Promoção não soma com sessão de pacote; a de outra profissional nem aparece
+  const promo =
+    kind || pkgOn
+      ? null
+      : bestPromotion(
+          promos.filter((x) => !who || inScope(x.professionalIds, who)),
+          picked,
+        );
   const promoOn = !!promo && usePromo;
   // Presente de aniversário: só vale no prazo e sem promoção, sessão de pacote ou desconto digitado (mesma regra do servidor)
   const giftPick =
@@ -297,6 +308,31 @@ export function BookingSteps(p: BookingStepsProps) {
     };
   }, [conflictKey, p.fromBlockId]);
   const conflictHit = conflictKey && conflict?.key === conflictKey ? conflict.hit : null;
+
+  // Pacote só com outra profissional: explica o porquê e oferece a troca
+  const switchTo = blocked && pros ? (pros.find((x) => blocked.professionalIds?.includes(x.id)) ?? null) : null;
+  const outOfScope = blocked
+    ? {
+        name: blocked.name,
+        only: scopeNames(
+          blocked.professionalIds ?? [],
+          Object.fromEntries((blocked.professionalIds ?? []).map((id, i) => [id, blocked.professionalNames?.[i] ?? ""])),
+        ),
+        current: pros?.find((x) => x.id === who)?.label ?? null,
+        switchTo: switchTo?.label ?? null,
+      }
+    : null;
+
+  /** Troca quem atende; o horário fica se ela estiver livre nele, senão volta ao "Quando" já com ela marcada. */
+  async function switchProfessional() {
+    if (!switchTo) return;
+    setPro(switchTo.id);
+    if (custom) return;
+    const r = await bookingSlots(date, serviceIds, durChanged ? dur : null, switchTo.id).catch(() => null);
+    if (r?.ok && r.data.slots.includes(time)) return;
+    setTime("");
+    go(2);
+  }
 
   // Evento do Google/iPhone virando agendamento: a cliente já sabe do horário, então pergunta antes de avisar.
   // Só quando algo sairia (WhatsApp e mensagem de agendamento ligados, cliente com telefone, de hoje em diante;
@@ -527,6 +563,8 @@ export function BookingSteps(p: BookingStepsProps) {
                 totalCents={totalCents}
                 owedCents={owedCents}
                 pkg={pkgPick}
+                outOfScope={outOfScope}
+                onSwitchProfessional={() => void switchProfessional()}
                 usePkg={usePkg}
                 setUsePkg={setUsePkg}
                 outside={outside}
@@ -1160,6 +1198,9 @@ function ReviewStep(props: {
   pkg: PickedSession | null;
   usePkg: boolean;
   setUsePkg: (v: boolean) => void;
+  /** Pacote da cliente que só vale com outra profissional */
+  outOfScope: { name: string; only: string; current: string | null; switchTo: string | null } | null;
+  onSwitchProfessional: () => void;
   outside: boolean;
   pauseText: string | null;
   promo: { promo: RunningPromotion; offCents: number } | null;
@@ -1297,6 +1338,41 @@ function ReviewStep(props: {
             Usar sessão do pacote
             <Switch checked={props.usePkg} onChange={props.setUsePkg} label="Usar sessão do pacote" />
           </div>
+        </div>
+      ) : null}
+      {props.outOfScope ? (
+        <div
+          className="mt-3 grid gap-2 rounded-2xl border-2 border-line bg-surface px-4 py-3"
+          role="group"
+          aria-label="Pacote do cliente"
+        >
+          <div className="flex items-start gap-3">
+            <span className="grid size-9 shrink-0 place-items-center rounded-full bg-soft text-primary-text">
+              <Icon name="ticket" size={18} />
+            </span>
+            <div className="grid min-w-0 flex-1 gap-1">
+              <p className="flex flex-wrap items-center justify-between gap-2 text-sm font-semibold text-muted">
+                <span>Pacote {props.outOfScope.name}</span>
+                <span className="rounded-full bg-wait-bg px-2.5 py-1 text-xs font-bold text-wait">
+                  Só com {props.outOfScope.only}
+                </span>
+              </p>
+              <p className="text-sm font-semibold">
+                Este pacote vale só com a {props.outOfScope.only}.{" "}
+                {props.outOfScope.current ? `Com a ${props.outOfScope.current}` : "Neste atendimento"} o serviço é
+                cobrado normal e a sessão fica guardada.
+              </p>
+            </div>
+          </div>
+          {props.outOfScope.switchTo ? (
+            <button
+              type="button"
+              onClick={props.onSwitchProfessional}
+              className="btn-glass min-h-11 rounded-full px-4 text-sm font-bold"
+            >
+              Trocar para a {props.outOfScope.switchTo}
+            </button>
+          ) : null}
         </div>
       ) : null}
       {props.promo ? (
