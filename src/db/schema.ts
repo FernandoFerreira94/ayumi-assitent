@@ -178,6 +178,8 @@ export const tenants = pgTable("tenants", {
   trialWarnedAt: timestamp("trial_warned_at", { withTimezone: true }),
   /** Aviso do último dia do teste (uma vez) */
   trialLastDayAt: timestamp("trial_last_day_at", { withTimezone: true }),
+  /** Conta de teste da cobrança (0135): vê as telas de plano com a chave desligada e nunca entra na limpeza */
+  billingTest: boolean("billing_test").notNull().default(false),
 },
 (t) => [
   // Espelho dos CHECKs da 0111 (nomes padrão do Postgres)

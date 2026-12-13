@@ -43,8 +43,9 @@ async function AuthGate({ children }: { children: React.ReactNode }) {
       trial_ends_at: Date;
       has_live_sub: boolean;
       has_canceled_sub: boolean;
+      billing_test: boolean;
     }>(
-      sql`select m.mascot, t.segments, t.read_only_since, t.purge_at, t.closed_at, t.id as tenant_id, t.trial_ends_at,
+      sql`select m.mascot, t.segments, t.read_only_since, t.purge_at, t.closed_at, t.id as tenant_id, t.trial_ends_at, t.billing_test,
         exists (select 1 from billing_subscriptions s where s.tenant_id = t.id and (
           s.status in ('active', 'past_due')
           or (s.status = 'pending' and s.created_at > now() - interval '24 hours')
@@ -54,8 +55,8 @@ async function AuthGate({ children }: { children: React.ReactNode }) {
     ),
     entryPending(session.user.id),
   ]);
-  // Com a cobrança desligada nada do pós-cancelamento age (as colunas ficam nulas de qualquer jeito)
-  const billing = billingEnabled();
+  // Com a cobrança desligada nada do pós-cancelamento age, a não ser na conta de teste
+  const billing = billingEnabled() || !!rows[0]?.billing_test;
   const closed = billing && !!rows[0]?.closed_at;
   const readOnly = billing && !closed && !!rows[0]?.read_only_since;
   // Conta encerrada vem antes da entrada: o estabelecimento voltou vazio e o perfil está incompleto de propósito
@@ -65,7 +66,7 @@ async function AuthGate({ children }: { children: React.ReactNode }) {
   if (closed) redirect("/conta-encerrada");
   // Faixa dos últimos 3 dias do teste: só com a cobrança ligada, conta normal, sem assinatura vigente e sem cortesia
   const trial = rows[0] && billing && !closed && !readOnly && !rows[0].has_live_sub ? trialInfo(new Date(rows[0].trial_ends_at), new Date()) : null;
-  const showTrial = !!trial?.lastDays && !(await tenantInCourtesy(rows[0].tenant_id));
+  const showTrial = !!trial?.lastDays && (!!rows[0].billing_test || !(await tenantInCourtesy(rows[0].tenant_id)));
   return (
     <>
       {readOnly ? (

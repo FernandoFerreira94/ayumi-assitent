@@ -214,6 +214,12 @@ const PATHS = {
       <path d="M9 4.5V3.8a1 1 0 0 1 1-1h4a1 1 0 0 1 1 1v.7a1 1 0 0 1-1 1h-4a1 1 0 0 1-1-1ZM9 12h6M9 16h4" />
     </>
   ),
+  swap: (
+    <>
+      <path d="M8 3 4 7l4 4M4 7h16" />
+      <path d="M16 21l4-4-4-4M20 17H4" />
+    </>
+  ),
   sliders: (
     <>
       <path d="M4 7h10M18 7h2M4 17h4M12 17h8" />

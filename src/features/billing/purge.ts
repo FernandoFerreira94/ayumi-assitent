@@ -68,7 +68,7 @@ async function purgeOrder(tx: Pick<ReturnType<typeof getDb>, "execute">): Promis
 export async function purgeTenantData(tenantId: string, deps: PurgeDeps, now: Date): Promise<void> {
   const db = getDb();
   const nowIso = now.toISOString();
-  const due = sql`read_only_since is not null and closed_at is null and purge_at <= ${nowIso}::timestamptz`;
+  const due = sql`read_only_since is not null and closed_at is null and not billing_test and purge_at <= ${nowIso}::timestamptz`;
   const [t] = Array.from(
     await db.execute<{ instance: string | null }>(sql`
       select whatsapp_instance as instance from tenants where id = ${tenantId} and ${due}`),

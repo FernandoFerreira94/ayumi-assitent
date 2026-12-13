@@ -4,7 +4,7 @@
  * Ajustes). Só funções puras (ordem, pulo de tela, progresso): a tela e as permissões ficam em EntryFlow.
  */
 export type EntryStep =
-  "you" | "salon" | "assistant" | "hours" | "messages" | "push" | "calendar" | "location" | "intro" | "done";
+  "you" | "salon" | "assistant" | "hours" | "messages" | "push" | "calendar" | "location" | "intro" | "install" | "done";
 
 export const ENTRY_ORDER: readonly EntryStep[] = [
   "you",
@@ -16,6 +16,7 @@ export const ENTRY_ORDER: readonly EntryStep[] = [
   "calendar",
   "location",
   "intro",
+  "install",
   "done",
 ];
 
@@ -38,6 +39,13 @@ export type DotStep = (typeof DOT_STEPS)[number];
  * Avisos neste aparelho: `on` já ligado · `ask` dá para pedir · `denied` bloqueado antes ·
  * `install` iPhone no Safari, onde o aviso só chega com o app instalado · `none` aparelho sem aviso.
  */
+/**
+ * Como este aparelho instala o app (só quando ainda não está instalado): `safari-ios` Compartilhar › Tela de Início,
+ * `in-app` navegador interno do Instagram/Facebook/TikTok etc. (precisa abrir no navegador externo antes),
+ * `android` menu do Chrome ou botão de instalar. Sem valor: já instalado, app da loja ou computador.
+ */
+export type InstallHow = "safari-ios" | "in-app" | "android";
+
 export type PushFact = "checking" | "on" | "ask" | "denied" | "install" | "none";
 
 export type EntryFacts = {
@@ -46,6 +54,8 @@ export type EntryFacts = {
   googleConnected: boolean;
   /** Localização do celular já ligada para o estúdio. */
   locationOn: boolean;
+  /** Como instalar neste aparelho; vazio = nada a ensinar (a tela de instalar é pulada). */
+  installHow?: InstallHow | null;
   /** Nome, salão, telefone e segmento já preenchidos (endereço não conta). */
   profileComplete: boolean;
 };
@@ -54,7 +64,10 @@ export type EntryFacts = {
 export function isSkipped(step: EntryStep, facts: EntryFacts): boolean {
   switch (step) {
     case "push":
-      return facts.push === "on" || facts.push === "none";
+      // iPhone sem app instalado: o aviso é ensinado na tela final de instalar, não no meio da entrada
+      return facts.push === "on" || facts.push === "none" || facts.push === "install";
+    case "install":
+      return !facts.installHow;
     case "calendar":
       return facts.googleConnected;
     case "location":
@@ -79,6 +92,14 @@ export function nextStep(step: EntryStep, facts: EntryFacts): EntryStep {
   return next ? resolveStep(next, facts) : "done";
 }
 
+/** Tela anterior a `step` que aparece neste aparelho; null se não há (primeira tela). */
+export function prevStep(step: EntryStep, facts: EntryFacts): EntryStep | null {
+  for (let i = ENTRY_ORDER.indexOf(step) - 1; i >= 0; i--) {
+    if (!isSkipped(ENTRY_ORDER[i], facts)) return ENTRY_ORDER[i];
+  }
+  return null;
+}
+
 /** Você, Seu salão, Horários e o resumo não têm "Pular" (são o obrigatório). */
 export function canSkip(step: EntryStep): boolean {
   return (
@@ -87,7 +108,8 @@ export function canSkip(step: EntryStep): boolean {
     step === "push" ||
     step === "calendar" ||
     step === "location" ||
-    step === "intro"
+    step === "intro" ||
+    step === "install"
   );
 }
 

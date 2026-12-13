@@ -11,6 +11,8 @@ import {
   type BillingSubJoinRow,
   type TrialJoinRow,
 } from "./billing-rows";
+import { hasRealBilling } from "./test-plan-core";
+import type { TestPlanAccount, TestPlanState } from "./test-plan-rules";
 import type { BillingHealth, CourtesyRow, MrrMonthRow, OverviewRow, PaymentRow, SubscriptionEventRow } from "./types";
 
 /**
@@ -40,7 +42,7 @@ export async function getOverview(): Promise<OverviewRow[]> {
       select u.name, u.email from memberships m join "user" u on u.id = m.user_id
       where m.tenant_id = s.tenant_id and m.role = 'owner' order by u.email limit 1
     ) o on true
-    where s.status <> 'pending'
+    where s.status <> 'pending' and not t.billing_test
     order by s.tenant_id, s.created_at desc`);
   const now = new Date();
   // Contas em teste grátis: sem nenhuma assinatura de verdade, fora do só consulta e com o teste em curso
@@ -53,7 +55,7 @@ export async function getOverview(): Promise<OverviewRow[]> {
       select u.name, u.email from memberships m join "user" u on u.id = m.user_id
       where m.tenant_id = t.id and m.role = 'owner' order by u.email limit 1
     ) o on true
-    where t.read_only_since is null and t.closed_at is null and t.trial_ends_at > now()
+    where t.read_only_since is null and t.closed_at is null and t.trial_ends_at > now() and not t.billing_test
       and not exists (select 1 from billing_subscriptions s where s.tenant_id = t.id and s.status <> 'pending')
     order by t.trial_ends_at, t.id`);
   return [
@@ -120,4 +122,27 @@ export async function getCourtesyHistory(tenantId: string): Promise<CourtesyRow[
     reason: r.reason,
     byYou: r.source === "admin" && r.grantedBy === userId,
   }));
+}
+
+/** Todas as contas, com o plano de teste de cada uma. Funciona com a chave de cobrança ligada ou desligada. */
+export async function getTestPlanAccounts(): Promise<TestPlanAccount[]> {
+  await requireAdmin();
+  const rows = await getDb().execute<TestPlanAccount>(sql`
+    select t.id as "tenantId", t.name, coalesce(o.email, '') as "ownerEmail",
+      case
+        when not t.billing_test then 'off'
+        when t.closed_at is not null then 'closed'
+        when t.read_only_since is not null then 'read_only'
+        else coalesce((select s.plan_id from billing_subscriptions s where s.tenant_id = t.id
+          order by s.created_at desc limit 1), 'off')
+      end as state,
+      t.billing_test as test,
+      ${hasRealBilling} as locked
+    from tenants t
+    left join lateral (
+      select u.email from memberships m join "user" u on u.id = m.user_id
+      where m.tenant_id = t.id and m.role = 'owner' order by u.email limit 1
+    ) o on true
+    order by t.billing_test desc, lower(t.name)`);
+  return Array.from(rows, (r) => ({ ...r, state: r.state as TestPlanState }));
 }

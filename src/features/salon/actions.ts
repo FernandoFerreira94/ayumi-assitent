@@ -1,12 +1,14 @@
 "use server";
 
 import { eq } from "drizzle-orm";
+import { after } from "next/server";
 import { revalidatePath } from "next/cache";
 import { getDb } from "@/db/client";
 import { tenants } from "@/db/schema";
 import { fail, ok, type ActionResult } from "@/lib/errors";
 import { requireTenant } from "@/lib/tenant";
 import { writableOrReadOnly } from "@/lib/writable";
+import { sendAppLink } from "@/features/bolha/app-link";
 import { joinOwnerName } from "./owner-name";
 import { aiSettingsInput, onboardingSalonInput, personNameInput, salonInput } from "./schema";
 import { adminFromEnv } from "@/features/messaging/evolution-admin";
@@ -63,6 +65,9 @@ export async function saveOnboardingSalon(form: FormData): Promise<ActionResult>
   });
   if (!p.success) return fail("VALIDATION", String(p.error.issues[0]?.path[0] ?? ""));
   try {
+    // Telefone novo (antes vazio): depois de salvar, o WhatsApp do Bubbly manda o link do app (atrás de flag)
+    const [before] = await getDb().select({ phone: tenants.businessPhone }).from(tenants).where(eq(tenants.id, tenantId));
+    const firstTime = !!p.data.businessPhone && !before?.phone;
     await getDb()
       .update(tenants)
       .set({
@@ -74,6 +79,11 @@ export async function saveOnboardingSalon(form: FormData): Promise<ActionResult>
       .where(eq(tenants.id, tenantId));
     revalidatePath("/", "layout");
     revalidatePath("/perfil");
+    if (firstTime && p.data.businessPhone) {
+      const phone = p.data.businessPhone;
+      const first = person.data.firstName;
+      after(() => sendAppLink(phone, first));
+    }
     return ok();
   } catch {
     return fail("UNKNOWN");
