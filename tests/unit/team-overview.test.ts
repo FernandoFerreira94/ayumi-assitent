@@ -18,7 +18,11 @@ const label = (over: Partial<Parameters<typeof nowStatus>[0]>) => nowLabel(nowSt
 
 describe("nowStatus", () => {
   it("atendendo: a cliente e até que horas (fim não conta como atendendo)", () => {
-    expect(nowStatus({ ...base, today: [appt("13:00", "15:00")] })).toEqual({ kind: "busy", client: "Ana", until: "15h" });
+    expect(nowStatus({ ...base, today: [appt("13:00", "15:00")] })).toEqual({
+      kind: "busy",
+      client: "Ana",
+      until: "15h",
+    });
     expect(label({ today: [appt("13:00", "15:30")] })).toBe("Atendendo · Ana até 15h30");
     expect(label({ today: [appt("13:00", "14:00")] })).toBe("1 hoje");
   });
@@ -66,7 +70,12 @@ describe("positions", () => {
 
 describe("teamAverage e delta", () => {
   it("média por mês, arredondada", () => {
-    expect(teamAverage([[0, 3, 10], [1, 4, 0]])).toEqual([1, 4, 5]);
+    expect(
+      teamAverage([
+        [0, 3, 10],
+        [1, 4, 0],
+      ]),
+    ).toEqual([1, 4, 5]);
     expect(teamAverage([])).toEqual([]);
   });
 

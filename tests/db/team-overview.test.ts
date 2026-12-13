@@ -20,8 +20,9 @@ d("resumo da equipe (Postgres real)", () => {
     const [{ id: cli }] =
       await admin`insert into clients (tenant_id, name, phone_e164) values (${id}, 'Ana', ${phone}) returning id`;
     const pro = async (n: string, position: number) =>
-      (await admin`insert into professionals (tenant_id, display_name, position) values (${id}, ${n}, ${position}) returning id`)[0]!
-        .id as string;
+      (
+        await admin`insert into professionals (tenant_id, display_name, position) values (${id}, ${n}, ${position}) returning id`
+      )[0]!.id as string;
     const appt = (prof: string, at: string, status = "done") =>
       admin`insert into appointments (tenant_id, client_id, service_id, professional_id, starts_at, ends_at, price_cents, status)
         values (${id}, ${cli}, ${svc}, ${prof}, ${at}::timestamptz, ${at}::timestamptz + interval '1 hour', 10000, ${status})`;

@@ -101,6 +101,7 @@ export function rowMoney(
 ): RowMoney | null {
   const m = t.month;
   if (!m) return null;
-  if (!commissionEnabled || t.role === "owner" || m.balanceCents === 0) return { kind: "received", cents: m.receivedCents };
+  if (!commissionEnabled || t.role === "owner" || m.balanceCents === 0)
+    return { kind: "received", cents: m.receivedCents };
   return { kind: m.direction === "pay_professional" ? "pay" : "receive", cents: Math.abs(m.balanceCents) };
 }
