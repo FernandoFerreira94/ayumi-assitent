@@ -122,6 +122,13 @@ body::before {
     radial-gradient(60% 40% at 30% 100%, color-mix(in srgb, var(--primary) 14%, transparent), transparent 70%);
 }
 
+/* No celular o fundo é um pouco mais branco; as manchas de cor continuam iguais */
+@media (width < 48rem) {
+  :root {
+    --bg: #fdfdff;
+  }
+}
+
 /* Material de vidro reutilizável (sino, cartões de aviso) */
 .glass {
   background: var(--glass-body);
