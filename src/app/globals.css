@@ -840,6 +840,44 @@ select[aria-invalid="true"] {
     opacity: 0;
   }
 }
+/* Plano Empresa: uma coluna por profissional, com o nome fixo no topo */
+.ag-heads {
+  position: sticky;
+  top: 0;
+  z-index: 8;
+  display: flex;
+  background: var(--bg);
+}
+.ag-head {
+  display: flex;
+  flex: 1 1 0;
+  min-width: 0;
+  align-items: center;
+  gap: 8px;
+  padding: 6px 6px 8px 3px;
+}
+.ag-head b,
+.ag-head small {
+  display: block;
+  overflow: hidden;
+  white-space: nowrap;
+  text-overflow: ellipsis;
+}
+.ag-head b {
+  font-size: 14px;
+}
+.ag-head small {
+  font-size: 12px;
+  font-weight: 600;
+  color: var(--muted);
+}
+/* Fora do expediente de quem é a coluna (folga = coluna inteira) */
+.ag-col-off {
+  position: absolute;
+  background: repeating-linear-gradient(-45deg, #ece8f7 0 8px, var(--bg) 8px 16px);
+  opacity: 0.7;
+  pointer-events: none;
+}
 .ag-hl {
   position: absolute;
   left: 44px;

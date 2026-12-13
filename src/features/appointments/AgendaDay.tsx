@@ -15,6 +15,9 @@ import { SidePanelClose, sheetClass, useSheetSide } from "@/components/ui/Adapti
 import { notify } from "@/components/feedback/toast";
 import type { PickerOption } from "@/components/ui/LetterPicker";
 import type { ProfessionalOption } from "@/features/team/agenda-scope";
+import { Dot } from "@/features/team/Dot";
+import type { ServiceColor } from "@/features/services/catalog";
+import { useIsWide } from "@/lib/use-media";
 import { Icon } from "@/components/ui/Icon";
 import { BlockCard } from "@/features/blocks/BlockCard";
 import { formatDayTitle, formatShortDate, toInstant, todayStr } from "@/lib/dates";
@@ -37,6 +40,7 @@ import {
   OUTSIDE_HOURS,
   PAUSE_ID,
   pauseHit,
+  professionalColumns,
   outsideAllHours,
   outsideHours,
   SNAP_MIN,
@@ -91,6 +95,17 @@ export type AgendaAppointment = Span & {
   autoDone?: boolean;
   /** De quem é: em "Todas", mover só choca com a agenda da mesma profissional. */
   professionalId?: string | null;
+  /** Cor da profissional (só no plano Empresa: o card segue ela em vez da cor do serviço). */
+  proColor?: ServiceColor;
+};
+/** Coluna do dia em equipe. `shift`: expediente dela no dia (null = folga). `inactive`: só existe por ter atendimento. */
+export type TeamColumn = {
+  id: string;
+  label: string;
+  color: ServiceColor;
+  count: number;
+  shift: Span | null;
+  inactive?: boolean;
 };
 /** Origem do evento de fora: "google" (Google Agenda) ou "icloud" (Calendário do iPhone). Sem = bloqueio do app. */
 export type ExternalSource = "google" | "icloud";
@@ -182,6 +197,7 @@ export function AgendaDay({
   professionals,
   professionalId,
   openId: openIdProp,
+  team,
 }: {
   date: string;
   /** Janela da grade, 06–23 esticada se preciso. */
@@ -209,8 +225,11 @@ export function AgendaDay({
   professionalId?: string;
   /** Agendamento cuja folha abre sozinha (vem de "Próximos" no Painel). */
   openId?: string;
+  /** "Todas" com 2+ profissionais: em tela larga, uma coluna por profissional. */
+  team?: { columns: TeamColumn[] };
 }) {
   const side = useSheetSide();
+  const wide = useIsWide();
   // A URL é a fonte: ao fechar a folha o `appt` sai dela, e tocar no mesmo item de novo reabre
   const urlAppt = useSearchParams().get("appt") ?? undefined;
   const openId = openIdProp === undefined ? undefined : urlAppt;
@@ -266,6 +285,8 @@ export function AgendaDay({
   }, [openId]);
   const [showTip, setShowTip] = useState(false);
   const [temp, setTemp] = useState<Span | null>(null);
+  /** Coluna tocada no vazio: o agendar abre com essa profissional. */
+  const [tapPro, setTapPro] = useState<string | undefined>(undefined);
   const [newKey, setNewKey] = useState(0);
   /** "Transformar em agendamento": a folha de agendar abre preenchida com o evento de fora. */
   const [convert, setConvert] = useState<{ blockId: string; clientId?: string; serviceIds?: string[] } | null>(null);
@@ -314,7 +335,15 @@ export function AgendaDay({
   );
   /** Para mover um atendimento: a pausa não impede (só avisa) e a reserva também não; o resto continua ocupando. */
   const movable = occupants.filter((o) => o.id !== PAUSE_ID && !held.has(o.id));
-  const lay = layoutColumns([...occupants, ...(temp ? [{ id: "temp", ...temp }] : [])]);
+  const spans = [...occupants, ...(temp ? [{ id: "temp", ...temp, professionalId: tapPro ?? professionalId }] : [])];
+  const byPro =
+    team && wide
+      ? professionalColumns(
+          spans,
+          team.columns.map((c) => c.id),
+        )
+      : null;
+  const lay = byPro ? null : layoutColumns(spans);
 
   const detailAppt = appts.find((a) => a.id === detailId);
   const detailBlock = blocks.find((b) => b.id === detailId);
@@ -333,13 +362,19 @@ export function AgendaDay({
   });
 
   const y = (m: number) => (m - win.start) * PPM;
+  /** Começo da fração `at` da área dos blocos (0 = depois das horas, 1 = borda direita). */
+  const across = (at: number) => `calc(${LEFT}px + (100% - ${LEFT}px) * ${at})`;
   const place = (s: Span, id: string) => {
-    const { col, cols } = lay.get(id) ?? { col: 0, cols: 1 };
+    const box = { top: y(s.start), height: Math.max((s.end - s.start) * PPM - GAP, 18) };
+    const inPro = byPro?.place.get(id);
+    // Do salão todo (bloqueio geral, pausa): atravessa todas as colunas
+    if (byPro && (!inPro || inPro.all)) return { ...box, left: LEFT, width: `calc(100% - ${LEFT + GAP}px)` };
+    const { col, cols } = inPro ?? lay?.get(id) ?? { col: 0, cols: 1 };
+    const pros = byPro?.cols.length ?? 1;
     return {
-      top: y(s.start),
-      height: Math.max((s.end - s.start) * PPM - GAP, 18),
-      left: `calc(${LEFT}px + (100% - ${LEFT}px) * ${col} / ${cols})`,
-      width: `calc((100% - ${LEFT}px) / ${cols} - ${GAP}px)`,
+      ...box,
+      left: across(((inPro?.pro ?? 0) + col / cols) / pros),
+      width: `calc((100% - ${LEFT}px) / ${pros * cols} - ${GAP}px)`,
     };
   };
 
@@ -588,8 +623,9 @@ export function AgendaDay({
   /** O horário veio de um toque na linha do dia (pula o "Quando?"); o do botão Agendar é só sugestão. */
   const [timeTapped, setTimeTapped] = useState(true);
 
-  function openNew(start: number | null, tapped = true) {
+  function openNew(start: number | null, tapped = true, pro?: string) {
     setSelId(null);
+    setTapPro(pro);
     setTimeTapped(tapped);
     setTemp(start === null ? null : { start, end: start + NEW_LEN });
     setNewKey((k) => k + 1);
@@ -601,10 +637,21 @@ export function AgendaDay({
     // Fora do expediente (ou salão fechado) pode: a folha de agendar mostra o aviso
     const tapped = win.start + (e.clientY - e.currentTarget.getBoundingClientRect().top) / PPM;
     const start = Math.max(win.start, Math.min(win.end - NEW_LEN, Math.floor(tapped / 30) * 30));
-    // Atendimento novo: vai para a profissional já marcada no agendar (em "Todas", a padrão)
-    const bad = conflictReason({ id: "temp", start, end: start + NEW_LEN, professionalId }, occupants);
+    // Nas colunas, a profissional é a da coluna tocada; na lista única, a já marcada no agendar (a padrão)
+    const column = byPro ? columnAt(e) : undefined;
+    const who = column ?? professionalId;
+    const bad = conflictReason({ id: "temp", start, end: start + NEW_LEN, professionalId: who }, occupants);
     if (bad) return notify.warning("Esse horário está ocupado", bad);
-    openNew(start);
+    openNew(start, true, column);
+  }
+
+  /** Profissional da coluna tocada; undefined na coluna das horas ou na de quem está desativada. */
+  function columnAt(e: MouseEvent<HTMLDivElement>): string | undefined {
+    const box = e.currentTarget.getBoundingClientRect();
+    const x = e.clientX - box.left - LEFT;
+    if (x < 0 || !team) return undefined;
+    const col = team.columns[Math.floor((x / (box.width - LEFT)) * team.columns.length)];
+    return col?.inactive ? undefined : col?.id;
   }
 
   const hourLines = Array.from({ length: (win.end - win.start) / 60 + 1 }, (_, i) => win.start + i * 60);
@@ -638,7 +685,46 @@ export function AgendaDay({
       ) : null}
 
       <section aria-label="Linha do dia" className="ag-day mb-6" data-in={enter}>
-        <div ref={gridRef} className="relative mt-2" style={{ height: y(win.end) + 8 }} onClick={tapEmpty}>
+        {byPro && team ? (
+          <div role="row" className="ag-heads" style={{ paddingLeft: LEFT }}>
+            {team.columns.map((c) => (
+              <div key={c.id} role="columnheader" className="ag-head">
+                <Dot name={c.label} color={c.color} size="sm" />
+                <span className="min-w-0">
+                  <b>{c.label}</b>
+                  <small>{c.count} hoje</small>
+                </span>
+              </div>
+            ))}
+          </div>
+        ) : null}
+        <div ref={gridRef} className="ag-grid relative mt-2" style={{ height: y(win.end) + 8 }} onClick={tapEmpty}>
+          {byPro && team
+            ? team.columns.map((c, i) =>
+                (c.shift
+                  ? [
+                      { start: win.start, end: c.shift.start },
+                      { start: c.shift.end, end: win.end },
+                    ]
+                  : [win]
+                )
+                  .filter((s) => s.end > s.start)
+                  .map((s) => (
+                    <div
+                      key={`${c.id}-${s.start}`}
+                      className="ag-col-off"
+                      data-pro={c.id}
+                      aria-hidden="true"
+                      style={{
+                        top: y(s.start),
+                        height: (s.end - s.start) * PPM,
+                        left: across(i / team.columns.length),
+                        width: `calc((100% - ${LEFT}px) / ${team.columns.length})`,
+                      }}
+                    />
+                  )),
+              )
+            : null}
           {hourLines.map((h) => (
             <div key={h} aria-hidden="true">
               <div className="ag-hl" style={{ top: y(h) }}>
@@ -714,7 +800,7 @@ export function AgendaDay({
                 type="button"
                 className={cls}
                 style={box}
-                data-color={a.color}
+                data-color={(team && a.proColor) || a.color}
                 data-status={a.status}
                 data-reserved={reserved ? "" : undefined}
                 data-appointment={a.id}
@@ -822,7 +908,7 @@ export function AgendaDay({
         week={week}
         depositPct={depositPct}
         professionals={professionals}
-        professionalId={professionalId}
+        professionalId={tapPro ?? professionalId}
         openKey={newKey}
         time={temp ? hhmm(temp.start) : undefined}
         timeTapped={timeTapped}
@@ -831,6 +917,7 @@ export function AgendaDay({
         fromBlockId={convert?.blockId}
         onClosed={() => {
           setTemp(null);
+          setTapPro(undefined);
           setConvert(null);
         }}
       />
