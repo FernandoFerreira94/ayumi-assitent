@@ -11,6 +11,7 @@ import { listProducts } from "@/features/products/core";
 import { fail, ok, type ActionResult } from "@/lib/errors";
 import { requireTenant } from "@/lib/tenant";
 import { writableOrReadOnly } from "@/lib/writable";
+import { mayActOnAppointment } from "@/features/team/appointment-access";
 import { concludeWithProducts } from "./conclude";
 import { getRecipe, saveRecipe } from "./core";
 import { canEditRecipe } from "./recipe-access";
@@ -64,6 +65,7 @@ export async function concludeWithProductsAction(
   const lines = usedItemsDraft.safeParse(items);
   if (!id.success || !lines.success) return fail("VALIDATION", lines.success ? undefined : "qty");
   try {
+    if (!(await mayActOnAppointment(writable, id.data))) return fail("FORBIDDEN");
     const res = await withTenant(tenantId, (tx) =>
       concludeWithProducts(tx, { tenantId, appointmentId: id.data, lines: lines.data, userId }),
     );

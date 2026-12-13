@@ -27,6 +27,9 @@ const h = vi.hoisted(() => ({
   conclude: vi.fn(),
   packageLink: vi.fn(),
   packageBalance: vi.fn(),
+  getHours: vi.fn(async () => Array(7).fill(null)),
+  listDay: vi.fn(async () => []),
+  listBlocks: vi.fn(async () => []),
 }));
 
 vi.mock("next/cache", () => ({ revalidatePath: vi.fn() }));
@@ -71,6 +74,9 @@ vi.mock("@/features/messaging/appointment-messages", () => ({
   loadAppointmentMessages: vi.fn(),
   sendConfirmRequestNow: h.sendConfirm,
 }));
+vi.mock("@/features/hours/core", () => ({ getHours: h.getHours }));
+vi.mock("@/features/appointments/core", async (orig) => ({ ...(await orig<object>()), listDay: h.listDay }));
+vi.mock("@/features/blocks/core", async (orig) => ({ ...(await orig<object>()), listBlocks: h.listBlocks }));
 vi.mock("@/features/consumption/conclude", () => ({ concludeWithProducts: h.conclude }));
 
 import { membershipOf } from "@/features/team/membership";
@@ -149,13 +155,13 @@ describe("4. quem entra", () => {
 
 describe("5. só a dona", () => {
   const calls: [string, () => Promise<unknown>][] = [
-    ["setDepositModeAction", async () => (await import("@/features/payments/actions")).setDepositModeAction("pix")],
+    ["setDepositModeAction", async () => (await import("@/features/payments/actions")).setDepositModeAction("pix_key")],
     ["setAcceptCardAction", async () => (await import("@/features/payments/actions")).setAcceptCardAction(true)],
     ["disconnectMercadoPagoAction", async () => (await import("@/features/payments/actions")).disconnectMercadoPagoAction()],
     ["saveProductAction", async () => (await import("@/features/products/actions")).saveProductAction(null, fd({}))],
-    ["deleteProductAction", async () => (await import("@/features/products/actions")).deleteProductAction(ID)],
+    ["deleteProductAction", async () => (await import("@/features/products/actions")).deleteProductAction(null, fd({}))],
     ["stockMoveAction", async () => (await import("@/features/products/actions")).stockMoveAction(null, fd({}))],
-    ["addSuggestionsAction", async () => (await import("@/features/products/actions")).addSuggestionsAction([] as never)],
+    ["addSuggestionsAction", async () => (await import("@/features/products/actions")).addSuggestionsAction(null, fd({}))],
     ["saveMonthlyGoal", async () => (await import("@/features/finance/actions")).saveMonthlyGoal(fd({ goal: "10" }))],
     ["grantBirthdayGift", async () => (await import("@/features/clients/birthday-actions")).grantBirthdayGift(ID)],
     ["saveBirthdayOffer", async () => (await import("@/features/clients/birthday-actions")).saveBirthdayOffer({ on: true, pct: "10", days: "7" })],
@@ -213,5 +219,21 @@ describe("6 e 7. profissional não age no que é de outra", () => {
       fn({ execute: async () => [] }),
     );
     expect(code(await call())).toBe("FORBIDDEN");
+  });
+});
+
+describe("8. remarcar usa a agenda de quem atende", () => {
+  it("expediente, atendimentos e bloqueios da profissional do horário", async () => {
+    as("owner");
+    const at = new Date("2027-01-04T13:00:00Z");
+    const end = new Date(at.getTime() + 3_600_000);
+    const row = { professionalId: "prof-2", startsAt: at, endsAt: end, blockedUntil: end };
+    const tx = { select: () => ({ from: () => ({ where: async () => [row] }) }) };
+    h.withTenant.mockImplementation(async (_t: string, fn: (tx: unknown) => unknown) => fn(tx));
+    const { loadRescheduleOptions } = await import("@/features/appointments/actions");
+    expect(await loadRescheduleOptions(ID)).toMatchObject({ ok: true });
+    expect(h.getHours).toHaveBeenCalledWith(tx, "prof-2");
+    expect(h.listDay).toHaveBeenCalledWith(tx, expect.anything(), "prof-2");
+    expect(h.listBlocks).toHaveBeenCalledWith(tx, expect.anything(), "prof-2");
   });
 });

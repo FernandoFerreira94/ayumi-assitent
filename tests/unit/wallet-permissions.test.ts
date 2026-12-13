@@ -38,7 +38,6 @@ const CALLS: [string, () => Promise<{ ok: boolean; code?: string }>][] = [
     "updatePromotionAction",
     () => wallet.updatePromotionAction({ id: ID, discountKind: "pct", discountValue: "10", serviceIds: [ID] }),
   ],
-  ["sellPackageAction", () => wallet.sellPackageAction({ clientId: ID, templateId: ID, method: "pix" })],
   [
     "createPromotionAction",
     () => wallet.createPromotionAction({ discountKind: "pct", discountValue: "10", serviceIds: [ID] }),

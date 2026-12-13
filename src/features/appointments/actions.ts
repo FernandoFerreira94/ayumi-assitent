@@ -170,6 +170,7 @@ export async function loadRescheduleOptions(
     const res = await withTenant(tenantId, async (tx) => {
       const [a] = await tx
         .select({
+          professionalId: appointments.professionalId,
           startsAt: appointments.startsAt,
           endsAt: appointments.endsAt,
           blockedUntil: appointments.blockedUntil,
@@ -187,12 +188,14 @@ export async function loadRescheduleOptions(
       const original = { date: todayStr(a.startsAt), time: formatTime(a.startsAt) };
       const durationMin = Math.round((a.endsAt.getTime() - a.startsAt.getTime()) / 60_000);
       const withBuffer = Math.max(durationMin, Math.round((a.blockedUntil.getTime() - a.startsAt.getTime()) / 60_000));
-      const week = await getHours(tx);
+      // Expediente e ocupação de quem atende: a janela livre é a dela, não a do salão
+      const prof = a.professionalId;
+      const week = await getHours(tx, prof);
       const dates = candidateDays(pref?.date ?? original.date, today);
       if (!dates.length) return { pref, options: [], durationMin };
       // Uma leitura para a janela toda: a conta de ocupado já ignora o que não cruza o horário
       const range: [Date, Date] = [dayRange(dates[0])[0], dayRange(dates[dates.length - 1])[1]];
-      const [appts, blks] = await Promise.all([listDay(tx, range), listBlocks(tx, range)]);
+      const [appts, blks] = await Promise.all([listDay(tx, range, prof), listBlocks(tx, range, prof)]);
       const busy = [
         ...appts.filter((x) => x.id !== id).map((x) => ({ startsAt: x.startsAt, endsAt: x.blockedUntil })),
         ...blks,
@@ -443,10 +446,10 @@ export async function createAppointment(_prev: ActionResult<{ id: string }> | nu
         depositRequestCents,
         depositLinkAt: linkAt,
         createdBy: userId,
-        // PromoÃ§Ã£o e presente de aniversÃ¡rio nÃ£o somam com pacote
+        // Promoção e presente de aniversário não somam com pacote
         usePromotion: !sale && formData.get("usePromotion") === "1",
         promotionOnExtra: formData.get("promotionOnExtra") === "1",
-        // Desligado na folha = "0"; sem o campo (outras telas), usa o pacote como antes; vendendo, a sessÃ£o Ã© do novo
+        // Desligado na folha = "0"; sem o campo (outras telas), usa o pacote como antes; vendendo, a sessão é do novo
         usePackage: sale ? true : formData.get("usePackage") !== "0",
         packageId,
         replace,
@@ -610,7 +613,7 @@ export async function editAppointmentAction(input: {
   single?: boolean;
   /** Avisar a cliente no WhatsApp se o horário mudou (padrão não: a dona escolhe a cada vez). */
   notify?: boolean;
-  /** Cancelar esta reserva e usar o horÃ¡rio dela. */
+  /** Cancelar esta reserva e usar o horário dela. */
   replace?: { reservedId: string; notifyClient: boolean };
 }): Promise<ActionResult<{ sync: SyncResult; notice: RescheduleNoticeResult | null; linkCleared: boolean }>> {
   const me = await writableOrReadOnly();

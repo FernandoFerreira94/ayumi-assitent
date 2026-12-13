@@ -8,6 +8,7 @@ import { fail, ok, type ActionResult } from "@/lib/errors";
 import { maskPhone } from "@/lib/phone";
 import { requireTenant } from "@/lib/tenant";
 import { writableOrReadOnly } from "@/lib/writable";
+import { mayActOnAppointment } from "@/features/team/appointment-access";
 import { messagingForInstance } from "./evolution";
 import { overDailyLimit } from "./quota";
 import { isJpeg, MAX_MESSAGE, MAX_PHOTO_BYTES, photoBody, sendDirect, sendDirectImage } from "./send";
@@ -77,10 +78,12 @@ export async function sendClientPhoto(clientId: string, form: FormData): Promise
   const jpeg = new Uint8Array(await file.arrayBuffer());
   if (!isJpeg(jpeg)) return fail("VALIDATION", "photo");
   try {
-    const { cli, limited } = await withTenant(tenantId, async (tx) => {
+    const { cli, limited, other } = await withTenant(tenantId, async (tx) => {
+      if (!(await mayTalkTo(tx, writable, id.data))) return { cli: undefined, limited: false, other: true };
       const [c] = await tx.select({ phone: clients.phoneE164 }).from(clients).where(eq(clients.id, id.data));
       return { cli: c, limited: c ? await overDailyLimit(tx) : false };
     });
+    if (other) return fail("FORBIDDEN");
     if (!cli) return fail("NOT_ALLOWED");
     if (!cli.phone) return fail("NO_PHONE");
     if (limited) return fail("RATE_LIMITED");
@@ -140,10 +143,12 @@ const appointmentMessageInput = z.object({ id: z.string().uuid(), which: z.enum(
 export async function loadAppointmentMessagesAction(
   appointmentId: string,
 ): Promise<ActionResult<AppointmentMessages>> {
-  const { tenantId } = await requireTenant();
+  const me = await requireTenant();
+  const { tenantId } = me;
   const id = clientIdOnly.safeParse(appointmentId);
   if (!id.success) return fail("VALIDATION");
   try {
+    if (!(await mayActOnAppointment(me, id.data))) return fail("FORBIDDEN");
     return await loadAppointmentMessages(tenantId, id.data);
   } catch (e) {
     console.error(JSON.stringify({ level: "warn", msg: "appointment_messages_load_failed", ...errCode(e) }));
@@ -165,6 +170,7 @@ export async function sendAppointmentMessageAction(
   const p = appointmentMessageInput.safeParse({ id: appointmentId, which });
   if (!p.success) return fail("VALIDATION");
   try {
+    if (!(await mayActOnAppointment(writable, p.data.id))) return fail("FORBIDDEN");
     if (await withTenant(tenantId, (tx) => overDailyLimit(tx))) return fail("RATE_LIMITED");
     return p.data.which === "booking"
       ? await sendBookingNow(tenantId, p.data.id)

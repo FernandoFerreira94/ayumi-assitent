@@ -92,11 +92,14 @@ export async function updateClient(id: string, _prev: ActionResult | null, formD
   });
   if (!parsed.success) return fail("VALIDATION", String(parsed.error.issues[0]?.path[0] ?? ""));
   try {
-    const res = await withTenant(tenantId, (tx) => updateClientRow(tx, id, {
+    const res = await withTenant(tenantId, async (tx): Promise<ActionResult> => {
+      if (!(await allInScope(tx, writable, [id]))) return fail("FORBIDDEN");
+      return updateClientRow(tx, id, {
         ...parsed.data,
         // O formulário de edição sempre envia o campo: vazio = a dona quer tirar o aniversário
         clearBirthday: String(formData.get("birthday") ?? "x").trim() === "",
-      }));
+      });
+    });
     if (res.ok) revalidatePath("/clientes");
     return res;
   } catch {
@@ -109,7 +112,10 @@ export async function deleteClient(id: string): Promise<ActionResult> {
   if (!writable.ok) return fail("ACCOUNT_READ_ONLY");
   const { tenantId } = writable;
   try {
-    const res = await withTenant(tenantId, (tx) => deleteClientRow(tx, id));
+    const res = await withTenant(tenantId, async (tx): Promise<ActionResult> => {
+      if (!(await allInScope(tx, writable, [id]))) return fail("FORBIDDEN");
+      return deleteClientRow(tx, id);
+    });
     if (res.ok) revalidatePath("/clientes");
     return res;
   } catch {
@@ -125,12 +131,23 @@ const validIds = (ids: unknown): ids is string[] =>
 
 export type BulkDeletePreview = { found: number; anonymize: number; future: number };
 
+/** Profissional só edita e exclui quem está no recorte dela (dona e gerente: sem recorte, sem consulta). */
+async function allInScope(tx: Tx, me: Actor, ids: string[]): Promise<boolean> {
+  const scopeId = await scopeFor(tx, me);
+  for (const id of ids) if (!(await inClientScope(tx, id, scopeId))) return false;
+  return true;
+}
+
 /** Para o diálogo de confirmação: quantas saem de vez, quantas viram "Cliente removida". */
 export async function previewDeleteClients(ids: string[]): Promise<ActionResult<BulkDeletePreview>> {
-  const { tenantId } = await requireTenant();
+  const me = await requireTenant();
+  const { tenantId } = me;
   if (!validIds(ids)) return fail("VALIDATION");
   try {
-    return ok(await withTenant(tenantId, (tx) => bulkDeletePreview(tx, [...new Set(ids)])));
+    return await withTenant(tenantId, async (tx): Promise<ActionResult<BulkDeletePreview>> => {
+      if (!(await allInScope(tx, me, ids))) return fail("FORBIDDEN");
+      return ok(await bulkDeletePreview(tx, [...new Set(ids)]));
+    });
   } catch {
     return fail("UNKNOWN");
   }
@@ -145,7 +162,10 @@ export async function deleteClients(ids: string[]): Promise<ActionResult<BulkDel
   const { tenantId } = writable;
   if (!validIds(ids)) return fail("VALIDATION");
   try {
-    const res = await withTenant(tenantId, (tx) => deleteClientRows(tx, ids));
+    const res = await withTenant(tenantId, async (tx) =>
+      (await allInScope(tx, writable, ids)) ? deleteClientRows(tx, ids) : null,
+    );
+    if (!res) return fail("FORBIDDEN");
     if (res.removed + res.anonymized > 0) revalidatePath("/clientes");
     return ok(res);
   } catch {
@@ -177,7 +197,7 @@ export type ClientCard = {
   ret: { appointmentId: string; day: string; service: string; late: boolean } | null;
   /** Carteira: crédito da cliente e os últimos movimentos dele (zerada fora da dona) */
   wallet: { balanceCents: number; moves: { day: string; label: string; cents: number }[] };
-  /** SÃ³ a dona: a ficha mostra a Carteira e o "Vender pacote" */
+  /** Só a dona: a ficha mostra a Carteira e o "Vender pacote" */
   salonMoney: boolean;
   /** Pacotes da cliente (os que ainda têm sessão ou venceram há pouco aparecem primeiro) */
   packages: PackageCard;
@@ -203,9 +223,9 @@ export async function loadClientCard(id: string): Promise<ActionResult<ClientCar
       return {
         view,
         s: await clientSummary(tx, id, new Date(), view.professionalId),
-        // CrÃ©dito no salÃ£o Ã© dinheiro do salÃ£o: sÃ³ a dona (os outros nem consultam)
+        // Crédito no salão é dinheiro do salão: só a dona (os outros nem consultam)
         moves: view.salonMoney ? await clientMoves(tx, id) : [],
-        // Pacotes: todos veem as sessÃµes; o map abaixo nÃ£o leva preÃ§o nenhum
+        // Pacotes: todos veem as sessões; o map abaixo tira o dinheiro de quem não é dona
         pkgs: await clientPackageList(tx, id, todayStr()),
         fichaCards: await fichaCardData(tx, id, await tenantFichaKinds(tx)),
         deposit: (await tx.select({ mode: tenants.depositMode }).from(tenants).where(eq(tenants.id, me.tenantId)))[0],
@@ -251,11 +271,11 @@ export async function loadClientCard(id: string): Promise<ActionResult<ClientCar
       },
       packages: pkgs
         // Pendente de pagamento ainda não liberou sessão: aparece com o selo, não como "0 de N". Quem não vê o
-        // dinheiro do salão recebe só os pacotes com sessão para usar, sem preço nem pagamento
+        // dinheiro do salão recebe o pacote pago só com as sessões; o pendente leva o preço da venda, para reenviar
         .filter((p) =>
           p.payState === "paid"
             ? (p.left > 0 && !p.expired) || (view.salonMoney && (p.balanceCents ?? 0) > 0)
-            : view.salonMoney && p.payState !== "cancelled",
+            : p.payState !== "cancelled",
         )
         .map((p) => {
           const sessions = {
@@ -266,7 +286,19 @@ export async function loadClientCard(id: string): Promise<ActionResult<ClientCar
             until: p.expiresOn ? formatShortDate(p.expiresOn) : null,
             expired: p.expired,
           };
-          if (!view.salonMoney) return sessions;
+          if (!view.salonMoney) {
+            if (p.payState === "paid") return sessions;
+            return {
+              ...sessions,
+              expiresOn: p.expiresOn,
+              payState: p.payState as "scheduled" | "awaiting",
+              priceCents: p.awaitingCents ?? p.priceCents,
+              paidCents: 0,
+              awaitingCents: p.awaitingCents,
+              linkAt: p.linkAt ? p.linkAt.toISOString() : null,
+              linkExpired: p.linkExpired,
+            };
+          }
           return {
             ...sessions,
             expiresOn: p.expiresOn,

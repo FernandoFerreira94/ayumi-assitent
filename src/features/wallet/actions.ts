@@ -2,7 +2,7 @@
 
 import { and, eq, isNotNull, isNull } from "drizzle-orm";
 import { revalidatePath } from "next/cache";
-import { withTenant } from "@/db/client";
+import { withTenant, type Tx } from "@/db/client";
 import { clientPackages } from "@/db/schema";
 import { getHours } from "@/features/hours/core";
 import { sendPackageBalanceLinkNow, sendPackageLinkNow, type PackageLinkOutcome } from "@/features/payments/package-link";
@@ -14,7 +14,8 @@ import {
 } from "@/features/payments/package-link-schedule";
 import { fail, ok, type ActionResult, type ErrorCode } from "@/lib/errors";
 import { requireTenant } from "@/lib/tenant";
-import { canAs } from "@/features/team/permissions";
+import { canAs, type Actor } from "@/features/team/permissions";
+import { inClientScope, scopeFor } from "@/features/clients/scope";
 import { writableOrReadOnly } from "@/lib/writable";
 import { z } from "zod";
 import { lockTenant } from "@/features/blocks/core";
@@ -305,8 +306,7 @@ export async function sellPackageAction(input: {
 > {
   const me = await writableOrReadOnly();
   if (!me.ok) return fail("ACCOUNT_READ_ONLY");
-  // Dinheiro do salÃ£o: sÃ³ quem mexe no Financeiro (dona e gerente)
-  if (!canAs(me, "finance.salon")) return fail("FORBIDDEN");
+  // Vender pacote é de dona, gerente e profissional (esta, só para cliente do recorte dela)
   const { tenantId, userId } = me;
   const p = z
     .object({
@@ -326,6 +326,7 @@ export async function sellPackageAction(input: {
   try {
     const result = await withTenant(tenantId, async (tx): Promise<SaleTx> => {
       await lockTenant(tx, tenantId);
+      if (!(await inClientScope(tx, rest.clientId, await scopeFor(tx, me)))) return { refused: "FORBIDDEN" };
       let linkAt: Date | null = null;
       if (isLink) {
         const blocked = await linkSaleBlocker(tx, tenantId, rest.clientId);
@@ -366,11 +367,26 @@ export async function sellPackageAction(input: {
 
 const UUID = /^[0-9a-f-]{36}$/i;
 
+/** O pacote é de cliente que este login atende? Dona e gerente: sempre (sem consulta). */
+async function mayHandlePackage(tx: Tx, me: Actor, clientPackageId: string): Promise<boolean> {
+  const scopeId = await scopeFor(tx, me);
+  if (!scopeId) return true;
+  const [p] = await tx
+    .select({ clientId: clientPackages.clientId })
+    .from(clientPackages)
+    .where(eq(clientPackages.id, clientPackageId));
+  return !p || inClientScope(tx, p.clientId, scopeId);
+}
+
 /** Manda (ou reenvia) o link do pacote agora. Mesma trava do varredor: não sai em dobro. */
 async function sendPackageLink(clientPackageId: unknown): Promise<ActionResult> {
   if (typeof clientPackageId !== "string" || !UUID.test(clientPackageId)) return fail("VALIDATION");
   const writable = await writableOrReadOnly();
   if (!writable.ok) return fail("ACCOUNT_READ_ONLY");
+  if (writable.role === "professional") {
+    const may = await withTenant(writable.tenantId, (tx) => mayHandlePackage(tx, writable, clientPackageId));
+    if (!may) return fail("FORBIDDEN");
+  }
   const outcome = await sendPackageLinkNow(writable.tenantId, clientPackageId);
   if (outcome !== "sent") return fail(LINK_FAILURE[outcome]);
   revalidatePackages();
@@ -393,6 +409,7 @@ export async function packageBalanceAction(
   if (!p.success) return fail("VALIDATION");
   const writable = await writableOrReadOnly();
   if (!writable.ok) return fail("ACCOUNT_READ_ONLY");
+  if (!canAs(writable, "finance.salon")) return fail("FORBIDDEN");
   try {
     if (p.data.op === "send") {
       const outcome = await sendPackageBalanceLinkNow(writable.tenantId, p.data.id);
@@ -438,6 +455,7 @@ export async function setPackageLinkAtAction(
   try {
     return await withTenant(tenantId, async (tx) => {
       await lockTenant(tx, tenantId);
+      if (!(await mayHandlePackage(tx, writable, clientPackageId))) return fail("FORBIDDEN");
       const [p] = await tx
         .select({ linkAt: clientPackages.linkAt, awaiting: clientPackages.awaitingCents, cancelledAt: clientPackages.cancelledAt })
         .from(clientPackages)
@@ -467,6 +485,7 @@ export async function cancelPackageSaleAction(clientPackageId: unknown): Promise
   if (typeof clientPackageId !== "string" || !UUID.test(clientPackageId)) return fail("VALIDATION");
   const writable = await writableOrReadOnly();
   if (!writable.ok) return fail("ACCOUNT_READ_ONLY");
+  if (!canAs(writable, "finance.salon")) return fail("FORBIDDEN");
   const { tenantId } = writable;
   try {
     const r = await withTenant(tenantId, async (tx) => {

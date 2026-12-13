@@ -10,7 +10,7 @@ vi.mock("next/headers", () => ({
 }));
 vi.mock("@/db/client", () => ({ withTenant: (_t: string, fn: (tx: unknown) => unknown) => fn("tx") }));
 vi.mock("@/lib/tenant", () => {
-  const t = async () => ({ tenantId: "T1" });
+  const t = async () => ({ tenantId: "T1", role: "owner", professionalId: null });
   return { requireTenant: t, requireWritableTenant: t };
 });
 vi.mock("@/features/payments/accounts", () => ({ mpEnabled: () => true, connectAccount }));

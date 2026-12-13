@@ -96,7 +96,7 @@ export async function checkGoogleContacts(): Promise<ActionResult<GoogleCheck>> 
   if (!writable.ok) return ok(NOTHING);
   const { tenantId } = writable;
   try {
-    const token = await googleAccessToken(tenantId);
+    const token = await googleAccessToken(await calendarProfessionalId(writable));
     if (!token) return ok(NOTHING);
     const people = await fetchGooglePeople(token);
     const r = await withTenant(tenantId, (tx) => syncGoogleContacts(tx, people, true));
