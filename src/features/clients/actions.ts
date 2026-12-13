@@ -24,6 +24,7 @@ import {
   updateClientRow,
 } from "./core";
 import { clientMoves } from "@/features/wallet/core";
+import type { PackageCard } from "@/features/wallet/ClientWallet";
 import { clientPackageList } from "@/features/wallet/packages";
 import { walletBalance, walletStatement } from "@/features/wallet/rules";
 import { BULK_DELETE_MAX, clientInput } from "./schema";
@@ -179,29 +180,7 @@ export type ClientCard = {
   /** SÃ³ a dona: a ficha mostra a Carteira e o "Vender pacote" */
   salonMoney: boolean;
   /** Pacotes da cliente (os que ainda têm sessão ou venceram há pouco aparecem primeiro) */
-  packages: {
-    id: string;
-    name: string;
-    left: number;
-    total: number;
-    until: string | null;
-    expiresOn: string | null;
-    expired: boolean;
-    /** Pagamento: pendente (link agendado ou aguardando) aparece mesmo sem sessão liberada */
-    payState: "scheduled" | "awaiting" | "paid";
-    priceCents: number;
-    /** o que entrou de fato pelo pacote */
-    paidCents: number;
-    awaitingCents: number | null;
-    /** ISO do envio agendado do link */
-    linkAt: string | null;
-    /** link enviado venceu e a venda segue aguardando */
-    linkExpired: boolean;
-    /** restante a receber (venda com sinal) */
-    balanceCents: number | null;
-    balanceLinkAt: string | null;
-    balanceLinkExpired: boolean;
-  }[];
+  packages: PackageCard;
   /** Mercado Pago ligado no salão: a gaveta "Vender pacote" oferece a forma Link */
   linkEnabled: boolean;
   /** Fichas técnicas dos segmentos do estúdio (vazio quando não há segmento com ficha) */
@@ -271,26 +250,37 @@ export async function loadClientCard(id: string): Promise<ActionResult<ClientCar
         })),
       },
       packages: pkgs
-        // Pendente de pagamento ainda não liberou sessão: aparece com o selo, não como "0 de N"
-        .filter((p) => (p.payState === "paid" ? (p.left > 0 && !p.expired) || (p.balanceCents ?? 0) > 0 : p.payState !== "cancelled"))
-        .map((p) => ({
-          id: p.id,
-          name: p.name,
-          left: p.left,
-          total: p.sessionsTotal,
-          until: p.expiresOn ? formatShortDate(p.expiresOn) : null,
-          expiresOn: p.expiresOn,
-          expired: p.expired,
-          payState: p.payState as "scheduled" | "awaiting" | "paid",
-          priceCents: p.priceCents,
-          paidCents: p.paidCents,
-          awaitingCents: p.awaitingCents,
-          linkAt: p.linkAt ? p.linkAt.toISOString() : null,
-          linkExpired: p.linkExpired,
-          balanceCents: p.balanceCents,
-          balanceLinkAt: p.balanceLinkAt ? p.balanceLinkAt.toISOString() : null,
-          balanceLinkExpired: p.balanceLinkExpired,
-        })),
+        // Pendente de pagamento ainda não liberou sessão: aparece com o selo, não como "0 de N". Quem não vê o
+        // dinheiro do salão recebe só os pacotes com sessão para usar, sem preço nem pagamento
+        .filter((p) =>
+          p.payState === "paid"
+            ? (p.left > 0 && !p.expired) || (view.salonMoney && (p.balanceCents ?? 0) > 0)
+            : view.salonMoney && p.payState !== "cancelled",
+        )
+        .map((p) => {
+          const sessions = {
+            id: p.id,
+            name: p.name,
+            left: p.left,
+            total: p.sessionsTotal,
+            until: p.expiresOn ? formatShortDate(p.expiresOn) : null,
+            expired: p.expired,
+          };
+          if (!view.salonMoney) return sessions;
+          return {
+            ...sessions,
+            expiresOn: p.expiresOn,
+            payState: p.payState as "scheduled" | "awaiting" | "paid",
+            priceCents: p.priceCents,
+            paidCents: p.paidCents,
+            awaitingCents: p.awaitingCents,
+            linkAt: p.linkAt ? p.linkAt.toISOString() : null,
+            linkExpired: p.linkExpired,
+            balanceCents: p.balanceCents,
+            balanceLinkAt: p.balanceLinkAt ? p.balanceLinkAt.toISOString() : null,
+            balanceLinkExpired: p.balanceLinkExpired,
+          };
+        }),
       linkEnabled: deposit?.mode === "mercadopago",
       fichas: fichaBlocks(fichaCards),
       waitlist: waiting.map((w) => ({ id: w.id, services: w.services, preference: preferenceText(w.weekdays, w.shifts), tag: offerTag(w.offer) })),
