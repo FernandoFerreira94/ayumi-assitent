@@ -86,6 +86,10 @@ export type BookingInput = {
   useBirthdayGift?: boolean;
   /** Veio do aviso da lista de espera: a entrada vira "booked" na mesma transação (conflito = continua esperando). */
   waitlistEntryId?: string;
+  /** Horário fixo que está marcando (0136). */
+  fixedSlotId?: string;
+  /** Data da série que este horário cumpre (padrão: a própria data); só vale com `fixedSlotId`. */
+  fixedDate?: string;
 };
 
 /** Busca os serviços na ordem pedida; null se algum não existe, está pausado ou foi excluído. */
@@ -339,6 +343,8 @@ async function insertAppointmentIn(tx: Tx, tenantId: string, input: BookingInput
           // A forma no atendimento é a do pagamento completo (o banco exige paid_at); a do sinal fica no extrato
           paymentMethod: input.payment && paidNow >= owed ? input.payment.method : null,
           clientPackageId: pick?.clientPackageId ?? null,
+          fixedSlotId: input.fixedSlotId ?? null,
+          fixedDate: input.fixedSlotId ? (input.fixedDate ?? input.date) : null,
           depositRequestedCents,
           depositLinkAt: depositRequestedCents ? (input.depositLinkAt ?? null) : null,
           // Fica confirmado quando a cliente responder "1" ao lembrete da véspera
