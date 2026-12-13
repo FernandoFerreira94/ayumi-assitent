@@ -3,15 +3,7 @@ import { appLinkText, sendAppLink } from "@/features/bolha/app-link";
 import { isInAppBrowser } from "@/features/install/platform";
 import { prevStep, type EntryFacts } from "@/features/onboarding/steps";
 
-const facts: EntryFacts = {
-  push: "ask",
-  googleConnected: false,
-  locationOn: false,
-  profileComplete: false,
-  messages: {} as EntryFacts["messages"],
-  messageAddress: "",
-  whatsappOn: false,
-} as EntryFacts;
+const facts: EntryFacts = { push: "ask", googleConnected: false, locationOn: false, profileComplete: false };
 
 describe("link do app por WhatsApp", () => {
   it("fica desligado sem a flag ou sem o número", async () => {
