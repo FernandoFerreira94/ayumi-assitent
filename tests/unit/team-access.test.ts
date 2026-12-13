@@ -83,3 +83,20 @@ describe("links antigos de Ajustes > Equipe e Recursos (withQuery)", () => {
     expect(withQuery("/recursos", { a: ["1", "2"], b: "x y" })).toBe("/recursos?a=1&a=2&b=x+y");
   });
 });
+
+describe("telas da recepção", () => {
+  it("não abre dinheiro, ajustes do salão, equipe, recursos nem gestão", () => {
+    for (const p of ["/financeiro", "/planos", "/pagamentos", "/ajustes/pagamentos", "/ajustes/whatsapp", "/ajustes/mensagens", "/equipe", "/recursos", "/gestao"])
+      expect(canOpenPath("reception", p), p).toBe(false);
+  });
+  it("abre vagas, calendário, agendamentos, clientes e serviços", () => {
+    for (const p of ["/vagas", "/calendario", "/agendamentos", "/clientes", "/servicos"])
+      expect(canOpenPath("reception", p), p).toBe(true);
+  });
+  it("não vê nenhum valor do salão nem edita serviços", () => {
+    expect(canSeeMoney("reception")).toBe(false);
+    expect(canSeeDayMoney("reception")).toBe(false);
+    expect(canEditServices("reception")).toBe(false);
+    expect(canEditSalon("reception")).toBe(false);
+  });
+});

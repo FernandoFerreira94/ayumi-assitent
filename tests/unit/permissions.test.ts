@@ -123,3 +123,19 @@ describe("fechamento da equipe (payroll)", () => {
     expect(can("professional", "payroll.own", { ownProfessionalId: ANA })).toBe(false);
   });
 });
+
+describe("recepção", () => {
+  it("só agenda (de qualquer profissional e do salão), clientes e registrar pagamento", () => {
+    const allowed: Action[] = ["agenda.edit", "clients.manage", "payment.register"];
+    for (const a of ACTIONS)
+      expect(can("reception", a, { ownProfessionalId: null, targetProfessionalId: BIA }), a).toBe(allowed.includes(a));
+    expect(can("reception", "agenda.edit", { ownProfessionalId: ANA, targetProfessionalId: null })).toBe(true);
+  });
+
+  it("registrar pagamento: dona e gerente em qualquer agenda; profissional só na própria", () => {
+    expect(can("owner", "payment.register", {})).toBe(true);
+    expect(can("admin", "payment.register", { ownProfessionalId: null, targetProfessionalId: BIA })).toBe(true);
+    expect(can("professional", "payment.register", { ownProfessionalId: ANA, targetProfessionalId: ANA })).toBe(true);
+    expect(can("professional", "payment.register", { ownProfessionalId: ANA, targetProfessionalId: BIA })).toBe(false);
+  });
+});

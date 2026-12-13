@@ -53,6 +53,18 @@ d("pagamento do agendamento (Postgres real)", () => {
     expect(await row(r.data.id)).toMatchObject({ paid_at: null, payment_method: null });
   });
 
+  it("guarda quem marcou como pago, não troca quem já estava e limpa ao desmarcar", async () => {
+    const r = await book(null);
+    if (!r.ok) throw new Error(r.code);
+    const paidBy = async () => (await admin`select paid_by from appointments where id = ${r.data.id}`)[0].paid_by;
+    await withTenant(T, (tx) => core.setPayment(tx, r.data.id, { method: null }, "balcao"));
+    expect(await paidBy()).toBe("balcao");
+    await withTenant(T, (tx) => core.setPayment(tx, r.data.id, { method: "pix" }, "dona"));
+    expect(await paidBy()).toBe("balcao");
+    await withTenant(T, (tx) => core.setPayment(tx, r.data.id, null, "dona"));
+    expect(await paidBy()).toBeNull();
+  });
+
   it("cancelado não aceita marcação nova", async () => {
     const r = await book(null);
     if (!r.ok) throw new Error(r.code);

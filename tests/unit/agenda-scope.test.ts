@@ -46,3 +46,10 @@ describe("bookingProfessionalId", () => {
     expect(bookingProfessionalId(s, BIA.id)).toBe(ANA.id);
   });
 });
+
+describe("agendaScope da recepção", () => {
+  it("vê e agenda em todas, como a gerente", () => {
+    const reception = { role: "reception" as const, professionalId: null };
+    expect(agendaScope(reception, [ANA, BIA])).toEqual({ filterId: undefined, choices: [ANA, BIA], defaultId: ANA.id });
+  });
+});
