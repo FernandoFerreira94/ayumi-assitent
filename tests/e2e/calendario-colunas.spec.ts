@@ -21,7 +21,7 @@ const PEOPLE = [
 
 test("3 profissionais: colunas, largura toda e tocar no vazio abre com a profissional da coluna", async ({ page }) => {
   const { sql } = await equipe(page, 2);
-  await page.goto("/calendario");
+  await page.goto(`/calendario?d=${todayStr()}`);
   await expect(page.getByRole("columnheader")).toHaveCount(3);
   const grid = page.locator(".ag-grid");
   expect((await grid.boundingBox())!.width).toBeGreaterThan(1000);
@@ -41,7 +41,7 @@ test("3 profissionais: colunas, largura toda e tocar no vazio abre com a profiss
 
 test("2 profissionais: a linha do dia para em 900 px", async ({ page }) => {
   const { sql } = await equipe(page, 1);
-  await page.goto("/calendario");
+  await page.goto(`/calendario?d=${todayStr()}`);
   await expect(page.getByRole("columnheader")).toHaveCount(2);
   expect((await page.locator(".ag-day").boundingBox())!.width).toBeLessThanOrEqual(900);
   await sql.end();
@@ -50,7 +50,7 @@ test("2 profissionais: a linha do dia para em 900 px", async ({ page }) => {
 test("6 profissionais em 1280: colunas de 220 px, rolagem lateral com a hora à vista", async ({ page }) => {
   await page.setViewportSize({ width: 1280, height: 900 });
   const { sql } = await equipe(page, 5);
-  await page.goto("/calendario");
+  await page.goto(`/calendario?d=${todayStr()}`);
   await expect(page.getByRole("columnheader")).toHaveCount(6);
   expect((await page.getByRole("columnheader").first().boundingBox())!.width).toBeGreaterThanOrEqual(219);
   const scroller = page.locator(".ag-scroll");
