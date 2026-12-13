@@ -20,6 +20,7 @@ async function SideNavWithData() {
       whatsapp={m.whatsapp}
       calendar={m.calendar}
       locationOn={m.locationOn}
+      hasAddress={m.hasAddress}
       collapsed={collapsed}
       supportUnread={m.supportUnread}
       version={pkg.version}

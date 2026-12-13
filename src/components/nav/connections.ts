@@ -27,10 +27,12 @@ export type ConnectionInput = {
   calendar: boolean;
   push: PushState;
   location: boolean;
+  /** Endereço do estabelecimento cadastrado; sem ele o ícone de localização pede atenção e leva ao cadastro. */
+  hasAddress: boolean;
 };
 
 /** Função pura (testável): estado das 4 conexões. WhatsApp só conta como ligado quando está aberto. */
-export function connectionItems({ whatsapp, calendar, push, location }: ConnectionInput): ConnectionItem[] {
+export function connectionItems({ whatsapp, calendar, push, location, hasAddress }: ConnectionInput): ConnectionItem[] {
   return [
     { key: "whatsapp", label: "WhatsApp", icon: "chat", tint: "green", ok: whatsapp === "open", href: SECTIONS.whatsapp.href },
     { key: "calendario", label: "Calendário", icon: "calendar", tint: "blue", ok: calendar, href: SECTIONS.calendarios.href },
@@ -42,7 +44,14 @@ export function connectionItems({ whatsapp, calendar, push, location }: Connecti
       ok: push === "checking" ? null : push === "on",
       href: `${SECTIONS.notificacoes.href}#avisos-celular`,
     },
-    { key: "localizacao", label: "Localização", icon: "map", tint: "lavender", ok: location, href: `${SECTIONS.notificacoes.href}#localizacao` },
+    {
+      key: "localizacao",
+      label: "Localização",
+      icon: "map",
+      tint: "lavender",
+      ok: hasAddress && location,
+      href: hasAddress ? `${SECTIONS.notificacoes.href}#localizacao` : "/perfil#endereco",
+    },
   ];
 }
 
@@ -61,7 +70,12 @@ export function downSentence(items: readonly ConnectionItem[]): string {
  * Estado ao vivo das 4 conexões para o menu. WhatsApp e calendário vêm do servidor; a notificação é do aparelho
  * (`usePushState`) e a localização acompanha o interruptor na hora (evento), como na lista de Ajustes.
  */
-export function useConnections(initial: { whatsapp: WhatsAppState; calendar: boolean; locationOn: boolean }) {
+export function useConnections(initial: {
+  whatsapp: WhatsAppState;
+  calendar: boolean;
+  locationOn: boolean;
+  hasAddress: boolean;
+}) {
   const push = usePushState();
   const [location, setLocation] = useState<boolean | null>(null);
   useEffect(() => {
@@ -74,6 +88,7 @@ export function useConnections(initial: { whatsapp: WhatsAppState; calendar: boo
     calendar: initial.calendar,
     push,
     location: location ?? initial.locationOn,
+    hasAddress: initial.hasAddress,
   });
   return { items, down: connectionsDown(items) };
 }
