@@ -1,11 +1,11 @@
 import { and, asc, between, count, desc, eq, gte, ilike, inArray, isNull, lt, ne, or, sql, sum } from "drizzle-orm";
 import type { Tx } from "@/db/client";
-import { appointments, clientLedger, clients, depositProofs, messages, services, unclearReplies } from "@/db/schema";
+import { appointments, clientLedger, clients, depositProofs, messages, professionals, services, unclearReplies } from "@/db/schema";
 import { serviceLabel } from "@/features/appointments/core";
 import { fail, ok, type ActionResult } from "@/lib/errors";
 import type { ClientInput } from "./schema";
 import { clientScope } from "./scope";
-import type { ServeRow } from "./serves";
+import { whoServes, type ProInfo, type Serve, type ServeRow } from "./serves";
 
 /** `createdBy`: a profissional que cadastrou (login de profissional); dona e gerente passam null. */
 export async function insertClient(
@@ -393,4 +393,29 @@ export function clientServeRows(tx: Tx, clientId?: string): Promise<ServeRow[]> 
     .from(appointments)
     .where(and(ne(appointments.status, "cancelled"), clientId ? eq(appointments.clientId, clientId) : undefined))
     .groupBy(appointments.clientId, appointments.professionalId);
+}
+
+/** Profissionais do salão para "quem atende". Com menos de duas ativas volta vazio: nada novo aparece. */
+export async function teamPros(tx: Tx): Promise<ProInfo[]> {
+  const pros = await tx
+    .select({
+      id: professionals.id,
+      name: professionals.displayName,
+      color: professionals.color,
+      active: professionals.active,
+    })
+    .from(professionals)
+    .orderBy(professionals.position);
+  return pros.filter((p) => p.active).length > 1 ? pros : [];
+}
+
+/** Quem atende um cliente, para a ficha. null = salão de uma profissional só. */
+export async function clientServes(tx: Tx, clientId: string): Promise<Serve[] | null> {
+  const pros = await teamPros(tx);
+  if (!pros.length) return null;
+  const [client] = await tx
+    .select({ createdBy: clients.createdByProfessionalId })
+    .from(clients)
+    .where(eq(clients.id, clientId));
+  return whoServes(await clientServeRows(tx, clientId), client?.createdBy ?? null, new Map(pros.map((p) => [p.id, p])));
 }

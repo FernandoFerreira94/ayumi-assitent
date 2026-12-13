@@ -13,6 +13,7 @@ import type { Tx } from "@/db/client";
 import { inClientScope, scopeFor } from "./scope";
 import {
   bulkDeletePreview,
+  clientServes,
   clientSummary,
   deleteClientRow,
   deleteClientRows,
@@ -24,6 +25,7 @@ import { clientMoves } from "@/features/wallet/core";
 import { clientPackageList } from "@/features/wallet/packages";
 import { walletBalance, walletStatement } from "@/features/wallet/rules";
 import { BULK_DELETE_MAX, clientInput } from "./schema";
+import type { Serve } from "./serves";
 import {
   clientHistoryPage,
   clientHistorySummary,
@@ -164,6 +166,8 @@ export type ClientCard = {
   packages: { id: string; name: string; left: number; total: number; until: string | null; expired: boolean }[];
   /** Só a dona: a ficha mostra a Carteira e o "Vender pacote" */
   salonMoney: boolean;
+  /** Quem atende. null: login de profissional ou salão com uma profissional só */
+  serves: Serve[] | null;
 };
 
 /** Dados do cartão da cliente, já em texto para a tela (o fuso é o do servidor, igual à agenda). */
@@ -181,10 +185,11 @@ export async function loadClientCard(id: string): Promise<ActionResult<ClientCar
         moves: view.salonMoney ? await clientMoves(tx, id) : [],
         // Pacotes: todos veem as sessões; o map abaixo não leva preço nenhum
         pkgs: await clientPackageList(tx, id, todayStr()),
+        serves: (await scopeFor(tx, me)) == null ? await clientServes(tx, id) : null,
       };
     });
     if (!res) return fail("NOT_ALLOWED");
-    const { view, s, moves, pkgs } = res;
+    const { view, s, moves, pkgs, serves } = res;
     const day = (d: Date) => formatDayTitle(todayStr(d));
     const { visits, averageGap } = visitHistory(
       s.history.map((v) => ({ date: todayStr(v.startsAt), service: v.service })),
@@ -210,6 +215,7 @@ export async function loadClientCard(id: string): Promise<ActionResult<ClientCar
               late: s.ret.due < todayStr(),
             }
           : null,
+      serves,
       salonMoney: view.salonMoney,
       wallet: {
         balanceCents: walletBalance(moves),

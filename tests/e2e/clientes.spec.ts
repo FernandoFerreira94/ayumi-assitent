@@ -223,6 +223,11 @@ test("dona vê quem atende, filtra por profissional e a profissional não vê o 
   await expect(page).toHaveURL(new RegExp(`p=${dona}`));
   await expect(page.getByTestId("client-count")).toHaveText("1 de 2 clientes");
 
+  // A ficha ao lado mostra quem atende
+  await page.getByRole("button", { name: /Cliente da Dona/ }).first().click();
+  const ficha = page.getByRole("region", { name: "Quem atende" });
+  await expect(ficha.getByRole("listitem").filter({ hasText: "Bia" })).toContainText("1 atend.");
+
   // Com um filtro de cima ligado, o avatar escolhido continua na URL
   await page.goto(`/clientes?f=fieis&p=${bia}`);
   await expect(filtro.getByRole("link", { name: "Todas" })).toHaveAttribute("href", "/clientes?f=fieis");

@@ -4,10 +4,10 @@ import { EmptyState } from "@/components/feedback/EmptyState";
 import { PageShell } from "@/components/ui/PageShell";
 import { eq } from "drizzle-orm";
 import { getDb, withTenant } from "@/db/client";
-import { professionals, tenants } from "@/db/schema";
+import { tenants } from "@/db/schema";
 import { giftTextResolver } from "@/features/clients/birthday-gift";
 import { congratsText, formatBirthday } from "@/features/clients/birthday-text";
-import { clientServeRows, clientStats, countClients, listDueReturns, searchClients } from "@/features/clients/core";
+import { clientServeRows, clientStats, countClients, listDueReturns, searchClients, teamPros } from "@/features/clients/core";
 import { ClientCount } from "@/features/clients/ClientCount";
 import { BulkBar, BulkHeader, BulkProvider, SelectButton } from "@/features/clients/BulkSelect";
 import { ClientFilters, ClientsDesk, ProFilter } from "@/features/clients/ClientsDesk";
@@ -56,22 +56,10 @@ export default async function ClientesPage({ searchParams }: PageProps<"/cliente
     // Profissional: só as clientes dela (dona e gerente: todas, as mesmas consultas de antes)
     const scopeId = await scopeFor(tx, me);
     // "Quem atende" é da dona e da gerente; salão de uma profissional só não ganha nada novo
-    const found =
-      scopeId == null
-        ? await tx
-            .select({
-              id: professionals.id,
-              name: professionals.displayName,
-              color: professionals.color,
-              active: professionals.active,
-            })
-            .from(professionals)
-            .orderBy(professionals.position)
-        : [];
-    const hasTeam = found.filter((p) => p.active).length > 1;
+    const pros = scopeId == null ? await teamPros(tx) : [];
     return {
-      pros: hasTeam ? found : [],
-      serveRows: hasTeam ? await clientServeRows(tx) : [],
+      pros,
+      serveRows: pros.length ? await clientServeRows(tx) : [],
       scoped: scopeId != null,
       giftFor: await giftTextResolver(tx, tenantId, today),
       // Achada fora do recorte pelo telefone completo só serve ao agendar: a lista não mostra
