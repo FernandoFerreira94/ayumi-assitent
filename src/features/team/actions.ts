@@ -4,7 +4,7 @@ import { revalidatePath } from "next/cache";
 import { cookies, headers } from "next/headers";
 import { eq, sql } from "drizzle-orm";
 import { z } from "zod";
-import { getDb, withTenant } from "@/db/client";
+import { getDb, withTenant, type Tx } from "@/db/client";
 import { professionals, teamInvites, tenants } from "@/db/schema";
 import { getHours, saveHours } from "@/features/hours/core";
 import type { Delivery } from "@/features/messaging/delivery-state";
@@ -27,6 +27,7 @@ import {
   updateProfessional,
 } from "./core";
 import { isSalonPhone, sendInviteWhatsapp } from "./invite-send";
+import { decodePhoto } from "./photo";
 import { defaultProfessionalId } from "./professional";
 import { mobileE164, setupModeOf, validateProfile, type Profile, type ProfileInput } from "./profile";
 import {
@@ -41,7 +42,7 @@ import { membersOf, membershipOf, writeMemberRole } from "./membership";
 import { acceptInvite, createOwnStudio } from "./invite-accept";
 import { requireSession } from "@/lib/session";
 import { isEmailAllowed } from "@/lib/allowed-emails";
-import { canAs } from "./permissions";
+import { canAs, ownAgendaId } from "./permissions";
 import { teamInvitePreview } from "./invite-server";
 import { PAYOUT_METHODS, validatePayout } from "./payout";
 import { BONDS, RENT_PERIODS, validateTerms, type Terms } from "./terms";
@@ -381,9 +382,11 @@ const fullSchema = z.object({
   profession: z.string(),
   bond: z.enum(BONDS),
   hours: z.array(daySchema).length(7).optional(),
+  /** data URL já reduzida no navegador (`PhotoPicker`) */
+  photo: z.string().max(300_000).optional(),
 });
 
-export type AddProfessionalInput = ProfileInput & { hours?: z.infer<typeof daySchema>[] };
+export type AddProfessionalInput = ProfileInput & { photo?: string; hours?: z.infer<typeof daySchema>[] };
 
 export type InviteSendResult = {
   inviteId: string;
@@ -428,6 +431,8 @@ export async function addProfessionalFull(
   const valid = validateProfile(p.data, todayStr());
   if (!valid.ok) return valid;
   const profile: Profile = valid.data;
+  const photo = p.data.photo ? decodePhoto(p.data.photo) : null;
+  if (photo && !photo.ok) return photo;
   const { tenantId, userId } = me;
   try {
     if (await isSalonPhone(tenantId, profile.phoneE164)) return fail("VALIDATION", "phone");
@@ -445,6 +450,7 @@ export async function addProfessionalFull(
       const written = await writeProfile(tx, id, profile);
       if (!written.ok) throw new Error(written.code);
       if (week) await saveHours(tx, tenantId, week, id);
+      if (photo?.ok) await savePhoto(tx, id, photo.data);
       const target = { role: "professional" as const, professionalId: id };
       const invite = await createInvite(tx, tenantId, userId, target, false, new Date(), profile.email);
       if (!invite.ok) throw new Error(invite.code);
@@ -507,6 +513,31 @@ export async function inviteDelivery(inviteId: string): Promise<ActionResult<{ d
       tx.select({ delivery: teamInvites.delivery }).from(teamInvites).where(eq(teamInvites.id, inviteId)),
     );
     return row ? ok({ delivery: row.delivery }) : fail("NOT_FOUND");
+  } catch {
+    return fail("UNKNOWN");
+  }
+}
+
+const savePhoto = (tx: Tx, professionalId: string, photo: Buffer | null) =>
+  tx
+    .update(professionals)
+    .set({ photo, photoUpdatedAt: photo ? new Date() : null })
+    .where(eq(professionals.id, professionalId))
+    .returning({ id: professionals.id });
+
+/** Troca ou tira a foto: quem gerencia a equipe, ou o próprio profissional. */
+export async function setProfessionalPhoto(id: string, dataUrl: string | null): Promise<ActionResult> {
+  if (!idSchema.safeParse(id).success) return fail("VALIDATION");
+  const me = await writableOrReadOnly();
+  if (!me.ok) return fail("ACCOUNT_READ_ONLY");
+  if (!canAs(me, "team.manage") && ownAgendaId(me) !== id) return fail("FORBIDDEN");
+  const photo = dataUrl === null ? null : decodePhoto(dataUrl);
+  if (photo && !photo.ok) return photo;
+  try {
+    const rows = await withTenant(me.tenantId, (tx) => savePhoto(tx, id, photo?.data ?? null));
+    if (!rows.length) return fail("NOT_FOUND");
+    refresh();
+    return ok();
   } catch {
     return fail("UNKNOWN");
   }
