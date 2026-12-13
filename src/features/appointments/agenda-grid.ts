@@ -1,4 +1,5 @@
 import { addDays } from "@/lib/dates";
+import type { ServiceColor } from "@/features/services/catalog";
 import { weekdayOf, type Day } from "@/features/hours/slots";
 import { hhmm, type Span } from "./timeline";
 
@@ -81,6 +82,12 @@ export function professionalColumns(
     for (const [spanId, at] of layoutColumns(own)) place.set(spanId, { pro, ...at });
   }
   return { cols, place };
+}
+
+/** Bolinhas do dia na semana e no mês: a cor de cada profissional com atendimento, na ordem de `colorOf`. */
+export function dayDots(rows: { professionalId: string | null }[], colorOf: Map<string, ServiceColor>, max = 4): ServiceColor[] {
+  const busy = new Set(rows.map((r) => r.professionalId));
+  return [...new Set([...colorOf].filter(([id]) => busy.has(id)).map(([, color]) => color))].slice(0, max);
 }
 
 /** `professionalId`: de quem é (null/ausente = do salão todo, como bloqueio geral e pausa). */

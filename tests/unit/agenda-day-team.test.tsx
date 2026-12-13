@@ -113,10 +113,16 @@ describe("linha do dia em colunas por profissional", () => {
     expect(screen.getByTestId("agendar")).toHaveAttribute("data-pro", "p2");
   });
 
-  it("no celular não há colunas, mas o card segue a cor da profissional", () => {
+  it("no celular, em Todas, não há colunas: vira a lista do dia", () => {
     screenWidth(false);
     render(day());
     expect(screen.queryByRole("columnheader")).toBeNull();
+    expect(screen.getByRole("button", { name: "10:00, Cliente a, Unha, com Bia" })).toBeInTheDocument();
+  });
+
+  it("filtrada em uma profissional (sem colunas), o card segue a cor dela", () => {
+    screenWidth(false);
+    render(day({ team: undefined }));
     expect(screen.getByRole("button", { name: /Cliente a/ })).toHaveAttribute("data-color", "rosa");
   });
 
@@ -135,7 +141,7 @@ describe("linha do dia em colunas por profissional", () => {
   });
 
   it("sem equipe (Individual) o card segue a cor do serviço", () => {
-    render(day({ team: undefined }));
+    render(day({ team: undefined, appointments: [{ ...appt("a", "p2", "rosa", 600), proColor: undefined }] }));
     expect(screen.queryByRole("columnheader")).toBeNull();
     expect(screen.getByRole("button", { name: /Cliente a/ })).toHaveAttribute("data-color", "mel");
   });

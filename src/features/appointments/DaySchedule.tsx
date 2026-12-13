@@ -1,6 +1,6 @@
 import { withTenant } from "@/db/client";
 import { AgendaDay, type ExternalSource } from "@/features/appointments/AgendaDay";
-import { breakSpan, daySpan, gridWindow, teamWeek, weekOf } from "@/features/appointments/agenda-grid";
+import { breakSpan, dayDots, daySpan, gridWindow, teamWeek, weekOf } from "@/features/appointments/agenda-grid";
 import { AgendaRefresh } from "@/features/appointments/AgendaRefresh";
 import { dayVersion } from "@/features/appointments/version";
 import { forecastCents, listDay } from "@/features/appointments/core";
@@ -155,6 +155,10 @@ export async function DaySchedule({
     };
   });
   const busyDays = new Set(weekRows.map((r) => todayStr(r.startsAt)));
+  // Equipe: uma bolinha por profissional com atendimento no dia (sem `dots` fica o pontinho de sempre)
+  const teamColors = team?.choices.length ? new Map(team.choices.map((c) => [c.id, c.color])) : null;
+  const dotsOf = (d: string) =>
+    teamColors ? dayDots(weekRows.filter((r) => todayStr(r.startsAt) === d), teamColors) : undefined;
   const n = rows.length;
   const summary =
     n === 0
@@ -175,7 +179,7 @@ export async function DaySchedule({
             base={base}
             calendar={calendar}
             weeks={weeks.map((wk) =>
-              wk.map((w) => ({ date: w, has: busyDays.has(w), closed: !openHours[weekdayOf(w)] })),
+              wk.map((w) => ({ date: w, has: busyDays.has(w), closed: !openHours[weekdayOf(w)], dots: dotsOf(w) })),
             )}
           />
         </div>

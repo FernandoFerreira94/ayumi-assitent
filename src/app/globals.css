@@ -786,6 +786,10 @@ select[aria-invalid="true"] {
 .wk-d:active b {
   transform: scale(0.92);
 }
+.wk-dots {
+  display: flex;
+  gap: 2px;
+}
 .wk-d i {
   width: 5px;
   height: 5px;

@@ -48,6 +48,7 @@ import {
   type Occupant,
 } from "./agenda-grid";
 import { NewAppointmentSheet } from "./NewAppointmentSheet";
+import { TeamDayList } from "./TeamDayList";
 import type { Status } from "./schema";
 import { warnSync } from "./sync-warning";
 import { duration, hhmm, type Span } from "./timeline";
@@ -694,6 +695,20 @@ export function AgendaDay({
         data-in={enter}
         data-agenda-cols={byPro ? (byPro.cols.length > 2 ? "3+" : "2") : undefined}
       >
+        {team && !wide ? (
+          <TeamDayList
+            date={date}
+            appointments={appts}
+            blocks={blocks}
+            columns={team.columns}
+            onOpen={(id) => {
+              setSelId(id);
+              setDetailId(id);
+              setShowTip(false);
+            }}
+          />
+        ) : (
+          <>
         {byPro && team ? (
           // Fora da rolagem lateral para poder ficar fixo no topo da página; acompanha o scrollLeft dela
           <div ref={headsRef} className="ag-heads">
@@ -826,7 +841,7 @@ export function AgendaDay({
                 type="button"
                 className={cls}
                 style={box}
-                data-color={(team && a.proColor) || a.color}
+                data-color={a.proColor || a.color}
                 data-status={a.status}
                 data-reserved={reserved ? "" : undefined}
                 data-appointment={a.id}
@@ -926,6 +941,8 @@ export function AgendaDay({
           ) : null}
         </div>
         </div>
+          </>
+        )}
       </section>
 
       <NewAppointmentSheet
