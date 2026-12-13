@@ -2,6 +2,8 @@ import { and, asc, countDistinct, eq, inArray, isNotNull, isNull, ne } from "dri
 import type { Tx } from "@/db/client";
 import { appointments, promotions, services } from "@/db/schema";
 import type { Discount } from "@/features/appointments/pricing";
+import { SALON_OFFER, type OfferOwnership } from "./offer-actor";
+import { inScope, type Scope } from "./offer-scope";
 import { bestPromotion, promotionStatus, type PromotionDraft, type PromotionStatus } from "./promotion-rules";
 import type { DeleteOutcome } from "./rules";
 
@@ -22,6 +24,8 @@ export type PromotionRow = {
   maxClients: number | null;
   paused: boolean;
   ended: boolean;
+  professionalIds: string[] | null;
+  createdByProfessionalId: string | null;
   /** clientes que já usaram (atendimento não cancelado) */
   used: number;
   createdAt: Date;
@@ -84,13 +88,20 @@ export async function listPromotions(tx: Tx): Promise<PromotionRow[]> {
     maxClients: r.maxClients,
     paused: r.paused,
     ended: r.endedAt !== null,
+    professionalIds: r.professionalIds,
+    createdByProfessionalId: r.createdByProfessionalId,
     used: used.get(r.id) ?? 0,
     createdAt: r.createdAt,
   }));
 }
 
 /** Cria a promoção. null = algum serviço não é do salão ou está pausado. */
-export async function createPromotion(tx: Tx, tenantId: string, d: PromotionDraft): Promise<string | null> {
+export async function createPromotion(
+  tx: Tx,
+  tenantId: string,
+  d: PromotionDraft,
+  owner: OfferOwnership = SALON_OFFER,
+): Promise<string | null> {
   const svcs = await tx
     .select({ id: services.id })
     .from(services)
@@ -107,6 +118,7 @@ export async function createPromotion(tx: Tx, tenantId: string, d: PromotionDraf
       startsOn: d.startsOn,
       endsOn: d.endsOn,
       maxClients: d.maxClients,
+      ...owner,
     })
     .returning({ id: promotions.id });
   return row?.id ?? null;
@@ -126,7 +138,12 @@ export async function setPromotionPaused(tx: Tx, id: string, paused: boolean): P
  * Edita a promoção (desconto, serviços, período, limite, nome). Quem já usou guarda o desconto em R$ no próprio
  * agendamento, então nada muda para trás. null = não achou; false = algum serviço não é do salão ou está pausado.
  */
-export async function updatePromotion(tx: Tx, id: string, d: PromotionDraft): Promise<boolean | null> {
+export async function updatePromotion(
+  tx: Tx,
+  id: string,
+  d: PromotionDraft,
+  professionalIds?: Scope,
+): Promise<boolean | null> {
   const svcs = await tx
     .select({ id: services.id })
     .from(services)
@@ -142,6 +159,7 @@ export async function updatePromotion(tx: Tx, id: string, d: PromotionDraft): Pr
       startsOn: d.startsOn,
       endsOn: d.endsOn,
       maxClients: d.maxClients,
+      professionalIds,
     })
     .where(and(eq(promotions.id, id), isNull(promotions.deletedAt)))
     .returning({ id: promotions.id });
@@ -185,12 +203,21 @@ export type PickedPromotion = {
  */
 export async function pickPromotion(
   tx: Tx,
-  input: { clientId: string; booked: { id: string; priceCents: number }[]; today: string; extraCents?: number },
+  input: {
+    clientId: string;
+    booked: { id: string; priceCents: number }[];
+    today: string;
+    professionalId: string;
+    extraCents?: number;
+  },
 ): Promise<PickedPromotion | null> {
-  const rows = await tx
-    .select()
-    .from(promotions)
-    .where(and(isNull(promotions.endedAt), isNull(promotions.deletedAt), eq(promotions.paused, false)));
+  // Fora do escopo de quem atende não entra (e não consome vaga, porque a vaga é o próprio atendimento)
+  const rows = (
+    await tx
+      .select()
+      .from(promotions)
+      .where(and(isNull(promotions.endedAt), isNull(promotions.deletedAt), eq(promotions.paused, false)))
+  ).filter((r) => inScope(r.professionalIds, input.professionalId));
   if (!rows.length) return null;
   const ids = rows.map((r) => r.id);
   const [used, mine] = await Promise.all([
