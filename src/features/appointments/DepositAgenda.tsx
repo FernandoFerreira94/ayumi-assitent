@@ -21,6 +21,7 @@ import {
   type DepositGroup,
   type DepositItem,
   type Period,
+  type ProOption,
 } from "./deposit-list";
 import type { Status } from "./schema";
 import { statusLabel } from "./status-label";
@@ -87,6 +88,9 @@ export function DepositAgenda({
   fixedRange = false,
   hideMoney = false,
 }: {
+  /** Profissionais ativas quando há 2 ou mais; vazio = sem filtro por profissional. */
+  pros?: ProOption[];
+  initialPro?: string | null;
   items: AgendaItem[];
   initialPeriod: Period;
   initialGroup: DepositGroup | null;
