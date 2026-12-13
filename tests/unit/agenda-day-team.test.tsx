@@ -120,6 +120,20 @@ describe("linha do dia em colunas por profissional", () => {
     expect(screen.getByRole("button", { name: /Cliente a/ })).toHaveAttribute("data-color", "rosa");
   });
 
+  it("cada coluna tem no mínimo 220 px e a largura da linha do dia segue a equipe", () => {
+    const { container, unmount } = render(day());
+    expect(container.querySelector<HTMLElement>(".ag-grid")!.style.minWidth).toBe("708px");
+    expect(container.querySelector(".ag-day")).toHaveAttribute("data-agenda-cols", "3+");
+    unmount();
+    const two = render(day({ team: { columns: columns.slice(0, 2) } }));
+    expect(two.container.querySelector(".ag-day")).toHaveAttribute("data-agenda-cols", "2");
+  });
+
+  it("no modo colunas a hora fica numa faixa própria, fixa na rolagem lateral", () => {
+    const { container } = render(day());
+    expect(container.querySelector(".ag-hours")).toHaveTextContent("09:00");
+  });
+
   it("sem equipe (Individual) o card segue a cor do serviço", () => {
     render(day({ team: undefined }));
     expect(screen.queryByRole("columnheader")).toBeNull();

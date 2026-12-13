@@ -845,8 +845,57 @@ select[aria-invalid="true"] {
   position: sticky;
   top: 0;
   z-index: 8;
-  display: flex;
+  overflow: hidden;
   background: var(--bg);
+}
+.ag-corner {
+  position: sticky;
+  left: 0;
+  z-index: 1;
+  flex: none;
+  background: var(--bg);
+}
+/* Rolagem lateral quando as colunas não cabem; no toque, o dedo rola nos dois sentidos */
+.ag-scroll {
+  overflow-x: auto;
+  padding-top: 4px;
+}
+.ag-day .ag-scroll,
+.ag-day .ag-scroll .ag-ev {
+  touch-action: pan-x pan-y;
+}
+/* Horas fixas à esquerda enquanto as colunas rolam */
+.ag-hours {
+  position: sticky;
+  left: 0;
+  z-index: 7;
+  height: 100%;
+  background: var(--bg);
+}
+.ag-hours b {
+  position: absolute;
+  left: 0;
+  top: -9px;
+  font-size: 12px;
+  font-weight: 600;
+  font-variant-numeric: tabular-nums;
+  color: var(--muted);
+}
+.ag-day[data-agenda-cols] .ag-hl b {
+  display: none;
+}
+/* A página cresce com a equipe: 2 colunas até 900 px, 3 ou mais na largura toda */
+.ag-day[data-agenda-cols="2"] {
+  max-width: 900px;
+  margin-inline: auto;
+}
+@media (min-width: 48rem) {
+  main:has([data-day-body] .ag-day[data-agenda-cols="2"]) {
+    max-width: 932px;
+  }
+  main:has([data-day-body] .ag-day[data-agenda-cols="3+"]) {
+    max-width: none;
+  }
 }
 .ag-head {
   display: flex;

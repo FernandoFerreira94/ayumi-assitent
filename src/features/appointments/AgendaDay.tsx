@@ -59,6 +59,8 @@ const PPM = HOUR_PX / 60;
 /** Coluna das horas à esquerda e o respiro entre blocos lado a lado. */
 const LEFT = 48;
 const GAP = 3;
+/** Largura mínima de cada coluna de profissional; passou da tela, rola de lado. */
+const MIN_COL = 220;
 const HOLD_MS = 400;
 const HOLD_REDUCED_MS = 250;
 /** Mexer mais que isso antes do tempo de segurar é rolagem, não arraste. */
@@ -351,6 +353,7 @@ export function AgendaDay({
   if (detailId && !detailAppt && !detailBlock) setDetailId(null);
 
   const gridRef = useRef<HTMLDivElement>(null);
+  const headsRef = useRef<HTMLDivElement>(null);
   const gesture = useRef<Gesture | null>(null);
   const suppressClickUntil = useRef(0);
   const keyMove = useRef<{ id: string; from: Span; span: Span; timer: ReturnType<typeof setTimeout> } | null>(null);
@@ -656,6 +659,7 @@ export function AgendaDay({
 
   const hourLines = Array.from({ length: (win.end - win.start) / 60 + 1 }, (_, i) => win.start + i * 60);
   const dayLabel = formatDayTitle(date);
+  const minWidth = byPro ? LEFT + byPro.cols.length * MIN_COL : undefined;
 
   return (
     <>
@@ -684,21 +688,43 @@ export function AgendaDay({
         </div>
       ) : null}
 
-      <section aria-label="Linha do dia" className="ag-day mb-6" data-in={enter}>
+      <section
+        aria-label="Linha do dia"
+        className="ag-day mb-6"
+        data-in={enter}
+        data-agenda-cols={byPro ? (byPro.cols.length > 2 ? "3+" : "2") : undefined}
+      >
         {byPro && team ? (
-          <div role="row" className="ag-heads" style={{ paddingLeft: LEFT }}>
-            {team.columns.map((c) => (
-              <div key={c.id} role="columnheader" className="ag-head">
-                <Dot name={c.label} color={c.color} size="sm" />
-                <span className="min-w-0">
-                  <b>{c.label}</b>
-                  <small>{c.count} hoje</small>
-                </span>
-              </div>
-            ))}
+          // Fora da rolagem lateral para poder ficar fixo no topo da página; acompanha o scrollLeft dela
+          <div ref={headsRef} className="ag-heads">
+            <div role="row" className="flex" style={{ minWidth }}>
+              <div className="ag-corner" style={{ width: LEFT }} aria-hidden="true" />
+              {team.columns.map((c) => (
+                <div key={c.id} role="columnheader" className="ag-head">
+                  <Dot name={c.label} color={c.color} size="sm" />
+                  <span className="min-w-0">
+                    <b>{c.label}</b>
+                    <small>{c.count} hoje</small>
+                  </span>
+                </div>
+              ))}
+            </div>
           </div>
         ) : null}
-        <div ref={gridRef} className="ag-grid relative mt-2" style={{ height: y(win.end) + 8 }} onClick={tapEmpty}>
+        <div
+          className={byPro ? "ag-scroll" : undefined}
+          onScroll={(e) => headsRef.current && (headsRef.current.scrollLeft = e.currentTarget.scrollLeft)}
+        >
+        <div ref={gridRef} className="ag-grid relative mt-2" style={{ height: y(win.end) + 8, minWidth }} onClick={tapEmpty}>
+          {byPro ? (
+            <div className="ag-hours" style={{ width: LEFT }} aria-hidden="true" onClick={(e) => e.stopPropagation()}>
+              {hourLines.map((h) => (
+                <b key={h} style={{ top: y(h) }}>
+                  {hhmm(h)}
+                </b>
+              ))}
+            </div>
+          ) : null}
           {byPro && team
             ? team.columns.map((c, i) =>
                 (c.shift
@@ -898,6 +924,7 @@ export function AgendaDay({
               <b>{hhmm(nowMin)}</b>
             </div>
           ) : null}
+        </div>
         </div>
       </section>
 
