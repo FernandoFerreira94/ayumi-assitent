@@ -91,6 +91,22 @@
 - **Excluir** à parte, em folha que só libera ao digitar "excluir" (`components/ui/TypeToConfirmSheet`, o mesmo do Excluir minha conta; a ação confere a palavra de novo, `rules.isDeleteWord`). `deleteOfferAction` (no `lockTenant`): **nunca usado** (sem `client_packages` / sem agendamento nenhum, nem cancelado, com a promoção) = `DELETE`; **já vendido/usado** = sai da lista e para de valer, mas a linha fica (pacote `active = false`; promoção `deleted_at`, migration 0062), então as sessões de quem comprou e o desconto de quem agendou continuam. Resultado `DeleteOutcome` = `deleted` | `archived` muda o toast.
 - **Migration 0062:** `promotions.deleted_at`; GRANT UPDATE nas colunas editáveis das duas tabelas e GRANT DELETE nelas.
 
+## Escopo por profissional (Empresa, 13/12, migration 0136)
+
+Spec: `docs/superpowers/specs/2026-12-13-planos-por-profissional-design.md`. Puro em `features/wallet/offer-scope.ts` (`Scope` null = salão todo); quem pode em `offer-actor.ts`.
+
+- R1: `professional_ids` em `package_templates`, `promotions` e `client_packages` (a venda copia o do modelo, em `sellPackage`).
+- R2: sessão e desconto só entram se quem atende está no escopo: `chooseSession` e `pickPromotion`, chamados por `insertAppointment` (vale também para link online e lista de espera).
+- R3: agendar com pacote fora do escopo mostra o porquê e "Trocar para a X" (`outOfScopePackage`, `BookingSteps`); promoção fora do escopo não aparece.
+- R4: chave `professionals.can_own_offers` (null segue o vínculo, `canOwnOffers`).
+- R5: profissional com a chave cria, edita, pausa, exclui e vende só as dela (`offerActorOf`, `canEditOffer`, `resolveScope`); as do salão ela só consulta, sem preço (`templateViews`/`promotionViews`); "Minhas clientes" = pacotes vendidos com escopo exatamente ela.
+- R6: sem a chave, `/planos` leva para `/agenda` (`canOpenPlans`).
+- R7: desligar a chave pausa o que ela criou para si (`pauseOwnOffers`).
+- R8: desativada, as ofertas só dela pausam; se os horários passaram para outra, a outra entra no escopo dos pacotes vendidos (`releaseOffersOf`).
+- R9: a dona tem filtro (`ScopeFilter`), selo no cartão, "criado pela X" e "+ Criar oferta" (`CreateOffer`); "Vender pacote" fica na aba Clientes.
+- R10: passo "Para quem?" (`ScopeStep`) só com 2+ profissionais ativas; gerente segue sem Planos.
+- Falta (thread "Serviços por profissional"): filtrar serviços e preço de referência por profissional; hoje vale a lista de serviços ativos.
+
 ## Arquivos
 
 - `features/wallet/rules.ts` (puro): `appointmentPaid`, `walletBalance`, `cashIn`, `remainingCents`, `suggestedDeposit`, `cancelOutcome` (D1/D2), `walletEffect`, `walletStatement`, `payXPrice`, `sessionValue`, `packageExpiresOn`, `parsePolicy`, `DEFAULT_POLICY`.
