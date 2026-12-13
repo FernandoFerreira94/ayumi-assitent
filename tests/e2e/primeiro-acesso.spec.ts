@@ -83,6 +83,11 @@ test.describe("conta nova", () => {
     if (process.env.SHOT_DIR) await page.screenshot({ path: `${process.env.SHOT_DIR}/entrada-intro.png` });
     await page.getByRole("button", { name: "Continuar" }).click();
 
+    // Instalar o app é a última tela e só aparece no navegador (no iPhone de teste aparece): "Fazer depois"
+    const install = page.getByRole("heading", { name: /Instale o Bubbly|Abra no navegador/ });
+    if (await install.isVisible({ timeout: 1500 }).catch(() => false))
+      await page.getByRole("button", { name: "Fazer depois" }).click();
+
     await expect(page.getByRole("heading", { name: /Tudo pronto, Carla/ })).toBeVisible();
     await expect(page.getByText("7 ativas")).toBeVisible();
     await expect(page.getByText("Conecte quando quiser, em Ajustes")).toBeVisible();

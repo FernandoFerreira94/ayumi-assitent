@@ -910,7 +910,7 @@ function EditorForm({
 
       <div className={`grid gap-1.5 rounded-2xl bg-chat-bg p-3 ${panel ? "hidden" : ""}`}>
         <p className="text-[11px] font-bold uppercase tracking-wide text-muted">
-          Prévia{reminder ? (confirmed ? " · Maria já confirmou" : " · Maria ainda não confirmou") : ""}
+          Prévia{reminder ? (confirmed ? " · cliente que já confirmou" : " · cliente que ainda não confirmou") : ""}
         </p>
         <p
           className="ml-auto min-w-0 max-w-[94%] whitespace-pre-wrap break-words rounded-2xl rounded-br-sm bg-chat-out px-3.5 py-2.5 text-sm font-semibold leading-5"
@@ -936,16 +936,18 @@ function EditorForm({
         </p>
       ) : null}
 
-      <div className="grid grid-cols-2 gap-2 pt-1">
+      <div className="grid grid-cols-[1fr_1.7fr] items-center gap-2 pt-1">
         <button
           type="button"
           onClick={onClose}
           disabled={panel && !dirty}
-          className="btn-glass min-h-12 rounded-full px-4 font-bold disabled:opacity-50"
+          className="btn-glass min-h-11 rounded-full px-4 text-sm font-bold disabled:opacity-50"
         >
           {panel ? "Desfazer" : "Fechar"}
         </button>
-        <SubmitButton pendingLabel="Salvando…">Salvar</SubmitButton>
+        <SubmitButton pendingLabel="Salvando…" className="!rounded-full">
+          Salvar
+        </SubmitButton>
       </div>
     </form>
   );
