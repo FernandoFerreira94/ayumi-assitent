@@ -8,6 +8,8 @@ import { maskMoney, parseMoney } from "@/lib/money";
 import { RecipeSection } from "@/features/consumption/ui/RecipeSection";
 import { saveService, type RepriceInfo } from "./actions";
 import { RepriceSheet } from "./RepriceSheet";
+import { assignValue, initialWho, WhoDoesSection } from "./WhoDoesSection";
+import type { ProLite, ServiceLink } from "./by-professional";
 import {
   BUFFER_OPTIONS,
   formatDuration,
@@ -51,6 +53,7 @@ export function ServiceForm({
   service,
   preset = {},
   services,
+  team,
   onSaved,
   onDuplicate,
   onDelete,
@@ -58,6 +61,8 @@ export function ServiceForm({
   service?: CatalogService;
   preset?: Partial<Draft>;
   services: Pick<CatalogService, "id" | "name">[];
+  /** Só no salão com 2+ profissionais: liga a seção "Quem faz". */
+  team?: { pros: ProLite[]; links: ServiceLink[] };
   onSaved: () => void;
   onDuplicate: (s: CatalogService) => void;
   onDelete: (s: CatalogService) => void;
@@ -68,6 +73,7 @@ export function ServiceForm({
   const set = <K extends keyof Draft>(k: K, v: Draft[K]) => setD((x) => ({ ...x, [k]: v }));
   const [local, setLocal] = useState<{ field: string; text: string } | null>(null);
   const [askDelete, setAskDelete] = useState(false);
+  const [who, setWho] = useState(() => initialWho(team?.pros ?? [], team?.links ?? [], service));
   // "Outro" aberto: valor fora dos atalhos (ou a dona tocou em Outro)
   const [otherReturn, setOtherReturn] = useState(
     () => d.returnDays !== null && !(RETURN_OPTIONS as readonly number[]).includes(d.returnDays),
@@ -95,6 +101,7 @@ export function ServiceForm({
     if (local?.field === f) return local.text;
     if (serverField !== f) return null;
     if (state && !state.ok && state.code === "NAME_TAKEN") return `Já existe "${d.name.trim()}" na lista.`;
+    if (f === "assign") return "Escolha pelo menos uma profissional.";
     return f === "price" ? "Digite o preço. Use 0 se for cortesia." : "Confira este campo.";
   };
 
@@ -109,7 +116,9 @@ export function ServiceForm({
             ? { field: "price", text: "Digite o preço. Use 0 se for cortesia." }
             : otherReturn && d.returnDays === null
               ? { field: "returnDaysOther", text: `Digite de 1 a ${RETURN_MAX_DAYS} dias, ou escolha "Sem retorno".` }
-              : null;
+              : team && !who.all && !who.checked.length
+                ? { field: "assign", text: "Escolha pelo menos uma profissional." }
+                : null;
     setLocal(err);
     if (err) {
       e.preventDefault();
@@ -212,6 +221,19 @@ export function ServiceForm({
           ) : null}
         </label>
       </div>
+
+      {team ? (
+        <>
+          <input type="hidden" name="assign" value={assignValue(who, team.pros)} />
+          <WhoDoesSection
+            pros={team.pros}
+            base={{ priceCents: parseMoney(d.price) ?? 0, durationMin: d.durationMin }}
+            value={who}
+            error={errorFor("assign")}
+            onChange={setWho}
+          />
+        </>
+      ) : null}
 
       <Toggle
         label='Preço "a partir de"'
