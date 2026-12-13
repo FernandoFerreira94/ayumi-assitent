@@ -3,7 +3,10 @@ import postgres from "postgres";
 import { afterAll, beforeAll, beforeEach, describe, expect, it, vi } from "vitest";
 
 let me = { userId: "dona", tenantId: "", role: "owner" as "owner" | "admin" | "professional", professionalId: null as string | null };
-vi.mock("@/lib/tenant", () => ({ requireTenant: vi.fn(async () => ({ ...me, userName: "x", userEmail: "x@x.com" })) }));
+vi.mock("@/lib/tenant", () => {
+  const t = vi.fn(async () => ({ ...me, userName: "x", userEmail: "x@x.com" }));
+  return { requireTenant: t, requireWritableTenant: t };
+});
 vi.mock("next/cache", () => ({ revalidatePath: vi.fn() }));
 vi.mock("next/headers", () => ({ cookies: vi.fn(), headers: vi.fn() }));
 

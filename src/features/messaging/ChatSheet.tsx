@@ -6,7 +6,10 @@ import { Drawer } from "vaul";
 import { SidePanelClose, sheetClass, useSheetSide } from "@/components/ui/AdaptiveSheet";
 import { messageFor, type ErrorCode } from "@/lib/errors";
 import { formatTime, todayStr } from "@/lib/dates";
-import { loadConversation, sendClientMessage } from "./actions";
+import { notify } from "@/components/feedback/toast";
+import { loadConversation, sendClientMessage, sendClientPhoto } from "./actions";
+import { COMMON_EMOJIS } from "./emoji";
+import { compressPhoto } from "./photo";
 import { MAX_MESSAGE } from "./send";
 import type { ConversationMessage } from "./store";
 
@@ -14,7 +17,8 @@ import type { ConversationMessage } from "./store";
 const POLL_MS = 4000;
 
 /** Só o que ainda não está no banco: enviando agora ou que falhou (com tentar de novo). */
-type Local = { id: number; text: string; at: Date; state: "sending" | { failed: ErrorCode } };
+type Photo = { blob: Blob; url: string };
+type Local = { id: number; text: string; at: Date; photo?: Photo; state: "sending" | { failed: ErrorCode } };
 
 /** Visual do botão que abre a conversa, igual na agenda e onde mais aparecer. */
 export const CHAT_BUTTON = "btn-glass inline-flex items-center justify-center gap-2";
@@ -106,11 +110,36 @@ export function ChatSheet({
   const [history, setHistory] = useState<ConversationMessage[] | null>(null);
   const [loadFailed, setLoadFailed] = useState(false);
   const [locals, setLocals] = useState<Local[]>([]);
-  const [text, setText] = useState("");
+  // Montada já aberta (controlada de fora): o texto pronto entra de uma vez
+  const [text, setText] = useState(() => (controlledOpen ? (initialText ?? "") : ""));
+  // Foto escolhida e ainda não enviada; o campo de texto vira a legenda
+  const [photo, setPhoto] = useState<Photo | null>(null);
+  const [emojiOpen, setEmojiOpen] = useState(false);
+  const [preparing, setPreparing] = useState(false);
+  const picker = useRef<HTMLInputElement>(null);
   const seq = useRef(0);
   const end = useRef<HTMLDivElement>(null);
   const lastCount = useRef(0);
   const Root = nested ? Drawer.NestedRoot : Drawer.Root;
+  const field = useRef<HTMLTextAreaElement | null>(null);
+
+  // Linha = 24px (leading-6), padding vertical = 20px. Com texto, o campo abre com 3 linhas
+  // e cresce até 6; passando disso rola. Vazio, fica numa linha só.
+  // No desktop a folha monta o campo depois do primeiro efeito: por isso o ajuste também roda
+  // quando o campo entra na tela (ref de callback), não só quando o texto muda.
+  function fit(el: HTMLTextAreaElement | null) {
+    if (!el) return;
+    const min = el.value ? 92 : 44;
+    el.style.height = "auto";
+    el.style.height = `${Math.min(Math.max(el.scrollHeight, min), 164)}px`;
+    // Texto pronto nunca abre rolado: a primeira linha precisa aparecer
+    if (document.activeElement !== el) el.scrollTop = 0;
+  }
+  function attachField(el: HTMLTextAreaElement | null) {
+    field.current = el;
+    fit(el);
+  }
+  useEffect(() => fit(field.current), [text, open]);
 
   async function refresh() {
     const res = await loadConversation(clientId).catch(() => null);
@@ -159,12 +188,19 @@ export function ChatSheet({
     };
   }, [open]);
 
-  async function deliver(id: number, body: string) {
+  async function deliver(id: number, body: string, pic?: Photo) {
     setLocals((ls) => ls.map((l) => (l.id === id ? { ...l, state: "sending" } : l)));
-    const res = await sendClientMessage(clientId, body).catch(() => null);
+    let res: Awaited<ReturnType<typeof sendClientMessage>> | null;
+    if (pic) {
+      const form = new FormData();
+      form.set("photo", new File([pic.blob], "foto.jpg", { type: "image/jpeg" }));
+      form.set("caption", body);
+      res = await sendClientPhoto(clientId, form).catch(() => null);
+    } else res = await sendClientMessage(clientId, body).catch(() => null);
     if (res?.ok) {
       await refresh();
       setLocals((ls) => ls.filter((l) => l.id !== id));
+      if (pic) URL.revokeObjectURL(pic.url);
     } else {
       setLocals((ls) => ls.map((l) => (l.id === id ? { ...l, state: { failed: res && !res.ok ? res.code : "NETWORK" } } : l)));
     }
@@ -173,11 +209,41 @@ export function ChatSheet({
   function send(e: React.FormEvent) {
     e.preventDefault();
     const body = text.trim();
-    if (!body) return;
+    if (!body && !photo) return;
     const id = ++seq.current;
-    setLocals((ls) => [...ls, { id, text: body, at: new Date(), state: "sending" }]);
+    const pic = photo ?? undefined;
+    setLocals((ls) => [...ls, { id, text: body, at: new Date(), photo: pic, state: "sending" }]);
     setText("");
-    void deliver(id, body);
+    setPhoto(null);
+    setEmojiOpen(false);
+    void deliver(id, body, pic);
+  }
+
+  async function pickPhoto(e: React.ChangeEvent<HTMLInputElement>) {
+    const file = e.target.files?.[0];
+    e.target.value = "";
+    if (!file) return;
+    setPreparing(true);
+    const blob = await compressPhoto(file);
+    setPreparing(false);
+    if (!blob) return void notify.problem("Não consegui usar essa foto", "Escolha uma imagem JPG ou PNG.");
+    setPhoto((old) => {
+      if (old) URL.revokeObjectURL(old.url);
+      return { blob, url: URL.createObjectURL(blob) };
+    });
+    setEmojiOpen(false);
+  }
+
+  /** Emoji entra onde está o cursor e o cursor fica logo depois dele. */
+  function addEmoji(emoji: string) {
+    const el = field.current;
+    const at = el?.selectionStart ?? text.length;
+    const to = el?.selectionEnd ?? at;
+    if (text.length - (to - at) + emoji.length > MAX_MESSAGE) return;
+    setText(text.slice(0, at) + emoji + text.slice(to));
+    requestAnimationFrame(() => {
+      el?.setSelectionRange(at + emoji.length, at + emoji.length);
+    });
   }
 
   return (
@@ -246,7 +312,7 @@ export function ChatSheet({
               return (
                 <div key={m.id} className="contents">
                   {sep ? <p className="mx-auto my-1 rounded-lg bg-surface/80 px-2.5 py-0.5 text-xs font-bold text-muted">{day}</p> : null}
-                  <div className={`grid max-w-[82%] gap-0.5 ${out ? "justify-items-end self-end" : "justify-items-start self-start"}`}>
+                  <div className={`grid max-w-[min(82%,22rem)] gap-0.5 ${out ? "justify-items-end self-end" : "justify-items-start self-start"}`}>
                     {KIND_LABEL[m.kind] ? <span className="px-1 text-xs font-bold text-muted">{KIND_LABEL[m.kind]}</span> : null}
                     <p
                       className={`whitespace-pre-wrap break-words rounded-xl px-3 pb-1 pt-1.5 text-[15px] leading-5 shadow-sm ${
@@ -269,8 +335,12 @@ export function ChatSheet({
               );
             })}
             {locals.map((b) => (
-              <div key={`l${b.id}`} className="grid max-w-[82%] justify-items-end gap-1 self-end">
+              <div key={`l${b.id}`} className="grid max-w-[min(82%,22rem)] justify-items-end gap-1 self-end">
                 <p className="whitespace-pre-wrap break-words rounded-xl rounded-tr-sm bg-chat-out px-3 pb-1 pt-1.5 text-[15px] leading-5 shadow-sm">
+                  {b.photo ? (
+                    // eslint-disable-next-line @next/next/no-img-element -- miniatura local (blob:) da foto que está saindo
+                    <img src={b.photo.url} alt="Foto enviada" className="mb-1 max-h-52 w-full rounded-lg object-cover" />
+                  ) : null}
                   {b.text}
                   <span className="float-right ml-2 mt-1.5 flex translate-y-0.5 items-center gap-0.5 text-xs font-semibold tabular-nums text-muted">
                     {formatTime(b.at)}
@@ -287,7 +357,7 @@ export function ChatSheet({
                     ) : (
                       <button
                         type="button"
-                        onClick={() => deliver(b.id, b.text)}
+                        onClick={() => deliver(b.id, b.text, b.photo)}
                         className="inline-flex min-h-11 items-center font-bold underline"
                       >
                         Tentar de novo
@@ -311,25 +381,76 @@ export function ChatSheet({
           ) : (
             <form
               onSubmit={send}
-              className="flex items-end gap-2 px-2 pt-2 pb-[max(env(safe-area-inset-bottom),10px)] [html[data-kb]_&]:pb-2"
+              className="flex flex-wrap items-end gap-2 px-2 pt-2 pb-[max(env(safe-area-inset-bottom),10px)] [html[data-kb]_&]:pb-2"
             >
+              {photo ? (
+                <div className="flex w-full items-center gap-3 rounded-2xl bg-surface p-2 shadow-sm">
+                  {/* eslint-disable-next-line @next/next/no-img-element -- prévia local (blob:) antes de enviar */}
+                  <img src={photo.url} alt="Prévia da foto" className="size-16 rounded-lg object-cover" />
+                  <p className="flex-1 text-sm font-semibold text-muted">Foto pronta. O texto abaixo vai como legenda.</p>
+                  <button
+                    type="button"
+                    aria-label="Tirar a foto"
+                    onClick={() => {
+                      URL.revokeObjectURL(photo.url);
+                      setPhoto(null);
+                    }}
+                    className="grid size-11 shrink-0 place-content-center rounded-full text-xl font-bold text-muted"
+                  >
+                    ×
+                  </button>
+                </div>
+              ) : null}
+              {emojiOpen ? (
+                <div role="group" aria-label="Emojis" className="grid w-full grid-cols-8 gap-0.5 rounded-2xl bg-surface p-1.5 shadow-sm">
+                  {COMMON_EMOJIS.map((em) => (
+                    <button
+                      key={em}
+                      type="button"
+                      onClick={() => addEmoji(em)}
+                      aria-label={`Inserir ${em}`}
+                      className="grid min-h-11 place-content-center rounded-lg text-2xl active:bg-soft"
+                    >
+                      {em}
+                    </button>
+                  ))}
+                </div>
+              ) : null}
+              <input ref={picker} type="file" accept="image/*" onChange={pickPhoto} className="sr-only" tabIndex={-1} aria-hidden="true" />
+              <button
+                type="button"
+                onClick={() => setEmojiOpen((v) => !v)}
+                aria-label="Emojis"
+                aria-expanded={emojiOpen}
+                className="grid size-11 shrink-0 place-content-center rounded-full text-2xl text-muted"
+              >
+                <span aria-hidden="true">😊</span>
+              </button>
+              <button
+                type="button"
+                onClick={() => picker.current?.click()}
+                disabled={preparing}
+                aria-label={preparing ? "Preparando a foto" : "Anexar foto"}
+                className="grid size-11 shrink-0 place-content-center rounded-full text-muted disabled:opacity-60"
+              >
+                <svg viewBox="0 0 24 24" className="size-6" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
+                  <path d="M4 8.5A2.5 2.5 0 0 1 6.5 6h1.2l1.3-2h6l1.3 2h1.2A2.5 2.5 0 0 1 20 8.5v8A2.5 2.5 0 0 1 17.5 19h-11A2.5 2.5 0 0 1 4 16.5z" />
+                  <circle cx="12" cy="12.5" r="3.2" />
+                </svg>
+              </button>
               <textarea
+                ref={attachField}
                 value={text}
-                onChange={(e) => {
-                  setText(e.target.value);
-                  // Cresce com o texto até umas 5 linhas, como o campo do WhatsApp
-                  e.target.style.height = "auto";
-                  e.target.style.height = `${Math.min(e.target.scrollHeight, 128)}px`;
-                }}
+                onChange={(e) => setText(e.target.value)}
                 rows={1}
                 maxLength={MAX_MESSAGE}
                 aria-label={`Mensagem para ${clientName}`}
-                placeholder="Mensagem"
-                className="min-h-11 flex-1 resize-none rounded-3xl bg-surface px-4 py-2.5 text-base leading-6 shadow-sm focus:outline-none"
+                placeholder={photo ? "Legenda (opcional)" : "Mensagem"}
+                className="max-h-[164px] min-h-11 min-w-0 flex-1 resize-none overflow-y-auto rounded-3xl bg-surface px-4 py-2.5 text-base leading-6 shadow-sm focus:outline-none"
               />
               <button
                 type="submit"
-                disabled={!text.trim()}
+                disabled={!text.trim() && !photo}
                 aria-label="Enviar"
                 className="grid size-11 shrink-0 place-content-center rounded-full bg-chat-send text-white shadow-sm transition-transform active:scale-95 disabled:opacity-60"
               >

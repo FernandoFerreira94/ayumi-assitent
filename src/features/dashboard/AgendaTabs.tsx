@@ -41,7 +41,7 @@ export function AgendaTabs({ day, week }: { day: React.ReactNode; week: React.Re
       aria-selected={view === v}
       onClick={() => choose(v)}
       className={`min-h-9 rounded-[10px] px-4 text-sm font-bold transition-colors ${
-        view === v ? "bg-surface text-primary-text shadow-sm" : "text-muted"
+        view === v ? "bg-primary text-on-primary shadow-sm" : "text-muted"
       }`}
     >
       {label}

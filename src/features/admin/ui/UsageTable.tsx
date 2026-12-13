@@ -58,7 +58,7 @@ export function UsageTable({ rows, now }: { rows: UsageRow[]; now: Date }) {
                 <Whats on={r.whatsapp} />
               </span>
               <span className="flex flex-wrap gap-x-3 text-sm font-semibold text-muted">
-                <span><strong className={`${adminFigure} text-base text-primary-text`}>{num(r.apptsMonth)}</strong> agendamentos</span>
+                <span><strong className={`${adminFigure} text-base text-primary-text`}>{num(r.apptsMonth)}</strong> agendamentos ({num(r.apptsCreatedMonth)} criados)</span>
                 <span><strong className={`${adminFigure} text-base text-fg`}>{num(r.systemMsgsMonth)}</strong> msgs do sistema</span>
                 {r.phoneMsgsMonth > 0 && <span className="text-muted">{num(r.phoneMsgsMonth)} pelo celular</span>}
                 <span><strong className={`${adminFigure} text-base text-fg`}>{num(r.clients)}</strong> clientes</span>
@@ -77,8 +77,9 @@ export function UsageTable({ rows, now }: { rows: UsageRow[]; now: Date }) {
               <th scope="col" className="px-4 py-3">Último uso</th>
               <th scope="col" className="px-4 py-3">WhatsApp</th>
               <th scope="col" className="px-4 py-3 text-right">Clientes</th>
-              <th scope="col" className="px-4 py-3 text-right">Agendamentos (mês)</th>
-              <th scope="col" className="px-4 py-3 text-right">Sistema (mês)</th>
+              <th scope="col" className="px-4 py-3 text-right">Agendados (mês)</th>
+              <th scope="col" className="px-4 py-3 text-right">Criados (mês)</th>
+              <th scope="col" className="px-4 py-3 text-right">Enviadas pelo sistema (mês)</th>
               <th scope="col" className="px-4 py-3 text-right">Pelo celular</th>
               <th scope="col" className="px-4 py-3 text-right">Recebidas (mês)</th>
             </tr>
@@ -103,6 +104,7 @@ export function UsageTable({ rows, now }: { rows: UsageRow[]; now: Date }) {
                   </td>
                   <td className="px-4 py-3 text-right font-semibold tabular-nums">{num(r.clients)}</td>
                   <td className={`px-4 py-3 text-right text-base text-primary-text ${adminFigure}`}>{num(r.apptsMonth)}</td>
+                  <td className="px-4 py-3 text-right font-semibold tabular-nums text-muted">{num(r.apptsCreatedMonth)}</td>
                   <td className={`px-4 py-3 text-right text-base ${adminFigure}`}>{num(r.systemMsgsMonth)}</td>
                   <td className="px-4 py-3 text-right font-semibold tabular-nums text-muted">{num(r.phoneMsgsMonth)}</td>
                   <td className="px-4 py-3 text-right font-semibold tabular-nums">{num(r.msgsInMonth)}</td>

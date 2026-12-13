@@ -67,7 +67,7 @@ d("aviso de remarcação no WhatsApp (Postgres real)", () => {
 
   it("folha Remarcar: avisa uma vez, com dia, hora, endereço e sem o nome da cliente", async () => {
     const id = await insert("2030-03-10T13:00:00Z");
-    expect(await edit(id, "2030-03-12", "15:30")).toEqual({ ok: true, data: { moved: true } });
+    expect(await edit(id, "2030-03-12", "15:30")).toEqual({ ok: true, data: { moved: true, linkCleared: false } });
     expect(await flush(id)).toBe("sent");
     expect(sent).toHaveLength(1);
     expect(sent[0].to).toBe("+5511977770000");
@@ -103,7 +103,7 @@ d("aviso de remarcação no WhatsApp (Postgres real)", () => {
 
   it("só trocar o serviço (mesmo horário) não gera aviso", async () => {
     const id = await insert("2030-03-11T13:00:00Z");
-    expect(await edit(id, "2030-03-11", "10:00")).toEqual({ ok: true, data: { moved: false } });
+    expect(await edit(id, "2030-03-11", "10:00")).toEqual({ ok: true, data: { moved: false, linkCleared: false } });
     expect((await row(id)).reschedule_notice_at).toBeNull();
     expect(await flush(id)).toBe("none");
     expect(sent).toHaveLength(0);

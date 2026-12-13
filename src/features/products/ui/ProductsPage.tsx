@@ -6,6 +6,7 @@ import { Icon, IconTile, type Tint } from "@/components/ui/Icon";
 import { formatBRL } from "@/lib/dates";
 import type { ProductRow } from "../core";
 import { stockState, valueInStock, type StockState } from "../rules";
+import { MonthCard, type MonthData } from "./MonthCard";
 import { ProductSheet } from "./ProductSheet";
 import { ProductsTable } from "./ProductsTable";
 import { StockMoveSheet, type SheetKind } from "./StockMoveSheet";
@@ -111,10 +112,13 @@ export function ProductsPage({
   products,
   segments,
   initialTab,
+  month,
 }: {
   products: ProductRow[];
   segments: string[];
   initialTab: ProductsTab;
+  /** Card "Entrou de mercadoria"; some sem produto cadastrado */
+  month?: MonthData;
 }) {
   const [tab, setTab] = useState<ProductsTab>(initialTab);
   const [filter, setFilter] = useState<Filter>("all");
@@ -157,6 +161,8 @@ export function ProductsPage({
         />
         <Kpi label="Estoque baixo" value={String(lowCount)} className={lowCount ? "text-fail" : "text-muted"} />
       </section>
+
+      {month && products.length ? <MonthCard data={month} /> : null}
 
       <div role="tablist" aria-label="Produtos e estoque" className="glass mb-3 flex gap-1 rounded-full p-1">
         {TABS.map((t) => (

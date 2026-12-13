@@ -65,7 +65,7 @@ describe("comprovante do sinal: decisão", () => {
     expect(differenceText(1500, 1500, "pix@d.com", true)).toBe(
       `Recebi ${brl} do seu sinal 💜\nPara confirmar, falta ${brl}.\nPix: pix@d.com\nO Pix copia e cola vai na próxima mensagem.\nPode me mandar o comprovante por aqui 😊`,
     );
-    expect(differenceText(1500, 500, null)).toContain("Já te passo por aqui");
+    expect(differenceText(1500, 500, null)).not.toContain("Já te passo");
   });
 });
 

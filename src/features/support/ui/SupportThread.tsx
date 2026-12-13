@@ -32,6 +32,7 @@ export function SupportThread({
   label,
   empty,
   className = "",
+  initialText = "",
 }: {
   me: "salon" | "admin";
   messages: ThreadMessage[];
@@ -40,9 +41,11 @@ export function SupportThread({
   label: string;
   empty: string;
   className?: string;
+  /** Campo já preenchido (a busca manda "Procurei por … e não achei."). */
+  initialText?: string;
 }) {
   const router = useRouter();
-  const [text, setText] = useState("");
+  const [text, setText] = useState(initialText);
   const [locals, setLocals] = useState<Local[]>([]);
   const seq = useRef(0);
   const end = useRef<HTMLDivElement>(null);

@@ -25,8 +25,12 @@ test("primeiro acesso: tour de 2 balões na própria agenda, que dá para pular"
     await page.waitForTimeout(800);
     await page.screenshot({ path: `${process.env.SHOT_DIR}/tour-2.png` });
   }
+  // O balão fecha na hora e o finishTour (server action) grava depois: espera gravar antes de recarregar,
+  // senão o reload às vezes chega antes e o tour reaparece (instável no CI)
+  const saved = page.waitForResponse((r) => r.request().method() === "POST" && !!r.request().headers()["next-action"]);
   await card.getByRole("button", { name: "Entendi" }).click();
   await expect(card).toBeHidden();
+  await saved;
 
   await page.reload();
   await expect(page.getByRole("heading", { level: 1 })).toBeVisible();

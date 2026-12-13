@@ -6,6 +6,9 @@ import type { PaymentMethod } from "@/features/appointments/payment";
 import {
   appointmentPaid,
   cancelOutcome,
+  cardFeeCents,
+  owedCents,
+  sessionCover,
   walletBalance,
   type LedgerKind,
   type Move,
@@ -33,6 +36,18 @@ export const paidCentsOf = (id: SQL) => sql`coalesce((
 
 export const paidCentsSql = sql<number>`${paidCentsOf(sql`${appointments.id}`)}`.mapWith(Number);
 
+/** Quanto a sessão do pacote cobre do atendimento, em SQL (mesma regra de `rules.sessionCover`). */
+export const sessionCoverOf = (id: SQL) => sql`coalesce((
+  select sum(case when l.kind = 'session_reserve' then l.amount_cents
+                  when l.kind = 'session_return' then -l.amount_cents else 0 end)
+  from client_ledger l where l.appointment_id = ${id}
+), 0)`;
+
+/** Coluna "o que a cliente deve" (preço menos a sessão do pacote), para os selects que decidem "sinal" x "pagamento". */
+export const owedCentsSql = sql<number>`greatest(0, ${appointments.priceCents} - ${sessionCoverOf(sql`${appointments.id}`)})`.mapWith(
+  Number,
+);
+
 /** Dinheiro que entrou no caixa no período (pagamentos menos devoluções), pela data do movimento. */
 export async function cashInRange(tx: Tx, [from, to]: [Date, Date]): Promise<number> {
   const [r] = await tx
@@ -40,6 +55,15 @@ export async function cashInRange(tx: Tx, [from, to]: [Date, Date]): Promise<num
       cents: sql<number>`coalesce(sum(case when ${clientLedger.kind} = 'payment' then ${clientLedger.amountCents}
         when ${clientLedger.kind} = 'refund' then -${clientLedger.amountCents} else 0 end), 0)`.mapWith(Number),
     })
+    .from(clientLedger)
+    .where(and(gte(clientLedger.occurredAt, from), lt(clientLedger.occurredAt, to)));
+  return r?.cents ?? 0;
+}
+
+/** Taxa de cartão gravada nos pagamentos do período (anulações já negativas), pela data do movimento. */
+export async function feesInRange(tx: Tx, [from, to]: [Date, Date]): Promise<number> {
+  const [r] = await tx
+    .select({ cents: sql<number>`coalesce(sum(${clientLedger.feeCents}), 0)`.mapWith(Number) })
     .from(clientLedger)
     .where(and(gte(clientLedger.occurredAt, from), lt(clientLedger.occurredAt, to)));
   return r?.cents ?? 0;
@@ -119,6 +143,7 @@ async function reverseMoves(
       kind: m.kind,
       amountCents: -m.amountCents,
       sessions: -m.sessions,
+      feeCents: -m.feeCents,
       method: m.method,
       reason,
       reversesId: m.id,
@@ -130,6 +155,13 @@ async function reverseMoves(
 /** Soma dos pagamentos valendo do atendimento. */
 export async function livePaidCents(tx: Tx, appointmentId: string) {
   return (await livePayments(tx, appointmentId)).reduce((t, m) => t + m.amountCents, 0);
+}
+
+/** Forma do último pagamento valendo do atendimento (null = sem pagamento ou sem forma, como o crédito). */
+export async function lastPaymentMethod(tx: Tx, appointmentId: string): Promise<PaymentMethod | null> {
+  const moves = await livePayments(tx, appointmentId);
+  const last = moves.sort((x, y) => x.createdAt.getTime() - y.createdAt.getTime()).at(-1);
+  return last?.method ?? null;
 }
 
 /** Parte do pago de um atendimento que é só a baixa automática de "concluir" (não é dinheiro que entrou de fato). */
@@ -159,6 +191,9 @@ export async function recordPayment(
   },
 ): Promise<boolean> {
   if (input.amountCents <= 0) return false;
+  // A taxa vale a do momento do pagamento: fica gravada na linha e trocar a taxa depois não a altera
+  const [t] = await tx.select({ feeBps: tenants.cardFeeBps }).from(tenants).where(eq(tenants.id, input.tenantId));
+  const feeCents = cardFeeCents(input.amountCents, input.method, t?.feeBps ?? 0, !!input.externalId);
   const rows = await tx
     .insert(clientLedger)
     .values({
@@ -167,6 +202,7 @@ export async function recordPayment(
       appointmentId: input.appointmentId,
       kind: "payment",
       amountCents: input.amountCents,
+      feeCents,
       method: input.method,
       reason: input.reason ?? null,
       createdBy: input.createdBy ?? null,
@@ -199,6 +235,11 @@ export async function reverseAppointmentPayments(
 /** Quanto do atendimento está pago agora (pagamentos e crédito usado, menos o que saiu dele). */
 export async function appointmentPaidCents(tx: Tx, appointmentId: string) {
   return appointmentPaid(await appointmentMoves(tx, [appointmentId]), appointmentId);
+}
+
+/** O que a cliente deve do atendimento agora: preço menos o que a sessão do pacote cobre. */
+export async function appointmentOwedCents(tx: Tx, appointmentId: string, priceCents: number) {
+  return owedCents(priceCents, sessionCover(await appointmentMoves(tx, [appointmentId]), appointmentId));
 }
 
 /** Crédito da cliente agora (soma do extrato). */
@@ -323,7 +364,7 @@ export async function refundCredit(
   return "ok";
 }
 
-export type WalletSettings = WalletPolicy & { pixKey: string | null };
+export type WalletSettings = WalletPolicy & { pixKey: string | null; cardFeeBps: number };
 
 /** Política do salão (Ajustes > Pagamentos). */
 export async function getWalletSettings(tx: Tx): Promise<WalletSettings> {
@@ -336,6 +377,7 @@ export async function getWalletSettings(tx: Tx): Promise<WalletSettings> {
       noShowUsesSession: tenants.noShowUsesSession,
       packageValidDays: tenants.packageValidDays,
       pixKey: tenants.pixKey,
+      cardFeeBps: tenants.cardFeeBps,
     })
     .from(tenants);
   if (!t) throw new Error("estúdio não encontrado");
@@ -353,5 +395,6 @@ export const saveWalletSettings = (tx: Tx, tenantId: string, s: WalletSettings) 
       noShowUsesSession: s.noShowUsesSession,
       packageValidDays: s.packageValidDays,
       pixKey: s.pixKey,
+      cardFeeBps: s.cardFeeBps,
     })
     .where(eq(tenants.id, tenantId));

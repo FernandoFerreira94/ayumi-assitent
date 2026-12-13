@@ -5,7 +5,10 @@ import { afterAll, beforeAll, beforeEach, describe, expect, it, vi } from "vites
 // Matriz de cenários da agenda: horário (futuro x passado) x status x pagamento x sinal.
 // Cada `it` leva o número da linha da matriz em docs/modulos/agenda.md ("Regras de tempo e pagamento").
 const session = { tenantId: "" };
-vi.mock("@/lib/tenant", () => ({ requireTenant: async () => ({ tenantId: session.tenantId }) }));
+vi.mock("@/lib/tenant", () => {
+  const t = async () => ({ tenantId: session.tenantId });
+  return { requireTenant: t, requireWritableTenant: t };
+});
 
 const url = process.env.DATABASE_URL;
 const d = url ? describe : describe.skip;

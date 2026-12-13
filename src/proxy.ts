@@ -1,6 +1,7 @@
 import { getSessionCookie } from "better-auth/cookies";
 import { NextResponse, type NextRequest } from "next/server";
 import { canonicalRedirect } from "@/lib/canonical-host";
+import { SITE_PLAN_COOKIE, SITE_PLAN_MAX_AGE, encodeSiteChoice, parseSiteChoice } from "@/features/billing/site-choice";
 import { SEG_COOKIE, SEG_MAX_AGE, isDeviceSegment, segCookieDomain } from "@/lib/segment-device";
 
 // Checagem otimista (só olha o cookie). A validação real é feita no servidor por requireSession().
@@ -36,6 +37,16 @@ export function proxy(request: NextRequest) {
       domain: segCookieDomain(host),
     });
   }
+  // ?plano=&ia=&periodo= (Contratar do site): guarda a escolha até o login; o /entrar leva para Ajustes › Plano
+  const choice = request.nextUrl.pathname.startsWith("/login") ? parseSiteChoice(request.nextUrl.searchParams) : null;
+  if (choice) {
+    res.cookies.set(SITE_PLAN_COOKIE, encodeSiteChoice(choice), {
+      path: "/",
+      maxAge: SITE_PLAN_MAX_AGE,
+      sameSite: "lax",
+      httpOnly: true,
+    });
+  }
   return res;
 }
 
@@ -50,7 +61,15 @@ function route(request: NextRequest) {
   // Páginas públicas (Google OAuth exige as legais; nova senha vem do link do e-mail): abertas com ou sem login
   // /mapa/<token>: link {mapa} da mensagem, aberto pela cliente (e pela prévia do WhatsApp) sem login
   // /p/<token>: página do sinal pelo Mercado Pago, aberta pela cliente sem login (o token é a credencial)
-  if (PUBLIC_PATHS.has(pathname) || pathname.startsWith("/mapa/") || pathname.startsWith("/p/"))
+  // /c/<token>: página "complete seu cadastro" da 1ª mensagem, aberta pelo cliente sem login (o token é a credencial)
+  // /s/<nome>: link de agendamento online do estabelecimento, aberto pelo cliente sem login
+  if (
+    PUBLIC_PATHS.has(pathname) ||
+    pathname.startsWith("/s/") ||
+    pathname.startsWith("/mapa/") ||
+    pathname.startsWith("/p/") ||
+    pathname.startsWith("/c/")
+  )
     return NextResponse.next();
   // Convite: a pessoa ainda não tem conta; a página mostra o convite e leva ao login
   if (pathname.startsWith("/convite/")) return NextResponse.next();
