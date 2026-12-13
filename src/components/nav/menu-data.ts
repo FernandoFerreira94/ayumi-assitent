@@ -19,6 +19,7 @@ export const getMenuData = cache(async () => {
         ownerName: tenants.ownerName,
         calendarToken: tenants.calendarTokenHash,
         locationSource: tenants.locationSource,
+        address: tenants.address,
       })
       .from(tenants)
       .where(eq(tenants.id, tenantId)),
@@ -36,6 +37,7 @@ export const getMenuData = cache(async () => {
     calendar: google || !!tenant?.calendarToken || icloud,
     /** Localização do aparelho ligada (previsão do tempo do bom dia). */
     locationOn: tenant?.locationSource === "device",
+    hasAddress: Boolean(tenant?.address?.trim()),
     pendencias: countPendencias(pendencias),
     /** Respostas do suporte ainda não lidas: número no item "Ajuda e suporte" do menu do avatar (desktop). */
     supportUnread,

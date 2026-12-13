@@ -52,6 +52,7 @@ export function SideNav({
   whatsapp = "unavailable",
   calendar = false,
   locationOn = false,
+  hasAddress = true,
   collapsed: initialCollapsed = false,
   supportUnread = 0,
   version,
@@ -68,6 +69,7 @@ export function SideNav({
   /** Calendário ligado (Google ou iPhone) e localização do aparelho ligada: os 2 ✓/✕ do botão Conexões. */
   calendar?: boolean;
   locationOn?: boolean;
+  hasAddress?: boolean;
   /** Menu recolhido (só ícones) a partir de 1280 px; lembrado num cookie, lido no servidor. */
   collapsed?: boolean;
   /** Respostas do suporte não lidas (número no item do menu do avatar). */
@@ -185,7 +187,7 @@ export function SideNav({
         ))}
       </div>
       <div className="sidenav-foot">
-        <SideNavConnections whatsapp={whatsapp} calendar={calendar} locationOn={locationOn} />
+        <SideNavConnections whatsapp={whatsapp} calendar={calendar} locationOn={locationOn} hasAddress={hasAddress} />
         <button
           type="button"
           title={collapsed ? "Expandir menu lateral" : "Recolher menu lateral"}
