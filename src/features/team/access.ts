@@ -18,6 +18,8 @@ const HIDDEN_FOR_PROFESSIONAL = [
   "/ajustes/mensagens",
   "/pagamentos",
   "/ajustes/pagamentos",
+  "/ajustes/agendamento",
+  "/ajustes/plano",
   "/equipe",
   "/recursos",
   "/gestao",
@@ -34,6 +36,8 @@ const HIDDEN_FOR_ADMIN = [
   "/ajustes/mensagens",
   "/pagamentos",
   "/ajustes/pagamentos",
+  "/ajustes/agendamento",
+  "/ajustes/plano",
   "/recursos",
 ] as const;
 

@@ -2,7 +2,9 @@
 
 import { useState } from "react";
 import { notify } from "@/components/feedback/toast";
+import { IconTile } from "@/components/ui/Icon";
 import { exportMyData } from "./actions";
+import { TileTitle } from "@/components/ui/Icon";
 
 function download(name: string, content: string) {
   const url = URL.createObjectURL(new Blob([content], { type: "text/csv;charset=utf-8" }));
@@ -14,7 +16,7 @@ function download(name: string, content: string) {
 }
 
 /** Baixar meus dados (LGPD, portabilidade): clientes, agendamentos e despesas em planilhas CSV. */
-export function ExportDataButton() {
+export function ExportDataButton({ variant = "card" }: { variant?: "card" | "row" } = {}) {
   const [busy, setBusy] = useState(false);
 
   async function run() {
@@ -30,9 +32,28 @@ export function ExportDataButton() {
     notify.success("Planilhas baixadas");
   }
 
+  if (variant === "row")
+    return (
+      <button
+        type="button"
+        onClick={() => void run()}
+        disabled={busy}
+        aria-busy={busy}
+        className="flex min-h-14 w-full items-center gap-3 text-left disabled:opacity-70"
+      >
+        <IconTile name="download" tint="blue" />
+        <span className="grid">
+          <span className="font-bold">{busy ? "Preparando…" : "Exportar meus dados"}</span>
+          <span className="text-sm font-semibold text-muted">Planilha com clientes, serviços e histórico</span>
+        </span>
+      </button>
+    );
+
   return (
     <section aria-label="Seus dados" className="glass grid gap-2 rounded-[1.75rem] p-5">
-      <h2 className="font-bold">Seus dados</h2>
+      <TileTitle as="h2" icon="download" tint="blue">
+        Seus dados
+      </TileTitle>
       <p className="text-sm font-semibold text-muted">Baixe seus clientes, agendamentos, despesas e equipe em planilhas.</p>
       <button
         type="button"

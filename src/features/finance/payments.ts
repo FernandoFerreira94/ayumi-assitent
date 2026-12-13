@@ -11,6 +11,8 @@ type Row = {
   paymentMethod: PaymentMethod | null;
   /** Do extrato da carteira (sinal ou tudo) */
   paidCents?: number;
+  /** Preço menos a sessão do pacote (sem pacote = o preço) */
+  owedCents?: number;
   /** Sinal pedido à cliente (ainda não é dinheiro no caixa) */
   depositRequestedCents?: number | null;
 };

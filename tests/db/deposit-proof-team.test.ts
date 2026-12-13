@@ -6,6 +6,7 @@ type Actor = { tenantId: string; role: "owner" | "admin" | "professional"; profe
 const me: { actor: Actor | null } = { actor: null };
 vi.mock("@/lib/tenant", () => ({
   requireTenant: async () => ({ userId: "u", userName: "u", userEmail: "u@x.com", ...me.actor! }),
+  requireWritableTenant: async () => ({ userId: "u", userName: "u", userEmail: "u@x.com", ...me.actor! }),
   findMembership: async () => me.actor,
 }));
 vi.mock("next/cache", () => ({ revalidatePath: () => {} }));

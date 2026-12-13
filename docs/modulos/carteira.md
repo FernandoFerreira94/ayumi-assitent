@@ -1,8 +1,13 @@
 # Carteira da cliente (sinal, crédito, devolução, pacotes)
 
+Atualizado em 07/12/2026 (main em #384).
+
+**Em linguagem simples:** é o dinheiro da cliente dentro do estabelecimento: o sinal para reservar, o que falta pagar, o crédito quando ela cancela, a devolução, os pacotes de sessões e as promoções. Tudo fica num extrato que não se apaga; o sinal pode ser cobrado por link do Mercado Pago ou por Pix próprio, com taxa do cartão opcional.
+
+
 **Finalidade:** controlar o dinheiro da cliente do salão (manual, sem gateway; não é a cobrança do Bubbly): sinal e saldo restante, crédito quando cancela, devolução e, nas próximas fases, pacotes e promoções. Plano completo e decisões D1-D6 (aprovadas em 19/11/2026): doc "Plano: sinal, estorno, créditos e pacotes".
 
-## Fase atual: PR 1 (base)
+## PR 1 (base, 19/11)
 
 - **Extrato imutável** `client_ledger` (migration 0049): cada linha é um movimento; saldos são sempre soma. O app só faz `SELECT`/`INSERT` (GRANT + gatilho `client_ledger_no_change`). Corrigir = linha do **mesmo tipo com valor negativo** e `reverses_id` apontando a original (uma anulação por linha, `UNIQUE`).
 - **Tipos:** `payment`, `refund`, `credit_in`, `credit_use`, `retained`, `expire` e `session_*` (pacotes, ainda sem uso). Efeito de cada um no topo da migration e em `features/wallet/rules.ts`.
@@ -35,6 +40,9 @@
 - **Agendar** (`insertAppointment`): `packages.pickSession` acha o pacote valendo no dia para um dos serviços (vence primeiro); o serviço entra no total pelo valor da sessão (Ganhos por sessão, D3) e o resto segue sinal/crédito/"já pagou". Devolve `session` e a folha avisa "Usou 1 sessão do pacote X. Restam N de M".
 - **Cancelar/faltar** (`settleStatusChange`): a parte do pacote nunca vira dinheiro; a sessão volta ou fica pela política. Toast: "a sessão voltou para o pacote".
 - **Telas:** Ajustes > Pagamentos > "Pacotes à venda" (`PackageTemplates`, criar com prévia `rules.packagePreview`, Tirar = `active=false`); ficha da cliente > "Pacotes" (`ClientPackages` + `SellPackageSheet`, pago na hora).
+- **Pacote vendido por link ainda não pago (opção A, 09/12):** o horário segura a 1ª sessão. `clientPackageList` devolve `usable` (total − reservas + devoluções, sem `session_grant`) e `pending`; `left` fica 0 enquanto pendente. `chooseSession`/`pickSession` usam `sessionsAvailable`. Pagou: `activatePaidPackage` lança o grant e sobra `total − 1`. Cancelou a venda: `cancelPendingPackage` devolve a sessão (`session_return`), solta `appointments.client_package_id` e o preço volta ao cheio (`releaseHeldSessions`). No agendar, o passo "Qual serviço?" mostra o selo "Pacote à venda" (`wallet/offer-pick.ts`) que abre `SellPackageSheet` com `templateId`.
+- **Página do link de pacote (09/12):** `/p/<token>` abre também a cobrança `kind = package` (`pay-page.loadPayView` usa left join em horário/serviço e junta `client_packages`; a view traz `pkg {name, sessions}`, sem data nem "restante"). `PayClient` mostra "Pacote X · N sessões · valor", recibo e "Link vencido" no mesmo molde do sinal. O Pix/cartão vai ao Mercado Pago com descrição "Pacote · nome"; `payStatusDetail` (polling) confirma o Pix tardio.
+- **Link vencido (09/12):** em 48 h `runPaymentsSync` marca a cobrança `expired`; se o pacote ainda aguarda (não pago, não cancelado), manda push à dona ("O link do pacote de Ana venceu": reenviar ou cancelar). Não cancela sozinho: a 1ª sessão segue segurada até ela decidir. A carteira (`clientPackageList`/`listSoldPackages`, campo `linkExpired` = aguardando, sem cobrança aberta e com uma vencida) mostra o selo "Link vencido" no lugar de "Aguardando pagamento", com "Reenviar link" e "Cancelar venda". Sem migration.
 - Fora da v1: venda com parte a receber, editar atendimento com pacote (não recalcula), vencimento automático (PR 5, job `client-wallet-daily`).
 
 ## Promoções: período, limite e vários serviços (19/11)
@@ -57,6 +65,8 @@
 - **Migration 0054:** `promotions` (nome opcional, `discount_kind` pct|brl + `discount_value`, `service_ids`, `starts_on/ends_on`, `max_clients`, `paused`, `ended_at`; RLS; app só pode UPDATE em `paused`/`ended_at`), `appointments.promotion_id` (FK composta) e `package_templates.paused`.
 - **Ex.:** "as 30 primeiras clientes que agendarem ganham 20% em Esmaltação". Usos = clientes distintas com atendimento **não cancelado** com a promoção (cancelar libera a vaga). 1 por cliente.
 - **Aplicar** (`insertAppointment`, dentro do `lockTenant`): só com `usePromotion` (a folha manda quando o selo está ligado), sem desconto digitado e sem sessão de pacote (não somam). `promotions.pickPromotion` escolhe a de maior desconto que vale hoje, cobre algum serviço, a cliente não usou e tem vaga. O desconto é gravado em **R$** (`discount_kind = 'brl'`) só sobre os serviços da promoção. Trocar o serviço na edição tira o desconto e a promoção (a vaga volta). Corrida coberta pelo lock (teste em `tests/db/promotions.test.ts`).
+- **Passo "Qual serviço?" (08/12):** `loadRunningPromotions(clientId)` recarrega ao trocar de cliente e já tira a promoção que ela usou (`promotions.promotionIdsUsedBy`). O cartão do serviço mostra "Promoção −20% · restam X de Y" com preço de/por, já aplicada; serviço com pacote ativo mostra só o pacote (não somam). Servidor segue sendo a palavra final (`pickPromotion`).
+- **Base do desconto (08/12):** promoção em % com valor adicional digitado ganha a escolha "Só o serviço" (padrão) ou "Serviço + adicional" no "Tudo certo?". Campo `promotionOnExtra` no form, `BookingInput.promotionOnExtra`, `promotionOffCents(p, booked, extraCents)`; o desconto continua gravado em R$ (sem migration) e nunca passa da soma dos serviços. Promoção em R$ ignora a escolha.
 - **Folha de agendar** (`BookingSteps`, passo "Tudo certo?"): carrega `loadRunningPromotions`, mostra "Natal: −20% · −R$ 9,00 neste agendamento · restam 18 de 30" com interruptor "Usar a promoção"; toast "Promoção X aplicada" com "N de M já usaram".
 - **Controle** (Ajustes > Pagamentos > Pacotes e promoções, `DiscountPromos.tsx`): cartões com −%, situação (Valendo, Agendada, Pausada, Esgotada, Encerrada), barra "N de M usaram · restam X", "o que acontece" em uma frase, Divulgar, Pausar/Retomar, Encerrar (confirma; fica em "Encerradas"). Pacotes ganharam Pausar/Retomar a venda (`promotionControlAction`, erro `PROMO_PAUSED` na venda).
 - Regras puras em `promotion-rules.ts` (`promotionStatus`, `promotionOffCents`, `bestPromotion`, `promotionFacts`, `parsePromotionDraft`).
@@ -91,6 +101,8 @@
 - **Excluir** à parte, em folha que só libera ao digitar "excluir" (`components/ui/TypeToConfirmSheet`, o mesmo do Excluir minha conta; a ação confere a palavra de novo, `rules.isDeleteWord`). `deleteOfferAction` (no `lockTenant`): **nunca usado** (sem `client_packages` / sem agendamento nenhum, nem cancelado, com a promoção) = `DELETE`; **já vendido/usado** = sai da lista e para de valer, mas a linha fica (pacote `active = false`; promoção `deleted_at`, migration 0062), então as sessões de quem comprou e o desconto de quem agendou continuam. Resultado `DeleteOutcome` = `deleted` | `archived` muda o toast.
 - **Migration 0062:** `promotions.deleted_at`; GRANT UPDATE nas colunas editáveis das duas tabelas e GRANT DELETE nelas.
 
+- Período de promoção e validade do pacote usam `components/ui/DateRangeField` (par de datas no calendário redondo do `DateField`, sem `<input type="date">`; o fim não aceita dia antes do início), em `wallet/PackageSheets` (07/12, #368). No agendar, o passo **Qual serviço?** mostra "Pacote ativo · nome · N sessões" nos serviços cobertos por pacote da cliente com sessão sobrando e dentro da validade (`BookingSteps`).
+
 ## Arquivos
 
 - `features/wallet/rules.ts` (puro): `appointmentPaid`, `walletBalance`, `cashIn`, `remainingCents`, `suggestedDeposit`, `cancelOutcome` (D1/D2), `walletEffect`, `walletStatement`, `payXPrice`, `sessionValue`, `packageExpiresOn`, `parsePolicy`, `DEFAULT_POLICY`.
@@ -100,7 +112,7 @@
 
 ## Próximas fases
 
-5 automações (job `client-wallet-daily`) · 6 fidelidade/aniversário. Assinatura só após o Mercado Pago.
+(planejado, não está no código) automações do job `client-wallet-daily` e fidelidade. O aniversário entrou como presente de desconto (ver [clientes.md](clientes.md)); a assinatura do Bubbly só depois do Mercado Pago.
 
 ## Cuidados
 
@@ -146,8 +158,92 @@ Prancha: `/mnt/project-files/pagamentos-pagina/prancha-pagamentos-variacoes.html
 - Testes: `tests/unit/payments-statement.test.ts`, `tests/db/payments-statement.test.ts`, `tests/e2e/pagamentos-ajustes.spec.ts`.
 - Plano Empresa (depois): profissional vê só os movimentos dele.
 
+## Pagamento total no pedido de sinal (04/12)
+- O pedido pode ser **igual ao valor a pagar** (maior que isso continua erro `depositAmount`). Atalhos 30% · 50% · **Total** no agendar (`BookingSteps`/`DepositSheet`, `appointments/payment.ts`).
+- `wallet/rules.isFullRequest(requested, owed)` e `depositWord(full)` trocam "sinal" por "pagamento" em mensagem de agendamento, "Sinal pendente", link vencido, recibo, selo "Pagamento pedido R$ X", página `/p/` e push.
+- Pago (link ou à mão) cobrindo o total confirma e grava `paid_at`/forma (quitado). Editar o valor de um atendimento com pedido total: o pedido acompanha o total novo.
+- Pagamento com cobrança MP aberta: `leftCents` da reserva sem piso negativo (`Math.max(0, ...)`, 07/12).
+- Testes: `tests/unit/wallet.test.ts`, `tests/unit/payment.test.ts`, `tests/db/payments-flow.test.ts`, `deposit-link.test.ts`.
+
+## Link agendado (04/12, migration 0093)
+- Migration **`0093_deposit_link_schedule.sql`** (era 0092 até 07/12; `main` já tinha `0092_products`): `appointments.deposit_link_at` / `deposit_link_sent_at` (nulas) + índice parcial `appointments_deposit_link_due`. Aplicar em produção só no merge, com ok escrito do Fernando. Banco de teste que já aplicou a antiga `0092_deposit_link_schedule` precisa ter o nome trocado em `_migrations` (colunas já existem).
+- Regras: `payments/link-schedule.ts` (`parseLinkSchedule`: futuro ≥ agora + 15 min, até a véspera do horário, fora do silêncio via `nextSendable`; a UI oferece 09h/12h/18h).
+- Ao agendar com link agendado: a confirmação sai **sem link nem Pix** ("O link para o pagamento de R$ X chega na qua, 9/12...") e não há cobrança aberta. Mensagem de agendamento desligada = nada sai.
+- Envio: `payments/scheduled-link.ts` (`sendDepositLinkNow`, `claimSend`/`releaseSend` com trava de ~60 s contra worker x "Mandar agora"; MP abre cobrança nova de 24 h; **sem conta MP ativa, falha de `openCharge` ou sem tempo cai calado no Pix próprio**, igual à mensagem de agendamento; sem Pix nem MP = falha com push).
+- Pendente/atenção: crash entre claim e envio perde o link e retém "Sinal pendente" por 12 h sem aviso; texto do link é fixo (`link-sent-text.depositLinkText`), não editável na Central.
+- Testes: `tests/db/deposit-link.test.ts`, `payments-schema.test.ts`, unit `link-schedule`, `link-sent-text`, `slot-long`; e2e `reserva.spec.ts` (link agendado).
+
 ## Presente de aniversário e promoção (07/12, onda 1, Task 4)
 
 - O presente de aniversário **não soma** com promoção, sessão de pacote nem desconto digitado: a promoção (`pickPromotion`) e o pacote (`pickSession`) têm prioridade e, quando um deles aplica, o presente fica livre para o próximo horário. Quem desligou a promoção na folha pode usar o presente.
 - Guardado como desconto em R$ do atendimento (`discount_cents`), então Financeiro, extrato e pizza enxergam o preço já descontado sem regra nova. Cancelar/faltar devolve o presente (`birthday_gifts.appointment_id` = null). Sem lançamento no extrato `client_ledger`.
 - Detalhes em [agenda.md](agenda.md) e [clientes.md](clientes.md).
+
+## Taxa do cartão (onda 1, Task 9, migration 0116)
+
+- `tenants.card_fee_bps` (pontos-base, 399 = 3,99%, CHECK 0-2000; 0 = sem taxa; `GRANT UPDATE` de coluna para `app_user`). Tela: Pagamentos > "Taxa do cartão" (campo "Taxa do cartão (%)" no `WalletSettingsForm`, parte `fee`; aceita vírgula ou ponto, até 2 casas, validado em `rules.parsePolicy`).
+- `client_ledger.fee_cents` (inteiro, default 0): `wallet/core.recordPayment` lê a taxa do estúdio e grava `rules.cardFeeCents` na linha, só para `method === "cartao"` e sem `externalId` (pagamento do Mercado Pago já vem com a taxa do provedor). Trocar a taxa depois **não mexe** nos pagamentos antigos.
+- `reverseMoves` copia `-fee_cents` na anulação, então desmarcar pago/sair de concluído anula a taxa junto. O extrato continua só com INSERT.
+- `feesInRange(tx, range)` soma `fee_cents` por `occurred_at` (anulações já negativas); alimenta "Taxas do cartão" e "Líquido" no Financeiro (ver `financeiro.md`).
+- Testes: `tests/unit/wallet.test.ts`, `tests/db/wallet.test.ts` ("taxa do cartão").
+
+## Saldo do pacote, envio manual (onda 1, Task 10)
+
+- Textos puros em `wallet/package-text.ts` (`packageBalanceText`, `packageNudgeText`; este último é da Task 11). Nada sai sozinho: o texto entra pronto no campo da conversa (`ChatSheet` com `initialText`) e a dona revisa e envia.
+- Dois pontos de entrada: botão "Enviar saldo" por pacote ativo em `ClientPackages` (ficha da cliente) e item "Saldo do pacote" na folha "Mensagens ao cliente" quando o horário usa sessão de pacote (`AppointmentMessages.balance`, montado em `messaging/appointment-messages.ts`).
+- Na ficha, "Próxima sessão" não entra no texto (o cartão não sabe qual horário é do pacote); na folha do horário entra o próprio horário, se ainda for futuro.
+- Testes: `tests/unit/package-text.test.ts`.
+
+## Saldo do pacote, aviso automático (onda 1, Task 11)
+
+- Job `package-nudges` (pg-boss, `0 13 * * *` = 10h BRT) em `src/worker/index.ts` chama `wallet/package-nudge.ts` (`runPackageNudges`). Só roda para estabelecimentos com `tenants.package_nudge_on` (padrão desligado; chave "Saldo do pacote" em Ajustes > Mensagens, `PackageNudgeCard`) e WhatsApp conectado. Mesmas regras do parabéns: janela 9h–20h, telefone, sem SAIR, não anonimizada.
+- Regra pura em `wallet/package-nudge-rules.ts` (`nudgeKind`): `expiring` se vence em até 15 dias; `idle` se 30+ dias sem uso (ou desde a venda); nada se acabou, venceu ou houve aviso há menos de 30 dias. Texto: `packageNudgeText`.
+- Idempotência: tabela `package_nudges` (migration 0117; o plano previa 0106), UNIQUE (pacote, tipo, dia); a linha é reservada (`sending`) antes do envio. Saldo = grant − reserve + return no `client_ledger`.
+- Testes: `tests/unit/package-nudge.test.ts`, `tests/db/package-nudge.test.ts`.
+
+## Cobrança do assinante: regras e transições (07/12, `features/billing`)
+
+Assinatura da própria Bubbly pelo Mercado Pago (desligada por `BILLING_ENABLED`). Tabelas `billing_subscriptions`, `billing_payments`, `billing_events` (migration 0122; escrita só pelo dono do banco, `app_user` só lê).
+
+- `rules.ts` (puro): `mapPreapprovalStatus` (authorized→active, paused→past_due, cancelled→canceled; `canceled`/`expired` nunca voltam) e `matchesPlan` (id, valor do `plans.json` no cartão, BRL e intervalo iguais).
+- `apply.ts`: `applyPreapproval` e `applyAuthorizedPayment` decidem pelo objeto lido na API, uma transação por assinatura com a linha travada (`for update`), sem chamar o MP. Aviso com valor/moeda/intervalo/`external_reference` diferente = `ignored`. Troca de plano (`replaces_id`): a antiga vira `canceled` na mesma transação e `cancelOldMpId` volta para quem chamou cancelar no MP depois do commit. Pagamento: um por `mp_payment_id`; `refunded`/`charged_back` são finais (leitura atrasada não desfaz); `rejected`/devolvido põe `active`→`past_due`, `approved` põe `past_due`→`active`.
+- `webhook.ts` + rota `POST /api/billing/mercadopago` (07/12): `handleBillingWebhook(req, gw, env?, now?, hooks?)`. Confere `x-signature` com `MP_BILLING_WEBHOOK_SECRET` (`verifyMpSignature` de payments) → 401; `BILLING_ENABLED` desligado → 200 `disabled` sem tocar no banco. Só os tópicos `subscription_preapproval` e `subscription_authorized_payment` agem (o resto = `ignored`); nunca confia no corpo, relê na API e aplica via `apply.ts`. Evento `billing:<tópico>:<x-request-id>` em `billing_events` (repetido já processado = `duplicate`; `processed_at` marcado ao fim). Com `MP_BILLING_COLLECTOR_ID` definido, recebedor lido (`MpPreapproval.collectorId`, para a cobrança do ciclo lê o preapproval dela) diferente = `ignored`. `cancelOldMpId` → `gw.cancelPreapproval` depois do commit (falha só é logada); `past_due` chama `hooks.notifyPastDue(tenantId)` (no-op até a Task 8). Erro inesperado (inclui índice único do apply) propaga e a rota responde 500 para o MP reenviar.
+- Testes: `tests/unit/billing-rules.test.ts`, `tests/db/billing-apply.test.ts`, `tests/db/billing-webhook.test.ts`.
+
+## Pacote com desconto e sinal + restante (10/12, migration 0133)
+
+- **Migration `0133_package_balance`** (só aditiva): `client_packages.balance_cents` / `balance_link_at` / `balance_link_sent_at` (nulas), `payments_online.kind` ganha `'package_balance'` (check recriado) e índice parcial `client_packages_balance_due_idx`. Aplicar em produção só no merge, com OK do dono.
+- **`sellPackage`** (`wallet/packages.ts`): `priceCents` substitui o preço do modelo (0 < x ≤ preço do modelo, senão `bad_price`, mapeado a `VALIDATION` em `wallet/actions.ts`). `split: { depositCents, balanceLinkAt }`: 0 < sinal < preço final; `balance_cents = preço − sinal`; com `method: "link"`, `link.chargeCents` tem de ser o sinal; método pago grava o `payment` só do sinal. `activatePaidPackage` não zera o restante. `clientPackageList` devolve `balanceCents`, `balanceLinkAt`, `balanceLinkExpired`.
+
+- **Cobrança e pagamento do restante (10/12):** `package-link.openPackageBalanceCharge` abre a cobrança `kind = 'package_balance'` (valor = `balance_cents`, 48 h, só com pacote ativo: `awaiting_cents` nulo, não cancelado, Mercado Pago; mesma regra de reaproveitar/cancelar da do pacote, filtrando por `kind` para uma não fechar a outra). `charges.applyPackageBalancePayment`: com restante aberto grava `payment` ("Restante do pacote <nome>", `external_id = mp:<id>`), zera `balance_cents`/`balance_link_at` e devolve `package_paid`; sem restante, com o sinal ainda aguardando ou pacote cancelado vira `payment` + `credit_in` (`package_credit`); mesmo id = `duplicate`. Estorno/chargeback do restante que quitou (`reverseProviderPayment`): devolve a dívida (`balance_cents` soma o valor estornado, `balance_link_at` nulo, só em pacote não cancelado); se o pagamento tinha virado crédito, só o crédito sai. Push (`notifyOwnerOutcome`): "<Nome> pagou o restante do pacote", crédito do restante, "O pagamento do pacote/restante de <Nome> foi estornado". `packages.receivePackageBalance` ("Recebi", dinheiro/Pix/cartão fora do link) grava o `payment`, zera o restante e cancela a cobrança aberta. A página `/p/<token>` trata `package_balance` ("Restante do pacote X"; fecha se o pacote cancelou, ainda aguarda o sinal ou não tem mais restante).
+- **Link do restante (10/12):** `sendPackageBalanceLinkNow` / `sendDuePackageBalanceLinks` (mesmo motor de `sendPackageLinkNow`, parametrizado; trava em `balance_link_sent_at`, agenda em `balance_link_at`, `not_pending` sem restante ou com o sinal ainda aguardando) chamado em `reminders/run.ts` junto do varredor do pacote; texto `packageBalanceLinkText`; falha deixa a agenda nula e manda push "O link do restante do pacote de <nome> não saiu". `runPaymentsSync`: cobrança `package_balance` vencida com restante aberto manda push "Restante do pacote de <nome> em aberto" (tag `restante-pacote`). Ação `packageBalanceAction` (`wallet/actions.ts`): `send` ou `received` + forma. Testes: `tests/db/package-balance`, `package-balance-link`; unit `package-balance-text`.
+
+## Agendar vendendo o pacote (10/12)
+
+- `createAppointment` aceita o campo `packageSale` (JSON, `PackageSalePlan` em `wallet/package-sale.ts`, lido por `parsePackageSale`: `full`/`later`/`split` x `link`/`paid`). Com plano, tudo roda no mesmo `withTenant`: `sellWithBooking` (`wallet/book-sale.ts`) trava o salão, confere link (`linkSaleBlocker`: Mercado Pago do salão + `MP_ENABLED` + cliente com telefone, senão `PAY_LINK_OFF`/`NO_PHONE`), valida o horário do link (`later`) e o do restante (`restDate`/`restTime`, opcionais; sem MP ou sem eles o restante fica "a receber", `balance_link_at` nulo), chama `sellPackage` e depois `insertAppointment({ usePackage: true, packageId })`. `packageId` faz `pickSession` olhar só esse pacote; sem cobrir os serviços agendados, `VALIDATION`. Qualquer recusa lança `RollbackWith` e nada fica gravado (pacote, sessão, horário). Promoção e presente de aniversário são ignorados com pacote.
+- Depois do commit: confirmação de sempre e, com `via: "link"` e não `later`, `sendPackageLinkNow`; o retorno traz `packageLink: "sent" | "scheduled" | <falha> | null` para o toast. Falha no envio não desfaz a venda (a carteira oferece "Reenviar link").
+- `wallet/sale-guards.ts` concentra `REFUSAL`, `CHECK_FAILURE` e `linkSaleBlocker` (antes locais de `wallet/actions.ts`; agora o bloqueio também exige `MP_ENABLED`). Testes: `tests/unit/package-sale.test.ts`, `tests/db/booking-package-sale.test.ts`.
+
+## Pacote como serviço no agendar: restante na ficha, Planos e cartão (10/12, migration 0133)
+
+A venda no agendar, o desconto e a cobrança do restante estão nas duas seções acima; aqui só o que aparece depois da venda.
+- **Selo do pacote** (`wallet/ui/PackagePayBadge`, usado na ficha do cliente `ClientWallet`, em Planos `SoldPackages` e na lista de `loadClientCard`): pacote ativo com `balance_cents` > 0 mostra "R$ X a receber" um toque acima das ações, mais "Link do restante sai ter, 09/12 às 09:00 pelo WhatsApp" (`balance_link_at` ainda preenchido) ou "Link do restante vencido" (`balanceLinkExpired`). O `PayoutChip` diz por onde recebe (Mercado Pago ou chave Pix) sempre que há restante.
+- **Ações** (`packageBalanceAction`, carregando/erro/sucesso com `notify`): **Mandar link do restante** só com o payout em Mercado Pago (`usePayout`) e cliente com telefone (`clientHasPhone`; em Planos vem de `listSoldPackages.hasPhone`); **Restante recebido** abre um bloco pequeno com Pix, Dinheiro ou Cartão (forma obrigatória) e só grava ao confirmar (`receivePackageBalance`). Pacote pago com restante aparece na ficha mesmo sem sessões.
+- **Cartão do horário:** `sessionUseSql` ganhou `'due', cp.balance_cents`; `parseSessionUse` devolve `due` e o selo "Pelo pacote" mostra "· R$ X a receber". `listSoldPackages` devolve `balanceCents`, `balanceLinkAt`, `balanceLinkExpired`, `hasPhone`. Testes: `tests/unit/package-pay-badge.test.tsx`, `session-use.test.ts`, `tests/db/wallet-package-link.test.ts`.
+
+## Venda de pacote por link de pagamento (09/12, migrations 0128 e 0129)
+
+Plano: `docs/superpowers/plans/2026-12-08-venda-pacote-link-agendado.md`. Mesmo Mercado Pago do sinal (só com `MP_ENABLED` e `deposit_mode = 'mercadopago'`); sem isso a folha "Vender pacote" não mostra a forma **Link**.
+
+- **Migrations (aplicar em produção só com OK do dono, no merge):** `0128_package_payment_link` (`client_packages.awaiting_cents` / `link_at` / `link_sent_at` / `cancelled_at`; `payments_online.appointment_id` passa a aceitar nulo e ganha `client_package_id`, com CHECK de exatamente um dos dois; `payments_online_kind_check` derrubado e recriado com `'package'`; índices `payments_online_package` e `client_packages_link_due_idx`) e `0129_package_link_grants` (`GRANT UPDATE` de coluna em `client_packages` para `app_user`). Só aditivas. A 0128 faz `DROP CONSTRAINT payments_online_kind_check` sem `IF EXISTS`: confirmar o nome no banco de produção antes.
+- **Estados do pacote** (`packagePayState`, `wallet/packages.ts`): `cancelled` (`cancelled_at`), `paid` (`awaiting_cents` nulo: ativo, com `session_grant`), `scheduled` (`awaiting_cents` e `link_at` preenchidos: link ainda não saiu) e `awaiting` (`awaiting_cents` com `link_at` nulo: link enviado ou envio que falhou). Selos na ficha da cliente e em Planos (`wallet/ui/PackagePayBadge.tsx`): "Link agendado", "Aguardando pagamento", "Ativo"; ações Enviar agora, Mudar horário, Reenviar link e Cancelar venda.
+- **Venda** (`wallet/actions.ts`, `sellPackage`): Link agora (abre cobrança e manda no WhatsApp na hora) ou agendado; atalhos de horário de `payments/package-link-schedule.ts` (`packageLinkShortcuts(hours, today, firstSession, now)`: ≥ 15 min à frente, dentro do expediente, "Na 1ª sessão" quando houver). Falha de envio (sem telefone, WhatsApp fora) não desfaz a venda: o pacote fica "Aguardando pagamento" com "Reenviar link".
+- **Cobrança e texto:** `payments/package-link.ts` (`openPackageCharge`, `sendPackageLinkNow`, `packageLinkText`). Cobrança `kind = 'package'` vale 48 h; reenviar troca o token; trava de ~60 s contra envio duplo (worker x botão).
+- **Varredor:** `sendDuePackageLinks`, chamado em `reminders/run.ts` pela fila `send-reminders` (a cada rodada, logo depois de `sendDueDepositLinks`). Respeita o silêncio da noite; WhatsApp indisponível reagenda +5 min; outras falhas deixam `link_at` nulo e mandam push "O link do pacote de <nome> não saiu".
+- **Pagamento** (`charges.applyPackagePayment`, via webhook, `payStatus` e `payments-sync`): valor e conta conferidos como no sinal; `activatePaidPackage` lança o `session_grant`, o `payment` (`external_id = mp:<id>`) e define a validade a partir do dia do pagamento. **Pagamento duplicado** (outro pagamento na mesma cobrança já ativada) **ou de pacote já cancelado** vira `payment` + `credit_in` (crédito da cliente) e push à dona. Estorno anula o pagamento e o crédito ligado; as sessões já liberadas ficam (a dona decide cancelar o pacote). Mesmo `id` repetido = `duplicate`.
+- **Cancelar a venda** (`packages.cancelPendingPackage`): marca `cancelled_at`, fecha a cobrança aberta (link antigo para de abrir) e devolve as sessões que horários seguravam (`releaseHeldSessions`).
+- **Vender no passo "Qual serviço?" do agendamento** (`appointments/BookingSteps.tsx`, `wallet/offer-pick.ts`): com cliente escolhida, o serviço coberto por pacote à venda mostra o selo "Pacote à venda · nome · N sessões · R$"; abre `SellPackageSheet` com o modelo escolhido (inclui Link). **Sessão segura por pacote pendente (opção A):** o horário é marcado e usa a 1ª sessão mesmo com o link ainda não pago (`clientPackageList` devolve `usable` e `pending`; `left` fica 0; `sessionUseSql` conta o pacote inteiro); o cartão mostra "Pacote aguardando pagamento". Se a venda é cancelada antes de pagar, a sessão volta ao pacote, o horário perde `client_package_id` e o preço volta ao cheio (sessão paga só se o que entrou cobre o preço cheio). Venda cancelada não conta no limite "1 por cliente".
+- **Riscos herdados do sinal:** envio dentro da transação (COMMIT que falha deixa link morto) e varredor que zera `link_at` antes de enviar (queda perde o envio sem aviso); recuperável por "Reenviar link". Texto do link fixo (não editável na Central).
+- Testes: `tests/db/package-link-schema`, `package-link`, `payments-package`, `wallet-package-link`, `wallet-package-link-actions`, `wallet-package-pending-session`; unit `package-link-schedule`, `offer-pick`, `booking-package-offer`, `session-use`.
+
+- **Forma de receber (chip, 10/12):** `payments/payout.ts` (`payoutOf`, mesma regra do envio: MP escolhido + `MP_ENABLED` + conta ativa, senão chave Pix) e `ui/PayoutChip.tsx` (`PayoutChip`, `usePayout`, ação `payoutAction`). Aparece onde se pede sinal/link: folha do Sinal no agendar, "Cobrar sinal" em Mensagens ao cliente, quadro do cartão (`OnlineDepositStatus`), link agendado, pacote por link, "Mandar novo link" em Pagamentos. Sem forma configurada vira aviso com atalho para `/pagamentos?aba=configurar`. Chave Pix sempre mascarada. Telas novas que pedem pagamento devem usar o mesmo chip.

@@ -34,6 +34,13 @@ describe("promoção de desconto: quanto sai", () => {
     expect(promotionOffCents({ discount: { kind: "brl", value: 9000 }, serviceIds: ["p"] }, [unha, pe])).toBe(4000);
     expect(promotionOffCents({ discount: { kind: "pct", value: 20 }, serviceIds: ["x"] }, [unha])).toBe(0);
   });
+  it("base serviço + adicional: só em %, e nunca passa da soma dos serviços", () => {
+    const pct = { discount: { kind: "pct" as const, value: 20 }, serviceIds: ["u"] };
+    expect(promotionOffCents(pct, [unha], 3000)).toBe(1600);
+    expect(promotionOffCents(pct, [unha], 0)).toBe(1000);
+    expect(promotionOffCents({ discount: { kind: "brl", value: 800 }, serviceIds: ["u"] }, [unha], 3000)).toBe(800);
+    expect(promotionOffCents({ discount: { kind: "pct", value: 99 }, serviceIds: ["u"] }, [unha], 90_000)).toBe(5000);
+  });
   it("com mais de uma, a de maior desconto", () => {
     const a = { id: "a", discount: { kind: "pct" as const, value: 10 }, serviceIds: ["u"] };
     const b = { id: "b", discount: { kind: "brl" as const, value: 800 }, serviceIds: ["u"] };

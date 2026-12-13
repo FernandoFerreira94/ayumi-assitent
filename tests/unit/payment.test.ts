@@ -24,6 +24,36 @@ describe("estado do pagamento", () => {
     expect(paymentState({ paidAt: null, startsAt: start, status: "done" })).toBe("on_service");
     expect(paymentState({ paidAt: null, startsAt: start, status: "pending_confirmation" })).toBe("unpaid");
   });
+  it("pedido que cobre o que a cliente deve (preço menos a sessão do pacote) já é \"Pagamento pedido\"", () => {
+    const v = paymentView({
+      paidAt: null,
+      startsAt: start,
+      status: "pending_confirmation",
+      paymentMethod: null,
+      priceCents: 10000,
+      owedCents: 7000,
+      depositRequestedCents: 7000,
+    });
+    expect(v.label).toBe(`Pagamento pedido ${formatBRL(7000)}`);
+  });
+  it("pedido que cobre o total vira \"Pagamento pedido\"; parte continua \"Sinal pedido\"", () => {
+    expect(
+      paymentLabel("deposit_requested", null, { paidCents: 0, remainingCents: 12000, requestedCents: 12000, full: true }),
+    ).toBe(`Pagamento pedido ${formatBRL(12000)}`);
+    expect(
+      paymentLabel("deposit_requested", null, { paidCents: 0, remainingCents: 12000, requestedCents: 3000 }),
+    ).toBe(`Sinal pedido ${formatBRL(3000)}`);
+    const full = paymentView({
+      paidAt: null,
+      startsAt: start,
+      status: "pending_confirmation",
+      paymentMethod: null,
+      priceCents: 12000,
+      paidCents: 0,
+      depositRequestedCents: 12000,
+    });
+    expect(full.label).toBe(`Pagamento pedido ${formatBRL(12000)}`);
+  });
   it("selo leva a forma só quando foi marcado", () => {
     expect(paymentLabel("advance", "pix")).toBe("Pago adiantado · Pix");
     expect(paymentLabel("unpaid", "pix")).toBe("A pagar");

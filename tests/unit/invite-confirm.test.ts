@@ -7,7 +7,10 @@ vi.mock("next/cache", () => ({ revalidatePath: vi.fn() }));
 vi.mock("@/lib/session", () => ({
   requireSession: async () => ({ user: { id: "u1", name: "Bia", email: "bia@x.com" } }),
 }));
-vi.mock("@/lib/tenant", () => ({ requireTenant: vi.fn() }));
+vi.mock("@/lib/tenant", () => {
+  const t = vi.fn();
+  return { requireTenant: t, requireWritableTenant: t };
+});
 vi.mock("@/features/google/server", () => ({ syncAppointmentSafe: vi.fn() }));
 vi.mock("@/db/client", () => ({ getDb: () => ({ execute: vi.fn() }), withTenant: vi.fn() }));
 vi.mock("@/features/team/membership", () => ({ membersOf: vi.fn(), membershipOf: vi.fn(async () => null) }));

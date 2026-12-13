@@ -20,11 +20,15 @@ import { BlockCard } from "@/features/blocks/BlockCard";
 import { formatDayTitle, formatShortDate, toInstant, todayStr } from "@/lib/dates";
 import { AppointmentCard } from "./AppointmentCard";
 import type { PaymentView } from "./payment";
+import { statusLabel } from "./status-label";
 import { cardPayment } from "./card-payment";
 import type { SessionUse } from "@/features/wallet/session-use";
 import { rescheduleAppointment } from "./actions";
+import { notifyLinkCleared } from "@/features/payments/link-cleared";
 import { showRescheduleNotice } from "./reschedule-notice";
 import { NotifyAsk } from "./NotifyAsk";
+import { ReservedAsk } from "./ReservedAsk";
+import { isReserved } from "./reservation";
 import {
   conflictReason,
   dragSpan,
@@ -228,9 +232,24 @@ export function AgendaDay({
   } | null>(null);
   const [shakeId, setShakeId] = useState<string | null>(null);
   /** Soltou num horário novo de quem tem WhatsApp: pergunta se avisa antes de salvar (fechar = desfazer). */
-  const [ask, setAsk] = useState<{ id: string; span: Span; from: Span; mode: DragMode; name: string; undo: boolean } | null>(
-    null,
-  );
+  const [ask, setAsk] = useState<{
+    id: string;
+    span: Span;
+    from: Span;
+    mode: DragMode;
+    name: string;
+    undo: boolean;
+  } | null>(null);
+  /** O servidor barrou o arraste por uma reserva: pergunta se mantém ou cancela (manter = o bloco volta). */
+  const [reservedAsk, setReservedAsk] = useState<{
+    reservedId: string;
+    id: string;
+    span: Span;
+    from: Span;
+    mode: DragMode;
+    notifyClient: boolean;
+    undo: boolean;
+  } | null>(null);
   const [detailId, setDetailId] = useState<string | null>(null);
   // Veio de "Próximos": abre a folha do agendamento; se ele não existe mais neste dia, avisa em vez de ficar mudo
   const [seenOpenId, setSeenOpenId] = useState<string | undefined>(undefined);
@@ -274,8 +293,27 @@ export function AgendaDay({
     })),
     ...(pause ? [{ id: PAUSE_ID, kind: "block" as const, label: "Pausa", ...pause }] : []),
   ];
-  /** Para mover um atendimento: a pausa não impede (só avisa), o resto continua ocupando. */
-  const movable = occupants.filter((o) => o.id !== PAUSE_ID);
+  /**
+   * Reserva (sinal pedido e não pago) não trava o arraste: o servidor decide e, se só ela atrapalha, a dona escolhe
+   * entre manter e cancelar (`ReservedAsk`).
+   */
+  const held = new Set(
+    appts
+      .filter((a) =>
+        isReserved(
+          {
+            status: a.status,
+            startsAt: toInstant(date, hhmm(a.start)),
+            depositRequestedCents: a.payment.requestedCents,
+            paidCents: a.payment.paidCents,
+          },
+          new Date(),
+        ),
+      )
+      .map((a) => a.id),
+  );
+  /** Para mover um atendimento: a pausa não impede (só avisa) e a reserva também não; o resto continua ocupando. */
+  const movable = occupants.filter((o) => o.id !== PAUSE_ID && !held.has(o.id));
   const lay = layoutColumns([...occupants, ...(temp ? [{ id: "temp", ...temp }] : [])]);
 
   const detailAppt = appts.find((a) => a.id === detailId);
@@ -333,18 +371,38 @@ export function AgendaDay({
     void save(q.id, q.span, q.from, q.mode, notifyClient, q.undo);
   }
 
-  async function save(id: string, span: Span, from: Span, mode: DragMode, notifyClient: boolean, isUndo = false) {
+  async function save(
+    id: string,
+    span: Span,
+    from: Span,
+    mode: DragMode,
+    notifyClient: boolean,
+    isUndo = false,
+    replace?: { reservedId: string; notifyClient: boolean },
+  ) {
     setMoved((m) => ({ ...m, [id]: span }));
     const name = firstName(appointments.find((a) => a.id === id)?.clientName ?? "");
-    const res = await rescheduleAppointment(id, date, hhmm(span.start), span.end - span.start, notifyClient, isUndo).catch(
-      () => null,
-    );
+    const res = await rescheduleAppointment(
+      id,
+      date,
+      hhmm(span.start),
+      span.end - span.start,
+      notifyClient,
+      replace,
+      isUndo,
+    ).catch(() => null);
     if (!res || !res.ok) {
+      if (res && res.code === "SLOT_RESERVED" && res.reservedId) {
+        // O bloco fica onde foi solto enquanto a dona decide; manter = volta (ver ReservedAsk abaixo)
+        setReservedAsk({ reservedId: res.reservedId, id, span, from, mode, notifyClient, undo: isUndo });
+        return;
+      }
       setMoved((m) => ({ ...m, [id]: from }));
       notify.error(res ? res.code : "NETWORK");
       return;
     }
     warnSync(res.data.sync);
+    if (res.data.linkCleared) notifyLinkCleared();
     if (notifyClient) showRescheduleNotice(res.data.notice, name);
     if (isUndo) return notify.success(`${name} voltou para ${hhmm(span.start)}`);
     const notes = [pauseHit(span, pause) && "Pega sua pausa", isOut(span) && "Fora do expediente"].filter(
@@ -629,6 +687,18 @@ export function AgendaDay({
             const span = dragging ? dragging.span : a;
             const box = place(span, a.id);
             const sel = selId === a.id;
+            const label = statusLabel(
+              {
+                status: a.status,
+                startsAt: toInstant(date, hhmm(a.start)),
+                depositRequestedCents: a.payment.requestedCents,
+                paidCents: a.payment.paidCents,
+              },
+              new Date(),
+              true,
+            );
+            const reserved = label.reserved;
+            const chip = reserved ? { st: "wait" as const, text: label.text } : CONFIRM_CHIP[a.status];
             const cls = [
               "ag-ev",
               span.end - span.start < 45 ? "tight" : "",
@@ -646,6 +716,7 @@ export function AgendaDay({
                 style={box}
                 data-color={a.color}
                 data-status={a.status}
+                data-reserved={reserved ? "" : undefined}
                 data-appointment={a.id}
                 onPointerDown={(e) => press(e, a)}
                 onContextMenu={(e) => e.preventDefault()}
@@ -664,16 +735,18 @@ export function AgendaDay({
                 {/* Cabe o quanto a altura deixa: 30 min nome, valor, horário e serviço; 45 min a data; 90 min telefone e situação */}
                 <span className="row">
                   <b>{a.clientName}</b>
-                  {CONFIRM_CHIP[a.status] ? (
-                    <em className="ag-st" data-st={CONFIRM_CHIP[a.status]!.st}>
+                  {chip ? (
+                    <em className="ag-st" data-st={chip.st}>
                       <svg viewBox="0 0 12 12" aria-hidden="true">
-                        {CONFIRM_CHIP[a.status]!.st === "ok" ? (
+                        {chip.st === "ok" ? (
                           <path d="M2.5 6.4 5 8.9l4.5-5.3" />
+                        ) : reserved ? (
+                          <path d="M3 1.5h6M3 10.5h6M3.8 1.5c0 2 2.2 2.4 2.2 4.5S3.8 8.5 3.8 10.5M8.2 1.5c0 2-2.2 2.4-2.2 4.5s2.2 2.5 2.2 4.5" />
                         ) : (
                           <path d="M6 3.2V6l1.9 1.2" />
                         )}
                       </svg>
-                      <span>{CONFIRM_CHIP[a.status]!.text}</span>
+                      <span>{chip.text}</span>
                     </em>
                   ) : null}
                   {pay ? (
@@ -705,7 +778,7 @@ export function AgendaDay({
                       `${formatShortDate(date)} · ${duration(span)}`
                     )}
                     {span.end - span.start >= 90
-                      ? ` · ${a.clientPhone}${CONFIRM_CHIP[a.status] ? "" : ` · ${STATUS_SHORT[a.status]}`}`
+                      ? ` · ${a.clientPhone}${chip ? "" : ` · ${STATUS_SHORT[a.status]}`}`
                       : ""}
                   </span>
                 ) : null}
@@ -762,7 +835,12 @@ export function AgendaDay({
         }}
       />
 
-      <Drawer.Root direction={side} repositionInputs={false} open={!!ask} onOpenChange={(open) => !open && answer(null)}>
+      <Drawer.Root
+        direction={side}
+        repositionInputs={false}
+        open={!!ask}
+        onOpenChange={(open) => !open && answer(null)}
+      >
         <Drawer.Portal>
           <Drawer.Overlay className="fixed inset-0 z-40 bg-black/30" />
           <Drawer.Content
@@ -773,7 +851,9 @@ export function AgendaDay({
             )}
           >
             <SidePanelClose />
-            <Drawer.Title className="pb-1 text-xl font-bold">{ask ? `${ask.name} foi para ${hhmm(ask.span.start)}` : ""}</Drawer.Title>
+            <Drawer.Title className="pb-1 text-xl font-bold">
+              {ask ? `${ask.name} foi para ${hhmm(ask.span.start)}` : ""}
+            </Drawer.Title>
             <Drawer.Description className="pb-4 text-sm font-semibold text-muted">
               {ask ? `${dayLabel.charAt(0).toUpperCase() + dayLabel.slice(1)} · era ${hhmm(ask.from.start)}` : ""}
             </Drawer.Description>
@@ -781,17 +861,29 @@ export function AgendaDay({
               <NotifyAsk
                 title={`Avisar ${ask.name} do novo horário?`}
                 text="Ele recebe a mensagem no WhatsApp e confirma o horário novo."
-                yesLabel="Avisar no WhatsApp"
-                noLabel="Não avisar"
+                confirmLabel="Confirmar novo horário"
                 backLabel="Desfazer"
-                onYes={() => answer(true)}
-                onNo={() => answer(false)}
+                onConfirm={answer}
                 onBack={() => answer(null)}
               />
             ) : null}
           </Drawer.Content>
         </Drawer.Portal>
       </Drawer.Root>
+
+      <ReservedAsk
+        reservedId={reservedAsk?.reservedId ?? ""}
+        open={!!reservedAsk}
+        onKeep={() => {
+          if (reservedAsk) setMoved((m) => ({ ...m, [reservedAsk.id]: reservedAsk.from }));
+          setReservedAsk(null);
+        }}
+        onReplace={(replaceNotify) => {
+          const q = reservedAsk;
+          setReservedAsk(null);
+          if (q) void save(q.id, q.span, q.from, q.mode, q.notifyClient, q.undo, { reservedId: q.reservedId, notifyClient: replaceNotify });
+        }}
+      />
 
       <Drawer.Root
         direction={side}

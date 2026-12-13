@@ -119,3 +119,21 @@ test("cria categoria de gasto sem sair da folha, escolhe o dia no calendário e 
   await expect(page.getByRole("dialog", { name: "Lançar despesa" })).toBeHidden();
   await expect(page.getByRole("button", { name: /Cursos e feiras\s*1 despesa/ })).toBeVisible();
 });
+
+test("meta do mês: define R$ 5.000, a barra aparece e some ao remover", async ({ page }) => {
+  await page.goto("/financeiro");
+  // Sem meta: só o link discreto, nada de barra
+  await expect(page.getByRole("progressbar", { name: "Meta do mês" })).toHaveCount(0);
+  await page.getByRole("button", { name: "Definir meta" }).click();
+  await page.getByLabel("Meta (R$)").fill("500000");
+  await page.getByRole("button", { name: "Salvar meta" }).click();
+  await expect(page.getByText("Meta salva", { exact: true })).toBeVisible();
+  await expect(page.getByRole("progressbar", { name: "Meta do mês" })).toBeVisible();
+  await expect(page.getByText(/de R\$\s5\.000/)).toBeVisible();
+
+  await page.getByRole("button", { name: "Editar meta" }).click();
+  await page.getByRole("button", { name: "Remover meta" }).click();
+  await expect(page.getByText("Meta removida", { exact: true })).toBeVisible();
+  await expect(page.getByRole("progressbar", { name: "Meta do mês" })).toHaveCount(0);
+  await expect(page.getByRole("button", { name: "Definir meta" })).toBeVisible();
+});

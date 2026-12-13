@@ -1,6 +1,7 @@
 // @vitest-environment node
 import postgres from "postgres";
 import { afterAll, beforeAll, beforeEach, describe, expect, it, vi } from "vitest";
+import { monthKey, shiftMonth } from "@/features/admin/month";
 import { assertTestDatabase } from "../db-guard";
 
 const url = process.env.DATABASE_URL;
@@ -179,11 +180,17 @@ d("painel do dono: guard e step-up (Postgres real)", () => {
     await db`insert into memberships (user_id, tenant_id) values (${ADMIN}, ${T})`;
     try {
       const { getUsage } = await import("@/features/admin/usage");
-      const r = (await getUsage()).find((u) => u.tenantId === T)!;
+      const r = (await getUsage(monthKey(new Date()))).find((u) => u.tenantId === T)!;
       expect(r).toMatchObject({ salonName: "Uso A", ownerName: "Ana", whatsapp: true, clients: 1 });
-      // Criados no mês, sem cancelado: done de 2 dias, done de 40 dias e o futuro (todos criados agora).
-      expect(r).toMatchObject({ apptsMonth: 3, systemMsgsMonth: 2, phoneMsgsMonth: 1, failedMsgsMonth: 1, msgsInMonth: 1 });
+      // Criados no mês, sem cancelado: done de 2 dias, done de 40 dias e o futuro (todos criados agora) + o de hoje criado no mês passado.
+      expect(r.apptsCreatedMonth).toBe(3);
+      // Pela data marcada: o de hoje sempre cai no mês (os de -2 dias podem cair no mês passado no dia 1 ou 2).
+      expect(r.apptsMonth).toBeGreaterThanOrEqual(1);
+      expect(r).toMatchObject({ systemMsgsMonth: 2, phoneMsgsMonth: 1, failedMsgsMonth: 1, msgsInMonth: 1 });
       expect(r.lastSeenAt).toBeInstanceOf(Date);
+      // Mês passado: as mensagens de agora ficam de fora (janela fechada no fim do mês).
+      const past = (await getUsage(shiftMonth(monthKey(new Date()), -1))).find((u) => u.tenantId === T)!;
+      expect(past).toMatchObject({ systemMsgsMonth: 0, phoneMsgsMonth: 0, failedMsgsMonth: 0, msgsInMonth: 0 });
     } finally {
       await db`delete from tenants where id = ${T}`;
     }
