@@ -4,6 +4,8 @@ import { revalidatePath } from "next/cache";
 import { withTenant } from "@/db/client";
 import { fail, ok, type ActionResult, type ErrorCode } from "@/lib/errors";
 import { requireTenant } from "@/lib/tenant";
+import type { Tx } from "@/db/client";
+import { inClientScope, scopeFor } from "@/features/clients/scope";
 import { canAs } from "@/features/team/permissions";
 import { z } from "zod";
 import { lockTenant } from "@/features/blocks/core";
@@ -21,11 +23,31 @@ import {
   updateTemplate,
   type SellRefusal,
 } from "./packages";
+import { canEditOffer, offerActorOf, offerOwnership, resolveScope, type OfferActor } from "./offer-actor";
 import { createPromotion, deletePromotion, listPromotions, setPromotionPaused, updatePromotion } from "./promotions";
 import { parsePromotionDraft } from "./promotion-rules";
 import { isDeleteWord, parseOfferEdit, parsePackageDraft, parsePolicy, type DeleteOutcome } from "./rules";
 import type { PackageOnHand } from "./session-use";
-import { promotionView, templateView, type PromotionView, type TemplateView } from "./views";
+import { professionalNames } from "./names";
+import { hidePromotionPrices, hideTemplatePrices, promotionView, templateView, visibleTo, type PromotionView, type TemplateView } from "./views";
+
+/** Quem pediu, se pode criar e mexer em ofertas (dona, ou profissional com a chave). Gerente nem vai ao banco. */
+async function offerSession() {
+  const me = await requireTenant();
+  if (me.role === "admin") return null;
+  const actor: OfferActor =
+    me.role === "owner" ? { mode: "salon" } : await withTenant(me.tenantId, (tx) => offerActorOf(tx, me));
+  return actor?.mode ? { ...me, actor } : null;
+}
+
+/** A oferta existe e quem pediu mexe nela. A dona não precisa olhar a linha: o update já diz se achou. */
+async function mayEdit(tx: Tx, actor: NonNullable<OfferActor>, target: "promotion" | "package", id: string) {
+  if (actor.mode === "salon") return true;
+  const offer = await offerOwnership(tx, target, id);
+  return !!offer && canEditOffer(actor, offer);
+}
+
+const createdBy = (actor: NonNullable<OfferActor>) => (actor.mode === "own" ? actor.professionalId : null);
 
 /** Ajustes > Pagamentos: sinal sugerido, política de cancelamento/falta, validade de pacote e chave Pix. */
 export async function saveWalletSettingsAction(_prev: ActionResult | null, fd: FormData): Promise<ActionResult> {
@@ -96,12 +118,21 @@ export async function refundCreditAction(input: {
 
 /** Modelos de pacote do salão, com preço de hoje, a frase pronta e a situação da promoção. */
 export async function loadPackageTemplates(): Promise<ActionResult<{ templates: TemplateView[]; validDays: number }>> {
-  const { tenantId } = await requireTenant();
+  const me = await requireTenant();
+  const { tenantId } = me;
   try {
     return await withTenant(tenantId, async (tx) => {
+      // Gerente segue como antes; a profissional só recebe o que o contrato dela deixa ver
+      const actor = me.role === "professional" ? await offerActorOf(tx, me) : ({ mode: "salon" } as const);
+      if (!actor) return fail("FORBIDDEN");
       const days = (await getWalletSettings(tx)).packageValidDays;
       const today = todayStr();
-      return ok({ templates: (await listTemplates(tx)).map((t) => templateView(t, days, today)), validDays: days });
+      const names = await professionalNames(tx);
+      const templates = visibleTo(actor, await listTemplates(tx)).map((t) => {
+        const view = templateView(t, days, today, names, canEditOffer(actor, t));
+        return view.editable ? view : hideTemplatePrices(view);
+      });
+      return ok({ templates, validDays: days });
     });
   } catch {
     return fail("UNKNOWN");
@@ -121,11 +152,12 @@ export async function createPackageTemplateAction(input: {
   startsOn?: string;
   endsOn?: string;
   maxClients?: string;
+  /** profissionais do escopo; vazio = salão todo (no modo próprio é ignorado) */
+  professionalIds?: string[];
 }): Promise<ActionResult> {
-  const me = await requireTenant();
-  // Dinheiro do salão: só quem mexe no Financeiro (dona e gerente)
-  if (!canAs(me, "finance.salon")) return fail("FORBIDDEN");
-  const { tenantId } = me;
+  const me = await offerSession();
+  if (!me) return fail("FORBIDDEN");
+  const { tenantId, actor } = me;
   const byDiscount = input.kind === "sessions" && (input.priceMode === "pct" || input.priceMode === "brl");
   const price = parseDiscount(byDiscount ? input.priceMode : "brl", input.price);
   if (byDiscount && (!price || price === "invalid")) return fail("VALIDATION", "priceCents");
@@ -137,8 +169,14 @@ export async function createPackageTemplateAction(input: {
   });
   if (!parsed.ok) return fail("VALIDATION", parsed.field);
   try {
-    const id = await withTenant(tenantId, (tx) => createTemplate(tx, tenantId, parsed.draft));
-    if (!id) return fail("VALIDATION", "serviceIds");
+    const res = await withTenant(tenantId, async (tx) => {
+      const scope = await resolveScope(tx, actor, input.professionalIds);
+      if (!scope.ok) return scope;
+      const owner = { professionalIds: scope.data, createdByProfessionalId: createdBy(actor) };
+      const id = await createTemplate(tx, tenantId, parsed.draft, owner);
+      return id ? ok() : fail("VALIDATION", "serviceIds");
+    });
+    if (!res.ok) return res;
     revalidatePath("/ajustes", "layout");
     revalidatePath("/planos");
     return ok();
@@ -154,17 +192,23 @@ export async function updatePackageTemplateAction(input: {
   startsOn?: string;
   endsOn?: string;
   maxClients?: string;
+  /** undefined = escopo como está */
+  professionalIds?: string[];
 }): Promise<ActionResult> {
-  const me = await requireTenant();
-  // Dinheiro do salão: só quem mexe no Financeiro (dona e gerente)
-  if (!canAs(me, "finance.salon")) return fail("FORBIDDEN");
-  const { tenantId } = me;
+  const me = await offerSession();
+  if (!me) return fail("FORBIDDEN");
+  const { tenantId, actor } = me;
   if (!z.string().uuid().safeParse(input.id).success) return fail("VALIDATION");
   const parsed = parseOfferEdit(input);
   if (!parsed.ok) return fail("VALIDATION", parsed.field);
   try {
-    const done = await withTenant(tenantId, (tx) => updateTemplate(tx, input.id, parsed.edit));
-    if (!done) return fail("NOT_FOUND");
+    const res = await withTenant(tenantId, async (tx) => {
+      if (!(await mayEdit(tx, actor, "package", input.id))) return fail("FORBIDDEN");
+      const scope = input.professionalIds === undefined ? null : await resolveScope(tx, actor, input.professionalIds);
+      if (scope && !scope.ok) return scope;
+      return (await updateTemplate(tx, input.id, parsed.edit, scope?.data)) ? ok() : fail("NOT_FOUND");
+    });
+    if (!res.ok) return res;
     revalidatePath("/planos");
     return ok();
   } catch {
@@ -181,10 +225,9 @@ export async function deleteOfferAction(input: {
   id: string;
   confirm: string;
 }): Promise<ActionResult<{ outcome: DeleteOutcome }>> {
-  const me = await requireTenant();
-  // Dinheiro do salão: só quem mexe no Financeiro (dona e gerente)
-  if (!canAs(me, "finance.salon")) return fail("FORBIDDEN");
-  const { tenantId } = me;
+  const me = await offerSession();
+  if (!me) return fail("FORBIDDEN");
+  const { tenantId, actor } = me;
   const p = z
     .object({ target: z.enum(["promotion", "package"]), id: z.string().uuid(), confirm: z.string().max(40) })
     .safeParse(input);
@@ -192,8 +235,10 @@ export async function deleteOfferAction(input: {
   try {
     const outcome = await withTenant(tenantId, async (tx) => {
       await lockTenant(tx, tenantId);
+      if (!(await mayEdit(tx, actor, p.data.target, p.data.id))) return "forbidden";
       return p.data.target === "package" ? deleteTemplate(tx, p.data.id) : deletePromotion(tx, p.data.id);
     });
+    if (outcome === "forbidden") return fail("FORBIDDEN");
     if (!outcome) return fail("NOT_FOUND");
     revalidatePath("/ajustes", "layout");
     revalidatePath("/planos");
@@ -213,11 +258,12 @@ export async function updatePromotionAction(input: {
   startsOn?: string;
   endsOn?: string;
   maxClients?: string;
+  /** undefined = escopo como está */
+  professionalIds?: string[];
 }): Promise<ActionResult> {
-  const me = await requireTenant();
-  // Dinheiro do salão: só quem mexe no Financeiro (dona e gerente)
-  if (!canAs(me, "finance.salon")) return fail("FORBIDDEN");
-  const { tenantId } = me;
+  const me = await offerSession();
+  if (!me) return fail("FORBIDDEN");
+  const { tenantId, actor } = me;
   if (!z.string().uuid().safeParse(input.id).success) return fail("VALIDATION");
   const parsed = parsePromotionDraft({
     ...input,
@@ -226,9 +272,15 @@ export async function updatePromotionAction(input: {
   });
   if (!parsed.ok) return fail("VALIDATION", parsed.field);
   try {
-    const done = await withTenant(tenantId, (tx) => updatePromotion(tx, input.id, parsed.draft));
-    if (done === false) return fail("VALIDATION", "serviceIds");
-    if (done === null) return fail("NOT_FOUND");
+    const res = await withTenant(tenantId, async (tx) => {
+      if (!(await mayEdit(tx, actor, "promotion", input.id))) return fail("FORBIDDEN");
+      const scope = input.professionalIds === undefined ? null : await resolveScope(tx, actor, input.professionalIds);
+      if (scope && !scope.ok) return scope;
+      const done = await updatePromotion(tx, input.id, parsed.draft, scope?.data);
+      if (done === false) return fail("VALIDATION", "serviceIds");
+      return done === null ? fail("NOT_FOUND") : ok();
+    });
+    if (!res.ok) return res;
     revalidatePath("/ajustes", "layout");
     revalidatePath("/planos");
     return ok();
@@ -243,10 +295,9 @@ export async function sellPackageAction(input: {
   templateId: string;
   method: string | null;
 }): Promise<ActionResult<{ name: string; sessions: number; expiresOn: string }>> {
-  const me = await requireTenant();
-  // Dinheiro do salão: só quem mexe no Financeiro (dona e gerente)
-  if (!canAs(me, "finance.salon")) return fail("FORBIDDEN");
-  const { tenantId, userId } = me;
+  const me = await offerSession();
+  if (!me) return fail("FORBIDDEN");
+  const { tenantId, userId, actor } = me;
   const p = z
     .object({
       clientId: z.string().uuid(),
@@ -258,8 +309,13 @@ export async function sellPackageAction(input: {
   try {
     const sold = await withTenant(tenantId, async (tx) => {
       await lockTenant(tx, tenantId);
+      // A profissional vende só o que é dela, e só para cliente que ela enxerga
+      if (!(await mayEdit(tx, actor, "package", p.data.templateId))) return "forbidden";
+      if (actor.mode === "own" && !(await inClientScope(tx, p.data.clientId, await scopeFor(tx, me))))
+        return "forbidden";
       return sellPackage(tx, { tenantId, ...p.data, today: todayStr(), createdBy: userId });
     });
+    if (sold === "forbidden") return fail("FORBIDDEN");
     if (!sold.ok) return fail(REFUSAL[sold.reason]);
     revalidatePath("/financeiro");
     revalidatePath("/clientes");
@@ -281,10 +337,21 @@ const REFUSAL: Record<SellRefusal, ErrorCode> = {
 
 /** Promoções de desconto (com situação, usos e o texto para divulgar). */
 export async function loadPromotions(): Promise<ActionResult<PromotionView[]>> {
-  const { tenantId } = await requireTenant();
+  const me = await requireTenant();
+  const { tenantId } = me;
   try {
     const today = todayStr();
-    return ok(await withTenant(tenantId, async (tx) => (await listPromotions(tx)).map((p) => promotionView(p, today))));
+    return await withTenant(tenantId, async (tx) => {
+      const actor = me.role === "professional" ? await offerActorOf(tx, me) : ({ mode: "salon" } as const);
+      if (!actor) return fail("FORBIDDEN");
+      const names = await professionalNames(tx);
+      return ok(
+        visibleTo(actor, await listPromotions(tx)).map((p) => {
+          const view = promotionView(p, today, names, canEditOffer(actor, p));
+          return view.editable ? view : hidePromotionPrices(view);
+        }),
+      );
+    });
   } catch {
     return fail("UNKNOWN");
   }
@@ -299,11 +366,11 @@ export async function createPromotionAction(input: {
   startsOn?: string;
   endsOn?: string;
   maxClients?: string;
+  professionalIds?: string[];
 }): Promise<ActionResult> {
-  const me = await requireTenant();
-  // Dinheiro do salão: só quem mexe no Financeiro (dona e gerente)
-  if (!canAs(me, "finance.salon")) return fail("FORBIDDEN");
-  const { tenantId } = me;
+  const me = await offerSession();
+  if (!me) return fail("FORBIDDEN");
+  const { tenantId, actor } = me;
   const parsed = parsePromotionDraft({
     ...input,
     discount: parseDiscount(input.discountKind, input.discountValue),
@@ -311,8 +378,14 @@ export async function createPromotionAction(input: {
   });
   if (!parsed.ok) return fail("VALIDATION", parsed.field);
   try {
-    const id = await withTenant(tenantId, (tx) => createPromotion(tx, tenantId, parsed.draft));
-    if (!id) return fail("VALIDATION", "serviceIds");
+    const res = await withTenant(tenantId, async (tx) => {
+      const scope = await resolveScope(tx, actor, input.professionalIds);
+      if (!scope.ok) return scope;
+      const owner = { professionalIds: scope.data, createdByProfessionalId: createdBy(actor) };
+      const id = await createPromotion(tx, tenantId, parsed.draft, owner);
+      return id ? ok() : fail("VALIDATION", "serviceIds");
+    });
+    if (!res.ok) return res;
     revalidatePath("/ajustes", "layout");
     revalidatePath("/planos");
     return ok();
@@ -327,10 +400,9 @@ export async function promotionControlAction(input: {
   id: string;
   action: "pause" | "resume";
 }): Promise<ActionResult> {
-  const me = await requireTenant();
-  // Dinheiro do salão: só quem mexe no Financeiro (dona e gerente)
-  if (!canAs(me, "finance.salon")) return fail("FORBIDDEN");
-  const { tenantId } = me;
+  const me = await offerSession();
+  if (!me) return fail("FORBIDDEN");
+  const { tenantId, actor } = me;
   const p = z
     .object({
       target: z.enum(["promotion", "package"]),
@@ -341,11 +413,13 @@ export async function promotionControlAction(input: {
   if (!p.success) return fail("VALIDATION");
   const { target, id, action } = p.data;
   try {
-    const done = await withTenant(tenantId, async (tx) =>
-      target === "package"
+    const done = await withTenant(tenantId, async (tx) => {
+      if (!(await mayEdit(tx, actor, target, id))) return "forbidden";
+      return target === "package"
         ? setTemplatePaused(tx, id, action === "pause")
-        : setPromotionPaused(tx, id, action === "pause"),
-    );
+        : setPromotionPaused(tx, id, action === "pause");
+    });
+    if (done === "forbidden") return fail("FORBIDDEN");
     if (!done) return fail("NOT_FOUND");
     revalidatePath("/ajustes", "layout");
     revalidatePath("/planos");
@@ -357,7 +431,7 @@ export async function promotionControlAction(input: {
 
 export type RunningPromotion = Pick<
   PromotionView,
-  "id" | "name" | "discount" | "serviceIds" | "label" | "left" | "maxClients"
+  "id" | "name" | "discount" | "serviceIds" | "label" | "left" | "maxClients" | "professionalIds"
 >;
 
 /** Promoções valendo hoje, para a folha de agendar mostrar e aplicar (a vaga de verdade é contada ao salvar). */
@@ -370,7 +444,7 @@ export async function loadRunningPromotions(): Promise<ActionResult<RunningPromo
       rows
         .map((p) => promotionView(p, today))
         .filter((p) => p.status === "running")
-        .map(({ id, name, discount, serviceIds, label, left, maxClients }) => ({
+        .map(({ id, name, discount, serviceIds, label, left, maxClients, professionalIds }) => ({
           id,
           name,
           discount,
@@ -378,6 +452,7 @@ export async function loadRunningPromotions(): Promise<ActionResult<RunningPromo
           label,
           left,
           maxClients,
+          professionalIds,
         })),
     );
   } catch {
@@ -393,11 +468,16 @@ export async function loadClientPackages(clientId: string): Promise<ActionResult
   const { tenantId } = await requireTenant();
   if (!z.string().uuid().safeParse(clientId).success) return fail("VALIDATION", "clientId");
   try {
-    const rows = await withTenant(tenantId, (tx) => clientPackageList(tx, clientId, todayStr()));
+    const { rows, names } = await withTenant(tenantId, async (tx) => ({
+      rows: await clientPackageList(tx, clientId, todayStr()),
+      names: await professionalNames(tx),
+    }));
     return ok(
       rows
         .filter((p) => p.left > 0)
-        .map(({ id, name, serviceIds, sessionsTotal, priceCents, expiresOn, left }) => ({
+        .map(({ id, name, serviceIds, sessionsTotal, priceCents, expiresOn, left, professionalIds }) => ({
+          professionalIds,
+          professionalNames: professionalIds?.map((p) => names[p] ?? "profissional"),
           id,
           name,
           serviceIds,

@@ -3,6 +3,8 @@ import type { Tx } from "@/db/client";
 import { clientLedger, clientPackages, packageTemplates, services } from "@/db/schema";
 import type { PaymentMethod } from "@/features/appointments/payment";
 import { getWalletSettings } from "./core";
+import { SALON_OFFER, type OfferOwnership } from "./offer-actor";
+import type { Scope } from "./offer-scope";
 import {
   packageExpiresOn,
   packagePrice,
@@ -44,6 +46,9 @@ export type TemplateRow = {
   soldClients: number;
   /** venda pausada */
   paused: boolean;
+  /** 0136: só com estas profissionais (null = salão todo) e quem criou (null = a dona) */
+  professionalIds: string[] | null;
+  createdByProfessionalId: string | null;
 };
 
 /** Modelos ativos, com os serviços (nome e preço de hoje) e quantas clientes já compraram. */
@@ -65,6 +70,8 @@ export async function listTemplates(tx: Tx): Promise<TemplateRow[]> {
       endsOn: packageTemplates.endsOn,
       maxClients: packageTemplates.maxClients,
       paused: packageTemplates.paused,
+      professionalIds: packageTemplates.professionalIds,
+      createdByProfessionalId: packageTemplates.createdByProfessionalId,
     })
     .from(packageTemplates)
     .innerJoin(services, eq(services.id, packageTemplates.serviceId))
@@ -101,7 +108,12 @@ export async function listTemplates(tx: Tx): Promise<TemplateRow[]> {
  * Cria o modelo. O serviço de referência é o mais caro da lista; "Pague X, leve Y" grava o preço de hoje
  * (X × esse serviço) e a venda recalcula. null = algum serviço não é do salão ou está pausado.
  */
-export async function createTemplate(tx: Tx, tenantId: string, d: PackageDraft): Promise<string | null> {
+export async function createTemplate(
+  tx: Tx,
+  tenantId: string,
+  d: PackageDraft,
+  owner: OfferOwnership = SALON_OFFER,
+): Promise<string | null> {
   const svcs = await tx
     .select({ id: services.id, priceCents: services.priceCents })
     .from(services)
@@ -122,16 +134,20 @@ export async function createTemplate(tx: Tx, tenantId: string, d: PackageDraft):
       startsOn: d.startsOn,
       endsOn: d.endsOn,
       maxClients: d.maxClients,
+      ...owner,
     })
     .returning({ id: packageTemplates.id });
   return row?.id ?? null;
 }
 
-/** Edita nome, período e limite. Sessões e preço não mudam aqui (quem já comprou guarda a cópia). */
-export async function updateTemplate(tx: Tx, id: string, e: OfferEdit): Promise<boolean> {
+/**
+ * Edita nome, período, limite e, quando vem, o escopo. Sessões e preço não mudam aqui (quem já comprou guarda a
+ * cópia, inclusive do escopo).
+ */
+export async function updateTemplate(tx: Tx, id: string, e: OfferEdit, professionalIds?: Scope): Promise<boolean> {
   const r = await tx
     .update(packageTemplates)
-    .set({ name: e.name, startsOn: e.startsOn, endsOn: e.endsOn, maxClients: e.maxClients })
+    .set({ name: e.name, startsOn: e.startsOn, endsOn: e.endsOn, maxClients: e.maxClients, professionalIds })
     .where(and(eq(packageTemplates.id, id), eq(packageTemplates.active, true)))
     .returning({ id: packageTemplates.id });
   return r.length > 0;
@@ -208,6 +224,7 @@ export async function sellPackage(
       endsOn: packageTemplates.endsOn,
       maxClients: packageTemplates.maxClients,
       paused: packageTemplates.paused,
+      professionalIds: packageTemplates.professionalIds,
       servicePriceCents: services.priceCents,
     })
     .from(packageTemplates)
@@ -242,6 +259,7 @@ export async function sellPackage(
       priceCents: price,
       soldOn: input.today,
       expiresOn,
+      professionalIds: t.professionalIds,
       createdBy: input.createdBy ?? null,
     })
     .returning({ id: clientPackages.id });
@@ -272,6 +290,7 @@ export type ClientPackage = {
   expiresOn: string | null;
   left: number;
   expired: boolean;
+  professionalIds: string[] | null;
 };
 
 /** Pacotes da cliente com as sessões que restam. */
@@ -285,6 +304,7 @@ export async function clientPackageList(tx: Tx, clientId: string, today: string)
       sessionsTotal: clientPackages.sessionsTotal,
       priceCents: clientPackages.priceCents,
       expiresOn: clientPackages.expiresOn,
+      professionalIds: clientPackages.professionalIds,
     })
     .from(clientPackages)
     .where(eq(clientPackages.clientId, clientId))
@@ -320,8 +340,9 @@ export async function pickSession(
   clientId: string,
   serviceIds: string[],
   today: string,
+  professionalId: string,
 ): Promise<PickedSession | null> {
-  return chooseSession(await clientPackageList(tx, clientId, today), serviceIds, today);
+  return chooseSession(await clientPackageList(tx, clientId, today), serviceIds, today, professionalId);
 }
 
 /**

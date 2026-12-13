@@ -136,11 +136,11 @@ export async function insertAppointment(
   await lockTenant(tx, tenantId);
   const professionalId = input.professionalId ?? (await defaultProfessionalId(tx, tenantId));
   // Pacote da cliente para um dos serviços (valendo no dia): o serviço entra pelo valor da sessão, já pago
-  const pick = input.usePackage === false ? null : await pickSession(tx, cli.id, ids, input.date);
+  const pick = input.usePackage === false ? null : await pickSession(tx, cli.id, ids, input.date, professionalId);
   // Promoção de desconto: não soma com desconto digitado nem com sessão de pacote; a vaga é contada aqui (lock)
   const promo =
     input.usePromotion && !input.discount && !pick
-      ? await pickPromotion(tx, { clientId: cli.id, booked: list, today: todayStr() })
+      ? await pickPromotion(tx, { clientId: cli.id, booked: list, today: todayStr(), professionalId })
       : null;
   // Presente de aniversário: só se nada mais baixou o preço (promoção, sessão de pacote, desconto digitado)
   const subtotalCents = list.reduce((c, x) => c + x.priceCents, 0);

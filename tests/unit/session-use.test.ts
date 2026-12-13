@@ -2,6 +2,7 @@ import { describe, expect, it } from "vitest";
 import { bookingText, reminderText, secondReminderText } from "@/features/reminders/text";
 import {
   chooseSession,
+  outOfScopePackage,
   parseSessionUse,
   sessionMessageLine,
   sessionUseText,
@@ -17,6 +18,7 @@ const pkg = (over: Partial<PackageOnHand> = {}): PackageOnHand => ({
   priceCents: 60001,
   expiresOn: "2030-12-31",
   left: 4,
+  professionalIds: null,
   ...over,
 });
 
@@ -78,5 +80,27 @@ describe("uso do pacote (agendar, cartão e mensagens)", () => {
     expect(rem.indexOf(line)).toBeGreaterThan(0);
     expect(rem.indexOf(line)).toBeLessThan(rem.indexOf("1 - Confirmado"));
     expect(secondReminderText({ ...a, session: { n: 3, total: 6 } }, now, {}, true)).toContain(line);
+  });
+});
+
+describe("escopo por profissional", () => {
+  const onlyBia = pkg({ professionalIds: ["bia"] });
+
+  it("pacote só com a Bia não entra com a Ana, e é devolvido como fora do escopo", () => {
+    expect(chooseSession([onlyBia], ["fibra"], "2030-08-01", "ana")).toBeNull();
+    expect(outOfScopePackage([onlyBia], ["fibra"], "2030-08-01", "ana")).toBe(onlyBia);
+    expect(chooseSession([onlyBia], ["fibra"], "2030-08-01", "bia")?.clientPackageId).toBe("p1");
+    expect(outOfScopePackage([onlyBia], ["fibra"], "2030-08-01", "bia")).toBeNull();
+  });
+
+  it("salão todo (null) vale com qualquer profissional", () => {
+    expect(chooseSession([pkg()], ["fibra"], "2030-08-01", "qualquer")).not.toBeNull();
+    expect(outOfScopePackage([pkg()], ["fibra"], "2030-08-01", "qualquer")).toBeNull();
+  });
+
+  it("havendo outro pacote dentro do escopo, usa ele e não avisa", () => {
+    const list = [onlyBia, pkg({ id: "p2" })];
+    expect(chooseSession(list, ["fibra"], "2030-08-01", "ana")?.clientPackageId).toBe("p2");
+    expect(outOfScopePackage(list, ["fibra"], "2030-08-01", "ana")).toBeNull();
   });
 });

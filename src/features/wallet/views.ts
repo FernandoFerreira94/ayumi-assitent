@@ -1,4 +1,6 @@
 import { formatBRL } from "@/lib/dates";
+import type { OfferActor, OfferOwnership } from "./offer-actor";
+import { inScope, scopeLabel } from "./offer-scope";
 import type { TemplateRow } from "./packages";
 import { packageFacts, type PromoFacts } from "./promo-text";
 import type { PromotionRow } from "./promotions";
@@ -21,7 +23,47 @@ import {
   type PromoStatus,
 } from "./rules";
 
-export type TemplateView = TemplateRow & {
+/** Para quem vale e quem criou, do jeito que o cartão mostra (0136). */
+type OfferTags = {
+  scopeLabel: string;
+  /** nome de quem criou, quando foi uma profissional */
+  createdByName: string | null;
+  /** quem está vendo mexe nesta oferta (a profissional só nas dela) */
+  editable: boolean;
+};
+
+const tags = (o: OfferOwnership, names: Record<string, string>, editable: boolean): OfferTags => ({
+  scopeLabel: scopeLabel(o.professionalIds, names),
+  createdByName: o.createdByProfessionalId ? (names[o.createdByProfessionalId] ?? null) : null,
+  editable,
+});
+
+/** No modo próprio aparecem as dela, as do salão todo e as que a dona fez incluindo ela. */
+export const visibleTo = <O extends OfferOwnership>(actor: NonNullable<OfferActor>, offers: O[]) =>
+  actor.mode === "salon" ? offers : offers.filter((o) => inScope(o.professionalIds, actor.professionalId));
+
+/** Oferta só para consulta (a profissional vendo a do salão): nenhum valor em dinheiro sai do servidor. */
+export function hideTemplatePrices(t: TemplateView): TemplateView {
+  return {
+    ...t,
+    priceCents: 0,
+    pricedCents: 0,
+    fullCents: 0,
+    saveCents: 0,
+    offPct: 0,
+    servicePriceCents: 0,
+    services: t.services.map((s) => ({ ...s, priceCents: 0 })),
+    preview: "",
+    facts: { ...t.facts, priceCents: 0, unitCents: 0 } as PromoFacts,
+  };
+}
+
+export const hidePromotionPrices = (p: PromotionView): PromotionView => ({
+  ...p,
+  services: p.services.map((s) => ({ ...s, priceCents: 0 })),
+});
+
+export type TemplateView = TemplateRow & OfferTags & {
   pricedCents: number;
   preview: string;
   /** "De 01/12 a 31/12 · 12 de 30 clientes" (vazio sem período nem limite) */
@@ -39,7 +81,13 @@ export type TemplateView = TemplateRow & {
 };
 
 /** Modelo com preço de hoje, frase pronta e situação da promoção. */
-export function templateView(t: TemplateRow, defaultDays: number, today: string): TemplateView {
+export function templateView(
+  t: TemplateRow,
+  defaultDays: number,
+  today: string,
+  names: Record<string, string> = {},
+  editable = true,
+): TemplateView {
   const ref = referenceService(t.services) ?? { priceCents: t.servicePriceCents };
   const priced = packagePrice(t, ref.priceCents);
   const full = t.sessionsTotal * ref.priceCents;
@@ -48,6 +96,7 @@ export function templateView(t: TemplateRow, defaultDays: number, today: string)
   const days = t.validDays ?? defaultDays;
   return {
     ...t,
+    ...tags(t, names, editable),
     pricedCents: priced,
     saveCents: Math.max(0, full - priced),
     fullCents: full,
@@ -68,7 +117,7 @@ export function templateView(t: TemplateRow, defaultDays: number, today: string)
   };
 }
 
-export type PromotionView = Omit<PromotionRow, "createdAt"> & {
+export type PromotionView = Omit<PromotionRow, "createdAt"> & OfferTags & {
   status: PromotionStatus;
   /** "20% de desconto em Esmaltação" */
   offer: string;
@@ -82,12 +131,18 @@ export type PromotionView = Omit<PromotionRow, "createdAt"> & {
 };
 
 /** Promoção com situação de hoje, vagas e o texto para divulgar. */
-export function promotionView(p: PromotionRow, today: string): PromotionView {
+export function promotionView(
+  p: PromotionRow,
+  today: string,
+  names: Record<string, string> = {},
+  editable = true,
+): PromotionView {
   const { createdAt: _created, ...rest } = p;
   void _created;
   const left = p.maxClients === null ? null : Math.max(0, p.maxClients - p.used);
   return {
     ...rest,
+    ...tags(p, names, editable),
     status: promotionStatus(p, today, p.used),
     offer: promotionOffer(
       p.discount,

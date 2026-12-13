@@ -1,3 +1,4 @@
+import { inScope, type Scope } from "./offer-scope";
 import { sessionValue } from "./rules";
 
 /**
@@ -15,6 +16,10 @@ export type PackageOnHand = {
   priceCents: number;
   expiresOn: string | null;
   left: number;
+  /** 0136: só com estas profissionais (null = salão todo) */
+  professionalIds: Scope;
+  /** nomes de quem está no escopo, para a tela explicar (só o que `loadClientPackages` devolve) */
+  professionalNames?: string[];
 };
 
 export type PickedSession = {
@@ -28,18 +33,37 @@ export type PickedSession = {
   total: number;
 };
 
+/** Pacote com sessão, no prazo, que cobre um dos serviços (sem olhar quem atende). */
+const usable = (p: PackageOnHand, serviceIds: readonly string[], day: string) =>
+  (p.expiresOn === null || p.expiresOn >= day) && p.left > 0 && p.serviceIds.some((id) => serviceIds.includes(id));
+
+/**
+ * O pacote que valeria se não fosse o escopo: só quando nenhum outro entra com esta profissional (o agendar explica
+ * o porquê). Sem profissional conhecida, o escopo não filtra nada e não há o que avisar.
+ */
+export function outOfScopePackage<P extends PackageOnHand>(
+  pkgs: readonly P[],
+  serviceIds: readonly string[],
+  day: string,
+  professionalId?: string | null,
+): P | null {
+  if (!professionalId || chooseSession(pkgs, serviceIds, day, professionalId)) return null;
+  return pkgs.find((p) => usable(p, serviceIds, day)) ?? null;
+}
+
 /**
  * Pacote valendo no dia para um dos serviços (o primeiro da lista, que já vem ordenada pelo que vence antes) e o
  * valor da próxima sessão (preço ÷ sessões; a sobra dos centavos vai na última). null = sem pacote para usar.
+ * Pacote fora do escopo de quem atende é ignorado; sem `professionalId` (a tela ainda não sabe quem) não filtra.
  */
 export function chooseSession(
   pkgs: readonly PackageOnHand[],
   serviceIds: readonly string[],
   day: string,
+  professionalId?: string | null,
 ): PickedSession | null {
   const pkg = pkgs.find(
-    (p) =>
-      (p.expiresOn === null || p.expiresOn >= day) && p.left > 0 && p.serviceIds.some((id) => serviceIds.includes(id)),
+    (p) => usable(p, serviceIds, day) && (!professionalId || inScope(p.professionalIds, professionalId)),
   );
   if (!pkg) return null;
   const used = pkg.sessionsTotal - pkg.left;
