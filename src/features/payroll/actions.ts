@@ -141,7 +141,7 @@ export async function closePeriod(opts: {
       const [closing] = await tx
         .insert(payrollClosings)
         .values({ tenantId: me.tenantId, periodStart: period.start, periodEnd: period.end, closedBy: me.userId })
-        .onConflictDoNothing({ target: [payrollClosings.tenantId, payrollClosings.periodStart] })
+        .onConflictDoNothing({ target: [payrollClosings.tenantId, payrollClosings.periodStart], where: sql`professional_id IS NULL` })
         .returning({ id: payrollClosings.id });
       if (!closing) return fail("ALREADY_CLOSED");
 
