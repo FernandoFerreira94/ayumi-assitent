@@ -4,7 +4,10 @@ import { afterAll, beforeAll, describe, expect, it, vi } from "vitest";
 
 const me = { userId: "u1", tenantId: "", role: "owner", professionalId: null as string | null };
 vi.mock("next/cache", () => ({ revalidatePath: vi.fn() }));
-vi.mock("@/lib/tenant", () => ({ requireTenant: vi.fn(async () => me) }));
+vi.mock("@/lib/tenant", () => {
+  const t = vi.fn(async () => me);
+  return { requireTenant: t, requireWritableTenant: t };
+});
 
 const url = process.env.DATABASE_URL;
 const d = url ? describe : describe.skip;

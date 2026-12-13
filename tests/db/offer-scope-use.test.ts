@@ -1,7 +1,7 @@
 // @vitest-environment node
 import postgres from "postgres";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
-import { todayStr } from "@/lib/dates";
+import { addDays, todayStr } from "@/lib/dates";
 
 const url = process.env.DATABASE_URL;
 const d = url ? describe : describe.skip;
@@ -42,7 +42,8 @@ d("uso respeita o escopo por profissional (Postgres real)", () => {
         clientId,
         professionalId,
         serviceIds: [corte],
-        date: `2031-03-${String((n % 27) + 1).padStart(2, "0")}`,
+        // Dentro da validade do pacote vendido hoje (90 dias): data distante faria a sessão vencer
+        date: addDays(todayStr(), n),
         time: "10:00",
         ...extra,
       }),
