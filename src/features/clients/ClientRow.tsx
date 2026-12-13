@@ -12,6 +12,8 @@ import { ClientPackages, ClientWallet } from "@/features/wallet/ClientWallet";
 import type { ActionResult } from "@/lib/errors";
 import { BirthdayField, InstagramField, PhoneField } from "./ContactFields";
 import { grantBirthdayGift } from "./birthday-actions";
+import { Dot } from "@/features/team/Dot";
+import { servesLabel, type Serve } from "./serves";
 import { deleteClient, loadClientCard, updateClient, type ClientCard } from "./actions";
 import { formatBRL } from "@/lib/dates";
 import { useClientSelection } from "./ClientsDesk";
@@ -90,8 +92,11 @@ const icon = {
 export function ClientRow({
   client,
   meta,
+  serves,
 }: {
   client: Client;
+  /** Quem atende; só para dona e gerente, em salão com 2+ profissionais. */
+  serves?: Pick<Serve, "name" | "color">[];
   /** Resumo das visitas, só no desktop. */ meta?: string;
 }) {
   const selection = useClientSelection();
@@ -275,6 +280,18 @@ export function ClientRow({
           <span className="block truncate font-bold">{client.name}</span>
           <span className="block truncate text-sm font-semibold text-muted">{contactHint(client)}</span>
           {meta ? <span className="hidden truncate text-xs font-semibold text-muted lg:block">{meta}</span> : null}
+          {serves ? (
+            <span className="mt-1 flex items-center gap-1.5 text-xs font-semibold text-muted">
+              {serves.length ? (
+                <span className="flex -space-x-1.5">
+                  {serves.slice(0, 3).map((s, i) => (
+                    <Dot key={i} name={s.name} color={s.color} size="xs" />
+                  ))}
+                </span>
+              ) : null}
+              <span className="truncate">{servesLabel(serves)}</span>
+            </span>
+          ) : null}
         </button>
         <ChatSheet
           clientId={client.id}

@@ -5,6 +5,7 @@ import { serviceLabel } from "@/features/appointments/core";
 import { fail, ok, type ActionResult } from "@/lib/errors";
 import type { ClientInput } from "./schema";
 import { clientScope } from "./scope";
+import type { ServeRow } from "./serves";
 
 /** `createdBy`: a profissional que cadastrou (login de profissional); dona e gerente passam null. */
 export async function insertClient(
@@ -375,4 +376,21 @@ export function clientStats(tx: Tx, now = new Date(), professionalId?: string) {
     .from(appointments)
     .where(professionalId ? eq(appointments.professionalId, professionalId) : undefined)
     .groupBy(appointments.clientId);
+}
+
+/**
+ * Atendimentos por cliente e profissional (sem cancelados), para "quem atende".
+ * Sem recorte: só chamar para dona e gerente. `clientId`: só esse cliente (ficha).
+ */
+export function clientServeRows(tx: Tx, clientId?: string): Promise<ServeRow[]> {
+  return tx
+    .select({
+      clientId: appointments.clientId,
+      professionalId: appointments.professionalId,
+      done: sql<number>`count(*) filter (where ${appointments.status} = 'done')`.mapWith(Number),
+      lastAt: sql<Date>`max(${appointments.startsAt})`.mapWith((v) => new Date(v)),
+    })
+    .from(appointments)
+    .where(and(ne(appointments.status, "cancelled"), clientId ? eq(appointments.clientId, clientId) : undefined))
+    .groupBy(appointments.clientId, appointments.professionalId);
 }

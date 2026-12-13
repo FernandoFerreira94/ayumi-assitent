@@ -4,21 +4,24 @@ import { EmptyState } from "@/components/feedback/EmptyState";
 import { PageShell } from "@/components/ui/PageShell";
 import { eq } from "drizzle-orm";
 import { getDb, withTenant } from "@/db/client";
-import { tenants } from "@/db/schema";
+import { professionals, tenants } from "@/db/schema";
 import { giftTextResolver } from "@/features/clients/birthday-gift";
 import { congratsText, formatBirthday } from "@/features/clients/birthday-text";
-import { clientStats, countClients, listDueReturns, searchClients } from "@/features/clients/core";
+import { clientServeRows, clientStats, countClients, listDueReturns, searchClients } from "@/features/clients/core";
 import { ClientCount } from "@/features/clients/ClientCount";
 import { BulkBar, BulkHeader, BulkProvider, SelectButton } from "@/features/clients/BulkSelect";
-import { ClientFilters, ClientsDesk } from "@/features/clients/ClientsDesk";
+import { ClientFilters, ClientsDesk, ProFilter } from "@/features/clients/ClientsDesk";
+import { whoServes, type ServeRow } from "@/features/clients/serves";
 import {
   applyClientFilter,
+  applyProFilter,
   CLIENT_FILTERS,
   daysSince,
   emptyClientsCopy,
   GONE_DAYS,
   isClientFilter,
   NEW_DAYS,
+  parseProFilter,
   statsLine,
   type Stats,
 } from "@/features/clients/filters";
@@ -41,7 +44,7 @@ export const metadata: Metadata = { title: "Clientes" };
 
 export default async function ClientesPage({ searchParams }: PageProps<"/clientes">) {
   await connection(); // filtros e "há N dias" dependem do relógio
-  const { q: raw, f: rawFilter } = await searchParams;
+  const { q: raw, f: rawFilter, p: rawPro } = await searchParams;
   const q = typeof raw === "string" ? raw : "";
   const filter = !q && isClientFilter(rawFilter) ? rawFilter : null;
   const now = new Date();
@@ -49,10 +52,26 @@ export default async function ClientesPage({ searchParams }: PageProps<"/cliente
   const { tenantId } = me;
   const today = todayStr();
   const [{ name: salonName } = { name: "" }] = await getDb().select({ name: tenants.name }).from(tenants).where(eq(tenants.id, tenantId));
-  const { all, total, due, statRows, giftFor, scoped } = await withTenant(tenantId, async (tx) => {
+  const { all, total, due, statRows, giftFor, scoped, pros, serveRows } = await withTenant(tenantId, async (tx) => {
     // Profissional: só as clientes dela (dona e gerente: todas, as mesmas consultas de antes)
     const scopeId = await scopeFor(tx, me);
+    // "Quem atende" é da dona e da gerente; salão de uma profissional só não ganha nada novo
+    const found =
+      scopeId == null
+        ? await tx
+            .select({
+              id: professionals.id,
+              name: professionals.displayName,
+              color: professionals.color,
+              active: professionals.active,
+            })
+            .from(professionals)
+            .orderBy(professionals.position)
+        : [];
+    const hasTeam = found.filter((p) => p.active).length > 1;
     return {
+      pros: hasTeam ? found : [],
+      serveRows: hasTeam ? await clientServeRows(tx) : [],
       scoped: scopeId != null,
       giftFor: await giftTextResolver(tx, tenantId, today),
       // Achada fora do recorte pelo telefone completo só serve ao agendar: a lista não mostra
@@ -65,7 +84,17 @@ export default async function ClientesPage({ searchParams }: PageProps<"/cliente
     };
   });
   const stats = new Map<string, Stats>(statRows.map((r) => [r.clientId, r]));
-  const list = filter ? applyClientFilter(all, stats, filter, now) : all;
+  const team = pros.length > 0;
+  const proMap = new Map(pros.map((p) => [p.id, p]));
+  const rowsByClient = new Map<string, ServeRow[]>();
+  for (const r of serveRows) rowsByClient.set(r.clientId, [...(rowsByClient.get(r.clientId) ?? []), r]);
+  const serves = new Map(
+    team ? all.map((c) => [c.id, whoServes(rowsByClient.get(c.id) ?? [], c.createdByProfessionalId, proMap)]) : [],
+  );
+  // Busca ignora o filtro por profissional
+  const pro = !q && team ? parseProFilter(rawPro, pros) : null;
+  const byPro = pro ? applyProFilter(all, serves, pro) : all;
+  const list = filter ? applyClientFilter(byPro, stats, filter, now) : byPro;
   const view = (c: (typeof all)[number]) => ({
     id: c.id,
     name: c.name,
@@ -101,7 +130,7 @@ export default async function ClientesPage({ searchParams }: PageProps<"/cliente
       <BulkProvider visibleIds={list.map((c) => c.id)}>
         <ClientsDesk clients={all.map(view)} summary={summary}>
           <div className="flex items-start justify-between gap-3">
-            <ClientCount total={total} shown={q || filter || list.length < total ? list.length : null} />
+            <ClientCount total={total} shown={q || filter || pro || list.length < total ? list.length : null} />
             <SelectButton />
           </div>
           <BulkHeader />
@@ -110,8 +139,9 @@ export default async function ClientesPage({ searchParams }: PageProps<"/cliente
             <ImportSheet google={canEditSalon(me.role)} />
             <NewClientSheet />
           </div>
-          {q ? null : <ClientFilters active={filter} />}
-          {filter ? null : <DueReturns items={dueItems} />}
+          {q || !team ? null : <ProFilter pros={pros} active={pro} f={filter} />}
+          {q ? null : <ClientFilters active={filter} pro={pro} />}
+          {filter || pro ? null : <DueReturns items={dueItems} />}
           {list.length === 0 ? (
             filter ? (
               <EmptyState
@@ -123,6 +153,8 @@ export default async function ClientesPage({ searchParams }: PageProps<"/cliente
                     : "Quando houver, elas aparecem aqui."
                 }
               />
+            ) : pro ? (
+              <EmptyState icon="users" title="Nenhum cliente aqui" description="Toque em Todas para ver a lista inteira." />
             ) : q ? (
               <EmptyState
                 icon="search"
@@ -140,7 +172,7 @@ export default async function ClientesPage({ searchParams }: PageProps<"/cliente
           ) : filter ? (
             <ul className="grid grid-cols-1 gap-2">
               {list.map((c) => (
-                <ClientRow key={c.id} client={view(c)} meta={statsLine(stats.get(c.id), now)} />
+                <ClientRow key={c.id} client={view(c)} meta={statsLine(stats.get(c.id), now)} serves={serves.get(c.id)} />
               ))}
             </ul>
           ) : (
@@ -161,7 +193,7 @@ export default async function ClientesPage({ searchParams }: PageProps<"/cliente
                   </h2>
                   <ul className="grid grid-cols-1 gap-2">
                     {g.items.map(({ c }) => (
-                      <ClientRow key={c.id} client={view(c)} meta={statsLine(stats.get(c.id), now)} />
+                      <ClientRow key={c.id} client={view(c)} meta={statsLine(stats.get(c.id), now)} serves={serves.get(c.id)} />
                     ))}
                   </ul>
                 </section>
