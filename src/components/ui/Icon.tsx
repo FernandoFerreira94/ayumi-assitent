@@ -5,6 +5,12 @@ import type { ReactNode } from "react";
  * Desenho simples que explica a ação sozinho; o texto do lado continua sendo o nome para leitores de tela.
  */
 const PATHS = {
+  userPlus: (
+    <>
+      <circle cx="10" cy="8" r="3.5" />
+      <path d="M3.5 19.5c.8-3.4 3.3-5 6.5-5s5.7 1.6 6.5 5M18 8v6M15 11h6" />
+    </>
+  ),
   check: <path d="M5 12.5l4.5 4.5L19 7.5" />,
   checkCircle: (
     <>

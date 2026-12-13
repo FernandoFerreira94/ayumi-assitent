@@ -4,7 +4,9 @@ import { DEFAULT_HOURS } from "@/features/hours/slots";
 import type { TeamMember } from "@/features/team/TeamList";
 
 vi.mock("@/features/team/actions", () => ({
-  addProfessional: vi.fn(),
+  addProfessionalFull: vi.fn(),
+  resendInvite: vi.fn(),
+  inviteDelivery: vi.fn(),
   cancelInvite: vi.fn(),
   saveTerms: vi.fn(),
   setMemberRole: vi.fn(),

@@ -46,6 +46,8 @@ export async function listProfessionals(tx: Tx) {
       color: professionals.color,
       active: professionals.active,
       position: professionals.position,
+      phone: professionals.phoneE164,
+      photoUpdatedAt: professionals.photoUpdatedAt,
     })
     .from(professionals)
     .orderBy(asc(professionals.position), asc(professionals.createdAt));
@@ -233,7 +235,7 @@ export async function phoneTaken(tx: Tx, phoneE164: string, exceptId?: string): 
  * pagamento continuam pendentes de a dona definir.
  */
 export async function writeProfile(tx: Tx, professionalId: string, p: Profile): Promise<ActionResult> {
-  if (await phoneTaken(tx, p.phoneE164, professionalId)) return fail("VALIDATION", "phone");
+  if (await phoneTaken(tx, p.phoneE164, professionalId)) return fail("PHONE_IN_TEAM", "phone");
   const rows = await tx
     .update(professionals)
     .set({

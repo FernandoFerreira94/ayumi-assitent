@@ -73,20 +73,6 @@ function refresh() {
   revalidatePath("/calendario");
 }
 
-export async function addProfessional(input: { name: string }): Promise<ActionResult<{ id: string }>> {
-  const p = nameSchema.safeParse(input);
-  if (!p.success) return fail("VALIDATION", "name");
-  const me = await manager();
-  if (!me) return fail("FORBIDDEN");
-  try {
-    const res = await withTenant(me.tenantId, (tx) => createProfessional(tx, me.tenantId, { name: p.data.name }));
-    if (res.ok) refresh();
-    return res;
-  } catch {
-    return fail("UNKNOWN");
-  }
-}
-
 const colorKeys = Object.keys(SERVICE_COLORS) as [ServiceColor, ...ServiceColor[]];
 const renameSchema = nameSchema.extend({ color: z.enum(colorKeys).nullable().optional() });
 
@@ -435,9 +421,9 @@ export async function addProfessionalFull(
   if (photo && !photo.ok) return photo;
   const { tenantId, userId } = me;
   try {
-    if (await isSalonPhone(tenantId, profile.phoneE164)) return fail("VALIDATION", "phone");
+    if (await isSalonPhone(tenantId, profile.phoneE164)) return fail("PHONE_IS_SALON", "phone");
     const res = await withTenant(tenantId, async (tx): Promise<ActionResult<{ id: string; invite: Invited }>> => {
-      if (await phoneTaken(tx, profile.phoneE164)) return fail("VALIDATION", "phone");
+      if (await phoneTaken(tx, profile.phoneE164)) return fail("PHONE_IN_TEAM", "phone");
       // Lidos antes de criar o novo, para nunca copiar dele mesmo
       const week =
         setupModeOf(profile.bond) === "salon"
@@ -473,7 +459,7 @@ export async function resendInvite(professionalId: string, phone?: string): Prom
   if (phone !== undefined && !fixed) return fail("VALIDATION", "phone");
   const { tenantId, userId } = me;
   try {
-    if (fixed && (await isSalonPhone(tenantId, fixed))) return fail("VALIDATION", "phone");
+    if (fixed && (await isSalonPhone(tenantId, fixed))) return fail("PHONE_IS_SALON", "phone");
     const members = await membersOf(tenantId);
     const hasLogin = members.some((m) => m.professionalId === professionalId);
     const res = await withTenant(tenantId, async (tx): Promise<ActionResult<{ invite: Invited; person: Person }>> => {
@@ -489,7 +475,7 @@ export async function resendInvite(professionalId: string, phone?: string): Prom
       if (!pro) return fail("NOT_FOUND");
       const phoneE164 = fixed ?? pro.phoneE164;
       if (!phoneE164) return fail("VALIDATION", "phone");
-      if (fixed && (await phoneTaken(tx, fixed, professionalId))) return fail("VALIDATION", "phone");
+      if (fixed && (await phoneTaken(tx, fixed, professionalId))) return fail("PHONE_IN_TEAM", "phone");
       const target = { role: "professional" as const, professionalId };
       const invite = await createInvite(tx, tenantId, userId, target, hasLogin, new Date(), pro.email);
       if (!invite.ok) return invite;

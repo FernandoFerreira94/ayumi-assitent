@@ -22,6 +22,8 @@ import {
   setMemberRole,
   type InviteLink,
 } from "./actions";
+import { ProInvite } from "./InviteResult";
+import { field, primary, quiet } from "./styles";
 import type { CommissionRow } from "./commission";
 import { PAYOUT_DETAILS_MAX, PAYOUT_LABEL, PAYOUT_METHODS, PIX_KEY_MAX, type Payout, type PayoutMethod } from "./payout";
 import { DEFAULT_TERMS, type Bond, type RentPeriod, type Terms } from "./terms";
@@ -64,14 +66,12 @@ export type TeamMember = {
   payout?: Payout | null;
   /** Comissão do mês (só para a dona, com a comissão ligada) */
   month: MonthSummary | null;
+  /** WhatsApp em E.164 (0143); sem ele o convite continua manual */
+  phone?: string | null;
+  photoUrl?: string | null;
 };
 
-export const field =
-  "min-h-12 w-full rounded-2xl border-[1.5px] border-line bg-surface px-4 text-base font-semibold text-fg outline-none focus:border-primary aria-invalid:border-fail";
-export const primary =
-  "btn-tint flex min-h-12 w-full items-center justify-center gap-2 rounded-full font-bold disabled:opacity-60";
-export const quiet =
-  "flex min-h-11 w-full items-center justify-center rounded-full bg-soft px-4 font-bold text-primary-text disabled:opacity-60";
+export { field, primary, quiet };
 const sectionLabel = "text-xs font-bold uppercase tracking-wide text-muted";
 
 export const day = (iso: string) => new Date(iso).toLocaleDateString("pt-BR", { day: "2-digit", month: "2-digit" });
@@ -743,7 +743,11 @@ function AccessSection({ pro, onDone, onChanged }: { pro: TeamMember; onDone: ()
             Convite pendente até {day(pro.invitedUntil)}. Gerar outro troca o link.
           </p>
         ) : null}
-        <InvitePanel target={{ role: "professional", professionalId: pro.id }} name={pro.name} onChanged={onChanged} />
+        {pro.phone ? (
+          <ProInvite professionalId={pro.id} name={pro.name} phone={pro.phone} onChanged={onChanged} />
+        ) : (
+          <InvitePanel target={{ role: "professional", professionalId: pro.id }} name={pro.name} onChanged={onChanged} />
+        )}
         {pro.inviteId ? (
           <button
             type="button"

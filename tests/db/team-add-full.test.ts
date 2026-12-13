@@ -100,13 +100,13 @@ d("cadastro completo do profissional e convite automático (Postgres real)", () 
     expect(await hoursOf(id)).toEqual([]);
   });
 
-  it("telefone de outro profissional ativo ou do salão: VALIDATION phone", async () => {
+  it("telefone de outro profissional ativo ou do salão: erro no campo phone", async () => {
     await added({ phone: "(12) 98200-0001" });
-    const bad = { ok: false, code: "VALIDATION", field: "phone" };
-    expect(await team.addProfessionalFull(input({ phone: "(12) 98200-0001" }))).toMatchObject(bad);
-    expect(await team.addProfessionalFull(input({ phone: "(12) 97777-6666" }))).toMatchObject(bad);
+    const bad = { ok: false, field: "phone" };
+    expect(await team.addProfessionalFull(input({ phone: "(12) 98200-0001" }))).toMatchObject({ ...bad, code: "PHONE_IN_TEAM" });
+    expect(await team.addProfessionalFull(input({ phone: "(12) 97777-6666" }))).toMatchObject({ ...bad, code: "PHONE_IS_SALON" });
     // número conectado no WhatsApp do salão, devolvido sem o nono dígito
-    expect(await team.addProfessionalFull(input({ phone: "(12) 98888-7777" }))).toMatchObject(bad);
+    expect(await team.addProfessionalFull(input({ phone: "(12) 98888-7777" }))).toMatchObject({ ...bad, code: "PHONE_IS_SALON" });
   });
 
   it("salão sem WhatsApp: profissional salvo, convite com falha WHATSAPP_OFFLINE", async () => {

@@ -6,9 +6,10 @@ import { Drawer } from "vaul";
 import { notify } from "@/components/feedback/toast";
 import { SidePanelClose, sheetClass, useSheetSide } from "@/components/ui/AdaptiveSheet";
 import { Icon } from "@/components/ui/Icon";
+import { DEFAULT_HOURS, type Day } from "@/features/hours/slots";
 import { formatBRL } from "@/lib/dates";
-import { ERROR_MESSAGES, type ErrorCode } from "@/lib/errors";
-import { addProfessional, cancelInvite } from "./actions";
+import { cancelInvite } from "./actions";
+import { NewProfessionalForm } from "./NewProfessionalForm";
 import { payoutLine } from "./payout";
 import {
   Dot,
@@ -17,7 +18,6 @@ import {
   RoleBadge,
   bondLine,
   day,
-  field,
   primary,
   quiet,
   type TeamMember,
@@ -65,6 +65,7 @@ export function TeamList({
   commissionEnabled = false,
   monthLabel = "",
   openId,
+  salonWeek = DEFAULT_HOURS,
 }: {
   team: TeamMember[];
   managers?: TeamManager[];
@@ -76,6 +77,8 @@ export function TeamList({
   monthLabel?: string;
   /** `?p=<id>` (atalho "Vínculo e comissão" da Gestão): a folha dessa profissional já abre. */
   openId?: string;
+  /** Expediente do salão (o da profissional padrão): o que o CLT novo copia. */
+  salonWeek?: Day[];
 }) {
   const router = useRouter();
   const side = useSheetSide();
@@ -115,7 +118,7 @@ export function TeamList({
                 onClick={() => show({ kind: "pro", id: t.id })}
                 className={`flex min-h-16 w-full items-center gap-3 px-4 py-3 text-left ${t.active ? "" : "opacity-55"}`}
               >
-                <Dot name={t.name} color={t.color} />
+                <Dot name={t.name} color={t.color} photoUrl={t.photoUrl} />
                 <span className="min-w-0 flex-1">
                   <b className="block truncate">{t.name}</b>
                   <span className="block truncate text-sm font-semibold text-muted">{subtitle(t, viewer)}</span>
@@ -165,7 +168,7 @@ export function TeamList({
                         show({ kind: "pro", id: t.id });
                       }}
                     >
-                      <Dot name={t.name} color={t.color} size="sm" />
+                      <Dot name={t.name} color={t.color} size="sm" photoUrl={t.photoUrl} />
                       {t.name}
                     </button>
                   </td>
@@ -262,24 +265,33 @@ export function TeamList({
             className={sheetClass(
               side,
               "fixed inset-x-0 bottom-0 mx-auto max-h-[min(86dvh,calc(100dvh-env(safe-area-inset-top)-28px))] max-w-[520px] overflow-y-auto rounded-t-3xl px-5 pb-[max(env(safe-area-inset-bottom),20px)] pt-4 outline-none",
-              sheet?.kind === "pro" ? "sheet sheet-solid z-50" : "sheet z-50",
+              sheet?.kind === "pro"
+                ? "sheet sheet-solid z-50"
+                : sheet?.kind === "new"
+                  ? "sheet z-50 md:!w-[min(760px,100vw)]"
+                  : "sheet z-50",
             )}
           >
             <SidePanelClose />
             <Drawer.Handle className="mb-3 md:hidden" />
             {sheet?.kind === "pro" && current ? (
               <Drawer.Title className="flex items-center gap-3 pb-3 text-xl font-bold">
-                <Dot name={current.name} color={current.color} />
+                <Dot name={current.name} color={current.color} photoUrl={current.photoUrl} />
                 <span className="min-w-0 flex-1 truncate">{current.name}</span>
                 <RoleBadge role={badgeOf(current)} />
               </Drawer.Title>
             ) : (
-              <Drawer.Title className="pb-1 text-xl font-bold">
+              <Drawer.Title className="flex items-center gap-3 pb-3 text-xl font-bold">
+                {sheet?.kind === "new" ? (
+                  <span aria-hidden="true" className="grid size-10 place-items-center rounded-2xl bg-primary text-white">
+                    <Icon name="userPlus" size={20} />
+                  </span>
+                ) : null}
                 {sheet?.kind === "new" ? "Novo profissional" : "Convidar gerente"}
               </Drawer.Title>
             )}
             <Drawer.Description className="sr-only">Equipe do estabelecimento</Drawer.Description>
-            {sheet?.kind === "new" ? <NewForm key={key} onDone={done} /> : null}
+            {sheet?.kind === "new" ? <NewProfessionalForm key={key} salonWeek={salonWeek} onDone={done} /> : null}
             {sheet?.kind === "admin" ? <InvitePanel key={key} target={{ role: "admin" }} onChanged={() => router.refresh()} /> : null}
             {sheet?.kind === "pro" && current ? (
               <ProfessionalSheet
@@ -297,46 +309,5 @@ export function TeamList({
         </Drawer.Portal>
       </Drawer.Root>
     </>
-  );
-}
-
-function NewForm({ onDone }: { onDone: () => void }) {
-  const [name, setName] = useState("");
-  const [error, setError] = useState<string | null>(null);
-  const [busy, setBusy] = useState(false);
-  return (
-    <form
-      className="grid gap-3 pb-2"
-      onSubmit={async (e) => {
-        e.preventDefault();
-        if (name.trim().length < 2) return setError("Informe o nome.");
-        setBusy(true);
-        const res = await addProfessional({ name });
-        setBusy(false);
-        if (!res.ok) return setError(res.code === "VALIDATION" ? "Informe o nome." : ERROR_MESSAGES[res.code as ErrorCode]);
-        notify.success("Profissional adicionado", "Agora você pode mandar o convite para o app");
-        onDone();
-      }}
-    >
-      <label className="grid gap-1.5 text-xs font-bold uppercase tracking-wide text-muted">
-        Nome
-        <input
-          value={name}
-          onChange={(e) => setName(e.target.value)}
-          maxLength={60}
-          autoComplete="off"
-          aria-invalid={error ? true : undefined}
-          className={`${field} normal-case tracking-normal`}
-        />
-      </label>
-      {error ? (
-        <p role="alert" className="text-sm font-semibold text-fail">
-          {error}
-        </p>
-      ) : null}
-      <button type="submit" disabled={busy} className={primary}>
-        {busy ? "Salvando…" : "Adicionar"}
-      </button>
-    </form>
   );
 }
