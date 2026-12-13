@@ -7,6 +7,8 @@ export function planStatusLine(v: PlanView): string {
   switch (v.state) {
     case "courtesy":
       return "Cortesia";
+    case "trial":
+      return v.trialEndsAt ? `Teste grátis até ${fmtPlanDay(v.trialEndsAt)}` : "Teste grátis";
     case "active":
       return `${name} · Ativo`;
     case "past_due":
