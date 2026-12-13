@@ -19,6 +19,7 @@ import { pixCopyPaste } from "@/features/wallet/pix-brcode";
 import { nextSendable } from "@/features/reminders/quiet";
 import { mapLinkUrl } from "@/features/salon/map-link";
 import { mpEnabled } from "@/features/payments/accounts";
+import { receiverOf } from "@/features/payments/receiver";
 import { openCharge } from "@/features/payments/charges";
 import { payLinkUrl } from "@/features/payments/urls";
 import { payRetryAt, setPayState } from "./pay-state";
@@ -73,6 +74,7 @@ async function loadBooking(tenantId: string, appointmentId: string) {
         service: serviceLabel,
         startsAt: appointments.startsAt,
         status: appointments.status,
+        professionalId: appointments.professionalId,
         awaitingOwner: appointments.awaitingOwner,
         holdUntil: appointments.publicHoldUntil,
         createdAt: appointments.createdAt,
@@ -91,7 +93,9 @@ async function loadBooking(tenantId: string, appointmentId: string) {
       .innerJoin(services, eq(services.id, appointments.serviceId))
       .where(eq(appointments.id, appointmentId)),
   );
-  return { t, a };
+  // Sinal e Pix vão para quem recebe este atendimento (quem aluga recebe no Pix dela)
+  const receiver = a ? await withTenant(tenantId, (tx) => receiverOf(tx, a.professionalId)) : undefined;
+  return { t, a, receiver };
 }
 type Salon = NonNullable<Awaited<ReturnType<typeof loadBooking>>["t"]>;
 type Booking = NonNullable<Awaited<ReturnType<typeof loadBooking>>["a"]>;
@@ -110,13 +114,13 @@ function composeBooking(
   t: Salon | undefined,
   a: Booking,
   now: Date,
-  pay: { left: number; payUrl: string | null; code: string | null; laterAt?: Date | null },
+  pay: { left: number; pixKey?: string | null; payUrl: string | null; code: string | null; laterAt?: Date | null },
   profileUrl: string | null = null,
 ) {
   const deposit = pay.left
     ? {
         cents: pay.left,
-        pixKey: t?.pixKey,
+        pixKey: pay.pixKey,
         copyPaste: !!pay.code,
         payUrl: pay.payUrl,
         full: isFullRequest(a.depositRequestedCents, a.owedCents),
@@ -146,10 +150,10 @@ function composeBooking(
 
 /** Prévia da mensagem de agendamento para a folha "Mensagens ao cliente" (não abre cobrança nem envia). */
 export async function bookingPreview(tenantId: string, appointmentId: string, now = new Date()): Promise<string | null> {
-  const { t, a } = await loadBooking(tenantId, appointmentId);
+  const { t, a, receiver } = await loadBooking(tenantId, appointmentId);
   if (!a) return null;
   const left = depositLeft(a);
-  const online = left > 0 && t?.depositMode === "mercadopago" && mpEnabled();
+  const online = left > 0 && receiver?.mode === "mercadopago" && mpEnabled();
   // Mesma regra do envio: link agendado para depois mostra só o dia, sem cobrança
   const laterAt = pendingLinkAt(a, left, now);
   return composeBooking(
@@ -157,7 +161,7 @@ export async function bookingPreview(tenantId: string, appointmentId: string, no
     t,
     a,
     now,
-    { left, payUrl: online && !laterAt ? PREVIEW_PAY_URL : null, code: null, laterAt },
+    { left, pixKey: receiver?.pixKey, payUrl: online && !laterAt ? PREVIEW_PAY_URL : null, code: null, laterAt },
     profileEligible(a, t) ? PREVIEW_PROFILE_URL : null,
   ).text;
 }
@@ -191,7 +195,7 @@ async function deliverBooking(
   opts: { onlyDeposit?: boolean; manual?: boolean },
 ): Promise<Outcome> {
   try {
-    const { t, a } = await loadBooking(tenantId, appointmentId);
+    const { t, a, receiver } = await loadBooking(tenantId, appointmentId);
     // Reserva do link esperando o pagamento: a cliente já está na página de pagamento; a mensagem sai quando pagar
     if (a?.holdUntil) return { r: "skipped", code: "NOT_ALLOWED" };
     // Só pelo WhatsApp do próprio estúdio: sem instância, não envia
@@ -225,17 +229,20 @@ async function deliverBooking(
     // Sinal pelo Mercado Pago: link da página de pagamento (o horário confirma sozinho). Sem conta ativa ou sem
     // tempo para o Pix (menos de 30 min), cai no Pix próprio como antes
     const charge =
-      left && !laterAt && t?.depositMode === "mercadopago" && mpEnabled()
+      left && !laterAt && receiver?.mode === "mercadopago" && mpEnabled()
         ? await withTenant(tenantId, (tx) => openCharge(tx, appointmentId, now)).catch((e) => {
             console.error(JSON.stringify({ level: "warn", msg: "booking_charge_failed", ...errCode(e) }));
             return null;
           })
         : null;
     const payUrl = charge ? payLinkUrl(charge.linkToken) : null;
-    const code = left && !laterAt && !payUrl ? pixCopyPaste({ key: t?.pixKey, name: t?.name, city: t?.city, cents: left }) : null;
+    const code =
+      left && !laterAt && !payUrl
+        ? pixCopyPaste({ key: receiver?.pixKey, name: receiver?.name, city: receiver?.city, cents: left })
+        : null;
     // Sinal pedido, link já devido e sem como pagar (sem Mercado Pago nem chave Pix): a reserva sai assim mesmo e o
     // worker manda a forma de pagar sozinho quando existir (pay-instructions)
-    const noWay = !!left && !laterAt && !payUrl && !t?.pixKey?.trim();
+    const noWay = !!left && !laterAt && !payUrl && !receiver?.pixKey?.trim();
     // 1º agendamento de cliente sem aniversário, com a chave ligada: leva o link para completar o cadastro
     const profileUrl = profileEligible(a, t)
       ? await profileUrlFor(
@@ -245,7 +252,7 @@ async function deliverBooking(
           now,
         )
       : null;
-    const { text, asReminder } = composeBooking(tenantId, t, a, now, { left, payUrl, code, laterAt }, profileUrl);
+    const { text, asReminder } = composeBooking(tenantId, t, a, now, { left, pixKey: receiver?.pixKey, payUrl, code, laterAt }, profileUrl);
     const res = await sendDirect(port, a.phone, text);
     if (!res.ok) {
       console.error(JSON.stringify({ level: "warn", msg: "booking_message_failed", code: res.code }));

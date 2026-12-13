@@ -5,7 +5,7 @@ import { revalidatePath } from "next/cache";
 import { cookies } from "next/headers";
 import { z } from "zod";
 import { getDb, withTenant } from "@/db/client";
-import { appointments, clients, paymentsOnline, services, tenants } from "@/db/schema";
+import { appointments, clients, paymentsOnline, professionals, services, tenants } from "@/db/schema";
 import { fail, ok, type ActionResult } from "@/lib/errors";
 import { requireTenant } from "@/lib/tenant";
 import { mayEditAppointments } from "@/features/team/guard";
@@ -279,6 +279,8 @@ export type BookingExtras = {
     name: string | null;
     fullName: boolean;
     pixKey: string | null;
+    /** Chave Pix de quem aluga, por profissional (troca a do salão na prévia). */
+    proPixKeys?: Record<string, string>;
     /** "Sessão 3 de 6 do seu pacote" vai na mensagem (Ajustes > Mensagens) */
     packageLine: boolean;
     /** WhatsApp ligado e mensagem de agendamento ativa: agendar manda algo para a cliente. */
@@ -312,6 +314,11 @@ export async function bookingExtras(): Promise<ActionResult<BookingExtras>> {
           })
           .from(tenants)
           .where(eq(tenants.id, tenantId));
+        // Quem aluga recebe no Pix dela: a prévia da folha troca a chave conforme a profissional escolhida
+        const renters = await tx
+          .select({ id: professionals.id, key: professionals.payoutDetails })
+          .from(professionals)
+          .where(and(eq(professionals.bond, "rent"), eq(professionals.payoutMethod, "pix")));
         return {
           recentClientIds: recent.map((r) => r.clientId),
           message: {
@@ -319,6 +326,7 @@ export async function bookingExtras(): Promise<ActionResult<BookingExtras>> {
             name: t?.name ?? null,
             fullName: t?.fullName ?? false,
             pixKey: t?.pixKey ?? null,
+            proPixKeys: Object.fromEntries(renters.flatMap((r) => (r.key?.trim() ? [[r.id, r.key.trim()]] : []))),
             packageLine: t?.packageLine ?? true,
             sends: !!t?.instance && t.bookingOn !== false,
           },

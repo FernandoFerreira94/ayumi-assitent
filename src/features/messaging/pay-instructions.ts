@@ -1,4 +1,5 @@
 import "server-only";
+import { receiverForAppointment } from "@/features/payments/receiver";
 import { and, desc, eq, gt, inArray, isNull, lte, or } from "drizzle-orm";
 import { getDb, withTenant } from "@/db/client";
 import { appointments, clients, messages, tenants } from "@/db/schema";
@@ -48,7 +49,7 @@ async function resendCode(
   appointmentId: string,
 ): Promise<{ ok: true } | { ok: false; code: ErrorCode }> {
   const [t] = await getDb()
-    .select({ instance: tenants.whatsappInstance, name: tenants.name, pixKey: tenants.pixKey, city: tenants.addressCity })
+    .select({ instance: tenants.whatsappInstance })
     .from(tenants)
     .where(eq(tenants.id, tenantId));
   const [a] = await withTenant(tenantId, (tx) =>
@@ -65,7 +66,9 @@ async function resendCode(
   );
   const port = t?.instance ? messagingForInstance(t.instance) : null;
   const left = a ? (a.requested ?? 0) - a.paid : 0;
-  const code = a && left > 0 ? pixCopyPaste({ key: t?.pixKey, name: t?.name, city: t?.city, cents: left }) : null;
+  const receiver = await withTenant(tenantId, (tx) => receiverForAppointment(tx, appointmentId));
+  const code =
+    a && left > 0 ? pixCopyPaste({ key: receiver?.pixKey, name: receiver?.name, city: receiver?.city, cents: left }) : null;
   // Nada a reenviar (pagou, sem chave reconhecida, sem telefone): o estado só se limpa
   if (!a?.phone || !code) return { ok: true };
   const res = await sendDirect(port, a.phone, code);

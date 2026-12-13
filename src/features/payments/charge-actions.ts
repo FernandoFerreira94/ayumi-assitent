@@ -1,5 +1,6 @@
 "use server";
 
+import { receiverForAppointment } from "./receiver";
 import { isUuid } from "@/lib/uuid";
 import { and, desc, eq, isNotNull } from "drizzle-orm";
 import { getDb, withTenant } from "@/db/client";
@@ -83,8 +84,8 @@ export async function onlineChargeAction(appointmentId: unknown): Promise<Online
   ] as const);
   if (!c) return null;
   // Pix próprio: o quadro do Mercado Pago não vale mais (só o que já foi pago continua no histórico do horário)
-  const [t] = await getDb().select({ mode: tenants.depositMode }).from(tenants).where(eq(tenants.id, tenantId));
-  if (t?.mode !== "mercadopago" && c.status !== "paid") return null;
+  const receiver = await withTenant(tenantId, (tx) => receiverForAppointment(tx, appointmentId));
+  if (receiver?.mode !== "mercadopago" && c.status !== "paid") return null;
   const link = lastPayLink(sent);
   const state =
     c.status === "paid"
@@ -129,8 +130,8 @@ export async function resendDepositLinkAction(appointmentId: unknown): Promise<A
   if (!writable.ok) return fail("ACCOUNT_READ_ONLY");
   const { tenantId } = writable;
   // "Mandar novo link" é do quadro do Mercado Pago: no Pix próprio o caminho é "Cobrar sinal" em Mensagens
-  const [t] = await getDb().select({ mode: tenants.depositMode }).from(tenants).where(eq(tenants.id, tenantId));
-  if (t?.mode !== "mercadopago") return fail("PAY_LINK_OFF");
+  const receiver = await withTenant(tenantId, (tx) => receiverForAppointment(tx, appointmentId));
+  if (receiver?.mode !== "mercadopago") return fail("PAY_LINK_OFF");
   const r = await sendDepositNow(appointmentId);
   return !r.ok && r.code === "APPOINTMENT_CLOSED" ? fail("PAY_LINK_CLOSED") : r;
 }
@@ -215,10 +216,11 @@ async function sendPayLink(appointmentId: unknown, kind: ChargeKind): Promise<Ac
   const now = new Date();
   try {
     const [t] = await getDb()
-      .select({ instance: tenants.whatsappInstance, mode: tenants.depositMode })
+      .select({ instance: tenants.whatsappInstance })
       .from(tenants)
       .where(eq(tenants.id, tenantId));
-    if (t?.mode !== "mercadopago") return fail("PAY_LINK_OFF");
+    const receiver = await withTenant(tenantId, (tx) => receiverForAppointment(tx, appointmentId));
+    if (receiver?.mode !== "mercadopago") return fail("PAY_LINK_OFF");
     const port = t?.instance ? messagingForInstance(t.instance) : null;
     if (!port) return fail("WHATSAPP_OFFLINE");
     const [a] = await withTenant(tenantId, (tx) =>

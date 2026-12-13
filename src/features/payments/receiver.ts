@@ -23,22 +23,25 @@ export async function receiverOf(tx: Tx, professionalId: string): Promise<Receiv
       method: professionals.payoutMethod,
       details: professionals.payoutDetails,
       displayName: professionals.displayName,
+      tenantId: professionals.tenantId,
     })
     .from(professionals)
     .where(eq(professionals.id, professionalId));
   const [t] = await tx
     .select({ mode: tenants.depositMode, pixKey: tenants.pixKey, name: tenants.name, city: tenants.addressCity })
-    .from(tenants);
+    .from(tenants)
+    .where(p ? eq(tenants.id, p.tenantId) : undefined);
   const ownKey = p?.bond === "rent" && p.method === "pix" ? p.details?.trim() : undefined;
   if (ownKey) return { payee: "professional", mode: "pix_key", pixKey: ownKey, name: p!.displayName, city: t?.city ?? null };
   return { payee: "salon", mode: t?.mode ?? null, pixKey: t?.pixKey ?? null, name: t?.name ?? "", city: t?.city ?? null };
 }
 
-export async function receiverForAppointment(tx: Tx, appointmentId: string): Promise<Receiver> {
+/** null = atendimento não existe (ou é de outro salão). */
+export async function receiverForAppointment(tx: Tx, appointmentId: string): Promise<Receiver | null> {
   const [a] = await tx
     .select({ professionalId: appointments.professionalId })
     .from(appointments)
     .where(eq(appointments.id, appointmentId));
-  if (!a) throw new Error(`Atendimento ${appointmentId} não encontrado ao decidir quem recebe`);
+  if (!a) return null;
   return receiverOf(tx, a.professionalId);
 }

@@ -1,4 +1,5 @@
 import "server-only";
+import { receiverForAppointment } from "./receiver";
 import { and, eq, isNull, sql } from "drizzle-orm";
 import { getDb, withTenant } from "@/db/client";
 import { appointments, clients, services, tenants } from "@/db/schema";
@@ -135,10 +136,6 @@ export async function sendDepositLinkNow(
     const [t] = await getDb()
       .select({
         instance: tenants.whatsappInstance,
-        name: tenants.name,
-        pixKey: tenants.pixKey,
-        city: tenants.addressCity,
-        mode: tenants.depositMode,
       })
       .from(tenants)
       .where(eq(tenants.id, tenantId));
@@ -156,6 +153,7 @@ export async function sendDepositLinkNow(
     if (!reserved) return { r: "skipped", code: "APPOINTMENT_CLOSED" };
 
     const left = (a.requested ?? 0) - a.paid;
+    const receiver = await withTenant(tenantId, (tx) => receiverForAppointment(tx, appointmentId));
     // Sem WhatsApp do estabelecimento o link não sai: falha (a dona é avisada), não "pulado"
     if (!port || !t) return { r: "failed", code: "WHATSAPP_OFFLINE", info };
 
@@ -168,7 +166,7 @@ export async function sendDepositLinkNow(
     // envio vão na mesma transação: se o WhatsApp recusar, o token não troca e o link que a cliente já tem continua
     // abrindo. Sem conta ativa ou sem tempo para o link, cai no Pix próprio, como na mensagem de agendamento
     let mp: { text: string; id: string | null; expiresAt: Date } | null = null;
-    if (t.mode === "mercadopago" && mpEnabled()) {
+    if (receiver?.mode === "mercadopago" && mpEnabled()) {
       try {
         mp = await withTenant(tenantId, async (tx) => {
           const charge = await openCharge(tx, appointmentId, now).catch((e) => {
@@ -193,18 +191,18 @@ export async function sendDepositLinkNow(
       }
     }
     // Sem cobrança do MP e sem chave Pix não há o que mandar: falha, em vez de "já te passo como pagar"
-    if (!mp && !t.pixKey?.trim()) {
+    if (!mp && !receiver?.pixKey?.trim()) {
       log("warn", "deposit_link_no_way_to_pay", {});
       await releaseSend(tenantId, appointmentId, now, claim.prev);
       return { r: "failed", code: "PAY_NO_WAY", info };
     }
-    const code = mp ? null : pixCopyPaste({ key: t.pixKey, name: t.name, city: t.city, cents: left });
+    const code = mp ? null : pixCopyPaste({ key: receiver?.pixKey, name: receiver?.name, city: receiver?.city, cents: left });
     let text: string;
     let externalId: string | null;
     if (mp) {
       ({ text, id: externalId } = mp);
     } else {
-      text = depositLinkText({ service: a.service, startsAt: a.startsAt, cents: left, full }, { pixKey: t.pixKey, copyPaste: !!code }, now);
+      text = depositLinkText({ service: a.service, startsAt: a.startsAt, cents: left, full }, { pixKey: receiver?.pixKey, copyPaste: !!code }, now);
       const res = await sendDirect(port, phone, text);
       if (!res.ok) {
         log("warn", "deposit_link_failed", { code: res.code });

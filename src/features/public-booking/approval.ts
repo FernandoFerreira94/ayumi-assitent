@@ -1,3 +1,4 @@
+import { receiverForAppointment } from "@/features/payments/receiver";
 import { and, eq } from "drizzle-orm";
 import type { Tx } from "@/db/client";
 import { appointments, paymentAccounts, tenants } from "@/db/schema";
@@ -38,7 +39,9 @@ export async function approvePublicBooking(
       .from(tenants)
       .leftJoin(paymentAccounts, eq(paymentAccounts.tenantId, tenants.id));
     const payout = payoutOf({ mode: t?.mode, pixKey: t?.pixKey, mpOn: mpEnabled(), accountActive: t?.account === "active" });
-    if (payoutNeedsSetup(payout)) return fail("PAY_NO_WAY");
+    // Quem aluga e tem Pix recebe direto, mesmo que o salão ainda não tenha como receber
+    const own = (await receiverForAppointment(tx, appointmentId))?.payee === "professional";
+    if (!own && payoutNeedsSetup(payout)) return fail("PAY_NO_WAY");
     depositRequestedCents = pay.kind === "full" ? a.price : pay.cents;
   }
   const rows = await tx

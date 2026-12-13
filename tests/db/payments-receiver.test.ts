@@ -72,6 +72,6 @@ d("receiverOf (Postgres real)", () => {
 
   it("receiverForAppointment usa a profissional do atendimento", async () => {
     const r = await db.withTenant(T, (tx) => receiver.receiverForAppointment(tx, appt));
-    expect(r.payee).toBe("professional");
+    expect(r?.payee).toBe("professional");
   });
 });

@@ -156,11 +156,12 @@ d("agendamento online: reserva do link vence e pagamento zera a reserva (Postgre
           tx,
           id,
           { client: "Bia Souza", service: "Limpeza", startsAt: new Date(STARTS), deposit: { cents: 3000 } },
-          { depositMode: "mercadopago", pixKey: "11987654321" },
+          {},
           NOW,
           async () => ({ id: "x" }),
         ),
       );
+    await admin`update tenants set pix_key = '11987654321' where id = ${T}`;
     const open = await hold(min(10));
     const r1 = await due(open.id);
     expect(r1.text).toContain("/p/");
