@@ -13,7 +13,8 @@ export function openShortcutsHelp() {
 /** Mesmas teclas de `lib/shortcuts.ts`. Teclas trocadas lá precisam trocar aqui. */
 const ROWS: { label: string; keys: string[] }[] = [
   { label: "Novo agendamento", keys: ["N"] },
-  { label: "Buscar", keys: ["/"] },
+  { label: "Buscar no Bubbly", keys: ["Ctrl", "K"] },
+  { label: "Buscar nesta tela", keys: ["/"] },
   { label: "Dia anterior / seguinte (Painel)", keys: ["←", "→"] },
   { label: "Voltar para hoje (Painel)", keys: ["T"] },
   { label: "Ver esta lista", keys: ["?"] },

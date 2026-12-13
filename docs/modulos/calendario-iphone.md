@@ -1,5 +1,9 @@
 # Calendário do iPhone (link assinado ICS + leitura do iCloud)
 
+Atualizado em 07/12/2026 (main em #384).
+
+**Em linguagem simples:** é a ponte entre o Bubbly e o Calendário do iPhone. A profissional pode ver os agendamentos no iPhone por um link que o próprio iPhone atualiza, e também trazer os compromissos do calendário dela para o Bubbly, que passam a ocupar o horário. Nada disso altera o calendário original.
+
 **Duas direções, cada uma liga separado** (Ajustes > Calendários, interruptor que abre o sheet):
 1. **iPhone → app (PR eventos externos, 13/11):** lê um calendário do iCloud com "Calendário Público" ligado (link `webcal://pXX-caldav.icloud.com/published/...`, só leitura). Os eventos entram como `blocks.source='icloud'` (cinza, ocupam horário). Título com nome de cliente cadastrada mostra "Parece um atendimento" + **Transformar em agendamento**.
 2. **app → iPhone (#115):** o link assinado abaixo.
@@ -22,8 +26,9 @@
 - **Vários calendários (0061, 25/11):** um link por calendário em `icloud_calendars` (nome lido de `X-WR-CALNAME` por `icsCalendarName`, `event_count`, `synced_at`, `sync_error`; até 10 por estúdio; FORCE RLS). `blocks.icloud_calendar_id` (cascade): cada calendário só refaz/apaga os seus. No sheet: lista com nome + "Lido às HH:MM · N eventos na agenda" ou o erro em vermelho (`icloud-view.ts`), "Tirar" por calendário e "Adicionar outro calendário". Colar o mesmo link de novo só relê. `tenants.icloud_calendar_url` ficou sem uso (remover depois).
 - `icloud-server.ts`: `fetchIcloudIcs` (redirect manual revalidando host, 10 s, 2 MB), `readIcloud` (rede + ICS, sem banco), `storeIcloudRead`, `listIcloudCalendars`, `importIcloudCalendar` (lê todos; um com erro não segura os outros) (chamado via `blocks/external-sync.syncExternalCalendars` em `DaySchedule`, Vagas e no layout do Calendário, junto com o Google; no máximo a cada 2 min por estúdio; nunca lança, loga só o tipo do erro).
 - Repetição: o iCloud expande RRULE/EXDATE/RECURRENCE-ID na janela (14 dias atrás a 180 à frente, uma linha por ocorrência); o Google usa `singleEvents=true` (mesma janela). Os dois aparecem cinza também no **mês** do Calendário (`calendar/data.ts`).
-- `icloud-import.ts`: `importIcloudEvents` (upsert por `external_uid`; não duplica atendimento nem evento do Google com mesmo início+fim; apaga o que sumiu na janela, exceto os convertidos), `clearIcloudEvents`.
+- `icloud-import.ts`: `importIcloudEvents` (upsert **em lote** de até 500 linhas por INSERT desde 01/12, #296, para não fazer N+1 ao abrir a agenda; uid repetido no lote é descartado; upsert por `external_uid`; não duplica atendimento nem evento do Google com mesmo início+fim; apaga o que sumiu na janela, exceto os convertidos), `clearIcloudEvents`.
 - `match.ts`: `guessAppointment(título, clientes, serviços)`: nome completo, ou primeiro nome se for único; palavra inteira, sem acento; serviço mais longo primeiro. Sem cliente = "outro evento". IA (Haiku) para ambíguos ficou para depois.
+- Aviso à cliente ao converter (02/12): ao transformar o evento em agendamento, o aviso pelo WhatsApp vem desmarcado (padrão "não") e a dona liga se quiser (ver [agenda.md](agenda.md)). Primeiro acesso: a agenda do celular é opcional ("Usar só a agenda do Bubbly", resultado `calendar: "bubbly"`), e o `IphoneCalendarCard` é reusado na entrada.
 - Conversão: `createAppointment` com `fromBlockId` → `blocks/core.convertExternalBlock` (marca `converted_at`, na mesma transação; se o agendamento falhar, desfaz). Bloco convertido sai de `listBlocks`/`overlapsBlock`. Vale para Google e iCloud; o detalhe pede para apagar o evento original.
 - Actions: `saveIcloudCalendar` (lê uma vez antes de salvar; devolve nome e nº de eventos), `removeIcloudCalendar(id?)` (sem id = todos).
 - O link do iCloud nunca vai para a tela (só um booleano) nem para log.

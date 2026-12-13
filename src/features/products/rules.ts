@@ -39,10 +39,29 @@ export function expenseTooBig(qty: number, unitCostCents: number): boolean {
   return Math.abs(qty) * unitCostCents >= EXPENSE_LIMIT_CENTS;
 }
 
-/** "Contei 7" com 9 no sistema vira −2; contagem igual não gera linha (o banco recusa qty 0). */
-export function countToMove(current: number, counted: number): number | null {
+/** Contagem acima do sistema dentro de "Tirar do estoque": quem tem mais usa "Chegou mercadoria". */
+export class CountAboveStockError extends Error {
+  constructor() {
+    super("Contagem acima do estoque em Tirar do estoque");
+  }
+}
+
+/**
+ * "Contei 7" com 9 no sistema vira −2; contagem igual não gera linha (o banco recusa qty 0).
+ * `lowerOnly` (folha "Tirar do estoque"): contar mais do que o sistema tem lança `CountAboveStockError`.
+ */
+export function countToMove(current: number, counted: number, opts?: { lowerOnly?: boolean }): number | null {
   const diff = counted - current;
+  if (opts?.lowerOnly && diff > 0) throw new CountAboveStockError();
   return diff === 0 ? null : diff;
+}
+
+/** Folha de estoque: "in" = Chegou mercadoria (só soma), "out" = Tirar do estoque (só tira). */
+export type StockSheetMode = "in" | "out";
+
+/** Tipos que cada folha oferece. Nenhum tipo de "out" soma, e "in" não tira. */
+export function stockSheetKinds(mode: StockSheetMode): ("purchase" | "internal_use" | "loss" | "count")[] {
+  return mode === "in" ? ["purchase"] : ["internal_use", "loss", "count"];
 }
 
 /** A pessoa digita quantidade positiva; o sinal vem do tipo. Contagem já chega com sinal (countToMove). */
@@ -145,4 +164,46 @@ export function suggestionsFor(segments: readonly string[]): Suggestion[] {
   const lists = segments.length ? segments.map((s) => BY_SEGMENT[s as Segment] ?? DEFAULT) : [DEFAULT];
   const seen = new Set<string>();
   return lists.flat().filter((s) => !seen.has(s.name) && seen.add(s.name));
+}
+
+/** Movimento do mês para o card "Entrou de mercadoria": `qty` com sinal, `day` no fuso de Brasília. */
+export type MonthMove = { kind: StockKind; qty: number; day: number; unitCostCents: number | null };
+
+export type MonthSummary = {
+  /** Custo do que entrou (compras), sem lucro */
+  inCents: number;
+  inQty: number;
+  purchases: number;
+  /** Custo das compras por semana do mês (dias 1–7, 8–14, 15–21, 22 em diante) */
+  weeks: [number, number, number, number];
+  /** Custo do que saiu em uso no salão (líquido: estorno de atendimento devolve) */
+  usedCents: number;
+  lossCents: number;
+};
+
+/** Resumo do mês. Compra sem custo conta na quantidade, não no valor; contagem não entra (é ajuste). */
+export function monthSummary(moves: MonthMove[]): MonthSummary {
+  const s: MonthSummary = { inCents: 0, inQty: 0, purchases: 0, weeks: [0, 0, 0, 0], usedCents: 0, lossCents: 0 };
+  for (const m of moves) {
+    const cost = m.unitCostCents ?? 0;
+    if (m.kind === "purchase") {
+      s.inQty += m.qty;
+      s.inCents += m.qty * cost;
+      if (m.qty > 0) s.purchases += 1;
+      s.weeks[Math.min(3, Math.floor((m.day - 1) / 7))] += m.qty * cost;
+    } else if (m.kind === "internal_use") s.usedCents -= m.qty * cost;
+    else if (m.kind === "loss") s.lossCents -= m.qty * cost;
+  }
+  return s;
+}
+
+/** Margem média (sobre o preço) dos produtos de revenda com preço e custo; null quando nenhum tem. */
+export function resaleMarginPct(
+  rows: { useKind: UseKind; priceCents: number | null; costCents: number | null }[],
+): number | null {
+  const margins = rows
+    .filter((r) => r.useKind !== "internal")
+    .map((r) => marginPct(r.priceCents, r.costCents))
+    .filter((m): m is number => m !== null);
+  return margins.length ? Math.round(margins.reduce((a, b) => a + b, 0) / margins.length) : null;
 }

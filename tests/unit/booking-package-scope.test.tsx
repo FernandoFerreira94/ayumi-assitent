@@ -23,10 +23,16 @@ const promo = {
   maxClients: null,
   professionalIds: ["ana"],
 };
-const world = vi.hoisted(() => ({ packages: [] as unknown[], promos: [] as unknown[], slots: ["10:00"] }));
+const world = vi.hoisted(() => ({ packages: [] as unknown[], promos: [] as unknown[], slots: ["10:00"], sells: true }));
 
 vi.mock("@/features/wallet/actions", () => ({
-  loadClientPackages: vi.fn(async () => ({ ok: true, data: world.packages })),
+  loadClientPackages: vi.fn(async () => ({
+    ok: true,
+    data: { packages: world.packages, boughtTemplateIds: [], pendingServiceIds: [] },
+  })),
+  loadPackageTemplates: vi.fn(async () =>
+    world.sells ? { ok: true, data: { templates: [], validDays: 90 } } : { ok: false, code: "FORBIDDEN" },
+  ),
   loadRunningPromotions: vi.fn(async () => ({ ok: true, data: world.promos })),
 }));
 vi.mock("@/features/clients/birthday-actions", () => ({ loadBirthdayGift: vi.fn(async () => ({ ok: true, data: null })) }));
@@ -71,6 +77,7 @@ describe("agendar: pacote só com outra profissional", () => {
     world.packages = [pacote];
     world.promos = [];
     world.slots = ["10:00"];
+    world.sells = true;
     window.matchMedia ??= (q: string) =>
       ({
         matches: false,
@@ -100,6 +107,15 @@ describe("agendar: pacote só com outra profissional", () => {
     await userEvent.click(await screen.findByRole("button", { name: "Trocar para a Bia" }));
     expect(await screen.findByRole("group", { name: "Quem atende" })).toBeInTheDocument();
     expect(chosenPro(container)).toBe("bia");
+  });
+
+  it("sem poder vender pacote (profissional sem a chave) não oferece um no Conferir", async () => {
+    world.packages = [];
+    world.sells = false;
+    booking("ana");
+    await screen.findByRole("button", { name: "Agendar" });
+    await new Promise((r) => setTimeout(r, 0));
+    expect(screen.queryByRole("button", { name: "Oferecer pacote" })).toBeNull();
   });
 
   it("promoção de outra profissional não aparece", async () => {

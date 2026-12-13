@@ -17,6 +17,7 @@ function row(id: string, created: number, seen: number | null): UsageRow {
     whatsapp: false,
     clients: 0,
     apptsMonth: 0,
+    apptsCreatedMonth: 0,
     systemMsgsMonth: 0,
     phoneMsgsMonth: 0,
     failedMsgsMonth: 0,

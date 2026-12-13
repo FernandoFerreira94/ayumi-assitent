@@ -1,6 +1,7 @@
 import { BackButton } from "@/components/nav/BackButton";
 import { HeaderMenu } from "@/components/nav/HeaderMenu";
 import { NotificationBell } from "@/components/nav/NotificationBell";
+import { SearchButton } from "@/components/nav/SearchButton";
 import { InstallHeaderButton } from "@/features/install/InstallGuide";
 import { pageMainClass } from "./page-main";
 
@@ -43,6 +44,7 @@ export function PageShell({
           {subtitle ? <p className="truncate text-xs font-semibold text-muted md:text-sm">{subtitle}</p> : null}
         </div>
         <div className="flex items-center justify-end gap-2">
+          <SearchButton />
           <div data-tour="bell">
             <NotificationBell />
           </div>

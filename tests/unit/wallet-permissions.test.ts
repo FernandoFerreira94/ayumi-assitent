@@ -3,7 +3,7 @@ import { beforeEach, describe, expect, it, vi } from "vitest";
 
 const me = { userId: "u1", tenantId: "t1", role: "owner" as string, professionalId: null as string | null };
 vi.mock("next/cache", () => ({ revalidatePath: vi.fn() }));
-vi.mock("@/lib/tenant", () => ({ requireTenant: vi.fn(async () => me) }));
+vi.mock("@/lib/tenant", () => ({ requireTenant: vi.fn(async () => me), requireWritableTenant: vi.fn(async () => me) }));
 // O que passa da checagem chega ao banco; aqui o banco só responde vazio
 vi.mock("@/db/client", () => ({ withTenant: vi.fn(async () => []), getDb: vi.fn() }));
 vi.mock("@/features/blocks/external-sync", () => ({ syncExternalCalendars: vi.fn() }));
@@ -54,6 +54,15 @@ const OFFERS: Calls = [
 ];
 const CALLS: Calls = [...SALON, ...OFFERS];
 
+/** Cobrança de um pacote já vendido (link, restante, cancelar): a profissional só no que vale só com ela. */
+const SALES: Calls = [
+  ["sendPackageLinkNowAction", () => wallet.sendPackageLinkNowAction(ID)],
+  ["resendPackageLinkAction", () => wallet.resendPackageLinkAction(ID)],
+  ["packageBalanceAction", () => wallet.packageBalanceAction({ id: ID, op: "received", method: "pix" })],
+  ["setPackageLinkAtAction", () => wallet.setPackageLinkAtAction(ID, "2031-05-05", "10:00")],
+  ["cancelPackageSaleAction", () => wallet.cancelPackageSaleAction(ID)],
+];
+
 describe("carteira, pacotes, promoções e retorno: só a dona mexe (gerente sem dinheiro do salão, segmento 1)", () => {
   beforeEach(() => vi.clearAllMocks());
 
@@ -66,6 +75,13 @@ describe("carteira, pacotes, promoções e retorno: só a dona mexe (gerente sem
   it.each(OFFERS)("profissional sem a chave recebe FORBIDDEN e só a chave é consultada: %s", async (_name, call) => {
     Object.assign(me, { role: "professional", professionalId: "p1" });
     vi.mocked(withTenant).mockResolvedValueOnce(null);
+    expect(await call()).toMatchObject({ ok: false, code: "FORBIDDEN" });
+    expect(withTenant).toHaveBeenCalledTimes(1);
+  });
+
+  it.each(SALES)("profissional não mexe na cobrança de pacote que não é dela: %s", async (_name, call) => {
+    Object.assign(me, { role: "professional", professionalId: "p1" });
+    vi.mocked(withTenant).mockResolvedValueOnce(false);
     expect(await call()).toMatchObject({ ok: false, code: "FORBIDDEN" });
     expect(withTenant).toHaveBeenCalledTimes(1);
   });

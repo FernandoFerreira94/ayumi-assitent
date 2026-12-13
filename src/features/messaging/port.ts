@@ -4,6 +4,8 @@ export interface MessagingPort {
   sendText(toE164: string, text: string): Promise<{ id: string | null }>;
   /** Vídeo por URL pública, com legenda (usado pelo bot da Bubbly; os salões não mandam vídeo). */
   sendVideo?(toE164: string, url: string, caption: string): Promise<{ id: string | null }>;
+  /** Foto avulsa da dona (JPEG em base64, sem guardar o arquivo em lugar nenhum), com legenda opcional. */
+  sendImage?(toE164: string, base64: string, caption: string): Promise<{ id: string | null }>;
 }
 
 /** WhatsApp desconectado/credencial inválida: precisa reconectar. */

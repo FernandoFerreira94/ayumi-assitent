@@ -23,6 +23,7 @@ import { promotionViews, templateViews } from "@/features/wallet/views";
 import { WalletRulesSheet } from "@/features/wallet/WalletRulesSheet";
 import { formatShortDate, formatTime, todayStr } from "@/lib/dates";
 import { requireTenantFor } from "@/lib/tenant";
+import { phoneLabel } from "@/lib/phone";
 
 export const metadata: Metadata = { title: "Planos" };
 
@@ -50,17 +51,22 @@ export default async function PlanosPage({ searchParams }: PageProps<"/planos">)
     sold: await listSoldPackages(tx),
     salon: (
       await tx
-        .select({ name: tenants.name, address: tenants.address, instagram: tenants.instagram })
+        .select({
+          name: tenants.name,
+          address: tenants.address,
+          instagram: tenants.instagram,
+          depositMode: tenants.depositMode,
+        })
         .from(tenants)
         .where(eq(tenants.id, tenantId))
-    )[0] ?? { name: "", address: null, instagram: null },
+    )[0] ?? { name: "", address: null, instagram: null, depositMode: "pix_key" as const },
     svcs: await tx
       .select({ id: services.id, name: services.name, priceCents: services.priceCents })
       .from(services)
       .where(and(eq(services.active, true), eq(services.bookable, true)))
       .orderBy(asc(services.position), asc(services.name)),
     people: await tx
-      .select({ id: clients.id, label: clients.name })
+      .select({ id: clients.id, label: clients.name, phoneE164: clients.phoneE164 })
       .from(clients)
       .where(and(isNull(clients.anonymizedAt), clientScope(await scopeFor(tx, me))))
       .orderBy(asc(clients.name)),
@@ -91,6 +97,16 @@ export default async function PlanosPage({ searchParams }: PageProps<"/planos">)
         expiresOn: p.expiresOn,
         left: p.left,
         next: p.nextAt ? `${formatShortDate(todayStr(p.nextAt))} às ${formatTime(p.nextAt)}` : null,
+        payState: p.payState === "cancelled" ? "paid" : p.payState,
+        priceCents: p.priceCents,
+        paidCents: p.paidCents,
+        awaitingCents: p.awaitingCents,
+        linkAt: p.linkAt ? p.linkAt.toISOString() : null,
+        linkExpired: p.linkExpired,
+        balanceCents: p.balanceCents,
+        balanceLinkAt: p.balanceLinkAt ? p.balanceLinkAt.toISOString() : null,
+        balanceLinkExpired: p.balanceLinkExpired,
+        hasPhone: p.hasPhone,
       }),
     ),
     today,
@@ -139,7 +155,10 @@ export default async function PlanosPage({ searchParams }: PageProps<"/planos">)
             <div className="grid gap-3">
               {data.people.length ? (
                 <div className="justify-self-start">
-                  <SellFromPlans clients={data.people} />
+                  <SellFromPlans
+                    clients={data.people.map((c) => ({ id: c.id, label: c.label, phone: phoneLabel(c.phoneE164) }))}
+                    linkEnabled={data.salon.depositMode === "mercadopago"}
+                  />
                 </div>
               ) : null}
               <SoldPackages current={groups.current} past={groups.past} />

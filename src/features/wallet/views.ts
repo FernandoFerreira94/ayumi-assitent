@@ -118,7 +118,7 @@ export function templateView(
   const ref = referenceService(t.services) ?? { priceCents: t.servicePriceCents };
   const priced = packagePrice(t, ref.priceCents);
   const full = t.sessionsTotal * ref.priceCents;
-  const names = t.services.map((x) => x.name);
+  const serviceNames = t.services.map((x) => x.name);
   const left = t.maxClients === null ? null : Math.max(0, t.maxClients - t.soldClients);
   const days = t.validDays ?? defaultDays;
   return {
@@ -131,8 +131,8 @@ export function templateView(
     left,
     facts: packageFacts({
       ...t,
-      autoName: t.name === autoPackageName(t, names),
-      serviceNames: names,
+      autoName: t.name === autoPackageName(t, serviceNames),
+      serviceNames,
       priceCents: priced,
       unitCents: ref.priceCents,
       validDays: days,

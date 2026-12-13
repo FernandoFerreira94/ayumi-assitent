@@ -149,4 +149,15 @@ d("reforço único de confirmação (Postgres real)", () => {
     expect(asked.every((i) => i === "studio-n")).toBe(true);
     expect(sent.some((m) => m.startsWith("+5511911110000"))).toBe(false);
   });
+
+  it("não manda o 2º aviso enquanto o link do sinal está agendado", async () => {
+    sent.length = 0;
+    await admin`delete from appointments where tenant_id = ${T}`;
+    await admin`update tenants set second_reminder_hours = 3 where id = ${T}`;
+    const a = await add("2026-11-10T18:00:00Z", "2026-11-09T18:00:00Z");
+    await admin`update appointments set deposit_requested_cents = 3000, deposit_link_at = '2026-11-10T16:00:00Z' where id = ${a}`;
+    await runReminders(portFor, at("2026-11-10T15:30:00Z"));
+    expect(sent).toHaveLength(0);
+    expect((await admin`select nudge_sent_at from appointments where id = ${a}`)[0].nudge_sent_at).toBeNull();
+  });
 });

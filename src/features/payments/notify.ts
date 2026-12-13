@@ -1,8 +1,10 @@
 import "server-only";
 import { and, eq } from "drizzle-orm";
+import { owedCentsSql } from "@/features/wallet/core";
 import { getDb, withTenant } from "@/db/client";
-import { appointments, clients, paymentsOnline, services, tenants } from "@/db/schema";
+import { appointments, clientPackages, clients, paymentsOnline, services, tenants } from "@/db/schema";
 import { serviceLabel } from "@/features/appointments/core";
+import { depositWord, isFullRequest } from "@/features/appointments/reservation";
 import { sendDueDepositNotices } from "@/features/messaging/deposit-send";
 import { messagingForInstance } from "@/features/messaging/evolution";
 import { sendToAll } from "@/features/push/core";
@@ -50,6 +52,8 @@ async function notifyOwnerPaid(tenantId: string, now: Date) {
         service: serviceLabel,
         startsAt: appointments.startsAt,
         professionalId: appointments.professionalId,
+        requested: appointments.depositRequestedCents,
+        owed: owedCentsSql,
       })
       .from(paymentsOnline)
       .innerJoin(appointments, eq(appointments.id, paymentsOnline.appointmentId))
@@ -61,7 +65,7 @@ async function notifyOwnerPaid(tenantId: string, now: Date) {
         tx,
         push,
         {
-          title: `${firstName(p.client)} pagou ${p.kind === "balance" ? "o restante" : "o sinal"} 💜`,
+          title: `${firstName(p.client)} pagou ${p.kind === "balance" ? "o restante" : isFullRequest(p.requested, p.owed) ? "o total" : "o sinal"} 💜`,
           body: `${formatBRL(p.amountCents)}${p.method === "pix" ? " por Pix" : p.method === "cartao" ? " no cartão" : ""}. ${p.service} ${slotLabel(p.startsAt, now)}${p.kind === "balance" ? "." : " confirmado."}`,
           url: `/agenda?d=${new Intl.DateTimeFormat("en-CA", { timeZone: "America/Sao_Paulo" }).format(p.startsAt)}`,
           tag: "sinal-pago",
@@ -80,11 +84,64 @@ export type Outcome = { applied: Applied; chargeId: string; amountCents: number 
  * (não lançado: conferir no Mercado Pago). Chamar depois do commit. Nunca lança.
  */
 export async function notifyOwnerOutcome(tenantId: string, o: Outcome, now = new Date()): Promise<void> {
-  if (o.applied !== "refunded" && o.applied !== "late_credit" && o.applied !== "mismatch") return;
+  if (
+    o.applied !== "refunded" &&
+    o.applied !== "late_credit" &&
+    o.applied !== "mismatch" &&
+    o.applied !== "package_credit" &&
+    o.applied !== "package_paid"
+  )
+    return;
   try {
     const push = pushFromEnv();
     if (!push) return;
     await withTenant(tenantId, async (tx) => {
+      // Cobrança de pacote (sinal ou restante): não tem horário, então não passa pela consulta de atendimento abaixo
+      const [pc] = await tx
+        .select({
+          client: clients.name,
+          kind: paymentsOnline.kind,
+          clientPackageId: paymentsOnline.clientPackageId,
+          cancelledAt: clientPackages.cancelledAt,
+        })
+        .from(paymentsOnline)
+        .innerJoin(clients, eq(clients.id, paymentsOnline.clientId))
+        .leftJoin(clientPackages, eq(clientPackages.id, paymentsOnline.clientPackageId))
+        .where(eq(paymentsOnline.id, o.chargeId));
+      if (pc?.clientPackageId) {
+        const who = firstName(pc.client);
+        const rest = pc.kind === "package_balance";
+        const noun = rest ? "restante" : "pacote";
+        if (o.applied === "package_paid") {
+          if (!rest) return;
+          await sendToAll(tx, push, {
+            title: `${who} pagou o restante do pacote`,
+            body: `${formatBRL(o.amountCents)} pelo Mercado Pago. O pacote está quitado.`,
+            url: "/clientes",
+            tag: "pacote-restante-pago",
+          });
+          return;
+        }
+        const msg =
+          o.applied === "package_credit"
+            ? {
+                title: pc.cancelledAt
+                  ? `${who} pagou ${rest ? "o restante de " : ""}um pacote cancelado; o valor virou crédito`
+                  : `${who} pagou ${rest ? "o restante do pacote" : "o pacote"} duas vezes; o valor virou crédito`,
+                body: `${formatBRL(o.amountCents)} pelo Mercado Pago entrou como crédito na ficha da cliente.`,
+                tag: "pacote-credito",
+              }
+            : o.applied === "refunded"
+              ? {
+                  title: `O pagamento do ${noun} de ${who} foi estornado`,
+                  body: `${formatBRL(o.amountCents)} voltou pelo Mercado Pago e saiu do extrato da cliente.${rest ? " O restante voltou a ficar em aberto." : ""}`,
+                  tag: "pacote-estornado",
+                }
+              : null;
+        if (msg) await sendToAll(tx, push, { title: msg.title, body: msg.body, url: "/clientes", tag: msg.tag });
+        return;
+      }
+      if (o.applied === "package_credit" || o.applied === "package_paid") return;
       const [c] = await tx
         .select({
           client: clients.name,
@@ -92,6 +149,8 @@ export async function notifyOwnerOutcome(tenantId: string, o: Outcome, now = new
           kind: paymentsOnline.kind,
           service: serviceLabel,
           startsAt: appointments.startsAt,
+          requested: appointments.depositRequestedCents,
+          owed: owedCentsSql,
         })
         .from(paymentsOnline)
         .innerJoin(appointments, eq(appointments.id, paymentsOnline.appointmentId))
@@ -101,16 +160,16 @@ export async function notifyOwnerOutcome(tenantId: string, o: Outcome, now = new
       if (!c) return;
       const who = firstName(c.client);
       const slot = `${c.service} ${slotLabel(c.startsAt, now)}`;
-      const what = c.kind === "balance" ? "restante" : "sinal";
+      const what = c.kind === "balance" ? "restante" : depositWord(isFullRequest(c.requested, c.owed)).noun;
       const msg =
         o.applied === "refunded"
           ? {
-              title: `${c.kind === "balance" ? "Restante" : "Sinal"} de ${who} estornado`,
+              title: `${what[0].toUpperCase()}${what.slice(1)} de ${who} estornado`,
               body: `${formatBRL(c.amountCents)} voltou pelo Mercado Pago (${slot}). O valor saiu do extrato; confira o horário.`,
             }
           : o.applied === "late_credit"
             ? {
-                title: `${who} pagou o ${what}`,
+                title: what === "pagamento" ? `${who} fez o pagamento` : `${who} pagou o ${what}`,
                 body: `${formatBRL(o.amountCents)} pelo Mercado Pago virou crédito na ficha: o ${what} já estava pago ou o horário (${slot}) não está mais aberto.`,
               }
             : {
