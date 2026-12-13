@@ -4,6 +4,7 @@ import { appointments, professionals, teamInvites, tenants } from "@/db/schema";
 import { fail, ok, type ActionResult } from "@/lib/errors";
 import { hashInviteToken, inviteExpiresAt, newInviteToken } from "./invite";
 import type { Payout } from "./payout";
+import type { Profile } from "./profile";
 import type { Terms } from "./terms";
 
 /** Atendimentos que ainda ocupam a agenda (cancelado, feito e falta já são histórico). */
@@ -216,6 +217,39 @@ export async function planMemberRole(
   return ok({ professionalId: pid });
 }
 
+/* ───────────── cadastro completo ───────────── */
+
+/** O número já é de outro profissional ativo do salão? */
+export async function phoneTaken(tx: Tx, phoneE164: string, exceptId?: string): Promise<boolean> {
+  const rows = await tx
+    .select({ id: professionals.id })
+    .from(professionals)
+    .where(and(eq(professionals.phoneE164, phoneE164), eq(professionals.active, true)));
+  return rows.some((r) => r.id !== exceptId);
+}
+
+/**
+ * Grava o perfil já validado (`profile.validateProfile`). Só o vínculo (`bond`) sem marcar `termsSavedAt`: comissão e
+ * pagamento continuam pendentes de a dona definir.
+ */
+export async function writeProfile(tx: Tx, professionalId: string, p: Profile): Promise<ActionResult> {
+  if (await phoneTaken(tx, p.phoneE164, professionalId)) return fail("VALIDATION", "phone");
+  const rows = await tx
+    .update(professionals)
+    .set({
+      fullName: p.fullName,
+      birthDate: p.birthDate,
+      instagram: p.instagram,
+      phoneE164: p.phoneE164,
+      email: p.email,
+      profession: p.profession,
+      bond: p.bond,
+    })
+    .where(eq(professionals.id, professionalId))
+    .returning({ id: professionals.id });
+  return rows.length ? ok() : fail("NOT_FOUND");
+}
+
 /* ───────────── vínculo ───────────── */
 
 /** Grava o vínculo já validado (`terms.validateTerms`) e a data em que a dona salvou. */
@@ -272,7 +306,8 @@ export async function createInvite(
   target: InviteTarget,
   professionalHasLogin: boolean,
   now: Date,
-): Promise<ActionResult<{ token: string; expiresAt: Date }>> {
+  email?: string | null,
+): Promise<ActionResult<{ id: string; token: string; expiresAt: Date }>> {
   if (target.role === "professional") {
     const [p] = await tx
       .select({ active: professionals.active })
@@ -286,15 +321,19 @@ export async function createInvite(
   }
   const token = newInviteToken();
   const expiresAt = inviteExpiresAt(now);
-  await tx.insert(teamInvites).values({
-    tenantId,
-    tokenHash: hashInviteToken(token),
-    role: target.role,
-    professionalId: target.role === "professional" ? target.professionalId : null,
-    expiresAt,
-    createdBy,
-  });
-  return ok({ token, expiresAt });
+  const [row] = await tx
+    .insert(teamInvites)
+    .values({
+      tenantId,
+      tokenHash: hashInviteToken(token),
+      role: target.role,
+      professionalId: target.role === "professional" ? target.professionalId : null,
+      email: email ?? null,
+      expiresAt,
+      createdBy,
+    })
+    .returning({ id: teamInvites.id });
+  return ok({ id: row!.id, token, expiresAt });
 }
 
 /** Convites ainda válidos (sem o token: ele só existe no momento em que é gerado). */
@@ -305,6 +344,7 @@ export async function listPendingInvites(tx: Tx, now: Date) {
       role: teamInvites.role,
       professionalId: teamInvites.professionalId,
       expiresAt: teamInvites.expiresAt,
+      delivery: teamInvites.delivery,
     })
     .from(teamInvites)
     .where(and(isNull(teamInvites.usedAt), gt(teamInvites.expiresAt, now)))

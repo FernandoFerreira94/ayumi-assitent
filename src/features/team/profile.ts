@@ -30,7 +30,7 @@ export type Profile = Omit<ProfileInput, "phone"> & { phoneE164: string };
 const EMAIL = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
 
 /** Celular BR (DDD + 9 dígitos começando em 9) em E.164; o convite vai pelo WhatsApp. */
-const mobileE164 = (raw: string): string | null => {
+export const mobileE164 = (raw: string): string | null => {
   const e164 = toE164(raw);
   return e164 && /^\+55\d{2}9\d{8}$/.test(e164) ? e164 : null;
 };
