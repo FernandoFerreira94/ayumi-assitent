@@ -1,7 +1,7 @@
 import "server-only";
 import { and, asc, desc, eq, gt, gte, inArray, isNotNull, isNull, lt, or, sql } from "drizzle-orm";
 import { getDb, withTenant, type Tx } from "@/db/client";
-import { appointments, clients, messages, tenants } from "@/db/schema";
+import { appointments, clients, messages, tenants, professionals } from "@/db/schema";
 import { sendToAll } from "@/features/push/core";
 import type { PushPort } from "@/features/push/port";
 import { appointmentRecipients } from "@/features/push/recipients";
@@ -82,7 +82,7 @@ export type InboundDeps = {
 };
 
 export type InboundResult =
-  | { handled: false; reason: "tenant" | "client" | "duplicate" }
+  | { handled: false; reason: "tenant" | "client" | "duplicate" | "staff" }
   | { handled: true; intent: Intent | null; appointmentId: string | null };
 
 type Target = {
@@ -244,6 +244,13 @@ export async function handleInbound(msg: InboundText, deps: InboundDeps): Promis
   const hoursAgo = (h: number) => new Date(now.getTime() - h * 3_600_000);
 
   const step = await withTenant(tenantId, async (tx) => {
+    // Número da equipe (0143) não vira conversa de cliente: não guarda, não chama a IA e não responde
+    const [staff] = await tx
+      .select({ id: professionals.id })
+      .from(professionals)
+      .where(and(eq(professionals.active, true), inArray(professionals.phoneE164, phoneCandidates(msg.phoneDigits))))
+      .limit(1);
+    if (staff) return { kind: "skip", reason: "staff" } as const;
     const found = await tx
       .select({ id: clients.id, name: clients.name, phone: clients.phoneE164 })
       .from(clients)
