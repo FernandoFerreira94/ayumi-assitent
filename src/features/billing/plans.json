@@ -23,7 +23,7 @@
       "monthCents": 12990,
       "yearCents": 129900,
       "available": false,
-      "sellable": true,
+      "sellable": false,
       "autoAgenda": { "monthCents": 8490, "yearCents": 84900 }
     },
     {
@@ -34,7 +34,7 @@
       "monthCents": 21990,
       "yearCents": 219900,
       "available": false,
-      "sellable": true,
+      "sellable": false,
       "autoAgenda": { "monthCents": 17990, "yearCents": 179900 }
     },
     {
@@ -45,7 +45,7 @@
       "monthCents": 35990,
       "yearCents": 359900,
       "available": false,
-      "sellable": true,
+      "sellable": false,
       "autoAgenda": { "monthCents": 30490, "yearCents": 304900 }
     }
   ],

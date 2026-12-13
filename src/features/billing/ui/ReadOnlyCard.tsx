@@ -36,6 +36,8 @@ export function ReadOnlyCard({ view }: { view: PlanView }) {
   const [busy, setBusy] = useState(false);
   const { plan, interval, total } = reactivation(view);
   const until = view.readOnlyUntil ? fmtPlanDay(view.readOnlyUntil) : null;
+  const fromTrial = view.readOnlyReason === "trial";
+  const back = fromTrial ? "assinar" : "reativar";
 
   async function reactivate() {
     if (busy || !plan) return;
@@ -66,7 +68,16 @@ export function ReadOnlyCard({ view }: { view: PlanView }) {
         <div className="flex items-center gap-3">
           <IconTile name="lock" tint="orange" />
           <p className="text-sm font-bold">
-            {until ? (
+            {fromTrial ? (
+              until ? (
+                <>
+                  Seu teste grátis acabou. A conta fica só para consulta até <strong>{until}</strong>. Assine até lá e
+                  nada se perde.
+                </>
+              ) : (
+                "Seu teste grátis acabou. A conta fica só para consulta. Assine e nada se perde."
+              )
+            ) : until ? (
               <>
                 Sua conta está só para consulta até <strong>{until}</strong>. Reative até lá e nada se perde.
               </>
@@ -94,7 +105,7 @@ export function ReadOnlyCard({ view }: { view: PlanView }) {
                 <IconTile name="pause" tint="gray" />
                 <span className="grid flex-1">
                   <span className="font-bold">Novos agendamentos e link de reservas</span>
-                  <span className="text-sm font-semibold text-muted">Voltam quando reativar</span>
+                  <span className="text-sm font-semibold text-muted">Voltam quando {back}</span>
                 </span>
                 <span className="text-sm font-bold text-muted">Pausado</span>
               </div>
@@ -127,7 +138,7 @@ export function ReadOnlyCard({ view }: { view: PlanView }) {
                   <Spinner /> Abrindo o Mercado Pago…
                 </>
               ) : (
-                `Reativar por ${formatBRL(total)} por ${interval === "year" ? "ano" : "mês"}`
+                `${fromTrial ? "Assinar" : "Reativar"} por ${formatBRL(total)} por ${interval === "year" ? "ano" : "mês"}`
               )}
             </button>
           ) : null}
@@ -137,7 +148,7 @@ export function ReadOnlyCard({ view }: { view: PlanView }) {
             disabled={busy}
             className={`min-h-12 rounded-2xl px-5 font-bold ${plan ? "text-primary-text" : "btn-tint"}`}
           >
-            {plan ? "Escolher outro plano" : "Reativar"}
+            {plan ? "Escolher outro plano" : fromTrial ? "Assinar" : "Reativar"}
           </button>
           <Link href="/agenda" className="btn-glass flex min-h-13 items-center justify-center rounded-2xl px-5 font-bold">
             Ver minha agenda
