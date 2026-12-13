@@ -33,8 +33,8 @@ describe("plans.json", () => {
     expect(autoAgendaFor("empresa_7_10")).toEqual({ monthCents: 30490, yearCents: 304900 });
   });
 
-  it("tudo vendável no app; no site só o Individual por enquanto (Empresa em breve), lançamento grátis", () => {
-    expect(PLANS.every((p) => p.sellable)).toBe(true);
+  it("só o Individual à venda no lançamento (Empresa fora), lançamento grátis", () => {
+    expect(PLANS.filter((p) => p.sellable).map((p) => p.id)).toEqual(["individual"]);
     expect(PLANS.filter((p) => p.available).map((p) => p.id)).toEqual(["individual"]);
     expect(AUTO_AGENDA_AVAILABLE).toBe(true);
     expect(LAUNCH_FREE).toBe(true);
