@@ -21,7 +21,7 @@ export function TeamChart({
     series.map((v, i) => `${i ? "L" : "M"}${x(i).toFixed(1)} ${y(v).toFixed(1)}`).join(" ");
   const summary = values.map((v, i) => `${labels[i]} ${v}`).join(", ");
   return (
-    <svg viewBox={`0 0 ${W} ${H + 18}`} role="img" aria-label={`Atendimentos por mês: ${summary}`} className="w-full">
+    <svg viewBox={`0 0 ${W} ${H + 18}`} role="img" aria-label={`Atendimentos por mês: ${summary}`} className="mx-auto w-full max-w-md">
       <path d={line(average)} fill="none" stroke="var(--muted)" strokeWidth="2" strokeDasharray="5 5" opacity=".55" />
       <path d={line(values)} fill="none" stroke={color} strokeWidth="3" strokeLinecap="round" strokeLinejoin="round" />
       {values.map((v, i) => (
