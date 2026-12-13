@@ -400,7 +400,9 @@ function History({ productId }: { productId: string }) {
               <span className="min-w-0 flex-1">
                 <span className="block font-bold">{KIND_LABEL[r.kind]}</span>
                 <span className="block text-sm font-semibold text-muted">
-                  {formatShortDate(todayStr(new Date(r.occurredAt)))}
+                  {[r.createdByName, r.reason, formatShortDate(todayStr(new Date(r.occurredAt)))]
+                    .filter(Boolean)
+                    .join(" · ")}
                 </span>
               </span>
               <span className={`font-bold tabular-nums ${r.qty < 0 ? "text-fail" : "text-ok"}`}>

@@ -70,13 +70,28 @@ describe("mensagem ao agendar", () => {
     expect(t).toContain("falta só o sinal de");
     expect(t).not.toContain("Pix:");
     expect(t).not.toContain("comprovante");
-    expect(t).toMatch(/Já te passo por aqui como fazer o pagamento 😊$/);
+    expect(t).not.toContain("Já te passo");
+    expect(t).toMatch(/falta só o sinal de R\$\s[\d,]+\.$/);
   });
   it("com sinal pendente, o texto padrão diz Reservei e não diz agendado nem confirmado", () => {
     const t = bookingText({ ...a, deposit: { cents: 3000, pixKey: "x" } }, eve);
     expect(t.startsWith("Oi! Reservei seu horário de Gel ✅")).toBe(true);
     expect(t).not.toMatch(/agendado|confirmado|Te espero/);
     expect(t).toMatch(/Pode me mandar o comprovante por aqui/);
+  });
+  it("pedido que cobre o total diz pagamento (com Pix e com link), não sinal", () => {
+    const pix = bookingText({ ...a, deposit: { cents: 12000, pixKey: "chave", full: true } }, eve);
+    expect(pix).toContain("Para confirmar, falta só o pagamento de R$ 120,00.");
+    expect(pix).not.toMatch(/sinal/i);
+    const link = bookingText({ ...a, deposit: { cents: 12000, payUrl: "https://app.teste/p/abc", full: true } }, eve);
+    expect(link).toContain("Para confirmar, falta só o pagamento de R$ 120,00.");
+    expect(link).toContain("https://app.teste/p/abc");
+  });
+  it("depositLines com full começa com o pagamento; sem full continua sinal", async () => {
+    const { depositLines } = await import("@/features/reminders/text");
+    expect(depositLines(12000, "chave", false, null, true).startsWith("Para confirmar, falta só o pagamento de R$ 120,00.")).toBe(true);
+    expect(depositLines(12000, null, false, "https://app.teste/p/abc", true).startsWith("Para confirmar, falta só o pagamento de R$ 120,00.")).toBe(true);
+    expect(depositLines(3000, "chave")).toContain("falta só o sinal de");
   });
   it("pago ao agendar ganha a linha do recibo; sem sinal pendente", () => {
     expect(bookingText({ ...a, paid: { cents: 3000, full: false } }, eve)).toMatch(
@@ -87,6 +102,20 @@ describe("mensagem ao agendar", () => {
 });
 
 describe("sinal nos avisos e sinal recebido", () => {
+  it("Sinal pendente de pedido total fala em pagamento; texto da dona é respeitado", async () => {
+    const { depositDueText } = await import("@/features/reminders/text");
+    const t = depositDueText({ ...a, deposit: { cents: 12000, payUrl: "L", full: true } }, eve);
+    expect(t).toContain("falta o pagamento de R$ 120,00");
+    expect(t).not.toMatch(/sinal/i);
+    const own = depositDueText({ ...a, deposit: { cents: 12000, payUrl: "L", full: true } }, eve, { template: "Falta o sinal de {sinal}" });
+    expect(own).toMatch(/^Falta o sinal de R\$\s120,00/);
+  });
+  it("pagamento total recebido diz pagamento", async () => {
+    const { depositReceivedText } = await import("@/features/reminders/text");
+    expect(depositReceivedText({ ...a, startsAt: start, receivedCents: 12000, full: true }, eve)).toMatch(
+      /^Recebi seu pagamento de R\$\s120,00 ✅\nSeu horário de Gel amanhã às 14:30 está confirmado\.$/,
+    );
+  });
   const start = a.startsAt;
   it("1º e 2º aviso com sinal pendente só lembram o horário: sem cobrar o sinal e sem 1/2/3", async () => {
     const { reminderText, secondReminderText } = await import("@/features/reminders/text");
@@ -102,5 +131,24 @@ describe("sinal nos avisos e sinal recebido", () => {
     expect(depositReceivedText({ ...a, startsAt: start, receivedCents: 3000 }, eve)).toMatch(
       /^Recebi seu sinal de R\$\s30,00 ✅\nSeu horário de Gel amanhã às 14:30 está confirmado\.$/,
     );
+  });
+});
+
+describe("link do pagamento agendado", () => {
+  const link = new Date("2026-12-09T12:00:00Z"); // 09:00 BRT, quarta
+  it("diz quando o link chega e que o horário confirma com o pagamento", async () => {
+    const { depositLaterLines } = await import("@/features/reminders/text");
+    expect(depositLaterLines(3000, link, eve, false)).toMatch(
+      /^O link para o sinal de R\$\s30,00 chega na qua, 9\/12\.\nCom ele pago, seu horário fica confirmado\.$/,
+    );
+    expect(depositLaterLines(12000, link, eve, true)).toMatch(
+      /^O link para o pagamento de R\$\s120,00 chega na qua, 9\/12\./,
+    );
+  });
+  it("mensagem de agendamento com link agendado não leva Pix nem link, só o aviso do dia", () => {
+    const t = bookingText({ ...a, deposit: { cents: 3000, pixKey: "chave", payUrl: "https://x/p/abc", laterAt: link } }, eve);
+    expect(t).toContain("chega na qua, 9/12.");
+    expect(t).not.toMatch(/Pix:|\/p\/|comprovante/);
+    expect(t.startsWith("Oi! Reservei seu horário de Gel ✅")).toBe(true);
   });
 });

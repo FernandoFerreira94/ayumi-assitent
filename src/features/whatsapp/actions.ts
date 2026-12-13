@@ -8,6 +8,7 @@ import { adminFromEnv, WhatsAppAdminError, type WaState } from "@/features/messa
 import { fail, ok, type ActionResult } from "@/lib/errors";
 import { requireTenant } from "@/lib/tenant";
 import { canAs } from "@/features/team/permissions";
+import { writableOrReadOnly } from "@/lib/writable";
 import { currentState, renewOnce, renewPairing } from "./core";
 import { ensureWebhook } from "./webhook";
 
@@ -56,7 +57,8 @@ async function freshCode(
   phone: string,
   previousCode?: string | null,
 ): Promise<ActionResult<PairingData>> {
-  const me = await requireTenant();
+  const me = await writableOrReadOnly();
+  if (!me.ok) return fail("ACCOUNT_READ_ONLY");
   if (!canAs(me, "salon.settings")) return fail("FORBIDDEN");
   const { tenantId } = me;
   const admin = adminFromEnv();
@@ -91,7 +93,8 @@ export async function renewWhatsappPairing(
 }
 
 export async function disconnectWhatsapp(): Promise<ActionResult> {
-  const me = await requireTenant();
+  const me = await writableOrReadOnly();
+  if (!me.ok) return fail("ACCOUNT_READ_ONLY");
   if (!canAs(me, "salon.settings")) return fail("FORBIDDEN");
   const { tenantId } = me;
   const admin = adminFromEnv();

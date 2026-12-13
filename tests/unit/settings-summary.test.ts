@@ -11,6 +11,8 @@ const facts: SettingsFacts = {
   reminders: { first: true, hours: 24, secondHours: null },
   wallet: { depositPct: 30, cancelNoticeHours: 24 },
   replies: 0,
+  online: { on: false, slug: "" },
+  plan: null,
 };
 
 const sections = (groups: ReturnType<typeof settingsGroups>) => groups.flatMap((g) => g.lines.map((l) => l.section));
@@ -21,7 +23,7 @@ describe("resumo de Ajustes (só configurar; Equipe e Recursos saíram para /equ
     expect(groups.map((g) => g.title)).toEqual(["Conexões", "Regras do atendimento", "Ajuda"]);
     expect(groups.map((g) => g.lines.map((l) => l.section))).toEqual([
       ["whatsapp", "calendarios", "notificacoes"],
-      ["mensagens", "expediente", "pagamentos"],
+      ["mensagens", "expediente", "agendamento", "pagamentos"],
       ["suporte"],
     ]);
     expect(sections(groups)).not.toContain("equipe");

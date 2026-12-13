@@ -1,4 +1,5 @@
 import { defineConfig, devices } from "@playwright/test";
+import { FAKE_WHATSAPP_FILE } from "./tests/e2e/fake-whatsapp";
 
 const { defaultBrowserType: _ignored, ...iphone } = devices["iPhone 15"];
 
@@ -33,7 +34,8 @@ export default defineConfig({
     },
     {
       name: "desktop",
-      testMatch: /largura\.spec\.ts/,
+      // A página pública /s/<nome> (agendamento-online) também roda em tela larga
+      testMatch: /(largura|agendamento-online)\.spec\.ts/,
       use: {
         browserName: "chromium",
         viewport: { width: 1440, height: 900 },
@@ -46,7 +48,14 @@ export default defineConfig({
     url: "http://localhost:3100/login",
     // e-mails liberados para os testes de cadastro
     // DATABASE_URL do processo vence o .env.local: o servidor de teste usa o mesmo banco _test dos testes
-    env: { ALLOWED_EMAILS: "novo@e2e.test", ADMIN_USER_IDS: "e2e-admin", DATABASE_URL: process.env.DATABASE_URL ?? "" },
+    env: {
+      ALLOWED_EMAILS: "novo@e2e.test",
+      ADMIN_USER_IDS: "e2e-admin",
+      DATABASE_URL: process.env.DATABASE_URL ?? "",
+      // WhatsApp falso do link público: o código de confirmação cai neste arquivo (só vale com o banco local _test)
+      E2E: "1",
+      E2E_FAKE_WHATSAPP_FILE: FAKE_WHATSAPP_FILE,
+    },
     reuseExistingServer: !process.env.CI,
     timeout: 180_000,
   },

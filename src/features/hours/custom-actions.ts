@@ -11,6 +11,7 @@ import { fail, ok, type ActionResult } from "@/lib/errors";
 import { requireTenant } from "@/lib/tenant";
 import { mayEditSlotList } from "@/features/team/guard";
 import { canAs, ownAgendaId } from "@/features/team/permissions";
+import { writableOrReadOnly } from "@/lib/writable";
 import { getHours } from "./core";
 import { customConfigSchema, filterDaySlots, resolveDates, shortDayLabel, type CustomDay } from "./custom-slots";
 import { removeSlotList, saveSlotList } from "./slot-lists";
@@ -63,7 +64,8 @@ const saveInput = z.object({
 });
 
 export async function saveCustomList(raw: unknown): Promise<ActionResult<{ id: string }>> {
-  const me = await requireTenant();
+  const me = await writableOrReadOnly();
+  if (!me.ok) return fail("ACCOUNT_READ_ONLY");
   const { tenantId } = me;
   // Lista nova entra na agenda da profissional; dona e gerente seguem a profissional padrão (como sempre)
   const professionalId = ownAgendaId(me);
@@ -87,7 +89,8 @@ export async function saveCustomList(raw: unknown): Promise<ActionResult<{ id: s
 }
 
 export async function deleteCustomList(id: string): Promise<ActionResult> {
-  const me = await requireTenant();
+  const me = await writableOrReadOnly();
+  if (!me.ok) return fail("ACCOUNT_READ_ONLY");
   const { tenantId } = me;
   const p = z.string().uuid().safeParse(id);
   if (!p.success) return fail("VALIDATION");

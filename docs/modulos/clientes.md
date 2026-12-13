@@ -1,12 +1,17 @@
 # Clientes (cadastro e importação)
 
+Atualizado em 07/12/2026 (main em #384).
+
+**Em linguagem simples:** é o cadastro das clientes: buscar enquanto digita, ver a ficha (visitas, faltas, crédito, pacotes, aniversário), conversar no WhatsApp, importar contatos do celular, Google ou arquivo e saber quem está sumida para chamar de volta. A cliente pode não ter telefone, e a profissional manda parabéns (ou deixa automático às 9h) com um presente de desconto.
+
+
 **Finalidade:** lista das clientes do estúdio com busca enquanto digita, cartão com histórico/resumo e conversa, e importação de contatos (Google Contatos, arquivo `.vcf`/`.csv`, iCloud via vCard exportado e, no app da loja, a agenda do celular).
 
 ## Arquivos
 - `features/clients/actions.ts`: `createClient`, `updateClient`, `deleteClient`, `loadClientCard`.
 - `features/clients/core.ts`: `insertClient`, `searchClients`, `updateClientRow`, `deleteClientRow`, `clientSummary`.
 - UI: `ClientRow.tsx` (cartão grande, abre conversa), `ClientSearch.tsx` (troca `?q=` sem Enter/reload), `NewClientSheet.tsx`.
-- `features/contacts/*`: `parse.ts` (vCard/CSV, dedup por telefone), `google.ts` (People API; 401/403 = reconectar), `core.markExisting`/`importClients(tx, tenantId, list, createdBy?)` (importação feita pela profissional grava `created_by_professional_id` = ela, `ownAgendaId`, e as importadas entram na lista dela), `actions.previewFromFile`/`previewFromGoogle`/`previewFromDevice`/`importSelected`, `ImportSheet.tsx` (`google={false}` fora da dona: sem "Do Google Contatos", que exige `salon.settings`). Agenda do celular: `features/native/device-contacts*` (plugin `@capacitor-community/contacts`; botão só aparece com o plugin no APK); `NewClientSheet` tem "Escolher da agenda do celular". iPhone fora do app da loja (Safari/PWA): link de texto "Como exportar os contatos do iPhone" abre o passo a passo do .vcf (`contacts/iphone-guide.tsx`, StepGuide de 6 passos); no app da loja no iPhone, permissão negada mostra o "Como liberar". Quem mostra o quê: `contacts/platform.ts` (`contactsHelpFor`). Arquivo > 2 MB = `FILE_TOO_LARGE` (cliente e servidor); `serverActions.bodySizeLimit` = 3mb no `next.config.ts`.
+- `features/contacts/*`: `parse.ts` (vCard/CSV, dedup por telefone), `google.ts` (People API; 401/403 = reconectar), `core.markExisting`/`importClients(tx, tenantId, list, createdBy?)` (importação feita pela profissional grava `created_by_professional_id` = ela e as importadas entram na lista dela), `actions.previewFromFile`/`previewFromGoogle`/`previewFromDevice`/`importSelected`, `ImportSheet.tsx`. Agenda do celular: `features/native/device-contacts*` (plugin `@capacitor-community/contacts`; botão só aparece com o plugin no APK); `NewClientSheet` tem "Escolher da agenda do celular". iPhone fora do app da loja (Safari/PWA): link de texto "Como exportar os contatos do iPhone" abre o passo a passo do .vcf (`contacts/iphone-guide.tsx`, StepGuide de 6 passos); no app da loja no iPhone, permissão negada mostra o "Como liberar". Quem mostra o quê: `contacts/platform.ts` (`contactsHelpFor`). Nome ou telefone mudado no Google Contatos: faixa "N contatos mudaram no Google" no topo de Clientes (`contacts/GoogleChanges.tsx`), regras em [google.md](google.md). Arquivo > 2 MB = `FILE_TOO_LARGE` (cliente e servidor); `serverActions.bodySizeLimit` = 3mb no `next.config.ts`.
 - Tela: `app/(app)/clientes`.
 
 ## Dados
@@ -116,3 +121,26 @@
 - **Quando nasce o presente:** `ensureGift` roda ao **abrir** a conversa de parabéns (`ChatSheet.onOpenChange`, no chip e na ficha), uma vez por ano; abrir e não enviar também autoriza (a dona é quem decide mandar). Mudar a oferta depois não altera o que já foi dado; oferta desligada não cria presente novo, mas os já dados continuam valendo. O texto pronto vem de `giftTextResolver` (o do ano, se livre e dentro da validade; sem presente ainda, a oferta de hoje); a linha "Desconto de 15% autorizado por você" aparece por pessoa no chip.
 - **Aplicação:** ver [agenda.md](agenda.md) (Presente no agendamento).
 - Testes: `tests/unit/birthday-gift.test.ts`, `tests/db/birthday-gift.test.ts`.
+- **Conferência no servidor (pós-review):** `grantBirthdayGift` só cria o presente se a cliente faz aniversário hoje (`giftBlock` + `birthdayOn`, 29/02 incluído) e não está anonimizada; senão devolve `NOT_FOUND` ou `NOT_BIRTHDAY`. Na folha de agendar, `useGift` volta a ligado ao trocar de cliente.
+
+### Parabéns automático às 9h (07/12, onda 1, Task 5)
+
+- **Job:** fila `birthdays` do worker (`0 12 * * *` = 9h BRT), `clients/birthday-run.runBirthdays(portFor, now)`. Só salões com `tenants.birthday_auto_send` ligado (padrão desligado; a chave fica no card Aniversário em Ajustes > Mensagens (`saveBirthdayAutoSend`)) e WhatsApp conectado. Fora de 9h-20h (Brasília) não envia nada.
+- **Quem recebe:** aniversário hoje (`birthdayOn`, 29/02 vale em 28/02), com telefone, sem `opted_out_at`, não anonimizada. O texto é o `congratsText`; com oferta ligada, `ensureGift` cria o presente do ano e o texto o cita.
+- **Idempotência:** migration `0112_birthday_sends.sql` (o plano dizia 0102): `birthday_sends` (id, tenant_id, client_id, year, sent_at, status `sending|sent|failed`, `UNIQUE birthday_sends_client_year`). A linha é reservada (INSERT ... ON CONFLICT DO NOTHING, commit) **antes** de enviar; rodar 2x ou dois workers = 1 envio. Queda entre reservar e enviar deixa `sending` sem reenvio (prefere não mandar a mandar em dobro). Falha **não** tenta de novo no dia (`failed`).
+- **Registro:** envio via `sendDirect`; grava em `messages` (`kind: reminder`, `out`) para os tiques, como os lembretes.
+- **Sino:** `failed` de hoje vira "Não consegui mandar parabéns para Ana" (`listFailedBirthdays` + `birthdayFailAvisos`, toque abre a conversa; some no dia seguinte).
+- Teste: `tests/db/birthday-run.test.ts`. Redeploy do worker é automático no merge.
+
+### Link "complete seu cadastro" (07/12, onda 1, Task 6)
+
+- **Ideia:** com a chave "Pedir o aniversário no 1º agendamento" ligada (Ajustes > Mensagens > Aniversário, padrão desligada, `tenants.profile_link_on`), a mensagem de agendamento do **1º agendamento** de um cliente **sem aniversário** e com WhatsApp ganha a linha "Quer receber um mimo no seu aniversário? Complete aqui: {link}" (antes do 1/2/3 quando a mensagem vale como 1º aviso). A prévia da folha de mensagens mostra "(link do cadastro)".
+- **Dados** (migration `0113_profile_links.sql`; o plano dizia 0103): `client_profile_links` (só o SHA-256 do token; 60 dias; `used_at`; FK composta tenant+cliente, RLS por estabelecimento) e `profile_link_attempts` (freio por IP: hash do IP + hora, **sem tenant**, de propósito: a página é pública). `tenants.profile_link_on` com `GRANT UPDATE`.
+- **Código:** `clients/profile-link-rules.ts` (puro: `shouldAskProfile`, `profileLine`, `parseProfileInput`, validade e hora do freio), `clients/profile-link.ts` (`createProfileLink`, `profileUrlFor` = confere o "1º agendamento" e cria o link, nunca derruba o envio; `loadProfileView`; `saveProfile`), `clients/ProfileForm.tsx`, página `app/c/[token]/page.tsx`, rota `app/api/c/[token]/route.ts` (POST), ação `birthday-actions.saveProfileLink`.
+- **Regras:** link usado reabre para corrigir até vencer; cliente anonimizada = link inexistente (404); só mexe em nome e aniversário (nunca telefone); 11ª tentativa do mesmo IP na hora = `LINK_RATE_LIMITED` (429); vencido = `EXPIRED` (410). Os dois códigos novos estão em `lib/errors.ts`. Dado do cliente só pelo tenant do link (`withTenant`); leitura do link por hash usa `getDb()` como a página de sinal (`/p/`).
+- **Rota pública:** `/c/` liberada no `proxy.ts` (`/api` já fica fora do matcher). Ver [plataforma.md](plataforma.md) e [whatsapp.md](whatsapp.md).
+- Testes: `tests/unit/profile-link.test.ts`, `tests/db/profile-link.test.ts`, `tests/e2e/perfil-cliente.spec.ts`.
+
+### Lista de espera na ficha (08/12, onda 2)
+- A linha "Lista de espera" da ficha (`clientWaitlist`) só mostra entrada `waiting`; ao agendar pelo aviso do sino (`waitlistEntryId`) a entrada vira `booked` e a linha some. Detalhe do fluxo em agenda.md ("Agendar pela lista de espera"). Índices `waitlist_entries_client` e `waitlist_entries_one_waiting` (migration 0125) agora também no `schema.ts`.
+- Entrar na lista pela ficha (09/12): sem entrada valendo, a mesma linha mostra "Colocar na lista" e abre o `WaitlistSheet` com os serviços à venda (`listBookable`) para escolher; o da última visita concluída (`clientSummary.lastServiceId`) já vem marcado se ainda estiver à venda (`initialServiceIds` em `waitlist/rules.ts`). Cliente nova começa sem serviço. Sem banco novo. Pelo Agendar continua igual (serviço fixo, só em dia lotado).

@@ -42,6 +42,51 @@ d("pagamento do agendamento (Postgres real)", () => {
     expect(a.payment_method).toBe("pix");
   });
 
+  it("aceita pedido igual ao total; maior que o total continua erro", async () => {
+    const eq = await withTenant(T, (tx) =>
+      core.insertAppointment(tx, T, {
+        clientId: cli,
+        serviceIds: [svc],
+        date: "2030-04-11",
+        time: "10:00",
+        depositRequestCents: 5000,
+      }),
+    );
+    if (!eq.ok) throw new Error(eq.code);
+    const [a] = await admin`select deposit_requested_cents, paid_at from appointments where id = ${eq.data.id}`;
+    expect(a).toMatchObject({ deposit_requested_cents: 5000, paid_at: null });
+    const over = await withTenant(T, (tx) =>
+      core.insertAppointment(tx, T, {
+        clientId: cli,
+        serviceIds: [svc],
+        date: "2030-04-11",
+        time: "12:00",
+        depositRequestCents: 5001,
+      }),
+    );
+    expect(over).toMatchObject({ ok: false, code: "VALIDATION", field: "depositAmount" });
+  });
+
+  it("Sinal recebido com o total de um pedido total quita e confirma", async () => {
+    const r = await withTenant(T, (tx) =>
+      core.insertAppointment(tx, T, {
+        clientId: cli,
+        serviceIds: [svc],
+        date: "2030-04-12",
+        time: "10:00",
+        depositRequestCents: 5000,
+      }),
+    );
+    if (!r.ok) throw new Error(r.code);
+    await withTenant(T, async (tx) => {
+      const wasPending = await core.depositPending(tx, r.data.id);
+      await core.setPayment(tx, r.data.id, { method: "pix", amountCents: 5000 });
+      await core.afterPaymentChange(tx, r.data.id, wasPending, false);
+    });
+    expect(await row(r.data.id)).toMatchObject({ payment_method: "pix", status: "confirmed" });
+    expect((await row(r.data.id)).paid_at).toBeInstanceOf(Date);
+  });
+
   it("agendar sem pagamento fica a pagar; marcar e desmarcar depois não mexe no status", async () => {
     const r = await book(null);
     if (!r.ok) throw new Error(r.code);

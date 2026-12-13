@@ -53,8 +53,8 @@ describe("ConnectionTiles", () => {
     expect(screen.getByRole("link", { name: "WhatsApp, desligado" })).toHaveAttribute("href", "/ajustes/whatsapp");
     expect(screen.getByRole("link", { name: "Calendário, ligado" })).toBeInTheDocument();
     expect(screen.getByRole("link", { name: "Notificação, verificando" })).toBeInTheDocument();
-    expect(container.querySelectorAll(".conn-dot-on")).toHaveLength(2);
-    expect(container.querySelectorAll(".conn-dot-off")).toHaveLength(1);
+    expect(container.querySelectorAll("[data-state=ligado]")).toHaveLength(2);
+    expect(container.querySelectorAll("[data-state=desligado]")).toHaveLength(1);
     // Nenhum texto à vista: tudo o que existe de texto é o escondido (sr-only)
     const visible = [...container.querySelectorAll("a")].map((a) => a.querySelector(":scope > span:not(.sr-only)")?.textContent ?? "");
     expect(visible.join("")).toBe("");
