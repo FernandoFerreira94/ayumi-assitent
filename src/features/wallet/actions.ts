@@ -29,7 +29,7 @@ import { parsePromotionDraft } from "./promotion-rules";
 import { isDeleteWord, parseOfferEdit, parsePackageDraft, parsePolicy, type DeleteOutcome } from "./rules";
 import type { PackageOnHand } from "./session-use";
 import { professionalNames } from "./names";
-import { hidePromotionPrices, hideTemplatePrices, promotionView, templateView, visibleTo, type PromotionView, type TemplateView } from "./views";
+import { promotionViews, templateViews, type PromotionView, type TemplateView } from "./views";
 
 /** Quem pediu, se pode criar e mexer em ofertas (dona, ou profissional com a chave). Gerente nem vai ao banco. */
 async function offerSession() {
@@ -128,11 +128,7 @@ export async function loadPackageTemplates(): Promise<ActionResult<{ templates: 
       const days = (await getWalletSettings(tx)).packageValidDays;
       const today = todayStr();
       const names = await professionalNames(tx);
-      const templates = visibleTo(actor, await listTemplates(tx)).map((t) => {
-        const view = templateView(t, days, today, names, canEditOffer(actor, t));
-        return view.editable ? view : hideTemplatePrices(view);
-      });
-      return ok({ templates, validDays: days });
+      return ok({ templates: templateViews(actor, await listTemplates(tx), days, today, names), validDays: days });
     });
   } catch {
     return fail("UNKNOWN");
@@ -345,12 +341,7 @@ export async function loadPromotions(): Promise<ActionResult<PromotionView[]>> {
       const actor = me.role === "professional" ? await offerActorOf(tx, me) : ({ mode: "salon" } as const);
       if (!actor) return fail("FORBIDDEN");
       const names = await professionalNames(tx);
-      return ok(
-        visibleTo(actor, await listPromotions(tx)).map((p) => {
-          const view = promotionView(p, today, names, canEditOffer(actor, p));
-          return view.editable ? view : hidePromotionPrices(view);
-        }),
-      );
+      return ok(promotionViews(actor, await listPromotions(tx), today, names));
     });
   } catch {
     return fail("UNKNOWN");

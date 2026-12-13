@@ -1,5 +1,5 @@
 import { formatBRL } from "@/lib/dates";
-import type { OfferActor, OfferOwnership } from "./offer-actor";
+import { canEditOffer, type OfferActor, type OfferOwnership } from "./offer-actor";
 import { inScope, scopeLabel } from "./offer-scope";
 import type { TemplateRow } from "./packages";
 import { packageFacts, type PromoFacts } from "./promo-text";
@@ -62,6 +62,33 @@ export const hidePromotionPrices = (p: PromotionView): PromotionView => ({
   ...p,
   services: p.services.map((s) => ({ ...s, priceCents: 0 })),
 });
+
+/** Modelos que quem pediu enxerga; o que não é dele sai sem preço. */
+export function templateViews(
+  actor: NonNullable<OfferActor>,
+  rows: TemplateRow[],
+  defaultDays: number,
+  today: string,
+  names: Record<string, string>,
+): TemplateView[] {
+  return visibleTo(actor, rows).map((t) => {
+    const view = templateView(t, defaultDays, today, names, canEditOffer(actor, t));
+    return view.editable ? view : hideTemplatePrices(view);
+  });
+}
+
+/** Idem para as promoções. */
+export function promotionViews(
+  actor: NonNullable<OfferActor>,
+  rows: PromotionRow[],
+  today: string,
+  names: Record<string, string>,
+): PromotionView[] {
+  return visibleTo(actor, rows).map((p) => {
+    const view = promotionView(p, today, names, canEditOffer(actor, p));
+    return view.editable ? view : hidePromotionPrices(view);
+  });
+}
 
 export type TemplateView = TemplateRow & OfferTags & {
   pricedCents: number;

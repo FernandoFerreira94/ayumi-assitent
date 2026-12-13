@@ -397,6 +397,7 @@ export type SoldPackageRow = {
   left: number;
   /** próximo horário marcado com sessão deste pacote (ISO), se houver */
   nextAt: Date | null;
+  professionalIds: string[] | null;
 };
 
 /**
@@ -414,9 +415,10 @@ export async function listSoldPackages(tx: Tx): Promise<SoldPackageRow[]> {
     expires_on: string | null;
     left: number;
     next_at: Date | string | null;
+    professional_ids: string[] | null;
   }>(sql`
     select cp.id, cp.client_id, c.name as client_name, cp.name, cp.sessions_total, cp.sold_on::text as sold_on,
-      cp.expires_on::text as expires_on,
+      cp.expires_on::text as expires_on, cp.professional_ids,
       (select coalesce(sum(case when l.kind in ('session_grant', 'session_return') then l.sessions
                  when l.kind in ('session_reserve', 'expire') then -l.sessions else 0 end), 0)
         from client_ledger l where l.client_package_id = cp.id)::int as left,
@@ -435,5 +437,6 @@ export async function listSoldPackages(tx: Tx): Promise<SoldPackageRow[]> {
     expiresOn: r.expires_on,
     left: Number(r.left),
     nextAt: r.next_at ? new Date(r.next_at) : null,
+    professionalIds: r.professional_ids,
   }));
 }
