@@ -1,4 +1,4 @@
-import { createHmac, randomUUID } from "node:crypto";
+import { createHmac, randomInt, randomUUID } from "node:crypto";
 import type postgres from "postgres";
 import { todayStr } from "../../src/lib/dates";
 import { expect } from "./fixtures";
@@ -37,6 +37,30 @@ export async function profissionalDoSalao(page: import("@playwright/test").Page,
   return { tid: rows[0]!.tenant_id as string, id: rows[0]!.id as string };
 }
 
+/**
+ * Dona cadastra o profissional completo pela folha. Sem WhatsApp no ambiente de teste o convite "não chega", e o
+ * token sai do link "Abrir WhatsApp". Devolve o token e o e-mail que o convite exige.
+ */
+export async function adicionarProfissional(page: import("@playwright/test").Page, nome: string) {
+  const email = `${randomUUID()}@e2e.test`;
+  await page.getByRole("button", { name: "Adicionar profissional" }).click();
+  const sheet = page.getByRole("dialog");
+  await sheet.getByLabel("Como aparece na agenda").fill(nome);
+  await sheet.getByLabel("Nome completo").fill(`${nome} Silva`);
+  await sheet.getByLabel("Nascimento").fill("12041996");
+  await sheet.getByLabel("WhatsApp", { exact: true }).fill(`119${randomInt(10_000_000, 99_999_999)}`);
+  await sheet.getByLabel("E-mail de acesso").fill(email);
+  await sheet.getByRole("radio", { name: "Manicure" }).click();
+  await sheet.getByRole("button", { name: "Salvar e enviar convite" }).click();
+  await expect(sheet.getByText("Não chegou")).toBeVisible();
+  const href = (await sheet.getByRole("link", { name: "Abrir WhatsApp" }).getAttribute("href")) ?? "";
+  const token = decodeURIComponent(href).match(/\/convite\/([\w-]+)/)?.[1];
+  expect(token).toBeTruthy();
+  await page.keyboard.press("Escape");
+  await expect(sheet).toBeHidden();
+  return { token: token!, email };
+}
+
 /** Login novo direto no banco (papel e profissional), com a entrada e o tour já vistos, num contexto próprio. */
 export async function entrarComo(
   browser: import("@playwright/test").Browser,
@@ -52,6 +76,8 @@ export async function entrarComo(
   await sql`insert into session (id, "expiresAt", token, "userId") values (${randomUUID()}, now() + interval '1 day', ${sessao}, ${uid})`;
   await sql`insert into memberships (user_id, tenant_id, role, professional_id, tour_done_at, onboarding_done_at)
     values (${uid}, ${tid}, ${role}, ${professionalId}, now(), now())`;
+  // Já passou do primeiro acesso; sem isto o app leva a /boas-vindas
+  if (professionalId) await sql`update professionals set setup_done_at = now() where id = ${professionalId}`;
   const ctx = await browser.newContext();
   const sig = createHmac("sha256", process.env.BETTER_AUTH_SECRET!).update(sessao).digest("base64");
   await ctx.addCookies([
@@ -73,11 +99,7 @@ export async function entrarComo(
 export async function salaoComBia(page: import("@playwright/test").Page, sql: Sql, horaDona: string) {
   const nome = nomeUnico();
   await page.goto("/equipe");
-  await page.getByRole("button", { name: "Adicionar profissional" }).click();
-  const sheet = page.getByRole("dialog");
-  await sheet.getByRole("textbox", { name: "Nome" }).fill(nome);
-  await sheet.getByRole("button", { name: "Adicionar", exact: true }).click();
-  await expect(page.getByText("Profissional adicionado")).toBeVisible();
+  await adicionarProfissional(page, nome);
   const { tid, id: bia } = await profissionalDoSalao(page, sql, nome);
   const [{ id: dona }] = await sql`select default_professional_id(${tid}) as id`;
   const [{ id: svc }] =

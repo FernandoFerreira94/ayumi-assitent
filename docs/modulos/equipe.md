@@ -159,3 +159,12 @@
 - `professionals.can_own_offers` ("Pode criar os próprios pacotes e promoções"): grupo "Planos" da `ProfessionalSheet`, gravada por `saveTerms` (só a dona). null = segue o vínculo (parceira e aluguel podem, CLT não).
 - `/planos` saiu de `HIDDEN_FOR_PROFESSIONAL`: página e menu usam `canOpenPlans(role, chave)` (`menu-data.ownsOffers`). Regras em `carteira.md`, "Escopo por profissional".
 - Desligar a chave ou desativar a profissional pausa ofertas (`features/wallet/offer-actor.ts`).
+
+## Cadastro completo, convite automático e primeiro acesso (13/12, migration 0143)
+
+- Folha "Novo profissional" (`team/NewProfessionalForm.tsx`) → `actions.addProfessionalFull`: perfil (`professionals.full_name`, `birth_date`, `instagram`, `phone_e164`, `email`, `profession`, `photo`), vínculo (sem marcar `terms_saved_at`), horários (CLT copia o expediente do salão) e convite. Regras puras em `team/profile.ts`. Telefone repetido entre ativos = `PHONE_IN_TEAM`; número do salão = `PHONE_IS_SALON`.
+- Convite pelo WhatsApp do salão (`team/invite-send.ts`), fora da transação. A entrega volta pelo webhook (`team_invites.external_id` e `delivery`; `messaging/delivery.applyDelivery`). `InviteResult.tsx`: enviado com tiques, ou "Não chegou" (corrigir número, Abrir WhatsApp, Copiar link). `resendInvite` gera token novo e apaga o anterior.
+- Foto: `PhotoPicker` reduz no aparelho; `setProfessionalPhoto` (quem gerencia a equipe ou o próprio); leitura em `/api/equipe/foto/[id]`.
+- Primeiro acesso em `/boas-vindas` (`team/setup/ProfessionalSetupFlow.tsx`, `team/setup-actions.ts`): o layout do app manda para lá o papel `professional` com `setup_done_at` nulo (`core.needsSetup`), menos em conta só para consulta. Passos: dados, Pix (grava "Como recebe"; a dona recebe push quando muda), horário e serviços (CLT só leitura), pronto (push "entrou na equipe"). A 0143 marcou quem já tinha login.
+- Pendências: serviços por profissional ainda não existem (o passo mostra os do salão, só leitura); o profissional não tem tela para trocar o Pix depois.
+- Testes: `tests/db/migration-0143.test.ts`, `team-add-full.test.ts`, `professional-setup.test.ts`, `tests/unit/team-profile.test.ts`, `new-professional-form.test.tsx`, `invite-result.test.tsx`, `invite-mismatch.test.tsx`, `professional-setup-flow.test.tsx`; e2e em `tests/e2e/equipe.spec.ts`.

@@ -2,7 +2,7 @@ import { createHmac, randomUUID } from "node:crypto";
 import postgres from "postgres";
 import { todayStr } from "../../src/lib/dates";
 import { expect, test } from "./fixtures";
-import { abrirMenu, entrarComo, nomeUnico, profissionalDoSalao, salaoComBia } from "./salao";
+import { abrirMenu, adicionarProfissional, entrarComo, nomeUnico, profissionalDoSalao, salaoComBia } from "./salao";
 
 test("dona adiciona profissional, gera o convite e desativa", async ({ page }) => {
   // Equipe saiu de Ajustes (segmento 2A): chega-se pelo menu, no grupo Gestão
@@ -11,21 +11,15 @@ test("dona adiciona profissional, gera o convite e desativa", async ({ page }) =
   await expect(page).toHaveURL(/\/equipe$/);
   await expect(page.getByRole("heading", { name: "Equipe" })).toBeVisible();
 
-  await page.getByRole("button", { name: "Adicionar profissional" }).click();
-  const sheet = page.getByRole("dialog");
-  await sheet.getByRole("textbox", { name: "Nome" }).fill("Bia Souza");
-  await sheet.getByRole("button", { name: "Adicionar", exact: true }).click();
-  await expect(page.getByText("Profissional adicionado")).toBeVisible();
-
-  const row = page.getByRole("button", { name: /Bia Souza/ });
-  await expect(row).toContainText(/sem acesso ao app/i);
+  const nome = nomeUnico();
+  await adicionarProfissional(page, nome);
+  const row = page.getByRole("button", { name: new RegExp(nome) });
+  await expect(row).toContainText(/convite até/i);
   await row.click();
-  await sheet.getByRole("button", { name: "Convidar para o app" }).click();
-  await expect(sheet.getByText(/\/convite\//)).toBeVisible();
-  await expect(sheet.getByRole("link", { name: "Mandar pelo WhatsApp" })).toBeVisible();
-
+  const sheet = page.getByRole("dialog");
+  await expect(sheet.getByRole("button", { name: "Enviar convite" })).toBeVisible();
   await sheet.getByRole("button", { name: "Desativar profissional" }).click();
-  await expect(page.getByText("Profissional desativado: Bia Souza")).toBeVisible();
+  await expect(page.getByText(`Profissional desativado: ${nome}`)).toBeVisible();
 });
 
 test("convite que não existe mostra o erro sem vazar nada", async ({ browser }) => {
@@ -40,18 +34,9 @@ test("convite que não existe mostra o erro sem vazar nada", async ({ browser })
 
 test("dona convida, a profissional entra e vê só a própria agenda", async ({ page, browser }) => {
   const nome = nomeUnico();
-  // Dona: adiciona a profissional e gera o convite
+  // Dona: cadastra a profissional e o convite é criado junto
   await page.goto("/equipe");
-  await page.getByRole("button", { name: "Adicionar profissional" }).click();
-  const sheet = page.getByRole("dialog");
-  await sheet.getByRole("textbox", { name: "Nome" }).fill(nome);
-  await sheet.getByRole("button", { name: "Adicionar", exact: true }).click();
-  await expect(page.getByText("Profissional adicionado")).toBeVisible();
-  await page.getByRole("button", { name: new RegExp(nome) }).click();
-  await sheet.getByRole("button", { name: "Convidar para o app" }).click();
-  const link = (await sheet.getByText(/\/convite\//).textContent()) ?? "";
-  const token = link.match(/\/convite\/([\w-]+)/)?.[1];
-  expect(token).toBeTruthy();
+  const { token, email } = await adicionarProfissional(page, nome);
 
   // Um atendimento de hoje para cada uma (a dona fica com a profissional padrão do salão)
   const sql = postgres(process.env.DATABASE_URL!, { max: 1 });
@@ -81,7 +66,7 @@ test("dona convida, a profissional entra e vê só a própria agenda", async ({ 
   // Profissional: conta nova, logada, abre o convite e confirma
   const uid = randomUUID();
   const sessao = randomUUID().replace(/-/g, "");
-  await sql`insert into "user" (id, name, email, "emailVerified") values (${uid}, ${nome}, ${uid + "@e2e.test"}, true)`;
+  await sql`insert into "user" (id, name, email, "emailVerified") values (${uid}, ${nome}, ${email}, true)`;
   await sql`insert into session (id, "expiresAt", token, "userId") values (${randomUUID()}, now() + interval '1 day', ${sessao}, ${uid})`;
   const ctx = await browser.newContext();
   const sig = createHmac("sha256", process.env.BETTER_AUTH_SECRET!).update(sessao).digest("base64");
@@ -97,10 +82,23 @@ test("dona convida, a profissional entra e vê só a própria agenda", async ({ 
   await pro.goto(`/convite/${token}`);
   await expect(pro.getByText("Entrar na equipe de Estúdio E2E?")).toBeVisible();
   await pro.getByRole("button", { name: "Entrar na equipe" }).click();
-  await pro.waitForURL(/\/agenda/);
+  // Primeiro acesso: confere os dados, informa o Pix, vê horário e serviços e termina
+  await expect(pro.getByRole("heading", { name: "Confira seus dados" })).toBeVisible();
   // O tour da primeira vez fica de fora deste teste
   await sql`update memberships set tour_done_at = now() where user_id = ${uid}`;
+  await pro.getByRole("button", { name: "Continuar" }).click();
+  await expect(pro.getByRole("heading", { name: "Onde você recebe" })).toBeVisible();
+  await pro.getByRole("button", { name: "Salvar e continuar" }).click();
+  await expect(pro.getByRole("heading", { name: "Seu horário e serviços" })).toBeVisible();
+  await pro.getByRole("button", { name: "Continuar" }).click();
+  await pro.getByRole("button", { name: "Abrir minha agenda" }).click();
+  await pro.waitForURL(/\/agenda/);
   await sql.end();
+
+  // Dona vê o Pix informado em "Como recebe"
+  await page.goto("/equipe");
+  await page.getByRole("button", { name: new RegExp(nome) }).click();
+  await expect(page.getByRole("dialog").getByRole("radio", { name: "Pix" })).toHaveAttribute("aria-checked", "true");
 
   // Só a agenda dela: a cliente dela aparece, a da dona não; sem filtro "Todas" e sem Financeiro
   await pro.goto("/agenda");

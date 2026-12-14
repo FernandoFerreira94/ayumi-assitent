@@ -125,3 +125,7 @@ Número de WhatsApp **da própria Bubbly**, separado dos salões, para quem cheg
 - Envio: `sendDueBroadcasts`, chamado em `reminders/run.ts` a cada rodada de 5 min, 20 por vez, seg a sáb das 9h às 18h; grava `kind = promo`. Porta de envio trocável (`MessagingPort`).
 - Fora desta base: telas, link público, compra de pacote.
 - Testes: `tests/unit/broadcasts-rules.test.ts`, `tests/db/broadcasts.test.ts`.
+
+## Número da equipe (13/12)
+
+- Mensagem que chega no WhatsApp do salão de um profissional ativo (`professionals.phone_e164`, com ou sem o nono dígito) não vira cliente, não é gravada nem vai para a IA (`messaging/inbound.ts`, resultado `{ handled: false, reason: 'staff' }`). Teste: `tests/db/inbound-staff-phone.test.ts`. Ver `equipe.md`.
