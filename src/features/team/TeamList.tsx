@@ -6,81 +6,73 @@ import { Drawer } from "vaul";
 import { notify } from "@/components/feedback/toast";
 import { SidePanelClose, sheetClass, useSheetSide } from "@/components/ui/AdaptiveSheet";
 import { Icon } from "@/components/ui/Icon";
-import { formatBRL } from "@/lib/dates";
+import { openNewAppointment } from "@/features/appointments/QuickBook";
 import { ERROR_MESSAGES, type ErrorCode } from "@/lib/errors";
+import { useMediaQuery } from "@/lib/use-media";
 import { addProfessional, cancelInvite } from "./actions";
-import { payoutLine } from "./payout";
 import {
   Dot,
   InvitePanel,
   ProfessionalSheet,
   RoleBadge,
-  bondLine,
   day,
   field,
   primary,
-  quiet,
+  type EditSection,
   type TeamMember,
 } from "./ProfessionalSheet";
+import { TeamProfile } from "./TeamProfile";
+import { TeamRow, badgeOf } from "./TeamRow";
 
 export type { TeamMember, MonthSummary, TeamRole } from "./ProfessionalSheet";
 
 /** Gerente sem agenda própria (não atende): só o nome e o selo (sem o id do login, `access.managerRows`). */
 export type TeamManager = { name: string };
 
-type Sheet = { kind: "new" } | { kind: "pro"; id: string } | { kind: "admin" };
+type Sheet =
+  | { kind: "new" }
+  | { kind: "admin" }
+  | { kind: "profile"; id: string }
+  | { kind: "pro"; id: string; focus: EditSection };
 
-/** Linha embaixo do nome: o vínculo (só a dona recebe) ou "atende", mais o acesso quando ainda não entra no app. */
-function subtitle(t: TeamMember, viewer: "owner" | "admin"): string {
-  if (!t.active) return "Desativado";
-  const base =
-    t.role === "owner" ? (viewer === "owner" ? "Você · atende" : "Responsável · atende") : t.terms ? bondLine(t.terms) : "atende";
-  if (t.access) return base;
-  return t.invitedUntil ? `${base} · convite até ${day(t.invitedUntil)}` : `${base} · sem acesso ao app`;
-}
-
-/** Selo: o papel do login; sem login, convite pendente ou profissional. */
-const badgeOf = (t: TeamMember) => t.role ?? (t.invitedUntil ? "pending" : "professional");
-
-function MonthCell({ t }: { t: TeamMember }) {
-  if (!t.month || t.month.balanceCents === 0) return <span className="text-muted">—</span>;
-  return t.month.direction === "pay_professional" ? (
-    <b className="text-primary-text">pagar {formatBRL(t.month.balanceCents)}</b>
-  ) : (
-    <b className="text-ok">receber {formatBRL(-t.month.balanceCents)}</b>
-  );
-}
+/** Lista e perfil lado a lado: só a partir de `lg` (em 768 px, com o menu lateral, o perfil não caberia). */
+const TWO_COLUMNS = "(min-width: 64rem)";
 
 /**
- * Equipe (prancha tela 1 e desktop): selo de papel em cada linha e, para a dona, o vínculo e o mês. No celular é
- * uma lista; no desktop, uma tabela. Tocar abre a folha da profissional (painel à direita no desktop).
+ * Equipe (variação B da prancha): uma linha por pessoa com o resumo. No desktop o perfil de quem está selecionado
+ * fica aberto ao lado; no celular (e tablet em pé) ele sobe numa folha. "Editar" abre a folha de edição na seção.
  */
 export function TeamList({
   team,
   managers = [],
   adminInvites,
-  admins,
   canInviteAdmin,
   viewer = canInviteAdmin ? "owner" : "admin",
   commissionEnabled = false,
   monthLabel = "",
+  chartLabels = [],
+  teamMonths = [],
   openId,
 }: {
   team: TeamMember[];
   managers?: TeamManager[];
   adminInvites: { id: string; expiresAt: string }[];
-  admins: number;
   canInviteAdmin: boolean;
   viewer?: "owner" | "admin";
   commissionEnabled?: boolean;
   monthLabel?: string;
-  /** `?p=<id>` (atalho "Vínculo e comissão" da Gestão): a folha dessa profissional já abre. */
+  /** Os 6 meses do gráfico do perfil, do mais antigo ao atual */
+  chartLabels?: string[];
+  teamMonths?: number[];
+  /** `?p=<id>` (atalho "Vínculo e comissão" da Gestão): o perfil dessa pessoa já vem aberto. */
   openId?: string;
 }) {
   const router = useRouter();
   const side = useSheetSide();
+  const wide = useMediaQuery(TWO_COLUMNS);
   const linked = openId && team.some((t) => t.id === openId) ? openId : null;
-  const [sheet, setSheet] = useState<Sheet | null>(linked ? { kind: "pro", id: linked } : null);
+  const [selectedId, setSelectedId] = useState(linked);
+  const [sheet, setSheet] = useState<Sheet | null>(linked ? { kind: "profile", id: linked } : null);
   const [open, setOpen] = useState(linked != null);
   const [key, setKey] = useState(0);
 
@@ -89,185 +81,132 @@ export function TeamList({
     setKey((k) => k + 1);
     setOpen(true);
   };
+  const select = (id: string) => {
+    setSelectedId(id);
+    if (wide) setOpen(false);
+    else show({ kind: "profile", id });
+  };
+  /** Salvar, cancelar ou desativar na edição volta ao perfil (ao lado no desktop, na folha no celular). */
   const done = () => {
-    setOpen(false);
+    if (sheet?.kind === "pro" && !wide) show({ kind: "profile", id: sheet.id });
+    else setOpen(false);
     router.refresh();
   };
 
-  const current = sheet?.kind === "pro" ? team.find((t) => t.id === sheet.id) : undefined;
   const actives = team.filter((t) => t.active);
-  const money = viewer === "owner";
+  const selected = team.find((t) => t.id === selectedId) ?? actives[0] ?? team[0];
+  const current = sheet?.kind === "pro" || sheet?.kind === "profile" ? team.find((t) => t.id === sheet.id) : undefined;
+
+  const profile = (t: TeamMember) => (
+    <TeamProfile
+      t={t}
+      viewer={viewer}
+      commissionEnabled={commissionEnabled}
+      teamMonths={teamMonths}
+      chartLabels={chartLabels}
+      monthLabel={monthLabel}
+      onEdit={(focus) => show({ kind: "pro", id: t.id, focus })}
+      onDeactivate={() => show({ kind: "pro", id: t.id, focus: "active" })}
+      onChanged={() => router.refresh()}
+      onBook={wide ? () => openNewAppointment({ professionalId: t.id }) : undefined}
+    />
+  );
 
   return (
     <>
-      <div className="grid gap-3">
-        <button type="button" onClick={() => show({ kind: "new" })} className={`${primary} md:w-auto md:justify-self-end md:px-6`}>
-          <Icon name="plus" size={18} />
-          Adicionar profissional
-        </button>
+      <div className="grid gap-3 lg:grid-cols-[minmax(300px,410px)_minmax(0,1fr)] lg:items-start lg:gap-5">
+        <div className="grid min-w-0 gap-3">
+          <button type="button" onClick={() => show({ kind: "new" })} className={primary}>
+            <Icon name="plus" size={18} />
+            Adicionar profissional
+          </button>
 
-        {/* Celular e tablet em pé: lista */}
-        <ul className="overflow-hidden rounded-2xl border border-line bg-surface md:hidden" aria-label="Equipe">
-          {team.map((t) => (
-            <li key={t.id} className="border-t border-line first:border-t-0">
-              <button
-                type="button"
-                onClick={() => show({ kind: "pro", id: t.id })}
-                className={`flex min-h-16 w-full items-center gap-3 px-4 py-3 text-left ${t.active ? "" : "opacity-55"}`}
-              >
-                <Dot name={t.name} color={t.color} />
+          <ul className="glass grid gap-0.5 rounded-3xl p-1.5" aria-label="Equipe">
+            {team.map((t) => (
+              <li key={t.id} className="min-w-0">
+                <TeamRow
+                  t={t}
+                  viewer={viewer}
+                  commissionEnabled={commissionEnabled}
+                  selected={wide && selected?.id === t.id}
+                  onSelect={() => select(t.id)}
+                />
+              </li>
+            ))}
+            {managers.map((m, i) => (
+              <li key={`gerente-${i}`} className="flex min-h-16 items-center gap-3 px-3 py-2.5">
+                <Dot name={m.name} color={null} />
                 <span className="min-w-0 flex-1">
-                  <b className="block truncate">{t.name}</b>
-                  <span className="block truncate text-sm font-semibold text-muted">{subtitle(t, viewer)}</span>
+                  <b className="block truncate">{m.name}</b>
+                  <span className="block truncate text-xs font-semibold text-muted">Recepção · não atende</span>
                 </span>
-                <RoleBadge role={badgeOf(t)} />
-              </button>
-            </li>
-          ))}
-          {managers.map((m, i) => (
-            <li key={`gerente-${i}`} className="flex min-h-16 items-center gap-3 border-t border-line px-4 py-3">
-              <Dot name={m.name} color={null} />
-              <span className="min-w-0 flex-1">
-                <b className="block truncate">{m.name}</b>
-                <span className="block truncate text-sm font-semibold text-muted">Recepção · não atende</span>
-              </span>
-              <RoleBadge role="admin" />
-            </li>
-          ))}
-        </ul>
-
-        {/* Desktop: tabela (a gerente não vê Vínculo nem as colunas de dinheiro) */}
-        <div className="glass hidden overflow-hidden rounded-[1.75rem] md:block">
-          <table className="w-full text-left text-sm">
-            <thead>
-              <tr className="text-xs font-bold uppercase tracking-wide text-muted">
-                <th className="px-5 py-3">Pessoa</th>
-                <th className="px-3 py-3">Papel</th>
-                {money ? <th className="px-3 py-3">Vínculo</th> : <th className="px-3 py-3">Acesso</th>}
-                {money ? <th className="px-3 py-3">Como recebe</th> : null}
-                {money ? <th className="px-3 py-3 text-right">Recebido</th> : null}
-                {money ? <th className="px-5 py-3 text-right">Este mês</th> : null}
-              </tr>
-            </thead>
-            <tbody>
-              {team.map((t) => (
-                <tr
-                  key={t.id}
-                  className={`cursor-pointer border-t border-line font-semibold hover:bg-soft/50 ${t.active ? "" : "opacity-55"}`}
-                  onClick={() => show({ kind: "pro", id: t.id })}
-                >
-                  <td className="px-5 py-3">
+                <RoleBadge role="admin" />
+              </li>
+            ))}
+            {canInviteAdmin
+              ? adminInvites.map((i) => (
+                  <li key={i.id} className="flex min-h-16 items-center gap-3 px-3 py-2.5">
+                    <span className="min-w-0 flex-1">
+                      <span className="flex items-center gap-1.5">
+                        <b className="truncate">Gerente</b>
+                        <RoleBadge role="pending" />
+                      </span>
+                      <span className="block truncate text-xs font-semibold text-muted">
+                        Convite pendente até {day(i.expiresAt)}
+                      </span>
+                    </span>
                     <button
                       type="button"
-                      className="flex min-h-11 items-center gap-3 text-left font-bold"
-                      onClick={(e) => {
-                        e.stopPropagation();
-                        show({ kind: "pro", id: t.id });
+                      className="min-h-11 rounded-full px-3 text-sm font-bold text-fail"
+                      onClick={async () => {
+                        const res = await cancelInvite(i.id);
+                        if (!res.ok) return notify.error(res.code);
+                        router.refresh();
                       }}
                     >
-                      <Dot name={t.name} color={t.color} size="sm" />
-                      {t.name}
+                      Cancelar
                     </button>
-                  </td>
-                  <td className="px-3 py-3">
-                    <RoleBadge role={badgeOf(t)} />
-                  </td>
-                  <td className="px-3 py-3 text-muted">
-                    {money
-                      ? t.role === "owner"
-                        ? "—"
-                        : t.terms
-                          ? bondLine(t.terms)
-                          : "—"
-                      : !t.active
-                        ? "Desativado"
-                        : t.access
-                          ? "Entra no app"
-                          : t.invitedUntil
-                            ? `Convite até ${day(t.invitedUntil)}`
-                            : "Sem acesso"}
-                  </td>
-                  {money ? (
-                    <td className="max-w-48 truncate px-3 py-3 text-muted">
-                      {t.role === "owner" ? "—" : payoutLine(t.payout)}
-                    </td>
-                  ) : null}
-                  {money ? (
-                    <td className="px-3 py-3 text-right tabular-nums">
-                      {t.month ? formatBRL(t.month.receivedCents) : <span className="text-muted">—</span>}
-                    </td>
-                  ) : null}
-                  {money ? (
-                    <td className="px-5 py-3 text-right tabular-nums">
-                      <MonthCell t={t} />
-                    </td>
-                  ) : null}
-                </tr>
-              ))}
-              {managers.map((m, i) => (
-                <tr key={`gerente-${i}`} className="border-t border-line font-semibold">
-                  <td className="px-5 py-3">
-                    <span className="flex items-center gap-3 font-bold">
-                      <Dot name={m.name} color={null} size="sm" />
-                      {m.name}
-                    </span>
-                  </td>
-                  <td className="px-3 py-3">
-                    <RoleBadge role="admin" />
-                  </td>
-                  <td className="px-3 py-3 text-muted">não atende</td>
-                  {money ? <td className="px-3 py-3 text-muted">—</td> : null}
-                  {money ? <td className="px-3 py-3 text-right text-muted">—</td> : null}
-                  {money ? <td className="px-5 py-3 text-right text-muted">—</td> : null}
-                </tr>
-              ))}
-            </tbody>
-          </table>
-        </div>
+                  </li>
+                ))
+              : null}
+          </ul>
 
-        {canInviteAdmin ? (
-          <section className="grid gap-2 rounded-2xl border border-line bg-surface p-4" aria-label="Gerentes">
-            <p className="font-bold">Gerentes</p>
-            <p className="text-sm font-semibold text-muted">
-              {admins === 0 ? "Nenhum gerente ainda." : admins === 1 ? "1 gerente com acesso." : `${admins} gerentes com acesso.`}{" "}
-              O gerente vê e edita a agenda de todos, mas não mexe em plano nem exclui o estabelecimento.
-            </p>
-            {adminInvites.map((i) => (
-              <div key={i.id} className="flex items-center justify-between gap-2 text-sm font-semibold">
-                <span>Convite pendente até {day(i.expiresAt)}</span>
-                <button
-                  type="button"
-                  className="min-h-11 rounded-full px-3 font-bold text-fail"
-                  onClick={async () => {
-                    const res = await cancelInvite(i.id);
-                    if (!res.ok) return notify.error(res.code);
-                    router.refresh();
-                  }}
-                >
-                  Cancelar
-                </button>
-              </div>
-            ))}
-            <button type="button" onClick={() => show({ kind: "admin" })} className={quiet}>
+          {canInviteAdmin ? (
+            <button
+              type="button"
+              onClick={() => show({ kind: "admin" })}
+              className="flex min-h-11 items-center justify-center gap-1.5 justify-self-center rounded-full px-4 text-sm font-bold text-primary-text"
+            >
+              <Icon name="plus" size={16} />
               Convidar gerente
             </button>
-          </section>
-        ) : null}
+          ) : null}
+        </div>
+
+        {wide && selected ? <div className="glass min-w-0 rounded-3xl p-5">{profile(selected)}</div> : null}
       </div>
 
-      <Drawer.Root direction={side} repositionInputs={false} open={open} onOpenChange={setOpen}>
+      <Drawer.Root
+        direction={side}
+        repositionInputs={false}
+        // No desktop o perfil já está na tela: a folha só serve para editar, adicionar e convidar
+        open={open && !(wide && sheet?.kind === "profile")}
+        onOpenChange={setOpen}
+      >
         <Drawer.Portal>
           <Drawer.Overlay className="fixed inset-0 z-40 bg-black/25" />
           <Drawer.Content
             className={sheetClass(
               side,
               "fixed inset-x-0 bottom-0 mx-auto max-h-[min(86dvh,calc(100dvh-env(safe-area-inset-top)-28px))] max-w-[520px] overflow-y-auto rounded-t-3xl px-5 pb-[max(env(safe-area-inset-bottom),20px)] pt-4 outline-none",
-              sheet?.kind === "pro" ? "sheet sheet-solid z-50" : "sheet z-50",
+              current ? "sheet sheet-solid z-50" : "sheet z-50",
             )}
           >
             <SidePanelClose />
             <Drawer.Handle className="mb-3 md:hidden" />
-            {sheet?.kind === "pro" && current ? (
+            {sheet?.kind === "profile" && current ? (
+              <Drawer.Title className="sr-only">{current.name}</Drawer.Title>
+            ) : sheet?.kind === "pro" && current ? (
               <Drawer.Title className="flex items-center gap-3 pb-3 text-xl font-bold">
                 <Dot name={current.name} color={current.color} />
                 <span className="min-w-0 flex-1 truncate">{current.name}</span>
@@ -280,7 +219,15 @@ export function TeamList({
             )}
             <Drawer.Description className="sr-only">Equipe do estabelecimento</Drawer.Description>
             {sheet?.kind === "new" ? <NewForm key={key} onDone={done} /> : null}
-            {sheet?.kind === "admin" ? <InvitePanel key={key} target={{ role: "admin" }} onChanged={() => router.refresh()} /> : null}
+            {sheet?.kind === "admin" ? (
+              <div className="grid gap-3 pb-2">
+                <p className="text-sm font-semibold text-muted">
+                  O gerente vê e edita a agenda de todos, mas não mexe em plano nem exclui o estabelecimento.
+                </p>
+                <InvitePanel key={key} target={{ role: "admin" }} onChanged={() => router.refresh()} />
+              </div>
+            ) : null}
+            {sheet?.kind === "profile" && current ? profile(current) : null}
             {sheet?.kind === "pro" && current ? (
               <ProfessionalSheet
                 key={key}
@@ -289,6 +236,7 @@ export function TeamList({
                 commissionEnabled={commissionEnabled}
                 monthLabel={monthLabel}
                 others={actives.filter((a) => a.id !== current.id)}
+                focus={sheet.focus}
                 onDone={done}
                 onChanged={() => router.refresh()}
               />
@@ -313,7 +261,8 @@ function NewForm({ onDone }: { onDone: () => void }) {
         setBusy(true);
         const res = await addProfessional({ name });
         setBusy(false);
-        if (!res.ok) return setError(res.code === "VALIDATION" ? "Informe o nome." : ERROR_MESSAGES[res.code as ErrorCode]);
+        if (!res.ok)
+          return setError(res.code === "VALIDATION" ? "Informe o nome." : ERROR_MESSAGES[res.code as ErrorCode]);
         notify.success("Profissional adicionado", "Agora você pode mandar o convite para o app");
         onDone();
       }}

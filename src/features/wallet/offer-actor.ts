@@ -3,7 +3,7 @@ import type { Tx } from "@/db/client";
 import { clientPackages, packageTemplates, professionals, promotions } from "@/db/schema";
 import type { Actor } from "@/features/team/permissions";
 import { fail, ok, type ActionResult } from "@/lib/errors";
-import { canOwnOffers, normalizeScope, type Scope } from "./offer-scope";
+import { canOwnOffers, inScope, normalizeScope, type Scope } from "./offer-scope";
 
 /**
  * Quem cria e mexe em pacote e promoção (Empresa): a dona em tudo ("salon") e a profissional com a chave do
@@ -32,6 +32,17 @@ export function canEditOffer(actor: OfferActor, offer: OfferOwnership): boolean 
   if (actor.mode === "salon") return true;
   const { professionalIds: scope, createdByProfessionalId } = offer;
   return createdByProfessionalId === actor.professionalId && scope?.length === 1 && scope[0] === actor.professionalId;
+}
+
+/** Vender: dona e gerente, qualquer pacote; a profissional, os do salão todo e os que a incluem. */
+export const maySeeSale = (me: Actor, scope: Scope) =>
+  me.role !== "professional" || (!!me.professionalId && inScope(scope, me.professionalId));
+
+/** Idem pelo id do modelo; vale com ou sem a chave (a chave é para criar oferta). */
+export async function maySellPackage(tx: Tx, me: Actor, templateId: string): Promise<boolean> {
+  if (me.role !== "professional") return true;
+  const offer = await offerOwnership(tx, "package", templateId);
+  return !!offer && maySeeSale(me, offer.professionalIds);
 }
 
 /** A linha do pacote ou promoção diz de quem é; null = não existe neste salão. */

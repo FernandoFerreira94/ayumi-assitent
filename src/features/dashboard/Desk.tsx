@@ -45,16 +45,20 @@ export async function DeskWeek(p: P) {
   return <WeekGlance week={d.viewWeek} date={p.date} today={d.today} />;
 }
 
-export async function DeskSide(p: P) {
+export async function DeskSide({
+  team,
+  block,
+  ...p
+}: P & { team?: Parameters<typeof MiniMonth>[0]["team"]; block?: Parameters<typeof ShortcutsCard>[0]["block"] }) {
   const d = await load(p);
   if (!d) return <DeskError what="o resumo" />;
   return (
     <>
-      <MiniMonth key={p.date} date={p.date} today={d.today} initialYear={d.year} closedDays={d.closedDays} />
+      <MiniMonth key={p.date} date={p.date} today={d.today} initialYear={d.year} closedDays={d.closedDays} team={team} />
       <PendingCard pend={d.pend} />
       <ReturnsCard due={d.due} />
       <SlotsCard slots={d.slots} />
-      <ShortcutsCard today={d.today} />
+      <ShortcutsCard today={d.today} block={block} />
     </>
   );
 }

@@ -1,4 +1,5 @@
 import { addDays } from "@/lib/dates";
+import type { ServiceColor } from "@/features/services/catalog";
 import { weekdayOf, type Day } from "@/features/hours/slots";
 import { hhmm, type Span } from "./timeline";
 
@@ -50,6 +51,43 @@ export function layoutColumns(spans: Placed[]): Map<string, { col: number; cols:
   }
   flush();
   return out;
+}
+
+/** Posição de um bloco no dia em colunas: `pro` é a coluna da profissional; `col`/`cols`, a subcoluna dentro dela. */
+export type ProPlace = { pro: number; col: number; cols: number; all?: true };
+
+/**
+ * Colunas do dia em equipe. Sem `professionalId` é do salão todo (bloqueio geral, pausa): ocupa todas (`all`).
+ * Quem tem atendimento e não está em `proIds` (desativada) ganha coluna no fim, para o card não sumir.
+ */
+export function professionalColumns(
+  spans: (Placed & { professionalId?: string | null })[],
+  proIds: string[],
+): { cols: string[]; place: Map<string, ProPlace> } {
+  const cols = [...proIds];
+  const byPro = new Map<string, Placed[]>();
+  const place = new Map<string, ProPlace>();
+  for (const s of spans) {
+    if (!s.professionalId) {
+      place.set(s.id, { pro: 0, col: 0, cols: 1, all: true });
+      continue;
+    }
+    if (!cols.includes(s.professionalId)) cols.push(s.professionalId);
+    const own = byPro.get(s.professionalId);
+    if (own) own.push(s);
+    else byPro.set(s.professionalId, [s]);
+  }
+  for (const [id, own] of byPro) {
+    const pro = cols.indexOf(id);
+    for (const [spanId, at] of layoutColumns(own)) place.set(spanId, { pro, ...at });
+  }
+  return { cols, place };
+}
+
+/** Bolinhas do dia na semana e no mês: a cor de cada profissional com atendimento, na ordem de `colorOf`. */
+export function dayDots(rows: { professionalId: string | null }[], colorOf: Map<string, ServiceColor>, max = 4): ServiceColor[] {
+  const busy = new Set(rows.map((r) => r.professionalId));
+  return [...new Set([...colorOf].filter(([id]) => busy.has(id)).map(([, color]) => color))].slice(0, max);
 }
 
 /** `professionalId`: de quem é (null/ausente = do salão todo, como bloqueio geral e pausa). */

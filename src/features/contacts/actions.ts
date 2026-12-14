@@ -7,6 +7,8 @@ import { requireTenant } from "@/lib/tenant";
 import { canAs, ownAgendaId } from "@/features/team/permissions";
 import { calendarProfessionalId } from "@/features/team/professional-server";
 import { writableOrReadOnly } from "@/lib/writable";
+import { allInScope } from "@/features/clients/all-in-scope";
+import { scopeFor } from "@/features/clients/scope";
 import { GoogleAuthError } from "@/features/google/calendar";
 import { googleAccessToken } from "@/features/google/server";
 import { importClients, markExisting, type Preview } from "./core";
@@ -106,10 +108,12 @@ export async function checkGoogleContacts(): Promise<ActionResult<GoogleCheck>> 
   if (!writable.ok) return ok(NOTHING);
   const { tenantId } = writable;
   try {
-    const token = await googleAccessToken(tenantId);
+    const token = await googleAccessToken(await calendarProfessionalId(writable));
     if (!token) return ok(NOTHING);
     const people = await fetchGooglePeople(token);
-    const r = await withTenant(tenantId, (tx) => syncGoogleContacts(tx, people, true));
+    const r = await withTenant(tenantId, async (tx) =>
+      syncGoogleContacts(tx, people, true, await scopeFor(tx, writable)),
+    );
     if (r.autoUpdated > 0) revalidatePath("/clientes");
     return ok(r);
   } catch (e) {
@@ -128,10 +132,12 @@ export async function resolveGoogleChanges(raw: unknown): Promise<ActionResult<{
   if (!p.success) return fail("VALIDATION");
   try {
     const done = await withTenant(writable.tenantId, async (tx) => {
+      if (!(await allInScope(tx, writable, p.data.map((c) => c.clientId)))) return null;
       let n = 0;
       for (const c of p.data) if (await applyGoogleChoice(tx, c)) n++;
       return n;
     });
+    if (done === null) return fail("FORBIDDEN");
     revalidatePath("/clientes");
     return ok({ done });
   } catch {

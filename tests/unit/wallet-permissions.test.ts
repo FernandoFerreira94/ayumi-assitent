@@ -45,7 +45,6 @@ const OFFERS: Calls = [
     "updatePromotionAction",
     () => wallet.updatePromotionAction({ id: ID, discountKind: "pct", discountValue: "10", serviceIds: [ID] }),
   ],
-  ["sellPackageAction", () => wallet.sellPackageAction({ clientId: ID, templateId: ID, method: "pix" })],
   [
     "createPromotionAction",
     () => wallet.createPromotionAction({ discountKind: "pct", discountValue: "10", serviceIds: [ID] }),
@@ -54,12 +53,16 @@ const OFFERS: Calls = [
 ];
 const CALLS: Calls = [...SALON, ...OFFERS];
 
-/** Cobrança de um pacote já vendido (link, restante, cancelar): a profissional só no que vale só com ela. */
-const SALES: Calls = [
+/** Link de um pacote já vendido: dona, gerente e a profissional (cliente e pacote no recorte dela). */
+const LINKS: Calls = [
   ["sendPackageLinkNowAction", () => wallet.sendPackageLinkNowAction(ID)],
   ["resendPackageLinkAction", () => wallet.resendPackageLinkAction(ID)],
-  ["packageBalanceAction", () => wallet.packageBalanceAction({ id: ID, op: "received", method: "pix" })],
   ["setPackageLinkAtAction", () => wallet.setPackageLinkAtAction(ID, "2031-05-05", "10:00")],
+];
+
+/** Restante e cancelar venda: a dona, ou a profissional com a chave no que vale só com ela. */
+const SALES: Calls = [
+  ["packageBalanceAction", () => wallet.packageBalanceAction({ id: ID, op: "received", method: "pix" })],
   ["cancelPackageSaleAction", () => wallet.cancelPackageSaleAction(ID)],
 ];
 
@@ -84,6 +87,19 @@ describe("carteira, pacotes, promoções e retorno: só a dona mexe (gerente sem
     vi.mocked(withTenant).mockResolvedValueOnce(false);
     expect(await call()).toMatchObject({ ok: false, code: "FORBIDDEN" });
     expect(withTenant).toHaveBeenCalledTimes(1);
+  });
+
+  it.each(LINKS)("profissional não envia o link de pacote fora do recorte dela: %s", async (_name, call) => {
+    Object.assign(me, { role: "professional", professionalId: "p1" });
+    vi.mocked(withTenant).mockResolvedValueOnce(false);
+    expect(await call()).toMatchObject({ ok: false, code: "FORBIDDEN" });
+    expect(withTenant).toHaveBeenCalledTimes(1);
+  });
+
+  it.each(SALES)("gerente não mexe no restante nem cancela venda: %s", async (_name, call) => {
+    Object.assign(me, { role: "admin", professionalId: null });
+    expect(await call()).toMatchObject({ ok: false, code: "FORBIDDEN" });
+    expect(withTenant).not.toHaveBeenCalled();
   });
 
   it.each(CALLS)("dona segue como antes (não é barrada): %s", async (_name, call) => {

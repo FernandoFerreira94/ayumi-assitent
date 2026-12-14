@@ -112,6 +112,7 @@ Spec: `docs/superpowers/specs/2026-12-13-planos-por-profissional-design.md`. Pur
 - R3: agendar com pacote fora do escopo mostra o porquê e "Trocar para a X" (`outOfScopePackage`, `BookingSteps`); promoção fora do escopo não aparece.
 - R4: chave `professionals.can_own_offers` (null segue o vínculo, `canOwnOffers`).
 - R5: profissional com a chave cria, edita, pausa, exclui e vende só as dela (`offerActorOf`, `canEditOffer`, `resolveScope`); as do salão ela só consulta, sem preço (`templateViews`/`promotionViews`); "Minhas clientes" = pacotes vendidos com escopo exatamente ela.
+- Revisão do PR 441 (regra provisória, muda R5 na venda): vender e enviar o link = dona, gerente e profissional com ou sem a chave (cliente do recorte; pacote do salão todo ou que a inclua, `maySeeSale`/`maySellPackage`); a lista de venda (`loadPackageTemplates`) manda o preço desses. Restante e cancelar venda = dona, e a profissional com a chave nas vendas só dela. A tela de Planos segue R5.
 - R6: sem a chave, `/planos` leva para `/agenda` (`canOpenPlans`).
 - R7: desligar a chave pausa o que ela criou para si (`pauseOwnOffers`).
 - R8: desativada, as ofertas só dela pausam; se os horários passaram para outra, a outra entra no escopo dos pacotes vendidos (`releaseOffersOf`).

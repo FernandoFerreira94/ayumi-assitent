@@ -706,7 +706,7 @@ export function ClientCardContent({
           ) : (
             <WaitlistJoinLine client={client} card={data} nested={nested} onAdded={load} />
           )}
-          {/* Carteira Ã© dinheiro do salÃ£o: sÃ³ a dona (a gerente e a profissional nem recebem) */}
+          {/* Carteira é dinheiro do salão: só a dona (a gerente e a profissional nem recebem) */}
           {data.salonMoney ? (
             <ClientWallet
               clientId={client.id}
@@ -716,7 +716,7 @@ export function ClientCardContent({
               onChanged={load}
             />
           ) : null}
-          {/* Pacotes: todos veem as sessÃµes; vender, sÃ³ a dona */}
+          {/* Pacotes: todos veem as sessões; vender, só a dona */}
           <ClientPackages
             clientId={client.id}
             clientName={client.name}
@@ -725,7 +725,7 @@ export function ClientCardContent({
             linkEnabled={data.linkEnabled}
             nested={nested}
             onChanged={load}
-            canSell={data.salonMoney}
+            salonMoney={data.salonMoney}
           />
           {data.history.length ? (
             <section aria-label="Histórico" className="glass rounded-2xl px-4 py-3">

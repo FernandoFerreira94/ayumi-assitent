@@ -1,8 +1,9 @@
 import type { Day } from "@/features/hours/slots";
+import type { ServiceColor } from "@/features/services/catalog";
 import type { Actor } from "./permissions";
 
 /** `week`: expediente dela (só onde a tela precisa: a grade em "Todas" e o aviso de fora no agendar). */
-export type ProfessionalOption = { id: string; label: string; week?: Day[] };
+export type ProfessionalOption = { id: string; label: string; color: ServiceColor; week?: Day[] };
 
 /** Cookie com a profissional escolhida no filtro da agenda (vale para Painel, Calendário e o "Novo"). */
 export const AGENDA_FILTER_COOKIE = "agenda_p";

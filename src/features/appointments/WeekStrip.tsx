@@ -5,6 +5,7 @@ import { useRouter } from "next/navigation";
 import { useLayoutEffect, useRef, useState } from "react";
 import { formatCalendarTitle, formatDayTitle, formatMonthYear } from "@/lib/dates";
 import { useCalendarNav } from "@/features/calendar/nav";
+import type { ServiceColor } from "@/features/services/catalog";
 import { MonthPicker } from "./MonthPicker";
 import { RefreshButton } from "./RefreshButton";
 
@@ -12,7 +13,8 @@ const WEEKDAYS = ["D", "S", "T", "Q", "Q", "S", "S"];
 /** Tempo parado depois de rolar para considerar que a semana foi escolhida. */
 const SETTLE_MS = 140;
 
-export type WeekDay = { date: string; has: boolean; closed: boolean };
+/** `dots`: no plano Empresa, a cor de cada profissional com atendimento no dia. */
+export type WeekDay = { date: string; has: boolean; closed: boolean; dots?: ServiceColor[] };
 
 // No Calendário a URL sem ?d= abre o mês, então o dia (inclusive hoje) sempre leva ?d=
 const href = (day: string, today: string, base: string, calendar: boolean) =>
@@ -159,7 +161,15 @@ export function WeekStrip({
                   >
                     <small>{WEEKDAYS[new Date(`${d.date}T12:00:00`).getDay()]}</small>
                     <b>{Number(d.date.slice(8))}</b>
-                    <i aria-hidden="true" />
+                    {d.dots?.length ? (
+                      <span className="wk-dots" data-dots={d.dots.join(" ")} aria-hidden="true">
+                        {d.dots.map((c) => (
+                          <i key={c} style={{ background: `var(--svc-${c})` }} />
+                        ))}
+                      </span>
+                    ) : (
+                      <i aria-hidden="true" />
+                    )}
                   </Link>
                 );
               })}
