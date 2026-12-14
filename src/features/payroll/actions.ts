@@ -4,9 +4,11 @@ import { and, eq, inArray, isNull, sql } from "drizzle-orm";
 import { revalidatePath } from "next/cache";
 import { z } from "zod";
 import { withTenant } from "@/db/client";
-import { payrollAdjustments, payrollClosings, payrollLines, payrollReceipts, professionals } from "@/db/schema";
+import { payrollAdjustments, payrollClosings, payrollLines, payrollReceipts, professionals, tenants } from "@/db/schema";
 import type { Tx } from "@/db/client";
 import { ownerProfessionalOf } from "@/features/team/commission-server";
+import { maskPixKey } from "@/features/payments/payout";
+import { pixCopyPaste } from "@/features/wallet/pix-brcode";
 import { canAs } from "@/features/team/permissions";
 import { addDays, isDateStr, toInstant, todayStr } from "@/lib/dates";
 import { fail, ok, type ActionResult } from "@/lib/errors";
@@ -338,6 +340,63 @@ export async function undoPaid(lineId: string, reason: string): Promise<ActionRe
     return res;
   } catch (e) {
     logFailure("payroll_undo_paid_failed", e);
+    return fail("UNKNOWN");
+  }
+}
+
+/** A linha a pagar/receber, se quem pede pode vê-la. */
+const dueLine = (tx: Tx, lineId: string, direction: "pay" | "receive") =>
+  tx
+    .select({
+      professionalId: payrollLines.professionalId,
+      cents: payrollLines.totalCents,
+      name: professionals.displayName,
+      method: professionals.payoutMethod,
+      details: professionals.payoutDetails,
+      salonName: tenants.name,
+      salonKey: tenants.pixKey,
+      city: tenants.addressCity,
+    })
+    .from(payrollLines)
+    .innerJoin(professionals, eq(professionals.id, payrollLines.professionalId))
+    .innerJoin(tenants, eq(tenants.id, payrollLines.tenantId))
+    .where(and(eq(payrollLines.id, lineId), eq(payrollLines.status, "due"), eq(payrollLines.direction, direction)));
+
+/** Copia e cola para a dona pagar: chave de "Como recebe" e total da linha, tudo do servidor (R9). */
+export async function payPixCode(lineId: string): Promise<ActionResult<{ code: string; keyMasked: string; cents: number }>> {
+  if (!idSchema.safeParse(lineId).success) return fail("VALIDATION", "lineId");
+  const me = await requireTenant();
+  // NOT_FOUND também para quem não pode: não conta se a linha existe
+  if (!canAs(me, "payroll.manage")) return fail("NOT_FOUND");
+  try {
+    return await withTenant(me.tenantId, async (tx) => {
+      const [l] = await dueLine(tx, lineId, "pay");
+      if (!l) return fail("NOT_FOUND");
+      const key = l.method === "pix" ? l.details?.trim() : undefined;
+      const code = key ? pixCopyPaste({ key, name: l.name, city: l.city, cents: l.cents }) : null;
+      if (!code) return fail("VALIDATION", "payout");
+      return ok({ code, keyMasked: maskPixKey(key!), cents: l.cents });
+    });
+  } catch (e) {
+    logFailure("payroll_pay_pix_failed", e);
+    return fail("UNKNOWN");
+  }
+}
+
+/** Copia e cola do salão para quem aluga pagar o aluguel: só a própria linha a receber. */
+export async function rentPixCode(lineId: string): Promise<ActionResult<{ code: string; cents: number }>> {
+  if (!idSchema.safeParse(lineId).success) return fail("VALIDATION", "lineId");
+  const me = await requireTenant();
+  try {
+    return await withTenant(me.tenantId, async (tx) => {
+      const [l] = await dueLine(tx, lineId, "receive");
+      if (!l || l.professionalId !== me.professionalId || !canAs(me, "payroll.own", l.professionalId))
+        return fail("NOT_FOUND");
+      const code = pixCopyPaste({ key: l.salonKey, name: l.salonName, city: l.city, cents: l.cents });
+      return code ? ok({ code, cents: l.cents }) : fail("VALIDATION", "salonPix");
+    });
+  } catch (e) {
+    logFailure("payroll_rent_pix_failed", e);
     return fail("UNKNOWN");
   }
 }
