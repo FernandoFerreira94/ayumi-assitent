@@ -10,6 +10,7 @@ import {
   sendFailReason,
   type MessagingPort,
 } from "@/features/messaging/port";
+import { loadWaTenant, type WaTenant } from "@/features/messaging/provider";
 import { recordMessage } from "@/features/messaging/store";
 import { suggestedDeposit } from "@/features/wallet/rules";
 import { toInstant } from "@/lib/dates";
@@ -114,15 +115,15 @@ type Claimed = { p: Prepared; offerId: string; previous: typeof waitlistOffers.$
 export async function sendOffer(
   tenantId: string,
   input: { entryId: string; date: string; time: string; depositCents: number | null },
-  deps: { portFor: (instance: string) => MessagingPort | null; now: Date },
+  deps: { portFor: (tenant: WaTenant) => Promise<MessagingPort | null>; now: Date },
 ): Promise<ActionResult<{ offerId: string }>> {
   const { entryId, date, time } = input;
   const depositCents = input.depositCents || null; // 0 = sem sinal
   const { now } = deps;
   const slotStart = toInstant(date, time);
 
-  const [t] = await getDb().select({ instance: tenants.whatsappInstance }).from(tenants).where(eq(tenants.id, tenantId));
-  const port = t?.instance ? deps.portFor(t.instance) : null;
+  const wa = await loadWaTenant(getDb(), tenantId);
+  const port = wa ? await deps.portFor(wa) : null;
 
   const claimed = await withTenant(tenantId, async (tx): Promise<ActionResult<Claimed>> => {
     await lockTenant(tx, tenantId);
