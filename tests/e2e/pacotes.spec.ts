@@ -95,6 +95,10 @@ test("criar Pague 3 leve 4, vender na ficha e agendar usando a sessão", async (
   const venda = page.getByRole("dialog", { name: "Vender pacote para Bia" });
   await venda.getByRole("button", { name: "Vender", exact: true }).click();
   await expect(page.getByText(/Pacote vendido para Bia: 4 sessões/)).toBeVisible();
+  // 2 sessões ou mais: a venda pergunta como marcar; aqui "Agendar depois", o fluxo de sempre
+  const sessoes = page.getByRole("dialog", { name: "Como ficam as sessões?" });
+  await sessoes.getByRole("radio", { name: /Agendar depois/ }).click();
+  await sessoes.getByRole("button", { name: "Continuar" }).click();
   await expect(pacotes).toContainText("4 de 4");
   await page.keyboard.press("Escape");
 
