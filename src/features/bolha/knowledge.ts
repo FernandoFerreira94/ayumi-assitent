@@ -31,7 +31,8 @@ function individualPrice(): string | null {
 function empresaPrice(): string | null {
   if (!empresa.length) return null;
   const faixas = empresa.map((p) => `${p.name.replace("Empresa ", "")} profissionais ${brl(p.monthCents)}/mês`);
-  return `${faixas.join("; ")}${empresa.every((p) => !p.available) ? " (em breve)" : ""}`;
+  const soon = empresa.every((p) => !p.available) ? " (em breve)" : "";
+  return `${faixas.join("; ")}; acima de 10 profissionais, + ${brl(EXTRA_PROFESSIONAL_CENTS)} por pessoa${soon}`;
 }
 
 /**
@@ -70,7 +71,7 @@ export const PLANS_BOLHA: {
       key: "empresa",
       name: "Plano Empresa",
       price: empresaPrice(),
-      summary: `Para estabelecimento com equipe: agenda de cada profissional, comissão e fechamento, WhatsApp oficial do estabelecimento e 400 mensagens por mês por profissional da faixa, somadas para o time. Acima de 10 profissionais: + ${brl(EXTRA_PROFESSIONAL_CENTS)} por pessoa. Ainda não está à venda: chega em breve.`,
+      summary: `Para estabelecimento com equipe: agenda de cada profissional, comissão e fechamento, WhatsApp oficial do estabelecimento e 400 mensagens por mês por profissional da faixa, somadas para o time. Ainda não está à venda: chega em breve.`,
     },
     {
       key: "agenda",
