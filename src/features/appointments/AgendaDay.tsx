@@ -100,6 +100,8 @@ export type AgendaAppointment = Span & {
   professionalId?: string | null;
   /** Cor da profissional (só no plano Empresa: o card segue ela em vez da cor do serviço). */
   proColor?: ServiceColor;
+  /** Horário de uma série ativa: selo "↻ fixo" e as ações dela no card. */
+  fixed?: { slotId: string; label: string } | null;
 };
 /** Coluna do dia em equipe. `shift`: expediente dela no dia (null = folga). `inactive`: só existe por ter atendimento. */
 export type TeamColumn = {
@@ -959,6 +961,7 @@ export function AgendaDay({
                 </span>
                 <span className="tm">
                   {range(span)} · {a.serviceName}
+                  {a.fixed ? " · ↻ fixo" : ""}
                 </span>
                 {span.end - span.start >= 45 ? (
                   <span className="sub">
@@ -1181,6 +1184,7 @@ export function AgendaDay({
                   payment={detailAppt.payment}
                   session={detailAppt.session}
                   autoDone={detailAppt.autoDone}
+                  fixed={detailAppt.fixed}
                   onSettled={() => setDetailId(null)}
                 />
               ) : detailBlock?.external ? (

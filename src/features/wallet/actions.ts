@@ -4,6 +4,7 @@ import { and, eq, isNotNull, isNull } from "drizzle-orm";
 import { revalidatePath } from "next/cache";
 import { withTenant, type Tx } from "@/db/client";
 import { clientPackages } from "@/db/schema";
+import { relinkOnRenew } from "@/features/fixed-slots/core";
 import { getHours } from "@/features/hours/core";
 import { sendPackageBalanceLinkNow, sendPackageLinkNow, type PackageLinkOutcome } from "@/features/payments/package-link";
 import {
@@ -398,6 +399,8 @@ export async function sellPackageAction(input: {
         createdBy: userId,
         ...(isLink ? { link: { chargeCents: chargeCents!, linkAt } } : {}),
       });
+      // Renovou: o horário fixo que ficou sem sessão passa para o pacote novo, na mesma transação da venda
+      if (sold.ok) await relinkOnRenew(tx, tenantId, rest.clientId, sold.clientPackageId);
       return { sold };
     });
     if ("refused" in result) return fail(result.refused, result.field);

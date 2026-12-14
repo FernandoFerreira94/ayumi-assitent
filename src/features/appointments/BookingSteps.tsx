@@ -1872,6 +1872,7 @@ function ReviewStep(props: {
             onSold={props.onSold}
             triggerClassName="btn-tint min-h-11 shrink-0 rounded-full px-4 text-sm font-bold"
             label="Oferecer pacote"
+            askSessions={false}
           />
         </div>
       ) : null}

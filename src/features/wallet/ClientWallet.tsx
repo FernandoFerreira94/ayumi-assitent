@@ -213,12 +213,24 @@ function RefundSheet({
   );
 }
 
-type PackageSessions = { id: string; name: string; left: number; total: number; until: string | null; expired?: boolean };
+type PackageSessions = {
+  id: string;
+  name: string;
+  left: number;
+  total: number;
+  until: string | null;
+  expired?: boolean;
+  /** AAAA-MM-DD, para o texto do saldo */
+  expiresOn?: string | null;
+  /** sessões que um horário novo ainda pode usar e os serviços do pacote (para o horário fixo) */
+  available?: number;
+  services?: { id: string; name: string }[];
+  /** sessões marcadas e ainda não feitas */
+  marked?: number;
+};
 
 /** Preço e pagamento do pacote: dinheiro do salão, só a dona recebe do servidor. */
 type PackageMoney = {
-  /** AAAA-MM-DD, para o texto do saldo */
-  expiresOn: string | null;
   payState: "scheduled" | "awaiting" | "paid";
   priceCents: number;
   /** o que entrou de fato pelo pacote */
@@ -245,10 +257,13 @@ export function ClientPackages({
   linkEnabled = false,
   nested,
   onChanged,
+  renewTemplateId,
   salonMoney = true,
 }: {
   clientId: string;
   clientName: string;
+  /** Vindo do aviso "Pacote acabou": a venda já abre neste modelo */
+  renewTemplateId?: string;
   /** Já formatado; vazio = sem telefone */
   phone: string;
   packages: PackageCard;
@@ -272,6 +287,8 @@ export function ClientPackages({
           phone={phone}
           nested={nested}
           onSold={onChanged}
+          templateId={renewTemplateId}
+          defaultOpen={!!renewTemplateId}
         />
       </div>
       {packages.length ? (
@@ -293,7 +310,7 @@ export function ClientPackages({
                   paidCents: money.paidCents,
                   left: p.left,
                   sessionsTotal: p.total,
-                  expiresOn: money.expiresOn,
+                  expiresOn: money.expiresOn ?? null,
                 }}
                 clientFirstName={firstName(clientName)}
                 clientHasPhone={phone !== ""}
@@ -313,28 +330,32 @@ export function ClientPackages({
                     {p.name}
                     {p.until ? <span className="text-muted"> · até {p.until}</span> : null}
                   </span>
-                  <span className="flex shrink-0 items-center gap-2">
-                    <span className="font-bold tabular-nums text-primary-text">
-                      {p.left} de {p.total}
+                  {p.left <= 0 && p.marked ? (
+                    <span className="shrink-0 text-xs font-bold text-primary-text">todas as sessões já marcadas</span>
+                  ) : (
+                    <span className="flex shrink-0 items-center gap-2">
+                      <span className="font-bold tabular-nums text-primary-text">
+                        {p.left} de {p.total}
+                      </span>
+                      <ChatSheet
+                        clientId={clientId}
+                        clientName={clientName}
+                        phone={phone}
+                        nested={nested}
+                        initialText={packageBalanceText({
+                          firstName: firstName(clientName),
+                          packageName: p.name,
+                          used: p.total - p.left,
+                          total: p.total,
+                          expiresOn: p.expiresOn ?? null,
+                          next: null,
+                        })}
+                        triggerClassName="btn-tint inline-flex min-h-9 items-center justify-center rounded-full px-3 text-xs font-bold"
+                      >
+                        Enviar saldo
+                      </ChatSheet>
                     </span>
-                    <ChatSheet
-                      clientId={clientId}
-                      clientName={clientName}
-                      phone={phone}
-                      nested={nested}
-                      initialText={packageBalanceText({
-                        firstName: firstName(clientName),
-                        packageName: p.name,
-                        used: p.total - p.left,
-                        total: p.total,
-                        expiresOn: money?.expiresOn ?? null,
-                        next: null,
-                      })}
-                      triggerClassName="btn-tint inline-flex min-h-9 items-center justify-center rounded-full px-3 text-xs font-bold"
-                    >
-                      Enviar saldo
-                    </ChatSheet>
-                  </span>
+                  )}
                 </div>
                 {badge}
               </li>

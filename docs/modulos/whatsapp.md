@@ -150,3 +150,10 @@ Número de WhatsApp **da própria Bubbly**, separado dos salões, para quem cheg
 - Envio: `sendDueBroadcasts`, chamado em `reminders/run.ts` a cada rodada de 5 min, 20 por vez, seg a sáb das 9h às 18h; grava `kind = promo`. Porta de envio trocável (`MessagingPort`).
 - Fora desta base: telas, link público, compra de pacote.
 - Testes: `tests/unit/broadcasts-rules.test.ts`, `tests/db/broadcasts.test.ts`.
+
+## Pedido solto de remarcar/cancelar (14/12, sem migration)
+- Em equipe: a profissional logada só vê e mantém pedidos da própria agenda (`listLooseRequests(..., professionalId)`, `mayActOnAppointment`).
+- Caso real: a cliente pediu para remarcar antes de existir lembrete em aberto (`reminder_sent_at` nulo); a mensagem só ficava na conversa e o 1º aviso saía normal. Agora `inbound.handleInbound` (sem alvo, sem citação) usa `messaging/loose-request.looseRequestIntent` (`parseIntent`, sem IA; só cancelar/remarcar, texto curto, sem mídia, nunca número sozinho).
+- Só age com **um único** horário futuro (pendente/confirmado, sem aviso, sem link ainda por aprovar) e se a dona não escreveu para a cliente nas últimas 12 h (`OWNER_QUIET_HOURS`). Efeito: `reschedule_requested` + `reply_at`, `messages.intent/appointment_id`, push "X quer remarcar/cancelar". Nada é respondido à cliente (vale também de madrugada). `claimDue`/`claimNudges` já pulam esse status, então o 1º/2º aviso não saem.
+- Alerta: `features/loose-requests` (`listLooseRequests`, `keepLooseRequest`, `LooseRequestHost` montado no layout do app ao lado do `ProofHost`). Lista = `reschedule_requested` futuro, sem aviso, cuja última mensagem da cliente é pedido (cancel/reschedule). Botões: Resolver em Pendências, Ver conversa, Manter o horário (2º toque; volta a `pending_confirmation`, aviso sai normal), Decidir depois (até fechar o app). Recarrega ao abrir, ao voltar do 2º plano (2 min) e a cada troca de página; some quando a profissional remarca, cancela ou mantém.
+- Testes: `tests/unit/loose-request*.test.ts`, `tests/db/loose-request-inbound.test.ts`, `tests/db/loose-requests.test.ts`. Mudou aqui: Redeploy web (worker não muda).

@@ -18,6 +18,7 @@ import { ConversationHost } from "@/features/messaging/ConversationHost";
 import { NoticeHost } from "@/features/owner-notices/NoticeHost";
 import { SearchHost } from "@/features/search/SearchHost";
 import { ProofHost } from "@/features/deposit-proofs/ProofHost";
+import { LooseRequestHost } from "@/features/loose-requests/LooseRequestHost";
 import { TourGate } from "@/features/tour/TourGate";
 import { LoadingRegion, Skeleton } from "@/components/ui/Skeleton";
 import { requireSession } from "@/lib/session";
@@ -132,6 +133,8 @@ export default function AppLayout({ children }: LayoutProps<"/">) {
       </Suspense>
       {/* Comprovante do sinal que a IA não confirmou sozinha: alerta ao abrir o app até a profissional decidir */}
       <ProofHost />
+      {/* Cliente pediu para remarcar/cancelar por mensagem solta: alerta até a profissional tratar o pedido */}
+      <LooseRequestHost />
     </>
   );
 }

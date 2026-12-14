@@ -21,7 +21,8 @@ import { tagClass } from "@/features/waitlist/queue-tag";
 import { WaitlistSheet } from "@/features/waitlist/WaitlistSheet";
 import { deleteClient, loadClientCard, updateClient, type ClientCard } from "./actions";
 import { formatBRL } from "@/lib/dates";
-import { useClientSelection } from "./ClientsDesk";
+import { DESK_QUERY, useClientSelection, useDeepLink } from "./ClientsDesk";
+import { ClientFixedCard } from "@/features/fixed-slots/ClientFixedCard";
 import { HistorySheet } from "./HistorySheet";
 import { CheckMark, useBulk } from "./BulkSelect";
 
@@ -121,6 +122,20 @@ export function ClientRow({
     xRef.current = v;
     setX(v);
   };
+
+  // Aviso tocado no celular: abre a ficha deste cliente (no desktop, ao lado da lista)
+  const { link } = useDeepLink();
+  const linked = link?.clientId === client.id;
+  const select = selection?.select;
+  useEffect(() => {
+    if (!linked) return;
+    // Espera a tela assentar: no desktop a seleção só existe depois de medir a largura
+    const t = setTimeout(() => {
+      if (window.matchMedia(DESK_QUERY).matches) select?.(client.id);
+      else setCard(true);
+    });
+    return () => clearTimeout(t);
+  }, [linked, client.id, select]);
 
   // Abrir uma linha fecha as outras
   useEffect(() => {
@@ -604,6 +619,12 @@ export function ClientCardContent({
   onDelete: () => void;
 }) {
   const { data, failed, retry: load } = card;
+  // O pedido do aviso vale uma vez: fica guardado aqui e sai do contexto
+  const { link, consume } = useDeepLink();
+  const [asked] = useState(() => (link?.clientId === client.id ? link : null));
+  useEffect(() => {
+    if (asked) consume();
+  }, [asked, consume]);
   const action = "flex min-h-13 items-center justify-center gap-2 rounded-2xl px-4 font-bold";
   return (
     <>
@@ -716,8 +737,17 @@ export function ClientCardContent({
               onChanged={load}
             />
           ) : null}
+          <ClientFixedCard
+            clientId={client.id}
+            packages={data.packages}
+            nested={nested}
+            openMisses={asked?.fixo}
+            version={data}
+            onChanged={load}
+          />
           {/* Pacotes: todos veem as sessões; vender, só a dona */}
           <ClientPackages
+            renewTemplateId={asked?.renovar}
             clientId={client.id}
             clientName={client.name}
             phone={client.phone}

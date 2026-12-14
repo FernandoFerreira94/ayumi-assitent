@@ -60,6 +60,7 @@ import { firstName } from "@/lib/names";
 import { parsePackageSale } from "@/features/wallet/package-sale";
 import { sellWithBooking } from "@/features/wallet/book-sale";
 import { maySellPackage } from "@/features/wallet/offer-actor";
+import { relinkOnRenew } from "@/features/fixed-slots/core";
 import { sendPackageLinkNow, type PackageLinkOutcome } from "@/features/payments/package-link";
 
 class RollbackWith extends Error {
@@ -499,6 +500,8 @@ export async function createAppointment(_prev: ActionResult<{ id: string }> | nu
       });
       // sem agendamento, o evento volta como estava (desfaz a transação)
       if (!r.ok && (fromBlock.success || sale)) throw new RollbackWith(r);
+      // Renovação feita aqui: depois de o horário pedido pegar a sessão dele, o horário fixo fica com o resto
+      if (r.ok && soldPackageId) await relinkOnRenew(tx, tenantId, parsed.data.clientId, soldPackageId);
       return r;
     }).catch((e) => {
       if (e instanceof RollbackWith) return e.result;

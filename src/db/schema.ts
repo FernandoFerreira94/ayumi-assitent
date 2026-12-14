@@ -476,6 +476,10 @@ export const appointments = pgTable(
     paidBy: text("paid_by"),
     /** Pacote da cliente usado neste atendimento (migration 0051) */
     clientPackageId: uuid("client_package_id"),
+    /** Horário fixo que gerou este atendimento (migration 0136) */
+    fixedSlotId: uuid("fixed_slot_id"),
+    /** Data da série que ele cumpre; não muda ao remarcar só este */
+    fixedDate: date("fixed_date", { mode: "string" }),
     /** Promoção de desconto usada neste atendimento (migration 0054) */
     promotionId: uuid("promotion_id"),
     /** Presente de aniversário aplicado neste atendimento (migration 0111) */
@@ -499,6 +503,8 @@ export const appointments = pgTable(
   (t) => [
     index("appointments_tenant_start").on(t.tenantId, t.startsAt),
     index("appointments_professional_start").on(t.professionalId, t.startsAt),
+    unique("appointments_fixed_slot_start").on(t.fixedSlotId, t.startsAt),
+    unique("appointments_fixed_slot_date").on(t.fixedSlotId, t.fixedDate),
     index("appointments_birthday_gift").on(t.birthdayGiftId).where(sql`${t.birthdayGiftId} is not null`),
     // Presente do mesmo estabelecimento (0111): FK composta para o UNIQUE (tenant_id, id)
     foreignKey({
@@ -1601,4 +1607,51 @@ export const contactShares = pgTable(
     lastImportAt: timestamp("last_import_at", { withTimezone: true }),
   },
   (t) => [unique().on(t.tenantId, t.professionalId)],
+);
+
+/** Horário fixo (0136): regra que o robô diário mantém marcada; 1 ativo por pacote. */
+export const fixedSlots = pgTable(
+  "fixed_slots",
+  {
+    id: uuid("id").primaryKey().defaultRandom(),
+    tenantId: uuid("tenant_id")
+      .notNull()
+      .references(() => tenants.id, { onDelete: "cascade" }),
+    clientId: uuid("client_id").notNull(),
+    clientPackageId: uuid("client_package_id"),
+    serviceIds: uuid("service_ids").array().notNull(),
+    /** 0 = domingo */
+    weekday: smallint("weekday").notNull(),
+    /** HH:MM no fuso do estúdio */
+    time: text("time").notNull(),
+    everyWeeks: smallint("every_weeks").$type<1 | 2 | 4>().notNull(),
+    startsOn: date("starts_on", { mode: "string" }).notNull(),
+    /** Quando a dona foi avisada de que o pacote acabou (uma vez) */
+    renewNotifiedAt: timestamp("renew_notified_at", { withTimezone: true }),
+    endedAt: timestamp("ended_at", { withTimezone: true }),
+    createdBy: text("created_by"),
+    createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
+  },
+  (t) => [
+    index("fixed_slots_tenant").on(t.tenantId).where(sql`${t.endedAt} is null`),
+    uniqueIndex("fixed_slots_one_per_package").on(t.clientPackageId).where(sql`${t.endedAt} is null`),
+  ],
+);
+
+/** Data do horário fixo que o robô não marcou; o UNIQUE impede avisar duas vezes. */
+export const fixedSlotMisses = pgTable(
+  "fixed_slot_misses",
+  {
+    id: uuid("id").primaryKey().defaultRandom(),
+    tenantId: uuid("tenant_id")
+      .notNull()
+      .references(() => tenants.id, { onDelete: "cascade" }),
+    fixedSlotId: uuid("fixed_slot_id")
+      .notNull()
+      .references(() => fixedSlots.id, { onDelete: "cascade" }),
+    onDate: date("on_date", { mode: "string" }).notNull(),
+    reason: text("reason").$type<"busy" | "blocked" | "closed">().notNull(),
+    resolvedAt: timestamp("resolved_at", { withTimezone: true }),
+  },
+  (t) => [unique("fixed_slot_misses_slot_date").on(t.fixedSlotId, t.onDate)],
 );

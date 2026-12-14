@@ -1,7 +1,7 @@
 "use client";
 
 import Link from "next/link";
-import { createContext, useContext, useState } from "react";
+import { createContext, useCallback, useContext, useEffect, useState } from "react";
 import { Icon, TileTitle } from "@/components/ui/Icon";
 import { useMediaQuery } from "@/lib/use-media";
 import { ClientCardContent, ContactLine, DeleteSheet, EditSheet, useClientCard, type Client } from "./ClientRow";
@@ -23,6 +23,11 @@ export function useClientSelection(): Selection | null {
   return desk ? ctx : null;
 }
 
+/** Aviso tocado no celular: qual ficha abrir e o que já vem aberto nela. */
+export type DeepLink = { clientId: string; fixo: boolean; renovar?: string };
+const LinkCtx = createContext<{ link: DeepLink | null; consume: () => void }>({ link: null, consume: () => {} });
+export const useDeepLink = () => useContext(LinkCtx);
+
 /**
  * Clientes no desktop: guarda quem está escolhida e mostra a ficha ao lado da lista.
  * `clients` vem do servidor a cada atualização: editar o nome já aparece no painel.
@@ -30,27 +35,47 @@ export function useClientSelection(): Selection | null {
 export function ClientsDesk({
   clients,
   summary,
+  deepLink,
   children,
 }: {
   clients: Client[];
   summary: { total: number; gone: number; fresh: number; due: number };
+  deepLink?: DeepLink | null;
   children: React.ReactNode;
 }) {
   const [selectedId, select] = useState<string | null>(null);
   const selected = clients.find((c) => c.id === selectedId) ?? null;
+  const [link, setLink] = useState(deepLink ?? null);
+  // Outro aviso tocado com a tela já aberta: o servidor manda um pedido novo
+  const key = deepLink ? JSON.stringify(deepLink) : null;
+  const [seen, setSeen] = useState(key);
+  if (key !== seen) {
+    setSeen(key);
+    if (deepLink) setLink(deepLink);
+  }
+  useEffect(() => {
+    if (!key) return;
+    // Sai do endereço: recarregar a página não abre de novo
+    const url = new URL(window.location.href);
+    for (const p of ["c", "fixo", "renovar"]) url.searchParams.delete(p);
+    window.history.replaceState(null, "", url);
+  }, [key]);
+  const consume = useCallback(() => setLink(null), []);
   return (
-    <SelectionCtx.Provider value={{ selectedId, select }}>
-      <div className="lg:grid lg:grid-cols-[minmax(0,420px)_minmax(0,1fr)] lg:items-start lg:gap-6">
-        <div className="min-w-0">{children}</div>
-        <aside aria-label="Ficha do cliente" className="hidden lg:sticky lg:top-6 lg:block">
-          {selected ? (
-            <ClientPanel key={selected.id} client={selected} onGone={() => select(null)} />
-          ) : (
-            <Overview summary={summary} />
-          )}
-        </aside>
-      </div>
-    </SelectionCtx.Provider>
+    <LinkCtx.Provider value={{ link, consume }}>
+      <SelectionCtx.Provider value={{ selectedId, select }}>
+        <div className="lg:grid lg:grid-cols-[minmax(0,420px)_minmax(0,1fr)] lg:items-start lg:gap-6">
+          <div className="min-w-0">{children}</div>
+          <aside aria-label="Ficha do cliente" className="hidden lg:sticky lg:top-6 lg:block">
+            {selected ? (
+              <ClientPanel key={selected.id} client={selected} onGone={() => select(null)} />
+            ) : (
+              <Overview summary={summary} />
+            )}
+          </aside>
+        </div>
+      </SelectionCtx.Provider>
+    </LinkCtx.Provider>
   );
 }
 
