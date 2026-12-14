@@ -31,7 +31,7 @@ Atualizado em 07/12/2026 (main em #384).
 
 ## Fluxo de agendar
 
-`createAppointment` valida (zod) → `withTenant` → `insertAppointment` (`lockTenant` serializa agendamento/bloqueio do estúdio; `overlapsBlock` → `SLOT_TAKEN`) → `revalidatePath('/agenda','/calendario')` → sync Google → mensagem de agendamento no WhatsApp (sem link de agenda desde 26/11) → overlay mostra cada etapa só quando o servidor responde.
+`createAppointment` valida (zod) → `withTenant` → `insertAppointment` (`lockTenant` serializa agendamento/bloqueio do estúdio; `overlapsBlock` → `SLOT_TAKEN`) → `revalidatePath('/agenda','/calendario')` → sync Google → mensagem de agendamento no WhatsApp (sem link de agenda desde 26/11) → overlay mostra cada etapa só quando o servidor responde. Salão com 2+ profissionais: a folha grava com `teamPricing`, que recusa serviço que quem atende não faz (`VALIDATION serviceIds`) e cobra o preço e o tempo dela; horários livres e conflito usam o mesmo tempo.
 
 ## Convite para a agenda da cliente (16/11)
 

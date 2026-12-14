@@ -99,3 +99,29 @@ describe("agendar com o passo Quem vai atender?", () => {
     expect(hint).not.toHaveBeenCalled();
   });
 });
+
+describe("serviços de quem vai atender", () => {
+  beforeEach(() => vi.clearAllMocks());
+  const servicesByPro = {
+    p1: [{ id: "escova", label: "Escova", priceCents: 9900, durationMin: 45 }],
+    p2: [{ id: "unha", label: "Unha", priceCents: 5000, durationMin: 60 }],
+  };
+
+  it("mostra só o que ela faz, com o preço dela", () => {
+    open({ time: "10:00", professionalId: "p1", servicesByPro });
+    expect(screen.getByRole("button", { name: /Escova.*99,00/ })).toBeInTheDocument();
+    expect(screen.queryByRole("button", { name: /Unha/ })).toBeNull();
+  });
+
+  it("escolher outra profissional tira o serviço que ela não faz e volta a perguntar", async () => {
+    open({ serviceIds: ["escova"], servicesByPro });
+    fireEvent.click(await screen.findByRole("button", { name: /Bia/ }));
+    expect(screen.getByRole("heading", { name: "Qual serviço?" })).toBeInTheDocument();
+    expect(screen.getByRole("button", { name: /Unha/ })).toHaveAttribute("aria-pressed", "false");
+  });
+
+  it("sem nenhum serviço ligado a ela, explica", () => {
+    open({ time: "10:00", professionalId: "p1", servicesByPro: { p1: [], p2: [] } });
+    expect(screen.getByText(/Nenhum serviço ligado/)).toBeInTheDocument();
+  });
+});

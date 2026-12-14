@@ -1,6 +1,7 @@
 import { and, asc, eq, gte, inArray, lt, ne, sql } from "drizzle-orm";
 import type { Tx } from "@/db/client";
 import { appointmentServices, appointments, clientLedger, clients, services } from "@/db/schema";
+import { bookableFor } from "@/features/services/team-core";
 import { lockTenant, overlapsBlock } from "@/features/blocks/core";
 import { undoConsumption } from "@/features/consumption/core";
 import { returnDue } from "@/features/returns/rules";
@@ -88,6 +89,8 @@ export type BookingInput = {
   replace?: ReplaceReserved;
   /** Usar o presente de aniversário da cliente, se tiver (só vale sem promoção, pacote nem desconto digitado). */
   useBirthdayGift?: boolean;
+  /** Folha de agendar: só o que quem atende faz, no preço e tempo dela. Link público e lista de espera: catálogo. */
+  teamPricing?: boolean;
   /** Veio do aviso da lista de espera: a entrada vira "booked" na mesma transação (conflito = continua esperando). */
   waitlistEntryId?: string;
 };
@@ -263,19 +266,24 @@ export function insertAppointment(tx: Tx, tenantId: string, input: BookingInput)
 async function insertAppointmentIn(tx: Tx, tenantId: string, input: BookingInput): Promise<Inserted> {
   const ids = [...new Set(input.serviceIds?.length ? input.serviceIds : input.serviceId ? [input.serviceId] : [])];
   if (ids.length === 0 || ids.length > 5) return fail("VALIDATION", "serviceIds");
-  const list = await bookableServices(tx, ids);
+  let list = await bookableServices(tx, ids);
   const [cli] = await tx.select({ id: clients.id }).from(clients).where(eq(clients.id, input.clientId));
   // pausado ou excluído não entra em agendamento novo
   if (!list) return fail("VALIDATION", "serviceIds");
   if (!cli) return fail("VALIDATION", "clientId");
   if (input.durationMin != null && !isDuration(input.durationMin)) return fail("VALIDATION", "durationMin");
+  await lockTenant(tx, tenantId);
+  const professionalId = input.professionalId ?? (await defaultProfessionalId(tx, tenantId));
+  if (input.teamPricing) {
+    const mine = new Map((await bookableFor(tx, professionalId)).map((s) => [s.id, s]));
+    if (!ids.every((id) => mine.has(id))) return fail("VALIDATION", "serviceIds");
+    list = list.map((x) => ({ ...x, priceCents: mine.get(x.id)!.priceCents, durationMin: mine.get(x.id)!.durationMin }));
+  }
   const durationMin = input.durationMin ?? list.reduce((m, x) => m + x.durationMin, 0);
   // Um intervalo só, no fim: o maior entre os serviços escolhidos
   const bufferMin = Math.max(...list.map((x) => x.bufferMin));
   const startsAt = toInstant(input.date, input.time);
   const endsAt = new Date(startsAt.getTime() + durationMin * 60_000);
-  await lockTenant(tx, tenantId);
-  const professionalId = input.professionalId ?? (await defaultProfessionalId(tx, tenantId));
   // Pacote da cliente para um dos serviços (valendo no dia): o serviço entra pelo valor da sessão, já pago
   const pick = input.usePackage === false ? null : await pickSession(tx, cli.id, ids, input.date, professionalId, input.packageId);
   if (input.packageId && !pick) return fail("VALIDATION", "serviceIds");

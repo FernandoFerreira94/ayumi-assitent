@@ -15,7 +15,8 @@ import { getHours } from "@/features/hours/core";
 import { getWalletSettings } from "@/features/wallet/core";
 import { weekdayOf } from "@/features/hours/slots";
 import { NewBlockSheet } from "@/features/blocks/NewBlockSheet";
-import { bookingOptions } from "@/features/appointments/options";
+import { bookingOptions, serviceOptionsByPro } from "@/features/appointments/options";
+import { teamServices } from "@/features/services/team-core";
 import { searchClients } from "@/features/clients/core";
 import { listBookable } from "@/features/services/core";
 import { addDays, dayRange, formatBRL, todayStr } from "@/lib/dates";
@@ -69,13 +70,14 @@ export async function DaySchedule({
   // Opções com o expediente de cada uma: "Todas" junta os expedientes e o agendar avisa pelo de quem atende
   const team = scope ? await withWeeks(tenantId, scope) : undefined;
   const all = !prof && team?.choices.length ? team.choices.map((c) => c.week!) : null;
-  const { weekRows, dayBlocks, clients, services, openHours, wallet, staff } = await withTenant(tenantId, async (tx) => ({
+  const { weekRows, dayBlocks, clients, services, byPro, openHours, wallet, staff } = await withTenant(tenantId, async (tx) => ({
     // Expediente: o da filtrada; em "Todas", o do salão (do primeiro começo ao último fim, pausa só a comum)
     openHours: all ? teamWeek(all) : await getHours(tx, prof ?? scope?.defaultId),
     dayBlocks: await listBlocks(tx, dayRange(date), prof),
     weekRows: await listDay(tx, weekRange, prof),
     clients: await searchClients(tx, "", clientScopeId),
     services: await listBookable(tx),
+    byPro: team ? await teamServices(tx, team.choices.map((c) => c.id)) : undefined,
     wallet: await getWalletSettings(tx),
     // Só em "Todas": nome de quem foi desativada e ainda tem atendimento ou bloqueio no dia
     staff: all ? await listProfessionals(tx) : [],
@@ -198,6 +200,7 @@ export async function DaySchedule({
           blocks={blocks}
           nowMin={date === today ? minuteOf(new Date()) : null}
           {...bookingOptions(clients, services)}
+          servicesByPro={serviceOptionsByPro(byPro)}
           week={openHours}
           depositPct={wallet.depositPct}
           professionals={team?.choices}
