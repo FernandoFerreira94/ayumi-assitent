@@ -61,7 +61,7 @@ async function detailsByPro(tx: Tx, p: Period): Promise<Map<string, DraftLine["d
   return out;
 }
 
-type Figures = { shareCents: number; rentCents: number };
+type Figures = { shareCents: number; rentCents: number; heldCents: number };
 
 /**
  * Parte e aluguel de cada profissional num período, pelo vínculo de hoje (o v1 não guarda histórico de vínculo:
@@ -85,6 +85,7 @@ async function periodFigures(
     const t = terms.get(r.professionalId);
     figures.set(r.professionalId, {
       shareCents: r.professionalCents,
+      heldCents: r.heldCents,
       rentCents: t ? rentForClosing(t, p, days.get(r.professionalId) ?? []) : 0,
     });
   }
@@ -133,8 +134,15 @@ async function pendingCorrections(
     for (const proId of new Set([...figures.keys(), ...old.keys()])) {
       const f = figures.get(proId);
       const l = old.get(proId);
-      const now = f ? owedCents({ bond: bondOf.get(proId)!, shareCents: f.shareCents, rentCents: f.rentCents }) : 0;
-      const before = l ? owedCents({ bond: l.bond as DraftLine["bond"], shareCents: l.shareCents, rentCents: l.rentCents }) : 0;
+      // Fechamento antigo do salão inteiro (sem profissional) não devolvia o segurado ao aluguel: compara na regra dele.
+      // No fechamento por profissional o segurado só está no total gravado.
+      const perPro = c.professionalId !== null;
+      const now = f ? owedCents({ bond: bondOf.get(proId)!, ...f, heldCents: perPro ? f.heldCents : 0 }) : 0;
+      const before = !l
+        ? 0
+        : perPro
+          ? (l.direction === "pay" ? l.totalCents : -l.totalCents) - l.adjustCents
+          : owedCents({ bond: l.bond as DraftLine["bond"], shareCents: l.shareCents, rentCents: l.rentCents, heldCents: 0 });
       const settled = applied
         .filter((a) => a.originClosingId === c.id && a.professionalId === proId)
         .reduce((sum, a) => sum + a.amountCents, 0);
@@ -200,11 +208,11 @@ export async function draftOpenPeriod(
     if (!t) continue;
     const adjustments = adjustmentsOf.get(id) ?? [];
     const adjustCents = adjustments.reduce((s, a) => s + a.amountCents, 0);
-    const f = figures.get(id) ?? { shareCents: 0, rentCents: 0 };
+    const f = figures.get(id) ?? { shareCents: 0, rentCents: 0, heldCents: 0 };
     // Fica fora a linha sem nada a acertar: aluguel ainda não cobrado, sem recebido nem parte, ajustes que se anulam.
     // Falta com sinal retido conta (recebido > 0 sem atendimento concluído).
     const keep =
-      adjustCents !== 0 || (t.bond === "rent" ? f.rentCents > 0 : (row?.receivedCents ?? 0) > 0 || f.shareCents !== 0);
+      adjustCents !== 0 || (t.bond === "rent" ? f.rentCents > 0 || f.heldCents !== 0 : (row?.receivedCents ?? 0) > 0 || f.shareCents !== 0);
     if (!keep) continue;
     lines.push({
       professionalId: id,
@@ -214,10 +222,11 @@ export async function draftOpenPeriod(
       receivedCents: row?.receivedCents ?? 0,
       shareCents: f.shareCents,
       rentCents: f.rentCents,
+      heldCents: f.heldCents,
       salaryCents: t.bond === "employee" ? t.salaryCents : null,
       adjustments,
       adjustCents,
-      ...lineTotal({ bond: t.bond, shareCents: f.shareCents, rentCents: f.rentCents, adjustCents }),
+      ...lineTotal({ bond: t.bond, ...f, adjustCents }),
       detail: details.get(id) ?? { services: [], days: [] },
     });
   }

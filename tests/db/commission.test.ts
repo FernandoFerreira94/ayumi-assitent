@@ -114,6 +114,24 @@ d("comissão do período (Postgres real)", () => {
     expect(c.workedDays).toBe(1);
   });
 
+  it("aluguel: o salão só segura o que entrou na conta dele (payee salon)", async () => {
+    const [{ id: fe }] = await admin`insert into professionals (tenant_id, display_name, position, bond, rent_cents, rent_period)
+      values (${T},'Fê',5,'rent',15000,'month') returning id`;
+    const a1 = await appt(fe, "2026-11-16T10:00:00-03:00", "done", 8000);
+    const a2 = await appt(fe, "2026-11-17T10:00:00-03:00", "done", 12000);
+    await ledger(a1, "payment", 8000);
+    await admin`insert into client_ledger (tenant_id, client_id, appointment_id, kind, amount_cents, sessions, payee)
+      values (${T}, ${cli}, ${a2}, 'payment', 12000, 0, 'professional')`;
+    try {
+      const r = (await db.withTenant(T, (tx) => commission.commissionsInRange(tx, NOV, fe)))[0]!;
+      expect(r).toMatchObject({ receivedCents: 20000, heldCents: 8000, rentCents: 15000, balanceCents: -7000, direction: "receive_from_professional" });
+    } finally {
+      await admin`delete from client_ledger where appointment_id in (select id from appointments where professional_id = ${fe})`;
+      await admin`delete from appointments where professional_id = ${fe}`;
+      await admin`delete from professionals where id = ${fe}`;
+    }
+  });
+
   it("aluguel por semana: a semana que cruza o mês é cobrada uma vez só (no mês da quinta)", async () => {
     const [{ id: dani }] = await admin`insert into professionals (tenant_id, display_name, position, bond, rent_cents, rent_period)
       values (${T},'Dani',3,'rent',20000,'week') returning id`;
@@ -191,7 +209,6 @@ d("comissão do período (Postgres real)", () => {
     me = { userId: "p", tenantId: T, role: "professional", professionalId: ana };
     expect(await saveTerms(ana, terms)).toMatchObject({ ok: false, code: "FORBIDDEN" });
     me = { userId: "d", tenantId: T, role: "owner", professionalId: null };
-    expect(await saveTerms(ana, { ...terms, payoutTo: "professional" })).toMatchObject({ ok: false, code: "NEEDS_MERCADO_PAGO" });
     expect(await saveTerms(ana, { ...terms, salonPct: null })).toMatchObject({ ok: false, code: "VALIDATION" });
     expect(await saveTerms(ana, terms)).toEqual({ ok: true, data: undefined });
     const [p] = await admin`select bond, salon_pct, commission_pct, salary_cents, terms_saved_at from professionals where id = ${ana}`;

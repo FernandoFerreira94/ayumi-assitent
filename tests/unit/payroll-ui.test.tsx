@@ -42,6 +42,7 @@ const draft = (over: Partial<DraftLine>): DraftLine => ({
   receivedCents: 356000,
   shareCents: 142400,
   rentCents: 0,
+  heldCents: 0,
   salaryCents: null,
   adjustments: [],
   adjustCents: 0,

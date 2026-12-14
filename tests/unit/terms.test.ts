@@ -92,7 +92,7 @@ describe("validar o vínculo (validateTerms)", () => {
     expect(validateTerms(t({ bond: "rent", rentCents: 80000 }))).toMatchObject({ ok: false, field: "rentPeriod" });
     expect(validateTerms(t({ bond: "rent", rentCents: 80000, rentPeriod: "month" }))).toEqual({
       ok: true,
-      data: t({ bond: "rent", rentCents: 80000, rentPeriod: "month" }),
+      data: t({ bond: "rent", rentCents: 80000, rentPeriod: "month", payoutTo: "professional" }),
     });
   });
   it("percentual fora de 0 a 100 ou dinheiro negativo: VALIDATION", () => {
@@ -105,12 +105,12 @@ describe("validar o vínculo (validateTerms)", () => {
   it("percentual com mais de 2 casas é arredondado a 2", () => {
     expect(validateTerms(t({ commissionPct: 33.333 }))).toMatchObject({ ok: true, data: { commissionPct: 33.33 } });
   });
-  it("dinheiro na conta da profissional: NEEDS_MERCADO_PAGO até o segmento 5", () => {
-    expect(validateTerms(t({ payoutTo: "professional" }))).toEqual({
-      ok: false,
-      code: "NEEDS_MERCADO_PAGO",
-      field: "payoutTo",
+  it("onde cai o dinheiro vem do vínculo, não do que o cliente manda", () => {
+    expect(validateTerms(t({ bond: "rent", rentCents: 100, rentPeriod: "week", payoutTo: "salon" }))).toMatchObject({
+      ok: true,
+      data: { payoutTo: "professional" },
     });
+    expect(validateTerms(t({ payoutTo: "professional" }))).toMatchObject({ ok: true, data: { payoutTo: "salon" } });
   });
   it("vínculo desconhecido: VALIDATION", () => {
     expect(validateTerms(t({ bond: "outro" as Terms["bond"] }))).toMatchObject({ ok: false, field: "bond" });

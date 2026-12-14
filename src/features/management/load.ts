@@ -105,8 +105,9 @@ export type MyNumbers = {
 };
 
 /** Comissão de quem não aparece em `commissionsInRange` no período: nada recebido, nada a acertar. */
-const NO_MONEY: Pick<CommissionRow, "receivedCents" | "professionalCents" | "services" | "balanceCents" | "direction"> = {
+const NO_MONEY: Pick<CommissionRow, "receivedCents" | "heldCents" | "professionalCents" | "services" | "balanceCents" | "direction"> = {
   receivedCents: 0,
+  heldCents: 0,
   professionalCents: 0,
   services: 0,
   balanceCents: 0,

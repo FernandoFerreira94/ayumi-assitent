@@ -38,8 +38,9 @@ d("fechamento: calcular, ajustar e fechar (Postgres real)", () => {
     return id as string;
   };
   const pay = (appointmentId: string, cents: number) =>
-    admin`insert into client_ledger (tenant_id, client_id, appointment_id, kind, amount_cents, sessions)
-      values (${T}, ${cli}, ${appointmentId}, 'payment', ${cents}, 0)`;
+    admin`insert into client_ledger (tenant_id, client_id, appointment_id, kind, amount_cents, sessions, payee)
+      select ${T}, ${cli}, a.id, 'payment', ${cents}, 0, case p.bond when 'rent' then 'professional' else 'salon' end
+      from appointments a join professionals p on p.id = a.professional_id where a.id = ${appointmentId}`;
 
   beforeAll(async () => {
     vi.useFakeTimers({ toFake: ["Date"] });

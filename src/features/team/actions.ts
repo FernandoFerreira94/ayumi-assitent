@@ -188,7 +188,7 @@ const termsSchema = z.object({
 
 /**
  * Vínculo, comissão e onde cai o dinheiro de uma profissional: só a dona (`team.terms`). O mês todo passa a ser
- * calculado pelo vínculo novo (sem histórico no v1). Conta da profissional: `NEEDS_MERCADO_PAGO` até o segmento 5.
+ * calculado pelo vínculo novo (sem histórico no v1). Onde cai o dinheiro vem do vínculo (`payoutToOf`).
  */
 export async function saveTerms(professionalId: string, terms: Terms): Promise<ActionResult> {
   const p = termsSchema.safeParse(terms);
