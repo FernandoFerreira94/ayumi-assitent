@@ -95,7 +95,7 @@
 |---|---|---|---|
 | Agenda | todas | todas | só a dela |
 | Clientes | todas | todas | as dela (atendeu ou cadastrou); todas com Recursos > "Profissional vê todos os clientes" |
-| Serviços | edita, com receita | edita, sem receita (decisão a da prancha) | só vê |
+| Serviços | edita, com receita | edita, sem receita (decisão a da prancha) | "Meus serviços": Aluguel edita os próprios; CLT/Parceria só vê |
 | Equipe | tudo, com papel, vínculo e mês | nome, cor, horários, convite de profissional | não abre |
 | Financeiro, Planos, Pagamentos, WhatsApp, Mensagens | sim | não | não |
 | Recursos do salão | sim | não | não |

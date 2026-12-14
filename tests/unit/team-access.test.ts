@@ -83,3 +83,11 @@ describe("links antigos de Ajustes > Equipe e Recursos (withQuery)", () => {
     expect(withQuery("/recursos", { a: ["1", "2"], b: "x y" })).toBe("/recursos?a=1&a=2&b=x+y");
   });
 });
+
+describe("Meus serviços", () => {
+  it("só a profissional abre", () => {
+    expect(canOpenPath("professional", "/meus-servicos")).toBe(true);
+    expect(canOpenPath("owner", "/meus-servicos")).toBe(false);
+    expect(canOpenPath("admin", "/meus-servicos")).toBe(false);
+  });
+});

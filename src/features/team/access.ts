@@ -25,6 +25,9 @@ const HIDDEN_FOR_PROFESSIONAL = [
   "/gestao",
 ] as const;
 
+/** "Meus serviços" é da profissional; dona e gerente usam /servicos. */
+const ONLY_PROFESSIONAL = "/meus-servicos";
+
 /**
  * Gerente (segmento 1): sem dinheiro do salão (Financeiro, Planos, Pagamentos) e sem Ajustes do salão
  * (WhatsApp, Mensagens, Recursos). Agenda de todas, Agendamentos, Serviços (sem a receita), Vagas, Equipe e Expediente.
@@ -39,9 +42,11 @@ const HIDDEN_FOR_ADMIN = [
   "/ajustes/agendamento",
   "/ajustes/plano",
   "/recursos",
+  ONLY_PROFESSIONAL,
 ] as const;
 
 const HIDDEN: Partial<Record<Role, readonly string[]>> = {
+  owner: [ONLY_PROFESSIONAL],
   professional: HIDDEN_FOR_PROFESSIONAL,
   admin: HIDDEN_FOR_ADMIN,
 };

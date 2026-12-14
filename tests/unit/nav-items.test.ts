@@ -77,7 +77,7 @@ describe("navFor", () => {
       expect(shape(groups)).toEqual([
         "Início[Painel,Pendências]",
         "Agenda[Calendário]",
-        "Meu trabalho[Meus números,Clientes]",
+        "Meu trabalho[Meus números,Meus serviços,Clientes]",
         "Conta[Ajustes]",
       ]);
       expect(admins(groups)).toEqual([]);

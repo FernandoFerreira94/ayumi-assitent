@@ -399,7 +399,7 @@ export function ServiceForm({
       </div>
 
       {/* Receita só de serviço já criado: precisa do id para ligar os produtos */}
-      {service ? <RecipeSection serviceId={service.id} /> : null}
+      {service && !service.ownerProfessionalId ? <RecipeSection serviceId={service.id} /> : null}
 
       <SubmitButton pendingLabel="Salvando…" className="rounded-full">
         {service ? "Salvar" : "Criar serviço"}
