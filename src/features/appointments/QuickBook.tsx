@@ -17,6 +17,7 @@ export type BookingPreset = {
   date?: string;
   time?: string;
   serviceIds?: string[];
+  /** Quem atende, já marcada (horário tocado em Vagas). */
   professionalId?: string;
   /** Vem do aviso da lista de espera. Segue até a action de criar, que tira a entrada da fila na mesma transação. */
   waitlistEntryId?: string;

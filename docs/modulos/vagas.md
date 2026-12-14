@@ -1,6 +1,6 @@
 # Vagas e expediente
 
-Atualizado em 07/12/2026 (main em #384).
+Atualizado em 13/12/2026 (vagas por profissional, branch da Empresa).
 
 **Em linguagem simples:** mostra quando a profissional trabalha (expediente, com pausa) e calcula os horários livres de cada serviço. Dali ela copia um texto pronto com as vagas para divulgar no WhatsApp ou Instagram, e toca numa vaga para já abrir o agendamento. Compromissos do Google e do iPhone entram como ocupados.
 
@@ -32,3 +32,10 @@ Atualizado em 07/12/2026 (main em #384).
 - Horário livre que serve para alguém da lista vira aviso no sino e push (`features/waitlist`, ver avisos-push.md); "Agendar" no aviso grava o agendamento e tira a entrada da fila (ver agenda.md). Sem tela própria nem ajuste.
 - 10/12: aviso mostra a data (`openingLabel`: "Abriu sex 10/12 · 9h"; convite "na sexta, 10/12, às 9h"). Folha `WaitlistSheet` com ícones nos títulos (`TileTitle`).
 - 10/12 (oferta pelo WhatsApp): card "Lista de espera" no topo de `/vagas` (`WaitlistCard`, só com gente na fila; "N pessoas · M ofertas esperando resposta") abre `WaitlistQueueSheet`: fila em ordem de chegada (`listQueue`), etiqueta da oferta mais recente (`queue-tag.offerTag`: Oferta enviada / Respondendo / Mudou o dia / Esperando), "Tirar" por linha, "+ Adicionar à lista" (LetterPicker de clientes + `WaitlistSheet`). Nome abre `/clientes?q=<nome>`. A ficha da cliente (`ClientRow`, `loadClientCard`) mostra a mesma etiqueta. Testes: `tests/db/waitlist-queue.test.ts`, `tests/unit/waitlist-queue-sheet.test.tsx`.
+
+## Vagas por profissional (13/12, Empresa)
+- `hours/team-slots.ts` (`teamFreeSlots`, puro; `loadTeamFreeSlots`): vagas de cada profissional (expediente, pausa, atendimentos e bloqueios dela; bloqueio sem profissional vale para todas). `hours/free.loadFreeSlots` delega; salão de uma agenda só continua igual.
+- Tela `/vagas`: `hours/week-view.loadWeekView`, `DayStrip` (7 dias + um por vez no celular; 7 colunas iguais no desktop), `periods.ts` (Manhã/Tarde/Noite), filtro "Geral / por profissional" (mesmo cookie `agenda_p` do Painel). Na Geral o horário mostra pontinhos de quem está livre; com 2+ livres abre `WhoSheet` ("Quem atende?", pré-marca quem tem menos atendimentos no dia).
+- Profissional vê só as próprias vagas, sem filtro nem lista de espera. Recepção vê tudo.
+- Toda profissional ativa conta para todo serviço (serviços por profissional é outra entrega).
+- Testes: `tests/unit/team-slots.test.ts`, `periods.test.ts`, `tests/db/free-slots.test.ts`, `tests/e2e/vagas.spec.ts`.

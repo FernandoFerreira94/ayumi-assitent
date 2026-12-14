@@ -16,6 +16,14 @@ Atualizado em 07/12/2026 (main em #384).
 ## Dados
 - `services` (valor em centavos, duração de 15 em 15 min, cor, ordem, ativo, excluído, `return_days` = retorno aproximado em dias, null = sem retorno), `service_categories`.
 
+## Por profissional (Empresa, 13/12, migration `0137`)
+- Banco: `services.assign_all` ("Todas"), `services.owner_professional_id` (serviço próprio de quem aluga; RESTRICT) e `service_professionals` (quem faz, com `price_cents`/`duration_min` opcionais; vazio = do serviço, 0 = cortesia; RLS por salão).
+- Regra pura `services/by-professional.ts`: `whoDoes` (Aluguel e inativa nunca entram nos do estabelecimento, calculado na leitura), `effectiveFor`, `priceRange`, `mayEditService` (do estabelecimento: `services.manage`; próprio: só a dona dele, enquanto `bond = 'rent'`).
+- Leitura para as outras telas: `services/team-core.ts` → `servicesForProfessional(tx, professionalId)` (ativos e não pausados, preço e tempo efetivos, `ownedByProfessional`). Novo agendamento, link público e planos AINDA usam `listBookable` (mostram o serviço próprio de Aluguel para todas).
+- Gravação: campo `assign` (JSON) no `saveService`; ausente na edição não mexe em quem faz. `transferToSalon` (só a dona) passa o próprio de quem deixou o aluguel. `duplicateService` copia quem faz. "Também nos marcados" pula quem tem preço próprio.
+- Telas: `/servicos` com 2+ ativas ganha chips, "Quem faz", faixa de preço e o grupo "Da <nome> · aluguel" (só consulta); `/meus-servicos` (só profissional): Aluguel cria e edita os próprios, CLT/Parceria consultam.
+- Testes: `tests/db/{migration-0137,services-team,services-team-actions}.test.ts`, `tests/unit/{services-by-professional,services-assign-schema,services-who-does}.test.*`, `tests/e2e/servicos.spec.ts`.
+
 ## Receita de produtos (07/12)
 - Em Editar serviço, `consumption/ui/RecipeSection` guarda a receita (`service_products`: quais produtos e quantidades o serviço costuma gastar). Só o dono (`memberships.role = 'owner'`) edita; é sugestão, nunca baixa estoque sozinha: a baixa acontece ao concluir com produtos usados (ver [produtos.md](produtos.md)).
 - `services/NewServiceSheet` abre a folha de novo serviço por cima de outras telas (Vagas, Planos, Agendar); sem serviço cadastrado, `/planos` mostra só o aviso com esse botão (26/11).

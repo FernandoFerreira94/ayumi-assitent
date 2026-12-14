@@ -18,6 +18,7 @@ import { maySeeSale } from "@/features/wallet/offer-actor";
 import { writableOrReadOnly } from "@/lib/writable";
 import {
   bulkDeletePreview,
+  clientServes,
   clientSummary,
   deleteClientRow,
   deleteClientRows,
@@ -30,6 +31,7 @@ import type { PackageCard } from "@/features/wallet/ClientWallet";
 import { clientPackageList } from "@/features/wallet/packages";
 import { walletBalance, walletStatement } from "@/features/wallet/rules";
 import { BULK_DELETE_MAX, clientInput } from "./schema";
+import type { Serve } from "./serves";
 import { fichaCardData, tenantFichaKinds } from "@/features/fichas/core";
 import { fichaBlocks, type FichaBlockData } from "@/features/fichas/view";
 import { clientWaitlist } from "@/features/waitlist/core";
@@ -194,6 +196,8 @@ export type ClientCard = {
   wallet: { balanceCents: number; moves: { day: string; label: string; cents: number }[] };
   /** Só a dona: a ficha mostra a Carteira e o "Vender pacote" */
   salonMoney: boolean;
+  /** Quem atende. null: login de profissional ou salão com uma profissional só */
+  serves: Serve[] | null;
   /** Pacotes da cliente (os que ainda têm sessão ou venceram há pouco aparecem primeiro) */
   packages: PackageCard;
   /** Mercado Pago ligado no salão: a gaveta "Vender pacote" oferece a forma Link */
@@ -226,10 +230,11 @@ export async function loadClientCard(id: string): Promise<ActionResult<ClientCar
         deposit: (await tx.select({ mode: tenants.depositMode }).from(tenants).where(eq(tenants.id, me.tenantId)))[0],
         waiting: await clientWaitlist(tx, id, new Date()),
         bookable: await listBookable(tx),
+        serves: (await scopeFor(tx, me)) == null ? await clientServes(tx, id) : null,
       };
     });
     if (!res) return fail("NOT_ALLOWED");
-    const { view, s, moves, pkgs, fichaCards, deposit, waiting, bookable } = res;
+    const { view, s, moves, pkgs, fichaCards, deposit, waiting, bookable, serves } = res;
     const day = (d: Date) => formatDayTitle(todayStr(d));
     const { visits, averageGap } = visitHistory(
       s.history.map((v) => ({ date: todayStr(v.startsAt), service: v.service })),
@@ -255,6 +260,7 @@ export async function loadClientCard(id: string): Promise<ActionResult<ClientCar
               late: s.ret.due < todayStr(),
             }
           : null,
+      serves,
       salonMoney: view.salonMoney,
       wallet: {
         balanceCents: walletBalance(moves),

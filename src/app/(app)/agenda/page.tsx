@@ -1,5 +1,6 @@
 import type { Metadata } from "next";
 import { headers } from "next/headers";
+import Link from "next/link";
 import { connection, userAgent } from "next/server";
 import { Suspense } from "react";
 import { BirthdayBox } from "@/features/clients/BirthdayBox";
@@ -77,6 +78,15 @@ export default async function PainelPage({ searchParams }: PageProps<"/agenda">)
         <Suspense fallback={null}>
           <BirthdayBox tenantId={tenantId} today={today} />
         </Suspense>
+      ) : null}
+
+      {me.role === "reception" ? (
+        <Link
+          href="/meu-caixa"
+          className="mb-3 inline-flex min-h-11 items-center justify-self-start rounded-full border border-[#0f8b8d] bg-[#e0f4f4] px-4 text-sm font-bold text-[#0b6b6d]"
+        >
+          Meu caixa
+        </Link>
       ) : null}
 
       <div className="md:mb-4 md:grid md:grid-cols-2 md:items-stretch md:gap-3 lg:grid-cols-[minmax(0,1.7fr)_repeat(3,minmax(0,1fr))] lg:gap-4">

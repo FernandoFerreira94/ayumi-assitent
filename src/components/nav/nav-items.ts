@@ -72,6 +72,13 @@ export const NAV_ITEMS: readonly NavItem[] = [
     hint: "Seus atendimentos e ganhos no período.",
   },
   {
+    href: "/meus-servicos",
+    label: "Meus serviços",
+    icon: "servicos",
+    group: "negocio",
+    hint: "O que você faz, com o seu preço e tempo.",
+  },
+  {
     href: "/equipe",
     label: "Equipe",
     icon: "equipe",
@@ -91,6 +98,13 @@ export const NAV_ITEMS: readonly NavItem[] = [
     icon: "clientes",
     group: "negocio",
     hint: "Cadastro, histórico e contato de cada cliente.",
+  },
+  {
+    href: "/meu-caixa",
+    label: "Meu caixa",
+    icon: "pagamentos",
+    group: "negocio",
+    hint: "O que você recebeu hoje no balcão.",
   },
   {
     href: "/servicos",
@@ -140,7 +154,7 @@ export const NAV_ITEMS: readonly NavItem[] = [
  * Telas que só a dona abre (nem a gerente, o papel com mais acesso depois dela): com equipe, o selo "Admin" avisa
  * que as outras não as veem. Vem do `canOpenPath` para não divergir de quem as páginas barram.
  */
-const ownerOnly = (href: string) => !canOpenPath("admin", href);
+const ownerOnly = (href: string) => !canOpenPath("admin", href) && canOpenPath("owner", href);
 
 /** Gestão compara a equipe: com uma profissional só não há o que comparar. */
 const MIN_TEAM = 2;
@@ -148,6 +162,9 @@ const MIN_TEAM = 2;
 function visible(role: Role, activePros: number, href: string, ownsOffers: boolean): boolean {
   if (href === "/planos") return canOpenPlans(role, ownsOffers);
   if (href === "/meus-numeros") return role === "professional";
+  if (href === "/meu-caixa") return role === "reception";
+  // Recepção consulta serviços ao agendar, mas o menu dela é só o do balcão
+  if (href === "/servicos" && role === "reception") return false;
   if (href === "/gestao") return role !== "professional" && activePros >= MIN_TEAM && canOpenPath(role, href);
   return canOpenPath(role, href);
 }
@@ -162,7 +179,12 @@ export function navFor(role: Role, activePros: number, ownsOffers = false): NavS
   const team = activePros >= MIN_TEAM;
   return NAV_GROUPS.map((g) => ({
     group: g.id,
-    label: g.id === "negocio" && role === "professional" ? "Meu trabalho" : g.label,
+    label:
+      g.id === "negocio" && role === "professional"
+        ? "Meu trabalho"
+        : g.id === "negocio" && role === "reception"
+          ? "Balcão"
+          : g.label,
     items: NAV_ITEMS.filter((i) => i.group === g.id && visible(role, activePros, i.href, ownsOffers)).map((i) =>
       role === "owner" && team && ownerOnly(i.href) ? { ...i, admin: true as const } : i,
     ),

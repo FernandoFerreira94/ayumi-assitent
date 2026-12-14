@@ -45,7 +45,7 @@ O salão vira Empresa sozinho quando passa a ter 2 ou mais profissionais ativas;
 |---|---|---|---|
 | Agenda | todas | todas | só a dela |
 | Clientes | todos | todos | os que atendeu ou cadastrou; todos se a dona ligar "Profissional vê todos os clientes" |
-| Serviços | edita, vê receita | edita, sem receita | só vê |
+| Serviços | edita, vê receita | edita, sem receita | "Meus serviços" (Aluguel edita os próprios) |
 | Equipe | tudo | nome, cor, horários e convite de profissional | não abre |
 | Dinheiro do estabelecimento (Financeiro, Planos, Pagamentos, WhatsApp, Mensagens, Recursos) | sim | não | não |
 | Vínculo, comissão, "como recebe" | sim | não | só a própria parte |
@@ -73,7 +73,7 @@ Exatamente **três** vínculos no código (`employee`, `partner`, `rent`). Cada 
 |---|---|---|
 | **Vínculo CLT** (funcionária) | salário (só informativo, não entra na conta) e comissão em % (opcional, 0 a 100) | % de comissão sobre o recebido |
 | **Parceria** (Salão-Parceiro, Lei 13.352) | % que fica com o estabelecimento (obrigatório, 0 a 100) | 100% menos a % do estabelecimento |
-| **Aluguel de espaço** | valor (maior que zero) e período: **dia, semana ou mês** | os serviços são todos dela; ela paga o aluguel ao estabelecimento |
+| **Aluguel de espaço** | valor (maior que zero) e período: **dia, semana ou mês** | os serviços são dela (cria e precifica em "Meus serviços"; a dona só vê); ela paga o aluguel ao estabelecimento |
 
 Regras que valem para os três:
 - Base de cálculo: o que foi recebido nos atendimentos concluídos, mais o sinal retido de faltas. Cancelado não entra.
@@ -135,7 +135,7 @@ Aparecem apagados como "em breve" (sem interruptor): Link de agendamento, Sinal 
 - **Ocupação** = minutos agendados sobre minutos de expediente aberto. **Faltas** = faltas sobre concluídos mais faltas.
 - **Meus números** (profissional): só os dela, parte dela ou aluguel, variação para cima ou para baixo contra o período anterior, retornos para chamar e atalho para horários. Com comissão ligada segue os períodos de fechamento e mostra a lista de fechamentos.
 - **Exportar** (só a dona): **PDF** (página de impressão) e **planilha CSV** (separador ";" e acentos corretos). Com a comissão desligada sai sem nenhum valor em reais. Gerente e profissional não têm o botão e o endereço responde "sem permissão".
-- Menu por intenção: grupos Início, Agenda, Gestão (Gestão, Equipe, Recursos, Clientes, Serviços, Financeiro), Conta. A dona com equipe vê o selo **Admin** em Recursos, Financeiro e Planos. A profissional vê "Meu trabalho" com Meus números.
+- Menu por intenção: grupos Início, Agenda, Gestão (Gestão, Equipe, Recursos, Clientes, Serviços, Financeiro), Conta. A dona com equipe vê o selo **Admin** em Recursos, Financeiro e Planos. A profissional vê "Meu trabalho" com Meus números e Meus serviços.
 
 ## 7. Divulgação
 
