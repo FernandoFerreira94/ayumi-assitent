@@ -105,3 +105,12 @@ describe("navFor", () => {
     }
   });
 });
+
+describe("Planos da profissional", () => {
+  const hrefs = (g: ReturnType<typeof navFor>) => g.flatMap((x) => x.items.map((i) => i.href));
+  it("entra no menu só com a chave do contrato; a gerente segue sem", () => {
+    expect(hrefs(navFor("professional", 2, true))).toContain("/planos");
+    expect(hrefs(navFor("professional", 2))).not.toContain("/planos");
+    expect(hrefs(navFor("admin", 2, true))).not.toContain("/planos");
+  });
+});

@@ -247,6 +247,7 @@ export async function listCategories(): Promise<ActionResult<CustomCategoryRow[]
 export async function saveMonthlyGoal(fd: FormData): Promise<ActionResult> {
   const writable = await writableOrReadOnly();
   if (!writable.ok) return fail("ACCOUNT_READ_ONLY");
+  if (!canAs(writable, "finance.salon")) return fail("FORBIDDEN");
   const { tenantId } = writable;
   const goal = parseGoal(String(fd.get("goal") ?? ""));
   if (goal === null) return fail("VALIDATION", "goal");

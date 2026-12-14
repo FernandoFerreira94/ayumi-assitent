@@ -277,7 +277,7 @@ async function insertAppointmentIn(tx: Tx, tenantId: string, input: BookingInput
   await lockTenant(tx, tenantId);
   const professionalId = input.professionalId ?? (await defaultProfessionalId(tx, tenantId));
   // Pacote da cliente para um dos serviços (valendo no dia): o serviço entra pelo valor da sessão, já pago
-  const pick = input.usePackage === false ? null : await pickSession(tx, cli.id, ids, input.date, input.packageId);
+  const pick = input.usePackage === false ? null : await pickSession(tx, cli.id, ids, input.date, professionalId, input.packageId);
   if (input.packageId && !pick) return fail("VALIDATION", "serviceIds");
   // Extra: soma no total (e no que a cliente paga); o pacote e o desconto não cobrem
   const extraCents = input.extra && input.extra.cents > 0 ? input.extra.cents : 0;
@@ -289,6 +289,7 @@ async function insertAppointmentIn(tx: Tx, tenantId: string, input: BookingInput
           clientId: cli.id,
           booked: list,
           today: todayStr(),
+          professionalId,
           extraCents: input.promotionOnExtra ? extraCents : 0,
         })
       : null;
