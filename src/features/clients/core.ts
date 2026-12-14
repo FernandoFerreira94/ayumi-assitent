@@ -103,6 +103,7 @@ const blankClient: Omit<typeof clients.$inferSelect, "id" | "name" | "phoneE164"
   promoConsentAt: null,
   promoConsentSource: null,
   createdByProfessionalId: null,
+  broughtFrom: null,
   googleContactId: null,
   googleName: null,
   googlePhone: null,
