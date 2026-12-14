@@ -102,13 +102,26 @@ d("isolamento entre profissionais do mesmo salão (Postgres real)", () => {
     }
   });
 
-  it("profissional sem vínculo a uma profissional não edita atendimento nenhum", async () => {
+  it("profissional sem vínculo a uma profissional não entra e não edita atendimento nenhum", async () => {
+    const { membershipOf } = await import("@/features/team/membership");
     const { withTenant } = await import("@/db/client");
     const { mayEditAppointments } = await import("@/features/team/guard");
-    const eu = await actorOf(users.solta);
+    expect(await membershipOf(users.solta)).toBeNull();
     await withTenant(T, async (tx) => {
-      expect(await mayEditAppointments(tx, eu, [apptAna])).toBe(false);
+      const solta = { role: "professional", professionalId: null } as const;
+      expect(await mayEditAppointments(tx, solta, [apptAna])).toBe(false);
     });
+  });
+
+  it("profissional desativada perde o acesso; dona que parou de atender continua entrando", async () => {
+    const { membershipOf } = await import("@/features/team/membership");
+    await admin`update professionals set active = false where id = ${ana}`;
+    try {
+      expect(await membershipOf(users.ana)).toBeNull();
+      expect(await membershipOf(users.dona)).toMatchObject({ role: "owner" });
+    } finally {
+      await admin`update professionals set active = true where id = ${ana}`;
+    }
   });
 
   it("bloqueio: profissional mexe no dela, não no do salão todo; dona mexe em todos", async () => {

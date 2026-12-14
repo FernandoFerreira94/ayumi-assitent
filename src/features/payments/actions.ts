@@ -7,6 +7,7 @@ import { paymentAccounts, tenants } from "@/db/schema";
 import { fail, ok, type ActionResult } from "@/lib/errors";
 import { requireTenant } from "@/lib/tenant";
 import { writableOrReadOnly } from "@/lib/writable";
+import { canAs } from "@/features/team/permissions";
 import { cancelOpenCharges, disconnect, mpEnabled } from "./accounts";
 import { payoutOf, type Payout } from "./payout";
 
@@ -22,6 +23,7 @@ export async function setDepositModeAction(mode: unknown): Promise<ActionResult>
   if (mode === "mercadopago" && !mpEnabled()) return fail("VALIDATION", "mode");
   const writable = await writableOrReadOnly();
   if (!writable.ok) return fail("ACCOUNT_READ_ONLY");
+  if (!canAs(writable, "salon.settings")) return fail("FORBIDDEN");
   const { tenantId } = writable;
   try {
     const okMode = await withTenant(tenantId, async (tx) => {
@@ -47,6 +49,7 @@ export async function setAcceptCardAction(on: unknown): Promise<ActionResult> {
   if (typeof on !== "boolean") return fail("VALIDATION", "acceptCard");
   const writable = await writableOrReadOnly();
   if (!writable.ok) return fail("ACCOUNT_READ_ONLY");
+  if (!canAs(writable, "salon.settings")) return fail("FORBIDDEN");
   const { tenantId } = writable;
   try {
     await withTenant(tenantId, (tx) => tx.update(tenants).set({ acceptCard: on }).where(eq(tenants.id, tenantId)));
@@ -60,6 +63,7 @@ export async function setAcceptCardAction(on: unknown): Promise<ActionResult> {
 export async function disconnectMercadoPagoAction(): Promise<ActionResult> {
   const writable = await writableOrReadOnly();
   if (!writable.ok) return fail("ACCOUNT_READ_ONLY");
+  if (!canAs(writable, "salon.settings")) return fail("FORBIDDEN");
   const { tenantId } = writable;
   try {
     await withTenant(tenantId, (tx) => disconnect(tx, tenantId));

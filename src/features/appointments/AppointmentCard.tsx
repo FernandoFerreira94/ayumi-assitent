@@ -29,6 +29,33 @@ import { warnSync } from "./sync-warning";
 import type { Status } from "./schema";
 import { statusLabel } from "./status-label";
 
+export type CardTag = { label: string; tone: "wait" | "rosa" | "lav" | "azul" };
+
+const TAG_TONE: Record<CardTag["tone"], string> = {
+  wait: "bg-wait-bg text-wait",
+  rosa: "bg-[var(--svc-rosa-soft)] text-[var(--svc-rosa-ink)]",
+  lav: "bg-soft text-primary-text",
+  azul: "bg-[var(--svc-azul-soft)] text-[var(--svc-azul-ink)]",
+};
+
+export const TagPill = ({ label, tone }: CardTag) => (
+  <span className={`mr-1.5 inline-block rounded-full px-2 py-0.5 text-xs font-bold ${TAG_TONE[tone]}`}>{label}</span>
+);
+
+export function DateBadge({ day, time, date, late }: NonNullable<Props["dateBadge"]>) {
+  return (
+    <div
+      className={`grid w-[84px] shrink-0 justify-items-center self-start rounded-2xl px-1 py-2.5 text-center ${
+        late ? "bg-[var(--svc-rosa-soft)] text-[var(--svc-rosa-ink)]" : "bg-soft text-primary-text"
+      }`}
+    >
+      <span className="text-[11px] font-bold uppercase tracking-wider">{day}</span>
+      <span className="my-0.5 font-[family-name:var(--font-brand)] text-[28px] font-black leading-none">{time}</span>
+      <span className="text-xs font-bold opacity-85">{date}</span>
+    </div>
+  );
+}
+
 type Props = {
   id: string;
   time: string;
@@ -59,6 +86,10 @@ type Props = {
   past?: boolean;
   /** Concluído sozinho pelo sistema: o cartão avisa para a dona conferir. */
   autoDone?: boolean;
+  /** Pendências: bloco de data grande à esquerda; sem ele a data fica no título, como na Agenda. */
+  dateBadge?: { day: string; time: string; date: string; late?: boolean };
+  /** Pendências: etiqueta do tipo na linha do serviço. */
+  tag?: CardTag;
   /**
    * Chamado quando Cancelar, Faltou ou Concluir dá certo. A folha da agenda fecha aqui: com ela aberta,
    * o fundo do vaul fica por cima do toast e o Desfazer não recebe o toque.
@@ -114,6 +145,8 @@ export function AppointmentCard({
   inSheet = false,
   past = false,
   autoDone = false,
+  dateBadge,
+  tag,
   onSettled,
 }: Props) {
   const [pending, start] = useTransition();
@@ -221,17 +254,28 @@ export function AppointmentCard({
   return (
     // grid-cols-1 = minmax(0, 1fr): texto longo de uma linha (truncate) não alarga o cartão além da tela
     <li className="glass grid min-w-0 grid-cols-1 gap-2 rounded-2xl px-4 py-3" aria-busy={pending}>
-      <div className="flex items-baseline justify-between gap-3">
-        <p className="font-bold">
-          <span className="text-primary-text">{time}</span> · {clientName}
-        </p>
-        <p className="text-sm font-bold">{price}</p>
+      <div className={dateBadge ? "flex gap-3" : "contents"}>
+        {dateBadge ? <DateBadge {...dateBadge} /> : null}
+        <div className={dateBadge ? "grid min-w-0 flex-1 content-start gap-1" : "contents"}>
+          <div className="flex items-baseline justify-between gap-3">
+            <p className="min-w-0 font-bold">
+              {dateBadge ? null : (
+                <>
+                  <span className="text-primary-text">{time}</span> ·{" "}
+                </>
+              )}
+              {clientName}
+            </p>
+            <p className="text-sm font-bold">{price}</p>
+          </div>
+          <p className="text-sm font-semibold text-muted">
+            {tag ? <TagPill {...tag} /> : null}
+            {label.reserved
+              ? serviceName
+              : `${serviceName} · ${status === "done" && autoDone ? "Concluído pelo sistema" : LABEL[status]}`}
+          </p>
+        </div>
       </div>
-      <p className="text-sm font-semibold text-muted">
-        {label.reserved
-          ? serviceName
-          : `${serviceName} · ${status === "done" && autoDone ? "Concluído pelo sistema" : LABEL[status]}`}
-      </p>
       {label.reserved ? (
         <p
           className="flex items-center gap-2 rounded-xl bg-wait-bg px-3 py-2 text-sm font-bold text-wait"

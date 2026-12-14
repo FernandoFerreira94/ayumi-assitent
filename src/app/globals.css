@@ -789,6 +789,10 @@ select[aria-invalid="true"] {
 .wk-d:active b {
   transform: scale(0.92);
 }
+.wk-dots {
+  display: flex;
+  gap: 2px;
+}
 .wk-d i {
   width: 5px;
   height: 5px;
@@ -842,6 +846,93 @@ select[aria-invalid="true"] {
     transform: translateX(-40px);
     opacity: 0;
   }
+}
+/* Plano Empresa: uma coluna por profissional, com o nome fixo no topo */
+.ag-heads {
+  position: sticky;
+  top: 0;
+  z-index: 8;
+  overflow: hidden;
+  background: var(--bg);
+}
+.ag-corner {
+  position: sticky;
+  left: 0;
+  z-index: 1;
+  flex: none;
+  background: var(--bg);
+}
+/* Rolagem lateral quando as colunas não cabem; no toque, o dedo rola nos dois sentidos */
+.ag-scroll {
+  overflow-x: auto;
+  padding-top: 4px;
+}
+.ag-day .ag-scroll,
+.ag-day .ag-scroll .ag-ev {
+  touch-action: pan-x pan-y;
+}
+/* Horas fixas à esquerda enquanto as colunas rolam */
+.ag-hours {
+  position: sticky;
+  left: 0;
+  z-index: 7;
+  height: 100%;
+  background: var(--bg);
+}
+.ag-hours b {
+  position: absolute;
+  left: 0;
+  top: -9px;
+  font-size: 12px;
+  font-weight: 600;
+  font-variant-numeric: tabular-nums;
+  color: var(--muted);
+}
+.ag-day[data-agenda-cols] .ag-hl b {
+  display: none;
+}
+/* A página cresce com a equipe: 2 colunas até 900 px, 3 ou mais na largura toda */
+.ag-day[data-agenda-cols="2"] {
+  max-width: 900px;
+  margin-inline: auto;
+}
+@media (min-width: 48rem) {
+  main:has([data-day-body] .ag-day[data-agenda-cols="2"]) {
+    max-width: 932px;
+  }
+  main:has([data-day-body] .ag-day[data-agenda-cols="3+"]) {
+    max-width: none;
+  }
+}
+.ag-head {
+  display: flex;
+  flex: 1 1 0;
+  min-width: 0;
+  align-items: center;
+  gap: 8px;
+  padding: 6px 6px 8px 3px;
+}
+.ag-head b,
+.ag-head small {
+  display: block;
+  overflow: hidden;
+  white-space: nowrap;
+  text-overflow: ellipsis;
+}
+.ag-head b {
+  font-size: 14px;
+}
+.ag-head small {
+  font-size: 12px;
+  font-weight: 600;
+  color: var(--muted);
+}
+/* Fora do expediente de quem é a coluna (folga = coluna inteira) */
+.ag-col-off {
+  position: absolute;
+  background: repeating-linear-gradient(-45deg, #ece8f7 0 8px, var(--bg) 8px 16px);
+  opacity: 0.7;
+  pointer-events: none;
 }
 .ag-hl {
   position: absolute;

@@ -3,6 +3,7 @@ import { cookies } from "next/headers";
 import { withTenant } from "@/db/client";
 import { getHours } from "@/features/hours/core";
 import { AGENDA_FILTER_COOKIE, agendaScope, type AgendaScope } from "./agenda-scope";
+import { proColor } from "./colors";
 import { listProfessionals } from "./core";
 import type { Actor } from "./permissions";
 
@@ -10,7 +11,7 @@ import type { Actor } from "./permissions";
 export async function loadAgendaScope(actor: Actor & { tenantId: string }): Promise<AgendaScope> {
   const requested = (await cookies()).get(AGENDA_FILTER_COOKIE)?.value;
   const all = await withTenant(actor.tenantId, (tx) => listProfessionals(tx));
-  const active = all.filter((p) => p.active).map((p) => ({ id: p.id, label: p.name }));
+  const active = all.filter((p) => p.active).map((p, i) => ({ id: p.id, label: p.name, color: proColor(p.color, i) }));
   return agendaScope(actor, active, requested);
 }
 
