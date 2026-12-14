@@ -13,6 +13,11 @@
 - Campos de calendário continuam em `tenants` só até a limpeza; desde a A4 o link .ics, "ocultar nomes" e "assinado" são lidos e gravados em `professionals` (as colunas de `tenants` ficam paradas). O iCloud continua por salão (`icloud_calendars`).
 - Novo cadastro sem convite (`team/invite-accept.createOwnStudio`) cria estúdio, a profissional da dona (nome dela) e o vínculo de dona já ligado a ela, num comando só. A migration 0077 liga as donas que ficaram sem profissional (cadastros entre a 0073 e esta mudança) à padrão do salão; não toma a profissional de outro login e não apaga nada (teste `tests/db/owner-professional-link.test.ts`).
 
+## Clientes por profissional (migration 0142)
+- `contact_shares` guarda, por profissional: `none | requested | shared | declined | stopped`, quando foi pedido e quantos clientes ela trouxe. `clients.brought_from` = device | google | file.
+- Regras em `features/contacts/share.ts` e `share-actions.ts`: a dona pede 1 vez por 7 dias (`TOO_SOON`), só com login ligado (`NO_LOGIN`); desligado em Meu perfil não recebe mais pedido (`SHARING_STOPPED`). Recusar um pedido avisa a dona por push.
+- Telas: folha da profissional em Equipe (`team/ProClientsBlock`, só dona), sino e folha `/clientes?trazer=1`, passo "Trazer clientes" do primeiro acesso (profissional em salão com 2+ ativas) e cartão em Meu perfil (`contacts/ShareCard`).
+
 ## Próximas tasks que estendem
 - Limite de assentos (B7, ponto de ligação `assertSeatAvailable` em `features/team/core.ts`).
 

@@ -4,7 +4,7 @@ import { MAX_CANDIDATES } from "./parse";
 
 const birthdaySchema = z.object({ day: z.number().int().min(1).max(31), month: z.number().int().min(1).max(12) });
 
-export const importInput = z
+const importList = z
   .array(
     z.object({
       name: z.string().trim().min(2).max(80),
@@ -15,6 +15,9 @@ export const importInput = z
   )
   .min(1)
   .max(MAX_CANDIDATES);
+
+/** De onde vieram os contatos: agenda do celular, Google ou arquivo. */
+export const importInput = z.object({ list: importList, source: z.enum(["device", "google", "file"]) });
 
 /** Teto do .vcf/.csv (o texto de FILE_TOO_LARGE diz "2 MB"). O bodySizeLimit das Server Actions no next.config cobre isso. */
 export const MAX_FILE_BYTES = 2 * 1024 * 1024;

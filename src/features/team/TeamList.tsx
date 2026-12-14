@@ -115,6 +115,7 @@ export function TeamList({
       monthLabel={monthLabel}
       onEdit={(focus) => show({ kind: "pro", id: t.id, focus })}
       onDeactivate={() => show({ kind: "pro", id: t.id, focus: "active" })}
+      onChanged={() => router.refresh()}
       onBook={wide ? () => openNewAppointment({ professionalId: t.id }) : undefined}
     />
   );

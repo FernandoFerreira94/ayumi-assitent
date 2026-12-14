@@ -1,7 +1,8 @@
 import { Suspense } from "react";
 import { withTenant } from "@/db/client";
+import { shareOf } from "@/features/contacts/share";
 import { listUnread } from "@/features/messaging/store";
-import { birthdayFailAvisos, buildAvisos, messageAvisos, noReplyAvisos, publicBookingAvisos, waitlistAvisos } from "@/features/notifications/core";
+import { birthdayFailAvisos, buildAvisos, messageAvisos, noReplyAvisos, publicBookingAvisos, shareAvisos, waitlistAvisos } from "@/features/notifications/core";
 import { NotificationsSheet } from "@/features/notifications/NotificationsSheet";
 import { listRecentPublicBookings } from "@/features/public-booking/bell";
 import { listFailedBirthdays } from "@/features/clients/birthday-run";
@@ -25,7 +26,8 @@ async function BellWithAvisos() {
   const me = await requireTenant();
   const { tenantId } = me;
   const now = new Date();
-  const [whatsapp, unread, noReply, birthdayFails, openings, linkBookings] = await Promise.all([
+  const myPro = me.role === "professional" ? me.professionalId : null;
+  const [whatsapp, unread, noReply, birthdayFails, openings, linkBookings, share] = await Promise.all([
     whatsappState(tenantId),
     // Profissional: sÃ³ as conversas das clientes dela
     withTenant(tenantId, async (tx) => listUnread(tx, await scopeFor(tx, me))),
@@ -37,8 +39,10 @@ async function BellWithAvisos() {
       return { found, offers: await loadOpeningOffers(tx, found) };
     }),
     withTenant(tenantId, (tx) => listRecentPublicBookings(tx, now, BELL_HORIZON_DAYS)),
+    // Só a profissional: a dona pediu os clientes dela
+    myPro ? withTenant(tenantId, async (tx) => (await shareOf(tx, myPro)).status) : ("none" as const),
   ]);
-  const avisos = [...messageAvisos(unread), ...noReplyAvisos(noReply), ...birthdayFailAvisos(birthdayFails), ...waitlistAvisos(openings.found, openings.offers, now), ...publicBookingAvisos(linkBookings), ...buildAvisos({ whatsapp, google: true })];
+  const avisos = [...shareAvisos(share), ...messageAvisos(unread), ...noReplyAvisos(noReply), ...birthdayFailAvisos(birthdayFails), ...waitlistAvisos(openings.found, openings.offers, now), ...publicBookingAvisos(linkBookings), ...buildAvisos({ whatsapp, google: true })];
   return <NotificationsSheet avisos={avisos} />;
 }
 

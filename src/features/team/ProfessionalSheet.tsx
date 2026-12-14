@@ -28,6 +28,7 @@ import type { Role } from "./permissions";
 import type { CommissionRow } from "./commission";
 import type { ProOverview } from "./overview";
 import { PAYOUT_DETAILS_MAX, PAYOUT_LABEL, PAYOUT_METHODS, PIX_KEY_MAX, type Payout, type PayoutMethod } from "./payout";
+import type { ProClients } from "./ProClientsBlock";
 import { DEFAULT_TERMS, type Bond, type RentPeriod, type Terms } from "./terms";
 
 export { Dot } from "./Dot";
@@ -71,6 +72,8 @@ export type TeamMember = {
   payout?: Payout | null;
   /** Mês de quem atende (só para a dona): o recebido e, com a comissão ligada, o acerto */
   month: MonthSummary | null;
+  /** "Clientes dela": só para a dona, em profissional com login e salão com equipe */
+  clients?: ProClients | null;
   /** Resumo sem dinheiro (agora, atendimentos, ocupação, posição) */
   overview?: ProOverview;
 };
@@ -403,6 +406,7 @@ export function ProfessionalSheet({
           </button>
         )}
       </section>
+
 
       {showRole ? (
         <section id="sec-role" className="grid gap-2">

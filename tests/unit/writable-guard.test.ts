@@ -48,6 +48,7 @@ const ALLOWED: Record<string, string> = {
   "clients/birthday-actions.ts:loadBirthdayGift": "leitura",
   "contacts/actions.ts:previewFromFile": "leitura (prévia da importação)",
   "contacts/actions.ts:previewFromGoogle": "leitura (prévia da importação)",
+  "contacts/share-actions.ts:loadMyShare": "leitura",
   "contacts/actions.ts:previewFromDevice": "leitura (prévia da importação)",
   "consumption/actions.ts:loadConcludeSheet": "leitura",
   "consumption/actions.ts:loadRecipeAction": "leitura",

@@ -273,6 +273,8 @@ export const clients = pgTable(
     /** Autorizou receber novidades (0120, plano Empresa): data e origem juntas ou nenhuma. SAIR apaga. */
     promoConsentAt: timestamp("promo_consent_at", { withTimezone: true }),
     promoConsentSource: text("promo_consent_source").$type<"owner" | "link">(),
+    /** De onde a profissional trouxe o contato (0142); nulo = cadastrado pelo salão */
+    broughtFrom: text("brought_from").$type<"device" | "google" | "file">(),
     /** Profissional que cadastrou (0079): entra no recorte "clientes da profissional". Dona e gerente: null */
     createdByProfessionalId: uuid("created_by_professional_id").references(() => professionals.id, {
       onDelete: "set null",
@@ -1524,4 +1526,25 @@ export const waitlistOffers = pgTable(
     unique("waitlist_offers_entry_slot").on(t.entryId, t.slotStart),
     index("waitlist_offers_open").on(t.tenantId, t.stage, t.questionAt),
   ],
+);
+
+/** Compartilhamento dos contatos de cada profissional com o salão (0142). */
+export const contactShares = pgTable(
+  "contact_shares",
+  {
+    id: uuid("id").primaryKey().defaultRandom(),
+    tenantId: uuid("tenant_id")
+      .notNull()
+      .references(() => tenants.id, { onDelete: "cascade" }),
+    professionalId: uuid("professional_id")
+      .notNull()
+      .references(() => professionals.id, { onDelete: "cascade" }),
+    status: text("status").notNull().$type<"requested" | "shared" | "declined" | "stopped">(),
+    requestedAt: timestamp("requested_at", { withTimezone: true }),
+    requestedBy: text("requested_by"),
+    decidedAt: timestamp("decided_at", { withTimezone: true }),
+    importedCount: integer("imported_count").notNull().default(0),
+    lastImportAt: timestamp("last_import_at", { withTimezone: true }),
+  },
+  (t) => [unique().on(t.tenantId, t.professionalId)],
 );

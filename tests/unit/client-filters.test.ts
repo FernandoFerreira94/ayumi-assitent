@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { applyClientFilter, statsLine, type Stats } from "@/features/clients/filters";
+import { applyClientFilter, applyProFilter, parseProFilter, statsLine, type Stats } from "@/features/clients/filters";
 
 const now = new Date("2026-11-18T12:00:00Z");
 const ago = (d: number) => new Date(now.getTime() - d * 86_400_000);
@@ -33,5 +33,25 @@ describe("statsLine", () => {
     expect(statsLine(stats.get("a"), now)).toBe("9 visitas · última há 70 dias");
     expect(statsLine(undefined, now)).toBe("Ainda não veio");
     expect(statsLine({ visits: 0, lastVisit: null, spentCents: 0, hasNext: true }, now)).toBe("Primeira visita marcada");
+  });
+});
+
+describe("filtro por profissional", () => {
+  const pros = [
+    { id: "ana", name: "Ana", color: null, active: true },
+    { id: "velha", name: "Carla", color: null, active: false },
+  ];
+  it("só aceita profissional ativa do salão ou \"sem\"", () => {
+    expect(parseProFilter("ana", pros)).toBe("ana");
+    expect(parseProFilter("sem", pros)).toBe("sem");
+    expect(parseProFilter("velha", pros)).toBeNull();
+    expect(parseProFilter("lixo", pros)).toBeNull();
+    expect(parseProFilter(["ana"], pros)).toBeNull();
+  });
+  it("filtra por quem atende", () => {
+    const serve = { professionalId: "ana", name: "Ana", color: null, done: 1, onlyCreated: false };
+    const serves = new Map([["a", [serve]], ["b", []]]);
+    expect(applyProFilter(rows, serves, "ana").map((r) => r.id)).toEqual(["a"]);
+    expect(applyProFilter(rows, serves, "sem").map((r) => r.id)).toEqual(["b", "c", "d"]);
   });
 });

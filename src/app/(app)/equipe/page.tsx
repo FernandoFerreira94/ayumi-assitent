@@ -2,6 +2,8 @@ import type { Metadata } from "next";
 import { redirect } from "next/navigation";
 import { PageShell } from "@/components/ui/PageShell";
 import { withTenant } from "@/db/client";
+import { servedCounts } from "@/features/clients/core";
+import { shareSummaries } from "@/features/contacts/share";
 import { monthRange } from "@/features/finance/period";
 import { getHours } from "@/features/hours/core";
 import { getFeatures } from "@/features/salon/features";
@@ -33,7 +35,7 @@ export default async function EquipePage({ searchParams }: PageProps<"/equipe">)
   const ym = todayStr(now).slice(0, 7);
   // `memberships` só o dono do banco lê: antes da transação do salão
   const members = await membersOf(me.tenantId);
-  const { pros, invites, hours, terms, payouts, features, overview } = await withTenant(me.tenantId, async (tx) => {
+  const { pros, invites, hours, terms, payouts, features, shares, served, overview } = await withTenant(me.tenantId, async (tx) => {
     const pros = await listProfessionals(tx);
     const hours = new Map<string, Awaited<ReturnType<typeof getHours>>>();
     for (const p of pros) hours.set(p.id, await getHours(tx, p.id));
@@ -45,6 +47,9 @@ export default async function EquipePage({ searchParams }: PageProps<"/equipe">)
       // "Como recebe" (chave Pix, conta): só a dona; a gerente nem recebe o dado
       payouts: owner ? await listPayouts(tx) : null,
       features: await getFeatures(tx),
+      // "Clientes dela" (só a dona, e só quando há equipe)
+      shares: owner ? await shareSummaries(tx) : null,
+      served: owner && pros.filter((p) => p.active).length > 1 ? await servedCounts(tx) : null,
       overview: await loadTeamOverview(
         tx,
         now,
@@ -66,7 +71,18 @@ export default async function EquipePage({ searchParams }: PageProps<"/equipe">)
     const login = members.find((m) => m.professionalId === p.id);
     const invite = invites.find((i) => i.professionalId === p.id);
     const row = month.find((c) => c.professionalId === p.id);
+    const share = shares?.get(p.id);
+    const clients =
+      served && p.active && login?.role === "professional"
+        ? {
+            served: served.get(p.id) ?? 0,
+            imported: share?.importedCount ?? 0,
+            status: share?.status ?? ("none" as const),
+            sharedAt: share?.lastImportAt?.toISOString() ?? null,
+          }
+        : null;
     return {
+      clients,
       id: p.id,
       name: p.name,
       color: p.color,
