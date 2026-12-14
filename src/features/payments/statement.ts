@@ -39,6 +39,8 @@ export async function loadStatement(tx: Tx, [from, to]: [Date, Date], now = new 
     .where(
       and(
         inArray(clientLedger.kind, ["payment", "refund"]),
+        // O que caiu na conta de quem aluga não é movimento do salão
+        eq(clientLedger.payee, "salon"),
         gte(clientLedger.occurredAt, from),
         lt(clientLedger.occurredAt, to),
         isNull(clientLedger.reversesId),

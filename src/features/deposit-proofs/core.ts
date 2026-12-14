@@ -259,7 +259,8 @@ async function settleDeposit(
   now: Date,
 ): Promise<ActionResult> {
   const wasPending = await depositPending(tx, appointmentId);
-  const r = await setPayment(tx, appointmentId, { method: "pix", amountCents: paidTotal }, null);
+  const payee = (await receiverForAppointment(tx, appointmentId))?.payee;
+  const r = await setPayment(tx, appointmentId, { method: "pix", amountCents: paidTotal, payee }, null);
   if (!r.ok) return r;
   if (lowerRequest) {
     const paid = await appointmentPaidCents(tx, appointmentId);
@@ -450,9 +451,10 @@ export async function requestDifference(
     const left = Math.max(0, (a?.requested ?? 0) - paid) - p.amountCents;
     if (left <= 0) return fail("NOT_FOUND");
     if (!a?.phone || a.out) return fail("WHATSAPP_INVALID_NUMBER");
-    const r = await setPayment(tx, p.appointmentId, { method: "pix", amountCents: paid + p.amountCents }, null);
-    if (!r.ok) return r;
     const t = await receiverForAppointment(tx, p.appointmentId);
+    const payment = { method: "pix" as const, amountCents: paid + p.amountCents, payee: t?.payee };
+    const r = await setPayment(tx, p.appointmentId, payment, null);
+    if (!r.ok) return r;
     const code = pixCopyPaste({ key: t?.pixKey, name: t?.name, city: t?.city, cents: left });
     await resolve(tx, id, "diff_requested", now);
     return ok({

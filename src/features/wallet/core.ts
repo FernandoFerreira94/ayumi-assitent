@@ -1,9 +1,11 @@
 import { and, asc, eq, gte, inArray, isNull, lt, notExists, sql, type SQL } from "drizzle-orm";
 import { alias } from "drizzle-orm/pg-core";
 import type { Tx } from "@/db/client";
-import { appointments, clientLedger, tenants } from "@/db/schema";
+import { appointments, clientLedger, tenants , professionals } from "@/db/schema";
 import type { PaymentMethod } from "@/features/appointments/payment";
 import {
+  defaultPayee,
+  type Payee,
   appointmentPaid,
   cancelOutcome,
   cardFeeCents,
@@ -147,6 +149,7 @@ async function reverseMoves(
       method: m.method,
       reason,
       reversesId: m.id,
+      payee: m.payee,
       createdBy: createdBy ?? null,
     })),
   );
@@ -172,6 +175,25 @@ export async function autoDonePaidCents(tx: Tx, appointmentId: string) {
   );
 }
 
+async function bondOfAppointment(tx: Tx, appointmentId: string) {
+  const [a] = await tx
+    .select({ bond: professionals.bond })
+    .from(appointments)
+    .innerJoin(professionals, eq(professionals.id, appointments.professionalId))
+    .where(eq(appointments.id, appointmentId));
+  return a?.bond ?? null;
+}
+
+/**
+ * De quem é o dinheiro que sai do atendimento (crédito, sinal retido): do salão enquanto o que ele recebeu cobre;
+ * senão de quem aluga. Sem isso o "segurado pelo salão" ficaria negativo.
+ */
+export async function moneyPayee(tx: Tx, appointmentId: string, cents: number): Promise<Payee> {
+  const live = await livePayments(tx, appointmentId);
+  const salon = live.filter((m) => m.payee === "salon").reduce((t, m) => t + m.amountCents, 0);
+  return salon < cents && live.some((m) => m.payee === "professional") ? "professional" : "salon";
+}
+
 /**
  * Grava um pagamento da cliente (com atendimento = pago nele; sem = entra no crédito). Com `externalId`
  * (pagamento do Mercado Pago), repetir não grava de novo; devolve se gravou.
@@ -188,9 +210,14 @@ export async function recordPayment(
     occurredAt?: Date;
     reason?: string | null;
     externalId?: string;
+    /** Sem isso vale `defaultPayee`. "professional" só em atendimento de quem aluga. */
+    payee?: Payee;
   },
 ): Promise<boolean> {
   if (input.amountCents <= 0) return false;
+  const bond = input.appointmentId ? await bondOfAppointment(tx, input.appointmentId) : null;
+  if (input.payee === "professional" && bond !== "rent") throw new Error("PAYEE_NOT_ALLOWED");
+  const payee = input.payee ?? defaultPayee(bond ?? "", input.externalId ? "salon_mp" : "in_person");
   // A taxa vale a do momento do pagamento: fica gravada na linha e trocar a taxa depois não a altera
   const [t] = await tx.select({ feeBps: tenants.cardFeeBps }).from(tenants).where(eq(tenants.id, input.tenantId));
   const feeCents = cardFeeCents(input.amountCents, input.method, t?.feeBps ?? 0, !!input.externalId);
@@ -208,6 +235,7 @@ export async function recordPayment(
       createdBy: input.createdBy ?? null,
       occurredAt: input.occurredAt ?? new Date(),
       externalId: input.externalId ?? null,
+      payee,
     })
     .onConflictDoNothing({ target: clientLedger.externalId })
     .returning({ id: clientLedger.id });
@@ -334,7 +362,8 @@ export async function settleStatusChange(
       reason: next === "no_show" ? "Sinal da falta" : "Sinal do cancelamento em cima da hora",
     },
   ].filter((r) => r.amountCents > 0);
-  if (rows.length) await tx.insert(clientLedger).values(rows);
+  const payee = rows.length ? await moneyPayee(tx, a.id, out.toCredit + out.retained) : "salon";
+  if (rows.length) await tx.insert(clientLedger).values(rows.map((r) => ({ ...r, payee })));
   return { ...out, sessionBack };
 }
 
@@ -348,6 +377,7 @@ export async function refundCredit(
     method: PaymentMethod | null;
     reason?: string | null;
     createdBy?: string | null;
+    payee?: Payee;
   },
 ): Promise<"ok" | "too_much"> {
   if (input.amountCents <= 0 || input.amountCents > (await clientBalance(tx, input.clientId))) return "too_much";
@@ -359,6 +389,7 @@ export async function refundCredit(
     amountCents: input.amountCents,
     method: input.method,
     reason: input.reason || "Devolvido ao cliente",
+    payee: input.payee ?? "salon",
     createdBy: input.createdBy ?? null,
   });
   return "ok";

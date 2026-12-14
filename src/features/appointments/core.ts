@@ -6,6 +6,7 @@ import { undoConsumption } from "@/features/consumption/core";
 import { returnDue } from "@/features/returns/rules";
 import { defaultProfessionalId } from "@/features/team/professional";
 import {
+  moneyPayee,
   AUTO_DONE_REASON,
   appointmentPaidCents,
   lastPaymentMethod,
@@ -547,7 +548,11 @@ export async function setPayment(
   const credit = Math.max(0, (await appointmentPaidCents(tx, id)) - current);
   const wanted = payment ? Math.min(a.priceCents, payment.amountCents ?? a.priceCents) : 0;
   const target = Math.max(0, wanted - credit);
-  const sameMethod = !payment || payment.method === null || payment.method === a.paymentMethod;
+  // "Recebido por" mudou: anula e grava de novo na conta certa
+  const sameMethod =
+    !payment ||
+    ((payment.method === null || payment.method === a.paymentMethod) &&
+      (!payment.payee || payment.payee === (await moneyPayee(tx, id, current))));
   // Subiu (sinal → tudo): só a diferença, na forma escolhida agora (sinal no Pix e o resto em dinheiro, por ex.)
   if (payment && target > current) {
     await recordPayment(tx, {
@@ -556,6 +561,7 @@ export async function setPayment(
       appointmentId: id,
       amountCents: target - current,
       method: payment.method,
+      payee: payment.payee,
       createdBy,
     });
   } else if (target < current || !sameMethod) {
@@ -567,6 +573,7 @@ export async function setPayment(
         appointmentId: id,
         amountCents: target,
         method: payment.method,
+        payee: payment.payee,
         createdBy,
       });
   }
@@ -1205,6 +1212,7 @@ async function editDetailsIn(
           appointmentId: id,
           kind: "credit_in",
           amountCents: credited,
+          payee: await moneyPayee(sp, id, credited),
           reason: moveOut ? "Trocou o cliente do horário" : "Valor do atendimento baixou",
           createdBy,
         });
@@ -1216,6 +1224,7 @@ async function editDetailsIn(
           amountCents: credited,
           method: a.paymentMethod,
           createdBy,
+          payee: await moneyPayee(sp, id, credited),
         });
         if (r !== "ok") throw new Error("refund_failed");
       }
