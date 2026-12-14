@@ -1,6 +1,7 @@
 // @vitest-environment node
 import postgres from "postgres";
 import { afterAll, beforeAll, beforeEach, describe, expect, it } from "vitest";
+import { fakePort } from "../fake-port";
 
 const url = process.env.DATABASE_URL;
 const d = url ? describe : describe.skip;
@@ -15,13 +16,13 @@ d("aviso de sinal não pago (link do Mercado Pago vencido)", () => {
   const sent: string[] = [];
   const pushed: { title: string; body: string }[] = [];
   let down = false;
-  const port = {
+  const port = fakePort({
     sendText: async (_to: string, text: string) => {
       if (down) throw new Error("rede");
       sent.push(text);
       return { id: `wa${sent.length}` };
     },
-  };
+  });
   const push = { send: async (_s: unknown, p: { title: string; body: string }) => void pushed.push(p) };
   const run = (at = now) => withTenant(T, (tx) => uw.sendUnpaidDepositWarnings(tx, T, port, push, at));
 
@@ -71,6 +72,11 @@ d("aviso de sinal não pago (link do Mercado Pago vencido)", () => {
     expect(sent[0]).toMatch(/^Oi, Ana! Ainda não recebi o pagamento de R\$\s80,00 do seu horário/);
     expect(sent[0]).toMatch(/Sem o pagamento, o horário pode ser liberado/);
     expect(pushed.map((p) => p.title)).toEqual(["Ana não pagou o total"]);
+    // Modelo "link_vencido": nome, data e hora
+    const notice = port.notices.at(-1)!;
+    expect(notice.kind).toBe("link_vencido");
+    expect(Object.keys(notice.vars)).toEqual(["nome", "data", "hora"]);
+    expect(notice.vars.nome).toBe("Ana");
     const token = /\/p\/([A-Za-z0-9_-]{20,64})/.exec(sent[0])?.[1] ?? "";
     expect(await pp.loadPayView(token, now)).toMatchObject({ state: "open", full: true, amountCents: 8000 });
   });

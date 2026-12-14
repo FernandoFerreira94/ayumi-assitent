@@ -5,8 +5,11 @@ import { afterAll, beforeAll, beforeEach, describe, expect, it, vi } from "vites
 const sent = vi.hoisted(() => [] as string[]);
 const ids = vi.hoisted(() => ({ n: 0 }));
 const failWith = vi.hoisted(() => ({ kind: null as null | "transient" | "offline" | "rejected" }));
+type NoticeLike = { kind: import("@/features/messaging/notice").TemplateKey; vars: Record<string, string>; text: string };
+const notices = vi.hoisted(() => [] as { kind: string; vars: Record<string, string>; text: string }[]);
 vi.mock("@/features/messaging/evolution", () => ({
-  messagingForInstance: () => ({
+  messagingForInstance: () => {
+    const p = {
     sendText: async (_to: string, text: string) => {
       if (failWith.kind) {
         const m = await import("@/features/messaging/port");
@@ -17,7 +20,16 @@ vi.mock("@/features/messaging/evolution", () => ({
       sent.push(text);
       return { id: `dl${++ids.n}` };
     },
-  }),
+  };
+    return {
+      ...p,
+      sendNotice: async (to: string, n: NoticeLike) => {
+        (await import("@/features/messaging/notice")).assertNoticeVars(n);
+        notices.push(n);
+        return p.sendText(to, n.text);
+      },
+    };
+  },
 }));
 // Só para forçar uma exceção inesperada no meio do envio
 const urlBoom = vi.hoisted(() => ({ on: false }));
@@ -585,5 +597,14 @@ d("agendar com link do pagamento agendado (Postgres real)", () => {
       expect(r).toMatchObject({ ok: true, data: { linkCleared: true } });
       expect((await linkAt(id)).deposit_link_at).toBeNull();
     });
+  });
+
+  // Todo aviso do arquivo passou pela porta com as variáveis completas do modelo (a porta falsa confere TEMPLATE_VARS)
+  it("avisos do salão saem como sendNotice, com o tipo e as variáveis do modelo", async () => {
+    const { TEMPLATE_VARS } = await import("@/features/messaging/notice");
+    expect(notices.length).toBeGreaterThan(0);
+    for (const n of notices) expect(Object.keys(n.vars)).toEqual([...TEMPLATE_VARS[n.kind as keyof typeof TEMPLATE_VARS]]);
+    const kinds = new Set(notices.map((n) => n.kind));
+    for (const k of ["agendamento_confirmado", "cobranca"]) expect(kinds).toContain(k);
   });
 });

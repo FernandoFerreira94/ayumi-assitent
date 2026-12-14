@@ -27,10 +27,10 @@ export function e2eFakeWhatsappFile(env: Record<string, string | undefined> = pr
 
 /** Porta que, em vez de enviar, anota `{ to, text }` (uma linha de JSON) no arquivo, para o teste ler o código. */
 export function e2eFakePort(file: string): MessagingPort {
-  return {
-    sendText: async (to, text) => {
-      appendFileSync(file, `${JSON.stringify({ to, text })}\n`);
-      return { id: null };
-    },
+  const sendText: MessagingPort["sendText"] = async (to, text) => {
+    appendFileSync(file, `${JSON.stringify({ to, text })}\n`);
+    return { id: null };
   };
+  // Aviso com modelo sai como o texto pronto, igual à Evolution
+  return { sendText, sendNotice: (to, notice) => sendText(to, notice.text) };
 }

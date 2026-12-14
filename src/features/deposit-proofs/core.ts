@@ -50,14 +50,13 @@ export async function pendingDepositFor(tx: Tx, clientId: string, now: Date): Pr
 export type ProofDeps = {
   port: MessagingPort | null;
   push: PushPort | null;
-  fetchMedia: (instance: string, externalId: string) => Promise<ProofFile | null>;
+  fetchMedia: (tenantId: string, externalId: string) => Promise<ProofFile | null>;
   read: (file: ProofFile, hints: PayeeHints) => Promise<ProofReading | null>;
   now?: Date;
 };
 
 export type ProofInput = {
   tenantId: string;
-  instance: string;
   client: { id: string; name: string; phone: string };
   appointmentId: string;
   messageId: string;
@@ -85,7 +84,7 @@ export async function handleDepositProof(input: ProofInput, deps: ProofDeps): Pr
       .where(eq(tenants.id, tenantId));
     if (!t) return "error";
 
-    const file = await deps.fetchMedia(input.instance, input.externalId);
+    const file = await deps.fetchMedia(tenantId, input.externalId);
     // Sinal pelo Mercado Pago: quem confirma é o webhook; a imagem vai para a profissional sem passar pela IA
     const mpMode = t.depositMode === "mercadopago";
     const reading =

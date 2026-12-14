@@ -4,9 +4,9 @@ import { eq } from "drizzle-orm";
 import { revalidatePath } from "next/cache";
 import { z } from "zod";
 import { getDb, withTenant } from "@/db/client";
-import { services, tenants } from "@/db/schema";
+import { services } from "@/db/schema";
 import { lockTenant } from "@/features/blocks/core";
-import { messagingForInstance } from "@/features/messaging/evolution";
+import { loadWaTenant, messagingForTenant } from "@/features/messaging/provider";
 import { sendDirect } from "@/features/messaging/send";
 import { recordMessage } from "@/features/messaging/store";
 import { firstName } from "@/lib/names";
@@ -156,8 +156,8 @@ export async function applyServicePrice(
     if (!done) return fail("NOT_ALLOWED");
     let notified = 0;
     if (p.data.notify && done.changed.length) {
-      const [t] = await getDb().select({ instance: tenants.whatsappInstance }).from(tenants).where(eq(tenants.id, tenantId));
-      const port = t?.instance ? messagingForInstance(t.instance) : null;
+      const wa = await loadWaTenant(getDb(), tenantId);
+      const port = wa ? await messagingForTenant(wa) : null;
       for (const r of done.changed) {
         if (!r.phone || r.optedOut || !port) continue;
         const text = repriceText({

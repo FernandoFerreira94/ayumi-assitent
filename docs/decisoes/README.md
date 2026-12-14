@@ -24,6 +24,7 @@ Onde moram os planos: `docs/superpowers/` (repo), pasta do projeto `/mnt/project
 | Decisão | Data | Motivo | Status | Onde |
 |---|---|---|---|---|
 | Dois planos: **Individual** (1 pessoa) e **Empresa** (equipe) | 02/12 | Público diferente, preço diferente | 📝 | [individual-x-empresa.md](individual-x-empresa.md) |
+| WhatsApp oficial no Empresa: provedor escolhido **por salão** (`whatsapp_provider`), Meta Cloud API via Embedded Signup, avisos fora das 24h como modelos | 08/12 | Separar provedor do plano; Individual migra depois só trocando a coluna | 📝 D2–D4 aprovadas (modelo fora das 24h, aniversário desligado, coexistência); D1 revista: Bubbly paga a Meta via multi-parceiro com a Gupshup | [whatsapp-oficial-empresa.md](whatsapp-oficial-empresa.md) |
 | WhatsApp: Empresa = API oficial; Individual = Evolution com limites | 04/12 | Escala e estabilidade no Empresa; custo baixo no Individual | 📝 | PF `cobranca-planos-marketing/pesquisa-2026-12-04.md` |
 | API oficial cobra por mensagem desde 01/10/2026 (~R$ 0,035 utility/serviço, marketing ~R$ 0,32); franquia por profissional 400/mês (máx. 4 automáticas por atendimento, manual 30/dia) | 04/12 | Custo previsível no preço do Empresa | 📝 entra com os preços aprovados | MEM `dashboard-dono.md`, `cobranca-planos-marketing.md` |
 | Uso grátis no lançamento; cobrança depois, avisando todos | 01/12 | Ganhar base primeiro | ✅ | MEM (índice) |

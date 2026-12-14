@@ -1,8 +1,21 @@
 import { fail, ok, type ActionResult } from "@/lib/errors";
+import type { Notice } from "./notice";
 import { MessagingOfflineError, MessagingRejectedError, type MessagingPort } from "./port";
 
 /** Texto que a dona digita para uma cliente; limite folgado para não virar disparo de textão. */
 export const MAX_MESSAGE = 1000;
+
+/** Traduz a falha da porta para o erro que a tela mostra. */
+async function translate(send: () => Promise<{ id: string | null }>): Promise<ActionResult<{ id: string | null }>> {
+  try {
+    return ok(await send());
+  } catch (e) {
+    // Desconectado pede reconectar; número recusado pede conferir o telefone; o resto (rede, 5xx) vale tentar de novo
+    if (e instanceof MessagingOfflineError) return fail("WHATSAPP_OFFLINE");
+    if (e instanceof MessagingRejectedError) return fail("WHATSAPP_INVALID_NUMBER");
+    return fail("WHATSAPP_UNAVAILABLE");
+  }
+}
 
 /** Envia uma mensagem avulsa e traduz a falha da porta para o erro que a tela mostra. */
 export async function sendDirect(
@@ -11,14 +24,17 @@ export async function sendDirect(
   text: string,
 ): Promise<ActionResult<{ id: string | null }>> {
   if (!port) return fail("WHATSAPP_OFFLINE");
-  try {
-    return ok(await port.sendText(phoneE164, text));
-  } catch (e) {
-    // Desconectado pede reconectar; número recusado pede conferir o telefone; o resto (rede, 5xx) vale tentar de novo
-    if (e instanceof MessagingOfflineError) return fail("WHATSAPP_OFFLINE");
-    if (e instanceof MessagingRejectedError) return fail("WHATSAPP_INVALID_NUMBER");
-    return fail("WHATSAPP_UNAVAILABLE");
-  }
+  return translate(() => port.sendText(phoneE164, text));
+}
+
+/** Como `sendDirect`, para aviso iniciado pelo salão (na Meta pode sair como modelo aprovado). */
+export async function sendNoticeDirect(
+  port: MessagingPort | null,
+  phoneE164: string,
+  notice: Notice,
+): Promise<ActionResult<{ id: string | null }>> {
+  if (!port) return fail("WHATSAPP_OFFLINE");
+  return translate(() => port.sendNotice(phoneE164, notice));
 }
 
 /** Foto que a dona manda: o navegador já reduziu para JPEG; acima disso o servidor recusa (não confia no cliente). */

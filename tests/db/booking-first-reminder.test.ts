@@ -1,11 +1,15 @@
 // @vitest-environment node
 import postgres from "postgres";
 import { afterAll, beforeAll, describe, expect, it, vi } from "vitest";
+import { fakePort } from "../fake-port";
 
 const sent = vi.hoisted(() => [] as string[]);
 const seq = vi.hoisted(() => ({ n: 0, failNext: false }));
+type NoticeLike = { kind: import("@/features/messaging/notice").TemplateKey; vars: Record<string, string>; text: string };
+const notices = vi.hoisted(() => [] as { kind: string; vars: Record<string, string>; text: string }[]);
 vi.mock("@/features/messaging/evolution", () => ({
-  messagingForInstance: () => ({
+  messagingForInstance: () => {
+    const p = {
     sendText: async (_to: string, text: string) => {
       if (seq.failNext) {
         seq.failNext = false;
@@ -15,7 +19,16 @@ vi.mock("@/features/messaging/evolution", () => ({
       sent.push(text);
       return { id: `bk${++seq.n}` };
     },
-  }),
+  };
+    return {
+      ...p,
+      sendNotice: async (to: string, n: NoticeLike) => {
+        (await import("@/features/messaging/notice")).assertNoticeVars(n);
+        notices.push(n);
+        return p.sendText(to, n.text);
+      },
+    };
+  },
 }));
 // Fora do silêncio da noite, para o lembrete poder sair no teste
 vi.mock("@/features/reminders/quiet", () => ({ isQuietHour: () => false, QUIET_FROM_HOUR: 21, QUIET_UNTIL_HOUR: 6, nextSendable: (t: Date) => t }));
@@ -58,7 +71,7 @@ d("confirmação do agendamento x 1º aviso (Postgres real)", () => {
     const [row] = await admin`select reminder_sent_at from appointments where id = ${id}`;
     expect(row.reminder_sent_at).not.toBeNull();
     expect((await admin`select kind from messages where appointment_id = ${id}`)[0].kind).toBe("reminder");
-    const port = { sendText: async (_: string, t: string) => (sent.push(t), { id: "r1" }) };
+    const port = fakePort({ sendText: async (_: string, t: string) => (sent.push(t), { id: "r1" }) });
     expect(await withTenant(T, (tx) => sendReminders(tx, port, new Date(now.getTime() + 5 * 60_000)))).toMatchObject({
       sent: 0,
     });
@@ -75,7 +88,7 @@ d("confirmação do agendamento x 1º aviso (Postgres real)", () => {
     sent.length = 0;
     expect(await sendBookingMessage(T, id, now)).toBe("skipped");
     expect(sent).toHaveLength(0);
-    const port = { sendText: async (_: string, t: string) => (sent.push(t), { id: "r-off" }) };
+    const port = fakePort({ sendText: async (_: string, t: string) => (sent.push(t), { id: "r-off" }) });
     expect(await withTenant(T, (tx) => sendReminders(tx, port, now))).toMatchObject({ sent: 1 });
     expect(sent[0]).toContain("Responda com o número:");
     expect(sent[0]).not.toContain("SAIR");
@@ -119,7 +132,7 @@ d("confirmação do agendamento x 1º aviso (Postgres real)", () => {
     const id = await appt(20);
     await admin`update appointments set status = 'confirmed' where id = ${id}`;
     const texts: string[] = [];
-    const port = { sendText: async (_: string, t: string) => (texts.push(t), { id: "c1" }) };
+    const port = fakePort({ sendText: async (_: string, t: string) => (texts.push(t), { id: "c1" }) });
     expect(await withTenant(T, (tx) => sendReminders(tx, port, now))).toMatchObject({ sent: 1 });
     expect(texts[0]).not.toMatch(/carinho/i);
     expect(texts[0]).not.toContain("Responda com o número:");
@@ -204,7 +217,7 @@ d("confirmação do agendamento x 1º aviso (Postgres real)", () => {
     sent.length = 0;
     expect(await sendBookingMessage(T, id, now, { onlyDeposit: true })).toBe("skipped");
     expect(sent).toHaveLength(0);
-    const port = { sendText: async (_: string, t: string) => (sent.push(t), { id: "r-quiet" }) };
+    const port = fakePort({ sendText: async (_: string, t: string) => (sent.push(t), { id: "r-quiet" }) });
     await withTenant(T, (tx) => sendReminders(tx, port, now));
     expect(sent.some((t) => t.includes("Responda com o número:"))).toBe(true);
     await admin`update appointments set status = 'cancelled' where id = ${id}`;
@@ -218,5 +231,14 @@ d("confirmação do agendamento x 1º aviso (Postgres real)", () => {
     expect(await sendBookingMessage(T, id, now, { onlyDeposit: true })).toBe("sent");
     expect(sent[0]).toContain("falta só o sinal de");
     await admin`update appointments set status = 'cancelled' where id = ${id}`;
+  });
+
+  // Todo aviso do arquivo passou pela porta com as variáveis completas do modelo (a porta falsa confere TEMPLATE_VARS)
+  it("avisos do salão saem como sendNotice, com o tipo e as variáveis do modelo", async () => {
+    const { TEMPLATE_VARS } = await import("@/features/messaging/notice");
+    expect(notices.length).toBeGreaterThan(0);
+    for (const n of notices) expect(Object.keys(n.vars)).toEqual([...TEMPLATE_VARS[n.kind as keyof typeof TEMPLATE_VARS]]);
+    const kinds = new Set(notices.map((n) => n.kind));
+    for (const k of ["agendamento_confirmado"]) expect(kinds).toContain(k);
   });
 });
