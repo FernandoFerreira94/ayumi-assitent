@@ -29,9 +29,15 @@ export function shouldEnterEntry(onboardingPending: boolean, profileComplete: bo
 }
 
 /** Primeira tela: volta do Google cai na Agenda; perfil completo pula Você e Seu salão. */
-export function startEntryAt(opts: { backFromGoogle: boolean; profileComplete: boolean }): EntryStep {
+export function startEntryAt(opts: {
+  backFromGoogle: boolean;
+  profileComplete: boolean;
+  /** Profissional de salão com equipe: antes dos Horários, o convite para trazer os clientes dela. */
+  bringsContacts?: boolean;
+}): EntryStep {
   if (opts.backFromGoogle) return "calendar";
-  return opts.profileComplete ? "hours" : "you";
+  if (!opts.profileComplete) return "you";
+  return opts.bringsContacts ? "contacts" : "hours";
 }
 
 /** Conta nova segue para Horários. Conta antiga só preenche o perfil e volta à agenda. */

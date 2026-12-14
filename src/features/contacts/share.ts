@@ -43,6 +43,12 @@ export async function markRequested(tx: Tx, professionalId: string, userId: stri
   return rows.length > 0;
 }
 
+/** Todas as profissionais do salão que já têm registro (folha da Equipe). */
+export async function shareSummaries(tx: Tx): Promise<Map<string, Share>> {
+  const rows = await tx.select().from(contactShares);
+  return new Map(rows.map((r) => [r.professionalId, r]));
+}
+
 export async function markDecision(tx: Tx, professionalId: string, status: "declined" | "stopped", now: Date) {
   const set = { status, decidedAt: now };
   await tx

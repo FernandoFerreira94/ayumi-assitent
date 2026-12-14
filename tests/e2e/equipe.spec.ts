@@ -236,3 +236,58 @@ test("links antigos de Ajustes levam a Equipe e Recursos com a mesma query", asy
   await page.goto("/ajustes/recursos?y=2");
   await expect(page).toHaveURL(/\/recursos\?y=2$/);
 });
+
+/* ───────────── clientes por profissional: trazer os contatos ───────────── */
+
+test("dona pede os clientes da Bia; ela vê o aviso no sino e recusa", async ({ page, browser }) => {
+  const sql = postgres(process.env.DATABASE_URL!, { max: 1 });
+  const { nome, tid, bia } = await salaoComBia(page, sql, "15");
+  const ctx = await entrarComo(browser, sql, tid, "professional", bia, nome);
+  await sql.end();
+
+  // Dona: a folha da Bia mostra os números dela e o pedido vale uma vez por semana
+  await page.goto("/equipe");
+  await page.getByRole("button", { name: new RegExp(nome) }).click();
+  const clientes = page.getByRole("dialog").getByRole("region", { name: "Clientes dela" });
+  await expect(clientes.getByText("Ainda não")).toBeVisible();
+  const pedir = clientes.getByRole("button", { name: "Pedir para trazer os clientes" });
+  await pedir.click();
+  await expect(clientes.getByText("Pedido enviado", { exact: true })).toBeVisible();
+  await pedir.click();
+  await expect(page.getByText(/Você já pediu esta semana/)).toBeVisible();
+
+  // Bia: o sino avisa e leva à folha do pedido
+  const pro = await ctx.newPage();
+  await pro.goto("/clientes");
+  await expect(async () => {
+    await pro.getByRole("button", { name: /^Notificações/ }).click({ timeout: 1000 });
+    await expect(pro.getByRole("dialog", { name: "Notificações" })).toBeVisible({ timeout: 1000 });
+  }).toPass();
+  await pro.getByText("O salão pediu seus clientes").click();
+  await expect(pro.getByRole("heading", { name: /pediu seus clientes$/ })).toBeVisible();
+  await pro.getByRole("button", { name: "Recusar" }).click();
+  await expect(pro).toHaveURL(/\/clientes$/);
+  await ctx.close();
+
+  await page.goto("/equipe");
+  await page.getByRole("button", { name: new RegExp(nome) }).click();
+  await expect(page.getByRole("dialog").getByRole("region", { name: "Clientes dela" }).getByText("Ainda não")).toBeVisible();
+});
+
+test("profissional convidada vê o convite de trazer clientes no primeiro acesso, e Agora não segue", async ({
+  page,
+  browser,
+}) => {
+  const sql = postgres(process.env.DATABASE_URL!, { max: 1 });
+  const { nome, tid, bia } = await salaoComBia(page, sql, "16");
+  const ctx = await entrarComo(browser, sql, tid, "professional", bia, nome);
+  await sql`update memberships set tour_done_at = null, onboarding_done_at = null where professional_id = ${bia}`;
+  await sql.end();
+
+  const pro = await ctx.newPage();
+  await pro.goto("/primeiro-acesso");
+  await expect(pro.getByRole("heading", { name: "Quer trazer seus clientes?" })).toBeVisible();
+  await pro.getByRole("button", { name: "Agora não" }).click();
+  await expect(pro.getByRole("heading", { name: "Quando você atende?" })).toBeVisible();
+  await ctx.close();
+});

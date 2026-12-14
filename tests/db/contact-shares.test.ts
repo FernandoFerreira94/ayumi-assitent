@@ -62,5 +62,10 @@ d("compartilhamento de contatos (Postgres real)", () => {
     expect((await of(me.tenantId, ana)).status).toBe("stopped");
     expect(await admin`select 1 from clients where id = ${client}`).toHaveLength(1);
     expect((await of(other, ana)).status).toBe("none");
+
+    // Desligado em Meu perfil: o salão não pede mais
+    Object.assign(me, { role: "owner", professionalId: null });
+    expect(await actions.requestContacts(ana)).toMatchObject({ ok: false, code: "SHARING_STOPPED" });
+    expect((await of(me.tenantId, ana)).status).toBe("stopped");
   });
 });

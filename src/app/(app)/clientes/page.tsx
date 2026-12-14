@@ -30,6 +30,8 @@ import { daysBetween } from "@/features/returns/rules";
 import { addDays, formatShortDate, todayStr } from "@/lib/dates";
 import { GoogleChanges } from "@/features/contacts/GoogleChanges";
 import { ImportSheet } from "@/features/contacts/ImportSheet";
+import { ContactsRequest } from "@/features/contacts/ContactsRequest";
+import { shareOf } from "@/features/contacts/share";
 import { NewClientSheet } from "@/features/clients/NewClientSheet";
 import { ClientRow } from "@/features/clients/ClientRow";
 import { ClientSearch } from "@/features/clients/ClientSearch";
@@ -45,13 +47,17 @@ export const metadata: Metadata = { title: "Clientes" };
 
 export default async function ClientesPage({ searchParams }: PageProps<"/clientes">) {
   await connection(); // filtros e "há N dias" dependem do relógio
-  const { q: raw, f: rawFilter, p: rawPro } = await searchParams;
+  const { q: raw, f: rawFilter, p: rawPro, trazer } = await searchParams;
   const q = typeof raw === "string" ? raw : "";
   const filter = !q && isClientFilter(rawFilter) ? rawFilter : null;
   const now = new Date();
   const me = await requireTenant();
   const { tenantId } = me;
   const today = todayStr();
+  // Pedido da dona (aviso ou sino): a folha só abre enquanto ele espera resposta
+  const myPro = me.role === "professional" ? me.professionalId : null;
+  const asked =
+    trazer === "1" && myPro != null && (await withTenant(tenantId, (tx) => shareOf(tx, myPro))).status === "requested";
   const [{ name: salonName } = { name: "" }] = await getDb().select({ name: tenants.name }).from(tenants).where(eq(tenants.id, tenantId));
   const { all, total, due, statRows, giftFor, scoped, pros, serveRows } = await withTenant(tenantId, async (tx) => {
     // Profissional: só as clientes dela (dona e gerente: todas, as mesmas consultas de antes)
@@ -116,6 +122,7 @@ export default async function ClientesPage({ searchParams }: PageProps<"/cliente
 
   return (
     <PageShell wide title="Clientes">
+      {asked ? <ContactsRequest salonName={salonName} /> : null}
       <BulkProvider visibleIds={list.map((c) => c.id)}>
         <ClientsDesk clients={all.map(view)} summary={summary}>
           <div className="flex items-start justify-between gap-3">

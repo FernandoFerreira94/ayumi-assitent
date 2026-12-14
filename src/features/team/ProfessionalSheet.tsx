@@ -26,6 +26,7 @@ import {
 } from "./actions";
 import type { CommissionRow } from "./commission";
 import { PAYOUT_DETAILS_MAX, PAYOUT_LABEL, PAYOUT_METHODS, PIX_KEY_MAX, type Payout, type PayoutMethod } from "./payout";
+import { ProClientsBlock, type ProClients } from "./ProClientsBlock";
 import { DEFAULT_TERMS, type Bond, type RentPeriod, type Terms } from "./terms";
 
 export { Dot } from "./Dot";
@@ -66,6 +67,8 @@ export type TeamMember = {
   payout?: Payout | null;
   /** Comissão do mês (só para a dona, com a comissão ligada) */
   month: MonthSummary | null;
+  /** "Clientes dela": só para a dona, em profissional com login e salão com equipe */
+  clients?: ProClients | null;
 };
 
 export const field =
@@ -379,6 +382,8 @@ export function ProfessionalSheet({
           </button>
         )}
       </section>
+
+      {pro.clients ? <ProClientsBlock professionalId={pro.id} clients={pro.clients} onChanged={onChanged} /> : null}
 
       {showRole ? (
         <section className="grid gap-2">

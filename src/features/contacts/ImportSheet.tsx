@@ -53,7 +53,7 @@ function IphoneGuideLink({ onClick }: { onClick: () => void }) {
 
 /**
  * `google`: mostra "Do Google Contatos" (dona ou a própria profissional, ver `previewFromGoogle`).
- * `preselect={false}`: ninguém vem marcado (a profissional escolhe um a um).
+ * `preselect={false}`: folha da profissional; ninguém vem marcado (ela escolhe um a um), com busca e textos dela.
  * `open`/`onOpenChange` e `trigger={false}`: quem usa abre a folha por fora, sem o botão "Importar".
  */
 export function ImportSheet({
@@ -62,13 +62,17 @@ export function ImportSheet({
   open: controlled,
   onOpenChange,
   trigger = true,
+  onImported,
 }: {
   google?: boolean;
   preselect?: boolean;
   open?: boolean;
   onOpenChange?: (open: boolean) => void;
   trigger?: boolean;
+  onImported?: () => void;
 } = {}) {
+  const own = !preselect;
+  const [term, setTerm] = useState("");
   const side = useSheetSide();
   const device = useDeviceContacts();
   const help = useContactsHelp();
@@ -94,6 +98,7 @@ export function ImportSheet({
     setList(null);
     setIgnored(0);
     setPicked(new Set());
+    setTerm("");
     setView("options");
     setDenied(false);
   }
@@ -165,9 +170,12 @@ export function ImportSheet({
     start(async () => {
       const res = await importSelected({ list: chosen, source });
       if (!res.ok) return void notify.error(res.code, doImport);
-      notify.success(res.data.created === 1 ? "1 cliente importado" : `${res.data.created} clientes importados`);
+      const n = res.data.created;
+      if (own) notify.success(n === 1 ? "1 cliente trazido" : `${n} clientes trazidos`, "Já aparecem na sua lista");
+      else notify.success(n === 1 ? "1 cliente importado" : `${n} clientes importados`);
       setOpen(false);
       reset();
+      onImported?.();
     });
   }
 
@@ -175,6 +183,8 @@ export function ImportSheet({
   const deniedCard = denied && !list;
   const fresh = (list ?? []).filter((c) => !c.exists);
   const allOn = fresh.length > 0 && fresh.every((c) => picked.has(c.phone));
+  const needle = term.trim().toLocaleLowerCase("pt-BR");
+  const shownList = needle ? (list ?? []).filter((c) => c.name.toLocaleLowerCase("pt-BR").includes(needle)) : list;
 
   return (
     <Drawer.Root direction={side}
@@ -219,7 +229,7 @@ export function ImportSheet({
               <Drawer.Title className="text-xl font-bold">Contatos do iPhone</Drawer.Title>
             </div>
           ) : (
-            <Drawer.Title className="pb-1 text-xl font-bold">Importar clientes</Drawer.Title>
+            <Drawer.Title className="pb-1 text-xl font-bold">{own ? "Escolher contatos" : "Importar clientes"}</Drawer.Title>
           )}
           <Drawer.Description className="pb-4 text-sm font-semibold text-muted">
             {guide
@@ -316,6 +326,17 @@ export function ImportSheet({
             </div>
           ) : (
             <>
+              {own && (
+                <input
+                  type="search"
+                  value={term}
+                  onChange={(e) => setTerm(e.target.value)}
+                  placeholder="Buscar contato"
+                  aria-label="Buscar contato"
+                  className="mb-2 min-h-12 w-full rounded-2xl border-[1.5px] border-line bg-surface px-4 text-base font-semibold outline-none focus:border-primary"
+                />
+              )}
+              {own && <p className="text-sm font-bold text-muted">{picked.size} escolhidos</p>}
               <label className="flex min-h-11 items-center gap-3 pb-2 font-bold">
                 <input
                   type="checkbox"
@@ -323,10 +344,10 @@ export function ImportSheet({
                   onChange={() => setPicked(allOn ? new Set() : new Set(fresh.map((c) => c.phone)))}
                   className="size-5 accent-[var(--color-primary)]"
                 />
-                Selecionar todas ({fresh.length})
+                {own ? "Escolher todos" : "Selecionar todas"} ({fresh.length})
               </label>
               <ul className="-mx-1 grid flex-1 gap-1 overflow-y-auto px-1">
-                {list.map((c) => (
+                {(shownList ?? []).map((c) => (
                   <li key={c.phone}>
                     <label className="glass flex min-h-12 items-center gap-3 rounded-2xl px-4 py-2">
                       <input
@@ -347,7 +368,7 @@ export function ImportSheet({
                         <span className="block truncate font-bold">{c.name}</span>
                         <span className="block text-sm font-semibold text-muted">
                           {maskPhone(c.phone.replace(/^\+55/, ""))}
-                          {c.exists ? " · já cadastrada" : ""}
+                          {c.exists ? (own ? " · já é do salão" : " · já cadastrada") : ""}
                         </span>
                       </span>
                     </label>
@@ -366,7 +387,11 @@ export function ImportSheet({
                 aria-busy={pending}
                 className="btn-tint mt-3 min-h-13 w-full rounded-2xl px-4 font-bold disabled:opacity-60"
               >
-                {pending ? "Importando…" : `Importar ${picked.size}`}
+                {pending
+                  ? "Importando…"
+                  : own
+                    ? `Trazer ${picked.size === 1 ? "1 cliente" : `${picked.size} clientes`}`
+                    : `Importar ${picked.size}`}
               </button>
             </>
           )}
