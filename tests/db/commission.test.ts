@@ -185,7 +185,7 @@ d("comissão do período (Postgres real)", () => {
   });
 
   it("saveTerms: só a dona; valida e grava o vínculo com a data", async () => {
-    const terms = { bond: "partner" as const, commissionPct: null, salaryCents: null, salonPct: 25, rentCents: null, rentPeriod: null, payoutTo: "salon" as const };
+    const terms = { bond: "partner" as const, commissionPct: null, salaryCents: null, salonPct: 25, rentCents: null, rentPeriod: null, payoutTo: "salon" as const, canOwnOffers: null };
     me = { userId: "g", tenantId: T, role: "admin", professionalId: null };
     expect(await saveTerms(ana, terms)).toMatchObject({ ok: false, code: "FORBIDDEN" });
     me = { userId: "p", tenantId: T, role: "professional", professionalId: ana };

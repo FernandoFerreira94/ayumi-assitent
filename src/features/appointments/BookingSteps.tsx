@@ -28,12 +28,14 @@ import {
 } from "@/features/wallet/actions";
 import {
   chooseSession,
+  outOfScopePackage,
   sessionsAvailable,
   sessionUseText,
   totalWithSession,
   type PackageOnHand,
   type PickedSession,
 } from "@/features/wallet/session-use";
+import { inScope, scopeNames } from "@/features/wallet/offer-scope";
 import { bestPromotion } from "@/features/wallet/promotion-rules";
 import { loadBirthdayGift } from "@/features/clients/birthday-actions";
 import { giftOffCents, type Gift } from "@/features/clients/birthday-gift-rules";
@@ -214,6 +216,8 @@ export function BookingSteps(p: BookingStepsProps) {
   const [salePlan, setSalePlan] = useState<PackageSalePlan | null>(null);
   /** Pacotes à venda e valendo (não depende da cliente): vira o selo "Pacote à venda" no passo dos serviços. */
   const [offers, setOffers] = useState<TemplateView[]>([]);
+  /** A profissional sem a chave de ofertas não vende pacote pelo agendar */
+  const [sellsPackages, setSellsPackages] = useState(true);
   /** Validade padrão da carteira (dias): vale para o modelo que não define a sua */
   const [defaultValidDays, setDefaultValidDays] = useState<number | null>(null);
   /** Sobe depois de vender um pacote na própria folha: recarrega os pacotes da cliente. */
@@ -264,7 +268,8 @@ export function BookingSteps(p: BookingStepsProps) {
     let alive = true;
     void loadPackageTemplates()
       .then((r) => {
-        if (!alive || !r.ok) return;
+        if (!alive) return;
+        if (!r.ok) return setSellsPackages(r.code !== "FORBIDDEN");
         setOffers(r.data.templates.filter((t) => t.status === "running"));
         setDefaultValidDays(r.data.validDays);
       })
@@ -369,15 +374,20 @@ export function BookingSteps(p: BookingStepsProps) {
   const discount = parseDiscount(kind, raw);
   // Promoção valendo: só sem desconto digitado (não somam); o servidor confere a vaga e se a cliente já usou
   // Pacote da cliente que cobre um dos serviços: mesma regra do servidor (session-use.chooseSession)
+  // Quem atende: a escolhida aqui ou, sem escolha (login de profissional), a que a tela recebeu
+  const who = pro || p.professionalId || "";
   // Pacote à venda escolhido: só vale se cobre um serviço marcado; a sessão 1 é dele (o servidor força) e ele
   // tira o pacote que a cliente já tinha, a promoção e o presente
   const clientOffers =
     pkgs && pkgs.clientId === clientId
-      ? offers.filter((t) => t.maxClients === null || !pkgs.bought.includes(t.id))
+      ? offers.filter((t) => t.editable !== false && (t.maxClients === null || !pkgs.bought.includes(t.id)))
       : [];
-  const sale = saleId
+  const chosenSale = saleId
     ? (clientOffers.find((t) => t.id === saleId && t.serviceIds.some((id) => serviceIds.includes(id))) ?? null)
     : null;
+  // Escolhido e depois trocou para quem está fora do escopo: não vende, e o Conferir explica
+  const sale = chosenSale && (!who || inScope(chosenSale.professionalIds, who)) ? chosenSale : null;
+  const saleOut = chosenSale && !sale ? chosenSale : null;
   // Por onde se recebe: só com Mercado Pago ativo (e a cliente com WhatsApp) dá para mandar link
   const payoutState = usePayoutState(!sale);
   const { payout } = payoutState;
@@ -395,12 +405,14 @@ export function BookingSteps(p: BookingStepsProps) {
         pending: true,
       }
     : null;
-  const pkgPick =
-    !sale && pkgs && pkgs.clientId === clientId && isDateStr(date) ? chooseSession(pkgs.list, serviceIds, date) : null;
+  const mine = pkgs && pkgs.clientId === clientId && isDateStr(date) ? pkgs.list : null;
+  const pkgPick = !sale && mine ? chooseSession(mine, serviceIds, date, who) : null;
   const pkgOn = !!pkgPick && usePkg;
-  // Promoção não soma com sessão de pacote
+  const blocked = !sale && mine ? outOfScopePackage(mine, serviceIds, date, who) : null;
+  // Promoção não soma com sessão de pacote; a de outra profissional nem aparece
   const extraCents = parseExtraCents(extra.raw) ?? 0;
-  const promo = kind || pkgOn || sale ? null : bestPromotion(promos, picked, promoOnExtra ? extraCents : 0);
+  const visiblePromos = who ? promos.filter((x) => inScope(x.professionalIds, who)) : promos;
+  const promo = kind || pkgOn || sale ? null : bestPromotion(visiblePromos, picked, promoOnExtra ? extraCents : 0);
   const promoOn = !!promo && usePromo;
   // Presente de aniversário: só vale no prazo e sem promoção, sessão de pacote ou desconto digitado (mesma regra do servidor)
   const giftPick =
@@ -498,6 +510,38 @@ export function BookingSteps(p: BookingStepsProps) {
     };
   }, [conflictKey, p.fromBlockId]);
   const conflictHit = conflictKey && conflict?.key === conflictKey ? conflict.hit : null;
+
+  // Pacote só com outra profissional: explica o porquê e oferece a troca
+  const limited = saleOut ?? blocked;
+  const switchTo = limited && pros ? (pros.find((x) => limited.professionalIds?.includes(x.id)) ?? null) : null;
+  const outOfScope = limited
+    ? {
+        name: limited.name,
+        forSale: !!saleOut,
+        only: scopeNames(
+          limited.professionalIds ?? [],
+          Object.fromEntries(
+            (limited.professionalIds ?? []).map((id, i) => [
+              id,
+              pros?.find((x) => x.id === id)?.label ?? blocked?.professionalNames?.[i] ?? "",
+            ]),
+          ),
+        ),
+        current: pros?.find((x) => x.id === who)?.label ?? null,
+        switchTo: switchTo?.label ?? null,
+      }
+    : null;
+
+  /** Troca quem atende; o horário fica se ela estiver livre nele, senão volta ao "Quando" já com ela marcada. */
+  async function switchProfessional() {
+    if (!switchTo) return;
+    setPro(switchTo.id);
+    if (custom) return;
+    const r = await bookingSlots(date, serviceIds, durChanged ? dur : null, switchTo.id).catch(() => null);
+    if (r?.ok && r.data.slots.includes(time)) return;
+    setTime("");
+    go(2);
+  }
 
   // Evento do Google/iPhone virando agendamento: a cliente já sabe do horário, então pergunta antes de avisar.
   // Só quando algo sairia (WhatsApp e mensagem de agendamento ligados, cliente com telefone, de hoje em diante;
@@ -740,7 +784,8 @@ export function BookingSteps(p: BookingStepsProps) {
                       )
                     : []
                 }
-                promos={promos}
+                // Login de profissional: quem atende já se sabe, então a promoção de outra nem aparece
+                promos={pros ? promos : visiblePromos}
                 // O selo espera os pacotes da cliente carregarem: não pisca nem oferece o que ela já tem
                 offers={clientOffers}
                 pendingServiceIds={pkgs && pkgs.clientId === clientId ? pkgs.pendingServiceIds : []}
@@ -849,9 +894,11 @@ export function BookingSteps(p: BookingStepsProps) {
                 totalCents={grandCents}
                 owedCents={owedCents}
                 pkg={pkgPick}
+                outOfScope={outOfScope}
+                onSwitchProfessional={() => void switchProfessional()}
                 usePkg={usePkg}
                 setUsePkg={setUsePkg}
-                offerTo={!sale && clientId && client ? { id: clientId, name: client.label } : null}
+                offerTo={sellsPackages && !sale && clientId && client ? { id: clientId, name: client.label } : null}
                 phone={client && !client.noPhone ? (client.hint ?? "") : ""}
                 sale={sale}
                 coveredId={coveredId}
@@ -1621,6 +1668,9 @@ function ReviewStep(props: {
   pkg: PickedSession | null;
   usePkg: boolean;
   setUsePkg: (v: boolean) => void;
+  /** Pacote da cliente que só vale com outra profissional */
+  outOfScope: { name: string; only: string; current: string | null; switchTo: string | null; forSale: boolean } | null;
+  onSwitchProfessional: () => void;
   /** Pacote à venda escolhido, o serviço que ele cobre e como será pago */
   sale: TemplateView | null;
   coveredId: string | null;
@@ -1821,6 +1871,41 @@ function ReviewStep(props: {
             triggerClassName="btn-tint min-h-11 shrink-0 rounded-full px-4 text-sm font-bold"
             label="Oferecer pacote"
           />
+        </div>
+      ) : null}
+      {props.outOfScope ? (
+        <div
+          className="mt-3 grid gap-2 rounded-2xl border-2 border-line bg-surface px-4 py-3"
+          role="group"
+          aria-label="Pacote do cliente"
+        >
+          <div className="flex items-start gap-3">
+            <span className="grid size-9 shrink-0 place-items-center rounded-full bg-soft text-primary-text">
+              <Icon name="ticket" size={18} />
+            </span>
+            <div className="grid min-w-0 flex-1 gap-1">
+              <p className="flex flex-wrap items-center justify-between gap-2 text-sm font-semibold text-muted">
+                <span>Pacote {props.outOfScope.name}</span>
+                <span className="rounded-full bg-wait-bg px-2.5 py-1 text-xs font-bold text-wait">
+                  Só com {props.outOfScope.only}
+                </span>
+              </p>
+              <p className="text-sm font-semibold">
+                Este pacote vale só com a {props.outOfScope.only}.{" "}
+                {props.outOfScope.current ? `Com a ${props.outOfScope.current}` : "Neste atendimento"} o serviço é
+                cobrado normal e {props.outOfScope.forSale ? "o pacote não é vendido" : "a sessão fica guardada"}.
+              </p>
+            </div>
+          </div>
+          {props.outOfScope.switchTo ? (
+            <button
+              type="button"
+              onClick={props.onSwitchProfessional}
+              className="btn-glass min-h-11 rounded-full px-4 text-sm font-bold"
+            >
+              Trocar para a {props.outOfScope.switchTo}
+            </button>
+          ) : null}
         </div>
       ) : null}
       {props.promo ? (
