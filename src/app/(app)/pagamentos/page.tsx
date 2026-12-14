@@ -13,8 +13,10 @@ import { statementTotals } from "@/features/payments/statement-rules";
 import { DepositModeCard } from "@/features/payments/ui/DepositModeCard";
 import { PaymentRules } from "@/features/payments/ui/PaymentRules";
 import { PaymentsMoves } from "@/features/payments/ui/PaymentsMoves";
-import { PaymentsTabs } from "@/features/payments/ui/PaymentsTabs";
+import { PaymentsTabs, SalonTeamSwitch } from "@/features/payments/ui/PaymentsTabs";
 import { isMpFlash } from "@/features/payments/urls";
+import { loadTeamPayments, teamPaymentsOn } from "@/features/payroll/team-load";
+import { TeamPaymentsTab } from "@/features/payroll/ui/team/TeamPaymentsTab";
 import { getWalletSettings } from "@/features/wallet/core";
 import { walletGuide } from "@/features/wallet/rules";
 import { WalletRulesSheet } from "@/features/wallet/WalletRulesSheet";
@@ -44,6 +46,7 @@ const plural = (n: number, one: string, many: string) => `${n} ${n === 1 ? one :
  * Pagamentos (versão A da prancha de 03/12/2026, "Extrato do mês"): tudo do dinheiro que vem dos clientes.
  * Topo = mês e o que entrou; abaixo, Movimentos (extrato do mês) e Configurar (como receber o sinal e as regras),
  * em abas no celular e lado a lado no desktop. Pacotes e promoções continuam em Planos (atalho na configuração).
+ * Com a comissão ligada a dona ganha Salão | Equipe (`?aba=equipe`): Equipe é o que o salão paga a cada profissional.
  */
 export default async function PagamentosPage({
   searchParams,
@@ -56,7 +59,18 @@ export default async function PagamentosPage({
   const today = todayStr(now);
   const ym = isMonth(m) ? m : today.slice(0, 7);
   const { range, label } = monthRange(ym);
-  const { tenantId } = await requireTenantFor("/pagamentos");
+  const me = await requireTenantFor("/pagamentos");
+  const { tenantId } = me;
+  const team = aba === "equipe" ? await loadTeamPayments(me) : null;
+  if (team) {
+    return (
+      <PageShell back wide title="Pagamentos">
+        <SalonTeamSwitch current="equipe" />
+        <TeamPaymentsTab view={team} />
+      </PageShell>
+    );
+  }
+  const hasTeam = await teamPaymentsOn(me);
   const mpOn = mpEnabled();
 
   const { moves, credit, settings, deposit } = await withTenant(tenantId, async (tx) => {
@@ -98,6 +112,7 @@ export default async function PagamentosPage({
 
   return (
     <PageShell back wide title="Pagamentos" subtitle={label}>
+      {hasTeam ? <SalonTeamSwitch current="salao" /> : null}
       <nav
         aria-label="Mês"
         className="glass mb-4 grid grid-cols-[auto_minmax(0,1fr)_auto] items-center gap-3 rounded-[1.75rem] px-5 py-2"

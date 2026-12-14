@@ -3,7 +3,15 @@
 import QRCode from "qrcode";
 import { useEffect, useState } from "react";
 
-export function QrImage({ value }: { value: string }) {
+export function QrImage({
+  value,
+  alt = "QR code para conectar o WhatsApp",
+  className = "mx-auto rounded-2xl bg-white p-2",
+}: {
+  value: string;
+  alt?: string;
+  className?: string;
+}) {
   const [src, setSrc] = useState<string | null>(null);
 
   useEffect(() => {
@@ -21,10 +29,10 @@ export function QrImage({ value }: { value: string }) {
   return src ? (
     <img
       src={src}
-      alt="QR code para conectar o WhatsApp"
+      alt={alt}
       width={240}
       height={240}
-      className="mx-auto rounded-2xl bg-white p-2"
+      className={className}
     />
   ) : null;
 }

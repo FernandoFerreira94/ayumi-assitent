@@ -172,6 +172,16 @@ export const CATALOG: readonly SearchItem[] = [
     target: { href: "/pagamentos" },
   },
   {
+    id: "pagamentos-equipe",
+    title: "Pagamentos da equipe",
+    subtitle: "Quanto pagar a cada profissional, com Pix",
+    path: "Pagamentos › Equipe",
+    icon: "wallet",
+    tint: "green",
+    keywords: ["fechamento", "comissao", "salario", "pagar equipe", "aluguel do espaco", "vale"],
+    target: { href: "/pagamentos?aba=equipe" },
+  },
+  {
     id: "ajustes",
     title: "Ajustes",
     subtitle: "Conexões, horários e preferências",

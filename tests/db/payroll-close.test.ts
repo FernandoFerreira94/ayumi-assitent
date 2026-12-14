@@ -99,7 +99,8 @@ d("fechamento: calcular, ajustar e fechar (Postgres real)", () => {
     expect(line(p, carla)!.adjustments).toEqual([
       expect.objectContaining({ amountCents: -10000, reason: "Vale", source: "manual" }),
     ]);
-    expect(line(p, lu)).toBeUndefined();
+    // a quinzena da Lu está vazia e já terminou: a prévia dela pula para a seguinte, onde o aluguel é cobrado
+    expect(line(p, lu)).toMatchObject({ direction: "receive", totalCents: 90000 });
     expect(p.totalPayCents).toBe(304100);
     expect(line(p, bia)!.detail).toEqual({
       services: [{ name: "Corte", count: 3 }],
@@ -149,11 +150,11 @@ d("fechamento: calcular, ajustar e fechar (Postgres real)", () => {
     const results = await Promise.all([close(bia, "2026-12-01"), close(bia, "2026-12-01")]);
     expect(results.filter((r) => r.ok)).toHaveLength(1);
     expect(results.filter((r) => !r.ok)).toEqual([expect.objectContaining({ code: "ALREADY_CLOSED" })]);
-    // Carla tem linha; Lu não tem nada a acertar na quinzena, mas o período dela também avança
+    // Carla tem linha; a quinzena vazia da Lu não é oferecida (é gravada junto quando fechar a seguinte)
     expect(await close(carla, "2026-12-01")).toMatchObject({ ok: true });
-    expect(await close(lu, "2026-12-01")).toMatchObject({ ok: true, data: { lineId: null } });
+    expect(await close(lu, "2026-12-01")).toMatchObject({ ok: false, code: "ALREADY_CLOSED" });
     const rows = await admin`select id, professional_id, status, period_end::text as e from payroll_closings where tenant_id = ${T} and period_start = '2026-12-01'`;
-    expect(rows).toHaveLength(3);
+    expect(rows).toHaveLength(2);
     for (const r of rows) expect(r).toMatchObject({ status: "open", e: "2026-12-15" });
     first = rows.find((r) => r.professional_id === bia)!.id;
     carlaFirst = rows.find((r) => r.professional_id === carla)!.id;
@@ -213,9 +214,8 @@ d("fechamento: calcular, ajustar e fechar (Postgres real)", () => {
     const listed = await dbm.withTenant(T, (tx) => q.listClosings(tx, asBia));
     expect(listed.map((c) => c.id)).toEqual([first]);
     expect(listed[0]!.lines).toHaveLength(1);
-    // a dona vê um fechamento por profissional (o da Lu, sem linha, inclusive) e o antigo do salão inteiro
+    // a dona vê um fechamento por profissional e o antigo do salão inteiro
     expect((await dbm.withTenant(T, (tx) => q.listClosings(tx, {}))).map((c) => c.period.start)).toEqual([
-      "2026-12-01",
       "2026-12-01",
       "2026-12-01",
       "2026-11-16",

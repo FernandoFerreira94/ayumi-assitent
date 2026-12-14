@@ -44,6 +44,7 @@ const logFailure = (msg: string, e: unknown) =>
 const refresh = () => {
   revalidatePath("/gestao");
   revalidatePath("/meus-numeros");
+  revalidatePath("/pagamentos");
 };
 
 /** Bônus ou desconto avulso para o próximo fechamento (positivo soma à parte dela, negativo desconta). Só a dona. */
@@ -142,6 +143,19 @@ export async function closePeriod(opts: {
       const lines = draft.line ? [draft.line] : [];
       if (input.data.periodStart !== period.start) return fail("ALREADY_CLOSED");
       if (period.start > today || (!input.data.early && !isClosable(period, today))) return fail("NOT_YET");
+
+      if (draft.skipped.length > 0) {
+        await tx.insert(payrollClosings).values(
+          draft.skipped.map((s) => ({
+            tenantId: me.tenantId,
+            professionalId: input.data.professionalId,
+            periodStart: s.start,
+            periodEnd: s.end,
+            closedBy: me.userId,
+            status: "settled" as const,
+          })),
+        );
+      }
 
       const [closing] = await tx
         .insert(payrollClosings)

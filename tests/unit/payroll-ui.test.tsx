@@ -1,4 +1,4 @@
-import { fireEvent, render, screen, waitFor, within } from "@testing-library/react";
+import { fireEvent, render, screen, within } from "@testing-library/react";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import type { ManagementView as View } from "@/features/management/load";
 import type { DraftLine } from "@/features/payroll/compute";
@@ -9,12 +9,6 @@ const refresh = vi.fn();
 vi.mock("next/navigation", () => ({ useRouter: () => ({ refresh, push: vi.fn() }) }));
 const notify = { success: vi.fn(), error: vi.fn(), problem: vi.fn() };
 vi.mock("@/components/feedback/toast", () => ({ notify }));
-const actions = {
-  markPaid: vi.fn(),
-  undoPaid: vi.fn(),
-};
-vi.mock("@/features/payroll/actions", () => actions);
-
 const { ManagementView } = await import("@/features/management/ui/ManagementView");
 
 const BIA = "11111111-1111-4111-8111-111111111111";
@@ -121,7 +115,7 @@ const payroll = (over: Partial<PayrollView> = {}): PayrollView => ({
   ...over,
 });
 
-describe("fechamento na Gestão (dona)", () => {
+describe("Gestão com o fechamento (dona)", () => {
   beforeEach(() => {
     vi.clearAllMocks();
     window.matchMedia ??= (q: string) =>
@@ -135,59 +129,15 @@ describe("fechamento na Gestão (dona)", () => {
     expect(within(nav).getByRole("link", { name: "Anterior" })).toHaveAttribute("href", "/gestao?p=anterior");
   });
 
-  it("fechamento: '1 a pagar', Pago e Marcar pago; quitado vira 'Quitado'", () => {
-    const { rerender } = render(
-      <ManagementView view={view} owner periodKey="anterior" payroll={payroll({ open: open({ closable: false }), closings: [closing] })} />,
-    );
-    const card = screen.getByRole("region", { name: "Fechamento 1 a 15 dez" });
-    expect(within(card).getByText("1 a pagar")).toBeInTheDocument();
-    const rows = within(card).getAllByRole("listitem").filter((r) => r.textContent?.match(/Bia|Carla/));
-    expect(within(rows[0]!).getAllByText("Pago").length).toBeGreaterThan(0);
-    expect(within(rows[1]!).getByRole("button", { name: "Marcar pago" })).toBeInTheDocument();
-    const quitado = { ...closing, lines: closing.lines.map((l) => ({ ...l, status: "paid" as const })) };
-    rerender(<ManagementView view={view} owner periodKey="anterior" payroll={payroll({ open: open({ closable: false }), closings: [quitado] })} />);
-    expect(screen.getByText("Quitado")).toBeInTheDocument();
+  it("o fechamento saiu da Gestão: fica o total e o atalho para Pagamentos > Equipe", () => {
+    render(<ManagementView view={view} owner periodKey="atual" payroll={payroll({ closings: [closing] })} />);
+    expect(screen.getByText(/^A pagar à equipe/)).toBeInTheDocument();
+    expect(screen.getByRole("link", { name: /Pagar a equipe/ })).toHaveAttribute("href", "/pagamentos?aba=equipe");
+    expect(screen.queryByRole("region", { name: /Fechamento/ })).toBeNull();
+    expect(screen.queryByRole("button", { name: /Marcar pago/ })).toBeNull();
   });
 
-  it("'Marcar pago' abre a folha com a forma preferida da profissional e envia o pagamento", async () => {
-    actions.markPaid.mockResolvedValue({ ok: true, data: { settled: false } });
-    render(
-      <ManagementView
-        view={view}
-        owner
-        periodKey="anterior"
-        payroll={payroll({
-          open: open({ closable: false }),
-          closings: [closing],
-          payouts: { [CARLA]: { method: "cash", details: null } },
-        })}
-      />,
-    );
-    fireEvent.click(screen.getByRole("button", { name: "Marcar pago" }));
-    const sheet = await screen.findByRole("dialog");
-    expect(within(sheet).getByText("Pagar Carla · R$ 1.617")).toBeInTheDocument();
-    expect(within(sheet).getByRole("button", { name: "Dinheiro" })).toHaveAttribute("aria-pressed", "true");
-    expect(within(sheet).getByRole("button", { name: "Pix" })).toHaveAttribute("aria-pressed", "false");
-    fireEvent.click(within(sheet).getByRole("button", { name: "Confirmar pagamento" }));
-    await waitFor(() => expect(actions.markPaid).toHaveBeenCalled());
-    const [id, form] = actions.markPaid.mock.calls[0] as [string, FormData];
-    expect(id).toBe("line-carla");
-    expect(form.get("method")).toBe("cash");
-    expect(form.get("date")).toBe("2026-12-16");
-    expect(notify.success).toHaveBeenCalledWith("Pagamento registrado");
-  });
-
-  it("comprovante recusado: mensagem na folha e dá para confirmar sem ele", async () => {
-    actions.markPaid.mockResolvedValue({ ok: false, code: "RECEIPT_INVALID" });
-    render(<ManagementView view={view} owner periodKey="anterior" payroll={payroll({ open: open({ closable: false }), closings: [closing] })} />);
-    fireEvent.click(screen.getByRole("button", { name: "Marcar pago" }));
-    const sheet = await screen.findByRole("dialog");
-    fireEvent.click(within(sheet).getByRole("button", { name: "Confirmar pagamento" }));
-    expect(await within(sheet).findByRole("alert")).toHaveTextContent("Envie uma foto ou print de até 2 MB");
-    expect(notify.error).not.toHaveBeenCalled();
-  });
-
-  it("gerente: nada de fechamento renderiza, mesmo que os dados cheguem", () => {
+  it("gerente: sem atalho nem períodos de fechamento, mesmo que os dados cheguem", () => {
     render(
       <ManagementView
         view={{ ...view, seeMoney: false }}
@@ -196,9 +146,7 @@ describe("fechamento na Gestão (dona)", () => {
         payroll={payroll({ closings: [closing] })}
       />,
     );
-    expect(screen.queryByRole("region", { name: "Fechar período" })).toBeNull();
-    expect(screen.queryByRole("region", { name: /Fechamento/ })).toBeNull();
-    expect(screen.queryByText("Fechamentos anteriores")).toBeNull();
+    expect(screen.queryByRole("link", { name: /Pagar a equipe/ })).toBeNull();
     expect(screen.queryByRole("link", { name: "Anterior" })).toBeNull();
   });
 

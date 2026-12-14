@@ -1,7 +1,6 @@
 import Link from "next/link";
 import { Icon } from "@/components/ui/Icon";
 import type { PayrollView } from "@/features/payroll/load";
-import { ClosingSection } from "@/features/payroll/ui/ClosingSection";
 import type { ManagementView as View } from "../load";
 import { periodParam, periodPhrase, type PeriodKey } from "../period";
 import { ExportSheet } from "./ExportSheet";
@@ -81,6 +80,15 @@ export function ManagementView({
             <Stat key={m.label} value={m.value} label={m.label} />
           ))}
         </div>
+        {closing ? (
+          <Link
+            href="/pagamentos?aba=equipe"
+            className="flex min-h-11 items-center justify-between gap-3 border-t border-line pt-2 text-sm font-bold text-primary-text md:col-span-4"
+          >
+            <span>Pagar a equipe em Pagamentos</span>
+            <span aria-hidden="true">›</span>
+          </Link>
+        ) : null}
       </section>
 
       {owner && !view.commissionEnabled ? (
@@ -90,10 +98,7 @@ export function ManagementView({
       ) : null}
 
       <div className="grid min-w-0 grid-cols-1 gap-4 xl:grid-cols-[minmax(0,1.6fr)_minmax(0,1fr)] xl:items-start">
-        <div className="grid min-w-0 grid-cols-1 gap-4">
-          <ProList pros={view.pros} seeMoney={seeMoney} owner={owner} period={view.period} />
-          {closing ? <ClosingSection payroll={closing} /> : null}
-        </div>
+        <ProList pros={view.pros} seeMoney={seeMoney} owner={owner} period={view.period} />
         <div className="grid min-w-0 grid-cols-1 gap-4">
           <FreeHeat heat={view.heat} />
           {view.tip ? (

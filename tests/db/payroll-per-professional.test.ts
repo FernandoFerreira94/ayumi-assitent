@@ -117,3 +117,54 @@ d("fechamento por profissional (Postgres real)", () => {
     expect(periods).toMatchObject({ open: { start: "2027-01-01", end: "2027-01-15" }, last: { start: "2026-12-16" } });
   });
 });
+
+d("período terminado sem nada não prende a profissional (Postgres real)", () => {
+  let admin: ReturnType<typeof postgres>;
+  let T: string, pro: string;
+  let actions: typeof import("@/features/payroll/actions");
+  let q: typeof import("@/features/payroll/queries");
+  let dbm: typeof import("@/db/client");
+  const draft = () => dbm.withTenant(T, (tx) => q.draftOpenPeriodFor(tx, pro, null, "2026-12-20"));
+
+  beforeAll(async () => {
+    vi.useFakeTimers({ toFake: ["Date"] });
+    at("2026-12-20");
+    actions = await import("@/features/payroll/actions");
+    q = await import("@/features/payroll/queries");
+    dbm = await import("@/db/client");
+    admin = postgres(url!, { max: 1, onnotice: () => {} });
+    [{ id: T }] = await admin`insert into tenants (name) values ('Salão Parado') returning id`;
+    me = { userId: "dona", tenantId: T, role: "owner", professionalId: null };
+    await admin`insert into tenant_features (tenant_id, commission_enabled, payroll_period) values (${T}, true, 'weekly')`;
+    const [{ id: svc }] = await admin`insert into services (tenant_id,name,duration_min,price_cents) values (${T},'Corte',60,10000) returning id`;
+    const [{ id: cli }] = await admin`insert into clients (tenant_id,name,phone_e164) values (${T},'Cli','+5511900000089') returning id`;
+    [{ id: pro }] = await admin`insert into professionals (tenant_id, display_name, position, bond, salon_pct, terms_saved_at)
+      values (${T},'Duda',0,'partner',50, now()) returning id`;
+    // Fechada até 29/11; 30/11 a 6/12 sem atendimento; atendimento em 9/12 (semana seguinte)
+    await admin`insert into payroll_closings (tenant_id, professional_id, period_start, period_end, closed_by) values (${T}, ${pro}, '2026-11-23', '2026-11-29', 'seed')`;
+    const [{ id }] = await admin`insert into appointments (tenant_id, client_id, service_id, professional_id, starts_at, ends_at, price_cents, status)
+      values (${T}, ${cli}, ${svc}, ${pro}, '2026-12-09T10:00:00-03:00', '2026-12-09T11:00:00-03:00', 10000, 'done') returning id`;
+    await admin`insert into client_ledger (tenant_id, client_id, appointment_id, kind, amount_cents, sessions) values (${T}, ${cli}, ${id}, 'payment', 10000, 0)`;
+  });
+  afterAll(async () => {
+    vi.useRealTimers();
+    await admin`delete from tenants where id = ${T}`;
+    await admin.end();
+  });
+
+  it("a prévia pula o período vazio e fechar grava também o fechamento vazio, sem buraco", async () => {
+    const d1 = (await draft())!;
+    expect(d1.period).toEqual({ start: "2026-12-07", end: "2026-12-13" });
+    expect(d1.line).toMatchObject({ totalCents: 5000 });
+    expect(await actions.closePeriod({ professionalId: pro, periodStart: "2026-12-07" })).toMatchObject({ ok: true });
+    const rows = await admin`select c.period_start::text as start, count(l.id)::int as lines from payroll_closings c
+      left join payroll_lines l on l.closing_id = c.id where c.tenant_id = ${T} group by c.period_start order by c.period_start`;
+    expect([...rows]).toEqual([
+      { start: "2026-11-23", lines: 0 },
+      { start: "2026-11-30", lines: 0 },
+      { start: "2026-12-07", lines: 1 },
+    ]);
+    // Segundo toque no mesmo período
+    expect(await actions.closePeriod({ professionalId: pro, periodStart: "2026-12-07" })).toMatchObject({ code: "ALREADY_CLOSED" });
+  });
+});

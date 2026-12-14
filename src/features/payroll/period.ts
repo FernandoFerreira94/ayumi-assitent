@@ -60,6 +60,10 @@ const MONTHS = ["jan", "fev", "mar", "abr", "mai", "jun", "jul", "ago", "set", "
 const day = (d: string) => String(+d.slice(8, 10));
 const mon = (d: string) => MONTHS[+d.slice(5, 7) - 1]!;
 
+/** "31 dez"; com o ano quando não é o de `today`. */
+export const dayLabel = (d: string, today: string) =>
+  `${day(d)} ${mon(d)}${d.startsWith(today.slice(0, 4)) ? "" : ` ${d.slice(0, 4)}`}`;
+
 /** "1 a 15 dez", "24 nov a 7 dez"; com o ano ("16 a 31 dez 2025") quando o período sai do ano de `today`. */
 export function periodLabel(p: Period, today: string): string {
   const year = today.slice(0, 4);

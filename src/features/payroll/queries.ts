@@ -22,6 +22,8 @@ export type ClosingPreview = { period: Period; lines: DraftLine[]; totalPayCents
 const CORRECTION_WINDOW_DAYS = 90;
 /** O aluguel mensal precisa do mês inteiro: dias trabalhados até 31 dias antes do início do período. */
 const RENT_LOOKBACK_DAYS = 31;
+/** Teto de segurança das listas sem corte por data (anos de fechamentos semanais de uma equipe). */
+const DUE_LIMIT = 1000;
 
 const rangeOf = (p: Period): [Date, Date] => [dayRange(p.start)[0], dayRange(p.end)[1]];
 
@@ -184,9 +186,20 @@ export const periodKindOf = (
   f: { payrollPeriod: PayrollPeriodKind },
 ): PayrollPeriodKind => pro.payrollPeriod ?? f.payrollPeriod;
 
-export type ProClosingPreview = { professionalId: string; period: Period; line: DraftLine | null; closable: boolean };
+export type ProClosingPreview = {
+  professionalId: string;
+  period: Period;
+  line: DraftLine | null;
+  closable: boolean;
+  /** Períodos já terminados e sem nada antes de `period`: o fechamento grava cada um vazio, sem deixar buraco */
+  skipped: Period[];
+};
 
-/** Período em aberto de uma profissional e a linha calculada agora. Null: comissão desligada, a dona ou id de fora. */
+/**
+ * Período em aberto de uma profissional e a linha calculada agora. Null: comissão desligada, a dona ou id de fora.
+ * Um período terminado sem nada a acertar é pulado quando um posterior tem linha: senão o que veio depois nunca
+ * apareceria para pagar (nada fecha um período vazio sozinho).
+ */
 export async function draftOpenPeriodFor(
   tx: Tx,
   professionalId: string,
@@ -201,11 +214,9 @@ export async function draftOpenPeriodFor(
     .where(eq(professionals.id, professionalId));
   if (!pro) return null;
   const lastEnd = await lastClosedEndOf(tx, professionalId);
-  const period = nextOpenPeriod(lastEnd, today, periodKindOf(pro, features), features.payrollAnchor);
-
-  const [{ rows, terms, figures }, details, manual, corrections] = await Promise.all([
-    periodFigures(tx, period, ownerId, undefined, professionalId),
-    detailsByPro(tx, period),
+  const kind = periodKindOf(pro, features);
+  const periodAfter = (end: string | null) => nextOpenPeriod(end, today, kind, features.payrollAnchor);
+  const [manual, corrections] = await Promise.all([
     tx
       .select()
       .from(payrollAdjustments)
@@ -219,14 +230,39 @@ export async function draftOpenPeriodFor(
       .orderBy(payrollAdjustments.createdAt),
     pendingCorrections(tx, ownerId, today, professionalId),
   ]);
-  const base = { professionalId, period, closable: isClosable(period, today) };
-  const t = terms.get(professionalId);
-  if (!t) return { ...base, line: null };
-  const row = rows.find((r) => r.professionalId === professionalId);
-  const adjustments: DraftAdjustment[] = [
+  const pending: DraftAdjustment[] = [
     ...manual.map((m) => ({ id: m.id, amountCents: m.amountCents, reason: m.reason, source: "manual" as const })),
     ...(corrections.get(professionalId) ?? []),
   ];
+  const draftOf = (period: Period) => draftPeriod(tx, professionalId, pro.name, ownerId, today, period, pending);
+
+  const first = await draftOf(periodAfter(lastEnd));
+  const skipped: Period[] = [];
+  let draft = first;
+  while (!draft.line && draft.closable) {
+    skipped.push(draft.period);
+    draft = await draftOf(periodAfter(draft.period.end));
+  }
+  return draft.line ? { ...draft, skipped } : first;
+}
+
+async function draftPeriod(
+  tx: Tx,
+  professionalId: string,
+  name: string,
+  ownerId: string | null,
+  today: string,
+  period: Period,
+  adjustments: DraftAdjustment[],
+): Promise<ProClosingPreview> {
+  const [{ rows, terms, figures }, details] = await Promise.all([
+    periodFigures(tx, period, ownerId, undefined, professionalId),
+    detailsByPro(tx, period),
+  ]);
+  const base = { professionalId, period, closable: isClosable(period, today), skipped: [] };
+  const t = terms.get(professionalId);
+  if (!t) return { ...base, line: null };
+  const row = rows.find((r) => r.professionalId === professionalId);
   const adjustCents = adjustments.reduce((s, a) => s + a.amountCents, 0);
   const f = figures.get(professionalId) ?? { shareCents: 0, rentCents: 0, heldCents: 0 };
   // Fica sem linha quem não tem nada a acertar: aluguel ainda não cobrado, sem recebido nem parte, ajustes que se
@@ -239,7 +275,7 @@ export async function draftOpenPeriodFor(
     ...base,
     line: {
       professionalId,
-      name: pro.name,
+      name,
       bond: t.bond,
       appointments: row?.services ?? 0,
       receivedCents: row?.receivedCents ?? 0,
@@ -255,14 +291,8 @@ export async function draftOpenPeriodFor(
   };
 }
 
-/** Todas as profissionais (fora a dona), cada uma no seu período: o "A pagar à equipe". Null com a comissão desligada. */
-export async function draftOpenPeriod(
-  tx: Tx,
-  ownerId: string | null,
-  today: string,
-): Promise<ClosingPreview | null> {
-  const features = await getFeatures(tx);
-  if (!features.commissionEnabled) return null;
+/** As prévias com linha de todas as profissionais (fora a dona), cada uma no seu período. */
+export async function openDrafts(tx: Tx, ownerId: string | null, today: string): Promise<ProClosingPreview[]> {
   const pros = await tx
     .select({ id: professionals.id })
     .from(professionals)
@@ -272,6 +302,18 @@ export async function draftOpenPeriod(
     const d = await draftOpenPeriodFor(tx, p.id, ownerId, today);
     if (d?.line) drafts.push(d);
   }
+  return drafts;
+}
+
+/** O "A pagar à equipe" da Gestão: `openDrafts` somado. Null com a comissão desligada. */
+export async function draftOpenPeriod(
+  tx: Tx,
+  ownerId: string | null,
+  today: string,
+): Promise<ClosingPreview | null> {
+  const features = await getFeatures(tx);
+  if (!features.commissionEnabled) return null;
+  const drafts = await openDrafts(tx, ownerId, today);
   const lines = drafts.map((d) => d.line!);
   // O período mostrado é o que termina primeiro; sem linha, o do salão
   const period =
@@ -456,6 +498,24 @@ export async function listClosings(tx: Tx, scope: ClosingScope | null, limit = 1
     : undefined;
   return loadClosings(tx, scope, hers, limit);
 }
+
+/** Fechamentos com alguma linha ainda a acertar, de qualquer data (nada a pagar pode sumir da aba Equipe). Só a dona. */
+export const listDueClosings = (tx: Tx): Promise<ClosingRecord[]> =>
+  loadClosings(
+    tx,
+    {},
+    sql`exists (select 1 from payroll_lines pl where pl.closing_id = ${payrollClosings.id} and pl.status = 'due')`,
+    DUE_LIMIT,
+  );
+
+/** Fechamentos com pagamento registrado a partir de `from` (YYYY-MM-DD, fuso do salão). Só a dona. */
+export const listPaidClosings = (tx: Tx, from: string): Promise<ClosingRecord[]> =>
+  loadClosings(
+    tx,
+    {},
+    sql`exists (select 1 from payroll_lines pl where pl.closing_id = ${payrollClosings.id} and pl.paid_at >= ${dayRange(from)[0].toISOString()}::timestamptz)`,
+    DUE_LIMIT,
+  );
 
 /** Um fechamento. Id de outro salão (RLS), sem linha da profissional pedinte ou escopo null: null, sem vazar existência. */
 export async function getClosing(tx: Tx, id: string, scope: ClosingScope | null): Promise<ClosingRecord | null> {
