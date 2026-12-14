@@ -13,8 +13,15 @@ export const metadata: Metadata = { title: "Ajuda e suporte" };
 
 const WHATSAPP = "https://wa.me/5512997041551?text=" + encodeURIComponent("Olá! Preciso de ajuda com o Bubbly.");
 
+/** `?texto=` vem da busca ("Pedir ao suporte"): começa a mensagem para a pessoa só completar. Só texto simples, até 200 caracteres. */
+function searchedText(raw: string | string[] | undefined): string {
+  const t = (Array.isArray(raw) ? raw[0] : raw)?.replace(/[\u0000-\u001f\u007f]+/g, " ").trim().slice(0, 200);
+  return t ? `Procurei por "${t}" no app e não achei. ` : "";
+}
+
 /** Ajustes > Ajuda e suporte: conversa com o suporte (resposta chega aqui e no celular), dúvidas comuns e contatos. */
-export default async function SuportePage() {
+export default async function SuportePage({ searchParams }: { searchParams: Promise<{ texto?: string | string[] }> }) {
+  const { texto } = await searchParams;
   const { tenantId } = await requireTenant();
   const { messages, unread } = await withTenant(tenantId, async (tx) => ({
     messages: await listSupportMessages(tx),
@@ -40,6 +47,8 @@ export default async function SuportePage() {
             createdAt: m.createdAt.toISOString(),
           }))}
           className="glass max-h-[60dvh]"
+          initialText={searchedText(texto)}
+          key={searchedText(texto)}
         />
       </section>
 

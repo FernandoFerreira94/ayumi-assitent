@@ -12,7 +12,7 @@ import { messageFor, type ActionResult } from "@/lib/errors";
 import { maskMoney, parseMoney } from "@/lib/money";
 import { stockMoveAction } from "../actions";
 import type { ProductRow } from "../core";
-import { expenseTooBig } from "../rules";
+import { expenseTooBig, stockSheetKinds } from "../rules";
 import { fieldClass } from "./ProductSheet";
 
 /** Os quatro tipos que a folha grava; venda e devolução chegam com a Parte 2. */
@@ -21,7 +21,7 @@ export type SheetKind = "purchase" | "internal_use" | "loss" | "count";
 const KINDS: { id: SheetKind; label: string; title: string }[] = [
   { id: "purchase", label: "Compra", title: "Chegou mercadoria" },
   { id: "internal_use", label: "Uso no salão", title: "Uso no salão" },
-  { id: "loss", label: "Perda", title: "Perda" },
+  { id: "loss", label: "Perda ou vencido", title: "Perda ou vencido" },
   { id: "count", label: "Contei", title: "Contei" },
 ];
 
@@ -35,7 +35,10 @@ function submitLabel(kind: SheetKind, qty: number): string {
 
 type Result = ActionResult<{ changed: boolean; expense: boolean }>;
 
-/** Entrada e saídas: Compra, Uso no salão, Perda e "Contei" (ajusta para o número real). */
+/**
+ * "Chegou mercadoria" (Compra) só soma. "Tirar do estoque" (Uso no salão, Perda ou vencido, Contei) só tira:
+ * Contei ajusta para o número real, nunca acima do que o sistema tem.
+ */
 export function StockMoveSheet({
   product,
   kind,
@@ -85,6 +88,9 @@ function MoveForm({
   onDone: () => void;
 }) {
   const [kind, setKind] = useState<SheetKind>(initialKind);
+  // A folha é de entrada ou de saída conforme o botão que a abriu; os tipos não cruzam
+  const kinds = KINDS.filter((k) => stockSheetKinds(initialKind === "purchase" ? "in" : "out").includes(k.id));
+  const maxCount = Math.max(product.stock, 0);
   const [qtyText, setQtyText] = useState(String(initialKind === "count" ? Math.max(product.stock, 0) : 1));
   const [cost, setCost] = useState(product.costCents != null ? maskMoney(String(product.costCents)) : "");
   const [asExpense, setAsExpense] = useState(true);
@@ -101,7 +107,8 @@ function MoveForm({
 
   const qty = Number(qtyText) || 0;
   const min = kind === "count" ? 0 : 1;
-  const setQty = (n: number) => setQtyText(String(Math.min(MAX_QTY, Math.max(min, n))));
+  const max = kind === "count" ? maxCount : MAX_QTY;
+  const setQty = (n: number) => setQtyText(String(Math.min(max, Math.max(min, n))));
   const isPurchase = kind === "purchase";
   const costCents = parseMoney(cost);
   const title = KINDS.find((k) => k.id === kind)?.title ?? "Estoque";
@@ -109,7 +116,7 @@ function MoveForm({
   function pickKind(next: SheetKind) {
     setKind(next);
     // Contei parte do que o sistema tem; as outras partem de 1
-    setQtyText(String(next === "count" ? Math.max(product.stock, 0) : Math.max(qty, 1)));
+    setQtyText(String(next === "count" ? maxCount : Math.max(qty, 1)));
   }
 
   return (
@@ -124,20 +131,22 @@ function MoveForm({
         <form action={action} className="grid gap-3">
           <input type="hidden" name="productId" value={product.id} />
           <input type="hidden" name="kind" value={kind} />
-          <div role="radiogroup" aria-label="Tipo de movimento" className="flex flex-wrap gap-2">
-            {KINDS.map((k) => (
-              <button
-                key={k.id}
-                type="button"
-                role="radio"
-                aria-checked={kind === k.id}
-                onClick={() => pickKind(k.id)}
-                className="btn-glass min-h-11 rounded-full px-4 text-base font-bold aria-checked:bg-primary aria-checked:text-on-primary"
-              >
-                {k.label}
-              </button>
-            ))}
-          </div>
+          {kinds.length > 1 ? (
+            <div role="radiogroup" aria-label="Motivo" className="flex flex-wrap gap-2">
+              {kinds.map((k) => (
+                <button
+                  key={k.id}
+                  type="button"
+                  role="radio"
+                  aria-checked={kind === k.id}
+                  onClick={() => pickKind(k.id)}
+                  className="btn-glass min-h-11 rounded-full px-4 text-base font-bold aria-checked:bg-primary aria-checked:text-on-primary"
+                >
+                  {k.label}
+                </button>
+              ))}
+            </div>
+          ) : null}
 
           <div className="grid gap-1">
             <label htmlFor="move-qty" className="text-sm font-bold">
@@ -168,12 +177,15 @@ function MoveForm({
                 type="button"
                 aria-label="Aumentar"
                 onClick={() => setQty(qty + 1)}
-                disabled={qty >= MAX_QTY}
+                disabled={qty >= max}
                 className="btn-glass grid size-13 shrink-0 place-items-center rounded-2xl disabled:opacity-50"
               >
                 <Icon name="plus" />
               </button>
             </div>
+            {kind === "count" ? (
+              <p className="text-sm font-semibold text-muted">Tem mais do que isso? Use “Chegou mercadoria”.</p>
+            ) : null}
           </div>
 
           {isPurchase ? (
@@ -216,7 +228,9 @@ function MoveForm({
                     : "Confira o custo de cada."
                   : "Informe o custo de cada para lançar a despesa (ou desligue a chave)."
                 : err.field === "qty"
-                  ? `Quantidade de ${min} a ${MAX_QTY}.`
+                  ? kind === "count"
+                    ? `Contei só abaixa o estoque (0 a ${maxCount}). Para somar, use “Chegou mercadoria”.`
+                    : `Quantidade de ${min} a ${MAX_QTY}.`
                   : messageFor("VALIDATION")}
             </p>
           ) : null}

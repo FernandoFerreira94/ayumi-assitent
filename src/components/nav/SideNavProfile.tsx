@@ -15,7 +15,7 @@ const WIDE_PX = 1280;
 const GAP_PX = 8;
 
 /**
- * Avatar no pé do menu lateral (tablet e desktop). O clique abre um cartão de vidro com o perfil, suporte, atalhos,
+ * Avatar no pé do menu lateral (tablet e desktop). O clique abre um cartão branco sólido com o perfil, suporte, atalhos,
  * privacidade e "Sair da conta" (com confirmação). <dialog> modal: foco preso, Esc e clique fora fecham, e o top layer
  * escapa do `overflow` do menu. O fundo é transparente: a tela não escurece. No celular o equivalente é o AppMenu.
  */

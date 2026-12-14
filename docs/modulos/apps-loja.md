@@ -1,5 +1,9 @@
 # Apps da loja (Android e iPhone)
 
+Atualizado em 07/12/2026 (main em #384).
+
+**Em linguagem simples:** são as versões do Bubbly para baixar na Google Play e na App Store. É o mesmo app de sempre dentro de uma casca de celular: o que muda no site chega ao app sozinho, e o app ganha avisos, contatos do celular e vibração.
+
 **Finalidade:** publicar o Bubbly na Google Play e na App Store como casca nativa (Capacitor 8) que carrega o app web publicado. Um código só: mudança na web chega ao app sem passar pela loja. Plano completo: Claude Doc "Bubbly nas lojas: plano Android e iPhone".
 
 ## Arquivos
@@ -8,7 +12,7 @@
   - `www/offline.html` (e `index.html`): tela de sem internet ao abrir; o endereço do app está repetido nela.
   - `assets/`: imagens-fonte de ícone e splash, geradas por `pnpm icons:app` (`scripts/app-icons.tsx`). Depois `npm run assets` em `mobile/` gera os tamanhos nativos.
   - `android/`, `ios/` (SPM, sem CocoaPods): projetos nativos gerados por `npx cap add`; refaça `npx cap sync` após mudar config ou plugin.
-- `codemagic.yaml` (raiz): `android-debug` (APK de teste) e `ios-testflight` (precisa da conta Apple e da integração "Bubbly App Store Connect" + variável `APP_STORE_APPLE_ID` no Codemagic).
+- `codemagic.yaml` (raiz, 3 workflows): `android-debug` (APK de teste), `android-release` (AAB assinado com a keystore `bubbly_upload`; `versionCode` = número do build do Codemagic, local fica 1; Capacitor 8.6.3) e `ios-testflight` (precisa da conta Apple e da integração "Bubbly App Store Connect" + variável `APP_STORE_APPLE_ID`; envia ao TestFlight). Os três rodam em `mac_mini_m2` (único tipo de máquina do plano grátis, #246) e carregam o grupo de variáveis do Firebase; sem `GOOGLE_SERVICES_JSON` o Android compila mas não registra push.
 - Web: `features/install/platform.ts` (`isNativeShell`: user agent com `BubblyApp/`), `useInstall` trata o app da loja como já instalado (não ensina a instalar o PWA).
 - Web: `features/native/well-known.ts` + rotas `app/.well-known/assetlinks.json` e `app/.well-known/apple-app-site-association` (links do domínio abrem o app). Variáveis no Railway (web): `ANDROID_CERT_SHA256` (impressões SHA-256, vírgula) e `APPLE_TEAM_ID`; sem elas, lista vazia/404. `proxy.ts` deixa `.well-known` passar sem login. O `assetlinks.json` também publica `get_login_creds` (senhas salvas no Google valem no site e no app).
 
@@ -22,10 +26,11 @@ O Google não deixa entrar dentro da WebView. Fluxo (`features/native/handoff-co
 - As rotas `/api/auth/one-time-token/*` respondem 404 pela rede (hook `before` em `lib/auth.ts`); o token nunca sai do servidor.
 - Link de volta registrado em `AndroidManifest.xml` (intent-filter `br.app.bubbly://auth`) e `Info.plist` (`CFBundleURLTypes`).
 - Testes: `tests/unit/native-handoff.test.ts`, `tests/db/native-auth.test.ts` (Better Auth real no Postgres de teste).
-- Ainda não: conectar outra conta Google em Ajustes > Calendários dentro do app (linkSocial também é bloqueado na WebView) e Sign in with Apple (depende da conta Apple).
+- **Ligar o Google Agenda dentro do app (26/11, #244):** `linkSocial` também não abre na WebView, então Ajustes > Calendários (`GoogleCard`) e o primeiro acesso usam o mesmo desvio: a WebView pede um token de uso único (`native-auth/link-start`), o navegador do sistema o troca por uma sessão curta (`link`), faz o `linkSocial` e volta ao app por `br.app.bubbly://google` (`linked`); a sessão do navegador é apagada no fim. Código em `native/handoff.ts` e `google-login.ts`.
+- Ainda não: Sign in with Apple (depende da conta Apple; planejado, não está no código).
 
 ## Contatos do celular
-- Plugin `@capacitor-community/contacts` (8.0.0). Web: `features/native/device-contacts.ts` (`useDeviceContacts` = nativo **e** plugin disponível; APK antigo não mostra o botão), núcleo puro em `device-contacts-core.ts`.
+- Clientes > Importar mostra um passo a passo ilustrado de como importar contatos do celular (29/11). Plugin `@capacitor-community/contacts` (8.0.0). Web: `features/native/device-contacts.ts` (`useDeviceContacts` = nativo **e** plugin disponível; APK antigo não mostra o botão), núcleo puro em `device-contacts-core.ts`.
 - Usos: Clientes → Importar → "Da agenda do celular" (lê nome, telefones, e-mail → `previewFromDevice` só faz a prévia; grava só o que a pessoa marca) e Nova cliente → "Escolher da agenda do celular" (seletor do sistema).
 - Permissões: Android `READ_CONTACTS` + `WRITE_CONTACTS` (o plugin pede as duas no mesmo alias; um só aviso); iPhone `NSContactsUsageDescription`. Negou: toast mandando liberar em Ajustes.
 - Lojas: declarar contatos na Segurança dos dados (Play) e na privacidade do app (Apple): coletados só os escolhidos, para cadastro de clientes, sem compartilhar.
@@ -48,8 +53,9 @@ O Google não deixa entrar dentro da WebView. Fluxo (`features/native/handoff-co
 
 ## Cuidados
 - Android pede só `ACCESS_COARSE_LOCATION` (30/11): o app só usa cidade/estado (clima e feriados, `enableHighAccuracy: false`). Não volte com `ACCESS_FINE_LOCATION`: o Play exige declaração de por que a exata é necessária.
-- Regra de loja: o app **não vende nada** (sem preço, botão de assinar ou link de pagamento) quando `isNativeShell`; assinatura só no site (Apple 3.1.3(f)). **Atenção (17/11):** a decisão de 16/11 de cobrança híbrida (compra dentro do app pela Apple/Google, mais cara, + site com Mercado Pago) muda esta regra quando o billing chegar; até lá ela vale como está.
+- Regra de loja: o app **não vende nada** (sem preço, botão de assinar ou link de pagamento) quando `isNativeShell`; assinatura só no site (Apple 3.1.3(f)). **Atenção:** a cobrança do Bubbly não existe no código (ver [plataforma.md](plataforma.md)); a decisão de 16/11 de cobrança híbrida (compra dentro do app pela Apple/Google, mais cara, + site com Mercado Pago) muda esta regra quando o billing chegar; até lá ela vale como está.
 - Web Push não funciona na WebView do iPhone: no app o push é sempre nativo.
 - Teclado: a WebView não é o Safari; conferir as regras de teclado do iPhone (`KeyboardWatcher`) no TestFlight antes de mexer.
 - Segredos de assinatura (.p8, keystore) só no Codemagic; `.gitignore` de `mobile/` barra `*.jks`, `*.p8`, `*.p12`.
+- O ícone e o login do app das lojas seguem a Bolha mesmo para barbearia (o Topete só vale no PWA, ver [perfil-ajustes.md](perfil-ajustes.md)).
 - Só teste (TestFlight e teste fechado) até o lançamento público (regra do usuário, 16/11/2026).

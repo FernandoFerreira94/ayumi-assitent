@@ -6,6 +6,10 @@ import { inviteFromCookie } from "@/features/team/invite-server";
 import { membershipOf } from "@/features/team/membership";
 import { getSession, requireSession } from "./session";
 import { redirect } from "next/navigation";
+import { ERROR_MESSAGES } from "./errors";
+import { isTenantReadOnly } from "./read-only";
+
+export { isTenantReadOnly };
 
 /**
  * Usuário logado + estúdio dele + papel (owner, admin, professional) e a profissional ligada ao login.
@@ -52,4 +56,20 @@ export async function requireTenantFor(pathname: string) {
   const me = await requireTenant();
   if (!canOpenPath(me.role, pathname)) redirect("/agenda");
   return me;
+}
+
+/** Erro de quem tenta escrever com a conta em "só consulta" (ou encerrada). `code` é o do catálogo. */
+export class AccountReadOnlyError extends Error {
+  readonly code = "ACCOUNT_READ_ONLY" as const;
+  constructor() {
+    super(ERROR_MESSAGES.ACCOUNT_READ_ONLY);
+    this.name = "AccountReadOnlyError";
+  }
+}
+
+/** Como `requireTenant`, mas lança `AccountReadOnlyError` se a conta está só para consulta. Use em toda ação de escrita. */
+export async function requireWritableTenant() {
+  const t = await requireTenant();
+  if (await isTenantReadOnly(t.tenantId)) throw new AccountReadOnlyError();
+  return t;
 }

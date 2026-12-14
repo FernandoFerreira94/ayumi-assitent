@@ -2,8 +2,12 @@ import { cache } from "react";
 import { eq } from "drizzle-orm";
 import { getDb, withTenant } from "@/db/client";
 import { icloudCalendars, tenants } from "@/db/schema";
+import { billingEnabledFor } from "@/features/billing/tenant-flag";
+import { planStatusLine } from "@/features/billing/ui/status-line";
+import { loadPlanView } from "@/features/billing/view";
 import { calendarSettings } from "@/features/calendar-feed/server";
 import { getHours } from "@/features/hours/core";
+import { loadPublicSettings } from "@/features/public-booking/settings";
 import { getReminderSettings, type ReminderSettings } from "@/features/reminders/core";
 import { shellStatus } from "@/features/shell/status";
 import { unreadSupportReplies } from "@/features/support/core";
@@ -38,6 +42,10 @@ export type SettingsFacts = {
   reminders: Pick<ReminderSettings, "first" | "hours" | "secondHours">;
   wallet: Pick<WalletSettings, "depositPct" | "cancelNoticeHours">;
   replies: number;
+  /** Agendamento online (link público): ligado e o endereço */
+  online: { on: boolean; slug: string | null };
+  /** Plano só existe com a cobrança ligada: desligada, null e a linha some */
+  plan: Awaited<ReturnType<typeof loadPlanView>> | null;
 };
 
 /**
@@ -63,12 +71,16 @@ export function settingsGroups(f: SettingsFacts, role: Role): SettingsGroupData[
       lines: [
         { section: "mensagens", status: avisos.length ? avisos.join(" · ") : "Avisos desligados" },
         { section: "expediente", status: hoursSummary(f.week) },
+        { section: "agendamento", status: f.online.on ? `Ligado · /s/${f.online.slug}` : "Desligado" },
         {
           section: "pagamentos",
           status: `Sinal ${f.wallet.depositPct}% · crédito com ${f.wallet.cancelNoticeHours}h de antecedência`,
         },
       ],
     },
+    ...(f.plan && f.plan.state !== "off"
+      ? [{ title: "Assinatura", lines: [{ section: "plano" as const, status: planStatusLine(f.plan), todo: f.plan.state === "past_due" ? "Cobrança" : undefined }] }]
+      : []),
     {
       title: "Ajuda",
       lines: [
@@ -95,19 +107,22 @@ export const loadSettingsSummary = cache(async (
   role: Role = "owner",
 ): Promise<SettingsGroupData[]> => {
   const ownAgenda = role === "professional" ? (professionalId ?? undefined) : undefined;
-  const [{ whatsapp, google }, { week, reminders, replies, wallet, icloud }, [salon], link] = await Promise.all([
+  const [{ whatsapp, google }, { week, reminders, replies, wallet, icloud, online }, [salon], link] = await Promise.all([
     shellStatus(tenantId, professionalId),
     withTenant(tenantId, async (tx) => ({
       week: await getHours(tx, ownAgenda),
       reminders: await getReminderSettings(tx),
       replies: await unreadSupportReplies(tx),
       wallet: await getWalletSettings(tx),
+      online: await loadPublicSettings(tx, tenantId),
       icloud: (await tx.select({ id: icloudCalendars.id }).from(icloudCalendars).limit(1)).length > 0,
     })),
     getDb().select({ locationSource: tenants.locationSource }).from(tenants).where(eq(tenants.id, tenantId)),
     // o link do iPhone é da profissional do login (owner/admin sem ligação: a padrão do salão)
     calendarProfessionalId({ tenantId, professionalId }).then((id) => calendarSettings(tenantId, id)),
   ]);
+  // Plano só existe com a cobrança ligada: desligada, nem consulta nem mostra a linha
+  const plan = (await billingEnabledFor(tenantId)) ? await loadPlanView(tenantId, "") : null;
   return settingsGroups(
     {
       whatsapp,
@@ -118,6 +133,8 @@ export const loadSettingsSummary = cache(async (
       reminders,
       wallet,
       replies,
+      online,
+      plan,
     },
     role,
   );

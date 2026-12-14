@@ -8,6 +8,9 @@ import { getDb, withTenant } from "@/db/client";
 import { tenants } from "@/db/schema";
 import { fail, ok, type ActionResult } from "@/lib/errors";
 import { requireTenant } from "@/lib/tenant";
+import { pauseOwnOffers } from "@/features/wallet/offer-actor";
+import { canOwnOffers } from "@/features/wallet/offer-scope";
+import { writableOrReadOnly } from "@/lib/writable";
 import { syncAppointmentSafe } from "@/features/google/server";
 import {
   activateProfessional,
@@ -51,7 +54,8 @@ async function baseUrl() {
 
 /** Só quem gerencia a equipe (dona e gerente). Devolve o login ou null. */
 async function manager() {
-  const me = await requireTenant();
+  const me = await writableOrReadOnly();
+  if (!me.ok) return null;
   return canAs(me, "team.manage") ? me : null;
 }
 
@@ -156,7 +160,8 @@ export async function setMemberRole(
 ): Promise<ActionResult> {
   const p = roleSchema.safeParse({ userId, role, professionalId });
   if (!p.success) return fail("VALIDATION");
-  const me = await requireTenant();
+  const me = await writableOrReadOnly();
+  if (!me.ok) return fail("ACCOUNT_READ_ONLY");
   if (!canAs(me, "team.terms")) return fail("FORBIDDEN");
   try {
     const members = await membersOf(me.tenantId);
@@ -181,6 +186,7 @@ const termsSchema = z.object({
   rentCents: z.number().nullable(),
   rentPeriod: z.enum(RENT_PERIODS).nullable(),
   payoutTo: z.enum(["salon", "professional"]),
+  canOwnOffers: z.boolean().nullable(),
 });
 
 /**
@@ -191,12 +197,19 @@ export async function saveTerms(professionalId: string, terms: Terms): Promise<A
   const p = termsSchema.safeParse(terms);
   if (!p.success || !idSchema.safeParse(professionalId).success)
     return fail("VALIDATION", String(p.error?.issues[0]?.path[0] ?? ""));
-  const me = await requireTenant();
+  const me = await writableOrReadOnly();
+  if (!me.ok) return fail("ACCOUNT_READ_ONLY");
   if (!canAs(me, "team.terms")) return fail("FORBIDDEN");
   const valid = validateTerms(p.data);
   if (!valid.ok) return valid;
   try {
-    const res = await withTenant(me.tenantId, (tx) => writeTerms(tx, professionalId, valid.data, new Date()));
+    const res = await withTenant(me.tenantId, async (tx) => {
+      const saved = await writeTerms(tx, professionalId, valid.data, new Date());
+      // Chave desligada (na mão ou pelo vínculo novo): o que ela criou para si sai do ar
+      if (saved.ok && !canOwnOffers(valid.data.bond, valid.data.canOwnOffers))
+        await pauseOwnOffers(tx, professionalId);
+      return saved;
+    });
     if (res.ok) revalidatePath("/equipe");
     return res;
   } catch {
@@ -220,7 +233,8 @@ export async function savePayout(
   const p = payoutSchema.safeParse(input);
   if (!p.success || !idSchema.safeParse(professionalId).success)
     return fail("VALIDATION", String(p.error?.issues[0]?.path[0] ?? "professionalId"));
-  const me = await requireTenant();
+  const me = await writableOrReadOnly();
+  if (!me.ok) return fail("ACCOUNT_READ_ONLY");
   if (!canAs(me, "payroll.manage")) return fail("FORBIDDEN");
   const valid = validatePayout(p.data);
   if (!valid.ok) return valid;
@@ -235,7 +249,8 @@ export async function savePayout(
 
 /** "Fazer depois" no passo a passo da equipe: some do Painel e da Equipe. Só a dona. */
 export async function dismissTeamSetup(): Promise<ActionResult> {
-  const me = await requireTenant();
+  const me = await writableOrReadOnly();
+  if (!me.ok) return fail("ACCOUNT_READ_ONLY");
   if (!canAs(me, "salon.features")) return fail("FORBIDDEN");
   try {
     await withTenant(me.tenantId, (tx) => setSetupFlags(tx, { teamSetupDismissedAt: new Date() }));

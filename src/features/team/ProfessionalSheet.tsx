@@ -4,10 +4,12 @@ import Link from "next/link";
 import { useId, useState } from "react";
 import { notify } from "@/components/feedback/toast";
 import { Icon } from "@/components/ui/Icon";
+import { Switch } from "@/components/ui/Switch";
 import { HoursForm } from "@/features/hours/HoursForm";
 import type { Day } from "@/features/hours/slots";
 import { fieldToCents } from "@/features/appointments/PaymentFields";
 import { isServiceColor, SERVICE_COLORS, type ServiceColor } from "@/features/services/catalog";
+import { canOwnOffers } from "@/features/wallet/offer-scope";
 import { formatBRL } from "@/lib/dates";
 import { ERROR_MESSAGES, type ErrorCode } from "@/lib/errors";
 import { maskMoney } from "@/lib/money";
@@ -131,6 +133,7 @@ type TermsDraft = {
   salonPct: string;
   rent: string;
   rentPeriod: RentPeriod;
+  canOwnOffers: boolean | null;
 };
 
 const draftOf = (t: Terms): TermsDraft => ({
@@ -140,11 +143,12 @@ const draftOf = (t: Terms): TermsDraft => ({
   salonPct: pctText(t.salonPct),
   rent: t.rentCents ? maskMoney(String(t.rentCents)) : "",
   rentPeriod: t.rentPeriod ?? "month",
+  canOwnOffers: t.canOwnOffers ?? null,
 });
 
 /** Rascunho → Terms (só os campos do vínculo escolhido). NaN numa % vira erro na validação do servidor. */
 function termsOf(d: TermsDraft): Terms {
-  const base: Terms = { ...DEFAULT_TERMS, bond: d.bond, payoutTo: "salon" };
+  const base: Terms = { ...DEFAULT_TERMS, bond: d.bond, payoutTo: "salon", canOwnOffers: d.canOwnOffers };
   if (d.bond === "employee")
     return { ...base, commissionPct: pctOf(d.commissionPct), salaryCents: fieldToCents(d.salary) };
   if (d.bond === "partner") return { ...base, salonPct: pctOf(d.salonPct) };
@@ -419,6 +423,21 @@ export function ProfessionalSheet({
                   ) : null}
                 </div>
               ))}
+            </div>
+          </section>
+
+          <section className="grid gap-2" aria-label="Planos">
+            <p className={sectionLabel}>Planos</p>
+            <div className="flex min-h-14 items-center gap-3 rounded-2xl border-[1.5px] border-line bg-surface px-4 py-3">
+              <span className="min-w-0 flex-1">
+                <b className="block">Pode criar os próprios pacotes e promoções</b>
+                <span className="block text-sm font-semibold text-muted">Só para ela. Você vê e pode pausar.</span>
+              </span>
+              <Switch
+                checked={canOwnOffers(draft.bond, draft.canOwnOffers)}
+                label="Pode criar os próprios pacotes e promoções"
+                onChange={(v) => set("canOwnOffers", v)}
+              />
             </div>
           </section>
 

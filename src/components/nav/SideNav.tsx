@@ -7,6 +7,7 @@ import { useRef, useState } from "react";
 import { Icon } from "@/components/ui/Icon";
 import { openNewAppointment } from "@/features/appointments/QuickBook";
 import type { Role } from "@/features/team/permissions";
+import { openSearch } from "@/features/search/open";
 import { NAV_ICONS } from "./nav-icons";
 import type { WhatsAppState } from "@/features/shell/status";
 import { ADMIN_NAV_ITEM, isNavActive, navFor, type NavEntry, type NavIconKey } from "./nav-items";
@@ -45,6 +46,7 @@ function NavIcon({ name }: { name: NavIconKey }) {
 export function SideNav({
   role = "owner",
   activePros = 1,
+  ownsOffers = false,
   studioName,
   userName = null,
   userEmail = null,
@@ -61,6 +63,8 @@ export function SideNav({
   role?: Role;
   /** Profissionais ativas: com 2 ou mais aparecem Gestão e o selo Admin. */
   activePros?: number;
+  /** Profissional com a chave de criar ofertas: mostra Planos. */
+  ownsOffers?: boolean;
   studioName: string | null;
   /** Nome de quem está logado, embaixo de "bubbly". Vazio = linha some. */
   userName?: string | null;
@@ -157,6 +161,22 @@ export function SideNav({
       className="sidenav"
     >
       <SideNavBrand href="/agenda" label="Bubbly, início" subtitle={userName} />
+      <button
+        type="button"
+        className="sidenav-link sidenav-search"
+        title="Buscar (Ctrl K)"
+        data-tip-title="Buscar no Bubbly"
+        data-tip-hint="Telas, seções e folhas do app."
+        onClick={() => openSearch()}
+      >
+        <Icon name="search" size={22} className="sidenav-icon" />
+        <span data-sn-text className="sr-only xl:not-sr-only xl:flex-1 xl:whitespace-nowrap xl:text-left">
+          Buscar no Bubbly
+        </span>
+        <kbd aria-hidden="true" className="sidenav-kbd">
+          Ctrl K
+        </kbd>
+      </button>
       <button type="button" className="sidenav-new" title="Novo agendamento (N)" onClick={() => openNewAppointment()}>
         <NavIcon name="novo" />
         <span data-sn-text className="sr-only xl:not-sr-only xl:flex-1 xl:whitespace-nowrap xl:text-left">
@@ -168,7 +188,7 @@ export function SideNav({
       </button>
       <div ref={listRef} className="sidenav-scroll">
         <span aria-hidden="true" className="sidenav-indicator" />
-        {navFor(role, activePros).map((g) => (
+        {navFor(role, activePros, ownsOffers).map((g) => (
           // Sem role="group"/aria-label: "Início" viraria um 2º rótulo na página e brigaria com o campo Início
           // dos formulários (getByLabel). O título fica como texto lido antes da lista.
           <div key={g.group} className="sidenav-group">

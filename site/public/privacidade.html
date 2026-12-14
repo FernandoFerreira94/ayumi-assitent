@@ -70,13 +70,15 @@
     <h2>2. Quais dados coletamos</h2>
     <ul>
       <li><strong>Conta:</strong> nome, e-mail, foto do perfil (se entrar com Google), senha (guardada só como código criptográfico, nunca em texto), nome do estabelecimento, telefone comercial, endereço do estabelecimento (se você informar), segmentos e preferências do app.</li>
-      <li><strong>Clientes:</strong> nome, telefone (opcional, para quem não usa WhatsApp), Instagram (opcional), e-mail (opcional), observações que você escrever e o histórico de atendimentos, pagamentos, créditos e pacotes.</li>
+      <li><strong>Clientes:</strong> nome, telefone (opcional, para quem não usa WhatsApp), Instagram (opcional), aniversário (só dia e mês, sem o ano; informado por você ou pelo próprio cliente num link enviado no WhatsApp), e-mail (opcional), observações que você escrever e o histórico de atendimentos, pagamentos, créditos e pacotes.</li>
       <li><strong>Agenda e estabelecimento:</strong> agendamentos, serviços, valores, descontos, sinais, pacotes, despesas, horários de atendimento, pausas e bloqueios.</li>
       <li><strong>Mensagens do WhatsApp:</strong> as mensagens trocadas entre o número do estabelecimento e os clientes sobre agendamentos e lembretes.</li>
       <li><strong>Dados do Google</strong>, só se você conectar: veja a <a href="#google">seção 5</a>.</li>
       <li><strong>Avisos no celular:</strong> o endereço técnico de notificação do aparelho e, se você ligar a previsão do tempo, a localização aproximada do celular.</li>
       <li><strong>Dados técnicos:</strong> registros de acesso (data, hora, IP e aparelho) e registros de erros, para segurança e correção de problemas.</li>
     </ul>
+    <p><strong>Agendamento pelo link público do estabelecimento.</strong> Quando o cliente marca horário pelo link do estabelecimento, pedimos o telefone, o nome (só na primeira vez) e, se o cliente quiser, o aniversário (apenas dia e mês). Para confirmar que o telefone é do cliente, um código de 6 dígitos é enviado pelo WhatsApp do próprio estabelecimento e vale 10 minutos. Do código guardamos apenas um resumo criptográfico (hash), nunca o código em si. Códigos antigos são apagados depois de 1 dia. Para limitar pedidos em excesso, contamos as tentativas por hora usando apenas o hash do telefone e do IP, sem guardar o IP nem o telefone em texto claro nessa contagem. Os dados do agendamento vão para a agenda daquele estabelecimento, e o cliente pode receber a confirmação do agendamento pelo WhatsApp. Quem não quiser mais receber mensagens pode pedir ao estabelecimento para parar.</p>
+    <p>Se o cliente deixar marcado "Lembrar neste celular", guardamos um cookie (httpOnly, válido por 180 dias) com apenas um código aleatório; no nosso banco fica só o hash desse código, ligado ao telefone daquele estabelecimento. "Não é você?" apaga o aparelho lembrado e o cookie. O histórico de visitas só aparece nesse aparelho já confirmado. Quando o estabelecimento aceita pagamento pelo link, o cliente paga pelo Mercado Pago do próprio estabelecimento: a Bubbly não vê nem guarda dados do cartão.</p>
   </section>
 
   <section id="uso" class="glass">
