@@ -5,6 +5,7 @@ import { withTenant } from "@/db/client";
 import { monthRange } from "@/features/finance/period";
 import { getHours } from "@/features/hours/core";
 import { getFeatures } from "@/features/salon/features";
+import { monthSummaryOf } from "@/features/team/commission";
 import { loadCommissions } from "@/features/team/commission-server";
 import { listPayouts, listPendingInvites, listProfessionals, listTerms } from "@/features/team/core";
 import { membersOf } from "@/features/team/membership";
@@ -65,19 +66,7 @@ export default async function EquipePage({ searchParams }: PageProps<"/equipe">)
       terms: terms?.get(p.id) ?? null,
       payout: payouts?.get(p.id) ?? null,
       payroll: owner && features.commissionEnabled ? { own: p.payrollPeriod, salon: features.payrollPeriod } : null,
-      month: row
-        ? {
-            services: row.services,
-            receivedCents: row.receivedCents,
-            professionalCents: row.professionalCents,
-            salonCents: row.salonCents,
-            rentCents: row.rentCents,
-            salaryCents: row.salaryCents,
-            workedDays: row.workedDays,
-            direction: row.direction,
-            balanceCents: row.balanceCents,
-          }
-        : null,
+      month: row ? monthSummaryOf(row) : null,
     };
   });
   const managers: TeamManager[] = managerRows(members);

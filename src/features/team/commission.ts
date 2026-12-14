@@ -29,6 +29,31 @@ export type CommissionRow = {
   balanceCents: number;
 };
 
+/** Resumo do mês de uma profissional na Equipe (só a dona recebe). Os três valores vêm null no aluguel. */
+export type MonthSummary = Pick<
+  CommissionRow,
+  "services" | "rentCents" | "salaryCents" | "workedDays" | "direction" | "balanceCents"
+> & { receivedCents: number | null; professionalCents: number | null; salonCents: number | null };
+
+/**
+ * O que da linha de comissão vai para o navegador da dona. No aluguel o dinheiro dos clientes é privado da
+ * profissional (D1): só saem o aluguel, o saldo (o que o salão segurou menos o aluguel) e as contagens.
+ */
+export function monthSummaryOf(row: CommissionRow): MonthSummary {
+  const hers = row.bond === "rent";
+  return {
+    services: row.services,
+    receivedCents: hers ? null : row.receivedCents,
+    professionalCents: hers ? null : row.professionalCents,
+    salonCents: hers ? null : row.salonCents,
+    rentCents: row.rentCents,
+    salaryCents: row.salaryCents,
+    workedDays: row.workedDays,
+    direction: row.direction,
+    balanceCents: row.balanceCents,
+  };
+}
+
 type Raw = {
   id: string;
   name: string;

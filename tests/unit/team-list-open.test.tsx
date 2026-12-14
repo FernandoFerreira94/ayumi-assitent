@@ -2,6 +2,7 @@ import { render, screen, within } from "@testing-library/react";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import { DEFAULT_HOURS } from "@/features/hours/slots";
 import type { TeamMember } from "@/features/team/TeamList";
+import { DEFAULT_TERMS } from "@/features/team/terms";
 
 vi.mock("@/features/team/actions", () => ({
   addProfessional: vi.fn(),
@@ -53,6 +54,31 @@ describe("TeamList com ?p=", () => {
     list("p-lu");
     const sheet = await screen.findByRole("dialog");
     expect(within(sheet).getByLabelText("Nome")).toHaveValue("Lu");
+  });
+
+  it("aluguel: a coluna Recebido mostra um traço, sem valor", () => {
+    const month = {
+      services: 3,
+      receivedCents: null,
+      professionalCents: null,
+      salonCents: null,
+      rentCents: 30000,
+      salaryCents: null,
+      workedDays: 3,
+      direction: "receive_from_professional" as const,
+      balanceCents: -30000,
+    };
+    render(
+      <TeamList
+        team={[{ ...member("p-lu", "Lu"), terms: { ...DEFAULT_TERMS, bond: "rent" }, month }]}
+        adminInvites={[]}
+        admins={0}
+        canInviteAdmin
+        viewer="owner"
+      />,
+    );
+    const cells = within(screen.getByRole("row", { name: /Lu/ })).getAllByRole("cell");
+    expect(cells[4]).toHaveTextContent(/^—$/);
   });
 
   it("id que não é da equipe não abre nada", () => {

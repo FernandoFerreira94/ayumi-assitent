@@ -24,7 +24,7 @@ import {
   setProfessionalPeriod,
   type InviteLink,
 } from "./actions";
-import type { CommissionRow } from "./commission";
+import type { MonthSummary } from "./commission";
 import { ownPixKey, PAYOUT_DETAILS_MAX, PAYOUT_LABEL, PAYOUT_METHODS, PIX_KEY_MAX, type Payout, type PayoutMethod } from "./payout";
 import { DEFAULT_TERMS, type Bond, type RentPeriod, type Terms } from "./terms";
 
@@ -32,19 +32,7 @@ export { Dot } from "./Dot";
 
 export type TeamRole = "owner" | "admin" | "professional";
 
-/** Resumo do mês de uma profissional (só chega para a dona, com a comissão ligada). */
-export type MonthSummary = Pick<
-  CommissionRow,
-  | "services"
-  | "receivedCents"
-  | "professionalCents"
-  | "salonCents"
-  | "rentCents"
-  | "salaryCents"
-  | "workedDays"
-  | "direction"
-  | "balanceCents"
->;
+export type { MonthSummary };
 
 export type TeamMember = {
   id: string;
@@ -764,12 +752,12 @@ function MonthCard({
             {formatBRL(Math.abs(month.balanceCents))}
           </p>
           <div className="mt-2 grid">
-            {/* No aluguel o faturamento é dela */}
-            {terms.bond !== "rent" ? <Row label="Recebido" value={formatBRL(month.receivedCents)} /> : null}
-            {terms.bond === "partner" ? (
+            {/* No aluguel o faturamento é dela (o servidor manda null) */}
+            {terms.bond !== "rent" && month.receivedCents != null ? <Row label="Recebido" value={formatBRL(month.receivedCents)} /> : null}
+            {terms.bond === "partner" && month.salonCents != null ? (
               <Row label={`Parte do estabelecimento (${pctText(terms.salonPct ?? 0)}%)`} value={formatBRL(month.salonCents)} />
             ) : null}
-            {terms.bond === "employee" && terms.commissionPct ? (
+            {terms.bond === "employee" && terms.commissionPct && month.professionalCents != null ? (
               <Row label={`Comissão (${pctText(terms.commissionPct)}%)`} value={formatBRL(month.professionalCents)} />
             ) : null}
             {terms.bond === "employee" && month.salaryCents ? (

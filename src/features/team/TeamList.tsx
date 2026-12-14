@@ -194,7 +194,7 @@ export function TeamList({
                   ) : null}
                   {money ? (
                     <td className="px-3 py-3 text-right tabular-nums">
-                      {t.month ? formatBRL(t.month.receivedCents) : <span className="text-muted">—</span>}
+                      {t.month?.receivedCents != null ? formatBRL(t.month.receivedCents) : <span className="text-muted">—</span>}
                     </td>
                   ) : null}
                   {money ? (

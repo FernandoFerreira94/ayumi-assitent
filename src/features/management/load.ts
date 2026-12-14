@@ -239,6 +239,8 @@ export async function loadManagement(
       const c = seeMoney ? (byId.get(s.professionalId) ?? NO_MONEY) : undefined;
       // A dona não acerta com ela mesma: recebido e ticket sim, parte e saldo não
       const settles = c && !isOwner;
+      // D1: o dinheiro dos clientes de quem aluga é dela. O salão vê o acerto (aluguel e o que ele segurou), nada mais
+      const earned = c && (s.bond !== "rent" || isOwner) ? c : undefined;
       return {
         professionalId: s.professionalId,
         name: s.name,
@@ -248,9 +250,9 @@ export async function loadManagement(
         appointments: s.done,
         occupancyPct: occupancy(s.bookedMinutes, open),
         noShowPct: noShowRate(s.done, s.noShow),
-        receivedCents: c ? c.receivedCents : null,
-        shareCents: settles ? c.professionalCents : null,
-        ticketCents: c && c.services > 0 ? Math.round(c.receivedCents / c.services) : null,
+        receivedCents: earned ? earned.receivedCents : null,
+        shareCents: earned && !isOwner ? earned.professionalCents : null,
+        ticketCents: earned && earned.services > 0 ? Math.round(earned.receivedCents / earned.services) : null,
         balanceCents: settles ? c.balanceCents : null,
         direction: settles ? c.direction : null,
         topServices: tops.get(s.professionalId) ?? [],
