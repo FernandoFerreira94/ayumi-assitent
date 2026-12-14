@@ -23,27 +23,27 @@ export const MONEY_TONE: Record<RowMoney["kind"], string> = {
 /** Selo: o papel do login; sem login, convite pendente ou profissional. */
 export const badgeOf = (t: TeamMember) => t.role ?? (t.invitedUntil ? "pending" : "professional");
 
-/** O vínculo em uma linha (só a dona sabe qual é) e o convite em aberto. */
-export function bondText(t: TeamMember, viewer: "owner" | "admin"): string {
+/** O vínculo em uma linha (só a dona sabe qual é) e o convite em aberto (na lista curta, fica só no perfil). */
+export function bondText(t: TeamMember, viewer: "owner" | "admin", short = false): string {
   const base =
     t.role === "owner"
       ? viewer === "owner"
         ? "Você · atende"
         : "Responsável · atende"
       : t.terms
-        ? bondLine(t.terms)
+        ? bondLine(t.terms, short)
         : "atende";
-  return !t.access && t.invitedUntil ? `${base} · convite até ${day(t.invitedUntil)}` : base;
+  return !short && !t.access && t.invitedUntil ? `${base} · convite até ${day(t.invitedUntil)}` : base;
 }
 
 /** Como a pessoa está agora, com a bolinha na cor do estado. */
-export function NowLine({ t }: { t: TeamMember }) {
+export function NowLine({ t, short = false }: { t: TeamMember; short?: boolean }) {
   const now: NowStatus | undefined = t.active ? t.overview?.now : { kind: "inactive" };
   if (!now) return null;
   return (
     <span className={`flex min-w-0 items-center gap-1.5 text-xs font-bold ${NOW_TONE[now.kind]}`}>
       <span aria-hidden="true" className="size-2 shrink-0 rounded-full bg-current" />
-      <span className="truncate">{nowLabel(now)}</span>
+      <span className="truncate">{nowLabel(now, short)}</span>
     </span>
   );
 }
@@ -92,9 +92,9 @@ export function TeamRow({
           {badge === "admin" || badge === "pending" ? <RoleBadge role={badge} /> : null}
         </span>
         {viewer === "owner" ? (
-          <span className="block truncate text-xs font-semibold text-muted">{bondText(t, viewer)}</span>
+          <span className="block truncate text-xs font-semibold text-muted">{bondText(t, viewer, true)}</span>
         ) : null}
-        <NowLine t={t} />
+        <NowLine t={t} short />
       </span>
       {money || o ? (
         <span className="w-28 shrink-0 text-right">

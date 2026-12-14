@@ -115,10 +115,12 @@ describe("Equipe: lista com resumo + perfil", () => {
     list();
     expect(row("Bia")).toHaveTextContent(/R\$\s588/);
     expect(row("Bia")).toHaveTextContent("a pagar · 38 atend.");
-    expect(row("Bia")).toHaveTextContent("Atendendo · Ana até 15h");
+    expect(row("Bia")).toHaveTextContent("Atendendo até 15h");
+    expect(row("Bia")).not.toHaveTextContent("Ana até");
     expect(row("Bia")).toHaveTextContent("71%");
     const p = profile("Bia");
     expect(p.getByText(/2º em atendimentos/)).toBeInTheDocument();
+    expect(p.getByText("Atendendo · Ana até 15h")).toBeInTheDocument();
     expect(p.getByText("A pagar em dezembro")).toBeInTheDocument();
     expect(p.getByText("▲ 12%")).toBeInTheDocument();
     expect(p.getByRole("link", { name: /Ver na Gestão/ })).toHaveAttribute("href", "/gestao");

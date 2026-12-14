@@ -118,11 +118,11 @@ export const brlShort = (cents: number) =>
       )
     : formatBRL(cents);
 
-/** O vínculo em uma linha, para a lista da equipe ("Parceira · salão 30%"). */
-export function bondLine(t: Terms): string {
-  if (t.bond === "partner") return `Parceria · estabelecimento ${pctText(t.salonPct ?? 0)}%`;
+/** O vínculo em uma linha; `short` (lista da equipe) deixa de fora o que o perfil já mostra. */
+export function bondLine(t: Terms, short = false): string {
+  if (t.bond === "partner") return `Parceria · ${short ? "" : "estabelecimento "}${pctText(t.salonPct ?? 0)}%`;
   if (t.bond === "rent")
-    return t.rentCents && t.rentPeriod ? `Aluguel · ${brlShort(t.rentCents)}/${PERIOD[t.rentPeriod].short}` : "Aluguel";
+    return !short && t.rentCents && t.rentPeriod ? `Aluguel · ${brlShort(t.rentCents)}/${PERIOD[t.rentPeriod].short}` : "Aluguel";
   return t.commissionPct ? `CLT · ${pctText(t.commissionPct)}%` : "CLT";
 }
 

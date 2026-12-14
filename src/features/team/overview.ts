@@ -47,16 +47,17 @@ export function nowStatus({
   return { kind: "free", today: today.length, freeAt: last > now ? hourLabel(last) : null };
 }
 
-export function nowLabel(s: NowStatus): string {
+/** `short`: a linha da lista, que não pode quebrar no celular; o perfil mostra o texto completo. */
+export function nowLabel(s: NowStatus, short = false): string {
   switch (s.kind) {
     case "busy":
-      return `Atendendo · ${s.client} até ${s.until}`;
+      return short ? `Atendendo até ${s.until}` : `Atendendo · ${s.client} até ${s.until}`;
     case "free":
-      return s.freeAt ? `${s.today} hoje · livre às ${s.freeAt}` : `${s.today} hoje`;
+      return s.freeAt ? `${s.today} hoje · livre ${short ? "" : "às "}${s.freeAt}` : `${s.today} hoje`;
     case "off":
       return "Folga hoje";
     case "invite":
-      return "Ainda sem acesso ao app";
+      return short ? "Sem acesso ao app" : "Ainda sem acesso ao app";
     case "inactive":
       return "Desativado";
   }

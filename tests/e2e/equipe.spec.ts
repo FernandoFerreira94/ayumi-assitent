@@ -227,7 +227,7 @@ test("dona liga a comissão, define a Bia como parceira com 30% e vê Este mês"
   // Salvar volta ao perfil; fechando a folha, a linha já mostra o vínculo novo
   await expect(sheet.getByText("Atendimentos nos últimos 6 meses")).toBeVisible();
   await page.keyboard.press("Escape");
-  await expect(page.getByRole("button", { name: new RegExp(nome) })).toContainText("Parceria · estabelecimento 30%");
+  await expect(page.getByRole("button", { name: new RegExp(nome) })).toContainText("Parceria · 30%");
 
   const [p] = await sql`select bond, salon_pct, terms_saved_at from professionals where id = ${bia}`;
   await sql.end();

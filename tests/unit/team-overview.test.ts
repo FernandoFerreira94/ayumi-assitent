@@ -114,3 +114,11 @@ describe("rowMoney: o valor do mês na linha", () => {
     expect(rowMoney({ role: "professional", month: null }, true)).toBeNull();
   });
 });
+
+describe("textos curtos da linha da lista", () => {
+  it("cabem em uma linha: sem cliente, sem \"às\" e sem \"Ainda\"", () => {
+    expect(nowLabel({ kind: "busy", client: "Ana", until: "15h" }, true)).toBe("Atendendo até 15h");
+    expect(nowLabel({ kind: "free", today: 7, freeAt: "17h" }, true)).toBe("7 hoje · livre 17h");
+    expect(nowLabel({ kind: "invite" }, true)).toBe("Sem acesso ao app");
+  });
+});
