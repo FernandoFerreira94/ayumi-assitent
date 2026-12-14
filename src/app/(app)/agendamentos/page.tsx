@@ -5,12 +5,13 @@ import { PageShell } from "@/components/ui/PageShell";
 import { withTenant } from "@/db/client";
 import { listAhead, MAX_ROWS, professionalAppointments } from "@/features/appointments/agendamentos";
 import { DepositAgenda, type AgendaItem } from "@/features/appointments/DepositAgenda";
-import { isGroup, isPeriod, rangeFilter } from "@/features/appointments/deposit-list";
+import { isGroup, isPeriod, isProParam, rangeFilter, type ProOption } from "@/features/appointments/deposit-list";
 import { paymentView } from "@/features/appointments/payment";
 import { rangeLabel } from "@/features/management/period";
 import { todayStr } from "@/lib/dates";
 import { phoneLabel } from "@/lib/phone";
 import { canSeeMoney } from "@/features/team/access";
+import { listProfessionals } from "@/features/team/core";
 import { requireTenantFor } from "@/lib/tenant";
 
 export const metadata: Metadata = { title: "Agendamentos" };
@@ -20,6 +21,7 @@ export const metadata: Metadata = { title: "Agendamentos" };
  * `?profissional=&de=&ate=` ("Ver atendimentos" da Gestão): só os dela no intervalo, passado incluído. A profissional
  * não abre esta tela (`requireTenantFor`); id de outro salão ou inválido cai na lista normal. A gerente vê a lista
  * sem R$: a soma dos concluídos do intervalo seria o "Recebido" que a Gestão esconde dela.
+ * Com 2 ou mais profissionais ativas a lista separa por elas; `?quem=` guarda a escolhida.
  */
 export default async function AgendamentosPage({
   searchParams,
@@ -32,6 +34,8 @@ export default async function AgendamentosPage({
   const filter = rangeFilter(sp);
   const one = filter ? await withTenant(tenantId, (tx) => professionalAppointments(tx, tenantId, filter)) : null;
   const rows = one ? one.rows : await withTenant(tenantId, (tx) => listAhead(tx, new Date()));
+  const active = one ? [] : (await withTenant(tenantId, (tx) => listProfessionals(tx))).filter((p) => p.active);
+  const pros: ProOption[] = active.length > 1 ? active.map(({ id, name, color }) => ({ id, name, color })) : [];
 
   const items: AgendaItem[] = rows.map((r) => ({
     id: r.id,
@@ -44,6 +48,7 @@ export default async function AgendamentosPage({
     serviceName: r.serviceName,
     priceCents: r.priceCents,
     status: r.status,
+    professionalId: r.professionalId,
     payment: paymentView(r),
   }));
 
@@ -77,6 +82,8 @@ export default async function AgendamentosPage({
             initialGroup={isGroup(sp.sinal) ? sp.sinal : null}
             fixedRange={Boolean(one)}
             hideMoney={Boolean(one) && !canSeeMoney(role)}
+            pros={pros}
+            initialPro={isProParam(sp.quem, pros) ? sp.quem : null}
           />
         </>
       )}
