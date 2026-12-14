@@ -28,7 +28,7 @@ describe("TEMPLATE_VARS (spec 4.5)", () => {
       link_vencido: ["nome", "data", "hora"],
       pacote: ["nome", "servico", "sessoes"],
       pagamento_recebido: ["nome", "valor"],
-      convite_conversa: ["nome", "salao"],
+      preco_alterado: ["nome", "servico", "data", "hora", "valor"],
       aniversario: ["nome"],
     });
   });
