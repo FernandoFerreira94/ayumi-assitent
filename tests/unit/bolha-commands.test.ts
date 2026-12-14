@@ -69,7 +69,12 @@ describe("menu", () => {
   it("opções com resposta fixa têm texto", () => {
     for (const n of [1, 2, 3, 5]) expect(menuAnswer(n)).toBeTruthy();
   });
-  it("planos sem valor enquanto os preços estão pendentes", () => {
-    expect(menuAnswer(2)).not.toMatch(/R\$/);
+  it("planos com os valores da tabela e a Agenda automática sem preço", () => {
+    const a = menuAnswer(2) ?? "";
+    expect(a).toContain("R$ 39,90/mês");
+    expect(a).toMatch(/Agenda automática \(adicional\): em desenvolvimento/);
+  });
+  it("opção 5 orienta quem já usa o app", () => {
+    expect(menuAnswer(5)).toContain("Ajustes > WhatsApp");
   });
 });

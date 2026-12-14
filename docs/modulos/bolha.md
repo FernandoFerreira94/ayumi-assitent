@@ -1,6 +1,6 @@
 # Bolha (mascote, IA do WhatsApp do salão e bot da Bubbly)
 
-**Atualizado em 07/12/2026 (main em #384).** Ficha única de tema: junta o que antes estava em duas fichas. Só fatos conferidos no código da `main`; o que é só plano vem marcado. Detalhes de leitura de respostas em [whatsapp.md](whatsapp.md), [lembretes.md](lembretes.md) e [avisos-push.md](avisos-push.md).
+**Atualizado em 14/12/2026 (Parte B: base de suporte).** Ficha única de tema: junta o que antes estava em duas fichas. Só fatos conferidos no código da `main`; o que é só plano vem marcado. Detalhes de leitura de respostas em [whatsapp.md](whatsapp.md), [lembretes.md](lembretes.md) e [avisos-push.md](avisos-push.md).
 
 **Legenda de status:** **No ar** = código na `main`. **Só no Empresa** = apenas em `origin/claude/empresa`. **Planejado** = decisão ou texto de produto, não está no código.
 
@@ -134,7 +134,11 @@ Conferido com a main em #384 (07/12/2026). Spec: `docs/superpowers/specs/2026-12
 ## O que o bot faz
 
 - Responde só a quem escreveu primeiro (nunca inicia conversa). Tom leve e próximo, frases curtas, no máximo um emoji.
-- Fala só da Bubbly, com base fixa (`knowledge.ts`): o que é, funções, planos, grátis até 31/12 e 14 dias de teste a partir de 01/01, como começar, perguntas frequentes e o que o produto **não** faz (nota fiscal, maquininha, mensagem em massa, ligação).
+- Atende dois públicos (14/12): quem já usa a Bubbly (suporte: onde fica cada função, passos para os problemas comuns, chama uma pessoa no que é de conta) e quem quer conhecer.
+- Fala só da Bubbly, com base fixa (`knowledge.ts`): o que é, funções e onde ficam no app, como resolver os problemas comuns, planos com os preços de `billing/plans.json`, teste grátis de `launch.ts` + `billing/trial.ts`, perguntas frequentes e o que o produto **não** faz (nota fiscal, maquininha, mensagem em massa, ligação, Agenda automática).
+- **Não vê a conta de ninguém** (ainda): problema de cobrança, pagamento, acesso, dados ou erro vai para uma pessoa (`handoff`). A consulta a dados da conta, só leitura e depois de confirmar o dono do número, é a próxima fase (ver Pendente).
+- **Agenda automática:** o agente que agenda é outro projeto, ainda não desenvolvido. Com `AUTO_AGENDA_LIVE = false` (`knowledge.ts`) o bot diz "em desenvolvimento", sem preço nem data.
+- Nunca diz que o app é novo nem "estamos lançando" (pedido do Fernando, 14/12): vende pelas dores.
 - Manda um dos 3 vídeos (Simples, Agenda automática, Empresa) **só quando a pessoa pede**. Sem URL de vídeo configurada, manda o link do site.
 - Primeira resposta a um número novo traz o aviso: "Sou a Bolha, assistente virtual da Bubbly. Para parar, mande PARAR."
 - Não ouve áudio nem vê imagem: pede para escrever e oferece o menu.
@@ -151,7 +155,7 @@ Conferido com a main em #384 (07/12/2026). Spec: `docs/superpowers/specs/2026-12
 8. Senão, Haiku (`reply.ts`) com a base fixa em cache e as últimas 10 mensagens. Falha, timeout (8 s), sem chave ou saída fora do formato = menu numerado.
 9. Pausa de 1 a 3 s antes de cada envio (ritmo de gente, para o número não parecer disparo).
 
-Menu numerado (reserva, `menu.ts`): 1 O que é a Bubbly, 2 Planos e valores, 3 Teste grátis, 4 Vídeo, 5 Lembretes pelo WhatsApp, 6 Falar com uma pessoa.
+Menu numerado (reserva, `menu.ts`): 1 O que é a Bubbly, 2 Planos e valores, 3 Teste grátis, 4 Vídeo, 5 Ajuda com o app (já uso a Bubbly), 6 Falar com uma pessoa.
 
 ## Quem decide: bot, equipe ou a pessoa
 
@@ -172,7 +176,8 @@ Não existe tela de aprovação nem de liberação da dona para a Bolha da Bubbl
 
 - 30 respostas com IA por telefone por dia (fuso de São Paulo) e teto global `BOLHA_DAILY_AI_CAP` (padrão 2.000). Depois disso, menu numerado. Contagem no Postgres, nunca em memória.
 - `max_tokens` 350, texto de saída até 600 caracteres, mensagem da pessoa cortada em 1.000 caracteres antes do modelo, saída JSON validada (`parseBolhaOutput`).
-- Enquanto `PLANS_BOLHA.pending` for `true`, nenhum valor em reais sai: a regra do prompt e a rede de segurança `sanitizeOutput` trocam preço por "os valores estão sendo atualizados". Hoje o campo **segue `true`** no código.
+- Preços: `PLANS_BOLHA` é gerado de `billing/plans.json` (fonte única) e está com `pending: false` desde 14/12. Com `pending: true` nenhum valor em reais sai (regra do prompt + `sanitizeOutput`), para quando a tabela estiver em revisão.
+- Log `bolha_reply` com `inTokens`, `outTokens`, `cacheRead`, `cacheWrite` (custo e conferência do cache), sem texto nem telefone.
 - Log sem texto de conversa nem telefone (só `bolha_reply` com `handoff` e `video`, e falhas por código).
 - Guarda de 90 dias (`purgeBolha`, chamada por `retention/run.ts`): apaga mensagens antigas e contatos sem mensagem.
 - Nunca citar o Fernando como fundador ou referência (regra da marca, vale no prompt).
@@ -215,7 +220,7 @@ Três roteiros de 30 a 45 s, vertical 9:16, MP4 até 16 MB, sem locução, legen
 ## Pendente (nada disso está pronto em 07/12)
 
 1. **Instância na Evolution:** chip dedicado, instância (ex.: `bubbly-bolha`), webhook com token e `BOLHA_INSTANCE` no app. Enquanto faltar, a rota responde 404 e o bot não atende ninguém.
-2. **Preços:** os roteiros já trazem a tabela final, mas `PLANS_BOLHA` continua `pending: true` e sem valores. A decisão citada nos roteiros (`docs/decisoes/precos-finais-2026-12-07.md`) não existe neste repositório.
+2. **Consulta à conta (próxima fase):** ferramentas só de leitura (WhatsApp conectado, plano e fim do teste, avisos que falharam), depois de confirmar que o número é do dono da conta. Forma de confirmar ainda a decidir. Casos de teste em `docs/bolha/casos-de-teste.md`.
 3. **Vídeos:** gravar, editar e subir os 3 arquivos; preencher as envs.
 4. **Fora do v1:** áudio transcrito, imagens, criar conta ou cobrar pelo WhatsApp, iniciar conversa, API oficial da Meta (avaliar depois).
 5. **Plano, não existe no código:** painel de aprovação/liberação da dona, central que governa o atendimento do salão, editor das mensagens da Bolha, botão de assumir/devolver conversa, "Agenda automática" (IA que marca, remarca e cancela sozinha; adicional pago, ver [plano-empresa.md](plano-empresa.md) e `docs/decisoes/proposta-planos-precos.md`).
@@ -245,7 +250,7 @@ Três roteiros de 30 a 45 s, vertical 9:16, MP4 até 16 MB, sem locução, legen
 | IA lê comprovante do sinal | **No ar** |
 | "Haiku lê todas as respostas, sem menu 1/2/3" (#299) | **Só no histórico do Empresa e substituído**: a decisão de 03/12 manteve o menu; hoje `main` e Empresa mandam 1/2/3 |
 | Bolha da Bubbly (bot de vendas): código, migration 0111, testes | **No ar** (PR #363, em produção) |
-| Bolha da Bubbly atendendo de verdade | **Pendente**: chip e instância `BOLHA_INSTANCE`, valores finais em `PLANS_BOLHA` (hoje `pending: true`), 3 vídeos gravados |
+| Bolha da Bubbly atendendo de verdade | **Pendente**: chip e instância `BOLHA_INSTANCE` (Evolution, número a comprar), 3 vídeos gravados. Base de suporte e preços prontos (14/12) |
 | Agenda automática (IA marca, remarca e cancela sozinha) | **Planejado, não está no código** (só a coluna `addon_agenda_automatica` no Empresa) |
 | Tela para a dona escrever regras da IA e escolher o que a IA pode fazer sozinha | **Planejado, não está no código** (a coluna `ai_rules` existe; Ajustes > Mensagens > "Leitura das respostas" é só um cartão informativo) |
 | Aviso aos 80% e franquia de mensagens | **Planejado, não está no código** |

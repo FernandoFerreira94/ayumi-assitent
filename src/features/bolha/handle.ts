@@ -42,7 +42,7 @@ export type BolhaResult = {
 
 const VIDEO_CAPTION: Record<VideoKey, string> = {
   simples: "Plano Simples em menos de 1 minuto 💜",
-  agenda: "Agenda automática: a IA marca pelo WhatsApp 💜",
+  agenda: "Agenda automática, em desenvolvimento: uma prévia do que vem por aí 💜",
   empresa: "Plano Empresa: o salão inteiro numa agenda 💜",
 };
 

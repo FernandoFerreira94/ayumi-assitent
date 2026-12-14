@@ -1,6 +1,7 @@
 import { describe, expect, it, vi } from "vitest";
-import { PLANS_BOLHA, knowledgeText, priceLine } from "@/features/bolha/knowledge";
-import { anthropicBolha, parseBolhaOutput, sanitizeOutput } from "@/features/bolha/reply";
+import { PLANS, autoAgendaFor } from "@/features/billing/plans";
+import { PLANS_BOLHA, brl, knowledgeText, priceLine } from "@/features/bolha/knowledge";
+import { RULES, anthropicBolha, parseBolhaOutput, sanitizeOutput, usageLog } from "@/features/bolha/reply";
 
 describe("parseBolhaOutput", () => {
   it("lê o JSON válido", () => {
@@ -51,6 +52,60 @@ describe("knowledgeText", () => {
   });
   it("sem valor em reais enquanto pendente", () => {
     expect(knowledgeText({ ...PLANS_BOLHA, pending: true })).not.toMatch(/R\$\s?\d/);
+  });
+  it("preços saem do plans.json (fonte única)", () => {
+    const ind = PLANS.find((p) => p.kind === "individual")!;
+    const k = knowledgeText();
+    expect(k).toContain(`${brl(ind.monthCents)}/mês`);
+    expect(k).toContain(`${brl(ind.yearCents)}/ano`);
+    for (const p of PLANS.filter((x) => x.kind === "empresa")) expect(k).toContain(brl(p.monthCents));
+  });
+  it("Agenda automática aparece como em desenvolvimento, sem preço", () => {
+    const k = knowledgeText();
+    const ind = PLANS.find((p) => p.kind === "individual")!;
+    expect(k).toMatch(/Agenda automática \(adicional\): Em desenvolvimento/);
+    expect(PLANS_BOLHA.plans.find((p) => p.key === "agenda")?.price).toBeNull();
+    // Nenhum "+ R$" do adicional na base enquanto ele não existe
+    expect(k.split(`+ ${brl(autoAgendaFor(ind.id).monthCents)}`)).toHaveLength(1);
+  });
+  it("traz o caminho no app das dúvidas de suporte mais comuns", () => {
+    const k = knowledgeText();
+    for (const s of ["Ajustes > WhatsApp", "Ajustes > Mensagens para o cliente", "Ajustes > Notificações", "Ajustes > Plano"])
+      expect(k).toContain(s);
+  });
+  it("não fala em app novo nem em lançamento", () => {
+    expect(knowledgeText()).not.toMatch(/acabamos de|estamos lan[cç]ando|no lan[cç]amento|app novo/i);
+  });
+  it("cabe no prompt com folga (menos de 30 mil caracteres)", () => {
+    expect(knowledgeText().length).toBeLessThan(30_000);
+  });
+});
+
+describe("brl", () => {
+  it("formata centavos e valores redondos", () => {
+    expect(brl(3990)).toBe("R$ 39,90");
+    expect(brl(39900)).toBe("R$ 399");
+    expect(brl(129900)).toBe("R$ 1.299");
+  });
+});
+
+describe("RULES", () => {
+  it("atende suporte sem ver conta e sem pedir segredo", () => {
+    expect(RULES).toMatch(/quem já usa a Bubbly/);
+    expect(RULES).toMatch(/não vê a conta/);
+    expect(RULES).toMatch(/Nunca peça senha/);
+  });
+});
+
+describe("usageLog", () => {
+  it("lê os tokens e zera o que faltar", () => {
+    expect(usageLog({ input_tokens: 120, output_tokens: 80, cache_read_input_tokens: 4000 })).toEqual({
+      inTokens: 120,
+      outTokens: 80,
+      cacheRead: 4000,
+      cacheWrite: 0,
+    });
+    expect(usageLog(undefined)).toEqual({ inTokens: 0, outTokens: 0, cacheRead: 0, cacheWrite: 0 });
   });
 });
 
