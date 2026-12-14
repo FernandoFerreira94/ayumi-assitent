@@ -36,7 +36,7 @@ const member = (id: string, name: string): TeamMember => ({
 });
 const team = [member("p-bia", "Bia"), member("p-lu", "Lu")];
 const list = (openId?: string) =>
-  render(<TeamList team={team} adminInvites={[]} admins={0} canInviteAdmin={false} openId={openId} />);
+  render(<TeamList team={team} adminInvites={[]} canInviteAdmin={false} openId={openId} />);
 
 describe("TeamList com ?p=", () => {
   beforeEach(() => {
@@ -51,10 +51,10 @@ describe("TeamList com ?p=", () => {
       }) as unknown as MediaQueryList;
   });
 
-  it("abre a folha da profissional do link (atalho da Gestão)", async () => {
+  it("no celular, abre o perfil do profissional do link (atalho da Gestão)", async () => {
     list("p-lu");
     const sheet = await screen.findByRole("dialog");
-    expect(within(sheet).getByLabelText("Nome")).toHaveValue("Lu");
+    expect(within(sheet).getByRole("region", { name: "Perfil de Lu" })).toBeInTheDocument();
   });
 
   it("id que não é da equipe não abre nada", () => {

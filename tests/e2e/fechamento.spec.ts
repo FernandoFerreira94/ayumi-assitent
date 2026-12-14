@@ -38,6 +38,7 @@ test("dona fecha a quinzena e paga com comprovante; a profissional vê Recebido 
   await page.goto("/equipe");
   await page.getByRole("button", { name: new RegExp(nome) }).click();
   const sheet = page.getByRole("dialog");
+  await sheet.getByRole("button", { name: "Editar Vínculo" }).click();
   await sheet.getByRole("radio", { name: /Parceria/ }).check();
   await sheet.getByLabel("Parte do estabelecimento").fill("30");
   await sheet.getByRole("radio", { name: "Pix", exact: true }).click();

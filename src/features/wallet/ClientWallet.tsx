@@ -234,8 +234,8 @@ type PackageMoney = {
 export type PackageCard = (PackageSessions | (PackageSessions & PackageMoney))[];
 
 /**
- * Pacotes da cliente na ficha (sessões que restam e validade) e "Vender pacote". `canSell` falso (gerente,
- * profissional): só as sessões, sem vender; sem pacote nenhum, a seção nem aparece.
+ * Pacotes da cliente na ficha (sessões que restam e validade) e "Vender pacote". `salonMoney` falso (gerente,
+ * profissional): vende e reenvia link, mas não cancela a venda (o servidor só manda o dinheiro que ela pode ver).
  */
 export function ClientPackages({
   clientId,
@@ -245,7 +245,7 @@ export function ClientPackages({
   linkEnabled = false,
   nested,
   onChanged,
-  canSell = true,
+  salonMoney = true,
 }: {
   clientId: string;
   clientName: string;
@@ -256,9 +256,8 @@ export function ClientPackages({
   linkEnabled?: boolean;
   nested: boolean;
   onChanged: () => void;
-  canSell?: boolean;
+  salonMoney?: boolean;
 }) {
-  if (!canSell && packages.length === 0) return null;
   return (
     <section aria-label="Pacotes do cliente" className="glass grid gap-2 rounded-2xl px-4 py-3">
       <div className="flex items-center gap-3">
@@ -266,21 +265,19 @@ export function ClientPackages({
           <Icon name="ticket" size={14} className="text-primary-text" />
           Pacotes
         </span>
-        {canSell ? (
-          <SellPackageSheet
-            clientId={clientId}
-            clientName={clientName}
-            linkEnabled={linkEnabled}
-            phone={phone}
-            nested={nested}
-            onSold={onChanged}
-          />
-        ) : null}
+        <SellPackageSheet
+          clientId={clientId}
+          clientName={clientName}
+          linkEnabled={linkEnabled}
+          phone={phone}
+          nested={nested}
+          onSold={onChanged}
+        />
       </div>
       {packages.length ? (
         <ul className="divide-y divide-line border-t border-line">
           {packages.map((p) => {
-            const money = canSell && "payState" in p ? p : null;
+            const money = "payState" in p ? p : null;
             const badge = money ? (
               <PackagePayBadge
                 pkg={{
@@ -301,6 +298,7 @@ export function ClientPackages({
                 clientFirstName={firstName(clientName)}
                 clientHasPhone={phone !== ""}
                 onChanged={onChanged}
+                canCancel={salonMoney}
               />
             ) : null;
             return money && money.payState !== "paid" ? (

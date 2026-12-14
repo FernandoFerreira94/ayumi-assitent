@@ -63,7 +63,7 @@ d("quem pode criar pacote e promoção (Postgres real)", () => {
     expect(await saved("Da Bia")).toEqual({ professional_ids: [bia], created_by_professional_id: bia });
   });
 
-  it("parceira não edita, pausa, exclui nem vende a oferta do salão", async () => {
+  it("parceira não edita, pausa nem exclui a oferta do salão, mas vende", async () => {
     as("professional", bia);
     const forbidden = { ok: false, code: "FORBIDDEN" };
     expect(await wallet.updatePackageTemplateAction({ id: doSalao, name: "X" })).toMatchObject(forbidden);
@@ -73,12 +73,14 @@ d("quem pode criar pacote e promoção (Postgres real)", () => {
     expect(await wallet.deleteOfferAction({ target: "package", id: doSalao, confirm: "excluir" })).toMatchObject(
       forbidden,
     );
-    expect(await wallet.sellPackageAction({ clientId: cli, templateId: doSalao, method: "pix" })).toMatchObject(
-      forbidden,
-    );
+    // Vender: cliente do recorte dela (aqui, uma que ela atendeu ou cadastrou)
+    await admin`update clients set created_by_professional_id = ${bia} where id = ${cli}`;
+    expect(await wallet.sellPackageAction({ clientId: cli, templateId: doSalao, method: "pix" })).toMatchObject({
+      ok: true,
+    });
   });
 
-  it("parceira vê as dela e as do salão sem preço; as de outra não", async () => {
+  it("na lista de venda, parceira recebe as dela e as do salão com preço; as de outra não", async () => {
     as("owner", null);
     expect(await create("Só da Ana", [ana])).toMatchObject({ ok: true });
     as("professional", bia);
@@ -86,8 +88,7 @@ d("quem pode criar pacote e promoção (Postgres real)", () => {
     if (!r.ok) throw new Error(r.code);
     const byName = new Map(r.data.templates.map((t) => [t.name, t]));
     expect([...byName.keys()].sort()).toEqual(["Da Bia", "Do salão"]);
-    expect(byName.get("Do salão")!.priceCents).toBe(0);
-    expect(byName.get("Do salão")!.pricedCents).toBe(0);
+    expect(byName.get("Do salão")!.pricedCents).toBe(16000);
     expect(byName.get("Da Bia")!.pricedCents).toBe(16000);
   });
 

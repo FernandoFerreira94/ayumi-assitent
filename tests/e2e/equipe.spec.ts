@@ -14,9 +14,12 @@ test("dona adiciona profissional, gera o convite e desativa", async ({ page }) =
   const nome = nomeUnico();
   await adicionarProfissional(page, nome);
   const row = page.getByRole("button", { name: new RegExp(nome) });
-  await expect(row).toContainText(/convite até/i);
+  await expect(row).toContainText(/sem acesso ao app/i);
+  await expect(row).toContainText("atend.");
   await row.click();
   const sheet = page.getByRole("dialog");
+  await expect(sheet.getByText("Atendimentos nos últimos 6 meses")).toBeVisible();
+  await sheet.getByRole("button", { name: "Convidar Acesso ao app" }).click();
   await expect(sheet.getByRole("button", { name: "Enviar convite" })).toBeVisible();
   await sheet.getByRole("button", { name: "Desativar profissional" }).click();
   await expect(page.getByText(`Profissional desativado: ${nome}`)).toBeVisible();
@@ -119,7 +122,7 @@ test("dona convida, a profissional entra e vê só a própria agenda", async ({ 
 
 test("dona convida uma gerente: ela vê a agenda de todas, sem Financeiro e sem Recursos", async ({ page, browser }) => {
   const sql = postgres(process.env.DATABASE_URL!, { max: 1 });
-  await salaoComBia(page, sql, "13");
+  const { nome } = await salaoComBia(page, sql, "13");
 
   // Dona: Convidar gerente gera o link
   await page.goto("/equipe");
@@ -165,6 +168,9 @@ test("dona convida uma gerente: ela vê a agenda de todas, sem Financeiro e sem 
   await ger.goto("/equipe");
   await expect(ger.getByText(/Luana/).first()).toBeVisible();
   await expect(ger.getByText(/Parceria|CLT|R\$/)).toHaveCount(0);
+  await ger.getByRole("button", { name: new RegExp(nome) }).click();
+  await expect(ger.getByRole("dialog").getByText("Atendimentos nos últimos 6 meses")).toBeVisible();
+  await expect(ger.getByText(/Parceria|CLT|R\$/)).toHaveCount(0);
   await ctx.close();
 });
 
@@ -208,13 +214,17 @@ test("dona liga a comissão, define a Bia como parceira com 30% e vê Este mês"
   await page.goto("/equipe");
   await page.getByRole("button", { name: new RegExp(nome) }).click();
   const sheet = page.getByRole("dialog");
+  await sheet.getByRole("button", { name: "Editar Vínculo" }).click();
   await sheet.getByRole("radio", { name: /Parceria/ }).check();
   await sheet.getByLabel("Parte do estabelecimento").fill("30");
   await expect(sheet.getByText("fica com 70% do valor recebido de cada atendimento.")).toBeVisible();
   await expect(sheet.getByRole("note")).toContainText("recalcula o mês inteiro");
   await sheet.getByRole("button", { name: "Salvar" }).click();
   await expect(page.getByText("Vínculo salvo")).toBeVisible();
-  await expect(page.getByRole("button", { name: new RegExp(nome) })).toContainText("Parceria · estabelecimento 30%");
+  // Salvar volta ao perfil; fechando a folha, a linha já mostra o vínculo novo
+  await expect(sheet.getByText("Atendimentos nos últimos 6 meses")).toBeVisible();
+  await page.keyboard.press("Escape");
+  await expect(page.getByRole("button", { name: new RegExp(nome) })).toContainText("Parceria · 30%");
 
   const [p] = await sql`select bond, salon_pct, terms_saved_at from professionals where id = ${bia}`;
   await sql.end();
@@ -222,6 +232,7 @@ test("dona liga a comissão, define a Bia como parceira com 30% e vê Este mês"
   expect(p!.terms_saved_at).not.toBeNull();
 
   await page.getByRole("button", { name: new RegExp(nome) }).click();
+  await sheet.getByRole("button", { name: "Editar Vínculo" }).click();
   const mes = sheet.getByRole("region", { name: /Este mês/ });
   await expect(mes).toContainText(/A pagar a Bia/);
   await expect(mes).toContainText("Parte do estabelecimento (30%)");

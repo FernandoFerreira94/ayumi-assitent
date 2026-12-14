@@ -1,16 +1,19 @@
 import { and, eq, isNotNull, isNull, ne } from "drizzle-orm";
 import type { Tx } from "@/db/client";
 import { clients } from "@/db/schema";
+import { clientScope } from "@/features/clients/scope";
 import { diffGoogle, type GPerson, type Warning } from "./google-sync-rules";
 
 /**
  * Compara as clientes do estúdio (RLS do `tx`) com os contatos do Google e aplica o que é seguro.
  * `write: false` (conta só leitura) só calcula: não liga, não atualiza.
+ * `scopeId` (profissional): só liga, atualiza e avisa as clientes do recorte dela.
  */
 export async function syncGoogleContacts(
   tx: Tx,
   people: GPerson[],
   write: boolean,
+  scopeId?: string,
 ): Promise<{ warnings: Warning[]; autoUpdated: number }> {
   const local = await tx
     .select({
@@ -23,8 +26,18 @@ export async function syncGoogleContacts(
     })
     .from(clients)
     .where(isNull(clients.anonymizedAt));
-  const { patches, warnings, autoUpdated } = diffGoogle(local, people);
+  // A comparação olha o salão todo (telefone e contato são únicos por estúdio); o recorte vale para o que sai dela
+  const diff = diffGoogle(local, people);
   if (!write) return { warnings: [], autoUpdated: 0 };
+  let { patches, warnings, autoUpdated } = diff;
+  if (scopeId) {
+    const rows = await tx.select({ id: clients.id }).from(clients).where(clientScope(scopeId));
+    const mine = new Set(rows.map((r) => r.id));
+    patches = patches.filter((p) => mine.has(p.clientId));
+    warnings = warnings.filter((w) => mine.has(w.clientId));
+    // Atualização automática é a que troca nome ou telefone (só ligar o contato não conta)
+    autoUpdated = patches.filter((p) => p.set.name !== undefined || p.set.phone !== undefined).length;
+  }
   // Normalmente poucas por checagem (só quem mudou); a primeira checagem liga as antigas de uma vez
   for (const p of patches) {
     const s = p.set;

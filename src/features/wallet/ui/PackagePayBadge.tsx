@@ -65,12 +65,15 @@ export function PackagePayBadge({
   clientFirstName,
   clientHasPhone = false,
   onChanged,
+  canCancel = true,
 }: {
   pkg: PackagePayInfo;
   clientFirstName: string;
   /** O link do restante vai pelo WhatsApp: sem telefone o botão não aparece */
   clientHasPhone?: boolean;
   onChanged: () => void;
+  /** Cancelar a venda é só da dona */
+  canCancel?: boolean;
 }) {
   const [pending, start] = useTransition();
   const [mode, setMode] = useState<"idle" | "edit" | "cancel" | "received">("idle");
@@ -300,18 +303,22 @@ export function PackagePayBadge({
               >
                 Mudar horário
               </button>
-              <button type="button" disabled={pending} data-act="cancel" onClick={() => open("cancel")} className={btnGlass}>
-                Cancelar
-              </button>
+              {canCancel ? (
+                <button type="button" disabled={pending} data-act="cancel" onClick={() => open("cancel")} className={btnGlass}>
+                  Cancelar
+                </button>
+              ) : null}
             </>
           ) : (
             <>
               <button type="button" disabled={pending} onClick={resend} className={btnTint}>
                 Reenviar link
               </button>
-              <button type="button" disabled={pending} data-act="cancel" onClick={() => open("cancel")} className={btnGlass}>
-                Cancelar venda
-              </button>
+              {canCancel ? (
+                <button type="button" disabled={pending} data-act="cancel" onClick={() => open("cancel")} className={btnGlass}>
+                  Cancelar venda
+                </button>
+              ) : null}
             </>
           )}
         </div>

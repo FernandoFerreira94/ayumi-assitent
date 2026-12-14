@@ -7,6 +7,8 @@ import { Icon } from "@/components/ui/Icon";
 import { calendarYear } from "@/features/calendar/actions";
 import type { YearDays } from "@/features/calendar/data";
 import { MONTH_NAMES, WEEKDAYS, monthWeeks, shiftMonth } from "@/features/calendar/grid";
+import { dayDots } from "@/features/appointments/agenda-grid";
+import type { ServiceColor } from "@/features/services/catalog";
 import { weekdayOf } from "@/features/hours/slots";
 import { BOX } from "./ui";
 
@@ -22,14 +24,18 @@ export function MiniMonth({
   today,
   initialYear,
   closedDays,
+  team,
 }: {
   date: string;
   today: string;
   initialYear: YearDays;
   /** Por dia da semana (0 = domingo): salão fechado. */
   closedDays: boolean[];
+  /** Empresa: profissionais ativas na ordem da equipe; as bolinhas passam a ser uma por profissional, na cor dela. */
+  team?: { id: string; color: ServiceColor }[];
 }) {
   const router = useRouter();
+  const colorOf = team && new Map(team.map((p) => [p.id, p.color]));
   const [month, setMonth] = useState(date.slice(0, 7));
   const [years, setYears] = useState<Record<string, YearDays>>({ [date.slice(0, 4)]: initialYear });
   const [loading, setLoading] = useState(false);
@@ -93,6 +99,7 @@ export function MiniMonth({
               const isToday = d === today;
               const selected = d === date;
               const closed = closedDays[weekdayOf(d)] && n === 0;
+              const colors = colorOf ? dayDots((days?.[d]?.pros ?? []).map((professionalId) => ({ professionalId })), colorOf) : [];
               return (
                 <button
                   key={d}
@@ -107,9 +114,17 @@ export function MiniMonth({
                   {Number(d.slice(8))}
                   {n ? (
                     <span aria-hidden="true" className="absolute inset-x-0 bottom-1 flex justify-center gap-0.5">
-                      {Array.from({ length: dots(n) }, (_, k) => (
-                        <i key={k} className={`size-1 rounded-full ${isToday ? "bg-white" : "bg-primary"}`} />
-                      ))}
+                      {colors.length
+                        ? colors.map((c) => (
+                            <i
+                              key={c}
+                              className={`size-1 rounded-full ${isToday ? "ring-1 ring-white" : ""}`}
+                              style={{ background: `var(--svc-${c})` }}
+                            />
+                          ))
+                        : Array.from({ length: dots(n) }, (_, k) => (
+                            <i key={k} className={`size-1 rounded-full ${isToday ? "bg-white" : "bg-primary"}`} />
+                          ))}
                     </span>
                   ) : null}
                 </button>

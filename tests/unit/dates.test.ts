@@ -3,10 +3,12 @@ import {
   addDays,
   dayRange,
   formatBRL,
+  formatDayMonth,
   formatMonthYear,
   formatTime,
   greeting,
   isDateStr,
+  relativeDayLabel,
   todayStr,
   toInstant,
 } from "@/lib/dates";
@@ -40,5 +42,14 @@ describe("datas no fuso do estúdio", () => {
     expect(greeting(new Date("2026-11-08T11:00:00Z"), "Ayumi Tanaka")).toBe("Bom dia, Ayumi"); // 08h
     expect(greeting(new Date("2026-11-08T18:00:00Z"), "Ayumi")).toBe("Boa tarde, Ayumi"); // 15h
     expect(greeting(new Date("2026-11-09T01:00:00Z"), null)).toBe("Boa noite"); // 22h
+  });
+  it("dia relativo segue o calendário de SP, inclusive perto da virada", () => {
+    const now = new Date("2026-12-13T15:00:00-03:00");
+    expect(relativeDayLabel(new Date("2026-12-13T23:30:00-03:00"), now)).toBe("Hoje");
+    expect(relativeDayLabel(new Date("2026-12-14T09:00:00-03:00"), now)).toBe("Amanhã");
+    expect(relativeDayLabel(new Date("2026-12-12T16:30:00-03:00"), now)).toBe("Ontem");
+    expect(relativeDayLabel(new Date("2026-12-15T14:00:00-03:00"), now)).toBe("Ter");
+    expect(relativeDayLabel(new Date("2026-12-19T14:00:00-03:00"), now)).toBe("Sáb");
+    expect(formatDayMonth(new Date("2026-12-14T09:00:00-03:00"))).toBe("14/12");
   });
 });
