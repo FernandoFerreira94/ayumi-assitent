@@ -62,4 +62,15 @@ d("quem atende (Postgres real)", () => {
     const only = await db.withTenant(T, (tx) => core.clientServeRows(tx, y));
     expect(only.map((r) => r.clientId)).toEqual([y]);
   });
+
+  it("clientes dela: os mesmos da lista (concluído, agendado ou cadastrado), sem cancelado nem excluído", async () => {
+    // W só cadastrado pela Carla; Y já é da Bia por agendamento (não conta duas vezes)
+    await row("clients", { tenant_id: T, name: "W", created_by_professional_id: carla });
+    await admin`update clients set created_by_professional_id = ${bia} where id = ${y}`;
+    const gone = await row("clients", { tenant_id: T, name: "Cliente removida", anonymized_at: new Date() });
+    await appt(T, gone, ana, svc, "2026-09-07T13:00:00Z", "done");
+
+    const counts = await db.withTenant(T, (tx) => core.servedCounts(tx));
+    expect(Object.fromEntries(counts)).toEqual({ [ana]: 1, [bia]: 2, [carla]: 1 });
+  });
 });

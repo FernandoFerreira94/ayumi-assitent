@@ -402,6 +402,24 @@ export function clientServeRows(tx: Tx, clientId?: string): Promise<ServeRow[]> 
     .groupBy(appointments.clientId, appointments.professionalId);
 }
 
+/**
+ * "Atende no salão" na folha da profissional: quantos clientes a lista mostra com ela
+ * (atendimento não cancelado ou cadastro), sem os excluídos. Só para a dona.
+ */
+export async function servedCounts(tx: Tx): Promise<Map<string, number>> {
+  const rows = await clientServeRows(tx);
+  const listed = await tx
+    .select({ id: clients.id, createdBy: clients.createdByProfessionalId })
+    .from(clients)
+    .where(isNull(clients.anonymizedAt));
+  const live = new Set(listed.map((c) => c.id));
+  const byPro = new Map<string, Set<string>>();
+  const add = (pro: string, client: string) => byPro.set(pro, (byPro.get(pro) ?? new Set()).add(client));
+  for (const r of rows) if (live.has(r.clientId)) add(r.professionalId, r.clientId);
+  for (const c of listed) if (c.createdBy) add(c.createdBy, c.id);
+  return new Map([...byPro].map(([pro, set]) => [pro, set.size]));
+}
+
 /** Profissionais do salão para "quem atende". Com menos de duas ativas volta vazio: nada novo aparece. */
 export async function teamPros(tx: Tx): Promise<ProInfo[]> {
   const pros = await tx

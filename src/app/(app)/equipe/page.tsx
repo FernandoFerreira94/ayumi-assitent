@@ -2,7 +2,7 @@ import type { Metadata } from "next";
 import { redirect } from "next/navigation";
 import { PageShell } from "@/components/ui/PageShell";
 import { withTenant } from "@/db/client";
-import { clientServeRows } from "@/features/clients/core";
+import { servedCounts } from "@/features/clients/core";
 import { shareSummaries } from "@/features/contacts/share";
 import { monthRange } from "@/features/finance/period";
 import { getHours } from "@/features/hours/core";
@@ -30,7 +30,7 @@ export default async function EquipePage({ searchParams }: PageProps<"/equipe">)
   const owner = canAs(me, "team.terms");
   const { p } = await searchParams;
   const ym = todayStr().slice(0, 7);
-  const [{ pros, invites, hours, terms, payouts, features, shares, serveRows }, members] = await Promise.all([
+  const [{ pros, invites, hours, terms, payouts, features, shares, served }, members] = await Promise.all([
     withTenant(me.tenantId, async (tx) => {
       const pros = await listProfessionals(tx);
       const hours = new Map<string, Awaited<ReturnType<typeof getHours>>>();
@@ -45,7 +45,7 @@ export default async function EquipePage({ searchParams }: PageProps<"/equipe">)
         features: await getFeatures(tx),
         // "Clientes dela" (só a dona, e só quando há equipe)
         shares: owner ? await shareSummaries(tx) : null,
-        serveRows: owner && pros.filter((p) => p.active).length > 1 ? await clientServeRows(tx) : null,
+        served: owner && pros.filter((p) => p.active).length > 1 ? await servedCounts(tx) : null,
       };
     }),
     membersOf(me.tenantId),
@@ -58,9 +58,9 @@ export default async function EquipePage({ searchParams }: PageProps<"/equipe">)
     const row = month.find((c) => c.professionalId === p.id);
     const share = shares?.get(p.id);
     const clients =
-      serveRows && p.active && login?.role === "professional"
+      served && p.active && login?.role === "professional"
         ? {
-            served: serveRows.filter((r) => r.professionalId === p.id && r.done > 0).length,
+            served: served.get(p.id) ?? 0,
             imported: share?.importedCount ?? 0,
             status: share?.status ?? ("none" as const),
             sharedAt: share?.lastImportAt?.toISOString() ?? null,
