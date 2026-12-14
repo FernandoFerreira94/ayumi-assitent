@@ -2,7 +2,7 @@
 
 import { and, eq, isNotNull, isNull } from "drizzle-orm";
 import { revalidatePath } from "next/cache";
-import { withTenant } from "@/db/client";
+import { withTenant, type Tx } from "@/db/client";
 import { clientPackages } from "@/db/schema";
 import { getHours } from "@/features/hours/core";
 import { sendPackageBalanceLinkNow, sendPackageLinkNow, type PackageLinkOutcome } from "@/features/payments/package-link";
@@ -14,9 +14,9 @@ import {
 } from "@/features/payments/package-link-schedule";
 import { fail, ok, type ActionResult, type ErrorCode } from "@/lib/errors";
 import { requireTenant } from "@/lib/tenant";
-import type { Tx } from "@/db/client";
-import { inClientScope, scopeFor } from "@/features/clients/scope";
 import { canAs, type Actor } from "@/features/team/permissions";
+import { canSeeMoney } from "@/features/team/access";
+import { inClientScope, scopeFor } from "@/features/clients/scope";
 import { writableOrReadOnly } from "@/lib/writable";
 import { z } from "zod";
 import { lockTenant } from "@/features/blocks/core";
@@ -35,7 +35,16 @@ import {
   setTemplatePaused,
   updateTemplate,
 } from "./packages";
-import { canEditOffer, offerActorOf, offerOwnership, resolveScope, type OfferActor } from "./offer-actor";
+import {
+  canEditOffer,
+  maySeeSale,
+  maySellPackage,
+  offerActorOf,
+  offerOwnership,
+  resolveScope,
+  type OfferActor,
+} from "./offer-actor";
+import { inScope } from "./offer-scope";
 import {
   createPromotion,
   deletePromotion,
@@ -49,7 +58,7 @@ import { isDeleteWord, parseOfferEdit, parsePackageDraft, parsePolicy, type Dele
 import type { PackageOnHand } from "./session-use";
 import { CHECK_FAILURE, linkSaleBlocker, REFUSAL } from "./sale-guards";
 import { professionalNames } from "./names";
-import { promotionView, promotionViews, templateViews, type PromotionView, type TemplateView } from "./views";
+import { promotionView, promotionViews, templateView, type PromotionView, type TemplateView } from "./views";
 
 /** Quem pediu, se pode criar e mexer em ofertas (dona, ou profissional com a chave). Gerente nem vai ao banco. */
 async function offerSession() {
@@ -148,13 +157,12 @@ export async function loadPackageTemplates(): Promise<ActionResult<{ templates: 
   const { tenantId } = me;
   try {
     return await withTenant(tenantId, async (tx) => {
-      // Gerente segue como antes; a profissional só recebe o que o contrato dela deixa ver
-      const actor = me.role === "professional" ? await offerActorOf(tx, me) : ({ mode: "salon" } as const);
-      if (!actor) return fail("FORBIDDEN");
       const days = (await getWalletSettings(tx)).packageValidDays;
       const today = todayStr();
       const names = await professionalNames(tx);
-      return ok({ templates: templateViews(actor, await listTemplates(tx), days, today, names), validDays: days });
+      // Lista de venda: a profissional (com ou sem a chave) recebe os do salão todo e os que a incluem
+      const sellable = (await listTemplates(tx)).filter((t) => maySeeSale(me, t.professionalIds));
+      return ok({ templates: sellable.map((t) => templateView(t, days, today, names)), validDays: days });
     });
   } catch {
     return fail("UNKNOWN");
@@ -348,9 +356,10 @@ export async function sellPackageAction(input: {
 }): Promise<
   ActionResult<{ name: string; sessions: number; expiresOn: string; clientPackageId: string; link: SaleLink | null }>
 > {
-  const me = await offerSession();
-  if (!me.ok) return fail(me.refused);
-  const { tenantId, userId, actor } = me;
+  const me = await writableOrReadOnly();
+  if (!me.ok) return fail("ACCOUNT_READ_ONLY");
+  // Vender pacote é de dona, gerente e profissional (esta, só para cliente do recorte dela)
+  const { tenantId, userId } = me;
   const p = z
     .object({
       clientId: z.string().uuid(),
@@ -369,10 +378,9 @@ export async function sellPackageAction(input: {
   try {
     const result = await withTenant(tenantId, async (tx): Promise<SaleTx> => {
       await lockTenant(tx, tenantId);
-      // A profissional vende só o que é dela, e só para cliente que ela enxerga
-      if (!(await mayEdit(tx, actor, "package", rest.templateId))) return { refused: "FORBIDDEN" as const };
-      if (actor.mode === "own" && !(await inClientScope(tx, rest.clientId, await scopeFor(tx, me))))
-        return { refused: "FORBIDDEN" as const };
+      // A profissional vende o do salão todo ou o que a inclui, e só para cliente do recorte dela
+      if (!(await inClientScope(tx, rest.clientId, await scopeFor(tx, me)))) return { refused: "FORBIDDEN" as const };
+      if (!(await maySellPackage(tx, me, rest.templateId))) return { refused: "FORBIDDEN" as const };
       let linkAt: Date | null = null;
       if (isLink) {
         const blocked = await linkSaleBlocker(tx, tenantId, rest.clientId);
@@ -413,9 +421,24 @@ export async function sellPackageAction(input: {
 
 const UUID = /^[0-9a-f-]{36}$/i;
 
-/** Cobrança de um pacote vendido (link, restante, cancelar): a profissional só mexe no que vale só com ela. */
-async function mayTouchSale(me: Actor & { tenantId: string }, clientPackageId: string) {
+/** Enviar o link segue a regra de vender: cliente do recorte e pacote do salão todo ou que inclui a profissional. */
+async function maySendSaleLink(me: Actor & { tenantId: string }, clientPackageId: string) {
   if (me.role !== "professional") return true;
+  return withTenant(me.tenantId, async (tx) => {
+    const [sale] = await tx
+      .select({ clientId: clientPackages.clientId, professionalIds: clientPackages.professionalIds })
+      .from(clientPackages)
+      .where(eq(clientPackages.id, clientPackageId));
+    if (!sale) return true; // não existe: quem envia responde NOT_FOUND
+    if (!me.professionalId || !inScope(sale.professionalIds, me.professionalId)) return false;
+    return inClientScope(tx, sale.clientId, await scopeFor(tx, me));
+  });
+}
+
+/** Restante e cancelar venda: a dona, e a profissional com a chave só no que vale só com ela. */
+async function mayTouchSale(me: Actor & { tenantId: string }, clientPackageId: string) {
+  if (me.role === "owner") return true;
+  if (me.role !== "professional") return false;
   return withTenant(me.tenantId, async (tx) => {
     const actor = await offerActorOf(tx, me);
     if (actor?.mode !== "own") return false;
@@ -432,7 +455,7 @@ async function sendPackageLink(clientPackageId: unknown): Promise<ActionResult> 
   if (typeof clientPackageId !== "string" || !UUID.test(clientPackageId)) return fail("VALIDATION");
   const writable = await writableOrReadOnly();
   if (!writable.ok) return fail("ACCOUNT_READ_ONLY");
-  if (!(await mayTouchSale(writable, clientPackageId))) return fail("FORBIDDEN");
+  if (!(await maySendSaleLink(writable, clientPackageId))) return fail("FORBIDDEN");
   const outcome = await sendPackageLinkNow(writable.tenantId, clientPackageId);
   if (outcome !== "sent") return fail(LINK_FAILURE[outcome]);
   revalidatePackages();
@@ -497,7 +520,7 @@ export async function setPackageLinkAtAction(
   if (typeof date !== "string" || typeof time !== "string") return fail("VALIDATION", "linkDate");
   const writable = await writableOrReadOnly();
   if (!writable.ok) return fail("ACCOUNT_READ_ONLY");
-  if (!(await mayTouchSale(writable, clientPackageId))) return fail("FORBIDDEN");
+  if (!(await maySendSaleLink(writable, clientPackageId))) return fail("FORBIDDEN");
   const { tenantId } = writable;
   try {
     return await withTenant(tenantId, async (tx) => {
@@ -702,7 +725,8 @@ export async function loadRunningPromotions(clientId?: string): Promise<ActionRe
 export async function loadClientPackages(
   clientId: string,
 ): Promise<ActionResult<{ packages: PackageOnHand[]; boughtTemplateIds: string[]; pendingServiceIds: string[] }>> {
-  const { tenantId } = await requireTenant();
+  const me = await requireTenant();
+  const { tenantId } = me;
   if (!z.string().uuid().safeParse(clientId).success) return fail("VALIDATION", "clientId");
   try {
     return await withTenant(tenantId, async (tx) => {
@@ -715,6 +739,10 @@ export async function loadClientPackages(
       return ok({
         packages: rows
           .filter((p) => p.usable > 0)
+          // Dinheiro do salão é só da dona; o pendente que ela pode vender leva o preço da venda, como na ficha
+          .map((p) =>
+            canSeeMoney(me.role) || (p.pending && maySeeSale(me, p.professionalIds)) ? p : { ...p, priceCents: 0 },
+          )
           .map(({ id, name, serviceIds, sessionsTotal, priceCents, expiresOn, left, usable, pending, professionalIds }) => ({
             professionalIds,
             professionalNames: professionalIds?.map((p) => names[p] ?? "profissional"),

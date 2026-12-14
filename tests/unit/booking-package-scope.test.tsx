@@ -109,7 +109,7 @@ describe("agendar: pacote só com outra profissional", () => {
     expect(chosenPro(container)).toBe("bia");
   });
 
-  it("sem poder vender pacote (profissional sem a chave) não oferece um no Conferir", async () => {
+  it("sem poder vender pacote (lista recusada) não oferece um no Conferir", async () => {
     world.packages = [];
     world.sells = false;
     booking("ana");

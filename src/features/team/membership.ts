@@ -5,13 +5,25 @@ import type { Actor } from "./permissions";
 
 export type Membership = Actor & { tenantId: string };
 
-/** O vínculo do login com o salão (um só por pessoa: índice único em `memberships.user_id`). */
+/**
+ * O vínculo do login com o salão (um só por pessoa: índice único em `memberships.user_id`). Null = sem acesso, inclusive
+ * o login de profissional cuja profissional foi desativada ou que não tem profissional ligada (veria o salão todo).
+ * Dona e gerente entram mesmo se deixaram de atender.
+ */
 export async function membershipOf(userId: string): Promise<Membership | null> {
-  const rows = await getDb().execute<{ tenant_id: string; role: Membership["role"]; professional_id: string | null }>(
-    sql`select tenant_id, role, professional_id from memberships where user_id = ${userId}`,
+  const rows = await getDb().execute<{
+    tenant_id: string;
+    role: Membership["role"];
+    professional_id: string | null;
+    professional_active: boolean | null;
+  }>(
+    sql`select m.tenant_id, m.role, m.professional_id, p.active as professional_active
+        from memberships m left join professionals p on p.id = m.professional_id and p.tenant_id = m.tenant_id
+        where m.user_id = ${userId}`,
   );
   const m = rows[0];
-  return m ? { tenantId: m.tenant_id, role: m.role, professionalId: m.professional_id } : null;
+  if (!m || (m.role === "professional" && !m.professional_active)) return null;
+  return { tenantId: m.tenant_id, role: m.role, professionalId: m.professional_id };
 }
 
 type MemberRow = { user_id: string; role: Membership["role"]; professional_id: string | null; name: string | null };
