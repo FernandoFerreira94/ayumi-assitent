@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { canEditServices, canOpenPath, canOpenYearView, canEditSalon, canSeeDayMoney, canSeeMoney, canSkipReturn, managerRows } from "@/features/team/access";
+import { canEditServices, canOpenPath, canOpenYearView, canEditSalon, canOpenPlans, canSeeDayMoney, canSeeMoney, canSkipReturn, managerRows } from "@/features/team/access";
 import { withQuery } from "@/lib/query";
 
 describe("telas por papel", () => {
@@ -15,6 +15,12 @@ describe("telas por papel", () => {
     for (const p of ["/agendamentos", "/servicos", "/vagas", "/equipe", "/ajustes/expediente", "/agenda", "/clientes", "/ajustes"])
       expect(canOpenPath("admin", p), p).toBe(true);
   });
+  it("Planos: dona sempre, profissional só com a chave do contrato, gerente nunca", () => {
+    expect(canOpenPlans("owner", false)).toBe(true);
+    expect(canOpenPlans("professional", true)).toBe(true);
+    expect(canOpenPlans("professional", false)).toBe(false);
+    expect(canOpenPlans("admin", true)).toBe(false);
+  });
   it("Equipe, Recursos e Gestão nas rotas novas (segmento 2A)", () => {
     expect(canOpenPath("professional", "/equipe")).toBe(false);
     expect(canOpenPath("professional", "/recursos")).toBe(false);
@@ -29,7 +35,7 @@ describe("telas por papel", () => {
     expect(canSeeMoney("professional")).toBe(false);
   });
   it("profissional não abre financeiro, WhatsApp, mensagens, pagamentos nem equipe", () => {
-    for (const p of ["/financeiro", "/financeiro?m=2030-01", "/ajustes/whatsapp", "/ajustes/mensagens", "/ajustes/pagamentos", "/equipe", "/recursos", "/gestao", "/planos", "/agendamentos", "/servicos", "/vagas", "/vagas/lista"])
+    for (const p of ["/financeiro", "/financeiro?m=2030-01", "/ajustes/whatsapp", "/ajustes/mensagens", "/ajustes/pagamentos", "/equipe", "/recursos", "/gestao", "/agendamentos", "/servicos", "/vagas", "/vagas/lista"])
       expect(canOpenPath("professional", p.split("?")[0]!)).toBe(false);
   });
   it("profissional abre agenda, calendário, clientes, calendários, notificações e expediente", () => {

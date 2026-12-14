@@ -20,6 +20,8 @@ export type Terms = {
   rentPeriod: RentPeriod | null;
   /** Onde cai o dinheiro (§6.3). "professional" pede o Mercado Pago dela (segmento 5). */
   payoutTo: "salon" | "professional";
+  /** 0138: pode criar os próprios pacotes e promoções (null = segue o vínculo, ver `canOwnOffers`) */
+  canOwnOffers: boolean | null;
 };
 
 /** Vínculo de quem nunca teve um salvo (padrão da 0080). */
@@ -31,6 +33,7 @@ export const DEFAULT_TERMS: Terms = {
   rentCents: null,
   rentPeriod: null,
   payoutTo: "salon",
+  canOwnOffers: null,
 };
 
 const pctOk = (v: number) => Number.isFinite(v) && v >= 0 && v <= 100;
@@ -42,7 +45,7 @@ export function validateTerms(t: Terms): ActionResult<Terms> {
   if (!(BONDS as readonly string[]).includes(t.bond)) return fail("VALIDATION", "bond");
   if (t.payoutTo === "professional") return fail("NEEDS_MERCADO_PAGO", "payoutTo");
   if (t.payoutTo !== "salon") return fail("VALIDATION", "payoutTo");
-  const out: Terms = { ...DEFAULT_TERMS, bond: t.bond, payoutTo: t.payoutTo };
+  const out: Terms = { ...DEFAULT_TERMS, bond: t.bond, payoutTo: t.payoutTo, canOwnOffers: t.canOwnOffers };
   if (t.bond === "employee") {
     if (t.commissionPct != null && !pctOk(t.commissionPct)) return fail("VALIDATION", "commissionPct");
     if (t.salaryCents != null && !centsOk(t.salaryCents)) return fail("VALIDATION", "salaryCents");

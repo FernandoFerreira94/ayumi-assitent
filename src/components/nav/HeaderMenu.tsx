@@ -10,6 +10,7 @@ async function MenuWithData() {
     <AppMenu
       role={m.role}
       activePros={m.activePros}
+      ownsOffers={m.ownsOffers}
       userName={m.userName}
       studioName={m.studioName}
       whatsapp={m.whatsapp}

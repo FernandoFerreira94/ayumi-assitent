@@ -6,6 +6,7 @@ import { isPlatformAdmin } from "@/features/admin/access";
 import { countPendencias } from "@/features/appointments/pendencias";
 import { shellStatus } from "@/features/shell/status";
 import { ownAgendaId } from "@/features/team/permissions";
+import { offerActorOf } from "@/features/wallet/offer-actor";
 import { unreadSupportReplies } from "@/features/support/core";
 import { requireTenant } from "@/lib/tenant";
 
@@ -13,7 +14,7 @@ import { requireTenant } from "@/lib/tenant";
 export const getMenuData = cache(async () => {
   const me = await requireTenant();
   const { tenantId, userId, userName, userEmail, professionalId, role } = me;
-  const [{ whatsapp, google, pendencias }, [tenant], { supportUnread, icloud }, [actives]] = await Promise.all([
+  const [{ whatsapp, google, pendencias }, [tenant], { supportUnread, icloud, ownsOffers }, [actives]] = await Promise.all([
     shellStatus(tenantId, professionalId, ownAgendaId(me)),
     getDb()
       .select({
@@ -27,6 +28,7 @@ export const getMenuData = cache(async () => {
     withTenant(tenantId, async (tx) => ({
       supportUnread: await unreadSupportReplies(tx),
       icloud: (await tx.select({ id: icloudCalendars.id }).from(icloudCalendars).limit(1)).length > 0,
+      ownsOffers: role === "professional" && (await offerActorOf(tx, me)) !== null,
     })),
     withTenant(tenantId, (tx) => tx.select({ n: count() }).from(professionals).where(eq(professionals.active, true))),
   ]);
@@ -45,6 +47,8 @@ export const getMenuData = cache(async () => {
     supportUnread,
     /** Profissionais ativas agora: com 2 ou mais o menu mostra Gestão e o selo Admin (`navFor`). */
     activePros: actives?.n ?? 0,
+    /** Profissional com a chave de criar pacotes e promoções: Planos entra no menu dela. */
+    ownsOffers,
     // Só o booleano vai para o cliente; a lista de ids fica no servidor
     isAdmin: isPlatformAdmin(userId),
   };

@@ -1,19 +1,25 @@
 import type { Metadata } from "next";
+import { redirect } from "next/navigation";
 import { and, asc, eq, isNull } from "drizzle-orm";
 import { PageShell } from "@/components/ui/PageShell";
 import { withTenant } from "@/db/client";
-import { clients, services, tenants } from "@/db/schema";
+import { clients, professionals, services, tenants } from "@/db/schema";
+import { clientScope, scopeFor } from "@/features/clients/scope";
 import { getWalletSettings } from "@/features/wallet/core";
+import { CreateOffer } from "@/features/wallet/CreateOffer";
+import { professionalNames } from "@/features/wallet/names";
 import { DiscountPromos } from "@/features/wallet/DiscountPromos";
 import { PackageTemplates } from "@/features/wallet/PackageSheets";
 import { listSoldPackages, listTemplates } from "@/features/wallet/packages";
 import { groupSold, planTotals } from "@/features/wallet/plan-views";
 import { PlansSetup } from "@/features/wallet/PlansSetup";
 import { PlansTabs, type PlansTab } from "@/features/wallet/PlansTabs";
+import { offerActorOf } from "@/features/wallet/offer-actor";
 import { listPromotions } from "@/features/wallet/promotions";
 import { walletGuide } from "@/features/wallet/rules";
+import { SalonOffers } from "@/features/wallet/SalonOffers";
 import { SellFromPlans, SoldPackages, type SoldItem } from "@/features/wallet/SoldPackages";
-import { promotionView, templateView } from "@/features/wallet/views";
+import { promotionViews, templateViews } from "@/features/wallet/views";
 import { WalletRulesSheet } from "@/features/wallet/WalletRulesSheet";
 import { formatShortDate, formatTime, todayStr } from "@/lib/dates";
 import { requireTenantFor } from "@/lib/tenant";
@@ -26,10 +32,17 @@ const TAB: Record<string, PlansTab> = { pacotes: "pacotes", promocoes: "promocoe
 /**
  * Planos: tudo de pacote e promoção num lugar só. Topo com os números; abas Clientes (pacote de cada cliente com
  * sessões usadas e restantes), Pacotes (modelos à venda) e Promoções (desconto no agendamento). Ações em folhas.
+ * A profissional com a chave do contrato entra no modo próprio: "Ofertas" (as dela e, só para consultar, as do
+ * salão) e "Minhas clientes".
  */
 export default async function PlanosPage({ searchParams }: PageProps<"/planos">) {
   const { aba } = await searchParams;
-  const { tenantId } = await requireTenantFor("/planos");
+  const me = await requireTenantFor("/planos");
+  const { tenantId } = me;
+  // Profissional só entra com a chave do contrato (`canOpenPlans`); a gerente o `requireTenantFor` já barra
+  const actor = await withTenant(tenantId, (tx) => offerActorOf(tx, me));
+  if (!actor) redirect("/agenda");
+  const own = actor.mode === "own" ? actor.professionalId : null;
   const today = todayStr();
   const data = await withTenant(tenantId, async (tx) => ({
     settings: await getWalletSettings(tx),
@@ -55,15 +68,26 @@ export default async function PlanosPage({ searchParams }: PageProps<"/planos">)
     people: await tx
       .select({ id: clients.id, label: clients.name, phoneE164: clients.phoneE164 })
       .from(clients)
-      .where(isNull(clients.anonymizedAt))
+      .where(and(isNull(clients.anonymizedAt), clientScope(await scopeFor(tx, me))))
       .orderBy(asc(clients.name)),
+    pros: await tx
+      .select({ id: professionals.id, name: professionals.displayName, color: professionals.color })
+      .from(professionals)
+      .where(eq(professionals.active, true))
+      .orderBy(asc(professionals.position), asc(professionals.createdAt)),
+    names: await professionalNames(tx),
   }));
   const days = data.settings.packageValidDays;
-  const templates = data.templates.map((t) => templateView(t, days, today));
-  const promotions = data.promos.map((p) => promotionView(p, today));
-  const totals = planTotals(data.sold, templates, promotions, today);
+  const templates = templateViews(actor, data.templates, days, today, data.names);
+  const promotions = promotionViews(actor, data.promos, today, data.names);
+  const mine = { templates: templates.filter((t) => t.editable), promotions: promotions.filter((p) => p.editable) };
+  // Modo próprio: só as clientes com pacote que vale só com ela, e os números do topo contam só o dela
+  const sold = own
+    ? data.sold.filter((p) => p.professionalIds?.length === 1 && p.professionalIds[0] === own)
+    : data.sold;
+  const totals = planTotals(sold, mine.templates, mine.promotions, today);
   const groups = groupSold(
-    data.sold.map(
+    sold.map(
       (p): Omit<SoldItem, "state"> => ({
         id: p.id,
         clientId: p.clientId,
@@ -114,24 +138,69 @@ export default async function PlanosPage({ searchParams }: PageProps<"/planos">)
       </section>
       {data.people.length === 0 ? <PlansSetup missing="client" /> : null}
       <div className="mb-3 flex flex-wrap items-center justify-between gap-2">
-        {data.people.length ? <SellFromPlans
-            clients={data.people.map((c) => ({ id: c.id, label: c.label, phone: phoneLabel(c.phoneE164) }))}
-            linkEnabled={data.salon.depositMode === "mercadopago"}
-          /> : <span />}
-        <WalletRulesSheet guide={walletGuide(data.settings)} />
+        <CreateOffer
+          services={data.svcs}
+          validDays={days}
+          salon={data.salon}
+          professionals={data.pros}
+          own={!!own}
+        />
+        {own ? null : <WalletRulesSheet guide={walletGuide(data.settings)} />}
       </div>
       <PlansTabs
-        initial={TAB[typeof aba === "string" ? aba : ""] ?? "clientes"}
+        own={!!own}
+        initial={TAB[typeof aba === "string" ? aba : ""] ?? (own ? "pacotes" : "clientes")}
         panels={{
-          clientes: <SoldPackages current={groups.current} past={groups.past} />,
-          pacotes: (
+          clientes: (
+            <div className="grid gap-3">
+              {data.people.length ? (
+                <div className="justify-self-start">
+                  <SellFromPlans
+                    clients={data.people.map((c) => ({ id: c.id, label: c.label, phone: phoneLabel(c.phoneE164) }))}
+                    linkEnabled={data.salon.depositMode === "mercadopago"}
+                  />
+                </div>
+              ) : null}
+              <SoldPackages current={groups.current} past={groups.past} />
+            </div>
+          ),
+          pacotes: own ? (
+            <div className="grid gap-3">
+              <section aria-label="Minhas" className="grid gap-3">
+                <h2 className="text-lg font-bold">Minhas</h2>
+                <PackageTemplates
+                  templates={mine.templates}
+                  services={data.svcs}
+                  validDays={days}
+                  salon={data.salon}
+                  own
+                />
+                <DiscountPromos promotions={mine.promotions} services={data.svcs} salon={data.salon} own />
+              </section>
+              <SalonOffers
+                templates={templates.filter((t) => !t.editable && t.status === "running")}
+                promotions={promotions.filter((p) => !p.editable && p.status === "running")}
+              />
+            </div>
+          ) : (
             <section id="pacotes" aria-label="Pacotes à venda">
-              <PackageTemplates templates={templates} services={data.svcs} validDays={days} salon={data.salon} />
+              <PackageTemplates
+                templates={templates}
+                services={data.svcs}
+                validDays={days}
+                salon={data.salon}
+                professionals={data.pros}
+              />
             </section>
           ),
-          promocoes: (
+          promocoes: own ? undefined : (
             <section id="promocoes" aria-label="Promoções de desconto">
-              <DiscountPromos promotions={promotions} services={data.svcs} salon={data.salon} />
+              <DiscountPromos
+                promotions={promotions}
+                services={data.svcs}
+                salon={data.salon}
+                professionals={data.pros}
+              />
             </section>
           ),
         }}
