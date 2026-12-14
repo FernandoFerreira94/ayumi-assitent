@@ -44,3 +44,7 @@ Painel do dono (`admin_step_up`, `admin_audit_log`, `"twoFactor"`): ver [admin.m
 
 ## Rota pública /c/<token> (07/12, onda 1)
 - Página "complete seu cadastro" (`app/c/[token]`) e `POST /api/c/<token>`: públicas, sem login; o token (32 bytes, só o hash no banco) é a credencial, vale 60 dias; freio de 10 tentativas por IP por hora em `profile_link_attempts` (Postgres, sem tenant). `/c/` está liberada em `proxy.ts`. Migration `0113`. Ver [clientes.md](clientes.md).
+
+- Cadastro e teste grátis (13/12): "Testar grátis"/"Começar grátis" do site levam a `/login` (sem `?criar=1`; "Contratar" segue com `criar=1` + plano). `/entrar` manda conta com entrada pendente (e não encerrada) direto a `/primeiro-acesso`. E-mails saem com `reply_to` (`EMAIL_REPLY_TO`, padrão suporte@bubbly.app.br); remetente recomendado `EMAIL_FROM` com endereço real, não "nao-responda".
+- Primeiro acesso (13/12): estabelecimento nasce com nome vazio; tela Voltar em todas as telas após Horários (`prevStep`); instalação do app é a última tela (`install`), por aparelho: Safari iPhone, navegador interno do Instagram/Facebook (orienta abrir no navegador externo) ou Android; mensagens padrão só com {mapa}; ao salvar o telefone pela 1ª vez, `features/bolha/app-link.ts` manda o link do app pelo WhatsApp do Bubbly se `BOLHA_APP_LINK_ENABLED=true` e `BOLHA_INSTANCE` existir.
+- Mensagens no primeiro acesso (13/12): Lembretes vem primeiro, a prévia é o 1º aviso com 1/2/3; 2º aviso só liga/desliga (sem editar). Tema abóbora: `--on-primary` branco.

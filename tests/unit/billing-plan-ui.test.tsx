@@ -17,6 +17,11 @@ vi.mock("@/features/billing/actions", () => ({
   syncMySubscriptionAction: vi.fn(),
   restartAccountAction: vi.fn(),
 }));
+// Empresa saiu de venda no lançamento (sellable: false); estes testes exercitam as folhas com todas as faixas à venda
+vi.mock("@/features/billing/plans.json", async (orig) => {
+  const mod = await orig<{ default: { plans: object[] } }>();
+  return { default: { ...mod.default, plans: mod.default.plans.map((p) => ({ ...p, sellable: true })) } };
+});
 const problem = vi.fn();
 const success = vi.fn();
 vi.mock("@/components/feedback/toast", () => ({
@@ -32,6 +37,8 @@ import { PlanCard } from "@/features/billing/ui/PlanCard";
 import { AccountClosed } from "@/features/billing/ui/AccountClosed";
 import { PlanConfirming } from "@/features/billing/ui/PlanConfirming";
 import { planStatusLine } from "@/features/billing/ui/status-line";
+import { LAUNCH_TRIAL_END } from "@/features/billing/trial";
+import { TrialBanner } from "@/features/shell/TrialBanner";
 
 // Celular: as folhas são vaul; jsdom não tem captura de ponteiro nem matchMedia
 Element.prototype.setPointerCapture ??= () => {};
@@ -57,6 +64,8 @@ const base: PlanView = {
   courtesyUntil: null,
   retentionOfferUsed: false,
   readOnlyUntil: null,
+  trialEndsAt: null,
+  readOnlyReason: null,
   cancelAtPeriodEnd: false,
   defaultPayerEmail: "dona@exemplo.test",
 };
@@ -404,6 +413,53 @@ describe("planStatusLine (linha de Ajustes)", () => {
     expect(planStatusLine({ ...active, state: "past_due" })).toBe("Individual · Cobrança recusada");
     expect(planStatusLine({ ...base, state: "pending" })).toBe("Confirmando o pagamento");
     expect(planStatusLine({ ...active, state: "canceled" })).toBe("Individual · Cancelado");
+    expect(planStatusLine({ ...base, state: "trial", trialEndsAt: LAUNCH_TRIAL_END.toISOString() })).toBe(
+      "Teste grátis até 14/01",
+    );
+  });
+});
+
+describe("Teste grátis (prancha v2)", () => {
+  const trial: PlanView = { ...base, state: "trial", trialEndsAt: LAUNCH_TRIAL_END.toISOString() };
+  afterEach(() => vi.useRealTimers());
+
+  it("cartão em teste: dias que faltam, data, depois e Escolher plano", () => {
+    vi.useFakeTimers({ toFake: ["Date"], now: new Date("2027-01-05T12:00:00.000Z") });
+    render(<PlanCard view={trial} />);
+    expect(screen.getByText("Teste grátis")).toBeInTheDocument();
+    expect(screen.getByText("Faltam")).toBeInTheDocument();
+    expect(screen.getByText("9")).toBeInTheDocument();
+    expect(screen.getByText("Grátis até")).toBeInTheDocument();
+    expect(screen.getByText("14/01/2027")).toBeInTheDocument();
+    expect(screen.getByText("A cobrança começa quando você assinar.")).toBeInTheDocument();
+    expect(screen.getByRole("button", { name: "Escolher plano" })).toBeInTheDocument();
+  });
+
+  it("só consulta vinda do teste: Seu teste grátis acabou e Assinar, sem Reativar", () => {
+    render(
+      <PlanCard
+        view={{
+          ...base,
+          state: "read_only",
+          readOnlyReason: "trial",
+          readOnlyUntil: "2027-04-14T03:00:00.000Z",
+        }}
+      />,
+    );
+    expect(screen.getByText(/Seu teste grátis acabou/)).toHaveTextContent("14/04");
+    expect(screen.getByRole("button", { name: /^Assinar por R\$\s39,90 por mês$/ })).toBeInTheDocument();
+    expect(screen.queryByText(/Reativar/)).toBeNull();
+  });
+
+  it("faixa: dias que faltam e, no último dia, hoje", () => {
+    vi.useFakeTimers({ toFake: ["Date"], now: new Date("2027-01-11T12:00:00.000Z") });
+    const { unmount } = render(<TrialBanner trialEndsAt={LAUNCH_TRIAL_END} lastDay={false} />);
+    expect(screen.getByRole("status")).toHaveTextContent("Seu teste grátis acaba em 3 dias.");
+    expect(screen.getByRole("link", { name: "Assinar" })).toHaveAttribute("href", "/ajustes/plano");
+    unmount();
+    vi.setSystemTime(new Date("2027-01-14T23:00:00.000Z"));
+    render(<TrialBanner trialEndsAt={LAUNCH_TRIAL_END} lastDay />);
+    expect(screen.getByRole("status")).toHaveTextContent("Seu teste grátis acaba hoje.");
   });
 });
 

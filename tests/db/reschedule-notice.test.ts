@@ -75,7 +75,8 @@ d("aviso de remarcação no WhatsApp (Postgres real)", () => {
     expect(sent[0].text).toContain("Escova foi remarcado");
     expect(sent[0].text).toContain("dia 12/03");
     expect(sent[0].text).toContain("15:30");
-    expect(sent[0].text).toContain("📍 Rua A, 10");
+    expect(sent[0].text).toMatch(/🗺️ http\S+\/mapa\//);
+    expect(sent[0].text).not.toContain("📍");
     expect(sent[0].text).not.toContain("Ana");
     expect(sent[0].text).not.toContain("1 - Confirmado");
     // Modelo "remarcacao": nome, data nova e hora nova

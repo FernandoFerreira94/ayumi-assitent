@@ -9,7 +9,7 @@ describe("texto do aviso de remarcação", () => {
   it("padrão: sem o nome da cliente, com dia, hora e endereço", () => {
     const t = rescheduleText(a, now, { address: "Rua A, 10" });
     expect(t).toBe(
-      "Oi! Seu horário de Escova foi remarcado ✅\n📅 amanhã, dia 11/11\n🕒 14:30\n📍 Rua A, 10\n\nQualquer dúvida, é só me chamar!",
+      "Oi! Seu horário de Escova foi remarcado ✅\n📅 amanhã, dia 11/11\n🕒 14:30\n🗺️ https://www.google.com/maps/search/?api=1&query=Rua%20A%2C%2010\n\nQualquer dúvida, é só me chamar!",
     );
     expect(DEFAULT_RESCHEDULE).not.toContain("{nome}");
   });

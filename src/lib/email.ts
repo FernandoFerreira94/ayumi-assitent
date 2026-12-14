@@ -24,7 +24,15 @@ export async function sendEmail(mail: Email, fetchImpl: typeof fetch = fetch): P
     const res = await fetchImpl("https://api.resend.com/emails", {
       method: "POST",
       headers: { Authorization: `Bearer ${key}`, "Content-Type": "application/json" },
-      body: JSON.stringify({ from, to: [mail.to], subject: mail.subject, html: mail.html, text: mail.text }),
+      body: JSON.stringify({
+        from,
+        to: [mail.to],
+        subject: mail.subject,
+        html: mail.html,
+        text: mail.text,
+        // Responder cai numa caixa real (suporte): remetente "não responda" pesa contra na caixa de entrada
+        reply_to: process.env.EMAIL_REPLY_TO || "suporte@bubbly.app.br",
+      }),
       signal: AbortSignal.timeout(10_000),
     });
     if (!res.ok) {

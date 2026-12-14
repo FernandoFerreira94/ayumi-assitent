@@ -74,7 +74,7 @@ export async function saveAddress(_prev: ActionResult | null, form: FormData): P
       })
       .where(eq(tenants.id, tenantId));
     revalidatePath("/perfil");
-    revalidatePath("/ajustes", "layout");
+    revalidatePath("/", "layout");
     return ok();
   } catch {
     return fail("UNKNOWN");
