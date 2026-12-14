@@ -75,3 +75,19 @@ export function formatCalendarTitle(date: string): string {
   }).format(d);
   return `${wd.charAt(0).toUpperCase()}${wd.slice(1)} – ${rest}`;
 }
+
+const WEEKDAY_FMT = new Intl.DateTimeFormat("pt-BR", { timeZone: TZ, weekday: "short" });
+
+/** "Hoje", "Amanhã", "Ontem" ou o dia da semana curto ("Seg"), pelo calendário do estúdio. */
+export function relativeDayLabel(d: Date, now = new Date()): string {
+  const day = todayStr(d);
+  const today = todayStr(now);
+  if (day === today) return "Hoje";
+  if (day === addDays(today, 1)) return "Amanhã";
+  if (day === addDays(today, -1)) return "Ontem";
+  const wd = WEEKDAY_FMT.format(d).replace(".", "");
+  return wd.charAt(0).toUpperCase() + wd.slice(1);
+}
+
+export const formatDayMonth = (d: Date) =>
+  new Intl.DateTimeFormat("pt-BR", { timeZone: TZ, day: "2-digit", month: "2-digit" }).format(d);
