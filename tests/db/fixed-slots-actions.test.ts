@@ -189,6 +189,8 @@ d("ações do horário fixo (Postgres real)", () => {
         serviceName: "Corte",
         used: 4,
         total: 4,
+        done: 0,
+        marked: 4,
         next: toInstant(FRIDAYS[0]!, "18:00").toISOString(),
         upcoming: 4,
         misses: [],
@@ -214,6 +216,25 @@ d("ações do horário fixo (Postgres real)", () => {
     expect(sent).toEqual([]);
   });
 
+  it("ficha: marcada não é feita, e o pacote todo marcado continua na lista", async () => {
+    const r = await create();
+    const { loadClientCard } = await import("@/features/clients/actions");
+    const packages = async () => {
+      const card = await loadClientCard(C);
+      if (!card.ok) throw new Error(card.code);
+      return card.data.packages;
+    };
+    expect(await packages()).toMatchObject([{ id: PKG, left: 0, marked: 4 }]);
+
+    const [first] = await series(r.id);
+    await admin`update appointments set status = 'done' where id = ${first!.id}`;
+    expect(await actions.loadClientFixedSlot(C)).toMatchObject({ data: { done: 1, marked: 3 } });
+
+    // Tudo feito: o pacote acabou e sai da ficha, como antes
+    await admin`update appointments set status = 'done' where fixed_slot_id = ${r.id}`;
+    expect(await packages()).toEqual([]);
+  });
+
   it("dia não marcado: aparece na ficha e dá para escolher outro ou pular", async () => {
     for (const date of FRIDAYS.slice(1, 3))
       await admin`insert into blocks (tenant_id, starts_at, ends_at, reason)
@@ -227,9 +248,9 @@ d("ações do horário fixo (Postgres real)", () => {
       [FRIDAYS[2], "blocked"],
     ]);
     synced.length = 0;
-    expect(await actions.resolveMissAction({ missId: first!.id, action: { date: FRIDAYS[1]!, time: "10:00" } })).toEqual(
-      { ok: true, data: undefined },
-    );
+    expect(
+      await actions.resolveMissAction({ missId: first!.id, action: { date: FRIDAYS[1]!, time: "10:00" } }),
+    ).toEqual({ ok: true, data: undefined });
     expect(synced).toHaveLength(1);
     expect(await actions.resolveMissAction({ missId: second!.id, action: "skip" })).toMatchObject({ ok: true });
     expect(await actions.loadClientFixedSlot(C)).toMatchObject({ data: { misses: [], upcoming: 3 } });

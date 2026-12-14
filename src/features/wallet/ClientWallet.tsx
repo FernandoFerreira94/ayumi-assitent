@@ -234,6 +234,8 @@ export type PackageCard = {
   /** sessões que um horário novo ainda pode usar e os serviços do pacote (para o horário fixo) */
   available?: number;
   services?: { id: string; name: string }[];
+  /** sessões marcadas e ainda não feitas */
+  marked?: number;
 }[];
 
 /** Pacotes da cliente na ficha (sessões que restam e validade) e "Vender pacote". */
@@ -314,28 +316,32 @@ export function ClientPackages({
                     {p.name}
                     {p.until ? <span className="text-muted"> · até {p.until}</span> : null}
                   </span>
-                  <span className="flex shrink-0 items-center gap-2">
-                    <span className="font-bold tabular-nums text-primary-text">
-                      {p.left} de {p.total}
+                  {p.left <= 0 && p.marked ? (
+                    <span className="shrink-0 text-xs font-bold text-primary-text">todas as sessões já marcadas</span>
+                  ) : (
+                    <span className="flex shrink-0 items-center gap-2">
+                      <span className="font-bold tabular-nums text-primary-text">
+                        {p.left} de {p.total}
+                      </span>
+                      <ChatSheet
+                        clientId={clientId}
+                        clientName={clientName}
+                        phone={phone}
+                        nested={nested}
+                        initialText={packageBalanceText({
+                          firstName: firstName(clientName),
+                          packageName: p.name,
+                          used: p.total - p.left,
+                          total: p.total,
+                          expiresOn: p.expiresOn,
+                          next: null,
+                        })}
+                        triggerClassName="btn-tint inline-flex min-h-9 items-center justify-center rounded-full px-3 text-xs font-bold"
+                      >
+                        Enviar saldo
+                      </ChatSheet>
                     </span>
-                    <ChatSheet
-                      clientId={clientId}
-                      clientName={clientName}
-                      phone={phone}
-                      nested={nested}
-                      initialText={packageBalanceText({
-                        firstName: firstName(clientName),
-                        packageName: p.name,
-                        used: p.total - p.left,
-                        total: p.total,
-                        expiresOn: p.expiresOn,
-                        next: null,
-                      })}
-                      triggerClassName="btn-tint inline-flex min-h-9 items-center justify-center rounded-full px-3 text-xs font-bold"
-                    >
-                      Enviar saldo
-                    </ChatSheet>
-                  </span>
+                  )}
                 </div>
                 {badge}
               </li>

@@ -19,7 +19,7 @@ import {
   updateClientRow,
 } from "./core";
 import { clientMoves } from "@/features/wallet/core";
-import { clientPackageList } from "@/features/wallet/packages";
+import { clientPackageList, packageSessionStatus } from "@/features/wallet/packages";
 import { sessionsAvailable } from "@/features/wallet/session-use";
 import { walletBalance, walletStatement } from "@/features/wallet/rules";
 import { BULK_DELETE_MAX, clientInput } from "./schema";
@@ -80,11 +80,13 @@ export async function updateClient(id: string, _prev: ActionResult | null, formD
   });
   if (!parsed.success) return fail("VALIDATION", String(parsed.error.issues[0]?.path[0] ?? ""));
   try {
-    const res = await withTenant(tenantId, (tx) => updateClientRow(tx, id, {
+    const res = await withTenant(tenantId, (tx) =>
+      updateClientRow(tx, id, {
         ...parsed.data,
         // O formulário de edição sempre envia o campo: vazio = a dona quer tirar o aniversário
         clearBirthday: String(formData.get("birthday") ?? "x").trim() === "",
-      }));
+      }),
+    );
     if (res.ok) revalidatePath("/clientes");
     return res;
   } catch {
@@ -196,7 +198,7 @@ export async function loadClientCard(id: string): Promise<ActionResult<ClientCar
   const { tenantId } = await requireTenant();
   if (!/^[0-9a-f-]{36}$/i.test(id)) return fail("VALIDATION");
   try {
-    const [s, moves, pkgs, fichaCards, deposit, waiting, bookable] = await withTenant(
+    const [s, moves, pkgs, fichaCards, deposit, waiting, bookable, sessions] = await withTenant(
       tenantId,
       async (tx) =>
         [
@@ -207,6 +209,7 @@ export async function loadClientCard(id: string): Promise<ActionResult<ClientCar
           (await tx.select({ mode: tenants.depositMode }).from(tenants).where(eq(tenants.id, tenantId)))[0],
           await clientWaitlist(tx, id, new Date()),
           await listBookable(tx),
+          await packageSessionStatus(tx, id),
         ] as const,
     );
     const day = (d: Date) => formatDayTitle(todayStr(d));
@@ -244,7 +247,11 @@ export async function loadClientCard(id: string): Promise<ActionResult<ClientCar
       },
       packages: pkgs
         // Pendente de pagamento ainda não liberou sessão: aparece com o selo, não como "0 de N"
-        .filter((p) => (p.payState === "paid" ? (p.left > 0 && !p.expired) || (p.balanceCents ?? 0) > 0 : p.payState !== "cancelled"))
+        .filter((p) =>
+          p.payState === "paid"
+            ? (p.left > 0 && !p.expired) || (p.balanceCents ?? 0) > 0 || (sessions.get(p.id)?.marked ?? 0) > 0
+            : p.payState !== "cancelled",
+        )
         .map((p) => ({
           id: p.id,
           name: p.name,
@@ -263,11 +270,17 @@ export async function loadClientCard(id: string): Promise<ActionResult<ClientCar
           balanceLinkAt: p.balanceLinkAt ? p.balanceLinkAt.toISOString() : null,
           balanceLinkExpired: p.balanceLinkExpired,
           available: sessionsAvailable(p),
+          marked: sessions.get(p.id)?.marked ?? 0,
           services: bookable.filter((b) => p.serviceIds.includes(b.id)).map((b) => ({ id: b.id, name: b.name })),
         })),
       linkEnabled: deposit?.mode === "mercadopago",
       fichas: fichaBlocks(fichaCards),
-      waitlist: waiting.map((w) => ({ id: w.id, services: w.services, preference: preferenceText(w.weekdays, w.shifts), tag: offerTag(w.offer) })),
+      waitlist: waiting.map((w) => ({
+        id: w.id,
+        services: w.services,
+        preference: preferenceText(w.weekdays, w.shifts),
+        tag: offerTag(w.offer),
+      })),
       waitlistServices: bookable.map((b) => ({ id: b.id, name: b.name })),
       waitlistServiceIds: initialServiceIds(s.lastServiceId, bookable),
     });

@@ -254,6 +254,7 @@ Spec: `docs/superpowers/specs/2026-12-13-horario-fixo-design.md`. Código em `fe
 
 - **Tabelas:** `fixed_slots` (a regra: cliente, pacote, serviços, dia, horário, a cada 1, 2 ou 4 semanas; `ended_at` encerra, nada é apagado; um ativo por pacote) e `fixed_slot_misses` (data não marcada: `busy`, `blocked` ou `closed`), com RLS. `appointments.fixed_slot_id` e `fixed_date`, únicos por série: dia cancelado não volta e rodar duas vezes não duplica.
 - **Robô:** fila `fixed-slots` no worker, 00:20 BRT. Mantém marcadas as próximas 4 semanas (28 dias) e avisa o dono por push (dia não marcado `/clientes?c={id}&fixo=1`; pacote acabou `&renovar={modelo}`). Estúdio só leitura ou encerrado é pulado; erro num horário fixo não para os outros.
+- **Ficha:** "feitas" = atendimentos concluídos; "marcadas" = ainda por concluir (`packageSessionStatus`). No saldo as duas contam como usadas; pacote sem saldo e com marcadas segue na ficha como "todas as sessões já marcadas".
 - **Venda:** na ficha e em Planos, pacote com 2 ou mais sessões pergunta "Como ficam as sessões?" (Agendar depois, Agendar todas agora, Horário fixo). No agendar, não. Renovar o pacote passa o horário fixo para o novo (`relinkOnRenew`).
 - **Regras:**
   1. Pacote acabou: o horário fixo continua, o dono recebe um push para renovar e os próximos entram "a pagar" no preço normal.

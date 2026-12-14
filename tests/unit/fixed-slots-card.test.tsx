@@ -18,8 +18,10 @@ const slot = {
   label: "toda sexta, 18:00",
   rule: { weekday: 5, time: "18:00", everyWeeks: 1, startsOn: "2031-12-14" },
   serviceName: "Corte",
-  used: 2,
+  used: 3,
   total: 4,
+  done: 1,
+  marked: 2,
   next: "2031-12-26T21:00:00.000Z",
   upcoming: 3,
   misses: [{ id: "m1", onDate: "2032-01-23", reason: "blocked" }],
@@ -68,6 +70,7 @@ import { FixedActions } from "@/features/fixed-slots/FixedSheets";
 import { ClientRow } from "@/features/clients/ClientRow";
 import { ClientsDesk } from "@/features/clients/ClientsDesk";
 import { ClientFixedCard } from "@/features/fixed-slots/ClientFixedCard";
+import { ClientPackages } from "@/features/wallet/ClientWallet";
 
 Element.prototype.scrollTo ??= () => {};
 Element.prototype.scrollIntoView ??= () => {};
@@ -124,10 +127,27 @@ describe("ficha do cliente", () => {
     <ClientFixedCard clientId="c1" packages={packages} nested={false} version={1} onChanged={() => {}} {...props} />
   );
 
-  it("mostra a regra, as sessões usadas e a próxima data", async () => {
+  it("pacote com tudo marcado: aparece com o aviso, sem dizer que não há pacote nem oferecer o saldo", () => {
+    render(
+      <ClientPackages
+        clientId="c1"
+        clientName="João Silva"
+        phone="(11) 99999-0000"
+        packages={[{ ...packages[0]!, left: 0, available: 0, marked: 4 }]}
+        nested={false}
+        onChanged={() => {}}
+      />,
+    );
+    expect(screen.getByText("todas as sessões já marcadas")).toBeInTheDocument();
+    expect(screen.queryByText("Nenhum pacote valendo.")).not.toBeInTheDocument();
+    expect(screen.queryByText("Enviar saldo")).not.toBeInTheDocument();
+  });
+
+  it("mostra a regra, as sessões feitas e marcadas e a próxima data", async () => {
     render(card());
     expect(await screen.findByText("Toda sexta, 18:00 · Corte")).toBeInTheDocument();
-    expect(screen.getByText("2 de 4")).toBeInTheDocument();
+    expect(screen.getByText("1 de 4")).toBeInTheDocument();
+    expect(screen.getByText("feitas · 2 marcadas")).toBeInTheDocument();
     expect(screen.getByText("26/12")).toBeInTheDocument();
     expect(screen.getByRole("button", { name: "Editar" })).toBeInTheDocument();
     expect(screen.queryByRole("button", { name: "Criar horário fixo" })).not.toBeInTheDocument();

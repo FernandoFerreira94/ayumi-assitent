@@ -9,7 +9,7 @@ import { syncAppointmentSafe } from "@/features/google/server";
 import { messagingForInstance } from "@/features/messaging/evolution";
 import { sendDirect } from "@/features/messaging/send";
 import { recordMessage } from "@/features/messaging/store";
-import { clientPackageList } from "@/features/wallet/packages";
+import { clientPackageList, packageSessionStatus } from "@/features/wallet/packages";
 import { sessionsAvailable } from "@/features/wallet/session-use";
 import { isDateStr, todayStr } from "@/lib/dates";
 import { fail, ok, type ActionResult } from "@/lib/errors";
@@ -17,15 +17,7 @@ import { errCode, log } from "@/lib/log";
 import { firstName } from "@/lib/names";
 import { requireTenant } from "@/lib/tenant";
 import { writableOrReadOnly } from "@/lib/writable";
-import {
-  bookAll,
-  createFixedSlot,
-  endFixedSlot,
-  missedFor,
-  previewDates,
-  resolveMiss,
-  updateFixedSlot,
-} from "./core";
+import { bookAll, createFixedSlot, endFixedSlot, missedFor, previewDates, resolveMiss, updateFixedSlot } from "./core";
 import { fixedLabel, fixedScheduleText, type DateCheck, type FixedRule } from "./rules";
 import { syncSeries } from "./run";
 
@@ -43,6 +35,9 @@ export type ClientFixedSlot = {
   /** sessões do pacote já usadas (marcadas contam) e o total dele; 0/0 sem pacote */
   used: number;
   total: number;
+  /** das usadas: atendimentos concluídos e os ainda por acontecer */
+  done: number;
+  marked: number;
   /** próximo horário marcado da série (ISO) */
   next: string | null;
   /** quantos horários futuros da série estão marcados ("Cancelar também os já marcados (N)?") */
@@ -93,8 +88,7 @@ async function writing<S extends z.ZodType, T>(
 }
 
 /** Depois do commit: falha no Google não vira erro de algo que já foi gravado. */
-const syncLater = (work: Promise<unknown>) =>
-  work.catch((e) => log("warn", "fixed_slot_sync_failed", errCode(e)));
+const syncLater = (work: Promise<unknown>) => work.catch((e) => log("warn", "fixed_slot_sync_failed", errCode(e)));
 
 /**
  * A única mensagem ao cliente, com todas as datas, pelo WhatsApp do próprio estúdio. Nunca lança: os horários já
@@ -147,7 +141,10 @@ async function tellClient(
 
 /** "Corte + Barba", na ordem em que foram escolhidos. */
 async function serviceNames(tx: Parameters<typeof missedFor>[0], ids: string[]) {
-  const rows = await tx.select({ id: services.id, name: services.name }).from(services).where(inArray(services.id, ids));
+  const rows = await tx
+    .select({ id: services.id, name: services.name })
+    .from(services)
+    .where(inArray(services.id, ids));
   return ids
     .map((i) => rows.find((r) => r.id === i)?.name)
     .filter(Boolean)
@@ -234,8 +231,7 @@ export async function resolveMissAction(input: unknown): Promise<ActionResult> {
         .where(eq(fixedSlotMisses.id, data.missId));
       return { miss, res: await resolveMiss(tx, data.missId, data.action) };
     });
-    if (res.ok && miss && data.action !== "skip")
-      await syncLater(syncSeries(tenantId, miss.slotId, [miss.onDate]));
+    if (res.ok && miss && data.action !== "skip") await syncLater(syncSeries(tenantId, miss.slotId, [miss.onDate]));
     return res;
   });
 }
@@ -267,6 +263,7 @@ export async function loadClientFixedSlot(
           .limit(1);
         if (!slot) return null;
         const pkg = (await clientPackageList(tx, clientId, todayStr())).find((p) => p.id === slot.clientPackageId);
+        const sessions = pkg ? (await packageSessionStatus(tx, clientId)).get(pkg.id) : undefined;
         const future = await tx
           .select({ startsAt: appointments.startsAt })
           .from(appointments)
@@ -293,6 +290,8 @@ export async function loadClientFixedSlot(
           serviceName: await serviceNames(tx, slot.serviceIds),
           used: pkg ? pkg.sessionsTotal - sessionsAvailable(pkg) : 0,
           total: pkg?.sessionsTotal ?? 0,
+          done: sessions?.done ?? 0,
+          marked: sessions?.marked ?? 0,
           next: future[0]?.startsAt.toISOString() ?? null,
           upcoming: future.length,
           misses: await missedFor(tx, slot.id),

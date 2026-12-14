@@ -126,9 +126,11 @@ export function ClientFixedCard({
           <p className={stat}>
             <span className={caption}>Pacote</span>
             <b className="text-lg tabular-nums">
-              {slot.used} de {slot.total}
+              {slot.done} de {slot.total}
             </b>
-            <span className="block text-xs font-semibold text-muted">usadas</span>
+            <span className="block text-xs font-semibold text-muted">
+              {slot.marked ? `feitas · ${slot.marked} ${slot.marked === 1 ? "marcada" : "marcadas"}` : "feitas"}
+            </span>
           </p>
         ) : null}
         <p className={stat}>
