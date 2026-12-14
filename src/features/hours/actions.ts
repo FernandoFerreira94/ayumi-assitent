@@ -5,7 +5,6 @@ import { eq } from "drizzle-orm";
 import { withTenant } from "@/db/client";
 import { professionals } from "@/db/schema";
 import { fail, ok, type ActionResult } from "@/lib/errors";
-import { requireTenant } from "@/lib/tenant";
 import { canAs, ownAgendaId } from "@/features/team/permissions";
 import { writableOrReadOnly } from "@/lib/writable";
 import { saveHours } from "./core";

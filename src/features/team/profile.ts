@@ -55,15 +55,40 @@ export function normalizeInstagram(raw: string): string | null {
   return /^[a-z0-9._]{1,30}$/.test(handle) ? handle : null;
 }
 
+const cleanFullName = (raw: string): string | null => {
+  const fullName = raw.trim().replace(/\s+/g, " ");
+  return fullName.length >= 5 && fullName.length <= 120 && fullName.includes(" ") ? fullName : null;
+};
+
+export type MyProfileInput = { fullName: string; birthDate: string; instagram: string | null };
+
+/** O que o profissional confere no primeiro acesso; o resto do cadastro é da dona. */
+export function validateMyProfile(input: MyProfileInput, today: string): ActionResult<MyProfileInput> {
+  const fullName = cleanFullName(input.fullName);
+  if (!fullName) return fail("VALIDATION", "fullName");
+  if (!validBirthDate(input.birthDate, today)) return fail("VALIDATION", "birthDate");
+  return ok({ fullName, birthDate: input.birthDate, instagram: normalizeInstagram(input.instagram ?? "") });
+}
+
+/** Máscara dd/mm/aaaa. */
+export const maskDate = (v: string) =>
+  v
+    .replace(/\D/g, "")
+    .slice(0, 8)
+    .replace(/^(\d{2})(\d)/, "$1/$2")
+    .replace(/^(\d{2}\/\d{2})(\d)/, "$1/$2");
+/** dd/mm/aaaa → aaaa-mm-dd; incompleta vira "" (o servidor recusa). */
+export const isoDate = (v: string) => (/^\d{2}\/\d{2}\/\d{4}$/.test(v) ? v.split("/").reverse().join("-") : "");
+
 export function validateProfile(input: ProfileInput, today: string): ActionResult<Profile> {
   const name = input.name.trim();
-  const fullName = input.fullName.trim().replace(/\s+/g, " ");
+  const fullName = cleanFullName(input.fullName);
   const email = input.email.trim().toLowerCase();
   const profession = input.profession.trim();
   const phoneE164 = mobileE164(input.phone);
 
   if (name.length < 2 || name.length > 60) return fail("VALIDATION", "name");
-  if (fullName.length < 5 || fullName.length > 120 || !fullName.includes(" ")) return fail("VALIDATION", "fullName");
+  if (!fullName) return fail("VALIDATION", "fullName");
   if (!validBirthDate(input.birthDate, today)) return fail("VALIDATION", "birthDate");
   if (!phoneE164) return fail("VALIDATION", "phone");
   if (!EMAIL.test(email) || email.length > 254) return fail("VALIDATION", "email");

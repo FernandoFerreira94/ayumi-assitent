@@ -9,7 +9,7 @@ import { maskPhone } from "@/lib/phone";
 import { addProfessionalFull, type InviteSendResult } from "./actions";
 import { announceInvite, InviteResult } from "./InviteResult";
 import { PhotoPicker } from "./PhotoPicker";
-import { PROFESSIONS, setupModeOf } from "./profile";
+import { isoDate, maskDate, PROFESSIONS, setupModeOf } from "./profile";
 import { field, primary } from "./styles";
 import type { Bond } from "./terms";
 
@@ -30,15 +30,6 @@ const FIELD_ERROR: Record<string, string> = {
 };
 const label = "grid content-start gap-1.5 text-xs font-bold uppercase tracking-wide text-muted";
 const input = `${field} normal-case tracking-normal`;
-
-const maskDate = (v: string) =>
-  v
-    .replace(/\D/g, "")
-    .slice(0, 8)
-    .replace(/^(\d{2})(\d)/, "$1/$2")
-    .replace(/^(\d{2}\/\d{2})(\d)/, "$1/$2");
-/** dd/mm/aaaa → aaaa-mm-dd; incompleta vira "" (o servidor recusa). */
-const isoDate = (v: string) => (/^\d{2}\/\d{2}\/\d{4}$/.test(v) ? v.split("/").reverse().join("-") : "");
 
 const DAY = ["Dom", "Seg", "Ter", "Qua", "Qui", "Sex", "Sáb"];
 function weekSummary(week: Day[]): string {

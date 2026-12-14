@@ -10,7 +10,6 @@ import { getHours, saveHours } from "@/features/hours/core";
 import type { Delivery } from "@/features/messaging/delivery-state";
 import { todayStr } from "@/lib/dates";
 import { fail, ok, type ActionResult, type ErrorCode } from "@/lib/errors";
-import { requireTenant } from "@/lib/tenant";
 import { writableOrReadOnly } from "@/lib/writable";
 import { syncAppointmentSafe } from "@/features/google/server";
 import {

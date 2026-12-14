@@ -5,13 +5,14 @@ import { MascotSync } from "@/components/brand/MascotSync";
 import { SegmentSync } from "@/components/brand/SegmentSync";
 import { segmentOf } from "@/lib/segment-device";
 import { DEFAULT_MASCOT, isMascotKind } from "@/components/brand/mascots";
-import { getDb } from "@/db/client";
+import { getDb, withTenant } from "@/db/client";
 import { OfflineBanner } from "@/components/feedback/OfflineBanner";
 import { NavHistory } from "@/components/nav/BackButton";
 import { Shortcuts } from "@/components/nav/Shortcuts";
 import { SideNavSlot } from "@/components/nav/SideNavSlot";
 import { TabBarSlot } from "@/components/nav/TabBarSlot";
 import { entryPending } from "@/features/onboarding/server";
+import { needsSetup } from "@/features/team/core";
 import { QuickBook } from "@/features/appointments/QuickBook";
 import { ReturnPrompt } from "@/features/returns/ReturnPrompt";
 import { ConversationHost } from "@/features/messaging/ConversationHost";
@@ -37,8 +38,11 @@ async function AuthGate({ children }: { children: React.ReactNode }) {
       purge_at: Date | null;
       closed_at: Date | null;
       billing_test: boolean;
+      role: string;
+      tenant_id: string;
+      professional_id: string | null;
     }>(
-      sql`select m.mascot, t.segments, t.read_only_since, t.purge_at, t.closed_at, t.billing_test from memberships m join tenants t on t.id = m.tenant_id where m.user_id = ${session.user.id} limit 1`,
+      sql`select m.role, m.tenant_id, m.professional_id, m.mascot, t.segments, t.read_only_since, t.purge_at, t.closed_at, t.billing_test from memberships m join tenants t on t.id = m.tenant_id where m.user_id = ${session.user.id} limit 1`,
     ),
     entryPending(session.user.id),
   ]);
@@ -51,6 +55,11 @@ async function AuthGate({ children }: { children: React.ReactNode }) {
   const mascot = rows[0]?.mascot;
   // A tela "Conta encerrada" fica fora deste layout (sem barra de navegação): qualquer tela do app leva até ela
   if (closed) redirect("/conta-encerrada");
+  // Profissional convidado confere os dados antes de entrar. Conta só para consulta não grava, então não trava aqui
+  const me = rows[0];
+  if (me?.role === "professional" && me.professional_id && !readOnly) {
+    if (await withTenant(me.tenant_id, (tx) => needsSetup(tx, me.professional_id!))) redirect("/boas-vindas");
+  }
   return (
     <>
       {readOnly ? <ReadOnlyBanner until={rows[0]?.purge_at ? new Date(rows[0].purge_at) : null} /> : null}

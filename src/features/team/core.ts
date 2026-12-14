@@ -252,6 +252,15 @@ export async function writeProfile(tx: Tx, professionalId: string, p: Profile): 
   return rows.length ? ok() : fail("NOT_FOUND");
 }
 
+/** Ainda falta o primeiro acesso (/boas-vindas)? Quem já tinha login antes da 0143 foi marcado na migration. */
+export async function needsSetup(tx: Tx, professionalId: string): Promise<boolean> {
+  const [p] = await tx
+    .select({ done: professionals.setupDoneAt })
+    .from(professionals)
+    .where(eq(professionals.id, professionalId));
+  return !!p && p.done === null;
+}
+
 /* ───────────── vínculo ───────────── */
 
 /** Grava o vínculo já validado (`terms.validateTerms`) e a data em que a dona salvou. */
