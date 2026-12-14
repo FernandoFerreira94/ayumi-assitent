@@ -40,6 +40,7 @@ vi.mock("@/features/appointments/actions", () => ({
   bookingExtras: vi.fn(async () => ({ ok: false })),
   bookingSlots: vi.fn(async () => ({ ok: true, data: { slots: world.slots, closed: false } })),
   bookingConflict: vi.fn(async () => ({ ok: true, data: null })),
+  bookingProfessionalHint: vi.fn(async () => ({ ok: false })),
 }));
 
 import { BookingSteps } from "@/features/appointments/BookingSteps";
@@ -58,8 +59,8 @@ function booking(professionalId: string) {
       serviceIds={["corte"]}
       depositPct={30}
       professionals={[
-        { id: "ana", label: "Ana" },
-        { id: "bia", label: "Bia" },
+        { id: "ana", label: "Ana", color: "lav" },
+        { id: "bia", label: "Bia", color: "rosa" },
       ]}
       professionalId={professionalId}
       working={false}
@@ -105,7 +106,7 @@ describe("agendar: pacote só com outra profissional", () => {
     world.slots = ["15:00"];
     const { container } = booking("ana");
     await userEvent.click(await screen.findByRole("button", { name: "Trocar para a Bia" }));
-    expect(await screen.findByRole("group", { name: "Quem atende" })).toBeInTheDocument();
+    expect(await screen.findByRole("button", { name: "Trocar profissional: Bia" })).toBeInTheDocument();
     expect(chosenPro(container)).toBe("bia");
   });
 

@@ -535,12 +535,13 @@ export function BookingSteps(p: BookingStepsProps) {
   /** Troca quem atende; o horário fica se ela estiver livre nele, senão volta ao "Quando" já com ela marcada. */
   async function switchProfessional() {
     if (!switchTo) return;
+    proPicked.current = true;
     setPro(switchTo.id);
     if (custom) return;
     const r = await bookingSlots(date, serviceIds, durChanged ? dur : null, switchTo.id).catch(() => null);
     if (r?.ok && r.data.slots.includes(time)) return;
     setTime("");
-    go(2);
+    go(WHEN);
   }
 
   // Evento do Google/iPhone virando agendamento: a cliente já sabe do horário, então pergunta antes de avisar.
