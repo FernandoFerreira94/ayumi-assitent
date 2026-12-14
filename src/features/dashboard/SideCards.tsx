@@ -1,6 +1,7 @@
 import Link from "next/link";
 import { Icon } from "@/components/ui/Icon";
 import { NewBlockSheet } from "@/features/blocks/NewBlockSheet";
+import type { ProfessionalOption } from "@/features/team/agenda-scope";
 import { NewClientSheet } from "@/features/clients/NewClientSheet";
 import { NewExpenseSheet } from "@/features/finance/NewExpenseSheet";
 import { SlotButton } from "@/features/hours/SlotButton";
@@ -97,13 +98,20 @@ export function SlotsCard({ slots }: { slots: Dashboard["slots"] }) {
 }
 
 /** Atalhos: as mesmas folhas de sempre, por cima da tela. */
-export function ShortcutsCard({ today }: { today: string }) {
+export function ShortcutsCard({
+  today,
+  block,
+}: {
+  today: string;
+  /** Empresa: as escolhas da folha Bloquear. */
+  block?: { choices: ProfessionalOption[]; defaultId?: string };
+}) {
   return (
     <section aria-label="Atalhos" className={BOX}>
       <h2 className={BOX_TITLE}>Atalhos</h2>
       <div className="grid grid-cols-2 gap-2 [&>*]:w-full [&>*]:whitespace-nowrap [&>*]:!px-3">
         <NewBookingButton />
-        <NewBlockSheet date={today} today={today} />
+        <NewBlockSheet date={today} today={today} {...block} />
         <NewClientSheet />
         <NewExpenseSheet date={today} today={today} />
       </div>

@@ -4,6 +4,7 @@ import {
   daySpan,
   dragSpan,
   nextFree,
+  professionalColumns,
   outsideHours,
   gridWindow,
   layoutColumns,
@@ -104,5 +105,33 @@ describe("grade da agenda do dia", () => {
     expect(nextFree(h("14:20"), 60, hours, others)).toBe(h("14:30"));
     expect(nextFree(h("17:30"), 60, hours, others)).toBeNull();
     expect(nextFree(0, 60, null, [])).toBeNull();
+  });
+});
+
+describe("colunas por profissional", () => {
+  const { cols, place } = professionalColumns(
+    [
+      { id: "a", start: 600, end: 645, professionalId: "p1" },
+      { id: "b", start: 600, end: 660, professionalId: "p2" },
+      { id: "c", start: 610, end: 640, professionalId: "p2" },
+      { id: "feriado", start: 720, end: 780, professionalId: null },
+      { id: "velha", start: 900, end: 930, professionalId: "inativa" },
+    ],
+    ["p1", "p2"],
+  );
+
+  it("cria coluna extra no fim para atendimento de profissional fora das ativas", () => {
+    expect(cols).toEqual(["p1", "p2", "inativa"]);
+    expect(place.get("velha")).toMatchObject({ pro: 2 });
+  });
+
+  it("divide em subcolunas só dentro da coluna da profissional", () => {
+    expect(place.get("a")).toEqual({ pro: 0, col: 0, cols: 1 });
+    expect(place.get("b")).toMatchObject({ pro: 1, col: 0, cols: 2 });
+    expect(place.get("c")).toMatchObject({ pro: 1, col: 1, cols: 2 });
+  });
+
+  it("bloqueio do estabelecimento todo ocupa todas as colunas", () => {
+    expect(place.get("feriado")).toMatchObject({ all: true });
   });
 });

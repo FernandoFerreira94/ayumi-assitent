@@ -5,16 +5,31 @@ import { Drawer } from "vaul";
 import { SidePanelClose, sheetClass, useSheetSide } from "@/components/ui/AdaptiveSheet";
 import { DateField } from "@/components/ui/DateField";
 import { SubmitButton } from "@/components/feedback/SubmitButton";
+import type { ProfessionalOption } from "@/features/team/agenda-scope";
+import { Dot } from "@/features/team/Dot";
 import { notify } from "@/components/feedback/toast";
 import { messageFor, type ActionResult } from "@/lib/errors";
 import { timeOptions } from "@/lib/time-grid";
 import { createBlock } from "./actions";
+import { chip } from "@/features/appointments/booking-ui";
 
 const input = "min-h-13 w-full rounded-2xl border px-4 text-base font-semibold";
 /** De 15 em 15, como a agenda: dá para bloquear 12:15–12:45. */
 const TIMES = timeOptions();
 
-export function NewBlockSheet({ date, today }: { date: string; today: string }) {
+export function NewBlockSheet({
+  date,
+  today,
+  choices,
+  defaultId,
+}: {
+  date: string;
+  today: string;
+  /** Empresa (2+ ativas, dona/gerente): escolhe entre o estabelecimento todo e uma profissional. */
+  choices?: ProfessionalOption[];
+  /** A do filtro da agenda; sem = estabelecimento todo. */
+  defaultId?: string;
+}) {
   const side = useSheetSide();
   const [open, setOpen] = useState(false);
   const [state, action] = useActionState(async (prev: ActionResult<{ id: string }> | null, fd: FormData) => {
@@ -53,6 +68,29 @@ export function NewBlockSheet({ date, today }: { date: string; today: string }) 
             Pausa, almoço ou folga: esse período some das vagas.
           </Drawer.Description>
           <form action={action} className="grid gap-3">
+            {choices?.length ? (
+              <fieldset className="grid gap-1">
+                <legend className="pb-1 text-sm font-bold">Bloquear para</legend>
+                <div className="flex flex-wrap gap-2">
+                  {[{ id: "", label: "Estabelecimento todo", color: null }, ...choices].map((c) => (
+                    <label
+                      key={c.id}
+                      className={`${chip} has-[:checked]:border-primary has-[:checked]:bg-primary has-[:checked]:text-on-primary has-[:focus-visible]:outline-2`}
+                    >
+                      <input
+                        type="radio"
+                        name="professionalId"
+                        value={c.id}
+                        defaultChecked={c.id === (defaultId ?? "")}
+                        className="sr-only"
+                      />
+                      {c.color ? <Dot name={c.label} color={c.color} size="sm" /> : null}
+                      {c.label}
+                    </label>
+                  ))}
+                </div>
+              </fieldset>
+            ) : null}
             <DateField name="date" label="Dia" today={today} defaultValue={date} ahead />
             <div className="grid grid-cols-2 gap-3">
               <label className="grid gap-1 text-sm font-bold">
