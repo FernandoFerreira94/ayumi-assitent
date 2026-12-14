@@ -62,6 +62,19 @@ test("6 profissionais em 1280: colunas de 220 px, rolagem lateral com a hora à 
   await sql.end();
 });
 
+test.describe("no celular", () => {
+  test.use({ viewport: { width: 393, height: 852 }, isMobile: true, hasTouch: true, deviceScaleFactor: 3 });
+
+  test("em Todas, a lista do dia mostra com quem é cada horário, sem colunas", async ({ page }) => {
+    const { sql } = await equipe(page, 2);
+    await page.goto(`/calendario?d=${todayStr()}`);
+    await expect(page.getByRole("button", { name: /Cliente da Bia.*com Bia/ })).toBeVisible();
+    await expect(page.getByRole("columnheader")).toHaveCount(0);
+    await print(page, "calendario-iphone15");
+    await sql.end();
+  });
+});
+
 /** A dona (profissional padrão do salão) mais `extra` profissionais, com um atendimento hoje para cada. */
 async function equipe(page: Page, extra: number) {
   await page.goto("/ajustes");
