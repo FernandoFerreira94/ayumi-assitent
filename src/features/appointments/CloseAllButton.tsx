@@ -7,7 +7,13 @@ import type { Status } from "./schema";
 import { warnSync } from "./sync-warning";
 
 /** "Concluir todos" em Pendências: fecha os atendimentos que já passaram de uma vez, com Desfazer. */
-export function CloseAllButton({ items }: { items: { id: string; status: Status }[] }) {
+export function CloseAllButton({
+  items,
+  label = "Concluir todos",
+}: {
+  items: { id: string; status: Status }[];
+  label?: string;
+}) {
   const [pending, start] = useTransition();
 
   function run(next: { id: string; status: Status }[], undo?: { id: string; status: Status }[]) {
@@ -34,7 +40,7 @@ export function CloseAllButton({ items }: { items: { id: string; status: Status 
       onClick={() => run(items.map((i) => ({ id: i.id, status: "done" })), items)}
       className="btn-tint min-h-11 rounded-full px-4 text-sm font-bold disabled:opacity-60"
     >
-      {pending ? "Salvando…" : "Concluir todos"}
+      {pending ? "Salvando…" : label}
     </button>
   );
 }
