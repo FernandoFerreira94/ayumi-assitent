@@ -10,10 +10,13 @@ import { formatBRL } from "@/lib/dates";
 import { messageFor, type ErrorCode } from "@/lib/errors";
 import { createPromotionAction, updatePromotionAction } from "./actions";
 import { DeleteOffer, isLive, splitByLive, StatusBadge, statusLabel, ToggleOffer } from "./OfferControls";
-import { CapBar, NameField } from "./PackageSheets";
+import type { Scope } from "./offer-scope";
+import { CapBar, CreatedBy, NameField, ScopeBadge } from "./PackageSheets";
 import { promotionFacts, promotionOffer } from "./promotion-rules";
 import { capText, periodText, type SalonInfo } from "./promo-text";
 import { ShareTextPanel, ShareTextSheet } from "./ShareText";
+import { matchesScopeFilter, ScopeFilter, type ScopeFilterValue } from "./ScopeFilter";
+import { scopeReady, ScopeStep, type Pro } from "./ScopeStep";
 import type { PromotionView } from "./views";
 
 type Svc = { id: string; name: string; priceCents: number };
@@ -41,7 +44,18 @@ function whatHappens(p: PromotionView): string {
   }
 }
 
-function PromoCard({ p, salon, services }: { p: PromotionView; salon: SalonInfo; services: Svc[] }) {
+function PromoCard({
+  p,
+  salon,
+  services,
+  professionals,
+}: {
+  p: PromotionView;
+  salon: SalonInfo;
+  services: Svc[];
+  /** vazio = salão de uma só, ou a visão da profissional */
+  professionals: Pro[];
+}) {
   const title = p.name ?? p.offer;
   const live = isLive(p.status);
   const off = p.paused || p.ended;
@@ -52,7 +66,10 @@ function PromoCard({ p, salon, services }: { p: PromotionView; salon: SalonInfo;
     >
       <div className="flex items-start gap-3">
         <div className="grid min-w-0 flex-1 gap-1">
-          <StatusBadge status={p.status} g="a" />
+          <span className="flex flex-wrap gap-1.5">
+            <StatusBadge status={p.status} g="a" />
+            {professionals.length || p.professionalIds ? <ScopeBadge label={p.scopeLabel} /> : null}
+          </span>
           <p className={`font-bold ${live ? "" : "text-muted"}`}>{title}</p>
           {p.name ? <p className="text-sm font-semibold text-muted">{p.offer}</p> : null}
         </div>
@@ -81,9 +98,10 @@ function PromoCard({ p, salon, services }: { p: PromotionView; salon: SalonInfo;
       <div className="flex flex-wrap items-center gap-2">
         {live ? <ShareTextSheet title={title} facts={p.facts} salon={salon} /> : null}
         <ToggleOffer target="promotion" id={p.id} title={title} paused={off} g="a" />
-        <NewPromotionSheet services={services} salon={salon} edit={p} />
+        <NewPromotionSheet services={services} salon={salon} professionals={professionals} edit={p} />
         <DeleteOffer target="promotion" id={p.id} title={title} used={p.used} />
       </div>
+      <CreatedBy name={p.createdByName} />
     </li>
   );
 }
@@ -93,12 +111,18 @@ export function DiscountPromos({
   promotions,
   services,
   salon,
+  professionals = [],
+  own = false,
 }: {
   promotions: PromotionView[];
   services: Svc[];
   salon: SalonInfo;
+  professionals?: Pro[];
+  own?: boolean;
 }) {
-  const { live, off } = splitByLive(promotions);
+  const [filter, setFilter] = useState<ScopeFilterValue>("all");
+  const team = !own && professionals.length > 1 ? professionals : [];
+  const { live, off } = splitByLive(promotions.filter((p) => matchesScopeFilter(p.professionalIds, filter)));
   const running = live.filter((p) => p.status === "running").length;
   return (
     <div className="glass grid gap-3 rounded-[1.75rem] p-5">
@@ -115,6 +139,7 @@ export function DiscountPromos({
       <p className="text-sm font-semibold text-muted">
         Desconto que entra sozinho ao agendar. Ex.: os 30 primeiros clientes ganham 20%.
       </p>
+      {team.length ? <ScopeFilter professionals={team} value={filter} onChange={setFilter} /> : null}
       {live.length === 0 ? (
         <div className="grid gap-1 rounded-2xl bg-soft px-4 py-4 text-center">
           <p className="font-bold">Nenhuma promoção ativa</p>
@@ -125,11 +150,11 @@ export function DiscountPromos({
       ) : (
         <ul className="grid gap-2">
           {live.map((p) => (
-            <PromoCard key={p.id} p={p} salon={salon} services={services} />
+            <PromoCard key={p.id} p={p} salon={salon} services={services} professionals={team} />
           ))}
         </ul>
       )}
-      <NewPromotionSheet services={services} salon={salon} />
+      <NewPromotionSheet services={services} salon={salon} professionals={team} own={own} />
       {off.length ? (
         <section aria-label="Promoções fora do ar" className="grid gap-2">
           <h3 className="flex items-center gap-2 pt-1 text-sm font-bold text-muted">
@@ -138,7 +163,7 @@ export function DiscountPromos({
           </h3>
           <ul className="grid gap-2">
             {off.map((p) => (
-              <PromoCard key={p.id} p={p} salon={salon} services={services} />
+              <PromoCard key={p.id} p={p} salon={salon} services={services} professionals={team} />
             ))}
           </ul>
         </section>
@@ -157,14 +182,28 @@ export function DiscountPromos({
   );
 }
 
-const STEPS = ["Desconto e serviços", "Quem ganha e quando"] as const;
-const STEP_OF: Record<string, number> = { discount: 0, serviceIds: 0, name: 1, startsOn: 1, endsOn: 1, maxClients: 1 };
+type StepId = "discount" | "scope" | "who";
+const STEP_TITLE: Record<StepId, string> = {
+  discount: "Desconto e serviços",
+  scope: "Para quem é esta promoção?",
+  who: "Quem ganha e quando",
+};
+const STEP_OF: Record<string, StepId> = {
+  discount: "discount",
+  serviceIds: "discount",
+  professionalIds: "scope",
+  name: "who",
+  startsOn: "who",
+  endsOn: "who",
+  maxClients: "who",
+};
 const BAD_TEXT: Record<string, string> = {
   discount: "Digite o desconto (de 1% a 99%, ou um valor em reais).",
   serviceIds: "Escolha pelo menos um serviço.",
   endsOn: "O fim vem depois do começo.",
   maxClients: "De 1 a 10.000 clientes.",
   name: "Até 60 letras.",
+  professionalIds: "Confira as profissionais escolhidas.",
 };
 
 /** Valor do desconto como a dona digita: "20" ou "15,00". */
@@ -172,9 +211,29 @@ const rawDiscount = (d: PromotionView["discount"]) =>
   d.kind === "pct" ? String(d.value) : (d.value / 100).toFixed(2).replace(".", ",");
 
 /** Criar promoção ou, com `edit`, editar a existente (mesmo passo a passo, já preenchido). */
-function NewPromotionSheet({ services, salon, edit }: { services: Svc[]; salon: SalonInfo; edit?: PromotionView }) {
+export function NewPromotionSheet({
+  services,
+  salon,
+  edit,
+  professionals = [],
+  own = false,
+  control,
+}: {
+  services: Svc[];
+  salon: SalonInfo;
+  edit?: PromotionView;
+  professionals?: Pro[];
+  own?: boolean;
+  /** Aberta de fora ("+ Criar oferta"): sem o botão próprio. */
+  control?: { open: boolean; onOpenChange: (open: boolean) => void };
+}) {
   const side = useSheetSide();
-  const [open, setOpen] = useState(false);
+  const [selfOpen, setSelfOpen] = useState(false);
+  const open = control?.open ?? selfOpen;
+  const setOpen = control?.onOpenChange ?? setSelfOpen;
+  const [scope, setScope] = useState<Scope>(edit?.professionalIds ?? null);
+  const askScope = !own && professionals.length > 1;
+  const steps: StepId[] = askScope ? ["discount", "scope", "who"] : ["discount", "who"];
   const [step, setStep] = useState(0);
   const [kind, setKind] = useState<DiscountKind>("pct");
   const [raw, setRaw] = useState("");
@@ -206,10 +265,15 @@ function NewPromotionSheet({ services, salon, edit }: { services: Svc[]; salon: 
   const toggle = (id: string) =>
     setServiceIds((cur) => (cur.includes(id) ? cur.filter((x) => x !== id) : [...cur, id]));
 
-  function onOpenChange(next: boolean) {
-    setOpen(next);
-    if (next) {
+  const current = steps[step] ?? "discount";
+
+  // Abrindo (pelo botão daqui ou por fora) sempre do começo
+  const [wasOpen, setWasOpen] = useState(open);
+  if (wasOpen !== open) {
+    setWasOpen(open);
+    if (open) {
       setStep(0);
+      setScope(edit?.professionalIds ?? null);
       setBad(null);
       setError(null);
       setCreated(null);
@@ -251,6 +315,8 @@ function NewPromotionSheet({ services, salon, edit }: { services: Svc[]; salon: 
         startsOn,
         endsOn,
         maxClients: limited ? cap : "",
+        // editando sem "Para quem?" o escopo fica como está
+        professionalIds: askScope ? (scope ?? []) : undefined,
       };
       const r = await (edit ? updatePromotionAction({ ...input, id: edit.id }) : createPromotionAction(input)).catch(
         () => null,
@@ -258,7 +324,7 @@ function NewPromotionSheet({ services, salon, edit }: { services: Svc[]; salon: 
       if (!r?.ok) {
         if (r && !r.ok && r.code === "VALIDATION") {
           setBad(r.field ?? "discount");
-          setStep(STEP_OF[r.field ?? "discount"] ?? 0);
+          setStep(Math.max(0, steps.indexOf(STEP_OF[r.field ?? "discount"] ?? "discount")));
         } else setError(r && !r.ok ? r.code : "NETWORK");
         return;
       }
@@ -294,8 +360,8 @@ function NewPromotionSheet({ services, salon, edit }: { services: Svc[]; salon: 
   }
 
   return (
-    <Drawer.Root direction={side} open={open} onOpenChange={onOpenChange} repositionInputs={false}>
-      {edit ? (
+    <Drawer.Root direction={side} open={open} onOpenChange={setOpen} repositionInputs={false}>
+      {control ? null : edit ? (
         <Drawer.Trigger
           aria-label={`Editar ${edit.name ?? edit.offer}`}
           className="btn-glass flex min-h-11 items-center gap-1.5 rounded-full px-4 text-sm font-bold"
@@ -328,7 +394,7 @@ function NewPromotionSheet({ services, salon, edit }: { services: Svc[]; salon: 
             <Drawer.Description className="pb-3 text-sm font-semibold text-muted">
               {created
                 ? `${created.title} já está valendo. Agora é divulgar.`
-                : `Passo ${step + 1} de 2 · ${STEPS[step]}`}
+                : `Passo ${step + 1} de ${steps.length} · ${STEP_TITLE[current]}`}
             </Drawer.Description>
             {created ? (
               <div className="grid gap-3">
@@ -343,13 +409,17 @@ function NewPromotionSheet({ services, salon, edit }: { services: Svc[]; salon: 
               </div>
             ) : (
               <>
-                <div className="mb-4 grid grid-cols-2 gap-1.5" aria-hidden="true">
-                  {STEPS.map((s, i) => (
+                <div className="mb-4 flex gap-1.5 *:flex-1" aria-hidden="true">
+                  {steps.map((s, i) => (
                     <span key={s} className={`h-1.5 rounded-full ${i <= step ? "bg-primary" : "bg-line"}`} />
                   ))}
                 </div>
-                {step === 0 ? (
+                {current === "scope" ? (
+                  <ScopeStep professionals={professionals} value={scope} onChange={setScope} />
+                ) : null}
+                {current === "discount" ? (
                   <div className="grid gap-4">
+                    {own ? <ScopeBadge label="Só com você" /> : null}
                     <div className="grid gap-1.5">
                       <p className="text-sm font-bold">Desconto</p>
                       <div className="flex gap-2">
@@ -424,7 +494,8 @@ function NewPromotionSheet({ services, salon, edit }: { services: Svc[]; salon: 
                       </ul>
                     ) : null}
                   </div>
-                ) : (
+                ) : null}
+                {current === "who" ? (
                   <div className="grid gap-4">
                     <div className="grid gap-1.5">
                       <p className="text-sm font-bold">Quem ganha?</p>
@@ -497,9 +568,9 @@ function NewPromotionSheet({ services, salon, edit }: { services: Svc[]; salon: 
                       </div>
                     ) : null}
                   </div>
-                )}
+                ) : null}
 
-                {bad && BAD_TEXT[bad] && STEP_OF[bad] === step ? (
+                {bad && BAD_TEXT[bad] && STEP_OF[bad] === current ? (
                   <p role="alert" className="mt-3 text-sm font-semibold text-fail">
                     {BAD_TEXT[bad]}
                   </p>
@@ -513,17 +584,17 @@ function NewPromotionSheet({ services, salon, edit }: { services: Svc[]; salon: 
                   {step > 0 ? (
                     <button
                       type="button"
-                      onClick={() => setStep(0)}
+                      onClick={() => setStep(step - 1)}
                       className="btn-glass min-h-13 rounded-full px-5 font-bold"
                     >
                       Voltar
                     </button>
                   ) : null}
-                  {step === 0 ? (
+                  {current !== "who" ? (
                     <button
                       type="button"
-                      onClick={() => setStep(1)}
-                      disabled={!step0Ok}
+                      onClick={() => setStep(step + 1)}
+                      disabled={current === "discount" ? !step0Ok : !scopeReady(scope)}
                       className="btn-tint flex min-h-13 flex-1 items-center justify-center rounded-full px-5 font-bold disabled:opacity-60"
                     >
                       Continuar

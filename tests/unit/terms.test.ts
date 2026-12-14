@@ -9,6 +9,7 @@ const base: Terms = {
   rentCents: null,
   rentPeriod: null,
   payoutTo: "salon",
+  canOwnOffers: null,
 };
 const t = (p: Partial<Terms>): Terms => ({ ...base, ...p });
 

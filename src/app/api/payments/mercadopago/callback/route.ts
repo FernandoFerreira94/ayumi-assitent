@@ -1,6 +1,7 @@
 import { cookies } from "next/headers";
 import { withTenant } from "@/db/client";
 import { requireTenant } from "@/lib/tenant";
+import { canAs } from "@/features/team/permissions";
 import { errCode } from "@/lib/log";
 import { connectAccount, mpEnabled } from "@/features/payments/accounts";
 import { createMercadoPago } from "@/features/payments/mercadopago";
@@ -11,7 +12,10 @@ import { mpRedirectUri, settingsUrl } from "@/features/payments/urls";
  * deixa o sinal pelo Mercado Pago. */
 export async function GET(req: Request) {
   if (!mpEnabled()) return new Response(null, { status: 404 });
-  const { tenantId } = await requireTenant();
+  const me = await requireTenant();
+  // A conta que recebe o dinheiro do salão: só a dona liga
+  if (!canAs(me, "salon.settings")) return new Response(null, { status: 403 });
+  const { tenantId } = me;
   const q = new URL(req.url).searchParams;
   const jar = await cookies();
   const verifier = jar.get("mp_pkce")?.value;

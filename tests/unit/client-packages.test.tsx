@@ -23,7 +23,7 @@ const packages = [
   },
 ];
 
-/** Ficha da cliente: todos veem as sessões do pacote; "Vender pacote" só a dona. */
+/** Ficha da cliente: todos veem as sessões e vendem pacote; o dinheiro do salão e o cancelar são só da dona. */
 describe("ClientPackages", () => {
   beforeEach(() => {
     window.matchMedia ??= (q: string) =>
@@ -44,42 +44,9 @@ describe("ClientPackages", () => {
     expect(screen.getByRole("button", { name: "Vender pacote" })).toBeInTheDocument();
   });
 
-  it("gerente e profissional: só as sessões, sem vender e sem valor", () => {
-    const { container } = render(
-      <ClientPackages
-        clientId="c"
-        clientName="Ana"
-        phone=""
-        packages={packages}
-        nested={false}
-        onChanged={() => {}}
-        canSell={false}
-      />,
-    );
-    expect(screen.getByText("Pacote 6")).toBeInTheDocument();
-    expect(screen.getByText("3 de 6")).toBeInTheDocument();
-    expect(screen.queryByRole("button", { name: "Vender pacote" })).toBeNull();
-    expect(container.textContent).not.toMatch(/R\$/);
-  });
-
-  it("sem pacote e sem vender: a seção nem aparece", () => {
-    render(
-      <ClientPackages
-        clientId="c"
-        clientName="Ana"
-        phone=""
-        packages={[]}
-        nested={false}
-        onChanged={() => {}}
-        canSell={false}
-      />,
-    );
-    expect(screen.queryByRole("region", { name: "Pacotes da cliente" })).toBeNull();
-  });
-
-  it("gerente e profissional recebem do servidor só as sessões (sem preço nem pagamento): a linha aparece", () => {
+  it("gerente e profissional: sessões e Vender pacote, sem valor no pacote pago", () => {
     const sessionsOnly = [{ id: "p", name: "Pacote 6", left: 3, total: 6, until: "01/02", expired: false }];
-    render(
+    const { container } = render(
       <ClientPackages
         clientId="c"
         clientName="Ana"
@@ -87,10 +54,53 @@ describe("ClientPackages", () => {
         packages={sessionsOnly}
         nested={false}
         onChanged={() => {}}
-        canSell={false}
+        salonMoney={false}
       />,
     );
     expect(screen.getByText("3 de 6")).toBeInTheDocument();
+    expect(screen.getByRole("button", { name: "Vender pacote" })).toBeInTheDocument();
     expect(screen.queryByText("Ativo")).toBeNull();
+    expect(container.textContent).not.toMatch(/R\$/);
+  });
+
+  const pending = [
+    {
+      id: "p2",
+      name: "Pacote 4",
+      left: 0,
+      total: 4,
+      until: null,
+      expiresOn: null,
+      expired: false,
+      payState: "awaiting" as const,
+      priceCents: 20000,
+      paidCents: 0,
+      awaitingCents: 20000,
+      linkAt: null,
+      linkExpired: false,
+    },
+  ];
+  const show = (salonMoney: boolean) =>
+    render(
+      <ClientPackages
+        clientId="c"
+        clientName="Ana"
+        phone=""
+        packages={pending}
+        nested={false}
+        onChanged={() => {}}
+        salonMoney={salonMoney}
+      />,
+    );
+
+  it("link pendente: quem não é dona reenvia, mas não cancela a venda", () => {
+    show(false);
+    expect(screen.getByRole("button", { name: "Reenviar link" })).toBeInTheDocument();
+    expect(screen.queryByRole("button", { name: "Cancelar venda" })).toBeNull();
+  });
+
+  it("link pendente: a dona reenvia e cancela", () => {
+    show(true);
+    expect(screen.getByRole("button", { name: "Cancelar venda" })).toBeInTheDocument();
   });
 });
