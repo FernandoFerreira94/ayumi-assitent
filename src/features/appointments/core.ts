@@ -10,6 +10,7 @@ import {
   appointmentPaidCents,
   lastPaymentMethod,
   livePaidCents,
+  livePayments,
   owedCentsSql,
   paidCentsSql,
   recordPayment,
@@ -354,6 +355,8 @@ async function insertAppointmentIn(tx: Tx, tenantId: string, input: BookingInput
           paidAt: (input.payment || pick) && paidNow >= owed ? new Date() : null,
           // A forma no atendimento é a do pagamento completo (o banco exige paid_at); a do sinal fica no extrato
           paymentMethod: input.payment && paidNow >= owed ? input.payment.method : null,
+          // Só dinheiro recebido entra no caixa de quem agendou (sessão de pacote não)
+          paidBy: input.payment && paidNow >= owed ? (input.createdBy ?? null) : null,
           clientPackageId: pick?.clientPackageId ?? null,
           depositRequestedCents,
           depositLinkAt: depositRequestedCents ? (input.depositLinkAt ?? null) : null,
@@ -375,7 +378,10 @@ async function insertAppointmentIn(tx: Tx, tenantId: string, input: BookingInput
         createdBy: input.createdBy,
       });
       if (credit > 0 && paidNow + credit >= owed)
-        await sp.update(appointments).set({ paidAt: new Date() }).where(eq(appointments.id, r.id));
+        await sp
+          .update(appointments)
+          .set({ paidAt: new Date(), paidBy: paidNow > 0 ? (input.createdBy ?? null) : null })
+          .where(eq(appointments.id, r.id));
       if (input.payment)
         await recordPayment(sp, {
           tenantId,
@@ -537,6 +543,7 @@ export async function setPayment(
       status: appointments.status,
       paidAt: appointments.paidAt,
       paymentMethod: appointments.paymentMethod,
+      paidBy: appointments.paidBy,
     })
     .from(appointments)
     .where(eq(appointments.id, id));
@@ -560,16 +567,22 @@ export async function setPayment(
       createdBy,
     });
   } else if (target < current || !sameMethod) {
+    // Quem recebeu continua dono do dinheiro: corrigir a forma ou o valor não muda o caixa de ninguém
+    const before = await livePayments(tx, id);
     await reverseAppointmentPayments(tx, id, createdBy);
-    if (payment)
-      await recordPayment(tx, {
-        tenantId: a.tenantId,
-        clientId: a.clientId,
-        appointmentId: id,
-        amountCents: target,
-        method: payment.method,
-        createdBy,
-      });
+    if (payment) {
+      const parts =
+        target === current ? before : [{ amountCents: target, createdBy: a.paidBy ?? before[0]?.createdBy ?? createdBy }];
+      for (const part of parts)
+        await recordPayment(tx, {
+          tenantId: a.tenantId,
+          clientId: a.clientId,
+          appointmentId: id,
+          amountCents: part.amountCents,
+          method: payment.method,
+          createdBy: part.createdBy,
+        });
+    }
   }
   const full = payment !== null && wanted >= a.priceCents;
   await tx
@@ -577,6 +590,8 @@ export async function setPayment(
     .set({
       paidAt: full ? (a.paidAt ?? new Date()) : null,
       paymentMethod: full ? (payment.method ?? a.paymentMethod) : null,
+      // Quem marcou primeiro fica: trocar a forma depois não muda o caixa de ninguém
+      paidBy: full ? (a.paidAt ? a.paidBy : (createdBy ?? null)) : null,
     })
     .where(eq(appointments.id, id));
   return ok();
@@ -1198,7 +1213,7 @@ async function editDetailsIn(
             a.paidCents,
           ),
           // Pago e o valor subiu: deixa de estar pago; o que ela pagou continua no extrato e o resto fica a receber
-          ...(effect === "unmark" || moveOut ? { paidAt: null, paymentMethod: null } : {}),
+          ...(effect === "unmark" || moveOut ? { paidAt: null, paymentMethod: null, paidBy: null } : {}),
           // Baixou até o que ela já pagou (só o sinal, por exemplo): agora está pago
           ...(credited > 0 && !moveOut && !a.paidAt && next.priceCents > 0 ? { paidAt: new Date() } : {}),
         })
