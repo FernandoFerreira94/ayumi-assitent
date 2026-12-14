@@ -872,6 +872,7 @@ export function SellPackageSheet({
   triggerClassName = "btn-glass min-h-11 shrink-0 rounded-full px-4 text-sm font-bold",
   label = "Vender pacote",
   askSessions = true,
+  defaultOpen = false,
 }: {
   clientId?: string;
   clientName?: string;
@@ -889,6 +890,8 @@ export function SellPackageSheet({
   label?: React.ReactNode;
   /** Depois de vender, perguntar "Como ficam as sessões?" (no agendar não: o horário já está sendo marcado) */
   askSessions?: boolean;
+  /** Já abre a folha (aviso "Renovar pacote") */
+  defaultOpen?: boolean;
 }) {
   const [chosen, setChosen] = useState<{ id: string; label: string; phone?: string } | null>(null);
   const [query, setQuery] = useState("");
@@ -899,7 +902,7 @@ export function SellPackageSheet({
   const asking = !fixedId && !chosen;
   const side = useSheetSide();
   const Root = nested ? Drawer.NestedRoot : Drawer.Root;
-  const [open, setOpen] = useState(false);
+  const [open, setOpen] = useState(defaultOpen);
   const [list, setList] = useState<TemplateView[] | null>(null);
   const [pick, setPick] = useState<string | null>(null);
   const [method, setMethod] = useState<PaymentMethod | "link" | null>("pix");

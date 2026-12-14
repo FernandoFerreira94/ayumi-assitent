@@ -238,6 +238,18 @@ d("ações do horário fixo (Postgres real)", () => {
     });
   });
 
+  it("telas: a prévia de quem muda não vê a própria série como ocupada; a ficha carrega a regra do card", async () => {
+    const r = await create();
+    const ask = { clientId: C, serviceIds: [S], dates: [items[0]!] };
+    expect(await actions.previewFixedAction(ask)).toMatchObject({ data: [{ check: "busy" }] });
+    expect(await actions.previewFixedAction({ ...ask, slotId: r.id })).toMatchObject({ data: [{ check: "free" }] });
+    PKG = await sell(4);
+    const other = await actions.createFixedSlotAction(input({ rule: { ...RULE, time: "10:00" } }));
+    if (!other.ok) throw new Error(other.code);
+    expect(await actions.loadClientFixedSlot(C)).toMatchObject({ data: { id: other.data.id } });
+    expect(await actions.loadClientFixedSlot(C, r.id)).toMatchObject({ data: { id: r.id } });
+  });
+
   it("conta só consulta não grava", async () => {
     const tenant = await import("@/lib/tenant");
     const spy = vi.spyOn(tenant, "requireWritableTenant").mockRejectedValueOnce({ code: "ACCOUNT_READ_ONLY" });

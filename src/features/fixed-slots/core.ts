@@ -70,7 +70,7 @@ async function bookable(tx: Tx, serviceIds: string[]) {
  * O que ocupa a agenda de `from` a `to` e os feriados do salão. O início de cada ocupado é puxado pelo intervalo
  * do serviço pedido: assim "livre" aqui é o mesmo "livre" que a trava do banco aceita.
  */
-async function loadAgenda(tx: Tx, from: string, to: string, bufferMin: number) {
+async function loadAgenda(tx: Tx, from: string, to: string, bufferMin: number, ignoreSlotId?: string) {
   const [start] = dayRange(from);
   const [, end] = dayRange(to);
   const appts = await tx
@@ -79,6 +79,8 @@ async function loadAgenda(tx: Tx, from: string, to: string, bufferMin: number) {
     .where(
       and(
         sql`${appointments.status} <> 'cancelled'`,
+        // Mudando o horário fixo, a série atual vai ser cancelada: não conta como ocupada
+        ignoreSlotId ? sql`${appointments.fixedSlotId} is distinct from ${ignoreSlotId}` : undefined,
         sql`tstzrange(${appointments.startsAt}, ${appointments.blockedUntil}) && tstzrange(${start.toISOString()}::timestamptz, ${end.toISOString()}::timestamptz)`,
       ),
     );
@@ -127,12 +129,12 @@ function suggest(agenda: Agenda, date: string, time: string, durationMin: number
 
 export async function previewDates(
   tx: Tx,
-  input: { clientId: string; serviceIds: string[]; dates: { date: string; time: string }[] },
+  input: { clientId: string; serviceIds: string[]; dates: { date: string; time: string }[]; slotId?: string },
 ): Promise<{ date: string; time: string; check: DateCheck; suggestions: string[] }[]> {
   const svc = await bookable(tx, input.serviceIds);
   if (!svc || !input.dates.length) return [];
   const days = input.dates.map((d) => d.date).sort();
-  const agenda = await loadAgenda(tx, days[0]!, addDays(days.at(-1)!, NEXT_DAY_SEARCH), svc.bufferMin);
+  const agenda = await loadAgenda(tx, days[0]!, addDays(days.at(-1)!, NEXT_DAY_SEARCH), svc.bufferMin, input.slotId);
   return input.dates.map(({ date, time }) => {
     const check = checkOn(agenda, date, time, svc.durationMin);
     return {

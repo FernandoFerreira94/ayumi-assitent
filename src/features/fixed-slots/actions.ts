@@ -158,7 +158,7 @@ export async function previewFixedAction(
   input: unknown,
 ): Promise<ActionResult<{ date: string; time: string; check: DateCheck; suggestions: string[] }[]>> {
   const { tenantId } = await requireTenant();
-  const p = z.object({ clientId: id, serviceIds, dates: items }).safeParse(input);
+  const p = z.object({ clientId: id, serviceIds, dates: items, slotId: id.optional() }).safeParse(input);
   if (!p.success) return invalid(p.error);
   try {
     return ok(await withTenant(tenantId, (tx) => previewDates(tx, p.data)));
@@ -240,17 +240,29 @@ export async function resolveMissAction(input: unknown): Promise<ActionResult> {
   });
 }
 
-/** Card "Horário fixo" da ficha; null = o cliente não tem um ativo. Com mais de um, o mais novo. */
-export async function loadClientFixedSlot(clientId: string): Promise<ActionResult<ClientFixedSlot | null>> {
+/**
+ * Card "Horário fixo" da ficha; null = o cliente não tem um ativo. Com mais de um, o mais novo, salvo se `slotId`
+ * pedir um (o card da agenda pede o dele).
+ */
+export async function loadClientFixedSlot(
+  clientId: string,
+  slotId?: string,
+): Promise<ActionResult<ClientFixedSlot | null>> {
   const { tenantId } = await requireTenant();
-  if (!id.safeParse(clientId).success) return fail("VALIDATION");
+  if (!id.safeParse(clientId).success || !id.optional().safeParse(slotId).success) return fail("VALIDATION");
   try {
     return ok(
       await withTenant(tenantId, async (tx) => {
         const [slot] = await tx
           .select()
           .from(fixedSlots)
-          .where(and(eq(fixedSlots.clientId, clientId), isNull(fixedSlots.endedAt)))
+          .where(
+            and(
+              eq(fixedSlots.clientId, clientId),
+              isNull(fixedSlots.endedAt),
+              slotId ? eq(fixedSlots.id, slotId) : undefined,
+            ),
+          )
           .orderBy(desc(fixedSlots.createdAt))
           .limit(1);
         if (!slot) return null;

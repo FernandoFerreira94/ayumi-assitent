@@ -20,6 +20,7 @@ import {
 } from "./core";
 import { clientMoves } from "@/features/wallet/core";
 import { clientPackageList } from "@/features/wallet/packages";
+import { sessionsAvailable } from "@/features/wallet/session-use";
 import { walletBalance, walletStatement } from "@/features/wallet/rules";
 import { BULK_DELETE_MAX, clientInput } from "./schema";
 import { fichaCardData, tenantFichaKinds } from "@/features/fichas/core";
@@ -261,6 +262,8 @@ export async function loadClientCard(id: string): Promise<ActionResult<ClientCar
           balanceCents: p.balanceCents,
           balanceLinkAt: p.balanceLinkAt ? p.balanceLinkAt.toISOString() : null,
           balanceLinkExpired: p.balanceLinkExpired,
+          available: sessionsAvailable(p),
+          services: bookable.filter((b) => p.serviceIds.includes(b.id)).map((b) => ({ id: b.id, name: b.name })),
         })),
       linkEnabled: deposit?.mode === "mercadopago",
       fichas: fichaBlocks(fichaCards),

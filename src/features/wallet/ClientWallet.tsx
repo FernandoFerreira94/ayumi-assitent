@@ -231,6 +231,9 @@ export type PackageCard = {
   balanceCents?: number | null;
   balanceLinkAt?: string | null;
   balanceLinkExpired?: boolean;
+  /** sessões que um horário novo ainda pode usar e os serviços do pacote (para o horário fixo) */
+  available?: number;
+  services?: { id: string; name: string }[];
 }[];
 
 /** Pacotes da cliente na ficha (sessões que restam e validade) e "Vender pacote". */
@@ -242,9 +245,12 @@ export function ClientPackages({
   linkEnabled = false,
   nested,
   onChanged,
+  renewTemplateId,
 }: {
   clientId: string;
   clientName: string;
+  /** Vindo do aviso "Pacote acabou": a venda já abre neste modelo */
+  renewTemplateId?: string;
   /** Já formatado; vazio = sem telefone */
   phone: string;
   packages: PackageCard;
@@ -267,6 +273,8 @@ export function ClientPackages({
           phone={phone}
           nested={nested}
           onSold={onChanged}
+          templateId={renewTemplateId}
+          defaultOpen={!!renewTemplateId}
         />
       </div>
       {packages.length ? (

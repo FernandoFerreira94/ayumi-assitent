@@ -1,6 +1,6 @@
-import { and, asc, eq, gte, inArray, lt, ne, sql } from "drizzle-orm";
+import { and, asc, eq, gte, inArray, isNull, lt, ne, sql } from "drizzle-orm";
 import type { Tx } from "@/db/client";
-import { appointmentServices, appointments, clientLedger, clients, services } from "@/db/schema";
+import { appointmentServices, appointments, clientLedger, clients, fixedSlots, services } from "@/db/schema";
 import { lockTenant, overlapsBlock } from "@/features/blocks/core";
 import { undoConsumption } from "@/features/consumption/core";
 import { returnDue } from "@/features/returns/rules";
@@ -1258,11 +1258,17 @@ export function listDay(tx: Tx, [from, to]: [Date, Date]) {
       depositRequestedCents: appointments.depositRequestedCents,
       autoDoneAt: appointments.autoDoneAt,
       session: sessionUseSql(appointments.id, appointments.clientPackageId, appointments.startsAt),
+      // Só da série ativa: encerrado o horário fixo, o card volta a ser um horário comum
+      fixedSlotId: fixedSlots.id,
+      fixedWeekday: fixedSlots.weekday,
+      fixedTime: fixedSlots.time,
+      fixedEveryWeeks: fixedSlots.everyWeeks,
       serviceParts,
     })
     .from(appointments)
     .innerJoin(clients, eq(clients.id, appointments.clientId))
     .innerJoin(services, eq(services.id, appointments.serviceId))
+    .leftJoin(fixedSlots, and(eq(fixedSlots.id, appointments.fixedSlotId), isNull(fixedSlots.endedAt)))
     .where(and(gte(appointments.startsAt, from), lt(appointments.startsAt, to), ne(appointments.status, "cancelled")))
     .orderBy(asc(appointments.startsAt));
 }
