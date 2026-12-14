@@ -11,7 +11,7 @@ test("dona adiciona profissional, gera o convite e desativa", async ({ page }) =
   await expect(page).toHaveURL(/\/equipe$/);
   await expect(page.getByRole("heading", { name: "Equipe" })).toBeVisible();
 
-  await page.getByRole("button", { name: "Adicionar profissional" }).click();
+  await page.getByRole("button", { name: "Adicionar pessoa" }).click();
   const sheet = page.getByRole("dialog");
   await sheet.getByRole("textbox", { name: "Nome" }).fill("Bia Souza");
   await sheet.getByRole("button", { name: "Adicionar", exact: true }).click();
@@ -45,7 +45,7 @@ test("dona convida, a profissional entra e vê só a própria agenda", async ({ 
   const nome = nomeUnico();
   // Dona: adiciona a profissional e gera o convite
   await page.goto("/equipe");
-  await page.getByRole("button", { name: "Adicionar profissional" }).click();
+  await page.getByRole("button", { name: "Adicionar pessoa" }).click();
   const sheet = page.getByRole("dialog");
   await sheet.getByRole("textbox", { name: "Nome" }).fill(nome);
   await sheet.getByRole("button", { name: "Adicionar", exact: true }).click();

@@ -9,13 +9,18 @@ import { canAs, type Actor } from "./permissions";
  */
 
 /** Todos os atendimentos precisam ser da agenda de quem edita (dona e gerente: de qualquer uma). */
-export async function mayEditAppointments(tx: Tx, actor: Actor, ids: string[]): Promise<boolean> {
+export async function mayEditAppointments(
+  tx: Tx,
+  actor: Actor,
+  ids: string[],
+  action: "agenda.edit" | "payment.register" = "agenda.edit",
+): Promise<boolean> {
   if (ids.length === 0) return true;
   const rows = await tx
     .select({ owner: appointments.professionalId })
     .from(appointments)
     .where(inArray(appointments.id, ids));
-  return rows.every((r) => canAs(actor, "agenda.edit", r.owner));
+  return rows.every((r) => canAs(actor, action, r.owner));
 }
 
 /** Bloqueio sem profissional (null) vale para o salão todo: só dona e gerente. */

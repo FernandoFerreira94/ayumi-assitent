@@ -443,6 +443,8 @@ export const appointments = pgTable(
     paidAt: timestamp("paid_at", { withTimezone: true }),
     /** Forma de pagamento (opcional, só com paid_at) */
     paymentMethod: text("payment_method").$type<"pix" | "dinheiro" | "cartao">(),
+    /** Login que registrou o pagamento, base do "Meu caixa" (migration 0139) */
+    paidBy: text("paid_by"),
     /** Pacote da cliente usado neste atendimento (migration 0051) */
     clientPackageId: uuid("client_package_id"),
     /** Promoção de desconto usada neste atendimento (migration 0054) */
@@ -1063,7 +1065,7 @@ export const teamInvites = pgTable(
       .notNull()
       .references(() => tenants.id, { onDelete: "cascade" }),
     tokenHash: text("token_hash").notNull().unique(),
-    role: text("role").notNull().$type<"admin" | "professional">(),
+    role: text("role").notNull().$type<"admin" | "professional" | "reception">(),
     professionalId: uuid("professional_id").references(() => professionals.id, { onDelete: "cascade" }),
     /** Preenchido: só a conta com este e-mail aceita. */
     email: text("email"),

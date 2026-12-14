@@ -16,9 +16,9 @@ describe("permissões por papel (can)", () => {
   });
 
   it("gerente (admin): equipe, agenda de todas, clientes e serviços; sem dinheiro nem ajustes do salão", () => {
-    const allowed: Action[] = ["team.manage", "agenda.edit", "clients.manage", "services.manage", "finance.own", "calendar.own"];
+    const allowed: Action[] = ["team.manage", "agenda.edit", "clients.manage", "services.manage", "finance.own", "calendar.own", "payment.register"];
     for (const a of ACTIONS)
-      expect(can("admin", a, { ownProfessionalId: null, targetProfessionalId: BIA }), a).toBe(allowed.includes(a));
+      expect(can("admin", a,{ ownProfessionalId: null, targetProfessionalId: BIA }), a).toBe(allowed.includes(a));
     for (const a of ["finance.salon", "salon.settings", "team.terms", "salon.features", "billing.manage", "salon.delete"] as Action[])
       expect(can("admin", a, {}), a).toBe(false);
   });
@@ -121,5 +121,21 @@ describe("fechamento da equipe (payroll)", () => {
     expect(can("professional", "payroll.own", { ownProfessionalId: ANA, targetProfessionalId: BIA })).toBe(false);
     expect(can("professional", "payroll.own", { ownProfessionalId: null, targetProfessionalId: null })).toBe(false);
     expect(can("professional", "payroll.own", { ownProfessionalId: ANA })).toBe(false);
+  });
+});
+
+describe("recepção", () => {
+  it("só agenda (de qualquer profissional e do salão), clientes e registrar pagamento", () => {
+    const allowed: Action[] = ["agenda.edit", "clients.manage", "payment.register"];
+    for (const a of ACTIONS)
+      expect(can("reception", a, { ownProfessionalId: null, targetProfessionalId: BIA }), a).toBe(allowed.includes(a));
+    expect(can("reception", "agenda.edit", { ownProfessionalId: ANA, targetProfessionalId: null })).toBe(true);
+  });
+
+  it("registrar pagamento: dona e gerente em qualquer agenda; profissional só na própria", () => {
+    expect(can("owner", "payment.register", {})).toBe(true);
+    expect(can("admin", "payment.register", { ownProfessionalId: null, targetProfessionalId: BIA })).toBe(true);
+    expect(can("professional", "payment.register", { ownProfessionalId: ANA, targetProfessionalId: ANA })).toBe(true);
+    expect(can("professional", "payment.register", { ownProfessionalId: ANA, targetProfessionalId: BIA })).toBe(false);
   });
 });

@@ -183,7 +183,7 @@ export function TeamProfile({
           <Section
             icon="shield"
             title="Papel"
-            value={`${t.role === "admin" ? "Gerente" : "Profissional"} · entra no app`}
+            value={`${t.role === "admin" ? "Gerente" : t.role === "reception" ? "Recepção" : "Profissional"} · entra no app`}
             onClick={() => onEdit("role")}
           />
         ) : null}

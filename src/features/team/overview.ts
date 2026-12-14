@@ -2,6 +2,7 @@
 import { shiftMonth } from "@/features/finance/period";
 import { formatTime } from "@/lib/dates";
 import type { CommissionRow } from "./commission";
+import type { Role } from "./permissions";
 
 export type NowStatus =
   | { kind: "busy"; client: string; until: string }
@@ -95,7 +96,7 @@ export type RowMoney = { kind: "pay" | "receive" | "received"; cents: number };
  */
 export function rowMoney(
   t: {
-    role: "owner" | "admin" | "professional" | null;
+    role: Role | null;
     month: Pick<CommissionRow, "receivedCents" | "balanceCents" | "direction"> | null;
   },
   commissionEnabled: boolean,

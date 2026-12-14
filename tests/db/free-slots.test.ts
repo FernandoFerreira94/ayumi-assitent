@@ -66,4 +66,33 @@ d("loadFreeSlots (Postgres real)", () => {
     expect(r[0].times).not.toContain("09:00");
     expect(r[0].times[0]).toBe("09:30");
   });
+
+  it("com duas profissionais, cada uma tem as próprias vagas e o bloqueio do salão vale para as duas", async () => {
+    await clear();
+    const [{ id: ana }] = await admin`select first_professional_of(${T}) as id`;
+    const [{ id: bia }] =
+      await admin`insert into professionals (tenant_id, display_name, position) values (${T},'Bia',9) returning id`;
+    await admin`insert into working_hours (tenant_id,professional_id,weekday,opens,closes) values (${T},${bia},2,'09:00','12:00')`;
+    await admin`insert into appointments (tenant_id,client_id,service_id,professional_id,price_cents,starts_at,ends_at,blocked_until,status)
+      values (${T},${cli},${svc},${bia},8000,${at(DATE, "09:00")}::timestamptz,${at(DATE, "10:00")}::timestamptz,${at(DATE, "10:00")}::timestamptz,'confirmed')`;
+    await block("11:00", "12:00");
+
+    // o atendimento da Bia não ocupa a agenda padrão (a da Ana)
+    expect(await load(EARLY)).toEqual([{ date: DATE, times: ["09:00", "09:30", "10:00"] }]);
+
+    const { loadTeamFreeSlots } = await import("@/features/hours/team-slots");
+    const team = await withTenant(T, (tx) =>
+      loadTeamFreeSlots(tx, { from: DATE, days: 1, durationMin: 60, now: EARLY, professionalIds: [ana, bia] }),
+    );
+    expect(team).toEqual([
+      {
+        date: DATE,
+        slots: [
+          { time: "09:00", free: [ana] },
+          { time: "09:30", free: [ana] },
+          { time: "10:00", free: [ana, bia] },
+        ],
+      },
+    ]);
+  });
 });
