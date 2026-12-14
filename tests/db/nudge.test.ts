@@ -1,6 +1,7 @@
 // @vitest-environment node
 import postgres from "postgres";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
+import { fakePort } from "../fake-port";
 
 const url = process.env.DATABASE_URL;
 const d = url ? describe : describe.skip;
@@ -10,12 +11,13 @@ d("reforço único de confirmação (Postgres real)", () => {
   let T: string, C: string, S: string;
   let runReminders: typeof import("@/features/reminders/run").runReminders;
   const sent: string[] = [];
-  const portFor = () => ({
+  const port = fakePort({
     sendText: async (to: string, t: string) => {
       sent.push(`${to}|${t}`);
       return { id: `n${sent.length}` };
     },
   });
+  const portFor = async () => port;
   const at = (iso: string) => new Date(iso);
   const add = async (starts: string, reminder: string | null, status = "pending_confirmation") => {
     const [r] =
@@ -48,6 +50,14 @@ d("reforço único de confirmação (Postgres real)", () => {
     expect(
       (await admin`select status, nudge_sent_at from appointments where id = ${a}`)[0].nudge_sent_at,
     ).not.toBeNull();
+    // Modelo "lembrete" com as variáveis na ordem da spec: nome, data, hora, serviço, salão
+    expect(port.notices).toEqual([
+      {
+        kind: "lembrete",
+        vars: { nome: "Bia", data: "hoje", hora: "15:00", servico: "Gel", salao: "Estúdio N" },
+        text: expect.stringContaining("Passando para lembrar"),
+      },
+    ]);
     await runReminders(portFor, new Date(now.getTime() + 5 * 60_000));
     expect(sent).toHaveLength(1); // nunca repete
     expect((await admin`select status from appointments where id = ${a}`)[0].status).toBe("pending_confirmation");
@@ -142,8 +152,8 @@ d("reforço único de confirmação (Postgres real)", () => {
     await admin`insert into appointments (tenant_id,client_id,service_id,starts_at,ends_at,price_cents)
       values (${T2},${C2},${S2},'2026-12-01T18:00:00Z','2026-12-01T19:00:00Z',5000)`;
     const asked: string[] = [];
-    await runReminders((i) => {
-      asked.push(i);
+    await runReminders((t) => {
+      asked.push(t.instance ?? "");
       return portFor();
     }, at("2026-11-30T18:00:00Z"));
     expect(asked.every((i) => i === "studio-n")).toBe(true);

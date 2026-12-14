@@ -89,6 +89,7 @@ export function EntryScreen({
   title,
   text,
   onSkip,
+  onBack,
   skipLabel = "Pular",
   tag,
   children,
@@ -101,6 +102,8 @@ export function EntryScreen({
   title: string;
   text?: string;
   onSkip?: () => void;
+  /** Volta à tela anterior (aparece no alto, à esquerda). */
+  onBack?: () => void;
   skipLabel?: string;
   /** Selo curto acima do título (ex.: "Opcional · leva 1 minuto"). */
   tag?: string;
@@ -116,6 +119,11 @@ export function EntryScreen({
       <EntryPanel />
       <main className="entry-main mx-auto flex min-h-dvh w-full max-w-md flex-col px-5 pt-[calc(env(safe-area-inset-top)+16px)] lg:min-h-0">
         <div className="flex h-11 items-center justify-between gap-3">
+          {onBack ? (
+            <button type="button" onClick={onBack} className="-ml-2 min-h-11 rounded-full px-3 text-sm font-bold text-muted">
+              Voltar
+            </button>
+          ) : null}
           {step === "done" ? <span /> : <Progress step={step} dots={dots} />}
           {onSkip && canSkip(step) ? (
             <button type="button" onClick={onSkip} className="min-h-11 rounded-full px-4 text-sm font-bold text-muted">

@@ -2,7 +2,7 @@
 // notificações). Rotina de plataforma: roda como dono do banco (worker e hook de cadastro), sem requireAdmin.
 import { sql } from "drizzle-orm";
 import { getDb } from "@/db/client";
-import type { WhatsAppAdmin } from "@/features/messaging/evolution-admin";
+import { loadWaTenants, waConnectedSql, type TenantWaAdmin, type WaTenant } from "@/features/messaging/provider";
 import { PushGoneError, type PushPayload, type PushPort } from "@/features/push/port";
 import { errCode, log } from "@/lib/log";
 import { adminIds } from "./access";
@@ -31,7 +31,7 @@ export async function notifyAdmins(push: PushPort, payload: PushPayload, ids = a
 }
 
 /** Números de ontem (dia de UTC-3) para o resumo da manhã. `down` = salões com WhatsApp caído. */
-export async function collectDigest(now: Date, wa: WhatsAppAdmin | null): Promise<Digest> {
+export async function collectDigest(now: Date, adminFor: ((t: WaTenant) => TenantWaAdmin | null) | null): Promise<Digest> {
   const [r] = await getDb().execute<{
     new_salons: number;
     active: number;
@@ -63,11 +63,10 @@ export async function collectDigest(now: Date, wa: WhatsAppAdmin | null): Promis
           and (seen.last_seen is null or seen.last_seen < ${now.toISOString()}::timestamptz - interval '7 days')) as idle`);
 
   let whatsappDown = 0;
-  if (wa) {
-    const inst = await getDb().execute<{ i: string }>(sql`select whatsapp_instance as i from tenants where whatsapp_instance is not null`);
-    for (const { i } of inst) {
+  if (adminFor) {
+    for (const t of await loadWaTenants(getDb(), waConnectedSql)) {
       try {
-        if ((await wa.state(i)) === "close") whatsappDown++;
+        if ((await adminFor(t)?.state()) === "close") whatsappDown++;
       } catch (e) {
         log("warn", "admin_digest_wa_state_failed", errCode(e));
       }

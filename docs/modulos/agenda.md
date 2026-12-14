@@ -232,3 +232,11 @@ eschedule-send).
 - **Bloquear:** chips "Estabelecimento todo | cada profissional" (`NewBlockSheet` `choices`/`defaultId` = filtro), no Calendário e nos atalhos do Painel. Profissional logada bloqueia sempre a própria.
 - **Agendar:** 5 passos (Cliente, Profissional, Serviço, Quando, Conferir). `bookingProfessionalHint` marca "Atende ela" (`suggestProfessional`: mais frequente nos últimos 10 atendimentos não cancelados) e mostra o primeiro horário livre de hoje. Horário tocado numa coluna pula o passo; no "Quando?" a pílula troca de profissional. Pendente (thread Serviços): o passo Serviço ainda lista todos.
 - Testes: `tests/unit/agenda-day-team`, `team-day-list`, `week-dots`, `team-colors`, `agenda-grid`, `booking-steps-pro`; `tests/db/move-professional`, `block-professional`, `suggest-professional`; e2e `calendario-colunas.spec.ts`.
+
+## Horário fixo (13/12, migration 0136)
+
+Regras 1 a 7, venda e robô em [carteira.md](carteira.md), "Horário fixo". O que toca a agenda:
+- **Tabelas:** `appointments.fixed_slot_id` e `fixed_date` (data da série que o horário cumpre; remarcar só este muda `starts_at`, não `fixed_date`). Regra em `fixed_slots`; datas não marcadas em `fixed_slot_misses`.
+- **Robô:** fila `fixed-slots`, 00:20 BRT, marca as próximas 4 semanas pelo mesmo `insertAppointment` (trava, pacote, conflito, bloqueio) e sincroniza o Google Agenda depois do commit. Mudou o worker: Redeploy de web e worker.
+- **Telas:** `listDay` traz a série ativa; a linha do dia mostra "↻ fixo" e o cartão traz `FixedActions` (Mudar o horário fixo, vale para os próximos; Encerrar horário fixo).
+- **Regras da série:** bloqueio, fora do expediente ou ocupado não marca e avisa uma vez; sem sinal; cancelar um dia não o recria; encerrar pergunta se cancela os futuros (padrão sim).

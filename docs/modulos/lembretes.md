@@ -23,6 +23,7 @@ _Atualizado em 07/12/2026 (main em #384). Como a IA lê as respostas e o que ela
 ## Cuidados
 - Sempre claim antes de enviar e `release` em falha; dois workers não podem mandar o mesmo aviso.
 - Falha **recusada** (`MessagingRejectedError`, 400 da Evolution, ex.: número sem WhatsApp) não volta para a fila: fica como tentado. Só falha temporária/offline faz `release`. Toda falha loga `reminder_send_failed`/`nudge_send_failed`/`pending_send_failed` com o id do agendamento e o motivo (nunca o telefone).
+- **Pedido solto** (14/12): cliente que pede remarcar/cancelar sem lembrete em aberto deixa o horário em `reschedule_requested` e o 1º/2º aviso não saem (ver `whatsapp.md`).
 - Não reenviar aviso de horário que já passou; remarcar/cancelar precisa invalidar aviso pendente.
 - **Horário mudou** (`appointments/core.SCHEDULE_RESET`, 23/11): volta a aguardar confirmação e zera 1º e 2º aviso, não respondeu, resposta, pedido de cancelar, `ai_handoff_at` e `pending_reply`. Editar e "remarcar agora" zeram na hora; o arraste ("later") só zera quando o aviso de remarcação é processado (`reschedule-send`), então arrastar e desfazer não mexe em nada. Mudar só a duração não zera.
 - **Sem lembrete logo após a confirmação:** agendou dentro da janela do 1º aviso → a confirmação vai com 1/2/3, grava `reminder_sent_at` e entra como `kind = reminder` (`booking-send` + `asFirstReminder`). Fora da janela, a confirmação é só informativa (`auto_reply`).

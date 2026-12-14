@@ -1,5 +1,11 @@
 import { describe, expect, it } from "vitest";
-import { toOverviewRow, toPaymentRow, type BillingPaymentJoinRow, type BillingSubJoinRow } from "@/features/admin/billing-rows";
+import {
+  toOverviewRow,
+  toPaymentRow,
+  toTrialRow,
+  type BillingPaymentJoinRow,
+  type BillingSubJoinRow,
+} from "@/features/admin/billing-rows";
 
 const now = new Date("2026-12-10T12:00:00Z");
 const sub: BillingSubJoinRow = {
@@ -64,5 +70,17 @@ describe("toPaymentRow", () => {
   });
   it("aprovado não tem failureCode", () => {
     expect(toPaymentRow({ ...pay, status: "approved", statusDetail: "accredited" }).failureCode).toBeNull();
+  });
+});
+
+describe("toTrialRow", () => {
+  it("conta em teste: trialing, sem valor nem MRR, com o fim do teste", () => {
+    const trialEndsAt = new Date("2027-01-15T02:59:59.999Z");
+    const createdAt = new Date("2026-12-01T00:00:00Z");
+    const r = toTrialRow({ tenantId: "t2", salonName: "Studio B", ownerName: "Bia", ownerEmail: "bia@x.test", trialEndsAt, createdAt });
+    expect(r).toMatchObject({
+      tenantId: "t2", status: "trialing", planName: "Teste grátis", amountCents: 0, mrrCents: 0,
+      trialEndsAt, createdAt, paymentMethod: null, providerSubscriptionId: null, canceledAt: null, founder: false,
+    });
   });
 });

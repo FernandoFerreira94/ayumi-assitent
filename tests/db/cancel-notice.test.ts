@@ -1,6 +1,7 @@
 // @vitest-environment node
 import postgres from "postgres";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
+import { fakePort } from "../fake-port";
 
 const url = process.env.DATABASE_URL;
 const d = url ? describe : describe.skip;
@@ -11,7 +12,7 @@ d("aviso de cancelamento no WhatsApp (Postgres real)", () => {
   const now = new Date();
   const at = (h: number) => new Date(now.getTime() + h * 3_600_000).toISOString();
   const sent: string[] = [];
-  const port = { sendText: async (_: string, t: string) => (sent.push(t), { id: `cx${sent.length}` }) };
+  const port = fakePort({ sendText: async (_: string, t: string) => (sent.push(t), { id: `cx${sent.length}` }) });
   const later = new Date(now.getTime() + 60_000);
 
   beforeAll(async () => {
@@ -47,6 +48,11 @@ d("aviso de cancelamento no WhatsApp (Postgres real)", () => {
     expect(await withTenant(T, (tx) => sendDueCancelNotices(tx, T, port, later))).toEqual({ sent: 1, failed: 0 });
     expect(await withTenant(T, (tx) => sendDueCancelNotices(tx, T, port, later))).toEqual({ sent: 0, failed: 0 });
     expect(sent).toHaveLength(1);
+    // Modelo "cancelamento": nome, data e hora
+    expect(port.notices).toHaveLength(1);
+    expect(port.notices[0].kind).toBe("cancelamento");
+    expect(port.notices[0].vars).toMatchObject({ nome: "Ana", hora: expect.stringMatching(/^\d{2}:\d{2}$/) });
+    expect(Object.keys(port.notices[0].vars)).toEqual(["nome", "data", "hora"]);
     expect(sent[0]).toMatch(/^Oi! Seu horário de Corte \(.+, às \d{2}:\d{2}\) foi cancelado\./);
     expect((await admin`select kind from messages where appointment_id = ${id}`)[0].kind).toBe("auto_reply");
   });

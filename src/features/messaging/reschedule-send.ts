@@ -2,10 +2,11 @@ import { and, eq, isNotNull, lte, sql } from "drizzle-orm";
 import type { Tx } from "@/db/client";
 import { appointments, clients, services, tenants } from "@/db/schema";
 import { SCHEDULE_RESET, serviceLabel } from "@/features/appointments/core";
-import { OPTIONS, rescheduleText } from "@/features/reminders/text";
+import { OPTIONS, noticeVars, rescheduleText } from "@/features/reminders/text";
 import { DEFAULT_REMINDER_HOURS } from "@/features/reminders/core";
 import { log, errCode } from "@/lib/log";
 import { MessagingOfflineError, MessagingRejectedError, sendFailReason, type MessagingPort } from "./port";
+import { buildNotice } from "./notice";
 import { recordMessage } from "./store";
 import { paidCentsSql } from "@/features/wallet/core";
 import type { RescheduleNoticeResult } from "./reschedule-result";
@@ -99,7 +100,10 @@ export async function sendRescheduleNotice(
       const asReminder = asFirstReminder(a, t, now);
       const text = asReminder ? [body, ...OPTIONS].join("\n") : body;
       try {
-        const res = await port.sendText(a.phone, text);
+        const res = await port.sendNotice(
+          a.phone,
+          buildNotice("remarcacao", text, noticeVars(a, now, { name: t.name, fullName: t.fullName })),
+        );
         await tx
           .update(appointments)
           .set({ notifiedStartsAt: a.startsAt, ...(asReminder ? { reminderSentAt: now } : {}) })
