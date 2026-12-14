@@ -17,6 +17,8 @@ vi.mock("@/lib/tenant", () => {
   return { requireTenant: who, requireWritableTenant: who };
 });
 vi.mock("next/cache", () => ({ revalidatePath: vi.fn() }));
+// createAppointment lê o filtro de profissional do cookie
+vi.mock("next/headers", () => ({ cookies: async () => ({ get: () => undefined }) }));
 
 const url = process.env.DATABASE_URL;
 const d = url ? describe : describe.skip;
