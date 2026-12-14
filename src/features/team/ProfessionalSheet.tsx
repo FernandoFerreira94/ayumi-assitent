@@ -166,7 +166,7 @@ function termsError(t: Terms): { field: string; message: string } | null {
   return null;
 }
 
-function Radio({
+export function Radio({
   name,
   checked,
   onChange,
@@ -238,12 +238,14 @@ export function ProfessionalSheet({
   const isOwnerRow = pro.role === "owner";
   const showTerms = viewer === "owner" && !isOwnerRow && pro.terms != null;
   const showRole =
-    viewer === "owner" && !isOwnerRow && pro.userId != null && (pro.role === "admin" || pro.role === "professional");
+    viewer === "owner" && !isOwnerRow && pro.userId != null && pro.role != null;
   const initialTerms = pro.terms ?? DEFAULT_TERMS;
 
   const [name, setName] = useState(pro.name);
   const [color, setColor] = useState<ServiceColor | null>(isServiceColor(pro.color) ? pro.color : null);
-  const [role, setRole] = useState<"admin" | "professional">(pro.role === "admin" ? "admin" : "professional");
+  const [role, setRole] = useState<Exclude<Role, "owner">>(
+    pro.role && pro.role !== "owner" ? pro.role : "professional",
+  );
   const [draft, setDraft] = useState<TermsDraft>(() => draftOf(initialTerms));
   const [error, setError] = useState<{ field: string; message: string } | null>(null);
   const [busy, setBusy] = useState(false);
@@ -383,13 +385,20 @@ export function ProfessionalSheet({
           <p className={sectionLabel} id={`papel-${pro.id}`}>
             Papel
           </p>
-          <div role="radiogroup" aria-label="Papel" className="grid grid-cols-2 gap-2">
+          <div role="radiogroup" aria-label="Papel" className="grid gap-2">
             <Radio
               name={`papel-${pro.id}`}
               checked={role === "professional"}
               onChange={() => setRole("professional")}
               title="Profissional"
               sub="Só a própria agenda"
+            />
+            <Radio
+              name={`papel-${pro.id}`}
+              checked={role === "reception"}
+              onChange={() => setRole("reception")}
+              title="Recepção"
+              sub="Agenda para todas e recebe no balcão"
             />
             <Radio
               name={`papel-${pro.id}`}
@@ -857,13 +866,15 @@ function ActiveSection({ pro, others, onDone }: { pro: TeamMember; others: TeamM
   );
 }
 
+export type InviteTargetInput = Parameters<typeof inviteMember>[0];
+
 /** Gera o link (aparece uma vez) e oferece copiar ou mandar pelo WhatsApp. */
 export function InvitePanel({
   target,
   name,
   onChanged,
 }: {
-  target: { role: "admin" } | { role: "professional"; professionalId: string };
+  target: InviteTargetInput | (() => Promise<InviteTargetInput | null>);
   name?: string;
   onChanged: () => void;
 }) {
@@ -872,7 +883,10 @@ export function InvitePanel({
 
   async function generate() {
     setBusy(true);
-    const res = await inviteMember(target, name);
+    // Função: o alvo só existe depois de um passo anterior (criar a agenda); null = esse passo já avisou o erro
+    const resolved = typeof target === "function" ? await target() : target;
+    if (!resolved) return setBusy(false);
+    const res = await inviteMember(resolved, name);
     setBusy(false);
     if (!res.ok) return notify.error(res.code);
     setLink(res.data);
@@ -891,7 +905,13 @@ export function InvitePanel({
   if (!link) {
     return (
       <button type="button" disabled={busy} onClick={generate} className={quiet}>
-        {busy ? "Gerando…" : target.role === "admin" ? "Gerar link de convite" : "Convidar para o app"}
+        {busy
+          ? "Gerando…"
+          : typeof target === "function"
+            ? "Gerar link de convite"
+            : target.role === "admin"
+              ? "Gerar link de convite"
+              : "Convidar para o app"}
       </button>
     );
   }

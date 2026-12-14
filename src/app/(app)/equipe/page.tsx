@@ -80,9 +80,12 @@ export default async function EquipePage({ searchParams }: PageProps<"/equipe">)
     };
   });
   const managers: TeamManager[] = managerRows(members);
-  const adminInvites = invites
-    .filter((i) => i.role === "admin")
-    .map((i) => ({ id: i.id, expiresAt: i.expiresAt.toISOString() }));
+  // Convites sem agenda (gerente e recepção): os com profissional aparecem na linha dela
+  const adminInvites = invites.flatMap((i) =>
+    (i.role === "admin" || i.role === "reception") && !i.professionalId
+      ? [{ id: i.id, expiresAt: i.expiresAt.toISOString(), role: i.role }]
+      : [],
+  );
   const admins = members.filter((m) => m.role === "admin").length;
   const monthLabel = monthRange(ym).label.split(" ")[0]!.toLocaleLowerCase("pt-BR");
   return (

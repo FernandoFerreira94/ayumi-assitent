@@ -4,8 +4,8 @@ import { can, type Role } from "./permissions";
  * Telas que cada papel enxerga. Função pura: o menu esconde o item e a página redireciona.
  * Profissional (D5, vê só o próprio faturamento e a própria agenda): sem Financeiro do salão, WhatsApp, Mensagens,
  * Pagamentos (sinal e crédito do salão), Equipe, Recursos e Gestão (números do salão); sem Planos (vendas de
- * pacotes), Agendamentos (todos do salão, com sinal e pagamento), Serviços (receita do mês por serviço) e Vagas
- * (horários do salão todo). A visão de ano do Calendário fica em `canOpenYearView`.
+ * pacotes), Agendamentos (todos do salão, com sinal e pagamento) e Serviços (receita do mês por serviço).
+ * Vagas abre, mas só com as dela. A visão de ano do Calendário fica em `canOpenYearView`.
  */
 const HIDDEN_FOR_PROFESSIONAL = [
   "/financeiro",
@@ -13,7 +13,6 @@ const HIDDEN_FOR_PROFESSIONAL = [
   "/agendamentos",
   "/servicos",
   "/produtos",
-  "/vagas",
   "/ajustes/whatsapp",
   "/ajustes/mensagens",
   "/pagamentos",
@@ -23,6 +22,7 @@ const HIDDEN_FOR_PROFESSIONAL = [
   "/equipe",
   "/recursos",
   "/gestao",
+  "/meu-caixa",
 ] as const;
 
 /**
@@ -39,12 +39,20 @@ const HIDDEN_FOR_ADMIN = [
   "/ajustes/agendamento",
   "/ajustes/plano",
   "/recursos",
+  "/meu-caixa",
 ] as const;
 
 /** Recepção (balcão): nada com número do salão (inclusive Produtos, que mostra o vendido no mês) nem equipe. */
-const HIDDEN_FOR_RECEPTION = [...HIDDEN_FOR_ADMIN, "/produtos", "/equipe", "/gestao"] as const;
+const HIDDEN_FOR_RECEPTION = [
+  ...HIDDEN_FOR_ADMIN.filter((p) => p !== "/meu-caixa"),
+  "/produtos",
+  "/equipe",
+  "/gestao",
+] as const;
 
 const HIDDEN: Partial<Record<Role, readonly string[]>> = {
+  // Meu caixa é o caixa do balcão: a dona vê tudo no Financeiro
+  owner: ["/meu-caixa"],
   professional: HIDDEN_FOR_PROFESSIONAL,
   admin: HIDDEN_FOR_ADMIN,
   reception: HIDDEN_FOR_RECEPTION,
@@ -82,11 +90,15 @@ export const canOpenYearView = (role: Role) => role !== "professional";
 export const canEditServices = (role: Role) => role === "owner" || role === "admin";
 
 /**
- * Gerentes sem agenda própria ("Recepção · não atende") para a lista da Equipe: só o nome. O id do login fica no
+ * Gerentes e recepção sem agenda própria ("não atende") para a lista da Equipe: só nome e papel. O id do login fica no
  * servidor (a gerente também abre a Equipe e nunca recebe ids de outros logins).
  */
 export function managerRows(
   members: { userId: string; role: Role; professionalId: string | null; name: string | null }[],
-): { name: string }[] {
-  return members.filter((m) => m.role === "admin" && !m.professionalId).map((m) => ({ name: m.name ?? "Gerente" }));
+): { name: string; role: "admin" | "reception" }[] {
+  return members.flatMap((m) =>
+    (m.role === "admin" || m.role === "reception") && !m.professionalId
+      ? [{ name: m.name ?? (m.role === "admin" ? "Gerente" : "Recepção"), role: m.role }]
+      : [],
+  );
 }

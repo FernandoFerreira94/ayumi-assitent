@@ -93,6 +93,13 @@ export const NAV_ITEMS: readonly NavItem[] = [
     hint: "Cadastro, histórico e contato de cada cliente.",
   },
   {
+    href: "/meu-caixa",
+    label: "Meu caixa",
+    icon: "pagamentos",
+    group: "negocio",
+    hint: "O que você recebeu hoje no balcão.",
+  },
+  {
     href: "/servicos",
     label: "Serviços",
     icon: "servicos",
@@ -147,6 +154,9 @@ const MIN_TEAM = 2;
 
 function visible(role: Role, activePros: number, href: string): boolean {
   if (href === "/meus-numeros") return role === "professional";
+  if (href === "/meu-caixa") return role === "reception";
+  // Recepção consulta serviços ao agendar, mas o menu dela é só o do balcão
+  if (href === "/servicos" && role === "reception") return false;
   if (href === "/gestao") return role !== "professional" && activePros >= MIN_TEAM && canOpenPath(role, href);
   return canOpenPath(role, href);
 }
@@ -160,7 +170,12 @@ export function navFor(role: Role, activePros: number): NavSection[] {
   const team = activePros >= MIN_TEAM;
   return NAV_GROUPS.map((g) => ({
     group: g.id,
-    label: g.id === "negocio" && role === "professional" ? "Meu trabalho" : g.label,
+    label:
+      g.id === "negocio" && role === "professional"
+        ? "Meu trabalho"
+        : g.id === "negocio" && role === "reception"
+          ? "Balcão"
+          : g.label,
     items: NAV_ITEMS.filter((i) => i.group === g.id && visible(role, activePros, i.href)).map((i) =>
       role === "owner" && team && ownerOnly(i.href) ? { ...i, admin: true as const } : i,
     ),

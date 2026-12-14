@@ -10,6 +10,7 @@ import {
   appointmentPaidCents,
   lastPaymentMethod,
   livePaidCents,
+  livePayments,
   owedCentsSql,
   paidCentsSql,
   recordPayment,
@@ -565,16 +566,22 @@ export async function setPayment(
       createdBy,
     });
   } else if (target < current || !sameMethod) {
+    // Quem recebeu continua dono do dinheiro: corrigir a forma ou o valor não muda o caixa de ninguém
+    const before = await livePayments(tx, id);
     await reverseAppointmentPayments(tx, id, createdBy);
-    if (payment)
-      await recordPayment(tx, {
-        tenantId: a.tenantId,
-        clientId: a.clientId,
-        appointmentId: id,
-        amountCents: target,
-        method: payment.method,
-        createdBy,
-      });
+    if (payment) {
+      const parts =
+        target === current ? before : [{ amountCents: target, createdBy: a.paidBy ?? before[0]?.createdBy ?? createdBy }];
+      for (const part of parts)
+        await recordPayment(tx, {
+          tenantId: a.tenantId,
+          clientId: a.clientId,
+          appointmentId: id,
+          amountCents: part.amountCents,
+          method: payment.method,
+          createdBy: part.createdBy,
+        });
+    }
   }
   const full = payment !== null && wanted >= a.priceCents;
   await tx

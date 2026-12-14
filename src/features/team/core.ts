@@ -202,13 +202,14 @@ export async function planMemberRole(
   tx: Tx,
   members: Member[],
   userId: string,
-  role: "admin" | "professional",
+  role: Exclude<Role, "owner">,
   wanted?: string,
 ): Promise<ActionResult<{ professionalId: string | null }>> {
   const target = members.find((m) => m.userId === userId);
   if (!target) return fail("NOT_FOUND");
   if (target.role === "owner") return fail("FORBIDDEN");
-  if (role === "admin") return ok({ professionalId: target.professionalId });
+  // Gerente e recepção mantêm a agenda que já tinham ("também atende")
+  if (role !== "professional") return ok({ professionalId: target.professionalId });
   const pid = wanted ?? target.professionalId;
   if (!pid) return fail("VALIDATION", "professionalId");
   if (members.some((m) => m.userId !== userId && m.professionalId === pid)) return fail("VALIDATION", "professionalId");
@@ -259,7 +260,7 @@ export async function writePayout(tx: Tx, professionalId: string, p: Payout): Pr
 
 /* ───────────── convites ───────────── */
 
-export type InviteTarget = { role: "professional"; professionalId: string } | { role: "admin" };
+export type InviteTarget = { role: "professional"; professionalId: string } | { role: "admin" | "reception"; professionalId?: string };
 
 /**
  * Gera o convite. Devolve o token em claro uma única vez (só o hash vai para o banco). Para profissional, o
@@ -274,7 +275,8 @@ export async function createInvite(
   professionalHasLogin: boolean,
   now: Date,
 ): Promise<ActionResult<{ token: string; expiresAt: Date }>> {
-  if (target.role === "professional") {
+  // Gerente e recepção só trazem profissional quando "também atendem"
+  if (target.professionalId) {
     const [p] = await tx
       .select({ active: professionals.active })
       .from(professionals)
@@ -291,7 +293,7 @@ export async function createInvite(
     tenantId,
     tokenHash: hashInviteToken(token),
     role: target.role,
-    professionalId: target.role === "professional" ? target.professionalId : null,
+    professionalId: target.professionalId ?? null,
     expiresAt,
     createdBy,
   });
