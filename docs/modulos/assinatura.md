@@ -84,6 +84,13 @@ Segredos só no Railway, colados pelo Fernando; a thread nunca digita nem lê va
 7. Dia 83: e-mail ao dono. Dia 90: limpeza (`purge.ts`); o login continua e leva à tela "Conta encerrada" com "Começar de novo" (conta vazia, links novos; o link antigo não volta; assinaturas `canceled` viram `expired`).
 8. Cortesia: `cancel_offer` (oferta ao cancelar) ou `admin`. Soma ao que já está pago, nunca cobra antes de `ends_at`. Cortesia por e-mail (`BILLING_COURTESY_EMAILS`) é outra coisa e nunca entra no pós-cancelamento.
 
+## Plano de teste por conta (10/12, migration `0135`)
+- `tenants.billing_test`: a conta marcada vê as telas de plano com `BILLING_ENABLED` desligado, sem Mercado Pago. Quem marca é o admin em Assinantes (cartão "Plano de teste"): Individual, Empresa (3 faixas), Só consulta, Conta encerrada ou Normal.
+- Regra única de leitura: `billing/tenant-flag.ts#billingEnabledFor`. Assinar, trocar de plano e anual são recusados na conta de teste mesmo com a chave ligada (`canCheckout`); webhook e worker seguem na chave global; cancelar, a oferta de 14 dias, atualizar e "Começar de novo" funcionam na conta de teste.
+- `admin/test-plan-core.ts#setTestPlan` recusa conta com cobrança de verdade (pagamento, assinatura no MP, ou qualquer assinatura/cortesia fora do teste) e nunca apaga isso.
+- Conta de teste não entra no `account-closure` (sem aviso e sem limpeza) nem nos números de Assinantes.
+- "Só consulta" e "Encerrada" bloqueiam a conta de verdade: sem escrita, sem lembretes de WhatsApp, link público desligado.
+
 ## Estados
 
 `pending` (aguarda pagamento; vence em 24 h) · `active` · `past_due` · `canceled` · `expired`. Cortesia por e-mail não cria linha em `billing_subscriptions` e não aparece em Assinantes; a tela mostra "Cortesia" e a action recusa assinar. Fase da conta (`closure.ts`): `normal`, `read_only` (`tenants.read_only_since`), `closed` (`tenants.closed_at`).

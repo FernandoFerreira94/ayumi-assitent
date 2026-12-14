@@ -60,3 +60,18 @@ export function linkWhenLabel(at: Date): string {
   }).format(at);
   return `${linkDayLabel(todayStr(at))} às ${hhmm}`;
 }
+
+/**
+ * Dias em que o link do pacote vendido junto pode sair: de hoje até `last` (inclusive, no máximo 30 dias), só os que
+ * ainda têm hora a tempo. O dia do atendimento entra (o link sai no dia, antes ou depois do horário).
+ */
+export function packageLinkDays(today: string, last: string, nowMs: number) {
+  const days: string[] = [];
+  for (let d = today; d <= last && days.length < 30; d = addDays(d, 1)) days.push(d);
+  const hoursOf = (day: string) => LINK_HOURS.filter((h) => toInstant(day, h).getTime() >= nowMs + LINK_MIN_LEAD_MS);
+  return days.map((day) => ({ day, hours: hoursOf(day) })).filter((o) => o.hours.length > 0);
+}
+
+/** "qua, 9/12 · 9h": dia e hora do link, curto para linhas e pílulas. */
+export const linkShortWhen = (date: string, time: string) =>
+  `${linkDayLabel(date)} · ${Number(time.slice(0, 2))}${time.slice(3) === "00" ? "h" : `:${time.slice(3)}`}`;

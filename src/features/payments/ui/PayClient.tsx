@@ -254,7 +254,7 @@ export function PayClient({ token, view }: { token: string; view: PayView }) {
         <div className="min-w-0 flex-1">
           <p className="truncate text-base font-bold">{view.salon}</p>
           <p className="truncate text-sm font-semibold text-muted">
-            {showBack ? (method === "pix" ? "Pagar com Pix" : "Pagar no cartão") : view.kind === "package" ? "Pagamento do pacote" : view.kind === "balance" ? "Pagamento do restante" : view.full ? "Pagamento total" : "Pagamento do sinal"}
+            {showBack ? (method === "pix" ? "Pagar com Pix" : "Pagar no cartão") : view.kind === "package" ? "Pagamento do pacote" : view.kind === "package_balance" ? "Restante do pacote" : view.kind === "balance" ? "Pagamento do restante" : view.full ? "Pagamento total" : "Pagamento do sinal"}
           </p>
         </div>
         <span className="flex shrink-0 items-center gap-1 text-xs font-bold text-muted">
@@ -388,6 +388,7 @@ export function PayClient({ token, view }: { token: string; view: PayView }) {
 /** "restante", "pagamento" (pedido cobre o total) ou "sinal": a palavra da página inteira. */
 function payWord(view: PayView): string {
   if (view.kind === "package") return "pacote";
+  if (view.kind === "package_balance") return "restante do pacote";
   return view.kind === "balance" ? "restante" : depositWord(view.full).noun;
 }
 
@@ -401,7 +402,9 @@ function Summary({ view, left, paid }: { view: PayView; left: string | null; pai
           Oi, <b className="text-fg">{view.client}</b>!{" "}
           {view.kind === "package"
             ? "Falta só o pagamento para liberar as sessões do seu pacote."
-            : view.kind === "balance"
+            : view.kind === "package_balance"
+              ? "Falta só o restante do seu pacote."
+              : view.kind === "balance"
               ? "Falta só o restante do seu atendimento."
               : `Falta só o ${payWord(view)} para confirmar seu horário.`}
         </p>
@@ -442,7 +445,7 @@ function Summary({ view, left, paid }: { view: PayView; left: string | null; pai
           <>
             <div className="my-4 border-t border-dashed border-line" />
             <p className="text-xs font-bold uppercase tracking-wide text-muted">
-              {view.kind === "package" ? "Valor do pacote" : view.kind === "balance" ? "Restante a pagar" : view.full ? "Pagamento para confirmar" : "Sinal para confirmar"}
+              {view.kind === "package" ? "Valor do pacote" : view.kind === "package_balance" ? "Restante do pacote" : view.kind === "balance" ? "Restante a pagar" : view.full ? "Pagamento para confirmar" : "Sinal para confirmar"}
             </p>
             <p className="text-4xl font-bold text-primary-text md:text-5xl">{formatBRL(view.amountCents)}</p>
             {view.kind === "deposit" && !view.full && view.priceCents > view.amountCents && (
@@ -476,7 +479,7 @@ function Summary({ view, left, paid }: { view: PayView; left: string | null; pai
         <p className="mt-3 hidden px-1 text-sm font-semibold text-muted md:block">
           {view.kind === "package"
             ? "Ao pagar, as sessões do pacote são liberadas na hora e o comprovante fica aqui na página."
-            : view.kind === "balance"
+            : view.kind === "package_balance" || view.kind === "balance"
               ? "Ao pagar, o estabelecimento recebe na hora e o comprovante fica aqui na página."
               : "Ao pagar, seu horário confirma na hora e o recibo vai para o seu WhatsApp."}
         </p>
@@ -695,7 +698,7 @@ function ResultView({
     const balance = view.kind === "balance" || !!pkg;
     const talk = contact(
       pkg
-        ? `Oi! Paguei o pacote ${packageTitle(pkg.name)}.`
+        ? `Oi! Paguei ${view.kind === "package_balance" ? "o restante do pacote" : "o pacote"} ${packageTitle(pkg.name)}.`
         : `Oi! Paguei o ${payWord(view)} da ${view.service} (${view.when}).`,
     );
     return (

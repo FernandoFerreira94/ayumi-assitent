@@ -2,7 +2,7 @@ import { cache } from "react";
 import { eq } from "drizzle-orm";
 import { getDb, withTenant } from "@/db/client";
 import { icloudCalendars, tenants } from "@/db/schema";
-import { billingEnabled } from "@/features/billing/flags";
+import { billingEnabledFor } from "@/features/billing/tenant-flag";
 import { planStatusLine } from "@/features/billing/ui/status-line";
 import { loadPlanView } from "@/features/billing/view";
 import { getHours } from "@/features/hours/core";
@@ -52,7 +52,7 @@ export const loadSettingsSummary = cache(async (tenantId: string): Promise<Setti
       .where(eq(tenants.id, tenantId)),
   ]);
   // Plano só existe com a cobrança ligada: desligada, nem consulta nem mostra a linha
-  const plan = billingEnabled() ? await loadPlanView(tenantId, "") : null;
+  const plan = (await billingEnabledFor(tenantId)) ? await loadPlanView(tenantId, "") : null;
   const iphone = !!salon?.calendarOn || icloud;
   const avisos = [
     reminders.first ? `1º aviso ${reminders.hours}h antes` : null,

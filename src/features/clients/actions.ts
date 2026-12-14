@@ -25,6 +25,7 @@ import { BULK_DELETE_MAX, clientInput } from "./schema";
 import { fichaCardData, tenantFichaKinds } from "@/features/fichas/core";
 import { fichaBlocks, type FichaBlockData } from "@/features/fichas/view";
 import { clientWaitlist } from "@/features/waitlist/core";
+import { offerTag } from "@/features/waitlist/queue-tag";
 import { initialServiceIds, preferenceText } from "@/features/waitlist/rules";
 import { listBookable } from "@/features/services/core";
 import { clientHistoryPage, clientHistorySummary, type HistoryEvent } from "./history";
@@ -173,13 +174,17 @@ export type ClientCard = {
     linkAt: string | null;
     /** link enviado venceu e a venda segue aguardando */
     linkExpired: boolean;
+    /** restante a receber (venda com sinal) */
+    balanceCents: number | null;
+    balanceLinkAt: string | null;
+    balanceLinkExpired: boolean;
   }[];
   /** Mercado Pago ligado no salão: a gaveta "Vender pacote" oferece a forma Link */
   linkEnabled: boolean;
   /** Fichas técnicas dos segmentos do estúdio (vazio quando não há segmento com ficha) */
   fichas: FichaBlockData[];
   /** Lista de espera: entradas ainda valendo (a linha some quando vazio) */
-  waitlist: { id: string; services: string; preference: string }[];
+  waitlist: { id: string; services: string; preference: string; tag: { label: string; tone: "w" | "p" } }[];
   /** Para "Colocar na lista" pela ficha: serviços à venda e o da última visita, já marcado */
   waitlistServices: { id: string; name: string }[];
   waitlistServiceIds: string[];
@@ -238,7 +243,7 @@ export async function loadClientCard(id: string): Promise<ActionResult<ClientCar
       },
       packages: pkgs
         // Pendente de pagamento ainda não liberou sessão: aparece com o selo, não como "0 de N"
-        .filter((p) => (p.payState === "paid" ? p.left > 0 && !p.expired : p.payState !== "cancelled"))
+        .filter((p) => (p.payState === "paid" ? (p.left > 0 && !p.expired) || (p.balanceCents ?? 0) > 0 : p.payState !== "cancelled"))
         .map((p) => ({
           id: p.id,
           name: p.name,
@@ -253,10 +258,13 @@ export async function loadClientCard(id: string): Promise<ActionResult<ClientCar
           awaitingCents: p.awaitingCents,
           linkAt: p.linkAt ? p.linkAt.toISOString() : null,
           linkExpired: p.linkExpired,
+          balanceCents: p.balanceCents,
+          balanceLinkAt: p.balanceLinkAt ? p.balanceLinkAt.toISOString() : null,
+          balanceLinkExpired: p.balanceLinkExpired,
         })),
       linkEnabled: deposit?.mode === "mercadopago",
       fichas: fichaBlocks(fichaCards),
-      waitlist: waiting.map((w) => ({ id: w.id, services: w.services, preference: preferenceText(w.weekdays, w.shifts) })),
+      waitlist: waiting.map((w) => ({ id: w.id, services: w.services, preference: preferenceText(w.weekdays, w.shifts), tag: offerTag(w.offer) })),
       waitlistServices: bookable.map((b) => ({ id: b.id, name: b.name })),
       waitlistServiceIds: initialServiceIds(s.lastServiceId, bookable),
     });

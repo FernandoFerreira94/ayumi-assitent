@@ -1,7 +1,8 @@
-import { fireEvent, render, screen, waitFor } from "@testing-library/react";
+import { fireEvent, render, screen } from "@testing-library/react";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 
 const loadTemplates = vi.fn();
+const onSale = vi.fn();
 
 vi.mock("next/navigation", () => ({ useRouter: () => ({ refresh: vi.fn() }) }));
 vi.mock("@/components/feedback/toast", () => ({
@@ -67,6 +68,7 @@ function step(
     packages?: PackageOnHand[];
     offers?: TemplateView[];
     pendingServiceIds?: string[];
+    saleId?: string | null;
   } = {},
 ) {
   render(
@@ -78,9 +80,8 @@ function step(
       offers={over.offers ?? [template]}
       pendingServiceIds={over.pendingServiceIds ?? []}
       offerTo={over.offerTo === undefined ? { id: "c1", name: "Ana Souza" } : over.offerTo}
-      phone="(11) 99999-0000"
-      linkEnabled={false}
-      onSold={vi.fn()}
+      saleId={over.saleId ?? null}
+      onSale={onSale}
       value={[]}
       onChange={vi.fn()}
     />,
@@ -120,25 +121,20 @@ describe("selo Pacote à venda no passo Qual serviço?", () => {
     expect(screen.queryByText(/Pacote à venda/)).not.toBeInTheDocument();
   });
 
-  it("tocar no selo abre a folha com o pacote marcado", async () => {
+  it("tocar no selo marca o pacote com o serviço, sem abrir a folha de venda", () => {
     step();
-    fireEvent.click(screen.getByRole("button", { name: /Pacote à venda/ }));
-    const radio = await screen.findByRole("radio", { name: /Escova 4x/ });
-    await waitFor(() => expect(radio).toHaveAttribute("aria-checked", "true"));
+    const badge = screen.getByRole("button", { name: /Pacote à venda/ });
+    expect(badge).toHaveAttribute("aria-pressed", "false");
+    fireEvent.click(badge);
+    expect(onSale).toHaveBeenCalledWith(template, "escova");
+    expect(screen.queryByRole("radio")).not.toBeInTheDocument();
   });
 
-  it("reabrir o selo volta ao pacote do selo e à forma padrão", async () => {
-    const other = { ...template, id: "22222222-2222-4222-8222-222222222222", name: "Outro pacote" };
-    loadTemplates.mockResolvedValue({ ok: true, data: { templates: [other, template] } });
-    step();
-    fireEvent.click(screen.getByRole("button", { name: /Pacote à venda/ }));
-    fireEvent.click(await screen.findByRole("radio", { name: /Outro pacote/ }));
-    await waitFor(() =>
-      expect(screen.getByRole("radio", { name: /Outro pacote/ })).toHaveAttribute("aria-checked", "true"),
-    );
-    fireEvent.keyDown(document.body, { key: "Escape" });
-    // o fechamento zera a escolha (a folha pode levar uns instantes para sair da tela)
-    const radio = await screen.findByRole("radio", { name: /Escova 4x/ });
-    await waitFor(() => expect(radio).toHaveAttribute("aria-checked", "true"));
+  it("com o pacote marcado o selo vira 'Levar o pacote' e tocar de novo desmarca", () => {
+    step({ saleId: template.id });
+    const badge = screen.getByRole("button", { name: /Levar o pacote · Escova 4x · 4 sessões · R\$\s*240,00/ });
+    expect(badge).toHaveAttribute("aria-pressed", "true");
+    fireEvent.click(badge);
+    expect(onSale).toHaveBeenCalledWith(null, "escova");
   });
 });

@@ -45,10 +45,16 @@ export type OpenCharge = { id: string; linkToken: string; amountCents: number; e
 
 /**
  * Abre (ou reaproveita) a cobrança do sinal pedido de um horário. null quando o estabelecimento não usa o
- * Mercado Pago, a conta não está ativa, não falta sinal ou não dá tempo (menos de 30 min de validade).
+ * Mercado Pago (`deposit_mode`), não falta sinal ou não dá tempo (`chargeExpiry` garante ao menos 30 min de validade).
+ * Conta do Mercado Pago ativa é conferida por quem chama (`payOnlineFor`).
  * Reaproveitar troca o token do link (o antigo deixa de abrir): o banco só guarda o hash.
  */
-export async function openCharge(tx: Tx, appointmentId: string, now = new Date()): Promise<OpenCharge | null> {
+export async function openCharge(
+  tx: Tx,
+  appointmentId: string,
+  now = new Date(),
+  opts: { maxExpiry?: Date } = {},
+): Promise<OpenCharge | null> {
   const [a] = await tx
     .select({
       tenantId: appointments.tenantId,
@@ -63,7 +69,9 @@ export async function openCharge(tx: Tx, appointmentId: string, now = new Date()
     .where(eq(appointments.id, appointmentId));
   if (!a || a.mode !== "mercadopago" || !a.requested || !LIVE.has(a.status)) return null;
   const amountCents = a.requested - (await appointmentPaidCents(tx, appointmentId));
-  const expiresAt = chargeExpiry(a.startsAt, now);
+  const base = chargeExpiry(a.startsAt, now);
+  // Teto de validade (reserva do link público: 30 min); `chargeExpiry` já garante >= 30 min e o teto é now + 30 min
+  const expiresAt = base && opts.maxExpiry && opts.maxExpiry < base ? opts.maxExpiry : base;
   if (amountCents <= 0 || !expiresAt) return null;
   const linkToken = randomBytes(24).toString("base64url");
   const [open] = await tx
@@ -194,6 +202,13 @@ export async function payCharge(tx: Tx, gw: PaymentGateway, chargeId: string, in
       .where(eq(clientPackages.id, c.clientPackageId));
     description = `Pacote · ${pk?.name ?? t?.name ?? "pacote"}`.slice(0, 120);
   }
+  if (c.kind === "package_balance" && c.clientPackageId) {
+    const [pk] = await tx
+      .select({ name: clientPackages.name })
+      .from(clientPackages)
+      .where(eq(clientPackages.id, c.clientPackageId));
+    description = `Restante do pacote · ${pk?.name ?? t?.name ?? "pacote"}`.slice(0, 120);
+  }
   const p =
     input.method === "pix"
       ? await gw.createPix(acc.accessToken, {
@@ -270,6 +285,8 @@ export async function applyProviderPayment(
     // Cobrança de pacote (0128): sem horário, só tem `client_package_id` (o banco exige um dos dois)
     if (c.kind === "package" && c.clientPackageId)
       return applyPackagePayment(tx, { ...c, clientPackageId: c.clientPackageId }, p, externalId, now);
+    if (c.kind === "package_balance" && c.clientPackageId)
+      return applyPackageBalancePayment(tx, { ...c, clientPackageId: c.clientPackageId }, p, externalId, now);
     throw new Error(`Cobrança ${c.id} (kind=${c.kind}) sem horário nem pacote`);
   }
   if (c.kind === "balance") return applyBalancePayment(tx, { ...c, appointmentId }, p, externalId, now);
@@ -277,7 +294,11 @@ export async function applyProviderPayment(
   const [a] = await tx
     .select({ status: appointments.status, startsAt: appointments.startsAt })
     .from(appointments)
-    .where(eq(appointments.id, appointmentId));
+    .where(eq(appointments.id, appointmentId))
+    // Trava o horário antes de ler o status e gravar o pagamento: o worker de reservas vencidas
+    // (releaseExpiredHolds) trava a mesma linha, então um decide antes do outro (nunca cancela com pagamento no ar).
+    // Ordem de travas: appointments -> payments_online/ledger, igual ao worker; ninguém aqui trava payments_online antes.
+    .for("update");
   const wasPending = await depositPending(tx, appointmentId);
   const intoAppointment = !!a && wasPending && LIVE.has(a.status) && a.startsAt > now;
   const wrote = await recordPayment(tx, {
@@ -296,6 +317,8 @@ export async function applyProviderPayment(
     .set({ status: "paid", paidAt: now, mpPaymentId: p.id, method: p.method })
     .where(eq(paymentsOnline.id, c.id));
   if (!intoAppointment) return "late_credit";
+  // Pagou dentro da reserva do link público: ela deixa de valer e a confirmação/recibo seguem como sempre
+  await tx.update(appointments).set({ publicHoldUntil: null }).where(eq(appointments.id, appointmentId));
   await afterPaymentChange(tx, appointmentId, wasPending, true, now);
   // Pago no Mercado Pago não tem Desfazer: o horário confirma já (mesmo sem WhatsApp conectado) e o recibo pode
   // sair na hora (sendDepositNoticesNow, depois do commit)
@@ -415,9 +438,67 @@ async function applyPackagePayment(
   return outcome === "activated" ? "package_paid" : "package_credit";
 }
 
+/**
+ * Restante do pacote pago pelo link: com restante aberto, grava o pagamento e zera `balance_cents`/`balance_link_at`.
+ * Sem restante (já quitado à mão ou por outro pagamento) ou pacote cancelado, o dinheiro não se perde: entra como
+ * pagamento do pacote e vira crédito da cliente. Trava a linha do pacote: duas confirmações juntas não quitam duas vezes.
+ */
+async function applyPackageBalancePayment(
+  tx: Tx,
+  c: { id: string; tenantId: string; clientId: string; clientPackageId: string },
+  p: MpPayment,
+  externalId: string,
+  now: Date,
+): Promise<Applied> {
+  const [pk] = await tx
+    .select({
+      name: clientPackages.name,
+      awaitingCents: clientPackages.awaitingCents,
+      balanceCents: clientPackages.balanceCents,
+      cancelledAt: clientPackages.cancelledAt,
+    })
+    .from(clientPackages)
+    .where(eq(clientPackages.id, c.clientPackageId))
+    .for("update");
+  const base = { tenantId: c.tenantId, clientId: c.clientId, clientPackageId: c.clientPackageId };
+  // Só quita se o pacote está ativo (sinal pago) e tem restante; senão o valor vira crédito
+  const settles = !!pk && !pk.cancelledAt && pk.awaitingCents === null && pk.balanceCents !== null;
+  const reason = settles
+    ? `Restante do pacote ${pk.name}`
+    : pk?.cancelledAt
+      ? "Pacote cancelado pago pelo Mercado Pago"
+      : "Restante do pacote pago duas vezes pelo Mercado Pago";
+  const rows = await tx
+    .insert(clientLedger)
+    .values({ ...base, kind: "payment", amountCents: p.amountCents, method: p.method, reason, externalId, occurredAt: now })
+    .onConflictDoNothing({ target: clientLedger.externalId })
+    .returning({ id: clientLedger.id });
+  if (rows.length === 0) return "duplicate";
+  if (settles)
+    await tx
+      .update(clientPackages)
+      .set({ balanceCents: null, balanceLinkAt: null })
+      .where(eq(clientPackages.id, c.clientPackageId));
+  else
+    await tx.insert(clientLedger).values({
+      ...base,
+      kind: "credit_in",
+      amountCents: p.amountCents,
+      reason,
+      externalId: `${externalId}:credit`,
+      occurredAt: now,
+    });
+  await tx
+    .update(paymentsOnline)
+    .set({ status: "paid", paidAt: now, mpPaymentId: p.id, method: p.method })
+    .where(eq(paymentsOnline.id, c.id));
+  return settles ? "package_paid" : "package_credit";
+}
+
 /** Estorno/chargeback feito no Mercado Pago: anula o lançamento daquele pagamento (uma vez só). */
 async function reverseProviderPayment(tx: Tx, chargeId: string, externalId: string): Promise<boolean> {
   const [orig] = await tx.select().from(clientLedger).where(eq(clientLedger.externalId, externalId));
+  const [charge] = await tx.select({ kind: paymentsOnline.kind }).from(paymentsOnline).where(eq(paymentsOnline.id, chargeId));
   await tx.update(paymentsOnline).set({ status: "refunded" }).where(eq(paymentsOnline.id, chargeId));
   if (!orig) return false;
   const rows = await tx
@@ -462,6 +543,13 @@ async function reverseProviderPayment(tx: Tx, chargeId: string, externalId: stri
           reversesId: m.id,
         })),
       );
+    // Restante que quitou a dívida e foi estornado: a dívida volta (soma ao que já houver) e o link pode ser reenviado.
+    // Se o pagamento tinha virado crédito, a dívida nunca foi quitada por ele: só o crédito sai (acima).
+    else if (charge?.kind === "package_balance")
+      await tx
+        .update(clientPackages)
+        .set({ balanceCents: sql`coalesce(${clientPackages.balanceCents}, 0) + ${orig.amountCents}`, balanceLinkAt: null })
+        .where(and(eq(clientPackages.id, orig.clientPackageId), isNull(clientPackages.cancelledAt)));
   }
   // Estornou o restante que fechava o atendimento: ele volta a ter "falta"
   if (rows.length > 0 && orig.appointmentId) {

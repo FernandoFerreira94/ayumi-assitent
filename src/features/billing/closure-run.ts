@@ -41,7 +41,7 @@ async function findCandidates(now: Date): Promise<Candidate[]> {
     join lateral (select s.status, s.current_period_end from billing_subscriptions s
       where s.tenant_id = t.id and s.status in ('active', 'past_due', 'canceled')
       order by s.created_at desc, s.id desc limit 1) last on true
-    where t.read_only_since is null and t.closed_at is null
+    where t.read_only_since is null and t.closed_at is null and not t.billing_test
       and last.status = 'canceled' and last.current_period_end <= ${now.toISOString()}::timestamptz
       and not exists (select 1 from billing_courtesy_grants g
         where g.tenant_id = t.id and g.ends_at > ${now.toISOString()}::timestamptz)`);
@@ -60,7 +60,7 @@ const appBase = () => process.env.BETTER_AUTH_URL?.replace(/\/$/, "") || "https:
 async function findToWarn(now: Date): Promise<Due[]> {
   const rows = await getDb().execute<Due>(sql`
     select t.id, t.name, t.purge_at, ${ownerEmails} as emails from tenants t
-    where t.read_only_since is not null and t.closed_at is null and t.purge_warned_at is null
+    where t.read_only_since is not null and t.closed_at is null and t.purge_warned_at is null and not t.billing_test
       and t.purge_at - make_interval(days => ${PURGE_WARN_DAYS}) <= ${now.toISOString()}::timestamptz
       and t.purge_at > ${now.toISOString()}::timestamptz`);
   return Array.from(rows).map((r) => ({ ...r, purge_at: new Date(r.purge_at) }));
@@ -68,7 +68,7 @@ async function findToWarn(now: Date): Promise<Due[]> {
 
 async function findToPurge(now: Date): Promise<string[]> {
   const rows = await getDb().execute<{ id: string }>(sql`
-    select id from tenants where read_only_since is not null and closed_at is null
+    select id from tenants where read_only_since is not null and closed_at is null and not billing_test
       and purge_at <= ${now.toISOString()}::timestamptz`);
   return Array.from(rows).map((r) => r.id);
 }

@@ -18,8 +18,8 @@ describe("isFounder", () => {
 });
 
 describe("LAUNCH_NOTICE", () => {
-  it("não promete data nem valor enquanto a cobrança não tem data", () => {
-    expect(LAUNCH_NOTICE.text).toContain("Nenhuma cobrança está marcada");
+  it("diz até quando é grátis e o teste depois, sem valor", () => {
+    expect(LAUNCH_NOTICE.text).toContain("14 dias de teste grátis");
     expect(LAUNCH_NOTICE.text).not.toMatch(/R\$\s?\d/);
   });
 });

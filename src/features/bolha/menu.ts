@@ -40,7 +40,7 @@ export function menuAnswer(option: number): string | null {
     case 2:
       return `${PLANS_BOLHA.plans.map((p) => `• ${p.name}`).join("\n")}\n\n${priceLine()}`;
     case 3:
-      return `Está grátis no lançamento, e a equipe avisa antes de começar a cobrar! Cria a conta em ${PLANS_BOLHA.signupUrl}, cadastra seus serviços e conecta o WhatsApp do salão.`;
+      return `Está grátis até 31/12, sem cartão! A partir de 1º de janeiro são 14 dias de teste grátis e depois é só escolher um plano. Cria a conta em ${PLANS_BOLHA.signupUrl}, cadastra seus serviços e conecta o WhatsApp do salão.`;
     case 4:
       return ASK_WHICH_VIDEO;
     case 5:

@@ -18,6 +18,7 @@ import { adminFromEnv } from "@/features/messaging/evolution-admin";
 import { adminForTenant } from "@/features/messaging/provider";
 import { ensureWebhook } from "@/features/whatsapp/webhook";
 import { getDb } from "@/db/client";
+import { releaseExpiredHolds } from "@/features/public-booking/holds";
 import { runPaymentsSync } from "@/features/payments/sync-run";
 import { createMercadoPago } from "@/features/payments/mercadopago";
 import { mpEnabled } from "@/features/payments/accounts";
@@ -109,9 +110,15 @@ async function main() {
   await boss.createQueue(PAYMENTS_QUEUE);
   await boss.schedule(PAYMENTS_QUEUE, "*/5 * * * *");
   await boss.work(PAYMENTS_QUEUE, async () => {
-    if (!mpEnabled()) return;
-    const r = await runPaymentsSync(createMercadoPago(), new Date(), pushFromEnv());
-    if (r.checked) log({ level: r.failed ? "warn" : "info", msg: "payments_sync_run", ...r });
+    const now = new Date();
+    const push = pushFromEnv();
+    if (mpEnabled()) {
+      const r = await runPaymentsSync(createMercadoPago(), now, push);
+      if (r.checked) log({ level: r.failed ? "warn" : "info", msg: "payments_sync_run", ...r });
+    }
+    // Reserva do link público vencida sem pagar: libera o horário (depois de conferir os pagamentos acima)
+    const h = await releaseExpiredHolds(now, push);
+    if (h.released) log({ level: "info", msg: "public_holds_released", ...h });
   });
   // Assinatura do Bubbly pelo Mercado Pago: confere o que o aviso perdeu (só com BILLING_ENABLED)
   await boss.createQueue(BILLING_QUEUE);

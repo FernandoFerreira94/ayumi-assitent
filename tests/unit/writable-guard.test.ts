@@ -9,6 +9,7 @@ import { ERROR_MESSAGES } from "@/lib/errors";
  * Chave: "arquivo:função" (relativo a src/features); "arquivo:*" libera o arquivo todo.
  */
 const ALLOWED: Record<string, string> = {
+  "payments/actions.ts:payoutAction": "só lê por onde o salão recebe (chip de forma de receber)",
   // Reativar o plano é feito por estas ações: não podem ser bloqueadas no "só consulta"
   "billing/actions.ts:*": "assinatura e plano: é por elas que a conta volta a funcionar",
   // Exportar e apagar os próprios dados continuam liberados durante os 90 dias

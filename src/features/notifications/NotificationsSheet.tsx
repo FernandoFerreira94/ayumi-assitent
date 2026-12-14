@@ -11,7 +11,10 @@ import { avatarColor, type Aviso, type AvisoTone } from "./core";
 import { useCloseOnHide } from "@/lib/use-close-on-hide";
 import { openNewAppointment } from "@/features/appointments/QuickBook";
 import { openConversation } from "@/features/messaging/ConversationHost";
-import { approvePublicBookingAction, refusePublicBookingAction } from "@/features/public-booking/actions";
+import { OfferSheet } from "@/features/waitlist/OfferSheet";
+import { OPEN_STAGES } from "@/features/waitlist/answer-rules";
+import { refusePublicBookingAction } from "@/features/public-booking/actions";
+import { ApproveSheet } from "@/features/public-booking/ApproveSheet";
 
 const READ_KEY = "mimo:avisos-lidos";
 /** Quanto arrastar para o lado (px) para o aviso contar como visto. */
@@ -52,14 +55,22 @@ export function NotificationsSheet({ avisos }: { avisos: Aviso[] }) {
   const [busy, setBusy] = useState(false);
   // Aprovar/Recusar do link em andamento: `<appointmentId>:approve|refuse`
   const [deciding, setDeciding] = useState<string | null>(null);
+  // Folha do Aprovar (escolhe sinal, total ou nada): fica fora do diálogo do sino, que a fecha ao abrir
+  const [approving, setApproving] = useState<Aviso | null>(null);
+  const [approveOpen, setApproveOpen] = useState(false);
   // O painel só entra na página na primeira abertura: fechado, o diálogo não deixa texto escondido no DOM
   const [opened, setOpened] = useState(false);
+  // "Oferecer a vaga": a folha abre depois de fechar o diálogo (o diálogo modal ficaria por cima dela)
+  const [offeringId, setOfferingId] = useState<string | null>(null);
+  const [offerOpen, setOfferOpen] = useState(false);
 
   // localStorage só existe no navegador: lê depois da hidratação, fora do corpo do efeito
   useEffect(() => {
     void Promise.resolve().then(() => setSeen(readSeen()));
   }, []);
 
+  // O aviso vem sempre do `avisos` atual: depois do router.refresh a folha enxerga a oferta e a fila novas
+  const offering = avisos.find((a) => a.id === offeringId) ?? null;
   const shown = avisos.filter((a) => !gone.has(a.id) && !seen.includes(keyOf(a)));
   const count = shown.length;
   const close = () => ref.current?.close();
@@ -84,19 +95,27 @@ export function NotificationsSheet({ avisos }: { avisos: Aviso[] }) {
     }
   }
 
-  /** "Espera meu ok" do link: Aprovar confirma e avisa a cliente; Recusar cancela e libera o horário. */
+  /** "Espera meu ok" do link: Aprovar abre a folha (sem pagamento, sinal ou total); Recusar cancela e libera o horário. */
   async function decide(a: Aviso, kind: "approve" | "refuse") {
     if (deciding || !a.approval) return;
-    setDeciding(`${a.approval.appointmentId}:${kind}`);
-    const id = a.approval.appointmentId;
-    const approved = kind === "approve" ? await approvePublicBookingAction(id).catch(() => null) : null;
-    const refused = kind === "refuse" ? await refusePublicBookingAction(id).catch(() => null) : null;
+    if (kind === "approve") {
+      setApproving(a);
+      setApproveOpen(true);
+      close();
+      return;
+    }
+    setDeciding(`${a.approval.appointmentId}:refuse`);
+    const refused = await refusePublicBookingAction(a.approval.appointmentId).catch(() => null);
     setDeciding(null);
-    const res = approved ?? refused;
-    if (!res || !res.ok) return notify.error(res && !res.ok ? res.code : "NETWORK", () => void decide(a, kind));
+    if (!refused || !refused.ok) return notify.error(refused && !refused.ok ? refused.code : "NETWORK", () => void decide(a, kind));
     setGone((g) => new Set(g).add(a.id));
-    if (refused) notify.success("Agendamento recusado", "O horário voltou a ficar livre.");
-    else if (approved?.ok && approved.data.messaged) notify.success("Agendamento aprovado", "A cliente recebeu a confirmação.");
+    notify.success("Agendamento recusado", "O horário voltou a ficar livre.");
+    router.refresh();
+  }
+
+  function approved(a: Aviso, messaged: boolean) {
+    setGone((g) => new Set(g).add(a.id));
+    if (messaged) notify.success("Agendamento aprovado", "A cliente recebeu a confirmação.");
     else notify.warning("Agendamento aprovado", "A cliente não recebeu mensagem (sem WhatsApp ou pediu para parar).");
     router.refresh();
   }
@@ -203,6 +222,11 @@ export function NotificationsSheet({ avisos }: { avisos: Aviso[] }) {
                         close();
                       }}
                       onRead={() => void markRead(a)}
+                      onOffer={() => {
+                        setOfferingId(a.id);
+                        setOfferOpen(true);
+                        close();
+                      }}
                       deciding={deciding?.startsWith(`${a.approval?.appointmentId}:`) ? (deciding.split(":")[1] as "approve" | "refuse") : null}
                       onDecide={(kind) => void decide(a, kind)}
                     />
@@ -225,6 +249,29 @@ export function NotificationsSheet({ avisos }: { avisos: Aviso[] }) {
           </div>
         ) : null}
       </dialog>
+      {offering?.waitlist ? (
+        <OfferSheet
+          key={`${offering.id}|${offering.waitlist.offer?.stage ?? ""}|${offering.waitlist.offer?.at ?? ""}`}
+          open={offerOpen}
+          onOpenChange={setOfferOpen}
+          entries={offering.waitlist.entries}
+          date={offering.waitlist.date}
+          time={offering.waitlist.time}
+          offer={offering.waitlist.offer && OPEN_STAGES.includes(offering.waitlist.offer.stage) ? offering.waitlist.offer : null}
+          onSent={() => router.refresh()}
+          onOpenWhatsApp={(e) => {
+            setOfferOpen(false);
+            if (e.clientId) openConversation(e.clientId, e.chatText ?? "");
+          }}
+        />
+      ) : null}
+      <ApproveSheet
+        appointmentId={approving?.approval?.appointmentId ?? null}
+        open={approveOpen}
+        onOpenChange={setApproveOpen}
+        onApproved={(messaged) => approving && approved(approving, messaged)}
+        onRefuse={() => approving && void decide(approving, "refuse")}
+      />
     </>
   );
 }
@@ -234,12 +281,14 @@ function AvisoRow({
   aviso,
   onOpen,
   onRead,
+  onOffer,
   deciding,
   onDecide,
 }: {
   aviso: Aviso;
   onOpen: () => void;
   onRead: () => void;
+  onOffer: () => void;
   deciding: "approve" | "refuse" | null;
   onDecide: (kind: "approve" | "refuse") => void;
 }) {
@@ -360,16 +409,6 @@ function AvisoRow({
               type="button"
               onClick={() => {
                 onOpen();
-                openConversation(aviso.waitlist!.clientId, aviso.waitlist!.chatText);
-              }}
-              className="btn-glass min-h-11 flex-1 rounded-full px-4 text-sm font-bold"
-            >
-              Chamar
-            </button>
-            <button
-              type="button"
-              onClick={() => {
-                onOpen();
                 const w = aviso.waitlist!;
                 openNewAppointment({
                   clientId: w.clientId,
@@ -382,6 +421,13 @@ function AvisoRow({
               className="btn-tint min-h-11 flex-1 rounded-full px-4 text-sm font-bold"
             >
               Agendar
+            </button>
+            <button
+              type="button"
+              onClick={onOffer}
+              className="min-h-11 flex-[1.4] rounded-full bg-primary px-4 text-sm font-bold text-on-primary"
+            >
+              {aviso.waitlist.offer && OPEN_STAGES.includes(aviso.waitlist.offer.stage) ? "Ver oferta" : "Oferecer"}
             </button>
           </div>
         </div>

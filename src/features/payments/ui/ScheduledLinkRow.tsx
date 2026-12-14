@@ -8,6 +8,7 @@ import { todayStr } from "@/lib/dates";
 import { scheduledLinkAction, sendDepositLinkNowAction, setDepositLinkAtAction } from "../charge-actions";
 import { linkResentToast } from "../link-sent-text";
 import { LINK_HOURS, linkDayLabel, linkOptions, linkWhenLabel } from "../link-schedule";
+import { PayoutChip } from "./PayoutChip";
 
 const chip =
   "inline-flex min-h-11 shrink-0 items-center justify-center rounded-full border border-line bg-surface px-4 text-sm font-bold tabular-nums transition-colors aria-pressed:border-primary aria-pressed:bg-primary aria-pressed:text-on-primary disabled:opacity-50";
@@ -107,6 +108,7 @@ export function ScheduledLinkRow({
         <Icon name="clock" size={18} />
         Link sai {linkWhenLabel(new Date(linkAt))}
       </p>
+      {editing ? null : <PayoutChip onSoft />}
       {editing ? (
         <div className="grid gap-2 text-fg">
           {days.length ? (

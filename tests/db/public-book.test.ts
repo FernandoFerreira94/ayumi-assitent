@@ -76,7 +76,7 @@ d("agendamento online: confirmar e entrar na lista (Postgres real)", () => {
     expect(await ticketUsed(loserTicket)).toBe(false);
     expect(await clientCount()).toBe(1);
     expect((await book(loserTicket, { time: "09:00" })).ok).toBe(false);
-    expect(await book(loserTicket, { time: "11:00" })).toEqual({ ok: true, data: { status: "confirmed" } });
+    expect(await book(loserTicket, { time: "11:00" })).toEqual({ ok: true, data: { status: "confirmed", payUrl: null } });
     expect(await count()).toBe(2);
   });
 
@@ -114,6 +114,12 @@ d("agendamento online: confirmar e entrar na lista (Postgres real)", () => {
     const [aviso] = publicBookingAvisos(rows);
     expect(aviso).toMatchObject({ tone: "success", title: "Novo agendamento pelo link: Fabi, terça 9h", href: `/agenda?d=${DATE}` });
     expect((await admin`select booked_via from appointments order by starts_at`).map((r) => r.booked_via)).toEqual(["public", null]);
+    // reserva do pagar-agora: "Aguardando pagamento" em aviso de atenção; vencida (ou paga), volta ao aviso normal
+    await admin`update appointments set public_hold_until = ${new Date(NOW.getTime() + 20 * 60_000)} where booked_via = 'public'`;
+    const [held] = publicBookingAvisos(await list(), NOW);
+    expect(held).toMatchObject({ tone: "warning", title: "Aguardando pagamento: Fabi, terça 9h" });
+    await admin`update appointments set public_hold_until = null where booked_via = 'public'`;
+    expect(publicBookingAvisos(await list(), NOW)[0]).toMatchObject({ tone: "success" });
     // já passou: sai do sino
     expect(await withTenant(A, (tx) => listRecentPublicBookings(tx, new Date("2030-05-15T12:00:00-03:00"), 7))).toEqual([]);
     await admin`update appointments set status = 'cancelled' where booked_via = 'public'`;
@@ -157,9 +163,9 @@ d("agendamento online: confirmar e entrar na lista (Postgres real)", () => {
 
   it("com confirmação ligada fica pending_confirmation; sem ela, confirmed", async () => {
     await admin`update tenants set public_needs_ok = true where id = ${A}`;
-    expect(await book(await ticketFor("+5511911110007"))).toEqual({ ok: true, data: { status: "pending_confirmation" } });
+    expect(await book(await ticketFor("+5511911110007"))).toEqual({ ok: true, data: { status: "pending_confirmation", payUrl: null } });
     await admin`update tenants set public_needs_ok = false where id = ${A}`;
-    expect(await book(await ticketFor("+5511911110008"), { time: "11:00" })).toEqual({ ok: true, data: { status: "confirmed" } });
+    expect(await book(await ticketFor("+5511911110008"), { time: "11:00" })).toEqual({ ok: true, data: { status: "confirmed", payUrl: null } });
     const rows = await admin`select status from appointments order by starts_at`;
     expect(rows.map((r) => r.status)).toEqual(["pending_confirmation", "confirmed"]);
     expect(booked).toHaveLength(2);

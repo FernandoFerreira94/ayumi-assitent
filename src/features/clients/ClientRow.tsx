@@ -2,7 +2,7 @@
 
 import { useActionState, useEffect, useRef, useState, useTransition } from "react";
 import { Drawer } from "vaul";
-import { SidePanelClose, sheetClass, useSheetSide } from "@/components/ui/AdaptiveSheet";
+import { SHEET_SCROLL, SidePanelClose, sheetClass, useSheetSide } from "@/components/ui/AdaptiveSheet";
 import { SubmitButton } from "@/components/feedback/SubmitButton";
 import { notify } from "@/components/feedback/toast";
 import { openNewAppointment } from "@/features/appointments/QuickBook";
@@ -14,6 +14,7 @@ import type { ActionResult } from "@/lib/errors";
 import { BirthdayField, InstagramField, PhoneField } from "./ContactFields";
 import { grantBirthdayGift } from "./birthday-actions";
 import { removeFromWaitlistAction } from "@/features/waitlist/actions";
+import { tagClass } from "@/features/waitlist/queue-tag";
 import { WaitlistSheet } from "@/features/waitlist/WaitlistSheet";
 import { deleteClient, loadClientCard, updateClient, type ClientCard } from "./actions";
 import { formatBRL } from "@/lib/dates";
@@ -475,11 +476,13 @@ function CardSheet({
         <Drawer.Content
           className={sheetClass(
             side,
-            "fixed inset-x-0 bottom-0 mx-auto max-h-[min(86dvh,calc(100dvh-env(safe-area-inset-top)-28px))] max-w-[520px] overflow-y-auto overscroll-contain rounded-t-3xl px-5 pb-[max(env(safe-area-inset-bottom),20px)] pt-4 outline-none",
-            "sheet z-50",
+            "fixed inset-x-0 bottom-0 mx-auto max-h-[min(86dvh,calc(100dvh-env(safe-area-inset-top)-28px))] max-w-[520px] rounded-t-3xl pt-4 outline-none",
+            // Sem overflow na própria folha: o vaul põe touch-action none nela e o iPhone travava a rolagem (SHEET_SCROLL)
+            "sheet z-50 flex flex-col",
           )}
         >
           <SidePanelClose />
+          <div className={SHEET_SCROLL}>
           <Drawer.Title className="text-xl font-bold">{client.name}</Drawer.Title>
           <Drawer.Description className="pb-4 text-sm font-semibold text-muted">
             <ContactLine client={client} />
@@ -492,6 +495,7 @@ function CardSheet({
             onEdit={onEdit}
             onDelete={onDelete}
           />
+          </div>
         </Drawer.Content>
       </Drawer.Portal>
     </Drawer.Root>
@@ -772,6 +776,7 @@ function WaitlistLine({
         <span className="block font-bold">
           {entry.services} <span className="font-semibold text-muted">· {entry.preference}</span>
         </span>
+        <span className={`mt-1 inline-block ${tagClass(entry.tag.tone)}`}>{entry.tag.label}</span>
       </p>
       <button
         type="button"

@@ -33,6 +33,7 @@ import { recordUnclear } from "./unclear";
 import { errCode } from "@/lib/log";
 import { todayStr } from "@/lib/dates";
 import { formatDatePref, parseDatePref, type DatePref } from "./date-pref";
+import { answerOffer, offerBeatsReminder, openOfferFor } from "@/features/waitlist/answer";
 import { handleDepositProof, pendingDepositFor, type ProofDeps } from "@/features/deposit-proofs/core";
 
 const GUESS_LABEL: Record<Intent, string> = {
@@ -289,6 +290,15 @@ export async function handleInbound(msg: InboundText, deps: InboundDeps): Promis
       if (appointmentId) return { kind: "proof", client: cli, messageId, appointmentId } as const;
     }
 
+    // Oferta de vaga da lista de espera esperando resposta (a pergunta mais nova vence o lembrete; dona na conversa = conversa)
+    const offer = await openOfferFor(tx, cli.id, msg.quotedId ?? null, now);
+    if (
+      offer &&
+      !(await ownerWroteSince(tx, cli.id, offer.questionAt)) &&
+      (await offerBeatsReminder(tx, cli.id, offer, msg.quotedId ?? null, now))
+    )
+      return { kind: "offer", client: cli, offer } as const;
+
     // Alvo da mensagem. Com citação, vale a mensagem citada: só um lembrete (ou pergunta do sistema) liga a resposta
     // a um agendamento; citar a confirmação ou uma conversa é falar com a dona. Sem citação: o lembrete que ainda
     // espera resposta, se for um só; se não há, a resposta dada há pouco (a cliente pode ter errado o número e corrigir)
@@ -314,6 +324,7 @@ export async function handleInbound(msg: InboundText, deps: InboundDeps): Promis
             isNotNull(appointments.reminderSentAt),
             isNull(appointments.replyAt),
             eq(appointments.awaitingOwner, false),
+            isNull(appointments.publicHoldUntil),
             inArray(appointments.status, ["pending_confirmation", "confirmed"]),
             gt(appointments.startsAt, now),
           ),
@@ -507,6 +518,23 @@ export async function handleInbound(msg: InboundText, deps: InboundDeps): Promis
     return { handled: true, intent: null, appointmentId: null };
   }
 
+  if (step.kind === "offer") {
+    // Fora da transação: o modelo, o WhatsApp e o agendamento vão para a rede
+    await answerOffer(
+      {
+        tenantId,
+        client: step.client,
+        offer: step.offer,
+        text: msg.text,
+        media: !!msg.media,
+        aiEnabled: t.aiEnabled,
+        aiRules: t.aiRules,
+      },
+      { ...deps, now },
+    );
+    return { handled: true, intent: null, appointmentId: null };
+  }
+
   const { client, messageId, target, ruleIntent, byNumber, followUp, ownerWroteRecently, ai, ambiguous } = step;
 
   // Decisão. Fora da transação: o modelo vai para a rede e não deve segurar o banco
@@ -614,6 +642,7 @@ export async function handleInbound(msg: InboundText, deps: InboundDeps): Promis
             eq(appointments.id, apptId),
             // Agendamento do link ainda sem o ok da dona nunca é confirmado pela cliente
             eq(appointments.awaitingOwner, false),
+            isNull(appointments.publicHoldUntil),
             // Comparação em milissegundos (o Date do JS não guarda os microssegundos do Postgres)
             sql`date_trunc('milliseconds', ${appointments.startsAt}) = ${target!.startsAt.toISOString()}::timestamptz`,
             inArray(appointments.status, ["pending_confirmation", "confirmed", "reschedule_requested"]),

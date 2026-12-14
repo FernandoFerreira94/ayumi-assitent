@@ -85,7 +85,7 @@ export function totalWithSession(
 }
 
 /** Sessão de pacote usada num atendimento: "sessão 3 de 6", com quantas restam no pacote hoje. */
-export type SessionUse = { name: string; n: number; total: number; left: number };
+export type SessionUse = { name: string; n: number; total: number; left: number; /** restante do pacote a receber */ due?: number };
 
 /** Lê o JSON que `packages.sessionUseSql` devolve; null quando o atendimento não segura sessão de pacote. */
 export function parseSessionUse(raw: unknown): SessionUse | null {
@@ -94,7 +94,14 @@ export function parseSessionUse(raw: unknown): SessionUse | null {
   const total = Number(v.total);
   const n = Number(v.n);
   if (!Number.isFinite(total) || !Number.isFinite(n) || total < 1 || n < 1) return null;
-  return { name: String(v.name ?? ""), n: Math.min(n, total), total, left: Math.max(0, Number(v.left) || 0) };
+  const due = Number(v.due);
+  return {
+    name: String(v.name ?? ""),
+    n: Math.min(n, total),
+    total,
+    left: Math.max(0, Number(v.left) || 0),
+    ...(due > 0 ? { due } : {}),
+  };
 }
 
 /** Linha sutil na mensagem de WhatsApp (sem valores nem nome do pacote): "✨ Sessão 3 de 6 do seu pacote". */

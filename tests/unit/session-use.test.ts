@@ -60,6 +60,9 @@ describe("uso do pacote (agendar, cartão e mensagens)", () => {
     expect(parseSessionUse('{"name":"Fibra","n":2,"total":6,"left":0,"held":true}')?.left).toBe(0);
     expect(parseSessionUse({ name: "Fibra", n: 0, total: 6, left: 4, held: false })).toBeNull();
     expect(parseSessionUse(null)).toBeNull();
+    // Restante a receber do pacote (cp.balance_cents): só vem quando há
+    expect(parseSessionUse({ name: "Fibra", n: 2, total: 6, left: 4, held: true, due: 10500 })?.due).toBe(10500);
+    expect(parseSessionUse({ name: "Fibra", n: 2, total: 6, left: 4, held: true, due: null })).not.toHaveProperty("due");
     expect(sessionUseText({ n: 6, total: 6, left: 0 })).toBe("Sessão 6 de 6 · não restam mais");
     expect(sessionUseText({ n: 5, total: 6, left: 1 })).toBe("Sessão 5 de 6 · resta 1");
   });

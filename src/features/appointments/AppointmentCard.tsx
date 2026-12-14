@@ -296,7 +296,10 @@ export function AppointmentCard({
           <Icon name="ticket" size={18} />
           <span className="min-w-0 flex-1">
             <span className="block truncate text-xs text-muted">Pelo pacote {session.name}</span>
-            <b className="text-base">{sessionUseText(session)}</b>
+            <b className="text-base">
+              {sessionUseText(session)}
+              {session.due ? <span className="text-wait"> · {formatBRL(session.due)} a receber</span> : null}
+            </b>
           </span>
         </p>
       ) : null}

@@ -14,6 +14,7 @@ import {
   type OnlineCharge,
 } from "../charge-actions";
 import { linkResentToast } from "../link-sent-text";
+import { PayoutChip } from "./PayoutChip";
 
 /**
  * Sinal pelo Mercado Pago no card do horário: selo (aguardando, pago, vencido) e a linha do tempo (link enviado,
@@ -81,6 +82,7 @@ export function OnlineDepositStatus({
   return (
     <>
       {view ? <OnlineDepositView c={view} pending={pending} onResend={send} canSend={canSend} /> : null}
+      {showOffer && !view ? <PayoutChip /> : null}
       {showOffer ? (
         <button
           type="button"
@@ -197,6 +199,7 @@ export function OnlineDepositView({
                 : "O horário continua na agenda. Você decide: mandar outro link ou cancelar."}
             </p>
           ) : null}
+          {canSend ? <PayoutChip /> : null}
           {canSend ? (
           <button
             type="button"

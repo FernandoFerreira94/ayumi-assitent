@@ -28,6 +28,12 @@ export type SoldItem = {
   /** ISO do envio agendado do link */
   linkAt: string | null;
   linkExpired?: boolean;
+  /** Restante a receber (venda com sinal) */
+  balanceCents?: number | null;
+  balanceLinkAt?: string | null;
+  balanceLinkExpired?: boolean;
+  /** A cliente tem telefone (o link do restante vai pelo WhatsApp) */
+  hasPhone?: boolean;
 };
 
 const STATE: Record<Exclude<SoldState, "pending">, { label: string; cls: string }> = {
@@ -109,6 +115,9 @@ function SoldCard({ p }: { p: SoldItem }) {
     awaitingCents: p.awaitingCents,
     linkAt: p.linkAt,
     linkExpired: p.linkExpired,
+    balanceCents: p.balanceCents,
+    balanceLinkAt: p.balanceLinkAt,
+    balanceLinkExpired: p.balanceLinkExpired,
     priceCents: p.priceCents,
     paidCents: p.paidCents,
     left: p.left,
@@ -124,7 +133,7 @@ function SoldCard({ p }: { p: SoldItem }) {
           <p className="truncate font-bold">{p.clientName}</p>
           <p className="truncate text-sm font-semibold text-muted">{p.name}</p>
         </div>
-        <PackagePayBadge pkg={payInfo} clientFirstName={firstName} onChanged={() => router.refresh()} />
+        <PackagePayBadge pkg={payInfo} clientFirstName={firstName} clientHasPhone={p.hasPhone} onChanged={() => router.refresh()} />
         <Link
           href={`/clientes?q=${encodeURIComponent(p.clientName)}`}
           className="min-h-11 justify-self-start content-center text-sm font-bold text-primary-text"
@@ -166,7 +175,7 @@ function SoldCard({ p }: { p: SoldItem }) {
       </p>
       {/* "Ativo" contradiz o selo Acabou/Venceu: encerrado fica só com o selo de situação */}
       {p.state === "finished" || p.state === "expired" ? null : (
-        <PackagePayBadge pkg={payInfo} clientFirstName={firstName} onChanged={() => router.refresh()} />
+        <PackagePayBadge pkg={payInfo} clientFirstName={firstName} clientHasPhone={p.hasPhone} onChanged={() => router.refresh()} />
       )}
       {p.next ? (
         <p className="flex items-center gap-1.5 text-sm font-semibold">

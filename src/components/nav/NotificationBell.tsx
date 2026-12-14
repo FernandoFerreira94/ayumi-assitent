@@ -7,6 +7,7 @@ import { listRecentPublicBookings } from "@/features/public-booking/bell";
 import { listFailedBirthdays } from "@/features/clients/birthday-run";
 import { listNoReplies } from "@/features/reminders/no-reply";
 import { matchWaitlist } from "@/features/waitlist/match";
+import { loadOpeningOffers } from "@/features/waitlist/offers-state";
 import { whatsappState } from "@/features/shell/status";
 import { requireTenant } from "@/lib/tenant";
 
@@ -26,10 +27,13 @@ async function BellWithAvisos() {
     withTenant(tenantId, (tx) => listUnread(tx)),
     withTenant(tenantId, (tx) => listNoReplies(tx, now)),
     withTenant(tenantId, (tx) => listFailedBirthdays(tx, now)),
-    withTenant(tenantId, (tx) => matchWaitlist(tx, now, BELL_HORIZON_DAYS)),
+    withTenant(tenantId, async (tx) => {
+      const found = await matchWaitlist(tx, now, BELL_HORIZON_DAYS);
+      return { found, offers: await loadOpeningOffers(tx, found) };
+    }),
     withTenant(tenantId, (tx) => listRecentPublicBookings(tx, now, BELL_HORIZON_DAYS)),
   ]);
-  const avisos = [...messageAvisos(unread), ...noReplyAvisos(noReply), ...birthdayFailAvisos(birthdayFails), ...waitlistAvisos(openings), ...publicBookingAvisos(linkBookings), ...buildAvisos({ whatsapp, google: true })];
+  const avisos = [...messageAvisos(unread), ...noReplyAvisos(noReply), ...birthdayFailAvisos(birthdayFails), ...waitlistAvisos(openings.found, openings.offers, now), ...publicBookingAvisos(linkBookings), ...buildAvisos({ whatsapp, google: true })];
   return <NotificationsSheet avisos={avisos} />;
 }
 

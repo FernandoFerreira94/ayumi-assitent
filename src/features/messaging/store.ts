@@ -3,7 +3,7 @@ import type { Tx } from "@/db/client";
 import { clients, messages } from "@/db/schema";
 import type { Intent } from "./replies";
 
-export type MessageKind = "manual" | "reminder" | "auto_reply" | "phone" | "client";
+export type MessageKind = "manual" | "reminder" | "auto_reply" | "phone" | "client" | "waitlist";
 
 export type NewMessage = {
   clientId: string;

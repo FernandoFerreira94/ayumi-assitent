@@ -4,11 +4,12 @@ import { appointments, clients } from "@/db/schema";
 
 /**
  * Agendamentos que a cliente fez pelo link e ainda vão acontecer, dos últimos `days` dias (mesmo horizonte do sino).
+ * `holdUntil` = reserva do pagar-agora ainda esperando o pagamento (vira aviso "Aguardando pagamento"; vencida, o worker cancela e a linha sai).
  * Cancelado, concluído ou que já passou saem sozinhos da lista. `awaitingOwner` = espera o Aprovar/Recusar da dona.
  */
 export async function listRecentPublicBookings(tx: Tx, now: Date, days: number) {
   return tx
-    .select({ id: appointments.id, clientId: clients.id, clientName: clients.name, startsAt: appointments.startsAt, awaitingOwner: appointments.awaitingOwner })
+    .select({ id: appointments.id, clientId: clients.id, clientName: clients.name, startsAt: appointments.startsAt, awaitingOwner: appointments.awaitingOwner, holdUntil: appointments.publicHoldUntil })
     .from(appointments)
     .innerJoin(clients, eq(clients.id, appointments.clientId))
     .where(

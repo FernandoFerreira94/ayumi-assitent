@@ -11,6 +11,9 @@ import { loadFreeSlots } from "@/features/hours/free";
 import { ShareSheet } from "@/features/hours/ShareSheet";
 import { listSlotLists } from "@/features/hours/slot-lists";
 import { SlotButton } from "@/features/hours/SlotButton";
+import { searchClients } from "@/features/clients/core";
+import { listQueue } from "@/features/waitlist/core";
+import { WaitlistCard } from "@/features/waitlist/WaitlistCard";
 import { NewServiceSheet } from "@/features/services/NewServiceSheet";
 import { listBookable, listServices } from "@/features/services/core";
 import { formatDayTitle, todayStr } from "@/lib/dates";
@@ -26,12 +29,19 @@ export default async function VagasPage({ searchParams }: PageProps<"/vagas">) {
   const now = new Date();
 
   await syncExternalCalendars(tenantId);
-  const { services, all, lists } = await withTenant(tenantId, async (tx) => ({
+  const { services, all, lists, queue, clientOptions } = await withTenant(tenantId, async (tx) => ({
     // "Mostrar nas vagas" desligado tira o serviço da mensagem de horários livres
     services: (await listBookable(tx)).filter((x) => x.showInSlots),
     // todos, para o "+ Serviço" não deixar repetir nome
     all: (await listServices(tx)).map((x) => ({ id: x.id, name: x.name })),
     lists: await listSlotLists(tx),
+    queue: await listQueue(tx, now),
+  })).then(async (r) => ({
+    ...r,
+    // Seletor do "+ Adicionar à lista": só carrega os clientes quando o card aparece
+    clientOptions: r.queue.length
+      ? await withTenant(tenantId, async (tx) => (await searchClients(tx, "")).map((c) => ({ id: c.id, label: c.name })))
+      : [],
   }));
 
   if (services.length === 0) {
@@ -56,6 +66,11 @@ export default async function VagasPage({ searchParams }: PageProps<"/vagas">) {
 
   return (
     <PageShell back wide title="Vagas" subtitle="Toque num horário para agendar">
+      <WaitlistCard
+        items={queue}
+        clients={clientOptions}
+        serviceChoices={services.map((x) => ({ id: x.id, name: x.name }))}
+      />
       <nav aria-label="Serviço" className="mb-4 flex gap-2 overflow-x-auto pb-1">
         {services.map((x) => (
           <Link

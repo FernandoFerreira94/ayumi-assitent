@@ -1,19 +1,48 @@
 import { and, eq, inArray, sql } from "drizzle-orm";
 import type { Tx } from "@/db/client";
-import { services, tenants } from "@/db/schema";
+import { paymentAccounts, services, tenants, waitlistEntries } from "@/db/schema";
 import { hasPgCode } from "@/lib/pg-error";
 import { fail, ok, type ActionResult } from "@/lib/errors";
 import { normalizeSlug, slugProblem } from "./slug";
 
-export type PublicSettingsInput = { on: boolean; slug: string; needsOk: boolean; serviceIds: string[] };
+export type PublicWindowDays = 7 | 14 | 30;
+
+export type PublicSettingsInput = {
+  on: boolean;
+  slug: string;
+  needsOk: boolean;
+  serviceIds: string[];
+  windowDays: PublicWindowDays;
+  payFull: boolean;
+  waitlistOn: boolean;
+};
 
 export type PublicSettings = {
   on: boolean;
   slug: string | null;
   needsOk: boolean;
   whatsappConnected: boolean;
+  windowDays: PublicWindowDays;
+  payFull: boolean;
+  waitlistOn: boolean;
+  /** Mercado Pago ligado nos ajustes e conta ativa: o link pode cobrar sinal ou o total */
+  payOnline: boolean;
+  /** Entradas da fila ainda esperando horário */
+  waitlistCount: number;
   services: { id: string; name: string; durationMin: number; visible: boolean; depositRequired: boolean }[];
 };
+
+/** Mercado Pago ligado nos ajustes (`deposit_mode`) e conta conectada ativa: o link pode cobrar sinal ou o total. */
+export async function payOnlineFor(tx: Tx, tenantId: string, depositMode?: string): Promise<boolean> {
+  const mode =
+    depositMode ?? (await tx.select({ m: tenants.depositMode }).from(tenants).where(eq(tenants.id, tenantId)))[0]?.m;
+  if (mode !== "mercadopago") return false;
+  const [acct] = await tx
+    .select({ tenantId: paymentAccounts.tenantId })
+    .from(paymentAccounts)
+    .where(and(eq(paymentAccounts.tenantId, tenantId), eq(paymentAccounts.status, "active")));
+  return !!acct;
+}
 
 /** Estado atual da folha Ajustes > Agendamento online. "WhatsApp conectado" aqui é ter instância; o estado ao vivo é conferido na action. */
 export async function loadPublicSettings(tx: Tx, tenantId: string): Promise<PublicSettings> {
@@ -23,9 +52,18 @@ export async function loadPublicSettings(tx: Tx, tenantId: string): Promise<Publ
       slug: tenants.publicSlug,
       needsOk: tenants.publicNeedsOk,
       instance: tenants.whatsappInstance,
+      windowDays: tenants.publicWindowDays,
+      payFull: tenants.publicPayFull,
+      waitlistOn: tenants.publicWaitlistOn,
+      depositMode: tenants.depositMode,
     })
     .from(tenants)
     .where(eq(tenants.id, tenantId));
+  const payOnline = await payOnlineFor(tx, tenantId, t?.depositMode ?? "");
+  const [{ n: waitlistCount }] = await tx
+    .select({ n: sql<number>`count(*)::int` })
+    .from(waitlistEntries)
+    .where(and(eq(waitlistEntries.tenantId, tenantId), eq(waitlistEntries.status, "waiting")));
   const list = await tx
     .select({
       id: services.id,
@@ -42,6 +80,11 @@ export async function loadPublicSettings(tx: Tx, tenantId: string): Promise<Publ
     slug: t?.slug ?? null,
     needsOk: t?.needsOk ?? false,
     whatsappConnected: !!t?.instance,
+    windowDays: t?.windowDays ?? 14,
+    payFull: t?.payFull ?? false,
+    waitlistOn: t?.waitlistOn ?? true,
+    payOnline,
+    waitlistCount,
     services: list,
   };
 }
@@ -57,6 +100,7 @@ export async function savePublicSettings(
   input: PublicSettingsInput,
 ): Promise<ActionResult> {
   const slug = normalizeSlug(input.slug);
+  if (![7, 14, 30].includes(input.windowDays)) return fail("VALIDATION", "windowDays");
   if (input.on && !slug) return fail("VALIDATION", "slug");
   if (slug) {
     const problem = slugProblem(slug);
@@ -69,7 +113,15 @@ export async function savePublicSettings(
     await tx.transaction(async (sp) => {
       await sp
         .update(tenants)
-        .set({ publicBookingOn: input.on, publicSlug: slug || null, publicNeedsOk: input.needsOk })
+        .set({
+          publicBookingOn: input.on,
+          publicSlug: slug || null,
+          publicNeedsOk: input.needsOk,
+          publicWindowDays: input.windowDays,
+          // "Pagar tudo" só vale com agendamento na hora: esperando o ok da dona não há cobrança no ato
+          publicPayFull: input.payFull && !input.needsOk,
+          publicWaitlistOn: input.waitlistOn,
+        })
         .where(eq(tenants.id, tenantId));
     });
   } catch (e) {
@@ -83,5 +135,22 @@ export async function savePublicSettings(
   const managed = and(eq(services.tenantId, tenantId), eq(services.active, true), eq(services.bookable, true));
   await tx.update(services).set({ publicVisible: false }).where(managed);
   if (visible.length) await tx.update(services).set({ publicVisible: true }).where(and(managed, inArray(services.id, visible)));
+  return ok();
+}
+
+/**
+ * Liga/desliga o link sem mexer no resto. Ligar pede endereço já salvo e WhatsApp (mesmas regras de `savePublicSettings`).
+ * Desligar sempre vale.
+ */
+export async function setPublicBookingOn(tx: Tx, tenantId: string, on: boolean): Promise<ActionResult> {
+  if (on) {
+    const [t] = await tx
+      .select({ slug: tenants.publicSlug, instance: tenants.whatsappInstance })
+      .from(tenants)
+      .where(eq(tenants.id, tenantId));
+    if (!t?.slug) return fail("VALIDATION", "slug");
+    if (!t.instance) return fail("WHATSAPP_REQUIRED");
+  }
+  await tx.update(tenants).set({ publicBookingOn: on }).where(eq(tenants.id, tenantId));
   return ok();
 }

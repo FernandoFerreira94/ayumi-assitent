@@ -4,6 +4,7 @@ import { useState, useTransition } from "react";
 import { Drawer } from "vaul";
 import { notify } from "@/components/feedback/toast";
 import { SidePanelClose, sheetClass, useSheetSide } from "@/components/ui/AdaptiveSheet";
+import { IconTile, TileTitle, type IconName, type Tint } from "@/components/ui/Icon";
 import { messageFor, type ErrorCode } from "@/lib/errors";
 import { firstName } from "@/lib/names";
 import { addToWaitlistAction } from "./actions";
@@ -13,6 +14,15 @@ const chip =
   "inline-flex min-h-11 items-center justify-center rounded-full border border-line bg-surface px-4 text-sm font-bold transition-colors aria-pressed:border-primary aria-pressed:bg-primary aria-pressed:text-on-primary";
 const DAYS = ["Dom", "Seg", "Ter", "Qua", "Qui", "Sex", "Sáb"];
 const SHIFTS: Shift[] = ["manha", "tarde", "noite"];
+
+/** Título de seção com quadradinho colorido, como nos cartões (o desenho diz do que se trata antes de ler). */
+function SectionTitle({ icon, tint, children, top = false }: { icon: IconName; tint: Tint; children: string; top?: boolean }) {
+  return (
+    <TileTitle icon={icon} tint={tint} className={`pb-2 text-base ${top ? "pt-4" : ""}`}>
+      {children}
+    </TileTitle>
+  );
+}
 
 const toggle = <T,>(list: T[], v: T) => (list.includes(v) ? list.filter((x) => x !== v) : [...list, v]);
 
@@ -97,13 +107,16 @@ export function WaitlistSheet({
         >
           <SidePanelClose />
           <div className="min-h-0 flex-1 overflow-y-auto px-5 pt-4 md:px-0">
-            <Drawer.Title className="text-xl font-bold">Lista de espera</Drawer.Title>
+            <Drawer.Title className="flex items-center gap-2.5 text-xl font-bold">
+              <IconTile name="hourglass" tint="lavender" />
+              Lista de espera
+            </Drawer.Title>
             <Drawer.Description className="pb-3 text-sm font-semibold text-muted">
               {serviceChoices ? clientName : `${clientName} · ${serviceNames ?? ""}`}
             </Drawer.Description>
             {serviceChoices ? (
               <>
-                <p className="pb-2 text-xs font-bold uppercase tracking-wide text-muted">Serviço</p>
+                <SectionTitle icon="scissors" tint="pink">Serviço</SectionTitle>
                 {serviceChoices.length ? (
                   <div role="group" aria-label="Serviço" className="flex flex-wrap gap-2 pb-4">
                     {serviceChoices.map((sv) => (
@@ -123,7 +136,7 @@ export function WaitlistSheet({
                 )}
               </>
             ) : null}
-            <p className="pb-2 text-xs font-bold uppercase tracking-wide text-muted">Dias</p>
+            <SectionTitle icon="calendar" tint="blue">Dias</SectionTitle>
             <div role="group" aria-label="Dias" className="flex flex-wrap gap-2">
               {DAYS.map((label, i) => (
                 <button key={label} type="button" aria-pressed={weekdays.includes(i)} onClick={() => setWeekdays(toggle(weekdays, i))} className={chip}>
@@ -134,7 +147,9 @@ export function WaitlistSheet({
                 Qualquer dia
               </button>
             </div>
-            <p className="pb-2 pt-4 text-xs font-bold uppercase tracking-wide text-muted">Turno</p>
+            <SectionTitle icon="clock" tint="orange" top>
+              Turno
+            </SectionTitle>
             <div role="group" aria-label="Turno" className="flex flex-wrap gap-2">
               {SHIFTS.map((s) => (
                 <button key={s} type="button" aria-pressed={shifts.includes(s)} onClick={() => setShifts(toggle(shifts, s))} className={chip}>

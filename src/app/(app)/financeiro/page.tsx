@@ -182,7 +182,7 @@ export default async function FinanceiroPage({ searchParams }: PageProps<"/finan
 
         {/* Logo abaixo do saldo: lançar despesa é a ação principal da tela */}
         <div className="lg:col-span-2">
-          <NewExpenseSheet date={sheetDate} today={today} categories={custom} />
+          <NewExpenseSheet date={sheetDate} today={today} categories={custom} openFromUrl />
         </div>
 
         {/* Coluna da esquerda (tablet/desktop): evolução, quem mais trouxe e faltas */}

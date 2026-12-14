@@ -1,4 +1,5 @@
 import { sql } from "drizzle-orm";
+import type { OfferStage } from "@/features/waitlist/answer-rules";
 import {
   type AnyPgColumn,
   customType,
@@ -104,6 +105,12 @@ export const tenants = pgTable("tenants", {
   publicBookingOn: boolean("public_booking_on").notNull().default(false),
   /** true = agendamento feito pelo link espera o ok da dona; false = vale na hora (0130) */
   publicNeedsOk: boolean("public_needs_ok").notNull().default(false),
+  /** Dias à frente com horários no link (0132): 7, 14 ou 30 */
+  publicWindowDays: smallint("public_window_days").$type<7 | 14 | 30>().notNull().default(14),
+  /** O link oferece "pagar tudo agora" (0132); só vale com agendamento na hora */
+  publicPayFull: boolean("public_pay_full").notNull().default(false),
+  /** Convite automático da fila quando abre horário (0132) */
+  publicWaitlistOn: boolean("public_waitlist_on").notNull().default(true),
   /** Meta de ganhos do mês em centavos (0115); null = sem meta */
   monthlyGoalCents: integer("monthly_goal_cents"),
   /** SHA-256 do token do link de calendário assinado (Calendário do iPhone); null = link desligado */
@@ -165,6 +172,8 @@ export const tenants = pgTable("tenants", {
   purgeWarnedAt: timestamp("purge_warned_at", { withTimezone: true }),
   /** Quando a limpeza rodou: a conta fica "encerrada" até "Começar de novo" */
   closedAt: timestamp("closed_at", { withTimezone: true }),
+  /** Conta de teste da cobrança (0135): vê as telas de plano com a chave desligada e nunca entra na limpeza */
+  billingTest: boolean("billing_test").notNull().default(false),
 },
 (t) => [
   // Espelho dos CHECKs da 0111 (nomes padrão do Postgres)
@@ -361,6 +370,8 @@ export const appointments = pgTable(
     bookedVia: text("booked_via").$type<"public">(),
     /** "Espera meu ok" (0130): o agendamento do link ainda não foi aprovado pela dona; nada automático sai para a cliente */
     awaitingOwner: boolean("awaiting_owner").notNull().default(false),
+    /** Reserva do link aguardando pagamento até esta hora (0132); null = nada reservado */
+    publicHoldUntil: timestamp("public_hold_until", { withTimezone: true }),
     createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
   },
   (t) => [
@@ -937,6 +948,23 @@ export const publicBookingCodes = pgTable("public_booking_codes", {
   createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
 });
 
+/** "Lembrar neste celular" (0132): hash do token do cookie por estabelecimento e telefone. */
+export const publicBookingDevices = pgTable(
+  "public_booking_devices",
+  {
+    id: uuid("id").primaryKey().defaultRandom(),
+    tenantId: uuid("tenant_id")
+      .notNull()
+      .references(() => tenants.id, { onDelete: "cascade" }),
+    phoneE164: text("phone_e164").notNull(),
+    tokenHash: text("token_hash").notNull().unique(),
+    expiresAt: timestamp("expires_at", { withTimezone: true }).notNull(),
+    lastUsedAt: timestamp("last_used_at", { withTimezone: true }),
+    createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
+  },
+  (t) => [index("public_booking_devices_phone").on(t.tenantId, t.phoneE164)],
+);
+
 /** Freio por hora do código (0130): 1 linha por (hash do telefone ou do IP, hora), sem tenant. */
 export const publicBookingAttempts = pgTable(
   "public_booking_attempts",
@@ -973,11 +1001,19 @@ export const clientPackages = pgTable(
     linkAt: timestamp("link_at", { withTimezone: true }),
     linkSentAt: timestamp("link_sent_at", { withTimezone: true }),
     cancelledAt: timestamp("cancelled_at", { withTimezone: true }),
+    /** Venda com sinal (0133): restante a receber depois do sinal; nulo = sem restante */
+    balanceCents: integer("balance_cents"),
+    /** Quando enviar o link do restante */
+    balanceLinkAt: timestamp("balance_link_at", { withTimezone: true }),
+    balanceLinkSentAt: timestamp("balance_link_sent_at", { withTimezone: true }),
   },
   (t) => [
     index("client_packages_link_due_idx")
       .on(t.linkAt)
       .where(sql`${t.linkAt} is not null and ${t.cancelledAt} is null`),
+    index("client_packages_balance_due_idx")
+      .on(t.balanceLinkAt)
+      .where(sql`${t.balanceLinkAt} is not null and ${t.cancelledAt} is null`),
   ],
 );
 
@@ -999,7 +1035,7 @@ export const paymentAccounts = pgTable("payment_accounts", {
   updatedAt: timestamp("updated_at", { withTimezone: true }).notNull().defaultNow(),
 });
 
-export type ChargeKind = "deposit" | "balance" | "package";
+export type ChargeKind = "deposit" | "balance" | "package" | "package_balance";
 export type ChargeStatus = "open" | "paid" | "expired" | "mismatch" | "refunded" | "cancelled";
 
 /** Cobrança de sinal pelo Mercado Pago (0085). O link da cliente guarda só o hash do token. */
@@ -1015,7 +1051,7 @@ export const paymentsOnline = pgTable(
     clientPackageId: uuid("client_package_id").references(() => clientPackages.id),
     clientId: uuid("client_id").notNull(),
     amountCents: integer("amount_cents").notNull(),
-    /** 'deposit' = sinal; 'balance' = restante enviado pelo botão "Enviar link do restante" (0091); 'package' = venda de pacote por link (0128) */
+    /** 'deposit' = sinal; 'balance' = restante enviado pelo botão "Enviar link do restante" (0091); 'package' = venda de pacote por link (0128); 'package_balance' = restante do pacote (0133) */
     kind: text("kind").$type<ChargeKind>().notNull().default("deposit"),
     status: text("status").$type<ChargeStatus>().notNull().default("open"),
     method: text("method").$type<"pix" | "cartao">(),
@@ -1205,6 +1241,8 @@ export const waitlistEntries = pgTable(
     source: text("source").notNull().default("owner").$type<"owner" | "public">(),
     expiresAt: timestamp("expires_at", { withTimezone: true }).notNull(),
     appointmentId: uuid("appointment_id"),
+    /** Último convite por WhatsApp (0132) */
+    invitedAt: timestamp("invited_at", { withTimezone: true }),
     createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
   },
   (t) => [
@@ -1229,6 +1267,18 @@ export const waitlistOffers = pgTable(
       .references(() => waitlistEntries.id, { onDelete: "cascade" }),
     slotStart: timestamp("slot_start", { withTimezone: true }).notNull(),
     notifiedAt: timestamp("notified_at", { withTimezone: true }).notNull().defaultNow(),
+    /** Etapa da conversa: 'notified' = aviso antigo (só push); ver features/waitlist/answer-rules */
+    stage: text("stage").$type<OfferStage>().notNull().default("notified"),
+    questionAt: timestamp("question_at", { withTimezone: true }),
+    questionExternalId: text("question_external_id"),
+    depositCents: integer("deposit_cents"),
+    /** Serviços ofertados; nulo nas linhas antigas */
+    serviceIds: uuid("service_ids").array(),
+    appointmentId: uuid("appointment_id").references(() => appointments.id, { onDelete: "set null" }),
+    answeredAt: timestamp("answered_at", { withTimezone: true }),
   },
-  (t) => [unique("waitlist_offers_entry_slot").on(t.entryId, t.slotStart)],
+  (t) => [
+    unique("waitlist_offers_entry_slot").on(t.entryId, t.slotStart),
+    index("waitlist_offers_open").on(t.tenantId, t.stage, t.questionAt),
+  ],
 );

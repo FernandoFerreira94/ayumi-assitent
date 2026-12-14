@@ -75,6 +75,7 @@ async function loadBooking(tenantId: string, appointmentId: string) {
         startsAt: appointments.startsAt,
         status: appointments.status,
         awaitingOwner: appointments.awaitingOwner,
+        holdUntil: appointments.publicHoldUntil,
         createdAt: appointments.createdAt,
         priceCents: appointments.priceCents,
         depositRequestedCents: appointments.depositRequestedCents,
@@ -188,6 +189,8 @@ async function deliverBooking(
 ): Promise<Outcome> {
   try {
     const { t, a } = await loadBooking(tenantId, appointmentId);
+    // Reserva do link esperando o pagamento: a cliente já está na página de pagamento; a mensagem sai quando pagar
+    if (a?.holdUntil) return { r: "skipped", code: "NOT_ALLOWED" };
     // Só pelo WhatsApp do próprio estúdio: sem WhatsApp conectado, não envia
     const wa = await loadWaTenant(getDb(), tenantId);
     const port = wa ? await messagingForTenant(wa) : null;

@@ -16,6 +16,7 @@ import { QuickBook } from "@/features/appointments/QuickBook";
 import { ReturnPrompt } from "@/features/returns/ReturnPrompt";
 import { ConversationHost } from "@/features/messaging/ConversationHost";
 import { NoticeHost } from "@/features/owner-notices/NoticeHost";
+import { SearchHost } from "@/features/search/SearchHost";
 import { ProofHost } from "@/features/deposit-proofs/ProofHost";
 import { TourGate } from "@/features/tour/TourGate";
 import { LoadingRegion, Skeleton } from "@/components/ui/Skeleton";
@@ -35,13 +36,14 @@ async function AuthGate({ children }: { children: React.ReactNode }) {
       read_only_since: Date | null;
       purge_at: Date | null;
       closed_at: Date | null;
+      billing_test: boolean;
     }>(
-      sql`select m.mascot, t.segments, t.read_only_since, t.purge_at, t.closed_at from memberships m join tenants t on t.id = m.tenant_id where m.user_id = ${session.user.id} limit 1`,
+      sql`select m.mascot, t.segments, t.read_only_since, t.purge_at, t.closed_at, t.billing_test from memberships m join tenants t on t.id = m.tenant_id where m.user_id = ${session.user.id} limit 1`,
     ),
     entryPending(session.user.id),
   ]);
-  // Com a cobrança desligada nada do pós-cancelamento age (as colunas ficam nulas de qualquer jeito)
-  const billing = billingEnabled();
+  // Com a cobrança desligada nada do pós-cancelamento age, a não ser na conta de teste
+  const billing = billingEnabled() || !!rows[0]?.billing_test;
   const closed = billing && !!rows[0]?.closed_at;
   const readOnly = billing && !closed && !!rows[0]?.read_only_since;
   // Conta encerrada vem antes da entrada: o estabelecimento voltou vazio e o perfil está incompleto de propósito
@@ -87,6 +89,10 @@ export default function AppLayout({ children }: LayoutProps<"/">) {
         <QuickBook />
       </Suspense>
       <ReturnPrompt />
+      {/* Lupa do topo, campo do menu e Ctrl+K: busca de telas, seções e folhas por cima da tela atual */}
+      <Suspense fallback={null}>
+        <SearchHost />
+      </Suspense>
       <Suspense fallback={null}>
         <TourGate />
       </Suspense>

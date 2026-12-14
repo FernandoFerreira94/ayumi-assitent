@@ -4,11 +4,12 @@
 import { usePathname, useRouter, useSearchParams } from "next/navigation";
 import { useEffect } from "react";
 import { openNewAppointment } from "@/features/appointments/QuickBook";
+import { openSearch } from "@/features/search/open";
 import { isDateStr, todayStr } from "@/lib/dates";
 import { shiftDay, shortcutFor } from "@/lib/shortcuts";
 import { openShortcutsHelp } from "./ShortcutsDialog";
 
-/** Atalhos das pranchas: N novo agendamento, / busca, ← → dia anterior/seguinte e T hoje no Painel, ? lista. */
+/** Atalhos das pranchas: N novo agendamento, / busca da tela, Ctrl+K busca do app, ← → dia anterior/seguinte e T hoje no Painel, ? lista. */
 export function Shortcuts() {
   const router = useRouter();
   const pathname = usePathname();
@@ -16,10 +17,17 @@ export function Shortcuts() {
 
   useEffect(() => {
     const onKey = (e: KeyboardEvent) => {
+      const hasLayer = !!document.querySelector("dialog[open], [data-vaul-drawer][data-state='open']");
+      // Ctrl+K / ⌘K: busca de qualquer lugar, até digitando num campo. Com folha ou diálogo aberto (inclusive a própria busca) não abre outra por cima.
+      if ((e.ctrlKey || e.metaKey) && !e.altKey && e.key.toLowerCase() === "k") {
+        e.preventDefault();
+        if (!hasLayer) openSearch();
+        return;
+      }
       const s = shortcutFor(e);
       if (!s) return;
       // Com folha ou diálogo aberto, as teclas são dele
-      if (document.querySelector("dialog[open], [data-vaul-drawer][data-state='open']")) return;
+      if (hasLayer) return;
       if (s === "novo") {
         e.preventDefault();
         openNewAppointment();
