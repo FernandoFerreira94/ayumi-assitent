@@ -1,11 +1,9 @@
 "use server";
 
-import { eq } from "drizzle-orm";
 import { revalidatePath } from "next/cache";
 import { z } from "zod";
 import { getDb, withTenant } from "@/db/client";
-import { tenants } from "@/db/schema";
-import { messagingForInstance } from "@/features/messaging/evolution";
+import { loadWaTenant, messagingForTenant } from "@/features/messaging/provider";
 import { fail, ok, type ActionResult } from "@/lib/errors";
 import { noticeScope } from "@/features/push/recipients";
 import { requireTenant } from "@/lib/tenant";
@@ -15,11 +13,8 @@ import { acceptProof, dismissProof, listOpenProofs, requestDifference, type Open
 const idInput = z.string().uuid();
 
 async function portOf(tenantId: string) {
-  const [t] = await getDb()
-    .select({ instance: tenants.whatsappInstance })
-    .from(tenants)
-    .where(eq(tenants.id, tenantId));
-  return t?.instance ? messagingForInstance(t.instance) : null;
+  const wa = await loadWaTenant(getDb(), tenantId);
+  return wa ? messagingForTenant(wa) : null;
 }
 
 /** Quem pede e o recorte dela: profissional só os comprovantes dos atendimentos dela; dona e gerente, todos. */

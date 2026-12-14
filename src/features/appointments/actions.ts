@@ -1,6 +1,6 @@
 "use server";
 
-import { and, count, desc, eq, inArray, isNotNull, max } from "drizzle-orm";
+import { and, count, desc, eq, inArray, isNotNull, max, sql } from "drizzle-orm";
 import { revalidatePath } from "next/cache";
 import { cookies } from "next/headers";
 import { z } from "zod";
@@ -19,7 +19,7 @@ import { syncAppointmentSafe } from "@/features/google/server";
 import { sendBookingMessage, type BookingMessageResult } from "@/features/messaging/booking-send";
 import { sendRescheduleNotice } from "@/features/messaging/reschedule-send";
 import type { RescheduleNoticeResult } from "@/features/messaging/reschedule-result";
-import { messagingForInstance } from "@/features/messaging/evolution";
+import { loadWaTenant, messagingForTenant, waConnectedSql } from "@/features/messaging/provider";
 import type { SyncResult } from "@/features/google/sync";
 import { searchClients } from "@/features/clients/core";
 import { scopeFor } from "@/features/clients/scope";
@@ -347,7 +347,7 @@ export async function bookingExtras(): Promise<ActionResult<BookingExtras>> {
             fullName: tenants.clientNameFull,
             pixKey: tenants.pixKey,
             packageLine: tenants.packageLine,
-            instance: tenants.whatsappInstance,
+            connected: sql<boolean>`${waConnectedSql}`,
             bookingOn: tenants.bookingNotice,
             depositMode: tenants.depositMode,
           })
@@ -361,7 +361,7 @@ export async function bookingExtras(): Promise<ActionResult<BookingExtras>> {
             fullName: t?.fullName ?? false,
             pixKey: t?.pixKey ?? null,
             packageLine: t?.packageLine ?? true,
-            sends: !!t?.instance && t.bookingOn !== false,
+            sends: !!t?.connected && t.bookingOn !== false,
           },
           linkEnabled: t?.depositMode === "mercadopago",
         };
@@ -794,11 +794,8 @@ export async function editAppointmentDetailsAction(
 /** Manda o aviso de remarcação pendente pelo WhatsApp do próprio estúdio. Nunca lança. */
 async function notifyReschedule(tenantId: string, id: string): Promise<RescheduleNoticeResult> {
   try {
-    const [t] = await getDb()
-      .select({ instance: tenants.whatsappInstance })
-      .from(tenants)
-      .where(eq(tenants.id, tenantId));
-    const port = t?.instance ? messagingForInstance(t.instance) : null;
+    const wa = await loadWaTenant(getDb(), tenantId);
+    const port = wa ? await messagingForTenant(wa) : null;
     return await withTenant(tenantId, (tx) => sendRescheduleNotice(tx, tenantId, id, port));
   } catch {
     return "error";

@@ -3,6 +3,7 @@ import postgres from "postgres";
 import { afterAll, beforeAll, beforeEach, describe, expect, it, vi } from "vitest";
 import { assertTestDatabase } from "../db-guard";
 import type { PaymentGateway } from "@/features/payments/gateway";
+import { fakePort } from "../fake-port";
 
 // Sessão do Better Auth substituída: quem está logado é escolhido aqui, o vínculo vem da tabela memberships
 const session = { userId: "u-ro-A" };
@@ -121,8 +122,8 @@ d("conta só para consulta: guarda de escrita e automações paradas (Postgres r
     await admin`update appointments set reminder_sent_at = ${now.toISOString()} where tenant_id = ${RO}`;
     const sendText = vi.fn(async () => ({ id: "x" }));
     const classify = vi.fn(async () => null);
-    const deps = { portFor: () => ({ sendText }), push: null, classify, now };
-    const msg = { instance: "inst-ro", externalId: "m1", fromMe: false, phoneDigits: "5511977770001", text: "1" };
+    const deps = { portFor: async () => fakePort({ sendText }), push: null, classify, now };
+    const msg = { tenantId: RO, externalId: "m1", fromMe: false, phoneDigits: "5511977770001", text: "1" };
 
     expect(await handleInbound(msg, deps)).toEqual({ handled: false, reason: "tenant" });
     expect(sendText).not.toHaveBeenCalled();
@@ -133,7 +134,7 @@ d("conta só para consulta: guarda de escrita e automações paradas (Postgres r
     // controle: o estabelecimento normal, com o mesmo cenário, responde
     await appt(OK, hours(20), "pending_confirmation");
     await admin`update appointments set reminder_sent_at = ${now.toISOString()} where tenant_id = ${OK}`;
-    const r = await handleInbound({ ...msg, instance: "inst-ok", externalId: "m2", phoneDigits: "5511977770002" }, deps);
+    const r = await handleInbound({ ...msg, tenantId: OK, externalId: "m2", phoneDigits: "5511977770002" }, deps);
     expect(r).toMatchObject({ handled: true, intent: "confirm" });
     expect(sendText).toHaveBeenCalled();
   });
@@ -172,9 +173,9 @@ d("conta só para consulta: guarda de escrita e automações paradas (Postgres r
     await appt(RO, hours(5), "pending_confirmation");
     await appt(OK, hours(5), "pending_confirmation");
     const sentTo: string[] = [];
-    const portFor = (instance: string) => ({
-      sendText: async (to: string) => (sentTo.push(`${instance}|${to}`), { id: `r${sentTo.length}` }),
-    });
+    const portFor = async (t: { instance: string | null }) => (fakePort({
+      sendText: async (to: string) => (sentTo.push(`${t.instance}|${to}`), { id: `r${sentTo.length}` }),
+    }));
     await runReminders(portFor, now, null);
     expect(sentTo.length).toBeGreaterThan(0);
     expect(sentTo.every((s) => s.startsWith("inst-ok|"))).toBe(true);

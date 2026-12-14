@@ -59,7 +59,7 @@ d("avisos do dono (Postgres real)", () => {
   });
 
   it("resumo de ontem: novos, ativos, agendamentos, mensagens, parados e WhatsApp caído", async () => {
-    const wa = { state: async (i: string) => (i === "inst-down" ? "close" : "open") } as never;
+    const wa = (t: { instance: string | null }) => ({ state: async () => (t.instance === "inst-down" ? "close" : "open") }) as never;
     expect(await alerts.collectDigest(new Date(), wa)).toEqual({
       newSalons: 1,
       activeSalons: 1,

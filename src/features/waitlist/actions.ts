@@ -6,7 +6,7 @@ import { withTenant } from "@/db/client";
 import { fail, ok, type ActionResult } from "@/lib/errors";
 import { requireWritableTenant } from "@/lib/tenant";
 import { canAs } from "@/features/team/permissions";
-import { messagingForInstance } from "@/features/messaging/evolution";
+import { messagingForTenant } from "@/features/messaging/provider";
 import { isDateStr } from "@/lib/dates";
 import { errCode } from "@/lib/log";
 import { addToWaitlist, removeFromWaitlist } from "./core";
@@ -85,7 +85,7 @@ export async function offerWaitlistSlotAction(raw: unknown): Promise<ActionResul
   const parsed = offerInput.safeParse(raw);
   if (!parsed.success) return fail("VALIDATION", String(parsed.error.issues[0]?.path[0] ?? ""));
   try {
-    const res = await sendOffer(tenantId, parsed.data, { portFor: messagingForInstance, now: new Date() });
+    const res = await sendOffer(tenantId, parsed.data, { portFor: (t) => messagingForTenant(t), now: new Date() });
     if (res.ok) {
       revalidatePath("/clientes");
       revalidatePath("/vagas");

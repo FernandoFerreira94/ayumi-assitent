@@ -6,13 +6,13 @@ import { sendDepositLinkNow } from "@/features/payments/scheduled-link";
 import { sendToAll } from "@/features/push/core";
 import type { PushPort } from "@/features/push/port";
 import { isQuietHour } from "@/features/reminders/quiet";
-import { slotLabel } from "@/features/reminders/text";
+import { clientCall, slotLabel } from "@/features/reminders/text";
 import { paidCentsSql } from "@/features/wallet/core";
 import { pixCopyPaste } from "@/features/wallet/pix-brcode";
-import { todayStr } from "@/lib/dates";
+import { formatBRL, todayStr } from "@/lib/dates";
 import type { ErrorCode } from "@/lib/errors";
 import { errCode, log } from "@/lib/log";
-import { messagingForInstance } from "./evolution";
+import { loadWaTenant, messagingForTenant } from "./provider";
 import {
   PAY_MAX_TRIES,
   PAY_MIN_LEAD_MS,
@@ -22,7 +22,8 @@ import {
   setPayState,
   type PayState,
 } from "./pay-state";
-import { sendDirect } from "./send";
+import { buildNotice } from "./notice";
+import { sendNoticeDirect } from "./send";
 import { recordMessage } from "./store";
 
 type Run = { sent: number; failed: number };
@@ -48,13 +49,14 @@ async function resendCode(
   appointmentId: string,
 ): Promise<{ ok: true } | { ok: false; code: ErrorCode }> {
   const [t] = await getDb()
-    .select({ instance: tenants.whatsappInstance, name: tenants.name, pixKey: tenants.pixKey, city: tenants.addressCity })
+    .select({ name: tenants.name, fullName: tenants.clientNameFull, pixKey: tenants.pixKey, city: tenants.addressCity })
     .from(tenants)
     .where(eq(tenants.id, tenantId));
   const [a] = await withTenant(tenantId, (tx) =>
     tx
       .select({
         clientId: clients.id,
+        client: clients.name,
         phone: clients.phoneE164,
         requested: appointments.depositRequestedCents,
         paid: paidCentsSql,
@@ -63,12 +65,19 @@ async function resendCode(
       .innerJoin(clients, eq(clients.id, appointments.clientId))
       .where(eq(appointments.id, appointmentId)),
   );
-  const port = t?.instance ? messagingForInstance(t.instance) : null;
+  const wa = await loadWaTenant(getDb(), tenantId);
+  const port = wa ? await messagingForTenant(wa) : null;
   const left = a ? (a.requested ?? 0) - a.paid : 0;
   const code = a && left > 0 ? pixCopyPaste({ key: t?.pixKey, name: t?.name, city: t?.city, cents: left }) : null;
   // Nada a reenviar (pagou, sem chave reconhecida, sem telefone): o estado só se limpa
   if (!a?.phone || !code) return { ok: true };
-  const res = await sendDirect(port, a.phone, code);
+  // Modelo "cobranca": o código copia e cola vai no lugar do link
+  const notice = buildNotice("cobranca", code, {
+    nome: clientCall(a.client, t?.fullName),
+    valor: formatBRL(left),
+    link: code,
+  });
+  const res = await sendNoticeDirect(port, a.phone, notice);
   if (!res.ok) return { ok: false, code: res.code };
   await withTenant(tenantId, (tx) =>
     recordMessage(tx, tenantId, {

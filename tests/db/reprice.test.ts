@@ -5,19 +5,36 @@ import { afterAll, beforeAll, describe, expect, it, vi } from "vitest";
 const url = process.env.DATABASE_URL;
 const d = url ? describe : describe.skip;
 
-const state = vi.hoisted(() => ({ tenantId: "", sent: [] as string[] }));
+const state = vi.hoisted(() => ({ tenantId: "", sent: [] as string[], windowClosed: false }));
 vi.mock("@/lib/tenant", () => {
   const who = async () => ({ tenantId: state.tenantId });
   return { requireTenant: who, requireWritableTenant: who };
 });
 vi.mock("next/cache", () => ({ revalidatePath: () => undefined }));
+type NoticeLike = { kind: import("@/features/messaging/notice").TemplateKey; vars: Record<string, string>; text: string };
+const notices = vi.hoisted(() => [] as { kind: string; vars: Record<string, string>; text: string }[]);
 vi.mock("@/features/messaging/evolution", () => ({
-  messagingForInstance: () => ({
+  messagingForInstance: () => {
+    const p = {
     sendText: async (to: string, t: string) => {
+      // Meta com a janela de 24h fechada: o texto livre é recusado
+      if (state.windowClosed) {
+        const { MessagingRejectedError } = await import("@/features/messaging/port");
+        throw new MessagingRejectedError("window_closed");
+      }
       state.sent.push(`${to}|${t}`);
       return { id: `r${state.sent.length}` };
     },
-  }),
+  };
+    return {
+      ...p,
+      sendNotice: async (to: string, n: NoticeLike) => {
+        (await import("@/features/messaging/notice")).assertNoticeVars(n);
+        notices.push(n);
+        return p.sendText(to, n.text);
+      },
+    };
+  },
 }));
 
 d("preço novo nos horários já marcados (Postgres real)", () => {
@@ -89,5 +106,23 @@ d("preço novo nos horários já marcados (Postgres real)", () => {
     expect(state.sent).toHaveLength(1);
     expect(state.sent[0]).toContain("Oi, Ana! O valor de Limpeza de pele no seu horário de 10/03 às 14h passou a ser R$ 95.");
     expect(await admin`select id from messages where tenant_id = ${T}`).toHaveLength(1);
+  });
+
+  // Review Focus 5: o aviso de preço não tem modelo na Meta; com a janela fechada a cliente não é avisada
+  it("janela fechada (sendText recusa window_closed): notified 0 e nenhuma mensagem gravada", async () => {
+    await admin`update services set price_cents = 9900 where id = ${S}`;
+    const before = (await admin`select id from messages where tenant_id = ${T}`).length;
+    const sentBefore = state.sent.length;
+    const noticesBefore = notices.length;
+    state.windowClosed = true;
+    try {
+      const res = await applyServicePrice(S, [free], true);
+      expect(res).toMatchObject({ ok: true, data: { changed: 1, notified: 0 } });
+    } finally {
+      state.windowClosed = false;
+    }
+    expect(state.sent).toHaveLength(sentBefore);
+    expect(notices).toHaveLength(noticesBefore); // continua em sendText: não vira sendNotice
+    expect(await admin`select id from messages where tenant_id = ${T}`).toHaveLength(before);
   });
 });

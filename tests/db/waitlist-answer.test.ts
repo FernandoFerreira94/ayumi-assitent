@@ -2,6 +2,7 @@
 import postgres from "postgres";
 import { afterAll, beforeAll, beforeEach, describe, expect, it, vi } from "vitest";
 import * as R from "@/features/waitlist/answer-rules";
+import { fakePort } from "../fake-port";
 
 // Mensagem de agendamento e Google saem pela rede: aqui só importa se foram chamados
 const booking = vi.hoisted(() => ({ send: vi.fn(async () => "sent" as const), sync: vi.fn(async () => "ok" as const) }));
@@ -30,12 +31,13 @@ d("resposta da cliente à oferta da lista de espera (Postgres real)", () => {
   const classify = vi.fn();
   const extractDate = vi.fn();
   const deps = () => ({
-    portFor: () => ({
-      sendText: async (_to: string, body: string) => {
-        sent.push(body);
-        return { id: `out-${++seq}` };
-      },
-    }),
+    portFor: async () =>
+      fakePort({
+        sendText: async (_to: string, body: string) => {
+          sent.push(body);
+          return { id: `out-${++seq}` };
+        },
+      }),
     push: { send: async (_s: unknown, p: { title: string; body: string; url: string; tag?: string }) => void pushes.push(p) },
     classify,
     extractDate,
@@ -43,7 +45,7 @@ d("resposta da cliente à oferta da lista de espera (Postgres real)", () => {
   });
   const say = (text: string, over: object = {}, now = NOW) =>
     handleInbound(
-      { instance: "inst-resp", externalId: `in-${++seq}`, fromMe: false, phoneDigits: "5511977400001", text, ...over },
+      { tenantId: T, externalId: `in-${++seq}`, fromMe: false, phoneDigits: "5511977400001", text, ...over },
       { ...deps(), now } as never,
     );
 
@@ -315,7 +317,7 @@ d("resposta da cliente à oferta da lista de espera (Postgres real)", () => {
 
   it("mesma mensagem duas vezes (mesmo externalId) agenda uma vez só", async () => {
     await open();
-    const msg = { instance: "inst-resp", externalId: "dup-1", fromMe: false, phoneDigits: "5511977400001", text: "1" };
+    const msg = { tenantId: T, externalId: "dup-1", fromMe: false, phoneDigits: "5511977400001", text: "1" };
     await Promise.all([handleInbound(msg, deps() as never), handleInbound(msg, deps() as never)]);
     expect(await apps()).toHaveLength(1);
     expect(booking.send).toHaveBeenCalledTimes(1);

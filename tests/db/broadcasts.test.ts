@@ -32,6 +32,8 @@ d("Divulgação: autorização, fila e envio (Postgres real)", () => {
         sent.push(text);
         return { id: `wa-${sent.length}-${Math.random()}` };
       },
+      // A divulgação é texto livre (sendText); o aviso com modelo não entra neste caminho
+      sendNotice: async () => ({ id: null }),
     };
   };
   const run = (p: MessagingPort, now = MON_10H) => withTenant(T, (tx) => send.sendDueBroadcasts(tx, T, p, now));
@@ -151,6 +153,7 @@ d("Divulgação: autorização, fila e envio (Postgres real)", () => {
       sendText: async () => {
         throw new MessagingRejectedError("400");
       },
+      sendNotice: async () => ({ id: null }),
     };
     expect(await run(rejecting)).toMatchObject({ sent: 0, failed: 2 });
     await admin`delete from broadcasts where tenant_id = ${T}`;
@@ -159,12 +162,14 @@ d("Divulgação: autorização, fila e envio (Postgres real)", () => {
       sendText: async () => {
         throw new MessagingOfflineError("401");
       },
+      sendNotice: async () => ({ id: null }),
     };
     expect(await run(offline)).toMatchObject({ sent: 0, offline: true });
     const transient: MessagingPort = {
       sendText: async () => {
         throw new MessagingTransientError("503");
       },
+      sendNotice: async () => ({ id: null }),
     };
     expect(await run(transient)).toMatchObject({ sent: 0, offline: false });
     expect((await admin`select count(*)::int n from broadcast_recipients where status = 'pending'`)[0].n).toBe(2);
