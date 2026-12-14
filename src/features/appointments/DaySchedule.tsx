@@ -6,6 +6,7 @@ import { dayVersion } from "@/features/appointments/version";
 import { forecastCents, listDay } from "@/features/appointments/core";
 import { paymentView } from "@/features/appointments/payment";
 import { parseSessionUse } from "@/features/wallet/session-use";
+import { fixedLabel } from "@/features/fixed-slots/rules";
 import { minuteOf } from "@/features/appointments/timeline";
 import { WeekStrip } from "@/features/appointments/WeekStrip";
 import { listBlocks } from "@/features/blocks/core";
@@ -96,6 +97,12 @@ export async function DaySchedule({
     payment: paymentView(r),
     session: parseSessionUse(r.session),
     autoDone: r.status === "done" && r.autoDoneAt !== null,
+    fixed: r.fixedSlotId
+      ? {
+          slotId: r.fixedSlotId,
+          label: fixedLabel({ weekday: r.fixedWeekday!, time: r.fixedTime!, everyWeeks: r.fixedEveryWeeks! }),
+        }
+      : null,
   }));
   const blocks = dayBlocks.map((b) => {
     const external: ExternalSource | undefined = b.source === "google" || b.source === "icloud" ? b.source : undefined;

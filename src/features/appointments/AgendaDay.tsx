@@ -87,6 +87,8 @@ export type AgendaAppointment = Span & {
   session?: SessionUse | null;
   /** Concluído sozinho pelo sistema depois do fim (a dona confere e troca se precisar). */
   autoDone?: boolean;
+  /** Horário de uma série ativa: selo "↻ fixo" e as ações dela no card. */
+  fixed?: { slotId: string; label: string } | null;
 };
 /** Origem do evento de fora: "google" (Google Agenda) ou "icloud" (Calendário do iPhone). Sem = bloqueio do app. */
 export type ExternalSource = "google" | "icloud";
@@ -733,6 +735,7 @@ export function AgendaDay({
                 </span>
                 <span className="tm">
                   {range(span)} · {a.serviceName}
+                  {a.fixed ? " · ↻ fixo" : ""}
                 </span>
                 {span.end - span.start >= 45 ? (
                   <span className="sub">
@@ -912,6 +915,7 @@ export function AgendaDay({
                   payment={detailAppt.payment}
                   session={detailAppt.session}
                   autoDone={detailAppt.autoDone}
+                  fixed={detailAppt.fixed}
                   onSettled={() => setDetailId(null)}
                 />
               ) : detailBlock?.external ? (

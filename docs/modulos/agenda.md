@@ -204,3 +204,11 @@ eschedule-send).
 - O "Agendar" do aviso da lista (sino) abre o agendar já preenchido e leva `waitlistEntryId`: `QuickBook` → `NewAppointmentSheet` → `BookingSteps` (input oculto) → `createAppointment` (zod uuid) → `BookingInput.waitlistEntryId` → `insertAppointment`.
 - Dentro da transação da gravação, `markBooked` (`features/waitlist/core.ts`) deixa a entrada `booked` com `appointment_id`. Conflito (`appointments_no_overlap`, `SLOT_TAKEN`) desfaz tudo e a entrada continua `waiting`. Entrada de outro estúdio (RLS) ou que não está `waiting` é ignorada, sem quebrar o agendamento.
 - Se a dona trocar a **cliente** na folha, a entrada de quem pediu continua na fila (`markBooked` exige a mesma cliente); trocar só o serviço ainda tira a entrada (ela agendou pelo aviso). Testes: `tests/db/waitlist-book.test.ts`, e2e `tests/e2e/lista-espera.spec.ts`.
+
+## Horário fixo (13/12, migration 0136)
+
+Regras 1 a 7, venda e robô em [carteira.md](carteira.md), "Horário fixo". O que toca a agenda:
+- **Tabelas:** `appointments.fixed_slot_id` e `fixed_date` (data da série que o horário cumpre; remarcar só este muda `starts_at`, não `fixed_date`). Regra em `fixed_slots`; datas não marcadas em `fixed_slot_misses`.
+- **Robô:** fila `fixed-slots`, 00:20 BRT, marca as próximas 4 semanas pelo mesmo `insertAppointment` (trava, pacote, conflito, bloqueio) e sincroniza o Google Agenda depois do commit. Mudou o worker: Redeploy de web e worker.
+- **Telas:** `listDay` traz a série ativa; a linha do dia mostra "↻ fixo" e o cartão traz `FixedActions` (Mudar o horário fixo, vale para os próximos; Encerrar horário fixo).
+- **Regras da série:** bloqueio, fora do expediente ou ocupado não marca e avisa uma vez; sem sinal; cancelar um dia não o recria; encerrar pergunta se cancela os futuros (padrão sim).

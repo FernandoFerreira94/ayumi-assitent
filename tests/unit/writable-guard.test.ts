@@ -52,6 +52,8 @@ const ALLOWED: Record<string, string> = {
   "loose-requests/actions.ts:loadLooseRequests": "leitura",
   "fichas/actions.ts:loadFichaVersions": "leitura",
   "fichas/actions.ts:loadFichaHint": "leitura",
+  "fixed-slots/actions.ts:previewFixedAction": "leitura (prévia das datas)",
+  "fixed-slots/actions.ts:loadClientFixedSlot": "leitura",
   "finance/actions.ts:getCategoryUsage": "leitura",
   "finance/actions.ts:listCategories": "leitura",
   "hours/custom-actions.ts:computeCustomSlots": "leitura (cálculo)",

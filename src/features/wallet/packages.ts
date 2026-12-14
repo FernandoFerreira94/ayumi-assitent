@@ -1,4 +1,4 @@
-import { and, asc, countDistinct, eq, inArray, isNull, sql, type Column, type SQL } from "drizzle-orm";
+import { and, asc, countDistinct, eq, inArray, isNotNull, isNull, sql, type Column, type SQL } from "drizzle-orm";
 import type { Tx } from "@/db/client";
 import {
   appointments,
@@ -305,7 +305,15 @@ export async function sellPackage(
     .values([
       { ...base, kind: "session_grant" as const, sessions: t.sessionsTotal, reason: `Pacote ${t.name}` },
       ...(price > 0
-        ? [{ ...base, kind: "payment" as const, amountCents: split?.depositCents ?? price, method: input.method, reason: `Pacote ${t.name}` }]
+        ? [
+            {
+              ...base,
+              kind: "payment" as const,
+              amountCents: split?.depositCents ?? price,
+              method: input.method,
+              reason: `Pacote ${t.name}`,
+            },
+          ]
         : []),
     ]);
   return sold;
@@ -558,6 +566,25 @@ export type ClientPackage = {
   /** Quanto entrou de fato pelo pacote (pagamentos no extrato); 0 enquanto pendente */
   paidCents: number;
 };
+
+/**
+ * Sessões de cada pacote da cliente já feitas (atendimento concluído) e só marcadas (ainda por concluir). No saldo as
+ * duas contam como usadas; a ficha precisa distinguir, porque o horário fixo marca semanas à frente.
+ */
+export async function packageSessionStatus(tx: Tx, clientId: string): Promise<Map<string, SessionStatus>> {
+  const rows = await tx
+    .select({
+      id: appointments.clientPackageId,
+      done: sql<number>`count(*) filter (where ${appointments.status} = 'done')::int`,
+      marked: sql<number>`count(*) filter (where ${appointments.status} in ('pending_confirmation', 'confirmed', 'reschedule_requested'))::int`,
+    })
+    .from(appointments)
+    .where(and(eq(appointments.clientId, clientId), isNotNull(appointments.clientPackageId)))
+    .groupBy(appointments.clientPackageId);
+  return new Map(rows.map((r) => [r.id!, { done: r.done, marked: r.marked }]));
+}
+
+export type SessionStatus = { done: number; marked: number };
 
 /** Pacotes da cliente com as sessões que restam. */
 export async function clientPackageList(tx: Tx, clientId: string, today: string): Promise<ClientPackage[]> {

@@ -37,7 +37,7 @@ export const metadata: Metadata = { title: "Clientes" };
 
 export default async function ClientesPage({ searchParams }: PageProps<"/clientes">) {
   await connection(); // filtros e "há N dias" dependem do relógio
-  const { q: raw, f: rawFilter } = await searchParams;
+  const { q: raw, f: rawFilter, c: open, fixo, renovar } = await searchParams;
   const q = typeof raw === "string" ? raw : "";
   const filter = !q && isClientFilter(rawFilter) ? rawFilter : null;
   const now = new Date();
@@ -87,7 +87,16 @@ export default async function ClientesPage({ searchParams }: PageProps<"/cliente
   return (
     <PageShell wide title="Clientes">
       <BulkProvider visibleIds={list.map((c) => c.id)}>
-        <ClientsDesk clients={all.map(view)} summary={summary}>
+        <ClientsDesk
+          clients={all.map(view)}
+          summary={summary}
+          // Avisos do horário fixo: /clientes?c={id}&fixo=1 e /clientes?c={id}&renovar={modelo}
+          deepLink={
+            typeof open === "string"
+              ? { clientId: open, fixo: fixo === "1", renovar: typeof renovar === "string" ? renovar : undefined }
+              : null
+          }
+        >
           <div className="flex items-start justify-between gap-3">
             <ClientCount total={total} shown={q || filter || list.length < total ? list.length : null} />
             <SelectButton />

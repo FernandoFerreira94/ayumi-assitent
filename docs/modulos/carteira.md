@@ -248,3 +248,21 @@ Plano: `docs/superpowers/plans/2026-12-08-venda-pacote-link-agendado.md`. Mesmo 
 - Testes: `tests/db/package-link-schema`, `package-link`, `payments-package`, `wallet-package-link`, `wallet-package-link-actions`, `wallet-package-pending-session`; unit `package-link-schedule`, `offer-pick`, `booking-package-offer`, `session-use`.
 
 - **Forma de receber (chip, 10/12):** `payments/payout.ts` (`payoutOf`, mesma regra do envio: MP escolhido + `MP_ENABLED` + conta ativa, senão chave Pix) e `ui/PayoutChip.tsx` (`PayoutChip`, `usePayout`, ação `payoutAction`). Aparece onde se pede sinal/link: folha do Sinal no agendar, "Cobrar sinal" em Mensagens ao cliente, quadro do cartão (`OnlineDepositStatus`), link agendado, pacote por link, "Mandar novo link" em Pagamentos. Sem forma configurada vira aviso com atalho para `/pagamentos?aba=configurar`. Chave Pix sempre mascarada. Telas novas que pedem pagamento devem usar o mesmo chip.
+
+## Horário fixo (13/12, migration 0136)
+
+Spec: `docs/superpowers/specs/2026-12-13-horario-fixo-design.md`. Código em `features/fixed-slots`: `rules.ts` (datas e conflito, puro), `core.ts` (banco), `run.ts` (robô), `actions.ts`, telas `SessionsChoice`, `FixedSlotForm`, `BookAllList`, `FixedSheets`, `ClientFixedCard`. Parte da agenda: [agenda.md](agenda.md), "Horário fixo". Prints: `docs/superpowers/evidencias/horario-fixo/`.
+
+- **Tabelas:** `fixed_slots` (a regra: cliente, pacote, serviços, dia, horário, a cada 1, 2 ou 4 semanas; `ended_at` encerra, nada é apagado; um ativo por pacote) e `fixed_slot_misses` (data não marcada: `busy`, `blocked` ou `closed`), com RLS. `appointments.fixed_slot_id` e `fixed_date`, únicos por série: dia cancelado não volta e rodar duas vezes não duplica.
+- **Robô:** fila `fixed-slots` no worker, 00:20 BRT. Mantém marcadas as próximas 4 semanas (28 dias) e avisa o dono por push (dia não marcado `/clientes?c={id}&fixo=1`; pacote acabou `&renovar={modelo}`). Estúdio só leitura ou encerrado é pulado; erro num horário fixo não para os outros.
+- **Ficha:** "feitas" = atendimentos concluídos; "marcadas" = ainda por concluir (`packageSessionStatus`). No saldo as duas contam como usadas; pacote sem saldo e com marcadas segue na ficha como "todas as sessões já marcadas".
+- **Venda:** na ficha e em Planos, pacote com 2 ou mais sessões pergunta "Como ficam as sessões?" (Agendar depois, Agendar todas agora, Horário fixo). No agendar, não. Renovar o pacote passa o horário fixo para o novo (`relinkOnRenew`).
+- **Regras:**
+  1. Pacote acabou: o horário fixo continua, o dono recebe um push para renovar e os próximos entram "a pagar" no preço normal.
+  2. Cada horário usa 1 sessão (`pickSession`). Renovado o pacote do mesmo cliente, os futuros da série sem pacote e sem nada pago ganham a sessão.
+  3. Bloqueio, fora do expediente ou ocupado: não marca e avisa uma vez (Escolher outro ou Pular). Feriado só mostra "Confira" na prévia; o robô marca.
+  4. Sem sinal. Lembrete de 24h e menu 1/2/3 seguem normais.
+  5. Uma única mensagem de WhatsApp ao cliente ao criar, com as datas. O robô não manda mensagem de agendamento.
+  6. Mexer em um dia só não muda a série; dia cancelado não é recriado.
+  7. Encerrar pergunta se cancela os futuros já marcados (padrão sim, sem aviso ao cliente).
+- **Testes:** `tests/db/fixed-slots*.test.ts`, `tests/unit/fixed-slots-*.test.ts(x)`.

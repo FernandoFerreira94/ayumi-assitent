@@ -10,6 +10,7 @@ import { ConcludeWithProductsSheet } from "@/features/consumption/ui/UsedProduct
 import { ClientMessagesSheet } from "@/features/messaging/ClientMessagesSheet";
 import { askSaveDraft, FichaHint } from "@/features/fichas/ui/FichaHint";
 import { cancelReturnPrompt, openReturnPrompt } from "@/features/returns/ReturnPrompt";
+import { FixedActions } from "@/features/fixed-slots/FixedSheets";
 import { formatBRL, formatShortDate, toInstant } from "@/lib/dates";
 import type { Outcome } from "@/features/wallet/rules";
 import { sessionUseText, type SessionUse } from "@/features/wallet/session-use";
@@ -53,6 +54,8 @@ type Props = {
   payment?: PaymentView | null;
   /** Sessão de pacote que este horário usa: selo "Pelo pacote · Sessão 3 de 6 · restam 3". */
   session?: SessionUse | null;
+  /** Horário fixo ativo: selo "↻ fixo" e as ações da série. */
+  fixed?: { slotId: string; label: string } | null;
   /** Já está dentro de uma folha (a da linha do dia): a conversa abre como folha aninhada. */
   inSheet?: boolean;
   /** Já passou (Pendências → Para fechar): a ação principal é Concluir, mesmo sem confirmação. */
@@ -111,6 +114,7 @@ export function AppointmentCard({
   notes,
   payment,
   session,
+  fixed,
   inSheet = false,
   past = false,
   autoDone = false,
@@ -303,6 +307,7 @@ export function AppointmentCard({
           </span>
         </p>
       ) : null}
+      {fixed ? <FixedActions clientId={clientId} slot={fixed} nested={inSheet} onSettled={onSettled} /> : null}
       {discount ? (
         <p className="rounded-xl bg-ok-bg px-3 py-2 text-sm font-semibold text-ok">
           Desconto de {discount.label}: <s>{discount.from}</s> − {discount.off} = {discount.to ?? price}
