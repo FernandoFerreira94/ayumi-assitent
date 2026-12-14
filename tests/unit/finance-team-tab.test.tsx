@@ -56,7 +56,18 @@ const view = (over: Partial<TeamFinanceView> = {}): TeamFinanceView => ({
     topServices: [{ name: "Alongamento", cents: 690000, count: 58 }],
   },
   teamWeekAvg: [100000, 125000, 112000, 98000, 25000],
-  pros: [pro({}), pro({ professionalId: ME, name: "Ana", isOwner: true, shareCents: null, salonCents: 207000, receivedCents: 207000, sharePct: 11 })],
+  pros: [
+    pro({}),
+    pro({
+      professionalId: ME,
+      name: "Ana",
+      isOwner: true,
+      shareCents: null,
+      salonCents: 207000,
+      receivedCents: 207000,
+      sharePct: 11,
+    }),
+  ],
   ...over,
 });
 
@@ -88,6 +99,12 @@ describe("aba Equipe", () => {
     expect(window.location.search).toBe("?m=2026-12&aba=equipe");
   });
 
+  it("um atendimento só fica no singular", () => {
+    const one = view();
+    render(<TeamTab view={{ ...one, total: { ...one.total, services: 1 } }} initialPro={null} />);
+    expect(screen.getAllByText(/ · 1 atendimento$/).length).toBeGreaterThan(0);
+  });
+
   it("profissional inexistente na URL cai em Todos", () => {
     render(<TeamTab view={view()} initialPro="nao-existe" />);
     expect(screen.getByText("Faturado pela equipe em dezembro")).toBeInTheDocument();
@@ -116,5 +133,14 @@ describe("aba Equipe", () => {
     render(<TeamTab view={empty} initialPro={null} />);
     expect(screen.getByText("Os números aparecem quando os atendimentos forem concluídos")).toBeInTheDocument();
     expect(row(/Bia/)).toBeInTheDocument();
+  });
+
+  it("trocar de mês mantém a profissional escolhida na URL", () => {
+    const { rerender } = render(<TeamTab view={view()} initialPro={null} />);
+    fireEvent.click(row(/Bia/));
+    window.history.replaceState(null, "", "/financeiro?m=2027-01&aba=equipe");
+    rerender(<TeamTab view={view({ ym: "2027-01", label: "janeiro" })} initialPro={null} />);
+    expect(screen.getByText("Faturou em janeiro")).toBeInTheDocument();
+    expect(window.location.search).toBe(`?m=2027-01&aba=equipe&p=${BIA}`);
   });
 });

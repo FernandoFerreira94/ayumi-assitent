@@ -25,7 +25,11 @@ export async function weeklyRevenue(tx: Tx, [from, to]: [Date, Date]): Promise<W
 }
 
 /** Serviços concluídos do período, do que mais rendeu para o que menos; o corte (top N) é de quem chama. */
-export async function serviceRevenue(tx: Tx, [from, to]: [Date, Date], professionalId?: string): Promise<ServiceRevenue[]> {
+export async function serviceRevenue(
+  tx: Tx,
+  [from, to]: [Date, Date],
+  professionalId?: string,
+): Promise<ServiceRevenue[]> {
   const rows = await tx.execute<ServiceRevenue>(sql`
     select s.id as "serviceId", s.name, sum(${paidCentsOf(sql`a.id`)})::int as cents, count(*)::int as count
     from appointments a

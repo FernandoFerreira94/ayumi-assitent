@@ -1,4 +1,6 @@
+import postgres from "postgres";
 import { expect, test } from "./fixtures";
+import { salaoComBia } from "./salao";
 import { todayStr } from "../../src/lib/dates";
 
 test("o previsto da agenda abre o Financeiro, que troca de mês e lança um gasto", async ({ page }) => {
@@ -136,4 +138,40 @@ test("meta do mês: define R$ 5.000, a barra aparece e some ao remover", async (
   await expect(page.getByText("Meta removida", { exact: true })).toBeVisible();
   await expect(page.getByRole("progressbar", { name: "Meta do mês" })).toHaveCount(0);
   await expect(page.getByRole("button", { name: "Definir meta" })).toBeVisible();
+});
+
+test("dona com 2 profissionais: abas Despesas e Equipe, folha da profissional e mês mantém a aba", async ({ page }) => {
+  const sql = postgres(process.env.DATABASE_URL!, { max: 1 });
+  // Antes da segunda profissional não há abas
+  await page.goto("/financeiro");
+  await expect(page.getByRole("heading", { name: "Financeiro" })).toBeVisible();
+  await expect(page.getByRole("navigation", { name: "Abas do Financeiro" })).toHaveCount(0);
+
+  const { nome, tid, bia } = await salaoComBia(page, sql, "08");
+  const [done] = await sql`update appointments set status = 'done' where tenant_id = ${tid} and professional_id = ${bia}
+    and status = 'confirmed' returning id, client_id`;
+  await sql`insert into client_ledger (tenant_id, client_id, appointment_id, kind, amount_cents, sessions)
+    values (${tid}, ${done!.client_id}, ${done!.id}, 'payment', 8000, 0)`;
+  await sql.end();
+
+  await page.goto("/financeiro");
+  const abas = page.getByRole("navigation", { name: "Abas do Financeiro" });
+  await expect(abas.getByRole("link", { name: "Despesas" })).toHaveAttribute("aria-current", "page");
+  await abas.getByRole("link", { name: "Equipe" }).click();
+  await expect(page).toHaveURL(/aba=equipe/);
+  await expect(page.getByText(/^Faturado pela equipe em /)).toBeVisible();
+  await expect(page.getByRole("button", { name: "Lançar despesa" })).toHaveCount(0);
+
+  await page.getByRole("button", { name: new RegExp(nome) }).click();
+  await expect(page).toHaveURL(new RegExp(`p=${bia}`));
+  await expect(page.getByRole("dialog").getByText(/^Faturou em /)).toBeVisible();
+
+  await page.reload();
+  await expect(page.getByRole("dialog").getByText(/^Faturou em /)).toBeVisible();
+  await page.keyboard.press("Escape");
+  await expect(page).not.toHaveURL(/p=/);
+
+  await page.getByRole("link", { name: "Mês anterior" }).click();
+  await expect(page).toHaveURL(/m=\d{4}-\d{2}/);
+  await expect(page).toHaveURL(/aba=equipe/);
 });

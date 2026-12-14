@@ -28,13 +28,16 @@ export function TeamList({
         onClick={() => onSelect(null)}
         className={`${item} ${tone(selected === null)} max-lg:hidden`}
       >
-        <span aria-hidden="true" className="grid size-10 shrink-0 place-items-center rounded-full bg-primary text-white">
+        <span
+          aria-hidden="true"
+          className="grid size-10 shrink-0 place-items-center rounded-full bg-primary text-white"
+        >
           ✦
         </span>
         <span className="min-w-0 flex-1">
           <span className="block font-bold">Todos</span>
           <span className="block text-xs font-semibold text-muted">
-            {view.pros.length} profissionais · {view.total.services} atendimentos
+            {view.pros.length} profissionais · {view.total.services} {view.total.services === 1 ? "atendimento" : "atendimentos"}
           </span>
         </span>
         <span className="font-bold tabular-nums">{formatBRL(view.total.receivedCents)}</span>

@@ -21,7 +21,15 @@ d("Financeiro › Equipe (Postgres real)", () => {
     (
       await admin`insert into clients (tenant_id,name,phone_e164) values (${tenant},${"Cliente " + n},${"+55118" + String(sfx + n).slice(-8)}) returning id`
     )[0]!.id as string;
-  const appt = async (tenant: string, service: string, cli: string, prof: string, at: string, status: string, paid = 0) => {
+  const appt = async (
+    tenant: string,
+    service: string,
+    cli: string,
+    prof: string,
+    at: string,
+    status: string,
+    paid = 0,
+  ) => {
     const [{ id }] =
       await admin`insert into appointments (tenant_id, client_id, service_id, professional_id, starts_at, ends_at, price_cents, status)
       values (${tenant}, ${cli}, ${service}, ${prof}, ${at}::timestamptz, ${at}::timestamptz + interval '1 hour', 10000, ${status}) returning id`;
@@ -44,7 +52,8 @@ d("Financeiro › Equipe (Postgres real)", () => {
     svcB = await service(T, "Escova");
     [{ id: bia }] = await admin`insert into professionals (tenant_id, display_name, position, color, bond, salon_pct)
       values (${T},'Bia',1,'rosa','partner',60) returning id`;
-    [{ id: carla }] = await admin`insert into professionals (tenant_id, display_name, position, bond, rent_cents, rent_period)
+    [{ id: carla }] =
+      await admin`insert into professionals (tenant_id, display_name, position, bond, rent_cents, rent_period)
       values (${T},'Carla',2,'rent',80000,'month') returning id`;
 
     const c = await newClient(T, 1);
@@ -56,7 +65,8 @@ d("Financeiro › Equipe (Postgres real)", () => {
 
     [{ id: T2 }] = await admin`insert into tenants (name) values (${"Outro Salão " + sfx}) returning id`;
     const svc2 = await service(T2, "Corte");
-    const [{ id: outra }] = await admin`insert into professionals (tenant_id, display_name) values (${T2},'Outra') returning id`;
+    const [{ id: outra }] =
+      await admin`insert into professionals (tenant_id, display_name) values (${T2},'Outra') returning id`;
     await appt(T2, svc2, await newClient(T2, 2), outra, "2026-11-03T10:00:00-03:00", "done", 99000);
   });
   afterAll(async () => {
@@ -91,7 +101,8 @@ d("Financeiro › Equipe (Postgres real)", () => {
   });
 
   it("loader: só a dona; parte de cada uma, a dona na lista e comissão desligada", async () => {
-    const [{ id: dona }] = await admin`insert into professionals (tenant_id, display_name, position) values (${T},'Dona',0) returning id`;
+    const [{ id: dona }] =
+      await admin`insert into professionals (tenant_id, display_name, position) values (${T},'Dona',0) returning id`;
     await admin`insert into "user" (id, name, email) values (${ownerUser}, 'Dona', ${ownerUser + "@x.com"})`;
     await admin`insert into memberships (user_id, tenant_id, role, professional_id) values (${ownerUser}, ${T}, 'owner', ${dona})`;
     await appt(T, svcA, await newClient(T, 3), dona, "2026-11-11T10:00:00-03:00", "done", 3000);
@@ -104,7 +115,12 @@ d("Financeiro › Equipe (Postgres real)", () => {
     const v = await load.loadTeamFinance({ tenantId: T, role: "owner" }, "2026-11");
     const of = (id: string) => v.pros.find((p) => p.professionalId === id);
     expect(v).toMatchObject({ ym: "2026-11", label: "novembro", commissionEnabled: true });
-    expect(of(bia)).toMatchObject({ receivedCents: 15000, shareCents: 6000, color: "rosa", weeks: [10000, 5000, 0, 0, 0] });
+    expect(of(bia)).toMatchObject({
+      receivedCents: 15000,
+      shareCents: 6000,
+      color: "rosa",
+      weeks: [10000, 5000, 0, 0, 0],
+    });
     expect(of(bia)!.topServices.map((s) => s.name)).toEqual(["Corte", "Escova"]);
     expect(of(carla)).toMatchObject({ salonCents: 80000, shareCents: 7000 - 80000 });
     expect(of(dona)).toMatchObject({ isOwner: true, shareCents: null, salonCents: 3000 });

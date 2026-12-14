@@ -121,7 +121,10 @@ export function TeamDetails({ view, pro }: Props) {
                     {s.count} {s.count === 1 ? "atendimento" : "atendimentos"}
                   </p>
                   <span aria-hidden="true" className="mt-1 block h-1.5 overflow-hidden rounded-full bg-soft">
-                    <span className="block h-full rounded-full bg-primary" style={{ width: `${(s.cents * 100) / max}%` }} />
+                    <span
+                      className="block h-full rounded-full bg-primary"
+                      style={{ width: `${(s.cents * 100) / max}%` }}
+                    />
                   </span>
                 </li>
               ))}

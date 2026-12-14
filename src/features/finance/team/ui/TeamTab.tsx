@@ -1,6 +1,6 @@
 "use client";
 
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import { Mascot } from "@/components/brand/Mascot";
 import { useMediaQuery } from "@/lib/use-media";
 import type { TeamFinanceView } from "../core";
@@ -11,6 +11,14 @@ import { TeamProSheet } from "./TeamProSheet";
 
 /** A partir daqui a profissional abre no painel ao lado; abaixo, numa folha. */
 const TWO_COLUMNS = "(min-width: 64rem)";
+
+/** Guarda a escolha em `p`, sem navegar. */
+function writeToUrl(id: string | null) {
+  const url = new URL(window.location.href);
+  if (id) url.searchParams.set("p", id);
+  else url.searchParams.delete("p");
+  if (url.href !== window.location.href) window.history.replaceState(null, "", url);
+}
 
 /**
  * Aba Equipe: lista à esquerda e painel à direita. A escolha fica no cliente (sem buscar de novo) e na URL (`p`),
@@ -25,11 +33,11 @@ export function TeamTab({ view, initialPro }: { view: TeamFinanceView; initialPr
 
   const select = (id: string | null) => {
     setSelected(id);
-    const url = new URL(window.location.href);
-    if (id) url.searchParams.set("p", id);
-    else url.searchParams.delete("p");
-    window.history.replaceState(null, "", url);
+    writeToUrl(id);
   };
+  // Os links de mês são do servidor e não sabem da escolha: ao trocar de mês ela volta para a URL
+  const chosen = pro?.professionalId ?? null;
+  useEffect(() => writeToUrl(chosen), [view.ym, chosen]);
 
   return (
     <div className="grid grid-cols-1 gap-4 lg:grid-cols-[300px_minmax(0,1fr)] lg:grid-rows-[auto_1fr] lg:items-start xl:grid-cols-[360px_minmax(0,1fr)]">
