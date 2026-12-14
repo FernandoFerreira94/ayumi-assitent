@@ -62,6 +62,8 @@ const ALLOWED: Record<string, string> = {
   "owner-notices/actions.ts:loadNotice": "leitura",
   "payments/charge-actions.ts:balanceOfferAction": "leitura",
   "payments/charge-actions.ts:scheduledLinkAction": "leitura",
+  "payroll/actions.ts:payPixCode": "leitura: monta o copia e cola de um pagamento já fechado",
+  "payroll/actions.ts:rentPixCode": "leitura: monta o copia e cola do aluguel já fechado",
   "wallet/actions.ts:packageLinkShortcutsAction": "leitura",
   "products/actions.ts:productHistoryAction": "leitura",
   "returns/actions.ts:loadReturnSuggestions": "leitura",

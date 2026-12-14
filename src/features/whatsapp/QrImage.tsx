@@ -25,14 +25,8 @@ export function QrImage({
     };
   }, [value]);
 
-  // eslint-disable-next-line @next/next/no-img-element -- data URL gerado no navegador
   return src ? (
-    <img
-      src={src}
-      alt={alt}
-      width={240}
-      height={240}
-      className={className}
-    />
+    // eslint-disable-next-line @next/next/no-img-element -- data URL gerado no navegador
+    <img src={src} alt={alt} width={240} height={240} className={className} />
   ) : null;
 }
