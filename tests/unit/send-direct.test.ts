@@ -1,8 +1,9 @@
 import { describe, expect, it } from "vitest";
 import { isJpeg, photoBody, sendDirect, sendDirectImage } from "@/features/messaging/send";
 import { MessagingOfflineError, MessagingTransientError, type MessagingPort } from "@/features/messaging/port";
+import { fakePort } from "../fake-port";
 
-const port = (impl: MessagingPort["sendText"]): MessagingPort => ({ sendText: impl });
+const port = (impl: MessagingPort["sendText"]): MessagingPort => (fakePort({ sendText: impl }));
 
 describe("mensagem avulsa para a cliente", () => {
   it("envia para o número da cliente com o texto digitado", async () => {
@@ -36,7 +37,7 @@ describe("mensagem avulsa para a cliente", () => {
 describe("foto avulsa para a cliente", () => {
   const jpeg = new Uint8Array([0xff, 0xd8, 0xff, 0xe0, 1, 2]);
   const imagePort = (sendImage: NonNullable<MessagingPort["sendImage"]>): MessagingPort => ({
-    sendText: async () => ({ id: null }),
+    ...fakePort({ sendText: async () => ({ id: null }) }),
     sendImage,
   });
   it("só aceita JPEG de verdade", () => {

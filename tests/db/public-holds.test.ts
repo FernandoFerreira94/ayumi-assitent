@@ -2,16 +2,21 @@
 import postgres from "postgres";
 import { afterAll, beforeAll, beforeEach, describe, expect, it, vi } from "vitest";
 import type { MpPayment } from "@/features/payments/gateway";
+import { fakePort } from "../fake-port";
 
 const h = vi.hoisted(() => ({ texts: [] as string[], pushes: [] as { title: string; body: string; url: string; tag: string }[] }));
-vi.mock("@/features/messaging/evolution", () => ({
-  messagingForInstance: () => ({
-    sendText: async (_to: string, text: string) => {
-      h.texts.push(text);
-      return { id: `m${h.texts.length}` };
-    },
-  }),
-}));
+vi.mock("@/features/messaging/evolution", async () => {
+  const { fakePort } = await import("../fake-port");
+  return {
+    messagingForInstance: () =>
+      fakePort({
+        sendText: async (_to: string, text: string) => {
+          h.texts.push(text);
+          return { id: `m${h.texts.length}` };
+        },
+      }),
+  };
+});
 vi.mock("@/features/push/webpush", () => ({ pushFromEnv: () => ({ send: async () => {} }) }));
 vi.mock("@/features/push/core", () => ({
   sendToAll: async (_tx: unknown, _port: unknown, payload: { title: string; body: string; url: string; tag: string }) => {
@@ -31,12 +36,13 @@ const d = url ? describe : describe.skip;
 const NOW = new Date("2030-05-13T15:00:00Z");
 const STARTS = "2030-05-14T13:00:00Z"; // terça 10h (Brasília)
 const min = (n: number) => new Date(NOW.getTime() + n * 60_000);
-const port = () => ({
-  sendText: async (_to: string, t: string) => {
-    h.texts.push(t);
-    return { id: `r${h.texts.length}` };
-  },
-});
+const port = async () =>
+  fakePort({
+    sendText: async (_to: string, t: string) => {
+      h.texts.push(t);
+      return { id: `r${h.texts.length}` };
+    },
+  });
 
 d("agendamento online: reserva do link vence e pagamento zera a reserva (Postgres real)", () => {
   let admin: ReturnType<typeof postgres>;
@@ -270,7 +276,7 @@ d("agendamento online: reserva do link vence e pagamento zera a reserva (Postgre
       const { handleInbound } = await import("@/features/messaging/inbound");
       const { id } = await hold(min(20), { reminder: NOW });
       const deps = { portFor: port, push: null, now: NOW };
-      const msg = { instance: "inst-a", externalId: "in-1", fromMe: false, phoneDigits: "5511987655555", text: "1" };
+      const msg = { tenantId: T, externalId: "in-1", fromMe: false, phoneDigits: "5511987655555", text: "1" };
       await handleInbound(msg, deps);
       expect(await row(id)).toMatchObject({ status: "pending_confirmation", reply_at: null });
     });

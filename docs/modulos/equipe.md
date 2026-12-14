@@ -11,7 +11,7 @@
 
 ## Cuidados
 - Campos de calendário continuam em `tenants` só até a limpeza; desde a A4 o link .ics, "ocultar nomes" e "assinado" são lidos e gravados em `professionals` (as colunas de `tenants` ficam paradas). O iCloud continua por salão (`icloud_calendars`).
-- Novo cadastro sem convite (`team/invite-accept.createOwnStudio`) cria estúdio, a profissional da dona (nome dela) e o vínculo de dona já ligado a ela, num comando só. A migration 0077 liga as donas que ficaram sem profissional (cadastros entre a 0073 e esta mudança) à padrão do salão; não toma a profissional de outro login e não apaga nada (teste `tests/db/owner-professional-link.test.ts`).
+- Novo cadastro sem convite (`team/invite-accept.createOwnStudio`) cria o estabelecimento sem nome (quem pergunta é o primeiro acesso), a profissional da dona (nome dela) e o vínculo de dona já ligado a ela, num comando só. A migration 0077 liga as donas que ficaram sem profissional (cadastros entre a 0073 e esta mudança) à padrão do salão; não toma a profissional de outro login e não apaga nada (teste `tests/db/owner-professional-link.test.ts`).
 
 ## Clientes por profissional (migration 0142)
 - `contact_shares` guarda, por profissional: `none | requested | shared | declined | stopped`, quando foi pedido e quantos clientes ela trouxe. `clients.brought_from` = device | google | file.

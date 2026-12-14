@@ -13,10 +13,10 @@ import { addDays, formatBRL, formatTime, todayStr } from "@/lib/dates";
  * no 1º aviso. Sem endereço cadastrado, as linhas 📍/🗺️ somem.
  */
 export const DEFAULT_BOOKING =
-  "Oi! Seu horário de {servico} está agendado ✅\n📅 {dia}\n🕒 {hora}\n📍 {endereco}\n🗺️ {mapa}";
+  "Oi! Seu horário de {servico} está agendado ✅\n📅 {dia}\n🕒 {hora}\n🗺️ {mapa}";
 /** Ao agendar com sinal pedido: o horário fica reservado e o sinal confirma (o bloco do sinal vem logo abaixo). */
 export const DEFAULT_BOOKING_DEPOSIT =
-  "Oi! Reservei seu horário de {servico} ✅\n📅 {dia}\n🕒 {hora}\n📍 {endereco}\n🗺️ {mapa}";
+  "Oi! Reservei seu horário de {servico} ✅\n📅 {dia}\n🕒 {hora}\n🗺️ {mapa}";
 /**
  * 1º aviso: um texto só para todas. O fim é do app: quem não confirmou recebe "Pode me confirmar?" e as opções;
  * quem já confirmou (ou tem sinal pendente) recebe só o texto, sem despedida.
@@ -129,6 +129,25 @@ function withoutProfessional(template: string): string {
     .replace(/^[^\n{}]{0,30}:[ \t]*\{profissional\}[ \t]*(\r?\n|$)/gm, "") // linha "Profissional: {profissional}"
     .replace(/^[ \t]*\{profissional\}[ \t]*[,;:–—-]?[ \t]*/gm, "")
     .replace(/[ \t]*[,;:–—-]?[ \t]*\{profissional\}/g, "");
+}
+
+/**
+ * Variáveis do horário para o modelo da Meta (messaging/notice.ts). `data` é "hoje"/"amanhã"/"dia 12/11" no lembrete
+ * ("... {data} às {hora}") e "amanhã, dia 11/11" nos demais avisos.
+ */
+export function noticeVars(
+  a: Pick<MessageData, "client" | "service" | "startsAt">,
+  now: Date,
+  salon: Pick<SalonMessageOpts, "name" | "fullName"> = {},
+  day: "word" | "label" = "label",
+): Record<"nome" | "data" | "hora" | "servico" | "salao", string> {
+  return {
+    nome: clientCall(a.client, salon.fullName),
+    data: day === "word" ? dayWord(a.startsAt, now) : dayLabel(a.startsAt, now),
+    hora: formatTime(a.startsAt),
+    servico: a.service,
+    salao: salon.name?.trim() || "",
+  };
 }
 
 /** Sem endereço cadastrado, a linha que só tinha {endereco}/{mapa} (e emoji/pontuação) sai inteira. */
@@ -325,7 +344,7 @@ export function secondReminderText(a: MessageData, now: Date, salon: SalonMessag
 
 /** Aviso de remarcação (sai quando a dona muda o dia/horário). Sem endereço cadastrado, a linha 📍 some. */
 export const DEFAULT_RESCHEDULE =
-  "Oi! Seu horário de {servico} foi remarcado ✅\n📅 {dia}\n🕒 {hora}\n📍 {endereco}\n\nQualquer dúvida, é só me chamar!";
+  "Oi! Seu horário de {servico} foi remarcado ✅\n📅 {dia}\n🕒 {hora}\n🗺️ {mapa}\n\nQualquer dúvida, é só me chamar!";
 
 /** Aviso de remarcação. Não pede resposta (o lembrete do horário novo pede). */
 export function rescheduleText(

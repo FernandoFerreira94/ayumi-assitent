@@ -1,6 +1,6 @@
-import { and, asc, eq, gte, inArray, lt, ne, sql } from "drizzle-orm";
+import { and, asc, eq, gte, inArray, isNull, lt, ne, sql } from "drizzle-orm";
 import type { Tx } from "@/db/client";
-import { appointmentServices, appointments, clientLedger, clients, services } from "@/db/schema";
+import { appointmentServices, appointments, clientLedger, clients, fixedSlots, services } from "@/db/schema";
 import { lockTenant, overlapsBlock } from "@/features/blocks/core";
 import { undoConsumption } from "@/features/consumption/core";
 import { returnDue } from "@/features/returns/rules";
@@ -90,6 +90,10 @@ export type BookingInput = {
   useBirthdayGift?: boolean;
   /** Veio do aviso da lista de espera: a entrada vira "booked" na mesma transação (conflito = continua esperando). */
   waitlistEntryId?: string;
+  /** Horário fixo que está marcando (0136). */
+  fixedSlotId?: string;
+  /** Data da série que este horário cumpre (padrão: a própria data); só vale com `fixedSlotId`. */
+  fixedDate?: string;
 };
 
 /** Busca os serviços na ordem pedida; null se algum não existe, está pausado ou foi excluído. */
@@ -358,6 +362,8 @@ async function insertAppointmentIn(tx: Tx, tenantId: string, input: BookingInput
           // Só dinheiro recebido entra no caixa de quem agendou (sessão de pacote não)
           paidBy: input.payment && paidNow >= owed ? (input.createdBy ?? null) : null,
           clientPackageId: pick?.clientPackageId ?? null,
+          fixedSlotId: input.fixedSlotId ?? null,
+          fixedDate: input.fixedSlotId ? (input.fixedDate ?? input.date) : null,
           depositRequestedCents,
           depositLinkAt: depositRequestedCents ? (input.depositLinkAt ?? null) : null,
           // Fica confirmado quando a cliente responder "1" ao lembrete da véspera
@@ -1302,11 +1308,17 @@ export function listDay(tx: Tx, [from, to]: [Date, Date], professionalId?: strin
       depositRequestedCents: appointments.depositRequestedCents,
       autoDoneAt: appointments.autoDoneAt,
       session: sessionUseSql(appointments.id, appointments.clientPackageId, appointments.startsAt),
+      // Só da série ativa: encerrado o horário fixo, o card volta a ser um horário comum
+      fixedSlotId: fixedSlots.id,
+      fixedWeekday: fixedSlots.weekday,
+      fixedTime: fixedSlots.time,
+      fixedEveryWeeks: fixedSlots.everyWeeks,
       serviceParts,
     })
     .from(appointments)
     .innerJoin(clients, eq(clients.id, appointments.clientId))
     .innerJoin(services, eq(services.id, appointments.serviceId))
+    .leftJoin(fixedSlots, and(eq(fixedSlots.id, appointments.fixedSlotId), isNull(fixedSlots.endedAt)))
     .where(
       and(
         gte(appointments.startsAt, from),

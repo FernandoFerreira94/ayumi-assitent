@@ -64,6 +64,7 @@ d("pós-cancelamento: entrada no só consulta (Postgres real)", () => {
     deps = {
       sendEmail: async () => true,
       purge: async () => undefined,
+      pushTenant: async () => 0,
     };
   });
   afterAll(async () => {
@@ -147,11 +148,11 @@ d("pós-cancelamento: entrada no só consulta (Postgres real)", () => {
       mails.push(m);
       return true;
     };
-    expect(Object.keys(deps).sort()).toEqual(["purge", "sendEmail"]); // sem canal de envio a cliente
+    expect(Object.keys(deps).sort()).toEqual(["purge", "pushTenant", "sendEmail"]); // sem canal de envio a cliente (push é do dono)
     const r1 = await run.runAccountClosure(deps, NOW);
-    expect(r1).toEqual({ enteredReadOnly: 1, warned: 0, purged: 0, failed: 0 });
+    expect(r1).toEqual({ enteredReadOnly: 1, trialEnded: 0, trialWarned: 0, warned: 0, purged: 0, failed: 0 });
     const r2 = await run.runAccountClosure(deps, new Date(NOW.getTime() + 3_600_000));
-    expect(r2).toEqual({ enteredReadOnly: 0, warned: 0, purged: 0, failed: 0 });
+    expect(r2).toEqual({ enteredReadOnly: 0, trialEnded: 0, trialWarned: 0, warned: 0, purged: 0, failed: 0 });
     expect(mails).toHaveLength(0);
   });
 
@@ -182,6 +183,129 @@ d("pós-cancelamento: entrada no só consulta (Postgres real)", () => {
     expect(t.purge_at).toBeNull();
     expect(t.purge_warned_at).toBeNull();
     expect((await run.runAccountClosure(deps, new Date(NOW.getTime() + DAY))).enteredReadOnly).toBe(0);
+  });
+
+  describe("teste grátis: fim e avisos", () => {
+    const TE_PAST = new Date("2026-12-07T02:59:59.999Z"); // venceu hoje cedo
+    const setTrial = (id: string, end: Date) => admin`update tenants set trial_ends_at = ${end} where id = ${id}`;
+    const owner = async (id: string, email: string, tenantId: string, role = "owner") => {
+      await admin`insert into "user" (id, name, email) values (${id}, 'Lia', ${email})`;
+      await admin`insert into memberships (user_id, tenant_id, role) values (${id}, ${tenantId}, ${role})`;
+    };
+    let mails: { to: string; subject: string }[];
+    let pushes: { tenantId: string; tag: string }[];
+    let pushed: number;
+    beforeEach(async () => {
+      mails = [];
+      pushes = [];
+      pushed = 1;
+      deps.sendEmail = async (m) => {
+        mails.push(m);
+        return true;
+      };
+      deps.pushTenant = async (tenantId, msg) => {
+        pushes.push({ tenantId, tag: msg.tag });
+        return pushed;
+      };
+      await setTrial(U, new Date("2027-01-15T02:59:59.999Z")); // o outro estabelecimento segue em teste longe do fim
+    });
+
+    it("teste vencido sem assinatura: entra em só consulta a partir do fim do teste (+90 dias)", async () => {
+      await setTrial(T, TE_PAST);
+      const r = await run.runAccountClosure(deps, NOW);
+      expect(r).toMatchObject({ trialEnded: 1, enteredReadOnly: 0, failed: 0 });
+      const t = await tenant(T);
+      expect(t.read_only_since).toEqual(TE_PAST);
+      expect(t.purge_at).toEqual(new Date(TE_PAST.getTime() + 90 * DAY));
+      expect((await tenant(U)).read_only_since).toBeNull();
+      expect((await run.runAccountClosure(deps, new Date(NOW.getTime() + 3_600_000))).trialEnded).toBe(0);
+    });
+
+    it("quem assinou durante o teste não vai para só consulta quando ele vence", async () => {
+      await setTrial(T, TE_PAST);
+      await sub(T, "active", { mp: "pre-1" });
+      expect((await run.runAccountClosure(deps, NOW)).trialEnded).toBe(0);
+      expect((await tenant(T)).read_only_since).toBeNull();
+    });
+
+    it("assinatura pending recente protege; pending de 30 h não", async () => {
+      await setTrial(T, TE_PAST);
+      await sub(T, "pending", { periodEnd: null });
+      expect((await run.runAccountClosure(deps, NOW)).trialEnded).toBe(0);
+      await admin`update billing_subscriptions set created_at = ${new Date(NOW.getTime() - 30 * 3_600_000)}`;
+      expect((await run.runAccountClosure(deps, NOW)).trialEnded).toBe(1);
+      expect((await tenant(T)).read_only_since).toEqual(TE_PAST);
+    });
+
+    it("cortesia por e-mail nunca entra em só consulta nem recebe aviso", async () => {
+      await owner("u-c", "Cortesia@Example.test", T);
+      await setTrial(T, TE_PAST);
+      expect((await run.runAccountClosure(deps, NOW)).trialEnded).toBe(0);
+      expect((await tenant(T)).read_only_since).toBeNull();
+      await setTrial(T, new Date(NOW.getTime() + 2 * DAY));
+      expect((await run.runAccountClosure(deps, NOW)).trialWarned).toBe(0);
+      expect(pushes).toHaveLength(0);
+      expect(mails).toHaveLength(0);
+    });
+
+    it("faltando 2 dias: um push e um e-mail só ao dono, marca trial_warned_at e não repete", async () => {
+      await owner("u-1", "dona@example.test", T);
+      await owner("u-2", "equipe@example.test", T, "professional");
+      await setTrial(T, new Date(NOW.getTime() + 2 * DAY));
+      const r1 = await run.runAccountClosure(deps, NOW);
+      expect(r1).toMatchObject({ trialWarned: 1, failed: 0 });
+      expect(pushes).toEqual([{ tenantId: T, tag: "teste-3-dias" }]);
+      expect(mails.map((m) => m.to)).toEqual(["dona@example.test"]);
+      expect(mails[0].subject).toBe("Seu teste grátis na Bubbly acaba em 3 dias");
+      const t = await tenant(T);
+      expect(t.trial_warned_at).toEqual(NOW);
+      expect(t.trial_last_day_at).toBeNull();
+      expect((await run.runAccountClosure(deps, new Date(NOW.getTime() + 3_600_000))).trialWarned).toBe(0);
+      expect(pushes).toHaveLength(1);
+    });
+
+    it("primeira rodada já no último dia: manda só o do último dia, marca os dois e não repete", async () => {
+      await owner("u-1", "dona@example.test", T);
+      await setTrial(T, new Date(NOW.getTime() + 10 * 3_600_000)); // mesmo dia em São Paulo
+      const r = await run.runAccountClosure(deps, NOW);
+      expect(r.trialWarned).toBe(1);
+      expect(pushes).toEqual([{ tenantId: T, tag: "teste-ultimo-dia" }]);
+      expect(mails.map((m) => m.subject)).toEqual(["Seu teste grátis na Bubbly acaba hoje"]);
+      const t = await tenant(T);
+      expect(t.trial_warned_at).toEqual(NOW);
+      expect(t.trial_last_day_at).toEqual(NOW);
+      expect((await run.runAccountClosure(deps, new Date(NOW.getTime() + 3_600_000))).trialWarned).toBe(0);
+      expect(pushes).toHaveLength(1);
+    });
+
+    it("push e e-mail falham: libera as reservas e conta a falha; depois tenta de novo", async () => {
+      await owner("u-1", "dona@example.test", T);
+      await setTrial(T, new Date(NOW.getTime() + 2 * DAY));
+      pushed = 0;
+      deps.sendEmail = async () => false;
+      const r1 = await run.runAccountClosure(deps, NOW);
+      expect(r1).toMatchObject({ trialWarned: 0, failed: 1 });
+      expect((await tenant(T)).trial_warned_at).toBeNull();
+      // último dia com falha: as duas marcas voltam a null
+      await setTrial(T, new Date(NOW.getTime() + 10 * 3_600_000));
+      const r2 = await run.runAccountClosure(deps, NOW);
+      expect(r2).toMatchObject({ trialWarned: 0, failed: 1 });
+      const t = await tenant(T);
+      expect(t.trial_warned_at).toBeNull();
+      expect(t.trial_last_day_at).toBeNull();
+      pushed = 1;
+      expect((await run.runAccountClosure(deps, new Date(NOW.getTime() + 3_600_000))).trialWarned).toBe(1);
+    });
+
+    it("teste ativo com assinatura active: nenhum aviso; teste longe do fim também não", async () => {
+      await owner("u-1", "dona@example.test", T);
+      await setTrial(T, new Date(NOW.getTime() + 2 * DAY));
+      await sub(T, "active", { mp: "pre-1" });
+      const r = await run.runAccountClosure(deps, NOW);
+      expect(r).toMatchObject({ trialWarned: 0, trialEnded: 0, failed: 0 });
+      expect(pushes).toHaveLength(0);
+      expect(mails).toHaveLength(0);
+    });
   });
 
   describe("aviso de 7 dias e limpeza", () => {
@@ -284,7 +408,7 @@ d("pós-cancelamento: entrada no só consulta (Postgres real)", () => {
 
     it("com a limpeza real: apaga os dados do vencido, encerra a conta e deixa o outro intacto", async () => {
       const purgeMod = await import("@/features/billing/purge");
-      deps.purge = (id) => purgeMod.purgeTenantData(id, { revokeGoogle: async () => undefined, removeInstance: async () => undefined }, NOW);
+      deps.purge = (id) => purgeMod.purgeTenantData(id, { revokeGoogle: async () => undefined, disconnect: async () => undefined }, NOW);
       await appt(T, "+5511999990001", "Ana Lima", new Date(NOW.getTime() + 2 * DAY));
       await admin`insert into clients (tenant_id, name) values (${U}, 'Bia')`;
       await readOnly(T, new Date(NOW.getTime() - DAY));

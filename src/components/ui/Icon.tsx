@@ -12,6 +12,14 @@ const PATHS = {
     </>
   ),
   check: <path d="M5 12.5l4.5 4.5L19 7.5" />,
+  list: <path d="M5 7h14M5 12h14M5 17h14" />,
+  columns: (
+    <>
+      <rect x="4" y="5" width="4.5" height="14" rx="1.5" />
+      <rect x="10" y="5" width="4.5" height="14" rx="1.5" />
+      <rect x="16" y="5" width="4" height="14" rx="1.5" />
+    </>
+  ),
   checkCircle: (
     <>
       <circle cx="12" cy="12" r="9" />
@@ -218,6 +226,12 @@ const PATHS = {
     <>
       <rect x="5" y="4.5" width="14" height="17" rx="3" />
       <path d="M9 4.5V3.8a1 1 0 0 1 1-1h4a1 1 0 0 1 1 1v.7a1 1 0 0 1-1 1h-4a1 1 0 0 1-1-1ZM9 12h6M9 16h4" />
+    </>
+  ),
+  swap: (
+    <>
+      <path d="M8 3 4 7l4 4M4 7h16" />
+      <path d="M16 21l4-4-4-4M20 17H4" />
     </>
   ),
   sliders: (

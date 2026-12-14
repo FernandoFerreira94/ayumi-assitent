@@ -135,7 +135,7 @@ d("cadastro completo do profissional e convite automático (Postgres real)", () 
   it("o aviso de entrega do webhook atualiza o convite", async () => {
     const { invite } = await added();
     const [i] = await admin`select external_id from team_invites where id = ${invite.inviteId}`;
-    const r = await applyDelivery({ instance: `cad-${sfx}`, externalId: i!.external_id, delivery: "delivered" });
+    const r = await applyDelivery({ tenantId: T, externalId: i!.external_id, delivery: "delivered" });
     expect(r).toBe("saved");
     expect(await team.inviteDelivery(invite.inviteId)).toEqual({ ok: true, data: { delivery: "delivered" } });
   });

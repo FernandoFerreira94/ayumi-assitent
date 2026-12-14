@@ -5,6 +5,9 @@ import { SITE_PLAN_COOKIE, afterLoginTarget, decodeSiteChoice } from "@/features
 import { getSession } from "@/lib/session";
 import { landingAfterLogin } from "@/features/admin/landing";
 import { inviteFromCookie } from "@/features/team/invite-server";
+import { sql } from "drizzle-orm";
+import { getDb } from "@/db/client";
+import { entryPending } from "@/features/onboarding/server";
 
 /**
  * Destino logo depois do login (senha, código, Google e app da loja). O dono do produto (ADMIN_USER_IDS) cai no
@@ -19,13 +22,29 @@ export async function GET() {
   const landing = landingAfterLogin(session ? isPlatformAdmin(session.user.id) : null);
   // Entrou por um convite (Google ou e-mail): primeiro a pergunta "Entrar na equipe de ...?", nunca entrar sozinho
   const invite = session ? await inviteFromCookie() : null;
-  // Escolheu um plano no site antes de entrar: vai direto para a folha de assinar (uma vez sÃ³; o cookie Ã© apagado)
+  // Escolheu um plano no site antes de entrar: vai direto para a folha de assinar (uma vez só; o cookie é apagado)
   const jar = await cookies();
   const choice = decodeSiteChoice(jar.get(SITE_PLAN_COOKIE)?.value);
-  const to = invite ? `/convite/${invite}` : afterLoginTarget(landing, choice, billingEnabled());
+  // Conta nova (e-mail recém-confirmado ou Google): vai direto ao primeiro acesso, sem depender do redirecionamento
+  // do layout do app (que acontece depois de a página já ter começado a abrir)
+  const entering = !invite && landing === "/agenda" && session ? await shouldOpenEntry(session.user.id) : false;
+  const to = invite ? `/convite/${invite}` : entering ? "/primeiro-acesso" : afterLoginTarget(landing, choice, billingEnabled());
   const headers = new Headers({ Location: to, "Cache-Control": "no-store" });
   if (!invite && jar.has(SITE_PLAN_COOKIE) && landing !== "/login?sessao=invalida") {
     headers.append("Set-Cookie", `${SITE_PLAN_COOKIE}=; Path=/; Max-Age=0; HttpOnly; SameSite=Lax`);
   }
   return new Response(null, { status: 307, headers });
+}
+
+/** Entrada pendente e conta não encerrada (conta encerrada segue para /agenda, que leva à tela própria). */
+async function shouldOpenEntry(userId: string): Promise<boolean> {
+  try {
+    const rows = await getDb().execute<{ closed: boolean }>(
+      sql`select (t.closed_at is not null) as closed from memberships m join tenants t on t.id = m.tenant_id where m.user_id = ${userId} limit 1`,
+    );
+    if (rows[0]?.closed) return false;
+    return await entryPending(userId);
+  } catch {
+    return false;
+  }
 }

@@ -63,8 +63,12 @@ export type DepositItem = {
   startsAt: Date;
   clientName: string;
   serviceName: string;
+  professionalId: string;
   payment: PaymentView;
 };
+
+/** Profissional que vira chip e coluna em /agendamentos. */
+export type ProOption = { id: string; name: string; color: string | null };
 
 /** Último dia (AAAA-MM-DD, inclusive) do período, contado a partir de hoje no fuso do estúdio. */
 export function periodEnd(period: Period, today: string): string {
@@ -117,6 +121,43 @@ export function summarize(items: DepositItem[]): Record<DepositGroup, GroupSumma
   }
   return out;
 }
+
+/** Só os atendimentos de uma profissional (null = todas). */
+export function inProfessional<T extends DepositItem>(items: T[], id: string | null): T[] {
+  return id ? items.filter((x) => x.professionalId === id) : items;
+}
+
+export type ProColumn<T> = {
+  pro: ProOption;
+  items: T[];
+  count: number;
+  /** Total dos atendimentos (o que já entrou mais o que falta). */
+  cents: number;
+  depositCents: number;
+  requestedCents: number;
+};
+
+/** Uma coluna por profissional, na ordem recebida, inclusive as sem nada no período (o dono vê quem tem vaga). */
+export function byProfessional<T extends DepositItem>(items: T[], pros: ProOption[]): ProColumn<T>[] {
+  return pros.map((pro) => {
+    const own = inProfessional(items, pro.id);
+    const sum = summarize(own);
+    return {
+      pro,
+      items: own,
+      count: own.length,
+      cents: own.reduce((total, x) => total + x.payment.paidCents + x.payment.remainingCents, 0),
+      depositCents: sum.deposit.cents,
+      requestedCents: own
+        .filter((x) => depositGroup(x.payment) === "requested")
+        .reduce((total, x) => total + x.payment.requestedCents, 0),
+    };
+  });
+}
+
+/** `?quem=` só vale se for de uma profissional da lista. */
+export const isProParam = (v: unknown, pros: ProOption[]): v is string =>
+  typeof v === "string" && pros.some((p) => p.id === v);
 
 /** Junta por dia, na ordem (a consulta já vem por horário). */
 export function byDay<T extends DepositItem>(items: T[]): { date: string; items: T[] }[] {

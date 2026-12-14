@@ -4,10 +4,12 @@ import { appointments, clients, services } from "@/db/schema";
 import { serviceLabel } from "@/features/appointments/core";
 import { isFullRequest } from "@/features/appointments/reservation";
 import { nextSendable } from "@/features/reminders/quiet";
-import { depositReceivedText } from "@/features/reminders/text";
+import { clientCall, depositReceivedText } from "@/features/reminders/text";
 import { owedCentsSql, paidCentsSql } from "@/features/wallet/core";
+import { formatBRL } from "@/lib/dates";
 import { errCode, log } from "@/lib/log";
 import { MessagingOfflineError, MessagingRejectedError, sendFailReason, type MessagingPort } from "./port";
+import { buildNotice } from "./notice";
 import { recordMessage } from "./store";
 
 const RETRY_MS = 5 * 60_000;
@@ -77,7 +79,10 @@ export async function sendDepositNotice(
       now,
     );
     try {
-      const res = await port.sendText(a.phone, text);
+      const res = await port.sendNotice(
+        a.phone,
+        buildNotice("pagamento_recebido", text, { nome: clientCall(a.client), valor: formatBRL(a.paid) }),
+      );
       // Já saiu: falha ao gravar na conversa não pode virar "não enviada"
       await tx
         .transaction((sp) =>

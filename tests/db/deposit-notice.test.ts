@@ -1,6 +1,7 @@
 // @vitest-environment node
 import postgres from "postgres";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
+import { fakePort } from "../fake-port";
 
 const url = process.env.DATABASE_URL;
 const d = url ? describe : describe.skip;
@@ -11,7 +12,7 @@ d("sinal recebido no WhatsApp (Postgres real)", () => {
   const now = new Date();
   const at = (h: number) => new Date(now.getTime() + h * 3_600_000).toISOString();
   const sent: string[] = [];
-  const port = { sendText: async (_: string, t: string) => (sent.push(t), { id: `dp${sent.length}` }) };
+  const port = fakePort({ sendText: async (_: string, t: string) => (sent.push(t), { id: `dp${sent.length}` }) });
   const later = new Date(now.getTime() + 60_000);
 
   beforeAll(async () => {
@@ -57,6 +58,11 @@ d("sinal recebido no WhatsApp (Postgres real)", () => {
     expect(await withTenant(T, (tx) => sendDueDepositNotices(tx, T, port, later))).toEqual({ sent: 1, failed: 0 });
     expect(await withTenant(T, (tx) => sendDueDepositNotices(tx, T, port, later))).toEqual({ sent: 0, failed: 0 });
     expect(sent).toHaveLength(1);
+    // Modelo "pagamento_recebido": nome e valor
+    expect(port.notices).toHaveLength(1);
+    expect(port.notices[0].kind).toBe("pagamento_recebido");
+    expect(Object.keys(port.notices[0].vars)).toEqual(["nome", "valor"]);
+    expect(port.notices[0].vars.valor).toMatch(/^R\$\s30,00$/);
     expect(sent[0]).toMatch(/^Recebi seu sinal de R\$\s30,00 ✅\nSeu horário de Gel .+ está confirmado\./);
     expect(await status(id)).toBe("confirmed");
   });
@@ -92,11 +98,11 @@ d("sinal recebido no WhatsApp (Postgres real)", () => {
     const id = await appt(70);
     sent.length = 0;
     await pay(id, 3000, true);
-    const down = {
+    const down = fakePort({
       sendText: async () => {
         throw new MessagingOfflineError("401");
       },
-    };
+    });
     expect(await withTenant(T, (tx) => sendDueDepositNotices(tx, T, down, later))).toEqual({ sent: 0, failed: 1 });
     // O sinal já confirmou o horário; o recibo fica agendado para outra tentativa
     expect(await status(id)).toBe("confirmed");

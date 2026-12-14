@@ -6,11 +6,12 @@ import { activeCourtesy } from "./courtesy";
 import { billingEnabled, isCourtesyEmail } from "./flags";
 import type { BillingInterval, PlanId } from "./plans";
 import { isTestAccount } from "./tenant-flag";
+import { trialInfo } from "./trial";
 
 type Env = Record<string, string | undefined>;
 
 export type PlanView = {
-  state: "off" | "courtesy" | "none" | "pending" | "active" | "past_due" | "canceled" | "read_only";
+  state: "off" | "courtesy" | "trial" | "none" | "pending" | "active" | "past_due" | "canceled" | "read_only";
   planId: PlanId | null;
   interval: BillingInterval | null;
   amountCents: number | null;
@@ -25,6 +26,10 @@ export type PlanView = {
   retentionOfferUsed: boolean;
   /** "Só consulta": até quando (ISO, dia em que os dados são apagados); reativar até lá não perde nada. */
   readOnlyUntil: string | null;
+  /** Fim do teste grátis (ISO); só preenchido no estado "trial". */
+  trialEndsAt: string | null;
+  /** Por que a conta está só para consulta: o teste acabou ou a assinatura foi cancelada. */
+  readOnlyReason: "trial" | "canceled" | null;
   /** Cancelada: segue valendo até o fim do período já pago. */
   cancelAtPeriodEnd: boolean;
   /** E-mail sugerido no campo "e-mail do pagamento" (o de quem está logado). */
@@ -61,6 +66,8 @@ export async function loadPlanView(tenantId: string, userEmail: string, env: Env
     courtesyUntil: null,
     retentionOfferUsed: false,
     readOnlyUntil: null,
+    trialEndsAt: null,
+    readOnlyReason: null,
     cancelAtPeriodEnd: false,
     defaultPayerEmail: userEmail,
   };
@@ -70,7 +77,12 @@ export async function loadPlanView(tenantId: string, userEmail: string, env: Env
   if (!test && (await tenantInCourtesy(tenantId, env))) return { ...base, state: "courtesy" };
 
   const [tenant] = await getDb()
-    .select({ readOnlySince: tenants.readOnlySince, purgeAt: tenants.purgeAt, closedAt: tenants.closedAt })
+    .select({
+      readOnlySince: tenants.readOnlySince,
+      purgeAt: tenants.purgeAt,
+      closedAt: tenants.closedAt,
+      trialEndsAt: tenants.trialEndsAt,
+    })
     .from(tenants)
     .where(eq(tenants.id, tenantId));
 
@@ -98,13 +110,20 @@ export async function loadPlanView(tenantId: string, userEmail: string, env: Env
       amountCents: last?.amountCents ?? null,
       autoAgenda: last?.autoAgenda ?? false,
       readOnlyUntil: tenant.purgeAt ? tenant.purgeAt.toISOString() : null,
+      // Sem assinatura cancelada na história, o só consulta veio do fim do teste
+      readOnlyReason: last ? "canceled" : "trial",
     };
   }
   const s =
     liveSub ??
     subs.find((x) => x.status === "pending") ??
     subs.find((x) => x.status === "canceled");
-  if (!s) return base;
+  if (!s) {
+    // Sem nenhuma assinatura em curso: teste grátis enquanto não vence (depois, o job leva a "só consulta")
+    if (tenant && !tenant.closedAt && trialInfo(tenant.trialEndsAt, new Date()).active)
+      return { ...base, state: "trial", trialEndsAt: tenant.trialEndsAt.toISOString() };
+    return base;
+  }
 
   const state = s.status === "expired" ? "none" : s.status;
   const cancelAtPeriodEnd =

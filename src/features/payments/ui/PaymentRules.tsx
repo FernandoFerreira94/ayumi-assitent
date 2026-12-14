@@ -2,12 +2,11 @@
 
 import Link from "next/link";
 import { useState } from "react";
-import { Drawer } from "vaul";
-import { SHEET_SCROLL, SidePanelClose, sheetClass, useSheetSide } from "@/components/ui/AdaptiveSheet";
 import { Icon, IconTile, type IconName, type Tint } from "@/components/ui/Icon";
 import type { WalletSettings } from "@/features/wallet/core";
 import { cardFeePctText } from "@/features/wallet/rules";
-import { WalletSettingsForm, type WalletPart } from "@/features/wallet/WalletSettingsForm";
+import type { WalletPart } from "@/features/wallet/WalletSettingsForm";
+import { WalletSheet } from "./WalletSheet";
 
 type Row = { id: WalletPart; title: string; value: string; icon: IconName; tint: Tint; parts: WalletPart[] };
 
@@ -17,7 +16,6 @@ type Row = { id: WalletPart; title: string; value: string; icon: IconName; tint:
  */
 export function PaymentRules({ settings }: { settings: WalletSettings }) {
   const [open, setOpen] = useState<Row | null>(null);
-  const side = useSheetSide();
   const rows: Row[] = [
     {
       id: "deposit",
@@ -88,29 +86,7 @@ export function PaymentRules({ settings }: { settings: WalletSettings }) {
         </li>
       </ul>
 
-      <Drawer.Root open={!!open} onOpenChange={(o) => !o && setOpen(null)} direction={side} repositionInputs={false}>
-        <Drawer.Portal>
-          <Drawer.Overlay className="fixed inset-0 z-40 bg-black/30" />
-          <Drawer.Content
-            className={sheetClass(
-              side,
-              "fixed inset-x-0 bottom-0 mx-auto max-h-[min(90dvh,calc(100dvh-env(safe-area-inset-top)-28px))] max-w-[520px] rounded-t-3xl pt-4 outline-none",
-              "sheet z-50 flex flex-col",
-            )}
-          >
-            <SidePanelClose />
-            {open ? (
-              <div className={SHEET_SCROLL}>
-                <Drawer.Title className="sr-only">{open.title}</Drawer.Title>
-                <Drawer.Description className="sr-only">
-                  Vale para os próximos agendamentos.
-                </Drawer.Description>
-                <WalletSettingsForm settings={settings} only={open.parts} onSaved={() => setOpen(null)} />
-              </div>
-            ) : null}
-          </Drawer.Content>
-        </Drawer.Portal>
-      </Drawer.Root>
+      <WalletSheet settings={settings} open={open} onClose={() => setOpen(null)} />
     </>
   );
 }

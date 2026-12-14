@@ -172,7 +172,19 @@ d("clientes por profissional (Postgres real)", () => {
       expect(card.data.salonMoney, who.role).toBe(false);
       // Sessões do pacote sim; preço nenhum sai do servidor
       expect(card.data.packages, who.role).toEqual([
-        { id: expect.any(String), name: "Pacote 4", left: 4, total: 4, until: expect.any(String), expired: false },
+        {
+          id: expect.any(String),
+          name: "Pacote 4",
+          left: 4,
+          total: 4,
+          until: expect.any(String),
+          expired: false,
+          expiresOn: expect.any(String),
+          // o horário fixo (0136) usa sessões e serviços, sem dinheiro
+          available: 4,
+          marked: 0,
+          services: [{ id: expect.any(String), name: expect.any(String) }],
+        },
       ]);
       expect(card.data.wallet, who.role).toEqual({ balanceCents: 0, moves: [] });
     }

@@ -6,8 +6,10 @@ import { notify } from "@/components/feedback/toast";
 import { Icon, TileTitle } from "@/components/ui/Icon";
 import { Switch } from "@/components/ui/Switch";
 import type { ActionResult } from "@/lib/errors";
+import type { WalletSettings } from "@/features/wallet/core";
 import type { MpFlash } from "../urls";
 import { MpGuideSheet } from "./MpGuideSheet";
+import { WalletSheet } from "./WalletSheet";
 import { disconnectMercadoPagoAction, setAcceptCardAction, setDepositModeAction } from "../actions";
 
 type Mode = "pix_key" | "mercadopago";
@@ -25,7 +27,9 @@ export function DepositModeCard({
   account,
   mpPaid,
   flash,
+  settings,
 }: {
+  settings: WalletSettings;
   mode: Mode;
   acceptCard: boolean;
   account: MpAccountView;
@@ -39,6 +43,9 @@ export function DepositModeCard({
   const [busy, setBusy] = useState<null | "mode" | "card" | "off">(null);
   const [confirming, setConfirming] = useState(false);
   const active = account?.status === "active";
+  const [pixSheet, setPixSheet] = useState(false);
+  const noPixKey = !settings.pixKey?.trim();
+  const warnNoPixKey = () => notify.problem("Falta a chave Pix", "Sem ela o cliente não consegue pagar o sinal.");
 
   // Volta do Mercado Pago (?mp=ok|erro|cancelado): avisa uma vez e limpa a URL
   useEffect(() => {
@@ -64,7 +71,11 @@ export function DepositModeCard({
   }
 
   const choose = (next: Mode) => {
-    if (next === mode || busy) return;
+    if (busy) return;
+    if (next === mode) {
+      if (next === "pix_key" && noPixKey) warnNoPixKey();
+      return;
+    }
     if (next === "mercadopago" && !active) {
       // Rota de API que redireciona para o Mercado Pago: navegação completa, não do router
       // eslint-disable-next-line @next/next/no-location-assign-relative-destination
@@ -76,7 +87,8 @@ export function DepositModeCard({
       () => setDepositModeAction(next),
       () => {
         setMode(next);
-        notify.success(next === "mercadopago" ? "Sinal pelo Mercado Pago" : "Sinal pelo Pix próprio");
+        if (next === "pix_key" && noPixKey) warnNoPixKey();
+        else notify.success(next === "mercadopago" ? "Sinal pelo Mercado Pago" : "Sinal pelo Pix próprio");
       },
     );
   };
@@ -103,6 +115,26 @@ export function DepositModeCard({
           hint="O cliente recebe um link para pagar por Pix ou cartão e o horário confirma sozinho. O dinheiro cai direto na sua conta."
         />
       </div>
+
+      {mode === "pix_key" && noPixKey ? (
+        <div role="alert" className="grid gap-2 rounded-2xl bg-wait-bg px-4 py-3 text-wait">
+          <p className="text-sm font-semibold">
+            Você ainda não cadastrou uma chave Pix. Sem ela o cliente não consegue pagar o sinal.
+          </p>
+          <button
+            type="button"
+            onClick={() => setPixSheet(true)}
+            className="btn-glass min-h-11 rounded-full px-4 text-base font-bold"
+          >
+            Cadastrar chave Pix
+          </button>
+        </div>
+      ) : null}
+      <WalletSheet
+        settings={settings}
+        open={pixSheet ? { title: "Chave Pix", parts: ["pix"] } : null}
+        onClose={() => setPixSheet(false)}
+      />
 
       <MpGuideSheet facts={{ hasAccount: account !== null, active, testedPaid: mpPaid }} />
 

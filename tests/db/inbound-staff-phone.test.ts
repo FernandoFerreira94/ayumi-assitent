@@ -10,9 +10,9 @@ d("mensagem do número da equipe no WhatsApp (Postgres real)", () => {
   let T: string;
   let handleInbound: typeof import("@/features/messaging/inbound").handleInbound;
   const sfx = Date.now();
-  const deps = { portFor: () => ({ sendText: async () => ({ id: `s-${sfx}` }) }), push: null };
+  const deps = { portFor: async () => ({ sendText: async () => ({ id: `s-${sfx}` }), sendNotice: async () => ({ id: `n-${sfx}` }) }), push: null };
   const send = (id: string, phoneDigits: string) =>
-    handleInbound({ instance: `staff-${sfx}`, externalId: `${id}-${sfx}`, fromMe: false, phoneDigits, text: "1" }, deps);
+    handleInbound({ tenantId: T, externalId: `${id}-${sfx}`, fromMe: false, phoneDigits, text: "1" }, deps);
   const count = async () => {
     const [c] = await admin`select count(*)::int as n from clients where tenant_id = ${T}`;
     const [m] = await admin`select count(*)::int as n from messages where tenant_id = ${T}`;

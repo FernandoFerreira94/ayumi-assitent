@@ -19,3 +19,8 @@ export function detectPlatform(userAgent: string, maxTouchPoints: number): Insta
 export function isNativeShell(userAgent: string): boolean {
   return /\bBubblyApp\//.test(userAgent);
 }
+
+/** Navegador de dentro de outro app (Instagram, Facebook, TikTok...): não instala o PWA, é preciso abrir no navegador de verdade. */
+export function isInAppBrowser(userAgent: string): boolean {
+  return /Instagram|FBAN|FBAV|FB_IAB|TikTok|musical_ly|Snapchat|LinkedInApp|Twitter|MicroMessenger|; wv\)/i.test(userAgent);
+}
