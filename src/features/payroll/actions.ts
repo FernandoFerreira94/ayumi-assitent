@@ -15,7 +15,7 @@ import { writableOrReadOnly } from "@/lib/writable";
 import { notifyClosed, notifyPaid } from "./notify";
 import { isClosable } from "./period";
 import { RECEIPT_MAX_BYTES, validateReceipt } from "./receipt";
-import { draftOpenPeriod } from "./queries";
+import { draftOpenPeriodFor } from "./queries";
 
 const idSchema = z.string().uuid();
 const adjustmentSchema = z.object({
@@ -27,6 +27,7 @@ const adjustmentSchema = z.object({
 
 const closeSchema = z.object({
   early: z.boolean().optional(),
+  professionalId: idSchema,
   periodStart: z.string().refine(isDateStr),
 });
 
@@ -113,15 +114,16 @@ export async function removeAdjustment(id: string): Promise<ActionResult> {
 }
 
 /**
- * Fecha o período em aberto. O servidor recalcula tudo (não confia no navegador) e grava o retrato do período.
+ * Fecha o período em aberto de UMA profissional. O servidor recalcula tudo (não confia no navegador) e grava o retrato do período.
  * `periodStart` (obrigatório) = início do período que a tela mostrava: se mudou nesse meio tempo (outra aba ou duplo
  * toque já fechou), responde `ALREADY_CLOSED` em vez de fechar o período seguinte sem querer. `early` fecha antes
  * do fim, nunca um período que ainda nem começou.
  */
 export async function closePeriod(opts: {
   early?: boolean;
+  professionalId: string;
   periodStart: string;
-}): Promise<ActionResult<{ closingId: string }>> {
+}): Promise<ActionResult<{ closingId: string; lineId: string | null }>> {
   const input = closeSchema.safeParse(opts);
   if (!input.success) return fail("VALIDATION", String(input.error.issues[0]?.path[0] ?? "periodStart"));
   const me = await writableOrReadOnly();
@@ -132,22 +134,27 @@ export async function closePeriod(opts: {
   try {
     const res = await withTenant(me.tenantId, async (tx) => {
       await lockPayroll(tx, me.tenantId);
-      const draft = await draftOpenPeriod(tx, ownerId, today);
+      const draft = await draftOpenPeriodFor(tx, input.data.professionalId, ownerId, today);
       if (!draft) return fail("NOT_FOUND");
       const { period } = draft;
+      const lines = draft.line ? [draft.line] : [];
       if (input.data.periodStart !== period.start) return fail("ALREADY_CLOSED");
       if (period.start > today || (!input.data.early && !isClosable(period, today))) return fail("NOT_YET");
 
       const [closing] = await tx
         .insert(payrollClosings)
-        .values({ tenantId: me.tenantId, periodStart: period.start, periodEnd: period.end, closedBy: me.userId })
-        .onConflictDoNothing({ target: [payrollClosings.tenantId, payrollClosings.periodStart], where: sql`professional_id IS NULL` })
+        .values({ tenantId: me.tenantId, professionalId: input.data.professionalId, periodStart: period.start, periodEnd: period.end, closedBy: me.userId })
+        .onConflictDoNothing({
+          target: [payrollClosings.tenantId, payrollClosings.professionalId, payrollClosings.periodStart],
+          where: sql`professional_id IS NOT NULL`,
+        })
         .returning({ id: payrollClosings.id });
       if (!closing) return fail("ALREADY_CLOSED");
 
-      if (draft.lines.length > 0)
-        await tx.insert(payrollLines).values(
-          draft.lines.map((l) => ({
+      let lineId: string | null = null;
+      if (lines.length > 0) {
+        const [line] = await tx.insert(payrollLines).values(
+          lines.map((l) => ({
             tenantId: me.tenantId,
             closingId: closing.id,
             professionalId: l.professionalId,
@@ -162,10 +169,12 @@ export async function closePeriod(opts: {
             direction: l.direction,
             detail: l.detail,
           })),
-        );
+        ).returning({ id: payrollLines.id });
+        lineId = line!.id;
+      }
 
       // Correções calculadas na prévia viram ajustes gravados; os avulsos pendentes passam a pertencer a este fechamento
-      const corrections = draft.lines.flatMap((l) =>
+      const corrections = lines.flatMap((l) =>
         l.adjustments
           .filter((a) => a.source === "correction")
           .map((a) => ({
@@ -180,7 +189,7 @@ export async function closePeriod(opts: {
           })),
       );
       if (corrections.length > 0) await tx.insert(payrollAdjustments).values(corrections);
-      const manualIds = draft.lines.flatMap((l) => l.adjustments.filter((a) => a.id).map((a) => a.id!));
+      const manualIds = lines.flatMap((l) => l.adjustments.filter((a) => a.id).map((a) => a.id!));
       if (manualIds.length > 0) {
         const linked = await tx
           .update(payrollAdjustments)
@@ -190,7 +199,7 @@ export async function closePeriod(opts: {
         // Ajuste que sumiu ou já tem dono: o retrato não bate com o banco, desfaz tudo
         if (linked.length !== manualIds.length) throw new Error("ADJUSTMENTS_CHANGED");
       }
-      return ok({ closingId: closing.id });
+      return ok({ closingId: closing.id, lineId });
     });
     if (!res.ok) return res;
     refresh();

@@ -1,5 +1,7 @@
 "use server";
 
+import { professionals } from "@/db/schema";
+import { PAYROLL_PERIODS, type PayrollPeriodKind } from "@/features/payroll/period";
 import { revalidatePath } from "next/cache";
 import { cookies, headers } from "next/headers";
 import { eq, sql } from "drizzle-orm";
@@ -203,6 +205,30 @@ export async function saveTerms(professionalId: string, terms: Terms): Promise<A
     const res = await withTenant(me.tenantId, (tx) => writeTerms(tx, professionalId, valid.data, new Date()));
     if (res.ok) revalidatePath("/equipe");
     return res;
+  } catch {
+    return fail("UNKNOWN");
+  }
+}
+
+/** "Pagar a cada" de uma profissional; null volta ao padrão do salão. Só a dona. */
+export async function setProfessionalPeriod(professionalId: string, period: PayrollPeriodKind | null): Promise<ActionResult> {
+  const p = z.object({ id: idSchema, period: z.enum(PAYROLL_PERIODS).nullable() }).safeParse({ id: professionalId, period });
+  if (!p.success) return fail("VALIDATION", "period");
+  const me = await writableOrReadOnly();
+  if (!me.ok) return fail("ACCOUNT_READ_ONLY");
+  if (!canAs(me, "team.terms")) return fail("FORBIDDEN");
+  try {
+    const rows = await withTenant(me.tenantId, (tx) =>
+      tx
+        .update(professionals)
+        .set({ payrollPeriod: p.data.period })
+        .where(eq(professionals.id, p.data.id))
+        .returning({ id: professionals.id }),
+    );
+    if (rows.length === 0) return fail("NOT_FOUND");
+    revalidatePath("/equipe");
+    revalidatePath("/pagamentos");
+    return ok();
   } catch {
     return fail("UNKNOWN");
   }

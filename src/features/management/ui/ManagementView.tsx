@@ -2,7 +2,6 @@ import Link from "next/link";
 import { Icon } from "@/components/ui/Icon";
 import type { PayrollView } from "@/features/payroll/load";
 import { ClosingSection } from "@/features/payroll/ui/ClosingSection";
-import { CloseControls } from "@/features/payroll/ui/CloseControls";
 import type { ManagementView as View } from "../load";
 import { periodParam, periodPhrase, type PeriodKey } from "../period";
 import { ExportSheet } from "./ExportSheet";
@@ -68,7 +67,6 @@ export function ManagementView({
         ) : null}
       </div>
 
-      {closing ? <CloseControls open={closing.open} /> : null}
 
       <section
         aria-label="Resumo"

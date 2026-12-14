@@ -290,8 +290,9 @@ export async function loadManagement(
  * números anda com a comissão ligada. Null com a comissão desligada (volta ao mês) ou sem agenda própria.
  */
 export async function loadMyPayrollPeriods(me: Me, today: string) {
-  if (!ownAgendaId(me)) return null;
-  return withTenant(me.tenantId, (tx) => payrollPeriodsOf(tx, today));
+  const own = ownAgendaId(me);
+  if (!own) return null;
+  return withTenant(me.tenantId, (tx) => payrollPeriodsOf(tx, today, own));
 }
 
 /**

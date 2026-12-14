@@ -10,9 +10,6 @@ vi.mock("next/navigation", () => ({ useRouter: () => ({ refresh, push: vi.fn() }
 const notify = { success: vi.fn(), error: vi.fn(), problem: vi.fn() };
 vi.mock("@/components/feedback/toast", () => ({ notify }));
 const actions = {
-  closePeriod: vi.fn(),
-  addAdjustment: vi.fn(),
-  removeAdjustment: vi.fn(),
   markPaid: vi.fn(),
   undoPaid: vi.fn(),
 };
@@ -131,87 +128,11 @@ describe("fechamento na Gestão (dona)", () => {
       ({ matches: false, media: q, addEventListener() {}, removeEventListener() {}, addListener() {}, removeListener() {} }) as unknown as MediaQueryList;
   });
 
-  it("período terminado: barra 'Fechar 1 a 15 dez' com o aviso; sem a barra enquanto não terminou", () => {
-    const { rerender } = render(<ManagementView view={view} owner periodKey="atual" payroll={payroll()} />);
-    const bar = screen.getByRole("region", { name: "Fechar período" });
-    expect(within(bar).getByText("Fechar 1 a 15 dez")).toBeInTheDocument();
-    expect(within(bar).getByText("O período terminou ontem")).toBeInTheDocument();
-    rerender(<ManagementView view={view} owner periodKey="atual" payroll={payroll({ open: open({ closable: false }) })} />);
-    expect(screen.queryByRole("region", { name: "Fechar período" })).toBeNull();
-  });
-
   it("os chips seguem o período de fechamento", () => {
     render(<ManagementView view={view} owner periodKey="atual" payroll={payroll()} />);
     const nav = screen.getByRole("navigation", { name: "Período" });
     expect(within(nav).getByRole("link", { name: "1 a 15 dez" })).toHaveAttribute("href", "/gestao?p=atual");
     expect(within(nav).getByRole("link", { name: "Anterior" })).toHaveAttribute("href", "/gestao?p=anterior");
-  });
-
-  it("a folha confere cada profissional, mostra salário fora do sistema, aluguel no fim do mês e o total", async () => {
-    render(<ManagementView view={view} owner periodKey="atual" payroll={payroll()} />);
-    fireEvent.click(screen.getByRole("button", { name: "Fechar" }));
-    const sheet = await screen.findByRole("dialog");
-    expect(within(sheet).getByText("Fechar 1 a 15 dez")).toBeInTheDocument();
-    expect(within(sheet).getByText("Salário R$ 1.800 (fora do sistema)")).toBeInTheDocument();
-    expect(within(sheet).getByText("Aluguel cobrado no fim do mês")).toBeInTheDocument();
-    expect(within(sheet).getByText("− R$ 100 · Vale")).toBeInTheDocument();
-    const total = within(sheet).getByText("Total a pagar").parentElement!;
-    expect(within(total).getByText("R$ 3.041")).toBeInTheDocument();
-    const lines = within(within(sheet).getByRole("list", { name: "Profissionais do fechamento" })).getAllByRole("listitem");
-    expect(within(lines[0]!).getByText("R$ 1.424")).toBeInTheDocument();
-    expect(within(lines[1]!).getByText("R$ 1.617")).toBeInTheDocument();
-    expect(within(lines[2]!).getByText("R$ 0")).toBeInTheDocument();
-  });
-
-  it("'Fechar período' chama a ação com o início do período mostrado e avisa 'Período fechado'", async () => {
-    actions.closePeriod.mockResolvedValue({ ok: true, data: { closingId: "c" } });
-    render(<ManagementView view={view} owner periodKey="atual" payroll={payroll()} />);
-    fireEvent.click(screen.getByRole("button", { name: "Fechar" }));
-    const sheet = await screen.findByRole("dialog");
-    fireEvent.click(within(sheet).getByRole("button", { name: "Fechar período" }));
-    await waitFor(() => expect(notify.success).toHaveBeenCalledWith("Período fechado"));
-    expect(actions.closePeriod).toHaveBeenCalledWith({ periodStart: "2026-12-01" });
-    expect(refresh).toHaveBeenCalled();
-  });
-
-  it("ALREADY_CLOSED: erro no toast e a tela recarrega", async () => {
-    actions.closePeriod.mockResolvedValue({ ok: false, code: "ALREADY_CLOSED" });
-    render(<ManagementView view={view} owner periodKey="atual" payroll={payroll()} />);
-    fireEvent.click(screen.getByRole("button", { name: "Fechar" }));
-    fireEvent.click(within(await screen.findByRole("dialog")).getByRole("button", { name: "Fechar período" }));
-    await waitFor(() => expect(notify.error).toHaveBeenCalledWith("ALREADY_CLOSED"));
-    expect(notify.success).not.toHaveBeenCalled();
-    expect(refresh).toHaveBeenCalled();
-  });
-
-  it("'+ Ajuste' lança desconto em centavos negativos com o motivo", async () => {
-    actions.addAdjustment.mockResolvedValue({ ok: true, data: { id: "x" } });
-    render(<ManagementView view={view} owner periodKey="atual" payroll={payroll()} />);
-    fireEvent.click(screen.getByRole("button", { name: "Fechar" }));
-    const sheet = await screen.findByRole("dialog");
-    fireEvent.click(within(sheet).getAllByRole("button", { name: "+ Ajuste" })[0]!);
-    fireEvent.change(within(sheet).getByLabelText("Valor (R$)"), { target: { value: "100,50" } });
-    fireEvent.change(within(sheet).getByLabelText("Motivo"), { target: { value: "Vale" } });
-    fireEvent.click(within(sheet).getByRole("button", { name: "Salvar ajuste" }));
-    await waitFor(() => expect(actions.addAdjustment).toHaveBeenCalledWith(BIA, -10050, "Vale"));
-    expect(notify.success).toHaveBeenCalledWith("Ajuste salvo");
-  });
-
-  it("ajuste manual pode ser removido; correção não tem 'remover'", async () => {
-    actions.removeAdjustment.mockResolvedValue({ ok: true, data: undefined });
-    const lines = open().lines;
-    lines[0] = draft({
-      adjustments: [{ id: null, amountCents: 4000, reason: "Correção de 1 a 15 nov", source: "correction" }],
-      adjustCents: 4000,
-      totalCents: 146400,
-    });
-    render(<ManagementView view={view} owner periodKey="atual" payroll={payroll({ open: open({ lines }) })} />);
-    fireEvent.click(screen.getByRole("button", { name: "Fechar" }));
-    const sheet = await screen.findByRole("dialog");
-    expect(within(sheet).getByText("+ R$ 40 · Correção de 1 a 15 nov")).toBeInTheDocument();
-    expect(within(sheet).getAllByRole("button", { name: /Remover ajuste/ })).toHaveLength(1);
-    fireEvent.click(within(sheet).getByRole("button", { name: "Remover ajuste Vale" }));
-    await waitFor(() => expect(actions.removeAdjustment).toHaveBeenCalledWith("adj-1"));
   });
 
   it("fechamento: '1 a pagar', Pago e Marcar pago; quitado vira 'Quitado'", () => {
