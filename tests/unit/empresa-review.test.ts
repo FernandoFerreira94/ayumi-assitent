@@ -79,6 +79,7 @@ vi.mock("@/features/hours/core", () => ({ getHours: h.getHours }));
 vi.mock("@/features/appointments/core", async (orig) => ({ ...(await orig<object>()), listDay: h.listDay }));
 vi.mock("@/features/blocks/core", async (orig) => ({ ...(await orig<object>()), listBlocks: h.listBlocks }));
 vi.mock("@/features/wallet/packages", async (orig) => ({ ...(await orig<object>()), clientPackageList: h.packageList }));
+vi.mock("@/features/wallet/names", () => ({ professionalNames: async () => ({}) }));
 vi.mock("@/features/consumption/conclude", () => ({ concludeWithProducts: h.conclude }));
 
 import { membershipOf } from "@/features/team/membership";
@@ -169,8 +170,6 @@ describe("5. só a dona", () => {
     ["saveBirthdayOffer", async () => (await import("@/features/clients/birthday-actions")).saveBirthdayOffer({ on: true, pct: "10", days: "7" })],
     ["saveProfileLink", async () => (await import("@/features/clients/birthday-actions")).saveProfileLink({ on: true })],
     ["saveBirthdayAutoSend", async () => (await import("@/features/clients/birthday-actions")).saveBirthdayAutoSend({ on: true })],
-    ["packageBalanceAction", async () => (await import("@/features/wallet/actions")).packageBalanceAction({ id: ID, op: "send" })],
-    ["cancelPackageSaleAction", async () => (await import("@/features/wallet/actions")).cancelPackageSaleAction(ID)],
   ];
 
   describe.each(["professional", "admin"] as const)("%s", (role) => {
@@ -179,6 +178,23 @@ describe("5. só a dona", () => {
       expect(code(await call())).toBe("FORBIDDEN");
       expect(h.withTenant).not.toHaveBeenCalled();
     });
+  });
+});
+
+describe("5. restante e cancelar venda: a gerente não; a profissional só com a chave, nas vendas só dela", () => {
+  const calls: [string, () => Promise<unknown>][] = [
+    ["packageBalanceAction", async () => (await import("@/features/wallet/actions")).packageBalanceAction({ id: ID, op: "send" })],
+    ["cancelPackageSaleAction", async () => (await import("@/features/wallet/actions")).cancelPackageSaleAction(ID)],
+  ];
+  it.each(calls)("gerente: %s", async (_n, call) => {
+    as("admin");
+    expect(code(await call())).toBe("FORBIDDEN");
+    expect(h.withTenant).not.toHaveBeenCalled();
+  });
+  it.each(calls)("profissional sem a chave ou venda de outra: %s", async (_n, call) => {
+    h.withTenant.mockResolvedValueOnce(false);
+    expect(code(await call())).toBe("FORBIDDEN");
+    expect(h.withTenant).toHaveBeenCalledTimes(1);
   });
 });
 

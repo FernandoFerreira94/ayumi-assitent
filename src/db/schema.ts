@@ -239,6 +239,8 @@ export const professionals = pgTable(
     payoutTo: text("payout_to").$type<"salon" | "professional">().notNull().default("salon"),
     /** Última vez que a dona salvou o vínculo (passo a passo do salão Empresa) */
     termsSavedAt: timestamp("terms_saved_at", { withTimezone: true }),
+    /** 0138: pode criar os próprios pacotes e promoções (null = segue o vínculo) */
+    canOwnOffers: boolean("can_own_offers"),
     /** Como a dona paga a profissional (0100) e o detalhe (chave Pix etc.), até 200 caracteres */
     payoutMethod: text("payout_method").$type<"pix" | "cash" | "transfer" | "other">(),
     payoutDetails: text("payout_details"),
@@ -888,6 +890,9 @@ export const packageTemplates = pgTable("package_templates", {
   active: boolean("active").notNull().default(true),
   /** 0054: venda pausada (continua na lista) */
   paused: boolean("paused").notNull().default(false),
+  /** 0138: só com estas profissionais (null = salão todo) e quem criou (null = a dona) */
+  professionalIds: uuid("professional_ids").array(),
+  createdByProfessionalId: uuid("created_by_professional_id"),
   createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
 });
 
@@ -905,6 +910,9 @@ export const promotions = pgTable("promotions", {
   endsOn: date("ends_on", { mode: "string" }),
   maxClients: smallint("max_clients"),
   paused: boolean("paused").notNull().default(false),
+  /** 0138: só com estas profissionais (null = salão todo) e quem criou (null = a dona) */
+  professionalIds: uuid("professional_ids").array(),
+  createdByProfessionalId: uuid("created_by_professional_id"),
   endedAt: timestamp("ended_at", { withTimezone: true }),
   /** excluída pela dona depois de usada: some da lista e para de valer; a linha fica para o histórico (0062) */
   deletedAt: timestamp("deleted_at", { withTimezone: true }),
@@ -1102,6 +1110,8 @@ export const clientPackages = pgTable(
     priceCents: integer("price_cents").notNull(),
     soldOn: date("sold_on", { mode: "string" }).notNull(),
     expiresOn: date("expires_on", { mode: "string" }),
+    /** 0138: cópia do escopo do modelo na venda */
+    professionalIds: uuid("professional_ids").array(),
     createdBy: text("created_by"),
     createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
     /** Venda por link (0128): valor ainda a receber; não nulo = link não pago */

@@ -14,6 +14,7 @@ import { canSeeMoney } from "@/features/team/access";
 import type { Tx } from "@/db/client";
 import { inClientScope, scopeFor } from "./scope";
 import { allInScope } from "./all-in-scope";
+import { maySeeSale } from "@/features/wallet/offer-actor";
 import { writableOrReadOnly } from "@/lib/writable";
 import {
   bulkDeletePreview,
@@ -269,7 +270,7 @@ export async function loadClientCard(id: string): Promise<ActionResult<ClientCar
         .filter((p) =>
           p.payState === "paid"
             ? (p.left > 0 && !p.expired) || (view.salonMoney && (p.balanceCents ?? 0) > 0)
-            : p.payState !== "cancelled",
+            : p.payState !== "cancelled" && maySeeSale(me, p.professionalIds),
         )
         .map((p) => {
           const sessions = {

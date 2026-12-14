@@ -37,6 +37,7 @@ const bia: TeamMember = {
     rentCents: null,
     rentPeriod: null,
     payoutTo: "salon",
+    canOwnOffers: null,
   },
   month: {
     services: 74,
@@ -162,6 +163,20 @@ describe("ProfessionalSheet", () => {
     fireEvent.click(screen.getByRole("button", { name: "Salvar" }));
     await waitFor(() => expect(actions.setMemberRole).toHaveBeenCalledWith("u-bia", "admin", bia.id));
     expect(actions.saveTerms).not.toHaveBeenCalled();
+  });
+
+  it("Planos: a chave nasce ligada para parceria, segue o vínculo e é salva quando a dona desliga", async () => {
+    sheet();
+    const chave = screen.getByRole("switch", { name: "Pode criar os próprios pacotes e promoções" });
+    expect(chave).toBeChecked();
+    fireEvent.click(screen.getByRole("radio", { name: /Vínculo CLT/ }));
+    expect(chave).not.toBeChecked();
+    fireEvent.click(screen.getByRole("radio", { name: /Parceria/ }));
+    fireEvent.click(chave);
+    fireEvent.click(screen.getByRole("button", { name: "Salvar" }));
+    await waitFor(() =>
+      expect(actions.saveTerms).toHaveBeenCalledWith(bia.id, expect.objectContaining({ canOwnOffers: false })),
+    );
   });
 
   it("a folha da própria dona não tem Papel nem Vínculo", () => {
