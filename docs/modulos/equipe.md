@@ -111,9 +111,9 @@
 | Recursos do salão | sim | não | não |
 
 ## Folha da profissional (segmento 1, Task 6)
-- `/equipe` (prancha telas 1 a 4 e desktop): `TeamList.tsx` (lista no celular, tabela Pessoa/Papel/Vínculo/Recebido/Este mês do `md` para cima; a gerente vê Pessoa/Papel/Acesso) e `ProfessionalSheet.tsx` (folha; painel à direita no desktop via `AdaptiveSheet`). Selos: Dona roxo, Profissional verde, Gerente âmbar, Pendente cinza (`RoleBadge`); bolinha com as iniciais na cor (`Dot`, cores de `services/catalog.SERVICE_COLORS`). Gerente sem profissional ligada aparece como "Recepção · não atende" (nome vem de `membersOf`, que agora traz `user.name`).
+- `/equipe`: `TeamList.tsx` (lista com resumo e perfil, ver "Lista com resumo e perfil") e `ProfessionalSheet.tsx` (folha de edição; painel à direita no desktop via `AdaptiveSheet`). Selos: Dona roxo, Profissional verde, Gerente âmbar, Pendente cinza (`RoleBadge`); bolinha com as iniciais na cor (`Dot`, cores de `services/catalog.SERVICE_COLORS`). Gerente ou recepção sem profissional ligada aparece na lista como "não atende", com o selo do papel (nome vem de `membersOf`, que agora traz `user.name`).
 - Folha: Nome e Cor, Horários (resumo; "Editar" abre o `HoursForm` dela), e só para a dona e fora da própria dona: Papel (com login ligado; `setMemberRole`), Vínculo (cada um abre os próprios campos: funcionária = salário + comissão %, parceira = % do salão com "fica com X%", aluguel = valor com máscara + período), Onde cai o dinheiro (conta da profissional desabilitada até o Mercado Pago) e "Este mês (mês)" (número grande: roxo a pagar, verde a receber; linhas por vínculo; comissão desligada = convite para Recursos). Trocar o vínculo mostra o aviso "recalcula o mês inteiro" e o toast de salvar repete. Um Salvar grava só o que mudou: `renameProfessional(id, { name, color? })` (sem `color` a cor fica), `setMemberRole`, `saveTerms`.
-- O servidor só manda `terms`, `userId` e `month` para a dona (`team.terms`); o mês vem de `loadCommissions` só com `commissionEnabled`. `CommissionRow.workedDays` (dias com atendimento concluído dentro do período) alimenta "Dias trabalhados".
+- O servidor só manda `terms`, `userId` e `month` para a dona (`team.terms`); o mês vem de `loadCommissions` (também com a comissão desligada, por causa do recebido; a linha da própria dona é pedida pelo id). `CommissionRow.workedDays` (dias com atendimento concluído dentro do período) alimenta "Dias trabalhados".
 - Horários de outra profissional: `hours/actions.saveWorkingHours` aceita `professional-id` só de quem tem `team.manage` (dona e gerente) e confere que a profissional é do salão (RLS; senão `NOT_FOUND`). A profissional continua só com o dela.
 - Testes: `tests/unit/professional-sheet.test.tsx`, `tests/db/team-sheet-actions.test.ts`, `tests/db/commission.test.ts`.
 
@@ -138,7 +138,7 @@
 ## Equipe e Recursos fora de Ajustes (segmento 2A)
 - Rotas: `app/(app)/equipe` e `app/(app)/recursos` (mesmas páginas de antes). `/ajustes/equipe` e `/ajustes/recursos` só redirecionam, preservando a query (passo a passo, push e favoritos antigos). Ajustes ficou só para configurar; acompanhar a equipe é a Gestão ([gestao.md](gestao.md)).
 - Menu por intenção (`nav-items.navFor`): Equipe e Recursos no grupo Gestão; com 2+ ativas a dona vê o selo Admin em Recursos (e Financeiro, Planos). A gerente vê Equipe; a profissional, nenhum dos dois.
-- `/equipe?p=<id>` abre a folha da profissional (a `TeamList` lê o `?p=` ao montar); é o destino de "Vínculo e comissão" na folha da Gestão.
+- `/equipe?p=<id>` abre o perfil do profissional (a `TeamList` lê o `?p=` ao montar); é o destino de "Vínculo e comissão" na folha da Gestão.
 - e2e: `tests/e2e/equipe.spec.ts` chega à Equipe pelo menu do avatar e confere `/ajustes/equipe?x=1` → `/equipe?x=1`; a gerente em `/recursos` cai em `/agenda`. Ajudantes em `tests/e2e/salao.ts`.
 
 ## Textos neutros (03/12, merge da main)
@@ -147,7 +147,7 @@
 ## Período do fechamento e "Como recebe" (segmento 2B, Task 3, migration 0100)
 - `tenant_features.payroll_period` (`weekly` | `biweekly` | `semimonthly` | `monthly`, padrão mensal) e `payroll_anchor` (segunda de partida da quinzena de 2 semanas). `Features.payrollPeriod/payrollAnchor` em `salon/features.ts`; `setPayrollConfig` zera a âncora fora do `biweekly` e, sem âncora, grava a segunda da semana atual.
 - Action `setPayrollPeriod(kind, anchor?)` em `salon/actions.ts` (`payroll.manage`, só a dona; grava mesmo com a comissão desligada). Tela: linha "Fechamento da equipe" em Recursos (`salon/PayrollPeriodRow.tsx`, folha com as 4 opções), só com a comissão ligada.
-- `professionals.payout_method/payout_details`: regra pura em `team/payout.ts` (`validatePayout`: Pix 1–140, transferência e outro exigem detalhe até 200, dinheiro grava null). `savePayout` (`payroll.manage`) e `listPayouts`/`writePayout` em `team/core.ts`. A folha da profissional ganha a seção "Como recebe" e a tabela desktop da Equipe a coluna, só para a dona: o servidor não manda o dado à gerente.
+- `professionals.payout_method/payout_details`: regra pura em `team/payout.ts` (`validatePayout`: Pix 1–140, transferência e outro exigem detalhe até 200, dinheiro grava null). `savePayout` (`payroll.manage`) e `listPayouts`/`writePayout` em `team/core.ts`. A folha da profissional ganha a seção "Como recebe" e o perfil na Equipe a linha "Como recebe", só para a dona: o servidor não manda o dado à gerente.
 - LGPD: "Baixar meus dados" ganhou a planilha `equipe` (nome, como recebe, dados de pagamento); o dado some com a profissional/conta pela cascata do salão (desativar uma profissional só a esconde, o dado fica).
 - Testes: `tests/unit/payout.test.ts`, `tests/db/payroll-config.test.ts`.
 
@@ -178,3 +178,12 @@
 - `professionals.can_own_offers` ("Pode criar os próprios pacotes e promoções"): grupo "Planos" da `ProfessionalSheet`, gravada por `saveTerms` (só a dona). null = segue o vínculo (parceira e aluguel podem, CLT não).
 - `/planos` saiu de `HIDDEN_FOR_PROFESSIONAL`: página e menu usam `canOpenPlans(role, chave)` (`menu-data.ownsOffers`). Regras em `carteira.md`, "Escopo por profissional".
 - Desligar a chave ou desativar a profissional pausa ofertas (`features/wallet/offer-actor.ts`).
+
+## Lista com resumo e perfil (13/12)
+- Spec e plano: `docs/superpowers/specs/2026-12-13-equipe-lista-perfil-design.md` (variação B da prancha). Sem migration.
+- Lista (`team/TeamRow.tsx`): vínculo (só a dona), "agora" (Atendendo · cliente até HH / N hoje · livre às HH / Folga hoje / Ainda sem acesso ao app / Desativado), valor do mês (a pagar / a receber; a dona, sem saldo ou sem comissão = recebido), "N atend." e ocupação. Gerente vê só atendimentos e ocupação.
+- Perfil (`team/TeamProfile.tsx` + `TeamChart.tsx`): a partir de `lg` fica aberto ao lado da lista (em 768 px, com o menu lateral, não cabe); abaixo disso sobe numa folha. Números, gráfico de 6 meses contra a média dos ativos (SVG nativo), "Ver na Gestão" e o cadastro em seções. "Agendar" (só em duas colunas) usa `openNewAppointment({ professionalId })`.
+- "Editar", "Convidar" e "Desativar" abrem a `ProfessionalSheet` na seção (`focus: EditSection`, ids `sec-*`); Salvar e Cancelar voltam ao perfil. Convite de gerente pendente é uma linha da lista com "Cancelar"; "Convidar gerente" fica embaixo dela (o cartão "Gerentes" saiu).
+- Regras puras em `team/overview.ts` (`nowStatus`, `positions`, `teamAverage`, `delta`, `rowMoney`); leitura em `team/overview-server.loadTeamOverview` (sem centavos; reaproveita `management` `proStats`/`blocksIn`/`openMinutes`).
+- Posição = colocação no mês por concluídos entre ativos (empate divide; com 1 ativo não há). Folga = sem expediente hoje depois de pausa e bloqueios e sem atendimento. Falta não entra no "agora" nem na contagem de hoje.
+- Testes: `tests/unit/team-overview.test.ts`, `tests/unit/team-list-overview.test.tsx`, `tests/db/team-overview.test.ts`, `tests/e2e/equipe.spec.ts`.

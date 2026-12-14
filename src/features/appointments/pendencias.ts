@@ -10,6 +10,7 @@ export const appointmentRows = (tx: Tx) =>
   tx
     .select({
       id: appointments.id,
+      professionalId: appointments.professionalId,
       startsAt: appointments.startsAt,
       endsAt: appointments.endsAt,
       priceCents: appointments.priceCents,

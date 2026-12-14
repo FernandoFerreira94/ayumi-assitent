@@ -11,7 +11,7 @@ import type { BookingOptions } from "./options";
 /** Evento que o "Novo" do nav dispara: abre a folha por cima da tela atual, sem navegar. */
 export const OPEN_NEW_APPOINTMENT = "ayumi:novo-agendamento";
 
-/** O que já vem escolhido ao abrir: cliente (em Clientes) ou dia, horário e serviço (em Vagas). */
+/** O que já vem escolhido ao abrir: cliente (em Clientes), dia, horário e serviço (em Vagas) ou quem atende (em Equipe). */
 export type BookingPreset = {
   clientId?: string;
   date?: string;

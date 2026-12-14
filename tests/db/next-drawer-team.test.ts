@@ -46,12 +46,12 @@ d("gaveta dos próximos por profissional (Postgres real)", () => {
   });
 
   const choices = () => [
-    { id: ana, label: "Ana" },
-    { id: bia, label: "Bia" },
-    { id: cris, label: "Cris" },
+    { id: ana, label: "Ana", color: "lav" as const },
+    { id: bia, label: "Bia", color: "lav" as const },
+    { id: cris, label: "Cris", color: "lav" as const },
   ];
 
-  const run = (scope: { filterId: string | undefined; choices: { id: string; label: string }[] }, opts: { professionalId?: string; seeMoney?: boolean } = {}) =>
+  const run = (scope: { filterId: string | undefined; choices: { id: string; label: string; color: "lav" }[] }, opts: { professionalId?: string; seeMoney?: boolean } = {}) =>
     withTenant(T, async (tx) => {
       const rows = await listDay(tx, dayRange(date), scope.filterId);
       return loadDrawer(tx, { rows, date, now, scope: { ...scope, defaultId: undefined }, seeMoney: opts.seeMoney ?? true, professionalId: opts.professionalId });
