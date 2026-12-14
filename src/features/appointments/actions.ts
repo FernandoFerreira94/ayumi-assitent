@@ -508,6 +508,7 @@ export async function setAgendaFilter(professionalId: string | null): Promise<Ac
   else return fail("VALIDATION");
   revalidatePath("/agenda");
   revalidatePath("/calendario");
+  revalidatePath("/vagas");
   return ok();
 }
 
