@@ -15,6 +15,7 @@ import {
 import { fail, ok, type ActionResult, type ErrorCode } from "@/lib/errors";
 import { requireTenant } from "@/lib/tenant";
 import { canAs, type Actor } from "@/features/team/permissions";
+import { canSeeMoney } from "@/features/team/access";
 import { inClientScope, scopeFor } from "@/features/clients/scope";
 import { writableOrReadOnly } from "@/lib/writable";
 import { z } from "zod";
@@ -644,7 +645,8 @@ export async function loadRunningPromotions(clientId?: string): Promise<ActionRe
 export async function loadClientPackages(
   clientId: string,
 ): Promise<ActionResult<{ packages: PackageOnHand[]; boughtTemplateIds: string[]; pendingServiceIds: string[] }>> {
-  const { tenantId } = await requireTenant();
+  const me = await requireTenant();
+  const { tenantId } = me;
   if (!z.string().uuid().safeParse(clientId).success) return fail("VALIDATION", "clientId");
   try {
     return await withTenant(tenantId, async (tx) => {
@@ -656,6 +658,8 @@ export async function loadClientPackages(
       return ok({
         packages: rows
           .filter((p) => p.usable > 0)
+          // Dinheiro do salão é só da dona; o pacote ainda não pago leva o preço da venda, como na ficha
+          .map((p) => (canSeeMoney(me.role) || p.pending ? p : { ...p, priceCents: 0 }))
           .map(({ id, name, serviceIds, sessionsTotal, priceCents, expiresOn, left, usable, pending }) => ({
             id,
             name,

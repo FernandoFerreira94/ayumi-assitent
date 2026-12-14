@@ -1691,7 +1691,8 @@ function ReviewStep(props: {
                 {sessionUseText({ n: props.pkg.total - props.pkg.left, total: props.pkg.total, left: props.pkg.left })}
               </b>
               {props.usePkg
-                ? `${formatBRL(props.pkg.valueCents)} já pago pelo pacote${
+                ? // Sem valor: quem não vê o dinheiro do salão recebe o pacote pago sem preço
+                  `${props.pkg.valueCents > 0 ? `${formatBRL(props.pkg.valueCents)} já pago` : "Coberto"} pelo pacote${
                     props.owedCents > 0 ? ` · falta ${formatBRL(props.owedCents)}` : ""
                   }`
                 : "Desligado: cobra o serviço normal e a sessão fica no pacote."}

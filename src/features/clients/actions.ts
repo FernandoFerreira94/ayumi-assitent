@@ -13,6 +13,7 @@ import { ownAgendaId, type Actor } from "@/features/team/permissions";
 import { canSeeMoney } from "@/features/team/access";
 import type { Tx } from "@/db/client";
 import { inClientScope, scopeFor } from "./scope";
+import { allInScope } from "./all-in-scope";
 import { writableOrReadOnly } from "@/lib/writable";
 import {
   bulkDeletePreview,
@@ -130,13 +131,6 @@ const validIds = (ids: unknown): ids is string[] =>
   ids.every((id) => typeof id === "string" && isUuid(id));
 
 export type BulkDeletePreview = { found: number; anonymize: number; future: number };
-
-/** Profissional só edita e exclui quem está no recorte dela (dona e gerente: sem recorte, sem consulta). */
-async function allInScope(tx: Tx, me: Actor, ids: string[]): Promise<boolean> {
-  const scopeId = await scopeFor(tx, me);
-  for (const id of ids) if (!(await inClientScope(tx, id, scopeId))) return false;
-  return true;
-}
 
 /** Para o diálogo de confirmação: quantas saem de vez, quantas viram "Cliente removida". */
 export async function previewDeleteClients(ids: string[]): Promise<ActionResult<BulkDeletePreview>> {

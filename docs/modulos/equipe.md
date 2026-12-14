@@ -49,7 +49,8 @@
 - Só a dona: conectar o Mercado Pago (rotas `connect`/`callback`), modo do sinal, cartão, desconectar, produtos e estoque (`salon.settings`), presente e oferta de aniversário (`salon.settings`), meta do mês, restante do pacote e cancelar venda (`finance.salon`).
 - Profissional não age no que é de outra: cobrança do sinal e do restante, concluir com produtos, mensagens do atendimento (`features/team/appointment-access.mayActOnAppointment`), foto na conversa, editar e excluir cliente fora do recorte.
 - Remarcar usa expediente e ocupação da profissional do atendimento (`loadRescheduleOptions`).
-- Em aberto: sincronizar/comparar contatos do Google ainda vale para todas as clientes do salão.
+- Contatos do Google: a profissional só liga, atualiza, é avisada e responde sobre clientes do recorte dela (`features/clients/all-in-scope`).
+- Agendar (`loadClientPackages`): fora da dona, o pacote pago vai sem preço ("Coberto pelo pacote"); o pendente leva o preço da venda.
 - Teste: `tests/unit/empresa-review.test.ts`.
 
 ## Calendários por profissional (task A4, migration 0076)
