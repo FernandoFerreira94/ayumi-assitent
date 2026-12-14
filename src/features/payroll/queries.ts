@@ -4,10 +4,10 @@ import { isUuid } from "@/lib/uuid";
 import { withTenant, type Tx } from "@/db/client";
 import { payrollAdjustments, payrollClosings, payrollLines, payrollReceipts, professionals } from "@/db/schema";
 import { getFeatures } from "@/features/salon/features";
-import { commissionsInRange } from "@/features/team/commission";
+import { baseCentsOf, commissionsInRange } from "@/features/team/commission";
 import { ownerProfessionalOf } from "@/features/team/commission-server";
 import { listTerms } from "@/features/team/core";
-import type { Terms } from "@/features/team/terms";
+import { shareOf, type Terms } from "@/features/team/terms";
 import { canAs, type Actor } from "@/features/team/permissions";
 import { addDays, dayRange, todayStr } from "@/lib/dates";
 import { owedCents, lineTotal, type DraftAdjustment, type DraftLine, type Direction } from "./compute";
@@ -186,6 +186,75 @@ export const periodKindOf = (
   f: { payrollPeriod: PayrollPeriodKind },
 ): PayrollPeriodKind => pro.payrollPeriod ?? f.payrollPeriod;
 
+/** Dia (fuso do salão) do primeiro atendimento concluído ou lançamento dela. */
+async function firstActivityOf(tx: Tx, professionalId: string): Promise<string | null> {
+  const [row] = (await tx.execute(sql`
+    select to_char(least(
+      (select min(starts_at) from appointments where professional_id = ${professionalId} and status = 'done'),
+      -- o sinal retido de uma falta é lançado depois do dia em que ele conta
+      (select min(least(l.occurred_at, a.starts_at)) from client_ledger l join appointments a on a.id = l.appointment_id
+        where a.professional_id = ${professionalId})
+    ) at time zone 'America/Sao_Paulo', 'YYYY-MM-DD') as day`)) as unknown as { day: string | null }[];
+  return row?.day ?? null;
+}
+
+/** O primeiro período ainda não fechado dela. */
+async function firstOpenPeriod(
+  tx: Tx,
+  professionalId: string,
+  lastEnd: string | null,
+  today: string,
+  kind: PayrollPeriodKind,
+  anchor: string | null,
+): Promise<Period> {
+  const firstActivity = lastEnd ? null : await firstActivityOf(tx, professionalId);
+  return nextOpenPeriod(lastEnd, today, kind, anchor, firstActivity);
+}
+
+/** Há o que acertar no período, sem contar ajustes. Falta com sinal retido conta, mesmo sem atendimento concluído. */
+const hasActivity = (bond: Terms["bond"], receivedCents: number, f: Figures): boolean =>
+  bond === "rent" ? f.rentCents > 0 || f.heldCents !== 0 : receivedCents > 0 || f.shareCents !== 0;
+
+/**
+ * Pula os períodos terminados e sem nada antes do primeiro com atividade (nada fecha um período vazio sozinho). Sem
+ * atividade adiante, fica o primeiro. Lê os atendimentos uma vez, seja qual for o número de períodos vazios.
+ */
+async function periodToPay(
+  tx: Tx,
+  professionalId: string,
+  terms: Terms,
+  first: Period,
+  today: string,
+  kind: PayrollPeriodKind,
+  anchor: string | null,
+): Promise<{ period: Period; skipped: Period[] }> {
+  const from = dayRange(addDays(first.start, -RENT_LOOKBACK_DAYS))[0];
+  const to = dayRange(today)[1];
+  const days = (await tx.execute(sql`
+    select to_char(a.starts_at at time zone 'America/Sao_Paulo', 'YYYY-MM-DD') as day,
+      bool_or(a.status = 'done') as worked,
+      sum(${baseCentsOf()})::int as received, sum(${baseCentsOf("salon")})::int as held
+    from appointments a
+    where a.professional_id = ${professionalId} and a.status in ('done', 'no_show')
+      and a.starts_at >= ${from.toISOString()}::timestamptz and a.starts_at < ${to.toISOString()}::timestamptz
+    group by 1`)) as unknown as { day: string; worked: boolean; received: number; held: number }[];
+  const workedDays = days.filter((d) => d.worked).map((d) => d.day);
+
+  const skipped: Period[] = [];
+  for (let period = first; ; period = nextOpenPeriod(period.end, today, kind, anchor, null)) {
+    const inside = days.filter((d) => d.day >= period.start && d.day <= period.end);
+    const received = inside.reduce((s, d) => s + d.received, 0);
+    const figures = {
+      shareCents: shareOf(terms, received).professionalCents,
+      heldCents: inside.reduce((s, d) => s + d.held, 0),
+      rentCents: rentForClosing(terms, period, workedDays),
+    };
+    if (hasActivity(terms.bond, received, figures)) return { period, skipped };
+    if (!isClosable(period, today)) return { period: first, skipped: [] };
+    skipped.push(period);
+  }
+}
+
 export type ProClosingPreview = {
   professionalId: string;
   period: Period;
@@ -197,8 +266,7 @@ export type ProClosingPreview = {
 
 /**
  * Período em aberto de uma profissional e a linha calculada agora. Null: comissão desligada, a dona ou id de fora.
- * Um período terminado sem nada a acertar é pulado quando um posterior tem linha: senão o que veio depois nunca
- * apareceria para pagar (nada fecha um período vazio sozinho).
+ * O período é escolhido pela atividade (`periodToPay`); os ajustes pendentes entram no escolhido.
  */
 export async function draftOpenPeriodFor(
   tx: Tx,
@@ -215,7 +283,6 @@ export async function draftOpenPeriodFor(
   if (!pro) return null;
   const lastEnd = await lastClosedEndOf(tx, professionalId);
   const kind = periodKindOf(pro, features);
-  const periodAfter = (end: string | null) => nextOpenPeriod(end, today, kind, features.payrollAnchor);
   const [manual, corrections] = await Promise.all([
     tx
       .select()
@@ -234,16 +301,12 @@ export async function draftOpenPeriodFor(
     ...manual.map((m) => ({ id: m.id, amountCents: m.amountCents, reason: m.reason, source: "manual" as const })),
     ...(corrections.get(professionalId) ?? []),
   ];
-  const draftOf = (period: Period) => draftPeriod(tx, professionalId, pro.name, ownerId, today, period, pending);
-
-  const first = await draftOf(periodAfter(lastEnd));
-  const skipped: Period[] = [];
-  let draft = first;
-  while (!draft.line && draft.closable) {
-    skipped.push(draft.period);
-    draft = await draftOf(periodAfter(draft.period.end));
-  }
-  return draft.line ? { ...draft, skipped } : first;
+  const first = await firstOpenPeriod(tx, professionalId, lastEnd, today, kind, features.payrollAnchor);
+  const terms = (await listTerms(tx)).get(professionalId);
+  const { period, skipped } = terms
+    ? await periodToPay(tx, professionalId, terms, first, today, kind, features.payrollAnchor)
+    : { period: first, skipped: [] };
+  return { ...(await draftPeriod(tx, professionalId, pro.name, ownerId, today, period, pending)), skipped };
 }
 
 async function draftPeriod(
@@ -265,11 +328,8 @@ async function draftPeriod(
   const row = rows.find((r) => r.professionalId === professionalId);
   const adjustCents = adjustments.reduce((s, a) => s + a.amountCents, 0);
   const f = figures.get(professionalId) ?? { shareCents: 0, rentCents: 0, heldCents: 0 };
-  // Fica sem linha quem não tem nada a acertar: aluguel ainda não cobrado, sem recebido nem parte, ajustes que se
-  // anulam. Falta com sinal retido conta (recebido > 0 sem atendimento concluído).
-  const keep =
-    adjustCents !== 0 ||
-    (t.bond === "rent" ? f.rentCents > 0 || f.heldCents !== 0 : (row?.receivedCents ?? 0) > 0 || f.shareCents !== 0);
+  // Fica sem linha quem não tem nada a acertar: aluguel ainda não cobrado, sem recebido nem parte, ajustes que se anulam
+  const keep = adjustCents !== 0 || hasActivity(t.bond, row?.receivedCents ?? 0, f);
   if (!keep) return { ...base, line: null };
   return {
     ...base,
@@ -318,7 +378,7 @@ export async function draftOpenPeriod(
   // O período mostrado é o que termina primeiro; sem linha, o do salão
   const period =
     drafts.map((d) => d.period).sort((a, b) => a.end.localeCompare(b.end))[0] ??
-    nextOpenPeriod(null, today, features.payrollPeriod, features.payrollAnchor);
+    nextOpenPeriod(null, today, features.payrollPeriod, features.payrollAnchor, null);
   return {
     period,
     lines,
@@ -348,8 +408,9 @@ export async function payrollPeriodsOf(
     .where(coveringPro(professionalId))
     .orderBy(desc(payrollClosings.periodEnd))
     .limit(2);
+  const kind = periodKindOf({ payrollPeriod: pro?.payrollPeriod ?? null }, features);
   return {
-    open: nextOpenPeriod(last?.end ?? null, today, periodKindOf({ payrollPeriod: pro?.payrollPeriod ?? null }, features), features.payrollAnchor),
+    open: await firstOpenPeriod(tx, professionalId, last?.end ?? null, today, kind, features.payrollAnchor),
     last: last ?? null,
     beforeLast: beforeLast ?? null,
   };

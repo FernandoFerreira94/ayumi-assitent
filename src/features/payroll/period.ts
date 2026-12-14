@@ -38,8 +38,12 @@ export function periodContaining(date: string, kind: PayrollPeriodKind, anchor: 
   return { start: `${ym}-01`, end: monthEnd(date) };
 }
 
+/** Sem fechamento anterior não se volta mais que isto: o histórico antigo pode já ter sido pago por fora. */
+const FIRST_PERIOD_LOOKBACK_DAYS = 62;
+
 /**
- * Próximo período a fechar. Depois de uma troca de regra o primeiro pode ser mais curto, mas começa sempre no dia
+ * Próximo período a fechar. Sem fechamento anterior, é o da primeira atividade (`firstActivity`; sem ela, o de hoje).
+ * Depois de uma troca de regra o primeiro pode ser mais curto, mas começa sempre no dia
  * seguinte ao último fechado: sem buraco e sem sobreposição.
  */
 export function nextOpenPeriod(
@@ -47,8 +51,13 @@ export function nextOpenPeriod(
   today: string,
   kind: PayrollPeriodKind,
   anchor: string | null,
+  firstActivity: string | null,
 ): Period {
-  if (!lastClosedEnd) return periodContaining(today, kind, anchor);
+  if (!lastClosedEnd) {
+    const floor = addDays(today, -FIRST_PERIOD_LOOKBACK_DAYS);
+    const first = firstActivity && firstActivity < today ? firstActivity : today;
+    return periodContaining(first > floor ? first : floor, kind, anchor);
+  }
   const start = addDays(lastClosedEnd, 1);
   return { start, end: periodContaining(start, kind, anchor).end };
 }

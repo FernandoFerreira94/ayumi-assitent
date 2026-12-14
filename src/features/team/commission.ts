@@ -47,6 +47,11 @@ type Raw = {
 
 const num = (v: string | null) => (v == null ? null : Number(v));
 
+/** O que um atendimento concluído ou falta (alias `a`) conta: o pago do concluído ou o sinal retido da falta. */
+export const baseCentsOf = (payee?: "salon") => sql`case when a.status = 'done' then ${paidCentsOf(sql`a.id`, payee)}
+  else coalesce((select sum(l.amount_cents) from client_ledger l where l.appointment_id = a.id and l.kind = 'retained'
+                 ${payee ? sql`and l.payee = ${payee}` : sql``}), 0) end`;
+
 /**
  * Comissão de cada profissional no período `[from, to)` (consulta agregada, sem tabela de resumo). Entram as
  * ativas e as que tiveram atendimento no período. Base (§6.2): concluído conta `paidCentsOf`; falta conta o sinal
@@ -68,12 +73,8 @@ export async function commissionsInRange(
     select p.id, p.display_name as name, p.bond, p.commission_pct, p.salon_pct, p.salary_cents, p.rent_cents,
       p.rent_period, p.payout_to,
       (count(a.id) filter (where a.status = 'done'))::int as services,
-      coalesce(sum(case when a.status = 'done' then ${paidCentsOf(sql`a.id`)}
-        else coalesce((select sum(l.amount_cents) from client_ledger l
-                       where l.appointment_id = a.id and l.kind = 'retained'), 0) end), 0)::int as received,
-      coalesce(sum(case when a.status = 'done' then ${paidCentsOf(sql`a.id`, "salon")}
-        else coalesce((select sum(l.amount_cents) from client_ledger l
-                       where l.appointment_id = a.id and l.kind = 'retained' and l.payee = 'salon'), 0) end), 0)::int as held,
+      coalesce(sum(${baseCentsOf()}), 0)::int as received,
+      coalesce(sum(${baseCentsOf("salon")}), 0)::int as held,
       -- dias trabalhados com uma semana de folga em cada ponta: a semana do aluguel é do mês da quinta dela
       coalesce((select array_agg(distinct to_char(x.starts_at at time zone 'America/Sao_Paulo', 'YYYY-MM-DD'))
         from appointments x where x.professional_id = p.id and x.status = 'done'

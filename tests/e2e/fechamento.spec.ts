@@ -51,7 +51,7 @@ test("dona paga a quinzena pela aba Equipe, com comprovante; a profissional vê 
   const ultimoFechado = addDays(hoje, -40);
   const inicio = addDays(ultimoFechado, 1);
   // Como o app: o período aberto começa no dia seguinte ao último fechado e termina no fim da quinzena
-  const periodo = nextOpenPeriod(ultimoFechado, hoje, "semimonthly", null);
+  const periodo = nextOpenPeriod(ultimoFechado, hoje, "semimonthly", null, null);
   expect(periodo.start).toBe(inicio);
   expect(periodo.end < hoje).toBe(true);
   await sql`insert into payroll_closings (tenant_id, period_start, period_end, closed_by)
