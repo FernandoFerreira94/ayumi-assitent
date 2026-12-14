@@ -28,6 +28,7 @@ const terms = {
   rentCents: null,
   rentPeriod: null,
   payoutTo: "salon" as const,
+  canOwnOffers: null,
 };
 const month = (received: number, balance: number) => ({
   services: 38,
