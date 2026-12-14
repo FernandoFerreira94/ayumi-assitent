@@ -80,8 +80,17 @@ function Choice({
 
 const EMPTY = { name: "", fullName: "", birthDate: "", instagram: "", phone: "", email: "" };
 
-/** Folha "Novo profissional": cadastro completo e convite enviado em um toque. */
-export function NewProfessionalForm({ salonWeek, onDone }: { salonWeek: Day[]; onDone: () => void }) {
+/** Profissional em "Adicionar pessoa": cadastro completo e convite enviado em um toque. */
+export function NewProfessionalForm({
+  salonWeek,
+  onDone,
+  rolePicker,
+}: {
+  salonWeek: Day[];
+  onDone: () => void;
+  /** Escolha do papel em "Adicionar pessoa": some no ajuste de horário e depois de salvar */
+  rolePicker?: ReactNode;
+}) {
   const [v, setV] = useState(EMPTY);
   const [profession, setProfession] = useState("");
   const [other, setOther] = useState("");
@@ -95,7 +104,13 @@ export function NewProfessionalForm({ salonWeek, onDone }: { salonWeek: Day[]; o
 
   if (sent)
     return (
-      <InviteResult professionalId={sent.id} name={v.name.trim()} phone={v.phone} result={sent.invite} onDone={onDone} />
+      <InviteResult
+        professionalId={sent.id}
+        name={v.name.trim()}
+        phone={v.phone}
+        result={sent.invite}
+        onDone={onDone}
+      />
     );
 
   if (adjusting)
@@ -162,6 +177,7 @@ export function NewProfessionalForm({ salonWeek, onDone }: { salonWeek: Day[]; o
 
   return (
     <form noValidate onSubmit={submit} className="grid gap-4 pb-2 md:grid-cols-2 md:items-start">
+      {rolePicker ? <div className="md:col-span-2">{rolePicker}</div> : null}
       <div className="grid gap-3">
         <div className="flex items-center gap-3">
           <PhotoPicker value={photo} onPick={setPhoto} />
@@ -186,7 +202,12 @@ export function NewProfessionalForm({ salonWeek, onDone }: { salonWeek: Day[]; o
           <span className={label}>Profissão</span>
           <div role="radiogroup" aria-label="Profissão" className="flex flex-wrap gap-2">
             {[...PROFESSIONS, OTHER].map((p) => (
-              <Choice key={p} on={profession === p} onPick={() => setProfession(p)} className="rounded-full px-4 text-sm">
+              <Choice
+                key={p}
+                on={profession === p}
+                onPick={() => setProfession(p)}
+                className="rounded-full px-4 text-sm"
+              >
                 {p}
               </Choice>
             ))}
@@ -207,7 +228,12 @@ export function NewProfessionalForm({ salonWeek, onDone }: { salonWeek: Day[]; o
           <span className={label}>Vínculo</span>
           <div role="radiogroup" aria-label="Vínculo" className="grid grid-cols-3 gap-2">
             {BOND_CARDS.map((b) => (
-              <Choice key={b.id} on={bond === b.id} onPick={() => setBond(b.id)} className="rounded-2xl px-1 py-2 text-sm">
+              <Choice
+                key={b.id}
+                on={bond === b.id}
+                onPick={() => setBond(b.id)}
+                className="rounded-2xl px-1 py-2 text-sm"
+              >
                 <span className="block">{b.title}</span>
                 <span className="block text-xs font-semibold text-muted">{b.hint}</span>
               </Choice>

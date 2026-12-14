@@ -71,16 +71,31 @@ describe("navFor", () => {
     expect(admins(groups)).toEqual([]);
   });
 
-  it("profissional: grupo Meu trabalho com Meus números e Clientes; Agenda só Calendário", () => {
+  it("profissional: grupo Meu trabalho com Meus números e Clientes; Agenda com Calendário e Vagas", () => {
     for (const activePros of [1, 3]) {
       const groups = navFor("professional", activePros);
       expect(shape(groups)).toEqual([
         "Início[Painel,Pendências]",
-        "Agenda[Calendário]",
-        "Meu trabalho[Meus números,Clientes]",
+        "Agenda[Calendário,Vagas]",
+        "Meu trabalho[Meus números,Meus serviços,Clientes]",
         "Conta[Ajustes]",
       ]);
       expect(admins(groups)).toEqual([]);
+    }
+  });
+
+  it("recepção: balcão com Clientes e Meu caixa, sem Gestão, Financeiro, Equipe e Serviços", () => {
+    expect(shape(navFor("reception", 3))).toEqual([
+      "Início[Painel,Pendências]",
+      "Agenda[Calendário,Agendamentos,Vagas]",
+      "Balcão[Clientes,Meu caixa]",
+      "Conta[Ajustes]",
+    ]);
+  });
+
+  it("Meu caixa só aparece para a recepção", () => {
+    for (const role of ["owner", "admin", "professional"] as const) {
+      expect(navFor(role, 3).flatMap((g) => g.items.map((i) => i.href))).not.toContain("/meu-caixa");
     }
   });
 

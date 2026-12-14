@@ -43,7 +43,7 @@ export async function profissionalDoSalao(page: import("@playwright/test").Page,
  */
 export async function adicionarProfissional(page: import("@playwright/test").Page, nome: string) {
   const email = `${randomUUID()}@e2e.test`;
-  await page.getByRole("button", { name: "Adicionar profissional" }).click();
+  await page.getByRole("button", { name: "Adicionar pessoa" }).click();
   const sheet = page.getByRole("dialog");
   await sheet.getByLabel("Como aparece na agenda").fill(nome);
   await sheet.getByLabel("Nome completo").fill(`${nome} Silva`);

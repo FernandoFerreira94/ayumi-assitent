@@ -2,6 +2,7 @@
 
 import Link from "next/link";
 import { Icon, type IconName } from "@/components/ui/Icon";
+import { ProClientsBlock } from "./ProClientsBlock";
 import { delta, rowMoney } from "./overview";
 import { payoutLine } from "./payout";
 import {
@@ -65,6 +66,7 @@ export function TeamProfile({
   monthLabel,
   onEdit,
   onDeactivate,
+  onChanged,
   onBook,
 }: {
   t: TeamMember;
@@ -75,6 +77,8 @@ export function TeamProfile({
   monthLabel: string;
   onEdit: (section: EditSection) => void;
   onDeactivate: () => void;
+  /** Recarrega a tela depois do pedido de clientes */
+  onChanged: () => void;
   /** Só no desktop: agenda já com quem está no perfil */
   onBook?: () => void;
 }) {
@@ -167,6 +171,8 @@ export function TeamProfile({
         </div>
       ) : null}
 
+      {t.clients ? <ProClientsBlock professionalId={t.id} clients={t.clients} onChanged={onChanged} /> : null}
+
       <h3 className={`${label} pt-1`}>Cadastro</h3>
       <div className="grid gap-2 @lg:grid-cols-2">
         <Section icon="pencil" title="Nome e cor" value={t.name} onClick={() => onEdit("name")} />
@@ -183,7 +189,7 @@ export function TeamProfile({
           <Section
             icon="shield"
             title="Papel"
-            value={`${t.role === "admin" ? "Gerente" : "Profissional"} · entra no app`}
+            value={`${t.role === "admin" ? "Gerente" : t.role === "reception" ? "Recepção" : "Profissional"} · entra no app`}
             onClick={() => onEdit("role")}
           />
         ) : null}

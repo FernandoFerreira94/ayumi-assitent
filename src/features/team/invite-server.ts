@@ -7,7 +7,7 @@ import type { Bond } from "./terms";
 
 export type InvitePreview = {
   salon: string;
-  role: "admin" | "professional";
+  role: "admin" | "professional" | "reception";
   professionalName: string | null;
   /** E-mail para o qual o convite foi feito (null = qualquer conta) */
   email: string | null;

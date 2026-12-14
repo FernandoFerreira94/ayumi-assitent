@@ -74,6 +74,20 @@ function refresh() {
   revalidatePath("/calendario");
 }
 
+export async function addProfessional(input: { name: string }): Promise<ActionResult<{ id: string }>> {
+  const p = nameSchema.safeParse(input);
+  if (!p.success) return fail("VALIDATION", "name");
+  const me = await manager();
+  if (!me) return fail("FORBIDDEN");
+  try {
+    const res = await withTenant(me.tenantId, (tx) => createProfessional(tx, me.tenantId, { name: p.data.name }));
+    if (res.ok) refresh();
+    return res;
+  } catch {
+    return fail("UNKNOWN");
+  }
+}
+
 const colorKeys = Object.keys(SERVICE_COLORS) as [ServiceColor, ...ServiceColor[]];
 const renameSchema = nameSchema.extend({ color: z.enum(colorKeys).nullable().optional() });
 
@@ -137,19 +151,19 @@ export async function removeProfessional(
 
 const roleSchema = z.object({
   userId: z.string().min(1).max(200),
-  role: z.enum(["admin", "professional"]),
+  role: z.enum(["admin", "professional", "reception"]),
   professionalId: z.string().uuid().optional(),
 });
 
 /**
- * Dona troca o papel de quem já entrou: profissional ↔ gerente (`team.terms`, só ela). O papel de dona não muda.
+ * Dona troca o papel de quem já entrou: profissional, gerente ou recepção (`team.terms`, só ela). O papel de dona não muda.
  * Voltar para profissional exige uma profissional livre: a que o login já tinha ou `professionalId`.
  * `memberships` não tem RLS (só o dono do banco lê): o filtro de salão vai na escrita; a profissional é conferida
  * dentro do salão (`withTenant`).
  */
 export async function setMemberRole(
   userId: string,
-  role: "admin" | "professional",
+  role: "admin" | "professional" | "reception",
   professionalId?: string,
 ): Promise<ActionResult> {
   const p = roleSchema.safeParse({ userId, role, professionalId });
@@ -260,7 +274,8 @@ export type InviteLink = { url: string; whatsappUrl: string; message: string; ex
 
 const inviteSchema = z.discriminatedUnion("role", [
   z.object({ role: z.literal("professional"), professionalId: z.string().uuid() }),
-  z.object({ role: z.literal("admin") }),
+  z.object({ role: z.literal("admin"), professionalId: z.string().uuid().optional() }),
+  z.object({ role: z.literal("reception"), professionalId: z.string().uuid().optional() }),
 ]);
 
 /** Gera o link de convite (vale 7 dias). O link só aparece agora: o banco guarda só o hash. */
@@ -277,7 +292,7 @@ export async function inviteMember(
     const now = new Date();
     const members = await membersOf(me.tenantId);
     const target = p.data;
-    const hasLogin = target.role === "professional" && members.some((m) => m.professionalId === target.professionalId);
+    const hasLogin = !!target.professionalId && members.some((m) => m.professionalId === target.professionalId);
     const res = await withTenant(me.tenantId, (tx) =>
       createInvite(tx, me.tenantId, me.userId, p.data, hasLogin, now),
     );

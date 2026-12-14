@@ -30,9 +30,11 @@ export function bondText(t: TeamMember, viewer: "owner" | "admin", short = false
       ? viewer === "owner"
         ? "Você · atende"
         : "Responsável · atende"
-      : t.terms
-        ? bondLine(t.terms, short)
-        : "atende";
+      : t.role === "reception"
+        ? "recepção · atende"
+        : t.terms
+          ? bondLine(t.terms, short)
+          : "atende";
   return !short && !t.access && t.invitedUntil ? `${base} · convite até ${day(t.invitedUntil)}` : base;
 }
 
@@ -89,7 +91,7 @@ export function TeamRow({
       <span className="min-w-0 flex-1">
         <span className="flex items-center gap-1.5">
           <b className="truncate">{t.name}</b>
-          {badge === "admin" || badge === "pending" ? <RoleBadge role={badge} /> : null}
+          {badge === "admin" || badge === "reception" || badge === "pending" ? <RoleBadge role={badge} /> : null}
         </span>
         {viewer === "owner" ? (
           <span className="block truncate text-xs font-semibold text-muted">{bondText(t, viewer, true)}</span>

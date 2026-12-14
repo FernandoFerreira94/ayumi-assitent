@@ -9,7 +9,8 @@ import { Icon } from "@/components/ui/Icon";
 import { openNewAppointment } from "@/features/appointments/QuickBook";
 import { DEFAULT_HOURS, type Day } from "@/features/hours/slots";
 import { useMediaQuery } from "@/lib/use-media";
-import { cancelInvite } from "./actions";
+import { ERROR_MESSAGES, type ErrorCode } from "@/lib/errors";
+import { addProfessional, cancelInvite } from "./actions";
 import { NewProfessionalForm } from "./NewProfessionalForm";
 import {
   Dot,
@@ -18,16 +19,25 @@ import {
   RoleBadge,
   day,
   primary,
+  Radio,
   type EditSection,
   type TeamMember,
 } from "./ProfessionalSheet";
+import { field } from "./styles";
 import { TeamProfile } from "./TeamProfile";
 import { TeamRow, badgeOf } from "./TeamRow";
 
 export type { TeamMember, MonthSummary, TeamRole } from "./ProfessionalSheet";
 
-/** Gerente sem agenda própria (não atende): só o nome e o selo (sem o id do login, `access.managerRows`). */
-export type TeamManager = { name: string };
+/** Gerente ou recepção sem agenda própria: só nome e papel (sem o id do login, `access.managerRows`). */
+export type TeamManager = { name: string; role: "admin" | "reception" };
+
+type NewRole = "professional" | "reception" | "admin";
+const NEW_ROLES: { role: NewRole; title: string; sub: string }[] = [
+  { role: "professional", title: "Profissional", sub: "Atende clientes. Vê só a própria agenda." },
+  { role: "reception", title: "Recepção", sub: "Agenda para todas e recebe no balcão." },
+  { role: "admin", title: "Gerente", sub: "Cuida da equipe e da agenda. Sem valores do salão." },
+];
 
 type Sheet =
   | { kind: "new" }
@@ -57,7 +67,7 @@ export function TeamList({
 }: {
   team: TeamMember[];
   managers?: TeamManager[];
-  adminInvites: { id: string; expiresAt: string }[];
+  adminInvites: { id: string; expiresAt: string; role?: "admin" | "reception" }[];
   canInviteAdmin: boolean;
   viewer?: "owner" | "admin";
   commissionEnabled?: boolean;
@@ -110,6 +120,7 @@ export function TeamList({
       monthLabel={monthLabel}
       onEdit={(focus) => show({ kind: "pro", id: t.id, focus })}
       onDeactivate={() => show({ kind: "pro", id: t.id, focus: "active" })}
+      onChanged={() => router.refresh()}
       onBook={wide ? () => openNewAppointment({ professionalId: t.id }) : undefined}
     />
   );
@@ -120,7 +131,7 @@ export function TeamList({
         <div className="grid min-w-0 gap-3">
           <button type="button" onClick={() => show({ kind: "new" })} className={primary}>
             <Icon name="plus" size={18} />
-            Adicionar profissional
+            Adicionar pessoa
           </button>
 
           <ul className="glass grid gap-0.5 rounded-3xl p-1.5" aria-label="Equipe">
@@ -140,9 +151,9 @@ export function TeamList({
                 <Dot name={m.name} color={null} />
                 <span className="min-w-0 flex-1">
                   <b className="block truncate">{m.name}</b>
-                  <span className="block truncate text-xs font-semibold text-muted">Recepção · não atende</span>
+                  <span className="block truncate text-xs font-semibold text-muted">não atende</span>
                 </span>
-                <RoleBadge role="admin" />
+                <RoleBadge role={m.role} />
               </li>
             ))}
             {canInviteAdmin
@@ -150,7 +161,7 @@ export function TeamList({
                   <li key={i.id} className="flex min-h-16 items-center gap-3 px-3 py-2.5">
                     <span className="min-w-0 flex-1">
                       <span className="flex items-center gap-1.5">
-                        <b className="truncate">Gerente</b>
+                        <b className="truncate">{i.role === "reception" ? "Recepção" : "Gerente"}</b>
                         <RoleBadge role="pending" />
                       </span>
                       <span className="block truncate text-xs font-semibold text-muted">
@@ -228,11 +239,19 @@ export function TeamList({
                     <Icon name="userPlus" size={20} />
                   </span>
                 ) : null}
-                {sheet?.kind === "new" ? "Novo profissional" : "Convidar gerente"}
+                {sheet?.kind === "new" ? "Adicionar pessoa" : "Convidar gerente"}
               </Drawer.Title>
             )}
             <Drawer.Description className="sr-only">Equipe do estabelecimento</Drawer.Description>
-            {sheet?.kind === "new" ? <NewProfessionalForm key={key} salonWeek={salonWeek} onDone={done} /> : null}
+            {sheet?.kind === "new" ? (
+              <NewForm
+                key={key}
+                salonWeek={salonWeek}
+                canAddAdmin={canInviteAdmin}
+                onDone={done}
+                onChanged={() => router.refresh()}
+              />
+            ) : null}
             {sheet?.kind === "admin" ? (
               <div className="grid gap-3 pb-2">
                 <p className="text-sm font-semibold text-muted">
@@ -259,5 +278,108 @@ export function TeamList({
         </Drawer.Portal>
       </Drawer.Root>
     </>
+  );
+}
+
+/**
+ * "Adicionar pessoa" (prancha tela E). Profissional tem o cadastro completo, com o convite enviado no mesmo toque.
+ * Recepção e gerente recebem o link; com "Também atende clientes" ganham agenda própria antes do convite.
+ */
+function NewForm({
+  salonWeek,
+  canAddAdmin,
+  onDone,
+  onChanged,
+}: {
+  salonWeek: Day[];
+  canAddAdmin: boolean;
+  onDone: () => void;
+  onChanged: () => void;
+}) {
+  const [name, setName] = useState("");
+  const [role, setRole] = useState<NewRole>("professional");
+  const [serves, setServes] = useState(false);
+  const [error, setError] = useState<string | null>(null);
+  // Agenda já criada: se o convite falhar, tentar de novo não cria outra
+  const [createdId, setCreatedId] = useState<string | null>(null);
+  const roles = NEW_ROLES.filter((r) => r.role !== "admin" || canAddAdmin);
+
+  async function createAgenda(): Promise<string | null> {
+    if (createdId) return createdId;
+    if (name.trim().length < 2) {
+      setError("Informe o nome.");
+      return null;
+    }
+    const res = await addProfessional({ name });
+    if (!res.ok) {
+      setError(res.code === "VALIDATION" ? "Informe o nome." : ERROR_MESSAGES[res.code as ErrorCode]);
+      return null;
+    }
+    setCreatedId(res.data.id);
+    return res.data.id;
+  }
+
+  const picker = (
+    <div role="radiogroup" aria-label="O que essa pessoa faz no salão?" className="grid gap-2">
+      {roles.map((r) => (
+        <Radio
+          key={r.role}
+          name="novo-papel"
+          checked={role === r.role}
+          onChange={() => setRole(r.role)}
+          title={r.title}
+          sub={r.sub}
+        />
+      ))}
+    </div>
+  );
+
+  if (role === "professional") return <NewProfessionalForm salonWeek={salonWeek} onDone={onDone} rolePicker={picker} />;
+
+  return (
+    <div className="grid gap-3 pb-2">
+      <label className="grid gap-1.5 text-xs font-bold uppercase tracking-wide text-muted">
+        Nome
+        <input
+          value={name}
+          onChange={(e) => {
+            setName(e.target.value);
+            setError(null);
+          }}
+          maxLength={60}
+          autoComplete="off"
+          aria-invalid={error ? true : undefined}
+          className={`${field} normal-case tracking-normal`}
+        />
+      </label>
+      {picker}
+      <label className="flex min-h-14 items-center gap-3 rounded-2xl border border-line px-4 py-2">
+        <input
+          type="checkbox"
+          checked={serves}
+          onChange={(e) => setServes(e.target.checked)}
+          className="size-5 accent-primary"
+        />
+        <span className="min-w-0 flex-1">
+          <b className="block">Também atende clientes</b>
+          <span className="block text-sm font-semibold text-muted">Ganha agenda própria e aparece nas vagas.</span>
+        </span>
+      </label>
+      {error ? (
+        <p role="alert" className="text-sm font-semibold text-fail">
+          {error}
+        </p>
+      ) : null}
+      <InvitePanel
+        key={`${role}-${serves}`}
+        name={name}
+        onChanged={onChanged}
+        target={async () => {
+          if (!serves) return { role };
+          const professionalId = await createAgenda();
+          return professionalId ? { role, professionalId } : null;
+        }}
+      />
+    </div>
   );
 }

@@ -9,10 +9,11 @@ export function Dot({
 }: {
   name: string;
   color: string | null;
-  size?: "sm" | "md";
+  size?: "xs" | "sm" | "md";
   photoUrl?: string | null;
 }) {
-  const box = size === "sm" ? "size-8 text-xs" : "size-10 text-sm";
+  const box =
+    size === "xs" ? "size-5 text-[10px] ring-2 ring-white" : size === "sm" ? "size-8 text-xs" : "size-10 text-sm";
   if (photoUrl)
     // eslint-disable-next-line @next/next/no-img-element -- rota autenticada: o otimizador não manda o cookie
     return <img src={photoUrl} alt="" className={`shrink-0 rounded-full object-cover ${box}`} />;

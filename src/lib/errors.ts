@@ -104,6 +104,9 @@ export const ERROR_MESSAGES = {
   PHONE_IS_SALON: "É o número do estabelecimento",
   SLUG_TAKEN: "Esse endereço já está em uso.",
   SLUG_RESERVED: "Esse nome não pode ser usado como endereço.",
+  TOO_SOON: "Você já pediu esta semana. Dá para pedir de novo em alguns dias.",
+  NO_LOGIN: "Esse profissional ainda não entrou no app. Convide primeiro e depois peça os clientes.",
+  SHARING_STOPPED: "O compartilhamento foi desligado em Meu perfil, por quem atende. O pedido não é enviado.",
   UNKNOWN: "Algo deu errado do nosso lado. Tente de novo em instantes.",
 } as const;
 
