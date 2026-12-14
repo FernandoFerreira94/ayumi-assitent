@@ -51,12 +51,33 @@ function IphoneGuideLink({ onClick }: { onClick: () => void }) {
   );
 }
 
-/** `google`: mostra "Do Google Contatos" (só a dona; `previewFromGoogle` exige `salon.settings`). */
-export function ImportSheet({ google = true }: { google?: boolean } = {}) {
+/**
+ * `google`: mostra "Do Google Contatos" (dona ou a própria profissional, ver `previewFromGoogle`).
+ * `preselect={false}`: ninguém vem marcado (a profissional escolhe um a um).
+ * `open`/`onOpenChange` e `trigger={false}`: quem usa abre a folha por fora, sem o botão "Importar".
+ */
+export function ImportSheet({
+  google = true,
+  preselect = true,
+  open: controlled,
+  onOpenChange,
+  trigger = true,
+}: {
+  google?: boolean;
+  preselect?: boolean;
+  open?: boolean;
+  onOpenChange?: (open: boolean) => void;
+  trigger?: boolean;
+} = {}) {
   const side = useSheetSide();
   const device = useDeviceContacts();
   const help = useContactsHelp();
-  const [open, setOpen] = useState(false);
+  const [ownOpen, setOwnOpen] = useState(false);
+  const open = controlled ?? ownOpen;
+  const setOpen = (o: boolean) => {
+    setOwnOpen(o);
+    onOpenChange?.(o);
+  };
   const [list, setList] = useState<Preview | null>(null);
   const [ignored, setIgnored] = useState(0);
   const [source, setSource] = useState<"google" | "file" | "device">("file");
@@ -90,7 +111,7 @@ export function ImportSheet({ google = true }: { google?: boolean } = {}) {
     const { list: l, ignored: ig } = res.data;
     setList(l);
     setIgnored(ig);
-    setPicked(new Set(l.filter((c) => !c.exists).map((c) => c.phone)));
+    setPicked(new Set(preselect ? l.filter((c) => !c.exists).map((c) => c.phone) : []));
   }
 
   function fromGoogle() {
@@ -142,7 +163,7 @@ export function ImportSheet({ google = true }: { google?: boolean } = {}) {
       .filter((c) => picked.has(c.phone))
       .map(({ name, phone, email, birthday }) => ({ name, phone, email, birthday }));
     start(async () => {
-      const res = await importSelected(chosen);
+      const res = await importSelected({ list: chosen, source });
       if (!res.ok) return void notify.error(res.code, doImport);
       notify.success(res.data.created === 1 ? "1 cliente importado" : `${res.data.created} clientes importados`);
       setOpen(false);
@@ -164,21 +185,23 @@ export function ImportSheet({ google = true }: { google?: boolean } = {}) {
         if (!o) reset();
       }}
     >
-      <Drawer.Trigger className="btn-glass flex min-h-12 items-center justify-center gap-2 rounded-full px-4 text-sm font-bold">
-        <svg
-          viewBox="0 0 24 24"
-          className="size-5"
-          fill="none"
-          stroke="currentColor"
-          strokeWidth="2.1"
-          strokeLinecap="round"
-          strokeLinejoin="round"
-          aria-hidden="true"
-        >
-          <path d="M12 4v10M8 10l4 4 4-4M5 17v1.5A1.5 1.5 0 0 0 6.5 20h11a1.5 1.5 0 0 0 1.5-1.5V17" />
-        </svg>
-        Importar
-      </Drawer.Trigger>
+      {trigger && (
+        <Drawer.Trigger className="btn-glass flex min-h-12 items-center justify-center gap-2 rounded-full px-4 text-sm font-bold">
+          <svg
+            viewBox="0 0 24 24"
+            className="size-5"
+            fill="none"
+            stroke="currentColor"
+            strokeWidth="2.1"
+            strokeLinecap="round"
+            strokeLinejoin="round"
+            aria-hidden="true"
+          >
+            <path d="M12 4v10M8 10l4 4 4-4M5 17v1.5A1.5 1.5 0 0 0 6.5 20h11a1.5 1.5 0 0 0 1.5-1.5V17" />
+          </svg>
+          Importar
+        </Drawer.Trigger>
+      )}
       <Drawer.Portal>
         <Drawer.Overlay className="fixed inset-0 z-40 bg-black/25" />
         <Drawer.Content className={sheetClass(side, "fixed inset-x-0 bottom-0 mx-auto max-h-[85dvh] max-w-[520px] rounded-t-3xl px-5 pb-[max(env(safe-area-inset-bottom),20px)] pt-4 outline-none", "sheet z-50 flex flex-col")}>

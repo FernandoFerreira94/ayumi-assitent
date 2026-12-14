@@ -15,6 +15,7 @@ import { applyGoogleChoice, syncGoogleContacts } from "./google-sync";
 import type { Warning } from "./google-sync-rules";
 import { normalize, parseContactsFile, type Parsed } from "./parse";
 import { deviceInput, googleChoiceInput, importInput, MAX_FILE_BYTES } from "./schema";
+import { recordImport } from "./share";
 
 type PreviewResult = { list: Preview; ignored: number };
 
@@ -45,10 +46,12 @@ export async function previewFromFile(fd: FormData): Promise<ActionResult<Previe
 
 export async function previewFromGoogle(): Promise<ActionResult<PreviewResult>> {
   const me = await requireTenant();
-  if (!canAs(me, "salon.settings")) return fail("FORBIDDEN");
+  // A profissional usa a conta Google dela; gerente não usa a da dona
+  const own = me.role === "professional" ? me.professionalId : null;
+  if (!own && !canAs(me, "salon.settings")) return fail("FORBIDDEN");
   const { tenantId } = me;
   try {
-    const token = await googleAccessToken(await calendarProfessionalId(me));
+    const token = await googleAccessToken(own ?? (await calendarProfessionalId(me)));
     if (!token) return fail("GOOGLE_EXPIRED");
     return await toPreview(tenantId, await fetchGoogleContacts(token));
   } catch (e) {
@@ -75,7 +78,14 @@ export async function importSelected(raw: unknown): Promise<ActionResult<{ creat
   const p = importInput.safeParse(raw);
   if (!p.success) return fail("VALIDATION");
   try {
-    const r = await withTenant(tenantId, (tx) => importClients(tx, tenantId, p.data, ownAgendaId(me) ?? null));
+    const { list, source } = p.data;
+    const createdBy = ownAgendaId(me) ?? null;
+    const r = await withTenant(tenantId, async (tx) => {
+      const done = await importClients(tx, tenantId, list, createdBy, source);
+      // Na mesma transação: o salão vê o que ela compartilhou junto com os clientes
+      if (createdBy) await recordImport(tx, createdBy, done.created, new Date());
+      return done;
+    });
     revalidatePath("/clientes");
     return ok(r);
   } catch {

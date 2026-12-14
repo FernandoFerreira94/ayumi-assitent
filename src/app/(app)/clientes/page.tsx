@@ -125,7 +125,10 @@ export default async function ClientesPage({ searchParams }: PageProps<"/cliente
           <BulkHeader />
           <ClientSearch initial={q} />
           <div className="grid grid-cols-2 gap-2 pb-3">
-            <ImportSheet google={canEditSalon(me.role)} />
+            <ImportSheet
+              preselect={me.role !== "professional"}
+              google={canEditSalon(me.role) || me.role === "professional"}
+            />
             <NewClientSheet />
           </div>
           {/* Checa por trás da tela se contatos do Google mudaram; só na lista cheia, não na busca nem no filtro */}

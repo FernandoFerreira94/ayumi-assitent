@@ -281,9 +281,9 @@ d("clientes por profissional (Postgres real)", () => {
     const phoneA = `+55119${tail.slice(0, 4)}${tail.slice(4)}7`;
     const phoneD = `+55119${tail.slice(0, 4)}${tail.slice(4)}8`;
     as(ANA());
-    expect(await contacts.importSelected([{ name: "Importada da Ana", phone: phoneA }])).toMatchObject({ ok: true });
+    expect(await contacts.importSelected({ list: [{ name: "Importada da Ana", phone: phoneA }], source: "device" })).toMatchObject({ ok: true });
     as(DONA());
-    expect(await contacts.importSelected([{ name: "Importada da Dona", phone: phoneD }])).toMatchObject({ ok: true });
+    expect(await contacts.importSelected({ list: [{ name: "Importada da Dona", phone: phoneD }], source: "file" })).toMatchObject({ ok: true });
     const rows =
       await admin`select name, created_by_professional_id as by from clients where tenant_id = ${T} and name like 'Importada%' order by name`;
     expect(rows).toEqual([
@@ -292,6 +292,12 @@ d("clientes por profissional (Postgres real)", () => {
     ]);
     expect(names((await listAs(ANA(), "Importada")).rows)).toEqual(["Importada da Ana"]);
     await admin`delete from clients where tenant_id = ${T} and name like 'Importada%'`;
+    // Só o que a profissional trouxe leva a origem, e conta no que ela compartilhou
+    const [mine] = await admin`select brought_from from clients where tenant_id = ${T} and phone_e164 = ${phoneA}`;
+    const [ofOwner] = await admin`select brought_from from clients where tenant_id = ${T} and phone_e164 = ${phoneD}`;
+    expect([mine!.brought_from, ofOwner!.brought_from]).toEqual(["device", null]);
+    const [shared] = await admin`select status, imported_count from contact_shares where tenant_id = ${T} and professional_id = ${ana}`;
+    expect(shared).toMatchObject({ status: "shared", imported_count: 1 });
   });
 
   it("com 'profissional vê todas as clientes' ligado, a Ana lista as três e abre C3", async () => {
