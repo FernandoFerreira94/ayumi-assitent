@@ -37,7 +37,8 @@ import { requireSession } from "@/lib/session";
 import { isEmailAllowed } from "@/lib/allowed-emails";
 import { canAs } from "./permissions";
 import { teamInvitePreview } from "./invite-server";
-import { PAYOUT_METHODS, validatePayout } from "./payout";
+import { PAYOUT_METHODS, PIX_KEY_MAX, validatePayout } from "./payout";
+import { normalizePixKey } from "@/features/wallet/pix-brcode";
 import { BONDS, RENT_PERIODS, validateTerms, type Terms } from "./terms";
 import { SERVICE_COLORS, type ServiceColor } from "@/features/services/catalog";
 import { setSetupFlags } from "@/features/salon/features";
@@ -258,6 +259,33 @@ export async function savePayout(
   try {
     const res = await withTenant(me.tenantId, (tx) => writePayout(tx, professionalId, valid.data));
     if (res.ok) revalidatePath("/equipe");
+    return res;
+  } catch {
+    return fail("UNKNOWN");
+  }
+}
+
+/**
+ * "Seu Pix para o sinal": quem aluga grava a própria chave. A profissional vem do login, nunca do navegador, e só
+ * vale para aluguel: nos outros vínculos "Como recebe" é a dona quem paga, e só ela muda.
+ */
+export async function saveMyPix(key: string): Promise<ActionResult> {
+  const p = z.string().trim().max(PIX_KEY_MAX).safeParse(key);
+  if (!p.success || !normalizePixKey(p.data)) return fail("VALIDATION", "details");
+  const me = await writableOrReadOnly();
+  if (!me.ok) return fail("ACCOUNT_READ_ONLY");
+  const own = me.professionalId;
+  if (!own || !canAs(me, "payroll.own", own)) return fail("FORBIDDEN");
+  try {
+    const res = await withTenant(me.tenantId, async (tx) => {
+      const [pro] = await tx.select({ bond: professionals.bond }).from(professionals).where(eq(professionals.id, own));
+      if (pro?.bond !== "rent") return fail("FORBIDDEN");
+      return writePayout(tx, own, { method: "pix", details: p.data });
+    });
+    if (res.ok) {
+      revalidatePath("/meus-numeros");
+      revalidatePath("/equipe");
+    }
     return res;
   } catch {
     return fail("UNKNOWN");

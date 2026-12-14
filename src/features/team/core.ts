@@ -45,6 +45,7 @@ export async function listProfessionals(tx: Tx) {
       color: professionals.color,
       active: professionals.active,
       position: professionals.position,
+      payrollPeriod: professionals.payrollPeriod,
     })
     .from(professionals)
     .orderBy(asc(professionals.position), asc(professionals.createdAt));

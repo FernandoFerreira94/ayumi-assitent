@@ -18,8 +18,10 @@ import {
   closingScope,
   getClosing,
   listClosings,
+  myReceiptsOf,
   payrollPeriodsOf,
   type ClosingRecord,
+  type MyReceipts,
 } from "@/features/payroll/queries";
 import type { Bond } from "@/features/team/terms";
 import { addDays, todayStr, toInstant } from "@/lib/dates";
@@ -102,6 +104,8 @@ export type MyNumbers = {
   openedClosing: ClosingRecord | null;
   /** "Como recebe" que a dona definiu para ela; null = ainda não definido ou comissão desligada */
   payout: Payout | null;
+  /** "Meus recebimentos": só para quem aluga */
+  receipts: MyReceipts | null;
 };
 
 /** Comissão de quem não aparece em `commissionsInRange` no período: nada recebido, nada a acertar. */
@@ -360,6 +364,7 @@ export async function loadMyNumbers(
       closings,
       openedClosing,
       payout: showMoney ? (payouts.get(id) ?? null) : null,
+      receipts: bond === "rent" ? await myReceiptsOf(tx, id, today) : null,
     };
   });
 }

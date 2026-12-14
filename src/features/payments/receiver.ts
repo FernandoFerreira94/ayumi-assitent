@@ -2,6 +2,7 @@ import "server-only";
 import { eq } from "drizzle-orm";
 import type { Tx } from "@/db/client";
 import { appointments, professionals, tenants } from "@/db/schema";
+import { ownPixKey } from "@/features/team/payout";
 
 export type Receiver = {
   payee: "salon" | "professional";
@@ -31,7 +32,7 @@ export async function receiverOf(tx: Tx, professionalId: string): Promise<Receiv
     .select({ mode: tenants.depositMode, pixKey: tenants.pixKey, name: tenants.name, city: tenants.addressCity })
     .from(tenants)
     .where(p ? eq(tenants.id, p.tenantId) : undefined);
-  const ownKey = p?.bond === "rent" && p.method === "pix" ? p.details?.trim() : undefined;
+  const ownKey = p?.method ? ownPixKey(p.bond, { method: p.method, details: p.details }) : null;
   if (ownKey) return { payee: "professional", mode: "pix_key", pixKey: ownKey, name: p!.displayName, city: t?.city ?? null };
   return { payee: "salon", mode: t?.mode ?? null, pixKey: t?.pixKey ?? null, name: t?.name ?? "", city: t?.city ?? null };
 }

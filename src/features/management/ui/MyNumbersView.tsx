@@ -1,6 +1,7 @@
 import Link from "next/link";
 import { Icon } from "@/components/ui/Icon";
 import { MyClosings } from "@/features/payroll/ui/MyClosings";
+import { MyReceiptsCard } from "@/features/payroll/ui/team/MyReceiptsCard";
 import { payoutLine } from "@/features/team/payout";
 import type { MyNumbers } from "../load";
 import { ddmm, periodPhrase, type PeriodKey } from "../period";
@@ -98,6 +99,8 @@ export function MyNumbersView({
         </div>
       </section>
 
+      {data.receipts ? <MyReceiptsCard receipts={data.receipts} /> : null}
+
       {data.closings ? (
         <MyClosings closings={data.closings} today={data.today} initialId={openClosingId} extra={data.openedClosing} />
       ) : null}
@@ -117,7 +120,8 @@ export function MyNumbersView({
         </div>
       </section>
 
-      {data.showMoney ? (
+      {/* Quem aluga cadastra o próprio Pix em "Meus recebimentos" */}
+      {data.showMoney && !data.receipts ? (
         <section aria-labelledby="como-recebo" className="grid gap-2">
           <h2 id="como-recebo" className="px-1 text-base font-bold">
             Como recebo

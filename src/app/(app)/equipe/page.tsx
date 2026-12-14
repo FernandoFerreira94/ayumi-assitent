@@ -64,6 +64,7 @@ export default async function EquipePage({ searchParams }: PageProps<"/equipe">)
       hours: hours.get(p.id) ?? [],
       terms: terms?.get(p.id) ?? null,
       payout: payouts?.get(p.id) ?? null,
+      payroll: owner && features.commissionEnabled ? { own: p.payrollPeriod, salon: features.payrollPeriod } : null,
       month: row
         ? {
             services: row.services,

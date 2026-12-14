@@ -11,7 +11,7 @@ import { shareOf, type Terms } from "@/features/team/terms";
 import { canAs, type Actor } from "@/features/team/permissions";
 import { addDays, dayRange, todayStr } from "@/lib/dates";
 import { owedCents, lineTotal, type DraftAdjustment, type DraftLine, type Direction } from "./compute";
-import { type PayrollPeriodKind, isClosable, nextOpenPeriod, periodLabel, type Period } from "./period";
+import { type PayrollPeriodKind, isClosable, monthEnd, nextOpenPeriod, periodLabel, type Period } from "./period";
 import { rentForClosing } from "./rent";
 
 export type PayrollActor = Actor & { tenantId: string };
@@ -413,6 +413,70 @@ export async function payrollPeriodsOf(
     open: await firstOpenPeriod(tx, professionalId, last?.end ?? null, today, kind, features.payrollAnchor),
     last: last ?? null,
     beforeLast: beforeLast ?? null,
+  };
+}
+
+export type MyReceipts = {
+  /** "dez": o mês de `receivedCents` */
+  month: string;
+  /** O que caiu na conta dela no mês (menos o devolvido); só ela vê */
+  receivedCents: number;
+  pixKey: string | null;
+  rentCents: number | null;
+  rentPeriod: Terms["rentPeriod"];
+  /** Aluguéis fechados e ainda não pagos ao salão */
+  due: { lineId: string; cents: number; periodLabel: string }[];
+};
+
+/** "Meus recebimentos" de quem aluga; null nos outros vínculos. `professionalId` vem sempre do login. */
+export async function myReceiptsOf(tx: Tx, professionalId: string, today: string): Promise<MyReceipts | null> {
+  const [pro] = await tx
+    .select({
+      bond: professionals.bond,
+      method: professionals.payoutMethod,
+      details: professionals.payoutDetails,
+      rentCents: professionals.rentCents,
+      rentPeriod: professionals.rentPeriod,
+    })
+    .from(professionals)
+    .where(eq(professionals.id, professionalId));
+  if (pro?.bond !== "rent") return null;
+  const [from] = dayRange(`${today.slice(0, 7)}-01`);
+  const to = dayRange(monthEnd(today))[1];
+  // Mesma leitura do Movimentos: o desfeito (e a linha que desfaz) não conta, o devolvido sai
+  const [sum] = (await tx.execute(sql`
+    select coalesce(sum(case when l.kind = 'refund' then -l.amount_cents else l.amount_cents end), 0)::int as cents
+    from client_ledger l join appointments a on a.id = l.appointment_id
+    where a.professional_id = ${professionalId} and l.payee = 'professional' and l.kind in ('payment', 'refund')
+      and l.reverses_id is null and l.amount_cents > 0
+      and not exists (select 1 from client_ledger r where r.reverses_id = l.id)
+      and l.occurred_at >= ${from.toISOString()}::timestamptz and l.occurred_at < ${to.toISOString()}::timestamptz`)) as unknown as {
+    cents: number;
+  }[];
+  const due = await tx
+    .select({
+      lineId: payrollLines.id,
+      cents: payrollLines.totalCents,
+      start: payrollClosings.periodStart,
+      end: payrollClosings.periodEnd,
+    })
+    .from(payrollLines)
+    .innerJoin(payrollClosings, eq(payrollClosings.id, payrollLines.closingId))
+    .where(
+      and(
+        eq(payrollLines.professionalId, professionalId),
+        eq(payrollLines.status, "due"),
+        eq(payrollLines.direction, "receive"),
+      ),
+    )
+    .orderBy(payrollClosings.periodStart);
+  return {
+    month: periodLabel({ start: today, end: today }, today).split(" ")[1]!,
+    receivedCents: sum?.cents ?? 0,
+    pixKey: pro.method === "pix" ? pro.details : null,
+    rentCents: pro.rentCents,
+    rentPeriod: pro.rentPeriod,
+    due: due.map((l) => ({ lineId: l.lineId, cents: l.cents, periodLabel: periodLabel(l, today) })),
   };
 }
 
