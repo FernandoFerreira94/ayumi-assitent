@@ -103,6 +103,22 @@ Atualizado em 07/12/2026 (main em #384).
 
 - Período de promoção e validade do pacote usam `components/ui/DateRangeField` (par de datas no calendário redondo do `DateField`, sem `<input type="date">`; o fim não aceita dia antes do início), em `wallet/PackageSheets` (07/12, #368). No agendar, o passo **Qual serviço?** mostra "Pacote ativo · nome · N sessões" nos serviços cobertos por pacote da cliente com sessão sobrando e dentro da validade (`BookingSteps`).
 
+## Escopo por profissional (Empresa, 13/12, migration 0138)
+
+Spec: `docs/superpowers/specs/2026-12-13-planos-por-profissional-design.md`. Puro em `features/wallet/offer-scope.ts` (`Scope` null = salão todo); quem pode em `offer-actor.ts`.
+
+- R1: `professional_ids` em `package_templates`, `promotions` e `client_packages` (a venda copia o do modelo, em `sellPackage`).
+- R2: sessão e desconto só entram se quem atende está no escopo: `chooseSession` e `pickPromotion`, chamados por `insertAppointment` (vale também para link online e lista de espera).
+- R3: agendar com pacote fora do escopo mostra o porquê e "Trocar para a X" (`outOfScopePackage`, `BookingSteps`); promoção fora do escopo não aparece.
+- R4: chave `professionals.can_own_offers` (null segue o vínculo, `canOwnOffers`).
+- R5: profissional com a chave cria, edita, pausa, exclui e vende só as dela (`offerActorOf`, `canEditOffer`, `resolveScope`); as do salão ela só consulta, sem preço (`templateViews`/`promotionViews`); "Minhas clientes" = pacotes vendidos com escopo exatamente ela.
+- R6: sem a chave, `/planos` leva para `/agenda` (`canOpenPlans`).
+- R7: desligar a chave pausa o que ela criou para si (`pauseOwnOffers`).
+- R8: desativada, as ofertas só dela pausam; se os horários passaram para outra, a outra entra no escopo dos pacotes vendidos (`releaseOffersOf`).
+- R9: a dona tem filtro (`ScopeFilter`), selo no cartão, "criado pela X" e "+ Criar oferta" (`CreateOffer`); "Vender pacote" fica na aba Clientes.
+- R10: passo "Para quem?" (`ScopeStep`) só com 2+ profissionais ativas; gerente segue sem Planos.
+- Falta (thread "Serviços por profissional"): filtrar serviços e preço de referência por profissional; hoje vale a lista de serviços ativos.
+
 ## Arquivos
 
 - `features/wallet/rules.ts` (puro): `appointmentPaid`, `walletBalance`, `cashIn`, `remainingCents`, `suggestedDeposit`, `cancelOutcome` (D1/D2), `walletEffect`, `walletStatement`, `payXPrice`, `sessionValue`, `packageExpiresOn`, `parsePolicy`, `DEFAULT_POLICY`.

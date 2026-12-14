@@ -1,6 +1,7 @@
 import { and, asc, count, eq, gt, gte, inArray, isNotNull, isNull, max, sql } from "drizzle-orm";
 import type { Tx } from "@/db/client";
 import { appointments, professionals, teamInvites, tenants } from "@/db/schema";
+import { releaseOffersOf } from "@/features/wallet/offer-actor";
 import { fail, ok, type ActionResult } from "@/lib/errors";
 import { hashInviteToken, inviteExpiresAt, newInviteToken } from "./invite";
 import type { Payout } from "./payout";
@@ -65,6 +66,7 @@ export async function listTerms(tx: Tx): Promise<Map<string, Terms>> {
       rentCents: professionals.rentCents,
       rentPeriod: professionals.rentPeriod,
       payoutTo: professionals.payoutTo,
+      canOwnOffers: professionals.canOwnOffers,
     })
     .from(professionals);
   return new Map(
@@ -78,6 +80,7 @@ export async function listTerms(tx: Tx): Promise<Map<string, Terms>> {
         rentCents: r.rentCents,
         rentPeriod: r.rentPeriod,
         payoutTo: r.payoutTo,
+        canOwnOffers: r.canOwnOffers,
       } satisfies Terms,
     ]),
   );
@@ -188,6 +191,7 @@ export async function deactivateProfessional(
     await tx.update(appointments).set({ status: "cancelled" }).where(inArray(appointments.id, ids));
   }
   await tx.update(professionals).set({ active: false }).where(eq(professionals.id, id));
+  await releaseOffersOf(tx, id, ids.length > 0 && plan.kind === "reassign" ? plan.toProfessionalId : null);
   return ok({ touched: ids });
 }
 
@@ -275,6 +279,7 @@ export async function writeTerms(tx: Tx, professionalId: string, t: Terms, now: 
       rentCents: t.rentCents,
       rentPeriod: t.rentPeriod,
       payoutTo: t.payoutTo,
+      canOwnOffers: t.canOwnOffers,
       termsSavedAt: now,
     })
     .where(eq(professionals.id, professionalId))

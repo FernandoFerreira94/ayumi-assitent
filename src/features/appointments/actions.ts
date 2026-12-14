@@ -58,6 +58,7 @@ import { reservedSlots, type ReservedSlot } from "./reserved-slots";
 import { firstName } from "@/lib/names";
 import { parsePackageSale } from "@/features/wallet/package-sale";
 import { sellWithBooking } from "@/features/wallet/book-sale";
+import { canEditOffer, offerActorOf, offerOwnership } from "@/features/wallet/offer-actor";
 import { sendPackageLinkNow, type PackageLinkOutcome } from "@/features/payments/package-link";
 
 class RollbackWith extends Error {
@@ -426,6 +427,12 @@ export async function createAppointment(_prev: ActionResult<{ id: string }> | nu
       if (fromBlock.success && !(await convertExternalBlock(tx, fromBlock.data))) return fail("NOT_FOUND");
       let packageId: string | undefined;
       if (sale) {
+        // A profissional só vende o pacote dela (mesma regra de Planos); a dona e a gerente seguem como antes
+        if (me.role === "professional") {
+          const actor = await offerActorOf(tx, me);
+          const offer = await offerOwnership(tx, "package", sale.templateId);
+          if (!offer || !canEditOffer(actor, offer)) return fail("FORBIDDEN");
+        }
         const sold = await sellWithBooking(tx, { tenantId, clientId: parsed.data.clientId, plan: sale, createdBy: userId });
         if (!sold.ok) throw new RollbackWith(fail(sold.code, sold.field));
         packageId = sold.clientPackageId;

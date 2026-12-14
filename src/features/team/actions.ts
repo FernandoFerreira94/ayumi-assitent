@@ -10,6 +10,8 @@ import { getHours, saveHours } from "@/features/hours/core";
 import type { Delivery } from "@/features/messaging/delivery-state";
 import { todayStr } from "@/lib/dates";
 import { fail, ok, type ActionResult, type ErrorCode } from "@/lib/errors";
+import { pauseOwnOffers } from "@/features/wallet/offer-actor";
+import { canOwnOffers } from "@/features/wallet/offer-scope";
 import { writableOrReadOnly } from "@/lib/writable";
 import { syncAppointmentSafe } from "@/features/google/server";
 import {
@@ -178,6 +180,7 @@ const termsSchema = z.object({
   rentCents: z.number().nullable(),
   rentPeriod: z.enum(RENT_PERIODS).nullable(),
   payoutTo: z.enum(["salon", "professional"]),
+  canOwnOffers: z.boolean().nullable(),
 });
 
 /**
@@ -194,7 +197,13 @@ export async function saveTerms(professionalId: string, terms: Terms): Promise<A
   const valid = validateTerms(p.data);
   if (!valid.ok) return valid;
   try {
-    const res = await withTenant(me.tenantId, (tx) => writeTerms(tx, professionalId, valid.data, new Date()));
+    const res = await withTenant(me.tenantId, async (tx) => {
+      const saved = await writeTerms(tx, professionalId, valid.data, new Date());
+      // Chave desligada (na mão ou pelo vínculo novo): o que ela criou para si sai do ar
+      if (saved.ok && !canOwnOffers(valid.data.bond, valid.data.canOwnOffers))
+        await pauseOwnOffers(tx, professionalId);
+      return saved;
+    });
     if (res.ok) revalidatePath("/equipe");
     return res;
   } catch {

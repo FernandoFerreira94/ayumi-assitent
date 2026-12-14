@@ -49,6 +49,7 @@ export function initials(name: string | null | undefined): string {
 export function AppMenu({
   role = "owner",
   activePros = 1,
+  ownsOffers = false,
   userName,
   studioName,
   whatsapp,
@@ -62,6 +63,8 @@ export function AppMenu({
   role?: Role;
   /** Profissionais ativas: com 2 ou mais aparecem Gestão e o selo Admin. */
   activePros?: number;
+  /** Profissional com a chave de criar ofertas: mostra Planos. */
+  ownsOffers?: boolean;
   userName: string | null;
   studioName: string | null;
   whatsapp: WhatsAppState;
@@ -166,7 +169,7 @@ export function AppMenu({
           </Link>
           {/* Grupos por intenção (prancha gestão v2, tela 1): título pequeno e cartões de 3 em 3 */}
           <div className="grid gap-1">
-            {navFor(role, activePros).map((g) => (
+            {navFor(role, activePros, ownsOffers).map((g) => (
               // Sem aria-label/heading: "Início" viraria um 2º rótulo na página (mesmo motivo do SideNav)
               <div key={g.group}>
                 <p className="px-2 pb-1.5 pt-2 text-[11px] font-bold uppercase tracking-[0.08em] text-muted">
