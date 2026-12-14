@@ -34,10 +34,10 @@ describe("mensagem ao agendar", () => {
     expect(t).toContain(`📍 ${address}`);
     expect(t).toContain("🗺️ https://www.google.com/maps/search/?api=1&query=Rua%20A%2C%20430");
   });
-  it("texto padrão já traz o endereço e o mapa quando o estúdio tem endereço", () => {
+  it("texto padrão traz só o mapa (sem a linha do endereço) quando o estúdio tem endereço", () => {
     const address = "Rua A, 430 - Centro, São José dos Campos - SP, 12245-000";
     expect(bookingText(a, eve, { address })).toBe(
-      `Oi! Seu horário de Gel está agendado ✅\n📅 amanhã, dia 11/11\n🕒 14:30\n📍 ${address}\n🗺️ https://www.google.com/maps/search/?api=1&query=${encodeURIComponent(address)}`,
+      `Oi! Seu horário de Gel está agendado ✅\n📅 amanhã, dia 11/11\n🕒 14:30\n🗺️ https://www.google.com/maps/search/?api=1&query=${encodeURIComponent(address)}`,
     );
   });
   it("sem endereço cadastrado, a linha do {endereco}/{mapa} some inteira", () => {

@@ -55,6 +55,7 @@ export function AppMenu({
   whatsapp,
   calendar = false,
   locationOn = false,
+  hasAddress = true,
   pendencias,
   version,
   isAdmin = false,
@@ -71,6 +72,7 @@ export function AppMenu({
   /** Calendário ligado (Google ou iPhone) e localização do aparelho ligada, para os ✓/✕ das conexões. */
   calendar?: boolean;
   locationOn?: boolean;
+  hasAddress?: boolean;
   pendencias: number;
   version: string;
   isAdmin?: boolean;
@@ -80,7 +82,7 @@ export function AppMenu({
   const dragFrom = useRef<number | null>(null);
   const pathname = usePathname();
   const abbr = initials(userName);
-  const { items: connections } = useConnections({ whatsapp, calendar, locationOn });
+  const { items: connections } = useConnections({ whatsapp, calendar, locationOn, hasAddress });
   // Conexão que pede ação (hoje: WhatsApp caiu): ponto âmbar no avatar e em Ajustes, para ver sem abrir nada
   const attention = whatsapp === "other";
 
