@@ -85,6 +85,8 @@ export async function purgeTenantData(tenantId: string, deps: PurgeDeps, now: Da
       await tx.execute(sql`select 1 from tenants where id = ${tenantId} and ${due} for update`),
     );
     if (!locked.length) return; // reativou (ou outra rodada limpou) entre a leitura e agora
+    // O vínculo fica, mas aponta para `professionals` sem cascata (0073): solta antes de apagar a equipe
+    await tx.execute(sql`update memberships set professional_id = null where tenant_id = ${tenantId}`);
     for (const table of await purgeOrder(tx)) {
       await tx.execute(sql`delete from ${sql.identifier(table)} where tenant_id = ${tenantId}`);
     }

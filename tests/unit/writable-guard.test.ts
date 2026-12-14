@@ -33,6 +33,7 @@ const ALLOWED: Record<string, string> = {
   "appointments/actions.ts:loadRescheduleOptions": "leitura",
   "appointments/actions.ts:bookingConflict": "leitura",
   "appointments/actions.ts:bookingExtras": "leitura",
+  "appointments/actions.ts:bookingProfessionalHint": "leitura",
   "appointments/actions.ts:agendaVersion": "leitura",
   "appointments/actions.ts:refreshAgenda": "leitura",
   "appointments/actions.ts:loadAppointmentDetails": "leitura",

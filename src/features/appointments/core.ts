@@ -276,7 +276,7 @@ async function insertAppointmentIn(tx: Tx, tenantId: string, input: BookingInput
   await lockTenant(tx, tenantId);
   const professionalId = input.professionalId ?? (await defaultProfessionalId(tx, tenantId));
   // Pacote da cliente para um dos serviços (valendo no dia): o serviço entra pelo valor da sessão, já pago
-  const pick = input.usePackage === false ? null : await pickSession(tx, cli.id, ids, input.date, input.packageId);
+  const pick = input.usePackage === false ? null : await pickSession(tx, cli.id, ids, input.date, professionalId, input.packageId);
   if (input.packageId && !pick) return fail("VALIDATION", "serviceIds");
   // Extra: soma no total (e no que a cliente paga); o pacote e o desconto não cobrem
   const extraCents = input.extra && input.extra.cents > 0 ? input.extra.cents : 0;
@@ -288,6 +288,7 @@ async function insertAppointmentIn(tx: Tx, tenantId: string, input: BookingInput
           clientId: cli.id,
           booked: list,
           today: todayStr(),
+          professionalId,
           extraCents: input.promotionOnExtra ? extraCents : 0,
         })
       : null;
@@ -741,10 +742,12 @@ export async function moveAppointment(
   endsAt: Date,
   notice: RescheduleNotice = "later",
   replace?: ReplaceReserved,
+  /** Passa o atendimento para outra profissional (arraste entre colunas); a action confere quem pode. */
+  professionalId?: string,
 ): Promise<ActionResult<{ moved: boolean; linkCleared: boolean }>> {
   return replace
-    ? inSavepoint(tx, (sp) => moveAppointmentIn(sp, tenantId, id, startsAt, endsAt, notice, replace))
-    : moveAppointmentIn(tx, tenantId, id, startsAt, endsAt, notice);
+    ? inSavepoint(tx, (sp) => moveAppointmentIn(sp, tenantId, id, startsAt, endsAt, notice, replace, professionalId))
+    : moveAppointmentIn(tx, tenantId, id, startsAt, endsAt, notice, undefined, professionalId);
 }
 
 async function moveAppointmentIn(
@@ -755,6 +758,7 @@ async function moveAppointmentIn(
   endsAt: Date,
   notice: RescheduleNotice,
   replace?: ReplaceReserved,
+  professionalId?: string,
 ): Promise<ActionResult<{ moved: boolean; linkCleared: boolean }>> {
   await lockTenant(tx, tenantId);
   const [before] = await tx
@@ -772,14 +776,15 @@ async function moveAppointmentIn(
   const link = linkAfterMove(before.linkAt, startsAt);
   // O intervalo depois do atendimento (bufferMin) também não pode encostar num bloqueio
   const blockedUntil = new Date(endsAt.getTime() + before.bufferMin * 60_000);
-  if (await overlapsBlock(tx, before.professionalId, startsAt, blockedUntil)) return fail("SLOT_TAKEN", "time");
+  const who = professionalId ?? before.professionalId;
+  if (await overlapsBlock(tx, who, startsAt, blockedUntil)) return fail("SLOT_TAKEN", "time");
   const claim = await claimReservedSlot(tx, {
     startsAt,
     blockedUntil,
     ignoreId: id,
     replace,
     createdBy: null,
-    professionalId: before.professionalId,
+    professionalId: who,
   });
   if (!claim.ok) return claim;
   const moved = before.startsAt.getTime() !== startsAt.getTime();
@@ -790,6 +795,7 @@ async function moveAppointmentIn(
         .set({
           startsAt,
           endsAt,
+          ...(professionalId ? { professionalId } : {}),
           ...(moved ? { ...(notice === "later" ? {} : SCHEDULE_RESET), ...noticeFields(notice, startsAt) } : {}),
           ...link.set,
         })

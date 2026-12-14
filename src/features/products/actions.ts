@@ -9,6 +9,7 @@ import { fail, ok, type ActionResult } from "@/lib/errors";
 import { parseMoney } from "@/lib/money";
 import { requireTenant } from "@/lib/tenant";
 import { writableOrReadOnly } from "@/lib/writable";
+import { canAs } from "@/features/team/permissions";
 import {
   addStockMove,
   createProduct,
@@ -35,6 +36,7 @@ export async function saveProductAction(
 ): Promise<ActionResult<{ id: string }>> {
   const writable = await writableOrReadOnly();
   if (!writable.ok) return fail("ACCOUNT_READ_ONLY");
+  if (!canAs(writable, "salon.settings")) return fail("FORBIDDEN");
   const { tenantId } = writable;
   const rawId = text(fd, "id");
   const id = rawId ? z.string().uuid().safeParse(rawId) : null;
@@ -86,6 +88,7 @@ export async function deleteProductAction(
 ): Promise<ActionResult<{ result: "deleted" | "archived" }>> {
   const writable = await writableOrReadOnly();
   if (!writable.ok) return fail("ACCOUNT_READ_ONLY");
+  if (!canAs(writable, "salon.settings")) return fail("FORBIDDEN");
   const { tenantId } = writable;
   const id = z.string().uuid().safeParse(fd.get("id"));
   if (!id.success) return fail("VALIDATION");
@@ -117,6 +120,7 @@ export async function stockMoveAction(
 ): Promise<ActionResult<{ changed: boolean; expense: boolean }>> {
   const writable = await writableOrReadOnly();
   if (!writable.ok) return fail("ACCOUNT_READ_ONLY");
+  if (!canAs(writable, "salon.settings")) return fail("FORBIDDEN");
   const { tenantId, userId } = writable;
   const head = z
     .object({ productId: z.string().uuid(), kind: z.enum(SHEET_KINDS) })
@@ -177,6 +181,7 @@ export async function addSuggestionsAction(
 ): Promise<ActionResult<{ count: number }>> {
   const writable = await writableOrReadOnly();
   if (!writable.ok) return fail("ACCOUNT_READ_ONLY");
+  if (!canAs(writable, "salon.settings")) return fail("FORBIDDEN");
   const { tenantId } = writable;
   let raw: unknown;
   try {
