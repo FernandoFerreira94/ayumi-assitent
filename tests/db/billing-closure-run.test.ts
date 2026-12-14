@@ -250,7 +250,7 @@ d("pós-cancelamento: entrada no só consulta (Postgres real)", () => {
 
     it("faltando 2 dias: um push e um e-mail só ao dono, marca trial_warned_at e não repete", async () => {
       await owner("u-1", "dona@example.test", T);
-      await owner("u-2", "equipe@example.test", T, "staff");
+      await owner("u-2", "equipe@example.test", T, "professional");
       await setTrial(T, new Date(NOW.getTime() + 2 * DAY));
       const r1 = await run.runAccountClosure(deps, NOW);
       expect(r1).toMatchObject({ trialWarned: 1, failed: 0 });
