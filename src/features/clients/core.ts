@@ -1,10 +1,11 @@
 import { and, asc, between, count, desc, eq, gte, ilike, inArray, isNull, lt, ne, or, sql, sum } from "drizzle-orm";
 import type { Tx } from "@/db/client";
-import { appointments, clientLedger, clients, depositProofs, messages, services, unclearReplies } from "@/db/schema";
+import { appointments, clientLedger, clients, depositProofs, messages, professionals, services, unclearReplies } from "@/db/schema";
 import { serviceLabel } from "@/features/appointments/core";
 import { fail, ok, type ActionResult } from "@/lib/errors";
 import type { ClientInput } from "./schema";
 import { clientScope } from "./scope";
+import { whoServes, type ProInfo, type Serve, type ServeRow } from "./serves";
 
 /** `createdBy`: a profissional que cadastrou (login de profissional); dona e gerente passam null. */
 export async function insertClient(
@@ -103,6 +104,7 @@ const blankClient: Omit<typeof clients.$inferSelect, "id" | "name" | "phoneE164"
   promoConsentAt: null,
   promoConsentSource: null,
   createdByProfessionalId: null,
+  broughtFrom: null,
   googleContactId: null,
   googleName: null,
   googlePhone: null,
@@ -382,4 +384,64 @@ export function clientStats(tx: Tx, now = new Date(), professionalId?: string) {
     .from(appointments)
     .where(professionalId ? eq(appointments.professionalId, professionalId) : undefined)
     .groupBy(appointments.clientId);
+}
+
+/**
+ * Atendimentos por cliente e profissional (sem cancelados), para "quem atende".
+ * Sem recorte: só chamar para dona e gerente. `clientId`: só esse cliente (ficha).
+ */
+export function clientServeRows(tx: Tx, clientId?: string): Promise<ServeRow[]> {
+  return tx
+    .select({
+      clientId: appointments.clientId,
+      professionalId: appointments.professionalId,
+      done: sql<number>`count(*) filter (where ${appointments.status} = 'done')`.mapWith(Number),
+      lastAt: sql<Date>`max(${appointments.startsAt})`.mapWith((v) => new Date(v)),
+    })
+    .from(appointments)
+    .where(and(ne(appointments.status, "cancelled"), clientId ? eq(appointments.clientId, clientId) : undefined))
+    .groupBy(appointments.clientId, appointments.professionalId);
+}
+
+/**
+ * "Atende no salão" na folha da profissional: quantos clientes a lista mostra com ela
+ * (atendimento não cancelado ou cadastro), sem os excluídos. Só para a dona.
+ */
+export async function servedCounts(tx: Tx): Promise<Map<string, number>> {
+  const rows = await clientServeRows(tx);
+  const listed = await tx
+    .select({ id: clients.id, createdBy: clients.createdByProfessionalId })
+    .from(clients)
+    .where(isNull(clients.anonymizedAt));
+  const live = new Set(listed.map((c) => c.id));
+  const byPro = new Map<string, Set<string>>();
+  const add = (pro: string, client: string) => byPro.set(pro, (byPro.get(pro) ?? new Set()).add(client));
+  for (const r of rows) if (live.has(r.clientId)) add(r.professionalId, r.clientId);
+  for (const c of listed) if (c.createdBy) add(c.createdBy, c.id);
+  return new Map([...byPro].map(([pro, set]) => [pro, set.size]));
+}
+
+/** Profissionais do salão para "quem atende". Com menos de duas ativas volta vazio: nada novo aparece. */
+export async function teamPros(tx: Tx): Promise<ProInfo[]> {
+  const pros = await tx
+    .select({
+      id: professionals.id,
+      name: professionals.displayName,
+      color: professionals.color,
+      active: professionals.active,
+    })
+    .from(professionals)
+    .orderBy(professionals.position);
+  return pros.filter((p) => p.active).length > 1 ? pros : [];
+}
+
+/** Quem atende um cliente, para a ficha. null = salão de uma profissional só. */
+export async function clientServes(tx: Tx, clientId: string): Promise<Serve[] | null> {
+  const pros = await teamPros(tx);
+  if (!pros.length) return null;
+  const [client] = await tx
+    .select({ createdBy: clients.createdByProfessionalId })
+    .from(clients)
+    .where(eq(clients.id, clientId));
+  return whoServes(await clientServeRows(tx, clientId), client?.createdBy ?? null, new Map(pros.map((p) => [p.id, p])));
 }

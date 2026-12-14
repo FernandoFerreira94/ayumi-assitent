@@ -1,15 +1,16 @@
 /**
- * Entrada de primeiro acesso: Você → Seu salão → Seu assistente → Horários → Mensagens → Avisos → Agenda → Localização →
+ * Entrada de primeiro acesso: Você → Seu salão → Seu assistente → Trazer clientes (só profissional de equipe) → Horários → Mensagens → Avisos → Agenda → Localização →
  * O que o Bubbly faz → Tudo pronto. O WhatsApp não é conectado aqui (a pessoa conhece o produto antes; fica em
  * Ajustes). Só funções puras (ordem, pulo de tela, progresso): a tela e as permissões ficam em EntryFlow.
  */
 export type EntryStep =
-  "you" | "salon" | "assistant" | "hours" | "messages" | "push" | "calendar" | "location" | "intro" | "install" | "done";
+  "you" | "salon" | "assistant" | "contacts" | "hours" | "messages" | "push" | "calendar" | "location" | "intro" | "install" | "done";
 
 export const ENTRY_ORDER: readonly EntryStep[] = [
   "you",
   "salon",
   "assistant",
+  "contacts",
   "hours",
   "messages",
   "push",
@@ -32,8 +33,14 @@ export const DOT_STEPS = [
   "location",
   "intro",
 ] as const;
+/** A barra de quem também vê "Trazer clientes" (os outros não ganham um trecho que nunca aparece). */
+export const CONTACTS_DOTS: readonly DotStep[] = [
+  ...DOT_STEPS.slice(0, 3),
+  "contacts",
+  ...DOT_STEPS.slice(3),
+];
 export const PROFILE_DOTS = ["you", "salon"] as const;
-export type DotStep = (typeof DOT_STEPS)[number];
+export type DotStep = (typeof DOT_STEPS)[number] | "contacts";
 
 /**
  * Avisos neste aparelho: `on` já ligado · `ask` dá para pedir · `denied` bloqueado antes ·
@@ -58,11 +65,17 @@ export type EntryFacts = {
   installHow?: InstallHow | null;
   /** Nome, salão, telefone e segmento já preenchidos (endereço não conta). */
   profileComplete: boolean;
+  /** Login de profissional (não a dona nem a gerente). */
+  isProfessional: boolean;
+  /** Salão com uma profissional só: não há equipe para quem trazer clientes. */
+  soloSalon: boolean;
 };
 
 /** Tela que não precisa aparecer porque o que ela pede já está resolvido (ou não existe neste aparelho). */
 export function isSkipped(step: EntryStep, facts: EntryFacts): boolean {
   switch (step) {
+    case "contacts":
+      return !facts.isProfessional || facts.soloSalon;
     case "push":
       // iPhone sem app instalado: o aviso é ensinado na tela final de instalar, não no meio da entrada
       return facts.push === "on" || facts.push === "none" || facts.push === "install";
@@ -104,6 +117,7 @@ export function prevStep(step: EntryStep, facts: EntryFacts): EntryStep | null {
 export function canSkip(step: EntryStep): boolean {
   return (
     step === "assistant" ||
+    step === "contacts" ||
     step === "messages" ||
     step === "push" ||
     step === "calendar" ||

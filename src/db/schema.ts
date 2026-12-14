@@ -283,6 +283,8 @@ export const clients = pgTable(
     /** Autorizou receber novidades (0120, plano Empresa): data e origem juntas ou nenhuma. SAIR apaga. */
     promoConsentAt: timestamp("promo_consent_at", { withTimezone: true }),
     promoConsentSource: text("promo_consent_source").$type<"owner" | "link">(),
+    /** De onde a profissional trouxe o contato (0142); nulo = cadastrado pelo salão */
+    broughtFrom: text("brought_from").$type<"device" | "google" | "file">(),
     /** Profissional que cadastrou (0079): entra no recorte "clientes da profissional". Dona e gerente: null */
     createdByProfessionalId: uuid("created_by_professional_id").references(() => professionals.id, {
       onDelete: "set null",
@@ -347,7 +349,34 @@ export const services = pgTable("services", {
   publicVisible: boolean("public_visible").notNull().default(true),
   /** true = exige sinal: o agendamento online não marca, manda chamar no WhatsApp (0130) */
   depositRequired: boolean("deposit_required").notNull().default(false),
+  /** true = "Todas" fazem (0137); false = só as ligadas em `serviceProfessionals` */
+  assignAll: boolean("assign_all").notNull().default(true),
+  /** Serviço próprio de quem aluga o espaço (0137); null = do estabelecimento */
+  ownerProfessionalId: uuid("owner_professional_id").references(() => professionals.id, { onDelete: "restrict" }),
 });
+
+/** Quem faz cada serviço e o preço/tempo dela (0137). Regra em `features/services/by-professional.ts` */
+export const serviceProfessionals = pgTable(
+  "service_professionals",
+  {
+    tenantId: uuid("tenant_id")
+      .notNull()
+      .references(() => tenants.id, { onDelete: "cascade" }),
+    serviceId: uuid("service_id")
+      .notNull()
+      .references(() => services.id, { onDelete: "cascade" }),
+    professionalId: uuid("professional_id")
+      .notNull()
+      .references(() => professionals.id, { onDelete: "cascade" }),
+    /** null = igual ao serviço; 0 = cortesia */
+    priceCents: integer("price_cents"),
+    durationMin: integer("duration_min"),
+  },
+  (t) => [
+    primaryKey({ columns: [t.serviceId, t.professionalId] }),
+    index("service_professionals_pro").on(t.tenantId, t.professionalId),
+  ],
+);
 
 export const appointmentStatus = pgEnum("appointment_status", [
   "pending_confirmation",
@@ -443,6 +472,8 @@ export const appointments = pgTable(
     paidAt: timestamp("paid_at", { withTimezone: true }),
     /** Forma de pagamento (opcional, só com paid_at) */
     paymentMethod: text("payment_method").$type<"pix" | "dinheiro" | "cartao">(),
+    /** Login que registrou o pagamento, base do "Meu caixa" (migration 0139) */
+    paidBy: text("paid_by"),
     /** Pacote da cliente usado neste atendimento (migration 0051) */
     clientPackageId: uuid("client_package_id"),
     /** Promoção de desconto usada neste atendimento (migration 0054) */
@@ -1063,7 +1094,7 @@ export const teamInvites = pgTable(
       .notNull()
       .references(() => tenants.id, { onDelete: "cascade" }),
     tokenHash: text("token_hash").notNull().unique(),
-    role: text("role").notNull().$type<"admin" | "professional">(),
+    role: text("role").notNull().$type<"admin" | "professional" | "reception">(),
     professionalId: uuid("professional_id").references(() => professionals.id, { onDelete: "cascade" }),
     /** Preenchido: só a conta com este e-mail aceita. */
     email: text("email"),
@@ -1549,4 +1580,25 @@ export const waitlistOffers = pgTable(
     unique("waitlist_offers_entry_slot").on(t.entryId, t.slotStart),
     index("waitlist_offers_open").on(t.tenantId, t.stage, t.questionAt),
   ],
+);
+
+/** Compartilhamento dos contatos de cada profissional com o salão (0142). */
+export const contactShares = pgTable(
+  "contact_shares",
+  {
+    id: uuid("id").primaryKey().defaultRandom(),
+    tenantId: uuid("tenant_id")
+      .notNull()
+      .references(() => tenants.id, { onDelete: "cascade" }),
+    professionalId: uuid("professional_id")
+      .notNull()
+      .references(() => professionals.id, { onDelete: "cascade" }),
+    status: text("status").notNull().$type<"requested" | "shared" | "declined" | "stopped">(),
+    requestedAt: timestamp("requested_at", { withTimezone: true }),
+    requestedBy: text("requested_by"),
+    decidedAt: timestamp("decided_at", { withTimezone: true }),
+    importedCount: integer("imported_count").notNull().default(0),
+    lastImportAt: timestamp("last_import_at", { withTimezone: true }),
+  },
+  (t) => [unique().on(t.tenantId, t.professionalId)],
 );

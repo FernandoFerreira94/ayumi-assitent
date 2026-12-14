@@ -96,6 +96,12 @@ Atualizado em 07/12/2026 (main em #384).
 - Cuidados: "não respondeu" do sino (`listNoReplies`) e "Para chamar" do Painel (`loadDashboard`) ainda são do salão para a profissional.
 - Teste: `tests/db/clients-professional.test.ts`.
 
+## Quem atende e contatos da profissional (Empresa)
+- Lista e ficha mostram quem atende cada cliente (`features/clients/serves.ts`), com filtro `?p=` para dona e gerente. Só em salão com 2+ profissionais ativas.
+- O bloco "Clientes dela" fica no perfil da profissional (`team/TeamProfile.tsx`), não na folha de edição.
+- Na folha da Equipe, "atende no salão" conta os mesmos clientes da lista (`servedCounts`): atendimento não cancelado com ela ou cadastro dela, sem excluídos.
+- A profissional traz os próprios contatos (nada pré-marcado); o cliente grava `brought_from` e o compartilhamento soma o total. Pedido, recusa e desligar: ver [equipe.md](equipe.md).
+
 ## Aniversário (07/12, onda 1)
 
 - **Dado:** migration `0110_client_birthday.sql`: `clients.birth_day` e `birth_month` (smallint, anuláveis, sem ano). CHECK: os dois nulos ou os dois preenchidos, dia válido para o mês (29/02 aceito). Anonimizar a cliente (`deleteClientRow`) zera os dois.

@@ -124,7 +124,7 @@ async function liveMoves(tx: Tx, appointmentId: string, kinds: LedgerKind[], onl
     );
 }
 
-const livePayments = (tx: Tx, appointmentId: string, only?: SQL) => liveMoves(tx, appointmentId, ["payment"], only);
+export const livePayments = (tx: Tx, appointmentId: string, only?: SQL) => liveMoves(tx, appointmentId, ["payment"], only);
 
 /** Anula movimentos: cada um ganha uma linha negativa apontando para ele; nada é apagado. */
 async function reverseMoves(

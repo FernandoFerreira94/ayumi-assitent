@@ -6,7 +6,7 @@ import { INVITE_COOKIE, hashInviteToken, isInviteToken, type InviteState } from 
 
 export type InvitePreview = {
   salon: string;
-  role: "admin" | "professional";
+  role: "admin" | "professional" | "reception";
   professionalName: string | null;
   state: Exclude<InviteState, "invalid">;
 };

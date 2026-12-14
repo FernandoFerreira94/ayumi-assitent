@@ -10,6 +10,7 @@ import { calendarProfessionalId } from "@/features/team/professional-server";
 import { EntryFlow } from "@/features/onboarding/EntryFlow";
 import { getMessageSettings } from "@/features/reminders/core";
 import { entryHours, entryStatus } from "@/features/onboarding/server";
+import { listProfessionals } from "@/features/team/core";
 import { shouldEnterEntry, startEntryAt } from "@/features/onboarding/profile";
 import { maskCep } from "@/features/salon/address";
 import { splitOwnerName } from "@/features/salon/owner-name";
@@ -33,7 +34,8 @@ export default async function PrimeiroAcessoPage({ searchParams }: PageProps<"/p
   const status = await entryStatus(userId);
   if (!shouldEnterEntry(status.onboardingPending, status.profileComplete)) redirect("/agenda");
   const { etapa } = await searchParams;
-  const [googleConnected, week, messages, [salon]] = await Promise.all([
+  const isProfessional = role === "professional" && !!professionalId;
+  const [googleConnected, week, messages, [salon], soloSalon] = await Promise.all([
     calendarProfessionalId({ tenantId, professionalId }).then(isGoogleCalendarConnected),
     entryHours(tenantId),
     withTenant(tenantId, (tx) => getMessageSettings(tx)),
@@ -56,6 +58,9 @@ export default async function PrimeiroAcessoPage({ searchParams }: PageProps<"/p
       })
       .from(tenants)
       .where(eq(tenants.id, tenantId)),
+    isProfessional
+      ? withTenant(tenantId, async (tx) => (await listProfessionals(tx)).filter((p) => p.active).length < 2)
+      : Promise.resolve(true),
   ]);
   const phone = salon?.businessPhone ?? (await suggestBusinessPhone(tenantId));
   const fromOwner = splitOwnerName(salon?.ownerName);
@@ -93,7 +98,13 @@ export default async function PrimeiroAcessoPage({ searchParams }: PageProps<"/p
       googleConnected={googleConnected}
       locationOn={salon?.locationSource === "device"}
       publicKey={process.env.NEXT_PUBLIC_VAPID_PUBLIC_KEY ?? null}
-      startAt={startEntryAt({ backFromGoogle, profileComplete: status.profileComplete })}
+      startAt={startEntryAt({
+        backFromGoogle,
+        profileComplete: status.profileComplete,
+        bringsContacts: isProfessional && !soloSalon,
+      })}
+      isProfessional={isProfessional}
+      soloSalon={soloSalon}
       googleFailed={backFromGoogle && !googleConnected}
       iphoneCard={
         <IphoneCalendarBody

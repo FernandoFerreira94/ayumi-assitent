@@ -73,7 +73,7 @@ export async function entrarComo(
 export async function salaoComBia(page: import("@playwright/test").Page, sql: Sql, horaDona: string) {
   const nome = nomeUnico();
   await page.goto("/equipe");
-  await page.getByRole("button", { name: "Adicionar profissional" }).click();
+  await page.getByRole("button", { name: "Adicionar pessoa" }).click();
   const sheet = page.getByRole("dialog");
   await sheet.getByRole("textbox", { name: "Nome" }).fill(nome);
   await sheet.getByRole("button", { name: "Adicionar", exact: true }).click();

@@ -54,7 +54,7 @@ export async function membersOf(
 export async function writeMemberRole(
   tenantId: string,
   userId: string,
-  role: "admin" | "professional",
+  role: Exclude<Membership["role"], "owner">,
   professionalId: string | null,
 ): Promise<boolean> {
   const rows = await getDb().execute(

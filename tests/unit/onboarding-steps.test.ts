@@ -9,7 +9,8 @@ import {
   type EntryFacts,
 } from "@/features/onboarding/steps";
 
-const fresh: EntryFacts = { push: "ask", googleConnected: false, locationOn: false, profileComplete: false };
+const base = { isProfessional: false, soloSalon: false };
+const fresh: EntryFacts = { ...base, push: "ask", googleConnected: false, locationOn: false, profileComplete: false };
 
 describe("ordem da entrada", () => {
   it("segue Você → Seu salão → Seu assistente → Horários → Mensagens → Avisos → Agenda → Localização → O que o Bubbly faz → Tudo pronto", () => {
@@ -53,7 +54,7 @@ describe("ordem da entrada", () => {
   });
 
   it("com tudo resolvido aparecem Seu assistente, Horários, Mensagens, O que o Bubbly faz e o resumo", () => {
-    const all: EntryFacts = { push: "on", googleConnected: true, locationOn: true, profileComplete: true };
+    const all: EntryFacts = { ...base, push: "on", googleConnected: true, locationOn: true, profileComplete: true };
     expect(resolveStep("you", all)).toBe("assistant");
     expect(nextStep("hours", all)).toBe("messages");
     expect(nextStep("messages", all)).toBe("intro");
@@ -105,7 +106,7 @@ describe("summaryRows", () => {
   it("mostra o que ficou ligado e o que foi pulado", () => {
     const rows = summaryRows(
       { push: "on", calendar: "google", location: "skipped" },
-      { push: "on", googleConnected: true, locationOn: false, profileComplete: true },
+      { ...base, push: "on", googleConnected: true, locationOn: false, profileComplete: true },
     );
     expect(rows.map((r) => [r.label, r.status, r.ok])).toEqual([
       ["Avisos", "Ligados", true],
@@ -117,7 +118,7 @@ describe("summaryRows", () => {
   it("avisos bloqueados e calendário do iPhone", () => {
     const rows = summaryRows(
       { push: "denied", calendar: "iphone", location: "denied" },
-      { push: "denied", googleConnected: false, locationOn: false, profileComplete: true },
+      { ...base, push: "denied", googleConnected: false, locationOn: false, profileComplete: true },
     );
     expect(rows.map((r) => r.status)).toEqual(["Bloqueados", "Calendário do iPhone", "Bloqueada"]);
   });
@@ -125,7 +126,7 @@ describe("summaryRows", () => {
   it("usar só a agenda do Bubbly é escolha feita, não pendência", () => {
     const rows = summaryRows(
       { push: "skipped", calendar: "bubbly", location: "skipped" },
-      { push: "ask", googleConnected: false, locationOn: false, profileComplete: true },
+      { ...base, push: "ask", googleConnected: false, locationOn: false, profileComplete: true },
     );
     expect(rows[1]).toMatchObject({ label: "Agenda", status: "Só a do Bubbly", ok: true });
   });
@@ -133,8 +134,24 @@ describe("summaryRows", () => {
   it("telas puladas por já estarem resolvidas contam como ligadas", () => {
     const rows = summaryRows(
       { push: "skipped", calendar: "skipped", location: "skipped" },
-      { push: "on", googleConnected: true, locationOn: true, profileComplete: true },
+      { ...base, push: "on", googleConnected: true, locationOn: true, profileComplete: true },
     );
     expect(rows.every((r) => r.ok)).toBe(true);
+  });
+});
+
+describe("Trazer seus clientes", () => {
+  const pro: EntryFacts = { ...fresh, profileComplete: true, isProfessional: true };
+
+  it("só a profissional de salão com equipe vê o passo", () => {
+    expect(isSkipped("contacts", pro)).toBe(false);
+    expect(isSkipped("contacts", { ...pro, isProfessional: false })).toBe(true);
+    expect(isSkipped("contacts", { ...pro, soloSalon: true })).toBe(true);
+  });
+
+  it("vem antes de Horários; quem não é profissional passa direto", () => {
+    expect(resolveStep("contacts", pro)).toBe("contacts");
+    expect(nextStep("contacts", pro)).toBe("hours");
+    expect(resolveStep("contacts", { ...pro, isProfessional: false })).toBe("hours");
   });
 });

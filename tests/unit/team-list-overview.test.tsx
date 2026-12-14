@@ -191,8 +191,8 @@ describe("Equipe: lista com resumo + perfil", () => {
   });
 
   it("gerentes: linha sem agenda, convite pendente com Cancelar e o link de convidar", () => {
-    list({ managers: [{ name: "Luana" }], adminInvites: [{ id: "i1", expiresAt: "2026-12-20T12:00:00Z" }] });
-    expect(rows().getByText("Recepção · não atende")).toBeInTheDocument();
+    list({ managers: [{ name: "Luana", role: "admin" }], adminInvites: [{ id: "i1", expiresAt: "2026-12-20T12:00:00Z" }] });
+    expect(rows().getByText("não atende")).toBeInTheDocument();
     expect(rows().getByRole("button", { name: "Cancelar" })).toBeInTheDocument();
     expect(screen.getByRole("button", { name: "Convidar gerente" })).toBeInTheDocument();
   });

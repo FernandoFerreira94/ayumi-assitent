@@ -32,3 +32,29 @@ export const serviceInput = z.object({
   ),
 });
 export type ServiceInput = z.infer<typeof serviceInput>;
+
+export const assignInput = z.object({
+  all: z.boolean(),
+  pros: z
+    .array(
+      z.object({
+        id: z.string().uuid(),
+        // null = igual ao serviço; 0 = cortesia
+        priceCents: z.number().int().min(0).max(9999999).nullable(),
+        durationMin: z.number().int().min(15).max(480).multipleOf(15).nullable(),
+      }),
+    )
+    .max(50),
+});
+export type AssignInput = z.infer<typeof assignInput>;
+
+/** Campo `assign` do formulário (JSON). Ausente = Todas, como era antes de existir quem faz. */
+export const assignField = z.preprocess((v) => {
+  if (v === null || v === undefined || v === "") return { all: true, pros: [] };
+  if (typeof v !== "string") return v;
+  try {
+    return JSON.parse(v);
+  } catch {
+    return v; // texto quebrado: o objeto recusa
+  }
+}, assignInput);

@@ -3,7 +3,7 @@ import postgres from "postgres";
 import { afterAll, beforeAll, describe, expect, it, vi } from "vitest";
 
 // O login de quem chama a action é trocado a cada teste; o resto (banco, RLS) é de verdade.
-let me = { userId: "", tenantId: "", role: "owner" as "owner" | "admin" | "professional", professionalId: null as string | null };
+let me = { userId: "", tenantId: "", role: "owner" as "owner" | "admin" | "professional" | "reception", professionalId: null as string | null };
 vi.mock("@/lib/tenant", () => {
   const t = vi.fn(async () => ({ ...me, userName: "x", userEmail: "x@x.com" }));
   return { requireTenant: t, requireWritableTenant: t };
@@ -21,6 +21,7 @@ d("trocar o papel de quem já entrou (Postgres real)", () => {
   const sfx = Date.now();
   const users = { dona: `mr-dona-${sfx}`, bia: `mr-bia-${sfx}`, carla: `mr-carla-${sfx}`, ger: `mr-ger-${sfx}`, fora: `mr-fora-${sfx}` };
   let setMemberRole: typeof import("@/features/team/actions").setMemberRole;
+  let inviteMember: typeof import("@/features/team/actions").inviteMember;
 
   const roleOf = async (userId: string) =>
     (await admin`select role, professional_id from memberships where user_id = ${userId}`)[0] as {
@@ -32,7 +33,7 @@ d("trocar o papel de quem já entrou (Postgres real)", () => {
   };
 
   beforeAll(async () => {
-    ({ setMemberRole } = await import("@/features/team/actions"));
+    ({ setMemberRole, inviteMember } = await import("@/features/team/actions"));
     admin = postgres(url!, { max: 1, onnotice: () => {} });
     [{ id: T }] = await admin`insert into tenants (name) values (${"Salão Papel " + sfx}) returning id`;
     [{ id: T2 }] = await admin`insert into tenants (name) values (${"Outro Papel " + sfx}) returning id`;
@@ -92,6 +93,32 @@ d("trocar o papel de quem já entrou (Postgres real)", () => {
     // Profissional livre: vale
     expect(await setMemberRole(users.ger, "professional", livre)).toEqual({ ok: true, data: undefined });
     expect(await roleOf(users.ger)).toEqual({ role: "professional", professional_id: livre });
+  });
+
+  it("só a dona passa alguém para a recepção; a agenda ligada continua", async () => {
+    as(users.ger, "admin", null);
+    expect(await setMemberRole(users.bia, "reception")).toMatchObject({ ok: false, code: "FORBIDDEN" });
+    as(users.dona, "owner", ana);
+    expect(await setMemberRole(users.bia, "reception")).toEqual({ ok: true, data: undefined });
+    expect(await roleOf(users.bia)).toEqual({ role: "reception", professional_id: bia });
+    expect(await setMemberRole(users.bia, "professional")).toEqual({ ok: true, data: undefined });
+  });
+
+  it("convite de recepção: sem agenda ou com; a gerente pode, mas não convida gerente", async () => {
+    await admin`update memberships set role = 'admin', professional_id = null where user_id = ${users.ger}`;
+    as(users.ger, "admin", null);
+    expect(await inviteMember({ role: "reception" }, "Júlia")).toMatchObject({ ok: true });
+    expect(await inviteMember({ role: "admin" })).toMatchObject({ ok: false, code: "FORBIDDEN" });
+    const [{ id: nova }] =
+      await admin`insert into professionals (tenant_id, display_name, position) values (${T},'Júlia',4) returning id`;
+    expect(await inviteMember({ role: "reception", professionalId: nova }, "Júlia")).toMatchObject({ ok: true });
+    const rows = await admin`select professional_id from team_invites where tenant_id = ${T} and role = 'reception' order by created_at`;
+    expect(rows.map((r) => r.professional_id)).toEqual([null, nova]);
+    // Profissional que já tem login não recebe outro
+    expect(await inviteMember({ role: "reception", professionalId: bia })).toMatchObject({
+      ok: false,
+      code: "PROFESSIONAL_HAS_LOGIN",
+    });
   });
 
   it("profissional de outro salão não serve como livre", async () => {

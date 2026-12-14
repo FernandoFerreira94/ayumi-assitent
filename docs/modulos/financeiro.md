@@ -49,6 +49,14 @@ Atualizado em 07/12/2026 (main em #384).
 - UI: `GoalBar.tsx` (barra fina + "Faltam R$ X · cerca de N atendimentos") dentro do cartão de Saldo/Ganhos; sem meta, só o link "Definir meta". No Painel (desktop/tablet) a mesma barra substitui a barra do cartão do mês, só quando há meta (`dashboard/data.goal`, `PeriodCards`); respeita o olhinho de ocultar valores.
 - Testes: `tests/unit/finance-goal.test.ts`, e2e em `financeiro.spec.ts` (só roda no CI).
 
+## Aba Equipe (13/12, plano Empresa)
+- Abas **Despesas** e **Equipe** (`FinanceTabs.tsx`) só para a dona com 2+ profissionais ativas (`getMenuData().activePros`); senão a tela é a de sempre. `?aba=equipe`, `?p=<profissional>`, `?m=` vale para as duas.
+- `features/finance/team/`: `load.ts` (`loadTeamFinance`, só `owner`), `queries.ts` (por semana e por serviço, só concluídos), `core.ts` (`buildTeamView`, regra pura), `ui/` (`TeamTab`, `TeamList`, `TeamPanel`, `WeeklyBars`, `TeamProSheet`). Tela: `app/(app)/financeiro/TeamSection.tsx`.
+- **Faturado** = base da comissão (`commissionsInRange.receivedCents`: concluídos pagos + sinal retido de falta). Faturado = parte dela + fica para o estabelecimento. Aluguel: fica só o aluguel. Dona: tudo fica. Comissão desligada: sem divisão.
+- Semana e serviços não contam o sinal retido (diferença pequena, aceita). Pode diferir do "Ganhos" da aba Despesas quando há concluído não pago.
+- Ligações: **Usa** team (comissão, papéis), management (`appointmentsHref`), salon (`commission_enabled`). Atalhos para Gestão, Agendamentos, Pagamentos e Recursos.
+- Testes: `tests/unit/finance-team-core.test.ts`, `finance-team-tab.test.tsx`, `tests/db/finance-team.test.ts`, e2e em `financeiro.spec.ts`.
+
 ## Cuidados
 - Previsto = tudo que não foi cancelado nem faltou (`no_show`); recebido = só `done`; o resumo mostra **A receber** = previsto − recebido (`summary.pending`, 19/11), para não repetir o valor de Ganhos (`appointments/core.forecastCents`/`receivedCents`). Remarcado transfere sem duplicar. Mudança em status ou desconto mexe aqui.
 - Dinheiro sempre em centavos.

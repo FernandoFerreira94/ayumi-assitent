@@ -3833,3 +3833,15 @@ html[data-select] .tabbar {
     display: none;
   }
 }
+
+/* Financeiro › Equipe: troca do painel entre Todos e a profissional */
+@media (prefers-reduced-motion: no-preference) {
+  .team-fade {
+    animation: team-fade 150ms ease-out;
+  }
+  @keyframes team-fade {
+    from {
+      opacity: 0;
+    }
+  }
+}

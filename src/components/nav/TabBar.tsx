@@ -82,6 +82,21 @@ const TABS = [
       ),
   },
   {
+    // Só a recepção abre: ocupa o lugar do Financeiro
+    href: "/meu-caixa",
+    label: "Meu caixa",
+    short: "Caixa",
+    icon: (on: boolean) =>
+      svg(
+        <>
+          <path d="M4 7.5A2.5 2.5 0 0 1 6.5 5H18v3" />
+          <rect x="4" y="7.5" width="16.5" height="12" rx="3" />
+          <path d="M16.5 13.5h1.5" />
+        </>,
+        on,
+      ),
+  },
+  {
     href: "/clientes",
     label: "Clientes",
     icon: (on: boolean) =>

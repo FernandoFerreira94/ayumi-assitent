@@ -34,7 +34,9 @@ export default async function ConvitePage({ params }: { params: Promise<{ token:
       ? `como ${invite.professionalName}`
       : invite?.role === "admin"
         ? "como gerente"
-        : "";
+        : invite?.role === "reception"
+          ? "na recepção"
+          : "";
 
   return (
     <main
