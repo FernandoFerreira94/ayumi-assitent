@@ -11,12 +11,13 @@ import type { BookingOptions } from "./options";
 /** Evento que o "Novo" do nav dispara: abre a folha por cima da tela atual, sem navegar. */
 export const OPEN_NEW_APPOINTMENT = "ayumi:novo-agendamento";
 
-/** O que já vem escolhido ao abrir: cliente (em Clientes) ou dia, horário e serviço (em Vagas). */
+/** O que já vem escolhido ao abrir: cliente (em Clientes), dia, horário e serviço (em Vagas) ou quem atende (em Equipe). */
 export type BookingPreset = {
   clientId?: string;
   date?: string;
   time?: string;
   serviceIds?: string[];
+  professionalId?: string;
   /** Vem do aviso da lista de espera. Segue até a action de criar, que tira a entrada da fila na mesma transação. */
   waitlistEntryId?: string;
 };
@@ -61,7 +62,7 @@ export function QuickBook() {
       week={options?.week ?? null}
       depositPct={options?.depositPct}
       professionals={options?.professionals}
-      professionalId={options?.professionalId}
+      professionalId={preset.professionalId ?? options?.professionalId}
     />
   );
 }

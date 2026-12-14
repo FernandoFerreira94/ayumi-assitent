@@ -63,12 +63,12 @@ describe("aviso de fora no agendar: pelo expediente de quem atende", () => {
   it("usa a semana da profissional escolhida; sem semana dela (ou sem escolha), a que veio", async () => {
     const { chosenWeek } = await import("@/features/team/agenda-scope");
     const choices = [
-      { id: "a", label: "Ana", week: ana },
-      { id: "b", label: "Bia", week: bia },
+      { id: "a", label: "Ana", color: "lav" as const, week: ana },
+      { id: "b", label: "Bia", color: "lav" as const, week: bia },
     ];
     expect(chosenWeek(choices, "b", ana)).toBe(bia);
     expect(chosenWeek(choices, "a", bia)).toBe(ana);
-    expect(chosenWeek([{ id: "a", label: "Ana" }], "a", bia)).toBe(bia);
+    expect(chosenWeek([{ id: "a", label: "Ana", color: "lav" as const }], "a", bia)).toBe(bia);
     expect(chosenWeek(null, "", ana)).toBe(ana);
   });
 });

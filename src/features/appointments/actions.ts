@@ -10,6 +10,7 @@ import { fail, ok, type ActionResult } from "@/lib/errors";
 import { requireTenant } from "@/lib/tenant";
 import { mayEditAppointments } from "@/features/team/guard";
 import { canAs } from "@/features/team/permissions";
+import { suggestProfessional } from "./suggest-professional";
 import { AGENDA_FILTER_COOKIE, bookingProfessionalId } from "@/features/team/agenda-scope";
 import { loadAgendaScope, withWeeks } from "@/features/team/agenda-scope-server";
 import { writableOrReadOnly } from "@/lib/writable";
@@ -151,6 +152,42 @@ export async function bookingSlots(
         const grid = { date, day, durationMin: withBuffer, stepMin: 15, notBefore: date === todayStr(now) ? now : undefined };
         const slots = freeSlots({ ...grid, busy: [...busy, ...reserved] });
         return { slots, reserved: reservedSlots({ ...grid, busy, reserved }), closed: false };
+      }),
+    );
+  } catch {
+    return fail("UNKNOWN");
+  }
+}
+
+/**
+ * Passo "Quem vai atender?": a sugerida pelo histórico da cliente e o primeiro horário livre de hoje de cada uma
+ * (30 min, a menor duração que vale mostrar antes de saber o serviço).
+ */
+export async function bookingProfessionalHint(
+  clientId: string,
+): Promise<ActionResult<{ suggestedId: string | null; nextFree: Record<string, string | null> }>> {
+  const me = await requireTenant();
+  if (!z.string().uuid().safeParse(clientId).success) return fail("VALIDATION");
+  try {
+    const ids = (await loadAgendaScope(me)).choices.map((c) => c.id);
+    return ok(
+      await withTenant(me.tenantId, async (tx) => {
+        const now = new Date();
+        const date = todayStr(now);
+        const range = dayRange(date);
+        const nextFree: Record<string, string | null> = {};
+        for (const id of ids) {
+          const day = (await getHours(tx, id))[weekdayOf(date)];
+          nextFree[id] = null;
+          if (!day) continue;
+          const appts = await listDay(tx, range, id);
+          const busy = [
+            ...appts.map((x) => ({ startsAt: x.startsAt, endsAt: x.blockedUntil })),
+            ...(await listBlocks(tx, range, id)),
+          ];
+          nextFree[id] = freeSlots({ date, day, durationMin: 30, stepMin: 15, notBefore: now, busy })[0] ?? null;
+        }
+        return { suggestedId: await suggestProfessional(tx, clientId, ids), nextFree };
       }),
     );
   } catch {
@@ -536,6 +573,8 @@ export async function rescheduleAppointment(
   replace?: { reservedId: string; notifyClient: boolean },
   /** Desfazer do arraste: devolve o horario antigo, mesmo que ja tenha passado. */
   isUndo = false,
+  /** Arraste entre colunas: passa para esta profissional. */
+  professionalId?: string | null,
 ): Promise<
   ActionResult<{ sync: SyncResult; moved: boolean; notice: RescheduleNoticeResult | null; linkCleared: boolean }>
 > {
@@ -561,6 +600,11 @@ export async function rescheduleAppointment(
   const startsAt = toInstant(p.data.date, p.data.time);
   const endsAt = new Date(startsAt.getTime() + p.data.durationMin * 60_000);
   try {
+    // Só vale a profissional que o agendar também aceitaria (ativa, deste salão) e que este login pode mexer
+    const to = professionalId ?? undefined;
+    if (to && (bookingProfessionalId(await loadAgendaScope(me), to) !== to || !canAs(me, "agenda.edit", to))) {
+      return fail("FORBIDDEN");
+    }
     const res = await withTenant(tenantId, async (tx) => {
       if (!(await mayEditAppointments(tx, me, [p.data.id]))) return fail("FORBIDDEN");
       // Atendimento futuro não vai para um horário que já venceu (corrigir quem passou e o Desfazer recente seguem livres)
@@ -577,6 +621,7 @@ export async function rescheduleAppointment(
         endsAt,
         p.data.notifyClient ? "now" : "skip",
         p.data.replace,
+        to,
       );
       if (moved.ok && moved.data.moved) await clampOpenDepositCharge(tx, p.data.id, startsAt);
       return moved;
