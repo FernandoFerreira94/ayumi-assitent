@@ -291,13 +291,14 @@ d("clientes por profissional (Postgres real)", () => {
       { name: "Importada da Dona", by: null },
     ]);
     expect(names((await listAs(ANA(), "Importada")).rows)).toEqual(["Importada da Ana"]);
-    await admin`delete from clients where tenant_id = ${T} and name like 'Importada%'`;
     // Só o que a profissional trouxe leva a origem, e conta no que ela compartilhou
     const [mine] = await admin`select brought_from from clients where tenant_id = ${T} and phone_e164 = ${phoneA}`;
     const [ofOwner] = await admin`select brought_from from clients where tenant_id = ${T} and phone_e164 = ${phoneD}`;
     expect([mine!.brought_from, ofOwner!.brought_from]).toEqual(["device", null]);
     const [shared] = await admin`select status, imported_count from contact_shares where tenant_id = ${T} and professional_id = ${ana}`;
     expect(shared).toMatchObject({ status: "shared", imported_count: 1 });
+    // Só apaga depois de conferir a origem, que mora no próprio cliente
+    await admin`delete from clients where tenant_id = ${T} and name like 'Importada%'`;
   });
 
   it("com 'profissional vê todas as clientes' ligado, a Ana lista as três e abre C3", async () => {
