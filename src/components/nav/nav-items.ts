@@ -72,6 +72,13 @@ export const NAV_ITEMS: readonly NavItem[] = [
     hint: "Seus atendimentos e ganhos no período.",
   },
   {
+    href: "/meus-servicos",
+    label: "Meus serviços",
+    icon: "servicos",
+    group: "negocio",
+    hint: "O que você faz, com o seu preço e tempo.",
+  },
+  {
     href: "/equipe",
     label: "Equipe",
     icon: "equipe",
@@ -147,7 +154,7 @@ export const NAV_ITEMS: readonly NavItem[] = [
  * Telas que só a dona abre (nem a gerente, o papel com mais acesso depois dela): com equipe, o selo "Admin" avisa
  * que as outras não as veem. Vem do `canOpenPath` para não divergir de quem as páginas barram.
  */
-const ownerOnly = (href: string) => !canOpenPath("admin", href);
+const ownerOnly = (href: string) => !canOpenPath("admin", href) && canOpenPath("owner", href);
 
 /** Gestão compara a equipe: com uma profissional só não há o que comparar. */
 const MIN_TEAM = 2;

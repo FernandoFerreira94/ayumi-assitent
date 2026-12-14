@@ -322,7 +322,34 @@ export const services = pgTable("services", {
   publicVisible: boolean("public_visible").notNull().default(true),
   /** true = exige sinal: o agendamento online não marca, manda chamar no WhatsApp (0130) */
   depositRequired: boolean("deposit_required").notNull().default(false),
+  /** true = "Todas" fazem (0137); false = só as ligadas em `serviceProfessionals` */
+  assignAll: boolean("assign_all").notNull().default(true),
+  /** Serviço próprio de quem aluga o espaço (0137); null = do estabelecimento */
+  ownerProfessionalId: uuid("owner_professional_id").references(() => professionals.id, { onDelete: "restrict" }),
 });
+
+/** Quem faz cada serviço e o preço/tempo dela (0137). Regra em `features/services/by-professional.ts` */
+export const serviceProfessionals = pgTable(
+  "service_professionals",
+  {
+    tenantId: uuid("tenant_id")
+      .notNull()
+      .references(() => tenants.id, { onDelete: "cascade" }),
+    serviceId: uuid("service_id")
+      .notNull()
+      .references(() => services.id, { onDelete: "cascade" }),
+    professionalId: uuid("professional_id")
+      .notNull()
+      .references(() => professionals.id, { onDelete: "cascade" }),
+    /** null = igual ao serviço; 0 = cortesia */
+    priceCents: integer("price_cents"),
+    durationMin: integer("duration_min"),
+  },
+  (t) => [
+    primaryKey({ columns: [t.serviceId, t.professionalId] }),
+    index("service_professionals_pro").on(t.tenantId, t.professionalId),
+  ],
+);
 
 export const appointmentStatus = pgEnum("appointment_status", [
   "pending_confirmation",

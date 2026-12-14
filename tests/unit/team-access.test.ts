@@ -97,6 +97,15 @@ describe("links antigos de Ajustes > Equipe e Recursos (withQuery)", () => {
   });
 });
 
+describe("Meus serviços", () => {
+  it("só a profissional abre", () => {
+    expect(canOpenPath("professional", "/meus-servicos")).toBe(true);
+    expect(canOpenPath("owner", "/meus-servicos")).toBe(false);
+    expect(canOpenPath("admin", "/meus-servicos")).toBe(false);
+    expect(canOpenPath("reception", "/meus-servicos")).toBe(false);
+  });
+});
+
 describe("Vagas da profissional", () => {
   it("abre (a tela mostra só as dela)", () => {
     expect(canOpenPath("professional", "/vagas")).toBe(true);

@@ -4,6 +4,7 @@ import { withTenant } from "@/db/client";
 import type { CatalogService } from "@/features/services/catalog";
 import { doneInRange, listServices, upcomingByService } from "@/features/services/core";
 import { salesByService } from "@/features/services/stats";
+import { loadServiceTeam } from "@/features/services/team-core";
 import { monthRange } from "@/features/finance/period";
 import { todayStr } from "@/lib/dates";
 import { connection } from "next/server";
@@ -21,8 +22,11 @@ export default async function ServicosPage({ searchParams }: PageProps<"/servico
   const { range } = monthRange(todayStr().slice(0, 7));
   // Gerente vê o catálogo e quantos foram feitos, mas não a receita (dinheiro do salão)
   const seeMoney = canSeeMoney(me.role);
-  const services = await withTenant(tenantId, async (tx) => {
+  const { services, team } = await withTenant(tenantId, async (tx) => {
     const [rows, upcoming, done] = await Promise.all([listServices(tx), upcomingByService(tx), doneInRange(tx, range)]);
+    const loaded = await loadServiceTeam(tx);
+    // Salão de uma pessoa só não vê nada novo
+    const team = loaded.pros.filter((p) => p.active).length > 1 ? loaded : undefined;
     const sales = salesByService(done);
     const services: CatalogService[] = rows.map((s) => ({
       id: s.id,
@@ -36,21 +40,33 @@ export default async function ServicosPage({ searchParams }: PageProps<"/servico
       bookable: s.bookable,
       showInSlots: s.showInSlots,
       returnDays: s.returnDays,
+      assignAll: s.assignAll,
+      ownerProfessionalId: s.ownerProfessionalId,
       upcoming: upcoming.get(s.id) ?? 0,
       month: { count: sales.get(s.id)?.count ?? 0, cents: seeMoney ? (sales.get(s.id)?.cents ?? 0) : 0 },
     }));
-    return services;
+    return { services, team };
   });
+
+  const ownedBy = (id: string | null) => services.filter((s) => (s.ownerProfessionalId ?? null) === id).length;
+  const rented = team?.pros.filter((p) => ownedBy(p.id)) ?? [];
+  const subtitle = !services.length
+    ? undefined
+    : rented.length
+      ? [`${ownedBy(null)} do estabelecimento`, ...rented.map((p) => `${ownedBy(p.id)} da ${p.name}`)].join(" · ")
+      : `${services.length} ${services.length === 1 ? "serviço" : "serviços"}`;
 
   return (
     <PageShell
       back
       wide
       title="Serviços"
-      subtitle={services.length ? `${services.length} ${services.length === 1 ? "serviço" : "serviços"}` : undefined}
+      subtitle={subtitle}
     >
       <ServicesCatalog services={services} startWithNew={novo === "1"} readOnly={!canEditServices(me.role)}
         showRevenue={seeMoney}
+        team={team}
+        canTransfer={me.role === "owner"}
       />
     </PageShell>
   );

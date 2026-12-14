@@ -24,6 +24,9 @@ const HIDDEN_FOR_PROFESSIONAL = [
   "/meu-caixa",
 ] as const;
 
+/** "Meus serviços" é da profissional; dona e gerente usam /servicos. */
+const ONLY_PROFESSIONAL = "/meus-servicos";
+
 /**
  * Gerente (segmento 1): sem dinheiro do salão (Financeiro, Planos, Pagamentos) e sem Ajustes do salão
  * (WhatsApp, Mensagens, Recursos). Agenda de todas, Agendamentos, Serviços (sem a receita), Vagas, Equipe e Expediente.
@@ -39,6 +42,7 @@ const HIDDEN_FOR_ADMIN = [
   "/ajustes/plano",
   "/recursos",
   "/meu-caixa",
+  ONLY_PROFESSIONAL,
 ] as const;
 
 /** Recepção (balcão): nada com número do salão (inclusive Produtos, que mostra o vendido no mês) nem equipe. */
@@ -51,7 +55,7 @@ const HIDDEN_FOR_RECEPTION = [
 
 const HIDDEN: Partial<Record<Role, readonly string[]>> = {
   // Meu caixa é o caixa do balcão: a dona vê tudo no Financeiro
-  owner: ["/meu-caixa"],
+  owner: ["/meu-caixa", ONLY_PROFESSIONAL],
   professional: HIDDEN_FOR_PROFESSIONAL,
   admin: HIDDEN_FOR_ADMIN,
   reception: HIDDEN_FOR_RECEPTION,
