@@ -122,6 +122,12 @@ test("aluguel: ela cadastra o Pix, o sinal sai com a chave dela, o salão não l
     select ${tid}, ${cli}, ${hojeId}, 'payment', 8000, 0, 'pix', 'professional'
     where not exists (select 1 from client_ledger where appointment_id = ${hojeId} and kind = 'payment')`;
   await page.goto(`/calendario?d=${hoje}`);
+  // No celular, "Todos" é a lista do dia, sem selo de pagamento: o selo está na linha do dia dela
+  const chip = page.getByRole("group", { name: "Agenda de qual profissional" }).getByRole("button", { name: nome });
+  await expect(async () => {
+    await chip.click({ timeout: 1000 });
+    await expect(chip).toHaveAttribute("aria-pressed", "true", { timeout: 1000 });
+  }).toPass();
   await expect(page.getByRole("button", { name: /Cliente da Bia.*pago/i })).toBeVisible();
   await page.goto("/pagamentos");
   await expect(page.getByRole("navigation", { name: "Salão ou Equipe" })).toBeVisible();

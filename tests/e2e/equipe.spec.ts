@@ -216,7 +216,7 @@ test("dona liga a comissão, define a Bia como parceira com 30% e vê Este mês"
   await page.getByRole("button", { name: new RegExp(nome) }).click();
   const sheet = page.getByRole("dialog");
   await sheet.getByRole("button", { name: "Editar Vínculo" }).click();
-  await sheet.getByRole("radio", { name: /Parceria/ }).check();
+  await sheet.getByRole("radio", { name: /Parceira/ }).check();
   await sheet.getByLabel("Parte do estabelecimento").fill("30");
   await expect(sheet.getByText("fica com 70% do valor recebido de cada atendimento.")).toBeVisible();
   await expect(sheet.getByRole("note")).toContainText("recalcula o mês inteiro");
