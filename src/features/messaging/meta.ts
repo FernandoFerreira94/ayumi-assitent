@@ -1,6 +1,7 @@
 import { SEND_TIMEOUT_MS } from "./evolution";
-import { TEMPLATE_VARS, type Notice } from "./notice";
+import { TEMPLATE_VARS, type Notice, type TemplateKey } from "./notice";
 import { MessagingOfflineError, MessagingRejectedError, MessagingTransientError, type MessagingPort } from "./port";
+import { templateName } from "./templates";
 
 type Config = {
   graphVersion: string;
@@ -8,6 +9,8 @@ type Config = {
   accessToken: string;
   /** A cliente falou com o salão nas últimas 24h? Só então a Meta aceita texto livre. */
   windowOpen: (toE164: string) => Promise<boolean>;
+  /** A Meta já aprovou este modelo para o salão, na categoria esperada? Fora da janela só sai assim. */
+  templateReady: (kind: TemplateKey) => Promise<boolean>;
 };
 
 /** Código da Meta: passou de 24h desde a última mensagem da cliente (texto livre não é mais aceito). */
@@ -55,13 +58,18 @@ export function metaMessaging(cfg: Config, fetchImpl: typeof fetch = fetch): Mes
     if (!/^\+\d+$/.test(toE164)) throw new MessagingRejectedError("not_e164");
   };
 
-  function sendTemplate(toE164: string, notice: Notice) {
-    const parameters = TEMPLATE_VARS[notice.kind].map((k) => ({ type: "text", text: notice.vars[k] ?? "" }));
+  async function sendTemplate(toE164: string, notice: Notice) {
+    // A Meta recusa quebra de linha, tabulação e espaços seguidos dentro de variável
+    const parameters = TEMPLATE_VARS[notice.kind].map((k) => ({
+      type: "text",
+      text: (notice.vars[k] ?? "").replace(/\s+/g, " ").trim(),
+    }));
     // A Meta recusa parâmetro vazio: nem chama a API (ex.: cobrança sem link do Mercado Pago nem chave Pix)
-    if (parameters.some((p) => p.text.trim() === "")) throw new MessagingRejectedError("empty_param");
+    if (parameters.some((p) => p.text === "")) throw new MessagingRejectedError("empty_param");
+    if (!(await cfg.templateReady(notice.kind))) throw new MessagingRejectedError("template_not_ready");
     return post(toE164, {
       type: "template",
-      template: { name: notice.kind, language: { code: "pt_BR" }, components: [{ type: "body", parameters }] },
+      template: { name: templateName(notice.kind), language: { code: "pt_BR" }, components: [{ type: "body", parameters }] },
     });
   }
 

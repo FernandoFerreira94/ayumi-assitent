@@ -1,12 +1,13 @@
 import { and, eq, sql, type SQL } from "drizzle-orm";
 import { getDb, withTenant, type Tx } from "@/db/client";
 import { readToken } from "@/features/google/token-crypto";
-import { tenants, whatsappMetaAccounts } from "@/db/schema";
+import { tenants, whatsappMetaAccounts, whatsappMetaTemplates } from "@/db/schema";
 import { adminFromEnv, type WaState } from "./evolution-admin";
 import { messagingForInstance } from "./evolution";
 import { metaMessaging } from "./meta";
 import { metaAdmin } from "./meta-admin";
 import { MessagingTransientError, type MessagingPort } from "./port";
+import { isSendable } from "./templates";
 import { isWindowOpen, lastInboundAt } from "./window";
 
 type Db = ReturnType<typeof getDb>;
@@ -96,6 +97,19 @@ export async function messagingForTenant(t: WaTenant, env = process.env): Promis
         return isWindowOpen(await withTenant(t.id, (tx) => lastInboundAt(tx, t.id, to)), new Date());
       } catch {
         throw new MessagingTransientError("window_lookup");
+      }
+    },
+    templateReady: async (kind) => {
+      try {
+        const [row] = await withTenant(t.id, (tx) =>
+          tx
+            .select({ status: whatsappMetaTemplates.status, category: whatsappMetaTemplates.category })
+            .from(whatsappMetaTemplates)
+            .where(and(eq(whatsappMetaTemplates.tenantId, t.id), eq(whatsappMetaTemplates.key, kind))),
+        );
+        return isSendable(kind, row);
+      } catch {
+        throw new MessagingTransientError("template_lookup");
       }
     },
   });

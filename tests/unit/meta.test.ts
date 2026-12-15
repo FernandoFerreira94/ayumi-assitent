@@ -7,8 +7,8 @@ const base = { graphVersion: "v99.0", phoneNumberId: "1234567890", accessToken: 
 const ok = (id = "wamid.ABC") => ({ ok: true, status: 200, json: async () => ({ messages: [{ id }] }) }) as unknown as Response;
 const fail = (status: number, code?: number) =>
   ({ ok: false, status, json: async () => (code ? { error: { code } } : {}) }) as unknown as Response;
-const mk = (f: ReturnType<typeof vi.fn>, open = true) =>
-  metaMessaging({ ...base, windowOpen: async () => open }, f as unknown as typeof fetch);
+const mk = (f: ReturnType<typeof vi.fn>, open = true, templateReady: (k: string) => Promise<boolean> = async () => true) =>
+  metaMessaging({ ...base, windowOpen: async () => open, templateReady }, f as unknown as typeof fetch);
 const notice: Notice = {
   kind: "lembrete",
   vars: { nome: "Ana", data: "amanhã", hora: "14:00", servico: "Corte", salao: "Studio" },
@@ -54,12 +54,32 @@ describe("Meta (WhatsApp Cloud API)", () => {
     const f = vi.fn().mockResolvedValue(ok());
     await mk(f, false).sendNotice(to, notice);
     expect(JSON.parse(f.mock.calls[0][1].body).template).toEqual({
-      name: "lembrete",
+      name: "bubbly_lembrete",
       language: { code: "pt_BR" },
       components: [
         { type: "body", parameters: ["Ana", "amanhã", "14:00", "Corte", "Studio"].map((text) => ({ type: "text", text })) },
       ],
     });
+  });
+  it("variável com quebra de linha ou espaços seguidos sai com espaços simples (a Meta recusa)", async () => {
+    const f = vi.fn().mockResolvedValue(ok());
+    await mk(f, false).sendNotice(to, { ...notice, vars: { ...notice.vars, servico: " Corte\n\n e \t  barba " } });
+    expect(JSON.parse(f.mock.calls[0][1].body).template.components[0].parameters[3].text).toBe("Corte e barba");
+  });
+  it("modelo não aprovado: Rejected sem chamar a API", async () => {
+    const f = vi.fn();
+    const ready = vi.fn().mockResolvedValue(false);
+    await expect(mk(f, false, ready).sendNotice(to, notice)).rejects.toThrow("template_not_ready");
+    expect(ready).toHaveBeenCalledWith("lembrete");
+    expect(f).not.toHaveBeenCalled();
+  });
+  it("janela aberta não consulta o modelo; o reenvio por 131047 consulta", async () => {
+    const ready = vi.fn().mockResolvedValue(false);
+    await mk(vi.fn().mockResolvedValue(ok()), true, ready).sendNotice(to, notice);
+    expect(ready).not.toHaveBeenCalled();
+    const f = vi.fn().mockResolvedValue(fail(400, 131047));
+    await expect(mk(f, true, ready).sendNotice(to, notice)).rejects.toThrow("template_not_ready");
+    expect(f).toHaveBeenCalledTimes(1);
   });
   it("131047 no texto: reenvia uma vez como modelo", async () => {
     const f = vi.fn().mockResolvedValueOnce(fail(400, 131047)).mockResolvedValueOnce(ok("wamid.T"));

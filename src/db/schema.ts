@@ -238,6 +238,22 @@ export const whatsappMetaAccounts = pgTable("whatsapp_meta_accounts", {
   templatesSyncedAt: timestamp("templates_synced_at", { withTimezone: true }),
 });
 
+/** Estado de cada modelo do catálogo na conta da Meta do salão (`key` é o `TemplateKey`). */
+export const whatsappMetaTemplates = pgTable(
+  "whatsapp_meta_templates",
+  {
+    tenantId: uuid("tenant_id")
+      .notNull()
+      .references(() => tenants.id, { onDelete: "cascade" }),
+    key: text("key").notNull(),
+    status: text("status").notNull(),
+    category: text("category"),
+    rejectedReason: text("rejected_reason"),
+    updatedAt: timestamp("updated_at", { withTimezone: true }).notNull().defaultNow(),
+  },
+  (t) => [primaryKey({ columns: [t.tenantId, t.key] })],
+);
+
 export const serviceCategories = pgTable("service_categories", {
   id: uuid("id").primaryKey().defaultRandom(),
   tenantId: uuid("tenant_id")
