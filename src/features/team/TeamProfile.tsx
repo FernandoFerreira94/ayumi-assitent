@@ -94,7 +94,7 @@ export function TeamProfile({
   return (
     <section aria-label={`Perfil de ${t.name}`} className="@container grid content-start gap-3">
       <header className="flex items-center gap-3">
-        <Dot name={t.name} color={t.color} />
+        <Dot name={t.name} color={t.color} photoUrl={t.photoUrl} />
         <div className="min-w-0 flex-1">
           <div className="flex items-center gap-2">
             <h2 className="truncate text-xl font-bold">{t.name}</h2>

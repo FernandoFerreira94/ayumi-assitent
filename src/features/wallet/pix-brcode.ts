@@ -21,7 +21,7 @@ export function normalizePixKey(raw: string | null | undefined): string | null {
   return null;
 }
 
-function validCpf(d: string): boolean {
+export function validCpf(d: string): boolean {
   if (!/^\d{11}$/.test(d) || /^(\d)\1+$/.test(d)) return false;
   const dv = (n: number) => {
     let s = 0;

@@ -53,4 +53,10 @@ describe("convite: regras puras", () => {
     expect(inviteMessage(link, "Studio Lu")).toContain("Oi!");
     expect(inviteWhatsappUrl(msg)).toMatch(/^https:\/\/wa\.me\/\?text=/);
   });
+
+  it("com profissão e e-mail usa o texto do convite automático", () => {
+    expect(inviteMessage("https://x/convite/abc", "Studio Lu", "Ana Souza", { profession: "Manicure", email: "ana@x.com" })).toBe(
+      "Oi, Ana! 💜\nO *Studio Lu* te convidou para a equipe no Bubbly, como *Manicure*.\n\nEntre com o e-mail *ana@x.com*:\nhttps://x/convite/abc\n\nO convite vale 7 dias.",
+    );
+  });
 });

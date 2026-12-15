@@ -43,7 +43,7 @@ function Progress({ step, dots }: { step: EntryStep; dots: readonly DotStep[] })
  * Saída da entrada: ninguém fica preso no primeiro acesso. Sai da conta e volta ao login; o que já foi salvo fica
  * guardado e a entrada recomeça no próximo login.
  */
-function LeaveEntry() {
+export function LeaveEntry() {
   const [busy, setBusy] = useState(false);
   return (
     <button

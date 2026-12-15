@@ -6,6 +6,7 @@ import { servedCounts } from "@/features/clients/core";
 import { shareSummaries } from "@/features/contacts/share";
 import { monthRange } from "@/features/finance/period";
 import { getHours } from "@/features/hours/core";
+import { photoUrl } from "@/features/team/photo";
 import { getFeatures } from "@/features/salon/features";
 import { loadCommissions } from "@/features/team/commission-server";
 import { listPayouts, listPendingInvites, listProfessionals, listTerms } from "@/features/team/core";
@@ -93,6 +94,8 @@ export default async function EquipePage({ searchParams }: PageProps<"/equipe">)
       invitedUntil: invite?.expiresAt.toISOString() ?? null,
       inviteId: invite?.id ?? null,
       hours: hours.get(p.id) ?? [],
+      phone: p.phone,
+      photoUrl: photoUrl(p.id, p.photoUpdatedAt),
       terms: terms?.get(p.id) ?? null,
       payout: payouts?.get(p.id) ?? null,
       month: row
@@ -133,6 +136,7 @@ export default async function EquipePage({ searchParams }: PageProps<"/equipe">)
         chartLabels={monthsEndingAt(ym, 6).map(shortMonth)}
         teamMonths={overview.teamMonths}
         openId={typeof p === "string" ? p : undefined}
+        salonWeek={hours.get(pros.find((x) => x.active)?.id ?? "")}
       />
     </PageShell>
   );
