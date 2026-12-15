@@ -465,8 +465,8 @@ export function ProfessionalSheet({
       {showTerms ? (
         <>
           <section id="sec-terms" className="grid gap-2">
-            <p className={sectionLabel}>Vínculo</p>
-            <div role="radiogroup" aria-label="Vínculo" className="grid gap-2">
+            <p className={sectionLabel}>Como trabalha</p>
+            <div role="radiogroup" aria-label="Como trabalha" className="grid gap-2">
               {BONDS_UI.map((b) => (
                 <div key={b.bond} className="grid gap-2">
                   <Radio

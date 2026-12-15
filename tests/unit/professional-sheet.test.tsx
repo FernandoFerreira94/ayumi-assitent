@@ -213,9 +213,9 @@ describe("ProfessionalSheet", () => {
     sheet();
     const chave = screen.getByRole("switch", { name: "Pode criar os próprios pacotes e promoções" });
     expect(chave).toBeChecked();
-    fireEvent.click(screen.getByRole("radio", { name: /Vínculo CLT/ }));
+    fireEvent.click(screen.getByRole("radio", { name: /Funcionária/ }));
     expect(chave).not.toBeChecked();
-    fireEvent.click(screen.getByRole("radio", { name: /Parceria/ }));
+    fireEvent.click(screen.getByRole("radio", { name: /Parceira/ }));
     fireEvent.click(chave);
     fireEvent.click(screen.getByRole("button", { name: "Salvar" }));
     await waitFor(() =>
@@ -231,9 +231,9 @@ describe("ProfessionalSheet", () => {
 
   it("aberta pelo Editar do perfil: a seção pedida recebe o foco", () => {
     sheet({ focus: "terms" });
-    const vinculo = screen.getByRole("radiogroup", { name: "Vínculo" });
+    const vinculo = screen.getByRole("radiogroup", { name: "Como trabalha" });
     expect(vinculo).toContainElement(document.activeElement as HTMLElement);
-    expect(screen.getByRole("radio", { name: /Parceria/ })).toHaveFocus();
+    expect(screen.getByRole("radio", { name: /Parceira/ })).toHaveFocus();
   });
 
   it("aberta em Horários, o expediente já vem em edição", () => {

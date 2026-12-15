@@ -10,6 +10,11 @@ vi.mock("@/features/messaging/evolution", () => ({
       sent.push({ to, text });
       return { id: `wa${sent.length}` };
     },
+    // Avisos do salão (cobrança, lembrete) saem por aqui desde a parte 1 do WhatsApp oficial; na Evolução vale o texto pronto
+    sendNotice: async (to: string, n: { text: string }) => {
+      sent.push({ to, text: n.text });
+      return { id: `wa${sent.length}` };
+    },
   }),
 }));
 
