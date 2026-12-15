@@ -55,6 +55,17 @@ d("aba Equipe de Pagamentos (Postgres real)", () => {
     await admin.end();
   });
 
+  it("D1: nada do que quem aluga recebeu dos clientes sai do servidor para a dona", async () => {
+    const v = (await load.loadTeamPayments(owner()))!;
+    const lines = [...v.rows.flatMap((r) => [r.draft, r.closed]), ...v.paidThisMonth, ...v.history].filter(
+      (l) => l && l.bond === "rent",
+    );
+    expect(lines.length).toBeGreaterThan(0);
+    for (const l of lines) {
+      expect(l).toMatchObject({ receivedCents: 0, shareCents: 0, appointments: 0, detail: { services: [], days: [] } });
+    }
+  });
+
   it("traz o fechado a pagar (de qualquer data), o período em aberto, o a receber e os pagos do mês", async () => {
     const v = (await load.loadTeamPayments(owner()))!;
     const rows = v.rows.map((r) => [r.name, r.status, r.direction, r.totalCents, r.lineId != null, r.period.start]);

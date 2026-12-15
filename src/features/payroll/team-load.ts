@@ -13,8 +13,27 @@ import { openStatus, teamTotals, type TeamLine, type TeamPaymentsView, type Team
 /** Quantos fechamentos o "Histórico" mostra (cada um é de uma profissional). */
 const HISTORY_CLOSINGS = 60;
 
+/**
+ * Quem aluga fica com o faturamento: o que ela recebeu dos clientes não sai do servidor para a dona (D1).
+ * Ficam o aluguel, o que o salão segurou (heldCents, dinheiro do salão) e os ajustes.
+ */
+const redactRenter = <
+  T extends {
+    bond: string;
+    appointments: number;
+    receivedCents: number;
+    shareCents: number;
+    detail: { services: unknown[]; days: unknown[] };
+  },
+>(
+  l: T,
+): T =>
+  l.bond === "rent"
+    ? { ...l, appointments: 0, receivedCents: 0, shareCents: 0, detail: { services: [], days: [] } }
+    : l;
+
 const linesOf = (closings: ClosingRecord[]): TeamLine[] =>
-  closings.flatMap((c) => c.lines.map((l) => ({ ...l, closingId: c.id, period: c.period })));
+  closings.flatMap((c) => c.lines.map((l) => ({ ...redactRenter(l), closingId: c.id, period: c.period })));
 
 const rateOf = (t: Terms | undefined): string | null => {
   if (t?.bond === "employee" && t.commissionPct != null) return `comissão ${t.commissionPct.toLocaleString("pt-BR")}%`;
@@ -58,7 +77,7 @@ export async function loadTeamPayments(me: Actor & { tenantId: string }): Promis
         draft: null,
         closable: false,
         rate: null,
-        closed: l,
+        closed: redactRenter(l),
       }));
     const openRows: TeamRow[] = drafts.map(({ line, period, closable }) => ({
       professionalId: line!.professionalId,
@@ -70,7 +89,7 @@ export async function loadTeamPayments(me: Actor & { tenantId: string }): Promis
       totalCents: line!.totalCents,
       direction: line!.direction,
       lineId: null,
-      draft: line,
+      draft: redactRenter(line!),
       closable,
       rate: rateOf(terms.get(line!.professionalId)),
       closed: null,
@@ -78,7 +97,8 @@ export async function loadTeamPayments(me: Actor & { tenantId: string }): Promis
     // A pagar primeiro (o mais antigo na frente); o que ela ainda vai pagar ao salão fica no fim
     const rows = [...closedRows, ...openRows].sort(
       (a, b) =>
-        Number(a.direction === "receive") - Number(b.direction === "receive") || a.period.end.localeCompare(b.period.end),
+        Number(a.direction === "receive") - Number(b.direction === "receive") ||
+        a.period.end.localeCompare(b.period.end),
     );
     const thisMonth = today.slice(0, 7);
 
