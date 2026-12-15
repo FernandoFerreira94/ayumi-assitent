@@ -1,6 +1,6 @@
 "use server";
 
-import { and, count, desc, eq, inArray, isNotNull, max } from "drizzle-orm";
+import { and, count, desc, eq, inArray, isNotNull, max, sql } from "drizzle-orm";
 import { revalidatePath } from "next/cache";
 import { cookies } from "next/headers";
 import { z } from "zod";
@@ -10,6 +10,7 @@ import { fail, ok, type ActionResult } from "@/lib/errors";
 import { requireTenant } from "@/lib/tenant";
 import { mayEditAppointments } from "@/features/team/guard";
 import { canAs } from "@/features/team/permissions";
+import { suggestProfessional } from "./suggest-professional";
 import { AGENDA_FILTER_COOKIE, bookingProfessionalId } from "@/features/team/agenda-scope";
 import { loadAgendaScope, withWeeks } from "@/features/team/agenda-scope-server";
 import { writableOrReadOnly } from "@/lib/writable";
@@ -18,7 +19,7 @@ import { syncAppointmentSafe } from "@/features/google/server";
 import { sendBookingMessage, type BookingMessageResult } from "@/features/messaging/booking-send";
 import { sendRescheduleNotice } from "@/features/messaging/reschedule-send";
 import type { RescheduleNoticeResult } from "@/features/messaging/reschedule-result";
-import { messagingForInstance } from "@/features/messaging/evolution";
+import { loadWaTenant, messagingForTenant, waConnectedSql } from "@/features/messaging/provider";
 import type { SyncResult } from "@/features/google/sync";
 import { searchClients } from "@/features/clients/core";
 import { scopeFor } from "@/features/clients/scope";
@@ -58,6 +59,8 @@ import { reservedSlots, type ReservedSlot } from "./reserved-slots";
 import { firstName } from "@/lib/names";
 import { parsePackageSale } from "@/features/wallet/package-sale";
 import { sellWithBooking } from "@/features/wallet/book-sale";
+import { maySellPackage } from "@/features/wallet/offer-actor";
+import { relinkOnRenew } from "@/features/fixed-slots/core";
 import { sendPackageLinkNow, type PackageLinkOutcome } from "@/features/payments/package-link";
 
 class RollbackWith extends Error {
@@ -158,6 +161,42 @@ export async function bookingSlots(
 }
 
 /**
+ * Passo "Quem vai atender?": a sugerida pelo histórico da cliente e o primeiro horário livre de hoje de cada uma
+ * (30 min, a menor duração que vale mostrar antes de saber o serviço).
+ */
+export async function bookingProfessionalHint(
+  clientId: string,
+): Promise<ActionResult<{ suggestedId: string | null; nextFree: Record<string, string | null> }>> {
+  const me = await requireTenant();
+  if (!z.string().uuid().safeParse(clientId).success) return fail("VALIDATION");
+  try {
+    const ids = (await loadAgendaScope(me)).choices.map((c) => c.id);
+    return ok(
+      await withTenant(me.tenantId, async (tx) => {
+        const now = new Date();
+        const date = todayStr(now);
+        const range = dayRange(date);
+        const nextFree: Record<string, string | null> = {};
+        for (const id of ids) {
+          const day = (await getHours(tx, id))[weekdayOf(date)];
+          nextFree[id] = null;
+          if (!day) continue;
+          const appts = await listDay(tx, range, id);
+          const busy = [
+            ...appts.map((x) => ({ startsAt: x.startsAt, endsAt: x.blockedUntil })),
+            ...(await listBlocks(tx, range, id)),
+          ];
+          nextFree[id] = freeSlots({ date, day, durationMin: 30, stepMin: 15, notBefore: now, busy })[0] ?? null;
+        }
+        return { suggestedId: await suggestProfessional(tx, clientId, ids), nextFree };
+      }),
+    );
+  } catch {
+    return fail("UNKNOWN");
+  }
+}
+
+/**
  * Pedido de remarcar: o que a cliente disse que prefere (dia/horário/período) e até 4 horários livres perto disso,
  * tentando manter o horário já agendado. O próprio atendimento não conta como ocupado.
  */
@@ -170,6 +209,7 @@ export async function loadRescheduleOptions(
     const res = await withTenant(tenantId, async (tx) => {
       const [a] = await tx
         .select({
+          professionalId: appointments.professionalId,
           startsAt: appointments.startsAt,
           endsAt: appointments.endsAt,
           blockedUntil: appointments.blockedUntil,
@@ -187,12 +227,14 @@ export async function loadRescheduleOptions(
       const original = { date: todayStr(a.startsAt), time: formatTime(a.startsAt) };
       const durationMin = Math.round((a.endsAt.getTime() - a.startsAt.getTime()) / 60_000);
       const withBuffer = Math.max(durationMin, Math.round((a.blockedUntil.getTime() - a.startsAt.getTime()) / 60_000));
-      const week = await getHours(tx);
+      // Expediente e ocupação de quem atende: a janela livre é a dela, não a do salão
+      const prof = a.professionalId;
+      const week = await getHours(tx, prof);
       const dates = candidateDays(pref?.date ?? original.date, today);
       if (!dates.length) return { pref, options: [], durationMin };
       // Uma leitura para a janela toda: a conta de ocupado já ignora o que não cruza o horário
       const range: [Date, Date] = [dayRange(dates[0])[0], dayRange(dates[dates.length - 1])[1]];
-      const [appts, blks] = await Promise.all([listDay(tx, range), listBlocks(tx, range)]);
+      const [appts, blks] = await Promise.all([listDay(tx, range, prof), listBlocks(tx, range, prof)]);
       const busy = [
         ...appts.filter((x) => x.id !== id).map((x) => ({ startsAt: x.startsAt, endsAt: x.blockedUntil })),
         ...blks,
@@ -308,7 +350,7 @@ export async function bookingExtras(): Promise<ActionResult<BookingExtras>> {
             fullName: tenants.clientNameFull,
             pixKey: tenants.pixKey,
             packageLine: tenants.packageLine,
-            instance: tenants.whatsappInstance,
+            connected: sql<boolean>`${waConnectedSql}`,
             bookingOn: tenants.bookingNotice,
             depositMode: tenants.depositMode,
           })
@@ -328,7 +370,7 @@ export async function bookingExtras(): Promise<ActionResult<BookingExtras>> {
             pixKey: t?.pixKey ?? null,
             proPixKeys: Object.fromEntries(renters.flatMap((r) => (r.key?.trim() ? [[r.id, r.key.trim()]] : []))),
             packageLine: t?.packageLine ?? true,
-            sends: !!t?.instance && t.bookingOn !== false,
+            sends: !!t?.connected && t.bookingOn !== false,
           },
           linkEnabled: t?.depositMode === "mercadopago",
         };
@@ -434,6 +476,8 @@ export async function createAppointment(_prev: ActionResult<{ id: string }> | nu
       if (fromBlock.success && !(await convertExternalBlock(tx, fromBlock.data))) return fail("NOT_FOUND");
       let packageId: string | undefined;
       if (sale) {
+        // Mesma regra da venda na ficha: a profissional vende o do salão todo ou o que a inclui
+        if (!(await maySellPackage(tx, me, sale.templateId))) return fail("FORBIDDEN");
         const sold = await sellWithBooking(tx, { tenantId, clientId: parsed.data.clientId, plan: sale, createdBy: userId });
         if (!sold.ok) throw new RollbackWith(fail(sold.code, sold.field));
         packageId = sold.clientPackageId;
@@ -451,10 +495,10 @@ export async function createAppointment(_prev: ActionResult<{ id: string }> | nu
         depositRequestCents,
         depositLinkAt: linkAt,
         createdBy: userId,
-        // PromoÃ§Ã£o e presente de aniversÃ¡rio nÃ£o somam com pacote
+        // Promoção e presente de aniversário não somam com pacote
         usePromotion: !sale && formData.get("usePromotion") === "1",
         promotionOnExtra: formData.get("promotionOnExtra") === "1",
-        // Desligado na folha = "0"; sem o campo (outras telas), usa o pacote como antes; vendendo, a sessÃ£o Ã© do novo
+        // Desligado na folha = "0"; sem o campo (outras telas), usa o pacote como antes; vendendo, a sessão é do novo
         usePackage: sale ? true : formData.get("usePackage") !== "0",
         packageId,
         replace,
@@ -464,6 +508,8 @@ export async function createAppointment(_prev: ActionResult<{ id: string }> | nu
       });
       // sem agendamento, o evento volta como estava (desfaz a transação)
       if (!r.ok && (fromBlock.success || sale)) throw new RollbackWith(r);
+      // Renovação feita aqui: depois de o horário pedido pegar a sessão dele, o horário fixo fica com o resto
+      if (r.ok && soldPackageId) await relinkOnRenew(tx, tenantId, parsed.data.clientId, soldPackageId);
       return r;
     }).catch((e) => {
       if (e instanceof RollbackWith) return e.result;
@@ -516,6 +562,7 @@ export async function setAgendaFilter(professionalId: string | null): Promise<Ac
   else return fail("VALIDATION");
   revalidatePath("/agenda");
   revalidatePath("/calendario");
+  revalidatePath("/vagas");
   return ok();
 }
 
@@ -538,6 +585,8 @@ export async function rescheduleAppointment(
   replace?: { reservedId: string; notifyClient: boolean },
   /** Desfazer do arraste: devolve o horario antigo, mesmo que ja tenha passado. */
   isUndo = false,
+  /** Arraste entre colunas: passa para esta profissional. */
+  professionalId?: string | null,
 ): Promise<
   ActionResult<{ sync: SyncResult; moved: boolean; notice: RescheduleNoticeResult | null; linkCleared: boolean }>
 > {
@@ -563,6 +612,11 @@ export async function rescheduleAppointment(
   const startsAt = toInstant(p.data.date, p.data.time);
   const endsAt = new Date(startsAt.getTime() + p.data.durationMin * 60_000);
   try {
+    // Só vale a profissional que o agendar também aceitaria (ativa, deste salão) e que este login pode mexer
+    const to = professionalId ?? undefined;
+    if (to && (bookingProfessionalId(await loadAgendaScope(me), to) !== to || !canAs(me, "agenda.edit", to))) {
+      return fail("FORBIDDEN");
+    }
     const res = await withTenant(tenantId, async (tx) => {
       if (!(await mayEditAppointments(tx, me, [p.data.id]))) return fail("FORBIDDEN");
       // Atendimento futuro não vai para um horário que já venceu (corrigir quem passou e o Desfazer recente seguem livres)
@@ -579,6 +633,7 @@ export async function rescheduleAppointment(
         endsAt,
         p.data.notifyClient ? "now" : "skip",
         p.data.replace,
+        to,
       );
       if (moved.ok && moved.data.moved) await clampOpenDepositCharge(tx, p.data.id, startsAt);
       return moved;
@@ -618,7 +673,7 @@ export async function editAppointmentAction(input: {
   single?: boolean;
   /** Avisar a cliente no WhatsApp se o horário mudou (padrão não: a dona escolhe a cada vez). */
   notify?: boolean;
-  /** Cancelar esta reserva e usar o horÃ¡rio dela. */
+  /** Cancelar esta reserva e usar o horário dela. */
   replace?: { reservedId: string; notifyClient: boolean };
 }): Promise<ActionResult<{ sync: SyncResult; notice: RescheduleNoticeResult | null; linkCleared: boolean }>> {
   const me = await writableOrReadOnly();
@@ -751,11 +806,8 @@ export async function editAppointmentDetailsAction(
 /** Manda o aviso de remarcação pendente pelo WhatsApp do próprio estúdio. Nunca lança. */
 async function notifyReschedule(tenantId: string, id: string): Promise<RescheduleNoticeResult> {
   try {
-    const [t] = await getDb()
-      .select({ instance: tenants.whatsappInstance })
-      .from(tenants)
-      .where(eq(tenants.id, tenantId));
-    const port = t?.instance ? messagingForInstance(t.instance) : null;
+    const wa = await loadWaTenant(getDb(), tenantId);
+    const port = wa ? await messagingForTenant(wa) : null;
     return await withTenant(tenantId, (tx) => sendRescheduleNotice(tx, tenantId, id, port));
   } catch {
     return "error";
@@ -812,7 +864,7 @@ export async function updatePayment(input: {
   if (!p.success) return fail("VALIDATION");
   try {
     const res = await withTenant(tenantId, async (tx) => {
-      if (!(await mayEditAppointments(tx, me, [p.data.id]))) return fail("FORBIDDEN");
+      if (!(await mayEditAppointments(tx, me, [p.data.id], "payment.register"))) return fail("FORBIDDEN");
       const wasPending = await depositPending(tx, p.data.id);
       const r = await setPayment(
         tx,

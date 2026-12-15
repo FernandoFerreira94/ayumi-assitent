@@ -1,11 +1,12 @@
 import { withTenant } from "@/db/client";
 import { AgendaDay, type ExternalSource } from "@/features/appointments/AgendaDay";
-import { breakSpan, daySpan, gridWindow, teamWeek, weekOf } from "@/features/appointments/agenda-grid";
+import { breakSpan, dayDots, daySpan, gridWindow, teamWeek, weekOf } from "@/features/appointments/agenda-grid";
 import { AgendaRefresh } from "@/features/appointments/AgendaRefresh";
 import { dayVersion } from "@/features/appointments/version";
 import { forecastCents, listDay } from "@/features/appointments/core";
 import { paymentView } from "@/features/appointments/payment";
 import { parseSessionUse } from "@/features/wallet/session-use";
+import { fixedLabel } from "@/features/fixed-slots/rules";
 import { minuteOf } from "@/features/appointments/timeline";
 import { WeekStrip } from "@/features/appointments/WeekStrip";
 import { listBlocks } from "@/features/blocks/core";
@@ -22,6 +23,8 @@ import { addDays, dayRange, formatBRL, todayStr } from "@/lib/dates";
 import { phoneLabel } from "@/lib/phone";
 import type { AgendaScope } from "@/features/team/agenda-scope";
 import { withWeeks } from "@/features/team/agenda-scope-server";
+import { proColor } from "@/features/team/colors";
+import { listProfessionals } from "@/features/team/core";
 
 /** Semanas carregadas antes e depois da semana do dia escolhido. */
 const WEEK_RADIUS = 5;
@@ -67,7 +70,7 @@ export async function DaySchedule({
   // Opções com o expediente de cada uma: "Todas" junta os expedientes e o agendar avisa pelo de quem atende
   const team = scope ? await withWeeks(tenantId, scope) : undefined;
   const all = !prof && team?.choices.length ? team.choices.map((c) => c.week!) : null;
-  const { weekRows, dayBlocks, clients, services, openHours, wallet } = await withTenant(tenantId, async (tx) => ({
+  const { weekRows, dayBlocks, clients, services, openHours, wallet, staff } = await withTenant(tenantId, async (tx) => ({
     // Expediente: o da filtrada; em "Todas", o do salão (do primeiro começo ao último fim, pausa só a comum)
     openHours: all ? teamWeek(all) : await getHours(tx, prof ?? scope?.defaultId),
     dayBlocks: await listBlocks(tx, dayRange(date), prof),
@@ -75,6 +78,8 @@ export async function DaySchedule({
     clients: await searchClients(tx, "", clientScopeId),
     services: await listBookable(tx),
     wallet: await getWalletSettings(tx),
+    // Só em "Todas": nome de quem foi desativada e ainda tem atendimento ou bloqueio no dia
+    staff: all ? await listProfessionals(tx) : [],
   }));
 
   const rows = weekRows.filter((r) => todayStr(r.startsAt) === date);
@@ -112,7 +117,37 @@ export async function DaySchedule({
     session: parseSessionUse(r.session),
     autoDone: r.status === "done" && r.autoDoneAt !== null,
     professionalId: r.professionalId,
+    fixed: r.fixedSlotId
+      ? {
+          slotId: r.fixedSlotId,
+          label: fixedLabel({ weekday: r.fixedWeekday!, time: r.fixedTime!, everyWeeks: r.fixedEveryWeeks! }),
+        }
+      : null,
   }));
+  // Colunas do dia: as ativas na ordem da equipe e, no fim, quem foi desativada mas ainda aparece no dia
+  const columns = all
+    ? [
+        ...team!.choices.map((c) => ({ ...c, inactive: false })),
+        ...staff
+          .filter((p) => !team!.choices.some((c) => c.id === p.id))
+          .filter((p) => [...rows, ...dayBlocks].some((r) => r.professionalId === p.id))
+          .map((p, i) => ({
+            id: p.id,
+            label: p.name,
+            color: proColor(p.color, team!.choices.length + i),
+            week: undefined,
+            inactive: true,
+          })),
+      ].map(({ id, label, color, inactive, week }) => ({
+        id,
+        label,
+        color,
+        inactive,
+        count: rows.filter((r) => r.professionalId === id).length,
+        shift: daySpan(week?.[weekdayOf(date)] ?? null),
+      }))
+    : undefined;
+  const colorOf = new Map((columns ?? team?.choices ?? []).map((c) => [c.id, c.color]));
   const blocks = dayBlocks.map((b) => {
     const external: ExternalSource | undefined = b.source === "google" || b.source === "icloud" ? b.source : undefined;
     return {
@@ -127,6 +162,10 @@ export async function DaySchedule({
     };
   });
   const busyDays = new Set(weekRows.map((r) => todayStr(r.startsAt)));
+  // Equipe: uma bolinha por profissional com atendimento no dia (sem `dots` fica o pontinho de sempre)
+  const teamColors = team?.choices.length ? new Map(team.choices.map((c) => [c.id, c.color])) : null;
+  const dotsOf = (d: string) =>
+    teamColors ? dayDots(weekRows.filter((r) => todayStr(r.startsAt) === d), teamColors) : undefined;
   const n = rows.length;
   const summary =
     n === 0
@@ -147,7 +186,7 @@ export async function DaySchedule({
             base={base}
             calendar={calendar}
             weeks={weeks.map((wk) =>
-              wk.map((w) => ({ date: w, has: busyDays.has(w), closed: !openHours[weekdayOf(w)] })),
+              wk.map((w) => ({ date: w, has: busyDays.has(w), closed: !openHours[weekdayOf(w)], dots: dotsOf(w) })),
             )}
           />
         </div>
@@ -161,7 +200,8 @@ export async function DaySchedule({
           hours={hours}
           shifts={shifts}
           pause={breakSpan(openHours[weekdayOf(date)])}
-          appointments={appointments}
+          appointments={appointments.map((a) => ({ ...a, proColor: colorOf.get(a.professionalId ?? "") }))}
+          team={columns && { columns }}
           blocks={blocks}
           nowMin={date === today ? minuteOf(new Date()) : null}
           {...bookingOptions(clients, services)}
@@ -170,7 +210,11 @@ export async function DaySchedule({
           professionals={team?.choices}
           professionalId={scope?.defaultId}
           openId={openId}
-          blockButton={actions ? <NewBlockSheet date={date} today={today} /> : undefined}
+          blockButton={
+            actions ? (
+              <NewBlockSheet date={date} today={today} choices={team?.choices} defaultId={scope?.filterId} />
+            ) : undefined
+          }
         />
       </div>
     </>

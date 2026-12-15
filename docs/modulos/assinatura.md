@@ -84,6 +84,20 @@ Segredos só no Railway, colados pelo Fernando; a thread nunca digita nem lê va
 7. Dia 83: e-mail ao dono. Dia 90: limpeza (`purge.ts`); o login continua e leva à tela "Conta encerrada" com "Começar de novo" (conta vazia, links novos; o link antigo não volta; assinaturas `canceled` viram `expired`).
 8. Cortesia: `cancel_offer` (oferta ao cancelar) ou `admin`. Soma ao que já está pago, nunca cobra antes de `ends_at`. Cortesia por e-mail (`BILLING_COURTESY_EMAILS`) é outra coisa e nunca entra no pós-cancelamento.
 
+## Teste grátis (migration `0145_tenant_trial.sql`)
+
+Spec: `docs/superpowers/specs/2026-12-10-teste-gratis-14-dias-design.md`. Só age com `BILLING_ENABLED` ligada.
+
+- **Fim do teste:** `tenants.trial_ends_at` = `max(created_at + 14 dias, 14/01/2027 23:59:59.999 SP)` (`trial.ts`, `LAUNCH_TRIAL_END`). Conta existente recebe o corte de lançamento. "Começar de novo" **não** dá teste novo: a data antiga fica e a conta reiniciada precisa assinar (o job a leva a só consulta, com 90 dias contados de agora).
+- **Colunas:** `trial_ends_at` (not null, default SQL igual à regra), `trial_warned_at` (aviso de 3 dias), `trial_last_day_at` (aviso do último dia).
+- **Assinatura vigente** (protege do fim do teste e dos avisos): `active`, `past_due`, `pending` criada há menos de 24 h, ou `canceled` com período em curso. Cortesia por e-mail nunca recebe aviso nem só consulta.
+- **Job `account-closure`** (`closure-run.ts`, de hora em hora, antes do passo de cancelados): (1) teste vencido, sem vigente e sem nenhuma assinatura `canceled` (essa segue o fluxo pós-cancelamento) vira só consulta com `read_only_since = trial_ends_at` e `purge_at = +90 d`; (2) avisos ao dono: push só nos aparelhos da dona (`pushTenant`; gerente e profissional não pagam) + e-mail só ao dono, 3 dias antes (dia civil em SP) e no último dia; reserva condicional antes de enviar, libera se nada saiu; se a primeira rodada já cai no último dia, manda só o dele e marca os dois. Textos em `trial-notice.ts`.
+- **Tela:** `loadPlanView` devolve `state: "trial"` (com `trialEndsAt`) quando não há assinatura em curso e o teste não venceu; só consulta sem nenhuma `canceled` tem `readOnlyReason: "trial"` ("Seu teste grátis acabou", botão Assinar). `layout.tsx` mostra `TrialBanner` nos últimos 3 dias (chave ligada, sem só consulta, sem vigente, sem cortesia) e `ReadOnlyBanner cta="Assinar"` quando o só consulta veio do teste. Na equipe, `TrialBanner` é só da dona, gerente e profissional veem o `ReadOnlyBanner` sem link, e `/ajustes/plano` redireciona quem não é dona.
+- **Admin:** Assinantes lista contas em teste (`toTrialRow`, `status: "trialing"`, sem MRR).
+- **Empresa** está `sellable: false` no `plans.json` (decisão tomada quando a equipe ainda estava fora da main; rever antes de ligar a cobrança, senão salão com equipe não tem plano Empresa para assinar ao fim do teste); Bolha diz `trialDays: 14`.
+- **Worker:** precisa de `RESEND_API_KEY` e `EMAIL_FROM` para o e-mail; sem elas o push sai e o e-mail falha com log.
+- **Pendência:** ligar = `BILLING_ENABLED` + `launchFree: false` no mesmo dia, com ok escrito do Fernando.
+
 ## Plano de teste por conta (10/12, migration `0135`)
 - `tenants.billing_test`: a conta marcada vê as telas de plano com `BILLING_ENABLED` desligado, sem Mercado Pago. Quem marca é o admin em Assinantes (cartão "Plano de teste"): Individual, Empresa (3 faixas), Só consulta, Conta encerrada ou Normal.
 - Regra única de leitura: `billing/tenant-flag.ts#billingEnabledFor`. Assinar, trocar de plano e anual são recusados na conta de teste mesmo com a chave ligada (`canCheckout`); webhook e worker seguem na chave global; cancelar, a oferta de 14 dias, atualizar e "Começar de novo" funcionam na conta de teste.
@@ -100,7 +114,7 @@ Segredos só no Railway, colados pelo Fernando; a thread nunca digita nem lê va
 1. Termos e privacidade: assinatura, renovação, cancelamento, arrependimento de 7 dias, Mercado Pago como operador.
 2. Nota fiscal da WEB CODE (manual ou integração futura).
 3. Aviso a todos os usuários (Admin › Avisos e texto do `LaunchNotice`), com data.
-4. Decidir teste grátis e bloqueio por plano.
+4. Teste grátis de 14 dias já está no código (seção acima); falta decidir só o bloqueio por plano.
 5. Variáveis no Railway (web e worker) e webhook da aplicação "Bubbly Assinaturas".
 6. Trocar `launchFree` para `false` no `plans.json` e rodar `node scripts/site-planos.mjs`.
 7. Validação real só com ok do Fernando: uma assinatura em conta de teste do MP (ou valor mínimo), cancelada e devolvida em seguida.

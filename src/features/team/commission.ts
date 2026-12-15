@@ -123,6 +123,8 @@ export async function commissionsInRange(
       rentCents: r.rent_cents,
       rentPeriod: r.rent_period,
       payoutTo: r.payout_to,
+      // a chave de ofertas não muda a divisão do dinheiro
+      canOwnOffers: null,
     };
     const share = shareOf(terms, r.received);
     const rentCents = rentDue(terms, r.days, period);

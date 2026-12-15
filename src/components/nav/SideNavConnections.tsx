@@ -19,15 +19,17 @@ export function SideNavConnections({
   whatsapp,
   calendar,
   locationOn,
+  hasAddress,
 }: {
   whatsapp: WhatsAppState;
   calendar: boolean;
   locationOn: boolean;
+  hasAddress: boolean;
 }) {
   const btnRef = useRef<HTMLButtonElement>(null);
   const menuRef = useRef<HTMLDialogElement>(null);
   useCloseOnHide(menuRef);
-  const { items, down } = useConnections({ whatsapp, calendar, locationOn });
+  const { items, down } = useConnections({ whatsapp, calendar, locationOn, hasAddress });
   const sentence = downSentence(items);
 
   const open = () => {

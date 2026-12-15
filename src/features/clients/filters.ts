@@ -1,4 +1,5 @@
 /** Filtros da lista de Clientes no desktop. Puro, para teste. */
+import type { ProInfo, Serve } from "./serves";
 
 export const CLIENT_FILTERS = {
   sumidas: "Sumidos",
@@ -38,6 +39,23 @@ export function applyClientFilter<T extends Row>(rows: T[], stats: Map<string, S
     .filter((r) => (st(r.id)?.visits ?? 0) > 0)
     .sort((a, b) => (st(b.id)!.visits - st(a.id)!.visits) || st(b.id)!.spentCents - st(a.id)!.spentCents)
     .slice(0, LOYAL_TOP);
+}
+
+/** `?p=`: "sem" ou o id de uma profissional ativa do salão; qualquer outra coisa é ignorada. */
+export const parseProFilter = (raw: unknown, pros: ProInfo[]): string | null =>
+  raw === "sem" || pros.some((p) => p.active && p.id === raw) ? (raw as string) : null;
+
+/** `p`: id da profissional, ou "sem" para quem ainda não tem ninguém. */
+export const applyProFilter = <T extends { id: string }>(rows: T[], serves: Map<string, Serve[]>, p: string): T[] =>
+  rows.filter((r) => {
+    const list = serves.get(r.id) ?? [];
+    return p === "sem" ? list.length === 0 : list.some((s) => s.professionalId === p);
+  });
+
+/** Endereço da lista mantendo os dois filtros. */
+export function clientsHref(f: ClientFilter | null, p: string | null): string {
+  const query = new URLSearchParams({ ...(f ? { f } : {}), ...(p ? { p } : {}) }).toString();
+  return query ? `/clientes?${query}` : "/clientes";
 }
 
 /** "8 visitas · última há 45 dias" para a linha da cliente no desktop. */

@@ -96,6 +96,7 @@ export default async function PagamentosPage({
     <div className="grid gap-4">
       {deposit ? (
         <DepositModeCard
+          settings={settings}
           mode={deposit.mode}
           acceptCard={deposit.acceptCard}
           account={deposit.account}

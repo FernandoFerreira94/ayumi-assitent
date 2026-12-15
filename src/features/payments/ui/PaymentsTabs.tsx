@@ -2,15 +2,16 @@
 
 import Link from "next/link";
 import { useState, type ReactNode } from "react";
+import { Icon, type IconName } from "@/components/ui/Icon";
 
 export type PaymentsTab = "movimentos" | "configurar";
-const TABS: { id: PaymentsTab; label: string }[] = [
-  { id: "movimentos", label: "Movimentos" },
-  { id: "configurar", label: "Configurar" },
+const TABS: { id: PaymentsTab; label: string; icon: IconName }[] = [
+  { id: "movimentos", label: "Movimentos", icon: "swap" },
+  { id: "configurar", label: "Configurar", icon: "sliders" },
 ];
 
 const tab =
-  "min-h-11 flex-1 rounded-full px-2 text-base font-bold text-muted transition-colors aria-selected:bg-primary aria-selected:text-on-primary aria-selected:shadow-sm";
+  "inline-flex min-h-11 flex-1 items-center justify-center gap-2 rounded-full px-2 text-base font-bold text-muted transition-colors aria-selected:bg-primary aria-selected:text-on-primary aria-selected:shadow-sm";
 
 const SIDES = [
   { id: "salao", label: "Salão", href: "/pagamentos" },
@@ -63,6 +64,7 @@ export function PaymentsTabs({ initial, panels }: { initial: PaymentsTab; panels
             onClick={() => pick(t.id)}
             className={tab}
           >
+            <Icon name={t.icon} size={18} />
             {t.label}
           </button>
         ))}

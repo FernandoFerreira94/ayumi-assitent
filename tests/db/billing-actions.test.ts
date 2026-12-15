@@ -99,13 +99,10 @@ d("ações de assinatura do estabelecimento (Postgres real)", () => {
   });
 
   it.each([
-    ["empresa_2_3", "month", true, 21480],
-    ["empresa_2_3", "year", true, 214800],
     ["individual", "month", true, 7980],
     ["individual", "month", false, 3990],
-    ["empresa_2_3", "year", false, 129900],
+    ["individual", "year", false, 39900],
   ])("%s %s agenda=%s grava amount_cents %i vindo do plans.json", async (planId, interval, autoAgenda, cents) => {
-    if (planId !== "individual") await member("u-b", "b@teste.local");
     const r = await act.startSubscriptionAction(input({ planId, interval, autoAgenda, amountCents: 1, amount: 1 }));
     expect(r).toEqual({ ok: true, data: { url: "https://mp.test/checkout/pre-new" } });
     const [s] = await rows();
@@ -114,6 +111,14 @@ d("ações de assinatura do estabelecimento (Postgres real)", () => {
     expect(gw.createPreapproval).toHaveBeenCalledWith(
       expect.objectContaining({ subscriptionId: s.id, amountCents: cents, interval, payerEmail: "pagador@teste.local" }),
     );
+  });
+
+  it("Empresa está fora de venda no lançamento (sellable: false): BILLING_PLAN_UNAVAILABLE e nada é gravado", async () => {
+    await member("u-b", "b@teste.local");
+    for (const planId of ["empresa_2_3", "empresa_4_6", "empresa_7_10"]) {
+      expect(await act.startSubscriptionAction(input({ planId }))).toMatchObject({ ok: false, code: "BILLING_PLAN_UNAVAILABLE" });
+    }
+    expect(await rows()).toHaveLength(0);
   });
 
   it("back_url vem de BETTER_AUTH_URL e a linha adota o id da preapproval", async () => {
@@ -202,24 +207,22 @@ d("ações de assinatura do estabelecimento (Postgres real)", () => {
       expect((await rows()).find((s) => s.id === id)).toMatchObject({ amount_cents: 7980, auto_agenda: true, pending_change: null });
     });
 
-    it("subir de faixa (com a equipe cabendo): troca plano e valor; faixa pequena demais: BILLING_SEATS_EXCEED", async () => {
+    it("subir para Empresa (fora de venda): BILLING_PLAN_UNAVAILABLE; faixa pequena demais: BILLING_SEATS_EXCEED", async () => {
       await live();
       await team(2);
-      expect(await change({ planId: "empresa_2_3" })).toMatchObject({ ok: true });
-      expect(gw.updatePreapprovalAmount).toHaveBeenCalledWith("pre-live", 12990);
-      expect((await rows())[0]).toMatchObject({ plan_id: "empresa_2_3", amount_cents: 12990 });
+      expect(await change({ planId: "empresa_2_3" })).toMatchObject({ ok: false, code: "BILLING_PLAN_UNAVAILABLE" });
+      expect(gw.updatePreapprovalAmount).not.toHaveBeenCalled();
       expect(await change({ planId: "individual" })).toMatchObject({ ok: false, code: "BILLING_SEATS_EXCEED", field: "3" });
     });
 
     it("descer ou desligar Agenda: só grava pending_change, sem tocar no MP nem no valor atual", async () => {
-      await live({ plan: "empresa_2_3", amount: 21480 });
+      await live({ amount: 7980 });
       await admin`update billing_subscriptions set auto_agenda = true where tenant_id = ${T}`;
-      await team(2);
-      expect(await change({ planId: "empresa_2_3", autoAgenda: false })).toEqual({ ok: true, data: {} });
+      expect(await change({ planId: "individual", autoAgenda: false })).toEqual({ ok: true, data: {} });
       expect(gw.updatePreapprovalAmount).not.toHaveBeenCalled();
       const [s] = await rows();
-      expect(s.amount_cents).toBe(21480);
-      expect(s.pending_change).toMatchObject({ planId: "empresa_2_3", interval: "month", autoAgenda: false, amountCents: 12990 });
+      expect(s.amount_cents).toBe(7980);
+      expect(s.pending_change).toMatchObject({ planId: "individual", interval: "month", autoAgenda: false, amountCents: 3990 });
     });
 
     it("subir depois de agendar descida cancela o agendamento", async () => {
@@ -404,6 +407,8 @@ d("ações de assinatura do estabelecimento (Postgres real)", () => {
   it("loadPlanView: off, courtesy, none, pending", async () => {
     expect((await view.loadPlanView(T, "x@y.local", {})).state).toBe("off");
     const on = { BILLING_ENABLED: "true" };
+    // Teste já vencido e sem assinatura: "none" (o job leva a só consulta); o estado "trial" tem teste próprio
+    await admin`update tenants set trial_ends_at = now() - interval '1 day' where id = ${T}`;
     expect(await view.loadPlanView(T, "Dona@teste.local", on)).toMatchObject({
       state: "none",
       planId: null,
@@ -474,14 +479,16 @@ d("ações de assinatura do estabelecimento (Postgres real)", () => {
       expect(await act.restartAccountAction()).toMatchObject({ ok: false, code: "VALIDATION" });
     });
 
-    it("depois de começar de novo, o job account-closure não recoloca a conta em só consulta", async () => {
+    it("depois de começar de novo, o job não usa o cancelamento antigo; o teste já usado leva a só consulta (precisa assinar)", async () => {
       await canceled();
       await closed();
       await act.restartAccountAction();
       const run = await import("@/features/billing/closure-run");
-      const r = await run.runAccountClosure({ sendEmail: async () => true, purge: async () => undefined }, new Date("2027-06-01T12:00:00Z"));
-      expect(r.enteredReadOnly).toBe(0);
-      expect((await tenantRow()).read_only_since).toBeNull();
+      const r = await run.runAccountClosure({ sendEmail: async () => true, purge: async () => undefined, pushTenant: async () => 0 }, new Date("2027-06-01T12:00:00Z"));
+      expect(r).toMatchObject({ enteredReadOnly: 0, trialEnded: 1 }); // sem teste novo: o antigo (15/01/2027) já venceu
+      const t = await tenantRow();
+      expect(t.read_only_since).toEqual(new Date("2027-01-15T02:59:59.999Z"));
+      expect(t.purge_at).toEqual(new Date("2027-08-30T12:00:00Z")); // 90 dias a partir de agora, não do fim do teste (já passou)
     });
 
     it("restartAccountAction com a chave desligada: BILLING_UNAVAILABLE", async () => {

@@ -6,14 +6,26 @@ import type { MpPayment } from "@/features/payments/gateway";
 // WhatsApp simulado: guarda o que sairia pela Evolução
 const sent: { to: string; text: string }[] = [];
 const wa = { down: false };
+type NoticeLike = { kind: import("@/features/messaging/notice").TemplateKey; vars: Record<string, string>; text: string };
+const notices = vi.hoisted(() => [] as { kind: string; vars: Record<string, string>; text: string }[]);
 vi.mock("@/features/messaging/evolution", () => ({
-  messagingForInstance: () => ({
+  messagingForInstance: () => {
+    const p = {
     sendText: async (to: string, text: string) => {
       if (wa.down) throw new Error("rede");
       sent.push({ to, text });
       return { id: `wa${sent.length}` };
     },
-  }),
+  };
+    return {
+      ...p,
+      sendNotice: async (to: string, n: NoticeLike) => {
+        (await import("@/features/messaging/notice")).assertNoticeVars(n);
+        notices.push(n);
+        return p.sendText(to, n.text);
+      },
+    };
+  },
 }));
 const session = { tenantId: "" };
 vi.mock("@/lib/tenant", () => {

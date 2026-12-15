@@ -1,6 +1,7 @@
 // @vitest-environment node
 import postgres from "postgres";
 import { afterAll, beforeAll, describe, expect, it, vi } from "vitest";
+import { fakePort } from "../fake-port";
 
 const url = process.env.DATABASE_URL;
 const d = url ? describe : describe.skip;
@@ -15,18 +16,18 @@ d("cliente responde SAIR / VOLTAR (Postgres real)", () => {
   const sent: string[] = [];
   const classify = vi.fn(async () => null);
   const deps = {
-    portFor: () => ({
+    portFor: async () => (fakePort({
       sendText: async (_to: string, t: string) => {
         sent.push(t);
         return { id: `ack${sent.length}` };
       },
-    }),
+    })),
     push: null,
     classify,
     now,
   };
   const msg = (id: string, text: string) => ({
-    instance: "studio-o",
+    tenantId: T,
     externalId: id,
     fromMe: false,
     phoneDigits: "5511987650000",

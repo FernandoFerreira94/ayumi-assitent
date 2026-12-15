@@ -40,6 +40,7 @@ const bia: TeamMember = {
     rentCents: null,
     rentPeriod: null,
     payoutTo: "salon",
+    canOwnOffers: null,
   },
   month: {
     services: 74,
@@ -208,9 +209,37 @@ describe("ProfessionalSheet", () => {
     expect(actions.saveTerms).not.toHaveBeenCalled();
   });
 
+  it("Planos: a chave nasce ligada para parceria, segue o vínculo e é salva quando a dona desliga", async () => {
+    sheet();
+    const chave = screen.getByRole("switch", { name: "Pode criar os próprios pacotes e promoções" });
+    expect(chave).toBeChecked();
+    fireEvent.click(screen.getByRole("radio", { name: /Vínculo CLT/ }));
+    expect(chave).not.toBeChecked();
+    fireEvent.click(screen.getByRole("radio", { name: /Parceria/ }));
+    fireEvent.click(chave);
+    fireEvent.click(screen.getByRole("button", { name: "Salvar" }));
+    await waitFor(() =>
+      expect(actions.saveTerms).toHaveBeenCalledWith(bia.id, expect.objectContaining({ canOwnOffers: false })),
+    );
+  });
+
   it("a folha da própria dona não tem Papel nem Vínculo", () => {
     sheet({ pro: { ...bia, role: "owner", access: "owner", terms: null, month: null } });
     expect(screen.queryByRole("radiogroup", { name: "Papel" })).toBeNull();
     expect(screen.queryByRole("radiogroup", { name: "Como trabalha" })).toBeNull();
+  });
+
+  it("aberta pelo Editar do perfil: a seção pedida recebe o foco", () => {
+    sheet({ focus: "terms" });
+    const vinculo = screen.getByRole("radiogroup", { name: "Vínculo" });
+    expect(vinculo).toContainElement(document.activeElement as HTMLElement);
+    expect(screen.getByRole("radio", { name: /Parceria/ })).toHaveFocus();
+  });
+
+  it("aberta em Horários, o expediente já vem em edição", () => {
+    sheet({ focus: "hours" });
+    const hours = screen.getByRole("region", { name: "Horários" });
+    expect(within(hours).queryByRole("button", { name: /Editar/ })).toBeNull();
+    expect(hours).toContainElement(document.activeElement as HTMLElement);
   });
 });

@@ -12,7 +12,7 @@ import { serviceLabel } from "@/features/appointments/core";
 import { isFullRequest } from "@/features/appointments/reservation";
 import { DEFAULT_REMINDER_HOURS, reminderText } from "@/features/reminders/core";
 import { sendDepositDue } from "@/features/reminders/deposit-due";
-import { depositDueText, isDepositDue, type MessageData } from "@/features/reminders/text";
+import { depositDueText, isDepositDue, noticeVars, type MessageData } from "@/features/reminders/text";
 import { mpEnabled } from "@/features/payments/accounts";
 import { mapLinkUrl } from "@/features/salon/map-link";
 import { owedCentsSql, paidCentsSql } from "@/features/wallet/core";
@@ -23,9 +23,10 @@ import { whatsappState, type WhatsAppState } from "@/features/shell/status";
 import { bookingPreview } from "./booking-send";
 import { outgoingOf, sentAt } from "./delivery";
 import type { Delivery } from "./delivery-state";
-import { messagingForInstance } from "./evolution";
+import { loadWaTenant, messagingForTenant, waConnectedSql } from "./provider";
 import { firstReminderAt, whenLabel } from "./manual-when";
-import { sendDirect } from "./send";
+import { buildNotice } from "./notice";
+import { sendNoticeDirect } from "./send";
 import { recordMessage } from "./store";
 
 /** O que a folha "Mensagens ao cliente" do cartão mostra. */
@@ -62,7 +63,7 @@ export type AppointmentMessages = {
 async function loadRow(tenantId: string, appointmentId: string) {
   const [t] = await getDb()
     .select({
-      instance: tenants.whatsappInstance,
+      connected: sql<boolean>`${waConnectedSql}`,
       name: tenants.name,
       template: tenants.reminderTemplate,
       fullName: tenants.clientNameFull,
@@ -203,7 +204,7 @@ export async function loadAppointmentMessages(
   const auto = firstReminderAt(a.startsAt, now, { first: t?.first ?? true, hours: t?.hours ?? DEFAULT_REMINDER_HOURS });
   return ok({
     client: firstName(a.client),
-    whatsapp: t?.instance ? whatsapp : "other",
+    whatsapp: t?.connected ? whatsapp : "other",
     optedOut: !!a.optedOut,
     booking: {
       sentLabel: a.bookingSentAt ? whenLabel(a.bookingSentAt, now) : null,
@@ -234,7 +235,8 @@ export async function sendConfirmRequestNow(
   now = new Date(),
 ): Promise<ActionResult> {
   const { t, a } = await loadRow(tenantId, appointmentId);
-  const port = t?.instance ? messagingForInstance(t.instance) : null;
+  const wa = await loadWaTenant(getDb(), tenantId);
+  const port = wa ? await messagingForTenant(wa) : null;
   if (!port) return fail("WHATSAPP_OFFLINE");
   if (!a) return fail("NOT_FOUND");
   if (!a.phone) return fail("NO_PHONE");
@@ -267,8 +269,8 @@ export async function sendConfirmRequestNow(
           { ...data, deposit: data.deposit! },
           { ...t, mapUrl: mapLinkUrl(tenantId), template: t?.depositTemplate },
           now,
-          async (txt) => {
-            const r = await sendDirect(port, phone, txt);
+          async (_txt, notice) => {
+            const r = await sendNoticeDirect(port, phone, notice);
             if (!r.ok) throw new NotSent(r);
             return r.data;
           },
@@ -284,7 +286,8 @@ export async function sendConfirmRequestNow(
       )
     : await (async () => {
         const text = confirmText(tenantId, t, a, now);
-        return { text, res: await sendDirect(port, phone, text) };
+        const notice = buildNotice("lembrete", text, noticeVars(messageData(t, a), now, t, "word"));
+        return { text, res: await sendNoticeDirect(port, phone, notice) };
       })();
   const { text, res } = sentOut;
   if (!res.ok) {

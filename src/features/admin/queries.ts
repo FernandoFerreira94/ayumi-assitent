@@ -3,7 +3,14 @@ import { sql } from "drizzle-orm";
 import { getDb } from "@/db/client";
 import { billingEnabled } from "@/features/billing/flags";
 import { requireAdmin } from "./guard";
-import { toOverviewRow, toPaymentRow, type BillingPaymentJoinRow, type BillingSubJoinRow } from "./billing-rows";
+import {
+  toOverviewRow,
+  toPaymentRow,
+  toTrialRow,
+  type BillingPaymentJoinRow,
+  type BillingSubJoinRow,
+  type TrialJoinRow,
+} from "./billing-rows";
 import { hasRealBilling } from "./test-plan-core";
 import type { TestPlanAccount, TestPlanState } from "./test-plan-rules";
 import type { BillingHealth, CourtesyRow, MrrMonthRow, OverviewRow, PaymentRow, SubscriptionEventRow } from "./types";
@@ -38,7 +45,23 @@ export async function getOverview(): Promise<OverviewRow[]> {
     where s.status <> 'pending' and not t.billing_test
     order by s.tenant_id, s.created_at desc`);
   const now = new Date();
-  return rows.map((r) => toOverviewRow(r, now));
+  // Contas em teste grátis: sem nenhuma assinatura de verdade, fora do só consulta e com o teste em curso
+  const trials = await getDb().execute<TrialJoinRow>(sql`
+    select t.id as "tenantId", t.name as "salonName",
+      coalesce(t.owner_name, o.name, '') as "ownerName", coalesce(o.email, '') as "ownerEmail",
+      t.trial_ends_at as "trialEndsAt", t.created_at as "createdAt"
+    from tenants t
+    left join lateral (
+      select u.name, u.email from memberships m join "user" u on u.id = m.user_id
+      where m.tenant_id = t.id and m.role = 'owner' order by u.email limit 1
+    ) o on true
+    where t.read_only_since is null and t.closed_at is null and t.trial_ends_at > now() and not t.billing_test
+      and not exists (select 1 from billing_subscriptions s where s.tenant_id = t.id and s.status <> 'pending')
+    order by t.trial_ends_at, t.id`);
+  return [
+    ...rows.map((r) => toOverviewRow(r, now)),
+    ...trials.map((r) => toTrialRow({ ...r, trialEndsAt: new Date(r.trialEndsAt), createdAt: new Date(r.createdAt) })),
+  ];
 }
 
 export async function getMrrMonths(): Promise<MrrMonthRow[]> {

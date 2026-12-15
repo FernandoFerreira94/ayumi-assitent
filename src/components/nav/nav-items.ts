@@ -1,4 +1,4 @@
-import { canOpenPath } from "@/features/team/access";
+import { canOpenPath, canOpenPlans } from "@/features/team/access";
 import type { Role } from "@/features/team/permissions";
 import type { NAV_ICONS } from "./nav-icons";
 
@@ -72,6 +72,13 @@ export const NAV_ITEMS: readonly NavItem[] = [
     hint: "Seus atendimentos e ganhos no período.",
   },
   {
+    href: "/meus-servicos",
+    label: "Meus serviços",
+    icon: "servicos",
+    group: "negocio",
+    hint: "O que você faz, com o seu preço e tempo.",
+  },
+  {
     href: "/equipe",
     label: "Equipe",
     icon: "equipe",
@@ -91,6 +98,13 @@ export const NAV_ITEMS: readonly NavItem[] = [
     icon: "clientes",
     group: "negocio",
     hint: "Cadastro, histórico e contato de cada cliente.",
+  },
+  {
+    href: "/meu-caixa",
+    label: "Meu caixa",
+    icon: "pagamentos",
+    group: "negocio",
+    hint: "O que você recebeu hoje no balcão.",
   },
   {
     href: "/servicos",
@@ -140,28 +154,38 @@ export const NAV_ITEMS: readonly NavItem[] = [
  * Telas que só a dona abre (nem a gerente, o papel com mais acesso depois dela): com equipe, o selo "Admin" avisa
  * que as outras não as veem. Vem do `canOpenPath` para não divergir de quem as páginas barram.
  */
-const ownerOnly = (href: string) => !canOpenPath("admin", href);
+const ownerOnly = (href: string) => !canOpenPath("admin", href) && canOpenPath("owner", href);
 
 /** Gestão compara a equipe: com uma profissional só não há o que comparar. */
 const MIN_TEAM = 2;
 
-function visible(role: Role, activePros: number, href: string): boolean {
+function visible(role: Role, activePros: number, href: string, ownsOffers: boolean): boolean {
+  if (href === "/planos") return canOpenPlans(role, ownsOffers);
   if (href === "/meus-numeros") return role === "professional";
+  if (href === "/meu-caixa") return role === "reception";
+  // Recepção consulta serviços ao agendar, mas o menu dela é só o do balcão
+  if (href === "/servicos" && role === "reception") return false;
   if (href === "/gestao") return role !== "professional" && activePros >= MIN_TEAM && canOpenPath(role, href);
   return canOpenPath(role, href);
 }
 
 /**
  * Menu por intenção para o papel e o tamanho da equipe agora (`activePros` = profissionais ativas; desativar a 2ª tira
- * Gestão e o selo, não é o plano do salão que decide). Grupo vazio não aparece; o da profissional chama "Meu trabalho".
+ * Gestão e o selo, não é o plano do salão que decide). `ownsOffers` = a profissional tem a chave de criar pacotes e
+ * promoções (só ela muda o menu dela). Grupo vazio não aparece; o da profissional chama "Meu trabalho".
  * Esconder aqui é conforto: quem barra é o `canOpenPath` nas páginas.
  */
-export function navFor(role: Role, activePros: number): NavSection[] {
+export function navFor(role: Role, activePros: number, ownsOffers = false): NavSection[] {
   const team = activePros >= MIN_TEAM;
   return NAV_GROUPS.map((g) => ({
     group: g.id,
-    label: g.id === "negocio" && role === "professional" ? "Meu trabalho" : g.label,
-    items: NAV_ITEMS.filter((i) => i.group === g.id && visible(role, activePros, i.href)).map((i) =>
+    label:
+      g.id === "negocio" && role === "professional"
+        ? "Meu trabalho"
+        : g.id === "negocio" && role === "reception"
+          ? "Balcão"
+          : g.label,
+    items: NAV_ITEMS.filter((i) => i.group === g.id && visible(role, activePros, i.href, ownsOffers)).map((i) =>
       role === "owner" && team && ownerOnly(i.href) ? { ...i, admin: true as const } : i,
     ),
   })).filter((g) => g.items.length > 0);

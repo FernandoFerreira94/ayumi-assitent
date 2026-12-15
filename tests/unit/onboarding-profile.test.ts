@@ -45,6 +45,10 @@ describe("quem entra no fluxo", () => {
     expect(startEntryAt({ backFromGoogle: false, profileComplete: true })).toBe("hours");
   });
 
+  it("profissional com o salão pronto começa pelo convite de trazer clientes", () => {
+    expect(startEntryAt({ backFromGoogle: false, profileComplete: true, bringsContacts: true })).toBe("contacts");
+  });
+
   it("conta antiga sem os dados entra em Você e não segue para Horários", () => {
     expect(shouldEnterEntry(false, false)).toBe(true);
     expect(startEntryAt({ backFromGoogle: false, profileComplete: false })).toBe("you");

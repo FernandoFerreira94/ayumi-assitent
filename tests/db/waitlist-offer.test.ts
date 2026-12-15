@@ -2,6 +2,7 @@
 import postgres from "postgres";
 import { MessagingRejectedError } from "@/features/messaging/port";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
+import { fakePort } from "../fake-port";
 
 const url = process.env.DATABASE_URL;
 const d = url ? describe : describe.skip;
@@ -22,7 +23,7 @@ d("oferta da vaga pelo WhatsApp (Postgres real)", () => {
       return { id: "wamid-1" };
     },
   };
-  const deps = { portFor: () => port, now: NOW };
+  const deps = { portFor: async () => fakePort(port), now: NOW };
 
   beforeAll(async () => {
     ({ withTenant } = await import("@/db/client"));
@@ -101,7 +102,7 @@ d("oferta da vaga pelo WhatsApp (Postgres real)", () => {
     const old = await entry(ana, curto, "2030-05-01");
     expect(await send(old)).toMatchObject({ ok: false, code: "NOT_FOUND" });
     const id = await entry(ana, comSinal);
-    const res = await offer.sendOffer(T, { entryId: id, date: DATE, time: "14:00", depositCents: null }, { portFor: () => null, now: NOW });
+    const res = await offer.sendOffer(T, { entryId: id, date: DATE, time: "14:00", depositCents: null }, { portFor: async () => null, now: NOW });
     expect(res).toMatchObject({ ok: false, code: "WHATSAPP_OFFLINE" });
   });
 
@@ -120,7 +121,7 @@ d("oferta da vaga pelo WhatsApp (Postgres real)", () => {
     expect((await send(id)).ok).toBe(true);
     expect(await send(id)).toMatchObject({ ok: false, code: "LINK_RATE_LIMITED" });
     expect(sent).toHaveLength(1);
-    const later = { portFor: () => port, now: new Date(NOW.getTime() + 61_000) };
+    const later = { portFor: async () => fakePort(port), now: new Date(NOW.getTime() + 61_000) };
     expect((await offer.sendOffer(T, { entryId: id, date: DATE, time: "14:00", depositCents: null }, later)).ok).toBe(true);
     expect(sent).toHaveLength(2);
   });
@@ -129,7 +130,7 @@ d("oferta da vaga pelo WhatsApp (Postgres real)", () => {
     await reset();
     const id = await entry(ana, curto);
     const failing = {
-      portFor: () => ({ sendText: async () => { throw new MessagingRejectedError("bad"); } }),
+      portFor: async () => fakePort({ sendText: async () => { throw new MessagingRejectedError("bad"); } }),
       now: NOW,
     };
     const input = { entryId: id, date: DATE, time: "14:00", depositCents: null };

@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { canEditServices, canOpenPath, canOpenYearView, canEditSalon, canSeeDayMoney, canSeeMoney, canSkipReturn, managerRows } from "@/features/team/access";
+import { canEditServices, canOpenPath, canOpenYearView, canEditSalon, canOpenPlans, canSeeDayMoney, canSeeMoney, canSkipReturn, managerRows } from "@/features/team/access";
 import { withQuery } from "@/lib/query";
 
 describe("telas por papel", () => {
@@ -15,6 +15,12 @@ describe("telas por papel", () => {
     for (const p of ["/agendamentos", "/servicos", "/vagas", "/equipe", "/ajustes/expediente", "/agenda", "/clientes", "/ajustes"])
       expect(canOpenPath("admin", p), p).toBe(true);
   });
+  it("Planos: dona sempre, profissional só com a chave do contrato, gerente nunca", () => {
+    expect(canOpenPlans("owner", false)).toBe(true);
+    expect(canOpenPlans("professional", true)).toBe(true);
+    expect(canOpenPlans("professional", false)).toBe(false);
+    expect(canOpenPlans("admin", true)).toBe(false);
+  });
   it("Equipe, Recursos e Gestão nas rotas novas (segmento 2A)", () => {
     expect(canOpenPath("professional", "/equipe")).toBe(false);
     expect(canOpenPath("professional", "/recursos")).toBe(false);
@@ -29,7 +35,7 @@ describe("telas por papel", () => {
     expect(canSeeMoney("professional")).toBe(false);
   });
   it("profissional não abre financeiro, WhatsApp, mensagens, pagamentos nem equipe", () => {
-    for (const p of ["/financeiro", "/financeiro?m=2030-01", "/ajustes/whatsapp", "/ajustes/mensagens", "/ajustes/pagamentos", "/equipe", "/recursos", "/gestao", "/planos", "/agendamentos", "/servicos", "/vagas", "/vagas/lista"])
+    for (const p of ["/financeiro", "/financeiro?m=2030-01", "/ajustes/whatsapp", "/ajustes/mensagens", "/ajustes/pagamentos", "/equipe", "/recursos", "/gestao", "/agendamentos", "/servicos"])
       expect(canOpenPath("professional", p.split("?")[0]!)).toBe(false);
   });
   it("profissional abre agenda, calendário, clientes, calendários, notificações e expediente", () => {
@@ -64,14 +70,21 @@ describe("telas por papel", () => {
 });
 
 describe("managerRows (M1 da revisão de UI)", () => {
-  it("gerentes sem agenda: só o nome, nunca o id do login", () => {
+  it("gerentes e recepção sem agenda: só nome e papel, nunca o id do login", () => {
     const rows = managerRows([
       { userId: "u-dona", role: "owner", professionalId: "p1", name: "Fernanda" },
       { userId: "u-luana", role: "admin", professionalId: null, name: "Luana" },
       { userId: "u-sem-nome", role: "admin", professionalId: null, name: null },
       { userId: "u-bia", role: "admin", professionalId: "p2", name: "Bia" },
+      { userId: "u-ju", role: "reception", professionalId: null, name: "Júlia" },
+      { userId: "u-re", role: "reception", professionalId: null, name: null },
     ]);
-    expect(rows).toEqual([{ name: "Luana" }, { name: "Gerente" }]);
+    expect(rows).toEqual([
+      { name: "Luana", role: "admin" },
+      { name: "Gerente", role: "admin" },
+      { name: "Júlia", role: "reception" },
+      { name: "Recepção", role: "reception" },
+    ]);
     expect(JSON.stringify(rows)).not.toMatch(/u-/);
   });
 });
@@ -81,5 +94,37 @@ describe("links antigos de Ajustes > Equipe e Recursos (withQuery)", () => {
     expect(withQuery("/equipe", {})).toBe("/equipe");
     expect(withQuery("/equipe", { p: "abc", aba: undefined })).toBe("/equipe?p=abc");
     expect(withQuery("/recursos", { a: ["1", "2"], b: "x y" })).toBe("/recursos?a=1&a=2&b=x+y");
+  });
+});
+
+describe("Meus serviços", () => {
+  it("só a profissional abre", () => {
+    expect(canOpenPath("professional", "/meus-servicos")).toBe(true);
+    expect(canOpenPath("owner", "/meus-servicos")).toBe(false);
+    expect(canOpenPath("admin", "/meus-servicos")).toBe(false);
+    expect(canOpenPath("reception", "/meus-servicos")).toBe(false);
+  });
+});
+
+describe("Vagas da profissional", () => {
+  it("abre (a tela mostra só as dela)", () => {
+    expect(canOpenPath("professional", "/vagas")).toBe(true);
+  });
+});
+
+describe("telas da recepção", () => {
+  it("não abre dinheiro, ajustes do salão, equipe, recursos nem gestão", () => {
+    for (const p of ["/financeiro", "/planos", "/pagamentos", "/ajustes/pagamentos", "/ajustes/whatsapp", "/ajustes/mensagens", "/equipe", "/recursos", "/gestao"])
+      expect(canOpenPath("reception", p), p).toBe(false);
+  });
+  it("abre vagas, calendário, agendamentos, clientes e serviços", () => {
+    for (const p of ["/vagas", "/calendario", "/agendamentos", "/clientes", "/servicos"])
+      expect(canOpenPath("reception", p), p).toBe(true);
+  });
+  it("não vê nenhum valor do salão nem edita serviços", () => {
+    expect(canSeeMoney("reception")).toBe(false);
+    expect(canSeeDayMoney("reception")).toBe(false);
+    expect(canEditServices("reception")).toBe(false);
+    expect(canEditSalon("reception")).toBe(false);
   });
 });

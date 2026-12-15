@@ -37,7 +37,8 @@ test("dona paga a quinzena pela aba Equipe, com comprovante; a profissional vê 
   await page.goto("/equipe");
   await page.getByRole("button", { name: new RegExp(nome) }).click();
   const sheet = page.getByRole("dialog");
-  await sheet.getByRole("radio", { name: /Parceira/ }).check();
+  await sheet.getByRole("button", { name: "Editar Vínculo" }).click();
+  await sheet.getByRole("radio", { name: /Parceria/ }).check();
   await sheet.getByLabel("Parte do estabelecimento").fill("30");
   await sheet.getByRole("radio", { name: "Pix", exact: true }).click();
   await sheet.getByLabel("Chave Pix").fill("bia@e2e.test");

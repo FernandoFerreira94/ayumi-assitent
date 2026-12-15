@@ -35,7 +35,8 @@ d("push do sinal pago vai à profissional do atendimento (Postgres real)", () =>
   const at = (h: number) => new Date(now.getTime() + h * 3_600_000);
   const who = () => sent.map((s) => s.endpoint.split("/").pop()!).sort();
   const phone = "+5511" + String(sfx).slice(-8) + "7";
-  const wa = { sendText: async () => ({ id: `w${Math.random()}` }) };
+  const sent1 = async () => ({ id: `w${Math.random()}` });
+  const wa = { sendText: sent1, sendNotice: sent1 };
 
   const appt = async (prof: string, h: number) => {
     await admin`update appointments set status = 'cancelled' where client_id = ${C}`;
@@ -87,7 +88,7 @@ d("push do sinal pago vai à profissional do atendimento (Postgres real)", () =>
     const { handleInbound } = await import("@/features/messaging/inbound");
     await handleInbound(
       {
-        instance: `sp-${sfx}`,
+        tenantId: T,
         externalId: `sp-in-${sfx}`,
         fromMe: false,
         phoneDigits: phone.slice(1),
@@ -96,7 +97,7 @@ d("push do sinal pago vai à profissional do atendimento (Postgres real)", () =>
         attachment: { kind: "image", mime: "image/png" },
       },
       {
-        portFor: () => wa,
+        portFor: async () => wa,
         push: port,
         now,
         proofs: {

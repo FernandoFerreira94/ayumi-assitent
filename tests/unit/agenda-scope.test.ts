@@ -1,8 +1,8 @@
 import { describe, expect, it } from "vitest";
 import { agendaScope, bookingProfessionalId } from "@/features/team/agenda-scope";
 
-const ANA = { id: "prof-ana", label: "Ana" };
-const BIA = { id: "prof-bia", label: "Bia" };
+const ANA = { id: "prof-ana", label: "Ana", color: "lav" as const };
+const BIA = { id: "prof-bia", label: "Bia", color: "lav" as const };
 const owner = { role: "owner" as const, professionalId: null };
 
 describe("agendaScope", () => {
@@ -44,5 +44,12 @@ describe("bookingProfessionalId", () => {
   it("profissional não escolhe: vai sempre para a própria", () => {
     const s = agendaScope({ role: "professional", professionalId: ANA.id }, [ANA, BIA]);
     expect(bookingProfessionalId(s, BIA.id)).toBe(ANA.id);
+  });
+});
+
+describe("agendaScope da recepção", () => {
+  it("vê e agenda em todas, como a gerente", () => {
+    const reception = { role: "reception" as const, professionalId: null };
+    expect(agendaScope(reception, [ANA, BIA])).toEqual({ filterId: undefined, choices: [ANA, BIA], defaultId: ANA.id });
   });
 });

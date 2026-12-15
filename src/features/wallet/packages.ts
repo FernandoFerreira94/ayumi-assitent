@@ -1,4 +1,4 @@
-import { and, asc, countDistinct, eq, inArray, isNull, sql, type Column, type SQL } from "drizzle-orm";
+import { and, asc, countDistinct, eq, inArray, isNotNull, isNull, sql, type Column, type SQL } from "drizzle-orm";
 import type { Tx } from "@/db/client";
 import {
   appointments,
@@ -11,6 +11,8 @@ import {
 } from "@/db/schema";
 import type { PaymentMethod } from "@/features/appointments/payment";
 import { appointmentPaidCents, getWalletSettings } from "./core";
+import { SALON_OFFER, type OfferOwnership } from "./offer-actor";
+import type { Scope } from "./offer-scope";
 import {
   packageExpiresOn,
   packagePrice,
@@ -52,6 +54,9 @@ export type TemplateRow = {
   soldClients: number;
   /** venda pausada */
   paused: boolean;
+  /** 0138: só com estas profissionais (null = salão todo) e quem criou (null = a dona) */
+  professionalIds: string[] | null;
+  createdByProfessionalId: string | null;
 };
 
 /** Modelos ativos, com os serviços (nome e preço de hoje) e quantas clientes já compraram. */
@@ -73,6 +78,8 @@ export async function listTemplates(tx: Tx): Promise<TemplateRow[]> {
       endsOn: packageTemplates.endsOn,
       maxClients: packageTemplates.maxClients,
       paused: packageTemplates.paused,
+      professionalIds: packageTemplates.professionalIds,
+      createdByProfessionalId: packageTemplates.createdByProfessionalId,
     })
     .from(packageTemplates)
     .innerJoin(services, eq(services.id, packageTemplates.serviceId))
@@ -112,7 +119,12 @@ export async function listTemplates(tx: Tx): Promise<TemplateRow[]> {
  * Cria o modelo. O serviço de referência é o mais caro da lista; "Pague X, leve Y" grava o preço de hoje
  * (X × esse serviço) e a venda recalcula. null = algum serviço não é do salão ou está pausado.
  */
-export async function createTemplate(tx: Tx, tenantId: string, d: PackageDraft): Promise<string | null> {
+export async function createTemplate(
+  tx: Tx,
+  tenantId: string,
+  d: PackageDraft,
+  owner: OfferOwnership = SALON_OFFER,
+): Promise<string | null> {
   const svcs = await tx
     .select({ id: services.id, priceCents: services.priceCents })
     .from(services)
@@ -133,16 +145,20 @@ export async function createTemplate(tx: Tx, tenantId: string, d: PackageDraft):
       startsOn: d.startsOn,
       endsOn: d.endsOn,
       maxClients: d.maxClients,
+      ...owner,
     })
     .returning({ id: packageTemplates.id });
   return row?.id ?? null;
 }
 
-/** Edita nome, período e limite. Sessões e preço não mudam aqui (quem já comprou guarda a cópia). */
-export async function updateTemplate(tx: Tx, id: string, e: OfferEdit): Promise<boolean> {
+/**
+ * Edita nome, período, limite e, quando vem, o escopo. Sessões e preço não mudam aqui (quem já comprou guarda a
+ * cópia, inclusive do escopo).
+ */
+export async function updateTemplate(tx: Tx, id: string, e: OfferEdit, professionalIds?: Scope): Promise<boolean> {
   const r = await tx
     .update(packageTemplates)
-    .set({ name: e.name, startsOn: e.startsOn, endsOn: e.endsOn, maxClients: e.maxClients })
+    .set({ name: e.name, startsOn: e.startsOn, endsOn: e.endsOn, maxClients: e.maxClients, professionalIds })
     .where(and(eq(packageTemplates.id, id), eq(packageTemplates.active, true)))
     .returning({ id: packageTemplates.id });
   return r.length > 0;
@@ -234,6 +250,7 @@ export async function sellPackage(
       endsOn: packageTemplates.endsOn,
       maxClients: packageTemplates.maxClients,
       paused: packageTemplates.paused,
+      professionalIds: packageTemplates.professionalIds,
       servicePriceCents: services.priceCents,
     })
     .from(packageTemplates)
@@ -277,6 +294,7 @@ export async function sellPackage(
       priceCents: price,
       soldOn: input.today,
       expiresOn,
+      professionalIds: t.professionalIds,
       createdBy: input.createdBy ?? null,
       ...(input.method === "link" && input.link
         ? { awaitingCents: input.link.chargeCents, linkAt: input.link.linkAt }
@@ -305,7 +323,15 @@ export async function sellPackage(
     .values([
       { ...base, kind: "session_grant" as const, sessions: t.sessionsTotal, reason: `Pacote ${t.name}` },
       ...(price > 0
-        ? [{ ...base, kind: "payment" as const, amountCents: split?.depositCents ?? price, method: input.method, reason: `Pacote ${t.name}` }]
+        ? [
+            {
+              ...base,
+              kind: "payment" as const,
+              amountCents: split?.depositCents ?? price,
+              method: input.method,
+              reason: `Pacote ${t.name}`,
+            },
+          ]
         : []),
     ]);
   return sold;
@@ -544,6 +570,7 @@ export type ClientPackage = {
   /** Venda por link ainda não paga */
   pending: boolean;
   expired: boolean;
+  professionalIds: string[] | null;
   payState: PackagePayState;
   awaitingCents: number | null;
   linkAt: Date | null;
@@ -559,6 +586,25 @@ export type ClientPackage = {
   paidCents: number;
 };
 
+/**
+ * Sessões de cada pacote da cliente já feitas (atendimento concluído) e só marcadas (ainda por concluir). No saldo as
+ * duas contam como usadas; a ficha precisa distinguir, porque o horário fixo marca semanas à frente.
+ */
+export async function packageSessionStatus(tx: Tx, clientId: string): Promise<Map<string, SessionStatus>> {
+  const rows = await tx
+    .select({
+      id: appointments.clientPackageId,
+      done: sql<number>`count(*) filter (where ${appointments.status} = 'done')::int`,
+      marked: sql<number>`count(*) filter (where ${appointments.status} in ('pending_confirmation', 'confirmed', 'reschedule_requested'))::int`,
+    })
+    .from(appointments)
+    .where(and(eq(appointments.clientId, clientId), isNotNull(appointments.clientPackageId)))
+    .groupBy(appointments.clientPackageId);
+  return new Map(rows.map((r) => [r.id!, { done: r.done, marked: r.marked }]));
+}
+
+export type SessionStatus = { done: number; marked: number };
+
 /** Pacotes da cliente com as sessões que restam. */
 export async function clientPackageList(tx: Tx, clientId: string, today: string): Promise<ClientPackage[]> {
   const pkgs = await tx
@@ -570,6 +616,7 @@ export async function clientPackageList(tx: Tx, clientId: string, today: string)
       sessionsTotal: clientPackages.sessionsTotal,
       priceCents: clientPackages.priceCents,
       expiresOn: clientPackages.expiresOn,
+      professionalIds: clientPackages.professionalIds,
       awaitingCents: clientPackages.awaitingCents,
       linkAt: clientPackages.linkAt,
       balanceCents: clientPackages.balanceCents,
@@ -643,10 +690,11 @@ export async function pickSession(
   clientId: string,
   serviceIds: string[],
   today: string,
+  professionalId: string | null | undefined,
   packageId?: string,
 ): Promise<PickedSession | null> {
   const list = await clientPackageList(tx, clientId, today);
-  return chooseSession(packageId ? list.filter((p) => p.id === packageId) : list, serviceIds, today);
+  return chooseSession(packageId ? list.filter((p) => p.id === packageId) : list, serviceIds, today, professionalId);
 }
 
 /**
@@ -703,6 +751,7 @@ export type SoldPackageRow = {
   left: number;
   /** próximo horário marcado com sessão deste pacote (ISO), se houver */
   nextAt: Date | null;
+  professionalIds: string[] | null;
   payState: PackagePayState;
   priceCents: number;
   awaitingCents: number | null;
@@ -744,9 +793,10 @@ export async function listSoldPackages(tx: Tx): Promise<SoldPackageRow[]> {
     balance_link_at: Date | string | null;
     balance_link_expired: boolean;
     has_phone: boolean;
+    professional_ids: string[] | null;
   }>(sql`
     select cp.id, cp.client_id, c.name as client_name, cp.name, cp.sessions_total, cp.sold_on::text as sold_on,
-      cp.expires_on::text as expires_on, cp.price_cents, cp.awaiting_cents, cp.link_at,
+      cp.expires_on::text as expires_on, cp.professional_ids, cp.price_cents, cp.awaiting_cents, cp.link_at,
       (cp.awaiting_cents is not null
         and exists (select 1 from payments_online po where po.client_package_id = cp.id and po.status = 'expired')
         and not exists (select 1 from payments_online po where po.client_package_id = cp.id and po.status = 'open')
@@ -781,6 +831,7 @@ export async function listSoldPackages(tx: Tx): Promise<SoldPackageRow[]> {
     expiresOn: r.expires_on,
     left: Number(r.left),
     nextAt: r.next_at ? new Date(r.next_at) : null,
+    professionalIds: r.professional_ids,
     priceCents: Number(r.price_cents),
     awaitingCents: r.awaiting_cents === null ? null : Number(r.awaiting_cents),
     linkAt: r.link_at ? new Date(r.link_at) : null,

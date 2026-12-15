@@ -3,12 +3,13 @@
 import { eq } from "drizzle-orm";
 import { z } from "zod";
 import { getDb, withTenant } from "@/db/client";
-import { clients, tenants } from "@/db/schema";
+import { clients } from "@/db/schema";
 import { fail, ok, type ActionResult } from "@/lib/errors";
 import { maskPhone } from "@/lib/phone";
 import { requireTenant } from "@/lib/tenant";
 import { writableOrReadOnly } from "@/lib/writable";
-import { messagingForInstance } from "./evolution";
+import { mayActOnAppointment } from "@/features/team/appointment-access";
+import { loadWaTenant, messagingForTenant } from "./provider";
 import { overDailyLimit } from "./quota";
 import { isJpeg, MAX_MESSAGE, MAX_PHOTO_BYTES, photoBody, sendDirect, sendDirectImage } from "./send";
 import { listConversation, markRead, recordMessage, type ConversationMessage } from "./store";
@@ -44,9 +45,9 @@ export async function sendClientMessage(clientId: string, text: string): Promise
     if (!cli) return fail("NOT_ALLOWED");
     if (!cli.phone) return fail("NO_PHONE");
     if (limited) return fail("RATE_LIMITED");
-    const [t] = await getDb().select({ i: tenants.whatsappInstance }).from(tenants).where(eq(tenants.id, tenantId));
-    // Só pelo WhatsApp do próprio estúdio (sem instância, sendDirect devolve WHATSAPP_OFFLINE)
-    const res = await sendDirect(t?.i ? messagingForInstance(t.i) : null, cli.phone, p.data.text);
+    const wa = await loadWaTenant(getDb(), tenantId);
+    // Só pelo WhatsApp do próprio estúdio (sem WhatsApp conectado, sendDirect devolve WHATSAPP_OFFLINE)
+    const res = await sendDirect(wa ? await messagingForTenant(wa) : null, cli.phone, p.data.text);
     if (!res.ok) {
       console.error(JSON.stringify({ level: "error", msg: "client_message_failed", code: res.code }));
       return res;
@@ -77,15 +78,18 @@ export async function sendClientPhoto(clientId: string, form: FormData): Promise
   const jpeg = new Uint8Array(await file.arrayBuffer());
   if (!isJpeg(jpeg)) return fail("VALIDATION", "photo");
   try {
-    const { cli, limited } = await withTenant(tenantId, async (tx) => {
+    const { cli, limited, other } = await withTenant(tenantId, async (tx) => {
+      if (!(await mayTalkTo(tx, writable, id.data))) return { cli: undefined, limited: false, other: true };
       const [c] = await tx.select({ phone: clients.phoneE164 }).from(clients).where(eq(clients.id, id.data));
       return { cli: c, limited: c ? await overDailyLimit(tx) : false };
     });
+    if (other) return fail("FORBIDDEN");
     if (!cli) return fail("NOT_ALLOWED");
     if (!cli.phone) return fail("NO_PHONE");
     if (limited) return fail("RATE_LIMITED");
-    const [t] = await getDb().select({ i: tenants.whatsappInstance }).from(tenants).where(eq(tenants.id, tenantId));
-    const res = await sendDirectImage(t?.i ? messagingForInstance(t.i) : null, cli.phone, jpeg, caption);
+    const wa = await loadWaTenant(getDb(), tenantId);
+    // Salão na Meta ainda não tem envio de foto (sendImage ausente) e cai em WHATSAPP_OFFLINE
+    const res = await sendDirectImage(wa ? await messagingForTenant(wa) : null, cli.phone, jpeg, caption);
     if (!res.ok) {
       console.error(JSON.stringify({ level: "error", msg: "client_photo_failed", code: res.code }));
       return res;
@@ -140,10 +144,12 @@ const appointmentMessageInput = z.object({ id: z.string().uuid(), which: z.enum(
 export async function loadAppointmentMessagesAction(
   appointmentId: string,
 ): Promise<ActionResult<AppointmentMessages>> {
-  const { tenantId } = await requireTenant();
+  const me = await requireTenant();
+  const { tenantId } = me;
   const id = clientIdOnly.safeParse(appointmentId);
   if (!id.success) return fail("VALIDATION");
   try {
+    if (!(await mayActOnAppointment(me, id.data))) return fail("FORBIDDEN");
     return await loadAppointmentMessages(tenantId, id.data);
   } catch (e) {
     console.error(JSON.stringify({ level: "warn", msg: "appointment_messages_load_failed", ...errCode(e) }));
@@ -165,6 +171,7 @@ export async function sendAppointmentMessageAction(
   const p = appointmentMessageInput.safeParse({ id: appointmentId, which });
   if (!p.success) return fail("VALIDATION");
   try {
+    if (!(await mayActOnAppointment(writable, p.data.id))) return fail("FORBIDDEN");
     if (await withTenant(tenantId, (tx) => overDailyLimit(tx))) return fail("RATE_LIMITED");
     return p.data.which === "booking"
       ? await sendBookingNow(tenantId, p.data.id)

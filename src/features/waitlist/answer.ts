@@ -139,7 +139,6 @@ export async function offerBeatsReminder(
 
 type Ctx = {
   tenantId: string;
-  instance: string;
   client: { id: string; name: string; phone: string };
   offer: OpenOffer;
   text: string;
@@ -239,8 +238,8 @@ async function moveStage(tx: Tx, offer: OpenOffer, to: OfferStage, now: Date): P
 
 /** Resposta automática à cliente, gravada na conversa. Falha só loga: o que mudou no banco já vale. */
 async function replyToClient(c: Ctx, deps: Deps, body: string, asksAgain: boolean) {
-  const port = deps.portFor(c.instance);
   try {
+    const port = await deps.portFor(c.tenantId);
     const sent = port ? await port.sendText(c.client.phone, body) : null;
     if (!sent) return;
     await withTenant(c.tenantId, async (tx) => {

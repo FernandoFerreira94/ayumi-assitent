@@ -13,12 +13,16 @@ import { ClientPackages, ClientWallet } from "@/features/wallet/ClientWallet";
 import type { ActionResult } from "@/lib/errors";
 import { BirthdayField, InstagramField, PhoneField } from "./ContactFields";
 import { grantBirthdayGift } from "./birthday-actions";
+import { Dot } from "@/features/team/Dot";
+import { isServiceColor } from "@/features/services/catalog";
+import { servesLabel, type Serve } from "./serves";
 import { removeFromWaitlistAction } from "@/features/waitlist/actions";
 import { tagClass } from "@/features/waitlist/queue-tag";
 import { WaitlistSheet } from "@/features/waitlist/WaitlistSheet";
 import { deleteClient, loadClientCard, updateClient, type ClientCard } from "./actions";
 import { formatBRL } from "@/lib/dates";
-import { useClientSelection } from "./ClientsDesk";
+import { DESK_QUERY, useClientSelection, useDeepLink } from "./ClientsDesk";
+import { ClientFixedCard } from "@/features/fixed-slots/ClientFixedCard";
 import { HistorySheet } from "./HistorySheet";
 import { CheckMark, useBulk } from "./BulkSelect";
 
@@ -94,8 +98,11 @@ const icon = {
 export function ClientRow({
   client,
   meta,
+  serves,
 }: {
   client: Client;
+  /** Quem atende; só para dona e gerente, em salão com 2+ profissionais. */
+  serves?: Pick<Serve, "name" | "color">[];
   /** Resumo das visitas, só no desktop. */ meta?: string;
 }) {
   const selection = useClientSelection();
@@ -115,6 +122,20 @@ export function ClientRow({
     xRef.current = v;
     setX(v);
   };
+
+  // Aviso tocado no celular: abre a ficha deste cliente (no desktop, ao lado da lista)
+  const { link } = useDeepLink();
+  const linked = link?.clientId === client.id;
+  const select = selection?.select;
+  useEffect(() => {
+    if (!linked) return;
+    // Espera a tela assentar: no desktop a seleção só existe depois de medir a largura
+    const t = setTimeout(() => {
+      if (window.matchMedia(DESK_QUERY).matches) select?.(client.id);
+      else setCard(true);
+    });
+    return () => clearTimeout(t);
+  }, [linked, client.id, select]);
 
   // Abrir uma linha fecha as outras
   useEffect(() => {
@@ -279,6 +300,18 @@ export function ClientRow({
           <span className="block truncate font-bold">{client.name}</span>
           <span className="block truncate text-sm font-semibold text-muted">{contactHint(client)}</span>
           {meta ? <span className="hidden truncate text-xs font-semibold text-muted lg:block">{meta}</span> : null}
+          {serves ? (
+            <span className="mt-1 flex items-center gap-1.5 text-xs font-semibold text-muted">
+              {serves.length ? (
+                <span className="flex -space-x-1.5">
+                  {serves.slice(0, 3).map((s, i) => (
+                    <Dot key={i} name={s.name} color={s.color} size="xs" />
+                  ))}
+                </span>
+              ) : null}
+              <span className="truncate">{servesLabel(serves)}</span>
+            </span>
+          ) : null}
         </button>
         <ChatSheet
           clientId={client.id}
@@ -533,6 +566,37 @@ export function useClientCard(clientId: string, active: boolean) {
   return { data, failed, retry };
 }
 
+/** "Quem atende" na ficha: uma linha por profissional, barra proporcional a quem mais atendeu. */
+function ServesBlock({ serves }: { serves: Serve[] }) {
+  const max = Math.max(...serves.map((s) => s.done), 1);
+  return (
+    <section aria-label="Quem atende" className="glass rounded-2xl px-4 py-3">
+      <h3 className="text-xs font-bold uppercase tracking-wide text-muted">Quem atende</h3>
+      {serves.length === 0 ? <p className="font-semibold text-muted">{servesLabel(serves)}</p> : null}
+      <ul className="grid gap-2 pt-1.5">
+        {serves.map((s) => (
+          <li key={s.professionalId} className="flex items-center gap-2 text-sm font-bold">
+            <Dot name={s.name} color={s.color} size="sm" />
+            <span className="w-20 shrink-0 overflow-hidden text-ellipsis whitespace-nowrap">{s.name}</span>
+            <span aria-hidden="true" className="h-1.5 flex-1 rounded-full bg-soft">
+              <span
+                className="block h-full rounded-full"
+                style={{
+                  width: `${(s.done / max) * 100}%`,
+                  background: isServiceColor(s.color) ? `var(--svc-${s.color})` : "var(--primary)",
+                }}
+              />
+            </span>
+            <span className="shrink-0 text-xs font-semibold text-muted">
+              {s.done ? `${s.done} atend.` : s.onlyCreated ? "cadastrou" : "agendado"}
+            </span>
+          </li>
+        ))}
+      </ul>
+    </section>
+  );
+}
+
 /**
  * Miolo do cartão da cliente (próximo horário, números, retorno, histórico e ações).
  * Usado na folha (celular/tablet) e no painel ao lado da lista (desktop).
@@ -555,6 +619,12 @@ export function ClientCardContent({
   onDelete: () => void;
 }) {
   const { data, failed, retry: load } = card;
+  // O pedido do aviso vale uma vez: fica guardado aqui e sai do contexto
+  const { link, consume } = useDeepLink();
+  const [asked] = useState(() => (link?.clientId === client.id ? link : null));
+  useEffect(() => {
+    if (asked) consume();
+  }, [asked, consume]);
   const action = "flex min-h-13 items-center justify-center gap-2 rounded-2xl px-4 font-bold";
   return (
     <>
@@ -607,6 +677,7 @@ export function ClientCardContent({
               </div>
             ))}
           </dl>
+          {data.serves ? <ServesBlock serves={data.serves} /> : null}
           {client.birthday ? (
             <div className="glass flex items-center gap-3 rounded-2xl px-4 py-3">
               <p className="min-w-0 flex-1">
@@ -656,7 +727,7 @@ export function ClientCardContent({
           ) : (
             <WaitlistJoinLine client={client} card={data} nested={nested} onAdded={load} />
           )}
-          {/* Carteira Ã© dinheiro do salÃ£o: sÃ³ a dona (a gerente e a profissional nem recebem) */}
+          {/* Carteira é dinheiro do salão: só a dona (a gerente e a profissional nem recebem) */}
           {data.salonMoney ? (
             <ClientWallet
               clientId={client.id}
@@ -666,8 +737,17 @@ export function ClientCardContent({
               onChanged={load}
             />
           ) : null}
-          {/* Pacotes: todos veem as sessÃµes; vender, sÃ³ a dona */}
+          <ClientFixedCard
+            clientId={client.id}
+            packages={data.packages}
+            nested={nested}
+            openMisses={asked?.fixo}
+            version={data}
+            onChanged={load}
+          />
+          {/* Pacotes: todos veem as sessões; vender, só a dona */}
           <ClientPackages
+            renewTemplateId={asked?.renovar}
             clientId={client.id}
             clientName={client.name}
             phone={client.phone}
@@ -675,7 +755,7 @@ export function ClientCardContent({
             linkEnabled={data.linkEnabled}
             nested={nested}
             onChanged={load}
-            canSell={data.salonMoney}
+            salonMoney={data.salonMoney}
           />
           {data.history.length ? (
             <section aria-label="Histórico" className="glass rounded-2xl px-4 py-3">

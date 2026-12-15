@@ -1,4 +1,6 @@
+import postgres from "postgres";
 import { expect, test } from "./fixtures";
+import { entrarComo, salaoComBia } from "./salao";
 
 test("cadastra, edita e remove serviço com desfazer", async ({ page }) => {
   await page.goto("/servicos");
@@ -49,4 +51,28 @@ test("cadastra, edita e remove serviço com desfazer", async ({ page }) => {
   await expect(item).toHaveCount(0);
   await page.getByRole("button", { name: "Desfazer" }).click();
   await expect(item).toContainText("45 min");
+});
+
+test("quem aluga cria o serviço em Meus serviços e a dona só vê", async ({ page, browser }) => {
+  const sql = postgres(process.env.DATABASE_URL!, { max: 1 });
+  const { tid, bia, nome } = await salaoComBia(page, sql, "19");
+  await sql`update professionals set bond = 'rent' where id = ${bia}`;
+  const ctx = await entrarComo(browser, sql, tid, "professional", bia, nome);
+  await sql.end();
+
+  const pro = await ctx.newPage();
+  await pro.goto("/meus-servicos");
+  await expect(pro.getByText("Você aluga o espaço.")).toBeVisible();
+  await pro.getByRole("button", { name: "Criar serviço" }).first().click();
+  const sheet = pro.getByRole("dialog");
+  await sheet.getByRole("textbox", { name: "Nome" }).fill("Pedicure");
+  await sheet.getByRole("textbox", { name: "Preço" }).fill("5000");
+  await sheet.getByRole("button", { name: "Criar serviço" }).click();
+  await expect(pro.getByRole("button", { name: "Editar Pedicure" })).toBeVisible();
+
+  await page.goto("/servicos");
+  await expect(page.getByText(`Da ${nome} · aluguel`)).toBeVisible();
+  await expect(page.getByText("Pedicure")).toBeVisible();
+  await expect(page.getByRole("button", { name: "Editar Pedicure" })).toHaveCount(0);
+  await ctx.close();
 });

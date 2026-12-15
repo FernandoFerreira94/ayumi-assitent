@@ -12,7 +12,7 @@ Atualizado em 07/12/2026 (main em #384).
 - `features/appointments/actions.ts`: `createAppointment`, `rescheduleAppointment`, `editAppointmentAction`, `updateStatus(es)`, `loadBookingOptions`, `agendaVersion`.
 - `features/appointments/core.ts`: `insertAppointment`, `moveAppointment`, `editAppointment`, `setStatus`, `listDay`, `forecastCents`, `receivedCents`, `serviceLabel`.
 - `features/appointments/pricing.ts` (desconto % ou R$, nunca passa do subtotal), `schema.ts` (`STATUSES`), `timeline.ts`/`agenda-grid.ts` (grade fixa 06h–23h, estica se houver atendimento fora; lacunas "Livre"), `version.ts` (impressão digital do dia para `AgendaRefresh`), `pendencias.ts`, `briefing.ts`/`DayHero.tsx` (topo do Painel: Bolha com balão que aparece e some sozinho + rosca de ganhos do dia com olhinho; escolha de ocultar em `finance/hide-values.ts`, localStorage do aparelho), `sync-warning.ts`.
-- UI: `AgendaDay`, `DaySchedule`, `WeekStrip`, `MonthPicker`, `AppointmentCard`, `NewAppointmentSheet` + `BookingSteps` (agendar em 4 passos), `BookingOverlay` (Órbita), `EditAppointmentSheet`, `QuickBook` (evento do "Novo" do nav), `CloseAllButton`.
+- UI: `AgendaDay`, `DaySchedule`, `WeekStrip`, `MonthPicker`, `AppointmentCard`, `NewAppointmentSheet` + `BookingSteps` (agendar em 4 passos), `BookingOverlay` (Órbita), `EditAppointmentSheet`, `QuickBook` (evento do "Novo" do nav), `CloseAllButton`, `PendenciasBoard`.
 - `features/calendar/*`: casca do Calendário com zoom ano ↔ mês ↔ dia (`motion.ts`, `Pager.tsx`, `nav.ts`), dados por ano (`actions.calendarYear`, `data.ts`).
 - `features/calendar/data.ts` (13/11): `loadYearDays` traz atendimentos **e eventos de fora** (`blocks.source` google/icloud, não convertidos) do ano; `buildYearDays` (puro) junta por dia no fuso do estúdio, em ordem de horário: `n` atendimentos, `x` eventos de fora, até 3 pílulas (evento de fora = pílula cinza `data-ext` com ícone Google/iPhone, título cortado em 24 letras). O "+N" conta os dois; o ano (pontinho) só conta atendimento. O layout do Calendário chama `syncExternalCalendars` antes de carregar (limite de 2 min por estúdio; importação em andamento é compartilhada com a tela do dia).
 - `features/calendar/MonthStream.tsx`: no mês, rolagem vertical como no iPhone (caixa `.cal-scroll` própria, dias da semana fixos, `overflow-anchor: none`), **limitada a 3 meses** (13/11): o anterior, o aberto e o próximo (abrindo pelo Calendário, o aberto é o de hoje); folga no fim para o último mês chegar ao topo. O mês no topo vira `view.month` + URL (replace com atraso de 250ms); setas, deslizar, Hoje, ano ou URL reabrem a lista em volta do novo mês (`streamKey`).
@@ -68,7 +68,9 @@ Atualizado em 07/12/2026 (main em #384).
 - Regras puras em `appointments/deposit-list.ts`: `depositGroup` (a partir do `paymentView`: sinal pago, sinal pedido, sem sinal, pago), `summarize`, `inPeriod` (Hoje, 7 dias, Próximos + busca sem acento), `byDay`, `dayHeading`.
 - UI `DepositAgenda.tsx`: 4 caixas de resumo que também filtram, período, busca, lista por dia; tocar abre o `AppointmentCard` numa folha (Sinal recebido, Confirmar etc.). `?periodo=` e `?sinal=` (deposit|requested|none|paid) abrem filtrado; a URL acompanha sem recarregar.
 - `?profissional=<id>&de=&ate=` ("Ver atendimentos" da Gestão, ver [gestao.md](gestao.md)): `deposit-list.rangeFilter` valida (uuid, datas, até 366 dias) e `agendamentos.professionalAppointments` confere que a profissional é do salão antes de listar os dela no intervalo (passado incluído, status que a Gestão conta). A tela vira "Atendimentos de <nome>" sem os chips de período (`fixedRange`); inválido ou de outro salão cai na lista normal. Sem `canSeeMoney` (gerente) a lista vem sem R$ (`hideMoney`): sem resumo nem valor por linha, porque a soma dos concluídos seria o "Recebido" que a Gestão esconde dela.
-- Ações da agenda revalidam `/agendamentos` junto com `/agenda`. Testes: `tests/unit/deposit-list.test.ts`, `tests/e2e/agendamentos.spec.ts`.
+- Por profissional (só com 2+ ativas e fora do intervalo fixo; a página passa `pros` e `initialPro`): chips "Todos" + uma por pessoa filtram a lista e os resumos, gravando `?quem=<id>` (id fora da lista = "Todos"). Em md+, "Lista / Por profissional" (salvo em `localStorage` `bubbly.agendamentos.view`) troca para `ProfessionalColumns`, uma coluna por ativa. Profissional inativa não ganha chip nem coluna, mas suas linhas aparecem em "Todos". Agrupamento puro: `inProfessional`/`byProfessional`.
+- Os resumos usam `components/ui/SummaryCard` (cartão padrão; tokens `--card-shadow*` em `globals.css`).
+- Ações da agenda revalidam `/agendamentos` junto com `/agenda`. Testes: `tests/unit/deposit-list.test.ts`, `tests/unit/deposit-agenda-pros.test.tsx`, `tests/unit/summary-card.test.tsx`, `tests/e2e/agendamentos.spec.ts`.
 
 ## Conclusão automática (24/11)
 
@@ -101,8 +103,10 @@ Atualizado em 07/12/2026 (main em #384).
 - Folhas de agendar/editar: Dia e Horário lado a lado (classe `pair`, `h-13` fixo porque o select do iOS ignora min-height); a folha rola (`max-h` + `overflow-y-auto`). Ao fechar o teclado, o `KeyboardWatcher` devolve a página para a rolagem de antes do foco (o iOS deixava a folha com o fim fora da tela).
 - Testes: `tests/e2e/retorno.spec.ts`, `tests/db/returns.test.ts`, `tests/unit/returns.test.ts`, `tests/e2e/agenda*.spec.ts`, `agendamento.spec.ts`, `bloqueios.spec.ts`, `pendencias.spec.ts`, `mes.spec.ts`; `tests/db/reschedule.test.ts`; unit `agenda-grid`, `timeline`, `day-version`, `pricing`, `briefing`, `calendar-grid`, `month-picker`.
 
-## Pendências no desktop (18/11)
-- `/pendencias` com `PageShell wide` (loading também). No `lg` as seções viram colunas de quadro (`auto-fit, minmax(300px)`) com fundo suave e contador no título. Celular igual.
+## Pendências por profissional (13/12)
+- `/pendencias` (`PageShell wide`): com 2+ profissionais ativas, dona/gerente vê um bloco por profissional (`pendencias-groups.groupPendencias`, puro) com chips de filtro (`PendenciasBoard`, estado local, sem cookie). Ativa sem pendência mostra "Tudo em dia"; inativa só aparece se ainda tiver pendência. Com 1 profissional ou login de profissional: só a grade.
+- Cards de meia largura no `lg`, um por linha no celular; ordem: remarcar, fechar, confirmar, Fora do Google. O mesmo atendimento pode aparecer em dois tipos.
+- Só nesta tela o `AppointmentCard` recebe `dateBadge` (dia relativo, hora grande, dd/mm; rosa quando já passou) e `tag` (tipo). "Concluir todos" fica no cabeçalho de cada bloco quando há 2+ para fechar.
 
 ## Pagamento da cliente (19/11)
 - Manual, sem gateway. `appointments.paid_at` (quando a dona marcou; antes de `starts_at` = "Pago adiantado") e `payment_method` opcional (`pix` | `dinheiro` | `cartao`, só com `paid_at`; migration 0048).
@@ -147,7 +151,7 @@ Atualizado em 07/12/2026 (main em #384).
 - Cuidado: Vagas (`computeCustomSlots`) e as caixas do desktop (`Desk*`) ainda leem a profissional padrão/salão todo.
 
 ## Seletor de profissional (A7)
-- Regra pura em `features/team/agenda-scope.ts` (`agendaScope`, `bookingProfessionalId`, testes em `tests/unit/agenda-scope.test.ts`). Com 1 profissional ativa nada muda na tela nem nas consultas (filtro e escolha ficam vazios; o agendar usa a padrão). Com 2+ (dona/gerente): chips "Todos / por profissional" (`ProfessionalFilter`) acima da agenda no Painel e no Calendário, e chips "Quem atende" no passo **Quando?** do agendar (`BookingSteps`; padrão: a do filtro, senão a ligada ao login, senão a primeira). Trocar quem atende limpa o horário escolhido na grade.
+- Regra pura em `features/team/agenda-scope.ts` (`agendaScope`, `bookingProfessionalId`, testes em `tests/unit/agenda-scope.test.ts`). Com 1 profissional ativa nada muda na tela nem nas consultas (filtro e escolha ficam vazios; o agendar usa a padrão). Com 2+ (dona/gerente): chips "Todos / por profissional" (`ProfessionalFilter`) acima da agenda no Painel e no Calendário, e passo **Quem vai atender?** no agendar (13/12, ver "Colunas por profissional").
 - Os horários livres (`bookingSlots`) e o conflito da duração ajustada (`bookingConflict`) recebem a profissional escolhida e leem a agenda, os bloqueios (os dela e os do salão todo) e o expediente dela. A prévia do WhatsApp preenche `{profissional}`.
 - Login de profissional vê e agenda só a própria agenda (sem filtro nem escolha).
 - O filtro fica no cookie `agenda_p` (action `setAgendaFilter`), para sobreviver à troca de dia na faixa da semana; `loadAgendaScope` (server) lê cookie + profissionais ativas. `createAppointment` só aceita profissional que está entre as opções do login (campo `professionalId` do form).
@@ -227,3 +231,19 @@ eschedule-send).
 - O dinheiro dos atendimentos de quem aluga (`professionals.bond = 'rent'`) é dela: não entra nos ganhos do dia da dona, na semana, no mês, na meta e no "recebido no mês" da Bolha.
 - `listDay` devolve `rentBond` em cada linha (a agenda continua mostrando todos); quem soma passa por `ownerMoneyRows` (`appointments/core.ts`): `dashboard/data.ts` (semana, mês, mês anterior, meta), `dashboard/mascot-facts.ts` e `app/(app)/agenda/page.tsx` (DayHero, só quando o papel não é `professional`). A profissional que aluga soma os dela sem o filtro.
 - Fora desta regra, por decisão ainda não tomada: Financeiro e `finance/goal-data.ts` (ticket de apoio da meta) seguem somando todas. Teste: `tests/db/dashboard-rent-money.test.ts`.
+
+## Colunas por profissional (Empresa, 13/12)
+- **Modo equipe:** dona/gerente, "Todas" com 2+ ativas. A partir de 768 px (`useIsWide`) a linha do dia vira uma coluna por profissional (`professionalColumns` em `agenda-grid.ts`; cabeçalho com "N hoje", hachura fora do expediente dela, mínimo 220 px com rolagem lateral e hora fixa; 2 colunas param em 900 px). No celular vira a lista `TeamDayList`. Desativada com atendimento no dia ganha coluna, mas não recebe arraste.
+- **Cor:** `features/team/colors.proColor` (salva ou pela posição). Card segue a cor da profissional (só com equipe). Semana e mini-mês mostram uma bolinha por profissional com atendimento (`dayDots`, até 4).
+- **Arrastar entre colunas:** pergunta "Passar para {Nome}?" antes de tudo (depois, "Avisar?" se o horário mudou). `rescheduleAppointment(..., isUndo, professionalId)` só aceita quem o agendar aceitaria e que o login pode mexer; `moveAppointment` confere bloqueio e conflito na agenda da nova.
+- **Bloquear:** chips "Estabelecimento todo | cada profissional" (`NewBlockSheet` `choices`/`defaultId` = filtro), no Calendário e nos atalhos do Painel. Profissional logada bloqueia sempre a própria.
+- **Agendar:** 5 passos (Cliente, Profissional, Serviço, Quando, Conferir). `bookingProfessionalHint` marca "Atende ela" (`suggestProfessional`: mais frequente nos últimos 10 atendimentos não cancelados) e mostra o primeiro horário livre de hoje. Horário tocado numa coluna pula o passo; no "Quando?" a pílula troca de profissional. Pendente (thread Serviços): o passo Serviço ainda lista todos.
+- Testes: `tests/unit/agenda-day-team`, `team-day-list`, `week-dots`, `team-colors`, `agenda-grid`, `booking-steps-pro`; `tests/db/move-professional`, `block-professional`, `suggest-professional`; e2e `calendario-colunas.spec.ts`.
+
+## Horário fixo (13/12, migration 0136)
+
+Regras 1 a 7, venda e robô em [carteira.md](carteira.md), "Horário fixo". O que toca a agenda:
+- **Tabelas:** `appointments.fixed_slot_id` e `fixed_date` (data da série que o horário cumpre; remarcar só este muda `starts_at`, não `fixed_date`). Regra em `fixed_slots`; datas não marcadas em `fixed_slot_misses`.
+- **Robô:** fila `fixed-slots`, 00:20 BRT, marca as próximas 4 semanas pelo mesmo `insertAppointment` (trava, pacote, conflito, bloqueio) e sincroniza o Google Agenda depois do commit. Mudou o worker: Redeploy de web e worker.
+- **Telas:** `listDay` traz a série ativa; a linha do dia mostra "↻ fixo" e o cartão traz `FixedActions` (Mudar o horário fixo, vale para os próximos; Encerrar horário fixo).
+- **Regras da série:** bloqueio, fora do expediente ou ocupado não marca e avisa uma vez; sem sinal; cancelar um dia não o recria; encerrar pergunta se cancela os futuros (padrão sim).

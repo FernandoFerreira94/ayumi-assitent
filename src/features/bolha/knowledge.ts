@@ -20,7 +20,7 @@ export const PLANS_BOLHA: {
 } = {
   pending: true, // a atualizar: valores finais dos planos
   signupUrl: "https://bubbly.app.br",
-  trialDays: 7, // a atualizar se o teste grátis mudar
+  trialDays: 14, // teste grátis de 14 dias (a partir de 01/01/2027)
   plans: [
     {
       key: "simples",

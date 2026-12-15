@@ -7,10 +7,11 @@ import { getDb, withTenant } from "@/db/client";
 import { appointments, clients, paymentsOnline, services, tenants } from "@/db/schema";
 import { serviceLabel } from "@/features/appointments/core";
 import { isReserved } from "@/features/appointments/reservation";
-import { messagingForInstance } from "@/features/messaging/evolution";
+import { loadWaTenant, messagingForTenant } from "@/features/messaging/provider";
 import { lastPayLink, outgoingOf } from "@/features/messaging/delivery";
 import type { Delivery } from "@/features/messaging/delivery-state";
-import { sendDirect } from "@/features/messaging/send";
+import { buildNotice } from "@/features/messaging/notice";
+import { sendNoticeDirect } from "@/features/messaging/send";
 import { recordMessage } from "@/features/messaging/store";
 import { slotLabel } from "@/features/reminders/text";
 import { formatBRL, todayStr } from "@/lib/dates";
@@ -18,6 +19,7 @@ import { fail, ok, type ActionResult } from "@/lib/errors";
 import { errCode } from "@/lib/log";
 import { firstName } from "@/lib/names";
 import { requireTenant } from "@/lib/tenant";
+import { mayActOnAppointment } from "@/features/team/appointment-access";
 import { writableOrReadOnly } from "@/lib/writable";
 import { mpEnabled } from "./accounts";
 import { appointmentPaidCents, autoDonePaidCents, paidCentsSql } from "@/features/wallet/core";
@@ -63,6 +65,7 @@ export async function onlineChargeAction(appointmentId: unknown): Promise<Online
   if (typeof appointmentId !== "string" || !/^[0-9a-f-]{36}$/i.test(appointmentId) || !mpEnabled()) return null;
   const writable = await writableOrReadOnly();
   if (!writable.ok) return null; // só consulta: sem cobrança nova
+  if (!(await mayActOnAppointment(writable, appointmentId))) return null;
   const { tenantId } = writable;
   const now = new Date();
   const [[c], sent] = await withTenant(tenantId, async (tx) => [
@@ -128,6 +131,7 @@ export async function resendDepositLinkAction(appointmentId: unknown): Promise<A
   if (typeof appointmentId !== "string" || !UUID.test(appointmentId)) return fail("VALIDATION");
   const writable = await writableOrReadOnly();
   if (!writable.ok) return fail("ACCOUNT_READ_ONLY");
+  if (!(await mayActOnAppointment(writable, appointmentId))) return fail("FORBIDDEN");
   const { tenantId } = writable;
   // "Mandar novo link" é do quadro do Mercado Pago: no Pix próprio o caminho é "Cobrar sinal" em Mensagens
   const receiver = await withTenant(tenantId, (tx) => receiverForAppointment(tx, appointmentId));
@@ -138,13 +142,19 @@ export async function resendDepositLinkAction(appointmentId: unknown): Promise<A
 
 /** "Mandar agora" do cartão: manda o link do sinal já, sem esperar o dia agendado (e limpa o agendamento). */
 export async function sendDepositLinkNowAction(appointmentId: unknown): Promise<ActionResult<{ expiresLabel: string }>> {
+  if (typeof appointmentId !== "string" || !UUID.test(appointmentId)) return fail("VALIDATION");
+  const writable = await writableOrReadOnly();
+  if (!writable.ok) return fail("ACCOUNT_READ_ONLY");
+  if (!(await mayActOnAppointment(writable, appointmentId))) return fail("FORBIDDEN");
   return sendDepositNow(appointmentId);
 }
 
 /** Link do sinal ainda agendado (não saiu) de um horário; null = nada agendado. Alimenta a linha do cartão. */
 export async function scheduledLinkAction(appointmentId: unknown): Promise<{ linkAt: string } | null> {
   if (typeof appointmentId !== "string" || !UUID.test(appointmentId)) return null;
-  const { tenantId } = await requireTenant();
+  const me = await requireTenant();
+  if (!(await mayActOnAppointment(me, appointmentId))) return null;
+  const { tenantId } = me;
   const [a] = await withTenant(tenantId, (tx) =>
     tx
       .select({ linkAt: appointments.depositLinkAt })
@@ -166,6 +176,7 @@ export async function setDepositLinkAtAction(
   if (typeof appointmentId !== "string" || !UUID.test(appointmentId)) return fail("VALIDATION");
   const writable = await writableOrReadOnly();
   if (!writable.ok) return fail("ACCOUNT_READ_ONLY");
+  if (!(await mayActOnAppointment(writable, appointmentId))) return fail("FORBIDDEN");
   const { tenantId } = writable;
   const now = new Date();
   try {
@@ -212,16 +223,14 @@ async function sendPayLink(appointmentId: unknown, kind: ChargeKind): Promise<Ac
   if (!mpEnabled()) return fail("NOT_ALLOWED");
   const writable = await writableOrReadOnly();
   if (!writable.ok) return fail("ACCOUNT_READ_ONLY");
+  if (!(await mayActOnAppointment(writable, appointmentId))) return fail("FORBIDDEN");
   const { tenantId } = writable;
   const now = new Date();
   try {
-    const [t] = await getDb()
-      .select({ instance: tenants.whatsappInstance })
-      .from(tenants)
-      .where(eq(tenants.id, tenantId));
     const receiver = await withTenant(tenantId, (tx) => receiverForAppointment(tx, appointmentId));
     if (receiver?.mode !== "mercadopago") return fail("PAY_LINK_OFF");
-    const port = t?.instance ? messagingForInstance(t.instance) : null;
+    const wa = await loadWaTenant(getDb(), tenantId);
+    const port = wa ? await messagingForTenant(wa) : null;
     if (!port) return fail("WHATSAPP_OFFLINE");
     const [a] = await withTenant(tenantId, (tx) =>
       tx
@@ -261,7 +270,12 @@ async function sendPayLink(appointmentId: unknown, kind: ChargeKind): Promise<Ac
               payLinkUrl(charge.linkToken),
               "O horário confirma sozinho quando o pagamento cair.",
             ].join("\n");
-      const res = await sendDirect(port, a.phone!, text);
+      const notice = buildNotice("cobranca", text, {
+        nome: firstName(a.client),
+        valor: formatBRL(charge.amountCents),
+        link: payLinkUrl(charge.linkToken),
+      });
+      const res = await sendNoticeDirect(port, a.phone!, notice);
       if (!res.ok) throw new NotSent(res);
       return { charge, text, externalId: res.data.id };
     }).catch((e) => {
@@ -294,7 +308,9 @@ async function sendPayLink(appointmentId: unknown, kind: ChargeKind): Promise<Ac
  */
 export async function balanceOfferAction(appointmentId: unknown): Promise<{ amountCents: number } | null> {
   if (typeof appointmentId !== "string" || !/^[0-9a-f-]{36}$/i.test(appointmentId) || !mpEnabled()) return null;
-  const { tenantId } = await requireTenant();
+  const me = await requireTenant();
+  if (!(await mayActOnAppointment(me, appointmentId))) return null;
+  const { tenantId } = me;
   return withTenant(tenantId, async (tx) => {
     const amountCents = await balanceDue(tx, appointmentId);
     if (amountCents <= 0) return null;

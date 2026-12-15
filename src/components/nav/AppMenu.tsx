@@ -49,11 +49,13 @@ export function initials(name: string | null | undefined): string {
 export function AppMenu({
   role = "owner",
   activePros = 1,
+  ownsOffers = false,
   userName,
   studioName,
   whatsapp,
   calendar = false,
   locationOn = false,
+  hasAddress = true,
   pendencias,
   version,
   isAdmin = false,
@@ -62,12 +64,15 @@ export function AppMenu({
   role?: Role;
   /** Profissionais ativas: com 2 ou mais aparecem Gestão e o selo Admin. */
   activePros?: number;
+  /** Profissional com a chave de criar ofertas: mostra Planos. */
+  ownsOffers?: boolean;
   userName: string | null;
   studioName: string | null;
   whatsapp: WhatsAppState;
   /** Calendário ligado (Google ou iPhone) e localização do aparelho ligada, para os ✓/✕ das conexões. */
   calendar?: boolean;
   locationOn?: boolean;
+  hasAddress?: boolean;
   pendencias: number;
   version: string;
   isAdmin?: boolean;
@@ -77,7 +82,7 @@ export function AppMenu({
   const dragFrom = useRef<number | null>(null);
   const pathname = usePathname();
   const abbr = initials(userName);
-  const { items: connections } = useConnections({ whatsapp, calendar, locationOn });
+  const { items: connections } = useConnections({ whatsapp, calendar, locationOn, hasAddress });
   // Conexão que pede ação (hoje: WhatsApp caiu): ponto âmbar no avatar e em Ajustes, para ver sem abrir nada
   const attention = whatsapp === "other";
 
@@ -166,7 +171,7 @@ export function AppMenu({
           </Link>
           {/* Grupos por intenção (prancha gestão v2, tela 1): título pequeno e cartões de 3 em 3 */}
           <div className="grid gap-1">
-            {navFor(role, activePros).map((g) => (
+            {navFor(role, activePros, ownsOffers).map((g) => (
               // Sem aria-label/heading: "Início" viraria um 2º rótulo na página (mesmo motivo do SideNav)
               <div key={g.group}>
                 <p className="px-2 pb-1.5 pt-2 text-[11px] font-bold uppercase tracking-[0.08em] text-muted">

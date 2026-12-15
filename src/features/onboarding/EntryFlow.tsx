@@ -17,9 +17,12 @@ import { activeSummary } from "@/features/reminders/center";
 import type { MessageSettings } from "@/features/reminders/core";
 import { MessagesCenter } from "@/features/reminders/MessagesCenter";
 import { authClient } from "@/lib/auth-client";
+import { BringClientsCard } from "@/features/contacts/BringClientsCard";
+import { ImportSheet } from "@/features/contacts/ImportSheet";
+import { declineContacts } from "@/features/contacts/share-actions";
 import type { Day } from "@/features/hours/slots";
 import { useInstall } from "@/features/install/useInstall";
-import { detectPlatform } from "@/features/install/platform";
+import { detectPlatform, isInAppBrowser } from "@/features/install/platform";
 import { isNativeShell } from "@/features/install/platform";
 import { nativePushPlatform } from "@/features/native/push";
 import { locationGranted } from "@/features/owner-notices/device-location";
@@ -38,12 +41,15 @@ import type { StudioAddress } from "@/features/salon/address";
 import type { Segment } from "@/features/salon/schema";
 import { firstName } from "@/lib/names";
 import {
+  CONTACTS_DOTS,
   nextStep,
+  prevStep,
   resolveStep,
   summaryRows,
   type EntryFacts,
   type EntryResults,
   type EntryStep,
+  type InstallHow,
   type PushFact,
 } from "./steps";
 
@@ -58,6 +64,17 @@ function usePushFact(publicKey: string | null): PushFact {
   if (state === "on" || state === "denied") return state;
   if (state === "unsupported") return install?.platform === "ios" ? "install" : "none";
   return !native && !publicKey ? "none" : "ask";
+}
+
+/** Como instalar o app neste aparelho (null: já instalado, app da loja ou computador). */
+function useInstallHow(): InstallHow | null {
+  const install = useInstall();
+  const ua = useSyncExternalStore(noop, () => navigator.userAgent, () => "");
+  if (!install) return null;
+  if (isInAppBrowser(ua)) return "in-app";
+  if (install.platform === "ios") return "safari-ios";
+  if (install.platform === "android") return "android";
+  return null;
 }
 
 /** "iPhone" no iPhone, "celular" no resto: é onde a pessoa liga a permissão depois. */
@@ -88,6 +105,8 @@ export function EntryFlow({
   startAt,
   googleFailed,
   iphoneCard,
+  isProfessional,
+  soloSalon,
 }: {
   firstName: string;
   person: { firstName: string; lastName: string };
@@ -110,6 +129,9 @@ export function EntryFlow({
   googleFailed: boolean;
   /** Passo a passo do Calendário do iPhone (o mesmo cartão de Ajustes › Calendários). */
   iphoneCard: ReactNode;
+  /** Profissional de salão com equipe vê o convite para trazer os clientes dela. */
+  isProfessional: boolean;
+  soloSalon: boolean;
 }) {
   const router = useRouter();
   const phone = usePhoneWord();
@@ -124,7 +146,16 @@ export function EntryFlow({
   const [segments, setSegments] = useState<Segment[]>(initialSalon.segments);
   const [results, setResults] = useState<EntryResults>({ push: "skipped", calendar: "skipped", location: "skipped" });
   const profileOnly = !continuesToHours(onboardingPending);
-  const facts: EntryFacts = { push, googleConnected, locationOn: locationNow, profileComplete };
+  const installHow = useInstallHow();
+  const facts: EntryFacts = {
+    push,
+    googleConnected,
+    locationOn: locationNow,
+    profileComplete,
+    installHow,
+    isProfessional,
+    soloSalon,
+  };
 
   // Só sai da tela `from` se ainda for ela: evita pular duas telas quando o estado do aparelho muda no meio
   const advance = useCallback(
@@ -132,11 +163,32 @@ export function EntryFlow({
       if (patch) setResults((r) => ({ ...r, ...patch }));
       setSub("main");
       setStep((s) =>
-        s === from ? nextStep(from, { push, googleConnected, locationOn: locationNow, profileComplete, ...over }) : s,
+        s === from
+          ? nextStep(from, {
+              push,
+              googleConnected,
+              locationOn: locationNow,
+              profileComplete,
+              installHow,
+              isProfessional,
+              soloSalon,
+              ...over,
+            })
+          : s,
       );
     },
-    [push, googleConnected, locationNow, profileComplete],
+    [push, googleConnected, locationNow, profileComplete, installHow, isProfessional, soloSalon],
   );
+
+  // Voltar: vai à tela anterior que aparece neste aparelho
+  const back = (from: EntryStep) => {
+    const p = prevStep(from, facts);
+    if (!p) return undefined;
+    return () => {
+      setSub("main");
+      setStep(p);
+    };
+  };
 
   // Voltou do Google já com a agenda aceita (ou o aparelho já tinha tudo): não mostra a tela à toa
   const shown = step === "done" ? step : resolveStep(step, facts);
@@ -184,7 +236,8 @@ export function EntryFlow({
           }}
         />
       )}
-      {shown === "assistant" && <AssistantScreen segments={segments} onDone={() => advance("assistant")} />}
+      {shown === "assistant" && <AssistantScreen segments={segments} onBack={back("assistant")} onDone={() => advance("assistant")} />}
+      {shown === "contacts" && <ContactsScreen salonName={salonName} onBack={back("contacts")} onDone={() => advance("contacts")} />}
       {shown === "hours" && (
         <EntryHours
           initial={initialWeek}
@@ -199,10 +252,11 @@ export function EntryFlow({
           settings={messages}
           salonName={salonName}
           address={messageAddress}
+          onBack={back("messages")}
           onDone={() => advance("messages")}
         />
       )}
-      {shown === "push" && !waiting && <PushScreen push={push} publicKey={publicKey} phone={phone} onDone={advance} />}
+      {shown === "push" && !waiting && <PushScreen push={push} publicKey={publicKey} phone={phone} onBack={back("push")} onDone={advance} />}
       {shown === "calendar" &&
         (sub === "iphone" ? (
           <IphoneScreen
@@ -213,6 +267,7 @@ export function EntryFlow({
         ) : (
           <CalendarScreen
             failed={googleFailed}
+            onBack={back("calendar")}
             onIphone={() => setSub("iphone")}
             onSkip={() => advance("calendar", { calendar: "skipped" })}
             onOnlyBubbly={() => advance("calendar", { calendar: "bubbly" })}
@@ -221,13 +276,17 @@ export function EntryFlow({
       {shown === "location" && (
         <LocationScreen
           phone={phone}
+          onBack={back("location")}
           onDone={(r) => {
             if (r === "on") setLocationNow(true);
             advance("location", { location: r }, { locationOn: r === "on" });
           }}
         />
       )}
-      {shown === "intro" && <IntroScreen onDone={() => advance("intro")} />}
+      {shown === "intro" && <IntroScreen onBack={back("intro")} onDone={() => advance("intro")} />}
+      {shown === "install" && installHow && (
+        <InstallScreen how={installHow} onBack={back("install")} onDone={() => advance("install")} />
+      )}
       {shown === "done" && (
         <DoneScreen
           firstName={greetName}
@@ -255,11 +314,13 @@ function MessagesScreen({
   settings,
   salonName,
   address,
+  onBack,
   onDone,
 }: {
   settings: MessageSettings;
   salonName: string;
   address: string;
+  onBack?: () => void;
   onDone: () => void;
 }) {
   return (
@@ -270,6 +331,7 @@ function MessagesScreen({
       title="Suas mensagens para clientes já estão ativas"
       text="Só saem depois que você conectar o WhatsApp, quando quiser, em Ajustes. Veja como chegam e mude o que quiser."
       onSkip={onDone}
+      onBack={onBack}
       actions={<PrimaryButton onClick={onDone}>Continuar com estas mensagens</PrimaryButton>}
     >
       <div className="w-full">
@@ -283,7 +345,7 @@ function MessagesScreen({
  * Seu assistente: escolhe o mascote (e as cores do app) já no primeiro acesso. Opcional: quem pula fica com a Bolha.
  * A escolha aparece na hora (o app troca de cor) e só é salva no "Continuar"; Meu perfil troca depois.
  */
-function AssistantScreen({ segments, onDone }: { segments: Segment[]; onDone: () => void }) {
+function AssistantScreen({ segments, onBack, onDone }: { segments: Segment[]; onBack?: () => void; onDone: () => void }) {
   const saved = useMascotKind();
   // Barbearia já começa no Topete (só prévia: salva no "Continuar")
   const [kind, setKind] = useState<MascotKind>(() => suggestedMascot(saved, segments));
@@ -323,6 +385,7 @@ function AssistantScreen({ segments, onDone }: { segments: Segment[]; onDone: ()
       title="Escolha seu assistente"
       text="Ele aparece no app e nos avisos, e as cores do app mudam junto. Só você vê a sua escolha."
       onSkip={skip}
+      onBack={onBack}
       actions={
         <PrimaryButton onClick={confirm} busy={busy}>
           Continuar com {name}
@@ -333,6 +396,30 @@ function AssistantScreen({ segments, onDone }: { segments: Segment[]; onDone: ()
         <Mascot kind={kind} mood="happy" size={112} season={null} />
       </div>
       <MascotChooser current={kind} onPick={pick} segments={segments} />
+    </EntryScreen>
+  );
+}
+
+/** Trazer os clientes dela: nada vem marcado, e "Agora não" não trava (fica registrado como recusado). */
+function ContactsScreen({ salonName, onBack, onDone }: { salonName: string; onBack?: () => void; onDone: () => void }) {
+  const [picking, setPicking] = useState(false);
+
+  function skip() {
+    // Sem esperar: falha em registrar a recusa não pode prender a pessoa na entrada
+    void declineContacts().catch(() => undefined);
+    onDone();
+  }
+
+  return (
+    <EntryScreen
+      step="contacts"
+      dots={CONTACTS_DOTS}
+      onBack={onBack}
+      title="Quer trazer seus clientes?"
+      text={`Você escolhe quais contatos do seu celular ou do Google entram no ${salonName}. Assim fica fácil agendar.`}
+    >
+      <BringClientsCard mode="entry" onPick={() => setPicking(true)} onSkip={skip} />
+      <ImportSheet preselect={false} trigger={false} open={picking} onOpenChange={setPicking} onImported={onDone} />
     </EntryScreen>
   );
 }
@@ -386,7 +473,7 @@ const INTRO: { title: string; text: string; icon: IconName; tint: Tint; sample: 
 ];
 
 /** "O que o Bubbly faz": 4 cartões, um por vez, com "Pular apresentação". Onde a atenção está alta. */
-function IntroScreen({ onDone }: { onDone: () => void }) {
+function IntroScreen({ onBack, onDone }: { onBack?: () => void; onDone: () => void }) {
   const [at, setAt] = useState(0);
   const card = INTRO[at];
   const last = at === INTRO.length - 1;
@@ -396,6 +483,7 @@ function IntroScreen({ onDone }: { onDone: () => void }) {
       tag="Em 30 segundos"
       title="Tudo o que o Bubbly faz por você"
       onSkip={onDone}
+      onBack={onBack}
       skipLabel="Pular apresentação"
       actions={
         <>
@@ -437,49 +525,94 @@ function IntroScreen({ onDone }: { onDone: () => void }) {
   );
 }
 
+/** Última tela: ensina a instalar o app conforme de onde a pessoa abriu (Safari, navegador do Instagram, Chrome). */
+function InstallScreen({ how, onBack, onDone }: { how: InstallHow; onBack?: () => void; onDone: () => void }) {
+  const install = useInstall();
+  const [copied, setCopied] = useState(false);
+  const steps: [string, "external" | "plus" | "phone"][] =
+    how === "in-app"
+      ? [
+          ["Toque nos três pontinhos (⋯) no canto da tela", "external"],
+          ["Escolha “Abrir no navegador”", "external"],
+          ["Entre de novo e instale pelo navegador", "phone"],
+        ]
+      : how === "safari-ios"
+        ? [
+            ["Toque em Compartilhar", "external"],
+            ["Adicionar à Tela de Início", "plus"],
+            ["Abra o Bubbly pelo ícone", "phone"],
+          ]
+        : [
+            ["Toque nos três pontinhos (⋯) do navegador", "external"],
+            ["Instalar app ou Adicionar à tela inicial", "plus"],
+            ["Abra o Bubbly pelo ícone", "phone"],
+          ];
+  async function copyLink() {
+    try {
+      await navigator.clipboard.writeText(window.location.origin);
+      setCopied(true);
+    } catch {
+      notify.error("UNKNOWN");
+    }
+  }
+  return (
+    <EntryScreen
+      step="install"
+      tag="Opcional · 10 segundos"
+      title={how === "in-app" ? "Abra no navegador para instalar" : "Instale o Bubbly no celular"}
+      text={
+        how === "in-app"
+          ? "Você abriu por dentro de outro app, e ele não instala. Abra no navegador do celular e siga os passos."
+          : "Com o app na Tela de Início, os avisos chegam na hora e abre num toque."
+      }
+      onSkip={onDone}
+      onBack={onBack}
+      skipLabel="Fazer depois"
+      actions={
+        <>
+          {how === "android" && install?.canPrompt ? (
+            <PrimaryButton onClick={() => void install.prompt().then(onDone)}>Instalar agora</PrimaryButton>
+          ) : how === "in-app" ? (
+            <PrimaryButton onClick={() => void copyLink()}>{copied ? "Link copiado" : "Copiar o link do Bubbly"}</PrimaryButton>
+          ) : (
+            <PrimaryButton onClick={onDone}>Continuar</PrimaryButton>
+          )}
+          {how === "in-app" || (how === "android" && install?.canPrompt) ? (
+            <LinkButton onClick={onDone}>Continuar</LinkButton>
+          ) : null}
+        </>
+      }
+    >
+      <ol className="grid w-full gap-2.5">
+        {steps.map(([label, icon], i) => (
+          <li key={label} className="glass flex items-center gap-3 rounded-[1.5rem] px-4 py-3 text-sm font-bold">
+            <span className="grid size-7 place-content-center rounded-full bg-primary text-xs text-on-primary">{i + 1}</span>
+            <span className="flex-1">{label}</span>
+            <Icon name={icon} size={20} />
+          </li>
+        ))}
+      </ol>
+    </EntryScreen>
+  );
+}
+
 function PushScreen({
   push,
   publicKey,
   phone,
+  onBack,
   onDone,
 }: {
   push: PushFact;
   publicKey: string | null;
   phone: string;
+  onBack?: () => void;
   onDone: (from: EntryStep, patch?: Partial<EntryResults>, over?: Partial<EntryFacts>) => void;
 }) {
   const [busy, setBusy] = useState(false);
   const [refused, setRefused] = useState(false);
   const denied = push === "denied" || refused;
   const skip = () => onDone("push", { push: denied ? "denied" : "skipped" });
-
-  if (push === "install")
-    return (
-      <EntryScreen
-        step="push"
-        title="Instale o Bubbly para receber avisos"
-        text="No iPhone, os avisos só chegam com o app na Tela de Início. Leva 10 segundos."
-        onSkip={skip}
-        skipLabel="Fazer depois"
-        actions={<Fine>Entre de novo no app instalado e os avisos aparecem aqui.</Fine>}
-      >
-        <ol className="grid w-full gap-2.5">
-          {[
-            ["Toque em Compartilhar", "share"],
-            ["Adicionar à Tela de Início", "plus"],
-            ["Abra o Bubbly pelo ícone", "phone"],
-          ].map(([label, icon], i) => (
-            <li key={label} className="glass flex items-center gap-3 rounded-[1.5rem] px-4 py-3 text-sm font-bold">
-              <span className="grid size-7 place-content-center rounded-full bg-primary text-xs text-on-primary">
-                {i + 1}
-              </span>
-              <span className="flex-1">{label}</span>
-              <Icon name={icon === "share" ? "external" : (icon as "plus" | "phone")} size={20} />
-            </li>
-          ))}
-        </ol>
-      </EntryScreen>
-    );
 
   async function enable() {
     setBusy(true);
@@ -496,6 +629,7 @@ function PushScreen({
       title="Saiba na hora quando o cliente responder"
       text="Avisamos quando alguém confirma, pede para remarcar ou marca pelo WhatsApp, e damos bom dia antes do primeiro cliente."
       onSkip={skip}
+      onBack={onBack}
       actions={
         denied ? (
           <>
@@ -524,11 +658,13 @@ function PushScreen({
 
 function CalendarScreen({
   failed,
+  onBack,
   onIphone,
   onSkip,
   onOnlyBubbly,
 }: {
   failed: boolean;
+  onBack?: () => void;
   onIphone: () => void;
   onSkip: () => void;
   onOnlyBubbly: () => void;
@@ -564,6 +700,7 @@ function CalendarScreen({
       step="calendar"
       title="Quer juntar com a agenda do celular?"
       text="É opcional: o Bubbly já tem agenda própria. Juntando, seus horários vão para o Google Agenda e o que já está marcado lá fica bloqueado aqui."
+      onBack={onBack}
       onSkip={onSkip}
       actions={
         failed ? (
@@ -613,7 +750,15 @@ function IphoneScreen({ card, onBack, onDone }: { card: ReactNode; onBack: () =>
   );
 }
 
-function LocationScreen({ phone, onDone }: { phone: string; onDone: (r: "on" | "denied" | "skipped") => void }) {
+function LocationScreen({
+  phone,
+  onBack,
+  onDone,
+}: {
+  phone: string;
+  onBack?: () => void;
+  onDone: (r: "on" | "denied" | "skipped") => void;
+}) {
   const [busy, setBusy] = useState(false);
   const [refused, setRefused] = useState(false);
   // Permissão já dada: salva a cidade em silêncio e segue, sem mostrar a tela
@@ -654,6 +799,7 @@ function LocationScreen({ phone, onDone }: { phone: string; onDone: (r: "on" | "
       title="A Bolha olha o tempo por você"
       text="Com sua cidade, ela muda de roupa conforme o clima e coloca a previsão nos avisos de folga. Usamos só a cidade, não seguimos você."
       onSkip={skip}
+      onBack={onBack}
       actions={
         refused ? (
           <>

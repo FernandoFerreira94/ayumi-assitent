@@ -103,6 +103,23 @@ Atualizado em 07/12/2026 (main em #384).
 
 - Período de promoção e validade do pacote usam `components/ui/DateRangeField` (par de datas no calendário redondo do `DateField`, sem `<input type="date">`; o fim não aceita dia antes do início), em `wallet/PackageSheets` (07/12, #368). No agendar, o passo **Qual serviço?** mostra "Pacote ativo · nome · N sessões" nos serviços cobertos por pacote da cliente com sessão sobrando e dentro da validade (`BookingSteps`).
 
+## Escopo por profissional (Empresa, 13/12, migration 0138)
+
+Spec: `docs/superpowers/specs/2026-12-13-planos-por-profissional-design.md`. Puro em `features/wallet/offer-scope.ts` (`Scope` null = salão todo); quem pode em `offer-actor.ts`.
+
+- R1: `professional_ids` em `package_templates`, `promotions` e `client_packages` (a venda copia o do modelo, em `sellPackage`).
+- R2: sessão e desconto só entram se quem atende está no escopo: `chooseSession` e `pickPromotion`, chamados por `insertAppointment` (vale também para link online e lista de espera).
+- R3: agendar com pacote fora do escopo mostra o porquê e "Trocar para a X" (`outOfScopePackage`, `BookingSteps`); promoção fora do escopo não aparece.
+- R4: chave `professionals.can_own_offers` (null segue o vínculo, `canOwnOffers`).
+- R5: profissional com a chave cria, edita, pausa, exclui e vende só as dela (`offerActorOf`, `canEditOffer`, `resolveScope`); as do salão ela só consulta, sem preço (`templateViews`/`promotionViews`); "Minhas clientes" = pacotes vendidos com escopo exatamente ela.
+- Revisão do PR 441 (regra provisória, muda R5 na venda): vender e enviar o link = dona, gerente e profissional com ou sem a chave (cliente do recorte; pacote do salão todo ou que a inclua, `maySeeSale`/`maySellPackage`); a lista de venda (`loadPackageTemplates`) manda o preço desses. Restante e cancelar venda = dona, e a profissional com a chave nas vendas só dela. A tela de Planos segue R5.
+- R6: sem a chave, `/planos` leva para `/agenda` (`canOpenPlans`).
+- R7: desligar a chave pausa o que ela criou para si (`pauseOwnOffers`).
+- R8: desativada, as ofertas só dela pausam; se os horários passaram para outra, a outra entra no escopo dos pacotes vendidos (`releaseOffersOf`).
+- R9: a dona tem filtro (`ScopeFilter`), selo no cartão, "criado pela X" e "+ Criar oferta" (`CreateOffer`); "Vender pacote" fica na aba Clientes.
+- R10: passo "Para quem?" (`ScopeStep`) só com 2+ profissionais ativas; gerente segue sem Planos.
+- Falta (thread "Serviços por profissional"): filtrar serviços e preço de referência por profissional; hoje vale a lista de serviços ativos.
+
 ## Arquivos
 
 - `features/wallet/rules.ts` (puro): `appointmentPaid`, `walletBalance`, `cashIn`, `remainingCents`, `suggestedDeposit`, `cancelOutcome` (D1/D2), `walletEffect`, `walletStatement`, `payXPrice`, `sessionValue`, `packageExpiresOn`, `parsePolicy`, `DEFAULT_POLICY`.
@@ -154,6 +171,7 @@ Prancha: `/mnt/project-files/pagamentos-pagina/prancha-pagamentos-variacoes.html
 - **Abas** (`ui/PaymentsTabs`, `?aba=configurar`): no celular/tablet Movimentos | Configurar; no desktop (lg) lado a lado.
 - **Movimentos** (`ui/PaymentsMoves`): `statement.loadStatement` junta, sem tabela nova, (1) extrato `client_ledger` payment/refund do mês sem as correções (anulada e anulação), com origem por `statement-rules.ledgerSource` (Mercado Pago por `external_id mp:`, pacote, "Recebido ao concluir", crédito avulso, comprovante aceito em `deposit_proofs`, manual); (2) `payments_online` sem pagamento que valeu no mês (a mais nova por horário; aberto no prazo = aguardando, senão vencido; horário cancelado/faltou some); (3) sinal pedido pelo Pix próprio sem pagar e sem cobrança online. Chips Todos/Pagos/Aguardando/Vencidos/Estornos com contagem, grupos por dia (Hoje/Ontem), detalhe em folha com Horário, Forma, Quando, Falta no dia, imagem do comprovante (`/api/deposit-proofs/<id>`), "Mandar novo link" (mesma `resendDepositLinkAction` do card), "Ver o horário" (`/agenda?d=`) e "Ficha do cliente".
 - **Configurar:** `DepositModeCard` (com `MP_ENABLED`) + `ui/PaymentRules` (linhas no estilo Ajustes: Sinal sugerido, Chave Pix, Cancelamento e falta, Validade dos pacotes; cada uma abre folha com `WalletSettingsForm only=[...]`, que mantém os outros campos escondidos no form para o salvar não zerar nada) + atalho Pacotes e promoções → Planos + "Como funciona".
+- **Pix próprio sem chave (13/12):** o `DepositModeCard` mostra faixa âmbar com "Cadastrar chave Pix" (abre a mesma `ui/WalletSheet` das linhas) e avisa por toast ao escolher o modo. Como o cartão, só aparece com `MP_ENABLED=true`.
 - **Ajustes:** a linha Pagamentos (`settings/sections.ts`) leva a `/pagamentos?aba=configurar`; `/ajustes/pagamentos` só redireciona (`?aba=pacotes` → Planos; `?mp=ok|erro` vai junto). Retorno do OAuth (`urls.settingsUrl`) e `DepositModeCard` usam o endereço novo. Ações revalidam `/pagamentos`.
 - Testes: `tests/unit/payments-statement.test.ts`, `tests/db/payments-statement.test.ts`, `tests/e2e/pagamentos-ajustes.spec.ts`.
 - Plano Empresa (depois): profissional vê só os movimentos dele.
@@ -251,3 +269,23 @@ Plano: `docs/superpowers/plans/2026-12-08-venda-pacote-link-agendado.md`. Mesmo 
 ## Quem recebeu (pagamentos da equipe, migration 0140)
 - `client_ledger.payee` = `salon` | `professional` (padrão `salon`; `professional` só em atendimento de quem aluga; a anulação copia o do original). Crédito do cliente e sessão de pacote ficam sempre `salon`.
 - Quem recebe o sinal ou o link: `payments/receiver.receiverOf`. O Movimentos do salão (`payments/statement`) não lista nem soma `professional`; quem aluga vê o dela em Meus números > Meus recebimentos (`payroll/queries.myReceiptsOf`).
+
+## Horário fixo (13/12, migration 0136)
+
+Em equipe (Empresa): a regra não guarda profissional. `slotProfessional` escolhe a do último atendimento da série, senão a do último da cliente, senão a primeira ativa da equipe, sempre dentro das que o pacote aceita; agenda, bloqueio, conflito e marcação usam a dela. Profissional logada só marca para cliente do recorte dela (a série fica com ela) e só muda, encerra ou resolve a série que atende. Aviso do robô: dona, gerente e quem atende.
+
+Spec: `docs/superpowers/specs/2026-12-13-horario-fixo-design.md`. Código em `features/fixed-slots`: `rules.ts` (datas e conflito, puro), `core.ts` (banco), `run.ts` (robô), `actions.ts`, telas `SessionsChoice`, `FixedSlotForm`, `BookAllList`, `FixedSheets`, `ClientFixedCard`. Parte da agenda: [agenda.md](agenda.md), "Horário fixo". Prints: `docs/superpowers/evidencias/horario-fixo/`.
+
+- **Tabelas:** `fixed_slots` (a regra: cliente, pacote, serviços, dia, horário, a cada 1, 2 ou 4 semanas; `ended_at` encerra, nada é apagado; um ativo por pacote) e `fixed_slot_misses` (data não marcada: `busy`, `blocked` ou `closed`), com RLS. `appointments.fixed_slot_id` e `fixed_date`, únicos por série: dia cancelado não volta e rodar duas vezes não duplica.
+- **Robô:** fila `fixed-slots` no worker, 00:20 BRT. Mantém marcadas as próximas 4 semanas (28 dias) e avisa o dono por push (dia não marcado `/clientes?c={id}&fixo=1`; pacote acabou `&renovar={modelo}`). Estúdio só leitura ou encerrado é pulado; erro num horário fixo não para os outros.
+- **Ficha:** "feitas" = atendimentos concluídos; "marcadas" = ainda por concluir (`packageSessionStatus`). No saldo as duas contam como usadas; pacote sem saldo e com marcadas segue na ficha como "todas as sessões já marcadas".
+- **Venda:** na ficha e em Planos, pacote com 2 ou mais sessões pergunta "Como ficam as sessões?" (Agendar depois, Agendar todas agora, Horário fixo). No agendar, não. Renovar o pacote passa o horário fixo para o novo (`relinkOnRenew`).
+- **Regras:**
+  1. Pacote acabou: o horário fixo continua, o dono recebe um push para renovar e os próximos entram "a pagar" no preço normal.
+  2. Cada horário usa 1 sessão (`pickSession`). Renovado o pacote do mesmo cliente, os futuros da série sem pacote e sem nada pago ganham a sessão.
+  3. Bloqueio, fora do expediente ou ocupado: não marca e avisa uma vez (Escolher outro ou Pular). Feriado só mostra "Confira" na prévia; o robô marca.
+  4. Sem sinal. Lembrete de 24h e menu 1/2/3 seguem normais.
+  5. Uma única mensagem de WhatsApp ao cliente ao criar, com as datas. O robô não manda mensagem de agendamento.
+  6. Mexer em um dia só não muda a série; dia cancelado não é recriado.
+  7. Encerrar pergunta se cancela os futuros já marcados (padrão sim, sem aviso ao cliente).
+- **Testes:** `tests/db/fixed-slots*.test.ts`, `tests/unit/fixed-slots-*.test.ts(x)`.

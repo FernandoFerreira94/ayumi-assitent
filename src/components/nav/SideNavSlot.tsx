@@ -13,6 +13,7 @@ async function SideNavWithData() {
     <SideNav
       role={m.role}
       activePros={m.activePros}
+      ownsOffers={m.ownsOffers}
       studioName={m.studioName}
       userName={m.userName}
       pendencias={m.pendencias}
@@ -22,6 +23,7 @@ async function SideNavWithData() {
       whatsapp={m.whatsapp}
       calendar={m.calendar}
       locationOn={m.locationOn}
+      hasAddress={m.hasAddress}
       collapsed={collapsed}
       supportUnread={m.supportUnread}
       version={pkg.version}

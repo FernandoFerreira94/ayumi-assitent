@@ -29,6 +29,8 @@ export const tenants = pgTable("tenants", {
   name: text("name").notNull(),
   timezone: text("timezone").notNull().default("America/Sao_Paulo"),
   whatsappInstance: text("whatsapp_instance").unique(),
+  /** Caminho de envio do WhatsApp (0131): evolution = QR code, meta = API oficial (conta em whatsapp_meta_accounts) */
+  whatsappProvider: text("whatsapp_provider").$type<"evolution" | "meta">().notNull().default("evolution"),
   /** Linha pronta do endereço do estúdio (formatAddress): convite .ics, Google e {endereco}/{mapa}. null = sem endereço */
   address: text("address"),
   /** Endereço do estúdio em campos (0054), editado em Ajustes > Endereço. CEP só com os 8 dígitos. */
@@ -175,6 +177,14 @@ export const tenants = pgTable("tenants", {
   purgeWarnedAt: timestamp("purge_warned_at", { withTimezone: true }),
   /** Quando a limpeza rodou: a conta fica "encerrada" até "Começar de novo" */
   closedAt: timestamp("closed_at", { withTimezone: true }),
+  /** Fim do teste grátis (0145): max(cadastro + 14 dias, 14/01/2027 23:59:59.999 SP) */
+  trialEndsAt: timestamp("trial_ends_at", { withTimezone: true })
+    .notNull()
+    .default(sql`greatest(now() + interval '14 days', timestamptz '2027-01-15 02:59:59.999+00')`),
+  /** Aviso de 3 dias antes do fim do teste (uma vez) */
+  trialWarnedAt: timestamp("trial_warned_at", { withTimezone: true }),
+  /** Aviso do último dia do teste (uma vez) */
+  trialLastDayAt: timestamp("trial_last_day_at", { withTimezone: true }),
   /** Conta de teste da cobrança (0135): vê as telas de plano com a chave desligada e nunca entra na limpeza */
   billingTest: boolean("billing_test").notNull().default(false),
 },
@@ -239,6 +249,8 @@ export const professionals = pgTable(
     payoutTo: text("payout_to").$type<"salon" | "professional">().notNull().default("salon"),
     /** Última vez que a dona salvou o vínculo (passo a passo do salão Empresa) */
     termsSavedAt: timestamp("terms_saved_at", { withTimezone: true }),
+    /** 0138: pode criar os próprios pacotes e promoções (null = segue o vínculo) */
+    canOwnOffers: boolean("can_own_offers"),
     /** Como a dona paga a profissional (0100) e o detalhe (chave Pix etc.), até 200 caracteres */
     payoutMethod: text("payout_method").$type<"pix" | "cash" | "transfer" | "other">(),
     payoutDetails: text("payout_details"),
@@ -273,6 +285,8 @@ export const clients = pgTable(
     /** Autorizou receber novidades (0120, plano Empresa): data e origem juntas ou nenhuma. SAIR apaga. */
     promoConsentAt: timestamp("promo_consent_at", { withTimezone: true }),
     promoConsentSource: text("promo_consent_source").$type<"owner" | "link">(),
+    /** De onde a profissional trouxe o contato (0142); nulo = cadastrado pelo salão */
+    broughtFrom: text("brought_from").$type<"device" | "google" | "file">(),
     /** Profissional que cadastrou (0079): entra no recorte "clientes da profissional". Dona e gerente: null */
     createdByProfessionalId: uuid("created_by_professional_id").references(() => professionals.id, {
       onDelete: "set null",
@@ -281,10 +295,27 @@ export const clients = pgTable(
     googleContactId: text("google_contact_id"),
     googleName: text("google_name"),
     googlePhone: text("google_phone"),
+    /** Aceitou receber mensagem pela API oficial do WhatsApp (0131); null = ainda sem consentimento registrado */
+    waOptinAt: timestamp("wa_optin_at", { withTimezone: true }),
     createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
   },
   (t) => [unique().on(t.tenantId, t.phoneE164)],
 );
+
+/** Conta do WhatsApp oficial (Meta) do salão (0131). access_token e register_pin ficam cifrados (token-crypto do Google). */
+export const whatsappMetaAccounts = pgTable("whatsapp_meta_accounts", {
+  tenantId: uuid("tenant_id")
+    .primaryKey()
+    .references(() => tenants.id, { onDelete: "cascade" }),
+  wabaId: text("waba_id"),
+  phoneNumberId: text("phone_number_id").notNull().unique(),
+  displayPhone: text("display_phone"),
+  accessToken: text("access_token").notNull(),
+  registerPin: text("register_pin"),
+  quality: text("quality"),
+  connectedAt: timestamp("connected_at", { withTimezone: true }),
+  templatesSyncedAt: timestamp("templates_synced_at", { withTimezone: true }),
+});
 
 export const serviceCategories = pgTable("service_categories", {
   id: uuid("id").primaryKey().defaultRandom(),
@@ -320,7 +351,34 @@ export const services = pgTable("services", {
   publicVisible: boolean("public_visible").notNull().default(true),
   /** true = exige sinal: o agendamento online não marca, manda chamar no WhatsApp (0130) */
   depositRequired: boolean("deposit_required").notNull().default(false),
+  /** true = "Todas" fazem (0137); false = só as ligadas em `serviceProfessionals` */
+  assignAll: boolean("assign_all").notNull().default(true),
+  /** Serviço próprio de quem aluga o espaço (0137); null = do estabelecimento */
+  ownerProfessionalId: uuid("owner_professional_id").references(() => professionals.id, { onDelete: "restrict" }),
 });
+
+/** Quem faz cada serviço e o preço/tempo dela (0137). Regra em `features/services/by-professional.ts` */
+export const serviceProfessionals = pgTable(
+  "service_professionals",
+  {
+    tenantId: uuid("tenant_id")
+      .notNull()
+      .references(() => tenants.id, { onDelete: "cascade" }),
+    serviceId: uuid("service_id")
+      .notNull()
+      .references(() => services.id, { onDelete: "cascade" }),
+    professionalId: uuid("professional_id")
+      .notNull()
+      .references(() => professionals.id, { onDelete: "cascade" }),
+    /** null = igual ao serviço; 0 = cortesia */
+    priceCents: integer("price_cents"),
+    durationMin: integer("duration_min"),
+  },
+  (t) => [
+    primaryKey({ columns: [t.serviceId, t.professionalId] }),
+    index("service_professionals_pro").on(t.tenantId, t.professionalId),
+  ],
+);
 
 export const appointmentStatus = pgEnum("appointment_status", [
   "pending_confirmation",
@@ -416,8 +474,14 @@ export const appointments = pgTable(
     paidAt: timestamp("paid_at", { withTimezone: true }),
     /** Forma de pagamento (opcional, só com paid_at) */
     paymentMethod: text("payment_method").$type<"pix" | "dinheiro" | "cartao">(),
+    /** Login que registrou o pagamento, base do "Meu caixa" (migration 0139) */
+    paidBy: text("paid_by"),
     /** Pacote da cliente usado neste atendimento (migration 0051) */
     clientPackageId: uuid("client_package_id"),
+    /** Horário fixo que gerou este atendimento (migration 0136) */
+    fixedSlotId: uuid("fixed_slot_id"),
+    /** Data da série que ele cumpre; não muda ao remarcar só este */
+    fixedDate: date("fixed_date", { mode: "string" }),
     /** Promoção de desconto usada neste atendimento (migration 0054) */
     promotionId: uuid("promotion_id"),
     /** Presente de aniversário aplicado neste atendimento (migration 0111) */
@@ -441,6 +505,8 @@ export const appointments = pgTable(
   (t) => [
     index("appointments_tenant_start").on(t.tenantId, t.startsAt),
     index("appointments_professional_start").on(t.professionalId, t.startsAt),
+    unique("appointments_fixed_slot_start").on(t.fixedSlotId, t.startsAt),
+    unique("appointments_fixed_slot_date").on(t.fixedSlotId, t.fixedDate),
     index("appointments_birthday_gift").on(t.birthdayGiftId).where(sql`${t.birthdayGiftId} is not null`),
     // Presente do mesmo estabelecimento (0111): FK composta para o UNIQUE (tenant_id, id)
     foreignKey({
@@ -892,6 +958,9 @@ export const packageTemplates = pgTable("package_templates", {
   active: boolean("active").notNull().default(true),
   /** 0054: venda pausada (continua na lista) */
   paused: boolean("paused").notNull().default(false),
+  /** 0138: só com estas profissionais (null = salão todo) e quem criou (null = a dona) */
+  professionalIds: uuid("professional_ids").array(),
+  createdByProfessionalId: uuid("created_by_professional_id"),
   createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
 });
 
@@ -909,6 +978,9 @@ export const promotions = pgTable("promotions", {
   endsOn: date("ends_on", { mode: "string" }),
   maxClients: smallint("max_clients"),
   paused: boolean("paused").notNull().default(false),
+  /** 0138: só com estas profissionais (null = salão todo) e quem criou (null = a dona) */
+  professionalIds: uuid("professional_ids").array(),
+  createdByProfessionalId: uuid("created_by_professional_id"),
   endedAt: timestamp("ended_at", { withTimezone: true }),
   /** excluída pela dona depois de usada: some da lista e para de valer; a linha fica para o histórico (0062) */
   deletedAt: timestamp("deleted_at", { withTimezone: true }),
@@ -1032,7 +1104,7 @@ export const teamInvites = pgTable(
       .notNull()
       .references(() => tenants.id, { onDelete: "cascade" }),
     tokenHash: text("token_hash").notNull().unique(),
-    role: text("role").notNull().$type<"admin" | "professional">(),
+    role: text("role").notNull().$type<"admin" | "professional" | "reception">(),
     professionalId: uuid("professional_id").references(() => professionals.id, { onDelete: "cascade" }),
     /** Preenchido: só a conta com este e-mail aceita. */
     email: text("email"),
@@ -1106,6 +1178,8 @@ export const clientPackages = pgTable(
     priceCents: integer("price_cents").notNull(),
     soldOn: date("sold_on", { mode: "string" }).notNull(),
     expiresOn: date("expires_on", { mode: "string" }),
+    /** 0138: cópia do escopo do modelo na venda */
+    professionalIds: uuid("professional_ids").array(),
     createdBy: text("created_by"),
     createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
     /** Venda por link (0128): valor ainda a receber; não nulo = link não pago */
@@ -1524,4 +1598,72 @@ export const waitlistOffers = pgTable(
     unique("waitlist_offers_entry_slot").on(t.entryId, t.slotStart),
     index("waitlist_offers_open").on(t.tenantId, t.stage, t.questionAt),
   ],
+);
+
+/** Compartilhamento dos contatos de cada profissional com o salão (0142). */
+export const contactShares = pgTable(
+  "contact_shares",
+  {
+    id: uuid("id").primaryKey().defaultRandom(),
+    tenantId: uuid("tenant_id")
+      .notNull()
+      .references(() => tenants.id, { onDelete: "cascade" }),
+    professionalId: uuid("professional_id")
+      .notNull()
+      .references(() => professionals.id, { onDelete: "cascade" }),
+    status: text("status").notNull().$type<"requested" | "shared" | "declined" | "stopped">(),
+    requestedAt: timestamp("requested_at", { withTimezone: true }),
+    requestedBy: text("requested_by"),
+    decidedAt: timestamp("decided_at", { withTimezone: true }),
+    importedCount: integer("imported_count").notNull().default(0),
+    lastImportAt: timestamp("last_import_at", { withTimezone: true }),
+  },
+  (t) => [unique().on(t.tenantId, t.professionalId)],
+);
+
+/** Horário fixo (0136): regra que o robô diário mantém marcada; 1 ativo por pacote. */
+export const fixedSlots = pgTable(
+  "fixed_slots",
+  {
+    id: uuid("id").primaryKey().defaultRandom(),
+    tenantId: uuid("tenant_id")
+      .notNull()
+      .references(() => tenants.id, { onDelete: "cascade" }),
+    clientId: uuid("client_id").notNull(),
+    clientPackageId: uuid("client_package_id"),
+    serviceIds: uuid("service_ids").array().notNull(),
+    /** 0 = domingo */
+    weekday: smallint("weekday").notNull(),
+    /** HH:MM no fuso do estúdio */
+    time: text("time").notNull(),
+    everyWeeks: smallint("every_weeks").$type<1 | 2 | 4>().notNull(),
+    startsOn: date("starts_on", { mode: "string" }).notNull(),
+    /** Quando a dona foi avisada de que o pacote acabou (uma vez) */
+    renewNotifiedAt: timestamp("renew_notified_at", { withTimezone: true }),
+    endedAt: timestamp("ended_at", { withTimezone: true }),
+    createdBy: text("created_by"),
+    createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
+  },
+  (t) => [
+    index("fixed_slots_tenant").on(t.tenantId).where(sql`${t.endedAt} is null`),
+    uniqueIndex("fixed_slots_one_per_package").on(t.clientPackageId).where(sql`${t.endedAt} is null`),
+  ],
+);
+
+/** Data do horário fixo que o robô não marcou; o UNIQUE impede avisar duas vezes. */
+export const fixedSlotMisses = pgTable(
+  "fixed_slot_misses",
+  {
+    id: uuid("id").primaryKey().defaultRandom(),
+    tenantId: uuid("tenant_id")
+      .notNull()
+      .references(() => tenants.id, { onDelete: "cascade" }),
+    fixedSlotId: uuid("fixed_slot_id")
+      .notNull()
+      .references(() => fixedSlots.id, { onDelete: "cascade" }),
+    onDate: date("on_date", { mode: "string" }).notNull(),
+    reason: text("reason").$type<"busy" | "blocked" | "closed">().notNull(),
+    resolvedAt: timestamp("resolved_at", { withTimezone: true }),
+  },
+  (t) => [unique("fixed_slot_misses_slot_date").on(t.fixedSlotId, t.onDate)],
 );

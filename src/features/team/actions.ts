@@ -10,6 +10,8 @@ import { getDb, withTenant } from "@/db/client";
 import { tenants } from "@/db/schema";
 import { fail, ok, type ActionResult } from "@/lib/errors";
 import { requireTenant } from "@/lib/tenant";
+import { pauseOwnOffers } from "@/features/wallet/offer-actor";
+import { canOwnOffers } from "@/features/wallet/offer-scope";
 import { writableOrReadOnly } from "@/lib/writable";
 import { syncAppointmentSafe } from "@/features/google/server";
 import {
@@ -144,19 +146,19 @@ export async function removeProfessional(
 
 const roleSchema = z.object({
   userId: z.string().min(1).max(200),
-  role: z.enum(["admin", "professional"]),
+  role: z.enum(["admin", "professional", "reception"]),
   professionalId: z.string().uuid().optional(),
 });
 
 /**
- * Dona troca o papel de quem já entrou: profissional ↔ gerente (`team.terms`, só ela). O papel de dona não muda.
+ * Dona troca o papel de quem já entrou: profissional, gerente ou recepção (`team.terms`, só ela). O papel de dona não muda.
  * Voltar para profissional exige uma profissional livre: a que o login já tinha ou `professionalId`.
  * `memberships` não tem RLS (só o dono do banco lê): o filtro de salão vai na escrita; a profissional é conferida
  * dentro do salão (`withTenant`).
  */
 export async function setMemberRole(
   userId: string,
-  role: "admin" | "professional",
+  role: "admin" | "professional" | "reception",
   professionalId?: string,
 ): Promise<ActionResult> {
   const p = roleSchema.safeParse({ userId, role, professionalId });
@@ -187,6 +189,7 @@ const termsSchema = z.object({
   rentCents: z.number().nullable(),
   rentPeriod: z.enum(RENT_PERIODS).nullable(),
   payoutTo: z.enum(["salon", "professional"]),
+  canOwnOffers: z.boolean().nullable(),
 });
 
 /**
@@ -203,7 +206,13 @@ export async function saveTerms(professionalId: string, terms: Terms): Promise<A
   const valid = validateTerms(p.data);
   if (!valid.ok) return valid;
   try {
-    const res = await withTenant(me.tenantId, (tx) => writeTerms(tx, professionalId, valid.data, new Date()));
+    const res = await withTenant(me.tenantId, async (tx) => {
+      const saved = await writeTerms(tx, professionalId, valid.data, new Date());
+      // Chave desligada (na mão ou pelo vínculo novo): o que ela criou para si sai do ar
+      if (saved.ok && !canOwnOffers(valid.data.bond, valid.data.canOwnOffers))
+        await pauseOwnOffers(tx, professionalId);
+      return saved;
+    });
     if (res.ok) revalidatePath("/equipe");
     return res;
   } catch {
@@ -311,7 +320,8 @@ export type InviteLink = { url: string; whatsappUrl: string; message: string; ex
 
 const inviteSchema = z.discriminatedUnion("role", [
   z.object({ role: z.literal("professional"), professionalId: z.string().uuid() }),
-  z.object({ role: z.literal("admin") }),
+  z.object({ role: z.literal("admin"), professionalId: z.string().uuid().optional() }),
+  z.object({ role: z.literal("reception"), professionalId: z.string().uuid().optional() }),
 ]);
 
 /** Gera o link de convite (vale 7 dias). O link só aparece agora: o banco guarda só o hash. */
@@ -328,7 +338,7 @@ export async function inviteMember(
     const now = new Date();
     const members = await membersOf(me.tenantId);
     const target = p.data;
-    const hasLogin = target.role === "professional" && members.some((m) => m.professionalId === target.professionalId);
+    const hasLogin = !!target.professionalId && members.some((m) => m.professionalId === target.professionalId);
     const res = await withTenant(me.tenantId, (tx) =>
       createInvite(tx, me.tenantId, me.userId, p.data, hasLogin, now),
     );

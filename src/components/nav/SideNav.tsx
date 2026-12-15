@@ -46,6 +46,7 @@ function NavIcon({ name }: { name: NavIconKey }) {
 export function SideNav({
   role = "owner",
   activePros = 1,
+  ownsOffers = false,
   studioName,
   userName = null,
   userEmail = null,
@@ -55,6 +56,7 @@ export function SideNav({
   whatsapp = "unavailable",
   calendar = false,
   locationOn = false,
+  hasAddress = true,
   collapsed: initialCollapsed = false,
   supportUnread = 0,
   version,
@@ -62,6 +64,8 @@ export function SideNav({
   role?: Role;
   /** Profissionais ativas: com 2 ou mais aparecem Gestão e o selo Admin. */
   activePros?: number;
+  /** Profissional com a chave de criar ofertas: mostra Planos. */
+  ownsOffers?: boolean;
   studioName: string | null;
   /** Nome de quem está logado, embaixo de "bubbly". Vazio = linha some. */
   userName?: string | null;
@@ -74,6 +78,7 @@ export function SideNav({
   /** Calendário ligado (Google ou iPhone) e localização do aparelho ligada: os 2 ✓/✕ do botão Conexões. */
   calendar?: boolean;
   locationOn?: boolean;
+  hasAddress?: boolean;
   /** Menu recolhido (só ícones) a partir de 1280 px; lembrado num cookie, lido no servidor. */
   collapsed?: boolean;
   /** Respostas do suporte não lidas (número no item do menu do avatar). */
@@ -185,7 +190,7 @@ export function SideNav({
       </button>
       <div ref={listRef} className="sidenav-scroll">
         <span aria-hidden="true" className="sidenav-indicator" />
-        {navFor(role, activePros).map((g) => (
+        {navFor(role, activePros, ownsOffers).map((g) => (
           // Sem role="group"/aria-label: "Início" viraria um 2º rótulo na página e brigaria com o campo Início
           // dos formulários (getByLabel). O título fica como texto lido antes da lista.
           <div key={g.group} className="sidenav-group">
@@ -198,7 +203,7 @@ export function SideNav({
         ))}
       </div>
       <div className="sidenav-foot">
-        <SideNavConnections whatsapp={whatsapp} calendar={calendar} locationOn={locationOn} />
+        <SideNavConnections whatsapp={whatsapp} calendar={calendar} locationOn={locationOn} hasAddress={hasAddress} />
         <button
           type="button"
           title={collapsed ? "Expandir menu lateral" : "Recolher menu lateral"}

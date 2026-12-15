@@ -1,0 +1,88 @@
+import { SEND_TIMEOUT_MS } from "./evolution";
+import { TEMPLATE_VARS, type Notice } from "./notice";
+import { MessagingOfflineError, MessagingRejectedError, MessagingTransientError, type MessagingPort } from "./port";
+
+type Config = {
+  graphVersion: string;
+  phoneNumberId: string;
+  accessToken: string;
+  /** A cliente falou com o salão nas últimas 24h? Só então a Meta aceita texto livre. */
+  windowOpen: (toE164: string) => Promise<boolean>;
+};
+
+/** Código da Meta: passou de 24h desde a última mensagem da cliente (texto livre não é mais aceito). */
+const WINDOW_CLOSED_CODE = 131047;
+/** Código da Meta: token de acesso inválido ou expirado. */
+const TOKEN_EXPIRED_CODE = 190;
+/** Limites de taxa da Meta: voltam a funcionar sozinhos, então vale tentar de novo. */
+const RATE_LIMIT_CODES = new Set([4, 80007, 130429, 131056]);
+
+/** WhatsApp Cloud API (Meta). `fetch` injetável para teste. */
+export function metaMessaging(cfg: Config, fetchImpl: typeof fetch = fetch): MessagingPort {
+  /** POST em /messages com os erros traduzidos para a porta. O motivo do `Rejected` é o código da Meta (ou o status). */
+  async function post(toE164: string, payload: Record<string, unknown>): Promise<{ id: string | null }> {
+    let res: Response;
+    try {
+      res = await fetchImpl(`https://graph.facebook.com/${cfg.graphVersion}/${encodeURIComponent(cfg.phoneNumberId)}/messages`, {
+        method: "POST",
+        headers: { "Content-Type": "application/json", Authorization: `Bearer ${cfg.accessToken}` },
+        body: JSON.stringify({ messaging_product: "whatsapp", recipient_type: "individual", to: toE164.replace(/\D/g, ""), ...payload }),
+        signal: AbortSignal.timeout(SEND_TIMEOUT_MS),
+      });
+    } catch (e) {
+      // Timeout: pode ter saído mesmo assim; volta para a fila como falha temporária (o webhook registra)
+      throw new MessagingTransientError((e as Error)?.name === "TimeoutError" ? "timeout" : "network");
+    }
+    let body: { error?: { code?: number; message?: string; error_data?: { details?: string } }; messages?: { id?: string }[] } | null = null;
+    try {
+      body = await res.json();
+    } catch {}
+    if (res.ok) return { id: body?.messages?.[0]?.id ?? null };
+    const code = body?.error?.code;
+    if (res.status === 401 || res.status === 403 || code === TOKEN_EXPIRED_CODE) throw new MessagingOfflineError(String(code ?? res.status));
+    if (res.status === 429 || res.status >= 500 || (code !== undefined && RATE_LIMIT_CODES.has(code)))
+      throw new MessagingTransientError(String(code ?? res.status));
+    // Demais 4xx (131026, 131047, 400 de número...): repetir o mesmo pedido não muda nada
+    // Sem código (ou 100, parâmetro inválido) o status sozinho não diz o motivo: junta um trecho da explicação da Meta
+    // (nunca contém o token: a Meta não o ecoa e ele só vai no cabeçalho).
+    const detail = body?.error?.error_data?.details ?? body?.error?.message;
+    const reason = String(code ?? res.status);
+    throw new MessagingRejectedError(detail && (code === undefined || code === 100) ? `${reason}: ${detail.slice(0, 120)}` : reason);
+  }
+
+  const assertE164 = (toE164: string) => {
+    // Só número E.164 de verdade (cliente anonimizada guarda "anon:<id>", cujos dígitos não são telefone)
+    if (!/^\+\d+$/.test(toE164)) throw new MessagingRejectedError("not_e164");
+  };
+
+  function sendTemplate(toE164: string, notice: Notice) {
+    const parameters = TEMPLATE_VARS[notice.kind].map((k) => ({ type: "text", text: notice.vars[k] ?? "" }));
+    // A Meta recusa parâmetro vazio: nem chama a API (ex.: cobrança sem link do Mercado Pago nem chave Pix)
+    if (parameters.some((p) => p.text.trim() === "")) throw new MessagingRejectedError("empty_param");
+    return post(toE164, {
+      type: "template",
+      template: { name: notice.kind, language: { code: "pt_BR" }, components: [{ type: "body", parameters }] },
+    });
+  }
+
+  const sendFreeText = (toE164: string, text: string) => post(toE164, { type: "text", text: { body: text } });
+
+  return {
+    async sendText(toE164, text) {
+      assertE164(toE164);
+      if (!(await cfg.windowOpen(toE164))) throw new MessagingRejectedError("window_closed");
+      return sendFreeText(toE164, text);
+    },
+    async sendNotice(toE164, notice) {
+      assertE164(toE164);
+      if (!(await cfg.windowOpen(toE164))) return sendTemplate(toE164, notice);
+      try {
+        return await sendFreeText(toE164, notice.text);
+      } catch (e) {
+        // Janela fechou entre a consulta e o envio: uma única nova tentativa, agora como modelo
+        if (e instanceof MessagingRejectedError && e.message === String(WINDOW_CLOSED_CODE)) return sendTemplate(toE164, notice);
+        throw e;
+      }
+    },
+  };
+}

@@ -11,7 +11,7 @@ test("dona adiciona profissional, gera o convite e desativa", async ({ page }) =
   await expect(page).toHaveURL(/\/equipe$/);
   await expect(page.getByRole("heading", { name: "Equipe" })).toBeVisible();
 
-  await page.getByRole("button", { name: "Adicionar profissional" }).click();
+  await page.getByRole("button", { name: "Adicionar pessoa" }).click();
   const sheet = page.getByRole("dialog");
   await sheet.getByRole("textbox", { name: "Nome" }).fill("Bia Souza");
   await sheet.getByRole("button", { name: "Adicionar", exact: true }).click();
@@ -19,7 +19,10 @@ test("dona adiciona profissional, gera o convite e desativa", async ({ page }) =
 
   const row = page.getByRole("button", { name: /Bia Souza/ });
   await expect(row).toContainText(/sem acesso ao app/i);
+  await expect(row).toContainText("atend.");
   await row.click();
+  await expect(sheet.getByText("Atendimentos nos últimos 6 meses")).toBeVisible();
+  await sheet.getByRole("button", { name: "Convidar Acesso ao app" }).click();
   await sheet.getByRole("button", { name: "Convidar para o app" }).click();
   await expect(sheet.getByText(/\/convite\//)).toBeVisible();
   await expect(sheet.getByRole("link", { name: "Mandar pelo WhatsApp" })).toBeVisible();
@@ -42,12 +45,13 @@ test("dona convida, a profissional entra e vê só a própria agenda", async ({ 
   const nome = nomeUnico();
   // Dona: adiciona a profissional e gera o convite
   await page.goto("/equipe");
-  await page.getByRole("button", { name: "Adicionar profissional" }).click();
+  await page.getByRole("button", { name: "Adicionar pessoa" }).click();
   const sheet = page.getByRole("dialog");
   await sheet.getByRole("textbox", { name: "Nome" }).fill(nome);
   await sheet.getByRole("button", { name: "Adicionar", exact: true }).click();
   await expect(page.getByText("Profissional adicionado")).toBeVisible();
   await page.getByRole("button", { name: new RegExp(nome) }).click();
+  await sheet.getByRole("button", { name: "Convidar Acesso ao app" }).click();
   await sheet.getByRole("button", { name: "Convidar para o app" }).click();
   const link = (await sheet.getByText(/\/convite\//).textContent()) ?? "";
   const token = link.match(/\/convite\/([\w-]+)/)?.[1];
@@ -121,7 +125,7 @@ test("dona convida, a profissional entra e vê só a própria agenda", async ({ 
 
 test("dona convida uma gerente: ela vê a agenda de todas, sem Financeiro e sem Recursos", async ({ page, browser }) => {
   const sql = postgres(process.env.DATABASE_URL!, { max: 1 });
-  await salaoComBia(page, sql, "13");
+  const { nome } = await salaoComBia(page, sql, "13");
 
   // Dona: Convidar gerente gera o link
   await page.goto("/equipe");
@@ -167,6 +171,9 @@ test("dona convida uma gerente: ela vê a agenda de todas, sem Financeiro e sem 
   await ger.goto("/equipe");
   await expect(ger.getByText(/Luana/).first()).toBeVisible();
   await expect(ger.getByText(/Parceria|CLT|R\$/)).toHaveCount(0);
+  await ger.getByRole("button", { name: new RegExp(nome) }).click();
+  await expect(ger.getByRole("dialog").getByText("Atendimentos nos últimos 6 meses")).toBeVisible();
+  await expect(ger.getByText(/Parceria|CLT|R\$/)).toHaveCount(0);
   await ctx.close();
 });
 
@@ -210,13 +217,17 @@ test("dona liga a comissão, define a Bia como parceira com 30% e vê Este mês"
   await page.goto("/equipe");
   await page.getByRole("button", { name: new RegExp(nome) }).click();
   const sheet = page.getByRole("dialog");
-  await sheet.getByRole("radio", { name: /Parceira/ }).check();
+  await sheet.getByRole("button", { name: "Editar Vínculo" }).click();
+  await sheet.getByRole("radio", { name: /Parceria/ }).check();
   await sheet.getByLabel("Parte do estabelecimento").fill("30");
   await expect(sheet.getByText("fica com 70% do valor recebido de cada atendimento.")).toBeVisible();
   await expect(sheet.getByRole("note")).toContainText("recalcula o mês inteiro");
   await sheet.getByRole("button", { name: "Salvar" }).click();
   await expect(page.getByText("Vínculo salvo")).toBeVisible();
-  await expect(page.getByRole("button", { name: new RegExp(nome) })).toContainText("Parceria · estabelecimento 30%");
+  // Salvar volta ao perfil; fechando a folha, a linha já mostra o vínculo novo
+  await expect(sheet.getByText("Atendimentos nos últimos 6 meses")).toBeVisible();
+  await page.keyboard.press("Escape");
+  await expect(page.getByRole("button", { name: new RegExp(nome) })).toContainText("Parceria · 30%");
 
   const [p] = await sql`select bond, salon_pct, terms_saved_at from professionals where id = ${bia}`;
   await sql.end();
@@ -224,6 +235,7 @@ test("dona liga a comissão, define a Bia como parceira com 30% e vê Este mês"
   expect(p!.terms_saved_at).not.toBeNull();
 
   await page.getByRole("button", { name: new RegExp(nome) }).click();
+  await sheet.getByRole("button", { name: "Editar Vínculo" }).click();
   const mes = sheet.getByRole("region", { name: /Este mês/ });
   await expect(mes).toContainText(/A pagar a Bia/);
   await expect(mes).toContainText("Parte do estabelecimento (30%)");
@@ -235,4 +247,59 @@ test("links antigos de Ajustes levam a Equipe e Recursos com a mesma query", asy
   await expect(page.getByRole("heading", { name: "Equipe" })).toBeVisible();
   await page.goto("/ajustes/recursos?y=2");
   await expect(page).toHaveURL(/\/recursos\?y=2$/);
+});
+
+/* ───────────── clientes por profissional: trazer os contatos ───────────── */
+
+test("dona pede os clientes da Bia; ela vê o aviso no sino e recusa", async ({ page, browser }) => {
+  const sql = postgres(process.env.DATABASE_URL!, { max: 1 });
+  const { nome, tid, bia } = await salaoComBia(page, sql, "15");
+  const ctx = await entrarComo(browser, sql, tid, "professional", bia, nome);
+  await sql.end();
+
+  // Dona: a folha da Bia mostra os números dela e o pedido vale uma vez por semana
+  await page.goto("/equipe");
+  await page.getByRole("button", { name: new RegExp(nome) }).click();
+  const clientes = page.getByRole("dialog").getByRole("region", { name: "Clientes dela" });
+  await expect(clientes.getByText("Ainda não")).toBeVisible();
+  const pedir = clientes.getByRole("button", { name: "Pedir para trazer os clientes" });
+  await pedir.click();
+  await expect(clientes.getByText("Pedido enviado", { exact: true })).toBeVisible();
+  await pedir.click();
+  await expect(page.getByText(/Você já pediu esta semana/)).toBeVisible();
+
+  // Bia: o sino avisa e leva à folha do pedido
+  const pro = await ctx.newPage();
+  await pro.goto("/clientes");
+  await expect(async () => {
+    await pro.getByRole("button", { name: /^Notificações/ }).click({ timeout: 1000 });
+    await expect(pro.getByRole("dialog", { name: "Notificações" })).toBeVisible({ timeout: 1000 });
+  }).toPass();
+  await pro.getByText("O salão pediu seus clientes").click();
+  await expect(pro.getByRole("heading", { name: /pediu seus clientes$/ })).toBeVisible();
+  await pro.getByRole("button", { name: "Recusar" }).click();
+  await expect(pro).toHaveURL(/\/clientes$/);
+  await ctx.close();
+
+  await page.goto("/equipe");
+  await page.getByRole("button", { name: new RegExp(nome) }).click();
+  await expect(page.getByRole("dialog").getByRole("region", { name: "Clientes dela" }).getByText("Ainda não")).toBeVisible();
+});
+
+test("profissional convidada vê o convite de trazer clientes no primeiro acesso, e Agora não segue", async ({
+  page,
+  browser,
+}) => {
+  const sql = postgres(process.env.DATABASE_URL!, { max: 1 });
+  const { nome, tid, bia } = await salaoComBia(page, sql, "16");
+  const ctx = await entrarComo(browser, sql, tid, "professional", bia, nome);
+  await sql`update memberships set tour_done_at = null, onboarding_done_at = null where professional_id = ${bia}`;
+  await sql.end();
+
+  const pro = await ctx.newPage();
+  await pro.goto("/primeiro-acesso");
+  await expect(pro.getByRole("heading", { name: "Quer trazer seus clientes?" })).toBeVisible();
+  await pro.getByRole("button", { name: "Agora não" }).click();
+  await expect(pro.getByRole("heading", { name: "Quando você atende?" })).toBeVisible();
+  await ctx.close();
 });
