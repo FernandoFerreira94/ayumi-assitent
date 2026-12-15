@@ -1,6 +1,6 @@
 import { and, asc, eq, gte, inArray, lt, ne, sql } from "drizzle-orm";
 import type { Tx } from "@/db/client";
-import { appointmentServices, appointments, clientLedger, clients, services } from "@/db/schema";
+import { appointmentServices, appointments, clientLedger, clients, professionals, services } from "@/db/schema";
 import { lockTenant, overlapsBlock } from "@/features/blocks/core";
 import { undoConsumption } from "@/features/consumption/core";
 import { returnDue } from "@/features/returns/rules";
@@ -1277,6 +1277,8 @@ export function listDay(tx: Tx, [from, to]: [Date, Date], professionalId?: strin
       serviceName: serviceLabel,
       serviceColor: services.color,
       professionalId: appointments.professionalId,
+      /** Atendimento de quem aluga o espaço: o dinheiro é dela, não entra nos ganhos da dona (D1) */
+      rentBond: sql<boolean>`coalesce((select ${professionals.bond} = 'rent' from ${professionals} where ${professionals.id} = ${appointments.professionalId}), false)`,
       discountKind: appointments.discountKind,
       discountValue: appointments.discountValue,
       discountCents: appointments.discountCents,
@@ -1305,6 +1307,12 @@ export function listDay(tx: Tx, [from, to]: [Date, Date], professionalId?: strin
     )
     .orderBy(asc(appointments.startsAt));
 }
+
+/**
+ * Ganhos da dona (Painel, Agenda, Bolha): fora os atendimentos de quem aluga, cujo dinheiro é dela (D1).
+ * Só para somar; a agenda continua mostrando todos. A profissional que aluga soma os próprios sem passar por aqui.
+ */
+export const ownerMoneyRows = <T extends { rentBond: boolean }>(rows: T[]): T[] => rows.filter((r) => !r.rentBond);
 
 /** Previsto do dia: soma dos valores dos atendimentos que não foram cancelados nem faltaram. */
 export const forecastCents = (rows: { priceCents: number; status: Status }[]) =>

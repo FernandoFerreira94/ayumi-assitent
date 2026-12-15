@@ -222,3 +222,8 @@ eschedule-send).
 - O "Agendar" do aviso da lista (sino) abre o agendar já preenchido e leva `waitlistEntryId`: `QuickBook` → `NewAppointmentSheet` → `BookingSteps` (input oculto) → `createAppointment` (zod uuid) → `BookingInput.waitlistEntryId` → `insertAppointment`.
 - Dentro da transação da gravação, `markBooked` (`features/waitlist/core.ts`) deixa a entrada `booked` com `appointment_id`. Conflito (`appointments_no_overlap`, `SLOT_TAKEN`) desfaz tudo e a entrada continua `waiting`. Entrada de outro estúdio (RLS) ou que não está `waiting` é ignorada, sem quebrar o agendamento.
 - Se a dona trocar a **cliente** na folha, a entrada de quem pediu continua na fila (`markBooked` exige a mesma cliente); trocar só o serviço ainda tira a entrada (ela agendou pelo aviso). Testes: `tests/db/waitlist-book.test.ts`, e2e `tests/e2e/lista-espera.spec.ts`.
+
+## Ganhos da dona sem quem aluga (15/12, D1 estendida)
+- O dinheiro dos atendimentos de quem aluga (`professionals.bond = 'rent'`) é dela: não entra nos ganhos do dia da dona, na semana, no mês, na meta e no "recebido no mês" da Bolha.
+- `listDay` devolve `rentBond` em cada linha (a agenda continua mostrando todos); quem soma passa por `ownerMoneyRows` (`appointments/core.ts`): `dashboard/data.ts` (semana, mês, mês anterior, meta), `dashboard/mascot-facts.ts` e `app/(app)/agenda/page.tsx` (DayHero, só quando o papel não é `professional`). A profissional que aluga soma os dela sem o filtro.
+- Fora desta regra, por decisão ainda não tomada: Financeiro e `finance/goal-data.ts` (ticket de apoio da meta) seguem somando todas. Teste: `tests/db/dashboard-rent-money.test.ts`.

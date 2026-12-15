@@ -7,7 +7,7 @@ import { PageShell } from "@/components/ui/PageShell";
 import { withTenant } from "@/db/client";
 import { dayBriefing } from "@/features/appointments/briefing";
 import { concludePastOnOpen } from "@/features/appointments/auto-done-run";
-import { forecastCents, listDay, receivedCents } from "@/features/appointments/core";
+import { forecastCents, listDay, ownerMoneyRows, receivedCents } from "@/features/appointments/core";
 import { DaySchedule } from "@/features/appointments/DaySchedule";
 import { DayHero } from "@/features/appointments/DayHero";
 import { AgendaTabs } from "@/features/dashboard/AgendaTabs";
@@ -51,6 +51,8 @@ export default async function PainelPage({ searchParams }: PageProps<"/agenda">)
   ]);
   // Ganhos do dia: dona (salão) e profissional (os dela); a gerente não recebe os valores
   const dayMoney = canSeeDayMoney(me.role);
+  // A profissional soma os dela; a dona não soma os de quem aluga (D1)
+  const moneyRows = me.role === "professional" ? rows : ownerMoneyRows(rows);
   const label = formatDayTitle(date);
   // Celular não carrega as caixas do desktop (nem consulta o banco para elas)
   const desk = userAgent({ headers: await headers() }).device.type !== "mobile";
@@ -82,8 +84,8 @@ export default async function PainelPage({ searchParams }: PageProps<"/agenda">)
           <DayHero
             briefing={dayBriefing(rows, new Date(), date === today)}
             isToday={date === today}
-            receivedCents={dayMoney ? receivedCents(rows) : null}
-            forecastCents={dayMoney ? forecastCents(rows) : null}
+            receivedCents={dayMoney ? receivedCents(moneyRows) : null}
+            forecastCents={dayMoney ? forecastCents(moneyRows) : null}
             facts={facts}
           />
         </div>
