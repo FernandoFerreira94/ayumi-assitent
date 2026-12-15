@@ -17,7 +17,7 @@ export type AtalhoRow = {
   priceCents: number;
 };
 
-const OPEN: Status[] = ["pending_confirmation", "confirmed", "reschedule_requested"];
+export const OPEN: Status[] = ["pending_confirmation", "confirmed", "reschedule_requested"];
 const MAX_LISTED = 6;
 const TZ = "America/Sao_Paulo";
 
