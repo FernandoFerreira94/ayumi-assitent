@@ -30,6 +30,23 @@
             </intent-filter>
         </activity>
 
+        <!-- Widget "Próximo horário": atualização da tela e busca da agenda -->
+        <receiver
+            android:name=".widget.AgendaWidget"
+            android:label="@string/widget_name"
+            android:exported="false">
+            <intent-filter>
+                <action android:name="android.appwidget.action.APPWIDGET_UPDATE" />
+            </intent-filter>
+            <meta-data
+                android:name="android.appwidget.provider"
+                android:resource="@xml/agenda_widget" />
+        </receiver>
+        <service
+            android:name=".widget.WidgetSyncJob"
+            android:exported="false"
+            android:permission="android.permission.BIND_JOB_SERVICE" />
+
         <!-- Notificações nativas (FCM): ícone, cor e canal padrão quando o aviso chega com o app fechado -->
         <meta-data android:name="com.google.firebase.messaging.default_notification_icon" android:resource="@drawable/ic_stat_bubbly" />
         <meta-data android:name="com.google.firebase.messaging.default_notification_color" android:resource="@color/bubbly_primary" />
@@ -47,6 +64,8 @@
     <!-- Permissions -->
 
     <uses-permission android:name="android.permission.INTERNET" />
+    <!-- Widget: o JobScheduler só dispara a busca com rede -->
+    <uses-permission android:name="android.permission.ACCESS_NETWORK_STATE" />
     <!-- Importar clientes da agenda do celular. O plugin pede leitura e escrita juntas (mesmo grupo, um só aviso); o app só lê. -->
     <uses-permission android:name="android.permission.READ_CONTACTS" />
     <uses-permission android:name="android.permission.WRITE_CONTACTS" />

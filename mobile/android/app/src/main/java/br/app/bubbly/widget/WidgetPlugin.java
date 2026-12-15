@@ -15,6 +15,12 @@ public class WidgetPlugin extends Plugin {
     return WidgetStore.of(getContext());
   }
 
+  /** Redesenha na hora (conta nova ou saída) e busca a agenda, sem esperar os 30 min. */
+  private void refresh() {
+    AgendaWidget.redraw(getContext());
+    WidgetSyncJob.refreshNow(getContext());
+  }
+
   @PluginMethod
   public void status(PluginCall call) {
     JSObject r = new JSObject();
@@ -34,6 +40,7 @@ public class WidgetPlugin extends Plugin {
       return;
     }
     store().link(token, owner, baseUrl);
+    refresh();
     call.resolve();
   }
 
@@ -41,6 +48,7 @@ public class WidgetPlugin extends Plugin {
   public void unlink(PluginCall call) {
     JSObject r = new JSObject();
     r.put("token", store().clear());
+    refresh();
     call.resolve(r);
   }
 }
