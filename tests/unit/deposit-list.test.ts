@@ -2,10 +2,13 @@ import { describe, expect, it } from "vitest";
 import { paymentView } from "@/features/appointments/payment";
 import {
   byDay,
+  byProfessional,
   dayHeading,
   depositGroup,
   fold,
   inPeriod,
+  inProfessional,
+  isProParam,
   periodEnd,
   rangeFilter,
   summarize,
@@ -20,6 +23,7 @@ function item(
   when: string,
   pay: { paidCents?: number; requested?: number; paidAt?: Date; status?: string } = {},
   clientName = "Ana",
+  professionalId = "p-ana",
 ): DepositItem {
   const startsAt = at(when);
   return {
@@ -27,6 +31,7 @@ function item(
     startsAt,
     clientName,
     serviceName: "Unha",
+    professionalId,
     payment: paymentView({
       paidAt: pay.paidAt ?? null,
       startsAt,
@@ -133,5 +138,45 @@ describe("rangeFilter (?profissional=&de=&ate=, Ver atendimentos da Gestão)", (
     expect(rangeFilter({ profissional: pro, de: "2026-13-01", ate: "2026-12-31" })).toBeNull();
     expect(rangeFilter({ profissional: pro, de: "2025-01-01", ate: "2026-12-31" })).toBeNull();
     expect(rangeFilter({ profissional: [pro, pro], de: "2026-12-01", ate: "2026-12-31" })).toBeNull();
+  });
+});
+
+describe("por profissional", () => {
+  const pros = [
+    { id: "p-bia", name: "Bia", color: "rosa" },
+    { id: "p-ana", name: "Ana", color: "lav" },
+    { id: "p-carla", name: "Carla", color: null },
+  ];
+  const list = [
+    item("a1", "2026-11-23T09:00:00", { paidCents: 3000 }),
+    item("a2", "2026-11-23T10:00:00", { paidCents: 10000 }),
+    item("b1", "2026-11-24T10:00:00", { requested: 4000 }, "Lia", "p-bia"),
+    item("x1", "2026-11-24T11:00:00", {}, "Rui", "p-inativa"),
+  ];
+
+  it("inProfessional: null devolve tudo; com id, só os dela", () => {
+    expect(inProfessional(list, null)).toEqual(list);
+    expect(inProfessional(list, "p-ana").map((x) => x.id)).toEqual(["a1", "a2"]);
+  });
+
+  it("byProfessional: uma coluna por pro na ordem, inclusive vazia; id fora da lista fica de fora", () => {
+    const cols = byProfessional(list, pros);
+    expect(cols.map((c) => c.pro.id)).toEqual(["p-bia", "p-ana", "p-carla"]);
+    expect(cols.map((c) => c.items.map((x) => x.id))).toEqual([["b1"], ["a1", "a2"], []]);
+    expect(cols[2]).toMatchObject({ count: 0, cents: 0, depositCents: 0, requestedCents: 0 });
+  });
+
+  it("byProfessional: total do atendimento, sinal que entrou e sinal pedido", () => {
+    const [bia, ana] = byProfessional(list, pros);
+    expect(bia).toMatchObject({ count: 1, cents: 10000, depositCents: 0, requestedCents: 4000 });
+    // a2 está pago inteiro: entra no total, mas não no "de sinal"
+    expect(ana).toMatchObject({ count: 2, cents: 20000, depositCents: 3000, requestedCents: 0 });
+  });
+
+  it("isProParam: só aceita id que está na lista", () => {
+    expect(isProParam("p-ana", pros)).toBe(true);
+    expect(isProParam("p-outro", pros)).toBe(false);
+    expect(isProParam(undefined, pros)).toBe(false);
+    expect(isProParam(["p-ana"], pros)).toBe(false);
   });
 });

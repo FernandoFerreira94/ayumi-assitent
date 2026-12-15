@@ -1,24 +1,32 @@
 import "server-only";
 import { and, eq, isNull, sql } from "drizzle-orm";
-import { getDb } from "@/db/client";
+import { getDb, withTenant } from "@/db/client";
 import { tenants } from "@/db/schema";
 import { sendEmail } from "@/lib/email";
 import { errCode, log } from "@/lib/log";
-import { PURGE_WARN_DAYS, closureDates } from "./closure";
-import { adminFromEnv } from "@/features/messaging/evolution-admin";
+import { PURGE_WARN_DAYS, READ_ONLY_DAYS, closureDates } from "./closure";
+import { disconnectTenantWa } from "@/features/messaging/provider";
 import { revokeGoogleOfUser } from "@/features/google/server";
 import { closureWarningEmail } from "./closure-email";
 import { isCourtesyEmail } from "./flags";
 import { purgeTenantData } from "./purge";
+import { sendToAll } from "@/features/push/core";
+import { pushFromEnv } from "@/features/push/webpush";
+import { trialInfo, TRIAL_WARN_DAYS } from "./trial";
+import { trialEmail, trialPush, type TrialNoticeKind } from "./trial-notice";
 
 export type ClosureDeps = {
   sendEmail: typeof sendEmail;
   /** Apaga os dados de operação do estabelecimento (só se ele ainda estiver em "só consulta" e vencido). */
   purge: (tenantId: string) => Promise<void>;
+  /** Push do teste ao estabelecimento; devolve quantos aparelhos receberam (0 sem push configurado). */
+  pushTenant: (tenantId: string, msg: ReturnType<typeof trialPush>) => Promise<number>;
 };
 
 export type ClosureRun = {
   enteredReadOnly: number;
+  trialEnded: number;
+  trialWarned: number;
   warned: number;
   purged: number;
   failed: number;
@@ -53,6 +61,61 @@ type Due = { id: string; name: string; purge_at: Date; emails: string[] };
 const ownerEmails = sql`coalesce((select array_agg(u.email) from memberships m join "user" u on u.id = m.user_id
   where m.tenant_id = t.id and m.role = 'owner'), '{}')`;
 
+const DAY_MS = 24 * 60 * 60 * 1000;
+
+/** "Assinatura vigente": ativa, em atraso, pendente recente (< 24 h) ou cancelada com período ainda em curso. */
+const liveSub = (now: Date) => sql`exists (select 1 from billing_subscriptions s where s.tenant_id = t.id and (
+  s.status in ('active', 'past_due')
+  or (s.status = 'pending' and s.created_at > ${now.toISOString()}::timestamptz - interval '24 hours')
+  or (s.status = 'canceled' and s.current_period_end > ${now.toISOString()}::timestamptz)))`;
+
+const allEmails = sql`coalesce((select array_agg(u.email) from memberships m join "user" u on u.id = m.user_id
+  where m.tenant_id = t.id), '{}')`;
+
+type TrialRow = {
+  id: string;
+  name: string;
+  trial_ends_at: Date;
+  trial_warned_at: Date | null;
+  trial_last_day_at: Date | null;
+  owners: string[];
+  everyone: string[];
+};
+
+const toTrialRow = (r: TrialRow): TrialRow => ({
+  ...r,
+  trial_ends_at: new Date(r.trial_ends_at),
+  trial_warned_at: r.trial_warned_at ? new Date(r.trial_warned_at) : null,
+  trial_last_day_at: r.trial_last_day_at ? new Date(r.trial_last_day_at) : null,
+});
+
+/** Teste vencido, sem assinatura vigente nem cancelamento anterior (esse segue o fluxo pós-cancelamento). */
+async function findTrialEnded(now: Date): Promise<TrialRow[]> {
+  const rows = await getDb().execute<TrialRow>(sql`
+    select t.id, t.name, t.trial_ends_at, t.trial_warned_at, t.trial_last_day_at,
+      ${ownerEmails} as owners, ${allEmails} as everyone
+    from tenants t
+    where t.read_only_since is null and t.closed_at is null and not t.billing_test
+      and t.trial_ends_at <= ${now.toISOString()}::timestamptz
+      and not ${liveSub(now)}
+      and not exists (select 1 from billing_subscriptions s where s.tenant_id = t.id and s.status = 'canceled')`);
+  return Array.from(rows).map(toTrialRow);
+}
+
+/** Teste em curso nos últimos 3 dias, sem assinatura vigente; a escolha do aviso (3 dias ou último dia) é em código. */
+async function findTrialToWarn(now: Date): Promise<TrialRow[]> {
+  const rows = await getDb().execute<TrialRow>(sql`
+    select t.id, t.name, t.trial_ends_at, t.trial_warned_at, t.trial_last_day_at,
+      ${ownerEmails} as owners, ${allEmails} as everyone
+    from tenants t
+    where t.read_only_since is null and t.closed_at is null and not t.billing_test
+      and t.trial_ends_at > ${now.toISOString()}::timestamptz
+      and t.trial_ends_at - make_interval(days => ${TRIAL_WARN_DAYS + 1}) <= ${now.toISOString()}::timestamptz
+      and (t.trial_warned_at is null or t.trial_last_day_at is null)
+      and not ${liveSub(now)}`);
+  return Array.from(rows).map(toTrialRow);
+}
+
 /** Link base dos botões do e-mail; só configuração, nunca do request. */
 const appBase = () => process.env.BETTER_AUTH_URL?.replace(/\/$/, "") || "https://app.bubbly.app.br";
 
@@ -81,7 +144,66 @@ async function findToPurge(now: Date): Promise<string[]> {
  */
 export async function runAccountClosure(deps: ClosureDeps, now = new Date()): Promise<ClosureRun> {
   const db = getDb();
-  const out: ClosureRun = { enteredReadOnly: 0, warned: 0, purged: 0, failed: 0 };
+  const out: ClosureRun = { enteredReadOnly: 0, trialEnded: 0, trialWarned: 0, warned: 0, purged: 0, failed: 0 };
+
+  for (const t of await findTrialEnded(now)) {
+    try {
+      if (t.everyone.some((e) => isCourtesyEmail(e))) continue; // cortesia por e-mail nunca perde o acesso
+      // Conta reiniciada após a limpeza: a janela de 90 dias já passou, então recomeça agora (sem apagar de novo na hora)
+      const ninety = new Date(t.trial_ends_at.getTime() + READ_ONLY_DAYS * DAY_MS);
+      const purgeAt = ninety.getTime() > now.getTime() ? ninety : new Date(now.getTime() + READ_ONLY_DAYS * DAY_MS);
+      const moved = await db
+        .update(tenants)
+        .set({ readOnlySince: t.trial_ends_at, purgeAt })
+        .where(and(eq(tenants.id, t.id), isNull(tenants.readOnlySince), isNull(tenants.closedAt)))
+        .returning({ id: tenants.id });
+      if (!moved.length) continue;
+      out.trialEnded++;
+    } catch (e) {
+      out.failed++;
+      log("warn", "trial_end_failed", { tenant: t.id, ...errCode(e) });
+    }
+  }
+
+  for (const t of await findTrialToWarn(now)) {
+    const info = trialInfo(t.trial_ends_at, now);
+    const kind: TrialNoticeKind | null =
+      info.lastDay && !t.trial_last_day_at ? "lastDay" : !info.lastDay && info.lastDays && !t.trial_warned_at ? "warn3" : null;
+    if (!kind || t.everyone.some((e) => isCourtesyEmail(e))) continue;
+    let claimed = false;
+    try {
+      // Reserva antes de enviar (duas rodadas juntas não mandam duas vezes). No último dia, marca também o de 3 dias.
+      const got = await db
+        .update(tenants)
+        .set(kind === "lastDay" ? { trialLastDayAt: now, trialWarnedAt: t.trial_warned_at ?? now } : { trialWarnedAt: now })
+        .where(
+          and(
+            eq(tenants.id, t.id),
+            isNull(kind === "lastDay" ? tenants.trialLastDayAt : tenants.trialWarnedAt),
+            isNull(tenants.readOnlySince),
+            isNull(tenants.closedAt),
+          ),
+        )
+        .returning({ id: tenants.id });
+      if (!got.length) continue;
+      claimed = true;
+      let sent = await deps.pushTenant(t.id, trialPush(kind));
+      const base = appBase();
+      const mail = trialEmail({ kind, name: t.name, trialEndsAt: t.trial_ends_at, subscribeUrl: `${base}/ajustes/plano` });
+      for (const to of t.owners) if (await deps.sendEmail({ to, ...mail })) sent++;
+      if (!sent) throw new Error("nenhum aviso do teste saiu");
+      out.trialWarned++;
+    } catch (e) {
+      out.failed++;
+      log("warn", "trial_warn_failed", { tenant: t.id, ...errCode(e) });
+      if (claimed)
+        await db
+          .update(tenants)
+          .set(kind === "lastDay" ? { trialLastDayAt: null, trialWarnedAt: t.trial_warned_at } : { trialWarnedAt: null })
+          .where(eq(tenants.id, t.id))
+          .catch(() => undefined);
+    }
+  }
 
   for (const c of await findCandidates(now)) {
     try {
@@ -148,17 +270,23 @@ export async function runAccountClosure(deps: ClosureDeps, now = new Date()): Pr
 export function realClosureDeps(): ClosureDeps {
   return {
     sendEmail,
+    pushTenant: async (tenantId, msg) => {
+      const push = pushFromEnv();
+      if (!push) return 0;
+      // "Assine em Ajustes > Plano" é de quem paga: aparelhos de gerente e profissional não recebem
+      const owners = await getDb().execute<{ user_id: string }>(
+        sql`select user_id from memberships where tenant_id = ${tenantId} and role = 'owner'`,
+      );
+      const only = new Set(Array.from(owners, (o) => o.user_id));
+      const run = await withTenant(tenantId, (tx) => sendToAll(tx, push, msg, only));
+      return run.sent;
+    },
     purge: (tenantId) =>
       purgeTenantData(
         tenantId,
         {
           revokeGoogle: revokeGoogleOfUser,
-          removeInstance: async (i) => {
-            const admin = adminFromEnv();
-            if (!admin) return;
-            await admin.logout(i).catch(() => undefined);
-            await admin.remove(i);
-          },
+          disconnect: disconnectTenantWa,
         },
         new Date(),
       ),

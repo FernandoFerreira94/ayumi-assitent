@@ -144,8 +144,9 @@ export function MessagesCenter({
     });
   }
 
-  const bookingPreview = isOn("booking", s)
-    ? previewFor("booking", templateOf("booking", s) ?? fallbackOf("booking"), salon, false)
+  // Primeiro acesso: a prévia é o lembrete (1º aviso) como chega no WhatsApp, com "Pode me confirmar?" e o menu 1/2/3
+  const bookingPreview = isOn("first", s)
+    ? previewFor("first", templateOf("first", s) ?? fallbackOf("first"), salon, false)
     : null;
 
   const head = compact ? (
@@ -153,7 +154,7 @@ export function MessagesCenter({
       <div className="grid gap-1.5 rounded-[1.75rem] bg-chat-bg p-3 text-left">
         <p className="flex items-center gap-2 text-xs font-bold text-muted">
           <IconTile name="chat" tint="green" />
-          Assim o cliente recebe ao agendar
+          Assim o cliente recebe o lembrete, {s.hours} h antes
         </p>
         <p className="ml-auto min-w-0 max-w-[94%] whitespace-pre-wrap break-words rounded-2xl rounded-br-sm bg-chat-out px-3.5 py-2.5 text-sm font-semibold leading-5">
           {bookingPreview}
@@ -176,7 +177,7 @@ export function MessagesCenter({
     <div
       className={`grid min-w-0 gap-3 ${compact ? "text-left" : ""}`}
     >
-      {SHOWN_GROUPS.map((g) => {
+      {(compact ? [...SHOWN_GROUPS].sort((a, b) => Number(b.keys.includes("first")) - Number(a.keys.includes("first"))) : SHOWN_GROUPS).map((g) => {
         const on = g.keys.filter((k) => isOn(k, s)).length;
         return (
           <section key={g.title} aria-label={g.title} className="glass min-w-0 overflow-hidden rounded-[1.75rem]">
@@ -433,6 +434,8 @@ function Row({
 }) {
   const on = isOn(k, s);
   const edited = isEdited(k, s);
+  // 2º aviso repete o 1º, só mais perto do horário: só liga/desliga, sem editar o texto
+  const fixed = k === "second";
   const hoursTag = k === "first" ? `${s.hours} h antes` : k === "second" && on ? `${s.secondHours} h antes` : "";
   return (
     <li
@@ -440,8 +443,9 @@ function Row({
     >
       <button
         type="button"
-        onClick={onOpen}
-        aria-label={`Editar ${MESSAGE_NAME[k]}`}
+        onClick={fixed ? undefined : onOpen}
+        disabled={fixed}
+        aria-label={fixed ? MESSAGE_NAME[k] : `Editar ${MESSAGE_NAME[k]}`}
         aria-current={selected ? "true" : undefined}
         className="flex min-h-16 min-w-0 flex-1 items-center gap-3 py-2.5 pl-4 text-left"
       >
@@ -460,12 +464,14 @@ function Row({
             ) : null}
           </span>
           <span className={`truncate text-sm font-semibold text-muted ${on ? "" : "italic"}`}>
-            {on ? rowPreview(k, s, salon) : "O cliente não recebe"}
+            {on ? (fixed ? "Igual ao 1º aviso, mais perto do horário" : rowPreview(k, s, salon)) : "O cliente não recebe"}
           </span>
         </span>
-        <span aria-hidden="true" className="shrink-0 text-muted/60">
-          ›
-        </span>
+        {fixed ? null : (
+          <span aria-hidden="true" className="shrink-0 text-muted/60">
+            ›
+          </span>
+        )}
       </button>
       <Switch checked={on} busy={busy} onChange={onToggle} label={`${MESSAGE_NAME[k]} ativa`} />
     </li>
@@ -911,7 +917,7 @@ function EditorForm({
 
       <div className={`grid gap-1.5 rounded-2xl bg-chat-bg p-3 ${panel ? "hidden" : ""}`}>
         <p className="text-[11px] font-bold uppercase tracking-wide text-muted">
-          Prévia{reminder ? (confirmed ? " · Maria já confirmou" : " · Maria ainda não confirmou") : ""}
+          Prévia{reminder ? (confirmed ? " · cliente que já confirmou" : " · cliente que ainda não confirmou") : ""}
         </p>
         <p
           className="ml-auto min-w-0 max-w-[94%] whitespace-pre-wrap break-words rounded-2xl rounded-br-sm bg-chat-out px-3.5 py-2.5 text-sm font-semibold leading-5"
@@ -937,16 +943,18 @@ function EditorForm({
         </p>
       ) : null}
 
-      <div className="grid grid-cols-2 gap-2 pt-1">
+      <div className="grid grid-cols-[1fr_1.7fr] items-center gap-2 pt-1">
         <button
           type="button"
           onClick={onClose}
           disabled={panel && !dirty}
-          className="btn-glass min-h-12 rounded-full px-4 font-bold disabled:opacity-50"
+          className="btn-glass min-h-11 rounded-full px-4 text-sm font-bold disabled:opacity-50"
         >
           {panel ? "Desfazer" : "Fechar"}
         </button>
-        <SubmitButton pendingLabel="Salvando…">Salvar</SubmitButton>
+        <SubmitButton pendingLabel="Salvando…" className="!rounded-full">
+          Salvar
+        </SubmitButton>
       </div>
     </form>
   );

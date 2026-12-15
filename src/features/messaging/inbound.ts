@@ -31,6 +31,7 @@ import {
 } from "./replies";
 import { pendingMarker, STATUS_FOR } from "./pending-rules";
 import { recordMessage } from "./store";
+import { looseRequestIntent } from "./loose-request";
 import { recordUnclear } from "./unclear";
 import { errCode } from "@/lib/log";
 import { todayStr } from "@/lib/dates";
@@ -70,7 +71,7 @@ const pushTitle = (
 };
 
 export type InboundDeps = {
-  portFor: (instance: string) => MessagingPort | null;
+  portFor: (tenantId: string) => Promise<MessagingPort | null>;
   push: PushPort | null;
   /** Modelo que entende mensagens que as regras simples não entenderam (opcional; sem ele, só avisa a dona) */
   classify?: (text: string, rules: string | null) => Promise<AiVerdict | null>;
@@ -212,7 +213,7 @@ async function quotedAppointment(
 }
 
 /**
- * Uma mensagem chegou pelo webhook. Liga ao estúdio (pela instância) e à cliente (pelo telefone),
+ * Uma mensagem chegou pelo webhook. Liga ao estúdio (pelo `tenantId` que a rota já resolveu) e à cliente (pelo telefone),
  * guarda na conversa e, se havia lembrete esperando resposta (ou resposta recente que ela pode corrigir),
  * entende a mensagem: o número sozinho ("2") vale pela regra (avisos antigos com menu); o resto, com a IA ligada,
  * vai primeiro para o modelo, e as regras de palavras ("ok", "confirmo"...) ficam de reserva (IA desligada, falhou,
@@ -236,7 +237,7 @@ export async function handleInbound(msg: InboundText, deps: InboundDeps): Promis
       closedAt: tenants.closedAt,
     })
     .from(tenants)
-    .where(eq(tenants.whatsappInstance, msg.instance));
+    .where(eq(tenants.id, msg.tenantId));
   if (!t) return { handled: false, reason: "tenant" };
   // Conta só para consulta: nada de resposta automática, IA ou aviso (decisão 07/12)
   if (t.readOnlySince || t.closedAt) return { handled: false, reason: "tenant" };
@@ -421,6 +422,53 @@ export async function handleInbound(msg: InboundText, deps: InboundDeps): Promis
     )
       target = null;
 
+    // Pedido solto (14/12): sem lembrete em aberto, a cliente escreveu que quer remarcar ou cancelar. Sem alvo a
+    // mensagem seria só guardada e o 1º aviso sairia como se nada tivesse acontecido. Vale só com um único horário
+    // futuro ainda sem aviso, sem a dona na conversa (12 h) e sem citação; o horário vira "quer remarcar" e os
+    // avisos já pulam esse status. Nada é respondido à cliente.
+    if (!target && !ambiguous && !msg.quotedId) {
+      const looseIntent = looseRequestIntent(msg.text, !!msg.media);
+      if (looseIntent) {
+        const [{ owner }] = await tx
+          .select({ owner: sql<number>`count(*)::int` })
+          .from(messages)
+          .where(
+            and(
+              eq(messages.clientId, cli.id),
+              eq(messages.direction, "out"),
+              inArray(messages.kind, ["phone", "manual"]),
+              gte(messages.createdAt, hoursAgo(OWNER_QUIET_HOURS)),
+              notEchoOfAutoReply(cli.id),
+            ),
+          );
+        if (owner === 0) {
+          const futures = await tx
+            .select({ id: appointments.id, startsAt: appointments.startsAt })
+            .from(appointments)
+            .where(
+              and(
+                eq(appointments.clientId, cli.id),
+                isNull(appointments.reminderSentAt),
+                eq(appointments.awaitingOwner, false),
+                isNull(appointments.publicHoldUntil),
+                inArray(appointments.status, ["pending_confirmation", "confirmed"]),
+                gt(appointments.startsAt, now),
+              ),
+            )
+            .limit(2);
+          if (futures.length === 1)
+            return {
+              kind: "loose",
+              client: cli,
+              messageId,
+              appointmentId: futures[0].id,
+              startsAt: futures[0].startsAt,
+              intent: looseIntent,
+            } as const;
+        }
+      }
+    }
+
     // Regras simples: de graça e previsíveis. Lista ou texto longo nunca é resposta. O número sozinho vale pela
     // regra (aviso antigo com menu), pela ordem do aviso que ela recebeu: antes de 30/11 era 2 Cancelar e 3 Reagendar
     const option = isOptionReply(msg.text);
@@ -506,26 +554,58 @@ export async function handleInbound(msg: InboundText, deps: InboundDeps): Promis
   });
 
   if (step.kind === "skip") return { handled: false, reason: step.reason };
+  if (step.kind === "loose") {
+    const { appointmentId, startsAt, intent: asked, client: cli, messageId: mid } = step;
+    const changed = await withTenant(tenantId, async (tx) => {
+      await tx.update(messages).set({ intent: asked, appointmentId }).where(eq(messages.id, mid));
+      return tx
+        .update(appointments)
+        .set({ status: "reschedule_requested", replyAt: now })
+        .where(
+          and(
+            eq(appointments.id, appointmentId),
+            eq(appointments.awaitingOwner, false),
+            isNull(appointments.publicHoldUntil),
+            isNull(appointments.reminderSentAt),
+            sql`date_trunc('milliseconds', ${appointments.startsAt}) = ${startsAt.toISOString()}::timestamptz`,
+            inArray(appointments.status, ["pending_confirmation", "confirmed"]),
+          ),
+        )
+        .returning({ id: appointments.id });
+    });
+    if (!changed.length) return { handled: true, intent: null, appointmentId: null };
+    if (deps.push) {
+      const push = deps.push;
+      await withTenant(tenantId, (tx) =>
+        sendToAll(tx, push, {
+          title: pushTitle(cli.name, asked, null, false, false) ?? `${firstName(cli.name)} quer remarcar`,
+          body: msg.text.slice(0, 140),
+          url: `/agenda?conversa=${cli.id}`,
+        }),
+      ).catch((e) => console.error(JSON.stringify({ level: "warn", msg: "reply_push_failed", ...errCode(e) })));
+    }
+    return { handled: true, intent: asked, appointmentId };
+  }
   if (step.kind === "done") return { handled: true, intent: null, appointmentId: null };
   if (step.kind === "proof") {
     // Fora da transação: baixar a imagem e a IA vão para a rede
     await handleDepositProof(
       {
         tenantId,
-        instance: msg.instance,
         client: step.client,
         appointmentId: step.appointmentId,
         messageId: step.messageId,
-        externalId: msg.externalId,
+        // Evolution baixa pelo id da mensagem; a Meta, pelo id da mídia
+        externalId: msg.attachment?.externalId ?? msg.externalId,
       },
-      { ...deps.proofs!, port: deps.portFor(msg.instance), push: deps.push, now },
+      { ...deps.proofs!, port: await deps.portFor(tenantId).catch(() => null), push: deps.push, now },
     );
     return { handled: true, intent: null, appointmentId: step.appointmentId };
   }
   if (step.kind === "optout") {
     // Responde uma vez (só quando mudou), mesmo à noite: é a resposta a um pedido dela e, sem ela, a cliente
     // não sabe se o SAIR valeu. A escolha já está gravada
-    if (step.ack) await sendAutoReply(deps, msg.instance, tenantId, step.client, null, step.ack);
+    if (step.ack) await sendAutoReply(deps, tenantId, step.client, null, step.ack);
     return { handled: true, intent: null, appointmentId: null };
   }
 
@@ -534,7 +614,6 @@ export async function handleInbound(msg: InboundText, deps: InboundDeps): Promis
     await answerOffer(
       {
         tenantId,
-        instance: msg.instance,
         client: step.client,
         offer: step.offer,
         text: msg.text,
@@ -733,8 +812,8 @@ export async function handleInbound(msg: InboundText, deps: InboundDeps): Promis
     ack = null;
   }
 
-  if (ack) await sendAutoReply(deps, msg.instance, tenantId, client, target?.id ?? null, ack);
-  if (prefAck) await sendAutoReply(deps, msg.instance, tenantId, client, target?.id ?? null, prefAck);
+  if (ack) await sendAutoReply(deps, tenantId, client, target?.id ?? null, ack);
+  if (prefAck) await sendAutoReply(deps, tenantId, client, target?.id ?? null, prefAck);
 
   if (deps.push) {
     const push = deps.push;
@@ -759,14 +838,13 @@ export async function handleInbound(msg: InboundText, deps: InboundDeps): Promis
 /** Resposta automática à cliente, gravada na conversa. Falha só loga: o que mudou no banco já vale. */
 async function sendAutoReply(
   deps: InboundDeps,
-  instance: string,
   tenantId: string,
   client: { id: string; phone: string },
   appointmentId: string | null,
   body: string,
 ) {
-  const port = deps.portFor(instance);
   try {
+    const port = await deps.portFor(tenantId);
     const sent = port ? await port.sendText(client.phone, body) : null;
     if (sent)
       await withTenant(tenantId, (tx) =>

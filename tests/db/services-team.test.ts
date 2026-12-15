@@ -57,6 +57,7 @@ d("serviços por profissional: leituras (Postgres real)", () => {
     await service("Excluído", 6, { active: false });
   });
   afterAll(async () => {
+    await admin`delete from appointments where tenant_id = ${A}`; // agendamento do teste da folha prende o serviço
     await admin`delete from services where tenant_id = ${A}`; // antes: a dona do serviço é RESTRICT
     await admin`delete from tenants where id in (${A}, ${B})`;
     await admin.end();

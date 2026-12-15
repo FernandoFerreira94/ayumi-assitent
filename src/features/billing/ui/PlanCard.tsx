@@ -15,6 +15,7 @@ import { PlanSheet } from "./PlanSheet";
 import { ReadOnlyCard } from "./ReadOnlyCard";
 import { Spinner } from "./PlanSheetShell";
 import { StayedCard } from "./StayedCard";
+import { trialInfo } from "../trial";
 import { fmtPlanDate } from "./status-line";
 
 const MP_SUBSCRIPTIONS = "https://www.mercadopago.com.br/subscriptions";
@@ -39,7 +40,7 @@ export function PlanCard({
   /** Plano escolhido no site: abre a folha já marcada, só quando ainda dá para assinar. */
   choice?: SiteChoice | null;
 }) {
-  const [choose, setChoose] = useState(() => !!choice && !returned && (view.state === "none" || view.state === "canceled"));
+  const [choose, setChoose] = useState(() => !!choice && !returned && (view.state === "none" || view.state === "trial" || view.state === "canceled"));
   const [cancel, setCancel] = useState(false);
   // Cada abertura recomeça o cancelar na etapa 1
   const [cancelRun, setCancelRun] = useState(0);
@@ -92,6 +93,33 @@ export function PlanCard({
         </div>
       );
       break;
+
+    case "trial": {
+      const daysLeft = view.trialEndsAt ? trialInfo(new Date(view.trialEndsAt), new Date()).daysLeft : 0;
+      body = (
+        <div className="grid gap-3">
+          <div className="flex items-center gap-3">
+            {head("sparkles", "lavender")}
+            <span className="grid">
+              <span className="text-lg font-bold">Teste grátis</span>
+              <span className="text-sm font-semibold text-muted">Tudo liberado, sem cobrança.</span>
+            </span>
+          </div>
+          <dl>
+            <Row label="Faltam">
+              <span className="text-3xl font-bold text-primary-text">{daysLeft}</span> {daysLeft === 1 ? "dia" : "dias"}
+            </Row>
+            <Row label="Grátis até">{fmtPlanDate(view.trialEndsAt)}</Row>
+            <Row label="Depois">Escolha um plano</Row>
+          </dl>
+          <button type="button" onClick={() => setChoose(true)} className="btn-tint min-h-13 rounded-2xl px-5 font-bold">
+            Escolher plano
+          </button>
+          <p className="text-sm text-muted">A cobrança começa quando você assinar.</p>
+        </div>
+      );
+      break;
+    }
 
     case "pending":
     case "read_only":

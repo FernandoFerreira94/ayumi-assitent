@@ -18,6 +18,7 @@ function item(id: string, when: string, status: AgendaItem["status"], clientName
     clientPhone: "",
     serviceId: "s",
     serviceName: "Unha",
+    professionalId: "p",
     priceCents: 10000,
     status,
     payment: paymentView({

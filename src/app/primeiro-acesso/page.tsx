@@ -1,8 +1,9 @@
 import type { Metadata } from "next";
-import { eq } from "drizzle-orm";
+import { eq, sql } from "drizzle-orm";
 import { redirect } from "next/navigation";
 import { getDb, withTenant } from "@/db/client";
 import { tenants } from "@/db/schema";
+import { waConnectedSql } from "@/features/messaging/provider";
 import { IphoneCalendarBody } from "@/features/settings/connection-bodies";
 import { isGoogleCalendarConnected } from "@/features/google/server";
 import { calendarProfessionalId } from "@/features/team/professional-server";
@@ -43,7 +44,7 @@ export default async function PrimeiroAcessoPage({ searchParams }: PageProps<"/p
         name: tenants.name,
         ownerName: tenants.ownerName,
         businessPhone: tenants.businessPhone,
-        instance: tenants.whatsappInstance,
+        connected: sql<boolean>`${waConnectedSql}`,
         fullAddress: tenants.address,
         segments: tenants.segments,
         locationSource: tenants.locationSource,
@@ -61,7 +62,7 @@ export default async function PrimeiroAcessoPage({ searchParams }: PageProps<"/p
       ? withTenant(tenantId, async (tx) => (await listProfessionals(tx)).filter((p) => p.active).length < 2)
       : Promise.resolve(true),
   ]);
-  const phone = salon?.businessPhone ?? (await suggestBusinessPhone(salon?.instance ?? null));
+  const phone = salon?.businessPhone ?? (await suggestBusinessPhone(tenantId));
   const fromOwner = splitOwnerName(salon?.ownerName);
   const fromGoogle = splitOwnerName(userName);
   const person = {
@@ -93,7 +94,7 @@ export default async function PrimeiroAcessoPage({ searchParams }: PageProps<"/p
       initialWeek={week}
       messages={messages}
       messageAddress={salon?.fullAddress ?? ""}
-      whatsappOn={!!salon?.instance}
+      whatsappOn={!!salon?.connected}
       googleConnected={googleConnected}
       locationOn={salon?.locationSource === "device"}
       publicKey={process.env.NEXT_PUBLIC_VAPID_PUBLIC_KEY ?? null}

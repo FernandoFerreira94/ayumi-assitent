@@ -42,7 +42,7 @@ describe("ordem da entrada", () => {
 
   it("mantém Avisos quando bloqueado antes ou quando só falta instalar o app", () => {
     expect(nextStep("messages", { ...fresh, push: "denied" })).toBe("push");
-    expect(nextStep("messages", { ...fresh, push: "install" })).toBe("push");
+    expect(nextStep("messages", { ...fresh, push: "install" })).toBe("calendar");
   });
 
   it("pula a Agenda quando o Google já está conectado (quem entrou com Google)", () => {

@@ -28,7 +28,8 @@ import {
 } from "./core";
 import { clientMoves } from "@/features/wallet/core";
 import type { PackageCard } from "@/features/wallet/ClientWallet";
-import { clientPackageList } from "@/features/wallet/packages";
+import { clientPackageList, packageSessionStatus } from "@/features/wallet/packages";
+import { sessionsAvailable } from "@/features/wallet/session-use";
 import { walletBalance, walletStatement } from "@/features/wallet/rules";
 import { BULK_DELETE_MAX, clientInput } from "./schema";
 import type { Serve } from "./serves";
@@ -230,11 +231,12 @@ export async function loadClientCard(id: string): Promise<ActionResult<ClientCar
         deposit: (await tx.select({ mode: tenants.depositMode }).from(tenants).where(eq(tenants.id, me.tenantId)))[0],
         waiting: await clientWaitlist(tx, id, new Date()),
         bookable: await listBookable(tx),
+        sessionStatus: await packageSessionStatus(tx, id),
         serves: (await scopeFor(tx, me)) == null ? await clientServes(tx, id) : null,
       };
     });
     if (!res) return fail("NOT_ALLOWED");
-    const { view, s, moves, pkgs, fichaCards, deposit, waiting, bookable, serves } = res;
+    const { view, s, moves, pkgs, fichaCards, deposit, waiting, bookable, serves, sessionStatus } = res;
     const day = (d: Date) => formatDayTitle(todayStr(d));
     const { visits, averageGap } = visitHistory(
       s.history.map((v) => ({ date: todayStr(v.startsAt), service: v.service })),
@@ -275,7 +277,9 @@ export async function loadClientCard(id: string): Promise<ActionResult<ClientCar
         // dinheiro do salão recebe o pacote pago só com as sessões; o pendente leva o preço da venda, para reenviar
         .filter((p) =>
           p.payState === "paid"
-            ? (p.left > 0 && !p.expired) || (view.salonMoney && (p.balanceCents ?? 0) > 0)
+            ? (p.left > 0 && !p.expired) ||
+              (sessionStatus.get(p.id)?.marked ?? 0) > 0 ||
+              (view.salonMoney && (p.balanceCents ?? 0) > 0)
             : p.payState !== "cancelled" && maySeeSale(me, p.professionalIds),
         )
         .map((p) => {
@@ -286,12 +290,15 @@ export async function loadClientCard(id: string): Promise<ActionResult<ClientCar
             total: p.sessionsTotal,
             until: p.expiresOn ? formatShortDate(p.expiresOn) : null,
             expired: p.expired,
+            expiresOn: p.expiresOn,
+            available: sessionsAvailable(p),
+            marked: sessionStatus.get(p.id)?.marked ?? 0,
+            services: bookable.filter((b) => p.serviceIds.includes(b.id)).map(({ id, name }) => ({ id, name })),
           };
           if (!view.salonMoney) {
             if (p.payState === "paid") return sessions;
             return {
               ...sessions,
-              expiresOn: p.expiresOn,
               payState: p.payState as "scheduled" | "awaiting",
               priceCents: p.awaitingCents ?? p.priceCents,
               paidCents: 0,
@@ -302,7 +309,6 @@ export async function loadClientCard(id: string): Promise<ActionResult<ClientCar
           }
           return {
             ...sessions,
-            expiresOn: p.expiresOn,
             payState: p.payState as "scheduled" | "awaiting" | "paid",
             priceCents: p.priceCents,
             paidCents: p.paidCents,
@@ -316,7 +322,12 @@ export async function loadClientCard(id: string): Promise<ActionResult<ClientCar
         }),
       linkEnabled: deposit?.mode === "mercadopago",
       fichas: fichaBlocks(fichaCards),
-      waitlist: waiting.map((w) => ({ id: w.id, services: w.services, preference: preferenceText(w.weekdays, w.shifts), tag: offerTag(w.offer) })),
+      waitlist: waiting.map((w) => ({
+        id: w.id,
+        services: w.services,
+        preference: preferenceText(w.weekdays, w.shifts),
+        tag: offerTag(w.offer),
+      })),
       waitlistServices: bookable.map((b) => ({ id: b.id, name: b.name })),
       waitlistServiceIds: initialServiceIds(s.lastServiceId, bookable),
     });

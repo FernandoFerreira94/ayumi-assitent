@@ -22,6 +22,8 @@ import {
   sellPackageAction,
   updatePackageTemplateAction,
 } from "./actions";
+import { loadClientFixedSlot } from "@/features/fixed-slots/actions";
+import { SessionsChoice, type SoldPackage } from "@/features/fixed-slots/SessionsChoice";
 import { LinkWhenPicker, whenSummary, type LinkWhen } from "./ui/package-link-when";
 import { PayoutChip } from "@/features/payments/ui/PayoutChip";
 import { DeleteOffer, isLive, splitByLive, StatusBadge, statusLabel, ToggleOffer } from "./OfferControls";
@@ -494,7 +496,13 @@ const PRICE_MODES: [PriceMode, string][] = [
   ["brl", "Em R$"],
   ["final", "Preço final"],
 ];
-export const NAME_IDEAS = ["Natal", "Black Friday", "Dia das Mães", "Dia dos Namorados", "Aniversário do estabelecimento"];
+export const NAME_IDEAS = [
+  "Natal",
+  "Black Friday",
+  "Dia das Mães",
+  "Dia dos Namorados",
+  "Aniversário do estabelecimento",
+];
 
 export function NewTemplateSheet({
   services,
@@ -951,6 +959,8 @@ export function SellPackageSheet({
   templateId,
   triggerClassName = "btn-glass min-h-11 shrink-0 rounded-full px-4 text-sm font-bold",
   label = "Vender pacote",
+  askSessions = true,
+  defaultOpen = false,
 }: {
   clientId?: string;
   clientName?: string;
@@ -966,6 +976,10 @@ export function SellPackageSheet({
   onSold: () => void;
   triggerClassName?: string;
   label?: React.ReactNode;
+  /** Depois de vender, perguntar "Como ficam as sessões?" (no agendar não: o horário já está sendo marcado) */
+  askSessions?: boolean;
+  /** Já abre a folha (aviso "Renovar pacote") */
+  defaultOpen?: boolean;
 }) {
   const [chosen, setChosen] = useState<{ id: string; label: string; phone?: string } | null>(null);
   const [query, setQuery] = useState("");
@@ -976,7 +990,7 @@ export function SellPackageSheet({
   const asking = !fixedId && !chosen;
   const side = useSheetSide();
   const Root = nested ? Drawer.NestedRoot : Drawer.Root;
-  const [open, setOpen] = useState(false);
+  const [open, setOpen] = useState(defaultOpen);
   const [list, setList] = useState<TemplateView[] | null>(null);
   const [pick, setPick] = useState<string | null>(null);
   const [method, setMethod] = useState<PaymentMethod | "link" | null>("pix");
@@ -987,6 +1001,8 @@ export function SellPackageSheet({
   const [shortcuts, setShortcuts] = useState<LinkShortcut[]>([]);
   const [unsent, setUnsent] = useState<{ id: string; code: ErrorCode } | null>(null);
   const [error, setError] = useState<ErrorCode | null>(null);
+  /** Venda feita com 2 sessões ou mais: a folha passa a perguntar como marcar */
+  const [sold, setSold] = useState<SoldPackage | null>(null);
   const [pending, start] = useTransition();
   const first = clientName.split(/\s+/)[0];
   const norm = (t: string) => t.normalize("NFD").replace(/\p{M}/gu, "").toLowerCase();
@@ -1043,6 +1059,7 @@ export function SellPackageSheet({
 
   function reset() {
     setChosen(null);
+    setSold(null);
     setQuery("");
     resetLink();
     // Aberta pelo selo do agendamento: sempre volta ao pacote do selo
@@ -1054,6 +1071,28 @@ export function SellPackageSheet({
     setPicking(false);
     const tomorrow = shortcuts.find((s) => s.key === "tomorrow");
     if (on && !when && tomorrow) setWhen({ date: tomorrow.date, time: tomorrow.time });
+  }
+
+  /** Venda concluída: pergunta como marcar as sessões, ou fecha como sempre. */
+  async function finish(clientPackageId: string, sessions: number, expiresOn?: string) {
+    const t = list?.find((x) => x.id === pick);
+    if (askSessions && sessions >= 2 && t?.services?.length) {
+      // Renovação: o horário fixo já passou para o pacote novo na própria venda, não há o que perguntar
+      const slot = await loadClientFixedSlot(clientId).catch(() => null);
+      if (!(slot?.ok && slot.data?.clientPackageId === clientPackageId)) {
+        setSold({
+          id: clientPackageId,
+          name: t.name,
+          sessions,
+          priceCents: t.pricedCents,
+          services: t.services,
+          expiresOn,
+        });
+        return;
+      }
+    }
+    setOpen(false);
+    reset();
   }
 
   function sell() {
@@ -1082,8 +1121,7 @@ export function SellPackageSheet({
         setUnsent({ id: r.data.clientPackageId, code: UNSENT_CODE[link] });
         return;
       }
-      setOpen(false);
-      reset();
+      await finish(r.data.clientPackageId, r.data.sessions, r.data.expiresOn);
       if (link === "scheduled" && when) notify.success(`Link agendado para ${first}`, `Sai ${whenSummary(when)}.`);
       else if (link === "sent") notify.success(`Venda feita. Link enviado para ${first}`);
       else notify.success(`Pacote vendido para ${first}: ${r.data.sessions} sessões até ${r.data.expiresOn}`);
@@ -1100,10 +1138,10 @@ export function SellPackageSheet({
         setUnsent({ id, code: r && !r.ok ? r.code : "NETWORK" });
         return;
       }
-      setOpen(false);
-      reset();
       notify.success(`Link enviado para ${first}`);
       onSold();
+      await finish(id, list?.find((x) => x.id === pick)?.sessionsTotal ?? 0);
+      setUnsent(null);
     });
   }
 
@@ -1124,232 +1162,257 @@ export function SellPackageSheet({
         <Drawer.Content className={sheet(side)}>
           <SidePanelClose />
           <div className={SHEET_SCROLL}>
-            <Drawer.Title className="pb-1 text-xl font-bold">
-              {asking ? "Vender pacote" : `Vender pacote para ${first}`}
-            </Drawer.Title>
-            <Drawer.Description className="pb-4 text-sm font-semibold text-muted">
-              {asking
-                ? "Para quem?"
-                : isLink
-                  ? later
-                    ? "O link sai sozinho no horário escolhido."
-                    : "Ela paga pelo link. As sessões liberam quando cair."
-                  : "Pago agora. As sessões são usadas sozinhas ao agendar."}
-            </Drawer.Description>
-            {asking ? (
-              <div className="grid gap-2">
-                <input
-                  type="search"
-                  value={query}
-                  onChange={(e) => setQuery(e.target.value)}
-                  placeholder="Buscar cliente"
-                  aria-label="Buscar cliente"
-                  autoComplete="off"
-                  className={field}
-                />
-                <ul className="grid gap-1" aria-label="Clientes">
-                  {found.map((c) => (
-                    <li key={c.id}>
-                      <button
-                        type="button"
-                        onClick={() => {
-                          setChosen(c);
-                          resetLink();
-                        }}
-                        className="flex min-h-12 w-full items-center rounded-2xl bg-surface px-4 text-left font-bold hover:bg-soft"
-                      >
-                        {c.label}
-                      </button>
-                    </li>
-                  ))}
-                </ul>
-                {found.length === 0 ? (
-                  <p className="rounded-2xl bg-soft px-4 py-3 text-sm font-semibold">Nenhum cliente com esse nome.</p>
-                ) : null}
-              </div>
-            ) : unsent ? (
-              <div className="grid gap-3">
-                <p role="alert" className="rounded-2xl bg-wait-bg px-4 py-3 text-sm font-semibold text-wait">
-                  A venda está na carteira, mas o link não saiu. {messageFor(unsent.code)}
-                </p>
-                <button
-                  type="button"
-                  onClick={resend}
-                  disabled={pending}
-                  className="btn-tint flex min-h-13 items-center justify-center gap-2 rounded-full px-5 font-bold disabled:opacity-70"
-                >
-                  {pending ? <span className="spin" aria-hidden="true" /> : null}
-                  {pending ? "Enviando…" : "Reenviar link"}
-                </button>
-                <button
-                  type="button"
-                  onClick={() => setOpen(false)}
-                  className="btn-glass min-h-11 rounded-full px-5 font-bold"
-                >
-                  Fechar
-                </button>
-              </div>
-            ) : list === null && !error ? (
-              <div className="grid gap-2" aria-busy="true" aria-label="Carregando pacotes">
-                <div className="skel h-16 rounded-2xl" />
-                <div className="skel h-16 rounded-2xl" />
-              </div>
-            ) : list && list.length === 0 ? (
-              <p className="rounded-2xl bg-soft px-4 py-3 text-sm font-semibold">
-                Nenhum pacote à venda hoje.{" "}
-                <Link href="/planos?aba=pacotes" className="font-bold text-primary-text underline">
-                  Criar em Planos
-                </Link>
-              </p>
-            ) : list ? (
-              <div className="grid gap-3">
-                <div className="grid gap-2" role="radiogroup" aria-label="Pacote">
-                  {list.map((t) => (
-                    <button
-                      key={t.id}
-                      type="button"
-                      role="radio"
-                      aria-checked={pick === t.id}
-                      onClick={() => {
-                        setPick(t.id);
-                        setAmount(null);
-                      }}
-                      className="grid gap-2 rounded-2xl border-2 border-line bg-surface px-4 py-3 text-left aria-checked:border-primary aria-checked:bg-soft"
-                    >
-                      <span className="flex items-start gap-3">
-                        <span className="min-w-0 flex-1 font-bold">{t.name}</span>
-                        <span className="shrink-0 text-lg font-bold tabular-nums text-primary-text">
-                          {formatBRL(t.pricedCents)}
-                        </span>
-                      </span>
-                      <PackageChips t={t} />
-                    </button>
-                  ))}
-                </div>
-                <div className="grid gap-1">
-                  <p className="text-xs font-bold text-muted">Forma</p>
-                  <div className="flex gap-2" role="group" aria-label="Forma de pagamento do pacote">
-                    {PAYMENT_METHODS.map((m) => (
-                      <button
-                        key={m}
-                        type="button"
-                        aria-pressed={method === m}
-                        onClick={() => setMethod(method === m ? null : m)}
-                        className={chip}
-                      >
-                        {METHOD_LABEL[m]}
-                      </button>
-                    ))}
-                    {showLink ? (
-                      <button
-                        type="button"
-                        aria-pressed={method === "link"}
-                        onClick={() => setMethod(method === "link" ? null : "link")}
-                        className={chip}
-                      >
-                        Link
-                      </button>
+            {sold ? (
+              <SessionsChoice
+                client={{ id: clientId, name: clientName }}
+                pkg={sold}
+                onClose={() => {
+                  setOpen(false);
+                  reset();
+                }}
+              />
+            ) : (
+              <>
+                <Drawer.Title className="pb-1 text-xl font-bold">
+                  {asking ? "Vender pacote" : `Vender pacote para ${first}`}
+                </Drawer.Title>
+                <Drawer.Description className="pb-4 text-sm font-semibold text-muted">
+                  {asking
+                    ? "Para quem?"
+                    : isLink
+                      ? later
+                        ? "O link sai sozinho no horário escolhido."
+                        : "Ela paga pelo link. As sessões liberam quando cair."
+                      : "Pago agora. As sessões são usadas sozinhas ao agendar."}
+                </Drawer.Description>
+                {asking ? (
+                  <div className="grid gap-2">
+                    <input
+                      type="search"
+                      value={query}
+                      onChange={(e) => setQuery(e.target.value)}
+                      placeholder="Buscar cliente"
+                      aria-label="Buscar cliente"
+                      autoComplete="off"
+                      className={field}
+                    />
+                    <ul className="grid gap-1" aria-label="Clientes">
+                      {found.map((c) => (
+                        <li key={c.id}>
+                          <button
+                            type="button"
+                            onClick={() => {
+                              setChosen(c);
+                              resetLink();
+                            }}
+                            className="flex min-h-12 w-full items-center rounded-2xl bg-surface px-4 text-left font-bold hover:bg-soft"
+                          >
+                            {c.label}
+                          </button>
+                        </li>
+                      ))}
+                    </ul>
+                    {found.length === 0 ? (
+                      <p className="rounded-2xl bg-soft px-4 py-3 text-sm font-semibold">
+                        Nenhum cliente com esse nome.
+                      </p>
                     ) : null}
                   </div>
-                </div>
-                {isLink ? (
-                  <div className="grid gap-3 rounded-2xl bg-soft px-4 py-3">
-                    <PayoutChip onSoft />
-                    <div className="grid gap-1">
-                      <div className="flex items-baseline justify-between gap-2 text-xs font-bold text-muted">
-                        <label htmlFor={amountId}>Total a cobrar no link</label>
-                        <span className="font-semibold">pode mudar</span>
-                      </div>
-                      <input
-                        id={amountId}
-                        inputMode="numeric"
-                        value={amountText}
-                        onChange={(e) => setAmount(maskMoney(e.target.value))}
-                        placeholder="0,00"
-                        className={`${field} font-bold tabular-nums`}
-                      />
+                ) : unsent ? (
+                  <div className="grid gap-3">
+                    <p role="alert" className="rounded-2xl bg-wait-bg px-4 py-3 text-sm font-semibold text-wait">
+                      A venda está na carteira, mas o link não saiu. {messageFor(unsent.code)}
+                    </p>
+                    <button
+                      type="button"
+                      onClick={resend}
+                      disabled={pending}
+                      className="btn-tint flex min-h-13 items-center justify-center gap-2 rounded-full px-5 font-bold disabled:opacity-70"
+                    >
+                      {pending ? <span className="spin" aria-hidden="true" /> : null}
+                      {pending ? "Enviando…" : "Reenviar link"}
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() => setOpen(false)}
+                      className="btn-glass min-h-11 rounded-full px-5 font-bold"
+                    >
+                      Fechar
+                    </button>
+                  </div>
+                ) : list === null && !error ? (
+                  <div className="grid gap-2" aria-busy="true" aria-label="Carregando pacotes">
+                    <div className="skel h-16 rounded-2xl" />
+                    <div className="skel h-16 rounded-2xl" />
+                  </div>
+                ) : list && list.length === 0 ? (
+                  <p className="rounded-2xl bg-soft px-4 py-3 text-sm font-semibold">
+                    Nenhum pacote à venda hoje.{" "}
+                    <Link href="/planos?aba=pacotes" className="font-bold text-primary-text underline">
+                      Criar em Planos
+                    </Link>
+                  </p>
+                ) : list ? (
+                  <div className="grid gap-3">
+                    <div className="grid gap-2" role="radiogroup" aria-label="Pacote">
+                      {list.map((t) => (
+                        <button
+                          key={t.id}
+                          type="button"
+                          role="radio"
+                          aria-checked={pick === t.id}
+                          onClick={() => {
+                            setPick(t.id);
+                            setAmount(null);
+                          }}
+                          className="grid gap-2 rounded-2xl border-2 border-line bg-surface px-4 py-3 text-left aria-checked:border-primary aria-checked:bg-soft"
+                        >
+                          <span className="flex items-start gap-3">
+                            <span className="min-w-0 flex-1 font-bold">{t.name}</span>
+                            <span className="shrink-0 text-lg font-bold tabular-nums text-primary-text">
+                              {formatBRL(t.pricedCents)}
+                            </span>
+                          </span>
+                          <PackageChips t={t} />
+                        </button>
+                      ))}
                     </div>
                     <div className="grid gap-1">
-                      <p className="text-xs font-bold text-muted">Quando enviar</p>
-                      <div className="flex gap-2" role="group" aria-label="Quando enviar o link">
-                        <button type="button" aria-pressed={!later} onClick={() => chooseLater(false)} className={chip}>
-                          Agora
-                        </button>
-                        <button type="button" aria-pressed={later} onClick={() => chooseLater(true)} className={chip}>
-                          Agendar
-                        </button>
-                      </div>
-                    </div>
-                    {later ? (
-                      <div className="grid gap-2">
-                        <div className="flex flex-wrap gap-2" role="group" aria-label="Atalhos de horário">
-                          {shortcuts.map((s) => (
-                            <button
-                              key={s.key}
-                              type="button"
-                              aria-pressed={!picking && when?.date === s.date && when.time === s.time}
-                              onClick={() => {
-                                setPicking(false);
-                                setWhen({ date: s.date, time: s.time });
-                              }}
-                              className={`${chip} flex-none`}
-                            >
-                              {s.label}
-                            </button>
-                          ))}
+                      <p className="text-xs font-bold text-muted">Forma</p>
+                      <div className="flex gap-2" role="group" aria-label="Forma de pagamento do pacote">
+                        {PAYMENT_METHODS.map((m) => (
                           <button
+                            key={m}
                             type="button"
-                            aria-pressed={picking}
-                            onClick={() => setPicking(!picking)}
-                            className={`${chip} flex-none`}
+                            aria-pressed={method === m}
+                            onClick={() => setMethod(method === m ? null : m)}
+                            className={chip}
                           >
-                            Outra data
+                            {METHOD_LABEL[m]}
                           </button>
-                        </div>
-                        {picking ? <LinkWhenPicker value={when} onChange={setWhen} /> : null}
-                        {when ? (
+                        ))}
+                        {showLink ? (
                           <button
                             type="button"
-                            onClick={() => setPicking(true)}
-                            className="flex min-h-11 items-center justify-between gap-3 rounded-2xl bg-surface px-4 text-left focus-visible:outline-2 focus-visible:outline-solid focus-visible:outline-ring"
+                            aria-pressed={method === "link"}
+                            onClick={() => setMethod(method === "link" ? null : "link")}
+                            className={chip}
                           >
-                            <b className="tabular-nums">{whenSummary(when)}</b>
-                            <span className="text-xs font-semibold text-muted">toque para mudar</span>
+                            Link
                           </button>
                         ) : null}
+                      </div>
+                    </div>
+                    {isLink ? (
+                      <div className="grid gap-3 rounded-2xl bg-soft px-4 py-3">
+                        <PayoutChip onSoft />
+                        <div className="grid gap-1">
+                          <div className="flex items-baseline justify-between gap-2 text-xs font-bold text-muted">
+                            <label htmlFor={amountId}>Total a cobrar no link</label>
+                            <span className="font-semibold">pode mudar</span>
+                          </div>
+                          <input
+                            id={amountId}
+                            inputMode="numeric"
+                            value={amountText}
+                            onChange={(e) => setAmount(maskMoney(e.target.value))}
+                            placeholder="0,00"
+                            className={`${field} font-bold tabular-nums`}
+                          />
+                        </div>
+                        <div className="grid gap-1">
+                          <p className="text-xs font-bold text-muted">Quando enviar</p>
+                          <div className="flex gap-2" role="group" aria-label="Quando enviar o link">
+                            <button
+                              type="button"
+                              aria-pressed={!later}
+                              onClick={() => chooseLater(false)}
+                              className={chip}
+                            >
+                              Agora
+                            </button>
+                            <button
+                              type="button"
+                              aria-pressed={later}
+                              onClick={() => chooseLater(true)}
+                              className={chip}
+                            >
+                              Agendar
+                            </button>
+                          </div>
+                        </div>
+                        {later ? (
+                          <div className="grid gap-2">
+                            <div className="flex flex-wrap gap-2" role="group" aria-label="Atalhos de horário">
+                              {shortcuts.map((s) => (
+                                <button
+                                  key={s.key}
+                                  type="button"
+                                  aria-pressed={!picking && when?.date === s.date && when.time === s.time}
+                                  onClick={() => {
+                                    setPicking(false);
+                                    setWhen({ date: s.date, time: s.time });
+                                  }}
+                                  className={`${chip} flex-none`}
+                                >
+                                  {s.label}
+                                </button>
+                              ))}
+                              <button
+                                type="button"
+                                aria-pressed={picking}
+                                onClick={() => setPicking(!picking)}
+                                className={`${chip} flex-none`}
+                              >
+                                Outra data
+                              </button>
+                            </div>
+                            {picking ? <LinkWhenPicker value={when} onChange={setWhen} /> : null}
+                            {when ? (
+                              <button
+                                type="button"
+                                onClick={() => setPicking(true)}
+                                className="flex min-h-11 items-center justify-between gap-3 rounded-2xl bg-surface px-4 text-left focus-visible:outline-2 focus-visible:outline-solid focus-visible:outline-ring"
+                              >
+                                <b className="tabular-nums">{whenSummary(when)}</b>
+                                <span className="text-xs font-semibold text-muted">toque para mudar</span>
+                              </button>
+                            ) : null}
+                            <p className="text-xs font-semibold text-muted">
+                              Até lá, a venda fica na carteira como &quot;Link agendado&quot;. Dá para enviar antes ou
+                              cancelar.
+                            </p>
+                          </div>
+                        ) : null}
                         <p className="text-xs font-semibold text-muted">
-                          Até lá, a venda fica na carteira como &quot;Link agendado&quot;. Dá para enviar antes ou
-                          cancelar.
+                          Vai pelo WhatsApp para {phone}. Pix ou cartão, pelo Mercado Pago.
                         </p>
                       </div>
                     ) : null}
-                    <p className="text-xs font-semibold text-muted">
-                      Vai pelo WhatsApp para {phone}. Pix ou cartão, pelo Mercado Pago.
-                    </p>
+                    <button
+                      type="button"
+                      onClick={sell}
+                      disabled={pending || !pick || (isLink && !linkReady)}
+                      className="btn-tint mt-1 flex min-h-13 items-center justify-center gap-2 rounded-full px-5 font-bold disabled:opacity-70"
+                    >
+                      {pending ? <span className="spin" aria-hidden="true" /> : null}
+                      {pending
+                        ? "Vendendo…"
+                        : isLink
+                          ? later
+                            ? "Vender e agendar link"
+                            : "Vender e enviar link"
+                          : "Vender"}
+                    </button>
                   </div>
                 ) : null}
-                <button
-                  type="button"
-                  onClick={sell}
-                  disabled={pending || !pick || (isLink && !linkReady)}
-                  className="btn-tint mt-1 flex min-h-13 items-center justify-center gap-2 rounded-full px-5 font-bold disabled:opacity-70"
-                >
-                  {pending ? <span className="spin" aria-hidden="true" /> : null}
-                  {pending
-                    ? "Vendendo…"
-                    : isLink
-                      ? later
-                        ? "Vender e agendar link"
-                        : "Vender e enviar link"
-                      : "Vender"}
-                </button>
-              </div>
-            ) : null}
-            {error ? (
-              <p role="alert" className="mt-3 rounded-2xl bg-fail-bg px-4 py-3 text-sm font-semibold text-fail">
-                {messageFor(error)}
-              </p>
-            ) : null}
+                {error ? (
+                  <p role="alert" className="mt-3 rounded-2xl bg-fail-bg px-4 py-3 text-sm font-semibold text-fail">
+                    {messageFor(error)}
+                  </p>
+                ) : null}
+              </>
+            )}
           </div>
         </Drawer.Content>
       </Drawer.Portal>

@@ -1,7 +1,14 @@
+import type { Notice } from "./notice";
+
 /** Envio de mensagens de WhatsApp. A implementação real (Evolution) fica atrás desta porta. */
 export interface MessagingPort {
   /** Devolve o id da mensagem no WhatsApp (null se o provedor não informar), para o eco do webhook não duplicar. */
   sendText(toE164: string, text: string): Promise<{ id: string | null }>;
+  /**
+   * Aviso iniciado pelo salão. Evolution manda `notice.text`; a Meta escolhe entre o texto (janela de 24h aberta) e o
+   * modelo aprovado de `notice.kind` com `notice.vars`. Resposta a mensagem da cliente continua em `sendText`.
+   */
+  sendNotice(toE164: string, notice: Notice): Promise<{ id: string | null }>;
   /** Vídeo por URL pública, com legenda (usado pelo bot da Bubbly; os salões não mandam vídeo). */
   sendVideo?(toE164: string, url: string, caption: string): Promise<{ id: string | null }>;
   /** Foto avulsa da dona (JPEG em base64, sem guardar o arquivo em lugar nenhum), com legenda opcional. */
