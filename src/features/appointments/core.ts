@@ -1,12 +1,21 @@
 import { and, asc, eq, gte, inArray, isNull, lt, ne, sql } from "drizzle-orm";
 import type { Tx } from "@/db/client";
-import { appointmentServices, appointments, clientLedger, clients, fixedSlots, services } from "@/db/schema";
+import {
+  appointmentServices,
+  appointments,
+  clientLedger,
+  clients,
+  fixedSlots,
+  professionals,
+  services,
+} from "@/db/schema";
 import { bookableFor } from "@/features/services/team-core";
 import { lockTenant, overlapsBlock } from "@/features/blocks/core";
 import { undoConsumption } from "@/features/consumption/core";
 import { returnDue } from "@/features/returns/rules";
 import { defaultProfessionalId } from "@/features/team/professional";
 import {
+  moneyPayee,
   AUTO_DONE_REASON,
   appointmentPaidCents,
   lastPaymentMethod,
@@ -569,7 +578,11 @@ export async function setPayment(
   const credit = Math.max(0, (await appointmentPaidCents(tx, id)) - current);
   const wanted = payment ? Math.min(a.priceCents, payment.amountCents ?? a.priceCents) : 0;
   const target = Math.max(0, wanted - credit);
-  const sameMethod = !payment || payment.method === null || payment.method === a.paymentMethod;
+  // "Recebido por" mudou: anula e grava de novo na conta certa
+  const sameMethod =
+    !payment ||
+    ((payment.method === null || payment.method === a.paymentMethod) &&
+      (!payment.payee || payment.payee === (await moneyPayee(tx, id, current))));
   // Subiu (sinal → tudo): só a diferença, na forma escolhida agora (sinal no Pix e o resto em dinheiro, por ex.)
   if (payment && target > current) {
     await recordPayment(tx, {
@@ -578,6 +591,7 @@ export async function setPayment(
       appointmentId: id,
       amountCents: target - current,
       method: payment.method,
+      payee: payment.payee,
       createdBy,
     });
   } else if (target < current || !sameMethod) {
@@ -594,6 +608,7 @@ export async function setPayment(
           appointmentId: id,
           amountCents: part.amountCents,
           method: payment.method,
+          payee: payment.payee,
           createdBy: part.createdBy,
         });
     }
@@ -1240,6 +1255,7 @@ async function editDetailsIn(
           appointmentId: id,
           kind: "credit_in",
           amountCents: credited,
+          payee: await moneyPayee(sp, id, credited),
           reason: moveOut ? "Trocou o cliente do horário" : "Valor do atendimento baixou",
           createdBy,
         });
@@ -1251,6 +1267,7 @@ async function editDetailsIn(
           amountCents: credited,
           method: a.paymentMethod,
           createdBy,
+          payee: await moneyPayee(sp, id, credited),
         });
         if (r !== "ok") throw new Error("refund_failed");
       }
@@ -1303,6 +1320,8 @@ export function listDay(tx: Tx, [from, to]: [Date, Date], professionalId?: strin
       serviceName: serviceLabel,
       serviceColor: services.color,
       professionalId: appointments.professionalId,
+      /** Atendimento de quem aluga o espaço: o dinheiro é dela, não entra nos ganhos da dona (D1) */
+      rentBond: sql<boolean>`coalesce((select ${professionals.bond} = 'rent' from ${professionals} where ${professionals.id} = ${appointments.professionalId}), false)`,
       discountKind: appointments.discountKind,
       discountValue: appointments.discountValue,
       discountCents: appointments.discountCents,
@@ -1337,6 +1356,12 @@ export function listDay(tx: Tx, [from, to]: [Date, Date], professionalId?: strin
     )
     .orderBy(asc(appointments.startsAt));
 }
+
+/**
+ * Ganhos da dona (Painel, Agenda, Bolha): fora os atendimentos de quem aluga, cujo dinheiro é dela (D1).
+ * Só para somar; a agenda continua mostrando todos. A profissional que aluga soma os próprios sem passar por aqui.
+ */
+export const ownerMoneyRows = <T extends { rentBond: boolean }>(rows: T[]): T[] => rows.filter((r) => !r.rentBond);
 
 /** Previsto do dia: soma dos valores dos atendimentos que não foram cancelados nem faltaram. */
 export const forecastCents = (rows: { priceCents: number; status: Status }[]) =>

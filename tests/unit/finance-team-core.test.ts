@@ -8,6 +8,7 @@ const row = (id: string, name: string, over: Partial<CommissionRow> = {}): Commi
   bond: "partner",
   services: 0,
   receivedCents: 0,
+  heldCents: 0,
   professionalCents: 0,
   salonCents: 0,
   rentCents: 0,

@@ -29,12 +29,15 @@ export function PaySheet({
   open,
   onOpenChange,
   today,
+  reciboHref,
 }: {
   line: ClosingLine | null;
   payout: Payout | undefined;
   open: boolean;
   onOpenChange: (open: boolean) => void;
   today: string;
+  /** Recibo para impressão da linha paga */
+  reciboHref?: string;
 }) {
   return (
     <PayrollSheet
@@ -46,7 +49,7 @@ export function PaySheet({
       {line ? (
         // key: outra linha começa o formulário do zero
         line.status === "paid" ? (
-          <PaidSummary key={line.id} line={line} today={today} onDone={() => onOpenChange(false)} />
+          <PaidSummary key={line.id} line={line} today={today} reciboHref={reciboHref} onDone={() => onOpenChange(false)} />
         ) : (
           <PayForm key={line.id} line={line} payout={payout} today={today} onDone={() => onOpenChange(false)} />
         )
@@ -181,7 +184,17 @@ function PayForm({
   );
 }
 
-function PaidSummary({ line, today, onDone }: { line: ClosingLine; today: string; onDone: () => void }) {
+function PaidSummary({
+  line,
+  today,
+  reciboHref,
+  onDone,
+}: {
+  line: ClosingLine;
+  today: string;
+  reciboHref?: string;
+  onDone: () => void;
+}) {
   const router = useRouter();
   const [reason, setReason] = useState("");
   const [busy, setBusy] = useState(false);
@@ -217,6 +230,16 @@ function PaidSummary({ line, today, onDone }: { line: ClosingLine; today: string
           className="btn-glass flex min-h-12 items-center justify-center rounded-full font-bold"
         >
           Ver comprovante
+        </a>
+      ) : null}
+      {reciboHref ? (
+        <a
+          href={reciboHref}
+          target="_blank"
+          rel="noopener"
+          className="btn-glass flex min-h-12 items-center justify-center rounded-full font-bold"
+        >
+          Recibo
         </a>
       ) : null}
       {canUndo ? (

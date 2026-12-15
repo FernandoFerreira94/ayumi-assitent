@@ -48,6 +48,7 @@ export async function listProfessionals(tx: Tx) {
       color: professionals.color,
       active: professionals.active,
       position: professionals.position,
+      payrollPeriod: professionals.payrollPeriod,
       phone: professionals.phoneE164,
       photoUpdatedAt: professionals.photoUpdatedAt,
     })

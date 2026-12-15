@@ -609,7 +609,7 @@ export function BookingSteps(p: BookingStepsProps) {
           pay.choice === "request" && depositCents
             ? {
                 cents: depositCents,
-                pixKey: extras?.message.pixKey,
+                pixKey: extras?.message.proPixKeys?.[pro] ?? extras?.message.pixKey,
                 full: depositCents >= owedCents,
                 laterAt: linkAt ? toInstant(linkAt.date, linkAt.time) : null,
               }

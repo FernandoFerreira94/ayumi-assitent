@@ -73,7 +73,12 @@ export const isMethod = (v: unknown): v is PaymentMethod =>
   typeof v === "string" && (PAYMENT_METHODS as readonly string[]).includes(v);
 
 /** Pagamento escolhido: `amountCents` null = o valor todo; um número menor que o total = sinal. */
-export type PaymentInput = { method: PaymentMethod | null; amountCents?: number | null };
+export type PaymentInput = {
+  method: PaymentMethod | null;
+  amountCents?: number | null;
+  /** "Recebido por" em atendimento de quem aluga; sem isso vale o padrão do vínculo */
+  payee?: "salon" | "professional";
+};
 /** "Pedir sinal": valor pedido à cliente (não pago). */
 export type DepositRequest = { requestCents: number };
 

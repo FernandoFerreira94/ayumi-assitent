@@ -2,6 +2,7 @@ import { render, screen, within } from "@testing-library/react";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import { DEFAULT_HOURS } from "@/features/hours/slots";
 import type { TeamMember } from "@/features/team/TeamList";
+import { DEFAULT_TERMS } from "@/features/team/terms";
 
 vi.mock("@/features/team/actions", () => ({
   addProfessionalFull: vi.fn(),
@@ -55,6 +56,31 @@ describe("TeamList com ?p=", () => {
     list("p-lu");
     const sheet = await screen.findByRole("dialog");
     expect(within(sheet).getByRole("region", { name: "Perfil de Lu" })).toBeInTheDocument();
+  });
+
+  it("aluguel: o faturamento dela não aparece (valor nulo, sem quebrar a lista)", () => {
+    const month = {
+      services: 3,
+      receivedCents: null,
+      professionalCents: null,
+      salonCents: null,
+      rentCents: 30000,
+      salaryCents: null,
+      workedDays: 3,
+      direction: "receive_from_professional" as const,
+      balanceCents: -30000,
+    };
+    render(
+      <TeamList
+        team={[{ ...member("p-lu", "Lu"), terms: { ...DEFAULT_TERMS, bond: "rent" }, month }]}
+        adminInvites={[]}
+        canInviteAdmin
+        viewer="owner"
+        commissionEnabled
+      />,
+    );
+    expect(screen.getAllByText(/Lu/).length).toBeGreaterThan(0);
+    expect(screen.queryByText(/Recebido/)).toBeNull();
   });
 
   it("id que não é da equipe não abre nada", () => {

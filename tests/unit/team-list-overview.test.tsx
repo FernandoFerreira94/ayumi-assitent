@@ -175,7 +175,7 @@ describe("Equipe: lista com resumo + perfil", () => {
     list();
     fireEvent.click(profile("Bia").getByRole("button", { name: /Editar Vínculo/ }));
     const sheet = within(await screen.findByRole("dialog"));
-    expect(sheet.getByRole("radiogroup", { name: "Vínculo" })).toContainElement(document.activeElement as HTMLElement);
+    expect(sheet.getByRole("radiogroup", { name: "Como trabalha" })).toContainElement(document.activeElement as HTMLElement);
   });
 
   it("celular: tocar na linha abre o perfil numa folha; Cancelar na edição volta para ele", async () => {

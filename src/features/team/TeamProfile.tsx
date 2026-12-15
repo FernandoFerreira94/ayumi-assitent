@@ -136,7 +136,7 @@ export function TeamProfile({
               {change == null ? "novo" : `${change >= 0 ? "▲" : "▼"} ${Math.abs(change)}%`}
             </p>
           </div>
-          {money && money.kind !== "received" && t.month ? (
+          {money && money.kind !== "received" && t.month && t.month.receivedCents != null ? (
             <div className={card}>
               <p className={label}>Recebido</p>
               <p className="text-xl font-bold tabular-nums">{brlShort(t.month.receivedCents)}</p>

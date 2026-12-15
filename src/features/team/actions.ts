@@ -1,5 +1,6 @@
 "use server";
 
+import { PAYROLL_PERIODS, type PayrollPeriodKind } from "@/features/payroll/period";
 import { revalidatePath } from "next/cache";
 import { cookies, headers } from "next/headers";
 import { eq, sql } from "drizzle-orm";
@@ -45,7 +46,8 @@ import { requireSession } from "@/lib/session";
 import { isEmailAllowed } from "@/lib/allowed-emails";
 import { canAs, ownAgendaId } from "./permissions";
 import { teamInvitePreview } from "./invite-server";
-import { PAYOUT_METHODS, validatePayout } from "./payout";
+import { PAYOUT_METHODS, PIX_KEY_MAX, validatePayout } from "./payout";
+import { normalizePixKey } from "@/features/wallet/pix-brcode";
 import { BONDS, RENT_PERIODS, validateTerms, type Terms } from "./terms";
 import { SERVICE_COLORS, type ServiceColor } from "@/features/services/catalog";
 import { setSetupFlags } from "@/features/salon/features";
@@ -199,7 +201,7 @@ const termsSchema = z.object({
 
 /**
  * Vínculo, comissão e onde cai o dinheiro de uma profissional: só a dona (`team.terms`). O mês todo passa a ser
- * calculado pelo vínculo novo (sem histórico no v1). Conta da profissional: `NEEDS_MERCADO_PAGO` até o segmento 5.
+ * calculado pelo vínculo novo (sem histórico no v1). Onde cai o dinheiro vem do vínculo (`payoutToOf`).
  */
 export async function saveTerms(professionalId: string, terms: Terms): Promise<ActionResult> {
   const p = termsSchema.safeParse(terms);
@@ -220,6 +222,30 @@ export async function saveTerms(professionalId: string, terms: Terms): Promise<A
     });
     if (res.ok) revalidatePath("/equipe");
     return res;
+  } catch {
+    return fail("UNKNOWN");
+  }
+}
+
+/** "Pagar a cada" de uma profissional; null volta ao padrão do salão. Só a dona. */
+export async function setProfessionalPeriod(professionalId: string, period: PayrollPeriodKind | null): Promise<ActionResult> {
+  const p = z.object({ id: idSchema, period: z.enum(PAYROLL_PERIODS).nullable() }).safeParse({ id: professionalId, period });
+  if (!p.success) return fail("VALIDATION", "period");
+  const me = await writableOrReadOnly();
+  if (!me.ok) return fail("ACCOUNT_READ_ONLY");
+  if (!canAs(me, "team.terms")) return fail("FORBIDDEN");
+  try {
+    const rows = await withTenant(me.tenantId, (tx) =>
+      tx
+        .update(professionals)
+        .set({ payrollPeriod: p.data.period })
+        .where(eq(professionals.id, p.data.id))
+        .returning({ id: professionals.id }),
+    );
+    if (rows.length === 0) return fail("NOT_FOUND");
+    revalidatePath("/equipe");
+    revalidatePath("/pagamentos");
+    return ok();
   } catch {
     return fail("UNKNOWN");
   }
@@ -249,6 +275,33 @@ export async function savePayout(
   try {
     const res = await withTenant(me.tenantId, (tx) => writePayout(tx, professionalId, valid.data));
     if (res.ok) revalidatePath("/equipe");
+    return res;
+  } catch {
+    return fail("UNKNOWN");
+  }
+}
+
+/**
+ * "Seu Pix para o sinal": quem aluga grava a própria chave. A profissional vem do login, nunca do navegador, e só
+ * vale para aluguel: nos outros vínculos "Como recebe" é a dona quem paga, e só ela muda.
+ */
+export async function saveMyPix(key: string): Promise<ActionResult> {
+  const p = z.string().trim().max(PIX_KEY_MAX).safeParse(key);
+  if (!p.success || !normalizePixKey(p.data)) return fail("VALIDATION", "details");
+  const me = await writableOrReadOnly();
+  if (!me.ok) return fail("ACCOUNT_READ_ONLY");
+  const own = me.professionalId;
+  if (!own || !canAs(me, "payroll.own", own)) return fail("FORBIDDEN");
+  try {
+    const res = await withTenant(me.tenantId, async (tx) => {
+      const [pro] = await tx.select({ bond: professionals.bond }).from(professionals).where(eq(professionals.id, own));
+      if (pro?.bond !== "rent") return fail("FORBIDDEN");
+      return writePayout(tx, own, { method: "pix", details: p.data });
+    });
+    if (res.ok) {
+      revalidatePath("/meus-numeros");
+      revalidatePath("/equipe");
+    }
     return res;
   } catch {
     return fail("UNKNOWN");

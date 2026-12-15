@@ -245,7 +245,7 @@ export const professionals = pgTable(
     salaryCents: integer("salary_cents"),
     rentCents: integer("rent_cents"),
     rentPeriod: text("rent_period").$type<"day" | "week" | "month">(),
-    /** Onde cai o dinheiro: conta do salão (padrão) ou da profissional (precisa do Mercado Pago dela) */
+    /** Onde cai o dinheiro do cliente (0140): vem do vínculo (aluguel = profissional, os outros = salão) */
     payoutTo: text("payout_to").$type<"salon" | "professional">().notNull().default("salon"),
     /** Última vez que a dona salvou o vínculo (passo a passo do salão Empresa) */
     termsSavedAt: timestamp("terms_saved_at", { withTimezone: true }),
@@ -254,6 +254,8 @@ export const professionals = pgTable(
     /** Como a dona paga a profissional (0100) e o detalhe (chave Pix etc.), até 200 caracteres */
     payoutMethod: text("payout_method").$type<"pix" | "cash" | "transfer" | "other">(),
     payoutDetails: text("payout_details"),
+    /** De quanto em quanto tempo ela é paga (0140); null = padrão do salão */
+    payrollPeriod: text("payroll_period").$type<"weekly" | "biweekly" | "semimonthly" | "monthly">(),
     /** Cadastro completo e primeiro acesso (0143) */
     fullName: text("full_name"),
     birthDate: date("birth_date"),
@@ -826,6 +828,8 @@ export const clientLedger = pgTable(
     /** Taxa do cartão gravada no pagamento (0116); a anulação copia o valor negativo */
     feeCents: integer("fee_cents").notNull().default(0),
     clientPackageId: uuid("client_package_id"),
+    /** Quem ficou com o dinheiro (0140): "professional" só em atendimento de quem aluga */
+    payee: text("payee").$type<"salon" | "professional">().notNull().default("salon"),
     createdBy: text("created_by"),
     occurredAt: timestamp("occurred_at", { withTimezone: true }).notNull().defaultNow(),
     createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
@@ -1419,7 +1423,7 @@ export const depositProofs = pgTable(
   ],
 );
 
-/** Fechamento de um período da equipe (0100). Um por salão e início de período. */
+/** Fechamento de um período (0100). Desde a 0140 é por profissional; os antigos, do salão inteiro, ficam com null. */
 export const payrollClosings = pgTable(
   "payroll_closings",
   {
@@ -1427,6 +1431,7 @@ export const payrollClosings = pgTable(
     tenantId: uuid("tenant_id")
       .notNull()
       .references(() => tenants.id, { onDelete: "cascade" }),
+    professionalId: uuid("professional_id").references(() => professionals.id),
     periodStart: date("period_start").notNull(),
     periodEnd: date("period_end").notNull(),
     closedAt: timestamp("closed_at", { withTimezone: true }).notNull().defaultNow(),
@@ -1434,7 +1439,14 @@ export const payrollClosings = pgTable(
     closedBy: text("closed_by").notNull(),
     status: text("status").$type<"open" | "settled">().notNull().default("open"),
   },
-  (t) => [unique("payroll_closings_tenant_start").on(t.tenantId, t.periodStart)],
+  (t) => [
+    uniqueIndex("payroll_closings_tenant_pro_start")
+      .on(t.tenantId, t.professionalId, t.periodStart)
+      .where(sql`professional_id IS NOT NULL`),
+    uniqueIndex("payroll_closings_tenant_start_legacy")
+      .on(t.tenantId, t.periodStart)
+      .where(sql`professional_id IS NULL`),
+  ],
 );
 
 /** Uma profissional dentro de um fechamento (0100): o que entrou, a parte dela e o total a pagar/receber. */

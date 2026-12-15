@@ -5,7 +5,7 @@ import { revalidatePath } from "next/cache";
 import { cookies } from "next/headers";
 import { z } from "zod";
 import { getDb, withTenant } from "@/db/client";
-import { appointments, clients, paymentsOnline, services, tenants } from "@/db/schema";
+import { appointments, clients, paymentsOnline, professionals, services, tenants } from "@/db/schema";
 import { fail, ok, type ActionResult } from "@/lib/errors";
 import { requireTenant } from "@/lib/tenant";
 import { mayEditAppointments } from "@/features/team/guard";
@@ -14,7 +14,7 @@ import { suggestProfessional } from "./suggest-professional";
 import { AGENDA_FILTER_COOKIE, bookingProfessionalId } from "@/features/team/agenda-scope";
 import { loadAgendaScope, withWeeks } from "@/features/team/agenda-scope-server";
 import { writableOrReadOnly } from "@/lib/writable";
-import { getWalletSettings, owedCentsSql, paidCentsSql } from "@/features/wallet/core";
+import { livePaidCents, moneyPayee,  getWalletSettings, owedCentsSql, paidCentsSql } from "@/features/wallet/core";
 import { syncAppointmentSafe } from "@/features/google/server";
 import { sendBookingMessage, type BookingMessageResult } from "@/features/messaging/booking-send";
 import { sendRescheduleNotice } from "@/features/messaging/reschedule-send";
@@ -324,6 +324,8 @@ export type BookingExtras = {
     name: string | null;
     fullName: boolean;
     pixKey: string | null;
+    /** Chave Pix de quem aluga, por profissional (troca a do salão na prévia). */
+    proPixKeys?: Record<string, string>;
     /** "Sessão 3 de 6 do seu pacote" vai na mensagem (Ajustes > Mensagens) */
     packageLine: boolean;
     /** WhatsApp ligado e mensagem de agendamento ativa: agendar manda algo para a cliente. */
@@ -357,6 +359,11 @@ export async function bookingExtras(): Promise<ActionResult<BookingExtras>> {
           })
           .from(tenants)
           .where(eq(tenants.id, tenantId));
+        // Quem aluga recebe no Pix dela: a prévia da folha troca a chave conforme a profissional escolhida
+        const renters = await tx
+          .select({ id: professionals.id, key: professionals.payoutDetails })
+          .from(professionals)
+          .where(and(eq(professionals.bond, "rent"), eq(professionals.payoutMethod, "pix")));
         return {
           recentClientIds: recent.map((r) => r.clientId),
           message: {
@@ -364,6 +371,7 @@ export async function bookingExtras(): Promise<ActionResult<BookingExtras>> {
             name: t?.name ?? null,
             fullName: t?.fullName ?? false,
             pixKey: t?.pixKey ?? null,
+            proPixKeys: Object.fromEntries(renters.flatMap((r) => (r.key?.trim() ? [[r.id, r.key.trim()]] : []))),
             packageLine: t?.packageLine ?? true,
             sends: !!t?.connected && t.bookingOn !== false,
           },
@@ -818,7 +826,31 @@ const paymentInput = z.object({
   amountCents: z.number().int().positive().max(10_000_000).nullable().optional(),
   /** Sinal pedido que agora foi recebido: avisar a cliente no WhatsApp (sai depois do Desfazer) */
   notifyClient: z.boolean().optional(),
+  /** "Recebido por" (atendimento de quem aluga) */
+  payee: z.enum(["salon", "professional"]).optional(),
 });
+
+/** Para a folha de pagamento: quem aluga e quem está com o dinheiro. Null = atendimento do salão. */
+export async function payeeChoice(id: string): Promise<ActionResult<{ name: string; payee: "salon" | "professional" } | null>> {
+  const me = await writableOrReadOnly();
+  if (!me.ok) return fail("ACCOUNT_READ_ONLY");
+  if (!z.string().uuid().safeParse(id).success) return fail("VALIDATION");
+  try {
+    return await withTenant(me.tenantId, async (tx) => {
+      if (!(await mayEditAppointments(tx, me, [id]))) return fail("FORBIDDEN");
+      const [a] = await tx
+        .select({ bond: professionals.bond, name: professionals.displayName })
+        .from(appointments)
+        .innerJoin(professionals, eq(professionals.id, appointments.professionalId))
+        .where(eq(appointments.id, id));
+      if (a?.bond !== "rent") return ok(null);
+      const paid = await livePaidCents(tx, id);
+      return ok({ name: a.name, payee: paid > 0 ? await moneyPayee(tx, id, paid) : ("professional" as const) });
+    });
+  } catch {
+    return fail("UNKNOWN");
+  }
+}
 
 /** Marca ou desmarca o pagamento da cliente (no detalhe do atendimento ou no Financeiro). */
 export async function updatePayment(input: {
@@ -827,6 +859,7 @@ export async function updatePayment(input: {
   method?: string | null;
   amountCents?: number | null;
   notifyClient?: boolean;
+  payee?: "salon" | "professional";
 }): Promise<ActionResult> {
   const me = await writableOrReadOnly();
   if (!me.ok) return fail("ACCOUNT_READ_ONLY");
@@ -840,7 +873,9 @@ export async function updatePayment(input: {
       const r = await setPayment(
         tx,
         p.data.id,
-        p.data.paid ? { method: p.data.method ?? null, amountCents: p.data.amountCents ?? null } : null,
+        p.data.paid
+          ? { method: p.data.method ?? null, amountCents: p.data.amountCents ?? null, payee: p.data.payee }
+          : null,
         userId,
       );
       // Sinal pedido coberto agora: confirma o horário e, com o aviso ligado, a cliente recebe "Recebi seu sinal"
@@ -854,8 +889,8 @@ export async function updatePayment(input: {
     revalidatePath("/pendencias");
     revalidatePath("/financeiro");
     return ok();
-  } catch {
-    return fail("UNKNOWN");
+  } catch (e) {
+    return e instanceof Error && e.message === "PAYEE_NOT_ALLOWED" ? fail("VALIDATION", "payee") : fail("UNKNOWN");
   }
 }
 

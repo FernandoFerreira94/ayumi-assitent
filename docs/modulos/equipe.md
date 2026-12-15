@@ -169,6 +169,11 @@
 - Papel nas ações vindas da main: `billing/*`, `savePublicSettings`, `togglePublicBooking` e `savePackageNudge` = só a dona (`billing.manage` / `salon.settings`); aprovar/recusar pedido do link e lista de espera = dona e gerente (`agenda.edit`). Ações públicas (`/s/[slug]`) não têm login (o salão vem do slug) e as de admin do Bubbly seguem com `requireAdmin`. Receita (`saveRecipeAction`) já checava `canEditRecipe`; fichas ficam liberadas a quem gerencia clientes.
 - Desconectar o Google de uma profissional apaga os blocos dela; os vínculos cliente-contato (`clients.google_*`, do salão, sem coluna de profissional) só são esquecidos quando não resta nenhuma conta Google no salão.
 
+## Folha da profissional: "Como trabalha" (pagamentos da equipe)
+- Só a dona vê: vínculo (Funcionária, Parceira, Aluguel do espaço), "Pagar a cada" (`setProfessionalPeriod`; escolher o padrão do salão grava null; só com a comissão ligada), "Cliente paga em" e "Como recebe". No aluguel: aviso de privacidade e "Este mês" sem o "Recebido" (o faturamento é dela). Os valores nem saem do servidor: `team/commission.monthSummaryOf` manda `receivedCents`, `professionalCents` e `salonCents` como null no aluguel (a tabela da Equipe mostra "—").
+- "Cliente paga em" usa `team/payout.ownPixKey`, a mesma regra de `payments/receiver.receiverOf`: aluguel com Pix em "Como recebe" = Pix dela; o resto = conta do salão.
+- `saveMyPix(chave)`: quem aluga grava a própria chave em Meus números (`payroll.own`, profissional do login, só vínculo `rent`, chave reconhecida por `wallet/pix-brcode.normalizePixKey`). Nos outros vínculos "Como recebe" é só da dona (`savePayout`).
+
 
 ## Recepção (13/12, migration 0139)
 - Papel `reception` em `memberships.role` e `team_invites.role`; profissional ligada é opcional ("Também atende clientes"). Cor teal `#0f8b8d`.

@@ -266,6 +266,10 @@ Plano: `docs/superpowers/plans/2026-12-08-venda-pacote-link-agendado.md`. Mesmo 
 
 - **Forma de receber (chip, 10/12):** `payments/payout.ts` (`payoutOf`, mesma regra do envio: MP escolhido + `MP_ENABLED` + conta ativa, senão chave Pix) e `ui/PayoutChip.tsx` (`PayoutChip`, `usePayout`, ação `payoutAction`). Aparece onde se pede sinal/link: folha do Sinal no agendar, "Cobrar sinal" em Mensagens ao cliente, quadro do cartão (`OnlineDepositStatus`), link agendado, pacote por link, "Mandar novo link" em Pagamentos. Sem forma configurada vira aviso com atalho para `/pagamentos?aba=configurar`. Chave Pix sempre mascarada. Telas novas que pedem pagamento devem usar o mesmo chip.
 
+## Quem recebeu (pagamentos da equipe, migration 0140)
+- `client_ledger.payee` = `salon` | `professional` (padrão `salon`; `professional` só em atendimento de quem aluga; a anulação copia o do original). Crédito do cliente e sessão de pacote ficam sempre `salon`.
+- Quem recebe o sinal ou o link: `payments/receiver.receiverOf`. O Movimentos do salão (`payments/statement`) não lista nem soma `professional`; quem aluga vê o dela em Meus números > Meus recebimentos (`payroll/queries.myReceiptsOf`).
+
 ## Horário fixo (13/12, migration 0136)
 
 Em equipe (Empresa): a regra não guarda profissional. `slotProfessional` escolhe a do último atendimento da série, senão a do último da cliente, senão a primeira ativa da equipe, sempre dentro das que o pacote aceita; agenda, bloqueio, conflito e marcação usam a dela. Profissional logada só marca para cliente do recorte dela (a série fica com ela) e só muda, encerra ou resolve a série que atende. Aviso do robô: dona, gerente e quem atende.
