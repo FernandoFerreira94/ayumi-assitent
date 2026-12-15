@@ -48,7 +48,8 @@ import { PAYMENT_METHODS, parsePayment } from "./payment";
 import { dayVersion } from "./version";
 import { isPastMove } from "./reschedule-rules";
 import { clampOpenDepositCharge } from "@/features/payments/charges";
-import { bookingOptions, type BookingOptions } from "./options";
+import { bookingOptions, serviceOptionsByPro, type BookingOptions } from "./options";
+import { bookableFor, teamServices } from "@/features/services/team-core";
 import { candidateDays, pickRescheduleOptions, type SlotOption } from "./reschedule-options";
 import type { DatePref } from "@/features/messaging/date-pref";
 import { parseDiscount, parseExtraCents, stripThousands } from "./pricing";
@@ -75,7 +76,7 @@ export async function loadBookingOptions(): Promise<ActionResult<BookingOptions>
   try {
     // Com 2+ profissionais, cada opção leva o expediente dela (o aviso de fora usa o de quem atende)
     const scope = await withWeeks(me.tenantId, await loadAgendaScope(me));
-    const [clients, services, hours, wallet] = await withTenant(
+    const [clients, services, hours, wallet, byPro] = await withTenant(
       me.tenantId,
       async (tx) =>
         [
@@ -84,10 +85,12 @@ export async function loadBookingOptions(): Promise<ActionResult<BookingOptions>
           await listBookable(tx),
           await getHours(tx, scope.defaultId),
           await getWalletSettings(tx),
+          await teamServices(tx, [...new Set([...scope.choices.map((c) => c.id), ...(scope.defaultId ? [scope.defaultId] : [])])]),
         ] as const,
     );
     return ok({
       ...bookingOptions(clients, services),
+      servicesByPro: serviceOptionsByPro(byPro),
       week: hours,
       depositPct: wallet.depositPct,
       professionals: scope.choices,
@@ -136,7 +139,7 @@ export async function bookingSlots(
     const prof = bookingProfessionalId(await loadAgendaScope(me), professionalId);
     return ok(
       await withTenant(me.tenantId, async (tx) => {
-        const list = (await listBookable(tx)).filter((s) => ids.data.includes(s.id));
+        const list = (await bookableFor(tx, prof)).filter((s) => ids.data.includes(s.id));
         const week = await getHours(tx, prof);
         const day = week[weekdayOf(date)];
         if (!list.length || !day) return { slots: [], reserved: [], closed: !day };
@@ -288,7 +291,7 @@ export async function bookingConflict(input: {
     const prof = bookingProfessionalId(await loadAgendaScope(me), input.professionalId);
     return ok(
       await withTenant(me.tenantId, async (tx) => {
-        const list = (await listBookable(tx)).filter((s) => serviceIds.includes(s.id));
+        const list = (await bookableFor(tx, prof)).filter((s) => serviceIds.includes(s.id));
         const bufferMin = list.length ? Math.max(...list.map((s) => s.bufferMin)) : 0;
         const startsAt = toInstant(date, time);
         const blockedUntil = new Date(startsAt.getTime() + (durationMin + bufferMin) * 60_000);
@@ -495,6 +498,7 @@ export async function createAppointment(_prev: ActionResult<{ id: string }> | nu
         packageId,
         replace,
         professionalId,
+        teamPricing: true,
         useBirthdayGift: !sale && formData.get("useBirthdayGift") === "1",
         waitlistEntryId: waitlistEntry.success ? waitlistEntry.data : undefined,
       });
