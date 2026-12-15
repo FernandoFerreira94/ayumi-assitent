@@ -35,6 +35,12 @@ O Google não deixa entrar dentro da WebView. Fluxo (`features/native/handoff-co
 - Permissões: Android `READ_CONTACTS` + `WRITE_CONTACTS` (o plugin pede as duas no mesmo alias; um só aviso); iPhone `NSContactsUsageDescription`. Negou: toast mandando liberar em Ajustes.
 - Lojas: declarar contatos na Segurança dos dados (Play) e na privacidade do app (Apple): coletados só os escolhidos, para cadastro de clientes, sem compartilhar.
 
+## Widget da tela inicial (Android, 15/12)
+- Plugin Capacitor **local** (não vem do npm): `BubblyWidget`, em `mobile/android/app/src/main/java/br/app/bubbly/widget/WidgetPlugin.java`, registrado em `MainActivity` **antes** do `super.onCreate`. Web: `features/native/widget.ts` (`widgetPlugin()` é `null` fora do Android e em app antigo sem o plugin, então nada acontece). Ficha completa: [widget.md](widget.md).
+- Manifesto: receiver `AgendaWidget` (`exported=false`), service `WidgetSyncJob` (`BIND_JOB_SERVICE`) e permissão `ACCESS_NETWORK_STATE`. Sem permissão nova de dado do usuário.
+- **Segurança dos dados (Play):** o aparelho guarda uma chave de leitura do widget (escopo `widget`) e a última agenda (primeiro nome do cliente, serviço, horário) em `SharedPreferences` privado (`bubbly_widget`). Ela fica **fora de qualquer cópia de segurança**: excluída em `backup_rules.xml` (`fullBackupContent`) e em `data_extraction_rules.xml` (nuvem e transferência entre aparelhos). Sai do aparelho só para `GET /api/v1/widget/agenda` no domínio do app, por HTTPS. Na declaração de Segurança dos dados, o widget cabe em "dados do app (nomes de clientes cadastrados pela própria usuária), coletados para a função do app, não compartilhados"; **conferir** o texto da declaração antes de publicar o build com o widget. Sair da conta apaga a chave e a agenda do aparelho.
+- Lojas: o build com o widget só entra por Codemagic com OK do Fernando. O `android-debug` agora roda `./gradlew testDebugUnitTest` (passo "Testes do widget") antes do `Build`.
+
 ## Avisos nativos (Bloco 3)
 - Plugin `@capacitor/push-notifications`. Cliente: `features/native/push.ts` (`registerNativePush`, canal Android "avisos"), tela `features/push/NativePushToggle.tsx` (Ajustes > Notificações escolhe sozinho entre Web Push e nativo).
 - Servidor: `push/fcm.ts` (FCM HTTP v1, conta de serviço) e `push/apns.ts` (HTTP/2, chave .p8). Inscrição na mesma `push_subscriptions`, endpoint `fcm:<token>` ou `apns:<token>` (sem migration).
