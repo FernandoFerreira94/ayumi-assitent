@@ -36,7 +36,7 @@ Estados: PRÓXIMO, AGORA, ÚLTIMO DO DIA, LIVRE, TUDO ATENDIDO, vazio e SIGNED_O
 
 - Job periódico a cada 30 min (`JobScheduler`, id 4101, exige rede) e job imediato (id 4102).
 - Alarme inexato (`AlarmManager.set`, RTC) na próxima virada de horário: redesenha com o payload guardado, sem rede.
-- `refreshNow` ao abrir o app, ao entrar/sair da conta (`link`/`unlink`) e em `MainActivity.onStop` (marcou algo e foi para a tela inicial: o widget atualiza em segundos).
+- `refreshNow` em `MainActivity.onStop` (marcou algo e foi para a tela inicial: o widget atualiza em segundos), em `onUpdate` do widget e ao entrar/sair da conta (`link`/`unlink`).
 - `WidgetHttp.decide`: 200 com JSON válido grava; 200 em HTML (Wi-Fi com página de login), vazio, 302/429/500 e 401 que não seja `{"erro":"desligado"}` mantêm a última agenda; só o 401 `desligado` limpa o aparelho. Corpo máximo 256 KB, sem redirect, 10 s.
 - Sair da conta durante uma busca: a resposta atrasada não regrava (`savePayloadIf` compara a chave capturada antes).
 - Troca de conta: o plugin apaga a agenda da anterior; se emitir a chave nova falhar, o widget fica desligado.
@@ -54,3 +54,10 @@ Estados: PRÓXIMO, AGORA, ÚLTIMO DO DIA, LIVRE, TUDO ATENDIDO, vazio e SIGNED_O
 ## Não testado
 
 Provado só no emulador API 36. **Não testado:** API 24-30 (e o seletor de widgets nelas); modo avião real (simulado tirando o `adb reverse` e envelhecendo `vistoEm`); revogação (`revoked_at`) de ponta a ponta ao sair da conta (o build local não tem Firebase e o `PushNotifications.unregister` derruba o app antes); SIGNED_OUT no escuro. Ao trocar de conta a chave anterior só é descartada no aparelho, não revogada no servidor (sai sozinha pelo limite de 3). `force-stop` cancela jobs e toques até o app abrir de novo.
+
+## Pendências conhecidas
+
+- Chaves órfãs: trocar de conta ou reinstalar não revoga a chave antiga no servidor; o limite de 3 por usuário contém. Follow-up: `DELETE` autenticado pela própria chave.
+- A chave do widget não expira nem é revogada ao trocar a senha (follow-up).
+- Builds debug do Capacitor podem registrar os argumentos das chamadas de plugin no log: não distribuir o APK debug.
+- `link` só aceita o https do próprio host do app (`WidgetHttp.trustedBase`); `http://localhost` e `10.0.2.2` apenas em build debug.

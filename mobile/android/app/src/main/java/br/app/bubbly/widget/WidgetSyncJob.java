@@ -61,7 +61,11 @@ public final class WidgetSyncJob extends JobService {
         } catch (Exception e) {
           // Sem rede, timeout ou resposta estranha: mantém a última agenda (a mensagem pode conter a URL, então não vai para log).
         } finally {
-          AgendaWidget.redraw(app);
+          // Se o redesenho falhar, o job ainda precisa terminar: sem jobFinished ele fica preso e a exceção derruba o processo.
+          try {
+            AgendaWidget.redraw(app);
+          } catch (Exception ignored) {
+          }
           jobFinished(params, false);
         }
       }

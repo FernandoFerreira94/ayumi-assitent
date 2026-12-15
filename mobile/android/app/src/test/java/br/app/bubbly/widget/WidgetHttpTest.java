@@ -1,6 +1,7 @@
 package br.app.bubbly.widget;
 
 import static org.junit.Assert.assertEquals;
+import static org.junit.Assert.assertNull;
 
 import org.junit.Test;
 
@@ -38,5 +39,32 @@ public class WidgetHttpTest {
     assertEquals(WidgetHttp.Outcome.KEEP, WidgetHttp.decide(302, ""));
     assertEquals(WidgetHttp.Outcome.KEEP, WidgetHttp.decide(429, "{\"erro\":\"limite\"}"));
     assertEquals(WidgetHttp.Outcome.KEEP, WidgetHttp.decide(500, "{\"erro\":\"falha\"}"));
+  }
+
+  private static final String SERVER = "https://app.bubbly.app.br";
+
+  @Test public void baseRejeitaHostsFalsos() {
+    String[] ruins = {
+      "http://localhost:1@evil.com", "https://evil.com", "https://app.bubbly.app.br.evil.com",
+      "https://app.bubbly.app.br@evil.com", "https://app.bubbly.app.br/x", "https://app.bubbly.app.br?a=1",
+      "https://app.bubbly.app.br#f", "https://app.bubbly.app.br:8443", "http://app.bubbly.app.br", "lixo ::", "",
+    };
+    for (String b : ruins) {
+      assertNull(b, WidgetHttp.trustedBase(b, SERVER, false));
+      assertNull(b, WidgetHttp.trustedBase(b, SERVER, true));
+    }
+  }
+
+  @Test public void baseAceitaOHostRealENormaliza() {
+    assertEquals(SERVER, WidgetHttp.trustedBase(SERVER, SERVER, false));
+    assertEquals(SERVER, WidgetHttp.trustedBase("https://APP.bubbly.app.br/", SERVER, false));
+    assertEquals(SERVER, WidgetHttp.trustedBase("https://app.bubbly.app.br:443", SERVER, false));
+  }
+
+  @Test public void baseLocalSoEmDebug() {
+    assertNull(WidgetHttp.trustedBase("http://localhost:3000", SERVER, false));
+    assertNull(WidgetHttp.trustedBase("http://10.0.2.2:3000", SERVER, false));
+    assertEquals("http://localhost:3000", WidgetHttp.trustedBase("http://localhost:3000", SERVER, true));
+    assertEquals("http://10.0.2.2:3000", WidgetHttp.trustedBase("http://10.0.2.2:3000/", SERVER, true));
   }
 }

@@ -4,6 +4,7 @@ import java.io.ByteArrayOutputStream;
 import java.io.IOException;
 import java.io.InputStream;
 import java.net.HttpURLConnection;
+import java.net.URI;
 import java.net.URL;
 import org.json.JSONObject;
 
@@ -49,6 +50,36 @@ final class WidgetHttp {
       }
     }
     return Outcome.KEEP;
+  }
+
+  /**
+   * Valida o endereço do servidor que o app vai guardar junto da chave. Sem userinfo, caminho, query nem fragmento.
+   * Release: só https no mesmo host (e porta) do servidor do app. Debug: também http em localhost/10.0.2.2.
+   * Devolve scheme://host[:porta] normalizado, ou null se não é confiável.
+   */
+  static String trustedBase(String base, String serverUrl, boolean debug) {
+    try {
+      URI u = new URI(base);
+      String scheme = u.getScheme();
+      String host = u.getHost();
+      if (scheme == null || host == null || u.getUserInfo() != null) return null;
+      if (u.getRawQuery() != null || u.getRawFragment() != null) return null;
+      String path = u.getRawPath();
+      if (path != null && !path.isEmpty() && !"/".equals(path)) return null;
+      int port = u.getPort();
+      boolean ok = false;
+      if ("https".equalsIgnoreCase(scheme) && serverUrl != null) {
+        URI s = new URI(serverUrl);
+        ok = "https".equalsIgnoreCase(s.getScheme()) && host.equalsIgnoreCase(s.getHost())
+            && (port == -1 || port == s.getPort() || (s.getPort() == -1 && port == 443));
+      } else if (debug && "http".equalsIgnoreCase(scheme)) {
+        ok = "localhost".equalsIgnoreCase(host) || "10.0.2.2".equals(host);
+      }
+      if (!ok) return null;
+      return scheme.toLowerCase() + "://" + host.toLowerCase() + (port == -1 || (port == 443 && "https".equalsIgnoreCase(scheme)) ? "" : ":" + port);
+    } catch (Exception e) {
+      return null;
+    }
   }
 
   /** Bloqueante: chamar fora da thread principal. Sem redirecionamento, para a chave não seguir para outro host. */

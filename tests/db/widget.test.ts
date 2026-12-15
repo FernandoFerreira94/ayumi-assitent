@@ -6,7 +6,7 @@ import { hashApiToken, newApiToken } from "@/features/atalhos/token";
 const url = process.env.DATABASE_URL;
 const d = url ? describe : describe.skip;
 
-const USERS = ["u-dona-a", "u-prof-a", "u-dona-b", "u-sem-vinculo"];
+const USERS = ["u-dona-a", "u-prof-a", "u-dona-b", "u-sem-vinculo", "u-prof-sem"];
 
 d("chave e rota do widget (Postgres real)", () => {
   let admin: ReturnType<typeof postgres>;
@@ -52,6 +52,7 @@ d("chave e rota do widget (Postgres real)", () => {
     await admin`insert into memberships (user_id,tenant_id,role) values ('u-dona-a',${A},'owner')`;
     await admin`insert into memberships (user_id,tenant_id,role,professional_id) values ('u-prof-a',${A},'professional',${P1})`;
     await admin`insert into memberships (user_id,tenant_id,role) values ('u-dona-b',${B},'owner')`;
+    await admin`insert into memberships (user_id,tenant_id,role) values ('u-prof-sem',${A},'professional')`;
     const start = new Date(Date.now() + 60_000);
     const book = async (t: string, client: string, prof: string | null, svc: string) => {
       const [{ id: c }] =
@@ -92,6 +93,20 @@ d("chave e rota do widget (Postgres real)", () => {
       await admin`update professionals set active = true where id = ${P1}`;
       await setProfessional("u-dona-a", null);
     }
+  });
+
+  it("login de profissional com profissional recebe só as linhas dela, nunca as de outra", async () => {
+    const tok = await wid.issueWidgetToken({ tenantId: A, userId: "u-prof-a" });
+    const got = await names(tok);
+    expect(got).toEqual(["Ana"]);
+    expect(got).not.toContain("Bia");
+  });
+
+  it("login de profissional sem profissional ligada: 401 desligado (nunca o salão todo)", async () => {
+    const tok = await wid.issueWidgetToken({ tenantId: A, userId: "u-prof-sem" });
+    const res = await call(tok);
+    expect(res.status).toBe(401);
+    expect(await res.json()).toEqual({ erro: "desligado" });
   });
 
   it("a dona de B nunca recebe nomes de A", async () => {

@@ -85,9 +85,13 @@ export async function handleWidget(req: Request): Promise<Response> {
     const m = await membershipOf(t.userId);
     if (!m || m.tenantId !== t.tenantId) return off();
 
-    // Profissional ligada e ativa: só a agenda dela. Dona/gerente sem profissional (ou com ela inativa): todas.
+    // Login de profissional: só a agenda dela, sem ela desliga (nunca cai no salão todo). Dona/gerente com profissional
+    // ativa: só a dela; sem profissional (ou com ela inativa): todas.
     let professionalId: string | undefined;
-    if (m.professionalId) {
+    if (m.role === "professional") {
+      professionalId = m.professionalId ?? undefined;
+      if (!professionalId) return off();
+    } else if (m.professionalId) {
       const pros = await withTenant(m.tenantId, (tx) => listProfessionals(tx));
       if (pros.some((p) => p.id === m.professionalId && p.active)) professionalId = m.professionalId;
     }
