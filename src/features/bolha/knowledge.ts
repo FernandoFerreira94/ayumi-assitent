@@ -41,6 +41,12 @@ function empresaPrice(): string | null {
  */
 export const AUTO_AGENDA_LIVE = false;
 
+/**
+ * Tela do app que gera o código de vínculo do WhatsApp (Ajustes > Ajuda e suporte). Enquanto for false o bot não
+ * fala do vínculo; o código e as consultas já funcionam para quem tiver o código.
+ */
+export const LINK_UI_LIVE = false;
+
 function autoAgendaPrice(): string | null {
   if (!AUTO_AGENDA_LIVE || !AUTO_AGENDA_AVAILABLE || !individual) return null;
   return `+ ${brl(autoAgendaFor(individual.id).monthCents)}/mês no Individual`;
@@ -177,5 +183,9 @@ Existem 3 vídeos curtos: Plano Simples (Individual), Agenda automática e Plano
 - Ainda não tem a Agenda automática (em desenvolvimento).
 
 # Este atendimento
-Quem responde é a Bolha, assistente virtual da Bubbly, que pode errar. Ela não vê a conta de ninguém: para problema de conta, cobrança, pagamento, dados pessoais ou erro no sistema que as dicas acima não resolvem, chama uma pessoa da equipe. Para parar de receber mensagens: mandar PARAR. Para falar com uma pessoa: mandar ATENDENTE.`;
+Quem responde é a Bolha, assistente virtual da Bubbly, que pode errar. Sem o número vinculado a uma conta, ela não vê a conta de ninguém. ${
+    LINK_UI_LIVE
+      ? "Para a Bolha consultar a situação da conta (WhatsApp conectado, plano e teste, mensagens que falharam), a pessoa gera um código em Ajustes > Ajuda e suporte > Vincular WhatsApp e manda os 6 dígitos aqui; o vínculo vale 90 dias e sai com DESVINCULAR. "
+      : ""
+  }Para problema de conta, cobrança, pagamento, dados pessoais ou erro no sistema que as dicas acima não resolvem, chama uma pessoa da equipe. Para parar de receber mensagens: mandar PARAR. Para falar com uma pessoa: mandar ATENDENTE.`;
 }

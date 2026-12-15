@@ -52,3 +52,14 @@ export function menuAnswer(option: number): string | null {
       return null;
   }
 }
+
+/** Respostas do vínculo do número com a conta (código gerado no app). */
+export const linkedText = (tenantName: string) =>
+  `Pronto! Este número agora está ligado à conta ${tenantName.trim() ? `de ${tenantName.trim()}` : "do seu estabelecimento"} por 90 dias. Já posso consultar se o WhatsApp está conectado, o plano e as mensagens que falharam. Para desfazer, mande DESVINCULAR.`;
+export const LINK_WRONG_TEXT = "Esse código não confere. Confira os 6 dígitos em Ajustes > Ajuda e suporte e mande de novo.";
+export const LINK_EXPIRED_TEXT =
+  "Esse código venceu ou já foi usado. Gere um novo em Ajustes > Ajuda e suporte (vale 10 minutos) e mande aqui.";
+export const LINK_LOCKED_TEXT =
+  "Foram muitas tentativas com código errado. Espere uma hora e tente de novo, ou mande ATENDENTE para falar com uma pessoa.";
+export const UNLINKED_TEXT = "Pronto, desvinculei este número da conta. Não consulto mais nada dela.";
+export const NOT_LINKED_TEXT = "Este número não está vinculado a nenhuma conta.";

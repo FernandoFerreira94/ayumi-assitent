@@ -148,11 +148,12 @@ Conferido com a main em #384 (07/12/2026). Spec: `docs/superpowers/specs/2026-12
 1. Rota `api/whatsapp/bolha/route.ts`: sem `BOLHA_INSTANCE` responde 404; instância diferente ou token errado = 401; eventos que não são texto de pessoa (entrega, grupo) = 200 ignorado.
 2. Mensagem repetida (mesmo id da Evolution) = nada sai.
 3. `PARAR` grava opt-out e confirma; com opt-out o bot fica calado até `VOLTAR`.
+3a. Código de vínculo (6 dígitos, gerado no app) ou `DESVINCULAR`: resposta fixa, sem IA, vale até com atendimento humano (ver "Vínculo com a conta").
 4. Contato em atendimento humano (`human_until` no futuro): grava a mensagem, avisa a equipe por push e **não responde**.
 5. Comando sem IA (`commands.ts`): `MENU`/número 1 a 6, `ATENDENTE`/"falar com pessoa", pedido de vídeo. Vídeo sem plano claro pergunta qual dos 3. Valem sempre, mesmo com a IA fora do ar.
 6. Mídia = resposta fixa pedindo texto.
 7. Limite estourado = menu numerado.
-8. Senão, Haiku (`reply.ts`) com a base fixa em cache e as últimas 10 mensagens. Falha, timeout (8 s), sem chave ou saída fora do formato = menu numerado.
+8. Senão, Haiku (`reply.ts`) com a base fixa em cache e as últimas 10 mensagens. Número vinculado: o Haiku recebe o nome da conta (como dado) e 3 consultas só de leitura, no máximo 2 rodadas. Falha, timeout (8 s), sem chave ou saída fora do formato = menu numerado.
 9. Pausa de 1 a 3 s antes de cada envio (ritmo de gente, para o número não parecer disparo).
 
 Menu numerado (reserva, `menu.ts`): 1 O que é a Bubbly, 2 Planos e valores, 3 Teste grátis, 4 Vídeo, 5 Ajuda com o app (já uso a Bubbly), 6 Falar com uma pessoa.
@@ -194,9 +195,16 @@ Não existe tela de aprovação nem de liberação da dona para a Bolha da Bubbl
 8. Pediu pessoa ou o modelo não sabe: a Bolha diz que vai chamar alguém, fica calada por 12 h e a equipe recebe push.
 9. Vídeo só sai se a pessoa pediu; sem arquivo gravado, manda o link do site.
 
+## Vínculo com a conta (no código, 15/12; tela ainda não feita)
+
+- A dona ou o gerente gera um código de 6 dígitos no app (`bolha/actions.ts`: `createBolhaLinkCode`, `listBolhaLinks`, `unlinkBolhaPhone`; tela planejada em Ajustes > Ajuda e suporte > Vincular WhatsApp, `LINK_UI_LIVE = false` até ela existir) e manda no WhatsApp da Bubbly.
+- Código: uso único, vale 10 min, guardado só como HMAC (`BETTER_AUTH_SECRET`), no máximo 5 por hora por conta. Telefone trava depois de 5 erros na hora.
+- Vínculo: um telefone por conta, vale 90 dias; `DESVINCULAR` no WhatsApp ou Desvincular no app tira. Conta encerrada não é consultada.
+- Consultas (`account-rules.ts`, `account-tools.ts`), sem parâmetro (a conta vem do vínculo, nunca do modelo): `estado_whatsapp`, `plano_e_teste` (sem valores), `mensagens_com_falha` (só contagem dos últimos 7 dias). Nada de agenda, clientes, nomes ou telefones.
+
 ## Quais módulos lê e escreve
 
-Nenhum módulo do salão. A Bolha da Bubbly **não** lê agenda, vagas, clientes, serviços, carteira/Pix nem lembretes, e não escreve em nenhum deles. O que ela sabe desses módulos é só texto fixo em `knowledge.ts` ("o que a Bubbly faz").
+Nenhum módulo do salão é escrito. A Bolha da Bubbly **não** lê agenda, vagas, clientes, serviços nem carteira/Pix. Com número vinculado, lê só o estado do WhatsApp, a situação do plano (`billing/view.loadPlanView`) e a contagem de mensagens que saíram e falharam. O que ela sabe desses módulos é só texto fixo em `knowledge.ts` ("o que a Bubbly faz").
 
 Usa de fora: `messaging/replies.parseUpsert` (ler o webhook), `messaging/evolution.messagingForInstance` (enviar texto e vídeo, `sendVideo`), `messaging/webhook-url.isValidWebhookToken` (mesmo HMAC por instância dos salões), `admin/alerts.notifyAdmins` e `push/webpush` (aviso à equipe), `retention/run` (limpeza), `lib/log`.
 
@@ -204,7 +212,8 @@ Usa de fora: `messaging/replies.parseUpsert` (ler o webhook), `messaging/evoluti
 
 - `src/features/bolha/`: `handle.ts` (orquestrador, dependências injetadas), `commands.ts` (PARAR/VOLTAR/ATENDENTE/vídeo/menu), `menu.ts` (textos fixos e menu), `knowledge.ts` (base fixa, `PLANS_BOLHA`, `priceLine`), `reply.ts` (Haiku), `store.ts` (Postgres, `purgeBolha`), `types.ts`.
 - `src/app/api/whatsapp/bolha/route.ts` (webhook).
-- Migration `src/db/migrations/0111_bolha.sql`.
+- `link-rules.ts`, `link.ts` (vínculo), `account-rules.ts`, `account-tools.ts` (consultas), `actions.ts` (app).
+- Migrations `src/db/migrations/0111_bolha.sql` e `0146_bolha_links.sql`.
 - Docs: `docs/bolha/roteiros-videos.md`, `docs/CONFIGURACAO.md`.
 
 ## Dados
@@ -212,6 +221,7 @@ Usa de fora: `messaging/replies.parseUpsert` (ler o webhook), `messaging/evoluti
 - `bolha_contacts(phone pk, first_seen_at, last_message_at, opted_out_at, human_until)`.
 - `bolha_messages(id pk, phone, role in|out, kind, text, created_at)`; `kind` de saída: `ai`, `menu`, `fixed`, `video`. Entrada usa o id do WhatsApp (evita gravar duas vezes); saída usa `out:<uuid>`.
 - Tabelas da plataforma, sem salão: RLS ligado **sem política** e sem GRANT ao `app_user`; só o servidor (dono do banco) lê e escreve.
+- `bolha_link_codes(code_hash pk, tenant_id, user_id, expires_at, used_at, created_at)` e `bolha_links(phone pk, tenant_id, user_id, linked_at, expires_at)`: RLS por estabelecimento para o app; o webhook confere como dono do banco. `bolha_contacts` ganhou `link_fails` e `link_fails_since`. Limpeza junto com `purgeBolha`: códigos com mais de 1 dia e vínculos vencidos.
 
 ## Vídeos do bot (`docs/bolha/roteiros-videos.md`)
 
@@ -220,7 +230,7 @@ Três roteiros de 30 a 45 s, vertical 9:16, MP4 até 16 MB, sem locução, legen
 ## Pendente (nada disso está pronto em 07/12)
 
 1. **Instância na Evolution:** chip dedicado, instância (ex.: `bubbly-bolha`), webhook com token e `BOLHA_INSTANCE` no app. Enquanto faltar, a rota responde 404 e o bot não atende ninguém.
-2. **Consulta à conta (próxima fase):** ferramentas só de leitura (WhatsApp conectado, plano e fim do teste, avisos que falharam), depois de confirmar que o número é do dono da conta. Forma de confirmar ainda a decidir. Casos de teste em `docs/bolha/casos-de-teste.md`.
+2. **Consulta à conta:** código e consultas prontos no código (15/12, migration 0146). Falta a tela "Vincular WhatsApp" (prancha a aprovar) e ligar `LINK_UI_LIVE`. Casos de teste em `docs/bolha/casos-de-teste.md`.
 3. **Vídeos:** gravar, editar e subir os 3 arquivos; preencher as envs.
 4. **Fora do v1:** áudio transcrito, imagens, criar conta ou cobrar pelo WhatsApp, iniciar conversa, API oficial da Meta (avaliar depois).
 5. **Plano, não existe no código:** painel de aprovação/liberação da dona, central que governa o atendimento do salão, editor das mensagens da Bolha, botão de assumir/devolver conversa, "Agenda automática" (IA que marca, remarca e cancela sozinha; adicional pago, ver [plano-empresa.md](plano-empresa.md) e `docs/decisoes/proposta-planos-precos.md`).
