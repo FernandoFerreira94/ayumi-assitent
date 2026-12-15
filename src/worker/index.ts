@@ -10,6 +10,7 @@ import { runPackageNudges } from "@/features/wallet/package-nudge";
 import { runRetention } from "@/features/retention/run";
 import { runAutoDone } from "@/features/appointments/auto-done-run";
 import { runRecurringExpenses } from "@/features/finance/recurring-run";
+import { runFixedSlots } from "@/features/fixed-slots/run";
 import { collectDigest, notifyAdmins } from "@/features/admin/alerts";
 import { digestAlert } from "@/features/admin/alerts-text";
 import { adminIds } from "@/features/admin/access";
@@ -37,6 +38,7 @@ const RETENTION_QUEUE = "retention";
 const ADMIN_DIGEST_QUEUE = "admin-digest";
 const AUTO_DONE_QUEUE = "auto-done";
 const RECURRING_QUEUE = "recurring-expenses";
+const FIXED_SLOTS_QUEUE = "fixed-slots";
 const PAYMENTS_QUEUE = "payments-sync";
 const BILLING_QUEUE = "billing-sync";
 const CLOSURE_QUEUE = "account-closure";
@@ -105,6 +107,13 @@ async function main() {
   await boss.work(RECURRING_QUEUE, async () => {
     const r = await runRecurringExpenses();
     if (r.launched || r.failed) log({ level: r.failed ? "warn" : "info", msg: "recurring_expenses_run", ...r });
+  });
+  // Horário fixo: mantém as próximas 4 semanas marcadas e avisa o dono do dia que não deu. Rodar de novo não repete.
+  await boss.createQueue(FIXED_SLOTS_QUEUE);
+  await boss.schedule(FIXED_SLOTS_QUEUE, "20 3 * * *"); // 00:20 BRT
+  await boss.work(FIXED_SLOTS_QUEUE, async () => {
+    const r = await runFixedSlots();
+    if (r.created || r.missed || r.failed) log({ level: r.failed ? "warn" : "info", msg: "fixed_slots_run", ...r });
   });
   // Sinal pelo Mercado Pago: confere pagamentos sem aviso e vence links (só com MP_ENABLED)
   await boss.createQueue(PAYMENTS_QUEUE);

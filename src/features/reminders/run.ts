@@ -14,9 +14,11 @@ import { sendDueDepositLinks } from "@/features/payments/scheduled-link";
 import { sendDuePackageBalanceLinks, sendDuePackageLinks } from "@/features/payments/package-link";
 import { sendUnpaidDepositWarnings } from "@/features/payments/unpaid-warning";
 import type { PushPort } from "@/features/push/port";
+import { membersOf } from "@/features/team/membership";
 import { getReminderSettings, sendReminders, type ReminderRun } from "./core";
 import { notifyNoReplies } from "./no-reply";
 import { sendNudges } from "./nudge";
+import { sendDueBroadcasts } from "@/features/broadcasts/send";
 import { errCode } from "@/lib/log";
 
 /**
@@ -105,15 +107,27 @@ export async function runReminders(
         console.error(JSON.stringify({ level: "warn", msg: "pending_tenant_failed", tenant: t.id, ...errCode(e) }));
         return { sent: 0, failed: 0, offline: false };
       });
+      // Divulgação aberta (plano Empresa): um lote por rodada, só em horário comercial; falha aqui não derruba o resto
+      const pr = await withTenant(t.id, (tx) => sendDueBroadcasts(tx, t.id, port, now)).catch((e) => {
+        console.error(JSON.stringify({ level: "warn", msg: "broadcast_tenant_failed", tenant: t.id, ...errCode(e) }));
+        return { sent: 0, failed: 0, skipped: 0, offline: false };
+      });
+      n.sent += pr.sent;
+      n.failed += pr.failed;
+      n.offline ||= pr.offline;
       n.sent += p.sent;
       n.failed += p.failed;
       n.offline ||= p.offline;
-      if (push)
+      if (push) {
+        // Salão sem logins (não deveria existir) mantém o aviso para todos os aparelhos
+        const found = await membersOf(t.id).catch(() => []);
+        const members = found.length ? found : undefined;
         await withTenant(t.id, async (tx) =>
-          notifyNoReplies(tx, push, now, (await getReminderSettings(tx)).secondHours),
+          notifyNoReplies(tx, push, now, (await getReminderSettings(tx)).secondHours, members),
         ).catch((e) =>
           console.error(JSON.stringify({ level: "warn", msg: "no_reply_tenant_failed", tenant: t.id, ...errCode(e) })),
         );
+      }
       r.sent += n.sent;
       r.failed += n.failed;
       r.offline ||= n.offline;

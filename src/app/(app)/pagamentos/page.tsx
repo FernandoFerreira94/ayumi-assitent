@@ -19,7 +19,7 @@ import { getWalletSettings } from "@/features/wallet/core";
 import { walletGuide } from "@/features/wallet/rules";
 import { WalletRulesSheet } from "@/features/wallet/WalletRulesSheet";
 import { formatBRL, todayStr } from "@/lib/dates";
-import { requireTenant } from "@/lib/tenant";
+import { requireTenantFor } from "@/lib/tenant";
 
 export const metadata: Metadata = { title: "Pagamentos" };
 
@@ -56,7 +56,7 @@ export default async function PagamentosPage({
   const today = todayStr(now);
   const ym = isMonth(m) ? m : today.slice(0, 7);
   const { range, label } = monthRange(ym);
-  const { tenantId } = await requireTenant();
+  const { tenantId } = await requireTenantFor("/pagamentos");
   const mpOn = mpEnabled();
 
   const { moves, credit, settings, deposit } = await withTenant(tenantId, async (tx) => {

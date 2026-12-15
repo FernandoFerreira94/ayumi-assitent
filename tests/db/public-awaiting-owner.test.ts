@@ -30,8 +30,8 @@ vi.mock("@/features/google/server", () => ({
     return "synced";
   },
 }));
-vi.mock("@/lib/writable", () => ({ writableOrReadOnly: async () => ({ ok: true, tenantId: h.tenantId, userId: null }) }));
-vi.mock("@/lib/tenant", () => ({ requireWritableTenant: async () => ({ tenantId: h.tenantId, userId: null }) }));
+vi.mock("@/lib/writable", () => ({ writableOrReadOnly: async () => ({ ok: true, tenantId: h.tenantId, userId: null, role: "owner" as const, professionalId: null }) }));
+vi.mock("@/lib/tenant", () => ({ requireWritableTenant: async () => ({ tenantId: h.tenantId, userId: null, role: "owner" as const, professionalId: null }) }));
 vi.mock("next/cache", () => ({ revalidatePath: () => {} }));
 // Fora do horário de silêncio em qualquer hora do relógio
 vi.mock("@/features/reminders/quiet", () => ({

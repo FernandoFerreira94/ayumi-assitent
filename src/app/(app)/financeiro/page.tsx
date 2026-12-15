@@ -1,7 +1,9 @@
 import type { Metadata } from "next";
 import Link from "next/link";
 import { connection } from "next/server";
+import { Suspense } from "react";
 import { EmptyState } from "@/components/feedback/EmptyState";
+import { getMenuData } from "@/components/nav/menu-data";
 import { Icon } from "@/components/ui/Icon";
 import { PageShell } from "@/components/ui/PageShell";
 import { withTenant } from "@/db/client";
@@ -9,6 +11,7 @@ import { listDay } from "@/features/appointments/core";
 import { listCustomCategories } from "@/features/finance/categories";
 import { catalog } from "@/features/finance/category-ui";
 import { ExpenseGroups } from "@/features/finance/ExpenseGroups";
+import { FinanceTabs } from "@/features/finance/FinanceTabs";
 import { expenseSlices, listExpenses } from "@/features/finance/expenses";
 import { NewExpenseSheet } from "@/features/finance/NewExpenseSheet";
 import { RecurringCard } from "@/features/finance/RecurringCard";
@@ -28,7 +31,8 @@ import { cashInRange, feesInRange, getWalletSettings } from "@/features/wallet/c
 import { walletGuide } from "@/features/wallet/rules";
 import { WalletRulesSheet } from "@/features/wallet/WalletRulesSheet";
 import { formatBRL, todayStr } from "@/lib/dates";
-import { requireTenant } from "@/lib/tenant";
+import { requireTenantFor } from "@/lib/tenant";
+import { TeamSection, TeamSkeleton } from "./TeamSection";
 
 export const metadata: Metadata = { title: "Financeiro" };
 
@@ -53,11 +57,59 @@ const Chevron = ({ dir }: { dir: "l" | "r" }) => (
 
 export default async function FinanceiroPage({ searchParams }: PageProps<"/financeiro">) {
   await connection(); // o mês padrão depende de hoje
-  const { m } = await searchParams;
+  const { m, aba, p } = await searchParams;
   const today = todayStr();
   const ym = isMonth(m) ? m : today.slice(0, 7);
   const { range, dates, label } = monthRange(ym);
-  const { tenantId } = await requireTenant();
+  const me = await requireTenantFor("/financeiro");
+  const { tenantId } = me;
+  // Abas só para a dona com 2+ profissionais ativas (mesma regra do item Gestão no menu)
+  const showTabs = me.role === "owner" && (await getMenuData()).activePros >= 2;
+  const onTeam = showTabs && aba === "equipe";
+  const monthHref = (n: number) => `/financeiro?m=${shiftMonth(ym, n)}${onTeam ? "&aba=equipe" : ""}`;
+
+  const monthNav = (
+    <nav
+      aria-label="Mês"
+      className="glass grid grid-cols-[auto_minmax(0,1fr)_auto] items-center gap-3 rounded-[1.75rem] px-5 py-2"
+    >
+      <Link
+        href={monthHref(-1)}
+        scroll={false}
+        aria-label="Mês anterior"
+        className="btn-glass grid size-11 place-items-center rounded-full"
+      >
+        <Chevron dir="l" />
+      </Link>
+      <p className="text-center font-bold">{label}</p>
+      <Link
+        href={monthHref(1)}
+        scroll={false}
+        aria-label="Próximo mês"
+        className="btn-glass grid size-11 place-items-center rounded-full"
+      >
+        <Chevron dir="r" />
+      </Link>
+    </nav>
+  );
+  const header = showTabs ? (
+    <div className="mb-4 grid grid-cols-1 gap-3 lg:grid-cols-[auto_minmax(0,1fr)] lg:items-center">
+      <FinanceTabs active={onTeam ? "equipe" : "despesas"} month={ym} />
+      {monthNav}
+    </div>
+  ) : (
+    <div className="mb-4">{monthNav}</div>
+  );
+
+  if (onTeam)
+    return (
+      <PageShell wide title="Financeiro" subtitle={label}>
+        {header}
+        <Suspense fallback={<TeamSkeleton />}>
+          <TeamSection me={me} month={ym} initialPro={typeof p === "string" ? p : null} />
+        </Suspense>
+      </PageShell>
+    );
   // Tablet/desktop: os 6 meses até o escolhido (uma consulta para o período todo)
   const months = monthsUpTo(ym, 6);
   const first = monthRange(months[0]);
@@ -99,28 +151,7 @@ export default async function FinanceiroPage({ searchParams }: PageProps<"/finan
 
   return (
     <PageShell wide title="Financeiro" subtitle={label}>
-      <nav
-        aria-label="Mês"
-        className="glass mb-4 grid grid-cols-[auto_minmax(0,1fr)_auto] items-center gap-3 rounded-[1.75rem] px-5 py-2"
-      >
-        <Link
-          href={`/financeiro?m=${shiftMonth(ym, -1)}`}
-          scroll={false}
-          aria-label="Mês anterior"
-          className="btn-glass grid size-11 place-items-center rounded-full"
-        >
-          <Chevron dir="l" />
-        </Link>
-        <p className="text-center font-bold">{label}</p>
-        <Link
-          href={`/financeiro?m=${shiftMonth(ym, 1)}`}
-          scroll={false}
-          aria-label="Próximo mês"
-          className="btn-glass grid size-11 place-items-center rounded-full"
-        >
-          <Chevron dir="r" />
-        </Link>
-      </nav>
+      {header}
 
       <div className="grid grid-cols-1 gap-4 lg:grid-cols-2 lg:items-start">
         <section aria-label="Resumo" className={`${card} lg:col-span-2`}>
@@ -142,7 +173,11 @@ export default async function FinanceiroPage({ searchParams }: PageProps<"/finan
               {fees !== 0 ? (
                 <>
                   <dd className="text-xs font-semibold text-muted">
-                    Taxas do cartão <span className="tabular-nums">{fees > 0 ? "-" : "+"}{formatBRL(Math.abs(fees))}</span>
+                    Taxas do cartão{" "}
+                    <span className="tabular-nums">
+                      {fees > 0 ? "-" : "+"}
+                      {formatBRL(Math.abs(fees))}
+                    </span>
                   </dd>
                   <dd className="text-xs font-bold">
                     Líquido <span className="tabular-nums">{formatBRL(s.received - fees)}</span>

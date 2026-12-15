@@ -1,4 +1,5 @@
 /** Filtros da lista de Clientes no desktop. Puro, para teste. */
+import type { ProInfo, Serve } from "./serves";
 
 export const CLIENT_FILTERS = {
   sumidas: "Sumidos",
@@ -40,6 +41,23 @@ export function applyClientFilter<T extends Row>(rows: T[], stats: Map<string, S
     .slice(0, LOYAL_TOP);
 }
 
+/** `?p=`: "sem" ou o id de uma profissional ativa do salão; qualquer outra coisa é ignorada. */
+export const parseProFilter = (raw: unknown, pros: ProInfo[]): string | null =>
+  raw === "sem" || pros.some((p) => p.active && p.id === raw) ? (raw as string) : null;
+
+/** `p`: id da profissional, ou "sem" para quem ainda não tem ninguém. */
+export const applyProFilter = <T extends { id: string }>(rows: T[], serves: Map<string, Serve[]>, p: string): T[] =>
+  rows.filter((r) => {
+    const list = serves.get(r.id) ?? [];
+    return p === "sem" ? list.length === 0 : list.some((s) => s.professionalId === p);
+  });
+
+/** Endereço da lista mantendo os dois filtros. */
+export function clientsHref(f: ClientFilter | null, p: string | null): string {
+  const query = new URLSearchParams({ ...(f ? { f } : {}), ...(p ? { p } : {}) }).toString();
+  return query ? `/clientes?${query}` : "/clientes";
+}
+
 /** "8 visitas · última há 45 dias" para a linha da cliente no desktop. */
 export function statsLine(s: Stats | undefined, now: Date): string {
   if (!s || s.visits === 0) return s?.hasNext ? "Primeira visita marcada" : "Ainda não veio";
@@ -47,4 +65,18 @@ export function statsLine(s: Stats | undefined, now: Date): string {
   const d = s.lastVisit ? daysSince(s.lastVisit, now) : null;
   const last = d === null ? "" : d === 0 ? " · veio hoje" : d === 1 ? " · última ontem" : ` · última há ${d} dias`;
   return n + last;
+}
+
+/**
+ * Texto de Clientes sem ninguém (sem busca nem filtro). A profissional que vê só as clientes dela acabou de entrar:
+ * recebe o convite para agendar a primeira (decisão b da prancha do segmento 1).
+ */
+export function emptyClientsCopy(scoped: boolean): { title: string; description: string; book: boolean } {
+  return scoped
+    ? {
+        title: "Nenhum cliente seu ainda",
+        description: "Os clientes que você atender ou cadastrar aparecem aqui. Agende o primeiro.",
+        book: true,
+      }
+    : { title: "Nenhum cliente ainda", description: "Cadastre o primeiro cliente para começar a agendar.", book: false };
 }

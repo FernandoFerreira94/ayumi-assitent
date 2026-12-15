@@ -4,7 +4,11 @@ import { revalidatePath } from "next/cache";
 import { withTenant } from "@/db/client";
 import { fail, ok, type ActionResult } from "@/lib/errors";
 import { requireTenant } from "@/lib/tenant";
+import { canAs, ownAgendaId } from "@/features/team/permissions";
+import { calendarProfessionalId } from "@/features/team/professional-server";
 import { writableOrReadOnly } from "@/lib/writable";
+import { allInScope } from "@/features/clients/all-in-scope";
+import { scopeFor } from "@/features/clients/scope";
 import { GoogleAuthError } from "@/features/google/calendar";
 import { googleAccessToken } from "@/features/google/server";
 import { importClients, markExisting, type Preview } from "./core";
@@ -13,6 +17,7 @@ import { applyGoogleChoice, syncGoogleContacts } from "./google-sync";
 import type { Warning } from "./google-sync-rules";
 import { normalize, parseContactsFile, type Parsed } from "./parse";
 import { deviceInput, googleChoiceInput, importInput, MAX_FILE_BYTES } from "./schema";
+import { recordImport } from "./share";
 
 type PreviewResult = { list: Preview; ignored: number };
 
@@ -42,9 +47,13 @@ export async function previewFromFile(fd: FormData): Promise<ActionResult<Previe
 }
 
 export async function previewFromGoogle(): Promise<ActionResult<PreviewResult>> {
-  const { tenantId } = await requireTenant();
+  const me = await requireTenant();
+  // A profissional usa a conta Google dela; gerente não usa a da dona
+  const own = me.role === "professional" ? me.professionalId : null;
+  if (!own && !canAs(me, "salon.settings")) return fail("FORBIDDEN");
+  const { tenantId } = me;
   try {
-    const token = await googleAccessToken(tenantId);
+    const token = await googleAccessToken(own ?? (await calendarProfessionalId(me)));
     if (!token) return fail("GOOGLE_EXPIRED");
     return await toPreview(tenantId, await fetchGoogleContacts(token));
   } catch (e) {
@@ -65,13 +74,20 @@ export async function previewFromDevice(raw: unknown): Promise<ActionResult<Prev
 }
 
 export async function importSelected(raw: unknown): Promise<ActionResult<{ created: number; skipped: number }>> {
-  const writable = await writableOrReadOnly();
-  if (!writable.ok) return fail("ACCOUNT_READ_ONLY");
-  const { tenantId } = writable;
+  const me = await writableOrReadOnly();
+  if (!me.ok) return fail("ACCOUNT_READ_ONLY");
+  const { tenantId } = me;
   const p = importInput.safeParse(raw);
   if (!p.success) return fail("VALIDATION");
   try {
-    const r = await withTenant(tenantId, (tx) => importClients(tx, tenantId, p.data));
+    const { list, source } = p.data;
+    const createdBy = ownAgendaId(me) ?? null;
+    const r = await withTenant(tenantId, async (tx) => {
+      const done = await importClients(tx, tenantId, list, createdBy, source);
+      // Na mesma transação: o salão vê o que ela compartilhou junto com os clientes
+      if (createdBy) await recordImport(tx, createdBy, done.created, new Date());
+      return done;
+    });
     revalidatePath("/clientes");
     return ok(r);
   } catch {
@@ -92,10 +108,12 @@ export async function checkGoogleContacts(): Promise<ActionResult<GoogleCheck>> 
   if (!writable.ok) return ok(NOTHING);
   const { tenantId } = writable;
   try {
-    const token = await googleAccessToken(tenantId);
+    const token = await googleAccessToken(await calendarProfessionalId(writable));
     if (!token) return ok(NOTHING);
     const people = await fetchGooglePeople(token);
-    const r = await withTenant(tenantId, (tx) => syncGoogleContacts(tx, people, true));
+    const r = await withTenant(tenantId, async (tx) =>
+      syncGoogleContacts(tx, people, true, await scopeFor(tx, writable)),
+    );
     if (r.autoUpdated > 0) revalidatePath("/clientes");
     return ok(r);
   } catch (e) {
@@ -114,10 +132,12 @@ export async function resolveGoogleChanges(raw: unknown): Promise<ActionResult<{
   if (!p.success) return fail("VALIDATION");
   try {
     const done = await withTenant(writable.tenantId, async (tx) => {
+      if (!(await allInScope(tx, writable, p.data.map((c) => c.clientId)))) return null;
       let n = 0;
       for (const c of p.data) if (await applyGoogleChoice(tx, c)) n++;
       return n;
     });
+    if (done === null) return fail("FORBIDDEN");
     revalidatePath("/clientes");
     return ok({ done });
   } catch {

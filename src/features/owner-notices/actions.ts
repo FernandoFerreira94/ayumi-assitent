@@ -9,6 +9,7 @@ import { sendToAll } from "@/features/push/core";
 import { pushFromEnv } from "@/features/push/webpush";
 import { fail, ok, type ActionResult } from "@/lib/errors";
 import { findTenantId, requireTenant } from "@/lib/tenant";
+import { canAs } from "@/features/team/permissions";
 import { writableOrReadOnly } from "@/lib/writable";
 import { loadNotice as load, mascotTitle, testNotice } from "./core";
 import { mascotsOf } from "./mascots";
@@ -31,9 +32,10 @@ async function salonOf(tenantId: string) {
 
 /** Botão "Enviar aviso de teste" em Ajustes: manda agora o aviso do dia para os aparelhos com aviso ligado. */
 export async function sendTestNotice(): Promise<ActionResult<{ sent: number }>> {
-  const writable = await writableOrReadOnly();
-  if (!writable.ok) return fail("ACCOUNT_READ_ONLY");
-  const { tenantId } = writable;
+  const me = await writableOrReadOnly();
+  if (!me.ok) return fail("ACCOUNT_READ_ONLY");
+  if (!canAs(me, "salon.settings")) return fail("FORBIDDEN");
+  const { tenantId } = me;
   const push = pushFromEnv();
   if (!push) return fail("PUSH_NOT_CONFIGURED");
   try {
@@ -100,9 +102,10 @@ const deviceInput = z.object({
 export async function saveDeviceLocation(
   raw: unknown,
 ): Promise<ActionResult<{ city: string | null; state: string | null }>> {
-  const writable = await writableOrReadOnly();
-  if (!writable.ok) return fail("ACCOUNT_READ_ONLY");
-  const { tenantId } = writable;
+  const me = await writableOrReadOnly();
+  if (!me.ok) return fail("ACCOUNT_READ_ONLY");
+  if (!canAs(me, "salon.settings")) return fail("FORBIDDEN");
+  const { tenantId } = me;
   const p = deviceInput.safeParse(raw);
   if (!p.success) return fail("VALIDATION");
   const state = p.data.state && p.data.state in UF_NAMES ? p.data.state : null;
@@ -126,9 +129,10 @@ export async function saveDeviceLocation(
 
 /** Desliga a localização do aparelho (os avisos seguem, só sem previsão do tempo e feriados da cidade). */
 export async function clearLocation(): Promise<ActionResult> {
-  const writable = await writableOrReadOnly();
-  if (!writable.ok) return fail("ACCOUNT_READ_ONLY");
-  const { tenantId } = writable;
+  const me = await writableOrReadOnly();
+  if (!me.ok) return fail("ACCOUNT_READ_ONLY");
+  if (!canAs(me, "salon.settings")) return fail("FORBIDDEN");
+  const { tenantId } = me;
   try {
     await getDb()
       .update(tenants)

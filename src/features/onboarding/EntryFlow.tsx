@@ -17,6 +17,9 @@ import { activeSummary } from "@/features/reminders/center";
 import type { MessageSettings } from "@/features/reminders/core";
 import { MessagesCenter } from "@/features/reminders/MessagesCenter";
 import { authClient } from "@/lib/auth-client";
+import { BringClientsCard } from "@/features/contacts/BringClientsCard";
+import { ImportSheet } from "@/features/contacts/ImportSheet";
+import { declineContacts } from "@/features/contacts/share-actions";
 import type { Day } from "@/features/hours/slots";
 import { useInstall } from "@/features/install/useInstall";
 import { detectPlatform, isInAppBrowser } from "@/features/install/platform";
@@ -38,6 +41,7 @@ import type { StudioAddress } from "@/features/salon/address";
 import type { Segment } from "@/features/salon/schema";
 import { firstName } from "@/lib/names";
 import {
+  CONTACTS_DOTS,
   nextStep,
   prevStep,
   resolveStep,
@@ -101,6 +105,8 @@ export function EntryFlow({
   startAt,
   googleFailed,
   iphoneCard,
+  isProfessional,
+  soloSalon,
 }: {
   firstName: string;
   person: { firstName: string; lastName: string };
@@ -123,6 +129,9 @@ export function EntryFlow({
   googleFailed: boolean;
   /** Passo a passo do Calendário do iPhone (o mesmo cartão de Ajustes › Calendários). */
   iphoneCard: ReactNode;
+  /** Profissional de salão com equipe vê o convite para trazer os clientes dela. */
+  isProfessional: boolean;
+  soloSalon: boolean;
 }) {
   const router = useRouter();
   const phone = usePhoneWord();
@@ -138,7 +147,15 @@ export function EntryFlow({
   const [results, setResults] = useState<EntryResults>({ push: "skipped", calendar: "skipped", location: "skipped" });
   const profileOnly = !continuesToHours(onboardingPending);
   const installHow = useInstallHow();
-  const facts: EntryFacts = { push, googleConnected, locationOn: locationNow, profileComplete, installHow };
+  const facts: EntryFacts = {
+    push,
+    googleConnected,
+    locationOn: locationNow,
+    profileComplete,
+    installHow,
+    isProfessional,
+    soloSalon,
+  };
 
   // Só sai da tela `from` se ainda for ela: evita pular duas telas quando o estado do aparelho muda no meio
   const advance = useCallback(
@@ -147,11 +164,20 @@ export function EntryFlow({
       setSub("main");
       setStep((s) =>
         s === from
-          ? nextStep(from, { push, googleConnected, locationOn: locationNow, profileComplete, installHow, ...over })
+          ? nextStep(from, {
+              push,
+              googleConnected,
+              locationOn: locationNow,
+              profileComplete,
+              installHow,
+              isProfessional,
+              soloSalon,
+              ...over,
+            })
           : s,
       );
     },
-    [push, googleConnected, locationNow, profileComplete, installHow],
+    [push, googleConnected, locationNow, profileComplete, installHow, isProfessional, soloSalon],
   );
 
   // Voltar: vai à tela anterior que aparece neste aparelho
@@ -211,6 +237,7 @@ export function EntryFlow({
         />
       )}
       {shown === "assistant" && <AssistantScreen segments={segments} onBack={back("assistant")} onDone={() => advance("assistant")} />}
+      {shown === "contacts" && <ContactsScreen salonName={salonName} onBack={back("contacts")} onDone={() => advance("contacts")} />}
       {shown === "hours" && (
         <EntryHours
           initial={initialWeek}
@@ -369,6 +396,30 @@ function AssistantScreen({ segments, onBack, onDone }: { segments: Segment[]; on
         <Mascot kind={kind} mood="happy" size={112} season={null} />
       </div>
       <MascotChooser current={kind} onPick={pick} segments={segments} />
+    </EntryScreen>
+  );
+}
+
+/** Trazer os clientes dela: nada vem marcado, e "Agora não" não trava (fica registrado como recusado). */
+function ContactsScreen({ salonName, onBack, onDone }: { salonName: string; onBack?: () => void; onDone: () => void }) {
+  const [picking, setPicking] = useState(false);
+
+  function skip() {
+    // Sem esperar: falha em registrar a recusa não pode prender a pessoa na entrada
+    void declineContacts().catch(() => undefined);
+    onDone();
+  }
+
+  return (
+    <EntryScreen
+      step="contacts"
+      dots={CONTACTS_DOTS}
+      onBack={onBack}
+      title="Quer trazer seus clientes?"
+      text={`Você escolhe quais contatos do seu celular ou do Google entram no ${salonName}. Assim fica fácil agendar.`}
+    >
+      <BringClientsCard mode="entry" onPick={() => setPicking(true)} onSkip={skip} />
+      <ImportSheet preselect={false} trigger={false} open={picking} onOpenChange={setPicking} onImported={onDone} />
     </EntryScreen>
   );
 }

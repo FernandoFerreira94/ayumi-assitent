@@ -4,6 +4,8 @@ import { getDb, withTenant, type Tx } from "@/db/client";
 import { appointments, clients, messages, tenants } from "@/db/schema";
 import { sendToAll } from "@/features/push/core";
 import type { PushPort } from "@/features/push/port";
+import { appointmentRecipients } from "@/features/push/recipients";
+import { membersOf } from "@/features/team/membership";
 import {
   ANSWER_WINDOW_HOURS,
   CORRECTION_HOURS,
@@ -29,6 +31,7 @@ import {
 } from "./replies";
 import { pendingMarker, STATUS_FOR } from "./pending-rules";
 import { recordMessage } from "./store";
+import { looseRequestIntent } from "./loose-request";
 import { recordUnclear } from "./unclear";
 import { errCode } from "@/lib/log";
 import { todayStr } from "@/lib/dates";
@@ -91,6 +94,8 @@ type Target = {
   startsAt: Date;
   /** Quando saiu o último lembrete (ou quando a cliente respondeu, na correção) */
   since: Date;
+  /** Profissional do atendimento: define quem recebe o push (ela e dona/admin) */
+  professionalId: string;
   /**
    * Já pediu para remarcar ou cancelar (`reschedule_requested`) há até `ANSWER_WINDOW_HOURS`: a mensagem seguinte
    * costuma ser o dia ou horário de preferência, e isso é com a dona (sem IA, sem resposta automática)
@@ -182,6 +187,7 @@ async function quotedAppointment(
       startsAt: appointments.startsAt,
       reminderAt: appointments.reminderSentAt,
       replyAt: appointments.replyAt,
+      professionalId: appointments.professionalId,
       askedAt: questionAt,
     })
     .from(appointments)
@@ -201,6 +207,7 @@ async function quotedAppointment(
     status: a.status,
     startsAt: a.startsAt,
     since: a.replyAt ?? q.at,
+    professionalId: a.professionalId,
     followUp,
   };
 }
@@ -278,7 +285,8 @@ export async function handleInbound(msg: InboundText, deps: InboundDeps): Promis
       const stop = optOut === "stop";
       const changed = await tx
         .update(clients)
-        .set({ optedOutAt: stop ? now : null })
+        // SAIR também apaga a autorização de promoção; o VOLTAR religa só os avisos da agenda (a cliente autoriza de novo)
+        .set(stop ? { optedOutAt: now, promoConsentAt: null, promoConsentSource: null } : { optedOutAt: null })
         .where(and(eq(clients.id, cli.id), stop ? isNull(clients.optedOutAt) : isNotNull(clients.optedOutAt)))
         .returning({ id: clients.id });
       return { kind: "optout", client: cli, ack: changed.length ? (stop ? OPT_OUT_TEXT : OPT_IN_TEXT) : null } as const;
@@ -316,6 +324,7 @@ export async function handleInbound(msg: InboundText, deps: InboundDeps): Promis
           startsAt: appointments.startsAt,
           reminderAt: appointments.reminderSentAt,
           nudgeAt: appointments.nudgeSentAt,
+          professionalId: appointments.professionalId,
         })
         .from(appointments)
         .where(
@@ -352,6 +361,7 @@ export async function handleInbound(msg: InboundText, deps: InboundDeps): Promis
           startsAt: open.startsAt,
           // O 2º lembrete reabre a pergunta: vale o mais recente dos dois
           since: open.nudgeAt && open.nudgeAt > open.reminderAt! ? open.nudgeAt : open.reminderAt!,
+          professionalId: open.professionalId,
           followUp: false,
         };
       else {
@@ -362,6 +372,7 @@ export async function handleInbound(msg: InboundText, deps: InboundDeps): Promis
             status: appointments.status,
             startsAt: appointments.startsAt,
             replyAt: appointments.replyAt,
+            professionalId: appointments.professionalId,
             askedAt: questionAt,
           })
           .from(appointments)
@@ -393,6 +404,7 @@ export async function handleInbound(msg: InboundText, deps: InboundDeps): Promis
             status: recent.status,
             startsAt: recent.startsAt,
             since: recent.replyAt!,
+            professionalId: recent.professionalId,
             followUp,
           };
       }
@@ -409,6 +421,53 @@ export async function handleInbound(msg: InboundText, deps: InboundDeps): Promis
       now.getTime() - target.since.getTime() > ANSWER_WINDOW_HOURS * 3_600_000
     )
       target = null;
+
+    // Pedido solto (14/12): sem lembrete em aberto, a cliente escreveu que quer remarcar ou cancelar. Sem alvo a
+    // mensagem seria só guardada e o 1º aviso sairia como se nada tivesse acontecido. Vale só com um único horário
+    // futuro ainda sem aviso, sem a dona na conversa (12 h) e sem citação; o horário vira "quer remarcar" e os
+    // avisos já pulam esse status. Nada é respondido à cliente.
+    if (!target && !ambiguous && !msg.quotedId) {
+      const looseIntent = looseRequestIntent(msg.text, !!msg.media);
+      if (looseIntent) {
+        const [{ owner }] = await tx
+          .select({ owner: sql<number>`count(*)::int` })
+          .from(messages)
+          .where(
+            and(
+              eq(messages.clientId, cli.id),
+              eq(messages.direction, "out"),
+              inArray(messages.kind, ["phone", "manual"]),
+              gte(messages.createdAt, hoursAgo(OWNER_QUIET_HOURS)),
+              notEchoOfAutoReply(cli.id),
+            ),
+          );
+        if (owner === 0) {
+          const futures = await tx
+            .select({ id: appointments.id, startsAt: appointments.startsAt })
+            .from(appointments)
+            .where(
+              and(
+                eq(appointments.clientId, cli.id),
+                isNull(appointments.reminderSentAt),
+                eq(appointments.awaitingOwner, false),
+                isNull(appointments.publicHoldUntil),
+                inArray(appointments.status, ["pending_confirmation", "confirmed"]),
+                gt(appointments.startsAt, now),
+              ),
+            )
+            .limit(2);
+          if (futures.length === 1)
+            return {
+              kind: "loose",
+              client: cli,
+              messageId,
+              appointmentId: futures[0].id,
+              startsAt: futures[0].startsAt,
+              intent: looseIntent,
+            } as const;
+        }
+      }
+    }
 
     // Regras simples: de graça e previsíveis. Lista ou texto longo nunca é resposta. O número sozinho vale pela
     // regra (aviso antigo com menu), pela ordem do aviso que ela recebeu: antes de 30/11 era 2 Cancelar e 3 Reagendar
@@ -495,6 +554,38 @@ export async function handleInbound(msg: InboundText, deps: InboundDeps): Promis
   });
 
   if (step.kind === "skip") return { handled: false, reason: step.reason };
+  if (step.kind === "loose") {
+    const { appointmentId, startsAt, intent: asked, client: cli, messageId: mid } = step;
+    const changed = await withTenant(tenantId, async (tx) => {
+      await tx.update(messages).set({ intent: asked, appointmentId }).where(eq(messages.id, mid));
+      return tx
+        .update(appointments)
+        .set({ status: "reschedule_requested", replyAt: now })
+        .where(
+          and(
+            eq(appointments.id, appointmentId),
+            eq(appointments.awaitingOwner, false),
+            isNull(appointments.publicHoldUntil),
+            isNull(appointments.reminderSentAt),
+            sql`date_trunc('milliseconds', ${appointments.startsAt}) = ${startsAt.toISOString()}::timestamptz`,
+            inArray(appointments.status, ["pending_confirmation", "confirmed"]),
+          ),
+        )
+        .returning({ id: appointments.id });
+    });
+    if (!changed.length) return { handled: true, intent: null, appointmentId: null };
+    if (deps.push) {
+      const push = deps.push;
+      await withTenant(tenantId, (tx) =>
+        sendToAll(tx, push, {
+          title: pushTitle(cli.name, asked, null, false, false) ?? `${firstName(cli.name)} quer remarcar`,
+          body: msg.text.slice(0, 140),
+          url: `/agenda?conversa=${cli.id}`,
+        }),
+      ).catch((e) => console.error(JSON.stringify({ level: "warn", msg: "reply_push_failed", ...errCode(e) })));
+    }
+    return { handled: true, intent: asked, appointmentId };
+  }
   if (step.kind === "done") return { handled: true, intent: null, appointmentId: null };
   if (step.kind === "proof") {
     // Fora da transação: baixar a imagem e a IA vão para a rede
@@ -732,9 +823,14 @@ export async function handleInbound(msg: InboundText, deps: InboundDeps): Promis
       ? `${firstName(client.name)} quer remarcar para ${formatDatePref(pref)}`
       : pushTitle(client.name, intent, guess, correction, handedOff, ambiguous);
     const url = pref ? "/pendencias" : `/agenda?conversa=${client.id}`;
-    if (title)
-      await withTenant(tenantId, (tx) => sendToAll(tx, push, { title, body: msg.text.slice(0, 140), url }),
+    if (title) {
+      // Vai à profissional do atendimento e à dona/admin; sem atendimento (conversa solta), só dona/admin
+      // Se a lista de logins falhar, avisa todos os aparelhos (melhor repetido do que perder o aviso)
+      const members = await membersOf(tenantId).catch(() => null);
+      const only = members?.length ? appointmentRecipients(members, target?.professionalId ?? null) : undefined;
+      await withTenant(tenantId, (tx) => sendToAll(tx, push, { title, body: msg.text.slice(0, 140), url }, only),
       ).catch((e) => console.error(JSON.stringify({ level: "warn", msg: "reply_push_failed", ...errCode(e) })));
+    }
   }
   return { handled: true, intent, appointmentId };
 }

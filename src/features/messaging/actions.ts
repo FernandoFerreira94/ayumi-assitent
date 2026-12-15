@@ -8,11 +8,18 @@ import { fail, ok, type ActionResult } from "@/lib/errors";
 import { maskPhone } from "@/lib/phone";
 import { requireTenant } from "@/lib/tenant";
 import { writableOrReadOnly } from "@/lib/writable";
+import { mayActOnAppointment } from "@/features/team/appointment-access";
 import { loadWaTenant, messagingForTenant } from "./provider";
 import { overDailyLimit } from "./quota";
 import { isJpeg, MAX_MESSAGE, MAX_PHOTO_BYTES, photoBody, sendDirect, sendDirectImage } from "./send";
 import { listConversation, markRead, recordMessage, type ConversationMessage } from "./store";
 import { errCode } from "@/lib/log";
+import { inClientScope, scopeFor } from "@/features/clients/scope";
+import type { Tx } from "@/db/client";
+import type { Actor } from "@/features/team/permissions";
+
+/** A conversa é de uma cliente que o login vê (profissional: só as dela). */
+const mayTalkTo = async (tx: Tx, me: Actor, clientId: string) => inClientScope(tx, clientId, await scopeFor(tx, me));
 import { loadAppointmentMessages, sendConfirmRequestNow, type AppointmentMessages } from "./appointment-messages";
 import { sendBookingNow } from "./booking-send";
 
@@ -24,13 +31,14 @@ const clientIdOnly = z.string().uuid();
  * deste salão), nunca do navegador: assim não dá para usar a ação para escrever a qualquer número.
  */
 export async function sendClientMessage(clientId: string, text: string): Promise<ActionResult> {
-  const writable = await writableOrReadOnly();
-  if (!writable.ok) return fail("ACCOUNT_READ_ONLY");
-  const { tenantId } = writable;
+  const me = await writableOrReadOnly();
+  if (!me.ok) return fail("ACCOUNT_READ_ONLY");
+  const { tenantId } = me;
   const p = input.safeParse({ clientId, text });
   if (!p.success) return fail("VALIDATION", String(p.error.issues[0]?.path[0] ?? ""));
   try {
     const { cli, limited } = await withTenant(tenantId, async (tx) => {
+      if (!(await mayTalkTo(tx, me, p.data.clientId))) return { cli: undefined, limited: false };
       const [c] = await tx.select({ phone: clients.phoneE164 }).from(clients).where(eq(clients.id, p.data.clientId));
       return { cli: c, limited: c ? await overDailyLimit(tx) : false };
     });
@@ -70,10 +78,12 @@ export async function sendClientPhoto(clientId: string, form: FormData): Promise
   const jpeg = new Uint8Array(await file.arrayBuffer());
   if (!isJpeg(jpeg)) return fail("VALIDATION", "photo");
   try {
-    const { cli, limited } = await withTenant(tenantId, async (tx) => {
+    const { cli, limited, other } = await withTenant(tenantId, async (tx) => {
+      if (!(await mayTalkTo(tx, writable, id.data))) return { cli: undefined, limited: false, other: true };
       const [c] = await tx.select({ phone: clients.phoneE164 }).from(clients).where(eq(clients.id, id.data));
       return { cli: c, limited: c ? await overDailyLimit(tx) : false };
     });
+    if (other) return fail("FORBIDDEN");
     if (!cli) return fail("NOT_ALLOWED");
     if (!cli.phone) return fail("NO_PHONE");
     if (limited) return fail("RATE_LIMITED");
@@ -95,16 +105,16 @@ export async function sendClientPhoto(clientId: string, form: FormData): Promise
 
 /** Conversa com a cliente para a folha; abrir marca as recebidas como lidas (somem do sino). */
 export async function loadConversation(clientId: string): Promise<ActionResult<ConversationMessage[]>> {
-  const { tenantId } = await requireTenant();
+  const me = await requireTenant();
   const id = clientIdOnly.safeParse(clientId);
   if (!id.success) return fail("VALIDATION");
   try {
-    return ok(
-      await withTenant(tenantId, async (tx) => {
-        await markRead(tx, id.data);
-        return listConversation(tx, id.data);
-      }),
-    );
+    const conversation = await withTenant(me.tenantId, async (tx) => {
+      if (!(await mayTalkTo(tx, me, id.data))) return null;
+      await markRead(tx, id.data);
+      return listConversation(tx, id.data);
+    });
+    return conversation ? ok(conversation) : fail("NOT_ALLOWED");
   } catch {
     return fail("UNKNOWN");
   }
@@ -112,12 +122,14 @@ export async function loadConversation(clientId: string): Promise<ActionResult<C
 
 /** Nome e telefone da cliente para abrir a conversa a partir de uma notificação (só clientes deste salão). */
 export async function loadChatClient(clientId: string): Promise<ActionResult<{ name: string; phone: string }>> {
-  const { tenantId } = await requireTenant();
+  const me = await requireTenant();
   const id = clientIdOnly.safeParse(clientId);
   if (!id.success) return fail("VALIDATION");
   try {
-    const [cli] = await withTenant(tenantId, (tx) =>
-      tx.select({ name: clients.name, phone: clients.phoneE164 }).from(clients).where(eq(clients.id, id.data)),
+    const [cli] = await withTenant(me.tenantId, async (tx) =>
+      (await mayTalkTo(tx, me, id.data))
+        ? tx.select({ name: clients.name, phone: clients.phoneE164 }).from(clients).where(eq(clients.id, id.data))
+        : [],
     );
     if (!cli) return fail("NOT_ALLOWED");
     return ok({ name: cli.name, phone: cli.phone ? maskPhone(cli.phone) : "" });
@@ -132,10 +144,12 @@ const appointmentMessageInput = z.object({ id: z.string().uuid(), which: z.enum(
 export async function loadAppointmentMessagesAction(
   appointmentId: string,
 ): Promise<ActionResult<AppointmentMessages>> {
-  const { tenantId } = await requireTenant();
+  const me = await requireTenant();
+  const { tenantId } = me;
   const id = clientIdOnly.safeParse(appointmentId);
   if (!id.success) return fail("VALIDATION");
   try {
+    if (!(await mayActOnAppointment(me, id.data))) return fail("FORBIDDEN");
     return await loadAppointmentMessages(tenantId, id.data);
   } catch (e) {
     console.error(JSON.stringify({ level: "warn", msg: "appointment_messages_load_failed", ...errCode(e) }));
@@ -157,6 +171,7 @@ export async function sendAppointmentMessageAction(
   const p = appointmentMessageInput.safeParse({ id: appointmentId, which });
   if (!p.success) return fail("VALIDATION");
   try {
+    if (!(await mayActOnAppointment(writable, p.data.id))) return fail("FORBIDDEN");
     if (await withTenant(tenantId, (tx) => overDailyLimit(tx))) return fail("RATE_LIMITED");
     return p.data.which === "booking"
       ? await sendBookingNow(tenantId, p.data.id)

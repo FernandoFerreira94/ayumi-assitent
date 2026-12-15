@@ -10,16 +10,20 @@ _Atualizado em 07/12/2026 (main em #384). Como a IA lê as respostas e o que ela
 - `nudge.ts` (2º aviso, `isQuietHour`, `claimNudges`), `no-reply.ts` (`claimNoReplies`, `notifyNoReplies`), `text.ts` (modelos com `{chaves}`: nome, servico, dia, hora, valor, salao, endereco, mapa; desde 23/11 os padrões não têm `{nome}`, a dona põe se quiser; o de agendamento traz 📍 `{endereco}` e 🗺️ `{mapa}`, que somem sem endereço), `actions.ts` (`setMessageOn`, `saveMessage`, `saveMessagePrefs`; texto igual ao padrão vira null), `center.ts` (grupos, nomes, consequência de desligar, contador; puro), `MessagesCenter.tsx` (tela).
 - Worker: `src/worker/index.ts`, fila a cada 5 min.
 
+## Chave {profissional}
+- `MessageData.professional` alimenta `{profissional}` (agendamento, 1º e 2º aviso). `professionalLabel(nome, tamanhoDoTime)` devolve vazio com menos de 2 profissionais ativas (Individual). Vazia, a chave some sem espaço duplo, vírgula solta ou linha "Rótulo: {profissional}" (`withoutProfessional`). `claimDue`, `claimNudges` e `booking-send` trazem o nome do atendimento. Chip em `MessagesCenter` (Central de mensagens). O menu 1/2/3 e o "Pode me confirmar?" seguem a main (merge de 03/12).
+
 ## Dados
 - `appointments` (`reminder_sent_at` e colunas de 2º aviso/não respondeu), `tenants` (`reminder_template`, `second_reminder_template`, `booking_template`, `reminder_hours`, `second_reminder_hours`).
 
 ## Ligações
 - **Usa:** messaging (porta de envio), push (não respondeu).
-- **Usado por:** messaging (textos e estado do aviso ao ler respostas), nav/sino, worker.
+- **Usado por:** messaging (textos e estado do aviso ao ler respostas), nav/sino (`listNoReplies(tx, now, professionalId?)`: a profissional vê só os atendimentos dela), worker.
 
 ## Cuidados
 - Sempre claim antes de enviar e `release` em falha; dois workers não podem mandar o mesmo aviso.
 - Falha **recusada** (`MessagingRejectedError`, 400 da Evolution, ex.: número sem WhatsApp) não volta para a fila: fica como tentado. Só falha temporária/offline faz `release`. Toda falha loga `reminder_send_failed`/`nudge_send_failed`/`pending_send_failed` com o id do agendamento e o motivo (nunca o telefone).
+- **Pedido solto** (14/12): cliente que pede remarcar/cancelar sem lembrete em aberto deixa o horário em `reschedule_requested` e o 1º/2º aviso não saem (ver `whatsapp.md`).
 - Não reenviar aviso de horário que já passou; remarcar/cancelar precisa invalidar aviso pendente.
 - **Horário mudou** (`appointments/core.SCHEDULE_RESET`, 23/11): volta a aguardar confirmação e zera 1º e 2º aviso, não respondeu, resposta, pedido de cancelar, `ai_handoff_at` e `pending_reply`. Editar e "remarcar agora" zeram na hora; o arraste ("later") só zera quando o aviso de remarcação é processado (`reschedule-send`), então arrastar e desfazer não mexe em nada. Mudar só a duração não zera.
 - **Sem lembrete logo após a confirmação:** agendou dentro da janela do 1º aviso → a confirmação vai com 1/2/3, grava `reminder_sent_at` e entra como `kind = reminder` (`booking-send` + `asFirstReminder`). Fora da janela, a confirmação é só informativa (`auto_reply`).
@@ -60,6 +64,7 @@ _Atualizado em 07/12/2026 (main em #384). Como a IA lê as respostas e o que ela
 - Pago a menos (`short`): cliente recebe "Recebi seu comprovante 💜 Vou conferir…". Não deu para ler / não é comprovante / ID repetido / destinatário ou data não conferem (`unreadable`): "Desculpe, não consegui fazer a leitura do comprovante 🙏 Vou acionar a profissional…". Uma vez a cada 30 min por horário; cliente com SAIR não recebe.
 - Tabela `deposit_proofs` (migration `0087`, imagem em bytea com RLS; retenção 90 dias; sai ao excluir/anonimizar a cliente). Status: confirmed, short, unreadable, accepted, diff_requested, dismissed.
 - Alerta ao abrir o app (`ProofHost` no layout): um por vez; "Aceitar R$ X" (sinal pedido vira o que ela pagou, confirma e manda recibo), "Pedir a diferença" (prévia; registra o parcial e manda o que falta + Pix copia e cola; o próximo comprovante soma), "Marcar sinal recebido", "Não é comprovante", "Ver comprovante" (`/api/deposit-proofs/[id]`), "Decidir depois" (volta na próxima abertura, `sessionStorage`).
+- Equipe (03/12): profissional vê e resolve só os comprovantes dos atendimentos dela; dona e gerente, todos (`ProofScope` = `push/recipients.noticeScope`, mesma regra do push). Vale no servidor em `listOpenProofs`, aceitar, pedir a diferença, descartar e no `/api/deposit-proofs/[id]` (`lib/tenant.findMembership`): fora do recorte é `NOT_FOUND`/404. Profissional sem agenda ligada ao login não vê nenhum. Teste: `tests/db/deposit-proof-team.test.ts`.
 - Modo Mercado Pago (thread própria) vai usar `tenants.deposit_mode`: lá a imagem vai à profissional sem IA.
 
 ## Sinal nas mensagens (24/11, D2/D3 da auditoria)

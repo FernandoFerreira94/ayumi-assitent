@@ -8,7 +8,7 @@ import { PackageNudgeCard } from "@/features/wallet/PackageNudgeCard";
 import { getMessageSettings } from "@/features/reminders/core";
 import { MessagesCenter } from "@/features/reminders/MessagesCenter";
 import { AiRepliesForm } from "@/features/salon/AiRepliesForm";
-import { requireTenant } from "@/lib/tenant";
+import { requireTenantFor } from "@/lib/tenant";
 
 export const metadata: Metadata = { title: "Mensagens para o cliente" };
 
@@ -17,7 +17,7 @@ export const metadata: Metadata = { title: "Mensagens para o cliente" };
  * Desktop: lista, editor fixo e celular ao vivo em 3 colunas (por isso `wide`); celular e tablet como antes.
  */
 export default async function MensagensPage() {
-  const { tenantId } = await requireTenant();
+  const { tenantId } = await requireTenantFor("/ajustes/mensagens");
   const [messages, [salon]] = await Promise.all([
     withTenant(tenantId, (tx) => getMessageSettings(tx)),
     getDb()

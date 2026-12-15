@@ -9,7 +9,7 @@ import type { MessagingPort } from "@/features/messaging/port";
 import { MessagingOfflineError, MessagingRejectedError, sendFailReason } from "@/features/messaging/port";
 import { recordMessage } from "@/features/messaging/store";
 import { getReminderSettings } from "./core";
-import { isDepositDue, noticeVars, secondReminderText } from "./text";
+import { isDepositDue, noticeVars, professionalLabel, secondReminderText } from "./text";
 import { proofUnderReview, recentUnpaidWarning, sendDepositDue } from "./deposit-due";
 
 import { isQuietHour } from "./quiet";
@@ -33,6 +33,8 @@ type Due = {
   confirmed: boolean;
   /** Sinal pedido que ainda falta (centavos); 0 = nada pendente */
   depositLeft: number;
+  /** Nome da profissional para {profissional}; vazio no salão com uma só */
+  professional: string;
   /** "Sinal não pago" (link vencido) tratado há pouco: não cobra de novo (`recentUnpaidWarning`) */
   unpaidWarned: boolean;
   /** Comprovante deste horário esperando a profissional: não cobra o sinal de novo (`proofUnderReview`) */
@@ -62,6 +64,8 @@ export async function claimNudges(tx: Tx, now: Date, hours: number, firstOn = tr
     session: unknown;
     confirmed: boolean;
     deposit_left: number;
+    professional: string | null;
+    team_size: number;
     unpaid_warned: boolean;
     proof_pending: boolean;
   }>(sql`
@@ -84,14 +88,17 @@ export async function claimNudges(tx: Tx, now: Date, hours: number, firstOn = tr
           and starts_at > ${iso} and starts_at <= ${until}
           and client_id not in (select id from clients where opted_out_at is not null or phone_e164 is null)
         for update skip locked)
-      returning id, tenant_id, client_id, starts_at, service_id, price_cents, client_package_id, status, deposit_requested_cents)
+      returning id, tenant_id, client_id, starts_at, service_id, price_cents, client_package_id, status, deposit_requested_cents, professional_id)
     select c.id, c.tenant_id, c.client_id, c.starts_at, c.price_cents,
       ${sessionUseSql(sql`c.id`, sql`c.client_package_id`, sql`c.starts_at`)} as session, cl.name as client, cl.phone_e164 as phone,
       s.name as service, c.status = 'confirmed' as confirmed,
       greatest(coalesce(c.deposit_requested_cents, 0) - ${paidCentsOf(sql`c.id`)}, 0) as deposit_left,
+      p.display_name as professional,
+      (select count(*)::int from professionals q where q.tenant_id = c.tenant_id and q.active) as team_size,
       ${recentUnpaidWarning(sql`c.id`, now)} as unpaid_warned,
       ${proofUnderReview(sql`c.id`, now)} as proof_pending
     from claimed c join clients cl on cl.id = c.client_id join services s on s.id = c.service_id
+    left join professionals p on p.id = c.professional_id
     order by c.starts_at`);
   return rows.map((r) => ({
     id: r.id,
@@ -105,6 +112,7 @@ export async function claimNudges(tx: Tx, now: Date, hours: number, firstOn = tr
     session: parseSessionUse(r.session),
     confirmed: r.confirmed === true,
     depositLeft: Number(r.deposit_left ?? 0),
+    professional: professionalLabel(r.professional, r.team_size),
     unpaidWarned: r.unpaid_warned === true,
     proofPending: r.proof_pending === true,
   }));

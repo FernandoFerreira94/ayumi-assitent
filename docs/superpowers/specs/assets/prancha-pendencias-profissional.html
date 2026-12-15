@@ -1,0 +1,195 @@
+<!doctype html>
+<html lang="pt-BR">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Prancha · Pendências por profissional</title>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Nunito:wght@900&family=Quicksand:wght@500;600;700&display=swap">
+<style>
+:root{--bg:#f8f7fc;--fg:#17142b;--muted:#5a5670;--line:#e6e2f3;--primary:#6d4aff;--primary-text:#5535e6;--soft:#eee9ff;
+--ok:#1c6b48;--ok-bg:#ddf3e7;--wait:#8a5a00;--wait-bg:#fbefd5;--bad:#a3262b;--bad-bg:#fde4e4;
+--lav-s:#eee9ff;--lav-i:#3b22b8;--rosa-s:#fde8ee;--rosa-i:#a3264c;--mel-s:#fdf1dc;--mel-i:#7a4f0c;--verde-s:#e3f5ec;--verde-i:#11543a;--azul-s:#e6effc;--azul-i:#1b4a94;
+--display:"Quicksand",ui-rounded,system-ui,sans-serif;--brand:"Nunito","Quicksand",sans-serif;--ease:cubic-bezier(.22,.8,.3,1)}
+*{box-sizing:border-box}html,body{margin:0;background:#dcd7ec;color:var(--fg);font:500 16px/1.45 var(--display);-webkit-font-smoothing:antialiased}
+h1,h2,h3,p,ul{margin:0}ul{padding:0;list-style:none}[hidden]{display:none!important}button{font-family:inherit}
+.bar{position:sticky;top:0;z-index:20;display:flex;flex-wrap:wrap;gap:8px;align-items:center;padding:12px 20px;background:#17142b;color:#fff}
+.bar b{font:900 18px/1 var(--brand);margin-right:8px}
+.bar button{font:700 14px/1 var(--display);border:0;border-radius:999px;padding:10px 14px;background:rgba(255,255,255,.12);color:#fff;cursor:pointer;min-height:40px}
+.bar button[aria-pressed=true]{background:#fff;color:var(--fg)}
+.bar .sep{width:1px;height:24px;background:#fff3;margin:0 6px}
+.note{max-width:1180px;margin:18px auto 0;padding:14px 18px;border-radius:16px;background:#fff9;font-size:15px;color:var(--muted)}
+.note b{color:var(--fg)}
+.stage{margin:18px auto 60px;background:linear-gradient(160deg,#f3effe,#f8f7fc 45%,#fbf3f8);border-radius:28px;overflow:hidden;box-shadow:0 30px 80px rgba(40,24,110,.25);transition:max-width .4s var(--ease);min-height:700px;display:flex}
+.stage.desk{max-width:1280px}.stage.cel{max-width:390px}
+/* menu lateral resumido (só contexto) */
+.side{width:220px;flex:none;margin:12px;border-radius:24px;background:#fff;padding:18px 14px;display:flex;flex-direction:column;gap:6px;box-shadow:0 10px 26px rgba(40,24,110,.07)}
+.stage.cel .side{display:none}
+.side .logo{font:900 22px/1 var(--brand);color:var(--primary-text);margin:0 6px 14px}
+.side a{display:flex;justify-content:space-between;align-items:center;padding:10px 12px;border-radius:14px;color:var(--fg);text-decoration:none;font-weight:600;font-size:15px}
+.side a.on{background:var(--soft);color:var(--primary-text);font-weight:700}
+.side a.on span{background:var(--primary);color:#fff;border-radius:999px;min-width:22px;height:22px;display:grid;place-items:center;font-size:12px}
+main{flex:1;min-width:0;padding:26px 26px 40px;display:flex;flex-direction:column;gap:18px}
+.stage.cel main{padding:20px 14px 36px}
+.head h1{font-size:26px;letter-spacing:-.02em}.head p{color:var(--muted);font-size:15px}
+/* chips de profissional (reaproveita ProfessionalFilter) */
+.chips{display:flex;gap:8px;overflow-x:auto;padding-bottom:2px;scrollbar-width:none}
+.chips button{flex:none;display:inline-flex;align-items:center;gap:6px;min-height:40px;border:0;border-radius:999px;padding:6px 14px 6px 8px;background:var(--soft);color:var(--primary-text);font:700 14px/1 var(--display);cursor:pointer}
+.chips button.all{padding-left:14px}
+.chips button[aria-pressed=true]{background:var(--primary);color:#fff}
+.chips em{font-style:normal;font-size:12px;opacity:.8}
+.chips button:focus-visible,.btn:focus-visible,.tile:focus-visible{outline:3px solid var(--primary);outline-offset:2px}
+.dot{width:28px;height:28px;border-radius:50%;display:grid;place-items:center;font:900 11px/1 var(--brand);flex:none}
+.dot.lg{width:38px;height:38px;font-size:13px}
+/* bloco por profissional */
+.blocks{display:flex;flex-direction:column;gap:22px}
+.block{display:flex;flex-direction:column;gap:12px;animation:in .35s var(--ease) both}
+@keyframes in{from{opacity:0;transform:translateY(6px)}}
+.bh{display:flex;align-items:center;gap:10px}
+.bh h2{font-size:18px;letter-spacing:-.01em}
+.bh .n{font-size:13px;font-weight:700;color:var(--muted)}
+.bh .sp{flex:1}
+.link{border:0;background:none;color:var(--primary-text);font:700 14px/1 var(--display);cursor:pointer;min-height:40px;padding:0 6px}
+.grid{display:grid;gap:12px;grid-template-columns:1fr;align-items:start}
+.stage.desk .grid{grid-template-columns:repeat(2,minmax(0,1fr))}
+/* card */
+.card{background:rgba(255,255,255,.92);border-radius:22px;padding:14px;display:grid;grid-template-columns:auto minmax(0,1fr);gap:12px 14px;box-shadow:0 1px 0 rgba(255,255,255,.9) inset,0 10px 28px rgba(40,24,110,.08)}
+.when{align-self:start;width:84px;border-radius:16px;background:var(--soft);color:var(--primary-text);display:flex;flex-direction:column;align-items:center;justify-content:center;padding:10px 4px;text-align:center}
+.when small{font:700 11px/1 var(--display);letter-spacing:.08em;text-transform:uppercase}
+.when b{font:900 28px/1.05 var(--brand);letter-spacing:-.03em;margin:4px 0 2px}
+.when i{font-style:normal;font-size:12px;font-weight:700;opacity:.85}
+.when.late{background:var(--rosa-s);color:var(--rosa-i)}
+.top{display:flex;justify-content:space-between;align-items:flex-start;gap:8px}
+.top h3{font-size:17px;line-height:1.2;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.top .pr{font-weight:700;font-size:15px;white-space:nowrap}
+.meta{font-size:14px;color:var(--muted);font-weight:600;margin-top:2px;display:flex;gap:6px;align-items:center;flex-wrap:wrap}
+.who{display:inline-flex;align-items:center;gap:5px;color:var(--fg)}
+.who .dot{width:20px;height:20px;font-size:9px}
+.tag{font:700 12px/1 var(--display);padding:5px 9px;border-radius:999px;white-space:nowrap}
+.t-confirmar{background:var(--lav-s);color:var(--lav-i)}.t-fechar{background:var(--rosa-s);color:var(--rosa-i)}
+.t-remarcar{background:var(--wait-bg);color:var(--wait)}.t-google{background:var(--azul-s);color:var(--azul-i)}
+.pay{grid-column:1/-1;display:flex;align-items:center;gap:8px;min-height:44px;border-radius:14px;padding:0 12px;background:var(--soft);color:var(--primary-text);font-weight:700;font-size:14px}
+.pay span{flex:1}.pay small{font-size:12px;font-weight:600;opacity:.8}
+.pay.ok{background:var(--ok-bg);color:var(--ok)}.pay.sinal{background:var(--wait-bg);color:var(--wait)}
+.acts{grid-column:1/-1;display:grid;gap:8px}
+.btn{min-height:46px;border:0;border-radius:999px;background:var(--primary);color:#fff;font:700 15px/1 var(--display);cursor:pointer;box-shadow:0 8px 20px rgba(109,74,255,.28);display:flex;align-items:center;justify-content:center;gap:6px}
+.btn.done{background:var(--ok);box-shadow:none}
+.row3{display:grid;grid-template-columns:repeat(3,1fr);gap:8px}.row2{display:grid;grid-template-columns:1fr 1fr;gap:8px}
+.tile{min-height:44px;border:0;border-radius:14px;background:#fff;box-shadow:0 2px 10px rgba(40,24,110,.07);font:700 13.5px/1.1 var(--display);color:var(--fg);cursor:pointer;display:flex;align-items:center;justify-content:center;gap:6px}
+.tile svg{width:16px;height:16px}.btn svg{width:18px;height:18px}
+.ic-wa{color:#1c8a4e}.ic-p{color:var(--primary-text)}.ic-x{color:var(--bad)}
+.empty{background:rgba(255,255,255,.7);border-radius:20px;padding:14px 16px;color:var(--muted);font-size:14px;display:flex;gap:8px;align-items:center}
+.legend{display:flex;gap:6px;flex-wrap:wrap;align-items:center;font-size:13px;color:var(--muted)}
+.ok-all{background:rgba(255,255,255,.75);border-radius:22px;padding:28px;text-align:center;color:var(--muted)}
+.ok-all b{display:block;font-size:18px;color:var(--fg);margin-bottom:4px}
+</style>
+</head>
+<body>
+<div class="bar"><b>Bubbly</b>
+<button data-p="empresa" aria-pressed="true">Empresa · dona</button>
+<button data-p="individual" aria-pressed="false">Individual</button>
+<button data-p="prof" aria-pressed="false">Empresa · profissional logada</button>
+<span class="sep"></span>
+<button data-v="desk" aria-pressed="true">Computador</button>
+<button data-v="cel" aria-pressed="false">Celular</button>
+</div>
+<p class="note"><b>Protótipo clicável (só para ver como fica).</b> Pendências separadas por <b>quem vai atender</b>: no Empresa, um bloco por profissional (bolinha na cor dela + nome + quantas); o tipo vira uma <b>etiqueta</b> no card (Remarcar, Fechar, Confirmar, Google). No computador os cards ocupam <b>metade da largura</b> (dois por linha), também no Individual. <b>Data e hora</b> ficam num bloco grande à esquerda (“Hoje”, “Amanhã” ou o dia). Os chips no topo filtram por pessoa. Botões e ações são os mesmos de hoje. Clique em <b>Confirmar</b> para ver o card sair.</p>
+
+<div class="stage desk" id="stage">
+  <nav class="side" aria-label="Menu">
+    <p class="logo">bubbly</p>
+    <a href="#">Painel</a>
+    <a href="#" class="on">Pendências <span id="sideN">0</span></a>
+    <a href="#">Calendário</a><a href="#">Agendamentos</a><a href="#">Vagas</a><a href="#">Equipe</a><a href="#">Clientes</a>
+  </nav>
+  <main>
+    <div class="head"><h1>Pendências</h1><p id="sub"></p></div>
+    <div class="chips" role="group" aria-label="Pendências de qual profissional" id="chips"></div>
+    <div class="blocks" id="blocks" aria-live="polite"></div>
+  </main>
+</div>
+
+<script>
+const PROS=[{id:"ana",name:"Ana",c:"lav"},{id:"bia",name:"Bia",c:"rosa"},{id:"carla",name:"Carla",c:"verde"},{id:"duda",name:"Duda",c:"azul"}];
+const ORDER={remarcar:0,fechar:1,confirmar:2,google:3};
+const LABEL={remarcar:"Remarcar",fechar:"Fechar",confirmar:"Confirmar",google:"Google"};
+const DATA=[
+ {id:1,pro:"ana",type:"confirmar",day:"Hoje",time:"11:00",date:"13/12",client:"Marina Souza",svc:"Corte",price:"R$ 80,00",pay:"unpaid"},
+ {id:2,pro:"ana",type:"fechar",day:"Ontem",time:"16:30",date:"12/12",client:"Júlia Prado",svc:"Escova",price:"R$ 60,00",pay:"sinal"},
+ {id:3,pro:"ana",type:"remarcar",day:"Amanhã",time:"09:00",date:"14/12",client:"Paula Reis",svc:"Coloração",price:"R$ 180,00",pay:"unpaid"},
+ {id:4,pro:"bia",type:"confirmar",day:"Seg",time:"14:00",date:"15/12",client:"Renata Lima",svc:"Manicure",price:"R$ 45,00",pay:"ok"},
+ {id:5,pro:"bia",type:"fechar",day:"Ontem",time:"10:00",date:"12/12",client:"Camila Rocha",svc:"Pé e mão",price:"R$ 70,00",pay:"unpaid"},
+ {id:6,pro:"bia",type:"fechar",day:"Ontem",time:"11:30",date:"12/12",client:"Sofia Melo",svc:"Manicure",price:"R$ 45,00",pay:"unpaid"},
+ {id:7,pro:"carla",type:"google",day:"Ter",time:"15:00",date:"16/12",client:"Beatriz Alves",svc:"Sobrancelha",price:"R$ 50,00",pay:"unpaid"},
+ {id:8,pro:"carla",type:"confirmar",day:"Amanhã",time:"13:00",date:"14/12",client:"Larissa Nunes",svc:"Design + henna",price:"R$ 65,00",pay:"unpaid"}
+];
+let plan="empresa",view="desk",filter=null,items=DATA.map(d=>({...d}));
+const $=s=>document.querySelector(s);
+const pro=id=>PROS.find(p=>p.id===id);
+const dot=(p,cls="")=>`<span class="dot ${cls}" style="background:var(--${p.c}-s);color:var(--${p.c}-i)">${p.name.slice(0,2).toUpperCase()}</span>`;
+const svg={wa:'<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M21 12a9 9 0 0 1-13.4 7.8L3 21l1.3-4.4A9 9 0 1 1 21 12Z"/></svg>',
+ ed:'<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M4 20h4L19 9l-4-4L4 16v4Z"/></svg>',
+ re:'<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M20 11a8 8 0 1 0-2.3 5.7M20 4v7h-7"/></svg>',
+ fa:'<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="10" cy="8" r="4"/><path d="M3 21a7 7 0 0 1 14 0M17 8l4 4M21 8l-4 4"/></svg>',
+ x:'<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4"><path d="M6 6l12 12M18 6 6 18"/></svg>',
+ ck:'<svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="2.6"><path d="M5 12l5 5 9-10"/></svg>'};
+function visible(){
+  if(plan==="individual") return items.map(i=>({...i,pro:"ana"}));
+  if(plan==="prof") return items.filter(i=>i.pro==="bia");
+  return items;
+}
+function card(i,showWho){
+  const p=pro(i.pro),late=i.type==="fechar";
+  const pay=i.pay==="ok"?`<div class="pay ok">${svg.ck}<span>Pago</span><small>Mudar</small></div>`
+   :i.pay==="sinal"?`<div class="pay sinal"><span>Sinal R$ 20 de ${i.price.replace("R$ ","R$ ")}</span><small>Receber o resto</small></div>`
+   :`<div class="pay"><span>A pagar</span><small>Marcar pago</small></div>`;
+  const main=i.type==="confirmar"?`<button class="btn" data-ok="${i.id}">${svg.ck} Confirmar</button>`
+   :i.type==="fechar"?`<button class="btn" data-ok="${i.id}">${svg.ck} Concluir</button>`
+   :i.type==="remarcar"?`<button class="btn" data-ok="${i.id}">${svg.re} Combinar novo horário</button>`
+   :`<button class="btn" data-ok="${i.id}">${svg.re} Enviar ao Google de novo</button>`;
+  const rest=i.type==="google"?"":`<div class="row3"><button class="tile"><span class="ic-wa">${svg.wa}</span>WhatsApp</button><button class="tile"><span class="ic-p">${svg.ed}</span>Editar</button><button class="tile"><span class="ic-p">${svg.re}</span>Remarcar</button></div>
+   <div class="row2"><button class="tile"><span class="ic-p">${svg.fa}</span>Faltou</button><button class="tile"><span class="ic-x">${svg.x}</span>Cancelar</button></div>`;
+  return `<li class="card" id="c${i.id}">
+    <div class="when ${late?"late":""}" aria-label="${i.day}, ${i.date}, ${i.time}"><small>${i.day}</small><b>${i.time}</b><i>${i.date}</i></div>
+    <div><div class="top"><h3>${i.client}</h3><span class="pr">${i.price}</span></div>
+      <p class="meta"><span class="tag t-${i.type}">${LABEL[i.type]}</span>${i.svc}${showWho?` · <span class="who">${dot(p)}${p.name}</span>`:""}</p></div>
+    ${i.type==="google"?"":pay}
+    <div class="acts">${main}${rest}</div>
+  </li>`;
+}
+function render(){
+  const list=visible().sort((a,b)=>ORDER[a.type]-ORDER[b.type]);
+  $("#sideN").textContent=list.length;
+  $("#sub").textContent=list.length?`${list.length} para resolver`:"";
+  const team=plan==="empresa";
+  $("#chips").hidden=!team;
+  if(team){
+    $("#chips").innerHTML=`<button class="all" aria-pressed="${filter===null}" data-f="">Todos <em>${list.length}</em></button>`+
+      PROS.map(p=>{const n=list.filter(i=>i.pro===p.id).length;return `<button aria-pressed="${filter===p.id}" data-f="${p.id}">${dot(p)}${p.name} <em>${n}</em></button>`}).join("");
+  }
+  if(!list.length){$("#blocks").innerHTML=`<div class="ok-all"><b>Tudo em dia</b>Nenhum atendimento esperando confirmação, fechamento ou envio ao Google.</div>`;return}
+  if(!team){ // Individual e profissional logada: sem blocos, só a grade de meia largura
+    $("#blocks").innerHTML=`<ul class="grid">${list.map(i=>card(i,false)).join("")}</ul>`;bind();return}
+  const pros=PROS.filter(p=>!filter||p.id===filter);
+  $("#blocks").innerHTML=pros.map(p=>{
+    const mine=list.filter(i=>i.pro===p.id),close=mine.filter(i=>i.type==="fechar").length;
+    return `<section class="block" aria-labelledby="h-${p.id}">
+      <div class="bh">${dot(p,"lg")}<h2 id="h-${p.id}">${p.name}</h2><span class="n">${mine.length?mine.length+(mine.length>1?" pendências":" pendência"):""}</span><span class="sp"></span>
+      ${close>1?`<button class="link">Concluir os ${close} que já passaram</button>`:""}</div>
+      ${mine.length?`<ul class="grid">${mine.map(i=>card(i,false)).join("")}</ul>`:`<div class="empty">${svg.ck} Tudo em dia com a ${p.name}.</div>`}
+    </section>`}).join("");
+  bind();
+}
+function bind(){
+  document.querySelectorAll("[data-ok]").forEach(b=>b.onclick=()=>{
+    const id=+b.dataset.ok,el=$("#c"+id);
+    b.classList.add("done");b.innerHTML=svg.ck+" Feito";
+    el.animate([{opacity:1,transform:"none"},{opacity:0,transform:"scale(.97)"}],{duration:380,delay:350,easing:"ease",fill:"forwards"}).onfinish=()=>{items=items.filter(i=>i.id!==id);render()};
+  });
+  document.querySelectorAll("[data-f]").forEach(b=>b.onclick=()=>{filter=b.dataset.f||null;render()});
+}
+document.querySelectorAll("[data-p]").forEach(b=>b.onclick=()=>{plan=b.dataset.p;filter=null;items=DATA.map(d=>({...d}));document.querySelectorAll("[data-p]").forEach(x=>x.setAttribute("aria-pressed",x===b));render()});
+document.querySelectorAll("[data-v]").forEach(b=>b.onclick=()=>{view=b.dataset.v;$("#stage").className="stage "+view;document.querySelectorAll("[data-v]").forEach(x=>x.setAttribute("aria-pressed",x===b))});
+render();
+</script>
+</body>
+</html>

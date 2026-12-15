@@ -1,7 +1,7 @@
-import { and, asc, count, eq, gte, lt, max, ne, sql } from "drizzle-orm";
+import { and, asc, count, eq, gte, inArray, lt, max, ne, sql } from "drizzle-orm";
 import type { Tx } from "@/db/client";
-import { appointments, services } from "@/db/schema";
-import type { ServiceInput } from "./schema";
+import { appointments, professionals, serviceProfessionals, services } from "@/db/schema";
+import type { AssignInput, ServiceInput } from "./schema";
 
 // Mesma ordem em toda tela: a ordem arrastada na lista de Serviços
 const catalogOrder = [asc(services.position), asc(services.name)] as const;
@@ -59,10 +59,10 @@ async function nextPosition(tx: Tx) {
   return (row?.p ?? 0) + 1;
 }
 
-export async function insertService(tx: Tx, tenantId: string, input: ServiceInput) {
+export async function insertService(tx: Tx, tenantId: string, input: ServiceInput, ownerProfessionalId: string | null = null) {
   const [row] = await tx
     .insert(services)
-    .values({ tenantId, ...fields(input), position: await nextPosition(tx) })
+    .values({ tenantId, ownerProfessionalId, ...fields(input), position: await nextPosition(tx) })
     .returning({ id: services.id });
   return row;
 }
@@ -90,8 +90,12 @@ export async function duplicateService(tx: Tx, tenantId: string, id: string) {
       ...fields({ ...src, price: src.priceCents }),
       tenantId,
       name: `${src.name} (cópia)`.slice(0, 60),
+      assignAll: src.assignAll,
+      ownerProfessionalId: src.ownerProfessionalId,
     })
     .returning({ id: services.id });
+  const links = await tx.select().from(serviceProfessionals).where(eq(serviceProfessionals.serviceId, id));
+  if (links.length) await tx.insert(serviceProfessionals).values(links.map((l) => ({ ...l, serviceId: row.id })));
   order.splice(at + 1, 0, row.id);
   await reorderServices(tx, order);
   return row;
@@ -113,4 +117,38 @@ export async function reorderServices(tx: Tx, ids: string[]) {
       .update(services)
       .set({ position: i + 1 })
       .where(eq(services.id, id));
+}
+
+/** Recusa do "quem faz": lançada para desfazer a transação inteira. */
+export class AssignError extends Error {
+  constructor(readonly code: "VALIDATION" | "NOT_ALLOWED") {
+    super(code);
+  }
+}
+
+/** Troca quem faz o serviço. Com "Todas", só guarda quem tem preço ou tempo próprio. */
+export async function setServiceProfessionals(tx: Tx, tenantId: string, serviceId: string, assign: AssignInput) {
+  const ids = assign.pros.map((p) => p.id);
+  // A FK passa por cima do RLS: o salão de cada id é conferido aqui.
+  const found = ids.length
+    ? await tx
+        .select({ id: professionals.id, active: professionals.active, bond: professionals.bond })
+        .from(professionals)
+        .where(and(eq(professionals.tenantId, tenantId), inArray(professionals.id, ids)))
+    : [];
+  if (found.length !== new Set(ids).size) throw new AssignError("NOT_ALLOWED");
+  if (!assign.all && !found.some((p) => p.active && p.bond !== "rent")) throw new AssignError("VALIDATION");
+  await tx.update(services).set({ assignAll: assign.all }).where(eq(services.id, serviceId));
+  await tx.delete(serviceProfessionals).where(eq(serviceProfessionals.serviceId, serviceId));
+  const rows = assign.all ? assign.pros.filter((p) => p.priceCents !== null || p.durationMin !== null) : assign.pros;
+  if (rows.length)
+    await tx.insert(serviceProfessionals).values(
+      rows.map((p) => ({
+        tenantId,
+        serviceId,
+        professionalId: p.id,
+        priceCents: p.priceCents,
+        durationMin: p.durationMin,
+      })),
+    );
 }

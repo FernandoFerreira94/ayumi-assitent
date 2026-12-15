@@ -71,6 +71,8 @@ function route(request: NextRequest) {
     pathname.startsWith("/c/")
   )
     return NextResponse.next();
+  // Convite: a pessoa ainda não tem conta; a página mostra o convite e leva ao login
+  if (pathname.startsWith("/convite/")) return NextResponse.next();
   if (pathname.startsWith("/login") && searchParams.get("sessao") === "invalida") {
     const res = NextResponse.next();
     for (const { name } of request.cookies.getAll()) {

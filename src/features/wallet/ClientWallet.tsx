@@ -213,14 +213,24 @@ function RefundSheet({
   );
 }
 
-export type PackageCard = {
+type PackageSessions = {
   id: string;
   name: string;
   left: number;
   total: number;
   until: string | null;
+  expired?: boolean;
   /** AAAA-MM-DD, para o texto do saldo */
-  expiresOn: string | null;
+  expiresOn?: string | null;
+  /** sessões que um horário novo ainda pode usar e os serviços do pacote (para o horário fixo) */
+  available?: number;
+  services?: { id: string; name: string }[];
+  /** sessões marcadas e ainda não feitas */
+  marked?: number;
+};
+
+/** Preço e pagamento do pacote: dinheiro do salão, só a dona recebe do servidor. */
+type PackageMoney = {
   payState: "scheduled" | "awaiting" | "paid";
   priceCents: number;
   /** o que entrou de fato pelo pacote */
@@ -231,9 +241,14 @@ export type PackageCard = {
   balanceCents?: number | null;
   balanceLinkAt?: string | null;
   balanceLinkExpired?: boolean;
-}[];
+};
 
-/** Pacotes da cliente na ficha (sessões que restam e validade) e "Vender pacote". */
+export type PackageCard = (PackageSessions | (PackageSessions & PackageMoney))[];
+
+/**
+ * Pacotes da cliente na ficha (sessões que restam e validade) e "Vender pacote". `salonMoney` falso (gerente,
+ * profissional): vende e reenvia link, mas não cancela a venda (o servidor só manda o dinheiro que ela pode ver).
+ */
 export function ClientPackages({
   clientId,
   clientName,
@@ -242,9 +257,13 @@ export function ClientPackages({
   linkEnabled = false,
   nested,
   onChanged,
+  renewTemplateId,
+  salonMoney = true,
 }: {
   clientId: string;
   clientName: string;
+  /** Vindo do aviso "Pacote acabou": a venda já abre neste modelo */
+  renewTemplateId?: string;
   /** Já formatado; vazio = sem telefone */
   phone: string;
   packages: PackageCard;
@@ -252,6 +271,7 @@ export function ClientPackages({
   linkEnabled?: boolean;
   nested: boolean;
   onChanged: () => void;
+  salonMoney?: boolean;
 }) {
   return (
     <section aria-label="Pacotes do cliente" className="glass grid gap-2 rounded-2xl px-4 py-3">
@@ -267,34 +287,38 @@ export function ClientPackages({
           phone={phone}
           nested={nested}
           onSold={onChanged}
+          templateId={renewTemplateId}
+          defaultOpen={!!renewTemplateId}
         />
       </div>
       {packages.length ? (
         <ul className="divide-y divide-line border-t border-line">
           {packages.map((p) => {
-            const badge = (
+            const money = "payState" in p ? p : null;
+            const badge = money ? (
               <PackagePayBadge
                 pkg={{
                   id: p.id,
-                  payState: p.payState,
-                  awaitingCents: p.awaitingCents,
-                  linkAt: p.linkAt,
-                  linkExpired: p.linkExpired,
-                  balanceCents: p.balanceCents,
-                  balanceLinkAt: p.balanceLinkAt,
-                  balanceLinkExpired: p.balanceLinkExpired,
-                  priceCents: p.priceCents,
-                  paidCents: p.paidCents,
+                  payState: money.payState,
+                  awaitingCents: money.awaitingCents,
+                  linkAt: money.linkAt,
+                  linkExpired: money.linkExpired,
+                  balanceCents: money.balanceCents,
+                  balanceLinkAt: money.balanceLinkAt,
+                  balanceLinkExpired: money.balanceLinkExpired,
+                  priceCents: money.priceCents,
+                  paidCents: money.paidCents,
                   left: p.left,
                   sessionsTotal: p.total,
-                  expiresOn: p.expiresOn,
+                  expiresOn: money.expiresOn ?? null,
                 }}
                 clientFirstName={firstName(clientName)}
                 clientHasPhone={phone !== ""}
                 onChanged={onChanged}
+                canCancel={salonMoney}
               />
-            );
-            return p.payState !== "paid" ? (
+            ) : null;
+            return money && money.payState !== "paid" ? (
               <li key={p.id} className="grid gap-2 py-2 text-sm">
                 <span className="min-w-0 font-semibold">{p.name}</span>
                 {badge}
@@ -306,28 +330,32 @@ export function ClientPackages({
                     {p.name}
                     {p.until ? <span className="text-muted"> · até {p.until}</span> : null}
                   </span>
-                  <span className="flex shrink-0 items-center gap-2">
-                    <span className="font-bold tabular-nums text-primary-text">
-                      {p.left} de {p.total}
+                  {p.left <= 0 && p.marked ? (
+                    <span className="shrink-0 text-xs font-bold text-primary-text">todas as sessões já marcadas</span>
+                  ) : (
+                    <span className="flex shrink-0 items-center gap-2">
+                      <span className="font-bold tabular-nums text-primary-text">
+                        {p.left} de {p.total}
+                      </span>
+                      <ChatSheet
+                        clientId={clientId}
+                        clientName={clientName}
+                        phone={phone}
+                        nested={nested}
+                        initialText={packageBalanceText({
+                          firstName: firstName(clientName),
+                          packageName: p.name,
+                          used: p.total - p.left,
+                          total: p.total,
+                          expiresOn: p.expiresOn ?? null,
+                          next: null,
+                        })}
+                        triggerClassName="btn-tint inline-flex min-h-9 items-center justify-center rounded-full px-3 text-xs font-bold"
+                      >
+                        Enviar saldo
+                      </ChatSheet>
                     </span>
-                    <ChatSheet
-                      clientId={clientId}
-                      clientName={clientName}
-                      phone={phone}
-                      nested={nested}
-                      initialText={packageBalanceText({
-                        firstName: firstName(clientName),
-                        packageName: p.name,
-                        used: p.total - p.left,
-                        total: p.total,
-                        expiresOn: p.expiresOn,
-                        next: null,
-                      })}
-                      triggerClassName="btn-tint inline-flex min-h-9 items-center justify-center rounded-full px-3 text-xs font-bold"
-                    >
-                      Enviar saldo
-                    </ChatSheet>
-                  </span>
+                  )}
                 </div>
                 {badge}
               </li>

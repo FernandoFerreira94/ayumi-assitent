@@ -28,16 +28,19 @@ import {
 } from "@/features/wallet/actions";
 import {
   chooseSession,
+  outOfScopePackage,
   sessionsAvailable,
   sessionUseText,
   totalWithSession,
   type PackageOnHand,
   type PickedSession,
 } from "@/features/wallet/session-use";
+import { inScope, scopeNames } from "@/features/wallet/offer-scope";
 import { bestPromotion } from "@/features/wallet/promotion-rules";
 import { loadBirthdayGift } from "@/features/clients/birthday-actions";
 import { giftOffCents, type Gift } from "@/features/clients/birthday-gift-rules";
-import { bookingConflict, bookingExtras, bookingSlots, type BookingExtras } from "./actions";
+import { bookingConflict, bookingExtras, bookingProfessionalHint, bookingSlots, type BookingExtras } from "./actions";
+import { Dot } from "@/features/team/Dot";
 import { daySpan, OUTSIDE_HOURS, outsideHours, pauseOverlap, pauseWarning } from "./agenda-grid";
 import { WaitlistSheet } from "@/features/waitlist/WaitlistSheet";
 import { PauseConfirm } from "./PauseConfirm";
@@ -46,6 +49,7 @@ import { ReservedAsk } from "./ReservedAsk";
 import type { ReservedSlot } from "./reserved-slots";
 import { hhmm } from "./timeline";
 import type { ClientOption, ServiceOption } from "./options";
+import { chosenWeek, type ProfessionalOption } from "@/features/team/agenda-scope";
 import { METHOD_LABEL, type PaymentMethod } from "./payment";
 import { centsToField, fieldToCents } from "./PaymentFields";
 import { applyDiscount, parseDiscount, parseExtraCents, type DiscountKind } from "./pricing";
@@ -72,14 +76,21 @@ import {
 import type { PackageSalePlan } from "@/features/wallet/package-sale";
 
 /**
- * Agendar em 4 passos curtos, uma pergunta por vez (prancha aprovada em 23/11): Para quem? → Qual serviço? →
+ * Agendar em passos curtos, uma pergunta por vez (prancha aprovada em 23/11): Para quem? → (Empresa, com 2+
+ * profissionais: Quem vai atender?) → Qual serviço? →
  * Quando? (só horários livres que cabem na duração) → Tudo certo? (resumo com o total; desconto, sinal, "já pagou",
  * observação e prévia do WhatsApp são linhas opcionais que abrem um diálogo). O que já veio escolhido é pulado.
  * Tudo vai num <form> com os mesmos campos de antes (createAppointment não mudou).
  */
 
-const STEPS = ["Cliente", "Serviço", "Quando", "Conferir"] as const;
-type StepIx = 0 | 1 | 2 | 3;
+/** O índice é fixo; com uma profissional só o passo "Profissional" é pulado e some das bolinhas. */
+const STEPS = ["Cliente", "Profissional", "Serviço", "Quando", "Conferir"] as const;
+type StepIx = 0 | 1 | 2 | 3 | 4;
+const CLIENT = 0;
+const PRO = 1;
+const SERVICE = 2;
+const WHEN = 3;
+const REVIEW = 4;
 const MAX_SERVICES = 5;
 const DEPOSIT_PCTS = [30, 50] as const;
 
@@ -127,6 +138,10 @@ export type BookingStepsProps = {
   onNewClient?: () => void;
   week?: Day[] | null;
   depositPct: number;
+  /** 2+ profissionais ativas: passo "Quem vai atender?". Vazio/ausente: nada muda na folha. */
+  professionals?: ProfessionalOption[];
+  /** Profissional já marcada (a do filtro da agenda ou a do login). */
+  professionalId?: string;
   working: boolean;
   /** Erro de validação que voltou do servidor: leva ao passo do campo. */
   fieldErr: { code: ErrorCode; field?: string; reservedId?: string } | null;
@@ -136,18 +151,24 @@ export type BookingStepsProps = {
 export function BookingSteps(p: BookingStepsProps) {
   const side = useSheetSide();
   const today = todayStr();
+  // Quem atende: só existe escolha com 2+ profissionais ativas (com uma só o servidor usa a padrão, como sempre)
+  const pros = p.professionals && p.professionals.length > 1 ? p.professionals : null;
+  const tapped = !!p.time && p.timeTapped !== false;
+  // Horário tocado numa coluna: já se sabe quem atende
+  const fromColumn = tapped && !!p.professionalId;
   // O que já veio escolhido (cliente da ficha, serviço de Vagas, horário tocado na agenda) é pulado
   const [skip] = useState(
     () =>
       new Set<number>([
-        ...(p.clientId ? [0] : []),
-        ...(p.serviceIds?.length ? [1] : []),
-        ...(p.time && p.timeTapped !== false ? [2] : []),
+        ...(p.clientId ? [CLIENT] : []),
+        ...(!pros || fromColumn ? [PRO] : []),
+        ...(p.serviceIds?.length ? [SERVICE] : []),
+        ...(tapped ? [WHEN] : []),
       ]),
   );
   const nextAfter = (from: number): StepIx => {
-    for (let i = from + 1; i < 3; i++) if (!skip.has(i)) return i as StepIx;
-    return 3;
+    for (let i = from + 1; i < REVIEW; i++) if (!skip.has(i)) return i as StepIx;
+    return REVIEW;
   };
   const [step, setStep] = useState<StepIx>(() => nextAfter(-1));
   const [dir, setDir] = useState<"fwd" | "back">("fwd");
@@ -157,6 +178,14 @@ export function BookingSteps(p: BookingStepsProps) {
   );
   const [date, setDate] = useState(p.date);
   const [time, setTime] = useState(p.time ?? "");
+  const [pro, setPro] = useState(pros ? (p.professionalId ?? pros[0]!.id) : "");
+  /** Já está decidido (veio da coluna ou a pessoa tocou): a sugestão que chegar depois não troca. */
+  const proPicked = useRef(fromColumn);
+  const [hint, setHint] = useState<{
+    clientId: string;
+    suggestedId: string | null;
+    nextFree: Record<string, string | null>;
+  } | null>(null);
   const [custom, setCustom] = useState(false);
   const [kind, setKind] = useState<DiscountKind | "">("");
   const [raw, setRaw] = useState("");
@@ -187,6 +216,8 @@ export function BookingSteps(p: BookingStepsProps) {
   const [salePlan, setSalePlan] = useState<PackageSalePlan | null>(null);
   /** Pacotes à venda e valendo (não depende da cliente): vira o selo "Pacote à venda" no passo dos serviços. */
   const [offers, setOffers] = useState<TemplateView[]>([]);
+  /** A profissional sem a chave de ofertas não vende pacote pelo agendar */
+  const [sellsPackages, setSellsPackages] = useState(true);
   /** Validade padrão da carteira (dias): vale para o modelo que não define a sua */
   const [defaultValidDays, setDefaultValidDays] = useState<number | null>(null);
   /** Sobe depois de vender um pacote na própria folha: recarrega os pacotes da cliente. */
@@ -237,7 +268,8 @@ export function BookingSteps(p: BookingStepsProps) {
     let alive = true;
     void loadPackageTemplates()
       .then((r) => {
-        if (!alive || !r.ok) return;
+        if (!alive) return;
+        if (!r.ok) return setSellsPackages(r.code !== "FORBIDDEN");
         setOffers(r.data.templates.filter((t) => t.status === "running"));
         setDefaultValidDays(r.data.validDays);
       })
@@ -246,6 +278,22 @@ export function BookingSteps(p: BookingStepsProps) {
       alive = false;
     };
   }, []);
+
+  const hasPros = !!pros;
+  useEffect(() => {
+    if (!hasPros || !clientId) return;
+    let alive = true;
+    void bookingProfessionalHint(clientId)
+      .then((r) => {
+        if (!alive || !r.ok) return;
+        setHint({ clientId, ...r.data });
+        if (!proPicked.current && r.data.suggestedId) setPro(r.data.suggestedId);
+      })
+      .catch(() => {});
+    return () => {
+      alive = false;
+    };
+  }, [clientId, hasPros]);
 
   useEffect(() => {
     if (!clientId) return;
@@ -290,13 +338,13 @@ export function BookingSteps(p: BookingStepsProps) {
     if (p.fieldErr) setReplace(null);
     const to: StepIx | null =
       errField === "clientId"
-        ? 0
+        ? CLIENT
         : errField === "serviceIds"
-          ? 1
+          ? SERVICE
           : errField === "time" || errField === "date"
-            ? 2
+            ? WHEN
             : p.fieldErr
-              ? 3
+              ? REVIEW
               : null;
     if (to !== null) {
       setDir("back");
@@ -326,15 +374,20 @@ export function BookingSteps(p: BookingStepsProps) {
   const discount = parseDiscount(kind, raw);
   // Promoção valendo: só sem desconto digitado (não somam); o servidor confere a vaga e se a cliente já usou
   // Pacote da cliente que cobre um dos serviços: mesma regra do servidor (session-use.chooseSession)
+  // Quem atende: a escolhida aqui ou, sem escolha (login de profissional), a que a tela recebeu
+  const who = pro || p.professionalId || "";
   // Pacote à venda escolhido: só vale se cobre um serviço marcado; a sessão 1 é dele (o servidor força) e ele
   // tira o pacote que a cliente já tinha, a promoção e o presente
   const clientOffers =
     pkgs && pkgs.clientId === clientId
-      ? offers.filter((t) => t.maxClients === null || !pkgs.bought.includes(t.id))
+      ? offers.filter((t) => t.editable !== false && (t.maxClients === null || !pkgs.bought.includes(t.id)))
       : [];
-  const sale = saleId
+  const chosenSale = saleId
     ? (clientOffers.find((t) => t.id === saleId && t.serviceIds.some((id) => serviceIds.includes(id))) ?? null)
     : null;
+  // Escolhido e depois trocou para quem está fora do escopo: não vende, e o Conferir explica
+  const sale = chosenSale && (!who || inScope(chosenSale.professionalIds, who)) ? chosenSale : null;
+  const saleOut = chosenSale && !sale ? chosenSale : null;
   // Por onde se recebe: só com Mercado Pago ativo (e a cliente com WhatsApp) dá para mandar link
   const payoutState = usePayoutState(!sale);
   const { payout } = payoutState;
@@ -352,12 +405,14 @@ export function BookingSteps(p: BookingStepsProps) {
         pending: true,
       }
     : null;
-  const pkgPick =
-    !sale && pkgs && pkgs.clientId === clientId && isDateStr(date) ? chooseSession(pkgs.list, serviceIds, date) : null;
+  const mine = pkgs && pkgs.clientId === clientId && isDateStr(date) ? pkgs.list : null;
+  const pkgPick = !sale && mine ? chooseSession(mine, serviceIds, date, who) : null;
   const pkgOn = !!pkgPick && usePkg;
-  // Promoção não soma com sessão de pacote
+  const blocked = !sale && mine ? outOfScopePackage(mine, serviceIds, date, who) : null;
+  // Promoção não soma com sessão de pacote; a de outra profissional nem aparece
   const extraCents = parseExtraCents(extra.raw) ?? 0;
-  const promo = kind || pkgOn || sale ? null : bestPromotion(promos, picked, promoOnExtra ? extraCents : 0);
+  const visiblePromos = who ? promos.filter((x) => inScope(x.professionalIds, who)) : promos;
+  const promo = kind || pkgOn || sale ? null : bestPromotion(visiblePromos, picked, promoOnExtra ? extraCents : 0);
   const promoOn = !!promo && usePromo;
   // Presente de aniversário: só vale no prazo e sem promoção, sessão de pacote ou desconto digitado (mesma regra do servidor)
   const giftPick =
@@ -412,7 +467,9 @@ export function BookingSteps(p: BookingStepsProps) {
   /** Total do passo "Qual serviço?": os outros serviços + o preço do pacote */
   const stepSubtotal = sale ? subtotal - coveredCents + salePrice : subtotal;
   // Pega a pausa (ex.: almoço): aviso e confirmação antes de salvar (não impede)
-  const pause = time ? pauseOverlap({ date, time, minutes, week: p.week }) : null;
+  // Pausa e "fora do expediente": pelo expediente de quem atende (com 2+ profissionais)
+  const week = chosenWeek(pros, pro, p.week);
+  const pause = time ? pauseOverlap({ date, time, minutes, week }) : null;
   const pickKey = `${date}|${time}|${minutes}`;
   const replaceNow = replace && replace.key === `${date}|${time}` ? replace : null;
   const asking = askPause && pause !== null && pauseOk !== pickKey;
@@ -426,23 +483,25 @@ export function BookingSteps(p: BookingStepsProps) {
   }
   const startMin = time ? Number(time.slice(0, 2)) * 60 + Number(time.slice(3, 5)) : 0;
   const outside =
-    !!p.week &&
+    !!week &&
     !!time &&
     isDateStr(date) &&
-    outsideHours({ start: startMin, end: startMin + Math.max(minutes, 1) }, daySpan(p.week[weekdayOf(date)]));
+    outsideHours({ start: startMin, end: startMin + Math.max(minutes, 1) }, daySpan(week[weekdayOf(date)]));
 
   // Duração mudada: confere se o atendimento (com o intervalo) atravessa o próximo horário ocupado
-  const conflictKey = durChanged && time && isDateStr(date) ? `${date}|${time}|${serviceIds.join(",")}|${minutes}` : "";
+  const conflictKey =
+    durChanged && time && isDateStr(date) ? `${date}|${time}|${serviceIds.join(",")}|${minutes}|${pro}` : "";
   useEffect(() => {
     if (!conflictKey) return;
     let alive = true;
-    const [d, t, ids, m] = conflictKey.split("|");
+    const [d, t, ids, m, who] = conflictKey.split("|");
     void bookingConflict({
       date: d!,
       time: t!,
       serviceIds: ids!.split(","),
       durationMin: Number(m),
       ignoreBlockId: p.fromBlockId ?? null,
+      professionalId: who || null,
     })
       .then((r) => alive && r.ok && setConflict({ key: conflictKey, hit: r.data }))
       .catch(() => {});
@@ -451,6 +510,39 @@ export function BookingSteps(p: BookingStepsProps) {
     };
   }, [conflictKey, p.fromBlockId]);
   const conflictHit = conflictKey && conflict?.key === conflictKey ? conflict.hit : null;
+
+  // Pacote só com outra profissional: explica o porquê e oferece a troca
+  const limited = saleOut ?? blocked;
+  const switchTo = limited && pros ? (pros.find((x) => limited.professionalIds?.includes(x.id)) ?? null) : null;
+  const outOfScope = limited
+    ? {
+        name: limited.name,
+        forSale: !!saleOut,
+        only: scopeNames(
+          limited.professionalIds ?? [],
+          Object.fromEntries(
+            (limited.professionalIds ?? []).map((id, i) => [
+              id,
+              pros?.find((x) => x.id === id)?.label ?? blocked?.professionalNames?.[i] ?? "",
+            ]),
+          ),
+        ),
+        current: pros?.find((x) => x.id === who)?.label ?? null,
+        switchTo: switchTo?.label ?? null,
+      }
+    : null;
+
+  /** Troca quem atende; o horário fica se ela estiver livre nele, senão volta ao "Quando" já com ela marcada. */
+  async function switchProfessional() {
+    if (!switchTo) return;
+    proPicked.current = true;
+    setPro(switchTo.id);
+    if (custom) return;
+    const r = await bookingSlots(date, serviceIds, durChanged ? dur : null, switchTo.id).catch(() => null);
+    if (r?.ok && r.data.slots.includes(time)) return;
+    setTime("");
+    go(WHEN);
+  }
 
   // Evento do Google/iPhone virando agendamento: a cliente já sabe do horário, então pergunta antes de avisar.
   // Só quando algo sairia (WhatsApp e mensagem de agendamento ligados, cliente com telefone, de hoje em diante;
@@ -496,6 +588,7 @@ export function BookingSteps(p: BookingStepsProps) {
         service: picked.map((s) => s.label).join(" + "),
         startsAt: toInstant(date, time),
         priceCents: totalCents,
+        professional: pros?.find((x) => x.id === pro)?.label,
         session:
           pkgOn && extras?.message.packageLine !== false
             ? { n: pkgPick.total - pkgPick.left, total: pkgPick.total }
@@ -529,7 +622,7 @@ export function BookingSteps(p: BookingStepsProps) {
         e.preventDefault();
         if (p.working) return;
         // Enter no meio dos passos avança em vez de agendar
-        if (step < 3) {
+        if (step < REVIEW) {
           if (canContinue(step)) go(nextAfter(step));
           return;
         }
@@ -545,6 +638,7 @@ export function BookingSteps(p: BookingStepsProps) {
       {p.fromBlockId ? <input type="hidden" name="fromBlockId" value={p.fromBlockId} /> : null}
       {p.waitlistEntryId ? <input type="hidden" name="waitlistEntryId" value={p.waitlistEntryId} /> : null}
       <input type="hidden" name="clientId" value={clientId} />
+      {pros ? <input type="hidden" name="professionalId" value={pro} /> : null}
       {serviceIds.map((id) => (
         <input key={id} type="hidden" name="serviceIds" value={id} />
       ))}
@@ -591,7 +685,7 @@ export function BookingSteps(p: BookingStepsProps) {
             setTime(q.time);
             setCustom(false);
             setReplace({ id: q.id, notify: notifyClient, key: `${date}|${q.time}` });
-            go(3);
+            go(REVIEW);
             return;
           }
           // O servidor barrou ao salvar: repete o mesmo agendar cancelando a reserva
@@ -614,7 +708,7 @@ export function BookingSteps(p: BookingStepsProps) {
             {step > 0 ? (
               <button
                 type="button"
-                onClick={() => go((step - 1) as StepIx)}
+                onClick={() => go((step === SERVICE && !pros ? CLIENT : step - 1) as StepIx)}
                 aria-label="Voltar"
                 className="grid size-11 place-items-center rounded-full bg-soft text-primary-text"
               >
@@ -632,21 +726,26 @@ export function BookingSteps(p: BookingStepsProps) {
               </button>
             ) : null}
             {step > 0 && client ? <span className="truncate text-sm font-bold">{client.label}</span> : null}
-            <ol aria-label={`Passo ${step + 1} de 4`} className="ml-auto flex gap-1.5 md:mr-12">
-              {STEPS.map((s, i) => (
-                <li key={s} aria-current={i === step ? "step" : undefined}>
-                  <span className="sr-only">{s}</span>
-                  <span
-                    aria-hidden="true"
-                    className={`block h-1.5 w-6 rounded-full transition-colors ${i <= step ? "bg-primary" : "bg-line"}`}
-                  />
-                </li>
-              ))}
+            <ol
+              aria-label={`Passo ${!pros && step > PRO ? step : step + 1} de ${pros ? 5 : 4}`}
+              className="ml-auto flex gap-1.5 md:mr-12"
+            >
+              {STEPS.map((s, i) =>
+                i === PRO && !pros ? null : (
+                  <li key={s} aria-current={i === step ? "step" : undefined}>
+                    <span className="sr-only">{s}</span>
+                    <span
+                      aria-hidden="true"
+                      className={`block h-1.5 w-6 rounded-full transition-colors ${i <= step ? "bg-primary" : "bg-line"}`}
+                    />
+                  </li>
+                ),
+              )}
             </ol>
           </div>
 
           <div key={step} className="bk-step" data-in={moved ? dir : undefined}>
-            {step === 0 ? (
+            {step === CLIENT ? (
               <ClientStep
                 headRef={headRef}
                 clients={p.clients}
@@ -655,11 +754,27 @@ export function BookingSteps(p: BookingStepsProps) {
                 onPick={(id) => {
                   setClientId(id);
                   setSaleId(null);
-                  go(nextAfter(0));
+                  go(nextAfter(CLIENT));
                 }}
                 onNewClient={p.onNewClient}
               />
-            ) : step === 1 ? (
+            ) : step === PRO && pros ? (
+              <ProStep
+                headRef={headRef}
+                professionals={pros}
+                value={pro}
+                suggestedId={hint && hint.clientId === clientId ? hint.suggestedId : null}
+                nextFree={hint && hint.clientId === clientId ? hint.nextFree : null}
+                onPick={(id) => {
+                  proPicked.current = true;
+                  // Outra agenda: o horário escolhido nos livres já não vale
+                  if (id !== pro && !custom && !skip.has(WHEN)) setTime("");
+                  setPro(id);
+                  go(nextAfter(PRO));
+                }}
+              />
+            ) : step === SERVICE ? (
+              // TODO thread Serviços: mostrar só o que a profissional faz (servicesForProfessional), com preço/tempo dela
               <ServiceStep
                 headRef={headRef}
                 services={p.services}
@@ -670,7 +785,8 @@ export function BookingSteps(p: BookingStepsProps) {
                       )
                     : []
                 }
-                promos={promos}
+                // Login de profissional: quem atende já se sabe, então a promoção de outra nem aparece
+                promos={pros ? promos : visiblePromos}
                 // O selo espera os pacotes da cliente carregarem: não pisca nem oferece o que ela já tem
                 offers={clientOffers}
                 pendingServiceIds={pkgs && pkgs.clientId === clientId ? pkgs.pendingServiceIds : []}
@@ -692,16 +808,19 @@ export function BookingSteps(p: BookingStepsProps) {
                   const t = clientOffers.find((o) => o.id === saleId);
                   if (t && !t.serviceIds.some((id) => ids.includes(id))) setSaleId(null);
                   // Só existe um serviço: escolheu, avança
-                  if (p.services.length === 1 && ids.length === 1) go(nextAfter(1));
+                  if (p.services.length === 1 && ids.length === 1) go(nextAfter(SERVICE));
                 }}
               />
-            ) : step === 2 ? (
+            ) : step === WHEN ? (
               <WhenStep
                 headRef={headRef}
                 today={today}
                 date={date}
                 time={time}
                 serviceIds={serviceIds}
+                professional={pros?.find((x) => x.id === pro) ?? null}
+                professionalId={pro}
+                onProfessional={() => go(PRO)}
                 client={client}
                 serviceNames={picked.map((s) => s.label).join(" + ")}
                 minutes={minutes}
@@ -727,7 +846,7 @@ export function BookingSteps(p: BookingStepsProps) {
                   setTime(t);
                   if (fromSlots) {
                     setCustom(false);
-                    go(3);
+                    go(REVIEW);
                   }
                 }}
                 onCustom={() => {
@@ -776,9 +895,11 @@ export function BookingSteps(p: BookingStepsProps) {
                 totalCents={grandCents}
                 owedCents={owedCents}
                 pkg={pkgPick}
+                outOfScope={outOfScope}
+                onSwitchProfessional={() => void switchProfessional()}
                 usePkg={usePkg}
                 setUsePkg={setUsePkg}
-                offerTo={!sale && clientId && client ? { id: clientId, name: client.label } : null}
+                offerTo={sellsPackages && !sale && clientId && client ? { id: clientId, name: client.label } : null}
                 phone={client && !client.noPhone ? (client.hint ?? "") : ""}
                 sale={sale}
                 coveredId={coveredId}
@@ -816,12 +937,14 @@ export function BookingSteps(p: BookingStepsProps) {
         </div>
 
         <div className="border-t border-line px-5 pt-3 pb-[max(env(safe-area-inset-bottom),20px)] md:px-0 md:pb-0">
-          {step === 0 ? (
-            <p className="py-2 text-sm font-semibold text-muted">Passo 1 de 4 · toque no cliente</p>
-          ) : step === 1 || step === 2 ? (
+          {step === CLIENT ? (
+            <p className="py-2 text-sm font-semibold text-muted">Passo 1 de {pros ? 5 : 4} · toque no cliente</p>
+          ) : step === PRO ? (
+            <p className="py-2 text-sm font-semibold text-muted">Toque em quem vai atender</p>
+          ) : step === SERVICE || step === WHEN ? (
             <div className="flex items-center gap-3">
               <p className="min-w-0 flex-1 text-xs font-bold leading-tight text-muted" aria-live="polite">
-                {step === 1 ? (
+                {step === SERVICE ? (
                   picked.length ? (
                     <>
                       {picked.length} {picked.length > 1 ? "serviços" : "serviço"}
@@ -854,7 +977,7 @@ export function BookingSteps(p: BookingStepsProps) {
               pause={`${hhmm(pause.start)} às ${hhmm(pause.end)}`}
               onPickAnother={() => {
                 setAskPause(false);
-                go(2);
+                go(WHEN);
               }}
               onConfirm={() => {
                 setPauseOk(pickKey);
@@ -920,16 +1043,17 @@ export function BookingSteps(p: BookingStepsProps) {
             <span className="text-sm font-bold">Total</span>
             <b className="text-2xl tabular-nums text-primary-text">{formatBRL(grandCents)}</b>
           </p>
-          {step < 3 ? <p className="text-xs font-semibold text-muted">Desconto e sinal no último passo.</p> : null}
+          {step < REVIEW ? <p className="text-xs font-semibold text-muted">Desconto e sinal no último passo.</p> : null}
         </aside>
       ) : null}
     </form>
   );
 
   function canContinue(s: StepIx) {
-    if (s === 0) return !!clientId;
-    if (s === 1) return picked.length > 0;
-    if (s === 2) return !!time && isDateStr(date);
+    if (s === CLIENT) return !!clientId;
+    if (s === PRO) return !!pro;
+    if (s === SERVICE) return picked.length > 0;
+    if (s === WHEN) return !!time && isDateStr(date);
     return true;
   }
 }
@@ -1194,6 +1318,59 @@ export function ServiceStep({
   );
 }
 
+/** Passo "Quem vai atender?" (só Empresa com 2+ profissionais). */
+function ProStep({
+  headRef,
+  professionals,
+  value,
+  suggestedId,
+  nextFree,
+  onPick,
+}: {
+  headRef: React.RefObject<HTMLHeadingElement | null>;
+  professionals: ProfessionalOption[];
+  value: string;
+  suggestedId: string | null;
+  /** null enquanto carrega. */
+  nextFree: Record<string, string | null> | null;
+  onPick: (id: string) => void;
+}) {
+  return (
+    <div>
+      <Heading headRef={headRef} title="Quem vai atender?" />
+      <ul className="grid gap-2">
+        {professionals.map((x) => {
+          const on = x.id === value;
+          const free = nextFree?.[x.id];
+          return (
+            <li key={x.id}>
+              <button
+                type="button"
+                aria-pressed={on}
+                onClick={() => onPick(x.id)}
+                className={`${optionRow} ${on ? "border-primary bg-soft" : "border-line bg-surface"}`}
+              >
+                <Dot name={x.label} color={x.color} />
+                <span className="grid min-w-0 flex-1">
+                  <span className="truncate text-base">{x.label}</span>
+                  {nextFree ? (
+                    <span className="text-xs font-semibold text-muted">
+                      {free ? `Livre hoje às ${free}` : "Sem horário hoje"}
+                    </span>
+                  ) : null}
+                </span>
+                {x.id === suggestedId ? (
+                  <span className="rounded-full bg-primary px-3 py-1 text-xs text-on-primary">Atende ela</span>
+                ) : null}
+              </button>
+            </li>
+          );
+        })}
+      </ul>
+    </div>
+  );
+}
+
 /** Passo 3: dia numa faixa e os horários livres que cabem na duração; "Outro horário" abre o seletor livre. */
 function WhenStep({
   headRef,
@@ -1201,6 +1378,9 @@ function WhenStep({
   date,
   time,
   serviceIds,
+  professional,
+  professionalId,
+  onProfessional,
   client,
   serviceNames,
   minutes,
@@ -1219,7 +1399,12 @@ function WhenStep({
   date: string;
   time: string;
   serviceIds: string[];
-  /** Cliente escolhida e nome dos serviços: a lista de espera já nasce com eles */
+  /** Com 2+ profissionais: quem atende (os horÃ¡rios livres sÃ£o os da agenda dela). null = sem escolha. */
+  professional: ProfessionalOption | null;
+  professionalId: string;
+  /** Voltar ao passo "Quem vai atender?". */
+  onProfessional: () => void;
+  /** Cliente escolhida e nome dos serviÃ§os: a lista de espera jÃ¡ nasce com eles */
   client: ClientOption | null;
   serviceNames: string;
   minutes: number;
@@ -1240,14 +1425,14 @@ function WhenStep({
   const days = Array.from({ length: 14 }, (_, i) => addDays(start, i));
   const [retry, setRetry] = useState(0);
   const [waitOpen, setWaitOpen] = useState(false);
-  const key = `${date}|${serviceIds.join(",")}|${durationMin ?? ""}|${retry}`;
+  const key = `${date}|${serviceIds.join(",")}|${durationMin ?? ""}|${professionalId}|${retry}`;
   // Resposta marcada com o pedido: trocar de dia mostra o carregando até chegar a do dia novo
   const [res, setRes] = useState<
     { key: string; list: string[]; reserved: ReservedSlot[]; closed: boolean } | { key: string; error: true } | null
   >(null);
   useEffect(() => {
     let alive = true;
-    bookingSlots(date, serviceIds, durationMin)
+    bookingSlots(date, serviceIds, durationMin, professionalId || null)
       .then(
         (r) =>
           alive &&
@@ -1259,7 +1444,7 @@ function WhenStep({
     return () => {
       alive = false;
     };
-  }, [key, date, serviceIds, durationMin]);
+  }, [key, date, serviceIds, durationMin, professionalId]);
   const current = res?.key === key ? res : null;
   const slots = current && "error" in current ? "error" : null;
   const ready = current && !("error" in current) ? current : null;
@@ -1282,6 +1467,17 @@ function WhenStep({
         title="Quando?"
         hint={minutes ? `Só aparecem horários com ${formatDuration(minutes)} livres` : undefined}
       />
+      {professional ? (
+        <button
+          type="button"
+          onClick={onProfessional}
+          aria-label={`Trocar profissional: ${professional.label}`}
+          className="mb-3 inline-flex min-h-11 items-center gap-2 rounded-full bg-soft px-3 text-sm font-bold text-primary-text"
+        >
+          <Dot name={professional.label} color={professional.color} size="sm" />
+          {professional.label}
+        </button>
+      ) : null}
       <div role="group" aria-label="Dia" className="-mx-5 flex gap-2 overflow-x-auto px-5 pb-1 md:mx-0 md:px-0">
         {days.map((d) => (
           <button
@@ -1473,6 +1669,9 @@ function ReviewStep(props: {
   pkg: PickedSession | null;
   usePkg: boolean;
   setUsePkg: (v: boolean) => void;
+  /** Pacote da cliente que só vale com outra profissional */
+  outOfScope: { name: string; only: string; current: string | null; switchTo: string | null; forSale: boolean } | null;
+  onSwitchProfessional: () => void;
   /** Pacote à venda escolhido, o serviço que ele cobre e como será pago */
   sale: TemplateView | null;
   coveredId: string | null;
@@ -1539,11 +1738,11 @@ function ReviewStep(props: {
         hint={props.client ? `${props.client.label} · ${shortDay(props.date)} às ${props.time}` : undefined}
       />
       <div className="glass grid gap-1 rounded-2xl px-4 py-3">
-        <EditLine label="Cliente" value={props.client?.label ?? "—"} onEdit={() => props.onEdit(0)} />
+        <EditLine label="Cliente" value={props.client?.label ?? "—"} onEdit={() => props.onEdit(CLIENT)} />
         <EditLine
           label="Quando"
           value={`${shortDay(props.date)} · ${props.time}–${endTime(props.time, props.minutes)}`}
-          onEdit={() => props.onEdit(2)}
+          onEdit={() => props.onEdit(WHEN)}
         />
         <DurationStepper minutes={props.minutes} changed={props.durChanged} onChange={props.onDuration} />
         <div className="mt-1 min-w-0 border-t border-line pt-2">
@@ -1586,7 +1785,7 @@ function ReviewStep(props: {
           ) : null}
           <button
             type="button"
-            onClick={() => props.onEdit(1)}
+            onClick={() => props.onEdit(SERVICE)}
             className="min-h-11 text-sm font-bold text-primary-text"
           >
             Trocar serviços
@@ -1649,7 +1848,8 @@ function ReviewStep(props: {
                 {sessionUseText({ n: props.pkg.total - props.pkg.left, total: props.pkg.total, left: props.pkg.left })}
               </b>
               {props.usePkg
-                ? `${formatBRL(props.pkg.valueCents)} já pago pelo pacote${
+                ? // Sem valor: quem não vê o dinheiro do salão recebe o pacote pago sem preço
+                  `${props.pkg.valueCents > 0 ? `${formatBRL(props.pkg.valueCents)} já pago` : "Coberto"} pelo pacote${
                     props.owedCents > 0 ? ` · falta ${formatBRL(props.owedCents)}` : ""
                   }`
                 : "Desligado: cobra o serviço normal e a sessão fica no pacote."}
@@ -1672,7 +1872,43 @@ function ReviewStep(props: {
             onSold={props.onSold}
             triggerClassName="btn-tint min-h-11 shrink-0 rounded-full px-4 text-sm font-bold"
             label="Oferecer pacote"
+            askSessions={false}
           />
+        </div>
+      ) : null}
+      {props.outOfScope ? (
+        <div
+          className="mt-3 grid gap-2 rounded-2xl border-2 border-line bg-surface px-4 py-3"
+          role="group"
+          aria-label="Pacote do cliente"
+        >
+          <div className="flex items-start gap-3">
+            <span className="grid size-9 shrink-0 place-items-center rounded-full bg-soft text-primary-text">
+              <Icon name="ticket" size={18} />
+            </span>
+            <div className="grid min-w-0 flex-1 gap-1">
+              <p className="flex flex-wrap items-center justify-between gap-2 text-sm font-semibold text-muted">
+                <span>Pacote {props.outOfScope.name}</span>
+                <span className="rounded-full bg-wait-bg px-2.5 py-1 text-xs font-bold text-wait">
+                  Só com {props.outOfScope.only}
+                </span>
+              </p>
+              <p className="text-sm font-semibold">
+                Este pacote vale só com a {props.outOfScope.only}.{" "}
+                {props.outOfScope.current ? `Com a ${props.outOfScope.current}` : "Neste atendimento"} o serviço é
+                cobrado normal e {props.outOfScope.forSale ? "o pacote não é vendido" : "a sessão fica guardada"}.
+              </p>
+            </div>
+          </div>
+          {props.outOfScope.switchTo ? (
+            <button
+              type="button"
+              onClick={props.onSwitchProfessional}
+              className="btn-glass min-h-11 rounded-full px-4 text-sm font-bold"
+            >
+              Trocar para a {props.outOfScope.switchTo}
+            </button>
+          ) : null}
         </div>
       ) : null}
       {props.promo ? (

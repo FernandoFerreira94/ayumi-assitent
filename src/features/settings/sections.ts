@@ -3,6 +3,7 @@ import type { IconName, Tint } from "@/components/ui/Icon";
 /**
  * Seções de Ajustes. A lista (`/ajustes`) mostra uma linha por seção, como os Ajustes do iPhone; cada linha
  * abre a sua tela, que carrega só o que precisa. Ações continuam em sheet/diálogo dentro da seção.
+ * Ajustes é só configurar: Equipe e Recursos (acompanhar e gerir o salão) moram em `/equipe` e `/recursos`.
  */
 export const SECTIONS = {
   whatsapp: { href: "/ajustes/whatsapp", title: "WhatsApp", icon: "chat", tint: "green" },

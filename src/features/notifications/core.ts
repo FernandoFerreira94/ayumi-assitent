@@ -1,5 +1,6 @@
 import type { IconName } from "@/components/ui/Icon";
 import { firstName } from "@/lib/names";
+import type { ShareStatus } from "@/features/contacts/share-rules";
 import { OPEN_STAGES, type OfferStage } from "@/features/waitlist/answer-rules";
 import { openingLabel, openingPhrase, type WaitlistOpening } from "@/features/waitlist/rules";
 
@@ -22,7 +23,8 @@ export type Aviso = {
     | `noreply-${string}`
     | `birthday-${string}`
     | `waitlist-${string}`
-    | `public-${string}`;
+    | `public-${string}`
+    | "share-request";
   title: string;
   hint: string;
   href: string;
@@ -78,6 +80,21 @@ export function buildAvisos({ whatsapp, google }: Inputs): Aviso[] {
     });
   }
   return avisos;
+}
+
+/** Profissional: a dona pediu os clientes dela e o pedido espera resposta. */
+export function shareAvisos(status: ShareStatus): Aviso[] {
+  if (status !== "requested") return [];
+  return [
+    {
+      id: "share-request",
+      title: "O salão pediu seus clientes",
+      hint: "Toque para escolher ou recusar",
+      href: "/clientes?trazer=1",
+      icon: "users",
+      tone: "warning",
+    },
+  ];
 }
 
 type UnreadSummary = {

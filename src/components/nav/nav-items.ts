@@ -1,10 +1,15 @@
+import { canOpenPath, canOpenPlans } from "@/features/team/access";
+import type { Role } from "@/features/team/permissions";
 import type { NAV_ICONS } from "./nav-icons";
 
 export type NavIconKey = keyof typeof NAV_ICONS;
 export type NavGroup = "inicio" | "agenda" | "negocio" | "conta";
 export type NavItem = { href: string; label: string; icon: NavIconKey; group: NavGroup; hint: string };
+/** Item já filtrado para o papel; `admin` marca a tela que só a dona abre num salão com equipe (selo "Admin"). */
+export type NavEntry = NavItem & { admin?: true };
+export type NavSection = { group: NavGroup; label: string; items: NavEntry[] };
 
-/** Categorias do menu lateral, na ordem em que aparecem; o nome vira o título do grupo (no trilho, um tracinho). */
+/** Categorias do menu lateral e do menu do avatar, na ordem em que aparecem; o nome vira o título do grupo. */
 export const NAV_GROUPS: readonly { id: NavGroup; label: string }[] = [
   { id: "inicio", label: "Início" },
   { id: "agenda", label: "Agenda" },
@@ -12,7 +17,10 @@ export const NAV_GROUPS: readonly { id: NavGroup; label: string }[] = [
   { id: "conta", label: "Conta" },
 ];
 
-/** Telas do menu lateral e do trilho, já na ordem das categorias (prancha de 01/12/2026). */
+/**
+ * Todas as telas do menu, na ordem das categorias (prancha gestão v2, tela 1: Ajustes = configurar, Gestão = acompanhar;
+ * Planos foi para a Conta). Quem aparece para cada papel decide `navFor`.
+ */
 export const NAV_ITEMS: readonly NavItem[] = [
   {
     href: "/agenda",
@@ -42,13 +50,61 @@ export const NAV_ITEMS: readonly NavItem[] = [
     group: "agenda",
     hint: "Todos os horários marcados, com busca e filtros.",
   },
-  { href: "/vagas", label: "Vagas", icon: "vagas", group: "agenda", hint: "Horários livres para encaixar clientes." },
+  {
+    href: "/vagas",
+    label: "Vagas",
+    icon: "vagas",
+    group: "agenda",
+    hint: "Horários livres para encaixar clientes.",
+  },
+  {
+    href: "/gestao",
+    label: "Gestão",
+    icon: "gestao",
+    group: "negocio",
+    hint: "Como a equipe vai: atendimentos e faturamento de cada profissional.",
+  },
+  {
+    href: "/meus-numeros",
+    label: "Meus números",
+    icon: "meusNumeros",
+    group: "negocio",
+    hint: "Seus atendimentos e ganhos no período.",
+  },
+  {
+    href: "/meus-servicos",
+    label: "Meus serviços",
+    icon: "servicos",
+    group: "negocio",
+    hint: "O que você faz, com o seu preço e tempo.",
+  },
+  {
+    href: "/equipe",
+    label: "Equipe",
+    icon: "equipe",
+    group: "negocio",
+    hint: "Profissionais, acessos e horários de cada uma.",
+  },
+  {
+    href: "/recursos",
+    label: "Recursos",
+    icon: "recursos",
+    group: "negocio",
+    hint: "Plano e recursos do estabelecimento que você liga e desliga.",
+  },
   {
     href: "/clientes",
     label: "Clientes",
     icon: "clientes",
     group: "negocio",
     hint: "Cadastro, histórico e contato de cada cliente.",
+  },
+  {
+    href: "/meu-caixa",
+    label: "Meu caixa",
+    icon: "pagamentos",
+    group: "negocio",
+    hint: "O que você recebeu hoje no balcão.",
   },
   {
     href: "/servicos",
@@ -63,13 +119,6 @@ export const NAV_ITEMS: readonly NavItem[] = [
     icon: "produtos",
     group: "negocio",
     hint: "Produtos à venda e o estoque de cada um.",
-  },
-  {
-    href: "/planos",
-    label: "Planos",
-    icon: "planos",
-    group: "negocio",
-    hint: "Pacotes e assinaturas dos seus clientes.",
   },
   {
     href: "/financeiro",
@@ -92,7 +141,55 @@ export const NAV_ITEMS: readonly NavItem[] = [
     group: "conta",
     hint: "Seu perfil, horários, conexões e preferências.",
   },
+  {
+    href: "/planos",
+    label: "Planos",
+    icon: "planos",
+    group: "conta",
+    hint: "Pacotes e assinaturas dos seus clientes.",
+  },
 ];
+
+/**
+ * Telas que só a dona abre (nem a gerente, o papel com mais acesso depois dela): com equipe, o selo "Admin" avisa
+ * que as outras não as veem. Vem do `canOpenPath` para não divergir de quem as páginas barram.
+ */
+const ownerOnly = (href: string) => !canOpenPath("admin", href) && canOpenPath("owner", href);
+
+/** Gestão compara a equipe: com uma profissional só não há o que comparar. */
+const MIN_TEAM = 2;
+
+function visible(role: Role, activePros: number, href: string, ownsOffers: boolean): boolean {
+  if (href === "/planos") return canOpenPlans(role, ownsOffers);
+  if (href === "/meus-numeros") return role === "professional";
+  if (href === "/meu-caixa") return role === "reception";
+  // Recepção consulta serviços ao agendar, mas o menu dela é só o do balcão
+  if (href === "/servicos" && role === "reception") return false;
+  if (href === "/gestao") return role !== "professional" && activePros >= MIN_TEAM && canOpenPath(role, href);
+  return canOpenPath(role, href);
+}
+
+/**
+ * Menu por intenção para o papel e o tamanho da equipe agora (`activePros` = profissionais ativas; desativar a 2ª tira
+ * Gestão e o selo, não é o plano do salão que decide). `ownsOffers` = a profissional tem a chave de criar pacotes e
+ * promoções (só ela muda o menu dela). Grupo vazio não aparece; o da profissional chama "Meu trabalho".
+ * Esconder aqui é conforto: quem barra é o `canOpenPath` nas páginas.
+ */
+export function navFor(role: Role, activePros: number, ownsOffers = false): NavSection[] {
+  const team = activePros >= MIN_TEAM;
+  return NAV_GROUPS.map((g) => ({
+    group: g.id,
+    label:
+      g.id === "negocio" && role === "professional"
+        ? "Meu trabalho"
+        : g.id === "negocio" && role === "reception"
+          ? "Balcão"
+          : g.label,
+    items: NAV_ITEMS.filter((i) => i.group === g.id && visible(role, activePros, i.href, ownsOffers)).map((i) =>
+      role === "owner" && team && ownerOnly(i.href) ? { ...i, admin: true as const } : i,
+    ),
+  })).filter((g) => g.items.length > 0);
+}
 
 /** A tela atual é a do item ou uma filha dela (/clientes/123 acende Clientes). */
 export const isNavActive = (pathname: string, href: string) => pathname === href || pathname.startsWith(`${href}/`);

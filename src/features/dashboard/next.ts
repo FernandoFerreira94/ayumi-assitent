@@ -14,14 +14,23 @@ export type DayRow = Awaited<ReturnType<typeof listDay>>[number];
  * Próxima cliente do dia `date` (a que está em atendimento ou a próxima; em outro dia, a primeira dele),
  * com o resumo da cliente. Usada pela caixa do desktop e pela gaveta do celular.
  * `now` é a hora real: em outro dia a escolha parte do começo do dia, mas o resumo continua contado de agora.
+ * `professionalId` (login de profissional): o resumo conta só os atendimentos dela.
+ * `seeMoney` false (gerente) ou login de profissional: "Já gastou" fica de fora (é dinheiro do salão).
  */
-export async function loadNext(tx: Tx, dayRows: DayRow[], date: string, now: Date) {
+export async function loadNext(
+  tx: Tx,
+  dayRows: DayRow[],
+  date: string,
+  now: Date,
+  professionalId?: string,
+  seeMoney = true,
+) {
   const ref = date === todayStr(now) ? now : dayRange(date)[0];
   const picked = pickNext(dayRows, ref);
   if (!picked) return null;
   const r = picked.row;
   const [summary, [extra]] = await Promise.all([
-    clientSummary(tx, r.clientId, now),
+    clientSummary(tx, r.clientId, now, professionalId),
     tx.select({ notes: clients.notes }).from(clients).where(eq(clients.id, r.clientId)),
   ]);
   return {
@@ -39,7 +48,7 @@ export async function loadNext(tx: Tx, dayRows: DayRow[], date: string, now: Dat
     current: picked.current,
     after: picked.after ? { name: picked.after.clientName, startsAt: picked.after.startsAt } : null,
     visits: summary.visits,
-    spentCents: summary.spentCents,
+    spentCents: seeMoney && !professionalId ? summary.spentCents : null,
     noShows: summary.noShows,
     lastVisit: summary.history.find((h) => todayStr(h.startsAt) < date) ?? null,
     clientNotes: extra?.notes ?? null,

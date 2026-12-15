@@ -1,4 +1,5 @@
 import { addDays } from "@/lib/dates";
+import type { ServiceColor } from "@/features/services/catalog";
 import { weekdayOf, type Day } from "@/features/hours/slots";
 import { hhmm, type Span } from "./timeline";
 
@@ -52,15 +53,56 @@ export function layoutColumns(spans: Placed[]): Map<string, { col: number; cols:
   return out;
 }
 
-export type Occupant = Span & { id: string; kind: "appointment" | "block"; label: string };
+/** Posição de um bloco no dia em colunas: `pro` é a coluna da profissional; `col`/`cols`, a subcoluna dentro dela. */
+export type ProPlace = { pro: number; col: number; cols: number; all?: true };
+
+/**
+ * Colunas do dia em equipe. Sem `professionalId` é do salão todo (bloqueio geral, pausa): ocupa todas (`all`).
+ * Quem tem atendimento e não está em `proIds` (desativada) ganha coluna no fim, para o card não sumir.
+ */
+export function professionalColumns(
+  spans: (Placed & { professionalId?: string | null })[],
+  proIds: string[],
+): { cols: string[]; place: Map<string, ProPlace> } {
+  const cols = [...proIds];
+  const byPro = new Map<string, Placed[]>();
+  const place = new Map<string, ProPlace>();
+  for (const s of spans) {
+    if (!s.professionalId) {
+      place.set(s.id, { pro: 0, col: 0, cols: 1, all: true });
+      continue;
+    }
+    if (!cols.includes(s.professionalId)) cols.push(s.professionalId);
+    const own = byPro.get(s.professionalId);
+    if (own) own.push(s);
+    else byPro.set(s.professionalId, [s]);
+  }
+  for (const [id, own] of byPro) {
+    const pro = cols.indexOf(id);
+    for (const [spanId, at] of layoutColumns(own)) place.set(spanId, { pro, ...at });
+  }
+  return { cols, place };
+}
+
+/** Bolinhas do dia na semana e no mês: a cor de cada profissional com atendimento, na ordem de `colorOf`. */
+export function dayDots(rows: { professionalId: string | null }[], colorOf: Map<string, ServiceColor>, max = 4): ServiceColor[] {
+  const busy = new Set(rows.map((r) => r.professionalId));
+  return [...new Set([...colorOf].filter(([id]) => busy.has(id)).map(([, color]) => color))].slice(0, max);
+}
+
+/** `professionalId`: de quem é (null/ausente = do salão todo, como bloqueio geral e pausa). */
+export type Occupant = Span & { id: string; kind: "appointment" | "block"; label: string; professionalId?: string | null };
 
 /**
  * Motivo para não aceitar `span` no dia (choca com atendimento ou bloqueio), ou null se cabe.
  * Fora do expediente não impede mais: é só um aviso (`outsideHours`).
  * O servidor confere de novo (sobreposição e bloqueio); aqui é para o bloco ficar vermelho na hora.
+ * `span.professionalId` (agenda em "Todas"): só choca com o que é da mesma profissional ou do salão todo,
+ * como no servidor. Sem ele (ou num salão de uma profissional só) tudo conta, como antes.
  */
-export function conflictReason(span: Placed, others: Occupant[]): string | null {
-  const hit = others.find((o) => o.id !== span.id && span.start < o.end && o.start < span.end);
+export function conflictReason(span: Placed & { professionalId?: string | null }, others: Occupant[]): string | null {
+  const mine = (o: Occupant) => !span.professionalId || !o.professionalId || o.professionalId === span.professionalId;
+  const hit = others.find((o) => o.id !== span.id && mine(o) && span.start < o.end && o.start < span.end);
   if (!hit) return null;
   if (hit.kind === "block") return `Choca com ${hit.label ? hit.label.toLowerCase() : "o bloqueio"}`;
   return `Choca com ${hit.label.trim().split(/\s+/)[0]} às ${hhmm(hit.start)}`;
@@ -73,7 +115,34 @@ export const OUTSIDE_HOURS = "Esse horário está fora do expediente";
 export const outsideHours = (span: Span, hours: Span | null) =>
   !hours || span.start < hours.start || span.end > hours.end;
 
+/**
+ * Agenda em "Todas" (2+ profissionais): o horário só é fora do expediente se fica fora do de todas.
+ * `shifts`: o expediente do dia de cada profissional (null = folga). Fora = nenhuma cobre o horário inteiro.
+ */
+export const outsideAllHours = (span: Span, shifts: (Span | null)[]) => shifts.every((h) => outsideHours(span, h));
+
 const toMin = (t: string) => Number(t.slice(0, 2)) * 60 + Number(t.slice(3));
+const toHHmm = (m: number) => `${String(Math.floor(m / 60)).padStart(2, "0")}:${String(m % 60).padStart(2, "0")}`;
+
+/**
+ * Expediente do salão em "Todas" a partir da semana de cada profissional: por dia, do primeiro começo ao
+ * último fim (fechado só se todas folgam). Pausa: só a que todas as que trabalham no dia têm em comum.
+ * Serve para a grade (faixa fechada, "Salão fechado", pausa fixa); o aviso de fora usa `outsideAllHours`.
+ */
+export function teamWeek(weeks: Day[][]): Day[] {
+  if (weeks.length === 1) return weeks[0]!;
+  return Array.from({ length: 7 }, (_, wd) => {
+    const open = weeks.map((w) => w[wd] ?? null).filter((d): d is NonNullable<Day> => !!d);
+    if (!open.length) return null;
+    const opens = toHHmm(Math.min(...open.map((d) => toMin(d.opens))));
+    const closes = toHHmm(Math.max(...open.map((d) => toMin(d.closes))));
+    const breaks = open.map(breakSpan);
+    if (breaks.some((b) => !b)) return { opens, closes };
+    const start = Math.max(...breaks.map((b) => b!.start));
+    const end = Math.min(...breaks.map((b) => b!.end));
+    return start < end ? { opens, closes, breakStart: toHHmm(start), breakEnd: toHHmm(end) } : { opens, closes };
+  });
+}
 
 /** Pausa fixa do dia em minutos; null = sem pausa (ou salão fechado). */
 export const breakSpan = (day: Day): Span | null =>
@@ -110,10 +179,16 @@ export const daySpan = (day: Day): Span | null => (day ? { start: toMin(day.open
  * Primeiro começo livre para `len` minutos a partir de `from` (o botão "Agendar"),
  * de 15 em 15. Null se o salão está fechado ou o dia não tem esse tempo livre.
  */
-export function nextFree(from: number, len: number, hours: Span | null, others: Occupant[]): number | null {
+export function nextFree(
+  from: number,
+  len: number,
+  hours: Span | null,
+  others: Occupant[],
+  professionalId?: string,
+): number | null {
   if (!hours) return null;
   for (let s = Math.max(hours.start, Math.ceil(from / 30) * 30); s + len <= hours.end; s += SNAP_MIN) {
-    if (!conflictReason({ id: "", start: s, end: s + len }, others)) return s;
+    if (!conflictReason({ id: "", start: s, end: s + len, professionalId }, others)) return s;
   }
   return null;
 }

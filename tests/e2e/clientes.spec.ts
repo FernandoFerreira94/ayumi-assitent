@@ -1,4 +1,6 @@
+import postgres from "postgres";
 import { expect, test } from "./fixtures";
+import { entrarComo, salaoComBia } from "./salao";
 
 test("cadastra cliente, avisa duplicado e busca", async ({ page }) => {
   await page.goto("/clientes");
@@ -197,4 +199,44 @@ test("aniversário de hoje: chip no Painel, parabéns pronto (sem enviar) e apag
   await expect(page.getByText("Cliente atualizado")).toBeVisible();
   await page.goto("/agenda");
   await expect(page.getByRole("button", { name: /Hoje: Cora/ })).toHaveCount(0);
+});
+
+test("dona vê quem atende, filtra por profissional e a profissional não vê o filtro", async ({ page, browser }) => {
+  const sql = postgres(process.env.DATABASE_URL!, { max: 1 });
+  const { nome, tid, bia } = await salaoComBia(page, sql, "08");
+  const [{ id: dona, display_name: donaNome }] =
+    await sql`select id, display_name from professionals where id = default_professional_id(${tid})`;
+  // A cliente da Dona também já foi atendida pela Bia
+  const [{ id: cli }] = await sql`select id from clients where tenant_id = ${tid} and name = 'Cliente da Dona'`;
+  const [{ id: svc }] = await sql`select id from services where tenant_id = ${tid} limit 1`;
+  await sql`insert into appointments (tenant_id, client_id, service_id, professional_id, starts_at, ends_at, price_cents, status)
+    values (${tid}, ${cli}, ${svc}, ${bia}, now() - interval '3 days', now() - interval '3 days' + interval '50 minutes', 8000, 'done')`;
+
+  await page.goto("/clientes");
+  const linha = page.getByRole("listitem").filter({ hasText: "Cliente da Dona" });
+  await expect(linha).toContainText(`Bia e ${String(donaNome).split(" ")[0]}`);
+  const filtro = page.getByRole("navigation", { name: "Filtrar por profissional" });
+  await filtro.getByRole("link", { name: nome }).click();
+  await expect(page).toHaveURL(new RegExp(`p=${bia}`));
+  await expect(page.getByTestId("client-count")).toHaveText("2 de 2 clientes");
+  await filtro.getByRole("link", { name: String(donaNome) }).click();
+  await expect(page).toHaveURL(new RegExp(`p=${dona}`));
+  await expect(page.getByTestId("client-count")).toHaveText("1 de 2 clientes");
+
+  // A ficha ao lado mostra quem atende
+  await page.getByRole("button", { name: /Cliente da Dona/ }).first().click();
+  const ficha = page.getByRole("region", { name: "Quem atende" });
+  await expect(ficha.getByRole("listitem").filter({ hasText: "Bia" })).toContainText("1 atend.");
+
+  // Com um filtro de cima ligado, o avatar escolhido continua na URL
+  await page.goto(`/clientes?f=fieis&p=${bia}`);
+  await expect(filtro.getByRole("link", { name: "Todas" })).toHaveAttribute("href", "/clientes?f=fieis");
+
+  const ctx = await entrarComo(browser, sql, tid, "professional", bia, nome);
+  const dela = await ctx.newPage();
+  await dela.goto("/clientes");
+  await expect(dela.getByText("Cliente da Bia")).toBeVisible();
+  await expect(dela.getByRole("navigation", { name: "Filtrar por profissional" })).toHaveCount(0);
+  await ctx.close();
+  await sql.end();
 });

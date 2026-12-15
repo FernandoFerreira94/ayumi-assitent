@@ -2,11 +2,17 @@
 
 import { and, count, desc, eq, inArray, isNotNull, max, sql } from "drizzle-orm";
 import { revalidatePath } from "next/cache";
+import { cookies } from "next/headers";
 import { z } from "zod";
 import { getDb, withTenant } from "@/db/client";
 import { appointments, clients, paymentsOnline, services, tenants } from "@/db/schema";
 import { fail, ok, type ActionResult } from "@/lib/errors";
 import { requireTenant } from "@/lib/tenant";
+import { mayEditAppointments } from "@/features/team/guard";
+import { canAs } from "@/features/team/permissions";
+import { suggestProfessional } from "./suggest-professional";
+import { AGENDA_FILTER_COOKIE, bookingProfessionalId } from "@/features/team/agenda-scope";
+import { loadAgendaScope, withWeeks } from "@/features/team/agenda-scope-server";
 import { writableOrReadOnly } from "@/lib/writable";
 import { getWalletSettings, owedCentsSql, paidCentsSql } from "@/features/wallet/core";
 import { syncAppointmentSafe } from "@/features/google/server";
@@ -16,6 +22,7 @@ import type { RescheduleNoticeResult } from "@/features/messaging/reschedule-res
 import { loadWaTenant, messagingForTenant, waConnectedSql } from "@/features/messaging/provider";
 import type { SyncResult } from "@/features/google/sync";
 import { searchClients } from "@/features/clients/core";
+import { scopeFor } from "@/features/clients/scope";
 import { listBookable } from "@/features/services/core";
 import { getHours } from "@/features/hours/core";
 import { convertExternalBlock, listBlocks } from "@/features/blocks/core";
@@ -52,6 +59,8 @@ import { reservedSlots, type ReservedSlot } from "./reserved-slots";
 import { firstName } from "@/lib/names";
 import { parsePackageSale } from "@/features/wallet/package-sale";
 import { sellWithBooking } from "@/features/wallet/book-sale";
+import { maySellPackage } from "@/features/wallet/offer-actor";
+import { relinkOnRenew } from "@/features/fixed-slots/core";
 import { sendPackageLinkNow, type PackageLinkOutcome } from "@/features/payments/package-link";
 
 class RollbackWith extends Error {
@@ -62,14 +71,46 @@ class RollbackWith extends Error {
 
 /** Opções da folha aberta pelo "Novo" do nav, que pode estar em qualquer tela. */
 export async function loadBookingOptions(): Promise<ActionResult<BookingOptions>> {
-  const { tenantId } = await requireTenant();
+  const me = await requireTenant();
   try {
+    // Com 2+ profissionais, cada opção leva o expediente dela (o aviso de fora usa o de quem atende)
+    const scope = await withWeeks(me.tenantId, await loadAgendaScope(me));
     const [clients, services, hours, wallet] = await withTenant(
-      tenantId,
+      me.tenantId,
       async (tx) =>
-        [await searchClients(tx, ""), await listBookable(tx), await getHours(tx), await getWalletSettings(tx)] as const,
+        [
+          // Profissional: só as clientes dela; cliente de fora ela acha pelo telefone completo (searchBookingClients)
+          await searchClients(tx, "", await scopeFor(tx, me)),
+          await listBookable(tx),
+          await getHours(tx, scope.defaultId),
+          await getWalletSettings(tx),
+        ] as const,
     );
-    return ok({ ...bookingOptions(clients, services), week: hours, depositPct: wallet.depositPct });
+    return ok({
+      ...bookingOptions(clients, services),
+      week: hours,
+      depositPct: wallet.depositPct,
+      professionals: scope.choices,
+      professionalId: scope.defaultId,
+    });
+  } catch {
+    return fail("UNKNOWN");
+  }
+}
+
+/**
+ * Busca do agendar. Para a profissional, além das clientes dela, o telefone completo (DDD + número) acha a cliente
+ * de outra profissional, com `outsideScope` e só nome e telefone, para ela poder marcar (§5). Dona e gerente: todas.
+ */
+export async function searchBookingClients(
+  q: string,
+): Promise<ActionResult<(BookingOptions["clients"][number] & { outsideScope?: true })[]>> {
+  const me = await requireTenant();
+  if (typeof q !== "string" || q.length > 100) return fail("VALIDATION");
+  try {
+    const rows = await withTenant(me.tenantId, async (tx) => searchClients(tx, q, await scopeFor(tx, me)));
+    const options = bookingOptions(rows, []).clients;
+    return ok(options.map((o, i) => (rows[i]!.outsideScope ? { ...o, outsideScope: true as const } : o)));
   } catch {
     return fail("UNKNOWN");
   }
@@ -84,22 +125,25 @@ export async function bookingSlots(
   date: string,
   serviceIds: string[],
   durationMin?: number | null,
+  professionalId?: string | null,
 ): Promise<ActionResult<{ slots: string[]; reserved: ReservedSlot[]; closed: boolean }>> {
-  const { tenantId } = await requireTenant();
+  const me = await requireTenant();
   const ids = z.array(z.string().uuid()).min(1).max(5).safeParse(serviceIds);
   if (!isDateStr(date) || !ids.success) return fail("VALIDATION");
   if (durationMin != null && !isDuration(durationMin)) return fail("VALIDATION");
   try {
+    // Agenda de quem vai atender (com uma profissional só: o salão todo, como sempre)
+    const prof = bookingProfessionalId(await loadAgendaScope(me), professionalId);
     return ok(
-      await withTenant(tenantId, async (tx) => {
+      await withTenant(me.tenantId, async (tx) => {
         const list = (await listBookable(tx)).filter((s) => ids.data.includes(s.id));
-        const week = await getHours(tx);
+        const week = await getHours(tx, prof);
         const day = week[weekdayOf(date)];
         if (!list.length || !day) return { slots: [], reserved: [], closed: !day };
         const length = durationMin ?? list.reduce((n, s) => n + s.durationMin, 0);
         const withBuffer = length + Math.max(...list.map((s) => s.bufferMin));
         const range = dayRange(date);
-        const [appts, blks] = await Promise.all([listDay(tx, range), listBlocks(tx, range)]);
+        const [appts, blks] = await Promise.all([listDay(tx, range, prof), listBlocks(tx, range, prof)]);
         const now = new Date();
         // Reserva (sinal pedido e não pago) segura o horário, mas a dona pode trocar: vai separada dos ocupados
         const isHold = (x: (typeof appts)[number]) => isReserved(x, now);
@@ -109,6 +153,42 @@ export async function bookingSlots(
         const grid = { date, day, durationMin: withBuffer, stepMin: 15, notBefore: date === todayStr(now) ? now : undefined };
         const slots = freeSlots({ ...grid, busy: [...busy, ...reserved] });
         return { slots, reserved: reservedSlots({ ...grid, busy, reserved }), closed: false };
+      }),
+    );
+  } catch {
+    return fail("UNKNOWN");
+  }
+}
+
+/**
+ * Passo "Quem vai atender?": a sugerida pelo histórico da cliente e o primeiro horário livre de hoje de cada uma
+ * (30 min, a menor duração que vale mostrar antes de saber o serviço).
+ */
+export async function bookingProfessionalHint(
+  clientId: string,
+): Promise<ActionResult<{ suggestedId: string | null; nextFree: Record<string, string | null> }>> {
+  const me = await requireTenant();
+  if (!z.string().uuid().safeParse(clientId).success) return fail("VALIDATION");
+  try {
+    const ids = (await loadAgendaScope(me)).choices.map((c) => c.id);
+    return ok(
+      await withTenant(me.tenantId, async (tx) => {
+        const now = new Date();
+        const date = todayStr(now);
+        const range = dayRange(date);
+        const nextFree: Record<string, string | null> = {};
+        for (const id of ids) {
+          const day = (await getHours(tx, id))[weekdayOf(date)];
+          nextFree[id] = null;
+          if (!day) continue;
+          const appts = await listDay(tx, range, id);
+          const busy = [
+            ...appts.map((x) => ({ startsAt: x.startsAt, endsAt: x.blockedUntil })),
+            ...(await listBlocks(tx, range, id)),
+          ];
+          nextFree[id] = freeSlots({ date, day, durationMin: 30, stepMin: 15, notBefore: now, busy })[0] ?? null;
+        }
+        return { suggestedId: await suggestProfessional(tx, clientId, ids), nextFree };
       }),
     );
   } catch {
@@ -129,6 +209,7 @@ export async function loadRescheduleOptions(
     const res = await withTenant(tenantId, async (tx) => {
       const [a] = await tx
         .select({
+          professionalId: appointments.professionalId,
           startsAt: appointments.startsAt,
           endsAt: appointments.endsAt,
           blockedUntil: appointments.blockedUntil,
@@ -146,12 +227,14 @@ export async function loadRescheduleOptions(
       const original = { date: todayStr(a.startsAt), time: formatTime(a.startsAt) };
       const durationMin = Math.round((a.endsAt.getTime() - a.startsAt.getTime()) / 60_000);
       const withBuffer = Math.max(durationMin, Math.round((a.blockedUntil.getTime() - a.startsAt.getTime()) / 60_000));
-      const week = await getHours(tx);
+      // Expediente e ocupação de quem atende: a janela livre é a dela, não a do salão
+      const prof = a.professionalId;
+      const week = await getHours(tx, prof);
       const dates = candidateDays(pref?.date ?? original.date, today);
       if (!dates.length) return { pref, options: [], durationMin };
       // Uma leitura para a janela toda: a conta de ocupado já ignora o que não cruza o horário
       const range: [Date, Date] = [dayRange(dates[0])[0], dayRange(dates[dates.length - 1])[1]];
-      const [appts, blks] = await Promise.all([listDay(tx, range), listBlocks(tx, range)]);
+      const [appts, blks] = await Promise.all([listDay(tx, range, prof), listBlocks(tx, range, prof)]);
       const busy = [
         ...appts.filter((x) => x.id !== id).map((x) => ({ startsAt: x.startsAt, endsAt: x.blockedUntil })),
         ...blks,
@@ -186,8 +269,10 @@ export async function bookingConflict(input: {
   serviceIds: string[];
   durationMin: number;
   ignoreBlockId?: string | null;
+  /** Quem vai atender (seletor do agendar); sem escolha, a padrão. */
+  professionalId?: string | null;
 }): Promise<ActionResult<{ at: string; label: string } | null>> {
-  const { tenantId } = await requireTenant();
+  const me = await requireTenant();
   const p = z
     .object({
       date: z.string().refine(isDateStr),
@@ -200,15 +285,16 @@ export async function bookingConflict(input: {
   if (!p.success) return fail("VALIDATION");
   const { date, time, serviceIds, durationMin, ignoreBlockId } = p.data;
   try {
+    const prof = bookingProfessionalId(await loadAgendaScope(me), input.professionalId);
     return ok(
-      await withTenant(tenantId, async (tx) => {
+      await withTenant(me.tenantId, async (tx) => {
         const list = (await listBookable(tx)).filter((s) => serviceIds.includes(s.id));
         const bufferMin = list.length ? Math.max(...list.map((s) => s.bufferMin)) : 0;
         const startsAt = toInstant(date, time);
         const blockedUntil = new Date(startsAt.getTime() + (durationMin + bufferMin) * 60_000);
         // O dia todo e o seguinte (atendimento que passa da meia-noite)
         const range: [Date, Date] = [dayRange(date)[0], new Date(dayRange(date)[1].getTime() + 86_400_000)];
-        const [appts, blks] = await Promise.all([listDay(tx, range), listBlocks(tx, range)]);
+        const [appts, blks] = await Promise.all([listDay(tx, range, prof), listBlocks(tx, range, prof)]);
         const hit = firstConflict(startsAt, blockedUntil, [
           ...appts.map((x) => ({
             startsAt: x.startsAt,
@@ -289,12 +375,16 @@ export async function bookingExtras(): Promise<ActionResult<BookingExtras>> {
 
 /** Versão atual da agenda do dia, para a tela saber se outro aparelho (ou o WhatsApp) mexeu nela. */
 export async function agendaVersion(date: string): Promise<ActionResult<string>> {
-  const { tenantId } = await requireTenant();
+  const me = await requireTenant();
   if (!isDateStr(date)) return fail("VALIDATION");
   try {
     const range = dayRange(date);
+    // Mesma agenda que a tela mostra (filtrada por profissional), senão o aviso de "mudou" nunca some
+    const prof = (await loadAgendaScope(me)).filterId;
     return ok(
-      await withTenant(tenantId, async (tx) => dayVersion(await listDay(tx, range), await listBlocks(tx, range))),
+      await withTenant(me.tenantId, async (tx) =>
+        dayVersion(await listDay(tx, range, prof), await listBlocks(tx, range, prof)),
+      ),
     );
   } catch {
     return fail("UNKNOWN");
@@ -313,9 +403,12 @@ export async function refreshAgenda(): Promise<ActionResult> {
 }
 
 export async function createAppointment(_prev: ActionResult<{ id: string }> | null, formData: FormData) {
-  const writable = await writableOrReadOnly();
-  if (!writable.ok) return fail("ACCOUNT_READ_ONLY");
-  const { tenantId, userId } = writable;
+  const me = await writableOrReadOnly();
+  if (!me.ok) return fail("ACCOUNT_READ_ONLY");
+  const { tenantId, userId } = me;
+  // Profissional agenda na própria agenda; dona e gerente escolhem entre as ativas (com uma só, a padrão do salão)
+  const professionalId = bookingProfessionalId(await loadAgendaScope(me), formData.get("professionalId"));
+  if (!canAs(me, "agenda.edit", professionalId)) return fail("FORBIDDEN");
   const parsed = appointmentInput.safeParse({
     clientId: formData.get("clientId") ?? "",
     // Cada serviço escolhido vem num campo "serviceIds"; vazios são seletores extras ainda sem escolha
@@ -375,6 +468,8 @@ export async function createAppointment(_prev: ActionResult<{ id: string }> | nu
       if (fromBlock.success && !(await convertExternalBlock(tx, fromBlock.data))) return fail("NOT_FOUND");
       let packageId: string | undefined;
       if (sale) {
+        // Mesma regra da venda na ficha: a profissional vende o do salão todo ou o que a inclui
+        if (!(await maySellPackage(tx, me, sale.templateId))) return fail("FORBIDDEN");
         const sold = await sellWithBooking(tx, { tenantId, clientId: parsed.data.clientId, plan: sale, createdBy: userId });
         if (!sold.ok) throw new RollbackWith(fail(sold.code, sold.field));
         packageId = sold.clientPackageId;
@@ -399,11 +494,14 @@ export async function createAppointment(_prev: ActionResult<{ id: string }> | nu
         usePackage: sale ? true : formData.get("usePackage") !== "0",
         packageId,
         replace,
+        professionalId,
         useBirthdayGift: !sale && formData.get("useBirthdayGift") === "1",
         waitlistEntryId: waitlistEntry.success ? waitlistEntry.data : undefined,
       });
       // sem agendamento, o evento volta como estava (desfaz a transação)
       if (!r.ok && (fromBlock.success || sale)) throw new RollbackWith(r);
+      // Renovação feita aqui: depois de o horário pedido pegar a sessão dele, o horário fixo fica com o resto
+      if (r.ok && soldPackageId) await relinkOnRenew(tx, tenantId, parsed.data.clientId, soldPackageId);
       return r;
     }).catch((e) => {
       if (e instanceof RollbackWith) return e.result;
@@ -446,6 +544,20 @@ export async function createAppointment(_prev: ActionResult<{ id: string }> | nu
   }
 }
 
+/** Filtro "Todas / por profissional" da agenda; null = Todas. Fica num cookie para valer em Painel, Calendário e no "Novo". */
+export async function setAgendaFilter(professionalId: string | null): Promise<ActionResult> {
+  await requireTenant();
+  const jar = await cookies();
+  if (professionalId === null) jar.delete(AGENDA_FILTER_COOKIE);
+  else if (z.string().uuid().safeParse(professionalId).success)
+    jar.set(AGENDA_FILTER_COOKIE, professionalId, { httpOnly: true, sameSite: "lax", path: "/", maxAge: 60 * 60 * 24 * 365 });
+  else return fail("VALIDATION");
+  revalidatePath("/agenda");
+  revalidatePath("/calendario");
+  revalidatePath("/vagas");
+  return ok();
+}
+
 /** O que aconteceu com o link do pacote vendido junto: agendado, ou o resultado do envio na hora. */
 export type PackageSaleLink = "scheduled" | PackageLinkOutcome;
 
@@ -465,12 +577,14 @@ export async function rescheduleAppointment(
   replace?: { reservedId: string; notifyClient: boolean },
   /** Desfazer do arraste: devolve o horario antigo, mesmo que ja tenha passado. */
   isUndo = false,
+  /** Arraste entre colunas: passa para esta profissional. */
+  professionalId?: string | null,
 ): Promise<
   ActionResult<{ sync: SyncResult; moved: boolean; notice: RescheduleNoticeResult | null; linkCleared: boolean }>
 > {
-  const writable = await writableOrReadOnly();
-  if (!writable.ok) return fail("ACCOUNT_READ_ONLY");
-  const { tenantId } = writable;
+  const me = await writableOrReadOnly();
+  if (!me.ok) return fail("ACCOUNT_READ_ONLY");
+  const { tenantId } = me;
   const p = z
     .object({
       id: z.string().uuid(),
@@ -490,7 +604,13 @@ export async function rescheduleAppointment(
   const startsAt = toInstant(p.data.date, p.data.time);
   const endsAt = new Date(startsAt.getTime() + p.data.durationMin * 60_000);
   try {
+    // Só vale a profissional que o agendar também aceitaria (ativa, deste salão) e que este login pode mexer
+    const to = professionalId ?? undefined;
+    if (to && (bookingProfessionalId(await loadAgendaScope(me), to) !== to || !canAs(me, "agenda.edit", to))) {
+      return fail("FORBIDDEN");
+    }
     const res = await withTenant(tenantId, async (tx) => {
+      if (!(await mayEditAppointments(tx, me, [p.data.id]))) return fail("FORBIDDEN");
       // Atendimento futuro não vai para um horário que já venceu (corrigir quem passou e o Desfazer recente seguem livres)
       const [cur] = await tx
         .select({ startsAt: appointments.startsAt })
@@ -505,6 +625,7 @@ export async function rescheduleAppointment(
         endsAt,
         p.data.notifyClient ? "now" : "skip",
         p.data.replace,
+        to,
       );
       if (moved.ok && moved.data.moved) await clampOpenDepositCharge(tx, p.data.id, startsAt);
       return moved;
@@ -547,15 +668,17 @@ export async function editAppointmentAction(input: {
   /** Cancelar esta reserva e usar o horário dela. */
   replace?: { reservedId: string; notifyClient: boolean };
 }): Promise<ActionResult<{ sync: SyncResult; notice: RescheduleNoticeResult | null; linkCleared: boolean }>> {
-  const writable = await writableOrReadOnly();
-  if (!writable.ok) return fail("ACCOUNT_READ_ONLY");
-  const { tenantId } = writable;
+  const me = await writableOrReadOnly();
+  if (!me.ok) return fail("ACCOUNT_READ_ONLY");
+  const { tenantId } = me;
   const p = editInput.safeParse(input);
   if (!p.success) return fail("VALIDATION", String(p.error.issues[0]?.path[0] ?? ""));
   try {
     const { id, notify, replace, ...fields } = p.data;
-    const res = await withTenant(tenantId, (tx) =>
-      editAppointment(tx, tenantId, id, fields, notify === true ? "now" : "skip", replace),
+    const res = await withTenant(tenantId, async (tx) =>
+      (await mayEditAppointments(tx, me, [id]))
+        ? editAppointment(tx, tenantId, id, fields, notify === true ? "now" : "skip", replace)
+        : fail("FORBIDDEN"),
     );
     if (!res.ok) return res;
     revalidatePath("/agenda");
@@ -622,17 +745,18 @@ export async function editAppointmentDetailsAction(
     credited: { cents: number; clientId: string; refunded: boolean } | null;
   }>
 > {
-  const writable = await writableOrReadOnly();
-  if (!writable.ok) return fail("ACCOUNT_READ_ONLY");
-  const { tenantId, userId } = writable;
+  const me = await writableOrReadOnly();
+  if (!me.ok) return fail("ACCOUNT_READ_ONLY");
+  const { tenantId, userId } = me;
   const p = detailsInput.safeParse(input);
   if (!p.success) return fail("VALIDATION", String(p.error.issues[0]?.path[0] ?? ""));
   const discount = parseDiscount(p.data.discountKind, p.data.discountRaw);
   if (discount === "invalid") return fail("VALIDATION", "discountValue");
   const extraCents = p.data.extraRaw.trim() ? parseExtraCents(p.data.extraRaw) : null;
   try {
-    const res = await withTenant(tenantId, (tx) =>
-      editDetails(tx, tenantId, p.data.id, {
+    const res = await withTenant(tenantId, async (tx) => {
+      if (!(await mayEditAppointments(tx, me, [p.data.id]))) return fail("FORBIDDEN");
+      return editDetails(tx, tenantId, p.data.id, {
         durationMin: p.data.durationMin,
         discount,
         extra: extraCents ? { cents: extraCents, label: p.data.extraLabel.trim().slice(0, 60) || null } : null,
@@ -640,8 +764,8 @@ export async function editAppointmentDetailsAction(
         clientId: p.data.clientId,
         serviceIds: p.data.serviceIds,
         startsAt: p.data.date && p.data.time ? toInstant(p.data.date, p.data.time) : undefined,
-      }, p.data.notify && !p.data.clientId ? "now" : "skip", { refundNow: p.data.refundNow === true, createdBy: userId, replace: p.data.replace }),
-    );
+      }, p.data.notify && !p.data.clientId ? "now" : "skip", { refundNow: p.data.refundNow === true, createdBy: userId, replace: p.data.replace });
+    });
     if (!res.ok) return res;
     if (p.data.replace) await syncAppointmentSafe(tenantId, p.data.replace.reservedId);
     revalidatePath("/agenda");
@@ -700,13 +824,14 @@ export async function updatePayment(input: {
   amountCents?: number | null;
   notifyClient?: boolean;
 }): Promise<ActionResult> {
-  const writable = await writableOrReadOnly();
-  if (!writable.ok) return fail("ACCOUNT_READ_ONLY");
-  const { tenantId, userId } = writable;
+  const me = await writableOrReadOnly();
+  if (!me.ok) return fail("ACCOUNT_READ_ONLY");
+  const { tenantId, userId } = me;
   const p = paymentInput.safeParse(input);
   if (!p.success) return fail("VALIDATION");
   try {
     const res = await withTenant(tenantId, async (tx) => {
+      if (!(await mayEditAppointments(tx, me, [p.data.id], "payment.register"))) return fail("FORBIDDEN");
       const wasPending = await depositPending(tx, p.data.id);
       const r = await setPayment(
         tx,
@@ -736,9 +861,9 @@ export async function updateStatus(
   /** Cancelar: avisar a cliente no WhatsApp (sai depois do Desfazer) */
   notifyClient = false,
 ): Promise<ActionResult<{ sync: SyncResult; wallet: Outcome | null; told: boolean }>> {
-  const writable = await writableOrReadOnly();
-  if (!writable.ok) return fail("ACCOUNT_READ_ONLY");
-  const { tenantId, userId } = writable;
+  const me = await writableOrReadOnly();
+  if (!me.ok) return fail("ACCOUNT_READ_ONLY");
+  const { tenantId, userId } = me;
   const p = z
     .object({ id: z.string().uuid(), status: z.enum(STATUSES), notifyClient: z.boolean() })
     .safeParse({ id, status, notifyClient });
@@ -746,6 +871,7 @@ export async function updateStatus(
   try {
     let told = false;
     const res = await withTenant(tenantId, async (tx) => {
+      if (!(await mayEditAppointments(tx, me, [p.data.id]))) return fail("FORBIDDEN");
       // Aviso de cancelamento desligado em Ajustes > Mensagens: o "Avisar a cliente" desta vez não manda nada
       if (p.data.notifyClient) {
         const [t] = await tx.select({ on: tenants.cancelNotice }).from(tenants).where(eq(tenants.id, tenantId));
@@ -781,14 +907,15 @@ class Rollback {
 export async function updateStatuses(
   items: { id: string; status: string }[],
 ): Promise<ActionResult<{ sync: SyncResult; returns: number }>> {
-  const writable = await writableOrReadOnly();
-  if (!writable.ok) return fail("ACCOUNT_READ_ONLY");
-  const { tenantId, userId } = writable;
+  const me = await writableOrReadOnly();
+  if (!me.ok) return fail("ACCOUNT_READ_ONLY");
+  const { tenantId, userId } = me;
   const p = manyInput.safeParse(items);
   if (!p.success) return fail("VALIDATION");
   let returns = 0;
   try {
     returns = await withTenant(tenantId, async (tx) => {
+      if (!(await mayEditAppointments(tx, me, p.data.map((it) => it.id)))) throw new Rollback(fail("FORBIDDEN"));
       for (const it of p.data) {
         const r = await setStatus(tx, it.id, it.status, new Date(), userId);
         if (!r.ok) throw new Rollback(r);

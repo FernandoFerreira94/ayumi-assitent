@@ -12,6 +12,7 @@ import { freeSlots, weekdayOf } from "@/features/hours/slots";
 import { dayRange, todayStr } from "@/lib/dates";
 import { fail, ok, type ActionResult } from "@/lib/errors";
 import { requireTenant } from "@/lib/tenant";
+import { canAs } from "@/features/team/permissions";
 import { writableOrReadOnly } from "@/lib/writable";
 import { pickReturnDays, returnWindow, type ReturnDay } from "./rules";
 
@@ -29,6 +30,8 @@ export type ReturnSuggestion =
       serviceIds: string[];
       serviceLabel: string;
       days: ReturnDay[];
+      /** Mostra o "Não precisa" (só a dona: `skipReturn` exige `finance.salon`) */
+      canSkip: boolean;
     };
 
 /**
@@ -36,7 +39,8 @@ export type ReturnSuggestion =
  * horários livres para os mesmos serviços (expediente − agendamentos − bloqueios − pausa).
  */
 export async function loadReturnSuggestions(appointmentId: string): Promise<ActionResult<ReturnSuggestion>> {
-  const { tenantId } = await requireTenant();
+  const me = await requireTenant();
+  const { tenantId } = me;
   if (!uuid.safeParse(appointmentId).success) return fail("NOT_ALLOWED");
   try {
     // eventos do Google/iCloud também ocupam (limite de 2 min por estúdio, como em Vagas)
@@ -110,6 +114,7 @@ export async function loadReturnSuggestions(appointmentId: string): Promise<Acti
         serviceIds: list.map((s) => s.id),
         serviceLabel: list.map((s) => s.name).join(" + "),
         days,
+        canSkip: canAs(me, "finance.salon"),
       };
     });
     return res ? ok(res) : fail("NOT_ALLOWED");
@@ -120,9 +125,11 @@ export async function loadReturnSuggestions(appointmentId: string): Promise<Acti
 
 /** "Não precisa": tira o retorno deste atendimento da pergunta e da lista Para chamar. */
 export async function skipReturn(appointmentId: string): Promise<ActionResult> {
-  const writable = await writableOrReadOnly();
-  if (!writable.ok) return fail("ACCOUNT_READ_ONLY");
-  const { tenantId } = writable;
+  const me = await writableOrReadOnly();
+  if (!me.ok) return fail("ACCOUNT_READ_ONLY");
+  // Dinheiro do salão: só quem mexe no Financeiro do salão (a dona)
+  if (!canAs(me, "finance.salon")) return fail("FORBIDDEN");
+  const { tenantId } = me;
   if (!uuid.safeParse(appointmentId).success) return fail("NOT_ALLOWED");
   try {
     const rows = await withTenant(tenantId, (tx) =>

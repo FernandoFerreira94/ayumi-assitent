@@ -90,6 +90,7 @@ Onde moram os planos: `docs/superpowers/` (repo), pasta do projeto `/mnt/project
 | Sistema só informa; menu 1/2/3 só nos avisos; Haiku lê só texto livre com lembrete aberto e comprovante | 03/12 | Previsível e barato | ✅ #308, #311 | MEM `regra-fim-do-1-2-3.md`, `comprovante-sinal-ia.md` |
 | Enviar agendamento/confirmação pelo cartão | 03/12 | Envio manual quando precisa | ✅ [#321](https://github.com/FernandoFerreira94/ayumi-assitent/pull/321) | MEM `mensagens-manuais-cartao.md` |
 | Tiques enviada/entregue/lida; aviso de envio/reenvio com spinner | 03–04/12 | Dono sabe se chegou | ✅ [#324](https://github.com/FernandoFerreira94/ayumi-assitent/pull/324), [#327](https://github.com/FernandoFerreira94/ayumi-assitent/pull/327) | MEM `mensagens-tiques.md`, `reenvio-mensagem-feedback.md` |
+| Horário fixo nos planos: ao vender o pacote, Agendar depois, Agendar todas ou Horário fixo (robô mantém 4 semanas; pacote acabou, segue "a pagar") | 13/12 | Cliente fiel não precisa ser remarcado toda semana | 🛠️ branch `claude/project-thread-8hc4b9` | `docs/superpowers/specs/2026-12-13-horario-fixo-design.md` |
 
 ## App (navegação) e admin
 

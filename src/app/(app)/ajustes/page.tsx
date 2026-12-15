@@ -7,6 +7,7 @@ import { LaunchNotice } from "@/features/launch/LaunchNotice";
 import { LegacyHashRedirect } from "@/features/settings/LegacyHashRedirect";
 import { SettingsGroup, SettingsRow } from "@/features/settings/SettingsList";
 import { loadSettingsSummary } from "@/features/settings/summary";
+import { canEditSalon } from "@/features/team/access";
 import { ReplayTourButton } from "@/features/tour/ReplayTourButton";
 import { UpdateButton } from "@/features/update/UpdateButton";
 import { PRIVACY_URL, TERMS_URL } from "@/lib/legal";
@@ -21,8 +22,8 @@ export const metadata: Metadata = { title: "Ajustes" };
  * Desktop: lista à esquerda e "Este aparelho" à direita; dentro das seções a lista vira a coluna lateral.
  */
 export default async function AjustesPage() {
-  const { tenantId } = await requireTenant();
-  const groups = await loadSettingsSummary(tenantId);
+  const { tenantId, professionalId, role } = await requireTenant();
+  const groups = await loadSettingsSummary(tenantId, professionalId, role);
 
   return (
     <PageShell back title="Ajustes" wide>
@@ -37,9 +38,15 @@ export default async function AjustesPage() {
                 title={g.title}
                 lines={g.lines}
                 bodies={{
-                  whatsapp: <WhatsAppBody tenantId={tenantId} />,
-                  calendarios: <CalendarsBody tenantId={tenantId} />,
-                  notificacoes: <NotificationsBody tenantId={tenantId} />,
+                  whatsapp: <WhatsAppBody tenantId={tenantId} professionalId={professionalId} />,
+                  calendarios: (
+                    <CalendarsBody
+                      tenantId={tenantId}
+                      professionalId={professionalId}
+                      salonSettings={canEditSalon(role)}
+                    />
+                  ),
+                  notificacoes: <NotificationsBody tenantId={tenantId} salonSettings={canEditSalon(role)} />,
                 }}
               />
             ) : (

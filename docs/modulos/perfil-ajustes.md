@@ -22,11 +22,13 @@ Atualizado em 07/12/2026 (main em #384).
 | `/ajustes/calendarios` | Google (`#google`, `?google=erro`), Calendário do iPhone (`#iphone`) | [google.md](google.md), [calendario-iphone.md](calendario-iphone.md) |
 | `/ajustes/notificacoes` | Notificação (`#avisos-celular`), localização (`#localizacao`) | [avisos-push.md](avisos-push.md) |
 | `/ajustes/mensagens` | Central de mensagens (`#mensagens`; inclui parabéns de aniversário automático às 9h, presente de aniversário e o texto do link "complete seu cadastro", 07/12), IA (`#ia`) | [lembretes.md](lembretes.md), `salon/AiRepliesForm` |
-| `/ajustes/expediente` | Expediente (`#expediente`) | [vagas.md](vagas.md) |
+| `/ajustes/expediente` | Expediente (`#expediente`; login de profissional: o expediente dela, `ownAgendaId`) | [vagas.md](vagas.md) |
 | `/ajustes/agendamento` | Agendamento online (`#agendamento`; chave, endereço `/s/<nome>`, serviços e ok da dona, numa folha) | [agendamento-online.md](agendamento-online.md) |
 | `/pagamentos?aba=configurar` (desde 03/12 a linha Pagamentos de Ajustes leva à página própria Pagamentos, fora de Ajustes; `/ajustes/pagamentos` virou só redirecionamento) | Conta Mercado Pago, sinal, extrato do mês | [carteira.md](carteira.md) |
 | `/ajustes/suporte` | Ajuda e suporte (conversa com o dono, dúvidas comuns) | [suporte.md](suporte.md) |
 | `/perfil#endereco` (atalho; `/ajustes/endereco` redireciona) | Endereço do estúdio (`#endereco`) | `salon/AddressCard` |
+
+Equipe e Recursos não são mais seções de Ajustes (segmento 2A: Ajustes = configurar, Gestão = acompanhar): moram em `/equipe` e `/recursos`, no grupo Gestão do menu ([equipe.md](equipe.md), [gestao.md](gestao.md)). `/ajustes/equipe` e `/ajustes/recursos` só redirecionam, com a mesma query; a lista de Ajustes (`settings/summary.settingsGroups`) não tem essas linhas.
 
 Links internos apontam direto para a seção (`/ajustes/whatsapp`, `/ajustes/calendarios`). Link velho `/ajustes#google` é redirecionado no cliente (`LegacyHashRedirect`). Actions revalidam com `revalidatePath("/ajustes", "layout")` (lista + seções).
 
@@ -67,3 +69,6 @@ Links internos apontam direto para a seção (`/ajustes/whatsapp`, `/ajustes/cal
 - `{mapa}` (30/11): link curto `<app>/mapa/<token>` (`salon/map-link`, token = id do estúdio + HMAC do BETTER_AUTH_SECRET; sem URL/segredo volta o link do Google). A página (`app/mapa/[token]/route.ts`, `salon/map-page`, pública no `proxy.ts`) tem só og:title + og:image (sem descrição: o endereço já está na mensagem) e manda a cliente ao Google Maps por script. A imagem (`app/mapa/[token]/imagem`, `salon/map-image`) é o mapa do Google Maps Static API com pino roxo (`GOOGLE_MAPS_STATIC_KEY`, cache de 1 dia por endereço); sem chave ou com erro, cartão com o nome do estúdio (Quicksand em `public/fonts`). Motivo: o link `maps/search` gerava no WhatsApp a prévia genérica do google.com (mapa dos EUA).
 - `saveAddress` revalida `/perfil` e o layout de `/ajustes`.
 - Testes: unit `studio-address`, `studio-map-link`, `booking-text`, `settings-sections`; e2e `endereco.spec.ts`, acessibilidade de `/perfil` em `ajustes.spec.ts`.
+
+## Fechamento da equipe em Recursos (segmento 2B)
+- Recursos ganha a linha "Fechamento da equipe" (Toda semana, A cada 2 semanas, Quinzenal, Mensal), visível só com a comissão ligada; "Baixar meus dados" da dona inclui a planilha `equipe` com "Como recebe". Ver [fechamento.md](fechamento.md).

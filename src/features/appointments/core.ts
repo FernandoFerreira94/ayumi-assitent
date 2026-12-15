@@ -1,14 +1,16 @@
-import { and, asc, eq, gte, inArray, lt, ne, sql } from "drizzle-orm";
+import { and, asc, eq, gte, inArray, isNull, lt, ne, sql } from "drizzle-orm";
 import type { Tx } from "@/db/client";
-import { appointmentServices, appointments, clientLedger, clients, services } from "@/db/schema";
+import { appointmentServices, appointments, clientLedger, clients, fixedSlots, services } from "@/db/schema";
 import { lockTenant, overlapsBlock } from "@/features/blocks/core";
 import { undoConsumption } from "@/features/consumption/core";
 import { returnDue } from "@/features/returns/rules";
+import { defaultProfessionalId } from "@/features/team/professional";
 import {
   AUTO_DONE_REASON,
   appointmentPaidCents,
   lastPaymentMethod,
   livePaidCents,
+  livePayments,
   owedCentsSql,
   paidCentsSql,
   recordPayment,
@@ -78,6 +80,8 @@ export type BookingInput = {
   promotionOnExtra?: boolean;
   /** Usar a sessão do pacote da cliente (padrão sim; a folha mostra e deixa desligar). */
   usePackage?: boolean;
+  /** Quem atende; sem ela, a profissional padrão do salão. */
+  professionalId?: string;
   /** Só este pacote pode dar a sessão (o recém-vendido no agendar); sem cobrir os serviços, falha com VALIDATION. */
   packageId?: string;
   /** Cancela esta reserva e usa o horário dela, na mesma transação (falhou o agendamento = nada é cancelado). */
@@ -86,6 +90,10 @@ export type BookingInput = {
   useBirthdayGift?: boolean;
   /** Veio do aviso da lista de espera: a entrada vira "booked" na mesma transação (conflito = continua esperando). */
   waitlistEntryId?: string;
+  /** Horário fixo que está marcando (0136). */
+  fixedSlotId?: string;
+  /** Data da série que este horário cumpre (padrão: a própria data); só vale com `fixedSlotId`. */
+  fixedDate?: string;
 };
 
 /** Busca os serviços na ordem pedida; null se algum não existe, está pausado ou foi excluído. */
@@ -143,7 +151,7 @@ async function inSavepoint<T>(tx: Tx, fn: (sp: Tx) => Promise<ActionResult<T>>):
 }
 
 /** Atendimentos vivos que esbarram no intervalo (o mesmo que a trava `appointments_no_overlap` enxerga). */
-async function overlapping(tx: Tx, startsAt: Date, blockedUntil: Date, ignoreId?: string) {
+async function overlapping(tx: Tx, startsAt: Date, blockedUntil: Date, ignoreId?: string, professionalId?: string | null) {
   return tx
     .select({
       id: appointments.id,
@@ -157,6 +165,8 @@ async function overlapping(tx: Tx, startsAt: Date, blockedUntil: Date, ignoreId?
       and(
         ne(appointments.status, "cancelled"),
         ignoreId ? ne(appointments.id, ignoreId) : undefined,
+        // Cada profissional tem a sua agenda (a trava do banco também é por profissional)
+        professionalId ? eq(appointments.professionalId, professionalId) : undefined,
         sql`tstzrange(${appointments.startsAt}, ${appointments.blockedUntil}) && tstzrange(${startsAt.toISOString()}::timestamptz, ${blockedUntil.toISOString()}::timestamptz)`,
       ),
     );
@@ -172,8 +182,9 @@ export async function findReservedConflict(
   blockedUntil: Date,
   ignoreId?: string,
   now: Date = new Date(),
+  professionalId?: string | null,
 ): Promise<string | null> {
-  const rows = await overlapping(tx, startsAt, blockedUntil, ignoreId);
+  const rows = await overlapping(tx, startsAt, blockedUntil, ignoreId, professionalId);
   return rows.length === 1 && isReserved(rows[0]!, now) ? rows[0]!.id : null;
 }
 
@@ -218,10 +229,11 @@ async function claimReservedSlot(
     replace?: ReplaceReserved;
     createdBy: string | null;
     field?: string;
+    professionalId?: string | null;
   },
 ): Promise<ActionResult<boolean>> {
   const now = new Date();
-  const rows = await overlapping(tx, args.startsAt, args.blockedUntil, args.ignoreId);
+  const rows = await overlapping(tx, args.startsAt, args.blockedUntil, args.ignoreId, args.professionalId);
   if (rows.length !== 1) return ok(false);
   const only = rows[0]!;
   const { replace } = args;
@@ -267,8 +279,9 @@ async function insertAppointmentIn(tx: Tx, tenantId: string, input: BookingInput
   const startsAt = toInstant(input.date, input.time);
   const endsAt = new Date(startsAt.getTime() + durationMin * 60_000);
   await lockTenant(tx, tenantId);
+  const professionalId = input.professionalId ?? (await defaultProfessionalId(tx, tenantId));
   // Pacote da cliente para um dos serviços (valendo no dia): o serviço entra pelo valor da sessão, já pago
-  const pick = input.usePackage === false ? null : await pickSession(tx, cli.id, ids, input.date, input.packageId);
+  const pick = input.usePackage === false ? null : await pickSession(tx, cli.id, ids, input.date, professionalId, input.packageId);
   if (input.packageId && !pick) return fail("VALIDATION", "serviceIds");
   // Extra: soma no total (e no que a cliente paga); o pacote e o desconto não cobrem
   const extraCents = input.extra && input.extra.cents > 0 ? input.extra.cents : 0;
@@ -280,6 +293,7 @@ async function insertAppointmentIn(tx: Tx, tenantId: string, input: BookingInput
           clientId: cli.id,
           booked: list,
           today: todayStr(),
+          professionalId,
           extraCents: input.promotionOnExtra ? extraCents : 0,
         })
       : null;
@@ -311,8 +325,14 @@ async function insertAppointmentIn(tx: Tx, tenantId: string, input: BookingInput
   if (requested !== null && owed > 0 && requested > owed) return fail("VALIDATION", "depositAmount");
   const depositRequestedCents = requested && owed > 0 ? requested : null;
   const blockedUntil = new Date(endsAt.getTime() + bufferMin * 60_000);
-  if (await overlapsBlock(tx, startsAt, blockedUntil)) return fail("SLOT_TAKEN", "time");
-  const claim = await claimReservedSlot(tx, { startsAt, blockedUntil, replace: input.replace, createdBy: input.createdBy ?? null });
+  if (await overlapsBlock(tx, professionalId, startsAt, blockedUntil)) return fail("SLOT_TAKEN", "time");
+  const claim = await claimReservedSlot(tx, {
+    startsAt,
+    blockedUntil,
+    replace: input.replace,
+    createdBy: input.createdBy ?? null,
+    professionalId,
+  });
   if (!claim.ok) return claim;
   try {
     const row = await tx.transaction(async (sp) => {
@@ -320,6 +340,7 @@ async function insertAppointmentIn(tx: Tx, tenantId: string, input: BookingInput
         .insert(appointments)
         .values({
           tenantId,
+          professionalId,
           clientId: cli.id,
           serviceId: list[0]!.id,
           startsAt,
@@ -338,7 +359,11 @@ async function insertAppointmentIn(tx: Tx, tenantId: string, input: BookingInput
           paidAt: (input.payment || pick) && paidNow >= owed ? new Date() : null,
           // A forma no atendimento é a do pagamento completo (o banco exige paid_at); a do sinal fica no extrato
           paymentMethod: input.payment && paidNow >= owed ? input.payment.method : null,
+          // Só dinheiro recebido entra no caixa de quem agendou (sessão de pacote não)
+          paidBy: input.payment && paidNow >= owed ? (input.createdBy ?? null) : null,
           clientPackageId: pick?.clientPackageId ?? null,
+          fixedSlotId: input.fixedSlotId ?? null,
+          fixedDate: input.fixedSlotId ? (input.fixedDate ?? input.date) : null,
           depositRequestedCents,
           depositLinkAt: depositRequestedCents ? (input.depositLinkAt ?? null) : null,
           // Fica confirmado quando a cliente responder "1" ao lembrete da véspera
@@ -359,7 +384,10 @@ async function insertAppointmentIn(tx: Tx, tenantId: string, input: BookingInput
         createdBy: input.createdBy,
       });
       if (credit > 0 && paidNow + credit >= owed)
-        await sp.update(appointments).set({ paidAt: new Date() }).where(eq(appointments.id, r.id));
+        await sp
+          .update(appointments)
+          .set({ paidAt: new Date(), paidBy: paidNow > 0 ? (input.createdBy ?? null) : null })
+          .where(eq(appointments.id, r.id));
       if (input.payment)
         await recordPayment(sp, {
           tenantId,
@@ -521,6 +549,7 @@ export async function setPayment(
       status: appointments.status,
       paidAt: appointments.paidAt,
       paymentMethod: appointments.paymentMethod,
+      paidBy: appointments.paidBy,
     })
     .from(appointments)
     .where(eq(appointments.id, id));
@@ -544,16 +573,22 @@ export async function setPayment(
       createdBy,
     });
   } else if (target < current || !sameMethod) {
+    // Quem recebeu continua dono do dinheiro: corrigir a forma ou o valor não muda o caixa de ninguém
+    const before = await livePayments(tx, id);
     await reverseAppointmentPayments(tx, id, createdBy);
-    if (payment)
-      await recordPayment(tx, {
-        tenantId: a.tenantId,
-        clientId: a.clientId,
-        appointmentId: id,
-        amountCents: target,
-        method: payment.method,
-        createdBy,
-      });
+    if (payment) {
+      const parts =
+        target === current ? before : [{ amountCents: target, createdBy: a.paidBy ?? before[0]?.createdBy ?? createdBy }];
+      for (const part of parts)
+        await recordPayment(tx, {
+          tenantId: a.tenantId,
+          clientId: a.clientId,
+          appointmentId: id,
+          amountCents: part.amountCents,
+          method: payment.method,
+          createdBy: part.createdBy,
+        });
+    }
   }
   const full = payment !== null && wanted >= a.priceCents;
   await tx
@@ -561,6 +596,8 @@ export async function setPayment(
     .set({
       paidAt: full ? (a.paidAt ?? new Date()) : null,
       paymentMethod: full ? (payment.method ?? a.paymentMethod) : null,
+      // Quem marcou primeiro fica: trocar a forma depois não muda o caixa de ninguém
+      paidBy: full ? (a.paidAt ? a.paidBy : (createdBy ?? null)) : null,
     })
     .where(eq(appointments.id, id));
   return ok();
@@ -726,10 +763,12 @@ export async function moveAppointment(
   endsAt: Date,
   notice: RescheduleNotice = "later",
   replace?: ReplaceReserved,
+  /** Passa o atendimento para outra profissional (arraste entre colunas); a action confere quem pode. */
+  professionalId?: string,
 ): Promise<ActionResult<{ moved: boolean; linkCleared: boolean }>> {
   return replace
-    ? inSavepoint(tx, (sp) => moveAppointmentIn(sp, tenantId, id, startsAt, endsAt, notice, replace))
-    : moveAppointmentIn(tx, tenantId, id, startsAt, endsAt, notice);
+    ? inSavepoint(tx, (sp) => moveAppointmentIn(sp, tenantId, id, startsAt, endsAt, notice, replace, professionalId))
+    : moveAppointmentIn(tx, tenantId, id, startsAt, endsAt, notice, undefined, professionalId);
 }
 
 async function moveAppointmentIn(
@@ -740,11 +779,13 @@ async function moveAppointmentIn(
   endsAt: Date,
   notice: RescheduleNotice,
   replace?: ReplaceReserved,
+  professionalId?: string,
 ): Promise<ActionResult<{ moved: boolean; linkCleared: boolean }>> {
   await lockTenant(tx, tenantId);
   const [before] = await tx
     .select({
       startsAt: appointments.startsAt,
+      professionalId: appointments.professionalId,
       status: appointments.status,
       bufferMin: appointments.bufferMin,
       linkAt: appointments.depositLinkAt,
@@ -756,8 +797,16 @@ async function moveAppointmentIn(
   const link = linkAfterMove(before.linkAt, startsAt);
   // O intervalo depois do atendimento (bufferMin) também não pode encostar num bloqueio
   const blockedUntil = new Date(endsAt.getTime() + before.bufferMin * 60_000);
-  if (await overlapsBlock(tx, startsAt, blockedUntil)) return fail("SLOT_TAKEN", "time");
-  const claim = await claimReservedSlot(tx, { startsAt, blockedUntil, ignoreId: id, replace, createdBy: null });
+  const who = professionalId ?? before.professionalId;
+  if (await overlapsBlock(tx, who, startsAt, blockedUntil)) return fail("SLOT_TAKEN", "time");
+  const claim = await claimReservedSlot(tx, {
+    startsAt,
+    blockedUntil,
+    ignoreId: id,
+    replace,
+    createdBy: null,
+    professionalId: who,
+  });
   if (!claim.ok) return claim;
   const moved = before.startsAt.getTime() !== startsAt.getTime();
   try {
@@ -767,6 +816,7 @@ async function moveAppointmentIn(
         .set({
           startsAt,
           endsAt,
+          ...(professionalId ? { professionalId } : {}),
           ...(moved ? { ...(notice === "later" ? {} : SCHEDULE_RESET), ...noticeFields(notice, startsAt) } : {}),
           ...link.set,
         })
@@ -833,6 +883,7 @@ async function editAppointmentIn(
       priceCents: appointments.priceCents,
       extraCents: appointments.extraCents,
       status: appointments.status,
+      professionalId: appointments.professionalId,
       linkAt: appointments.depositLinkAt,
     })
     .from(appointments)
@@ -855,13 +906,14 @@ async function editAppointmentIn(
   const moved = startsAt.getTime() !== a.startsAt.getTime();
   const link = linkAfterMove(a.linkAt, startsAt);
   await lockTenant(tx, tenantId);
-  if (await overlapsBlock(tx, startsAt, endsAt)) return fail("SLOT_TAKEN", "time");
+  if (await overlapsBlock(tx, a.professionalId, startsAt, endsAt)) return fail("SLOT_TAKEN", "time");
   const claim = await claimReservedSlot(tx, {
     startsAt,
     blockedUntil: new Date(endsAt.getTime() + (newService ?? a).bufferMin * 60_000),
     ignoreId: id,
     replace,
     createdBy: null,
+    professionalId: a.professionalId,
   });
   if (!claim.ok) return claim;
   try {
@@ -1048,6 +1100,7 @@ async function editDetailsIn(
       coverCents: sql<number>`${sessionCoverOf(sql`${appointments.id}`)}`.mapWith(Number),
       packaged: sql<boolean>`${appointments.clientPackageId} is not null`,
       depositRequestedCents: appointments.depositRequestedCents,
+      professionalId: appointments.professionalId,
       linkAt: appointments.depositLinkAt,
     })
     .from(appointments)
@@ -1112,7 +1165,7 @@ async function editDetailsIn(
   if (moved || endsMoved || bufferMin !== a.bufferMin) {
     await lockTenant(tx, tenantId);
     const blockedUntil = new Date(endsAt.getTime() + bufferMin * 60_000);
-    if (await overlapsBlock(tx, startsAt, blockedUntil)) return fail("SLOT_TAKEN", moved ? "time" : "durationMin");
+    if (await overlapsBlock(tx, a.professionalId, startsAt, blockedUntil)) return fail("SLOT_TAKEN", moved ? "time" : "durationMin");
     const claim = await claimReservedSlot(tx, {
       startsAt,
       blockedUntil,
@@ -1120,6 +1173,7 @@ async function editDetailsIn(
       replace: opts.replace,
       createdBy: opts.createdBy ?? null,
       field: moved ? "time" : "durationMin",
+      professionalId: a.professionalId,
     });
     if (!claim.ok) return claim;
   }
@@ -1165,7 +1219,7 @@ async function editDetailsIn(
             a.paidCents,
           ),
           // Pago e o valor subiu: deixa de estar pago; o que ela pagou continua no extrato e o resto fica a receber
-          ...(effect === "unmark" || moveOut ? { paidAt: null, paymentMethod: null } : {}),
+          ...(effect === "unmark" || moveOut ? { paidAt: null, paymentMethod: null, paidBy: null } : {}),
           // Baixou até o que ela já pagou (só o sinal, por exemplo): agora está pago
           ...(credited > 0 && !moveOut && !a.paidAt && next.priceCents > 0 ? { paidAt: new Date() } : {}),
         })
@@ -1224,7 +1278,8 @@ async function editDetailsIn(
   }
 }
 
-export function listDay(tx: Tx, [from, to]: [Date, Date]) {
+/** Atendimentos do período; com `professionalId`, só os dela. */
+export function listDay(tx: Tx, [from, to]: [Date, Date], professionalId?: string) {
   return tx
     .select({
       id: appointments.id,
@@ -1239,6 +1294,7 @@ export function listDay(tx: Tx, [from, to]: [Date, Date]) {
       serviceId: appointments.serviceId,
       serviceName: serviceLabel,
       serviceColor: services.color,
+      professionalId: appointments.professionalId,
       discountKind: appointments.discountKind,
       discountValue: appointments.discountValue,
       discountCents: appointments.discountCents,
@@ -1252,12 +1308,25 @@ export function listDay(tx: Tx, [from, to]: [Date, Date]) {
       depositRequestedCents: appointments.depositRequestedCents,
       autoDoneAt: appointments.autoDoneAt,
       session: sessionUseSql(appointments.id, appointments.clientPackageId, appointments.startsAt),
+      // Só da série ativa: encerrado o horário fixo, o card volta a ser um horário comum
+      fixedSlotId: fixedSlots.id,
+      fixedWeekday: fixedSlots.weekday,
+      fixedTime: fixedSlots.time,
+      fixedEveryWeeks: fixedSlots.everyWeeks,
       serviceParts,
     })
     .from(appointments)
     .innerJoin(clients, eq(clients.id, appointments.clientId))
     .innerJoin(services, eq(services.id, appointments.serviceId))
-    .where(and(gte(appointments.startsAt, from), lt(appointments.startsAt, to), ne(appointments.status, "cancelled")))
+    .leftJoin(fixedSlots, and(eq(fixedSlots.id, appointments.fixedSlotId), isNull(fixedSlots.endedAt)))
+    .where(
+      and(
+        gte(appointments.startsAt, from),
+        lt(appointments.startsAt, to),
+        ne(appointments.status, "cancelled"),
+        professionalId ? eq(appointments.professionalId, professionalId) : undefined,
+      ),
+    )
     .orderBy(asc(appointments.startsAt));
 }
 

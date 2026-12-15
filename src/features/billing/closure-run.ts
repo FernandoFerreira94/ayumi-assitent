@@ -273,7 +273,12 @@ export function realClosureDeps(): ClosureDeps {
     pushTenant: async (tenantId, msg) => {
       const push = pushFromEnv();
       if (!push) return 0;
-      const run = await withTenant(tenantId, (tx) => sendToAll(tx, push, msg));
+      // "Assine em Ajustes > Plano" é de quem paga: aparelhos de gerente e profissional não recebem
+      const owners = await getDb().execute<{ user_id: string }>(
+        sql`select user_id from memberships where tenant_id = ${tenantId} and role = 'owner'`,
+      );
+      const only = new Set(Array.from(owners, (o) => o.user_id));
+      const run = await withTenant(tenantId, (tx) => sendToAll(tx, push, msg, only));
       return run.sent;
     },
     purge: (tenantId) =>
