@@ -5,7 +5,9 @@ import { createContext, useCallback, useContext, useEffect, useState } from "rea
 import { Icon, TileTitle } from "@/components/ui/Icon";
 import { useMediaQuery } from "@/lib/use-media";
 import { ClientCardContent, ContactLine, DeleteSheet, EditSheet, useClientCard, type Client } from "./ClientRow";
-import { CLIENT_FILTERS, type ClientFilter } from "./filters";
+import { Dot } from "@/features/team/Dot";
+import { CLIENT_FILTERS, clientsHref, type ClientFilter } from "./filters";
+import { firstName, type ProInfo } from "./serves";
 
 /** Desktop (lg do Tailwind): a ficha fica aberta ao lado da lista em vez de abrir em folha. */
 export const DESK_QUERY = "(min-width: 64rem)";
@@ -167,7 +169,7 @@ function Overview({ summary }: { summary: { total: number; gone: number; fresh: 
 }
 
 /** Abas de filtro acima da lista (só desktop). */
-export function ClientFilters({ active }: { active: ClientFilter | null }) {
+export function ClientFilters({ active, pro = null }: { active: ClientFilter | null; pro?: string | null }) {
   const chip = (href: string, label: string, on: boolean) => (
     <Link
       key={href}
@@ -181,10 +183,44 @@ export function ClientFilters({ active }: { active: ClientFilter | null }) {
   );
   return (
     <nav aria-label="Filtrar clientes" className="mb-3 hidden flex-wrap gap-2 lg:flex">
-      {chip("/clientes", "Todos", active === null)}
+      {chip(clientsHref(null, pro), "Todos", active === null)}
       {(Object.keys(CLIENT_FILTERS) as ClientFilter[]).map((f) =>
-        chip(`/clientes?f=${f}`, CLIENT_FILTERS[f], active === f),
+        chip(clientsHref(f, pro), CLIENT_FILTERS[f], active === f),
       )}
+    </nav>
+  );
+}
+
+/** Avatares das profissionais: filtra a lista por quem atende, mantendo o filtro de cima. */
+export function ProFilter({ pros, active, f }: { pros: ProInfo[]; active: string | null; f: ClientFilter | null }) {
+  const item = (p: string | null, label: string, name: string, face: React.ReactNode) => {
+    const on = active === p;
+    return (
+      <Link
+        key={p ?? "todas"}
+        href={clientsHref(f, p)}
+        scroll={false}
+        aria-label={name}
+        aria-current={on ? "page" : undefined}
+        className="flex min-w-14 shrink-0 flex-col items-center gap-1 text-xs font-bold"
+      >
+        <span className={`rounded-full p-0.5 ring-2 ${on ? "ring-primary" : "ring-transparent"}`}>{face}</span>
+        <span className={`max-w-16 truncate ${on ? "text-primary-text" : "text-muted"}`}>{label}</span>
+      </Link>
+    );
+  };
+  const word = (text: string) => (
+    <span aria-hidden="true" className="grid size-10 place-items-center rounded-full bg-soft font-bold text-primary-text">
+      {text}
+    </span>
+  );
+  return (
+    <nav aria-label="Filtrar por profissional" className="mb-3 flex gap-3 overflow-x-auto py-0.5">
+      {item(null, "Todas", "Todas", word("✱"))}
+      {pros
+        .filter((p) => p.active)
+        .map((p) => item(p.id, firstName(p.name), p.name, <Dot name={p.name} color={p.color} />))}
+      {item("sem", "Sem", "Sem profissional", word("–"))}
     </nav>
   );
 }

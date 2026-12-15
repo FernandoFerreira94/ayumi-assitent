@@ -9,13 +9,13 @@ import { monthSummary, resaleMarginPct, valueInStock } from "@/features/products
 import type { MonthData } from "@/features/products/ui/MonthCard";
 import { ProductsPage, type ProductsTab } from "@/features/products/ui/ProductsPage";
 import { formatMonthYear, todayStr } from "@/lib/dates";
-import { requireTenant } from "@/lib/tenant";
+import { requireTenantFor } from "@/lib/tenant";
 
 export const metadata: Metadata = { title: "Produtos" };
 
 export default async function ProdutosPage({ searchParams }: PageProps<"/produtos">) {
   await connection(); // "vendido no mês" depende de hoje
-  const { tenantId } = await requireTenant();
+  const { tenantId } = await requireTenantFor("/produtos");
   const { aba } = await searchParams;
   const tab: ProductsTab = aba === "estoque" ? "estoque" : "produtos";
   const { rows, segments, month } = await withTenant(tenantId, async (tx) => {

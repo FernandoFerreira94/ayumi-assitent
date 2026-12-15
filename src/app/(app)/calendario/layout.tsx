@@ -8,6 +8,7 @@ import { loadYearDays } from "@/features/calendar/data";
 import { getHours } from "@/features/hours/core";
 import { todayStr } from "@/lib/dates";
 import { requireTenant } from "@/lib/tenant";
+import { ownAgendaId } from "@/features/team/permissions";
 import { CalendarSkeleton } from "./CalendarSkeleton";
 
 /**
@@ -26,16 +27,25 @@ async function CalendarData({ children }: { children: React.ReactNode }) {
   await connection(); // "hoje" depende do relógio
   const today = todayStr();
   const year = today.slice(0, 4);
-  const { tenantId } = await requireTenant();
+  const me = await requireTenant();
+  const { tenantId } = me;
+  const own = ownAgendaId(me);
   // Eventos do Google/iPhone aparecem em cinza no mês: traz os novos antes (no máximo a cada 2 min, nunca lança)
   await syncExternalCalendars(tenantId);
   const { days, hours } = await withTenant(tenantId, async (tx) => ({
-    days: await loadYearDays(tx, year),
-    hours: await getHours(tx),
+    days: await loadYearDays(tx, year, own),
+    hours: await getHours(tx, own),
   }));
   return (
     <PageShell title="Calendário">
-      <CalendarShell today={today} year={year} days={days} closedWeekdays={hours.flatMap((h, i) => (h ? [] : [i]))}>
+      <CalendarShell
+        today={today}
+        year={year}
+        days={days}
+        closedWeekdays={hours.flatMap((h, i) => (h ? [] : [i]))}
+        // Profissional (D5): sem a visão de ano (a página também redireciona ?v=ano)
+        yearView={me.role !== "professional"}
+      >
         {children}
       </CalendarShell>
     </PageShell>

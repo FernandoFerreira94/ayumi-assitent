@@ -1,44 +1,51 @@
 "use client";
 
-import Link from "next/link";
-import { useRef } from "react";
+import { useRef, useState } from "react";
 import { Icon } from "@/components/ui/Icon";
-import type { Status } from "@/features/appointments/schema";
-import { formatTime, todayStr } from "@/lib/dates";
-import { appointmentHref } from "./rules";
 import { useCloseOnHide } from "@/lib/use-close-on-hide";
+import type { TeamGroup } from "./drawer";
 import type { NextInfo } from "./next";
 import { NextClient } from "./NextClient";
+import { LaterSection, TeamAll, TeamChips, type LaterItem } from "./TeamNext";
 
-export type LaterItem = {
-  id: string;
-  startsAt: Date;
-  clientName: string;
-  serviceName: string;
-  serviceColor: string | null;
-  status: Status;
-};
-
-const STATUS: Partial<Record<Status, { text: string; cls: string }>> = {
-  confirmed: { text: "Confirmou", cls: "bg-ok-bg text-ok" },
-  pending_confirmation: { text: "Sem resposta ainda", cls: "bg-wait-bg text-wait" },
-  reschedule_requested: { text: "Pediu para remarcar", cls: "bg-fail-bg text-fail" },
-};
+export type { LaterItem };
 
 /** Arrastar a lingueta para a esquerda mais que isso abre; a gaveta para a direita mais que isso fecha. */
 const OPEN_DRAG_PX = 40;
 const CLOSE_DRAG_PX = 60;
 
 /**
- * Gaveta dos Próximos (Painel do celular, hoje): lingueta na borda direita com quantos faltam e,
- * ao tocar ou puxar, um painel de vidro com a próxima cliente (o mesmo `NextClient` do desktop) e quem vem depois.
- * Fica sempre na tela; sem ninguém para hoje, a gaveta avisa que não há agendamento.
+ * Gaveta dos Próximos (Painel do celular): lingueta na borda direita com quantos faltam e,
+ * ao tocar ou puxar, um painel de vidro com a próxima cliente (o mesmo `NextClient` do desktop), quem vem depois
+ * e o dia seguinte. Fica sempre na tela; sem ninguém para o dia, a gaveta avisa que não há agendamento.
  */
-export function NextDrawer({ next, later, tomorrow = [], isToday = true, count }: { next: NextInfo | null; later: LaterItem[]; tomorrow?: LaterItem[]; isToday?: boolean; count: number }) {
+export function NextDrawer({
+  next,
+  later,
+  tomorrow = [],
+  isToday = true,
+  count,
+  team,
+}: {
+  next: NextInfo | null;
+  later: LaterItem[];
+  tomorrow?: LaterItem[];
+  isToday?: boolean;
+  count: number;
+  /** Empresa com 2+ profissionais: chips "Todas" + uma por profissional; abre em `initial` (o filtro do Painel). */
+  team?: { initial: string; groups: TeamGroup[] };
+}) {
   const ref = useRef<HTMLDialogElement>(null);
   useCloseOnHide(ref);
   const tabFrom = useRef<number | null>(null);
   const dragFrom = useRef<number | null>(null);
+  const [selected, setSelected] = useState(team?.initial ?? "all");
+
+  // Vista única: a do Individual, ou a da profissional escolhida no chip
+  const group = team && selected !== "all" ? team.groups.find((g) => g.professionalId === selected) : undefined;
+  const one = team ? (group ? { next: group.next, later: group.later } : null) : { next, later };
+  // "Amanhã" acompanha o chip: na vista de uma profissional, só os atendimentos dela
+  const tomorrowShown = team && selected !== "all" ? tomorrow.filter((t) => t.professionalId === selected) : tomorrow;
 
   const open = () => {
     if (!ref.current?.open) ref.current?.showModal();
@@ -117,64 +124,39 @@ export function NextDrawer({ next, later, tomorrow = [], isToday = true, count }
             </button>
           </div>
 
-          {/* Toda ação da próxima (Conversa, Remarcar, Abrir ficha) fecha a gaveta antes, como no menu:
-              as folhas vão para o body e, com a gaveta modal aberta, ficariam por baixo e sem responder ao toque */}
-          <div
-            onClick={(e) => {
-              if ((e.target as Element).closest("button, a")) close();
-            }}
-          >
-            <NextClient next={next} isToday={isToday} />
-          </div>
+          {team ? <TeamChips groups={team.groups} selected={selected} onSelect={setSelected} /> : null}
 
-          {/* Tocar num atendimento da lista leva à agenda do dia dele; a gaveta fecha antes */}
+          {/* Toda ação da próxima (Conversa, Remarcar, Abrir ficha) e todo atendimento da lista (leva à agenda do dia
+              dele) fecham a gaveta antes, como no menu: as folhas vão para o body e, com a gaveta modal aberta,
+              ficariam por baixo e sem responder ao toque */}
           <div
             onClick={(e) => {
-              if ((e.target as Element).closest("a")) close();
+              if ((e.target as Element).closest("button, a") && !(e.target as Element).closest("[data-keep-open]")) close();
             }}
           >
-            {later.length > 0 ? <LaterList id="next-drawer-later" title="Depois" items={later} /> : null}
-            <LaterList id="next-drawer-tomorrow" title={isToday ? "Amanhã" : "Dia seguinte"} items={tomorrow} empty={isToday ? "Nenhum agendamento amanhã." : "Nenhum agendamento no dia seguinte."} />
+            {one === null ? (
+              <TeamAll groups={team!.groups} onPick={setSelected} isToday={isToday} />
+            ) : (
+              <>
+                {one.next === null && team ? (
+                  <p className="py-6 text-center text-sm font-semibold text-muted">
+                    {isToday ? "Ninguém mais para hoje" : "Nenhum atendimento nesse dia"}
+                  </p>
+                ) : (
+                  <NextClient next={one.next} isToday={isToday} />
+                )}
+                {one.later.length > 0 ? <LaterSection id="next-drawer-later" title="Depois" items={one.later} /> : null}
+              </>
+            )}
+            <LaterSection
+              id="next-drawer-tomorrow"
+              title={isToday ? "Amanhã" : "Dia seguinte"}
+              items={tomorrowShown}
+              empty={isToday ? "Nenhum agendamento amanhã." : "Nenhum agendamento no dia seguinte."}
+            />
           </div>
         </div>
       </dialog>
     </>
-  );
-}
-
-/** Lista de atendimentos da gaveta (hora, serviço, situação). Vazia mostra `empty`, se houver. */
-function LaterList({ id, title, items, empty }: { id: string; title: string; items: LaterItem[]; empty?: string }) {
-  return (
-    <section aria-labelledby={id} className="mt-4">
-      <h3 id={id} className="pb-2 text-xs font-bold uppercase tracking-wide text-muted">
-        {title}
-      </h3>
-      {items.length === 0 ? (
-        <p className="text-sm font-semibold text-muted">{empty}</p>
-      ) : (
-        <ul className="grid gap-2">
-          {items.map((item) => {
-            const status = STATUS[item.status];
-            const color = item.serviceColor || "lav";
-            return (
-              <li key={item.id}>
-                <Link
-                  href={appointmentHref(item.startsAt, item.id, todayStr())}
-                  className="next-later-item flex items-center gap-3 rounded-2xl px-3 py-2.5"
-                >
-                <span className="w-11 shrink-0 text-sm font-bold tabular-nums">{formatTime(item.startsAt)}</span>
-                <span aria-hidden="true" className="h-9 w-1 shrink-0 rounded-full" style={{ background: `var(--svc-${color})` }} />
-                <div className="min-w-0 flex-1">
-                  <p className="truncate text-sm font-bold">{item.clientName}</p>
-                  <p className="truncate text-xs font-semibold text-muted">{item.serviceName}</p>
-                </div>
-                {status ? <span className={`shrink-0 rounded-full px-2.5 py-1 text-xs font-bold ${status.cls}`}>{status.text}</span> : null}
-                </Link>
-              </li>
-            );
-          })}
-        </ul>
-      )}
-    </section>
   );
 }

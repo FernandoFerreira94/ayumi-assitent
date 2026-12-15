@@ -13,10 +13,12 @@ vi.mock("@/features/google/server", () => ({
 
 const session = vi.hoisted(() => ({ tenantId: "" }));
 vi.mock("@/lib/tenant", () => {
-  const who = async () => ({ tenantId: session.tenantId, userId: null });
+  const who = async () => ({ tenantId: session.tenantId, userId: null, role: "owner" as const, professionalId: null });
   return { requireTenant: who, requireWritableTenant: who };
 });
 vi.mock("next/cache", () => ({ revalidatePath: vi.fn() }));
+// createAppointment lê o filtro de profissional do cookie
+vi.mock("next/headers", () => ({ cookies: async () => ({ get: () => undefined }) }));
 
 const url = process.env.DATABASE_URL;
 const d = url ? describe : describe.skip;

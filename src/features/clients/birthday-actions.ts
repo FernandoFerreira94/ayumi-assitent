@@ -9,6 +9,7 @@ import { fail, ok, type ActionResult } from "@/lib/errors";
 import { todayStr } from "@/lib/dates";
 import { requireTenant } from "@/lib/tenant";
 import { writableOrReadOnly } from "@/lib/writable";
+import { canAs } from "@/features/team/permissions";
 import { ensureGift, giftBlock, parseOffer, pickBirthdayGift, type Gift } from "./birthday-gift";
 
 const id = z.string().uuid();
@@ -21,6 +22,7 @@ const id = z.string().uuid();
 export async function grantBirthdayGift(clientId: string): Promise<ActionResult<{ gift: Gift | null }>> {
   const writable = await writableOrReadOnly();
   if (!writable.ok) return fail("ACCOUNT_READ_ONLY");
+  if (!canAs(writable, "salon.settings")) return fail("FORBIDDEN");
   const { tenantId } = writable;
   if (!id.safeParse(clientId).success) return fail("VALIDATION", "clientId");
   try {
@@ -59,6 +61,7 @@ export async function loadBirthdayGift(clientId: string): Promise<ActionResult<G
 export async function saveBirthdayOffer(input: { on: boolean; pct: string; days: string }): Promise<ActionResult> {
   const writable = await writableOrReadOnly();
   if (!writable.ok) return fail("ACCOUNT_READ_ONLY");
+  if (!canAs(writable, "salon.settings")) return fail("FORBIDDEN");
   const { tenantId } = writable;
   const p = z.object({ on: z.boolean(), pct: z.string().max(5), days: z.string().max(5) }).safeParse(input);
   if (!p.success) return fail("VALIDATION");
@@ -84,6 +87,7 @@ export async function saveBirthdayOffer(input: { on: boolean; pct: string; days:
 export async function saveProfileLink(input: { on: boolean }): Promise<ActionResult> {
   const writable = await writableOrReadOnly();
   if (!writable.ok) return fail("ACCOUNT_READ_ONLY");
+  if (!canAs(writable, "salon.settings")) return fail("FORBIDDEN");
   const { tenantId } = writable;
   const p = z.object({ on: z.boolean() }).safeParse(input);
   if (!p.success) return fail("VALIDATION");
@@ -102,6 +106,7 @@ export async function saveProfileLink(input: { on: boolean }): Promise<ActionRes
 export async function saveBirthdayAutoSend(input: { on: boolean }): Promise<ActionResult> {
   const writable = await writableOrReadOnly();
   if (!writable.ok) return fail("ACCOUNT_READ_ONLY");
+  if (!canAs(writable, "salon.settings")) return fail("FORBIDDEN");
   const { tenantId } = writable;
   const p = z.object({ on: z.boolean() }).safeParse(input);
   if (!p.success) return fail("VALIDATION");

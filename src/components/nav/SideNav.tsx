@@ -6,10 +6,11 @@ import { usePathname } from "next/navigation";
 import { useRef, useState } from "react";
 import { Icon } from "@/components/ui/Icon";
 import { openNewAppointment } from "@/features/appointments/QuickBook";
+import type { Role } from "@/features/team/permissions";
 import { openSearch } from "@/features/search/open";
 import { NAV_ICONS } from "./nav-icons";
 import type { WhatsAppState } from "@/features/shell/status";
-import { ADMIN_NAV_ITEM, NAV_GROUPS, NAV_ITEMS, isNavActive, type NavIconKey, type NavItem } from "./nav-items";
+import { ADMIN_NAV_ITEM, isNavActive, navFor, type NavEntry, type NavIconKey } from "./nav-items";
 import { SideNavBrand } from "./SideNavBrand";
 import { SideNavConnections } from "./SideNavConnections";
 import { SideNavHoverCard } from "./SideNavHoverCard";
@@ -39,10 +40,13 @@ function NavIcon({ name }: { name: NavIconKey }) {
 /**
  * Navegação do tablet e do desktop: um painel de vidro arredondado, solto da borda. De 768 a 1279 px é um trilho de
  * ícones (76 px; o nome fica no title e no leitor de tela); a partir de 1280 px mostra os nomes (248 px).
- * As telas vêm em categorias (NAV_GROUPS) com título; no trilho o título vira um tracinho. Só a lista rola: topo,
- * Novo agendamento e perfil ficam sempre à vista. No celular fica escondida: quem navega é a barra do rodapé.
+ * As telas vêm em categorias (`navFor`: papel e tamanho da equipe) com título; no trilho o título vira um tracinho.
+ * Só a lista rola: topo, Novo agendamento e perfil ficam sempre à vista. No celular fica escondida: quem navega é a barra do rodapé.
  */
 export function SideNav({
+  role = "owner",
+  activePros = 1,
+  ownsOffers = false,
   studioName,
   userName = null,
   userEmail = null,
@@ -57,6 +61,11 @@ export function SideNav({
   supportUnread = 0,
   version,
 }: {
+  role?: Role;
+  /** Profissionais ativas: com 2 ou mais aparecem Gestão e o selo Admin. */
+  activePros?: number;
+  /** Profissional com a chave de criar ofertas: mostra Planos. */
+  ownsOffers?: boolean;
   studioName: string | null;
   /** Nome de quem está logado, embaixo de "bubbly". Vazio = linha some. */
   userName?: string | null;
@@ -87,7 +96,7 @@ export function SideNav({
   const navRef = useRef<HTMLElement>(null);
   const listRef = useNavIndicator<HTMLDivElement>(pathname);
 
-  const link = (item: NavItem) => {
+  const link = (item: NavEntry) => {
     const on = isNavActive(pathname, item.href);
     const count = item.href === "/pendencias" && pendencias > 0 ? pendencias : null;
     return (
@@ -103,6 +112,13 @@ export function SideNav({
           <span data-sn-text className="sr-only xl:not-sr-only xl:flex-1">
             {item.label}
           </span>
+          {item.admin ? (
+            // Só com nomes (xl): no trilho o selo não cabe; o leitor de tela ouve "Recursos, só Admin" em qualquer largura
+            <span className="sr-only xl:not-sr-only xl:rounded-full xl:bg-wait-bg xl:px-1.5 xl:text-[11px] xl:font-bold xl:leading-5 xl:text-wait">
+              <span aria-hidden="true">Admin</span>
+              <span className="sr-only">, só Admin</span>
+            </span>
+          ) : null}
           {item.href === "/ajustes" && attention ? (
             <span className="absolute right-2 top-2 size-2.5 rounded-full bg-wait ring-2 ring-surface">
               <span className="sr-only">, uma conexão pede atenção</span>
@@ -174,14 +190,14 @@ export function SideNav({
       </button>
       <div ref={listRef} className="sidenav-scroll">
         <span aria-hidden="true" className="sidenav-indicator" />
-        {NAV_GROUPS.map((g) => (
+        {navFor(role, activePros, ownsOffers).map((g) => (
           // Sem role="group"/aria-label: "Início" viraria um 2º rótulo na página e brigaria com o campo Início
           // dos formulários (getByLabel). O título fica como texto lido antes da lista.
-          <div key={g.id} className="sidenav-group">
+          <div key={g.group} className="sidenav-group">
             <p className="sidenav-label">{g.label}</p>
             <ul className="sidenav-list">
-              {NAV_ITEMS.filter((i) => i.group === g.id).map(link)}
-              {g.id === "conta" && isAdmin ? adminLink : null}
+              {g.items.map(link)}
+              {g.group === "conta" && isAdmin ? adminLink : null}
             </ul>
           </div>
         ))}

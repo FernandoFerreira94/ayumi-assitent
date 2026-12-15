@@ -4,7 +4,7 @@ import { PageShell } from "@/components/ui/PageShell";
 import { PlanCard } from "@/features/billing/ui/PlanCard";
 import { parseSiteChoice } from "@/features/billing/site-choice";
 import { loadPlanView } from "@/features/billing/view";
-import { requireTenant } from "@/lib/tenant";
+import { requireTenantFor } from "@/lib/tenant";
 
 export const metadata: Metadata = { title: "Plano" };
 
@@ -15,7 +15,7 @@ type Params = { voltou?: string; plano?: string; ia?: string; periodo?: string }
  * `?plano=&ia=&periodo=` (escolha feita no site) abre a folha de assinar já marcada.
  */
 export default async function PlanoPage({ searchParams }: { searchParams: Promise<Params> }) {
-  const { tenantId, userEmail } = await requireTenant();
+  const { tenantId, userEmail } = await requireTenantFor("/ajustes/plano");
   const view = await loadPlanView(tenantId, userEmail);
   if (view.state === "off") notFound();
   const { voltou, plano, ia, periodo } = await searchParams;

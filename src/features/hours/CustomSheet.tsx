@@ -207,15 +207,11 @@ export function CustomSheet({
           setOpened(true);
           ref.current?.showModal();
         }}
-        className="btn-glass flex min-h-13 w-full items-center justify-center gap-2 rounded-full px-5 font-bold"
+        aria-label={`Lista personalizada${saved.length ? `, ${saved.length} salva${saved.length > 1 ? "s" : ""}` : ""}`}
+        className="btn-glass flex min-h-11 min-w-11 items-center justify-center gap-1.5 rounded-full px-3 text-sm font-bold md:px-4"
       >
         <Icon name="calendar" size={20} />
-        Lista personalizada
-        {saved.length ? (
-          <span className="text-sm text-muted">
-            · {saved.length} salva{saved.length > 1 ? "s" : ""}
-          </span>
-        ) : null}
+        <span className="hidden md:inline">Lista personalizada</span>
       </button>
       <dialog
         ref={ref}

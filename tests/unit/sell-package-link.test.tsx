@@ -172,7 +172,7 @@ describe("SellPackageSheet: forma Link", () => {
     fireEvent.click(btn("Link"));
     fireEvent.click(btn("Vender e enviar link"));
     expect(await screen.findByText(/o link não saiu/)).toBeInTheDocument();
-    // O aviso aparece antes de a transição terminar: espera o botão sair de "Enviando…"
+    // O aviso aparece antes de a transição acabar: o botão ainda pode dizer "Enviando…"
     fireEvent.click(await screen.findByRole("button", { name: "Reenviar link" }));
     await waitFor(() => expect(resend).toHaveBeenCalledWith("p1"));
   });

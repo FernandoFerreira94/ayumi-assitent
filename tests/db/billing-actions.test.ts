@@ -4,8 +4,11 @@ import { afterAll, beforeAll, beforeEach, describe, expect, it, vi } from "vites
 import { assertTestDatabase } from "../db-guard";
 import { MpApiError, type BillingGateway, type MpPreapproval } from "@/features/billing/gateway";
 
-const session = { tenantId: "", userId: "u-owner", userEmail: "dona@teste.local" };
-vi.mock("@/lib/tenant", () => ({ requireTenant: async () => ({ ...session, userName: "Dona" }) }));
+const session = { tenantId: "", userId: "u-owner", userEmail: "dona@teste.local", role: "owner" as const, professionalId: null };
+vi.mock("@/lib/tenant", () => {
+  const t = async () => ({ ...session, userName: "Dona" });
+  return { requireTenant: t, requireWritableTenant: t };
+});
 vi.mock("next/cache", () => ({ revalidatePath: vi.fn() }));
 const gw = {
   createPreapproval: vi.fn(),
@@ -30,7 +33,7 @@ d("ações de assinatura do estabelecimento (Postgres real)", () => {
   const rows = () => admin`select * from billing_subscriptions where tenant_id = ${T} order by created_at`;
   const member = async (id: string, email: string) => {
     await admin`insert into "user" (id, name, email) values (${id}, ${id}, ${email}) on conflict do nothing`;
-    await admin`insert into memberships (user_id, tenant_id, role) values (${id}, ${T}, 'staff') on conflict do nothing`;
+    await admin`insert into memberships (user_id, tenant_id, role) values (${id}, ${T}, 'professional') on conflict do nothing`;
   };
   const input = (o: Record<string, unknown> = {}) => ({
     planId: "individual",

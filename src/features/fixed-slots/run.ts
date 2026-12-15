@@ -6,11 +6,13 @@ import { syncAppointmentSafe } from "@/features/google/server";
 import { weekdayOf } from "@/features/hours/slots";
 import { sendToAll } from "@/features/push/core";
 import type { PushPayload, PushPort } from "@/features/push/port";
+import { appointmentRecipients } from "@/features/push/recipients";
+import { membersOf } from "@/features/team/membership";
 import { pushFromEnv } from "@/features/push/webpush";
 import { formatBRL, todayStr } from "@/lib/dates";
 import { errCode, log } from "@/lib/log";
 import { firstName } from "@/lib/names";
-import { fillWindow } from "./core";
+import { fillWindow, slotProfessional } from "./core";
 
 /** Robô diário do horário fixo (worker) e o que ele divide com as ações: levar a série ao Google Agenda. */
 
@@ -81,6 +83,20 @@ async function notices(tenantId: string, slotId: string, round: Round): Promise<
   });
 }
 
+/** Dona, gerente e quem atende a série. `undefined` (sem vínculos) = todos os aparelhos do estúdio. */
+async function noticeRecipients(tenantId: string, slotId: string): Promise<Set<string> | undefined> {
+  const members = await membersOf(tenantId);
+  if (!members.length) return undefined;
+  const who = await withTenant(tenantId, async (tx) => {
+    const [s] = await tx
+      .select({ clientId: fixedSlots.clientId, clientPackageId: fixedSlots.clientPackageId })
+      .from(fixedSlots)
+      .where(eq(fixedSlots.id, slotId));
+    return s ? slotProfessional(tx, { ...s, slotId }) : undefined;
+  });
+  return appointmentRecipients(members, who ?? null);
+}
+
 /**
  * Uma rodada para todos os estúdios (worker, todo dia 00:20 BRT): mantém marcadas as próximas 4 semanas de cada
  * horário fixo e avisa o dono do que não deu. Rodar de novo não repete horário nem aviso (`fillWindow`).
@@ -117,8 +133,9 @@ export async function runFixedSlots(
         // Depois do commit: Google e push falam com a internet e não podem segurar a trava do estúdio
         await syncSeries(t.id, id, round.created);
         if (!push || (!round.missed.length && !round.packageEnded)) continue;
+        const only = await noticeRecipients(t.id, id);
         for (const payload of await notices(t.id, id, round))
-          await withTenant(t.id, (tx) => sendToAll(tx, push, payload));
+          await withTenant(t.id, (tx) => sendToAll(tx, push, payload, only));
       } catch (e) {
         failed(t.id, e);
       }

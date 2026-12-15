@@ -20,7 +20,7 @@ export type LooseRequest = {
  * Horários em `reschedule_requested`, futuros e sem aviso enviado, cuja última mensagem da cliente foi um pedido de
  * cancelar/remarcar. Sai da lista sozinho quando a profissional remarca (volta a pendente), cancela ou conclui.
  */
-export async function listLooseRequests(tx: Tx, now: Date): Promise<LooseRequest[]> {
+export async function listLooseRequests(tx: Tx, now: Date, professionalId?: string): Promise<LooseRequest[]> {
   const rows = await tx.execute<{
     id: string;
     client_id: string;
@@ -41,6 +41,7 @@ export async function listLooseRequests(tx: Tx, now: Date): Promise<LooseRequest
     where a.status = 'reschedule_requested'
       and a.reminder_sent_at is null
       and a.starts_at > ${now.toISOString()}
+      ${professionalId ? sql`and a.professional_id = ${professionalId}` : sql``}
     order by m.intent, a.starts_at`);
   return rows.map((r) => ({
     appointmentId: r.id,

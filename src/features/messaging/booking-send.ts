@@ -1,7 +1,7 @@
 import "server-only";
 import { and, eq, isNotNull, isNull, lte, sql } from "drizzle-orm";
 import { getDb, withTenant } from "@/db/client";
-import { appointments, clients, services, tenants } from "@/db/schema";
+import { appointments, clients, professionals, services, tenants } from "@/db/schema";
 import { bookingText } from "./booking";
 import { loadWaTenant, messagingForTenant } from "./provider";
 import { buildNotice } from "./notice";
@@ -15,7 +15,7 @@ import { fail, ok, type ActionResult, type ErrorCode } from "@/lib/errors";
 import { owedCentsSql, paidCentsSql } from "@/features/wallet/core";
 import { sessionUseSql } from "@/features/wallet/packages";
 import { parseSessionUse } from "@/features/wallet/session-use";
-import { OPTIONS, clientCall, noticeVars } from "@/features/reminders/text";
+import { OPTIONS, clientCall, noticeVars, professionalLabel } from "@/features/reminders/text";
 import { asFirstReminder } from "./reschedule-send";
 import { pixCopyPaste } from "@/features/wallet/pix-brcode";
 import { nextSendable } from "@/features/reminders/quiet";
@@ -83,9 +83,12 @@ async function loadBooking(tenantId: string, appointmentId: string) {
         paidCents: paidCentsSql,
         owedCents: owedCentsSql,
         session: sessionUseSql(appointments.id, appointments.clientPackageId, appointments.startsAt),
+        professional: professionals.displayName,
+        teamSize: sql<number>`(select count(*)::int from professionals q where q.tenant_id = ${appointments.tenantId} and q.active)`,
       })
       .from(appointments)
       .innerJoin(clients, eq(clients.id, appointments.clientId))
+      .leftJoin(professionals, eq(professionals.id, appointments.professionalId))
       .innerJoin(services, eq(services.id, appointments.serviceId))
       .where(eq(appointments.id, appointmentId)),
   );
@@ -125,7 +128,8 @@ function composeBooking(
   const session = t?.packageLine ? parseSessionUse(a.session) : null;
   // Pago ao agendar ("Já recebi"/pagou tudo): uma linha de recibo, sem pedir nada
   const paid = !deposit && a.paidCents > 0 ? { cents: a.paidCents, full: a.paidCents >= a.priceCents } : null;
-  const body = bookingText({ ...a, deposit, session, paid }, now, {
+  const professional = professionalLabel(a.professional, a.teamSize);
+  const body = bookingText({ ...a, deposit, session, paid, professional }, now, {
     template: t?.template,
     name: t?.name,
     fullName: t?.fullName,

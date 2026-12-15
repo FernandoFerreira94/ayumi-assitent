@@ -2,7 +2,7 @@
 
 import { and, eq, isNotNull, isNull } from "drizzle-orm";
 import { revalidatePath } from "next/cache";
-import { withTenant } from "@/db/client";
+import { withTenant, type Tx } from "@/db/client";
 import { clientPackages } from "@/db/schema";
 import { relinkOnRenew } from "@/features/fixed-slots/core";
 import { getHours } from "@/features/hours/core";
@@ -15,6 +15,9 @@ import {
 } from "@/features/payments/package-link-schedule";
 import { fail, ok, type ActionResult, type ErrorCode } from "@/lib/errors";
 import { requireTenant } from "@/lib/tenant";
+import { canAs, type Actor } from "@/features/team/permissions";
+import { canSeeMoney } from "@/features/team/access";
+import { inClientScope, scopeFor } from "@/features/clients/scope";
 import { writableOrReadOnly } from "@/lib/writable";
 import { z } from "zod";
 import { lockTenant } from "@/features/blocks/core";
@@ -34,6 +37,16 @@ import {
   updateTemplate,
 } from "./packages";
 import {
+  canEditOffer,
+  maySeeSale,
+  maySellPackage,
+  offerActorOf,
+  offerOwnership,
+  resolveScope,
+  type OfferActor,
+} from "./offer-actor";
+import { inScope } from "./offer-scope";
+import {
   createPromotion,
   deletePromotion,
   listPromotions,
@@ -45,13 +58,35 @@ import { parsePromotionDraft } from "./promotion-rules";
 import { isDeleteWord, parseOfferEdit, parsePackageDraft, parsePolicy, type DeleteOutcome } from "./rules";
 import type { PackageOnHand } from "./session-use";
 import { CHECK_FAILURE, linkSaleBlocker, REFUSAL } from "./sale-guards";
-import { promotionView, templateView, type PromotionView, type TemplateView } from "./views";
+import { professionalNames } from "./names";
+import { promotionView, promotionViews, templateView, type PromotionView, type TemplateView } from "./views";
+
+/** Quem pediu, se pode criar e mexer em ofertas (dona, ou profissional com a chave). Gerente nem vai ao banco. */
+async function offerSession() {
+  const me = await writableOrReadOnly();
+  if (!me.ok) return { ok: false as const, refused: "ACCOUNT_READ_ONLY" as const };
+  if (me.role === "admin") return { ok: false as const, refused: "FORBIDDEN" as const };
+  const actor: OfferActor =
+    me.role === "owner" ? { mode: "salon" } : await withTenant(me.tenantId, (tx) => offerActorOf(tx, me));
+  return actor ? { ...me, actor } : { ok: false as const, refused: "FORBIDDEN" as const };
+}
+
+/** A oferta existe e quem pediu mexe nela. A dona não precisa olhar a linha: o update já diz se achou. */
+async function mayEdit(tx: Tx, actor: NonNullable<OfferActor>, target: "promotion" | "package", id: string) {
+  if (actor.mode === "salon") return true;
+  const offer = await offerOwnership(tx, target, id);
+  return !!offer && canEditOffer(actor, offer);
+}
+
+const createdBy = (actor: NonNullable<OfferActor>) => (actor.mode === "own" ? actor.professionalId : null);
 
 /** Ajustes > Pagamentos: sinal sugerido, política de cancelamento/falta, validade de pacote, chave Pix e taxa do cartão. */
 export async function saveWalletSettingsAction(_prev: ActionResult | null, fd: FormData): Promise<ActionResult> {
-  const writable = await writableOrReadOnly();
-  if (!writable.ok) return fail("ACCOUNT_READ_ONLY");
-  const { tenantId } = writable;
+  const me = await writableOrReadOnly();
+  if (!me.ok) return fail("ACCOUNT_READ_ONLY");
+  // Dinheiro do salão: só quem mexe no Financeiro (dona e gerente)
+  if (!canAs(me, "finance.salon")) return fail("FORBIDDEN");
+  const { tenantId } = me;
   const get = (k: string) => {
     const v = fd.get(k);
     return typeof v === "string" ? v : undefined;
@@ -86,9 +121,11 @@ export async function refundCreditAction(input: {
   amount: string;
   method: string | null;
 }): Promise<ActionResult> {
-  const writable = await writableOrReadOnly();
-  if (!writable.ok) return fail("ACCOUNT_READ_ONLY");
-  const { tenantId, userId } = writable;
+  const me = await writableOrReadOnly();
+  if (!me.ok) return fail("ACCOUNT_READ_ONLY");
+  // Dinheiro do salão: só quem mexe no Financeiro (dona e gerente)
+  if (!canAs(me, "finance.salon")) return fail("FORBIDDEN");
+  const { tenantId, userId } = me;
   const p = z
     .object({ clientId: z.string().uuid(), method: z.enum(PAYMENT_METHODS).nullable() })
     .safeParse({ clientId: input.clientId, method: input.method });
@@ -117,12 +154,16 @@ export async function refundCreditAction(input: {
 
 /** Modelos de pacote do salão, com preço de hoje, a frase pronta e a situação da promoção. */
 export async function loadPackageTemplates(): Promise<ActionResult<{ templates: TemplateView[]; validDays: number }>> {
-  const { tenantId } = await requireTenant();
+  const me = await requireTenant();
+  const { tenantId } = me;
   try {
     return await withTenant(tenantId, async (tx) => {
       const days = (await getWalletSettings(tx)).packageValidDays;
       const today = todayStr();
-      return ok({ templates: (await listTemplates(tx)).map((t) => templateView(t, days, today)), validDays: days });
+      const names = await professionalNames(tx);
+      // Lista de venda: a profissional (com ou sem a chave) recebe os do salão todo e os que a incluem
+      const sellable = (await listTemplates(tx)).filter((t) => maySeeSale(me, t.professionalIds));
+      return ok({ templates: sellable.map((t) => templateView(t, days, today, names)), validDays: days });
     });
   } catch {
     return fail("UNKNOWN");
@@ -142,10 +183,12 @@ export async function createPackageTemplateAction(input: {
   startsOn?: string;
   endsOn?: string;
   maxClients?: string;
+  /** profissionais do escopo; vazio = salão todo (no modo próprio é ignorado) */
+  professionalIds?: string[];
 }): Promise<ActionResult> {
-  const writable = await writableOrReadOnly();
-  if (!writable.ok) return fail("ACCOUNT_READ_ONLY");
-  const { tenantId } = writable;
+  const me = await offerSession();
+  if (!me.ok) return fail(me.refused);
+  const { tenantId, actor } = me;
   const byDiscount = input.kind === "sessions" && (input.priceMode === "pct" || input.priceMode === "brl");
   const price = parseDiscount(byDiscount ? input.priceMode : "brl", input.price);
   if (byDiscount && (!price || price === "invalid")) return fail("VALIDATION", "priceCents");
@@ -157,8 +200,14 @@ export async function createPackageTemplateAction(input: {
   });
   if (!parsed.ok) return fail("VALIDATION", parsed.field);
   try {
-    const id = await withTenant(tenantId, (tx) => createTemplate(tx, tenantId, parsed.draft));
-    if (!id) return fail("VALIDATION", "serviceIds");
+    const res = await withTenant(tenantId, async (tx) => {
+      const scope = await resolveScope(tx, actor, input.professionalIds);
+      if (!scope.ok) return scope;
+      const owner = { professionalIds: scope.data, createdByProfessionalId: createdBy(actor) };
+      const id = await createTemplate(tx, tenantId, parsed.draft, owner);
+      return id ? ok() : fail("VALIDATION", "serviceIds");
+    });
+    if (!res.ok) return res;
     revalidatePath("/ajustes", "layout");
     revalidatePath("/planos");
     return ok();
@@ -174,16 +223,23 @@ export async function updatePackageTemplateAction(input: {
   startsOn?: string;
   endsOn?: string;
   maxClients?: string;
+  /** undefined = escopo como está */
+  professionalIds?: string[];
 }): Promise<ActionResult> {
-  const writable = await writableOrReadOnly();
-  if (!writable.ok) return fail("ACCOUNT_READ_ONLY");
-  const { tenantId } = writable;
+  const me = await offerSession();
+  if (!me.ok) return fail(me.refused);
+  const { tenantId, actor } = me;
   if (!z.string().uuid().safeParse(input.id).success) return fail("VALIDATION");
   const parsed = parseOfferEdit(input);
   if (!parsed.ok) return fail("VALIDATION", parsed.field);
   try {
-    const done = await withTenant(tenantId, (tx) => updateTemplate(tx, input.id, parsed.edit));
-    if (!done) return fail("NOT_FOUND");
+    const res = await withTenant(tenantId, async (tx) => {
+      if (!(await mayEdit(tx, actor, "package", input.id))) return fail("FORBIDDEN");
+      const scope = input.professionalIds === undefined ? null : await resolveScope(tx, actor, input.professionalIds);
+      if (scope && !scope.ok) return scope;
+      return (await updateTemplate(tx, input.id, parsed.edit, scope?.data)) ? ok() : fail("NOT_FOUND");
+    });
+    if (!res.ok) return res;
     revalidatePath("/planos");
     return ok();
   } catch {
@@ -200,9 +256,9 @@ export async function deleteOfferAction(input: {
   id: string;
   confirm: string;
 }): Promise<ActionResult<{ outcome: DeleteOutcome }>> {
-  const writable = await writableOrReadOnly();
-  if (!writable.ok) return fail("ACCOUNT_READ_ONLY");
-  const { tenantId } = writable;
+  const me = await offerSession();
+  if (!me.ok) return fail(me.refused);
+  const { tenantId, actor } = me;
   const p = z
     .object({ target: z.enum(["promotion", "package"]), id: z.string().uuid(), confirm: z.string().max(40) })
     .safeParse(input);
@@ -210,8 +266,10 @@ export async function deleteOfferAction(input: {
   try {
     const outcome = await withTenant(tenantId, async (tx) => {
       await lockTenant(tx, tenantId);
+      if (!(await mayEdit(tx, actor, p.data.target, p.data.id))) return "forbidden";
       return p.data.target === "package" ? deleteTemplate(tx, p.data.id) : deletePromotion(tx, p.data.id);
     });
+    if (outcome === "forbidden") return fail("FORBIDDEN");
     if (!outcome) return fail("NOT_FOUND");
     revalidatePath("/ajustes", "layout");
     revalidatePath("/planos");
@@ -231,10 +289,12 @@ export async function updatePromotionAction(input: {
   startsOn?: string;
   endsOn?: string;
   maxClients?: string;
+  /** undefined = escopo como está */
+  professionalIds?: string[];
 }): Promise<ActionResult> {
-  const writable = await writableOrReadOnly();
-  if (!writable.ok) return fail("ACCOUNT_READ_ONLY");
-  const { tenantId } = writable;
+  const me = await offerSession();
+  if (!me.ok) return fail(me.refused);
+  const { tenantId, actor } = me;
   if (!z.string().uuid().safeParse(input.id).success) return fail("VALIDATION");
   const parsed = parsePromotionDraft({
     ...input,
@@ -243,9 +303,15 @@ export async function updatePromotionAction(input: {
   });
   if (!parsed.ok) return fail("VALIDATION", parsed.field);
   try {
-    const done = await withTenant(tenantId, (tx) => updatePromotion(tx, input.id, parsed.draft));
-    if (done === false) return fail("VALIDATION", "serviceIds");
-    if (done === null) return fail("NOT_FOUND");
+    const res = await withTenant(tenantId, async (tx) => {
+      if (!(await mayEdit(tx, actor, "promotion", input.id))) return fail("FORBIDDEN");
+      const scope = input.professionalIds === undefined ? null : await resolveScope(tx, actor, input.professionalIds);
+      if (scope && !scope.ok) return scope;
+      const done = await updatePromotion(tx, input.id, parsed.draft, scope?.data);
+      if (done === false) return fail("VALIDATION", "serviceIds");
+      return done === null ? fail("NOT_FOUND") : ok();
+    });
+    if (!res.ok) return res;
     revalidatePath("/ajustes", "layout");
     revalidatePath("/planos");
     return ok();
@@ -291,9 +357,10 @@ export async function sellPackageAction(input: {
 }): Promise<
   ActionResult<{ name: string; sessions: number; expiresOn: string; clientPackageId: string; link: SaleLink | null }>
 > {
-  const writable = await writableOrReadOnly();
-  if (!writable.ok) return fail("ACCOUNT_READ_ONLY");
-  const { tenantId, userId } = writable;
+  const me = await writableOrReadOnly();
+  if (!me.ok) return fail("ACCOUNT_READ_ONLY");
+  // Vender pacote é de dona, gerente e profissional (esta, só para cliente do recorte dela)
+  const { tenantId, userId } = me;
   const p = z
     .object({
       clientId: z.string().uuid(),
@@ -312,6 +379,9 @@ export async function sellPackageAction(input: {
   try {
     const result = await withTenant(tenantId, async (tx): Promise<SaleTx> => {
       await lockTenant(tx, tenantId);
+      // A profissional vende o do salão todo ou o que a inclui, e só para cliente do recorte dela
+      if (!(await inClientScope(tx, rest.clientId, await scopeFor(tx, me)))) return { refused: "FORBIDDEN" as const };
+      if (!(await maySellPackage(tx, me, rest.templateId))) return { refused: "FORBIDDEN" as const };
       let linkAt: Date | null = null;
       if (isLink) {
         const blocked = await linkSaleBlocker(tx, tenantId, rest.clientId);
@@ -354,11 +424,41 @@ export async function sellPackageAction(input: {
 
 const UUID = /^[0-9a-f-]{36}$/i;
 
+/** Enviar o link segue a regra de vender: cliente do recorte e pacote do salão todo ou que inclui a profissional. */
+async function maySendSaleLink(me: Actor & { tenantId: string }, clientPackageId: string) {
+  if (me.role !== "professional") return true;
+  return withTenant(me.tenantId, async (tx) => {
+    const [sale] = await tx
+      .select({ clientId: clientPackages.clientId, professionalIds: clientPackages.professionalIds })
+      .from(clientPackages)
+      .where(eq(clientPackages.id, clientPackageId));
+    if (!sale) return true; // não existe: quem envia responde NOT_FOUND
+    if (!me.professionalId || !inScope(sale.professionalIds, me.professionalId)) return false;
+    return inClientScope(tx, sale.clientId, await scopeFor(tx, me));
+  });
+}
+
+/** Restante e cancelar venda: a dona, e a profissional com a chave só no que vale só com ela. */
+async function mayTouchSale(me: Actor & { tenantId: string }, clientPackageId: string) {
+  if (me.role === "owner") return true;
+  if (me.role !== "professional") return false;
+  return withTenant(me.tenantId, async (tx) => {
+    const actor = await offerActorOf(tx, me);
+    if (actor?.mode !== "own") return false;
+    const [sale] = await tx
+      .select({ professionalIds: clientPackages.professionalIds })
+      .from(clientPackages)
+      .where(eq(clientPackages.id, clientPackageId));
+    return sale?.professionalIds?.length === 1 && sale.professionalIds[0] === actor.professionalId;
+  });
+}
+
 /** Manda (ou reenvia) o link do pacote agora. Mesma trava do varredor: não sai em dobro. */
 async function sendPackageLink(clientPackageId: unknown): Promise<ActionResult> {
   if (typeof clientPackageId !== "string" || !UUID.test(clientPackageId)) return fail("VALIDATION");
   const writable = await writableOrReadOnly();
   if (!writable.ok) return fail("ACCOUNT_READ_ONLY");
+  if (!(await maySendSaleLink(writable, clientPackageId))) return fail("FORBIDDEN");
   const outcome = await sendPackageLinkNow(writable.tenantId, clientPackageId);
   if (outcome !== "sent") return fail(LINK_FAILURE[outcome]);
   revalidatePackages();
@@ -381,6 +481,7 @@ export async function packageBalanceAction(
   if (!p.success) return fail("VALIDATION");
   const writable = await writableOrReadOnly();
   if (!writable.ok) return fail("ACCOUNT_READ_ONLY");
+  if (!(await mayTouchSale(writable, p.data.id))) return fail("FORBIDDEN");
   try {
     if (p.data.op === "send") {
       const outcome = await sendPackageBalanceLinkNow(writable.tenantId, p.data.id);
@@ -422,6 +523,7 @@ export async function setPackageLinkAtAction(
   if (typeof date !== "string" || typeof time !== "string") return fail("VALIDATION", "linkDate");
   const writable = await writableOrReadOnly();
   if (!writable.ok) return fail("ACCOUNT_READ_ONLY");
+  if (!(await maySendSaleLink(writable, clientPackageId))) return fail("FORBIDDEN");
   const { tenantId } = writable;
   try {
     return await withTenant(tenantId, async (tx) => {
@@ -455,6 +557,7 @@ export async function cancelPackageSaleAction(clientPackageId: unknown): Promise
   if (typeof clientPackageId !== "string" || !UUID.test(clientPackageId)) return fail("VALIDATION");
   const writable = await writableOrReadOnly();
   if (!writable.ok) return fail("ACCOUNT_READ_ONLY");
+  if (!(await mayTouchSale(writable, clientPackageId))) return fail("FORBIDDEN");
   const { tenantId } = writable;
   try {
     const r = await withTenant(tenantId, async (tx) => {
@@ -491,10 +594,16 @@ export async function packageLinkShortcutsAction(clientId: unknown): Promise<Act
 
 /** Promoções de desconto (com situação, usos e o texto para divulgar). */
 export async function loadPromotions(): Promise<ActionResult<PromotionView[]>> {
-  const { tenantId } = await requireTenant();
+  const me = await requireTenant();
+  const { tenantId } = me;
   try {
     const today = todayStr();
-    return ok(await withTenant(tenantId, async (tx) => (await listPromotions(tx)).map((p) => promotionView(p, today))));
+    return await withTenant(tenantId, async (tx) => {
+      const actor = me.role === "professional" ? await offerActorOf(tx, me) : ({ mode: "salon" } as const);
+      if (!actor) return fail("FORBIDDEN");
+      const names = await professionalNames(tx);
+      return ok(promotionViews(actor, await listPromotions(tx), today, names));
+    });
   } catch {
     return fail("UNKNOWN");
   }
@@ -509,10 +618,11 @@ export async function createPromotionAction(input: {
   startsOn?: string;
   endsOn?: string;
   maxClients?: string;
+  professionalIds?: string[];
 }): Promise<ActionResult> {
-  const writable = await writableOrReadOnly();
-  if (!writable.ok) return fail("ACCOUNT_READ_ONLY");
-  const { tenantId } = writable;
+  const me = await offerSession();
+  if (!me.ok) return fail(me.refused);
+  const { tenantId, actor } = me;
   const parsed = parsePromotionDraft({
     ...input,
     discount: parseDiscount(input.discountKind, input.discountValue),
@@ -520,8 +630,14 @@ export async function createPromotionAction(input: {
   });
   if (!parsed.ok) return fail("VALIDATION", parsed.field);
   try {
-    const id = await withTenant(tenantId, (tx) => createPromotion(tx, tenantId, parsed.draft));
-    if (!id) return fail("VALIDATION", "serviceIds");
+    const res = await withTenant(tenantId, async (tx) => {
+      const scope = await resolveScope(tx, actor, input.professionalIds);
+      if (!scope.ok) return scope;
+      const owner = { professionalIds: scope.data, createdByProfessionalId: createdBy(actor) };
+      const id = await createPromotion(tx, tenantId, parsed.draft, owner);
+      return id ? ok() : fail("VALIDATION", "serviceIds");
+    });
+    if (!res.ok) return res;
     revalidatePath("/ajustes", "layout");
     revalidatePath("/planos");
     return ok();
@@ -536,9 +652,9 @@ export async function promotionControlAction(input: {
   id: string;
   action: "pause" | "resume";
 }): Promise<ActionResult> {
-  const writable = await writableOrReadOnly();
-  if (!writable.ok) return fail("ACCOUNT_READ_ONLY");
-  const { tenantId } = writable;
+  const me = await offerSession();
+  if (!me.ok) return fail(me.refused);
+  const { tenantId, actor } = me;
   const p = z
     .object({
       target: z.enum(["promotion", "package"]),
@@ -549,11 +665,13 @@ export async function promotionControlAction(input: {
   if (!p.success) return fail("VALIDATION");
   const { target, id, action } = p.data;
   try {
-    const done = await withTenant(tenantId, async (tx) =>
-      target === "package"
+    const done = await withTenant(tenantId, async (tx) => {
+      if (!(await mayEdit(tx, actor, target, id))) return "forbidden";
+      return target === "package"
         ? setTemplatePaused(tx, id, action === "pause")
-        : setPromotionPaused(tx, id, action === "pause"),
-    );
+        : setPromotionPaused(tx, id, action === "pause");
+    });
+    if (done === "forbidden") return fail("FORBIDDEN");
     if (!done) return fail("NOT_FOUND");
     revalidatePath("/ajustes", "layout");
     revalidatePath("/planos");
@@ -565,7 +683,7 @@ export async function promotionControlAction(input: {
 
 export type RunningPromotion = Pick<
   PromotionView,
-  "id" | "name" | "discount" | "serviceIds" | "label" | "left" | "maxClients"
+  "id" | "name" | "discount" | "serviceIds" | "label" | "left" | "maxClients" | "professionalIds"
 >;
 
 /** Promoções valendo hoje, para a folha de agendar mostrar e aplicar (a vaga de verdade é contada ao salvar). */
@@ -585,7 +703,7 @@ export async function loadRunningPromotions(clientId?: string): Promise<ActionRe
       rows
         .map((p) => promotionView(p, today))
         .filter((p) => p.status === "running" && !usedByClient.has(p.id))
-        .map(({ id, name, discount, serviceIds, label, left, maxClients }) => ({
+        .map(({ id, name, discount, serviceIds, label, left, maxClients, professionalIds }) => ({
           id,
           name,
           discount,
@@ -593,6 +711,7 @@ export async function loadRunningPromotions(clientId?: string): Promise<ActionRe
           label,
           left,
           maxClients,
+          professionalIds,
         })),
     );
   } catch {
@@ -609,11 +728,13 @@ export async function loadRunningPromotions(clientId?: string): Promise<ActionRe
 export async function loadClientPackages(
   clientId: string,
 ): Promise<ActionResult<{ packages: PackageOnHand[]; boughtTemplateIds: string[]; pendingServiceIds: string[] }>> {
-  const { tenantId } = await requireTenant();
+  const me = await requireTenant();
+  const { tenantId } = me;
   if (!z.string().uuid().safeParse(clientId).success) return fail("VALIDATION", "clientId");
   try {
     return await withTenant(tenantId, async (tx) => {
       const rows = await clientPackageList(tx, clientId, todayStr());
+      const names = await professionalNames(tx);
       const bought = await tx
         .selectDistinct({ templateId: clientPackages.templateId })
         .from(clientPackages)
@@ -621,7 +742,13 @@ export async function loadClientPackages(
       return ok({
         packages: rows
           .filter((p) => p.usable > 0)
-          .map(({ id, name, serviceIds, sessionsTotal, priceCents, expiresOn, left, usable, pending }) => ({
+          // Dinheiro do salão é só da dona; o pendente que ela pode vender leva o preço da venda, como na ficha
+          .map((p) =>
+            canSeeMoney(me.role) || (p.pending && maySeeSale(me, p.professionalIds)) ? p : { ...p, priceCents: 0 },
+          )
+          .map(({ id, name, serviceIds, sessionsTotal, priceCents, expiresOn, left, usable, pending, professionalIds }) => ({
+            professionalIds,
+            professionalNames: professionalIds?.map((p) => names[p] ?? "profissional"),
             id,
             name,
             serviceIds,

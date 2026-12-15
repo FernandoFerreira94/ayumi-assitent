@@ -35,4 +35,8 @@ describe("seções de Ajustes", () => {
     expect(hoursSummary([null, null, open, null, null, null, null])).toBe("Ter");
     expect(hoursSummary([open, open, null, null, null, null, null])).toBe("Dom e Seg");
   });
+  it("Equipe e Recursos não são seções de Ajustes (moram em /equipe e /recursos)", () => {
+    expect(SECTIONS).not.toHaveProperty("equipe");
+    expect(SECTIONS).not.toHaveProperty("recursos");
+  });
 });

@@ -56,6 +56,14 @@ d("alerta do pedido solto (Postgres real)", () => {
     expect(r.when).toContain("10:00");
   });
 
+  it("recorte da profissional: só o pedido da agenda dela", async () => {
+    await asked();
+    const [{ professional_id: hers }] = await admin`select professional_id from appointments where id = ${A}`;
+    const of = async (pro: string) => (await withTenant(T, (tx) => list(tx, now, pro))).map((r) => r.appointmentId);
+    expect(await of(hers)).toEqual([A]);
+    expect(await of("00000000-0000-0000-0000-000000000000")).toEqual([]);
+  });
+
   it("some quando a profissional remarca (volta a pendente) ou cancela", async () => {
     await asked();
     expect(await ids()).toEqual([A]);

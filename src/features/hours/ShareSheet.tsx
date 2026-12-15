@@ -158,7 +158,8 @@ export function ShareSheet({
             setOpened(true);
             ref.current?.showModal();
           }}
-          className="btn-tint flex min-h-13 w-full items-center justify-center gap-2 rounded-full px-5 font-bold"
+          aria-label="Copiar texto para divulgar"
+          className="btn-tint flex min-h-11 items-center justify-center gap-1.5 rounded-full px-4 text-sm font-bold"
         >
           <svg
             viewBox="0 0 24 24"
@@ -173,7 +174,7 @@ export function ShareSheet({
             <rect x="8.5" y="8.5" width="11.5" height="11.5" rx="3" />
             <path d="M15.5 8.5V6.5a2.5 2.5 0 0 0-2.5-2.5H6.5A2.5 2.5 0 0 0 4 6.5V13a2.5 2.5 0 0 0 2.5 2.5h2" />
           </svg>
-          Copiar texto para divulgar
+          Divulgar
         </button>
       )}
       <dialog

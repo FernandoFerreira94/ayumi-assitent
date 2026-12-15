@@ -1,6 +1,6 @@
 import { withTenant } from "@/db/client";
 import { AgendaDay, type ExternalSource } from "@/features/appointments/AgendaDay";
-import { breakSpan, daySpan, gridWindow, weekOf } from "@/features/appointments/agenda-grid";
+import { breakSpan, dayDots, daySpan, gridWindow, teamWeek, weekOf } from "@/features/appointments/agenda-grid";
 import { AgendaRefresh } from "@/features/appointments/AgendaRefresh";
 import { dayVersion } from "@/features/appointments/version";
 import { forecastCents, listDay } from "@/features/appointments/core";
@@ -21,6 +21,10 @@ import { searchClients } from "@/features/clients/core";
 import { listBookable } from "@/features/services/core";
 import { addDays, dayRange, formatBRL, todayStr } from "@/lib/dates";
 import { phoneLabel } from "@/lib/phone";
+import type { AgendaScope } from "@/features/team/agenda-scope";
+import { withWeeks } from "@/features/team/agenda-scope-server";
+import { proColor } from "@/features/team/colors";
+import { listProfessionals } from "@/features/team/core";
 
 /** Semanas carregadas antes e depois da semana do dia escolhido. */
 const WEEK_RADIUS = 5;
@@ -36,6 +40,8 @@ export async function DaySchedule({
   base = "/calendario",
   calendar = false,
   actions = true,
+  scope,
+  clientScopeId,
   openId,
 }: {
   tenantId: string;
@@ -46,9 +52,14 @@ export async function DaySchedule({
   calendar?: boolean;
   /** Fileira Bloquear/Agendar acima da linha do dia (o Painel não mostra: agenda pelo + da barra). */
   actions?: boolean;
+  /** Profissional filtrada e opções do agendar (sem ele, a agenda do salão todo, como sempre). */
+  scope?: AgendaScope;
+  /** Login de profissional: o agendar lista só as clientes dela (`clients/scope-server.clientScopeOf`). */
+  clientScopeId?: string;
   /** Agendamento cuja folha abre sozinha (vem de "Próximos" no Painel). */
   openId?: string;
 }) {
+  const prof = scope?.filterId;
   const today = todayStr();
   // Janela de semanas para a rolagem lateral da faixa; ao rolar além dela a faixa recentraliza
   const weeks = Array.from({ length: 2 * WEEK_RADIUS + 1 }, (_, i) => weekOf(addDays(date, (i - WEEK_RADIUS) * 7)));
@@ -56,18 +67,26 @@ export async function DaySchedule({
   const weekRange: [Date, Date] = [dayRange(weeks[0][0])[0], dayRange(weeks[weeks.length - 1][6])[1]];
 
   await syncExternalCalendars(tenantId);
-  const { weekRows, dayBlocks, clients, services, openHours, wallet } = await withTenant(tenantId, async (tx) => ({
-    openHours: await getHours(tx),
-    dayBlocks: await listBlocks(tx, dayRange(date)),
-    weekRows: await listDay(tx, weekRange),
-    clients: await searchClients(tx, ""),
+  // Opções com o expediente de cada uma: "Todas" junta os expedientes e o agendar avisa pelo de quem atende
+  const team = scope ? await withWeeks(tenantId, scope) : undefined;
+  const all = !prof && team?.choices.length ? team.choices.map((c) => c.week!) : null;
+  const { weekRows, dayBlocks, clients, services, openHours, wallet, staff } = await withTenant(tenantId, async (tx) => ({
+    // Expediente: o da filtrada; em "Todas", o do salão (do primeiro começo ao último fim, pausa só a comum)
+    openHours: all ? teamWeek(all) : await getHours(tx, prof ?? scope?.defaultId),
+    dayBlocks: await listBlocks(tx, dayRange(date), prof),
+    weekRows: await listDay(tx, weekRange, prof),
+    clients: await searchClients(tx, "", clientScopeId),
     services: await listBookable(tx),
     wallet: await getWalletSettings(tx),
+    // Só em "Todas": nome de quem foi desativada e ainda tem atendimento ou bloqueio no dia
+    staff: all ? await listProfessionals(tx) : [],
   }));
 
   const rows = weekRows.filter((r) => todayStr(r.startsAt) === date);
   const version = dayVersion(rows, dayBlocks);
   const hours = daySpan(openHours[weekdayOf(date)]);
+  // "Todas": fora do expediente só quando fica fora do de todas
+  const shifts = all ? all.map((w) => daySpan(w[weekdayOf(date)])) : undefined;
   const span = (s: Date, e: Date) => ({ start: minuteOf(s), end: minuteOf(e) });
   const appointments = rows.map((r) => ({
     kind: "appointment" as const,
@@ -97,6 +116,7 @@ export async function DaySchedule({
     payment: paymentView(r),
     session: parseSessionUse(r.session),
     autoDone: r.status === "done" && r.autoDoneAt !== null,
+    professionalId: r.professionalId,
     fixed: r.fixedSlotId
       ? {
           slotId: r.fixedSlotId,
@@ -104,6 +124,30 @@ export async function DaySchedule({
         }
       : null,
   }));
+  // Colunas do dia: as ativas na ordem da equipe e, no fim, quem foi desativada mas ainda aparece no dia
+  const columns = all
+    ? [
+        ...team!.choices.map((c) => ({ ...c, inactive: false })),
+        ...staff
+          .filter((p) => !team!.choices.some((c) => c.id === p.id))
+          .filter((p) => [...rows, ...dayBlocks].some((r) => r.professionalId === p.id))
+          .map((p, i) => ({
+            id: p.id,
+            label: p.name,
+            color: proColor(p.color, team!.choices.length + i),
+            week: undefined,
+            inactive: true,
+          })),
+      ].map(({ id, label, color, inactive, week }) => ({
+        id,
+        label,
+        color,
+        inactive,
+        count: rows.filter((r) => r.professionalId === id).length,
+        shift: daySpan(week?.[weekdayOf(date)] ?? null),
+      }))
+    : undefined;
+  const colorOf = new Map((columns ?? team?.choices ?? []).map((c) => [c.id, c.color]));
   const blocks = dayBlocks.map((b) => {
     const external: ExternalSource | undefined = b.source === "google" || b.source === "icloud" ? b.source : undefined;
     return {
@@ -111,12 +155,17 @@ export async function DaySchedule({
       ...span(b.startsAt, b.endsAt),
       id: b.id,
       reason: b.reason,
+      professionalId: b.professionalId,
       external,
       // Título com o nome de uma cliente cadastrada: sugere "Transformar em agendamento"
       guess: external && b.reason ? guessAppointment(b.reason, clients, services) : null,
     };
   });
   const busyDays = new Set(weekRows.map((r) => todayStr(r.startsAt)));
+  // Equipe: uma bolinha por profissional com atendimento no dia (sem `dots` fica o pontinho de sempre)
+  const teamColors = team?.choices.length ? new Map(team.choices.map((c) => [c.id, c.color])) : null;
+  const dotsOf = (d: string) =>
+    teamColors ? dayDots(weekRows.filter((r) => todayStr(r.startsAt) === d), teamColors) : undefined;
   const n = rows.length;
   const summary =
     n === 0
@@ -137,7 +186,7 @@ export async function DaySchedule({
             base={base}
             calendar={calendar}
             weeks={weeks.map((wk) =>
-              wk.map((w) => ({ date: w, has: busyDays.has(w), closed: !openHours[weekdayOf(w)] })),
+              wk.map((w) => ({ date: w, has: busyDays.has(w), closed: !openHours[weekdayOf(w)], dots: dotsOf(w) })),
             )}
           />
         </div>
@@ -149,15 +198,23 @@ export async function DaySchedule({
           date={date}
           win={gridWindow([...appointments, ...blocks])}
           hours={hours}
+          shifts={shifts}
           pause={breakSpan(openHours[weekdayOf(date)])}
-          appointments={appointments}
+          appointments={appointments.map((a) => ({ ...a, proColor: colorOf.get(a.professionalId ?? "") }))}
+          team={columns && { columns }}
           blocks={blocks}
           nowMin={date === today ? minuteOf(new Date()) : null}
           {...bookingOptions(clients, services)}
           week={openHours}
           depositPct={wallet.depositPct}
+          professionals={team?.choices}
+          professionalId={scope?.defaultId}
           openId={openId}
-          blockButton={actions ? <NewBlockSheet date={date} today={today} /> : undefined}
+          blockButton={
+            actions ? (
+              <NewBlockSheet date={date} today={today} choices={team?.choices} defaultId={scope?.filterId} />
+            ) : undefined
+          }
         />
       </div>
     </>

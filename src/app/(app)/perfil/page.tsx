@@ -1,8 +1,11 @@
 import type { Metadata } from "next";
 import { eq } from "drizzle-orm";
 import { PageShell } from "@/components/ui/PageShell";
-import { getDb } from "@/db/client";
+import { getDb, withTenant } from "@/db/client";
 import { tenants } from "@/db/schema";
+import { ShareCard } from "@/features/contacts/ShareCard";
+import { shareOf } from "@/features/contacts/share";
+import { listProfessionals } from "@/features/team/core";
 import { AddressCard } from "@/features/salon/AddressCard";
 import { maskCep } from "@/features/salon/address";
 import { DeleteAccountSheet } from "@/features/salon/DeleteAccountSheet";
@@ -12,12 +15,47 @@ import { SalonForm } from "@/features/salon/SalonForm";
 import type { Segment } from "@/features/salon/schema";
 import { suggestBusinessPhone } from "@/features/salon/whatsapp-phone";
 import { maskPhone } from "@/lib/phone";
+import { canEditSalon } from "@/features/team/access";
+import { can } from "@/features/team/permissions";
 import { requireTenant } from "@/lib/tenant";
 
 export const metadata: Metadata = { title: "Meu perfil" };
 
+/**
+ * Meu perfil: a mascote é de cada login; o salão (nome, telefone, endereço, exportar e excluir a conta) só aparece
+ * para a dona (`salon.settings`/`salon.delete`). Gerente e profissional veem só a mascote, sem controle que recusa.
+ */
 export default async function PerfilPage() {
-  const { tenantId } = await requireTenant();
+  const { tenantId, role, professionalId } = await requireTenant();
+  if (!canEditSalon(role)) {
+    // Só a profissional de salão com equipe tem o que compartilhar
+    const share =
+      role === "professional" && professionalId
+        ? await withTenant(tenantId, async (tx) =>
+            (await listProfessionals(tx)).filter((p) => p.active).length < 2 ? null : shareOf(tx, professionalId),
+          )
+        : null;
+    return (
+      <PageShell back title="Meu perfil">
+        <div className="grid gap-6">
+          <MascotPicker />
+          {share ? (
+            <ShareCard
+              status={share.status}
+              imported={share.importedCount}
+              when={
+                share.lastImportAt?.toLocaleDateString("pt-BR", {
+                  day: "2-digit",
+                  month: "2-digit",
+                  timeZone: "America/Sao_Paulo",
+                }) ?? null
+              }
+            />
+          ) : null}
+        </div>
+      </PageShell>
+    );
+  }
   const [t] = await getDb()
     .select({
       name: tenants.name,
@@ -64,7 +102,7 @@ export default async function PerfilPage() {
           />
         </section>
         <ExportDataButton />
-        <DeleteAccountSheet />
+        {can(role, "salon.delete") ? <DeleteAccountSheet /> : null}
       </div>
     </PageShell>
   );

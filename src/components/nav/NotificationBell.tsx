@@ -1,7 +1,8 @@
 import { Suspense } from "react";
 import { withTenant } from "@/db/client";
+import { shareOf } from "@/features/contacts/share";
 import { listUnread } from "@/features/messaging/store";
-import { birthdayFailAvisos, buildAvisos, messageAvisos, noReplyAvisos, publicBookingAvisos, waitlistAvisos } from "@/features/notifications/core";
+import { birthdayFailAvisos, buildAvisos, messageAvisos, noReplyAvisos, publicBookingAvisos, shareAvisos, waitlistAvisos } from "@/features/notifications/core";
 import { NotificationsSheet } from "@/features/notifications/NotificationsSheet";
 import { listRecentPublicBookings } from "@/features/public-booking/bell";
 import { listFailedBirthdays } from "@/features/clients/birthday-run";
@@ -10,6 +11,8 @@ import { matchWaitlist } from "@/features/waitlist/match";
 import { loadOpeningOffers } from "@/features/waitlist/offers-state";
 import { whatsappState } from "@/features/shell/status";
 import { requireTenant } from "@/lib/tenant";
+import { scopeFor } from "@/features/clients/scope";
+import { ownAgendaId } from "@/features/team/permissions";
 
 /** O sino roda a cada render: olha só a próxima semana (o worker cobre os 14 dias). */
 const BELL_HORIZON_DAYS = 7;
@@ -20,20 +23,26 @@ const BELL_HORIZON_DAYS = 7;
  * sem ele nenhum aviso sai. O resto fica em Pendências.
  */
 async function BellWithAvisos() {
-  const { tenantId } = await requireTenant();
+  const me = await requireTenant();
+  const { tenantId } = me;
   const now = new Date();
-  const [whatsapp, unread, noReply, birthdayFails, openings, linkBookings] = await Promise.all([
+  const myPro = me.role === "professional" ? me.professionalId : null;
+  const [whatsapp, unread, noReply, birthdayFails, openings, linkBookings, share] = await Promise.all([
     whatsappState(tenantId),
-    withTenant(tenantId, (tx) => listUnread(tx)),
-    withTenant(tenantId, (tx) => listNoReplies(tx, now)),
+    // Profissional: sÃ³ as conversas das clientes dela
+    withTenant(tenantId, async (tx) => listUnread(tx, await scopeFor(tx, me))),
+    // Profissional: sÃ³ os atendimentos dela; dona e gerente, o salÃ£o todo
+    withTenant(tenantId, (tx) => listNoReplies(tx, now, ownAgendaId(me))),
     withTenant(tenantId, (tx) => listFailedBirthdays(tx, now)),
     withTenant(tenantId, async (tx) => {
       const found = await matchWaitlist(tx, now, BELL_HORIZON_DAYS);
       return { found, offers: await loadOpeningOffers(tx, found) };
     }),
     withTenant(tenantId, (tx) => listRecentPublicBookings(tx, now, BELL_HORIZON_DAYS)),
+    // Só a profissional: a dona pediu os clientes dela
+    myPro ? withTenant(tenantId, async (tx) => (await shareOf(tx, myPro)).status) : ("none" as const),
   ]);
-  const avisos = [...messageAvisos(unread), ...noReplyAvisos(noReply), ...birthdayFailAvisos(birthdayFails), ...waitlistAvisos(openings.found, openings.offers, now), ...publicBookingAvisos(linkBookings), ...buildAvisos({ whatsapp, google: true })];
+  const avisos = [...shareAvisos(share), ...messageAvisos(unread), ...noReplyAvisos(noReply), ...birthdayFailAvisos(birthdayFails), ...waitlistAvisos(openings.found, openings.offers, now), ...publicBookingAvisos(linkBookings), ...buildAvisos({ whatsapp, google: true })];
   return <NotificationsSheet avisos={avisos} />;
 }
 

@@ -7,17 +7,21 @@ import { getDb, withTenant } from "@/db/client";
 import { tenants } from "@/db/schema";
 import { giftTextResolver } from "@/features/clients/birthday-gift";
 import { congratsText, formatBirthday } from "@/features/clients/birthday-text";
-import { clientStats, countClients, listDueReturns, searchClients } from "@/features/clients/core";
+import { clientServeRows, clientStats, countClients, listDueReturns, searchClients, teamPros } from "@/features/clients/core";
 import { ClientCount } from "@/features/clients/ClientCount";
 import { BulkBar, BulkHeader, BulkProvider, SelectButton } from "@/features/clients/BulkSelect";
-import { ClientFilters, ClientsDesk } from "@/features/clients/ClientsDesk";
+import { ClientFilters, ClientsDesk, ProFilter } from "@/features/clients/ClientsDesk";
+import { whoServes, type ServeRow } from "@/features/clients/serves";
 import {
   applyClientFilter,
+  applyProFilter,
   CLIENT_FILTERS,
   daysSince,
+  emptyClientsCopy,
   GONE_DAYS,
   isClientFilter,
   NEW_DAYS,
+  parseProFilter,
   statsLine,
   type Stats,
 } from "@/features/clients/filters";
@@ -26,34 +30,66 @@ import { daysBetween } from "@/features/returns/rules";
 import { addDays, formatShortDate, todayStr } from "@/lib/dates";
 import { GoogleChanges } from "@/features/contacts/GoogleChanges";
 import { ImportSheet } from "@/features/contacts/ImportSheet";
+import { ContactsRequest } from "@/features/contacts/ContactsRequest";
+import { shareOf } from "@/features/contacts/share";
 import { NewClientSheet } from "@/features/clients/NewClientSheet";
 import { ClientRow } from "@/features/clients/ClientRow";
 import { ClientSearch } from "@/features/clients/ClientSearch";
 import { groupByLetter } from "@/lib/groupByLetter";
 import { phoneLabel } from "@/lib/phone";
+import { canEditSalon } from "@/features/team/access";
 import { requireTenant } from "@/lib/tenant";
+import { scopeFor } from "@/features/clients/scope";
+import { NewBookingButton } from "@/features/dashboard/NewBookingButton";
+import { ownAgendaId } from "@/features/team/permissions";
 
 export const metadata: Metadata = { title: "Clientes" };
 
 export default async function ClientesPage({ searchParams }: PageProps<"/clientes">) {
   await connection(); // filtros e "há N dias" dependem do relógio
-  const { q: raw, f: rawFilter, c: open, fixo, renovar } = await searchParams;
+  const { q: raw, f: rawFilter, p: rawPro, trazer, c: open, fixo, renovar } = await searchParams;
   const q = typeof raw === "string" ? raw : "";
   const filter = !q && isClientFilter(rawFilter) ? rawFilter : null;
   const now = new Date();
-  const { tenantId } = await requireTenant();
+  const me = await requireTenant();
+  const { tenantId } = me;
   const today = todayStr();
+  // Pedido da dona (aviso ou sino): a folha só abre enquanto ele espera resposta
+  const myPro = me.role === "professional" ? me.professionalId : null;
+  const asked =
+    trazer === "1" && myPro != null && (await withTenant(tenantId, (tx) => shareOf(tx, myPro))).status === "requested";
   const [{ name: salonName } = { name: "" }] = await getDb().select({ name: tenants.name }).from(tenants).where(eq(tenants.id, tenantId));
-  const { all, total, due, statRows, giftFor } = await withTenant(tenantId, async (tx) => ({
-    giftFor: await giftTextResolver(tx, tenantId, today),
-    all: await searchClients(tx, q),
-    total: await countClients(tx),
-    statRows: await clientStats(tx, now),
-    // na busca, só a lista: "Para chamar" é para quem abre Clientes sem procurar ninguém
-    due: q ? [] : await listDueReturns(tx, addDays(today, -30), addDays(today, 7)),
-  }));
+  const { all, total, due, statRows, giftFor, scoped, pros, serveRows } = await withTenant(tenantId, async (tx) => {
+    // Profissional: só as clientes dela (dona e gerente: todas, as mesmas consultas de antes)
+    const scopeId = await scopeFor(tx, me);
+    // "Quem atende" é da dona e da gerente; salão de uma profissional só não ganha nada novo
+    const pros = scopeId == null ? await teamPros(tx) : [];
+    return {
+      pros,
+      serveRows: pros.length ? await clientServeRows(tx) : [],
+      scoped: scopeId != null,
+      giftFor: await giftTextResolver(tx, tenantId, today),
+      // Achada fora do recorte pelo telefone completo só serve ao agendar: a lista não mostra
+      all: (await searchClients(tx, q, scopeId)).filter((c) => !c.outsideScope),
+      total: await countClients(tx, scopeId),
+      // Números de cada cliente: os da profissional são só com ela
+      statRows: await clientStats(tx, now, ownAgendaId(me)),
+      // na busca, só a lista: "Para chamar" é para quem abre Clientes sem procurar ninguém
+      due: q ? [] : await listDueReturns(tx, addDays(today, -30), addDays(today, 7), now, scopeId),
+    };
+  });
   const stats = new Map<string, Stats>(statRows.map((r) => [r.clientId, r]));
-  const list = filter ? applyClientFilter(all, stats, filter, now) : all;
+  const team = pros.length > 0;
+  const proMap = new Map(pros.map((p) => [p.id, p]));
+  const rowsByClient = new Map<string, ServeRow[]>();
+  for (const r of serveRows) rowsByClient.set(r.clientId, [...(rowsByClient.get(r.clientId) ?? []), r]);
+  const serves = new Map(
+    team ? all.map((c) => [c.id, whoServes(rowsByClient.get(c.id) ?? [], c.createdByProfessionalId, proMap)]) : [],
+  );
+  // Busca ignora o filtro por profissional
+  const pro = !q && team ? parseProFilter(rawPro, pros) : null;
+  const byPro = pro ? applyProFilter(all, serves, pro) : all;
+  const list = filter ? applyClientFilter(byPro, stats, filter, now) : byPro;
   const view = (c: (typeof all)[number]) => ({
     id: c.id,
     name: c.name,
@@ -86,6 +122,7 @@ export default async function ClientesPage({ searchParams }: PageProps<"/cliente
 
   return (
     <PageShell wide title="Clientes">
+      {asked ? <ContactsRequest salonName={salonName} /> : null}
       <BulkProvider visibleIds={list.map((c) => c.id)}>
         <ClientsDesk
           clients={all.map(view)}
@@ -98,19 +135,23 @@ export default async function ClientesPage({ searchParams }: PageProps<"/cliente
           }
         >
           <div className="flex items-start justify-between gap-3">
-            <ClientCount total={total} shown={q || filter || list.length < total ? list.length : null} />
+            <ClientCount total={total} shown={q || filter || pro || list.length < total ? list.length : null} />
             <SelectButton />
           </div>
           <BulkHeader />
           <ClientSearch initial={q} />
           <div className="grid grid-cols-2 gap-2 pb-3">
-            <ImportSheet />
+            <ImportSheet
+              preselect={me.role !== "professional"}
+              google={canEditSalon(me.role) || me.role === "professional"}
+            />
             <NewClientSheet />
           </div>
           {/* Checa por trás da tela se contatos do Google mudaram; só na lista cheia, não na busca nem no filtro */}
-          {q || filter ? null : <GoogleChanges />}
-          {q ? null : <ClientFilters active={filter} />}
-          {filter ? null : <DueReturns items={dueItems} />}
+          {q || filter || pro ? null : <GoogleChanges />}
+          {q || !team ? null : <ProFilter pros={pros} active={pro} f={filter} />}
+          {q ? null : <ClientFilters active={filter} pro={pro} />}
+          {filter || pro ? null : <DueReturns items={dueItems} />}
           {list.length === 0 ? (
             filter ? (
               <EmptyState
@@ -122,6 +163,8 @@ export default async function ClientesPage({ searchParams }: PageProps<"/cliente
                     : "Quando houver, elas aparecem aqui."
                 }
               />
+            ) : pro ? (
+              <EmptyState icon="users" title="Nenhum cliente aqui" description="Toque em Todas para ver a lista inteira." />
             ) : q ? (
               <EmptyState
                 icon="search"
@@ -131,14 +174,15 @@ export default async function ClientesPage({ searchParams }: PageProps<"/cliente
             ) : (
               <EmptyState
                 icon="users"
-                title="Nenhum cliente ainda"
-                description="Cadastre o primeiro cliente para começar a agendar."
+                title={emptyClientsCopy(scoped).title}
+                description={emptyClientsCopy(scoped).description}
+                action={emptyClientsCopy(scoped).book ? <NewBookingButton /> : undefined}
               />
             )
           ) : filter ? (
             <ul className="grid grid-cols-1 gap-2">
               {list.map((c) => (
-                <ClientRow key={c.id} client={view(c)} meta={statsLine(stats.get(c.id), now)} />
+                <ClientRow key={c.id} client={view(c)} meta={statsLine(stats.get(c.id), now)} serves={serves.get(c.id)} />
               ))}
             </ul>
           ) : (
@@ -159,7 +203,7 @@ export default async function ClientesPage({ searchParams }: PageProps<"/cliente
                   </h2>
                   <ul className="grid grid-cols-1 gap-2">
                     {g.items.map(({ c }) => (
-                      <ClientRow key={c.id} client={view(c)} meta={statsLine(stats.get(c.id), now)} />
+                      <ClientRow key={c.id} client={view(c)} meta={statsLine(stats.get(c.id), now)} serves={serves.get(c.id)} />
                     ))}
                   </ul>
                 </section>

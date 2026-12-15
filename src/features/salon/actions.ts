@@ -3,10 +3,12 @@
 import { eq } from "drizzle-orm";
 import { after } from "next/server";
 import { revalidatePath } from "next/cache";
-import { getDb } from "@/db/client";
+import { z } from "zod";
+import { getDb, withTenant } from "@/db/client";
 import { tenants } from "@/db/schema";
 import { fail, ok, type ActionResult } from "@/lib/errors";
 import { requireTenant } from "@/lib/tenant";
+import { canAs } from "@/features/team/permissions";
 import { writableOrReadOnly } from "@/lib/writable";
 import { sendAppLink } from "@/features/bolha/app-link";
 import { joinOwnerName } from "./owner-name";
@@ -15,14 +17,18 @@ import { disconnectTenantWa } from "@/features/messaging/provider";
 import { revokeGoogleOfUser } from "@/features/google/server";
 import { DELETE_CONFIRM, deleteAccountData } from "./delete-account";
 import { exportTenantData, type ExportFiles } from "./export-data";
+import { PAYROLL_PERIODS } from "@/features/payroll/period";
+import { todayStr } from "@/lib/dates";
+import { markFeaturesSeen, setFeatures, setPayrollConfig, setSetupFlags, type Features } from "./features";
 
 export type { ExportFiles };
 
 /** Dados do salão e da pessoa. O papel do app só lê `tenants`, então grava pelo dono. */
 export async function saveSalon(_prev: ActionResult | null, form: FormData): Promise<ActionResult> {
-  const writable = await writableOrReadOnly();
-  if (!writable.ok) return fail("ACCOUNT_READ_ONLY");
-  const { tenantId } = writable;
+  const me = await writableOrReadOnly();
+  if (!me.ok) return fail("ACCOUNT_READ_ONLY");
+  if (!canAs(me, "salon.settings")) return fail("FORBIDDEN");
+  const { tenantId } = me;
   const p = salonInput.safeParse({
     name: form.get("name") ?? "",
     ownerName: form.get("ownerName") ?? "",
@@ -49,9 +55,10 @@ export async function saveSalon(_prev: ActionResult | null, form: FormData): Pro
 
 /** Dados da entrada (Você + Seu salão): nome (e sobrenome, se houver) vira `owner_name`; telefone é opcional. */
 export async function saveOnboardingSalon(form: FormData): Promise<ActionResult> {
-  const writable = await writableOrReadOnly();
-  if (!writable.ok) return fail("ACCOUNT_READ_ONLY");
-  const { tenantId } = writable;
+  const me = await writableOrReadOnly();
+  if (!me.ok) return fail("ACCOUNT_READ_ONLY");
+  if (!canAs(me, "salon.settings")) return fail("FORBIDDEN");
+  const { tenantId } = me;
   const person = personNameInput.safeParse({
     firstName: form.get("firstName") ?? "",
     lastName: form.get("lastName") ?? "",
@@ -64,6 +71,9 @@ export async function saveOnboardingSalon(form: FormData): Promise<ActionResult>
     segments: form.getAll("segments"),
   });
   if (!p.success) return fail("VALIDATION", String(p.error.issues[0]?.path[0] ?? ""));
+  // "Você trabalha sozinha ou com equipe?": só grava quando ela respondeu (passo a passo da equipe, Task 10)
+  const team = form.get("team");
+  if (team != null && team !== "solo" && team !== "team") return fail("VALIDATION", "team");
   try {
     // Telefone novo (antes vazio): depois de salvar, o WhatsApp do Bubbly manda o link do app (atrás de flag)
     const [before] = await getDb().select({ phone: tenants.businessPhone }).from(tenants).where(eq(tenants.id, tenantId));
@@ -77,6 +87,7 @@ export async function saveOnboardingSalon(form: FormData): Promise<ActionResult>
         segments: p.data.segments,
       })
       .where(eq(tenants.id, tenantId));
+    if (team != null) await withTenant(tenantId, (tx) => setSetupFlags(tx, { worksWithTeam: team === "team" }));
     revalidatePath("/", "layout");
     revalidatePath("/perfil");
     if (firstTime && p.data.businessPhone) {
@@ -92,9 +103,10 @@ export async function saveOnboardingSalon(form: FormData): Promise<ActionResult>
 
 /** Regras da profissional para a IA (Ajustes). A IA fica sempre ligada. */
 export async function saveAiSettings(_prev: ActionResult | null, form: FormData): Promise<ActionResult> {
-  const writable = await writableOrReadOnly();
-  if (!writable.ok) return fail("ACCOUNT_READ_ONLY");
-  const { tenantId } = writable;
+  const me = await writableOrReadOnly();
+  if (!me.ok) return fail("ACCOUNT_READ_ONLY");
+  if (!canAs(me, "salon.settings")) return fail("FORBIDDEN");
+  const { tenantId } = me;
   const p = aiSettingsInput.safeParse({
     aiRules: form.get("aiRules") ?? "",
   });
@@ -113,7 +125,9 @@ export async function saveAiSettings(_prev: ActionResult | null, form: FormData)
 
 /** Excluir minha conta (Meu perfil). Só com o texto de confirmação; depois a tela volta ao login. */
 export async function deleteAccount(confirm: string): Promise<ActionResult> {
-  const { userId } = await requireTenant();
+  const me = await requireTenant();
+  if (!canAs(me, "salon.delete")) return fail("FORBIDDEN");
+  const { userId } = me;
   if (String(confirm ?? "").trim().toUpperCase() !== DELETE_CONFIRM) return fail("VALIDATION", "confirm");
   try {
     await deleteAccountData(userId, { revokeGoogle: revokeGoogleOfUser, disconnect: disconnectTenantWa });
@@ -126,9 +140,84 @@ export async function deleteAccount(confirm: string): Promise<ActionResult> {
 
 /** Baixar meus dados (LGPD, portabilidade): três planilhas CSV só com os dados deste estúdio. */
 export async function exportMyData(): Promise<ActionResult<ExportFiles>> {
-  const { tenantId } = await requireTenant();
+  const me = await requireTenant();
+  if (!canAs(me, "salon.settings")) return fail("FORBIDDEN");
+  const { tenantId } = me;
   try {
     return ok(await exportTenantData(tenantId));
+  } catch {
+    return fail("UNKNOWN");
+  }
+}
+
+const featuresSchema = z
+  .object({
+    commissionEnabled: z.boolean(),
+    professionalSeesAllClients: z.boolean(),
+    ownerCalendarAll: z.boolean(),
+  })
+  .partial()
+  .strict()
+  .refine((p) => Object.keys(p).length > 0);
+
+/**
+ * Recursos (`/recursos`): liga e desliga os recursos do salão. Só a dona (`salon.features`). A IA no WhatsApp continua
+ * em Ajustes > IA (`saveAiSettings`), sem coluna repetida aqui.
+ */
+export async function saveFeatures(patch: Partial<Features>): Promise<ActionResult> {
+  const p = featuresSchema.safeParse(patch);
+  if (!p.success) return fail("VALIDATION");
+  const me = await writableOrReadOnly();
+  if (!me.ok) return fail("ACCOUNT_READ_ONLY");
+  if (!canAs(me, "salon.features")) return fail("FORBIDDEN");
+  try {
+    await withTenant(me.tenantId, async (tx) => {
+      await setFeatures(tx, p.data);
+      await markFeaturesSeen(tx);
+    });
+    revalidatePath("/ajustes", "layout");
+    revalidatePath("/recursos");
+    revalidatePath("/clientes");
+    revalidatePath("/agenda");
+    return ok();
+  } catch {
+    return fail("UNKNOWN");
+  }
+}
+
+const payrollSchema = z.object({
+  kind: z.enum(PAYROLL_PERIODS),
+  anchor: z
+    .string()
+    .regex(/^[0-9]{4}-[0-9]{2}-[0-9]{2}$/)
+    .refine(isRealMonday, "anchor deve ser uma segunda-feira real")
+    .nullish(),
+});
+
+/** Data de calendário real (rejeita 2026-02-31) e que cai numa segunda-feira. */
+function isRealMonday(s: string): boolean {
+  const d = new Date(`${s}T00:00:00Z`);
+  return !Number.isNaN(d.getTime()) && d.toISOString().slice(0, 10) === s && d.getUTCDay() === 1;
+}
+
+/**
+ * Período do fechamento da equipe (Recursos > Fechamento da equipe). Só a dona (`payroll.manage`). Grava mesmo com a
+ * comissão desligada: é a tela que esconde a linha. A mudança vale para o próximo período a fechar.
+ */
+export async function setPayrollPeriod(
+  kind: (typeof PAYROLL_PERIODS)[number],
+  anchor?: string | null,
+): Promise<ActionResult> {
+  const p = payrollSchema.safeParse({ kind, anchor });
+  if (!p.success) return fail("VALIDATION", String(p.error.issues[0]?.path[0] ?? "kind"));
+  const me = await writableOrReadOnly();
+  if (!me.ok) return fail("ACCOUNT_READ_ONLY");
+  if (!canAs(me, "payroll.manage")) return fail("FORBIDDEN");
+  try {
+    await withTenant(me.tenantId, (tx) => setPayrollConfig(tx, p.data.kind, p.data.anchor ?? null, todayStr()));
+    revalidatePath("/recursos");
+    revalidatePath("/gestao");
+    return ok();
   } catch {
     return fail("UNKNOWN");
   }

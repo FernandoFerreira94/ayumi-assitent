@@ -3,8 +3,9 @@ import postgres from "postgres";
 import { afterAll, beforeAll, describe, expect, it, vi } from "vitest";
 
 const session = { tenantId: "" };
+vi.mock("next/headers", () => ({ cookies: async () => ({ get: () => undefined }), headers: async () => new Headers() }));
 vi.mock("@/lib/tenant", () => {
-  const who = async () => ({ tenantId: session.tenantId });
+  const who = async () => ({ tenantId: session.tenantId, role: "owner" as const, professionalId: null });
   return { requireTenant: who, requireWritableTenant: who };
 });
 

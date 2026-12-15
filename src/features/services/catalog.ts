@@ -11,6 +11,9 @@ export const SERVICE_COLORS = {
 } as const;
 export type ServiceColor = keyof typeof SERVICE_COLORS;
 
+/** A cor de profissional é texto livre no banco: só um token conhecido vira `var(--svc-…)`. */
+export const isServiceColor = (c: string | null | undefined): c is ServiceColor => c != null && c in SERVICE_COLORS;
+
 /** Intervalo depois do serviço, para limpar e preparar. */
 export const BUFFER_OPTIONS = [0, 10, 15, 30] as const;
 
@@ -31,6 +34,9 @@ export type CatalogService = {
   showInSlots: boolean;
   /** retorno aproximado em dias; null = sem retorno */
   returnDays: number | null;
+  assignAll?: boolean;
+  /** serviço próprio de quem aluga o espaço; null = do estabelecimento */
+  ownerProfessionalId?: string | null;
   /** atendimentos marcados daqui para frente (avisados ao excluir) */
   upcoming: number;
   /** concluídos no mês atual e o valor que trouxeram (colunas do desktop) */
@@ -47,6 +53,10 @@ export const normalizeName = (s: string) =>
 
 export const formatDuration = (min: number) =>
   min < 60 ? `${min} min` : `${Math.floor(min / 60)}h${min % 60 ? String(min % 60).padStart(2, "0") : ""}`;
+
+/** "R$ 40 a R$ 55" quando varia entre quem faz; um valor só quando não varia. */
+export const formatRange = (min: number, max: number, format: (n: number) => string) =>
+  min === max ? format(min) : `${format(min)} a ${format(max)}`;
 
 /** Nome já usado por outro serviço (sem diferenciar maiúsculas e acentos), fora o próprio serviço. */
 export const nameTaken = (list: Pick<CatalogService, "id" | "name">[], name: string, exceptId?: string) =>

@@ -28,6 +28,7 @@ export function ExportDataButton({ variant = "card" }: { variant?: "card" | "row
     download(`bubbly-clientes-${day}.csv`, res.data.clientes);
     download(`bubbly-agendamentos-${day}.csv`, res.data.agendamentos);
     download(`bubbly-despesas-${day}.csv`, res.data.despesas);
+    download(`bubbly-equipe-${day}.csv`, res.data.equipe);
     notify.success("Planilhas baixadas");
   }
 
@@ -53,7 +54,7 @@ export function ExportDataButton({ variant = "card" }: { variant?: "card" | "row
       <TileTitle as="h2" icon="download" tint="blue">
         Seus dados
       </TileTitle>
-      <p className="text-sm font-semibold text-muted">Baixe seus clientes, agendamentos e despesas em planilhas.</p>
+      <p className="text-sm font-semibold text-muted">Baixe seus clientes, agendamentos, despesas e equipe em planilhas.</p>
       <button
         type="button"
         onClick={() => void run()}

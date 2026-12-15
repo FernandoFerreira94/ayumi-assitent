@@ -75,7 +75,9 @@ d("limpeza dos 90 dias (Postgres real)", () => {
     [{ id: T }] = await admin`insert into tenants (name, whatsapp_instance, address, pix_key, calendar_token_hash, instagram, read_only_since, purge_at)
       values ('Studio Lia', 'inst-lia', 'Rua A, 1', 'chave-pix', 'hash-cal', '@lia', '2027-01-07T03:00:00Z', ${PURGE_AT}) returning id`;
     [{ id: U }] = await admin`insert into tenants (name, whatsapp_instance, address) values ('Outro Studio', 'inst-outro', 'Rua B, 2') returning id`;
-    await admin`insert into memberships (user_id, tenant_id, role) values ('u-own', ${T}, 'owner')`;
+    // A dona que também atende: o vínculo aponta para uma profissional (FK sem cascata, 0073)
+    const [{ id: prof }] = await admin`insert into professionals (tenant_id, display_name, position) values (${T}, 'Lia', 0) returning id`;
+    await admin`insert into memberships (user_id, tenant_id, role, professional_id) values ('u-own', ${T}, 'owner', ${prof})`;
     await populate(T, "T");
     await populate(U, "U");
     await sub(T, "T");

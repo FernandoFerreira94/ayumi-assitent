@@ -52,6 +52,7 @@ const CHIPS = [
   ["{estabelecimento}", "nome do estabelecimento"],
   ["{endereco}", "endereço do estabelecimento"],
   ["{mapa}", "link do mapa do estabelecimento"],
+  ["{profissional}", "quem atende (some se o estabelecimento tem só uma)"],
 ] as const;
 /** No sinal pendente entra também o valor que falta do sinal. */
 const DEPOSIT_CHIPS = [...CHIPS.slice(0, 4), ["{sinal}", "valor do sinal que falta"] as const, ...CHIPS.slice(4)];

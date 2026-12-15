@@ -13,6 +13,9 @@ import { ClientPackages, ClientWallet } from "@/features/wallet/ClientWallet";
 import type { ActionResult } from "@/lib/errors";
 import { BirthdayField, InstagramField, PhoneField } from "./ContactFields";
 import { grantBirthdayGift } from "./birthday-actions";
+import { Dot } from "@/features/team/Dot";
+import { isServiceColor } from "@/features/services/catalog";
+import { servesLabel, type Serve } from "./serves";
 import { removeFromWaitlistAction } from "@/features/waitlist/actions";
 import { tagClass } from "@/features/waitlist/queue-tag";
 import { WaitlistSheet } from "@/features/waitlist/WaitlistSheet";
@@ -95,8 +98,11 @@ const icon = {
 export function ClientRow({
   client,
   meta,
+  serves,
 }: {
   client: Client;
+  /** Quem atende; só para dona e gerente, em salão com 2+ profissionais. */
+  serves?: Pick<Serve, "name" | "color">[];
   /** Resumo das visitas, só no desktop. */ meta?: string;
 }) {
   const selection = useClientSelection();
@@ -294,6 +300,18 @@ export function ClientRow({
           <span className="block truncate font-bold">{client.name}</span>
           <span className="block truncate text-sm font-semibold text-muted">{contactHint(client)}</span>
           {meta ? <span className="hidden truncate text-xs font-semibold text-muted lg:block">{meta}</span> : null}
+          {serves ? (
+            <span className="mt-1 flex items-center gap-1.5 text-xs font-semibold text-muted">
+              {serves.length ? (
+                <span className="flex -space-x-1.5">
+                  {serves.slice(0, 3).map((s, i) => (
+                    <Dot key={i} name={s.name} color={s.color} size="xs" />
+                  ))}
+                </span>
+              ) : null}
+              <span className="truncate">{servesLabel(serves)}</span>
+            </span>
+          ) : null}
         </button>
         <ChatSheet
           clientId={client.id}
@@ -548,6 +566,37 @@ export function useClientCard(clientId: string, active: boolean) {
   return { data, failed, retry };
 }
 
+/** "Quem atende" na ficha: uma linha por profissional, barra proporcional a quem mais atendeu. */
+function ServesBlock({ serves }: { serves: Serve[] }) {
+  const max = Math.max(...serves.map((s) => s.done), 1);
+  return (
+    <section aria-label="Quem atende" className="glass rounded-2xl px-4 py-3">
+      <h3 className="text-xs font-bold uppercase tracking-wide text-muted">Quem atende</h3>
+      {serves.length === 0 ? <p className="font-semibold text-muted">{servesLabel(serves)}</p> : null}
+      <ul className="grid gap-2 pt-1.5">
+        {serves.map((s) => (
+          <li key={s.professionalId} className="flex items-center gap-2 text-sm font-bold">
+            <Dot name={s.name} color={s.color} size="sm" />
+            <span className="w-20 shrink-0 overflow-hidden text-ellipsis whitespace-nowrap">{s.name}</span>
+            <span aria-hidden="true" className="h-1.5 flex-1 rounded-full bg-soft">
+              <span
+                className="block h-full rounded-full"
+                style={{
+                  width: `${(s.done / max) * 100}%`,
+                  background: isServiceColor(s.color) ? `var(--svc-${s.color})` : "var(--primary)",
+                }}
+              />
+            </span>
+            <span className="shrink-0 text-xs font-semibold text-muted">
+              {s.done ? `${s.done} atend.` : s.onlyCreated ? "cadastrou" : "agendado"}
+            </span>
+          </li>
+        ))}
+      </ul>
+    </section>
+  );
+}
+
 /**
  * Miolo do cartão da cliente (próximo horário, números, retorno, histórico e ações).
  * Usado na folha (celular/tablet) e no painel ao lado da lista (desktop).
@@ -612,11 +661,12 @@ export function ClientCardContent({
               <span className="block font-semibold text-muted">Nenhum marcado</span>
             )}
           </p>
-          <dl className="grid grid-cols-3 gap-2 text-center">
+          <dl className={`grid gap-2 text-center ${data.spentCents === null ? "grid-cols-2" : "grid-cols-3"}`}>
             {(
               [
                 [String(data.visits), data.visits === 1 ? "visita" : "visitas"],
-                [formatBRL(data.spentCents), "gastou"],
+                // Gerente não vê o dinheiro do salão (gasto da cliente)
+                ...(data.spentCents === null ? [] : [[formatBRL(data.spentCents), "gastou"] as const]),
                 [String(data.noShows), data.noShows === 1 ? "falta" : "faltas"],
               ] as const
             ).map(([value, label]) => (
@@ -627,6 +677,7 @@ export function ClientCardContent({
               </div>
             ))}
           </dl>
+          {data.serves ? <ServesBlock serves={data.serves} /> : null}
           {client.birthday ? (
             <div className="glass flex items-center gap-3 rounded-2xl px-4 py-3">
               <p className="min-w-0 flex-1">
@@ -676,13 +727,16 @@ export function ClientCardContent({
           ) : (
             <WaitlistJoinLine client={client} card={data} nested={nested} onAdded={load} />
           )}
-          <ClientWallet
-            clientId={client.id}
-            clientName={client.name}
-            wallet={data.wallet}
-            nested={nested}
-            onChanged={load}
-          />
+          {/* Carteira é dinheiro do salão: só a dona (a gerente e a profissional nem recebem) */}
+          {data.salonMoney ? (
+            <ClientWallet
+              clientId={client.id}
+              clientName={client.name}
+              wallet={data.wallet}
+              nested={nested}
+              onChanged={load}
+            />
+          ) : null}
           <ClientFixedCard
             clientId={client.id}
             packages={data.packages}
@@ -691,6 +745,7 @@ export function ClientCardContent({
             version={data}
             onChanged={load}
           />
+          {/* Pacotes: todos veem as sessões; vender, só a dona */}
           <ClientPackages
             renewTemplateId={asked?.renovar}
             clientId={client.id}
@@ -700,6 +755,7 @@ export function ClientCardContent({
             linkEnabled={data.linkEnabled}
             nested={nested}
             onChanged={load}
+            salonMoney={data.salonMoney}
           />
           {data.history.length ? (
             <section aria-label="Histórico" className="glass rounded-2xl px-4 py-3">
