@@ -202,6 +202,7 @@ export function AgendaDay({
   nowMin,
   clients,
   services,
+  servicesByPro,
   week,
   depositPct,
   blockButton,
@@ -225,6 +226,8 @@ export function AgendaDay({
   nowMin: number | null;
   clients: PickerOption[];
   services: ServiceOption[];
+  /** Salão com 2+: o que cada profissional faz, com o preço e o tempo dela. */
+  servicesByPro?: Record<string, ServiceOption[]>;
   /** Expediente da semana (0 = domingo), para a folha avisar quando o horário cai fora dele. */
   week: Day[];
   /** Sinal sugerido (% do total) para a folha de agendar. */
@@ -1019,6 +1022,7 @@ export function AgendaDay({
         date={date}
         clients={clients}
         services={services}
+        servicesByPro={servicesByPro}
         week={week}
         depositPct={depositPct}
         professionals={professionals}
