@@ -101,7 +101,8 @@ test("dona convida, a profissional entra e vê só a própria agenda", async ({ 
   // Dona vê o Pix informado em "Como recebe"
   await page.goto("/equipe");
   await page.getByRole("button", { name: new RegExp(nome) }).click();
-  await expect(page.getByRole("dialog").getByRole("radio", { name: "Pix" })).toHaveAttribute("aria-checked", "true");
+  await page.getByRole("dialog").getByRole("button", { name: "Editar Como recebe" }).click();
+  await expect(page.getByRole("dialog").getByRole("radio", { name: "Pix", exact: true })).toHaveAttribute("aria-checked", "true");
 
   // Só a agenda dela: a cliente dela aparece, a da dona não; sem filtro "Todas" e sem Financeiro
   await pro.goto("/agenda");
