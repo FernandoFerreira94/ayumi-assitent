@@ -1,15 +1,16 @@
 "use server";
 
-import { professionals } from "@/db/schema";
 import { PAYROLL_PERIODS, type PayrollPeriodKind } from "@/features/payroll/period";
 import { revalidatePath } from "next/cache";
 import { cookies, headers } from "next/headers";
 import { eq, sql } from "drizzle-orm";
 import { z } from "zod";
-import { getDb, withTenant } from "@/db/client";
-import { tenants } from "@/db/schema";
-import { fail, ok, type ActionResult } from "@/lib/errors";
-import { requireTenant } from "@/lib/tenant";
+import { getDb, withTenant, type Tx } from "@/db/client";
+import { professionals, teamInvites, tenants } from "@/db/schema";
+import { getHours, saveHours } from "@/features/hours/core";
+import type { Delivery } from "@/features/messaging/delivery-state";
+import { todayStr } from "@/lib/dates";
+import { fail, ok, type ActionResult, type ErrorCode } from "@/lib/errors";
 import { pauseOwnOffers } from "@/features/wallet/offer-actor";
 import { canOwnOffers } from "@/features/wallet/offer-scope";
 import { writableOrReadOnly } from "@/lib/writable";
@@ -19,12 +20,18 @@ import {
   createInvite,
   createProfessional,
   deactivateProfessional,
+  phoneTaken,
   planMemberRole,
   revokeInvite,
   writePayout,
+  writeProfile,
   writeTerms,
   updateProfessional,
 } from "./core";
+import { isSalonPhone, sendInviteWhatsapp } from "./invite-send";
+import { decodePhoto } from "./photo";
+import { defaultProfessionalId } from "./professional";
+import { mobileE164, setupModeOf, validateProfile, type Profile, type ProfileInput } from "./profile";
 import {
   INVITE_COOKIE,
   INVITE_COOKIE_MAX_AGE,
@@ -37,7 +44,7 @@ import { membersOf, membershipOf, writeMemberRole } from "./membership";
 import { acceptInvite, createOwnStudio } from "./invite-accept";
 import { requireSession } from "@/lib/session";
 import { isEmailAllowed } from "@/lib/allowed-emails";
-import { canAs } from "./permissions";
+import { canAs, ownAgendaId } from "./permissions";
 import { teamInvitePreview } from "./invite-server";
 import { PAYOUT_METHODS, PIX_KEY_MAX, validatePayout } from "./payout";
 import { normalizePixKey } from "@/features/wallet/pix-brcode";
@@ -418,4 +425,182 @@ export async function declineInvite(): Promise<ActionResult<{ to: string }>> {
   }
   await getDb().execute(sql`delete from "user" where id = ${session.user.id}`);
   return ok({ to: "/login?sessao=invalida" });
+}
+
+/* ───────────── cadastro completo + convite automático ───────────── */
+
+const HHMM = z.string().regex(/^([01]\d|2[0-3]):[0-5]\d$/);
+const daySchema = z
+  .object({ opens: HHMM, closes: HHMM, breakStart: HHMM.nullable().optional(), breakEnd: HHMM.nullable().optional() })
+  .refine((d) => d.closes > d.opens)
+  .nullable();
+const fullSchema = z.object({
+  name: z.string(),
+  fullName: z.string(),
+  birthDate: z.string(),
+  instagram: z.string().max(200).nullable(),
+  phone: z.string().max(40),
+  email: z.string().max(300),
+  profession: z.string(),
+  bond: z.enum(BONDS),
+  hours: z.array(daySchema).length(7).optional(),
+  /** data URL já reduzida no navegador (`PhotoPicker`) */
+  photo: z.string().max(300_000).optional(),
+});
+
+export type AddProfessionalInput = ProfileInput & { photo?: string; hours?: z.infer<typeof daySchema>[] };
+
+export type InviteSendResult = {
+  inviteId: string;
+  status: "sent" | "failed";
+  code: ErrorCode | null;
+  url: string;
+  whatsappUrl: string;
+  message: string;
+};
+
+type Invited = { id: string; token: string };
+type Person = { name: string; phoneE164: string; email: string | null; profession: string | null };
+
+/** Envia o convite já criado (fora da transação: o WhatsApp não segura o banco). */
+async function deliverInvite(tenantId: string, invite: Invited, person: Person): Promise<InviteSendResult> {
+  const url = inviteUrl(await baseUrl(), invite.token);
+  const salon = (await salonName(tenantId)) ?? "estabelecimento";
+  const message = inviteMessage(url, salon, person.name, { profession: person.profession, email: person.email });
+  const sent = await sendInviteWhatsapp(tenantId, invite.id, person.phoneE164, message);
+  revalidatePath("/equipe");
+  return {
+    inviteId: invite.id,
+    status: sent.status,
+    code: sent.code,
+    url,
+    message,
+    whatsappUrl: inviteWhatsappUrl(message, person.phoneE164),
+  };
+}
+
+/**
+ * Cadastra o profissional completo e manda o convite pelo WhatsApp do salão. CLT segue os horários do salão (os de
+ * `hours` ou os da profissional padrão); parceria e aluguel montam os próprios no primeiro acesso.
+ */
+export async function addProfessionalFull(
+  input: AddProfessionalInput,
+): Promise<ActionResult<{ id: string; invite: InviteSendResult }>> {
+  const p = fullSchema.safeParse(input);
+  if (!p.success) return fail("VALIDATION", String(p.error.issues[0]?.path[0] ?? ""));
+  const me = await manager();
+  if (!me) return fail("FORBIDDEN");
+  const valid = validateProfile(p.data, todayStr());
+  if (!valid.ok) return valid;
+  const profile: Profile = valid.data;
+  const photo = p.data.photo ? decodePhoto(p.data.photo) : null;
+  if (photo && !photo.ok) return photo;
+  const { tenantId, userId } = me;
+  try {
+    if (await isSalonPhone(tenantId, profile.phoneE164)) return fail("PHONE_IS_SALON", "phone");
+    const res = await withTenant(tenantId, async (tx): Promise<ActionResult<{ id: string; invite: Invited }>> => {
+      if (await phoneTaken(tx, profile.phoneE164)) return fail("PHONE_IN_TEAM", "phone");
+      // Lidos antes de criar o novo, para nunca copiar dele mesmo
+      const week =
+        setupModeOf(profile.bond) === "salon"
+          ? (p.data.hours ?? (await getHours(tx, await defaultProfessionalId(tx, tenantId))))
+          : null;
+      const created = await createProfessional(tx, tenantId, { name: profile.name });
+      if (!created.ok) return created;
+      const { id } = created.data;
+      // Daqui em diante, falha lança para desfazer o profissional recém-criado
+      const written = await writeProfile(tx, id, profile);
+      if (!written.ok) throw new Error(written.code);
+      if (week) await saveHours(tx, tenantId, week, id);
+      if (photo?.ok) await savePhoto(tx, id, photo.data);
+      const target = { role: "professional" as const, professionalId: id };
+      const invite = await createInvite(tx, tenantId, userId, target, false, new Date(), profile.email);
+      if (!invite.ok) throw new Error(invite.code);
+      return ok({ id, invite: invite.data });
+    });
+    if (!res.ok) return res;
+    refresh();
+    return ok({ id: res.data.id, invite: await deliverInvite(tenantId, res.data.invite, profile) });
+  } catch {
+    return fail("UNKNOWN");
+  }
+}
+
+/** Manda um convite novo (o anterior deixa de valer). Com `phone`, corrige o WhatsApp antes de enviar. */
+export async function resendInvite(professionalId: string, phone?: string): Promise<ActionResult<InviteSendResult>> {
+  if (!idSchema.safeParse(professionalId).success) return fail("VALIDATION");
+  const me = await manager();
+  if (!me) return fail("FORBIDDEN");
+  const fixed = phone === undefined ? null : mobileE164(phone);
+  if (phone !== undefined && !fixed) return fail("VALIDATION", "phone");
+  const { tenantId, userId } = me;
+  try {
+    if (fixed && (await isSalonPhone(tenantId, fixed))) return fail("PHONE_IS_SALON", "phone");
+    const members = await membersOf(tenantId);
+    const hasLogin = members.some((m) => m.professionalId === professionalId);
+    const res = await withTenant(tenantId, async (tx): Promise<ActionResult<{ invite: Invited; person: Person }>> => {
+      const [pro] = await tx
+        .select({
+          name: professionals.displayName,
+          phoneE164: professionals.phoneE164,
+          email: professionals.email,
+          profession: professionals.profession,
+        })
+        .from(professionals)
+        .where(eq(professionals.id, professionalId));
+      if (!pro) return fail("NOT_FOUND");
+      const phoneE164 = fixed ?? pro.phoneE164;
+      if (!phoneE164) return fail("VALIDATION", "phone");
+      if (fixed && (await phoneTaken(tx, fixed, professionalId))) return fail("PHONE_IN_TEAM", "phone");
+      const target = { role: "professional" as const, professionalId };
+      const invite = await createInvite(tx, tenantId, userId, target, hasLogin, new Date(), pro.email);
+      if (!invite.ok) return invite;
+      if (fixed) await tx.update(professionals).set({ phoneE164: fixed }).where(eq(professionals.id, professionalId));
+      return ok({ invite: invite.data, person: { ...pro, phoneE164 } });
+    });
+    if (!res.ok) return res;
+    return ok(await deliverInvite(tenantId, res.data.invite, res.data.person));
+  } catch {
+    return fail("UNKNOWN");
+  }
+}
+
+/** Situação da entrega do convite (a folha consulta por alguns segundos depois de enviar). */
+export async function inviteDelivery(inviteId: string): Promise<ActionResult<{ delivery: Delivery | null }>> {
+  if (!idSchema.safeParse(inviteId).success) return fail("VALIDATION");
+  const me = await manager();
+  if (!me) return fail("FORBIDDEN");
+  try {
+    const [row] = await withTenant(me.tenantId, (tx) =>
+      tx.select({ delivery: teamInvites.delivery }).from(teamInvites).where(eq(teamInvites.id, inviteId)),
+    );
+    return row ? ok({ delivery: row.delivery }) : fail("NOT_FOUND");
+  } catch {
+    return fail("UNKNOWN");
+  }
+}
+
+const savePhoto = (tx: Tx, professionalId: string, photo: Buffer | null) =>
+  tx
+    .update(professionals)
+    .set({ photo, photoUpdatedAt: photo ? new Date() : null })
+    .where(eq(professionals.id, professionalId))
+    .returning({ id: professionals.id });
+
+/** Troca ou tira a foto: quem gerencia a equipe, ou o próprio profissional. */
+export async function setProfessionalPhoto(id: string, dataUrl: string | null): Promise<ActionResult> {
+  if (!idSchema.safeParse(id).success) return fail("VALIDATION");
+  const me = await writableOrReadOnly();
+  if (!me.ok) return fail("ACCOUNT_READ_ONLY");
+  if (!canAs(me, "team.manage") && ownAgendaId(me) !== id) return fail("FORBIDDEN");
+  const photo = dataUrl === null ? null : decodePhoto(dataUrl);
+  if (photo && !photo.ok) return photo;
+  try {
+    const rows = await withTenant(me.tenantId, (tx) => savePhoto(tx, id, photo?.data ?? null));
+    if (!rows.length) return fail("NOT_FOUND");
+    refresh();
+    return ok();
+  } catch {
+    return fail("UNKNOWN");
+  }
 }

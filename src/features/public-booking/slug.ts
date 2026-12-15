@@ -1,7 +1,7 @@
 /** Endereços que o app já usa ou pode vir a usar: nenhum estabelecimento pode ficar com eles. */
 export const RESERVED_SLUGS: readonly string[] = [
   "admin", "api", "app", "ajuda", "bubbly", "c", "conta", "entrar", "login", "mapa", "offline", "p", "s",
-  "suporte", "termos", "privacidade", "primeiro-acesso", "redefinir-senha", "www",
+  "suporte", "termos", "privacidade", "primeiro-acesso", "boas-vindas", "redefinir-senha", "www",
 ];
 
 /** Mesma regra do CHECK da migration 0130: 3 a 30 caracteres, só a-z, 0-9 e hífen, sem hífen nas pontas nem duplo. */

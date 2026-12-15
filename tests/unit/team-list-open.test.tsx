@@ -5,7 +5,9 @@ import type { TeamMember } from "@/features/team/TeamList";
 import { DEFAULT_TERMS } from "@/features/team/terms";
 
 vi.mock("@/features/team/actions", () => ({
-  addProfessional: vi.fn(),
+  addProfessionalFull: vi.fn(),
+  resendInvite: vi.fn(),
+  inviteDelivery: vi.fn(),
   cancelInvite: vi.fn(),
   saveTerms: vi.fn(),
   setMemberRole: vi.fn(),

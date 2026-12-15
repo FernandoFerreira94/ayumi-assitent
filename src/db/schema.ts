@@ -256,6 +256,21 @@ export const professionals = pgTable(
     payoutDetails: text("payout_details"),
     /** De quanto em quanto tempo ela é paga (0140); null = padrão do salão */
     payrollPeriod: text("payroll_period").$type<"weekly" | "biweekly" | "semimonthly" | "monthly">(),
+    /** Cadastro completo e primeiro acesso (0143) */
+    fullName: text("full_name"),
+    birthDate: date("birth_date"),
+    /** @ sem a arroba */
+    instagram: text("instagram"),
+    phoneE164: text("phone_e164"),
+    email: text("email"),
+    profession: text("profession"),
+    /** Foto 256×256 (≤200 KB), servida por /api/equipe/foto/[id] */
+    photo: customType<{ data: Buffer; driverData: Buffer }>({ dataType: () => "bytea" })("photo"),
+    photoUpdatedAt: timestamp("photo_updated_at", { withTimezone: true }),
+    payoutHolder: text("payout_holder"),
+    pixKeyType: text("pix_key_type").$type<"phone" | "cpf" | "email" | "random">(),
+    /** Primeiro acesso concluído; null = profissional com login ainda cai em /boas-vindas */
+    setupDoneAt: timestamp("setup_done_at", { withTimezone: true }),
     createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
   },
   (t) => [index("professionals_tenant_active_position").on(t.tenantId, t.active, t.position)],
@@ -1111,6 +1126,10 @@ export const teamInvites = pgTable(
     expiresAt: timestamp("expires_at", { withTimezone: true }).notNull(),
     usedAt: timestamp("used_at", { withTimezone: true }),
     createdBy: text("created_by"),
+    /** Envio do convite pelo WhatsApp do salão (0143) */
+    externalId: text("external_id"),
+    delivery: text("delivery").$type<"pending" | "sent" | "delivered" | "read" | "failed">(),
+    deliveryAt: timestamp("delivery_at", { withTimezone: true }),
     createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
   },
   (t) => [index("team_invites_tenant").on(t.tenantId, t.createdAt)],

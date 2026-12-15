@@ -99,6 +99,8 @@ export const ERROR_MESSAGES = {
   TICKET_INVALID: "A confirmação do telefone venceu. Peça um novo código.",
   NEEDS_WHATSAPP: "Esse serviço pede sinal. Chame o estabelecimento no WhatsApp para agendar.",
   PUBLIC_LIMIT: "Você já tem horários marcados pelo link. Fale com o estabelecimento para marcar mais.",
+  PHONE_IN_TEAM: "Esse número já é de alguém da equipe",
+  PHONE_IS_SALON: "É o número do estabelecimento",
   SLUG_TAKEN: "Esse endereço já está em uso.",
   SLUG_RESERVED: "Esse nome não pode ser usado como endereço.",
   TOO_SOON: "Você já pediu esta semana. Dá para pedir de novo em alguns dias.",
