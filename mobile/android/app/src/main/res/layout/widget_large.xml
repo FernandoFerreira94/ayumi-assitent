@@ -94,7 +94,9 @@
 
                 <TextView
                     android:id="@+id/widget_line1_hour"
-                    android:layout_width="46dp"
+                    android:layout_width="wrap_content"
+                    android:minWidth="46dp"
+                    android:paddingEnd="6dp"
                     android:layout_height="wrap_content"
                     android:textColor="@color/widget_text"
                     android:textSize="14sp"
@@ -134,7 +136,9 @@
 
                 <TextView
                     android:id="@+id/widget_line2_hour"
-                    android:layout_width="46dp"
+                    android:layout_width="wrap_content"
+                    android:minWidth="46dp"
+                    android:paddingEnd="6dp"
                     android:layout_height="wrap_content"
                     android:textColor="@color/widget_text"
                     android:textSize="14sp"
@@ -174,7 +178,9 @@
 
                 <TextView
                     android:id="@+id/widget_line3_hour"
-                    android:layout_width="46dp"
+                    android:layout_width="wrap_content"
+                    android:minWidth="46dp"
+                    android:paddingEnd="6dp"
                     android:layout_height="wrap_content"
                     android:textColor="@color/widget_text"
                     android:textSize="14sp"

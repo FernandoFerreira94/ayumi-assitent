@@ -29,7 +29,7 @@
             android:layout_marginTop="4dp"
             android:textColor="@color/widget_text"
             android:textSize="20sp"
-            android:fontFamily="sans-serif" android:textStyle="bold" android:includeFontPadding="false" android:maxLines="1" android:ellipsize="end" />
+            android:fontFamily="sans-serif" android:textStyle="bold" android:includeFontPadding="false" android:maxLines="2" android:ellipsize="end" />
 
         <TextView
             android:id="@+id/widget_footer"
@@ -39,7 +39,7 @@
             android:ellipsize="end"
             android:fontFamily="sans-serif"
             android:includeFontPadding="false"
-            android:maxLines="2"
+            android:maxLines="4"
             android:textColor="@color/widget_text_secondary"
             android:textSize="13sp"
             android:textStyle="bold" />
@@ -71,7 +71,7 @@
         android:layout_height="wrap_content"
         android:layout_gravity="end|bottom"
         android:layout_marginEnd="-6dp"
-        android:layout_marginBottom="-28dp"
+        android:layout_marginBottom="-12dp"
         android:adjustViewBounds="true"
         android:contentDescription="@null"
         android:importantForAccessibility="no"
