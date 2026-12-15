@@ -5,7 +5,7 @@ import { EmptyState } from "@/components/feedback/EmptyState";
 import { Icon } from "@/components/ui/Icon";
 import { PageShell } from "@/components/ui/PageShell";
 import { withTenant } from "@/db/client";
-import { listDay } from "@/features/appointments/core";
+import { listDay, ownerMoneyRows } from "@/features/appointments/core";
 import { listCustomCategories } from "@/features/finance/categories";
 import { catalog } from "@/features/finance/category-ui";
 import { ExpenseGroups } from "@/features/finance/ExpenseGroups";
@@ -66,12 +66,12 @@ export default async function FinanceiroPage({ searchParams }: PageProps<"/finan
   const { rows, spent, history, historySpent, cash, fees, policy, fixed, custom, goal } = await withTenant(
     tenantId,
     async (tx) => ({
-      rows: await listDay(tx, range),
+      rows: ownerMoneyRows(await listDay(tx, range)), // quem aluga fica fora: o dinheiro dos clientes dela é dela (D1)
       cash: await cashInRange(tx, range),
       fees: await feesInRange(tx, range),
       policy: await getWalletSettings(tx),
       spent: await listExpenses(tx, dates[0], dates[1]),
-      history: await listDay(tx, [first.range[0], range[1]]),
+      history: ownerMoneyRows(await listDay(tx, [first.range[0], range[1]])),
       historySpent: await listExpenses(tx, first.dates[0], dates[1]),
       fixed: await listRecurring(tx),
       custom: await listCustomCategories(tx),
