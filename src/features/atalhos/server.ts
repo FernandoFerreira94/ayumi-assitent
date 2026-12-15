@@ -12,7 +12,7 @@ import type { TokenItem } from "./tokens-shared";
 /** Chave ativa dona do hash. Roda como dono do banco: ainda não se sabe o estúdio (igual ao webhook). */
 export async function activeTokenByHash(hash: string) {
   const [t] = await getDb()
-    .select({ id: apiTokens.id, tenantId: apiTokens.tenantId, scope: apiTokens.scope })
+    .select({ id: apiTokens.id, tenantId: apiTokens.tenantId, scope: apiTokens.scope, userId: apiTokens.userId })
     .from(apiTokens)
     .where(and(eq(apiTokens.tokenHash, hash), isNull(apiTokens.revokedAt), isNull(apiTokens.pairingExpiresAt)))
     .limit(1);
@@ -33,8 +33,12 @@ export async function markTokenUsed(id: string) {
 }
 
 /** Atendimentos (sem cancelados) entre `from` e `to`, já isolados pelo estúdio. */
-export async function loadRows(tenantId: string, range: [Date, Date]): Promise<AtalhoRow[]> {
-  const rows = await withTenant(tenantId, (tx) => listDay(tx, range));
+export async function loadRows(
+  tenantId: string,
+  range: [Date, Date],
+  professionalId?: string,
+): Promise<AtalhoRow[]> {
+  const rows = await withTenant(tenantId, (tx) => listDay(tx, range, professionalId));
   return rows.map((r) => ({
     startsAt: r.startsAt,
     endsAt: r.endsAt,
@@ -59,7 +63,7 @@ function respond(req: Request, status: number, body: Record<string, unknown> & {
 }
 
 /** IP de quem chama (Railway põe o cliente primeiro no x-forwarded-for). */
-const clientIp = (req: Request) => req.headers.get("x-forwarded-for")?.split(",")[0]?.trim() || "local";
+export const clientIp = (req: Request) => req.headers.get("x-forwarded-for")?.split(",")[0]?.trim() || "local";
 
 /**
  * Casca das rotas dos Atalhos: limite por IP antes do banco → chave (Bearer) → limite por chave → consulta.
@@ -105,7 +109,7 @@ export async function listApiTokens(tenantId: string): Promise<TokenItem[]> {
         lastUsedAt: apiTokens.lastUsedAt,
       })
       .from(apiTokens)
-      .where(and(isNull(apiTokens.revokedAt), isNull(apiTokens.pairingExpiresAt)))
+      .where(and(eq(apiTokens.scope, "read"), isNull(apiTokens.revokedAt), isNull(apiTokens.pairingExpiresAt)))
       .orderBy(asc(apiTokens.createdAt)),
   );
   return rows.map((r) => ({

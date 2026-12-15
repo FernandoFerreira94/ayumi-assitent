@@ -23,6 +23,9 @@ workflows:
           if [ -n "$GOOGLE_SERVICES_JSON" ]; then
             echo "$GOOGLE_SERVICES_JSON" | base64 --decode > mobile/android/app/google-services.json
           fi
+      - name: Testes do widget
+        working_directory: mobile/android
+        script: ./gradlew testDebugUnitTest
       - name: Build
         working_directory: mobile/android
         script: ./gradlew assembleDebug

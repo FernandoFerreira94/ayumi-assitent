@@ -765,7 +765,7 @@ export const apiTokens = pgTable("api_tokens", {
   userId: text("user_id"),
   name: text("name").notNull(),
   tokenHash: text("token_hash").notNull().unique(),
-  scope: text("scope").notNull().default("read").$type<"read">(),
+  scope: text("scope").notNull().default("read").$type<"read" | "widget">(),
   last4: text("last4").notNull(),
   createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
   lastUsedAt: timestamp("last_used_at", { withTimezone: true }),

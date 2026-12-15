@@ -39,8 +39,13 @@ Resposta padrão: **texto puro** (`text/plain`), só a frase. Assim "Obter Conte
 
 ## Dados
 
-- Tabela `api_tokens` (migration `0047_api_tokens.sql`, RLS por estúdio): `token_hash` único, `scope` (só `read`), `last4`, `name`, `user_id`, `last_used_at`, `revoked_at`. Separada do `tenants.calendar_token_hash`: desligar uma não derruba a outra.
+- Tabela `api_tokens` (migration `0047_api_tokens.sql`, RLS por estúdio): `token_hash` único, `scope` (`read`; **`widget`** desde a migration `0146`, ver abaixo), `last4`, `name`, `user_id`, `last_used_at`, `revoked_at`. Separada do `tenants.calendar_token_hash`: desligar uma não derruba a outra.
 - `pairing_expires_at` (migration `0048`): preenchido = código de pareamento pendente (não abre a agenda, não conta no limite de 3, não aparece na lista). `redeemPairing` troca numa UPDATE atômica: grava o hash da chave nova e zera o prazo.
+
+## Escopo `widget` e `userId` (15/12, branch do widget Android)
+
+- `api_tokens.scope` aceita `read` e `widget` (migration `0146_widget_token_scope.sql`). As rotas `/api/v1/atalhos/*` só aceitam `read` (`handleAtalho` confere `scope === "read"`); a rota `/api/v1/widget/agenda` só aceita `widget`. Uma chave nunca vale na rota da outra, e as duas respondem o mesmo 401.
+- `activeTokenByHash` agora devolve também `scope` e `userId` (o widget usa o `userId` para achar o vínculo atual em `membershipOf` e filtrar pela profissional). `listApiTokens` lista só `read`, então chaves de widget não aparecem como "Atalhos". `OPEN` e `clientIp` passaram a ser exportados e o widget reaproveita `loadRows`, `allowIp`, `allowToken`. Detalhes em [widget.md](widget.md).
 
 ## Atalho no iPhone (manual, fase 1)
 
@@ -55,7 +60,7 @@ Um Atalho só, com menu (Agenda de hoje, Próxima cliente, Resumo do dia, Agenda
 ## Ligações
 
 - **Usa:** appointments (`listDay`), dashboard (`untilLabel`), lib/dates.
-- **Usado por:** só as rotas da API (Ajustes não mostra mais a Siri desde 23/11).
+- **Usado por:** só as rotas da API e o [widget](widget.md) (reaproveita token, limite e `loadRows`) (Ajustes não mostra mais a Siri desde 23/11).
 
 ## Testes
 
