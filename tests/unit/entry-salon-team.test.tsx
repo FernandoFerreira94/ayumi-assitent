@@ -27,6 +27,10 @@ const salon = () =>
   );
 
 /** Passo Salão do primeiro acesso: "Você trabalha só ou com equipe?" (opcional; "com equipe" liga o passo a passo). */
+// A entrada tem a folha "Como funciona?" (vaul); jsdom não tem matchMedia
+window.matchMedia ??= ((q: string) =>
+  ({ matches: false, media: q, addEventListener() {}, removeEventListener() {} }) as unknown as MediaQueryList) as typeof window.matchMedia;
+
 describe("EntrySalon: só ou com equipe", () => {
   it("sem resposta: não manda nada (salão de uma pessoa segue igual)", async () => {
     const user = userEvent.setup();

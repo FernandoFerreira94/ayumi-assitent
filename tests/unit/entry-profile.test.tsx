@@ -22,6 +22,10 @@ import { notify } from "@/components/feedback/toast";
 import { maskPhone } from "@/lib/phone";
 import type { StudioAddress } from "@/features/salon/address";
 
+// A entrada tem a folha "Como funciona?" (vaul); jsdom não tem matchMedia
+window.matchMedia ??= ((q: string) =>
+  ({ matches: false, media: q, addEventListener() {}, removeEventListener() {} }) as unknown as MediaQueryList) as typeof window.matchMedia;
+
 const emptyAddress: StudioAddress = {
   cep: "",
   street: "",

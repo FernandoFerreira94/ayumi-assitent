@@ -4,7 +4,7 @@ import { useRef, useState } from "react";
 import { Mascot } from "@/components/brand/Mascot";
 import { Icon } from "@/components/ui/Icon";
 import { personNameInput } from "@/features/salon/schema";
-import { EntryScreen, Fine, PrimaryButton } from "./EntryScreen";
+import { EntryScreen, PrimaryButton } from "./EntryScreen";
 import { DOT_STEPS, PROFILE_DOTS } from "./steps";
 
 const input = "min-h-13 w-full min-w-0 rounded-full border px-5 text-base font-semibold";
@@ -43,15 +43,17 @@ export function EntryYou({
       step="you"
       dots={dots}
       title="Como você se chama?"
-      text="É assim que o Bubbly fala com você no app."
-      actions={
+      how={
         <>
-          <PrimaryButton onClick={submit}>
-            <Icon name="arrowRight" size={22} />
-            Continuar
-          </PrimaryButton>
-          <Fine>Você muda quando quiser em Meu perfil.</Fine>
+          <p>É assim que o Bubbly fala com você no app.</p>
+          <p>Você muda quando quiser em Meu perfil.</p>
         </>
+      }
+      actions={
+        <PrimaryButton onClick={submit}>
+          <Icon name="arrowRight" size={22} />
+          Continuar
+        </PrimaryButton>
       }
     >
       <div className="entry-art">

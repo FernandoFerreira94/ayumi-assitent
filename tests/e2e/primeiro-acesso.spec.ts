@@ -6,6 +6,12 @@ import { expect, test } from "./fixtures";
 
 async function preencheVoceESalao(page: import("@playwright/test").Page, salao: string) {
   await expect(page.getByRole("heading", { name: "Como você se chama?" })).toBeVisible();
+  // A explicação mora na folha "Como funciona?", não na tela
+  await expect(page.getByText("É assim que o Bubbly fala com você no app.")).toHaveCount(0);
+  await page.getByRole("button", { name: "Como funciona?" }).click();
+  await expect(page.getByRole("dialog").getByText("É assim que o Bubbly fala com você no app.")).toBeVisible();
+  await page.keyboard.press("Escape");
+  await expect(page.getByRole("heading", { name: "Como você se chama?" })).toBeVisible();
   await page.getByLabel("Nome", { exact: true }).fill("Carla");
   await page.getByLabel("Sobrenome").fill("Mendes");
   await page.getByRole("button", { name: "Continuar" }).click();
@@ -60,13 +66,15 @@ test.describe("conta nova", () => {
     await page.getByRole("button", { name: "Pular", exact: true }).click();
     await page.getByRole("button", { name: "Salvar horários" }).click();
 
-    await expect(page.getByRole("heading", { name: "Suas mensagens para clientes já estão ativas" })).toBeVisible();
-    await expect(page.getByText("Opcional · leva 1 minuto")).toBeVisible();
+    await expect(page.getByRole("heading", { name: "Suas mensagens já estão prontas" })).toBeVisible();
+    await expect(page.getByText("Opcional · leva 1 minuto")).toHaveCount(0);
     await expect(page.getByText("5 de 9")).toBeVisible();
+    await expect(page.getByText("Assim o cliente recebe o lembrete")).toHaveCount(0);
+    await page.getByRole("button", { name: "Ver e editar mensagens" }).click();
     await expect(page.getByText("Assim o cliente recebe o lembrete")).toBeVisible();
     if (process.env.SHOT_DIR)
       await page.screenshot({ path: `${process.env.SHOT_DIR}/entrada-mensagens.png`, fullPage: true });
-    await page.getByRole("button", { name: "Continuar com estas mensagens" }).click();
+    await page.getByRole("button", { name: "Continuar", exact: true }).click();
 
     // Avisos, Agenda e Localização dependem do aparelho: pula as que aparecerem
     const intro = page.getByRole("heading", { name: "Tudo o que o Bubbly faz por você" });
@@ -75,6 +83,8 @@ test.describe("conta nova", () => {
       await page.waitForTimeout(200);
     }
     await expect(intro).toBeVisible();
+    // Cartão só com título e exemplo: o parágrafo explicativo saiu
+    await expect(page.getByText("Marque em 3 toques", { exact: false })).toHaveCount(0);
     for (const name of ["Agenda", "Clientes", "Vagas"]) {
       await expect(page.getByRole("heading", { name, exact: true })).toBeVisible();
       await page.getByRole("button", { name: "Próximo" }).click();
