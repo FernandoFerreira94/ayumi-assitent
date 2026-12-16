@@ -7,7 +7,7 @@ const d = url ? describe : describe.skip;
 
 const state = vi.hoisted(() => ({ tenantId: "", sent: [] as string[], windowClosed: false }));
 vi.mock("@/lib/tenant", () => {
-  const who = async () => ({ tenantId: state.tenantId });
+  const who = async () => ({ tenantId: state.tenantId, role: "owner", professionalId: null });
   return { requireTenant: who, requireWritableTenant: who };
 });
 vi.mock("next/cache", () => ({ revalidatePath: () => undefined }));

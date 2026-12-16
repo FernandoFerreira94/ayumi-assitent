@@ -27,7 +27,10 @@ vi.mock("next/navigation", () => ({
 vi.mock("next/headers", () => ({ headers: async () => new Headers() }));
 vi.mock("next/cache", () => ({ revalidatePath: vi.fn() }));
 const owner = vi.hoisted(() => ({ tenantId: "" }));
-vi.mock("@/lib/tenant", () => ({ requireTenant: async () => ({ tenantId: owner.tenantId, userEmail: "dona@t.test" }) }));
+vi.mock("@/lib/tenant", () => {
+  const t = async () => ({ tenantId: owner.tenantId, userEmail: "dona@t.test", role: "owner" as const, professionalId: null });
+  return { requireTenant: t, requireWritableTenant: t };
+});
 
 const ADMIN = "adm-testplan-u";
 const OTHER = "adm-testplan-other";

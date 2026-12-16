@@ -4,6 +4,7 @@ import { billingEnabled } from "@/features/billing/flags";
 import { SITE_PLAN_COOKIE, afterLoginTarget, decodeSiteChoice } from "@/features/billing/site-choice";
 import { getSession } from "@/lib/session";
 import { landingAfterLogin } from "@/features/admin/landing";
+import { inviteFromCookie } from "@/features/team/invite-server";
 import { sql } from "drizzle-orm";
 import { getDb } from "@/db/client";
 import { entryPending } from "@/features/onboarding/server";
@@ -19,15 +20,17 @@ import { entryPending } from "@/features/onboarding/server";
 export async function GET() {
   const session = await getSession();
   const landing = landingAfterLogin(session ? isPlatformAdmin(session.user.id) : null);
+  // Entrou por um convite (Google ou e-mail): primeiro a pergunta "Entrar na equipe de ...?", nunca entrar sozinho
+  const invite = session ? await inviteFromCookie() : null;
   // Escolheu um plano no site antes de entrar: vai direto para a folha de assinar (uma vez só; o cookie é apagado)
   const jar = await cookies();
   const choice = decodeSiteChoice(jar.get(SITE_PLAN_COOKIE)?.value);
   // Conta nova (e-mail recém-confirmado ou Google): vai direto ao primeiro acesso, sem depender do redirecionamento
   // do layout do app (que acontece depois de a página já ter começado a abrir)
-  const entering = landing === "/agenda" && session ? await shouldOpenEntry(session.user.id) : false;
-  const to = entering ? "/primeiro-acesso" : afterLoginTarget(landing, choice, billingEnabled());
+  const entering = !invite && landing === "/agenda" && session ? await shouldOpenEntry(session.user.id) : false;
+  const to = invite ? `/convite/${invite}` : entering ? "/primeiro-acesso" : afterLoginTarget(landing, choice, billingEnabled());
   const headers = new Headers({ Location: to, "Cache-Control": "no-store" });
-  if (jar.has(SITE_PLAN_COOKIE) && landing !== "/login?sessao=invalida") {
+  if (!invite && jar.has(SITE_PLAN_COOKIE) && landing !== "/login?sessao=invalida") {
     headers.append("Set-Cookie", `${SITE_PLAN_COOKIE}=; Path=/; Max-Age=0; HttpOnly; SameSite=Lax`);
   }
   return new Response(null, { status: 307, headers });

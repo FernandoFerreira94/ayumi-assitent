@@ -11,7 +11,7 @@ vi.mock("@/features/push/use-push-state", () => ({ usePushState: () => "on" }));
 import { SideNav } from "@/components/nav/SideNav";
 
 describe("SideNav", () => {
-  it("lista as 12 telas, marca a atual e mostra a contagem de pendências", () => {
+  it("lista as telas da dona de salão solo, marca a atual e mostra a contagem de pendências", () => {
     render(<SideNav studioName="Estúdio Lua" pendencias={3} />);
     const nav = screen.getByRole("navigation", { name: "Navegação principal" });
     expect(within(nav).getByRole("link", { name: "Clientes" })).toHaveAttribute("aria-current", "page");
@@ -22,9 +22,11 @@ describe("SideNav", () => {
       "aria-haspopup",
       "dialog",
     );
-    // topo (mascote, leva ao Painel) + 12 telas
+    // topo (mascote, leva ao Painel) + 14 telas (sem Gestão: 1 profissional ativa)
     expect(within(nav).getByRole("link", { name: /Bubbly, início/ })).toHaveAttribute("href", "/agenda");
-    expect(within(nav).getAllByRole("link")).toHaveLength(13);
+    expect(within(nav).getAllByRole("link")).toHaveLength(15);
+    expect(within(nav).queryByRole("link", { name: "Gestão" })).not.toBeInTheDocument();
+    expect(within(nav).queryByText("Admin")).not.toBeInTheDocument();
   });
 
   it("mostra o nome de quem está logado embaixo de bubbly; sem nome, nada", () => {
@@ -48,6 +50,24 @@ describe("SideNav", () => {
     unmount();
     render(<SideNav studioName={null} pendencias={0} isAdmin />);
     expect(screen.getByRole("link", { name: "Admin" })).toHaveAttribute("href", "/admin");
+  });
+
+  it("salão com equipe: Gestão aparece e as telas só da dona levam o selo Admin", () => {
+    render(<SideNav studioName={null} pendencias={0} activePros={3} />);
+    const nav = screen.getByRole("navigation", { name: "Navegação principal" });
+    expect(within(nav).getByRole("link", { name: "Gestão" })).toHaveAttribute("href", "/gestao");
+    expect(within(nav).getByRole("link", { name: "Recursos, só Admin" })).toHaveAttribute("href", "/recursos");
+    expect(within(nav).getByRole("link", { name: "Financeiro, só Admin" })).toBeInTheDocument();
+    expect(within(nav).getByRole("link", { name: "Planos, só Admin" })).toBeInTheDocument();
+    expect(within(nav).getByRole("link", { name: "Equipe" })).toHaveAttribute("href", "/equipe");
+  });
+
+  it("profissional: grupo Meu trabalho com Meus números", () => {
+    render(<SideNav role="professional" studioName={null} pendencias={0} activePros={3} />);
+    const nav = screen.getByRole("navigation", { name: "Navegação principal" });
+    expect(within(nav).getByText("Meu trabalho")).toBeInTheDocument();
+    expect(within(nav).getByRole("link", { name: "Meus números" })).toHaveAttribute("href", "/meus-numeros");
+    expect(within(nav).queryByRole("link", { name: "Gestão" })).not.toBeInTheDocument();
   });
 
   it("botão Conexões: contador só com algo desligado, cartão com Ajustes e 4 ícones", () => {

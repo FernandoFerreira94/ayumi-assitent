@@ -99,6 +99,18 @@ d("horário fixo no banco (Postgres real)", () => {
     expect(rows.every((a) => a.client_package_id === r.pkg && a.price_cents === 8000)).toBe(true);
   });
 
+  it("em equipe, a série fica com quem atende a cliente, não com a primeira da equipe", async () => {
+    await manual("2031-12-10", "10:00"); // cria a profissional padrão do salão
+    const [{ id: bia }] =
+      await admin`insert into professionals (tenant_id, display_name, position) values (${T}, 'Bia', 5) returning id`;
+    await admin`insert into working_hours (tenant_id, professional_id, weekday, opens, closes)
+      select tenant_id, ${bia}, weekday, opens, closes from working_hours where tenant_id = ${T}`;
+    await admin`update appointments set professional_id = ${bia} where tenant_id = ${T}`;
+    const r = await created();
+    const who = await admin`select distinct professional_id from appointments where fixed_slot_id = ${r.id}`;
+    expect(who.map((x) => x.professional_id)).toEqual([bia]);
+  });
+
   it("rodar de novo no mesmo dia não duplica", async () => {
     const r = await created();
     expect(await fill(r.id)).toMatchObject({ created: [], missed: [] });

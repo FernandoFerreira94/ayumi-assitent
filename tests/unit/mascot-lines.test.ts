@@ -30,6 +30,11 @@ describe("moneyLines", () => {
     expect(lines[0]).toContain("R$ •••••");
   });
 
+  it("sem dinheiro (gerente) não fala de valores; mês null não entra", () => {
+    expect(moneyLines({ isToday: true, receivedCents: null, forecastCents: null, monthReceivedCents: null }, false)).toEqual([]);
+    expect(moneyLines({ ...today, monthReceivedCents: null }, false)).toHaveLength(2);
+  });
+
   it("outro dia só fala o recebido sobre o previsto", () => {
     expect(moneyLines({ ...today, isToday: false }, false)).toHaveLength(1);
     expect(moneyLines({ isToday: false, receivedCents: 0, forecastCents: 0 }, false)).toEqual([]);

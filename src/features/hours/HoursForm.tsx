@@ -13,11 +13,25 @@ const NAMES = ["Domingo", "Segunda", "Terça", "Quarta", "Quinta", "Sexta", "Sá
 // 16px: abaixo disso o iPhone dá zoom na tela ao tocar no campo
 const sel = "min-h-11 rounded-full border px-3 text-base font-semibold";
 
-export function HoursForm({ week }: { week: Day[] }) {
+/**
+ * Expediente da semana. Com `professionalId` (folha da equipe), dona e gerente editam o de uma profissional; sem,
+ * o de quem está logada (como sempre).
+ */
+export function HoursForm({
+  week,
+  professionalId,
+  onSaved,
+}: {
+  week: Day[];
+  professionalId?: string;
+  onSaved?: () => void;
+}) {
   const [state, action, pending] = useActionState(async (prev: ActionResult | null, fd: FormData) => {
     const res = await saveWorkingHours(prev, fd);
-    if (res.ok) notify.success("Expediente salvo");
-    else if (res.code !== "VALIDATION") notify.error(res.code);
+    if (res.ok) {
+      notify.success("Expediente salvo");
+      onSaved?.();
+    } else if (res.code !== "VALIDATION") notify.error(res.code);
     return res;
   }, null);
   const badDay = state && !state.ok && state.code === "VALIDATION" ? Number(state.field) : null;
@@ -38,6 +52,7 @@ export function HoursForm({ week }: { week: Day[] }) {
       <TileTitle as="h2" icon="clock" tint="teal">
         Expediente
       </TileTitle>
+      {professionalId ? <input type="hidden" name="professional-id" value={professionalId} /> : null}
       {NAMES.map((name, i) => {
         const d = week[i];
         return (

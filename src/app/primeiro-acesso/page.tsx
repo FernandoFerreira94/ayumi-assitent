@@ -6,9 +6,11 @@ import { tenants } from "@/db/schema";
 import { waConnectedSql } from "@/features/messaging/provider";
 import { IphoneCalendarBody } from "@/features/settings/connection-bodies";
 import { isGoogleCalendarConnected } from "@/features/google/server";
+import { calendarProfessionalId } from "@/features/team/professional-server";
 import { EntryFlow } from "@/features/onboarding/EntryFlow";
 import { getMessageSettings } from "@/features/reminders/core";
 import { entryHours, entryStatus } from "@/features/onboarding/server";
+import { listProfessionals } from "@/features/team/core";
 import { shouldEnterEntry, startEntryAt } from "@/features/onboarding/profile";
 import { maskCep } from "@/features/salon/address";
 import { splitOwnerName } from "@/features/salon/owner-name";
@@ -16,6 +18,7 @@ import { firstName } from "@/lib/names";
 import type { Segment } from "@/features/salon/schema";
 import { suggestBusinessPhone } from "@/features/salon/whatsapp-phone";
 import { maskPhone } from "@/lib/phone";
+import { canEditSalon } from "@/features/team/access";
 import { requireTenant } from "@/lib/tenant";
 
 export const metadata: Metadata = { title: "Primeiro acesso" };
@@ -27,12 +30,13 @@ export const metadata: Metadata = { title: "Primeiro acesso" };
  * `?etapa=agenda` é a volta do Google.
  */
 export default async function PrimeiroAcessoPage({ searchParams }: PageProps<"/primeiro-acesso">) {
-  const { userId, userName, tenantId } = await requireTenant();
+  const { userId, userName, tenantId, professionalId, role } = await requireTenant();
   const status = await entryStatus(userId);
   if (!shouldEnterEntry(status.onboardingPending, status.profileComplete)) redirect("/agenda");
   const { etapa } = await searchParams;
-  const [googleConnected, week, messages, [salon]] = await Promise.all([
-    isGoogleCalendarConnected(tenantId),
+  const isProfessional = role === "professional" && !!professionalId;
+  const [googleConnected, week, messages, [salon], soloSalon] = await Promise.all([
+    calendarProfessionalId({ tenantId, professionalId }).then(isGoogleCalendarConnected),
     entryHours(tenantId),
     withTenant(tenantId, (tx) => getMessageSettings(tx)),
     getDb()
@@ -54,6 +58,9 @@ export default async function PrimeiroAcessoPage({ searchParams }: PageProps<"/p
       })
       .from(tenants)
       .where(eq(tenants.id, tenantId)),
+    isProfessional
+      ? withTenant(tenantId, async (tx) => (await listProfessionals(tx)).filter((p) => p.active).length < 2)
+      : Promise.resolve(true),
   ]);
   const phone = salon?.businessPhone ?? (await suggestBusinessPhone(tenantId));
   const fromOwner = splitOwnerName(salon?.ownerName);
@@ -91,9 +98,22 @@ export default async function PrimeiroAcessoPage({ searchParams }: PageProps<"/p
       googleConnected={googleConnected}
       locationOn={salon?.locationSource === "device"}
       publicKey={process.env.NEXT_PUBLIC_VAPID_PUBLIC_KEY ?? null}
-      startAt={startEntryAt({ backFromGoogle, profileComplete: status.profileComplete })}
+      startAt={startEntryAt({
+        backFromGoogle,
+        profileComplete: status.profileComplete,
+        bringsContacts: isProfessional && !soloSalon,
+      })}
+      isProfessional={isProfessional}
+      soloSalon={soloSalon}
       googleFailed={backFromGoogle && !googleConnected}
-      iphoneCard={<IphoneCalendarBody tenantId={tenantId} google={googleConnected} />}
+      iphoneCard={
+        <IphoneCalendarBody
+          tenantId={tenantId}
+          professionalId={professionalId}
+          google={googleConnected}
+          icloud={canEditSalon(role)}
+        />
+      }
     />
   );
 }

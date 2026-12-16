@@ -1,4 +1,57 @@
+import type { BrowserContext } from "@playwright/test";
+import postgres from "postgres";
 import { expect, test } from "./fixtures";
+
+/** Salão do teste com um serviço e duas profissionais (Ana, a da dona, e Bia), expediente padrão. */
+async function team(context: BrowserContext) {
+  const sql = postgres(process.env.DATABASE_URL!, { max: 1 });
+  const cookie = (await context.cookies()).find((c) => c.name === "better-auth.session_token")!;
+  const token = decodeURIComponent(cookie.value).split(".")[0]!;
+  const [m] = await sql`select m.user_id, m.tenant_id from session s join memberships m on m.user_id = s."userId" where s.token = ${token}`;
+  const T = m!.tenant_id as string;
+  await sql`insert into services (tenant_id, name, duration_min, price_cents) values (${T}, 'Corte', 60, 8000)`;
+  const [{ id: ana }] = await sql`select default_professional_id(${T}::uuid) as id`;
+  await sql`update professionals set display_name = 'Ana' where id = ${ana}`;
+  const [{ id: bia }] = await sql`insert into professionals (tenant_id, display_name, position) values (${T}, 'Bia', 9) returning id`;
+  return { sql, userId: m!.user_id as string, bia: bia as string };
+}
+
+test("duas profissionais: Geral pergunta quem atende; o filtro mostra só a escolhida", async ({ page, context }) => {
+  const { sql } = await team(context);
+  await sql.end();
+  await page.goto("/vagas");
+  await page.getByRole("navigation", { name: "Dia" }).getByRole("link").nth(1).click();
+  const filter = page.getByRole("group", { name: "Agenda de qual profissional" });
+  await expect(filter.getByRole("button", { name: "Geral" })).toHaveAttribute("aria-pressed", "true");
+
+  // o dia seguinte pode ser domingo (folga no expediente padrão): vai ao primeiro dia com vaga
+  const days = page.getByRole("navigation", { name: "Dia" }).getByRole("link", { name: /vagas$/ });
+  await days.nth(1).click();
+  await page.getByRole("button", { name: /às 14:00, livres: Ana e Bia$/ }).click();
+  const who = page.getByRole("dialog", { name: "Quem atende?" });
+  await expect(who.getByRole("radio", { name: /Ana/ })).toBeChecked();
+  await who.getByRole("radio", { name: /Bia/ }).click();
+  await who.getByRole("button", { name: "Continuar agendamento" }).click();
+  await expect(page.getByRole("dialog", { name: /agendamento/i })).toBeVisible();
+
+  await page.goto("/vagas");
+  await filter.getByRole("button", { name: "Bia" }).click();
+  await expect(page.getByText(/^Bia · /)).toBeVisible();
+  await expect(page.getByRole("button", { name: /livres:/ })).toHaveCount(0);
+  await expect(page.getByRole("button", { name: /às 14:00$/ }).first()).toBeVisible();
+});
+
+test("profissional logada vê as próprias vagas, sem filtro nem + Serviço", async ({ page, context }) => {
+  const { sql, userId, bia } = await team(context);
+  await sql`update memberships set role = 'professional', professional_id = ${bia} where user_id = ${userId}`;
+  await sql.end();
+  await page.goto("/vagas");
+  await expect(page).toHaveURL(/\/vagas/);
+  await expect(page.getByRole("link", { name: "Corte" })).toBeVisible();
+  await expect(page.getByRole("group", { name: "Agenda de qual profissional" })).toHaveCount(0);
+  await expect(page.getByRole("button", { name: /^(\+ Serviço|Novo serviço)$/ })).toHaveCount(0);
+  await expect(page.getByRole("button", { name: /livres:/ })).toHaveCount(0);
+});
 
 test("expediente salvo e vagas listadas com texto para copiar", async ({ page, context }) => {
   await context.grantPermissions(["clipboard-read", "clipboard-write"]);
@@ -32,6 +85,11 @@ test("expediente salvo e vagas listadas com texto para copiar", async ({ page, c
 
   await page.goto("/vagas");
   await expect(page.getByRole("link", { name: "Gel" })).toHaveAttribute("aria-current", "true");
+  // amanhã: o dia inteiro está à frente, qualquer que seja a hora do teste
+  await page.getByRole("navigation", { name: "Dia" }).getByRole("link").nth(1).click();
+  await expect(page).toHaveURL(/[?&]d=/);
+  // uma profissional só: sem filtro
+  await expect(page.getByRole("group", { name: "Agenda de qual profissional" })).toHaveCount(0);
   await expect(page.getByRole("list").first()).toBeVisible();
   await expect(page.getByRole("button", { name: /às 14:00$/ }).first()).toBeVisible();
   await expect(page.getByRole("button", { name: /às 12:00$/ })).toHaveCount(0);

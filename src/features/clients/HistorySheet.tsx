@@ -186,7 +186,8 @@ export function HistorySheet({
               aria-label="Filtrar histórico"
               className="sticky top-0 z-10 -mx-5 mb-3 flex gap-1.5 overflow-x-auto bg-white/90 px-5 py-2 backdrop-blur md:mx-0 md:px-0"
             >
-              {HISTORY_FILTERS.map((f) => (
+              {/* Sem linhas de pagamento (gerente): sem o filtro "Pagamentos" */}
+              {HISTORY_FILTERS.filter((f) => f !== "payments" || state.summary?.payments !== false).map((f) => (
                 <button
                   key={f}
                   type="button"
@@ -282,7 +283,7 @@ function Summary({ summary: s, loading }: { summary: HistoryHeader | null; loadi
   ].filter(Boolean);
   return (
     <div className="mb-3 grid gap-2">
-      <dl className="grid grid-cols-3 gap-2 text-center">
+      <dl className={`grid gap-2 text-center ${s.spent === null ? "grid-cols-2" : "grid-cols-3"}`}>
         <div className="glass flex flex-col-reverse rounded-2xl px-2 py-3">
           <dt className="text-xs font-semibold text-muted">{s.done === 1 ? "atendimento" : "atendimentos"}</dt>
           <dd className="text-3xl font-bold tabular-nums text-primary-text">{s.done}</dd>
@@ -291,10 +292,12 @@ function Summary({ summary: s, loading }: { summary: HistoryHeader | null; loadi
           <dt className="text-xs font-semibold text-muted">{s.noShows === 1 ? "falta" : "faltas"}</dt>
           <dd className={`text-3xl font-bold tabular-nums ${s.noShows ? "text-fail" : ""}`}>{s.noShows}</dd>
         </div>
-        <div className="glass flex flex-col-reverse rounded-2xl px-2 py-3">
-          <dt className="text-xs font-semibold text-muted">gastou</dt>
-          <dd className="pt-1.5 text-lg font-bold tabular-nums text-ok">{s.spent}</dd>
-        </div>
+        {s.spent === null ? null : (
+          <div className="glass flex flex-col-reverse rounded-2xl px-2 py-3">
+            <dt className="text-xs font-semibold text-muted">gastou</dt>
+            <dd className="pt-1.5 text-lg font-bold tabular-nums text-ok">{s.spent}</dd>
+          </div>
+        )}
       </dl>
       {facts.length ? (
         <p className="px-1 text-sm font-semibold text-muted">{facts.join(" · ")}</p>

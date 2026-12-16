@@ -8,6 +8,7 @@ import { billingSubscriptions, tenants } from "@/db/schema";
 import { fail, ok, type ActionResult, type ErrorCode } from "@/lib/errors";
 import { errCode, log } from "@/lib/log";
 import { requireTenant } from "@/lib/tenant";
+import { canAs } from "@/features/team/permissions";
 import { applyPreapproval } from "./apply";
 import { closureDates } from "./closure";
 import { CourtesyError, grantCourtesy, RETENTION_OFFER_DAYS } from "./courtesy";
@@ -221,7 +222,9 @@ export async function startSubscriptionAction(input: {
   autoAgenda: unknown;
   payerEmail: unknown;
 }): Promise<ActionResult<{ url: string }>> {
-  const { tenantId } = await requireTenant();
+  const me = await requireTenant();
+  if (!canAs(me, "billing.manage")) return fail("FORBIDDEN");
+  const { tenantId } = me;
   if (!(await canCheckout(tenantId))) return fail("BILLING_UNAVAILABLE");
   try {
     if (await tenantInCourtesy(tenantId)) return fail("BILLING_COURTESY");
@@ -280,7 +283,9 @@ export async function cancelSubscriptionAction(input: {
   reason: unknown;
   marketingOptIn: unknown;
 }): Promise<ActionResult<{ usableUntil: string; readOnlyUntil: string }>> {
-  const { tenantId } = await requireTenant();
+  const me = await requireTenant();
+  if (!canAs(me, "billing.manage")) return fail("FORBIDDEN");
+  const { tenantId } = me;
   if (!(await billingEnabledFor(tenantId))) return fail("BILLING_UNAVAILABLE");
   try {
     const p = cancelInput.safeParse(input);
@@ -341,7 +346,9 @@ export async function cancelSubscriptionAction(input: {
  * outra aba, mês seguinte) não concede nada. A cobrança é pausada no MP e a próxima passa a ser daqui a 14 dias.
  */
 export async function acceptRetentionOfferAction(): Promise<ActionResult<{ nextPaymentAt: string }>> {
-  const { tenantId } = await requireTenant();
+  const me = await requireTenant();
+  if (!canAs(me, "billing.manage")) return fail("FORBIDDEN");
+  const { tenantId } = me;
   if (!(await billingEnabledFor(tenantId))) return fail("BILLING_UNAVAILABLE");
   try {
     const r = await grantCourtesy(
@@ -366,7 +373,9 @@ export async function acceptRetentionOfferAction(): Promise<ActionResult<{ nextP
 
 /** Mensal para anual: a anual começa no fim do período já pago e substitui a mensal quando ativar. */
 export async function switchToYearlyAction(): Promise<ActionResult<{ url: string }>> {
-  const { tenantId, userEmail } = await requireTenant();
+  const me = await requireTenant();
+  if (!canAs(me, "billing.manage")) return fail("FORBIDDEN");
+  const { tenantId, userEmail } = me;
   if (!(await canCheckout(tenantId))) return fail("BILLING_UNAVAILABLE");
   try {
     const db = getDb();
@@ -414,7 +423,9 @@ export async function switchToYearlyAction(): Promise<ActionResult<{ url: string
 
 /** Na volta do MP: relê a assinatura pendente na API e aplica, sem esperar o aviso. */
 export async function syncMySubscriptionAction(): Promise<ActionResult<PlanView>> {
-  const { tenantId, userEmail } = await requireTenant();
+  const me = await requireTenant();
+  if (!canAs(me, "billing.manage")) return fail("FORBIDDEN");
+  const { tenantId, userEmail } = me;
   if (!(await billingEnabledFor(tenantId))) return fail("BILLING_UNAVAILABLE");
   try {
     const db = getDb();
@@ -450,7 +461,9 @@ export async function changePlanAction(input: {
   interval: unknown;
   autoAgenda: unknown;
 }): Promise<ActionResult<{ url?: string }>> {
-  const { tenantId } = await requireTenant();
+  const me = await requireTenant();
+  if (!canAs(me, "billing.manage")) return fail("FORBIDDEN");
+  const { tenantId } = me;
   if (!(await canCheckout(tenantId))) return fail("BILLING_UNAVAILABLE");
   try {
     const p = changeInput.safeParse(input);
@@ -533,7 +546,9 @@ const RESTART_REDIRECT = "/primeiro-acesso";
  * Pagamentos e o restante do histórico `billing_*` ficam. Só vale para conta encerrada; repetir devolve VALIDATION.
  */
 export async function restartAccountAction(): Promise<ActionResult<{ redirect: string }>> {
-  const { tenantId } = await requireTenant();
+  const me = await requireTenant();
+  if (!canAs(me, "billing.manage")) return fail("FORBIDDEN");
+  const { tenantId } = me;
   if (!(await billingEnabledFor(tenantId))) return fail("BILLING_UNAVAILABLE");
   try {
     const now = new Date();

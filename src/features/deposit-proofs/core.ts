@@ -8,7 +8,9 @@ import type { MessagingPort } from "@/features/messaging/port";
 import { sendDirect } from "@/features/messaging/send";
 import { recordMessage } from "@/features/messaging/store";
 import { sendToAll } from "@/features/push/core";
+import { appointmentRecipientsOf } from "@/features/push/recipients-server";
 import type { PushPort } from "@/features/push/port";
+import type { NoticeScope } from "@/features/push/recipients";
 import { slotLabel } from "@/features/reminders/text";
 import { appointmentPaidCents, paidCentsSql } from "@/features/wallet/core";
 import { pixCopyPaste } from "@/features/wallet/pix-brcode";
@@ -100,6 +102,7 @@ export async function handleDepositProof(input: ProofInput, deps: ProofDeps): Pr
           createdAt: appointments.createdAt,
           startsAt: appointments.startsAt,
           service: serviceLabel,
+          professionalId: appointments.professionalId,
         })
         .from(appointments)
         .innerJoin(services, eq(services.id, appointments.serviceId))
@@ -179,7 +182,9 @@ export async function handleDepositProof(input: ProofInput, deps: ProofDeps): Pr
                 body: `${REASON_LABEL[decision.reason]}. Sinal de ${formatBRL(leftCents)}, ${a.service} ${when}.`,
               };
       const push = deps.push;
-      await withTenant(tenantId, (tx) => sendToAll(tx, push, { ...payload, url: "/agenda" })).catch((e) =>
+      // Com equipe: a profissional do atendimento e dona/gerente (como a resposta da cliente). Lista falhou: todos.
+      const only = await appointmentRecipientsOf(tenantId, a.professionalId);
+      await withTenant(tenantId, (tx) => sendToAll(tx, push, { ...payload, url: "/agenda" }, only)).catch((e) =>
         console.error(JSON.stringify({ level: "warn", msg: "deposit_proof_push_failed", ...errCode(e) })),
       );
     }
@@ -283,8 +288,21 @@ export type OpenProof = {
   differencePreview: string | null;
 };
 
+/**
+ * Quais comprovantes a pessoa vê e resolve: os dos atendimentos dela (profissional) ou todos (dona e gerente), a mesma
+ * regra do push (`push/recipients.noticeScope`). `null` = profissional sem agenda ligada ao login: nenhum.
+ */
+export type ProofScope = NoticeScope | null;
+const ALL: ProofScope = { professionalId: null };
+const inScope = (scope: ProofScope) =>
+  scope === null
+    ? sql`false`
+    : scope.professionalId
+      ? eq(appointments.professionalId, scope.professionalId)
+      : undefined;
+
 /** Comprovantes que esperam a profissional (alerta ao abrir o app), do mais antigo ao mais novo. */
-export async function listOpenProofs(tx: Tx, now = new Date()): Promise<OpenProof[]> {
+export async function listOpenProofs(tx: Tx, now = new Date(), scope: ProofScope = ALL): Promise<OpenProof[]> {
   const rows = await tx
     .select({
       id: depositProofs.id,
@@ -310,6 +328,7 @@ export async function listOpenProofs(tx: Tx, now = new Date()): Promise<OpenProo
         inArray(depositProofs.status, ["short", "unreadable"]),
         inArray(appointments.status, ["pending_confirmation", "confirmed"]),
         gt(appointments.startsAt, now),
+        inScope(scope),
       ),
     )
     .orderBy(asc(depositProofs.createdAt))
@@ -348,7 +367,8 @@ export async function listOpenProofs(tx: Tx, now = new Date()): Promise<OpenProo
 
 type OpenRow = { id: string; appointmentId: string; clientId: string; status: string; amountCents: number | null };
 
-async function openProof(tx: Tx, id: string): Promise<OpenRow | null> {
+/** Comprovante em aberto, dentro do recorte de quem pede (fora dele = não existe). */
+async function openProof(tx: Tx, id: string, scope: ProofScope): Promise<OpenRow | null> {
   const [p] = await tx
     .select({
       id: depositProofs.id,
@@ -358,8 +378,9 @@ async function openProof(tx: Tx, id: string): Promise<OpenRow | null> {
       amountCents: depositProofs.amountCents,
     })
     .from(depositProofs)
-    .where(and(eq(depositProofs.id, id), isNull(depositProofs.resolvedAt)))
-    .for("update");
+    .innerJoin(appointments, eq(appointments.id, depositProofs.appointmentId))
+    .where(and(eq(depositProofs.id, id), isNull(depositProofs.resolvedAt), inScope(scope)))
+    .for("update", { of: depositProofs });
   return p ?? null;
 }
 
@@ -375,9 +396,10 @@ export async function acceptProof(
   id: string,
   port: MessagingPort | null,
   now = new Date(),
+  scope: ProofScope = ALL,
 ): Promise<ActionResult> {
   return withTenant(tenantId, async (tx) => {
-    const p = await openProof(tx, id);
+    const p = await openProof(tx, id, scope);
     if (!p) return fail("NOT_FOUND");
     const paid = await appointmentPaidCents(tx, p.appointmentId);
     const [a] = await tx
@@ -403,11 +425,12 @@ export async function requestDifference(
   id: string,
   port: MessagingPort | null,
   now = new Date(),
+  scope: ProofScope = ALL,
 ): Promise<ActionResult> {
   // Sem WhatsApp não dá para pedir: nada é registrado
   if (!port) return fail("WHATSAPP_OFFLINE");
   const prepared = await withTenant(tenantId, async (tx) => {
-    const p = await openProof(tx, id);
+    const p = await openProof(tx, id, scope);
     if (!p || p.status !== "short" || p.amountCents == null) return fail("NOT_FOUND");
     const paid = await appointmentPaidCents(tx, p.appointmentId);
     const [a] = await tx
@@ -454,9 +477,14 @@ export async function requestDifference(
 }
 
 /** "Não é comprovante" / já resolvido pela conversa: some do alerta sem mexer no pagamento. */
-export async function dismissProof(tenantId: string, id: string, now = new Date()): Promise<ActionResult> {
+export async function dismissProof(
+  tenantId: string,
+  id: string,
+  now = new Date(),
+  scope: ProofScope = ALL,
+): Promise<ActionResult> {
   return withTenant(tenantId, async (tx) => {
-    const p = await openProof(tx, id);
+    const p = await openProof(tx, id, scope);
     if (!p) return fail("NOT_FOUND");
     await resolve(tx, id, "dismissed", now);
     return ok();
@@ -464,12 +492,17 @@ export async function dismissProof(tenantId: string, id: string, now = new Date(
 }
 
 /** Imagem/PDF do comprovante para "Ver comprovante" (só do próprio estúdio, pelo RLS). */
-export async function proofFile(tenantId: string, id: string): Promise<{ mime: string; data: Buffer } | null> {
+export async function proofFile(
+  tenantId: string,
+  id: string,
+  scope: ProofScope = ALL,
+): Promise<{ mime: string; data: Buffer } | null> {
   const [p] = await withTenant(tenantId, (tx) =>
     tx
       .select({ mime: depositProofs.mime, data: depositProofs.image })
       .from(depositProofs)
-      .where(eq(depositProofs.id, id))
+      .innerJoin(appointments, eq(appointments.id, depositProofs.appointmentId))
+      .where(and(eq(depositProofs.id, id), inScope(scope)))
       .orderBy(desc(depositProofs.createdAt))
       .limit(1),
   );

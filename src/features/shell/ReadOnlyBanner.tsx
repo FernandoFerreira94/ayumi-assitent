@@ -4,8 +4,9 @@ import { TopBanner } from "./TopBanner";
 /**
  * Faixa de cima enquanto a conta está só para consulta (90 dias depois de cancelar ou do fim do teste): diz até
  * quando e leva a Ajustes > Plano, onde ficam reativar/assinar, exportar e apagar. Só aparece com a cobrança ligada.
+ * `cta` null (gerente e profissional): só o aviso, porque o plano é da dona.
  */
-export function ReadOnlyBanner({ until, cta = "Reativar" }: { until: Date | null; cta?: "Reativar" | "Assinar" }) {
+export function ReadOnlyBanner({ until, cta = "Reativar" }: { until: Date | null; cta?: "Reativar" | "Assinar" | null }) {
   return (
     <TopBanner text={until ? `Conta só para consulta até ${fmtPlanDay(until)}.` : "Conta só para consulta."} cta={cta} />
   );

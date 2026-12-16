@@ -23,7 +23,17 @@ function Bar({ pct, tone = "var(--primary)" }: { pct: number; tone?: string }) {
  * Números do Painel no desktop/tablet: semana, mês (com a comparação ao mesmo período do mês anterior) e
  * confirmações de hoje. Os valores respeitam o olhinho de "ocultar valores" do cartão de hoje.
  */
-export function PeriodCards({ week, month, confirm, goal }: Pick<Dashboard, "week" | "month" | "confirm" | "goal">) {
+export function PeriodCards({
+  week,
+  month,
+  confirm,
+  goal,
+}: {
+  week: NonNullable<Dashboard["week"]>;
+  month: NonNullable<Dashboard["month"]>;
+  confirm: Dashboard["confirm"];
+  goal: Dashboard["goal"];
+}) {
   const masked = useValuesHidden() !== false;
   const money = (c: number) => (masked ? MASKED : formatBRL(c));
   const name = monthName(month.label);

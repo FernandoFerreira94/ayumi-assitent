@@ -3,6 +3,7 @@ import { redirect } from "next/navigation";
 import { sql } from "drizzle-orm";
 import { MascotSync } from "@/components/brand/MascotSync";
 import { SegmentSync } from "@/components/brand/SegmentSync";
+import { WidgetLink } from "@/features/native/WidgetLink";
 import { segmentOf } from "@/lib/segment-device";
 import { DEFAULT_MASCOT, isMascotKind } from "@/components/brand/mascots";
 import { getDb } from "@/db/client";
@@ -10,7 +11,7 @@ import { OfflineBanner } from "@/components/feedback/OfflineBanner";
 import { NavHistory } from "@/components/nav/BackButton";
 import { Shortcuts } from "@/components/nav/Shortcuts";
 import { SideNavSlot } from "@/components/nav/SideNavSlot";
-import { TabBar } from "@/components/nav/TabBar";
+import { TabBarSlot } from "@/components/nav/TabBarSlot";
 import { entryPending } from "@/features/onboarding/server";
 import { QuickBook } from "@/features/appointments/QuickBook";
 import { ReturnPrompt } from "@/features/returns/ReturnPrompt";
@@ -26,6 +27,7 @@ import { billingEnabled } from "@/features/billing/flags";
 import { ReadOnlyBanner } from "@/features/shell/ReadOnlyBanner";
 import { TrialBanner } from "@/features/shell/TrialBanner";
 import { trialInfo } from "@/features/billing/trial";
+import { can, type Role } from "@/features/team/permissions";
 import { tenantInCourtesy } from "@/features/billing/view";
 
 // Valida a sessão no servidor sem bloquear o shell (dock e faixa offline ficam estáticos).
@@ -36,6 +38,7 @@ async function AuthGate({ children }: { children: React.ReactNode }) {
   const [rows, pending] = await Promise.all([
     getDb().execute<{
       mascot: string;
+      role: Role;
       segments: string[] | null;
       read_only_since: Date | null;
       purge_at: Date | null;
@@ -46,7 +49,7 @@ async function AuthGate({ children }: { children: React.ReactNode }) {
       has_canceled_sub: boolean;
       billing_test: boolean;
     }>(
-      sql`select m.mascot, t.segments, t.read_only_since, t.purge_at, t.closed_at, t.id as tenant_id, t.trial_ends_at, t.billing_test,
+      sql`select m.mascot, m.role, t.segments, t.read_only_since, t.purge_at, t.closed_at, t.id as tenant_id, t.trial_ends_at, t.billing_test,
         exists (select 1 from billing_subscriptions s where s.tenant_id = t.id and (
           s.status in ('active', 'past_due')
           or (s.status = 'pending' and s.created_at > now() - interval '24 hours')
@@ -65,19 +68,22 @@ async function AuthGate({ children }: { children: React.ReactNode }) {
   const mascot = rows[0]?.mascot;
   // A tela "Conta encerrada" fica fora deste layout (sem barra de navegação): qualquer tela do app leva até ela
   if (closed) redirect("/conta-encerrada");
+  // Assinar e reativar é só da dona: a equipe vê o aviso de só consulta sem o link, e não vê o do teste
+  const paysPlan = !!rows[0] && can(rows[0].role, "billing.manage");
   // Faixa dos últimos 3 dias do teste: só com a cobrança ligada, conta normal, sem assinatura vigente e sem cortesia
-  const trial = rows[0] && billing && !closed && !readOnly && !rows[0].has_live_sub ? trialInfo(new Date(rows[0].trial_ends_at), new Date()) : null;
+  const trial = rows[0] && paysPlan && billing && !closed && !readOnly && !rows[0].has_live_sub ? trialInfo(new Date(rows[0].trial_ends_at), new Date()) : null;
   const showTrial = !!trial?.lastDays && (!!rows[0].billing_test || !(await tenantInCourtesy(rows[0].tenant_id)));
   return (
     <>
       {readOnly ? (
         <ReadOnlyBanner
           until={rows[0]?.purge_at ? new Date(rows[0].purge_at) : null}
-          cta={rows[0]?.has_canceled_sub ? "Reativar" : "Assinar"}
+          cta={!paysPlan ? null : rows[0]?.has_canceled_sub ? "Reativar" : "Assinar"}
         />
       ) : null}
       {showTrial && rows[0] ? <TrialBanner trialEndsAt={new Date(rows[0].trial_ends_at)} lastDay={trial!.lastDay} /> : null}
       <MascotSync value={isMascotKind(mascot) ? mascot : DEFAULT_MASCOT} />
+      {rows[0] ? <WidgetLink owner={`${rows[0].tenant_id}:${session.user.id}`} /> : null}
       {rows[0] ? <SegmentSync value={segmentOf(rows[0].segments)} /> : null}
       {children}
     </>
@@ -103,7 +109,7 @@ export default function AppLayout({ children }: LayoutProps<"/">) {
           </Suspense>
         </div>
       </div>
-      <TabBar />
+      <TabBarSlot />
       <NavHistory />
       <Suspense fallback={null}>
         <Shortcuts />

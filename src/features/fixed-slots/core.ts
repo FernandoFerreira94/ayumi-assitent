@@ -1,4 +1,4 @@
-import { and, asc, eq, gt, gte, inArray, isNull, sql } from "drizzle-orm";
+import { and, asc, desc, eq, gt, gte, inArray, isNull, sql } from "drizzle-orm";
 import type { Tx } from "@/db/client";
 import {
   appointments,
@@ -8,6 +8,7 @@ import {
   clients,
   fixedSlotMisses,
   fixedSlots,
+  professionals,
   services,
   tenants,
 } from "@/db/schema";
@@ -16,7 +17,9 @@ import { listBlocks, lockTenant } from "@/features/blocks/core";
 import { getHours } from "@/features/hours/core";
 import { freeSlots, weekdayOf, type Busy } from "@/features/hours/slots";
 import { holidaysBetween } from "@/features/owner-notices/holidays";
-import { pickSession, reserveSession } from "@/features/wallet/packages";
+import { firstProfessionalId } from "@/features/team/professional";
+import { inScope } from "@/features/wallet/offer-scope";
+import { clientPackageList, pickSession, reserveSession } from "@/features/wallet/packages";
 import { totalWithSession } from "@/features/wallet/session-use";
 import { addDays, dayRange, toInstant, todayStr } from "@/lib/dates";
 import { fail, ok, type ActionResult } from "@/lib/errors";
@@ -54,6 +57,40 @@ async function atomic<T>(tx: Tx, fn: (sp: Tx) => Promise<T>): Promise<ActionResu
   }
 }
 
+/**
+ * Quem atende um horário fixo (a regra não guarda): a do último atendimento da série; senão a do último da cliente;
+ * senão a primeira da equipe. Sempre entre as ativas que o pacote aceita. Salão de uma só: sempre ela.
+ */
+export async function slotProfessional(
+  tx: Tx,
+  s: { clientId: string; clientPackageId?: string | null; slotId?: string },
+): Promise<string | undefined> {
+  const allowed = s.clientPackageId
+    ? ((await clientPackageList(tx, s.clientId, todayStr())).find((p) => p.id === s.clientPackageId)
+        ?.professionalIds ?? null)
+    : null;
+  const able = (
+    await tx
+      .select({ id: professionals.id })
+      .from(professionals)
+      .where(eq(professionals.active, true))
+      .orderBy(asc(professionals.position), asc(professionals.createdAt))
+  )
+    .map((p) => p.id)
+    .filter((id) => inScope(allowed, id));
+  if (!able.length) return (await firstProfessionalId(tx)) ?? undefined;
+  const [last] = await tx
+    .select({ id: appointments.professionalId })
+    .from(appointments)
+    .where(and(eq(appointments.clientId, s.clientId), inArray(appointments.professionalId, able)))
+    .orderBy(
+      ...(s.slotId ? [sql`(${appointments.fixedSlotId} = ${s.slotId}) desc nulls last`] : []),
+      desc(appointments.startsAt),
+    )
+    .limit(1);
+  return last?.id ?? able[0];
+}
+
 /** Serviços pedidos, todos ativos; null se algum não serve para agendar. */
 async function bookable(tx: Tx, serviceIds: string[]) {
   const ids = [...new Set(serviceIds)];
@@ -70,7 +107,14 @@ async function bookable(tx: Tx, serviceIds: string[]) {
  * O que ocupa a agenda de `from` a `to` e os feriados do salão. O início de cada ocupado é puxado pelo intervalo
  * do serviço pedido: assim "livre" aqui é o mesmo "livre" que a trava do banco aceita.
  */
-async function loadAgenda(tx: Tx, from: string, to: string, bufferMin: number, ignoreSlotId?: string) {
+async function loadAgenda(
+  tx: Tx,
+  from: string,
+  to: string,
+  bufferMin: number,
+  professionalId: string | undefined,
+  ignoreSlotId?: string,
+) {
   const [start] = dayRange(from);
   const [, end] = dayRange(to);
   const appts = await tx
@@ -79,19 +123,20 @@ async function loadAgenda(tx: Tx, from: string, to: string, bufferMin: number, i
     .where(
       and(
         sql`${appointments.status} <> 'cancelled'`,
+        professionalId ? eq(appointments.professionalId, professionalId) : undefined,
         // Mudando o horário fixo, a série atual vai ser cancelada: não conta como ocupada
         ignoreSlotId ? sql`${appointments.fixedSlotId} is distinct from ${ignoreSlotId}` : undefined,
         sql`tstzrange(${appointments.startsAt}, ${appointments.blockedUntil}) && tstzrange(${start.toISOString()}::timestamptz, ${end.toISOString()}::timestamptz)`,
       ),
     );
-  const blks = await listBlocks(tx, [start, end]);
+  const blks = await listBlocks(tx, [start, end], professionalId);
   const [salon] = await tx
     .select({ state: tenants.state, city: tenants.city })
     .from(tenants)
     .where(sql`${tenants.id} = nullif(current_setting('app.tenant_id', true), '')::uuid`);
   const early = (b: Busy) => ({ startsAt: new Date(b.startsAt.getTime() - bufferMin * 60_000), endsAt: b.endsAt });
   return {
-    week: await getHours(tx),
+    week: await getHours(tx, professionalId),
     busy: appts.map(early),
     blocks: blks.map(early),
     holidays: holidaysBetween(from, to, salon?.state, salon?.city)
@@ -129,12 +174,20 @@ function suggest(agenda: Agenda, date: string, time: string, durationMin: number
 
 export async function previewDates(
   tx: Tx,
-  input: { clientId: string; serviceIds: string[]; dates: { date: string; time: string }[]; slotId?: string },
+  input: {
+    clientId: string;
+    serviceIds: string[];
+    dates: { date: string; time: string }[];
+    slotId?: string;
+    professionalId?: string;
+  },
 ): Promise<{ date: string; time: string; check: DateCheck; suggestions: string[] }[]> {
   const svc = await bookable(tx, input.serviceIds);
   if (!svc || !input.dates.length) return [];
   const days = input.dates.map((d) => d.date).sort();
-  const agenda = await loadAgenda(tx, days[0]!, addDays(days.at(-1)!, NEXT_DAY_SEARCH), svc.bufferMin, input.slotId);
+  const who = input.professionalId ?? (await slotProfessional(tx, { clientId: input.clientId, slotId: input.slotId }));
+  const last = addDays(days.at(-1)!, NEXT_DAY_SEARCH);
+  const agenda = await loadAgenda(tx, days[0]!, last, svc.bufferMin, who, input.slotId);
   return input.dates.map(({ date, time }) => {
     const check = checkOn(agenda, date, time, svc.durationMin);
     return {
@@ -155,9 +208,11 @@ export async function bookAll(
     serviceIds: string[];
     items: { date: string; time: string }[];
     createdBy: string | null;
+    professionalId?: string;
   },
 ): Promise<ActionResult<{ ids: string[] }>> {
   return atomic(tx, async (sp) => {
+    const professionalId = input.professionalId ?? (await slotProfessional(sp, input));
     const ids: string[] = [];
     for (const [i, item] of input.items.entries()) {
       const r = await insertAppointment(sp, tenantId, {
@@ -168,6 +223,7 @@ export async function bookAll(
         packageId: input.clientPackageId,
         usePackage: true,
         createdBy: input.createdBy,
+        professionalId,
       });
       if (!r.ok) throw new Failed({ ok: false, code: r.code, field: `items.${i}` });
       ids.push(r.data.id);
@@ -189,11 +245,13 @@ async function bookOccurrence(
   tenantId: string,
   slot: Slot,
   at: { date: string; time: string; fixedDate: string },
+  professionalId: string | undefined,
 ) {
   const pick = slot.clientPackageId
-    ? await pickSession(tx, slot.clientId, slot.serviceIds, at.date, slot.clientPackageId)
+    ? await pickSession(tx, slot.clientId, slot.serviceIds, at.date, professionalId, slot.clientPackageId)
     : null;
   const input: BookingInput = {
+    professionalId,
     clientId: slot.clientId,
     serviceIds: slot.serviceIds,
     date: at.date,
@@ -208,7 +266,7 @@ async function bookOccurrence(
 }
 
 /** Marca as datas da janela que ainda não têm horário nem aviso. */
-async function fill(tx: Tx, tenantId: string, slot: Slot, today: string): Promise<Filled> {
+async function fill(tx: Tx, tenantId: string, slot: Slot, today: string, chosen?: string): Promise<Filled> {
   const out: Filled = { created: [], missed: [] };
   const dates = nextDates(ruleOf(slot), today, addDays(today, WINDOW_DAYS));
   if (!dates.length) return out;
@@ -222,7 +280,10 @@ async function fill(tx: Tx, tenantId: string, slot: Slot, today: string): Promis
     .select({ onDate: fixedSlotMisses.onDate })
     .from(fixedSlotMisses)
     .where(eq(fixedSlotMisses.fixedSlotId, slot.id));
-  const agenda = await loadAgenda(tx, dates[0]!, dates.at(-1)!, svc.bufferMin);
+  const who =
+    chosen ??
+    (await slotProfessional(tx, { clientId: slot.clientId, clientPackageId: slot.clientPackageId, slotId: slot.id }));
+  const agenda = await loadAgenda(tx, dates[0]!, dates.at(-1)!, svc.bufferMin, who);
   const now = new Date();
   for (const date of dates) {
     const startsAt = toInstant(date, slot.time).getTime();
@@ -233,7 +294,7 @@ async function fill(tx: Tx, tenantId: string, slot: Slot, today: string): Promis
     const check = checkOn(agenda, date, slot.time, svc.durationMin);
     let reason: MissReason | null = check === "free" || check === "holiday" ? null : check;
     if (!reason) {
-      const r = await bookOccurrence(tx, tenantId, slot, { date, time: slot.time, fixedDate: date });
+      const r = await bookOccurrence(tx, tenantId, slot, { date, time: slot.time, fixedDate: date }, who);
       if (r.ok) out.created.push(date);
       else if (r.code === "SLOT_TAKEN" || r.code === "SLOT_RESERVED") reason = "busy";
       else stop(r);
@@ -255,6 +316,8 @@ type NewSlot = {
   serviceIds: string[];
   rule: FixedRule;
   createdBy: string | null;
+  /** Quem atende; sem ela, `slotProfessional`. */
+  professionalId?: string;
 };
 
 /** Grava a regra e já marca as próximas 4 semanas (contadas do começo dela, se for no futuro). */
@@ -300,7 +363,8 @@ async function createFrom(
         createdBy: input.createdBy,
       })
       .returning();
-    return { id: slot!.id, ...(await fill(sp, tenantId, slot!, today)) };
+    const who = input.professionalId ?? (await slotProfessional(sp, input));
+    return { id: slot!.id, ...(await fill(sp, tenantId, slot!, today, who)) };
   });
 }
 
@@ -329,8 +393,9 @@ export async function fillWindow(
   }
   const filled = await fill(tx, tenantId, slot, today);
   if (slot.renewNotifiedAt) return { ...filled, packageEnded: false };
+  const who = await slotProfessional(tx, { clientId: slot.clientId, clientPackageId: slot.clientPackageId, slotId });
   const left = slot.clientPackageId
-    ? await pickSession(tx, slot.clientId, slot.serviceIds, today, slot.clientPackageId)
+    ? await pickSession(tx, slot.clientId, slot.serviceIds, today, who, slot.clientPackageId)
     : null;
   if (left) return { ...filled, packageEnded: false };
   await tx.update(fixedSlots).set({ renewNotifiedAt: new Date() }).where(eq(fixedSlots.id, slotId));
@@ -379,12 +444,21 @@ export async function updateFixedSlot(
     .where(and(eq(fixedSlots.id, id), isNull(fixedSlots.endedAt)));
   if (!old?.clientPackageId) return fail("NOT_FOUND");
   const clientPackageId = old.clientPackageId;
+  // Antes de cancelar a série: quem a atende continua
+  const professionalId = await slotProfessional(tx, { clientId: old.clientId, clientPackageId, slotId: id });
   return atomic(tx, async (sp) => {
     stop(await endFixedSlot(sp, id, true));
     const r = await createFrom(
       sp,
       tenantId,
-      { clientId: old.clientId, clientPackageId, serviceIds: old.serviceIds, rule, createdBy: old.createdBy },
+      {
+        clientId: old.clientId,
+        clientPackageId,
+        serviceIds: old.serviceIds,
+        rule,
+        createdBy: old.createdBy,
+        professionalId,
+      },
       today,
     );
     if (!r.ok) throw new Failed(r);
@@ -426,7 +500,10 @@ export async function relinkOnRenew(
   let slot: Slot | undefined;
   for (const s of slots) {
     if (!s.serviceIds.some((id) => pkg.serviceIds.includes(id))) continue;
-    if (s.clientPackageId && (await pickSession(tx, clientId, s.serviceIds, today, s.clientPackageId))) continue;
+    if (s.clientPackageId) {
+      const who = await slotProfessional(tx, { clientId, clientPackageId: s.clientPackageId, slotId: s.id });
+      if (await pickSession(tx, clientId, s.serviceIds, today, who, s.clientPackageId)) continue;
+    }
     slot = s;
     break;
   }
@@ -438,6 +515,7 @@ export async function relinkOnRenew(
       startsAt: appointments.startsAt,
       priceCents: appointments.priceCents,
       extraCents: appointments.extraCents,
+      professionalId: appointments.professionalId,
     })
     .from(appointments)
     .where(
@@ -458,7 +536,9 @@ export async function relinkOnRenew(
       .select({ id: appointmentServices.serviceId, priceCents: appointmentServices.priceCents })
       .from(appointmentServices)
       .where(eq(appointmentServices.appointmentId, a.id));
-    const pick = await pickSession(tx, clientId, booked.map((b) => b.id), todayStr(a.startsAt), clientPackageId);
+    const day = todayStr(a.startsAt);
+    const ids = booked.map((b) => b.id);
+    const pick = await pickSession(tx, clientId, ids, day, a.professionalId, clientPackageId);
     if (!pick) continue;
     const { totalCents, owedCents } = totalWithSession(a.priceCents - a.extraCents, booked, pick);
     await tx
@@ -503,7 +583,10 @@ export async function resolveMiss(
   const { miss, slot } = found;
   return atomic(tx, async (sp) => {
     await lockTenant(sp, miss.tenantId);
-    if (action !== "skip") stop(await bookOccurrence(sp, miss.tenantId, slot, { ...action, fixedDate: miss.onDate }));
+    if (action !== "skip") {
+      const who = await slotProfessional(sp, { clientId: slot.clientId, clientPackageId: slot.clientPackageId, slotId: slot.id });
+      stop(await bookOccurrence(sp, miss.tenantId, slot, { ...action, fixedDate: miss.onDate }, who));
+    }
     await sp.update(fixedSlotMisses).set({ resolvedAt: new Date() }).where(eq(fixedSlotMisses.id, missId));
   });
 }

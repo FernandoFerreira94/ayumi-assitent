@@ -8,6 +8,8 @@ import { depositWord, isFullRequest } from "@/features/appointments/reservation"
 import { sendDueDepositNotices } from "@/features/messaging/deposit-send";
 import { loadWaTenant, messagingForTenant } from "@/features/messaging/provider";
 import { sendToAll } from "@/features/push/core";
+import { appointmentRecipients } from "@/features/push/recipients";
+import { membersOf } from "@/features/team/membership";
 import { pushFromEnv } from "@/features/push/webpush";
 import { slotLabel } from "@/features/reminders/text";
 import { formatBRL } from "@/lib/dates";
@@ -35,6 +37,8 @@ export async function sendDepositNoticesNow(tenantId: string, now = new Date()):
 async function notifyOwnerPaid(tenantId: string, now: Date) {
   const push = pushFromEnv();
   if (!push) return;
+  // Lista da equipe fora da transação do estabelecimento (getDb não roda dentro de withTenant)
+  const members = await membersOf(tenantId).catch(() => null);
   await withTenant(tenantId, async (tx) => {
     const paid = await tx
       .select({
@@ -44,6 +48,7 @@ async function notifyOwnerPaid(tenantId: string, now: Date) {
         method: paymentsOnline.method,
         service: serviceLabel,
         startsAt: appointments.startsAt,
+        professionalId: appointments.professionalId,
         requested: appointments.depositRequestedCents,
         owed: owedCentsSql,
       })
@@ -53,12 +58,18 @@ async function notifyOwnerPaid(tenantId: string, now: Date) {
       .innerJoin(services, eq(services.id, appointments.serviceId))
       .where(and(eq(paymentsOnline.status, "paid"), eq(paymentsOnline.paidAt, now)));
     for (const p of paid)
-      await sendToAll(tx, push, {
-        title: `${firstName(p.client)} pagou ${p.kind === "balance" ? "o restante" : isFullRequest(p.requested, p.owed) ? "o total" : "o sinal"} 💜`,
-        body: `${formatBRL(p.amountCents)}${p.method === "pix" ? " por Pix" : p.method === "cartao" ? " no cartão" : ""}. ${p.service} ${slotLabel(p.startsAt, now)}${p.kind === "balance" ? "." : " confirmado."}`,
-        url: `/agenda?d=${new Intl.DateTimeFormat("en-CA", { timeZone: "America/Sao_Paulo" }).format(p.startsAt)}`,
-        tag: "sinal-pago",
-      });
+      await sendToAll(
+        tx,
+        push,
+        {
+          title: `${firstName(p.client)} pagou ${p.kind === "balance" ? "o restante" : isFullRequest(p.requested, p.owed) ? "o total" : "o sinal"} 💜`,
+          body: `${formatBRL(p.amountCents)}${p.method === "pix" ? " por Pix" : p.method === "cartao" ? " no cartão" : ""}. ${p.service} ${slotLabel(p.startsAt, now)}${p.kind === "balance" ? "." : " confirmado."}`,
+          url: `/agenda?d=${new Intl.DateTimeFormat("en-CA", { timeZone: "America/Sao_Paulo" }).format(p.startsAt)}`,
+          tag: "sinal-pago",
+        },
+        // Com equipe: a profissional do atendimento e dona/gerente; sem a lista, todos
+        members?.length ? appointmentRecipients(members, p.professionalId) : undefined,
+      );
   });
 }
 

@@ -8,17 +8,50 @@ import { EmptyState } from "@/components/feedback/EmptyState";
 import { notify } from "@/components/feedback/toast";
 import { formatBRL } from "@/lib/dates";
 import { duplicateService, reorderServices, setServiceActive } from "./actions";
-import { averagePrice, filterServices, formatDuration, moveService, type CatalogService } from "./catalog";
+import { effectiveFor, priceRange, whoDoes, type ProLite, type ServiceLink, type ServiceLite } from "./by-professional";
+import { averagePrice, filterServices, formatDuration, formatRange, moveService, type CatalogService } from "./catalog";
+import { OwnedServices } from "./OwnedServices";
 import { ServiceForm } from "./ServiceForm";
+import { WhoDots } from "./WhoDots";
 
 /** Colunas da tabela no desktop (cabeçalho e linhas iguais); no celular a linha segue compacta. */
 const COLS =
   "lg:grid-cols-[10px_minmax(0,1fr)_96px_96px_72px_112px_44px_28px] xl:grid-cols-[10px_minmax(0,1fr)_96px_84px_96px_72px_112px_80px_44px_28px]";
 
+/** As mesmas colunas com "Quem faz" depois de Serviço. */
+const COLS_TEAM =
+  "lg:grid-cols-[10px_minmax(0,1fr)_88px_96px_96px_72px_112px_44px_28px] xl:grid-cols-[10px_minmax(0,1fr)_88px_96px_84px_96px_72px_112px_80px_44px_28px]";
+
+const lite = (s: CatalogService): ServiceLite => ({
+  id: s.id,
+  priceCents: s.priceCents,
+  durationMin: s.durationMin,
+  assignAll: s.assignAll ?? true,
+  ownerProfessionalId: s.ownerProfessionalId ?? null,
+});
+
 type Sheet = { kind: "service"; service?: CatalogService; preset?: { name?: string } };
 
 /** Lista de serviços, com busca, reordenar e a folha de criar/editar. */
-export function ServicesCatalog({ services, startWithNew }: { services: CatalogService[]; startWithNew: boolean }) {
+export function ServicesCatalog({
+  services,
+  startWithNew,
+  readOnly = false,
+  showRevenue = true,
+  team,
+  canTransfer = false,
+}: {
+  services: CatalogService[];
+  startWithNew: boolean;
+  /** Profissional só visualiza: sem criar, editar nem reordenar (o servidor também barra). */
+  readOnly?: boolean;
+  /** Receita do mês (dinheiro do salão): só a dona (`canSeeMoney`); o servidor nem manda o valor. */
+  showRevenue?: boolean;
+  /** Salão com 2+ profissionais: chips, "Quem faz" e os serviços de quem aluga. Ausente = tela de um só. */
+  team?: { pros: ProLite[]; links: ServiceLink[] };
+  /** Só a dona passa serviço próprio para o estabelecimento. */
+  canTransfer?: boolean;
+}) {
   const side = useSheetSide();
   const router = useRouter();
   // Cópia local: reordenar e excluir aparecem na hora; o servidor manda a lista nova depois
@@ -32,11 +65,12 @@ export function ServicesCatalog({ services, startWithNew }: { services: CatalogS
 
   const [query, setQuery] = useState("");
   // Vagas manda para cá com ?novo=1 para criar o primeiro serviço: a folha já nasce aberta
-  const [sheet, setSheet] = useState<Sheet | null>(startWithNew ? { kind: "service" } : null);
-  const [open, setOpen] = useState(startWithNew);
+  const [sheet, setSheet] = useState<Sheet | null>(startWithNew && !readOnly ? { kind: "service" } : null);
+  const [open, setOpen] = useState(startWithNew && !readOnly);
   const [sheetKey, setSheetKey] = useState(0);
 
   const openSheet = (s: Sheet) => {
+    if (readOnly) return;
     setSheet(s);
     setSheetKey((k) => k + 1);
     setOpen(true);
@@ -46,11 +80,52 @@ export function ServicesCatalog({ services, startWithNew }: { services: CatalogS
     if (startWithNew) router.replace("/servicos", { scroll: false });
   }, [startWithNew, router]);
 
+  // "all", "salon" ou o id de uma profissional
+  const [filter, setFilter] = useState("all");
   const shown = list.filter((s) => !hidden.has(s.id));
-  const active = shown.filter((s) => s.bookable);
-  const visible = filterServices(shown, query);
-  const monthCount = shown.reduce((n, s) => n + (s.month?.count ?? 0), 0);
-  const monthCents = shown.reduce((n, s) => n + (s.month?.cents ?? 0), 0);
+  const salon = team ? shown.filter((s) => !s.ownerProfessionalId) : shown;
+  const byPro = filter === "all" || filter === "salon" ? null : filter;
+  const active = salon.filter((s) => s.bookable);
+  const visible = filterServices(
+    team && byPro ? salon.filter((s) => whoDoes(lite(s), team.links, team.pros).some((p) => p.id === byPro)) : salon,
+    query,
+  );
+  const owned =
+    team && filter !== "salon"
+      ? team.pros
+          .filter((p) => !byPro || p.id === byPro)
+          .map((owner) => ({
+            owner,
+            services: filterServices(shown.filter((s) => s.ownerProfessionalId === owner.id), query),
+          }))
+          .filter((g) => g.services.length)
+      : [];
+  const cols = team ? COLS_TEAM : COLS;
+  const monthCount = salon.reduce((n, s) => n + (s.month?.count ?? 0), 0);
+  const monthCents = salon.reduce((n, s) => n + (s.month?.cents ?? 0), 0);
+
+  /** Preço e tempo da linha: o dela quando filtrado por profissional, a faixa entre quem faz no resto. */
+  const values = (s: CatalogService) => {
+    if (!team) return { price: formatBRL(s.priceCents), duration: formatDuration(s.durationMin) };
+    if (byPro) {
+      const mine = effectiveFor(
+        lite(s),
+        team.links.find((l) => l.serviceId === s.id && l.professionalId === byPro),
+      );
+      return { price: formatBRL(mine.priceCents), duration: formatDuration(mine.durationMin) };
+    }
+    const r = priceRange(lite(s), team.links, team.pros);
+    return {
+      price: formatRange(r.minCents, r.maxCents, formatBRL),
+      duration: formatRange(r.minDur, r.maxDur, formatDuration),
+    };
+  };
+  const who = (s: CatalogService) =>
+    !team ? null : (s.assignAll ?? true) ? (
+      <span className="font-bold">Todas</span>
+    ) : (
+      <WhoDots pros={whoDoes(lite(s), team.links, team.pros)} />
+    );
   const newPreset = (name = "") => ({ name });
 
   /* reordenar: arrastar pela alça (ou setas do teclado) dentro do grupo */
@@ -161,13 +236,15 @@ export function ServicesCatalog({ services, startWithNew }: { services: CatalogS
           title="Nenhum serviço cadastrado"
           description="Cadastre o que você atende, com duração e valor, para agendar e mostrar vagas."
           action={
-            <button
-              type="button"
-              onClick={() => openSheet({ kind: "service", preset: newPreset() })}
-              className="btn-tint inline-flex min-h-11 items-center rounded-full px-5 text-sm font-bold"
-            >
-              Criar serviço
-            </button>
+            readOnly ? undefined : (
+              <button
+                type="button"
+                onClick={() => openSheet({ kind: "service", preset: newPreset() })}
+                className="btn-tint inline-flex min-h-11 items-center rounded-full px-5 text-sm font-bold"
+              >
+                Criar serviço
+              </button>
+            )
           }
         />
       ) : (
@@ -175,10 +252,10 @@ export function ServicesCatalog({ services, startWithNew }: { services: CatalogS
           <dl className="grid grid-cols-2 gap-2 lg:grid-cols-4">
             {[
               [String(active.length), active.length === 1 ? "ativo" : "ativos", ""],
-              [formatBRL(averagePrice(shown)), "preço médio", ""],
+              [formatBRL(averagePrice(salon)), "preço médio", ""],
               // Desktop: o que o catálogo rendeu no mês (concluídos)
               [String(monthCount), "atendimentos no mês", "hidden lg:flex"],
-              [formatBRL(monthCents), "receita do mês", "hidden lg:flex"],
+              ...(showRevenue ? [[formatBRL(monthCents), "receita do mês", "hidden lg:flex"]] : []),
             ].map(([value, name, extra]) => (
               <div key={name} className={`glass flex flex-col-reverse rounded-2xl px-3 py-2 ${extra}`}>
                 <dt className="text-xs font-bold text-muted">{name}</dt>
@@ -213,6 +290,7 @@ export function ServicesCatalog({ services, startWithNew }: { services: CatalogS
               />
             </label>
 
+            {readOnly ? null : (
             <button
               type="button"
               onClick={() => openSheet({ kind: "service", preset: newPreset() })}
@@ -232,33 +310,59 @@ export function ServicesCatalog({ services, startWithNew }: { services: CatalogS
               </svg>
               Criar serviço
             </button>
+            )}
           </div>
 
+          {team ? (
+            <div role="group" aria-label="Filtrar por profissional" className="flex gap-1.5 overflow-x-auto">
+              {[
+                ["all", "Todos"],
+                ["salon", "Estabelecimento"],
+                ...team.pros.filter((p) => p.active).map((p) => [p.id, p.name]),
+              ].map(([id, name]) => (
+                <button
+                  key={id}
+                  type="button"
+                  aria-pressed={filter === id}
+                  onClick={() => setFilter(id)}
+                  className="min-h-11 shrink-0 rounded-full border border-line bg-surface px-3.5 text-sm font-bold aria-pressed:border-primary aria-pressed:bg-primary aria-pressed:text-on-primary"
+                >
+                  {name}
+                </button>
+              ))}
+            </div>
+          ) : null}
+
           {visible.length === 0 ? (
+            owned.length ? null : (
             <div className="grid justify-items-center gap-3 px-3 py-8 text-center text-sm font-semibold text-muted">
               {query.trim() ? `Nenhum serviço com "${query.trim()}".` : "Nenhum serviço ainda."}
-              <button
-                type="button"
-                onClick={() => openSheet({ kind: "service", preset: newPreset(query.trim()) })}
-                className="min-h-11 rounded-full bg-soft px-4 font-bold text-primary-text"
-              >
-                {query.trim() ? `Criar "${query.trim()}"` : "Criar serviço"}
-              </button>
+              {readOnly ? null : (
+                <button
+                  type="button"
+                  onClick={() => openSheet({ kind: "service", preset: newPreset(query.trim()) })}
+                  className="min-h-11 rounded-full bg-soft px-4 font-bold text-primary-text"
+                >
+                  {query.trim() ? `Criar "${query.trim()}"` : "Criar serviço"}
+                </button>
+              )}
             </div>
+            )
           ) : (
             <div className="overflow-hidden rounded-2xl border border-line bg-surface">
               {/* Desktop: vira tabela, com cabeçalho */}
               <div
                 aria-hidden="true"
-                className={`hidden items-center gap-2.5 border-b border-line bg-soft/40 py-2 pl-3 pr-1 text-xs font-bold text-muted lg:grid ${COLS}`}
+                className={`hidden items-center gap-2.5 border-b border-line bg-soft/40 py-2 pl-3 pr-1 text-xs font-bold text-muted lg:grid ${cols}`}
               >
                 <span />
                 <span>Serviço</span>
+                {team ? <span>Quem faz</span> : null}
                 <span>Duração</span>
                 <span className="hidden xl:block">Retorno</span>
                 <span className="text-right">Preço</span>
                 <span className="text-right">No mês</span>
-                <span className="text-right">Receita do mês</span>
+                <span className="text-right">{showRevenue ? "Receita do mês" : ""}</span>
                 <span className="hidden text-right xl:block">Marcados</span>
                 <span />
                 <span />
@@ -266,11 +370,12 @@ export function ServicesCatalog({ services, startWithNew }: { services: CatalogS
               <ul>
                 {visible.map((s) => {
                   const lifted = dragging?.id === s.id;
+                  const { price, duration } = values(s);
                   return (
                     <li
                       key={s.id}
                       style={lifted ? { transform: `translateY(${dragging.dy}px) scale(1.02)` } : undefined}
-                      className={`relative grid grid-cols-[10px_minmax(0,1fr)_auto_44px_28px] items-center ${COLS} gap-2.5 border-t border-line bg-surface py-2.5 pl-3 pr-1 first:border-t-0 ${
+                      className={`relative grid grid-cols-[10px_minmax(0,1fr)_auto_44px_28px] items-center ${cols} gap-2.5 border-t border-line bg-surface py-2.5 pl-3 pr-1 first:border-t-0 ${
                         lifted
                           ? "z-10 rounded-2xl shadow-[0_14px_30px_-12px_rgba(23,20,43,0.4)]"
                           : "transition-transform"
@@ -284,11 +389,13 @@ export function ServicesCatalog({ services, startWithNew }: { services: CatalogS
                       <button
                         type="button"
                         onClick={() => openSheet({ kind: "service", service: s })}
+                        disabled={readOnly}
                         className={`flex min-w-0 flex-col text-left ${s.bookable ? "" : "opacity-45"}`}
                       >
                         <b className="truncate text-[15px]">{s.name}</b>
                         <span className="text-xs font-semibold text-muted lg:hidden">
-                          {formatDuration(s.durationMin)}
+                          {team ? <>{who(s)} · </> : null}
+                          {duration}
                           {s.bufferMin ? ` + ${s.bufferMin} min de intervalo` : ""}
                           {s.returnDays ? ` · volta em ~${s.returnDays} dias` : ""}
                           {s.bookable ? "" : <span className="text-accent"> · pausado</span>}
@@ -297,8 +404,9 @@ export function ServicesCatalog({ services, startWithNew }: { services: CatalogS
                           <span className="hidden text-xs font-semibold text-accent lg:block">pausado</span>
                         )}
                       </button>
+                      {team ? <span className="hidden text-sm lg:block">{who(s)}</span> : null}
                       <span className={`hidden text-sm font-semibold lg:block ${s.bookable ? "" : "opacity-45"}`}>
-                        {formatDuration(s.durationMin)}
+                        {duration}
                         {s.bufferMin ? <small className="block text-xs text-muted">+ {s.bufferMin} min</small> : null}
                       </span>
                       <span className="hidden text-sm font-semibold text-muted xl:block">
@@ -308,20 +416,32 @@ export function ServicesCatalog({ services, startWithNew }: { services: CatalogS
                         {s.priceFrom ? (
                           <small className="block text-xs font-semibold text-muted">a partir de</small>
                         ) : null}
-                        {formatBRL(s.priceCents)}
+                        {price}
                       </span>
                       <span className="hidden text-right text-sm font-semibold tabular-nums lg:block">
                         <span className="sr-only">Feitos no mês: </span>
                         {s.month?.count ?? 0}
                       </span>
                       <span className="hidden text-right text-sm font-bold tabular-nums lg:block">
-                        <span className="sr-only">Receita do mês: </span>
-                        {formatBRL(s.month?.cents ?? 0)}
+                        {showRevenue ? (
+                          <>
+                            <span className="sr-only">Receita do mês: </span>
+                            {formatBRL(s.month?.cents ?? 0)}
+                          </>
+                        ) : null}
                       </span>
                       <span className="hidden text-right text-sm font-semibold tabular-nums text-muted xl:block">
                         <span className="sr-only">Marcados: </span>
                         {s.upcoming}
                       </span>
+                      {/* Profissional só visualiza: células vazias no lugar de editar e reordenar (mantém as colunas) */}
+                      {readOnly ? (
+                        <>
+                          <span />
+                          <span />
+                        </>
+                      ) : (
+                        <>
                       <button
                         type="button"
                         onClick={() => openSheet({ kind: "service", service: s })}
@@ -360,12 +480,24 @@ export function ServicesCatalog({ services, startWithNew }: { services: CatalogS
                           )}
                         </svg>
                       </button>
+                        </>
+                      )}
                     </li>
                   );
                 })}
               </ul>
             </div>
           )}
+
+          {owned.map((g) => (
+            <OwnedServices
+              key={g.owner.id}
+              owner={g.owner}
+              services={g.services}
+              canTransfer={canTransfer}
+              showRevenue={showRevenue}
+            />
+          ))}
         </div>
       )}
 
@@ -391,7 +523,8 @@ export function ServicesCatalog({ services, startWithNew }: { services: CatalogS
                   key={sheetKey}
                   service={sheet.service}
                   preset={sheet.preset}
-                  services={shown}
+                  services={salon}
+                  team={team}
                   onSaved={() => {
                     setOpen(false);
                     setQuery("");

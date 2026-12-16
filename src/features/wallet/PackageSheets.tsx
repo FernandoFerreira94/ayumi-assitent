@@ -28,6 +28,9 @@ import { LinkWhenPicker, whenSummary, type LinkWhen } from "./ui/package-link-wh
 import { PayoutChip } from "@/features/payments/ui/PayoutChip";
 import { DeleteOffer, isLive, splitByLive, StatusBadge, statusLabel, ToggleOffer } from "./OfferControls";
 import { parseDiscount } from "@/features/appointments/pricing";
+import type { Scope } from "./offer-scope";
+import { matchesScopeFilter, ScopeFilter, type ScopeFilterValue } from "./ScopeFilter";
+import { scopeReady, ScopeStep, type Pro } from "./ScopeStep";
 import { packageFacts, type SalonInfo } from "./promo-text";
 import {
   autoPackageName,
@@ -151,7 +154,17 @@ function packageHappens(t: TemplateView): string {
   }
 }
 
-function TemplateCard({ t, salon }: { t: TemplateView; salon: SalonInfo }) {
+/** Com quem a oferta vale. Some no salão de uma profissional só (se a oferta não tem escopo). */
+export function ScopeBadge({ label }: { label: string }) {
+  return <span className={`${pill} w-fit bg-surface text-primary-text`}>{label}</span>;
+}
+
+/** Quem criou, quando foi uma profissional. */
+export const CreatedBy = ({ name }: { name: string | null }) =>
+  name ? <p className="text-xs font-bold text-muted">criado pela {name}</p> : null;
+
+function TemplateCard({ t, salon, professionals }: { t: TemplateView; salon: SalonInfo; professionals: Pro[] }) {
+  const team = professionals.length > 0;
   const live = isLive(t.status);
   return (
     <li
@@ -160,7 +173,10 @@ function TemplateCard({ t, salon }: { t: TemplateView; salon: SalonInfo }) {
     >
       <div className="flex items-start gap-3">
         <div className="grid min-w-0 flex-1 gap-1">
-          <StatusBadge status={t.status} g="o" />
+          <span className="flex flex-wrap gap-1.5">
+            <StatusBadge status={t.status} g="o" />
+            {team || t.professionalIds ? <ScopeBadge label={t.scopeLabel} /> : null}
+          </span>
           <p className={`font-bold ${live ? "" : "text-muted"}`}>{t.name}</p>
         </div>
         <span className={live ? "" : "opacity-60"}>
@@ -173,9 +189,10 @@ function TemplateCard({ t, salon }: { t: TemplateView; salon: SalonInfo }) {
       <div className="flex flex-wrap items-center gap-2">
         {live ? <ShareTextSheet title={t.name} facts={t.facts} salon={salon} /> : null}
         <ToggleOffer target="package" id={t.id} title={t.name} paused={t.paused} g="o" />
-        <EditTemplateSheet t={t} />
+        <EditTemplateSheet t={t} professionals={professionals} />
         <DeleteOffer target="package" id={t.id} title={t.name} used={t.soldClients} />
       </div>
+      <CreatedBy name={t.createdByName} />
     </li>
   );
 }
@@ -186,13 +203,21 @@ export function PackageTemplates({
   services,
   validDays,
   salon,
+  professionals = [],
+  own = false,
 }: {
   templates: TemplateView[];
   services: Svc[];
   validDays: number;
   salon: SalonInfo;
+  /** Profissionais ativas; com 2 ou mais a dona vê o filtro e o passo "Para quem?". */
+  professionals?: Pro[];
+  /** Visão da profissional: só as dela, sem filtro nem "Para quem?". */
+  own?: boolean;
 }) {
-  const { live, off } = splitByLive(templates);
+  const [filter, setFilter] = useState<ScopeFilterValue>("all");
+  const team = !own && professionals.length > 1;
+  const { live, off } = splitByLive(templates.filter((t) => matchesScopeFilter(t.professionalIds, filter)));
   return (
     <div className="glass grid gap-3 rounded-[1.75rem] p-5">
       <div className="flex items-center justify-between gap-2">
@@ -205,6 +230,7 @@ export function PackageTemplates({
           </span>
         ) : null}
       </div>
+      {team ? <ScopeFilter professionals={professionals} value={filter} onChange={setFilter} /> : null}
       {live.length === 0 ? (
         <div className="grid gap-2 rounded-2xl bg-soft px-4 py-4 text-center">
           <p className="font-bold">{templates.length ? "Nenhum pacote ativo" : "Nenhum pacote ainda"}</p>
@@ -215,11 +241,17 @@ export function PackageTemplates({
       ) : (
         <ul className="grid gap-2">
           {live.map((t) => (
-            <TemplateCard key={t.id} t={t} salon={salon} />
+            <TemplateCard key={t.id} t={t} salon={salon} professionals={team ? professionals : []} />
           ))}
         </ul>
       )}
-      <NewTemplateSheet services={services} validDays={validDays} salon={salon} />
+      <NewTemplateSheet
+        services={services}
+        validDays={validDays}
+        salon={salon}
+        professionals={professionals}
+        own={own}
+      />
       {off.length ? (
         <section aria-label="Pacotes fora do ar" className="grid gap-2">
           <h3 className="flex items-center gap-2 pt-1 text-sm font-bold text-muted">
@@ -228,7 +260,7 @@ export function PackageTemplates({
           </h3>
           <ul className="grid gap-2">
             {off.map((t) => (
-              <TemplateCard key={t.id} t={t} salon={salon} />
+              <TemplateCard key={t.id} t={t} salon={salon} professionals={team ? professionals : []} />
             ))}
           </ul>
         </section>
@@ -248,7 +280,8 @@ const EDIT_BAD: Record<string, string> = {
  * Editar pacote à venda: nome, período e limite (ex.: um vencido ganha datas novas). Sessões e preço ficam como
  * estão, porque quem já comprou guarda a cópia; para mudar isso, crie outro pacote.
  */
-function EditTemplateSheet({ t }: { t: TemplateView }) {
+function EditTemplateSheet({ t, professionals }: { t: TemplateView; professionals: Pro[] }) {
+  const [scope, setScope] = useState<Scope>(t.professionalIds);
   const side = useSheetSide();
   const [open, setOpen] = useState(false);
   const [name, setName] = useState(t.name);
@@ -263,6 +296,7 @@ function EditTemplateSheet({ t }: { t: TemplateView }) {
     setOpen(next);
     if (next) {
       setName(t.name);
+      setScope(t.professionalIds);
       setStartsOn(t.startsOn ?? "");
       setEndsOn(t.endsOn ?? "");
       setCap(t.maxClients === null ? "" : String(t.maxClients));
@@ -275,9 +309,15 @@ function EditTemplateSheet({ t }: { t: TemplateView }) {
     setBad(null);
     setError(null);
     start(async () => {
-      const r = await updatePackageTemplateAction({ id: t.id, name, startsOn, endsOn, maxClients: cap }).catch(
-        () => null,
-      );
+      const r = await updatePackageTemplateAction({
+        id: t.id,
+        name,
+        startsOn,
+        endsOn,
+        maxClients: cap,
+        // sem "Para quem?" na folha o escopo fica como está
+        professionalIds: professionals.length > 1 ? (scope ?? []) : undefined,
+      }).catch(() => null);
       if (!r?.ok) {
         if (r && !r.ok && r.code === "VALIDATION" && r.field) setBad(r.field);
         else setError(r && !r.ok ? r.code : "NETWORK");
@@ -327,6 +367,12 @@ function EditTemplateSheet({ t }: { t: TemplateView }) {
                 onEndsOn={setEndsOn}
                 invalid={bad}
               />
+              {professionals.length > 1 ? (
+                <div className="grid gap-1.5">
+                  <p className="text-sm font-bold">Para quem?</p>
+                  <ScopeStep professionals={professionals} value={scope} onChange={setScope} />
+                </div>
+              ) : null}
               <label className="grid gap-1.5">
                 <span className="text-sm font-bold">Limite de clientes (vazio = sem limite)</span>
                 <input
@@ -357,7 +403,7 @@ function EditTemplateSheet({ t }: { t: TemplateView }) {
             <button
               type="button"
               onClick={save}
-              disabled={pending}
+              disabled={pending || (professionals.length > 1 && !scopeReady(scope))}
               className="btn-tint mt-5 flex min-h-13 w-full items-center justify-center gap-2 rounded-full px-5 font-bold disabled:opacity-70"
             >
               {pending ? <span className="spin" aria-hidden="true" /> : null}
@@ -370,17 +416,25 @@ function EditTemplateSheet({ t }: { t: TemplateView }) {
   );
 }
 
-const STEPS = ["Tipo", "Serviços e sessões", "Promoção"] as const;
-const STEP_OF: Record<string, number> = {
-  kind: 0,
-  serviceIds: 1,
-  sessionsPaid: 1,
-  sessionsTotal: 1,
-  priceCents: 1,
-  startsOn: 2,
-  endsOn: 2,
-  maxClients: 2,
-  name: 2,
+type StepId = "kind" | "scope" | "services" | "promo";
+const STEP_TITLE: Record<StepId, string> = {
+  kind: "Tipo",
+  scope: "Para quem é este pacote?",
+  services: "Serviços e sessões",
+  promo: "Promoção",
+};
+/** Em que passo está o campo que o servidor recusou. */
+const STEP_OF: Record<string, StepId> = {
+  kind: "kind",
+  professionalIds: "scope",
+  serviceIds: "services",
+  sessionsPaid: "services",
+  sessionsTotal: "services",
+  priceCents: "services",
+  startsOn: "promo",
+  endsOn: "promo",
+  maxClients: "promo",
+  name: "promo",
 };
 const BAD_TEXT: Record<string, string> = {
   serviceIds: "Escolha pelo menos um serviço.",
@@ -389,6 +443,7 @@ const BAD_TEXT: Record<string, string> = {
   priceCents: "Digite o preço (ex.: 400,00).",
   endsOn: "O fim vem depois do começo.",
   maxClients: "De 1 a 10.000 clientes.",
+  professionalIds: "Confira as profissionais escolhidas.",
 };
 
 /** Nome opcional da promoção, com sugestões de datas ("Natal", "Black Friday"). */
@@ -449,9 +504,29 @@ export const NAME_IDEAS = [
   "Aniversário do estabelecimento",
 ];
 
-function NewTemplateSheet({ services, validDays, salon }: { services: Svc[]; validDays: number; salon: SalonInfo }) {
+export function NewTemplateSheet({
+  services,
+  validDays,
+  salon,
+  professionals = [],
+  own = false,
+  control,
+}: {
+  services: Svc[];
+  validDays: number;
+  salon: SalonInfo;
+  professionals?: Pro[];
+  own?: boolean;
+  /** Aberta de fora ("+ Criar oferta"): sem o botão próprio. */
+  control?: { open: boolean; onOpenChange: (open: boolean) => void };
+}) {
   const side = useSheetSide();
-  const [open, setOpen] = useState(false);
+  const [selfOpen, setSelfOpen] = useState(false);
+  const open = control?.open ?? selfOpen;
+  const setOpen = control?.onOpenChange ?? setSelfOpen;
+  const [scope, setScope] = useState<Scope>(null);
+  const askScope = !own && professionals.length > 1;
+  const steps: StepId[] = askScope ? ["kind", "scope", "services", "promo"] : ["kind", "services", "promo"];
   const [step, setStep] = useState(0);
   const [kind, setKind] = useState<PackageKind>("pay_x");
   const [serviceIds, setServiceIds] = useState<string[]>(services[0] ? [services[0].id] : []);
@@ -505,10 +580,15 @@ function NewTemplateSheet({ services, validDays, salon }: { services: Svc[]; val
   const toggle = (id: string) =>
     setServiceIds((cur) => (cur.includes(id) ? cur.filter((x) => x !== id) : [...cur, id]));
 
-  function onOpenChange(next: boolean) {
-    setOpen(next);
-    if (next) {
+  const current = steps[step] ?? "kind";
+
+  // Abrindo (pelo botão daqui ou por fora) sempre do começo
+  const [wasOpen, setWasOpen] = useState(open);
+  if (wasOpen !== open) {
+    setWasOpen(open);
+    if (open) {
       setStep(0);
+      setScope(null);
       setBad(null);
       setError(null);
       setCreated(null);
@@ -530,11 +610,12 @@ function NewTemplateSheet({ services, validDays, salon }: { services: Svc[]; val
         startsOn,
         endsOn,
         maxClients: cap,
+        professionalIds: scope ?? [],
       }).catch(() => null);
       if (!r?.ok) {
         if (r && !r.ok && r.code === "VALIDATION") {
           setBad(r.field ?? "kind");
-          setStep(STEP_OF[r.field ?? "kind"] ?? 0);
+          setStep(Math.max(0, steps.indexOf(STEP_OF[r.field ?? "kind"] ?? "kind")));
         } else setError(r && !r.ok ? r.code : "NETWORK");
         return;
       }
@@ -593,13 +674,15 @@ function NewTemplateSheet({ services, validDays, salon }: { services: Svc[]; val
   ) : null;
 
   return (
-    <Drawer.Root direction={side} open={open} onOpenChange={onOpenChange} repositionInputs={false}>
-      <Drawer.Trigger
-        disabled={!services.length}
-        className="btn-tint flex min-h-12 items-center justify-center gap-2 rounded-full px-5 font-bold disabled:opacity-60"
-      >
-        Criar pacote
-      </Drawer.Trigger>
+    <Drawer.Root direction={side} open={open} onOpenChange={setOpen} repositionInputs={false}>
+      {control ? null : (
+        <Drawer.Trigger
+          disabled={!services.length}
+          className="btn-tint flex min-h-12 items-center justify-center gap-2 rounded-full px-5 font-bold disabled:opacity-60"
+        >
+          Criar pacote
+        </Drawer.Trigger>
+      )}
       <Drawer.Portal>
         <Drawer.Overlay className="fixed inset-0 z-40 bg-black/30" />
         <Drawer.Content className={sheet(side)}>
@@ -609,7 +692,7 @@ function NewTemplateSheet({ services, validDays, salon }: { services: Svc[]; val
             <Drawer.Description className="pb-3 text-sm font-semibold text-muted">
               {created
                 ? `${created.name} já está à venda. Agora é divulgar.`
-                : `Passo ${step + 1} de 3 · ${STEPS[step]}`}
+                : `Passo ${step + 1} de ${steps.length} · ${STEP_TITLE[current]}`}
             </Drawer.Description>
             {created ? (
               <div className="grid gap-3">
@@ -624,13 +707,13 @@ function NewTemplateSheet({ services, validDays, salon }: { services: Svc[]; val
               </div>
             ) : (
               <>
-                <div className="mb-4 grid grid-cols-3 gap-1.5" aria-hidden="true">
-                  {STEPS.map((s, i) => (
+                <div className="mb-4 flex gap-1.5 *:flex-1" aria-hidden="true">
+                  {steps.map((s, i) => (
                     <span key={s} className={`h-1.5 rounded-full ${i <= step ? "bg-primary" : "bg-line"}`} />
                   ))}
                 </div>
 
-                {step === 0 ? (
+                {current === "kind" ? (
                   <div className="grid gap-2" role="radiogroup" aria-label="Tipo de pacote">
                     {(
                       [
@@ -659,8 +742,13 @@ function NewTemplateSheet({ services, validDays, salon }: { services: Svc[]; val
                   </div>
                 ) : null}
 
-                {step === 1 ? (
+                {current === "scope" ? (
+                  <ScopeStep professionals={professionals} value={scope} onChange={setScope} />
+                ) : null}
+
+                {current === "services" ? (
                   <div className="grid gap-4">
+                    {own ? <ScopeBadge label="Só com você" /> : null}
                     <div className="grid gap-1.5">
                       <p className="text-sm font-bold">Serviços</p>
                       <div
@@ -769,7 +857,7 @@ function NewTemplateSheet({ services, validDays, salon }: { services: Svc[]; val
                   </div>
                 ) : null}
 
-                {step === 2 ? (
+                {current === "promo" ? (
                   <div className="grid gap-4">
                     <p className="text-sm font-semibold text-muted">
                       Tudo opcional. Fora das datas ou sem vagas, sai da venda sozinho.
@@ -805,7 +893,7 @@ function NewTemplateSheet({ services, validDays, salon }: { services: Svc[]; val
                   </div>
                 ) : null}
 
-                {bad && BAD_TEXT[bad] && STEP_OF[bad] === step ? (
+                {bad && BAD_TEXT[bad] && STEP_OF[bad] === current ? (
                   <p role="alert" className="mt-3 text-sm font-semibold text-fail">
                     {BAD_TEXT[bad]}
                   </p>
@@ -826,11 +914,11 @@ function NewTemplateSheet({ services, validDays, salon }: { services: Svc[]; val
                       Voltar
                     </button>
                   ) : null}
-                  {step < 2 ? (
+                  {current !== "promo" ? (
                     <button
                       type="button"
                       onClick={() => setStep(step + 1)}
-                      disabled={step === 1 && !stepOk}
+                      disabled={(current === "services" && !stepOk) || (current === "scope" && !scopeReady(scope))}
                       className="btn-tint flex min-h-13 flex-1 items-center justify-center rounded-full px-5 font-bold disabled:opacity-60"
                     >
                       Continuar
@@ -928,7 +1016,7 @@ export function SellPackageSheet({
       .then((r) => {
         if (!alive) return;
         if (r?.ok) {
-          const running = r.data.templates.filter((t) => t.status === "running");
+          const running = r.data.templates.filter((t) => t.status === "running" && t.editable !== false);
           setList(running);
           setPick((p) => p ?? running.find((t) => t.id === templateId)?.id ?? running[0]?.id ?? null);
         } else setError("NETWORK");

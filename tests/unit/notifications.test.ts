@@ -6,6 +6,7 @@ import {
   messageAvisos,
   publicBookingAvisos,
   publicBookingText,
+  shareAvisos,
   noReplyAvisos,
   pendenciaAvisos,
 } from "@/features/notifications/core";
@@ -19,6 +20,15 @@ describe("avisos do app", () => {
   });
   it("WhatsApp indisponível para consulta não alarma", () => {
     expect(buildAvisos({ whatsapp: "unavailable", google: true })).toEqual([]);
+  });
+});
+
+describe("pedido dos contatos no sino", () => {
+  it("só aparece enquanto o pedido espera resposta, e abre a folha", () => {
+    expect(shareAvisos("requested")).toEqual([
+      expect.objectContaining({ title: "O salão pediu seus clientes", href: "/clientes?trazer=1" }),
+    ]);
+    for (const s of ["none", "shared", "declined", "stopped"] as const) expect(shareAvisos(s)).toEqual([]);
   });
 });
 

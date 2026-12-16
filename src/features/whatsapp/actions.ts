@@ -7,6 +7,7 @@ import { tenants } from "@/db/schema";
 import { adminFromEnv, WhatsAppAdminError, type WaState } from "@/features/messaging/evolution-admin";
 import { fail, ok, type ActionResult } from "@/lib/errors";
 import { requireTenant } from "@/lib/tenant";
+import { canAs } from "@/features/team/permissions";
 import { writableOrReadOnly } from "@/lib/writable";
 import { currentState, renewOnce, renewPairing } from "./core";
 import { ensureWebhook } from "./webhook";
@@ -24,7 +25,9 @@ async function tenantInstance(tenantId: string): Promise<string | null> {
 }
 
 export async function whatsappStatus(): Promise<ActionResult<{ state: WaState }>> {
-  const { tenantId } = await requireTenant();
+  const me = await requireTenant();
+  if (!canAs(me, "salon.settings")) return fail("FORBIDDEN");
+  const { tenantId } = me;
   const admin = adminFromEnv();
   if (!admin) return fail("WHATSAPP_UNAVAILABLE");
   try {
@@ -54,9 +57,10 @@ async function freshCode(
   phone: string,
   previousCode?: string | null,
 ): Promise<ActionResult<PairingData>> {
-  const writable = await writableOrReadOnly();
-  if (!writable.ok) return fail("ACCOUNT_READ_ONLY");
-  const { tenantId } = writable;
+  const me = await writableOrReadOnly();
+  if (!me.ok) return fail("ACCOUNT_READ_ONLY");
+  if (!canAs(me, "salon.settings")) return fail("FORBIDDEN");
+  const { tenantId } = me;
   const admin = adminFromEnv();
   if (!admin) return fail("WHATSAPP_UNAVAILABLE");
   const previous = typeof previousCode === "string" && CODE_RE.test(previousCode) ? previousCode : null;
@@ -89,9 +93,10 @@ export async function renewWhatsappPairing(
 }
 
 export async function disconnectWhatsapp(): Promise<ActionResult> {
-  const writable = await writableOrReadOnly();
-  if (!writable.ok) return fail("ACCOUNT_READ_ONLY");
-  const { tenantId } = writable;
+  const me = await writableOrReadOnly();
+  if (!me.ok) return fail("ACCOUNT_READ_ONLY");
+  if (!canAs(me, "salon.settings")) return fail("FORBIDDEN");
+  const { tenantId } = me;
   const admin = adminFromEnv();
   if (!admin) return fail("WHATSAPP_UNAVAILABLE");
   try {

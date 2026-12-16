@@ -14,10 +14,13 @@ export function WaitlistCard({
   items,
   clients,
   serviceChoices,
+  compact = false,
 }: {
   items: QueueItem[];
   clients: PickerOption[];
   serviceChoices: { id: string; name: string }[];
+  /** Pílula pequena (topo de Vagas) no lugar do card. */
+  compact?: boolean;
 }) {
   const [open, setOpen] = useState(false);
   if (items.length === 0) return null;
@@ -27,6 +30,17 @@ export function WaitlistCard({
     .join(" · ");
   return (
     <>
+      {compact ? (
+        <button
+          type="button"
+          onClick={() => setOpen(true)}
+          aria-label={`Lista de espera: ${summary}`}
+          className="glass flex min-h-11 items-center gap-2 rounded-full px-4 text-sm font-bold"
+        >
+          Lista de espera
+          <span className="rounded-full bg-wait-bg px-2 text-wait">{items.length}</span>
+        </button>
+      ) : (
       <button
         type="button"
         onClick={() => setOpen(true)}
@@ -41,6 +55,7 @@ export function WaitlistCard({
           {items.length}
         </span>
       </button>
+      )}
       <WaitlistQueueSheet open={open} onOpenChange={setOpen} items={items} clients={clients} serviceChoices={serviceChoices} />
     </>
   );

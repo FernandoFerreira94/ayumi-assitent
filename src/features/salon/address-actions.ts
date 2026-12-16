@@ -6,6 +6,7 @@ import { getDb } from "@/db/client";
 import { tenants } from "@/db/schema";
 import { fail, ok, type ActionResult } from "@/lib/errors";
 import { requireTenant } from "@/lib/tenant";
+import { canAs } from "@/features/team/permissions";
 import { writableOrReadOnly } from "@/lib/writable";
 import { addressInput, cepDigits, formatAddress, fromBrasilApi, fromViaCep, type StudioAddress } from "./address";
 
@@ -45,9 +46,10 @@ export async function lookupCep(cep: string): Promise<ActionResult<CepResult>> {
 
 /** Salva o endereço do estúdio em campos e a linha pronta (`address`). O papel do app só lê `tenants`: grava pelo dono. */
 export async function saveAddress(_prev: ActionResult | null, form: FormData): Promise<ActionResult> {
-  const writable = await writableOrReadOnly();
-  if (!writable.ok) return fail("ACCOUNT_READ_ONLY");
-  const { tenantId } = writable;
+  const me = await writableOrReadOnly();
+  if (!me.ok) return fail("ACCOUNT_READ_ONLY");
+  if (!canAs(me, "salon.settings")) return fail("FORBIDDEN");
+  const { tenantId } = me;
   const p = addressInput.safeParse({
     cep: form.get("cep") ?? "",
     street: form.get("street") ?? "",

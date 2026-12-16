@@ -5,10 +5,12 @@ import { revalidatePath } from "next/cache";
 import { z } from "zod";
 import { getDb, withTenant } from "@/db/client";
 import { appointments, clients, fixedSlotMisses, fixedSlots, services, tenants } from "@/db/schema";
+import { allInScope } from "@/features/clients/all-in-scope";
 import { syncAppointmentSafe } from "@/features/google/server";
 import { messagingForInstance } from "@/features/messaging/evolution";
 import { sendDirect } from "@/features/messaging/send";
 import { recordMessage } from "@/features/messaging/store";
+import { ownAgendaId, type Actor } from "@/features/team/permissions";
 import { clientPackageList, packageSessionStatus } from "@/features/wallet/packages";
 import { sessionsAvailable } from "@/features/wallet/session-use";
 import { isDateStr, todayStr } from "@/lib/dates";
@@ -17,7 +19,16 @@ import { errCode, log } from "@/lib/log";
 import { firstName } from "@/lib/names";
 import { requireTenant } from "@/lib/tenant";
 import { writableOrReadOnly } from "@/lib/writable";
-import { bookAll, createFixedSlot, endFixedSlot, missedFor, previewDates, resolveMiss, updateFixedSlot } from "./core";
+import {
+  bookAll,
+  createFixedSlot,
+  endFixedSlot,
+  missedFor,
+  previewDates,
+  resolveMiss,
+  slotProfessional,
+  updateFixedSlot,
+} from "./core";
 import { fixedLabel, fixedScheduleText, type DateCheck, type FixedRule } from "./rules";
 import { syncSeries } from "./run";
 
@@ -66,11 +77,24 @@ const crashed = (e: unknown) => {
   return fail("UNKNOWN");
 };
 
+type Tx = Parameters<typeof missedFor>[0];
+
+/** Profissional: só cliente do recorte dela e só série que ela mesma atende. Os outros papéis: qualquer uma. */
+async function mayUseSlot(tx: Tx, me: Actor, slotId: string): Promise<boolean> {
+  if (me.role !== "professional") return true;
+  const [s] = await tx
+    .select({ clientId: fixedSlots.clientId, clientPackageId: fixedSlots.clientPackageId })
+    .from(fixedSlots)
+    .where(eq(fixedSlots.id, slotId));
+  if (!s || !(await allInScope(tx, me, [s.clientId]))) return false;
+  return (await slotProfessional(tx, { ...s, slotId })) === me.professionalId;
+}
+
 /** Molde das ações que gravam: conta com escrita, entrada validada e telas atualizadas quando dá certo. */
 async function writing<S extends z.ZodType, T>(
   schema: S,
   input: unknown,
-  run: (data: z.infer<S>, who: { tenantId: string; userId: string | null }) => Promise<ActionResult<T>>,
+  run: (data: z.infer<S>, who: Actor & { tenantId: string; userId: string | null }) => Promise<ActionResult<T>>,
 ): Promise<ActionResult<T>> {
   const writable = await writableOrReadOnly();
   if (!writable.ok) return fail("ACCOUNT_READ_ONLY");
@@ -140,7 +164,7 @@ async function tellClient(
 }
 
 /** "Corte + Barba", na ordem em que foram escolhidos. */
-async function serviceNames(tx: Parameters<typeof missedFor>[0], ids: string[]) {
+async function serviceNames(tx: Tx, ids: string[]) {
   const rows = await tx
     .select({ id: services.id, name: services.name })
     .from(services)
@@ -154,11 +178,16 @@ async function serviceNames(tx: Parameters<typeof missedFor>[0], ids: string[]) 
 export async function previewFixedAction(
   input: unknown,
 ): Promise<ActionResult<{ date: string; time: string; check: DateCheck; suggestions: string[] }[]>> {
-  const { tenantId } = await requireTenant();
+  const me = await requireTenant();
   const p = z.object({ clientId: id, serviceIds, dates: items, slotId: id.optional() }).safeParse(input);
   if (!p.success) return invalid(p.error);
   try {
-    return ok(await withTenant(tenantId, (tx) => previewDates(tx, p.data)));
+    const professionalId = ownAgendaId(me);
+    const res = await withTenant(me.tenantId, async (tx) =>
+      (await allInScope(tx, me, [p.data.clientId])) ? previewDates(tx, { ...p.data, professionalId }) : null,
+    );
+    if (!res) return fail("FORBIDDEN");
+    return ok(res);
   } catch (e) {
     return crashed(e);
   }
@@ -167,8 +196,14 @@ export async function previewFixedAction(
 export async function bookAllAction(
   input: unknown,
 ): Promise<ActionResult<{ ids: string[]; message: ScheduleMessage }>> {
-  return writing(z.object({ ...sale, items }), input, async (data, { tenantId, userId }) => {
-    const res = await withTenant(tenantId, (tx) => bookAll(tx, tenantId, { ...data, createdBy: userId }));
+  return writing(z.object({ ...sale, items }), input, async (data, me) => {
+    const { tenantId, userId } = me;
+    const professionalId = ownAgendaId(me);
+    const res = await withTenant(tenantId, async (tx) =>
+      (await allInScope(tx, me, [data.clientId]))
+        ? bookAll(tx, tenantId, { ...data, createdBy: userId, professionalId })
+        : fail("FORBIDDEN"),
+    );
     if (!res.ok) return res;
     for (const appointmentId of res.data.ids) await syncLater(syncAppointmentSafe(tenantId, appointmentId));
     const message = await tellClient(tenantId, {
@@ -186,8 +221,14 @@ type Booked = { id: string; created: string[]; missed: { date: string; reason: "
 export async function createFixedSlotAction(
   input: unknown,
 ): Promise<ActionResult<Booked & { message: ScheduleMessage }>> {
-  return writing(z.object({ ...sale, rule }), input, async (data, { tenantId, userId }) => {
-    const res = await withTenant(tenantId, (tx) => createFixedSlot(tx, tenantId, { ...data, createdBy: userId }));
+  return writing(z.object({ ...sale, rule }), input, async (data, me) => {
+    const { tenantId, userId } = me;
+    const professionalId = ownAgendaId(me);
+    const res = await withTenant(tenantId, async (tx) =>
+      (await allInScope(tx, me, [data.clientId]))
+        ? createFixedSlot(tx, tenantId, { ...data, createdBy: userId, professionalId })
+        : fail("FORBIDDEN"),
+    );
     if (!res.ok) return res;
     await syncLater(syncSeries(tenantId, res.data.id, res.data.created));
     const message = await tellClient(tenantId, {
@@ -202,10 +243,13 @@ export async function createFixedSlotAction(
 
 /** Vale para os próximos: a resposta traz o id da regra NOVA. */
 export async function updateFixedSlotAction(input: unknown): Promise<ActionResult<Booked>> {
-  return writing(z.object({ id, rule }), input, async (data, { tenantId }) => {
+  return writing(z.object({ id, rule }), input, async (data, me) => {
+    const { tenantId } = me;
     const today = todayStr();
     const from = data.rule.startsOn > today ? data.rule.startsOn : today;
-    const res = await withTenant(tenantId, (tx) => updateFixedSlot(tx, tenantId, data.id, data.rule, from));
+    const res = await withTenant(tenantId, async (tx) =>
+      (await mayUseSlot(tx, me, data.id)) ? updateFixedSlot(tx, tenantId, data.id, data.rule, from) : fail("FORBIDDEN"),
+    );
     if (!res.ok) return res;
     await syncLater(syncSeries(tenantId, data.id));
     await syncLater(syncSeries(tenantId, res.data.id, res.data.created));
@@ -214,8 +258,11 @@ export async function updateFixedSlotAction(input: unknown): Promise<ActionResul
 }
 
 export async function endFixedSlotAction(input: unknown): Promise<ActionResult<{ cancelled: number }>> {
-  return writing(z.object({ id, cancelFuture: z.boolean() }), input, async (data, { tenantId }) => {
-    const res = await withTenant(tenantId, (tx) => endFixedSlot(tx, data.id, data.cancelFuture));
+  return writing(z.object({ id, cancelFuture: z.boolean() }), input, async (data, me) => {
+    const { tenantId } = me;
+    const res = await withTenant(tenantId, async (tx) =>
+      (await mayUseSlot(tx, me, data.id)) ? endFixedSlot(tx, data.id, data.cancelFuture) : fail("FORBIDDEN"),
+    );
     if (res.ok && res.data.cancelled) await syncLater(syncSeries(tenantId, data.id));
     return res;
   });
@@ -223,12 +270,14 @@ export async function endFixedSlotAction(input: unknown): Promise<ActionResult<{
 
 export async function resolveMissAction(input: unknown): Promise<ActionResult> {
   const schema = z.object({ missId: id, action: z.union([z.literal("skip"), dayTime]) });
-  return writing(schema, input, async (data, { tenantId }) => {
+  return writing(schema, input, async (data, me) => {
+    const { tenantId } = me;
     const { miss, res } = await withTenant(tenantId, async (tx) => {
       const [miss] = await tx
         .select({ slotId: fixedSlotMisses.fixedSlotId, onDate: fixedSlotMisses.onDate })
         .from(fixedSlotMisses)
         .where(eq(fixedSlotMisses.id, data.missId));
+      if (miss && !(await mayUseSlot(tx, me, miss.slotId))) return { miss, res: fail("FORBIDDEN") };
       return { miss, res: await resolveMiss(tx, data.missId, data.action) };
     });
     if (res.ok && miss && data.action !== "skip") await syncLater(syncSeries(tenantId, miss.slotId, [miss.onDate]));
@@ -244,11 +293,13 @@ export async function loadClientFixedSlot(
   clientId: string,
   slotId?: string,
 ): Promise<ActionResult<ClientFixedSlot | null>> {
-  const { tenantId } = await requireTenant();
+  const me = await requireTenant();
+  const { tenantId } = me;
   if (!id.safeParse(clientId).success || !id.optional().safeParse(slotId).success) return fail("VALIDATION");
   try {
     return ok(
       await withTenant(tenantId, async (tx) => {
+        if (!(await allInScope(tx, me, [clientId]))) return null;
         const [slot] = await tx
           .select()
           .from(fixedSlots)

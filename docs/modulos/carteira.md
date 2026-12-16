@@ -103,6 +103,23 @@ Atualizado em 07/12/2026 (main em #384).
 
 - Período de promoção e validade do pacote usam `components/ui/DateRangeField` (par de datas no calendário redondo do `DateField`, sem `<input type="date">`; o fim não aceita dia antes do início), em `wallet/PackageSheets` (07/12, #368). No agendar, o passo **Qual serviço?** mostra "Pacote ativo · nome · N sessões" nos serviços cobertos por pacote da cliente com sessão sobrando e dentro da validade (`BookingSteps`).
 
+## Escopo por profissional (Empresa, 13/12, migration 0138)
+
+Spec: `docs/superpowers/specs/2026-12-13-planos-por-profissional-design.md`. Puro em `features/wallet/offer-scope.ts` (`Scope` null = salão todo); quem pode em `offer-actor.ts`.
+
+- R1: `professional_ids` em `package_templates`, `promotions` e `client_packages` (a venda copia o do modelo, em `sellPackage`).
+- R2: sessão e desconto só entram se quem atende está no escopo: `chooseSession` e `pickPromotion`, chamados por `insertAppointment` (vale também para link online e lista de espera).
+- R3: agendar com pacote fora do escopo mostra o porquê e "Trocar para a X" (`outOfScopePackage`, `BookingSteps`); promoção fora do escopo não aparece.
+- R4: chave `professionals.can_own_offers` (null segue o vínculo, `canOwnOffers`).
+- R5: profissional com a chave cria, edita, pausa, exclui e vende só as dela (`offerActorOf`, `canEditOffer`, `resolveScope`); as do salão ela só consulta, sem preço (`templateViews`/`promotionViews`); "Minhas clientes" = pacotes vendidos com escopo exatamente ela.
+- Revisão do PR 441 (regra provisória, muda R5 na venda): vender e enviar o link = dona, gerente e profissional com ou sem a chave (cliente do recorte; pacote do salão todo ou que a inclua, `maySeeSale`/`maySellPackage`); a lista de venda (`loadPackageTemplates`) manda o preço desses. Restante e cancelar venda = dona, e a profissional com a chave nas vendas só dela. A tela de Planos segue R5.
+- R6: sem a chave, `/planos` leva para `/agenda` (`canOpenPlans`).
+- R7: desligar a chave pausa o que ela criou para si (`pauseOwnOffers`).
+- R8: desativada, as ofertas só dela pausam; se os horários passaram para outra, a outra entra no escopo dos pacotes vendidos (`releaseOffersOf`).
+- R9: a dona tem filtro (`ScopeFilter`), selo no cartão, "criado pela X" e "+ Criar oferta" (`CreateOffer`); "Vender pacote" fica na aba Clientes.
+- R10: passo "Para quem?" (`ScopeStep`) só com 2+ profissionais ativas; gerente segue sem Planos.
+- Falta (thread "Serviços por profissional"): filtrar serviços e preço de referência por profissional; hoje vale a lista de serviços ativos.
+
 ## Arquivos
 
 - `features/wallet/rules.ts` (puro): `appointmentPaid`, `walletBalance`, `cashIn`, `remainingCents`, `suggestedDeposit`, `cancelOutcome` (D1/D2), `walletEffect`, `walletStatement`, `payXPrice`, `sessionValue`, `packageExpiresOn`, `parsePolicy`, `DEFAULT_POLICY`.
@@ -250,6 +267,8 @@ Plano: `docs/superpowers/plans/2026-12-08-venda-pacote-link-agendado.md`. Mesmo 
 - **Forma de receber (chip, 10/12):** `payments/payout.ts` (`payoutOf`, mesma regra do envio: MP escolhido + `MP_ENABLED` + conta ativa, senão chave Pix) e `ui/PayoutChip.tsx` (`PayoutChip`, `usePayout`, ação `payoutAction`). Aparece onde se pede sinal/link: folha do Sinal no agendar, "Cobrar sinal" em Mensagens ao cliente, quadro do cartão (`OnlineDepositStatus`), link agendado, pacote por link, "Mandar novo link" em Pagamentos. Sem forma configurada vira aviso com atalho para `/pagamentos?aba=configurar`. Chave Pix sempre mascarada. Telas novas que pedem pagamento devem usar o mesmo chip.
 
 ## Horário fixo (13/12, migration 0136)
+
+Em equipe (Empresa): a regra não guarda profissional. `slotProfessional` escolhe a do último atendimento da série, senão a do último da cliente, senão a primeira ativa da equipe, sempre dentro das que o pacote aceita; agenda, bloqueio, conflito e marcação usam a dela. Profissional logada só marca para cliente do recorte dela (a série fica com ela) e só muda, encerra ou resolve a série que atende. Aviso do robô: dona, gerente e quem atende.
 
 Spec: `docs/superpowers/specs/2026-12-13-horario-fixo-design.md`. Código em `features/fixed-slots`: `rules.ts` (datas e conflito, puro), `core.ts` (banco), `run.ts` (robô), `actions.ts`, telas `SessionsChoice`, `FixedSlotForm`, `BookAllList`, `FixedSheets`, `ClientFixedCard`. Parte da agenda: [agenda.md](agenda.md), "Horário fixo". Prints: `docs/superpowers/evidencias/horario-fixo/`.
 

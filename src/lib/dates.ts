@@ -7,15 +7,18 @@ const TZ = "America/Sao_Paulo";
 export const isDateStr = (s: string) =>
   /^\d{4}-\d{2}-\d{2}$/.test(s) && !Number.isNaN(Date.parse(`${s}T00:00:00${OFFSET}`));
 
+/** Formatador YYYY-MM-DD no fuso do estúdio, criado uma vez: montar um `Intl.DateTimeFormat` por chamada pesa em laços longos. */
+const DATE_FMT = new Intl.DateTimeFormat("en-CA", { timeZone: TZ });
+
 /** Data de hoje (YYYY-MM-DD) no fuso do estúdio. */
 export function todayStr(now = new Date()): string {
-  return new Intl.DateTimeFormat("en-CA", { timeZone: TZ }).format(now);
+  return DATE_FMT.format(now);
 }
 
 export function addDays(date: string, n: number): string {
   const d = new Date(`${date}T12:00:00${OFFSET}`);
   d.setUTCDate(d.getUTCDate() + n);
-  return new Intl.DateTimeFormat("en-CA", { timeZone: TZ }).format(d);
+  return DATE_FMT.format(d);
 }
 
 /** Início (inclusivo) e fim (exclusivo) do dia no fuso do estúdio. */
@@ -72,3 +75,19 @@ export function formatCalendarTitle(date: string): string {
   }).format(d);
   return `${wd.charAt(0).toUpperCase()}${wd.slice(1)} – ${rest}`;
 }
+
+const WEEKDAY_FMT = new Intl.DateTimeFormat("pt-BR", { timeZone: TZ, weekday: "short" });
+
+/** "Hoje", "Amanhã", "Ontem" ou o dia da semana curto ("Seg"), pelo calendário do estúdio. */
+export function relativeDayLabel(d: Date, now = new Date()): string {
+  const day = todayStr(d);
+  const today = todayStr(now);
+  if (day === today) return "Hoje";
+  if (day === addDays(today, 1)) return "Amanhã";
+  if (day === addDays(today, -1)) return "Ontem";
+  const wd = WEEKDAY_FMT.format(d).replace(".", "");
+  return wd.charAt(0).toUpperCase() + wd.slice(1);
+}
+
+export const formatDayMonth = (d: Date) =>
+  new Intl.DateTimeFormat("pt-BR", { timeZone: TZ, day: "2-digit", month: "2-digit" }).format(d);
