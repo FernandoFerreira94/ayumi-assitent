@@ -6,6 +6,7 @@ import { SubmitButton } from "@/components/feedback/SubmitButton";
 import { notify } from "@/components/feedback/toast";
 import { Icon } from "@/components/ui/Icon";
 import type { ActionResult } from "@/lib/errors";
+import { renderTemplate, TEMPLATE_OF_MESSAGE } from "@/features/messaging/templates";
 import { saveMessage } from "./actions";
 import { isOn } from "./center";
 import type { MessageKey, MessageSettings } from "./core";
@@ -23,6 +24,7 @@ export function MessageEditor({
   s,
   salon,
   panel,
+  official,
   confirmed: confirmedProp,
   onDraft,
   onClose,
@@ -33,6 +35,8 @@ export function MessageEditor({
   salon: SalonMessageOpts;
   /** Desktop: editor fixo ao lado da lista; a prévia e o "Prévia para" ficam no celular ao lado */
   panel: boolean;
+  /** WhatsApp oficial: fora das 24h sai o texto padrão aprovado pela Meta. */
+  official?: boolean;
   /** No painel, quem escolhe "Não confirmou/Já confirmou" é o celular */
   confirmed?: boolean;
   /** Avisa o rascunho a cada mudança (celular ao vivo e aviso de mudança sem salvar) */
@@ -147,6 +151,13 @@ export function MessageEditor({
           </div>
         ) : null}
 
+        {official && TEMPLATE_OF_MESSAGE[k] ? (
+          <div>
+            <p className="font-bold">Seu texto</p>
+            <p className="text-sm font-semibold text-muted">Sai quando o cliente falou com você nas últimas 24h.</p>
+          </div>
+        ) : null}
+
         <TemplateField field={field} label="Mensagem" tall={panel} invalid={err === "template"} />
 
         <div className="flex flex-wrap items-center justify-between gap-x-2">
@@ -215,6 +226,26 @@ export function MessageEditor({
               ) : null}
             </div>
           </>
+        ) : null}
+
+        {official && TEMPLATE_OF_MESSAGE[k] ? (
+          <section aria-label="Texto padrão" className="grid gap-2 rounded-3xl border border-line p-4">
+            <h3 className="font-bold">Texto padrão</h3>
+            <p className="text-sm font-semibold text-muted">
+              Sai nos outros casos. É aprovado pela Meta e não dá para editar.
+            </p>
+            <p className="ml-auto min-w-0 max-w-[94%] whitespace-pre-wrap break-words rounded-2xl rounded-br-sm bg-chat-out px-3.5 py-2.5 text-sm font-semibold leading-5">
+              {renderTemplate(TEMPLATE_OF_MESSAGE[k]!, {
+                nome: "Marina",
+                data: "amanhã",
+                hora: "15:00",
+                servico: "Manicure",
+                salao: salon.name ?? "",
+                valor: "R$ 40,00",
+                link: "o link de pagamento",
+              })}
+            </p>
+          </section>
         ) : null}
 
         {repeatsDayWord(template) ? (

@@ -11,10 +11,18 @@ async function translate(send: () => Promise<{ id: string | null }>): Promise<Ac
     return ok(await send());
   } catch (e) {
     // Desconectado pede reconectar; número recusado pede conferir o telefone; o resto (rede, 5xx) vale tentar de novo
-    if (e instanceof MessagingOfflineError) return fail("WHATSAPP_OFFLINE");
-    if (e instanceof MessagingRejectedError) return fail("WHATSAPP_INVALID_NUMBER");
-    return fail("WHATSAPP_UNAVAILABLE");
+    return failureOf(e);
   }
+}
+
+/** Motivos de recusa da Meta que não são culpa do número: sem janela de 24h ou modelo ainda não aprovado. */
+const REJECTION_CODES = { window_closed: "WINDOW_CLOSED", "131047": "WINDOW_CLOSED", template_not_ready: "TEMPLATE_NOT_READY" } as const;
+
+function failureOf(e: unknown) {
+  if (e instanceof MessagingOfflineError) return fail("WHATSAPP_OFFLINE");
+  if (e instanceof MessagingRejectedError)
+    return fail(REJECTION_CODES[e.message as keyof typeof REJECTION_CODES] ?? "WHATSAPP_INVALID_NUMBER");
+  return fail("WHATSAPP_UNAVAILABLE");
 }
 
 /** Envia uma mensagem avulsa e traduz a falha da porta para o erro que a tela mostra. */
@@ -58,8 +66,6 @@ export async function sendDirectImage(
   try {
     return ok(await port.sendImage(phoneE164, Buffer.from(jpeg).toString("base64"), caption));
   } catch (e) {
-    if (e instanceof MessagingOfflineError) return fail("WHATSAPP_OFFLINE");
-    if (e instanceof MessagingRejectedError) return fail("WHATSAPP_INVALID_NUMBER");
-    return fail("WHATSAPP_UNAVAILABLE");
+    return failureOf(e);
   }
 }

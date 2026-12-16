@@ -1,7 +1,7 @@
 import "server-only";
-import { eq } from "drizzle-orm";
-import { getDb, withTenant } from "@/db/client";
-import { tenants } from "@/db/schema";
+import { and, count, eq, isNull, like } from "drizzle-orm";
+import { getDb, withTenant, type Tx } from "@/db/client";
+import { clients, tenants } from "@/db/schema";
 import { phoneLabel } from "@/lib/phone";
 import { listBirthdays } from "./birthday";
 import { giftTextResolver, type Gift } from "./birthday-gift";
@@ -42,4 +42,15 @@ export async function loadBirthdays(tenantId: string, today: string): Promise<Bi
       gift,
     };
   });
+}
+
+/** Quantas clientes receberiam o parabéns no mês (mesmo corte de `runBirthdays`: telefone, sem SAIR, sem anonimizadas). */
+export async function countBirthdaysInMonth(tx: Tx, month: number): Promise<number> {
+  const [row] = await tx
+    .select({ n: count() })
+    .from(clients)
+    .where(
+      and(eq(clients.birthMonth, month), like(clients.phoneE164, "+%"), isNull(clients.optedOutAt), isNull(clients.anonymizedAt)),
+    );
+  return row?.n ?? 0;
 }

@@ -106,3 +106,7 @@ _Atualizado em 07/12/2026 (main em #384). Como a IA lê as respostas e o que ela
 
 ## Varredor do link de pacote (09/12)
 - `reminders/run.ts` chama `sendDuePackageLinks` (`payments/package-link.ts`) na fila `send-reminders`, logo depois do link agendado do sinal: manda o link dos pacotes com `link_at` vencido, respeita o silêncio da noite, reagenda +5 min se o WhatsApp estiver indisponível e avisa a dona por push se não conseguir. Ver [carteira.md](carteira.md).
+
+## WhatsApp oficial (16/12)
+
+Em salão no oficial, o texto editado na Central só sai com a janela de 24h aberta; fora dela sai o modelo aprovado pela Meta, mostrado em "Texto padrão" no editor. O aniversário pede confirmação com o custo antes de ligar. Detalhes em [whatsapp.md](whatsapp.md).

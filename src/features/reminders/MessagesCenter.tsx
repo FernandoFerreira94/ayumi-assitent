@@ -38,6 +38,7 @@ export function MessagesCenter({
   address,
   compact = false,
   extra,
+  official = false,
 }: {
   settings: MessageSettings;
   salonName: string;
@@ -50,6 +51,8 @@ export function MessagesCenter({
   compact?: boolean;
   /** Bloco no fim da lista (Ajustes > Mensagens põe a Leitura das respostas). */
   extra?: React.ReactNode;
+  /** WhatsApp oficial: fora das 24h sai o texto padrão aprovado pela Meta. */
+  official?: boolean;
 }) {
   const router = useRouter();
   const [s, setS] = useState(initial);
@@ -226,6 +229,7 @@ export function MessagesCenter({
               s={s}
               salon={salon}
               panel
+              official={official}
               confirmed={confirmed}
               onDraft={setDraft}
               onToggle={(on) => toggle(selected, on)}
@@ -297,6 +301,7 @@ export function MessagesCenter({
         open={editing.open}
         s={s}
         salon={salon}
+        official={official}
         onToggle={(on) => toggle(editing.key, on)}
         onClose={() => setEditing({ ...editing, open: false })}
         onSaved={(next) => {
@@ -586,9 +591,11 @@ function Editor({
   s,
   salon,
   onToggle,
+  official,
   onClose,
   onSaved,
 }: {
+  official: boolean;
   k: MessageKey;
   open: boolean;
   s: MessageSettings;
@@ -607,6 +614,7 @@ function Editor({
           s={s}
           salon={salon}
           panel={false}
+          official={official}
           onToggle={onToggle}
           onClose={onClose}
           onSaved={onSaved}
@@ -621,12 +629,13 @@ function EditorFor({
   k,
   onToggle,
   confirmed,
+  official,
   ...props
 }: Omit<React.ComponentProps<typeof MessageEditor>, "k"> & { k: MessageKey; onToggle: (on: boolean) => void }) {
   if (k === "replies") return <RepliesEditor {...props} onToggle={onToggle} />;
   // O 2º aviso não abre editor: a linha dele só liga e desliga
   if (k === "second") return null;
-  return <MessageEditor {...props} k={k} confirmed={confirmed} />;
+  return <MessageEditor {...props} k={k} confirmed={confirmed} official={official} />;
 }
 
 function Segmented<T extends string | boolean>({
