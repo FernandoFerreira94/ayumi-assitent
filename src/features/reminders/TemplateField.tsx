@@ -75,12 +75,13 @@ export function TemplateField({
   tall?: boolean;
   invalid?: boolean;
 }) {
+  const { ref, fieldProps } = field;
   return (
     <label className="grid min-w-0 gap-1 text-sm font-bold">
       {label}
       <textarea
-        ref={field.ref}
-        {...field.fieldProps}
+        ref={ref}
+        {...fieldProps}
         rows={tall ? 8 : 4}
         maxLength={TEMPLATE_MAX}
         aria-invalid={invalid}

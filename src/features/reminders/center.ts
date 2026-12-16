@@ -8,20 +8,19 @@ import { DEFAULT_REPLY, type ReplyKind } from "./text";
  */
 export const MESSAGE_GROUPS: { title: string; hint: string; icon: IconName; tint: Tint; keys: MessageKey[] }[] = [
   { title: "Ao agendar", hint: "Logo que você marca", icon: "calendar", tint: "lavender", keys: ["booking"] },
-  { title: "Lembretes", hint: "Antes do horário", icon: "clock", tint: "orange", keys: ["first", "second", "deposit"] },
+  {
+    title: "Lembretes",
+    hint: "Antes do horário",
+    icon: "clock",
+    tint: "orange",
+    keys: ["first", "second", "replies", "deposit"],
+  },
   {
     title: "Mudanças no horário",
     hint: "Quando você mexe no horário",
     icon: "reschedule",
     tint: "blue",
     keys: ["reschedule", "cancel"],
-  },
-  {
-    title: "Respostas do cliente",
-    hint: "Quando ele responde 1, 2 ou 3",
-    icon: "chat",
-    tint: "green",
-    keys: ["replies"],
   },
 ];
 
@@ -32,7 +31,7 @@ export const MESSAGE_NAME: Record<MessageKey, string> = {
   deposit: "Sinal pendente",
   reschedule: "Remarcação",
   cancel: "Cancelamento",
-  replies: "Respostas",
+  replies: "Respostas do cliente",
 };
 
 /** A frase debaixo do título da folha. */

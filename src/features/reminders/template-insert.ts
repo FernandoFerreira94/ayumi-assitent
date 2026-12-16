@@ -30,7 +30,12 @@ export function varsFor(key: MessageKey): TemplateVar[] {
 }
 
 /** Troca a seleção pelo dado. `null` quando passaria do limite: não corta a chave no meio. */
-export function insertToken(text: string, start: number, end: number, token: string): { text: string; caret: number } | null {
+export function insertToken(
+  text: string,
+  start: number,
+  end: number,
+  token: string,
+): { text: string; caret: number } | null {
   const next = text.slice(0, start) + token + text.slice(end);
   if (next.length > TEMPLATE_MAX) return null;
   return { text: next, caret: start + token.length };
