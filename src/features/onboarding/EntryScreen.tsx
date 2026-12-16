@@ -139,7 +139,7 @@ export function EntryScreen({
               {tag}
             </span>
           ) : null}
-          <h1 ref={heading} tabIndex={-1} className="text-2xl font-bold leading-tight outline-none">
+          <h1 ref={heading} tabIndex={-1} className="text-2xl font-bold leading-tight !outline-none">
             {title}
           </h1>
           {text ? <p className="text-[15px] font-semibold leading-snug text-muted">{text}</p> : null}

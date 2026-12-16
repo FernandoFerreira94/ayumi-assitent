@@ -27,6 +27,7 @@ import {
 import type { MessageKey, MessageSettings } from "./core";
 import { MessagesHowItWorks } from "./MessagesHowItWorks";
 import { MessagesPhone } from "./MessagesPhone";
+import { BubbleText } from "./BubbleText";
 import { fallbackOf, lockedPart, previewFor, SAMPLE, sampleNow, templateOf, type MessageDraft } from "./preview";
 import {
   DEFAULT_BOOKING,
@@ -157,7 +158,7 @@ export function MessagesCenter({
           Assim o cliente recebe o lembrete, {s.hours} h antes
         </p>
         <p className="ml-auto min-w-0 max-w-[94%] whitespace-pre-wrap break-words rounded-2xl rounded-br-sm bg-chat-out px-3.5 py-2.5 text-sm font-semibold leading-5">
-          {bookingPreview}
+          <BubbleText text={bookingPreview} salon={salon} />
         </p>
       </div>
     ) : null
@@ -923,7 +924,7 @@ function EditorForm({
           className="ml-auto min-w-0 max-w-[94%] whitespace-pre-wrap break-words rounded-2xl rounded-br-sm bg-chat-out px-3.5 py-2.5 text-sm font-semibold leading-5"
           aria-live="polite"
         >
-          {preview}
+          <BubbleText text={preview} salon={salon} />
         </p>
         {locked ? (
           <p className="flex items-start gap-1.5 text-xs font-semibold text-muted">
