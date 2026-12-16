@@ -313,7 +313,29 @@ export const whatsappMetaAccounts = pgTable("whatsapp_meta_accounts", {
   quality: text("quality"),
   connectedAt: timestamp("connected_at", { withTimezone: true }),
   templatesSyncedAt: timestamp("templates_synced_at", { withTimezone: true }),
+  /** Preenchido quando a Meta encerra o acesso (evento da conta); nada sai até reconectar. */
+  disconnectedAt: timestamp("disconnected_at", { withTimezone: true }),
+  disconnectReason: text("disconnect_reason"),
+  appSyncedAt: timestamp("app_synced_at", { withTimezone: true }),
+  templatesNotifiedAt: timestamp("templates_notified_at", { withTimezone: true }),
+  verifiedName: text("verified_name"),
 });
+
+/** Estado de cada modelo do catálogo na conta da Meta do salão (`key` é o `TemplateKey`). */
+export const whatsappMetaTemplates = pgTable(
+  "whatsapp_meta_templates",
+  {
+    tenantId: uuid("tenant_id")
+      .notNull()
+      .references(() => tenants.id, { onDelete: "cascade" }),
+    key: text("key").notNull(),
+    status: text("status").notNull(),
+    category: text("category"),
+    rejectedReason: text("rejected_reason"),
+    updatedAt: timestamp("updated_at", { withTimezone: true }).notNull().defaultNow(),
+  },
+  (t) => [primaryKey({ columns: [t.tenantId, t.key] })],
+);
 
 export const serviceCategories = pgTable("service_categories", {
   id: uuid("id").primaryKey().defaultRandom(),

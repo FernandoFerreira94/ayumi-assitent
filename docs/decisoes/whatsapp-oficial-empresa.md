@@ -150,4 +150,23 @@ Regras de sempre: nada do Empresa vai para a main antes de validar tudo local; m
 - Qualidade do número cai (bloqueios das clientes): a Meta reduz o limite de envio; mostrar a qualidade na tela de conexão.
 - Token revogado pela dona no Facebook: vira `Offline`, mesma tela de reconectar de hoje.
 
+## 8. Parte 2: telas (aprovada em 14/12/2026)
+
+Prancha aprovada: `Projetos/bubbly/prancha-whatsapp-oficial.html` (fora do repositório). O que ela muda neste documento:
+
+- **Conversa com a janela fechada:** em vez do `convite_conversa` (§3 item 3), a dona escreve no Bubbly e o botão abre a conversa no WhatsApp Business dela com o texto pronto. O convite tenderia a ser cobrado como marketing; pelo app não há cobrança. O modelo `convite_conversa` sai.
+- **Modelo novo `preco_alterado`** (nome, serviço, data, hora, valor), para o aviso de preço novo chegar fora da janela.
+- **Texto enviado pelo app do celular** volta para a conversa pelo evento `smb_message_echoes`. Ele não abre a janela de 24h.
+- **Aviso só sai por modelo se ele estiver aprovado e na categoria esperada.** A correção de texto recusado é da Bubbly, não da dona.
+- **Nomes na Meta levam o prefixo `bubbly_`**, para não bater com modelo que o salão já tenha.
+
+Regras da Meta conferidas na documentação oficial em 14/12/2026 (corrigem a D1 e a D4):
+
+- Desde 01/10/2026 o texto livre dentro das 24h é cobrado depois de 1.000 mensagens por mês por número, e o modelo de utilidade dentro da janela também é cobrado. O "sem custo" da D1 não vale mais.
+- Coexistência: app WhatsApp Business 2.24.17 ou mais novo; o `/register` é pulado; o evento final traz só o `waba_id`; contatos e histórico precisam ser sincronizados em até 24h (`smb_app_data`), senão o salão refaz a conexão. Listas de transmissão ficam só para leitura.
+- A Meta desconecta o número com cerca de 14 dias sem uso do celular (`account_update`, `PARTNER_REMOVED`, `PRIMARY_INACTIVITY`).
+- O texto do modelo não pode começar nem terminar com variável.
+
+Ainda sem confirmação: os R$ 0,32 do marketing na tabela oficial em reais.
+
 Fontes da cobrança (D1): [Meta, visão geral de parceiros](https://developers.facebook.com/documentation/business-messaging/whatsapp/solution-providers/overview/), [Meta, onboarding como Tech Provider](https://developers.facebook.com/documentation/business-messaging/whatsapp/embedded-signup/onboarding-customers-as-a-tech-provider), [Meta, linhas de crédito](https://developers.facebook.com/documentation/business-messaging/whatsapp/solution-providers/share-and-revoke-credit-lines/), [FAQ do Embedded Signup](https://developers.secure.facebook.com/docs/whatsapp/embedded-signup/faq).

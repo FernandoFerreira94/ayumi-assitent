@@ -726,6 +726,11 @@ export function BookingFlow({
               </>
             ) : null}
           </form>
+          {tooClose ? null : (
+            <p className="text-center text-sm font-semibold text-muted">
+              Ao agendar, você aceita receber avisos deste horário pelo WhatsApp.
+            </p>
+          )}
           {bar(
             tooClose ? (
               <button type="button" onClick={() => go("slot")} className="btn-tint min-h-13 w-full rounded-2xl px-5 font-bold">

@@ -18,6 +18,8 @@ describe("TeamSetupCard", () => {
     render(<TeamSetupCard steps={steps} doneCount={3} accepted={2} />);
     expect(screen.getByText("3 de 7")).toBeInTheDocument();
     expect(screen.getByRole("progressbar")).toHaveAttribute("aria-valuenow", "3");
+    expect(screen.queryByRole("link")).not.toBeInTheDocument(); // começa recolhido
+    fireEvent.click(screen.getByRole("button", { name: /Monte sua equipe/ }));
     expect(screen.getByText("2 aceitaram")).toBeInTheDocument();
     const next = screen.getByRole("link", { name: /Papel e vínculo/ });
     expect(next).toHaveAttribute("aria-current", "step");
@@ -28,6 +30,7 @@ describe("TeamSetupCard", () => {
 
   it("Fazer depois dispensa e atualiza a tela", async () => {
     render(<TeamSetupCard steps={steps} doneCount={3} accepted={0} />);
+    fireEvent.click(screen.getByRole("button", { name: /Monte sua equipe/ }));
     fireEvent.click(screen.getByRole("button", { name: "Fazer depois" }));
     await waitFor(() => expect(dismiss).toHaveBeenCalled());
     expect(refresh).toHaveBeenCalled();

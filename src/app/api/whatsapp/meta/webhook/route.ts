@@ -5,6 +5,7 @@ import { readProof } from "@/features/deposit-proofs/read";
 import { loadWaTenant, messagingForTenant, tenantIdByPhoneNumberId } from "@/features/messaging/provider";
 import { applyDeliveries } from "@/features/messaging/delivery";
 import { parseMetaWebhook, verifyMetaSignature } from "@/features/messaging/meta-webhook";
+import { applyMetaEvents, parseMetaEvents } from "@/features/messaging/meta-events";
 import { pushFromEnv } from "@/features/push/webpush";
 import { getDb } from "@/db/client";
 import { errCode } from "@/lib/log";
@@ -48,6 +49,7 @@ export async function POST(req: Request) {
   try {
     // phone_number_id sem salão Meta (desconectado, apagado): ignorado, 200 sem reenvio
     const { inbound, deliveries } = await parseMetaWebhook(body, tenantIdByPhoneNumberId);
+    await applyMetaEvents(parseMetaEvents(body), pushFromEnv());
     if (deliveries.length) await applyDeliveries(deliveries);
     let handled = 0;
     for (const msg of inbound) {
