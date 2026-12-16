@@ -13,6 +13,7 @@ import { loadWaTenant, messagingForTenant } from "./provider";
 import { overDailyLimit } from "./quota";
 import { isJpeg, MAX_MESSAGE, MAX_PHOTO_BYTES, photoBody, sendDirect, sendDirectImage } from "./send";
 import { listConversation, markRead, recordMessage, type ConversationMessage } from "./store";
+import { loadHandoff, type Handoff } from "./window";
 import { errCode } from "@/lib/log";
 import { inClientScope, scopeFor } from "@/features/clients/scope";
 import type { Tx } from "@/db/client";
@@ -88,7 +89,6 @@ export async function sendClientPhoto(clientId: string, form: FormData): Promise
     if (!cli.phone) return fail("NO_PHONE");
     if (limited) return fail("RATE_LIMITED");
     const wa = await loadWaTenant(getDb(), tenantId);
-    // Salão na Meta ainda não tem envio de foto (sendImage ausente) e cai em WHATSAPP_OFFLINE
     const res = await sendDirectImage(wa ? await messagingForTenant(wa) : null, cli.phone, jpeg, caption);
     if (!res.ok) {
       console.error(JSON.stringify({ level: "error", msg: "client_photo_failed", code: res.code }));
@@ -104,7 +104,9 @@ export async function sendClientPhoto(clientId: string, form: FormData): Promise
 }
 
 /** Conversa com a cliente para a folha; abrir marca as recebidas como lidas (somem do sino). */
-export async function loadConversation(clientId: string): Promise<ActionResult<ConversationMessage[]>> {
+export async function loadConversation(
+  clientId: string,
+): Promise<ActionResult<{ messages: ConversationMessage[]; handoff: Handoff | null }>> {
   const me = await requireTenant();
   const id = clientIdOnly.safeParse(clientId);
   if (!id.success) return fail("VALIDATION");
@@ -112,7 +114,10 @@ export async function loadConversation(clientId: string): Promise<ActionResult<C
     const conversation = await withTenant(me.tenantId, async (tx) => {
       if (!(await mayTalkTo(tx, me, id.data))) return null;
       await markRead(tx, id.data);
-      return listConversation(tx, id.data);
+      return {
+        messages: await listConversation(tx, id.data),
+        handoff: await loadHandoff(tx, me.tenantId, id.data, new Date()),
+      };
     });
     return conversation ? ok(conversation) : fail("NOT_ALLOWED");
   } catch {

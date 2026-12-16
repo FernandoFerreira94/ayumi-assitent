@@ -134,3 +134,25 @@ describe("Meta (WhatsApp Cloud API)", () => {
     await expect(r({ code: 131026, message: "Undeliverable" })).rejects.toThrow(/^131026$/);
   });
 });
+
+describe("Meta: foto", () => {
+  it("sobe a mídia e manda como imagem com legenda", async () => {
+    const f = vi
+      .fn()
+      .mockResolvedValueOnce({ ok: true, status: 200, json: async () => ({ id: "media-1" }) })
+      .mockResolvedValueOnce(ok("wamid.F"));
+    expect(await mk(f).sendImage!(to, "aGk=", "olha")).toEqual({ id: "wamid.F" });
+    expect(f.mock.calls[0][0]).toBe("https://graph.facebook.com/v99.0/1234567890/media");
+    const form = f.mock.calls[0][1].body as FormData;
+    expect(form.get("messaging_product")).toBe("whatsapp");
+    expect(form.get("type")).toBe("image/jpeg");
+    expect(JSON.parse(f.mock.calls[1][1].body)).toMatchObject({ type: "image", image: { id: "media-1", caption: "olha" } });
+  });
+  it("janela fechada não sobe a mídia; erro no upload segue a mesma tradução", async () => {
+    const f = vi.fn().mockResolvedValue(fail(401, 190));
+    await expect(mk(f, false).sendImage!(to, "aGk=", "")).rejects.toThrow("window_closed");
+    expect(f).not.toHaveBeenCalled();
+    await expect(mk(f).sendImage!(to, "aGk=", "")).rejects.toThrow(MessagingOfflineError);
+    expect(f).toHaveBeenCalledTimes(1);
+  });
+});
