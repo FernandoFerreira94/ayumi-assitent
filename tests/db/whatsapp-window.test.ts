@@ -10,6 +10,7 @@ d("lastInboundAt (Postgres real)", () => {
   let A: string, B: string, clientA: string, clientB: string;
   let withTenant: typeof import("@/db/client").withTenant;
   let lastInboundAt: typeof import("@/features/messaging/window").lastInboundAt;
+  let loadHandoff: typeof import("@/features/messaging/window").loadHandoff;
   const phone = "+5511933334444";
   const now = new Date("2026-12-09T12:00:00Z");
   const ago = (h: number) => new Date(now.getTime() - h * 3_600_000);
@@ -21,7 +22,7 @@ d("lastInboundAt (Postgres real)", () => {
 
   beforeAll(async () => {
     ({ withTenant } = await import("@/db/client"));
-    ({ lastInboundAt } = await import("@/features/messaging/window"));
+    ({ lastInboundAt, loadHandoff } = await import("@/features/messaging/window"));
     admin = postgres(url!, { max: 1 });
     await admin`truncate tenants cascade`;
     [{ id: A }] = await admin`insert into tenants (name, whatsapp_instance) values ('Salão A', 'win-a') returning id`;
@@ -54,5 +55,18 @@ d("lastInboundAt (Postgres real)", () => {
     const at = await withTenant(A, (tx) => lastInboundAt(tx, A, phone));
     expect(at?.getTime()).toBe(ago(2).getTime());
     expect((await withTenant(B, (tx) => lastInboundAt(tx, B, phone)))?.getTime()).toBe(ago(0.5).getTime());
+  });
+
+  it("handoff: só no salão Meta, com telefone e janela fechada", async () => {
+    const handoff = (at = now, client = clientA) => withTenant(A, (tx) => loadHandoff(tx, A, client, at));
+    const later = (h: number) => new Date(ago(2).getTime() + h * 3_600_000);
+    expect(await handoff(later(30))).toBeNull(); // QR code
+    await admin`update tenants set whatsapp_provider = 'meta' where id = ${A}`;
+    expect(await handoff(new Date(later(24).getTime() - 60_000))).toBeNull();
+    expect(await handoff(later(24))).toEqual({ phoneDigits: "5511933334444", everWrote: true });
+    const [{ id: quiet }] = await admin`insert into clients (tenant_id, name, phone_e164) values (${A}, 'Lu', '+5511955556666') returning id`;
+    expect(await handoff(now, quiet)).toEqual({ phoneDigits: "5511955556666", everWrote: false });
+    const [{ id: noPhone }] = await admin`insert into clients (tenant_id, name) values (${A}, 'Sem') returning id`;
+    expect(await handoff(now, noPhone)).toBeNull();
   });
 });

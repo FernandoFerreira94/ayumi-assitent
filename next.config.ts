@@ -37,6 +37,11 @@ const PAY_CSP = [
   "form-action 'self'",
 ].join("; ");
 
+// Ajustes > WhatsApp: o cadastro oficial (Embedded Signup) carrega o SDK e a janela da Meta. Só nesta página.
+const META_CSP = CSP.replace("script-src 'self' 'unsafe-inline'", "script-src 'self' 'unsafe-inline' https://connect.facebook.net https://*.facebook.com")
+  .replace("connect-src 'self'", "connect-src 'self' https://connect.facebook.net https://*.facebook.com")
+  .concat("; frame-src https://*.facebook.com");
+
 const SECURITY_HEADERS = [
   { key: "Strict-Transport-Security", value: "max-age=63072000; includeSubDomains" },
   { key: "X-Frame-Options", value: "DENY" },
@@ -65,6 +70,7 @@ const nextConfig: NextConfig = {
     return [
       { source: "/:path*", headers: SECURITY_HEADERS },
       { source: "/p/:token", headers: [{ key: "Content-Security-Policy", value: PAY_CSP }, ...PAY_HEADERS] },
+      { source: "/ajustes/whatsapp", headers: [{ key: "Content-Security-Policy", value: META_CSP }] },
       { source: "/admin", headers: ADMIN_HEADERS },
       { source: "/admin/:path*", headers: ADMIN_HEADERS },
     ];

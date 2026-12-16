@@ -133,7 +133,7 @@ export function EntryScreen({
           )}
         </div>
         <header className="grid gap-2 px-1 pt-4 text-center">
-          <h1 ref={heading} tabIndex={-1} className="text-2xl font-bold leading-tight outline-none">
+          <h1 ref={heading} tabIndex={-1} className="text-2xl font-bold leading-tight !outline-none">
             {title}
           </h1>
           {how ? <HowSheet title={title}>{how}</HowSheet> : null}

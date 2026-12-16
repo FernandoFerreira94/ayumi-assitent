@@ -1,6 +1,6 @@
 import { and, eq, max } from "drizzle-orm";
 import type { Tx } from "@/db/client";
-import { clients, messages } from "@/db/schema";
+import { clients, messages, tenants } from "@/db/schema";
 
 /** Janela de atendimento do WhatsApp oficial: só dá para mandar texto livre até 24h depois da última mensagem da cliente. */
 export const WINDOW_MS = 24 * 60 * 60 * 1000;
@@ -25,4 +25,20 @@ export async function lastInboundAt(tx: Tx, tenantId: string, phoneE164: string)
       ),
     );
   return row?.at ?? null;
+}
+
+/** A conversa precisa sair pelo app do WhatsApp (salão no oficial com a janela fechada). */
+export type Handoff = { phoneDigits: string; everWrote: boolean };
+
+/** null = segue pelo campo normal (QR code, sem telefone ou janela aberta). */
+export async function loadHandoff(tx: Tx, tenantId: string, clientId: string, now: Date): Promise<Handoff | null> {
+  const [row] = await tx
+    .select({ provider: tenants.whatsappProvider, phone: clients.phoneE164 })
+    .from(clients)
+    .innerJoin(tenants, eq(tenants.id, clients.tenantId))
+    .where(and(eq(clients.id, clientId), eq(clients.tenantId, tenantId)));
+  // Cliente anonimizada guarda "anon:<id>", que não é telefone
+  if (row?.provider !== "meta" || !row.phone || !/^\+\d+$/.test(row.phone)) return null;
+  const last = await lastInboundAt(tx, tenantId, row.phone);
+  return isWindowOpen(last, now) ? null : { phoneDigits: row.phone.slice(1), everWrote: last !== null };
 }

@@ -6,7 +6,7 @@ const meta = (withAccount: boolean): WaTenant => ({
   id: "t2",
   provider: "meta",
   instance: null,
-  meta: withAccount ? { phoneNumberId: "123", wabaId: null, accessToken: "cifrado" } : null,
+  meta: withAccount ? { phoneNumberId: "123", wabaId: null, accessToken: "cifrado", disconnectedAt: null } : null,
 });
 const evoEnv = { EVOLUTION_URL: "http://evo.local", EVOLUTION_API_KEY: "k" } as unknown as NodeJS.ProcessEnv;
 
