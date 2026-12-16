@@ -60,7 +60,7 @@ Para ser direto: **não existe tela de aprovação/liberação** (nem na `main`,
 
 ## Mensagens editáveis
 
-Todas em **Ajustes > Mensagens** (`/ajustes/mensagens`, `reminders/MessagesCenter.tsx`), com prévia, "Restaurar padrão" e partes automáticas travadas com cadeado (link de pagamento, opções 1/2/3). Variáveis: `{nome}`, `{servico}`, `{dia}`, `{hora}`, `{valor}`, `{sinal}`, `{estabelecimento}`, `{endereco}`, `{mapa}`.
+Todas em **Ajustes > Mensagens** (`/ajustes/mensagens`, `reminders/MessagesCenter.tsx`), com prévia, "Voltar ao texto original" e partes automáticas travadas com cadeado (link de pagamento, opções 1/2/3). Variáveis: `{nome}`, `{servico}`, `{dia}`, `{hora}`, `{valor}`, `{sinal}`, `{estabelecimento}`, `{endereco}`, `{mapa}`.
 
 - **Ao agendar:** Agendamento (diz "agendado", nunca "confirmado").
 - **Lembretes:** 1º aviso (padrão 24 h antes), 2º aviso (padrão 3 h antes), Sinal pendente (no lugar do lembrete quando falta o sinal).
