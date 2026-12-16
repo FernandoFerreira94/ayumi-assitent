@@ -12,6 +12,7 @@ import { Switch } from "@/components/ui/Switch";
 import type { ActionResult } from "@/lib/errors";
 import { useMediaQuery } from "@/lib/use-media";
 import { sessionMessageLine } from "@/features/wallet/session-use";
+import { renderTemplate, TEMPLATE_OF_MESSAGE } from "@/features/messaging/templates";
 import { saveMessage, saveMessagePrefs, setMessageOn } from "./actions";
 import {
   activeSummary,
@@ -79,6 +80,7 @@ export function MessagesCenter({
   address,
   compact = false,
   extra,
+  official = false,
 }: {
   settings: MessageSettings;
   salonName: string;
@@ -91,6 +93,8 @@ export function MessagesCenter({
   compact?: boolean;
   /** Bloco no fim da lista (Ajustes > Mensagens põe a Leitura das respostas). */
   extra?: React.ReactNode;
+  /** WhatsApp oficial: fora das 24h sai o texto padrão aprovado pela Meta. */
+  official?: boolean;
 }) {
   const router = useRouter();
   const [s, setS] = useState(initial);
@@ -293,6 +297,7 @@ export function MessagesCenter({
               s={s}
               salon={salon}
               panel
+              official={official}
               confirmed={confirmed}
               onDraft={setDraft}
               onClose={() => {
@@ -363,6 +368,7 @@ export function MessagesCenter({
         open={editing.open}
         s={s}
         salon={salon}
+        official={official}
         onClose={() => setEditing({ ...editing, open: false })}
         onSaved={(next) => {
           setS(next);
@@ -648,9 +654,11 @@ function Editor({
   open,
   s,
   salon,
+  official,
   onClose,
   onSaved,
 }: {
+  official: boolean;
   k: MessageKey;
   open: boolean;
   s: MessageSettings;
@@ -661,7 +669,7 @@ function Editor({
   return (
     <SheetShell open={open} onClose={onClose} title={MESSAGE_NAME[k]} description={whenLabel(k, s)}>
       {/* A chave remonta o formulário a cada mensagem aberta (estado novo, sem resto da anterior) */}
-      {open ? <EditorForm key={k} k={k} s={s} salon={salon} onClose={onClose} onSaved={onSaved} /> : null}
+      {open ? <EditorForm key={k} k={k} s={s} salon={salon} official={official} onClose={onClose} onSaved={onSaved} /> : null}
     </SheetShell>
   );
 }
@@ -671,6 +679,7 @@ function EditorForm({
   s,
   salon,
   panel = false,
+  official,
   confirmed: confirmedProp,
   onDraft,
   onClose,
@@ -679,6 +688,7 @@ function EditorForm({
   k: MessageKey;
   s: MessageSettings;
   salon: SalonMessageOpts;
+  official: boolean;
   /** Desktop: editor fixo ao lado da lista; a prévia e o "Prévia para" ficam no celular ao lado */
   panel?: boolean;
   /** No painel, quem escolhe "Não confirmou/Já confirmou" é o celular */
@@ -850,6 +860,13 @@ function EditorForm({
         />
       ) : null}
 
+      {official && TEMPLATE_OF_MESSAGE[k] ? (
+        <div>
+          <p className="font-bold">Seu texto</p>
+          <p className="text-sm font-semibold text-muted">Sai quando o cliente falou com você nas últimas 24h.</p>
+        </div>
+      ) : null}
+
       <TemplateArea
         label={
           k === "replies" ? `Texto da resposta ${REPLY_TABS.find((t) => t.kind === tab)!.label}` : "Texto da mensagem"
@@ -866,6 +883,26 @@ function EditorForm({
           O {"{dia}"} já escreve “hoje”, “amanhã” ou a data. Tire o “hoje”/“amanhã” do texto para não repetir (e não
           ficar errado no aviso da véspera).
         </p>
+      ) : null}
+
+      {official && TEMPLATE_OF_MESSAGE[k] ? (
+        <section aria-label="Texto padrão" className="grid gap-2 rounded-3xl border border-line p-4">
+          <h3 className="font-bold">Texto padrão</h3>
+          <p className="text-sm font-semibold text-muted">
+            Sai nos outros casos. É aprovado pela Meta e não dá para editar.
+          </p>
+          <p className="ml-auto min-w-0 max-w-[94%] whitespace-pre-wrap break-words rounded-2xl rounded-br-sm bg-chat-out px-3.5 py-2.5 text-sm font-semibold leading-5">
+            {renderTemplate(TEMPLATE_OF_MESSAGE[k]!, {
+              nome: "Marina",
+              data: "amanhã",
+              hora: "15:00",
+              servico: "Manicure",
+              salao: salon.name ?? "",
+              valor: "R$ 40,00",
+              link: "o link de pagamento",
+            })}
+          </p>
+        </section>
       ) : null}
 
       {withReplies ? (

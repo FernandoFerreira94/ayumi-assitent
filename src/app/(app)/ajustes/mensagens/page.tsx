@@ -4,6 +4,9 @@ import { PageShell } from "@/components/ui/PageShell";
 import { getDb, withTenant } from "@/db/client";
 import { tenants } from "@/db/schema";
 import { BirthdayOfferCard } from "@/features/clients/BirthdayOfferCard";
+import { countBirthdaysInMonth } from "@/features/clients/birthday-data";
+import { usesOfficialWhatsApp } from "@/features/whatsapp/official";
+import { todayStr } from "@/lib/dates";
 import { PackageNudgeCard } from "@/features/wallet/PackageNudgeCard";
 import { getMessageSettings } from "@/features/reminders/core";
 import { MessagesCenter } from "@/features/reminders/MessagesCenter";
@@ -32,6 +35,15 @@ export default async function MensagensPage() {
       })
       .from(tenants).where(eq(tenants.id, tenantId)),
   ]);
+  // WhatsApp oficial: textos padrão na tela e o custo do aniversário (o do mês que vem, no calendário de Brasília)
+  const official = await usesOfficialWhatsApp(tenantId);
+  const nextMonth = (Number(todayStr().slice(5, 7)) % 12) + 1;
+  const cost = official
+    ? {
+        monthLabel: new Intl.DateTimeFormat("pt-BR", { month: "long", timeZone: "UTC" }).format(Date.UTC(2024, nextMonth - 1, 1)),
+        count: await withTenant(tenantId, (tx) => countBirthdaysInMonth(tx, nextMonth)),
+      }
+    : null;
   return (
     <PageShell back backDesktop backHref="/ajustes" title="Mensagens" wide>
       <section id="mensagens" aria-label="Mensagens no WhatsApp" className="min-w-0 scroll-mt-6">
@@ -39,10 +51,11 @@ export default async function MensagensPage() {
           settings={messages}
           salonName={salon?.name ?? ""}
           address={salon?.address ?? ""}
+          official={official}
           extra={
             <>
               <div id="aniversario" className="scroll-mt-6">
-                <BirthdayOfferCard pct={salon?.offerPct ?? null} days={salon?.offerDays ?? 30} autoSend={salon?.autoSend ?? false} profileLink={salon?.profileLink ?? false} />
+                <BirthdayOfferCard pct={salon?.offerPct ?? null} days={salon?.offerDays ?? 30} autoSend={salon?.autoSend ?? false} profileLink={salon?.profileLink ?? false} cost={cost} />
               </div>
               <div id="saldo-pacote" className="scroll-mt-6">
                 <PackageNudgeCard enabled={salon?.packageNudge ?? false} />

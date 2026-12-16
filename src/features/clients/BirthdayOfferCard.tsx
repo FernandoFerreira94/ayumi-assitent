@@ -6,9 +6,13 @@ import { SubmitButton } from "@/components/feedback/SubmitButton";
 import { notify } from "@/components/feedback/toast";
 import { IconTile } from "@/components/ui/Icon";
 import { Switch } from "@/components/ui/Switch";
+import { MARKETING_MESSAGE_CENTS } from "@/features/messaging/costs";
+import { Sheet } from "@/features/whatsapp/Sheet";
 import { saveBirthdayAutoSend, saveBirthdayOffer, saveProfileLink } from "./birthday-actions";
 import { DEFAULT_OFFER_PCT, OFFER_DAYS, OFFER_PCT, parseOffer } from "./birthday-gift-rules";
 import { fieldClass } from "./ContactFields";
+
+const money = (cents: number) => (cents / 100).toLocaleString("pt-BR", { style: "currency", currency: "BRL" });
 
 /**
  * Ajustes > Mensagens > grupo "Aniversário": o presente de desconto que acompanha o parabéns. Ligado, o parabéns
@@ -20,13 +24,17 @@ export function BirthdayOfferCard({
   days,
   autoSend,
   profileLink,
+  cost,
 }: {
   pct: number | null;
   days: number;
   autoSend: boolean;
   profileLink: boolean;
+  /** WhatsApp oficial: o parabéns é cobrado pela Meta, então ligar pede confirmação. Nulo = liga direto. */
+  cost?: { monthLabel: string; count: number } | null;
 }) {
   const router = useRouter();
+  const [asking, setAsking] = useState(false);
   const [on, setOn] = useState(pct !== null);
   const [pctRaw, setPctRaw] = useState(String(pct ?? DEFAULT_OFFER_PCT));
   const [daysRaw, setDaysRaw] = useState(String(days));
@@ -94,8 +102,48 @@ export function BirthdayOfferCard({
               {auto ? "Às 9h o WhatsApp manda o parabéns sozinho." : "Você manda o parabéns quando quiser."}
             </p>
           </div>
-          <Switch checked={auto} busy={pending} onChange={saveAuto} label="Parabéns automático" />
+          <Switch
+            checked={auto}
+            busy={pending}
+            onChange={(next) => (next && cost ? setAsking(true) : saveAuto(next))}
+            label="Parabéns automático"
+          />
         </div>
+        {cost ? (
+          <Sheet
+            open={asking}
+            title="Ligar mensagem de aniversário?"
+            onClose={() => setAsking(false)}
+            actions={
+              <>
+                <button
+                  type="button"
+                  className="btn-glass min-h-13 rounded-full px-5 font-bold"
+                  onClick={() => {
+                    setAsking(false);
+                    saveAuto(true);
+                  }}
+                >
+                  Ligar aniversário
+                </button>
+                <button type="button" className="btn-tint min-h-13 rounded-full px-5 font-bold" onClick={() => setAsking(false)}>
+                  Deixar desligado
+                </button>
+              </>
+            }
+          >
+            <p>
+              A Meta trata esta mensagem como promoção e cobra mais caro: cerca de{" "}
+              <strong>{money(MARKETING_MESSAGE_CENTS)} por cliente</strong>.
+            </p>
+            {cost.count > 0 ? (
+              <p className="text-muted">
+                Você tem {cost.count} {cost.count === 1 ? "aniversariante" : "aniversariantes"} em {cost.monthLabel}, cerca de{" "}
+                {money(cost.count * MARKETING_MESSAGE_CENTS)}.
+              </p>
+            ) : null}
+          </Sheet>
+        ) : null}
         <div className="flex items-center justify-between gap-3 border-t border-line pt-3">
           <div className="min-w-0">
             <p className="font-bold">Pedir o aniversário no 1º agendamento</p>

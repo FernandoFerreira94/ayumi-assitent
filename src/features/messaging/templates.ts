@@ -1,3 +1,4 @@
+import type { MessageKey } from "@/features/reminders/core";
 /**
  * Catálogo dos modelos que o Bubbly cria na conta da Meta de cada salão. Arquivo puro (sem banco nem rede):
  * a criação, o envio e as telas leem daqui. A posição {{n}} segue a ordem de `TEMPLATE_VARS`.
@@ -102,3 +103,13 @@ export function renderTemplate(k: TemplateKey, vars: Record<string, string>): st
 export function isSendable(k: TemplateKey, row: { status: string; category: string | null } | undefined): boolean {
   return row?.status === "APPROVED" && row.category === TEMPLATES[k].category;
 }
+
+/** Modelo que sai no lugar de cada texto de Ajustes > Mensagens fora das 24h (respostas saem sempre com a janela aberta). */
+export const TEMPLATE_OF_MESSAGE: Partial<Record<MessageKey, TemplateKey>> = {
+  booking: "agendamento_confirmado",
+  first: "lembrete",
+  second: "lembrete",
+  deposit: "cobranca",
+  reschedule: "remarcacao",
+  cancel: "cancelamento",
+};
