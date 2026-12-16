@@ -12,6 +12,8 @@ export const ERROR_MESSAGES = {
   WHATSAPP_OFFLINE: "O WhatsApp está desconectado. Reconecte para enviar mensagens.",
   WINDOW_CLOSED: "Faz mais de 24h que este cliente não escreve. Envie pelo app do WhatsApp.",
   TEMPLATE_NOT_READY: "A Meta ainda não aprovou este aviso. Ele começa a sair quando for aprovado.",
+  WHATSAPP_NOT_FINISHED: "A conexão não terminou. Nada mudou no seu WhatsApp.",
+  WHATSAPP_NUMBER_IN_USE: "Este número já está conectado a outro estabelecimento no Bubbly.",
   CLIENT_OPTED_OUT: "Este cliente pediu para não receber mensagens automáticas (respondeu SAIR).",
   APPOINTMENT_CLOSED: "Este horário já passou ou não está mais em aberto.",
   MESSAGE_JUST_SENT: "Essa mensagem acabou de sair agora. Abra de novo para ver.",
