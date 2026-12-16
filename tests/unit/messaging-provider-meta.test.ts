@@ -19,7 +19,7 @@ beforeAll(async () => {
     id: "t-meta",
     provider: "meta",
     instance: null,
-    meta: { phoneNumberId: "pn-1", wabaId: "waba-1", accessToken: await writeToken(FAKE) },
+    meta: { phoneNumberId: "pn-1", wabaId: "waba-1", accessToken: await writeToken(FAKE), disconnectedAt: null },
   };
 });
 afterEach(() => {

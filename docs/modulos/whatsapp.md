@@ -116,6 +116,9 @@ Número de WhatsApp **da própria Bubbly**, separado dos salões, para quem cheg
 - O webhook da Evolution traduz a instância em `tenantId` uma vez (`tenantIdByInstance`, em `messaging/provider.ts`; instância sem salão = 200 `ignored`). `InboundText`, `DeliveryUpdate`, `handleInbound` (`portFor(tenantId)`) e `fetchMedia(tenantId, id)` trabalham só com `tenantId`.
 - `adminForTenant(wa)` (estado, número, desconectar) serve status do shell, sugestão de telefone, resumo do admin, limpeza pós-cancelamento e exclusão de conta. Pareamento (`whatsapp/actions`) e `repointWebhooks` do worker seguem em `adminFromEnv` (só Evolution). Meta (Tarefa 7): `metaAdmin` em `messaging/meta-admin.ts` (`GET /{phone-number-id}?fields=status,display_phone_number`, `CONNECTED` = `open`, 401/190 = `close`, resto = `connecting`; `disconnect` = `DELETE /{waba-id}/subscribed_apps`, 404 e token já recusado contam como feito, e depois apaga a linha de `whatsapp_meta_accounts`). Precisa de `META_GRAPH_VERSION`, mas não da flag (desconectar sempre pode). Salão Meta com `whatsapp_instance` antiga: o `disconnect` também faz logout e remove a instância na Evolution (erro ignorado), e `tenantIdByInstance` só roteia salão `evolution` (instância antiga de salão Meta = 200 `ignored` no webhook da Evolution).
 
+## Acesso encerrado pela Meta, 16/12
+- `whatsapp_meta_accounts.disconnected_at` (migration `0148`): preenchido = a Meta encerrou o acesso. O provedor não envia (`messagingForTenant` devolve null) e `state()` responde `close` sem consultar a Meta.
+
 ## Janela de 24h (WhatsApp oficial), 09/12
 
 - `messaging/window.ts`: `isWindowOpen(lastInboundAt, now)` (aberta só com menos de 24h; exatamente 24h fecha) e `lastInboundAt(tx, tenantId, phoneE164)` (maior `messages.created_at` com `direction='in'` da cliente com esse telefone no salão; mensagem `out` ou de outro salão não conta).

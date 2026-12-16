@@ -313,6 +313,12 @@ export const whatsappMetaAccounts = pgTable("whatsapp_meta_accounts", {
   quality: text("quality"),
   connectedAt: timestamp("connected_at", { withTimezone: true }),
   templatesSyncedAt: timestamp("templates_synced_at", { withTimezone: true }),
+  /** Preenchido quando a Meta encerra o acesso (evento da conta); nada sai até reconectar. */
+  disconnectedAt: timestamp("disconnected_at", { withTimezone: true }),
+  disconnectReason: text("disconnect_reason"),
+  appSyncedAt: timestamp("app_synced_at", { withTimezone: true }),
+  templatesNotifiedAt: timestamp("templates_notified_at", { withTimezone: true }),
+  verifiedName: text("verified_name"),
 });
 
 /** Estado de cada modelo do catálogo na conta da Meta do salão (`key` é o `TemplateKey`). */

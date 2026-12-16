@@ -18,7 +18,7 @@ export type WaTenant = {
   provider: "evolution" | "meta";
   instance: string | null;
   /** Token cifrado (`writeToken`); só é decifrado na hora de enviar. */
-  meta: { phoneNumberId: string; wabaId: string | null; accessToken: string } | null;
+  meta: { phoneNumberId: string; wabaId: string | null; accessToken: string; disconnectedAt: Date | null } | null;
 };
 
 const waTenantColumns = {
@@ -28,6 +28,7 @@ const waTenantColumns = {
   phoneNumberId: whatsappMetaAccounts.phoneNumberId,
   wabaId: whatsappMetaAccounts.wabaId,
   accessToken: whatsappMetaAccounts.accessToken,
+  disconnectedAt: whatsappMetaAccounts.disconnectedAt,
 };
 
 function toWaTenant(r: {
@@ -37,13 +38,14 @@ function toWaTenant(r: {
   phoneNumberId: string | null;
   wabaId: string | null;
   accessToken: string | null;
+  disconnectedAt: Date | null;
 }): WaTenant {
   return {
     id: r.id,
     provider: r.provider === "meta" ? "meta" : "evolution",
     instance: r.instance,
     meta: r.phoneNumberId && r.accessToken
-        ? { phoneNumberId: r.phoneNumberId, wabaId: r.wabaId, accessToken: r.accessToken }
+        ? { phoneNumberId: r.phoneNumberId, wabaId: r.wabaId, accessToken: r.accessToken, disconnectedAt: r.disconnectedAt }
         : null,
   };
 }
@@ -84,7 +86,7 @@ export async function messagingForTenant(t: WaTenant, env = process.env): Promis
   if (t.provider === "evolution") return t.instance ? messagingForInstance(t.instance, env) : null;
   // Meta: só com a chave geral ligada e a versão da Graph API configurada (senão o salão fica sem porta)
   const graphVersion = env.META_GRAPH_VERSION;
-  if (env.WHATSAPP_META_ENABLED !== "1" || !graphVersion || !t.meta) return null;
+  if (env.WHATSAPP_META_ENABLED !== "1" || !graphVersion || !t.meta || t.meta.disconnectedAt) return null;
   const accessToken = await readToken(t.meta.accessToken).catch(() => null);
   if (!accessToken) return null;
   return metaMessaging({
@@ -167,7 +169,8 @@ function metaAdminForTenant(t: WaTenant, env: NodeJS.ProcessEnv): TenantWaAdmin 
       legacyEvolution: evo && t.instance ? { admin: evo, instance: t.instance } : undefined,
     });
   return {
-    state: async () => (await build(true)).state(),
+    // A Meta já encerrou o acesso: não há o que perguntar a ela
+    state: async () => (account.disconnectedAt ? "close" : (await build(true)).state()),
     number: async () => (await build(true)).number(),
     disconnect: async () => {
       const token = await readToken(account.accessToken).catch(() => null);
