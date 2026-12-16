@@ -1,10 +1,11 @@
 import "server-only";
 import { randomInt } from "node:crypto";
 import { eq } from "drizzle-orm";
-import { getDb, withTenant } from "@/db/client";
+import { getDb } from "@/db/client";
 import { tenants, whatsappMetaAccounts } from "@/db/schema";
 import { writeToken } from "@/features/google/token-crypto";
 import { graphCall, MetaGraphError } from "@/features/messaging/meta-graph";
+import { requestAppData } from "@/features/messaging/meta-sync";
 import { submitTemplates, syncTemplates, type MetaAccount } from "@/features/messaging/meta-templates";
 
 type Env = Record<string, string | undefined>;
@@ -67,15 +68,7 @@ async function afterConnect(a: MetaAccount, onApp: boolean, fetchImpl: typeof fe
   }
   if (!onApp) return;
   try {
-    for (const sync_type of ["smb_app_state_sync", "history"]) {
-      await graphCall(
-        { graphVersion: a.graphVersion, token: a.token, method: "POST", path: `/${a.phoneNumberId}/smb_app_data`, body: { messaging_product: "whatsapp", sync_type } },
-        fetchImpl,
-      );
-    }
-    await withTenant(a.tenantId, (tx) =>
-      tx.update(whatsappMetaAccounts).set({ appSyncedAt: new Date() }).where(eq(whatsappMetaAccounts.tenantId, a.tenantId)),
-    );
+    await requestAppData(a, fetchImpl);
   } catch (e) {
     warn("smb_app_data", e);
   }

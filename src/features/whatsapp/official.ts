@@ -4,6 +4,7 @@ import { getDb, withTenant } from "@/db/client";
 import { tenants, whatsappMetaAccounts, whatsappMetaTemplates } from "@/db/schema";
 import { getPlan } from "@/features/billing/plans";
 import { liveSubscription, loadSubscriptions } from "@/features/billing/view";
+import { IN_REVIEW } from "@/features/messaging/meta-events";
 import type { TemplateKey } from "@/features/messaging/notice";
 import { isSendable, TEMPLATES, UTILITY_KEYS } from "@/features/messaging/templates";
 
@@ -35,8 +36,6 @@ export type OfficialView = {
 };
 
 const QUALITY: Record<string, OfficialView["quality"]> = { GREEN: "Boa", YELLOW: "Atenção", RED: "Ruim" };
-/** Status da Meta em que a análise ainda não terminou. */
-const IN_REVIEW = new Set(["PENDING", "IN_APPEAL"]);
 
 function signupConfig(env: Env): OfficialView["signup"] {
   const { META_APP_ID: appId, META_ES_CONFIG_ID: configId, META_GRAPH_VERSION: graphVersion } = env;
