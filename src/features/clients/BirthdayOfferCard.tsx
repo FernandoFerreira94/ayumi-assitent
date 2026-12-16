@@ -118,7 +118,7 @@ export function BirthdayOfferCard({
               <>
                 <button
                   type="button"
-                  className="btn-glass min-h-13 rounded-full px-5 font-bold"
+                  className="btn-tint min-h-13 rounded-full px-5 font-bold"
                   onClick={() => {
                     setAsking(false);
                     saveAuto(true);
@@ -126,7 +126,7 @@ export function BirthdayOfferCard({
                 >
                   Ligar aniversário
                 </button>
-                <button type="button" className="btn-tint min-h-13 rounded-full px-5 font-bold" onClick={() => setAsking(false)}>
+                <button type="button" className="min-h-11 rounded-full px-5 font-bold text-primary-text" onClick={() => setAsking(false)}>
                   Deixar desligado
                 </button>
               </>

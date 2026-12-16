@@ -14,8 +14,10 @@ import type { OfficialView } from "./official";
 
 const NOT_FINISHED = "A janela da Meta foi fechada antes do fim. Nada mudou no seu WhatsApp.";
 const BOX = "glass grid gap-3 rounded-[1.75rem] px-5 py-4";
-const PRIMARY = "btn-glass flex min-h-13 items-center justify-center rounded-full px-5 font-bold disabled:opacity-60";
-const SECONDARY = "btn-tint min-h-11 rounded-full px-4 font-bold disabled:opacity-60";
+const PRIMARY = "btn-tint flex min-h-13 items-center justify-center rounded-full px-5 font-bold disabled:opacity-60";
+const SECONDARY = "btn-glass min-h-11 rounded-full px-4 font-bold disabled:opacity-60";
+const LINK = "min-h-11 rounded-full px-4 font-bold text-primary-text";
+const DANGER = "min-h-11 rounded-full px-4 font-bold text-fail";
 // Navegação completa de propósito: só este documento tem a política que libera o SDK da Meta
 const CONNECT_URL = "/ajustes/whatsapp?conectar=1";
 
@@ -161,7 +163,7 @@ export function OfficialCard({ view, autoOpen }: { view: OfficialView; autoOpen?
           </dl>
         )}
         {view.pending || rejected ? (
-          <button type="button" className={SECONDARY} onClick={() => setSheet("notices")}>
+          <button type="button" className={LINK} onClick={() => setSheet("notices")}>
             Ver avisos
           </button>
         ) : null}
@@ -169,7 +171,7 @@ export function OfficialCard({ view, autoOpen }: { view: OfficialView; autoOpen?
           <p className="text-muted">Abra o WhatsApp no celular toda semana para o número não desconectar.</p>
         )}
         {retry}
-        <button type="button" className={SECONDARY} onClick={() => setSheet("disconnect")}>
+        <button type="button" className={DANGER} onClick={() => setSheet("disconnect")}>
           Desconectar
         </button>
       </>

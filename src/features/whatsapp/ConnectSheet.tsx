@@ -46,7 +46,7 @@ export function ConnectSheet({
         <>
           <button
             type="button"
-            className="btn-glass min-h-13 rounded-full px-5 font-bold disabled:opacity-60"
+            className="btn-tint min-h-13 rounded-full px-5 font-bold disabled:opacity-60"
             disabled={sdk !== "ready" || busy}
             aria-busy={busy}
             onClick={() => void openEmbeddedSignup(signup).then(onSignup)}
@@ -55,7 +55,7 @@ export function ConnectSheet({
           </button>
           <Link
             href="/ajustes/mensagens"
-            className="btn-tint flex min-h-13 items-center justify-center rounded-full px-5 font-bold"
+            className="flex min-h-11 items-center justify-center rounded-full px-5 font-bold text-primary-text"
           >
             Revisar mensagens
           </Link>

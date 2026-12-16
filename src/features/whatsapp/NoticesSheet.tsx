@@ -26,7 +26,7 @@ export function NoticesSheet({
       title="Avisos"
       onClose={onClose}
       actions={
-        <button type="button" className="btn-tint min-h-13 rounded-full px-5 font-bold" onClick={onClose}>
+        <button type="button" className="btn-glass min-h-13 rounded-full px-5 font-bold" onClick={onClose}>
           Fechar
         </button>
       }
