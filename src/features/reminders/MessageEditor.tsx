@@ -65,7 +65,7 @@ export function MessageEditor({
       case "booking":
         return { ...s, bookingTemplate: own };
       case "first":
-        return { ...s, hours: Number(hours), reminderTemplate: own };
+        return { ...s, hours: Number(hours), reminderTemplate: own, secondTemplate: own };
       case "deposit":
         return { ...s, depositTemplate: own };
       case "reschedule":
