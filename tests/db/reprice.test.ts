@@ -31,7 +31,9 @@ vi.mock("@/features/messaging/evolution", () => ({
       sendNotice: async (to: string, n: NoticeLike) => {
         (await import("@/features/messaging/notice")).assertNoticeVars(n);
         notices.push(n);
-        return p.sendText(to, n.text);
+        // fora da janela a Meta manda o modelo aprovado, não o texto livre
+        state.sent.push(`${to}|${n.text}`);
+        return { id: `r${state.sent.length}` };
       },
     };
   },
@@ -108,21 +110,17 @@ d("preço novo nos horários já marcados (Postgres real)", () => {
     expect(await admin`select id from messages where tenant_id = ${T}`).toHaveLength(1);
   });
 
-  // Review Focus 5: o aviso de preço não tem modelo na Meta; com a janela fechada a cliente não é avisada
-  it("janela fechada (sendText recusa window_closed): notified 0 e nenhuma mensagem gravada", async () => {
+  it("janela fechada: o aviso sai como modelo preco_alterado", async () => {
     await admin`update services set price_cents = 9900 where id = ${S}`;
     const before = (await admin`select id from messages where tenant_id = ${T}`).length;
-    const sentBefore = state.sent.length;
-    const noticesBefore = notices.length;
     state.windowClosed = true;
     try {
       const res = await applyServicePrice(S, [free], true);
-      expect(res).toMatchObject({ ok: true, data: { changed: 1, notified: 0 } });
+      expect(res).toMatchObject({ ok: true, data: { changed: 1, notified: 1 } });
     } finally {
       state.windowClosed = false;
     }
-    expect(state.sent).toHaveLength(sentBefore);
-    expect(notices).toHaveLength(noticesBefore); // continua em sendText: não vira sendNotice
-    expect(await admin`select id from messages where tenant_id = ${T}`).toHaveLength(before);
+    expect(notices.at(-1)).toMatchObject({ kind: "preco_alterado", vars: { nome: "Ana", servico: "Limpeza de pele", data: "10/03", hora: "14h", valor: "R$ 99" } });
+    expect(await admin`select id from messages where tenant_id = ${T}`).toHaveLength(before + 1);
   });
 });
