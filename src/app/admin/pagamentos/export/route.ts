@@ -8,7 +8,7 @@ import { METHOD_LABEL, PAY_STATUS } from "@/features/admin/ui/format";
 const money = (c: number | null) => (c === null ? null : (c / 100).toFixed(2).replace(".", ","));
 const day = new Intl.DateTimeFormat("pt-BR", { timeZone: "America/Sao_Paulo", day: "2-digit", month: "2-digit", year: "numeric" });
 
-/** CSV do mês para o contador/Excel. Só admin com código em dia; cada exportação fica no registro de acessos. */
+/** CSV do mês para o contador/Excel. Só admin; cada exportação fica no registro de acessos. */
 export async function GET(req: Request) {
   const { userId } = await requireAdmin();
   const now = new Date();

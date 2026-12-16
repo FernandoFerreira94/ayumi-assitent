@@ -2,18 +2,18 @@
 
 Atualizado em 07/12/2026 (main em #384).
 
-**Em linguagem simples:** é um painel secreto só do dono do Bubbly, protegido por código de segurança. Mostra quantos estabelecimentos usam o app, quais estão parados, quantas mensagens saíram e, quando a cobrança chegar, quem paga.
+**Em linguagem simples:** é um painel secreto só do dono do Bubbly, aberto só pelo login da conta do dono. Mostra quantos estabelecimentos usam o app, quais estão parados, quantas mensagens saíram e, quando a cobrança chegar, quem paga.
 
 **Finalidade:** painel pessoal do dono do produto (só ele) para acompanhar assinaturas, pagamentos e receita do Bubbly. Plano: `docs/superpowers/plans/2026-11-15-dashboard-dono.md`. Bloco 1 = acesso seguro (feito); Bloco 3 = telas (feito; visão geral com números reais desde 23/11, cobrança vazia até o Bloco 2); Bloco 2 = views de leitura reais (espera as tabelas de cobrança chegarem na main; em 07/12 ainda não chegaram: `BILLING_LIVE = false`, não há assinatura do Bubbly nem cobrança do salão no código, só o Mercado Pago do sinal do salão, ver [plataforma.md](plataforma.md)).
 
 **Menu do painel (`AdminNav`):** Visão geral, Assinantes, Pagamentos (os dois vazios por enquanto), Uso, Suporte, Avisos, Respostas, Feedback e Segurança.
 
 ## Arquivos
-- Regras puras: `features/admin/access.ts` (`isPlatformAdmin`, lê `ADMIN_USER_IDS`), `features/admin/step-up-rules.ts` (janela de 7 dias, trava de 5 erros em 15 min).
-- Banco: `features/admin/step-up.ts` (`admin_step_up`; `withStepUpSlot` = uma tentativa de código por vez por admin, com `pg_try_advisory_xact_lock`: tentativas em paralelo voltam `ADMIN_STEP_UP_BUSY` em vez de furar a trava; `countOtherSessions`/`deleteOtherSessions`), `features/admin/audit.ts` (`admin_audit_log`, rótulos pt-BR).
-- Porta única: `features/admin/guard.ts` (`requireAdmin`: sessão → admin? senão `notFound()` → 2FA ligado? senão `/admin/ativar-2fa` → step-up válido? senão `/admin/verificar`). `requireAdminWithoutTwoFactor` só para a ativação.
-- Actions: `features/admin/actions.ts` (`verifyAdminCode`, `startTwoFactorSetup`, `confirmTwoFactorSetup`, `regenerateBackupCodes` (exige o código do app na hora: com 7 dias de acesso, sessão roubada não gera códigos novos), `endOtherSessions` (Segurança → Aparelhos conectados; derruba também as sessões do app do salão da mesma conta)).
-- Telas: `app/admin/layout.tsx` (sem banco, sem menu; `robots: noindex`), `app/admin/page.tsx` (visão geral), `assinantes` (`?salao=<id>` abre o detalhe), `pagamentos` (`?mes=YYYY-MM`) + `pagamentos/export/route.ts` (CSV), `uso`, `suporte`, `avisos`, `respostas`, `feedback`, `error.tsx`, `verificar`, `ativar-2fa`, `seguranca`. UI em `features/admin/ui/*` (`AdminNav` no visual do `SideNav`, `AdminShell`, `CodeForm`, `TwoFactorSetup`, `BackupCodes`, `RegenerateCodes`).
+- Regras puras: `features/admin/access.ts` (`isPlatformAdmin`, lê `ADMIN_USER_IDS`).
+- Banco: `features/admin/sessions.ts` (`countOtherSessions`/`deleteOtherSessions`), `features/admin/audit.ts` (`admin_audit_log`, rótulos pt-BR).
+- Porta única: `features/admin/guard.ts` (`requireAdmin`: sessão → admin? senão `notFound()`). Desde 16/12 não há código do autenticador no painel.
+- Actions: `features/admin/actions.ts` (`endOtherSessions`: Segurança → Aparelhos conectados; derruba também as sessões do app do salão da mesma conta).
+- Telas: `app/admin/layout.tsx` (sem banco, sem menu; `robots: noindex`), `app/admin/page.tsx` (visão geral), `assinantes` (`?salao=<id>` abre o detalhe), `pagamentos` (`?mes=YYYY-MM`) + `pagamentos/export/route.ts` (CSV), `uso`, `suporte`, `avisos`, `respostas`, `feedback`, `error.tsx`, `seguranca`. UI em `features/admin/ui/*` (`AdminNav` no visual do `SideNav`, `AdminShell`).
 - Auth: `lib/auth.ts` (plugin `twoFactor` + hook que deixa `/two-factor/*` só para admin), `lib/auth-client.ts` (`twoFactorClient`), `app/login/LoginForm.tsx` (passo "Código" quando o login por senha volta com `twoFactorRedirect`).
 - Cabeçalhos: `next.config.ts` (`/admin` e `/admin/:path*`: `Cache-Control: no-store`, `X-Robots-Tag: noindex, nofollow`, `Referrer-Policy: no-referrer`). `proxy.ts`: sem login, `/admin*` vira 404 (não manda para o login).
 
@@ -45,19 +45,16 @@ Atualizado em 07/12/2026 (main em #384).
 
 ## Tabelas (migration `0041_admin_access.sql`, sem GRANT para `app_user`)
 - `user."twoFactorEnabled"` e `"twoFactor"` (plugin do Better Auth; segredo e códigos cifrados pelo próprio plugin com o `BETTER_AUTH_SECRET`). Apagar o usuário apaga o 2FA (cascade).
-- `admin_step_up(session_id → session.id ON DELETE CASCADE, user_id, verified_at)`: logout apaga a verificação.
-- `admin_audit_log(user_id, action, target, ip, created_at)`: `view_overview`, `view_security`, `step_up_ok`, `step_up_failed`, `2fa_enabled`, `backup_codes_regenerated` `view_subscribers`, `view_subscriber`, `view_payments`, `export_payments`, `courtesy_granted` (target = id do estabelecimento).
-- Retenção (`features/retention/run.ts`, worker diário): `admin_audit_log` > 365 dias e `admin_step_up` > 7 dias.
+- `admin_step_up`: sem uso desde 16/12 (a tabela fica; linhas antigas somem com a sessão).
+- `admin_audit_log(user_id, action, target, ip, created_at)`: `view_overview`, `view_security`, `support_phone_changed`, `view_subscribers`, `view_subscriber`, `view_payments`, `export_payments`, `courtesy_granted` (target = id do estabelecimento).
+- Retenção (`features/retention/run.ts`, worker diário): `admin_audit_log` > 365 dias. Ações antigas do 2FA (`step_up_*`, `2fa_enabled`, `backup_codes_regenerated`) continuam com rótulo até saírem.
 
-## 2FA (resultado da Task 0, Better Auth 1.7.18, lido no código do plugin)
-- (a) Login pelo Google **não** é parado: o hook do plugin só olha `/sign-in/email|username|phone-number`. Por isso o `/admin` faz step-up próprio.
-- (b) `auth.api.verifyTOTP` com sessão aberta confere o código **sem criar sessão** (no caminho com sessão o plugin não conta tentativas: a trava de 5 erros/15 min é nossa, pelas linhas `step_up_failed`). Exceção: no **primeiro** código (ativação) o plugin liga `twoFactorEnabled` e **troca a sessão** (cookie novo). Por isso a ativação não grava o step-up e manda para `/admin/verificar`.
-- (c) `enableTwoFactor` exige senha. Com `allowPasswordless: true`, quem só entra pelo Google ativa sem senha; quem tem senha precisa digitá-la (campo opcional na tela; erro `ADMIN_PASSWORD_REQUIRED`). Mesma regra para gerar códigos novos.
-- (d) Efeito colateral: com 2FA ligado, o **login por e-mail e senha** do dono pede o código logo depois da senha (`twoFactorRedirect`); o `LoginForm` mostra o passo "Código de acesso" (`authClient.twoFactor.verifyTotp` ou `verifyBackupCode`).
-- Hook `before` no `auth.ts`: com sessão, `/two-factor/*` só para quem está em `ADMIN_USER_IDS` (outra pessoa recebe 404); sem sessão, só `verify-totp` e `verify-backup-code` (passo do login).
+## 2FA
+- **Desde 16/12 o `/admin` depende só da conta Google do dono; proteja essa conta com a verificação em duas etapas do Google.**
+- Ficaram o plugin `twoFactor` do Better Auth, o passo "Código de acesso" do `LoginForm`, o hook de `/two-factor/*` e as colunas/tabelas. Assim, entrar com e-mail e senha na conta do dono ainda pede o código; entrar com o Google não pede nada.
 
 ## Depois do login
-- Todo login (senha, código 2FA, Google `callbackURL`, app da loja `NativeBridge`, e `/login` com sessão no `proxy.ts`) passa por `app/entrar/route.ts`: dono (`isPlatformAdmin`) vai ao `/admin` (o `requireAdmin` segue pedindo 2FA/step-up), o resto ao `/agenda`; sem sessão, `/login?sessao=invalida` (evita laço). Regra pura em `features/admin/landing.ts`. O redirect usa `Location` relativo: `request.url` em route handler no Railway é `localhost:8080` (bug de 18/11, login do Google caía no localhost). Abrir o app depois (start_url `/agenda`) não redireciona.
+- Todo login (senha, código de acesso, Google `callbackURL`, app da loja `NativeBridge`, e `/login` com sessão no `proxy.ts`) passa por `app/entrar/route.ts`: dono (`isPlatformAdmin`) vai ao `/admin` (quem barra os outros é o `requireAdmin`), o resto ao `/agenda`; sem sessão, `/login?sessao=invalida` (evita laço). Regra pura em `features/admin/landing.ts`. O redirect usa `Location` relativo: `request.url` em route handler no Railway é `localhost:8080` (bug de 18/11, login do Google caía no localhost). Abrir o app depois (start_url `/agenda`) não redireciona.
 - Sair no tablet/desktop: `components/nav/SideNavSignOut.tsx` no pé do menu lateral do app (`SideNav`) e do `/admin` (`AdminNav`), com diálogo de confirmação; usa `signOutAndReload` de `SignOutButton.tsx` (o mesmo do menu do celular).
 
 ## Configuração
@@ -67,5 +64,5 @@ Atualizado em 07/12/2026 (main em #384).
 ## Cuidados
 - Toda leitura, action e página de `/admin` chama `requireAdmin()` (o layout não roda de novo a cada navegação). Menu (`AdminNav`) só dentro de página, depois do guard, para não revelar o painel.
 - Com `cacheComponents`, o guard roda dentro do `Suspense` do layout: o 404 de quem está logado e não é admin vem como tela "Não encontramos isto" (meta `noindex`); o status HTTP 404 de verdade só no caso sem login (proxy).
-- Nunca logar código, segredo, código de recuperação, e-mail ou nome. Erros com `errCode(e)`.
+- Nunca logar código, segredo, telefone, e-mail ou nome. Erros com `errCode(e)`.
 - O painel só lê, com a exceção da cortesia (`grantCourtesyAdminAction`, acima), que escreve em `billing_courtesy_grants`/`billing_subscriptions` e pausa a cobrança no MP por `grantCourtesy`, sempre depois de `requireAdmin` e com registro em `admin_audit_log`.
