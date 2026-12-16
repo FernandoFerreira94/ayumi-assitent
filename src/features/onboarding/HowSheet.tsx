@@ -21,7 +21,7 @@ export function HowSheet({ title, children }: { title: string; children: ReactNo
           className={sheetClass(
             side,
             "fixed inset-x-0 bottom-0 mx-auto max-h-[85dvh] max-w-[520px] rounded-t-3xl pt-4 outline-none",
-            "sheet z-50 flex flex-col",
+            "sheet sheet-solid z-50 flex flex-col",
           )}
         >
           <SidePanelClose />
