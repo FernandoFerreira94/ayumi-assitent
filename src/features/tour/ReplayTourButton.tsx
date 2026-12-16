@@ -2,9 +2,18 @@
 
 import { useSyncExternalStore } from "react";
 import { Icon } from "@/components/ui/Icon";
+import { resetPageTours } from "./actions";
+import { forgetClosedPageTours } from "./PageTour";
 import { startTour } from "./Tour";
 
 const noop = () => () => {};
+
+/** Os tours das páginas também voltam; o do app abre na hora, sem esperar o banco. */
+function replay() {
+  forgetClosedPageTours();
+  void resetPageTours();
+  startTour();
+}
 
 /**
  * Reabre o tour (Ajustes > Este aparelho). Vem desabilitado no HTML do servidor e até a página hidratar: um toque
@@ -19,7 +28,7 @@ export function ReplayTourButton() {
   return (
     <button
       type="button"
-      onClick={startTour}
+      onClick={replay}
       disabled={!hydrated}
       className="btn-glass inline-flex min-h-12 w-full items-center justify-center gap-2 rounded-full px-5 text-sm font-bold disabled:opacity-60"
     >

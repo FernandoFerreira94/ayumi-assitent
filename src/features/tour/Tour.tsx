@@ -4,7 +4,7 @@ import { usePathname, useRouter } from "next/navigation";
 import { useCallback, useEffect, useId, useLayoutEffect, useRef, useState } from "react";
 import { Mascot } from "@/components/brand/Mascot";
 import { finishTour } from "./actions";
-import { TOUR_STEPS, unionBox, type Box } from "./steps";
+import { TOUR_STEPS, unionBox, type Box, type TourStep } from "./steps";
 
 /** No desktop a barra do rodapé existe no DOM mas está escondida: o tour olha só o que aparece. */
 const firstVisible = (selector: string) =>
@@ -39,44 +39,16 @@ function measure(selector: string | undefined): Box | null {
 }
 
 /**
- * Tour de primeiro acesso: escurece a tela, recorta o destaque e a Bolha explica num cartão. São só 2 balões (o peso
- * fica na entrada de primeiro acesso) e sempre dá para pular. Nos passos "tap" só o destaque recebe toque e o toque
- * real avança.
+ * Tour de primeiro acesso. São só 2 balões (o peso fica na entrada de primeiro acesso) e sempre dá para pular.
  */
 export function Tour({ autoStart }: { autoStart: boolean }) {
-  // O layout persiste entre telas: abre sozinho só na primeira montagem
-  const [step, setStep] = useState<number | null>(autoStart ? 0 : null);
-  const [box, setBox] = useState<Box | null>(null);
-  const router = useRouter();
-  const pathname = usePathname();
-  const titleId = useId();
-  const primaryRef = useRef<HTMLButtonElement>(null);
-  const current = step === null ? null : TOUR_STEPS[step];
-
-  const close = useCallback(() => {
-    setStep(null);
-    // Fecha o leque se o tour terminou com ele aberto (o FanNav escuta Escape na janela)
-    window.dispatchEvent(new KeyboardEvent("keydown", { key: "Escape" }));
-    void finishTour();
-  }, []);
-
-  const next = useCallback(() => {
-    setStep((s) => {
-      if (s === null) return null;
-      const n = s + 1;
-      return n < TOUR_STEPS.length ? n : s;
-    });
-  }, []);
+  // O layout persiste entre telas: abre sozinho só na primeira montagem. 0 = fechado; reabrir remonta no passo 1
+  const [run, setRun] = useState(autoStart ? 1 : 0);
 
   const begin = useCallback(() => {
     pendingStart = false;
-    setStep(0);
+    setRun((r) => r + 1);
   }, []);
-
-  // Passo com `path` acontece na sua tela; sem `path`, fica onde a pessoa está
-  useEffect(() => {
-    if (current?.path && pathname !== current.path) router.push(current.path);
-  }, [current, pathname, router]);
 
   useEffect(() => {
     window.addEventListener(START_TOUR, begin);
@@ -85,9 +57,45 @@ export function Tour({ autoStart }: { autoStart: boolean }) {
     return () => window.removeEventListener(START_TOUR, begin);
   }, [begin]);
 
+  const close = useCallback(() => {
+    setRun(0);
+    // Fecha o leque se o tour terminou com ele aberto (o FanNav escuta Escape na janela)
+    window.dispatchEvent(new KeyboardEvent("keydown", { key: "Escape" }));
+    void finishTour();
+  }, []);
+
+  return <TourPlayer key={run} steps={TOUR_STEPS} open={run > 0} onClose={close} />;
+}
+
+type PlayerProps = { steps: TourStep[]; open: boolean; onClose: () => void };
+
+/** Toca os passos de um tour. Cada abertura monta de novo, então começa no passo 1. */
+export function TourPlayer(props: PlayerProps) {
+  return props.open ? <Balloons {...props} /> : null;
+}
+
+/**
+ * Escurece a tela, recorta o destaque e a Bolha explica num cartão. Nos passos "tap" só o destaque recebe toque e o
+ * toque real avança.
+ */
+function Balloons({ steps, onClose }: PlayerProps) {
+  const [step, setStep] = useState(0);
+  const [box, setBox] = useState<Box | null>(null);
+  const router = useRouter();
+  const pathname = usePathname();
+  const titleId = useId();
+  const primaryRef = useRef<HTMLButtonElement>(null);
+  const current = steps[step];
+
+  const next = useCallback(() => setStep((s) => (s + 1 < steps.length ? s + 1 : s)), [steps]);
+
+  // Passo com `path` acontece na sua tela; sem `path`, fica onde a pessoa está
+  useEffect(() => {
+    if (current?.path && pathname !== current.path) router.push(current.path);
+  }, [current, pathname, router]);
+
   // Segue o destaque a cada quadro: ele anima (leque) e a página rola
   useLayoutEffect(() => {
-    if (!current) return;
     // querySelector("") lança SyntaxError: passo sem destaque (o primeiro e o último) não rola nada
     // Cartão alto (as mensagens) rola até o começo; o resto fica no meio da tela
     if (current.target) {
@@ -118,7 +126,7 @@ export function Tour({ autoStart }: { autoStart: boolean }) {
 
   // Passo "tap": o toque de verdade no destaque avança (a ação dele acontece normalmente)
   useEffect(() => {
-    if (!current || current.advance !== "tap" || !current.target) return;
+    if (current.advance !== "tap" || !current.target) return;
     const selector = current.target;
     const onClick = (e: MouseEvent) => {
       if ((e.target as Element | null)?.closest(selector)) setTimeout(next, 120);
@@ -128,22 +136,19 @@ export function Tour({ autoStart }: { autoStart: boolean }) {
   }, [current, next]);
 
   useEffect(() => {
-    if (!current) return;
     // Escape sintético (o que fecha o leque) não conta: só o da pessoa pula o tour
-    const onKey = (e: KeyboardEvent) => e.isTrusted && e.key === "Escape" && close();
+    const onKey = (e: KeyboardEvent) => e.isTrusted && e.key === "Escape" && onClose();
     window.addEventListener("keydown", onKey);
     return () => window.removeEventListener("keydown", onKey);
-  }, [current, close]);
+  }, [onClose]);
 
   useEffect(() => {
     primaryRef.current?.focus({ preventScroll: true });
   }, [step]);
 
-  if (!current || step === null) return null;
-
   // Sem o destaque na tela (outra página, leque fechado), o passo vira "next" para ninguém ficar preso
   const tapping = current.advance === "tap" && box !== null;
-  const last = step === TOUR_STEPS.length - 1;
+  const last = step === steps.length - 1;
   const vh = typeof window === "undefined" ? 800 : window.innerHeight;
   const cardBelow = box ? box.top + box.height / 2 < vh / 2 : false;
 
@@ -208,7 +213,7 @@ export function Tour({ autoStart }: { autoStart: boolean }) {
           </span>
           <div className="min-w-0 flex-1">
             <p className="text-xs font-bold text-muted">
-              {step + 1} de {TOUR_STEPS.length}
+              {step + 1} de {steps.length}
             </p>
             <h2 id={titleId} className="text-lg font-bold leading-tight">
               {current.title}
@@ -222,7 +227,11 @@ export function Tour({ autoStart }: { autoStart: boolean }) {
           {last ? (
             <span />
           ) : (
-            <button type="button" onClick={close} className="min-h-11 rounded-full px-4 text-sm font-bold text-muted">
+            <button
+              type="button"
+              onClick={onClose}
+              className="min-h-11 rounded-full px-4 text-sm font-bold text-muted"
+            >
               Pular
             </button>
           )}
@@ -232,7 +241,7 @@ export function Tour({ autoStart }: { autoStart: boolean }) {
             <button
               ref={primaryRef}
               type="button"
-              onClick={last ? close : next}
+              onClick={last ? onClose : next}
               className="btn-tint min-h-11 rounded-full px-5 text-sm font-bold"
             >
               {last ? "Entendi" : "Próximo"}

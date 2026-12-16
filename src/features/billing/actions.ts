@@ -565,10 +565,10 @@ export async function restartAccountAction(): Promise<ActionResult<{ redirect: s
         .update(billingSubscriptions)
         .set({ status: "expired", nextPaymentAt: null, updatedAt: now })
         .where(and(eq(billingSubscriptions.tenantId, tenantId), eq(billingSubscriptions.status, "canceled")));
-      // A entrada (horários, permissões, tour) recomeça: o estabelecimento voltou vazio
+      // A entrada (horários, permissões, tour e tours das páginas) recomeça: o estabelecimento voltou vazio
       if (!test)
         await tx.execute(
-          sql`update memberships set onboarding_done_at = null, tour_done_at = null where tenant_id = ${tenantId}`,
+          sql`update memberships set onboarding_done_at = null, tour_done_at = null, page_tours_seen = '{}' where tenant_id = ${tenantId}`,
         );
       return true;
     });
