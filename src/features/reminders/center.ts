@@ -35,6 +35,17 @@ export const MESSAGE_NAME: Record<MessageKey, string> = {
   replies: "Respostas",
 };
 
+/** A frase debaixo do título da folha. */
+export const MESSAGE_ABOUT: Record<MessageKey, string> = {
+  booking: "Confirma que o horário foi marcado",
+  first: "Lembra o cliente do horário",
+  second: "Igual ao 1º aviso, mais perto do horário",
+  deposit: "Lembra do sinal que falta",
+  reschedule: "Avisa o novo dia e horário",
+  cancel: "Avisa que o horário foi cancelado",
+  replies: "Quando ele responde ao aviso",
+};
+
 /** O que a cliente deixa de receber: aparece ao desativar e no editor desligado. */
 export const OFF_CONSEQUENCE: Record<MessageKey, string> = {
   booking:

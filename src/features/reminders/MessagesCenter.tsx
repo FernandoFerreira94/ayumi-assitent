@@ -4,7 +4,7 @@ import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { useActionState, useEffect, useRef, useState, useTransition } from "react";
 import { Drawer } from "vaul";
-import { SHEET_SCROLL, SidePanelClose, sheetClass, useSheetSide } from "@/components/ui/AdaptiveSheet";
+import { SHEET_SCROLL, sheetClass, useSheetSide } from "@/components/ui/AdaptiveSheet";
 import { SubmitButton } from "@/components/feedback/SubmitButton";
 import { notify } from "@/components/feedback/toast";
 import { Icon, IconTile } from "@/components/ui/Icon";
@@ -17,6 +17,7 @@ import {
   activeSummary,
   isEdited,
   isOn,
+  MESSAGE_ABOUT,
   MESSAGE_GROUPS,
   MESSAGE_NAME,
   OFF_CONSEQUENCE,
@@ -25,6 +26,7 @@ import {
   whenLabel,
 } from "./center";
 import type { MessageKey, MessageSettings } from "./core";
+import { MessageEditor } from "./MessageEditor";
 import { MessagesHowItWorks } from "./MessagesHowItWorks";
 import { MessagesPhone } from "./MessagesPhone";
 import { fallbackOf, lockedPart, previewFor, SAMPLE, sampleNow, templateOf, type MessageDraft } from "./preview";
@@ -174,10 +176,11 @@ export function MessagesCenter({
   );
 
   const groups = (
-    <div
-      className={`grid min-w-0 gap-3 ${compact ? "text-left" : ""}`}
-    >
-      {(compact ? [...SHOWN_GROUPS].sort((a, b) => Number(b.keys.includes("first")) - Number(a.keys.includes("first"))) : SHOWN_GROUPS).map((g) => {
+    <div className={`grid min-w-0 gap-3 ${compact ? "text-left" : ""}`}>
+      {(compact
+        ? [...SHOWN_GROUPS].sort((a, b) => Number(b.keys.includes("first")) - Number(a.keys.includes("first")))
+        : SHOWN_GROUPS
+      ).map((g) => {
         const on = g.keys.filter((k) => isOn(k, s)).length;
         return (
           <section key={g.title} aria-label={g.title} className="glass min-w-0 overflow-hidden rounded-[1.75rem]">
@@ -286,8 +289,8 @@ export function MessagesCenter({
               Todas as mensagens
             </button>
             <h2 className="text-2xl font-bold">{MESSAGE_NAME[selected]}</h2>
-            <p className="pb-2 text-sm font-semibold text-muted">{whenLabel(selected, s)}</p>
-            <EditorForm
+            <p className="pb-2 text-sm font-semibold text-muted">{MESSAGE_ABOUT[selected]}</p>
+            <EditorFor
               key={`${selected}-${version}`}
               k={selected}
               s={s}
@@ -464,7 +467,11 @@ function Row({
             ) : null}
           </span>
           <span className={`truncate text-sm font-semibold text-muted ${on ? "" : "italic"}`}>
-            {on ? (fixed ? "Igual ao 1º aviso, mais perto do horário" : rowPreview(k, s, salon)) : "O cliente não recebe"}
+            {on
+              ? fixed
+                ? "Igual ao 1º aviso, mais perto do horário"
+                : rowPreview(k, s, salon)
+              : "O cliente não recebe"}
           </span>
         </span>
         {fixed ? null : (
@@ -497,8 +504,15 @@ function SheetShell({
       <Drawer.Portal>
         <Drawer.Overlay className="fixed inset-0 z-40 bg-black/25" />
         <Drawer.Content className={sheetClass(side, SHEET_BOTTOM, "sheet z-50 flex flex-col")}>
-          <SidePanelClose />
-          <div className="px-5 md:px-0 md:pr-10">
+          <Drawer.Close
+            aria-label="Fechar"
+            className="absolute right-3 top-3 grid size-11 place-content-center rounded-full text-muted focus-visible:outline-2 focus-visible:outline-primary md:right-4 md:top-[max(env(safe-area-inset-top),16px)]"
+          >
+            <span aria-hidden="true" className="text-2xl leading-none">
+              ×
+            </span>
+          </Drawer.Close>
+          <div className="pl-5 pr-14 md:pl-0 md:pr-10">
             <Drawer.Title className="pb-0.5 text-xl font-bold">{title}</Drawer.Title>
             <Drawer.Description className="pb-3 text-sm font-semibold text-muted">{description}</Drawer.Description>
           </div>
@@ -659,11 +673,22 @@ function Editor({
   onSaved: (s: MessageSettings) => void;
 }) {
   return (
-    <SheetShell open={open} onClose={onClose} title={MESSAGE_NAME[k]} description={whenLabel(k, s)}>
+    <SheetShell open={open} onClose={onClose} title={MESSAGE_NAME[k]} description={MESSAGE_ABOUT[k]}>
       {/* A chave remonta o formulário a cada mensagem aberta (estado novo, sem resto da anterior) */}
-      {open ? <EditorForm key={k} k={k} s={s} salon={salon} onClose={onClose} onSaved={onSaved} /> : null}
+      {open ? <EditorFor key={k} k={k} s={s} salon={salon} panel={false} onClose={onClose} onSaved={onSaved} /> : null}
     </SheetShell>
   );
+}
+
+/** Cada assunto na sua folha. */
+function EditorFor(
+  props:
+    | React.ComponentProps<typeof MessageEditor>
+    | (Omit<React.ComponentProps<typeof MessageEditor>, "k"> & { k: "replies" | "second" }),
+) {
+  const { k } = props;
+  if (k === "replies" || k === "second") return <EditorForm {...props} k={k} />;
+  return <MessageEditor {...props} k={k} />;
 }
 
 function EditorForm({
