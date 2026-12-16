@@ -43,10 +43,10 @@ test.describe("prévia das mensagens com endereço", () => {
     viewport: { width: 375, height: 812 },
   });
 
-  test("a prévia com o link do mapa não estoura a largura no celular", async ({ page }) => {
+  test("a prévia com o cartão do mapa não estoura a largura no celular", async ({ page }) => {
     await page.goto("/ajustes/mensagens");
     await page.getByRole("button", { name: "Editar Agendamento" }).click();
-    await expect(page.getByRole("dialog").getByText(/google\.com\/maps/)).toBeVisible();
+    await expect(page.getByRole("dialog").getByRole("img", { name: /^Mapa:/ }).first()).toBeVisible();
     const { scrollWidth, clientWidth } = await page.evaluate(() => ({
       scrollWidth: document.documentElement.scrollWidth,
       clientWidth: document.documentElement.clientWidth,
