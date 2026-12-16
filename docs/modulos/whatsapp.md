@@ -116,6 +116,9 @@ Número de WhatsApp **da própria Bubbly**, separado dos salões, para quem cheg
 - O webhook da Evolution traduz a instância em `tenantId` uma vez (`tenantIdByInstance`, em `messaging/provider.ts`; instância sem salão = 200 `ignored`). `InboundText`, `DeliveryUpdate`, `handleInbound` (`portFor(tenantId)`) e `fetchMedia(tenantId, id)` trabalham só com `tenantId`.
 - `adminForTenant(wa)` (estado, número, desconectar) serve status do shell, sugestão de telefone, resumo do admin, limpeza pós-cancelamento e exclusão de conta. Pareamento (`whatsapp/actions`) e `repointWebhooks` do worker seguem em `adminFromEnv` (só Evolution). Meta (Tarefa 7): `metaAdmin` em `messaging/meta-admin.ts` (`GET /{phone-number-id}?fields=status,display_phone_number`, `CONNECTED` = `open`, 401/190 = `close`, resto = `connecting`; `disconnect` = `DELETE /{waba-id}/subscribed_apps`, 404 e token já recusado contam como feito, e depois apaga a linha de `whatsapp_meta_accounts`). Precisa de `META_GRAPH_VERSION`, mas não da flag (desconectar sempre pode). Salão Meta com `whatsapp_instance` antiga: o `disconnect` também faz logout e remove a instância na Evolution (erro ignorado), e `tenantIdByInstance` só roteia salão `evolution` (instância antiga de salão Meta = 200 `ignored` no webhook da Evolution).
 
+## Acesso encerrado pela Meta, 16/12
+- `whatsapp_meta_accounts.disconnected_at` (migration `0148`): preenchido = a Meta encerrou o acesso. O provedor não envia (`messagingForTenant` devolve null) e `state()` responde `close` sem consultar a Meta.
+
 ## Janela de 24h (WhatsApp oficial), 09/12
 
 - `messaging/window.ts`: `isWindowOpen(lastInboundAt, now)` (aberta só com menos de 24h; exatamente 24h fecha) e `lastInboundAt(tx, tenantId, phoneE164)` (maior `messages.created_at` com `direction='in'` da cliente com esse telefone no salão; mensagem `out` ou de outro salão não conta).
@@ -157,3 +160,11 @@ Número de WhatsApp **da própria Bubbly**, separado dos salões, para quem cheg
 - Só age com **um único** horário futuro (pendente/confirmado, sem aviso, sem link ainda por aprovar) e se a dona não escreveu para a cliente nas últimas 12 h (`OWNER_QUIET_HOURS`). Efeito: `reschedule_requested` + `reply_at`, `messages.intent/appointment_id`, push "X quer remarcar/cancelar". Nada é respondido à cliente (vale também de madrugada). `claimDue`/`claimNudges` já pulam esse status, então o 1º/2º aviso não saem.
 - Alerta: `features/loose-requests` (`listLooseRequests`, `keepLooseRequest`, `LooseRequestHost` montado no layout do app ao lado do `ProofHost`). Lista = `reschedule_requested` futuro, sem aviso, cuja última mensagem da cliente é pedido (cancel/reschedule). Botões: Resolver em Pendências, Ver conversa, Manter o horário (2º toque; volta a `pending_confirmation`, aviso sai normal), Decidir depois (até fechar o app). Recarrega ao abrir, ao voltar do 2º plano (2 min) e a cada troca de página; some quando a profissional remarca, cancela ou mantém.
 - Testes: `tests/unit/loose-request*.test.ts`, `tests/db/loose-request-inbound.test.ts`, `tests/db/loose-requests.test.ts`. Mudou aqui: Redeploy web (worker não muda).
+
+## WhatsApp oficial: conexão, modelos e telas, 16/12
+
+- Conexão: `features/whatsapp/meta-connect.ts` (troca o código da janela da Meta pelo token, grava a conta, cria os modelos), `meta-actions.ts`, `official.ts` (`usesOfficialWhatsApp` e o que a tela mostra, só do banco). Modelos e `whatsapp_meta_templates`: `features/messaging/meta-templates.ts` e `templates.ts`; só modelo aprovado sai.
+- Eventos: `meta-events.ts` e `meta-sync.ts` (estado dos modelos, número desconectado, mensagens enviadas pelo celular); o worker também confere. Variáveis e campos do webhook em `docs/CONFIGURACAO.md`.
+- Telas: Ajustes > WhatsApp usa `OfficialCard` + `ConnectSheet`, `NoticesSheet` e `Sheet` (folha no celular, diálogo no desktop). Quem não usa o oficial continua com o `WhatsAppCard`. Só `/ajustes/whatsapp` libera o SDK da Meta na CSP (`next.config.ts`).
+- Conversa com mais de 24h: `AppHandoff.tsx` troca o campo por "Abrir no WhatsApp" (`loadHandoff` em `window.ts`).
+- Testes: `tests/db/meta-*.test.ts`, `official-view.test.ts`, `tests/unit/official-card.test.tsx`, `chat-handoff.test.tsx`, `tests/e2e/whatsapp-oficial.spec.ts`.

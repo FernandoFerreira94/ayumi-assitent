@@ -19,7 +19,7 @@ beforeAll(async () => {
     id: "t-meta",
     provider: "meta",
     instance: null,
-    meta: { phoneNumberId: "pn-1", wabaId: "waba-1", accessToken: await writeToken(FAKE) },
+    meta: { phoneNumberId: "pn-1", wabaId: "waba-1", accessToken: await writeToken(FAKE), disconnectedAt: null },
   };
 });
 afterEach(() => {
@@ -50,6 +50,17 @@ describe("messagingForTenant (Meta)", () => {
     await expect(
       port.sendNotice("+5511999990001", { kind: "lembrete", text: "t", vars: {} } as never),
     ).rejects.toBeInstanceOf(MessagingTransientError);
+    expect(fetchSpy).not.toHaveBeenCalled();
+  });
+  it("consulta do modelo que falha também volta para a fila", async () => {
+    // 1ª consulta: janela fechada; 2ª (estado do modelo): banco caiu
+    withTenant.mockResolvedValueOnce(new Date(Date.now() - 30 * 3_600_000)).mockRejectedValue(new Error("connection terminated"));
+    const fetchSpy = vi.fn();
+    vi.stubGlobal("fetch", fetchSpy);
+    const port = (await messagingForTenant(tenant, envOn))!;
+    await expect(port.sendNotice("+5511999990001", { kind: "aniversario", text: "t", vars: { nome: "Ana" } })).rejects.toThrow(
+      "template_lookup",
+    );
     expect(fetchSpy).not.toHaveBeenCalled();
   });
   it("janela aberta (recebida há 1h) manda texto livre com o token decifrado", async () => {

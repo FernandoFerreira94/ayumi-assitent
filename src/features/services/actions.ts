@@ -7,7 +7,8 @@ import { getDb, withTenant, type Tx } from "@/db/client";
 import { professionals, services, tenants } from "@/db/schema";
 import { lockTenant } from "@/features/blocks/core";
 import { loadWaTenant, messagingForTenant } from "@/features/messaging/provider";
-import { sendDirect } from "@/features/messaging/send";
+import { buildNotice } from "@/features/messaging/notice";
+import { sendNoticeDirect } from "@/features/messaging/send";
 import { recordMessage } from "@/features/messaging/store";
 import { firstName } from "@/lib/names";
 import { fail, ok, type ActionResult } from "@/lib/errors";
@@ -25,7 +26,7 @@ import {
   setServiceProfessionals,
   updateService,
 } from "./core";
-import { applyReprice, repricePreview, repriceText } from "./reprice";
+import { applyReprice, repricePreview, repriceText, repriceVars } from "./reprice";
 import { assignField, serviceInput } from "./schema";
 
 // Toda tela que lista serviços
@@ -247,13 +248,14 @@ export async function applyServicePrice(
       const port = wa ? await messagingForTenant(wa) : null;
       for (const r of done.changed) {
         if (!r.phone || r.optedOut || !port) continue;
-        const text = repriceText({
+        const info = {
           firstName: firstName(r.clientName),
           service: done.service.name,
           startsAt: r.startsAt,
           priceCents: done.service.priceCents,
-        });
-        const res = await sendDirect(port, r.phone, text);
+        };
+        const text = repriceText(info);
+        const res = await sendNoticeDirect(port, r.phone, buildNotice("preco_alterado", text, repriceVars(info)));
         if (!res.ok) continue;
         await withTenant(tenantId, (tx) =>
           recordMessage(tx, tenantId, {
