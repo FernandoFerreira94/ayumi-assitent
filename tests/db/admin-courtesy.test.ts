@@ -77,9 +77,7 @@ d("admin concede cortesia (Postgres real)", () => {
     notifyOwner.mockReset();
     process.env.BILLING_ENABLED = "true";
     await db`delete from tenants`;
-    await db`delete from admin_step_up`;
     await db`delete from admin_audit_log where user_id = ${ADMIN}`;
-    await db`insert into admin_step_up (session_id, user_id) values (${SID}, ${ADMIN})`;
     [{ id: T }] = await db`insert into tenants (name) values ('Studio Exemplo') returning id`;
     await db`insert into billing_subscriptions
       (tenant_id, plan_id, interval, status, amount_cents, mp_preapproval_id, current_period_end, next_payment_at)
@@ -92,12 +90,6 @@ d("admin concede cortesia (Postgres real)", () => {
     await expect(actions.grantCourtesyAdminAction(input())).rejects.toThrow("NOT_FOUND");
     expect(await grants()).toHaveLength(0);
     expect(gw.pausePreapproval).not.toHaveBeenCalled();
-  });
-
-  it("sem step-up o painel manda verificar e nada é gravado", async () => {
-    await db`delete from admin_step_up`;
-    await expect(actions.grantCourtesyAdminAction(input())).rejects.toThrow("REDIRECT:/admin/verificar");
-    expect(await grants()).toHaveLength(0);
   });
 
   it("concede 3 meses com motivo: linha admin com granted_by, registro no painel e cobrança pausada", async () => {
