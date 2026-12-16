@@ -7,22 +7,12 @@ import { Drawer } from "vaul";
 import { SHEET_SCROLL, sheetClass, useSheetSide } from "@/components/ui/AdaptiveSheet";
 import { SubmitButton } from "@/components/feedback/SubmitButton";
 import { notify } from "@/components/feedback/toast";
-import { Icon, IconTile } from "@/components/ui/Icon";
+import { Icon } from "@/components/ui/Icon";
 import { Switch } from "@/components/ui/Switch";
 import { useMediaQuery } from "@/lib/use-media";
 import { sessionMessageLine } from "@/features/wallet/session-use";
 import { saveMessagePrefs, setMessageOn } from "./actions";
-import {
-  activeSummary,
-  isEdited,
-  isOn,
-  MESSAGE_ABOUT,
-  MESSAGE_GROUPS,
-  MESSAGE_NAME,
-  OFF_CONSEQUENCE,
-  offLine,
-  REPLY_TABS,
-} from "./center";
+import { activeSummary, isOn, MESSAGE_ABOUT, MESSAGE_GROUPS, MESSAGE_NAME, OFF_CONSEQUENCE, offLine } from "./center";
 import type { MessageKey, MessageSettings } from "./core";
 import { MessageEditor } from "./MessageEditor";
 import { MessagesHowItWorks } from "./MessagesHowItWorks";
@@ -38,7 +28,7 @@ const SHEET_BOTTOM =
   "fixed inset-x-0 bottom-0 mx-auto flex max-h-[min(92dvh,calc(100dvh-env(safe-area-inset-top)-20px))] max-w-[560px] flex-col rounded-t-3xl pt-4 outline-none";
 
 /**
- * Central de mensagens: as mensagens automáticas em 4 grupos pela jornada. Cada linha mostra o estado de três jeitos
+ * Central de mensagens: as mensagens automáticas em 3 grupos pela jornada. Cada linha mostra o estado de três jeitos
  * (ponto, selo e switch); o toque abre o editor numa folha (painel à direita no desktop). Desligar pede uma
  * confirmação curta que diz o que a cliente deixa de receber.
  */
@@ -54,7 +44,7 @@ export function MessagesCenter({
   /** Endereço do estúdio (Meu perfil); vazio = {endereco}/{mapa} somem da mensagem */
   address: string;
   /**
-   * Primeiro acesso: só a prévia de como a cliente recebe e os grupos (mesmas linhas, switches e editor).
+   * Primeiro acesso: só os grupos (mesmas linhas, switches e editor).
    * Resumo, preferências e rodapé ficam em Ajustes > Mensagens.
    */
   compact?: boolean;
@@ -108,29 +98,12 @@ export function MessagesCenter({
         notify.error(res && !res.ok ? res.code : "UNKNOWN", () => toggle(key, on));
         return;
       }
-      notify.success(on ? `${MESSAGE_NAME[key]} ativada` : `${MESSAGE_NAME[key]} desativada`);
+      notify.success(`${MESSAGE_NAME[key]}: ${on ? "ativado" : "desativado"}`);
       router.refresh();
     });
   }
 
-  // Primeiro acesso: a prévia é o lembrete (1º aviso) como chega no WhatsApp, com "Pode me confirmar?" e o menu 1/2/3
-  const bookingPreview = isOn("first", s)
-    ? previewFor("first", templateOf("first", s) ?? fallbackOf("first"), salon, false)
-    : null;
-
-  const head = compact ? (
-    bookingPreview ? (
-      <div className="grid gap-1.5 rounded-[1.75rem] bg-chat-bg p-3 text-left">
-        <p className="flex items-center gap-2 text-xs font-bold text-muted">
-          <IconTile name="chat" tint="green" />
-          Assim o cliente recebe o lembrete, {s.hours} h antes
-        </p>
-        <p className="ml-auto min-w-0 max-w-[94%] whitespace-pre-wrap break-words rounded-2xl rounded-br-sm bg-chat-out px-3.5 py-2.5 text-sm font-semibold leading-5">
-          {bookingPreview}
-        </p>
-      </div>
-    ) : null
-  ) : (
+  const head = compact ? null : (
     <div className="glass flex items-center gap-3 rounded-[1.75rem] px-4 py-3">
       <Ring on={summary.on} total={summary.total} />
       <div className="min-w-0 flex-1">
@@ -144,22 +117,12 @@ export function MessagesCenter({
 
   const groups = (
     <div className={`grid min-w-0 gap-3 ${compact ? "text-left" : ""}`}>
-      {(compact
-        ? [...MESSAGE_GROUPS].sort((a, b) => Number(b.keys.includes("first")) - Number(a.keys.includes("first")))
-        : MESSAGE_GROUPS
-      ).map((g) => {
-        const on = g.keys.filter((k) => isOn(k, s)).length;
+      {MESSAGE_GROUPS.map((g) => {
         return (
           <section key={g.title} aria-label={g.title} className="glass min-w-0 overflow-hidden rounded-[1.75rem]">
-            <header className="flex items-center gap-3 px-4 pb-2 pt-3">
-              <IconTile name={g.icon} tint={g.tint} />
-              <div className="min-w-0 flex-1">
-                <h2 className="font-bold">{g.title}</h2>
-                <p className="text-xs font-semibold text-muted">{g.hint}</p>
-              </div>
-              <span className="shrink-0 text-xs font-bold text-muted">
-                {on} de {g.keys.length} {g.keys.length === 1 ? "ativa" : "ativas"}
-              </span>
+            <header className="px-4 pb-2 pt-3">
+              <h2 className="font-bold">{g.title}</h2>
+              <p className="text-xs font-semibold text-muted">{g.hint}</p>
             </header>
             <ul>
               {g.keys.map((key) => (
@@ -383,7 +346,7 @@ function Ring({ on, total }: { on: number; total: number }) {
 
 /** Prévia de uma linha (texto do app ou da dona, com as chaves preenchidas). */
 function rowPreview(key: MessageKey, s: MessageSettings, salon: SalonMessageOpts): string {
-  if (key === "replies") return REPLY_TABS.map((t) => t.label).join(" · ");
+  if (key === "replies") return "Quando ele responde 1, 2 ou 3";
   return previewFor(key, templateOf(key, s) ?? fallbackOf(key), salon, false).split("\n")[0];
 }
 
@@ -406,7 +369,6 @@ function Row({
   onToggle: (on: boolean) => void;
 }) {
   const on = isOn(k, s);
-  const edited = isEdited(k, s);
   // 2º aviso repete o 1º, só mais perto do horário: só liga/desliga, sem editar o texto
   const fixed = k === "second";
   const hoursTag = k === "first" ? `${s.hours} h antes` : k === "second" && on ? `${s.secondHours} h antes` : "";
@@ -422,19 +384,10 @@ function Row({
         aria-current={selected ? "true" : undefined}
         className="flex min-h-16 min-w-0 flex-1 items-center gap-3 py-2.5 pl-4 text-left"
       >
-        <span aria-hidden="true" className={`size-2 shrink-0 rounded-full ${on ? "bg-ok" : "bg-muted/40"}`} />
         <span className="grid min-w-0 flex-1 gap-0.5">
           <span className={`flex flex-wrap items-center gap-1.5 font-bold ${on ? "" : "text-muted"}`}>
             {MESSAGE_NAME[k]}
             {hoursTag ? <span className="font-semibold text-muted">{hoursTag}</span> : null}
-            <span
-              className={`rounded-full px-2 py-0.5 text-[11px] font-bold ${on ? "bg-ok-bg text-ok" : "bg-soft text-muted"}`}
-            >
-              {on ? "Ativa" : "Desativada"}
-            </span>
-            {edited ? (
-              <span className="rounded-full bg-soft px-2 py-0.5 text-[11px] font-bold text-primary-text">Editada</span>
-            ) : null}
           </span>
           <span className={`truncate text-sm font-semibold text-muted ${on ? "" : "italic"}`}>
             {on
