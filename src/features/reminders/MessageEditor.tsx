@@ -9,6 +9,7 @@ import type { ActionResult } from "@/lib/errors";
 import { saveMessage } from "./actions";
 import { isOn } from "./center";
 import type { MessageKey, MessageSettings } from "./core";
+import { BubbleText } from "./BubbleText";
 import { fallbackOf, lockedPart, previewFor, templateOf, type MessageDraft } from "./preview";
 import { InsertBar, keepFocus, TemplateField, useTemplateField } from "./TemplateField";
 import { varsFor } from "./template-insert";
@@ -204,7 +205,7 @@ export function MessageEditor({
                 className="ml-auto min-w-0 max-w-[94%] whitespace-pre-wrap break-words rounded-2xl rounded-br-sm bg-chat-out px-3.5 py-2.5 text-sm font-semibold leading-5"
                 aria-live="polite"
               >
-                {preview}
+                <BubbleText text={preview} salon={salon} />
               </p>
               {locked ? (
                 <p className="flex items-start gap-1.5 text-xs font-semibold text-muted">
