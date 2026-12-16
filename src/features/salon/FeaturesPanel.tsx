@@ -88,9 +88,9 @@ export function FeaturesPanel({ plan, features }: { plan: "individual" | "empres
         </span>
       </section>
 
-      <ul className="glass overflow-hidden rounded-[1.75rem]" aria-label="Recursos">
+      <ul data-tour="rec-lista" className="glass overflow-hidden rounded-[1.75rem]" aria-label="Recursos">
         {TOGGLES.map((t) => (
-          <li key={t.key} className={row}>
+          <li key={t.key} data-tour={t.key === "commissionEnabled" ? "rec-comissao" : undefined} className={row}>
             <span className="min-w-0 flex-1">
               <b className="block">{t.title}</b>
               <span className="block text-sm font-semibold text-muted">{t.sub}</span>

@@ -24,7 +24,7 @@ export default defineConfig({
     },
     {
       name: "ipad-paisagem",
-      testMatch: /largura\.spec\.ts/,
+      testMatch: /(largura|tour-paginas)\.spec\.ts/,
       use: {
         browserName: "chromium",
         viewport: { width: 1024, height: 768 },
@@ -35,7 +35,7 @@ export default defineConfig({
     {
       name: "desktop",
       // A página pública /s/<nome> (agendamento-online) também roda em tela larga
-      testMatch: /(largura|agendamento-online)\.spec\.ts/,
+      testMatch: /(largura|agendamento-online|tour-paginas)\.spec\.ts/,
       use: {
         browserName: "chromium",
         viewport: { width: 1440, height: 900 },

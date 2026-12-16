@@ -192,3 +192,6 @@
 - Regras puras em `team/overview.ts` (`nowStatus`, `positions`, `teamAverage`, `delta`, `rowMoney`); leitura em `team/overview-server.loadTeamOverview` (sem centavos; reaproveita `management` `proStats`/`blocksIn`/`openMinutes`).
 - Posição = colocação no mês por concluídos entre ativos (empate divide; com 1 ativo não há). Folga = sem expediente hoje depois de pausa e bloqueios e sem atendimento. Falta não entra no "agora" nem na contagem de hoje.
 - Testes: `tests/unit/team-overview.test.ts`, `tests/unit/team-list-overview.test.tsx`, `tests/db/team-overview.test.ts`, `tests/e2e/equipe.spec.ts`.
+
+## Tour de Recursos (16/12)
+- `/recursos` tem tour de 2 balões (`PageTourGate id="recursos"`): alvos `data-tour="rec-lista"` (lista de interruptores) e `rec-comissao` (linha da comissão) em `FeaturesPanel.tsx`. E2e: `tour-paginas.spec.ts`.
