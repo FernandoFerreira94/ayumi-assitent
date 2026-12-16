@@ -10,16 +10,15 @@ const ADMIN = "e2e-admin";
 // Todos os testes mexem no mesmo usuário admin (o id fica fixo no ambiente): um de cada vez.
 test.describe.configure({ mode: "serial" });
 
-/** Troca o cookie do contexto por uma sessão do admin, no estado pedido (2FA ligado? já confirmou o código?). */
-async function loginAsAdmin(context: BrowserContext, opts: { twoFactor: boolean; stepUp: boolean }) {
+/** Troca o cookie do contexto por uma sessão do admin. */
+async function loginAsAdmin(context: BrowserContext) {
   const sql = postgres(process.env.DATABASE_URL!, { max: 1 });
   const token = randomUUID().replace(/-/g, "");
   const sid = randomUUID();
-  await sql`insert into "user" (id, name, email, "emailVerified", "twoFactorEnabled")
-            values (${ADMIN}, 'Dono', 'dono@e2e.test', true, ${opts.twoFactor})
-            on conflict (id) do update set "twoFactorEnabled" = excluded."twoFactorEnabled"`;
+  await sql`insert into "user" (id, name, email, "emailVerified")
+            values (${ADMIN}, 'Dono', 'dono@e2e.test', true)
+            on conflict (id) do nothing`;
   await sql`insert into session (id, "expiresAt", token, "userId") values (${sid}, now() + interval '1 day', ${token}, ${ADMIN})`;
-  if (opts.stepUp) await sql`insert into admin_step_up (session_id, user_id) values (${sid}, ${ADMIN})`;
   await sql.end();
   const sig = createHmac("sha256", process.env.BETTER_AUTH_SECRET!).update(token).digest("base64");
   await context.clearCookies();
@@ -43,35 +42,21 @@ test("sem login, /admin responde 404 (não manda para o login)", async ({ browse
   await ctx.close();
 });
 
-test("depois do login, o dono cai no /admin (que ainda pede o código) e o salão no Painel", async ({ page, context }) => {
+test("depois do login, o dono cai direto no /admin e o salão no Painel", async ({ page, context }) => {
   await page.goto("/entrar");
   await expect(page).toHaveURL(/\/agenda$/);
-  await loginAsAdmin(context, { twoFactor: true, stepUp: false });
+  await loginAsAdmin(context);
   await page.goto("/entrar");
-  await expect(page).toHaveURL(/\/admin\/verificar$/);
+  await expect(page).toHaveURL(/\/admin$/);
+  await expect(page.getByRole("heading", { name: "Visão geral", level: 1 })).toBeVisible();
+  for (const path of ["/admin/verificar", "/admin/ativar-2fa"]) {
+    await page.goto(path);
+    await expect(page.getByRole("heading", { name: "Não encontramos isto" })).toBeVisible();
+  }
 });
 
-test("admin sem 2FA cai na ativação", async ({ page, context }) => {
-  await loginAsAdmin(context, { twoFactor: false, stepUp: false });
-  await page.goto("/admin");
-  await expect(page).toHaveURL(/\/admin\/ativar-2fa$/);
-  await expect(page.getByRole("heading", { name: "Proteja o painel" })).toBeVisible();
-  expect((await new AxeBuilder({ page }).analyze()).violations).toEqual([]);
-});
-
-test("admin com 2FA e sem código confirmado vai para verificar; código errado mostra erro", async ({ page, context }) => {
-  await loginAsAdmin(context, { twoFactor: true, stepUp: false });
-  await page.goto("/admin");
-  await expect(page).toHaveURL(/\/admin\/verificar$/);
-  await expect(page.getByRole("heading", { name: "Confirme que é você" })).toBeVisible();
-  expect((await new AxeBuilder({ page }).analyze()).violations).toEqual([]);
-  await page.getByLabel("Código do app autenticador").fill("12");
-  await page.getByRole("button", { name: "Confirmar" }).click();
-  await expect(page.getByRole("alert").filter({ hasText: "Código inválido" })).toBeVisible();
-});
-
-test("admin com código confirmado abre o painel, sem cache e fora do Google", async ({ page, context }) => {
-  await loginAsAdmin(context, { twoFactor: true, stepUp: true });
+test("o dono abre o painel, sem cache e fora do Google", async ({ page, context }) => {
+  await loginAsAdmin(context);
   const res = await page.goto("/admin");
   await expect(page.getByRole("heading", { name: "Visão geral" })).toBeVisible();
   const h = res!.headers();
@@ -83,7 +68,7 @@ test("admin com código confirmado abre o painel, sem cache e fora do Google", a
 });
 
 test("telas do painel: visão geral real, assinantes e pagamentos vazios até a cobrança, CSV", async ({ page, context }) => {
-  await loginAsAdmin(context, { twoFactor: true, stepUp: true });
+  await loginAsAdmin(context);
 
   await page.goto("/admin");
   await expect(page.getByRole("heading", { name: "Visão geral", level: 1 })).toBeVisible();
@@ -119,14 +104,11 @@ test("telas do painel: visão geral real, assinantes e pagamentos vazios até a 
 
   await page.goto("/admin/seguranca");
   await expect(page.getByRole("heading", { name: "Aparelhos conectados" })).toBeVisible();
-  await page.getByRole("button", { name: "Gerar novos códigos de recuperação" }).click();
-  await expect(page.getByLabel("Código do app autenticador")).toBeVisible();
   expect((await new AxeBuilder({ page }).analyze()).violations).toEqual([]);
   await expect(page.getByText("Exportou pagamentos").first()).toBeVisible();
 });
 
-test("sem código confirmado, o CSV não sai", async ({ page, context }) => {
-  await loginAsAdmin(context, { twoFactor: true, stepUp: false });
+test("quem não é admin não baixa o CSV", async ({ page }) => {
   const res = await page.request.get("/admin/pagamentos/export?mes=2026-10", { maxRedirects: 0 });
   expect(res.status()).not.toBe(200);
   expect(await res.text()).not.toContain("Estabelecimento;Plano");
@@ -160,7 +142,7 @@ test("suporte: o salão escreve, o dono responde e o salão vê a resposta no Pa
   await expect(sp.getByText("Enviando…")).toHaveCount(0);
 
   // Dono vê a conversa esperando, abre e responde
-  await loginAsAdmin(context, { twoFactor: true, stepUp: true });
+  await loginAsAdmin(context);
   await page.goto("/admin/suporte");
   await expect(page.getByRole("heading", { name: "Suporte", level: 1 })).toBeVisible();
   expect((await new AxeBuilder({ page }).analyze()).violations).toEqual([]);
@@ -183,6 +165,17 @@ test("suporte: o salão escreve, o dono responde e o salão vê a resposta no Pa
     await sp.goto("/agenda");
     return sp.getByRole("link", { name: /O suporte respondeu/ }).count();
   }).toBe(0);
+
+  // Número do suporte: o dono troca e o salão já vê o link novo
+  await page.goto("/admin/suporte");
+  await page.getByLabel("WhatsApp do suporte").fill("(11) 98765-4321");
+  await page.getByRole("button", { name: "Salvar" }).click();
+  await expect(page.getByText("Número salvo")).toBeVisible();
+  await sp.goto("/ajustes/suporte");
+  await expect(sp.getByRole("link", { name: "WhatsApp do suporte" })).toHaveAttribute("href", /wa\.me\/5511987654321/);
+  const cleanup = postgres(process.env.DATABASE_URL!, { max: 1 });
+  await cleanup`delete from platform_support_contact`;
+  await cleanup.end();
 
   // Aviso do dono: publica, aparece no Painel, o salão fecha; o dono encerra
   await page.goto("/admin/avisos");
