@@ -196,7 +196,7 @@ export const isNavActive = (pathname: string, href: string) => pathname === href
 
 /**
  * Atalho do painel do dono (no fim da categoria Conta): só aparece quando o servidor diz `isAdmin` (lista ADMIN_USER_IDS, nunca enviada ao
- * cliente). Esconder aqui é só conforto: quem barra é o `requireAdmin` do /admin (404, 2FA e step-up de 7 dias).
+ * cliente). Esconder aqui é só conforto: quem barra é o `requireAdmin` do /admin (404 para quem não é o dono).
  * Sem prefetch: o /admin registra cada visita no `admin_audit_log`.
  */
 export const ADMIN_NAV_ITEM = {

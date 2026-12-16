@@ -73,9 +73,7 @@ d("plano de teste por conta (Postgres real)", () => {
   });
   beforeEach(async () => {
     await db`delete from tenants`;
-    await db`delete from admin_step_up`;
     await db`delete from admin_audit_log where user_id = ${ADMIN}`;
-    await db`insert into admin_step_up (session_id, user_id) values (${SID}, ${ADMIN})`;
     [{ id: T }] = await db`insert into tenants (name) values ('Studio Exemplo') returning id`;
     state.session = { user: { id: ADMIN, twoFactorEnabled: true }, session: { id: SID } };
   });

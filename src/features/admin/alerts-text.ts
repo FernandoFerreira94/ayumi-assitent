@@ -1,5 +1,5 @@
 // Textos dos avisos do dono (puros, testáveis). Nada de nome de salão, pessoa ou cliente no push:
-// o texto passa pelos servidores da Apple/Google. O detalhe fica no painel (2FA).
+// o texto passa pelos servidores da Apple/Google. O detalhe fica no painel (só o dono entra).
 import type { PushPayload } from "@/features/push/port";
 
 export type Digest = {
