@@ -65,13 +65,15 @@ d("WhatsApp Meta no provedor e no encerramento (Postgres real)", () => {
 
   it("janela fechada (recebida há 25h): aviso sai como modelo aprovado", async () => {
     await inbound(25);
+    await admin`insert into whatsapp_meta_templates (tenant_id, key, status, category)
+      values (${M}, 'aniversario', 'APPROVED', 'MARKETING')`;
     stubFetch();
     const port = (await provider.messagingForTenant(await loadM(), env()))!;
     await port.sendNotice(PHONE, { kind: "aniversario", text: "Parabéns, Bia!", vars: { nome: "Bia" } });
     expect(sent).toHaveLength(1);
     const body = JSON.parse(sent[0].body);
     expect(body.type).toBe("template");
-    expect(body.template.name).toBe("aniversario");
+    expect(body.template.name).toBe("bubbly_aniversario");
     expect(body.to).toBe("5511933334444");
   });
 
@@ -172,5 +174,25 @@ d("WhatsApp Meta no provedor e no encerramento (Postgres real)", () => {
     } finally {
       process.env = prev;
     }
+  });
+
+  it("desconectado pela Meta: sem porta, estado close sem chamar a Meta, mas segue contando como conectado", async () => {
+    await admin`update whatsapp_meta_accounts set disconnected_at = now(), disconnect_reason = 'PARTNER_REMOVED' where tenant_id = ${M}`;
+    stubFetch();
+    const t = await loadM();
+    expect(t.meta?.disconnectedAt).toBeInstanceOf(Date);
+    expect(await provider.messagingForTenant(t, env())).toBeNull();
+    expect(await provider.adminForTenant(t, env())!.state()).toBe("close");
+    expect(sent).toHaveLength(0);
+    expect(provider.isWhatsAppConnected(t)).toBe(true);
+  });
+
+  it("RLS: um salão não lê os modelos de outro", async () => {
+    await admin`insert into whatsapp_meta_templates (tenant_id, key, status) values (${M}, 'aniversario', 'APPROVED')`;
+    const { withTenant } = await import("@/db/client");
+    const { whatsappMetaTemplates } = await import("@/db/schema");
+    const count = async (id: string) => (await withTenant(id, (tx) => tx.select().from(whatsappMetaTemplates))).length;
+    expect(await count(M)).toBe(1);
+    expect(await count(E)).toBe(0);
   });
 });

@@ -16,6 +16,7 @@ import { digestAlert } from "@/features/admin/alerts-text";
 import { adminIds } from "@/features/admin/access";
 import { log as jlog, errCode } from "@/lib/log";
 import { adminFromEnv } from "@/features/messaging/evolution-admin";
+import { runMetaSync } from "@/features/messaging/meta-sync";
 import { adminForTenant } from "@/features/messaging/provider";
 import { ensureWebhook } from "@/features/whatsapp/webhook";
 import { getDb } from "@/db/client";
@@ -44,6 +45,7 @@ const BILLING_QUEUE = "billing-sync";
 const CLOSURE_QUEUE = "account-closure";
 const BIRTHDAYS_QUEUE = "birthdays";
 const PACKAGE_NUDGES_QUEUE = "package-nudges";
+const META_SYNC_QUEUE = "whatsapp-meta-sync";
 const log = ({
   level,
   msg,
@@ -164,6 +166,14 @@ async function main() {
     const r = await runPackageNudges((t) => messagingForTenant(t), new Date());
     if (r.sent || r.failed) log({ level: r.failed ? "warn" : "info", msg: "package_nudges_run", ...r });
   });
+  // WhatsApp oficial: confere modelos, qualidade e quedas que o webhook não trouxe
+  await boss.createQueue(META_SYNC_QUEUE);
+  await boss.schedule(META_SYNC_QUEUE, "30 * * * *");
+  await boss.work(META_SYNC_QUEUE, async () => {
+    if (process.env.WHATSAPP_META_ENABLED !== "1") return;
+    const r = await runMetaSync(pushFromEnv(), new Date());
+    if (r.checked) log({ level: r.failed ? "warn" : "info", msg: "meta_sync_run", ...r });
+  });
   // Limpeza diária (LGPD/Marco Civil): registro de acesso > 200 dias e conversas > 12 meses
   await boss.createQueue(RETENTION_QUEUE);
   await boss.schedule(RETENTION_QUEUE, "15 7 * * *"); // 04:15 BRT
@@ -183,7 +193,7 @@ async function main() {
         msg: "admin_digest_skipped",
         reason: push ? "ADMIN_USER_IDS vazio" : "VAPID não configurado",
       });
-    const d = await collectDigest(new Date(), adminFromEnv() ? adminForTenant : null);
+    const d = await collectDigest(new Date(), whatsappConfigured() ? adminForTenant : null);
     const r = await notifyAdmins(push, digestAlert(d));
     log({ level: r.failed ? "warn" : "info", msg: "admin_digest_run", ...r });
   });

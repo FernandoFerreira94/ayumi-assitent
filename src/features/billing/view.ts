@@ -1,6 +1,6 @@
 import "server-only";
 import { and, desc, eq, sql } from "drizzle-orm";
-import { getDb, withTenant } from "@/db/client";
+import { getDb, withTenant, type Tx } from "@/db/client";
 import { billingCourtesyGrants, billingSubscriptions, tenants } from "@/db/schema";
 import { activeCourtesy } from "./courtesy";
 import { billingEnabled, isCourtesyEmail } from "./flags";
@@ -53,6 +53,18 @@ export async function tenantInCourtesy(tenantId: string, env: Env = process.env)
   return (await teamEmails(tenantId)).some((e) => isCourtesyEmail(e, env));
 }
 
+/** Assinaturas do estabelecimento, da mais nova para a mais antiga. */
+export const loadSubscriptions = (tx: Tx, tenantId: string) =>
+  tx
+    .select()
+    .from(billingSubscriptions)
+    .where(eq(billingSubscriptions.tenantId, tenantId))
+    .orderBy(desc(billingSubscriptions.createdAt));
+
+/** A assinatura que está valendo (em dia ou com pagamento atrasado). */
+export const liveSubscription = <T extends { status: string }>(subs: T[]): T | undefined =>
+  subs.find((x) => x.status === "active" || x.status === "past_due");
+
 /** O que a tela de Plano precisa saber agora. Lê pela RLS do estabelecimento. */
 export async function loadPlanView(tenantId: string, userEmail: string, env: Env = process.env): Promise<PlanView> {
   const base: PlanView = {
@@ -87,18 +99,14 @@ export async function loadPlanView(tenantId: string, userEmail: string, env: Env
     .where(eq(tenants.id, tenantId));
 
   const { subs, courtesy, offers } = await withTenant(tenantId, async (tx) => ({
-    subs: await tx
-      .select()
-      .from(billingSubscriptions)
-      .where(eq(billingSubscriptions.tenantId, tenantId))
-      .orderBy(desc(billingSubscriptions.createdAt)),
+    subs: await loadSubscriptions(tx, tenantId),
     courtesy: await activeCourtesy(tx, tenantId, new Date()),
     offers: await tx
       .select({ subscriptionId: billingCourtesyGrants.subscriptionId })
       .from(billingCourtesyGrants)
       .where(and(eq(billingCourtesyGrants.tenantId, tenantId), eq(billingCourtesyGrants.source, "cancel_offer"))),
   }));
-  const liveSub = subs.find((x) => x.status === "active" || x.status === "past_due");
+  const liveSub = liveSubscription(subs);
   if (!liveSub && tenant?.readOnlySince && !tenant.closedAt) {
     // "Só consulta" vence a pendente: quem reativa e volta do Mercado Pago vê a confirmação pela tela (PlanCard)
     const last = subs.find((x) => x.status === "canceled");

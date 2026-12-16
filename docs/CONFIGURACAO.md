@@ -74,3 +74,15 @@ Número dedicado (chip só para isso) numa instância própria da mesma Evolutio
    - `BOLHA_DAILY_AI_CAP` — teto de respostas com IA por dia, todos os contatos (padrão 2000).
    - `BOLHA_VIDEO_SIMPLES_URL`, `BOLHA_VIDEO_AGENDA_URL`, `BOLHA_VIDEO_EMPRESA_URL` — MP4 públicos dos vídeos
      de demonstração (sem URL, o bot manda o link do site).
+
+## WhatsApp oficial (Meta Cloud API, plano Empresa)
+
+Sem `WHATSAPP_META_ENABLED=1` nada muda: o webhook responde 200 sem processar e as telas novas não aparecem.
+
+1. Variáveis no **app e no worker**: `WHATSAPP_META_ENABLED`, `META_GRAPH_VERSION`, `META_APP_ID`, `META_APP_SECRET`,
+   `META_ES_CONFIG_ID` (Embedded Signup), `META_ES_SOLUTION_ID` (opcional, do parceiro) e `META_WEBHOOK_VERIFY_TOKEN`.
+2. Webhook do app da Meta: `https://app.bubbly.app.br/api/whatsapp/meta/webhook`, com o token acima. Assinar os campos
+   `messages`, `message_template_status_update`, `template_category_update`, `account_update` e `smb_message_echoes`.
+3. **Não** assinar `history` nem `smb_app_state_sync`: trariam conversas antigas e contatos que o Bubbly não usa.
+4. Modelo recusado: corrigir o texto em `features/messaging/templates.ts` e editar o modelo na Meta com
+   `POST /{template_id}` (o nome não muda); o webhook atualiza o estado e o aviso volta a sair quando for aprovado.

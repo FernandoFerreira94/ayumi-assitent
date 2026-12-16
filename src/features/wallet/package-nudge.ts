@@ -106,7 +106,7 @@ async function runTenant(tenantId: string, port: MessagingPort, now: Date): Prom
     const res = await sendNoticeDirect(
       port,
       p.phone,
-      buildNotice("pacote", text, { nome: firstName(p.client_name), servico: p.name, sessoes: String(Number(p.left)) }),
+      buildNotice("pacote", text, { nome: firstName(p.client_name), servico: p.name, sessoes: Number(p.left) === 1 ? "1 sessão" : `${Number(p.left)} sessões` }),
     );
     await withTenant(tenantId, async (tx) => {
       await tx

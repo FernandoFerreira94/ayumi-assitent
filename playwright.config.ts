@@ -55,6 +55,11 @@ export default defineConfig({
       // WhatsApp falso do link público: o código de confirmação cai neste arquivo (só vale com o banco local _test)
       E2E: "1",
       E2E_FAKE_WHATSAPP_FILE: FAKE_WHATSAPP_FILE,
+      // WhatsApp oficial: só muda salões marcados como Meta no banco _test; os IDs são falsos e a Meta não é chamada
+      WHATSAPP_META_ENABLED: "1",
+      META_APP_ID: "e2e",
+      META_ES_CONFIG_ID: "e2e",
+      META_GRAPH_VERSION: "v25.0",
     },
     reuseExistingServer: !process.env.CI,
     timeout: 180_000,

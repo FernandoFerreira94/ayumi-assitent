@@ -12,7 +12,7 @@ export type TemplateKey =
   | "link_vencido"
   | "pacote"
   | "pagamento_recebido"
-  | "convite_conversa"
+  | "preco_alterado"
   | "aniversario";
 
 /** Variáveis de cada modelo, na ordem das posições {{1}}, {{2}}... (docs/decisoes/whatsapp-oficial-empresa.md §4.5). */
@@ -25,7 +25,7 @@ export const TEMPLATE_VARS: Record<TemplateKey, readonly string[]> = {
   link_vencido: ["nome", "data", "hora"],
   pacote: ["nome", "servico", "sessoes"],
   pagamento_recebido: ["nome", "valor"],
-  convite_conversa: ["nome", "salao"],
+  preco_alterado: ["nome", "servico", "data", "hora", "valor"],
   aniversario: ["nome"],
 };
 
