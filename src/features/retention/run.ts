@@ -2,8 +2,6 @@ import "server-only";
 import { sql } from "drizzle-orm";
 import { getDb } from "@/db/client";
 import { purgeBolha } from "@/features/bolha/store";
-// Verificação do 2FA no painel do dono: depois da validade (7 dias) a linha não serve para nada.
-import { STEP_UP_HOURS as ADMIN_STEP_UP_HOURS } from "@/features/admin/step-up-rules";
 
 const DAY = 86_400_000;
 /** Registro de acesso: 6 meses exigidos pelo Marco Civil + folga. */
@@ -29,7 +27,6 @@ export async function runRetention(
   proofs: number;
   payrollReceipts: number;
   adminAudit: number;
-  adminStepUp: number;
   bolha: number;
 }> {
   const db = getDb();
@@ -54,9 +51,6 @@ export async function runRetention(
   const audit = await db.execute(
     sql`delete from admin_audit_log where created_at < ${before(ADMIN_AUDIT_DAYS * DAY)} returning id`,
   );
-  const stepUp = await db.execute(
-    sql`delete from admin_step_up where verified_at < ${before(ADMIN_STEP_UP_HOURS * 3_600_000)} returning session_id`,
-  );
   // Conversas da Bolha (potenciais clientes): 90 dias, e o contato que ficou sem mensagem
   const bolha = await purgeBolha(now);
   return {
@@ -66,7 +60,6 @@ export async function runRetention(
     proofs: proofs.length,
     payrollReceipts: receipts.length,
     adminAudit: audit.length,
-    adminStepUp: stepUp.length,
     bolha,
   };
 }

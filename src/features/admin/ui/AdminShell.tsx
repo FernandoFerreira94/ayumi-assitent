@@ -32,17 +32,3 @@ export async function AdminShell({
     </div>
   );
 }
-
-/** Casca das telas de entrada (verificar, ativar): sem menu, cartão central. */
-export function AdminGateShell({ title, subtitle, children }: { title: string; subtitle: string; children: React.ReactNode }) {
-  return (
-    <main className="mx-auto grid min-h-dvh max-w-md content-center gap-5 px-6 py-[max(env(safe-area-inset-top),24px)]">
-      <header className="grid gap-1 text-center">
-        <p className="text-xs font-bold uppercase tracking-[0.12em] text-primary-text">Bubbly Admin</p>
-        <h1 className="text-2xl font-bold">{title}</h1>
-        <p className="text-sm font-semibold text-muted">{subtitle}</p>
-      </header>
-      {children}
-    </main>
-  );
-}

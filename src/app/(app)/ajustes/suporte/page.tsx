@@ -4,14 +4,14 @@ import { PageShell } from "@/components/ui/PageShell";
 import { withTenant } from "@/db/client";
 import { SUPPORT_EMAIL } from "@/lib/legal";
 import { markSupportRead, sendSupport } from "@/features/support/actions";
+import { getSupportPhone } from "@/features/support/contact";
+import { supportWhatsappUrl } from "@/features/support/contact-rules";
 import { listSupportMessages, unreadSupportReplies } from "@/features/support/core";
 import { FAQ } from "@/features/support/ui/faq";
 import { MarkRead, SupportThread } from "@/features/support/ui/SupportThread";
 import { requireTenant } from "@/lib/tenant";
 
 export const metadata: Metadata = { title: "Ajuda e suporte" };
-
-const WHATSAPP = "https://wa.me/5512997041551?text=" + encodeURIComponent("Olá! Preciso de ajuda com o Bubbly.");
 
 /** `?texto=` vem da busca ("Pedir ao suporte"): começa a mensagem para a pessoa só completar. Só texto simples, até 200 caracteres. */
 function searchedText(raw: string | string[] | undefined): string {
@@ -23,10 +23,13 @@ function searchedText(raw: string | string[] | undefined): string {
 export default async function SuportePage({ searchParams }: { searchParams: Promise<{ texto?: string | string[] }> }) {
   const { texto } = await searchParams;
   const { tenantId } = await requireTenant();
-  const { messages, unread } = await withTenant(tenantId, async (tx) => ({
-    messages: await listSupportMessages(tx),
-    unread: await unreadSupportReplies(tx),
-  }));
+  const [{ messages, unread }, supportPhone] = await Promise.all([
+    withTenant(tenantId, async (tx) => ({
+      messages: await listSupportMessages(tx),
+      unread: await unreadSupportReplies(tx),
+    })),
+    getSupportPhone(),
+  ]);
 
   return (
     <PageShell back backDesktop backHref="/ajustes" title="Ajuda e suporte">
@@ -96,7 +99,7 @@ export default async function SuportePage({ searchParams }: { searchParams: Prom
         </h2>
         <div className="grid gap-3 sm:grid-cols-2">
           <a
-            href={WHATSAPP}
+            href={supportWhatsappUrl(supportPhone, "Olá! Preciso de ajuda com o Bubbly.")}
             target="_blank"
             rel="noopener noreferrer"
             className="btn-glass flex min-h-12 items-center justify-center gap-2 rounded-2xl px-4 font-bold"

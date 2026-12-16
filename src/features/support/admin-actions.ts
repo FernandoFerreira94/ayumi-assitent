@@ -10,6 +10,8 @@ import { pushFromEnv } from "@/features/push/webpush";
 import { fail, ok, type ActionResult } from "@/lib/errors";
 import { errCode, log } from "@/lib/log";
 import { endNotice, insertAdminReply, insertNotice, markSalonMessagesRead } from "./admin-write";
+import { setSupportPhone } from "./contact";
+import { parseSupportPhone } from "./contact-rules";
 import { noticeInput, supportBody, supportReplyAlert } from "./rules";
 
 const tenantIdSchema = z.string().uuid();
@@ -45,6 +47,24 @@ export async function markSupportSeen(tenantId: string): Promise<ActionResult> {
   if (!t.success) return fail("NOT_FOUND");
   await markSalonMessagesRead(t.data);
   revalidatePath("/admin", "layout");
+  return ok();
+}
+
+/** Troca o WhatsApp que os estabelecimentos veem em Ajuda e suporte. O telefone não vai para log nem registro. */
+export async function saveSupportPhone(input: { phone: string }): Promise<ActionResult> {
+  const { userId } = await requireAdmin();
+  const p = z.object({ phone: z.string().max(40) }).safeParse(input);
+  const e164 = p.success ? parseSupportPhone(p.data.phone) : null;
+  if (!e164) return fail("VALIDATION", "phone");
+  try {
+    await setSupportPhone(e164, userId);
+  } catch (e) {
+    log("error", "support_phone_save_failed", errCode(e));
+    return fail("UNKNOWN");
+  }
+  await logAdminAccess({ userId, action: "support_phone_changed" });
+  revalidatePath("/admin/suporte");
+  revalidatePath("/ajustes/suporte");
   return ok();
 }
 
