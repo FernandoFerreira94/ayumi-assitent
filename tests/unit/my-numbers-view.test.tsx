@@ -52,7 +52,7 @@ describe("MyNumbersView", () => {
 
   it("parceira: aviso, a parte dela em verde e a variação sobre o mês anterior", () => {
     view();
-    expect(screen.getByText("Você vê só o seu. O caixa do salão fica com a dona.")).toBeInTheDocument();
+    expect(screen.getByText("Aqui você vê só os seus números. O caixa do salão fica com a dona.")).toBeInTheDocument();
     expect(screen.getByText("Sua parte em dezembro")).toBeInTheDocument();
     const big = screen.getByText(/^R\$\s2\.848$/);
     expect(big).toHaveClass("text-ok");
@@ -61,6 +61,15 @@ describe("MyNumbersView", () => {
     expect(screen.getByText("74")).toBeInTheDocument();
     expect(screen.getByText("78%")).toBeInTheDocument();
     expect(screen.getByText("3%")).toBeInTheDocument();
+  });
+
+  it("o período atual fica em destaque e a parceira edita os horários", () => {
+    view();
+    const atual = screen.getByRole("link", { name: "Este mês" });
+    expect(atual).toHaveAttribute("aria-current", "page");
+    expect(atual.className).toContain("aria-[current=page]:bg-primary");
+    expect(atual.className).toContain("aria-[current=page]:text-on-primary");
+    expect(screen.getByRole("link", { name: "Editar ›" })).toHaveAttribute("href", "/ajustes/expediente");
   });
 
   it("parte menor que a do mês anterior: seta para baixo, em vermelho", () => {

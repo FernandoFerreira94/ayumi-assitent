@@ -74,7 +74,7 @@ export function MyNumbersView({
     <div className="mx-auto grid w-full min-w-0 max-w-2xl grid-cols-1 gap-4">
       <p className="flex items-center gap-2 rounded-2xl bg-soft px-4 py-2.5 text-sm font-semibold text-muted">
         <Icon name="lock" size={16} />
-        <span>Você vê só o seu. O caixa do salão fica com a dona.</span>
+        <span>Aqui você vê só os seus números. O caixa do salão fica com a dona.</span>
       </p>
 
       <PeriodChips
