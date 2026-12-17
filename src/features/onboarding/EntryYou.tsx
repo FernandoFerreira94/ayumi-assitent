@@ -43,6 +43,7 @@ export function EntryYou({
       step="you"
       dots={dots}
       title="Como você se chama?"
+      icon={{ name: "user", tint: "lavender" }}
       how={
         <>
           <p>É assim que o Bubbly fala com você no app.</p>

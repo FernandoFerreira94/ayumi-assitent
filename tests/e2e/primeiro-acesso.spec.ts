@@ -61,6 +61,8 @@ test.describe("conta nova", () => {
     await preencheVoceESalao(page, `Studio Carla ${randomUUID().slice(0, 6)}`);
     await page.getByRole("button", { name: "Pular", exact: true }).click();
     await expect(page.getByRole("heading", { name: "Quando você atende?" })).toBeVisible();
+    // Ícone acima do título, como nas outras telas padronizadas
+    await expect(page.locator("main .icon-tile").first()).toBeVisible();
     await page.getByRole("button", { name: "Voltar" }).click();
     await expect(page.getByRole("heading", { name: "Escolha seu assistente" })).toBeVisible();
   });

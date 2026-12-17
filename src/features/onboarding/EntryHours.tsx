@@ -114,6 +114,7 @@ export function EntryHours({
       step="hours"
       onBack={onBack}
       title="Quando você atende?"
+      icon={{ name: "clock", tint: "lavender" }}
       how={
         <>
           <p>A agenda só oferece vagas nesses horários. Já deixamos o mais comum marcado: é só ajustar.</p>

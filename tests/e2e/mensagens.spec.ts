@@ -50,6 +50,12 @@ test("1º aviso: texto único; pergunta e opções só para quem não confirmou"
   );
 });
 
+test("cada grupo de mensagens tem o seu ícone", async ({ page }) => {
+  await page.goto("/ajustes/mensagens");
+  for (const nome of ["Ao agendar", "Lembretes", "Mudanças no horário"])
+    await expect(page.getByRole("region", { name: nome }).locator(".icon-tile").first()).toBeVisible();
+});
+
 test("tocar em um dado insere no cursor, mantém o foco e Salvar fecha no primeiro toque", async ({ page }) => {
   await page.goto("/ajustes/mensagens");
   await page.getByRole("button", { name: "Editar 1º aviso" }).click();

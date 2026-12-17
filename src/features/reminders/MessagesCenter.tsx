@@ -7,7 +7,7 @@ import { Drawer } from "vaul";
 import { SHEET_SCROLL, sheetClass, useSheetSide } from "@/components/ui/AdaptiveSheet";
 import { SubmitButton } from "@/components/feedback/SubmitButton";
 import { notify } from "@/components/feedback/toast";
-import { Icon } from "@/components/ui/Icon";
+import { Icon, IconTile } from "@/components/ui/Icon";
 import { Switch } from "@/components/ui/Switch";
 import { useMediaQuery } from "@/lib/use-media";
 import { sessionMessageLine } from "@/features/wallet/session-use";
@@ -123,9 +123,12 @@ export function MessagesCenter({
       {MESSAGE_GROUPS.map((g) => {
         return (
           <section key={g.title} aria-label={g.title} className="glass min-w-0 overflow-hidden rounded-[1.75rem]">
-            <header className="px-4 pb-2 pt-3">
-              <h2 className="font-bold">{g.title}</h2>
-              <p className="text-xs font-semibold text-muted">{g.hint}</p>
+            <header className="flex items-center gap-3 px-4 pb-2 pt-3">
+              <IconTile name={g.icon} tint={g.tint} />
+              <div className="min-w-0">
+                <h2 className="font-bold">{g.title}</h2>
+                <p className="text-xs font-semibold text-muted">{g.hint}</p>
+              </div>
             </header>
             <ul>
               {g.keys.map((key) => (
