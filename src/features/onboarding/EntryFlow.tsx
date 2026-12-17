@@ -450,9 +450,10 @@ function ContactsScreen({ salonName, onBack, onDone }: { salonName: string; onBa
 }
 
 /** Cartões de "O que o Bubbly faz": uma frase e um mini exemplo de cada parte do app. */
-const INTRO: { title: string; icon: IconName; tint: Tint; sample: [string, string, boolean][] }[] = [
+const INTRO: { title: string; text: string; icon: IconName; tint: Tint; sample: [string, string, boolean][] }[] = [
   {
     title: "Agenda",
+    text: "Marque em 3 toques. O Bubbly avisa, lembra e pede a confirmação do cliente sozinho.",
     icon: "calendar",
     tint: "lavender",
     sample: [
@@ -463,6 +464,7 @@ const INTRO: { title: string; icon: IconName; tint: Tint; sample: [string, strin
   },
   {
     title: "Clientes",
+    text: "Cada cliente com telefone, histórico e o que costuma fazer. Dá para trazer do celular.",
     icon: "users",
     tint: "orange",
     sample: [
@@ -473,6 +475,7 @@ const INTRO: { title: string; icon: IconName; tint: Tint; sample: [string, strin
   },
   {
     title: "Vagas",
+    text: "Os horários livres da semana num lugar só, prontos para oferecer a quem quer encaixe.",
     icon: "sparkles",
     tint: "blue",
     sample: [
@@ -483,6 +486,7 @@ const INTRO: { title: string; icon: IconName; tint: Tint; sample: [string, strin
   },
   {
     title: "Financeiro",
+    text: "Quanto entrou, quanto saiu e o que ainda vai entrar, sem planilha.",
     icon: "wallet",
     tint: "green",
     sample: [
@@ -526,6 +530,7 @@ function IntroScreen({ onBack, onDone }: { onBack?: () => void; onDone: () => vo
             {at + 1} de {INTRO.length}
           </span>
         </div>
+        <p className="text-[15px] font-semibold leading-snug text-muted">{card.text}</p>
         <ul aria-label="Exemplo" className="grid gap-1.5">
           {card.sample.map(([label, status, ok]) => (
             <li key={label} className="flex items-center gap-2 rounded-2xl bg-soft px-3 py-2.5 text-sm font-bold">
