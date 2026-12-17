@@ -1678,7 +1678,7 @@ export const fixedSlotMisses = pgTable(
   (t) => [unique("fixed_slot_misses_slot_date").on(t.fixedSlotId, t.onDate)],
 );
 
-/** Boas-vindas já reservadas/enviadas por estabelecimento e canal (0150). Só o servidor acessa. */
+/** Boas-vindas já reservadas/enviadas por estabelecimento e canal (0152). Só o servidor acessa. */
 export const welcomeDeliveries = pgTable(
   "welcome_deliveries",
   {
