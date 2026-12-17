@@ -113,7 +113,8 @@ export async function saveMessage(key: MessageKey, fd: FormData): Promise<Action
         if (key === "first") {
           // Com o 2º ligado, o 1º tem de sair antes dele (mais horas de antecedência)
           if (on && s.secondHours !== null && h.data <= s.secondHours) return fail("VALIDATION", "hours");
-          patch = { first: on, hours: h.data, reminderTemplate: body };
+          // O 2º aviso não tem editor ("Igual ao 1º aviso"): leva o mesmo texto
+          patch = { first: on, hours: h.data, reminderTemplate: body, secondTemplate: body };
         } else {
           if (on && s.first && h.data >= s.hours) return fail("VALIDATION", "hours");
           patch = { secondHours: on ? h.data : null, secondTemplate: body };

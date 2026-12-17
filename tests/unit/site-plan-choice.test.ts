@@ -12,10 +12,11 @@ const q = (s: string) => new URLSearchParams(s);
 
 describe("escolha de plano vinda do site", () => {
   it("lê plano, Agenda automática e período do link do Contratar", () => {
+    // Agenda automática está "Em breve" (plans.json autoAgendaAvailable:false): ia=1 não liga nada
     expect(parseSiteChoice(q("criar=1&plano=individual&ia=1&periodo=a"))).toEqual({
       planId: "individual",
       interval: "year",
-      autoAgenda: true,
+      autoAgenda: false,
     });
     // Empresa fica fora de venda no lançamento (plans.json sellable:false): o link não guarda escolha
     expect(parseSiteChoice(q("criar=1&plano=empresa_2_3&ia=1&periodo=a"))).toBeNull();
@@ -37,7 +38,7 @@ describe("escolha de plano vinda do site", () => {
   });
 
   it("vai e volta pelo cookie, e cookie adulterado é ignorado", () => {
-    const c = { planId: "individual", interval: "year", autoAgenda: true } as const;
+    const c = { planId: "individual", interval: "year", autoAgenda: false } as const;
     expect(decodeSiteChoice(encodeSiteChoice(c))).toEqual(c);
     expect(decodeSiteChoice(undefined)).toBeNull();
     expect(decodeSiteChoice("admin.a.1")).toBeNull();

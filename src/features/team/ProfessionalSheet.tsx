@@ -13,6 +13,7 @@ import { canOwnOffers } from "@/features/wallet/offer-scope";
 import { formatBRL } from "@/lib/dates";
 import { PAYROLL_PERIODS, type PayrollPeriodKind } from "@/features/payroll/period";
 import { ERROR_MESSAGES, type ErrorCode } from "@/lib/errors";
+import { SeatUpgradeSheet } from "./SeatUpgradeSheet";
 import { maskMoney } from "@/lib/money";
 import {
   cancelInvite,
@@ -260,6 +261,7 @@ export function ProfessionalSheet({
   monthLabel,
   others,
   focus,
+  billingOn = false,
   onDone,
   onChanged,
 }: {
@@ -271,6 +273,8 @@ export function ProfessionalSheet({
   others: TeamMember[];
   /** Seção que já vem à vista, com o foco no primeiro campo */
   focus?: EditSection;
+  /** Cobrança valendo para a conta: reativar sem vaga leva ao pagamento da faixa maior. */
+  billingOn?: boolean;
   onDone: () => void;
   onChanged: () => void;
 }) {
@@ -640,7 +644,7 @@ export function ProfessionalSheet({
 
       <AccessSection pro={pro} onDone={onDone} onChanged={onChanged} />
       <div id="sec-active" className="grid">
-        <ActiveSection pro={pro} others={others} onDone={onDone} />
+        <ActiveSection pro={pro} others={others} seats={{ billingOn, canManage: viewer === "owner" }} onDone={onDone} />
       </div>
     </div>
   );
@@ -897,7 +901,18 @@ function AccessSection({ pro, onDone, onChanged }: { pro: TeamMember; onDone: ()
 
 type Plan = { kind: "none" } | { kind: "cancel" } | { kind: "reassign"; toProfessionalId: string };
 
-function ActiveSection({ pro, others, onDone }: { pro: TeamMember; others: TeamMember[]; onDone: () => void }) {
+function ActiveSection({
+  pro,
+  others,
+  seats,
+  onDone,
+}: {
+  pro: TeamMember;
+  others: TeamMember[];
+  seats: { billingOn: boolean; canManage: boolean };
+  onDone: () => void;
+}) {
+  const [seatLimit, setSeatLimit] = useState<number | null>(null);
   const [needsPlan, setNeedsPlan] = useState(false);
   const [target, setTarget] = useState(others[0]?.id ?? "");
   const [busy, setBusy] = useState(false);
@@ -918,6 +933,7 @@ function ActiveSection({ pro, others, onDone }: { pro: TeamMember; others: TeamM
     setBusy(true);
     const res = await reactivateProfessional(pro.id);
     setBusy(false);
+    if (!res.ok && res.code === "BILLING_SEATS_FULL") return setSeatLimit(Number(res.field) || 1);
     if (!res.ok) return notify.error(res.code);
     notify.success(`Profissional reativado: ${pro.name}`);
     onDone();
@@ -926,9 +942,19 @@ function ActiveSection({ pro, others, onDone }: { pro: TeamMember; others: TeamM
   if (pro.role === "owner") return null;
   if (!pro.active)
     return (
-      <button type="button" disabled={busy} className={quiet} onClick={reactivate}>
-        Reativar profissional
-      </button>
+      <>
+        <button type="button" disabled={busy} className={quiet} onClick={reactivate}>
+          Reativar profissional
+        </button>
+        <SeatUpgradeSheet
+          open={seatLimit !== null}
+          onOpenChange={(v) => !v && setSeatLimit(null)}
+          limit={seatLimit ?? 1}
+          billingOn={seats.billingOn}
+          canManage={seats.canManage}
+          onUpgraded={() => void reactivate()}
+        />
+      </>
     );
   if (!needsPlan)
     return (

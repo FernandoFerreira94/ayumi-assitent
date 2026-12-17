@@ -109,3 +109,7 @@ Atualizado em 10/12/2026 (onda 2 PR 2.2, Tasks 6 a 10, e v2 do agendamento onlin
 - Layout: botão principal colado embaixo (`sticky`) com o resumo ("Continuar · qui 11/12 às 14:00"); campos com 16 px; títulos com `TileTitle`.
 - Acabamentos da revisão: `preselect.ts` (`parsePreselect`, puro; `tests/unit/public-preselect.test.ts`); `?servico` válido fora da lista mostra "Esse serviço não está disponível pelo link."; `pageshow` com `persisted` desfaz o "Abrindo o pagamento…"; a barra de baixo só renderiza com conteúdo; `ApproveSheet` sugere o valor total quando `deposit_pct` é 0.
 - Testes: `tests/unit/public-pay-rules.test.ts` (`canPayFor`, `payChoices`), `tests/e2e/agendamento-online.spec.ts` (celular e desktop: lembrar, Olá, Repetir, Ver todas, Não é você?, convite, fila, pagar com Mercado Pago de mentira no banco).
+
+## Consentimento de WhatsApp (16/12)
+
+Agendar pelo link registra o consentimento da cliente para os avisos (`features/public-booking/book.ts`); a data já gravada não muda. Teste: `tests/db/public-book.test.ts`.

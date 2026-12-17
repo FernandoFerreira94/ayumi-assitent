@@ -57,7 +57,7 @@ d("aviso automático do saldo do pacote (Postgres real)", () => {
     ]);
     // Modelo "pacote": nome, serviço (nome do pacote) e sessões
     expect(port.notices).toEqual([
-      { kind: "pacote", vars: { nome: "Ana", servico: "Limpeza de pele", sessoes: "6" }, text: expect.any(String) },
+      { kind: "pacote", vars: { nome: "Ana", servico: "Limpeza de pele", sessoes: "6 sessões" }, text: expect.any(String) },
     ]);
     const msgs = await admin`select kind, direction from messages where tenant_id = ${On}`;
     expect(msgs).toHaveLength(1);

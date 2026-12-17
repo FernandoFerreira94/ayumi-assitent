@@ -81,21 +81,18 @@ d("teamSetupState (Postgres real)", () => {
     await admin`update tenants set plan = 'individual' where id = ${T}`;
   });
 
-  it("respondeu 'com equipe' no primeiro acesso: aparece para a dona, com nada feito", async () => {
+  it("primeiro acesso não liga a equipe: só o plano Empresa mostra o passo a passo, com nada feito", async () => {
     const { saveOnboardingSalon } = await import("@/features/salon/actions");
-    const fd = (team?: string) => {
-      const f = new FormData();
-      f.set("firstName", "Carla");
-      f.set("lastName", "Mendes");
-      f.set("name", "Studio Carla");
-      f.append("segments", "nail_designer");
-      if (team) f.set("team", team);
-      return f;
-    };
-    expect(await saveOnboardingSalon(fd("x"))).toMatchObject({ ok: false, code: "VALIDATION", field: "team" });
-    expect(await saveOnboardingSalon(fd())).toMatchObject({ ok: true });
+    const f = new FormData();
+    f.set("firstName", "Carla");
+    f.set("lastName", "Mendes");
+    f.set("name", "Studio Carla");
+    f.append("segments", "nail_designer");
+    f.set("team", "team"); // aba aberta antes da mudança: ignorado
+    expect(await saveOnboardingSalon(f)).toMatchObject({ ok: true });
     expect(await admin`select 1 from tenant_features where tenant_id = ${T}`).toHaveLength(0);
-    expect(await saveOnboardingSalon(fd("team"))).toMatchObject({ ok: true });
+    expect((await teamSetupState(owner())).show).toBe(false);
+    await admin`update tenants set plan = 'empresa' where id = ${T}`;
     const s = await teamSetupState(owner());
     expect(s.show).toBe(true);
     expect(s.doneCount).toBe(0);

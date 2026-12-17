@@ -1,6 +1,7 @@
-import { and, asc, count, eq, gt, gte, inArray, isNotNull, isNull, max, sql } from "drizzle-orm";
+import { and, asc, count, eq, gt, gte, inArray, isNotNull, isNull, max } from "drizzle-orm";
 import type { Tx } from "@/db/client";
-import { appointments, professionals, teamInvites, tenants } from "@/db/schema";
+import { appointments, professionals, teamInvites } from "@/db/schema";
+import { assertSeatAvailable } from "@/features/billing/seats";
 import { releaseOffersOf } from "@/features/wallet/offer-actor";
 import { fail, ok, type ActionResult } from "@/lib/errors";
 import { hashInviteToken, inviteExpiresAt, newInviteToken } from "./invite";
@@ -13,32 +14,6 @@ import type { Terms } from "./terms";
 const OPEN_STATUSES = ["pending_confirmation", "confirmed", "reschedule_requested"] as const;
 
 export type ProfessionalInput = { name: string; color?: string | null };
-
-/**
- * PONTO DE LIGAÇÃO DO LIMITE DE ASSENTOS (task B7): criar ou reativar profissional passa por aqui.
- * Quando existir `entitlements.maxProfessionals` (com o trial permitindo o máximo do plano escolhido), a B7
- * conta as profissionais ativas do salão e devolve um erro de limite ao passar do máximo.
- * Até lá não há cobrança, então não há limite.
- * A assinatura (tx, tenantId) fica no tipo para a B7 só preencher o corpo; sem parâmetros sem uso no corpo.
- */
-export const assertSeatAvailable: (tx: Tx, tenantId: string) => Promise<ActionResult> = async () => ok();
-
-/**
- * O salão vira Empresa sozinho ao ter a 2ª profissional ativa (§11b, sem trava até a cobrança). Só sobe: desativar
- * não volta para Individual.
- */
-async function upgradePlanIfTeam(tx: Tx, tenantId: string) {
-  await tx
-    .update(tenants)
-    .set({ plan: "empresa" })
-    .where(
-      and(
-        eq(tenants.id, tenantId),
-        eq(tenants.plan, "individual"),
-        sql`(select count(*) from ${professionals} where ${professionals.active}) >= 2`,
-      ),
-    );
-}
 
 export async function listProfessionals(tx: Tx) {
   return tx
@@ -107,7 +82,6 @@ export async function createProfessional(
     .insert(professionals)
     .values({ tenantId, displayName: input.name.trim(), color: input.color ?? null, position: (top?.top ?? -1) + 1 })
     .returning({ id: professionals.id });
-  await upgradePlanIfTeam(tx, tenantId);
   return ok({ id: row!.id });
 }
 
@@ -129,7 +103,6 @@ export async function activateProfessional(tx: Tx, tenantId: string, id: string)
   const seat = await assertSeatAvailable(tx, tenantId);
   if (!seat.ok) return seat;
   await tx.update(professionals).set({ active: true }).where(eq(professionals.id, id));
-  await upgradePlanIfTeam(tx, tenantId);
   return ok();
 }
 

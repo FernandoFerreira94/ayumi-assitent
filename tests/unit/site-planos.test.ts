@@ -33,6 +33,8 @@ describe("applyPlans", () => {
       it("não sobra texto de plano antigo", () => {
         expect(html).not.toMatch(/14 dias gr[aá]tis/i);
         expect(html).not.toMatch(/Testar 14 dias/i);
+        expect(html).not.toMatch(/14 dias de teste/i);
+        expect(html).toContain("7 dias de teste grátis");
         expect(html).not.toContain("Essencial");
         expect(html).not.toContain("49,90");
       });

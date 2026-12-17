@@ -177,10 +177,10 @@ export const tenants = pgTable("tenants", {
   purgeWarnedAt: timestamp("purge_warned_at", { withTimezone: true }),
   /** Quando a limpeza rodou: a conta fica "encerrada" até "Começar de novo" */
   closedAt: timestamp("closed_at", { withTimezone: true }),
-  /** Fim do teste grátis (0145): max(cadastro + 14 dias, 14/01/2027 23:59:59.999 SP) */
+  /** Fim do teste grátis (0145, 0151): max(cadastro + 7 dias, 07/01/2027 23:59:59.999 SP) */
   trialEndsAt: timestamp("trial_ends_at", { withTimezone: true })
     .notNull()
-    .default(sql`greatest(now() + interval '14 days', timestamptz '2027-01-15 02:59:59.999+00')`),
+    .default(sql`greatest(now() + interval '7 days', timestamptz '2027-01-08 02:59:59.999+00')`),
   /** Aviso de 3 dias antes do fim do teste (uma vez) */
   trialWarnedAt: timestamp("trial_warned_at", { withTimezone: true }),
   /** Aviso do último dia do teste (uma vez) */
@@ -205,7 +205,7 @@ export const tenantFeatures = pgTable("tenant_features", {
   professionalSeesAllClients: boolean("professional_sees_all_clients").notNull().default(false),
   /** Calendário do salão (0081): o Google e o link do iPhone da dona recebem os atendimentos de todas */
   ownerCalendarAll: boolean("owner_calendar_all").notNull().default(true),
-  /** Passo a passo da equipe (0082): respondeu "com equipe" no primeiro acesso, abriu Recursos, dispensou */
+  /** Passo a passo da equipe (0082): abriu Recursos, dispensou. `works_with_team` ficou sem uso (a pergunta saiu do primeiro acesso) */
   worksWithTeam: boolean("works_with_team").notNull().default(false),
   featuresSeenAt: timestamp("features_seen_at", { withTimezone: true }),
   teamSetupDismissedAt: timestamp("team_setup_dismissed_at", { withTimezone: true }),
@@ -330,7 +330,29 @@ export const whatsappMetaAccounts = pgTable("whatsapp_meta_accounts", {
   quality: text("quality"),
   connectedAt: timestamp("connected_at", { withTimezone: true }),
   templatesSyncedAt: timestamp("templates_synced_at", { withTimezone: true }),
+  /** Preenchido quando a Meta encerra o acesso (evento da conta); nada sai até reconectar. */
+  disconnectedAt: timestamp("disconnected_at", { withTimezone: true }),
+  disconnectReason: text("disconnect_reason"),
+  appSyncedAt: timestamp("app_synced_at", { withTimezone: true }),
+  templatesNotifiedAt: timestamp("templates_notified_at", { withTimezone: true }),
+  verifiedName: text("verified_name"),
 });
+
+/** Estado de cada modelo do catálogo na conta da Meta do salão (`key` é o `TemplateKey`). */
+export const whatsappMetaTemplates = pgTable(
+  "whatsapp_meta_templates",
+  {
+    tenantId: uuid("tenant_id")
+      .notNull()
+      .references(() => tenants.id, { onDelete: "cascade" }),
+    key: text("key").notNull(),
+    status: text("status").notNull(),
+    category: text("category"),
+    rejectedReason: text("rejected_reason"),
+    updatedAt: timestamp("updated_at", { withTimezone: true }).notNull().defaultNow(),
+  },
+  (t) => [primaryKey({ columns: [t.tenantId, t.key] })],
+);
 
 export const serviceCategories = pgTable("service_categories", {
   id: uuid("id").primaryKey().defaultRandom(),
@@ -782,7 +804,7 @@ export const apiTokens = pgTable("api_tokens", {
   userId: text("user_id"),
   name: text("name").notNull(),
   tokenHash: text("token_hash").notNull().unique(),
-  scope: text("scope").notNull().default("read").$type<"read">(),
+  scope: text("scope").notNull().default("read").$type<"read" | "widget">(),
   last4: text("last4").notNull(),
   createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
   lastUsedAt: timestamp("last_used_at", { withTimezone: true }),

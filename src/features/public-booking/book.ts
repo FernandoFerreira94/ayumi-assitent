@@ -122,13 +122,15 @@ async function clientFor(
   if (client) {
     if (birthday && client.birthDay == null && client.birthMonth == null)
       await tx.update(clients).set({ birthDay: birthday.day, birthMonth: birthday.month }).where(eq(clients.id, client.id));
+    // Agendar pelo link é o consentimento para os avisos; a data já gravada vale
+    await tx.update(clients).set({ waOptinAt: new Date() }).where(and(eq(clients.id, client.id), isNull(clients.waOptinAt)));
     return { id: client.id, name: client.name };
   }
   const clean = name?.trim().replace(/\s+/g, " ").slice(0, 80);
   if (!clean) return abort("VALIDATION", "name");
   const [row] = await tx
     .insert(clients)
-    .values({ tenantId, name: clean, phoneE164: phone, birthDay: birthday?.day ?? null, birthMonth: birthday?.month ?? null })
+    .values({ tenantId, name: clean, phoneE164: phone, birthDay: birthday?.day ?? null, birthMonth: birthday?.month ?? null, waOptinAt: new Date() })
     .returning({ id: clients.id });
   return { id: row.id, name: clean };
 }

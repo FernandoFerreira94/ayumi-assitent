@@ -3,6 +3,7 @@
 import { useEffect, useRef } from "react";
 import { Icon } from "@/components/ui/Icon";
 import type { MessageKey, MessageSettings } from "./core";
+import { BubbleText } from "./BubbleText";
 import { phoneConversation, type MessageDraft } from "./preview";
 import type { SalonMessageOpts } from "./text";
 
@@ -97,7 +98,7 @@ export function MessagesPhone({
                         it.current ? "ring-2 ring-primary" : ""
                       }`}
                     >
-                      {it.text}
+                      <BubbleText text={it.text} salon={salon} />
                     </p>
                   )}
                 </div>

@@ -3,6 +3,7 @@ import { redirect } from "next/navigation";
 import { sql } from "drizzle-orm";
 import { MascotSync } from "@/components/brand/MascotSync";
 import { SegmentSync } from "@/components/brand/SegmentSync";
+import { WidgetLink } from "@/features/native/WidgetLink";
 import { segmentOf } from "@/lib/segment-device";
 import { DEFAULT_MASCOT, isMascotKind } from "@/components/brand/mascots";
 import { getDb, withTenant } from "@/db/client";
@@ -89,6 +90,7 @@ async function AuthGate({ children }: { children: React.ReactNode }) {
       ) : null}
       {showTrial && rows[0] ? <TrialBanner trialEndsAt={new Date(rows[0].trial_ends_at)} lastDay={trial!.lastDay} /> : null}
       <MascotSync value={isMascotKind(mascot) ? mascot : DEFAULT_MASCOT} />
+      {rows[0] ? <WidgetLink owner={`${rows[0].tenant_id}:${session.user.id}`} /> : null}
       {rows[0] ? <SegmentSync value={segmentOf(rows[0].segments)} /> : null}
       {children}
     </>

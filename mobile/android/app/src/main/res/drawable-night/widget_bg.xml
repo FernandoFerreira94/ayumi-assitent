@@ -1,0 +1,46 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Degradê escuro: base sólida e três manchas radiais (as mesmas do fundo do app). O fim de cada mancha é a mesma cor com alfa 00, para não acinzentar. -->
+<layer-list xmlns:android="http://schemas.android.com/apk/res/android">
+    <item>
+        <shape android:shape="rectangle">
+            <solid android:color="#17122B" />
+            <corners android:radius="@dimen/widget_radius" />
+        </shape>
+    </item>
+    <item>
+        <shape android:shape="rectangle">
+            <corners android:radius="@dimen/widget_radius" />
+            <gradient
+                android:type="radial"
+                android:centerX="0.1"
+                android:centerY="0.0"
+                android:gradientRadius="90%p"
+                android:startColor="#8C6D4AFF"
+                android:endColor="#006D4AFF" />
+        </shape>
+    </item>
+    <item>
+        <shape android:shape="rectangle">
+            <corners android:radius="@dimen/widget_radius" />
+            <gradient
+                android:type="radial"
+                android:centerX="1.0"
+                android:centerY="0.3"
+                android:gradientRadius="90%p"
+                android:startColor="#5CE5547F"
+                android:endColor="#00E5547F" />
+        </shape>
+    </item>
+    <item>
+        <shape android:shape="rectangle">
+            <corners android:radius="@dimen/widget_radius" />
+            <gradient
+                android:type="radial"
+                android:centerX="0.3"
+                android:centerY="1.0"
+                android:gradientRadius="90%p"
+                android:startColor="#596D4AFF"
+                android:endColor="#006D4AFF" />
+        </shape>
+    </item>
+</layer-list>

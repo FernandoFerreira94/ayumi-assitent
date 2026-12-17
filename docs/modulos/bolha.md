@@ -60,7 +60,7 @@ Para ser direto: **não existe tela de aprovação/liberação** (nem na `main`,
 
 ## Mensagens editáveis
 
-Todas em **Ajustes > Mensagens** (`/ajustes/mensagens`, `reminders/MessagesCenter.tsx`), com prévia, "Restaurar padrão" e partes automáticas travadas com cadeado (link de pagamento, opções 1/2/3). Variáveis: `{nome}`, `{servico}`, `{dia}`, `{hora}`, `{valor}`, `{sinal}`, `{estabelecimento}`, `{endereco}`, `{mapa}`.
+Todas em **Ajustes > Mensagens** (`/ajustes/mensagens`, `reminders/MessagesCenter.tsx`), com prévia, "Voltar ao texto original" e partes automáticas travadas com cadeado (link de pagamento, opções 1/2/3). Variáveis: `{nome}`, `{servico}`, `{dia}`, `{hora}`, `{valor}`, `{sinal}`, `{estabelecimento}`, `{endereco}`, `{mapa}`.
 
 - **Ao agendar:** Agendamento (diz "agendado", nunca "confirmado").
 - **Lembretes:** 1º aviso (padrão 24 h antes), 2º aviso (padrão 3 h antes), Sinal pendente (no lugar do lembrete quando falta o sinal).
@@ -134,7 +134,7 @@ Conferido com a main em #384 (07/12/2026). Spec: `docs/superpowers/specs/2026-12
 ## O que o bot faz
 
 - Responde só a quem escreveu primeiro (nunca inicia conversa). Tom leve e próximo, frases curtas, no máximo um emoji.
-- Fala só da Bubbly, com base fixa (`knowledge.ts`): o que é, funções, planos, grátis até 31/12 e 14 dias de teste a partir de 01/01, como começar, perguntas frequentes e o que o produto **não** faz (nota fiscal, maquininha, mensagem em massa, ligação).
+- Fala só da Bubbly, com base fixa (`knowledge.ts`): o que é, funções, planos, grátis até 31/12 e 7 dias de teste a partir de 01/01, como começar, perguntas frequentes e o que o produto **não** faz (nota fiscal, maquininha, mensagem em massa, ligação).
 - Manda um dos 3 vídeos (Simples, Agenda automática, Empresa) **só quando a pessoa pede**. Sem URL de vídeo configurada, manda o link do site.
 - Primeira resposta a um número novo traz o aviso: "Sou a Bolha, assistente virtual da Bubbly. Para parar, mande PARAR."
 - Não ouve áudio nem vê imagem: pede para escrever e oferece o menu.

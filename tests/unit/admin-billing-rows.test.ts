@@ -75,7 +75,7 @@ describe("toPaymentRow", () => {
 
 describe("toTrialRow", () => {
   it("conta em teste: trialing, sem valor nem MRR, com o fim do teste", () => {
-    const trialEndsAt = new Date("2027-01-15T02:59:59.999Z");
+    const trialEndsAt = new Date("2027-01-08T02:59:59.999Z");
     const createdAt = new Date("2026-12-01T00:00:00Z");
     const r = toTrialRow({ tenantId: "t2", salonName: "Studio B", ownerName: "Bia", ownerEmail: "bia@x.test", trialEndsAt, createdAt });
     expect(r).toMatchObject({

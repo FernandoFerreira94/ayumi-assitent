@@ -4,9 +4,8 @@ import { Icon, TileTitle } from "@/components/ui/Icon";
 import { ADMIN_ACTION_LABEL, logAdminAccess, recentAdminAccess } from "@/features/admin/audit";
 import { requireAdmin } from "@/features/admin/guard";
 import { AdminShell } from "@/features/admin/ui/AdminShell";
-import { countOtherSessions } from "@/features/admin/step-up";
+import { countOtherSessions } from "@/features/admin/sessions";
 import { EndSessions } from "@/features/admin/ui/EndSessions";
-import { RegenerateCodes } from "@/features/admin/ui/RegenerateCodes";
 import { adminCard } from "@/features/admin/ui/styles";
 
 export const metadata: Metadata = { title: "Segurança" };
@@ -26,18 +25,9 @@ export default async function AdminSecurityPage() {
   await logAdminAccess({ userId, action: "view_security" });
   const [rows, others] = await Promise.all([recentAdminAccess(50), countOtherSessions(userId, sessionId)]);
   return (
-    <AdminShell title="Segurança" subtitle="2FA e quem entrou no painel" icon="shield" tint="gray">
+    <AdminShell title="Segurança" subtitle="Aparelhos conectados e quem entrou no painel" icon="shield" tint="gray">
       <div className="grid gap-5 lg:grid-cols-[minmax(0,1fr)_minmax(0,2fr)] lg:items-start">
         <div className="grid gap-5">
-        <section className={adminCard} aria-labelledby="sec-2fa">
-          <TileTitle as="h2" id="sec-2fa" icon="shield" tint="lavender" className="text-lg">
-            2FA
-          </TileTitle>
-          <p className="flex items-center gap-2 rounded-2xl bg-ok-bg px-3 py-2 text-sm font-bold text-ok">
-            <Icon name="checkCircle" size={18} /> Ativo no app autenticador
-          </p>
-          <RegenerateCodes />
-        </section>
         <section className={adminCard} aria-labelledby="sec-sessions">
           <TileTitle as="h2" id="sec-sessions" icon="phone" tint="blue" className="text-lg">
             Aparelhos conectados

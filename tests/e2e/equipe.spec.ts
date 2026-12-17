@@ -1,7 +1,7 @@
-import { createHmac, randomUUID } from "node:crypto";
+import { createHmac, randomInt, randomUUID } from "node:crypto";
 import postgres from "postgres";
 import { todayStr } from "../../src/lib/dates";
-import { expect, test } from "./fixtures";
+import { expect, test, PAGE_TOUR_IDS } from "./fixtures";
 import { abrirMenu, adicionarProfissional, entrarComo, nomeUnico, profissionalDoSalao, salaoComBia } from "./salao";
 
 test("dona adiciona profissional, gera o convite e desativa", async ({ page }) => {
@@ -9,7 +9,7 @@ test("dona adiciona profissional, gera o convite e desativa", async ({ page }) =
   await page.goto("/agenda");
   await (await abrirMenu(page)).getByRole("link", { name: "Equipe", exact: true }).click();
   await expect(page).toHaveURL(/\/equipe$/);
-  await expect(page.getByRole("heading", { name: "Equipe" })).toBeVisible();
+  await expect(page.getByRole("heading", { name: "Equipe", exact: true })).toBeVisible();
 
   const nome = nomeUnico();
   await adicionarProfissional(page, nome);
@@ -23,6 +23,31 @@ test("dona adiciona profissional, gera o convite e desativa", async ({ page }) =
   await expect(sheet.getByRole("button", { name: "Enviar convite" })).toBeVisible();
   await sheet.getByRole("button", { name: "Desativar profissional" }).click();
   await expect(page.getByText(`Profissional desativado: ${nome}`)).toBeVisible();
+});
+
+test.describe("conta no Individual", () => {
+  test.use({ plano: "individual" });
+
+  test("adicionar a 2ª pessoa abre a troca para o Empresa e a pessoa entra com o mesmo nome", async ({ page }) => {
+    await page.goto("/equipe");
+    await page.getByRole("button", { name: "Adicionar pessoa" }).click();
+    const sheet = page.getByRole("dialog").filter({ has: page.getByLabel("Como aparece na agenda") });
+    await sheet.getByLabel("Como aparece na agenda").fill("Bia Vaga");
+    await sheet.getByLabel("Nome completo").fill("Bia Vaga Silva");
+    await sheet.getByLabel("Nascimento").fill("12041996");
+    await sheet.getByLabel("WhatsApp", { exact: true }).fill(`119${randomInt(10_000_000, 99_999_999)}`);
+    await sheet.getByLabel("E-mail de acesso").fill(`${randomUUID()}@e2e.test`);
+    await sheet.getByRole("radio", { name: "Manicure" }).click();
+    await sheet.getByRole("button", { name: "Salvar e enviar convite" }).click();
+    const troca = page.getByRole("dialog", { name: "Para ter equipe, mude para o Empresa" });
+    await expect(troca).toBeVisible();
+    await expect(troca.getByText(/Grátis até 31\/12/)).toBeVisible();
+    await troca.getByRole("button", { name: "Mudar para Empresa" }).click();
+    // Trocado o plano, o cadastro se repete com os mesmos dados e o convite sai
+    await expect(sheet.getByText("Não chegou")).toBeVisible();
+    await page.keyboard.press("Escape");
+    await expect(page.getByRole("button", { name: /Bia Vaga/ })).toBeVisible();
+  });
 });
 
 test("convite que não existe mostra o erro sem vazar nada", async ({ browser }) => {
@@ -88,7 +113,7 @@ test("dona convida, a profissional entra e vê só a própria agenda", async ({ 
   // Primeiro acesso: confere os dados, informa o Pix, vê horário e serviços e termina
   await expect(pro.getByRole("heading", { name: "Confira seus dados" })).toBeVisible();
   // O tour da primeira vez fica de fora deste teste
-  await sql`update memberships set tour_done_at = now() where user_id = ${uid}`;
+  await sql`update memberships set tour_done_at = now(), page_tours_seen = ${PAGE_TOUR_IDS} where user_id = ${uid}`;
   await pro.getByRole("button", { name: "Continuar" }).click();
   await expect(pro.getByRole("heading", { name: "Onde você recebe" })).toBeVisible();
   await pro.getByRole("button", { name: "Salvar e continuar" }).click();
@@ -153,7 +178,7 @@ test("dona convida uma gerente: ela vê a agenda de todas, sem Financeiro e sem 
   await ger.goto(`/convite/${token}`);
   await ger.getByRole("button", { name: "Entrar na equipe" }).click();
   await ger.waitForURL(/\/agenda/);
-  await sql`update memberships set tour_done_at = now() where user_id = ${uid}`;
+  await sql`update memberships set tour_done_at = now(), page_tours_seen = ${PAGE_TOUR_IDS} where user_id = ${uid}`;
   const [{ role }] = await sql`select role from memberships where user_id = ${uid}`;
   expect(role).toBe("admin");
   await sql.end();
@@ -242,7 +267,7 @@ test("dona liga a comissão, define a Bia como parceira com 30% e vê Este mês"
 test("links antigos de Ajustes levam a Equipe e Recursos com a mesma query", async ({ page }) => {
   await page.goto("/ajustes/equipe?x=1");
   await expect(page).toHaveURL(/\/equipe\?x=1$/);
-  await expect(page.getByRole("heading", { name: "Equipe" })).toBeVisible();
+  await expect(page.getByRole("heading", { name: "Equipe", exact: true })).toBeVisible();
   await page.goto("/ajustes/recursos?y=2");
   await expect(page).toHaveURL(/\/recursos\?y=2$/);
 });
@@ -296,6 +321,9 @@ test("profissional convidada vê o convite de trazer clientes no primeiro acesso
 
   const pro = await ctx.newPage();
   await pro.goto("/primeiro-acesso");
+  // Mascote primeiro (cada pessoa escolhe o dela); com o perfil pronto, em seguida vem o convite
+  await expect(pro.getByRole("heading", { name: "Escolha seu assistente" })).toBeVisible();
+  await pro.getByRole("button", { name: "Pular", exact: true }).click();
   await expect(pro.getByRole("heading", { name: "Quer trazer seus clientes?" })).toBeVisible();
   await pro.getByRole("button", { name: "Agora não" }).click();
   await expect(pro.getByRole("heading", { name: "Quando você atende?" })).toBeVisible();

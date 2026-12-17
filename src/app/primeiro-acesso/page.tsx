@@ -11,7 +11,7 @@ import { EntryFlow } from "@/features/onboarding/EntryFlow";
 import { getMessageSettings } from "@/features/reminders/core";
 import { entryHours, entryStatus } from "@/features/onboarding/server";
 import { listProfessionals } from "@/features/team/core";
-import { shouldEnterEntry, startEntryAt } from "@/features/onboarding/profile";
+import { continuesToHours, shouldEnterEntry, startEntryAt } from "@/features/onboarding/profile";
 import { maskCep } from "@/features/salon/address";
 import { splitOwnerName } from "@/features/salon/owner-name";
 import { firstName } from "@/lib/names";
@@ -24,7 +24,7 @@ import { requireTenant } from "@/lib/tenant";
 export const metadata: Metadata = { title: "Primeiro acesso" };
 
 /**
- * Entrada de primeiro acesso: Você → Seu estabelecimento → Horários → Mensagens → Avisos → Agenda → Localização →
+ * Entrada de primeiro acesso: Seu assistente → Você → Seu estabelecimento → Horários → Mensagens → Avisos → Agenda → Localização →
  * O que o Bubbly faz → Tudo pronto.
  * Fica fora do layout do app (sem barra de abas). Contas antigas com perfil incompleto só veem Você e Seu estabelecimento.
  * `?etapa=agenda` é a volta do Google.
@@ -98,11 +98,7 @@ export default async function PrimeiroAcessoPage({ searchParams }: PageProps<"/p
       googleConnected={googleConnected}
       locationOn={salon?.locationSource === "device"}
       publicKey={process.env.NEXT_PUBLIC_VAPID_PUBLIC_KEY ?? null}
-      startAt={startEntryAt({
-        backFromGoogle,
-        profileComplete: status.profileComplete,
-        bringsContacts: isProfessional && !soloSalon,
-      })}
+      startAt={startEntryAt({ backFromGoogle, newAccount: continuesToHours(status.onboardingPending) })}
       isProfessional={isProfessional}
       soloSalon={soloSalon}
       googleFailed={backFromGoogle && !googleConnected}

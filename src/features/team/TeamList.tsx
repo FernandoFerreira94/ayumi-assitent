@@ -10,6 +10,7 @@ import { openNewAppointment } from "@/features/appointments/QuickBook";
 import { DEFAULT_HOURS, type Day } from "@/features/hours/slots";
 import { useMediaQuery } from "@/lib/use-media";
 import { ERROR_MESSAGES, type ErrorCode } from "@/lib/errors";
+import { SeatUpgradeSheet } from "./SeatUpgradeSheet";
 import { addProfessional, cancelInvite } from "./actions";
 import { NewProfessionalForm } from "./NewProfessionalForm";
 import {
@@ -64,6 +65,7 @@ export function TeamList({
   teamMonths = [],
   openId,
   salonWeek = DEFAULT_HOURS,
+  billingOn = false,
 }: {
   team: TeamMember[];
   managers?: TeamManager[];
@@ -79,6 +81,8 @@ export function TeamList({
   openId?: string;
   /** Expediente do salão (o da profissional padrão): o que o CLT novo copia. */
   salonWeek?: Day[];
+  /** Cobrança valendo para a conta (ligada e sem cortesia): sem vaga, a troca de plano passa pelo pagamento. */
+  billingOn?: boolean;
 }) {
   const router = useRouter();
   const side = useSheetSide();
@@ -248,6 +252,7 @@ export function TeamList({
                 key={key}
                 salonWeek={salonWeek}
                 canAddAdmin={canInviteAdmin}
+                seats={{ billingOn, canManage: viewer === "owner" }}
                 onDone={done}
                 onChanged={() => router.refresh()}
               />
@@ -270,6 +275,7 @@ export function TeamList({
                 monthLabel={monthLabel}
                 others={actives.filter((a) => a.id !== current.id)}
                 focus={sheet.focus}
+                billingOn={billingOn}
                 onDone={done}
                 onChanged={() => router.refresh()}
               />
@@ -288,11 +294,13 @@ export function TeamList({
 function NewForm({
   salonWeek,
   canAddAdmin,
+  seats,
   onDone,
   onChanged,
 }: {
   salonWeek: Day[];
   canAddAdmin: boolean;
+  seats: { billingOn: boolean; canManage: boolean };
   onDone: () => void;
   onChanged: () => void;
 }) {
@@ -302,6 +310,8 @@ function NewForm({
   const [error, setError] = useState<string | null>(null);
   // Agenda já criada: se o convite falhar, tentar de novo não cria outra
   const [createdId, setCreatedId] = useState<string | null>(null);
+  // Plano sem vaga: a folha de troca abre por cima e, trocado o plano, o cadastro se repete com o mesmo nome
+  const [seatLimit, setSeatLimit] = useState<number | null>(null);
   const roles = NEW_ROLES.filter((r) => r.role !== "admin" || canAddAdmin);
 
   async function createAgenda(): Promise<string | null> {
@@ -312,6 +322,10 @@ function NewForm({
     }
     const res = await addProfessional({ name });
     if (!res.ok) {
+      if (res.code === "BILLING_SEATS_FULL") {
+        setSeatLimit(Number(res.field) || 1);
+        return null;
+      }
       setError(res.code === "VALIDATION" ? "Informe o nome." : ERROR_MESSAGES[res.code as ErrorCode]);
       return null;
     }
@@ -334,10 +348,21 @@ function NewForm({
     </div>
   );
 
-  if (role === "professional") return <NewProfessionalForm salonWeek={salonWeek} onDone={onDone} rolePicker={picker} />;
+  if (role === "professional")
+    return (
+      <NewProfessionalForm salonWeek={salonWeek} seats={seats} onDone={onDone} onChanged={onChanged} rolePicker={picker} />
+    );;
 
   return (
     <div className="grid gap-3 pb-2">
+      <SeatUpgradeSheet
+        open={seatLimit !== null}
+        onOpenChange={(v) => !v && setSeatLimit(null)}
+        limit={seatLimit ?? 1}
+        billingOn={seats.billingOn}
+        canManage={seats.canManage}
+        onUpgraded={onChanged}
+      />
       <label className="grid gap-1.5 text-xs font-bold uppercase tracking-wide text-muted">
         Nome
         <input

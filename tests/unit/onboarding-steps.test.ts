@@ -4,6 +4,7 @@ import {
   dotStates,
   isSkipped,
   nextStep,
+  prevStep,
   resolveStep,
   summaryRows,
   type EntryFacts,
@@ -13,10 +14,10 @@ const base = { isProfessional: false, soloSalon: false };
 const fresh: EntryFacts = { ...base, push: "ask", googleConnected: false, locationOn: false, profileComplete: false };
 
 describe("ordem da entrada", () => {
-  it("segue Você → Seu salão → Seu assistente → Horários → Mensagens → Avisos → Agenda → Localização → O que o Bubbly faz → Tudo pronto", () => {
+  it("segue Seu assistente → Você → Seu salão → Horários → Mensagens → Avisos → Agenda → Localização → O que o Bubbly faz → Tudo pronto", () => {
+    expect(nextStep("assistant", fresh)).toBe("you");
     expect(nextStep("you", fresh)).toBe("salon");
-    expect(nextStep("salon", fresh)).toBe("assistant");
-    expect(nextStep("assistant", fresh)).toBe("hours");
+    expect(nextStep("salon", fresh)).toBe("hours");
     expect(nextStep("hours", fresh)).toBe("messages");
     expect(nextStep("messages", fresh)).toBe("push");
     expect(nextStep("push", fresh)).toBe("calendar");
@@ -28,9 +29,9 @@ describe("ordem da entrada", () => {
 
   it("pula Você e Seu salão quando o perfil já está completo", () => {
     const done = { ...fresh, profileComplete: true };
-    expect(resolveStep("you", done)).toBe("assistant");
+    expect(resolveStep("assistant", done)).toBe("assistant");
+    expect(nextStep("assistant", done)).toBe("hours");
     expect(isSkipped("messages", done)).toBe(false);
-    expect(nextStep("you", done)).toBe("assistant");
     expect(isSkipped("you", done)).toBe(true);
     expect(isSkipped("salon", done)).toBe(true);
   });
@@ -55,7 +56,7 @@ describe("ordem da entrada", () => {
 
   it("com tudo resolvido aparecem Seu assistente, Horários, Mensagens, O que o Bubbly faz e o resumo", () => {
     const all: EntryFacts = { ...base, push: "on", googleConnected: true, locationOn: true, profileComplete: true };
-    expect(resolveStep("you", all)).toBe("assistant");
+    expect(resolveStep("assistant", all)).toBe("assistant");
     expect(nextStep("hours", all)).toBe("messages");
     expect(nextStep("messages", all)).toBe("intro");
     expect(resolveStep("push", all)).toBe("intro");
@@ -85,9 +86,9 @@ describe("Pular e pontinhos", () => {
 
   it("a barra tem 9 trechos: o da tela atual acende e os de trás contam como feitos", () => {
     const n = (s: string) => s.split(",");
-    expect(dotStates("you")).toEqual(n("now,next,next,next,next,next,next,next,next"));
-    expect(dotStates("salon")).toEqual(n("done,now,next,next,next,next,next,next,next"));
-    expect(dotStates("assistant")).toEqual(n("done,done,now,next,next,next,next,next,next"));
+    expect(dotStates("assistant")).toEqual(n("now,next,next,next,next,next,next,next,next"));
+    expect(dotStates("you")).toEqual(n("done,now,next,next,next,next,next,next,next"));
+    expect(dotStates("salon")).toEqual(n("done,done,now,next,next,next,next,next,next"));
     expect(dotStates("messages")).toEqual(n("done,done,done,done,now,next,next,next,next"));
     expect(dotStates("calendar")).toEqual(n("done,done,done,done,done,done,now,next,next"));
     expect(dotStates("intro")).toEqual(n("done,done,done,done,done,done,done,done,now"));
@@ -153,5 +154,17 @@ describe("Trazer seus clientes", () => {
     expect(resolveStep("contacts", pro)).toBe("contacts");
     expect(nextStep("contacts", pro)).toBe("hours");
     expect(resolveStep("contacts", { ...pro, isProfessional: false })).toBe("hours");
+  });
+
+  it("a profissional convidada escolhe o mascote antes do convite (perfil pronto pula Você e Seu salão)", () => {
+    expect(nextStep("assistant", pro)).toBe("contacts");
+    expect(prevStep("contacts", pro)).toBe("assistant");
+  });
+});
+
+describe("Voltar", () => {
+  it("o mascote é a primeira tela: não há para onde voltar; Você volta a ele", () => {
+    expect(prevStep("assistant", fresh)).toBeNull();
+    expect(prevStep("you", fresh)).toBe("assistant");
   });
 });

@@ -9,6 +9,7 @@ import { maskPhone } from "@/lib/phone";
 import { addProfessionalFull, type InviteSendResult } from "./actions";
 import { announceInvite, InviteResult } from "./InviteResult";
 import { PhotoPicker } from "./PhotoPicker";
+import { SeatUpgradeSheet } from "./SeatUpgradeSheet";
 import { isoDate, maskDate, PROFESSIONS, setupModeOf } from "./profile";
 import { field, primary } from "./styles";
 import type { Bond } from "./terms";
@@ -83,11 +84,16 @@ const EMPTY = { name: "", fullName: "", birthDate: "", instagram: "", phone: "",
 /** Profissional em "Adicionar pessoa": cadastro completo e convite enviado em um toque. */
 export function NewProfessionalForm({
   salonWeek,
+  seats,
   onDone,
+  onChanged,
   rolePicker,
 }: {
   salonWeek: Day[];
+  /** Plano sem vaga: abre a troca para o Empresa e, trocado, o cadastro se repete com os mesmos dados */
+  seats?: { billingOn: boolean; canManage: boolean };
   onDone: () => void;
+  onChanged?: () => void;
   /** Escolha do papel em "Adicionar pessoa": some no ajuste de horário e depois de salvar */
   rolePicker?: ReactNode;
 }) {
@@ -101,6 +107,7 @@ export function NewProfessionalForm({
   const [error, setError] = useState<{ field: string; text: string } | null>(null);
   const [busy, setBusy] = useState(false);
   const [sent, setSent] = useState<{ id: string; invite: InviteSendResult } | null>(null);
+  const [seatLimit, setSeatLimit] = useState<number | null>(null);
 
   if (sent)
     return (
@@ -152,8 +159,8 @@ export function NewProfessionalForm({
     </div>
   );
 
-  async function submit(e: FormEvent) {
-    e.preventDefault();
+  async function submit(e?: FormEvent) {
+    e?.preventDefault();
     setBusy(true);
     setError(null);
     const res = await addProfessionalFull({
@@ -167,6 +174,7 @@ export function NewProfessionalForm({
     });
     setBusy(false);
     if (!res.ok) {
+      if (res.code === "BILLING_SEATS_FULL" && seats) return setSeatLimit(Number(res.field) || 1);
       const at = res.field ?? "";
       const own = res.code === "VALIDATION" ? FIELD_ERROR[at] : null;
       return setError({ field: at, text: own ?? ERROR_MESSAGES[res.code as ErrorCode] });
@@ -177,6 +185,19 @@ export function NewProfessionalForm({
 
   return (
     <form noValidate onSubmit={submit} className="grid gap-4 pb-2 md:grid-cols-2 md:items-start">
+      {seats ? (
+        <SeatUpgradeSheet
+          open={seatLimit !== null}
+          onOpenChange={(o) => !o && setSeatLimit(null)}
+          limit={seatLimit ?? 1}
+          billingOn={seats.billingOn}
+          canManage={seats.canManage}
+          onUpgraded={() => {
+            onChanged?.();
+            void submit();
+          }}
+        />
+      ) : null}
       {rolePicker ? <div className="md:col-span-2">{rolePicker}</div> : null}
       <div className="grid gap-3">
         <div className="flex items-center gap-3">

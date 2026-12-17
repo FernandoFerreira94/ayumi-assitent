@@ -2,23 +2,33 @@
 import { createHmac, randomUUID } from "node:crypto";
 import { test as base, expect } from "@playwright/test";
 import postgres from "postgres";
+import { PAGE_TOURS } from "../../src/features/tour/pages";
 import { perfilCompleto } from "./perfil-salao";
+
+/** Para os logins criados direto no banco que abrem uma página com tour. */
+export const PAGE_TOUR_IDS = Object.keys(PAGE_TOURS);
 
 // Cria usuário + sessão direto no banco e injeta o cookie assinado do Better Auth.
 export const test = base.extend<{
   tourDone: boolean;
+  pageToursDone: boolean;
   entradaFeita: boolean;
   perfilSalao: boolean;
   studioAddress: string;
+  plano: "individual" | "empresa";
 }>({
   // A maioria dos testes já entra com a entrada e o tour vistos; o spec do tour liga com test.use({ tourDone: false })
   tourDone: [true, { option: true }],
+  // Tours das páginas já vistos; tour-paginas.spec.ts desliga
+  pageToursDone: [true, { option: true }],
   // Entrada (Horários/avisos) concluída e dados do salão preenchidos; primeiro-acesso.spec.ts desliga para testar a entrada
   entradaFeita: [true, { option: true }],
   perfilSalao: [true, { option: true }],
   // Endereço do estúdio (Ajustes > Mensagens): a prévia troca {mapa} por um link longo do Google Maps
   studioAddress: ["", { option: true }],
-  context: async ({ context, tourDone, entradaFeita, perfilSalao, studioAddress }, use) => {
+  // A vaga segue o plano da conta (Individual = 1 pessoa): os testes de equipe partem do Empresa; equipe.spec testa o Individual
+  plano: ["empresa", { option: true }],
+  context: async ({ context, tourDone, pageToursDone, entradaFeita, perfilSalao, studioAddress, plano }, use) => {
     const sql = postgres(process.env.DATABASE_URL!, { max: 1 });
     const uid = randomUUID();
     const token = randomUUID().replace(/-/g, "");
@@ -30,8 +40,10 @@ export const test = base.extend<{
           values ('Estúdio E2E', ${p.ownerName}, ${p.businessPhone}, ${p.segments}, ${studioAddress}) returning id`
       : await sql`insert into tenants (name, owner_name, business_phone, segments)
           values ('Estúdio E2E', ${p.ownerName}, ${p.businessPhone}, ${p.segments}) returning id`;
-    await sql`insert into memberships (user_id, tenant_id, tour_done_at, onboarding_done_at)
-      values (${uid}, ${tid}, ${tourDone ? new Date() : null}, ${entradaFeita ? new Date() : null})`;
+    await sql`update tenants set plan = ${plano} where id = ${tid}`;
+    const seen = pageToursDone ? PAGE_TOUR_IDS : [];
+    await sql`insert into memberships (user_id, tenant_id, tour_done_at, onboarding_done_at, page_tours_seen)
+      values (${uid}, ${tid}, ${tourDone ? new Date() : null}, ${entradaFeita ? new Date() : null}, ${seen})`;
     await sql.end();
     const sig = createHmac("sha256", process.env.BETTER_AUTH_SECRET!).update(token).digest("base64");
     await context.addCookies([

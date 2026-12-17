@@ -94,7 +94,9 @@ export async function parseMetaWebhook(
   for (const entry of arr(obj(body)?.entry)) {
     for (const change of arr(obj(entry)?.changes)) {
       const c = obj(change);
-      if (c?.field !== undefined && c.field !== "messages") continue;
+      // Eco = o que a dona digitou no app do WhatsApp Business do mesmo número
+      const isEcho = c?.field === "smb_message_echoes";
+      if (c?.field !== undefined && c.field !== "messages" && !isEcho) continue;
       const value = obj(c?.value);
       const pn = str(obj(value?.metadata)?.phone_number_id);
       if (!value || !pn) continue;
@@ -104,6 +106,12 @@ export async function parseMetaWebhook(
         const m = obj(raw);
         const parsed = m ? toInbound(tenantId, m) : null;
         if (parsed) inbound.push(parsed);
+      }
+      for (const raw of arr(value.message_echoes)) {
+        const m = obj(raw);
+        // No eco, quem identifica a conversa é o destinatário (`to`)
+        const parsed = m ? toInbound(tenantId, { ...m, from: m.to }) : null;
+        if (parsed) inbound.push({ ...parsed, fromMe: true });
       }
       for (const raw of arr(value.statuses)) {
         const s = obj(raw);

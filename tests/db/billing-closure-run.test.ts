@@ -207,7 +207,7 @@ d("pós-cancelamento: entrada no só consulta (Postgres real)", () => {
         pushes.push({ tenantId, tag: msg.tag });
         return pushed;
       };
-      await setTrial(U, new Date("2027-01-15T02:59:59.999Z")); // o outro estabelecimento segue em teste longe do fim
+      await setTrial(U, new Date("2027-01-08T02:59:59.999Z")); // o outro estabelecimento segue em teste longe do fim
     });
 
     it("teste vencido sem assinatura: entra em só consulta a partir do fim do teste (+90 dias)", async () => {

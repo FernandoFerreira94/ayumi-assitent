@@ -1,7 +1,7 @@
 import { createHmac, randomInt, randomUUID } from "node:crypto";
 import type postgres from "postgres";
 import { todayStr } from "../../src/lib/dates";
-import { expect } from "./fixtures";
+import { expect, PAGE_TOUR_IDS } from "./fixtures";
 
 /* Ajudantes dos e2e de equipe e gestão: salão com a Bia, login por papel e o menu do avatar. */
 
@@ -74,8 +74,8 @@ export async function entrarComo(
   const sessao = randomUUID().replace(/-/g, "");
   await sql`insert into "user" (id, name, email, "emailVerified") values (${uid}, ${nome}, ${uid + "@e2e.test"}, true)`;
   await sql`insert into session (id, "expiresAt", token, "userId") values (${randomUUID()}, now() + interval '1 day', ${sessao}, ${uid})`;
-  await sql`insert into memberships (user_id, tenant_id, role, professional_id, tour_done_at, onboarding_done_at)
-    values (${uid}, ${tid}, ${role}, ${professionalId}, now(), now())`;
+  await sql`insert into memberships (user_id, tenant_id, role, professional_id, tour_done_at, onboarding_done_at, page_tours_seen)
+    values (${uid}, ${tid}, ${role}, ${professionalId}, now(), now(), ${PAGE_TOUR_IDS})`;
   // Já passou do primeiro acesso; sem isto o app leva a /boas-vindas
   if (professionalId) await sql`update professionals set setup_done_at = now() where id = ${professionalId}`;
   const ctx = await browser.newContext();

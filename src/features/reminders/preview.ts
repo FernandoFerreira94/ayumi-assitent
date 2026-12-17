@@ -96,8 +96,6 @@ export type MessageDraft = {
   preview: string;
   tab: ReplyKind;
   confirmed: boolean;
-  /** Avisos no desktop: a resposta da aba aberta, editada no mesmo editor ("" = respostas desligadas) */
-  reply?: string;
 };
 
 export type ChatItem =
@@ -141,12 +139,7 @@ export function phoneConversation(
   // Aviso aberto no desktop: o que ela responde segue a aba aberta, com o texto da resposta em edição
   const answer = (): (ChatItem | null)[] => {
     const tab = live?.tab ?? "confirm";
-    const reply: ChatItem | null =
-      live?.reply !== undefined
-        ? live.reply
-          ? { kind: "out", key: "replies", text: live.reply, current: false, off: false }
-          : null
-        : out("replies", false, tab);
+    const reply = out("replies", false, tab);
     return [{ kind: "in", text: REPLY_NUMBER[tab] }, reply];
   };
   const items: (ChatItem | null)[] = [{ kind: "day", text: "Ao agendar" }, out("booking", false)];

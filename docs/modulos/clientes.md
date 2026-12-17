@@ -27,6 +27,7 @@ Atualizado em 07/12/2026 (main em #384).
 - Nomes curto/completo aparecem nas mensagens (primeiro nome).
 - Excluir cliente com agendamentos: confira o efeito em agenda e financeiro.
 - Testes: `tests/e2e/clientes.spec.ts`, `tests/e2e/retorno.spec.ts`, `tests/db/contacts.test.ts`.
+- **Tour da página** (`PageTourGate id="clientes"`): alvos `data-tour="cli-trazer"` (Importar/Novo) e `cli-busca`. Não abre em link com `q`, `f`, `p`, `c` ou `trazer`; parâmetro novo que abra folha ou filtro entra no `quiet`. E2e: `tour-paginas.spec.ts`.
 
 ## Retorno e histórico no cartão (16/11)
 - `clients/core.clientSummary` traz `history` (últimas `HISTORY` = 5 visitas concluídas + 1 para o intervalo) e `ret` (retorno da visita mais recente, se tem `return_due_on` e não tem "Não precisa"). `actions.loadClientCard` monta o texto com `returns/rules.visitHistory` ("após N dias", "1ª visita", média "volta a cada ~N dias") e só mostra o retorno se a cliente não tem próximo horário.

@@ -65,6 +65,15 @@ d("agendamento online: confirmar e entrar na lista (Postgres real)", () => {
     await admin.end();
   });
 
+  it("agendar pelo link registra o consentimento do WhatsApp, sem mudar a data já gravada", async () => {
+    const optin = async (phone: string) => (await admin`select wa_optin_at from clients where phone_e164 = ${phone}`)[0].wa_optin_at;
+    await book(await ticketFor("+5511911110070"), { time: "09:00" });
+    const first = await optin("+5511911110070");
+    expect(first).not.toBeNull();
+    await book(await ticketFor("+5511911110070"), { time: "14:00" });
+    expect(await optin("+5511911110070")).toEqual(first);
+  });
+
   it("corrida: dois pedidos juntos para o mesmo horário, um ganha e o outro recebe SLOT_TAKEN", async () => {
     const [t1, t2] = [await ticketFor("+5511911110001"), await ticketFor("+5511911110002")];
     const res = await Promise.all([book(t1, { time: "09:00" }), book(t2, { time: "09:00", name: "Bia Nova" })]);
