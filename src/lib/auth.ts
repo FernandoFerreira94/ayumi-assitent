@@ -77,6 +77,12 @@ async function hasValidInvite(): Promise<boolean> {
   return inviteIsValid(await inviteTokenFromCookie());
 }
 
+/** Boas-vindas por e-mail sem esperar e sem derrubar o fluxo de conta. */
+async function sendWelcome(userId: string): Promise<void> {
+  const { sendWelcomeEmail } = await import("@/features/welcome/email");
+  void sendWelcomeEmail(userId).catch(() => undefined);
+}
+
 export const auth = betterAuth({
   database: pool,
   baseURL: process.env.BETTER_AUTH_URL,
@@ -127,6 +133,8 @@ export const auth = betterAuth({
     // Tocou no link: já entra (e o /login leva ao Painel)
     autoSignInAfterVerification: true,
     expiresIn: VERIFY_LINK_HOURS * 60 * 60,
+    // Confirmou o e-mail: recebe as boas-vindas (uma vez; a reserva evita repetir com os outros ganchos)
+    afterEmailVerification: async (user) => void sendWelcome(user.id),
     sendVerificationEmail: async ({ user, url }) => {
       // Link é um JWT (não fica no banco): o teto por conta é em memória (1 processo web). Além do limite por IP.
       if (!allowMailTo(user.email)) return;
@@ -208,7 +216,17 @@ export const auth = betterAuth({
           const { onUserCreated } = await import("@/features/team/invite-accept");
           const outcome = await onUserCreated(user, await inviteTokenFromCookie());
           // Aviso no celular do dono do produto (sem nome: o texto passa pela Apple/Google). Nunca derruba o cadastro.
-          if (outcome === "own_studio") void alertSignup();
+          if (outcome === "own_studio") {
+            void alertSignup();
+            // Conta nova pelo Google já vem confirmada; por e-mail e senha só recebe depois de confirmar
+            void sendWelcome(user.id).catch(() => undefined);
+          }
+        },
+      },
+      update: {
+        // Conta por e-mail não confirmada que depois entra pelo Google fica confirmada aqui
+        after: async (user) => {
+          if (user.emailVerified) void sendWelcome(user.id).catch(() => undefined);
         },
       },
     },

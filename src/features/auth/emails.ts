@@ -1,4 +1,5 @@
 import type { Email } from "@/lib/email";
+import { phoneLabel } from "@/lib/phone";
 
 /** Minutos que o link de nova senha vale (mesmo valor de resetPasswordTokenExpiresIn no auth.ts). */
 export const RESET_LINK_MINUTES = 30;
@@ -124,6 +125,37 @@ export function existingAccountEmail(to: string, name: string | null | undefined
     lead: `Alguém (talvez você) tentou criar uma conta no Bubbly com este e-mail, mas ele já tem conta. Para entrar, use <b>Entrar com Google</b> ou seu e-mail e senha. Esqueceu a senha? Toque em <b>Esqueci minha senha</b> na tela de entrar.`,
     button: { label: "Abrir o Bubbly", url: login },
     foot: "Não foi você? É só ignorar: nada mudou na sua conta.",
+  });
+  return { to, subject, html, text };
+}
+
+const SITE_URL = "https://bubbly.app.br";
+const SUPPORT_EMAIL = "suporte@bubbly.app.br";
+
+/** Boas-vindas de quem criou a conta (uma vez). O telefone do suporte vem sempre de quem chama (`getSupportPhone`). */
+export function welcomeEmail(to: string, name: string | null | undefined, supportE164: string): Email {
+  const greet = greetOf(name);
+  const subject = "Boas-vindas à Bubbly";
+  const lead = "Sua conta na Bubbly está pronta. Agora é só cadastrar seus serviços e marcar o primeiro horário.";
+  const wa = `https://wa.me/${supportE164.replace(/\D/g, "")}`;
+  const phone = phoneLabel(supportE164);
+  const text = [
+    greet,
+    "",
+    lead,
+    "",
+    `Abrir a Bubbly: ${SITE_URL}`,
+    "",
+    `Precisa de ajuda? Fale com a gente no WhatsApp (${phone}): ${wa}`,
+    `Ou escreva para ${SUPPORT_EMAIL}.`,
+    "",
+    "Bubbly",
+  ].join("\n");
+  const html = layout(subject, {
+    greet,
+    lead,
+    button: { label: "Abrir a Bubbly", url: SITE_URL },
+    foot: `Precisa de ajuda? Fale com a gente no WhatsApp: <a href="${wa}" style="color:#5535e6">${esc(phone)}</a>, ou escreva para <a href="mailto:${SUPPORT_EMAIL}" style="color:#5535e6">${SUPPORT_EMAIL}</a>.`,
   });
   return { to, subject, html, text };
 }
