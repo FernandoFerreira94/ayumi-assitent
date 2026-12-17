@@ -19,7 +19,7 @@ import { DELETE_CONFIRM, deleteAccountData } from "./delete-account";
 import { exportTenantData, type ExportFiles } from "./export-data";
 import { PAYROLL_PERIODS } from "@/features/payroll/period";
 import { todayStr } from "@/lib/dates";
-import { markFeaturesSeen, setFeatures, setPayrollConfig, setSetupFlags, type Features } from "./features";
+import { markFeaturesSeen, setFeatures, setPayrollConfig, type Features } from "./features";
 
 export type { ExportFiles };
 
@@ -72,8 +72,6 @@ export async function saveOnboardingSalon(form: FormData): Promise<ActionResult>
   });
   if (!p.success) return fail("VALIDATION", String(p.error.issues[0]?.path[0] ?? ""));
   // "Você trabalha sozinha ou com equipe?": só grava quando ela respondeu (passo a passo da equipe, Task 10)
-  const team = form.get("team");
-  if (team != null && team !== "solo" && team !== "team") return fail("VALIDATION", "team");
   try {
     // Telefone novo (antes vazio): depois de salvar, o WhatsApp do Bubbly manda o link do app (atrás de flag)
     const [before] = await getDb().select({ phone: tenants.businessPhone }).from(tenants).where(eq(tenants.id, tenantId));
@@ -87,7 +85,6 @@ export async function saveOnboardingSalon(form: FormData): Promise<ActionResult>
         segments: p.data.segments,
       })
       .where(eq(tenants.id, tenantId));
-    if (team != null) await withTenant(tenantId, (tx) => setSetupFlags(tx, { worksWithTeam: team === "team" }));
     revalidatePath("/", "layout");
     revalidatePath("/perfil");
     if (firstTime && p.data.businessPhone) {
