@@ -40,28 +40,28 @@ describe("isProfileComplete", () => {
 });
 
 describe("quem entra no fluxo", () => {
-  it("conta completa (já fez a entrada e tem os dados) pula as telas", () => {
+  it("conta completa (já fez a entrada e tem os dados) não entra no fluxo", () => {
     expect(shouldEnterEntry(false, true)).toBe(false);
-    expect(startEntryAt({ backFromGoogle: false, profileComplete: true })).toBe("hours");
   });
 
-  it("profissional com o salão pronto começa pelo convite de trazer clientes", () => {
-    expect(startEntryAt({ backFromGoogle: false, profileComplete: true, bringsContacts: true })).toBe("contacts");
+  it("conta nova começa pelo mascote, mesmo com o perfil pronto (profissional convidada)", () => {
+    expect(shouldEnterEntry(true, true)).toBe(true);
+    expect(startEntryAt({ backFromGoogle: false, newAccount: true })).toBe("assistant");
   });
 
   it("conta antiga sem os dados entra em Você e não segue para Horários", () => {
     expect(shouldEnterEntry(false, false)).toBe(true);
-    expect(startEntryAt({ backFromGoogle: false, profileComplete: false })).toBe("you");
+    expect(startEntryAt({ backFromGoogle: false, newAccount: continuesToHours(false) })).toBe("you");
     expect(continuesToHours(false)).toBe(false);
   });
 
-  it("conta nova incompleta faz o fluxo inteiro a partir de Você", () => {
+  it("conta nova incompleta faz o fluxo inteiro, do mascote a Você e Seu salão", () => {
     expect(shouldEnterEntry(true, false)).toBe(true);
-    expect(startEntryAt({ backFromGoogle: false, profileComplete: false })).toBe("you");
+    expect(startEntryAt({ backFromGoogle: false, newAccount: continuesToHours(true) })).toBe("assistant");
     expect(continuesToHours(true)).toBe(true);
   });
 
   it("volta do Google cai na Agenda, mesmo com perfil incompleto", () => {
-    expect(startEntryAt({ backFromGoogle: true, profileComplete: false })).toBe("calendar");
+    expect(startEntryAt({ backFromGoogle: true, newAccount: true })).toBe("calendar");
   });
 });
