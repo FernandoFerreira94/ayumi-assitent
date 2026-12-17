@@ -7,6 +7,7 @@ import { applyPreapproval } from "./apply";
 import { resumeEndedCourtesies } from "./courtesy";
 import { notifyBillingPastDue } from "./notify";
 import { MpApiError, type BillingGateway } from "./gateway";
+import { billingCollectorId } from "./receiver";
 
 const PENDING_MIN_AGE_MS = 2 * 60_000; // dá tempo ao aviso normal chegar antes
 const PENDING_EXPIRES_MS = 24 * 3_600_000;
@@ -19,7 +20,7 @@ const BATCH = 200;
  */
 export async function runBillingSync(gw: BillingGateway, now = new Date()) {
   const db = getDb();
-  const collector = process.env.MP_BILLING_COLLECTOR_ID?.trim() || null;
+  const collector = await billingCollectorId();
   // Cortesia que acabou volta a cobrar antes da conferência, que então já lê o MP retomado
   let resumed = 0; // só para o log: o formato do retorno da rodada não muda
   try {

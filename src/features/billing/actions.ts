@@ -15,6 +15,7 @@ import { CourtesyError, grantCourtesy, RETENTION_OFFER_DAYS } from "./courtesy";
 import { entitlementsFor } from "./entitlements";
 import { billingEnabledFor, canCheckout, isTestAccount } from "./tenant-flag";
 import { MpApiError, type BillingGateway } from "./gateway";
+import { billingCollectorId } from "./receiver";
 import { createMercadoPagoBilling } from "./mercadopago-billing";
 import {
   AUTO_AGENDA_AVAILABLE,
@@ -436,7 +437,7 @@ export async function syncMySubscriptionAction(): Promise<ActionResult<PlanView>
     if (pending?.mpPreapprovalId) {
       const gw = createMercadoPagoBilling();
       const mp = await gw.getPreapproval(pending.mpPreapprovalId);
-      const collector = process.env.MP_BILLING_COLLECTOR_ID?.trim() || null;
+      const collector = await billingCollectorId();
       if (collector === null || mp.collectorId === collector) {
         const res = await applyPreapproval(db, mp, new Date());
         if (res.cancelOldMpId) await cancelQuietly(gw, res.cancelOldMpId);
