@@ -203,7 +203,7 @@ export function EntrySalon({
             </span>
           ) : null}
         </div>
-        <AddressCard initial={address} compact />
+        <AddressCard initial={address} />
         <TeamQuestion value={team} onChange={setTeam} />
       </fieldset>
     </EntryScreen>
