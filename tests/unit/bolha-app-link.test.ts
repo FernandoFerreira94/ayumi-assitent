@@ -23,7 +23,8 @@ describe("instalação e voltar", () => {
   });
   it("voltar pula telas resolvidas e acaba na primeira", () => {
     expect(prevStep("salon", facts)).toBe("you");
-    expect(prevStep("you", facts)).toBeNull();
+    expect(prevStep("you", facts)).toBe("assistant");
+    expect(prevStep("assistant", facts)).toBeNull();
     expect(prevStep("calendar", { ...facts, push: "on" })).toBe("messages");
     expect(prevStep("done", { ...facts, installHow: "safari-ios" })).toBe("install");
   });

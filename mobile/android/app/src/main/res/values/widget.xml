@@ -1,0 +1,16 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="widget_name">Próximo horário</string>
+    <string name="widget_description">Seu próximo cliente e quantos faltam hoje</string>
+    <string name="widget_open_app">Abrir o Bubbly</string>
+
+    <!-- Canto do widget; no Android 12+ vem do sistema (values-v31) -->
+    <dimen name="widget_radius">24dp</dimen>
+
+    <color name="widget_text">#17142B</color>
+    <color name="widget_text_secondary">#5A5670</color>
+    <color name="widget_label">#5535E6</color>
+    <color name="widget_panel">#B3FFFFFF</color>
+    <color name="widget_divider">#263B22B8</color>
+    <color name="widget_button">#B8FFFFFF</color>
+</resources>

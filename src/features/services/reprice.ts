@@ -40,14 +40,20 @@ const reais = (cents: number) =>
     ? `R$ ${cents / 100}`
     : `R$ ${(cents / 100).toLocaleString("pt-BR", { minimumFractionDigits: 2, maximumFractionDigits: 2 })}`;
 
-/** Aviso ao cliente de que o valor do horário mudou. */
-export function repriceText(p: { firstName: string; service: string; startsAt: Date; priceCents: number }): string {
-  const day = new Intl.DateTimeFormat("pt-BR", { timeZone: "America/Sao_Paulo", day: "2-digit", month: "2-digit" }).format(
+/** Variáveis do aviso de preço novo (as mesmas do modelo `preco_alterado` da Meta). */
+export function repriceVars(p: { firstName: string; service: string; startsAt: Date; priceCents: number }) {
+  const data = new Intl.DateTimeFormat("pt-BR", { timeZone: "America/Sao_Paulo", day: "2-digit", month: "2-digit" }).format(
     p.startsAt,
   );
   const time = formatTime(p.startsAt);
-  const at = time.endsWith(":00") ? `${Number(time.slice(0, 2))}h` : `${Number(time.slice(0, 2))}h${time.slice(3)}`;
-  return `Oi, ${p.firstName}! O valor de ${p.service} no seu horário de ${day} às ${at} passou a ser ${reais(p.priceCents)}. Qualquer dúvida, é só falar 💜`;
+  const hora = time.endsWith(":00") ? `${Number(time.slice(0, 2))}h` : `${Number(time.slice(0, 2))}h${time.slice(3)}`;
+  return { nome: p.firstName, servico: p.service, data, hora, valor: reais(p.priceCents) };
+}
+
+/** Aviso ao cliente de que o valor do horário mudou. */
+export function repriceText(p: Parameters<typeof repriceVars>[0]): string {
+  const v = repriceVars(p);
+  return `Oi, ${v.nome}! O valor de ${v.servico} no seu horário de ${v.data} às ${v.hora} passou a ser ${v.valor}. Qualquer dúvida, é só falar 💜`;
 }
 
 export type RepriceRow = {

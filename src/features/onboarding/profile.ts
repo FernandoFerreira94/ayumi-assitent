@@ -28,16 +28,14 @@ export function shouldEnterEntry(onboardingPending: boolean, profileComplete: bo
   return onboardingPending || !profileComplete;
 }
 
-/** Primeira tela: volta do Google cai na Agenda; perfil completo pula Você e Seu salão. */
-export function startEntryAt(opts: {
-  backFromGoogle: boolean;
-  profileComplete: boolean;
-  /** Profissional de salão com equipe: antes dos Horários, o convite para trazer os clientes dela. */
-  bringsContacts?: boolean;
-}): EntryStep {
+/**
+ * Primeira tela: volta do Google cai na Agenda; conta nova começa pela escolha do mascote (quem já tem o perfil
+ * completo, como a profissional convidada, também escolhe o dela; Você, Seu salão e o convite de clientes se
+ * pulam sozinhos pela ordem). Conta antiga só preenche o perfil e não passa pelo mascote.
+ */
+export function startEntryAt(opts: { backFromGoogle: boolean; newAccount: boolean }): EntryStep {
   if (opts.backFromGoogle) return "calendar";
-  if (!opts.profileComplete) return "you";
-  return opts.bringsContacts ? "contacts" : "hours";
+  return opts.newAccount ? "assistant" : "you";
 }
 
 /** Conta nova segue para Horários. Conta antiga só preenche o perfil e volta à agenda. */

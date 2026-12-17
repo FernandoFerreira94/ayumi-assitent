@@ -2,6 +2,7 @@
 
 import { useState } from "react";
 import { notify } from "@/components/feedback/toast";
+import { unlinkWidgetOnSignOut } from "@/features/native/widget";
 import { disablePushOnSignOut } from "@/features/push/enable";
 import { authClient } from "@/lib/auth-client";
 
@@ -12,7 +13,7 @@ import { authClient } from "@/lib/auth-client";
  */
 export async function signOutAndReload(): Promise<boolean> {
   // Antes de sair (ainda logada): o aviso deste aparelho não fica preso ao estúdio
-  await disablePushOnSignOut();
+  await Promise.all([disablePushOnSignOut(), unlinkWidgetOnSignOut()]);
   const res = await authClient.signOut().catch(() => null);
   if (!res || res.error) {
     notify.error("NETWORK");

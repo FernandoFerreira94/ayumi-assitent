@@ -1,12 +1,13 @@
 import { and, eq, sql, type SQL } from "drizzle-orm";
 import { getDb, withTenant, type Tx } from "@/db/client";
 import { readToken } from "@/features/google/token-crypto";
-import { tenants, whatsappMetaAccounts } from "@/db/schema";
+import { tenants, whatsappMetaAccounts, whatsappMetaTemplates } from "@/db/schema";
 import { adminFromEnv, type WaState } from "./evolution-admin";
 import { messagingForInstance } from "./evolution";
 import { metaMessaging } from "./meta";
 import { metaAdmin } from "./meta-admin";
 import { MessagingTransientError, type MessagingPort } from "./port";
+import { isSendable } from "./templates";
 import { isWindowOpen, lastInboundAt } from "./window";
 
 type Db = ReturnType<typeof getDb>;
@@ -17,7 +18,7 @@ export type WaTenant = {
   provider: "evolution" | "meta";
   instance: string | null;
   /** Token cifrado (`writeToken`); só é decifrado na hora de enviar. */
-  meta: { phoneNumberId: string; wabaId: string | null; accessToken: string } | null;
+  meta: { phoneNumberId: string; wabaId: string | null; accessToken: string; disconnectedAt: Date | null } | null;
 };
 
 const waTenantColumns = {
@@ -27,6 +28,7 @@ const waTenantColumns = {
   phoneNumberId: whatsappMetaAccounts.phoneNumberId,
   wabaId: whatsappMetaAccounts.wabaId,
   accessToken: whatsappMetaAccounts.accessToken,
+  disconnectedAt: whatsappMetaAccounts.disconnectedAt,
 };
 
 function toWaTenant(r: {
@@ -36,13 +38,14 @@ function toWaTenant(r: {
   phoneNumberId: string | null;
   wabaId: string | null;
   accessToken: string | null;
+  disconnectedAt: Date | null;
 }): WaTenant {
   return {
     id: r.id,
     provider: r.provider === "meta" ? "meta" : "evolution",
     instance: r.instance,
     meta: r.phoneNumberId && r.accessToken
-        ? { phoneNumberId: r.phoneNumberId, wabaId: r.wabaId, accessToken: r.accessToken }
+        ? { phoneNumberId: r.phoneNumberId, wabaId: r.wabaId, accessToken: r.accessToken, disconnectedAt: r.disconnectedAt }
         : null,
   };
 }
@@ -83,7 +86,7 @@ export async function messagingForTenant(t: WaTenant, env = process.env): Promis
   if (t.provider === "evolution") return t.instance ? messagingForInstance(t.instance, env) : null;
   // Meta: só com a chave geral ligada e a versão da Graph API configurada (senão o salão fica sem porta)
   const graphVersion = env.META_GRAPH_VERSION;
-  if (env.WHATSAPP_META_ENABLED !== "1" || !graphVersion || !t.meta) return null;
+  if (env.WHATSAPP_META_ENABLED !== "1" || !graphVersion || !t.meta || t.meta.disconnectedAt) return null;
   const accessToken = await readToken(t.meta.accessToken).catch(() => null);
   if (!accessToken) return null;
   return metaMessaging({
@@ -96,6 +99,19 @@ export async function messagingForTenant(t: WaTenant, env = process.env): Promis
         return isWindowOpen(await withTenant(t.id, (tx) => lastInboundAt(tx, t.id, to)), new Date());
       } catch {
         throw new MessagingTransientError("window_lookup");
+      }
+    },
+    templateReady: async (kind) => {
+      try {
+        const [row] = await withTenant(t.id, (tx) =>
+          tx
+            .select({ status: whatsappMetaTemplates.status, category: whatsappMetaTemplates.category })
+            .from(whatsappMetaTemplates)
+            .where(and(eq(whatsappMetaTemplates.tenantId, t.id), eq(whatsappMetaTemplates.key, kind))),
+        );
+        return isSendable(kind, row);
+      } catch {
+        throw new MessagingTransientError("template_lookup");
       }
     },
   });
@@ -153,7 +169,8 @@ function metaAdminForTenant(t: WaTenant, env: NodeJS.ProcessEnv): TenantWaAdmin 
       legacyEvolution: evo && t.instance ? { admin: evo, instance: t.instance } : undefined,
     });
   return {
-    state: async () => (await build(true)).state(),
+    // A Meta já encerrou o acesso: não há o que perguntar a ela
+    state: async () => (account.disconnectedAt ? "close" : (await build(true)).state()),
     number: async () => (await build(true)).number(),
     disconnect: async () => {
       const token = await readToken(account.accessToken).catch(() => null);

@@ -23,6 +23,8 @@ const ALLOWED: Record<string, string> = {
   "push/actions.ts:subscribePush": "aparelho da pessoa, não dado do estabelecimento",
   "push/actions.ts:subscribeNativePush": "aparelho da pessoa, não dado do estabelecimento",
   "push/actions.ts:unsubscribePush": "aparelho da pessoa, não dado do estabelecimento",
+  "widget/actions.ts:linkWidget": "aparelho da pessoa, não dado do estabelecimento",
+  "widget/actions.ts:unlinkWidget": "aparelho da pessoa, não dado do estabelecimento",
   "google/actions.ts:createPassword": "senha do login da própria pessoa",
   "launch/actions.ts:sendLaunchFeedback": "opinião enviada à Bubbly, não opera o estabelecimento",
   "launch/actions.ts:skipLaunchFeedback": "opinião enviada à Bubbly, não opera o estabelecimento",

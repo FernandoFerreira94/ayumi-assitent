@@ -1,5 +1,7 @@
 import type { Metadata } from "next";
 import { connection } from "next/server";
+import { Suspense } from "react";
+import { PageTourGate } from "@/features/tour/PageTourGate";
 import { EmptyState } from "@/components/feedback/EmptyState";
 import { PageShell } from "@/components/ui/PageShell";
 import { eq } from "drizzle-orm";
@@ -121,98 +123,105 @@ export default async function ClientesPage({ searchParams }: PageProps<"/cliente
   }));
 
   return (
-    <PageShell wide title="Clientes">
-      {asked ? <ContactsRequest salonName={salonName} /> : null}
-      <BulkProvider visibleIds={list.map((c) => c.id)}>
-        <ClientsDesk
-          clients={all.map(view)}
-          summary={summary}
-          // Avisos do horário fixo: /clientes?c={id}&fixo=1 e /clientes?c={id}&renovar={modelo}
-          deepLink={
-            typeof open === "string"
-              ? { clientId: open, fixo: fixo === "1", renovar: typeof renovar === "string" ? renovar : undefined }
-              : null
-          }
-        >
-          <div className="flex items-start justify-between gap-3">
-            <ClientCount total={total} shown={q || filter || pro || list.length < total ? list.length : null} />
-            <SelectButton />
-          </div>
-          <BulkHeader />
-          <ClientSearch initial={q} />
-          <div className="grid grid-cols-2 gap-2 pb-3">
-            <ImportSheet
-              preselect={me.role !== "professional"}
-              google={canEditSalon(me.role) || me.role === "professional"}
-            />
-            <NewClientSheet />
-          </div>
-          {/* Checa por trás da tela se contatos do Google mudaram; só na lista cheia, não na busca nem no filtro */}
-          {q || filter || pro ? null : <GoogleChanges />}
-          {q || !team ? null : <ProFilter pros={pros} active={pro} f={filter} />}
-          {q ? null : <ClientFilters active={filter} pro={pro} />}
-          {filter || pro ? null : <DueReturns items={dueItems} />}
-          {list.length === 0 ? (
-            filter ? (
-              <EmptyState
-                icon="users"
-                title={`Nenhum cliente em "${CLIENT_FILTERS[filter]}"`}
-                description={
-                  filter === "sumidas"
-                    ? `Ninguém está há ${GONE_DAYS} dias ou mais sem vir. Ótimo sinal!`
-                    : "Quando houver, elas aparecem aqui."
-                }
-              />
-            ) : pro ? (
-              <EmptyState icon="users" title="Nenhum cliente aqui" description="Toque em Todas para ver a lista inteira." />
-            ) : q ? (
-              <EmptyState
-                icon="search"
-                title="Ninguém encontrada"
-                description="Confira o nome ou o telefone e tente de novo."
-              />
-            ) : (
-              <EmptyState
-                icon="users"
-                title={emptyClientsCopy(scoped).title}
-                description={emptyClientsCopy(scoped).description}
-                action={emptyClientsCopy(scoped).book ? <NewBookingButton /> : undefined}
-              />
-            )
-          ) : filter ? (
-            <ul className="grid grid-cols-1 gap-2">
-              {list.map((c) => (
-                <ClientRow key={c.id} client={view(c)} meta={statsLine(stats.get(c.id), now)} serves={serves.get(c.id)} />
-              ))}
-            </ul>
-          ) : (
-            // Como os Contatos do iPhone: uma seção por letra, com o rótulo fixo no topo enquanto rola
-            <div className="grid grid-cols-1 gap-3">
-              {groupByLetter(list.map((c) => ({ label: c.name, c }))).map((g) => (
-                // Com muitas clientes, o navegador só desenha as letras que estão perto da tela
-                <section
-                  key={g.letter}
-                  className="[contain-intrinsic-size:auto_480px] [content-visibility:auto]"
-                  aria-labelledby={`letra-${g.letter === "#" ? "outros" : g.letter}`}
-                >
-                  <h2
-                    id={`letra-${g.letter === "#" ? "outros" : g.letter}`}
-                    className="sticky top-[max(env(safe-area-inset-top),6px)] z-10 -mx-1 mb-1.5 rounded-full bg-[color-mix(in_srgb,var(--bg)_82%,transparent)] px-3 py-1 text-sm font-bold text-primary-text backdrop-blur-md"
-                  >
-                    {g.letter}
-                  </h2>
-                  <ul className="grid grid-cols-1 gap-2">
-                    {g.items.map(({ c }) => (
-                      <ClientRow key={c.id} client={view(c)} meta={statsLine(stats.get(c.id), now)} serves={serves.get(c.id)} />
-                    ))}
-                  </ul>
-                </section>
-              ))}
+    <>
+      <PageShell wide title="Clientes">
+        {asked ? <ContactsRequest salonName={salonName} /> : null}
+        <BulkProvider visibleIds={list.map((c) => c.id)}>
+          <ClientsDesk
+            clients={all.map(view)}
+            summary={summary}
+            // Avisos do horário fixo: /clientes?c={id}&fixo=1 e /clientes?c={id}&renovar={modelo}
+            deepLink={
+              typeof open === "string"
+                ? { clientId: open, fixo: fixo === "1", renovar: typeof renovar === "string" ? renovar : undefined }
+                : null
+            }
+          >
+            <div className="flex items-start justify-between gap-3">
+              <ClientCount total={total} shown={q || filter || pro || list.length < total ? list.length : null} />
+              <SelectButton />
             </div>
-          )}
-          <BulkBar />
-        </ClientsDesk>
-      </BulkProvider>
-    </PageShell>
+            <BulkHeader />
+            <div data-tour="cli-busca">
+              <ClientSearch initial={q} />
+            </div>
+            <div data-tour="cli-trazer" className="grid grid-cols-2 gap-2 pb-3">
+              <ImportSheet
+                preselect={me.role !== "professional"}
+                google={canEditSalon(me.role) || me.role === "professional"}
+              />
+              <NewClientSheet />
+            </div>
+            {/* Checa por trás da tela se contatos do Google mudaram; só na lista cheia, não na busca nem no filtro */}
+            {q || filter || pro ? null : <GoogleChanges />}
+            {q || !team ? null : <ProFilter pros={pros} active={pro} f={filter} />}
+            {q ? null : <ClientFilters active={filter} pro={pro} />}
+            {filter || pro ? null : <DueReturns items={dueItems} />}
+            {list.length === 0 ? (
+              filter ? (
+                <EmptyState
+                  icon="users"
+                  title={`Nenhum cliente em "${CLIENT_FILTERS[filter]}"`}
+                  description={
+                    filter === "sumidas"
+                      ? `Ninguém está há ${GONE_DAYS} dias ou mais sem vir. Ótimo sinal!`
+                      : "Quando houver, elas aparecem aqui."
+                  }
+                />
+              ) : pro ? (
+                <EmptyState icon="users" title="Nenhum cliente aqui" description="Toque em Todas para ver a lista inteira." />
+              ) : q ? (
+                <EmptyState
+                  icon="search"
+                  title="Ninguém encontrada"
+                  description="Confira o nome ou o telefone e tente de novo."
+                />
+              ) : (
+                <EmptyState
+                  icon="users"
+                  title={emptyClientsCopy(scoped).title}
+                  description={emptyClientsCopy(scoped).description}
+                  action={emptyClientsCopy(scoped).book ? <NewBookingButton /> : undefined}
+                />
+              )
+            ) : filter ? (
+              <ul className="grid grid-cols-1 gap-2">
+                {list.map((c) => (
+                  <ClientRow key={c.id} client={view(c)} meta={statsLine(stats.get(c.id), now)} serves={serves.get(c.id)} />
+                ))}
+              </ul>
+            ) : (
+              // Como os Contatos do iPhone: uma seção por letra, com o rótulo fixo no topo enquanto rola
+              <div className="grid grid-cols-1 gap-3">
+                {groupByLetter(list.map((c) => ({ label: c.name, c }))).map((g) => (
+                  // Com muitas clientes, o navegador só desenha as letras que estão perto da tela
+                  <section
+                    key={g.letter}
+                    className="[contain-intrinsic-size:auto_480px] [content-visibility:auto]"
+                    aria-labelledby={`letra-${g.letter === "#" ? "outros" : g.letter}`}
+                  >
+                    <h2
+                      id={`letra-${g.letter === "#" ? "outros" : g.letter}`}
+                      className="sticky top-[max(env(safe-area-inset-top),6px)] z-10 -mx-1 mb-1.5 rounded-full bg-[color-mix(in_srgb,var(--bg)_82%,transparent)] px-3 py-1 text-sm font-bold text-primary-text backdrop-blur-md"
+                    >
+                      {g.letter}
+                    </h2>
+                    <ul className="grid grid-cols-1 gap-2">
+                      {g.items.map(({ c }) => (
+                        <ClientRow key={c.id} client={view(c)} meta={statsLine(stats.get(c.id), now)} serves={serves.get(c.id)} />
+                      ))}
+                    </ul>
+                  </section>
+                ))}
+              </div>
+            )}
+            <BulkBar />
+          </ClientsDesk>
+        </BulkProvider>
+      </PageShell>
+      <Suspense fallback={null}>
+        <PageTourGate id="clientes" quiet={!!(q || rawFilter || rawPro || open || trazer)} />
+      </Suspense>
+    </>
   );
 }

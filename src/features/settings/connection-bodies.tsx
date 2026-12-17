@@ -15,6 +15,8 @@ import { PushToggle } from "@/features/push/PushToggle";
 import { shellStatus } from "@/features/shell/status";
 import { groupsBrief } from "@/features/reminders/center";
 import { getMessageSettings } from "@/features/reminders/core";
+import { OfficialCard } from "@/features/whatsapp/OfficialCard";
+import { loadOfficialView, usesOfficialWhatsApp } from "@/features/whatsapp/official";
 import { WhatsAppCard } from "@/features/whatsapp/WhatsAppCard";
 import { maskPhone } from "@/lib/phone";
 import { getSession } from "@/lib/session";
@@ -25,6 +27,13 @@ import { getSession } from "@/lib/session";
  */
 
 export async function WhatsAppBody({ tenantId, professionalId }: { tenantId: string; professionalId: string | null }) {
+  // Plano Empresa: API oficial da Meta no lugar do QR code
+  if (await usesOfficialWhatsApp(tenantId))
+    return (
+      <section id="whatsapp" aria-label="WhatsApp" className="scroll-mt-6">
+        <OfficialCard view={await loadOfficialView(tenantId)} />
+      </section>
+    );
   const [{ whatsapp }, [t], messages] = await Promise.all([
     shellStatus(tenantId, professionalId),
     getDb().select({ phone: tenants.businessPhone }).from(tenants).where(eq(tenants.id, tenantId)),

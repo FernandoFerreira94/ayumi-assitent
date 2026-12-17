@@ -1,0 +1,63 @@
+# Widget "Próximo horário" (Android)
+
+Atualizado em 15/12/2026 (branch `claude/widget-agenda-android`, ainda não na main).
+
+**Em linguagem simples:** um quadradinho na tela inicial do Android que mostra o próximo cliente, o horário e quantos faltam hoje, sem abrir o app. Só lê a agenda; tocar nele abre `/agenda`. Existe só no app Android da loja (build novo); iPhone, PWA e app antigo não mudam.
+
+**Finalidade:** a profissional vê o próximo atendimento de relance. O servidor entrega hoje e amanhã já formatados; o Android guarda a última agenda e recalcula a tela sozinho, sem rede, a cada virada de horário.
+
+## Arquivos
+
+- Banco: `db/migrations/0146_widget_token_scope.sql` e `db/schema.ts` (escopo `widget` em `api_tokens`).
+- `features/widget/core.ts` (puro): `buildWidgetPayload(rows, now)`. Payload `{ v: 1, visto, vistoEm, dias: [hoje, amanhã] }`; cada dia tem `de`, `ate` (ms) e `itens` com `i`, `f`, `hora`, `fim`, `cliente` (só o primeiro nome), `servico`, `aberto`. **Nunca** sobrenome, telefone, valor, observação ou id. `no_show` fica de fora.
+- `features/widget/server.ts`: `issueWidgetToken`, `revokeWidgetToken`, `handleWidget` (casca da rota).
+- `features/widget/actions.ts` (server actions): `linkWidget` (emite a chave, devolve só aí) e `unlinkWidget(token)` (revoga).
+- `app/api/v1/widget/agenda/route.ts`: `GET`, `Authorization: Bearer bub_...`.
+- `features/native/widget-core.ts` (`syncWidget`, puro), `widget.ts` (`widgetPlugin()`, `unlinkWidgetOnSignOut`), `WidgetLink.tsx` (montado no layout `(app)`): ligam o aparelho à conta aberta. `SignOutButton` e `DeleteAccountSheet` chamam o desligar.
+- `mobile/android/app/src/main/java/br/app/bubbly/widget/`: `WidgetPlugin` (plugin Capacitor local `BubblyWidget`: `status`, `link`, `unlink`), `WidgetStore` (SharedPreferences `bubbly_widget`), `WidgetAgenda` e `WidgetView` (regra pura do que mostrar), `WidgetHttp` (busca e decide), `WidgetSyncJob` (JobScheduler), `AgendaWidget` (receiver, alarme), `WidgetRenderer` (RemoteViews). Recursos em `res/` (4 layouts, drawables, `values-night`, `xml/` e `xml-v36/`, prévia `widget_preview.webp`).
+- `MainActivity.java`: `registerPlugin` antes do `super` e `refreshNow` em `onStop`.
+
+## Chave e escopo
+
+- Tabela `api_tokens`, escopo **`widget`**, `user_id` preenchido. Máximo de 3 ativas por usuário (`MAX_WIDGET_TOKENS`); as mais antigas são desligadas ao emitir (trava `pg_advisory_xact_lock` por usuário).
+- Isolamento: a rota só aceita escopo `widget`; as rotas `/api/v1/atalhos/*` só aceitam `read` (ver [atalhos.md](atalhos.md)). Uma chave nunca serve no lugar da outra.
+- A cada GET: limite por IP, chave, limite por chave, `membershipOf(userId)` (se saiu do estúdio, desligado), consulta por `withTenant`. Sem chave, chave errada, revogada, escopo errado ou sem vínculo: sempre o mesmo `401 {"erro":"desligado"}`. Limite: 429. Erro: 500 sem detalhe. Nunca loga chave nem nome. `Cache-Control: private, no-store`.
+- A chave fica só no aparelho (SharedPreferences privado), nunca no localStorage da WebView.
+
+## Regra do filtro por profissional
+
+Vínculo do login com profissional **ativa**: só a agenda dela. Dona ou gerente sem profissional, ou com a profissional desativada: todas as agendas do estúdio. Reavaliado a cada busca.
+
+## O que o widget mostra (`WidgetView`)
+
+Estados: PRÓXIMO, AGORA, ÚLTIMO DO DIA, LIVRE, TUDO ATENDIDO, vazio e SIGNED_OUT ("Entre para ver sua agenda", botão abre o app). Regras testadas: dois atendimentos ao mesmo tempo (o em andamento não entra em "Depois"); virada do dia sem internet ("amanhã" vira "hoje"); dois dias depois não mostra agenda velha; "Visto às X" quando passou de 60 min sem sincronizar ("Visto ontem" se antes da meia-noite). Textos em pt-BR, sem contagem tipo "em 12 min". Fonte do sistema em negrito. Bolha só em largura >= 250 dp. Tamanhos pequeno, médio e grande; claro e escuro. Fora da tela bloqueada (`home_screen|not_keyguard`).
+
+## Atualização
+
+- Job periódico a cada 30 min (`JobScheduler`, id 4101, exige rede) e job imediato (id 4102).
+- Alarme inexato (`AlarmManager.set`, RTC) na próxima virada de horário: redesenha com o payload guardado, sem rede.
+- `refreshNow` em `MainActivity.onStop` (marcou algo e foi para a tela inicial: o widget atualiza em segundos), em `onUpdate` do widget e ao entrar/sair da conta (`link`/`unlink`).
+- `WidgetHttp.decide`: 200 com JSON válido grava; 200 em HTML (Wi-Fi com página de login), vazio, 302/429/500 e 401 que não seja `{"erro":"desligado"}` mantêm a última agenda; só o 401 `desligado` limpa o aparelho. Corpo máximo 256 KB, sem redirect, 10 s.
+- Sair da conta durante uma busca: a resposta atrasada não regrava (`savePayloadIf` compara a chave capturada antes).
+- Troca de conta: o plugin apaga a agenda da anterior; se emitir a chave nova falhar, o widget fica desligado.
+
+## Ligações
+
+- **Usa:** atalhos (`activeTokenByHash`, `loadRows`, `allowIp`, `allowToken`, `OPEN`, `firstName`, `spokenTime`), team (`membershipOf`, `listProfessionals`), lib/dates, `@capacitor/app` (`appUrlOpen` abre `/agenda`).
+- **Usado por:** o app Android da loja ([apps-loja.md](apps-loja.md)).
+
+## Testes
+
+- `tests/unit/widget.test.ts` (payload), `tests/unit/widget-link.test.ts` (`syncWidget`), `tests/db/widget.test.ts` (emitir, revogar, escopos, isolamento, filtro, rota), `writable-guard.test.ts`.
+- Java (JUnit 4, `gradlew testDebugUnitTest`, roda no Codemagic `android-debug`): `WidgetStoreTest`, `WidgetViewTest` (31), `WidgetHttpTest`. Única dependência nova, de teste: `org.json:json:20250517`.
+
+## Não testado
+
+Provado só no emulador API 36. **Não testado:** API 24-30 (e o seletor de widgets nelas); modo avião real (simulado tirando o `adb reverse` e envelhecendo `vistoEm`); revogação (`revoked_at`) de ponta a ponta ao sair da conta (o build local não tem Firebase e o `PushNotifications.unregister` derruba o app antes); SIGNED_OUT no escuro. Ao trocar de conta a chave anterior só é descartada no aparelho, não revogada no servidor (sai sozinha pelo limite de 3). `force-stop` cancela jobs e toques até o app abrir de novo.
+
+## Pendências conhecidas
+
+- Chaves órfãs: trocar de conta ou reinstalar não revoga a chave antiga no servidor; o limite de 3 por usuário contém. Follow-up: `DELETE` autenticado pela própria chave.
+- A chave do widget não expira nem é revogada ao trocar a senha (follow-up).
+- Builds debug do Capacitor podem registrar os argumentos das chamadas de plugin no log: não distribuir o APK debug.
+- `link` só aceita o https do próprio host do app (`WidgetHttp.trustedBase`); `http://localhost` e `10.0.2.2` apenas em build debug.

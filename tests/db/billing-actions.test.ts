@@ -467,13 +467,14 @@ d("ações de assinatura do estabelecimento (Postgres real)", () => {
       expect((await tenantRow()).read_only_since).not.toBeNull();
 
       await canceled();
-      await admin`update memberships set onboarding_done_at = now(), tour_done_at = now() where tenant_id = ${T}`;
+      await admin`update memberships set onboarding_done_at = now(), tour_done_at = now(), page_tours_seen = '{clientes,financeiro}' where tenant_id = ${T}`;
       await admin`update tenants set closed_at = now(), purge_warned_at = now() where id = ${T}`;
       expect(await act.restartAccountAction()).toEqual({ ok: true, data: { redirect: "/primeiro-acesso" } });
       const t = await tenantRow();
       expect([t.closed_at, t.read_only_since, t.purge_at, t.purge_warned_at]).toEqual([null, null, null, null]);
-      const [m] = await admin`select onboarding_done_at, tour_done_at from memberships where tenant_id = ${T} limit 1`;
+      const [m] = await admin`select onboarding_done_at, tour_done_at, page_tours_seen from memberships where tenant_id = ${T} limit 1`;
       expect([m.onboarding_done_at, m.tour_done_at]).toEqual([null, null]);
+      expect(m.page_tours_seen).toEqual([]);
       expect((await rows()).map((x) => x.status)).toEqual(["expired"]);
       // Segunda vez (duplo clique): nada a fazer
       expect(await act.restartAccountAction()).toMatchObject({ ok: false, code: "VALIDATION" });
@@ -487,7 +488,7 @@ d("ações de assinatura do estabelecimento (Postgres real)", () => {
       const r = await run.runAccountClosure({ sendEmail: async () => true, purge: async () => undefined, pushTenant: async () => 0 }, new Date("2027-06-01T12:00:00Z"));
       expect(r).toMatchObject({ enteredReadOnly: 0, trialEnded: 1 }); // sem teste novo: o antigo (15/01/2027) já venceu
       const t = await tenantRow();
-      expect(t.read_only_since).toEqual(new Date("2027-01-15T02:59:59.999Z"));
+      expect(t.read_only_since).toEqual(new Date("2027-01-08T02:59:59.999Z"));
       expect(t.purge_at).toEqual(new Date("2027-08-30T12:00:00Z")); // 90 dias a partir de agora, não do fim do teste (já passou)
     });
 

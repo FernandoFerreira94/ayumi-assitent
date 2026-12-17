@@ -1,7 +1,7 @@
 import { createHmac, randomUUID } from "node:crypto";
 import postgres from "postgres";
 import { todayStr } from "../../src/lib/dates";
-import { expect, test } from "./fixtures";
+import { expect, test, PAGE_TOUR_IDS } from "./fixtures";
 import { abrirMenu, entrarComo, nomeUnico, profissionalDoSalao, salaoComBia } from "./salao";
 
 test("dona adiciona profissional, gera o convite e desativa", async ({ page }) => {
@@ -103,7 +103,7 @@ test("dona convida, a profissional entra e vê só a própria agenda", async ({ 
   await pro.getByRole("button", { name: "Entrar na equipe" }).click();
   await pro.waitForURL(/\/agenda/);
   // O tour da primeira vez fica de fora deste teste
-  await sql`update memberships set tour_done_at = now() where user_id = ${uid}`;
+  await sql`update memberships set tour_done_at = now(), page_tours_seen = ${PAGE_TOUR_IDS} where user_id = ${uid}`;
   await sql.end();
 
   // Só a agenda dela: a cliente dela aparece, a da dona não; sem filtro "Todas" e sem Financeiro
@@ -155,7 +155,7 @@ test("dona convida uma gerente: ela vê a agenda de todas, sem Financeiro e sem 
   await ger.goto(`/convite/${token}`);
   await ger.getByRole("button", { name: "Entrar na equipe" }).click();
   await ger.waitForURL(/\/agenda/);
-  await sql`update memberships set tour_done_at = now() where user_id = ${uid}`;
+  await sql`update memberships set tour_done_at = now(), page_tours_seen = ${PAGE_TOUR_IDS} where user_id = ${uid}`;
   const [{ role }] = await sql`select role from memberships where user_id = ${uid}`;
   expect(role).toBe("admin");
   await sql.end();
@@ -298,6 +298,9 @@ test("profissional convidada vê o convite de trazer clientes no primeiro acesso
 
   const pro = await ctx.newPage();
   await pro.goto("/primeiro-acesso");
+  // Mascote primeiro (cada pessoa escolhe o dela); com o perfil pronto, em seguida vem o convite
+  await expect(pro.getByRole("heading", { name: "Escolha seu assistente" })).toBeVisible();
+  await pro.getByRole("button", { name: "Pular", exact: true }).click();
   await expect(pro.getByRole("heading", { name: "Quer trazer seus clientes?" })).toBeVisible();
   await pro.getByRole("button", { name: "Agora não" }).click();
   await expect(pro.getByRole("heading", { name: "Quando você atende?" })).toBeVisible();

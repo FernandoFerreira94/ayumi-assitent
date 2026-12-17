@@ -60,7 +60,7 @@ Para ser direto: **não existe tela de aprovação/liberação** (nem na `main`,
 
 ## Mensagens editáveis
 
-Todas em **Ajustes > Mensagens** (`/ajustes/mensagens`, `reminders/MessagesCenter.tsx`), com prévia, "Restaurar padrão" e partes automáticas travadas com cadeado (link de pagamento, opções 1/2/3). Variáveis: `{nome}`, `{servico}`, `{dia}`, `{hora}`, `{valor}`, `{sinal}`, `{estabelecimento}`, `{endereco}`, `{mapa}`.
+Todas em **Ajustes > Mensagens** (`/ajustes/mensagens`, `reminders/MessagesCenter.tsx`), com prévia, "Voltar ao texto original" e partes automáticas travadas com cadeado (link de pagamento, opções 1/2/3). Variáveis: `{nome}`, `{servico}`, `{dia}`, `{hora}`, `{valor}`, `{sinal}`, `{estabelecimento}`, `{endereco}`, `{mapa}`.
 
 - **Ao agendar:** Agendamento (diz "agendado", nunca "confirmado").
 - **Lembretes:** 1º aviso (padrão 24 h antes), 2º aviso (padrão 3 h antes), Sinal pendente (no lugar do lembrete quando falta o sinal).
@@ -135,8 +135,8 @@ Conferido com a main em #384 (07/12/2026). Spec: `docs/superpowers/specs/2026-12
 
 - Responde só a quem escreveu primeiro (nunca inicia conversa). Tom leve e próximo, frases curtas, no máximo um emoji.
 - Atende dois públicos (14/12): quem já usa a Bubbly (suporte: onde fica cada função, passos para os problemas comuns, chama uma pessoa no que é de conta) e quem quer conhecer.
-- Fala só da Bubbly, com base fixa (`knowledge.ts`): o que é, funções e onde ficam no app, como resolver os problemas comuns, planos com os preços de `billing/plans.json`, teste grátis de `launch.ts` + `billing/trial.ts`, perguntas frequentes e o que o produto **não** faz (nota fiscal, maquininha, mensagem em massa, ligação, Agenda automática).
-- **Não vê a conta de ninguém** (ainda): problema de cobrança, pagamento, acesso, dados ou erro vai para uma pessoa (`handoff`). A consulta a dados da conta, só leitura e depois de confirmar o dono do número, é a próxima fase (ver Pendente).
+- Fala só da Bubbly, com base fixa (`knowledge.ts`): o que é, funções e onde ficam no app, como resolver os problemas comuns, planos com os preços de `billing/plans.json`, teste grátis de `launch.ts` + `billing/trial.ts` (7 dias desde 17/12), perguntas frequentes e o que o produto **não** faz (nota fiscal, maquininha, mensagem em massa, ligação, Agenda automática).
+- **Só vê a conta de quem vinculou o número** (código gerado no app, ver "Vínculo com a conta"), e só para leitura. Cobrança, pagamento, acesso, dados ou erro vai para uma pessoa (`handoff`).
 - **Agenda automática:** o agente que agenda é outro projeto, ainda não desenvolvido. Com `AUTO_AGENDA_LIVE = false` (`knowledge.ts`) o bot diz "em desenvolvimento", sem preço nem data.
 - Nunca diz que o app é novo nem "estamos lançando" (pedido do Fernando, 14/12): vende pelas dores.
 - Manda um dos 3 vídeos (Simples, Agenda automática, Empresa) **só quando a pessoa pede**. Sem URL de vídeo configurada, manda o link do site.
@@ -213,7 +213,7 @@ Usa de fora: `messaging/replies.parseUpsert` (ler o webhook), `messaging/evoluti
 - `src/features/bolha/`: `handle.ts` (orquestrador, dependências injetadas), `commands.ts` (PARAR/VOLTAR/ATENDENTE/vídeo/menu), `menu.ts` (textos fixos e menu), `knowledge.ts` (base fixa, `PLANS_BOLHA`, `priceLine`), `reply.ts` (Haiku), `store.ts` (Postgres, `purgeBolha`), `types.ts`.
 - `src/app/api/whatsapp/bolha/route.ts` (webhook).
 - `link-rules.ts`, `link.ts` (vínculo), `account-rules.ts`, `account-tools.ts` (consultas), `actions.ts` (app).
-- Migrations `src/db/migrations/0111_bolha.sql` e `0146_bolha_links.sql`.
+- Migrations `src/db/migrations/0111_bolha.sql` e `0152_bolha_links.sql`.
 - Docs: `docs/bolha/roteiros-videos.md`, `docs/CONFIGURACAO.md`.
 
 ## Dados
@@ -230,7 +230,7 @@ Três roteiros de 30 a 45 s, vertical 9:16, MP4 até 16 MB, sem locução, legen
 ## Pendente (nada disso está pronto em 07/12)
 
 1. **Instância na Evolution:** chip dedicado, instância (ex.: `bubbly-bolha`), webhook com token e `BOLHA_INSTANCE` no app. Enquanto faltar, a rota responde 404 e o bot não atende ninguém.
-2. **Consulta à conta:** código e consultas prontos no código (15/12, migration 0146). Falta a tela "Vincular WhatsApp" (prancha a aprovar) e ligar `LINK_UI_LIVE`. Casos de teste em `docs/bolha/casos-de-teste.md`.
+2. **Consulta à conta:** código e consultas prontos no código (15/12, migration 0152). Falta a tela "Vincular WhatsApp" (prancha a aprovar) e ligar `LINK_UI_LIVE`. Casos de teste em `docs/bolha/casos-de-teste.md`.
 3. **Vídeos:** gravar, editar e subir os 3 arquivos; preencher as envs.
 4. **Fora do v1:** áudio transcrito, imagens, criar conta ou cobrar pelo WhatsApp, iniciar conversa, API oficial da Meta (avaliar depois).
 5. **Plano, não existe no código:** painel de aprovação/liberação da dona, central que governa o atendimento do salão, editor das mensagens da Bolha, botão de assumir/devolver conversa, "Agenda automática" (IA que marca, remarca e cancela sozinha; adicional pago, ver [plano-empresa.md](plano-empresa.md) e `docs/decisoes/proposta-planos-precos.md`).

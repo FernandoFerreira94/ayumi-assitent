@@ -5,6 +5,7 @@ import { useState } from "react";
 import { notify } from "@/components/feedback/toast";
 import { IconTile } from "@/components/ui/Icon";
 import { TypeToConfirmSheet } from "@/components/ui/TypeToConfirmSheet";
+import { unlinkWidgetOnSignOut } from "@/features/native/widget";
 import { authClient } from "@/lib/auth-client";
 import { deleteAccount } from "./actions";
 
@@ -21,6 +22,7 @@ export function DeleteAccountSheet({ variant = "link" }: { variant?: "link" | "r
       notify.error(res && !res.ok ? res.code : "NETWORK", () => void confirm(text));
       return false;
     }
+    await unlinkWidgetOnSignOut();
     await authClient.signOut().catch(() => undefined);
     notify.success("Conta excluída. Seus dados foram apagados.");
     router.replace("/login");

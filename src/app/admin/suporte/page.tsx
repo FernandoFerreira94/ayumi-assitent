@@ -6,7 +6,9 @@ import { requireAdmin } from "@/features/admin/guard";
 import { AdminShell } from "@/features/admin/ui/AdminShell";
 import { fmtDate } from "@/features/admin/ui/format";
 import { getConversation, listConversations } from "@/features/support/admin";
+import { getSupportPhone } from "@/features/support/contact";
 import { preview, sortConversations } from "@/features/support/rules";
+import { SupportPhoneForm } from "@/features/support/ui/SupportPhoneForm";
 import { SupportSheet } from "@/features/support/ui/SupportSheet";
 import { isUuid } from "@/lib/uuid";
 
@@ -17,7 +19,11 @@ export default async function AdminSupportPage({ searchParams }: PageProps<"/adm
   const { userId } = await requireAdmin();
   const sp = await searchParams;
   const salao = isUuid(sp.salao) ? sp.salao : null;
-  const [rows, open] = await Promise.all([listConversations(), salao ? getConversation(salao) : null]);
+  const [rows, open, supportPhone] = await Promise.all([
+    listConversations(),
+    salao ? getConversation(salao) : null,
+    getSupportPhone(),
+  ]);
   await logAdminAccess({ userId, action: "view_support", target: open ? salao! : undefined });
   const list = sortConversations(rows);
   const waiting = list.filter((c) => c.lastAuthor === "salon").length;
@@ -84,6 +90,9 @@ export default async function AdminSupportPage({ searchParams }: PageProps<"/adm
           ))}
         </ul>
       )}
+      <section aria-label="Contato do suporte" className="mt-5 rounded-2xl bg-surface p-4">
+        <SupportPhoneForm key={supportPhone} current={supportPhone} />
+      </section>
       <SupportSheet
         tenantId={open ? salao : null}
         salonName={open?.salonName ?? ""}

@@ -28,7 +28,7 @@ const TOPICS = [
   },
   {
     title: "Respostas do cliente",
-    text: "Quando ele responde 1, 2 ou 3 ao aviso (ou escreve com as palavras dele), recebe a resposta da aba correspondente; a de remarcar pergunta qual dia ou horário ele prefere. Conversa solta nunca recebe resposta automática.",
+    text: "Quando ele responde 1, 2 ou 3 ao aviso (ou escreve com as palavras dele), recebe a resposta daquele número; a de remarcar pergunta qual dia ou horário ele prefere. Conversa solta nunca recebe resposta automática.",
   },
   {
     title: "Sempre enviadas",
