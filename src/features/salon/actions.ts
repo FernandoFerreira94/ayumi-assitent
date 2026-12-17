@@ -10,7 +10,7 @@ import { fail, ok, type ActionResult } from "@/lib/errors";
 import { requireTenant } from "@/lib/tenant";
 import { canAs } from "@/features/team/permissions";
 import { writableOrReadOnly } from "@/lib/writable";
-import { sendAppLink } from "@/features/bolha/app-link";
+import { sendWelcomeWhatsapp } from "@/features/welcome/whatsapp";
 import { joinOwnerName } from "./owner-name";
 import { aiSettingsInput, onboardingSalonInput, personNameInput, salonInput } from "./schema";
 import { disconnectTenantWa } from "@/features/messaging/provider";
@@ -93,7 +93,7 @@ export async function saveOnboardingSalon(form: FormData): Promise<ActionResult>
     if (firstTime && p.data.businessPhone) {
       const phone = p.data.businessPhone;
       const first = person.data.firstName;
-      after(() => sendAppLink(phone, first));
+      after(() => sendWelcomeWhatsapp({ tenantId, phoneE164: phone, firstName: first }));
     }
     return ok();
   } catch {
