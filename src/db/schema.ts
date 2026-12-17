@@ -177,10 +177,10 @@ export const tenants = pgTable("tenants", {
   purgeWarnedAt: timestamp("purge_warned_at", { withTimezone: true }),
   /** Quando a limpeza rodou: a conta fica "encerrada" até "Começar de novo" */
   closedAt: timestamp("closed_at", { withTimezone: true }),
-  /** Fim do teste grátis (0145): max(cadastro + 14 dias, 14/01/2027 23:59:59.999 SP) */
+  /** Fim do teste grátis (0145, 0151): max(cadastro + 7 dias, 07/01/2027 23:59:59.999 SP) */
   trialEndsAt: timestamp("trial_ends_at", { withTimezone: true })
     .notNull()
-    .default(sql`greatest(now() + interval '14 days', timestamptz '2027-01-15 02:59:59.999+00')`),
+    .default(sql`greatest(now() + interval '7 days', timestamptz '2027-01-08 02:59:59.999+00')`),
   /** Aviso de 3 dias antes do fim do teste (uma vez) */
   trialWarnedAt: timestamp("trial_warned_at", { withTimezone: true }),
   /** Aviso do último dia do teste (uma vez) */
