@@ -46,7 +46,15 @@ function TimeSelect({
  * Entrada › Horários: "Quando você atende?". Já vem com o mais comum marcado; salva pela mesma ação de
  * Ajustes › Expediente. Único passo sem "Pular": as vagas e a agenda dependem dele.
  */
-export function EntryHours({ initial, onSaved }: { initial: Day[]; onSaved: (week: Day[]) => void }) {
+export function EntryHours({
+  initial,
+  onSaved,
+  onBack,
+}: {
+  initial: Day[];
+  onSaved: (week: Day[]) => void;
+  onBack?: () => void;
+}) {
   const [draft, setDraft] = useState<HoursDraft>(() => draftFromWeek(initial));
   const [perDay, setPerDay] = useState(false);
   const [saving, setSaving] = useState(false);
@@ -104,6 +112,7 @@ export function EntryHours({ initial, onSaved }: { initial: Day[]; onSaved: (wee
   return (
     <EntryScreen
       step="hours"
+      onBack={onBack}
       title="Quando você atende?"
       how={
         <>

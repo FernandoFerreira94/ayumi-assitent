@@ -242,6 +242,7 @@ export function EntryFlow({
       {shown === "hours" && (
         <EntryHours
           initial={initialWeek}
+          onBack={back("hours")}
           onSaved={(w) => {
             setWeek(w);
             advance("hours");
