@@ -111,7 +111,7 @@ export function MyNumbersView({
             Meus horários
           </h2>
           <Link href="/ajustes/expediente" className="flex min-h-11 items-center text-sm font-bold text-primary-text">
-            Editar ›
+            {data.bond === "employee" ? "Ver ›" : "Editar ›"}
           </Link>
         </div>
         <div className="glass rounded-[1.75rem] px-5 py-4 text-sm font-semibold">

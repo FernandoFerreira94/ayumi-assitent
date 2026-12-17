@@ -8,7 +8,7 @@ import { saveWorkingHours } from "./actions";
 import { weekFromForm } from "./form";
 import type { Day } from "./slots";
 import { HOUR_OPTIONS } from "./times";
-import { TileTitle } from "@/components/ui/Icon";
+import { Icon, TileTitle } from "@/components/ui/Icon";
 
 const NAMES = ["Domingo", "Segunda", "Terça", "Quarta", "Quinta", "Sexta", "Sábado"];
 // 16px: abaixo disso o iPhone dá zoom na tela ao tocar no campo
@@ -23,12 +23,15 @@ export function HoursForm({
   professionalId,
   onSaved,
   onWeek,
+  readOnly = false,
 }: {
   week: Day[];
   professionalId?: string;
   onSaved?: () => void;
   /** Modo controlado (cadastro novo): não grava, devolve a semana para quem chamou. */
   onWeek?: (week: Day[]) => void;
+  /** CLT: o estúdio define o horário. Mostra a semana sem deixar mexer nem salvar. */
+  readOnly?: boolean;
 }) {
   const [localBad, setLocalBad] = useState<ActionResult<Day[]> | null>(null);
   const [state, action, pending] = useActionState(async (prev: ActionResult | null, fd: FormData) => {
@@ -61,16 +64,22 @@ export function HoursForm({
       <TileTitle as="h2" icon="clock" tint="teal">
         Expediente
       </TileTitle>
+      {readOnly ? (
+        <p className="flex items-center gap-2 rounded-2xl bg-soft px-4 py-2.5 text-sm font-semibold text-muted">
+          <Icon name="lock" size={16} />
+          <span>Horário definido pelo estúdio</span>
+        </p>
+      ) : null}
       {professionalId ? <input type="hidden" name="professional-id" value={professionalId} /> : null}
       {NAMES.map((name, i) => {
         const d = week[i];
         return (
           <div key={name} className="grid grid-cols-[1fr_auto_auto] items-center gap-2">
             <label className="flex min-h-11 items-center gap-2 text-sm font-bold">
-              <input type="checkbox" name={`open-${i}`} defaultChecked={!!d} className="check-round" />
+              <input type="checkbox" name={`open-${i}`} defaultChecked={!!d} className="check-round" disabled={readOnly} />
               {name}
             </label>
-            <select name={`opens-${i}`} aria-label={`${name}: abre`} defaultValue={d?.opens ?? "09:00"} className={sel}>
+            <select name={`opens-${i}`} aria-label={`${name}: abre`} defaultValue={d?.opens ?? "09:00"} disabled={readOnly} className={`${sel} disabled:opacity-60`}>
               {HOUR_OPTIONS.map((t) => (
                 <option key={t}>{t}</option>
               ))}
@@ -79,7 +88,8 @@ export function HoursForm({
               name={`closes-${i}`}
               aria-label={`${name}: fecha`}
               defaultValue={d?.closes ?? "18:00"}
-              className={sel}
+              disabled={readOnly}
+              className={`${sel} disabled:opacity-60`}
             >
               {HOUR_OPTIONS.map((t) => (
                 <option key={t}>{t}</option>
@@ -100,6 +110,7 @@ export function HoursForm({
               type="checkbox"
               name="break-on"
               checked={pauseOn}
+              disabled={readOnly}
               onChange={(e) => setPauseOn(e.target.checked)}
               className="check-round"
             />
@@ -109,7 +120,7 @@ export function HoursForm({
             name="break-start"
             aria-label="Pausa: começa"
             defaultValue={saved?.breakStart ?? "12:00"}
-            disabled={!pauseOn}
+            disabled={readOnly || !pauseOn}
             className={`${sel} disabled:opacity-50`}
           >
             {HOUR_OPTIONS.map((t) => (
@@ -120,7 +131,7 @@ export function HoursForm({
             name="break-end"
             aria-label="Pausa: termina"
             defaultValue={saved?.breakEnd ?? "13:00"}
-            disabled={!pauseOn}
+            disabled={readOnly || !pauseOn}
             className={`${sel} disabled:opacity-50`}
           >
             {HOUR_OPTIONS.map((t) => (
@@ -137,9 +148,11 @@ export function HoursForm({
           </p>
         ) : null}
       </div>
-      <SubmitButton pending={pending} pendingLabel="Salvando…">
-        {onWeek ? "Usar esses horários" : "Salvar expediente"}
-      </SubmitButton>
+      {readOnly ? null : (
+        <SubmitButton pending={pending} pendingLabel="Salvando…">
+          {onWeek ? "Usar esses horários" : "Salvar expediente"}
+        </SubmitButton>
+      )}
     </form>
   );
 }

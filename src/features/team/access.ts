@@ -1,4 +1,5 @@
 import { can, type Role } from "./permissions";
+import type { Bond } from "./terms";
 
 /**
  * Telas que cada papel enxerga. Função pura: o menu esconde o item e a página redireciona.
@@ -97,6 +98,12 @@ export const canSkipReturn = (role: Role) => can(role, "finance.salon");
 
 /** Visão de ano do Calendário (contagem do salão todo no ano): só dona e gerente. */
 export const canOpenYearView = (role: Role) => role !== "professional";
+
+/**
+ * Expediente da própria agenda: a CLT segue o horário que o estúdio define (a dona ou a gerente mexem pela Equipe).
+ * Parceria e aluguel decidem o próprio. Só olha a profissional; os outros papéis não passam por esta regra.
+ */
+export const canEditOwnHours = (role: Role, bond: Bond | null) => !(role === "professional" && bond === "employee");
 
 /** Serviços: dona e gerente editam; profissional só visualiza. */
 export const canEditServices = (role: Role) => role === "owner" || role === "admin";
