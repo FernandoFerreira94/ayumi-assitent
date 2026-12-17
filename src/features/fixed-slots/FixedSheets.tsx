@@ -5,15 +5,17 @@ import { Drawer } from "vaul";
 import { notify } from "@/components/feedback/toast";
 import { SHEET_SCROLL, SidePanelClose, sheetClass, useSheetSide } from "@/components/ui/AdaptiveSheet";
 import { Icon } from "@/components/ui/Icon";
-import { messageFor, type ErrorCode } from "@/lib/errors";
+import { messageFor, type ActionResult, type ErrorCode } from "@/lib/errors";
 import {
+  bookAllAction,
   createFixedSlotAction,
   endFixedSlotAction,
   loadClientFixedSlot,
   updateFixedSlotAction,
   type ClientFixedSlot,
 } from "./actions";
-import { choiceChip, dayMonth, FixedSlotForm } from "./FixedSlotForm";
+import { choiceChip, dayMonth, FixedSlotForm, primaryButton } from "./FixedSlotForm";
+import { PickDaysList } from "./PickDaysList";
 import type { FixedRule } from "./rules";
 
 type SheetProps = {
@@ -131,6 +133,129 @@ export function FixedSlotSheet({
           onSubmit={save}
         />
       ) : null}
+    </Sheet>
+  );
+}
+
+type Way = "fixed" | "days";
+const WAYS: { key: Way; name: string; detail: string }[] = [
+  { key: "fixed", name: "Horário fixo", detail: "Mesmo dia e hora sempre. O Bubbly marca sozinho." },
+  { key: "days", name: "Dias avulsos", detail: "Escolha cada sessão entre os próximos dias livres." },
+];
+
+/** "Agendar sessões do pacote" na ficha: horário fixo ou dias avulsos, como na venda. */
+export function PackageScheduleSheet({
+  clientId,
+  pkg,
+  onDone,
+  ...sheet
+}: SheetProps & { clientId: string; pkg: FixablePackage; onDone: () => void }) {
+  const [step, setStep] = useState<"choice" | Way>("choice");
+  const [way, setWay] = useState<Way>("fixed");
+  const [serviceId, setServiceId] = useState(pkg.services[0]!.id);
+  const [pending, start] = useTransition();
+  const serviceIds = [serviceId];
+  const base = { clientId, clientPackageId: pkg.id, serviceIds };
+  const left = Math.min(pkg.total - pkg.used, 30);
+
+  function finish(r: ActionResult<unknown> | null, title: string, missed: { date: string }[] = []) {
+    if (!r?.ok) {
+      notify.error(r ? r.code : "NETWORK");
+      return;
+    }
+    sheet.onOpenChange(false);
+    notify.success(title);
+    warnMissed(missed);
+    onDone();
+  }
+
+  const fix = (rule: FixedRule) =>
+    start(async () => {
+      const r = await createFixedSlotAction({ ...base, rule }).catch(() => null);
+      finish(r, "Horário fixo criado", r?.ok ? r.data.missed : []);
+    });
+  const book = (items: { date: string; time: string }[]) =>
+    start(async () => finish(await bookAllAction({ ...base, items }).catch(() => null), "Sessões marcadas"));
+
+  return (
+    <Sheet {...sheet}>
+      <div className="flex items-center gap-3 pb-1">
+        {step !== "choice" ? (
+          <button
+            type="button"
+            aria-label="Voltar"
+            onClick={() => setStep("choice")}
+            disabled={pending}
+            className="grid size-11 shrink-0 place-items-center rounded-full bg-soft text-primary-text"
+          >
+            <Icon name="arrowLeft" size={18} />
+          </button>
+        ) : null}
+        <Drawer.Title className="text-xl font-bold">
+          {step === "choice" ? "Agendar sessões do pacote" : step === "fixed" ? "Horário fixo" : "Dias avulsos"}
+        </Drawer.Title>
+      </div>
+      <Drawer.Description className="pb-4 text-sm font-semibold text-muted">
+        {left === 1 ? "Falta 1 sessão para marcar." : `Faltam ${left} sessões para marcar.`}
+      </Drawer.Description>
+      {step === "choice" ? (
+        <div className="grid gap-3">
+          <div className="grid gap-2" role="radiogroup" aria-label="Como agendar">
+            {WAYS.map((w) => (
+              <button
+                key={w.key}
+                type="button"
+                role="radio"
+                aria-checked={way === w.key}
+                onClick={() => setWay(w.key)}
+                className="flex items-start gap-3 rounded-2xl border-2 border-line bg-surface px-3 py-3 text-left aria-checked:border-primary aria-checked:bg-soft"
+              >
+                <span
+                  className={`grid size-6 shrink-0 place-items-center rounded-full border-2 ${way === w.key ? "border-primary bg-primary text-on-primary" : "border-line"}`}
+                >
+                  {way === w.key ? <Icon name="check" size={14} /> : null}
+                </span>
+                <span className="min-w-0">
+                  <span className="block font-bold">{w.name}</span>
+                  <span className="block text-xs font-semibold text-muted">{w.detail}</span>
+                </span>
+              </button>
+            ))}
+          </div>
+          {pkg.services.length > 1 ? (
+            <div className="grid gap-1.5">
+              <p className="text-sm font-bold">Serviço</p>
+              <div className="flex flex-wrap gap-2" role="group" aria-label="Serviço">
+                {pkg.services.map((sv) => (
+                  <button
+                    key={sv.id}
+                    type="button"
+                    aria-pressed={serviceId === sv.id}
+                    onClick={() => setServiceId(sv.id)}
+                    className={choiceChip}
+                  >
+                    {sv.name}
+                  </button>
+                ))}
+              </div>
+            </div>
+          ) : null}
+          <button type="button" onClick={() => setStep(way)} className={primaryButton}>
+            Continuar
+          </button>
+        </div>
+      ) : step === "fixed" ? (
+        <FixedSlotForm
+          clientId={clientId}
+          serviceIds={serviceIds}
+          used={pkg.used}
+          total={pkg.total}
+          pending={pending}
+          onSubmit={fix}
+        />
+      ) : (
+        <PickDaysList clientId={clientId} serviceIds={serviceIds} count={left} pending={pending} onSubmit={book} />
+      )}
     </Sheet>
   );
 }

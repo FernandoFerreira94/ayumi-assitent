@@ -212,6 +212,27 @@ d("horário fixo no banco (Postgres real)", () => {
     expect(out[3]!.suggestions).toEqual([]);
   });
 
+  it("freeTimes: horários livres do dia, sem o ocupado e vazio no dia fechado", async () => {
+    await manual("2031-12-19", "18:00");
+    const out = await run((tx) =>
+      core.freeTimes(tx, { clientId: C, serviceIds: [S], dates: ["2031-12-19", "2031-12-21"] }),
+    );
+    expect(out.map((x) => x.date)).toEqual(["2031-12-19", "2031-12-21"]);
+    expect(out[0]!.times).toContain("09:00");
+    expect(out[0]!.times).not.toContain("18:00");
+    expect(out[0]!.times).not.toContain("17:30");
+    expect(out[1]!.times).toEqual([]);
+  });
+
+  it("freeTimes: mudando o horário fixo, o horário da própria série continua livre", async () => {
+    const r = await created();
+    const dates = [FRIDAYS[0]!];
+    const others = await run((tx) => core.freeTimes(tx, { clientId: C, serviceIds: [S], dates }));
+    expect(others[0]!.times).not.toContain("18:00");
+    const own = await run((tx) => core.freeTimes(tx, { clientId: C, serviceIds: [S], dates, slotId: r.id }));
+    expect(own[0]!.times).toContain("18:00");
+  });
+
   it("bookAll: marca tudo com o pacote", async () => {
     const pkg = await sell(4);
     const r = await bookFridays(pkg);
