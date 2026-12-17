@@ -3,6 +3,8 @@ import { eq } from "drizzle-orm";
 import { PageShell } from "@/components/ui/PageShell";
 import { getDb, withTenant } from "@/db/client";
 import { tenants } from "@/db/schema";
+import { ProfilePlanCard } from "@/features/billing/ui/ProfilePlanCard";
+import { loadPlanView } from "@/features/billing/view";
 import { ShareCard } from "@/features/contacts/ShareCard";
 import { shareOf } from "@/features/contacts/share";
 import { listProfessionals } from "@/features/team/core";
@@ -26,7 +28,7 @@ export const metadata: Metadata = { title: "Meu perfil" };
  * para a dona (`salon.settings`/`salon.delete`). Gerente e profissional veem só a mascote, sem controle que recusa.
  */
 export default async function PerfilPage() {
-  const { tenantId, role, professionalId } = await requireTenant();
+  const { tenantId, role, professionalId, userEmail } = await requireTenant();
   if (!canEditSalon(role)) {
     // Só a profissional de salão com equipe tem o que compartilhar
     const share =
@@ -74,9 +76,12 @@ export default async function PerfilPage() {
     .where(eq(tenants.id, tenantId));
   // Ainda sem telefone salvo: já vem o do WhatsApp conectado (editável)
   const phone = t?.businessPhone ?? (await suggestBusinessPhone(tenantId));
+  // Plano no topo só para quem paga a conta (a dona)
+  const plan = can(role, "billing.manage") ? await loadPlanView(tenantId, userEmail) : null;
   return (
     <PageShell back title="Meu perfil">
       <div className="grid gap-6">
+        {plan ? <ProfilePlanCard view={plan} /> : null}
         <MascotPicker />
         <SalonForm
           initial={{

@@ -1,0 +1,161 @@
+"use client";
+
+import { useState } from "react";
+import { IconTile, type IconName, type Tint } from "@/components/ui/Icon";
+import { formatBRL } from "@/lib/dates";
+import { AUTO_AGENDA_AVAILABLE, autoAgendaPriceCents, getPlan, LAUNCH_FREE, PLANS, priceCents, type BillingInterval, type PlanId } from "../plans";
+import type { SiteChoice } from "../site-choice";
+import type { PlanView } from "../view";
+import { PlanCard } from "./PlanCard";
+import { PlanDetailSheet, type PlanKey } from "./PlanDetailSheet";
+
+/** Sem cobrança (desligada ou cortesia), a dona troca de plano de graça, direto na folha. */
+const freeSwitch = (v: PlanView) => v.state === "off" || v.state === "courtesy";
+
+/** Preço que a lista mostra: Individual e Agenda pelo plano da conta; Empresa pela menor faixa ("a partir de"). */
+function rowPrice(id: PlanId, interval: BillingInterval, autoAgenda = false) {
+  const plan = getPlan(id);
+  if (!plan) return "";
+  return formatBRL(autoAgenda ? autoAgendaPriceCents(id, interval) : priceCents(plan, interval));
+}
+
+function Row({
+  icon,
+  tint,
+  title,
+  sub,
+  price,
+  from = false,
+  tag,
+  current = false,
+  onOpen,
+  per,
+}: {
+  icon: IconName;
+  tint: Tint;
+  title: string;
+  sub: string;
+  price: string;
+  from?: boolean;
+  tag?: React.ReactNode;
+  current?: boolean;
+  onOpen: () => void;
+  per: string;
+}) {
+  return (
+    <button
+      type="button"
+      onClick={onOpen}
+      aria-label={`${title}${current ? ", seu plano" : ""}. Ver detalhes`}
+      className={`glass grid min-h-20 gap-1.5 rounded-[1.4rem] p-4 text-left active:scale-[0.99] ${current ? "ring-2 ring-primary" : ""}`}
+    >
+      <span className="flex items-center justify-between gap-3">
+        <span className="flex min-w-0 items-center gap-2.5">
+          <IconTile name={icon} tint={tint} />
+          <b className="truncate text-[17px]">{title}</b>
+        </span>
+        {tag}
+      </span>
+      <span className="flex items-end justify-between gap-3">
+        <span className="text-sm font-semibold text-muted">{sub}</span>
+        <span className="shrink-0 text-right">
+          {from ? <span className="block text-xs font-semibold leading-none text-muted">a partir de</span> : null}
+          <b className="tabular-nums">{price}</b>
+          <span className="text-xs font-semibold text-muted">/{per}</span>
+        </span>
+      </span>
+    </button>
+  );
+}
+
+const chip = "shrink-0 rounded-full px-2.5 py-0.5 text-xs font-bold";
+
+/**
+ * Meu plano (prancha meu plano e pacotes, variação A): o plano de agora no topo e uma lista curta dos planos, com o
+ * detalhe numa folha. Sem cobrança, o topo diz o plano da conta e a folha troca de graça; com a cobrança ligada, o topo
+ * é o cartão de sempre (`PlanCard`, assinar, ajustar e cancelar) e a lista só informa.
+ */
+export function MyPlan({ view, returned = false, choice = null }: { view: PlanView; returned?: boolean; choice?: SiteChoice | null }) {
+  const [interval, setInterval] = useState<BillingInterval>("month");
+  const [open, setOpen] = useState<PlanKey | null>(null);
+  const emp = view.accountPlan === "empresa";
+  const per = interval === "year" ? "ano" : "mês";
+  const mine = <span className={`${chip} bg-soft text-primary-text`}>Seu plano</span>;
+  const firstTeam = PLANS.find((p) => p.kind === "empresa")!.id;
+
+  return (
+    <div className="grid gap-3">
+      {view.state === "off" ? (
+        <section aria-label="Seu plano agora" className="glass grid gap-1 rounded-[1.4rem] p-4">
+          <span className="text-sm font-semibold text-muted">Você está no</span>
+          <span className="flex items-center justify-between gap-3">
+            <b className="text-2xl">{emp ? "Empresa" : "Individual"}</b>
+            <span className={`${chip} bg-ok-bg text-ok`}>{LAUNCH_FREE ? "Grátis até 31/12" : "Sem cobrança"}</span>
+          </span>
+          <p className="text-sm font-semibold text-muted">
+            {emp ? "Até 10 profissionais na equipe." : "Para uma profissional."} Tudo liberado, sem cartão.
+          </p>
+        </section>
+      ) : (
+        <PlanCard view={view} returned={returned} choice={choice} />
+      )}
+
+      <div role="radiogroup" aria-label="Período" className="grid grid-cols-2 gap-1 rounded-full bg-soft p-1">
+        {(["month", "year"] as const).map((i) => (
+          <button
+            key={i}
+            type="button"
+            role="radio"
+            aria-checked={interval === i}
+            onClick={() => setInterval(i)}
+            className={`min-h-11 rounded-full px-3 text-sm font-bold ${interval === i ? "bg-primary text-on-primary shadow-sm" : "text-muted"}`}
+          >
+            {i === "month" ? "Mensal" : "Anual −2 meses"}
+          </button>
+        ))}
+      </div>
+
+      <Row
+        icon="user"
+        tint="lavender"
+        title="Individual"
+        sub="Para quem atende sozinho"
+        price={rowPrice("individual", interval)}
+        per={per}
+        tag={emp ? undefined : mine}
+        current={!emp}
+        onOpen={() => setOpen("individual")}
+      />
+      <Row
+        icon="users"
+        tint="blue"
+        title="Empresa"
+        sub="Equipes de 2 a 10"
+        price={rowPrice(firstTeam, interval)}
+        from={!emp}
+        per={per}
+        tag={emp ? mine : undefined}
+        current={emp}
+        onOpen={() => setOpen("empresa")}
+      />
+      <Row
+        icon="sparkles"
+        tint="pink"
+        title="Agenda automática"
+        sub="Soma ao seu plano"
+        price={rowPrice(emp ? firstTeam : "individual", interval, true)}
+        per={per}
+        tag={AUTO_AGENDA_AVAILABLE ? undefined : <span className={`${chip} bg-wait-bg text-wait`}>Em breve</span>}
+        onOpen={() => setOpen("agenda")}
+      />
+
+      <PlanDetailSheet
+        which={open}
+        onOpenChange={(v) => !v && setOpen(null)}
+        interval={interval}
+        accountPlan={view.accountPlan}
+        canSwitch={freeSwitch(view)}
+      />
+    </div>
+  );
+}

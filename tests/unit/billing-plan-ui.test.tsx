@@ -17,10 +17,13 @@ vi.mock("@/features/billing/actions", () => ({
   syncMySubscriptionAction: vi.fn(),
   restartAccountAction: vi.fn(),
 }));
-// Empresa saiu de venda no lançamento (sellable: false); estes testes exercitam as folhas com todas as faixas à venda
+// Empresa saiu de venda no lançamento (sellable: false) e a Agenda automática está "Em breve"; estes testes exercitam
+// as folhas com todas as faixas à venda e a Agenda ligada, para o dia em que elas voltarem
 vi.mock("@/features/billing/plans.json", async (orig) => {
   const mod = await orig<{ default: { plans: object[] } }>();
-  return { default: { ...mod.default, plans: mod.default.plans.map((p) => ({ ...p, sellable: true })) } };
+  return {
+    default: { ...mod.default, autoAgendaAvailable: true, plans: mod.default.plans.map((p) => ({ ...p, sellable: true })) },
+  };
 });
 const problem = vi.fn();
 const success = vi.fn();
@@ -54,6 +57,7 @@ window.matchMedia ??= ((q: string) =>
   }) as unknown as MediaQueryList) as typeof window.matchMedia;
 
 const base: PlanView = {
+  accountPlan: "individual",
   state: "none",
   planId: null,
   interval: null,

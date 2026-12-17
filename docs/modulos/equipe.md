@@ -19,7 +19,7 @@
 - Telas: folha da profissional em Equipe (`team/ProClientsBlock`, só dona), sino e folha `/clientes?trazer=1`, passo "Trazer clientes" do primeiro acesso (profissional em salão com 2+ ativas) e cartão em Meu perfil (`contacts/ShareCard`).
 
 ## Próximas tasks que estendem
-- Limite de assentos (B7, ponto de ligação `assertSeatAvailable` em `features/team/core.ts`).
+- Limite de pessoas pelo plano: feito em 16/12 (`features/billing/seats.ts#assertSeatAvailable`, ver "Vagas pelo plano").
 
 ## Gerente com acesso restrito (segmento 1, Task 2)
 - Gerente (`admin`) = equipe (convidar, horários), agenda de todas, clientes e serviços. Sem dinheiro do salão nem Ajustes do salão. Matriz acima.
@@ -90,7 +90,7 @@
 ## Recursos do salão e plano (segmento 1, Task 3, migration 0079)
 - `tenant_features` (uma linha por salão, RLS `tenant_isolation` + FORCE): `commission_enabled`, `professional_sees_all_clients` (padrão false). Sem linha = padrões. `features/salon/features.ts`: `getFeatures(tx)` (além do RLS, filtra `tenant_id = app.tenant_id`: quem passa por cima do RLS não lê outro salão), `setFeatures(tx, patch)` (upsert parcial no salão ativo), `DEFAULT_FEATURES`.
 - `tenants.plan` (`individual` | `empresa`, padrão individual, sem trava até a cobrança) e `tenants.addon_agenda_automatica` (ligado à mão no /admin). `app_user` só tem `UPDATE (plan)`.
-- O salão vira Empresa sozinho: `team/core.createProfessional` e `activateProfessional` sobem o plano quando há 2+ profissionais ativas (`upgradePlanIfTeam`). Só sobe: desativar não volta. Backfill da 0079 fez o mesmo para quem já tinha 2+ ativas.
+- **Vagas pelo plano** (16/12): criar e reativar profissional passam por `billing/seats.ts#assertSeatAvailable`, na mesma transação e com a linha de `tenants` travada. Conta profissional **ativa**, não login: Individual 1; Empresa 3, 6 ou 10 pela faixa assinada (sem assinatura, 10); com descida agendada vale o menor (`seat-limit.ts`). Cheio devolve `BILLING_SEATS_FULL` com o limite em `field`. Quem já passou do limite não perde ninguém, só não adiciona. O plano **não muda mais sozinho** na 2ª ativa. Na tela, `SeatUpgradeSheet` (17/12) abre por cima de "Adicionar pessoa" e de "Reativar profissional": Individual mostra as faixas do Empresa (de graça com a cobrança desligada ou em cortesia, via `setFreePlanAction`, e o cadastro se repete com o mesmo nome; com cobrança, leva a `planSheetHref` da faixa); Empresa cheio oferece a próxima faixa; 10 vagas manda falar com o suporte. Gerente só vê o recado para a dona. A página `/equipe` passa `billingOn` (chave ligada e sem cortesia). Nos e2e o salão nasce no Empresa (opção `plano` do fixture).
 - `/admin/uso` mostra a coluna Plano (só leitura, `usage-rules.planLabel`).
 - Testes: `tests/db/tenant-features.test.ts`, `tests/db/migration-0079.test.ts` (banco descartável `assist_mig0079_test`).
 
@@ -128,9 +128,9 @@
 - Testes: `tests/unit/features-panel.test.tsx`, `tests/unit/features-actions.test.ts`, `tests/unit/salon-calendar-choice.test.tsx`, `tests/unit/settings-sections.test.ts`.
 
 ## Passo a passo da equipe (segmento 1, Task 10, migration 0082)
-- `tenant_features.works_with_team` (respondeu "com equipe" no primeiro acesso), `features_seen_at` (abriu ou salvou Recursos, `markFeaturesSeen`), `team_setup_dismissed_at` ("Fazer depois", `team/actions.dismissTeamSetup`, só a dona). `salon/features.getSetupFlags`/`setSetupFlags`.
-- Regra pura `team/setup-checklist.setupState(facts)`: 7 passos na ordem da prancha (adicionar, convites, horários, papel e vínculo, recursos, calendário, WhatsApp). Convite e vínculo contam as outras profissionais ativas (a dona não se convida nem se paga); horários, todas as ativas (linha em `working_hours`). `show` = dona, plano Empresa ou "com equipe", não dispensado e não terminado.
-- Leitura `team/setup-checklist-server.teamSetupState(actor)` (difere da assinatura do plano, `teamSetupState(tx)`: `memberships`, plano e Google são lidos fora da transação do salão, regra I1). Gerente e profissional nem consultam; salão individual sem "com equipe" para antes do Google/WhatsApp.
+- `tenant_features.features_seen_at` (abriu ou salvou Recursos, `markFeaturesSeen`), `team_setup_dismissed_at` ("Fazer depois", `team/actions.dismissTeamSetup`, só a dona). A coluna `works_with_team` ficou sem uso: toda conta nova começa no Individual. `salon/features.getSetupFlags`/`setSetupFlags`.
+- Regra pura `team/setup-checklist.setupState(facts)`: 7 passos na ordem da prancha (adicionar, convites, horários, papel e vínculo, recursos, calendário, WhatsApp). Convite e vínculo contam as outras profissionais ativas (a dona não se convida nem se paga); horários, todas as ativas (linha em `working_hours`). `show` = dona, plano Empresa, não dispensado e não terminado.
+- Leitura `team/setup-checklist-server.teamSetupState(actor)` (difere da assinatura do plano, `teamSetupState(tx)`: `memberships`, plano e Google são lidos fora da transação do salão, regra I1). Gerente e profissional nem consultam; salão individual para antes do Google/WhatsApp.
 - Tela: `TeamSetupCard` ("Monte sua equipe", N de 7, próximo em destaque, cada passo abre a tela certa) via `TeamSetupSlot` no Painel (hoje, só dona) e no topo de `/equipe`. Primeiro acesso, passo Salão: "Você trabalha sozinha ou com equipe?" (opcional; sem resposta nada é gravado; `saveOnboardingSalon` campo `team` = `solo` | `team`).
 - Testes: `tests/unit/setup-checklist.test.ts`, `tests/unit/team-setup-card.test.tsx`, `tests/unit/entry-salon-team.test.tsx`, `tests/db/setup-checklist.test.ts`, `tests/db/migration-0082.test.ts` (banco descartável `assist_mig0082_test`).
 

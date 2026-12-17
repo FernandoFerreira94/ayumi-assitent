@@ -8,10 +8,10 @@ test.describe("Plano com a cobrança desligada (padrão)", () => {
     await expect(page.getByRole("link", { name: /^Plano/ })).toHaveCount(0);
   });
 
-  test("/ajustes/plano mostra a tela de não encontrado", async ({ page }) => {
-    // Dentro do layout do app a resposta vem em streaming (200); o que vale é a tela de "não encontrado"
+  test("Meu plano abre pelo menu mesmo desligada e mostra o plano da conta", async ({ page }) => {
     await page.goto("/ajustes/plano");
-    await expect(page.getByText("Não encontramos isto")).toBeVisible();
+    await expect(page.getByRole("heading", { level: 1, name: "Meu plano" })).toBeVisible();
+    await expect(page.getByText("Grátis até 31/12").first()).toBeVisible();
   });
 });
 
