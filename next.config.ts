@@ -11,7 +11,7 @@ const CSP = [
   "style-src 'self' 'unsafe-inline'",
   "font-src 'self' data:",
   "img-src 'self' data: blob: https://*.googleusercontent.com",
-  "connect-src 'self' https://*.sentry.io https://api.bigdatacloud.net",
+  "connect-src 'self' https://*.sentry.io https://api.bigdatacloud.net https://api.open-meteo.com",
   "worker-src 'self'",
   "manifest-src 'self'",
   "frame-ancestors 'none'",
