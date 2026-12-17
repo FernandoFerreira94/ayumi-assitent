@@ -73,7 +73,8 @@ test.describe("conta nova", () => {
     // Ícone acima do título, como nas outras telas padronizadas
     await expect(page.locator("main .icon-tile").first()).toBeVisible();
     await page.getByRole("button", { name: "Voltar" }).click();
-    await expect(page.getByRole("heading", { name: "Agora, o seu estabelecimento" })).toBeVisible();
+    // Nome e salão já estão salvos e se pulam: a tela anterior que aparece é o mascote
+    await expect(page.getByRole("heading", { name: "Escolha seu assistente" })).toBeVisible();
   });
 
   test("Você tem Voltar e volta para o mascote", async ({ page }) => {
