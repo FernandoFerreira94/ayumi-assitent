@@ -43,8 +43,9 @@ test.describe("conta no Individual", () => {
     await expect(troca).toBeVisible();
     await expect(troca.getByText(/Grátis até 31\/12/)).toBeVisible();
     await troca.getByRole("button", { name: "Mudar para Empresa" }).click();
-    // Trocado o plano, o cadastro se repete com os mesmos dados e o convite sai
-    await expect(sheet.getByText("Não chegou")).toBeVisible();
+    // Trocado o plano, o cadastro se repete com os mesmos dados e o convite sai.
+    // O resultado do convite substitui o formulário, então o filtro por "Como aparece na agenda" já não serve aqui.
+    await expect(page.getByRole("dialog").getByText("Não chegou", { exact: true })).toBeVisible();
     await page.keyboard.press("Escape");
     await expect(page.getByRole("button", { name: /Bia Vaga/ })).toBeVisible();
   });
