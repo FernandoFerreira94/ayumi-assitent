@@ -50,6 +50,7 @@ Não confundir com o **sinal** do cliente final ([carteira.md](carteira.md), `fe
 - Escolha do site (`site-choice.ts`): o `proxy` guarda `?plano=&ia=&periodo=` do `/login` no cookie `bubbly_plano` (1 dia); o `/entrar` leva quem ia para o Painel a `/ajustes/plano?plano=…`, que abre a folha já marcada (só sem assinatura ativa), e apaga o cookie. Teste: `tests/unit/site-plan-choice.test.ts`.
 - Site: `scripts/site-planos.mjs` reescreve os preços do `site/public/index.html` e `barbearia.html` e o botão Contratar de cada cartão a partir do `plans.json` (`--check` só compara). A seção `#planos` é uma escolha guiada (período, sozinho/equipe, tamanho, Agenda automática) com tabela comparativa; lógica em `site/public/js/planos.js` (detalhes em `site/README.md`). Teste: `tests/unit/site-planos.test.ts`.
 - `view.ts`: `PlanView` (inclui `courtesyUntil` e `retentionOfferUsed`) e seção `/ajustes/plano` em `features/settings/sections.ts`; `features/admin/queries.ts` (corpo das funções de cobrança).
+- Meu plano (17/12): `/ajustes/plano` abre também com a cobrança desligada e usa `ui/MyPlan.tsx` (variação A da prancha), com `PlanDetailSheet` para cada plano e a troca grátis por `setFreePlanAction`. `PlanView.accountPlan` traz o plano da conta em todo estado. Menu: "Meu plano" na Conta e "Pacotes" (`/planos`) em Gestão; `ProfilePlanCard` no topo de Meu perfil, só para a dona. Agenda automática em "Em breve" (`plans.json` `autoAgendaAvailable: false`): assinar com ela devolve `BILLING_PLAN_UNAVAILABLE`.
 
 ## Tabelas (migration `0122_billing.sql`)
 
