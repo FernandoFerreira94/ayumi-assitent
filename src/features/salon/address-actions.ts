@@ -8,7 +8,7 @@ import { fail, ok, type ActionResult } from "@/lib/errors";
 import { requireTenant } from "@/lib/tenant";
 import { canAs } from "@/features/team/permissions";
 import { writableOrReadOnly } from "@/lib/writable";
-import { addressInput, cepDigits, formatAddress, fromBrasilApi, fromViaCep, type StudioAddress } from "./address";
+import { addressColumns, addressInput, cepDigits, fromBrasilApi, fromViaCep, type StudioAddress } from "./address";
 
 type CepResult = Omit<StudioAddress, "number" | "complement">;
 
@@ -64,16 +64,7 @@ export async function saveAddress(_prev: ActionResult | null, form: FormData): P
   try {
     await getDb()
       .update(tenants)
-      .set({
-        address: formatAddress(a),
-        addressCep: a.cep,
-        addressStreet: a.street,
-        addressNumber: a.number,
-        addressComplement: a.complement || null,
-        addressDistrict: a.district,
-        addressCity: a.city,
-        addressState: a.state,
-      })
+      .set(addressColumns(a))
       .where(eq(tenants.id, tenantId));
     revalidatePath("/perfil");
     revalidatePath("/", "layout");

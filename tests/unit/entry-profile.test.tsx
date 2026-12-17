@@ -9,11 +9,7 @@ vi.mock("@/components/feedback/toast", () => ({
 vi.mock("@/features/salon/actions", () => ({
   saveOnboardingSalon: vi.fn(),
 }));
-vi.mock("@/features/salon/AddressCard", () => ({
-  AddressCard: ({ compact }: { compact?: boolean }) => (
-    <div data-testid="address-card">{compact ? "endereço opcional" : "endereço"}</div>
-  ),
-}));
+vi.mock("@/features/salon/address-actions", () => ({ lookupCep: vi.fn() }));
 
 import { saveOnboardingSalon } from "@/features/salon/actions";
 import { EntrySalon } from "@/features/onboarding/EntrySalon";
@@ -82,7 +78,6 @@ describe("EntrySalon", () => {
         onSaved={onSaved}
       />,
     );
-    expect(screen.getByTestId("address-card")).toHaveTextContent("endereço opcional");
     await user.click(screen.getByRole("button", { name: /Salvar e continuar/ }));
     expect(screen.getByRole("alert")).toHaveTextContent("Dê um nome ao estabelecimento");
     expect(saveOnboardingSalon).not.toHaveBeenCalled();
@@ -152,5 +147,103 @@ describe("EntrySalon", () => {
     expect(fd.getAll("segments")).toEqual(["nail_designer"]);
     expect(notify.success).toHaveBeenCalledWith("Dados do estabelecimento salvos");
     expect(onSaved).toHaveBeenCalledWith("Studio Carla", ["nail_designer"]);
+  });
+
+  it("endereço aberto, sem botão de cadastro e sem a pergunta de equipe", () => {
+    render(
+      <EntrySalon
+        person={person}
+        initial={{ name: "", businessPhone: "", segments: [] }}
+        address={emptyAddress}
+        phoneFromWhatsapp={false}
+        profileOnly={false}
+        onBack={() => undefined}
+        onSaved={() => undefined}
+      />,
+    );
+    expect(screen.queryByRole("button", { name: /Cadastrar endereço/ })).toBeNull();
+    expect(screen.queryByText("Você trabalha só ou com equipe?")).toBeNull();
+    for (const label of ["CEP", "Rua", "Número", "Complemento", "Bairro", "Cidade", "UF"])
+      expect(screen.getByLabelText(label)).toBeInTheDocument();
+    expect(
+      screen.getByText("Ao informar o número, você aceita receber uma mensagem de boas-vindas da Bubbly no WhatsApp."),
+    ).toBeInTheDocument();
+  });
+
+  it("salva com endereço: manda os sete campos e nunca team", async () => {
+    const user = userEvent.setup();
+    vi.mocked(saveOnboardingSalon).mockClear().mockResolvedValue({ ok: true, data: undefined });
+    render(
+      <EntrySalon
+        person={person}
+        initial={{ name: "Studio Carla", businessPhone: "", segments: ["nail_designer"] }}
+        address={{
+          cep: "12245-000",
+          street: "Rua das Flores",
+          number: "430",
+          complement: "Sala 2",
+          district: "Centro",
+          city: "São José dos Campos",
+          state: "SP",
+        }}
+        phoneFromWhatsapp={false}
+        profileOnly={true}
+        onBack={() => undefined}
+        onSaved={() => undefined}
+      />,
+    );
+    await user.click(screen.getByRole("button", { name: /Salvar e continuar/ }));
+    const fd = vi.mocked(saveOnboardingSalon).mock.calls[0]![0] as FormData;
+    expect(Object.fromEntries(["cep", "street", "number", "complement", "district", "city", "state"].map((k) => [k, fd.get(k)]))).toEqual({
+      cep: "12245-000",
+      street: "Rua das Flores",
+      number: "430",
+      complement: "Sala 2",
+      district: "Centro",
+      city: "São José dos Campos",
+      state: "SP",
+    });
+    expect(fd.has("team")).toBe(false);
+  });
+
+  it("endereço pela metade: erro no campo, foco nele e nada é enviado", async () => {
+    const user = userEvent.setup();
+    vi.mocked(saveOnboardingSalon).mockClear();
+    render(
+      <EntrySalon
+        person={person}
+        initial={{ name: "Studio Carla", businessPhone: "", segments: ["nail_designer"] }}
+        address={{ ...emptyAddress, cep: "12245-000", street: "Rua das Flores", district: "Centro", city: "SJC", state: "SP" }}
+        phoneFromWhatsapp={false}
+        profileOnly={true}
+        onBack={() => undefined}
+        onSaved={() => undefined}
+      />,
+    );
+    await user.click(screen.getByRole("button", { name: /Salvar e continuar/ }));
+    await waitFor(() => expect(screen.getByRole("alert")).toHaveTextContent("Informe o número (ou s/n)."));
+    await waitFor(() => expect(screen.getByLabelText("Número")).toHaveFocus());
+    expect(saveOnboardingSalon).not.toHaveBeenCalled();
+  });
+
+  it("resposta VALIDATION do servidor no número: foco no campo e a mensagem", async () => {
+    const user = userEvent.setup();
+    vi.mocked(saveOnboardingSalon)
+      .mockClear()
+      .mockResolvedValue({ ok: false, code: "VALIDATION", field: "number" } as never);
+    render(
+      <EntrySalon
+        person={person}
+        initial={{ name: "Studio Carla", businessPhone: "", segments: ["nail_designer"] }}
+        address={emptyAddress}
+        phoneFromWhatsapp={false}
+        profileOnly={true}
+        onBack={() => undefined}
+        onSaved={() => undefined}
+      />,
+    );
+    await user.click(screen.getByRole("button", { name: /Salvar e continuar/ }));
+    await waitFor(() => expect(screen.getByRole("alert")).toHaveTextContent("Informe o número (ou s/n)."));
+    await waitFor(() => expect(screen.getByLabelText("Número")).toHaveFocus());
   });
 });

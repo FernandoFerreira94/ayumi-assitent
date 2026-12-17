@@ -52,7 +52,14 @@ export async function resetPasswordAndSignIn(
 
     // O link chegou na caixa do e-mail: isso confirma o e-mail (conta criada por senha e nunca confirmada passa a
     // entrar, e o cadastro de um intruso com esse e-mail perde a senha dele, trocada agora).
-    await getDb().execute(sql`update "user" set "emailVerified" = true where email = ${email} and not "emailVerified"`);
+    const confirmed = await getDb().execute<{ id: string }>(
+      sql`update "user" set "emailVerified" = true where email = ${email} and not "emailVerified" returning id`,
+    );
+    // Entrou pela caixa de e-mail: o gancho do Better Auth não vê essa confirmação, então manda as boas-vindas aqui
+    if (confirmed[0]) {
+      const { sendWelcomeEmail } = await import("@/features/welcome/email");
+      void sendWelcomeEmail(confirmed[0].id).catch(() => undefined);
+    }
 
     const res = await auth.api.signInEmail({ body: { email, password }, headers: await headers() });
     return ok({ twoFactor: !!(res && "twoFactorRedirect" in res && res.twoFactorRedirect) });

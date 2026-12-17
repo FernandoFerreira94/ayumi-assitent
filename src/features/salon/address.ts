@@ -86,6 +86,34 @@ export const addressInput = z.object({
 });
 export type AddressInput = z.infer<typeof addressInput>;
 
+/**
+ * Endereço que pode ficar de fora (primeiro acesso): tudo em branco dá `null`; preenchido pela metade aponta o
+ * primeiro campo que falta, para a tela mostrar o erro nele e nada ser salvo pela metade.
+ */
+export function parseOptionalAddress(
+  raw: Record<keyof StudioAddress, unknown>,
+): { ok: true; address: AddressInput | null } | { ok: false; field: string } {
+  const blank = Object.values(raw).every((v) => String(v ?? "").trim() === "");
+  if (blank) return { ok: true, address: null };
+  const p = addressInput.safeParse(raw);
+  if (!p.success) return { ok: false, field: String(p.error.issues[0]?.path[0] ?? "street") };
+  return { ok: true, address: p.data };
+}
+
+/** O que vai em `tenants` quando o endereço é salvo: os campos e a linha pronta (`address`). */
+export function addressColumns(a: AddressInput) {
+  return {
+    address: formatAddress(a),
+    addressCep: a.cep,
+    addressStreet: a.street,
+    addressNumber: a.number,
+    addressComplement: a.complement || null,
+    addressDistrict: a.district,
+    addressCity: a.city,
+    addressState: a.state,
+  };
+}
+
 /** "Rua X, 430, Sala 2 - Centro, São José dos Campos - SP, 12245-000" (vazio se não há rua). */
 export function formatAddress(a: Partial<StudioAddress>): string {
   const street = a.street?.trim();
