@@ -25,7 +25,7 @@
 
 ## Review Focus
 
-1. Dia da semana sem expediente (ex.: domingo): a grade mostra "Fechado nesse dia" e o botão de fixar fica desligado, em vez de grade vazia muda.
+1. Dia da semana sem expediente (ex.: domingo): a grade mostra "Sem horário livre nesse dia." e o botão de fixar fica desligado, em vez de grade vazia muda.
 2. Mudando um horário fixo existente: o horário atual da série tem que aparecer na grade (os horários da própria série não contam como ocupados, `slotId`).
 3. Horário escolhido que deixa de existir ao trocar o dia: seleciona o primeiro horário livre do novo dia, nunca envia um horário fora da grade.
 4. Dias avulsos com pacote quase no fim (1 sessão): só deixa marcar 1; com 0 sessões o botão nem aparece.
@@ -63,11 +63,11 @@
 - Produces: `DayTimeFields` ganha `times: string[] | null; error: ErrorCode | null; retry: () => void; keep?: string` (`keep` = horário atual da série, sempre na grade). O horário vira `role="group" aria-label="Horário"` com um `choiceChip` por horário (`aria-pressed`).
 
 - [ ] **Step 1: Testes que falham.** Nos mocks de `@/features/fixed-slots/actions` dos dois testes, adicionar `freeTimesAction: ({ dates }) => ok(dates.map(date => ({ date, times: ["09:00", "17:00", "18:00", "18:30"] })))`. Trocar `fireEvent.change(getByLabelText("Horário"), …)` por `fireEvent.click(await within(getByRole("group", { name: "Horário" })).findByRole("button", { name: "18:00" }))`. Novos casos em `fixed-slots-ui.test.tsx`:
-  - `it("horário: só os livres, e o dia fechado avisa")` — com o mock devolvendo `times: []` para domingo, clicar "domingo" mostra `"Fechado nesse dia"` e o botão `/^Fixar/` fica `disabled`.
+  - `it("horário: só os livres, e o dia fechado avisa")` — com o mock devolvendo `times: []` para domingo, clicar "domingo" mostra `"Sem horário livre nesse dia."` e o botão `/^Fixar/` fica `disabled`.
   - `it("trocar o dia sem o horário escolhido seleciona o primeiro livre")` — escolher 18:30, trocar para um dia cujo mock devolve `["10:00"]`, esperar botão `"Fixar toda <dia>, 10:00"`.
   - `it("falha ao buscar horários mostra Tentar de novo")` — mock rejeita uma vez; aparece o botão "Tentar de novo".
 - [ ] **Step 2:** `npx vitest run tests/unit/fixed-slots-ui.test.tsx tests/unit/fixed-slots-card.test.tsx` → FAIL.
-- [ ] **Step 3:** Implementar. Datas pedidas: em `FixedSlotForm`, as 2 próximas ocorrências do dia da semana a partir de hoje (`firstDates({ weekday, time, everyWeeks: 1, startsOn: todayStr() }, todayStr(), 2)`); em `BookAllList`, as mesmas. Quando `times` chega e não contém `time` (nem é `keep`), `onTime(times[0])` num `useEffect`. Grade vazia → texto "Fechado nesse dia" e o botão de envio `disabled`. Carregando ou erro → `PreviewState`. Valor inicial de `time` continua `"18:00"`/`initial.time` até a grade chegar.
+- [ ] **Step 3:** Implementar. Datas pedidas: em `FixedSlotForm`, as 2 próximas ocorrências do dia da semana a partir de hoje (`firstDates({ weekday, time, everyWeeks: 1, startsOn: todayStr() }, todayStr(), 2)`); em `BookAllList`, as mesmas. Quando `times` chega e não contém `time` (nem é `keep`), `onTime(times[0])` num `useEffect`. Grade vazia → texto "Sem horário livre nesse dia." e o botão de envio `disabled`. Carregando ou erro → `PreviewState`. Valor inicial de `time` continua `"18:00"`/`initial.time` até a grade chegar.
 - [ ] **Step 4:** Rodar os dois testes → PASS.
 - [ ] **Step 5:** Commit `feat(horario-fixo): horário escolhido entre os livres`.
 
