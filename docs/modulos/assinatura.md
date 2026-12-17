@@ -88,7 +88,7 @@ Segredos só no Railway, colados pelo Fernando; a thread nunca digita nem lê va
 
 Spec: `docs/superpowers/specs/2026-12-10-teste-gratis-14-dias-design.md`. Só age com `BILLING_ENABLED` ligada.
 
-- **Fim do teste:** `tenants.trial_ends_at` = `max(created_at + 14 dias, 14/01/2027 23:59:59.999 SP)` (`trial.ts`, `LAUNCH_TRIAL_END`). Conta existente recebe o corte de lançamento. "Começar de novo" **não** dá teste novo: a data antiga fica e a conta reiniciada precisa assinar (o job a leva a só consulta, com 90 dias contados de agora).
+- **Fim do teste:** `tenants.trial_ends_at` = `max(created_at + 7 dias, 07/01/2027 23:59:59.999 SP)` (era 14 dias até 17/12/2026; `0151_trial_7_dias.sql` recalculou quem estava no padrão) (`trial.ts`, `LAUNCH_TRIAL_END`). Conta existente recebe o corte de lançamento. "Começar de novo" **não** dá teste novo: a data antiga fica e a conta reiniciada precisa assinar (o job a leva a só consulta, com 90 dias contados de agora).
 - **Colunas:** `trial_ends_at` (not null, default SQL igual à regra), `trial_warned_at` (aviso de 3 dias), `trial_last_day_at` (aviso do último dia).
 - **Assinatura vigente** (protege do fim do teste e dos avisos): `active`, `past_due`, `pending` criada há menos de 24 h, ou `canceled` com período em curso. Cortesia por e-mail nunca recebe aviso nem só consulta.
 - **Job `account-closure`** (`closure-run.ts`, de hora em hora, antes do passo de cancelados): (1) teste vencido, sem vigente e sem nenhuma assinatura `canceled` (essa segue o fluxo pós-cancelamento) vira só consulta com `read_only_since = trial_ends_at` e `purge_at = +90 d`; (2) avisos ao dono: push só nos aparelhos da dona (`pushTenant`; gerente e profissional não pagam) + e-mail só ao dono, 3 dias antes (dia civil em SP) e no último dia; reserva condicional antes de enviar, libera se nada saiu; se a primeira rodada já cai no último dia, manda só o dele e marca os dois. Textos em `trial-notice.ts`.
@@ -114,7 +114,7 @@ Spec: `docs/superpowers/specs/2026-12-10-teste-gratis-14-dias-design.md`. Só ag
 1. Termos e privacidade: assinatura, renovação, cancelamento, arrependimento de 7 dias, Mercado Pago como operador.
 2. Nota fiscal da WEB CODE (manual ou integração futura).
 3. Aviso a todos os usuários (Admin › Avisos e texto do `LaunchNotice`), com data.
-4. Teste grátis de 14 dias já está no código (seção acima); falta decidir só o bloqueio por plano.
+4. Teste grátis de 7 dias já está no código (seção acima); falta decidir só o bloqueio por plano.
 5. Variáveis no Railway (web e worker) e webhook da aplicação "Bubbly Assinaturas".
 6. Trocar `launchFree` para `false` no `plans.json` e rodar `node scripts/site-planos.mjs`.
 7. Validação real só com ok do Fernando: uma assinatura em conta de teste do MP (ou valor mínimo), cancelada e devolvida em seguida.

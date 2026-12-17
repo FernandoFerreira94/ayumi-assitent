@@ -24,7 +24,7 @@ d("tabelas de cobrança do assinante (Postgres real)", () => {
 
   it("tenant novo ganha trial_ends_at no corte de lançamento, sem avisos marcados", async () => {
     const [t] = await admin`select trial_ends_at, trial_warned_at, trial_last_day_at from tenants where id = ${A}`;
-    expect(t.trial_ends_at.toISOString()).toBe("2027-01-15T02:59:59.999Z");
+    expect(t.trial_ends_at.toISOString()).toBe("2027-01-08T02:59:59.999Z");
     expect(t.trial_warned_at).toBeNull();
     expect(t.trial_last_day_at).toBeNull();
   });
