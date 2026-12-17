@@ -11,9 +11,11 @@ import { todayStr } from "@/lib/dates";
 import { fail, ok, type ActionResult } from "@/lib/errors";
 import { errCode, log } from "@/lib/log";
 import { writableOrReadOnly } from "@/lib/writable";
+import { phoneTaken } from "./core";
+import { isSalonPhone } from "./invite-send";
 import { membersOf } from "./membership";
 import { ownAgendaId } from "./permissions";
-import { validateMyProfile, validatePix, type MyProfileInput, type Pix } from "./profile";
+import { cleanFullName, mobileE164, validateMyProfile, validatePix, type MyProfileInput, type Pix } from "./profile";
 
 async function professional() {
   const me = await writableOrReadOnly();
@@ -45,6 +47,38 @@ export async function saveMyProfile(input: MyProfileInput): Promise<ActionResult
       tx.update(professionals).set(valid.data).where(eq(professionals.id, id)).returning({ id: professionals.id }),
     );
     return rows.length ? ok() : fail("NOT_FOUND");
+  } catch {
+    return fail("UNKNOWN");
+  }
+}
+
+/**
+ * Meu perfil: a profissional corrige o próprio nome e telefone. O telefone tem de ser de gente: não pode ser o de
+ * outra pessoa da equipe nem o do estabelecimento (o convite e os avisos vão por ele).
+ */
+export async function saveMyContact(input: { fullName: string; phone: string }): Promise<ActionResult> {
+  const who = await professional();
+  if (!who.ok) return who;
+  const fullName = cleanFullName(input.fullName);
+  if (!fullName) return fail("VALIDATION", "fullName");
+  const phone = mobileE164(input.phone);
+  if (!phone) return fail("VALIDATION", "phone");
+  const { tenantId, id } = who.data;
+  try {
+    if (await isSalonPhone(tenantId, phone)) return fail("PHONE_IS_SALON", "phone");
+    const res = await withTenant(tenantId, async (tx): Promise<ActionResult> => {
+      if (await phoneTaken(tx, phone, id)) return fail("PHONE_IN_TEAM", "phone");
+      const rows = await tx
+        .update(professionals)
+        .set({ fullName, phoneE164: phone })
+        .where(eq(professionals.id, id))
+        .returning({ id: professionals.id });
+      return rows.length ? ok() : fail("NOT_FOUND");
+    });
+    if (!res.ok) return res;
+    revalidatePath("/perfil");
+    revalidatePath("/equipe");
+    return ok();
   } catch {
     return fail("UNKNOWN");
   }

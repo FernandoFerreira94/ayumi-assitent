@@ -55,7 +55,7 @@ export function normalizeInstagram(raw: string): string | null {
   return /^[a-z0-9._]{1,30}$/.test(handle) ? handle : null;
 }
 
-const cleanFullName = (raw: string): string | null => {
+export const cleanFullName = (raw: string): string | null => {
   const fullName = raw.trim().replace(/\s+/g, " ");
   return fullName.length >= 5 && fullName.length <= 120 && fullName.includes(" ") ? fullName : null;
 };
