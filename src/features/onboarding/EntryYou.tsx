@@ -13,10 +13,12 @@ const input = "min-h-13 w-full min-w-0 rounded-full border px-5 text-base font-s
 export function EntryYou({
   initial,
   profileOnly,
+  onBack,
   onContinue,
 }: {
   initial: { firstName: string; lastName: string };
   profileOnly: boolean;
+  onBack?: () => void;
   onContinue: (person: { firstName: string; lastName: string }) => void;
 }) {
   const [first, setFirst] = useState(initial.firstName);
@@ -42,6 +44,7 @@ export function EntryYou({
     <EntryScreen
       step="you"
       dots={dots}
+      onBack={onBack}
       title="Como você se chama?"
       icon={{ name: "user", tint: "lavender" }}
       how={

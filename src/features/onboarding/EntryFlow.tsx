@@ -202,6 +202,8 @@ export function EntryFlow({
         <EntryYou
           initial={person}
           profileOnly={profileOnly}
+          // Conta antiga só preenche o perfil: não passa pelo mascote, então não há para onde voltar
+          onBack={profileOnly ? undefined : back("you")}
           onContinue={(next) => {
             setPerson(next);
             setGreetName(firstName(next.firstName) || greetName);

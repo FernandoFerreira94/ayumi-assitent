@@ -1,15 +1,15 @@
 /**
- * Entrada de primeiro acesso: Você → Seu salão → Seu assistente → Trazer clientes (só profissional de equipe) → Horários → Mensagens → Avisos → Agenda → Localização →
+ * Entrada de primeiro acesso: Seu assistente (o mascote, sempre primeiro) → Você → Seu salão → Trazer clientes (só profissional de equipe) → Horários → Mensagens → Avisos → Agenda → Localização →
  * O que o Bubbly faz → Tudo pronto. O WhatsApp não é conectado aqui (a pessoa conhece o produto antes; fica em
  * Ajustes). Só funções puras (ordem, pulo de tela, progresso): a tela e as permissões ficam em EntryFlow.
  */
 export type EntryStep =
-  "you" | "salon" | "assistant" | "contacts" | "hours" | "messages" | "push" | "calendar" | "location" | "intro" | "install" | "done";
+  "assistant" | "you" | "salon" | "contacts" | "hours" | "messages" | "push" | "calendar" | "location" | "intro" | "install" | "done";
 
 export const ENTRY_ORDER: readonly EntryStep[] = [
+  "assistant",
   "you",
   "salon",
-  "assistant",
   "contacts",
   "hours",
   "messages",
@@ -23,9 +23,9 @@ export const ENTRY_ORDER: readonly EntryStep[] = [
 
 /** Telas que entram na barra de progresso (o resumo final não). Conta nova: 9. Só o perfil (conta antiga): 2. */
 export const DOT_STEPS = [
+  "assistant",
   "you",
   "salon",
-  "assistant",
   "hours",
   "messages",
   "push",
