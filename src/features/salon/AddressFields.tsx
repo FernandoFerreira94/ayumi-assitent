@@ -1,6 +1,6 @@
 "use client";
 
-import { useRef, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { messageFor } from "@/lib/errors";
 import { cepDigits, maskCep, UFS, type StudioAddress } from "./address";
 import { lookupCep } from "./address-actions";
@@ -35,7 +35,9 @@ export function AddressFields({
   const lastCep = useRef(cepDigits(value.cep));
   // A resposta do CEP chega depois: mescla sobre o valor mais novo, não sobre o do clique
   const latest = useRef(value);
-  latest.current = value;
+  useEffect(() => {
+    latest.current = value;
+  }, [value]);
 
   const set = (k: keyof StudioAddress, v: string) => onChange({ ...latest.current, [k]: v });
 

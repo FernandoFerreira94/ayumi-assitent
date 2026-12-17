@@ -2,11 +2,11 @@
 
 import { useRef, useState } from "react";
 import { notify } from "@/components/feedback/toast";
-import { Icon } from "@/components/ui/Icon";
+import { Icon, IconTile } from "@/components/ui/Icon";
 import { MultiSelect } from "@/components/ui/MultiSelect";
-import { AddressCard } from "@/features/salon/AddressCard";
+import { AddressFields } from "@/features/salon/AddressFields";
 import { saveOnboardingSalon } from "@/features/salon/actions";
-import type { StudioAddress } from "@/features/salon/address";
+import { parseOptionalAddress, type StudioAddress } from "@/features/salon/address";
 import { onboardingSalonInput, SEGMENTS, type Segment } from "@/features/salon/schema";
 import { joinOwnerName } from "@/features/salon/owner-name";
 import { maskPhone } from "@/lib/phone";
@@ -27,11 +27,11 @@ type SalonDraft = {
   segments: Segment[];
 };
 
-/** Entrada › Seu estabelecimento: mesmos campos do SalonForm + endereço no sheet do AddressCard (opcional). */
+/** Entrada › Seu estabelecimento: mesmos campos do SalonForm + endereço aberto na tela (opcional, mas inteiro ou nada). */
 export function EntrySalon({
   person,
   initial,
-  address,
+  address: initialAddress,
   phoneFromWhatsapp,
   profileOnly,
   onBack,
@@ -49,19 +49,26 @@ export function EntrySalon({
   const [phone, setPhone] = useState(initial.businessPhone);
   const [picked, setPicked] = useState<Set<Segment>>(new Set(initial.segments));
   const [field, setField] = useState<string | null>(null);
-  // "Você trabalha só ou com equipe?": opcional; sem resposta, nada muda
-  const [team, setTeam] = useState<"solo" | "team" | null>(null);
+  const [address, setAddress] = useState(initialAddress);
   const [busy, setBusy] = useState(false);
   const nameRef = useRef<HTMLInputElement>(null);
   const phoneRef = useRef<HTMLInputElement>(null);
   const segRef = useRef<HTMLDivElement>(null);
+  const addressRef = useRef<HTMLDivElement>(null);
   const dots = profileOnly ? PROFILE_DOTS : DOT_STEPS;
 
   function focusField(key: string) {
-    const el = key === "businessPhone" ? phoneRef.current : key === "segments" ? segRef.current : nameRef.current;
+    const inAddress = key in address;
+    const el = inAddress
+      ? addressRef.current?.querySelector<HTMLElement>(`[name="${key}"]`)
+      : key === "businessPhone"
+        ? phoneRef.current
+        : key === "segments"
+          ? segRef.current
+          : nameRef.current;
     requestAnimationFrame(() => {
       el?.scrollIntoView?.({ block: "center" });
-      if (el instanceof HTMLInputElement) el.focus();
+      if (el instanceof HTMLInputElement || el instanceof HTMLSelectElement) el.focus();
       else el?.querySelector("button")?.focus();
     });
   }
@@ -80,6 +87,13 @@ export function EntrySalon({
       focusField(key);
       return;
     }
+    // Endereço: inteiro ou nada. Pela metade, o erro aparece no campo e nada é enviado
+    const addr = parseOptionalAddress(address);
+    if (!addr.ok) {
+      setField(addr.field);
+      focusField(addr.field);
+      return;
+    }
     setField(null);
     setBusy(true);
     const fd = new FormData();
@@ -88,7 +102,7 @@ export function EntrySalon({
     fd.set("name", parsed.data.name);
     fd.set("businessPhone", phone);
     for (const s of parsed.data.segments) fd.append("segments", s);
-    if (team) fd.set("team", team);
+    for (const [k, v] of Object.entries(address)) fd.set(k, v);
     const res = await saveOnboardingSalon(fd).catch(() => null);
     setBusy(false);
     if (!res?.ok) {
@@ -126,7 +140,10 @@ export function EntrySalon({
         <legend className="sr-only">Seu estabelecimento</legend>
         <div className="grid gap-1">
           <label htmlFor="entry-salon-name" className="grid gap-1 text-sm font-bold">
-            Nome do estabelecimento
+            <span className="flex items-center gap-2.5">
+              <IconTile name="home" tint="lavender" />
+              Nome do estabelecimento
+            </span>
             <input
               ref={nameRef}
               id="entry-salon-name"
@@ -150,8 +167,11 @@ export function EntrySalon({
         </div>
         <div className="grid gap-1">
           <label htmlFor="entry-salon-phone" className="grid gap-1 text-sm font-bold">
-            <span>
-              Telefone do estabelecimento <span className="font-semibold text-muted">(opcional)</span>
+            <span className="flex items-center gap-2.5">
+              <IconTile name="phone" tint="green" />
+              <span>
+                Telefone do estabelecimento <span className="font-semibold text-muted">(opcional)</span>
+              </span>
             </span>
             <input
               ref={phoneRef}
@@ -182,9 +202,15 @@ export function EntrySalon({
                 : "O número que seus clientes usam para falar com o estabelecimento."}
             </span>
           )}
+          <span className="text-xs font-semibold text-muted">
+            Ao informar o número, você aceita receber uma mensagem de boas-vindas da Bubbly no WhatsApp.
+          </span>
         </div>
         <div ref={segRef} className="grid gap-1 text-sm font-bold">
-          <span id="entry-seg-label">Segmentos (marque quantos fizerem sentido)</span>
+          <span id="entry-seg-label" className="flex items-center gap-2.5">
+            <IconTile name="sparkles" tint="orange" />
+            Segmentos (marque quantos fizerem sentido)
+          </span>
           <MultiSelect
             name="segments"
             label="Segmentos"
@@ -203,44 +229,23 @@ export function EntrySalon({
             </span>
           ) : null}
         </div>
-        <AddressCard initial={address} />
-        <TeamQuestion value={team} onChange={setTeam} />
+        <div ref={addressRef} className="grid gap-3">
+          <p className="flex items-center gap-2.5 text-sm font-bold">
+            <IconTile name="map" tint="pink" />
+            <span>
+              Endereço do estabelecimento <span className="font-semibold text-muted">(opcional)</span>
+            </span>
+          </p>
+          <AddressFields
+            value={address}
+            onChange={(next) => {
+              setAddress(next);
+              if (field && field in next) setField(null);
+            }}
+            error={field && field in address ? field : undefined}
+          />
+        </div>
       </fieldset>
     </EntryScreen>
-  );
-}
-
-/** Pergunta do passo Salão: "com equipe" liga o passo a passo da equipe no Painel. */
-function TeamQuestion({ value, onChange }: { value: "solo" | "team" | null; onChange: (v: "solo" | "team") => void }) {
-  const opt = (v: "solo" | "team", label: string) => (
-    <label
-      className={`relative flex min-h-12 flex-1 cursor-pointer items-center justify-center rounded-full border-[1.5px] px-4 text-base font-bold ${
-        value === v ? "border-primary bg-soft text-primary-text" : "border-line"
-      }`}
-    >
-      <input
-        type="radio"
-        name="team"
-        value={v}
-        checked={value === v}
-        onChange={() => onChange(v)}
-        className="sr-only"
-      />
-      {label}
-    </label>
-  );
-  return (
-    <div role="radiogroup" aria-labelledby="entry-team-label" className="grid gap-1.5 text-sm font-bold">
-      <span id="entry-team-label">Você trabalha só ou com equipe?</span>
-      <div className="flex gap-2">
-        {opt("solo", "Sozinha")}
-        {opt("team", "Com equipe")}
-      </div>
-      {value === "team" ? (
-        <span className="text-xs font-semibold text-muted">
-          No Painel aparece o passo a passo para montar a equipe: profissionais, acesso, horários e vínculo.
-        </span>
-      ) : null}
-    </div>
   );
 }

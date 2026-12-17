@@ -81,21 +81,10 @@ d("teamSetupState (Postgres real)", () => {
     await admin`update tenants set plan = 'individual' where id = ${T}`;
   });
 
-  it("respondeu 'com equipe' no primeiro acesso: aparece para a dona, com nada feito", async () => {
-    const { saveOnboardingSalon } = await import("@/features/salon/actions");
-    const fd = (team?: string) => {
-      const f = new FormData();
-      f.set("firstName", "Carla");
-      f.set("lastName", "Mendes");
-      f.set("name", "Studio Carla");
-      f.append("segments", "nail_designer");
-      if (team) f.set("team", team);
-      return f;
-    };
-    expect(await saveOnboardingSalon(fd("x"))).toMatchObject({ ok: false, code: "VALIDATION", field: "team" });
-    expect(await saveOnboardingSalon(fd())).toMatchObject({ ok: true });
+  it("marcado 'com equipe' (coluna works_with_team): aparece para a dona, com nada feito", async () => {
+    // A pergunta saiu do primeiro acesso; a coluna continua valendo para quem já respondeu
     expect(await admin`select 1 from tenant_features where tenant_id = ${T}`).toHaveLength(0);
-    expect(await saveOnboardingSalon(fd("team"))).toMatchObject({ ok: true });
+    await admin`insert into tenant_features (tenant_id, works_with_team) values (${T}, true)`;
     const s = await teamSetupState(owner());
     expect(s.show).toBe(true);
     expect(s.doneCount).toBe(0);

@@ -11,6 +11,7 @@ import { requireTenant } from "@/lib/tenant";
 import { canAs } from "@/features/team/permissions";
 import { writableOrReadOnly } from "@/lib/writable";
 import { sendWelcomeWhatsapp } from "@/features/welcome/whatsapp";
+import { addressColumns, parseOptionalAddress } from "./address";
 import { joinOwnerName } from "./owner-name";
 import { aiSettingsInput, onboardingSalonInput, personNameInput, salonInput } from "./schema";
 import { disconnectTenantWa } from "@/features/messaging/provider";
@@ -19,7 +20,7 @@ import { DELETE_CONFIRM, deleteAccountData } from "./delete-account";
 import { exportTenantData, type ExportFiles } from "./export-data";
 import { PAYROLL_PERIODS } from "@/features/payroll/period";
 import { todayStr } from "@/lib/dates";
-import { markFeaturesSeen, setFeatures, setPayrollConfig, setSetupFlags, type Features } from "./features";
+import { markFeaturesSeen, setFeatures, setPayrollConfig, type Features } from "./features";
 
 export type { ExportFiles };
 
@@ -71,9 +72,17 @@ export async function saveOnboardingSalon(form: FormData): Promise<ActionResult>
     segments: form.getAll("segments"),
   });
   if (!p.success) return fail("VALIDATION", String(p.error.issues[0]?.path[0] ?? ""));
-  // "Você trabalha sozinha ou com equipe?": só grava quando ela respondeu (passo a passo da equipe, Task 10)
-  const team = form.get("team");
-  if (team != null && team !== "solo" && team !== "team") return fail("VALIDATION", "team");
+  // Endereço: inteiro ou nada. Valida tudo antes de gravar, para não salvar o nome com o endereço pela metade
+  const addr = parseOptionalAddress({
+    cep: form.get("cep") ?? "",
+    street: form.get("street") ?? "",
+    number: form.get("number") ?? "",
+    complement: form.get("complement") ?? "",
+    district: form.get("district") ?? "",
+    city: form.get("city") ?? "",
+    state: form.get("state") ?? "",
+  });
+  if (!addr.ok) return fail("VALIDATION", addr.field);
   try {
     // Telefone novo (antes vazio): depois de salvar, o WhatsApp do Bubbly manda o link do app (atrás de flag)
     const [before] = await getDb().select({ phone: tenants.businessPhone }).from(tenants).where(eq(tenants.id, tenantId));
@@ -85,9 +94,9 @@ export async function saveOnboardingSalon(form: FormData): Promise<ActionResult>
         ownerName: p.data.ownerName,
         businessPhone: p.data.businessPhone,
         segments: p.data.segments,
+        ...(addr.address ? addressColumns(addr.address) : {}),
       })
       .where(eq(tenants.id, tenantId));
-    if (team != null) await withTenant(tenantId, (tx) => setSetupFlags(tx, { worksWithTeam: team === "team" }));
     revalidatePath("/", "layout");
     revalidatePath("/perfil");
     if (firstTime && p.data.businessPhone) {
