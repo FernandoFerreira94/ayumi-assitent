@@ -64,7 +64,7 @@ d("cadastro completo do profissional e convite automático (Postgres real)", () 
     // Empresa: o plano individual tem 1 vaga e a dona já ocupa (limite em billing/seats).
     [{ id: T }] = await admin`insert into tenants (name, whatsapp_instance, business_phone, plan)
       values (${"Salão Cadastro " + sfx}, ${"cad-" + sfx}, '+5512977776666', 'empresa') returning id`;
-    [{ id: X }] = await admin`insert into tenants (name) values (${"Sem Zap " + sfx}) returning id`;
+    [{ id: X }] = await admin`insert into tenants (name, plan) values (${"Sem Zap " + sfx}, 'empresa') returning id`;
     [{ id: dona }] =
       await admin`insert into professionals (tenant_id, display_name, position) values (${T},'Dona',0) returning id`;
     await admin`insert into working_hours (tenant_id, professional_id, weekday, opens, closes)
@@ -112,12 +112,16 @@ d("cadastro completo do profissional e convite automático (Postgres real)", () 
 
   it("salão sem WhatsApp: profissional salvo, convite com falha WHATSAPP_OFFLINE", async () => {
     me = { userId: U, tenantId: X, role: "owner", professionalId: null };
-    const { id, invite } = await added();
-    expect(invite).toMatchObject({ status: "failed", code: "WHATSAPP_OFFLINE" });
-    expect((await admin`select 1 from professionals where id = ${id}`).length).toBe(1);
-    const [i] = await admin`select delivery from team_invites where id = ${invite.inviteId}`;
-    expect(i!.delivery).toBe("failed");
-    me = { userId: U, tenantId: T, role: "owner", professionalId: dona };
+    try {
+      const { id, invite } = await added();
+      expect(invite).toMatchObject({ status: "failed", code: "WHATSAPP_OFFLINE" });
+      expect((await admin`select 1 from professionals where id = ${id}`).length).toBe(1);
+      const [i] = await admin`select delivery from team_invites where id = ${invite.inviteId}`;
+      expect(i!.delivery).toBe("failed");
+    } finally {
+      // sem isso, uma falha aqui derruba os testes seguintes no salão errado
+      me = { userId: U, tenantId: T, role: "owner", professionalId: dona };
+    }
   });
 
   it("reenviar revoga o anterior, troca o número e não duplica o profissional", async () => {
