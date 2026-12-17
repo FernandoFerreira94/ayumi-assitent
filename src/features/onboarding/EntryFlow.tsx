@@ -242,6 +242,7 @@ export function EntryFlow({
       {shown === "hours" && (
         <EntryHours
           initial={initialWeek}
+          onBack={back("hours")}
           onSaved={(w) => {
             setWeek(w);
             advance("hours");
@@ -437,6 +438,7 @@ function ContactsScreen({ salonName, onBack, onDone }: { salonName: string; onBa
       dots={CONTACTS_DOTS}
       onBack={onBack}
       title="Quer trazer seus clientes?"
+      icon={{ name: "users", tint: "orange" }}
       how={<p>Você escolhe quais contatos do seu celular ou do Google entram no {salonName}. Assim fica fácil agendar.</p>}
     >
       <BringClientsCard mode="entry" onPick={() => setPicking(true)} onSkip={skip} />

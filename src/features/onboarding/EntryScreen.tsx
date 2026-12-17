@@ -2,6 +2,7 @@
 
 import { useEffect, useRef, useState, type ReactNode } from "react";
 import { Mascot } from "@/components/brand/Mascot";
+import { IconTile, type IconName, type Tint } from "@/components/ui/Icon";
 import { Wordmark } from "@/components/brand/Wordmark";
 import { signOutAndReload } from "@/components/nav/SignOutButton";
 import { HowSheet } from "./HowSheet";
@@ -88,6 +89,7 @@ export function EntryScreen({
   dots = DOT_STEPS,
   align = "center",
   title,
+  icon,
   how,
   onSkip,
   onBack,
@@ -100,6 +102,8 @@ export function EntryScreen({
   /** Formulário longo (Seu salão) começa no topo; o restante centra a arte. */
   align?: "center" | "start";
   title: string;
+  /** Quadradinho colorido acima do título, para dizer do que se trata antes de ler. */
+  icon?: { name: IconName; tint: Tint };
   /** Explicação da tela, que mora na folha "Como funciona?". Sem ela, não há link. */
   how?: ReactNode;
   onSkip?: () => void;
@@ -132,7 +136,8 @@ export function EntryScreen({
             <span />
           )}
         </div>
-        <header className="grid gap-2 px-1 pt-4 text-center">
+        <header className="grid justify-items-center gap-2 px-1 pt-4 text-center">
+          {icon ? <IconTile name={icon.name} tint={icon.tint} size="lg" /> : null}
           <h1 ref={heading} tabIndex={-1} className="text-2xl font-bold leading-tight !outline-none">
             {title}
           </h1>

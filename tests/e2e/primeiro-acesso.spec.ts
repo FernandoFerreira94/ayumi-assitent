@@ -56,6 +56,17 @@ test.describe("conta nova", () => {
     expect(t.segments).toEqual(["colorista"]);
   });
 
+  test("Horários tem Voltar e volta para a tela anterior", async ({ page }) => {
+    await page.goto("/primeiro-acesso");
+    await preencheVoceESalao(page, `Studio Carla ${randomUUID().slice(0, 6)}`);
+    await page.getByRole("button", { name: "Pular", exact: true }).click();
+    await expect(page.getByRole("heading", { name: "Quando você atende?" })).toBeVisible();
+    // Ícone acima do título, como nas outras telas padronizadas
+    await expect(page.locator("main .icon-tile").first()).toBeVisible();
+    await page.getByRole("button", { name: "Voltar" }).click();
+    await expect(page.getByRole("heading", { name: "Escolha seu assistente" })).toBeVisible();
+  });
+
   test("depois de Horários: Mensagens (opcional, já ativas), O que o Bubbly faz e o resumo com WhatsApp para depois", async ({
     page,
   }) => {

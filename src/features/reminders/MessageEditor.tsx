@@ -51,7 +51,6 @@ export function MessageEditor({
   const [custom, setCustom] = useState(!HOUR_PRESETS.includes(s.hours));
   const [template, setTemplate] = useState(start.template);
   const [showPreview, setShowPreview] = useState(false);
-  const [showVars, setShowVars] = useState(false);
   const [ownConfirmed, setConfirmed] = useState(false);
   const confirmed = confirmedProp ?? ownConfirmed;
   const field = useTemplateField({ value: template, onChange: setTemplate, vars: varsFor(k) });
@@ -158,18 +157,10 @@ export function MessageEditor({
           </div>
         ) : null}
 
-        <TemplateField field={field} label="Mensagem" tall={panel} invalid={err === "template"} />
+        <TemplateField field={field} label="Mensagem" invalid={err === "template"} />
+        <InsertBar field={field} />
 
         <div className="flex flex-wrap items-center justify-between gap-x-2">
-          <button
-            type="button"
-            onMouseDown={keepFocus}
-            onClick={panel ? () => setShowVars((v) => !v) : field.startInsert}
-            aria-expanded={panel ? showVars : undefined}
-            className={link}
-          >
-            Inserir dado
-          </button>
           {template !== fallbackOf(k) ? (
             <button type="button" onClick={() => setTemplate(fallbackOf(k))} className={`${link} text-muted underline`}>
               Voltar ao texto original
@@ -186,7 +177,6 @@ export function MessageEditor({
             </button>
           )}
         </div>
-        {panel && showVars ? <InsertBar field={field} wrap /> : null}
 
         {showPreview && !panel ? (
           <>
@@ -279,7 +269,6 @@ export function MessageEditor({
         </div>
       </div>
 
-      {!panel && field.writing ? <InsertBar field={field} /> : null}
     </form>
   );
 }

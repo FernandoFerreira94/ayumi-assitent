@@ -50,11 +50,19 @@ test("1º aviso: texto único; pergunta e opções só para quem não confirmou"
   );
 });
 
+test("cada grupo de mensagens tem o seu ícone", async ({ page }) => {
+  await page.goto("/ajustes/mensagens");
+  for (const nome of ["Ao agendar", "Lembretes", "Mudanças no horário"])
+    await expect(page.getByRole("region", { name: nome }).locator(".icon-tile").first()).toBeVisible();
+});
+
 test("tocar em um dado insere no cursor, mantém o foco e Salvar fecha no primeiro toque", async ({ page }) => {
   await page.goto("/ajustes/mensagens");
   await page.getByRole("button", { name: "Editar 1º aviso" }).click();
   const sheet = page.getByRole("dialog");
   const texto = sheet.getByRole("textbox", { name: "Mensagem" });
+  // Os atalhos já estão embaixo do texto, sem precisar tocar nele antes
+  await expect(sheet.getByRole("toolbar", { name: "Inserir dado" })).toBeVisible();
   await texto.fill("Oi !");
   await texto.evaluate((el: HTMLTextAreaElement) => el.setSelectionRange(3, 3));
   await sheet.getByRole("button", { name: "Inserir nome do cliente" }).click();

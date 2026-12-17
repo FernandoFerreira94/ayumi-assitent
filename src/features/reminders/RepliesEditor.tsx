@@ -40,7 +40,6 @@ export function RepliesEditor({
 }) {
   const [replies, setReplies] = useState(() => savedReplies(s));
   const [editing, setEditing] = useState<ReplyKind | null>(null);
-  const [showVars, setShowVars] = useState(false);
   const kind = editing ?? "confirm";
   const field = useTemplateField({
     value: replies[kind],
@@ -132,17 +131,9 @@ export function RepliesEditor({
         <button type="button" onClick={back} className={`${link} -ml-2 justify-self-start`}>
           ‹ Respostas do cliente
         </button>
-        <TemplateField field={field} label={`Resposta ${tab.label}`} tall={panel} invalid={invalid} />
+        <TemplateField field={field} label={`Resposta ${tab.label}`} invalid={invalid} />
+        <InsertBar field={field} />
         <div className="flex flex-wrap items-center justify-between gap-x-2">
-          <button
-            type="button"
-            onMouseDown={keepFocus}
-            onClick={panel ? () => setShowVars((v) => !v) : field.startInsert}
-            aria-expanded={panel ? showVars : undefined}
-            className={link}
-          >
-            Inserir dado
-          </button>
           {replies[editing] !== DEFAULT_REPLY[editing] ? (
             <button
               type="button"
@@ -153,7 +144,6 @@ export function RepliesEditor({
             </button>
           ) : null}
         </div>
-        {panel && showVars ? <InsertBar field={field} wrap /> : null}
         {invalid ? (
           <p role="alert" className="text-sm font-semibold text-fail">
             O texto pode ter até {TEMPLATE_MAX} caracteres.
@@ -175,7 +165,6 @@ export function RepliesEditor({
           </SubmitButton>
         </div>
       </div>
-      {!panel && field.writing ? <InsertBar field={field} /> : null}
     </form>
   );
 }
