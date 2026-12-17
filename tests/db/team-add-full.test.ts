@@ -61,8 +61,9 @@ d("cadastro completo do profissional e convite automático (Postgres real)", () 
     team = await import("@/features/team/actions");
     ({ applyDelivery } = await import("@/features/messaging/delivery"));
     admin = postgres(url!, { max: 1, onnotice: () => {} });
-    [{ id: T }] = await admin`insert into tenants (name, whatsapp_instance, business_phone)
-      values (${"Salão Cadastro " + sfx}, ${"cad-" + sfx}, '+5512977776666') returning id`;
+    // Empresa: o plano individual tem 1 vaga e a dona já ocupa (limite em billing/seats).
+    [{ id: T }] = await admin`insert into tenants (name, whatsapp_instance, business_phone, plan)
+      values (${"Salão Cadastro " + sfx}, ${"cad-" + sfx}, '+5512977776666', 'empresa') returning id`;
     [{ id: X }] = await admin`insert into tenants (name) values (${"Sem Zap " + sfx}) returning id`;
     [{ id: dona }] =
       await admin`insert into professionals (tenant_id, display_name, position) values (${T},'Dona',0) returning id`;
