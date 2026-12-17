@@ -63,12 +63,14 @@ export default async function ReciboPage({ params }: PageProps<"/fechamentos/[id
           <span className="text-muted">Vínculo</span>
           <b>{BOND_TEXT[l.bond]}</b>
         </div>
-        <div className={row}>
-          <span className="text-muted">Recebido dos clientes</span>
-          <b className="tabular-nums">
-            {exactMoney(l.receivedCents)} ({l.appointments} {l.appointments === 1 ? "atendimento" : "atendimentos"})
-          </b>
-        </div>
+        {rent ? null : (
+          <div className={row}>
+            <span className="text-muted">Recebido dos clientes</span>
+            <b className="tabular-nums">
+              {exactMoney(l.receivedCents)} ({l.appointments} {l.appointments === 1 ? "atendimento" : "atendimentos"})
+            </b>
+          </div>
+        )}
         <div className={row}>
           <span className="text-muted">{rent ? "Aluguel do período" : "Parte da profissional"}</span>
           <b className="tabular-nums">{exactMoney(rent ? l.rentCents : l.shareCents)}</b>

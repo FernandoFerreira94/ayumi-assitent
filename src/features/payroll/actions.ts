@@ -4,9 +4,11 @@ import { and, eq, inArray, isNull, sql } from "drizzle-orm";
 import { revalidatePath } from "next/cache";
 import { z } from "zod";
 import { withTenant } from "@/db/client";
-import { payrollAdjustments, payrollClosings, payrollLines, payrollReceipts, professionals } from "@/db/schema";
+import { payrollAdjustments, payrollClosings, payrollLines, payrollReceipts, professionals, tenants } from "@/db/schema";
 import type { Tx } from "@/db/client";
 import { ownerProfessionalOf } from "@/features/team/commission-server";
+import { maskPixKey } from "@/features/payments/payout";
+import { pixCopyPaste } from "@/features/wallet/pix-brcode";
 import { canAs } from "@/features/team/permissions";
 import { addDays, isDateStr, toInstant, todayStr } from "@/lib/dates";
 import { fail, ok, type ActionResult } from "@/lib/errors";
@@ -15,7 +17,7 @@ import { writableOrReadOnly } from "@/lib/writable";
 import { notifyClosed, notifyPaid } from "./notify";
 import { isClosable } from "./period";
 import { RECEIPT_MAX_BYTES, validateReceipt } from "./receipt";
-import { draftOpenPeriod } from "./queries";
+import { draftOpenPeriodFor } from "./queries";
 
 const idSchema = z.string().uuid();
 const adjustmentSchema = z.object({
@@ -27,6 +29,7 @@ const adjustmentSchema = z.object({
 
 const closeSchema = z.object({
   early: z.boolean().optional(),
+  professionalId: idSchema,
   periodStart: z.string().refine(isDateStr),
 });
 
@@ -41,6 +44,7 @@ const logFailure = (msg: string, e: unknown) =>
 const refresh = () => {
   revalidatePath("/gestao");
   revalidatePath("/meus-numeros");
+  revalidatePath("/pagamentos");
 };
 
 /** Bônus ou desconto avulso para o próximo fechamento (positivo soma à parte dela, negativo desconta). Só a dona. */
@@ -113,15 +117,16 @@ export async function removeAdjustment(id: string): Promise<ActionResult> {
 }
 
 /**
- * Fecha o período em aberto. O servidor recalcula tudo (não confia no navegador) e grava o retrato do período.
+ * Fecha o período em aberto de UMA profissional. O servidor recalcula tudo (não confia no navegador) e grava o retrato do período.
  * `periodStart` (obrigatório) = início do período que a tela mostrava: se mudou nesse meio tempo (outra aba ou duplo
  * toque já fechou), responde `ALREADY_CLOSED` em vez de fechar o período seguinte sem querer. `early` fecha antes
  * do fim, nunca um período que ainda nem começou.
  */
 export async function closePeriod(opts: {
   early?: boolean;
+  professionalId: string;
   periodStart: string;
-}): Promise<ActionResult<{ closingId: string }>> {
+}): Promise<ActionResult<{ closingId: string; lineId: string | null }>> {
   const input = closeSchema.safeParse(opts);
   if (!input.success) return fail("VALIDATION", String(input.error.issues[0]?.path[0] ?? "periodStart"));
   const me = await writableOrReadOnly();
@@ -132,22 +137,40 @@ export async function closePeriod(opts: {
   try {
     const res = await withTenant(me.tenantId, async (tx) => {
       await lockPayroll(tx, me.tenantId);
-      const draft = await draftOpenPeriod(tx, ownerId, today);
+      const draft = await draftOpenPeriodFor(tx, input.data.professionalId, ownerId, today);
       if (!draft) return fail("NOT_FOUND");
       const { period } = draft;
+      const lines = draft.line ? [draft.line] : [];
       if (input.data.periodStart !== period.start) return fail("ALREADY_CLOSED");
       if (period.start > today || (!input.data.early && !isClosable(period, today))) return fail("NOT_YET");
 
+      if (draft.skipped.length > 0) {
+        await tx.insert(payrollClosings).values(
+          draft.skipped.map((s) => ({
+            tenantId: me.tenantId,
+            professionalId: input.data.professionalId,
+            periodStart: s.start,
+            periodEnd: s.end,
+            closedBy: me.userId,
+            status: "settled" as const,
+          })),
+        );
+      }
+
       const [closing] = await tx
         .insert(payrollClosings)
-        .values({ tenantId: me.tenantId, periodStart: period.start, periodEnd: period.end, closedBy: me.userId })
-        .onConflictDoNothing({ target: [payrollClosings.tenantId, payrollClosings.periodStart] })
+        .values({ tenantId: me.tenantId, professionalId: input.data.professionalId, periodStart: period.start, periodEnd: period.end, closedBy: me.userId })
+        .onConflictDoNothing({
+          target: [payrollClosings.tenantId, payrollClosings.professionalId, payrollClosings.periodStart],
+          where: sql`professional_id IS NOT NULL`,
+        })
         .returning({ id: payrollClosings.id });
       if (!closing) return fail("ALREADY_CLOSED");
 
-      if (draft.lines.length > 0)
-        await tx.insert(payrollLines).values(
-          draft.lines.map((l) => ({
+      let lineId: string | null = null;
+      if (lines.length > 0) {
+        const [line] = await tx.insert(payrollLines).values(
+          lines.map((l) => ({
             tenantId: me.tenantId,
             closingId: closing.id,
             professionalId: l.professionalId,
@@ -162,10 +185,12 @@ export async function closePeriod(opts: {
             direction: l.direction,
             detail: l.detail,
           })),
-        );
+        ).returning({ id: payrollLines.id });
+        lineId = line!.id;
+      }
 
       // Correções calculadas na prévia viram ajustes gravados; os avulsos pendentes passam a pertencer a este fechamento
-      const corrections = draft.lines.flatMap((l) =>
+      const corrections = lines.flatMap((l) =>
         l.adjustments
           .filter((a) => a.source === "correction")
           .map((a) => ({
@@ -180,7 +205,7 @@ export async function closePeriod(opts: {
           })),
       );
       if (corrections.length > 0) await tx.insert(payrollAdjustments).values(corrections);
-      const manualIds = draft.lines.flatMap((l) => l.adjustments.filter((a) => a.id).map((a) => a.id!));
+      const manualIds = lines.flatMap((l) => l.adjustments.filter((a) => a.id).map((a) => a.id!));
       if (manualIds.length > 0) {
         const linked = await tx
           .update(payrollAdjustments)
@@ -190,7 +215,7 @@ export async function closePeriod(opts: {
         // Ajuste que sumiu ou já tem dono: o retrato não bate com o banco, desfaz tudo
         if (linked.length !== manualIds.length) throw new Error("ADJUSTMENTS_CHANGED");
       }
-      return ok({ closingId: closing.id });
+      return ok({ closingId: closing.id, lineId });
     });
     if (!res.ok) return res;
     refresh();
@@ -329,6 +354,63 @@ export async function undoPaid(lineId: string, reason: string): Promise<ActionRe
     return res;
   } catch (e) {
     logFailure("payroll_undo_paid_failed", e);
+    return fail("UNKNOWN");
+  }
+}
+
+/** A linha a pagar/receber, se quem pede pode vê-la. */
+const dueLine = (tx: Tx, lineId: string, direction: "pay" | "receive") =>
+  tx
+    .select({
+      professionalId: payrollLines.professionalId,
+      cents: payrollLines.totalCents,
+      name: professionals.displayName,
+      method: professionals.payoutMethod,
+      details: professionals.payoutDetails,
+      salonName: tenants.name,
+      salonKey: tenants.pixKey,
+      city: tenants.addressCity,
+    })
+    .from(payrollLines)
+    .innerJoin(professionals, eq(professionals.id, payrollLines.professionalId))
+    .innerJoin(tenants, eq(tenants.id, payrollLines.tenantId))
+    .where(and(eq(payrollLines.id, lineId), eq(payrollLines.status, "due"), eq(payrollLines.direction, direction)));
+
+/** Copia e cola para a dona pagar: chave de "Como recebe" e total da linha, tudo do servidor (R9). */
+export async function payPixCode(lineId: string): Promise<ActionResult<{ code: string; keyMasked: string; cents: number }>> {
+  if (!idSchema.safeParse(lineId).success) return fail("VALIDATION", "lineId");
+  const me = await requireTenant();
+  // NOT_FOUND também para quem não pode: não conta se a linha existe
+  if (!canAs(me, "payroll.manage")) return fail("NOT_FOUND");
+  try {
+    return await withTenant(me.tenantId, async (tx) => {
+      const [l] = await dueLine(tx, lineId, "pay");
+      if (!l) return fail("NOT_FOUND");
+      const key = l.method === "pix" ? l.details?.trim() : undefined;
+      const code = key ? pixCopyPaste({ key, name: l.name, city: l.city, cents: l.cents }) : null;
+      if (!code) return fail("VALIDATION", "payout");
+      return ok({ code, keyMasked: maskPixKey(key!), cents: l.cents });
+    });
+  } catch (e) {
+    logFailure("payroll_pay_pix_failed", e);
+    return fail("UNKNOWN");
+  }
+}
+
+/** Copia e cola do salão para quem aluga pagar o aluguel: só a própria linha a receber. */
+export async function rentPixCode(lineId: string): Promise<ActionResult<{ code: string; cents: number }>> {
+  if (!idSchema.safeParse(lineId).success) return fail("VALIDATION", "lineId");
+  const me = await requireTenant();
+  try {
+    return await withTenant(me.tenantId, async (tx) => {
+      const [l] = await dueLine(tx, lineId, "receive");
+      if (!l || l.professionalId !== me.professionalId || !canAs(me, "payroll.own", l.professionalId))
+        return fail("NOT_FOUND");
+      const code = pixCopyPaste({ key: l.salonKey, name: l.salonName, city: l.city, cents: l.cents });
+      return code ? ok({ code, cents: l.cents }) : fail("VALIDATION", "salonPix");
+    });
+  } catch (e) {
+    logFailure("payroll_rent_pix_failed", e);
     return fail("UNKNOWN");
   }
 }

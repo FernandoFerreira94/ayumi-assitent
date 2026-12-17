@@ -1,6 +1,6 @@
 import "server-only";
 import { withTenant } from "@/db/client";
-import { listDay, receivedCents } from "@/features/appointments/core";
+import { listDay, ownerMoneyRows, receivedCents } from "@/features/appointments/core";
 import { listBlocks } from "@/features/blocks/core";
 import { getHours } from "@/features/hours/core";
 import { freeSlots, weekdayOf } from "@/features/hours/slots";
@@ -39,7 +39,7 @@ export async function loadMascotFacts(tenantId: string, now = new Date(), seeMon
         })
       : null;
     return {
-      monthReceivedCents: monthRows ? receivedCents(monthRows) : null,
+      monthReceivedCents: monthRows ? receivedCents(ownerMoneyRows(monthRows)) : null,
       freeToday: free,
       tomorrowCount: nearRows.filter((r) => todayStr(r.startsAt) === tomorrow && r.status !== "no_show").length,
     };

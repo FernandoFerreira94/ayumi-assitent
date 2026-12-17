@@ -76,6 +76,7 @@ const base: MyNumbers = {
   ],
   payout: { method: "pix", details: "bia@email.com" },
   openedClosing: null,
+  receipts: null,
 };
 
 const view = (over: Partial<MyNumbers> = {}, openClosingId: string | null = null) =>

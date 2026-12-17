@@ -60,6 +60,7 @@ export function QuickBook() {
       waitlistEntryId={preset.waitlistEntryId}
       clients={options?.clients ?? null}
       services={options?.services ?? null}
+      servicesByPro={options?.servicesByPro}
       week={options?.week ?? null}
       depositPct={options?.depositPct}
       professionals={options?.professionals}

@@ -1,4 +1,5 @@
 import "server-only";
+import { receiverForAppointment } from "./receiver";
 import { createHash, randomBytes } from "node:crypto";
 import { isUuid } from "@/lib/uuid";
 import { and, eq, isNotNull, isNull, sql } from "drizzle-orm";
@@ -63,12 +64,12 @@ export async function openCharge(
       startsAt: appointments.startsAt,
       status: appointments.status,
       requested: appointments.depositRequestedCents,
-      mode: tenants.depositMode,
     })
     .from(appointments)
-    .innerJoin(tenants, eq(tenants.id, appointments.tenantId))
     .where(eq(appointments.id, appointmentId));
-  if (!a || a.mode !== "mercadopago" || !a.requested || !LIVE.has(a.status)) return null;
+  if (!a || !a.requested || !LIVE.has(a.status)) return null;
+  // Quem aluga e tem Pix recebe direto: nenhuma cobrança pela conta do salão
+  if ((await receiverForAppointment(tx, appointmentId))?.mode !== "mercadopago") return null;
   const amountCents = a.requested - (await appointmentPaidCents(tx, appointmentId));
   const base = chargeExpiry(a.startsAt, now);
   // Teto de validade (reserva do link público: 30 min); `chargeExpiry` já garante >= 30 min e o teto é now + 30 min
@@ -110,11 +111,11 @@ export async function openCharge(
  */
 export async function balanceDue(tx: Tx, appointmentId: string): Promise<number> {
   const [a] = await tx
-    .select({ status: appointments.status, priceCents: appointments.priceCents, mode: tenants.depositMode })
+    .select({ status: appointments.status, priceCents: appointments.priceCents })
     .from(appointments)
-    .innerJoin(tenants, eq(tenants.id, appointments.tenantId))
     .where(eq(appointments.id, appointmentId));
-  if (!a || a.mode !== "mercadopago" || !(LIVE.has(a.status) || a.status === "done")) return 0;
+  if (!a || !(LIVE.has(a.status) || a.status === "done")) return 0;
+  if ((await receiverForAppointment(tx, appointmentId))?.mode !== "mercadopago") return 0;
   if (a.status !== "done" && (await depositPending(tx, appointmentId))) return 0;
   const auto = a.status === "done" ? await autoDonePaidCents(tx, appointmentId) : 0;
   return Math.max(0, a.priceCents - ((await appointmentPaidCents(tx, appointmentId)) - auto));

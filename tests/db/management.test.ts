@@ -130,6 +130,8 @@ d("Gestão e Meus números por papel (Postgres real)", () => {
     ]);
     expect(pro(v, lu)).toMatchObject({ bond: "rent", direction: "receive_from_professional", balanceCents: 5000 - 30000 });
     expect(pro(v, dona)).toMatchObject({ isOwner: true, balanceCents: null, direction: null, color: "rosa" });
+    // D1: o dinheiro dos clientes de quem aluga é dela; nada disso sai para o salão (o acerto, do salão, fica)
+    expect(pro(v, lu)).toMatchObject({ receivedCents: null, shareCents: null, ticketCents: null });
     expect(v.totals.toPayCents).toBe(8000);
     expect(v.totals.appointments).toBe(4);
     expect(v.totals.noShowPct).toBe(20);

@@ -97,13 +97,15 @@ export type RowMoney = { kind: "pay" | "receive" | "received"; cents: number };
 export function rowMoney(
   t: {
     role: Role | null;
-    month: Pick<CommissionRow, "receivedCents" | "balanceCents" | "direction"> | null;
+    month: (Pick<CommissionRow, "balanceCents" | "direction"> & { receivedCents: number | null }) | null;
   },
   commissionEnabled: boolean,
 ): RowMoney | null {
   const m = t.month;
   if (!m) return null;
-  if (!commissionEnabled || t.role === "owner" || m.balanceCents === 0)
-    return { kind: "received", cents: m.receivedCents };
+  if (!commissionEnabled || t.role === "owner" || m.balanceCents === 0) {
+    // Aluguel: o faturamento é dela, o valor nem sai do servidor (null) e a linha não mostra dinheiro.
+    return m.receivedCents == null ? null : { kind: "received", cents: m.receivedCents };
+  }
   return { kind: m.direction === "pay_professional" ? "pay" : "receive", cents: Math.abs(m.balanceCents) };
 }

@@ -5,7 +5,7 @@ import { Drawer } from "vaul";
 import { SHEET_SCROLL, SidePanelClose, sheetClass, useSheetSide } from "@/components/ui/AdaptiveSheet";
 import { notify } from "@/components/feedback/toast";
 import { messageFor, type ErrorCode } from "@/lib/errors";
-import { updatePayment } from "./actions";
+import { payeeChoice, updatePayment } from "./actions";
 import { centsToField, fieldToCents, PaymentFields, type PaymentPick } from "./PaymentFields";
 import type { PaymentView } from "./payment";
 import { formatBRL } from "@/lib/dates";
@@ -66,6 +66,9 @@ export function PaymentSheet({
   const [pending, start] = useTransition();
   // Sinal pedido que agora chega: avisa a cliente "Recebi seu sinal" e confirma o horário (ligado por padrão)
   const [tellClient, setTellClient] = useState(true);
+  // Atendimento de quem aluga: "Recebido por". Buscado só ao abrir; null = dinheiro do salão, sem pergunta
+  const [renter, setRenter] = useState<{ name: string; payee: "salon" | "professional" } | null>(null);
+  const [payee, setPayee] = useState<"salon" | "professional">("professional");
   const canTell = payment.state === "deposit_requested" && canNotify && pick.choice !== "none";
 
   function onOpenChange(next: boolean) {
@@ -76,6 +79,14 @@ export function PaymentSheet({
     // com sinal pedido, abre no sinal com o valor pedido (o mais comum é "Sinal recebido")
     if (next) setPick(payment.state === "deposit_requested" ? pickOf(payment) : { ...pickOf(payment), choice: "full" });
     if (next) setTellClient(true);
+    if (next)
+      void Promise.resolve()
+        .then(() => payeeChoice(id))
+        .then((r) => {
+          setRenter(r.ok ? r.data : null);
+          if (r.ok && r.data) setPayee(r.data.payee);
+        })
+        .catch(() => setRenter(null));
   }
 
   function save() {
@@ -88,14 +99,15 @@ export function PaymentSheet({
     setBadAmount(false);
     const before = toInput(pickOf(payment));
     start(async () => {
-      const res = await updatePayment({ id, ...input, notifyClient: canTell && tellClient }).catch(() => null);
+      const extra = renter && input.paid ? { payee } : {};
+      const res = await updatePayment({ id, ...input, ...extra, notifyClient: canTell && tellClient }).catch(() => null);
       if (!res?.ok) {
         setError(res && !res.ok ? res.code : "NETWORK");
         return;
       }
       setOpen(false);
       const undo = () =>
-        void updatePayment({ id, ...before }).then((r) => {
+        void updatePayment({ id, ...before, ...(renter && before.paid ? { payee: renter.payee } : {}) }).then((r) => {
           if (!r.ok) notify.error(r.code, undo);
         });
       notify.undoable(
@@ -137,6 +149,33 @@ export function PaymentSheet({
             ) : null}
             <div className="grid gap-3">
               <PaymentFields value={pick} onChange={setPick} totalCents={total} amountError={badAmount} />
+              {renter && pick.choice !== "none" ? (
+                <fieldset className="rounded-2xl bg-soft px-4 py-3">
+                  <legend className="sr-only">Recebido por</legend>
+                  <p className="pb-2 text-xs font-bold text-muted" aria-hidden="true">
+                    Recebido por
+                  </p>
+                  <div className="grid grid-cols-2 gap-2">
+                    {(["professional", "salon"] as const).map((v) => (
+                      <label
+                        key={v}
+                        className={`flex min-h-11 cursor-pointer items-center justify-center rounded-full px-3 text-center text-sm font-bold has-[:focus-visible]:outline-2 ${
+                          payee === v ? "btn-tint" : "bg-surface"
+                        }`}
+                      >
+                        <input
+                          type="radio"
+                          name="payee"
+                          className="sr-only"
+                          checked={payee === v}
+                          onChange={() => setPayee(v)}
+                        />
+                        {v === "salon" ? "Salão" : renter.name.split(/\s+/)[0]}
+                      </label>
+                    ))}
+                  </div>
+                </fieldset>
+              ) : null}
               {canTell ? (
                 <label className="flex items-center justify-between gap-3 rounded-2xl bg-soft px-4 py-3 text-sm font-semibold">
                   <span>Avisar o cliente no WhatsApp</span>

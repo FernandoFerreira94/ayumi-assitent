@@ -40,13 +40,20 @@ test("duas profissionais: Geral pergunta quem atende; o filtro mostra só a esco
   await page.waitForURL(/\/vagas\?/);
   await filter.getByRole("button", { name: "Bia" }).click();
   await expect(page.getByText(/^Bia · /)).toBeVisible();
+  // hoje pode já ter passado das 14:00 (o CI roda a qualquer hora): olha o primeiro dia com vaga a partir de amanhã
+  await page.getByRole("navigation", { name: "Dia" }).getByRole("link").nth(1).click();
+  await days.nth(1).click();
   await expect(page.getByRole("button", { name: /livres:/ })).toHaveCount(0);
+  // Hoje o 14:00 pode já ter passado (a CI roda à tarde): confere num dia à frente
+  await days.nth(1).click();
   await expect(page.getByRole("button", { name: /às 14:00$/ }).first()).toBeVisible();
 });
 
 test("profissional logada vê as próprias vagas, sem filtro nem + Serviço", async ({ page, context }) => {
   const { sql, userId, bia } = await team(context);
   await sql`update memberships set role = 'professional', professional_id = ${bia} where user_id = ${userId}`;
+  // Já passou do primeiro acesso; sem isto o app leva a /boas-vindas
+  await sql`update professionals set setup_done_at = now() where id = ${bia}`;
   await sql.end();
   await page.goto("/vagas");
   await expect(page).toHaveURL(/\/vagas/);

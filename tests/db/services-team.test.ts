@@ -57,6 +57,7 @@ d("serviços por profissional: leituras (Postgres real)", () => {
     await service("Excluído", 6, { active: false });
   });
   afterAll(async () => {
+    await admin`delete from appointments where tenant_id = ${A}`; // agendamento do teste da folha prende o serviço
     await admin`delete from services where tenant_id = ${A}`; // antes: a dona do serviço é RESTRICT
     await admin`delete from tenants where id in (${A}, ${B})`;
     await admin.end();
@@ -84,5 +85,44 @@ d("serviços por profissional: leituras (Postgres real)", () => {
     expect(await of(A, inativa)).toEqual([]);
     expect(await of(A, "00000000-0000-0000-0000-000000000000")).toEqual([]);
     expect(await of(B, ana)).toEqual([]);
+  });
+
+  it("agendar em equipe: catálogo dela, com o preço e o tempo dela", async () => {
+    const list = await db.withTenant(A, (tx) => team.bookableFor(tx, bia));
+    expect(list.map((s) => [s.name, s.priceCents, s.durationMin])).toEqual([
+      ["Sobrancelha", 5500, 45],
+      ["Corte", 4000, 30],
+    ]);
+    const byPro = await db.withTenant(A, (tx) => team.teamServices(tx, [ana, carla]));
+    expect(byPro?.[carla]?.map((s) => s.name)).toEqual(["Manicure"]);
+  });
+
+  it("com uma profissional só: o catálogo de sempre", async () => {
+    expect(await db.withTenant(B, (tx) => team.teamServices(tx, []))).toBeUndefined();
+  });
+
+  it("gravar pela folha: cobra o preço dela e recusa o que ela não faz", async () => {
+    const { insertAppointment } = await import("@/features/appointments/core");
+    const [{ id: client }] = await admin`insert into clients (tenant_id, name) values (${A}, 'Cli') returning id`;
+    const [{ id: sob }] = await admin`select id from services where tenant_id = ${A} and name = 'Sobrancelha'`;
+    const [{ id: mani }] = await admin`select id from services where tenant_id = ${A} and name = 'Manicure'`;
+    const book = (serviceIds: string[], time: string) =>
+      db.withTenant(A, (tx) =>
+        insertAppointment(tx, A, {
+          clientId: client,
+          serviceIds,
+          date: "2099-03-10",
+          time,
+          professionalId: bia,
+          teamPricing: true,
+          usePackage: false,
+        }),
+      );
+    expect(await book([mani], "09:00")).toMatchObject({ ok: false, code: "VALIDATION" });
+    const res = await book([sob], "10:00");
+    expect(res.ok).toBe(true);
+    const [row] = await admin`select price_cents, extract(epoch from ends_at - starts_at) / 60 as min
+      from appointments where tenant_id = ${A} and professional_id = ${bia}`;
+    expect([row!.price_cents, Number(row!.min)]).toEqual([5500, 45]);
   });
 });

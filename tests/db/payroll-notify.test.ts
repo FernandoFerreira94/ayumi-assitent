@@ -135,7 +135,7 @@ d("fechamento: avisos à profissional (Postgres real)", () => {
     me = { userId: "dona", tenantId: T, role: "owner", professionalId: null };
 
     port.fail = true;
-    const closed = await actions.closePeriod({ early: true, periodStart: "2026-12-16" });
+    const closed = await actions.closePeriod({ early: true, professionalId: pro.bia!, periodStart: "2026-12-16" });
     expect(closed).toMatchObject({ ok: true });
     const [l] = await admin`select id from payroll_lines where closing_id = ${(closed as { data: { closingId: string } }).data.closingId} and professional_id = ${pro.bia}`;
     const f = new FormData();

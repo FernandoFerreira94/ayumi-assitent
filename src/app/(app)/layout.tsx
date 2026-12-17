@@ -6,13 +6,14 @@ import { SegmentSync } from "@/components/brand/SegmentSync";
 import { WidgetLink } from "@/features/native/WidgetLink";
 import { segmentOf } from "@/lib/segment-device";
 import { DEFAULT_MASCOT, isMascotKind } from "@/components/brand/mascots";
-import { getDb } from "@/db/client";
+import { getDb, withTenant } from "@/db/client";
 import { OfflineBanner } from "@/components/feedback/OfflineBanner";
 import { NavHistory } from "@/components/nav/BackButton";
 import { Shortcuts } from "@/components/nav/Shortcuts";
 import { SideNavSlot } from "@/components/nav/SideNavSlot";
 import { TabBarSlot } from "@/components/nav/TabBarSlot";
 import { entryPending } from "@/features/onboarding/server";
+import { needsSetup } from "@/features/team/core";
 import { QuickBook } from "@/features/appointments/QuickBook";
 import { ReturnPrompt } from "@/features/returns/ReturnPrompt";
 import { ConversationHost } from "@/features/messaging/ConversationHost";
@@ -48,8 +49,9 @@ async function AuthGate({ children }: { children: React.ReactNode }) {
       has_live_sub: boolean;
       has_canceled_sub: boolean;
       billing_test: boolean;
+      professional_id: string | null;
     }>(
-      sql`select m.mascot, m.role, t.segments, t.read_only_since, t.purge_at, t.closed_at, t.id as tenant_id, t.trial_ends_at, t.billing_test,
+      sql`select m.mascot, m.role, m.tenant_id, m.professional_id, t.segments, t.read_only_since, t.purge_at, t.closed_at, t.trial_ends_at, t.billing_test,
         exists (select 1 from billing_subscriptions s where s.tenant_id = t.id and (
           s.status in ('active', 'past_due')
           or (s.status = 'pending' and s.created_at > now() - interval '24 hours')
@@ -68,6 +70,11 @@ async function AuthGate({ children }: { children: React.ReactNode }) {
   const mascot = rows[0]?.mascot;
   // A tela "Conta encerrada" fica fora deste layout (sem barra de navegação): qualquer tela do app leva até ela
   if (closed) redirect("/conta-encerrada");
+  // Profissional convidado confere os dados antes de entrar. Conta só para consulta não grava, então não trava aqui
+  const me = rows[0];
+  if (me?.role === "professional" && me.professional_id && !readOnly) {
+    if (await withTenant(me.tenant_id, (tx) => needsSetup(tx, me.professional_id!))) redirect("/boas-vindas");
+  }
   // Assinar e reativar é só da dona: a equipe vê o aviso de só consulta sem o link, e não vê o do teste
   const paysPlan = !!rows[0] && can(rows[0].role, "billing.manage");
   // Faixa dos últimos 3 dias do teste: só com a cobrança ligada, conta normal, sem assinatura vigente e sem cortesia

@@ -113,6 +113,10 @@ d("teamSetupState (Postgres real)", () => {
     await admin`insert into memberships (user_id, tenant_id, role, professional_id) values (${uBia}, ${T}, 'professional', ${bia})`;
     await admin`insert into team_invites (tenant_id, role, professional_id, token_hash, expires_at)
       values (${T}, 'professional', ${carla}, ${"h" + sfx}, now() + interval '7 days')`;
+    // Convite só conta quando chega no celular (0143)
+    await admin`update team_invites set delivery = 'sent' where professional_id = ${carla}`;
+    expect((await stepsOf()).send_invites).toBe(false);
+    await admin`update team_invites set delivery = 'delivered' where professional_id = ${carla}`;
     expect((await stepsOf()).send_invites).toBe(true);
     expect((await teamSetupState(owner())).accepted).toBe(1);
 

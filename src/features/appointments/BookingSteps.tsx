@@ -126,6 +126,8 @@ export type BookingStepsProps = {
   formDomId: string;
   clients: ClientOption[];
   services: ServiceOption[];
+  /** Salão com 2+: o que cada uma faz, com o preço e o tempo dela (no lugar de `services`). */
+  servicesByPro?: Record<string, ServiceOption[]>;
   date: string;
   time?: string;
   /** false = horário só sugerido: não pula o "Quando?" */
@@ -166,19 +168,30 @@ export function BookingSteps(p: BookingStepsProps) {
         ...(tapped ? [WHEN] : []),
       ]),
   );
-  const nextAfter = (from: number): StepIx => {
-    for (let i = from + 1; i < REVIEW; i++) if (!skip.has(i)) return i as StepIx;
+  const [pro, setPro] = useState(pros ? (p.professionalId ?? pros[0]!.id) : "");
+  // Quem atende: a escolhida aqui ou, sem escolha (login de profissional), a que a tela recebeu
+  const who = pro || p.professionalId || "";
+  const servicesOf = (id: string) => p.servicesByPro?.[id] ?? p.services;
+  const services = servicesOf(who);
+  const [chosenIds, setServiceIds] = useState<string[]>(() =>
+    (p.serviceIds ?? []).filter((id) => p.services.some((s) => s.id === id)).slice(0, MAX_SERVICES),
+  );
+  // O que ela não faz sai da conta (a lista muda junto com quem atende)
+  const serviceIds = useMemo(
+    () => chosenIds.filter((id) => services.some((s) => s.id === id)),
+    [chosenIds, services],
+  );
+  /** Ela faz tudo o que está marcado? Se não, o "Qual serviço?" volta a ser perguntado. */
+  const doesChosen = (id: string) => chosenIds.every((x) => servicesOf(id).some((s) => s.id === x));
+  const nextAfter = (from: number, keepService = serviceIds.length > 0): StepIx => {
+    for (let i = from + 1; i < REVIEW; i++) if (!skip.has(i) || (i === SERVICE && !keepService)) return i as StepIx;
     return REVIEW;
   };
   const [step, setStep] = useState<StepIx>(() => nextAfter(-1));
   const [dir, setDir] = useState<"fwd" | "back">("fwd");
   const [clientId, setClientId] = useState(p.clientId ?? "");
-  const [serviceIds, setServiceIds] = useState<string[]>(() =>
-    (p.serviceIds ?? []).filter((id) => p.services.some((s) => s.id === id)).slice(0, MAX_SERVICES),
-  );
   const [date, setDate] = useState(p.date);
   const [time, setTime] = useState(p.time ?? "");
-  const [pro, setPro] = useState(pros ? (p.professionalId ?? pros[0]!.id) : "");
   /** Já está decidido (veio da coluna ou a pessoa tocou): a sugestão que chegar depois não troca. */
   const proPicked = useRef(fromColumn);
   const [hint, setHint] = useState<{
@@ -366,7 +379,7 @@ export function BookingSteps(p: BookingStepsProps) {
   }
 
   const client = p.clients.find((c) => c.id === clientId) ?? null;
-  const picked = serviceIds.map((id) => p.services.find((s) => s.id === id)).filter((s) => s !== undefined);
+  const picked = serviceIds.map((id) => services.find((s) => s.id === id)).filter((s) => s !== undefined);
   const subtotal = picked.reduce((c, s) => c + s.priceCents, 0);
   const catalogMinutes = picked.reduce((m, s) => m + s.durationMin, 0);
   const minutes = dur ?? catalogMinutes;
@@ -374,8 +387,6 @@ export function BookingSteps(p: BookingStepsProps) {
   const discount = parseDiscount(kind, raw);
   // Promoção valendo: só sem desconto digitado (não somam); o servidor confere a vaga e se a cliente já usou
   // Pacote da cliente que cobre um dos serviços: mesma regra do servidor (session-use.chooseSession)
-  // Quem atende: a escolhida aqui ou, sem escolha (login de profissional), a que a tela recebeu
-  const who = pro || p.professionalId || "";
   // Pacote à venda escolhido: só vale se cobre um serviço marcado; a sessão 1 é dele (o servidor força) e ele
   // tira o pacote que a cliente já tinha, a promoção e o presente
   const clientOffers =
@@ -537,6 +548,7 @@ export function BookingSteps(p: BookingStepsProps) {
     if (!switchTo) return;
     proPicked.current = true;
     setPro(switchTo.id);
+    if (!doesChosen(switchTo.id)) return go(SERVICE);
     if (custom) return;
     const r = await bookingSlots(date, serviceIds, durChanged ? dur : null, switchTo.id).catch(() => null);
     if (r?.ok && r.data.slots.includes(time)) return;
@@ -597,7 +609,7 @@ export function BookingSteps(p: BookingStepsProps) {
           pay.choice === "request" && depositCents
             ? {
                 cents: depositCents,
-                pixKey: extras?.message.pixKey,
+                pixKey: extras?.message.proPixKeys?.[pro] ?? extras?.message.pixKey,
                 full: depositCents >= owedCents,
                 laterAt: linkAt ? toInstant(linkAt.date, linkAt.time) : null,
               }
@@ -770,14 +782,13 @@ export function BookingSteps(p: BookingStepsProps) {
                   // Outra agenda: o horário escolhido nos livres já não vale
                   if (id !== pro && !custom && !skip.has(WHEN)) setTime("");
                   setPro(id);
-                  go(nextAfter(PRO));
+                  go(nextAfter(PRO, doesChosen(id) && chosenIds.length > 0));
                 }}
               />
             ) : step === SERVICE ? (
-              // TODO thread Serviços: mostrar só o que a profissional faz (servicesForProfessional), com preço/tempo dela
               <ServiceStep
                 headRef={headRef}
-                services={p.services}
+                services={services}
                 packages={
                   pkgs && pkgs.clientId === clientId
                     ? pkgs.list.filter(
@@ -808,7 +819,7 @@ export function BookingSteps(p: BookingStepsProps) {
                   const t = clientOffers.find((o) => o.id === saleId);
                   if (t && !t.serviceIds.some((id) => ids.includes(id))) setSaleId(null);
                   // Só existe um serviço: escolheu, avança
-                  if (p.services.length === 1 && ids.length === 1) go(nextAfter(SERVICE));
+                  if (services.length === 1 && ids.length === 1) go(nextAfter(SERVICE));
                 }}
               />
             ) : step === WHEN ? (
@@ -1239,6 +1250,9 @@ export function ServiceStep({
   return (
     <div>
       <Heading headRef={headRef} title="Qual serviço?" hint={`Pode escolher mais de um (até ${MAX_SERVICES})`} />
+      {services.length === 0 ? (
+        <p className="text-sm font-semibold text-muted">Nenhum serviço ligado a quem vai atender. Ajuste em Serviços.</p>
+      ) : null}
       <ul className="grid gap-2">
         {services.map((s) => {
           const on = value.includes(s.id);

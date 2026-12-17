@@ -21,6 +21,8 @@ export type DraftLine = {
   receivedCents: number;
   shareCents: number;
   rentCents: number;
+  /** Recebido de clientes que caiu na conta do salão (só pesa no aluguel) */
+  heldCents: number;
   salaryCents: number | null;
   adjustments: DraftAdjustment[];
   adjustCents: number;
@@ -33,19 +35,20 @@ export type DraftLine = {
 };
 
 /**
- * Quanto o salão deve à profissional, com sinal: funcionária e parceira = parte + ajuste; aluguel = ajuste − aluguel
- * (ela deve o aluguel; ajuste positivo abate). Base comum do total e das correções de fechamentos antigos.
+ * Quanto o salão deve à profissional, com sinal (regra única: Gestão e fechamento). Funcionária e parceira = parte +
+ * ajuste. Aluguel = o que o salão segurou dela − aluguel + ajuste (os serviços são dela; o resto já caiu na conta dela).
  */
-export const owedCents = (input: { bond: Bond; shareCents: number; rentCents: number; adjustCents?: number }): number =>
-  (input.bond === "rent" ? -input.rentCents : input.shareCents) + (input.adjustCents ?? 0);
-
-/** Valor sempre ≥ 0 com a direção certa: se o ajuste inverter o saldo, a direção inverte. */
-export function lineTotal(input: {
+export const owedCents = (input: {
   bond: Bond;
   shareCents: number;
   rentCents: number;
-  adjustCents: number;
-}): { totalCents: number; direction: Direction } {
+  heldCents: number;
+  adjustCents?: number;
+}): number =>
+  (input.bond === "rent" ? input.heldCents - input.rentCents : input.shareCents) + (input.adjustCents ?? 0);
+
+/** Valor sempre ≥ 0 com a direção certa: se o ajuste inverter o saldo, a direção inverte. */
+export function lineTotal(input: Required<Parameters<typeof owedCents>[0]>): { totalCents: number; direction: Direction } {
   const owed = owedCents(input);
   return { totalCents: Math.abs(owed), direction: owed >= 0 ? "pay" : "receive" };
 }
