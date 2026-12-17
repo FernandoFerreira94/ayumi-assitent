@@ -4,6 +4,7 @@ import { useEffect, useRef, useState, type ReactNode } from "react";
 import { Mascot } from "@/components/brand/Mascot";
 import { Wordmark } from "@/components/brand/Wordmark";
 import { signOutAndReload } from "@/components/nav/SignOutButton";
+import { HowSheet } from "./HowSheet";
 import { canSkip, DOT_STEPS, dotStates, type DotStep, type EntryStep } from "./steps";
 
 /**
@@ -87,11 +88,10 @@ export function EntryScreen({
   dots = DOT_STEPS,
   align = "center",
   title,
-  text,
+  how,
   onSkip,
   onBack,
   skipLabel = "Pular",
-  tag,
   children,
   actions,
 }: {
@@ -100,13 +100,12 @@ export function EntryScreen({
   /** Formulário longo (Seu salão) começa no topo; o restante centra a arte. */
   align?: "center" | "start";
   title: string;
-  text?: string;
+  /** Explicação da tela, que mora na folha "Como funciona?". Sem ela, não há link. */
+  how?: ReactNode;
   onSkip?: () => void;
   /** Volta à tela anterior (aparece no alto, à esquerda). */
   onBack?: () => void;
   skipLabel?: string;
-  /** Selo curto acima do título (ex.: "Opcional · leva 1 minuto"). */
-  tag?: string;
   children?: ReactNode;
   actions?: ReactNode;
 }) {
@@ -134,15 +133,10 @@ export function EntryScreen({
           )}
         </div>
         <header className="grid gap-2 px-1 pt-4 text-center">
-          {tag ? (
-            <span className="justify-self-center rounded-full bg-soft px-3 py-1 text-xs font-bold text-primary-text">
-              {tag}
-            </span>
-          ) : null}
           <h1 ref={heading} tabIndex={-1} className="text-2xl font-bold leading-tight !outline-none">
             {title}
           </h1>
-          {text ? <p className="text-[15px] font-semibold leading-snug text-muted">{text}</p> : null}
+          {how ? <HowSheet title={title}>{how}</HowSheet> : null}
         </header>
         <div
           className={`grid flex-1 justify-items-center gap-4 py-5 ${align === "start" ? "content-start" : "content-center"}`}
@@ -151,7 +145,7 @@ export function EntryScreen({
         </div>
         <div className="entry-dock grid gap-2">
           {actions}
-          {step === "done" ? null : <LeaveEntry />}
+          {step === "done" || canSkip(step) ? null : <LeaveEntry />}
         </div>
       </main>
     </div>

@@ -46,6 +46,8 @@ test.describe("prévia das mensagens com endereço", () => {
   test("a prévia com o cartão do mapa não estoura a largura no celular", async ({ page }) => {
     await page.goto("/ajustes/mensagens");
     await page.getByRole("button", { name: "Editar Agendamento" }).click();
+    // no celular a prévia abre a pedido, dentro da folha
+    await page.getByRole("dialog").getByRole("button", { name: "Ver como chega" }).click();
     await expect(page.getByRole("dialog").getByRole("img", { name: /^Mapa:/ }).first()).toBeVisible();
     const { scrollWidth, clientWidth } = await page.evaluate(() => ({
       scrollWidth: document.documentElement.scrollWidth,
