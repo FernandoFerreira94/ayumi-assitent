@@ -2,6 +2,8 @@ import type { Metadata } from "next";
 import { redirect } from "next/navigation";
 import { PageShell } from "@/components/ui/PageShell";
 import { withTenant } from "@/db/client";
+import { billingEnabledFor } from "@/features/billing/tenant-flag";
+import { tenantInCourtesy } from "@/features/billing/view";
 import { servedCounts } from "@/features/clients/core";
 import { shareSummaries } from "@/features/contacts/share";
 import { monthRange } from "@/features/finance/period";
@@ -112,6 +114,8 @@ export default async function EquipePage({ searchParams }: PageProps<"/equipe">)
     };
   });
   const managers: TeamManager[] = managerRows(members);
+  // Sem vaga, a folha de troca precisa saber se o Empresa vem de graça (cobrança desligada ou cortesia) ou pelo pagamento
+  const billingOn = (await billingEnabledFor(me.tenantId)) && !(await tenantInCourtesy(me.tenantId));
   // Convites sem agenda (gerente e recepção): os com profissional aparecem na linha dela
   const adminInvites = invites.flatMap((i) =>
     (i.role === "admin" || i.role === "reception") && !i.professionalId
@@ -133,6 +137,7 @@ export default async function EquipePage({ searchParams }: PageProps<"/equipe">)
         chartLabels={monthsEndingAt(ym, 6).map(shortMonth)}
         teamMonths={overview.teamMonths}
         openId={typeof p === "string" ? p : undefined}
+        billingOn={billingOn}
       />
     </PageShell>
   );

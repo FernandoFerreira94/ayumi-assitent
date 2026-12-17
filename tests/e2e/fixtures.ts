@@ -15,6 +15,7 @@ export const test = base.extend<{
   entradaFeita: boolean;
   perfilSalao: boolean;
   studioAddress: string;
+  plano: "individual" | "empresa";
 }>({
   // A maioria dos testes já entra com a entrada e o tour vistos; o spec do tour liga com test.use({ tourDone: false })
   tourDone: [true, { option: true }],
@@ -25,7 +26,9 @@ export const test = base.extend<{
   perfilSalao: [true, { option: true }],
   // Endereço do estúdio (Ajustes > Mensagens): a prévia troca {mapa} por um link longo do Google Maps
   studioAddress: ["", { option: true }],
-  context: async ({ context, tourDone, pageToursDone, entradaFeita, perfilSalao, studioAddress }, use) => {
+  // A vaga segue o plano da conta (Individual = 1 pessoa): os testes de equipe partem do Empresa; equipe.spec testa o Individual
+  plano: ["empresa", { option: true }],
+  context: async ({ context, tourDone, pageToursDone, entradaFeita, perfilSalao, studioAddress, plano }, use) => {
     const sql = postgres(process.env.DATABASE_URL!, { max: 1 });
     const uid = randomUUID();
     const token = randomUUID().replace(/-/g, "");
@@ -37,6 +40,7 @@ export const test = base.extend<{
           values ('Estúdio E2E', ${p.ownerName}, ${p.businessPhone}, ${p.segments}, ${studioAddress}) returning id`
       : await sql`insert into tenants (name, owner_name, business_phone, segments)
           values ('Estúdio E2E', ${p.ownerName}, ${p.businessPhone}, ${p.segments}) returning id`;
+    await sql`update tenants set plan = ${plano} where id = ${tid}`;
     const seen = pageToursDone ? PAGE_TOUR_IDS : [];
     await sql`insert into memberships (user_id, tenant_id, tour_done_at, onboarding_done_at, page_tours_seen)
       values (${uid}, ${tid}, ${tourDone ? new Date() : null}, ${entradaFeita ? new Date() : null}, ${seen})`;

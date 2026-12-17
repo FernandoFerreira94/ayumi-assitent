@@ -31,6 +31,23 @@ test("dona adiciona profissional, gera o convite e desativa", async ({ page }) =
   await expect(page.getByText("Profissional desativado: Bia Souza")).toBeVisible();
 });
 
+test.describe("conta no Individual", () => {
+  test.use({ plano: "individual" });
+
+  test("adicionar a 2ª pessoa abre a troca para o Empresa e a pessoa entra com o mesmo nome", async ({ page }) => {
+    await page.goto("/equipe");
+    await page.getByRole("button", { name: "Adicionar pessoa" }).click();
+    await page.getByRole("dialog").getByRole("textbox", { name: "Nome" }).fill("Bia Vaga");
+    await page.getByRole("dialog").getByRole("button", { name: "Adicionar", exact: true }).click();
+    const troca = page.getByRole("dialog", { name: "Para ter equipe, mude para o Empresa" });
+    await expect(troca).toBeVisible();
+    await expect(troca.getByText(/Grátis até 31\/12/)).toBeVisible();
+    await troca.getByRole("button", { name: "Mudar para Empresa" }).click();
+    await expect(page.getByText("Profissional adicionado")).toBeVisible();
+    await expect(page.getByRole("button", { name: /Bia Vaga/ })).toBeVisible();
+  });
+});
+
 test("convite que não existe mostra o erro sem vazar nada", async ({ browser }) => {
   const ctx = await browser.newContext();
   const page = await ctx.newPage();
