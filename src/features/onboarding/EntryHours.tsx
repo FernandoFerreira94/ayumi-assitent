@@ -7,7 +7,7 @@ import { saveWorkingHours } from "@/features/hours/actions";
 import type { Day } from "@/features/hours/slots";
 import { HOUR_OPTIONS } from "@/features/hours/times";
 import { describeHours, draftFromWeek, draftToFormData, draftToWeek, type HoursDraft } from "./hours";
-import { EntryScreen, Fine, LinkButton, PrimaryButton } from "./EntryScreen";
+import { EntryScreen, LinkButton, PrimaryButton } from "./EntryScreen";
 
 const NAMES = ["Domingo", "Segunda", "Terça", "Quarta", "Quinta", "Sexta", "Sábado"];
 const LETTERS = ["D", "S", "T", "Q", "Q", "S", "S"];
@@ -105,15 +105,17 @@ export function EntryHours({ initial, onSaved }: { initial: Day[]; onSaved: (wee
     <EntryScreen
       step="hours"
       title="Quando você atende?"
-      text="A agenda só oferece vagas nesses horários. Já deixamos o mais comum marcado: é só ajustar."
-      actions={
+      how={
         <>
-          <PrimaryButton onClick={() => void save()} busy={saving} disabled={!open}>
-            <Icon name="clock" size={22} />
-            {saving ? "Salvando…" : "Salvar horários"}
-          </PrimaryButton>
-          <Fine>Você muda quando quiser em Ajustes › Expediente.</Fine>
+          <p>A agenda só oferece vagas nesses horários. Já deixamos o mais comum marcado: é só ajustar.</p>
+          <p>Você muda quando quiser em Ajustes › Expediente.</p>
         </>
+      }
+      actions={
+        <PrimaryButton onClick={() => void save()} busy={saving} disabled={!open}>
+          <Icon name="clock" size={22} />
+          {saving ? "Salvando…" : "Salvar horários"}
+        </PrimaryButton>
       }
     >
       <div className="glass grid w-full gap-4 rounded-[1.75rem] p-5">

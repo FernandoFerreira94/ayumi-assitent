@@ -21,6 +21,7 @@ import { BringClientsCard } from "@/features/contacts/BringClientsCard";
 import { ImportSheet } from "@/features/contacts/ImportSheet";
 import { declineContacts } from "@/features/contacts/share-actions";
 import type { Day } from "@/features/hours/slots";
+import { InstallSheet } from "@/features/install/InstallGuide";
 import { useInstall } from "@/features/install/useInstall";
 import { detectPlatform, isInAppBrowser } from "@/features/install/platform";
 import { isNativeShell } from "@/features/install/platform";
@@ -35,7 +36,7 @@ import { EntryHours } from "./EntryHours";
 import { EntrySalon } from "./EntrySalon";
 import { EntryYou } from "./EntryYou";
 import { continuesToHours } from "./profile";
-import { EntryScreen, Fine, LinkButton, Note, PrimaryButton, SecondaryButton } from "./EntryScreen";
+import { EntryScreen, LinkButton, Note, PrimaryButton, SecondaryButton } from "./EntryScreen";
 import { describeHours } from "./hours";
 import type { StudioAddress } from "@/features/salon/address";
 import type { Segment } from "@/features/salon/schema";
@@ -323,20 +324,36 @@ function MessagesScreen({
   onBack?: () => void;
   onDone: () => void;
 }) {
+  // A central começa fechada: ela já abre folhas, então abre na própria tela (não em outra folha)
+  const [open, setOpen] = useState(false);
   return (
     <EntryScreen
       step="messages"
-      align="start"
-      tag="Opcional · leva 1 minuto"
-      title="Suas mensagens para clientes já estão ativas"
-      text="Só saem depois que você conectar o WhatsApp, quando quiser, em Ajustes. Veja como chegam e mude o que quiser."
+      align={open ? "start" : "center"}
+      title="Suas mensagens já estão prontas"
+      how={
+        <p>
+          Elas só saem depois que você conectar o WhatsApp, em Ajustes. Você pode mudar o texto ou desligar qualquer uma.
+        </p>
+      }
       onSkip={onDone}
       onBack={onBack}
-      actions={<PrimaryButton onClick={onDone}>Continuar com estas mensagens</PrimaryButton>}
+      actions={<PrimaryButton onClick={onDone}>Continuar</PrimaryButton>}
     >
-      <div className="w-full">
-        <MessagesCenter compact settings={settings} salonName={salonName} address={address} />
-      </div>
+      {open ? null : <Mascot size={96} mood="happy" idle />}
+      <button
+        type="button"
+        aria-expanded={open}
+        onClick={() => setOpen((v) => !v)}
+        className="min-h-11 rounded-full px-4 text-sm font-bold text-primary-text"
+      >
+        {open ? "Esconder mensagens" : "Ver e editar mensagens"}
+      </button>
+      {open ? (
+        <div className="w-full">
+          <MessagesCenter compact settings={settings} salonName={salonName} address={address} />
+        </div>
+      ) : null}
     </EntryScreen>
   );
 }
@@ -381,9 +398,13 @@ function AssistantScreen({ segments, onBack, onDone }: { segments: Segment[]; on
     <EntryScreen
       step="assistant"
       align="start"
-      tag="Opcional · dá para trocar depois"
       title="Escolha seu assistente"
-      text="Ele aparece no app e nos avisos, e as cores do app mudam junto. Só você vê a sua escolha."
+      how={
+        <>
+          <p>Ele aparece no app e nos avisos, e as cores do app mudam junto. Só você vê a sua escolha.</p>
+          <p>Dá para trocar depois, em Meu perfil.</p>
+        </>
+      }
       onSkip={skip}
       onBack={onBack}
       actions={
@@ -416,7 +437,7 @@ function ContactsScreen({ salonName, onBack, onDone }: { salonName: string; onBa
       dots={CONTACTS_DOTS}
       onBack={onBack}
       title="Quer trazer seus clientes?"
-      text={`Você escolhe quais contatos do seu celular ou do Google entram no ${salonName}. Assim fica fácil agendar.`}
+      how={<p>Você escolhe quais contatos do seu celular ou do Google entram no {salonName}. Assim fica fácil agendar.</p>}
     >
       <BringClientsCard mode="entry" onPick={() => setPicking(true)} onSkip={skip} />
       <ImportSheet preselect={false} trigger={false} open={picking} onOpenChange={setPicking} onImported={onDone} />
@@ -425,10 +446,9 @@ function ContactsScreen({ salonName, onBack, onDone }: { salonName: string; onBa
 }
 
 /** Cartões de "O que o Bubbly faz": uma frase e um mini exemplo de cada parte do app. */
-const INTRO: { title: string; text: string; icon: IconName; tint: Tint; sample: [string, string, boolean][] }[] = [
+const INTRO: { title: string; icon: IconName; tint: Tint; sample: [string, string, boolean][] }[] = [
   {
     title: "Agenda",
-    text: "Marque em 3 toques. O Bubbly avisa, lembra e pede a confirmação do cliente sozinho.",
     icon: "calendar",
     tint: "lavender",
     sample: [
@@ -439,7 +459,6 @@ const INTRO: { title: string; text: string; icon: IconName; tint: Tint; sample: 
   },
   {
     title: "Clientes",
-    text: "Cada cliente com telefone, histórico e o que costuma fazer. Dá para trazer do celular.",
     icon: "users",
     tint: "orange",
     sample: [
@@ -450,7 +469,6 @@ const INTRO: { title: string; text: string; icon: IconName; tint: Tint; sample: 
   },
   {
     title: "Vagas",
-    text: "Os horários livres da semana num lugar só, prontos para oferecer a quem quer encaixe.",
     icon: "sparkles",
     tint: "blue",
     sample: [
@@ -461,7 +479,6 @@ const INTRO: { title: string; text: string; icon: IconName; tint: Tint; sample: 
   },
   {
     title: "Financeiro",
-    text: "Quanto entrou, quanto saiu e o que ainda vai entrar, sem planilha.",
     icon: "wallet",
     tint: "green",
     sample: [
@@ -480,7 +497,6 @@ function IntroScreen({ onBack, onDone }: { onBack?: () => void; onDone: () => vo
   return (
     <EntryScreen
       step="intro"
-      tag="Em 30 segundos"
       title="Tudo o que o Bubbly faz por você"
       onSkip={onDone}
       onBack={onBack}
@@ -506,7 +522,6 @@ function IntroScreen({ onBack, onDone }: { onBack?: () => void; onDone: () => vo
             {at + 1} de {INTRO.length}
           </span>
         </div>
-        <p className="text-[15px] font-semibold leading-snug text-muted">{card.text}</p>
         <ul aria-label="Exemplo" className="grid gap-1.5">
           {card.sample.map(([label, status, ok]) => (
             <li key={label} className="flex items-center gap-2 rounded-2xl bg-soft px-3 py-2.5 text-sm font-bold">
@@ -525,28 +540,22 @@ function IntroScreen({ onBack, onDone }: { onBack?: () => void; onDone: () => vo
   );
 }
 
-/** Última tela: ensina a instalar o app conforme de onde a pessoa abriu (Safari, navegador do Instagram, Chrome). */
+/**
+ * Última tela: só o desenho e a ação. Os três passos moram na folha de instalar (`InstallSheet`, a mesma do login e do
+ * header). Dentro do navegador do Instagram/Facebook o app não instala: essa tela segue como estava até a saída do
+ * Instagram (PR seguinte), com os passos na tela.
+ */
 function InstallScreen({ how, onBack, onDone }: { how: InstallHow; onBack?: () => void; onDone: () => void }) {
   const install = useInstall();
   const [copied, setCopied] = useState(false);
-  const steps: [string, "external" | "plus" | "phone"][] =
-    how === "in-app"
-      ? [
-          ["Toque nos três pontinhos (⋯) no canto da tela", "external"],
-          ["Escolha “Abrir no navegador”", "external"],
-          ["Entre de novo e instale pelo navegador", "phone"],
-        ]
-      : how === "safari-ios"
-        ? [
-            ["Toque em Compartilhar", "external"],
-            ["Adicionar à Tela de Início", "plus"],
-            ["Abra o Bubbly pelo ícone", "phone"],
-          ]
-        : [
-            ["Toque nos três pontinhos (⋯) do navegador", "external"],
-            ["Instalar app ou Adicionar à tela inicial", "plus"],
-            ["Abra o Bubbly pelo ícone", "phone"],
-          ];
+  const [sheet, setSheet] = useState(false);
+  const inApp = how === "in-app";
+  const canPrompt = how === "android" && install?.canPrompt === true;
+  const steps: [string, "external" | "plus" | "phone"][] = [
+    ["Toque nos três pontinhos (⋯) no canto da tela", "external"],
+    ["Escolha “Abrir no navegador”", "external"],
+    ["Entre de novo e instale pelo navegador", "phone"],
+  ];
   async function copyLink() {
     try {
       await navigator.clipboard.writeText(window.location.origin);
@@ -558,40 +567,48 @@ function InstallScreen({ how, onBack, onDone }: { how: InstallHow; onBack?: () =
   return (
     <EntryScreen
       step="install"
-      tag="Opcional · 10 segundos"
-      title={how === "in-app" ? "Abra no navegador para instalar" : "Instale o Bubbly no celular"}
-      text={
-        how === "in-app"
-          ? "Você abriu por dentro de outro app, e ele não instala. Abra no navegador do celular e siga os passos."
-          : "Com o app na Tela de Início, os avisos chegam na hora e abre num toque."
+      title={inApp ? "Abra no navegador para instalar" : "Instale o Bubbly no celular"}
+      how={
+        inApp ? (
+          <p>Você abriu por dentro de outro app, e ele não instala. Abra no navegador do celular e siga os passos.</p>
+        ) : undefined
       }
       onSkip={onDone}
       onBack={onBack}
       skipLabel="Fazer depois"
       actions={
-        <>
-          {how === "android" && install?.canPrompt ? (
-            <PrimaryButton onClick={() => void install.prompt().then(onDone)}>Instalar agora</PrimaryButton>
-          ) : how === "in-app" ? (
+        inApp ? (
+          <>
             <PrimaryButton onClick={() => void copyLink()}>{copied ? "Link copiado" : "Copiar o link do Bubbly"}</PrimaryButton>
-          ) : (
-            <PrimaryButton onClick={onDone}>Continuar</PrimaryButton>
-          )}
-          {how === "in-app" || (how === "android" && install?.canPrompt) ? (
             <LinkButton onClick={onDone}>Continuar</LinkButton>
-          ) : null}
-        </>
+          </>
+        ) : canPrompt ? (
+          <>
+            <PrimaryButton onClick={() => void install?.prompt().then(onDone)}>Instalar agora</PrimaryButton>
+            <LinkButton onClick={() => setSheet(true)}>Ver como instalar</LinkButton>
+          </>
+        ) : (
+          <>
+            <PrimaryButton onClick={() => setSheet(true)}>Ver como instalar</PrimaryButton>
+            <LinkButton onClick={onDone}>Continuar</LinkButton>
+          </>
+        )
       }
     >
-      <ol className="grid w-full gap-2.5">
-        {steps.map(([label, icon], i) => (
-          <li key={label} className="glass flex items-center gap-3 rounded-[1.5rem] px-4 py-3 text-sm font-bold">
-            <span className="grid size-7 place-content-center rounded-full bg-primary text-xs text-on-primary">{i + 1}</span>
-            <span className="flex-1">{label}</span>
-            <Icon name={icon} size={20} />
-          </li>
-        ))}
-      </ol>
+      {inApp ? (
+        <ol className="grid w-full gap-2.5">
+          {steps.map(([label, icon], i) => (
+            <li key={label} className="glass flex items-center gap-3 rounded-[1.5rem] px-4 py-3 text-sm font-bold">
+              <span className="grid size-7 place-content-center rounded-full bg-primary text-xs text-on-primary">{i + 1}</span>
+              <span className="flex-1">{label}</span>
+              <Icon name={icon} size={20} />
+            </li>
+          ))}
+        </ol>
+      ) : (
+        <Mascot size={120} mood="happy" idle />
+      )}
+      {install ? <InstallSheet install={install} open={sheet} onOpenChange={setSheet} /> : null}
     </EntryScreen>
   );
 }
@@ -627,7 +644,15 @@ function PushScreen({
     <EntryScreen
       step="push"
       title="Saiba na hora quando o cliente responder"
-      text="Avisamos quando alguém confirma, pede para remarcar ou marca pelo WhatsApp, e damos bom dia antes do primeiro cliente."
+      how={
+        <>
+          <p>
+            Avisamos quando alguém confirma, pede para remarcar ou marca pelo WhatsApp, e damos bom dia antes do
+            primeiro cliente.
+          </p>
+          <p>Você muda isso quando quiser em Ajustes.</p>
+        </>
+      }
       onSkip={skip}
       onBack={onBack}
       actions={
@@ -646,7 +671,6 @@ function PushScreen({
               Ativar avisos
             </PrimaryButton>
             <LinkButton onClick={skip}>Agora não</LinkButton>
-            <Fine>Você muda isso quando quiser em Ajustes.</Fine>
           </>
         )
       }
@@ -699,7 +723,12 @@ function CalendarScreen({
     <EntryScreen
       step="calendar"
       title="Quer juntar com a agenda do celular?"
-      text="É opcional: o Bubbly já tem agenda própria. Juntando, seus horários vão para o Google Agenda e o que já está marcado lá fica bloqueado aqui."
+      how={
+        <p>
+          É opcional: o Bubbly já tem agenda própria. Juntando, seus horários vão para o Google Agenda e o que já está
+          marcado lá fica bloqueado aqui.
+        </p>
+      }
       onBack={onBack}
       onSkip={onSkip}
       actions={
@@ -737,7 +766,12 @@ function IphoneScreen({ card, onBack, onDone }: { card: ReactNode; onBack: () =>
     <EntryScreen
       step="calendar"
       title="Calendário do iPhone"
-      text="Siga o passo a passo para ver seus agendamentos no app Calendário. Dá para fazer agora ou depois, em Ajustes › Calendários."
+      how={
+        <p>
+          Siga o passo a passo para ver seus agendamentos no app Calendário. Dá para fazer agora ou depois, em Ajustes
+          › Calendários.
+        </p>
+      }
       actions={
         <>
           <PrimaryButton onClick={onDone}>Continuar</PrimaryButton>
@@ -796,8 +830,16 @@ function LocationScreen({
   return (
     <EntryScreen
       step="location"
-      title="A Bolha olha o tempo por você"
-      text="Com sua cidade, ela muda de roupa conforme o clima e coloca a previsão nos avisos de folga. Usamos só a cidade, não seguimos você."
+      title="Quer ver a previsão do tempo da sua cidade?"
+      how={
+        <>
+          <p>
+            Com sua cidade, a Bolha muda de roupa conforme o clima e coloca a previsão nos avisos de folga. Usamos só a
+            cidade, não seguimos você.
+          </p>
+          <p>Você muda isso quando quiser em Ajustes › Notificações.</p>
+        </>
+      }
       onSkip={skip}
       onBack={onBack}
       actions={
@@ -816,7 +858,6 @@ function LocationScreen({
               Usar minha localização
             </PrimaryButton>
             <LinkButton onClick={skip}>Agora não</LinkButton>
-            <Fine>Você muda isso quando quiser em Ajustes › Notificações.</Fine>
           </>
         )
       }
@@ -858,21 +899,17 @@ function DoneScreen({
     <EntryScreen
       step="done"
       title={`Tudo pronto, ${firstName}!`}
-      text="Sua agenda já está esperando. O que ficou de fora mora em Ajustes."
       actions={
-        <>
-          <PrimaryButton
-            busy={busy}
-            onClick={async () => {
-              setBusy(true);
-              await onGo();
-              setBusy(false);
-            }}
-          >
-            Começar a usar
-          </PrimaryButton>
-          <Fine>Ajustes › Mensagens, WhatsApp, Notificações e Calendários</Fine>
-        </>
+        <PrimaryButton
+          busy={busy}
+          onClick={async () => {
+            setBusy(true);
+            await onGo();
+            setBusy(false);
+          }}
+        >
+          Começar a usar
+        </PrimaryButton>
       }
     >
       <Mascot size={120} mood="happy" idle />

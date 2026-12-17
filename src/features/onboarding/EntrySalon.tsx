@@ -110,7 +110,7 @@ export function EntrySalon({
       dots={dots}
       align="start"
       title="Agora, o seu estabelecimento"
-      text="O nome e o endereço vão nas mensagens do WhatsApp e no convite que o cliente salva na agenda."
+      how={<p>O nome e o endereço vão nas mensagens do WhatsApp e no convite que o cliente salva na agenda.</p>}
       actions={
         <>
           <PrimaryButton onClick={() => void submit()} busy={busy}>

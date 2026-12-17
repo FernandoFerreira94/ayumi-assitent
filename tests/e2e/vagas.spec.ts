@@ -35,8 +35,9 @@ test("duas profissionais: Geral pergunta quem atende; o filtro mostra só a esco
   await expect(page.getByRole("dialog", { name: /agendamento/i })).toBeVisible();
 
   await page.goto("/vagas");
-  // hoje depois das 14:00 (hora do salão) não tem mais essa vaga: confere num dia futuro
+  // hoje depois das 14h não tem mais esse horário: volta ao mesmo dia futuro
   await days.nth(1).click();
+  await page.waitForURL(/\/vagas\?/);
   await filter.getByRole("button", { name: "Bia" }).click();
   await expect(page.getByText(/^Bia · /)).toBeVisible();
   await expect(page.getByRole("button", { name: /livres:/ })).toHaveCount(0);
