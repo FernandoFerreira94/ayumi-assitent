@@ -23,6 +23,7 @@ import {
   bookAll,
   createFixedSlot,
   endFixedSlot,
+  freeTimes,
   missedFor,
   previewDates,
   resolveMiss,
@@ -185,6 +186,25 @@ export async function previewFixedAction(
     const professionalId = ownAgendaId(me);
     const res = await withTenant(me.tenantId, async (tx) =>
       (await allInScope(tx, me, [p.data.clientId])) ? previewDates(tx, { ...p.data, professionalId }) : null,
+    );
+    if (!res) return fail("FORBIDDEN");
+    return ok(res);
+  } catch (e) {
+    return crashed(e);
+  }
+}
+
+/** Horários livres de cada data (até 31), para a grade de horários do horário fixo e dos dias avulsos. */
+export async function freeTimesAction(input: unknown): Promise<ActionResult<{ date: string; times: string[] }[]>> {
+  const me = await requireTenant();
+  const p = z
+    .object({ clientId: id, serviceIds, dates: z.array(date).min(1).max(31), slotId: id.optional() })
+    .safeParse(input);
+  if (!p.success) return invalid(p.error);
+  try {
+    const professionalId = ownAgendaId(me);
+    const res = await withTenant(me.tenantId, async (tx) =>
+      (await allInScope(tx, me, [p.data.clientId])) ? freeTimes(tx, { ...p.data, professionalId }) : null,
     );
     if (!res) return fail("FORBIDDEN");
     return ok(res);

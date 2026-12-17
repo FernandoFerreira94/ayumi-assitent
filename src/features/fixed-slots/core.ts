@@ -199,6 +199,32 @@ export async function previewDates(
   });
 }
 
+/**
+ * Horários de início livres em cada data pedida, com a mesma agenda do `previewDates` (expediente, ocupados com o
+ * intervalo, bloqueios, profissional do cliente). Dia fechado ou cheio vem com `times` vazio; a ordem é a pedida.
+ */
+export async function freeTimes(
+  tx: Tx,
+  input: { clientId: string; serviceIds: string[]; dates: string[]; slotId?: string; professionalId?: string },
+): Promise<{ date: string; times: string[] }[]> {
+  const svc = await bookable(tx, input.serviceIds);
+  if (!svc || !input.dates.length) return input.dates.map((date) => ({ date, times: [] }));
+  const days = [...input.dates].sort();
+  const who = input.professionalId ?? (await slotProfessional(tx, { clientId: input.clientId, slotId: input.slotId }));
+  const agenda = await loadAgenda(tx, days[0]!, days.at(-1)!, svc.bufferMin, who, input.slotId);
+  const now = new Date();
+  return input.dates.map((date) => ({
+    date,
+    times: freeSlots({
+      date,
+      day: agenda.week[weekdayOf(date)] ?? null,
+      durationMin: svc.durationMin,
+      busy: [...agenda.busy, ...agenda.blocks],
+      notBefore: now,
+    }),
+  }));
+}
+
 export async function bookAll(
   tx: Tx,
   tenantId: string,
