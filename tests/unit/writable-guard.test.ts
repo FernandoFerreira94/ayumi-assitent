@@ -19,6 +19,7 @@ const ALLOWED: Record<string, string> = {
   "support/actions.ts:sendSupport": "falar com o suporte",
   "support/actions.ts:markSupportRead": "marca resposta do suporte como lida",
   "support/actions.ts:dismissPlatformNotice": "dispensa aviso da plataforma",
+  "bolha/actions.ts:*": "ligar o WhatsApp ao atendimento da Bubbly (suporte), liberado no só consulta",
   "push/actions.ts:subscribePush": "aparelho da pessoa, não dado do estabelecimento",
   "push/actions.ts:subscribeNativePush": "aparelho da pessoa, não dado do estabelecimento",
   "push/actions.ts:unsubscribePush": "aparelho da pessoa, não dado do estabelecimento",

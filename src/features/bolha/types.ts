@@ -23,3 +23,13 @@ export type BolhaStore = {
   /** Respostas com IA no dia (fuso de São Paulo): do telefone, ou de todos com `null`. */
   aiCountToday(phone: string | null, now: Date): Promise<number>;
 };
+
+/** Vínculo telefone ↔ conta para o suporte. A implementação com Postgres fica em `link.ts`; os testes usam memória. */
+export type BolhaLinks = {
+  /** Conta ligada ao telefone, se o vínculo ainda vale e a conta não foi encerrada. */
+  find(phone: string, now: Date): Promise<{ tenantId: string; tenantName: string } | null>;
+  /** Confere o código de 6 dígitos gerado no app e liga o telefone à conta. */
+  redeem(phone: string, code: string, now: Date): Promise<import("./link-rules").LinkRedeem>;
+  /** Tira o vínculo; `false` se não havia. */
+  unlink(phone: string): Promise<boolean>;
+};
