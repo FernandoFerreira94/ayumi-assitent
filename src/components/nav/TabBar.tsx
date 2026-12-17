@@ -82,6 +82,21 @@ const TABS = [
       ),
   },
   {
+    // Só a profissional abre: o que ela fez no período (a dona usa Gestão e Financeiro)
+    href: "/meus-numeros",
+    label: "Meus números",
+    short: "Números",
+    icon: (on: boolean) =>
+      svg(
+        <>
+          <rect x="4" y="11" width="4" height="9" rx="1.5" />
+          <rect x="10" y="4" width="4" height="16" rx="1.5" />
+          <rect x="16" y="8" width="4" height="12" rx="1.5" />
+        </>,
+        on,
+      ),
+  },
+  {
     // Só a recepção abre: ocupa o lugar do Financeiro
     href: "/meu-caixa",
     label: "Meu caixa",

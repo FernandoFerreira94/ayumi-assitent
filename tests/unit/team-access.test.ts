@@ -128,3 +128,10 @@ describe("telas da recepção", () => {
     expect(canEditSalon("reception")).toBe(false);
   });
 });
+
+describe("Meus números", () => {
+  it("é só da profissional", () => {
+    expect(canOpenPath("professional", "/meus-numeros")).toBe(true);
+    for (const r of ["owner", "admin", "reception"] as const) expect(canOpenPath(r, "/meus-numeros")).toBe(false);
+  });
+});
