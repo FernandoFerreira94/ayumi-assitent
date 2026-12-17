@@ -36,7 +36,8 @@ describe("plans.json", () => {
   it("só o Individual à venda no lançamento (Empresa fora), lançamento grátis", () => {
     expect(PLANS.filter((p) => p.sellable).map((p) => p.id)).toEqual(["individual"]);
     expect(PLANS.filter((p) => p.available).map((p) => p.id)).toEqual(["individual"]);
-    expect(AUTO_AGENDA_AVAILABLE).toBe(true);
+    // Agenda automática ainda não existe no app: fica "Em breve" (prancha meu plano e pacotes)
+    expect(AUTO_AGENDA_AVAILABLE).toBe(false);
     expect(LAUNCH_FREE).toBe(true);
   });
 

@@ -10,6 +10,11 @@ vi.mock("@/lib/tenant", () => {
   return { requireTenant: t, requireWritableTenant: t };
 });
 vi.mock("next/cache", () => ({ revalidatePath: vi.fn() }));
+// A Agenda automática está "Em breve" no plans.json; estes testes cobrem o caminho dela ligada.
+vi.mock("@/features/billing/plans.json", async (orig) => {
+  const mod = await orig<{ default: object }>();
+  return { default: { ...mod.default, autoAgendaAvailable: true } };
+});
 const gw = {
   createPreapproval: vi.fn(),
   getPreapproval: vi.fn(),
@@ -405,7 +410,11 @@ d("ações de assinatura do estabelecimento (Postgres real)", () => {
   });
 
   it("loadPlanView: off, courtesy, none, pending", async () => {
-    expect((await view.loadPlanView(T, "x@y.local", {})).state).toBe("off");
+    // O plano da conta vem em todo estado, inclusive com a cobrança desligada (Meu plano abre assim)
+    expect(await view.loadPlanView(T, "x@y.local", {})).toMatchObject({ state: "off", accountPlan: "individual" });
+    await admin`update tenants set plan = 'empresa' where id = ${T}`;
+    expect((await view.loadPlanView(T, "x@y.local", {})).accountPlan).toBe("empresa");
+    await admin`update tenants set plan = 'individual' where id = ${T}`;
     const on = { BILLING_ENABLED: "true" };
     // Teste já vencido e sem assinatura: "none" (o job leva a só consulta); o estado "trial" tem teste próprio
     await admin`update tenants set trial_ends_at = now() - interval '1 day' where id = ${T}`;
