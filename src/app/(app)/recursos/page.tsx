@@ -1,12 +1,14 @@
 import type { Metadata } from "next";
 import { eq } from "drizzle-orm";
 import { redirect } from "next/navigation";
+import { Suspense } from "react";
 import { PageShell } from "@/components/ui/PageShell";
 import { getDb, withTenant } from "@/db/client";
 import { tenants } from "@/db/schema";
 import { FeaturesPanel } from "@/features/salon/FeaturesPanel";
 import { getFeatures, markFeaturesSeen } from "@/features/salon/features";
 import { canAs } from "@/features/team/permissions";
+import { PageTourGate } from "@/features/tour/PageTourGate";
 import { requireTenantFor } from "@/lib/tenant";
 
 export const metadata: Metadata = { title: "Recursos do estabelecimento" };
@@ -27,8 +29,13 @@ export default async function RecursosPage() {
     }),
   ]);
   return (
-    <PageShell back title="Recursos do estabelecimento">
-      <FeaturesPanel plan={salon?.plan ?? "individual"} features={features} />
-    </PageShell>
+    <>
+      <PageShell back title="Recursos do estabelecimento">
+        <FeaturesPanel plan={salon?.plan ?? "individual"} features={features} />
+      </PageShell>
+      <Suspense fallback={null}>
+        <PageTourGate id="recursos" />
+      </Suspense>
+    </>
   );
 }
