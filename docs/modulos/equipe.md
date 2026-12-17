@@ -19,7 +19,7 @@
 - Telas: folha da profissional em Equipe (`team/ProClientsBlock`, só dona), sino e folha `/clientes?trazer=1`, passo "Trazer clientes" do primeiro acesso (profissional em salão com 2+ ativas) e cartão em Meu perfil (`contacts/ShareCard`).
 
 ## Próximas tasks que estendem
-- Limite de assentos (B7, ponto de ligação `assertSeatAvailable` em `features/team/core.ts`).
+- Limite de pessoas pelo plano: feito em 16/12 (`features/billing/seats.ts#assertSeatAvailable`, ver "Vagas pelo plano").
 
 ## Gerente com acesso restrito (segmento 1, Task 2)
 - Gerente (`admin`) = equipe (convidar, horários), agenda de todas, clientes e serviços. Sem dinheiro do salão nem Ajustes do salão. Matriz acima.
@@ -90,7 +90,7 @@
 ## Recursos do salão e plano (segmento 1, Task 3, migration 0079)
 - `tenant_features` (uma linha por salão, RLS `tenant_isolation` + FORCE): `commission_enabled`, `professional_sees_all_clients` (padrão false). Sem linha = padrões. `features/salon/features.ts`: `getFeatures(tx)` (além do RLS, filtra `tenant_id = app.tenant_id`: quem passa por cima do RLS não lê outro salão), `setFeatures(tx, patch)` (upsert parcial no salão ativo), `DEFAULT_FEATURES`.
 - `tenants.plan` (`individual` | `empresa`, padrão individual, sem trava até a cobrança) e `tenants.addon_agenda_automatica` (ligado à mão no /admin). `app_user` só tem `UPDATE (plan)`.
-- O salão vira Empresa sozinho: `team/core.createProfessional` e `activateProfessional` sobem o plano quando há 2+ profissionais ativas (`upgradePlanIfTeam`). Só sobe: desativar não volta. Backfill da 0079 fez o mesmo para quem já tinha 2+ ativas.
+- **Vagas pelo plano** (16/12): criar e reativar profissional passam por `billing/seats.ts#assertSeatAvailable`, na mesma transação e com a linha de `tenants` travada. Conta profissional **ativa**, não login: Individual 1; Empresa 3, 6 ou 10 pela faixa assinada (sem assinatura, 10); com descida agendada vale o menor (`seat-limit.ts`). Cheio devolve `BILLING_SEATS_FULL` com o limite em `field`. Quem já passou do limite não perde ninguém, só não adiciona. O plano **não muda mais sozinho** na 2ª ativa.
 - `/admin/uso` mostra a coluna Plano (só leitura, `usage-rules.planLabel`).
 - Testes: `tests/db/tenant-features.test.ts`, `tests/db/migration-0079.test.ts` (banco descartável `assist_mig0079_test`).
 

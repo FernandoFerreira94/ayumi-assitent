@@ -87,6 +87,7 @@ export const ERROR_MESSAGES = {
   BILLING_ALREADY_ACTIVE: "Você já tem uma assinatura ativa. Veja os detalhes em Ajustes > Plano.",
   BILLING_PLAN_UNAVAILABLE: "Esse plano ainda não está disponível para assinar.",
   BILLING_OFFER_USED: "Você já usou essa oferta.",
+  BILLING_SEATS_FULL: "Seu plano não tem vaga para mais uma pessoa. Veja os planos para aumentar a equipe.",
   BILLING_SEATS_EXCEED: "Sua equipe tem mais gente do que essa faixa comporta. Escolha uma faixa maior.",
   ACCOUNT_READ_ONLY: "Sua conta está só para consulta. Reative o plano para voltar a agendar.",
   NOT_BIRTHDAY: "Este cliente não faz aniversário hoje, então não dá para dar o presente agora.",
