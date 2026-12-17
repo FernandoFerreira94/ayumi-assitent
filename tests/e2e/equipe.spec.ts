@@ -9,7 +9,7 @@ test("dona adiciona profissional, gera o convite e desativa", async ({ page }) =
   await page.goto("/agenda");
   await (await abrirMenu(page)).getByRole("link", { name: "Equipe", exact: true }).click();
   await expect(page).toHaveURL(/\/equipe$/);
-  await expect(page.getByRole("heading", { name: "Equipe" })).toBeVisible();
+  await expect(page.getByRole("heading", { name: "Equipe", exact: true })).toBeVisible();
 
   await page.getByRole("button", { name: "Adicionar pessoa" }).click();
   const sheet = page.getByRole("dialog");
@@ -244,7 +244,7 @@ test("dona liga a comissão, define a Bia como parceira com 30% e vê Este mês"
 test("links antigos de Ajustes levam a Equipe e Recursos com a mesma query", async ({ page }) => {
   await page.goto("/ajustes/equipe?x=1");
   await expect(page).toHaveURL(/\/equipe\?x=1$/);
-  await expect(page.getByRole("heading", { name: "Equipe" })).toBeVisible();
+  await expect(page.getByRole("heading", { name: "Equipe", exact: true })).toBeVisible();
   await page.goto("/ajustes/recursos?y=2");
   await expect(page).toHaveURL(/\/recursos\?y=2$/);
 });
