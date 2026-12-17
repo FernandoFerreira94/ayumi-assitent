@@ -375,6 +375,27 @@ Banco, por nome e resultado:
 - [ ] **Step 7:** No ambiente de teste do Mercado Pago, pagar um Pix de plano, conferir o aviso `order` e guardar a evidência.
 - [ ] **Step 8:** Commit e PR 3 em rascunho. Migration em produção só com OK do Fernando.
 
+### Task R: Recebimento no painel (desenho em 17/12, aguarda OK para programar)
+
+Prancha: `Projetos/bubbly/prancha-recebimento-admin.html`. Entra antes de ligar a cobrança; não depende das Entregas 2 e 3.
+
+**Files:**
+- Create: migration `billing_receiver` (uma linha: conta MP, nome, final, acesso e renovação cifrados com a mesma rotina dos salões, `connected_at`, `last_error`), `src/features/billing/receiver.ts`, `src/app/admin/recebimento/page.tsx`, rota de retorno do OAuth do painel
+- Modify: `src/features/billing/mercadopago-billing.ts` (token vem de `receiver.ts`; a variável `MP_BILLING_ACCESS_TOKEN` vira reserva), menu do painel, `src/features/admin/audit.ts` (ações `billing_receiver_connected` e `billing_receiver_changed`)
+- Test: `tests/unit/billing-receiver.test.ts`, `tests/db/billing-receiver.test.ts`
+
+**Regras:**
+- Conectar por login do Mercado Pago (OAuth, `oauth-state.ts` como nos salões). Nenhum token digitado na tela.
+- Sem conta conectada vale a variável, como hoje.
+- Conectar e trocar pedem o código do autenticador do painel e gravam no histórico de segurança.
+- Troca recusada enquanto houver assinatura no cartão (`mp_preapproval_id` ativo) ligada à conta atual: cada uma pertence à conta em que nasceu. O Pix passa à conta nova na próxima cobrança.
+- Renovação do acesso antes de vencer (180 dias); recusa (401/403) grava `last_error`, mostra faixa no painel e manda notificação ao admin.
+
+- [ ] **Step 1:** OK do Fernando na prancha.
+- [ ] **Step 2:** Testes que falham: sem linha usa a variável; com linha usa o token salvo; troca com preapproval ativo devolve `BILLING_RECEIVER_LOCKED`; 401 grava `last_error`.
+- [ ] **Step 3:** Implementar. Migration em produção só com OK do Fernando.
+- [ ] **Step 4:** No ambiente de teste do Mercado Pago, conectar uma conta de teste e criar uma assinatura por ela. Commit e PR em rascunho.
+
 ## Antes de ligar a cobrança
 
 - [ ] Fernando marca o evento de Orders na aplicação "Bubbly Assinaturas", no painel do Mercado Pago.
