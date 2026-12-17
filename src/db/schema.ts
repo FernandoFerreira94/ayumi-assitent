@@ -1343,6 +1343,22 @@ export const billingPayments = pgTable("billing_payments", {
   createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
 });
 
+/** Conta do Mercado Pago que recebe as assinaturas (0150). Linha única, só o servidor lê; tokens cifrados. */
+export const billingReceiver = pgTable("billing_receiver", {
+  id: boolean("id").primaryKey().default(true),
+  mpUserId: text("mp_user_id").notNull(),
+  displayName: text("display_name"),
+  accountHint: text("account_hint").notNull(),
+  accessToken: text("access_token").notNull(),
+  refreshToken: text("refresh_token"),
+  expiresAt: timestamp("expires_at", { withTimezone: true }).notNull(),
+  liveMode: boolean("live_mode").notNull(),
+  connectedAt: timestamp("connected_at", { withTimezone: true }).notNull().defaultNow(),
+  updatedAt: timestamp("updated_at", { withTimezone: true }).notNull().defaultNow(),
+  lastError: text("last_error"),
+  lastErrorAt: timestamp("last_error_at", { withTimezone: true }),
+});
+
 /** Cortesia por período (0124): usa tudo sem pagar e a cobrança volta no fim. Uma `cancel_offer` por assinatura. */
 export const billingCourtesyGrants = pgTable("billing_courtesy_grants", {
   id: uuid("id").primaryKey().defaultRandom(),
