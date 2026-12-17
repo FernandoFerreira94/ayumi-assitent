@@ -222,15 +222,9 @@ test("Mensagens: ao abrir uma mensagem a lista sai e ficam o editor e o celular 
   const aviso = page.getByRole("region", { name: "Editar 1º aviso" });
   await expect(aviso).toBeVisible();
   await expect(page.getByRole("region", { name: "Lembretes" })).toHaveCount(0);
-  await aviso.getByRole("textbox", { name: "Texto da mensagem" }).fill("Oi, {nome}! Amanhã tem {servico} às {hora} 💅");
+  await aviso.getByRole("textbox", { name: "Mensagem" }).fill("Oi, {nome}! Amanhã tem {servico} às {hora} 💅");
   // O balão marcado no celular muda enquanto digita
   await expect(phone.getByText(/Oi, Maria! Amanhã tem Alongamento às 14:30 💅/)).toBeVisible();
-  // Respostas no mesmo editor: a aba escolhe o que ela responde e o celular mostra a resposta em edição
-  const respostas = aviso.getByRole("region", { name: "Respostas do cliente" });
-  await respostas.getByRole("radio", { name: "Reagendar" }).click();
-  await respostas.getByRole("textbox", { name: "Texto da resposta Reagendar" }).fill("Claro! Qual dia fica bom?");
-  await expect(phone.getByText("Claro! Qual dia fica bom?")).toBeVisible();
-  await expect(phone.getByText("2", { exact: true })).toBeVisible();
   await phone.getByRole("radio", { name: "Já confirmou" }).click();
   await expect(phone.getByText("Oi, Maria! Amanhã tem Alongamento às 14:30 💅", { exact: true })).toBeVisible();
 
@@ -240,6 +234,16 @@ test("Mensagens: ao abrir uma mensagem a lista sai e ficam o editor e o celular 
   await expect(discard).toBeVisible();
   await discard.getByRole("button", { name: "Descartar" }).click();
   await expect(page.getByRole("region", { name: "Lembretes" })).toBeVisible();
+
+  // Respostas na própria linha: o celular mostra o número e o texto em edição
+  await page.getByRole("button", { name: "Editar Respostas do cliente" }).click();
+  const respostas = page.getByRole("region", { name: "Editar Respostas do cliente" });
+  await respostas.getByRole("button", { name: "Editar Reagendar" }).click();
+  await respostas.getByRole("textbox", { name: "Resposta Reagendar" }).fill("Claro! Qual dia fica bom?");
+  await expect(phone.getByText("Claro! Qual dia fica bom?")).toBeVisible();
+  await expect(phone.getByText("2", { exact: true })).toBeVisible();
+  await respostas.getByRole("button", { name: "‹ Respostas do cliente" }).click();
+  await page.getByRole("button", { name: "Todas as mensagens" }).click();
 
   await page.getByRole("button", { name: "Editar Remarcação" }).click();
   await expect(page.getByRole("region", { name: "Editar Remarcação" })).toBeVisible();

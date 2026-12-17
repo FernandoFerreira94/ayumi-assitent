@@ -71,7 +71,7 @@ test.describe("conta nova", () => {
     await expect(page.getByText("5 de 9")).toBeVisible();
     await expect(page.getByText("Assim o cliente recebe o lembrete")).toHaveCount(0);
     await page.getByRole("button", { name: "Ver e editar mensagens" }).click();
-    await expect(page.getByText("Assim o cliente recebe o lembrete")).toBeVisible();
+    await expect(page.getByRole("region").first()).toHaveAccessibleName("Ao agendar");
     if (process.env.SHOT_DIR)
       await page.screenshot({ path: `${process.env.SHOT_DIR}/entrada-mensagens.png`, fullPage: true });
     await page.getByRole("button", { name: "Continuar", exact: true }).click();
