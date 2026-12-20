@@ -58,6 +58,14 @@ describe("TeamList com ?p=", () => {
     expect(within(sheet).getByRole("region", { name: "Perfil de Lu" })).toBeInTheDocument();
   });
 
+  // Bug: a folha do perfil rolava nela mesma; o vaul põe touch-action: none na folha e o iPhone travava a rolagem
+  it("no celular, a rolagem do perfil fica num filho da folha, não na folha", async () => {
+    list("p-lu");
+    const sheet = await screen.findByRole("dialog");
+    expect(sheet.className).not.toMatch(/overflow-y-auto/);
+    expect(within(sheet).getByTestId("team-sheet-scroll").className).toMatch(/overflow-y-auto/);
+  });
+
   it("aluguel: o faturamento dela não aparece (valor nulo, sem quebrar a lista)", () => {
     const month = {
       services: 3,

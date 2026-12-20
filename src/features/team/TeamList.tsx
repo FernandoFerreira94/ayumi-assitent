@@ -4,7 +4,7 @@ import { useRouter } from "next/navigation";
 import { useState } from "react";
 import { Drawer } from "vaul";
 import { notify } from "@/components/feedback/toast";
-import { SidePanelClose, sheetClass, useSheetSide } from "@/components/ui/AdaptiveSheet";
+import { SHEET_SCROLL, SidePanelClose, sheetClass, useSheetSide } from "@/components/ui/AdaptiveSheet";
 import { Icon } from "@/components/ui/Icon";
 import { openNewAppointment } from "@/features/appointments/QuickBook";
 import { DEFAULT_HOURS, type Day } from "@/features/hours/slots";
@@ -215,71 +215,74 @@ export function TeamList({
           <Drawer.Content
             className={sheetClass(
               side,
-              "fixed inset-x-0 bottom-0 mx-auto max-h-[min(86dvh,calc(100dvh-env(safe-area-inset-top)-28px))] max-w-[520px] overflow-y-auto rounded-t-3xl px-5 pb-[max(env(safe-area-inset-bottom),20px)] pt-4 outline-none",
+              "fixed inset-x-0 bottom-0 mx-auto max-h-[min(86dvh,calc(100dvh-env(safe-area-inset-top)-28px))] max-w-[520px] rounded-t-3xl px-5 pt-4 outline-none",
               current
-                ? "sheet sheet-solid z-50"
+                ? "sheet sheet-solid z-50 flex flex-col"
                 : sheet?.kind === "new"
-                  ? "sheet z-50 md:!w-[min(760px,100vw)]"
-                  : "sheet z-50",
+                  ? "sheet z-50 flex flex-col md:!w-[min(760px,100vw)]"
+                  : "sheet z-50 flex flex-col",
             )}
           >
             <SidePanelClose />
-            <Drawer.Handle className="mb-3 md:hidden" />
-            {sheet?.kind === "profile" && current ? (
-              <Drawer.Title className="sr-only">{current.name}</Drawer.Title>
-            ) : sheet?.kind === "pro" && current ? (
-              <Drawer.Title className="flex items-center gap-3 pb-3 text-xl font-bold">
-                <Dot name={current.name} color={current.color} photoUrl={current.photoUrl} />
-                <span className="min-w-0 flex-1 truncate">{current.name}</span>
-                <RoleBadge role={badgeOf(current)} />
-              </Drawer.Title>
-            ) : (
-              <Drawer.Title className="flex items-center gap-3 pb-3 text-xl font-bold">
-                {sheet?.kind === "new" ? (
-                  <span
-                    aria-hidden="true"
-                    className="grid size-10 place-items-center rounded-2xl bg-primary text-white"
-                  >
-                    <Icon name="userPlus" size={20} />
-                  </span>
-                ) : null}
-                {sheet?.kind === "new" ? "Adicionar pessoa" : "Convidar gerente"}
-              </Drawer.Title>
-            )}
-            <Drawer.Description className="sr-only">Equipe do estabelecimento</Drawer.Description>
-            {sheet?.kind === "new" ? (
-              <NewForm
-                key={key}
-                salonWeek={salonWeek}
-                canAddAdmin={canInviteAdmin}
-                seats={{ billingOn, canManage: viewer === "owner" }}
-                onDone={done}
-                onChanged={() => router.refresh()}
-              />
-            ) : null}
-            {sheet?.kind === "admin" ? (
-              <div className="grid gap-3 pb-2">
-                <p className="text-sm font-semibold text-muted">
-                  O gerente vê e edita a agenda de todos, mas não mexe em plano nem exclui o estabelecimento.
-                </p>
-                <InvitePanel key={key} target={{ role: "admin" }} onChanged={() => router.refresh()} />
-              </div>
-            ) : null}
-            {sheet?.kind === "profile" && current ? profile(current) : null}
-            {sheet?.kind === "pro" && current ? (
-              <ProfessionalSheet
-                key={key}
-                pro={current}
-                viewer={viewer}
-                commissionEnabled={commissionEnabled}
-                monthLabel={monthLabel}
-                others={actives.filter((a) => a.id !== current.id)}
-                focus={sheet.focus}
-                billingOn={billingOn}
-                onDone={done}
-                onChanged={() => router.refresh()}
-              />
-            ) : null}
+            <Drawer.Handle className="mb-3 shrink-0 md:hidden" />
+            {/* A rolagem fica num filho: o vaul põe touch-action: none na folha e, se ela mesma rolar, o iPhone trava */}
+            <div data-testid="team-sheet-scroll" className={`${SHEET_SCROLL} !px-0`}>
+              {sheet?.kind === "profile" && current ? (
+                <Drawer.Title className="sr-only">{current.name}</Drawer.Title>
+              ) : sheet?.kind === "pro" && current ? (
+                <Drawer.Title className="flex items-center gap-3 pb-3 text-xl font-bold">
+                  <Dot name={current.name} color={current.color} photoUrl={current.photoUrl} />
+                  <span className="min-w-0 flex-1 truncate">{current.name}</span>
+                  <RoleBadge role={badgeOf(current)} />
+                </Drawer.Title>
+              ) : (
+                <Drawer.Title className="flex items-center gap-3 pb-3 text-xl font-bold">
+                  {sheet?.kind === "new" ? (
+                    <span
+                      aria-hidden="true"
+                      className="grid size-10 place-items-center rounded-2xl bg-primary text-white"
+                    >
+                      <Icon name="userPlus" size={20} />
+                    </span>
+                  ) : null}
+                  {sheet?.kind === "new" ? "Adicionar pessoa" : "Convidar gerente"}
+                </Drawer.Title>
+              )}
+              <Drawer.Description className="sr-only">Equipe do estabelecimento</Drawer.Description>
+              {sheet?.kind === "new" ? (
+                <NewForm
+                  key={key}
+                  salonWeek={salonWeek}
+                  canAddAdmin={canInviteAdmin}
+                  seats={{ billingOn, canManage: viewer === "owner" }}
+                  onDone={done}
+                  onChanged={() => router.refresh()}
+                />
+              ) : null}
+              {sheet?.kind === "admin" ? (
+                <div className="grid gap-3 pb-2">
+                  <p className="text-sm font-semibold text-muted">
+                    O gerente vê e edita a agenda de todos, mas não mexe em plano nem exclui o estabelecimento.
+                  </p>
+                  <InvitePanel key={key} target={{ role: "admin" }} onChanged={() => router.refresh()} />
+                </div>
+              ) : null}
+              {sheet?.kind === "profile" && current ? profile(current) : null}
+              {sheet?.kind === "pro" && current ? (
+                <ProfessionalSheet
+                  key={key}
+                  pro={current}
+                  viewer={viewer}
+                  commissionEnabled={commissionEnabled}
+                  monthLabel={monthLabel}
+                  others={actives.filter((a) => a.id !== current.id)}
+                  focus={sheet.focus}
+                  billingOn={billingOn}
+                  onDone={done}
+                  onChanged={() => router.refresh()}
+                />
+              ) : null}
+            </div>
           </Drawer.Content>
         </Drawer.Portal>
       </Drawer.Root>
@@ -350,8 +353,14 @@ function NewForm({
 
   if (role === "professional")
     return (
-      <NewProfessionalForm salonWeek={salonWeek} seats={seats} onDone={onDone} onChanged={onChanged} rolePicker={picker} />
-    );;
+      <NewProfessionalForm
+        salonWeek={salonWeek}
+        seats={seats}
+        onDone={onDone}
+        onChanged={onChanged}
+        rolePicker={picker}
+      />
+    );
 
   return (
     <div className="grid gap-3 pb-2">
