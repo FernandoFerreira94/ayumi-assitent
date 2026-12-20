@@ -5,7 +5,8 @@ describe("Bolha nas datas comemorativas (o dia e os 3 antes)", () => {
   it.each([
     ["2026-11-10", null],
     ["2026-12-01", null],
-    ["2026-12-21", null],
+    ["2026-12-20", null],
+    ["2026-12-21", "natal"],
     ["2026-12-22", "natal"],
     ["2026-12-25", "natal"],
     ["2026-12-26", null],
