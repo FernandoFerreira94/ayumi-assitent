@@ -169,6 +169,11 @@
 - Papel nas ações vindas da main: `billing/*`, `savePublicSettings`, `togglePublicBooking` e `savePackageNudge` = só a dona (`billing.manage` / `salon.settings`); aprovar/recusar pedido do link e lista de espera = dona e gerente (`agenda.edit`). Ações públicas (`/s/[slug]`) não têm login (o salão vem do slug) e as de admin do Bubbly seguem com `requireAdmin`. Receita (`saveRecipeAction`) já checava `canEditRecipe`; fichas ficam liberadas a quem gerencia clientes.
 - Desconectar o Google de uma profissional apaga os blocos dela; os vínculos cliente-contato (`clients.google_*`, do salão, sem coluna de profissional) só são esquecidos quando não resta nenhuma conta Google no salão.
 
+## Folha da profissional: "Como trabalha" (pagamentos da equipe)
+- Só a dona vê: vínculo (Funcionária, Parceira, Aluguel do espaço), "Pagar a cada" (`setProfessionalPeriod`; escolher o padrão do salão grava null; só com a comissão ligada), "Cliente paga em" e "Como recebe". No aluguel: aviso de privacidade e "Este mês" sem o "Recebido" (o faturamento é dela). Os valores nem saem do servidor: `team/commission.monthSummaryOf` manda `receivedCents`, `professionalCents` e `salonCents` como null no aluguel (a tabela da Equipe mostra "—").
+- "Cliente paga em" usa `team/payout.ownPixKey`, a mesma regra de `payments/receiver.receiverOf`: aluguel com Pix em "Como recebe" = Pix dela; o resto = conta do salão.
+- `saveMyPix(chave)`: quem aluga grava a própria chave em Meus números (`payroll.own`, profissional do login, só vínculo `rent`, chave reconhecida por `wallet/pix-brcode.normalizePixKey`). Nos outros vínculos "Como recebe" é só da dona (`savePayout`).
+
 
 ## Recepção (13/12, migration 0139)
 - Papel `reception` em `memberships.role` e `team_invites.role`; profissional ligada é opcional ("Também atende clientes"). Cor teal `#0f8b8d`.
@@ -183,6 +188,15 @@
 - `professionals.can_own_offers` ("Pode criar os próprios pacotes e promoções"): grupo "Planos" da `ProfessionalSheet`, gravada por `saveTerms` (só a dona). null = segue o vínculo (parceira e aluguel podem, CLT não).
 - `/planos` saiu de `HIDDEN_FOR_PROFESSIONAL`: página e menu usam `canOpenPlans(role, chave)` (`menu-data.ownsOffers`). Regras em `carteira.md`, "Escopo por profissional".
 - Desligar a chave ou desativar a profissional pausa ofertas (`features/wallet/offer-actor.ts`).
+
+## Cadastro completo, convite automático e primeiro acesso (13/12, migration 0143)
+
+- Folha "Novo profissional" (`team/NewProfessionalForm.tsx`) → `actions.addProfessionalFull`: perfil (`professionals.full_name`, `birth_date`, `instagram`, `phone_e164`, `email`, `profession`, `photo`), vínculo (sem marcar `terms_saved_at`), horários (CLT copia o expediente do salão) e convite. Regras puras em `team/profile.ts`. Telefone repetido entre ativos = `PHONE_IN_TEAM`; número do salão = `PHONE_IS_SALON`.
+- Convite pelo WhatsApp do salão (`team/invite-send.ts`), fora da transação. A entrega volta pelo webhook (`team_invites.external_id` e `delivery`; `messaging/delivery.applyDelivery`). `InviteResult.tsx`: enviado com tiques, ou "Não chegou" (corrigir número, Abrir WhatsApp, Copiar link). `resendInvite` gera token novo e apaga o anterior.
+- Foto: `PhotoPicker` reduz no aparelho; `setProfessionalPhoto` (quem gerencia a equipe ou o próprio); leitura em `/api/equipe/foto/[id]`.
+- Primeiro acesso em `/boas-vindas` (`team/setup/ProfessionalSetupFlow.tsx`, `team/setup-actions.ts`): o layout do app manda para lá o papel `professional` com `setup_done_at` nulo (`core.needsSetup`), menos em conta só para consulta. Passos: dados, Pix (grava "Como recebe"; a dona recebe push quando muda), horário e serviços (CLT só leitura), pronto (push "entrou na equipe"). A 0143 marcou quem já tinha login.
+- Pendências: serviços por profissional ainda não existem (o passo mostra os do salão, só leitura); o profissional não tem tela para trocar o Pix depois.
+- Testes: `tests/db/migration-0143.test.ts`, `team-add-full.test.ts`, `professional-setup.test.ts`, `tests/unit/team-profile.test.ts`, `new-professional-form.test.tsx`, `invite-result.test.tsx`, `invite-mismatch.test.tsx`, `professional-setup-flow.test.tsx`; e2e em `tests/e2e/equipe.spec.ts`.
 
 ## Lista com resumo e perfil (13/12)
 - Spec e plano: `docs/superpowers/specs/2026-12-13-equipe-lista-perfil-design.md` (variação B da prancha). Sem migration.

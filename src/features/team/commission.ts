@@ -3,6 +3,7 @@ import type { Tx } from "@/db/client";
 import { paidCentsOf } from "@/features/wallet/core";
 import { monthRange } from "@/features/finance/period";
 import { todayStr } from "@/lib/dates";
+import { owedCents } from "@/features/payroll/compute";
 import { rentDue, shareOf, type Bond, type Terms } from "./terms";
 
 export type CommissionRow = {
@@ -13,6 +14,8 @@ export type CommissionRow = {
   services: number;
   /** Valor recebido: pago dos concluídos (desconto e sessão de pacote já reduzem) + sinal retido das faltas */
   receivedCents: number;
+  /** Parte do recebido que caiu na conta do salão (`payee = salon`) */
+  heldCents: number;
   professionalCents: number;
   salonCents: number;
   /** Aluguel do período (dias, semanas ou meses com atendimento concluído) */
@@ -26,6 +29,31 @@ export type CommissionRow = {
   balanceCents: number;
 };
 
+/** Resumo do mês de uma profissional na Equipe (só a dona recebe). Os três valores vêm null no aluguel. */
+export type MonthSummary = Pick<
+  CommissionRow,
+  "services" | "rentCents" | "salaryCents" | "workedDays" | "direction" | "balanceCents"
+> & { receivedCents: number | null; professionalCents: number | null; salonCents: number | null };
+
+/**
+ * O que da linha de comissão vai para o navegador da dona. No aluguel o dinheiro dos clientes é privado da
+ * profissional (D1): só saem o aluguel, o saldo (o que o salão segurou menos o aluguel) e as contagens.
+ */
+export function monthSummaryOf(row: CommissionRow): MonthSummary {
+  const hers = row.bond === "rent";
+  return {
+    services: row.services,
+    receivedCents: hers ? null : row.receivedCents,
+    professionalCents: hers ? null : row.professionalCents,
+    salonCents: hers ? null : row.salonCents,
+    rentCents: row.rentCents,
+    salaryCents: row.salaryCents,
+    workedDays: row.workedDays,
+    direction: row.direction,
+    balanceCents: row.balanceCents,
+  };
+}
+
 type Raw = {
   id: string;
   name: string;
@@ -38,10 +66,16 @@ type Raw = {
   payout_to: Terms["payoutTo"];
   services: number;
   received: number;
+  held: number;
   days: string[];
 };
 
 const num = (v: string | null) => (v == null ? null : Number(v));
+
+/** O que um atendimento concluído ou falta (alias `a`) conta: o pago do concluído ou o sinal retido da falta. */
+export const baseCentsOf = (payee?: "salon") => sql`case when a.status = 'done' then ${paidCentsOf(sql`a.id`, payee)}
+  else coalesce((select sum(l.amount_cents) from client_ledger l where l.appointment_id = a.id and l.kind = 'retained'
+                 ${payee ? sql`and l.payee = ${payee}` : sql``}), 0) end`;
 
 /**
  * Comissão de cada profissional no período `[from, to)` (consulta agregada, sem tabela de resumo). Entram as
@@ -64,9 +98,8 @@ export async function commissionsInRange(
     select p.id, p.display_name as name, p.bond, p.commission_pct, p.salon_pct, p.salary_cents, p.rent_cents,
       p.rent_period, p.payout_to,
       (count(a.id) filter (where a.status = 'done'))::int as services,
-      coalesce(sum(case when a.status = 'done' then ${paidCentsOf(sql`a.id`)}
-        else coalesce((select sum(l.amount_cents) from client_ledger l
-                       where l.appointment_id = a.id and l.kind = 'retained'), 0) end), 0)::int as received,
+      coalesce(sum(${baseCentsOf()}), 0)::int as received,
+      coalesce(sum(${baseCentsOf("salon")}), 0)::int as held,
       -- dias trabalhados com uma semana de folga em cada ponta: a semana do aluguel é do mês da quinta dela
       coalesce((select array_agg(distinct to_char(x.starts_at at time zone 'America/Sao_Paulo', 'YYYY-MM-DD'))
         from appointments x where x.professional_id = p.id and x.status = 'done'
@@ -95,15 +128,14 @@ export async function commissionsInRange(
     };
     const share = shareOf(terms, r.received);
     const rentCents = rentDue(terms, r.days, period);
-    // Dinheiro no salão: deve a parte dela, menos o aluguel. Na conta dela: ela deve a parte do salão e o aluguel.
-    const balanceCents =
-      terms.payoutTo === "salon" ? share.professionalCents - rentCents : -(share.salonCents + rentCents);
+    const balanceCents = owedCents({ bond: r.bond, shareCents: share.professionalCents, rentCents, heldCents: r.held });
     return {
       professionalId: r.id,
       name: r.name,
       bond: r.bond,
       services: r.services,
       receivedCents: r.received,
+      heldCents: r.held,
       ...share,
       rentCents,
       salaryCents: r.salary_cents,
@@ -115,8 +147,7 @@ export async function commissionsInRange(
 }
 
 /**
- * Troca o aluguel da linha por outro (o do fechamento) e refaz o saldo. O aluguel entra no saldo com o mesmo sinal
- * nos dois destinos de pagamento, então basta somar a diferença.
+ * Troca o aluguel da linha por outro (o do fechamento) e refaz o saldo: o aluguel só subtrai, basta somar a diferença.
  */
 export function withRent(row: CommissionRow, rentCents: number): CommissionRow {
   const balanceCents = row.balanceCents + row.rentCents - rentCents;

@@ -25,7 +25,7 @@ export default async function GestaoPage({ searchParams }: PageProps<"/gestao">)
   if (activePros < 2) redirect(me.role === "owner" ? "/financeiro" : "/agenda");
 
   const { p } = await searchParams;
-  // Só a dona com a comissão ligada vê o fechamento; ele também define o período da página (em aberto e o último fechado)
+  // Só a dona com a comissão ligada: o fechamento (em Pagamentos > Equipe) define o período da página
   const payroll = await loadPayroll(me);
   const period = resolvePeriod(
     typeof p === "string" ? p : undefined,

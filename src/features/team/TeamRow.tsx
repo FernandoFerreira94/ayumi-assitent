@@ -87,7 +87,7 @@ export function TeamRow({
         selected ? "bg-surface ring-2 ring-primary" : "hover:bg-soft/50"
       } ${t.active ? "" : "opacity-55"}`}
     >
-      <Dot name={t.name} color={t.color} />
+      <Dot name={t.name} color={t.color} photoUrl={t.photoUrl} />
       <span className="min-w-0 flex-1">
         <span className="flex items-center gap-1.5">
           <b className="truncate">{t.name}</b>

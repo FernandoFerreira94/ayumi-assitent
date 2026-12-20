@@ -7,6 +7,8 @@ import { ERROR_MESSAGES } from "@/lib/errors";
 import { InviteConfirm, InviteLeave } from "./InviteConfirm";
 import { InviteStart } from "./InviteStart";
 
+const BOND_LABEL = { employee: "CLT", partner: "Parceria", rent: "Aluguel de espaço" } as const;
+
 export const metadata: Metadata = { title: "Convite", robots: { index: false } };
 
 /**
@@ -29,8 +31,9 @@ export default async function ConvitePage({ params }: { params: Promise<{ token:
           ? ERROR_MESSAGES.INVITE_HAS_SALON
           : null;
 
-  const who =
-    invite?.role === "professional" && invite.professionalName
+  const who = invite?.profession
+    ? `como ${invite.profession}${invite.bond ? ` (${BOND_LABEL[invite.bond]})` : ""}`
+    : invite?.role === "professional" && invite.professionalName
       ? `como ${invite.professionalName}`
       : invite?.role === "admin"
         ? "como gerente"
@@ -62,15 +65,20 @@ export default async function ConvitePage({ params }: { params: Promise<{ token:
               {who ? `Você vai entrar ${who}. ` : ""}A conta {session.user.email} passa a ver a agenda deste estabelecimento.
             </p>
           </div>
-          <InviteConfirm token={token} />
+          <InviteConfirm token={token} expected={invite!.email} current={session.user.email} />
         </>
       ) : (
         <>
           <div className="grid gap-1 text-center">
             <p className="text-2xl font-bold">Você recebeu um convite!</p>
             <p className="text-base font-semibold text-muted">
-              Entre na agenda do {invite!.salon} {who}. Depois de entrar, você confirma o convite.
+              {invite!.salon} quer você na equipe {who}. Depois de entrar, você confirma o convite.
             </p>
+            {invite!.email ? (
+              <p className="mx-auto mt-2 break-all rounded-full bg-soft px-4 py-2 text-sm font-bold text-primary-text">
+                Entre com {invite!.email}
+              </p>
+            ) : null}
           </div>
           <InviteStart token={token} />
         </>

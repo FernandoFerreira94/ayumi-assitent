@@ -38,8 +38,12 @@ export function periodContaining(date: string, kind: PayrollPeriodKind, anchor: 
   return { start: `${ym}-01`, end: monthEnd(date) };
 }
 
+/** Sem fechamento anterior não se volta mais que isto: o histórico antigo pode já ter sido pago por fora. */
+const FIRST_PERIOD_LOOKBACK_DAYS = 62;
+
 /**
- * Próximo período a fechar. Depois de uma troca de regra o primeiro pode ser mais curto, mas começa sempre no dia
+ * Próximo período a fechar. Sem fechamento anterior, é o da primeira atividade (`firstActivity`; sem ela, o de hoje).
+ * Depois de uma troca de regra o primeiro pode ser mais curto, mas começa sempre no dia
  * seguinte ao último fechado: sem buraco e sem sobreposição.
  */
 export function nextOpenPeriod(
@@ -47,8 +51,13 @@ export function nextOpenPeriod(
   today: string,
   kind: PayrollPeriodKind,
   anchor: string | null,
+  firstActivity: string | null,
 ): Period {
-  if (!lastClosedEnd) return periodContaining(today, kind, anchor);
+  if (!lastClosedEnd) {
+    const floor = addDays(today, -FIRST_PERIOD_LOOKBACK_DAYS);
+    const first = firstActivity && firstActivity < today ? firstActivity : today;
+    return periodContaining(first > floor ? first : floor, kind, anchor);
+  }
   const start = addDays(lastClosedEnd, 1);
   return { start, end: periodContaining(start, kind, anchor).end };
 }
@@ -59,6 +68,10 @@ export const isClosable = (p: Period, today: string) => today > p.end;
 const MONTHS = ["jan", "fev", "mar", "abr", "mai", "jun", "jul", "ago", "set", "out", "nov", "dez"];
 const day = (d: string) => String(+d.slice(8, 10));
 const mon = (d: string) => MONTHS[+d.slice(5, 7) - 1]!;
+
+/** "31 dez"; com o ano quando não é o de `today`. */
+export const dayLabel = (d: string, today: string) =>
+  `${day(d)} ${mon(d)}${d.startsWith(today.slice(0, 4)) ? "" : ` ${d.slice(0, 4)}`}`;
 
 /** "1 a 15 dez", "24 nov a 7 dez"; com o ano ("16 a 31 dez 2025") quando o período sai do ano de `today`. */
 export function periodLabel(p: Period, today: string): string {

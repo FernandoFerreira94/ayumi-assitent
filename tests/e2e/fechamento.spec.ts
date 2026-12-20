@@ -4,7 +4,7 @@ import { nextOpenPeriod, periodLabel } from "../../src/features/payroll/period";
 import { expect, test } from "./fixtures";
 import { entrarComo, salaoComBia } from "./salao";
 
-/* Segmento 2B: a dona fecha a quinzena e paga com comprovante; a profissional vê "Recebido" e o recibo; a gerente não vê nada. */
+/* Segmento 2B: a dona paga a quinzena pela aba Equipe, com comprovante; a profissional vê "Recebido" e o recibo; a gerente não vê nada. */
 
 // PNG 1x1: o navegador reduz e reenvia como JPEG, então o comprovante cobre o caminho do canvas também
 const PNG_1X1 = Buffer.from(
@@ -12,14 +12,13 @@ const PNG_1X1 = Buffer.from(
   "base64",
 );
 
-test("dona fecha a quinzena e paga com comprovante; a profissional vê Recebido e o recibo; a gerente não vê", async ({
+test("dona paga a quinzena pela aba Equipe, com comprovante; a profissional vê Recebido e o recibo; a gerente não vê", async ({
   page,
   browser,
 }) => {
   test.slow(); // fluxo longo: três logins, fechamento, pagamento com imagem e recibo (perto de 30 s com 8 workers)
   const sql = postgres(process.env.DATABASE_URL!, { max: 1 });
   const { nome, tid, bia } = await salaoComBia(page, sql, "19");
-  const primeiro = nome.split(" ")[0]!;
 
   // Recursos: liga a comissão e escolhe o fechamento Quinzenal
   await page.goto("/recursos");
@@ -39,7 +38,7 @@ test("dona fecha a quinzena e paga com comprovante; a profissional vê Recebido 
   await page.getByRole("button", { name: new RegExp(nome) }).click();
   const sheet = page.getByRole("dialog");
   await sheet.getByRole("button", { name: "Editar Vínculo" }).click();
-  await sheet.getByRole("radio", { name: /Parceria/ }).check();
+  await sheet.getByRole("radio", { name: /Parceira/ }).check();
   await sheet.getByLabel("Parte do estabelecimento").fill("30");
   await sheet.getByRole("radio", { name: "Pix", exact: true }).click();
   await sheet.getByLabel("Chave Pix").fill("bia@e2e.test");
@@ -53,7 +52,7 @@ test("dona fecha a quinzena e paga com comprovante; a profissional vê Recebido 
   const ultimoFechado = addDays(hoje, -40);
   const inicio = addDays(ultimoFechado, 1);
   // Como o app: o período aberto começa no dia seguinte ao último fechado e termina no fim da quinzena
-  const periodo = nextOpenPeriod(ultimoFechado, hoje, "semimonthly", null);
+  const periodo = nextOpenPeriod(ultimoFechado, hoje, "semimonthly", null, null);
   expect(periodo.start).toBe(inicio);
   expect(periodo.end < hoje).toBe(true);
   await sql`insert into payroll_closings (tenant_id, period_start, period_end, closed_by)
@@ -67,28 +66,27 @@ test("dona fecha a quinzena e paga com comprovante; a profissional vê Recebido 
   await sql`insert into client_ledger (tenant_id, client_id, appointment_id, kind, amount_cents, sessions)
     values (${tid}, ${cli}, ${atend}, 'payment', 10000, 0)`;
 
-  // Gestão: barra roxa, folha de conferência e fechamento
+  // Pagamentos > Equipe (atalho na Gestão): a folha confere, fecha o período e mostra o Pix
   await page.goto("/gestao");
-  const rotulo = periodLabel(periodo, hoje);
-  const barra = page.getByRole("region", { name: "Fechar período" });
-  await expect(barra).toContainText(`Fechar ${rotulo}`);
-  await barra.getByRole("button", { name: "Fechar", exact: true }).click();
-  const folha = page.getByRole("dialog", { name: `Fechar ${rotulo}` });
-  await expect(folha.getByRole("list", { name: "Profissionais do fechamento" })).toContainText(primeiro);
-  await folha.getByRole("button", { name: "Fechar período" }).click();
+  await page.getByRole("link", { name: /Pagar a equipe/ }).click();
+  await expect(page).toHaveURL(/aba=equipe/);
+  const proximos = page.getByRole("list", { name: "Próximos pagamentos" });
+  await expect(proximos).toContainText(periodLabel(periodo, hoje));
+  await proximos.getByRole("button", { name: new RegExp(nome) }).click();
+  const folha = page.getByRole("dialog", { name: `Pagar ${nome}` });
+  await folha.getByRole("button", { name: "Pagar R$ 70" }).click();
   await expect(page.getByText("Período fechado")).toBeVisible();
+  await expect(folha.getByRole("button", { name: "Copiar Pix copia e cola" })).toBeVisible();
 
   // Marca pago com comprovante
-  const fechamento = page.getByRole("list", { name: new RegExp(`^Fechamento ${rotulo}`) });
-  await expect(fechamento).toContainText("A pagar");
-  await fechamento.getByRole("button", { name: "Marcar pago" }).click();
-  const pagar = page.getByRole("dialog", { name: /^Pagar / });
+  await folha.getByRole("button", { name: "Já paguei: marcar como pago" }).click();
+  const pagar = page.getByRole("dialog", { name: new RegExp(`^Pagar ${nome} · `) });
   await expect(pagar).toContainText("Prefere: Pix · bia@e2e.test");
   await pagar.locator("#comprovante").setInputFiles({ name: "comprovante.png", mimeType: "image/png", buffer: PNG_1X1 });
   await pagar.getByRole("button", { name: "Confirmar pagamento" }).click();
   await expect(page.getByText("Pagamento registrado")).toBeVisible();
   await expect(pagar).toBeHidden();
-  await expect(fechamento).toContainText("Pago");
+  await expect(page.getByRole("list", { name: /^Pagos em / })).toContainText("Pago");
 
   const [linha] = await sql`select l.id, l.closing_id, l.status, l.total_cents, r.id as receipt_id
     from payroll_lines l left join payroll_receipts r on r.line_id = l.id
@@ -122,8 +120,9 @@ test("dona fecha a quinzena e paga com comprovante; a profissional vê Recebido 
   const ger = await ctxGer.newPage();
   await ger.goto("/gestao");
   await expect(ger.getByRole("heading", { name: "Gestão" }).first()).toBeVisible();
-  await expect(ger.getByRole("region", { name: "Fechar período" })).toHaveCount(0);
-  await expect(ger.getByRole("list", { name: /^Fechamento / })).toHaveCount(0);
+  await expect(ger.getByRole("link", { name: /Pagar a equipe/ })).toHaveCount(0);
+  await ger.goto("/pagamentos?aba=equipe");
+  await expect(ger).toHaveURL(/\/agenda/, { timeout: 30_000 });
   // A página de impressão responde em streaming (loading.tsx): o 404 vem no corpo, não no status HTTP
   await ger.goto(urlRecibo);
   await expect(ger.getByRole("heading", { name: "Recibo de pagamento" })).toHaveCount(0);

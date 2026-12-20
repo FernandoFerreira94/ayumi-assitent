@@ -1,4 +1,5 @@
 import { fail, ok, type ActionResult } from "@/lib/errors";
+import type { Bond } from "./terms";
 
 /**
  * "Como recebe": como a dona paga cada profissional (Pix, dinheiro, transferência, outro) e o detalhe (chave Pix,
@@ -20,6 +21,13 @@ export function validatePayout(input: { method: PayoutMethod; details: string | 
   if (!details || details.length > max) return fail("VALIDATION", "details");
   return ok({ method: input.method, details });
 }
+
+/**
+ * A chave que recebe o sinal no lugar do salão (R2): só quem aluga, com Pix em "Como recebe". Null = o cliente paga
+ * ao salão. Uma regra só para o servidor (`receiverOf`) e para a folha da profissional.
+ */
+export const ownPixKey = (bond: Bond | null | undefined, p: Payout | null | undefined): string | null =>
+  bond === "rent" && p?.method === "pix" ? p.details?.trim() || null : null;
 
 export const PAYOUT_LABEL: Record<PayoutMethod, string> = {
   pix: "Pix",

@@ -55,7 +55,10 @@ export async function teamSetupState(actor: Actor & { tenantId: string }, now = 
     id: p.id,
     isOwner: p.id === ownerPro,
     hasLogin: members.some((m) => m.professionalId === p.id),
-    hasInvite: data.invites.some((i) => i.professionalId === p.id),
+    // Só conta o convite que chegou no celular (0143)
+    hasInvite: data.invites.some(
+      (i) => i.professionalId === p.id && (i.delivery === "delivered" || i.delivery === "read"),
+    ),
     termsSaved: p.termsSavedAt != null,
     hasHours: data.hours.has(p.id),
   }));

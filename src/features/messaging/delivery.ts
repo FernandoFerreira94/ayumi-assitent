@@ -1,7 +1,7 @@
 import "server-only";
 import { and, eq, sql } from "drizzle-orm";
 import { withTenant, type Tx } from "@/db/client";
-import { messages } from "@/db/schema";
+import { messages, teamInvites } from "@/db/schema";
 import { advances, deliveryFromEvolution, type Delivery } from "./delivery-state";
 
 export type DeliveryUpdate = { tenantId: string; externalId: string; delivery: Delivery };
@@ -43,11 +43,24 @@ export async function applyDelivery(u: DeliveryUpdate, now = new Date()): Promis
       .from(messages)
       .where(and(eq(messages.externalId, u.externalId), eq(messages.direction, "out")))
       .for("update");
-    if (!m) return "unknown";
+    if (!m) return applyInviteDelivery(tx, u, now);
     if (!advances((m.delivery as Delivery | null) ?? null, u.delivery)) return "kept";
     await tx.update(messages).set({ delivery: u.delivery, deliveryAt: now }).where(eq(messages.id, m.id));
     return "saved";
   });
+}
+
+/** O convite da equipe sai pelo mesmo WhatsApp, fora de `messages` (não é conversa de cliente). */
+async function applyInviteDelivery(tx: Tx, u: DeliveryUpdate, now: Date): Promise<"saved" | "kept" | "unknown"> {
+  const [i] = await tx
+    .select({ id: teamInvites.id, delivery: teamInvites.delivery })
+    .from(teamInvites)
+    .where(eq(teamInvites.externalId, u.externalId))
+    .for("update");
+  if (!i) return "unknown";
+  if (!advances(i.delivery, u.delivery)) return "kept";
+  await tx.update(teamInvites).set({ delivery: u.delivery, deliveryAt: now }).where(eq(teamInvites.id, i.id));
+  return "saved";
 }
 
 /** Espera antes da 2ª tentativa: o WhatsApp confirma em milissegundos, às vezes antes de o envio ser gravado. */
