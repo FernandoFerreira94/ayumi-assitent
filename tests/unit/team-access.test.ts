@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { canEditServices, canOpenPath, canOpenYearView, canEditSalon, canOpenPlans, canSeeDayMoney, canSeeMoney, canSkipReturn, managerRows } from "@/features/team/access";
+import { canEditOwnHours, canEditServices, canOpenPath, canOpenYearView, canEditSalon, canOpenPlans, canSeeDayMoney, canSeeMoney, canSkipReturn, managerRows } from "@/features/team/access";
 import { withQuery } from "@/lib/query";
 
 describe("telas por papel", () => {
@@ -126,5 +126,22 @@ describe("telas da recepção", () => {
     expect(canSeeDayMoney("reception")).toBe(false);
     expect(canEditServices("reception")).toBe(false);
     expect(canEditSalon("reception")).toBe(false);
+  });
+});
+
+describe("Meus números", () => {
+  it("é só da profissional", () => {
+    expect(canOpenPath("professional", "/meus-numeros")).toBe(true);
+    for (const r of ["owner", "admin", "reception"] as const) expect(canOpenPath(r, "/meus-numeros")).toBe(false);
+  });
+});
+
+describe("canEditOwnHours", () => {
+  it("só a CLT não edita o próprio expediente", () => {
+    expect(canEditOwnHours("professional", "employee")).toBe(false);
+    expect(canEditOwnHours("professional", "partner")).toBe(true);
+    expect(canEditOwnHours("professional", "rent")).toBe(true);
+    expect(canEditOwnHours("owner", "employee")).toBe(true);
+    expect(canEditOwnHours("owner", null)).toBe(true);
   });
 });

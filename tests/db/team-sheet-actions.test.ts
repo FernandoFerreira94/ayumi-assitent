@@ -49,7 +49,7 @@ d("folha da equipe: horários, nome e cor (Postgres real)", () => {
     [{ id: dona }] =
       await admin`insert into professionals (tenant_id, display_name, position) values (${T},'Dona',0) returning id`;
     [{ id: bia }] =
-      await admin`insert into professionals (tenant_id, display_name, position) values (${T},'Bia',1) returning id`;
+      await admin`insert into professionals (tenant_id, display_name, position, bond) values (${T},'Bia',1,'partner') returning id`;
     [{ id: alheia }] =
       await admin`insert into professionals (tenant_id, display_name, position) values (${X},'Alheia',0) returning id`;
   });
@@ -72,6 +72,16 @@ d("folha da equipe: horários, nome e cor (Postgres real)", () => {
     expect(await saveWorkingHours(null, form(dona))).toMatchObject({ ok: false, code: "FORBIDDEN" });
     expect(await saveWorkingHours(null, form(bia))).toMatchObject({ ok: false, code: "FORBIDDEN" });
     expect(await saveWorkingHours(null, form())).toMatchObject({ ok: true });
+  });
+
+  it("profissional CLT não grava o próprio horário (o estúdio define)", async () => {
+    await admin`update professionals set bond = 'employee' where id = ${bia}`;
+    try {
+      me = { userId: "p", tenantId: T, role: "professional", professionalId: bia };
+      expect(await saveWorkingHours(null, form())).toMatchObject({ ok: false, code: "FORBIDDEN" });
+    } finally {
+      await admin`update professionals set bond = 'partner' where id = ${bia}`;
+    }
   });
 
   it("profissional de outro salão: NOT_FOUND, nada gravado", async () => {

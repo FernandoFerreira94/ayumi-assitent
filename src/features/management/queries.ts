@@ -17,6 +17,8 @@ export type ProStats = {
   bond: Bond;
   /** Concluídos no período */
   done: number;
+  /** Valor (já com desconto e extra) dos concluídos no período, em centavos */
+  doneCents: number;
   noShow: number;
   /** Minutos agendados (concluídos, confirmados, faltas e a confirmar) que começam antes de `bookedUntil` */
   bookedMinutes: number;
@@ -39,11 +41,13 @@ export async function proStats(
     color: string | null;
     bond: Bond;
     done: number;
+    done_cents: number;
     no_show: number;
     booked: number;
   }>(sql`
     select p.id, p.display_name as name, p.color, p.bond,
       (count(a.id) filter (where a.status = 'done'))::int as done,
+      coalesce(sum(a.price_cents) filter (where a.status = 'done'), 0)::int as done_cents,
       (count(a.id) filter (where a.status = 'no_show'))::int as no_show,
       coalesce(sum(extract(epoch from a.ends_at - a.starts_at) / 60)
         filter (where a.starts_at < ${iso(bookedUntil)}::timestamptz), 0)::int as booked
@@ -61,6 +65,7 @@ export async function proStats(
     color: r.color,
     bond: r.bond,
     done: r.done,
+    doneCents: r.done_cents,
     noShow: r.no_show,
     bookedMinutes: r.booked,
   }));

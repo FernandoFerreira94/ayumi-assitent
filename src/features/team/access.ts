@@ -1,4 +1,5 @@
 import { can, type Role } from "./permissions";
+import type { Bond } from "./terms";
 
 /**
  * Telas que cada papel enxerga. Função pura: o menu esconde o item e a página redireciona.
@@ -24,8 +25,9 @@ const HIDDEN_FOR_PROFESSIONAL = [
   "/meu-caixa",
 ] as const;
 
-/** "Meus serviços" é da profissional; dona e gerente usam /servicos. */
+/** "Meus serviços" e "Meus números" são da profissional; dona e gerente usam /servicos e /gestao. */
 const ONLY_PROFESSIONAL = "/meus-servicos";
+const MY_NUMBERS = "/meus-numeros";
 
 /**
  * Gerente (segmento 1): sem dinheiro do salão (Financeiro, Planos, Pagamentos) e sem Ajustes do salão
@@ -43,6 +45,7 @@ const HIDDEN_FOR_ADMIN = [
   "/recursos",
   "/meu-caixa",
   ONLY_PROFESSIONAL,
+  MY_NUMBERS,
 ] as const;
 
 /** Recepção (balcão): nada com número do salão (inclusive Produtos, que mostra o vendido no mês) nem equipe. */
@@ -55,7 +58,7 @@ const HIDDEN_FOR_RECEPTION = [
 
 const HIDDEN: Partial<Record<Role, readonly string[]>> = {
   // Meu caixa é o caixa do balcão: a dona vê tudo no Financeiro
-  owner: ["/meu-caixa", ONLY_PROFESSIONAL],
+  owner: ["/meu-caixa", ONLY_PROFESSIONAL, MY_NUMBERS],
   professional: HIDDEN_FOR_PROFESSIONAL,
   admin: HIDDEN_FOR_ADMIN,
   reception: HIDDEN_FOR_RECEPTION,
@@ -95,6 +98,12 @@ export const canSkipReturn = (role: Role) => can(role, "finance.salon");
 
 /** Visão de ano do Calendário (contagem do salão todo no ano): só dona e gerente. */
 export const canOpenYearView = (role: Role) => role !== "professional";
+
+/**
+ * Expediente da própria agenda: a CLT segue o horário que o estúdio define (a dona ou a gerente mexem pela Equipe).
+ * Parceria e aluguel decidem o próprio. Só olha a profissional; os outros papéis não passam por esta regra.
+ */
+export const canEditOwnHours = (role: Role, bond: Bond | null) => !(role === "professional" && bond === "employee");
 
 /** Serviços: dona e gerente editam; profissional só visualiza. */
 export const canEditServices = (role: Role) => role === "owner" || role === "admin";

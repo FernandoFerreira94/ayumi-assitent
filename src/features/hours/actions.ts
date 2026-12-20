@@ -5,6 +5,7 @@ import { eq } from "drizzle-orm";
 import { withTenant } from "@/db/client";
 import { professionals } from "@/db/schema";
 import { fail, ok, type ActionResult } from "@/lib/errors";
+import { canEditOwnHours } from "@/features/team/access";
 import { canAs, ownAgendaId } from "@/features/team/permissions";
 import { writableOrReadOnly } from "@/lib/writable";
 import { saveHours } from "./core";
@@ -28,6 +29,14 @@ export async function saveWorkingHours(_prev: ActionResult | null, fd: FormData)
   const week = parsed.data;
   try {
     const saved = await withTenant(tenantId, async (tx) => {
+      // A CLT não muda o próprio horário (a tela trava, mas quem chama a ação direto também para aqui)
+      if (!picked && me.role === "professional" && professionalId) {
+        const [own] = await tx
+          .select({ bond: professionals.bond })
+          .from(professionals)
+          .where(eq(professionals.id, professionalId));
+        if (!canEditOwnHours(me.role, own?.bond ?? null)) return "forbidden" as const;
+      }
       // A profissional escolhida precisa ser deste salão (RLS em `professionals`)
       if (
         picked &&
@@ -37,6 +46,7 @@ export async function saveWorkingHours(_prev: ActionResult | null, fd: FormData)
       await saveHours(tx, tenantId, week, professionalId);
       return true;
     });
+    if (saved === "forbidden") return fail("FORBIDDEN");
     if (!saved) return fail("NOT_FOUND");
     revalidatePath("/ajustes", "layout");
     revalidatePath("/vagas");

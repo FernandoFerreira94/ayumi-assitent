@@ -4,19 +4,19 @@ import Link from "next/link";
 import { useEffect, useState } from "react";
 import { Icon } from "@/components/ui/Icon";
 import { payoutAction } from "../actions";
-import { payoutLabel, payoutNeedsSetup, type Payout } from "../payout";
+import { payoutLabel, payoutNeedsSetup, payoutNoticeForTeam, type PayoutFor } from "../payout";
 
 export const PAYOUT_SETTINGS = "/pagamentos?aba=configurar";
 
 // Uma busca serve todos os chips abertos ao mesmo tempo; vale 20 s (mudou em Pagamentos, a próxima abertura já vê)
-let cache: { at: number; p: Promise<Payout | null> } | null = null;
+let cache: { at: number; p: Promise<PayoutFor | null> } | null = null;
 const loadPayout = () => {
   if (!cache || Date.now() - cache.at > 20_000) cache = { at: Date.now(), p: payoutAction().catch(() => null) };
   return cache.p;
 };
 
 export type PayoutState = {
-  payout: Payout | null;
+  payout: PayoutFor | null;
   /** idle = não pediu a busca; loading = buscando; ready = veio; failed = a busca falhou */
   status: "idle" | "loading" | "ready" | "failed";
   /** Refaz a busca (depois de uma falha) */
@@ -25,7 +25,7 @@ export type PayoutState = {
 
 /** Forma de receber do estabelecimento, com o estado da busca (quem decide link precisa saber se falhou). */
 export function usePayoutState(skip = false): PayoutState {
-  const [res, setRes] = useState<{ p: Payout | null } | null>(null);
+  const [res, setRes] = useState<{ p: PayoutFor | null } | null>(null);
   const [attempt, setAttempt] = useState(0);
   useEffect(() => {
     if (skip) return;
@@ -45,7 +45,7 @@ export function usePayoutState(skip = false): PayoutState {
 }
 
 /** Forma de receber do estabelecimento (null enquanto carrega ou se a busca falhar). */
-export function usePayout(skip = false): Payout | null {
+export function usePayout(skip = false): PayoutFor | null {
   return usePayoutState(skip).payout;
 }
 
@@ -85,14 +85,14 @@ export function PayoutStatusLine({
 /**
  * Por onde o dinheiro entra, em toda tela que pede sinal ou pagamento por link: "Recebe pelo Mercado Pago" ou
  * "Recebe na sua chave Pix · final 1234". Sem nada configurado (ou com o Mercado Pago caído) vira aviso com
- * atalho para Pagamentos. `payout` pronto evita a busca (a folha de agendar já tem os dados).
+ * atalho para Pagamentos; para quem não configura (`canSetup: false`), só o recado. `payout` pronto evita a busca (a folha de agendar já tem os dados).
  */
 export function PayoutChip({
   payout,
   onSoft = false,
   className = "",
 }: {
-  payout?: Payout | null;
+  payout?: PayoutFor | null;
   /** Dentro de um bloco bg-soft: o chip usa o fundo branco para não sumir */
   onSoft?: boolean;
   className?: string;
@@ -108,11 +108,13 @@ export function PayoutChipView({
   onSoft = false,
   className = "",
 }: {
-  p: Payout;
+  p: PayoutFor;
   onSoft?: boolean;
   className?: string;
 }) {
   const warn = payoutNeedsSetup(p);
+  // A profissional não abre Pagamentos: o aviso continua, sem o atalho
+  const link = warn && p.canSetup !== false;
   return (
     <p
       role={warn ? "alert" : undefined}
@@ -121,8 +123,8 @@ export function PayoutChipView({
       } ${className}`}
     >
       <Icon name={warn ? "alert" : p.kind === "pix" ? "pix" : "wallet"} size={16} />
-      <span className="min-w-0">{payoutLabel(p)}</span>
-      {warn ? (
+      <span className="min-w-0">{warn && !link ? payoutNoticeForTeam(p) : payoutLabel(p)}</span>
+      {link ? (
         <Link href={PAYOUT_SETTINGS} className="underline underline-offset-2">
           {p.kind === "none" ? "Cadastrar" : "Conectar"}
         </Link>

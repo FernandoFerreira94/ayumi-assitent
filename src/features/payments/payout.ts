@@ -51,5 +51,16 @@ export function payoutLabel(p: Payout): string {
   }
 }
 
+/**
+ * Forma de receber como quem está logado a vê. `canSetup: false` = não abre Pagamentos (a profissional): o aviso vira
+ * só recado, sem atalho. Ausente conta como pode (testes e telas só da dona); `payoutAction` sempre preenche.
+ */
+export type PayoutFor = Payout & { canSetup?: boolean };
+
+/** Recado do aviso para quem não configura: diz que é com o salão, sem mandar para uma tela que ela não abre. */
+export function payoutNoticeForTeam(p: Payout): string {
+  return p.kind === "mercadopago_off" ? "O recebimento do salão está desconectado" : "O salão ainda não configurou o recebimento";
+}
+
 /** Precisa de atenção (nada configurado ou conta caiu): o chip vira aviso e leva a Pagamentos. */
 export const payoutNeedsSetup = (p: Payout) => p.kind === "none" || p.kind === "mercadopago_off";

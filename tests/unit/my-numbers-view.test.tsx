@@ -21,6 +21,8 @@ const partner: MyNumbers = {
   shareCents: 284800,
   rentCents: null,
   prevShareCents: 253800,
+  broughtCents: null,
+  prevBroughtCents: null,
   appointments: 74,
   occupancyPct: 78,
   noShowPct: 3,
@@ -52,7 +54,7 @@ describe("MyNumbersView", () => {
 
   it("parceira: aviso, a parte dela em verde e a variação sobre o mês anterior", () => {
     view();
-    expect(screen.getByText("Você vê só o seu. O caixa do salão fica com a dona.")).toBeInTheDocument();
+    expect(screen.getByText("Aqui você vê só os seus números. O caixa do salão fica com a dona.")).toBeInTheDocument();
     expect(screen.getByText("Sua parte em dezembro")).toBeInTheDocument();
     const big = screen.getByText(/^R\$\s2\.848$/);
     expect(big).toHaveClass("text-ok");
@@ -61,6 +63,15 @@ describe("MyNumbersView", () => {
     expect(screen.getByText("74")).toBeInTheDocument();
     expect(screen.getByText("78%")).toBeInTheDocument();
     expect(screen.getByText("3%")).toBeInTheDocument();
+  });
+
+  it("o período atual fica em destaque e a parceira edita os horários", () => {
+    view();
+    const atual = screen.getByRole("link", { name: "Este mês" });
+    expect(atual).toHaveAttribute("aria-current", "page");
+    expect(atual.className).toContain("aria-[current=page]:bg-primary");
+    expect(atual.className).toContain("aria-[current=page]:text-on-primary");
+    expect(screen.getByRole("link", { name: "Editar ›" })).toHaveAttribute("href", "/ajustes/expediente");
   });
 
   it("parte menor que a do mês anterior: seta para baixo, em vermelho", () => {
@@ -93,6 +104,39 @@ describe("MyNumbersView", () => {
     expect(screen.getByText("78%")).toBeInTheDocument();
     expect(screen.getByText("atendimentos")).toBeInTheDocument();
     expect(screen.getByText("faltas")).toBeInTheDocument();
+  });
+
+  const clt = {
+    bond: "employee",
+    showMoney: false,
+    shareCents: null,
+    rentCents: null,
+    prevShareCents: null,
+    broughtCents: 124000,
+    prevBroughtCents: 106000,
+  } as const;
+
+  it("CLT sem comissão: o que ela trouxe ao estúdio em lavanda, com a variação e os 3 números", () => {
+    view(clt);
+    expect(screen.getByText("Você trouxe ao estúdio em dezembro")).toBeInTheDocument();
+    // Não é dinheiro dela: lavanda, nunca o verde da parte
+    expect(screen.getByText(/^R\$\s1\.240$/)).toHaveClass("text-primary-text");
+    expect(screen.getByText(/^▲ R\$\s180 sobre novembro$/)).toHaveClass("text-ok");
+    expect(screen.queryByText("Sua ocupação em dezembro")).not.toBeInTheDocument();
+    expect(screen.getByText("ocupação")).toBeInTheDocument();
+    expect(screen.getByText("atendimentos")).toBeInTheDocument();
+  });
+
+  it("CLT num mês sem atendimento: R$ 0 com a linha que explica quando o número aparece", () => {
+    view({ ...clt, broughtCents: 0, prevBroughtCents: 0 });
+    expect(screen.getByText(/^R\$\s0$/)).toBeInTheDocument();
+    expect(screen.getByText("Cada atendimento concluído entra aqui no mesmo dia.")).toBeInTheDocument();
+  });
+
+  it("os 3 números pequenos levam ícone colorido (decorativo)", () => {
+    const { container } = view();
+    const tiles = container.querySelectorAll('[data-stat-icon][aria-hidden="true"]');
+    expect(tiles).toHaveLength(3);
   });
 
   it("Meus horários: o resumo, a próxima folga e Editar no Expediente", () => {

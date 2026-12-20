@@ -92,6 +92,35 @@ d("primeiro acesso do profissional (Postgres real)", () => {
     expect(await actions.saveMyPix({ ...pix, key: "123" })).toMatchObject({ ok: false, field: "key" });
   });
 
+  it("saveMyContact grava nome e telefone e recusa número de outra pessoa ou do salão", async () => {
+    const phoneOf = async (id: string) => (await admin`select phone_e164 from professionals where id = ${id}`)[0].phone_e164;
+    expect((await actions.saveMyContact({ fullName: "Bia  Souza", phone: "(11) 98888-7777" })).ok).toBe(true);
+    expect(await row(bia)).toMatchObject({ full_name: "Bia Souza" });
+    expect(await phoneOf(bia)).toBe("+5511988887777");
+    expect(await actions.saveMyContact({ fullName: "Bia", phone: "(11) 98888-7777" })).toMatchObject({
+      ok: false,
+      code: "VALIDATION",
+      field: "fullName",
+    });
+    expect(await actions.saveMyContact({ fullName: "Bia Souza", phone: "123" })).toMatchObject({ ok: false, field: "phone" });
+    // Outra pessoa da equipe
+    await admin`insert into professionals (tenant_id, display_name, phone_e164) values (${T}, 'Carla', '+5511977776666')`;
+    expect(await actions.saveMyContact({ fullName: "Bia Souza", phone: "(11) 97777-6666" })).toMatchObject({
+      ok: false,
+      code: "PHONE_IN_TEAM",
+      field: "phone",
+    });
+    // Telefone do estabelecimento
+    await admin`update tenants set business_phone = '+5511966665555' where id = ${T}`;
+    expect(await actions.saveMyContact({ fullName: "Bia Souza", phone: "(11) 96666-5555" })).toMatchObject({
+      ok: false,
+      code: "PHONE_IS_SALON",
+      field: "phone",
+    });
+    // Nada mudou nas recusas
+    expect(await phoneOf(bia)).toBe("+5511988887777");
+  });
+
   it("finishSetup grava setup_done_at e avisa a dona uma vez", async () => {
     pushed = [];
     expect((await actions.finishSetup()).ok).toBe(true);
@@ -109,9 +138,17 @@ d("primeiro acesso do profissional (Postgres real)", () => {
       code: "NOT_FOUND",
     });
     expect(await actions.finishSetup()).toMatchObject({ ok: false, code: "NOT_FOUND" });
+    expect(await actions.saveMyContact({ fullName: "Invasora Silva", phone: "(11) 95555-4444" })).toMatchObject({
+      ok: false,
+      code: "NOT_FOUND",
+    });
     expect((await row(outra))!.full_name).toBeNull();
     me = { ...mine, userId: OWNER, role: "owner" };
     expect(await actions.finishSetup()).toMatchObject({ ok: false, code: "FORBIDDEN" });
+    expect(await actions.saveMyContact({ fullName: "Dona Souza", phone: "(11) 94444-3333" })).toMatchObject({
+      ok: false,
+      code: "FORBIDDEN",
+    });
     me = mine;
   });
 });

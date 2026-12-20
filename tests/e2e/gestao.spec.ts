@@ -119,7 +119,7 @@ test("profissional: Meu trabalho com Meus números; Gestão leva para Meus núme
   await pro.goto("/gestao");
   await expect(pro).toHaveURL(/\/meus-numeros$/);
   await expect(pro.getByRole("heading", { level: 1, name: "Meus números" })).toBeVisible();
-  await expect(pro.getByText(/Você vê só o seu/)).toBeVisible();
+  await expect(pro.getByText(/Aqui você vê só os seus números/)).toBeVisible();
 
   await pro.goto("/equipe");
   await expect(pro).not.toHaveURL(/\/equipe/);

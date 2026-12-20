@@ -2,10 +2,11 @@ import type { Metadata } from "next";
 import { eq } from "drizzle-orm";
 import { PageShell } from "@/components/ui/PageShell";
 import { getDb, withTenant } from "@/db/client";
-import { tenants } from "@/db/schema";
+import { professionals, tenants } from "@/db/schema";
 import { ShareCard } from "@/features/contacts/ShareCard";
 import { shareOf } from "@/features/contacts/share";
 import { listProfessionals } from "@/features/team/core";
+import { MyContactForm } from "@/features/team/MyContactForm";
 import { AddressCard } from "@/features/salon/AddressCard";
 import { maskCep } from "@/features/salon/address";
 import { DeleteAccountSheet } from "@/features/salon/DeleteAccountSheet";
@@ -35,9 +36,20 @@ export default async function PerfilPage() {
             (await listProfessionals(tx)).filter((p) => p.active).length < 2 ? null : shareOf(tx, professionalId),
           )
         : null;
+    const contact =
+      role === "professional" && professionalId
+        ? await withTenant(tenantId, async (tx) => {
+            const [row] = await tx
+              .select({ fullName: professionals.fullName, phone: professionals.phoneE164 })
+              .from(professionals)
+              .where(eq(professionals.id, professionalId));
+            return row ?? null;
+          })
+        : null;
     return (
       <PageShell back title="Meu perfil">
         <div className="grid gap-6">
+          {contact ? <MyContactForm fullName={contact.fullName} phone={contact.phone} /> : null}
           <MascotPicker />
           {share ? (
             <ShareCard

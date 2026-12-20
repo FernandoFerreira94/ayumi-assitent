@@ -1,3 +1,4 @@
+import { Icon, tintColor, type IconName, type Tint } from "@/components/ui/Icon";
 import type { Bond } from "@/features/team/terms";
 
 const BRL = new Intl.NumberFormat("pt-BR", { style: "currency", currency: "BRL", maximumFractionDigits: 0 });
@@ -15,14 +16,29 @@ export function Stat({
   value,
   label,
   hint,
+  icon,
+  tint = "blue",
 }: {
   value: string;
   label: string;
+  /** Quadradinho colorido acima do número (Meus números): lê sem precisar do rótulo. Decorativo */
+  icon?: IconName;
+  tint?: Tint;
   /** Linha de variação sob o rótulo ("▼ 2 pontos sobre novembro"); a seta diz o mesmo que a cor */
   hint?: { text: string; tone: string } | null;
 }) {
   return (
     <div className="min-w-0">
+      {icon ? (
+        <span
+          aria-hidden="true"
+          data-stat-icon
+          className="mb-1 grid size-[30px] place-items-center rounded-[10px]"
+          style={{ color: tintColor(tint), background: `${tintColor(tint)}1f` }}
+        >
+          <Icon name={icon} size={16} />
+        </span>
+      ) : null}
       <b className="block truncate text-lg font-bold tabular-nums">{value}</b>
       <span className="block text-xs font-semibold text-muted">{label}</span>
       {hint ? <span className={`block text-xs font-bold ${hint.tone}`}>{hint.text}</span> : null}

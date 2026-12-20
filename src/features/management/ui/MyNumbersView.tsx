@@ -1,5 +1,5 @@
 import Link from "next/link";
-import { Icon } from "@/components/ui/Icon";
+import { Icon, type IconName, type Tint } from "@/components/ui/Icon";
 import { MyClosings } from "@/features/payroll/ui/MyClosings";
 import { MyReceiptsCard } from "@/features/payroll/ui/team/MyReceiptsCard";
 import { payoutLine } from "@/features/team/payout";
@@ -35,7 +35,8 @@ function noShowTrend(now: number | null, prev: number | null, prevLabel: string)
 
 /**
  * Meus números (prancha tela 3): só o que é dela. Um número grande: a parte dela em verde (CLT e parceria), o
- * aluguel do período em âmbar (aluguel) ou, sem a comissão ligada, a ocupação (nenhum R$). Embaixo, os horários dela
+ * aluguel do período em âmbar (aluguel) ou, sem a comissão ligada, o que a CLT trouxe ao estúdio (lavanda) ou a
+ * ocupação da parceria (nenhum R$ dela). Embaixo, os horários dela
  * com atalho para o Expediente e, se houver, as clientes na hora de voltar. Desktop: coluna central `max-w-2xl`.
  */
 export function MyNumbersView({
@@ -57,24 +58,44 @@ export function MyNumbersView({
   const phrase = periodPhrase(data.period.label);
   const rent = data.bond === "rent";
   const money = data.showMoney && (rent ? data.rentCents : data.shareCents) != null;
-  const big = !money
-    ? { label: `Sua ocupação ${phrase}`, value: pct(data.occupancyPct), tone: "text-primary-text" }
-    : rent
+  // CLT sem comissão: o que ela trouxe ao estúdio. Lavanda, porque não é dinheiro dela (verde é a parte)
+  const brought = !money ? data.broughtCents : null;
+  const big =
+    brought != null
+      ? { label: `Você trouxe ao estúdio ${phrase}`, value: brl(brought), tone: "text-primary-text" }
+      : !money
+        ? { label: `Sua ocupação ${phrase}`, value: pct(data.occupancyPct), tone: "text-primary-text" }
+        : rent
       ? { label: `Seu aluguel ${phrase}`, value: brl(data.rentCents!), tone: "text-wait" }
       : { label: `Sua parte ${phrase}`, value: brl(data.shareCents!), tone: "text-ok" };
   // A variação é da parte; no aluguel o número grande é outro, então não entra
-  const trend = money && !rent ? variation(data.shareCents, data.prevShareCents, prevLabel) : null;
-  const minis = [
-    { value: String(data.appointments), label: "atendimentos", hint: null },
-    ...(money ? [{ value: pct(data.occupancyPct), label: "ocupação", hint: null }] : []),
-    { value: pct(data.noShowPct), label: "faltas", hint: noShowTrend(data.noShowPct, data.prevNoShowPct, prevLabel) },
+  const trend =
+    brought != null
+      ? variation(brought, data.prevBroughtCents, prevLabel)
+      : money && !rent
+        ? variation(data.shareCents, data.prevShareCents, prevLabel)
+        : null;
+  // A ocupação só sai dos números pequenos quando ela já é o número grande
+  const occBig = !money && brought == null;
+  const minis: { value: string; label: string; hint: ReturnType<typeof noShowTrend>; icon: IconName; tint: Tint }[] = [
+    { value: String(data.appointments), label: "atendimentos", hint: null, icon: "calendar", tint: "blue" },
+    ...(occBig
+      ? []
+      : [{ value: pct(data.occupancyPct), label: "ocupação", hint: null, icon: "percent" as const, tint: "teal" as const }]),
+    {
+      value: pct(data.noShowPct),
+      label: "faltas",
+      hint: noShowTrend(data.noShowPct, data.prevNoShowPct, prevLabel),
+      icon: "userX",
+      tint: "pink",
+    },
   ];
 
   return (
     <div className="mx-auto grid w-full min-w-0 max-w-2xl grid-cols-1 gap-4">
       <p className="flex items-center gap-2 rounded-2xl bg-soft px-4 py-2.5 text-sm font-semibold text-muted">
         <Icon name="lock" size={16} />
-        <span>Você vê só o seu. O caixa do salão fica com a dona.</span>
+        <span>Aqui você vê só os seus números. O caixa do salão fica com a dona.</span>
       </p>
 
       <PeriodChips
@@ -91,10 +112,13 @@ export function MyNumbersView({
           <p className="text-xs font-bold uppercase tracking-wide text-muted">{big.label}</p>
           <p className={`text-4xl font-bold tabular-nums ${big.tone}`}>{big.value}</p>
           {trend ? <p className={`text-sm font-bold ${trend.tone}`}>{trend.text}</p> : null}
+          {brought === 0 ? (
+            <p className="text-sm font-semibold text-muted">Cada atendimento concluído entra aqui no mesmo dia.</p>
+          ) : null}
         </div>
         <div className={`grid gap-2 ${minis.length === 3 ? "grid-cols-3" : "grid-cols-2"}`}>
           {minis.map((m) => (
-            <Stat key={m.label} value={m.value} label={m.label} hint={m.hint} />
+            <Stat key={m.label} value={m.value} label={m.label} hint={m.hint} icon={m.icon} tint={m.tint} />
           ))}
         </div>
       </section>
@@ -111,7 +135,7 @@ export function MyNumbersView({
             Meus horários
           </h2>
           <Link href="/ajustes/expediente" className="flex min-h-11 items-center text-sm font-bold text-primary-text">
-            Editar ›
+            {data.bond === "employee" ? "Ver ›" : "Editar ›"}
           </Link>
         </div>
         <div className="glass rounded-[1.75rem] px-5 py-4 text-sm font-semibold">

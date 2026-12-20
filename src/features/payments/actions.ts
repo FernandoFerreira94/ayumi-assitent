@@ -7,9 +7,10 @@ import { paymentAccounts, tenants } from "@/db/schema";
 import { fail, ok, type ActionResult } from "@/lib/errors";
 import { requireTenant } from "@/lib/tenant";
 import { writableOrReadOnly } from "@/lib/writable";
+import { canOpenPath } from "@/features/team/access";
 import { canAs } from "@/features/team/permissions";
 import { cancelOpenCharges, disconnect, mpEnabled } from "./accounts";
-import { payoutOf, type Payout } from "./payout";
+import { payoutOf, type PayoutFor } from "./payout";
 
 const done = () => {
   revalidatePath("/pagamentos");
@@ -74,8 +75,8 @@ export async function disconnectMercadoPagoAction(): Promise<ActionResult> {
 }
 
 /** Por onde o estabelecimento recebe o sinal/link agora (chip nas telas que pedem pagamento). Só leitura. */
-export async function payoutAction(): Promise<Payout | null> {
-  const { tenantId } = await requireTenant();
+export async function payoutAction(): Promise<PayoutFor | null> {
+  const { tenantId, role } = await requireTenant();
   try {
     return await withTenant(tenantId, async (tx) => {
       const [t] = await tx
@@ -83,7 +84,9 @@ export async function payoutAction(): Promise<Payout | null> {
         .from(tenants)
         .leftJoin(paymentAccounts, eq(paymentAccounts.tenantId, tenants.id))
         .where(eq(tenants.id, tenantId));
-      return payoutOf({ mode: t?.mode, pixKey: t?.pixKey, mpOn: mpEnabled(), accountActive: t?.account === "active" });
+      const p = payoutOf({ mode: t?.mode, pixKey: t?.pixKey, mpOn: mpEnabled(), accountActive: t?.account === "active" });
+      // Quem não abre Pagamentos (a profissional) vê o aviso sem o atalho
+      return { ...p, canSetup: canOpenPath(role, "/pagamentos") };
     });
   } catch {
     return null;

@@ -174,9 +174,20 @@ d("Gestão e Meus números por papel (Postgres real)", () => {
       for (const p of v.pros) expect(p).toMatchObject({ receivedCents: null, shareCents: null, ticketCents: null, balanceCents: null });
       const mine = await load.loadMyNumbers(biaMe(), NOV, OCT, "Novembro", NOW);
       expect(mine).toMatchObject({ showMoney: false, shareCents: null, rentCents: null, prevShareCents: null, appointments: 2 });
+      // Parceria sem comissão segue com a ocupação: nada de "Você trouxe"
+      expect(mine).toMatchObject({ broughtCents: null, prevBroughtCents: null });
       expect(spy).not.toHaveBeenCalled();
+
+      // CLT sem comissão: o valor dos concluídos dela no período ("Você trouxe ao estúdio")
+      await admin`update professionals set bond = 'employee' where id = ${bia}`;
+      const [{ cents }] = await admin`select coalesce(sum(price_cents), 0)::int as cents from appointments
+        where professional_id = ${bia} and status = 'done' and starts_at >= ${NOV[0]} and starts_at < ${NOV[1]}`;
+      const clt = await load.loadMyNumbers(biaMe(), NOV, OCT, "Novembro", NOW);
+      expect(cents).toBeGreaterThan(0);
+      expect(clt).toMatchObject({ bond: "employee", shareCents: null, broughtCents: cents });
     } finally {
       spy.mockRestore();
+      await admin`update professionals set bond = 'partner' where id = ${bia}`;
       await setCommission(true);
     }
   });
