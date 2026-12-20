@@ -24,4 +24,19 @@ describe("PayoutChipView", () => {
     expect(html).toContain("Mercado Pago desconectado");
     expect(html).toContain("Conectar");
   });
+  it("profissional (não configura): só o recado, sem atalho", () => {
+    const html = renderToStaticMarkup(<PayoutChipView p={{ kind: "none", canSetup: false }} />);
+    expect(html).toContain('role="alert"');
+    expect(html).toContain("O salão ainda não configurou o recebimento");
+    expect(html).not.toContain("href");
+  });
+  it("profissional com o Mercado Pago caído: recado sem atalho", () => {
+    const html = renderToStaticMarkup(<PayoutChipView p={{ kind: "mercadopago_off", canSetup: false }} />);
+    expect(html).toContain("O recebimento do salão está desconectado");
+    expect(html).not.toContain("href");
+  });
+  it("profissional com Pix configurado: o chip neutro de sempre", () => {
+    const html = renderToStaticMarkup(<PayoutChipView p={{ kind: "pix", key: "CPF final 4725", canSetup: false }} />);
+    expect(html).toContain("Recebe na sua chave Pix · CPF final 4725");
+  });
 });
