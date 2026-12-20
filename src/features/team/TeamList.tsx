@@ -7,21 +7,24 @@ import { notify } from "@/components/feedback/toast";
 import { SidePanelClose, sheetClass, useSheetSide } from "@/components/ui/AdaptiveSheet";
 import { Icon } from "@/components/ui/Icon";
 import { openNewAppointment } from "@/features/appointments/QuickBook";
-import { ERROR_MESSAGES, type ErrorCode } from "@/lib/errors";
+import { DEFAULT_HOURS, type Day } from "@/features/hours/slots";
 import { useMediaQuery } from "@/lib/use-media";
+import { ERROR_MESSAGES, type ErrorCode } from "@/lib/errors";
+import { SeatUpgradeSheet } from "./SeatUpgradeSheet";
 import { addProfessional, cancelInvite } from "./actions";
+import { NewProfessionalForm } from "./NewProfessionalForm";
 import {
   Dot,
   InvitePanel,
   ProfessionalSheet,
   RoleBadge,
   day,
-  field,
   primary,
   Radio,
   type EditSection,
   type TeamMember,
 } from "./ProfessionalSheet";
+import { field } from "./styles";
 import { TeamProfile } from "./TeamProfile";
 import { TeamRow, badgeOf } from "./TeamRow";
 
@@ -61,6 +64,8 @@ export function TeamList({
   chartLabels = [],
   teamMonths = [],
   openId,
+  salonWeek = DEFAULT_HOURS,
+  billingOn = false,
 }: {
   team: TeamMember[];
   managers?: TeamManager[];
@@ -74,6 +79,10 @@ export function TeamList({
   teamMonths?: number[];
   /** `?p=<id>` (atalho "Vínculo e comissão" da Gestão): o perfil dessa pessoa já vem aberto. */
   openId?: string;
+  /** Expediente do salão (o da profissional padrão): o que o CLT novo copia. */
+  salonWeek?: Day[];
+  /** Cobrança valendo para a conta (ligada e sem cortesia): sem vaga, a troca de plano passa pelo pagamento. */
+  billingOn?: boolean;
 }) {
   const router = useRouter();
   const side = useSheetSide();
@@ -207,7 +216,11 @@ export function TeamList({
             className={sheetClass(
               side,
               "fixed inset-x-0 bottom-0 mx-auto max-h-[min(86dvh,calc(100dvh-env(safe-area-inset-top)-28px))] max-w-[520px] overflow-y-auto rounded-t-3xl px-5 pb-[max(env(safe-area-inset-bottom),20px)] pt-4 outline-none",
-              current ? "sheet sheet-solid z-50" : "sheet z-50",
+              current
+                ? "sheet sheet-solid z-50"
+                : sheet?.kind === "new"
+                  ? "sheet z-50 md:!w-[min(760px,100vw)]"
+                  : "sheet z-50",
             )}
           >
             <SidePanelClose />
@@ -216,18 +229,33 @@ export function TeamList({
               <Drawer.Title className="sr-only">{current.name}</Drawer.Title>
             ) : sheet?.kind === "pro" && current ? (
               <Drawer.Title className="flex items-center gap-3 pb-3 text-xl font-bold">
-                <Dot name={current.name} color={current.color} />
+                <Dot name={current.name} color={current.color} photoUrl={current.photoUrl} />
                 <span className="min-w-0 flex-1 truncate">{current.name}</span>
                 <RoleBadge role={badgeOf(current)} />
               </Drawer.Title>
             ) : (
-              <Drawer.Title className="pb-1 text-xl font-bold">
+              <Drawer.Title className="flex items-center gap-3 pb-3 text-xl font-bold">
+                {sheet?.kind === "new" ? (
+                  <span
+                    aria-hidden="true"
+                    className="grid size-10 place-items-center rounded-2xl bg-primary text-white"
+                  >
+                    <Icon name="userPlus" size={20} />
+                  </span>
+                ) : null}
                 {sheet?.kind === "new" ? "Adicionar pessoa" : "Convidar gerente"}
               </Drawer.Title>
             )}
             <Drawer.Description className="sr-only">Equipe do estabelecimento</Drawer.Description>
             {sheet?.kind === "new" ? (
-              <NewForm key={key} canAddAdmin={canInviteAdmin} onDone={done} onChanged={() => router.refresh()} />
+              <NewForm
+                key={key}
+                salonWeek={salonWeek}
+                canAddAdmin={canInviteAdmin}
+                seats={{ billingOn, canManage: viewer === "owner" }}
+                onDone={done}
+                onChanged={() => router.refresh()}
+              />
             ) : null}
             {sheet?.kind === "admin" ? (
               <div className="grid gap-3 pb-2">
@@ -247,6 +275,7 @@ export function TeamList({
                 monthLabel={monthLabel}
                 others={actives.filter((a) => a.id !== current.id)}
                 focus={sheet.focus}
+                billingOn={billingOn}
                 onDone={done}
                 onChanged={() => router.refresh()}
               />
@@ -259,17 +288,30 @@ export function TeamList({
 }
 
 /**
- * "Adicionar pessoa" (prancha tela E). Profissional entra na equipe e o convite sai depois, na folha dela.
- * Recepção e gerente já recebem o link; com "Também atende clientes" ganham agenda própria antes do convite.
+ * "Adicionar pessoa" (prancha tela E). Profissional tem o cadastro completo, com o convite enviado no mesmo toque.
+ * Recepção e gerente recebem o link; com "Também atende clientes" ganham agenda própria antes do convite.
  */
-function NewForm({ canAddAdmin, onDone, onChanged }: { canAddAdmin: boolean; onDone: () => void; onChanged: () => void }) {
+function NewForm({
+  salonWeek,
+  canAddAdmin,
+  seats,
+  onDone,
+  onChanged,
+}: {
+  salonWeek: Day[];
+  canAddAdmin: boolean;
+  seats: { billingOn: boolean; canManage: boolean };
+  onDone: () => void;
+  onChanged: () => void;
+}) {
   const [name, setName] = useState("");
   const [role, setRole] = useState<NewRole>("professional");
   const [serves, setServes] = useState(false);
   const [error, setError] = useState<string | null>(null);
-  const [busy, setBusy] = useState(false);
   // Agenda já criada: se o convite falhar, tentar de novo não cria outra
   const [createdId, setCreatedId] = useState<string | null>(null);
+  // Plano sem vaga: a folha de troca abre por cima e, trocado o plano, o cadastro se repete com o mesmo nome
+  const [seatLimit, setSeatLimit] = useState<number | null>(null);
   const roles = NEW_ROLES.filter((r) => r.role !== "admin" || canAddAdmin);
 
   async function createAgenda(): Promise<string | null> {
@@ -280,6 +322,10 @@ function NewForm({ canAddAdmin, onDone, onChanged }: { canAddAdmin: boolean; onD
     }
     const res = await addProfessional({ name });
     if (!res.ok) {
+      if (res.code === "BILLING_SEATS_FULL") {
+        setSeatLimit(Number(res.field) || 1);
+        return null;
+      }
       setError(res.code === "VALIDATION" ? "Informe o nome." : ERROR_MESSAGES[res.code as ErrorCode]);
       return null;
     }
@@ -287,20 +333,36 @@ function NewForm({ canAddAdmin, onDone, onChanged }: { canAddAdmin: boolean; onD
     return res.data.id;
   }
 
+  const picker = (
+    <div role="radiogroup" aria-label="O que essa pessoa faz no salão?" className="grid gap-2">
+      {roles.map((r) => (
+        <Radio
+          key={r.role}
+          name="novo-papel"
+          checked={role === r.role}
+          onChange={() => setRole(r.role)}
+          title={r.title}
+          sub={r.sub}
+        />
+      ))}
+    </div>
+  );
+
+  if (role === "professional")
+    return (
+      <NewProfessionalForm salonWeek={salonWeek} seats={seats} onDone={onDone} onChanged={onChanged} rolePicker={picker} />
+    );;
+
   return (
-    <form
-      className="grid gap-3 pb-2"
-      onSubmit={async (e) => {
-        e.preventDefault();
-        if (role !== "professional") return;
-        setBusy(true);
-        const id = await createAgenda();
-        setBusy(false);
-        if (!id) return;
-        notify.success("Profissional adicionado", "Agora você pode mandar o convite para o app");
-        onDone();
-      }}
-    >
+    <div className="grid gap-3 pb-2">
+      <SeatUpgradeSheet
+        open={seatLimit !== null}
+        onOpenChange={(v) => !v && setSeatLimit(null)}
+        limit={seatLimit ?? 1}
+        billingOn={seats.billingOn}
+        canManage={seats.canManage}
+        onUpgraded={onChanged}
+      />
       <label className="grid gap-1.5 text-xs font-bold uppercase tracking-wide text-muted">
         Nome
         <input
@@ -315,48 +377,34 @@ function NewForm({ canAddAdmin, onDone, onChanged }: { canAddAdmin: boolean; onD
           className={`${field} normal-case tracking-normal`}
         />
       </label>
-      <div role="radiogroup" aria-label="O que essa pessoa faz no salão?" className="grid gap-2">
-        {roles.map((r) => (
-          <Radio
-            key={r.role}
-            name="novo-papel"
-            checked={role === r.role}
-            onChange={() => setRole(r.role)}
-            title={r.title}
-            sub={r.sub}
-          />
-        ))}
-      </div>
-      {role !== "professional" ? (
-        <label className="flex min-h-14 items-center gap-3 rounded-2xl border border-line px-4 py-2">
-          <input type="checkbox" checked={serves} onChange={(e) => setServes(e.target.checked)} className="size-5 accent-primary" />
-          <span className="min-w-0 flex-1">
-            <b className="block">Também atende clientes</b>
-            <span className="block text-sm font-semibold text-muted">Ganha agenda própria e aparece nas vagas.</span>
-          </span>
-        </label>
-      ) : null}
+      {picker}
+      <label className="flex min-h-14 items-center gap-3 rounded-2xl border border-line px-4 py-2">
+        <input
+          type="checkbox"
+          checked={serves}
+          onChange={(e) => setServes(e.target.checked)}
+          className="size-5 accent-primary"
+        />
+        <span className="min-w-0 flex-1">
+          <b className="block">Também atende clientes</b>
+          <span className="block text-sm font-semibold text-muted">Ganha agenda própria e aparece nas vagas.</span>
+        </span>
+      </label>
       {error ? (
         <p role="alert" className="text-sm font-semibold text-fail">
           {error}
         </p>
       ) : null}
-      {role === "professional" ? (
-        <button type="submit" disabled={busy} className={primary}>
-          {busy ? "Salvando…" : "Adicionar"}
-        </button>
-      ) : (
-        <InvitePanel
-          key={`${role}-${serves}`}
-          name={name}
-          onChanged={onChanged}
-          target={async () => {
-            if (!serves) return { role };
-            const professionalId = await createAgenda();
-            return professionalId ? { role, professionalId } : null;
-          }}
-        />
-      )}
-    </form>
+      <InvitePanel
+        key={`${role}-${serves}`}
+        name={name}
+        onChanged={onChanged}
+        target={async () => {
+          if (!serves) return { role };
+          const professionalId = await createAgenda();
+          return professionalId ? { role, professionalId } : null;
+        }}
+      />
+    </div>
   );
 }

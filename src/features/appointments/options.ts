@@ -11,6 +11,8 @@ export type ClientOption = PickerOption & { noPhone?: boolean };
 export type BookingOptions = {
   clients: ClientOption[];
   services: ServiceOption[];
+  /** Salão com 2+: o que cada profissional faz, com o preço e o tempo dela. */
+  servicesByPro?: Record<string, ServiceOption[]>;
   /** Expediente da semana (só na folha do "Novo"), para avisar horário fora dele. */
   week?: Day[];
   /** Sinal sugerido (% do total) de Ajustes > Pagamentos. */
@@ -33,12 +35,19 @@ export function bookingOptions(
       hint: phoneLabel(c.phoneE164) || (c.instagram ? `@${c.instagram} · sem WhatsApp` : "Sem WhatsApp"),
       ...(phoneLabel(c.phoneE164) ? {} : { noPhone: true }),
     })),
-    services: services.map((s) => ({
-      id: s.id,
-      label: s.name,
-      hint: formatBRL(s.priceCents),
-      priceCents: s.priceCents,
-      durationMin: s.durationMin,
-    })),
+    services: services.map(serviceOption),
   };
 }
+
+const serviceOption = (s: { id: string; name: string; priceCents: number; durationMin: number }): ServiceOption => ({
+  id: s.id,
+  label: s.name,
+  hint: formatBRL(s.priceCents),
+  priceCents: s.priceCents,
+  durationMin: s.durationMin,
+});
+
+export const serviceOptionsByPro = (
+  byPro: Record<string, Parameters<typeof serviceOption>[0][]> | undefined,
+): BookingOptions["servicesByPro"] =>
+  byPro && Object.fromEntries(Object.entries(byPro).map(([id, list]) => [id, list.map(serviceOption)]));

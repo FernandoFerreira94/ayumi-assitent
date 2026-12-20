@@ -80,11 +80,17 @@ export function FeaturesPanel({ plan, features }: { plan: "individual" | "empres
         className="grid gap-0.5 rounded-[1.75rem] bg-gradient-to-br from-[var(--primary)] to-[#a78bfa] px-5 py-4 text-white shadow-[0_10px_30px_-12px_var(--primary)]"
       >
         <span className="text-sm font-semibold opacity-90">Seu plano</span>
-        <b className="text-2xl">{plan === "empresa" ? "Empresa" : "Individual"}</b>
+        <span className="flex items-center justify-between gap-3">
+          <b className="text-2xl">{plan === "empresa" ? "Empresa" : "Individual"}</b>
+          <Link
+            href="/ajustes/plano"
+            className="flex min-h-11 items-center rounded-full bg-white/20 px-4 text-sm font-bold active:opacity-70"
+          >
+            Ver planos
+          </Link>
+        </span>
         <span className="text-sm font-semibold opacity-90">
-          {plan === "empresa"
-            ? "Liberado para teste, sem cobrança"
-            : "Vira Empresa sozinho na 2ª profissional · liberado para teste"}
+          {plan === "empresa" ? "Até 10 profissionais · liberado para teste" : "Uma profissional · liberado para teste"}
         </span>
       </section>
 

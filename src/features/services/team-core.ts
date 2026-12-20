@@ -40,17 +40,45 @@ export async function servicesForProfessional(tx: Tx, professionalId: string): P
     .from(professionals)
     .where(eq(professionals.id, professionalId));
   if (!me?.active) return [];
-  const { pros, links } = await loadServiceTeam(tx);
-  const catalog = await listBookable(tx);
-  return catalog
+  const team = await loadServiceTeam(tx);
+  return doneBy(await listBookable(tx), professionalId, team).map((s) => ({
+    id: s.id,
+    name: s.name,
+    priceCents: s.priceCents,
+    durationMin: s.durationMin,
+    bufferMin: s.bufferMin,
+    color: s.color,
+    priceFrom: s.priceFrom,
+    ownedByProfessional: s.ownerProfessionalId === professionalId,
+  }));
+}
+
+type Catalog = Awaited<ReturnType<typeof listBookable>>;
+type Team = Awaited<ReturnType<typeof loadServiceTeam>>;
+
+/** Os serviços do catálogo que ela faz, já com o preço e o tempo dela. */
+const doneBy = (catalog: Catalog, professionalId: string, { pros, links }: Team): Catalog =>
+  catalog
     .filter((s) => whoDoes(s, links, pros).some((p) => p.id === professionalId))
     .map((s) => ({
-      id: s.id,
-      name: s.name,
+      ...s,
       ...effectiveFor(s, links.find((l) => l.serviceId === s.id && l.professionalId === professionalId)),
-      bufferMin: s.bufferMin,
-      color: s.color,
-      priceFrom: s.priceFrom,
-      ownedByProfessional: s.ownerProfessionalId === professionalId,
     }));
+
+const isTeam = ({ pros }: Team) => pros.filter((p) => p.active).length > 1;
+
+/** Catálogo do agendar para quem vai atender. Salão de uma só (ou sem profissional): o de sempre. */
+export async function bookableFor(tx: Tx, professionalId: string | null | undefined): Promise<Catalog> {
+  const catalog = await listBookable(tx);
+  if (!professionalId) return catalog;
+  const team = await loadServiceTeam(tx);
+  return isTeam(team) ? doneBy(catalog, professionalId, team) : catalog;
+}
+
+/** O catálogo de cada uma, para a folha trocar a lista sem ir ao servidor; `undefined` = salão de uma só. */
+export async function teamServices(tx: Tx, professionalIds: string[]): Promise<Record<string, Catalog> | undefined> {
+  const team = await loadServiceTeam(tx);
+  if (!isTeam(team)) return undefined;
+  const catalog = await listBookable(tx);
+  return Object.fromEntries(professionalIds.map((id) => [id, doneBy(catalog, id, team)]));
 }

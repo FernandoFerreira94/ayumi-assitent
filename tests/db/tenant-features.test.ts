@@ -12,7 +12,7 @@ vi.mock("next/cache", () => ({ revalidatePath: vi.fn() }));
 const url = process.env.DATABASE_URL;
 const d = url ? describe : describe.skip;
 
-/** Recursos do salão (tenant_features), plano que vira Empresa sozinho e quem criou a cliente. */
+/** Recursos do salão (tenant_features), plano que não muda sozinho e quem criou a cliente. */
 d("recursos, plano e quem criou a cliente (Postgres real)", () => {
   let admin: ReturnType<typeof postgres>;
   let A: string, B: string, anaA: string, biaA: string;
@@ -94,25 +94,18 @@ d("recursos, plano e quem criou a cliente (Postgres real)", () => {
     }
   });
 
-  it("criar a 2ª profissional ativa vira Empresa; desativar não volta para Individual", async () => {
+  it("o plano só muda por escolha da dona: cadastrar ou reativar equipe não vira Empresa", async () => {
     expect(await planOf(A)).toBe("individual");
+    const full = await db.withTenant(A, (tx) => team.createProfessional(tx, A, { name: "Bia" }));
+    expect(full).toMatchObject({ ok: false, code: "BILLING_SEATS_FULL" });
+    expect(await planOf(A)).toBe("individual");
+    await admin`update tenants set plan = 'empresa' where id = ${A}`;
     const r = await db.withTenant(A, (tx) => team.createProfessional(tx, A, { name: "Bia" }));
     if (!r.ok) throw new Error(r.code);
     biaA = r.data.id;
-    expect(await planOf(A)).toBe("empresa");
     const off = await db.withTenant(A, (tx) => team.deactivateProfessional(tx, biaA, { kind: "none" }, new Date()));
     expect(off.ok).toBe(true);
     expect(await planOf(A)).toBe("empresa");
-  });
-
-  it("reativar a 2ª profissional ativa vira Empresa", async () => {
-    const [{ id: x }] = await admin`insert into professionals (tenant_id, display_name, position, active) values (${B},'Xis',0,true) returning id`;
-    const [{ id: y }] = await admin`insert into professionals (tenant_id, display_name, position, active) values (${B},'Ypsilon',1,false) returning id`;
-    expect(x).toBeTruthy();
-    expect(await planOf(B)).toBe("individual");
-    const r = await db.withTenant(B, (tx) => team.activateProfessional(tx, B, y));
-    expect(r.ok).toBe(true);
-    expect(await planOf(B)).toBe("empresa");
   });
 
   it("salão com uma profissional só continua Individual ao cadastrar e reativar a mesma", async () => {

@@ -114,5 +114,6 @@ export const NAV_ICONS = {
       <path d="M9 12l2 2 4-4" />
     </>
   ),
+  meuPlano: <path d="M12 4l1.8 5.2L19 11l-5.2 1.8L12 18l-1.8-5.2L5 11l5.2-1.8ZM19 4v3M20.5 5.5h-3" />,
   novo: <path d="M12 5v14M5 12h14" />,
 };

@@ -7,6 +7,10 @@ describe("isNavActive", () => {
     ["/clientes/123", "/clientes", true],
     ["/clientes-antigos", "/clientes", false],
     ["/vagas", "/agenda", false],
+    ["/ajustes/plano", "/ajustes/plano", true],
+    // Meu plano tem item próprio no menu: dentro dele, Ajustes não acende junto
+    ["/ajustes/plano", "/ajustes", false],
+    ["/ajustes/whatsapp", "/ajustes", true],
   ])("%s em %s → %s", (pathname, href, expected) => {
     expect(isNavActive(pathname, href)).toBe(expected);
   });
@@ -28,15 +32,15 @@ const admins = (groups: ReturnType<typeof navFor>) =>
   groups.flatMap((g) => g.items.filter((i) => i.admin).map((i) => i.label));
 
 describe("navFor", () => {
-  it("dona com 3 ativas: Gestão no grupo Gestão, Planos na Conta e selo Admin em Recursos, Financeiro, Pagamentos e Planos", () => {
+  it("dona com 3 ativas: Pacotes em Gestão depois de Serviços, Meu plano na Conta e selo Admin nas telas só dela", () => {
     const groups = navFor("owner", 3);
     expect(shape(groups)).toEqual([
       "Início[Painel,Pendências]",
       "Agenda[Calendário,Agendamentos,Vagas]",
-      "Gestão[Gestão,Equipe,Recursos,Clientes,Serviços,Produtos,Financeiro,Pagamentos]",
-      "Conta[Ajustes,Planos]",
+      "Gestão[Gestão,Equipe,Recursos,Clientes,Serviços,Pacotes,Produtos,Financeiro,Pagamentos]",
+      "Conta[Ajustes,Meu plano]",
     ]);
-    expect(admins(groups)).toEqual(["Recursos", "Financeiro", "Pagamentos", "Planos"]);
+    expect(admins(groups)).toEqual(["Recursos", "Pacotes", "Financeiro", "Pagamentos", "Meu plano"]);
   });
 
   it("dona com 1 ativa: sem o item Gestão, Equipe continua e nenhum selo Admin", () => {
@@ -44,8 +48,8 @@ describe("navFor", () => {
     expect(shape(groups)).toEqual([
       "Início[Painel,Pendências]",
       "Agenda[Calendário,Agendamentos,Vagas]",
-      "Gestão[Equipe,Recursos,Clientes,Serviços,Produtos,Financeiro,Pagamentos]",
-      "Conta[Ajustes,Planos]",
+      "Gestão[Equipe,Recursos,Clientes,Serviços,Pacotes,Produtos,Financeiro,Pagamentos]",
+      "Conta[Ajustes,Meu plano]",
     ]);
     expect(admins(groups)).toEqual([]);
   });
@@ -54,13 +58,13 @@ describe("navFor", () => {
     // Com 2 ativas ainda é equipe; a contagem vem das ativas de agora, não do plano do salão
     const antes = navFor("owner", 2);
     expect(antes.flatMap((g) => g.items.map((i) => i.href))).toContain("/gestao");
-    expect(admins(antes)).toEqual(["Recursos", "Financeiro", "Pagamentos", "Planos"]);
+    expect(admins(antes)).toEqual(["Recursos", "Pacotes", "Financeiro", "Pagamentos", "Meu plano"]);
     const depois = navFor("owner", 1);
     expect(depois.flatMap((g) => g.items.map((i) => i.href))).not.toContain("/gestao");
     expect(admins(depois)).toEqual([]);
   });
 
-  it("gerente com 3 ativas: sem Recursos, Financeiro, Pagamentos e Planos, sem selo", () => {
+  it("gerente com 3 ativas: sem Recursos, Pacotes, Financeiro, Pagamentos e Meu plano, sem selo", () => {
     const groups = navFor("admin", 3);
     expect(shape(groups)).toEqual([
       "Início[Painel,Pendências]",

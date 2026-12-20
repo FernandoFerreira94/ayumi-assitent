@@ -16,19 +16,19 @@ const HIDDEN: TeamSetup = { show: false, doneCount: 0, steps: [], accepted: 0 };
 
 /**
  * Junta os dados do passo a passo da equipe (`setupState`). `memberships` e o plano só o dono do banco lê, por isso
- * ficam fora da transação do salão (regra I1). Gerente e profissional nem consultam; salão individual que não
- * respondeu "com equipe" (ou passo a passo dispensado) para depois de ler só o plano e as marcas.
+ * ficam fora da transação do salão (regra I1). Gerente e profissional nem consultam; salão individual
+ * (ou passo a passo dispensado) para depois de ler só o plano e as marcas.
  */
 export async function teamSetupState(actor: Actor & { tenantId: string }, now = new Date()): Promise<TeamSetup> {
   if (actor.role !== "owner") return HIDDEN;
   const { tenantId } = actor;
-  // Primeiro só o plano e as marcas: salão individual que não respondeu "com equipe" (ou dispensado) para aqui
+  // Primeiro só o plano e as marcas: salão individual (ou dispensado) para aqui
   const [[tenant], flags] = await Promise.all([
     getDb().select({ plan: tenants.plan }).from(tenants).where(eq(tenants.id, tenantId)),
     withTenant(tenantId, (tx) => getSetupFlags(tx)),
   ]);
   const plan = tenant?.plan ?? "individual";
-  if ((plan !== "empresa" && !flags.worksWithTeam) || flags.teamSetupDismissedAt) return HIDDEN;
+  if (plan !== "empresa" || flags.teamSetupDismissedAt) return HIDDEN;
 
   const [members, ownerPro, data] = await Promise.all([
     membersOf(tenantId),
@@ -55,14 +55,16 @@ export async function teamSetupState(actor: Actor & { tenantId: string }, now = 
     id: p.id,
     isOwner: p.id === ownerPro,
     hasLogin: members.some((m) => m.professionalId === p.id),
-    hasInvite: data.invites.some((i) => i.professionalId === p.id),
+    // Só conta o convite que chegou no celular (0143)
+    hasInvite: data.invites.some(
+      (i) => i.professionalId === p.id && (i.delivery === "delivered" || i.delivery === "read"),
+    ),
     termsSaved: p.termsSavedAt != null,
     hasHours: data.hours.has(p.id),
   }));
   const state = setupState({
     role: actor.role,
     plan,
-    worksWithTeam: flags.worksWithTeam,
     dismissed: false,
     pros,
     featuresSeen: flags.featuresSeenAt != null,

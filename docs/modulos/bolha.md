@@ -251,3 +251,5 @@ Três roteiros de 30 a 45 s, vertical 9:16, MP4 até 16 MB, sem locução, legen
 | Aviso aos 80% e franquia de mensagens | **Planejado, não está no código** |
 
 **Correção em relação à ficha antiga do bot:** ela dizia que as regras próprias da dona (`ai_rules`) ficam em Ajustes > Mensagens (#ia). No código só há o cartão informativo, sem campo (`AiRepliesForm.tsx`); vale esta ficha.
+
+**Recebido no mês (15/12):** `loadMascotFacts` soma só os atendimentos de quem não aluga (`ownerMoneyRows`); o dinheiro de quem aluga é dela (D1). Ver `agenda.md`.

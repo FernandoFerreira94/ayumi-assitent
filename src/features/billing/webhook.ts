@@ -8,6 +8,7 @@ import { applyAuthorizedPayment, applyPreapproval, settlePendingChange, type App
 import { billingEnabled } from "./flags";
 import { notifyBillingPastDue } from "./notify";
 import { MpApiError, type BillingGateway } from "./gateway";
+import { billingCollectorId } from "./receiver";
 
 type Env = Record<string, string | undefined>;
 type Body = { type?: unknown; topic?: unknown; data?: { id?: unknown } };
@@ -65,7 +66,7 @@ export async function handleBillingWebhook(
     if (!seen) await db.insert(billingEvents).values({ id: eventId, receivedAt: now }).onConflictDoNothing();
   }
 
-  const collector = env.MP_BILLING_COLLECTOR_ID?.trim() || null;
+  const collector = await billingCollectorId(env);
   const wrongCollector = (got: string | undefined) => collector !== null && got !== collector;
 
   let applied: Applied;

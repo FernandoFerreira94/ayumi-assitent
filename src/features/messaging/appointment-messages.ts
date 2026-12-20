@@ -1,4 +1,5 @@
 import "server-only";
+import { receiverOf } from "@/features/payments/receiver";
 import { and, eq, sql } from "drizzle-orm";
 import { getDb, withTenant } from "@/db/client";
 import { appointments, clients, services, tenants } from "@/db/schema";
@@ -83,6 +84,7 @@ async function loadRow(tenantId: string, appointmentId: string) {
         client: clients.name,
         phone: clients.phoneE164,
         optedOut: clients.optedOutAt,
+        professionalId: appointments.professionalId,
         service: serviceLabel,
         startsAt: appointments.startsAt,
         status: appointments.status,
@@ -101,7 +103,9 @@ async function loadRow(tenantId: string, appointmentId: string) {
       .innerJoin(services, eq(services.id, appointments.serviceId))
       .where(eq(appointments.id, appointmentId)),
   );
-  return { t, a };
+  // Prévias e envios usam a chave de quem recebe este atendimento
+  const r = a ? await withTenant(tenantId, (tx) => receiverOf(tx, a.professionalId)) : null;
+  return { t: t && r ? { ...t, pixKey: r.pixKey, depositMode: r.mode } : t, a };
 }
 type Salon = NonNullable<Awaited<ReturnType<typeof loadRow>>["t"]>;
 type Row = NonNullable<Awaited<ReturnType<typeof loadRow>>["a"]>;

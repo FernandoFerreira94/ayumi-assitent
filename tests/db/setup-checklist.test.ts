@@ -81,10 +81,18 @@ d("teamSetupState (Postgres real)", () => {
     await admin`update tenants set plan = 'individual' where id = ${T}`;
   });
 
-  it("marcado 'com equipe' (coluna works_with_team): aparece para a dona, com nada feito", async () => {
-    // A pergunta saiu do primeiro acesso; a coluna continua valendo para quem já respondeu
+  it("primeiro acesso não liga a equipe: só o plano Empresa mostra o passo a passo, com nada feito", async () => {
+    const { saveOnboardingSalon } = await import("@/features/salon/actions");
+    const f = new FormData();
+    f.set("firstName", "Carla");
+    f.set("lastName", "Mendes");
+    f.set("name", "Studio Carla");
+    f.append("segments", "nail_designer");
+    f.set("team", "team"); // aba aberta antes da mudança: ignorado
+    expect(await saveOnboardingSalon(f)).toMatchObject({ ok: true });
     expect(await admin`select 1 from tenant_features where tenant_id = ${T}`).toHaveLength(0);
-    await admin`insert into tenant_features (tenant_id, works_with_team) values (${T}, true)`;
+    expect((await teamSetupState(owner())).show).toBe(false);
+    await admin`update tenants set plan = 'empresa' where id = ${T}`;
     const s = await teamSetupState(owner());
     expect(s.show).toBe(true);
     expect(s.doneCount).toBe(0);
@@ -105,6 +113,10 @@ d("teamSetupState (Postgres real)", () => {
     await admin`insert into memberships (user_id, tenant_id, role, professional_id) values (${uBia}, ${T}, 'professional', ${bia})`;
     await admin`insert into team_invites (tenant_id, role, professional_id, token_hash, expires_at)
       values (${T}, 'professional', ${carla}, ${"h" + sfx}, now() + interval '7 days')`;
+    // Convite só conta quando chega no celular (0143)
+    await admin`update team_invites set delivery = 'sent' where professional_id = ${carla}`;
+    expect((await stepsOf()).send_invites).toBe(false);
+    await admin`update team_invites set delivery = 'delivered' where professional_id = ${carla}`;
     expect((await stepsOf()).send_invites).toBe(true);
     expect((await teamSetupState(owner())).accepted).toBe(1);
 

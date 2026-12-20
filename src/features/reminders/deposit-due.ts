@@ -1,3 +1,4 @@
+import { receiverForAppointment } from "@/features/payments/receiver";
 import { eq, sql, type SQL } from "drizzle-orm";
 import type { Tx } from "@/db/client";
 import { appointments } from "@/db/schema";
@@ -10,7 +11,7 @@ import { formatBRL } from "@/lib/dates";
 import { buildNotice, type Notice } from "@/features/messaging/notice";
 import { clientCall, depositDueText, type MessageData, type SalonMessageOpts } from "./text";
 
-export type DepositDueSalon = SalonMessageOpts & { depositMode?: string | null; pixKey?: string | null };
+export type DepositDueSalon = SalonMessageOpts;
 
 /**
  * Monta e manda o aviso de sinal pendente (no lugar do 1º/2º aviso ou pelo "Cobrar sinal" do cartão), num
@@ -34,17 +35,18 @@ export async function sendDepositDue(
       .where(eq(appointments.id, appointmentId));
     // Reserva do link ainda aberta: o novo link não vale além dela; reserva já vencida: sem link (vai a chave Pix)
     const holdOpen = !ap?.hold || ap.hold > now;
+    const receiver = await receiverForAppointment(sp, appointmentId);
     const charge =
-      salon.depositMode === "mercadopago" && mpEnabled() && holdOpen
+      receiver?.mode === "mercadopago" && mpEnabled() && holdOpen
         ? await openCharge(sp, appointmentId, now, ap?.hold ? { maxExpiry: ap.hold } : {})
         : null;
     const full = !!ap && isFullRequest(ap.requested, ap.owed);
     const deposit = charge
       ? { cents: charge.amountCents, payUrl: payLinkUrl(charge.linkToken), full }
-      : { cents: a.deposit.cents, pixKey: salon.pixKey, full };
+      : { cents: a.deposit.cents, pixKey: receiver?.pixKey, full };
     const text = depositDueText({ ...a, deposit }, now, salon);
     // Modelo "cobranca": link do Mercado Pago ou, sem ele, a chave Pix
-    const link = (charge ? payLinkUrl(charge.linkToken) : salon.pixKey?.trim()) || "";
+    const link = (charge ? payLinkUrl(charge.linkToken) : receiver?.pixKey?.trim()) || "";
     const notice = buildNotice("cobranca", text, {
       nome: clientCall(a.client, salon.fullName),
       valor: formatBRL(deposit.cents),

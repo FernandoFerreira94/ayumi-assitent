@@ -2,7 +2,7 @@ import "server-only";
 import { cache } from "react";
 import { withTenant } from "@/db/client";
 import { weekOf } from "@/features/appointments/agenda-grid";
-import { forecastCents, listDay, receivedCents } from "@/features/appointments/core";
+import { forecastCents, listDay, ownerMoneyRows, receivedCents } from "@/features/appointments/core";
 import { countPendencias, listPendencias } from "@/features/appointments/pendencias";
 import { listBlocks } from "@/features/blocks/core";
 import { loadYearDays } from "@/features/calendar/data";
@@ -86,8 +86,10 @@ export const loadDashboard = cache(async (tenantId: string, date: string, profes
         }))
       : [];
 
-    const monthSum = sum(monthRows);
-    const prevSum = sum(prevRows);
+    // Ganhos da dona: sem os atendimentos de quem aluga (D1)
+    const ownMonthRows = ownerMoneyRows(monthRows);
+    const monthSum = sum(ownMonthRows);
+    const prevSum = sum(ownerMoneyRows(prevRows));
     const spent = expenses.reduce((s, e) => s + e.amountCents, 0);
     const todayRows = nearRows.filter((r) => todayStr(r.startsAt) === today);
 
@@ -97,14 +99,14 @@ export const loadDashboard = cache(async (tenantId: string, date: string, profes
       ? goalProgress({
           goalCents: goal.goalCents,
           earnedCents: monthSum.received,
-          doneCount: monthRows.filter((r) => r.status === "done").length,
+          doneCount: ownMonthRows.filter((r) => r.status === "done").length,
           fallbackTicketCents: goal.fallbackTicketCents,
         })
       : null;
 
     return {
       today,
-      week: money ? sum(weekRows) : null,
+      week: money ? sum(ownerMoneyRows(weekRows)) : null,
       month: money
         ? { ...monthSum, label: month, balance: monthSum.received - spent, delta: deltaPct(monthSum.received, prevSum.received) }
         : null,

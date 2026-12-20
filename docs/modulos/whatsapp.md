@@ -154,6 +154,10 @@ Número de WhatsApp **da própria Bubbly**, separado dos salões, para quem cheg
 - Fora desta base: telas, link público, compra de pacote.
 - Testes: `tests/unit/broadcasts-rules.test.ts`, `tests/db/broadcasts.test.ts`.
 
+## Número da equipe (13/12)
+
+- Mensagem que chega no WhatsApp do salão de um profissional ativo (`professionals.phone_e164`, com ou sem o nono dígito) não vira cliente, não é gravada nem vai para a IA (`messaging/inbound.ts`, resultado `{ handled: false, reason: 'staff' }`). Teste: `tests/db/inbound-staff-phone.test.ts`. Ver `equipe.md`.
+
 ## Pedido solto de remarcar/cancelar (14/12, sem migration)
 - Em equipe: a profissional logada só vê e mantém pedidos da própria agenda (`listLooseRequests(..., professionalId)`, `mayActOnAppointment`).
 - Caso real: a cliente pediu para remarcar antes de existir lembrete em aberto (`reminder_sent_at` nulo); a mensagem só ficava na conversa e o 1º aviso saía normal. Agora `inbound.handleInbound` (sem alvo, sem citação) usa `messaging/loose-request.looseRequestIntent` (`parseIntent`, sem IA; só cancelar/remarcar, texto curto, sem mídia, nunca número sozinho).

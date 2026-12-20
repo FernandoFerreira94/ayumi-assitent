@@ -11,6 +11,8 @@ import { trialInfo } from "./trial";
 type Env = Record<string, string | undefined>;
 
 export type PlanView = {
+  /** Plano da conta (`tenants.plan`), em todo estado: é ele que limita as vagas e o que Meu plano mostra. */
+  accountPlan: "individual" | "empresa";
   state: "off" | "courtesy" | "trial" | "none" | "pending" | "active" | "past_due" | "canceled" | "read_only";
   planId: PlanId | null;
   interval: BillingInterval | null;
@@ -67,7 +69,9 @@ export const liveSubscription = <T extends { status: string }>(subs: T[]): T | u
 
 /** O que a tela de Plano precisa saber agora. Lê pela RLS do estabelecimento. */
 export async function loadPlanView(tenantId: string, userEmail: string, env: Env = process.env): Promise<PlanView> {
+  const [account] = await getDb().select({ plan: tenants.plan }).from(tenants).where(eq(tenants.id, tenantId));
   const base: PlanView = {
+    accountPlan: account?.plan ?? "individual",
     state: "none",
     planId: null,
     interval: null,

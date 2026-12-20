@@ -18,8 +18,10 @@ import {
   closingScope,
   getClosing,
   listClosings,
+  myReceiptsOf,
   payrollPeriodsOf,
   type ClosingRecord,
+  type MyReceipts,
 } from "@/features/payroll/queries";
 import type { Bond } from "@/features/team/terms";
 import { addDays, todayStr, toInstant } from "@/lib/dates";
@@ -102,11 +104,14 @@ export type MyNumbers = {
   openedClosing: ClosingRecord | null;
   /** "Como recebe" que a dona definiu para ela; null = ainda não definido ou comissão desligada */
   payout: Payout | null;
+  /** "Meus recebimentos": só para quem aluga */
+  receipts: MyReceipts | null;
 };
 
 /** Comissão de quem não aparece em `commissionsInRange` no período: nada recebido, nada a acertar. */
-const NO_MONEY: Pick<CommissionRow, "receivedCents" | "professionalCents" | "services" | "balanceCents" | "direction"> = {
+const NO_MONEY: Pick<CommissionRow, "receivedCents" | "heldCents" | "professionalCents" | "services" | "balanceCents" | "direction"> = {
   receivedCents: 0,
+  heldCents: 0,
   professionalCents: 0,
   services: 0,
   balanceCents: 0,
@@ -234,6 +239,8 @@ export async function loadManagement(
       const c = seeMoney ? (byId.get(s.professionalId) ?? NO_MONEY) : undefined;
       // A dona não acerta com ela mesma: recebido e ticket sim, parte e saldo não
       const settles = c && !isOwner;
+      // D1: o dinheiro dos clientes de quem aluga é dela. O salão vê o acerto (aluguel e o que ele segurou), nada mais
+      const earned = c && (s.bond !== "rent" || isOwner) ? c : undefined;
       return {
         professionalId: s.professionalId,
         name: s.name,
@@ -243,9 +250,9 @@ export async function loadManagement(
         appointments: s.done,
         occupancyPct: occupancy(s.bookedMinutes, open),
         noShowPct: noShowRate(s.done, s.noShow),
-        receivedCents: c ? c.receivedCents : null,
-        shareCents: settles ? c.professionalCents : null,
-        ticketCents: c && c.services > 0 ? Math.round(c.receivedCents / c.services) : null,
+        receivedCents: earned ? earned.receivedCents : null,
+        shareCents: earned && !isOwner ? earned.professionalCents : null,
+        ticketCents: earned && earned.services > 0 ? Math.round(earned.receivedCents / earned.services) : null,
         balanceCents: settles ? c.balanceCents : null,
         direction: settles ? c.direction : null,
         topServices: tops.get(s.professionalId) ?? [],
@@ -289,8 +296,9 @@ export async function loadManagement(
  * números anda com a comissão ligada. Null com a comissão desligada (volta ao mês) ou sem agenda própria.
  */
 export async function loadMyPayrollPeriods(me: Me, today: string) {
-  if (!ownAgendaId(me)) return null;
-  return withTenant(me.tenantId, (tx) => payrollPeriodsOf(tx, today));
+  const own = ownAgendaId(me);
+  if (!own) return null;
+  return withTenant(me.tenantId, (tx) => payrollPeriodsOf(tx, today, own));
 }
 
 /**
@@ -358,6 +366,7 @@ export async function loadMyNumbers(
       closings,
       openedClosing,
       payout: showMoney ? (payouts.get(id) ?? null) : null,
+      receipts: bond === "rent" ? await myReceiptsOf(tx, id, today) : null,
     };
   });
 }

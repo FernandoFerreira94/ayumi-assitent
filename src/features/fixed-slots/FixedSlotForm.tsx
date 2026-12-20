@@ -1,10 +1,11 @@
 "use client";
 
-import { useEffect, useState } from "react";
+import { useEffect, useMemo, useState } from "react";
+import { Icon } from "@/components/ui/Icon";
 import { weekdayOf } from "@/features/hours/slots";
 import { addDays, toInstant, todayStr } from "@/lib/dates";
 import { messageFor, type ErrorCode } from "@/lib/errors";
-import { previewFixedAction } from "./actions";
+import { freeTimesAction, previewFixedAction } from "./actions";
 import { firstDates, fixedLabel, PREVIEW_COUNT, type DateCheck, type FixedRule } from "./rules";
 
 export const primaryButton =
@@ -31,17 +32,32 @@ export function startFor(weekday: number, time: string, now = new Date()): strin
   return weekdayOf(today) === weekday && toInstant(today, time) <= now ? addDays(today, 1) : today;
 }
 
+/** As 2 próximas datas de um dia da semana (hoje conta): a grade mostra o que está livre em pelo menos uma. */
+export const gridDates = (weekday: number, today = todayStr()) =>
+  firstDates({ weekday, time: "00:00", everyWeeks: 1, startsOn: today }, today, 2);
+
 export function DayTimeFields({
   weekday,
   time,
+  times,
+  error,
+  retry,
   onWeekday,
   onTime,
 }: {
   weekday: number;
   time: string;
+  /** horários livres para tocar; null enquanto carrega */
+  times: string[] | null;
+  error: ErrorCode | null;
+  retry: () => void;
   onWeekday: (v: number) => void;
   onTime: (v: string) => void;
 }) {
+  // O horário escolhido sumiu da grade (trocou o dia): fica o primeiro livre, nunca um horário que não está lá
+  useEffect(() => {
+    if (times?.length && !times.includes(time)) onTime(times[0]!);
+  }, [times, time, onTime]);
   return (
     <>
       <div className="grid gap-1.5">
@@ -61,18 +77,95 @@ export function DayTimeFields({
           ))}
         </div>
       </div>
-      <label className="grid justify-items-center gap-1.5">
-        <span className="justify-self-start text-sm font-bold">Horário</span>
-        <input
-          type="time"
-          value={time}
-          // O seletor do iPhone pode limpar o campo: fica o horário anterior
-          onChange={(e) => e.target.value && onTime(e.target.value.slice(0, 5))}
-          className="min-h-13 w-40 rounded-2xl border border-line bg-surface text-center text-2xl font-bold text-primary-text"
-        />
-      </label>
+      <div className="grid gap-1.5">
+        <p className="text-sm font-bold">Horário</p>
+        {times === null ? (
+          <PreviewState error={error} retry={retry} />
+        ) : times.length ? (
+          <TimeGrid label="Horário" times={times} value={time} onPick={onTime} />
+        ) : (
+          <p className="rounded-2xl bg-soft px-4 py-3 text-sm font-semibold text-muted">Sem horário livre nesse dia.</p>
+        )}
+      </div>
     </>
   );
+}
+
+/** Grade de horários livres para tocar (o mesmo jeito em todo lugar que escolhe horário). */
+export function TimeGrid({
+  label,
+  times,
+  value,
+  disabled,
+  onPick,
+}: {
+  label: string;
+  times: string[];
+  value: string | null;
+  disabled?: boolean;
+  onPick: (time: string) => void;
+}) {
+  return (
+    <div className="grid grid-cols-4 gap-1.5" role="group" aria-label={label}>
+      {times.map((t) => (
+        <button
+          key={t}
+          type="button"
+          aria-pressed={value === t}
+          disabled={disabled}
+          onClick={() => onPick(t)}
+          className={`${choiceChip} px-0 tabular-nums`}
+        >
+          {t}
+        </button>
+      ))}
+    </div>
+  );
+}
+
+/**
+ * Horários livres de cada data no servidor. `byDate`/`times` ficam null enquanto a resposta não é a do pedido atual.
+ * `times` = todos os horários que aparecem em alguma data, em ordem; `keep` entra sempre (horário atual da série).
+ */
+export function useFreeTimes(input: {
+  clientId: string;
+  serviceIds: string[];
+  dates: string[];
+  slotId?: string;
+  keep?: string;
+}) {
+  const { keep, ...ask } = input;
+  const key = JSON.stringify(ask);
+  const [attempt, setAttempt] = useState(0);
+  const [state, setState] = useState<{
+    key: string;
+    byDate: { date: string; times: string[] }[] | null;
+    error: ErrorCode | null;
+  }>();
+  useEffect(() => {
+    let alive = true;
+    const t = setTimeout(() => {
+      freeTimesAction(JSON.parse(key))
+        .catch(() => null)
+        .then((r) => {
+          if (!alive) return;
+          setState(r?.ok ? { key, byDate: r.data, error: null } : { key, byDate: null, error: r ? r.code : "NETWORK" });
+        });
+    }, 250);
+    return () => {
+      alive = false;
+      clearTimeout(t);
+    };
+  }, [key, attempt]);
+  const fresh = state?.key === key ? state : null;
+  const byDate = fresh?.byDate ?? null;
+  const times = useMemo(() => {
+    if (!byDate) return null;
+    const all = new Set(byDate.flatMap((d) => d.times));
+    if (keep) all.add(keep);
+    return [...all].sort();
+  }, [byDate, keep]);
+  return { byDate, times, error: fresh?.error ?? null, retry: () => setAttempt((n) => n + 1) };
 }
 
 export type PreviewRow = { date: string; time: string; check: DateCheck; suggestions: string[] };
@@ -154,8 +247,17 @@ export function DateRow({
           <span className="block text-[11px] font-bold uppercase text-muted">{WEEK_SHORT[weekdayOf(date)]}</span>
           <b className="text-lg tabular-nums">{date.slice(8)}</b>
         </span>
-        <span className="min-w-0 flex-1 text-sm font-bold">
-          {dayMonth(date)} · {time}
+        <span className="min-w-0 flex-1">
+          <span className="flex flex-wrap items-center gap-x-3 text-sm font-bold">
+            <span className="inline-flex items-center gap-1">
+              <Icon name="calendar" size={14} className="text-primary-text" />
+              {dayMonth(date)}
+            </span>
+            <span className="inline-flex items-center gap-1 tabular-nums">
+              <Icon name="clock" size={14} className="text-primary-text" />
+              {time}
+            </span>
+          </span>
           <span className="block text-xs font-semibold text-muted">{detail}</span>
         </span>
         {end}
@@ -218,11 +320,23 @@ export function FixedSlotForm({
     time,
   }));
   const { rows, error, retry } = usePreview({ clientId, serviceIds, dates, slotId });
+  // Mudando o horário fixo no mesmo dia, o horário de hoje continua na grade mesmo que o resto do dia encha
+  const keep = initial && initial.weekday === weekday ? initial.time : undefined;
+  const grid = useFreeTimes({ clientId, serviceIds, dates: gridDates(weekday), slotId, keep });
+  const ready = !!grid.times?.includes(time);
   const left = total - used;
 
   return (
     <div className="grid gap-3">
-      <DayTimeFields weekday={weekday} time={time} onWeekday={setWeekday} onTime={setTime} />
+      <DayTimeFields
+        weekday={weekday}
+        time={time}
+        times={grid.times}
+        error={grid.error}
+        retry={grid.retry}
+        onWeekday={setWeekday}
+        onTime={setTime}
+      />
       <div className="grid gap-1.5">
         <p className="text-sm font-bold">Repete</p>
         <div className="grid grid-cols-3 gap-1 rounded-2xl bg-soft p-1" role="group" aria-label="Repete">
@@ -276,7 +390,7 @@ export function FixedSlotForm({
           </p>
         ) : null}
         {slotId ? <p className="text-center text-sm font-semibold text-muted">Vale para os próximos.</p> : null}
-        <button type="button" onClick={() => onSubmit(rule)} disabled={pending} className={primaryButton}>
+        <button type="button" onClick={() => onSubmit(rule)} disabled={pending || !ready} className={primaryButton}>
           {pending ? <span className="spin" aria-hidden="true" /> : null}
           {pending ? "Marcando…" : `Fixar ${fixedLabel(rule)}`}
         </button>

@@ -2,6 +2,7 @@ import "server-only";
 import { MpApiError, MpAuthError } from "@/features/payments/gateway";
 import type { BillingGateway, MpAuthorizedPayment, MpPreapproval } from "./gateway";
 import type { BillingInterval } from "./plans";
+import { getBillingToken, onBillingAuthRefused, type BillingToken } from "./receiver";
 
 const API = "https://api.mercadopago.com";
 
@@ -82,15 +83,33 @@ function readAuthorizedPayment(j: any): MpAuthorizedPayment {
 }
 /* eslint-enable @typescript-eslint/no-explicit-any */
 
-/** Adaptador de assinaturas do Mercado Pago, com o token da própria plataforma. `env` e `fetchImpl` injetáveis para teste. */
-export function createMercadoPagoBilling(env: Env = process.env, fetchImpl: Fetch = fetch): BillingGateway {
+type TokenSource = {
+  get: () => Promise<BillingToken | null>;
+  /** O MP recusou (401/403) o token que `get` devolveu. */
+  refused: (used: BillingToken) => Promise<void>;
+};
+
+/** Token da conta conectada em /admin/recebimento; sem ela, `MP_BILLING_ACCESS_TOKEN` (reserva). */
+const receiverTokens = (env: Env): TokenSource => ({
+  get: () => getBillingToken(env),
+  refused: async (used) => {
+    if (used.source === "receiver") await onBillingAuthRefused(env);
+  },
+});
+
+/** Adaptador de assinaturas do Mercado Pago, com o token da própria plataforma. `env`, `fetchImpl` e a fonte do token são injetáveis para teste. */
+export function createMercadoPagoBilling(
+  env: Env = process.env,
+  fetchImpl: Fetch = fetch,
+  tokens: TokenSource = receiverTokens(env),
+): BillingGateway {
   async function call(path: string, init: { method: string; body?: unknown; idempotency?: string }) {
-    const token = env.MP_BILLING_ACCESS_TOKEN;
-    if (!token) throw new MpAuthError();
+    const used = await tokens.get();
+    if (!used) throw new MpAuthError();
     const headers: Record<string, string> = {
       "Content-Type": "application/json",
       Accept: "application/json",
-      Authorization: `Bearer ${token}`,
+      Authorization: `Bearer ${used.token}`,
     };
     if (init.idempotency) headers["X-Idempotency-Key"] = init.idempotency;
     const res = await fetchImpl(`${API}${path}`, {
@@ -99,7 +118,10 @@ export function createMercadoPagoBilling(env: Env = process.env, fetchImpl: Fetc
       body: init.body === undefined ? undefined : JSON.stringify(init.body),
       signal: AbortSignal.timeout(15_000),
     });
-    if (res.status === 401 || res.status === 403) throw new MpAuthError();
+    if (res.status === 401 || res.status === 403) {
+      await tokens.refused(used).catch(() => {});
+      throw new MpAuthError();
+    }
     // Sem corpo no erro: pode trazer e-mail ou outro dado pessoal
     if (!res.ok) throw new MpApiError(res.status);
     return res.json();

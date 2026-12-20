@@ -22,9 +22,9 @@ describe("SideNav", () => {
       "aria-haspopup",
       "dialog",
     );
-    // topo (mascote, leva ao Painel) + 14 telas (sem Gestão: 1 profissional ativa)
+    // topo (mascote, leva ao Painel) + 15 telas (sem Gestão: 1 profissional ativa; Meu plano entrou na Conta)
     expect(within(nav).getByRole("link", { name: /Bubbly, início/ })).toHaveAttribute("href", "/agenda");
-    expect(within(nav).getAllByRole("link")).toHaveLength(15);
+    expect(within(nav).getAllByRole("link")).toHaveLength(16);
     expect(within(nav).queryByRole("link", { name: "Gestão" })).not.toBeInTheDocument();
     expect(within(nav).queryByText("Admin")).not.toBeInTheDocument();
   });
@@ -58,7 +58,7 @@ describe("SideNav", () => {
     expect(within(nav).getByRole("link", { name: "Gestão" })).toHaveAttribute("href", "/gestao");
     expect(within(nav).getByRole("link", { name: "Recursos, só Admin" })).toHaveAttribute("href", "/recursos");
     expect(within(nav).getByRole("link", { name: "Financeiro, só Admin" })).toBeInTheDocument();
-    expect(within(nav).getByRole("link", { name: "Planos, só Admin" })).toBeInTheDocument();
+    expect(within(nav).getByRole("link", { name: "Pacotes, só Admin" })).toBeInTheDocument();
     expect(within(nav).getByRole("link", { name: "Equipe" })).toHaveAttribute("href", "/equipe");
   });
 

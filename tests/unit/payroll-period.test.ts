@@ -24,16 +24,23 @@ describe("periodContaining", () => {
 
 describe("nextOpenPeriod", () => {
   it("começa no dia seguinte ao último fechado", () => {
-    expect(nextOpenPeriod("2026-12-15", "2026-12-20", "monthly", null)).toEqual({ start: "2026-12-16", end: "2026-12-31" });
+    expect(nextOpenPeriod("2026-12-15", "2026-12-20", "monthly", null, null)).toEqual({ start: "2026-12-16", end: "2026-12-31" });
   });
   it("troca de regra: primeiro período pode ser mais curto, sem buraco nem sobreposição", () => {
     // fechou mensal até 10/12 (parcial), agora quinzenal: 11–15
-    expect(nextOpenPeriod("2026-12-10", "2026-12-20", "semimonthly", null)).toEqual({ start: "2026-12-11", end: "2026-12-15" });
+    expect(nextOpenPeriod("2026-12-10", "2026-12-20", "semimonthly", null, null)).toEqual({ start: "2026-12-11", end: "2026-12-15" });
     // fechou até quarta, agora semanal: quinta a domingo
-    expect(nextOpenPeriod("2026-12-09", "2026-12-20", "weekly", null)).toEqual({ start: "2026-12-10", end: "2026-12-13" });
+    expect(nextOpenPeriod("2026-12-09", "2026-12-20", "weekly", null, null)).toEqual({ start: "2026-12-10", end: "2026-12-13" });
   });
-  it("sem fechamento anterior, usa o período de hoje", () => {
-    expect(nextOpenPeriod(null, "2026-12-20", "semimonthly", null)).toEqual({ start: "2026-12-16", end: "2026-12-31" });
+  it("sem fechamento anterior e sem atividade, usa o período de hoje", () => {
+    expect(nextOpenPeriod(null, "2026-12-20", "semimonthly", null, null)).toEqual({ start: "2026-12-16", end: "2026-12-31" });
+  });
+  it("sem fechamento anterior, usa o período da primeira atividade", () => {
+    expect(nextOpenPeriod(null, "2026-12-20", "monthly", null, "2026-11-10")).toEqual({ start: "2026-11-01", end: "2026-11-30" });
+  });
+  it("sem fechamento anterior, não volta mais que 62 dias de hoje", () => {
+    // 20/12 - 62 dias = 19/10
+    expect(nextOpenPeriod(null, "2026-12-20", "weekly", null, "2026-03-02")).toEqual({ start: "2026-10-19", end: "2026-10-25" });
   });
 });
 

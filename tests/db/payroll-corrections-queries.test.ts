@@ -24,10 +24,11 @@ d("correções do fechamento: consultas (Postgres real)", () => {
     admin`insert into payroll_lines (tenant_id, closing_id, professional_id, bond, appointments, received_cents, share_cents, rent_cents, adjust_cents, total_cents, direction, detail)
       values (${T}, ${closingId}, ${pro}, ${bond}, 1, 10000, ${share}, ${rent}, 0, ${total}, ${dir}, '{}'::jsonb)`;
   const draft = () => client.withTenant(T, (tx) => queries.draftOpenPeriod(tx, dona, TODAY));
+  // Por profissional: é a unidade que roda as correções (o agregado repete isso para cada uma)
   const executes = () =>
     client.withTenant(T, async (tx) => {
       const spy = vi.spyOn(tx, "execute");
-      await queries.draftOpenPeriod(tx, dona, TODAY);
+      await queries.draftOpenPeriodFor(tx, bia, dona, TODAY);
       return spy.mock.calls.length;
     });
 

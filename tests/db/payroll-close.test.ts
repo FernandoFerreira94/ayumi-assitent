@@ -29,6 +29,7 @@ d("fechamento: calcular, ajustar e fechar (Postgres real)", () => {
   const asOwner = () => (me = { userId: "dona", tenantId: T, role: "owner", professionalId: null });
   const preview = async () => (await q.previewClosing({ ...me, tenantId: T }))!;
   const line = (p: Awaited<ReturnType<typeof preview>>, id: string) => p.lines.find((l) => l.professionalId === id);
+  const close = (professionalId: string, periodStart: string, early?: boolean) => actions.closePeriod({ professionalId, periodStart, early });
 
   const appt = async (prof: string, day: string, paid: number) => {
     const [{ id }] =
@@ -38,8 +39,9 @@ d("fechamento: calcular, ajustar e fechar (Postgres real)", () => {
     return id as string;
   };
   const pay = (appointmentId: string, cents: number) =>
-    admin`insert into client_ledger (tenant_id, client_id, appointment_id, kind, amount_cents, sessions)
-      values (${T}, ${cli}, ${appointmentId}, 'payment', ${cents}, 0)`;
+    admin`insert into client_ledger (tenant_id, client_id, appointment_id, kind, amount_cents, sessions, payee)
+      select ${T}, ${cli}, a.id, 'payment', ${cents}, 0, case p.bond when 'rent' then 'professional' else 'salon' end
+      from appointments a join professionals p on p.id = a.professional_id where a.id = ${appointmentId}`;
 
   beforeAll(async () => {
     vi.useFakeTimers({ toFake: ["Date"] });
@@ -97,7 +99,8 @@ d("fechamento: calcular, ajustar e fechar (Postgres real)", () => {
     expect(line(p, carla)!.adjustments).toEqual([
       expect.objectContaining({ amountCents: -10000, reason: "Vale", source: "manual" }),
     ]);
-    expect(line(p, lu)).toBeUndefined();
+    // a quinzena da Lu está vazia e já terminou: a prévia dela pula para a seguinte, onde o aluguel é cobrado
+    expect(line(p, lu)).toMatchObject({ direction: "receive", totalCents: 90000 });
     expect(p.totalPayCents).toBe(304100);
     expect(line(p, bia)!.detail).toEqual({
       services: [{ name: "Corte", count: 3 }],
@@ -126,7 +129,7 @@ d("fechamento: calcular, ajustar e fechar (Postgres real)", () => {
     for (const role of ["admin", "professional"] as const) {
       me = { userId: "u", tenantId: T, role, professionalId: role === "professional" ? bia : null };
       await expect(q.previewClosing({ ...me, tenantId: T })).rejects.toThrow("FORBIDDEN");
-      expect(await actions.closePeriod({ early: true, periodStart: "2026-12-01" })).toMatchObject({ ok: false, code: "FORBIDDEN" });
+      expect(await close(bia, "2026-12-01", true)).toMatchObject({ ok: false, code: "FORBIDDEN" });
       expect(await actions.addAdjustment(bia, 100, "x")).toMatchObject({ ok: false, code: "FORBIDDEN" });
       expect(await actions.removeAdjustment(crypto.randomUUID())).toMatchObject({ ok: false, code: "FORBIDDEN" });
     }
@@ -136,36 +139,38 @@ d("fechamento: calcular, ajustar e fechar (Postgres real)", () => {
     at("2026-12-10");
     const p = await preview();
     expect(p.closable).toBe(false);
-    expect(await actions.closePeriod({ periodStart: "2026-12-01" })).toMatchObject({ ok: false, code: "NOT_YET" });
+    expect(await close(bia, "2026-12-01")).toMatchObject({ ok: false, code: "NOT_YET" });
     expect(await admin`select 1 from payroll_closings where tenant_id = ${T} and period_start = '2026-12-01'`).toHaveLength(0);
   });
 
-  let first: string;
+  /** Fechamento da Bia e da Carla em 1 a 15 dez (um por profissional). */
+  let first: string, carlaFirst: string;
   it("fechar duas vezes ao mesmo tempo: uma linha de fechamento, uma resposta ALREADY_CLOSED", async () => {
     at("2026-12-16");
-    const results = await Promise.all([
-      actions.closePeriod({ periodStart: "2026-12-01" }),
-      actions.closePeriod({ periodStart: "2026-12-01" }),
-    ]);
+    const results = await Promise.all([close(bia, "2026-12-01"), close(bia, "2026-12-01")]);
     expect(results.filter((r) => r.ok)).toHaveLength(1);
     expect(results.filter((r) => !r.ok)).toEqual([expect.objectContaining({ code: "ALREADY_CLOSED" })]);
-    const rows = await admin`select id, status, period_end::text as e from payroll_closings where tenant_id = ${T} and period_start = '2026-12-01'`;
-    expect(rows).toHaveLength(1);
-    expect(rows[0]).toMatchObject({ status: "open", e: "2026-12-15" });
-    first = rows[0]!.id;
-    const lines = await admin`select professional_id, total_cents, direction, status, adjust_cents from payroll_lines where closing_id = ${first}`;
+    // Carla tem linha; a quinzena vazia da Lu não é oferecida (é gravada junto quando fechar a seguinte)
+    expect(await close(carla, "2026-12-01")).toMatchObject({ ok: true });
+    expect(await close(lu, "2026-12-01")).toMatchObject({ ok: false, code: "ALREADY_CLOSED" });
+    const rows = await admin`select id, professional_id, status, period_end::text as e from payroll_closings where tenant_id = ${T} and period_start = '2026-12-01'`;
+    expect(rows).toHaveLength(2);
+    for (const r of rows) expect(r).toMatchObject({ status: "open", e: "2026-12-15" });
+    first = rows.find((r) => r.professional_id === bia)!.id;
+    carlaFirst = rows.find((r) => r.professional_id === carla)!.id;
+    const lines = await admin`select professional_id, total_cents, direction, status, adjust_cents from payroll_lines where closing_id in ${admin(rows.map((r) => r.id as string))}`;
     expect(lines).toHaveLength(2);
     expect(lines.find((l) => l.professional_id === carla)).toMatchObject({ total_cents: 161700, adjust_cents: -10000, status: "due" });
-    // o vale ficou ligado ao fechamento e não volta na próxima prévia
-    expect(await admin`select 1 from payroll_adjustments where tenant_id = ${T} and closing_id = ${first} and source = 'manual'`).toHaveLength(1);
+    // o vale ficou ligado ao fechamento dela e não volta na próxima prévia
+    expect(await admin`select 1 from payroll_adjustments where tenant_id = ${T} and closing_id = ${carlaFirst} and source = 'manual'`).toHaveLength(1);
   });
 
   it("fechar de novo: tela velha (início antigo) é ALREADY_CLOSED nas duas vezes; o próximo período ainda não terminou", async () => {
-    expect(await actions.closePeriod({ periodStart: "2026-12-01" })).toMatchObject({ ok: false, code: "ALREADY_CLOSED" });
-    expect(await actions.closePeriod({ early: true, periodStart: "2026-12-01" })).toMatchObject({ ok: false, code: "ALREADY_CLOSED" });
-    expect(await actions.closePeriod({ periodStart: "2026-12-16" })).toMatchObject({ ok: false, code: "NOT_YET" });
+    expect(await close(bia, "2026-12-01")).toMatchObject({ ok: false, code: "ALREADY_CLOSED" });
+    expect(await close(bia, "2026-12-01", true)).toMatchObject({ ok: false, code: "ALREADY_CLOSED" });
+    expect(await close(bia, "2026-12-16")).toMatchObject({ ok: false, code: "NOT_YET" });
     // ajuste que já entrou em fechamento não se remove
-    const [{ id }] = await admin`select id from payroll_adjustments where tenant_id = ${T} and closing_id = ${first}`;
+    const [{ id }] = await admin`select id from payroll_adjustments where tenant_id = ${T} and closing_id = ${carlaFirst}`;
     expect(await actions.removeAdjustment(id)).toMatchObject({ ok: false, code: "NOT_FOUND" });
   });
 
@@ -179,15 +184,20 @@ d("fechamento: calcular, ajustar e fechar (Postgres real)", () => {
   });
 
   it("leitura: dona vê tudo, profissional só a linha dela, gerente e outro salão nada", async () => {
-    const owner = await dbm.withTenant(T, (tx) => q.getClosing(tx, first, q.closingScope({ role: "owner", professionalId: null })));
-    expect(owner!.lines.map((l) => l.name).sort()).toEqual(["Bia", "Carla"]);
+    const ownerScope = q.closingScope({ role: "owner", professionalId: null });
+    const owner = await dbm.withTenant(T, (tx) => q.getClosing(tx, first, ownerScope));
+    expect(owner!.lines.map((l) => l.name)).toEqual(["Bia"]);
     expect(owner!.period).toEqual({ start: "2026-12-01", end: "2026-12-15" });
+    const ownerCarla = await dbm.withTenant(T, (tx) => q.getClosing(tx, carlaFirst, ownerScope));
+    expect(ownerCarla!.lines.map((l) => l.name)).toEqual(["Carla"]);
 
     const asBia = q.closingScope({ role: "professional", professionalId: bia });
     const mine = await dbm.withTenant(T, (tx) => q.getClosing(tx, first, asBia));
     expect(mine!.lines.map((l) => l.name)).toEqual(["Bia"]);
     expect(mine!.lines[0]!.adjustments).toEqual([]);
-    const carlaOwn = await dbm.withTenant(T, (tx) => q.getClosing(tx, first, q.closingScope({ role: "professional", professionalId: carla })));
+    // o fechamento da Carla não existe para a Bia
+    expect(await dbm.withTenant(T, (tx) => q.getClosing(tx, carlaFirst, asBia))).toBeNull();
+    const carlaOwn = await dbm.withTenant(T, (tx) => q.getClosing(tx, carlaFirst, q.closingScope({ role: "professional", professionalId: carla })));
     expect(carlaOwn!.lines[0]!.adjustments).toEqual([expect.objectContaining({ amountCents: -10000, reason: "Vale" })]);
     // profissional sem linha no fechamento: 404 (null), sem dizer que existe
     const luScope = q.closingScope({ role: "professional", professionalId: lu });
@@ -204,7 +214,12 @@ d("fechamento: calcular, ajustar e fechar (Postgres real)", () => {
     const listed = await dbm.withTenant(T, (tx) => q.listClosings(tx, asBia));
     expect(listed.map((c) => c.id)).toEqual([first]);
     expect(listed[0]!.lines).toHaveLength(1);
-    expect((await dbm.withTenant(T, (tx) => q.listClosings(tx, {}))).map((c) => c.period.start)).toEqual(["2026-12-01", "2026-11-16"]);
+    // a dona vê um fechamento por profissional e o antigo do salão inteiro
+    expect((await dbm.withTenant(T, (tx) => q.listClosings(tx, {}))).map((c) => c.period.start)).toEqual([
+      "2026-12-01",
+      "2026-12-01",
+      "2026-11-16",
+    ]);
   });
 
   it("atendimento corrigido depois do fechamento vira UM ajuste no próximo; o fechamento antigo não muda", async () => {
@@ -226,15 +241,15 @@ d("fechamento: calcular, ajustar e fechar (Postgres real)", () => {
       total_cents: 142400,
     });
 
-    const closed = await actions.closePeriod({ early: true, periodStart: "2026-12-16" });
-    expect(closed).toMatchObject({ ok: true });
+    for (const p of [bia, carla, lu]) expect(await close(p, "2026-12-16", true)).toMatchObject({ ok: true });
     const corr = await admin`select amount_cents, closing_id, origin_closing_id from payroll_adjustments where tenant_id = ${T} and source = 'correction'`;
     expect(corr).toHaveLength(1);
     expect(corr[0]).toMatchObject({ amount_cents: 4000, origin_closing_id: first });
 
     // próximo período (1 a 15 jan) e nova prévia: a correção não repete
+    const nextBia = await dbm.withTenant(T, (tx) => q.draftOpenPeriodFor(tx, bia, null, "2026-12-20"));
+    expect(nextBia!.period).toEqual({ start: "2027-01-01", end: "2027-01-15" });
     const next = await preview();
-    expect(next.period).toEqual({ start: "2027-01-01", end: "2027-01-15" });
     expect(next.lines.flatMap((l) => l.adjustments)).toEqual([]);
     expect(await admin`select 1 from payroll_adjustments where tenant_id = ${T} and source = 'correction'`).toHaveLength(1);
   });
@@ -242,6 +257,6 @@ d("fechamento: calcular, ajustar e fechar (Postgres real)", () => {
   it("comissão desligada: sem prévia e sem fechar", async () => {
     await admin`update tenant_features set commission_enabled = false where tenant_id = ${T}`;
     expect(await q.previewClosing({ ...me, tenantId: T })).toBeNull();
-    expect(await actions.closePeriod({ early: true, periodStart: "2027-01-01" })).toMatchObject({ ok: false, code: "NOT_FOUND" });
+    expect(await close(bia, "2027-01-01", true)).toMatchObject({ ok: false, code: "NOT_FOUND" });
   });
 });

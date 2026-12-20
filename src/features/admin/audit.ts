@@ -24,6 +24,9 @@ export type AdminAction =
   | "courtesy_granted"
   | "test_plan_set"
   | "support_phone_changed"
+  | "view_receiver"
+  | "billing_receiver_connected"
+  | "billing_receiver_changed"
   | "step_up_ok"
   | "step_up_failed"
   | "2fa_enabled"
@@ -49,6 +52,9 @@ export const ADMIN_ACTION_LABEL: Record<AdminAction, string> = {
   courtesy_granted: "Concedeu cortesia",
   test_plan_set: "Mudou o plano de teste de uma conta",
   support_phone_changed: "Trocou o WhatsApp do suporte",
+  view_receiver: "Abriu o recebimento das assinaturas",
+  billing_receiver_connected: "Conectou a conta que recebe as assinaturas",
+  billing_receiver_changed: "Trocou a conta que recebe as assinaturas",
   step_up_ok: "Código confirmado",
   step_up_failed: "Código errado",
   "2fa_enabled": "Ativou o 2FA",

@@ -57,6 +57,7 @@ export function NewAppointmentSheet({
   date,
   clients: clientsProp,
   services: servicesProp,
+  servicesByPro: byProProp,
   openKey,
   time,
   timeTapped = true,
@@ -74,6 +75,8 @@ export function NewAppointmentSheet({
   /** null enquanto as opções chegam (a folha do "Novo" do nav busca na hora de abrir). */
   clients: PickerOption[] | null;
   services: ServiceOption[] | null;
+  /** Salão com 2+: o que cada profissional faz, com o preço e o tempo dela. */
+  servicesByPro?: Record<string, ServiceOption[]>;
   /** Aberta pelo "Novo" do nav: sem botão próprio, e cada valor novo abre a folha. */
   openKey?: number;
   /** Horário já escolhido (toque num vazio da linha do dia). */
@@ -110,6 +113,7 @@ export function NewAppointmentSheet({
   const lastData = useRef<FormData | null>(null);
   /** Serviços recarregados depois de criar o primeiro aqui mesmo (a lista que veio estava vazia). */
   const [fresh, setFresh] = useState<ServiceOption[] | null>(null);
+  const [freshByPro, setFreshByPro] = useState<Record<string, ServiceOption[]>>();
   /** Formulário de "Criar serviço" aberto dentro da folha, no lugar do aviso. */
   const [creating, setCreating] = useState(false);
   const [serviceKey, setServiceKey] = useState(0);
@@ -124,6 +128,7 @@ export function NewAppointmentSheet({
     setOpen(true);
     setBooking(null);
     setFresh(null);
+    setFreshByPro(undefined);
     setCreating(false);
     setNewClient(false);
     setFreshClients(null);
@@ -158,6 +163,7 @@ export function NewAppointmentSheet({
       return;
     }
     setFresh(res.data.services);
+    setFreshByPro(res.data.servicesByPro);
     setCreating(false);
     if (res.data.services.length === 0)
       notify.info("Serviço fora do agendar", 'Ligue "Disponível para agendar" no serviço para escolher aqui.');
@@ -428,6 +434,7 @@ export function NewAppointmentSheet({
                 formDomId={formDomId}
                 clients={clients}
                 services={services}
+                servicesByPro={freshByPro ?? byProProp}
                 date={date}
                 time={time}
                 timeTapped={timeTapped}

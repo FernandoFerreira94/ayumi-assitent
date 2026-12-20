@@ -189,9 +189,9 @@ test("Ajustes no desktop: a lista sozinha; cada seção abre sozinha com seta de
   await expect(page).toHaveURL(/\/ajustes$/);
 });
 
-test("Planos no menu lateral: números lado a lado e as três abas", async ({ page }, info) => {
+test("Pacotes no menu lateral (Gestão): números lado a lado e as três abas", async ({ page }, info) => {
   await page.goto("/agenda");
-  await page.getByRole("navigation", { name: "Navegação principal" }).getByRole("link", { name: "Planos" }).click();
+  await page.getByRole("navigation", { name: "Navegação principal" }).getByRole("link", { name: "Pacotes" }).click();
   await expect(page).toHaveURL(/\/planos$/);
   // Conta nova não tem serviço: Planos mostra só o aviso, e cadastrar por ele libera o resumo e as abas
   await expect(page.getByRole("region", { name: "Cadastre um serviço primeiro" })).toBeVisible();

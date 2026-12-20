@@ -111,8 +111,8 @@ test.describe("conta nova", () => {
       await page.waitForTimeout(200);
     }
     await expect(intro).toBeVisible();
-    // Cartão só com título e exemplo: o parágrafo explicativo saiu
-    await expect(page.getByText("Marque em 3 toques", { exact: false })).toHaveCount(0);
+    // Cada cartão tem título, frase explicativa e exemplo
+    await expect(page.getByText("Marque em 3 toques", { exact: false })).toBeVisible();
     for (const name of ["Agenda", "Clientes", "Vagas"]) {
       await expect(page.getByRole("heading", { name, exact: true })).toBeVisible();
       await page.getByRole("button", { name: "Próximo" }).click();
