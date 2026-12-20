@@ -1,5 +1,5 @@
 import { fireEvent, render, screen, waitFor, within } from "@testing-library/react";
-import { beforeEach, describe, expect, it, vi } from "vitest";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 vi.mock("next/navigation", () => ({ useRouter: () => ({ refresh: vi.fn() }) }));
 vi.mock("@/components/feedback/toast", () => ({
@@ -74,7 +74,10 @@ window.matchMedia ??= ((q: string) =>
     removeEventListener() {},
   }) as unknown as MediaQueryList) as typeof window.matchMedia;
 
+// O formulário abre no dia da semana de hoje e o domingo é fechado no mock: sem fixar a data, o teste
+// mudava de resultado conforme o dia em que rodava (quebrou num domingo). Só o Date é fixado (segunda).
 beforeEach(() => {
+  vi.useFakeTimers({ toFake: ["Date"], now: new Date(2026, 11, 21, 12, 0, 0) });
   fixed.slot = null;
   fixed.create.mockReset();
   fixed.bookAll.mockReset();
@@ -85,6 +88,10 @@ beforeEach(() => {
     data: { id: "s1", created: ["2031-12-19", "2031-12-26"], missed: [], message: "sent" },
   });
   fixed.bookAll.mockResolvedValue({ ok: true, data: { ids: ["a"], message: "skipped" } });
+});
+
+afterEach(() => {
+  vi.useRealTimers();
 });
 
 async function sell() {
