@@ -194,4 +194,101 @@ d("migration 0075: convites e funções SECURITY DEFINER (Postgres real)", () =>
     const [r] = await db`select has_function_privilege('public', 'accept_team_invite(text,text)', 'execute') as ok`;
     expect(r.ok).toBe(false);
   });
+
+  describe("código de confirmação (0154)", () => {
+    const comCanal = async (hash: string) =>
+      db`insert into team_invites (tenant_id, token_hash, role, channel, phone_e164, email, expires_at)
+         values (${T.a}, ${hash}, 'admin', 'both', '5511999990000', 'c@x.com', now() + interval '2 days')`;
+    const user = async (id: string) => db`insert into "user" (id, name, email) values (${id}, ${id}, ${id + "@c.com"})`;
+    const emitir = (h: string, c = "hash-codigo") => asApp((tx) => tx`select * from issue_invite_code(${h}, ${c})`);
+    const conferir = async (h: string, c: string, u = "u-c1") =>
+      (await asApp((tx) => tx`select check_invite_code(${h}, ${c}, ${u}) as r`))[0].r as string;
+
+    it("o segundo envio antes de 60 s volta INVITE_CODE_WAIT e o 6º envio volta INVITE_CODE_LIMIT", async () => {
+      await comCanal("h-env");
+      const [r] = await emitir("h-env");
+      expect(r).toMatchObject({ tenant_name: "Studio A", phone_e164: "5511999990000", email: "c@x.com", channel: "both" });
+      await expect(emitir("h-env")).rejects.toMatchObject({ message: "INVITE_CODE_WAIT" });
+      await db`update team_invites set code_sent_at = now() - interval '61 seconds', code_sends = 5 where token_hash = 'h-env'`;
+      await expect(emitir("h-env")).rejects.toMatchObject({ message: "INVITE_CODE_LIMIT" });
+    });
+
+    it("convite sem canal não manda código", async () => {
+      await invite(T.a, "h-semcanal", "admin", null);
+      await expect(emitir("h-semcanal")).rejects.toMatchObject({ message: "INVITE_INVALID" });
+    });
+
+    it("4 códigos errados contam, o 5º trava, e depois nem o certo entra", async () => {
+      await comCanal("h-trava");
+      await emitir("h-trava", "certo");
+      for (let i = 0; i < 4; i++) expect(await conferir("h-trava", "errado")).toBe("wrong");
+      const [a] = await db`select code_attempts, locked_at from team_invites where token_hash = 'h-trava'`;
+      expect(a.code_attempts).toBe(4);
+      expect(a.locked_at).toBeNull();
+      expect(await conferir("h-trava", "errado")).toBe("locked");
+      const [b] = await db`select code_attempts, locked_at from team_invites where token_hash = 'h-trava'`;
+      expect(b.locked_at).not.toBeNull();
+      expect(await conferir("h-trava", "certo")).toBe("locked");
+      await expect(emitir("h-trava")).rejects.toMatchObject({ message: "INVITE_LOCKED" });
+    });
+
+    it("código certo, mas vencido, volta expired_code; sem envio volta no_code", async () => {
+      await comCanal("h-venc");
+      expect(await conferir("h-venc", "x")).toBe("no_code");
+      await emitir("h-venc", "certo");
+      await db`update team_invites set code_expires_at = now() - interval '1 second' where token_hash = 'h-venc'`;
+      expect(await conferir("h-venc", "certo")).toBe("expired_code");
+    });
+
+    it("o código conferido por uma conta não serve para outra aceitar", async () => {
+      await comCanal("h-conta");
+      await db`update team_invites set email = null where token_hash = 'h-conta'`;
+      await user("u-ca");
+      await user("u-cb");
+      await emitir("h-conta", "certo");
+      expect(await conferir("h-conta", "certo", "u-ca")).toBe("ok");
+      await expect(asApp((tx) => tx`select accept_team_invite('h-conta', 'u-cb')`)).rejects.toMatchObject({
+        message: "INVITE_CODE_REQUIRED",
+      });
+      await asApp((tx) => tx`select accept_team_invite('h-conta', 'u-ca')`);
+      expect(await db`select 1 from memberships where user_id = 'u-ca'`).toHaveLength(1);
+    });
+
+    it("convite com canal sem conferir não aceita e não é consumido", async () => {
+      await comCanal("h-sem");
+      await user("u-cc");
+      await expect(asApp((tx) => tx`select accept_team_invite('h-sem', 'u-cc')`)).rejects.toMatchObject({
+        message: "INVITE_CODE_REQUIRED",
+      });
+      const [i] = await db`select used_at from team_invites where token_hash = 'h-sem'`;
+      expect(i.used_at).toBeNull();
+    });
+
+    it("convite antigo (sem canal) aceita sem código", async () => {
+      await invite(T.a, "h-antigo", "admin", null);
+      await user("u-cd");
+      await asApp((tx) => tx`select accept_team_invite('h-antigo', 'u-cd')`);
+      expect(await db`select 1 from memberships where user_id = 'u-cd'`).toHaveLength(1);
+    });
+
+    it("convite travado não aceita, e desfazer o envio devolve a conta", async () => {
+      await comCanal("h-lock");
+      await user("u-ce");
+      await emitir("h-lock");
+      await asApp((tx) => tx`select undo_invite_code('h-lock')`);
+      const [u] = await db`select code_hash, code_sends from team_invites where token_hash = 'h-lock'`;
+      expect(u).toEqual({ code_hash: null, code_sends: 0 });
+      await db`update team_invites set locked_at = now() where token_hash = 'h-lock'`;
+      await expect(asApp((tx) => tx`select accept_team_invite('h-lock', 'u-ce')`)).rejects.toMatchObject({
+        message: "INVITE_LOCKED",
+      });
+    });
+
+    it("a prévia do convite travado devolve state locked, telefone e canal", async () => {
+      await comCanal("h-prev");
+      await db`update team_invites set locked_at = now() where token_hash = 'h-prev'`;
+      const [p] = await asApp((tx) => tx`select * from team_invite_preview('h-prev')`);
+      expect(p).toMatchObject({ state: "locked", phone_e164: "5511999990000", channel: "both" });
+    });
+  });
 });
