@@ -87,6 +87,10 @@ export type MyNumbers = {
   rentCents: number | null;
   /** Parte dela no período anterior, para a variação */
   prevShareCents: number | null;
+  /** CLT sem a comissão ligada: valor dos atendimentos concluídos dela ("Você trouxe ao estúdio"); null nos outros */
+  broughtCents: number | null;
+  /** O mesmo no período anterior, para a variação */
+  prevBroughtCents: number | null;
   appointments: number;
   occupancyPct: number | null;
   noShowPct: number | null;
@@ -345,6 +349,8 @@ export async function loadMyNumbers(
       scope && wanted && !closings?.some((c) => c.id === wanted) ? await getClosing(tx, wanted, scope) : null;
     const done = stats?.done ?? 0;
     const noShow = stats?.noShow ?? 0;
+    // Sem comissão a CLT não tem "parte": mostra o que trouxe ao estúdio (parceria segue com a ocupação)
+    const brought = !showMoney && bond === "employee";
     return {
       period: periodOf(range, label),
       today,
@@ -353,6 +359,8 @@ export async function loadMyNumbers(
       shareCents: showMoney ? (cur[0]?.professionalCents ?? 0) : null,
       rentCents: showMoney && bond === "rent" ? (closingRent ?? cur[0]?.rentCents ?? 0) : null,
       prevShareCents: showMoney ? (prev[0]?.professionalCents ?? 0) : null,
+      broughtCents: brought ? (stats?.doneCents ?? 0) : null,
+      prevBroughtCents: brought ? (prevStats?.doneCents ?? 0) : null,
       appointments: done,
       occupancyPct: occupancy(stats?.bookedMinutes ?? 0, openMinutes(hours, blocks, range, now)),
       noShowPct: noShowRate(done, noShow),

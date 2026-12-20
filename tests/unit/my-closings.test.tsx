@@ -58,6 +58,8 @@ const base: MyNumbers = {
   shareCents: 142400,
   rentCents: null,
   prevShareCents: 130400,
+  broughtCents: null,
+  prevBroughtCents: null,
   appointments: 38,
   occupancyPct: 80,
   noShowPct: 3,
