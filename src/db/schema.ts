@@ -1724,3 +1724,17 @@ export const fixedSlotMisses = pgTable(
   },
   (t) => [unique("fixed_slot_misses_slot_date").on(t.fixedSlotId, t.onDate)],
 );
+
+/** Boas-vindas já reservadas/enviadas por estabelecimento e canal (0152). Só o servidor acessa. */
+export const welcomeDeliveries = pgTable(
+  "welcome_deliveries",
+  {
+    tenantId: uuid("tenant_id")
+      .notNull()
+      .references(() => tenants.id, { onDelete: "cascade" }),
+    channel: text("channel").$type<"email" | "whatsapp">().notNull(),
+    claimedAt: timestamp("claimed_at", { withTimezone: true }).notNull().defaultNow(),
+    sentAt: timestamp("sent_at", { withTimezone: true }),
+  },
+  (t) => [primaryKey({ columns: [t.tenantId, t.channel] })],
+);

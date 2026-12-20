@@ -10,7 +10,8 @@ import { fail, ok, type ActionResult } from "@/lib/errors";
 import { requireTenant } from "@/lib/tenant";
 import { canAs } from "@/features/team/permissions";
 import { writableOrReadOnly } from "@/lib/writable";
-import { sendAppLink } from "@/features/bolha/app-link";
+import { sendWelcomeWhatsapp } from "@/features/welcome/whatsapp";
+import { addressColumns, parseOptionalAddress } from "./address";
 import { joinOwnerName } from "./owner-name";
 import { aiSettingsInput, onboardingSalonInput, personNameInput, salonInput } from "./schema";
 import { disconnectTenantWa } from "@/features/messaging/provider";
@@ -71,7 +72,17 @@ export async function saveOnboardingSalon(form: FormData): Promise<ActionResult>
     segments: form.getAll("segments"),
   });
   if (!p.success) return fail("VALIDATION", String(p.error.issues[0]?.path[0] ?? ""));
-  // "Você trabalha sozinha ou com equipe?": só grava quando ela respondeu (passo a passo da equipe, Task 10)
+  // Endereço: inteiro ou nada. Valida tudo antes de gravar, para não salvar o nome com o endereço pela metade
+  const addr = parseOptionalAddress({
+    cep: form.get("cep") ?? "",
+    street: form.get("street") ?? "",
+    number: form.get("number") ?? "",
+    complement: form.get("complement") ?? "",
+    district: form.get("district") ?? "",
+    city: form.get("city") ?? "",
+    state: form.get("state") ?? "",
+  });
+  if (!addr.ok) return fail("VALIDATION", addr.field);
   try {
     // Telefone novo (antes vazio): depois de salvar, o WhatsApp do Bubbly manda o link do app (atrás de flag)
     const [before] = await getDb().select({ phone: tenants.businessPhone }).from(tenants).where(eq(tenants.id, tenantId));
@@ -83,6 +94,7 @@ export async function saveOnboardingSalon(form: FormData): Promise<ActionResult>
         ownerName: p.data.ownerName,
         businessPhone: p.data.businessPhone,
         segments: p.data.segments,
+        ...(addr.address ? addressColumns(addr.address) : {}),
       })
       .where(eq(tenants.id, tenantId));
     revalidatePath("/", "layout");
@@ -90,7 +102,7 @@ export async function saveOnboardingSalon(form: FormData): Promise<ActionResult>
     if (firstTime && p.data.businessPhone) {
       const phone = p.data.businessPhone;
       const first = person.data.firstName;
-      after(() => sendAppLink(phone, first));
+      after(() => sendWelcomeWhatsapp({ tenantId, phoneE164: phone, firstName: first }));
     }
     return ok();
   } catch {
