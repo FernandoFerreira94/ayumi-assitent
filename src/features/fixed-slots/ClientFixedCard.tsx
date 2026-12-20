@@ -8,13 +8,13 @@ import { todayStr } from "@/lib/dates";
 import { weekdayOf } from "@/features/hours/slots";
 import { loadClientFixedSlot, resolveMissAction, type ClientFixedSlot } from "./actions";
 import { choiceChip, dayMonth, usePreview, WEEK_SHORT } from "./FixedSlotForm";
-import { EndFixedSheet, FixedSlotSheet } from "./FixedSheets";
+import { EndFixedSheet, FixedSlotSheet, PackageScheduleSheet } from "./FixedSheets";
 
 const WEEKDAYS = ["domingo", "segunda", "terça", "quarta", "quinta", "sexta", "sábado"];
 const WHY = { busy: "Ocupado", blocked: "Bloqueado na agenda", closed: "Fora do expediente" };
 
 /**
- * "Horário fixo" na ficha do cliente. Sem horário fixo e com pacote em uso, só o link para criar; sem nada disso,
+ * "Horário fixo" na ficha do cliente. Sem horário fixo e com pacote em uso, o botão "Agendar sessões do pacote"; sem nada disso,
  * não aparece.
  */
 export function ClientFixedCard({
@@ -74,13 +74,13 @@ export function ClientFixedCard({
         <button
           type="button"
           onClick={() => setSheet("create")}
-          className="flex min-h-11 items-center justify-center gap-1.5 text-sm font-bold text-primary-text"
+          className="btn-tint flex min-h-11 items-center justify-center gap-2 rounded-full px-4 text-sm font-bold"
         >
-          <Icon name="refresh" size={16} />
-          Criar horário fixo
+          <Icon name="calendar" size={16} />
+          Agendar sessões do pacote
         </button>
         {sheet === "create" ? (
-          <FixedSlotSheet
+          <PackageScheduleSheet
             clientId={clientId}
             pkg={{
               id: pkg.id,
@@ -97,6 +97,8 @@ export function ClientFixedCard({
   }
 
   const label = slot.label.charAt(0).toUpperCase() + slot.label.slice(1);
+  // "Toda sexta, 18:00" → "Toda sexta": o horário vai ao lado, com o relógio
+  const dayPart = label.replace(`, ${slot.rule.time}`, "");
   const next = slot.next ? todayStr(new Date(slot.next)) : null;
   const stat = "rounded-2xl bg-surface px-3 py-2";
   const caption = "block text-[11px] font-bold uppercase text-muted";
@@ -109,8 +111,16 @@ export function ClientFixedCard({
         </span>
         <p className="min-w-0 flex-1">
           <span className="block font-bold">Horário fixo</span>
-          <span className="block text-sm font-semibold text-muted">
-            {label} · {slot.serviceName}
+          <span className="flex flex-wrap items-center gap-x-3 text-sm font-semibold text-muted">
+            <span className="inline-flex items-center gap-1">
+              <Icon name="calendar" size={14} className="text-primary-text" />
+              {dayPart}
+            </span>
+            <span className="inline-flex items-center gap-1 tabular-nums">
+              <Icon name="clock" size={14} className="text-primary-text" />
+              {slot.rule.time}
+            </span>
+            <span>{slot.serviceName}</span>
           </span>
         </p>
         <button

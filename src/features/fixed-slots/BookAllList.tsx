@@ -9,10 +9,12 @@ import {
   dayMonth,
   DateRow,
   DayTimeFields,
+  gridDates,
   PreviewState,
   primaryButton,
   startFor,
   statusPill,
+  useFreeTimes,
   usePreview,
   WEEK_SHORT,
 } from "./FixedSlotForm";
@@ -63,13 +65,17 @@ export function BookAllList({
   const rule = { weekday, time, everyWeeks: 1 as const, startsOn: startFor(weekday, time) };
   const items = firstDates(rule, rule.startsOn, count).map((date, i) => changed[i] ?? { date, time });
   const { rows, error, retry } = usePreview({ clientId, serviceIds, dates: items });
-  const ready = !!rows && rows.every((r) => canBook(r.check));
+  const grid = useFreeTimes({ clientId, serviceIds, dates: gridDates(weekday) });
+  const ready = !!rows && rows.every((r) => canBook(r.check)) && !!grid.times?.includes(time);
 
   return (
     <div className="grid gap-3">
       <DayTimeFields
         weekday={weekday}
         time={time}
+        times={grid.times}
+        error={grid.error}
+        retry={grid.retry}
         onWeekday={(v) => {
           setWeekday(v);
           reset();
