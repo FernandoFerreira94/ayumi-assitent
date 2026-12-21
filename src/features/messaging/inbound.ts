@@ -29,7 +29,7 @@ import {
   type InboundText,
   type Intent,
 } from "./replies";
-import { pendingMarker, STATUS_FOR } from "./pending-rules";
+import { currentIntent, pendingMarker, STATUS_FOR } from "./pending-rules";
 import { recordMessage } from "./store";
 import { looseRequestIntent } from "./loose-request";
 import { recordUnclear } from "./unclear";
@@ -91,6 +91,8 @@ type Target = {
   handedOff: boolean;
   correction: boolean;
   status: string;
+  /** Preenchido quando o pedido atual (`reschedule_requested`) é de cancelar */
+  cancelAskedAt: Date | null;
   startsAt: Date;
   /** Quando saiu o último lembrete (ou quando a cliente respondeu, na correção) */
   since: Date;
@@ -183,6 +185,7 @@ async function quotedAppointment(
       id: appointments.id,
       handoff: appointments.aiHandoffAt,
       status: appointments.status,
+      cancelAskedAt: appointments.cancelAskedAt,
       awaiting: appointments.awaitingOwner,
       startsAt: appointments.startsAt,
       reminderAt: appointments.reminderSentAt,
@@ -205,6 +208,7 @@ async function quotedAppointment(
     handedOff: !!a.handoff,
     correction,
     status: a.status,
+    cancelAskedAt: a.cancelAskedAt,
     startsAt: a.startsAt,
     since: a.replyAt ?? q.at,
     professionalId: a.professionalId,
@@ -365,6 +369,8 @@ export async function handleInbound(msg: InboundText, deps: InboundDeps): Promis
           handedOff: !!open.handoff,
           correction: false,
           status: open.status,
+          // Só pendente ou confirmado: ainda não há pedido de cancelar
+          cancelAskedAt: null,
           startsAt: open.startsAt,
           // O 2º lembrete reabre a pergunta: vale o mais recente dos dois
           since: open.nudgeAt && open.nudgeAt > open.reminderAt! ? open.nudgeAt : open.reminderAt!,
@@ -377,6 +383,7 @@ export async function handleInbound(msg: InboundText, deps: InboundDeps): Promis
             id: appointments.id,
             handoff: appointments.aiHandoffAt,
             status: appointments.status,
+            cancelAskedAt: appointments.cancelAskedAt,
             startsAt: appointments.startsAt,
             replyAt: appointments.replyAt,
             professionalId: appointments.professionalId,
@@ -409,6 +416,7 @@ export async function handleInbound(msg: InboundText, deps: InboundDeps): Promis
             handedOff: !!recent.handoff,
             correction,
             status: recent.status,
+            cancelAskedAt: recent.cancelAskedAt,
             startsAt: recent.startsAt,
             since: recent.replyAt!,
             professionalId: recent.professionalId,
@@ -567,7 +575,7 @@ export async function handleInbound(msg: InboundText, deps: InboundDeps): Promis
       await tx.update(messages).set({ intent: asked, appointmentId }).where(eq(messages.id, mid));
       return tx
         .update(appointments)
-        .set({ status: "reschedule_requested", replyAt: now })
+        .set({ status: "reschedule_requested", replyAt: now, cancelAskedAt: asked === "cancel" ? now : null })
         .where(
           and(
             eq(appointments.id, appointmentId),
@@ -700,8 +708,8 @@ export async function handleInbound(msg: InboundText, deps: InboundDeps): Promis
   let ack: string | null = null;
   let handedOff = false;
   if (target && plan.action === "apply") {
-    // Correção que não muda nada (mesmo status) só fica na conversa
-    const changes = !target.correction || STATUS_FOR[plan.intent] !== target.status;
+    // Correção que não muda nada (mesma intenção) só fica na conversa
+    const changes = !target.correction || currentIntent(target) !== plan.intent;
     if (changes) {
       intent = plan.intent;
       appointmentId = target.id;
@@ -730,6 +738,7 @@ export async function handleInbound(msg: InboundText, deps: InboundDeps): Promis
         .set({
           status: STATUS_FOR[applied],
           replyAt: now,
+          cancelAskedAt: applied === "cancel" ? now : null,
           // Já disse o dia que quer: a dona combina (marca o aviso, como na passagem para ela)
           ...(preferenceToOwner
             ? { aiHandoffAt: sql`coalesce(${appointments.aiHandoffAt}, ${now.toISOString()}::timestamptz)` }

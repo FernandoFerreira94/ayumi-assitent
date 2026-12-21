@@ -87,6 +87,12 @@ d("pedido solto de remarcar/cancelar (Postgres real)", () => {
     const res = await handleInbound(msg("quero cancelar"), deps);
     expect(res).toEqual({ handled: true, intent: "cancel", appointmentId: A });
     expect((await row()).status).toBe("reschedule_requested");
+    expect((await admin`select cancel_asked_at from appointments where id = ${A}`)[0].cancel_asked_at).not.toBeNull();
+  });
+
+  it("'quero remarcar' solto deixa cancel_asked_at vazio", async () => {
+    await handleInbound(msg("quero remarcar"), deps);
+    expect((await admin`select cancel_asked_at from appointments where id = ${A}`)[0].cancel_asked_at).toBeNull();
   });
 
   it("com dois horários futuros nada muda", async () => {

@@ -755,4 +755,68 @@ d("resposta da cliente pelo WhatsApp (Postgres real)", () => {
       }
     });
   });
+  describe("pedido de cancelar fica marcado e a troca 2 e 3 vale", () => {
+    const pushes: { title: string }[] = [];
+    const pdeps = {
+      ...deps,
+      push: { send: async (_s: unknown, p: { title: string }) => void pushes.push(p) },
+    };
+    let n = 0;
+    const m = (text: string) => msg(`cx${++n}`, text);
+    const state = async () =>
+      (await admin`select status, cancel_asked_at from appointments where id = ${A}`)[0];
+    const intents = async () =>
+      (await admin`select intent from messages where client_id = ${C} and direction = 'in' order by created_at, id`).map(
+        (r) => r.intent,
+      );
+    const fresh = async () => {
+      sent.length = 0;
+      pushes.length = 0;
+      await admin`delete from messages where client_id = ${C}`;
+      await admin`update appointments set status = 'pending_confirmation', reply_at = null, cancel_asked_at = null,
+        ai_handoff_at = null, reminder_sent_at = ${now.toISOString()} where id = ${A}`;
+      await admin`delete from push_subscriptions where tenant_id = ${T}`;
+    };
+
+    it("'3' ao lembrete grava cancel_asked_at e a mensagem fica como cancelar", async () => {
+      await fresh();
+      expect(await handleInbound(m("3"), pdeps)).toMatchObject({ intent: "cancel", appointmentId: A });
+      const s = await state();
+      expect(s.status).toBe("reschedule_requested");
+      expect(s.cancel_asked_at).not.toBeNull();
+      expect(await intents()).toEqual(["cancel"]);
+    });
+
+    it("'2' e depois '3' dentro de 2 h troca para cancelar", async () => {
+      await fresh();
+      await handleInbound(m("2"), pdeps);
+      expect((await state()).cancel_asked_at).toBeNull();
+      const later = { ...pdeps, now: new Date(now.getTime() + 20 * 60_000) };
+      expect(await handleInbound(m("3"), later)).toMatchObject({ intent: "cancel", appointmentId: A });
+      expect((await state()).cancel_asked_at).not.toBeNull();
+      expect(await intents()).toEqual(["reschedule", "cancel"]);
+      expect(sent.at(-1)).toContain("Recebi seu pedido para cancelar");
+    });
+
+    it("'3' e depois '2' volta para remarcar e limpa o cancel_asked_at", async () => {
+      await fresh();
+      await handleInbound(m("3"), pdeps);
+      const later = { ...pdeps, now: new Date(now.getTime() + 20 * 60_000) };
+      expect(await handleInbound(m("2"), later)).toMatchObject({ intent: "reschedule", appointmentId: A });
+      const s = await state();
+      expect(s.status).toBe("reschedule_requested");
+      expect(s.cancel_asked_at).toBeNull();
+      expect(await intents()).toEqual(["cancel", "reschedule"]);
+    });
+
+    it("'3' e depois '1' confirma e limpa", async () => {
+      await fresh();
+      await handleInbound(m("3"), pdeps);
+      const later = { ...pdeps, now: new Date(now.getTime() + 20 * 60_000) };
+      expect(await handleInbound(m("1"), later)).toMatchObject({ intent: "confirm", appointmentId: A });
+      const s = await state();
+      expect(s.status).toBe("confirmed");
+      expect(s.cancel_asked_at).toBeNull();
+    });
+  });
 });
