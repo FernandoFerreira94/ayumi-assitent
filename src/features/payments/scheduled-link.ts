@@ -22,6 +22,7 @@ import { errCode, log } from "@/lib/log";
 import { firstName } from "@/lib/names";
 import { mpEnabled } from "./accounts";
 import { openCharge } from "./charges";
+import { hasPixKey } from "./payout";
 import { payLinkUrl } from "./urls";
 
 /** Falha de instabilidade: tenta de novo em 5 min, enquanto ainda sobra tempo até o horário. */
@@ -195,7 +196,7 @@ export async function sendDepositLinkNow(
       }
     }
     // Sem cobrança do MP e sem chave Pix não há o que mandar: falha, em vez de "já te passo como pagar"
-    if (!mp && !receiver?.pixKey?.trim()) {
+    if (!mp && !hasPixKey(receiver)) {
       log("warn", "deposit_link_no_way_to_pay", {});
       await releaseSend(tenantId, appointmentId, now, claim.prev);
       return { r: "failed", code: "PAY_NO_WAY", info };
