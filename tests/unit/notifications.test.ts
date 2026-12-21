@@ -36,6 +36,12 @@ describe("pendências no sino", () => {
   it("sem pendência não gera linha", () => {
     expect(pendenciaAvisos({ toClose: 0, toConfirm: 0, unsynced: 0, toReschedule: 0 })).toEqual([]);
   });
+  it("pedido de cancelar aparece à parte do de remarcar", () => {
+    const titles = pendenciaAvisos({ toClose: 0, toConfirm: 0, unsynced: 0, toReschedule: 1, toCancel: 2 }).map(
+      (a) => a.title,
+    );
+    expect(titles).toEqual(["2 clientes querem cancelar", "1 cliente quer remarcar"]);
+  });
   it("gera só os tipos com algo a resolver, no singular e no plural", () => {
     const titles = pendenciaAvisos({ toClose: 1, toConfirm: 0, unsynced: 3, toReschedule: 2 }).map((a) => a.title);
     expect(titles).toEqual([

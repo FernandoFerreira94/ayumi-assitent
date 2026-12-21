@@ -23,4 +23,10 @@ describe("mainAction", () => {
     for (const status of ["done", "cancelled", "no_show"] as const)
       expect(mainAction({ status, past: false, startsAt, now: after })).toBeNull();
   });
+
+  it("pedido de cancelar futuro: a ação principal é cancelar", () => {
+    expect(
+      mainAction({ status: "reschedule_requested", past: false, startsAt, now: before, cancelAsked: true }),
+    ).toBe("cancel");
+  });
 });

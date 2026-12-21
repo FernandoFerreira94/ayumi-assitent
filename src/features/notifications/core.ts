@@ -19,6 +19,7 @@ export type Aviso = {
     | "to-confirm"
     | "unsynced"
     | "to-reschedule"
+    | "to-cancel"
     | `message-${string}`
     | `noreply-${string}`
     | `birthday-${string}`
@@ -243,8 +244,20 @@ export function pendenciaAvisos(counts: {
   toConfirm: number;
   unsynced: number;
   toReschedule: number;
+  /** Dos pedidos em aberto, os que são de cancelar (contados à parte de `toReschedule`) */
+  toCancel?: number;
 }): Aviso[] {
   const avisos: Aviso[] = [];
+  if (counts.toCancel) {
+    avisos.push({
+      id: "to-cancel",
+      title: counts.toCancel === 1 ? "1 cliente quer cancelar" : `${counts.toCancel} clientes querem cancelar`,
+      hint: "Pediram para cancelar. Confirme ou combine outro horário pela conversa.",
+      href: "/pendencias",
+      icon: "userX",
+      tone: "warning",
+    });
+  }
   if (counts.toReschedule > 0) {
     avisos.push({
       id: "to-reschedule",

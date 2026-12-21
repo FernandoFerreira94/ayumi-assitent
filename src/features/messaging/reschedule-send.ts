@@ -1,7 +1,7 @@
 import { and, eq, isNotNull, lte, sql } from "drizzle-orm";
 import type { Tx } from "@/db/client";
 import { appointments, clients, services, tenants } from "@/db/schema";
-import { SCHEDULE_RESET, serviceLabel } from "@/features/appointments/core";
+import { SCHEDULE_RESET, serviceLabel, type RescheduleNotice } from "@/features/appointments/core";
 import { OPTIONS, noticeVars, rescheduleText } from "@/features/reminders/text";
 import { DEFAULT_REMINDER_HOURS } from "@/features/reminders/core";
 import { log, errCode } from "@/lib/log";
@@ -155,6 +155,36 @@ export function asFirstReminder(
   if (!t.first || a.status !== "pending_confirmation") return false;
   const hours = t.hours ?? DEFAULT_REMINDER_HOURS;
   return a.startsAt.getTime() <= now.getTime() + hours * 3600_000;
+}
+
+/**
+ * "Editar sem avisar" com o horário novo já dentro da janela do 1º aviso: o lembrete sairia logo em seguida e
+ * esconderia a remarcação. Então o aviso de remarcação sai, valendo como o 1º aviso (uma mensagem só).
+ */
+export function editNotice(
+  chosen: RescheduleNotice,
+  startsAt: Date,
+  t: { first: boolean; hours: number | null },
+  now: Date,
+): RescheduleNotice {
+  if (chosen !== "skip") return chosen;
+  return asFirstReminder({ status: "pending_confirmation", startsAt }, t, now) ? "now" : chosen;
+}
+
+/** `editNotice` com os ajustes de lembrete do estúdio (1º aviso ligado e quantas horas antes). */
+export async function effectiveEditNotice(
+  tx: Tx,
+  tenantId: string,
+  startsAt: Date,
+  chosen: RescheduleNotice,
+  now = new Date(),
+): Promise<RescheduleNotice> {
+  if (chosen !== "skip") return chosen;
+  const [t] = await tx
+    .select({ first: tenants.firstReminder, hours: tenants.reminderHours })
+    .from(tenants)
+    .where(eq(tenants.id, tenantId));
+  return t ? editNotice(chosen, startsAt, t, now) : chosen;
 }
 
 /** Rodada do worker: avisos vencidos que a tela não mandou (app fechado antes do fim do Desfazer, ou nova tentativa). */

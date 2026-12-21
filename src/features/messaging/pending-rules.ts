@@ -2,14 +2,22 @@ import { replyText, type ReplyTemplates, type SalonMessageOpts } from "@/feature
 import type { Intent } from "./replies";
 
 /**
- * Cancelar e remarcar não mexem no horário sozinhos: os dois viram "quer remarcar" e a profissional
- * decide o melhor horário com a cliente pela conversa.
+ * Cancelar e remarcar não mexem no horário sozinhos: os dois viram `reschedule_requested` e a profissional
+ * decide o melhor horário com a cliente pela conversa. O que distingue o pedido de cancelar é
+ * `appointments.cancel_asked_at` (preenchido só no cancelar), lido por `currentIntent`.
  */
 export const STATUS_FOR: Record<Intent, "confirmed" | "reschedule_requested"> = {
   confirm: "confirmed",
   cancel: "reschedule_requested",
   reschedule: "reschedule_requested",
 };
+
+/** O que a cliente pediu até agora, lendo status e cancel_asked_at (null = ainda sem resposta dela). */
+export function currentIntent(a: { status: string; cancelAskedAt: Date | null }): Intent | null {
+  if (a.status === "confirmed") return "confirm";
+  if (a.status === "reschedule_requested") return a.cancelAskedAt ? "cancel" : "reschedule";
+  return null;
+}
 
 const INTENTS = Object.keys(STATUS_FOR) as Intent[];
 

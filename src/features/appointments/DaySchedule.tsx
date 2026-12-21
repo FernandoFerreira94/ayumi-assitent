@@ -118,6 +118,7 @@ export async function DaySchedule({
     payment: paymentView(r),
     session: parseSessionUse(r.session),
     autoDone: r.status === "done" && r.autoDoneAt !== null,
+    cancelAskedAt: r.cancelAskedAt,
     professionalId: r.professionalId,
     fixed: r.fixedSlotId
       ? {

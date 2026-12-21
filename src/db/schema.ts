@@ -70,6 +70,8 @@ export const tenants = pgTable("tenants", {
   firstReminder: boolean("first_reminder").notNull().default(true),
   /** Avisar a cliente no WhatsApp quando a dona remarca (padrão ligado) */
   rescheduleNotice: boolean("reschedule_notice").notNull().default(true),
+  /** A cliente escolheu um dos horários oferecidos: remarcar sozinho (padrão) ou só avisar a profissional */
+  rescheduleOfferAuto: boolean("reschedule_offer_auto").notNull().default(true),
   /** Linha "Sessão 3 de 6 do seu pacote" nas mensagens de WhatsApp (Ajustes > Mensagens). */
   packageLine: boolean("package_line").notNull().default(true),
   /** Texto do aviso de remarcação; null = o padrão do app */
@@ -1654,6 +1656,34 @@ export const waitlistOffers = pgTable(
   (t) => [
     unique("waitlist_offers_entry_slot").on(t.entryId, t.slotStart),
     index("waitlist_offers_open").on(t.tenantId, t.stage, t.questionAt),
+  ],
+);
+
+export type RescheduleOfferStatus = "open" | "accepted" | "chosen" | "expired" | "replaced";
+
+/** Oferta de horários para remarcar (0155): a cliente responde com o número de um deles. */
+export const rescheduleOffers = pgTable(
+  "reschedule_offers",
+  {
+    id: uuid("id").primaryKey().defaultRandom(),
+    tenantId: uuid("tenant_id")
+      .notNull()
+      .references(() => tenants.id, { onDelete: "cascade" }),
+    appointmentId: uuid("appointment_id")
+      .notNull()
+      .references(() => appointments.id, { onDelete: "cascade" }),
+    /** [{ startsAt, endsAt }] em ISO, na ordem em que foram numerados na mensagem */
+    slots: jsonb("slots").$type<{ startsAt: string; endsAt: string }[]>().notNull(),
+    status: text("status").$type<RescheduleOfferStatus>().notNull().default("open"),
+    chosenIndex: integer("chosen_index"),
+    questionAt: timestamp("question_at", { withTimezone: true }).notNull().defaultNow(),
+    questionExternalId: text("question_external_id"),
+    createdBy: uuid("created_by"),
+    createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
+  },
+  (t) => [
+    index("reschedule_offers_appointment").on(t.tenantId, t.appointmentId),
+    index("reschedule_offers_open").on(t.status, t.questionAt),
   ],
 );
 

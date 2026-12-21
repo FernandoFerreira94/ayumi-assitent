@@ -59,4 +59,11 @@ describe("statusLabel", () => {
       reserved: false,
     });
   });
+
+  it("pedido de remarcar: Quer remarcar; com cancel_asked_at: Quer cancelar", () => {
+    const a = { ...base, status: "reschedule_requested" };
+    expect(statusLabel(a, now)).toMatchObject({ text: "Quer remarcar", tone: "wait" });
+    expect(statusLabel({ ...a, cancelAskedAt: now }, now)).toMatchObject({ text: "Quer cancelar", tone: "wait" });
+    expect(statusLabel({ ...a, cancelAskedAt: null }, now).text).toBe("Quer remarcar");
+  });
 });

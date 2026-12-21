@@ -5,7 +5,7 @@ import { revalidatePath } from "next/cache";
 import { cookies } from "next/headers";
 import { z } from "zod";
 import { getDb, withTenant } from "@/db/client";
-import { appointments, clients, paymentsOnline, professionals, services, tenants } from "@/db/schema";
+import { appointments, clients, messages, paymentsOnline, rescheduleOffers, professionals, services, tenants } from "@/db/schema";
 import { fail, ok, type ActionResult } from "@/lib/errors";
 import { requireTenant } from "@/lib/tenant";
 import { mayEditAppointments } from "@/features/team/guard";
@@ -17,7 +17,9 @@ import { writableOrReadOnly } from "@/lib/writable";
 import { livePaidCents, moneyPayee,  getWalletSettings, owedCentsSql, paidCentsSql } from "@/features/wallet/core";
 import { syncAppointmentSafe } from "@/features/google/server";
 import { sendBookingMessage, type BookingMessageResult } from "@/features/messaging/booking-send";
-import { sendRescheduleNotice } from "@/features/messaging/reschedule-send";
+import { datePhrase } from "@/features/messaging/date-pref";
+import { sendRescheduleOffer, type OfferSendResult } from "@/features/reschedule-offers/send";
+import { effectiveEditNotice, sendRescheduleNotice } from "@/features/messaging/reschedule-send";
 import type { RescheduleNoticeResult } from "@/features/messaging/reschedule-result";
 import { loadWaTenant, messagingForTenant, waConnectedSql } from "@/features/messaging/provider";
 import type { SyncResult } from "@/features/google/sync";
@@ -35,6 +37,7 @@ import {
   afterPaymentChange,
   depositPending,
   editAppointment,
+  type RescheduleNotice,
   editDetails,
   insertAppointment,
   loadDetails,
@@ -203,9 +206,20 @@ export async function bookingProfessionalHint(
  * Pedido de remarcar: o que a cliente disse que prefere (dia/horário/período) e até 4 horários livres perto disso,
  * tentando manter o horário já agendado. O próprio atendimento não conta como ocupado.
  */
+/** O que o card do pedido de remarcar mostra: o dia pedido, horários livres e o que a cliente escreveu depois. */
+export type RescheduleOptionsData = {
+  pref: DatePref | null;
+  options: SlotOption[];
+  durationMin: number;
+  /** Mensagens da cliente desde o pedido; `phrase` = trecho do dia/horário entendido (índices do `body`) */
+  messages: { body: string; at: Date; phrase: [number, number] | null }[];
+  /** Oferta de horários em andamento (aberta ou já escolhida pela cliente); null = nenhuma */
+  offer: { status: "open" | "chosen"; at: Date; chosen: { date: string; time: string } | null } | null;
+};
+
 export async function loadRescheduleOptions(
   id: string,
-): Promise<ActionResult<{ pref: DatePref | null; options: SlotOption[]; durationMin: number }>> {
+): Promise<ActionResult<RescheduleOptionsData>> {
   const { tenantId } = await requireTenant();
   if (!z.string().uuid().safeParse(id).success) return fail("VALIDATION");
   try {
@@ -219,12 +233,51 @@ export async function loadRescheduleOptions(
           date: appointments.reschedulePrefDate,
           time: appointments.reschedulePrefTime,
           period: appointments.reschedulePrefPeriod,
+          replyAt: appointments.replyAt,
         })
         .from(appointments)
         .where(eq(appointments.id, id));
       if (!a) return null;
       const now = new Date();
       const today = todayStr(now);
+      const sent = a.replyAt
+        ? await tx
+            .select({ body: messages.body, at: messages.createdAt })
+            .from(messages)
+            .where(
+              and(
+                eq(messages.appointmentId, id),
+                eq(messages.direction, "in"),
+                sql`${messages.createdAt} >= ${a.replyAt.toISOString()}::timestamptz - interval '1 minute'`,
+              ),
+            )
+            .orderBy(messages.createdAt)
+            .limit(10)
+        : [];
+      const thread = sent.map((m) => ({ ...m, phrase: datePhrase(m.body, today) }));
+      const [o] = await tx
+        .select({
+          status: rescheduleOffers.status,
+          at: rescheduleOffers.questionAt,
+          slots: rescheduleOffers.slots,
+          chosenIndex: rescheduleOffers.chosenIndex,
+        })
+        .from(rescheduleOffers)
+        .where(
+          and(eq(rescheduleOffers.appointmentId, id), inArray(rescheduleOffers.status, ["open", "chosen"])),
+        )
+        .orderBy(desc(rescheduleOffers.createdAt))
+        .limit(1);
+      const picked = o?.chosenIndex != null ? o.slots[o.chosenIndex] : null;
+      const offer: RescheduleOptionsData["offer"] = o
+        ? {
+            status: o.status as "open" | "chosen",
+            at: o.at,
+            chosen: picked
+              ? { date: todayStr(new Date(picked.startsAt)), time: formatTime(new Date(picked.startsAt)) }
+              : null,
+          }
+        : null;
       const pref: DatePref | null =
         a.date || a.time || a.period ? { date: a.date, time: a.time, period: a.period } : null;
       const original = { date: todayStr(a.startsAt), time: formatTime(a.startsAt) };
@@ -234,7 +287,7 @@ export async function loadRescheduleOptions(
       const prof = a.professionalId;
       const week = await getHours(tx, prof);
       const dates = candidateDays(pref?.date ?? original.date, today);
-      if (!dates.length) return { pref, options: [], durationMin };
+      if (!dates.length) return { pref, options: [], durationMin, messages: thread, offer };
       // Uma leitura para a janela toda: a conta de ocupado já ignora o que não cruza o horário
       const range: [Date, Date] = [dayRange(dates[0])[0], dayRange(dates[dates.length - 1])[1]];
       const [appts, blks] = await Promise.all([listDay(tx, range, prof), listBlocks(tx, range, prof)]);
@@ -253,9 +306,56 @@ export async function loadRescheduleOptions(
           notBefore: date === today ? now : undefined,
         }),
       }));
-      return { pref, options: pickRescheduleOptions({ days, pref, original }), durationMin };
+      return { pref, options: pickRescheduleOptions({ days, pref, original }), durationMin, messages: thread, offer };
     });
     return res ? ok(res) : fail("NOT_FOUND");
+  } catch {
+    return fail("UNKNOWN");
+  }
+}
+
+const offerInput = z.object({
+  id: z.string().uuid(),
+  slots: z
+    .array(z.object({ date: z.string().refine(isDateStr), time: z.string().regex(/^([01]\d|2[0-3]):[0-5]\d$/) }))
+    .min(1)
+    .max(4),
+});
+
+/**
+ * "Perguntar à cliente": manda os horários escolhidos numa mensagem só e a cliente responde com o número.
+ * De 21h às 6h a oferta fica guardada e sai às 6h (`queued_6h`).
+ */
+export async function offerRescheduleSlots(input: {
+  id: string;
+  slots: { date: string; time: string }[];
+}): Promise<ActionResult<{ result: OfferSendResult }>> {
+  const me = await writableOrReadOnly();
+  if (!me.ok) return fail("ACCOUNT_READ_ONLY");
+  const { tenantId, userId } = me;
+  const p = offerInput.safeParse(input);
+  if (!p.success) return fail("VALIDATION");
+  try {
+    const wa = await loadWaTenant(getDb(), tenantId);
+    const port = wa ? await messagingForTenant(wa) : null;
+    const res = await withTenant(tenantId, async (tx) => {
+      if (!(await mayEditAppointments(tx, me, [p.data.id]))) return fail("FORBIDDEN");
+      const [a] = await tx
+        .select({ startsAt: appointments.startsAt, endsAt: appointments.endsAt })
+        .from(appointments)
+        .where(eq(appointments.id, p.data.id));
+      if (!a) return fail("NOT_FOUND");
+      const length = a.endsAt.getTime() - a.startsAt.getTime();
+      const slots = p.data.slots.map((s) => {
+        const startsAt = toInstant(s.date, s.time);
+        return { startsAt, endsAt: new Date(startsAt.getTime() + length) };
+      });
+      return ok(await sendRescheduleOffer(tx, tenantId, p.data.id, slots, port, new Date(), userId));
+    });
+    if (!res.ok) return res;
+    revalidatePath("/agenda");
+    revalidatePath("/pendencias");
+    return ok({ result: res.data });
   } catch {
     return fail("UNKNOWN");
   }
@@ -687,19 +787,21 @@ export async function editAppointmentAction(input: {
   if (!p.success) return fail("VALIDATION", String(p.error.issues[0]?.path[0] ?? ""));
   try {
     const { id, notify, replace, ...fields } = p.data;
-    const res = await withTenant(tenantId, async (tx) =>
-      (await mayEditAppointments(tx, me, [id]))
-        ? editAppointment(tx, tenantId, id, fields, notify === true ? "now" : "skip", replace)
-        : fail("FORBIDDEN"),
-    );
+    // Sem aviso, mas o horário novo já está na janela do 1º aviso: o aviso sai (senão o lembrete sai solto)
+    let notice: RescheduleNotice = notify === true ? "now" : "skip";
+    const res = await withTenant(tenantId, async (tx) => {
+      if (!(await mayEditAppointments(tx, me, [id]))) return fail("FORBIDDEN");
+      notice = await effectiveEditNotice(tx, tenantId, toInstant(fields.date, fields.time), notice);
+      return editAppointment(tx, tenantId, id, fields, notice, replace);
+    });
     if (!res.ok) return res;
     revalidatePath("/agenda");
     revalidatePath("/agendamentos");
     revalidatePath("/pendencias");
     if (replace) await syncAppointmentSafe(tenantId, replace.reservedId);
     const sync = await syncAppointmentSafe(tenantId, id);
-    const notice = res.data.moved && notify === true ? await notifyReschedule(tenantId, id) : null;
-    return ok({ sync, notice, linkCleared: res.data.linkCleared });
+    const noticeResult = res.data.moved && notice === "now" ? await notifyReschedule(tenantId, id) : null;
+    return ok({ sync, notice: noticeResult, linkCleared: res.data.linkCleared });
   } catch {
     return fail("UNKNOWN");
   }

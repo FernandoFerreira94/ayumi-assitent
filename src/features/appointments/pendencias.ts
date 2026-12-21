@@ -15,6 +15,7 @@ export const appointmentRows = (tx: Tx) =>
       endsAt: appointments.endsAt,
       priceCents: appointments.priceCents,
       status: appointments.status,
+      cancelAskedAt: appointments.cancelAskedAt,
       clientId: clients.id,
       clientName: clients.name,
       clientPhone: clients.phoneE164,

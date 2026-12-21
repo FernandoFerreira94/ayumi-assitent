@@ -13,6 +13,7 @@ const base: MessageSettings = {
   reminderTemplate: null,
   secondTemplate: null,
   rescheduleOn: true,
+  rescheduleOfferAuto: true,
   rescheduleTemplate: null,
   cancelOn: true,
   cancelTemplate: null,
