@@ -1,4 +1,4 @@
--- 0153 · Base de ajuda do agente de suporte (artigos iniciais).
+-- 0157 · Base de ajuda do agente de suporte (artigos iniciais).
 -- Texto escrito a partir de docs/modulos/*.md e de src/features/bolha/knowledge.ts. Sem preço (valores ainda
 -- pendentes) e sem nome de pessoa. Rollback: DELETE FROM support_articles WHERE slug IN (select slug …) ou TRUNCATE.
 -- Para corrigir um texto depois, use UPDATE em outra migration; ON CONFLICT cobre rodar de novo.

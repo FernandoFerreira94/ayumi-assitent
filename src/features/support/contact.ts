@@ -22,3 +22,23 @@ export async function setSupportPhone(e164: string, userId: string): Promise<voi
     on conflict (id) do update
       set phone_e164 = excluded.phone_e164, updated_by = excluded.updated_by, updated_at = now()`);
 }
+
+/** Chave da IA de suporte no número da Bubbly. Nunca lança: erro de leitura conta como desligada. */
+export async function getSupportAgentEnabled(): Promise<boolean> {
+  try {
+    const [row] = await getDb().execute<{ agent_enabled: boolean }>(sql`select agent_enabled from platform_support_contact`);
+    return row?.agent_enabled === true;
+  } catch (e) {
+    log("warn", "support_agent_flag_read_failed", errCode(e));
+    return false;
+  }
+}
+
+/** Sem linha ainda: cria com o número padrão para poder guardar a chave. */
+export async function setSupportAgentEnabled(on: boolean, userId: string): Promise<void> {
+  await getDb().execute(sql`
+    insert into platform_support_contact (phone_e164, updated_by, agent_enabled)
+    values (${DEFAULT_SUPPORT_PHONE}, ${userId}, ${on})
+    on conflict (id) do update
+      set agent_enabled = excluded.agent_enabled, updated_by = excluded.updated_by, updated_at = now()`);
+}

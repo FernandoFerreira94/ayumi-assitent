@@ -1,7 +1,7 @@
--- 0152 · Agente de suporte e vendas no WhatsApp (estrutura).
+-- 0156 · Agente de suporte e vendas no WhatsApp (estrutura).
 -- Tabelas da plataforma (sem salão): só o servidor (dono do banco) lê e escreve. app_user não recebe GRANT
 -- e o RLS fica ligado sem política, então ele não vê nada (mesmo padrão da 0111).
--- Rollback: DROP das 3 tabelas novas e das 2 colunas de bolha_contacts; DROP FUNCTION support_unaccent.
+-- Rollback: DROP das 3 tabelas novas, das 2 colunas de bolha_contacts e de platform_support_contact.agent_enabled; DROP FUNCTION support_unaccent.
 
 CREATE EXTENSION IF NOT EXISTS unaccent;
 
@@ -58,3 +58,6 @@ ALTER TABLE bolha_contacts
 ALTER TABLE support_articles ENABLE ROW LEVEL SECURITY;
 ALTER TABLE support_ai_runs ENABLE ROW LEVEL SECURITY;
 ALTER TABLE support_email_codes ENABLE ROW LEVEL SECURITY;
+
+-- Chave da IA de suporte, ligada pelo admin (Admin › Suporte). Desligada = conversa de vendas de hoje.
+ALTER TABLE platform_support_contact ADD COLUMN IF NOT EXISTS agent_enabled boolean NOT NULL DEFAULT false;

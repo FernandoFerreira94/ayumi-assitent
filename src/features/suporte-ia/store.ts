@@ -4,7 +4,9 @@ import { getDb } from "@/db/client";
 import { messagingForInstance } from "@/features/messaging/evolution";
 import { sendAppLink } from "@/features/bolha/app-link";
 import { errCode, log } from "@/lib/log";
-import { phoneKey, type SenderLookup, type TenantRef } from "./identify";
+import type { SupportDeps } from "@/features/bolha/handle";
+import { anthropicSupportModel, runSupportAgent, type AgentDeps, type RunLog } from "./agent";
+import { identifySender, phoneKey, type SenderLookup, type TenantRef } from "./identify";
 import { searchArticles } from "./articles";
 import type { AccountSummary, PaymentRow, ToolDeps } from "./tools";
 import { randomCode, type CodeStore, type EmailCodeDeps } from "./email-code";
@@ -252,5 +254,40 @@ export function dbEmailCodeDeps(now = () => new Date()): EmailCodeDeps {
     codes: dbCodeStore(),
     now,
     random: randomCode,
+  };
+}
+
+/** Estúdio salvo no contato e se o vínculo veio do código no e-mail. Contato novo = nada salvo. */
+export async function getContactLink(phone: string): Promise<{ tenantId: string | null; verified: boolean }> {
+  const [r] = await getDb().execute<{ tenant_id: string | null; verified_email_at: Date | null }>(
+    sql`select tenant_id, verified_email_at from bolha_contacts where phone = ${phone}`,
+  );
+  return { tenantId: r?.tenant_id ?? null, verified: !!r?.verified_email_at };
+}
+
+/** Uma linha por resposta do agente: tokens, custo e latência, sem o texto da conversa. */
+export async function logSupportRun(r: RunLog): Promise<void> {
+  await getDb().execute(sql`
+    insert into support_ai_runs
+      (phone, tenant_id, output, tools, input_tokens, output_tokens, cache_read_tokens, cost_micros, latency_ms, prompt_version)
+    values (${r.phone}, ${r.tenantId}, ${r.output}, array[${sql.join(r.tools.map((t) => sql`${t}`), sql`, `)}]::text[], ${r.inputTokens}, ${r.outputTokens},
+      ${r.cacheReadTokens}, ${r.costMicros}, ${r.latencyMs}, ${r.promptVersion})`);
+}
+
+/** Peças reais da IA de suporte para a rota da Bolha. */
+export function dbSupportDeps(now = () => new Date()): SupportDeps {
+  const lookup = dbSenderLookup();
+  const deps: AgentDeps = {
+    callModel: anthropicSupportModel(),
+    tools: dbToolDeps(now),
+    emailCode: dbEmailCodeDeps(now),
+    setContactTenant,
+    logRun: logSupportRun,
+    now,
+  };
+  return {
+    identify: (phone) => identifySender(phone, lookup),
+    contact: getContactLink,
+    run: (input) => runSupportAgent(input, deps),
   };
 }

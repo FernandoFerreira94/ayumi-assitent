@@ -6,6 +6,8 @@ import { messagingForInstance } from "@/features/messaging/evolution";
 import { parseUpsert } from "@/features/messaging/replies";
 import { isValidWebhookToken } from "@/features/messaging/webhook-url";
 import { pushFromEnv } from "@/features/push/webpush";
+import { dbSupportDeps } from "@/features/suporte-ia/store";
+import { getSupportAgentEnabled } from "@/features/support/contact";
 import { errCode } from "@/lib/log";
 
 const ask = anthropicBolha();
@@ -32,6 +34,8 @@ export async function POST(req: Request) {
   if (!port) return Response.json({ ok: false }, { status: 503 });
   const push = pushFromEnv();
   try {
+    // Chave ligada em Admin › Suporte; lida a cada mensagem para desligar na hora, sem deploy
+    const support = (await getSupportAgentEnabled()) ? dbSupportDeps() : undefined;
     const r = await handleBolha(msg, {
       store: dbBolhaStore(),
       port,
@@ -54,6 +58,7 @@ export async function POST(req: Request) {
       limits: { perPhone: 30, global: Number(process.env.BOLHA_DAILY_AI_CAP) || 2_000 },
       now: () => new Date(),
       pause: humanPause,
+      support,
     });
     return Response.json({ ok: true, handled: r.handled });
   } catch (e) {

@@ -18,7 +18,7 @@
 - Histórico enviado ao modelo: últimas **10** mensagens (`HISTORY_LIMIT`).
 - Silêncio depois de handoff: **12 h** (`HUMAN_HOURS`).
 - Código por e-mail: **6** dígitos, vale **10 min**, no máximo **5** tentativas; guardar só o hash (sha256).
-- Migrations: `0152_support_agent.sql` (estrutura) e `0153_support_articles_seed.sql` (artigos). Nunca rodar em produção sem OK do Fernando; o deploy aplica.
+- Migrations: `0156_support_agent.sql` (estrutura) e `0157_support_articles_seed.sql` (artigos). Nunca rodar em produção sem OK do Fernando; o deploy aplica.
 - Flags: `SUPPORT_AGENT_ENABLED` (agente) e `SUPPORT_NOTICES_ENABLED` (avisos). Desligadas = comportamento de hoje.
 - Nunca ler nem mandar ao modelo dados das clientes do salão. Profissional (`staff`) não vê plano nem pagamento.
 - Texto ao usuário em português do Brasil, tom educado e curto, 1–2 emojis, sempre com próximo passo. Nunca citar o Fernando pelo nome nas mensagens ao público (usar "alguém da equipe").
@@ -37,7 +37,7 @@
 
 ## Estrutura de arquivos
 
-- `src/db/migrations/0152_support_agent.sql`, `0153_support_articles_seed.sql`; `src/db/schema.ts` (tabelas novas + colunas em `bolha_contacts`)
+- `src/db/migrations/0156_support_agent.sql`, `0157_support_articles_seed.sql`; `src/db/schema.ts` (tabelas novas + colunas em `bolha_contacts`)
 - `src/features/suporte-ia/templates.ts` — textos prontos e `renderTemplate`
 - `src/features/suporte-ia/identify.ts` — `identifySender`
 - `src/features/suporte-ia/articles.ts` — `searchArticles`
@@ -55,7 +55,7 @@
 ### Task 1: Migrations e schema
 
 **Files:**
-- Create: `src/db/migrations/0152_support_agent.sql`, `src/db/migrations/0153_support_articles_seed.sql`
+- Create: `src/db/migrations/0156_support_agent.sql`, `src/db/migrations/0157_support_articles_seed.sql`
 - Modify: `src/db/schema.ts`
 - Test: `tests/db/suporte-ia-schema.test.ts`
 
@@ -192,4 +192,4 @@
 
 ## Depois do plano (fora do código)
 
-Abrir PR rascunho; merge só com OK do Fernando (o deploy aplica 0152/0153). Em produção: conectar o número de suporte na Evolution (Admin › Suporte), ligar `SUPPORT_AGENT_ENABLED=true` e testar com o Fernando.
+Abrir PR rascunho; merge só com OK do Fernando (o deploy aplica 0156/0157). Em produção: conectar o número de suporte na Evolution (Admin › Suporte), ligar `SUPPORT_AGENT_ENABLED=true` e testar com o Fernando.
