@@ -167,4 +167,13 @@ describe("RescheduleOptions", () => {
     fireEvent.click(screen.getByRole("button", { name: "Remarcar para este" }));
     expect(screen.getByRole("alertdialog")).toBeInTheDocument();
   });
+
+  it("cliente respondeu 'nenhum desses': o painel diz e pede outros horários", async () => {
+    load.mockResolvedValue({
+      ...loaded,
+      data: { ...loaded.data, offer: { status: "declined", at: new Date("2030-01-09T15:00:00Z"), chosen: null } },
+    });
+    render(<RescheduleOptions id="a1" clientName="Ana Souza" />);
+    expect(await screen.findByText(/Ana disse que nenhum desses horários serve/)).toBeInTheDocument();
+  });
 });

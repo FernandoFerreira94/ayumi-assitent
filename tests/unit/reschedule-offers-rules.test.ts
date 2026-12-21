@@ -8,7 +8,7 @@ describe("offerText", () => {
   it("lista os horários numerados com o dia da semana", () => {
     const slots = [at("2026-12-24T13:00:00Z"), at("2026-12-24T17:30:00Z"), at("2026-12-26T12:00:00Z")];
     expect(offerText("Gel", slots)).toBe(
-      "Oi! Tenho estes horários para o seu Gel:\n1 - Qui 24/12 às 10:00\n2 - Qui 24/12 às 14:30\n3 - Sáb 26/12 às 09:00\n\nResponda com o número do que fica melhor 😊",
+      "Oi! Tenho estes horários para o seu Gel:\n1 - Qui 24/12 às 10:00\n2 - Qui 24/12 às 14:30\n3 - Sáb 26/12 às 09:00\n4 - Nenhum desses dá para mim\n\nResponda com o número do que fica melhor 😊",
     );
   });
 });
@@ -16,11 +16,18 @@ describe("offerText", () => {
 describe("pickOption", () => {
   it.each([
     ["2", 3, 2],
+    ["4", 3, "none"],
+    ["nenhum", 3, "none"],
+    ["Nenhum desses", 2, "none"],
+    ["nenhum dá", 2, "none"],
+    ["Nenhum desses dá para mim", 2, "none"],
+    ["nenhum desses horários serve, pode ser sexta?", 2, null],
     [" 2 ", 3, 2],
     ["2.", 3, 2],
     ["1", 1, 1],
     ["2 ou 3", 3, null],
     ["5", 3, null],
+    ["2", 1, "none"],
     ["0", 3, null],
     ["dois", 3, null],
     ["quero o 2", 3, null],

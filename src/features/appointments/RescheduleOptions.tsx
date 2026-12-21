@@ -258,6 +258,8 @@ export function RescheduleOptions({
                 Remarcar para este
               </button>
             </>
+          ) : data.offer.status === "declined" ? (
+            <>{clientName.split(" ")[0]} disse que nenhum desses horários serve. Escolha outros e mande de novo.</>
           ) : (
             <>
               Opções enviadas às{" "}

@@ -8,10 +8,11 @@ import { ANSWER_WINDOW_HOURS } from "@/features/messaging/ai-policy";
 import type { InboundDeps } from "@/features/messaging/inbound";
 import { sendRescheduleNotice } from "@/features/messaging/reschedule-send";
 import { sendToAll } from "@/features/push/core";
+import { recordMessage } from "@/features/messaging/store";
 import { formatTime } from "@/lib/dates";
 import { errCode, log } from "@/lib/log";
 import { firstName } from "@/lib/names";
-import { offerDay, pickOption } from "./rules";
+import { DECLINED_REPLY, offerDay, pickOption } from "./rules";
 
 export type OpenRescheduleOffer = {
   id: string;
@@ -104,7 +105,7 @@ type Ctx = {
 
 /**
  * Resposta da cliente à oferta. Só o número vale; qualquer outro texto é conversa com a profissional e a oferta
- * segue aberta. O número fecha a oferta (update condicional em `open`: webhook repetido não move duas vezes) e,
+ * segue aberta. A última opção ("nenhum desses") recusa: ver `declineRescheduleOffer`. O número fecha a oferta (update condicional em `open`: webhook repetido não move duas vezes) e,
  * no modo "remarcar sozinho" com o horário livre, move pelo caminho do Remarcar e manda o aviso "foi remarcado".
  * Ocupado, já passado ou modo "avisar": fica `chosen` e a profissional recebe o aviso.
  */
@@ -112,6 +113,7 @@ export async function answerRescheduleOffer(c: Ctx, deps: InboundDeps & { now: D
   const { offer } = c;
   const n = pickOption(c.text, offer.slots.length);
   if (n === null) return;
+  if (n === "none") return declineRescheduleOffer(c, deps);
   const slot = offer.slots[n - 1];
   const startsAt = new Date(slot.startsAt);
   const endsAt = new Date(slot.endsAt);
@@ -175,3 +177,54 @@ export async function answerRescheduleOffer(c: Ctx, deps: InboundDeps & { now: D
   }
 }
 
+
+/**
+ * "Nenhum desses dá para mim": fecha a oferta como `declined` (update condicional: webhook repetido não responde
+ * duas vezes), pede à cliente o dia e horário que ela prefere e avisa a profissional. O horário continua em
+ * "quer remarcar": o dia que a cliente mandar em seguida é lido como preferência pelo caminho de sempre.
+ */
+async function declineRescheduleOffer(c: Ctx, deps: InboundDeps & { now: Date }): Promise<void> {
+  const { offer } = c;
+  try {
+    const claimed = await withTenant(c.tenantId, (tx) =>
+      tx
+        .update(rescheduleOffers)
+        .set({ status: "declined" })
+        .where(and(eq(rescheduleOffers.id, offer.id), eq(rescheduleOffers.status, "open")))
+        .returning({ id: rescheduleOffers.id }),
+    );
+    if (!claimed.length) return;
+    const port = await deps.portFor(c.tenantId).catch(() => null);
+    if (port) {
+      try {
+        const sent = await port.sendText(c.client.phone, DECLINED_REPLY);
+        await withTenant(c.tenantId, (tx) =>
+          recordMessage(tx, c.tenantId, {
+            clientId: c.client.id,
+            appointmentId: offer.appointmentId,
+            direction: "out",
+            kind: "auto_reply",
+            body: DECLINED_REPLY,
+            externalId: sent.id,
+            createdAt: deps.now,
+          }),
+        );
+      } catch (e) {
+        // Sem a resposta automática a profissional ainda é avisada e segue pela conversa
+        log("warn", "reschedule_offer_decline_reply_failed", errCode(e));
+      }
+    }
+    const push = deps.push;
+    if (push)
+      await withTenant(c.tenantId, (tx) =>
+        sendToAll(tx, push, {
+          title: `${firstName(c.client.name)}: nenhum dos horários serve`,
+          body: "Veja o dia que ela pedir e ofereça outros horários.",
+          url: "/pendencias",
+          tag: `reschedule-offer-${offer.appointmentId}`,
+        }),
+      );
+  } catch (e) {
+    log("warn", "reschedule_offer_decline_failed", errCode(e));
+  }
+}

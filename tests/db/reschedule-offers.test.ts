@@ -130,6 +130,39 @@ d("oferta de horários para remarcar (Postgres real)", () => {
     expect(pushes).toHaveLength(0);
   });
 
+  it("a oferta termina com a opção 'nenhum desses' (número seguinte aos horários)", async () => {
+    await offer();
+    expect(sent[0]).toContain("4 - Nenhum desses dá para mim");
+  });
+
+  it("'nenhum desses' fecha a oferta como recusada, pede outro dia à cliente e avisa a profissional", async () => {
+    await offer();
+    sent.length = 0;
+    await say("4", {}, new Date(NOW.getTime() + 60_000));
+    expect(new Date((await appt()).starts_at).toISOString()).toBe("2030-05-15T13:00:00.000Z");
+    expect((await appt()).status).toBe("reschedule_requested");
+    expect(await offers()).toMatchObject([{ status: "declined", chosen_index: null }]);
+    expect(sent).toEqual([expect.stringContaining("qual dia e horário")]);
+    expect(pushes.map((p) => p.title)).toEqual([expect.stringContaining("nenhum")]);
+    const [m] = await admin`select appointment_id from messages where tenant_id = ${T} and direction = 'out' and body like '%qual dia e horário%'`;
+    expect(m.appointment_id).toBe(A);
+    // O dia pedido em seguida é lido como preferência do remarcar
+    await say("Pode ser sexta à tarde?", {}, new Date(NOW.getTime() + 120_000));
+    const [p] = await admin`select reschedule_pref_date from appointments where id = ${A}`;
+    expect(new Date(p.reschedule_pref_date).toISOString().slice(0, 10)).toBe("2030-05-17");
+  });
+
+  it("'nenhum' por extenso também recusa; a resposta repetida não avisa duas vezes", async () => {
+    await offer();
+    sent.length = 0;
+    const later = new Date(NOW.getTime() + 60_000);
+    const msg = { tenantId: T, externalId: "dup-none", fromMe: false, phoneDigits: "5511977500001", text: "Nenhum desses" };
+    await Promise.all([handleInbound(msg, deps(later) as never), handleInbound(msg, deps(later) as never)]);
+    expect(await offers()).toMatchObject([{ status: "declined" }]);
+    expect(sent).toHaveLength(1);
+    expect(pushes).toHaveLength(1);
+  });
+
   it("a mesma resposta entregue duas vezes move uma vez só", async () => {
     await offer();
     const later = new Date(NOW.getTime() + 60_000);
