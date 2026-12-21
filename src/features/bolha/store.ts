@@ -30,12 +30,13 @@ export function dbBolhaStore(): BolhaStore {
   return {
     async saveIncoming(m, now) {
       return db().transaction(async (tx) => {
-        // xmax = 0 só na linha recém-inserida: diz se o contato é novo sem segunda consulta
+        // Novo = nunca escreveu: quem só recebeu aviso nosso já tem contato, mas ainda não viu a apresentação
         const [c] = await tx.execute<ContactRow & { is_new: boolean }>(sql`
           insert into bolha_contacts (phone, first_seen_at, last_message_at)
           values (${m.phone}, ${now.toISOString()}, ${now.toISOString()})
           on conflict (phone) do update set last_message_at = excluded.last_message_at
-          returning phone, first_seen_at, opted_out_at, human_until, (xmax = 0) as is_new`);
+          returning phone, first_seen_at, opted_out_at, human_until, 
+            not exists (select 1 from bolha_messages m where m.phone = bolha_contacts.phone and m.role = 'in') as is_new`);
         const ins = await tx.execute(sql`
           insert into bolha_messages (id, phone, role, kind, text, created_at)
           values (${m.id}, ${m.phone}, 'in', ${m.kind}, ${m.text}, ${now.toISOString()})

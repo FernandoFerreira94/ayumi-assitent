@@ -145,7 +145,7 @@ async function main() {
   await boss.work(CLOSURE_QUEUE, async () => {
     if (!billingEnabled()) return;
     const r = await runAccountClosure(realClosureDeps());
-    if (r.enteredReadOnly || r.warned || r.purged || r.failed)
+    if (r.enteredReadOnly || r.trialNoticed || r.warned || r.purged || r.failed)
       log({ level: r.failed ? "warn" : "info", msg: "account_closure_run", ...r });
   });
   // Parabéns automático às 9h BRT (só salões que ligaram a chave e têm WhatsApp); idempotente por cliente/ano
