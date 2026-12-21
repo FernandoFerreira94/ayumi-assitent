@@ -17,7 +17,7 @@ import { writableOrReadOnly } from "@/lib/writable";
 import { livePaidCents, moneyPayee,  getWalletSettings, owedCentsSql, paidCentsSql } from "@/features/wallet/core";
 import { syncAppointmentSafe } from "@/features/google/server";
 import { sendBookingMessage, type BookingMessageResult } from "@/features/messaging/booking-send";
-import { sendRescheduleNotice } from "@/features/messaging/reschedule-send";
+import { effectiveEditNotice, sendRescheduleNotice } from "@/features/messaging/reschedule-send";
 import type { RescheduleNoticeResult } from "@/features/messaging/reschedule-result";
 import { loadWaTenant, messagingForTenant, waConnectedSql } from "@/features/messaging/provider";
 import type { SyncResult } from "@/features/google/sync";
@@ -35,6 +35,7 @@ import {
   afterPaymentChange,
   depositPending,
   editAppointment,
+  type RescheduleNotice,
   editDetails,
   insertAppointment,
   loadDetails,
@@ -687,19 +688,21 @@ export async function editAppointmentAction(input: {
   if (!p.success) return fail("VALIDATION", String(p.error.issues[0]?.path[0] ?? ""));
   try {
     const { id, notify, replace, ...fields } = p.data;
-    const res = await withTenant(tenantId, async (tx) =>
-      (await mayEditAppointments(tx, me, [id]))
-        ? editAppointment(tx, tenantId, id, fields, notify === true ? "now" : "skip", replace)
-        : fail("FORBIDDEN"),
-    );
+    // Sem aviso, mas o horário novo já está na janela do 1º aviso: o aviso sai (senão o lembrete sai solto)
+    let notice: RescheduleNotice = notify === true ? "now" : "skip";
+    const res = await withTenant(tenantId, async (tx) => {
+      if (!(await mayEditAppointments(tx, me, [id]))) return fail("FORBIDDEN");
+      notice = await effectiveEditNotice(tx, tenantId, toInstant(fields.date, fields.time), notice);
+      return editAppointment(tx, tenantId, id, fields, notice, replace);
+    });
     if (!res.ok) return res;
     revalidatePath("/agenda");
     revalidatePath("/agendamentos");
     revalidatePath("/pendencias");
     if (replace) await syncAppointmentSafe(tenantId, replace.reservedId);
     const sync = await syncAppointmentSafe(tenantId, id);
-    const notice = res.data.moved && notify === true ? await notifyReschedule(tenantId, id) : null;
-    return ok({ sync, notice, linkCleared: res.data.linkCleared });
+    const noticeResult = res.data.moved && notice === "now" ? await notifyReschedule(tenantId, id) : null;
+    return ok({ sync, notice: noticeResult, linkCleared: res.data.linkCleared });
   } catch {
     return fail("UNKNOWN");
   }
