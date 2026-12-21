@@ -7,6 +7,8 @@ import { errCode, log } from "@/lib/log";
 import { phoneKey, type SenderLookup, type TenantRef } from "./identify";
 import { searchArticles } from "./articles";
 import type { AccountSummary, PaymentRow, ToolDeps } from "./tools";
+import { randomCode, type CodeStore, type EmailCodeDeps } from "./email-code";
+import { sendEmail } from "@/lib/email";
 
 type Row = { id: string; name: string; phone: string | null };
 
@@ -187,5 +189,68 @@ export function dbToolDeps(now = () => new Date()): ToolDeps {
         phone,
         `Para conectar o WhatsApp do estúdio, abra no celular onde está o app: ${APP_URL}/ajustes/whatsapp 📲\nDepois é só seguir os passos da tela.`,
       ),
+  };
+}
+
+/** Códigos de vínculo em `support_email_codes` (só o hash). Chave = `phoneKey` do número. */
+export function dbCodeStore(): CodeStore {
+  return {
+    async get(key) {
+      const [r] = await getDb().execute<{ email: string; code_hash: string; expires_at: Date; attempts: number }>(
+        sql`select email, code_hash, expires_at, attempts from support_email_codes where phone = ${key}`,
+      );
+      return r ? { email: r.email, codeHash: r.code_hash, expiresAt: new Date(r.expires_at), attempts: r.attempts } : null;
+    },
+    async put(key, row) {
+      await getDb().execute(sql`
+        insert into support_email_codes (phone, email, code_hash, expires_at, attempts, created_at)
+        values (${key}, ${row.email}, ${row.codeHash}, ${row.expiresAt.toISOString()}::timestamptz, 0, now())
+        on conflict (phone) do update set email = excluded.email, code_hash = excluded.code_hash,
+          expires_at = excluded.expires_at, attempts = 0, created_at = now()`);
+    },
+    async addAttempt(key) {
+      const [r] = await getDb().execute<{ attempts: number }>(
+        sql`update support_email_codes set attempts = attempts + 1 where phone = ${key} returning attempts`,
+      );
+      return r?.attempts ?? 0;
+    },
+    async remove(key) {
+      await getDb().execute(sql`delete from support_email_codes where phone = ${key}`);
+    },
+  };
+}
+
+/** Estúdio do dono com esse e-mail de login. Mais de um estúdio: o mais antigo (o agente pergunta se precisar). */
+export async function findTenantByOwnerEmail(email: string): Promise<string | null> {
+  const [r] = await getDb().execute<{ tenant_id: string }>(sql`
+    select m.tenant_id from memberships m
+    join "user" u on u.id = m.user_id
+    join tenants t on t.id = m.tenant_id
+    where m.role = 'owner' and lower(u.email) = ${email.trim().toLowerCase()}
+    order by t.created_at limit 1`);
+  return r?.tenant_id ?? null;
+}
+
+/** Vincula o número ao estúdio confirmado. Cria o contato se a conversa ainda não o gravou. */
+export async function linkContactByEmail(phone: string, tenantId: string): Promise<void> {
+  await getDb().execute(sql`
+    insert into bolha_contacts (phone, tenant_id, verified_email_at) values (${phone}, ${tenantId}, now())
+    on conflict (phone) do update set tenant_id = excluded.tenant_id, verified_email_at = excluded.verified_email_at`);
+}
+
+function linkCodeEmail(code: string) {
+  const text = `Seu código para vincular este WhatsApp à sua conta Bubbly é ${code}.\nEle vale por 10 minutos. Se não foi você que pediu, pode ignorar este e-mail.`;
+  const html = `<p>Seu código para vincular este WhatsApp à sua conta Bubbly é:</p><p style="font-size:28px;font-weight:700;letter-spacing:4px">${code}</p><p>Ele vale por 10 minutos. Se não foi você que pediu, pode ignorar este e-mail.</p>`;
+  return { subject: `Seu código Bubbly: ${code}`, text, html };
+}
+
+export function dbEmailCodeDeps(now = () => new Date()): EmailCodeDeps {
+  return {
+    findTenantByEmail: findTenantByOwnerEmail,
+    sendEmail: (to, code) => sendEmail({ to, ...linkCodeEmail(code) }),
+    linkContact: linkContactByEmail,
+    codes: dbCodeStore(),
+    now,
+    random: randomCode,
   };
 }
