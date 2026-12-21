@@ -5,7 +5,7 @@ import { useRouter } from "next/navigation";
 import { notify } from "@/components/feedback/toast";
 import { Icon } from "@/components/ui/Icon";
 import { formatDatePref, type DatePref } from "@/features/messaging/date-pref";
-import { loadRescheduleOptions, rescheduleAppointment } from "./actions";
+import { loadRescheduleOptions, offerRescheduleSlots, rescheduleAppointment, type RescheduleOptionsData } from "./actions";
 import { notifyLinkCleared } from "@/features/payments/link-cleared";
 import { NotifyAsk } from "./NotifyAsk";
 import { ReservedAsk } from "./ReservedAsk";
@@ -13,7 +13,7 @@ import type { SlotOption } from "./reschedule-options";
 import { showRescheduleNotice } from "./reschedule-notice";
 import { warnSync } from "./sync-warning";
 
-type Loaded = { pref: DatePref | null; options: SlotOption[]; durationMin: number };
+type Loaded = RescheduleOptionsData;
 
 const dayShort = (date: string) => {
   const d = new Date(`${date}T12:00:00-03:00`);
@@ -27,11 +27,32 @@ const dayShort = (date: string) => {
  * Pedido de remarcar pelo WhatsApp: mostra o que a cliente pediu e até 4 horários livres perto disso
  * (tentando manter o horário já agendado). Tocar num horário pergunta se avisa a cliente e remarca.
  */
-export function RescheduleOptions({ id, clientName, onSettled }: { id: string; clientName: string; onSettled?: () => void }) {
+export function RescheduleOptions({
+  id,
+  clientName,
+  onSettled,
+  cancelAsked = false,
+}: {
+  id: string;
+  clientName: string;
+  onSettled?: () => void;
+  /** O pedido é de cancelar: o texto muda e os horários ficam como segunda opção */
+  cancelAsked?: boolean;
+}) {
   const router = useRouter();
   const [data, setData] = useState<Loaded | null>(null);
   const [failed, setFailed] = useState(false);
-  const [picked, setPicked] = useState<SlotOption | null>(null);
+  // Horários marcados (até 4): um só pode remarcar direto; um ou mais viram a pergunta à cliente
+  const [sel, setSel] = useState<SlotOption[]>([]);
+  const [asking, setAsking] = useState(false);
+  const [custom, setCustom] = useState<SlotOption[]>([]);
+  const [adding, setAdding] = useState(false);
+  const [day, setDay] = useState("");
+  const [time, setTime] = useState("");
+  const picked = asking && sel.length === 1 ? sel[0] : null;
+  const isSel = (o: SlotOption) => sel.some((x) => x.date === o.date && x.time === o.time);
+  const toggle = (o: SlotOption) =>
+    setSel((cur) => (isSel(o) ? cur.filter((x) => x.date !== o.date || x.time !== o.time) : cur.length < 4 ? [...cur, o] : cur));
   const [reserved, setReserved] = useState<{ id: string; slot: SlotOption; notifyClient: boolean } | null>(null);
   const [pending, start] = useTransition();
 
@@ -65,7 +86,8 @@ export function RescheduleOptions({ id, clientName, onSettled }: { id: string; c
         const res = await rescheduleAppointment(id, slot.date, slot.time, data.durationMin, notifyClient, replace).catch(
           () => null,
         );
-        setPicked(null);
+        setSel([]);
+        setAsking(false);
         setReserved(null);
         if (!res || !res.ok) {
           // Alguém reservou esse horário depois da busca: pergunta se mantém ou cancela
@@ -91,6 +113,43 @@ export function RescheduleOptions({ id, clientName, onSettled }: { id: string; c
     });
   }
 
+  function ask() {
+    if (busy.current || !sel.length) return;
+    busy.current = true;
+    start(async () => {
+      try {
+        const res = await offerRescheduleSlots({ id, slots: sel.map((o) => ({ date: o.date, time: o.time })) }).catch(
+          () => null,
+        );
+        if (!res || !res.ok) {
+          notify.error(res ? res.code : "NETWORK");
+          return;
+        }
+        const r = res.data.result;
+        if (r === "sent") notify.success("Opções enviadas à cliente");
+        else if (r === "queued_6h") notify.success("Opções guardadas: saem às 6h");
+        else notify.error(r === "no_whatsapp" ? "WHATSAPP_OFFLINE" : r === "opted_out" ? "CLIENT_OPTED_OUT" : r === "offline" ? "WHATSAPP_UNAVAILABLE" : "VALIDATION");
+        if (r === "sent" || r === "queued_6h") {
+          setSel([]);
+          setData(null);
+          load();
+        }
+      } finally {
+        busy.current = false;
+      }
+    });
+  }
+
+  function addCustom() {
+    if (!day || !time) return;
+    const o: SlotOption = { date: day, time, exact: false };
+    setCustom((c) => (c.some((x) => x.date === day && x.time === time) ? c : [...c, o]));
+    if (!isSel(o)) toggle(o);
+    setAdding(false);
+    setDay("");
+    setTime("");
+  }
+
   const pref = data?.pref ?? null;
   const askedBusy = !!(pref?.date && pref.time) && !data?.options.some((o) => o.exact);
   return (
@@ -100,10 +159,36 @@ export function RescheduleOptions({ id, clientName, onSettled }: { id: string; c
           <>
             Pediu: <b>{formatDatePref(pref)}</b>
           </>
+        ) : cancelAsked ? (
+          "Pediu para cancelar."
         ) : (
           "Pediu para remarcar e ainda não disse o dia."
         )}
       </p>
+      {data?.messages?.length ? (
+        <ul aria-label={`Mensagens de ${clientName}`} className="grid gap-1.5">
+          {data.messages.map((m, i) => (
+            <li key={i} className="max-w-[92%] justify-self-start rounded-2xl rounded-tl-md bg-white/70 px-3 py-2 text-sm">
+              <p className="font-semibold">
+                {m.phrase ? (
+                  <>
+                    {m.body.slice(0, m.phrase[0])}
+                    <mark className="rounded bg-wait-bg px-0.5 font-bold text-wait">{m.body.slice(...m.phrase)}</mark>
+                    {m.body.slice(m.phrase[1])}
+                  </>
+                ) : (
+                  m.body
+                )}
+              </p>
+              <p className="text-xs font-semibold text-muted">
+                {new Intl.DateTimeFormat("pt-BR", { timeZone: "America/Sao_Paulo", hour: "2-digit", minute: "2-digit" }).format(
+                  new Date(m.at),
+                )}
+              </p>
+            </li>
+          ))}
+        </ul>
+      ) : null}
       {askedBusy ? <p className="text-sm font-semibold">Esse horário está ocupado. Mais próximos:</p> : null}
       {failed ? (
         <p className="text-sm font-semibold">Não deu para buscar horários livres. Use Remarcar abaixo.</p>
@@ -115,8 +200,8 @@ export function RescheduleOptions({ id, clientName, onSettled }: { id: string; c
         </div>
       ) : data.options.length ? (
         <div className="grid grid-cols-2 gap-2">
-          {data.options.map((o, i) => {
-            const selected = picked?.date === o.date && picked?.time === o.time;
+          {[...data.options, ...custom.filter((c) => !data.options.some((o) => o.date === c.date && o.time === c.time))].map((o, i) => {
+            const selected = isSel(o);
             const best = i === 0 && !!pref && !selected;
             const label = `Remarcar para ${dayShort(o.date)} às ${o.time}`;
             return (
@@ -124,7 +209,7 @@ export function RescheduleOptions({ id, clientName, onSettled }: { id: string; c
                 key={`${o.date}-${o.time}`}
                 type="button"
                 disabled={pending}
-                onClick={() => setPicked(o)}
+                onClick={() => toggle(o)}
                 aria-pressed={selected}
                 aria-label={selected ? `${label} (selecionado)` : label}
                 className={`grid min-h-16 rounded-2xl px-3 py-2 text-left text-fg ${selected ? "border-2 border-primary bg-soft" : `border-[1.5px] ${best ? "border-primary bg-soft" : "border-line bg-white"}`}`}
@@ -156,13 +241,95 @@ export function RescheduleOptions({ id, clientName, onSettled }: { id: string; c
           move(reserved.slot, reserved.notifyClient, { reservedId: reserved.id, notifyClient: replaceNotify })
         }
       />
+      {data?.offer ? (
+        <p className="rounded-xl bg-white/70 px-3 py-2 text-sm font-bold">
+          {data.offer.status === "chosen" && data.offer.chosen ? (
+            <>
+              {clientName.split(" ")[0]} escolheu {dayShort(data.offer.chosen.date)} às {data.offer.chosen.time}.{" "}
+              <button
+                type="button"
+                className="underline"
+                onClick={() => {
+                  const c = { ...data.offer!.chosen!, exact: false };
+                  setSel([c]);
+                  setAsking(true);
+                }}
+              >
+                Remarcar para este
+              </button>
+            </>
+          ) : data.offer.status === "declined" ? (
+            <>{clientName.split(" ")[0]} disse que nenhum desses horários serve. Escolha outros e mande de novo.</>
+          ) : (
+            <>
+              Opções enviadas às{" "}
+              {new Intl.DateTimeFormat("pt-BR", { timeZone: "America/Sao_Paulo", hour: "2-digit", minute: "2-digit" }).format(
+                new Date(data.offer.at),
+              )}
+              . Aguardando a resposta.
+            </>
+          )}
+        </p>
+      ) : null}
+      {data ? (
+        adding ? (
+          <div className="flex flex-wrap items-end gap-2 rounded-2xl bg-white/70 p-2">
+            <label className="grid text-xs font-bold text-muted">
+              Dia
+              <input type="date" value={day} onChange={(e) => setDay(e.target.value)} className="min-h-11 rounded-xl border border-line bg-white px-2 text-fg" />
+            </label>
+            <label className="grid text-xs font-bold text-muted">
+              Horário
+              <input type="time" value={time} onChange={(e) => setTime(e.target.value)} className="min-h-11 rounded-xl border border-line bg-white px-2 text-fg" />
+            </label>
+            <button type="button" onClick={addCustom} disabled={!day || !time} className="min-h-11 rounded-full bg-primary px-4 text-sm font-bold text-white disabled:opacity-60">
+              Adicionar
+            </button>
+            <button type="button" onClick={() => setAdding(false)} className="min-h-11 rounded-full px-3 text-sm font-bold">
+              Voltar
+            </button>
+          </div>
+        ) : (
+          <button
+            type="button"
+            onClick={() => setAdding(true)}
+            disabled={sel.length >= 4}
+            className="min-h-11 rounded-2xl border-[1.5px] border-dashed border-line bg-white/60 px-3 text-sm font-bold text-primary-text disabled:opacity-60"
+          >
+            + Escolher outro dia e horário
+          </button>
+        )
+      ) : null}
+      {sel.length && !asking ? (
+        <div className="grid gap-2">
+          <button
+            type="button"
+            disabled={pending}
+            onClick={ask}
+            className="min-h-12 rounded-full bg-primary px-4 text-base font-bold text-white disabled:opacity-60"
+          >
+            Perguntar à cliente ({sel.length} {sel.length === 1 ? "horário" : "horários"})
+          </button>
+          <button
+            type="button"
+            disabled={pending || sel.length !== 1}
+            onClick={() => setAsking(true)}
+            className="btn-glass min-h-12 rounded-full px-4 text-base font-bold disabled:opacity-60"
+          >
+            Remarcar direto
+          </button>
+        </div>
+      ) : null}
       {picked ? (
         <NotifyAsk
           title={`Remarcar para ${dayShort(picked.date)} às ${picked.time}?`}
           confirmLabel="Remarcar"
           busy={pending}
           onConfirm={(notify) => move(picked, notify)}
-          onBack={() => setPicked(null)}
+          onBack={() => {
+            setAsking(false);
+            setSel([]);
+          }}
         />
       ) : null}
     </div>

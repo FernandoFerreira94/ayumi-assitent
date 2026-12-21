@@ -242,6 +242,8 @@ export type MessageSettings = ReminderSettings & {
   secondTemplate: string | null;
   rescheduleOn: boolean;
   rescheduleTemplate: string | null;
+  /** Cliente escolheu um horário oferecido: true = remarca sozinho; false = só avisa a profissional */
+  rescheduleOfferAuto: boolean;
   cancelOn: boolean;
   cancelTemplate: string | null;
   replyOn: boolean;
@@ -265,6 +267,7 @@ const COLUMNS = {
   secondTemplate: tenants.secondReminderTemplate,
   rescheduleOn: tenants.rescheduleNotice,
   rescheduleTemplate: tenants.rescheduleTemplate,
+  rescheduleOfferAuto: tenants.rescheduleOfferAuto,
   cancelOn: tenants.cancelNotice,
   cancelTemplate: tenants.cancelTemplate,
   replyOn: tenants.replyNotice,
@@ -287,6 +290,7 @@ const FALLBACK: MessageSettings = {
   secondTemplate: null,
   rescheduleOn: true,
   rescheduleTemplate: null,
+  rescheduleOfferAuto: true,
   cancelOn: true,
   cancelTemplate: null,
   replyOn: true,
@@ -323,6 +327,7 @@ const COLUMN_FIELD: Record<keyof MessageSettings, keyof typeof tenants.$inferIns
   secondTemplate: "secondReminderTemplate",
   rescheduleOn: "rescheduleNotice",
   rescheduleTemplate: "rescheduleTemplate",
+  rescheduleOfferAuto: "rescheduleOfferAuto",
   cancelOn: "cancelNotice",
   cancelTemplate: "cancelTemplate",
   replyOn: "replyNotice",

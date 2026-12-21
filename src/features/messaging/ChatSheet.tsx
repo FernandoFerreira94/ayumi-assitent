@@ -57,7 +57,7 @@ const KIND_LABEL: Partial<Record<ConversationMessage["kind"], string>> = {
   auto_reply: "Resposta automática",
   phone: "Pelo seu celular",
 };
-const INTENT_LABEL = { confirm: "Confirmou", cancel: "Cancelou", reschedule: "Quer remarcar" } as const;
+const INTENT_LABEL = { confirm: "Confirmou", cancel: "Quer cancelar", reschedule: "Quer remarcar" } as const;
 
 function dayLabel(iso: string) {
   const day = todayStr(new Date(iso));

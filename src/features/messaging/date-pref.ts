@@ -126,3 +126,39 @@ export function formatDatePref(p: DatePref): string {
   else if (p.period) parts.push(p.period === "manha" ? "de manhã" : p.period === "tarde" ? "à tarde" : "à noite");
   return parts.join(p.date && (p.time || p.period) ? ", " : " ");
 }
+
+/** Sem acento e minúsculo, mantendo o tamanho do texto (os índices valem para o original). */
+const fold = (s: string) =>
+  Array.from(s)
+    .map((c) => c.normalize("NFD").replace(/[̀-ͯ]/g, "").toLowerCase().slice(0, 1) || " ")
+    .join("");
+
+const PHRASES: RegExp[] = [
+  /\bdepois de amanha\b/g,
+  /\bamanha\b/g,
+  /\bhoje\b/g,
+  /\b\d{1,2}\/\d{1,2}(?:\/\d{2,4})?\b/g,
+  /\bdia \d{1,2}\b/g,
+  /\bdomingo\b/g,
+  /\b(?:seg(?:unda)?|terca|qua(?:rta)?|qui(?:nta)?|sex(?:ta)?)(?:-feira| feira)?\b/g,
+  /\bsab(?:ado)?\b/g,
+  /\b(?:as |a partir das |depois das )?\d{1,2}(?::\d{2}| ?h ?(?:\d{2})?| ?hrs?| ?horas?)\b/g,
+  /\b(?:de|pela|na|a) (?:manha|tarde|noite)\b/g,
+];
+
+/**
+ * Onde, no texto original, está o trecho do dia/horário que `parseDatePref` entendeu ("Pode ser quinta feira?" →
+ * "quinta feira"). Vai do primeiro ao último pedaço reconhecido; null se a regra não achou data nenhuma.
+ */
+export function datePhrase(text: string, today: string): [number, number] | null {
+  if (!parseDatePref(text, today)) return null;
+  const f = fold(text);
+  let start = Infinity;
+  let end = -1;
+  for (const re of PHRASES)
+    for (const m of f.matchAll(re)) {
+      start = Math.min(start, m.index);
+      end = Math.max(end, m.index + m[0].length);
+    }
+  return end < 0 ? null : [start, end];
+}

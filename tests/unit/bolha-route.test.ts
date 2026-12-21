@@ -1,5 +1,7 @@
 // @vitest-environment node
-import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import { beforeEach, describe, expect, it, vi } from "vitest";
+
+import { SUPPORT_INSTANCE } from "@/features/support/wa-instance";
 
 const handleBolha = vi.fn();
 vi.mock("@/features/bolha/handle", () => ({ handleBolha: (...a: unknown[]) => handleBolha(...a) }));
@@ -29,16 +31,7 @@ const call = (body: unknown, token = "good") =>
 
 describe("POST /api/whatsapp/bolha", () => {
   beforeEach(() => {
-    process.env.BOLHA_INSTANCE = "bubbly-bolha";
     handleBolha.mockReset().mockResolvedValue({ handled: true, reason: "ai" });
-  });
-  afterEach(() => {
-    delete process.env.BOLHA_INSTANCE;
-  });
-
-  it("sem BOLHA_INSTANCE a rota não existe", async () => {
-    delete process.env.BOLHA_INSTANCE;
-    expect((await call(upsert("bubbly-bolha"))).status).toBe(404);
   });
 
   it("instância de salão é recusada", async () => {
@@ -47,23 +40,23 @@ describe("POST /api/whatsapp/bolha", () => {
   });
 
   it("token errado é recusado", async () => {
-    expect((await call(upsert("bubbly-bolha"), "bad")).status).toBe(401);
+    expect((await call(upsert(SUPPORT_INSTANCE), "bad")).status).toBe(401);
   });
 
   it("evento que não é mensagem é ignorado com 200", async () => {
-    const r = await call({ event: "connection.update", instance: "bubbly-bolha" });
+    const r = await call({ event: "connection.update", instance: SUPPORT_INSTANCE });
     expect(r.status).toBe(200);
     expect(await r.json()).toEqual({ ok: true, ignored: true });
   });
 
   it("mensagem válida vai para o bot", async () => {
-    const r = await call(upsert("bubbly-bolha"));
+    const r = await call(upsert(SUPPORT_INSTANCE));
     expect(await r.json()).toEqual({ ok: true, handled: true });
     expect(handleBolha.mock.calls[0][0]).toMatchObject({ phoneDigits: "5511988887777", text: "oi" });
   });
 
   it("falha no bot devolve 500 para a Evolution reenviar", async () => {
     handleBolha.mockRejectedValue(new Error("x"));
-    expect((await call(upsert("bubbly-bolha"))).status).toBe(500);
+    expect((await call(upsert(SUPPORT_INSTANCE))).status).toBe(500);
   });
 });

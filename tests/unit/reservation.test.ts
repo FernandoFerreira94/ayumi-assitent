@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { depositWord, isFullRequest, isReserved } from "@/features/appointments/reservation";
+import { depositWord, isDepositOpen, isFullRequest, isReserved } from "@/features/appointments/reservation";
 
 const now = new Date("2026-12-04T17:00:00Z");
 const base = {
@@ -33,4 +33,19 @@ describe("isFullRequest", () => {
 describe("depositWord", () => {
   it("sinal", () => expect(depositWord(false)).toEqual({ noun: "sinal", Noun: "Sinal" }));
   it("pagamento", () => expect(depositWord(true)).toEqual({ noun: "pagamento", Noun: "Pagamento" }));
+});
+
+describe("isDepositOpen (sinal em aberto, pendente ou confirmado)", () => {
+  const now = new Date("2026-12-21T12:00:00Z");
+  const a = { status: "confirmed", startsAt: new Date("2026-12-23T12:00:00Z"), depositRequestedCents: 2000, paidCents: 0 };
+  it("confirmado com sinal pedido e não pago está em aberto, mas não é reserva", () => {
+    expect(isDepositOpen(a, now)).toBe(true);
+    expect(isReserved(a, now)).toBe(false);
+  });
+  it("não vale pago, cancelado, passado ou sem pedido", () => {
+    expect(isDepositOpen({ ...a, paidCents: 2000 }, now)).toBe(false);
+    expect(isDepositOpen({ ...a, status: "cancelled" }, now)).toBe(false);
+    expect(isDepositOpen({ ...a, startsAt: new Date("2026-12-21T11:00:00Z") }, now)).toBe(false);
+    expect(isDepositOpen({ ...a, depositRequestedCents: null }, now)).toBe(false);
+  });
 });

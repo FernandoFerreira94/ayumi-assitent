@@ -15,12 +15,11 @@ import {
 import type { SupportWa } from "../connection";
 import { supportWaLabel } from "../wa-label";
 
-export type SupportWaInitial = SupportWa | { missing: "instance" | "evolution" };
+export type SupportWaInitial = SupportWa | { missing: "evolution" };
 
 const POLL_MS = 5000;
 const TONE = { ok: "text-ok", wait: "text-wait", off: "text-muted" } as const;
 const MISSING_HELP = {
-  instance: "Defina BOLHA_INSTANCE no servidor para escolher qual instância da Evolution é a do suporte.",
   evolution: "Defina EVOLUTION_URL e EVOLUTION_API_KEY no servidor para conectar o número.",
 } as const;
 

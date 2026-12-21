@@ -3,6 +3,7 @@ import type { WaState } from "@/features/messaging/evolution-admin";
 import { bolhaWebhookUrl } from "@/features/messaging/webhook-url";
 import { canEnableAgent, pairSupport } from "@/features/suporte-ia/connection";
 import { supportWaLabel } from "@/features/suporte-ia/wa-label";
+import { SUPPORT_INSTANCE } from "@/features/support/wa-instance";
 
 const ENV = { BETTER_AUTH_URL: "https://app.test/", BETTER_AUTH_SECRET: "segredo" };
 const webhook = (instance: string) => bolhaWebhookUrl(instance, ENV as unknown as NodeJS.ProcessEnv);
@@ -22,7 +23,7 @@ function fakeAdmin(state: WaState = "none") {
 
 describe("bolhaWebhookUrl", () => {
   it("aponta para a rota da Bolha, não para a dos salões", () => {
-    const url = webhook("bolha-suporte");
+    const url = webhook(SUPPORT_INSTANCE);
     expect(url).toMatch(/^https:\/\/app\.test\/api\/whatsapp\/bolha\?token=[0-9a-f]{40}$/);
     expect(url).not.toContain("/api/whatsapp/webhook");
   });
@@ -37,18 +38,18 @@ describe("pairSupport", () => {
 
   it("instância nova: devolve o código e aponta o webhook para /api/whatsapp/bolha", async () => {
     const admin = fakeAdmin("none");
-    const r = await pairSupport(admin, "bolha-suporte", "+5511987654321", null, { webhook, sleep: noSleep });
+    const r = await pairSupport(admin, SUPPORT_INSTANCE, "+5511987654321", null, { webhook, sleep: noSleep });
     expect(r).toEqual({ pairingCode: "NEW00001", qr: "qr-1" });
-    expect(admin.create).toHaveBeenCalledWith("bolha-suporte");
+    expect(admin.create).toHaveBeenCalledWith(SUPPORT_INSTANCE);
     expect(admin.setWebhook).toHaveBeenCalledTimes(1);
     const [instance, url] = admin.setWebhook.mock.calls[0];
-    expect(instance).toBe("bolha-suporte");
+    expect(instance).toBe(SUPPORT_INSTANCE);
     expect(url).toMatch(/\/api\/whatsapp\/bolha\?token=/);
   });
 
   it("já conectado: não derruba a conexão e avisa que está conectado", async () => {
     const admin = fakeAdmin("open");
-    expect(await pairSupport(admin, "bolha-suporte", "+5511987654321", null, { webhook, sleep: noSleep })).toEqual({
+    expect(await pairSupport(admin, SUPPORT_INSTANCE, "+5511987654321", null, { webhook, sleep: noSleep })).toEqual({
       connected: true,
     });
     expect(admin.logout).not.toHaveBeenCalled();
@@ -57,7 +58,7 @@ describe("pairSupport", () => {
 
   it("telefone inválido: erro de telefone e a Evolution nem é chamada", async () => {
     const admin = fakeAdmin();
-    expect(await pairSupport(admin, "bolha-suporte", "123", null, { webhook, sleep: noSleep })).toEqual({
+    expect(await pairSupport(admin, SUPPORT_INSTANCE, "123", null, { webhook, sleep: noSleep })).toEqual({
       error: "phone",
     });
     expect(admin.state).not.toHaveBeenCalled();
@@ -67,8 +68,8 @@ describe("pairSupport", () => {
     const admin = fakeAdmin("none");
     const deps = { webhook, sleep: noSleep };
     const [a, b] = await Promise.all([
-      pairSupport(admin, "bolha-suporte", "+5511987654321", null, deps),
-      pairSupport(admin, "bolha-suporte", "+5511987654321", null, deps),
+      pairSupport(admin, SUPPORT_INSTANCE, "+5511987654321", null, deps),
+      pairSupport(admin, SUPPORT_INSTANCE, "+5511987654321", null, deps),
     ]);
     expect(a).toEqual(b);
     expect(admin.create).toHaveBeenCalledTimes(1);
@@ -76,7 +77,7 @@ describe("pairSupport", () => {
 
   it("sem URL pública, ainda devolve o código (só não mexe no webhook)", async () => {
     const admin = fakeAdmin("none");
-    const r = await pairSupport(admin, "bolha-suporte", "+5511987654321", null, { webhook: () => null, sleep: noSleep });
+    const r = await pairSupport(admin, SUPPORT_INSTANCE, "+5511987654321", null, { webhook: () => null, sleep: noSleep });
     expect(r).toEqual({ pairingCode: "NEW00001", qr: "qr-1" });
     expect(admin.setWebhook).not.toHaveBeenCalled();
   });
@@ -129,7 +130,6 @@ describe("ações do suporte (admin)", () => {
     admin.state.mockResolvedValue("close");
     admin.pair.mockResolvedValue({ pairingCode: "NEW00001", qr: null });
     evolution = admin;
-    process.env.BOLHA_INSTANCE = "bolha-suporte";
     process.env.BETTER_AUTH_URL = "https://app.test";
     process.env.BETTER_AUTH_SECRET = "segredo";
   });
@@ -156,19 +156,12 @@ describe("ações do suporte (admin)", () => {
     expect(calls.audit).toHaveBeenCalledWith({ userId: "adm", action: "support_agent_off" });
   });
 
-  it("sem BOLHA_INSTANCE o status diz o que falta e nenhuma ação mexe na Evolution", async () => {
-    delete process.env.BOLHA_INSTANCE;
-    const a = await import("@/features/suporte-ia/admin-actions");
-    expect(await a.supportWhatsappStatus()).toEqual({ ok: true, data: { missing: "instance" } });
-    expect(await a.pairSupportWhatsapp()).toMatchObject({ ok: false, code: "WHATSAPP_UNAVAILABLE" });
-    expect(await a.disconnectSupportWhatsapp()).toMatchObject({ ok: false, code: "WHATSAPP_UNAVAILABLE" });
-    expect(admin.state).not.toHaveBeenCalled();
-  });
-
-  it("sem Evolution o status aponta a Evolution", async () => {
+  it("sem Evolution o status diz o que falta e nenhuma ação funciona", async () => {
     evolution = null;
     const a = await import("@/features/suporte-ia/admin-actions");
     expect(await a.supportWhatsappStatus()).toEqual({ ok: true, data: { missing: "evolution" } });
+    expect(await a.pairSupportWhatsapp()).toMatchObject({ ok: false, code: "WHATSAPP_UNAVAILABLE" });
+    expect(await a.disconnectSupportWhatsapp()).toMatchObject({ ok: false, code: "WHATSAPP_UNAVAILABLE" });
   });
 
   it("status conectado devolve número, chave e religa o webhook do suporte", async () => {
@@ -184,14 +177,14 @@ describe("ações do suporte (admin)", () => {
   it("gerar código usa o número salvo e a instância do servidor, e registra sem telefone", async () => {
     const a = await import("@/features/suporte-ia/admin-actions");
     expect(await a.pairSupportWhatsapp("OLD00001")).toEqual({ ok: true, data: { pairingCode: "NEW00001", qr: null } });
-    expect(admin.pair).toHaveBeenCalledWith("bolha-suporte", "+5511987654321");
+    expect(admin.pair).toHaveBeenCalledWith(SUPPORT_INSTANCE, "+5511987654321");
     expect(calls.audit).toHaveBeenCalledWith({ userId: "adm", action: "support_wa_pair" });
   });
 
   it("desconectar faz logout da instância do suporte e registra", async () => {
     const a = await import("@/features/suporte-ia/admin-actions");
     expect(await a.disconnectSupportWhatsapp()).toEqual({ ok: true });
-    expect(admin.logout).toHaveBeenCalledWith("bolha-suporte");
+    expect(admin.logout).toHaveBeenCalledWith(SUPPORT_INSTANCE);
     expect(calls.audit).toHaveBeenCalledWith({ userId: "adm", action: "support_wa_disconnect" });
   });
 });

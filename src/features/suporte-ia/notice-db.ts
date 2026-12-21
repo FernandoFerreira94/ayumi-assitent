@@ -2,6 +2,7 @@ import "server-only";
 import { sql } from "drizzle-orm";
 import { getDb } from "@/db/client";
 import { messagingForInstance } from "@/features/messaging/evolution";
+import { SUPPORT_INSTANCE } from "@/features/support/wa-instance";
 import { phoneKey } from "./identify";
 import type { NoticeDeps } from "./notice";
 
@@ -16,14 +17,14 @@ async function contactsOf(phone: string): Promise<ContactRow[]> {
   return Array.from(rows).filter((r) => phoneKey(r.phone) === key);
 }
 
-/** Dependências reais do aviso ativo: só liga com `SUPPORT_NOTICES_ENABLED=true` e o número de suporte configurado. */
+/** Dependências reais do aviso ativo: só liga com `SUPPORT_NOTICES_ENABLED=true`; `port` é null sem a Evolution configurada. */
 export function dbNoticeDeps(
   env: Record<string, string | undefined> = process.env,
   now = () => new Date(),
 ): NoticeDeps {
   return {
     enabled: env.SUPPORT_NOTICES_ENABLED === "true",
-    port: env.BOLHA_INSTANCE ? messagingForInstance(env.BOLHA_INSTANCE) : null,
+    port: messagingForInstance(SUPPORT_INSTANCE),
     now,
 
     async owner(tenantId) {

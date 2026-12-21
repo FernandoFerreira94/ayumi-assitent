@@ -18,11 +18,6 @@ describe("cartão WhatsApp do suporte", () => {
     expect(screen.queryByRole("switch")).toBeNull();
   });
 
-  it("sem BOLHA_INSTANCE: também sem botões", () => {
-    render(<SupportWhatsAppCard initial={{ missing: "instance" }} />);
-    expect(screen.queryByRole("button")).toBeNull();
-  });
-
   it("desconectado: oferece Conectar e a chave fica desligada e travada", () => {
     render(<SupportWhatsAppCard initial={{ state: "close", agentEnabled: false, phone: "+5512992184940" }} />);
     expect(screen.getByText("Desconectado")).toBeTruthy();

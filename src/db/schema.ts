@@ -1,4 +1,5 @@
 import { sql } from "drizzle-orm";
+import type { InviteChannel } from "@/features/team/invite";
 import type { OfferStage } from "@/features/waitlist/answer-rules";
 import {
   type AnyPgColumn,
@@ -70,6 +71,8 @@ export const tenants = pgTable("tenants", {
   firstReminder: boolean("first_reminder").notNull().default(true),
   /** Avisar a cliente no WhatsApp quando a dona remarca (padrão ligado) */
   rescheduleNotice: boolean("reschedule_notice").notNull().default(true),
+  /** A cliente escolheu um dos horários oferecidos: remarcar sozinho (padrão) ou só avisar a profissional */
+  rescheduleOfferAuto: boolean("reschedule_offer_auto").notNull().default(true),
   /** Linha "Sessão 3 de 6 do seu pacote" nas mensagens de WhatsApp (Ajustes > Mensagens). */
   packageLine: boolean("package_line").notNull().default(true),
   /** Texto do aviso de remarcação; null = o padrão do app */
@@ -1152,6 +1155,16 @@ export const teamInvites = pgTable(
     externalId: text("external_id"),
     delivery: text("delivery").$type<"pending" | "sent" | "delivered" | "read" | "failed">(),
     deliveryAt: timestamp("delivery_at", { withTimezone: true }),
+    /** Convite por código (0154): contato, canal e estado do código de 6 dígitos (só o hash) */
+    phoneE164: text("phone_e164"),
+    channel: text("channel").$type<InviteChannel>(),
+    codeHash: text("code_hash"),
+    codeExpiresAt: timestamp("code_expires_at", { withTimezone: true }),
+    codeSentAt: timestamp("code_sent_at", { withTimezone: true }),
+    codeSends: integer("code_sends").notNull().default(0),
+    codeAttempts: integer("code_attempts").notNull().default(0),
+    codeVerifiedBy: text("code_verified_by"),
+    lockedAt: timestamp("locked_at", { withTimezone: true }),
     createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
   },
   (t) => [index("team_invites_tenant").on(t.tenantId, t.createdAt)],
@@ -1657,6 +1670,34 @@ export const waitlistOffers = pgTable(
   ],
 );
 
+export type RescheduleOfferStatus = "open" | "accepted" | "chosen" | "declined" | "expired" | "replaced";
+
+/** Oferta de horários para remarcar (0155): a cliente responde com o número de um deles. */
+export const rescheduleOffers = pgTable(
+  "reschedule_offers",
+  {
+    id: uuid("id").primaryKey().defaultRandom(),
+    tenantId: uuid("tenant_id")
+      .notNull()
+      .references(() => tenants.id, { onDelete: "cascade" }),
+    appointmentId: uuid("appointment_id")
+      .notNull()
+      .references(() => appointments.id, { onDelete: "cascade" }),
+    /** [{ startsAt, endsAt }] em ISO, na ordem em que foram numerados na mensagem */
+    slots: jsonb("slots").$type<{ startsAt: string; endsAt: string }[]>().notNull(),
+    status: text("status").$type<RescheduleOfferStatus>().notNull().default("open"),
+    chosenIndex: integer("chosen_index"),
+    questionAt: timestamp("question_at", { withTimezone: true }).notNull().defaultNow(),
+    questionExternalId: text("question_external_id"),
+    createdBy: uuid("created_by"),
+    createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
+  },
+  (t) => [
+    index("reschedule_offers_appointment").on(t.tenantId, t.appointmentId),
+    index("reschedule_offers_open").on(t.status, t.questionAt),
+  ],
+);
+
 /** Compartilhamento dos contatos de cada profissional com o salão (0142). */
 export const contactShares = pgTable(
   "contact_shares",
@@ -1723,4 +1764,18 @@ export const fixedSlotMisses = pgTable(
     resolvedAt: timestamp("resolved_at", { withTimezone: true }),
   },
   (t) => [unique("fixed_slot_misses_slot_date").on(t.fixedSlotId, t.onDate)],
+);
+
+/** Boas-vindas já reservadas/enviadas por estabelecimento e canal (0152). Só o servidor acessa. */
+export const welcomeDeliveries = pgTable(
+  "welcome_deliveries",
+  {
+    tenantId: uuid("tenant_id")
+      .notNull()
+      .references(() => tenants.id, { onDelete: "cascade" }),
+    channel: text("channel").$type<"email" | "whatsapp">().notNull(),
+    claimedAt: timestamp("claimed_at", { withTimezone: true }).notNull().defaultNow(),
+    sentAt: timestamp("sent_at", { withTimezone: true }),
+  },
+  (t) => [primaryKey({ columns: [t.tenantId, t.channel] })],
 );

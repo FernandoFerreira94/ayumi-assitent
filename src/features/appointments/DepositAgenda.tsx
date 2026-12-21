@@ -39,12 +39,12 @@ export type AgendaItem = DepositItem & {
   serviceId: string;
   priceCents: number;
   status: Status;
+  cancelAskedAt?: Date | null;
 };
 
 const STATUS_LABEL: Partial<Record<Status, string>> = {
   pending_confirmation: "Aguardando confirmação",
   confirmed: "Confirmado",
-  reschedule_requested: "Quer remarcar",
   done: "Concluído",
   no_show: "Faltou",
 };
@@ -121,6 +121,7 @@ function AgendaRow({
       startsAt: x.startsAt,
       depositRequestedCents: x.payment.requestedCents,
       paidCents: x.payment.paidCents,
+      cancelAskedAt: x.cancelAskedAt,
     },
     now,
     true,
@@ -151,7 +152,11 @@ function AgendaRow({
           <span className={`block truncate font-bold ${compact ? "text-[14.5px]" : ""}`}>{x.clientName}</span>
           <span className="block truncate text-xs font-semibold text-muted">
             {x.serviceName}
-            {label.reserved ? ` · ${label.text}` : STATUS_LABEL[x.status] ? ` · ${STATUS_LABEL[x.status]}` : ""}
+            {label.reserved || x.status === "reschedule_requested"
+              ? ` · ${label.text}`
+              : STATUS_LABEL[x.status]
+                ? ` · ${STATUS_LABEL[x.status]}`
+                : ""}
           </span>
         </span>
         {hideMoney ? null : (
@@ -457,6 +462,7 @@ export function DepositAgenda({
                   serviceName={detail.serviceName}
                   price={formatBRL(detail.priceCents)}
                   status={detail.status}
+                  cancelAskedAt={detail.cancelAskedAt}
                   payment={detail.payment}
                   onSettled={() => setOpenId(null)}
                 />

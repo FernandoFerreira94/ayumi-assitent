@@ -70,7 +70,13 @@ export function SendButton({
 }
 
 /** Texto do toast de sucesso; no reenvio diz "de novo". */
-export function sentToast(which: "booking" | "confirm", resend: boolean, first: string, deposit: boolean): string {
+export function sentToast(
+  which: "booking" | "confirm" | "deposit",
+  resend: boolean,
+  first: string,
+  deposit: boolean,
+): string {
+  if (which === "deposit") return `Pedido de sinal enviado para ${first}`;
   if (which === "booking")
     return resend ? `Agendamento enviado de novo para ${first}` : `Mensagem de agendamento enviada para ${first}`;
   if (deposit)

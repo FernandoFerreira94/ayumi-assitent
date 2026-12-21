@@ -26,7 +26,10 @@ const utc = (y: number, m: number, d: number) => Date.UTC(y, m - 1, d);
 
 /** Quantos dias a Bolha fica com o acessório: o dia da data e os 3 antes (Natal 25/12 → desde 22/12). */
 export const SEASON_DAYS = 4;
-const span = (day: number): [number, number] => [day - (SEASON_DAYS - 1) * DAY, day];
+const span = (day: number, days = SEASON_DAYS): [number, number] => [day - (days - 1) * DAY, day];
+
+/** Natal começa um dia antes das outras datas: o gorro entra em 21/12 (decisão do Fernando, 20/12/2026). */
+const NATAL_DAYS = 5;
 
 function windows(y: number): [Season, number, number][] {
   const e = Date.parse(`${easter(y)}T00:00:00Z`);
@@ -43,7 +46,7 @@ function windows(y: number): [Season, number, number][] {
     ["junina", ...span(utc(y, 6, 24))], // São João
     ["criancas", ...span(utc(y, 10, 12))],
     ["halloween", ...span(utc(y, 10, 31))],
-    ["natal", ...span(utc(y, 12, 25))],
+    ["natal", ...span(utc(y, 12, 25), NATAL_DAYS)],
   ];
 }
 

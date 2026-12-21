@@ -4,6 +4,8 @@ import { teamInvitePreview } from "@/features/team/invite-server";
 import { membershipOf } from "@/features/team/membership";
 import { getSession } from "@/lib/session";
 import { ERROR_MESSAGES } from "@/lib/errors";
+import { maskEmail, maskPhone } from "@/features/team/invite";
+import { InviteCode } from "./InviteCode";
 import { InviteConfirm, InviteLeave } from "./InviteConfirm";
 import { InviteStart } from "./InviteStart";
 
@@ -27,9 +29,19 @@ export default async function ConvitePage({ params }: { params: Promise<{ token:
       ? ERROR_MESSAGES.INVITE_EXPIRED
       : invite.state === "used"
         ? ERROR_MESSAGES.INVITE_USED
-        : session && member
+        : invite.state === "locked"
+          ? ERROR_MESSAGES.INVITE_LOCKED
+          : session && member
           ? ERROR_MESSAGES.INVITE_HAS_SALON
           : null;
+
+  // Contatos mascarados aqui no servidor: o telefone/e-mail inteiro nunca vai ao cliente
+  const ch = invite?.channel;
+  const contacts: string[] = [
+    ...(ch === "whatsapp" || ch === "both" ? (invite!.phoneE164 ? [maskPhone(invite!.phoneE164)] : []) : []),
+    ...(ch === "email" || ch === "both" ? (invite!.email ? [maskEmail(invite!.email)] : []) : []),
+  ];
+  const withCode = contacts.length > 0;
 
   const who = invite?.profession
     ? `como ${invite.profession}${invite.bond ? ` (${BOND_LABEL[invite.bond]})` : ""}`
@@ -65,7 +77,11 @@ export default async function ConvitePage({ params }: { params: Promise<{ token:
               {who ? `Você vai entrar ${who}. ` : ""}A conta {session.user.email} passa a ver a agenda deste estabelecimento.
             </p>
           </div>
-          <InviteConfirm token={token} expected={invite!.email} current={session.user.email} />
+          {withCode ? (
+            <InviteCode token={token} contacts={contacts} expected={invite!.email} current={session.user.email} />
+          ) : (
+            <InviteConfirm token={token} expected={invite!.email} current={session.user.email} />
+          )}
         </>
       ) : (
         <>
@@ -77,6 +93,11 @@ export default async function ConvitePage({ params }: { params: Promise<{ token:
             {invite!.email ? (
               <p className="mx-auto mt-2 break-all rounded-full bg-soft px-4 py-2 text-sm font-bold text-primary-text">
                 Entre com {invite!.email}
+              </p>
+            ) : null}
+            {withCode ? (
+              <p className="text-sm font-semibold text-muted">
+                Depois de entrar, você confirma com um código enviado para {contacts.join(" e ")}.
               </p>
             ) : null}
           </div>

@@ -1,6 +1,7 @@
 import { createHmac, randomInt, randomUUID } from "node:crypto";
 import postgres from "postgres";
 import { todayStr } from "../../src/lib/dates";
+import { lastCodeSentTo } from "./fake-whatsapp";
 import { expect, test, PAGE_TOUR_IDS } from "./fixtures";
 import { abrirMenu, adicionarProfissional, entrarComo, nomeUnico, profissionalDoSalao, salaoComBia } from "./salao";
 
@@ -65,7 +66,7 @@ test("dona convida, a profissional entra e vê só a própria agenda", async ({ 
   const nome = nomeUnico();
   // Dona: cadastra a profissional e o convite é criado junto
   await page.goto("/equipe");
-  const { token, email } = await adicionarProfissional(page, nome);
+  const { token, email, phone } = await adicionarProfissional(page, nome);
 
   // Um atendimento de hoje para cada uma (a dona fica com a profissional padrão do salão)
   const sql = postgres(process.env.DATABASE_URL!, { max: 1 });
@@ -110,6 +111,12 @@ test("dona convida, a profissional entra e vê só a própria agenda", async ({ 
   const pro = await ctx.newPage();
   await pro.goto(`/convite/${token}`);
   await expect(pro.getByText("Entrar na equipe de Estúdio E2E?")).toBeVisible();
+  // O convite pede um código: a Bubbly manda pelo WhatsApp (falso no e2e) e a profissional digita os 6 dígitos
+  await pro.getByRole("button", { name: "Enviar código" }).click();
+  const campo = pro.getByLabel("Código de 6 dígitos");
+  await expect(campo).toBeVisible();
+  await expect.poll(() => lastCodeSentTo(phone)).not.toBeNull();
+  await campo.fill(lastCodeSentTo(phone)!);
   await pro.getByRole("button", { name: "Entrar na equipe" }).click();
   // Primeiro acesso: confere os dados, informa o Pix, vê horário e serviços e termina
   await expect(pro.getByRole("heading", { name: "Confira seus dados" })).toBeVisible();

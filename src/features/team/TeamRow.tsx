@@ -21,7 +21,8 @@ export const MONEY_TONE: Record<RowMoney["kind"], string> = {
 };
 
 /** Selo: o papel do login; sem login, convite pendente ou profissional. */
-export const badgeOf = (t: TeamMember) => t.role ?? (t.invitedUntil ? "pending" : "professional");
+export const badgeOf = (t: TeamMember) =>
+  t.role ?? (t.invitedUntil ? (t.inviteLocked ? "locked" : "pending") : "professional");
 
 /** O vínculo em uma linha (só a dona sabe qual é) e o convite em aberto (na lista curta, fica só no perfil). */
 export function bondText(t: TeamMember, viewer: "owner" | "admin", short = false): string {
@@ -91,7 +92,7 @@ export function TeamRow({
       <span className="min-w-0 flex-1">
         <span className="flex items-center gap-1.5">
           <b className="truncate">{t.name}</b>
-          {badge === "admin" || badge === "reception" || badge === "pending" ? <RoleBadge role={badge} /> : null}
+          {badge === "admin" || badge === "reception" || badge === "pending" || badge === "locked" ? <RoleBadge role={badge} /> : null}
         </span>
         {viewer === "owner" ? (
           <span className="block truncate text-xs font-semibold text-muted">{bondText(t, viewer, true)}</span>

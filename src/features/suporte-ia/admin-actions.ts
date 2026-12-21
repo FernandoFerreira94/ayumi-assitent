@@ -6,6 +6,7 @@ import { requireAdmin } from "@/features/admin/guard";
 import { adminFromEnv, WhatsAppAdminError, type WhatsAppAdmin } from "@/features/messaging/evolution-admin";
 import { bolhaWebhookUrl } from "@/features/messaging/webhook-url";
 import { getSupportAgentEnabled, getSupportPhone, setSupportAgentEnabled } from "@/features/support/contact";
+import { SUPPORT_INSTANCE } from "@/features/support/wa-instance";
 import { fail, ok, type ActionResult } from "@/lib/errors";
 import { errCode, log } from "@/lib/log";
 import { canEnableAgent, pairSupport, type SupportWa } from "./connection";
@@ -13,14 +14,12 @@ import { canEnableAgent, pairSupport, type SupportWa } from "./connection";
 /** Código de pareamento (só para comparar com o novo; nada disso vai para a Evolution). */
 const CODE_RE = /^[A-Z0-9-]{4,16}$/i;
 
-type Setup = { admin: WhatsAppAdmin; instance: string } | { missing: "instance" | "evolution" };
+type Setup = { admin: WhatsAppAdmin; instance: string } | { missing: "evolution" };
 
-/** A instância vem do servidor (`BOLHA_INSTANCE`), nunca do cliente. */
+/** A instância vem do servidor (`SUPPORT_INSTANCE`), nunca do cliente. */
 function setup(): Setup {
-  const instance = process.env.BOLHA_INSTANCE;
-  if (!instance) return { missing: "instance" };
   const admin = adminFromEnv();
-  return admin ? { admin, instance } : { missing: "evolution" };
+  return admin ? { admin, instance: SUPPORT_INSTANCE } : { missing: "evolution" };
 }
 
 function unavailable(action: string, e: unknown) {
@@ -29,7 +28,7 @@ function unavailable(action: string, e: unknown) {
 }
 
 /** Situação do número, da chave e do número salvo. Conectado: garante o webhook da Bolha. */
-export async function supportWhatsappStatus(): Promise<ActionResult<SupportWa | { missing: "instance" | "evolution" }>> {
+export async function supportWhatsappStatus(): Promise<ActionResult<SupportWa | { missing: "evolution" }>> {
   await requireAdmin();
   const s = setup();
   if ("missing" in s) return ok({ missing: s.missing });

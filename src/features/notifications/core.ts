@@ -19,11 +19,13 @@ export type Aviso = {
     | "to-confirm"
     | "unsynced"
     | "to-reschedule"
+    | "to-cancel"
     | `message-${string}`
     | `noreply-${string}`
     | `birthday-${string}`
     | `waitlist-${string}`
     | `public-${string}`
+    | `joined-${string}`
     | "share-request";
   title: string;
   hint: string;
@@ -95,6 +97,21 @@ export function shareAvisos(status: ShareStatus): Aviso[] {
       tone: "warning",
     },
   ];
+}
+
+/** Dona e gerente: alguém aceitou o convite nas últimas 72 h (o push avisa na hora; o sino guarda o aviso). */
+export function joinedAvisos(rows: { id: string; name: string; usedAt: Date }[], now: Date): Aviso[] {
+  const since = now.getTime() - 72 * 3_600_000;
+  return rows
+    .filter((r) => r.usedAt.getTime() > since)
+    .map((r) => ({
+      id: `joined-${r.id}` as const,
+      title: `${firstName(r.name)} entrou na equipe`,
+      hint: "Toque para ver a equipe",
+      href: "/equipe",
+      icon: "users",
+      tone: "success",
+    }));
 }
 
 type UnreadSummary = {
@@ -243,8 +260,20 @@ export function pendenciaAvisos(counts: {
   toConfirm: number;
   unsynced: number;
   toReschedule: number;
+  /** Dos pedidos em aberto, os que são de cancelar (contados à parte de `toReschedule`) */
+  toCancel?: number;
 }): Aviso[] {
   const avisos: Aviso[] = [];
+  if (counts.toCancel) {
+    avisos.push({
+      id: "to-cancel",
+      title: counts.toCancel === 1 ? "1 cliente quer cancelar" : `${counts.toCancel} clientes querem cancelar`,
+      hint: "Pediram para cancelar. Confirme ou combine outro horário pela conversa.",
+      href: "/pendencias",
+      icon: "userX",
+      tone: "warning",
+    });
+  }
   if (counts.toReschedule > 0) {
     avisos.push({
       id: "to-reschedule",

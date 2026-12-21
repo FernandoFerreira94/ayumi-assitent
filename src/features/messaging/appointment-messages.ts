@@ -12,8 +12,10 @@ import { serviceLabel } from "@/features/appointments/core";
 import { isFullRequest } from "@/features/appointments/reservation";
 import { DEFAULT_REMINDER_HOURS, reminderText } from "@/features/reminders/core";
 import { sendDepositDue } from "@/features/reminders/deposit-due";
-import { depositDueText, isDepositDue, noticeVars, type MessageData } from "@/features/reminders/text";
+import { depositDueText, noticeVars, type MessageData } from "@/features/reminders/text";
 import { mpEnabled } from "@/features/payments/accounts";
+import { depositOffer } from "@/features/payments/deposit-request";
+import { hasPixKey } from "@/features/payments/payout";
 import { mapLinkUrl } from "@/features/salon/map-link";
 import { owedCentsSql, paidCentsSql } from "@/features/wallet/core";
 import { packageBalanceText } from "@/features/wallet/package-text";
@@ -35,6 +37,13 @@ export type AppointmentMessages = {
   whatsapp: WhatsAppState;
   /** Cliente respondeu SAIR */
   optedOut: boolean;
+  /** Quem recebe este atendimento tem chave Pix (linha embaixo de "Pedir sinal" e "Cobrar sinal") */
+  pixKey: boolean;
+  /**
+   * "Pedir sinal": horário pendente, futuro, sem sinal pedido e sem nada pago. Valor sugerido = % de Ajustes ›
+   * Pagamentos sobre o que a cliente deve. `canSend` = há como cobrar (chave Pix ou Mercado Pago). null = não oferece.
+   */
+  request: { suggestedCents: number; maxCents: number; canSend: boolean } | null;
   booking: {
     sentLabel: string | null;
     /** Situação no WhatsApp (tiques); null = mensagem antiga ou sem registro na conversa */
@@ -71,6 +80,7 @@ async function loadRow(tenantId: string, appointmentId: string) {
       packageLine: tenants.packageLine,
       pixKey: tenants.pixKey,
       depositMode: tenants.depositMode,
+      depositPct: tenants.depositPct,
       depositTemplate: tenants.depositDueTemplate,
       first: tenants.firstReminder,
       hours: tenants.reminderHours,
@@ -124,6 +134,8 @@ function messageData(t: Salon | undefined, a: Row): MessageData {
     startsAt: a.startsAt,
     priceCents: a.priceCents,
     session: t?.packageLine ? parseSessionUse(a.session) : null,
+    // Confirmado + sinal pedido depois: "Cobrar sinal" com texto próprio (sem "reservado" nem "liberar o horário")
+    confirmed: a.status === "confirmed",
     deposit:
       left > 0 ? { cents: left, pixKey: t?.pixKey, full: isFullRequest(a.depositRequestedCents, a.owedCents) } : null,
   };
@@ -131,7 +143,7 @@ function messageData(t: Salon | undefined, a: Row): MessageData {
 
 const depositDueOf = (t: Salon | undefined, a: Row) => {
   const data = messageData(t, a);
-  return isDepositDue(data, a.status === "confirmed") ? data.deposit!.cents : 0;
+  return data.deposit?.cents ?? 0;
 };
 
 /**
@@ -141,7 +153,7 @@ const depositDueOf = (t: Salon | undefined, a: Row) => {
 function confirmText(tenantId: string, t: Salon | undefined, a: Row, now: Date): string {
   const data = messageData(t, a);
   const opts = t && { ...t, mapUrl: mapLinkUrl(tenantId) };
-  if (isDepositDue(data, a.status === "confirmed"))
+  if (data.deposit?.cents)
     return depositDueText(
       {
         ...data,
@@ -206,6 +218,21 @@ export async function loadAppointmentMessages(
     client: firstName(a.client),
     whatsapp: t?.connected ? whatsapp : "other",
     optedOut: !!a.optedOut,
+    pixKey: hasPixKey(t),
+    request: (() => {
+      const offer = depositOffer(
+        {
+          status: a.status,
+          startsAt: a.startsAt,
+          requestedCents: a.depositRequestedCents,
+          paidCents: a.paidCents,
+          owedCents: a.owedCents,
+        },
+        t?.depositPct ?? 30,
+        now,
+      );
+      return offer && { ...offer, canSend: hasPixKey(t) || onlineDeposit(t) };
+    })(),
     booking: {
       sentLabel: a.bookingSentAt ? whenLabel(a.bookingSentAt, now) : null,
       delivery: delivery(a.bookingSentAt),
@@ -260,7 +287,7 @@ export async function sendConfirmRequestNow(
   const phone = a.phone;
   // Sinal pendente ("Cobrar sinal"): aviso do sinal com link novo do Mercado Pago (ou Pix), no lugar do 1º aviso
   const data = messageData(t, a);
-  const depositDue = isDepositDue(data, a.status === "confirmed");
+  const depositDue = !!data.deposit?.cents;
   const sentOut: { text: string; res: ActionResult<{ id: string | null }> } = depositDue
     ? await withTenant(tenantId, (tx) =>
         sendDepositDue(

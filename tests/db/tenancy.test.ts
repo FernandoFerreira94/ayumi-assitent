@@ -460,6 +460,7 @@ d("lembretes (núcleo)", () => {
       reminderTemplate: null,
       secondTemplate: null,
       rescheduleOn: true,
+      rescheduleOfferAuto: true,
       rescheduleTemplate: null,
       cancelTemplate: null,
       packageLine: true,

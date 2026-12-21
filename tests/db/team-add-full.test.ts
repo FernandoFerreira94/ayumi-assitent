@@ -23,6 +23,13 @@ vi.mock("@/features/messaging/evolution", () => ({
     },
   }),
 }));
+const mails: { to: string; subject: string }[] = [];
+vi.mock("@/lib/email", () => ({
+  sendEmail: async (m: { to: string; subject: string }) => {
+    mails.push(m);
+    return true;
+  },
+}));
 vi.mock("@/features/messaging/evolution-admin", () => ({
   adminFromEnv: () => ({ number: async () => "+551288887777" }),
 }));
@@ -94,6 +101,40 @@ d("cadastro completo do profissional e convite automático (Postgres real)", () 
     const [i] = await admin`select email, delivery, external_id from team_invites where id = ${invite.inviteId}`;
     expect(i).toMatchObject({ email: "bia@exemplo.com", delivery: "sent" });
     expect(i!.external_id).toBeTruthy();
+  });
+
+  it("canal 'os dois': grava canal, telefone e e-mail, vale 48 h e manda WhatsApp e e-mail", async () => {
+    sent = [];
+    mails.length = 0;
+    const before = Date.now();
+    const { id, invite } = await added({ channel: "both" });
+    const [i] = await admin`select channel, phone_e164, email, expires_at from team_invites where id = ${invite.inviteId}`;
+    expect(i).toMatchObject({ channel: "both", email: "bia@exemplo.com" });
+    expect(i!.phone_e164).toBeTruthy();
+    expect(Math.abs(new Date(i!.expires_at).getTime() - (before + 48 * 3_600_000))).toBeLessThan(60_000);
+    expect(sent).toHaveLength(1);
+    expect(mails).toEqual([expect.objectContaining({ to: "bia@exemplo.com" })]);
+    expect(invite).toMatchObject({ channel: "both", email: { status: "sent", masked: "b•••@exemplo.com" } });
+    // reenviar sem canal mantém o anterior
+    const again = await team.resendInvite(id);
+    expect(again).toMatchObject({ ok: true, data: { channel: "both" } });
+    const [j] = await admin`select channel from team_invites where professional_id = ${id}`;
+    expect(j!.channel).toBe("both");
+  });
+
+  it("canal e-mail sem e-mail válido: VALIDATION no campo email", async () => {
+    expect(await team.addProfessionalFull(input({ channel: "email", email: "" }))).toMatchObject({
+      ok: false,
+      code: "VALIDATION",
+      field: "email",
+    });
+  });
+
+  it("canal só e-mail não usa o WhatsApp", async () => {
+    sent = [];
+    const { invite } = await added({ channel: "email" });
+    expect(sent).toHaveLength(0);
+    expect(invite).toMatchObject({ status: "sent", channel: "email" });
   });
 
   it("parceria não cria horários", async () => {

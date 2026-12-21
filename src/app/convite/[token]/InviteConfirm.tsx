@@ -31,7 +31,7 @@ export function InviteLeave({ label = "Agora não" }: { label?: string }) {
 }
 
 /** Conta errada: diz qual e-mail usar e deixa trocar. */
-function EmailMismatch({ token, expected, current }: { token: string; expected: string; current: string }) {
+export function EmailMismatch({ token, expected, current }: { token: string; expected: string; current: string }) {
   const [pending, setPending] = useState(false);
   async function other() {
     setPending(true);

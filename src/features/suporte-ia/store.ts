@@ -2,7 +2,7 @@ import "server-only";
 import { sql } from "drizzle-orm";
 import { getDb } from "@/db/client";
 import { messagingForInstance } from "@/features/messaging/evolution";
-import { sendAppLink } from "@/features/bolha/app-link";
+import { SUPPORT_INSTANCE } from "@/features/support/wa-instance";
 import { errCode, log } from "@/lib/log";
 import type { SupportDeps } from "@/features/bolha/handle";
 import { anthropicSupportModel, runSupportAgent, type AgentDeps, type RunLog } from "./agent";
@@ -96,11 +96,10 @@ const PAY_STATUS: Record<string, PaymentRow["status"]> = {
   charged_back: "estornado",
 };
 
-/** Manda texto pelo WhatsApp da Bubbly (BOLHA_INSTANCE). Nunca lança. */
-async function sendFromBolha(phone: string, text: string, env = process.env): Promise<boolean> {
-  if (!env.BOLHA_INSTANCE) return false;
+/** Manda texto pelo WhatsApp da Bubbly (número de suporte). Nunca lança. */
+async function sendFromBolha(phone: string, text: string): Promise<boolean> {
   try {
-    const port = messagingForInstance(env.BOLHA_INSTANCE, env);
+    const port = messagingForInstance(SUPPORT_INSTANCE);
     if (!port) return false;
     await port.sendText(phone, text);
     return true;
@@ -169,7 +168,8 @@ export function dbToolDeps(now = () => new Date()): ToolDeps {
       }));
     },
 
-    sendAppLink: (phone) => sendAppLink(phone, ""),
+    sendAppLink: (phone) =>
+      sendFromBolha(phone, `Aqui está o link do app da Bubbly: ${APP_URL} 💜\nÉ só abrir no celular e tocar em instalar.`),
 
     async sendPasswordReset(tenantId) {
       const [u] = await getDb().execute<{ email: string }>(sql`

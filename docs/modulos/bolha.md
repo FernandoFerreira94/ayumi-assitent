@@ -133,7 +133,7 @@ Conferido com a main em #384 (07/12/2026). Spec: `docs/superpowers/specs/2026-12
 
 ## Conexão e chave da IA de suporte (21/12)
 
-O número da Bolha é conectado e a IA de suporte é ligada em **Admin > Suporte** (cartão "WhatsApp do suporte", ver `docs/modulos/suporte.md`): código de pareamento + QR, situação, desconectar e a chave "IA de suporte". A chave fica no banco (`platform_support_contact.agent_enabled`, migration `0157`) e a rota `api/whatsapp/bolha` a lê a cada mensagem: liga e desliga na hora, sem deploy. A variável `SUPPORT_AGENT_ENABLED` deixou de existir. Segue valendo `BOLHA_INSTANCE` (qual instância é a da Bolha) e `EVOLUTION_URL`/`EVOLUTION_API_KEY`.
+O número da Bolha é conectado e a IA de suporte é ligada em **Admin > Suporte** (cartão "WhatsApp do suporte", ver `docs/modulos/suporte.md`): código de pareamento + QR, situação, desconectar e a chave "IA de suporte". A chave fica no banco (`platform_support_contact.agent_enabled`, migration `0157`) e a rota `api/whatsapp/bolha` a lê a cada mensagem: liga e desliga na hora, sem deploy. A variável `SUPPORT_AGENT_ENABLED` deixou de existir. A instância é fixa, `bubbly-suporte` (`SUPPORT_INSTANCE`), a mesma das boas-vindas; `BOLHA_INSTANCE` também deixou de existir. Seguem valendo `EVOLUTION_URL`/`EVOLUTION_API_KEY`.
 
 ## IA de suporte (chave ligada no admin)
 
@@ -151,7 +151,7 @@ Com a chave ligada, o passo 8 de "Como opera" troca o Haiku de vendas pelo agent
 
 `sendSupportNotice` (`notice.ts`, dependências reais em `notice-db.ts`) manda um template pelo número de suporte, sem IA, e grava com `kind = 'notice'`. Hoje só existe um: `teste_acaba_amanha`, disparado pelo job `account-closure` na véspera do fim do teste, das 9h às 20h.
 
-- Desligado por padrão: precisa de `SUPPORT_NOTICES_ENABLED=true` **no worker**, com `BOLHA_INSTANCE`, e de `BILLING_ENABLED`.
+- Desligado por padrão: precisa de `SUPPORT_NOTICES_ENABLED=true` **no worker**, do número conectado e de `BILLING_ENABLED`.
 - Vai ao telefone pessoal da dona ou, sem ele, ao do estúdio. Quem mandou PARAR não recebe.
 - Uma vez por estúdio e dia do fim (o id da mensagem é a trava). Falha temporária tenta de novo na hora seguinte; número sem WhatsApp não.
 - Até 40 por rodada, com 3 a 8 s entre envios, para o número não parecer disparo.
@@ -166,7 +166,7 @@ Com a chave ligada, o passo 8 de "Como opera" troca o Haiku de vendas pelo agent
 
 ## Como opera (ordem em `handle.ts`)
 
-1. Rota `api/whatsapp/bolha/route.ts`: sem `BOLHA_INSTANCE` responde 404; instância diferente ou token errado = 401; eventos que não são texto de pessoa (entrega, grupo) = 200 ignorado.
+1. Rota `api/whatsapp/bolha/route.ts`: instância diferente da do suporte ou token errado = 401; eventos que não são texto de pessoa (entrega, grupo) = 200 ignorado.
 2. Mensagem repetida (mesmo id da Evolution) = nada sai.
 3. `PARAR` grava opt-out e confirma; com opt-out o bot fica calado até `VOLTAR`.
 4. Contato em atendimento humano (`human_until` no futuro): grava a mensagem, avisa a equipe por push e **não responde**.
@@ -240,7 +240,7 @@ Três roteiros de 30 a 45 s, vertical 9:16, MP4 até 16 MB, sem locução, legen
 
 ## Pendente (nada disso está pronto em 07/12)
 
-1. **Instância na Evolution:** chip dedicado, instância (ex.: `bubbly-bolha`), webhook com token e `BOLHA_INSTANCE` no app. Enquanto faltar, a rota responde 404 e o bot não atende ninguém.
+1. **Instância na Evolution:** conectar o chip dedicado em Admin > Suporte. Enquanto faltar, o bot não atende ninguém.
 2. **Preços:** os roteiros já trazem a tabela final, mas `PLANS_BOLHA` continua `pending: true` e sem valores. A decisão citada nos roteiros (`docs/decisoes/precos-finais-2026-12-07.md`) não existe neste repositório.
 3. **Vídeos:** gravar, editar e subir os 3 arquivos; preencher as envs.
 4. **Fora do v1:** áudio transcrito, imagens, criar conta ou cobrar pelo WhatsApp, iniciar conversa, API oficial da Meta (avaliar depois).
@@ -271,7 +271,7 @@ Três roteiros de 30 a 45 s, vertical 9:16, MP4 até 16 MB, sem locução, legen
 | IA lê comprovante do sinal | **No ar** |
 | "Haiku lê todas as respostas, sem menu 1/2/3" (#299) | **Só no histórico do Empresa e substituído**: a decisão de 03/12 manteve o menu; hoje `main` e Empresa mandam 1/2/3 |
 | Bolha da Bubbly (bot de vendas): código, migration 0111, testes | **No ar** (PR #363, em produção) |
-| Bolha da Bubbly atendendo de verdade | **Pendente**: chip e instância `BOLHA_INSTANCE`, valores finais em `PLANS_BOLHA` (hoje `pending: true`), 3 vídeos gravados |
+| Bolha da Bubbly atendendo de verdade | **Pendente**: conectar o chip em Admin > Suporte, valores finais em `PLANS_BOLHA` (hoje `pending: true`), 3 vídeos gravados |
 | Agenda automática (IA marca, remarca e cancela sozinha) | **Planejado, não está no código** (só a coluna `addon_agenda_automatica` no Empresa) |
 | Tela para a dona escrever regras da IA e escolher o que a IA pode fazer sozinha | **Planejado, não está no código** (a coluna `ai_rules` existe; Ajustes > Mensagens > "Leitura das respostas" é só um cartão informativo) |
 | Aviso aos 80% e franquia de mensagens | **Planejado, não está no código** |

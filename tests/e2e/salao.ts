@@ -48,7 +48,8 @@ export async function adicionarProfissional(page: import("@playwright/test").Pag
   await sheet.getByLabel("Como aparece na agenda").fill(nome);
   await sheet.getByLabel("Nome completo").fill(`${nome} Silva`);
   await sheet.getByLabel("Nascimento").fill("12041996");
-  await sheet.getByLabel("WhatsApp", { exact: true }).fill(`119${randomInt(10_000_000, 99_999_999)}`);
+  const fone = `119${randomInt(10_000_000, 99_999_999)}`;
+  await sheet.getByLabel("WhatsApp", { exact: true }).fill(fone);
   await sheet.getByLabel("E-mail de acesso").fill(email);
   await sheet.getByRole("radio", { name: "Manicure" }).click();
   await sheet.getByRole("button", { name: "Salvar e enviar convite" }).click();
@@ -58,7 +59,7 @@ export async function adicionarProfissional(page: import("@playwright/test").Pag
   expect(token).toBeTruthy();
   await page.keyboard.press("Escape");
   await expect(sheet).toBeHidden();
-  return { token: token!, email };
+  return { token: token!, email, phone: `+55${fone}` };
 }
 
 /** Login novo direto no banco (papel e profissional), com a entrada e o tour já vistos, num contexto próprio. */

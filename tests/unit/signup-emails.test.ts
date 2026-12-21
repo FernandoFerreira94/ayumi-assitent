@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { existingAccountEmail, VERIFY_LINK_HOURS, verifyEmailEmail } from "@/features/auth/emails";
+import { existingAccountEmail, VERIFY_LINK_HOURS, verifyEmailEmail, welcomeEmail } from "@/features/auth/emails";
 import { redactUrl } from "@/lib/log";
 
 const url = "https://app.bubbly.app.br/api/auth/verify-email?token=eyJhbGciOi.abc.def&callbackURL=%2Flogin%3Fconfirmado%3D1";
@@ -32,5 +32,29 @@ describe("e-mail de quem já tem conta", () => {
     expect(m.text).toContain("https://app.bubbly.app.br/login");
     expect(m.html).toContain("Esqueci minha senha");
     expect(m.html).not.toContain("token");
+  });
+});
+
+describe("e-mail de boas-vindas", () => {
+  const m = welcomeEmail("carla@x.com", "Carla Mendes", "+5512992184940");
+
+  it("tem assunto, saudação, texto, botão e links fixos", () => {
+    expect(m.to).toBe("carla@x.com");
+    expect(m.subject).toBe("Boas-vindas à Bubbly");
+    for (const body of [m.text, m.html]) {
+      expect(body).toContain("Oi, Carla!");
+      expect(body).toContain(
+        "Sua conta na Bubbly está pronta. Agora é só cadastrar seus serviços e marcar o primeiro horário.",
+      );
+      expect(body).toContain("https://bubbly.app.br");
+      expect(body).toContain("https://wa.me/5512992184940");
+      expect(body).toContain("(12) 99218-4940");
+      expect(body).toContain("suporte@bubbly.app.br");
+    }
+    expect(m.html).toContain("Abrir a Bubbly");
+  });
+
+  it("escapa o nome no HTML", () => {
+    expect(welcomeEmail("a@x.com", "<b>Ana</b>", "+5512992184940").html).not.toContain("<b>Ana");
   });
 });

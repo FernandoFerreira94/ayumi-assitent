@@ -63,14 +63,13 @@ Cada estúdio conecta o próprio número em **Ajustes > WhatsApp** (código de p
 
 ## WhatsApp da própria Bubbly (Bolha, bot de vendas e suporte)
 
-Número dedicado (chip só para isso) numa instância própria da mesma Evolution. Sem `BOLHA_INSTANCE` a rota
-`/api/whatsapp/bolha` responde 404 e nada muda para os salões.
+Número dedicado (chip só para isso) na instância fixa `bubbly-suporte` (`SUPPORT_INSTANCE`) da mesma Evolution. É a mesma
+das boas-vindas. Enquanto o número não estiver conectado, nada sai nem chega.
 
-1. Criar a instância na Evolution (ex.: `bubbly-bolha`) e conectar o chip.
-2. Webhook da instância: `https://app.bubbly.app.br/api/whatsapp/bolha?token=<token>`, evento `MESSAGES_UPSERT`.
-   O token é o mesmo HMAC por instância dos salões (`webhookUrl("bubbly-bolha")` gera a URL pronta).
+1. Em **Admin > Suporte**, salvar o número e tocar em Conectar (código ou QR). O app cria a instância.
+2. O webhook é configurado sozinho ao conectar: `https://app.bubbly.app.br/api/whatsapp/bolha?token=<token>`, evento `MESSAGES_UPSERT`.
+   O token é o mesmo HMAC por instância dos salões.
 3. Variáveis no serviço do app:
-   - `BOLHA_INSTANCE` — nome da instância.
    - `BOLHA_DAILY_AI_CAP` — teto de respostas com IA por dia, todos os contatos (padrão 2000).
    - `BOLHA_VIDEO_SIMPLES_URL`, `BOLHA_VIDEO_AGENDA_URL`, `BOLHA_VIDEO_EMPRESA_URL` — MP4 públicos dos vídeos
      de demonstração (sem URL, o bot manda o link do site).

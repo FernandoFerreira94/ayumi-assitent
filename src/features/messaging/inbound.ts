@@ -29,7 +29,7 @@ import {
   type InboundText,
   type Intent,
 } from "./replies";
-import { pendingMarker, STATUS_FOR } from "./pending-rules";
+import { currentIntent, pendingMarker, STATUS_FOR } from "./pending-rules";
 import { recordMessage } from "./store";
 import { looseRequestIntent } from "./loose-request";
 import { recordUnclear } from "./unclear";
@@ -37,6 +37,11 @@ import { errCode } from "@/lib/log";
 import { todayStr } from "@/lib/dates";
 import { formatDatePref, parseDatePref, type DatePref } from "./date-pref";
 import { answerOffer, offerBeatsReminder, openOfferFor } from "@/features/waitlist/answer";
+import {
+  answerRescheduleOffer,
+  openRescheduleOfferFor,
+  rescheduleOfferBeatsReminder,
+} from "@/features/reschedule-offers/answer";
 import { handleDepositProof, pendingDepositFor, type ProofDeps } from "@/features/deposit-proofs/core";
 
 const GUESS_LABEL: Record<Intent, string> = {
@@ -91,6 +96,8 @@ type Target = {
   handedOff: boolean;
   correction: boolean;
   status: string;
+  /** Preenchido quando o pedido atual (`reschedule_requested`) é de cancelar */
+  cancelAskedAt: Date | null;
   startsAt: Date;
   /** Quando saiu o último lembrete (ou quando a cliente respondeu, na correção) */
   since: Date;
@@ -183,6 +190,7 @@ async function quotedAppointment(
       id: appointments.id,
       handoff: appointments.aiHandoffAt,
       status: appointments.status,
+      cancelAskedAt: appointments.cancelAskedAt,
       awaiting: appointments.awaitingOwner,
       startsAt: appointments.startsAt,
       reminderAt: appointments.reminderSentAt,
@@ -205,6 +213,7 @@ async function quotedAppointment(
     handedOff: !!a.handoff,
     correction,
     status: a.status,
+    cancelAskedAt: a.cancelAskedAt,
     startsAt: a.startsAt,
     since: a.replyAt ?? q.at,
     professionalId: a.professionalId,
@@ -314,6 +323,17 @@ export async function handleInbound(msg: InboundText, deps: InboundDeps): Promis
     )
       return { kind: "offer", client: cli, offer } as const;
 
+    // Horários oferecidos pela profissional para remarcar: o número escolhe; outro texto é conversa com ela
+    const rOffer = await openRescheduleOfferFor(tx, cli.id, msg.quotedId ?? null, now);
+    if (
+      rOffer &&
+      !(await ownerWroteSince(tx, cli.id, rOffer.questionAt)) &&
+      (await rescheduleOfferBeatsReminder(tx, cli.id, rOffer, msg.quotedId ?? null, now))
+    ) {
+      await tx.update(messages).set({ appointmentId: rOffer.appointmentId }).where(eq(messages.id, messageId));
+      return { kind: "roffer", client: cli, offer: rOffer } as const;
+    }
+
     // Alvo da mensagem. Com citação, vale a mensagem citada: só um lembrete (ou pergunta do sistema) liga a resposta
     // a um agendamento; citar a confirmação ou uma conversa é falar com a dona. Sem citação: o lembrete que ainda
     // espera resposta, se for um só; se não há, a resposta dada há pouco (a cliente pode ter errado o número e corrigir)
@@ -365,6 +385,8 @@ export async function handleInbound(msg: InboundText, deps: InboundDeps): Promis
           handedOff: !!open.handoff,
           correction: false,
           status: open.status,
+          // Só pendente ou confirmado: ainda não há pedido de cancelar
+          cancelAskedAt: null,
           startsAt: open.startsAt,
           // O 2º lembrete reabre a pergunta: vale o mais recente dos dois
           since: open.nudgeAt && open.nudgeAt > open.reminderAt! ? open.nudgeAt : open.reminderAt!,
@@ -377,6 +399,7 @@ export async function handleInbound(msg: InboundText, deps: InboundDeps): Promis
             id: appointments.id,
             handoff: appointments.aiHandoffAt,
             status: appointments.status,
+            cancelAskedAt: appointments.cancelAskedAt,
             startsAt: appointments.startsAt,
             replyAt: appointments.replyAt,
             professionalId: appointments.professionalId,
@@ -409,6 +432,7 @@ export async function handleInbound(msg: InboundText, deps: InboundDeps): Promis
             handedOff: !!recent.handoff,
             correction,
             status: recent.status,
+            cancelAskedAt: recent.cancelAskedAt,
             startsAt: recent.startsAt,
             since: recent.replyAt!,
             professionalId: recent.professionalId,
@@ -567,7 +591,7 @@ export async function handleInbound(msg: InboundText, deps: InboundDeps): Promis
       await tx.update(messages).set({ intent: asked, appointmentId }).where(eq(messages.id, mid));
       return tx
         .update(appointments)
-        .set({ status: "reschedule_requested", replyAt: now })
+        .set({ status: "reschedule_requested", replyAt: now, cancelAskedAt: asked === "cancel" ? now : null })
         .where(
           and(
             eq(appointments.id, appointmentId),
@@ -613,6 +637,11 @@ export async function handleInbound(msg: InboundText, deps: InboundDeps): Promis
     // Responde uma vez (só quando mudou), mesmo à noite: é a resposta a um pedido dela e, sem ela, a cliente
     // não sabe se o SAIR valeu. A escolha já está gravada
     if (step.ack) await sendAutoReply(deps, tenantId, step.client, null, step.ack);
+    return { handled: true, intent: null, appointmentId: null };
+  }
+
+  if (step.kind === "roffer") {
+    await answerRescheduleOffer({ tenantId, client: step.client, offer: step.offer, text: msg.text }, { ...deps, now });
     return { handled: true, intent: null, appointmentId: null };
   }
 
@@ -700,8 +729,8 @@ export async function handleInbound(msg: InboundText, deps: InboundDeps): Promis
   let ack: string | null = null;
   let handedOff = false;
   if (target && plan.action === "apply") {
-    // Correção que não muda nada (mesmo status) só fica na conversa
-    const changes = !target.correction || STATUS_FOR[plan.intent] !== target.status;
+    // Correção que não muda nada (mesma intenção) só fica na conversa
+    const changes = !target.correction || currentIntent(target) !== plan.intent;
     if (changes) {
       intent = plan.intent;
       appointmentId = target.id;
@@ -730,6 +759,7 @@ export async function handleInbound(msg: InboundText, deps: InboundDeps): Promis
         .set({
           status: STATUS_FOR[applied],
           replyAt: now,
+          cancelAskedAt: applied === "cancel" ? now : null,
           // Já disse o dia que quer: a dona combina (marca o aviso, como na passagem para ela)
           ...(preferenceToOwner
             ? { aiHandoffAt: sql`coalesce(${appointments.aiHandoffAt}, ${now.toISOString()}::timestamptz)` }
@@ -754,6 +784,14 @@ export async function handleInbound(msg: InboundText, deps: InboundDeps): Promis
         .update(appointments)
         .set({ aiHandoffAt: now })
         .where(and(eq(appointments.id, apptId), isNull(appointments.aiHandoffAt))),
+    );
+  }
+
+  // Continuação do pedido de remarcar ("desculpa", "pode ser quinta?"): fica ligada ao horário para a dona ler no card
+  if (target && followUp && !intent) {
+    const apptId = target.id;
+    await withTenant(tenantId, (tx) =>
+      tx.update(messages).set({ appointmentId: apptId }).where(eq(messages.id, messageId)),
     );
   }
 
