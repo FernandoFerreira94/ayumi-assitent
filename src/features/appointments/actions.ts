@@ -5,7 +5,7 @@ import { revalidatePath } from "next/cache";
 import { cookies } from "next/headers";
 import { z } from "zod";
 import { getDb, withTenant } from "@/db/client";
-import { appointments, clients, paymentsOnline, professionals, services, tenants } from "@/db/schema";
+import { appointments, clients, messages, paymentsOnline, professionals, services, tenants } from "@/db/schema";
 import { fail, ok, type ActionResult } from "@/lib/errors";
 import { requireTenant } from "@/lib/tenant";
 import { mayEditAppointments } from "@/features/team/guard";
@@ -17,6 +17,7 @@ import { writableOrReadOnly } from "@/lib/writable";
 import { livePaidCents, moneyPayee,  getWalletSettings, owedCentsSql, paidCentsSql } from "@/features/wallet/core";
 import { syncAppointmentSafe } from "@/features/google/server";
 import { sendBookingMessage, type BookingMessageResult } from "@/features/messaging/booking-send";
+import { datePhrase } from "@/features/messaging/date-pref";
 import { effectiveEditNotice, sendRescheduleNotice } from "@/features/messaging/reschedule-send";
 import type { RescheduleNoticeResult } from "@/features/messaging/reschedule-result";
 import { loadWaTenant, messagingForTenant, waConnectedSql } from "@/features/messaging/provider";
@@ -204,9 +205,18 @@ export async function bookingProfessionalHint(
  * Pedido de remarcar: o que a cliente disse que prefere (dia/horário/período) e até 4 horários livres perto disso,
  * tentando manter o horário já agendado. O próprio atendimento não conta como ocupado.
  */
+/** O que o card do pedido de remarcar mostra: o dia pedido, horários livres e o que a cliente escreveu depois. */
+export type RescheduleOptionsData = {
+  pref: DatePref | null;
+  options: SlotOption[];
+  durationMin: number;
+  /** Mensagens da cliente desde o pedido; `phrase` = trecho do dia/horário entendido (índices do `body`) */
+  messages: { body: string; at: Date; phrase: [number, number] | null }[];
+};
+
 export async function loadRescheduleOptions(
   id: string,
-): Promise<ActionResult<{ pref: DatePref | null; options: SlotOption[]; durationMin: number }>> {
+): Promise<ActionResult<RescheduleOptionsData>> {
   const { tenantId } = await requireTenant();
   if (!z.string().uuid().safeParse(id).success) return fail("VALIDATION");
   try {
@@ -220,12 +230,28 @@ export async function loadRescheduleOptions(
           date: appointments.reschedulePrefDate,
           time: appointments.reschedulePrefTime,
           period: appointments.reschedulePrefPeriod,
+          replyAt: appointments.replyAt,
         })
         .from(appointments)
         .where(eq(appointments.id, id));
       if (!a) return null;
       const now = new Date();
       const today = todayStr(now);
+      const sent = a.replyAt
+        ? await tx
+            .select({ body: messages.body, at: messages.createdAt })
+            .from(messages)
+            .where(
+              and(
+                eq(messages.appointmentId, id),
+                eq(messages.direction, "in"),
+                sql`${messages.createdAt} >= ${a.replyAt.toISOString()}::timestamptz - interval '1 minute'`,
+              ),
+            )
+            .orderBy(messages.createdAt)
+            .limit(10)
+        : [];
+      const thread = sent.map((m) => ({ ...m, phrase: datePhrase(m.body, today) }));
       const pref: DatePref | null =
         a.date || a.time || a.period ? { date: a.date, time: a.time, period: a.period } : null;
       const original = { date: todayStr(a.startsAt), time: formatTime(a.startsAt) };
@@ -235,7 +261,7 @@ export async function loadRescheduleOptions(
       const prof = a.professionalId;
       const week = await getHours(tx, prof);
       const dates = candidateDays(pref?.date ?? original.date, today);
-      if (!dates.length) return { pref, options: [], durationMin };
+      if (!dates.length) return { pref, options: [], durationMin, messages: thread };
       // Uma leitura para a janela toda: a conta de ocupado já ignora o que não cruza o horário
       const range: [Date, Date] = [dayRange(dates[0])[0], dayRange(dates[dates.length - 1])[1]];
       const [appts, blks] = await Promise.all([listDay(tx, range, prof), listBlocks(tx, range, prof)]);
@@ -254,7 +280,7 @@ export async function loadRescheduleOptions(
           notBefore: date === today ? now : undefined,
         }),
       }));
-      return { pref, options: pickRescheduleOptions({ days, pref, original }), durationMin };
+      return { pref, options: pickRescheduleOptions({ days, pref, original }), durationMin, messages: thread };
     });
     return res ? ok(res) : fail("NOT_FOUND");
   } catch {

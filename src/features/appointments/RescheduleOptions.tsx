@@ -5,7 +5,7 @@ import { useRouter } from "next/navigation";
 import { notify } from "@/components/feedback/toast";
 import { Icon } from "@/components/ui/Icon";
 import { formatDatePref, type DatePref } from "@/features/messaging/date-pref";
-import { loadRescheduleOptions, rescheduleAppointment } from "./actions";
+import { loadRescheduleOptions, rescheduleAppointment, type RescheduleOptionsData } from "./actions";
 import { notifyLinkCleared } from "@/features/payments/link-cleared";
 import { NotifyAsk } from "./NotifyAsk";
 import { ReservedAsk } from "./ReservedAsk";
@@ -13,7 +13,7 @@ import type { SlotOption } from "./reschedule-options";
 import { showRescheduleNotice } from "./reschedule-notice";
 import { warnSync } from "./sync-warning";
 
-type Loaded = { pref: DatePref | null; options: SlotOption[]; durationMin: number };
+type Loaded = RescheduleOptionsData;
 
 const dayShort = (date: string) => {
   const d = new Date(`${date}T12:00:00-03:00`);
@@ -117,6 +117,30 @@ export function RescheduleOptions({
           "Pediu para remarcar e ainda não disse o dia."
         )}
       </p>
+      {data?.messages?.length ? (
+        <ul aria-label={`Mensagens de ${clientName}`} className="grid gap-1.5">
+          {data.messages.map((m, i) => (
+            <li key={i} className="max-w-[92%] justify-self-start rounded-2xl rounded-tl-md bg-white/70 px-3 py-2 text-sm">
+              <p className="font-semibold">
+                {m.phrase ? (
+                  <>
+                    {m.body.slice(0, m.phrase[0])}
+                    <mark className="rounded bg-wait-bg px-0.5 font-bold text-wait">{m.body.slice(...m.phrase)}</mark>
+                    {m.body.slice(m.phrase[1])}
+                  </>
+                ) : (
+                  m.body
+                )}
+              </p>
+              <p className="text-xs font-semibold text-muted">
+                {new Intl.DateTimeFormat("pt-BR", { timeZone: "America/Sao_Paulo", hour: "2-digit", minute: "2-digit" }).format(
+                  new Date(m.at),
+                )}
+              </p>
+            </li>
+          ))}
+        </ul>
+      ) : null}
       {askedBusy ? <p className="text-sm font-semibold">Esse horário está ocupado. Mais próximos:</p> : null}
       {failed ? (
         <p className="text-sm font-semibold">Não deu para buscar horários livres. Use Remarcar abaixo.</p>

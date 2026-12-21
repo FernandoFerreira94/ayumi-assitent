@@ -86,4 +86,27 @@ describe("RescheduleOptions", () => {
     expect(screen.queryByText(/Pediu para remarcar/)).toBeNull();
     expect(slot("11:00")).toBeInTheDocument();
   });
+
+  it("mostra as mensagens da cliente na ordem, com o trecho do dia em destaque", async () => {
+    load.mockResolvedValue({
+      ...loaded,
+      data: {
+        ...loaded.data,
+        messages: [
+          { body: "Vou precisar remarcar", at: new Date("2026-12-21T12:00:00Z"), phrase: null },
+          { body: "Desculpa", at: new Date("2026-12-21T12:01:00Z"), phrase: null },
+          { body: "Pode ser quinta feira?", at: new Date("2026-12-21T12:02:00Z"), phrase: [9, 21] },
+        ],
+      },
+    });
+    render(<RescheduleOptions id="a1" clientName="Ana Souza" />);
+    await screen.findByText("Desculpa");
+    const items = screen.getAllByRole("listitem").map((li) => li.textContent);
+    expect(items.slice(0, 3).map((t) => t?.split(/\d{2}:\d{2}/)[0])).toEqual([
+      "Vou precisar remarcar",
+      "Desculpa",
+      "Pode ser quinta feira?",
+    ]);
+    expect(screen.getByText("quinta feira").tagName).toBe("MARK");
+  });
 });

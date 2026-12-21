@@ -656,6 +656,20 @@ d("resposta da cliente pelo WhatsApp (Postgres real)", () => {
     };
     const handoff = async () => (await admin`select ai_handoff_at from appointments where id = ${A}`)[0].ai_handoff_at;
 
+    it("as mensagens da continuação ficam ligadas ao horário e o dia pedido é guardado", async () => {
+      await asked(t0);
+      await admin`delete from messages where client_id = ${C} and direction = 'in'`;
+      await admin`update appointments set reschedule_pref_date = null, reschedule_pref_time = null,
+        reschedule_pref_period = null, reschedule_pref_at = null where id = ${A}`;
+      await handleInbound(fm("Desculpa"), { ...deps, now: at(3) });
+      await handleInbound(fm("Pode ser quinta feira?"), { ...deps, now: at(5) });
+      const rows = await admin`select body, appointment_id from messages where client_id = ${C} and direction = 'in' order by created_at, id`;
+      expect(rows.map((r) => r.appointment_id)).toEqual([A, A]);
+      expect(
+        (await admin`select reschedule_pref_date::text as d from appointments where id = ${A}`)[0].d,
+      ).not.toBeNull();
+    });
+
     it("pedido à noite e o dia logo depois: a pergunta guardada não sai às 6h; a dona é avisada", async () => {
       const { sendPendingReplies } = await import("@/features/messaging/pending");
       const { withTenant } = await import("@/db/client");

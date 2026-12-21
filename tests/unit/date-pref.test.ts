@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { formatDatePref, parseDatePref } from "@/features/messaging/date-pref";
+import { datePhrase, formatDatePref, parseDatePref } from "@/features/messaging/date-pref";
 import { parseDateAnswer } from "@/features/messaging/classify";
 
 // Quinta-feira
@@ -41,5 +41,21 @@ describe("parseDateAnswer (saída do Haiku)", () => {
     });
     expect(parseDateAnswer('{"date":"2026-11-30","time":"25:00","period":"madrugada"}', TODAY)).toBeNull();
     expect(parseDateAnswer("não sei", TODAY)).toBeNull();
+  });
+});
+
+describe("datePhrase", () => {
+  it("acha o trecho do dia no texto original", () => {
+    const t = "Pode ser quinta feira?";
+    const r = datePhrase(t, "2026-12-21")!;
+    expect(t.slice(r[0], r[1])).toBe("quinta feira");
+  });
+  it("junta dia e horário", () => {
+    const t = "Pode ser sábado às 14h?";
+    const r = datePhrase(t, "2026-12-21")!;
+    expect(t.slice(r[0], r[1])).toBe("sábado às 14h");
+  });
+  it("texto sem data devolve null", () => {
+    expect(datePhrase("Desculpa", "2026-12-21")).toBeNull();
   });
 });

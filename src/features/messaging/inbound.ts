@@ -766,6 +766,14 @@ export async function handleInbound(msg: InboundText, deps: InboundDeps): Promis
     );
   }
 
+  // Continuação do pedido de remarcar ("desculpa", "pode ser quinta?"): fica ligada ao horário para a dona ler no card
+  if (target && followUp && !intent) {
+    const apptId = target.id;
+    await withTenant(tenantId, (tx) =>
+      tx.update(messages).set({ appointmentId: apptId }).where(eq(messages.id, messageId)),
+    );
+  }
+
   // Guarda o pedido de dia/horário (o card "Quer remarcar" mostra e sugere os horários livres perto dele). Na 1ª vez,
   // a cliente fica sabendo que foi anotado; a profissional decide o horário e a cliente recebe o aviso de remarcação
   let prefAck: string | null = null;
