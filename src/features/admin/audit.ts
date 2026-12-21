@@ -24,6 +24,10 @@ export type AdminAction =
   | "courtesy_granted"
   | "test_plan_set"
   | "support_phone_changed"
+  | "support_wa_pair"
+  | "support_wa_disconnect"
+  | "support_agent_on"
+  | "support_agent_off"
   | "view_receiver"
   | "billing_receiver_connected"
   | "billing_receiver_changed"
@@ -52,6 +56,10 @@ export const ADMIN_ACTION_LABEL: Record<AdminAction, string> = {
   courtesy_granted: "Concedeu cortesia",
   test_plan_set: "Mudou o plano de teste de uma conta",
   support_phone_changed: "Trocou o WhatsApp do suporte",
+  support_wa_pair: "Gerou código para conectar o WhatsApp do suporte",
+  support_wa_disconnect: "Desconectou o WhatsApp do suporte",
+  support_agent_on: "Ligou a IA de suporte",
+  support_agent_off: "Desligou a IA de suporte",
   view_receiver: "Abriu o recebimento das assinaturas",
   billing_receiver_connected: "Conectou a conta que recebe as assinaturas",
   billing_receiver_changed: "Trocou a conta que recebe as assinaturas",
