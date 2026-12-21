@@ -112,3 +112,43 @@ test("pedir sinal: sem chave Pix e sem Mercado Pago fica desabilitado com atalho
   await expect(bloco.getByText(/Sem chave Pix cadastrada/)).toBeVisible();
   await expect(bloco.getByRole("link", { name: "Cadastrar" })).toHaveAttribute("href", "/pagamentos?aba=configurar");
 });
+
+test("pedir sinal: horário já confirmado também oferece, com o mesmo valor sugerido e a linha do Pix", async ({ page }) => {
+  await agendaSemSinal(page, "Dani Alves", "11912340033");
+  const sql = postgres(process.env.DATABASE_URL!, { max: 1 });
+  await sql`update tenants set pix_key = 'dani@pix.com', deposit_mode = 'pix_key', deposit_pct = 30
+    where id in (select tenant_id from clients where name = 'Dani Alves')`;
+  await sql`update appointments set status = 'confirmed'
+    where client_id in (select id from clients where name = 'Dani Alves')`;
+  await sql.end();
+  await page.reload();
+
+  await page.getByRole("button", { name: /Dani Alves/ }).click();
+  await page.getByRole("button", { name: /Mensagens ao cliente/ }).click();
+  const folha = page.getByRole("dialog", { name: "Mensagens para Dani" });
+  await expect(folha.getByRole("heading", { name: "Lembrete do horário" })).toBeVisible();
+  await expect(folha.getByRole("heading", { name: "Pedir sinal" })).toBeVisible();
+  await expect(folha.getByLabel("Valor do sinal")).toHaveValue("24,00");
+  await expect(folha.getByText("Chave Pix cadastrada")).toBeVisible();
+});
+
+test("cobrar sinal: horário confirmado com sinal pedido diz que o horário está confirmado", async ({ page }) => {
+  await agendaSemSinal(page, "Edu Prado", "11912340044");
+  const sql = postgres(process.env.DATABASE_URL!, { max: 1 });
+  await sql`update tenants set pix_key = 'edu@pix.com', deposit_mode = 'pix_key'
+    where id in (select tenant_id from clients where name = 'Edu Prado')`;
+  await sql`update appointments set status = 'confirmed', deposit_requested_cents = 2400
+    where client_id in (select id from clients where name = 'Edu Prado')`;
+  await sql.end();
+  await page.reload();
+
+  await page.getByRole("button", { name: /Edu Prado/ }).click();
+  await page.getByRole("button", { name: /Mensagens ao cliente/ }).click();
+  const folha = page.getByRole("dialog", { name: "Mensagens para Edu" });
+  await expect(folha.getByRole("heading", { name: "Cobrar sinal" })).toBeVisible();
+  await expect(folha.getByText(/Horário confirmado: falta o sinal de R\$\s24,00/)).toBeVisible();
+  await expect(folha.getByRole("heading", { name: "Pedir sinal" })).toHaveCount(0);
+  await folha.getByRole("button", { name: "Ver mensagem" }).last().click();
+  await expect(folha.getByText(/está confirmado\. Falta só o sinal/)).toBeVisible();
+  await expect(folha.getByText(/reservado|liberado/)).toHaveCount(0);
+});
