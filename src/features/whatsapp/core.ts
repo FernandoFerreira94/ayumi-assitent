@@ -27,18 +27,17 @@ const wait = (ms: number) => new Promise<void>((r) => setTimeout(r, ms));
  * sessão de pareamento e apaga as credenciais provisórias), espera ela fechar e conecta de novo, que
  * cria um socket novo e pede outro código. Logo depois do connect a Evolution ainda pode devolver o
  * código antigo guardado na memória; então repete até vir um código diferente (ou desiste com erro).
- * A instância é sempre a do estúdio da sessão (nunca vem do cliente).
+ * O nome da instância é decidido pelo servidor (nunca vem do cliente).
  */
-export async function renewPairing(
+export async function pairInstance(
   admin: WhatsAppAdmin,
-  tenantId: string,
+  instance: string,
   phoneRaw: string,
   opts: RenewOptions = {},
 ): Promise<PairResult> {
   const { sleep = wait, settleMs = 6000, freshMs = 10_000, stepMs = 1000 } = opts;
   const phone = toE164(phoneRaw);
   if (!phone) return { ok: false, reason: "phone" };
-  const instance = instanceName(tenantId);
   const stale = new Set<string>();
   if (opts.previous) stale.add(opts.previous);
 
@@ -63,6 +62,10 @@ export async function renewPairing(
     await sleep(stepMs);
   }
 }
+
+/** Pareamento da instância do estúdio (a do suporte da Bubbly usa `pairInstance` direto). */
+export const renewPairing = (admin: WhatsAppAdmin, tenantId: string, phoneRaw: string, opts: RenewOptions = {}) =>
+  pairInstance(admin, instanceName(tenantId), phoneRaw, opts);
 
 /** Evita duas renovações ao mesmo tempo para a mesma instância: a segunda espera e recebe o resultado da primeira. */
 const inFlight = new Map<string, Promise<PairResult>>();
