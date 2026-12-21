@@ -12,17 +12,33 @@ export function offerDay(d: Date): string {
   return `${WEEKDAY[wd]} ${date.slice(8, 10)}/${date.slice(5, 7)}`;
 }
 
-/** Mensagem da oferta: os horários numerados e o pedido para responder com o número. */
+/** Última opção da oferta: a cliente diz que nenhum horário serve (número = quantidade de horários + 1). */
+export const NONE_OPTION_TEXT = "Nenhum desses dá para mim";
+
+/** Resposta automática quando a cliente diz que nenhum horário serve. */
+export const DECLINED_REPLY = "Sem problema! Me conta qual dia e horário ficam melhores para você que eu vejo aqui 😊";
+
+/** Mensagem da oferta: os horários numerados, a opção "nenhum" no fim e o pedido para responder com o número. */
 export function offerText(service: string, slots: Date[]): string {
   const lines = slots.map((s, i) => `${i + 1} - ${offerDay(s)} às ${formatTime(s)}`);
+  lines.push(`${slots.length + 1} - ${NONE_OPTION_TEXT}`);
   return `Oi! Tenho estes horários para o seu ${service}:\n${lines.join("\n")}\n\nResponda com o número do que fica melhor 😊`;
 }
 
-/** Só o número sozinho (1..count) vale; "2 ou 3", "5" e "dois" não escolhem nada. */
-export function pickOption(text: string, count: number): number | null {
+// "nenhum", "nenhum desses", "nenhum dá", o texto da própria opção... Frase com mais coisa (um dia pedido) fica de
+// fora: é conversa com a profissional, que lê o dia
+const NONE_RE = /^\s*nenhum(a)?(\s+(desses|destes|deles))?(\s+(hor[aá]rios?))?(\s+(d[aá]|serve|funciona))?(\s+para\s+mim|\s+pra\s+mim)?\s*[.!]?\s*$/i;
+
+/**
+ * Só o número sozinho vale: 1..count escolhe o horário; count+1 (ou "nenhum") = nenhum serve.
+ * "2 ou 3", número fora da lista e "dois" não escolhem nada.
+ */
+export function pickOption(text: string, count: number): number | "none" | null {
+  if (NONE_RE.test(text)) return "none";
   const m = /^\s*(\d)\s*[.!]?\s*$/.exec(text);
   if (!m) return null;
   const n = Number(m[1]);
+  if (n === count + 1) return "none";
   return n >= 1 && n <= count ? n : null;
 }
 

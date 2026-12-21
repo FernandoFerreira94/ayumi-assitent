@@ -213,8 +213,8 @@ export type RescheduleOptionsData = {
   durationMin: number;
   /** Mensagens da cliente desde o pedido; `phrase` = trecho do dia/horário entendido (índices do `body`) */
   messages: { body: string; at: Date; phrase: [number, number] | null }[];
-  /** Oferta de horários em andamento (aberta ou já escolhida pela cliente); null = nenhuma */
-  offer: { status: "open" | "chosen"; at: Date; chosen: { date: string; time: string } | null } | null;
+  /** Oferta de horários mais recente: aberta, escolhida ou recusada ("nenhum desses") pela cliente; null = nenhuma */
+  offer: { status: "open" | "chosen" | "declined"; at: Date; chosen: { date: string; time: string } | null } | null;
 };
 
 export async function loadRescheduleOptions(
@@ -264,14 +264,14 @@ export async function loadRescheduleOptions(
         })
         .from(rescheduleOffers)
         .where(
-          and(eq(rescheduleOffers.appointmentId, id), inArray(rescheduleOffers.status, ["open", "chosen"])),
+          and(eq(rescheduleOffers.appointmentId, id), inArray(rescheduleOffers.status, ["open", "chosen", "declined"])),
         )
         .orderBy(desc(rescheduleOffers.createdAt))
         .limit(1);
       const picked = o?.chosenIndex != null ? o.slots[o.chosenIndex] : null;
       const offer: RescheduleOptionsData["offer"] = o
         ? {
-            status: o.status as "open" | "chosen",
+            status: o.status as "open" | "chosen" | "declined",
             at: o.at,
             chosen: picked
               ? { date: todayStr(new Date(picked.startsAt)), time: formatTime(new Date(picked.startsAt)) }
