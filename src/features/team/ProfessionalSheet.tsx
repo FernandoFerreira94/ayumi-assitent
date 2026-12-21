@@ -65,6 +65,8 @@ export type TeamMember = {
   /** Login ligado a ela, para trocar o papel (só chega para a dona) */
   userId: string | null;
   invitedUntil: string | null;
+  /** Convite com 5 códigos errados: a pessoa não entra até a dona reenviar (ou cancelar). */
+  inviteLocked?: boolean;
   inviteId: string | null;
   hours: Day[];
   /** Vínculo salvo (só chega para a dona) */
@@ -89,16 +91,17 @@ const sectionLabel = "text-xs font-bold uppercase tracking-wide text-muted";
 
 export const day = (iso: string) => new Date(iso).toLocaleDateString("pt-BR", { day: "2-digit", month: "2-digit" });
 
-const BADGE: Record<TeamRole | "pending", { label: string; cls: string }> = {
+const BADGE: Record<TeamRole | "pending" | "locked", { label: string; cls: string }> = {
   owner: { label: "Responsável", cls: "bg-soft text-primary-text" },
   professional: { label: "Profissional", cls: "bg-ok-bg text-ok" },
   admin: { label: "Gerente", cls: "bg-wait-bg text-wait" },
   reception: { label: "Recepção", cls: "bg-[#e0f4f4] text-[#0b6b6d]" },
   pending: { label: "Pendente", cls: "bg-surface text-muted ring-1 ring-line" },
+  locked: { label: "Convite travado", cls: "bg-wait-bg text-wait" },
 };
 
 /** Selo do papel: Dona roxo, Profissional verde, Gerente âmbar, Recepção teal (pranchas). */
-export function RoleBadge({ role }: { role: TeamRole | "pending" }) {
+export function RoleBadge({ role }: { role: TeamRole | "pending" | "locked" }) {
   const b = BADGE[role];
   return <span className={`shrink-0 rounded-full px-2.5 py-0.5 text-xs font-bold ${b.cls}`}>{b.label}</span>;
 }
@@ -861,7 +864,7 @@ function AccessSection({ pro, onDone, onChanged }: { pro: TeamMember; onDone: ()
         </p>
         {pro.invitedUntil ? (
           <p className="text-sm font-semibold text-muted">
-            Convite pendente até {day(pro.invitedUntil)}. Gerar outro troca o link.
+            {pro.inviteLocked ? "Convite travado por 5 códigos errados. " : `Convite pendente até ${day(pro.invitedUntil)}. `}Gerar outro troca o link.
           </p>
         ) : null}
         {pro.phone ? (

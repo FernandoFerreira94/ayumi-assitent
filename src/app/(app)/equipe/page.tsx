@@ -95,6 +95,7 @@ export default async function EquipePage({ searchParams }: PageProps<"/equipe">)
       role: login?.role ?? null,
       userId: owner ? (login?.userId ?? null) : null,
       invitedUntil: invite?.expiresAt.toISOString() ?? null,
+      inviteLocked: !!invite?.lockedAt,
       inviteId: invite?.id ?? null,
       hours: hours.get(p.id) ?? [],
       phone: p.phone,
@@ -112,7 +113,7 @@ export default async function EquipePage({ searchParams }: PageProps<"/equipe">)
   // Convites sem agenda (gerente e recepção): os com profissional aparecem na linha dela
   const adminInvites = invites.flatMap((i) =>
     (i.role === "admin" || i.role === "reception") && !i.professionalId
-      ? [{ id: i.id, expiresAt: i.expiresAt.toISOString(), role: i.role }]
+      ? [{ id: i.id, expiresAt: i.expiresAt.toISOString(), role: i.role, locked: !!i.lockedAt }]
       : [],
   );
   const monthLabel = monthRange(ym).label.split(" ")[0]!.toLocaleLowerCase("pt-BR");

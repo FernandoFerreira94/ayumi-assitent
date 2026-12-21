@@ -341,8 +341,10 @@ export async function listPendingInvites(tx: Tx, now: Date) {
       professionalId: teamInvites.professionalId,
       expiresAt: teamInvites.expiresAt,
       delivery: teamInvites.delivery,
+      lockedAt: teamInvites.lockedAt,
     })
     .from(teamInvites)
+    // Travado conta como pendente: aparece na lista (com Reenviar e Cancelar) mesmo antes de expirar
     .where(and(isNull(teamInvites.usedAt), gt(teamInvites.expiresAt, now)))
     .orderBy(asc(teamInvites.createdAt));
 }

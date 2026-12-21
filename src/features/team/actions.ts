@@ -7,6 +7,7 @@ import { and, desc, eq, isNull, sql } from "drizzle-orm";
 import { z } from "zod";
 import { getDb, withTenant, type Tx } from "@/db/client";
 import { professionals, teamInvites, tenants } from "@/db/schema";
+import { notifyInviteJoined } from "./invite-joined";
 import { getHours, saveHours } from "@/features/hours/core";
 import type { Delivery } from "@/features/messaging/delivery-state";
 import { todayStr } from "@/lib/dates";
@@ -433,6 +434,10 @@ export async function confirmInvite(token: string, code?: string): Promise<Actio
   if (res.ok) {
     const r = await acceptInvite(token, session.user.id);
     if (!r.ok) res = fail(r.code);
+    else {
+      const name = prev?.professionalName ?? (prev?.role === "reception" ? "Recepção" : "Gerente");
+      await notifyInviteJoined(r.tenantId, name, session.user.id);
+    }
   }
   if (!res.ok && RETRY_CODES.includes(res.code)) return res;
   (await cookies()).delete(INVITE_COOKIE);

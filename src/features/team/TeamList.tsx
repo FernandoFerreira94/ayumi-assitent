@@ -69,7 +69,7 @@ export function TeamList({
 }: {
   team: TeamMember[];
   managers?: TeamManager[];
-  adminInvites: { id: string; expiresAt: string; role?: "admin" | "reception" }[];
+  adminInvites: { id: string; expiresAt: string; role?: "admin" | "reception"; locked?: boolean }[];
   canInviteAdmin: boolean;
   viewer?: "owner" | "admin";
   commissionEnabled?: boolean;
@@ -166,10 +166,10 @@ export function TeamList({
                     <span className="min-w-0 flex-1">
                       <span className="flex items-center gap-1.5">
                         <b className="truncate">{i.role === "reception" ? "Recepção" : "Gerente"}</b>
-                        <RoleBadge role="pending" />
+                        <RoleBadge role={i.locked ? "locked" : "pending"} />
                       </span>
                       <span className="block truncate text-xs font-semibold text-muted">
-                        Convite pendente até {day(i.expiresAt)}
+                        {i.locked ? "Código errado 5 vezes" : `Convite pendente até ${day(i.expiresAt)}`}
                       </span>
                     </span>
                     <button
