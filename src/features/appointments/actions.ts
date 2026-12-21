@@ -5,7 +5,7 @@ import { revalidatePath } from "next/cache";
 import { cookies } from "next/headers";
 import { z } from "zod";
 import { getDb, withTenant } from "@/db/client";
-import { appointments, clients, messages, paymentsOnline, professionals, services, tenants } from "@/db/schema";
+import { appointments, clients, messages, paymentsOnline, rescheduleOffers, professionals, services, tenants } from "@/db/schema";
 import { fail, ok, type ActionResult } from "@/lib/errors";
 import { requireTenant } from "@/lib/tenant";
 import { mayEditAppointments } from "@/features/team/guard";
@@ -18,6 +18,7 @@ import { livePaidCents, moneyPayee,  getWalletSettings, owedCentsSql, paidCentsS
 import { syncAppointmentSafe } from "@/features/google/server";
 import { sendBookingMessage, type BookingMessageResult } from "@/features/messaging/booking-send";
 import { datePhrase } from "@/features/messaging/date-pref";
+import { sendRescheduleOffer, type OfferSendResult } from "@/features/reschedule-offers/send";
 import { effectiveEditNotice, sendRescheduleNotice } from "@/features/messaging/reschedule-send";
 import type { RescheduleNoticeResult } from "@/features/messaging/reschedule-result";
 import { loadWaTenant, messagingForTenant, waConnectedSql } from "@/features/messaging/provider";
@@ -212,6 +213,8 @@ export type RescheduleOptionsData = {
   durationMin: number;
   /** Mensagens da cliente desde o pedido; `phrase` = trecho do dia/horário entendido (índices do `body`) */
   messages: { body: string; at: Date; phrase: [number, number] | null }[];
+  /** Oferta de horários em andamento (aberta ou já escolhida pela cliente); null = nenhuma */
+  offer: { status: "open" | "chosen"; at: Date; chosen: { date: string; time: string } | null } | null;
 };
 
 export async function loadRescheduleOptions(
@@ -252,6 +255,29 @@ export async function loadRescheduleOptions(
             .limit(10)
         : [];
       const thread = sent.map((m) => ({ ...m, phrase: datePhrase(m.body, today) }));
+      const [o] = await tx
+        .select({
+          status: rescheduleOffers.status,
+          at: rescheduleOffers.questionAt,
+          slots: rescheduleOffers.slots,
+          chosenIndex: rescheduleOffers.chosenIndex,
+        })
+        .from(rescheduleOffers)
+        .where(
+          and(eq(rescheduleOffers.appointmentId, id), inArray(rescheduleOffers.status, ["open", "chosen"])),
+        )
+        .orderBy(desc(rescheduleOffers.createdAt))
+        .limit(1);
+      const picked = o?.chosenIndex != null ? o.slots[o.chosenIndex] : null;
+      const offer: RescheduleOptionsData["offer"] = o
+        ? {
+            status: o.status as "open" | "chosen",
+            at: o.at,
+            chosen: picked
+              ? { date: todayStr(new Date(picked.startsAt)), time: formatTime(new Date(picked.startsAt)) }
+              : null,
+          }
+        : null;
       const pref: DatePref | null =
         a.date || a.time || a.period ? { date: a.date, time: a.time, period: a.period } : null;
       const original = { date: todayStr(a.startsAt), time: formatTime(a.startsAt) };
@@ -261,7 +287,7 @@ export async function loadRescheduleOptions(
       const prof = a.professionalId;
       const week = await getHours(tx, prof);
       const dates = candidateDays(pref?.date ?? original.date, today);
-      if (!dates.length) return { pref, options: [], durationMin, messages: thread };
+      if (!dates.length) return { pref, options: [], durationMin, messages: thread, offer };
       // Uma leitura para a janela toda: a conta de ocupado já ignora o que não cruza o horário
       const range: [Date, Date] = [dayRange(dates[0])[0], dayRange(dates[dates.length - 1])[1]];
       const [appts, blks] = await Promise.all([listDay(tx, range, prof), listBlocks(tx, range, prof)]);
@@ -280,9 +306,56 @@ export async function loadRescheduleOptions(
           notBefore: date === today ? now : undefined,
         }),
       }));
-      return { pref, options: pickRescheduleOptions({ days, pref, original }), durationMin, messages: thread };
+      return { pref, options: pickRescheduleOptions({ days, pref, original }), durationMin, messages: thread, offer };
     });
     return res ? ok(res) : fail("NOT_FOUND");
+  } catch {
+    return fail("UNKNOWN");
+  }
+}
+
+const offerInput = z.object({
+  id: z.string().uuid(),
+  slots: z
+    .array(z.object({ date: z.string().refine(isDateStr), time: z.string().regex(/^([01]\d|2[0-3]):[0-5]\d$/) }))
+    .min(1)
+    .max(4),
+});
+
+/**
+ * "Perguntar à cliente": manda os horários escolhidos numa mensagem só e a cliente responde com o número.
+ * De 21h às 6h a oferta fica guardada e sai às 6h (`queued_6h`).
+ */
+export async function offerRescheduleSlots(input: {
+  id: string;
+  slots: { date: string; time: string }[];
+}): Promise<ActionResult<{ result: OfferSendResult }>> {
+  const me = await writableOrReadOnly();
+  if (!me.ok) return fail("ACCOUNT_READ_ONLY");
+  const { tenantId, userId } = me;
+  const p = offerInput.safeParse(input);
+  if (!p.success) return fail("VALIDATION");
+  try {
+    const wa = await loadWaTenant(getDb(), tenantId);
+    const port = wa ? await messagingForTenant(wa) : null;
+    const res = await withTenant(tenantId, async (tx) => {
+      if (!(await mayEditAppointments(tx, me, [p.data.id]))) return fail("FORBIDDEN");
+      const [a] = await tx
+        .select({ startsAt: appointments.startsAt, endsAt: appointments.endsAt })
+        .from(appointments)
+        .where(eq(appointments.id, p.data.id));
+      if (!a) return fail("NOT_FOUND");
+      const length = a.endsAt.getTime() - a.startsAt.getTime();
+      const slots = p.data.slots.map((s) => {
+        const startsAt = toInstant(s.date, s.time);
+        return { startsAt, endsAt: new Date(startsAt.getTime() + length) };
+      });
+      return ok(await sendRescheduleOffer(tx, tenantId, p.data.id, slots, port, new Date(), userId));
+    });
+    if (!res.ok) return res;
+    revalidatePath("/agenda");
+    revalidatePath("/pendencias");
+    return ok({ result: res.data });
   } catch {
     return fail("UNKNOWN");
   }

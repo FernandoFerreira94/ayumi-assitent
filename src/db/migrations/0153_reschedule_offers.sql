@@ -24,3 +24,6 @@ CREATE POLICY tenant_isolation ON reschedule_offers TO app_user
   WITH CHECK (tenant_id = nullif(current_setting('app.tenant_id', true), '')::uuid);
 
 ALTER TABLE tenants ADD COLUMN reschedule_offer_auto boolean NOT NULL DEFAULT true;
+
+-- tenants tem UPDATE por coluna: a nova precisa de grant próprio (Ajustes grava por withTenant)
+GRANT UPDATE (reschedule_offer_auto) ON tenants TO app_user;

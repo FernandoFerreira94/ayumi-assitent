@@ -3,6 +3,7 @@ import { beforeEach, describe, expect, it, vi } from "vitest";
 
 const load = vi.fn();
 const resched = vi.fn();
+const offerSlots = vi.fn();
 const error = vi.fn();
 
 vi.mock("next/navigation", () => ({ useRouter: () => ({ refresh: vi.fn() }) }));
@@ -10,6 +11,7 @@ vi.mock("@/components/feedback/toast", () => ({ notify: { error: (c: string) => 
 vi.mock("@/features/appointments/actions", () => ({
   loadRescheduleOptions: (...a: unknown[]) => load(...a),
   rescheduleAppointment: (...a: unknown[]) => resched(...a),
+  offerRescheduleSlots: (...a: unknown[]) => offerSlots(...a),
 }));
 vi.mock("@/features/appointments/sync-warning", () => ({ warnSync: vi.fn() }));
 vi.mock("@/features/appointments/reschedule-notice", () => ({ showRescheduleNotice: vi.fn() }));
@@ -43,6 +45,7 @@ describe("RescheduleOptions", () => {
     render(<RescheduleOptions id="a1" clientName="Ana Souza" />);
     await screen.findByText("10:00");
     fireEvent.click(slot("11:00"));
+    fireEvent.click(screen.getByRole("button", { name: "Remarcar direto" }));
     expect(slot("11:00")).toHaveAttribute("aria-pressed", "true");
     expect(slot("10:00")).toHaveAttribute("aria-pressed", "false");
     expect(screen.getAllByText("Selecionado")).toHaveLength(1);
@@ -56,6 +59,7 @@ describe("RescheduleOptions", () => {
     render(<RescheduleOptions id="a1" clientName="Ana" />);
     await screen.findByText("10:00");
     fireEvent.click(slot("10:00"));
+    fireEvent.click(screen.getByRole("button", { name: "Remarcar direto" }));
     fireEvent.click(screen.getByRole("button", { name: /^Remarcar$/ }));
     await waitFor(() => expect(error).toHaveBeenCalledWith("SLOT_TAKEN"));
     await waitFor(() => expect(load).toHaveBeenCalledTimes(2));
@@ -71,6 +75,7 @@ describe("RescheduleOptions", () => {
     render(<RescheduleOptions id="a1" clientName="Ana" />);
     await screen.findByText("10:00");
     fireEvent.click(slot("10:00"));
+    fireEvent.click(screen.getByRole("button", { name: "Remarcar direto" }));
     const yes = screen.getByRole("button", { name: /^Remarcar$/ });
     fireEvent.click(yes);
     fireEvent.click(yes);
@@ -108,5 +113,58 @@ describe("RescheduleOptions", () => {
       "Pode ser quinta feira?",
     ]);
     expect(screen.getByText("quinta feira").tagName).toBe("MARK");
+  });
+
+  it("com 1 horário escolhido os dois botões estão ativos; com 2 ou mais só 'Perguntar'", async () => {
+    render(<RescheduleOptions id="a1" clientName="Ana" />);
+    await screen.findByText("10:00");
+    expect(screen.queryByRole("button", { name: /Perguntar à cliente/ })).toBeNull();
+    fireEvent.click(slot("10:00"));
+    expect(screen.getByRole("button", { name: "Perguntar à cliente (1 horário)" })).toBeEnabled();
+    expect(screen.getByRole("button", { name: "Remarcar direto" })).toBeEnabled();
+    fireEvent.click(slot("11:00"));
+    expect(screen.getByRole("button", { name: "Perguntar à cliente (2 horários)" })).toBeEnabled();
+    expect(screen.getByRole("button", { name: "Remarcar direto" })).toBeDisabled();
+  });
+
+  it("Perguntar à cliente manda os horários marcados e avisa", async () => {
+    offerSlots.mockResolvedValue({ ok: true, data: { result: "sent" } });
+    render(<RescheduleOptions id="a1" clientName="Ana" />);
+    await screen.findByText("10:00");
+    fireEvent.click(slot("10:00"));
+    fireEvent.click(slot("11:00"));
+    fireEvent.click(screen.getByRole("button", { name: /Perguntar à cliente/ }));
+    await waitFor(() =>
+      expect(offerSlots).toHaveBeenCalledWith({
+        id: "a1",
+        slots: [
+          { date: "2030-01-10", time: "10:00" },
+          { date: "2030-01-10", time: "11:00" },
+        ],
+      }),
+    );
+  });
+
+  it("oferta aberta mostra 'Opções enviadas às hh:mm'", async () => {
+    load.mockResolvedValue({
+      ...loaded,
+      data: { ...loaded.data, offer: { status: "open", at: new Date("2030-01-09T15:00:00Z"), chosen: null } },
+    });
+    render(<RescheduleOptions id="a1" clientName="Ana" />);
+    expect(await screen.findByText(/Opções enviadas às 12:00/)).toBeInTheDocument();
+  });
+
+  it("cliente escolheu: mostra o horário e o botão 'Remarcar para este'", async () => {
+    load.mockResolvedValue({
+      ...loaded,
+      data: {
+        ...loaded.data,
+        offer: { status: "chosen", at: new Date("2030-01-09T15:00:00Z"), chosen: { date: "2030-01-10", time: "11:00" } },
+      },
+    });
+    render(<RescheduleOptions id="a1" clientName="Ana Souza" />);
+    expect(await screen.findByText(/Ana escolheu/)).toBeInTheDocument();
+    fireEvent.click(screen.getByRole("button", { name: "Remarcar para este" }));
+    expect(screen.getByRole("alertdialog")).toBeInTheDocument();
   });
 });

@@ -11,7 +11,7 @@ import { Icon, IconTile } from "@/components/ui/Icon";
 import { Switch } from "@/components/ui/Switch";
 import { useMediaQuery } from "@/lib/use-media";
 import { sessionMessageLine } from "@/features/wallet/session-use";
-import { saveMessagePrefs, setMessageOn } from "./actions";
+import { saveMessagePrefs, setMessageOn, setRescheduleOfferAuto } from "./actions";
 import { activeSummary, isOn, MESSAGE_ABOUT, MESSAGE_GROUPS, MESSAGE_NAME, OFF_CONSEQUENCE, offLine } from "./center";
 import type { MessageKey, MessageSettings } from "./core";
 import { MessageEditor } from "./MessageEditor";
@@ -638,7 +638,45 @@ function EditorFor({
   if (k === "replies") return <RepliesEditor {...props} onToggle={onToggle} />;
   // O 2º aviso não abre editor: a linha dele só liga e desliga
   if (k === "second") return null;
-  return <MessageEditor {...props} k={k} confirmed={confirmed} official={official} />;
+  const editor = <MessageEditor {...props} k={k} confirmed={confirmed} official={official} />;
+  if (k !== "reschedule") return editor;
+  return (
+    <>
+      <OfferModeSetting initial={props.s.rescheduleOfferAuto} />
+      {editor}
+    </>
+  );
+}
+
+/** Quando a cliente responde a um dos horários oferecidos: remarcar sozinho (padrão) ou só avisar a profissional. */
+function OfferModeSetting({ initial }: { initial: boolean }) {
+  const [auto, setAuto] = useState(initial);
+  const [, start] = useTransition();
+  const choose = (v: boolean) => {
+    const before = auto;
+    setAuto(v);
+    start(async () => {
+      const res = await setRescheduleOfferAuto(v).catch(() => null);
+      if (!res || !res.ok) {
+        setAuto(before);
+        notify.error(res ? res.code : "NETWORK");
+      }
+    });
+  };
+  return (
+    <div className="grid gap-1.5 px-1 pb-3">
+      <p className="text-sm font-bold">Quando a cliente escolher um horário que você ofereceu</p>
+      <Segmented
+        label="Quando a cliente escolher um horário"
+        options={[
+          [true, "Remarcar sozinho"],
+          [false, "Me avisar para eu decidir"],
+        ]}
+        value={auto}
+        onChange={choose}
+      />
+    </div>
+  );
 }
 
 function Segmented<T extends string | boolean>({
