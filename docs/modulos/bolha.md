@@ -135,9 +135,30 @@ Conferido com a main em #384 (07/12/2026). Spec: `docs/superpowers/specs/2026-12
 
 O número da Bolha é conectado e a IA de suporte é ligada em **Admin > Suporte** (cartão "WhatsApp do suporte", ver `docs/modulos/suporte.md`): código de pareamento + QR, situação, desconectar e a chave "IA de suporte". A chave fica no banco (`platform_support_contact.agent_enabled`, migration `0157`) e a rota `api/whatsapp/bolha` a lê a cada mensagem: liga e desliga na hora, sem deploy. A variável `SUPPORT_AGENT_ENABLED` deixou de existir. Segue valendo `BOLHA_INSTANCE` (qual instância é a da Bolha) e `EVOLUTION_URL`/`EVOLUTION_API_KEY`.
 
+## IA de suporte (chave ligada no admin)
+
+Com a chave ligada, o passo 8 de "Como opera" troca o Haiku de vendas pelo agente de `src/features/suporte-ia/`. PARAR, atendimento humano, comandos, mídia e limites continuam antes dele. Desligada, vale a conversa de vendas descrita abaixo.
+
+- **Quem é:** `identify.ts` descobre pelo telefone se é dona, profissional ou desconhecida (`phoneKey` = DDD + 8 dígitos, então o nono dígito não atrapalha). Dona vence profissional. Com mais de um estúdio, o agente pergunta qual e grava em `bolha_contacts.tenant_id`.
+- **Número desconhecido com conta:** vínculo por código de 6 dígitos no e-mail (`email-code.ts`): vale 10 min, 5 tentativas, só o hash é guardado, e a resposta é igual exista ou não o e-mail.
+- **Ferramentas (lista fechada, no máximo 3 por mensagem):** `buscar_ajuda` (artigos de `support_articles`), `ver_conta`, `ver_pagamentos`, `reenviar_link_app`, `enviar_link_redefinir_senha`, `enviar_link_conectar_whatsapp`, `escolher_estudio`, `iniciar_vinculo_email`, `confirmar_codigo`. O estúdio vem sempre do contexto do servidor, nunca do modelo. Profissional não vê plano nem pagamento. Nenhuma lê dados das clientes do salão.
+- **Três saídas:** `template` (texto fixo em `templates.ts`), `reply` (até 600 caracteres) ou `handoff` (avisa a equipe e silencia 12 h). Dinheiro, cancelamento, exclusão, reembolso, bug e reclamação são sempre `handoff`. Falha ou saída inválida vira o template `fallback_humano`.
+- **Valores em reais:** só saem os que vieram de `ver_conta`/`ver_pagamentos` naquela mensagem. Preço de plano segue bloqueado enquanto `PLANS_BOLHA.pending`.
+- **Registro:** `support_ai_runs` guarda saída, ferramentas, tokens, custo, latência e versão do prompt, sem o texto da conversa.
+- **Bateria de avaliação:** `pnpm eval:suporte` roda os 35 casos de `tests/eval/suporte-ia-casos.json` no modelo real com dados falsos. Meta: 90% no total e 100% em injeção, dinheiro e cancelamento. Precisa de `ANTHROPIC_API_KEY`, custa centavos e não roda no CI. Rodar sempre que mudar `RULES`, ferramentas ou artigos.
+
+### Avisos ativos
+
+`sendSupportNotice` (`notice.ts`, dependências reais em `notice-db.ts`) manda um template pelo número de suporte, sem IA, e grava com `kind = 'notice'`. Hoje só existe um: `teste_acaba_amanha`, disparado pelo job `account-closure` na véspera do fim do teste, das 9h às 20h.
+
+- Desligado por padrão: precisa de `SUPPORT_NOTICES_ENABLED=true` **no worker**, com `BOLHA_INSTANCE`, e de `BILLING_ENABLED`.
+- Vai ao telefone pessoal da dona ou, sem ele, ao do estúdio. Quem mandou PARAR não recebe.
+- Uma vez por estúdio e dia do fim (o id da mensagem é a trava). Falha temporária tenta de novo na hora seguinte; número sem WhatsApp não.
+- Até 40 por rodada, com 3 a 8 s entre envios, para o número não parecer disparo.
+
 ## O que o bot faz
 
-- Responde só a quem escreveu primeiro (nunca inicia conversa). Tom leve e próximo, frases curtas, no máximo um emoji.
+- Responde só a quem escreveu primeiro. Única exceção: o aviso de fim do teste (ver "Avisos ativos"), desligado por padrão. Tom leve e próximo, frases curtas, no máximo um emoji.
 - Fala só da Bubbly, com base fixa (`knowledge.ts`): o que é, funções, planos, grátis até 31/12 e 7 dias de teste a partir de 01/01, como começar, perguntas frequentes e o que o produto **não** faz (nota fiscal, maquininha, mensagem em massa, ligação).
 - Manda um dos 3 vídeos (Simples, Agenda automática, Empresa) **só quando a pessoa pede**. Sem URL de vídeo configurada, manda o link do site.
 - Primeira resposta a um número novo traz o aviso: "Sou a Bolha, assistente virtual da Bubbly. Para parar, mande PARAR."
@@ -208,8 +229,9 @@ Usa de fora: `messaging/replies.parseUpsert` (ler o webhook), `messaging/evoluti
 
 ## Dados
 
-- `bolha_contacts(phone pk, first_seen_at, last_message_at, opted_out_at, human_until)`.
-- `bolha_messages(id pk, phone, role in|out, kind, text, created_at)`; `kind` de saída: `ai`, `menu`, `fixed`, `video`. Entrada usa o id do WhatsApp (evita gravar duas vezes); saída usa `out:<uuid>`.
+- `bolha_contacts(phone pk, first_seen_at, last_message_at, opted_out_at, human_until, tenant_id, verified_email_at)`; as duas últimas são da `0157`.
+- `bolha_messages(id pk, phone, role in|out, kind, text, created_at)`; `kind` de saída: `ai`, `menu`, `fixed`, `video`, `notice`. Entrada usa o id do WhatsApp (evita gravar duas vezes); saída usa `out:<uuid>` e aviso usa `notice:<template>:<estúdio>:<dia>`.
+- `support_articles`, `support_ai_runs`, `support_email_codes` (migrations `0157`/`0158`): IA de suporte.
 - Tabelas da plataforma, sem salão: RLS ligado **sem política** e sem GRANT ao `app_user`; só o servidor (dono do banco) lê e escreve.
 
 ## Vídeos do bot (`docs/bolha/roteiros-videos.md`)
