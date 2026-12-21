@@ -131,6 +131,10 @@ Na Bolha da Bubbly (Parte B), os textos são fixos no código; a dona de salão 
 
 Conferido com a main em #384 (07/12/2026). Spec: `docs/superpowers/specs/2026-12-07-bot-whatsapp-bolha-design.md`. Plano: `docs/superpowers/plans/2026-12-07-bot-whatsapp-bolha.md`. Roteiros dos vídeos do bot: `docs/bolha/roteiros-videos.md`. Configuração: `docs/CONFIGURACAO.md` (seção "WhatsApp da própria Bubbly").
 
+## Conexão e chave da IA de suporte (21/12)
+
+O número da Bolha é conectado e a IA de suporte é ligada em **Admin > Suporte** (cartão "WhatsApp do suporte", ver `docs/modulos/suporte.md`): código de pareamento + QR, situação, desconectar e a chave "IA de suporte". A chave fica no banco (`platform_support_contact.agent_enabled`, migration `0156`) e a rota `api/whatsapp/bolha` a lê a cada mensagem: liga e desliga na hora, sem deploy. A variável `SUPPORT_AGENT_ENABLED` deixou de existir. Segue valendo `BOLHA_INSTANCE` (qual instância é a da Bolha) e `EVOLUTION_URL`/`EVOLUTION_API_KEY`.
+
 ## O que o bot faz
 
 - Responde só a quem escreveu primeiro (nunca inicia conversa). Tom leve e próximo, frases curtas, no máximo um emoji.

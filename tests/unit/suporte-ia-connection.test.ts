@@ -2,6 +2,7 @@ import { beforeEach, describe, expect, it, vi } from "vitest";
 import type { WaState } from "@/features/messaging/evolution-admin";
 import { bolhaWebhookUrl } from "@/features/messaging/webhook-url";
 import { canEnableAgent, pairSupport } from "@/features/suporte-ia/connection";
+import { supportWaLabel } from "@/features/suporte-ia/wa-label";
 
 const ENV = { BETTER_AUTH_URL: "https://app.test/", BETTER_AUTH_SECRET: "segredo" };
 const webhook = (instance: string) => bolhaWebhookUrl(instance, ENV as unknown as NodeJS.ProcessEnv);
@@ -89,6 +90,18 @@ describe("canEnableAgent", () => {
     ["none", false],
   ] as const)("%s -> %s", (state, expected) => {
     expect(canEnableAgent(state)).toBe(expected);
+  });
+});
+
+describe("supportWaLabel", () => {
+  it.each([
+    ["open", "Conectado", "ok"],
+    ["connecting", "Aguardando o código", "wait"],
+    ["close", "Desconectado", "off"],
+    ["none", "Desconectado", "off"],
+    ["missing", "Falta configurar a Evolution no servidor", "off"],
+  ] as const)("%s", (state, text, tone) => {
+    expect(supportWaLabel(state)).toEqual({ text, tone });
   });
 });
 
