@@ -1,3 +1,4 @@
+import { replaceOpenOffers } from "@/features/reschedule-offers/state";
 import { and, asc, eq, gte, inArray, isNull, lt, ne, sql } from "drizzle-orm";
 import type { Tx } from "@/db/client";
 import {
@@ -846,6 +847,8 @@ async function moveAppointmentIn(
         .where(and(eq(appointments.id, id), inArray(appointments.status, MOVABLE)))
         .returning({ id: appointments.id }),
     );
+    // As opções oferecidas à cliente eram para o horário antigo
+    if (moved && rows.length) await replaceOpenOffers(tx, id);
     return rows.length ? ok({ moved, linkCleared: link.cleared }) : fail("NOT_ALLOWED");
   } catch (e) {
     if (pgCode(e) === "23P01") return fail("SLOT_TAKEN", "time");
@@ -966,6 +969,7 @@ async function editAppointmentIn(
         })
         .where(eq(appointments.id, id)),
     );
+    if (moved) await replaceOpenOffers(tx, id);
     // ...e a baixa automática do concluir é anulada, como em qualquer saída de concluído
     if (moved && a.status === "done")
       await reverseAppointmentPayments(tx, id, null, { onlyAuto: true, reason: "Saiu de concluído" });
@@ -1247,6 +1251,7 @@ async function editDetailsIn(
           ...(credited > 0 && !moveOut && !a.paidAt && next.priceCents > 0 ? { paidAt: new Date() } : {}),
         })
         .where(eq(appointments.id, id));
+      if (moved && !clientChanged) await replaceOpenOffers(sp, id);
       if (list) await writeServices(sp, tenantId, id, list);
       if (credited > 0)
         await sp.insert(clientLedger).values({

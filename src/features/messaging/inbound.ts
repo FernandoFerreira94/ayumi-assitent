@@ -37,6 +37,11 @@ import { errCode } from "@/lib/log";
 import { todayStr } from "@/lib/dates";
 import { formatDatePref, parseDatePref, type DatePref } from "./date-pref";
 import { answerOffer, offerBeatsReminder, openOfferFor } from "@/features/waitlist/answer";
+import {
+  answerRescheduleOffer,
+  openRescheduleOfferFor,
+  rescheduleOfferBeatsReminder,
+} from "@/features/reschedule-offers/answer";
 import { handleDepositProof, pendingDepositFor, type ProofDeps } from "@/features/deposit-proofs/core";
 
 const GUESS_LABEL: Record<Intent, string> = {
@@ -317,6 +322,17 @@ export async function handleInbound(msg: InboundText, deps: InboundDeps): Promis
       (await offerBeatsReminder(tx, cli.id, offer, msg.quotedId ?? null, now))
     )
       return { kind: "offer", client: cli, offer } as const;
+
+    // Horários oferecidos pela profissional para remarcar: o número escolhe; outro texto é conversa com ela
+    const rOffer = await openRescheduleOfferFor(tx, cli.id, msg.quotedId ?? null, now);
+    if (
+      rOffer &&
+      !(await ownerWroteSince(tx, cli.id, rOffer.questionAt)) &&
+      (await rescheduleOfferBeatsReminder(tx, cli.id, rOffer, msg.quotedId ?? null, now))
+    ) {
+      await tx.update(messages).set({ appointmentId: rOffer.appointmentId }).where(eq(messages.id, messageId));
+      return { kind: "roffer", client: cli, offer: rOffer } as const;
+    }
 
     // Alvo da mensagem. Com citação, vale a mensagem citada: só um lembrete (ou pergunta do sistema) liga a resposta
     // a um agendamento; citar a confirmação ou uma conversa é falar com a dona. Sem citação: o lembrete que ainda
@@ -621,6 +637,11 @@ export async function handleInbound(msg: InboundText, deps: InboundDeps): Promis
     // Responde uma vez (só quando mudou), mesmo à noite: é a resposta a um pedido dela e, sem ela, a cliente
     // não sabe se o SAIR valeu. A escolha já está gravada
     if (step.ack) await sendAutoReply(deps, tenantId, step.client, null, step.ack);
+    return { handled: true, intent: null, appointmentId: null };
+  }
+
+  if (step.kind === "roffer") {
+    await answerRescheduleOffer({ tenantId, client: step.client, offer: step.offer, text: msg.text }, { ...deps, now });
     return { handled: true, intent: null, appointmentId: null };
   }
 
