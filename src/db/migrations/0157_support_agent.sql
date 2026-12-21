@@ -1,4 +1,4 @@
--- 0156 · Agente de suporte e vendas no WhatsApp (estrutura).
+-- 0157 · Agente de suporte e vendas no WhatsApp (estrutura).
 -- Tabelas da plataforma (sem salão): só o servidor (dono do banco) lê e escreve. app_user não recebe GRANT
 -- e o RLS fica ligado sem política, então ele não vê nada (mesmo padrão da 0111).
 -- Rollback: DROP das 3 tabelas novas, das 2 colunas de bolha_contacts e de platform_support_contact.agent_enabled; DROP FUNCTION support_unaccent.

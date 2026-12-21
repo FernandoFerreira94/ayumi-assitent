@@ -138,11 +138,11 @@ entrada/saída/cache, custo estimado, latência e versão do prompt. Sem texto d
 
 ### Dados e migrations
 
-- `0156_support_agent.sql`: `bolha_contacts.tenant_id` (nullable), `bolha_contacts.verified_email_at`,
+- `0157_support_agent.sql`: `bolha_contacts.tenant_id` (nullable), `bolha_contacts.verified_email_at`,
   `support_articles`, `support_ai_runs`, `support_email_codes (phone, email, code_hash, expires_at, attempts)`,
   extensão `unaccent` se faltar. Índices em FK e filtros. Tabelas da plataforma: sem RLS de estúdio, acesso só pelo
   servidor (como `bolha_*`).
-- Seed dos artigos numa migration separada `0157_support_articles_seed.sql`.
+- Seed dos artigos numa migration separada `0158_support_articles_seed.sql`.
 
 ### Ligar e testar
 

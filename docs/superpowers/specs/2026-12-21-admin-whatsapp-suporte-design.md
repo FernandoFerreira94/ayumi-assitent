@@ -23,7 +23,7 @@ Escolha do Claude (o Fernando delega o meio): opção 1.
 - A chave só liga com a instância `open`; desconectar não desliga a chave, mas sem conexão nada chega.
 - A rota da Bolha monta `support` quando `agent_enabled` é verdadeiro (leitura que nunca lança; erro = desligado). `SUPPORT_AGENT_ENABLED` deixa de existir.
 - Sem `BOLHA_INSTANCE` ou sem Evolution configurada: o cartão diz o que falta, sem botões.
-- Migrations: a main já usa 0152 e 0155. As do agente passam a 0156 (estrutura, já com `agent_enabled boolean not null default false`) e 0157 (artigos).
+- Migrations: a main já usa 0152 e 0155 e o PR 481 usa 0156. As do agente passam a 0157 (estrutura, já com `agent_enabled boolean not null default false`) e 0158 (artigos).
 
 ## Fica para quem constrói
 
