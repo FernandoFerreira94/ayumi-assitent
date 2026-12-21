@@ -9,7 +9,10 @@ import { requireTenant } from "@/lib/tenant";
 import { writableOrReadOnly } from "@/lib/writable";
 import { canAs } from "@/features/team/permissions";
 import { cancelOpenCharges, disconnect, mpEnabled } from "./accounts";
-import { payoutOf, type Payout } from "./payout";
+import { isUuid } from "@/lib/uuid";
+import { mayActOnAppointment } from "@/features/team/appointment-access";
+import { hasPixKey, payoutOf, type Payout } from "./payout";
+import { receiverForAppointment } from "./receiver";
 
 const done = () => {
   revalidatePath("/pagamentos");
@@ -85,6 +88,19 @@ export async function payoutAction(): Promise<Payout | null> {
         .where(eq(tenants.id, tenantId));
       return payoutOf({ mode: t?.mode, pixKey: t?.pixKey, mpOn: mpEnabled(), accountActive: t?.account === "active" });
     });
+  } catch {
+    return null;
+  }
+}
+
+/** Quem recebe este atendimento tem chave Pix? Alimenta a linha sob "Receber o resto". null = não deu para ver. */
+export async function pixKeyStatusAction(appointmentId: unknown): Promise<{ has: boolean } | null> {
+  if (!isUuid(appointmentId)) return null;
+  const me = await requireTenant();
+  if (!(await mayActOnAppointment(me, appointmentId))) return null;
+  try {
+    const r = await withTenant(me.tenantId, (tx) => receiverForAppointment(tx, appointmentId));
+    return r ? { has: hasPixKey(r) } : null;
   } catch {
     return null;
   }
