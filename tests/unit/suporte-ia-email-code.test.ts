@@ -20,7 +20,7 @@ function memoryCodes(): CodeStore & { rows: Map<string, CodeRow> } {
       return rows.get(key) ?? null;
     },
     async put(key, row) {
-      rows.set(key, { ...row, attempts: 0 });
+      rows.set(key, { ...row });
     },
     async addAttempt(key) {
       const r = rows.get(key);
@@ -92,12 +92,24 @@ describe("código de vínculo por e-mail", () => {
     expect(deps.linkContact).not.toHaveBeenCalled();
   });
 
-  it("pedir de novo troca o código e zera as tentativas", async () => {
-    const { deps } = setup();
+  it("pedir de novo troca o código mas mantém as tentativas do código ainda vivo", async () => {
+    const { deps } = setup(["123456", "654321", "111111"]);
     await startEmailLink(PHONE, "carla@bella.com", deps);
-    for (let i = 0; i < CODE_MAX_ATTEMPTS; i++) await confirmEmailCode(PHONE, "999999", deps);
+    for (let i = 0; i < CODE_MAX_ATTEMPTS - 1; i++) await confirmEmailCode(PHONE, "999999", deps);
     await startEmailLink(PHONE, "carla@bella.com", deps);
     expect((await confirmEmailCode(PHONE, "123456", deps)).status).toBe("errado");
+    expect((await confirmEmailCode(PHONE, "654321", deps)).status).toBe("bloqueado");
+  });
+
+  it("bloqueado: pedir de novo não manda e-mail até o código vencer; depois volta a funcionar", async () => {
+    const { deps, advance } = setup();
+    await startEmailLink(PHONE, "carla@bella.com", deps);
+    for (let i = 0; i < CODE_MAX_ATTEMPTS; i++) await confirmEmailCode(PHONE, "999999", deps);
+    expect(await startEmailLink(PHONE, "carla@bella.com", deps)).toBe("enviado");
+    expect(deps.sendEmail).toHaveBeenCalledTimes(1);
+    advance(10 * 60_000 + 1);
+    await startEmailLink(PHONE, "carla@bella.com", deps);
+    expect(deps.sendEmail).toHaveBeenCalledTimes(2);
     expect(await confirmEmailCode(PHONE, "654321", deps)).toEqual({ status: "ok", tenantId: TENANT });
   });
 

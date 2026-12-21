@@ -204,9 +204,9 @@ export function dbCodeStore(): CodeStore {
     async put(key, row) {
       await getDb().execute(sql`
         insert into support_email_codes (phone, email, code_hash, expires_at, attempts, created_at)
-        values (${key}, ${row.email}, ${row.codeHash}, ${row.expiresAt.toISOString()}::timestamptz, 0, now())
+        values (${key}, ${row.email}, ${row.codeHash}, ${row.expiresAt.toISOString()}::timestamptz, ${row.attempts}, now())
         on conflict (phone) do update set email = excluded.email, code_hash = excluded.code_hash,
-          expires_at = excluded.expires_at, attempts = 0, created_at = now()`);
+          expires_at = excluded.expires_at, attempts = excluded.attempts, created_at = now()`);
     },
     async addAttempt(key) {
       const [r] = await getDb().execute<{ attempts: number }>(

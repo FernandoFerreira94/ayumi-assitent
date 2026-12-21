@@ -7,10 +7,10 @@ export const CODE_MAX_ATTEMPTS = 5;
 
 export type CodeRow = { email: string; codeHash: string; expiresAt: Date; attempts: number };
 
-/** Um código vivo por número (chave = `phoneKey`). `put` substitui o anterior e zera as tentativas. */
+/** Um código vivo por número (chave = `phoneKey`). `put` substitui o anterior, com as tentativas informadas. */
 export type CodeStore = {
   get(key: string): Promise<CodeRow | null>;
-  put(key: string, row: Omit<CodeRow, "attempts">): Promise<void>;
+  put(key: string, row: CodeRow): Promise<void>;
   /** Soma uma tentativa de forma atômica e devolve o total novo (0 se não há código). */
   addAttempt(key: string): Promise<number>;
   remove(key: string): Promise<void>;
@@ -49,11 +49,19 @@ export async function startEmailLink(
   const to = normalizeEmail(email);
   const tenantId = await deps.findTenantByEmail(to);
   if (!tenantId) return "email_nao_encontrado";
+  const key = phoneKey(phone);
+  const now = deps.now().getTime();
+  // Pedir de novo não zera as tentativas enquanto o código anterior vive: senão cada pedido daria mais 5 chutes.
+  // Bloqueado fica bloqueado até vencer, sem e-mail novo (resposta igual, para não revelar nada).
+  const prev = await deps.codes.get(key);
+  const attempts = prev && prev.expiresAt.getTime() > now ? prev.attempts : 0;
+  if (attempts >= CODE_MAX_ATTEMPTS) return "enviado";
   const code = deps.random();
-  await deps.codes.put(phoneKey(phone), {
+  await deps.codes.put(key, {
     email: to,
     codeHash: hashCode(phone, code),
-    expiresAt: new Date(deps.now().getTime() + CODE_TTL_MS),
+    expiresAt: new Date(now + CODE_TTL_MS),
+    attempts,
   });
   await deps.sendEmail(to, code);
   return "enviado";
