@@ -25,10 +25,15 @@ describe("canRequestDeposit", () => {
   it("horário pendente, futuro, sem pedido e sem nada pago", () => {
     expect(canRequestDeposit(base, now)).toBe(true);
   });
-  it("não oferece com sinal já pedido, algo pago, confirmado, passado ou nada a pagar", () => {
+  it("horário confirmado também pode pedir sinal (só vale o que ainda não foi pedido nem pago)", () => {
+    expect(canRequestDeposit({ ...base, status: "confirmed" }, now)).toBe(true);
+    expect(canRequestDeposit({ ...base, status: "confirmed", requestedCents: 2000 }, now)).toBe(false);
+    expect(canRequestDeposit({ ...base, status: "confirmed", paidCents: 500 }, now)).toBe(false);
+  });
+  it("não oferece com sinal já pedido, algo pago, cancelado, passado ou nada a pagar", () => {
     expect(canRequestDeposit({ ...base, requestedCents: 2000 }, now)).toBe(false);
     expect(canRequestDeposit({ ...base, paidCents: 500 }, now)).toBe(false);
-    expect(canRequestDeposit({ ...base, status: "confirmed" }, now)).toBe(false);
+    expect(canRequestDeposit({ ...base, status: "cancelled" }, now)).toBe(false);
     expect(canRequestDeposit({ ...base, startsAt: new Date("2026-12-21T11:00:00Z") }, now)).toBe(false);
     expect(canRequestDeposit({ ...base, owedCents: 0 }, now)).toBe(false);
   });

@@ -2,7 +2,7 @@ import { suggestedDeposit } from "@/features/wallet/rules";
 
 /**
  * Pedir o sinal depois de agendar ("Pedir sinal" em Mensagens ao cliente). Regras puras, sem banco nem relógio
- * próprio. Só vale para horário ainda pendente: é o que `isReserved`/`sendDepositLinkNow` aceitam enviar.
+ * próprio. Vale para horário pendente ou já confirmado (o sinal pedido tarde não muda o status nem vira reserva que expira).
  */
 export type DepositRequestRow = {
   status: string;
@@ -15,7 +15,7 @@ export type DepositRequestRow = {
 
 export function canRequestDeposit(a: DepositRequestRow, now: Date): boolean {
   return (
-    a.status === "pending_confirmation" && a.startsAt > now && !a.requestedCents && a.paidCents === 0 && a.owedCents > 0
+    (a.status === "pending_confirmation" || a.status === "confirmed") && a.startsAt > now && !a.requestedCents && a.paidCents === 0 && a.owedCents > 0
   );
 }
 

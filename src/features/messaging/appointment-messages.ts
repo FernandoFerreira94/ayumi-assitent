@@ -12,7 +12,7 @@ import { serviceLabel } from "@/features/appointments/core";
 import { isFullRequest } from "@/features/appointments/reservation";
 import { DEFAULT_REMINDER_HOURS, reminderText } from "@/features/reminders/core";
 import { sendDepositDue } from "@/features/reminders/deposit-due";
-import { depositDueText, isDepositDue, noticeVars, type MessageData } from "@/features/reminders/text";
+import { depositDueText, noticeVars, type MessageData } from "@/features/reminders/text";
 import { mpEnabled } from "@/features/payments/accounts";
 import { depositOffer } from "@/features/payments/deposit-request";
 import { hasPixKey } from "@/features/payments/payout";
@@ -134,6 +134,8 @@ function messageData(t: Salon | undefined, a: Row): MessageData {
     startsAt: a.startsAt,
     priceCents: a.priceCents,
     session: t?.packageLine ? parseSessionUse(a.session) : null,
+    // Confirmado + sinal pedido depois: "Cobrar sinal" com texto próprio (sem "reservado" nem "liberar o horário")
+    confirmed: a.status === "confirmed",
     deposit:
       left > 0 ? { cents: left, pixKey: t?.pixKey, full: isFullRequest(a.depositRequestedCents, a.owedCents) } : null,
   };
@@ -141,7 +143,7 @@ function messageData(t: Salon | undefined, a: Row): MessageData {
 
 const depositDueOf = (t: Salon | undefined, a: Row) => {
   const data = messageData(t, a);
-  return isDepositDue(data, a.status === "confirmed") ? data.deposit!.cents : 0;
+  return data.deposit?.cents ?? 0;
 };
 
 /**
@@ -151,7 +153,7 @@ const depositDueOf = (t: Salon | undefined, a: Row) => {
 function confirmText(tenantId: string, t: Salon | undefined, a: Row, now: Date): string {
   const data = messageData(t, a);
   const opts = t && { ...t, mapUrl: mapLinkUrl(tenantId) };
-  if (isDepositDue(data, a.status === "confirmed"))
+  if (data.deposit?.cents)
     return depositDueText(
       {
         ...data,
@@ -285,7 +287,7 @@ export async function sendConfirmRequestNow(
   const phone = a.phone;
   // Sinal pendente ("Cobrar sinal"): aviso do sinal com link novo do Mercado Pago (ou Pix), no lugar do 1º aviso
   const data = messageData(t, a);
-  const depositDue = isDepositDue(data, a.status === "confirmed");
+  const depositDue = !!data.deposit?.cents;
   const sentOut: { text: string; res: ActionResult<{ id: string | null }> } = depositDue
     ? await withTenant(tenantId, (tx) =>
         sendDepositDue(

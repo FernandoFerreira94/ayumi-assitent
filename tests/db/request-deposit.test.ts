@@ -118,13 +118,13 @@ d("Pedir sinal depois de agendar (Postgres real)", () => {
     expect(row.deposit_link_sent_at).toBeNull();
   });
 
-  it("valor fora da faixa ou horário fechado/confirmado não grava", async () => {
+  it("valor fora da faixa ou horário fechado (cancelado, passado) não grava", async () => {
     const id = await appt();
     const m = await core();
     expect(await m.requestDepositNow(T, id, 0, now)).toMatchObject({ ok: false, code: "VALIDATION" });
     expect(await m.requestDepositNow(T, id, 8001, now)).toMatchObject({ ok: false, code: "VALIDATION" });
-    const confirmed = await appt(50, "confirmed");
-    expect(await m.requestDepositNow(T, confirmed, 2400, now)).toMatchObject({ ok: false, code: "APPOINTMENT_CLOSED" });
+    const cancelled = await appt(50, "cancelled");
+    expect(await m.requestDepositNow(T, cancelled, 2400, now)).toMatchObject({ ok: false, code: "APPOINTMENT_CLOSED" });
     const past = await appt(-3);
     expect(await m.requestDepositNow(T, past, 2400, now)).toMatchObject({ ok: false, code: "APPOINTMENT_CLOSED" });
     expect(sent).toHaveLength(0);
@@ -157,10 +157,76 @@ d("Pedir sinal depois de agendar (Postgres real)", () => {
     expect(off.ok && off.data.pixKey).toBe(false);
   });
 
-  it("horário confirmado não oferece Pedir sinal", async () => {
+  it("horário confirmado também oferece Pedir sinal", async () => {
     const id = await appt(50, "confirmed");
     const { loadAppointmentMessages } = await import("@/features/messaging/appointment-messages");
     const m = await loadAppointmentMessages(T, id, now);
-    expect(m.ok && m.data.request).toBeNull();
+    expect(m.ok && m.data.request).toEqual({ suggestedCents: 2400, maxCents: 8000, canSend: true });
+  });
+
+  describe("horário já confirmado", () => {
+    const status = async (id: string) =>
+      (await admin`select status, reminder_sent_at from appointments where id = ${id}`)[0];
+
+    it("manda só o sinal: segue confirmado, sem pedir confirmação nem falar em reserva", async () => {
+      const id = await appt(50, "confirmed");
+      expect(await (await core()).requestDepositNow(T, id, 2400, now)).toEqual({ ok: true, data: undefined });
+      expect((await requested(id)).deposit_requested_cents).toBe(2400);
+      const row = await status(id);
+      expect(row.status).toBe("confirmed");
+      expect(row.reminder_sent_at).toBeNull();
+      expect(sent[0]).toContain("Pix: ana@pix.com");
+      expect(sent[0]).toContain("continua confirmado");
+      expect(sent.join("\n")).not.toMatch(/fica confirmado|Confirmado · 2|reservado|liberado|Pode me confirmar/i);
+    });
+
+    it("pela ação da folha (which = deposit)", async () => {
+      const id = await appt(50, "confirmed");
+      const a = await import("@/features/messaging/actions");
+      expect(await a.sendAppointmentMessageAction(id, "deposit", 2400)).toEqual({ ok: true, data: undefined });
+      expect((await status(id)).status).toBe("confirmed");
+    });
+
+    it("Cobrar sinal: a folha oferece e reenvia o sinal sem virar pedido de confirmação", async () => {
+      const id = await appt(50, "confirmed");
+      await (await core()).requestDepositNow(T, id, 2400, now);
+      sent.length = 0;
+      const { loadAppointmentMessages } = await import("@/features/messaging/appointment-messages");
+      const m = await loadAppointmentMessages(T, id, now);
+      expect(m.ok && m.data.confirm.deposit).toMatchObject({ cents: 2400 });
+      expect(m.ok && m.data.confirm.preview).toContain("está confirmado");
+      expect(m.ok && m.data.confirm.preview).not.toMatch(/liberado|reservado/);
+      const a = await import("@/features/messaging/actions");
+      expect(await a.sendAppointmentMessageAction(id, "confirm")).toEqual({ ok: true, data: undefined });
+      expect(sent).toHaveLength(1);
+      expect(sent[0]).toContain("Falta só o sinal");
+      expect(sent[0]).toContain("Pix: ana@pix.com");
+      expect(sent[0]).not.toMatch(/Confirmado · 2|reservado|liberado|Pode me confirmar|1 - /i);
+      expect((await status(id)).status).toBe("confirmed");
+    });
+
+    it("confirmado sem sinal pedido segue com o lembrete de sempre (nada de Cobrar sinal)", async () => {
+      const id = await appt(50, "confirmed");
+      const { loadAppointmentMessages } = await import("@/features/messaging/appointment-messages");
+      const m = await loadAppointmentMessages(T, id, now);
+      expect(m.ok && m.data.confirm.deposit).toBeNull();
+    });
+
+    it("a reserva do link público que vence NÃO cancela horário confirmado com sinal pedido depois", async () => {
+      const id = await appt(50, "confirmed");
+      await (await core()).requestDepositNow(T, id, 2400, now);
+      await admin`update appointments set public_hold_until = ${new Date(now.getTime() - 3_600_000).toISOString()} where id = ${id}`;
+      const { releaseExpiredHolds } = await import("@/features/public-booking/holds");
+      expect(await releaseExpiredHolds(now, null)).toEqual({ released: 0 });
+      expect((await status(id)).status).toBe("confirmed");
+    });
+
+    it("link agendado que vence depois de a dona confirmar o horário continua não saindo (não muda)", async () => {
+      const id = await appt(50, "confirmed");
+      await admin`update appointments set deposit_requested_cents = 2400, deposit_link_at = ${new Date(now.getTime() - 60_000).toISOString()} where id = ${id}`;
+      const { sendDueDepositLinks } = await import("@/features/payments/scheduled-link");
+      expect(await sendDueDepositLinks(T, now)).toMatchObject({ sent: 0, skipped: 1 });
+      expect(sent).toHaveLength(0);
+    });
   });
 });

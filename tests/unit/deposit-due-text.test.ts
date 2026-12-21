@@ -51,3 +51,25 @@ describe("aviso de sinal pendente (no lugar do lembrete)", () => {
     );
   });
 });
+
+describe("aviso de sinal em horário já confirmado", () => {
+  it("não diz que falta confirmar nem ameaça liberar o horário; manda como pagar", () => {
+    const t = depositDueText({ ...a, confirmed: true, deposit: { cents: 3000, pixKey: "salao@pix.com" } }, eve);
+    expect(sp(t)).toBe(
+      [
+        "Oi! Seu horário de Esmaltação amanhã às 07:30 está confirmado. Falta só o sinal de R$ 30,00.",
+        "",
+        "Pix: salao@pix.com",
+        "Depois é só mandar o comprovante por aqui.",
+      ].join("\n"),
+    );
+    expect(t).not.toMatch(/reservado|não foi confirmado|liberado/);
+  });
+  it("pedido que cobre o total diz pagamento, e o texto da dona sobre reserva não é usado", () => {
+    const t = depositDueText({ ...a, confirmed: true, deposit: { cents: 8000, payUrl: "L", full: true } }, eve, {
+      template: "Reservado, falta {sinal}. Sem pagar, liberamos.",
+    });
+    expect(sp(t)).toContain("Falta só o pagamento de R$ 80,00.");
+    expect(t).not.toMatch(/Reservado|liberamos/);
+  });
+});

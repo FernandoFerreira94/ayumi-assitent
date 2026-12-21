@@ -1,5 +1,5 @@
 import "server-only";
-import { and, eq, isNull } from "drizzle-orm";
+import { and, eq, inArray, isNull } from "drizzle-orm";
 import { withTenant } from "@/db/client";
 import { appointments } from "@/db/schema";
 import { fail, ok, type ActionResult } from "@/lib/errors";
@@ -12,7 +12,7 @@ import { receiverForAppointment } from "./receiver";
 import { sendDepositLinkNow } from "./scheduled-link";
 
 /**
- * "Pedir sinal" depois de agendar: grava o valor pedido no horário e manda a cobrança pelo caminho de sempre
+ * "Pedir sinal" depois de agendar: grava o valor pedido no horário e manda a cobrança pelo caminho de sempre (horário pendente ou já confirmado: o status nunca muda)
  * (`sendDepositLinkNow`: link do Mercado Pago ou chave Pix + copia e cola, trava contra envio duplo). Se nada saiu,
  * o pedido é desfeito, para a dona tentar de novo e o worker não cobrar sozinho um sinal que ela não viu sair.
  */
@@ -52,14 +52,14 @@ export async function requestDepositNow(
         and(
           eq(appointments.id, appointmentId),
           isNull(appointments.depositRequestedCents),
-          eq(appointments.status, "pending_confirmation"),
+          inArray(appointments.status, ["pending_confirmation", "confirmed"]),
         ),
       )
       .returning({ id: appointments.id }),
   );
   if (!claimed.length) return fail("DEPOSIT_ALREADY_REQUESTED");
 
-  const o = await sendDepositLinkNow(tenantId, appointmentId, now);
+  const o = await sendDepositLinkNow(tenantId, appointmentId, now, { allowConfirmed: true });
   if (o.r === "sent") return ok();
   await withTenant(tenantId, (tx) =>
     tx

@@ -290,7 +290,7 @@ export function ClientMessagesSheet({
                   }
                   hint={
                     data.confirm.deposit
-                      ? `Horário só reservado: falta o sinal de ${formatBRL(data.confirm.deposit.cents)}. Vai ${data.confirm.deposit.online ? "um link novo para pagar" : "a chave Pix"}.`
+                      ? `${data.confirm.confirmed ? "Horário confirmado" : "Horário só reservado"}: falta o sinal de ${formatBRL(data.confirm.deposit.cents)}. Vai ${data.confirm.deposit.online ? "um link novo para pagar" : "a chave Pix"}.`
                       : data.confirm.confirmed
                         ? `${first} já confirmou: vai só o lembrete`
                         : "1º aviso, com 1 Confirmado · 2 Reagendar · 3 Cancelar"
