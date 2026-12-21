@@ -2,6 +2,7 @@ import "server-only";
 import { sql } from "drizzle-orm";
 import { getDb } from "@/db/client";
 import { messagingForInstance } from "@/features/messaging/evolution";
+import { e2eFakePort, e2eFakeWhatsappFile } from "@/features/public-booking/e2e-fake";
 import { sendDirect } from "@/features/messaging/send";
 import { sendEmail, type Email } from "@/lib/email";
 import { fail, ok, type ActionResult, type ErrorCode } from "@/lib/errors";
@@ -27,6 +28,12 @@ export type CodeSendPorts = {
 export const defaultCodePorts: CodeSendPorts = {
   // Pela instância do salão, como o convite; o código não grava `delivery` (é do convite, não do código)
   whatsapp: async (tenantId, phoneE164, text) => {
+    // WhatsApp falso do e2e (só em Postgres local _test): o teste lê o código no arquivo
+    const fake = e2eFakeWhatsappFile();
+    if (fake) {
+      await e2eFakePort(fake).sendText(phoneE164, text);
+      return true;
+    }
     const instance = await salonInstance(tenantId);
     const res = await sendDirect(instance ? messagingForInstance(instance) : null, phoneE164, text);
     return res.ok;
