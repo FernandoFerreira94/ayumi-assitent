@@ -21,7 +21,8 @@ function matching(rows: Row[], phone: string): TenantRef[] {
 const last8 = (phone: string) => phoneKey(phone).slice(-8);
 
 /**
- * Telefone do dono = `tenants.business_phone`; da profissional = `professionals.phone_e164`.
+ * Telefone do dono = `tenants.business_phone` (comercial) ou `memberships.phone_e164` com role 'owner'
+ * (o pessoal, do primeiro acesso). Da profissional = `professionals.phone_e164` ou a membership 'professional'.
  * Estúdio fechado ou só leitura continua aparecendo: a pessoa ainda pode pedir ajuda.
  */
 export function dbSenderLookup(): SenderLookup {
@@ -32,6 +33,10 @@ export function dbSenderLookup(): SenderLookup {
       const rows = await getDb().execute<Row>(sql`
         select id, name, business_phone as phone from tenants
         where right(regexp_replace(coalesce(business_phone, ''), '\D', '', 'g'), 8) = ${tail}
+        union all
+        select t.id, t.name, m.phone_e164 from memberships m join tenants t on t.id = m.tenant_id
+        where m.role = 'owner'
+          and right(regexp_replace(coalesce(m.phone_e164, ''), '\D', '', 'g'), 8) = ${tail}
         order by name`);
       return matching(rows, phone);
     },
@@ -42,7 +47,11 @@ export function dbSenderLookup(): SenderLookup {
         select t.id, t.name, p.phone_e164 as phone
         from professionals p join tenants t on t.id = p.tenant_id
         where right(regexp_replace(coalesce(p.phone_e164, ''), '\D', '', 'g'), 8) = ${tail}
-        order by t.name`);
+        union all
+        select t.id, t.name, m.phone_e164 from memberships m join tenants t on t.id = m.tenant_id
+        where m.role = 'professional'
+          and right(regexp_replace(coalesce(m.phone_e164, ''), '\D', '', 'g'), 8) = ${tail}
+        order by name`);
       return matching(rows, phone);
     },
   };

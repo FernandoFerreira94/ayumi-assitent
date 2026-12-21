@@ -7,8 +7,8 @@ const url = process.env.DATABASE_URL;
 const d = url ? describe : describe.skip;
 
 /**
- * Onde mora cada telefone: o do dono é `tenants.business_phone` (o login é do Supabase Auth, sem telefone
- * no nosso banco); o da profissional é `professionals.phone_e164`.
+ * Onde mora cada telefone: o do dono é `tenants.business_phone` (comercial) ou `memberships.phone_e164`
+ * (pessoal, role owner); o da profissional é `professionals.phone_e164` ou a membership professional.
  */
 d("Suporte IA: identificação pelo número (Postgres real)", () => {
   let admin: ReturnType<typeof postgres>;
@@ -48,6 +48,20 @@ d("Suporte IA: identificação pelo número (Postgres real)", () => {
     const lookup = store.dbSenderLookup();
     expect(await lookup.owners("5512992184940")).toEqual([{ id: a, name: "Bella" }]);
     expect(await lookup.owners("+551292184940")).toEqual([{ id: a, name: "Bella" }]);
+  });
+
+  it("owners() acha também pelo telefone pessoal do dono (memberships.phone_e164)", async () => {
+    const a = await tenant("Bella", null);
+    const uid = `u-${a}`;
+    await admin`insert into "user" (id, name, email) values (${uid}, 'Carla', ${`${uid}@t.test`})`;
+    await admin`insert into memberships (user_id, tenant_id, role, phone_e164) values (${uid}, ${a}, 'owner', ${OWNER})`;
+    try {
+      expect(await store.dbSenderLookup().owners(OWNER)).toEqual([{ id: a, name: "Bella" }]);
+      expect(await store.dbSenderLookup().staff(OWNER)).toEqual([]);
+    } finally {
+      await admin`delete from memberships where user_id = ${uid}`;
+      await admin`delete from "user" where id = ${uid}`;
+    }
   });
 
   it("estúdio fechado ainda aparece", async () => {
