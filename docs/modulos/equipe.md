@@ -209,3 +209,8 @@
 
 ## Tour de Recursos (16/12)
 - `/recursos` tem tour de 2 balões (`PageTourGate id="recursos"`): alvos `data-tour="rec-lista"` (lista de interruptores) e `rec-comissao` (linha da comissão) em `FeaturesPanel.tsx`. E2e: `tour-paginas.spec.ts`.
+
+## Convite por código: aviso de entrada e convite travado (21/12, migration 0154)
+- Ao aceitar o convite (`confirmInvite`), `team/invite-joined.notifyInviteJoined` manda push "{nome} entrou na equipe" a quem tem `team.manage` (dona e gerente, menos quem entrou); nunca lança. O sino mostra o mesmo aviso por 72 h (`joinedAvisos` em `notifications/core.ts`, dados de `listRecentJoins`), só para quem pode `team.manage`.
+- Convite com 5 códigos errados (`locked_at`) continua em `listPendingInvites` (traz `lockedAt`) e a Equipe mostra o selo "Convite travado" (`RoleBadge role="locked"`); as ações são as de sempre (Reenviar gera outro convite, Cancelar).
+- Testes: `tests/unit/notifications.test.ts`, `tests/db/invite-joined.test.ts`.
