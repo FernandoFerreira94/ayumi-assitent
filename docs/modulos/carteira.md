@@ -191,6 +191,13 @@ Prancha: `/mnt/project-files/pagamentos-pagina/prancha-pagamentos-variacoes.html
 - Pendente/atenção: crash entre claim e envio perde o link e retém "Sinal pendente" por 12 h sem aviso; texto do link é fixo (`link-sent-text.depositLinkText`), não editável na Central.
 - Testes: `tests/db/deposit-link.test.ts`, `payments-schema.test.ts`, unit `link-schedule`, `link-sent-text`, `slot-long`; e2e `reserva.spec.ts` (link agendado).
 
+
+## Pedir sinal depois de agendar (21/12, sem migration)
+- "Pedir sinal" em Mensagens ao cliente (`messaging/ui/RequestDepositItem`): só para horário `pending_confirmation`, futuro, sem `deposit_requested_cents` e sem nada pago (`payments/deposit-request.canRequestDeposit`). Valor sugerido = `suggestedDeposit(owed, tenants.deposit_pct)`, editável de R$ 0,01 até o que a cliente deve.
+- Envio: `payments/request-deposit.requestDepositNow` grava o pedido (só se continua sem pedido) e chama `sendDepositLinkNow` (mesmo texto, trava e Pix copia e cola). Não saiu = o pedido volta a `null`. Sem chave Pix e sem Mercado Pago = `PAY_NO_WAY` antes de gravar. Ação: `sendAppointmentMessageAction(id, "deposit", cents)` (permissão, só leitura e limite diário de mensagens manuais).
+- Chave Pix: `payments/payout.hasPixKey` é a verdade única (tela e envio). Linha `payments/ui/PixKeyLine` ("Chave Pix cadastrada" / "Sem chave Pix cadastrada · Cadastrar" → `/pagamentos?aba=configurar`) sob "Pedir sinal", "Cobrar sinal" e "Receber o resto" (cartão, via `pixKeyStatusAction`). Olha a chave de quem recebe o atendimento (`receiverOf`). Em "Cobrar sinal" com Pix próprio só a linha aparece (o `PayoutChip` repetiria o mesmo); com Mercado Pago o chip continua, mais a linha da chave Pix.
+- Horário já confirmado não oferece "Pedir sinal" (ficaria fora de `isReserved`).
+- Testes: `tests/unit/deposit-request`, `pix-key-line`, `request-deposit-item`; `tests/db/request-deposit.test.ts`; e2e `sinal-pendente.spec.ts`.
 ## Presente de aniversário e promoção (07/12, onda 1, Task 4)
 
 - O presente de aniversário **não soma** com promoção, sessão de pacote nem desconto digitado: a promoção (`pickPromotion`) e o pacote (`pickSession`) têm prioridade e, quando um deles aplica, o presente fica livre para o próximo horário. Quem desligou a promoção na folha pode usar o presente.
