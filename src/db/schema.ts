@@ -1,4 +1,5 @@
 import { sql } from "drizzle-orm";
+import type { InviteChannel } from "@/features/team/invite";
 import type { OfferStage } from "@/features/waitlist/answer-rules";
 import {
   type AnyPgColumn,
@@ -1154,6 +1155,16 @@ export const teamInvites = pgTable(
     externalId: text("external_id"),
     delivery: text("delivery").$type<"pending" | "sent" | "delivered" | "read" | "failed">(),
     deliveryAt: timestamp("delivery_at", { withTimezone: true }),
+    /** Convite por código (0154): contato, canal e estado do código de 6 dígitos (só o hash) */
+    phoneE164: text("phone_e164"),
+    channel: text("channel").$type<InviteChannel>(),
+    codeHash: text("code_hash"),
+    codeExpiresAt: timestamp("code_expires_at", { withTimezone: true }),
+    codeSentAt: timestamp("code_sent_at", { withTimezone: true }),
+    codeSends: integer("code_sends").notNull().default(0),
+    codeAttempts: integer("code_attempts").notNull().default(0),
+    codeVerifiedBy: text("code_verified_by"),
+    lockedAt: timestamp("locked_at", { withTimezone: true }),
     createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
   },
   (t) => [index("team_invites_tenant").on(t.tenantId, t.createdAt)],

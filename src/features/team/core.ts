@@ -4,7 +4,7 @@ import { appointments, professionals, teamInvites } from "@/db/schema";
 import { assertSeatAvailable } from "@/features/billing/seats";
 import { releaseOffersOf } from "@/features/wallet/offer-actor";
 import { fail, ok, type ActionResult } from "@/lib/errors";
-import { hashInviteToken, inviteExpiresAt, newInviteToken } from "./invite";
+import { hashInviteToken, inviteExpiresAt, newInviteToken, type InviteChannel } from "./invite";
 import type { Payout } from "./payout";
 import type { Role } from "./permissions";
 import type { Profile } from "./profile";
@@ -299,7 +299,7 @@ export async function createInvite(
   target: InviteTarget,
   professionalHasLogin: boolean,
   now: Date,
-  email?: string | null,
+  contact: { email?: string | null; phoneE164?: string | null; channel?: InviteChannel | null } = {},
 ): Promise<ActionResult<{ id: string; token: string; expiresAt: Date }>> {
   // Gerente e recepção só trazem profissional quando "também atendem"
   if (target.professionalId) {
@@ -322,7 +322,9 @@ export async function createInvite(
       tokenHash: hashInviteToken(token),
       role: target.role,
       professionalId: target.professionalId ?? null,
-      email: email ?? null,
+      email: contact.email ?? null,
+      phoneE164: contact.phoneE164 ?? null,
+      channel: contact.channel ?? null,
       expiresAt,
       createdBy,
     })
@@ -339,8 +341,10 @@ export async function listPendingInvites(tx: Tx, now: Date) {
       professionalId: teamInvites.professionalId,
       expiresAt: teamInvites.expiresAt,
       delivery: teamInvites.delivery,
+      lockedAt: teamInvites.lockedAt,
     })
     .from(teamInvites)
+    // Travado conta como pendente: aparece na lista (com Reenviar e Cancelar) mesmo antes de expirar
     .where(and(isNull(teamInvites.usedAt), gt(teamInvites.expiresAt, now)))
     .orderBy(asc(teamInvites.createdAt));
 }

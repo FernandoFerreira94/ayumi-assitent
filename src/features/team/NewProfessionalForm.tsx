@@ -10,6 +10,7 @@ import { addProfessionalFull, type InviteSendResult } from "./actions";
 import { announceInvite, InviteResult } from "./InviteResult";
 import { PhotoPicker } from "./PhotoPicker";
 import { SeatUpgradeSheet } from "./SeatUpgradeSheet";
+import type { InviteChannel } from "./invite";
 import { isoDate, maskDate, PROFESSIONS, setupModeOf } from "./profile";
 import { field, primary } from "./styles";
 import type { Bond } from "./terms";
@@ -79,6 +80,12 @@ function Choice({
   );
 }
 
+const CHANNELS: { id: InviteChannel; title: string }[] = [
+  { id: "whatsapp", title: "WhatsApp" },
+  { id: "email", title: "E-mail" },
+  { id: "both", title: "Os dois" },
+];
+
 const EMPTY = { name: "", fullName: "", birthDate: "", instagram: "", phone: "", email: "" };
 
 /** Profissional em "Adicionar pessoa": cadastro completo e convite enviado em um toque. */
@@ -101,6 +108,7 @@ export function NewProfessionalForm({
   const [profession, setProfession] = useState("");
   const [other, setOther] = useState("");
   const [bond, setBond] = useState<Bond>("employee");
+  const [channel, setChannel] = useState<InviteChannel>("whatsapp");
   const [photo, setPhoto] = useState<string | null>(null);
   const [hours, setHours] = useState<Day[] | null>(null);
   const [adjusting, setAdjusting] = useState(false);
@@ -169,6 +177,7 @@ export function NewProfessionalForm({
       instagram: v.instagram || null,
       profession: profession === OTHER ? other : profession,
       bond,
+      channel,
       photo: photo ?? undefined,
       hours: setupModeOf(bond) === "salon" ? (hours ?? undefined) : undefined,
     });
@@ -283,6 +292,21 @@ export function NewProfessionalForm({
             No primeiro acesso ele cadastra os próprios. Você acompanha na Equipe.
           </Card>
         )}
+
+        <div className="grid gap-1.5">
+          <span className={label}>Enviar convite por</span>
+          <div role="radiogroup" aria-label="Enviar convite por" className="grid grid-cols-3 gap-2">
+            {CHANNELS.map((c) => (
+              <Choice key={c.id} on={channel === c.id} onPick={() => setChannel(c.id)} className="rounded-2xl px-1 py-2 text-sm">
+                {c.title}
+              </Choice>
+            ))}
+          </div>
+          <p className="text-sm font-semibold text-muted">
+            {profession && profession !== OTHER ? `Convite para entrar como ${profession}. ` : "Convite para entrar na equipe. "}
+            O link vale uma vez e por 48 horas.
+          </p>
+        </div>
 
         {error && !(error.field in FIELD_ERROR) ? (
           <p role="alert" className="text-sm font-semibold text-fail">

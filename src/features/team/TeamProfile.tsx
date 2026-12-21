@@ -181,7 +181,13 @@ export function TeamProfile({
           <Section
             icon="link"
             title="Acesso ao app"
-            value={t.invitedUntil ? `Convite pendente até ${day(t.invitedUntil)}` : "Ainda sem acesso"}
+            value={
+              t.invitedUntil
+                ? t.inviteLocked
+                  ? "Convite travado: reenvie ou cancele"
+                  : `Convite pendente até ${day(t.invitedUntil)}`
+                : "Ainda sem acesso"
+            }
             action="Convidar"
             onClick={() => onEdit("role")}
           />

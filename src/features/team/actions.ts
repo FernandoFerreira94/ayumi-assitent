@@ -3,10 +3,11 @@
 import { PAYROLL_PERIODS, type PayrollPeriodKind } from "@/features/payroll/period";
 import { revalidatePath } from "next/cache";
 import { cookies, headers } from "next/headers";
-import { eq, sql } from "drizzle-orm";
+import { and, desc, eq, isNull, sql } from "drizzle-orm";
 import { z } from "zod";
 import { getDb, withTenant, type Tx } from "@/db/client";
 import { professionals, teamInvites, tenants } from "@/db/schema";
+import { notifyInviteJoined } from "./invite-joined";
 import { getHours, saveHours } from "@/features/hours/core";
 import type { Delivery } from "@/features/messaging/delivery-state";
 import { todayStr } from "@/lib/dates";
@@ -28,6 +29,7 @@ import {
   writeTerms,
   updateProfessional,
 } from "./core";
+import { sendEmail } from "@/lib/email";
 import { isSalonPhone, sendInviteWhatsapp } from "./invite-send";
 import { decodePhoto } from "./photo";
 import { defaultProfessionalId } from "./professional";
@@ -35,13 +37,19 @@ import { mobileE164, setupModeOf, validateProfile, type Profile, type ProfileInp
 import {
   INVITE_COOKIE,
   INVITE_COOKIE_MAX_AGE,
+  inviteEmail,
+  inviteErrorCode,
   inviteMessage,
+  maskEmail,
+  type InviteChannel,
   inviteUrl,
   inviteWhatsappUrl,
+  isInviteCode,
   isInviteToken,
 } from "./invite";
 import { membersOf, membershipOf, writeMemberRole } from "./membership";
 import { acceptInvite, createOwnStudio } from "./invite-accept";
+import { issueInviteCode, verifyInviteCode } from "./invite-code";
 import { requireSession } from "@/lib/session";
 import { isEmailAllowed } from "@/lib/allowed-emails";
 import { canAs, ownAgendaId } from "./permissions";
@@ -383,6 +391,7 @@ export async function startInvite(token: string): Promise<ActionResult> {
   if (!prev) return fail("INVITE_INVALID");
   if (prev.state === "expired") return fail("INVITE_EXPIRED");
   if (prev.state === "used") return fail("INVITE_USED");
+  if (prev.state === "locked") return fail("INVITE_LOCKED");
   (await cookies()).set(INVITE_COOKIE, token, {
     httpOnly: true,
     sameSite: "lax",
@@ -398,15 +407,41 @@ async function salonName(tenantId: string): Promise<string | null> {
   return t?.name ?? null;
 }
 
+/** Pede o código do convite (botão da tela "Confirma que é você"). Só conta logada: corta abuso de envio. */
+export async function requestInviteCode(token: string): Promise<ActionResult<{ sentTo: string[] }>> {
+  await requireSession();
+  return issueInviteCode(token);
+}
+
+/** Erros em que a pessoa pode tentar de novo com o mesmo convite: o cookie fica. */
+const RETRY_CODES: ErrorCode[] = ["INVITE_CODE_WRONG", "INVITE_CODE_EXPIRED", "INVITE_CODE_REQUIRED"];
+
 /**
- * "Entrar na equipe": a pessoa logada confirma o convite. Tudo é conferido de novo no banco (existe, não usado,
- * não expirado, e-mail igual se o convite tem e-mail, conta sem salão). O cookie do convite sai, aceitando ou não.
+ * "Entrar na equipe": a pessoa logada confirma o convite. Convite com canal exige o código de 6 dígitos, conferido
+ * por esta conta antes de aceitar. Tudo é conferido de novo no banco (existe, não usado, não expirado, não travado,
+ * e-mail igual se o convite tem e-mail, conta sem salão). O cookie do convite sai, aceitando ou com erro final;
+ * com código errado ou vencido a pessoa tenta de novo.
  */
-export async function confirmInvite(token: string): Promise<ActionResult> {
+export async function confirmInvite(token: string, code?: string): Promise<ActionResult> {
   const session = await requireSession();
-  const r = await acceptInvite(token, session.user.id);
+  const prev = await teamInvitePreview(token);
+  let res: ActionResult = prev ? ok() : fail("INVITE_INVALID");
+  const stateErr = prev ? inviteErrorCode(prev.state) : null;
+  if (stateErr) res = fail(stateErr);
+  else if (prev?.channel) {
+    res = isInviteCode(code ?? "") ? await verifyInviteCode(token, code!, session.user.id) : fail("INVITE_CODE_REQUIRED");
+  }
+  if (res.ok) {
+    const r = await acceptInvite(token, session.user.id);
+    if (!r.ok) res = fail(r.code);
+    else {
+      const name = prev?.professionalName ?? (prev?.role === "reception" ? "Recepção" : "Gerente");
+      await notifyInviteJoined(r.tenantId, name, session.user.id);
+    }
+  }
+  if (!res.ok && RETRY_CODES.includes(res.code)) return res;
   (await cookies()).delete(INVITE_COOKIE);
-  if (!r.ok) return fail(r.code);
+  if (!res.ok) return res;
   revalidatePath("/", "layout");
   return ok();
 }
@@ -444,11 +479,16 @@ const fullSchema = z.object({
   profession: z.string(),
   bond: z.enum(BONDS),
   hours: z.array(daySchema).length(7).optional(),
+  channel: z.enum(["whatsapp", "email", "both"]).default("whatsapp"),
   /** data URL já reduzida no navegador (`PhotoPicker`) */
   photo: z.string().max(300_000).optional(),
 });
 
-export type AddProfessionalInput = ProfileInput & { photo?: string; hours?: z.infer<typeof daySchema>[] };
+export type AddProfessionalInput = ProfileInput & {
+  photo?: string;
+  hours?: z.infer<typeof daySchema>[];
+  channel?: InviteChannel;
+};
 
 export type InviteSendResult = {
   inviteId: string;
@@ -457,25 +497,50 @@ export type InviteSendResult = {
   url: string;
   whatsappUrl: string;
   message: string;
+  channel: InviteChannel;
+  /** E-mail do convite (`masked` já sai mascarado: o cliente nunca recebe o endereço inteiro) */
+  email: { status: "sent" | "failed"; masked: string } | null;
 };
 
 type Invited = { id: string; token: string };
 type Person = { name: string; phoneE164: string; email: string | null; profession: string | null };
 
-/** Envia o convite já criado (fora da transação: o WhatsApp não segura o banco). */
-async function deliverInvite(tenantId: string, invite: Invited, person: Person): Promise<InviteSendResult> {
+/** Envia o convite já criado pelos canais escolhidos (fora da transação: o envio não segura o banco). */
+async function deliverInvite(
+  tenantId: string,
+  invite: Invited,
+  person: Person,
+  channel: InviteChannel,
+): Promise<InviteSendResult> {
   const url = inviteUrl(await baseUrl(), invite.token);
   const salon = (await salonName(tenantId)) ?? "estabelecimento";
   const message = inviteMessage(url, salon, person.name, { profession: person.profession, email: person.email });
-  const sent = await sendInviteWhatsapp(tenantId, invite.id, person.phoneE164, message);
+  const wantWa = channel !== "email";
+  const wantMail = channel !== "whatsapp" && !!person.email;
+  const [wa, mailSent] = await Promise.all([
+    wantWa ? sendInviteWhatsapp(tenantId, invite.id, person.phoneE164, message) : null,
+    wantMail
+      ? sendEmail({ to: person.email!, ...inviteEmail({ link: url, salon, name: person.name, profession: person.profession }) }).catch(
+          () => false,
+        )
+      : null,
+  ]);
+  const email = wantMail ? { status: mailSent ? ("sent" as const) : ("failed" as const), masked: maskEmail(person.email!) } : null;
+  // Só e-mail: a entrega é a do e-mail (no WhatsApp quem grava é o envio)
+  if (!wa && email)
+    await withTenant(tenantId, (tx) =>
+      tx.update(teamInvites).set({ delivery: email.status, deliveryAt: new Date() }).where(eq(teamInvites.id, invite.id)),
+    ).catch(() => undefined);
   revalidatePath("/equipe");
   return {
     inviteId: invite.id,
-    status: sent.status,
-    code: sent.code,
+    status: wa ? wa.status : (email?.status ?? "failed"),
+    code: wa ? wa.code : email?.status === "sent" ? null : "UNKNOWN",
     url,
     message,
     whatsappUrl: inviteWhatsappUrl(message, person.phoneE164),
+    channel,
+    email,
   };
 }
 
@@ -514,21 +579,30 @@ export async function addProfessionalFull(
       if (week) await saveHours(tx, tenantId, week, id);
       if (photo?.ok) await savePhoto(tx, id, photo.data);
       const target = { role: "professional" as const, professionalId: id };
-      const invite = await createInvite(tx, tenantId, userId, target, false, new Date(), profile.email);
+      const invite = await createInvite(tx, tenantId, userId, target, false, new Date(), {
+        email: profile.email,
+        phoneE164: profile.phoneE164,
+        channel: p.data.channel,
+      });
       if (!invite.ok) throw new Error(invite.code);
       return ok({ id, invite: invite.data });
     });
     if (!res.ok) return res;
     refresh();
-    return ok({ id: res.data.id, invite: await deliverInvite(tenantId, res.data.invite, profile) });
+    return ok({ id: res.data.id, invite: await deliverInvite(tenantId, res.data.invite, profile, p.data.channel) });
   } catch {
     return fail("UNKNOWN");
   }
 }
 
 /** Manda um convite novo (o anterior deixa de valer). Com `phone`, corrige o WhatsApp antes de enviar. */
-export async function resendInvite(professionalId: string, phone?: string): Promise<ActionResult<InviteSendResult>> {
+export async function resendInvite(
+  professionalId: string,
+  phone?: string,
+  channel?: InviteChannel,
+): Promise<ActionResult<InviteSendResult>> {
   if (!idSchema.safeParse(professionalId).success) return fail("VALIDATION");
+  if (channel !== undefined && !["whatsapp", "email", "both"].includes(channel)) return fail("VALIDATION", "channel");
   const me = await manager();
   if (!me) return fail("FORBIDDEN");
   const fixed = phone === undefined ? null : mobileE164(phone);
@@ -538,7 +612,7 @@ export async function resendInvite(professionalId: string, phone?: string): Prom
     if (fixed && (await isSalonPhone(tenantId, fixed))) return fail("PHONE_IS_SALON", "phone");
     const members = await membersOf(tenantId);
     const hasLogin = members.some((m) => m.professionalId === professionalId);
-    const res = await withTenant(tenantId, async (tx): Promise<ActionResult<{ invite: Invited; person: Person }>> => {
+    const res = await withTenant(tenantId, async (tx): Promise<ActionResult<{ invite: Invited; person: Person; channel: InviteChannel }>> => {
       const [pro] = await tx
         .select({
           name: professionals.displayName,
@@ -552,14 +626,27 @@ export async function resendInvite(professionalId: string, phone?: string): Prom
       const phoneE164 = fixed ?? pro.phoneE164;
       if (!phoneE164) return fail("VALIDATION", "phone");
       if (fixed && (await phoneTaken(tx, fixed, professionalId))) return fail("PHONE_IN_TEAM", "phone");
+      // O convite anterior é apagado ao criar o novo: o canal dele é lido antes
+      const [previous] = await tx
+        .select({ channel: teamInvites.channel })
+        .from(teamInvites)
+        .where(and(eq(teamInvites.professionalId, professionalId), isNull(teamInvites.usedAt)))
+        .orderBy(desc(teamInvites.createdAt))
+        .limit(1);
+      const chosen: InviteChannel = channel ?? previous?.channel ?? "whatsapp";
+      if (chosen !== "whatsapp" && !pro.email) return fail("VALIDATION", "email");
       const target = { role: "professional" as const, professionalId };
-      const invite = await createInvite(tx, tenantId, userId, target, hasLogin, new Date(), pro.email);
+      const invite = await createInvite(tx, tenantId, userId, target, hasLogin, new Date(), {
+        email: pro.email,
+        phoneE164,
+        channel: chosen,
+      });
       if (!invite.ok) return invite;
       if (fixed) await tx.update(professionals).set({ phoneE164: fixed }).where(eq(professionals.id, professionalId));
-      return ok({ invite: invite.data, person: { ...pro, phoneE164 } });
+      return ok({ invite: invite.data, person: { ...pro, phoneE164 }, channel: chosen });
     });
     if (!res.ok) return res;
-    return ok(await deliverInvite(tenantId, res.data.invite, res.data.person));
+    return ok(await deliverInvite(tenantId, res.data.invite, res.data.person, res.data.channel));
   } catch {
     return fail("UNKNOWN");
   }

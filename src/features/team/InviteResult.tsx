@@ -16,7 +16,7 @@ const POLLS = 10;
 
 /** Toast do resultado do envio (cadastro e reenvio). */
 export function announceInvite(name: string, result: InviteSendResult) {
-  if (result.status === "sent") notify.success(`Convite enviado para ${name}`);
+  if (result.status === "sent" || result.email?.status === "sent") notify.success(`Convite enviado para ${name}`);
   else notify.warning("O convite não chegou");
 }
 
@@ -42,7 +42,7 @@ export function InviteResult({
   const [busy, setBusy] = useState(false);
 
   useEffect(() => {
-    if (result.status !== "sent") return;
+    if (result.status !== "sent" || result.channel === "email") return;
     let left = POLLS;
     const timer = setInterval(async () => {
       const res = await inviteDelivery(result.inviteId);
@@ -55,7 +55,7 @@ export function InviteResult({
   async function resend() {
     setBusy(true);
     setError(null);
-    const res = await resendInvite(professionalId, number);
+    const res = await resendInvite(professionalId, number, result.channel);
     setBusy(false);
     if (!res.ok)
       return setError(res.code === "VALIDATION" ? "Confira o WhatsApp (com DDD)." : ERROR_MESSAGES[res.code as ErrorCode]);
@@ -73,7 +73,11 @@ export function InviteResult({
     }
   }
 
-  const failed = result.status === "failed" || delivery === "failed";
+  const waWanted = result.channel !== "email";
+  const emailSent = result.email?.status === "sent";
+  const waFailed = waWanted && (result.status === "failed" || delivery === "failed");
+  // Os dois canais: só "não chegou" quando nenhum saiu
+  const failed = waFailed && !emailSent;
   const offline = result.code === "WHATSAPP_OFFLINE";
   const view = deliveryView(delivery);
   const copyButton = (
@@ -98,12 +102,28 @@ export function InviteResult({
       <p className="text-xl font-bold">{failed ? "Não chegou" : "Convite enviado"}</p>
       {!failed ? (
         <>
-          <p className="flex items-center justify-center gap-2 text-sm font-semibold text-muted">
-            <DeliveryTicks ticks={view.ticks} />
-            {view.text} no WhatsApp de {name}
-          </p>
+          {waWanted && !waFailed ? (
+            <p className="flex items-center justify-center gap-2 text-sm font-semibold text-muted">
+              <DeliveryTicks ticks={view.ticks} />
+              {view.text} no WhatsApp de {name}
+            </p>
+          ) : null}
+          {waFailed ? (
+            <p className="text-sm font-semibold text-muted">O WhatsApp não chegou, mas o e-mail saiu.</p>
+          ) : null}
+          {emailSent ? (
+            <p className="text-sm font-semibold text-muted">Convite enviado para {result.email!.masked}</p>
+          ) : null}
           <button type="button" onClick={onDone} className={primary}>
             Pronto
+          </button>
+          {copyButton}
+        </>
+      ) : !waWanted ? (
+        <>
+          <p className="text-sm font-semibold text-muted">O e-mail não saiu. Tente de novo ou mande o link.</p>
+          <button type="button" disabled={busy} onClick={resend} className={primary}>
+            {busy ? "Enviando…" : "Reenviar e-mail"}
           </button>
           {copyButton}
         </>

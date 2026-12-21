@@ -3,6 +3,7 @@ import {
   AVATAR_COLORS,
   avatarColor,
   buildAvisos,
+  joinedAvisos,
   messageAvisos,
   publicBookingAvisos,
   publicBookingText,
@@ -122,5 +123,22 @@ describe("avatar da cliente", () => {
       { id: "p2", clientId: "c1", clientName: "Ana Souza", startsAt: new Date("2030-05-16T14:00:00-03:00"), awaitingOwner: true },
     ]);
     expect(a).toMatchObject({ id: "public-p2", tone: "warning", title: "Pedido pelo link: Ana, quinta 14h", approval: { appointmentId: "p2" } });
+  });
+});
+
+describe("entrou na equipe no sino", () => {
+  const now = new Date("2030-05-10T15:00:00Z");
+  const ago = (h: number) => new Date(now.getTime() - h * 3_600_000);
+  it("usado há 1 h vira aviso com o primeiro nome; há 73 h some", () => {
+    const avisos = joinedAvisos(
+      [
+        { id: "a", name: "Bia Souza", usedAt: ago(1) },
+        { id: "b", name: "Carla Lima", usedAt: ago(73) },
+      ],
+      now,
+    );
+    expect(avisos).toEqual([
+      expect.objectContaining({ id: "joined-a", title: "Bia entrou na equipe", href: "/equipe", tone: "success" }),
+    ]);
   });
 });

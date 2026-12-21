@@ -19,6 +19,8 @@ const show = (over: Partial<InviteSendResult>) =>
         url: "https://x/convite/t",
         whatsappUrl: "https://wa.me/5512981234567?text=oi",
         message: "oi",
+        channel: "whatsapp",
+        email: null,
         ...over,
       }}
       onDone={() => {}}
@@ -31,6 +33,11 @@ describe("resultado do convite", () => {
     expect(screen.getByText("Convite enviado")).toBeInTheDocument();
     expect(screen.getByRole("button", { name: "Pronto" })).toBeInTheDocument();
     expect(screen.getByRole("button", { name: "Copiar link" })).toBeInTheDocument();
+  });
+
+  it("e-mail enviado: mostra para onde saiu", () => {
+    show({ status: "sent", code: null, channel: "both", email: { status: "sent", masked: "b•••@gmail.com" } });
+    expect(screen.getByText("Convite enviado para b•••@gmail.com")).toBeInTheDocument();
   });
 
   it("não chegou: número editável e os três caminhos", () => {
