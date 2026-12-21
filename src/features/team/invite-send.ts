@@ -18,6 +18,9 @@ const salonRow = async (tenantId: string) => {
   return t;
 };
 
+/** Instância do WhatsApp do salão (null = sem WhatsApp conectado). */
+export const salonInstance = async (tenantId: string) => (await salonRow(tenantId))?.instance ?? null;
+
 /** O número é o do próprio estabelecimento (telefone comercial ou WhatsApp conectado)? */
 export async function isSalonPhone(tenantId: string, phoneE164: string): Promise<boolean> {
   const t = await salonRow(tenantId);

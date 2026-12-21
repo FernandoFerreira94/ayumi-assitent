@@ -35,13 +35,16 @@ import { mobileE164, setupModeOf, validateProfile, type Profile, type ProfileInp
 import {
   INVITE_COOKIE,
   INVITE_COOKIE_MAX_AGE,
+  inviteErrorCode,
   inviteMessage,
   inviteUrl,
   inviteWhatsappUrl,
+  isInviteCode,
   isInviteToken,
 } from "./invite";
 import { membersOf, membershipOf, writeMemberRole } from "./membership";
 import { acceptInvite, createOwnStudio } from "./invite-accept";
+import { issueInviteCode, verifyInviteCode } from "./invite-code";
 import { requireSession } from "@/lib/session";
 import { isEmailAllowed } from "@/lib/allowed-emails";
 import { canAs, ownAgendaId } from "./permissions";
@@ -383,6 +386,7 @@ export async function startInvite(token: string): Promise<ActionResult> {
   if (!prev) return fail("INVITE_INVALID");
   if (prev.state === "expired") return fail("INVITE_EXPIRED");
   if (prev.state === "used") return fail("INVITE_USED");
+  if (prev.state === "locked") return fail("INVITE_LOCKED");
   (await cookies()).set(INVITE_COOKIE, token, {
     httpOnly: true,
     sameSite: "lax",
@@ -398,15 +402,37 @@ async function salonName(tenantId: string): Promise<string | null> {
   return t?.name ?? null;
 }
 
+/** Pede o código do convite (botão da tela "Confirma que é você"). Só conta logada: corta abuso de envio. */
+export async function requestInviteCode(token: string): Promise<ActionResult<{ sentTo: string[] }>> {
+  await requireSession();
+  return issueInviteCode(token);
+}
+
+/** Erros em que a pessoa pode tentar de novo com o mesmo convite: o cookie fica. */
+const RETRY_CODES: ErrorCode[] = ["INVITE_CODE_WRONG", "INVITE_CODE_EXPIRED", "INVITE_CODE_REQUIRED"];
+
 /**
- * "Entrar na equipe": a pessoa logada confirma o convite. Tudo é conferido de novo no banco (existe, não usado,
- * não expirado, e-mail igual se o convite tem e-mail, conta sem salão). O cookie do convite sai, aceitando ou não.
+ * "Entrar na equipe": a pessoa logada confirma o convite. Convite com canal exige o código de 6 dígitos, conferido
+ * por esta conta antes de aceitar. Tudo é conferido de novo no banco (existe, não usado, não expirado, não travado,
+ * e-mail igual se o convite tem e-mail, conta sem salão). O cookie do convite sai, aceitando ou com erro final;
+ * com código errado ou vencido a pessoa tenta de novo.
  */
-export async function confirmInvite(token: string): Promise<ActionResult> {
+export async function confirmInvite(token: string, code?: string): Promise<ActionResult> {
   const session = await requireSession();
-  const r = await acceptInvite(token, session.user.id);
+  const prev = await teamInvitePreview(token);
+  let res: ActionResult = prev ? ok() : fail("INVITE_INVALID");
+  const stateErr = prev ? inviteErrorCode(prev.state) : null;
+  if (stateErr) res = fail(stateErr);
+  else if (prev?.channel) {
+    res = isInviteCode(code ?? "") ? await verifyInviteCode(token, code!, session.user.id) : fail("INVITE_CODE_REQUIRED");
+  }
+  if (res.ok) {
+    const r = await acceptInvite(token, session.user.id);
+    if (!r.ok) res = fail(r.code);
+  }
+  if (!res.ok && RETRY_CODES.includes(res.code)) return res;
   (await cookies()).delete(INVITE_COOKIE);
-  if (!r.ok) return fail(r.code);
+  if (!res.ok) return res;
   revalidatePath("/", "layout");
   return ok();
 }
