@@ -10,6 +10,7 @@ import { ERROR_MESSAGES } from "@/lib/errors";
  */
 const ALLOWED: Record<string, string> = {
   "payments/actions.ts:payoutAction": "só lê por onde o salão recebe (chip de forma de receber)",
+  "payments/actions.ts:pixKeyStatusAction": "só lê se quem recebe tem chave Pix (linha sob Receber o resto)",
   // Reativar o plano é feito por estas ações: não podem ser bloqueadas no "só consulta"
   "billing/actions.ts:*": "assinatura e plano: é por elas que a conta volta a funcionar",
   // Exportar e apagar os próprios dados continuam liberados durante os 90 dias
