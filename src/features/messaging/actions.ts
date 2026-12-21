@@ -22,6 +22,7 @@ import type { Actor } from "@/features/team/permissions";
 /** A conversa é de uma cliente que o login vê (profissional: só as dela). */
 const mayTalkTo = async (tx: Tx, me: Actor, clientId: string) => inClientScope(tx, clientId, await scopeFor(tx, me));
 import { loadAppointmentMessages, sendConfirmRequestNow, type AppointmentMessages } from "./appointment-messages";
+import { requestDepositNow } from "@/features/payments/request-deposit";
 import { sendBookingNow } from "./booking-send";
 
 const input = z.object({ clientId: z.string().uuid(), text: z.string().trim().min(1).max(MAX_MESSAGE) });
@@ -143,7 +144,13 @@ export async function loadChatClient(clientId: string): Promise<ActionResult<{ n
   }
 }
 
-const appointmentMessageInput = z.object({ id: z.string().uuid(), which: z.enum(["booking", "confirm"]) });
+const appointmentMessageInput = z
+  .object({
+    id: z.string().uuid(),
+    which: z.enum(["booking", "confirm", "deposit"]),
+    depositCents: z.number().int().positive().optional(),
+  })
+  .refine((v) => v.which !== "deposit" || v.depositCents !== undefined);
 
 /** Folha "Mensagens ao cliente" do cartão: o que já saiu, o que sai sozinho e a prévia de cada mensagem. */
 export async function loadAppointmentMessagesAction(
@@ -163,21 +170,23 @@ export async function loadAppointmentMessagesAction(
 }
 
 /**
- * "Enviar agora" da folha: mensagem de agendamento ou pedido de confirmação (1º aviso), com o texto da Central.
+ * "Enviar agora" da folha: agendamento, pedido de confirmação ou "Pedir sinal" (grava o valor e manda a cobrança).
  * Respeita o limite diário de mensagens manuais do estabelecimento (protege o número de bloqueio).
  */
 export async function sendAppointmentMessageAction(
   appointmentId: string,
-  which: "booking" | "confirm",
+  which: "booking" | "confirm" | "deposit",
+  depositCents?: number,
 ): Promise<ActionResult> {
   const writable = await writableOrReadOnly();
   if (!writable.ok) return fail("ACCOUNT_READ_ONLY");
   const { tenantId } = writable;
-  const p = appointmentMessageInput.safeParse({ id: appointmentId, which });
+  const p = appointmentMessageInput.safeParse({ id: appointmentId, which, depositCents });
   if (!p.success) return fail("VALIDATION");
   try {
     if (!(await mayActOnAppointment(writable, p.data.id))) return fail("FORBIDDEN");
     if (await withTenant(tenantId, (tx) => overDailyLimit(tx))) return fail("RATE_LIMITED");
+    if (p.data.which === "deposit") return await requestDepositNow(tenantId, p.data.id, p.data.depositCents!);
     return p.data.which === "booking"
       ? await sendBookingNow(tenantId, p.data.id)
       : await sendConfirmRequestNow(tenantId, p.data.id);

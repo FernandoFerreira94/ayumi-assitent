@@ -42,6 +42,7 @@ export const ERROR_MESSAGES = {
   PACKAGE_ALREADY_PAID: "Esse pacote já foi pago.",
   PACKAGE_LINK_NOT_SENT: "O link não saiu pelo WhatsApp. Confira a conexão do WhatsApp e toque em Reenviar link.",
   PACKAGE_NOT_PENDING: "Esse pacote não está mais aguardando pagamento.",
+  DEPOSIT_ALREADY_REQUESTED: "Este horário já tem sinal pedido. Use Cobrar sinal para mandar de novo.",
   PAY_NO_WAY:
     "Não deu para gerar a cobrança e não há chave Pix para mandar no lugar. Cadastre a chave Pix em Pagamentos e tente de novo.",
   NOT_FOUND: "Não encontramos esse item. Ele pode ter sido apagado.",

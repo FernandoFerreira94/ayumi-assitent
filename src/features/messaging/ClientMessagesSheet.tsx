@@ -14,9 +14,11 @@ import { READ_RECEIPT_NOTE, deliveryView, type Delivery, type DeliveryView } fro
 import { ChatSheet } from "./ChatSheet";
 import { DeliveryTicks } from "./ui/DeliveryTicks";
 import { PayoutChip } from "@/features/payments/ui/PayoutChip";
+import { PixKeyLine } from "@/features/payments/ui/PixKeyLine";
+import { RequestDepositItem } from "./ui/RequestDepositItem";
 import { SendButton, sentToast, type SendState } from "./ui/SendButton";
 
-type Which = "booking" | "confirm";
+type Which = "booking" | "confirm" | "deposit";
 
 /** "entregue", "lida", "enviada, ainda não entregue"... para o resumo da linha (depois do assunto). */
 function short(d: Delivery | null, g: "o" | "a"): string {
@@ -79,7 +81,7 @@ const chip = "inline-flex w-fit max-w-full items-center gap-1.5 rounded-full px-
 /**
  * "Mensagens ao cliente" no cartão do agendamento (03/12): mensagem de agendamento e pedido de confirmação (1º aviso)
  * com o texto da Central, dizendo o que já saiu, quando, se falhou e quando sai sozinho, e "Enviar agora"/"Reenviar"
- * (reenviar pede um 2º toque). WhatsApp desconectado, SAIR e limite diário explicam e não enviam.
+ * (reenviar pede um 2º toque). WhatsApp desconectado, SAIR e limite diário explicam e não enviam. "Pedir sinal" (21/12) quando o horário pendente não tem sinal pedido nem nada pago.
  */
 export function ClientMessagesSheet({
   id,
@@ -139,19 +141,29 @@ export function ClientMessagesSheet({
     if (next) load();
   }
 
-  function send(which: Which) {
-    const resend = which === "booking" ? !!data?.booking.sentLabel : !!data?.confirm.sentLabel;
+  function send(which: Which, depositCents?: number) {
+    const resend =
+      which === "booking" ? !!data?.booking.sentLabel : which === "confirm" ? !!data?.confirm.sentLabel : false;
     setAsking(null);
     setResult(null);
     setBusy(which);
     start(async () => {
-      const r = await sendAppointmentMessageAction(id, which).catch(() => null);
+      const r = await sendAppointmentMessageAction(id, which, depositCents).catch(() => null);
       setBusy(null);
       if (!r || !r.ok) {
         const code = r ? r.code : "NETWORK";
         setResult({ which, ok: false });
-        notify.error(code, code === "WHATSAPP_UNAVAILABLE" || code === "NETWORK" ? () => send(which) : undefined);
-        if (code === "WHATSAPP_OFFLINE" || code === "CLIENT_OPTED_OUT" || code === "MESSAGE_JUST_SENT") load();
+        notify.error(
+          code,
+          code === "WHATSAPP_UNAVAILABLE" || code === "NETWORK" ? () => send(which, depositCents) : undefined,
+        );
+        if (
+          code === "WHATSAPP_OFFLINE" ||
+          code === "CLIENT_OPTED_OUT" ||
+          code === "MESSAGE_JUST_SENT" ||
+          code === "DEPOSIT_ALREADY_REQUESTED"
+        )
+          load();
         return;
       }
       setResult({ which, ok: true });
@@ -259,7 +271,14 @@ export function ClientMessagesSheet({
                 />
                 <Item
                   which="confirm"
-                  extra={data.confirm.deposit ? <PayoutChip /> : null}
+                  extra={
+                    data.confirm.deposit ? (
+                      <div className="grid gap-1">
+                        {data.confirm.deposit.online ? <PayoutChip /> : null}
+                        <PixKeyLine has={data.pixKey} />
+                      </div>
+                    ) : null
+                  }
                   icon={data.confirm.deposit ? "pix" : "bell"}
                   tint="orange"
                   title={
@@ -271,7 +290,7 @@ export function ClientMessagesSheet({
                   }
                   hint={
                     data.confirm.deposit
-                      ? `Horário só reservado: falta o sinal de ${formatBRL(data.confirm.deposit.cents)}. Vai ${data.confirm.deposit.online ? "um link novo para pagar" : "a chave Pix"}.`
+                      ? `${data.confirm.confirmed ? "Horário confirmado" : "Horário só reservado"}: falta o sinal de ${formatBRL(data.confirm.deposit.cents)}. Vai ${data.confirm.deposit.online ? "um link novo para pagar" : "a chave Pix"}.`
                       : data.confirm.confirmed
                         ? `${first} já confirmou: vai só o lembrete`
                         : "1º aviso, com 1 Confirmado · 2 Reagendar · 3 Cancelar"
@@ -300,6 +319,19 @@ export function ClientMessagesSheet({
                   onAsk={setAsking}
                   onSend={send}
                 />
+                {data.request ? (
+                  <RequestDepositItem
+                    suggestedCents={data.request.suggestedCents}
+                    maxCents={data.request.maxCents}
+                    canSend={data.request.canSend}
+                    pixKey={data.pixKey}
+                    blocked={blocked}
+                    state={
+                      busy === "deposit" ? "sending" : result?.which === "deposit" ? (result.ok ? "done" : "failed") : "idle"
+                    }
+                    onSend={(cents) => send("deposit", cents)}
+                  />
+                ) : null}
                 {data.balance ? (
                   <div className="glass flex items-center gap-3 rounded-2xl px-4 py-3">
                     <p className="min-w-0 flex-1">
@@ -381,7 +413,7 @@ function Item({
   onSend,
   extra,
 }: {
-  which: Which;
+  which: Exclude<Which, "deposit">;
   icon: "calendar" | "bell" | "pix";
   tint: "lavender" | "orange";
   title: string;
@@ -398,7 +430,7 @@ function Item({
   blocked: boolean;
   onTogglePreview: () => void;
   onAsk: (w: Which | null) => void;
-  onSend: (w: Which) => void;
+  onSend: (w: Exclude<Which, "deposit">) => void;
   /** Linha a mais abaixo do título (ex.: por onde o sinal é recebido) */
   extra?: ReactNode;
 }) {

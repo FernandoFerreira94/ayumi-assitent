@@ -24,6 +24,7 @@ import { mainAction } from "./main-action";
 import { canMarkNoShow, noShowHint } from "./no-show";
 import type { PaymentView } from "./payment";
 import { PaymentSheet } from "./PaymentSheet";
+import { PixKeyLineFor } from "@/features/payments/ui/PixKeyLine";
 import { OnlineDepositStatus } from "@/features/payments/ui/OnlineDepositStatus";
 import { ScheduledLinkRow } from "@/features/payments/ui/ScheduledLinkRow";
 import { warnSync } from "./sync-warning";
@@ -328,6 +329,11 @@ export function AppointmentCard({
                   : "Mudar"}
           </span>
         </PaymentSheet>
+      ) : null}
+      {payment?.state === "deposit" && !stalePaid && status !== "cancelled" && status !== "no_show" ? (
+        <div className="-mt-1 px-3">
+          <PixKeyLineFor appointmentId={id} />
+        </div>
       ) : null}
       {payment?.state === "deposit_requested" && !stalePaid && status === "pending_confirmation" ? (
         <ScheduledLinkRow key={`${id}-${startMs}`} appointmentId={id} date={date} onChanged={() => setLinkSent((n) => n + 1)} />

@@ -53,3 +53,6 @@ export function payoutLabel(p: Payout): string {
 
 /** Precisa de atenção (nada configurado ou conta caiu): o chip vira aviso e leva a Pagamentos. */
 export const payoutNeedsSetup = (p: Payout) => p.kind === "none" || p.kind === "mercadopago_off";
+
+/** Tem chave Pix para mandar na cobrança? Uma verdade só para a tela e para o envio. */
+export const hasPixKey = (t: { pixKey?: string | null } | null | undefined): boolean => !!t?.pixKey?.trim();

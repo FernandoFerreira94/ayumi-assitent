@@ -23,14 +23,16 @@ import { payLinkUrl } from "./urls";
 export const WARN_MIN_LEAD_MS = 6 * 3_600_000;
 
 export const unpaidWarningText = (
-  a: { client: string; cents: number; service: string; startsAt: Date; full?: boolean },
+  a: { client: string; cents: number; service: string; startsAt: Date; full?: boolean; confirmed?: boolean },
   url: string,
   now: Date,
 ) => {
   const word = depositWord(a.full === true).noun;
   return [
     `Oi, ${firstName(a.client)}! Ainda não recebi o ${word} de ${formatBRL(a.cents)} do seu horário de ${a.service} ${slotLabel(a.startsAt, now)}.`,
-    `Sem o ${word}, o horário pode ser liberado para outra pessoa. Para garantir, pague por aqui:`,
+    a.confirmed
+      ? `Seu horário continua confirmado. Para acertar o ${word}, pague por aqui:`
+      : `Sem o ${word}, o horário pode ser liberado para outra pessoa. Para garantir, pague por aqui:`,
     url,
   ].join("\n");
 };
@@ -70,6 +72,7 @@ export async function sendUnpaidDepositWarnings(
       optedOut: clients.optedOutAt,
       service: serviceLabel,
       startsAt: appointments.startsAt,
+      status: appointments.status,
       requested: appointments.depositRequestedCents,
       price: appointments.priceCents,
       paid: paidCentsSql,
@@ -114,7 +117,7 @@ export async function sendUnpaidDepositWarnings(
         const charge = await openCharge(sp, c.appointmentId, now);
         // Sem link possível (menos de 30 min de prazo, sinal coberto): só o responsável
         if (!charge) return "owner" as const;
-        const text = unpaidWarningText({ ...c, cents: charge.amountCents, full }, payLinkUrl(charge.linkToken), now);
+        const text = unpaidWarningText({ ...c, cents: charge.amountCents, full, confirmed: c.status === "confirmed" }, payLinkUrl(charge.linkToken), now);
         let res: { id: string | null };
         try {
           res = await port.sendNotice(c.phone!, buildNotice("link_vencido", text, noticeVars(c, now)));

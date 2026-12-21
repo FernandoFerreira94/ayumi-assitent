@@ -98,6 +98,8 @@ export type MessageData = {
     /** O link sai só nesse dia (agendado): a mensagem avisa quando chega, sem Pix nem link */
     laterAt?: Date | null;
   } | null;
+  /** Horário já confirmado: o aviso de sinal não diz "ainda não foi confirmado" nem ameaça liberar o horário */
+  confirmed?: boolean;
   /** Já pago ao agendar ("Já recebi"): vira uma linha "✅ Sinal recebido" / "✅ Pagamento recebido" */
   paid?: { cents: number; full: boolean } | null;
   /** Sessão de pacote deste horário ("3 de 6"): vira uma linha sutil (Ajustes > Mensagens liga/desliga) */
@@ -310,16 +312,30 @@ export const DEFAULT_DEPOSIT_DUE =
 export const DEFAULT_DEPOSIT_DUE_FULL =
   "Oi! Seu horário de {servico} {dia} às {hora} está reservado, mas ainda não foi confirmado: falta o pagamento de {sinal}.\nSem o pagamento, o horário pode ser liberado para outra pessoa.";
 
+/** Sinal pedido depois que o horário já estava confirmado (nada de "reservado" nem de liberar o horário). */
+export const DEFAULT_DEPOSIT_DUE_CONFIRMED =
+  "Oi! Seu horário de {servico} {dia} às {hora} está confirmado. Falta só o {palavra} de {sinal}.";
+
 /** Como pagar, depois do texto do sinal pendente (fora do texto editável). */
-export function depositDueLines(d: NonNullable<MessageData["deposit"]>): string {
+export function depositDueLines(d: NonNullable<MessageData["deposit"]>, confirmed = false): string {
   if (d.payUrl)
-    return [`Pague por Pix ou cartão: ${d.payUrl}`, "O horário confirma sozinho quando o pagamento cair."].join("\n");
+    return [
+      `Pague por Pix ou cartão: ${d.payUrl}`,
+      confirmed ? "Assim que o pagamento cair, eu registro por aqui." : "O horário confirma sozinho quando o pagamento cair.",
+    ].join("\n");
   const pix = d.pixKey?.trim();
   return pix ? [`Pix: ${pix}`, "Depois é só mandar o comprovante por aqui."].join("\n") : "";
 }
 
 /** Aviso de sinal pendente (Central: "Sinal pendente"). `salon.template` = o texto da dona para esta mensagem. */
 export function depositDueText(a: MessageData, now: Date, salon: SalonMessageOpts = {}): string {
+  // Confirmado: texto próprio (o da dona fala de reserva e de liberar o horário, o que não vale aqui)
+  if (a.confirmed) {
+    const word = depositWord(a.deposit?.full === true).noun;
+    const t = fill(DEFAULT_DEPOSIT_DUE_CONFIRMED.replace("{palavra}", word), a, salon, dayWord(a.startsAt, now));
+    const how = a.deposit?.cents ? depositDueLines(a.deposit, true) : "";
+    return how ? `${t}\n\n${how}` : t;
+  }
   const standard = a.deposit?.full ? DEFAULT_DEPOSIT_DUE_FULL : DEFAULT_DEPOSIT_DUE;
   const text = fill(salon.template?.trim() || standard, a, salon, dayWord(a.startsAt, now));
   const how = a.deposit?.cents ? depositDueLines(a.deposit) : "";
