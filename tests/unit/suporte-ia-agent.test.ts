@@ -220,6 +220,25 @@ describe("runSupportAgent", () => {
     expect(toText(output)).not.toMatch(/R\$\s?\d/);
   });
 
+  describe("valor da conta da própria pessoa", () => {
+    const paid = async (text: string) => {
+      const { deps } = setup([tool("ver_pagamentos"), final({ kind: "reply", text })]);
+      vi.mocked(deps.tools.payments).mockResolvedValue([
+        { date: "2026-12-10", amountCents: 3990, status: "pago", method: "cartao" },
+        { date: "2026-11-10", amountCents: 123400, status: "pago", method: "pix" },
+      ]);
+      return toText((await runSupportAgent(input(owner, "meu pagamento caiu?"), deps)).output);
+    };
+
+    it.each(["Caiu sim! R$ 39,90 no dia 10/12 😊", "Foram R$ 39,90 e R$ 1.234,00.", "Foram R$\u00a01.234 no Pix."])("sai: %s", async (text) => {
+      expect(await paid(text)).toBe(text);
+    });
+
+    it("um valor que a consulta não trouxe bloqueia a resposta", async () => {
+      expect(await paid("Caiu R$ 39,90. O anual sai por R$ 299,00.")).not.toMatch(/R\$/);
+    });
+  });
+
   it("corta reply em 600 caracteres", async () => {
     const { deps } = setup([final({ kind: "reply", text: "a".repeat(900) })]);
     const { output } = await runSupportAgent(input(owner), deps);

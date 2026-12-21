@@ -199,10 +199,28 @@ function strings(v: unknown): Record<string, string> {
   return Object.fromEntries(Object.entries(v).filter((e): e is [string, string] => typeof e[1] === "string"));
 }
 
-const safeReply = (text: string) => sanitizeOutput({ text: text.trim().slice(0, REPLY_MAX), handoff: false, video: null }).text;
+/** Valores em reais escritos no texto, em centavos ("R$ 1.234,50" → 123450). */
+const centsIn = (text: string) =>
+  Array.from(text.matchAll(/R\$\s?(\d[\d.]*)(?:,(\d{2}))?/g), (m) => Number(m[1].replace(/\./g, "")) * 100 + Number(m[2] ?? 0));
+
+/**
+ * Preço de plano segue bloqueado por `sanitizeOutput`; só passam valores que vieram da conta da própria pessoa
+ * (`accountCents`). Sem isto, "seu pagamento de R$ 39,90 caiu" viraria "os valores estão sendo atualizados".
+ */
+function safeReply(raw: string, accountCents: ReadonlySet<number>): string {
+  const text = raw.trim().slice(0, REPLY_MAX);
+  if (centsIn(text).every((c) => accountCents.has(c))) return text;
+  return sanitizeOutput({ text, handoff: false, video: null }).text;
+}
+
+/** Valores devolvidos pelas consultas de conta, para liberar na resposta. */
+function amountsOf(tool: string, r: ToolResult): number[] {
+  if (!r.ok || (tool !== "ver_conta" && tool !== "ver_pagamentos")) return [];
+  return Array.from(JSON.stringify(r.data).matchAll(/"amountCents":(\d+)/g), (m) => Number(m[1]));
+}
 
 /** Valida a saída final do modelo; qualquer coisa fora das três formas é `null`. */
-export function parseAgentOutput(raw: string): AgentOutput | null {
+export function parseAgentOutput(raw: string, accountCents: ReadonlySet<number> = new Set()): AgentOutput | null {
   const start = raw.indexOf("{");
   const end = raw.lastIndexOf("}");
   if (start < 0 || end <= start) return null;
@@ -218,7 +236,7 @@ export function parseAgentOutput(raw: string): AgentOutput | null {
   }
   if (v.kind === "reply") {
     if (typeof v.text !== "string" || !v.text.trim()) return null;
-    return { kind: "reply", text: safeReply(v.text) };
+    return { kind: "reply", text: safeReply(v.text, accountCents) };
   }
   if (v.kind === "handoff") {
     if (typeof v.reason !== "string" || !HANDOFF_REASONS.has(v.reason)) return null;
@@ -228,10 +246,10 @@ export function parseAgentOutput(raw: string): AgentOutput | null {
   return null;
 }
 
-/** Texto que vai para a pessoa. */
+/** Texto que vai para a pessoa. O de `reply` já saiu conferido de `parseAgentOutput`. */
 export function toText(o: AgentOutput): string {
   if (o.kind === "template") return renderTemplate(o.id, o.fields);
-  if (o.kind === "reply") return safeReply(o.text);
+  if (o.kind === "reply") return o.text;
   return renderTemplate("passei_para_equipe", {});
 }
 
@@ -281,6 +299,7 @@ export async function runSupportAgent(
   // Cópia: as ferramentas internas podem trocar estúdio/verificação só dentro desta mensagem
   const ctx: ToolContext = { ...input.ctx, sender: input.ctx.sender };
   const used: string[] = [];
+  const accountCents = new Set<number>();
   const usage: Usage = { input: 0, output: 0, cacheRead: 0, cacheWrite: 0 };
   const messages = toMessages(input.history, input.text);
   let output: AgentOutput | null = null;
@@ -304,7 +323,7 @@ export async function runSupportAgent(
       const calls = res.content.filter((b): b is Extract<ModelBlock, { type: "tool_use" }> => b.type === "tool_use");
       if (!calls.length) {
         const textOut = res.content.flatMap((b) => (b.type === "text" ? [b.text] : [])).join("");
-        output = parseAgentOutput(textOut);
+        output = parseAgentOutput(textOut, accountCents);
         failed = !output;
         break;
       }
@@ -317,6 +336,7 @@ export async function runSupportAgent(
       for (const c of calls) {
         used.push(c.name);
         const r = await runAgentTool(c.name, c.input, ctx, deps);
+        for (const cents of amountsOf(c.name, r)) accountCents.add(cents);
         results.push({ type: "tool_result", tool_use_id: c.id, content: JSON.stringify(r.data), is_error: !r.ok });
       }
       messages.push({ role: "user", content: results });
