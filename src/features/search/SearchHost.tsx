@@ -285,7 +285,9 @@ export function SearchHost() {
             e.preventDefault();
             opener.current?.focus();
           }}
-          className="sheet fixed inset-x-0 bottom-0 top-[max(env(safe-area-inset-top),12px)] z-50 mx-auto flex max-w-[640px] flex-col rounded-t-[28px] px-4 pt-3 outline-none"
+          // Ancorada só no fim (altura, não `top`): com o teclado aberto o globals.css sobe a folha pela altura do
+          // teclado e limita a altura à área visível; presa no topo, o campo de busca saía por cima da tela
+          className="sheet fixed inset-x-0 bottom-0 h-[calc(100dvh-max(env(safe-area-inset-top),12px))] z-50 mx-auto flex max-w-[640px] flex-col rounded-t-[28px] px-4 pt-3 outline-none"
         >
           <Drawer.Title className="sr-only">Buscar no Bubbly</Drawer.Title>
           <Drawer.Description className="sr-only">Escreva o que procura e abra a tela, seção ou folha direto.</Drawer.Description>
