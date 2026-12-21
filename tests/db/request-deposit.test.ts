@@ -143,4 +143,24 @@ d("Pedir sinal depois de agendar (Postgres real)", () => {
     const [{ id: other }] = await admin`insert into tenants (name) values ('Outro') returning id`;
     expect(await (await core()).requestDepositNow(other, id, 2400, now)).toMatchObject({ ok: false, code: "NOT_FOUND" });
   });
+
+  it("folha oferece Pedir sinal com a % do estabelecimento e diz se tem chave Pix", async () => {
+    await admin`update tenants set deposit_pct = 50 where id = ${T}`;
+    const id = await appt();
+    const { loadAppointmentMessages } = await import("@/features/messaging/appointment-messages");
+    const m = await loadAppointmentMessages(T, id, now);
+    expect(m.ok && m.data.request).toEqual({ suggestedCents: 4000, maxCents: 8000, canSend: true });
+    expect(m.ok && m.data.pixKey).toBe(true);
+    await admin`update tenants set pix_key = null where id = ${T}`;
+    const off = await loadAppointmentMessages(T, id, now);
+    expect(off.ok && off.data.request).toMatchObject({ canSend: false });
+    expect(off.ok && off.data.pixKey).toBe(false);
+  });
+
+  it("horário confirmado não oferece Pedir sinal", async () => {
+    const id = await appt(50, "confirmed");
+    const { loadAppointmentMessages } = await import("@/features/messaging/appointment-messages");
+    const m = await loadAppointmentMessages(T, id, now);
+    expect(m.ok && m.data.request).toBeNull();
+  });
 });
