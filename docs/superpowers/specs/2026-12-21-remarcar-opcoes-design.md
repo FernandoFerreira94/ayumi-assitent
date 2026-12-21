@@ -38,5 +38,5 @@ Não-objetivos: bloquear horários enquanto a cliente não responde; IA nova (a 
 
 ## Banco
 
-- Migration `0153_reschedule_offers.sql`: tabela `reschedule_offers` (id, tenant_id, appointment_id, slots jsonb `[{startsAt, endsAt}]`, status `open|accepted|chosen|expired|replaced`, chosen_index int null, question_at, question_external_id, created_by, created_at) com RLS no padrão das outras tabelas por tenant e índices em (tenant_id, appointment_id) e (status, question_at); coluna `tenants.reschedule_offer_auto boolean not null default true`.
+- Migration `0155_reschedule_offers.sql`: tabela `reschedule_offers` (id, tenant_id, appointment_id, slots jsonb `[{startsAt, endsAt}]`, status `open|accepted|chosen|expired|replaced`, chosen_index int null, question_at, question_external_id, created_by, created_at) com RLS no padrão das outras tabelas por tenant e índices em (tenant_id, appointment_id) e (status, question_at); coluna `tenants.reschedule_offer_auto boolean not null default true`.
 - Migration só local até o OK do Fernando para produção.

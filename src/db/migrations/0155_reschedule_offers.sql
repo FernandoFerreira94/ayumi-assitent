@@ -1,4 +1,4 @@
--- 0153 · Remarcar com opções para a cliente: a profissional manda até 4 horários e a cliente responde com o número.
+-- 0155 · Remarcar com opções para a cliente: a profissional manda até 4 horários e a cliente responde com o número.
 --   reschedule_offers          uma oferta por envio; `slots` guarda os horários [{startsAt, endsAt}] em ISO.
 --   tenants.reschedule_offer_auto  true = a escolha da cliente remarca sozinha (padrão); false = só avisa a profissional.
 CREATE TABLE reschedule_offers (

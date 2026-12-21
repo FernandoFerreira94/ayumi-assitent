@@ -13,7 +13,7 @@
 ## Global Constraints
 
 - Roda depois do plano `2026-12-21-cancelar-pelo-whatsapp.md`, na mesma branch (`RescheduleOptions.tsx` e `inbound.ts` já mudaram lá).
-- Migration `0153_reschedule_offers.sql`, só em banco local de teste. Nunca usar o `DATABASE_URL` do `.env.local` (produção).
+- Migration `0155_reschedule_offers.sql`, só em banco local de teste. Nunca usar o `DATABASE_URL` do `.env.local` (produção).
 - Textos exatos do spec (mensagem da oferta, rótulos "Perguntar à cliente (N horários)", "Remarcar direto", "Remarcar sozinho", "Me avisar para eu decidir").
 - Máximo 4 horários por oferta; janela de 12 h (`ANSWER_WINDOW_HOURS`).
 - UI com tokens do projeto (sem cor solta), seguindo a prancha.
@@ -40,7 +40,7 @@
 
 ### Task 2: banco e regras puras da oferta
 
-**Files:** Create `src/db/migrations/0153_reschedule_offers.sql` (+ entrada no journal do drizzle, se o projeto usar), Modify `src/db/schema.ts`, Create `src/features/reschedule-offers/rules.ts`. Test `tests/unit/reschedule-offers-rules.test.ts`, `tests/db/rls-*.test.ts` existente (incluir a tabela, se houver lista).
+**Files:** Create `src/db/migrations/0155_reschedule_offers.sql` (+ entrada no journal do drizzle, se o projeto usar), Modify `src/db/schema.ts`, Create `src/features/reschedule-offers/rules.ts`. Test `tests/unit/reschedule-offers-rules.test.ts`, `tests/db/rls-*.test.ts` existente (incluir a tabela, se houver lista).
 
 **Interfaces:** Produces em `rules.ts`:
 - `offerText(service: string, slots: Date[], now: Date): string` (texto exato do spec; dia como "Qui 24/12").
@@ -75,4 +75,4 @@
 ### Task 5: fechamento
 
 - [ ] Suíte unit + db tocados verdes; `graphify update .`; ficha de mensagens/agenda em `docs/modulos/` (tabela nova, worker, regra da resposta).
-- [ ] Commit, push, atualizar o PR rascunho da branch com a parte nova e o aviso de que a migration 0153 precisa ir para produção antes do merge.
+- [ ] Commit, push, atualizar o PR rascunho da branch com a parte nova e o aviso de que a migration 0155 precisa ir para produção antes do merge.

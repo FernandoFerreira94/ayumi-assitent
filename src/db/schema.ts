@@ -1661,7 +1661,7 @@ export const waitlistOffers = pgTable(
 
 export type RescheduleOfferStatus = "open" | "accepted" | "chosen" | "expired" | "replaced";
 
-/** Oferta de horários para remarcar (0153): a cliente responde com o número de um deles. */
+/** Oferta de horários para remarcar (0155): a cliente responde com o número de um deles. */
 export const rescheduleOffers = pgTable(
   "reschedule_offers",
   {
