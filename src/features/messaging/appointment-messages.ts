@@ -14,6 +14,8 @@ import { DEFAULT_REMINDER_HOURS, reminderText } from "@/features/reminders/core"
 import { sendDepositDue } from "@/features/reminders/deposit-due";
 import { depositDueText, isDepositDue, noticeVars, type MessageData } from "@/features/reminders/text";
 import { mpEnabled } from "@/features/payments/accounts";
+import { depositOffer } from "@/features/payments/deposit-request";
+import { hasPixKey } from "@/features/payments/payout";
 import { mapLinkUrl } from "@/features/salon/map-link";
 import { owedCentsSql, paidCentsSql } from "@/features/wallet/core";
 import { packageBalanceText } from "@/features/wallet/package-text";
@@ -35,6 +37,13 @@ export type AppointmentMessages = {
   whatsapp: WhatsAppState;
   /** Cliente respondeu SAIR */
   optedOut: boolean;
+  /** Quem recebe este atendimento tem chave Pix (linha embaixo de "Pedir sinal" e "Cobrar sinal") */
+  pixKey: boolean;
+  /**
+   * "Pedir sinal": horário pendente, futuro, sem sinal pedido e sem nada pago. Valor sugerido = % de Ajustes ›
+   * Pagamentos sobre o que a cliente deve. `canSend` = há como cobrar (chave Pix ou Mercado Pago). null = não oferece.
+   */
+  request: { suggestedCents: number; maxCents: number; canSend: boolean } | null;
   booking: {
     sentLabel: string | null;
     /** Situação no WhatsApp (tiques); null = mensagem antiga ou sem registro na conversa */
@@ -71,6 +80,7 @@ async function loadRow(tenantId: string, appointmentId: string) {
       packageLine: tenants.packageLine,
       pixKey: tenants.pixKey,
       depositMode: tenants.depositMode,
+      depositPct: tenants.depositPct,
       depositTemplate: tenants.depositDueTemplate,
       first: tenants.firstReminder,
       hours: tenants.reminderHours,
@@ -206,6 +216,21 @@ export async function loadAppointmentMessages(
     client: firstName(a.client),
     whatsapp: t?.connected ? whatsapp : "other",
     optedOut: !!a.optedOut,
+    pixKey: hasPixKey(t),
+    request: (() => {
+      const offer = depositOffer(
+        {
+          status: a.status,
+          startsAt: a.startsAt,
+          requestedCents: a.depositRequestedCents,
+          paidCents: a.paidCents,
+          owedCents: a.owedCents,
+        },
+        t?.depositPct ?? 30,
+        now,
+      );
+      return offer && { ...offer, canSend: hasPixKey(t) || onlineDeposit(t) };
+    })(),
     booking: {
       sentLabel: a.bookingSentAt ? whenLabel(a.bookingSentAt, now) : null,
       delivery: delivery(a.bookingSentAt),

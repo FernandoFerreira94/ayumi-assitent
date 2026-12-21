@@ -59,6 +59,8 @@ describe("resumo da linha Mensagens ao cliente", () => {
     client: "Ana",
     whatsapp: "open" as AppointmentMessages["whatsapp"],
     optedOut: false,
+    pixKey: true,
+    request: null,
     booking: { sentLabel: "hoje às 20:18", delivery: "sent", retryLabel: null, preview: null },
     confirm: { confirmed: false, sentLabel: null, delivery: null, autoLabel: "06/12 às 10:30", preview: "", deposit: null },
     balance: null,
