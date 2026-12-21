@@ -1,6 +1,6 @@
 # Bolha (mascote, IA do WhatsApp do salão e bot da Bubbly)
 
-**Atualizado em 07/12/2026 (main em #384).** Ficha única de tema: junta o que antes estava em duas fichas. Só fatos conferidos no código da `main`; o que é só plano vem marcado. Detalhes de leitura de respostas em [whatsapp.md](whatsapp.md), [lembretes.md](lembretes.md) e [avisos-push.md](avisos-push.md).
+**Atualizado em 14/12/2026 (Parte B: base de suporte).** Ficha única de tema: junta o que antes estava em duas fichas. Só fatos conferidos no código da `main`; o que é só plano vem marcado. Detalhes de leitura de respostas em [whatsapp.md](whatsapp.md), [lembretes.md](lembretes.md) e [avisos-push.md](avisos-push.md).
 
 **Legenda de status:** **No ar** = código na `main`. **Só no Empresa** = apenas em `origin/claude/empresa`. **Planejado** = decisão ou texto de produto, não está no código.
 
@@ -134,7 +134,11 @@ Conferido com a main em #384 (07/12/2026). Spec: `docs/superpowers/specs/2026-12
 ## O que o bot faz
 
 - Responde só a quem escreveu primeiro (nunca inicia conversa). Tom leve e próximo, frases curtas, no máximo um emoji.
-- Fala só da Bubbly, com base fixa (`knowledge.ts`): o que é, funções, planos, grátis até 31/12 e 7 dias de teste a partir de 01/01, como começar, perguntas frequentes e o que o produto **não** faz (nota fiscal, maquininha, mensagem em massa, ligação).
+- Atende dois públicos (14/12): quem já usa a Bubbly (suporte: onde fica cada função, passos para os problemas comuns, chama uma pessoa no que é de conta) e quem quer conhecer.
+- Fala só da Bubbly, com base fixa (`knowledge.ts`): o que é, funções e onde ficam no app, como resolver os problemas comuns, planos com os preços de `billing/plans.json`, teste grátis de `launch.ts` + `billing/trial.ts` (7 dias desde 17/12), perguntas frequentes e o que o produto **não** faz (nota fiscal, maquininha, mensagem em massa, ligação, Agenda automática).
+- **Só vê a conta de quem vinculou o número** (código gerado no app, ver "Vínculo com a conta"), e só para leitura. Cobrança, pagamento, acesso, dados ou erro vai para uma pessoa (`handoff`).
+- **Agenda automática:** o agente que agenda é outro projeto, ainda não desenvolvido. Com `AUTO_AGENDA_LIVE = false` (`knowledge.ts`) o bot diz "em desenvolvimento", sem preço nem data.
+- Nunca diz que o app é novo nem "estamos lançando" (pedido do Fernando, 14/12): vende pelas dores.
 - Manda um dos 3 vídeos (Simples, Agenda automática, Empresa) **só quando a pessoa pede**. Sem URL de vídeo configurada, manda o link do site.
 - Primeira resposta a um número novo traz o aviso: "Sou a Bolha, assistente virtual da Bubbly. Para parar, mande PARAR."
 - Não ouve áudio nem vê imagem: pede para escrever e oferece o menu.
@@ -144,14 +148,15 @@ Conferido com a main em #384 (07/12/2026). Spec: `docs/superpowers/specs/2026-12
 1. Rota `api/whatsapp/bolha/route.ts`: sem `BOLHA_INSTANCE` responde 404; instância diferente ou token errado = 401; eventos que não são texto de pessoa (entrega, grupo) = 200 ignorado.
 2. Mensagem repetida (mesmo id da Evolution) = nada sai.
 3. `PARAR` grava opt-out e confirma; com opt-out o bot fica calado até `VOLTAR`.
+3a. Código de vínculo (6 dígitos, gerado no app) ou `DESVINCULAR`: resposta fixa, sem IA, vale até com atendimento humano (ver "Vínculo com a conta").
 4. Contato em atendimento humano (`human_until` no futuro): grava a mensagem, avisa a equipe por push e **não responde**.
 5. Comando sem IA (`commands.ts`): `MENU`/número 1 a 6, `ATENDENTE`/"falar com pessoa", pedido de vídeo. Vídeo sem plano claro pergunta qual dos 3. Valem sempre, mesmo com a IA fora do ar.
 6. Mídia = resposta fixa pedindo texto.
 7. Limite estourado = menu numerado.
-8. Senão, Haiku (`reply.ts`) com a base fixa em cache e as últimas 10 mensagens. Falha, timeout (8 s), sem chave ou saída fora do formato = menu numerado.
+8. Senão, Haiku (`reply.ts`) com a base fixa em cache e as últimas 10 mensagens. Número vinculado: o Haiku recebe o nome da conta (como dado) e 3 consultas só de leitura, no máximo 2 rodadas. Falha, timeout (8 s), sem chave ou saída fora do formato = menu numerado.
 9. Pausa de 1 a 3 s antes de cada envio (ritmo de gente, para o número não parecer disparo).
 
-Menu numerado (reserva, `menu.ts`): 1 O que é a Bubbly, 2 Planos e valores, 3 Teste grátis, 4 Vídeo, 5 Lembretes pelo WhatsApp, 6 Falar com uma pessoa.
+Menu numerado (reserva, `menu.ts`): 1 O que é a Bubbly, 2 Planos e valores, 3 Teste grátis, 4 Vídeo, 5 Ajuda com o app (já uso a Bubbly), 6 Falar com uma pessoa.
 
 ## Quem decide: bot, equipe ou a pessoa
 
@@ -172,7 +177,8 @@ Não existe tela de aprovação nem de liberação da dona para a Bolha da Bubbl
 
 - 30 respostas com IA por telefone por dia (fuso de São Paulo) e teto global `BOLHA_DAILY_AI_CAP` (padrão 2.000). Depois disso, menu numerado. Contagem no Postgres, nunca em memória.
 - `max_tokens` 350, texto de saída até 600 caracteres, mensagem da pessoa cortada em 1.000 caracteres antes do modelo, saída JSON validada (`parseBolhaOutput`).
-- Enquanto `PLANS_BOLHA.pending` for `true`, nenhum valor em reais sai: a regra do prompt e a rede de segurança `sanitizeOutput` trocam preço por "os valores estão sendo atualizados". Hoje o campo **segue `true`** no código.
+- Preços: `PLANS_BOLHA` é gerado de `billing/plans.json` (fonte única) e está com `pending: false` desde 14/12. Com `pending: true` nenhum valor em reais sai (regra do prompt + `sanitizeOutput`), para quando a tabela estiver em revisão.
+- Log `bolha_reply` com `inTokens`, `outTokens`, `cacheRead`, `cacheWrite` (custo e conferência do cache), sem texto nem telefone.
 - Log sem texto de conversa nem telefone (só `bolha_reply` com `handoff` e `video`, e falhas por código).
 - Guarda de 90 dias (`purgeBolha`, chamada por `retention/run.ts`): apaga mensagens antigas e contatos sem mensagem.
 - Nunca citar o Fernando como fundador ou referência (regra da marca, vale no prompt).
@@ -189,9 +195,16 @@ Não existe tela de aprovação nem de liberação da dona para a Bolha da Bubbl
 8. Pediu pessoa ou o modelo não sabe: a Bolha diz que vai chamar alguém, fica calada por 12 h e a equipe recebe push.
 9. Vídeo só sai se a pessoa pediu; sem arquivo gravado, manda o link do site.
 
+## Vínculo com a conta (no código, 15/12; tela ainda não feita)
+
+- A dona ou o gerente gera um código de 6 dígitos no app (`bolha/actions.ts`: `createBolhaLinkCode`, `listBolhaLinks`, `unlinkBolhaPhone`; tela planejada em Ajustes > Ajuda e suporte > Vincular WhatsApp, `LINK_UI_LIVE = false` até ela existir) e manda no WhatsApp da Bubbly.
+- Código: uso único, vale 10 min, guardado só como HMAC (`BETTER_AUTH_SECRET`), no máximo 5 por hora por conta. Telefone trava depois de 5 erros na hora.
+- Vínculo: um telefone por conta, vale 90 dias; `DESVINCULAR` no WhatsApp ou Desvincular no app tira. Conta encerrada não é consultada.
+- Consultas (`account-rules.ts`, `account-tools.ts`), sem parâmetro (a conta vem do vínculo, nunca do modelo): `estado_whatsapp`, `plano_e_teste` (sem valores), `mensagens_com_falha` (só contagem dos últimos 7 dias). Nada de agenda, clientes, nomes ou telefones.
+
 ## Quais módulos lê e escreve
 
-Nenhum módulo do salão. A Bolha da Bubbly **não** lê agenda, vagas, clientes, serviços, carteira/Pix nem lembretes, e não escreve em nenhum deles. O que ela sabe desses módulos é só texto fixo em `knowledge.ts` ("o que a Bubbly faz").
+Nenhum módulo do salão é escrito. A Bolha da Bubbly **não** lê agenda, vagas, clientes, serviços nem carteira/Pix. Com número vinculado, lê só o estado do WhatsApp, a situação do plano (`billing/view.loadPlanView`) e a contagem de mensagens que saíram e falharam. O que ela sabe desses módulos é só texto fixo em `knowledge.ts` ("o que a Bubbly faz").
 
 Usa de fora: `messaging/replies.parseUpsert` (ler o webhook), `messaging/evolution.messagingForInstance` (enviar texto e vídeo, `sendVideo`), `messaging/webhook-url.isValidWebhookToken` (mesmo HMAC por instância dos salões), `admin/alerts.notifyAdmins` e `push/webpush` (aviso à equipe), `retention/run` (limpeza), `lib/log`.
 
@@ -199,7 +212,8 @@ Usa de fora: `messaging/replies.parseUpsert` (ler o webhook), `messaging/evoluti
 
 - `src/features/bolha/`: `handle.ts` (orquestrador, dependências injetadas), `commands.ts` (PARAR/VOLTAR/ATENDENTE/vídeo/menu), `menu.ts` (textos fixos e menu), `knowledge.ts` (base fixa, `PLANS_BOLHA`, `priceLine`), `reply.ts` (Haiku), `store.ts` (Postgres, `purgeBolha`), `types.ts`.
 - `src/app/api/whatsapp/bolha/route.ts` (webhook).
-- Migration `src/db/migrations/0111_bolha.sql`.
+- `link-rules.ts`, `link.ts` (vínculo), `account-rules.ts`, `account-tools.ts` (consultas), `actions.ts` (app).
+- Migrations `src/db/migrations/0111_bolha.sql` e `0152_bolha_links.sql`.
 - Docs: `docs/bolha/roteiros-videos.md`, `docs/CONFIGURACAO.md`.
 
 ## Dados
@@ -207,6 +221,7 @@ Usa de fora: `messaging/replies.parseUpsert` (ler o webhook), `messaging/evoluti
 - `bolha_contacts(phone pk, first_seen_at, last_message_at, opted_out_at, human_until)`.
 - `bolha_messages(id pk, phone, role in|out, kind, text, created_at)`; `kind` de saída: `ai`, `menu`, `fixed`, `video`. Entrada usa o id do WhatsApp (evita gravar duas vezes); saída usa `out:<uuid>`.
 - Tabelas da plataforma, sem salão: RLS ligado **sem política** e sem GRANT ao `app_user`; só o servidor (dono do banco) lê e escreve.
+- `bolha_link_codes(code_hash pk, tenant_id, user_id, expires_at, used_at, created_at)` e `bolha_links(phone pk, tenant_id, user_id, linked_at, expires_at)`: RLS por estabelecimento para o app; o webhook confere como dono do banco. `bolha_contacts` ganhou `link_fails` e `link_fails_since`. Limpeza junto com `purgeBolha`: códigos com mais de 1 dia e vínculos vencidos.
 
 ## Vídeos do bot (`docs/bolha/roteiros-videos.md`)
 
@@ -215,7 +230,7 @@ Três roteiros de 30 a 45 s, vertical 9:16, MP4 até 16 MB, sem locução, legen
 ## Pendente (nada disso está pronto em 07/12)
 
 1. **Instância na Evolution:** chip dedicado, instância (ex.: `bubbly-bolha`), webhook com token e `BOLHA_INSTANCE` no app. Enquanto faltar, a rota responde 404 e o bot não atende ninguém.
-2. **Preços:** os roteiros já trazem a tabela final, mas `PLANS_BOLHA` continua `pending: true` e sem valores. A decisão citada nos roteiros (`docs/decisoes/precos-finais-2026-12-07.md`) não existe neste repositório.
+2. **Consulta à conta:** código e consultas prontos no código (15/12, migration 0152). Falta a tela "Vincular WhatsApp" (prancha a aprovar) e ligar `LINK_UI_LIVE`. Casos de teste em `docs/bolha/casos-de-teste.md`.
 3. **Vídeos:** gravar, editar e subir os 3 arquivos; preencher as envs.
 4. **Fora do v1:** áudio transcrito, imagens, criar conta ou cobrar pelo WhatsApp, iniciar conversa, API oficial da Meta (avaliar depois).
 5. **Plano, não existe no código:** painel de aprovação/liberação da dona, central que governa o atendimento do salão, editor das mensagens da Bolha, botão de assumir/devolver conversa, "Agenda automática" (IA que marca, remarca e cancela sozinha; adicional pago, ver [plano-empresa.md](plano-empresa.md) e `docs/decisoes/proposta-planos-precos.md`).
@@ -245,7 +260,7 @@ Três roteiros de 30 a 45 s, vertical 9:16, MP4 até 16 MB, sem locução, legen
 | IA lê comprovante do sinal | **No ar** |
 | "Haiku lê todas as respostas, sem menu 1/2/3" (#299) | **Só no histórico do Empresa e substituído**: a decisão de 03/12 manteve o menu; hoje `main` e Empresa mandam 1/2/3 |
 | Bolha da Bubbly (bot de vendas): código, migration 0111, testes | **No ar** (PR #363, em produção) |
-| Bolha da Bubbly atendendo de verdade | **Pendente**: chip e instância `BOLHA_INSTANCE`, valores finais em `PLANS_BOLHA` (hoje `pending: true`), 3 vídeos gravados |
+| Bolha da Bubbly atendendo de verdade | **Pendente**: chip e instância `BOLHA_INSTANCE` (Evolution, número a comprar), 3 vídeos gravados. Base de suporte e preços prontos (14/12) |
 | Agenda automática (IA marca, remarca e cancela sozinha) | **Planejado, não está no código** (só a coluna `addon_agenda_automatica` no Empresa) |
 | Tela para a dona escrever regras da IA e escolher o que a IA pode fazer sozinha | **Planejado, não está no código** (a coluna `ai_rules` existe; Ajustes > Mensagens > "Leitura das respostas" é só um cartão informativo) |
 | Aviso aos 80% e franquia de mensagens | **Planejado, não está no código** |

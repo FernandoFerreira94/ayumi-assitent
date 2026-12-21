@@ -1,5 +1,7 @@
 import { notifyAdmins } from "@/features/admin/alerts";
+import { accountRunner } from "@/features/bolha/account-tools";
 import { handleBolha } from "@/features/bolha/handle";
+import { dbBolhaLinks } from "@/features/bolha/link";
 import { anthropicBolha } from "@/features/bolha/reply";
 import { dbBolhaStore } from "@/features/bolha/store";
 import { messagingForInstance } from "@/features/messaging/evolution";
@@ -54,6 +56,8 @@ export async function POST(req: Request) {
       limits: { perPhone: 30, global: Number(process.env.BOLHA_DAILY_AI_CAP) || 2_000 },
       now: () => new Date(),
       pause: humanPause,
+      links: dbBolhaLinks(),
+      account: (tenantId) => accountRunner(tenantId),
     });
     return Response.json({ ok: true, handled: r.handled });
   } catch (e) {

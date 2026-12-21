@@ -2,6 +2,7 @@ import "server-only";
 import { sql } from "drizzle-orm";
 import { getDb } from "@/db/client";
 import { randomUUID } from "node:crypto";
+import { purgeBolhaLinks } from "./link";
 import type { BolhaContact, BolhaStore } from "./types";
 
 /** Guarda das conversas da Bolha (LGPD: contato de potencial cliente, sem motivo para ficar mais). */
@@ -82,5 +83,7 @@ export async function purgeBolha(now: Date, days = BOLHA_DAYS): Promise<number> 
   await getDb().execute(sql`
     delete from bolha_contacts c where c.last_message_at < ${cutoff.toISOString()}
       and not exists (select 1 from bolha_messages m where m.phone = c.phone)`);
+  // Códigos de vínculo de mais de 1 dia e vínculos vencidos (90 dias)
+  await purgeBolhaLinks(now);
   return del.length;
 }

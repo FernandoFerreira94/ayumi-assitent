@@ -6,9 +6,15 @@ import {
   ASK_WHICH_VIDEO,
   DISCLAIMER,
   HANDOFF_TEXT,
+  LINK_EXPIRED_TEXT,
+  LINK_LOCKED_TEXT,
+  LINK_WRONG_TEXT,
+  NOT_LINKED_TEXT,
   NO_VIDEO_TEXT,
   RESUMED_TEXT,
   STOPPED_TEXT,
+  UNLINKED_TEXT,
+  linkedText,
   menuText,
 } from "@/features/bolha/menu";
 import type { BolhaContact, BolhaStore, OutKind } from "@/features/bolha/types";
@@ -238,5 +244,80 @@ describe("handleBolha", () => {
     await handleBolha(inbound("menu"), s.deps);
     await handleBolha(inbound("9"), s.deps);
     expect(s.sent()).toEqual([menuText(), menuText()]);
+  });
+});
+
+describe("handleBolha com vínculo da conta", () => {
+  beforeEach(() => {
+    n = 0;
+  });
+
+  function linked(status: "linked" | "wrong" | "expired" | "locked" = "linked") {
+    const s = setup();
+    const redeem = vi.fn().mockResolvedValue(status === "linked" ? { status, tenantName: "Studio Lu" } : { status });
+    const unlink = vi.fn().mockResolvedValue(true);
+    const find = vi.fn().mockResolvedValue({ tenantId: "t1", tenantName: "Studio Lu" });
+    const run = vi.fn().mockResolvedValue("ok");
+    s.deps.links = { redeem, unlink, find };
+    s.deps.account = vi.fn().mockReturnValue(run);
+    return { ...s, redeem, unlink, find, run };
+  }
+
+  it("código certo liga o número e responde com o nome da conta, sem IA", async () => {
+    const s = linked();
+    await warm(s);
+    expect((await handleBolha(inbound("123 456"), s.deps)).reason).toBe("link");
+    expect(s.redeem).toHaveBeenCalledWith(PHONE, "123456", NOW);
+    expect(s.sent()).toEqual([linkedText("Studio Lu")]);
+    expect(s.ask).not.toHaveBeenCalled();
+  });
+
+  it("código errado, vencido ou travado tem resposta fixa", async () => {
+    for (const [status, text] of [
+      ["wrong", LINK_WRONG_TEXT],
+      ["expired", LINK_EXPIRED_TEXT],
+      ["locked", LINK_LOCKED_TEXT],
+    ] as const) {
+      const s = linked(status);
+      await warm(s);
+      await handleBolha(inbound("654321"), s.deps);
+      expect(s.sent()).toEqual([text]);
+    }
+  });
+
+  it("DESVINCULAR tira o vínculo", async () => {
+    const s = linked();
+    await warm(s);
+    await handleBolha(inbound("desvincular"), s.deps);
+    expect(s.unlink).toHaveBeenCalledWith(PHONE);
+    expect(s.sent()).toEqual([UNLINKED_TEXT]);
+    s.unlink.mockResolvedValueOnce(false);
+    await handleBolha(inbound("desvincular"), s.deps);
+    expect(s.sent().at(-1)).toBe(NOT_LINKED_TEXT);
+  });
+
+  it("número vinculado: a IA recebe a conta e as consultas dela", async () => {
+    const s = linked();
+    await warm(s);
+    await handleBolha(inbound("meus lembretes não chegam"), s.deps);
+    expect(s.find).toHaveBeenCalledWith(PHONE, NOW);
+    expect(s.deps.account).toHaveBeenCalledWith("t1");
+    const account = s.ask.mock.calls[0][2];
+    expect(account.tenantName).toBe("Studio Lu");
+    expect(account.run).toBe(s.run);
+  });
+
+  it("número sem vínculo: a IA não recebe conta", async () => {
+    const s = linked();
+    s.find.mockResolvedValue(null);
+    await warm(s);
+    await handleBolha(inbound("oi de novo"), s.deps);
+    expect(s.ask.mock.calls[0][2]).toBeUndefined();
+  });
+
+  it("sem o vínculo configurado, 6 dígitos não são tratados como código", async () => {
+    const s = setup();
+    await warm(s);
+    expect((await handleBolha(inbound("123456"), s.deps)).reason).not.toBe("link");
   });
 });
