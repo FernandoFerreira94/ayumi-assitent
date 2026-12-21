@@ -27,7 +27,18 @@ const dayShort = (date: string) => {
  * Pedido de remarcar pelo WhatsApp: mostra o que a cliente pediu e até 4 horários livres perto disso
  * (tentando manter o horário já agendado). Tocar num horário pergunta se avisa a cliente e remarca.
  */
-export function RescheduleOptions({ id, clientName, onSettled }: { id: string; clientName: string; onSettled?: () => void }) {
+export function RescheduleOptions({
+  id,
+  clientName,
+  onSettled,
+  cancelAsked = false,
+}: {
+  id: string;
+  clientName: string;
+  onSettled?: () => void;
+  /** O pedido é de cancelar: o texto muda e os horários ficam como segunda opção */
+  cancelAsked?: boolean;
+}) {
   const router = useRouter();
   const [data, setData] = useState<Loaded | null>(null);
   const [failed, setFailed] = useState(false);
@@ -100,6 +111,8 @@ export function RescheduleOptions({ id, clientName, onSettled }: { id: string; c
           <>
             Pediu: <b>{formatDatePref(pref)}</b>
           </>
+        ) : cancelAsked ? (
+          "Pediu para cancelar."
         ) : (
           "Pediu para remarcar e ainda não disse o dia."
         )}

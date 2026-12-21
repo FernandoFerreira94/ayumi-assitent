@@ -118,7 +118,9 @@ export const loadDashboard = cache(async (tenantId: string, date: string, profes
         toClose: pend.toClose.length,
         toConfirm: pend.toConfirm.length,
         unsynced: pend.unsynced.length,
-        toReschedule: pend.toReschedule.slice(0, 3).map((r) => ({ id: r.id, name: r.clientName, startsAt: r.startsAt })),
+        toReschedule: pend.toReschedule
+          .slice(0, 3)
+          .map((r) => ({ id: r.id, name: r.clientName, startsAt: r.startsAt, cancel: r.cancelAskedAt !== null })),
       },
       due: due.map((r) => ({
         appointmentId: r.appointmentId,

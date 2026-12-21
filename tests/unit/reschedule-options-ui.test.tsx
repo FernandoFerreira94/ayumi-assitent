@@ -78,4 +78,12 @@ describe("RescheduleOptions", () => {
     done({ ok: true, data: { sync: { status: "off" }, moved: true, notice: null } });
     await waitFor(() => expect(screen.queryByText("Selecionado")).toBeNull());
   });
+
+  it("pedido de cancelar: diz que pediu para cancelar e mantém os horários sugeridos", async () => {
+    render(<RescheduleOptions id="a1" clientName="Ana Souza" cancelAsked />);
+    await screen.findByText("10:00");
+    expect(screen.getByText("Pediu para cancelar.")).toBeInTheDocument();
+    expect(screen.queryByText(/Pediu para remarcar/)).toBeNull();
+    expect(slot("11:00")).toBeInTheDocument();
+  });
 });

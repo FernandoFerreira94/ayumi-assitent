@@ -1334,6 +1334,7 @@ export function listDay(tx: Tx, [from, to]: [Date, Date], professionalId?: strin
       owedCents: owedCentsSql,
       depositRequestedCents: appointments.depositRequestedCents,
       autoDoneAt: appointments.autoDoneAt,
+      cancelAskedAt: appointments.cancelAskedAt,
       session: sessionUseSql(appointments.id, appointments.clientPackageId, appointments.startsAt),
       // Só da série ativa: encerrado o horário fixo, o card volta a ser um horário comum
       fixedSlotId: fixedSlots.id,
