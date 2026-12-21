@@ -72,12 +72,16 @@ d("Suporte IA: vínculo por código no e-mail (Postgres real)", () => {
     expect(await admin`select 1 from support_email_codes where phone = ${KEY}`).toHaveLength(0);
   });
 
-  it("5 erros bloqueiam; pedir de novo zera as tentativas no banco", async () => {
+  it("5 erros bloqueiam; pedir de novo não destrava enquanto o código vive, só depois de vencer", async () => {
     const { deps: dd } = deps();
     await mod.startEmailLink(PHONE, "carla.teste@bella.test", dd);
     for (let i = 0; i < 5; i++) expect((await mod.confirmEmailCode(PHONE, "000000", dd)).status).toBe("errado");
     expect((await mod.confirmEmailCode(PHONE, "246810", dd)).status).toBe("bloqueado");
     expect(await admin`select 1 from bolha_contacts where phone = ${PHONE} and tenant_id is not null`).toHaveLength(0);
+    await mod.startEmailLink(PHONE, "carla.teste@bella.test", dd);
+    const [still] = await admin`select attempts from support_email_codes where phone = ${KEY}`;
+    expect(still.attempts).toBe(6);
+    await admin`update support_email_codes set expires_at = now() - interval '1 minute' where phone = ${KEY}`;
     await mod.startEmailLink(PHONE, "carla.teste@bella.test", dd);
     const [row] = await admin`select attempts from support_email_codes where phone = ${KEY}`;
     expect(row.attempts).toBe(0);
