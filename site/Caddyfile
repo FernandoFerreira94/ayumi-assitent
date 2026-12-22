@@ -22,7 +22,8 @@
 		-Server
 	}
 
-	@html path / *.html
+	# Páginas sem extensão (/unhas) também: try_files as serve como .html
+	@html path_regexp ^(/|.*\.html|/[a-z0-9-]+)$
 	header @html Cache-Control "public, max-age=300, must-revalidate"
 	@img path *.png *.svg *.ico *.jpg
 	header @img Cache-Control "public, max-age=604800"
