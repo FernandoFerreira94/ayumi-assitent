@@ -17,6 +17,7 @@
     "eval:suporte": "tsx --env-file-if-exists=.env.local --conditions=react-server scripts/eval-suporte-ia.ts",
     "icons": "tsx --require ./scripts/ignore-css.cjs scripts/icons.tsx",
     "icons:app": "tsx --require ./scripts/ignore-css.cjs scripts/app-icons.tsx",
+    "site:3d": "node scripts/site-3d.mjs",
     "site:mascots": "tsx --require ./scripts/ignore-css.cjs scripts/site-mascots.tsx",
     "mascot:board": "tsx --require ./scripts/ignore-css.cjs scripts/mascot-board.tsx"
   },
@@ -63,12 +64,14 @@
     "@types/web-push": "^3.6.4",
     "@vitejs/plugin-react": "^6.2.1",
     "drizzle-kit": "^0.31.11",
+    "esbuild": "0.28.2",
     "eslint": "^9",
     "eslint-config-next": "16.4.5",
     "jsdom": "^31.0.0",
     "prettier": "^3.9.10",
     "railway": "^3.19.1",
     "tailwindcss": "^4",
+    "three": "0.188.0",
     "typescript": "^5",
     "vitest": "^5.1.0"
   },
