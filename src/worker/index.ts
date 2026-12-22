@@ -12,7 +12,10 @@ import { runAutoDone } from "@/features/appointments/auto-done-run";
 import { runRecurringExpenses } from "@/features/finance/recurring-run";
 import { runFixedSlots } from "@/features/fixed-slots/run";
 import { collectDigest, notifyAdmins } from "@/features/admin/alerts";
-import { digestAlert } from "@/features/admin/alerts-text";
+import { digestAlert, supportWaAlert } from "@/features/admin/alerts-text";
+import { sendNtfy } from "@/features/admin/ntfy";
+import { SUPPORT_INSTANCE } from "@/features/support/wa-instance";
+import { createSupportWatch } from "@/features/suporte-ia/watch";
 import { adminIds } from "@/features/admin/access";
 import { log as jlog, errCode } from "@/lib/log";
 import { adminFromEnv } from "@/features/messaging/evolution-admin";
@@ -46,6 +49,7 @@ const CLOSURE_QUEUE = "account-closure";
 const BIRTHDAYS_QUEUE = "birthdays";
 const PACKAGE_NUDGES_QUEUE = "package-nudges";
 const META_SYNC_QUEUE = "whatsapp-meta-sync";
+const SUPPORT_WATCH_QUEUE = "support-wa-watch";
 const log = ({
   level,
   msg,
@@ -174,6 +178,28 @@ async function main() {
     const r = await runMetaSync(pushFromEnv(), new Date());
     if (r.checked) log({ level: r.failed ? "warn" : "info", msg: "meta_sync_run", ...r });
   });
+  // Número de suporte da Bubbly desconectado: avisa o dono (ntfy + push), porque a IA para de responder em silêncio
+  const evolution = adminFromEnv();
+  if (evolution) {
+    const checkSupport = createSupportWatch({
+      state: () => evolution.state(SUPPORT_INSTANCE),
+      notify: async (kind) => {
+        const payload = supportWaAlert(kind);
+        const push = pushFromEnv();
+        const [ntfy, pushed] = await Promise.all([
+          sendNtfy(payload, undefined, undefined, kind === "up" ? { tags: "white_check_mark" } : { tags: "rotating_light", priority: "high" }),
+          push ? notifyAdmins(push, payload).then((r) => r.sent > 0, () => false) : false,
+        ]);
+        log({ level: ntfy || pushed ? "info" : "error", msg: "support_wa_alert", kind, ntfy, pushed });
+        return ntfy || pushed;
+      },
+    });
+    await boss.createQueue(SUPPORT_WATCH_QUEUE);
+    await boss.schedule(SUPPORT_WATCH_QUEUE, "*/5 * * * *");
+    await boss.work(SUPPORT_WATCH_QUEUE, async () => {
+      await checkSupport(new Date());
+    });
+  }
   // Limpeza diária (LGPD/Marco Civil): registro de acesso > 200 dias e conversas > 12 meses
   await boss.createQueue(RETENTION_QUEUE);
   await boss.schedule(RETENTION_QUEUE, "15 7 * * *"); // 04:15 BRT

@@ -10,6 +10,7 @@ export async function sendNtfy(
   payload: PushPayload,
   topicUrl = process.env.NTFY_TOPIC_URL,
   fetchFn: typeof fetch = fetch,
+  { tags = "tada", priority }: { tags?: string; priority?: "high" } = {},
 ): Promise<boolean> {
   if (!topicUrl) return false;
   try {
@@ -18,7 +19,8 @@ export async function sendNtfy(
       body: payload.body,
       headers: {
         Title: payload.title,
-        Tags: "tada",
+        Tags: tags,
+        ...(priority ? { Priority: priority } : {}),
         ...(payload.url ? { Click: new URL(payload.url, APP_URL).toString() } : {}),
       },
       signal: AbortSignal.timeout(5000),
