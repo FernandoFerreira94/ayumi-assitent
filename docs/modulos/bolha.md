@@ -129,7 +129,7 @@ Na Bolha da Bubbly (Parte B), os textos são fixos no código; a dona de salão 
 
 **Finalidade:** atender pelo WhatsApp quem chega interessado na Bubbly (dona de salão, profissional autônoma): explicar o produto, tirar dúvida de plano, mandar vídeo de demonstração quando pedem e levar ao cadastro. Quando não sabe, chama uma pessoa da equipe. Entrou na main em 07/12/2026 (PR #363, migration `0111`; ajuste de texto em #367).
 
-Conferido com a main em #384 (07/12/2026). Spec: `docs/superpowers/specs/2026-12-07-bot-whatsapp-bolha-design.md`. Plano: `docs/superpowers/plans/2026-12-07-bot-whatsapp-bolha.md`. Roteiros dos vídeos do bot: `docs/bolha/roteiros-videos.md`. Configuração: `docs/CONFIGURACAO.md` (seção "WhatsApp da própria Bubbly").
+Conferido com a main em #384 (07/12/2026). Spec: `docs/superpowers/arquivo/specs/2026-12-07-bot-whatsapp-bolha-design.md`. Plano: `docs/superpowers/arquivo/plans/2026-12-07-bot-whatsapp-bolha.md`. Roteiros dos vídeos do bot: `docs/bolha/roteiros-videos.md`. Configuração: `docs/CONFIGURACAO.md` (seção "WhatsApp da própria Bubbly").
 
 ## Conexão e chave da IA de suporte (21/12)
 

@@ -2,7 +2,7 @@
 
 > **For agentic workers:** REQUIRED SUB-SKILL: use superpowers:executing-plans. Execução em Sonnet, no PC do Fernando. Passos com `- [ ]`.
 >
-> **Situação:** aguardando o OK do Fernando. Nada abaixo foi executado.
+> **Situação:** aprovado e executado em 22/12. Juntar depende do OK do Fernando.
 
 **Goal:** cada tarefa da Bubbly lê só o assunto dela, sem perder nenhuma regra.
 

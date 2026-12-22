@@ -1,6 +1,6 @@
 # Assinatura do Bubbly (planos e cobrança do assinante)
 
-**Finalidade:** cobrar o estabelecimento pelo plano do Bubbly (Individual e Empresa) pelo Mercado Pago da WEB CODE, e mostrar os planos no site. Tudo **desligado** por `BILLING_ENABLED` até o ok escrito do Fernando; hoje o uso é grátis e **não há bloqueio de acesso por plano**. Spec: `docs/superpowers/specs/2026-12-04-planos-cobranca-assinante-design.md`. Plano: `docs/superpowers/plans/2026-12-04-planos-cobranca-assinante.md`. Preços: `docs/decisoes/precos-finais-2026-12-07.md` (o `plans.json` é a fonte).
+**Finalidade:** cobrar o estabelecimento pelo plano do Bubbly (Individual e Empresa) pelo Mercado Pago da WEB CODE, e mostrar os planos no site. Tudo **desligado** por `BILLING_ENABLED` até o ok escrito do Fernando; hoje o uso é grátis e **não há bloqueio de acesso por plano**. Spec: `docs/superpowers/arquivo/specs/2026-12-04-planos-cobranca-assinante-design.md`. Plano: `docs/superpowers/arquivo/plans/2026-12-04-planos-cobranca-assinante.md`. Preços: `docs/decisoes/precos-finais-2026-12-07.md` (o `plans.json` é a fonte).
 
 Não confundir com o **sinal** do cliente final ([carteira.md](carteira.md), `features/payments`): aquele cai na conta de cada estabelecimento (OAuth); este cai na conta da WEB CODE, com aplicação separada no painel do MP.
 
@@ -91,7 +91,7 @@ Segredos só no Railway, colados pelo Fernando; a thread nunca digita nem lê va
 
 ## Teste grátis (migration `0145_tenant_trial.sql`)
 
-Spec: `docs/superpowers/specs/2026-12-10-teste-gratis-14-dias-design.md`. Só age com `BILLING_ENABLED` ligada.
+Spec: `docs/superpowers/arquivo/specs/2026-12-10-teste-gratis-14-dias-design.md`. Só age com `BILLING_ENABLED` ligada.
 
 - **Fim do teste:** `tenants.trial_ends_at` = `max(created_at + 7 dias, 07/01/2027 23:59:59.999 SP)` (era 14 dias até 17/12/2026; `0151_trial_7_dias.sql` recalculou quem estava no padrão) (`trial.ts`, `LAUNCH_TRIAL_END`). Conta existente recebe o corte de lançamento. "Começar de novo" **não** dá teste novo: a data antiga fica e a conta reiniciada precisa assinar (o job a leva a só consulta, com 90 dias contados de agora).
 - **Colunas:** `trial_ends_at` (not null, default SQL igual à regra), `trial_warned_at` (aviso de 3 dias), `trial_last_day_at` (aviso do último dia).

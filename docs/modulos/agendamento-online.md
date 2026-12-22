@@ -1,6 +1,6 @@
 # Agendamento online (link público /s/<nome>)
 
-Atualizado em 10/12/2026 (onda 2 PR 2.2, Tasks 6 a 10, e v2 do agendamento online). Planos: `docs/superpowers/plans/2026-12-08-onda2-lacunas-minha-agenda.md` e a v2, desenho em `docs/superpowers/specs/2026-12-10-agendamento-online-v2-design.md`.
+Atualizado em 10/12/2026 (onda 2 PR 2.2, Tasks 6 a 10, e v2 do agendamento online). Planos: `docs/superpowers/plans/2026-12-08-onda2-lacunas-minha-agenda.md` e a v2, desenho em `docs/superpowers/arquivo/specs/2026-12-10-agendamento-online-v2-design.md`.
 
 **Finalidade:** o cliente marca sozinho pelo link do estabelecimento, sem login. Na v2 o celular fica lembrado (180 dias), o cliente vê o próprio histórico, paga sinal ou valor total pelo Mercado Pago do estabelecimento (reserva de 30 min) e entra na fila de espera. Sem Mercado Pago, serviço com sinal manda chamar no WhatsApp. Entregue primeiro para o Individual; sem trava por plano.
 

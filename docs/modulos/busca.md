@@ -26,4 +26,4 @@ Tela, seção ou folha nova entra no `CATALOG` (título e subtítulo curtos, cam
 ## Testes
 `tests/unit/search-match.test.ts`, `search-catalog.test.ts` (ids únicos, todo href existe), `search-recent.test.ts`, `search-host.test.tsx`, `search-button.test.tsx`.
 
-Spec e plano: `docs/superpowers/specs/2026-12-10-busca-funcionalidades-design.md` e `docs/superpowers/plans/2026-12-10-busca-funcionalidades.md`.
+Spec e plano: `docs/superpowers/arquivo/specs/2026-12-10-busca-funcionalidades-design.md` e `docs/superpowers/arquivo/plans/2026-12-10-busca-funcionalidades.md`.

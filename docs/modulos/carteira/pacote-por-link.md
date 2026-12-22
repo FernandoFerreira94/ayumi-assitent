@@ -6,7 +6,7 @@ Parte da ficha [Carteira](../carteira.md).
 
 Migration 0128 e 0129.
 
-Plano: `docs/superpowers/plans/2026-12-08-venda-pacote-link-agendado.md`. Mesmo Mercado Pago do sinal (só com `MP_ENABLED` e `deposit_mode = 'mercadopago'`); sem isso a folha "Vender pacote" não mostra a forma **Link**.
+Plano: `docs/superpowers/arquivo/plans/2026-12-08-venda-pacote-link-agendado.md`. Mesmo Mercado Pago do sinal (só com `MP_ENABLED` e `deposit_mode = 'mercadopago'`); sem isso a folha "Vender pacote" não mostra a forma **Link**.
 
 - **Migrations (aplicar em produção só com OK do dono, no merge):** `0128_package_payment_link` (`client_packages.awaiting_cents` / `link_at` / `link_sent_at` / `cancelled_at`; `payments_online.appointment_id` passa a aceitar nulo e ganha `client_package_id`, com CHECK de exatamente um dos dois; `payments_online_kind_check` derrubado e recriado com `'package'`; índices `payments_online_package` e `client_packages_link_due_idx`) e `0129_package_link_grants` (`GRANT UPDATE` de coluna em `client_packages` para `app_user`). Só aditivas. A 0128 faz `DROP CONSTRAINT payments_online_kind_check` sem `IF EXISTS`: confirmar o nome no banco de produção antes.
 - **Estados do pacote** (`packagePayState`, `wallet/packages.ts`): `cancelled` (`cancelled_at`), `paid` (`awaiting_cents` nulo: ativo, com `session_grant`), `scheduled` (`awaiting_cents` e `link_at` preenchidos: link ainda não saiu) e `awaiting` (`awaiting_cents` com `link_at` nulo: link enviado ou envio que falhou). Selos na ficha da cliente e em Planos (`wallet/ui/PackagePayBadge.tsx`): "Link agendado", "Aguardando pagamento", "Ativo"; ações Enviar agora, Mudar horário, Reenviar link e Cancelar venda.

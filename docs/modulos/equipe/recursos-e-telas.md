@@ -31,7 +31,7 @@ Migration 0079.
 - e2e: `tests/e2e/equipe.spec.ts` chega à Equipe pelo menu do avatar e confere `/ajustes/equipe?x=1` → `/equipe?x=1`; a gerente em `/recursos` cai em `/agenda`. Ajudantes em `tests/e2e/salao.ts`.
 
 ## Lista com resumo e perfil
-- Spec e plano: `docs/superpowers/specs/2026-12-13-equipe-lista-perfil-design.md` (variação B da prancha). Sem migration.
+- Spec e plano: `docs/superpowers/arquivo/specs/2026-12-13-equipe-lista-perfil-design.md` (variação B da prancha). Sem migration.
 - Lista (`team/TeamRow.tsx`): vínculo (só a dona), "agora" (Atendendo · cliente até HH / N hoje · livre às HH / Folga hoje / Ainda sem acesso ao app / Desativado), valor do mês (a pagar / a receber; a dona, sem saldo ou sem comissão = recebido), "N atend." e ocupação. Gerente vê só atendimentos e ocupação.
 - Perfil (`team/TeamProfile.tsx` + `TeamChart.tsx`): a partir de `lg` fica aberto ao lado da lista (em 768 px, com o menu lateral, não cabe); abaixo disso sobe numa folha. Números, gráfico de 6 meses contra a média dos ativos (SVG nativo), "Ver na Gestão" e o cadastro em seções. "Agendar" (só em duas colunas) usa `openNewAppointment({ professionalId })`.
 - "Editar", "Convidar" e "Desativar" abrem a `ProfessionalSheet` na seção (`focus: EditSection`, ids `sec-*`); Salvar e Cancelar voltam ao perfil. Convite de gerente pendente é uma linha da lista com "Cancelar"; "Convidar gerente" fica embaixo dela (o cartão "Gerentes" saiu).
