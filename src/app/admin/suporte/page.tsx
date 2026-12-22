@@ -9,6 +9,8 @@ import { getConversation, listConversations } from "@/features/support/admin";
 import { getSupportPhone } from "@/features/support/contact";
 import { preview, sortConversations } from "@/features/support/rules";
 import { supportWhatsappStatus } from "@/features/suporte-ia/admin-actions";
+import { listHumanConversations } from "@/features/suporte-ia/human-conversations";
+import { HumanConversations } from "@/features/suporte-ia/ui/HumanConversations";
 import { SupportWhatsAppCard, type SupportWaInitial } from "@/features/suporte-ia/ui/SupportWhatsAppCard";
 import { SupportPhoneForm } from "@/features/support/ui/SupportPhoneForm";
 import { SupportSheet } from "@/features/support/ui/SupportSheet";
@@ -21,11 +23,12 @@ export default async function AdminSupportPage({ searchParams }: PageProps<"/adm
   const { userId } = await requireAdmin();
   const sp = await searchParams;
   const salao = isUuid(sp.salao) ? sp.salao : null;
-  const [rows, open, supportPhone, waStatus] = await Promise.all([
+  const [rows, open, supportPhone, waStatus, humanConversations] = await Promise.all([
     listConversations(),
     salao ? getConversation(salao) : null,
     getSupportPhone(),
     supportWhatsappStatus(),
+    listHumanConversations(new Date()).catch(() => []),
   ]);
   // Evolution fora do ar: o cartão abre como "desconectado" em vez de derrubar a página
   const wa: SupportWaInitial = waStatus.ok
@@ -107,6 +110,7 @@ export default async function AdminSupportPage({ searchParams }: PageProps<"/adm
           ))}
         </ul>
       )}
+      <HumanConversations items={humanConversations} />
       <section id="whatsapp-suporte" aria-label="Contato do suporte" className="mt-5 scroll-mt-4 rounded-2xl bg-surface p-4">
         <SupportWhatsAppCard key={JSON.stringify(wa)} initial={wa} />
         <div className="pt-4">

@@ -1,5 +1,6 @@
 "use server";
 
+import { sql } from "drizzle-orm";
 import { revalidatePath } from "next/cache";
 import { logAdminAccess } from "@/features/admin/audit";
 import { requireAdmin } from "@/features/admin/guard";
@@ -9,6 +10,7 @@ import { getSupportAgentEnabled, getSupportPhone, setSupportAgentEnabled } from 
 import { SUPPORT_INSTANCE } from "@/features/support/wa-instance";
 import { fail, ok, type ActionResult } from "@/lib/errors";
 import { errCode, log } from "@/lib/log";
+import { getDb } from "@/db/client";
 import { canEnableAgent, pairSupport, type SupportWa } from "./connection";
 
 /** Código de pareamento (só para comparar com o novo; nada disso vai para a Evolution). */
@@ -106,6 +108,24 @@ export async function setSupportAgent(on: boolean): Promise<ActionResult> {
     return fail("UNKNOWN");
   }
   await logAdminAccess({ userId, action: on ? "support_agent_on" : "support_agent_off" });
+  revalidatePath("/admin/suporte");
+  return ok();
+}
+
+const PHONE_RE = /^\+\d{8,15}$/;
+
+/** Devolve a conversa para a Bubbly: zera o silêncio. O telefone vem da lista do servidor, mas é validado de novo. */
+export async function releaseHumanConversation(phone: string): Promise<ActionResult> {
+  const { userId } = await requireAdmin();
+  if (typeof phone !== "string" || !PHONE_RE.test(phone)) return fail("VALIDATION", "phone");
+  try {
+    await getDb().execute(sql`update bolha_contacts set human_until = null where phone = ${phone}`);
+  } catch (e) {
+    log("error", "support_human_release_failed", errCode(e));
+    return fail("UNKNOWN");
+  }
+  // Sem telefone no registro de acesso
+  await logAdminAccess({ userId, action: "support_human_release" });
   revalidatePath("/admin/suporte");
   return ok();
 }

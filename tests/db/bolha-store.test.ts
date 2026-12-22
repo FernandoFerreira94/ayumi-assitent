@@ -118,4 +118,17 @@ d("Bolha: store e guarda de 90 dias (Postgres real)", () => {
     expect((await admin`select phone from bolha_contacts`).map((c) => c.phone)).toEqual([Q]);
     expect((await admin`select text from bolha_messages`).map((m) => m.text)).toEqual(["nova"]);
   });
+
+  it("conversas com o dono: só as que ainda estão no prazo, e liberar limpa o silêncio", async () => {
+    const s = store.dbBolhaStore();
+    const { listHumanConversations } = await import("@/features/suporte-ia/human-conversations");
+    const now = new Date("2026-12-22T12:00:00Z");
+    await s.saveIncoming({ id: "wa-1", phone: P, text: "oi", kind: "text" }, now);
+    await s.saveIncoming({ id: "wa-2", phone: Q, text: "oi", kind: "text" }, now);
+    await s.setHumanUntil(P, new Date("2026-12-23T00:00:00Z"));
+    await s.setHumanUntil(Q, new Date("2026-12-22T11:00:00Z"));
+    expect(await listHumanConversations(now)).toEqual([{ phone: P, humanUntil: "2026-12-23T00:00:00.000Z" }]);
+    await s.setHumanUntil(P, null);
+    expect(await listHumanConversations(now)).toEqual([]);
+  });
 });
