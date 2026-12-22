@@ -76,7 +76,7 @@ export function searchSeed(articles: SeedArticle[], query: string, audience: Art
   const terms = normalizeQuery(query);
   const padded = ` ${normalizeText(query)} ${terms.join(" ")} `;
   return articles
-    .filter((a) => a.audience === "todos" || a.audience === audience)
+    .filter((a) => a.audience === "todos" || a.audience === audience || (audience === "interessado" && a.audience === "dono"))
     .map((a) => {
       const words = new Set(normalizeText(`${a.title} ${a.body}`).split(" "));
       const hits = a.keywords.filter((k) => padded.includes(` ${normalizeText(k)} `)).length;

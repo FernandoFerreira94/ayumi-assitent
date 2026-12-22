@@ -55,7 +55,8 @@ export function normalizeQuery(q: string): string[] {
 const AUDIENCES: Record<ArticleAudience, string[]> = {
   dono: ["todos", "dono"],
   staff: ["todos"],
-  interessado: ["todos", "interessado"],
+  // Número não reconhecido também é de quem já tem conta em outro telefone: o passo a passo é público
+  interessado: ["todos", "interessado", "dono"],
 };
 
 /**

@@ -299,3 +299,25 @@ describe("runSupportAgent", () => {
     expect(JSON.stringify(msgs)).toContain("m14");
   });
 });
+
+describe("links", () => {
+  const stranger: ToolContext = { phone: "+5512999990000", sender: { kind: "unknown", tenants: [] }, tenantId: null, verified: false };
+  const run = (script: ModelResponse[]) => {
+    const s = setup(script);
+    return runSupportAgent({ phone: stranger.phone, text: "tá bom", history: [], ctx: stranger }, s.deps).then((r) => ({ ...r, ...s }));
+  };
+
+  it("as instruções trazem o site e o cadastro", async () => {
+    const { requests } = await run([final({ kind: "reply", text: "Oi!" })]);
+    expect(requests[0].system[0].text).toContain("https://bubbly.app.br ");
+    expect(requests[0].system[0].text).toContain("https://app.bubbly.app.br/login");
+  });
+  it("promessa de link sem endereço sai com o endereço", async () => {
+    const { output } = await run([final({ kind: "reply", text: "Você pode criar sua conta pelo link de cadastro." })]);
+    expect(toText(output)).toContain("https://app.bubbly.app.br/login");
+  });
+  it("ferramenta já mandou o link: não repete na resposta", async () => {
+    const { output } = await run([tool("reenviar_link_app"), final({ kind: "reply", text: "Mandei o link do app!" })]);
+    expect(toText(output)).toBe("Mandei o link do app!");
+  });
+});

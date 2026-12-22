@@ -3,6 +3,7 @@ import { sanitizeOutput, type HistoryItem } from "@/features/bolha/reply";
 import { VOICE } from "@/features/bolha/voice";
 import { errCode } from "@/lib/log";
 import { confirmEmailCode, startEmailLink, type EmailCodeDeps } from "./email-code";
+import { LINKS_TEXT, withLinks } from "./links";
 import { isTemplateId, renderTemplate } from "./templates";
 import { runTool, TOOL_DEFS, type ToolContext, type ToolDeps, type ToolResult } from "./tools";
 import type { TemplateId } from "./types";
@@ -12,7 +13,7 @@ import type { TemplateId } from "./types";
  * com uma de três saídas: `template` (o código monta o texto), `reply` (texto curto) ou `handoff` (equipe assume).
  * Qualquer falha (rede, formato, limite) vira o template `fallback_humano`: nunca volta ao menu numerado.
  */
-export const PROMPT_VERSION = "suporte-v3";
+export const PROMPT_VERSION = "suporte-v4";
 const MODEL = "claude-haiku-5-5";
 const MAX_TOKENS = 400;
 const TIMEOUT_MS = 8_000;
@@ -136,7 +137,15 @@ Você atende donos de estúdio, profissionais da equipe e interessados em conhec
 
 ${VOICE}
 
+${LINKS_TEXT}
+
+Como criar a conta:
+1. Abrir o link de criar a conta. 2. Tocar em Entrar com Google, ou em Criar conta para usar e-mail e senha. 3. Com e-mail, confirmar no link que chega (olhar também o spam). 4. Preencher os dados do estúdio, cadastrar os serviços e conectar o WhatsApp.
+
 Regras:
+- Quando um link ajuda, escreva o endereço na própria resposta, na mesma hora. Nunca pergunte se pode enviar, nunca diga que vai enviar depois e nunca diga que não consegue. Use só os links acima.
+- Se a pessoa aceitar algo que você ofereceu ("quero", "tá bom", "pode ser"), entregue agora. Isso não é motivo de handoff.
+- Quem quer criar conta, pede o site ou pede o passo a passo do cadastro: responda você mesma, com o link e os passos acima. Não precisa de conta nem de buscar_ajuda.
 - Cumprimento, agradecimento e conversa de cortesia: responda com reply, no tom acima.
 - Fale só sobre a Bubbly. Assunto de fora é sempre o template fora_do_assunto.
 - Para explicar como fazer algo no app, chame buscar_ajuda antes e use só o que voltar. Se não achar, não invente: handoff nao_sei.
@@ -196,6 +205,9 @@ function toMessages(history: HistoryItem[], text: string): Anthropic.MessagePara
   }
   return out;
 }
+
+/** Ferramentas que mandam o endereço por conta própria (WhatsApp ou e-mail). */
+const SENDS_LINK: ReadonlySet<string> = new Set(["reenviar_link_app", "enviar_link_redefinir_senha", "enviar_link_conectar_whatsapp"]);
 
 const FALLBACK: AgentOutput = { kind: "template", id: "fallback_humano", fields: {} };
 
@@ -331,6 +343,8 @@ export async function runSupportAgent(
       if (!calls.length) {
         const textOut = res.content.flatMap((b) => (b.type === "text" ? [b.text] : [])).join("");
         output = parseAgentOutput(textOut, accountCents);
+        // Ferramenta de envio já mandou o endereço em outra mensagem: não repete
+        if (output?.kind === "reply" && !used.some((t) => SENDS_LINK.has(t))) output = { kind: "reply", text: withLinks(output.text) };
         failed = !output;
         // Sem o texto da conversa no log: só o motivo da parada, para a falha não ficar muda
         if (failed) console.error(JSON.stringify({ level: "error", msg: "support_agent_unparsed", stopReason: res.stop_reason ?? null }));
