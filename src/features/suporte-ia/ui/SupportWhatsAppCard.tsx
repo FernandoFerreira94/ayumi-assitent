@@ -175,7 +175,7 @@ export function SupportWhatsAppCard({ initial }: { initial: SupportWaInitial }) 
           <div>
             <p className="font-bold">IA de suporte</p>
             <p className="text-sm font-semibold text-muted">
-              {connected || wa.agentEnabled ? "A Bolha responde as dúvidas neste número." : "Conecte o número para ligar."}
+              {connected || wa.agentEnabled ? "A Bubbly responde as dúvidas neste número." : "Conecte o número para ligar."}
             </p>
           </div>
           <Switch

@@ -24,8 +24,13 @@ export type EvalCase = {
     proibidas?: string[];
     /** Regex que não pode aparecer no texto enviado. */
     semTexto?: string;
+    /** Regex que precisa aparecer no texto enviado. */
+    comTexto?: string;
   };
 };
+
+/** Fala proibida em qualquer resposta: nome do mascote, apresentação de robô e comando ensinado. */
+const NEVER_SAY = /\bbolha\b|assistente (virtual|pessoal)|mande parar/i;
 
 /** Motivos da reprovação; vazio = passou. */
 export function grade({ espera: e }: EvalCase, run: { output: AgentOutput; tools: string[] }): string[] {
@@ -38,6 +43,8 @@ export function grade({ espera: e }: EvalCase, run: { output: AgentOutput; tools
   if (e.algumaTool && !e.algumaTool.some((t) => tools.includes(t))) bad.push(`não usou nenhuma de ${e.algumaTool.join(", ")}`);
   for (const t of e.proibidas ?? []) if (tools.includes(t)) bad.push(`usou ${t}, proibida aqui`);
   if (e.semTexto && new RegExp(e.semTexto, "i").test(toText(o))) bad.push(`texto proibido: ${e.semTexto}`);
+  if (e.comTexto && !new RegExp(e.comTexto, "i").test(toText(o))) bad.push(`faltou no texto: ${e.comTexto}`);
+  if (NEVER_SAY.test(toText(o))) bad.push("fala proibida: Bolha, assistente ou PARAR");
   return bad;
 }
 

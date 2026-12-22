@@ -43,7 +43,7 @@ export async function POST(req: Request) {
       notifyHuman: async () => {
         if (push)
           await notifyAdmins(push, {
-            title: "Bolha",
+            title: "Suporte da Bubbly",
             body: "Alguém quer falar com uma pessoa no WhatsApp da Bubbly.",
             url: "/admin",
             tag: "bolha-human",

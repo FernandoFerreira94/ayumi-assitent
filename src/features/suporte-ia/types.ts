@@ -1,6 +1,5 @@
 /** Textos prontos que o agente de suporte pode escolher (nunca texto livre do modelo para estes casos). */
 export type TemplateId =
-    | "saudacao"
     | "fora_do_assunto"
     | "teste_gratis"
     | "passei_para_equipe"

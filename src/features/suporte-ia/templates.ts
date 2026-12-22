@@ -7,8 +7,6 @@ export type { TemplateId } from "./types";
 const FIELD_MAX = 60;
 
 const TEMPLATES: Record<TemplateId, string> = {
-    saudacao:
-        "Oi, {nome}! 😊 Aqui é a Bolha, do suporte da Bubbly. Me conta o que você precisa que eu te ajudo por aqui.",
     fora_do_assunto:
         "Eu só consigo ajudar com a Bubbly, a agenda e a gestão para quem atende com hora marcada. 😊 Quer saber como funciona ou tem alguma dúvida sobre o app?",
     teste_gratis: `Dá pra testar sem cartão! 🎉 Crie sua conta em ${PLANS_BOLHA.signupUrl}, cadastre seus serviços e conecte o WhatsApp do salão. Se travar em algum passo, é só me chamar.`,

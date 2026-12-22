@@ -1,11 +1,9 @@
 import { PLANS_BOLHA, priceLine } from "./knowledge";
 
-/** Textos fixos da Bolha. O menu numerado é a reserva (opção B): vale quando a IA falha ou o limite do dia acabou. */
-
-export const DISCLAIMER = "Sou a Bolha, assistente virtual da Bubbly. Para parar, mande PARAR.";
+/** Textos fixos do número da Bubbly. O menu numerado é a reserva (opção B): vale quando a IA falha ou o limite do dia acabou. */
 
 export const ASK_TEXT =
-  "Ainda não consigo ouvir áudio nem ver imagem por aqui 🙈 Me conta por escrito? Se preferir, mande MENU para ver as opções.";
+  "Ainda não consigo ouvir áudio nem ver imagem por aqui 🙈 Me conta por escrito que eu já te ajudo?";
 
 export const ASK_WHICH_VIDEO =
   "Tenho 3 vídeos curtinhos! Qual você quer ver?\n• Simples (para quem atende sozinha)\n• Agenda automática (a IA marca pelo WhatsApp)\n• Empresa (salão com equipe)";
@@ -16,6 +14,8 @@ export const HANDOFF_TEXT =
 export const STOPPED_TEXT = "Pronto, não te mando mais mensagens. Se quiser voltar a conversar, é só mandar VOLTAR.";
 
 export const RESUMED_TEXT = "Oba, que bom te ver de volta! Como posso ajudar?";
+
+export const VIDEO_INTRO_TEXT = "Já te mando o vídeo!";
 
 export const NO_VIDEO_TEXT = `O vídeo ainda está saindo do forno 🎬 Enquanto isso, dá uma olhada aqui: ${PLANS_BOLHA.signupUrl}`;
 
@@ -29,7 +29,7 @@ const OPTIONS = [
 ];
 
 export function menuText(): string {
-  return `Posso te ajudar com isso aqui, é só mandar o número:\n${OPTIONS.map((o, i) => `${i + 1}. ${o}`).join("\n")}\n\nPara parar de receber mensagens, mande PARAR.`;
+  return `Posso te ajudar com isso aqui, é só mandar o número:\n${OPTIONS.map((o, i) => `${i + 1}. ${o}`).join("\n")}`;
 }
 
 /** Resposta fixa de cada opção. 4 (vídeo) e 6 (pessoa) são tratadas pelo orquestrador; fora do menu = null. */
