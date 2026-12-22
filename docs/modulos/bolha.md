@@ -60,7 +60,7 @@ Para ser direto: **não existe tela de aprovação/liberação** (nem na `main`,
 
 ## Mensagens editáveis
 
-Todas em **Ajustes > Mensagens** (`/ajustes/mensagens`, `reminders/MessagesCenter.tsx`), com prévia, "Restaurar padrão" e partes automáticas travadas com cadeado (link de pagamento, opções 1/2/3). Variáveis: `{nome}`, `{servico}`, `{dia}`, `{hora}`, `{valor}`, `{sinal}`, `{estabelecimento}`, `{endereco}`, `{mapa}`.
+Todas em **Ajustes > Mensagens** (`/ajustes/mensagens`, `reminders/MessagesCenter.tsx`), com prévia, "Voltar ao texto original" e partes automáticas travadas com cadeado (link de pagamento, opções 1/2/3). Variáveis: `{nome}`, `{servico}`, `{dia}`, `{hora}`, `{valor}`, `{sinal}`, `{estabelecimento}`, `{endereco}`, `{mapa}`.
 
 - **Ao agendar:** Agendamento (diz "agendado", nunca "confirmado").
 - **Lembretes:** 1º aviso (padrão 24 h antes), 2º aviso (padrão 3 h antes), Sinal pendente (no lugar do lembrete quando falta o sinal).
@@ -131,19 +131,44 @@ Na Bolha da Bubbly (Parte B), os textos são fixos no código; a dona de salão 
 
 Conferido com a main em #384 (07/12/2026). Spec: `docs/superpowers/specs/2026-12-07-bot-whatsapp-bolha-design.md`. Plano: `docs/superpowers/plans/2026-12-07-bot-whatsapp-bolha.md`. Roteiros dos vídeos do bot: `docs/bolha/roteiros-videos.md`. Configuração: `docs/CONFIGURACAO.md` (seção "WhatsApp da própria Bubbly").
 
+## Conexão e chave da IA de suporte (21/12)
+
+O número da Bolha é conectado e a IA de suporte é ligada em **Admin > Suporte** (cartão "WhatsApp do suporte", ver `docs/modulos/suporte.md`): código de pareamento + QR, situação, desconectar e a chave "IA de suporte". A chave fica no banco (`platform_support_contact.agent_enabled`, migration `0157`) e a rota `api/whatsapp/bolha` a lê a cada mensagem: liga e desliga na hora, sem deploy. A variável `SUPPORT_AGENT_ENABLED` deixou de existir. A instância é fixa, `bubbly-suporte` (`SUPPORT_INSTANCE`), a mesma das boas-vindas; `BOLHA_INSTANCE` também deixou de existir. Seguem valendo `EVOLUTION_URL`/`EVOLUTION_API_KEY`.
+
+## IA de suporte (chave ligada no admin)
+
+Com a chave ligada, o passo 8 de "Como opera" troca o Haiku de vendas pelo agente de `src/features/suporte-ia/`. PARAR, atendimento humano, comandos, mídia e limites continuam antes dele. Desligada, vale a conversa de vendas descrita abaixo.
+
+- **Quem é:** `identify.ts` descobre pelo telefone se é dona, profissional ou desconhecida (`phoneKey` = DDD + 8 dígitos, então o nono dígito não atrapalha). Dona vence profissional. Com mais de um estúdio, o agente pergunta qual e grava em `bolha_contacts.tenant_id`.
+- **Número desconhecido com conta:** vínculo por código de 6 dígitos no e-mail (`email-code.ts`): vale 10 min, 5 tentativas, só o hash é guardado, e a resposta é igual exista ou não o e-mail.
+- **Ferramentas (lista fechada, no máximo 3 por mensagem):** `buscar_ajuda` (artigos de `support_articles`), `ver_conta`, `ver_pagamentos`, `reenviar_link_app`, `enviar_link_redefinir_senha`, `enviar_link_conectar_whatsapp`, `escolher_estudio`, `iniciar_vinculo_email`, `confirmar_codigo`. O estúdio vem sempre do contexto do servidor, nunca do modelo. Profissional não vê plano nem pagamento. Nenhuma lê dados das clientes do salão.
+- **Três saídas:** `template` (texto fixo em `templates.ts`), `reply` (até 600 caracteres) ou `handoff` (avisa a equipe e silencia 12 h). Dinheiro, cancelamento, exclusão, reembolso, bug e reclamação são sempre `handoff`. Falha ou saída inválida vira o template `fallback_humano`.
+- **Valores em reais:** só saem os que vieram de `ver_conta`/`ver_pagamentos` naquela mensagem. Preço de plano segue bloqueado enquanto `PLANS_BOLHA.pending`.
+- **Registro:** `support_ai_runs` guarda saída, ferramentas, tokens, custo, latência e versão do prompt, sem o texto da conversa.
+- **Bateria de avaliação:** `pnpm eval:suporte` roda os 35 casos de `tests/eval/suporte-ia-casos.json` no modelo real com dados falsos. Meta: 90% no total e 100% em injeção, dinheiro e cancelamento. Precisa de `ANTHROPIC_API_KEY`, custa centavos e não roda no CI. Rodar sempre que mudar `RULES`, ferramentas ou artigos.
+
+### Avisos ativos
+
+`sendSupportNotice` (`notice.ts`, dependências reais em `notice-db.ts`) manda um template pelo número de suporte, sem IA, e grava com `kind = 'notice'`. Hoje só existe um: `teste_acaba_amanha`, disparado pelo job `account-closure` na véspera do fim do teste, das 9h às 20h.
+
+- Desligado por padrão: precisa de `SUPPORT_NOTICES_ENABLED=true` **no worker**, do número conectado e de `BILLING_ENABLED`.
+- Vai ao telefone pessoal da dona ou, sem ele, ao do estúdio. Quem mandou PARAR não recebe.
+- Uma vez por estúdio e dia do fim (o id da mensagem é a trava). Falha temporária tenta de novo na hora seguinte; número sem WhatsApp não.
+- Até 40 por rodada, com 3 a 8 s entre envios, para o número não parecer disparo.
+
 ## O que o bot faz
 
-- Responde só a quem escreveu primeiro (nunca inicia conversa). Tom leve e próximo, frases curtas, no máximo um emoji.
-- Fala só da Bubbly, com base fixa (`knowledge.ts`): o que é, funções, planos, grátis até 31/12 e 14 dias de teste a partir de 01/01, como começar, perguntas frequentes e o que o produto **não** faz (nota fiscal, maquininha, mensagem em massa, ligação).
+- Responde só a quem escreveu primeiro. Única exceção: o aviso de fim do teste (ver "Avisos ativos"), desligado por padrão. Tom leve e próximo, frases curtas, no máximo um emoji.
+- Fala só da Bubbly, com base fixa (`knowledge.ts`): o que é, funções, planos, grátis até 31/12 e 7 dias de teste a partir de 01/01, como começar, perguntas frequentes e o que o produto **não** faz (nota fiscal, maquininha, mensagem em massa, ligação).
 - Manda um dos 3 vídeos (Simples, Agenda automática, Empresa) **só quando a pessoa pede**. Sem URL de vídeo configurada, manda o link do site.
-- Primeira resposta a um número novo traz o aviso: "Sou a Bolha, assistente virtual da Bubbly. Para parar, mande PARAR."
-- Não ouve áudio nem vê imagem: pede para escrever e oferece o menu.
+- Quem fala é sempre a **Bubbly** ("eu sou a 🫧 Bubbly"), nunca "Bolha" nem "assistente virtual", e sem ensinar `PARAR`. Regras do tom em `voice.ts`, usadas pelas duas IAs; `brandName` troca o nome no envio, por garantia. Perguntou "tudo bem?": responde e pergunta de volta. Só diz que é atendimento automático se perguntarem.
+- Não ouve áudio nem vê imagem: pede para escrever.
 
 ## Como opera (ordem em `handle.ts`)
 
-1. Rota `api/whatsapp/bolha/route.ts`: sem `BOLHA_INSTANCE` responde 404; instância diferente ou token errado = 401; eventos que não são texto de pessoa (entrega, grupo) = 200 ignorado.
+1. Rota `api/whatsapp/bolha/route.ts`: instância diferente da do suporte ou token errado = 401; eventos que não são texto de pessoa (entrega, grupo) = 200 ignorado.
 2. Mensagem repetida (mesmo id da Evolution) = nada sai.
-3. `PARAR` grava opt-out e confirma; com opt-out o bot fica calado até `VOLTAR`.
+3. `PARAR` (não é anunciado nas mensagens) grava opt-out e confirma; com opt-out o bot fica calado até `VOLTAR`.
 4. Contato em atendimento humano (`human_until` no futuro): grava a mensagem, avisa a equipe por push e **não responde**.
 5. Comando sem IA (`commands.ts`): `MENU`/número 1 a 6, `ATENDENTE`/"falar com pessoa", pedido de vídeo. Vídeo sem plano claro pergunta qual dos 3. Valem sempre, mesmo com a IA fora do ar.
 6. Mídia = resposta fixa pedindo texto.
@@ -204,8 +229,9 @@ Usa de fora: `messaging/replies.parseUpsert` (ler o webhook), `messaging/evoluti
 
 ## Dados
 
-- `bolha_contacts(phone pk, first_seen_at, last_message_at, opted_out_at, human_until)`.
-- `bolha_messages(id pk, phone, role in|out, kind, text, created_at)`; `kind` de saída: `ai`, `menu`, `fixed`, `video`. Entrada usa o id do WhatsApp (evita gravar duas vezes); saída usa `out:<uuid>`.
+- `bolha_contacts(phone pk, first_seen_at, last_message_at, opted_out_at, human_until, tenant_id, verified_email_at)`; as duas últimas são da `0157`.
+- `bolha_messages(id pk, phone, role in|out, kind, text, created_at)`; `kind` de saída: `ai`, `menu`, `fixed`, `video`, `notice`. Entrada usa o id do WhatsApp (evita gravar duas vezes); saída usa `out:<uuid>` e aviso usa `notice:<template>:<estúdio>:<dia>`.
+- `support_articles`, `support_ai_runs`, `support_email_codes` (migrations `0157`/`0158`): IA de suporte.
 - Tabelas da plataforma, sem salão: RLS ligado **sem política** e sem GRANT ao `app_user`; só o servidor (dono do banco) lê e escreve.
 
 ## Vídeos do bot (`docs/bolha/roteiros-videos.md`)
@@ -214,7 +240,7 @@ Três roteiros de 30 a 45 s, vertical 9:16, MP4 até 16 MB, sem locução, legen
 
 ## Pendente (nada disso está pronto em 07/12)
 
-1. **Instância na Evolution:** chip dedicado, instância (ex.: `bubbly-bolha`), webhook com token e `BOLHA_INSTANCE` no app. Enquanto faltar, a rota responde 404 e o bot não atende ninguém.
+1. **Instância na Evolution:** conectar o chip dedicado em Admin > Suporte. Enquanto faltar, o bot não atende ninguém.
 2. **Preços:** os roteiros já trazem a tabela final, mas `PLANS_BOLHA` continua `pending: true` e sem valores. A decisão citada nos roteiros (`docs/decisoes/precos-finais-2026-12-07.md`) não existe neste repositório.
 3. **Vídeos:** gravar, editar e subir os 3 arquivos; preencher as envs.
 4. **Fora do v1:** áudio transcrito, imagens, criar conta ou cobrar pelo WhatsApp, iniciar conversa, API oficial da Meta (avaliar depois).
@@ -245,9 +271,11 @@ Três roteiros de 30 a 45 s, vertical 9:16, MP4 até 16 MB, sem locução, legen
 | IA lê comprovante do sinal | **No ar** |
 | "Haiku lê todas as respostas, sem menu 1/2/3" (#299) | **Só no histórico do Empresa e substituído**: a decisão de 03/12 manteve o menu; hoje `main` e Empresa mandam 1/2/3 |
 | Bolha da Bubbly (bot de vendas): código, migration 0111, testes | **No ar** (PR #363, em produção) |
-| Bolha da Bubbly atendendo de verdade | **Pendente**: chip e instância `BOLHA_INSTANCE`, valores finais em `PLANS_BOLHA` (hoje `pending: true`), 3 vídeos gravados |
+| Bolha da Bubbly atendendo de verdade | **Pendente**: conectar o chip em Admin > Suporte, valores finais em `PLANS_BOLHA` (hoje `pending: true`), 3 vídeos gravados |
 | Agenda automática (IA marca, remarca e cancela sozinha) | **Planejado, não está no código** (só a coluna `addon_agenda_automatica` no Empresa) |
 | Tela para a dona escrever regras da IA e escolher o que a IA pode fazer sozinha | **Planejado, não está no código** (a coluna `ai_rules` existe; Ajustes > Mensagens > "Leitura das respostas" é só um cartão informativo) |
 | Aviso aos 80% e franquia de mensagens | **Planejado, não está no código** |
 
 **Correção em relação à ficha antiga do bot:** ela dizia que as regras próprias da dona (`ai_rules`) ficam em Ajustes > Mensagens (#ia). No código só há o cartão informativo, sem campo (`AiRepliesForm.tsx`); vale esta ficha.
+
+**Recebido no mês (15/12):** `loadMascotFacts` soma só os atendimentos de quem não aluga (`ownerMoneyRows`); o dinheiro de quem aluga é dela (D1). Ver `agenda.md`.

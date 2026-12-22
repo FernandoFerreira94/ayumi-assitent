@@ -94,7 +94,7 @@ export function TeamProfile({
   return (
     <section aria-label={`Perfil de ${t.name}`} className="@container grid content-start gap-3">
       <header className="flex items-center gap-3">
-        <Dot name={t.name} color={t.color} />
+        <Dot name={t.name} color={t.color} photoUrl={t.photoUrl} />
         <div className="min-w-0 flex-1">
           <div className="flex items-center gap-2">
             <h2 className="truncate text-xl font-bold">{t.name}</h2>
@@ -136,7 +136,7 @@ export function TeamProfile({
               {change == null ? "novo" : `${change >= 0 ? "▲" : "▼"} ${Math.abs(change)}%`}
             </p>
           </div>
-          {money && money.kind !== "received" && t.month ? (
+          {money && money.kind !== "received" && t.month && t.month.receivedCents != null ? (
             <div className={card}>
               <p className={label}>Recebido</p>
               <p className="text-xl font-bold tabular-nums">{brlShort(t.month.receivedCents)}</p>
@@ -181,7 +181,13 @@ export function TeamProfile({
           <Section
             icon="link"
             title="Acesso ao app"
-            value={t.invitedUntil ? `Convite pendente até ${day(t.invitedUntil)}` : "Ainda sem acesso"}
+            value={
+              t.invitedUntil
+                ? t.inviteLocked
+                  ? "Convite travado: reenvie ou cancele"
+                  : `Convite pendente até ${day(t.invitedUntil)}`
+                : "Ainda sem acesso"
+            }
             action="Convidar"
             onClick={() => onEdit("role")}
           />

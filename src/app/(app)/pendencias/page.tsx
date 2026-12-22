@@ -76,6 +76,7 @@ export default async function PendenciasPage() {
         serviceName={r.serviceName}
         price={formatBRL(r.priceCents)}
         status={r.status}
+        cancelAskedAt={r.cancelAskedAt}
         payment={paymentView(r)}
         session={parseSessionUse(r.session)}
         past={kind === "fechar"}

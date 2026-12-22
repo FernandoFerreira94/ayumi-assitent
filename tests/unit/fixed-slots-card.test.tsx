@@ -1,4 +1,4 @@
-import { fireEvent, render, screen, waitFor } from "@testing-library/react";
+import { fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 
 vi.mock("next/navigation", () => ({ useRouter: () => ({ refresh: vi.fn() }) }));
@@ -10,6 +10,7 @@ const fixed = vi.hoisted(() => ({
   end: vi.fn(),
   resolve: vi.fn(),
   create: vi.fn(),
+  bookAll: vi.fn(),
 }));
 const slot = {
   id: "s1",
@@ -31,7 +32,10 @@ vi.mock("@/features/fixed-slots/actions", () => ({
   loadClientFixedSlot: () => Promise.resolve({ ok: true, data: current.slot }),
   previewFixedAction: ({ dates }: { dates: { date: string; time: string }[] }) =>
     Promise.resolve({ ok: true, data: dates.map((d) => ({ ...d, check: "free", suggestions: [] })) }),
+  freeTimesAction: ({ dates }: { dates: string[] }) =>
+    Promise.resolve({ ok: true, data: dates.map((date) => ({ date, times: ["09:00", "17:00", "18:00"] })) }),
   createFixedSlotAction: fixed.create,
+  bookAllAction: fixed.bookAll,
   updateFixedSlotAction: vi.fn(),
   endFixedSlotAction: fixed.end,
   resolveMissAction: fixed.resolve,
@@ -87,6 +91,7 @@ beforeEach(() => {
   fixed.end.mockReset().mockResolvedValue({ ok: true, data: { cancelled: 3 } });
   fixed.resolve.mockReset().mockResolvedValue({ ok: true, data: undefined });
   fixed.create.mockReset();
+  fixed.bookAll.mockReset().mockResolvedValue({ ok: true, data: { ids: ["a", "b"], message: "skipped" } });
 });
 
 const packages = [
@@ -145,12 +150,12 @@ describe("ficha do cliente", () => {
 
   it("mostra a regra, as sessões feitas e marcadas e a próxima data", async () => {
     render(card());
-    expect(await screen.findByText("Toda sexta, 18:00 · Corte")).toBeInTheDocument();
+    expect(await screen.findByText("Corte")).toBeInTheDocument();
     expect(screen.getByText("1 de 4")).toBeInTheDocument();
     expect(screen.getByText("feitas · 2 marcadas")).toBeInTheDocument();
     expect(screen.getByText("26/12")).toBeInTheDocument();
     expect(screen.getByRole("button", { name: "Editar" })).toBeInTheDocument();
-    expect(screen.queryByRole("button", { name: "Criar horário fixo" })).not.toBeInTheDocument();
+    expect(screen.queryByRole("button", { name: "Agendar sessões do pacote" })).not.toBeInTheDocument();
     // Dias não marcados ficam um toque abaixo
     expect(screen.queryByRole("button", { name: "Pular" })).not.toBeInTheDocument();
     fireEvent.click(screen.getByRole("button", { name: /1 dia não marcado/ }));
@@ -168,11 +173,52 @@ describe("ficha do cliente", () => {
     );
   });
 
-  it("com pacote e sem horário fixo, só o link para criar", async () => {
+  it("ficha com pacote oferece Horário fixo ou Dias avulsos", async () => {
     current.slot = null;
     render(card());
-    fireEvent.click(await screen.findByRole("button", { name: "Criar horário fixo" }));
+    fireEvent.click(await screen.findByRole("button", { name: "Agendar sessões do pacote" }));
+    expect(await screen.findByRole("radio", { name: /Horário fixo/ })).toBeInTheDocument();
+    expect(screen.getByRole("radio", { name: /Dias avulsos/ })).toBeInTheDocument();
+    fireEvent.click(screen.getByRole("button", { name: "Continuar" }));
     expect(await screen.findByRole("button", { name: /^Fixar / })).toBeInTheDocument();
+  });
+
+  it("dias avulsos: marca até as sessões que faltam e envia", async () => {
+    current.slot = null;
+    render(card({ packages: [{ ...packages[0]!, left: 2, available: 2 }] }));
+    fireEvent.click(await screen.findByRole("button", { name: "Agendar sessões do pacote" }));
+    fireEvent.click(await screen.findByRole("radio", { name: /Dias avulsos/ }));
+    fireEvent.click(screen.getByRole("button", { name: "Continuar" }));
+    const list = await screen.findByRole("list", { name: "Próximos dias livres" });
+    const choose = within(list).getAllByRole("button", { name: /^Escolher / });
+    const [d1, d2] = choose.map((b) => b.getAttribute("aria-label")!.slice(9));
+    fireEvent.click(choose[0]!);
+    fireEvent.click(within(screen.getByRole("group", { name: `Horários de ${d1}` })).getByRole("button", { name: "09:00" }));
+    fireEvent.click(within(list).getByRole("button", { name: `Escolher ${d2}` }));
+    fireEvent.click(within(screen.getByRole("group", { name: `Horários de ${d2}` })).getByRole("button", { name: "17:00" }));
+    expect(screen.getByText("Já escolheu as 2.")).toBeInTheDocument();
+    expect(within(list).getAllByRole("button", { name: /^Escolher / })[0]).toBeDisabled();
+    fireEvent.click(screen.getByRole("button", { name: "Marcar 2" }));
+    await waitFor(() => expect(fixed.bookAll).toHaveBeenCalled());
+    const arg = fixed.bookAll.mock.calls[0]![0] as { clientPackageId: string; items: { time: string }[] };
+    expect(arg.clientPackageId).toBe("pkg1");
+    expect(arg.items.map((i) => i.time)).toEqual(["09:00", "17:00"]);
+  });
+
+  it("pacote sem sessão sobrando não mostra o botão", async () => {
+    current.slot = null;
+    const { container } = render(card({ packages: [{ ...packages[0]!, left: 0, available: 0 }] }));
+    await waitFor(() => expect(container).toBeEmptyDOMElement());
+    expect(screen.queryByRole("button", { name: "Agendar sessões do pacote" })).not.toBeInTheDocument();
+  });
+
+  it("card do horário fixo mostra dia e horário com ícones, Editar e Encerrar", async () => {
+    render(card());
+    const box = await screen.findByRole("region", { name: "Horário fixo" });
+    expect(within(box).getByText("Toda sexta")).toBeInTheDocument();
+    expect(within(box).getByText("18:00")).toBeInTheDocument();
+    expect(within(box).getByRole("button", { name: "Editar" })).toBeInTheDocument();
+    expect(within(box).getByRole("button", { name: "Encerrar horário fixo" })).toBeInTheDocument();
   });
 });
 

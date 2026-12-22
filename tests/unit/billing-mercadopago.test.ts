@@ -3,12 +3,12 @@ import { describe, expect, it, vi } from "vitest";
 import { createMercadoPagoBilling } from "@/features/billing/mercadopago-billing";
 import { MpApiError, MpAuthError } from "@/features/payments/gateway";
 
-const env = { MP_BILLING_ACCESS_TOKEN: "TOKEN-1" };
+const tokens = { get: async () => ({ token: "TOKEN-1", source: "env" as const }), refused: async () => {} };
 const json = (body: unknown, status = 200) => new Response(JSON.stringify(body), { status });
 
 function setup(reply: Response) {
   const fetchFn = vi.fn(async () => reply);
-  return { fetchFn, gw: createMercadoPagoBilling(env, fetchFn as unknown as typeof fetch) };
+  return { fetchFn, gw: createMercadoPagoBilling({}, fetchFn as unknown as typeof fetch, tokens) };
 }
 const lastCall = (f: ReturnType<typeof vi.fn>) => {
   const [url, init] = f.mock.calls[0] as unknown as [string, RequestInit];
@@ -212,7 +212,7 @@ describe("erros", () => {
 
   it("sem token configurado vira MpAuthError sem chamar a API", async () => {
     const fetchFn = vi.fn();
-    const gw = createMercadoPagoBilling({}, fetchFn as unknown as typeof fetch);
+    const gw = createMercadoPagoBilling({}, fetchFn as unknown as typeof fetch, { get: async () => null, refused: async () => {} });
     await expect(gw.getPreapproval("mp-1")).rejects.toBeInstanceOf(MpAuthError);
     expect(fetchFn).not.toHaveBeenCalled();
   });

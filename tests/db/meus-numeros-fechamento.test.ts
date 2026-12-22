@@ -70,8 +70,9 @@ d("Meus números e o período de fechamento (Postgres real)", () => {
   });
 
   it("períodos: sem fechamento só o em aberto; com dois, o último e o anterior a ele", async () => {
+    // Sem fechamento, o em aberto é o da primeira atividade dela (3 dez)
     expect(await load.loadMyPayrollPeriods(me(bia), TODAY)).toEqual({
-      open: { start: "2026-12-16", end: "2026-12-31" },
+      open: { start: "2026-12-01", end: "2026-12-15" },
       last: null,
       beforeLast: null,
     });

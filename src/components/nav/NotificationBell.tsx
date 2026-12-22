@@ -2,7 +2,7 @@ import { Suspense } from "react";
 import { withTenant } from "@/db/client";
 import { shareOf } from "@/features/contacts/share";
 import { listUnread } from "@/features/messaging/store";
-import { birthdayFailAvisos, buildAvisos, messageAvisos, noReplyAvisos, publicBookingAvisos, shareAvisos, waitlistAvisos } from "@/features/notifications/core";
+import { birthdayFailAvisos, buildAvisos, joinedAvisos, messageAvisos, noReplyAvisos, publicBookingAvisos, shareAvisos, waitlistAvisos } from "@/features/notifications/core";
 import { NotificationsSheet } from "@/features/notifications/NotificationsSheet";
 import { listRecentPublicBookings } from "@/features/public-booking/bell";
 import { listFailedBirthdays } from "@/features/clients/birthday-run";
@@ -12,7 +12,8 @@ import { loadOpeningOffers } from "@/features/waitlist/offers-state";
 import { whatsappState } from "@/features/shell/status";
 import { requireTenant } from "@/lib/tenant";
 import { scopeFor } from "@/features/clients/scope";
-import { ownAgendaId } from "@/features/team/permissions";
+import { canAs, ownAgendaId } from "@/features/team/permissions";
+import { listRecentJoins } from "@/features/team/invite-joined";
 
 /** O sino roda a cada render: olha só a próxima semana (o worker cobre os 14 dias). */
 const BELL_HORIZON_DAYS = 7;
@@ -27,7 +28,7 @@ async function BellWithAvisos() {
   const { tenantId } = me;
   const now = new Date();
   const myPro = me.role === "professional" ? me.professionalId : null;
-  const [whatsapp, unread, noReply, birthdayFails, openings, linkBookings, share] = await Promise.all([
+  const [whatsapp, unread, noReply, birthdayFails, openings, linkBookings, share, joins] = await Promise.all([
     whatsappState(tenantId),
     // Profissional: sÃ³ as conversas das clientes dela
     withTenant(tenantId, async (tx) => listUnread(tx, await scopeFor(tx, me))),
@@ -41,8 +42,10 @@ async function BellWithAvisos() {
     withTenant(tenantId, (tx) => listRecentPublicBookings(tx, now, BELL_HORIZON_DAYS)),
     // Só a profissional: a dona pediu os clientes dela
     myPro ? withTenant(tenantId, async (tx) => (await shareOf(tx, myPro)).status) : ("none" as const),
+    // Só quem cuida da equipe: quem entrou nas últimas 72 h
+    canAs(me, "team.manage") ? withTenant(tenantId, (tx) => listRecentJoins(tx, now)) : [],
   ]);
-  const avisos = [...shareAvisos(share), ...messageAvisos(unread), ...noReplyAvisos(noReply), ...birthdayFailAvisos(birthdayFails), ...waitlistAvisos(openings.found, openings.offers, now), ...publicBookingAvisos(linkBookings), ...buildAvisos({ whatsapp, google: true })];
+  const avisos = [...shareAvisos(share), ...joinedAvisos(joins, now), ...messageAvisos(unread), ...noReplyAvisos(noReply), ...birthdayFailAvisos(birthdayFails), ...waitlistAvisos(openings.found, openings.offers, now), ...publicBookingAvisos(linkBookings), ...buildAvisos({ whatsapp, google: true })];
   return <NotificationsSheet avisos={avisos} />;
 }
 

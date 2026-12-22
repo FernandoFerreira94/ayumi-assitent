@@ -26,6 +26,7 @@ d("fechamento: bordas (Postgres real)", () => {
 
   const at = (date: string) => vi.setSystemTime(new Date(`${date}T15:00:00-03:00`));
   const preview = async (S: Salon) => (await q.previewClosing({ ...me, tenantId: S.t }))!;
+  const close = (professionalId: string, periodStart: string, early?: boolean) => actions.closePeriod({ professionalId, periodStart, early });
 
   const salon = async (period = "semimonthly"): Promise<Salon> => {
     const [{ id: t }] = await admin`insert into tenants (name) values (${`Bordas ${sfx} ${salons.length}`}) returning id`;
@@ -67,14 +68,17 @@ d("fechamento: bordas (Postgres real)", () => {
     await admin.end();
   });
 
-  it("closePeriod exige periodStart em data válida e early booleano", async () => {
+  it("closePeriod exige profissional, periodStart em data válida e early booleano", async () => {
     const S = await salon();
     at("2026-12-16");
+    const professionalId = await pro(S, "Bia", { bond: "partner", salon_pct: 60 });
     for (const bad of [
-      {},
-      { periodStart: "01/12/2026" },
-      { periodStart: "2026-13-40" },
-      { periodStart: "2026-12-01", early: "sim" },
+      { professionalId },
+      { professionalId, periodStart: "01/12/2026" },
+      { professionalId, periodStart: "2026-13-40" },
+      { professionalId, periodStart: "2026-12-01", early: "sim" },
+      { periodStart: "2026-12-01" },
+      { professionalId: "nao-e-id", periodStart: "2026-12-01" },
     ])
       expect(await actions.closePeriod(bad as never)).toMatchObject({ ok: false, code: "VALIDATION" });
     expect(await admin`select 1 from payroll_closings where tenant_id = ${S.t}`).toHaveLength(0);
@@ -82,10 +86,12 @@ d("fechamento: bordas (Postgres real)", () => {
 
   it("não fecha período futuro nem com early", async () => {
     const S = await salon();
+    const bia = await pro(S, "Bia", { bond: "partner", salon_pct: 60 });
     await seedClosing(S, "2026-12-16", "2026-12-31");
     at("2026-12-20");
-    expect((await preview(S)).period.start).toBe("2027-01-01");
-    expect(await actions.closePeriod({ early: true, periodStart: "2027-01-01" })).toMatchObject({ ok: false, code: "NOT_YET" });
+    const draft = await dbm.withTenant(S.t, (tx) => q.draftOpenPeriodFor(tx, bia, null, "2026-12-20"));
+    expect(draft!.period.start).toBe("2027-01-01");
+    expect(await close(bia, "2027-01-01", true)).toMatchObject({ ok: false, code: "NOT_YET" });
   });
 
   it("ajuste exige vínculo salvo", async () => {
@@ -122,12 +128,12 @@ d("fechamento: bordas (Postgres real)", () => {
     const bia = await pro(S, "Bia", { bond: "partner", salon_pct: 60 });
     const a = await appt(S, bia, "2026-12-05", 10000);
     at("2026-12-16");
-    expect(await actions.closePeriod({ periodStart: "2026-12-01" })).toMatchObject({ ok: true });
+    expect(await close(bia, "2026-12-01")).toMatchObject({ ok: true });
 
     at("2026-12-20");
     await ledger(S, a, "payment", 10000); // +R$ 100 → parte dela +R$ 40
     expect((await preview(S)).lines[0]!.adjustments.map((x) => x.amountCents)).toEqual([4000]);
-    expect(await actions.closePeriod({ early: true, periodStart: "2026-12-16" })).toMatchObject({ ok: true });
+    expect(await close(bia, "2026-12-16", true)).toMatchObject({ ok: true });
 
     await ledger(S, a, "payment", 5000); // segunda edição: +R$ 50 → só +R$ 20 novos
     let p = await preview(S);
@@ -148,7 +154,7 @@ d("fechamento: bordas (Postgres real)", () => {
     const carla = await pro(S, "Carla", { bond: "employee", commission_pct: 50 });
     const a = await appt(S, carla, "2026-12-05", 10000);
     at("2026-12-16");
-    await actions.closePeriod({ periodStart: "2026-12-01" });
+    expect(await close(carla, "2026-12-01")).toMatchObject({ ok: true });
     await ledger(S, a, "payment", 10000);
     expect((await preview(S)).lines[0]).toMatchObject({ adjustCents: 5000, direction: "pay" });
     // 50% → 60%: o mesmo período passa a valer 60% do recebido (R$ 200 → R$ 120), diferença de R$ 70 sobre os R$ 50 gravados
@@ -163,7 +169,7 @@ d("fechamento: bordas (Postgres real)", () => {
     const a = await appt(S, lu, "2026-12-03", 5000);
     at("2026-12-20");
     expect((await preview(S)).lines[0]).toMatchObject({ rentCents: 90000, direction: "receive" });
-    expect(await actions.closePeriod({ early: true, periodStart: "2026-12-16" })).toMatchObject({ ok: true });
+    expect(await close(lu, "2026-12-16", true)).toMatchObject({ ok: true });
 
     await admin`update appointments set status = 'cancelled' where id = ${a}`; // não trabalhou em dezembro
     const p = await preview(S);

@@ -1,8 +1,15 @@
-import { render, screen, within } from "@testing-library/react";
+import { fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import type { MyNumbers } from "@/features/management/load";
 
 vi.mock("next/navigation", () => ({ useRouter: () => ({ refresh: vi.fn(), push: vi.fn() }) }));
+
+const team = vi.hoisted(() => ({ saveMyPix: vi.fn(async () => ({ ok: true as const, data: undefined })) }));
+vi.mock("@/features/team/actions", () => team);
+const payroll = vi.hoisted(() => ({
+  rentPixCode: vi.fn(async () => ({ ok: true as const, data: { code: "000201-salao", cents: 15000 } })),
+}));
+vi.mock("@/features/payroll/actions", () => payroll);
 
 const { MyNumbersView } = await import("@/features/management/ui/MyNumbersView");
 
@@ -24,6 +31,7 @@ const partner: MyNumbers = {
   closings: null,
   payout: null,
   openedClosing: null,
+  receipts: null,
 };
 
 const view = (over: Partial<MyNumbers> = {}, prevLabel = "novembro") =>
@@ -132,5 +140,77 @@ describe("MyNumbersView", () => {
   it("chips de período levam para Meus números, não para a Gestão", () => {
     view();
     expect(screen.getByRole("link", { name: "Mês passado" })).toHaveAttribute("href", "/meus-numeros?p=anterior");
+  });
+});
+
+const elis: Partial<MyNumbers> = {
+  bond: "rent",
+  rentCents: 60000,
+  shareCents: 248000,
+  receipts: {
+    month: "dez",
+    receivedCents: 248000,
+    pixKey: null,
+    rentCents: 15000,
+    rentPeriod: "week",
+    due: [],
+  },
+};
+
+describe("MyNumbersView: Meus recebimentos (aluguel)", () => {
+  beforeEach(() => {
+    vi.clearAllMocks();
+    window.matchMedia ??= (q: string) =>
+      ({
+        matches: false,
+        media: q,
+        addEventListener() {},
+        removeEventListener() {},
+        addListener() {},
+        removeListener() {},
+      }) as unknown as MediaQueryList;
+  });
+
+  it("quem não aluga não vê o card", () => {
+    view();
+    expect(screen.queryByRole("region", { name: "Meus recebimentos" })).toBeNull();
+  });
+
+  it("recebido do mês, o Pix dela e o aluguel; no lugar de Como recebo", () => {
+    view(elis);
+    const card = screen.getByRole("region", { name: "Meus recebimentos" });
+    expect(card).toHaveTextContent("Recebido de clientes · dez");
+    expect(card).toHaveTextContent(/R\$\s2\.480/);
+    expect(card).toHaveTextContent("Só você vê");
+    expect(within(card).getByRole("button", { name: /Seu Pix para o sinal/ })).toHaveTextContent("Ainda não cadastrado");
+    expect(card).toHaveTextContent("Aluguel ao salão");
+    expect(card).toHaveTextContent(/R\$\s150 por semana/);
+    expect(within(card).queryByRole("button", { name: /Copiar Pix do salão/ })).toBeNull();
+    expect(screen.queryByRole("heading", { name: "Como recebo" })).toBeNull();
+  });
+
+  it("com a chave cadastrada mostra mascarada; a folha grava a nova", async () => {
+    view({ ...elis, receipts: { ...elis.receipts!, pixKey: "elis@pix.com" } });
+    const botao = screen.getByRole("button", { name: /Seu Pix para o sinal/ });
+    expect(botao).toHaveTextContent("e•••@pix.com");
+    fireEvent.click(botao);
+    const folha = await screen.findByRole("dialog", { name: "Seu Pix para o sinal" });
+    fireEvent.change(within(folha).getByLabelText("Chave Pix"), { target: { value: "nova@pix.com" } });
+    fireEvent.click(within(folha).getByRole("button", { name: "Salvar" }));
+    await waitFor(() => expect(team.saveMyPix).toHaveBeenCalledWith("nova@pix.com"));
+  });
+
+  it("aluguel fechado: A pagar e copia o Pix do salão com o valor", async () => {
+    const writeText = vi.fn(async () => {});
+    Object.defineProperty(navigator, "clipboard", { value: { writeText }, configurable: true });
+    view({ ...elis, receipts: { ...elis.receipts!, due: [{ lineId: "l1", cents: 15000, periodLabel: "1 a 7 dez" }] } });
+    const card = screen.getByRole("region", { name: "Meus recebimentos" });
+    expect(card).toHaveTextContent("A pagar");
+    expect(card).toHaveTextContent("1 a 7 dez");
+    const copiar = await within(card).findByRole("button", { name: /Copiar Pix do salão \(R\$\s150\)/ });
+    await waitFor(() => expect(copiar).toBeEnabled());
+    fireEvent.click(copiar);
+    await waitFor(() => expect(writeText).toHaveBeenCalledWith("000201-salao"));
+    expect(payroll.rentPixCode).toHaveBeenCalledWith("l1");
   });
 });

@@ -19,7 +19,7 @@
 - Telas: folha da profissional em Equipe (`team/ProClientsBlock`, só dona), sino e folha `/clientes?trazer=1`, passo "Trazer clientes" do primeiro acesso (profissional em salão com 2+ ativas) e cartão em Meu perfil (`contacts/ShareCard`).
 
 ## Próximas tasks que estendem
-- Limite de assentos (B7, ponto de ligação `assertSeatAvailable` em `features/team/core.ts`).
+- Limite de pessoas pelo plano: feito em 16/12 (`features/billing/seats.ts#assertSeatAvailable`, ver "Vagas pelo plano").
 
 ## Gerente com acesso restrito (segmento 1, Task 2)
 - Gerente (`admin`) = equipe (convidar, horários), agenda de todas, clientes e serviços. Sem dinheiro do salão nem Ajustes do salão. Matriz acima.
@@ -90,7 +90,7 @@
 ## Recursos do salão e plano (segmento 1, Task 3, migration 0079)
 - `tenant_features` (uma linha por salão, RLS `tenant_isolation` + FORCE): `commission_enabled`, `professional_sees_all_clients` (padrão false). Sem linha = padrões. `features/salon/features.ts`: `getFeatures(tx)` (além do RLS, filtra `tenant_id = app.tenant_id`: quem passa por cima do RLS não lê outro salão), `setFeatures(tx, patch)` (upsert parcial no salão ativo), `DEFAULT_FEATURES`.
 - `tenants.plan` (`individual` | `empresa`, padrão individual, sem trava até a cobrança) e `tenants.addon_agenda_automatica` (ligado à mão no /admin). `app_user` só tem `UPDATE (plan)`.
-- O salão vira Empresa sozinho: `team/core.createProfessional` e `activateProfessional` sobem o plano quando há 2+ profissionais ativas (`upgradePlanIfTeam`). Só sobe: desativar não volta. Backfill da 0079 fez o mesmo para quem já tinha 2+ ativas.
+- **Vagas pelo plano** (16/12): criar e reativar profissional passam por `billing/seats.ts#assertSeatAvailable`, na mesma transação e com a linha de `tenants` travada. Conta profissional **ativa**, não login: Individual 1; Empresa 3, 6 ou 10 pela faixa assinada (sem assinatura, 10); com descida agendada vale o menor (`seat-limit.ts`). Cheio devolve `BILLING_SEATS_FULL` com o limite em `field`. Quem já passou do limite não perde ninguém, só não adiciona. O plano **não muda mais sozinho** na 2ª ativa. Na tela, `SeatUpgradeSheet` (17/12) abre por cima de "Adicionar pessoa" e de "Reativar profissional": Individual mostra as faixas do Empresa (de graça com a cobrança desligada ou em cortesia, via `setFreePlanAction`, e o cadastro se repete com o mesmo nome; com cobrança, leva a `planSheetHref` da faixa); Empresa cheio oferece a próxima faixa; 10 vagas manda falar com o suporte. Gerente só vê o recado para a dona. A página `/equipe` passa `billingOn` (chave ligada e sem cortesia). Nos e2e o salão nasce no Empresa (opção `plano` do fixture).
 - `/admin/uso` mostra a coluna Plano (só leitura, `usage-rules.planLabel`).
 - Testes: `tests/db/tenant-features.test.ts`, `tests/db/migration-0079.test.ts` (banco descartável `assist_mig0079_test`).
 
@@ -128,9 +128,9 @@
 - Testes: `tests/unit/features-panel.test.tsx`, `tests/unit/features-actions.test.ts`, `tests/unit/salon-calendar-choice.test.tsx`, `tests/unit/settings-sections.test.ts`.
 
 ## Passo a passo da equipe (segmento 1, Task 10, migration 0082)
-- `tenant_features.works_with_team` (respondeu "com equipe" no primeiro acesso), `features_seen_at` (abriu ou salvou Recursos, `markFeaturesSeen`), `team_setup_dismissed_at` ("Fazer depois", `team/actions.dismissTeamSetup`, só a dona). `salon/features.getSetupFlags`/`setSetupFlags`.
-- Regra pura `team/setup-checklist.setupState(facts)`: 7 passos na ordem da prancha (adicionar, convites, horários, papel e vínculo, recursos, calendário, WhatsApp). Convite e vínculo contam as outras profissionais ativas (a dona não se convida nem se paga); horários, todas as ativas (linha em `working_hours`). `show` = dona, plano Empresa ou "com equipe", não dispensado e não terminado.
-- Leitura `team/setup-checklist-server.teamSetupState(actor)` (difere da assinatura do plano, `teamSetupState(tx)`: `memberships`, plano e Google são lidos fora da transação do salão, regra I1). Gerente e profissional nem consultam; salão individual sem "com equipe" para antes do Google/WhatsApp.
+- `tenant_features.features_seen_at` (abriu ou salvou Recursos, `markFeaturesSeen`), `team_setup_dismissed_at` ("Fazer depois", `team/actions.dismissTeamSetup`, só a dona). A coluna `works_with_team` ficou sem uso: toda conta nova começa no Individual. `salon/features.getSetupFlags`/`setSetupFlags`.
+- Regra pura `team/setup-checklist.setupState(facts)`: 7 passos na ordem da prancha (adicionar, convites, horários, papel e vínculo, recursos, calendário, WhatsApp). Convite e vínculo contam as outras profissionais ativas (a dona não se convida nem se paga); horários, todas as ativas (linha em `working_hours`). `show` = dona, plano Empresa, não dispensado e não terminado.
+- Leitura `team/setup-checklist-server.teamSetupState(actor)` (difere da assinatura do plano, `teamSetupState(tx)`: `memberships`, plano e Google são lidos fora da transação do salão, regra I1). Gerente e profissional nem consultam; salão individual para antes do Google/WhatsApp.
 - Tela: `TeamSetupCard` ("Monte sua equipe", N de 7, próximo em destaque, cada passo abre a tela certa) via `TeamSetupSlot` no Painel (hoje, só dona) e no topo de `/equipe`. Primeiro acesso, passo Salão: "Você trabalha sozinha ou com equipe?" (opcional; sem resposta nada é gravado; `saveOnboardingSalon` campo `team` = `solo` | `team`).
 - Testes: `tests/unit/setup-checklist.test.ts`, `tests/unit/team-setup-card.test.tsx`, `tests/unit/entry-salon-team.test.tsx`, `tests/db/setup-checklist.test.ts`, `tests/db/migration-0082.test.ts` (banco descartável `assist_mig0082_test`).
 
@@ -169,6 +169,11 @@
 - Papel nas ações vindas da main: `billing/*`, `savePublicSettings`, `togglePublicBooking` e `savePackageNudge` = só a dona (`billing.manage` / `salon.settings`); aprovar/recusar pedido do link e lista de espera = dona e gerente (`agenda.edit`). Ações públicas (`/s/[slug]`) não têm login (o salão vem do slug) e as de admin do Bubbly seguem com `requireAdmin`. Receita (`saveRecipeAction`) já checava `canEditRecipe`; fichas ficam liberadas a quem gerencia clientes.
 - Desconectar o Google de uma profissional apaga os blocos dela; os vínculos cliente-contato (`clients.google_*`, do salão, sem coluna de profissional) só são esquecidos quando não resta nenhuma conta Google no salão.
 
+## Folha da profissional: "Como trabalha" (pagamentos da equipe)
+- Só a dona vê: vínculo (Funcionária, Parceira, Aluguel do espaço), "Pagar a cada" (`setProfessionalPeriod`; escolher o padrão do salão grava null; só com a comissão ligada), "Cliente paga em" e "Como recebe". No aluguel: aviso de privacidade e "Este mês" sem o "Recebido" (o faturamento é dela). Os valores nem saem do servidor: `team/commission.monthSummaryOf` manda `receivedCents`, `professionalCents` e `salonCents` como null no aluguel (a tabela da Equipe mostra "—").
+- "Cliente paga em" usa `team/payout.ownPixKey`, a mesma regra de `payments/receiver.receiverOf`: aluguel com Pix em "Como recebe" = Pix dela; o resto = conta do salão.
+- `saveMyPix(chave)`: quem aluga grava a própria chave em Meus números (`payroll.own`, profissional do login, só vínculo `rent`, chave reconhecida por `wallet/pix-brcode.normalizePixKey`). Nos outros vínculos "Como recebe" é só da dona (`savePayout`).
+
 
 ## Recepção (13/12, migration 0139)
 - Papel `reception` em `memberships.role` e `team_invites.role`; profissional ligada é opcional ("Também atende clientes"). Cor teal `#0f8b8d`.
@@ -184,6 +189,15 @@
 - `/planos` saiu de `HIDDEN_FOR_PROFESSIONAL`: página e menu usam `canOpenPlans(role, chave)` (`menu-data.ownsOffers`). Regras em `carteira.md`, "Escopo por profissional".
 - Desligar a chave ou desativar a profissional pausa ofertas (`features/wallet/offer-actor.ts`).
 
+## Cadastro completo, convite automático e primeiro acesso (13/12, migration 0143)
+
+- Folha "Novo profissional" (`team/NewProfessionalForm.tsx`) → `actions.addProfessionalFull`: perfil (`professionals.full_name`, `birth_date`, `instagram`, `phone_e164`, `email`, `profession`, `photo`), vínculo (sem marcar `terms_saved_at`), horários (CLT copia o expediente do salão) e convite. Regras puras em `team/profile.ts`. Telefone repetido entre ativos = `PHONE_IN_TEAM`; número do salão = `PHONE_IS_SALON`.
+- Convite pelo WhatsApp do salão (`team/invite-send.ts`), fora da transação. A entrega volta pelo webhook (`team_invites.external_id` e `delivery`; `messaging/delivery.applyDelivery`). `InviteResult.tsx`: enviado com tiques, ou "Não chegou" (corrigir número, Abrir WhatsApp, Copiar link). `resendInvite` gera token novo e apaga o anterior.
+- Foto: `PhotoPicker` reduz no aparelho; `setProfessionalPhoto` (quem gerencia a equipe ou o próprio); leitura em `/api/equipe/foto/[id]`.
+- Primeiro acesso em `/boas-vindas` (`team/setup/ProfessionalSetupFlow.tsx`, `team/setup-actions.ts`): o layout do app manda para lá o papel `professional` com `setup_done_at` nulo (`core.needsSetup`), menos em conta só para consulta. Passos: dados, Pix (grava "Como recebe"; a dona recebe push quando muda), horário e serviços (CLT só leitura), pronto (push "entrou na equipe"). A 0143 marcou quem já tinha login.
+- Pendências: serviços por profissional ainda não existem (o passo mostra os do salão, só leitura); o profissional não tem tela para trocar o Pix depois.
+- Testes: `tests/db/migration-0143.test.ts`, `team-add-full.test.ts`, `professional-setup.test.ts`, `tests/unit/team-profile.test.ts`, `new-professional-form.test.tsx`, `invite-result.test.tsx`, `invite-mismatch.test.tsx`, `professional-setup-flow.test.tsx`; e2e em `tests/e2e/equipe.spec.ts`.
+
 ## Lista com resumo e perfil (13/12)
 - Spec e plano: `docs/superpowers/specs/2026-12-13-equipe-lista-perfil-design.md` (variação B da prancha). Sem migration.
 - Lista (`team/TeamRow.tsx`): vínculo (só a dona), "agora" (Atendendo · cliente até HH / N hoje · livre às HH / Folga hoje / Ainda sem acesso ao app / Desativado), valor do mês (a pagar / a receber; a dona, sem saldo ou sem comissão = recebido), "N atend." e ocupação. Gerente vê só atendimentos e ocupação.
@@ -192,3 +206,11 @@
 - Regras puras em `team/overview.ts` (`nowStatus`, `positions`, `teamAverage`, `delta`, `rowMoney`); leitura em `team/overview-server.loadTeamOverview` (sem centavos; reaproveita `management` `proStats`/`blocksIn`/`openMinutes`).
 - Posição = colocação no mês por concluídos entre ativos (empate divide; com 1 ativo não há). Folga = sem expediente hoje depois de pausa e bloqueios e sem atendimento. Falta não entra no "agora" nem na contagem de hoje.
 - Testes: `tests/unit/team-overview.test.ts`, `tests/unit/team-list-overview.test.tsx`, `tests/db/team-overview.test.ts`, `tests/e2e/equipe.spec.ts`.
+
+## Tour de Recursos (16/12)
+- `/recursos` tem tour de 2 balões (`PageTourGate id="recursos"`): alvos `data-tour="rec-lista"` (lista de interruptores) e `rec-comissao` (linha da comissão) em `FeaturesPanel.tsx`. E2e: `tour-paginas.spec.ts`.
+
+## Convite por código: aviso de entrada e convite travado (21/12, migration 0154)
+- Ao aceitar o convite (`confirmInvite`), `team/invite-joined.notifyInviteJoined` manda push "{nome} entrou na equipe" a quem tem `team.manage` (dona e gerente, menos quem entrou); nunca lança. O sino mostra o mesmo aviso por 72 h (`joinedAvisos` em `notifications/core.ts`, dados de `listRecentJoins`), só para quem pode `team.manage`.
+- Convite com 5 códigos errados (`locked_at`) continua em `listPendingInvites` (traz `lockedAt`) e a Equipe mostra o selo "Convite travado" (`RoleBadge role="locked"`); as ações são as de sempre (Reenviar gera outro convite, Cancelar).
+- Testes: `tests/unit/notifications.test.ts`, `tests/db/invite-joined.test.ts`.

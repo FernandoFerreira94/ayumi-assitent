@@ -28,7 +28,7 @@ describe("TEMPLATE_VARS (spec 4.5)", () => {
       link_vencido: ["nome", "data", "hora"],
       pacote: ["nome", "servico", "sessoes"],
       pagamento_recebido: ["nome", "valor"],
-      convite_conversa: ["nome", "salao"],
+      preco_alterado: ["nome", "servico", "data", "hora", "valor"],
       aniversario: ["nome"],
     });
   });
@@ -84,6 +84,13 @@ describe("sendNoticeDirect", () => {
     const sendNotice = vi.fn(async () => ({ id: "W1" }));
     expect(await sendNoticeDirect(port(sendNotice), "+5511987654321", lembrete)).toEqual({ ok: true, data: { id: "W1" } });
     expect(sendNotice).toHaveBeenCalledWith("+5511987654321", lembrete);
+  });
+  it("janela fechada e modelo não aprovado têm erro próprio, não o de número inválido", async () => {
+    const code = async (reason: string) =>
+      sendNoticeDirect(port(async () => Promise.reject(new MessagingRejectedError(reason))), "+55", lembrete);
+    expect(await code("window_closed")).toMatchObject({ code: "WINDOW_CLOSED" });
+    expect(await code("131047")).toMatchObject({ code: "WINDOW_CLOSED" });
+    expect(await code("template_not_ready")).toMatchObject({ code: "TEMPLATE_NOT_READY" });
   });
   it("traduz os erros como sendDirect", async () => {
     const err = (e: Error) => port(async () => Promise.reject(e));

@@ -1,5 +1,5 @@
 // Textos dos avisos do dono (puros, testáveis). Nada de nome de salão, pessoa ou cliente no push:
-// o texto passa pelos servidores da Apple/Google. O detalhe fica no painel (2FA).
+// o texto passa pelos servidores da Apple/Google. O detalhe fica no painel (só o dono entra).
 import type { PushPayload } from "@/features/push/port";
 
 export type Digest = {
@@ -9,7 +9,7 @@ export type Digest = {
   activeSalons: number;
   appointments: number;
   messagesOut: number;
-  /** Salões com WhatsApp ligado no app mas desconectado na Evolution (lembretes não saem). */
+  /** Salões com WhatsApp ligado no app mas desconectado na Evolution ou na Meta (lembretes não saem). */
   whatsappDown: number;
   /** Salões sem uso há mais de 7 dias (não contam os de menos de 7 dias de cadastro). */
   idleSalons: number;
@@ -23,6 +23,16 @@ export function signupAlert(): PushPayload {
     body: "Novo estabelecimento cadastrado. Toque para ver no painel.",
     url: "/admin/uso",
     tag: "admin-signup",
+  };
+}
+
+/** A Meta recusou, pausou ou mudou a categoria de um modelo do catálogo. */
+export function templateAlert(templateName: string): PushPayload {
+  return {
+    title: "Bubbly Admin · atenção",
+    body: `A Meta mudou o estado do modelo ${templateName}. Confira no painel da Meta.`,
+    url: "/admin/uso",
+    tag: `admin-template-${templateName}`,
   };
 }
 

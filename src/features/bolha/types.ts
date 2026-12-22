@@ -7,7 +7,8 @@ export type BolhaContact = {
   humanUntil: Date | null;
 };
 
-export type OutKind = "ai" | "menu" | "fixed" | "video";
+/** `notice` = aviso ativo enviado pela Bubbly (não conta no limite de IA). */
+export type OutKind = "ai" | "menu" | "fixed" | "video" | "notice";
 
 export type BolhaStore = {
   /** Grava a mensagem recebida; `inserted: false` se o id já existia (reenvio da Evolution). Cria o contato se for novo. */

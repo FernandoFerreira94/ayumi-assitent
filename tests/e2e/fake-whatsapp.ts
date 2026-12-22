@@ -14,7 +14,7 @@ export function lastCodeSentTo(phoneE164: string): string | null {
   const lines = readFileSync(FAKE_WHATSAPP_FILE, "utf8").trim().split("\n").filter(Boolean).reverse();
   for (const line of lines) {
     const m = JSON.parse(line) as { to: string; text: string };
-    const code = m.to === phoneE164 ? /: (\d{6})\./.exec(m.text)?.[1] : null;
+    const code = m.to === phoneE164 ? /(?:: |\*)(\d{6})[.*]/.exec(m.text)?.[1] : null;
     if (code) return code;
   }
   return null;

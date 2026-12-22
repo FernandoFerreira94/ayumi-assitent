@@ -3,6 +3,7 @@ import {
   AVATAR_COLORS,
   avatarColor,
   buildAvisos,
+  joinedAvisos,
   messageAvisos,
   publicBookingAvisos,
   publicBookingText,
@@ -35,6 +36,12 @@ describe("pedido dos contatos no sino", () => {
 describe("pendências no sino", () => {
   it("sem pendência não gera linha", () => {
     expect(pendenciaAvisos({ toClose: 0, toConfirm: 0, unsynced: 0, toReschedule: 0 })).toEqual([]);
+  });
+  it("pedido de cancelar aparece à parte do de remarcar", () => {
+    const titles = pendenciaAvisos({ toClose: 0, toConfirm: 0, unsynced: 0, toReschedule: 1, toCancel: 2 }).map(
+      (a) => a.title,
+    );
+    expect(titles).toEqual(["2 clientes querem cancelar", "1 cliente quer remarcar"]);
   });
   it("gera só os tipos com algo a resolver, no singular e no plural", () => {
     const titles = pendenciaAvisos({ toClose: 1, toConfirm: 0, unsynced: 3, toReschedule: 2 }).map((a) => a.title);
@@ -116,5 +123,22 @@ describe("avatar da cliente", () => {
       { id: "p2", clientId: "c1", clientName: "Ana Souza", startsAt: new Date("2030-05-16T14:00:00-03:00"), awaitingOwner: true },
     ]);
     expect(a).toMatchObject({ id: "public-p2", tone: "warning", title: "Pedido pelo link: Ana, quinta 14h", approval: { appointmentId: "p2" } });
+  });
+});
+
+describe("entrou na equipe no sino", () => {
+  const now = new Date("2030-05-10T15:00:00Z");
+  const ago = (h: number) => new Date(now.getTime() - h * 3_600_000);
+  it("usado há 1 h vira aviso com o primeiro nome; há 73 h some", () => {
+    const avisos = joinedAvisos(
+      [
+        { id: "a", name: "Bia Souza", usedAt: ago(1) },
+        { id: "b", name: "Carla Lima", usedAt: ago(73) },
+      ],
+      now,
+    );
+    expect(avisos).toEqual([
+      expect.objectContaining({ id: "joined-a", title: "Bia entrou na equipe", href: "/equipe", tone: "success" }),
+    ]);
   });
 });

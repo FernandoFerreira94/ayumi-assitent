@@ -1,9 +1,10 @@
 import "server-only";
+import { receiverForAppointment } from "./receiver";
 import { and, eq, isNull, sql } from "drizzle-orm";
 import { getDb, withTenant } from "@/db/client";
 import { appointments, clients, services, tenants } from "@/db/schema";
 import { serviceLabel } from "@/features/appointments/core";
-import { depositWord, isFullRequest, isReserved } from "@/features/appointments/reservation";
+import { depositWord, isDepositOpen, isFullRequest, isReserved } from "@/features/appointments/reservation";
 import { loadWaTenant, messagingForTenant } from "@/features/messaging/provider";
 import { payRetryAt, setPayState } from "@/features/messaging/pay-state";
 import { buildNotice } from "@/features/messaging/notice";
@@ -21,6 +22,7 @@ import { errCode, log } from "@/lib/log";
 import { firstName } from "@/lib/names";
 import { mpEnabled } from "./accounts";
 import { openCharge } from "./charges";
+import { hasPixKey } from "./payout";
 import { payLinkUrl } from "./urls";
 
 /** Falha de instabilidade: tenta de novo em 5 min, enquanto ainda sobra tempo até o horário. */
@@ -32,11 +34,11 @@ export const LINK_RETRY_MIN_LEAD_MS = 6 * 3_600_000;
  * vai numa 2ª mensagem, como na mensagem de agendamento).
  */
 export function depositLinkText(
-  a: { service: string; startsAt: Date; cents: number; full: boolean },
+  a: { service: string; startsAt: Date; cents: number; full: boolean; confirmed?: boolean },
   how: { payUrl: string } | { pixKey?: string | null; copyPaste?: boolean },
   now: Date,
 ): string {
-  const head = `Oi! Segue o link para o ${depositWord(a.full).noun} de ${formatBRL(a.cents)} do seu horário de ${a.service} ${slotLabel(a.startsAt, now)}. Com ele pago, seu horário fica confirmado.`;
+  const head = `Oi! Segue o link para o ${depositWord(a.full).noun} de ${formatBRL(a.cents)} do seu horário de ${a.service} ${slotLabel(a.startsAt, now)}. ${a.confirmed ? "Seu horário continua confirmado." : "Com ele pago, seu horário fica confirmado."}`;
   if ("payUrl" in how) return `${head}\n${how.payUrl}`;
   const pix = how.pixKey?.trim();
   return [
@@ -124,24 +126,18 @@ const releaseSend = (tenantId: string, appointmentId: string, now: Date, prev: D
  * "Mandar agora". Só envia se o horário ainda é uma reserva, a cliente tem telefone e não pediu SAIR e o
  * estabelecimento tem WhatsApp. Saiu = limpa o agendamento e grava quando o link foi (segura o "Sinal pendente").
  * Duas chamadas ao mesmo tempo: só uma envia (trava em deposit_link_sent_at; a outra volta skipped). Nunca lança.
+ * `allowConfirmed` (só o "Pedir sinal" da folha): horário já confirmado também recebe, com texto que não pede confirmação.
+ * O link agendado e as rodadas do worker não passam isso: horário confirmado depois do agendamento segue sem link.
  */
 export async function sendDepositLinkNow(
   tenantId: string,
   appointmentId: string,
   now = new Date(),
+  opts: { allowConfirmed?: boolean } = {},
 ): Promise<DepositLinkOutcome> {
   let claim: { prev: Date | null } | undefined;
   let info: DepositLinkOutcome["info"];
   try {
-    const [t] = await getDb()
-      .select({
-        name: tenants.name,
-        pixKey: tenants.pixKey,
-        city: tenants.addressCity,
-        mode: tenants.depositMode,
-      })
-      .from(tenants)
-      .where(eq(tenants.id, tenantId));
     const wa = await loadWaTenant(getDb(), tenantId);
     const port = wa ? await messagingForTenant(wa) : null;
     const a = await loadAppointment(tenantId, appointmentId);
@@ -150,26 +146,29 @@ export async function sendDepositLinkNow(
     info = { client: a.client, service: a.service, startsAt: a.startsAt, cents: (a.requested ?? 0) - a.paid };
     if (!a.phone) return { r: "skipped", code: "NO_PHONE", info };
     if (a.optedOut) return { r: "skipped", code: "CLIENT_OPTED_OUT", info };
-    const reserved = isReserved(
+    const open = opts.allowConfirmed ? isDepositOpen : isReserved;
+    const reserved = open(
       { status: a.status, startsAt: a.startsAt, depositRequestedCents: a.requested, paidCents: a.paid },
       now,
     );
     if (!reserved) return { r: "skipped", code: "APPOINTMENT_CLOSED" };
 
     const left = (a.requested ?? 0) - a.paid;
+    const receiver = await withTenant(tenantId, (tx) => receiverForAppointment(tx, appointmentId));
     // Sem WhatsApp do estabelecimento o link não sai: falha (a dona é avisada), não "pulado"
-    if (!port || !t) return { r: "failed", code: "WHATSAPP_OFFLINE", info };
+    if (!port) return { r: "failed", code: "WHATSAPP_OFFLINE", info };
 
     claim = await claimSend(tenantId, appointmentId, now);
     if (!claim) return { r: "skipped", code: "MESSAGE_JUST_SENT" };
 
     const full = isFullRequest(a.requested, a.owed);
+    const confirmed = a.status === "confirmed";
     const phone = a.phone;
     // Mercado Pago: cobrança nova com prazo de 24 h a partir de agora (ou até 2 h antes do horário). A cobrança e o
     // envio vão na mesma transação: se o WhatsApp recusar, o token não troca e o link que a cliente já tem continua
     // abrindo. Sem conta ativa ou sem tempo para o link, cai no Pix próprio, como na mensagem de agendamento
     let mp: { text: string; id: string | null; expiresAt: Date } | null = null;
-    if (t.mode === "mercadopago" && mpEnabled()) {
+    if (receiver?.mode === "mercadopago" && mpEnabled()) {
       try {
         mp = await withTenant(tenantId, async (tx) => {
           const charge = await openCharge(tx, appointmentId, now).catch((e) => {
@@ -178,7 +177,7 @@ export async function sendDepositLinkNow(
           });
           if (!charge) return null;
           const text = depositLinkText(
-            { service: a.service, startsAt: a.startsAt, cents: charge.amountCents, full },
+            { service: a.service, startsAt: a.startsAt, cents: charge.amountCents, full, confirmed },
             { payUrl: payLinkUrl(charge.linkToken) },
             now,
           );
@@ -202,22 +201,22 @@ export async function sendDepositLinkNow(
       }
     }
     // Sem cobrança do MP e sem chave Pix não há o que mandar: falha, em vez de "já te passo como pagar"
-    if (!mp && !t.pixKey?.trim()) {
+    if (!mp && !hasPixKey(receiver)) {
       log("warn", "deposit_link_no_way_to_pay", {});
       await releaseSend(tenantId, appointmentId, now, claim.prev);
       return { r: "failed", code: "PAY_NO_WAY", info };
     }
-    const code = mp ? null : pixCopyPaste({ key: t.pixKey, name: t.name, city: t.city, cents: left });
+    const code = mp ? null : pixCopyPaste({ key: receiver?.pixKey, name: receiver?.name, city: receiver?.city, cents: left });
     let text: string;
     let externalId: string | null;
     if (mp) {
       ({ text, id: externalId } = mp);
     } else {
-      text = depositLinkText({ service: a.service, startsAt: a.startsAt, cents: left, full }, { pixKey: t.pixKey, copyPaste: !!code }, now);
+      text = depositLinkText({ service: a.service, startsAt: a.startsAt, cents: left, full, confirmed }, { pixKey: receiver?.pixKey, copyPaste: !!code }, now);
       const res = await sendNoticeDirect(
         port,
         phone,
-        buildNotice("cobranca", text, { nome: firstName(a.client), valor: formatBRL(left), link: t.pixKey?.trim() ?? "" }),
+        buildNotice("cobranca", text, { nome: firstName(a.client), valor: formatBRL(left), link: receiver?.pixKey?.trim() ?? "" }),
       );
       if (!res.ok) {
         log("warn", "deposit_link_failed", { code: res.code });

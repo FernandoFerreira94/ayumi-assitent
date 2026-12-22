@@ -246,7 +246,9 @@ describe("8. remarcar usa a agenda de quem atende", () => {
     const at = new Date("2027-01-04T13:00:00Z");
     const end = new Date(at.getTime() + 3_600_000);
     const row = { professionalId: "prof-2", startsAt: at, endsAt: end, blockedUntil: end };
-    const tx = { select: () => ({ from: () => ({ where: async () => [row] }) }) };
+    // A leitura da oferta de horários encadeia orderBy/limit: sem oferta aberta (lista vazia)
+    const noOffer = Object.assign(Promise.resolve([row]), { orderBy: () => ({ limit: async () => [] }) });
+    const tx = { select: () => ({ from: () => ({ where: () => noOffer }) }) };
     h.withTenant.mockImplementation(async (_t: string, fn: (tx: unknown) => unknown) => fn(tx));
     const { loadRescheduleOptions } = await import("@/features/appointments/actions");
     expect(await loadRescheduleOptions(ID)).toMatchObject({ ok: true });

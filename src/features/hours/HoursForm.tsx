@@ -5,6 +5,7 @@ import { SubmitButton } from "@/components/feedback/SubmitButton";
 import { notify } from "@/components/feedback/toast";
 import type { ActionResult } from "@/lib/errors";
 import { saveWorkingHours } from "./actions";
+import { weekFromForm } from "./form";
 import type { Day } from "./slots";
 import { HOUR_OPTIONS } from "./times";
 import { TileTitle } from "@/components/ui/Icon";
@@ -21,11 +22,15 @@ export function HoursForm({
   week,
   professionalId,
   onSaved,
+  onWeek,
 }: {
   week: Day[];
   professionalId?: string;
   onSaved?: () => void;
+  /** Modo controlado (cadastro novo): não grava, devolve a semana para quem chamou. */
+  onWeek?: (week: Day[]) => void;
 }) {
+  const [localBad, setLocalBad] = useState<ActionResult<Day[]> | null>(null);
   const [state, action, pending] = useActionState(async (prev: ActionResult | null, fd: FormData) => {
     const res = await saveWorkingHours(prev, fd);
     if (res.ok) {
@@ -34,8 +39,9 @@ export function HoursForm({
     } else if (res.code !== "VALIDATION") notify.error(res.code);
     return res;
   }, null);
-  const badDay = state && !state.ok && state.code === "VALIDATION" ? Number(state.field) : null;
-  const badBreak = state && !state.ok && state.code === "VALIDATION" && state.field === "break";
+  const shown = onWeek ? localBad : state;
+  const badDay = shown && !shown.ok && shown.code === "VALIDATION" ? Number(shown.field) : null;
+  const badBreak = shown && !shown.ok && shown.code === "VALIDATION" && shown.field === "break";
   const saved = week.find((d) => d?.breakStart && d.breakEnd);
   const [pauseOn, setPauseOn] = useState(Boolean(saved));
 
@@ -45,7 +51,10 @@ export function HoursForm({
       onSubmit={(e) => {
         e.preventDefault();
         const fd = new FormData(e.currentTarget);
-        startTransition(() => action(fd));
+        if (!onWeek) return startTransition(() => action(fd));
+        const parsed = weekFromForm(fd);
+        if (!parsed.ok) return setLocalBad(parsed);
+        onWeek(parsed.data);
       }}
       className="glass grid gap-3 rounded-[1.75rem] p-5"
     >
@@ -129,7 +138,7 @@ export function HoursForm({
         ) : null}
       </div>
       <SubmitButton pending={pending} pendingLabel="Salvando…">
-        Salvar expediente
+        {onWeek ? "Usar esses horários" : "Salvar expediente"}
       </SubmitButton>
     </form>
   );

@@ -197,4 +197,40 @@ d("aviso de remarcação no WhatsApp (Postgres real)", () => {
     expect(sent[0].text).toContain("1 - Confirmado");
     expect((await row(id)).reminder_sent_at).not.toBeNull();
   });
+
+  describe("editar sem aviso perto do horário", () => {
+    const reminders = (id: string) =>
+      admin`select count(*)::int as n from messages where direction = 'out' and kind = 'reminder' and appointment_id = ${id}`;
+    /** O que a ação de editar faz: acerta o aviso pela janela do 1º aviso, edita e manda o que ficou pendente. */
+    const editSkipping = async (id: string, date: string, time: string, startsAt: Date, now: Date) => {
+      const notice = await withTenant(T, (tx) => send.effectiveEditNotice(tx, T, startsAt, "skip", now));
+      await withTenant(T, (tx) => core.editAppointment(tx, T, id, { date, time, serviceId: svc }, notice));
+      return { notice, result: notice === "now" ? await flush(id, port, now) : null };
+    };
+
+    it("novo horário dentro da janela: sai uma só mensagem, a de remarcação com 1/2/3, e o lembrete não repete", async () => {
+      await admin`update tenants set first_reminder = true, reminder_hours = 24 where id = ${T}`;
+      const id = await insert("2030-05-01T13:00:00Z");
+      const now = new Date("2030-04-30T20:00:00Z"); // 17:00 em Brasília; horário novo às 15:00 do dia seguinte
+      const r = await editSkipping(id, "2030-05-01", "15:00", new Date("2030-05-01T18:00:00Z"), now);
+      expect(r).toEqual({ notice: "now", result: "sent" });
+      expect(sent).toHaveLength(1);
+      expect(sent[0].text).toContain("foi remarcado");
+      expect(sent[0].text).toMatch(/1 - /);
+      expect((await row(id)).reminder_sent_at).not.toBeNull();
+      expect((await reminders(id))[0].n).toBe(1);
+      // O worker de lembretes não encontra o horário como devido: reminder_sent_at já está preenchido
+      const due = await admin`select id from appointments where id = ${id} and reminder_sent_at is null and status = 'pending_confirmation'`;
+      expect(due).toHaveLength(0);
+    });
+
+    it("novo horário longe da janela: não manda nada", async () => {
+      await admin`update tenants set first_reminder = true, reminder_hours = 24 where id = ${T}`;
+      const id = await insert("2030-05-02T13:00:00Z");
+      const now = new Date("2030-04-30T20:00:00Z");
+      const r = await editSkipping(id, "2030-05-05", "15:00", new Date("2030-05-05T18:00:00Z"), now);
+      expect(r).toEqual({ notice: "skip", result: null });
+      expect(sent).toHaveLength(0);
+    });
+  });
 });

@@ -555,3 +555,9 @@ export function walletGuide(p: WalletPolicy): WalletGuide {
     ],
   };
 }
+
+export type Payee = "salon" | "professional";
+
+/** Quem fica com o dinheiro quando ninguém disse: quem aluga recebe pessoalmente; o que passa pelo salão é dele. */
+export const defaultPayee = (bond: string, channel: "salon_mp" | "salon_key" | "pro_key" | "in_person"): Payee =>
+  bond === "rent" && (channel === "pro_key" || channel === "in_person") ? "professional" : "salon";

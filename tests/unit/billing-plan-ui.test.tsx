@@ -17,10 +17,13 @@ vi.mock("@/features/billing/actions", () => ({
   syncMySubscriptionAction: vi.fn(),
   restartAccountAction: vi.fn(),
 }));
-// Empresa saiu de venda no lançamento (sellable: false); estes testes exercitam as folhas com todas as faixas à venda
+// Empresa saiu de venda no lançamento (sellable: false) e a Agenda automática está "Em breve"; estes testes exercitam
+// as folhas com todas as faixas à venda e a Agenda ligada, para o dia em que elas voltarem
 vi.mock("@/features/billing/plans.json", async (orig) => {
   const mod = await orig<{ default: { plans: object[] } }>();
-  return { default: { ...mod.default, plans: mod.default.plans.map((p) => ({ ...p, sellable: true })) } };
+  return {
+    default: { ...mod.default, autoAgendaAvailable: true, plans: mod.default.plans.map((p) => ({ ...p, sellable: true })) },
+  };
 });
 const problem = vi.fn();
 const success = vi.fn();
@@ -54,6 +57,7 @@ window.matchMedia ??= ((q: string) =>
   }) as unknown as MediaQueryList) as typeof window.matchMedia;
 
 const base: PlanView = {
+  accountPlan: "individual",
   state: "none",
   planId: null,
   interval: null,
@@ -414,7 +418,7 @@ describe("planStatusLine (linha de Ajustes)", () => {
     expect(planStatusLine({ ...base, state: "pending" })).toBe("Confirmando o pagamento");
     expect(planStatusLine({ ...active, state: "canceled" })).toBe("Individual · Cancelado");
     expect(planStatusLine({ ...base, state: "trial", trialEndsAt: LAUNCH_TRIAL_END.toISOString() })).toBe(
-      "Teste grátis até 14/01",
+      "Teste grátis até 07/01",
     );
   });
 });
@@ -424,13 +428,13 @@ describe("Teste grátis (prancha v2)", () => {
   afterEach(() => vi.useRealTimers());
 
   it("cartão em teste: dias que faltam, data, depois e Escolher plano", () => {
-    vi.useFakeTimers({ toFake: ["Date"], now: new Date("2027-01-05T12:00:00.000Z") });
+    vi.useFakeTimers({ toFake: ["Date"], now: new Date("2026-12-29T12:00:00.000Z") });
     render(<PlanCard view={trial} />);
     expect(screen.getByText("Teste grátis")).toBeInTheDocument();
     expect(screen.getByText("Faltam")).toBeInTheDocument();
     expect(screen.getByText("9")).toBeInTheDocument();
     expect(screen.getByText("Grátis até")).toBeInTheDocument();
-    expect(screen.getByText("14/01/2027")).toBeInTheDocument();
+    expect(screen.getByText("07/01/2027")).toBeInTheDocument();
     expect(screen.getByText("A cobrança começa quando você assinar.")).toBeInTheDocument();
     expect(screen.getByRole("button", { name: "Escolher plano" })).toBeInTheDocument();
   });
@@ -452,12 +456,12 @@ describe("Teste grátis (prancha v2)", () => {
   });
 
   it("faixa: dias que faltam e, no último dia, hoje", () => {
-    vi.useFakeTimers({ toFake: ["Date"], now: new Date("2027-01-11T12:00:00.000Z") });
+    vi.useFakeTimers({ toFake: ["Date"], now: new Date("2027-01-04T12:00:00.000Z") });
     const { unmount } = render(<TrialBanner trialEndsAt={LAUNCH_TRIAL_END} lastDay={false} />);
     expect(screen.getByRole("status")).toHaveTextContent("Seu teste grátis acaba em 3 dias.");
     expect(screen.getByRole("link", { name: "Assinar" })).toHaveAttribute("href", "/ajustes/plano");
     unmount();
-    vi.setSystemTime(new Date("2027-01-14T23:00:00.000Z"));
+    vi.setSystemTime(new Date("2027-01-07T23:00:00.000Z"));
     render(<TrialBanner trialEndsAt={LAUNCH_TRIAL_END} lastDay />);
     expect(screen.getByRole("status")).toHaveTextContent("Seu teste grátis acaba hoje.");
   });

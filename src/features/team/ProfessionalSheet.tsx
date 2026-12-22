@@ -11,7 +11,9 @@ import { fieldToCents } from "@/features/appointments/PaymentFields";
 import { isServiceColor, SERVICE_COLORS, type ServiceColor } from "@/features/services/catalog";
 import { canOwnOffers } from "@/features/wallet/offer-scope";
 import { formatBRL } from "@/lib/dates";
+import { PAYROLL_PERIODS, type PayrollPeriodKind } from "@/features/payroll/period";
 import { ERROR_MESSAGES, type ErrorCode } from "@/lib/errors";
+import { SeatUpgradeSheet } from "./SeatUpgradeSheet";
 import { maskMoney } from "@/lib/money";
 import {
   cancelInvite,
@@ -22,12 +24,23 @@ import {
   savePayout,
   saveTerms,
   setMemberRole,
+  setProfessionalPeriod,
   type InviteLink,
 } from "./actions";
 import type { Role } from "./permissions";
-import type { CommissionRow } from "./commission";
+import { ProInvite } from "./InviteResult";
+import { field, primary, quiet } from "./styles";
+import type { MonthSummary } from "./commission";
 import type { ProOverview } from "./overview";
-import { PAYOUT_DETAILS_MAX, PAYOUT_LABEL, PAYOUT_METHODS, PIX_KEY_MAX, type Payout, type PayoutMethod } from "./payout";
+import {
+  ownPixKey,
+  PAYOUT_DETAILS_MAX,
+  PAYOUT_LABEL,
+  PAYOUT_METHODS,
+  PIX_KEY_MAX,
+  type Payout,
+  type PayoutMethod,
+} from "./payout";
 import type { ProClients } from "./ProClientsBlock";
 import { DEFAULT_TERMS, type Bond, type RentPeriod, type Terms } from "./terms";
 
@@ -38,19 +51,7 @@ export type TeamRole = Role;
 /** Onde a folha abre quando vem do "Editar" (ou "Desativar") do perfil. */
 export type EditSection = "name" | "hours" | "role" | "terms" | "payout" | "active";
 
-/** Resumo do mês de uma profissional (só chega para a dona, com a comissão ligada). */
-export type MonthSummary = Pick<
-  CommissionRow,
-  | "services"
-  | "receivedCents"
-  | "professionalCents"
-  | "salonCents"
-  | "rentCents"
-  | "salaryCents"
-  | "workedDays"
-  | "direction"
-  | "balanceCents"
->;
+export type { MonthSummary };
 
 export type TeamMember = {
   id: string;
@@ -64,40 +65,43 @@ export type TeamMember = {
   /** Login ligado a ela, para trocar o papel (só chega para a dona) */
   userId: string | null;
   invitedUntil: string | null;
+  /** Convite com 5 códigos errados: a pessoa não entra até a dona reenviar (ou cancelar). */
+  inviteLocked?: boolean;
   inviteId: string | null;
   hours: Day[];
   /** Vínculo salvo (só chega para a dona) */
   terms: Terms | null;
   /** Como a dona paga (só chega para a dona; nunca para a gerente) */
   payout?: Payout | null;
+  /** "Pagar a cada" dela (null = padrão do salão) e o padrão; só para a dona, com a comissão ligada */
+  payroll?: { own: PayrollPeriodKind | null; salon: PayrollPeriodKind } | null;
   /** Mês de quem atende (só para a dona): o recebido e, com a comissão ligada, o acerto */
   month: MonthSummary | null;
+  /** WhatsApp em E.164 (0143); sem ele o convite continua manual */
+  phone?: string | null;
+  photoUrl?: string | null;
   /** "Clientes dela": só para a dona, em profissional com login e salão com equipe */
   clients?: ProClients | null;
   /** Resumo sem dinheiro (agora, atendimentos, ocupação, posição) */
   overview?: ProOverview;
 };
 
-export const field =
-  "min-h-12 w-full rounded-2xl border-[1.5px] border-line bg-surface px-4 text-base font-semibold text-fg outline-none focus:border-primary aria-invalid:border-fail";
-export const primary =
-  "btn-tint flex min-h-12 w-full items-center justify-center gap-2 rounded-full font-bold disabled:opacity-60";
-export const quiet =
-  "flex min-h-11 w-full items-center justify-center rounded-full bg-soft px-4 font-bold text-primary-text disabled:opacity-60";
+export { field, primary, quiet };
 const sectionLabel = "text-xs font-bold uppercase tracking-wide text-muted";
 
 export const day = (iso: string) => new Date(iso).toLocaleDateString("pt-BR", { day: "2-digit", month: "2-digit" });
 
-const BADGE: Record<TeamRole | "pending", { label: string; cls: string }> = {
+const BADGE: Record<TeamRole | "pending" | "locked", { label: string; cls: string }> = {
   owner: { label: "Responsável", cls: "bg-soft text-primary-text" },
   professional: { label: "Profissional", cls: "bg-ok-bg text-ok" },
   admin: { label: "Gerente", cls: "bg-wait-bg text-wait" },
   reception: { label: "Recepção", cls: "bg-[#e0f4f4] text-[#0b6b6d]" },
   pending: { label: "Pendente", cls: "bg-surface text-muted ring-1 ring-line" },
+  locked: { label: "Convite travado", cls: "bg-wait-bg text-wait" },
 };
 
 /** Selo do papel: Dona roxo, Profissional verde, Gerente âmbar, Recepção teal (pranchas). */
-export function RoleBadge({ role }: { role: TeamRole | "pending" }) {
+export function RoleBadge({ role }: { role: TeamRole | "pending" | "locked" }) {
   const b = BADGE[role];
   return <span className={`shrink-0 rounded-full px-2.5 py-0.5 text-xs font-bold ${b.cls}`}>{b.label}</span>;
 }
@@ -127,15 +131,38 @@ export const brlShort = (cents: number) =>
 export function bondLine(t: Terms, short = false): string {
   if (t.bond === "partner") return `Parceria · ${short ? "" : "estabelecimento "}${pctText(t.salonPct ?? 0)}%`;
   if (t.bond === "rent")
-    return !short && t.rentCents && t.rentPeriod ? `Aluguel · ${brlShort(t.rentCents)}/${PERIOD[t.rentPeriod].short}` : "Aluguel";
+    return !short && t.rentCents && t.rentPeriod
+      ? `Aluguel · ${brlShort(t.rentCents)}/${PERIOD[t.rentPeriod].short}`
+      : "Aluguel";
   return t.commissionPct ? `CLT · ${pctText(t.commissionPct)}%` : "CLT";
 }
 
 const BONDS_UI: { bond: Bond; title: string; sub: string }[] = [
-  { bond: "employee", title: "Vínculo CLT", sub: "Salário fixo + comissão opcional" },
-  { bond: "partner", title: "Parceria", sub: "Salão-Parceiro: o estabelecimento fica com uma parte de cada serviço" },
-  { bond: "rent", title: "Aluguel de espaço", sub: "Valor fixo; os serviços ficam com quem atende" },
+  { bond: "employee", title: "Funcionária", sub: "Salário informativo e comissão opcional" },
+  { bond: "partner", title: "Parceira", sub: "Lei do Salão-Parceiro" },
+  { bond: "rent", title: "Aluguel do espaço", sub: "Recebe direto dos clientes e paga o aluguel" },
 ];
+
+const PERIOD_CHIP: Record<PayrollPeriodKind, string> = {
+  weekly: "Semana",
+  biweekly: "2 semanas",
+  semimonthly: "Quinzena",
+  monthly: "Mês",
+};
+const PERIOD_NAME: Record<PayrollPeriodKind, string> = {
+  weekly: "semanal",
+  biweekly: "a cada 2 semanas",
+  semimonthly: "quinzenal",
+  monthly: "mensal",
+};
+
+/** A linha de baixo do vínculo escolhido leva o número que a dona digitou. */
+function bondSub(b: (typeof BONDS_UI)[number], d: TermsDraft): string {
+  if (b.bond !== d.bond) return b.sub;
+  if (d.bond === "employee" && d.commissionPct) return `Comissão ${d.commissionPct}% · salário informativo`;
+  const cents = d.bond === "rent" ? fieldToCents(d.rent) : null;
+  return cents ? `${brlShort(cents)} ${PERIOD[d.rentPeriod].label}` : b.sub;
+}
 
 type TermsDraft = {
   bond: Bond;
@@ -237,6 +264,7 @@ export function ProfessionalSheet({
   monthLabel,
   others,
   focus,
+  billingOn = false,
   onDone,
   onChanged,
 }: {
@@ -248,13 +276,14 @@ export function ProfessionalSheet({
   others: TeamMember[];
   /** Seção que já vem à vista, com o foco no primeiro campo */
   focus?: EditSection;
+  /** Cobrança valendo para a conta: reativar sem vaga leva ao pagamento da faixa maior. */
+  billingOn?: boolean;
   onDone: () => void;
   onChanged: () => void;
 }) {
   const isOwnerRow = pro.role === "owner";
   const showTerms = viewer === "owner" && !isOwnerRow && pro.terms != null;
-  const showRole =
-    viewer === "owner" && !isOwnerRow && pro.userId != null && pro.role != null;
+  const showRole = viewer === "owner" && !isOwnerRow && pro.userId != null && pro.role != null;
   const initialTerms = pro.terms ?? DEFAULT_TERMS;
 
   const [name, setName] = useState(pro.name);
@@ -279,6 +308,8 @@ export function ProfessionalSheet({
   }, [focus]);
   const [payMethod, setPayMethod] = useState<PayoutMethod>(pro.payout?.method ?? "pix");
   const [payDetails, setPayDetails] = useState(pro.payout?.details ?? "");
+  const savedPeriod = pro.payroll ? (pro.payroll.own ?? pro.payroll.salon) : null;
+  const [period, setPeriod] = useState(savedPeriod);
 
   const terms = termsOf(draft);
   const termsDirty = showTerms && !sameTerms(terms, termsOf(draftOf(initialTerms)));
@@ -287,6 +318,9 @@ export function ProfessionalSheet({
     showTerms &&
     (payMethod !== (pro.payout?.method ?? "pix") ||
       (payMethod !== "cash" && payDetails.trim() !== (pro.payout?.details ?? "")));
+  const periodDirty = showTerms && period !== savedPeriod;
+  // Quem recebe o sinal e o link (R2), com o que está escolhido na folha
+  const ownKey = ownPixKey(draft.bond, { method: payMethod, details: payDetails });
   const nameDirty = name.trim() !== pro.name || color !== (isServiceColor(pro.color) ? pro.color : null);
   const set = <K extends keyof TermsDraft>(k: K, v: TermsDraft[K]) => {
     setDraft((d) => ({ ...d, [k]: v }));
@@ -304,7 +338,10 @@ export function ProfessionalSheet({
       const d = payDetails.trim();
       if (!d) return setError({ field: "details", message: "Informe os dados para pagar." });
       if (d.length > (payMethod === "pix" ? PIX_KEY_MAX : PAYOUT_DETAILS_MAX))
-        return setError({ field: "details", message: `Use até ${payMethod === "pix" ? PIX_KEY_MAX : PAYOUT_DETAILS_MAX} caracteres.` });
+        return setError({
+          field: "details",
+          message: `Use até ${payMethod === "pix" ? PIX_KEY_MAX : PAYOUT_DETAILS_MAX} caracteres.`,
+        });
     }
     setBusy(true);
     const fail = (code: ErrorCode, field?: string) => {
@@ -332,9 +369,14 @@ export function ProfessionalSheet({
       const res = await savePayout(pro.id, { method: payMethod, details: payMethod === "cash" ? null : payDetails });
       if (!res.ok) return fail(res.code, res.field);
     }
+    if (periodDirty && period) {
+      // Escolher o padrão volta a seguir o salão (null)
+      const res = await setProfessionalPeriod(pro.id, period === pro.payroll?.salon ? null : period);
+      if (!res.ok) return fail(res.code, res.field);
+    }
     setBusy(false);
     if (termsDirty) notify.success("Vínculo salvo", "O mês todo será recalculado com o novo vínculo");
-    else if (nameDirty || roleDirty || payoutDirty) notify.success("Salvo");
+    else if (nameDirty || roleDirty || payoutDirty || periodDirty) notify.success("Salvo");
     onDone();
   }
 
@@ -407,7 +449,6 @@ export function ProfessionalSheet({
         )}
       </section>
 
-
       {showRole ? (
         <section id="sec-role" className="grid gap-2">
           <p className={sectionLabel} id={`papel-${pro.id}`}>
@@ -442,8 +483,8 @@ export function ProfessionalSheet({
       {showTerms ? (
         <>
           <section id="sec-terms" className="grid gap-2">
-            <p className={sectionLabel}>Vínculo</p>
-            <div role="radiogroup" aria-label="Vínculo" className="grid gap-2">
+            <p className={sectionLabel}>Como trabalha</p>
+            <div role="radiogroup" aria-label="Como trabalha" className="grid gap-2">
               {BONDS_UI.map((b) => (
                 <div key={b.bond} className="grid gap-2">
                   <Radio
@@ -451,7 +492,7 @@ export function ProfessionalSheet({
                     checked={draft.bond === b.bond}
                     onChange={() => set("bond", b.bond)}
                     title={b.title}
-                    sub={b.sub}
+                    sub={bondSub(b, draft)}
                   />
                   {draft.bond === b.bond ? (
                     <BondFields draft={draft} set={set} error={error} share={partnerShare} first={first ?? pro.name} />
@@ -476,31 +517,57 @@ export function ProfessionalSheet({
             </div>
           </section>
 
-          <section className="grid gap-2">
-            <p className={sectionLabel}>Onde cai o dinheiro</p>
-            <div role="radiogroup" aria-label="Onde cai o dinheiro" className="grid gap-2">
-              <Radio
-                name={`conta-${pro.id}`}
-                checked
-                title="Conta do estabelecimento"
-                sub={`Você repassa a parte de ${first}`}
-                onChange={() => {}}
-              />
-              <Radio
-                name={`conta-${pro.id}`}
-                checked={false}
-                disabled
-                title={`Conta de ${first}`}
-                sub={`Precisa do Mercado Pago de ${first} (em breve)`}
-              />
-            </div>
+          {pro.payroll ? (
+            <section className="grid gap-2">
+              <p className={sectionLabel} id={`periodo-${pro.id}`}>
+                Pagar a cada
+              </p>
+              <div role="radiogroup" aria-labelledby={`periodo-${pro.id}`} className="grid grid-cols-2 gap-2 sm:grid-cols-4">
+                {PAYROLL_PERIODS.map((k) => (
+                  <button
+                    key={k}
+                    type="button"
+                    role="radio"
+                    aria-checked={period === k}
+                    onClick={() => setPeriod(k)}
+                    className={`min-h-12 rounded-2xl border-[1.5px] px-3 font-bold transition-colors ${
+                      period === k ? "border-primary bg-soft/60 text-primary-text" : "border-line bg-surface"
+                    }`}
+                  >
+                    {PERIOD_CHIP[k]}
+                  </button>
+                ))}
+              </div>
+              <p className="text-sm font-semibold text-muted">Padrão do salão: {PERIOD_NAME[pro.payroll.salon]}</p>
+            </section>
+          ) : null}
+
+          <section role="region" aria-label="Cliente paga em" className="glass grid gap-0.5 rounded-2xl px-4 py-3">
+            <b>Cliente paga em</b>
+            <p className="text-sm font-semibold text-muted">
+              {ownKey
+                ? `Pix da ${first}`
+                : draft.bond === "rent"
+                  ? `Conta do salão, até ${first} cadastrar o Pix`
+                  : "Conta do salão"}
+            </p>
           </section>
+          {draft.bond === "rent" ? (
+            <p className="flex items-start gap-2 rounded-2xl bg-soft px-4 py-3 text-sm font-semibold">
+              <Icon name="lock" size={16} className="mt-0.5 shrink-0" />
+              <span>O que {first} recebe dos clientes é só dela. Você vê a agenda e o aluguel.</span>
+            </p>
+          ) : null}
 
           <section id="sec-payout" className="grid gap-2" aria-label="Como recebe">
             <p className={sectionLabel} id={`recebe-${pro.id}`}>
               Como recebe
             </p>
-            <div role="radiogroup" aria-labelledby={`recebe-${pro.id}`} className="grid grid-cols-2 gap-2 sm:grid-cols-4">
+            <div
+              role="radiogroup"
+              aria-labelledby={`recebe-${pro.id}`}
+              className="grid grid-cols-2 gap-2 sm:grid-cols-4"
+            >
               {PAYOUT_METHODS.map((m) => (
                 <button
                   key={m}
@@ -580,7 +647,7 @@ export function ProfessionalSheet({
 
       <AccessSection pro={pro} onDone={onDone} onChanged={onChanged} />
       <div id="sec-active" className="grid">
-        <ActiveSection pro={pro} others={others} onDone={onDone} />
+        <ActiveSection pro={pro} others={others} seats={{ billingOn, canManage: viewer === "owner" }} onDone={onDone} />
       </div>
     </div>
   );
@@ -763,11 +830,12 @@ function MonthCard({
             {formatBRL(Math.abs(month.balanceCents))}
           </p>
           <div className="mt-2 grid">
-            <Row label="Recebido" value={formatBRL(month.receivedCents)} />
-            {terms.bond === "partner" ? (
+            {/* No aluguel o faturamento é dela (o servidor manda null) */}
+            {terms.bond !== "rent" && month.receivedCents != null ? <Row label="Recebido" value={formatBRL(month.receivedCents)} /> : null}
+            {terms.bond === "partner" && month.salonCents != null ? (
               <Row label={`Parte do estabelecimento (${pctText(terms.salonPct ?? 0)}%)`} value={formatBRL(month.salonCents)} />
             ) : null}
-            {terms.bond === "employee" && terms.commissionPct ? (
+            {terms.bond === "employee" && terms.commissionPct && month.professionalCents != null ? (
               <Row label={`Comissão (${pctText(terms.commissionPct)}%)`} value={formatBRL(month.professionalCents)} />
             ) : null}
             {terms.bond === "employee" && month.salaryCents ? (
@@ -796,10 +864,18 @@ function AccessSection({ pro, onDone, onChanged }: { pro: TeamMember; onDone: ()
         </p>
         {pro.invitedUntil ? (
           <p className="text-sm font-semibold text-muted">
-            Convite pendente até {day(pro.invitedUntil)}. Gerar outro troca o link.
+            {pro.inviteLocked ? "Convite travado por 5 códigos errados. " : `Convite pendente até ${day(pro.invitedUntil)}. `}Gerar outro troca o link.
           </p>
         ) : null}
-        <InvitePanel target={{ role: "professional", professionalId: pro.id }} name={pro.name} onChanged={onChanged} />
+        {pro.phone ? (
+          <ProInvite professionalId={pro.id} name={pro.name} phone={pro.phone} onChanged={onChanged} />
+        ) : (
+          <InvitePanel
+            target={{ role: "professional", professionalId: pro.id }}
+            name={pro.name}
+            onChanged={onChanged}
+          />
+        )}
         {pro.inviteId ? (
           <button
             type="button"
@@ -819,14 +895,27 @@ function AccessSection({ pro, onDone, onChanged }: { pro: TeamMember; onDone: ()
   if (!pro.access) return null;
   return (
     <p className="rounded-2xl bg-soft px-4 py-3 text-sm font-semibold">
-      {pro.access === "owner" ? "É o responsável pelo estabelecimento e entra no app." : "Já entra no app com o próprio login."}
+      {pro.access === "owner"
+        ? "É o responsável pelo estabelecimento e entra no app."
+        : "Já entra no app com o próprio login."}
     </p>
   );
 }
 
 type Plan = { kind: "none" } | { kind: "cancel" } | { kind: "reassign"; toProfessionalId: string };
 
-function ActiveSection({ pro, others, onDone }: { pro: TeamMember; others: TeamMember[]; onDone: () => void }) {
+function ActiveSection({
+  pro,
+  others,
+  seats,
+  onDone,
+}: {
+  pro: TeamMember;
+  others: TeamMember[];
+  seats: { billingOn: boolean; canManage: boolean };
+  onDone: () => void;
+}) {
+  const [seatLimit, setSeatLimit] = useState<number | null>(null);
   const [needsPlan, setNeedsPlan] = useState(false);
   const [target, setTarget] = useState(others[0]?.id ?? "");
   const [busy, setBusy] = useState(false);
@@ -847,6 +936,7 @@ function ActiveSection({ pro, others, onDone }: { pro: TeamMember; others: TeamM
     setBusy(true);
     const res = await reactivateProfessional(pro.id);
     setBusy(false);
+    if (!res.ok && res.code === "BILLING_SEATS_FULL") return setSeatLimit(Number(res.field) || 1);
     if (!res.ok) return notify.error(res.code);
     notify.success(`Profissional reativado: ${pro.name}`);
     onDone();
@@ -855,9 +945,19 @@ function ActiveSection({ pro, others, onDone }: { pro: TeamMember; others: TeamM
   if (pro.role === "owner") return null;
   if (!pro.active)
     return (
-      <button type="button" disabled={busy} className={quiet} onClick={reactivate}>
-        Reativar profissional
-      </button>
+      <>
+        <button type="button" disabled={busy} className={quiet} onClick={reactivate}>
+          Reativar profissional
+        </button>
+        <SeatUpgradeSheet
+          open={seatLimit !== null}
+          onOpenChange={(v) => !v && setSeatLimit(null)}
+          limit={seatLimit ?? 1}
+          billingOn={seats.billingOn}
+          canManage={seats.canManage}
+          onUpgraded={() => void reactivate()}
+        />
+      </>
     );
   if (!needsPlan)
     return (
@@ -963,7 +1063,9 @@ export function InvitePanel({
   return (
     <div className="grid gap-2">
       <p className="break-all rounded-2xl bg-soft px-4 py-3 text-sm font-semibold">{link.url}</p>
-      <p className="text-xs font-semibold text-muted">Vale 7 dias e só funciona uma vez. Mande só para a pessoa convidada.</p>
+      <p className="text-xs font-semibold text-muted">
+        Vale 7 dias e só funciona uma vez. Mande só para a pessoa convidada.
+      </p>
       <a href={link.whatsappUrl} target="_blank" rel="noopener noreferrer" className={primary}>
         Mandar pelo WhatsApp
       </a>

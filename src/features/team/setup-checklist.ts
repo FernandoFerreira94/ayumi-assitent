@@ -18,8 +18,6 @@ export type SetupStep = (typeof SETUP_STEPS)[number];
 export type SetupFacts = {
   role: Role;
   plan: "individual" | "empresa";
-  /** Respondeu "com equipe" no primeiro acesso */
-  worksWithTeam: boolean;
   /** Tocou em "Fazer depois" */
   dismissed: boolean;
   /** Profissionais ativas */
@@ -59,6 +57,6 @@ export function setupState(f: SetupFacts): SetupState {
   const steps = SETUP_STEPS.map((step) => ({ step, done: done[step] }));
   const doneCount = steps.filter((s) => s.done).length;
   const show =
-    f.role === "owner" && (f.plan === "empresa" || f.worksWithTeam) && !f.dismissed && doneCount < steps.length;
+    f.role === "owner" && f.plan === "empresa" && !f.dismissed && doneCount < steps.length;
   return { show, doneCount, steps };
 }

@@ -13,6 +13,7 @@ import { loadWaTenant, messagingForTenant } from "./provider";
 import { overDailyLimit } from "./quota";
 import { isJpeg, MAX_MESSAGE, MAX_PHOTO_BYTES, photoBody, sendDirect, sendDirectImage } from "./send";
 import { listConversation, markRead, recordMessage, type ConversationMessage } from "./store";
+import { loadHandoff, type Handoff } from "./window";
 import { errCode } from "@/lib/log";
 import { inClientScope, scopeFor } from "@/features/clients/scope";
 import type { Tx } from "@/db/client";
@@ -21,6 +22,7 @@ import type { Actor } from "@/features/team/permissions";
 /** A conversa é de uma cliente que o login vê (profissional: só as dela). */
 const mayTalkTo = async (tx: Tx, me: Actor, clientId: string) => inClientScope(tx, clientId, await scopeFor(tx, me));
 import { loadAppointmentMessages, sendConfirmRequestNow, type AppointmentMessages } from "./appointment-messages";
+import { requestDepositNow } from "@/features/payments/request-deposit";
 import { sendBookingNow } from "./booking-send";
 
 const input = z.object({ clientId: z.string().uuid(), text: z.string().trim().min(1).max(MAX_MESSAGE) });
@@ -88,7 +90,6 @@ export async function sendClientPhoto(clientId: string, form: FormData): Promise
     if (!cli.phone) return fail("NO_PHONE");
     if (limited) return fail("RATE_LIMITED");
     const wa = await loadWaTenant(getDb(), tenantId);
-    // Salão na Meta ainda não tem envio de foto (sendImage ausente) e cai em WHATSAPP_OFFLINE
     const res = await sendDirectImage(wa ? await messagingForTenant(wa) : null, cli.phone, jpeg, caption);
     if (!res.ok) {
       console.error(JSON.stringify({ level: "error", msg: "client_photo_failed", code: res.code }));
@@ -104,7 +105,9 @@ export async function sendClientPhoto(clientId: string, form: FormData): Promise
 }
 
 /** Conversa com a cliente para a folha; abrir marca as recebidas como lidas (somem do sino). */
-export async function loadConversation(clientId: string): Promise<ActionResult<ConversationMessage[]>> {
+export async function loadConversation(
+  clientId: string,
+): Promise<ActionResult<{ messages: ConversationMessage[]; handoff: Handoff | null }>> {
   const me = await requireTenant();
   const id = clientIdOnly.safeParse(clientId);
   if (!id.success) return fail("VALIDATION");
@@ -112,7 +115,10 @@ export async function loadConversation(clientId: string): Promise<ActionResult<C
     const conversation = await withTenant(me.tenantId, async (tx) => {
       if (!(await mayTalkTo(tx, me, id.data))) return null;
       await markRead(tx, id.data);
-      return listConversation(tx, id.data);
+      return {
+        messages: await listConversation(tx, id.data),
+        handoff: await loadHandoff(tx, me.tenantId, id.data, new Date()),
+      };
     });
     return conversation ? ok(conversation) : fail("NOT_ALLOWED");
   } catch {
@@ -138,7 +144,13 @@ export async function loadChatClient(clientId: string): Promise<ActionResult<{ n
   }
 }
 
-const appointmentMessageInput = z.object({ id: z.string().uuid(), which: z.enum(["booking", "confirm"]) });
+const appointmentMessageInput = z
+  .object({
+    id: z.string().uuid(),
+    which: z.enum(["booking", "confirm", "deposit"]),
+    depositCents: z.number().int().positive().optional(),
+  })
+  .refine((v) => v.which !== "deposit" || v.depositCents !== undefined);
 
 /** Folha "Mensagens ao cliente" do cartão: o que já saiu, o que sai sozinho e a prévia de cada mensagem. */
 export async function loadAppointmentMessagesAction(
@@ -158,21 +170,23 @@ export async function loadAppointmentMessagesAction(
 }
 
 /**
- * "Enviar agora" da folha: mensagem de agendamento ou pedido de confirmação (1º aviso), com o texto da Central.
+ * "Enviar agora" da folha: agendamento, pedido de confirmação ou "Pedir sinal" (grava o valor e manda a cobrança).
  * Respeita o limite diário de mensagens manuais do estabelecimento (protege o número de bloqueio).
  */
 export async function sendAppointmentMessageAction(
   appointmentId: string,
-  which: "booking" | "confirm",
+  which: "booking" | "confirm" | "deposit",
+  depositCents?: number,
 ): Promise<ActionResult> {
   const writable = await writableOrReadOnly();
   if (!writable.ok) return fail("ACCOUNT_READ_ONLY");
   const { tenantId } = writable;
-  const p = appointmentMessageInput.safeParse({ id: appointmentId, which });
+  const p = appointmentMessageInput.safeParse({ id: appointmentId, which, depositCents });
   if (!p.success) return fail("VALIDATION");
   try {
     if (!(await mayActOnAppointment(writable, p.data.id))) return fail("FORBIDDEN");
     if (await withTenant(tenantId, (tx) => overDailyLimit(tx))) return fail("RATE_LIMITED");
+    if (p.data.which === "deposit") return await requestDepositNow(tenantId, p.data.id, p.data.depositCents!);
     return p.data.which === "booking"
       ? await sendBookingNow(tenantId, p.data.id)
       : await sendConfirmRequestNow(tenantId, p.data.id);

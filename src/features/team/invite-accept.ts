@@ -48,7 +48,7 @@ export async function onUserCreated(user: { id: string; name: string }, inviteTo
   return "own_studio";
 }
 
-const INVITE_CODES = ["INVITE_USED", "INVITE_EXPIRED", "INVITE_INVALID", "INVITE_EMAIL", "INVITE_HAS_SALON"] as const;
+const INVITE_CODES = ["INVITE_USED", "INVITE_EXPIRED", "INVITE_INVALID", "INVITE_EMAIL", "INVITE_HAS_SALON", "INVITE_LOCKED", "INVITE_CODE_REQUIRED"] as const;
 
 /**
  * Confirmação explícita: valida no banco (existe, não usado, não expirado, e-mail igual se o convite tem e-mail,

@@ -7,7 +7,7 @@ import { getMenuData } from "@/components/nav/menu-data";
 import { Icon } from "@/components/ui/Icon";
 import { PageShell } from "@/components/ui/PageShell";
 import { withTenant } from "@/db/client";
-import { listDay } from "@/features/appointments/core";
+import { listDay, ownerMoneyRows } from "@/features/appointments/core";
 import { listCustomCategories } from "@/features/finance/categories";
 import { catalog } from "@/features/finance/category-ui";
 import { ExpenseGroups } from "@/features/finance/ExpenseGroups";
@@ -18,6 +18,7 @@ import { RecurringCard } from "@/features/finance/RecurringCard";
 import { listRecurring } from "@/features/finance/recurring";
 import { launchRecurringOnOpen } from "@/features/finance/recurring-run";
 import { GoalBar } from "@/features/finance/GoalBar";
+import { PageTourGate } from "@/features/tour/PageTourGate";
 import { goalProgress } from "@/features/finance/goal";
 import { loadGoal } from "@/features/finance/goal-data";
 import { isMonth, monthRange, shiftMonth } from "@/features/finance/period";
@@ -57,7 +58,7 @@ const Chevron = ({ dir }: { dir: "l" | "r" }) => (
 
 export default async function FinanceiroPage({ searchParams }: PageProps<"/financeiro">) {
   await connection(); // o mês padrão depende de hoje
-  const { m, aba, p } = await searchParams;
+  const { m, aba, p, abrir } = await searchParams;
   const today = todayStr();
   const ym = isMonth(m) ? m : today.slice(0, 7);
   const { range, dates, label } = monthRange(ym);
@@ -118,12 +119,12 @@ export default async function FinanceiroPage({ searchParams }: PageProps<"/finan
   const { rows, spent, history, historySpent, cash, fees, policy, fixed, custom, goal } = await withTenant(
     tenantId,
     async (tx) => ({
-      rows: await listDay(tx, range),
+      rows: ownerMoneyRows(await listDay(tx, range)), // quem aluga fica fora: o dinheiro dos clientes dela é dela (D1)
       cash: await cashInRange(tx, range),
       fees: await feesInRange(tx, range),
       policy: await getWalletSettings(tx),
       spent: await listExpenses(tx, dates[0], dates[1]),
-      history: await listDay(tx, [first.range[0], range[1]]),
+      history: ownerMoneyRows(await listDay(tx, [first.range[0], range[1]])),
       historySpent: await listExpenses(tx, first.dates[0], dates[1]),
       fixed: await listRecurring(tx),
       custom: await listCustomCategories(tx),
@@ -150,204 +151,209 @@ export default async function FinanceiroPage({ searchParams }: PageProps<"/finan
   const sheetDate = ym === today.slice(0, 7) ? today : dates[0];
 
   return (
-    <PageShell wide title="Financeiro" subtitle={label}>
-      {header}
+    <>
+      <PageShell wide title="Financeiro" subtitle={label}>
+        {header}
 
-      <div className="grid grid-cols-1 gap-4 lg:grid-cols-2 lg:items-start">
-        <section aria-label="Resumo" className={`${card} lg:col-span-2`}>
-          <div>
-            <p className="flex items-center gap-1.5 text-xs font-bold uppercase tracking-wide text-muted">
-              <Icon name="wallet" size={16} className="text-primary-text" />
-              Saldo do mês
-            </p>
-            <p className={`text-3xl font-bold tabular-nums ${balance < 0 ? "text-fail" : ""}`}>{formatBRL(balance)}</p>
-          </div>
-          <dl className="grid grid-cols-2 gap-2 text-sm lg:grid-cols-4">
+        <div className="grid grid-cols-1 gap-4 lg:grid-cols-2 lg:items-start">
+          <section aria-label="Resumo" data-tour="fin-resumo" className={`${card} lg:col-span-2`}>
             <div>
-              <dt className="flex items-center gap-1 text-xs font-bold text-muted">
-                <Icon name="arrowUp" size={14} className="text-ok" />
-                Ganhos
-              </dt>
-              <dd className="font-bold tabular-nums">{formatBRL(s.received)}</dd>
-              {/* Ganhos segue bruto; taxas e líquido só aparecem quando houve taxa de cartão no mês (taxa real cobrada no mês, pela data do pagamento; pode incluir sinal de atendimento ainda não concluído) */}
-              {fees !== 0 ? (
-                <>
-                  <dd className="text-xs font-semibold text-muted">
-                    Taxas do cartão{" "}
-                    <span className="tabular-nums">
-                      {fees > 0 ? "-" : "+"}
-                      {formatBRL(Math.abs(fees))}
-                    </span>
-                  </dd>
-                  <dd className="text-xs font-bold">
-                    Líquido <span className="tabular-nums">{formatBRL(s.received - fees)}</span>
-                  </dd>
-                </>
-              ) : null}
-              {prev ? (
-                <dd className="hidden text-xs font-semibold text-muted md:block">
-                  mês anterior {formatBRL(prev.received)}
-                </dd>
-              ) : null}
+              <p className="flex items-center gap-1.5 text-xs font-bold uppercase tracking-wide text-muted">
+                <Icon name="wallet" size={16} className="text-primary-text" />
+                Saldo do mês
+              </p>
+              <p className={`text-3xl font-bold tabular-nums ${balance < 0 ? "text-fail" : ""}`}>{formatBRL(balance)}</p>
             </div>
-            <div>
-              <dt className="flex items-center gap-1 text-xs font-bold text-muted">
-                <Icon name="arrowDown" size={14} className="text-fail" />
-                Despesas
-              </dt>
-              <dd className="font-bold tabular-nums">{formatBRL(spentCents)}</dd>
-            </div>
-            <div>
-              <dt className="flex items-center gap-1 text-xs font-bold text-muted">
-                <Icon name="forecast" size={14} className="text-primary-text" />A receber
-              </dt>
-              <dd className="font-bold tabular-nums">{formatBRL(s.pending)}</dd>
-            </div>
-            <div>
-              <dt className="flex items-center gap-1 text-xs font-bold text-muted">
-                <Icon name="ticket" size={14} className="text-primary-text" />
-                Ticket médio
-              </dt>
-              <dd className="font-bold tabular-nums">{formatBRL(s.averageCents)}</dd>
-            </div>
-          </dl>
-          {/* A meta é do mês corrente: em mês passado ou futuro a barra não faz sentido. */}
-          {ym === today.slice(0, 7) ? <GoalBar goalCents={goal.goalCents} progress={goalState} offer /> : null}
-        </section>
-
-        {/* Logo abaixo do saldo: lançar despesa é a ação principal da tela */}
-        <div className="lg:col-span-2">
-          <NewExpenseSheet date={sheetDate} today={today} categories={custom} openFromUrl />
-        </div>
-
-        {/* Coluna da esquerda (tablet/desktop): evolução, quem mais trouxe e faltas */}
-        <div className="hidden min-w-0 grid-cols-1 gap-4 md:grid">
-          <section aria-labelledby="seis-meses" className={card}>
-            <h2 id="seis-meses" className={h2}>
-              Últimos 6 meses
-            </h2>
-            <MonthlyBars points={points} current={ym} />
-          </section>
-
-          <section aria-labelledby="top-clientes" className={card}>
-            <h2 id="top-clientes" className={h2}>
-              Quem mais trouxe no mês
-            </h2>
-            {top.length === 0 ? (
-              <p className="py-2 text-sm font-semibold text-muted">Nenhum atendimento concluído nesse mês.</p>
-            ) : (
-              <ol className="divide-y divide-line">
-                {top.map((c, i) => (
-                  <li key={c.id} className="flex items-center gap-3 py-2.5">
-                    <span className="grid size-8 shrink-0 place-items-center rounded-full bg-soft text-sm font-bold text-primary-text">
-                      {i + 1}
-                    </span>
-                    <p className="min-w-0 flex-1 truncate font-bold">
-                      {c.name}
-                      <span className="block text-xs font-semibold text-muted">
-                        {c.visits} {c.visits === 1 ? "visita" : "visitas"}
+            <dl className="grid grid-cols-2 gap-2 text-sm lg:grid-cols-4">
+              <div>
+                <dt className="flex items-center gap-1 text-xs font-bold text-muted">
+                  <Icon name="arrowUp" size={14} className="text-ok" />
+                  Ganhos
+                </dt>
+                <dd className="font-bold tabular-nums">{formatBRL(s.received)}</dd>
+                {/* Ganhos segue bruto; taxas e líquido só aparecem quando houve taxa de cartão no mês (taxa real cobrada no mês, pela data do pagamento; pode incluir sinal de atendimento ainda não concluído) */}
+                {fees !== 0 ? (
+                  <>
+                    <dd className="text-xs font-semibold text-muted">
+                      Taxas do cartão{" "}
+                      <span className="tabular-nums">
+                        {fees > 0 ? "-" : "+"}
+                        {formatBRL(Math.abs(fees))}
                       </span>
-                    </p>
-                    <span className="font-bold tabular-nums">{formatBRL(c.cents)}</span>
-                  </li>
-                ))}
-              </ol>
-            )}
-          </section>
-
-          <section aria-labelledby="faltas" className={card}>
-            <h2 id="faltas" className={h2}>
-              Faltas no mês
-            </h2>
-            {missed.pct === null ? (
-              <p className="py-2 text-sm font-semibold text-muted">Nada aconteceu ainda nesse mês.</p>
-            ) : (
-              <div className="flex items-end gap-6">
-                <p>
-                  <span className={`block text-3xl font-bold tabular-nums ${missed.pct >= 10 ? "text-wait" : ""}`}>
-                    {missed.pct}%
-                  </span>
-                  <span className="text-xs font-semibold text-muted">
-                    {missed.count} {missed.count === 1 ? "falta" : "faltas"} entre os atendimentos que já passaram
-                  </span>
-                </p>
-                {missed.lostCents > 0 ? (
-                  <p className="ml-auto text-right">
-                    <span className="block font-bold tabular-nums text-fail">{formatBRL(missed.lostCents)}</span>
-                    <span className="text-xs font-semibold text-muted">deixou de entrar</span>
-                  </p>
+                    </dd>
+                    <dd className="text-xs font-bold">
+                      Líquido <span className="tabular-nums">{formatBRL(s.received - fees)}</span>
+                    </dd>
+                  </>
+                ) : null}
+                {prev ? (
+                  <dd className="hidden text-xs font-semibold text-muted md:block">
+                    mês anterior {formatBRL(prev.received)}
+                  </dd>
                 ) : null}
               </div>
-            )}
+              <div>
+                <dt className="flex items-center gap-1 text-xs font-bold text-muted">
+                  <Icon name="arrowDown" size={14} className="text-fail" />
+                  Despesas
+                </dt>
+                <dd className="font-bold tabular-nums">{formatBRL(spentCents)}</dd>
+              </div>
+              <div>
+                <dt className="flex items-center gap-1 text-xs font-bold text-muted">
+                  <Icon name="forecast" size={14} className="text-primary-text" />A receber
+                </dt>
+                <dd className="font-bold tabular-nums">{formatBRL(s.pending)}</dd>
+              </div>
+              <div>
+                <dt className="flex items-center gap-1 text-xs font-bold text-muted">
+                  <Icon name="ticket" size={14} className="text-primary-text" />
+                  Ticket médio
+                </dt>
+                <dd className="font-bold tabular-nums">{formatBRL(s.averageCents)}</dd>
+              </div>
+            </dl>
+            {/* A meta é do mês corrente: em mês passado ou futuro a barra não faz sentido. */}
+            {ym === today.slice(0, 7) ? <GoalBar goalCents={goal.goalCents} progress={goalState} offer /> : null}
           </section>
-        </div>
 
-        <div className="grid min-w-0 grid-cols-1 gap-4">
-          <section aria-labelledby="fixas" className={card}>
-            <RecurringCard rows={fixed} today={today} viewing={ym} categories={custom} />
-          </section>
+          {/* Logo abaixo do saldo: lançar despesa é a ação principal da tela */}
+          <div data-tour="fin-despesa" className="lg:col-span-2">
+            <NewExpenseSheet date={sheetDate} today={today} categories={custom} openFromUrl />
+          </div>
 
-          <section aria-labelledby="pagamentos" className={card}>
-            <div className="flex items-center gap-2">
-              <h2 id="pagamentos" className={`${h2} flex-1`}>
-                Pagamentos dos clientes
+          {/* Coluna da esquerda (tablet/desktop): evolução, quem mais trouxe e faltas */}
+          <div className="hidden min-w-0 grid-cols-1 gap-4 md:grid">
+            <section aria-labelledby="seis-meses" className={card}>
+              <h2 id="seis-meses" className={h2}>
+                Últimos 6 meses
               </h2>
-              <WalletRulesSheet guide={walletGuide(policy)} className="-my-2 -mr-2" />
-            </div>
-            <PaymentList {...pay} cashCents={cash} />
-          </section>
+              <MonthlyBars points={points} current={ym} />
+            </section>
 
-          <section aria-labelledby="por-servico" className={card}>
-            <h2 id="por-servico" className={h2}>
-              {s.received > 0 || s.forecast === 0 ? "Ganhos por serviço" : "Previsto por serviço"}
-            </h2>
-            {s.received > 0 ? (
-              <ServicePie slices={s.slices} total={s.received} label="recebido" />
-            ) : s.forecast > 0 ? (
-              <>
-                <ServicePie slices={s.forecastSlices} total={s.forecast} label="previsto" />
-                <p className="text-center text-xs font-semibold text-muted">
-                  Ainda não há atendimento concluído. Mostrando o que está agendado no mês.
-                </p>
-              </>
-            ) : (
-              <EmptyState
-                icon="coins"
-                title="Nada recebido nesse mês"
-                description="O ganho conta os atendimentos marcados como concluídos na agenda."
-              />
-            )}
-          </section>
-
-          {/* Gráfico + acordeão por categoria num cartão só: com muitas despesas a tela não vira uma lista sem fim */}
-          <section aria-labelledby="lancamentos" className={card}>
-            <div className="flex items-baseline gap-2">
-              <h2 id="lancamentos" className={`${h2} flex-1`}>
-                Despesas do mês
+            <section aria-labelledby="top-clientes" className={card}>
+              <h2 id="top-clientes" className={h2}>
+                Quem mais trouxe no mês
               </h2>
-              {spent.length ? (
-                <span className="text-xs font-semibold text-muted">
-                  {spent.length} {spent.length === 1 ? "lançamento" : "lançamentos"}
-                </span>
-              ) : null}
-            </div>
-            {spentCents === 0 ? (
-              <p className="py-4 text-center text-sm font-semibold text-muted">Nenhuma despesa lançada nesse mês.</p>
-            ) : (
-              <>
-                <ServicePie
-                  slices={expenseSlices(spent, catalog(custom))}
-                  total={spentCents}
-                  label="despesa"
-                  palette="expense"
-                  legend={false}
+              {top.length === 0 ? (
+                <p className="py-2 text-sm font-semibold text-muted">Nenhum atendimento concluído nesse mês.</p>
+              ) : (
+                <ol className="divide-y divide-line">
+                  {top.map((c, i) => (
+                    <li key={c.id} className="flex items-center gap-3 py-2.5">
+                      <span className="grid size-8 shrink-0 place-items-center rounded-full bg-soft text-sm font-bold text-primary-text">
+                        {i + 1}
+                      </span>
+                      <p className="min-w-0 flex-1 truncate font-bold">
+                        {c.name}
+                        <span className="block text-xs font-semibold text-muted">
+                          {c.visits} {c.visits === 1 ? "visita" : "visitas"}
+                        </span>
+                      </p>
+                      <span className="font-bold tabular-nums">{formatBRL(c.cents)}</span>
+                    </li>
+                  ))}
+                </ol>
+              )}
+            </section>
+
+            <section aria-labelledby="faltas" className={card}>
+              <h2 id="faltas" className={h2}>
+                Faltas no mês
+              </h2>
+              {missed.pct === null ? (
+                <p className="py-2 text-sm font-semibold text-muted">Nada aconteceu ainda nesse mês.</p>
+              ) : (
+                <div className="flex items-end gap-6">
+                  <p>
+                    <span className={`block text-3xl font-bold tabular-nums ${missed.pct >= 10 ? "text-wait" : ""}`}>
+                      {missed.pct}%
+                    </span>
+                    <span className="text-xs font-semibold text-muted">
+                      {missed.count} {missed.count === 1 ? "falta" : "faltas"} entre os atendimentos que já passaram
+                    </span>
+                  </p>
+                  {missed.lostCents > 0 ? (
+                    <p className="ml-auto text-right">
+                      <span className="block font-bold tabular-nums text-fail">{formatBRL(missed.lostCents)}</span>
+                      <span className="text-xs font-semibold text-muted">deixou de entrar</span>
+                    </p>
+                  ) : null}
+                </div>
+              )}
+            </section>
+          </div>
+
+          <div className="grid min-w-0 grid-cols-1 gap-4">
+            <section aria-labelledby="fixas" className={card}>
+              <RecurringCard rows={fixed} today={today} viewing={ym} categories={custom} />
+            </section>
+
+            <section aria-labelledby="pagamentos" className={card}>
+              <div className="flex items-center gap-2">
+                <h2 id="pagamentos" className={`${h2} flex-1`}>
+                  Pagamentos dos clientes
+                </h2>
+                <WalletRulesSheet guide={walletGuide(policy)} className="-my-2 -mr-2" />
+              </div>
+              <PaymentList {...pay} cashCents={cash} />
+            </section>
+
+            <section aria-labelledby="por-servico" className={card}>
+              <h2 id="por-servico" className={h2}>
+                {s.received > 0 || s.forecast === 0 ? "Ganhos por serviço" : "Previsto por serviço"}
+              </h2>
+              {s.received > 0 ? (
+                <ServicePie slices={s.slices} total={s.received} label="recebido" />
+              ) : s.forecast > 0 ? (
+                <>
+                  <ServicePie slices={s.forecastSlices} total={s.forecast} label="previsto" />
+                  <p className="text-center text-xs font-semibold text-muted">
+                    Ainda não há atendimento concluído. Mostrando o que está agendado no mês.
+                  </p>
+                </>
+              ) : (
+                <EmptyState
+                  icon="coins"
+                  title="Nada recebido nesse mês"
+                  description="O ganho conta os atendimentos marcados como concluídos na agenda."
                 />
-                <ExpenseGroups rows={spent} molds={molds} categories={custom} today={today} />
-              </>
-            )}
-          </section>
+              )}
+            </section>
+
+            {/* Gráfico + acordeão por categoria num cartão só: com muitas despesas a tela não vira uma lista sem fim */}
+            <section aria-labelledby="lancamentos" className={card}>
+              <div className="flex items-baseline gap-2">
+                <h2 id="lancamentos" className={`${h2} flex-1`}>
+                  Despesas do mês
+                </h2>
+                {spent.length ? (
+                  <span className="text-xs font-semibold text-muted">
+                    {spent.length} {spent.length === 1 ? "lançamento" : "lançamentos"}
+                  </span>
+                ) : null}
+              </div>
+              {spentCents === 0 ? (
+                <p className="py-4 text-center text-sm font-semibold text-muted">Nenhuma despesa lançada nesse mês.</p>
+              ) : (
+                <>
+                  <ServicePie
+                    slices={expenseSlices(spent, catalog(custom))}
+                    total={spentCents}
+                    label="despesa"
+                    palette="expense"
+                    legend={false}
+                  />
+                  <ExpenseGroups rows={spent} molds={molds} categories={custom} today={today} />
+                </>
+              )}
+            </section>
+          </div>
         </div>
-      </div>
-    </PageShell>
+      </PageShell>
+      <Suspense fallback={null}>
+        <PageTourGate id="financeiro" quiet={abrir !== undefined} />
+      </Suspense>
+    </>
   );
 }

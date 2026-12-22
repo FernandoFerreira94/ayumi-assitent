@@ -1,11 +1,22 @@
+import { replaceOpenOffers } from "@/features/reschedule-offers/state";
 import { and, asc, eq, gte, inArray, isNull, lt, ne, sql } from "drizzle-orm";
 import type { Tx } from "@/db/client";
-import { appointmentServices, appointments, clientLedger, clients, fixedSlots, services } from "@/db/schema";
+import {
+  appointmentServices,
+  appointments,
+  clientLedger,
+  clients,
+  fixedSlots,
+  professionals,
+  services,
+} from "@/db/schema";
+import { bookableFor } from "@/features/services/team-core";
 import { lockTenant, overlapsBlock } from "@/features/blocks/core";
 import { undoConsumption } from "@/features/consumption/core";
 import { returnDue } from "@/features/returns/rules";
 import { defaultProfessionalId } from "@/features/team/professional";
 import {
+  moneyPayee,
   AUTO_DONE_REASON,
   appointmentPaidCents,
   lastPaymentMethod,
@@ -88,6 +99,8 @@ export type BookingInput = {
   replace?: ReplaceReserved;
   /** Usar o presente de aniversário da cliente, se tiver (só vale sem promoção, pacote nem desconto digitado). */
   useBirthdayGift?: boolean;
+  /** Folha de agendar: só o que quem atende faz, no preço e tempo dela. Link público e lista de espera: catálogo. */
+  teamPricing?: boolean;
   /** Veio do aviso da lista de espera: a entrada vira "booked" na mesma transação (conflito = continua esperando). */
   waitlistEntryId?: string;
   /** Horário fixo que está marcando (0136). */
@@ -267,19 +280,24 @@ export function insertAppointment(tx: Tx, tenantId: string, input: BookingInput)
 async function insertAppointmentIn(tx: Tx, tenantId: string, input: BookingInput): Promise<Inserted> {
   const ids = [...new Set(input.serviceIds?.length ? input.serviceIds : input.serviceId ? [input.serviceId] : [])];
   if (ids.length === 0 || ids.length > 5) return fail("VALIDATION", "serviceIds");
-  const list = await bookableServices(tx, ids);
+  let list = await bookableServices(tx, ids);
   const [cli] = await tx.select({ id: clients.id }).from(clients).where(eq(clients.id, input.clientId));
   // pausado ou excluído não entra em agendamento novo
   if (!list) return fail("VALIDATION", "serviceIds");
   if (!cli) return fail("VALIDATION", "clientId");
   if (input.durationMin != null && !isDuration(input.durationMin)) return fail("VALIDATION", "durationMin");
+  await lockTenant(tx, tenantId);
+  const professionalId = input.professionalId ?? (await defaultProfessionalId(tx, tenantId));
+  if (input.teamPricing) {
+    const mine = new Map((await bookableFor(tx, professionalId)).map((s) => [s.id, s]));
+    if (!ids.every((id) => mine.has(id))) return fail("VALIDATION", "serviceIds");
+    list = list.map((x) => ({ ...x, priceCents: mine.get(x.id)!.priceCents, durationMin: mine.get(x.id)!.durationMin }));
+  }
   const durationMin = input.durationMin ?? list.reduce((m, x) => m + x.durationMin, 0);
   // Um intervalo só, no fim: o maior entre os serviços escolhidos
   const bufferMin = Math.max(...list.map((x) => x.bufferMin));
   const startsAt = toInstant(input.date, input.time);
   const endsAt = new Date(startsAt.getTime() + durationMin * 60_000);
-  await lockTenant(tx, tenantId);
-  const professionalId = input.professionalId ?? (await defaultProfessionalId(tx, tenantId));
   // Pacote da cliente para um dos serviços (valendo no dia): o serviço entra pelo valor da sessão, já pago
   const pick = input.usePackage === false ? null : await pickSession(tx, cli.id, ids, input.date, professionalId, input.packageId);
   if (input.packageId && !pick) return fail("VALIDATION", "serviceIds");
@@ -561,7 +579,11 @@ export async function setPayment(
   const credit = Math.max(0, (await appointmentPaidCents(tx, id)) - current);
   const wanted = payment ? Math.min(a.priceCents, payment.amountCents ?? a.priceCents) : 0;
   const target = Math.max(0, wanted - credit);
-  const sameMethod = !payment || payment.method === null || payment.method === a.paymentMethod;
+  // "Recebido por" mudou: anula e grava de novo na conta certa
+  const sameMethod =
+    !payment ||
+    ((payment.method === null || payment.method === a.paymentMethod) &&
+      (!payment.payee || payment.payee === (await moneyPayee(tx, id, current))));
   // Subiu (sinal → tudo): só a diferença, na forma escolhida agora (sinal no Pix e o resto em dinheiro, por ex.)
   if (payment && target > current) {
     await recordPayment(tx, {
@@ -570,6 +592,7 @@ export async function setPayment(
       appointmentId: id,
       amountCents: target - current,
       method: payment.method,
+      payee: payment.payee,
       createdBy,
     });
   } else if (target < current || !sameMethod) {
@@ -586,6 +609,7 @@ export async function setPayment(
           appointmentId: id,
           amountCents: part.amountCents,
           method: payment.method,
+          payee: payment.payee,
           createdBy: part.createdBy,
         });
     }
@@ -823,6 +847,8 @@ async function moveAppointmentIn(
         .where(and(eq(appointments.id, id), inArray(appointments.status, MOVABLE)))
         .returning({ id: appointments.id }),
     );
+    // As opções oferecidas à cliente eram para o horário antigo
+    if (moved && rows.length) await replaceOpenOffers(tx, id);
     return rows.length ? ok({ moved, linkCleared: link.cleared }) : fail("NOT_ALLOWED");
   } catch (e) {
     if (pgCode(e) === "23P01") return fail("SLOT_TAKEN", "time");
@@ -943,6 +969,7 @@ async function editAppointmentIn(
         })
         .where(eq(appointments.id, id)),
     );
+    if (moved) await replaceOpenOffers(tx, id);
     // ...e a baixa automática do concluir é anulada, como em qualquer saída de concluído
     if (moved && a.status === "done")
       await reverseAppointmentPayments(tx, id, null, { onlyAuto: true, reason: "Saiu de concluído" });
@@ -1224,6 +1251,7 @@ async function editDetailsIn(
           ...(credited > 0 && !moveOut && !a.paidAt && next.priceCents > 0 ? { paidAt: new Date() } : {}),
         })
         .where(eq(appointments.id, id));
+      if (moved && !clientChanged) await replaceOpenOffers(sp, id);
       if (list) await writeServices(sp, tenantId, id, list);
       if (credited > 0)
         await sp.insert(clientLedger).values({
@@ -1232,6 +1260,7 @@ async function editDetailsIn(
           appointmentId: id,
           kind: "credit_in",
           amountCents: credited,
+          payee: await moneyPayee(sp, id, credited),
           reason: moveOut ? "Trocou o cliente do horário" : "Valor do atendimento baixou",
           createdBy,
         });
@@ -1243,6 +1272,7 @@ async function editDetailsIn(
           amountCents: credited,
           method: a.paymentMethod,
           createdBy,
+          payee: await moneyPayee(sp, id, credited),
         });
         if (r !== "ok") throw new Error("refund_failed");
       }
@@ -1295,6 +1325,8 @@ export function listDay(tx: Tx, [from, to]: [Date, Date], professionalId?: strin
       serviceName: serviceLabel,
       serviceColor: services.color,
       professionalId: appointments.professionalId,
+      /** Atendimento de quem aluga o espaço: o dinheiro é dela, não entra nos ganhos da dona (D1) */
+      rentBond: sql<boolean>`coalesce((select ${professionals.bond} = 'rent' from ${professionals} where ${professionals.id} = ${appointments.professionalId}), false)`,
       discountKind: appointments.discountKind,
       discountValue: appointments.discountValue,
       discountCents: appointments.discountCents,
@@ -1307,6 +1339,7 @@ export function listDay(tx: Tx, [from, to]: [Date, Date], professionalId?: strin
       owedCents: owedCentsSql,
       depositRequestedCents: appointments.depositRequestedCents,
       autoDoneAt: appointments.autoDoneAt,
+      cancelAskedAt: appointments.cancelAskedAt,
       session: sessionUseSql(appointments.id, appointments.clientPackageId, appointments.startsAt),
       // Só da série ativa: encerrado o horário fixo, o card volta a ser um horário comum
       fixedSlotId: fixedSlots.id,
@@ -1329,6 +1362,12 @@ export function listDay(tx: Tx, [from, to]: [Date, Date], professionalId?: strin
     )
     .orderBy(asc(appointments.startsAt));
 }
+
+/**
+ * Ganhos da dona (Painel, Agenda, Bolha): fora os atendimentos de quem aluga, cujo dinheiro é dela (D1).
+ * Só para somar; a agenda continua mostrando todos. A profissional que aluga soma os próprios sem passar por aqui.
+ */
+export const ownerMoneyRows = <T extends { rentBond: boolean }>(rows: T[]): T[] => rows.filter((r) => !r.rentBond);
 
 /** Previsto do dia: soma dos valores dos atendimentos que não foram cancelados nem faltaram. */
 export const forecastCents = (rows: { priceCents: number; status: Status }[]) =>

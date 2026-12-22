@@ -25,12 +25,12 @@ import { formatShortDate, formatTime, todayStr } from "@/lib/dates";
 import { requireTenantFor } from "@/lib/tenant";
 import { phoneLabel } from "@/lib/phone";
 
-export const metadata: Metadata = { title: "Planos" };
+export const metadata: Metadata = { title: "Pacotes e promoções" };
 
 const TAB: Record<string, PlansTab> = { pacotes: "pacotes", promocoes: "promocoes" };
 
 /**
- * Planos: tudo de pacote e promoção num lugar só. Topo com os números; abas Clientes (pacote de cada cliente com
+ * Pacotes e promoções (menu Gestão; o endereço segue /planos): tudo de pacote e promoção num lugar só. Topo com os números; abas Clientes (pacote de cada cliente com
  * sessões usadas e restantes), Pacotes (modelos à venda) e Promoções (desconto no agendamento). Ações em folhas.
  * A profissional com a chave do contrato entra no modo próprio: "Ofertas" (as dela e, só para consultar, as do
  * salão) e "Minhas clientes".
@@ -121,13 +121,13 @@ export default async function PlanosPage({ searchParams }: PageProps<"/planos">)
   // Sem serviço não há pacote nem promoção para montar: a página vira só o aviso com o botão de cadastrar
   if (data.svcs.length === 0)
     return (
-      <PageShell back title="Planos" wide>
+      <PageShell back title="Pacotes e promoções" wide>
         <PlansSetup missing="service" />
       </PageShell>
     );
 
   return (
-    <PageShell back title="Planos" wide>
+    <PageShell back title="Pacotes e promoções" wide>
       <section aria-label="Resumo dos planos" className="mb-3 grid grid-cols-2 gap-3 md:grid-cols-4">
         {stats.map((s) => (
           <div key={s.label} className="glass grid gap-0.5 rounded-3xl px-4 py-3">

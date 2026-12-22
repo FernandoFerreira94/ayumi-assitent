@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { pendingMarker, pendingText } from "@/features/messaging/pending-rules";
+import { currentIntent, pendingMarker, pendingText } from "@/features/messaging/pending-rules";
 
 const now = new Date("2026-11-11T09:00:00Z");
 const appt = {
@@ -21,5 +21,19 @@ describe("resposta guardada à noite", () => {
   });
   it("texto antigo (de antes do marcador) sai como está", () => {
     expect(pendingText("Oba, confirmado", appt, now)).toBe("Oba, confirmado");
+  });
+});
+
+describe("intenção atual do horário", () => {
+  it("separa cancelar de remarcar pelo cancel_asked_at, no mesmo status", () => {
+    const at = new Date("2026-11-11T09:00:00Z");
+    expect(currentIntent({ status: "confirmed", cancelAskedAt: null })).toBe("confirm");
+    expect(currentIntent({ status: "reschedule_requested", cancelAskedAt: at })).toBe("cancel");
+    expect(currentIntent({ status: "reschedule_requested", cancelAskedAt: null })).toBe("reschedule");
+    expect(currentIntent({ status: "pending_confirmation", cancelAskedAt: null })).toBeNull();
+  });
+  it("a resposta da noite de cancelar ainda sai quando o status é o do pedido", () => {
+    const pedido = { ...appt, status: "reschedule_requested" };
+    expect(pendingText("@cancel", pedido, now)).toContain("cancelar");
   });
 });

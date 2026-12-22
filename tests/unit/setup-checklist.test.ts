@@ -14,7 +14,6 @@ const pro = (over: Partial<SetupFacts["pros"][number]> = {}): SetupFacts["pros"]
 const base: SetupFacts = {
   role: "owner",
   plan: "empresa",
-  worksWithTeam: false,
   dismissed: false,
   pros: [pro({ id: "dona", isOwner: true, hasLogin: true, hasHours: true })],
   featuresSeen: false,
@@ -25,9 +24,8 @@ const done = (f: SetupFacts) => Object.fromEntries(setupState(f).steps.map((s) =
 
 /** Passo a passo do salão Empresa (prancha tela 7): quem vê e quando cada passo se marca sozinho. */
 describe("setupState", () => {
-  it("dona de salão Empresa (ou que respondeu 'com equipe') vê; dispensado, não", () => {
+  it("dona de salão Empresa vê; dispensado, não", () => {
     expect(setupState(base).show).toBe(true);
-    expect(setupState({ ...base, plan: "individual", worksWithTeam: true }).show).toBe(true);
     expect(setupState({ ...base, dismissed: true }).show).toBe(false);
   });
 

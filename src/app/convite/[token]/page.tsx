@@ -4,8 +4,12 @@ import { teamInvitePreview } from "@/features/team/invite-server";
 import { membershipOf } from "@/features/team/membership";
 import { getSession } from "@/lib/session";
 import { ERROR_MESSAGES } from "@/lib/errors";
+import { maskEmail, maskPhone } from "@/features/team/invite";
+import { InviteCode } from "./InviteCode";
 import { InviteConfirm, InviteLeave } from "./InviteConfirm";
 import { InviteStart } from "./InviteStart";
+
+const BOND_LABEL = { employee: "CLT", partner: "Parceria", rent: "Aluguel de espaço" } as const;
 
 export const metadata: Metadata = { title: "Convite", robots: { index: false } };
 
@@ -25,12 +29,23 @@ export default async function ConvitePage({ params }: { params: Promise<{ token:
       ? ERROR_MESSAGES.INVITE_EXPIRED
       : invite.state === "used"
         ? ERROR_MESSAGES.INVITE_USED
-        : session && member
+        : invite.state === "locked"
+          ? ERROR_MESSAGES.INVITE_LOCKED
+          : session && member
           ? ERROR_MESSAGES.INVITE_HAS_SALON
           : null;
 
-  const who =
-    invite?.role === "professional" && invite.professionalName
+  // Contatos mascarados aqui no servidor: o telefone/e-mail inteiro nunca vai ao cliente
+  const ch = invite?.channel;
+  const contacts: string[] = [
+    ...(ch === "whatsapp" || ch === "both" ? (invite!.phoneE164 ? [maskPhone(invite!.phoneE164)] : []) : []),
+    ...(ch === "email" || ch === "both" ? (invite!.email ? [maskEmail(invite!.email)] : []) : []),
+  ];
+  const withCode = contacts.length > 0;
+
+  const who = invite?.profession
+    ? `como ${invite.profession}${invite.bond ? ` (${BOND_LABEL[invite.bond]})` : ""}`
+    : invite?.role === "professional" && invite.professionalName
       ? `como ${invite.professionalName}`
       : invite?.role === "admin"
         ? "como gerente"
@@ -62,15 +77,29 @@ export default async function ConvitePage({ params }: { params: Promise<{ token:
               {who ? `Você vai entrar ${who}. ` : ""}A conta {session.user.email} passa a ver a agenda deste estabelecimento.
             </p>
           </div>
-          <InviteConfirm token={token} />
+          {withCode ? (
+            <InviteCode token={token} contacts={contacts} expected={invite!.email} current={session.user.email} />
+          ) : (
+            <InviteConfirm token={token} expected={invite!.email} current={session.user.email} />
+          )}
         </>
       ) : (
         <>
           <div className="grid gap-1 text-center">
             <p className="text-2xl font-bold">Você recebeu um convite!</p>
             <p className="text-base font-semibold text-muted">
-              Entre na agenda do {invite!.salon} {who}. Depois de entrar, você confirma o convite.
+              {invite!.salon} quer você na equipe {who}. Depois de entrar, você confirma o convite.
             </p>
+            {invite!.email ? (
+              <p className="mx-auto mt-2 break-all rounded-full bg-soft px-4 py-2 text-sm font-bold text-primary-text">
+                Entre com {invite!.email}
+              </p>
+            ) : null}
+            {withCode ? (
+              <p className="text-sm font-semibold text-muted">
+                Depois de entrar, você confirma com um código enviado para {contacts.join(" e ")}.
+              </p>
+            ) : null}
           </div>
           <InviteStart token={token} />
         </>

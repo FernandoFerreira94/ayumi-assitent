@@ -51,7 +51,7 @@ export function PendingCard({ pend }: { pend: Dashboard["pend"] }) {
             <Row icon="clock" tone="bg-wait-bg text-wait" title={`${plural(pend.toClose, "atendimento", "atendimentos")} para fechar`} sub="Concluir ou marcar falta" />
           ) : null}
           {pend.toReschedule.map((r) => (
-            <Row key={r.id} icon="reschedule" tone="bg-fail-bg text-fail" title={`${r.name.split(/\s+/)[0]} pediu para remarcar`} sub={`${formatShortDate(todayStr(r.startsAt))} às ${formatTime(r.startsAt)}`} />
+            <Row key={r.id} icon="reschedule" tone="bg-fail-bg text-fail" title={`${r.name.split(/\s+/)[0]} pediu para ${r.cancel ? "cancelar" : "remarcar"}`} sub={`${formatShortDate(todayStr(r.startsAt))} às ${formatTime(r.startsAt)}`} />
           ))}
           {pend.toConfirm ? (
             <Row icon="chat" tone="bg-soft text-primary-text" title={`${plural(pend.toConfirm, "cliente", "clientes")} sem confirmar`} sub="Aguardando a resposta do lembrete" />

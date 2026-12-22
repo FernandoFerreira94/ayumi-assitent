@@ -48,6 +48,7 @@ export default async function AgendamentosPage({
     serviceName: r.serviceName,
     priceCents: r.priceCents,
     status: r.status,
+    cancelAskedAt: r.cancelAskedAt,
     professionalId: r.professionalId,
     payment: paymentView(r),
   }));

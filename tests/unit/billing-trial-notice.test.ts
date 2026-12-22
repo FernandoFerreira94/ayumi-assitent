@@ -30,8 +30,8 @@ describe("trialEmail", () => {
 
   it("data em SP, link no html e no texto", () => {
     const m = trialEmail({ kind: "warn3", name: "Studio", trialEndsAt: LAUNCH_TRIAL_END, subscribeUrl: url });
-    expect(m.html).toContain("14/01/2027");
-    expect(m.text).toContain("14/01/2027");
+    expect(m.html).toContain("07/01/2027");
+    expect(m.text).toContain("07/01/2027");
     expect(m.html).toContain(`href="${url}"`);
     expect(m.text).toContain(url);
   });

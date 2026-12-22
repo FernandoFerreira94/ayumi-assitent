@@ -39,6 +39,15 @@ d("Bolha: store e guarda de 90 dias (Postgres real)", () => {
     expect(c.contact.firstSeenAt.toISOString()).toBe(t0.toISOString());
   });
 
+  it("quem só recebeu aviso da Bubbly ainda é novo quando escreve (recebe a apresentação)", async () => {
+    const s = store.dbBolhaStore();
+    const t0 = new Date("2026-12-07T12:00:00Z");
+    await admin`insert into bolha_contacts (phone) values (${P})`;
+    await s.saveOutgoing({ phone: P, text: "aviso", kind: "notice" }, t0);
+    expect(await s.saveIncoming({ id: "wa-1", phone: P, text: "oi", kind: "text" }, t0)).toMatchObject({ isNew: true });
+    expect(await s.saveIncoming({ id: "wa-2", phone: P, text: "?", kind: "text" }, t0)).toMatchObject({ isNew: false });
+  });
+
   it("histórico traz as últimas N em ordem cronológica", async () => {
     const s = store.dbBolhaStore();
     await s.saveIncoming({ id: "wa-1", phone: P, text: "1", kind: "text" }, new Date("2026-12-07T12:00:00Z"));

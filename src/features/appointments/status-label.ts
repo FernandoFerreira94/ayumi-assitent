@@ -7,6 +7,8 @@ type Input = {
   startsAt: Date;
   depositRequestedCents: number | null;
   paidCents: number;
+  /** Preenchido quando o pedido da cliente (`reschedule_requested`) é de cancelar */
+  cancelAskedAt?: Date | null;
 };
 
 const BY_STATUS: Record<string, { text: string; tone: StatusTone }> = {
@@ -25,5 +27,7 @@ const BY_STATUS: Record<string, { text: string; tone: StatusTone }> = {
 export function statusLabel(a: Input, now: Date, short = false): { text: string; tone: StatusTone; reserved: boolean } {
   if (isReserved(a, now))
     return { text: short ? "Reservado" : "Reservado · aguardando pagamento", tone: "wait", reserved: true };
+  if (a.status === "reschedule_requested" && a.cancelAskedAt)
+    return { text: "Quer cancelar", tone: "wait", reserved: false };
   return { ...(BY_STATUS[a.status] ?? { text: "Status desconhecido", tone: "muted" }), reserved: false };
 }

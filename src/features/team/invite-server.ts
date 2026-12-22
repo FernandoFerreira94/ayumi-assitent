@@ -2,12 +2,20 @@ import "server-only";
 import { sql } from "drizzle-orm";
 import { cookies } from "next/headers";
 import { getDb } from "@/db/client";
-import { INVITE_COOKIE, hashInviteToken, isInviteToken, type InviteState } from "./invite";
+import { INVITE_COOKIE, hashInviteToken, isInviteToken, type InviteChannel, type InviteState } from "./invite";
+import type { Bond } from "./terms";
 
 export type InvitePreview = {
   salon: string;
   role: "admin" | "professional" | "reception";
   professionalName: string | null;
+  /** E-mail para o qual o convite foi feito (null = qualquer conta) */
+  email: string | null;
+  profession: string | null;
+  bond: Bond | null;
+  /** Contato do convite e por onde sai o código; channel null = convite sem código (antigo ou link avulso) */
+  phoneE164: string | null;
+  channel: InviteChannel | null;
   state: Exclude<InviteState, "invalid">;
 };
 
@@ -22,9 +30,26 @@ export async function teamInvitePreview(token: string): Promise<InvitePreview | 
     role: InvitePreview["role"];
     professional_name: string | null;
     state: InvitePreview["state"];
+    email: string | null;
+    profession: string | null;
+    bond: Bond | null;
+    phone_e164: string | null;
+    channel: InviteChannel | null;
   }>(sql`select * from team_invite_preview(${hashInviteToken(token)})`);
   const r = rows[0];
-  return r ? { salon: r.tenant_name, role: r.role, professionalName: r.professional_name, state: r.state } : null;
+  if (!r) return null;
+  const { role, state, email, profession, bond, channel } = r;
+  return {
+    salon: r.tenant_name,
+    role,
+    professionalName: r.professional_name,
+    state,
+    email,
+    profession,
+    bond,
+    phoneE164: r.phone_e164,
+    channel,
+  };
 }
 
 /** Token do convite guardado no cookie (com o formato certo); null se não há. */

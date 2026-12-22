@@ -4,7 +4,6 @@ import { handleBolha, type BolhaDeps } from "@/features/bolha/handle";
 import {
   ASK_TEXT,
   ASK_WHICH_VIDEO,
-  DISCLAIMER,
   HANDOFF_TEXT,
   NO_VIDEO_TEXT,
   RESUMED_TEXT,
@@ -14,6 +13,10 @@ import {
 import type { BolhaContact, BolhaStore, OutKind } from "@/features/bolha/types";
 import type { InboundText } from "@/features/messaging/replies";
 import type { BolhaOutput } from "@/features/bolha/reply";
+import { toText, type AgentInput, type AgentOutput } from "@/features/suporte-ia/agent";
+import type { Sender } from "@/features/suporte-ia/identify";
+import { INTRO } from "@/features/bolha/voice";
+import { renderTemplate } from "@/features/suporte-ia/templates";
 
 const NOW = new Date("2026-12-07T15:00:00Z");
 const PHONE = "+5511988887777";
@@ -85,7 +88,7 @@ function setup(answer: BolhaOutput | null = { text: "Oi! Sou a Bolha.", handoff:
   return { ...mem, deps, sendText, sendVideo, ask, notifyHuman, sent };
 }
 
-/** Já passou da primeira mensagem (sem o aviso de IA no caminho). */
+/** Já passou da primeira mensagem (sem a apresentação no caminho). */
 async function warm(s: ReturnType<typeof setup>) {
   await handleBolha(inbound("oi"), s.deps);
   s.sendText.mockClear();
@@ -112,12 +115,28 @@ describe("handleBolha", () => {
     expect(s.sendText).toHaveBeenCalledTimes(1);
   });
 
-  it("primeira resposta traz o aviso de IA; a segunda não", async () => {
+  it("texto do modelo sai sem apresentação colada, e o nome Bolha vira Bubbly", async () => {
     const s = setup();
     await handleBolha(inbound("oi"), s.deps);
+    expect(s.sent()).toEqual(["Oi! Sou a Bubbly."]);
+  });
+
+  it("texto fixo se apresenta só na primeira resposta", async () => {
+    const s = setup(null);
+    await handleBolha(inbound("oi"), s.deps);
     await handleBolha(inbound("e aí?"), s.deps);
-    expect(s.sent()[0].startsWith(DISCLAIMER)).toBe(true);
-    expect(s.sent()[1]).not.toContain(DISCLAIMER);
+    expect(s.sent()).toEqual([`${INTRO}\n\n${menuText()}`, menuText()]);
+  });
+
+  it("conversa antiga chega ao modelo sem a apresentação e o nome de antes", async () => {
+    const s = setup();
+    await warm(s);
+    await s.deps.store.saveOutgoing(
+      { phone: PHONE, text: "Sou a Bolha, assistente virtual da Bubbly. Para parar, mande PARAR.\n\nAqui é a Bolha!", kind: "ai" },
+      NOW,
+    );
+    await handleBolha(inbound("tudo bem?"), s.deps);
+    expect(s.ask.mock.calls[0][0].at(-1)).toEqual({ role: "out", text: "Aqui é a Bubbly!" });
   });
 
   it("PARAR para de responder e VOLTAR retoma", async () => {
@@ -238,5 +257,89 @@ describe("handleBolha", () => {
     await handleBolha(inbound("menu"), s.deps);
     await handleBolha(inbound("9"), s.deps);
     expect(s.sent()).toEqual([menuText(), menuText()]);
+  });
+});
+
+describe("handleBolha com a IA de suporte", () => {
+  beforeEach(() => {
+    n = 0;
+  });
+
+  const OWNER: Sender = { kind: "owner", tenants: [{ id: "t1", name: "Bella" }] };
+
+  function withSupport(output: AgentOutput, opts: { sender?: Sender; link?: { tenantId: string | null; verified: boolean } } = {}) {
+    const s = setup();
+    const run = vi.fn<(i: AgentInput) => Promise<{ output: AgentOutput }>>().mockResolvedValue({ output });
+    const identify = vi.fn().mockResolvedValue(opts.sender ?? OWNER);
+    const contact = vi.fn().mockResolvedValue(opts.link ?? { tenantId: null, verified: false });
+    s.deps.support = { run, identify, contact };
+    return { ...s, run, identify, contact };
+  }
+
+  it("mensagem comum vai para o agente e a resposta sai como ai", async () => {
+    const s = withSupport({ kind: "reply", text: "Para marcar, toque em Agenda 💜" });
+    await warm(s);
+    expect(await handleBolha(inbound("como marco horário?"), s.deps)).toEqual({ handled: true, reason: "support" });
+    expect(s.ask).not.toHaveBeenCalled();
+    expect(s.sent()).toEqual(["Para marcar, toque em Agenda 💜"]);
+    expect(s.msgs.at(-1)).toMatchObject({ role: "out", kind: "ai" });
+    const input = s.run.mock.calls.at(-1)![0];
+    expect(input.text).toBe("como marco horário?");
+    expect(input.ctx).toEqual({ phone: PHONE, sender: OWNER, tenantId: "t1", verified: false });
+    expect(input.history.at(-1)).toEqual({ role: "out", text: expect.any(String) });
+  });
+
+  it("template escolhido pelo modelo sai renderizado", async () => {
+    const s = withSupport({ kind: "template", id: "teste_gratis", fields: {} });
+    await warm(s);
+    await handleBolha(inbound("quero testar"), s.deps);
+    expect(s.sent()).toEqual([toText({ kind: "template", id: "teste_gratis", fields: {} })]);
+  });
+
+  it("handoff avisa a equipe com o resumo e silencia por 12 h", async () => {
+    const s = withSupport({ kind: "reply", text: "Oi!" });
+    await warm(s);
+    s.run.mockResolvedValue({ output: { kind: "handoff", reason: "cancelamento", summary: "Quer cancelar o plano" } });
+    await handleBolha(inbound("quero cancelar"), s.deps);
+    expect(s.sent()).toEqual([renderTemplate("passei_para_equipe", {})]);
+    expect(s.notifyHuman).toHaveBeenCalledWith(PHONE, "Quer cancelar o plano");
+    expect(s.contacts.get(PHONE)!.humanUntil).toEqual(new Date(NOW.getTime() + 12 * 3600_000));
+  });
+
+  it("dois estúdios sem escolha salva: tenantId nulo; com escolha salva: usa a escolha", async () => {
+    const two: Sender = { kind: "owner", tenants: [{ id: "t1", name: "Bella" }, { id: "t2", name: "Lu" }] };
+    const s = withSupport({ kind: "reply", text: "ok" }, { sender: two });
+    await warm(s);
+    expect(s.run.mock.calls.at(-1)![0].ctx.tenantId).toBeNull();
+    s.contact.mockResolvedValue({ tenantId: "t2", verified: false });
+    await handleBolha(inbound("é do Lu"), s.deps);
+    expect(s.run.mock.calls.at(-1)![0].ctx.tenantId).toBe("t2");
+  });
+
+  it("estúdio salvo que não é da pessoa é ignorado; desconhecido só usa o salvo se verificou o e-mail", async () => {
+    const s = withSupport({ kind: "reply", text: "ok" }, { link: { tenantId: "outro", verified: false } });
+    await warm(s);
+    expect(s.run.mock.calls.at(-1)![0].ctx.tenantId).toBe("t1");
+    const unknown: Sender = { kind: "unknown", tenants: [] };
+    s.identify.mockResolvedValue(unknown);
+    await handleBolha(inbound("oi"), s.deps);
+    expect(s.run.mock.calls.at(-1)![0].ctx.tenantId).toBeNull();
+    s.contact.mockResolvedValue({ tenantId: "t9", verified: true });
+    await handleBolha(inbound("oi de novo"), s.deps);
+    expect(s.run.mock.calls.at(-1)![0].ctx).toMatchObject({ tenantId: "t9", verified: true });
+  });
+
+  it("PARAR, atendimento humano, mídia e limite continuam antes do agente", async () => {
+    const s = withSupport({ kind: "reply", text: "ok" });
+    await warm(s);
+    s.run.mockClear();
+    s.contacts.get(PHONE)!.humanUntil = new Date(NOW.getTime() + 60_000);
+    expect((await handleBolha(inbound("alguém?"), s.deps)).reason).toBe("human");
+    s.contacts.get(PHONE)!.humanUntil = null;
+    expect((await handleBolha(inbound("[áudio]", { media: true }), s.deps)).reason).toBe("media");
+    s.deps.limits = { perPhone: 1, global: 2000 };
+    expect((await handleBolha(inbound("e aí?"), s.deps)).reason).toBe("limit");
+    expect((await handleBolha(inbound("parar"), s.deps)).reason).toBe("command");
+    expect(s.run).not.toHaveBeenCalled();
   });
 });

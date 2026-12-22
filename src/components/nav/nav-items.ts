@@ -18,8 +18,9 @@ export const NAV_GROUPS: readonly { id: NavGroup; label: string }[] = [
 ];
 
 /**
- * Todas as telas do menu, na ordem das categorias (prancha gestão v2, tela 1: Ajustes = configurar, Gestão = acompanhar;
- * Planos foi para a Conta). Quem aparece para cada papel decide `navFor`.
+ * Todas as telas do menu, na ordem das categorias (prancha gestão v2, tela 1: Ajustes = configurar, Gestão = acompanhar).
+ * Pacotes (`/planos`) é o que a dona vende às clientes e fica em Gestão; Meu plano é a assinatura da Bubbly e fica na
+ * Conta (prancha meu plano e pacotes, 16/12). Quem aparece para cada papel decide `navFor`.
  */
 export const NAV_ITEMS: readonly NavItem[] = [
   {
@@ -114,6 +115,13 @@ export const NAV_ITEMS: readonly NavItem[] = [
     hint: "O que você oferece, com duração e preço.",
   },
   {
+    href: "/planos",
+    label: "Pacotes",
+    icon: "planos",
+    group: "negocio",
+    hint: "Pacotes e promoções que você vende para as suas clientes.",
+  },
+  {
     href: "/produtos",
     label: "Produtos",
     icon: "produtos",
@@ -142,11 +150,11 @@ export const NAV_ITEMS: readonly NavItem[] = [
     hint: "Seu perfil, horários, conexões e preferências.",
   },
   {
-    href: "/planos",
-    label: "Planos",
-    icon: "planos",
+    href: "/ajustes/plano",
+    label: "Meu plano",
+    icon: "meuPlano",
     group: "conta",
-    hint: "Pacotes e assinaturas dos seus clientes.",
+    hint: "O plano que você assina na Bubbly.",
   },
 ];
 
@@ -191,12 +199,19 @@ export function navFor(role: Role, activePros: number, ownsOffers = false): NavS
   })).filter((g) => g.items.length > 0);
 }
 
-/** A tela atual é a do item ou uma filha dela (/clientes/123 acende Clientes). */
-export const isNavActive = (pathname: string, href: string) => pathname === href || pathname.startsWith(`${href}/`);
+const under = (pathname: string, href: string) => pathname === href || pathname.startsWith(`${href}/`);
+
+/**
+ * A tela atual é a do item ou uma filha dela (/clientes/123 acende Clientes). Filha que tem item próprio no menu
+ * acende só o dela: em /ajustes/plano acende Meu plano, não Ajustes.
+ */
+export const isNavActive = (pathname: string, href: string) =>
+  under(pathname, href) &&
+  !NAV_ITEMS.some((i) => i.href.length > href.length && under(i.href, href) && under(pathname, i.href));
 
 /**
  * Atalho do painel do dono (no fim da categoria Conta): só aparece quando o servidor diz `isAdmin` (lista ADMIN_USER_IDS, nunca enviada ao
- * cliente). Esconder aqui é só conforto: quem barra é o `requireAdmin` do /admin (404, 2FA e step-up de 7 dias).
+ * cliente). Esconder aqui é só conforto: quem barra é o `requireAdmin` do /admin (404 para quem não é o dono).
  * Sem prefetch: o /admin registra cada visita no `admin_audit_log`.
  */
 export const ADMIN_NAV_ITEM = {

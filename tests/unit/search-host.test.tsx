@@ -5,7 +5,8 @@ const push = vi.fn();
 const openNewAppointment = vi.fn();
 
 vi.mock("next/navigation", () => ({ useRouter: () => ({ push, replace: vi.fn() }) }));
-vi.mock("@/lib/use-media", () => ({ useIsWide: () => true }));
+const media = vi.hoisted(() => ({ wide: true }));
+vi.mock("@/lib/use-media", () => ({ useIsWide: () => media.wide }));
 vi.mock("@/features/appointments/QuickBook", () => ({ openNewAppointment: () => openNewAppointment() }));
 vi.mock("@/components/brand/Mascot", () => ({ Mascot: () => <span data-testid="bolha" /> }));
 
@@ -22,6 +23,7 @@ beforeEach(() => {
   push.mockClear();
   openNewAppointment.mockClear();
   localStorage.clear();
+  media.wide = true;
   // jsdom não implementa <dialog>.showModal/close
   HTMLDialogElement.prototype.showModal = function (this: HTMLDialogElement) {
     this.setAttribute("open", "");
@@ -99,5 +101,17 @@ describe("SearchHost", () => {
     const box = openBox();
     fireEvent.change(box, { target: { value: "  ?? " } });
     expect(screen.getByText("Mais usados")).toBeInTheDocument();
+  });
+
+  // Bug: no iPhone a folha era presa no topo e no fim da tela; com o teclado aberto o globals.css sobe a folha
+  // pela altura do teclado e o campo de busca saía por cima da tela. Ancorada só no fim, ela encolhe e o campo fica à vista.
+  it("no celular a folha fica ancorada no fim da tela, sem top fixo", () => {
+    media.wide = false;
+    render(<SearchHost />);
+    act(() => openSearch());
+    const sheet = document.querySelector("[data-vaul-drawer]");
+    expect(sheet).not.toBeNull();
+    expect(sheet!.className).toMatch(/\bbottom-0\b/);
+    expect(sheet!.className).not.toMatch(/(^|\s)top-/);
   });
 });

@@ -5,16 +5,19 @@ import type { VideoKey } from "./knowledge";
 import {
   ASK_TEXT,
   ASK_WHICH_VIDEO,
-  DISCLAIMER,
   HANDOFF_TEXT,
   NO_VIDEO_TEXT,
   RESUMED_TEXT,
   STOPPED_TEXT,
+  VIDEO_INTRO_TEXT,
   menuAnswer,
   menuText,
 } from "./menu";
+import { toText, type AgentInput, type AgentOutput } from "@/features/suporte-ia/agent";
+import type { Sender } from "@/features/suporte-ia/identify";
 import type { AskBolha } from "./reply";
 import type { BolhaStore, OutKind } from "./types";
+import { INTRO, brandName, cleanHistory } from "./voice";
 
 /** Quanto tempo a Bolha fica calada depois de chamar uma pessoa. */
 export const HUMAN_HOURS = 12;
@@ -33,11 +36,30 @@ export type BolhaDeps = {
   now: () => Date;
   /** Pausa de ritmo humano antes de cada envio (reduz risco de banimento do número). */
   pause: () => Promise<void>;
+  /** IA de suporte (chave ligada no admin). Ausente = conversa de vendas de hoje (`ask` + menu). */
+  support?: SupportDeps;
 };
+
+export type SupportDeps = {
+  identify(phone: string): Promise<Sender>;
+  /** Estúdio salvo no contato (escolhido ou vinculado por e-mail) e se o e-mail foi confirmado. */
+  contact(phone: string): Promise<{ tenantId: string | null; verified: boolean }>;
+  run(input: AgentInput): Promise<{ output: AgentOutput }>;
+};
+
+/**
+ * De qual estúdio é a conversa. O salvo só vale se for da pessoa (ou, para número desconhecido, se veio do
+ * código no e-mail); com um estúdio só, é ele; com vários e nenhuma escolha, o agente pergunta.
+ */
+function pickTenant(sender: Sender, saved: { tenantId: string | null; verified: boolean }): string | null {
+  const id = saved.tenantId;
+  if (id && (sender.tenants.some((t) => t.id === id) || (sender.kind === "unknown" && saved.verified))) return id;
+  return sender.tenants.length === 1 ? sender.tenants[0].id : null;
+}
 
 export type BolhaResult = {
   handled: boolean;
-  reason: "dup" | "ignored" | "stopped" | "human" | "command" | "media" | "limit" | "ai" | "fallback";
+  reason: "dup" | "ignored" | "stopped" | "human" | "command" | "media" | "limit" | "ai" | "fallback" | "support";
 };
 
 const VIDEO_CAPTION: Record<VideoKey, string> = {
@@ -48,7 +70,7 @@ const VIDEO_CAPTION: Record<VideoKey, string> = {
 
 /**
  * Uma mensagem recebida no número da Bubbly. Ordem: duplicada → PARAR/VOLTAR → atendimento humano → comando →
- * mídia → limites → IA → menu. Erro de envio sobe para a rota responder 500 e a Evolution reenviar (o id impede
+ * mídia → limites → IA de suporte (se ligada) ou IA de vendas → menu. Erro de envio sobe para a rota responder 500 e a Evolution reenviar (o id impede
  * gravar duas vezes, mas a resposta já enviada pode repetir: custo aceito, é raro).
  */
 export async function handleBolha(msg: InboundText, deps: BolhaDeps): Promise<BolhaResult> {
@@ -57,7 +79,7 @@ export async function handleBolha(msg: InboundText, deps: BolhaDeps): Promise<Bo
   const phone = `+${msg.phoneDigits}`;
   const media = msg.media === true || !!msg.attachment;
 
-  const history = await deps.store.history(phone, HISTORY_LIMIT);
+  const history = cleanHistory(await deps.store.history(phone, HISTORY_LIMIT));
   const saved = await deps.store.saveIncoming(
     { id: msg.externalId, phone, text: msg.text, kind: media ? "media" : "text" },
     now,
@@ -66,8 +88,9 @@ export async function handleBolha(msg: InboundText, deps: BolhaDeps): Promise<Bo
   const { contact } = saved;
   let first = saved.isNew;
 
-  const reply = async (text: string, kind: OutKind) => {
-    const out = first ? `${DISCLAIMER}\n\n${text}` : text;
+  /** `ownWords`: texto escrito pelo modelo, que já se apresenta sozinho; texto fixo ganha a apresentação na 1ª vez. */
+  const reply = async (text: string, kind: OutKind, ownWords = false) => {
+    const out = brandName(first && !ownWords ? `${INTRO}\n\n${text}` : text);
     first = false;
     await deps.pause();
     await deps.port.sendText(phone, out);
@@ -82,7 +105,7 @@ export async function handleBolha(msg: InboundText, deps: BolhaDeps): Promise<Bo
   const sendVideo = async (video: VideoKey) => {
     const url = deps.videos[video];
     if (!url || !deps.port.sendVideo) return reply(NO_VIDEO_TEXT, "fixed");
-    if (first) await reply(DISCLAIMER, "fixed");
+    if (first) await reply(VIDEO_INTRO_TEXT, "fixed");
     await deps.pause();
     await deps.port.sendVideo(phone, url, VIDEO_CAPTION[video]);
     await deps.store.saveOutgoing({ phone, text: `[vídeo ${video}]`, kind: "video" }, now);
@@ -138,12 +161,26 @@ export async function handleBolha(msg: InboundText, deps: BolhaDeps): Promise<Bo
     return { handled: true, reason: "limit" };
   }
 
+  if (deps.support) {
+    const [sender, saved] = await Promise.all([deps.support.identify(phone), deps.support.contact(phone)]);
+    const ctx = { phone, sender, tenantId: pickTenant(sender, saved), verified: saved.verified };
+    // O agente nunca lança: erro e saída inválida já viram o template de fallback com aviso à equipe
+    const { output } = await deps.support.run({ phone, text: msg.text, history, ctx });
+    // Toda saída do agente custou uma chamada ao modelo: grava como `ai` para contar no limite do dia
+    await reply(toText(output), "ai", output.kind === "reply");
+    if (output.kind === "handoff") {
+      await deps.store.setHumanUntil(phone, new Date(now.getTime() + HUMAN_HOURS * 3600_000));
+      await deps.notifyHuman(phone, output.summary || msg.text);
+    }
+    return { handled: true, reason: "support" };
+  }
+
   const out = await deps.ask(history, msg.text);
   if (!out) {
     await reply(menuText(), "menu");
     return { handled: true, reason: "fallback" };
   }
-  await reply(out.text, "ai");
+  await reply(out.text, "ai", true);
   // O modelo não decide sozinho mandar mídia: só se a pessoa pediu vídeo nesta mensagem
   if (out.video && asksForVideo(msg.text)) await sendVideo(out.video);
   if (out.handoff) await handoff();

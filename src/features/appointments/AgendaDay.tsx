@@ -96,6 +96,8 @@ export type AgendaAppointment = Span & {
   session?: SessionUse | null;
   /** Concluído sozinho pelo sistema depois do fim (a dona confere e troca se precisar). */
   autoDone?: boolean;
+  /** Quando a cliente pediu para cancelar (`reschedule_requested`); vazio = pedido de remarcar. */
+  cancelAskedAt?: Date | null;
   /** De quem é: em "Todas", mover só choca com a agenda da mesma profissional. */
   professionalId?: string | null;
   /** Cor da profissional (só no plano Empresa: o card segue ela em vez da cor do serviço). */
@@ -202,6 +204,7 @@ export function AgendaDay({
   nowMin,
   clients,
   services,
+  servicesByPro,
   week,
   depositPct,
   blockButton,
@@ -225,6 +228,8 @@ export function AgendaDay({
   nowMin: number | null;
   clients: PickerOption[];
   services: ServiceOption[];
+  /** Salão com 2+: o que cada profissional faz, com o preço e o tempo dela. */
+  servicesByPro?: Record<string, ServiceOption[]>;
   /** Expediente da semana (0 = domingo), para a folha avisar quando o horário cai fora dele. */
   week: Day[];
   /** Sinal sugerido (% do total) para a folha de agendar. */
@@ -889,12 +894,17 @@ export function AgendaDay({
                 startsAt: toInstant(date, hhmm(a.start)),
                 depositRequestedCents: a.payment.requestedCents,
                 paidCents: a.payment.paidCents,
+                cancelAskedAt: a.cancelAskedAt,
               },
               new Date(),
               true,
             );
             const reserved = label.reserved;
-            const chip = reserved ? { st: "wait" as const, text: label.text } : CONFIRM_CHIP[a.status];
+            const chip = reserved
+              ? { st: "wait" as const, text: label.text }
+              : a.status === "reschedule_requested" && a.cancelAskedAt
+                ? { st: "wait" as const, text: "Cancelar" }
+                : CONFIRM_CHIP[a.status];
             const cls = [
               "ag-ev",
               span.end - span.start < 45 ? "tight" : "",
@@ -1019,6 +1029,7 @@ export function AgendaDay({
         date={date}
         clients={clients}
         services={services}
+        servicesByPro={servicesByPro}
         week={week}
         depositPct={depositPct}
         professionals={professionals}
@@ -1178,6 +1189,7 @@ export function AgendaDay({
                   serviceName={detailAppt.serviceName}
                   price={detailAppt.price}
                   status={detailAppt.status}
+                  cancelAskedAt={detailAppt.cancelAskedAt}
                   discount={detailAppt.discount}
                   extra={detailAppt.extra}
                   notes={detailAppt.notes}

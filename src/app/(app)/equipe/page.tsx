@@ -2,11 +2,15 @@ import type { Metadata } from "next";
 import { redirect } from "next/navigation";
 import { PageShell } from "@/components/ui/PageShell";
 import { withTenant } from "@/db/client";
+import { billingEnabledFor } from "@/features/billing/tenant-flag";
+import { tenantInCourtesy } from "@/features/billing/view";
 import { servedCounts } from "@/features/clients/core";
 import { shareSummaries } from "@/features/contacts/share";
 import { monthRange } from "@/features/finance/period";
 import { getHours } from "@/features/hours/core";
+import { photoUrl } from "@/features/team/photo";
 import { getFeatures } from "@/features/salon/features";
+import { monthSummaryOf } from "@/features/team/commission";
 import { loadCommissions } from "@/features/team/commission-server";
 import { listPayouts, listPendingInvites, listProfessionals, listTerms } from "@/features/team/core";
 import { monthsEndingAt, shortMonth } from "@/features/team/overview";
@@ -91,31 +95,25 @@ export default async function EquipePage({ searchParams }: PageProps<"/equipe">)
       role: login?.role ?? null,
       userId: owner ? (login?.userId ?? null) : null,
       invitedUntil: invite?.expiresAt.toISOString() ?? null,
+      inviteLocked: !!invite?.lockedAt,
       inviteId: invite?.id ?? null,
       hours: hours.get(p.id) ?? [],
+      phone: p.phone,
+      photoUrl: photoUrl(p.id, p.photoUpdatedAt),
       terms: terms?.get(p.id) ?? null,
       payout: payouts?.get(p.id) ?? null,
-      month: row
-        ? {
-            services: row.services,
-            receivedCents: row.receivedCents,
-            professionalCents: row.professionalCents,
-            salonCents: row.salonCents,
-            rentCents: row.rentCents,
-            salaryCents: row.salaryCents,
-            workedDays: row.workedDays,
-            direction: row.direction,
-            balanceCents: row.balanceCents,
-          }
-        : null,
+      payroll: owner && features.commissionEnabled ? { own: p.payrollPeriod, salon: features.payrollPeriod } : null,
+      month: row ? monthSummaryOf(row) : null,
       overview: overview.byId.get(p.id),
     };
   });
   const managers: TeamManager[] = managerRows(members);
+  // Sem vaga, a folha de troca precisa saber se o Empresa vem de graça (cobrança desligada ou cortesia) ou pelo pagamento
+  const billingOn = (await billingEnabledFor(me.tenantId)) && !(await tenantInCourtesy(me.tenantId));
   // Convites sem agenda (gerente e recepção): os com profissional aparecem na linha dela
   const adminInvites = invites.flatMap((i) =>
     (i.role === "admin" || i.role === "reception") && !i.professionalId
-      ? [{ id: i.id, expiresAt: i.expiresAt.toISOString(), role: i.role }]
+      ? [{ id: i.id, expiresAt: i.expiresAt.toISOString(), role: i.role, locked: !!i.lockedAt }]
       : [],
   );
   const monthLabel = monthRange(ym).label.split(" ")[0]!.toLocaleLowerCase("pt-BR");
@@ -133,6 +131,8 @@ export default async function EquipePage({ searchParams }: PageProps<"/equipe">)
         chartLabels={monthsEndingAt(ym, 6).map(shortMonth)}
         teamMonths={overview.teamMonths}
         openId={typeof p === "string" ? p : undefined}
+        salonWeek={hours.get(pros.find((x) => x.active)?.id ?? "")}
+        billingOn={billingOn}
       />
     </PageShell>
   );

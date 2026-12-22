@@ -1,4 +1,5 @@
 import "server-only";
+import { receiverForAppointment } from "@/features/payments/receiver";
 import { and, asc, desc, eq, gt, inArray, isNotNull, isNull, ne, sql } from "drizzle-orm";
 import { getDb, withTenant, type Tx } from "@/db/client";
 import { appointments, clients, depositProofs, messages, services, tenants } from "@/db/schema";
@@ -88,10 +89,17 @@ export async function handleDepositProof(input: ProofInput, deps: ProofDeps): Pr
 
     const file = await deps.fetchMedia(tenantId, input.externalId);
     // Sinal pelo Mercado Pago: quem confirma é o webhook; a imagem vai para a profissional sem passar pela IA
-    const mpMode = t.depositMode === "mercadopago";
+    // O comprovante é conferido com quem recebe este atendimento (quem aluga: a chave e o nome dela)
+    const receiver = await withTenant(tenantId, (tx) => receiverForAppointment(tx, appointmentId));
+    const own = receiver?.payee === "professional";
+    const mpMode = receiver?.mode === "mercadopago";
     const reading =
       file && t.aiEnabled && !mpMode
-        ? await deps.read(file, { salon: t.name, owner: t.owner, pixKey: t.pixKey })
+        ? await deps.read(file, {
+            salon: own ? receiver.name : t.name,
+            owner: own ? receiver.name : t.owner,
+            pixKey: receiver?.pixKey ?? t.pixKey,
+          })
         : null;
     const failure = !file ? "no_media" : mpMode ? "mp_mode" : !t.aiEnabled ? "ai_off" : "ai_failed";
 
@@ -250,7 +258,8 @@ async function settleDeposit(
   now: Date,
 ): Promise<ActionResult> {
   const wasPending = await depositPending(tx, appointmentId);
-  const r = await setPayment(tx, appointmentId, { method: "pix", amountCents: paidTotal }, null);
+  const payee = (await receiverForAppointment(tx, appointmentId))?.payee;
+  const r = await setPayment(tx, appointmentId, { method: "pix", amountCents: paidTotal, payee }, null);
   if (!r.ok) return r;
   if (lowerRequest) {
     const paid = await appointmentPaidCents(tx, appointmentId);
@@ -333,12 +342,12 @@ export async function listOpenProofs(tx: Tx, now = new Date(), scope: ProofScope
     )
     .orderBy(asc(depositProofs.createdAt))
     .limit(10);
-  const [t] = await tx.select({ pixKey: tenants.pixKey, name: tenants.name, city: tenants.addressCity }).from(tenants);
   const out: OpenProof[] = [];
   for (const r of rows) {
     const paid = await appointmentPaidCents(tx, r.appointmentId);
     const leftCents = Math.max(0, (r.requested ?? 0) - paid);
     const short = r.status === "short" && r.amountCents != null && r.amountCents < leftCents;
+    const t = short ? await receiverForAppointment(tx, r.appointmentId) : null;
     out.push({
       id: r.id,
       status: r.status as "short" | "unreadable",
@@ -441,11 +450,10 @@ export async function requestDifference(
     const left = Math.max(0, (a?.requested ?? 0) - paid) - p.amountCents;
     if (left <= 0) return fail("NOT_FOUND");
     if (!a?.phone || a.out) return fail("WHATSAPP_INVALID_NUMBER");
-    const r = await setPayment(tx, p.appointmentId, { method: "pix", amountCents: paid + p.amountCents }, null);
+    const t = await receiverForAppointment(tx, p.appointmentId);
+    const payment = { method: "pix" as const, amountCents: paid + p.amountCents, payee: t?.payee };
+    const r = await setPayment(tx, p.appointmentId, payment, null);
     if (!r.ok) return r;
-    const [t] = await tx
-      .select({ pixKey: tenants.pixKey, name: tenants.name, city: tenants.addressCity })
-      .from(tenants);
     const code = pixCopyPaste({ key: t?.pixKey, name: t?.name, city: t?.city, cents: left });
     await resolve(tx, id, "diff_requested", now);
     return ok({

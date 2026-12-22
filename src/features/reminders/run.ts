@@ -10,6 +10,8 @@ import { sendDueDepositNotices } from "@/features/messaging/deposit-send";
 import { sendDueBookingRetries } from "@/features/messaging/booking-send";
 import { sendDuePayInstructions } from "@/features/messaging/pay-instructions";
 import { sendDueRescheduleNotices } from "@/features/messaging/reschedule-send";
+import { expireRescheduleOffers } from "@/features/reschedule-offers/expire";
+import { sendQueuedRescheduleOffers } from "@/features/reschedule-offers/send";
 import { sendDueDepositLinks } from "@/features/payments/scheduled-link";
 import { sendDuePackageBalanceLinks, sendDuePackageLinks } from "@/features/payments/package-link";
 import { sendUnpaidDepositWarnings } from "@/features/payments/unpaid-warning";
@@ -44,6 +46,13 @@ export async function runReminders(
       const rs = await withTenant(t.id, (tx) => sendDueRescheduleNotices(tx, t.id, port, now)).catch((e) => {
         console.error(JSON.stringify({ level: "warn", msg: "reschedule_tenant_failed", tenant: t.id, ...errCode(e) }));
         return { sent: 0, failed: 0 };
+      });
+      // Opções de horário para remarcar: as guardadas da noite saem às 6h; as sem resposta há 12 h viram aviso
+      await withTenant(t.id, (tx) => sendQueuedRescheduleOffers(tx, t.id, port, now)).catch((e) => {
+        console.error(JSON.stringify({ level: "warn", msg: "reoffer_queue_failed", tenant: t.id, ...errCode(e) }));
+      });
+      await withTenant(t.id, (tx) => expireRescheduleOffers(tx, now, push)).catch((e) => {
+        console.error(JSON.stringify({ level: "warn", msg: "reoffer_expire_failed", tenant: t.id, ...errCode(e) }));
       });
       // Avisos de cancelamento (a dona deixou "Avisar a cliente" ligado), depois do Desfazer
       const cs = await withTenant(t.id, (tx) => sendDueCancelNotices(tx, t.id, port, now)).catch((e) => {

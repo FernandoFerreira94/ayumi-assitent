@@ -48,6 +48,21 @@ function onPatch(key: MessageKey, on: boolean, s: MessageSettings): Partial<Mess
   }
 }
 
+/** Como responder à cliente que escolhe um dos horários oferecidos: remarcar sozinho ou só avisar a profissional. */
+export async function setRescheduleOfferAuto(auto: boolean): Promise<ActionResult> {
+  const me = await writableOrReadOnly();
+  if (!me.ok) return fail("ACCOUNT_READ_ONLY");
+  if (!canAs(me, "salon.settings")) return fail("FORBIDDEN");
+  const { tenantId } = me;
+  if (typeof auto !== "boolean") return fail("VALIDATION");
+  try {
+    await withTenant(tenantId, (tx) => saveMessageSettings(tx, tenantId, { rescheduleOfferAuto: auto }));
+    return done();
+  } catch {
+    return fail("UNKNOWN");
+  }
+}
+
 const done = () => {
   revalidatePath("/ajustes", "layout");
   return ok();
@@ -113,7 +128,8 @@ export async function saveMessage(key: MessageKey, fd: FormData): Promise<Action
         if (key === "first") {
           // Com o 2º ligado, o 1º tem de sair antes dele (mais horas de antecedência)
           if (on && s.secondHours !== null && h.data <= s.secondHours) return fail("VALIDATION", "hours");
-          patch = { first: on, hours: h.data, reminderTemplate: body };
+          // O 2º aviso não tem editor ("Igual ao 1º aviso"): leva o mesmo texto
+          patch = { first: on, hours: h.data, reminderTemplate: body, secondTemplate: body };
         } else {
           if (on && s.first && h.data >= s.hours) return fail("VALIDATION", "hours");
           patch = { secondHours: on ? h.data : null, secondTemplate: body };

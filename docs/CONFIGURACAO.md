@@ -63,14 +63,25 @@ Cada estúdio conecta o próprio número em **Ajustes > WhatsApp** (código de p
 
 ## WhatsApp da própria Bubbly (Bolha, bot de vendas e suporte)
 
-Número dedicado (chip só para isso) numa instância própria da mesma Evolution. Sem `BOLHA_INSTANCE` a rota
-`/api/whatsapp/bolha` responde 404 e nada muda para os salões.
+Número dedicado (chip só para isso) na instância fixa `bubbly-suporte` (`SUPPORT_INSTANCE`) da mesma Evolution. É a mesma
+das boas-vindas. Enquanto o número não estiver conectado, nada sai nem chega.
 
-1. Criar a instância na Evolution (ex.: `bubbly-bolha`) e conectar o chip.
-2. Webhook da instância: `https://app.bubbly.app.br/api/whatsapp/bolha?token=<token>`, evento `MESSAGES_UPSERT`.
-   O token é o mesmo HMAC por instância dos salões (`webhookUrl("bubbly-bolha")` gera a URL pronta).
+1. Em **Admin > Suporte**, salvar o número e tocar em Conectar (código ou QR). O app cria a instância.
+2. O webhook é configurado sozinho ao conectar: `https://app.bubbly.app.br/api/whatsapp/bolha?token=<token>`, evento `MESSAGES_UPSERT`.
+   O token é o mesmo HMAC por instância dos salões.
 3. Variáveis no serviço do app:
-   - `BOLHA_INSTANCE` — nome da instância.
    - `BOLHA_DAILY_AI_CAP` — teto de respostas com IA por dia, todos os contatos (padrão 2000).
    - `BOLHA_VIDEO_SIMPLES_URL`, `BOLHA_VIDEO_AGENDA_URL`, `BOLHA_VIDEO_EMPRESA_URL` — MP4 públicos dos vídeos
      de demonstração (sem URL, o bot manda o link do site).
+
+## WhatsApp oficial (Meta Cloud API, plano Empresa)
+
+Sem `WHATSAPP_META_ENABLED=1` nada muda: o webhook responde 200 sem processar e as telas novas não aparecem.
+
+1. Variáveis no **app e no worker**: `WHATSAPP_META_ENABLED`, `META_GRAPH_VERSION`, `META_APP_ID`, `META_APP_SECRET`,
+   `META_ES_CONFIG_ID` (Embedded Signup), `META_ES_SOLUTION_ID` (opcional, do parceiro) e `META_WEBHOOK_VERIFY_TOKEN`.
+2. Webhook do app da Meta: `https://app.bubbly.app.br/api/whatsapp/meta/webhook`, com o token acima. Assinar os campos
+   `messages`, `message_template_status_update`, `template_category_update`, `account_update` e `smb_message_echoes`.
+3. **Não** assinar `history` nem `smb_app_state_sync`: trariam conversas antigas e contatos que o Bubbly não usa.
+4. Modelo recusado: corrigir o texto em `features/messaging/templates.ts` e editar o modelo na Meta com
+   `POST /{template_id}` (o nome não muda); o webhook atualiza o estado e o aviso volta a sair quando for aprovado.

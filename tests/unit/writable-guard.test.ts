@@ -10,6 +10,7 @@ import { ERROR_MESSAGES } from "@/lib/errors";
  */
 const ALLOWED: Record<string, string> = {
   "payments/actions.ts:payoutAction": "só lê por onde o salão recebe (chip de forma de receber)",
+  "payments/actions.ts:pixKeyStatusAction": "só lê se quem recebe tem chave Pix (linha sob Receber o resto)",
   // Reativar o plano é feito por estas ações: não podem ser bloqueadas no "só consulta"
   "billing/actions.ts:*": "assinatura e plano: é por elas que a conta volta a funcionar",
   // Exportar e apagar os próprios dados continuam liberados durante os 90 dias
@@ -59,6 +60,7 @@ const ALLOWED: Record<string, string> = {
   "fichas/actions.ts:loadFichaVersions": "leitura",
   "fichas/actions.ts:loadFichaHint": "leitura",
   "fixed-slots/actions.ts:previewFixedAction": "leitura (prévia das datas)",
+  "fixed-slots/actions.ts:freeTimesAction": "leitura (horários livres)",
   "fixed-slots/actions.ts:loadClientFixedSlot": "leitura",
   "finance/actions.ts:getCategoryUsage": "leitura",
   "finance/actions.ts:listCategories": "leitura",
@@ -69,6 +71,8 @@ const ALLOWED: Record<string, string> = {
   "owner-notices/actions.ts:loadNotice": "leitura",
   "payments/charge-actions.ts:balanceOfferAction": "leitura",
   "payments/charge-actions.ts:scheduledLinkAction": "leitura",
+  "payroll/actions.ts:payPixCode": "leitura: monta o copia e cola de um pagamento já fechado",
+  "payroll/actions.ts:rentPixCode": "leitura: monta o copia e cola do aluguel já fechado",
   "wallet/actions.ts:packageLinkShortcutsAction": "leitura",
   "products/actions.ts:productHistoryAction": "leitura",
   "returns/actions.ts:loadReturnSuggestions": "leitura",

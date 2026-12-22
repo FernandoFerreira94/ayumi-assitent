@@ -22,6 +22,13 @@ export function webhookUrl(instance: string, env = process.env): string | null {
   return base && t ? `${base}/api/whatsapp/webhook?token=${t}` : null;
 }
 
+/** Webhook do número de suporte da Bubbly (Bolha): rota própria, nunca a dos salões. */
+export function bolhaWebhookUrl(instance: string, env = process.env): string | null {
+  const base = env.BETTER_AUTH_URL?.replace(/\/$/, "");
+  const t = token(instance, env);
+  return base && t ? `${base}/api/whatsapp/bolha?token=${t}` : null;
+}
+
 export function isValidWebhookToken(given: string | null, instance: string, env = process.env): boolean {
   const t = token(instance, env);
   return !!t && !!given && same(given, t);

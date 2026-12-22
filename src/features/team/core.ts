@@ -1,43 +1,19 @@
-import { and, asc, count, eq, gt, gte, inArray, isNotNull, isNull, max, sql } from "drizzle-orm";
+import { and, asc, count, eq, gt, gte, inArray, isNotNull, isNull, max } from "drizzle-orm";
 import type { Tx } from "@/db/client";
-import { appointments, professionals, teamInvites, tenants } from "@/db/schema";
+import { appointments, professionals, teamInvites } from "@/db/schema";
+import { assertSeatAvailable } from "@/features/billing/seats";
 import { releaseOffersOf } from "@/features/wallet/offer-actor";
 import { fail, ok, type ActionResult } from "@/lib/errors";
-import { hashInviteToken, inviteExpiresAt, newInviteToken } from "./invite";
+import { hashInviteToken, inviteExpiresAt, newInviteToken, type InviteChannel } from "./invite";
 import type { Payout } from "./payout";
 import type { Role } from "./permissions";
+import type { Profile } from "./profile";
 import type { Terms } from "./terms";
 
 /** Atendimentos que ainda ocupam a agenda (cancelado, feito e falta já são histórico). */
 const OPEN_STATUSES = ["pending_confirmation", "confirmed", "reschedule_requested"] as const;
 
 export type ProfessionalInput = { name: string; color?: string | null };
-
-/**
- * PONTO DE LIGAÇÃO DO LIMITE DE ASSENTOS (task B7): criar ou reativar profissional passa por aqui.
- * Quando existir `entitlements.maxProfessionals` (com o trial permitindo o máximo do plano escolhido), a B7
- * conta as profissionais ativas do salão e devolve um erro de limite ao passar do máximo.
- * Até lá não há cobrança, então não há limite.
- * A assinatura (tx, tenantId) fica no tipo para a B7 só preencher o corpo; sem parâmetros sem uso no corpo.
- */
-export const assertSeatAvailable: (tx: Tx, tenantId: string) => Promise<ActionResult> = async () => ok();
-
-/**
- * O salão vira Empresa sozinho ao ter a 2ª profissional ativa (§11b, sem trava até a cobrança). Só sobe: desativar
- * não volta para Individual.
- */
-async function upgradePlanIfTeam(tx: Tx, tenantId: string) {
-  await tx
-    .update(tenants)
-    .set({ plan: "empresa" })
-    .where(
-      and(
-        eq(tenants.id, tenantId),
-        eq(tenants.plan, "individual"),
-        sql`(select count(*) from ${professionals} where ${professionals.active}) >= 2`,
-      ),
-    );
-}
 
 export async function listProfessionals(tx: Tx) {
   return tx
@@ -47,6 +23,9 @@ export async function listProfessionals(tx: Tx) {
       color: professionals.color,
       active: professionals.active,
       position: professionals.position,
+      payrollPeriod: professionals.payrollPeriod,
+      phone: professionals.phoneE164,
+      photoUpdatedAt: professionals.photoUpdatedAt,
     })
     .from(professionals)
     .orderBy(asc(professionals.position), asc(professionals.createdAt));
@@ -103,7 +82,6 @@ export async function createProfessional(
     .insert(professionals)
     .values({ tenantId, displayName: input.name.trim(), color: input.color ?? null, position: (top?.top ?? -1) + 1 })
     .returning({ id: professionals.id });
-  await upgradePlanIfTeam(tx, tenantId);
   return ok({ id: row!.id });
 }
 
@@ -125,7 +103,6 @@ export async function activateProfessional(tx: Tx, tenantId: string, id: string)
   const seat = await assertSeatAvailable(tx, tenantId);
   if (!seat.ok) return seat;
   await tx.update(professionals).set({ active: true }).where(eq(professionals.id, id));
-  await upgradePlanIfTeam(tx, tenantId);
   return ok();
 }
 
@@ -222,6 +199,48 @@ export async function planMemberRole(
   return ok({ professionalId: pid });
 }
 
+/* ───────────── cadastro completo ───────────── */
+
+/** O número já é de outro profissional ativo do salão? */
+export async function phoneTaken(tx: Tx, phoneE164: string, exceptId?: string): Promise<boolean> {
+  const rows = await tx
+    .select({ id: professionals.id })
+    .from(professionals)
+    .where(and(eq(professionals.phoneE164, phoneE164), eq(professionals.active, true)));
+  return rows.some((r) => r.id !== exceptId);
+}
+
+/**
+ * Grava o perfil já validado (`profile.validateProfile`). Só o vínculo (`bond`) sem marcar `termsSavedAt`: comissão e
+ * pagamento continuam pendentes de a dona definir.
+ */
+export async function writeProfile(tx: Tx, professionalId: string, p: Profile): Promise<ActionResult> {
+  if (await phoneTaken(tx, p.phoneE164, professionalId)) return fail("PHONE_IN_TEAM", "phone");
+  const rows = await tx
+    .update(professionals)
+    .set({
+      fullName: p.fullName,
+      birthDate: p.birthDate,
+      instagram: p.instagram,
+      phoneE164: p.phoneE164,
+      email: p.email,
+      profession: p.profession,
+      bond: p.bond,
+    })
+    .where(eq(professionals.id, professionalId))
+    .returning({ id: professionals.id });
+  return rows.length ? ok() : fail("NOT_FOUND");
+}
+
+/** Ainda falta o primeiro acesso (/boas-vindas)? Quem já tinha login antes da 0143 foi marcado na migration. */
+export async function needsSetup(tx: Tx, professionalId: string): Promise<boolean> {
+  const [p] = await tx
+    .select({ done: professionals.setupDoneAt })
+    .from(professionals)
+    .where(eq(professionals.id, professionalId));
+  return !!p && p.done === null;
+}
+
 /* ───────────── vínculo ───────────── */
 
 /** Grava o vínculo já validado (`terms.validateTerms`) e a data em que a dona salvou. */
@@ -265,7 +284,8 @@ export async function writePayout(tx: Tx, professionalId: string, p: Payout): Pr
 
 /* ───────────── convites ───────────── */
 
-export type InviteTarget = { role: "professional"; professionalId: string } | { role: "admin" | "reception"; professionalId?: string };
+export type InviteTarget =
+  { role: "professional"; professionalId: string } | { role: "admin" | "reception"; professionalId?: string };
 
 /**
  * Gera o convite. Devolve o token em claro uma única vez (só o hash vai para o banco). Para profissional, o
@@ -279,7 +299,8 @@ export async function createInvite(
   target: InviteTarget,
   professionalHasLogin: boolean,
   now: Date,
-): Promise<ActionResult<{ token: string; expiresAt: Date }>> {
+  contact: { email?: string | null; phoneE164?: string | null; channel?: InviteChannel | null } = {},
+): Promise<ActionResult<{ id: string; token: string; expiresAt: Date }>> {
   // Gerente e recepção só trazem profissional quando "também atendem"
   if (target.professionalId) {
     const [p] = await tx
@@ -294,15 +315,21 @@ export async function createInvite(
   }
   const token = newInviteToken();
   const expiresAt = inviteExpiresAt(now);
-  await tx.insert(teamInvites).values({
-    tenantId,
-    tokenHash: hashInviteToken(token),
-    role: target.role,
-    professionalId: target.professionalId ?? null,
-    expiresAt,
-    createdBy,
-  });
-  return ok({ token, expiresAt });
+  const [row] = await tx
+    .insert(teamInvites)
+    .values({
+      tenantId,
+      tokenHash: hashInviteToken(token),
+      role: target.role,
+      professionalId: target.professionalId ?? null,
+      email: contact.email ?? null,
+      phoneE164: contact.phoneE164 ?? null,
+      channel: contact.channel ?? null,
+      expiresAt,
+      createdBy,
+    })
+    .returning({ id: teamInvites.id });
+  return ok({ id: row!.id, token, expiresAt });
 }
 
 /** Convites ainda válidos (sem o token: ele só existe no momento em que é gerado). */
@@ -313,8 +340,11 @@ export async function listPendingInvites(tx: Tx, now: Date) {
       role: teamInvites.role,
       professionalId: teamInvites.professionalId,
       expiresAt: teamInvites.expiresAt,
+      delivery: teamInvites.delivery,
+      lockedAt: teamInvites.lockedAt,
     })
     .from(teamInvites)
+    // Travado conta como pendente: aparece na lista (com Reenviar e Cancelar) mesmo antes de expirar
     .where(and(isNull(teamInvites.usedAt), gt(teamInvites.expiresAt, now)))
     .orderBy(asc(teamInvites.createdAt));
 }

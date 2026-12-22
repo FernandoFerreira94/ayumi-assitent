@@ -8,10 +8,12 @@ import { messageFor, type ErrorCode } from "@/lib/errors";
 import { formatTime, todayStr } from "@/lib/dates";
 import { notify } from "@/components/feedback/toast";
 import { loadConversation, sendClientMessage, sendClientPhoto } from "./actions";
+import { AppHandoff } from "./AppHandoff";
 import { COMMON_EMOJIS } from "./emoji";
 import { compressPhoto } from "./photo";
 import { MAX_MESSAGE } from "./send";
 import type { ConversationMessage } from "./store";
+import type { Handoff } from "./window";
 
 /** Com a folha aberta, confere respostas novas nesse intervalo. */
 const POLL_MS = 4000;
@@ -55,7 +57,7 @@ const KIND_LABEL: Partial<Record<ConversationMessage["kind"], string>> = {
   auto_reply: "Resposta automática",
   phone: "Pelo seu celular",
 };
-const INTENT_LABEL = { confirm: "Confirmou", cancel: "Cancelou", reschedule: "Quer remarcar" } as const;
+const INTENT_LABEL = { confirm: "Confirmou", cancel: "Quer cancelar", reschedule: "Quer remarcar" } as const;
 
 function dayLabel(iso: string) {
   const day = todayStr(new Date(iso));
@@ -109,6 +111,8 @@ export function ChatSheet({
   };
   const [history, setHistory] = useState<ConversationMessage[] | null>(null);
   const [loadFailed, setLoadFailed] = useState(false);
+  // Salão no WhatsApp oficial com a janela de 24h fechada: o envio passa a ser pelo app
+  const [handoff, setHandoff] = useState<Handoff | null>(null);
   const [locals, setLocals] = useState<Local[]>([]);
   // Montada já aberta (controlada de fora): o texto pronto entra de uma vez
   const [text, setText] = useState(() => (controlledOpen ? (initialText ?? "") : ""));
@@ -144,7 +148,8 @@ export function ChatSheet({
   async function refresh() {
     const res = await loadConversation(clientId).catch(() => null);
     if (res?.ok) {
-      setHistory(res.data);
+      setHistory(res.data.messages);
+      setHandoff(res.data.handoff);
       setLoadFailed(false);
     } else setLoadFailed(true);
   }
@@ -201,6 +206,11 @@ export function ChatSheet({
       await refresh();
       setLocals((ls) => ls.filter((l) => l.id !== id));
       if (pic) URL.revokeObjectURL(pic.url);
+    } else if (res && !res.ok && res.code === "WINDOW_CLOSED") {
+      // A janela fechou no meio: o texto volta para a mão da dona e a conversa passa a sair pelo app
+      setLocals((ls) => ls.filter((l) => l.id !== id));
+      setText((current) => current || body);
+      await refresh();
     } else {
       setLocals((ls) => ls.map((l) => (l.id === id ? { ...l, state: { failed: res && !res.ok ? res.code : "NETWORK" } } : l)));
     }
@@ -378,6 +388,8 @@ export function ChatSheet({
             >
               Sem WhatsApp. Adicione o telefone na ficha do cliente para mandar mensagens por aqui.
             </p>
+          ) : handoff ? (
+            <AppHandoff firstName={clientName.trim().split(/\s+/)[0] ?? clientName} text={text} onText={setText} handoff={handoff} />
           ) : (
             <form
               onSubmit={send}

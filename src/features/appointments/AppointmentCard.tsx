@@ -24,6 +24,7 @@ import { mainAction } from "./main-action";
 import { canMarkNoShow, noShowHint } from "./no-show";
 import type { PaymentView } from "./payment";
 import { PaymentSheet } from "./PaymentSheet";
+import { PixKeyLineFor } from "@/features/payments/ui/PixKeyLine";
 import { OnlineDepositStatus } from "@/features/payments/ui/OnlineDepositStatus";
 import { ScheduledLinkRow } from "@/features/payments/ui/ScheduledLinkRow";
 import { warnSync } from "./sync-warning";
@@ -72,6 +73,8 @@ type Props = {
   serviceName: string;
   price: string;
   status: Status;
+  /** Quando a cliente pediu para cancelar (`reschedule_requested`); vazio = pedido de remarcar. */
+  cancelAskedAt?: Date | null;
   /** Desconto dado e observação: ficam à vista para lembrar o motivo do valor. */
   discount?: { label: string; from: string; off: string; to?: string } | null;
   /** Extra do agendamento ("Hidratação" + R$ 20,00), já somado no valor */
@@ -140,6 +143,7 @@ export function AppointmentCard({
   serviceName,
   price,
   status,
+  cancelAskedAt = null,
   discount,
   extra,
   notes,
@@ -173,7 +177,7 @@ export function AppointmentCard({
     if (stalePaid) router.refresh();
   }, [stalePaid, router]);
   const noShowOk = canMarkNoShow(startsAt, new Date(now));
-  const action = mainAction({ status, past, startsAt, now: new Date(now) });
+  const action = mainAction({ status, past, startsAt, now: new Date(now), cancelAsked: !!cancelAskedAt });
   // Aviso de cancelamento só faz sentido antes do horário
   // Sem telefone (cliente do Instagram): nada para avisar no WhatsApp
   const canTell = !past && startMs > now && !!clientPhone;
@@ -252,6 +256,7 @@ export function AppointmentCard({
       startsAt,
       depositRequestedCents: stalePaid ? null : (payment?.requestedCents ?? null),
       paidCents: payment?.paidCents ?? 0,
+      cancelAskedAt,
     },
     new Date(now),
   );
@@ -276,7 +281,7 @@ export function AppointmentCard({
             {tag ? <TagPill {...tag} /> : null}
             {label.reserved
               ? serviceName
-              : `${serviceName} · ${status === "done" && autoDone ? "Concluído pelo sistema" : LABEL[status]}`}
+              : `${serviceName} · ${status === "done" && autoDone ? "Concluído pelo sistema" : label.text}`}
           </p>
         </div>
       </div>
@@ -324,6 +329,11 @@ export function AppointmentCard({
                   : "Mudar"}
           </span>
         </PaymentSheet>
+      ) : null}
+      {payment?.state === "deposit" && !stalePaid && status !== "cancelled" && status !== "no_show" ? (
+        <div className="-mt-1 px-3">
+          <PixKeyLineFor appointmentId={id} />
+        </div>
       ) : null}
       {payment?.state === "deposit_requested" && !stalePaid && status === "pending_confirmation" ? (
         <ScheduledLinkRow key={`${id}-${startMs}`} appointmentId={id} date={date} onChanged={() => setLinkSent((n) => n + 1)} />
@@ -380,7 +390,7 @@ export function AppointmentCard({
       ) : null}
       {inSheet ? <FichaHint clientId={clientId} clientName={clientName} appointmentId={id} nested /> : null}
       {status === "reschedule_requested" && !past ? (
-        <RescheduleOptions id={id} clientName={clientName} onSettled={onSettled} />
+        <RescheduleOptions id={id} clientName={clientName} onSettled={onSettled} cancelAsked={!!cancelAskedAt} />
       ) : null}
       {/* Ação principal grande; abaixo, todas as outras à vista (sem "Mais") */}
       {action === "confirm" ? (
@@ -392,6 +402,18 @@ export function AppointmentCard({
         >
           <Icon name="check" size={18} />
           {busy === "confirmed" ? "Confirmando…" : "Confirmar"}
+        </button>
+      ) : action === "cancel" ? (
+        <button
+          type="button"
+          disabled={pending}
+          aria-expanded={asking}
+          aria-controls={`cancelar-${id}`}
+          onClick={() => setAsking(true)}
+          className={`${btn} btn-tint w-full`}
+        >
+          <Icon name="close" size={18} />
+          {busy === "cancelled" ? "Cancelando…" : "Cancelar"}
         </button>
       ) : action === "conclude" ? (
         <button
