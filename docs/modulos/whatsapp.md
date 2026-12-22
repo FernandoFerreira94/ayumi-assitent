@@ -40,7 +40,7 @@ Conferido com a main em #384 (07/12/2026). O bot de WhatsApp da própria Bubbly 
 
 ## Regras de negócio
 
-- Cancelar/remarcar pela cliente = "quer remarcar" (`reschedule_requested`); horário segue reservado, a dona decide.
+- Cancelar/remarcar pela cliente = "quer remarcar" (`reschedule_requested`); horário segue reservado, a dona decide (salvo quando a cliente escolhe uma das opções do "Remarcar sozinho", ligado por padrão: ver [respostas da cliente](whatsapp/respostas-da-cliente.md)).
 - Conectar: o campo do número vem com o telefone comercial do Meu perfil (`tenants.business_phone`), editável; Ajustes > WhatsApp lê e passa `profilePhone` ao `WhatsAppCard`.
 - Aviso antes de conectar (`WhatsAppWarning.tsx`): ao ligar o interruptor, antes do número e do QR, abre folha (celular) ou diálogo (desktop) dizendo que as mensagens já saem ao conectar, com o resumo da Central por grupo (`reminders/center.groupsBrief` + `briefBadge`, lido em `settings/connection-bodies.tsx`). "Revisar mensagens" vai para /ajustes/mensagens e marca a visita em sessionStorage (não repete); "Já revisei, conectar" segue; X/arrastar/Esc fecha sem ligar.
 - Textos educados, sem o nome da cliente por padrão e na 1ª pessoa (24/11). IA sempre ligada; lê as respostas ao lembrete e aplica só com certeza alta.

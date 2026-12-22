@@ -1,6 +1,6 @@
-# Carteira · Cobrança do assinante e pós-cancelamento
+# Assinatura · Regras e transições da cobrança
 
-Parte da ficha [Carteira](../assinatura.md).
+Parte da ficha [Assinatura](../assinatura.md).
 
 ## Cobrança do assinante: regras e transições
 

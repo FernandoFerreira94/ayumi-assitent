@@ -17,7 +17,7 @@ Atualizado em 10/12/2026 (onda 2 PR 2.2, Tasks 6 a 10, e v2 do agendamento onlin
 
 - A página pública nunca devolve nome de cliente nem id de agendamento.
 - Textos neutros ("o cliente", "estabelecimento"); nunca citar o nome do fundador.
-- O token do celular lembrado nunca vai ao navegador; em produção o código só sai pelo WhatsApp real ([página pública](agendamento-online/pagina-publica.md)).
+- O token do celular lembrado vai só em cookie httpOnly, nunca ao JavaScript nem à resposta; em produção o código só sai pelo WhatsApp real ([página pública](agendamento-online/pagina-publica.md)).
 
 ## Estado e Redeploy (v2)
 - Migrations: `0130_public_booking.sql` (base) e `0132_public_booking_v2.sql` (v2: `tenants.public_window_days` 7/14/30, `public_pay_full`, `public_waitlist_on`; `appointments.public_hold_until`; `waitlist_entries.invited_at`; tabela `public_booking_devices`, RLS por tenant, só hash do token). Aplicar as duas antes de ligar o link a qualquer estabelecimento (nenhuma está em produção ainda).

@@ -8,7 +8,7 @@
 
 **Tech Stack:** Next.js 16 (server actions), Drizzle + Postgres (RLS), pg-boss, Mercado Pago `/preapproval` e `/authorized_payments`, Vitest, Playwright, HTML estático (Caddy).
 
-**Spec:** `docs/superpowers/arquivo/specs/2026-12-04-planos-cobranca-assinante-design.md`. Prancha aprovada: `/mnt/project-files/planos-site/prancha-planos.html` (PC: `Projetos\bubbly\prancha-planos.html`) e os 3 prints na mesma pasta. A UI segue a prancha.
+**Spec:** `docs/superpowers/specs/2026-12-04-planos-cobranca-assinante-design.md`. Prancha aprovada: `/mnt/project-files/planos-site/prancha-planos.html` (PC: `Projetos\bubbly\prancha-planos.html`) e os 3 prints na mesma pasta. A UI segue a prancha.
 
 ## Global Constraints
 

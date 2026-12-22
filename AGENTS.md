@@ -59,7 +59,7 @@ Fluxo de uma task, com a skill de cada etapa:
 |---|---|
 | Entender e planejar | `superpowers:brainstorming` (ideia nova) → `superpowers:writing-plans`; `context-engineering` para montar o contexto; `graphify` para achar código |
 | Implementar | `superpowers:test-driven-development`, `boas-praticas-codigo`; `engenharia-ia-sistemas` se tocar IA (classify, ai-policy, Anthropic); `supabase-postgres-best-practices` em migration, RLS e query |
-| UI | `webcode-design-language` → `webcode-ui-patterns` → `webcode-components`; `webcode-interface-craft` em tela nova. As regras de UI deste arquivo prevalecem (iPhone, vaul, `Icon.tsx`) |
+| UI | `webcode-design-language` → `webcode-ui-patterns` → `webcode-components`; `webcode-interface-craft` em tela nova. As regras de `docs/regras-ui.md` prevalecem (iPhone, vaul, `Icon.tsx`) |
 | Revisar, testar e caçar bugs | `superpowers:systematic-debugging` (bug), `doubt-driven-development` (decisão arriscada), `security-audit` (tenant, RLS, segredo), `performance-optimization`, `webcode-design-review` (tela), `superpowers:verification-before-completion` antes de dizer que terminou |
 
 Plano novo: `docs/superpowers/plans/<data>-<tema>/`, com `README.md` curto e um `tarefa-N.md` por tarefa. Quem executa lê o README e a tarefa da vez.

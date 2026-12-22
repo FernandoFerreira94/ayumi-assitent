@@ -10,7 +10,7 @@
 
 **Tech Stack:** Next.js (App Router), React, Tailwind v4, vaul, Better Auth, Drizzle/Postgres, Vitest, Playwright.
 
-**Spec:** `docs/superpowers/arquivo/specs/2026-12-16-primeiro-acesso-instagram-tours-design.md`
+**Spec:** `docs/superpowers/specs/2026-12-16-primeiro-acesso-instagram-tours-design.md`
 
 ## Global Constraints
 

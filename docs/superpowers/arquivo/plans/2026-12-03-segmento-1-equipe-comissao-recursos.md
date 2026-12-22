@@ -21,7 +21,7 @@
 
 **Tech Stack:** Next.js (App Router), TypeScript, Drizzle + Postgres com RLS, Vitest, Playwright.
 
-**Spec:** `docs/superpowers/arquivo/specs/2026-12-02-salao-empresa-agendamento-online-design.md`, seções §5, §6, §8 e §11b. As marcações **[call]** do desenho seguem a recomendação, que o Fernando aceitou em 02/12.
+**Spec:** `docs/superpowers/specs/2026-12-02-salao-empresa-agendamento-online-design.md`, seções §5, §6, §8 e §11b. As marcações **[call]** do desenho seguem a recomendação, que o Fernando aceitou em 02/12.
 
 **Pedido do Fernando (03/12):**\n- No Empresa, a dona adiciona a profissional e manda a ela o link de liberação; a profissional só entra depois de confirmar. Isso já existe desde a Parte B.\n- O calendário do salão tem todos os atendimentos.\n- O primeiro acesso Empresa leva a dona a ajustar e conhecer tudo o que ela tem para gerenciar.\n\n**Base:** branch `claude/empresa`. Os PRs apontam para ela; nada vai para a main nem para produção antes da validação local do Fernando.
 

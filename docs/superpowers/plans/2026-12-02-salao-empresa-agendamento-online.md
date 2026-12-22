@@ -8,7 +8,7 @@
 
 **Tech Stack:** Next.js (App Router), TypeScript, Drizzle + Postgres com RLS, pg-boss, Evolution/Baileys, `@anthropic-ai/sdk` (`claude-haiku-5-5`), Vitest, Playwright.
 
-**Spec:** `docs/superpowers/arquivo/specs/2026-12-02-salao-empresa-agendamento-online-design.md`
+**Spec:** `docs/superpowers/specs/2026-12-02-salao-empresa-agendamento-online-design.md`
 
 ## Global Constraints
 

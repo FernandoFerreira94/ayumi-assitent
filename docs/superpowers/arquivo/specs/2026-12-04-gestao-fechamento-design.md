@@ -2,7 +2,7 @@
 
 > Data: 04/12/2026. Branch base: `claude/empresa` (squash 5d65759, main até #310 já juntada).
 > Prancha aprovada: `Projetos\bubbly-auditoria\prancha-gestao-v2.html` (cópia em `/mnt/project-files/gestao-empresa/seg2/`).
-> Fonte canônica do plano Empresa: Notion "Plano Empresa e agendamento online". Desenho geral: `docs/superpowers/arquivo/specs/2026-12-02-salao-empresa-agendamento-online-design.md` (§7 é substituído por este documento).
+> Fonte canônica do plano Empresa: Notion "Plano Empresa e agendamento online". Desenho geral: `docs/superpowers/specs/2026-12-02-salao-empresa-agendamento-online-design.md` (§7 é substituído por este documento).
 > Marcas: **[decidido]** = Fernando decidiu; **[call]** = decisão do Opus, pode ser corrigida.
 
 ## 1. Por que

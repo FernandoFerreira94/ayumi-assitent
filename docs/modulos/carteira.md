@@ -19,7 +19,7 @@ Atualizado em 07/12/2026 (main em #384).
 | tela Planos: criar, pausar, excluir, escopo por profissional | [página planos](carteira/pagina-planos.md) |
 | tela Pagamentos, taxa do cartão, quem recebeu | [recebimento](carteira/recebimento.md) |
 | horário fixo dos planos | [horário fixo](carteira/horario-fixo.md) |
-| cobrança da assinatura do Bubbly | [cobrança do assinante e pós-cancelamento](assinatura/pos-cancelamento.md) |
+| cobrança da assinatura do Bubbly | [regras e transições da cobrança](assinatura/regras-e-transicoes.md) |
 
 ## Regras que não podem quebrar
 

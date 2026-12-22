@@ -37,5 +37,5 @@ Migration 0100.
 Migration 0138.
 
 - `professionals.can_own_offers` ("Pode criar os próprios pacotes e promoções"): grupo "Planos" da `ProfessionalSheet`, gravada por `saveTerms` (só a dona). null = segue o vínculo (parceira e aluguel podem, CLT não).
-- `/planos` saiu de `HIDDEN_FOR_PROFESSIONAL`: página e menu usam `canOpenPlans(role, chave)` (`menu-data.ownsOffers`). Regras em `carteira.md`, "Escopo por profissional".
+- `/planos` saiu de `HIDDEN_FOR_PROFESSIONAL`: página e menu usam `canOpenPlans(role, chave)` (`menu-data.ownsOffers`). Regras em [carteira/pagina-planos.md](../carteira/pagina-planos.md), "Escopo por profissional".
 - Desligar a chave ou desativar a profissional pausa ofertas (`features/wallet/offer-actor.ts`).

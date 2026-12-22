@@ -1,6 +1,6 @@
 # Assinatura do Bubbly (planos e cobrança do assinante)
 
-**Finalidade:** cobrar o estabelecimento pelo plano do Bubbly (Individual e Empresa) pelo Mercado Pago da WEB CODE, e mostrar os planos no site. Tudo **desligado** por `BILLING_ENABLED` até o ok escrito do Fernando; hoje o uso é grátis e **não há bloqueio de acesso por plano**. Spec: `docs/superpowers/arquivo/specs/2026-12-04-planos-cobranca-assinante-design.md`. Plano: `docs/superpowers/arquivo/plans/2026-12-04-planos-cobranca-assinante.md`. Preços: `docs/decisoes/precos-finais-2026-12-07.md` (o `plans.json` é a fonte).
+**Finalidade:** cobrar o estabelecimento pelo plano do Bubbly (Individual e Empresa) pelo Mercado Pago da WEB CODE, e mostrar os planos no site. Tudo **desligado** por `BILLING_ENABLED` até o ok escrito do Fernando; hoje o uso é grátis e **não há bloqueio de acesso por plano**. Spec: `docs/superpowers/specs/2026-12-04-planos-cobranca-assinante-design.md`. Plano: `docs/superpowers/plans/2026-12-04-planos-cobranca-assinante.md`. Preços: `docs/decisoes/precos-finais-2026-12-07.md` (o `plans.json` é a fonte).
 
 Não confundir com o **sinal** do cliente final ([carteira.md](carteira.md), `features/payments`): aquele cai na conta de cada estabelecimento (OAuth); este cai na conta da WEB CODE, com aplicação separada no painel do MP.
 
@@ -136,4 +136,4 @@ Não ligar a chave nem mergear sem o ok do Fernando (cada merge passa por card d
 
 ## Pós-cancelamento
 
-Regras e transições da cobrança: [assinatura/pos-cancelamento.md](assinatura/pos-cancelamento.md).
+Regras e transições da cobrança: [assinatura/regras-e-transicoes.md](assinatura/regras-e-transicoes.md).

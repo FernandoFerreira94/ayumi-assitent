@@ -2,7 +2,7 @@
 
 Data: 16/12/2026 · Estado: **proposta, aguardando aprovação do Fernando** · Nada implementado.
 Prancha: `Projetos\bubbly\prancha-primeiro-acesso-instagram-tours.html`
-Plano: `docs/superpowers/arquivo/plans/2026-12-16-primeiro-acesso-instagram-tours.md`
+Plano: `docs/superpowers/plans/2026-12-16-primeiro-acesso-instagram-tours.md`
 
 ## O que o Fernando pediu (16/12)
 
