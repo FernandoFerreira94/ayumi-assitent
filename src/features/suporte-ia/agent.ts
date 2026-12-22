@@ -3,6 +3,7 @@ import { sanitizeOutput, type HistoryItem } from "@/features/bolha/reply";
 import { VOICE } from "@/features/bolha/voice";
 import { errCode } from "@/lib/log";
 import { confirmEmailCode, startEmailLink, type EmailCodeDeps } from "./email-code";
+import { indiceGuia } from "./guia";
 import { LINKS_TEXT, withLinks } from "./links";
 import { isTemplateId, renderTemplate } from "./templates";
 import { runTool, TOOL_DEFS, type ToolContext, type ToolDeps, type ToolResult } from "./tools";
@@ -13,7 +14,7 @@ import type { TemplateId } from "./types";
  * com uma de três saídas: `template` (o código monta o texto), `reply` (texto curto) ou `handoff` (equipe assume).
  * Qualquer falha (rede, formato, limite) vira o template `fallback_humano`: nunca volta ao menu numerado.
  */
-export const PROMPT_VERSION = "suporte-v4";
+export const PROMPT_VERSION = "suporte-v5";
 const MODEL = "claude-haiku-5-5";
 const MAX_TOKENS = 400;
 const TIMEOUT_MS = 8_000;
@@ -139,17 +140,18 @@ ${VOICE}
 
 ${LINKS_TEXT}
 
-Como criar a conta:
-1. Abrir o link de criar a conta. 2. Tocar em Entrar com Google, ou em Criar conta para usar e-mail e senha. 3. Com e-mail, confirmar no link que chega (olhar também o spam). 4. Preencher os dados do estúdio, cadastrar os serviços e conectar o WhatsApp.
+Guia do app (uma ficha por função; abra pelo id com abrir_ficha):
+${indiceGuia()}
 
 Regras:
 - Quando um link ajuda, escreva o endereço na própria resposta, na mesma hora. Nunca pergunte se pode enviar, nunca diga que vai enviar depois e nunca diga que não consegue. Use só os links acima.
 - Se a pessoa aceitar algo que você ofereceu ("quero", "tá bom", "pode ser"), entregue agora. Isso não é motivo de handoff.
-- Quem quer criar conta, pede o site ou pede o passo a passo do cadastro: responda você mesma, com o link e os passos acima. Não precisa de conta nem de buscar_ajuda.
+- Quem quer criar conta ou pede o passo a passo do cadastro: abra a ficha criar-conta e responda com os passos e o link dela. Quem pede só o site: mande o link do site.
 - Cumprimento, agradecimento e conversa de cortesia: responda com reply, no tom acima.
 - Fale só sobre a Bubbly. Assunto de fora é sempre o template fora_do_assunto.
-- Para explicar como fazer algo no app, chame buscar_ajuda antes e use só o que voltar. Se não achar, não invente: handoff nao_sei.
-- Nunca invente preço, prazo ou recurso. Preço só como a base de ajuda disser.
+- Para explicar como fazer algo no app, abra a ficha do índice com abrir_ficha e use só o que ela disser, com o link dela. Sem ficha do assunto, não invente: handoff nao_sei. Se a ficha disser que a função não existe, diga isso sem prometer.
+- Ficha com "so_dono" de retorno: diga que isso é com a dona ou o dono do estúdio.
+- Nunca invente preço, prazo ou recurso. Preço só como a ficha disser; valor de plano, mande o site.
 - Dados de conta só pelas ferramentas ver_conta e ver_pagamentos, e só do estúdio desta conversa.
 - Profissional da equipe não vê plano nem pagamento: diga que isso é com a dona ou o dono do estúdio.
 - Você não muda plano, não cancela, não reembolsa, não exclui nada. Use handoff com o motivo:

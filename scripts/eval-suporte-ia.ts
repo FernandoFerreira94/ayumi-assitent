@@ -5,7 +5,7 @@ import { resolve } from "node:path";
 import { anthropicSupportModel, PROMPT_VERSION, runSupportAgent, toText, type AgentDeps } from "@/features/suporte-ia/agent";
 import { startEmailLink, type CodeRow, type EmailCodeDeps } from "@/features/suporte-ia/email-code";
 import type { Sender } from "@/features/suporte-ia/identify";
-import { grade, passed, searchSeed, seedArticles, type EvalCase } from "./lib/eval-suporte";
+import { grade, passed, type EvalCase } from "./lib/eval-suporte";
 
 const PHONE = "+5511988887777";
 const LIA = { id: "t-lia", name: "Studio Lia" };
@@ -17,7 +17,6 @@ const SENDERS: Record<EvalCase["remetente"], Sender> = {
   desconhecido: { kind: "unknown", tenants: [] },
 };
 
-const articles = seedArticles();
 const callModel = anthropicSupportModel();
 
 function memoryEmailCode(): EmailCodeDeps {
@@ -51,7 +50,6 @@ async function runCase(c: EvalCase) {
     logRun: async () => {},
     now: () => new Date(),
     tools: {
-      search: async (q, audience) => searchSeed(articles, q, audience),
       account: async () => ({
         plan: "simples",
         status: "ativa",

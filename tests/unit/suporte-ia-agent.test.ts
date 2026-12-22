@@ -22,7 +22,6 @@ const tool = (name: string, input: unknown = {}, id = `t_${name}`): ModelRespons
 
 function toolDeps(): ToolDeps {
   return {
-    search: vi.fn(async () => [{ slug: "whatsapp", title: "Conectar WhatsApp", body: "1. Abra Ajustes" }]),
     account: vi.fn(async () => ({
       plan: "Simples",
       status: "ativa" as const,
@@ -86,30 +85,30 @@ const unknown: ToolContext = { phone: "+5511988887777", sender: { kind: "unknown
 const input = (ctx: ToolContext, msg = "como conecto o whatsapp?") => ({ phone: ctx.phone, text: msg, history: [], ctx });
 
 describe("runSupportAgent", () => {
-  it("busca ajuda e responde com texto", async () => {
-    const { deps, requests } = setup([tool("buscar_ajuda", { assunto: "conectar whatsapp" }), final({ kind: "reply", text: "Abra Ajustes 😊" })]);
+  it("abre a ficha e responde com texto", async () => {
+    const { deps, requests } = setup([tool("abrir_ficha", { ids: ["login-senha"] }), final({ kind: "reply", text: "Abra Ajustes 😊" })]);
     const { output, run } = await runSupportAgent(input(owner), deps);
     expect(output).toEqual({ kind: "reply", text: "Abra Ajustes 😊" });
-    expect(run.tools).toEqual(["buscar_ajuda"]);
+    expect(run.tools).toEqual(["abrir_ficha"]);
     expect(run.output).toBe("reply");
     // O resultado da ferramenta volta ao modelo como tool_result do mesmo id
     const last = requests[1]!.messages.at(-1)!;
-    expect(JSON.stringify(last)).toContain("t_buscar_ajuda");
-    expect(JSON.stringify(last)).toContain("Conectar WhatsApp");
+    expect(JSON.stringify(last)).toContain("t_abrir_ficha");
+    expect(JSON.stringify(last)).toContain("Esqueci minha senha");
   });
 
   it("para na 3ª ferramenta e passa para a equipe com nao_sei", async () => {
     const { deps } = setup([
-      tool("buscar_ajuda", { assunto: "a" }, "a"),
-      tool("buscar_ajuda", { assunto: "b" }, "b"),
-      tool("buscar_ajuda", { assunto: "c" }, "c"),
-      tool("buscar_ajuda", { assunto: "d" }, "d"),
+      tool("ver_conta", {}, "a"),
+      tool("ver_conta", {}, "b"),
+      tool("ver_conta", {}, "c"),
+      tool("ver_conta", {}, "d"),
       final({ kind: "reply", text: "não deveria chegar" }),
     ]);
     const { output, run } = await runSupportAgent(input(owner), deps);
     expect(output).toMatchObject({ kind: "handoff", reason: "nao_sei" });
     expect(run.tools).toHaveLength(3);
-    expect(deps.tools.search).toHaveBeenCalledTimes(3);
+    expect(deps.tools.account).toHaveBeenCalledTimes(3);
     expect(run.output).toBe("handoff");
   });
 
@@ -260,14 +259,14 @@ describe("runSupportAgent", () => {
   });
 
   it("logRun recebe tokens, custo e versão do prompt, sem o texto da mensagem", async () => {
-    const { deps } = setup([tool("buscar_ajuda", { assunto: "senha" }), final({ kind: "reply", text: "Resposta" })]);
+    const { deps } = setup([tool("abrir_ficha", { ids: ["login-senha"] }), final({ kind: "reply", text: "Resposta" })]);
     await runSupportAgent(input(owner, "segredo da mensagem"), deps);
     const run = vi.mocked(deps.logRun).mock.calls[0]![0];
     expect(run).toMatchObject({
       phone: owner.phone,
       tenantId: "t1",
       output: "reply",
-      tools: ["buscar_ajuda"],
+      tools: ["abrir_ficha"],
       inputTokens: 2000,
       outputTokens: 100,
       cacheReadTokens: 4000,
@@ -307,6 +306,14 @@ describe("links", () => {
     return runSupportAgent({ phone: stranger.phone, text: "tá bom", history: [], ctx: stranger }, s.deps).then((r) => ({ ...r, ...s }));
   };
 
+  it("as instruções trazem o índice do guia e mandam abrir a ficha", async () => {
+    const { requests } = await run([final({ kind: "reply", text: "Oi!" })]);
+    const rules = requests[0].system[0].text;
+    expect(rules).toContain("- criar-conta:");
+    expect(rules).toContain("abrir_ficha");
+    expect(rules).not.toContain("buscar_ajuda");
+    expect(rules).not.toContain("Como criar a conta");
+  });
   it("as instruções trazem o site e o cadastro", async () => {
     const { requests } = await run([final({ kind: "reply", text: "Oi!" })]);
     expect(requests[0].system[0].text).toContain("https://bubbly.app.br ");

@@ -19,6 +19,10 @@ describe("withLinks", () => {
     expect(withLinks("Acesse https://bubbly.app.br/criar-agora!")).toBe("Acesse https://bubbly.app.br!");
     expect(withLinks("Veja https://bubbly.app.br.golpe.com")).toBe("Veja https://bubbly.app.br");
   });
+  it("endereço de ficha continua permitido, e o que não existe vira o do site", () => {
+    expect(withLinks("Entre por https://app.bubbly.app.br/login")).toBe("Entre por https://app.bubbly.app.br/login");
+    expect(withLinks("Veja https://app.bubbly.app.br/nao-existe.")).toBe("Veja https://bubbly.app.br.");
+  });
   it("link de outro assunto não ganha endereço", () => {
     const t = "Divulgue o link público do seu estúdio no Instagram.";
     expect(withLinks(t)).toBe(t);

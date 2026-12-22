@@ -5,8 +5,8 @@ import { supportMessaging } from "@/features/support/messaging";
 import { errCode, log } from "@/lib/log";
 import type { SupportDeps } from "@/features/bolha/handle";
 import { anthropicSupportModel, runSupportAgent, type AgentDeps, type RunLog } from "./agent";
+import { APP_URL } from "./guia/tipos";
 import { identifySender, phoneKey, type SenderLookup, type TenantRef } from "./identify";
-import { searchArticles } from "./articles";
 import type { AccountSummary, PaymentRow, ToolDeps } from "./tools";
 import { randomCode, type CodeStore, type EmailCodeDeps } from "./email-code";
 import { sendEmail } from "@/lib/email";
@@ -77,7 +77,6 @@ export async function getContactTenant(phone: string): Promise<string | null> {
   return rows[0]?.tenant_id ?? null;
 }
 
-const APP_URL = "https://app.bubbly.app.br";
 const DAY_MS = 86_400_000;
 
 const SUB_STATUS: Record<string, AccountSummary["status"]> = {
@@ -115,8 +114,6 @@ async function sendFromBolha(phone: string, text: string): Promise<boolean> {
  */
 export function dbToolDeps(now = () => new Date()): ToolDeps {
   return {
-    search: (q, audience) => searchArticles(q, audience),
-
     async account(tenantId) {
       const [t] = await getDb().execute<{
         trial_ends_at: Date | null;

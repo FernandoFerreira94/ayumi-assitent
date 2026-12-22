@@ -1,0 +1,26 @@
+import { describe, expect, it } from "vitest";
+import { abrirFichas, GUIA, indiceGuia } from "@/features/suporte-ia/guia";
+
+describe("abrirFichas", () => {
+  it("abre pelo id, com link completo", () => {
+    const r = abrirFichas(["criar-conta"], "unknown");
+    expect(r.ok && r.data[0].link).toBe("https://app.bubbly.app.br/login");
+  });
+  it("a ficha aberta não leva campos internos", () => {
+    const r = abrirFichas(["criar-conta"], "owner");
+    expect(r.ok && Object.keys(r.data[0]).sort()).not.toEqual(expect.arrayContaining(["telas"]));
+    expect(r.ok && "fonte" in r.data[0]).toBe(false);
+    expect(r.ok && "busca" in r.data[0]).toBe(false);
+  });
+  it("id que não existe", () => expect(abrirFichas(["xyz"], "owner")).toEqual({ ok: false, data: "ficha_inexistente" }));
+  it("lista vazia", () => expect(abrirFichas([], "owner")).toEqual({ ok: false, data: "ficha_inexistente" }));
+  it("abre no máximo 2 e ignora id repetido", () => {
+    const r = abrirFichas(["criar-conta", "criar-conta", "instalar-app", "login-senha"], "owner");
+    expect(r.ok && r.data.map((f) => f.id)).toEqual(["criar-conta", "instalar-app"]);
+  });
+  it("um id que não existe junto de um que existe devolve só o que existe", () => {
+    const r = abrirFichas(["xyz", "login-senha"], "owner");
+    expect(r.ok && r.data.map((f) => f.id)).toEqual(["login-senha"]);
+  });
+  it("índice tem uma linha por ficha", () => expect(indiceGuia().split("\n")).toHaveLength(GUIA.length));
+});

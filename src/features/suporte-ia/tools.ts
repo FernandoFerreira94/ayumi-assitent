@@ -1,6 +1,6 @@
 import type Anthropic from "@anthropic-ai/sdk";
 import type { Sender } from "./identify";
-import type { ArticleAudience, ArticleHit } from "./articles";
+import { abrirFichas } from "./guia";
 
 /**
  * Lista fechada de ferramentas do agente. O estúdio sempre vem do contexto montado pelo código
@@ -9,7 +9,7 @@ import type { ArticleAudience, ArticleHit } from "./articles";
 export type ToolContext = { phone: string; sender: Sender; tenantId: string | null; verified: boolean };
 
 export type ToolName =
-  | "buscar_ajuda"
+  | "abrir_ficha"
   | "ver_conta"
   | "ver_pagamentos"
   | "reenviar_link_app"
@@ -34,7 +34,6 @@ export type PaymentRow = {
 };
 
 export type ToolDeps = {
-  search(query: string, audience: ArticleAudience): Promise<ArticleHit[]>;
   account(tenantId: string): Promise<AccountSummary>;
   payments(tenantId: string): Promise<PaymentRow[]>;
   sendAppLink(phone: string): Promise<boolean>;
@@ -48,12 +47,13 @@ const noInput = { type: "object" as const, properties: {} };
 
 export const TOOL_DEFS: Anthropic.Tool[] = [
   {
-    name: "buscar_ajuda",
-    description: "Procura na base de ajuda do Bubbly o passo a passo sobre um assunto. Use antes de explicar como fazer algo.",
+    name: "abrir_ficha",
+    description:
+      "Abre a ficha do guia do app (passo a passo e link) pelo id do índice. Use antes de explicar como fazer algo. Até 2 ids, só se a pessoa perguntou de dois assuntos.",
     input_schema: {
       type: "object",
-      properties: { assunto: { type: "string", description: "O assunto em poucas palavras, como a pessoa escreveu." } },
-      required: ["assunto"],
+      properties: { ids: { type: "array", items: { type: "string" }, description: "Ids da lista do guia, como estão escritos lá." } },
+      required: ["ids"],
     },
   },
   { name: "ver_conta", description: "Mostra plano, situação da assinatura, dias de teste, próxima cobrança, WhatsApp conectado e tamanho da equipe do estúdio desta conversa.", input_schema: noInput },
@@ -62,8 +62,6 @@ export const TOOL_DEFS: Anthropic.Tool[] = [
   { name: "enviar_link_redefinir_senha", description: "Manda para o e-mail do dono do estúdio o link de criar uma senha nova.", input_schema: noInput },
   { name: "enviar_link_conectar_whatsapp", description: "Manda neste WhatsApp o link da tela de conectar o WhatsApp do estúdio.", input_schema: noInput },
 ];
-
-const AUDIENCE: Record<Sender["kind"], ArticleAudience> = { owner: "dono", staff: "staff", unknown: "interessado" };
 
 /** Ferramentas que a profissional não usa: plano, pagamento e configuração do estúdio são do dono. */
 const OWNER_ONLY = new Set<ToolName>(["ver_conta", "ver_pagamentos", "enviar_link_redefinir_senha", "enviar_link_conectar_whatsapp"]);
@@ -84,11 +82,10 @@ function accountTenant(ctx: ToolContext): string | null {
 export async function runTool(name: string, input: unknown, ctx: ToolContext, deps: ToolDeps): Promise<ToolResult> {
   if (!isToolName(name)) return { ok: false, data: "ferramenta_inexistente" };
 
-  if (name === "buscar_ajuda") {
-    const raw = (input as { assunto?: unknown } | null)?.assunto;
-    const assunto = typeof raw === "string" ? raw.trim().slice(0, 200) : "";
-    if (!assunto) return { ok: false, data: "assunto_vazio" };
-    return { ok: true, data: await deps.search(assunto, AUDIENCE[ctx.sender.kind]) };
+  if (name === "abrir_ficha") {
+    const raw = (input as { ids?: unknown } | null)?.ids;
+    const ids = Array.isArray(raw) ? raw.filter((id): id is string => typeof id === "string") : [];
+    return abrirFichas(ids, ctx.sender.kind);
   }
 
   // Endereço público, mandado só para quem escreveu: não depende de ter conta
