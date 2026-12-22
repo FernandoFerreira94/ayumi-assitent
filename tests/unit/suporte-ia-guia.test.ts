@@ -22,5 +22,10 @@ describe("abrirFichas", () => {
     const r = abrirFichas(["xyz", "login-senha"], "owner");
     expect(r.ok && r.data.map((f) => f.id)).toEqual(["login-senha"]);
   });
+  it("ficha do dono não abre para a equipe", () => {
+    expect(abrirFichas(["conectar-whatsapp"], "staff")).toEqual({ ok: false, data: "so_dono" });
+    expect(abrirFichas(["conectar-whatsapp"], "owner").ok).toBe(true);
+  });
+  it("quem ainda não tem conta abre ficha geral", () => expect(abrirFichas(["criar-conta"], "unknown").ok).toBe(true));
   it("índice tem uma linha por ficha", () => expect(indiceGuia().split("\n")).toHaveLength(GUIA.length));
 });
