@@ -1,4 +1,4 @@
-import { PLANS_BOLHA } from "@/features/bolha/knowledge";
+import { LINKS } from "./links";
 import type { TemplateId } from "./types";
 
 export type { TemplateId } from "./types";
@@ -9,7 +9,7 @@ const FIELD_MAX = 60;
 const TEMPLATES: Record<TemplateId, string> = {
     fora_do_assunto:
         "Eu só consigo ajudar com a Bubbly, a agenda e a gestão para quem atende com hora marcada. 😊 Quer saber como funciona ou tem alguma dúvida sobre o app?",
-    teste_gratis: `Dá pra testar sem cartão! 🎉 Crie sua conta em ${PLANS_BOLHA.signupUrl}, cadastre seus serviços e conecte o WhatsApp do salão. Se travar em algum passo, é só me chamar.`,
+    teste_gratis: `Dá pra testar sem cartão! 🎉 Crie sua conta em ${LINKS.signup}, cadastre seus serviços e conecte o WhatsApp do salão. Se travar em algum passo, é só me chamar.`,
     passei_para_equipe:
         "Entendi! Já passei sua conversa para alguém da equipe, que te responde por aqui assim que puder. 💜 Se quiser, pode ir adiantando os detalhes.",
     pedir_email:

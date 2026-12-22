@@ -91,6 +91,11 @@ describe("runTool", () => {
     expect(d.sendAppLink).toHaveBeenCalledWith(staff.phone);
     expect(await runTool("enviar_link_conectar_whatsapp", {}, staff, d)).toEqual({ ok: false, data: "so_dono" });
   });
+  it("quem ainda não tem conta também recebe o link do app", async () => {
+    const d = deps();
+    expect(await runTool("reenviar_link_app", {}, unknown, d)).toEqual({ ok: true, data: "enviado" });
+    expect(d.sendAppLink).toHaveBeenCalledWith(unknown.phone);
+  });
   it("envio que falha volta ok:false", async () => {
     const d = { ...deps(), sendConnectLink: vi.fn(async () => false) };
     expect(await runTool("enviar_link_conectar_whatsapp", {}, owner, d)).toEqual({ ok: false, data: "falhou" });

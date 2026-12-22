@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { MIN_ANDROID_BUILD, isStoreBuildOutdated } from "@/features/native/store-version";
+import { isStoreBuildOutdated } from "@/features/native/store-version";
 
 describe("isStoreBuildOutdated (o app da loja está antigo demais?)", () => {
   it("abaixo da mínima está antigo; igual ou acima, não", () => {
@@ -12,5 +12,4 @@ describe("isStoreBuildOutdated (o app da loja está antigo demais?)", () => {
     expect(isStoreBuildOutdated(b, 5)).toBe(false),
   );
   it("APK local (versionCode 1) não conta", () => expect(isStoreBuildOutdated("1", 5)).toBe(false));
-  it("a mínima publicada no código está desligada até a versão chegar à loja", () => expect(MIN_ANDROID_BUILD).toBe(0));
 });

@@ -30,8 +30,8 @@ d("Suporte IA: busca na base de ajuda (Postgres real)", () => {
   it("'quanto custa' para interessado traz planos", async () => {
     expect((await slugs("quanto custa?", "interessado"))[0]).toBe("planos-resumo");
   });
-  it("artigo de dono não volta para interessado", async () => {
-    expect(await slugs("como marcar cliente na agenda", "interessado")).not.toContain("agenda-marcar-cliente");
+  it("número não reconhecido também acha o passo a passo do dono", async () => {
+    expect(await slugs("como marcar cliente na agenda", "interessado")).toContain("agenda-marcar-cliente");
     expect(await slugs("como marcar cliente na agenda", "dono")).toContain("agenda-marcar-cliente");
   });
   it("staff vê 'todos' mas não 'dono' nem 'interessado'", async () => {
