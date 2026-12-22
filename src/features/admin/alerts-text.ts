@@ -36,6 +36,20 @@ export function templateAlert(templateName: string): PushPayload {
   };
 }
 
+/** `unreachable` = o servidor do WhatsApp nem respondeu; reconectar o número não resolve. */
+export type SupportWaAlertKind = "down" | "unreachable" | "up";
+
+const SUPPORT_WA_BODY: Record<SupportWaAlertKind, string> = {
+  down: "O WhatsApp de suporte está desconectado e a Bubbly parou de responder. Toque para conectar de novo.",
+  unreachable: "O servidor do WhatsApp não responde, então a Bubbly parou de atender no suporte. Confira a Evolution no Railway.",
+  up: "O WhatsApp de suporte voltou a funcionar.",
+};
+
+/** Queda ou volta do número de suporte da Bubbly. A mesma tag troca o aviso antigo pelo novo no celular. */
+export function supportWaAlert(kind: SupportWaAlertKind): PushPayload {
+  return { title: "Bubbly Admin", body: SUPPORT_WA_BODY[kind], url: "/admin/suporte", tag: "admin-support-wa" };
+}
+
 /** Resumo da manhã. Alerta (WhatsApp caído) vai na frente, porque é o que pede ação. */
 export function digestAlert(d: Digest): PushPayload {
   const parts: string[] = [];

@@ -33,6 +33,7 @@ export default async function AdminSupportPage({ searchParams }: PageProps<"/adm
     : { state: "none", agentEnabled: false, phone: supportPhone };
   await logAdminAccess({ userId, action: "view_support", target: open ? salao! : undefined });
   const list = sortConversations(rows);
+  const waDown = "state" in wa && wa.state !== "open";
   const waiting = list.filter((c) => c.lastAuthor === "salon").length;
 
   return (
@@ -52,6 +53,15 @@ export default async function AdminSupportPage({ searchParams }: PageProps<"/adm
         )
       }
     >
+      {waDown ? (
+        <a
+          href="#whatsapp-suporte"
+          className="mb-4 flex min-h-11 items-center gap-3 rounded-2xl bg-fail-bg px-4 py-3 text-sm font-bold text-fail"
+        >
+          <Icon name="alert" size={20} className="shrink-0" />
+          O WhatsApp de suporte está sem conexão e a Bubbly não está respondendo. Toque para conectar.
+        </a>
+      ) : null}
       {list.length === 0 ? (
         <p className="grid justify-items-center gap-2 rounded-2xl bg-surface p-6 text-center font-semibold text-muted">
           <Icon name="chat" size={28} className="text-primary-text" />
@@ -97,7 +107,7 @@ export default async function AdminSupportPage({ searchParams }: PageProps<"/adm
           ))}
         </ul>
       )}
-      <section aria-label="Contato do suporte" className="mt-5 rounded-2xl bg-surface p-4">
+      <section id="whatsapp-suporte" aria-label="Contato do suporte" className="mt-5 scroll-mt-4 rounded-2xl bg-surface p-4">
         <SupportWhatsAppCard key={JSON.stringify(wa)} initial={wa} />
         <div className="pt-4">
           <SupportPhoneForm key={supportPhone} current={supportPhone} />
