@@ -227,8 +227,10 @@ const centsIn = (text: string) =>
 function cutReply(text: string): string {
   if (text.length <= REPLY_MAX) return text;
   const cut = text.slice(0, REPLY_MAX);
-  const end = Math.max(cut.lastIndexOf("\n"), cut.lastIndexOf(". ") + 1, cut.lastIndexOf("! ") + 1, cut.lastIndexOf("? ") + 1);
-  return (end > 0 ? cut.slice(0, end) : cut.slice(0, Math.max(cut.lastIndexOf(" "), 0) || REPLY_MAX)).trimEnd();
+  const line = cut.lastIndexOf("\n");
+  // Lista: volta ao fim da linha ("9. " não é fim de frase). Texto corrido: fim de frase ou, na falta, de palavra
+  const end = line > REPLY_MAX / 2 ? line : Math.max(cut.lastIndexOf(". ") + 1, cut.lastIndexOf("! ") + 1, cut.lastIndexOf("? ") + 1) || cut.lastIndexOf(" ");
+  return (end > 0 ? cut.slice(0, end) : cut).trimEnd();
 }
 
 /**

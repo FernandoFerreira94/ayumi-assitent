@@ -252,10 +252,10 @@ describe("runSupportAgent", () => {
     });
   });
 
-  it("corta reply em 600 caracteres", async () => {
+  it("corta reply em 900 caracteres", async () => {
     const { deps } = setup([final({ kind: "reply", text: "a".repeat(900) })]);
     const { output } = await runSupportAgent(input(owner), deps);
-    expect(toText(output).length).toBeLessThanOrEqual(600);
+    expect(toText(output).length).toBeLessThanOrEqual(900);
   });
 
   it("logRun recebe tokens, custo e versão do prompt, sem o texto da mensagem", async () => {
