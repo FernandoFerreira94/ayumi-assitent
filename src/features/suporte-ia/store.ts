@@ -1,8 +1,7 @@
 import "server-only";
 import { sql } from "drizzle-orm";
 import { getDb } from "@/db/client";
-import { messagingForInstance } from "@/features/messaging/evolution";
-import { SUPPORT_INSTANCE } from "@/features/support/wa-instance";
+import { supportMessaging } from "@/features/support/messaging";
 import { errCode, log } from "@/lib/log";
 import type { SupportDeps } from "@/features/bolha/handle";
 import { anthropicSupportModel, runSupportAgent, type AgentDeps, type RunLog } from "./agent";
@@ -99,7 +98,7 @@ const PAY_STATUS: Record<string, PaymentRow["status"]> = {
 /** Manda texto pelo WhatsApp da Bubbly (número de suporte). Nunca lança. */
 async function sendFromBolha(phone: string, text: string): Promise<boolean> {
   try {
-    const port = messagingForInstance(SUPPORT_INSTANCE);
+    const port = supportMessaging();
     if (!port) return false;
     await port.sendText(phone, text);
     return true;

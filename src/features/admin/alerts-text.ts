@@ -1,6 +1,7 @@
 // Textos dos avisos do dono (puros, testáveis). Nada de nome de salão, pessoa ou cliente no push:
 // o texto passa pelos servidores da Apple/Google. O detalhe fica no painel (só o dono entra).
 import type { PushPayload } from "@/features/push/port";
+import type { HandoffReason } from "@/features/suporte-ia/agent";
 
 export type Digest = {
   /** Salões criados ontem (dia de UTC-3). */
@@ -48,6 +49,33 @@ const SUPPORT_WA_BODY: Record<SupportWaAlertKind, string> = {
 /** Queda ou volta do número de suporte da Bubbly. A mesma tag troca o aviso antigo pelo novo no celular. */
 export function supportWaAlert(kind: SupportWaAlertKind): PushPayload {
   return { title: "Bubbly Admin", body: SUPPORT_WA_BODY[kind], url: "/admin/suporte", tag: "admin-support-wa" };
+}
+
+/** Por que a IA do suporte chamou o dono: os motivos da passagem mais os dois avisos que a rota gera sozinha. */
+export type HumanAlertReason = HandoffReason | "esperando" | "falha";
+
+const HUMAN_ALERT_REASON: Record<HumanAlertReason, string> = {
+  dinheiro: "dúvida de pagamento",
+  cancelamento: "quer cancelar",
+  exclusao: "quer apagar a conta",
+  reembolso: "pediu reembolso",
+  bug: "erro no app",
+  reclamacao: "reclamação",
+  pediu_pessoa: "quer falar com uma pessoa",
+  nao_sei: "a Bubbly não soube responder",
+  complicou: "a conversa complicou",
+  esperando: "a pessoa escreveu de novo e espera você",
+  falha: "a Bubbly não conseguiu responder",
+};
+
+/** Alguém do suporte precisa de você. Sem telefone, nome ou texto: o tópico do ntfy é público. */
+export function supportHumanAlert(reason: HumanAlertReason): PushPayload {
+  return {
+    title: "Bubbly Admin",
+    body: `Atendimento no WhatsApp de suporte: ${HUMAN_ALERT_REASON[reason]}.`,
+    url: "/admin/suporte",
+    tag: "bolha-human",
+  };
 }
 
 /** Resumo da manhã. Alerta (WhatsApp caído) vai na frente, porque é o que pede ação. */

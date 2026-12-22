@@ -10,7 +10,7 @@ const { claimWelcome, markWelcomeSent, state, sendText } = vi.hoisted(() => ({
 vi.mock("@/features/welcome/claim", () => ({ claimWelcome, markWelcomeSent }));
 vi.mock("@/features/support/contact", () => ({ getSupportPhone: async () => "+5512992184940" }));
 vi.mock("@/features/messaging/evolution-admin", () => ({ adminFromEnv: () => ({ state }) }));
-vi.mock("@/features/messaging/evolution", () => ({ messagingForInstance: () => ({ sendText }) }));
+vi.mock("@/features/support/messaging", () => ({ supportMessaging: () => ({ sendText }) }));
 
 import { sendWelcomeWhatsapp, welcomeText } from "@/features/welcome/whatsapp";
 

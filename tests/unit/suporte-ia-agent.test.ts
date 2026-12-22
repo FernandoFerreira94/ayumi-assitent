@@ -146,6 +146,13 @@ describe("runSupportAgent", () => {
     expect(toText(output)).toContain("Bella ou Lu");
   });
 
+  it("aceita o motivo complicou e o prompt o descreve", async () => {
+    const { deps, requests } = setup([final({ kind: "handoff", reason: "complicou", summary: "Pessoa irritada" })]);
+    const { output } = await runSupportAgent(input(owner, "já é a terceira vez que pergunto"), deps);
+    expect(output).toEqual({ kind: "handoff", reason: "complicou", summary: "Pessoa irritada" });
+    expect(requests[0]!.system.map((b) => b.text).join("\n")).toContain("complicou");
+  });
+
   it("aceita handoff com motivo e resumo", async () => {
     const { deps } = setup([final({ kind: "handoff", reason: "cancelamento", summary: "Quer cancelar o plano" })]);
     const { output } = await runSupportAgent(input(owner, "quero cancelar"), deps);

@@ -1,5 +1,5 @@
 import { describe, expect, it, vi } from "vitest";
-import { signupAlert, supportWaAlert } from "@/features/admin/alerts-text";
+import { supportHumanAlert, signupAlert, supportWaAlert } from "@/features/admin/alerts-text";
 import { sendNtfy } from "@/features/admin/ntfy";
 
 describe("aviso do dono pelo ntfy", () => {
@@ -34,5 +34,28 @@ describe("aviso do dono pelo ntfy", () => {
       Click: "https://app.bubbly.app.br/admin/suporte",
     });
     expect(init.body).toContain("desconectado");
+  });
+
+  describe("aviso de atendimento humano", () => {
+    const reasons = [
+      ["dinheiro", "dúvida de pagamento"],
+      ["cancelamento", "quer cancelar"],
+      ["exclusao", "quer apagar a conta"],
+      ["reembolso", "pediu reembolso"],
+      ["bug", "erro no app"],
+      ["reclamacao", "reclamação"],
+      ["pediu_pessoa", "quer falar com uma pessoa"],
+      ["nao_sei", "a Bubbly não soube responder"],
+      ["complicou", "a conversa complicou"],
+      ["esperando", "a pessoa escreveu de novo e espera você"],
+      ["falha", "a Bubbly não conseguiu responder"],
+    ] as const;
+
+    it.each(reasons)("motivo %s tem texto, abre o Admin > Suporte e não traz dado pessoal", (reason, text) => {
+      const p = supportHumanAlert(reason);
+      expect(p).toMatchObject({ title: "Bubbly Admin", url: "/admin/suporte", tag: "bolha-human" });
+      expect(p.body).toBe(`Atendimento no WhatsApp de suporte: ${text}.`);
+      expect(p.body).not.toMatch(/\d/);
+    });
   });
 });

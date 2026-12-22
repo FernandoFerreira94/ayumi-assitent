@@ -1,7 +1,7 @@
 import "server-only";
 // Boas-vindas por WhatsApp, enviadas pelo número da Bubbly. Nunca lança nem atrasa o cadastro.
 import { adminFromEnv } from "@/features/messaging/evolution-admin";
-import { messagingForInstance } from "@/features/messaging/evolution";
+import { supportMessaging } from "@/features/support/messaging";
 import { getSupportPhone } from "@/features/support/contact";
 import { SUPPORT_INSTANCE } from "@/features/support/wa-instance";
 import { phoneLabel } from "@/lib/phone";
@@ -20,7 +20,7 @@ export function welcomeText(firstName: string, supportE164: string): string {
 export async function sendWelcomeWhatsapp(input: { tenantId: string; phoneE164: string; firstName: string }): Promise<boolean> {
   try {
     const admin = adminFromEnv();
-    const port = messagingForInstance(SUPPORT_INSTANCE);
+    const port = supportMessaging();
     if (!admin || !port) return false;
     if ((await admin.state(SUPPORT_INSTANCE)) !== "open") return false;
     if (!(await claimWelcome(input.tenantId, "whatsapp"))) return false;

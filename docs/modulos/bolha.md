@@ -166,10 +166,10 @@ Com a chave ligada, o passo 8 de "Como opera" troca o Haiku de vendas pelo agent
 
 ## Como opera (ordem em `handle.ts`)
 
-1. Rota `api/whatsapp/bolha/route.ts`: instância diferente da do suporte ou token errado = 401; eventos que não são texto de pessoa (entrega, grupo) = 200 ignorado.
+1. Rota `api/whatsapp/bolha/route.ts`: instância diferente da do suporte ou token errado = 401; eventos que não são texto de pessoa (entrega, grupo) = 200 ignorado. Tudo que o sistema envia por esse número sai por `support/messaging.ts` (`supportMessaging()`), que põe a marca invisível U+2063 no fim do texto e das legendas. `fromMe` com a marca é eco e é ignorado; `fromMe` sem a marca é o dono escrevendo pelo celular: grava no histórico (`kind person`, mídia inclusive), cria o contato se preciso, cala a IA por 12 h e cada mensagem renova o prazo, sem tirar ninguém do PARAR.
 2. Mensagem repetida (mesmo id da Evolution) = nada sai.
 3. `PARAR` (não é anunciado nas mensagens) grava opt-out e confirma; com opt-out o bot fica calado até `VOLTAR`.
-4. Contato em atendimento humano (`human_until` no futuro): grava a mensagem, avisa a equipe por push e **não responde**.
+4. Contato em atendimento humano (`human_until` no futuro): grava a mensagem, avisa o dono (push e ntfy, `notifyOwner`, com o motivo `esperando`) e **não responde**. Se a última saída do histórico foi do dono, não avisa de novo.
 5. Comando sem IA (`commands.ts`): `MENU`/número 1 a 6, `ATENDENTE`/"falar com pessoa", pedido de vídeo. Vídeo sem plano claro pergunta qual dos 3. Valem sempre, mesmo com a IA fora do ar.
 6. Mídia = resposta fixa pedindo texto.
 7. Limite estourado = menu numerado.
@@ -185,11 +185,11 @@ Não existe tela de aprovação nem de liberação da dona para a Bolha da Bubbl
 | Situação | Quem decide |
 | --- | --- |
 | Responder dúvida, mandar menu, mandar vídeo pedido | Bot, sozinho, dentro dos limites abaixo |
-| Pedir uma pessoa (`ATENDENTE`, opção 6, ou o modelo marcar `handoff`) | Bot avisa a pessoa, **silencia por 12 h** (`HUMAN_HOURS`) e manda push aos admins do Painel do dono (título "Bolha", sem telefone nem texto) |
+| Pedir uma pessoa (`ATENDENTE`, opção 6, ou o modelo marcar `handoff`) | Bot avisa a pessoa, **silencia por 12 h** (`HUMAN_HOURS`) e avisa o dono por push e ntfy com o motivo (`supportHumanAlert`, sem telefone, nome nem texto; abre `/admin/suporte`). Motivos: os do `handoff`, mais `complicou` (pessoa irritada, dúvida repetida ou orientação que não resolveu duas vezes), `esperando` e `falha` |
 | Parar de receber | A própria pessoa, com `PARAR`; volta com `VOLTAR` |
 | Mensagem durante o atendimento humano | Equipe responde direto na Evolution; o bot só grava e avisa |
 
-- **Assumir/pausar:** pausar o bot para um contato é o `human_until` (12 h após pedir pessoa). Não há botão para a equipe assumir ou devolver; a equipe responde pela própria Evolution. Sem tela de conversas da Bolha no Painel: não está no código.
+- **Assumir/pausar:** pausar o bot para um contato é o `human_until` (12 h após pedir pessoa). O dono assume só escrevendo pelo celular (ver "Como opera"). Para devolver antes do prazo, o `/admin/suporte` lista "Conversas com você" (`suporte-ia/human-conversations.ts`, telefone visível porque a tela é só do dono) com "Abrir no WhatsApp" e "Devolver para a Bubbly" (`releaseHumanConversation`, registro `support_human_release`). Não há histórico das conversas no Painel.
 - **Mensagens editáveis:** os textos ficam no código (`menu.ts`, `knowledge.ts`, `RULES` em `reply.ts`). Mudar texto exige deploy. Não há editor na tela.
 - **Controle:** a base é fixa e versionada; o bot não tem ferramentas nem acesso a dados de salão (vazamento entre salões impossível por construção); o modelo não decide sozinho mandar mídia (checagem determinística de que a pessoa pediu vídeo); texto da pessoa é tratado como dado, nunca como ordem.
 
@@ -206,7 +206,7 @@ Não existe tela de aprovação nem de liberação da dona para a Bolha da Bubbl
 
 1. A pessoa escreve para o número da Bubbly; o sistema ignora grupo, eco e repetição.
 2. `PARAR` desliga as mensagens; `VOLTAR` religa.
-3. Se está em atendimento humano (12 h), a Bolha fica calada e a equipe recebe push.
+3. Se está em atendimento humano (12 h), a Bolha fica calada e o dono é avisado (uma vez, enquanto ele não tiver escrito).
 4. Comandos sem IA: `MENU`/número (1 a 6), `ATENDENTE`, pedido de vídeo.
 5. Áudio ou imagem: pede para escrever.
 6. Passou do limite por pessoa ou do dia, ou a IA falhou: menu numerado (reserva).

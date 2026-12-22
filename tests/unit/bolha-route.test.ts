@@ -9,7 +9,7 @@ vi.mock("@/features/bolha/store", () => ({ dbBolhaStore: () => ({}) }));
 vi.mock("@/features/bolha/reply", () => ({ anthropicBolha: () => vi.fn() }));
 vi.mock("@/features/admin/alerts", () => ({ notifyAdmins: vi.fn() }));
 vi.mock("@/features/push/webpush", () => ({ pushFromEnv: () => null }));
-vi.mock("@/features/messaging/evolution", () => ({ messagingForInstance: () => ({ sendText: vi.fn() }) }));
+vi.mock("@/features/support/messaging", () => ({ supportMessaging: () => ({ sendText: vi.fn() }) }));
 vi.mock("@/features/messaging/webhook-url", () => ({
   isValidWebhookToken: (t: string | null) => t === "good",
 }));

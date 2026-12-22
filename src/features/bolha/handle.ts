@@ -17,6 +17,8 @@ import { toText, type AgentInput, type AgentOutput } from "@/features/suporte-ia
 import type { Sender } from "@/features/suporte-ia/identify";
 import type { AskBolha } from "./reply";
 import type { BolhaStore, OutKind } from "./types";
+import type { HumanAlertReason } from "@/features/admin/alerts-text";
+import { isSystemEcho } from "@/features/support/messaging";
 import { INTRO, brandName, cleanHistory } from "./voice";
 
 /** Quanto tempo a Bolha fica calada depois de chamar uma pessoa. */
@@ -32,7 +34,7 @@ export type BolhaDeps = {
   port: MessagingPort;
   ask: AskBolha;
   /** Avisa a equipe que alguém quer uma pessoa (ou escreveu durante o atendimento humano). */
-  notifyHuman: (phone: string, text: string) => Promise<void>;
+  notifyHuman: (phone: string, text: string, reason: HumanAlertReason) => Promise<void>;
   /** URLs dos vídeos de demonstração; ausente = ainda não gravado. */
   videos: Partial<Record<VideoKey, string>>;
   limits: { perPhone: number; global: number };
@@ -62,7 +64,7 @@ function pickTenant(sender: Sender, saved: { tenantId: string | null; verified: 
 
 export type BolhaResult = {
   handled: boolean;
-  reason: "dup" | "ignored" | "stopped" | "human" | "command" | "media" | "limit" | "ai" | "fallback" | "support";
+  reason: "dup" | "ignored" | "owner" | "stopped" | "human" | "command" | "media" | "limit" | "ai" | "fallback" | "support";
 };
 
 const VIDEO_CAPTION: Record<VideoKey, string> = {
@@ -77,12 +79,26 @@ const VIDEO_CAPTION: Record<VideoKey, string> = {
  * gravar duas vezes, mas a resposta já enviada pode repetir: custo aceito, é raro).
  */
 export async function handleBolha(msg: InboundText, deps: BolhaDeps): Promise<BolhaResult> {
-  if (msg.fromMe || !msg.phoneDigits) return { handled: false, reason: "ignored" };
+  if (!msg.phoneDigits) return { handled: false, reason: "ignored" };
   const now = deps.now();
   const phone = `+${msg.phoneDigits}`;
+  if (msg.fromMe) {
+    // Eco do que a própria Bubbly enviou (tem a marca): não é o dono
+    if (isSystemEcho(msg.text)) return { handled: false, reason: "ignored" };
+    // O dono assumiu pelo celular: a IA se cala e cada mensagem dele renova o prazo
+    await deps.store.saveOwnerMessage(
+      { id: msg.externalId, phone, text: msg.text },
+      new Date(now.getTime() + HUMAN_HOURS * 3600_000),
+      now,
+    );
+    return { handled: true, reason: "owner" };
+  }
   const media = msg.media === true || !!msg.attachment;
 
-  const history = cleanHistory(await deps.store.history(phone, HISTORY_LIMIT));
+  const rows = await deps.store.history(phone, HISTORY_LIMIT);
+  // Se a última saída foi do dono, ele já está na conversa: a pessoa escrever de novo não pede outro aviso
+  const ownerIsTalking = rows.findLast((h) => h.role === "out")?.kind === "person";
+  const history = cleanHistory(rows.map(({ role, text }) => ({ role, text })));
   const saved = await deps.store.saveIncoming(
     { id: msg.externalId, phone, text: msg.text, kind: media ? "media" : "text" },
     now,
@@ -100,9 +116,9 @@ export async function handleBolha(msg: InboundText, deps: BolhaDeps): Promise<Bo
     await deps.store.saveOutgoing({ phone, text: out, kind }, now);
   };
 
-  const handoff = async () => {
+  const handoff = async (reason: HumanAlertReason) => {
     await deps.store.setHumanUntil(phone, new Date(now.getTime() + HUMAN_HOURS * 3600_000));
-    await deps.notifyHuman(phone, msg.text);
+    await deps.notifyHuman(phone, msg.text, reason);
   };
 
   const sendVideo = async (video: VideoKey) => {
@@ -133,14 +149,14 @@ export async function handleBolha(msg: InboundText, deps: BolhaDeps): Promise<Bo
     return { handled: true, reason: "command" };
   }
   if (contact.humanUntil && contact.humanUntil > now) {
-    await deps.notifyHuman(phone, msg.text);
+    if (!ownerIsTalking) await deps.notifyHuman(phone, msg.text, "esperando");
     return { handled: true, reason: "human" };
   }
 
   if (cmd) {
     if (cmd.kind === "human" || (cmd.kind === "menu" && cmd.option === 6)) {
       await reply(HANDOFF_TEXT, "fixed");
-      await handoff();
+      await handoff("pediu_pessoa");
     } else if (cmd.kind === "video") {
       if (cmd.video) await sendVideo(cmd.video);
       else await reply(ASK_WHICH_VIDEO, "fixed");
@@ -173,10 +189,10 @@ export async function handleBolha(msg: InboundText, deps: BolhaDeps): Promise<Bo
     await reply(toText(output), "ai", output.kind === "reply");
     if (output.kind === "handoff") {
       await deps.store.setHumanUntil(phone, new Date(now.getTime() + HUMAN_HOURS * 3600_000));
-      await deps.notifyHuman(phone, output.summary || msg.text);
+      await deps.notifyHuman(phone, output.summary || msg.text, output.reason);
     } else if (output.kind === "template" && PROMISES_TEAM.has(output.id)) {
       // O texto diz que a equipe foi avisada. Sem silenciar: a próxima mensagem tenta de novo
-      await deps.notifyHuman(phone, msg.text);
+      await deps.notifyHuman(phone, msg.text, "falha");
     }
     return { handled: true, reason: "support" };
   }
@@ -189,6 +205,6 @@ export async function handleBolha(msg: InboundText, deps: BolhaDeps): Promise<Bo
   await reply(out.text, "ai", true);
   // O modelo não decide sozinho mandar mídia: só se a pessoa pediu vídeo nesta mensagem
   if (out.video && asksForVideo(msg.text)) await sendVideo(out.video);
-  if (out.handoff) await handoff();
+  if (out.handoff) await handoff("nao_sei");
   return { handled: true, reason: "ai" };
 }

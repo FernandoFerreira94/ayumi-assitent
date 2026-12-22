@@ -28,6 +28,7 @@ export type AdminAction =
   | "support_wa_disconnect"
   | "support_agent_on"
   | "support_agent_off"
+  | "support_human_release"
   | "view_receiver"
   | "billing_receiver_connected"
   | "billing_receiver_changed"
@@ -60,6 +61,7 @@ export const ADMIN_ACTION_LABEL: Record<AdminAction, string> = {
   support_wa_disconnect: "Desconectou o WhatsApp do suporte",
   support_agent_on: "Ligou a IA de suporte",
   support_agent_off: "Desligou a IA de suporte",
+  support_human_release: "Devolveu uma conversa para a Bubbly",
   view_receiver: "Abriu o recebimento das assinaturas",
   billing_receiver_connected: "Conectou a conta que recebe as assinaturas",
   billing_receiver_changed: "Trocou a conta que recebe as assinaturas",

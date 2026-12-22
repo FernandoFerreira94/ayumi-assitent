@@ -17,6 +17,7 @@ import { toText, type AgentInput, type AgentOutput } from "@/features/suporte-ia
 import type { Sender } from "@/features/suporte-ia/identify";
 import { INTRO } from "@/features/bolha/voice";
 import { renderTemplate } from "@/features/suporte-ia/templates";
+import { markSystem } from "@/features/support/messaging";
 
 const NOW = new Date("2026-12-07T15:00:00Z");
 const PHONE = "+5511988887777";
@@ -43,7 +44,19 @@ function memoryStore() {
       return msgs
         .filter((x) => x.phone === phone)
         .slice(-limit)
-        .map(({ role, text }) => ({ role, text }));
+        .map(({ role, text, kind }) => ({ role, text, kind }));
+    },
+    async saveOwnerMessage(m, until, now) {
+      const existed = contacts.get(m.phone);
+      contacts.set(m.phone, {
+        phone: m.phone,
+        firstSeenAt: existed?.firstSeenAt ?? now,
+        optedOutAt: existed?.optedOutAt ?? null,
+        humanUntil: until,
+      });
+      if (ids.has(m.id)) return;
+      ids.add(m.id);
+      msgs.push({ phone: m.phone, role: "out", text: m.text, kind: "person" });
     },
     async setOptOut(phone, at) {
       contacts.get(phone)!.optedOutAt = at;
@@ -100,11 +113,92 @@ describe("handleBolha", () => {
     n = 0;
   });
 
-  it("ignora mensagem da própria instância sem gravar", async () => {
+  it("eco do que a Bubbly enviou (com a marca) é ignorado sem gravar nem calar", async () => {
     const s = setup();
-    expect(await handleBolha(inbound("oi", { fromMe: true }), s.deps)).toEqual({ handled: false, reason: "ignored" });
-    expect(s.msgs).toHaveLength(0);
+    await warm(s);
+    const before = s.msgs.length;
+    expect(await handleBolha(inbound(markSystem("oi").trim(), { fromMe: true }), s.deps)).toEqual({
+      handled: false,
+      reason: "ignored",
+    });
+    expect(s.msgs).toHaveLength(before);
+    expect(s.contacts.get(PHONE)!.humanUntil).toBeNull();
     expect(s.sendText).not.toHaveBeenCalled();
+  });
+
+  describe("dono escreve pelo celular", () => {
+    const H12 = 12 * 3600_000;
+
+    it("sem a marca: cala a IA por 12 h, guarda no histórico e não envia nem chama a IA", async () => {
+      const s = setup();
+      await warm(s);
+      expect(await handleBolha(inbound("Oi, já te ajudo!", { fromMe: true }), s.deps)).toEqual({
+        handled: true,
+        reason: "owner",
+      });
+      expect(s.contacts.get(PHONE)!.humanUntil).toEqual(new Date(NOW.getTime() + H12));
+      expect(s.msgs.at(-1)).toMatchObject({ role: "out", kind: "person", text: "Oi, já te ajudo!" });
+      expect(s.sendText).not.toHaveBeenCalled();
+      expect(s.ask).not.toHaveBeenCalled();
+    });
+
+    it("cada mensagem dele renova o prazo", async () => {
+      const s = setup();
+      await warm(s);
+      await handleBolha(inbound("primeira", { fromMe: true }), s.deps);
+      const later = new Date(NOW.getTime() + 3 * 3600_000);
+      s.deps.now = () => later;
+      await handleBolha(inbound("segunda", { fromMe: true }), s.deps);
+      expect(s.contacts.get(PHONE)!.humanUntil).toEqual(new Date(later.getTime() + H12));
+    });
+
+    it("áudio ou foto dele também cala", async () => {
+      const s = setup();
+      await warm(s);
+      await handleBolha(inbound("[áudio]", { fromMe: true, media: true }), s.deps);
+      expect(s.contacts.get(PHONE)!.humanUntil).toEqual(new Date(NOW.getTime() + H12));
+    });
+
+    it("número que nunca escreveu: cria o contato e cala", async () => {
+      const s = setup();
+      expect((await handleBolha(inbound("Oi!", { fromMe: true }), s.deps)).reason).toBe("owner");
+      expect(s.contacts.get(PHONE)!.humanUntil).toEqual(new Date(NOW.getTime() + H12));
+    });
+
+    it("quem mandou PARAR continua em PARAR", async () => {
+      const s = setup();
+      await warm(s);
+      const at = new Date("2026-12-01T00:00:00Z");
+      s.contacts.get(PHONE)!.optedOutAt = at;
+      await handleBolha(inbound("Oi!", { fromMe: true }), s.deps);
+      expect(s.contacts.get(PHONE)!.optedOutAt).toEqual(at);
+    });
+
+    it("webhook repetido da mesma mensagem não duplica o histórico", async () => {
+      const s = setup();
+      await warm(s);
+      const m = inbound("Oi!", { fromMe: true });
+      await handleBolha(m, s.deps);
+      const n1 = s.msgs.length;
+      await handleBolha(m, s.deps);
+      expect(s.msgs).toHaveLength(n1);
+    });
+
+    it("depois do dono, a pessoa escreve e não gera novo aviso", async () => {
+      const s = setup();
+      await warm(s);
+      await handleBolha(inbound("Oi!", { fromMe: true }), s.deps);
+      expect(await handleBolha(inbound("obrigada"), s.deps)).toEqual({ handled: true, reason: "human" });
+      expect(s.notifyHuman).not.toHaveBeenCalled();
+    });
+
+    it("sem mensagem do dono desde a passagem, o aviso segue como antes", async () => {
+      const s = setup();
+      await warm(s);
+      s.contacts.get(PHONE)!.humanUntil = new Date(NOW.getTime() + H12);
+      await handleBolha(inbound("alô?"), s.deps);
+      expect(s.notifyHuman).toHaveBeenCalledTimes(1);
+    });
   });
 
   it("reenvio da Evolution (mesmo id) não responde de novo", async () => {
@@ -157,7 +251,7 @@ describe("handleBolha", () => {
     s.contacts.get(PHONE)!.humanUntil = new Date(NOW.getTime() + 60_000);
     expect((await handleBolha(inbound("alguém aí?"), s.deps)).reason).toBe("human");
     expect(s.sendText).not.toHaveBeenCalled();
-    expect(s.notifyHuman).toHaveBeenCalledWith(PHONE, "alguém aí?");
+    expect(s.notifyHuman).toHaveBeenCalledWith(PHONE, "alguém aí?", "esperando");
   });
 
   it.each(["atendente", "6"])("%s chama uma pessoa por 12 h", async (t) => {
@@ -241,7 +335,22 @@ describe("handleBolha", () => {
     await handleBolha(inbound("vocês emitem boleto para CNPJ?"), s.deps);
     expect(s.sent()).toEqual(["Vou chamar alguém da equipe!"]);
     expect(s.contacts.get(PHONE)!.humanUntil).not.toBeNull();
-    expect(s.notifyHuman).toHaveBeenCalled();
+    expect(s.notifyHuman).toHaveBeenCalledWith(PHONE, "vocês emitem boleto para CNPJ?", "nao_sei");
+  });
+
+  it("pedido de atendente avisa com o motivo pediu_pessoa", async () => {
+    const s = setup();
+    await warm(s);
+    await handleBolha(inbound("quero falar com um atendente"), s.deps);
+    expect(s.notifyHuman).toHaveBeenCalledWith(PHONE, "quero falar com um atendente", "pediu_pessoa");
+  });
+
+  it("durante o silêncio, a pessoa que escreve de novo avisa com o motivo esperando", async () => {
+    const s = setup();
+    await warm(s);
+    s.contacts.get(PHONE)!.humanUntil = new Date(NOW.getTime() + 60_000);
+    await handleBolha(inbound("alô?"), s.deps);
+    expect(s.notifyHuman).toHaveBeenCalledWith(PHONE, "alô?", "esperando");
   });
 
   it("resposta da IA fica gravada como ai (conta no limite)", async () => {
@@ -303,7 +412,7 @@ describe("handleBolha com a IA de suporte", () => {
       await warm(s);
       s.run.mockResolvedValue({ output: { kind: "template", id, fields: {} } });
       await handleBolha(inbound("oie"), s.deps);
-      expect(s.notifyHuman).toHaveBeenCalledWith(PHONE, "oie");
+      expect(s.notifyHuman).toHaveBeenCalledWith(PHONE, "oie", "falha");
       expect(s.contacts.get(PHONE)!.humanUntil).toBeFalsy();
     },
   );
@@ -314,7 +423,15 @@ describe("handleBolha com a IA de suporte", () => {
     s.run.mockResolvedValue({ output: { kind: "handoff", reason: "cancelamento", summary: "Quer cancelar o plano" } });
     await handleBolha(inbound("quero cancelar"), s.deps);
     expect(s.sent()).toEqual([renderTemplate("passei_para_equipe", {})]);
-    expect(s.notifyHuman).toHaveBeenCalledWith(PHONE, "Quer cancelar o plano");
+    expect(s.notifyHuman).toHaveBeenCalledWith(PHONE, "Quer cancelar o plano", "cancelamento");
+  });
+
+  it("handoff com o motivo novo complicou passa o motivo ao aviso", async () => {
+    const s = withSupport({ kind: "reply", text: "Oi!" });
+    await warm(s);
+    s.run.mockResolvedValue({ output: { kind: "handoff", reason: "complicou", summary: "Irritada" } });
+    await handleBolha(inbound("já é a terceira vez!"), s.deps);
+    expect(s.notifyHuman).toHaveBeenCalledWith(PHONE, "Irritada", "complicou");
     expect(s.contacts.get(PHONE)!.humanUntil).toEqual(new Date(NOW.getTime() + 12 * 3600_000));
   });
 
