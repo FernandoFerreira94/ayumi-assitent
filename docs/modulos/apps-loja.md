@@ -49,7 +49,7 @@ O app Android está publicado (`br.app.bubbly`); quem usa Android no navegador �
 - Links do cliente final (`/s/`, `/p/`, `/c/`, `/mapa/`) e `/convite/` nunca levam à loja.
 
 ## Versão mínima da loja
-`MIN_ANDROID_BUILD` (`features/native/store-version.ts`) é o menor `versionCode` aceito; o app abaixo dele mostra "Atualize o Bubbly" (`StoreUpdateNotice`, no root layout), com "Atualizar" (Play Store) e "Agora não" (volta no dia seguinte, fuso de São Paulo). Não trava o app. Começa em **0 (desligado)**. O código vem da web e o `@capacitor/app` já está nos apps instalados, então vale também para eles. APK local (versionCode 1) e versão ilegível nunca incomodam.
+`MIN_ANDROID_BUILD` (`features/native/store-version.ts`) é o menor `versionCode` aceito; o app abaixo dele mostra "Atualize o Bubbly" (`StoreUpdateNotice`, no root layout), com "Atualizar" (Play Store) e "Agora não" (volta no dia seguinte, fuso de São Paulo). Não trava o app. Está em **4** (publicada em 15/12, já com o widget); 0 desliga o aviso. O código vem da web e o `@capacitor/app` já está nos apps instalados, então vale também para eles. APK local (versionCode 1) e versão ilegível nunca incomodam.
 Quando algo de `mobile/` que afeta o Android entra na main, `.github/workflows/loja.yml` abre a tarefa "Publicar versão nova na Play Store" (atribuída ao Fernando; se já houver uma aberta, comenta nela). Passos:
 1. Gerar o pacote no Codemagic (`android-release`).
 2. Enviar à Play Console.

@@ -3,7 +3,7 @@
  * Suba só depois que a versão estiver disponível na Play Store; antes disso "Atualizar" não teria o que instalar.
  * 0 = desligado.
  */
-export const MIN_ANDROID_BUILD = 0;
+export const MIN_ANDROID_BUILD = 4;
 
 /**
  * `build` é o versionCode que o @capacitor/app informa, em texto. Ilegível nunca incomoda, e o APK local de teste
