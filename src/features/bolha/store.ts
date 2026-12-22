@@ -51,12 +51,24 @@ export function dbBolhaStore(): BolhaStore {
         values (${`out:${randomUUID()}`}, ${m.phone}, 'out', ${m.kind}, ${m.text}, ${now.toISOString()})`);
     },
     async history(phone, limit) {
-      const rows = await db().execute<{ role: "in" | "out"; text: string }>(sql`
-        select role, text from (
-          select role, text, created_at, id from bolha_messages where phone = ${phone}
+      const rows = await db().execute<{ role: "in" | "out"; text: string; kind: string }>(sql`
+        select role, text, kind from (
+          select role, text, kind, created_at, id from bolha_messages where phone = ${phone}
           order by created_at desc, id desc limit ${limit}
         ) t order by created_at, id`);
-      return rows.map((r) => ({ role: r.role, text: r.text }));
+      return rows.map((r) => ({ role: r.role, text: r.text, kind: r.kind }));
+    },
+    async saveOwnerMessage(m, until, now) {
+      await db().transaction(async (tx) => {
+        await tx.execute(sql`
+          insert into bolha_contacts (phone, first_seen_at, last_message_at, human_until)
+          values (${m.phone}, ${now.toISOString()}, ${now.toISOString()}, ${until.toISOString()})
+          on conflict (phone) do update set last_message_at = excluded.last_message_at, human_until = excluded.human_until`);
+        await tx.execute(sql`
+          insert into bolha_messages (id, phone, role, kind, text, created_at)
+          values (${m.id}, ${m.phone}, 'out', 'person', ${m.text}, ${now.toISOString()})
+          on conflict (id) do nothing`);
+      });
     },
     async setOptOut(phone, at) {
       await db().execute(sql`update bolha_contacts set opted_out_at = ${at?.toISOString() ?? null} where phone = ${phone}`);

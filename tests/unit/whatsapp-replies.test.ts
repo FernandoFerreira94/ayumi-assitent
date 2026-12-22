@@ -221,6 +221,15 @@ describe("webhook da Evolution", () => {
     expect(parseUpsert(body(jid, { audioMessage: {} }), "t-1")).toMatchObject({ media: true, text: "[áudio]" });
     expect(parseUpsert(body({ ...jid, fromMe: true }, { audioMessage: {} }), "t-1")).toBeNull();
   });
+  it("mídia da própria instância só volta com ownMedia (número de suporte)", () => {
+    const jid = { remoteJid: "5511987654321@s.whatsapp.net", id: "A", fromMe: true };
+    expect(parseUpsert(body(jid, { audioMessage: {} }), "t-1")).toBeNull();
+    expect(parseUpsert(body(jid, { audioMessage: {} }), "t-1", { ownMedia: true })).toMatchObject({
+      fromMe: true,
+      media: true,
+      text: "[áudio]",
+    });
+  });
   it("aceita texto estendido (resposta citando o lembrete)", () => {
     expect(
       parseUpsert(

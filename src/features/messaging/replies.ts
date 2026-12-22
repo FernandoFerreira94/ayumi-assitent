@@ -179,9 +179,9 @@ const jidDigits = (jid?: string) =>
 
 /**
  * Tira do corpo do webhook só o que importa. Ignora grupos, status, mídia enviada pela própria dona e
- * contatos que só aparecem por LID (identificador sem telefone) quando não vem o número junto.
+ * (com `ownMedia`, essa mídia entra), contatos que só aparecem por LID (identificador sem telefone) quando não vem o número junto.
  */
-export function parseUpsert(body: unknown, tenantId: string): InboundText | null {
+export function parseUpsert(body: unknown, tenantId: string, opts: { ownMedia?: boolean } = {}): InboundText | null {
   const b = body as Upsert;
   if (!b || (b.event !== "messages.upsert" && b.event !== "MESSAGES_UPSERT")) return null;
   const key = b.data?.key;
@@ -217,7 +217,8 @@ export function parseUpsert(body: unknown, tenantId: string): InboundText | null
       : image
         ? { kind: "image" as const, mime: image.mimetype || "image/jpeg" }
         : { kind: "pdf" as const, mime: "application/pdf" };
-  const media = !text?.trim() && !!mediaLabel && !fromMe;
+  // `ownMedia`: o número de suporte também quer saber da mídia que o dono manda pelo celular
+  const media = !text?.trim() && !!mediaLabel && (!fromMe || opts.ownMedia === true);
   if (!key?.id || (!text?.trim() && !media)) return null;
   const phoneDigits = jidDigits(key.remoteJid) ?? jidDigits(key.remoteJidAlt) ?? jidDigits(key.senderPn);
   if (!phoneDigits) return null;

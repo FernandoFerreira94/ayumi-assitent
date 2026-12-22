@@ -54,9 +54,31 @@ d("Bolha: store e guarda de 90 dias (Postgres real)", () => {
     await s.saveOutgoing({ phone: P, text: "2", kind: "ai" }, new Date("2026-12-07T12:01:00Z"));
     await s.saveIncoming({ id: "wa-3", phone: P, text: "3", kind: "text" }, new Date("2026-12-07T12:02:00Z"));
     expect(await s.history(P, 2)).toEqual([
-      { role: "out", text: "2" },
-      { role: "in", text: "3" },
+      { role: "out", text: "2", kind: "ai" },
+      { role: "in", text: "3", kind: "text" },
     ]);
+  });
+
+  it("mensagem do dono: cria o contato, cala a IA e repetida não duplica", async () => {
+    const s = store.dbBolhaStore();
+    const t0 = new Date("2026-12-07T12:00:00Z");
+    const until = new Date("2026-12-08T00:00:00Z");
+    await s.saveOwnerMessage({ id: "wa-own-1", phone: P, text: "já te ajudo" }, until, t0);
+    await s.saveOwnerMessage({ id: "wa-own-1", phone: P, text: "já te ajudo" }, until, t0);
+    const h = await s.history(P, 10);
+    expect(h).toEqual([{ role: "out", text: "já te ajudo", kind: "person" }]);
+    const r = await s.saveIncoming({ id: "wa-2", phone: P, text: "obrigada", kind: "text" }, t0);
+    expect(r.contact.humanUntil?.toISOString()).toBe(until.toISOString());
+  });
+
+  it("mensagem do dono não tira quem mandou PARAR do PARAR", async () => {
+    const s = store.dbBolhaStore();
+    const t0 = new Date("2026-12-07T12:00:00Z");
+    await s.saveIncoming({ id: "wa-1", phone: P, text: "oi", kind: "text" }, t0);
+    await s.setOptOut(P, t0);
+    await s.saveOwnerMessage({ id: "wa-own-1", phone: P, text: "oi" }, new Date("2026-12-08T00:00:00Z"), t0);
+    const r = await s.saveIncoming({ id: "wa-2", phone: P, text: "?", kind: "text" }, t0);
+    expect(r.contact.optedOutAt?.toISOString()).toBe(t0.toISOString());
   });
 
   it("PARAR e ATENDENTE ficam gravados no contato", async () => {

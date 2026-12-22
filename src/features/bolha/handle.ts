@@ -17,6 +17,7 @@ import { toText, type AgentInput, type AgentOutput } from "@/features/suporte-ia
 import type { Sender } from "@/features/suporte-ia/identify";
 import type { AskBolha } from "./reply";
 import type { BolhaStore, OutKind } from "./types";
+import { isSystemEcho } from "@/features/support/messaging";
 import { INTRO, brandName, cleanHistory } from "./voice";
 
 /** Quanto tempo a Bolha fica calada depois de chamar uma pessoa. */
@@ -62,7 +63,7 @@ function pickTenant(sender: Sender, saved: { tenantId: string | null; verified: 
 
 export type BolhaResult = {
   handled: boolean;
-  reason: "dup" | "ignored" | "stopped" | "human" | "command" | "media" | "limit" | "ai" | "fallback" | "support";
+  reason: "dup" | "ignored" | "owner" | "stopped" | "human" | "command" | "media" | "limit" | "ai" | "fallback" | "support";
 };
 
 const VIDEO_CAPTION: Record<VideoKey, string> = {
@@ -77,12 +78,26 @@ const VIDEO_CAPTION: Record<VideoKey, string> = {
  * gravar duas vezes, mas a resposta já enviada pode repetir: custo aceito, é raro).
  */
 export async function handleBolha(msg: InboundText, deps: BolhaDeps): Promise<BolhaResult> {
-  if (msg.fromMe || !msg.phoneDigits) return { handled: false, reason: "ignored" };
+  if (!msg.phoneDigits) return { handled: false, reason: "ignored" };
   const now = deps.now();
   const phone = `+${msg.phoneDigits}`;
+  if (msg.fromMe) {
+    // Eco do que a própria Bubbly enviou (tem a marca): não é o dono
+    if (isSystemEcho(msg.text)) return { handled: false, reason: "ignored" };
+    // O dono assumiu pelo celular: a IA se cala e cada mensagem dele renova o prazo
+    await deps.store.saveOwnerMessage(
+      { id: msg.externalId, phone, text: msg.text },
+      new Date(now.getTime() + HUMAN_HOURS * 3600_000),
+      now,
+    );
+    return { handled: true, reason: "owner" };
+  }
   const media = msg.media === true || !!msg.attachment;
 
-  const history = cleanHistory(await deps.store.history(phone, HISTORY_LIMIT));
+  const rows = await deps.store.history(phone, HISTORY_LIMIT);
+  // Se a última saída foi do dono, ele já está na conversa: a pessoa escrever de novo não pede outro aviso
+  const ownerIsTalking = rows.findLast((h) => h.role === "out")?.kind === "person";
+  const history = cleanHistory(rows.map(({ role, text }) => ({ role, text })));
   const saved = await deps.store.saveIncoming(
     { id: msg.externalId, phone, text: msg.text, kind: media ? "media" : "text" },
     now,
@@ -133,7 +148,7 @@ export async function handleBolha(msg: InboundText, deps: BolhaDeps): Promise<Bo
     return { handled: true, reason: "command" };
   }
   if (contact.humanUntil && contact.humanUntil > now) {
-    await deps.notifyHuman(phone, msg.text);
+    if (!ownerIsTalking) await deps.notifyHuman(phone, msg.text);
     return { handled: true, reason: "human" };
   }
 
