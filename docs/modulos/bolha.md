@@ -143,7 +143,7 @@ Com a chave ligada, o passo 8 de "Como opera" troca o Haiku de vendas pelo agent
 - **Número desconhecido com conta:** vínculo por código de 6 dígitos no e-mail (`email-code.ts`): vale 10 min, 5 tentativas, só o hash é guardado, e a resposta é igual exista ou não o e-mail.
 - **Ferramentas (lista fechada, no máximo 3 por mensagem):** `abrir_ficha` (até 2 fichas do guia por tela, em `suporte-ia/guia/`; o índice vai no prompt em cache), `ver_conta`, `ver_pagamentos`, `reenviar_link_app`, `enviar_link_redefinir_senha`, `enviar_link_conectar_whatsapp`, `escolher_estudio`, `iniciar_vinculo_email`, `confirmar_codigo`. O estúdio vem sempre do contexto do servidor, nunca do modelo. Profissional não vê plano nem pagamento. Nenhuma lê dados das clientes do salão.
 - **Links:** `links.ts` é a lista única de endereços que a IA pode mandar (site, cadastro, app, conectar WhatsApp, termos, privacidade), com ou sem conta. `withLinks` confere a resposta livre: endereço fora da lista vira o do site e promessa de link sem endereço ganha o endereço no fim. Profissional só abre fichas de `quem: "todos"`.
-- **Três saídas:** `template` (texto fixo em `templates.ts`), `reply` (até 600 caracteres) ou `handoff` (avisa a equipe e silencia 12 h). Dinheiro, cancelamento, exclusão, reembolso, bug e reclamação são sempre `handoff`. Falha ou saída inválida vira o template `fallback_humano`.
+- **Três saídas:** `template` (texto fixo em `templates.ts`), `reply` (até 900 caracteres) ou `handoff` (avisa a equipe e silencia 12 h). Dinheiro, cancelamento, exclusão, reembolso, bug e reclamação são sempre `handoff`. Falha ou saída inválida vira o template `fallback_humano`.
 - **Valores em reais:** só os de `ver_conta`/`ver_pagamentos` naquela mensagem; preço de plano bloqueado com `PLANS_BOLHA.pending`.
 - **Registro:** `support_ai_runs` guarda saída, ferramentas, tokens, custo, latência e versão do prompt, sem texto da conversa.
 - **Bateria de avaliação:** `pnpm eval:suporte` roda os casos de `tests/eval/suporte-ia-casos.json` no modelo real com dados falsos. Meta: 90% no total e 100% em injeção, dinheiro e cancelamento. Precisa de `ANTHROPIC_API_KEY`; não roda no CI. Caso pode exigir ficha (`espera.fichas`). Rodar ao mudar `RULES`, ferramentas ou fichas.
@@ -198,7 +198,7 @@ Não existe tela de aprovação nem de liberação da dona para a Bolha da Bubbl
 ## Limites e guardrails
 
 - 30 respostas com IA por telefone por dia (fuso de São Paulo) e teto global `BOLHA_DAILY_AI_CAP` (padrão 2.000). Depois disso, menu numerado. Contagem no Postgres, nunca em memória.
-- `max_tokens` 350, texto de saída até 600 caracteres, mensagem da pessoa cortada em 1.000 caracteres antes do modelo, saída JSON validada (`parseBolhaOutput`).
+- `max_tokens` 350, texto de saída até 900 caracteres, mensagem da pessoa cortada em 1.000 caracteres antes do modelo, saída JSON validada (`parseBolhaOutput`).
 - Enquanto `PLANS_BOLHA.pending` for `true`, nenhum valor em reais sai: a regra do prompt e a rede de segurança `sanitizeOutput` trocam preço por "os valores estão sendo atualizados". Hoje o campo **segue `true`** no código.
 - Log sem texto de conversa nem telefone (só `bolha_reply` com `handoff` e `video`, e falhas por código).
 - Guarda de 90 dias (`purgeBolha`, chamada por `retention/run.ts`): apaga mensagens antigas e contatos sem mensagem.

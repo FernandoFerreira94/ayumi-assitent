@@ -16,12 +16,12 @@ import type { TemplateId } from "./types";
  */
 export const PROMPT_VERSION = "suporte-v5";
 const MODEL = "claude-haiku-5-5";
-const MAX_TOKENS = 400;
+const MAX_TOKENS = 700;
 const TIMEOUT_MS = 8_000;
 const MAX_TOOL_CALLS = 3;
 const HISTORY_LIMIT = 10;
 const INPUT_MAX = 1_000;
-const REPLY_MAX = 600;
+const REPLY_MAX = 900;
 const SUMMARY_MAX = 300;
 
 export type HandoffReason =
@@ -150,6 +150,7 @@ Regras:
 - Cumprimento, agradecimento e conversa de cortesia: responda com reply, no tom acima.
 - Fale só sobre a Bubbly. Assunto de fora é sempre o template fora_do_assunto.
 - Para explicar como fazer algo no app, abra a ficha do índice com abrir_ficha e use só o que ela disser, com o link dela. Sem ficha do assunto, não invente: handoff nao_sei. Se a ficha disser que a função não existe, diga isso sem prometer.
+- Passo a passo: responda só o que a pessoa perguntou, resumindo a ficha em até 5 passos curtos numerados, um por linha, com o link logo no começo. Não copie as dúvidas da ficha.
 - Ficha com "so_dono" de retorno: diga que isso é com a dona ou o dono do estúdio.
 - Nunca invente preço, prazo ou recurso. Preço só como a ficha disser; valor de plano, mande o site.
 - Dados de conta só pelas ferramentas ver_conta e ver_pagamentos, e só do estúdio desta conversa.
@@ -222,12 +223,20 @@ function strings(v: unknown): Record<string, string> {
 const centsIn = (text: string) =>
   Array.from(text.matchAll(/R\$\s?(\d[\d.]*)(?:,(\d{2}))?/g), (m) => Number(m[1].replace(/\./g, "")) * 100 + Number(m[2] ?? 0));
 
+/** Corta no fim de uma linha ou frase: no meio, partiria um passo ou o endereço. */
+function cutReply(text: string): string {
+  if (text.length <= REPLY_MAX) return text;
+  const cut = text.slice(0, REPLY_MAX);
+  const end = Math.max(cut.lastIndexOf("\n"), cut.lastIndexOf(". ") + 1, cut.lastIndexOf("! ") + 1, cut.lastIndexOf("? ") + 1);
+  return (end > 0 ? cut.slice(0, end) : cut.slice(0, Math.max(cut.lastIndexOf(" "), 0) || REPLY_MAX)).trimEnd();
+}
+
 /**
  * Preço de plano segue bloqueado por `sanitizeOutput`; só passam valores que vieram da conta da própria pessoa
  * (`accountCents`). Sem isto, "seu pagamento de R$ 39,90 caiu" viraria "os valores estão sendo atualizados".
  */
 function safeReply(raw: string, accountCents: ReadonlySet<number>): string {
-  const text = raw.trim().slice(0, REPLY_MAX);
+  const text = cutReply(raw.trim());
   if (centsIn(text).every((c) => accountCents.has(c))) return text;
   return sanitizeOutput({ text, handoff: false, video: null }).text;
 }
@@ -394,7 +403,7 @@ export async function runSupportAgent(
   return { output: final, run };
 }
 
-/** `callModel` real: Haiku 5.5, 400 tokens, 8 s, sem raciocínio (gastaria o limite e cortaria o JSON). */
+/** `callModel` real: Haiku 5.5, 700 tokens, 8 s, sem raciocínio (gastaria o limite e cortaria o JSON). */
 export function anthropicSupportModel(injected?: Pick<Anthropic, "messages">): AgentDeps["callModel"] {
   let client = injected ?? null;
   return async (req) => {

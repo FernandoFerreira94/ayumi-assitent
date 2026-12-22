@@ -328,3 +328,21 @@ describe("links", () => {
     expect(toText(output)).toBe("Mandei o link do app!");
   });
 });
+
+describe("resposta longa", () => {
+  const reply = async (textOut: string) => {
+    const { deps } = setup([final({ kind: "reply", text: textOut })]);
+    const { output } = await runSupportAgent({ phone: owner.phone, text: "como faço?", history: [], ctx: owner }, deps);
+    return toText(output);
+  };
+  it("corta no fim de um passo, nunca no meio", async () => {
+    const steps = Array.from({ length: 12 }, (_, i) => `${i + 1}. ${"passo ".repeat(18).trim()}.`);
+    const lines = (await reply(steps.join("\n"))).split("\n");
+    expect(lines.length).toBeGreaterThan(5);
+    expect(lines).toEqual(steps.slice(0, lines.length));
+  });
+  it("não deixa endereço pela metade", async () => {
+    const out = await reply(`${"palavra ".repeat(110)}https://app.bubbly.app.br/ajustes/whatsapp`);
+    expect(out).not.toContain("http");
+  });
+});
