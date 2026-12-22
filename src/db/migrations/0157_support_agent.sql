@@ -59,5 +59,18 @@ ALTER TABLE support_articles ENABLE ROW LEVEL SECURITY;
 ALTER TABLE support_ai_runs ENABLE ROW LEVEL SECURITY;
 ALTER TABLE support_email_codes ENABLE ROW LEVEL SECURITY;
 
+-- Tabelas com tenant_id seguem a regra geral (RLS forçada + policy por estúdio), como na 0152:
+-- app_user continua sem GRANT, e o servidor (dono) precisa da própria policy.
+ALTER TABLE support_ai_runs FORCE ROW LEVEL SECURITY;
+CREATE POLICY tenant_isolation ON support_ai_runs TO app_user
+  USING (tenant_id = nullif(current_setting('app.tenant_id', true), '')::uuid)
+  WITH CHECK (tenant_id = nullif(current_setting('app.tenant_id', true), '')::uuid);
+CREATE POLICY server_owner ON support_ai_runs TO CURRENT_USER USING (true) WITH CHECK (true);
+ALTER TABLE bolha_contacts FORCE ROW LEVEL SECURITY;
+CREATE POLICY tenant_isolation ON bolha_contacts TO app_user
+  USING (tenant_id = nullif(current_setting('app.tenant_id', true), '')::uuid)
+  WITH CHECK (tenant_id = nullif(current_setting('app.tenant_id', true), '')::uuid);
+CREATE POLICY server_owner ON bolha_contacts TO CURRENT_USER USING (true) WITH CHECK (true);
+
 -- Chave da IA de suporte, ligada pelo admin (Admin › Suporte). Desligada = conversa de vendas de hoje.
 ALTER TABLE platform_support_contact ADD COLUMN IF NOT EXISTS agent_enabled boolean NOT NULL DEFAULT false;
