@@ -9,7 +9,7 @@ Este arquivo **roteia**. O detalhe de cada módulo fica em `docs/modulos/`.
 ## Caminho de leitura (sempre nesta ordem, só o necessário)
 
 1. **Este arquivo** inteiro (regras e caminho de task).
-2. **`docs/modulos/README.md`**: ache o(s) módulo(s) da task na tabela e leia a coluna "Mexeu aqui? Confira".
+2. **`docs/modulos/README.md`**: o mapa do app: "Como o app funciona" mostra o que liga em quê; ache o(s) módulo(s) da task na tabela e leia a coluna "Mexeu aqui? Confira".
 3. **A ficha do módulo** (`docs/modulos/<modulo>.md`) A ficha é uma página curta: abra só o arquivo do assunto que ela indicar (e o vizinho, se houver ligação forte). Nunca leia todas as fichas.
 4. **Graphify** para achar símbolo/arquivo e quem chama: `graphify explain "<funcao>"`, `graphify path "<A>" "<B>"`, `graphify query "<pergunta>" --budget 800`. Visão geral: `graphify-out/GRAPH_REPORT.md`.
 5. **Código**: só os arquivos que a ficha e o graphify apontaram, com offset/limit. Testes do módulo (`tests/unit`, `tests/db`, `tests/e2e`) antes de mudar regra.
