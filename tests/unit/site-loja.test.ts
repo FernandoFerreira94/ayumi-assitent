@@ -1,0 +1,54 @@
+import { existsSync, readFileSync } from "node:fs";
+import { describe, expect, it } from "vitest";
+
+const STORE = "https://play.google.com/store/apps/details?id=br.app.bubbly";
+const PAGES = ["index.html", "barbearia.html", "privacidade.html", "termos.html"];
+const SALES = ["index.html", "barbearia.html"];
+
+const read = (f: string) => readFileSync(`site/public/${f}`, "utf8");
+const load = (page: string) => new DOMParser().parseFromString(read(page), "text/html");
+
+// Decisão de 22/12: o selo fica "escondidinho" no rodapé. Entrar e Testar grátis seguem para a login,
+// que no Android mostra "Baixe o Bubbly" (AndroidGate).
+describe("selo da Google Play no site", () => {
+  it.each(PAGES)("%s tem um só selo, dentro do rodapé, com link e alt", (page) => {
+    const doc = load(page);
+    expect(doc.querySelectorAll(`a.play[href="${STORE}"] img[alt="Disponível no Google Play"]`).length).toBe(1);
+    expect(doc.querySelectorAll("footer a.play").length).toBe(1);
+    expect(doc.querySelectorAll("a.play").length).toBe(1);
+  });
+  it.each(SALES)("%s: nem o topo nem a chamada final têm o selo", (page) => {
+    const doc = load(page);
+    expect(doc.querySelectorAll("#hero .play, .ctas .play").length).toBe(0);
+    expect(doc.querySelectorAll("#fim .play").length).toBe(0);
+  });
+  it.each(SALES)("%s: o topo tem só Testar grátis (ou Começar grátis) e o botão de vídeo, como na main", (page) => {
+    expect(load(page).querySelectorAll(".ctas > *").length).toBe(2);
+  });
+});
+
+describe("links para a login", () => {
+  it.each(PAGES)("%s: nenhum Entrar, Testar ou Contratar aponta para a loja", (page) => {
+    const doc = load(page);
+    for (const a of doc.querySelectorAll<HTMLAnchorElement>('a[href*="app.bubbly.app.br/login"]'))
+      expect(a.getAttribute("href")).not.toContain("play.google.com");
+    expect(doc.querySelectorAll("a[data-loja]").length).toBe(0);
+  });
+  it.each(PAGES)("%s não carrega loja.js", (page) => {
+    expect(read(page)).not.toContain("loja.js");
+  });
+  it("o script loja.js não existe mais", () => {
+    expect(existsSync("site/public/js/loja.js")).toBe(false);
+  });
+});
+
+describe("o topo não leva sobra do selo", () => {
+  it("home.css não tem a regra que reduzia a Bolha", () => {
+    const css = read("css/home.css");
+    expect(css).not.toContain("Google Play");
+    expect(css).not.toMatch(/#hero:has\(#bw\)/);
+  });
+  it("site.css não tem regra do selo nos botões do topo", () => {
+    expect(read("css/site.css")).not.toContain(".ctas .play");
+  });
+});
