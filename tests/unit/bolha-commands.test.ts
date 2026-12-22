@@ -57,10 +57,10 @@ describe("asksForVideo", () => {
 });
 
 describe("menu", () => {
-  it("lista as 6 opções e como parar", () => {
+  it("lista as 6 opções , sem ensinar a parar", () => {
     const m = menuText();
     for (const n of ["1", "2", "3", "4", "5", "6"]) expect(m).toContain(`${n}.`);
-    expect(m).toContain("PARAR");
+    expect(m).not.toMatch(/parar/i);
   });
   it("opção inexistente devolve null", () => {
     expect(menuAnswer(7)).toBeNull();

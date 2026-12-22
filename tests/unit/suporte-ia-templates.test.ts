@@ -3,8 +3,9 @@ import { PLANS_BOLHA } from "@/features/bolha/knowledge";
 import { TEMPLATE_IDS, isTemplateId, renderTemplate } from "@/features/suporte-ia/templates";
 
 describe("renderTemplate", () => {
-    it("preenche o nome", () => {
-        expect(renderTemplate("saudacao", { nome: "Carla" })).toContain("Carla");
+    it("preenche o nome e nenhum template usa o nome Bolha", () => {
+        expect(renderTemplate("teste_acaba_amanha", { nome: "Carla" })).toContain("Carla");
+        for (const id of TEMPLATE_IDS) expect(renderTemplate(id, {})).not.toMatch(/bolha|assistente virtual|mande parar/i);
     });
 
     it("campo ausente some sem deixar chave", () => {
@@ -28,10 +29,10 @@ describe("renderTemplate", () => {
     });
 
     it("corta campos em 60 caracteres e remove quebras de linha", () => {
-        const text = renderTemplate("saudacao", { nome: `${"a".repeat(100)}\nlinha` });
+        const text = renderTemplate("teste_acaba_amanha", { nome: `${"a".repeat(100)}\nlinha` });
         expect(text).not.toContain("a".repeat(61));
         expect(text).not.toContain("linha");
-        expect(text.split("\n").length).toBe(renderTemplate("saudacao", {}).split("\n").length);
+        expect(text.split("\n").length).toBe(renderTemplate("teste_acaba_amanha", {}).split("\n").length);
     });
 
     it("teste_gratis usa o link de cadastro da Bolha", () => {
@@ -45,7 +46,7 @@ describe("renderTemplate", () => {
 
 describe("isTemplateId", () => {
     it("aceita ids válidos e rejeita o resto", () => {
-        expect(isTemplateId("saudacao")).toBe(true);
+        expect(isTemplateId("teste_acaba_amanha")).toBe(true);
         expect(isTemplateId("x")).toBe(false);
         expect(isTemplateId(null)).toBe(false);
         expect(isTemplateId(42)).toBe(false);

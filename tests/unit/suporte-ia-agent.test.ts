@@ -134,9 +134,9 @@ describe("runSupportAgent", () => {
   });
 
   it("aceita template válido com campos", async () => {
-    const { deps } = setup([final({ kind: "template", id: "saudacao", fields: { nome: "Carla" } })]);
+    const { deps } = setup([final({ kind: "template", id: "qual_estudio", fields: { opcoes: "Bella ou Lu" } })]);
     const { output } = await runSupportAgent(input(owner, "oi"), deps);
-    expect(toText(output)).toContain("Carla");
+    expect(toText(output)).toContain("Bella ou Lu");
   });
 
   it("aceita handoff com motivo e resumo", async () => {
