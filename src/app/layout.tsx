@@ -8,6 +8,7 @@ import { STARTUP_IMAGES } from "@/lib/startup-images";
 import { ServiceWorkerRegister } from "@/components/nav/ServiceWorkerRegister";
 import { KeyboardWatcher } from "@/components/system/KeyboardWatcher";
 import { NativeBridge } from "@/features/native/NativeBridge";
+import { StoreUpdateNotice } from "@/features/native/StoreUpdateNotice";
 import { SHARE_DESCRIPTION, shareMeta, siteUrl } from "@/lib/share-meta";
 import { segmentGate } from "@/lib/segment-device";
 import "./globals.css";
@@ -69,6 +70,7 @@ export default function RootLayout({ children }: LayoutProps<"/">) {
         <ServiceWorkerRegister />
         <KeyboardWatcher />
         <NativeBridge />
+        <StoreUpdateNotice />
       </body>
     </html>
   );
