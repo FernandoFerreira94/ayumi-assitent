@@ -296,6 +296,18 @@ describe("handleBolha com a IA de suporte", () => {
     expect(s.sent()).toEqual([toText({ kind: "template", id: "teste_gratis", fields: {} })]);
   });
 
+  it.each(["fallback_humano", "codigo_bloqueado"] as const)(
+    "%s promete chamar alguém: avisa a equipe sem silenciar a conversa",
+    async (id) => {
+      const s = withSupport({ kind: "reply", text: "Oi!" });
+      await warm(s);
+      s.run.mockResolvedValue({ output: { kind: "template", id, fields: {} } });
+      await handleBolha(inbound("oie"), s.deps);
+      expect(s.notifyHuman).toHaveBeenCalledWith(PHONE, "oie");
+      expect(s.contacts.get(PHONE)!.humanUntil).toBeFalsy();
+    },
+  );
+
   it("handoff avisa a equipe com o resumo e silencia por 12 h", async () => {
     const s = withSupport({ kind: "reply", text: "Oi!" });
     await warm(s);
