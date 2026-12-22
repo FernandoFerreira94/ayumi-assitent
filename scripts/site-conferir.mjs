@@ -86,7 +86,7 @@ async function rolar(page, ctx, fotos) {
     for (const i of na) {
       if (vistos.has(i)) continue;
       const ok = await page
-        .waitForFunction((k) => document.querySelector(`[data-conf="${k}"]`)?.classList.contains("on3"), i, { timeout: 5000 })
+        .waitForFunction((k) => document.querySelector(`[data-conf="${k}"]`)?.classList.contains("on3"), i, { timeout: 20000 })
         .then(() => true)
         .catch(() => false);
       if (!ok) {
@@ -121,6 +121,30 @@ async function conferirPagina(browser, base, slug, largura, contagem) {
   await contexto.close();
 }
 
+/**
+ * Duas fotos da mesma região mudaram de verdade? A GPU por software acrescenta ruído de 1 ou 2 níveis em alguns pontos
+ * do degradê, então só conta quem muda mais de 12 níveis num canal e mais de 20 pontos.
+ */
+async function mudou(page, a, b) {
+  // Página em branco: a CSP do site não deixa a página real ler data:.
+  const folha = await page.context().newPage();
+  const pontos = await folha.evaluate(async ([x, y]) => {
+    const ler = async (b64) => {
+      const img = await createImageBitmap(await (await fetch(`data:image/png;base64,${b64}`)).blob());
+      const c = new OffscreenCanvas(img.width, img.height);
+      const g = c.getContext("2d");
+      g.drawImage(img, 0, 0);
+      return g.getImageData(0, 0, img.width, img.height).data;
+    };
+    const [p, q] = [await ler(x), await ler(y)];
+    let n = p.length === q.length ? 0 : 1e9;
+    for (let i = 0; i < p.length && n < 1e9; i += 4) if (Math.max(Math.abs(p[i] - q[i]), Math.abs(p[i + 1] - q[i + 1]), Math.abs(p[i + 2] - q[i + 2])) > 12) n++;
+    return n;
+  }, [a.toString("base64"), b.toString("base64")]);
+  await folha.close();
+  return pontos > 20;
+}
+
 /** Reduzir movimento: abertura parada e todo texto visível. */
 async function conferirMovimentoReduzido(browser, base, slug) {
   const ctx = `${slug} reduzir movimento`;
@@ -132,11 +156,13 @@ async function conferirMovimentoReduzido(browser, base, slug) {
   const alvo = (await page.$(".pg.hero .stagew")) ?? (await page.$(".pg .stagew"));
   if (alvo) {
     await alvo.scrollIntoViewIfNeeded();
-    await page.waitForTimeout(1500);
+    // WebGL por software demora para a 1ª imagem (cenas com muitos mascotes passam de 5 s): só compara depois que ela aparece.
+    await page.waitForFunction(() => document.querySelector(".pg .stagew .cena")?.classList.contains("on3") ?? true, null, { timeout: 20000 }).catch(() => {});
+    await page.waitForTimeout(800);
     const a = await alvo.screenshot();
     await page.waitForTimeout(1000);
     const b = await alvo.screenshot();
-    if (!a.equals(b)) falhar(ctx, "a abertura mudou em 1 s");
+    if (await mudou(page, a, b)) falhar(ctx, "a abertura mudou em 1 s");
   }
   const apagados = await page.evaluate(() => {
     const out = [];

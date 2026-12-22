@@ -163,6 +163,32 @@
       };
     });
 
+    // Função: a tela do celular fixo troca conforme o passo que está no meio da tela e o aparelho gira um pouco.
+    dentro(".passos").forEach(function (caixa) {
+      var passos = $$(".stp", caixa), telas = $$(".pin .sc1", caixa), ph = $(".pin .ph", caixa);
+      if (!passos.length || !telas.length) return;
+      if (!reduz && ph) {
+        var gira = function () {
+          var b = caixa.getBoundingClientRect();
+          var q = Math.max(0, Math.min(1, (innerHeight / 2 - b.top) / b.height)) * passos.length;
+          var w = q - Math.floor(q);
+          ph.style.transform = "rotateY(" + (-20 + Math.sin(q * Math.PI * 2) * 14) + "deg) rotateX(" + (6 - Math.sin(w * Math.PI) * 6) + "deg)";
+        };
+        addEventListener("scroll", gira, { passive: true });
+        gira();
+        fim.push(function () { removeEventListener("scroll", gira); });
+      }
+      if (!("IntersectionObserver" in window)) return;
+      var io = new IntersectionObserver(function (es) {
+        es.forEach(function (e) {
+          if (!e.isIntersecting) return;
+          telas.forEach(function (t, i) { t.classList.toggle("on", i === Number(e.target.dataset.i)); });
+        });
+      }, { rootMargin: "-49% 0px -49% 0px" });
+      passos.forEach(function (x) { io.observe(x); });
+      fim.push(function () { io.disconnect(); });
+    });
+
     // Frase do fecho: acende palavra por palavra.
     dentro(".kar").forEach(function (ka) {
       var ws = $$("i", ka);

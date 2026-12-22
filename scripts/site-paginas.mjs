@@ -6,14 +6,40 @@
  */
 import { readFileSync, writeFileSync } from "node:fs";
 import { fileURLToPath } from "node:url";
-import { PROFISSOES } from "../site/src/conteudo.mjs";
-import { paginaProfissao } from "../site/src/modelo.mjs";
+import { EQUIPES, FUNCOES, ORDEM, PROFISSOES } from "../site/src/conteudo.mjs";
+import { paginaEquipes, paginaFuncao, paginaProfissao } from "../site/src/modelo.mjs";
 
 /** Páginas geradas por este script, na ordem em que entram. Cresce a cada tarefa. */
-export const PAGINAS = [{ slug: "unhas", tipo: "profissao", chave: "unhas" }];
+export const PAGINAS = [
+  { slug: "unhas", tipo: "profissao", chave: "unhas" },
+  { slug: "cabelo", tipo: "profissao", chave: "cabelo" },
+  { slug: "cilios-e-sobrancelhas", tipo: "profissao", chave: "cilios" },
+  { slug: "estetica", tipo: "profissao", chave: "estetica" },
+  { slug: "agendamento-online", tipo: "funcao", chave: "agendamento-online" },
+  { slug: "lembretes-whatsapp", tipo: "funcao", chave: "lembretes" },
+  { slug: "sinal-e-pacotes", tipo: "funcao", chave: "sinal-e-pacotes" },
+  { slug: "financeiro-e-estoque", tipo: "funcao", chave: "financeiro-e-estoque" },
+  { slug: "equipes", tipo: "equipes", chave: "equipes" },
+];
 
 /** Páginas que já existiam e continuam à mão: entram nas listas "Também tem Bubbly para". */
-const ANTIGAS = [{ href: "/barbearia", nome: "Barbearia" }];
+const ANTIGAS = { barbearia: { href: "/barbearia", nome: "Barbearia" } };
+
+/** "Também tem Bubbly para": as profissões na ordem do menu (a barbearia é a página de antes) e Equipes. */
+const profissoesEEquipes = () => [
+  ...ORDEM.map((k) => (ANTIGAS[k] ?? { href: `/${PROFISSOES[k].slug}`, nome: PROFISSOES[k].nome })),
+  { href: "/equipes", nome: EQUIPES.nome },
+];
+
+const SITEMAP = [
+  ["", "monthly", "1.0"],
+  ["barbearia", "monthly", "0.8"],
+  ...PAGINAS.map((p) => [p.slug, "monthly", "0.7"]),
+  ["privacidade", "yearly", "0.4"],
+  ["termos", "yearly", "0.4"],
+];
+const sitemap = () =>
+  `<?xml version="1.0" encoding="UTF-8"?>\n<urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9">\n${SITEMAP.map(([p, f, q]) => `  <url><loc>https://bubbly.app.br/${p}</loc><changefreq>${f}</changefreq><priority>${q}</priority></url>`).join("\n")}\n</urlset>\n`;
 
 const MASCOTES = ["bolha", "franja", "cachos", "gatinho", "rabo", "topete", "polvo", "lenco", "barba"];
 
@@ -31,11 +57,15 @@ function cssMascotes() {
 /** @returns {Map<string, string>} caminho no repositório → conteúdo */
 export function gerar() {
   const saida = new Map();
-  const ja = [...PAGINAS.map((p) => ({ href: `/${p.slug}`, nome: PROFISSOES[p.chave]?.nome })), ...ANTIGAS];
   for (const p of PAGINAS) {
-    const outras = ja.filter((o) => o.href !== `/${p.slug}`);
-    saida.set(`site/public/${p.slug}.html`, paginaProfissao(PROFISSOES[p.chave], outras));
+    const outras = profissoesEEquipes().filter((o) => o.href !== `/${p.slug}`);
+    const html =
+      p.tipo === "profissao" ? paginaProfissao(PROFISSOES[p.chave], outras)
+      : p.tipo === "funcao" ? paginaFuncao(FUNCOES[p.chave], outras)
+      : paginaEquipes(EQUIPES, outras);
+    saida.set(`site/public/${p.slug}.html`, html);
   }
+  saida.set("site/public/sitemap.xml", sitemap());
   saida.set("site/public/css/mascotes.css", cssMascotes());
   return saida;
 }

@@ -6,15 +6,15 @@
 import { readFileSync } from "node:fs";
 
 // Caminhos relativos à raiz do repositório: os scripts e os testes rodam de lá.
-import { PROFISSOES, FUNCOES, ORDEM, R, row, tag } from "./conteudo.mjs";
+import { PROFISSOES, FUNCOES, EQUIPES, ORDEM, R, row, tag } from "./conteudo.mjs";
 
 const MASC = JSON.parse(readFileSync("site/src/mascotes.json", "utf8"));
 const INDEX = readFileSync("site/public/index.html", "utf8");
 
 const SITE = "https://bubbly.app.br";
 const LOGIN = "https://app.bubbly.app.br/login";
-const VERSAO_CSS = 1;
-const VERSAO_JS = 1;
+const VERSAO_CSS = 2;
+const VERSAO_JS = 2;
 
 /* ---------- peças pequenas ---------- */
 
@@ -42,6 +42,10 @@ const kt = (t) =>
 const kar = (t) => `<span class="kar">${t.split(" ").map((w) => `<i>${w}</i>`).join(" ")}</span>`;
 
 const botaoTestar = (classe = "btn p") => `<a class="${classe}" href="${LOGIN}">Testar grátis</a>`;
+
+// O plano Empresa não está à venda (plans.json): a página de equipes leva ao WhatsApp, nunca ao cadastro.
+const WHATSAPP_EQUIPES = `https://wa.me/5512992184940?text=${encodeURIComponent("Oi! Quero saber do plano para equipes.")}`;
+const botaoWhatsApp = (classe = "btn p") => `<a class="${classe}" href="${WHATSAPP_EQUIPES}">Falar no WhatsApp</a>`;
 
 /* ---------- seções ---------- */
 
@@ -71,7 +75,7 @@ export function secaoDia(p, id) {
 /** Caderno x Bubbly: começa nos dois lados, a pessoa arrasta para comparar. */
 export function secaoCaderno(p) {
   return `<section class="pg cmpx" id="caderno"><h2>Do caderno para o Bubbly, no mesmo dia.</h2><div class="cs"><div class="note">${p.note.map((n) => `<p>${n}</p>`).join("")}</div><div class="appx"><div class="list">${p.app
-    .map((a) => row(a[0], a[1], tag(a[2], /atras/.test(a[2]))))
+    .map((a) => row(a[0], a[1], tag(a[2], /atras|precisa/i.test(a[2]))))
     .join("")}</div></div><input type="range" min="0" max="100" value="50" aria-label="Comparar o caderno com o Bubbly"><span class="h" aria-hidden="true"></span></div></section>`;
 }
 
@@ -91,7 +95,8 @@ function secaoCartoes(p) {
 }
 
 function secaoFecho(p, outras) {
-  return `<section class="pg fecho"><div class="m3 fim3" data-p3="${p.mascote}" data-w="1">${masc(p.mascote)}</div><h2>${kar(p.end)}</h2>${botaoTestar("btn")}<nav class="others" aria-label="Outras páginas"><p>Também tem Bubbly para</p><div>${outras
+  const botao = p.chave === "equipes" ? botaoWhatsApp("btn") : botaoTestar("btn");
+  return `<section class="pg fecho"><div class="m3 fim3" data-p3="${p.mascote}" data-w="1">${masc(p.mascote)}</div><h2>${kar(p.end)}</h2>${botao}<nav class="others" aria-label="Outras páginas"><p>Também tem Bubbly para</p><div>${outras
     .map((o) => `<a href="${o.href}">${o.nome}</a>`)
     .join("")}</div></nav></section>`;
 }
@@ -200,10 +205,24 @@ export function paginaProfissao(p, outras = []) {
   return pagina({ p, corpo });
 }
 
-export function paginaFuncao() {
-  throw new Error("paginaFuncao: vem na tarefa 5");
+/**
+ * Página de uma função (agendamento, lembretes, sinal, financeiro). Ordem: abertura, passos com o celular fixo, fatos, fecho.
+ * O celular só aparece ao lado a partir de 861 px; no celular cada passo traz a sua própria tela.
+ */
+export function paginaFuncao(f, outras = []) {
+  uid = 0;
+  const abertura = `<section class="pg hero fnh"><div><h1>${kt(f.h)}</h1><p class="lead">${f.s}</p><div class="acoes">${botaoTestar()}</div></div>${palco(f)}</section>`;
+  const passos = `<section class="pg passos"><ol class="col">${f.st
+    .map((s, i) => `<li class="stp" data-i="${i}"><h2>${s[0]}</h2><p>${s[1]}</p><div class="ph" aria-hidden="true"><div class="sc1 on">${s[2]}</div></div></li>`)
+    .join("")}</ol><div class="pin" aria-hidden="true"><div class="ph">${f.st.map((s, i) => `<div class="sc1${i ? "" : " on"}">${s[2]}</div>`).join("")}</div></div></section>`;
+  const fatos = `<ul class="pg facts">${f.f.map((x) => `<li><b>${x[0]}</b><span>${x[1]}</span></li>`).join("")}</ul>`;
+  return pagina({ p: f, corpo: [abertura, passos, fatos, secaoFecho(f, outras)].join("\n") });
 }
 
-export function paginaEquipes() {
-  throw new Error("paginaEquipes: vem na tarefa 5");
+/** Equipes: plano Empresa, sempre "Em breve" enquanto `available` for falso em plans.json. */
+export function paginaEquipes(e, outras = []) {
+  uid = 0;
+  const abertura = `<section class="pg hero"><div><span class="soon">Em breve</span><h1>${kt(e.h)}</h1><p class="lead">${e.s}</p><div class="acoes">${botaoWhatsApp()}</div></div>${palco(e)}</section>`;
+  const fatos = `<ul class="pg facts">${e.f.map((x) => `<li><b>${x[0]}</b><span>${x[1]}</span></li>`).join("")}</ul>`;
+  return pagina({ p: e, corpo: [abertura, fatos, secaoFecho(e, outras)].join("\n") });
 }
