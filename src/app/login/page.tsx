@@ -5,8 +5,9 @@ import { cookies, headers } from "next/headers";
 import { SEG_COOKIE, loginMascot } from "@/lib/segment-device";
 import { MascotSync } from "@/components/brand/MascotSync";
 import { PRIVACY_URL, SITE_URL, TERMS_URL } from "@/lib/legal";
+import { PlayBadge } from "@/features/install/PlayBadge";
 import { AndroidGate } from "@/features/install/AndroidGate";
-import { shouldOfferStore } from "@/features/install/android-gate";
+import { shouldOfferStore, showLoginBadge } from "@/features/install/android-gate";
 import { INVITE_COOKIE } from "@/features/team/invite";
 import { LaunchNotice } from "@/features/launch/LaunchNotice";
 import { LoginForm } from "./LoginForm";
@@ -37,8 +38,9 @@ async function Login({ searchParams }: Pick<PageProps<"/login">, "searchParams">
   const jar = await cookies();
   const mascot = loginMascot(typeof seg === "string" ? seg : jar.get(SEG_COOKIE)?.value);
   // Android no navegador vê "Baixe o Bubbly" antes do formulário (a regra está em shouldOfferStore)
+  const userAgent = (await headers()).get("user-agent") ?? "";
   const offerStore = shouldOfferStore({
-    userAgent: (await headers()).get("user-agent") ?? "",
+    userAgent,
     params,
     hasInvite: jar.has(INVITE_COOKIE),
   });
@@ -63,6 +65,8 @@ async function Login({ searchParams }: Pick<PageProps<"/login">, "searchParams">
               Termos de uso
             </a>
           </nav>
+          {/* Discreto, no fim da página (um só lugar, em todos os passos do formulário). Fora do iPhone e do app da loja */}
+          {showLoginBadge(userAgent) ? <PlayBadge width={150} className="mx-auto block w-fit pb-2" /> : null}
         </LoginForm>
       </main>
     </AndroidGate>

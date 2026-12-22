@@ -15,3 +15,8 @@ export function shouldOfferStore(input: { userAgent: string; params: Params; has
   if (hasInvite) return false;
   return !FORM_PARAMS.some((key) => params[key] !== undefined);
 }
+
+/** Selo "Disponível no Google Play" no fim da login: computador e Android no navegador; nunca no iPhone nem no app da loja. */
+export function showLoginBadge(userAgent: string): boolean {
+  return !isNativeShell(userAgent) && detectPlatform(userAgent, 0) !== "ios";
+}

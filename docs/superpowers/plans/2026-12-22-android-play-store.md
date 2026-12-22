@@ -1,5 +1,7 @@
 # Android na Play Store Implementation Plan
 
+> **Nota (22/12, decisão do Fernando):** o selo saiu do topo e da chamada final do site (fica só no rodapé) e `loja.js`/`data-loja` foram removidos: Entrar e Testar grátis seguem para a login. Na login o selo foi para o fim da página. Os passos abaixo são o histórico; vale o desenho em `specs/2026-12-22-android-play-store-design.md`.
+
 > **For agentic workers:** REQUIRED SUB-SKILL: Use superpowers:subagent-driven-development or superpowers:executing-plans to implement this plan task-by-task. Steps use checkbox (`- [ ]`) syntax for tracking.
 
 **Goal:** Levar quem usa Android ao app da Play Store e avisar quando o app instalado estiver antigo demais.

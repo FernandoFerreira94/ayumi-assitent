@@ -30,13 +30,13 @@ O app Android está publicado (`br.app.bubbly`). Quem usa Android deve chegar a 
 - "Contratar" do site continua indo à login. A escolha do plano já fica em cookie e sobrevive ao "Continuar pelo navegador".
 
 ### 2. Site
-- No Android, "Entrar", "Testar grátis" e "Começar grátis" vão direto à Play Store. Sem JavaScript, vão à login, que mostra a tela acima.
-- Selo oficial em português: salão e barbearia no topo, na chamada final e no rodapé; Privacidade e Termos só no rodapé. Aparece em todos os aparelhos.
+- No Android, "Entrar", "Testar grátis" e "Começar grátis" seguem para a login, que mostra a tela acima (decisão de 22/12 do Fernando: o link direto à loja saiu, `loja.js` removido).
+- Selo oficial em português só no rodapé de salão, barbearia, Privacidade e Termos (decisão de 22/12 do Fernando: sai do topo e da chamada final). Aparece em todos os aparelhos.
 - Substitui os links de texto do PR 458, na mesma branch.
 
 ### 3. Dentro do sistema, pelo navegador
 - Android: folha de instalar, primeiro acesso e cadastro do profissional mostram o selo no lugar do passo a passo. Vale também no navegador do Instagram.
-- Computador: a login mostra o selo, sem bloquear. A folha mostra os passos do iPhone e o selo para Android.
+- Computador: a login mostra o selo no fim da página (depois de Voltar ao site/Privacidade/Termos), sem bloquear; o mesmo no Android depois de "Continuar pelo navegador"; no iPhone não aparece (decisão de 22/12). A folha mostra os passos do iPhone e o selo para Android.
 - iPhone: igual a hoje.
 
 ### 4. App instalado antigo demais

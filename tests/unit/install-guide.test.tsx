@@ -53,19 +53,36 @@ describe("folha de instalar", () => {
   });
 });
 
-describe("botão da login", () => {
-  it("login no computador mostra o selo sem abrir nada", () => {
+describe("botão da login (compact)", () => {
+  // O selo da login fica no fim da página (page.tsx); abaixo de "Criar conta" só o que já havia na main
+  it("computador: só o botão dos passos, sem selo", () => {
     renderGuide({ platform: "other", canPrompt: false }, { compact: true });
-    expect(screen.getByRole("link", { name: BADGE })).toBeTruthy();
+    expect(screen.queryByRole("link", { name: BADGE })).toBeNull();
     expect(screen.getByRole("button", { name: "Como instalar o app no celular" })).toBeTruthy();
   });
-  it("Android fora da folha: só o selo", () => {
-    renderGuide({ platform: "android", canPrompt: false }, { compact: true });
-    expect(screen.getByRole("link", { name: BADGE })).toBeTruthy();
-    expect(screen.queryByRole("button")).toBeNull();
+  it("Android: nada", () => {
+    const { container } = renderGuide({ platform: "android", canPrompt: false }, { compact: true });
+    expect(container.innerHTML).toBe("");
   });
   it("iPhone: só o botão que abre o passo a passo", () => {
     renderGuide({ platform: "ios", canPrompt: false }, { compact: true });
+    expect(screen.queryByRole("link", { name: BADGE })).toBeNull();
+    expect(screen.getByRole("button", { name: "Como instalar o app no celular" })).toBeTruthy();
+  });
+});
+
+describe("botão dos ajustes (sem compact)", () => {
+  it("Android: o selo", () => {
+    renderGuide({ platform: "android", canPrompt: false });
+    expect(screen.getByRole("link", { name: BADGE })).toBeTruthy();
+  });
+  it("computador: selo e botão dos passos", () => {
+    renderGuide({ platform: "other", canPrompt: false });
+    expect(screen.getByRole("link", { name: BADGE })).toBeTruthy();
+    expect(screen.getByRole("button", { name: "Como instalar o app no celular" })).toBeTruthy();
+  });
+  it("iPhone: só o botão", () => {
+    renderGuide({ platform: "ios", canPrompt: false });
     expect(screen.queryByRole("link", { name: BADGE })).toBeNull();
     expect(screen.getByRole("button", { name: "Como instalar o app no celular" })).toBeTruthy();
   });

@@ -142,8 +142,8 @@ export function InstallSheet({
 export function InstallGuide({ compact = false }: { compact?: boolean }) {
   const install = useInstall();
   if (!install) return null;
-  // Android não tem o que ensinar: baixa pela loja
-  if (install.platform === "android") return <PlayBadge width={compact ? 200 : 240} className="mx-auto block w-fit" />;
+  // Android não tem o que ensinar: baixa pela loja. Na login (compact) o selo mora no fim da página.
+  if (install.platform === "android") return compact ? null : <PlayBadge width={240} className="mx-auto block w-fit" />;
   const trigger = (
     <InstallSheet install={install}>
       <Drawer.Trigger
@@ -157,8 +157,8 @@ export function InstallGuide({ compact = false }: { compact?: boolean }) {
       </Drawer.Trigger>
     </InstallSheet>
   );
-  // Computador: o selo já à vista, acima do botão dos passos do iPhone
-  if (install.platform !== "other") return trigger;
+  // Computador nos ajustes: o selo já à vista, acima do botão dos passos do iPhone
+  if (compact || install.platform !== "other") return trigger;
   return (
     <div className="grid justify-items-center gap-1">
       <PlayBadge width={150} />

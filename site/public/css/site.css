@@ -55,7 +55,3 @@ a{color:inherit}
 .play{display:inline-block;line-height:0;text-decoration:none}
 .play img{display:block;height:72px;width:auto}
 .ft-brand .play img,.lg-foot .play img{height:60px}
-/* No topo o selo entra na fileira dos botões; a margem negativa tira a folga transparente da arte (11,6% da altura em cima e embaixo), para o respiro ser o mesmo dos botões */
-.ctas .play{--ph:72px;margin-block:calc(var(--ph)*-.116);align-self:center}
-.ctas .play img{height:var(--ph)}
-@media(max-width:600px){.ctas .play{--ph:56px}.ctas .btn-glass{order:1}}

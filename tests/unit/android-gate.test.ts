@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { shouldOfferStore } from "@/features/install/android-gate";
+import { shouldOfferStore, showLoginBadge } from "@/features/install/android-gate";
 
 const IPHONE =
   "Mozilla/5.0 (iPhone; CPU iPhone OS 18_0 like Mac OS X) AppleWebKit/605.1.15 Version/18.0 Mobile/15E148 Safari/604.1";
@@ -21,5 +21,14 @@ describe("shouldOfferStore (a login mostra a tela da Play Store?)", () => {
   );
   it.each(["criar", "plano", "seg", "sessao"])("?%s ainda oferece a loja", (k) =>
     expect(shouldOfferStore({ ...base, params: { [k]: "1" } })).toBe(true),
+  );
+});
+
+describe("showLoginBadge (selo no fim da login)", () => {
+  it.each([ANDROID, WINDOWS, `${ANDROID} Instagram 300.0`])("aparece em %s", (userAgent) =>
+    expect(showLoginBadge(userAgent)).toBe(true),
+  );
+  it.each([IPHONE, `${ANDROID} BubblyApp/0.1`])("não aparece em %s", (userAgent) =>
+    expect(showLoginBadge(userAgent)).toBe(false),
   );
 });
