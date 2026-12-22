@@ -2,7 +2,6 @@
 import { readFileSync } from "node:fs";
 import { gzipSync } from "node:zlib";
 import { describe, expect, it } from "vitest";
-// @ts-expect-error módulo .mjs sem tipos
 import { buildBundle } from "../../scripts/site-3d.mjs";
 
 describe("motor 3D do site", () => {
