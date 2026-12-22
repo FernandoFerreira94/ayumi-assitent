@@ -1,0 +1,72 @@
+import { render, screen } from "@testing-library/react";
+import { beforeEach, describe, expect, it, vi } from "vitest";
+import { InstallGuide, InstallSheet } from "@/features/install/InstallGuide";
+import type { InstallState } from "@/features/install/useInstall";
+
+// A folha usa vaul; jsdom não tem matchMedia
+window.matchMedia ??= ((q: string) =>
+  ({
+    matches: false,
+    media: q,
+    addEventListener() {},
+    removeEventListener() {},
+  }) as unknown as MediaQueryList) as typeof window.matchMedia;
+
+let current: InstallState | null = null;
+vi.mock("@/features/install/useInstall", () => ({ useInstall: () => current }));
+
+type Setup = Pick<InstallState, "platform" | "canPrompt">;
+const state = ({ platform, canPrompt }: Setup): InstallState => ({ platform, canPrompt, prompt: async () => {} });
+const renderSheet = (s: Setup) => render(<InstallSheet install={state(s)} open onOpenChange={() => {}} />);
+const renderGuide = (s: Setup, props: { compact?: boolean } = {}) => {
+  current = state(s);
+  return render(<InstallGuide {...props} />);
+};
+
+const BADGE = "Disponível no Google Play";
+
+beforeEach(() => {
+  current = null;
+});
+
+describe("folha de instalar", () => {
+  it("Android: a folha tem o selo e nenhum passo a passo", () => {
+    renderSheet({ platform: "android", canPrompt: true });
+    expect(screen.getByRole("dialog", { name: "Baixe o Bubbly" })).toBeTruthy();
+    expect(screen.getByRole("link", { name: BADGE })).toBeTruthy();
+    expect(screen.queryByText("Instalar agora")).toBeNull();
+    expect(screen.queryByText(/Adicionar à tela inicial/)).toBeNull();
+  });
+  it("iPhone: passo a passo do Safari, sem selo", () => {
+    renderSheet({ platform: "ios", canPrompt: false });
+    expect(screen.getByText("Adicionar à Tela de Início")).toBeTruthy();
+    expect(screen.queryByRole("link", { name: BADGE })).toBeNull();
+  });
+  it("computador: passos do iPhone e selo para Android", () => {
+    renderSheet({ platform: "other", canPrompt: false });
+    expect(screen.getByText("Adicionar à Tela de Início")).toBeTruthy();
+    expect(screen.getByRole("link", { name: BADGE })).toBeTruthy();
+  });
+  it("computador com instalador do Chrome ainda oferece Instalar agora", () => {
+    renderSheet({ platform: "other", canPrompt: true });
+    expect(screen.getByText("Instalar agora")).toBeTruthy();
+  });
+});
+
+describe("botão da login", () => {
+  it("login no computador mostra o selo sem abrir nada", () => {
+    renderGuide({ platform: "other", canPrompt: false }, { compact: true });
+    expect(screen.getByRole("link", { name: BADGE })).toBeTruthy();
+    expect(screen.getByRole("button", { name: "Como instalar o app no celular" })).toBeTruthy();
+  });
+  it("Android fora da folha: só o selo", () => {
+    renderGuide({ platform: "android", canPrompt: false }, { compact: true });
+    expect(screen.getByRole("link", { name: BADGE })).toBeTruthy();
+    expect(screen.queryByRole("button")).toBeNull();
+  });
+  it("iPhone: só o botão que abre o passo a passo", () => {
+    renderGuide({ platform: "ios", canPrompt: false }, { compact: true });
+    expect(screen.queryByRole("link", { name: BADGE })).toBeNull();
+    expect(screen.getByRole("button", { name: "Como instalar o app no celular" })).toBeTruthy();
+  });
+});

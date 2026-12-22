@@ -75,3 +75,11 @@ test("app da loja (BubblyApp) não vê a tela da Play Store", async ({ browser }
   await expect(page.getByRole("heading", { name: "Baixe o Bubbly" })).toHaveCount(0);
   await context.close();
 });
+
+test("depois de continuar, a login só tem o selo, sem o passo a passo de instalar", async ({ page }) => {
+  await page.goto("/login");
+  await page.getByRole("button", { name: "Continuar pelo navegador" }).click();
+  await expect(page.getByRole("button", { name: "Entrar com Google" })).toBeVisible();
+  await expect(page.getByRole("link", { name: "Disponível no Google Play" })).toBeVisible();
+  await expect(page.getByRole("button", { name: "Como instalar o app no celular" })).toHaveCount(0);
+});
