@@ -1,10 +1,10 @@
-import { notifyAdmins } from "@/features/admin/alerts";
+import { supportHumanAlert } from "@/features/admin/alerts-text";
+import { notifyOwner } from "@/features/admin/notify-owner";
 import { handleBolha } from "@/features/bolha/handle";
 import { anthropicBolha } from "@/features/bolha/reply";
 import { dbBolhaStore } from "@/features/bolha/store";
 import { parseUpsert } from "@/features/messaging/replies";
 import { isValidWebhookToken } from "@/features/messaging/webhook-url";
-import { pushFromEnv } from "@/features/push/webpush";
 import { dbSupportDeps } from "@/features/suporte-ia/store";
 import { getSupportAgentEnabled } from "@/features/support/contact";
 import { supportMessaging } from "@/features/support/messaging";
@@ -31,7 +31,6 @@ export async function POST(req: Request) {
   if (!msg) return Response.json({ ok: true, ignored: true });
   const port = supportMessaging();
   if (!port) return Response.json({ ok: false }, { status: 503 });
-  const push = pushFromEnv();
   try {
     // Chave ligada em Admin › Suporte; lida a cada mensagem para desligar na hora, sem deploy
     const support = (await getSupportAgentEnabled()) ? dbSupportDeps() : undefined;
@@ -39,15 +38,9 @@ export async function POST(req: Request) {
       store: dbBolhaStore(),
       port,
       ask,
-      // Sem telefone nem texto no push: quem abre vê a conversa na Evolution
-      notifyHuman: async () => {
-        if (push)
-          await notifyAdmins(push, {
-            title: "Suporte da Bubbly",
-            body: "Alguém quer falar com uma pessoa no WhatsApp da Bubbly.",
-            url: "/admin",
-            tag: "bolha-human",
-          });
+      // Sem telefone nem texto: o tópico do ntfy é público; o dono vê a conversa em /admin/suporte
+      notifyHuman: async (_phone, _text, reason) => {
+        await notifyOwner(supportHumanAlert(reason), { tags: "speech_balloon", priority: "high" });
       },
       videos: {
         simples: process.env.BOLHA_VIDEO_SIMPLES_URL || undefined,

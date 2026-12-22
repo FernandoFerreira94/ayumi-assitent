@@ -251,7 +251,7 @@ describe("handleBolha", () => {
     s.contacts.get(PHONE)!.humanUntil = new Date(NOW.getTime() + 60_000);
     expect((await handleBolha(inbound("alguém aí?"), s.deps)).reason).toBe("human");
     expect(s.sendText).not.toHaveBeenCalled();
-    expect(s.notifyHuman).toHaveBeenCalledWith(PHONE, "alguém aí?");
+    expect(s.notifyHuman).toHaveBeenCalledWith(PHONE, "alguém aí?", "esperando");
   });
 
   it.each(["atendente", "6"])("%s chama uma pessoa por 12 h", async (t) => {
@@ -335,7 +335,22 @@ describe("handleBolha", () => {
     await handleBolha(inbound("vocês emitem boleto para CNPJ?"), s.deps);
     expect(s.sent()).toEqual(["Vou chamar alguém da equipe!"]);
     expect(s.contacts.get(PHONE)!.humanUntil).not.toBeNull();
-    expect(s.notifyHuman).toHaveBeenCalled();
+    expect(s.notifyHuman).toHaveBeenCalledWith(PHONE, "vocês emitem boleto para CNPJ?", "nao_sei");
+  });
+
+  it("pedido de atendente avisa com o motivo pediu_pessoa", async () => {
+    const s = setup();
+    await warm(s);
+    await handleBolha(inbound("quero falar com um atendente"), s.deps);
+    expect(s.notifyHuman).toHaveBeenCalledWith(PHONE, "quero falar com um atendente", "pediu_pessoa");
+  });
+
+  it("durante o silêncio, a pessoa que escreve de novo avisa com o motivo esperando", async () => {
+    const s = setup();
+    await warm(s);
+    s.contacts.get(PHONE)!.humanUntil = new Date(NOW.getTime() + 60_000);
+    await handleBolha(inbound("alô?"), s.deps);
+    expect(s.notifyHuman).toHaveBeenCalledWith(PHONE, "alô?", "esperando");
   });
 
   it("resposta da IA fica gravada como ai (conta no limite)", async () => {
@@ -397,7 +412,7 @@ describe("handleBolha com a IA de suporte", () => {
       await warm(s);
       s.run.mockResolvedValue({ output: { kind: "template", id, fields: {} } });
       await handleBolha(inbound("oie"), s.deps);
-      expect(s.notifyHuman).toHaveBeenCalledWith(PHONE, "oie");
+      expect(s.notifyHuman).toHaveBeenCalledWith(PHONE, "oie", "falha");
       expect(s.contacts.get(PHONE)!.humanUntil).toBeFalsy();
     },
   );
@@ -408,7 +423,15 @@ describe("handleBolha com a IA de suporte", () => {
     s.run.mockResolvedValue({ output: { kind: "handoff", reason: "cancelamento", summary: "Quer cancelar o plano" } });
     await handleBolha(inbound("quero cancelar"), s.deps);
     expect(s.sent()).toEqual([renderTemplate("passei_para_equipe", {})]);
-    expect(s.notifyHuman).toHaveBeenCalledWith(PHONE, "Quer cancelar o plano");
+    expect(s.notifyHuman).toHaveBeenCalledWith(PHONE, "Quer cancelar o plano", "cancelamento");
+  });
+
+  it("handoff com o motivo novo complicou passa o motivo ao aviso", async () => {
+    const s = withSupport({ kind: "reply", text: "Oi!" });
+    await warm(s);
+    s.run.mockResolvedValue({ output: { kind: "handoff", reason: "complicou", summary: "Irritada" } });
+    await handleBolha(inbound("já é a terceira vez!"), s.deps);
+    expect(s.notifyHuman).toHaveBeenCalledWith(PHONE, "Irritada", "complicou");
     expect(s.contacts.get(PHONE)!.humanUntil).toEqual(new Date(NOW.getTime() + 12 * 3600_000));
   });
 

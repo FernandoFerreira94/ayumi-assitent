@@ -12,7 +12,7 @@ import type { TemplateId } from "./types";
  * com uma de três saídas: `template` (o código monta o texto), `reply` (texto curto) ou `handoff` (equipe assume).
  * Qualquer falha (rede, formato, limite) vira o template `fallback_humano`: nunca volta ao menu numerado.
  */
-export const PROMPT_VERSION = "suporte-v2";
+export const PROMPT_VERSION = "suporte-v3";
 const MODEL = "claude-haiku-5-5";
 const MAX_TOKENS = 400;
 const TIMEOUT_MS = 8_000;
@@ -30,7 +30,8 @@ export type HandoffReason =
   | "bug"
   | "reclamacao"
   | "pediu_pessoa"
-  | "nao_sei";
+  | "nao_sei"
+  | "complicou";
 
 const HANDOFF_REASONS: ReadonlySet<string> = new Set<HandoffReason>([
   "dinheiro",
@@ -41,6 +42,7 @@ const HANDOFF_REASONS: ReadonlySet<string> = new Set<HandoffReason>([
   "reclamacao",
   "pediu_pessoa",
   "nao_sei",
+  "complicou",
 ]);
 
 export type AgentOutput =
@@ -143,7 +145,8 @@ Regras:
 - Profissional da equipe não vê plano nem pagamento: diga que isso é com a dona ou o dono do estúdio.
 - Você não muda plano, não cancela, não reembolsa, não exclui nada. Use handoff com o motivo:
   dinheiro (cobrança, valor, pagamento com problema), cancelamento, exclusao (apagar conta ou dados), reembolso,
-  bug (algo quebrado no app), reclamacao, pediu_pessoa (quer falar com alguém), nao_sei (não sabe resolver).
+  bug (algo quebrado no app), reclamacao, pediu_pessoa (quer falar com alguém), nao_sei (não sabe resolver),
+  complicou (pessoa irritada, repetindo a mesma dúvida, ou a sua orientação já não resolveu duas vezes: não insista, passe para a equipe).
 - Nunca cite nome de pessoa da equipe: diga "alguém da equipe".
 - Pessoa não identificada que diz ter conta: template pedir_email; com o e-mail, iniciar_vinculo_email e depois template codigo_enviado; com o código, confirmar_codigo.
 - No máximo ${MAX_TOOL_CALLS} ferramentas por mensagem.

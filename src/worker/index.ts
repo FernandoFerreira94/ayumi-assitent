@@ -13,7 +13,7 @@ import { runRecurringExpenses } from "@/features/finance/recurring-run";
 import { runFixedSlots } from "@/features/fixed-slots/run";
 import { collectDigest, notifyAdmins } from "@/features/admin/alerts";
 import { digestAlert, supportWaAlert } from "@/features/admin/alerts-text";
-import { sendNtfy } from "@/features/admin/ntfy";
+import { notifyOwner } from "@/features/admin/notify-owner";
 import { SUPPORT_INSTANCE } from "@/features/support/wa-instance";
 import { createSupportWatch } from "@/features/suporte-ia/watch";
 import { adminIds } from "@/features/admin/access";
@@ -184,12 +184,10 @@ async function main() {
     const checkSupport = createSupportWatch({
       state: () => evolution.state(SUPPORT_INSTANCE),
       notify: async (kind) => {
-        const payload = supportWaAlert(kind);
-        const push = pushFromEnv();
-        const [ntfy, pushed] = await Promise.all([
-          sendNtfy(payload, undefined, undefined, kind === "up" ? { tags: "white_check_mark" } : { tags: "rotating_light", priority: "high" }),
-          push ? notifyAdmins(push, payload).then((r) => r.sent > 0, () => false) : false,
-        ]);
+        const { ntfy, pushed } = await notifyOwner(
+          supportWaAlert(kind),
+          kind === "up" ? { tags: "white_check_mark" } : { tags: "rotating_light", priority: "high" },
+        );
         log({ level: ntfy || pushed ? "info" : "error", msg: "support_wa_alert", kind, ntfy, pushed });
         return ntfy || pushed;
       },
