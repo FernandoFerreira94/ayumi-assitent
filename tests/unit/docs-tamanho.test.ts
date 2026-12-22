@@ -66,3 +66,29 @@ describe("tamanho e links dos textos", () => {
     expect(soltos).toEqual([]);
   });
 });
+
+// Trava o mapa: funcionalidade ou job novo tem que entrar no índice que a IA lê antes do código.
+describe("mapa do projeto completo", () => {
+  const ler = (arquivo: string) => readFileSync(join(raiz, arquivo), "utf8");
+  const features = readdirSync(join(raiz, "src/features"), { withFileTypes: true })
+    .filter((e) => e.isDirectory())
+    .map((e) => e.name);
+
+  it("toda pasta de src/features aparece no README", () => {
+    const mapa = ler(`${MODULOS}/README.md`);
+    expect(features.filter((f) => !mapa.includes(`features/${f}\``))).toEqual([]);
+  });
+
+  it("toda pasta de src/features tem linha na matriz de ligações", () => {
+    const ligacoes = ler(`${MODULOS}/_ligacoes.md`);
+    expect(features.filter((f) => !new RegExp(`^\\| [^|]*\\b${f}\\b`, "m").test(ligacoes))).toEqual([]);
+  });
+
+  it("toda fila agendada do worker está na tabela de jobs", () => {
+    const filas = [...ler("src/worker/index.ts").matchAll(/^const (\w*QUEUE) = "([\w-]+)"/gm)]
+      .filter(([, nome]) => ler("src/worker/index.ts").includes(`boss.schedule(${nome},`))
+      .map((m) => m[2]);
+    const ligacoes = ler(`${MODULOS}/_ligacoes.md`);
+    expect(filas.filter((f) => !ligacoes.includes(`| \`${f}\` |`))).toEqual([]);
+  });
+});

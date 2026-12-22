@@ -4,41 +4,63 @@ Leia quando a mudança cruza módulos, muda assinatura usada por outra feature o
 
 ## Matriz de ligações (imports entre features)
 
-Gerada por varredura de `@/features/*`. "Usa" = depende de; "Usado por" = quem quebra se a assinatura mudar.
+Gerada por varredura dos imports de `@/features/*` (`api` = rotas em `app/api`). "Usa" = depende de; "Usado por" = quem quebra se a assinatura mudar (telas não entram). "Tabelas" = o que a feature importa do `schema.ts`.
 
-| Feature | Usa | Usado por (além das telas) | Tabelas |
+| Feature | Usa | Usado por | Tabelas |
 | --- | --- | --- | --- |
-| appointments | blocks, calendar, clients, google, hours, messaging, services, whatsapp | calendar, clients, finance, google, hours, messaging, push, shell, nav | appointments, appointment_services, clients, services, blocks |
-| blocks | — | appointments, hours | blocks, appointments |
-| calendar | appointments, hours | appointments | appointments |
-| clients | appointments, messaging | appointments | clients, appointments |
-| contacts | google | — | clients |
-| returns | appointments, blocks, hours | appointments (AppointmentCard, setStatus) | appointments (return_due_on, return_skipped_at), services (return_days) |
-| finance | appointments | products (`insertExpense`, `monthRange`) | appointments, expenses, recurring_expenses |
-| products | finance, blocks, salon (tipo) | nav | products, stock_moves, expenses (compra lançada) |
-| google | appointments | appointments, contacts, shell | tenants, appointments, blocks, clients |
-| calendar-feed | appointments | ajustes, appointments (DaySchedule), vagas | tenants (calendar_token_hash, calendar_hide_names, icloud_calendar_url), appointments, blocks (source icloud, external_uid, converted_at), clients, services |
-| hours | appointments, blocks, services | appointments, calendar, owner-notices | working_hours, slot_lists, blocks |
-| messaging | appointments, push, reminders | appointments, clients, notifications, reminders, shell, whatsapp, webhook, worker | messages, appointments, clients, tenants |
-| notifications | messaging | nav (sino) | messages (via messaging) |
-| owner-notices | hours, push | worker, brand | owner_notices, push_subscriptions, appointments, blocks |
-| push | appointments | messaging, owner-notices, reminders, webhook, worker | push_subscriptions |
-| reminders | messaging, push | messaging, nav, worker | appointments, tenants (configs) |
-| salon | — | ajustes, perfil | tenants |
-| services | — | appointments, hours | services, service_categories |
-| shell | appointments, google, messaging, whatsapp | nav, ajustes | — |
-| tour / install / update | — | layout, ajustes, login | — |
-| support | admin (guard, audit, alerts), push | telas agenda, ajustes, admin | support_messages, platform_notices, platform_notice_dismissals |
-| wallet | appointments (tipo PaymentMethod, pricing) | appointments (core: pacote e promoção; BookingSteps), settings (summary) | client_ledger, tenants (política), package_templates, client_packages, promotions, appointments.promotion_id |
-| whatsapp | messaging | appointments, shell | tenants (instância) |
-| admin | messaging, push, support | telas admin, nav (`isAdmin`), `lib/auth`, retention, support, worker | admin_audit_log, leitura de todas as tabelas como dono do banco |
-| native | install | layout, login, `.well-known`, `api/native-auth`, clients, contacts | verification (código de uso único do Better Auth) |
-| billing | payments (assinatura `verifyMpSignature`, erros do gateway) | worker, webhook `api/billing/mercadopago`, admin (em andamento), settings (seção Plano, em andamento) | billing_subscriptions, billing_payments, billing_events |
-| retention | admin | worker | access_log, messages, admin_audit_log, admin_step_up |
-| management | team (comissão, papéis), hours, clients (retornos), salon (features), settings (`hoursSummary`) | nav (menu), telas gestao/meus-numeros/imprimir, `api/gestao/planilha` | appointments, appointment_services, blocks, working_hours, professionals, clients, tenant_features (só leitura) |
-| atalhos | appointments, dashboard (rules) | rotas da API | api_tokens, appointments (leitura) |
-| widget | atalhos (token, `loadRows`, limite), team (`membershipOf`, `listProfessionals`) | native (`WidgetLink`), rota `api/v1/widget/agenda` | api_tokens (escopo `widget`), appointments (leitura) |
-| auth | — | `lib/auth`, tela `redefinir-senha` | tabelas do Better Auth |
+| admin | billing, messaging, payments, push, support | api, billing, launch, messaging, suporte-ia, support, worker | billing_courtesy_grants, billing_subscriptions, tenants |
+| appointments | blocks, calendar, calendar-feed, clients, consumption, fichas, finance, fixed-slots, google, hours, management, messaging, owner-notices, payments, reminders, reschedule-offers, returns, services, team, waitlist, wallet, whatsapp | atalhos, blocks, calendar, calendar-feed, clients, consumption, dashboard, deposit-proofs, finance, fixed-slots, google, hours, messaging, notifications, payments, public-booking, push, reminders, reschedule-offers, returns, salon, search, services, shell, team, waitlist, wallet, worker | appointment_services, appointments, client_ledger, clients, fixed_slots, messages, payments_online, professionals, reschedule_offers, services, tenants |
+| atalhos | appointments | api, widget | api_tokens |
+| auth | welcome | welcome | — |
+| billing | admin, google, messaging, payments, push, salon, suporte-ia, team | admin, api, settings, shell, team, whatsapp, worker | billing_courtesy_grants, billing_events, billing_payments, billing_receiver, billing_subscriptions, professionals, tenants |
+| blocks | appointments, calendar-feed, google, team | appointments, consumption, dashboard, fixed-slots, hours, products, public-booking, returns, services, waitlist, wallet | appointments, blocks |
+| bolha | messaging, suporte-ia | api, retention, suporte-ia | — |
+| broadcasts | messaging, team | reminders | appointments, broadcast_recipients, broadcasts, clients, messages, professionals, tenants |
+| calendar | appointments, hours, team | appointments, dashboard | blocks |
+| calendar-feed | appointments, install, salon, team | api, appointments, blocks, google, payments, settings, team | appointments, blocks, clients, icloud_calendars, professionals, services, tenants |
+| clients | appointments, fichas, fixed-slots, messaging, native, returns, salon, services, team, waitlist, wallet, whatsapp | api, appointments, contacts, dashboard, fixed-slots, management, messaging, native, owner-notices, wallet, worker | appointments, birthday_gifts, birthday_sends, client_ledger, client_packages, client_profile_links, clients, deposit_proofs, messages, professionals, profile_link_attempts, promotions, services, tenants, unclear_replies |
+| consumption | appointments, blocks, google, products, team | appointments, services | appointment_products, appointments, clients, products, service_products, services, stock_moves |
+| contacts | clients, google, install, native, onboarding, push, team | google, native, notifications, onboarding, team | clients, contact_shares, professionals |
+| dashboard | appointments, blocks, calendar, clients, finance, google, hours, messaging, returns, services, team | — | clients |
+| deposit-proofs | appointments, google, messaging, payments, push, reminders, wallet | api, messaging | appointments, clients, deposit_proofs, messages, services, tenants |
+| fichas | — | appointments, clients | client_fichas, clients, tenants |
+| finance | appointments, management, salon, services, team, wallet | appointments, dashboard, management, products, salon, team, worker | appointments, client_ledger, clients, expense_categories, expenses, professionals, recurring_expenses, services, tenants |
+| fixed-slots | appointments, blocks, clients, google, hours, messaging, owner-notices, push, team, wallet | appointments, clients, wallet, worker | appointment_services, appointments, client_ledger, client_packages, clients, fixed_slot_misses, fixed_slots, professionals, services, tenants |
+| google | appointments, calendar-feed, contacts, install, native, salon, team | appointments, billing, blocks, consumption, contacts, dashboard, deposit-proofs, fixed-slots, messaging, payments, public-booking, reschedule-offers, salon, settings, shell, team, waitlist, whatsapp | appointments, blocks, clients, google_event_links, professionals, services, tenants |
+| hours | appointments, blocks, services, team | appointments, calendar, dashboard, fixed-slots, management, messaging, onboarding, owner-notices, payments, public-booking, returns, settings, team, waitlist, wallet | professionals, slot_lists, working_hours |
+| install | — | calendar-feed, contacts, google, native, onboarding, push, team, whatsapp | — |
+| launch | admin | onboarding, support | — |
+| loose-requests | reminders, team | — | appointments |
+| management | clients, finance, hours, payroll, salon, settings, team | api, appointments, finance, team | — |
+| messaging | admin, appointments, clients, deposit-proofs, google, hours, payments, push, reminders, reschedule-offers, salon, shell, team, waitlist, wallet | admin, api, appointments, billing, bolha, broadcasts, clients, dashboard, deposit-proofs, fixed-slots, notifications, payments, public-booking, reminders, reschedule-offers, returns, salon, services, shell, suporte-ia, team, waitlist, wallet, welcome, whatsapp, worker | appointments, clients, messages, professionals, services, team_invites, tenants, unclear_replies, whatsapp_meta_accounts, whatsapp_meta_templates |
+| native | clients, contacts, install, push, widget | api, clients, contacts, google, onboarding, push, salon | — |
+| notifications | appointments, contacts, messaging, public-booking, waitlist | public-booking, waitlist | — |
+| onboarding | contacts, hours, install, launch, native, owner-notices, push, reminders, salon | contacts, team | working_hours |
+| owner-notices | clients, hours, push, settings, team | appointments, fixed-slots, onboarding, settings, worker | appointments, blocks, clients, messages, owner_notices, push_subscriptions, tenants |
+| payments | appointments, calendar-feed, google, hours, messaging, push, reminders, salon, team, wallet | admin, api, appointments, billing, deposit-proofs, messaging, payroll, public-booking, reminders, wallet, worker | appointments, client_ledger, client_packages, clients, deposit_proofs, payment_accounts, payment_events, payments_online, professionals, services, tenants |
+| payroll | payments, push, salon, team, wallet, whatsapp | api, management, salon, team | payroll_adjustments, payroll_closings, payroll_lines, payroll_receipts, professionals, tenants |
+| products | blocks, finance, salon, team | consumption | expenses, products, stock_moves |
+| public-booking | appointments, blocks, google, hours, messaging, notifications, payments, push, shell, team, waitlist, wallet | notifications, settings, team, worker | appointments, clients, payment_accounts, payments_online, public_booking_attempts, public_booking_codes, public_booking_devices, services, tenants, waitlist_entries |
+| push | appointments, install, native, settings, team | admin, api, billing, contacts, deposit-proofs, fixed-slots, messaging, native, onboarding, owner-notices, payments, payroll, public-booking, reminders, reschedule-offers, settings, support, team, waitlist, worker | push_subscriptions, tenants |
+| reminders | appointments, broadcasts, messaging, payments, push, reschedule-offers, salon, team, wallet | appointments, deposit-proofs, loose-requests, messaging, onboarding, payments, reschedule-offers, settings, whatsapp, worker | appointments, tenants |
+| reschedule-offers | appointments, google, messaging, push, reminders | appointments, messaging, reminders | appointments, clients, reschedule_offers, services, tenants |
+| retention | bolha | worker | — |
+| returns | appointments, blocks, hours, messaging, team | appointments, clients, dashboard | appointment_services, appointments, clients, services |
+| salon | appointments, finance, google, messaging, native, payroll, team, welcome | billing, calendar-feed, clients, finance, google, management, messaging, onboarding, payments, payroll, products, reminders, settings, team | appointments, clients, expense_categories, expenses, professionals, services, tenant_features, tenants |
+| search | appointments | — | — |
+| services | appointments, blocks, consumption, messaging, team, wallet | appointments, clients, dashboard, finance, hours, team, wallet | appointment_services, appointments, clients, professionals, service_professionals, services, tenants |
+| settings | billing, calendar-feed, google, hours, owner-notices, public-booking, push, reminders, salon, shell, support, team, wallet, whatsapp | management, owner-notices, push | icloud_calendars, professionals, tenants |
+| shell | appointments, billing, google, messaging, team | messaging, public-booking, settings, team | — |
+| suporte-ia | admin, bolha, messaging, support, whatsapp | api, billing, bolha, worker | — |
+| support | admin, launch, push | admin, api, settings, suporte-ia, welcome, worker | — |
+| team | appointments, billing, calendar-feed, contacts, finance, google, hours, install, management, messaging, onboarding, payroll, public-booking, push, salon, services, shell, wallet | api, appointments, billing, blocks, broadcasts, calendar, calendar-feed, clients, consumption, contacts, dashboard, finance, fixed-slots, google, hours, loose-requests, management, messaging, owner-notices, payments, payroll, products, public-booking, push, reminders, returns, salon, services, settings, shell, waitlist, wallet, whatsapp, widget | appointments, blocks, professionals, slot_lists, team_invites, tenants, working_hours |
+| tour | — | — | — |
+| update | — | — | — |
+| waitlist | appointments, blocks, google, hours, messaging, notifications, push, team, wallet | appointments, clients, messaging, notifications, public-booking, worker | appointments, clients, messages, services, tenants, waitlist_entries, waitlist_offers |
+| wallet | appointments, blocks, clients, fixed-slots, hours, messaging, payments, services, team | appointments, clients, deposit-proofs, finance, fixed-slots, messaging, payments, payroll, public-booking, reminders, services, settings, team, waitlist, worker | appointment_services, appointments, client_ledger, client_packages, clients, package_nudges, package_templates, payments_online, professionals, promotions, services, tenants |
+| welcome | auth, messaging, support | auth, salon | — |
+| whatsapp | billing, google, install, messaging, reminders, team | appointments, clients, payroll, settings, suporte-ia, worker | tenants, whatsapp_meta_accounts, whatsapp_meta_templates |
+| widget | atalhos, team | api, native | api_tokens |
 
 ## Fluxos que cruzam módulos
 
@@ -58,6 +80,14 @@ Gerada por varredura de `@/features/*`. "Usa" = depende de; "Usado por" = quem q
 | --- | --- | --- |
 | `send-reminders` | a cada 5 min | 1º e 2º aviso, respostas guardadas da noite, "não respondeu" (push) |
 | `owner-notices` | a cada 5 min | avisos do dia no celular da dona (bom dia, folga, fim do expediente, semana, feriados) |
+| `waitlist-offers` | a cada 5 min | horário que abriu e serve a alguém da lista de espera: push |
+| `auto-done` | a cada 5 min | conclui o que terminou e ninguém fechou (sem WhatsApp) |
+| `fixed-slots` | 00:20 BRT | marca as próximas 4 semanas dos horários fixos e avisa o dia que não deu |
+| `payments-sync` | a cada 5 min | confere pagamentos do Mercado Pago e libera reserva vencida do link público |
+| `billing-sync` | a cada 15 min | confere assinaturas do Bubbly (só `BILLING_ENABLED`) |
+| `account-closure` | de hora em hora | pós-cancelamento: só consulta, aviso e limpeza (só `BILLING_ENABLED`) |
+| `package-nudges` | 10:00 BRT | aviso de saldo do pacote (só com a chave ligada) |
+| `whatsapp-meta-sync` | de hora em hora | confere modelos e quedas do WhatsApp oficial (só `WHATSAPP_META_ENABLED`) |
 | `recurring-expenses` | 00:10 BRT | lança no mês atual as despesas fixas ativas que ainda não entraram (idempotente) |
 | `retention` | 04:15 BRT | apaga `access_log` > 200 dias, `messages` > 365, `admin_audit_log` > 365, `admin_step_up` > 7 dias |
 | `support-wa-watch` | a cada 5 min | número de suporte da Bubbly sem conexão: avisa o dono por ntfy e push (precisa `NTFY_TOPIC_URL` no worker) |
