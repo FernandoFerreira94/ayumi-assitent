@@ -13,8 +13,8 @@ const INDEX = readFileSync("site/public/index.html", "utf8");
 
 const SITE = "https://bubbly.app.br";
 const LOGIN = "https://app.bubbly.app.br/login";
-const VERSAO_CSS = 3;
-const VERSAO_JS = 3;
+const VERSAO_CSS = 4;
+const VERSAO_JS = 4;
 
 /* ---------- peças pequenas ---------- */
 
@@ -52,7 +52,7 @@ const botaoWhatsApp = (classe = "btn p") => `<a class="${classe}" href="${WHATSA
 /** Cena 3D grande da profissão (a mesma da abertura), com título próprio. Para páginas que já têm h1. */
 export function secaoCena(p) {
   if (!p.cenaTitulo) throw new Error(`secaoCena: ${p.chave} sem cenaTitulo`);
-  return `<section class="pg cenax" id="cena"><h2>${p.cenaTitulo}</h2>${palco(p)}</section>`;
+  return `<section class="pg cenax" id="cena" data-mascot="${p.mascote}"><h2>${p.cenaTitulo}</h2>${palco(p)}</section>`;
 }
 
 function palco(p) {
@@ -67,14 +67,14 @@ export function secaoTexto(texto) {
 
 /** O dia que anda para o lado, com o mascote junto. Sem JavaScript rola com o dedo. */
 export function secaoDia(p, id) {
-  return `<section class="pg hs" id="${id}"><div class="hs-in" tabindex="0" role="region" aria-label="${p.dt}"><h2>${p.dt}</h2><div class="trilho"><div class="m3 rola" data-r3="${p.mascote}">${masc(p.mascote)}</div></div><ol class="track">${p.day
+  return `<section class="pg hs" id="${id}" data-mascot="${p.mascote}"><div class="hs-in" tabindex="0" role="region" aria-label="${p.dt}"><h2>${p.dt}</h2><div class="trilho"><div class="m3 rola" data-r3="${p.mascote}">${masc(p.mascote)}</div></div><ol class="track">${p.day
     .map((d) => `<li class="mo"><time>${d[0]}</time><h3>${d[1]}</h3><div class="ui">${d[2]}</div></li>`)
     .join("")}</ol></div></section>`;
 }
 
 /** Caderno x Bubbly: começa nos dois lados, a pessoa arrasta para comparar. */
 export function secaoCaderno(p) {
-  return `<section class="pg cmpx" id="caderno"><h2>Do caderno para o Bubbly, no mesmo dia.</h2><div class="cs"><div class="note">${p.note.map((n) => `<p>${n}</p>`).join("")}</div><div class="appx"><div class="list">${p.app
+  return `<section class="pg cmpx" id="caderno" data-mascot="${p.mascote}"><h2>Do caderno para o Bubbly, no mesmo dia.</h2><div class="cs"><div class="note">${p.note.map((n) => `<p>${n}</p>`).join("")}</div><div class="appx"><div class="list">${p.app
     .map((a) => row(a[0], a[1], tag(a[2], /atras|precisa/i.test(a[2]))))
     .join("")}</div></div><input type="range" min="0" max="100" value="50" aria-label="Comparar o caderno com o Bubbly"><span class="h" aria-hidden="true"></span></div></section>`;
 }
@@ -119,9 +119,27 @@ export function secaoFuncoes() {
   return `<section class="pg acc" id="funcoes"><h2>Quatro coisas que saem da sua mão.</h2><div class="waves">${Object.values(FUNCOES)
     .map(
       (f, i) =>
-        `<div class="wv ${i ? "" : "on"}" style="--c1:${cores[i][0]};--c2:${cores[i][1]}"><button type="button" aria-expanded="${!i}" aria-label="${f.nome}"></button><span class="lb" aria-hidden="true">${f.nome}</span><div class="in" ${i ? "inert" : ""}><div><h3>${f.nome}</h3><p class="d">${f.s}</p><a class="btn s" style="color:#17142b" href="/${f.slug}">Ver como funciona</a></div><div class="uix">${f.st[1][2].replace(/<h4>.*?<\/h4>/, "").replace(/<div class="fim">.*?<\/div>/, "")}</div></div></div>`,
+        `<div class="wv${i ? "" : " on"}" style="--c1:${cores[i][0]};--c2:${cores[i][1]}"><button type="button" aria-expanded="${!i}" aria-label="${f.nome}"></button><span class="lb" aria-hidden="true">${f.nome}</span><div class="in"><div><h3>${f.nome}</h3><p class="d">${f.s}</p><a class="btn s" style="color:#17142b" href="/${f.slug}">Ver como funciona</a></div><div class="uix">${f.st[1][2].replace(/<h4>.*?<\/h4>/, "").replace(/<div class="fim">.*?<\/div>/, "")}</div></div></div>`,
     )
     .join("")}</div></section>`;
+}
+
+/* ---------- partes que entram nas páginas que já existiam ---------- */
+
+// Texto que acende no início. Frases conferidas com o app (lembrete, resposta lida, vaga, financeiro): promessas-conferidas.md.
+const TEXTO_INICIO =
+  "Você não abriu um negócio para passar a noite confirmando horário. O Bubbly manda o lembrete, lê a resposta, mostra a vaga que abriu e o dinheiro do mês. O seu trabalho volta a ser só o seu trabalho.";
+
+/** Início: escolha da profissão e texto que acende (entre #hero e #dia). */
+export function parteProfissoes() {
+  uid = 0;
+  return `${secaoProfissoes()}\n${secaoTexto(TEXTO_INICIO)}`;
+}
+
+/** Início: as quatro funções (entre #extras e #reels). */
+export function parteFuncoes() {
+  uid = 0;
+  return secaoFuncoes();
 }
 
 /* ---------- página ---------- */

@@ -7,7 +7,7 @@
 import { readFileSync, writeFileSync } from "node:fs";
 import { fileURLToPath } from "node:url";
 import { EQUIPES, FUNCOES, ORDEM, PROFISSOES } from "../site/src/conteudo.mjs";
-import { menuBotoes, menuPaineis, paginaEquipes, paginaFuncao, paginaProfissao } from "../site/src/modelo.mjs";
+import { menuBotoes, menuPaineis, parteFuncoes, parteProfissoes, paginaEquipes, paginaFuncao, paginaProfissao } from "../site/src/modelo.mjs";
 
 /** Páginas geradas por este script, na ordem em que entram. Cresce a cada tarefa. */
 export const PAGINAS = [
@@ -56,6 +56,8 @@ function cssMascotes() {
 
 /** Páginas escritas à mão que ganham o menu: o gerador só troca o que está entre as marcas. */
 const COM_MENU = [["index", "index"], ["barbearia", "barbearia"]];
+/** Seções novas dessas páginas: só o que está entre as marcas <!--parte:…--> é gerado. */
+const PARTES = { index: [["parte:profissoes", parteProfissoes], ["parte:funcoes", parteFuncoes]] };
 
 /** Troca o miolo de `<!--nome-->…<!--/nome-->`. Sem as marcas, falha alto: a página deixou de ter o menu. */
 function entreMarcas(html, nome, miolo, arquivo) {
@@ -80,6 +82,7 @@ export function gerar() {
     let html = readFileSync(f, "utf8");
     html = entreMarcas(html, "menu-botoes", menuBotoes(), f);
     html = entreMarcas(html, "menu-paineis", menuPaineis(atual), f);
+    for (const [nome, fazer] of PARTES[arq] ?? []) html = entreMarcas(html, nome, `<!--${nome}-->\n${fazer()}\n<!--/${nome}-->`, f);
     saida.set(f, html);
   }
   saida.set("site/public/sitemap.xml", sitemap());

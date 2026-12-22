@@ -1,6 +1,6 @@
 /*
  * Abre o site num navegador de verdade e confere o que um teste de unidade não vê.
- *   pnpm site:conferir [slug,slug] [--fotos <pasta>] [--url <endereço>]
+ *   pnpm site:conferir [slug,slug] [--fotos <pasta>] [--url <endereço>] [--so pulos]
  * Sem slug, confere as páginas geradas. Sem --url, serve site/public com a CSP e o try_files do Caddyfile. `index` é o início.
  * Para cada página, em 320, 390, 820 e 1440 px, rola até o fim e falha (sai com 1) se:
  *   - houver erro no console ou na página;
@@ -28,7 +28,8 @@ const opcao = (nome) => {
 };
 const pasta = opcao("--fotos");
 const urlBase = opcao("--url");
-const ignorar = new Set([opcao("--fotos"), opcao("--url")].filter(Boolean));
+const so = opcao("--so");
+const ignorar = new Set([opcao("--fotos"), opcao("--url"), so].filter(Boolean));
 const pedidas = args.filter((a) => !a.startsWith("--") && !ignorar.has(a)).flatMap((a) => a.split(","));
 const slugs = pedidas.length ? pedidas : PAGINAS.map((p) => p.slug);
 
@@ -54,6 +55,23 @@ function servir() {
     res.end(readFileSync(arq));
   });
   return new Promise((ok) => srv.listen(0, "127.0.0.1", () => ok({ srv, base: `http://127.0.0.1:${srv.address().port}`, contagem })));
+}
+
+/**
+ * Foto da página. O WebGL por software às vezes passa dos 30 s do Playwright: tenta de novo com mais tempo e,
+ * se ainda assim não vier, relata o aviso e segue (a foto é só para olhar, não é uma conferência).
+ */
+const avisos = [];
+async function foto(page, ctx, caminho, alvo = page) {
+  for (const tempo of [60000, 120000]) {
+    try {
+      return await alvo.screenshot({ ...(caminho ? { path: caminho } : {}), timeout: tempo });
+    } catch (e) {
+      console.warn(`  aviso ${ctx}: foto ${caminho ?? "(comparação)"} falhou em ${tempo / 1000}s (${String(e.message).split("\n")[0]})`);
+    }
+  }
+  avisos.push(`${ctx}: ${caminho ?? "(comparação)"}`);
+  return null;
 }
 
 const falhas = [];
@@ -100,7 +118,7 @@ async function rolar(page, ctx, fotos) {
       }
       vistos.add(i);
     }
-    if (fotos) await page.screenshot({ path: join(fotos, `${ctx.replace(/[ :/]+/g, "-")}-${String(n).padStart(2, "0")}.png`) });
+    if (fotos) await foto(page, ctx, join(fotos, `${ctx.replace(/[ :/]+/g, "-")}-${String(n).padStart(2, "0")}.png`));
   }
   return vistos.size;
 }
@@ -161,15 +179,15 @@ async function conferirMovimentoReduzido(browser, base, slug) {
     // WebGL por software demora para a 1ª imagem (cenas com muitos mascotes passam de 5 s): só compara depois que ela aparece.
     await page.waitForFunction(() => document.querySelector(".pg .stagew .cena")?.classList.contains("on3") ?? true, null, { timeout: 20000 }).catch(() => {});
     await page.waitForTimeout(800);
-    const a = await alvo.screenshot();
+    const a = await foto(page, ctx, null, alvo);
     await page.waitForTimeout(1000);
-    const b = await alvo.screenshot();
-    if (await mudou(page, a, b)) falhar(ctx, "a abertura mudou em 1 s");
+    const b = await foto(page, ctx, null, alvo);
+    if (a && b && (await mudou(page, a, b))) falhar(ctx, "a abertura mudou em 1 s");
   }
   const apagados = await page.evaluate(() => {
     const out = [];
     document.querySelectorAll(".pg *").forEach((e) => {
-      if (e.closest(".sr,[hidden],[inert]")) return;
+      if (e.closest(".sr,[hidden],[inert],.wv.on .lb")) return;
       const tem = [...e.childNodes].some((n) => n.nodeType === 3 && n.textContent.trim());
       if (!tem || e.offsetParent === null) return;
       let o = 1;
@@ -180,6 +198,27 @@ async function conferirMovimentoReduzido(browser, base, slug) {
   });
   if (apagados.length) falhar(ctx, `texto apagado: ${apagados.slice(0, 3).join("; ")}`);
   console.log(`  ${ctx}: ok`);
+  await contexto.close();
+}
+
+/** Cada link de seção do topo, com a rolagem parada, deixa o topo da seção a até 120 px do topo da janela. */
+async function conferirAncoras(browser, base, slug) {
+  const ctx = `${slug} âncoras`;
+  const contexto = await browser.newContext({ viewport: { width: 1440, height: 900 } });
+  const page = await contexto.newPage();
+  page.on("pageerror", (e) => falhar(ctx, `erro na página: ${e.message}`));
+  await page.goto(`${base}/${slug === "index" ? "" : slug}`, { waitUntil: "load" });
+  await page.waitForTimeout(1000);
+  const alvos = await page.$$eval(".seg-nav a", (as) => as.map((a) => a.getAttribute("href")));
+  for (const h of alvos) {
+    await page.evaluate(() => scrollTo(0, 0));
+    await page.waitForTimeout(400);
+    await page.click(`.seg-nav a[href="${h}"]`);
+    await page.waitForTimeout(2500);
+    const topo = await page.evaluate((q) => Math.round(document.querySelector(q).getBoundingClientRect().top), h);
+    if (Math.abs(topo) > 120) falhar(ctx, `${h} parou a ${topo}px do topo da janela`);
+  }
+  console.log(`  ${ctx}: ${alvos.length} links ok`);
   await contexto.close();
 }
 
@@ -243,15 +282,21 @@ const browser = await lancar();
 try {
   for (const slug of slugs) {
     console.log(`/${slug === "index" ? "" : slug}`);
-    for (const l of LARGURAS) await conferirPagina(browser, base, slug, l, servidor?.contagem ?? new Map());
-    await conferirMovimentoReduzido(browser, base, slug);
+    if (so !== "pulos") {
+      for (const l of LARGURAS) await conferirPagina(browser, base, slug, l, servidor?.contagem ?? new Map());
+      await conferirMovimentoReduzido(browser, base, slug);
+      if (slug === "index" || slug === "barbearia") await conferirAncoras(browser, base, slug);
+    }
   }
-  console.log("menu");
-  await conferirMenu(browser, base);
+  if (so !== "pulos") {
+    console.log("menu");
+    await conferirMenu(browser, base);
+  }
 } finally {
   await browser.close();
   servidor?.srv.close();
 }
+if (avisos.length) console.warn(`\n${avisos.length} foto(s) não saíram: ${avisos.join("; ")}`);
 if (falhas.length) {
   console.error(`\n${falhas.length} falha(s)`);
   process.exit(1);

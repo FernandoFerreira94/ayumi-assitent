@@ -55,7 +55,7 @@
 .pg .stage{width:min(100%,420px);margin:12px auto 0}
 }
 .pg.home{position:relative;min-height:100svh;padding:112px var(--g) 90px;text-align:center;overflow:clip;display:grid;align-content:center;justify-items:center}
-.pg.home h1{font-size:clamp(44px,7vw,108px);letter-spacing:-.05em;line-height:1}
+.pg.home h1,.pg.home h2{font-size:clamp(44px,7vw,108px);letter-spacing:-.05em;line-height:1}
 .pg.home .lead{color:var(--muted);max-width:46ch;margin:22px auto 26px;font-size:clamp(17px,1.4vw,20px)}
 .pg.home .mid{position:relative;z-index:2;max-width:920px}
 .pg .bubs{position:absolute;inset:0;max-width:1500px;margin:auto}
@@ -106,7 +106,7 @@
 .pg .chips .on{background:var(--primary);color:#fff}
 .pg .chips .off{text-decoration:line-through;color:#6d6980;background:#f1eff6}
 .pg.cmpx{padding:15vh var(--g) 8vh;max-width:1240px;margin:auto}
-.pg.cmpx h2,.pg.sk h2,.pg.acc h2{font-size:clamp(32px,4.8vw,68px);letter-spacing:-.045em;line-height:1.02;margin-bottom:32px;max-width:17ch}
+.pg.cmpx h2,.pg.sk h2,.pg.acc h2,.pg.cenax h2{font-size:clamp(32px,4.8vw,68px);letter-spacing:-.045em;line-height:1.02;margin-bottom:32px;max-width:17ch}
 .pg .cs{position:relative;height:clamp(430px,58vh,560px);border-radius:36px;overflow:hidden;--p:50%;user-select:none;-webkit-user-select:none;touch-action:pan-y}
 .pg .cs>div{position:absolute;inset:0;padding:clamp(20px,4vw,48px)}
 .pg .note{background:repeating-linear-gradient(#fffdf3 0 43px,#cfdcec 43px 44px);font:600 clamp(22px,3vw,32px)/44px "Caveat",cursive;color:#2c3a63}
@@ -278,3 +278,15 @@
 /* reduzir movimento: nada anda nas seções novas (a prancha usava *, aqui fica sob .pg para não tocar no resto do site) */
 @media(prefers-reduced-motion:reduce){.pg,.pg *,.pg :before,.pg :after{animation:none!important;transition:none!important}
 }
+/* cena própria numa página que já tem h1 (barbearia) */
+.pg.cenax{padding:12vh var(--g) 8vh;max-width:1240px;margin:auto;text-align:center;overflow-x:clip;color:var(--fg)}
+.pg.cenax h2{margin-left:auto;margin-right:auto}
+.pg.cenax .stagew{width:min(100%,520px);margin:0 auto}
+/* sem JavaScript as quatro funções ficam abertas, uma abaixo da outra */
+.pg.acc:not([data-on]) .waves{flex-direction:column;height:auto}
+.pg.acc:not([data-on]) .wv{flex:none;height:auto}
+.pg.acc:not([data-on]) .wv>button,.pg.acc:not([data-on]) .wv .lb{display:none}
+.pg.acc:not([data-on]) .wv .in{position:relative;opacity:1;visibility:visible;min-width:0}
+@media(max-width:860px){.pg.acc:not([data-on]) .wv .in{grid-template-columns:1fr}
+}
+.pg.home h2{font-size:clamp(40px,5.6vw,84px);letter-spacing:-.05em;line-height:1}

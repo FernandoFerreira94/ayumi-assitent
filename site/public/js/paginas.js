@@ -153,6 +153,9 @@
     // Sanfona das funções.
     var ondas = dentro(".wv");
     ondas.forEach(function (w) {
+      var caixa = w.closest(".acc");
+      if (caixa) caixa.dataset.on = "1";
+      $(".in", w).inert = !w.classList.contains("on");
       $("button", w).onclick = function () {
         ondas.forEach(function (x) {
           var on = x === w;
@@ -218,6 +221,9 @@
 
     return function () { fim.forEach(function (f) { f(); }); fim = []; };
   };
+
+  // Quando as fontes carregam o texto muda de largura: os trechos presos do início (GSAP) refazem as contas.
+  if (document.fonts && document.fonts.ready) document.fonts.ready.then(function () { if (window.ScrollTrigger) window.ScrollTrigger.refresh(); });
 
   if (document.readyState === "loading") document.addEventListener("DOMContentLoaded", function () { window.ligarPagina(document.body); });
   else window.ligarPagina(document.body);
