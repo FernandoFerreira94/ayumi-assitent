@@ -113,10 +113,17 @@ describe("runSupportAgent", () => {
     expect(run.output).toBe("handoff");
   });
 
+  it("texto solto, sem JSON, é a resposta (o modelo nem sempre segue o formato)", async () => {
+    const { deps } = setup([text("Oi! Estou bem sim, e você?")]);
+    const { output, run } = await runSupportAgent(input(owner, "oie tudo bem?"), deps);
+    expect(output).toEqual({ kind: "reply", text: "Oi! Estou bem sim, e você?" });
+    expect(run.output).toBe("reply");
+  });
+
   it.each([
     ["template inexistente", final({ kind: "template", id: "nao_existe", fields: {} })],
     ["JSON quebrado", text('{"kind":"reply","text":')],
-    ["sem JSON", text("Olá, tudo bem?")],
+    ["sem texto nenhum", text("   ")],
     ["template de uso interno", final({ kind: "template", id: "passei_para_equipe", fields: {} })],
     ["handoff com motivo inventado", final({ kind: "handoff", reason: "outro", summary: "x" })],
   ])("%s vira fallback_humano", async (_, res) => {

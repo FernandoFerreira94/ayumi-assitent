@@ -69,6 +69,7 @@ type ModelBlock = { type: "text"; text: string } | { type: "tool_use"; id: strin
 
 export type ModelResponse = {
   content: ModelBlock[];
+  stop_reason?: string | null;
   usage: {
     input_tokens: number;
     output_tokens: number;
@@ -223,6 +224,8 @@ function amountsOf(tool: string, r: ToolResult): number[] {
 /** Valida a saída final do modelo; qualquer coisa fora das três formas é `null`. */
 export function parseAgentOutput(raw: string, accountCents: ReadonlySet<number> = new Set()): AgentOutput | null {
   const start = raw.indexOf("{");
+  // Sem chave nenhuma, o modelo só respondeu em texto corrido: vale como `reply` (passa pelo mesmo filtro)
+  if (start < 0) return raw.trim() ? { kind: "reply", text: safeReply(raw, accountCents) } : null;
   const end = raw.lastIndexOf("}");
   if (start < 0 || end <= start) return null;
   let v: Record<string, unknown>;
@@ -326,6 +329,8 @@ export async function runSupportAgent(
         const textOut = res.content.flatMap((b) => (b.type === "text" ? [b.text] : [])).join("");
         output = parseAgentOutput(textOut, accountCents);
         failed = !output;
+        // Sem o texto da conversa no log: só o motivo da parada, para a falha não ficar muda
+        if (failed) console.error(JSON.stringify({ level: "error", msg: "support_agent_unparsed", stopReason: res.stop_reason ?? null }));
         break;
       }
       if (used.length + calls.length > MAX_TOOL_CALLS) {
@@ -391,6 +396,7 @@ export function anthropicSupportModel(injected?: Pick<Anthropic, "messages">): A
       content: res.content.flatMap((b): ModelBlock[] =>
         b.type === "text" ? [{ type: "text", text: b.text }] : b.type === "tool_use" ? [{ type: "tool_use", id: b.id, name: b.name, input: b.input }] : [],
       ),
+      stop_reason: res.stop_reason,
       usage: res.usage,
     };
   };
