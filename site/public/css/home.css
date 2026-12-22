@@ -366,3 +366,13 @@ html.splashing{overflow:hidden}
   .st .n{font-size:11px;letter-spacing:.06em}
   .ft-cols{grid-template-columns:1fr}
 }
+/* Selo da Google Play no topo: a Bolha cede espaço para a fileira dos botões não tocar na nuvem (22/12).
+   Medido com a nuvem (.lobe) a pelo menos 12 px abaixo do selo em 360, 412, 768, 1366 e 1440 px. O JavaScript lê o `bottom` já calculado, então a animação de rolagem segue igual. */
+@media (min-width:821px){
+  #hero:has(#bw){--fs:min(clamp(40px,7vw,104px),10vh)}
+  #hero:has(#bw) h1{font-size:var(--fs)}
+  #bw{width:max(200px,min(56vmin,480px,calc((100svh + 6vmin - 405px - 1.9 * var(--fs)) / .943)))}
+}
+@media (max-width:820px){
+  #bw{width:max(200px,min(80vw,380px,calc((96svh - 480px) / .943)))}
+}
