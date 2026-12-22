@@ -33,6 +33,11 @@ describe("guia de suporte: cobertura", () => {
     expect(rotas.filter((r) => !cobertas.has(r) && !(r in SEM_FICHA)), "tela sem ficha: escreva a ficha ou explique em sem-ficha.ts").toEqual([]);
   });
 
+  it("nenhum motivo de SEM_FICHA é pendente", () => {
+    const pendentes = Object.entries(SEM_FICHA).filter(([, m]) => /pendente/i.test(m)).map(([k]) => k);
+    expect(pendentes, "troque o motivo pendente por um motivo real").toEqual([]);
+  });
+
   it("todo item da busca interna está numa ficha ou em SEM_FICHA", () => {
     expect(CATALOG.map((i) => i.id).filter((id) => !cobertas.has(id) && !(id in SEM_FICHA)), "item da busca sem ficha").toEqual([]);
   });

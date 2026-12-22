@@ -1,0 +1,107 @@
+import { LAUNCH_NOTICE } from "@/features/launch/launch";
+import type { Ficha } from "./tipos";
+
+/**
+ * O que é o Bubbly, o que ele não faz, planos e teste grátis. Sem preços: os valores ficam no site e na tela
+ * Meu plano (features/billing). A data do teste grátis vem de features/launch, a mesma do aviso no app.
+ */
+export const bubbly: readonly Ficha[] = [
+  {
+    id: "o-que-e-a-bubbly",
+    titulo: "O que é o Bubbly",
+    resumo: "Visão geral: para quem serve e o que o app faz.",
+    quem: "todos",
+    plano: "todos",
+    telas: [],
+    busca: [],
+    passos: [
+      "O Bubbly é um app de agenda e gestão para quem atende com hora marcada: salão, estúdio de beleza e profissionais autônomas. Funciona no celular e no computador.",
+      "Agenda: marcar cliente em poucos toques, calendário, pendências e vagas livres para divulgar.",
+      "WhatsApp: lembretes e confirmações saem pelo número do estabelecimento, e a cliente responde 1, 2 ou 3.",
+      "Clientes: cadastro, histórico, retorno e aniversário. Serviços, produtos e estoque.",
+      "Dinheiro: financeiro, sinal por Pix, pacotes e promoções. Equipe: convite, papéis, comissão e fechamento, no plano Empresa.",
+    ],
+    duvidas: [
+      { p: "Precisa baixar alguma coisa?", r: "Abre pelo navegador. Dá para instalar na tela inicial do celular (iPhone) ou pela Play Store (Android)." },
+      { p: "As minhas clientes precisam baixar o app?", r: "Não. Elas só respondem no WhatsApp ou usam o link de agendamento." },
+    ],
+    fonte: "bolha.md",
+  },
+  {
+    id: "o-que-nao-faz",
+    titulo: "O que o Bubbly não faz",
+    resumo: "Funções que o app não tem, para não prometer errado.",
+    quem: "todos",
+    plano: "todos",
+    telas: [],
+    busca: [],
+    passos: [
+      "O Bubbly não emite nota fiscal.",
+      "Não é maquininha de cartão: a “Taxa do cartão” só serve para o app calcular o valor líquido que você recebe.",
+      "Não tem tela para mandar mensagem em massa ou propaganda para a lista de clientes.",
+      "Não atende por ligação.",
+      "Se a pessoa quer algo que não está nos guias, não prometa: encaminhe para a equipe.",
+    ],
+    naoFaz: "Nota fiscal, maquininha, mensagem em massa e atendimento por ligação.",
+    fonte: "bolha.md",
+  },
+  {
+    id: "planos",
+    titulo: "Planos do Bubbly",
+    resumo: "Individual, Empresa e o adicional Agenda automática. Valores no site.",
+    quem: "todos",
+    plano: "todos",
+    telas: [],
+    busca: [],
+    passos: [
+      "Individual: para quem atende sozinha, uma profissional.",
+      "Empresa: para estabelecimento com equipe, até 10 profissionais. Tem convite, papéis, comissão e fechamento da equipe.",
+      "Agenda automática: um adicional que soma ao plano e faria a agenda marcar sozinha pelo WhatsApp. Ainda aparece como “Em breve”.",
+      "Cada plano pode ser mensal ou anual (“Anual −2 meses”).",
+      "Os valores atuais ficam no site do Bubbly e na tela “Meu plano”. Não informe valores de cabeça: mande a pessoa olhar lá.",
+    ],
+    duvidas: [
+      { p: "Quanto custa?", r: "Os valores estão no site e em “Meu plano”. Não diga um valor de memória." },
+      { p: "Posso trocar de plano?", r: "Pode. Em “Meu plano”, escolha o plano. A troca para o Empresa pode ser feita na própria tela." },
+    ],
+    fonte: "assinatura.md",
+  },
+  {
+    id: "teste-gratis",
+    titulo: "Período grátis e teste de 7 dias",
+    resumo: "Até quando o uso é grátis e como funciona o teste.",
+    quem: "todos",
+    plano: "todos",
+    telas: [],
+    busca: [],
+    passos: [
+      LAUNCH_NOTICE.text,
+      "Para começar, crie a conta pelo site ou pela tela de entrada, cadastre os serviços e conecte o WhatsApp do estabelecimento.",
+    ],
+    duvidas: [
+      { p: "Preciso de cartão para testar?", r: "No período grátis não: o uso é liberado, sem cartão." },
+    ],
+    fonte: "assinatura.md",
+  },
+  {
+    id: "meu-plano",
+    titulo: "Meu plano e assinatura",
+    resumo: "Ver o plano, trocar entre mensal e anual e ajustar o plano. Cancelar e reembolso, com a equipe.",
+    quem: "dono",
+    plano: "todos",
+    link: "/ajustes/plano",
+    telas: ["/ajustes/plano"],
+    busca: ["plano"],
+    passos: [
+      "Abra o menu e toque em “Meu plano” (grupo Conta).",
+      "Em “Seu plano agora”, veja o plano da conta. Em “Período”, escolha Mensal ou Anual.",
+      "Para mudar de plano, toque em “Individual” ou “Empresa” e siga a tela.",
+      "Para o adicional, veja “Agenda automática” na lista.",
+    ],
+    duvidas: [
+      { p: "Quero cancelar ou pedir reembolso.", r: "Isso é tratado com a equipe do Bubbly. Encaminhe para o atendimento por pessoa; não prometa prazo nem valor." },
+      { p: "Estou no período grátis.", r: `Em “Meu plano” aparece a etiqueta “${LAUNCH_NOTICE.title}” e o uso está liberado, sem cartão.` },
+    ],
+    fonte: "assinatura.md",
+  },
+];

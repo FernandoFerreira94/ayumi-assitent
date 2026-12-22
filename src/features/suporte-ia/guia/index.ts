@@ -1,6 +1,10 @@
 import { agenda } from "./agenda";
+import { ajustes } from "./ajustes";
+import { bubbly } from "./bubbly";
 import { clientes } from "./clientes";
 import { comecar } from "./comecar";
+import { dinheiro } from "./dinheiro";
+import { equipe } from "./equipe";
 import { online } from "./online";
 import { servicos } from "./servicos";
 import { whatsapp } from "./whatsapp";
@@ -9,7 +13,7 @@ import { fichaUrl, type Ficha } from "./tipos";
 export type { Ficha } from "./tipos";
 
 /** Todas as fichas, na ordem em que aparecem no índice do prompt. */
-export const GUIA: readonly Ficha[] = [...comecar, ...agenda, ...clientes, ...servicos, ...whatsapp, ...online];
+export const GUIA: readonly Ficha[] = [...comecar, ...agenda, ...clientes, ...servicos, ...whatsapp, ...online, ...dinheiro, ...equipe, ...ajustes, ...bubbly];
 
 /** Uma linha por ficha: "- id: titulo. resumo", com a restrição de quem lê quando houver. */
 export function indiceGuia(): string {

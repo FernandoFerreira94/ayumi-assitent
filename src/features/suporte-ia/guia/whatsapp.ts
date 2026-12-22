@@ -103,7 +103,7 @@ export const whatsapp: readonly Ficha[] = [
     plano: "todos",
     link: "/pendencias",
     telas: [],
-    busca: [],
+    busca: ["ia"],
     passos: [
       "Quando a cliente responde 2 (remarcar) ou 3 (cancelar), o agendamento fica marcado como “Quer remarcar” e você recebe um aviso. Nada é cancelado ou mudado sozinho.",
       "Abra o agendamento (ele também aparece em “Pendências”) e leia as mensagens dela.",
