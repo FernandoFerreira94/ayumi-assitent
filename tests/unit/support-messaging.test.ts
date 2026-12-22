@@ -53,5 +53,5 @@ describe("guarda: só o porto do suporte envia pelo número de suporte", () => {
       .filter((f) => !f.replace(/\\/g, "/").endsWith("src/features/support/messaging.ts"))
       .filter((f) => /messagingForInstance\(\s*SUPPORT_INSTANCE\s*\)/.test(readFileSync(f, "utf8")));
     expect(offenders).toEqual([]);
-  });
+  }, 30_000); // lê o src inteiro: com a suíte em paralelo passa dos 5 s padrão
 });

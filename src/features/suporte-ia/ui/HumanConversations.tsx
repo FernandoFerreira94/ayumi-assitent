@@ -16,19 +16,20 @@ const until = new Intl.DateTimeFormat("pt-BR", {
 
 /** Conversas em que a Bubbly está calada; o telefone aparece porque esta tela é só do dono. */
 export function HumanConversations({ items }: { items: HumanConversation[] }) {
-  const [released, setReleased] = useState<string[]>([]);
+  // Guarda o prazo junto: se o dono assumir de novo, o prazo muda e a conversa volta a aparecer
+  const [released, setReleased] = useState<HumanConversation[]>([]);
   const [pending, start] = useTransition();
-  const visible = items.filter((i) => !released.includes(i.phone));
+  const visible = items.filter((i) => !released.some((r) => r.phone === i.phone && r.humanUntil === i.humanUntil));
   if (visible.length === 0) return null;
 
-  function release(phone: string) {
+  function release(item: HumanConversation) {
     start(async () => {
-      const res = await releaseHumanConversation(phone).catch(() => null);
+      const res = await releaseHumanConversation(item.phone).catch(() => null);
       if (!res || !res.ok) {
-        notify.error(res ? res.code : "NETWORK", () => release(phone));
+        notify.error(res ? res.code : "NETWORK", () => release(item));
         return;
       }
-      setReleased((r) => [...r, phone]);
+      setReleased((r) => [...r, item]);
       notify.success("A Bubbly voltou a responder esta conversa");
     });
   }
@@ -54,7 +55,7 @@ export function HumanConversations({ items }: { items: HumanConversation[] }) {
               <button
                 type="button"
                 className="btn-glass min-h-11 rounded-full px-4 text-sm font-bold disabled:opacity-60"
-                onClick={() => release(c.phone)}
+                onClick={() => release(c)}
                 disabled={pending}
                 aria-busy={pending}
               >

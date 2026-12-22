@@ -46,6 +46,14 @@ describe("conversas com você", () => {
     await waitFor(() => expect(success).toHaveBeenCalledWith("A Bubbly voltou a responder esta conversa"));
   });
 
+  it("conversa devolvida volta para a lista se o dono assumir de novo", async () => {
+    const { rerender } = render(<HumanConversations items={items} />);
+    fireEvent.click(screen.getByRole("button", { name: "Devolver para a Bubbly" }));
+    await waitFor(() => expect(screen.queryByText("Conversas com você")).toBeNull());
+    rerender(<HumanConversations items={[{ ...items[0], humanUntil: "2026-12-23T01:00:00.000Z" }]} />);
+    expect(screen.getByText("Conversas com você")).toBeTruthy();
+  });
+
   it("erro da ação mostra o erro com a opção de repetir", async () => {
     release.mockResolvedValue({ ok: false, code: "UNKNOWN" });
     render(<HumanConversations items={items} />);
