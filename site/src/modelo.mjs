@@ -182,6 +182,8 @@ ${TOPO}
 ${corpo}
 </main>
 ${RODAPE()}
+<script src="/js/lugar3d.js?v=${VERSAO_JS}" defer></script>
+<script src="/js/paginas.js?v=${VERSAO_JS}" defer></script>
 </body>
 </html>
 `;

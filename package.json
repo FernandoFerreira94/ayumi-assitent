@@ -19,6 +19,7 @@
     "icons:app": "tsx --require ./scripts/ignore-css.cjs scripts/app-icons.tsx",
     "site:3d": "node scripts/site-3d.mjs",
     "site:paginas": "node scripts/site-paginas.mjs",
+    "site:conferir": "node scripts/site-conferir.mjs",
     "site:mascots": "tsx --require ./scripts/ignore-css.cjs scripts/site-mascots.tsx",
     "mascot:board": "tsx --require ./scripts/ignore-css.cjs scripts/mascot-board.tsx"
   },

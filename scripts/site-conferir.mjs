@@ -1,0 +1,176 @@
+/*
+ * Abre o site num navegador de verdade e confere o que um teste de unidade não vê.
+ *   pnpm site:conferir [slug,slug] [--fotos <pasta>] [--url <endereço>]
+ * Sem slug, confere as páginas geradas. Sem --url, serve site/public com a CSP e o try_files do Caddyfile. `index` é o início.
+ * Para cada página, em 320, 390, 820 e 1440 px, rola até o fim e falha (sai com 1) se:
+ *   - houver erro no console ou na página;
+ *   - a página rolar para o lado;
+ *   - um lugar 3D passar pela tela sem desenhar (classe on3);
+ *   - m3.js for pedido mais de uma vez.
+ * Depois, com "reduzir movimento": a abertura não se mexe e todo texto das seções novas está visível.
+ */
+import { createServer } from "node:http";
+import { readFileSync, existsSync, statSync, mkdirSync } from "node:fs";
+import { extname, join, normalize } from "node:path";
+import { chromium } from "@playwright/test";
+import { PAGINAS } from "./site-paginas.mjs";
+
+const RAIZ = "site/public";
+const LARGURAS = [320, 390, 820, 1440];
+const TIPOS = { ".html": "text/html; charset=utf-8", ".css": "text/css", ".js": "text/javascript", ".json": "application/json", ".png": "image/png", ".jpg": "image/jpeg", ".svg": "image/svg+xml", ".mp4": "video/mp4", ".xml": "application/xml", ".txt": "text/plain" };
+
+const args = process.argv.slice(2);
+const opcao = (nome) => {
+  const i = args.indexOf(nome);
+  return i < 0 ? null : args[i + 1];
+};
+const pasta = opcao("--fotos");
+const urlBase = opcao("--url");
+const ignorar = new Set([opcao("--fotos"), opcao("--url")].filter(Boolean));
+const pedidas = args.filter((a) => !a.startsWith("--") && !ignorar.has(a)).flatMap((a) => a.split(","));
+const slugs = pedidas.length ? pedidas : PAGINAS.map((p) => p.slug);
+
+/** A CSP que o Caddy envia: se a página violar, aparece como erro no console. */
+function csp() {
+  const m = readFileSync("site/Caddyfile", "utf8").match(/Content-Security-Policy "([^"]+)"/);
+  if (!m) throw new Error("site/Caddyfile: sem Content-Security-Policy");
+  return m[1];
+}
+
+function servir() {
+  const politica = csp();
+  const contagem = new Map();
+  const srv = createServer((req, res) => {
+    const caminho = decodeURIComponent(new URL(req.url, "http://x").pathname);
+    contagem.set(caminho, (contagem.get(caminho) ?? 0) + 1);
+    let arq = normalize(join(RAIZ, caminho));
+    if (!arq.startsWith(normalize(RAIZ))) return res.writeHead(403).end();
+    if (existsSync(arq) && statSync(arq).isDirectory()) arq = join(arq, "index.html");
+    if (!existsSync(arq) && existsSync(`${arq}.html`)) arq = `${arq}.html`;
+    if (!existsSync(arq)) return res.writeHead(404).end("não achei");
+    res.writeHead(200, { "Content-Type": TIPOS[extname(arq)] ?? "application/octet-stream", "Content-Security-Policy": politica });
+    res.end(readFileSync(arq));
+  });
+  return new Promise((ok) => srv.listen(0, "127.0.0.1", () => ok({ srv, base: `http://127.0.0.1:${srv.address().port}`, contagem })));
+}
+
+const falhas = [];
+const falhar = (ctx, msg) => {
+  falhas.push(`${ctx}: ${msg}`);
+  console.error(`  FALHA ${ctx}: ${msg}`);
+};
+
+// WebGL por software, para o 3D desenhar também sem placa de vídeo.
+const lancar = () => chromium.launch({ args: ["--use-gl=angle", "--use-angle=swiftshader", "--enable-unsafe-swiftshader", "--ignore-gpu-blocklist"] });
+
+async function rolar(page, ctx, fotos) {
+  const vistos = new Set();
+  const altura = await page.evaluate(() => document.documentElement.scrollHeight);
+  const passo = await page.evaluate(() => Math.round(innerHeight * 0.6));
+  let n = 0;
+  for (let y = 0; y <= altura; y += passo, n++) {
+    await page.evaluate((v) => scrollTo(0, v), y);
+    await page.waitForTimeout(250);
+    // lugares 3D que estão agora na tela
+    const na = await page.evaluate(() => {
+      const out = [];
+      document.querySelectorAll("[data-p3],[data-s3],[data-r3]").forEach((e, i) => {
+        const r = e.getBoundingClientRect();
+        if (r.width > 0 && r.bottom > 0 && r.top < innerHeight) {
+          e.dataset.conf = String(i);
+          out.push(i);
+        }
+      });
+      return out;
+    });
+    for (const i of na) {
+      if (vistos.has(i)) continue;
+      const ok = await page
+        .waitForFunction((k) => document.querySelector(`[data-conf="${k}"]`)?.classList.contains("on3"), i, { timeout: 5000 })
+        .then(() => true)
+        .catch(() => false);
+      if (!ok) {
+        const d = await page.evaluate((k) => {
+          const e = document.querySelector(`[data-conf="${k}"]`);
+          return `${e.className} ${Object.keys(e.dataset).filter((x) => x.endsWith("3")).join(",")}`;
+        }, i);
+        falhar(ctx, `lugar 3D sem on3 depois de passar pela tela (${d})`);
+      }
+      vistos.add(i);
+    }
+    if (fotos) await page.screenshot({ path: join(fotos, `${ctx.replace(/[ :/]+/g, "-")}-${String(n).padStart(2, "0")}.png`) });
+  }
+  return vistos.size;
+}
+
+async function conferirPagina(browser, base, slug, largura, contagem) {
+  const ctx = `${slug} ${largura}px`;
+  const contexto = await browser.newContext({ viewport: { width: largura, height: largura >= 820 ? 900 : 800 } });
+  const page = await contexto.newPage();
+  page.on("console", (m) => m.type() === "error" && falhar(ctx, `console: ${m.text()}`));
+  page.on("pageerror", (e) => falhar(ctx, `erro na página: ${e.message}`));
+  contagem.clear();
+  await page.goto(`${base}/${slug === "index" ? "" : slug}`, { waitUntil: "load" });
+  await page.waitForTimeout(600);
+  const lugares = await rolar(page, ctx, pasta);
+  const larg = await page.evaluate(() => [document.documentElement.scrollWidth, innerWidth]);
+  if (larg[0] > larg[1] + 1) falhar(ctx, `rola para o lado (${larg[0]} > ${larg[1]})`);
+  const pedidos = contagem.get("/js/m3.js") ?? 0;
+  if (pedidos > 1) falhar(ctx, `m3.js pedido ${pedidos} vezes`);
+  console.log(`  ${ctx}: ${lugares} lugares 3D, m3.js ${pedidos}x, largura ${larg[0]}`);
+  await contexto.close();
+}
+
+/** Reduzir movimento: abertura parada e todo texto visível. */
+async function conferirMovimentoReduzido(browser, base, slug) {
+  const ctx = `${slug} reduzir movimento`;
+  const contexto = await browser.newContext({ viewport: { width: 390, height: 800 }, reducedMotion: "reduce" });
+  const page = await contexto.newPage();
+  page.on("pageerror", (e) => falhar(ctx, `erro na página: ${e.message}`));
+  await page.goto(`${base}/${slug === "index" ? "" : slug}`, { waitUntil: "load" });
+  await page.waitForTimeout(1500);
+  const alvo = (await page.$(".pg.hero .stagew")) ?? (await page.$(".pg .stagew"));
+  if (alvo) {
+    await alvo.scrollIntoViewIfNeeded();
+    await page.waitForTimeout(1500);
+    const a = await alvo.screenshot();
+    await page.waitForTimeout(1000);
+    const b = await alvo.screenshot();
+    if (!a.equals(b)) falhar(ctx, "a abertura mudou em 1 s");
+  }
+  const apagados = await page.evaluate(() => {
+    const out = [];
+    document.querySelectorAll(".pg *").forEach((e) => {
+      if (e.closest(".sr,[hidden],[inert]")) return;
+      const tem = [...e.childNodes].some((n) => n.nodeType === 3 && n.textContent.trim());
+      if (!tem || e.offsetParent === null) return;
+      let o = 1;
+      for (let x = e; x && x !== document.body; x = x.parentElement) o *= Number(getComputedStyle(x).opacity);
+      if (o < 0.99) out.push(`${e.tagName}.${e.className} "${e.textContent.trim().slice(0, 20)}" opacidade ${o.toFixed(2)}`);
+    });
+    return out;
+  });
+  if (apagados.length) falhar(ctx, `texto apagado: ${apagados.slice(0, 3).join("; ")}`);
+  console.log(`  ${ctx}: ok`);
+  await contexto.close();
+}
+
+const servidor = urlBase ? null : await servir();
+const base = urlBase ?? servidor.base;
+if (pasta) mkdirSync(pasta, { recursive: true });
+const browser = await lancar();
+try {
+  for (const slug of slugs) {
+    console.log(`/${slug === "index" ? "" : slug}`);
+    for (const l of LARGURAS) await conferirPagina(browser, base, slug, l, servidor?.contagem ?? new Map());
+    await conferirMovimentoReduzido(browser, base, slug);
+  }
+} finally {
+  await browser.close();
+  servidor?.srv.close();
+}
+if (falhas.length) {
+  console.error(`\n${falhas.length} falha(s)`);
+  process.exit(1);
+}
+console.log("\nsite:conferir passou");
