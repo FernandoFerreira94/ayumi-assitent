@@ -24,6 +24,9 @@ export const HUMAN_HOURS = 12;
 /** Mensagens da conversa enviadas ao modelo. */
 export const HISTORY_LIMIT = 10;
 
+/** Textos prontos que prometem que alguém da equipe vai aparecer. */
+const PROMISES_TEAM: ReadonlySet<string> = new Set(["fallback_humano", "codigo_bloqueado"]);
+
 export type BolhaDeps = {
   store: BolhaStore;
   port: MessagingPort;
@@ -171,6 +174,9 @@ export async function handleBolha(msg: InboundText, deps: BolhaDeps): Promise<Bo
     if (output.kind === "handoff") {
       await deps.store.setHumanUntil(phone, new Date(now.getTime() + HUMAN_HOURS * 3600_000));
       await deps.notifyHuman(phone, output.summary || msg.text);
+    } else if (output.kind === "template" && PROMISES_TEAM.has(output.id)) {
+      // O texto diz que a equipe foi avisada. Sem silenciar: a próxima mensagem tenta de novo
+      await deps.notifyHuman(phone, msg.text);
     }
     return { handled: true, reason: "support" };
   }
