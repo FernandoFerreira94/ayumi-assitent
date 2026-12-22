@@ -1,0 +1,45 @@
+# Equipe · Permissões
+
+Parte da ficha [Equipe](../equipe.md).
+
+## Permissões
+- `requireTenant()` devolve `{ userId, userName, userEmail, tenantId, role, professionalId }`, lidos de `memberships` por `features/team/membership.ts` (`membershipOf`).
+- `features/team/permissions.ts`: `can(role, action, { ownProfessionalId, targetProfessionalId })` pura; `canAs(actor, action, alvo?)` para as actions; `ownAgendaId(actor)` devolve a profissional do login só para o papel `professional` (owner/admin seguem a profissional padrão, como antes).
+- Ações: `agenda.edit` (alvo = dona da agenda; null = salão todo), `clients.manage`, `services.manage`, `finance.salon`, `finance.own`, `salon.settings`, `calendar.own`, `team.manage`, `team.terms` (vínculo, comissão, onde cai o dinheiro, papel de quem já entrou), `salon.features` (Ajustes > Recursos), `billing.manage`, `salon.delete`.
+- Matriz (segmento 1): owner tudo; admin (Gerente) só `team.manage`, `agenda.edit` (qualquer alvo), `clients.manage`, `services.manage`, `finance.own` e `calendar.own` (sem `finance.salon`, `salon.settings`, `team.terms`, `salon.features`, `billing.manage`, `salon.delete`); professional (D5) só `agenda.edit`/`finance.own`/`calendar.own` do próprio alvo e `clients.manage`.
+- Erro de recusa: `FORBIDDEN` no catálogo.
+- `features/team/guard.ts` (`mayEditAppointments`, `mayEditBlock`, `mayEditSlotList`) lê a dona do registro no banco, dentro do `withTenant`, nunca do input. Id inexistente passa e o core responde `NOT_ALLOWED`.
+- Onde há checagem: agenda (criar/remarcar/editar/editar detalhes/pagamento/status/vários status/`retrySync`), bloqueios, expediente e listas de vagas (`agenda.edit`); despesas, despesas fixas e categorias (`finance.salon`); serviços (`services.manage`); Ajustes do salão (perfil, endereço, cadastro inicial do salão), WhatsApp, calendários, Google, importar contatos do Google, mensagens, avisos de teste, localização, IA, exportar dados (`salon.settings`); excluir conta (`salon.delete`). Profissional que cria atendimento/bloqueio/expediente/lista grava na agenda dela.
+- Sem checagem de propósito: clientes, conversa do WhatsApp, sino, push do próprio aparelho, leituras (agenda, vagas, calendário). Telas por papel: ver A6 abaixo.
+- Carteira, pacotes e promoções (`features/wallet/actions.ts`: ajustes de pagamento, estorno de crédito, criar/editar/apagar/pausar pacote e promoção, restante do pacote, cancelar venda) e pular retorno (`features/returns/actions.ts`) exigem `finance.salon` (só a dona desde o segmento 1), como o Financeiro. As leituras (`loadRunningPromotions`, `loadClientPackages`, `loadPackageTemplates`, `loadPromotions`) seguem abertas: o agendar da profissional usa. Teste: `tests/unit/wallet-permissions.test.ts`. As telas desses itens ainda aparecem para a profissional (o servidor recusa com `FORBIDDEN`). Vender pacote e enviar o link não entram nessa regra (ver Gerente, acima).
+- Testes: `tests/unit/permissions.test.ts` (matriz) e `tests/db/professional-isolation.test.ts`.
+
+## Gerente com acesso restrito
+- Gerente (`admin`) = equipe (convidar, horários), agenda de todas, clientes e serviços. Sem dinheiro do salão nem Ajustes do salão. Matriz acima.
+- Telas (`access.ts`, `HIDDEN_FOR_ADMIN`): não abre `/financeiro`, `/planos`, `/ajustes/whatsapp`, `/ajustes/mensagens`, `/ajustes/pagamentos`, `/recursos`. Abre `/agendamentos`, `/servicos`, `/vagas`, `/equipe`, `/ajustes/expediente`. A profissional também não abre `/recursos`.
+- `canSeeMoney(role)` (só owner): `loadDashboard(tenantId, date, professionalId?, seeMoney)` devolve `week`/`month` null e `next.spentCents` null para a gerente (mesmo caminho da profissional; o Painel não monta `DeskKpis`); `/servicos` não manda a receita do mês (`ServicesCatalog showRevenue`), só a contagem.
+- Trocar o papel de quem já entrou: `team/actions.setMemberRole(userId, "admin" | "professional" | "reception", professionalId?)`, só a dona (`team.terms`). Papel de dona nunca muda (`FORBIDDEN`); login de outro salão = `NOT_FOUND`. Gerente mantém a profissional que tinha (ou null). Voltar a profissional exige uma profissional ativa do salão que nenhum outro login use (a que já tinha ou `professionalId`), senão `VALIDATION`. Regra em `core.planMemberRole` (lê `professionals` no `withTenant`); a escrita em `memberships` (sem RLS) é `membership.writeMemberRole`, com `tenant_id` e `role <> 'owner'` no próprio UPDATE. Tela: Papel na folha da profissional (Task 6).
+- Ganhos do dia no topo do Painel (`DayHero`): `canSeeDayMoney(role)` (dona e profissional, que vê os dela); para a gerente o servidor manda `receivedCents`/`forecastCents` null e a caixa de ganhos (com o olhinho) não aparece. Fato da mascote "recebido no mês": `loadMascotFacts(tenantId, now, seeMoney)` nem consulta o mês e devolve `monthReceivedCents: null` fora da dona. Ficha da cliente: `ClientCard.salonMoney` (só dona); fora dela a carteira nem é consultada e a seção Carteira não aparece. Pacotes: dona, gerente e profissional vendem (no agendar e na ficha) e enviam/reenviam o link; a profissional só para cliente do recorte dela. Fora da dona, pacote pago vai sem valor; o pendente vai com o preço da venda (sem valor pago nem restante) e sem "Cancelar venda" (`ClientPackages salonMoney`).
+- Controles do salão que recusam fora da dona não aparecem (`access.canEditSalon` = `salon.settings`, `canSkipReturn` = `finance.salon`): Ajustes > Calendários sem a direção "Trazer do iPhone" (iCloud; `CalendarsBody`/`IphoneCalendarBody salonSettings|icloud`, nem consulta `icloud_calendars`; também no primeiro acesso); Ajustes > Notificações sem a Localização do salão (`NotificationsBody salonSettings`); `/perfil` só com a mascote (sem dados, endereço, exportar e excluir; excluir exige `salon.delete`); `/clientes` Importar sem "Do Google Contatos" (`ImportSheet google`); folha do retorno sem "Não precisa" (`loadReturnSuggestions` manda `canSkip`). Vale para gerente e profissional; a dona igual a antes. Nenhuma é uma linha inteira de Ajustes, então `HIDDEN_FOR_ADMIN` não mudou.
+- Testes: `tests/unit/permissions.test.ts`, `tests/unit/team-access.test.ts`, `tests/unit/wallet-permissions.test.ts`, `tests/unit/day-hero.test.tsx`, `tests/unit/contacts-iphone.test.tsx`, `tests/db/return-skip-role.test.ts`, `tests/db/member-role.test.ts`, `tests/db/dashboard-professional.test.ts`, `tests/db/clients-professional.test.ts`.
+
+## Recepção
+
+Migration 0139.
+
+- Papel `reception` em `memberships.role` e `team_invites.role`; profissional ligada é opcional ("Também atende clientes"). Cor teal `#0f8b8d`.
+- Pode: agenda de todas (criar, remarcar, cancelar), clientes e registrar pagamento (`payment.register`). Não vê Financeiro, Gestão, Equipe, Produtos, Planos, Pagamentos, Recursos nem valores do salão (`team/permissions.ts`, `team/access.ts`).
+- Equipe: botão "Adicionar pessoa" (Profissional, Recepção, Gerente; gerente só a dona). `inviteMember` aceita `professionalId` opcional para recepção/gerente; `setMemberRole` aceita `reception` (só a dona).
+- "Meu caixa" (`/meu-caixa`, só recepção): `finance/my-cash.myCashToday` lê o extrato (`client_ledger.created_by`, só pagamentos valendo, do dia). `appointments.paid_by` guarda quem marcou como pago. Corrigir forma ou valor não passa o dinheiro para quem corrigiu (`appointments/core.setPayment`).
+- Ainda não: "Meus números" para recepção que também atende; venda de produto avulsa no balcão.
+- Testes: `tests/db/reception-role.test.ts`, `member-role.test.ts`, `my-cash.test.ts`, `tests/unit/permissions.test.ts`, `team-access.test.ts`, `nav-items.test.ts`.
+
+## Revisão da Empresa
+- Login de profissional desativada, ou sem profissional ligada, não entra (`membershipOf` devolve null). Dona e gerente entram mesmo se deixaram de atender. Depois da limpeza dos 90 dias o vínculo fica sem `professional_id` (`billing/purge`), então só a dona e a gerente chegam à "Conta encerrada".
+- Só a dona: conectar o Mercado Pago (rotas `connect`/`callback`), modo do sinal, cartão, desconectar, produtos e estoque (`salon.settings`), presente e oferta de aniversário (`salon.settings`), meta do mês, restante do pacote e cancelar venda (`finance.salon`).
+- Profissional não age no que é de outra: cobrança do sinal e do restante, concluir com produtos, mensagens do atendimento (`features/team/appointment-access.mayActOnAppointment`), foto na conversa, editar e excluir cliente fora do recorte.
+- Remarcar usa expediente e ocupação da profissional do atendimento (`loadRescheduleOptions`).
+- Contatos do Google: a profissional só liga, atualiza, é avisada e responde sobre clientes do recorte dela (`features/clients/all-in-scope`).
+- Pacotes com o #436 (regra provisória): vender e enviar o link = dona, gerente e profissional (cliente do recorte; pacote do salão todo ou que a inclua, com ou sem a chave). Restante e cancelar venda = dona, e a profissional com a chave nas vendas só dela. Criar oferta segue o #436.
+- Agendar (`loadClientPackages`): fora da dona, o pacote pago vai sem preço ("Coberto pelo pacote"); o pendente leva o preço da venda.
+- Teste: `tests/unit/empresa-review.test.ts`.
