@@ -91,6 +91,9 @@ export async function runTool(name: string, input: unknown, ctx: ToolContext, de
     return { ok: true, data: await deps.search(assunto, AUDIENCE[ctx.sender.kind]) };
   }
 
+  // Endereço público, mandado só para quem escreveu: não depende de ter conta
+  if (name === "reenviar_link_app") return sent(await deps.sendAppLink(ctx.phone));
+
   const tenantId = accountTenant(ctx);
   if (!tenantId) return { ok: false, data: "sem_conta" };
   if (ctx.sender.kind === "unknown" && !ctx.verified) return { ok: false, data: "nao_verificado" };
@@ -101,8 +104,6 @@ export async function runTool(name: string, input: unknown, ctx: ToolContext, de
       return { ok: true, data: await deps.account(tenantId) };
     case "ver_pagamentos":
       return { ok: true, data: (await deps.payments(tenantId)).slice(0, 3) };
-    case "reenviar_link_app":
-      return sent(await deps.sendAppLink(ctx.phone));
     case "enviar_link_redefinir_senha":
       return sent(await deps.sendPasswordReset(tenantId));
     case "enviar_link_conectar_whatsapp":

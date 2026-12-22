@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { PLANS_BOLHA } from "@/features/bolha/knowledge";
+import { LINKS } from "@/features/suporte-ia/links";
 import { TEMPLATE_IDS, isTemplateId, renderTemplate } from "@/features/suporte-ia/templates";
 
 describe("renderTemplate", () => {
@@ -35,8 +35,8 @@ describe("renderTemplate", () => {
         expect(text.split("\n").length).toBe(renderTemplate("teste_acaba_amanha", {}).split("\n").length);
     });
 
-    it("teste_gratis usa o link de cadastro da Bolha", () => {
-        expect(renderTemplate("teste_gratis", {})).toContain(PLANS_BOLHA.signupUrl);
+    it("teste_gratis manda direto para a tela de criar conta", () => {
+        expect(renderTemplate("teste_gratis", {})).toContain(LINKS.signup);
     });
 
     it("todo template tem texto e termina com próximo passo (não vazio)", () => {

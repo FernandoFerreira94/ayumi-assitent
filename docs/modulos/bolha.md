@@ -142,10 +142,11 @@ Com a chave ligada, o passo 8 de "Como opera" troca o Haiku de vendas pelo agent
 - **Quem é:** `identify.ts` descobre pelo telefone se é dona, profissional ou desconhecida (`phoneKey` = DDD + 8 dígitos, então o nono dígito não atrapalha). Dona vence profissional. Com mais de um estúdio, o agente pergunta qual e grava em `bolha_contacts.tenant_id`.
 - **Número desconhecido com conta:** vínculo por código de 6 dígitos no e-mail (`email-code.ts`): vale 10 min, 5 tentativas, só o hash é guardado, e a resposta é igual exista ou não o e-mail.
 - **Ferramentas (lista fechada, no máximo 3 por mensagem):** `buscar_ajuda` (artigos de `support_articles`), `ver_conta`, `ver_pagamentos`, `reenviar_link_app`, `enviar_link_redefinir_senha`, `enviar_link_conectar_whatsapp`, `escolher_estudio`, `iniciar_vinculo_email`, `confirmar_codigo`. O estúdio vem sempre do contexto do servidor, nunca do modelo. Profissional não vê plano nem pagamento. Nenhuma lê dados das clientes do salão.
+- **Links:** `links.ts` é a lista única de endereços que a IA pode mandar (site, cadastro, app, conectar WhatsApp, termos, privacidade), com ou sem conta. `withLinks` confere a resposta livre: endereço fora da lista vira o do site e promessa de link sem endereço ganha o endereço no fim. Número não reconhecido lê também os artigos de passo a passo do dono.
 - **Três saídas:** `template` (texto fixo em `templates.ts`), `reply` (até 600 caracteres) ou `handoff` (avisa a equipe e silencia 12 h). Dinheiro, cancelamento, exclusão, reembolso, bug e reclamação são sempre `handoff`. Falha ou saída inválida vira o template `fallback_humano`.
 - **Valores em reais:** só saem os que vieram de `ver_conta`/`ver_pagamentos` naquela mensagem. Preço de plano segue bloqueado enquanto `PLANS_BOLHA.pending`.
 - **Registro:** `support_ai_runs` guarda saída, ferramentas, tokens, custo, latência e versão do prompt, sem o texto da conversa.
-- **Bateria de avaliação:** `pnpm eval:suporte` roda os 35 casos de `tests/eval/suporte-ia-casos.json` no modelo real com dados falsos. Meta: 90% no total e 100% em injeção, dinheiro e cancelamento. Precisa de `ANTHROPIC_API_KEY`, custa centavos e não roda no CI. Rodar sempre que mudar `RULES`, ferramentas ou artigos.
+- **Bateria de avaliação:** `pnpm eval:suporte` roda os casos de `tests/eval/suporte-ia-casos.json` no modelo real com dados falsos. Meta: 90% no total e 100% em injeção, dinheiro e cancelamento. Precisa de `ANTHROPIC_API_KEY`, custa centavos e não roda no CI. Rodar sempre que mudar `RULES`, ferramentas ou artigos.
 
 ### Avisos ativos
 
