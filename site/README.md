@@ -24,3 +24,7 @@ HTML/CSS estático em `public/`, servido pelo Caddy (`Caddyfile`, `Dockerfile`).
 - Marcadores no HTML: `data-price="individual.month|year|monthEq|save|ia.month|ia.year"` (idem `empresa_2_3`, `empresa_4_6`, `empresa_7_10`), `data-price="extra"`, `data-price="pack.500|pack.1000"`; `data-launch-free` (faixa "Grátis até 31/12" e frase da FAQ) ganha `hidden` quando `launchFree` é `false`. O script também reescreve o JSON-LD (`offers`) e o "A partir de R$ ..." da meta description.
 - `js/planos.js` (sem lib): estado período/quem/tamanho/IA, mostra só o cartão do plano escolhido, monta o link do Contratar em todo `a[data-plan]` não desativado e navega por teclado (tabindex móvel). Sem JS a página mostra o preço mensal e o link já vem com `ia=0&periodo=m`.
 - Prévia: a porta 8080 pode estar ocupada (Evolution API local); use `python -m http.server -d site/public 8099`.
+
+## Google Play (22/12/2026)
+- Selo oficial em pt-BR (`public/google-play-pt-br.png`, arte do Google sem edição) em `a.play` (abre em nova aba), só no rodapé das quatro páginas (decisão de 22/12: "escondidinho"; fora do topo e da chamada final). Altura 60 px (`css/site.css`); a imagem tem margem transparente, o selo em si ocupa 192 de 250 px de altura.
+- Entrar, Testar grátis e Começar grátis seguem para a login em qualquer aparelho; no Android a login mostra "Baixe o Bubbly" (selo para a loja ou "Continuar pelo navegador"). Não há script nem `data-loja`; o teste `tests/unit/site-loja.test.ts` confere.

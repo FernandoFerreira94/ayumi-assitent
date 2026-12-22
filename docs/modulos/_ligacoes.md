@@ -51,8 +51,8 @@ Gerada por varredura dos imports de `@/features/*` (`api` = rotas em `app/api`).
 | services | appointments, blocks, consumption, messaging, team, wallet | appointments, clients, dashboard, finance, hours, team, wallet | appointment_services, appointments, clients, professionals, service_professionals, services, tenants |
 | settings | billing, calendar-feed, google, hours, owner-notices, public-booking, push, reminders, salon, shell, support, team, wallet, whatsapp | management, owner-notices, push | icloud_calendars, professionals, tenants |
 | shell | appointments, billing, google, messaging, team | messaging, public-booking, settings, team | — |
-| suporte-ia | admin, bolha, messaging, support, whatsapp | api, billing, bolha | — |
-| support | admin, launch, push | admin, api, settings, suporte-ia, welcome | — |
+| suporte-ia | admin, bolha, messaging, support, whatsapp | api, billing, bolha, worker | — |
+| support | admin, launch, push | admin, api, settings, suporte-ia, welcome, worker | — |
 | team | appointments, billing, calendar-feed, contacts, finance, google, hours, install, management, messaging, onboarding, payroll, public-booking, push, salon, services, shell, wallet | api, appointments, billing, blocks, broadcasts, calendar, calendar-feed, clients, consumption, contacts, dashboard, finance, fixed-slots, google, hours, loose-requests, management, messaging, owner-notices, payments, payroll, products, public-booking, push, reminders, returns, salon, services, settings, shell, waitlist, wallet, whatsapp, widget | appointments, blocks, professionals, slot_lists, team_invites, tenants, working_hours |
 | tour | — | — | — |
 | update | — | — | — |
@@ -90,6 +90,7 @@ Gerada por varredura dos imports de `@/features/*` (`api` = rotas em `app/api`).
 | `whatsapp-meta-sync` | de hora em hora | confere modelos e quedas do WhatsApp oficial (só `WHATSAPP_META_ENABLED`) |
 | `recurring-expenses` | 00:10 BRT | lança no mês atual as despesas fixas ativas que ainda não entraram (idempotente) |
 | `retention` | 04:15 BRT | apaga `access_log` > 200 dias, `messages` > 365, `admin_audit_log` > 365, `admin_step_up` > 7 dias |
+| `support-wa-watch` | a cada 5 min | número de suporte da Bubbly sem conexão: avisa o dono por ntfy e push (precisa `NTFY_TOPIC_URL` no worker) |
 | `admin-digest` | 09:00 BRT | resumo do dia anterior ao dono (precisa `ADMIN_USER_IDS` no worker) |
 | `birthdays` | 09:00 BRT (`0 12 * * *`) | parabéns automático (`clients/birthday-run`): só salões com `birthday_auto_send` e WhatsApp; janela 9h-20h; idempotente por cliente/ano (`birthday_sends`) |
 

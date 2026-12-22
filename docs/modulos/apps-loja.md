@@ -1,6 +1,6 @@
 # Apps da loja (Android e iPhone)
 
-Atualizado em 07/12/2026 (main em #384).
+Atualizado em 22/12/2026 (PR 458).
 
 **Em linguagem simples:** são as versões do Bubbly para baixar na Google Play e na App Store. É o mesmo app de sempre dentro de uma casca de celular: o que muda no site chega ao app sozinho, e o app ganha avisos, contatos do celular e vibração.
 
@@ -41,6 +41,23 @@ O Google não deixa entrar dentro da WebView. Fluxo (`features/native/handoff-co
 - **Segurança dos dados (Play):** o aparelho guarda uma chave de leitura do widget (escopo `widget`) e a última agenda (primeiro nome do cliente, serviço, horário) em `SharedPreferences` privado (`bubbly_widget`). Ela fica **fora de qualquer cópia de segurança**: excluída em `backup_rules.xml` (`fullBackupContent`) e em `data_extraction_rules.xml` (nuvem e transferência entre aparelhos). Sai do aparelho só para `GET /api/v1/widget/agenda` no domínio do app: o release só aceita o https do próprio host do app (`server.url`); `http://localhost` e `10.0.2.2` só em build debug. Na declaração de Segurança dos dados, o widget cabe em "dados do app (nomes de clientes cadastrados pela própria usuária), coletados para a função do app, não compartilhados"; **conferir** o texto da declaração antes de publicar o build com o widget. Sair da conta apaga a chave e a agenda do aparelho.
 - Lojas: o build com o widget só entra por Codemagic com OK do Fernando. O `android-debug` agora roda `./gradlew testDebugUnitTest` (passo "Testes do widget") antes do `Build`.
 
+## Levar o Android à loja (22/12/2026, PR 458)
+O app Android está publicado (`br.app.bubbly`); quem usa Android no navegador é levado a ele. Desenho: `docs/superpowers/specs/2026-12-22-android-play-store-design.md`.
+- **Login:** `features/install/android-gate.ts` (`shouldOfferStore`, regra pura, roda no servidor em `app/login/page.tsx`) e `AndroidGate.tsx` mostram "Baixe o Bubbly" antes do formulário. "Continuar pelo navegador" vale por aba (`sessionStorage` `bubbly:seguir-no-navegador`, com variável do módulo de reserva se o armazenamento falhar). Não aparece: app da loja (`BubblyApp/`), app web aberto pelo ícone (`display-mode: standalone`, escondido por CSS antes do JavaScript), convite de equipe (cookie `INVITE_COOKIE` mora neste navegador) e endereço com `error`, `confirmado` ou `esqueci`. Nesses casos a aba também fica marcada, porque o formulário troca o endereço para `/login` e a tela da loja não pode aparecer na frente do aviso. `criar`, `plano`, `seg` e `sessao` ainda oferecem a loja: a escolha do plano fica em cookie e sobrevive.
+- **Dentro do sistema:** `InstallGuide` (folha e botão da login), `EntryFlow` (`InstallScreen`) e `ProfessionalSetupFlow` mostram o selo (`PlayBadge`) no lugar do passo a passo do Android, inclusive no navegador do Instagram. Nos ajustes, computador: selo + passos do iPhone. Na login, abaixo de "Criar conta" fica só o botão dos passos (nada no Android); o selo mora no fim da página (`login/page.tsx`, depois de Voltar ao site/Privacidade/Termos), em computador e Android; no iPhone não aparece (`showLoginBadge`). iPhone: igual a antes. `features/install/store.ts` guarda o endereço da loja.
+- **Site:** Entrar, Testar grátis e Começar grátis seguem para a login em qualquer aparelho; no Android a login mostra "Baixe o Bubbly" (AndroidGate). Selo oficial em `a.play` só no rodapé das quatro páginas (decisão de 22/12: "escondidinho", fora do topo e da chamada final). Detalhes em `site/README.md`.
+- Links do cliente final (`/s/`, `/p/`, `/c/`, `/mapa/`) e `/convite/` nunca levam à loja.
+
+## Versão mínima da loja
+`MIN_ANDROID_BUILD` (`features/native/store-version.ts`) é o menor `versionCode` aceito; o app abaixo dele mostra "Atualize o Bubbly" (`StoreUpdateNotice`, no root layout), com "Atualizar" (Play Store) e "Agora não" (volta no dia seguinte, fuso de São Paulo). Não trava o app. Começa em **0 (desligado)**. O código vem da web e o `@capacitor/app` já está nos apps instalados, então vale também para eles. APK local (versionCode 1) e versão ilegível nunca incomodam.
+Quando algo de `mobile/` que afeta o Android entra na main, `.github/workflows/loja.yml` abre a tarefa "Publicar versão nova na Play Store" (atribuída ao Fernando; se já houver uma aberta, comenta nela). Passos:
+1. Gerar o pacote no Codemagic (`android-release`).
+2. Enviar à Play Console.
+3. Esperar a versão ficar disponível na loja.
+4. Subir `MIN_ANDROID_BUILD` para o número publicado, num PR pequeno. Subir antes faria a pessoa tocar em "Atualizar" sem ter o que atualizar.
+5. Fechar a tarefa.
+O disparo real do workflow só acontece na próxima mudança em `mobile/` que entrar na main.
+
 ## Avisos nativos (Bloco 3)
 - Plugin `@capacitor/push-notifications`. Cliente: `features/native/push.ts` (`registerNativePush`, canal Android "avisos"), tela `features/push/NativePushToggle.tsx` (Ajustes > Notificações escolhe sozinho entre Web Push e nativo).
 - Servidor: `push/fcm.ts` (FCM HTTP v1, conta de serviço) e `push/apns.ts` (HTTP/2, chave .p8). Inscrição na mesma `push_subscriptions`, endpoint `fcm:<token>` ou `apns:<token>` (sem migration).
@@ -64,4 +81,4 @@ O Google não deixa entrar dentro da WebView. Fluxo (`features/native/handoff-co
 - Teclado: a WebView não é o Safari; conferir as regras de teclado do iPhone (`KeyboardWatcher`) no TestFlight antes de mexer.
 - Segredos de assinatura (.p8, keystore) só no Codemagic; `.gitignore` de `mobile/` barra `*.jks`, `*.p8`, `*.p12`.
 - O ícone e o login do app das lojas seguem a Bolha mesmo para barbearia (o Topete só vale no PWA, ver [perfil-ajustes.md](perfil-ajustes.md)).
-- Só teste (TestFlight e teste fechado) até o lançamento público (regra do usuário, 16/11/2026).
+- O Android já está em produção na Play Store; o iPhone ainda só em TestFlight. Mudança em `mobile/` só chega ao Android com versão nova da loja (ver Versão mínima); o resto chega sozinho pelo deploy da web.

@@ -22,6 +22,7 @@ import { ImportSheet } from "@/features/contacts/ImportSheet";
 import { declineContacts } from "@/features/contacts/share-actions";
 import type { Day } from "@/features/hours/slots";
 import { InstallSheet } from "@/features/install/InstallGuide";
+import { PlayBadge } from "@/features/install/PlayBadge";
 import { useInstall } from "@/features/install/useInstall";
 import { detectPlatform, isInAppBrowser } from "@/features/install/platform";
 import { isNativeShell } from "@/features/install/platform";
@@ -72,9 +73,10 @@ function useInstallHow(): InstallHow | null {
   const install = useInstall();
   const ua = useSyncExternalStore(noop, () => navigator.userAgent, () => "");
   if (!install) return null;
+  // Android baixa pela Play Store, também no navegador do Instagram (o selo abre a loja)
+  if (install.platform === "android") return "android";
   if (isInAppBrowser(ua)) return "in-app";
   if (install.platform === "ios") return "safari-ios";
-  if (install.platform === "android") return "android";
   return null;
 }
 
@@ -559,7 +561,7 @@ function InstallScreen({ how, onBack, onDone }: { how: InstallHow; onBack?: () =
   const [copied, setCopied] = useState(false);
   const [sheet, setSheet] = useState(false);
   const inApp = how === "in-app";
-  const canPrompt = how === "android" && install?.canPrompt === true;
+  const android = how === "android";
   const steps: [string, "external" | "plus" | "phone"][] = [
     ["Toque nos três pontinhos (⋯) no canto da tela", "external"],
     ["Escolha “Abrir no navegador”", "external"],
@@ -576,7 +578,9 @@ function InstallScreen({ how, onBack, onDone }: { how: InstallHow; onBack?: () =
   return (
     <EntryScreen
       step="install"
-      title={inApp ? "Abra no navegador para instalar" : "Instale o Bubbly no celular"}
+      title={
+        inApp ? "Abra no navegador para instalar" : android ? "Baixe o Bubbly na Play Store" : "Instale o Bubbly no celular"
+      }
       how={
         inApp ? (
           <p>Você abriu por dentro de outro app, e ele não instala. Abra no navegador do celular e siga os passos.</p>
@@ -591,10 +595,10 @@ function InstallScreen({ how, onBack, onDone }: { how: InstallHow; onBack?: () =
             <PrimaryButton onClick={() => void copyLink()}>{copied ? "Link copiado" : "Copiar o link do Bubbly"}</PrimaryButton>
             <LinkButton onClick={onDone}>Continuar</LinkButton>
           </>
-        ) : canPrompt ? (
+        ) : android ? (
           <>
-            <PrimaryButton onClick={() => void install?.prompt().then(onDone)}>Instalar agora</PrimaryButton>
-            <LinkButton onClick={() => setSheet(true)}>Ver como instalar</LinkButton>
+            <PlayBadge width={240} className="mx-auto" />
+            <LinkButton onClick={onDone}>Continuar</LinkButton>
           </>
         ) : (
           <>
