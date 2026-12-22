@@ -91,7 +91,7 @@ Segredos só no Railway, colados pelo Fernando; a thread nunca digita nem lê va
 
 ## Teste grátis (migration `0145_tenant_trial.sql`)
 
-Spec: `docs/superpowers/specs/2026-12-10-teste-gratis-14-dias-design.md`. Só age com `BILLING_ENABLED` ligada.
+Spec: `docs/superpowers/arquivo/specs/2026-12-10-teste-gratis-14-dias-design.md`. Só age com `BILLING_ENABLED` ligada.
 
 - **Fim do teste:** `tenants.trial_ends_at` = `max(created_at + 7 dias, 07/01/2027 23:59:59.999 SP)` (era 14 dias até 17/12/2026; `0151_trial_7_dias.sql` recalculou quem estava no padrão) (`trial.ts`, `LAUNCH_TRIAL_END`). Conta existente recebe o corte de lançamento. "Começar de novo" **não** dá teste novo: a data antiga fica e a conta reiniciada precisa assinar (o job a leva a só consulta, com 90 dias contados de agora).
 - **Colunas:** `trial_ends_at` (not null, default SQL igual à regra), `trial_warned_at` (aviso de 3 dias), `trial_last_day_at` (aviso do último dia).
@@ -133,3 +133,7 @@ Não ligar a chave nem mergear sem o ok do Fernando (cada merge passa por card d
 - Tabela nova com `tenant_id` é apagada pela limpeza dos 90 dias por padrão; só vai para `KEEP_TABLES` (`purge.ts`) o que a lei exige guardar. Action de escrita nova precisa da guarda (`requireWritableTenant`/`writableOrReadOnly`), senão o teste de varredura falha.
 - A thread do admin repaginado mexe em `features/admin`: ao ligar `BILLING_LIVE`, trocar só o corpo de `queries.ts`.
 - Testes: `tests/unit/billing-*.test.ts` e `site-planos.test.ts`; banco em `tests/db/` só no Postgres `_test`, nunca com o `.env.local`.
+
+## Pós-cancelamento
+
+Regras e transições da cobrança: [assinatura/regras-e-transicoes.md](assinatura/regras-e-transicoes.md).

@@ -73,7 +73,7 @@ Onde moram os planos: `docs/superpowers/` (repo), pasta do projeto `/mnt/project
 | Várias Points com nome, uma cobrança por vez em cada; só dono/gerente gerencia | 04/12 | Controle e segurança | 📝 | idem §6.9 |
 | Guia "Confira seus ajustes" logo após conectar o MP (taxas, juros, Points, chave Pix, recibo) | 04/12 | Nada fica mal configurado | 📝 | idem §6.9 |
 | Taxa da maquininha repassada na comissão só para parceiro/aluguel; bloqueada para CLT | 04/12 | Leitura jurídica (TST); **confirmar com contador** | 📝 | idem §6.6 |
-| Agendamento online v2: celular lembrado 180 dias (cookie httpOnly, só hash no banco, "Não é você?"), histórico só no aparelho confirmado, pagar sinal/total pelo link com o Mercado Pago do estabelecimento (reserva de 30 min) e fila de espera pelo link | 10/12 | Menos atrito para quem volta, sem login e sem expor dados; o convite pelo WhatsApp é de outra entrega (lista de espera) | 🛠️ | `docs/superpowers/specs/2026-12-10-agendamento-online-v2-design.md`, `docs/modulos/agendamento-online.md` |
+| Agendamento online v2: celular lembrado 180 dias (cookie httpOnly, só hash no banco, "Não é você?"), histórico só no aparelho confirmado, pagar sinal/total pelo link com o Mercado Pago do estabelecimento (reserva de 30 min) e fila de espera pelo link | 10/12 | Menos atrito para quem volta, sem login e sem expor dados; o convite pelo WhatsApp é de outra entrega (lista de espera) | 🛠️ | `docs/superpowers/arquivo/specs/2026-12-10-agendamento-online-v2-design.md`, `docs/modulos/agendamento-online.md` |
 
 ## Produtos
 
@@ -90,7 +90,7 @@ Onde moram os planos: `docs/superpowers/` (repo), pasta do projeto `/mnt/project
 | Sistema só informa; menu 1/2/3 só nos avisos; Haiku lê só texto livre com lembrete aberto e comprovante | 03/12 | Previsível e barato | ✅ #308, #311 | MEM `regra-fim-do-1-2-3.md`, `comprovante-sinal-ia.md` |
 | Enviar agendamento/confirmação pelo cartão | 03/12 | Envio manual quando precisa | ✅ [#321](https://github.com/FernandoFerreira94/ayumi-assitent/pull/321) | MEM `mensagens-manuais-cartao.md` |
 | Tiques enviada/entregue/lida; aviso de envio/reenvio com spinner | 03–04/12 | Dono sabe se chegou | ✅ [#324](https://github.com/FernandoFerreira94/ayumi-assitent/pull/324), [#327](https://github.com/FernandoFerreira94/ayumi-assitent/pull/327) | MEM `mensagens-tiques.md`, `reenvio-mensagem-feedback.md` |
-| Horário fixo nos planos: ao vender o pacote, Agendar depois, Agendar todas ou Horário fixo (robô mantém 4 semanas; pacote acabou, segue "a pagar") | 13/12 | Cliente fiel não precisa ser remarcado toda semana | 🛠️ branch `claude/project-thread-8hc4b9` | `docs/superpowers/specs/2026-12-13-horario-fixo-design.md` |
+| Horário fixo nos planos: ao vender o pacote, Agendar depois, Agendar todas ou Horário fixo (robô mantém 4 semanas; pacote acabou, segue "a pagar") | 13/12 | Cliente fiel não precisa ser remarcado toda semana | 🛠️ branch `claude/project-thread-8hc4b9` | `docs/superpowers/arquivo/specs/2026-12-13-horario-fixo-design.md` |
 
 ## App (navegação) e admin
 

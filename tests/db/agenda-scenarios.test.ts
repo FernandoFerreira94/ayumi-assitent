@@ -3,7 +3,7 @@ import postgres from "postgres";
 import { afterAll, beforeAll, beforeEach, describe, expect, it, vi } from "vitest";
 
 // Matriz de cenários da agenda: horário (futuro x passado) x status x pagamento x sinal.
-// Cada `it` leva o número da linha da matriz em docs/modulos/agenda.md ("Regras de tempo e pagamento").
+// Cada `it` leva o número da linha da matriz em docs/modulos/agenda/pagamento-e-sinal.md ("Regras de tempo e pagamento").
 const session = { tenantId: "" };
 vi.mock("@/lib/tenant", () => {
   const t = async () => ({ tenantId: session.tenantId });

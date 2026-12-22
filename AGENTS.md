@@ -10,7 +10,7 @@ Este arquivo **roteia**. O detalhe de cada módulo fica em `docs/modulos/`.
 
 1. **Este arquivo** inteiro (regras e caminho de task).
 2. **`docs/modulos/README.md`**: ache o(s) módulo(s) da task na tabela e leia a coluna "Mexeu aqui? Confira".
-3. **A ficha do módulo** (`docs/modulos/<modulo>.md`) e, se a ficha listar ligação forte, a ficha do vizinho. Nunca leia todas as fichas.
+3. **A ficha do módulo** (`docs/modulos/<modulo>.md`) A ficha é uma página curta: abra só o arquivo do assunto que ela indicar (e o vizinho, se houver ligação forte). Nunca leia todas as fichas.
 4. **Graphify** para achar símbolo/arquivo e quem chama: `graphify explain "<funcao>"`, `graphify path "<A>" "<B>"`, `graphify query "<pergunta>" --budget 800`. Visão geral: `graphify-out/GRAPH_REPORT.md`.
 5. **Código**: só os arquivos que a ficha e o graphify apontaram, com offset/limit. Testes do módulo (`tests/unit`, `tests/db`, `tests/e2e`) antes de mudar regra.
 6. Se a task depende de versão do Next: `node_modules/next/dist/docs/` (bloco abaixo).
@@ -28,7 +28,7 @@ Decisões de produto e o que é de cada plano (Individual x Empresa): `docs/deci
 
 **Durante**
 - Siga as regras permanentes abaixo. Toda ação mostra carregando, erro e sucesso.
-- Mudou banco: nova migration `src/db/migrations/00NN_nome.sql` (próximo número livre: hoje **0072** (já existem dois `0026` e dois `0029`; 0036–0040 e 0043–0044 estão vagos na main e a branch local de pagamentos usa números nessa faixa, então não reaproveite buracos)) + `src/db/schema.ts` + policy RLS se for tabela nova.
+- Mudou banco: nova migration `src/db/migrations/00NN_nome.sql` (próximo número: `git fetch` e `git ls-tree --name-only origin/main src/db/migrations/ | sort | tail -1`, mais 1; confira também os PRs abertos e não reaproveite buracos) + `src/db/schema.ts` + policy RLS se for tabela nova.
 - Mudou algo que o worker usa (`reminders`, `owner-notices`, `push`, `messaging`): lembre que web e worker precisam de Redeploy.
 
 **Depois**
@@ -36,28 +36,12 @@ Decisões de produto e o que é de cada plano (Individual x Empresa): `docs/deci
 - Revisão de segurança dos arquivos tocados (tenant/RLS, segredo em log, entrada sem validação).
 - Tela, seção de Ajustes ou folha nova: acrescente ao catálogo da busca (`features/search/catalog.ts`, ver `docs/modulos/busca.md`).
 - **Atualize a ficha do módulo** se mudou finalidade, ligação, tabela, job ou cuidado, e **sempre que modificar o projeto (código ou doc), rode `graphify update .` antes de encerrar a task**, para manter o índice atualizado (ele fica fora do git).
+- Regra nova entra no arquivo do assunto, no lugar da antiga, sem criar seção com data ou número de PR. A história fica no git.
 - Commit, PR, merge (autorizado) e avise o Fernando o que precisa de Redeploy no Railway (ele clica).
 
 ## Regras permanentes
 
-- **iPhone primeiro**, o mais perto de app iOS nativo; desde 13/11 também tablet e desktop com o mesmo design system (Fase 1 mergeada no #133: menu lateral, painel lateral, atalhos; Fases 2, 3a e 3b em PRs rascunho #135, #136, #143). Toda tela nova precisa funcionar nos três tamanhos. Tema sempre claro, marca Lavanda Digital + Quicksand, vidro (glass).
-- **Nunca página/navegação para ação**: tudo em sheet/diálogo por cima da tela (vaul). Seletores de cliente/serviço = `components/ui/LetterPicker.tsx`. Navegação sem reload; tela abre no topo.
-- **Ajustes = lista + seções** (estilo Ajustes do iPhone): `/ajustes` só lista e resume o estado; cada assunto mora em `/ajustes/<secao>` (whatsapp, calendarios, notificacoes, mensagens, expediente), registrada em `features/settings/sections.ts`. Página nova só para organizar um assunto; ação continua em sheet/diálogo. O tour fica todo em Ajustes e segue a ordem da lista. Detalhes em `docs/modulos/perfil-ajustes.md`.
-- Ícones só de `components/ui/Icon.tsx`. Toasts via `components/feedback/toast.tsx` (`notify`, Sonner no topo; mascote por tipo em `components/brand/moods.ts`). Animação Órbita só no agendar (`BookingOverlay`).
-- **Regra de UX: visual leve** (04/12, do Fernando; vale para toda tela nova e para o que for mexido): o sistema cresceu e a tela não pode crescer junto.
-  - Mostrar só o que é relevante para a pessoa ler e agir agora; o resto fica um toque abaixo (folha, "Ver todas", acordeão).
-  - Componentes flutuantes de vidro, visual clean, muito respiro. Cartão sem nada a dizer **não aparece** (nada de estado vazio ocupando espaço no Painel ou no Financeiro).
-  - Antes de criar um cartão novo, tentar uma linha, chip ou barra dentro de um cartão que já existe. Se couber tudo numa tela sem poluir, melhor.
-  - Praticidade acima de tudo: menos toques, texto curto, número importante grande e com cor.
-  - Na prancha e na revisão (`webcode-design-review`), conferir: o que dá para tirar desta tela sem a pessoa sentir falta?
-- **Regra de UX: teclado no iPhone** (vale para todo campo, sheet e diálogo, atuais e novos):
-  1. O campo focado fica sempre visível acima do teclado, com folga; ao trocar de campo ou a textarea crescer, ele continua à vista.
-  2. Sheet ou diálogo nunca fica cortado nem escondido atrás do teclado; o botão principal continua alcançável.
-  3. Subida e descida junto com o teclado sempre animadas e suaves (curva das sheets do iOS, ~0,32s), na entrada e na saída; nada de salto seco. Respeitar "reduzir movimento".
-  4. Campo de texto/select nunca com fonte menor que 16px (evita o zoom do iOS).
-  5. Sem rolagem/salto da página por trás; a barra de abas some com o teclado aberto.
-  Como: é centralizado no `components/system/KeyboardWatcher.tsx` + bloco "Teclado do iPhone" do `globals.css`. Sheet (vaul) só precisa de `repositionInputs={false}`; diálogo central usa `.notif-dialog`/`.notif-panel`. Não colocar estilo de teclado no componente nem criar hook próprio. Tela cheia que não deve subir: classe `booking-ov`.
-- Menu lateral / avatar no header: não mexer sem pedido.
+- **Vai mexer em tela, sheet, texto ou campo?** Leia [`docs/regras-ui.md`](docs/regras-ui.md) inteiro antes de codar. É obrigatório.
 - Erros para a usuária só pelo catálogo `src/lib/errors.ts` (pt-BR). Server action devolve `ok()/fail()`.
 - Dados sempre por estúdio: `requireTenant()` + `withTenant(tenantId, tx => ...)` (RLS com `app.tenant_id`). Nunca `getDb()` direto em dado de estúdio, exceto rotinas que iteram estúdios (worker) ou leitura de `tenants`/`memberships` pelo dono.
 - Datas no fuso do estúdio: `src/lib/dates.ts` (UTC-3 fixo). Dinheiro em centavos (`src/lib/money.ts`). Telefone E.164 (`src/lib/phone.ts`).
@@ -75,8 +59,10 @@ Fluxo de uma task, com a skill de cada etapa:
 |---|---|
 | Entender e planejar | `superpowers:brainstorming` (ideia nova) → `superpowers:writing-plans`; `context-engineering` para montar o contexto; `graphify` para achar código |
 | Implementar | `superpowers:test-driven-development`, `boas-praticas-codigo`; `engenharia-ia-sistemas` se tocar IA (classify, ai-policy, Anthropic); `supabase-postgres-best-practices` em migration, RLS e query |
-| UI | `webcode-design-language` → `webcode-ui-patterns` → `webcode-components`; `webcode-interface-craft` em tela nova. As regras de UI deste arquivo prevalecem (iPhone, vaul, `Icon.tsx`) |
+| UI | `webcode-design-language` → `webcode-ui-patterns` → `webcode-components`; `webcode-interface-craft` em tela nova. As regras de `docs/regras-ui.md` prevalecem (iPhone, vaul, `Icon.tsx`) |
 | Revisar, testar e caçar bugs | `superpowers:systematic-debugging` (bug), `doubt-driven-development` (decisão arriscada), `security-audit` (tenant, RLS, segredo), `performance-optimization`, `webcode-design-review` (tela), `superpowers:verification-before-completion` antes de dizer que terminou |
+
+Plano novo: `docs/superpowers/plans/<data>-<tema>/`, com `README.md` curto e um `tarefa-N.md` por tarefa. Quem executa lê o README e a tarefa da vez.
 
 Skill nova ou atualizada vem da fonte (`~/.agents/skills` ou o repo `webcode-design`) e é copiada para cá. Nunca coloque segredo, arquivo de ambiente ou token dentro de uma skill.
 
