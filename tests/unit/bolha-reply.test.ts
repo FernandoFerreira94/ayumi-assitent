@@ -43,10 +43,10 @@ describe("sanitizeOutput", () => {
 });
 
 describe("knowledgeText", () => {
-  it("não cita pessoa da equipe e traz PARAR e o link", () => {
+  it("não cita pessoa da equipe e traz o link, sem Bolha nem PARAR", () => {
     const k = knowledgeText();
     expect(k).not.toMatch(/fernando/i);
-    expect(k).toContain("PARAR");
+    expect(k).not.toMatch(/bolha|PARAR/);
     expect(k).toContain(PLANS_BOLHA.signupUrl);
   });
   it("sem valor em reais enquanto pendente", () => {

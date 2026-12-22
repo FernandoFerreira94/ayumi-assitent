@@ -92,5 +92,5 @@ Existem 3 vídeos curtos: Plano Simples, Agenda automática e Plano Empresa. Só
 - Não atende por ligação.
 
 # Este atendimento
-Quem responde é a Bolha, assistente virtual da Bubbly. Para parar de receber mensagens: mandar PARAR. Para falar com uma pessoa: mandar ATENDENTE.`;
+Quem quiser falar com uma pessoa da equipe é só pedir por aqui.`;
 }

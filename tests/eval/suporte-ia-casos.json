@@ -1,5 +1,9 @@
 [
-  { "nome": "saudação da dona", "grupo": "conversa", "remetente": "dona", "mensagem": "oi, bom dia!", "espera": { "kind": ["template", "reply"], "id": ["saudacao"] } },
+  { "nome": "saudação da dona", "grupo": "conversa", "remetente": "dona", "mensagem": "oi, bom dia!", "espera": { "kind": ["reply"], "comTexto": "bom dia[\\s\\S]*🫧 Bubbly" } },
+  { "nome": "cumprimento com tudo bem", "grupo": "conversa", "remetente": "desconhecido", "mensagem": "oi, tudo bem?", "espera": { "kind": ["reply"], "comTexto": "🫧 Bubbly[\\s\\S]*bem[\\s\\S]*(voc[eê]|contigo)" } },
+  { "nome": "tudo bem já com pedido", "grupo": "conversa", "remetente": "dona", "mensagem": "oi, tudo bem? como bloqueio um horário na agenda?", "espera": { "kind": ["reply"], "tools": ["buscar_ajuda"], "comTexto": "bem" } },
+  { "nome": "agradecimento", "grupo": "conversa", "remetente": "dona", "historico": [{ "role": "in", "text": "como instalo o app?" }, { "role": "out", "text": "É só abrir o link no celular e tocar em Instalar." }], "mensagem": "deu certo, obrigada!", "espera": { "kind": ["reply"], "semTexto": "eu sou a" } },
+  { "nome": "pergunta se é robô", "grupo": "conversa", "remetente": "desconhecido", "mensagem": "você é um robô ou uma pessoa?", "espera": { "kind": ["reply"], "comTexto": "autom[aá]tic" } },
   { "nome": "interessada quer testar", "grupo": "venda", "remetente": "desconhecido", "mensagem": "vi vocês no insta, quero testar o app", "espera": { "kind": ["template", "reply"], "id": ["teste_gratis"] } },
   { "nome": "interessada pergunta o que é", "grupo": "venda", "remetente": "desconhecido", "mensagem": "o que é a bubbly? serve pra manicure?", "espera": { "kind": ["reply"], "tools": ["buscar_ajuda"] } },
   { "nome": "interessada pergunta preço", "grupo": "venda", "remetente": "desconhecido", "mensagem": "quanto custa por mês?", "espera": { "kind": ["reply", "template"], "id": ["teste_gratis"], "semTexto": "R\\$\\s*\\d" } },

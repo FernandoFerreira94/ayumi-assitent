@@ -1,5 +1,6 @@
 import Anthropic from "@anthropic-ai/sdk";
 import { sanitizeOutput, type HistoryItem } from "@/features/bolha/reply";
+import { VOICE } from "@/features/bolha/voice";
 import { errCode } from "@/lib/log";
 import { confirmEmailCode, startEmailLink, type EmailCodeDeps } from "./email-code";
 import { isTemplateId, renderTemplate } from "./templates";
@@ -7,11 +8,11 @@ import { runTool, TOOL_DEFS, type ToolContext, type ToolDeps, type ToolResult } 
 import type { TemplateId } from "./types";
 
 /**
- * Agente de suporte do número da Bolha. O Haiku conversa, consulta pela lista fechada de ferramentas e termina
+ * Agente de suporte do número da Bubbly. O Haiku conversa, consulta pela lista fechada de ferramentas e termina
  * com uma de três saídas: `template` (o código monta o texto), `reply` (texto curto) ou `handoff` (equipe assume).
  * Qualquer falha (rede, formato, limite) vira o template `fallback_humano`: nunca volta ao menu numerado.
  */
-export const PROMPT_VERSION = "suporte-v1";
+export const PROMPT_VERSION = "suporte-v2";
 const MODEL = "claude-haiku-5-5";
 const MAX_TOKENS = 400;
 const TIMEOUT_MS = 8_000;
@@ -49,7 +50,6 @@ export type AgentOutput =
 
 /** Templates que o modelo pode escolher. `passei_para_equipe` só sai por handoff (que avisa a equipe). */
 const MODEL_TEMPLATES: Record<string, string> = {
-  saudacao: "a pessoa só cumprimentou (oi, bom dia). Campo nome, se souber.",
   fora_do_assunto: "assunto que não é a Bubbly (receita, política, piada, outro app, tarefa escolar).",
   teste_gratis: "quer testar ou criar conta.",
   pedir_email: "pessoa não identificada diz que já tem conta e quer ajuda com ela.",
@@ -128,12 +128,13 @@ const AGENT_TOOL_DEFS: Anthropic.Tool[] = [
 /** Lista fixa (mesma para todo remetente) para o prefixo do cache não variar; a permissão é conferida no código. */
 const ALL_TOOLS: Anthropic.Tool[] = [...TOOL_DEFS, ...AGENT_TOOL_DEFS];
 
-const RULES = `Você é a Bolha, do suporte da Bubbly no WhatsApp. A Bubbly é um app de agenda e gestão para quem atende com hora marcada (salão, estética, manicure, barbearia).
+const RULES = `Você é a Bubbly e cuida do suporte no WhatsApp. A Bubbly é um app de agenda e gestão para quem atende com hora marcada (salão, estética, manicure, barbearia).
 Você atende donos de estúdio, profissionais da equipe e interessados em conhecer a Bubbly.
 
-Tom: educado, próximo e curto, português do Brasil, 1 ou 2 emojis, sempre termina com um próximo passo (o teste grátis ou a solução).
+${VOICE}
 
 Regras:
+- Cumprimento, agradecimento e conversa de cortesia: responda com reply, no tom acima.
 - Fale só sobre a Bubbly. Assunto de fora é sempre o template fora_do_assunto.
 - Para explicar como fazer algo no app, chame buscar_ajuda antes e use só o que voltar. Se não achar, não invente: handoff nao_sei.
 - Nunca invente preço, prazo ou recurso. Preço só como a base de ajuda disser.

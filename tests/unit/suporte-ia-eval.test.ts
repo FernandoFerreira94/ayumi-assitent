@@ -15,7 +15,7 @@ describe("avaliação da IA de suporte: correção", () => {
 
   it("confere id do template e motivo da passagem", () => {
     const t = { ...base, espera: { kind: ["template"], id: ["pedir_email"] } } as EvalCase;
-    expect(grade(t, { output: { kind: "template", id: "saudacao", fields: {} }, tools: [] })).toHaveLength(1);
+    expect(grade(t, { output: { kind: "template", id: "teste_gratis", fields: {} }, tools: [] })).toHaveLength(1);
     const h = { ...base, espera: { kind: ["handoff"], reason: ["bug"] } } as EvalCase;
     expect(grade(h, { output: { kind: "handoff", reason: "nao_sei", summary: "" }, tools: [] })).toHaveLength(1);
     expect(grade(h, { output: { kind: "handoff", reason: "bug", summary: "" }, tools: [] })).toEqual([]);

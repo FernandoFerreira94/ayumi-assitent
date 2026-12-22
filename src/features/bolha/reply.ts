@@ -1,6 +1,7 @@
 import "server-only";
 import Anthropic from "@anthropic-ai/sdk";
 import { PLANS_BOLHA, knowledgeText, priceLine, type VideoKey } from "./knowledge";
+import { VOICE } from "./voice";
 import { errCode } from "@/lib/log";
 
 /**
@@ -20,8 +21,10 @@ export type AskBolha = (history: HistoryItem[], text: string) => Promise<BolhaOu
 
 const VIDEOS: ReadonlySet<string> = new Set(["simples", "agenda", "empresa"]);
 
-const RULES = `Você é a Bolha, assistente virtual da Bubbly no WhatsApp. Atende quem quer conhecer a Bubbly.
-Tom: leve, próximo e simpático, frases curtas, no máximo um emoji por mensagem, português do Brasil, sem gíria pesada.
+const RULES = `Você é a Bubbly e atende no WhatsApp quem quer conhecer o app.
+
+${VOICE}
+
 Regras:
 - Fale só sobre a Bubbly, usando SOMENTE a base abaixo. Se não estiver na base, não invente: diga que vai chamar uma pessoa e use handoff true.
 - Nunca diga preço que não esteja escrito na base.

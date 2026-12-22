@@ -12,7 +12,7 @@ const APP_URL = "https://app.bubbly.app.br";
 
 export function welcomeText(firstName: string, supportE164: string): string {
   const name = firstName.trim();
-  const hi = name ? `Oie, ${name}! Aqui é a Bubbly` : "Oie! Aqui é a Bubbly";
+  const hi = name ? `Oie, ${name}! Aqui é a 🫧 Bubbly` : "Oie! Aqui é a 🫧 Bubbly";
   return `${hi}\n\nSua conta foi criada com sucesso!\n\nPara acessar, é só entrar pelo link: ${APP_URL}\n\nSe precisar de ajuda, fale com o suporte: ${phoneLabel(supportE164)}\n\nA equipe Bubbly fica feliz por ter você com a gente!`;
 }
 

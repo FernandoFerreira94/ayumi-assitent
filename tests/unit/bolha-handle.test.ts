@@ -4,7 +4,6 @@ import { handleBolha, type BolhaDeps } from "@/features/bolha/handle";
 import {
   ASK_TEXT,
   ASK_WHICH_VIDEO,
-  DISCLAIMER,
   HANDOFF_TEXT,
   NO_VIDEO_TEXT,
   RESUMED_TEXT,
@@ -16,6 +15,7 @@ import type { InboundText } from "@/features/messaging/replies";
 import type { BolhaOutput } from "@/features/bolha/reply";
 import { toText, type AgentInput, type AgentOutput } from "@/features/suporte-ia/agent";
 import type { Sender } from "@/features/suporte-ia/identify";
+import { INTRO } from "@/features/bolha/voice";
 import { renderTemplate } from "@/features/suporte-ia/templates";
 
 const NOW = new Date("2026-12-07T15:00:00Z");
@@ -88,7 +88,7 @@ function setup(answer: BolhaOutput | null = { text: "Oi! Sou a Bolha.", handoff:
   return { ...mem, deps, sendText, sendVideo, ask, notifyHuman, sent };
 }
 
-/** Já passou da primeira mensagem (sem o aviso de IA no caminho). */
+/** Já passou da primeira mensagem (sem a apresentação no caminho). */
 async function warm(s: ReturnType<typeof setup>) {
   await handleBolha(inbound("oi"), s.deps);
   s.sendText.mockClear();
@@ -115,12 +115,28 @@ describe("handleBolha", () => {
     expect(s.sendText).toHaveBeenCalledTimes(1);
   });
 
-  it("primeira resposta traz o aviso de IA; a segunda não", async () => {
+  it("texto do modelo sai sem apresentação colada, e o nome Bolha vira Bubbly", async () => {
     const s = setup();
     await handleBolha(inbound("oi"), s.deps);
+    expect(s.sent()).toEqual(["Oi! Sou a Bubbly."]);
+  });
+
+  it("texto fixo se apresenta só na primeira resposta", async () => {
+    const s = setup(null);
+    await handleBolha(inbound("oi"), s.deps);
     await handleBolha(inbound("e aí?"), s.deps);
-    expect(s.sent()[0].startsWith(DISCLAIMER)).toBe(true);
-    expect(s.sent()[1]).not.toContain(DISCLAIMER);
+    expect(s.sent()).toEqual([`${INTRO}\n\n${menuText()}`, menuText()]);
+  });
+
+  it("conversa antiga chega ao modelo sem a apresentação e o nome de antes", async () => {
+    const s = setup();
+    await warm(s);
+    await s.deps.store.saveOutgoing(
+      { phone: PHONE, text: "Sou a Bolha, assistente virtual da Bubbly. Para parar, mande PARAR.\n\nAqui é a Bolha!", kind: "ai" },
+      NOW,
+    );
+    await handleBolha(inbound("tudo bem?"), s.deps);
+    expect(s.ask.mock.calls[0][0].at(-1)).toEqual({ role: "out", text: "Aqui é a Bubbly!" });
   });
 
   it("PARAR para de responder e VOLTAR retoma", async () => {
