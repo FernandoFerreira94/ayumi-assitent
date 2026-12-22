@@ -24,8 +24,10 @@ export function HumanConversations({ items }: { items: HumanConversation[] }) {
   function release(phone: string) {
     start(async () => {
       const res = await releaseHumanConversation(phone).catch(() => null);
-      if (!res) return notify.error("NETWORK", () => release(phone));
-      if (!res.ok) return notify.error(res.code, () => release(phone));
+      if (!res || !res.ok) {
+        notify.error(res ? res.code : "NETWORK", () => release(phone));
+        return;
+      }
       setReleased((r) => [...r, phone]);
       notify.success("A Bubbly voltou a responder esta conversa");
     });
