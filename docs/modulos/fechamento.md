@@ -1,6 +1,6 @@
 # Fechamento e pagamento da equipe (segmento 2B)
 
-**Finalidade:** a dona fecha o período da equipe (semanal, a cada 2 semanas, quinzenal ou mensal), confere e ajusta, registra o pagamento de cada profissional (com comprovante opcional); a profissional recebe aviso, relatório e recibo. Só existe com a comissão ligada (`tenant_features.commission_enabled`). Spec: `docs/superpowers/specs/2026-12-04-gestao-fechamento-design.md` §9; plano: `docs/superpowers/plans/2026-12-06-seg2b-fechamento.md`.
+**Finalidade:** a dona fecha o período da equipe (semanal, a cada 2 semanas, quinzenal ou mensal), confere e ajusta, registra o pagamento de cada profissional (com comprovante opcional); a profissional recebe aviso, relatório e recibo. Só existe com a comissão ligada (`tenant_features.commission_enabled`). Spec: `docs/superpowers/arquivo/specs/2026-12-04-gestao-fechamento-design.md` §9; plano: `docs/superpowers/arquivo/plans/2026-12-06-seg2b-fechamento.md`.
 
 ## Arquivos
 - `features/payroll/period.ts` (puro): `periodContaining`, `nextOpenPeriod` (começa sempre no dia seguinte ao último fechado, sem buraco nem sobreposição ao trocar de regra; sem fechamento, ver Regras), `isClosable` (hoje > fim), `periodLabel`. Datas são `date` com **fim inclusivo**. `rent.ts`: aluguel por fechamento. `compute.ts`: linha do fechamento (`DraftLine`).

@@ -129,7 +129,7 @@ Na Bolha da Bubbly (Parte B), os textos são fixos no código; a dona de salão 
 
 **Finalidade:** atender pelo WhatsApp quem chega interessado na Bubbly (dona de salão, profissional autônoma): explicar o produto, tirar dúvida de plano, mandar vídeo de demonstração quando pedem e levar ao cadastro. Quando não sabe, chama uma pessoa da equipe. Entrou na main em 07/12/2026 (PR #363, migration `0111`; ajuste de texto em #367).
 
-Conferido com a main em #384 (07/12/2026). Spec: `docs/superpowers/specs/2026-12-07-bot-whatsapp-bolha-design.md`. Plano: `docs/superpowers/plans/2026-12-07-bot-whatsapp-bolha.md`. Roteiros dos vídeos do bot: `docs/bolha/roteiros-videos.md`. Configuração: `docs/CONFIGURACAO.md` (seção "WhatsApp da própria Bubbly").
+Conferido com a main em #384 (07/12/2026). Spec: `docs/superpowers/arquivo/specs/2026-12-07-bot-whatsapp-bolha-design.md`. Plano: `docs/superpowers/arquivo/plans/2026-12-07-bot-whatsapp-bolha.md`. Roteiros dos vídeos do bot: `docs/bolha/roteiros-videos.md`. Configuração: `docs/CONFIGURACAO.md` (seção "WhatsApp da própria Bubbly").
 
 ## Conexão e chave da IA de suporte (21/12)
 
@@ -161,7 +161,7 @@ Com a chave ligada, o passo 8 de "Como opera" troca o Haiku de vendas pelo agent
 - Responde só a quem escreveu primeiro. Única exceção: o aviso de fim do teste (ver "Avisos ativos"), desligado por padrão. Tom leve e próximo, frases curtas, no máximo um emoji.
 - Fala só da Bubbly, com base fixa (`knowledge.ts`): o que é, funções, planos, grátis até 31/12 e 7 dias de teste a partir de 01/01, como começar, perguntas frequentes e o que o produto **não** faz (nota fiscal, maquininha, mensagem em massa, ligação).
 - Manda um dos 3 vídeos (Simples, Agenda automática, Empresa) **só quando a pessoa pede**. Sem URL de vídeo configurada, manda o link do site.
-- Quem fala é sempre a **Bubbly** ("eu sou a 🫧 Bubbly"), nunca "Bolha" nem "assistente virtual", e sem ensinar `PARAR`. Regras do tom em `voice.ts`, usadas pelas duas IAs; `brandName` troca o nome no envio, por garantia. Perguntou "tudo bem?": responde e pergunta de volta. Só diz que é atendimento automático se perguntarem.
+- Quem fala é sempre a **Bubbly** ("eu sou a Bubbly 🫧"), nunca "Bolha" nem "assistente virtual", e sem ensinar `PARAR`. Regras do tom em `voice.ts`, usadas pelas duas IAs; `brandName` troca o nome no envio, por garantia. Perguntou "tudo bem?": responde e pergunta de volta. Só diz que é atendimento automático se perguntarem.
 - Não ouve áudio nem vê imagem: pede para escrever.
 
 ## Como opera (ordem em `handle.ts`)

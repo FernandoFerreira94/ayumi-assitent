@@ -35,7 +35,7 @@ Atualizado em 07/12/2026 (main em #384).
 - Mesma ordem em toda tela (a ordem arrastada). Pausado some do agendar mas continua nos antigos.
 - Mudar preço não altera agendamentos já feitos (valor guardado no agendamento), a não ser que a dona escolha "Também nos marcados" (ver abaixo).
 - Limite de valor < R$ 100.000 (`lib/money.ts` casa com o schema).
-- Retorno sugerido (16/11, migration `0042_client_return`): chips Sem retorno/7/15/21/30/45/60 dias/Outro (1–365) no `ServiceForm`; a lista mostra "volta em ~N dias". Regra pura em `features/returns/rules.ts` (`returnDue` = menor retorno entre os serviços do atendimento). Plano completo (pergunta ao concluir, histórico, Para chamar): `docs/superpowers/plans/2026-11-16-retorno-cliente.md`.
+- Retorno sugerido (16/11, migration `0042_client_return`): chips Sem retorno/7/15/21/30/45/60 dias/Outro (1–365) no `ServiceForm`; a lista mostra "volta em ~N dias". Regra pura em `features/returns/rules.ts` (`returnDue` = menor retorno entre os serviços do atendimento). Plano completo (pergunta ao concluir, histórico, Para chamar): `docs/superpowers/arquivo/plans/2026-11-16-retorno-cliente.md`.
 - Testes: `tests/e2e/servicos.spec.ts`, `tests/unit/returns.test.ts`.
 
 ## Desktop (18/11)

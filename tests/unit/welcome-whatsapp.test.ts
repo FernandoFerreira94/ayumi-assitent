@@ -19,11 +19,11 @@ const input = { tenantId: "t1", phoneE164: "+5511999999999", firstName: "Carla" 
 describe("welcomeText", () => {
   it("monta o texto com o nome e o suporte", () => {
     expect(welcomeText("Carla", "+5512992184940")).toBe(
-      "Oie, Carla! Aqui é a 🫧 Bubbly\n\nSua conta foi criada com sucesso!\n\nPara acessar, é só entrar pelo link: https://app.bubbly.app.br\n\nSe precisar de ajuda, fale com o suporte: (12) 99218-4940\n\nA equipe Bubbly fica feliz por ter você com a gente!",
+      "Oie, Carla! Aqui é a Bubbly 🫧\n\nSua conta foi criada com sucesso!\n\nPara acessar, é só entrar pelo link: https://app.bubbly.app.br\n\nSe precisar de ajuda, fale com o suporte: (12) 99218-4940\n\nA equipe Bubbly fica feliz por ter você com a gente!",
     );
   });
   it("sem nome", () => {
-    expect(welcomeText("  ", "+5512992184940").startsWith("Oie! Aqui é a 🫧 Bubbly")).toBe(true);
+    expect(welcomeText("  ", "+5512992184940").startsWith("Oie! Aqui é a Bubbly 🫧")).toBe(true);
   });
 });
 

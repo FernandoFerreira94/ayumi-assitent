@@ -4,13 +4,12 @@
 
 ## Estado do código (leia primeiro)
 
-Conferido em 07/12/2026 contra `origin/main` e `origin/claude/empresa`.
+Conferido em 22/12/2026 contra `origin/main`.
 
-- **Na main: quase nada do Empresa.** Não existem `professionals`, `role` em `memberships`, `team_invites`, plano, comissão, Gestão nem fechamento. O que existe na main são peças que o Empresa vai reaproveitar (Mercado Pago do estabelecimento, `payment_accounts` com `professional_id` reservado, sinal, mensagens, agenda, clientes).
-- **Quase tudo está só na branch `claude/empresa`** (ainda não na main). Ela recebeu a main por etapas (schema, pagamentos e mensagens, agenda e menu, docs e marca) e inclui equipe, convites, papéis, comissão, Recursos, passo a passo, Gestão, Meus números, Exportar, gaveta por profissional e fechamento do período.
-- **A divulgação (#380) também está só na `claude/empresa`**, não na main: o commit `9fad072f` está em `origin/claude/empresa` e não é ancestral de `origin/main`. É só a base (regras, banco e envio em lote), sem telas.
+- **O Empresa está na main:** equipe, convites e papéis (`features/team`), Gestão e Meus números (`features/management`) e fechamento (`features/payroll`). Fichas: [equipe.md](equipe.md), [gestao.md](gestao.md) e [fechamento.md](fechamento.md).
+- **Divulgação:** só a base na main (`features/broadcasts`: regras, banco e envio em lote), sem telas.
 - Hoje os dois planos são grátis e sem trava de recurso. Existem dois planos: Individual e Empresa. A cobrança ainda não começou.
-- Legenda usada abaixo: **(na main)**, **(só em claude/empresa, ainda não na main)**, **(planejado, não está no código)**.
+- Legenda usada abaixo: **(na main)**, ****, **(planejado, não está no código)**.
 
 ## O que o plano Empresa é
 
@@ -23,23 +22,23 @@ Um estabelecimento com mais de uma pessoa atendendo. A dona (ou o dono) continua
 5. Calendário do estabelecimento (Google e iPhone da dona recebem tudo).
 6. WhatsApp oficial do estabelecimento (planejado, ver abaixo).
 
-O salão vira Empresa sozinho quando passa a ter 2 ou mais profissionais ativas; só sobe, desativar depois não volta ao Individual. Há também a pergunta no primeiro acesso, "Você trabalha só ou com equipe?" (só do código, nada obriga a responder). (só em claude/empresa, ainda não na main)
+O salão vira Empresa sozinho quando passa a ter 2 ou mais profissionais ativas; só sobe, desativar depois não volta ao Individual. Há também a pergunta no primeiro acesso, "Você trabalha só ou com equipe?" (só do código, nada obriga a responder).
 
 ## 1. Gestão de funcionários
 
-### Equipe e profissionais (só em claude/empresa, ainda não na main)
+### Equipe e profissionais
 - Tela **Equipe** (dona e gerente): lista, adiciona, renomeia, escolhe a cor, desativa e reativa profissionais. Uma profissional pode existir sem ter login (só como agenda).
 - Desativar quem tem atendimentos futuros exige escolher: passar os atendimentos para outra pessoa ou cancelar. O histórico fica. Nunca se desativa a última profissional ativa.
 - Cada profissional tem cor própria (bolinha com as iniciais) para se reconhecer na agenda.
 
-### Convites (só em claude/empresa, ainda não na main)
+### Convites
 - A dona convida **profissional ou gerente**; a gerente só convida profissional.
 - O convite é um link (`/convite/...`), vale 7 dias, uso único. Pode ser preso a um e-mail: aí só a conta daquele e-mail aceita.
 - A entrada é sempre explícita: quem recebe vê o nome do estabelecimento e o papel, e escolhe **Entrar na equipe** ou **Agora não**. Cadastrar-se nunca coloca a pessoa num estabelecimento sozinho.
 - Uma pessoa, um estabelecimento: quem já tem estabelecimento próprio vê um aviso e não entra por convite.
 - Quem entra por convite vai direto para a agenda (não refaz o primeiro acesso).
 
-### Papéis e o que cada um vê (só em claude/empresa, ainda não na main)
+### Papéis e o que cada um vê
 
 | | Dona | Gerente | Profissional |
 |---|---|---|---|
@@ -59,14 +58,14 @@ Detalhes úteis:
 - Gerente "recepção" (sem agenda própria) aparece como "Recepção · não atende".
 - As permissões são checadas no servidor, não só escondidas na tela.
 
-### Avisos por pessoa (só em claude/empresa, ainda não na main)
+### Avisos por pessoa
 - Notificações de resposta da cliente e de "não respondeu" vão para a profissional do atendimento e para a dona e a gerente.
 - O resumo do dia: dona e gerente recebem o do estabelecimento; a profissional, o da própria agenda.
 - Nos textos de WhatsApp existe a chave `{profissional}` (some se há só uma ativa).
 
 ## 2. Como a dona gerencia o que paga a cada profissional
 
-### Vínculos aceitos (só em claude/empresa, ainda não na main)
+### Vínculos aceitos
 Exatamente **três** vínculos no código (`employee`, `partner`, `rent`). Cada um abre só os próprios campos:
 
 | Vínculo (nome na tela) | Campos | Como a parte da profissional é calculada |
@@ -86,15 +85,15 @@ Regras que valem para os três:
 Fora do que existe (não inventar em vídeo): comissão de produto, repasse da taxa da maquininha na comissão e maquininha padrão por profissional estão como proposta ou decisão, sem código. (planejado, não está no código)
 
 ### Onde cai o dinheiro (parcial)
-- Hoje só vale "no estabelecimento": todo recebimento cai na conta Mercado Pago do estabelecimento. (só em claude/empresa, ainda não na main)
+- Hoje só vale "no estabelecimento": todo recebimento cai na conta Mercado Pago do estabelecimento.
 - "Na conta da profissional" aparece desabilitado e o servidor recusa (`NEEDS_MERCADO_PAGO`): depende de cada profissional ter a própria conta Mercado Pago. (planejado, não está no código; a tabela `payment_accounts` da main já reserva o `professional_id` para isso)
 
-### Como recebe (só em claude/empresa, ainda não na main)
+### Como recebe
 - Cada profissional tem "Como recebe": **Pix, dinheiro, transferência ou outro**, com os dados quando precisa. Só a dona vê. Entra em "Baixar meus dados" (LGPD).
 
 ## 3. Recursos
 
-Atenção: **Recursos não são cadeiras ou salas.** Não existe cadastro de cadeira, sala ou espaço físico. "Recursos" é a tela de interruptores do estabelecimento (só da dona), no menu, grupo Gestão. (só em claude/empresa, ainda não na main)
+Atenção: **Recursos não são cadeiras ou salas.** Não existe cadastro de cadeira, sala ou espaço físico. "Recursos" é a tela de interruptores do estabelecimento (só da dona), no menu, grupo Gestão.
 
 Interruptores que funcionam:
 - **Comissão automática**: liga o cálculo de quanto pagar ou receber de cada profissional (e com ele a Gestão com valores e o fechamento).
@@ -107,17 +106,17 @@ Aparecem apagados como "em breve" (sem interruptor): Link de agendamento, Sinal 
 
 ## 4. Agenda por profissional
 
-(só em claude/empresa, ainda não na main)
+
 - Cada profissional tem agenda, expediente e bloqueios próprios; duas profissionais atendem no mesmo horário, a mesma não. Bloqueio do estabelecimento todo (feriado, evento) vale para todas.
 - Dona e gerente escolhem **Todas** ou uma profissional (filtro "Todos / por profissional"); a escolha fica salva ao trocar de dia. Ao agendar, escolhem com quem. A profissional só vê e agenda a própria agenda.
 - Vagas e horários livres respeitam a profissional escolhida.
-- **Gaveta dos Próximos (celular):** com 2 ou mais ativas, separa por profissional (chips e blocos). A profissional vê só a dela; a gerente vê todas sem "Já gastou"; a dona vê tudo. (só em claude/empresa, ainda não na main; #337)
+- **Gaveta dos Próximos (celular):** com 2 ou mais ativas, separa por profissional (chips e blocos). A profissional vê só a dela; a gerente vê todas sem "Já gastou"; a dona vê tudo. (na main; #337)
 - **Calendário por profissional:** Google e link do iPhone são de cada uma; a dona pode receber todos no dela (Recursos). iCloud continua do estabelecimento.
 - Na main a agenda segue de uma pessoa só. (na main)
 
 ## 5. Fechamento de período
 
-(só em claude/empresa, ainda não na main; #359) Só existe com a comissão ligada.
+(na main; #359) Só existe com a comissão ligada.
 
 - A dona escolhe o ritmo em Recursos > Fechamento da equipe: **semanal, a cada 2 semanas, quinzenal (1 a 15 e 16 ao fim) ou mensal**.
 - Terminado o período, a Gestão mostra a barra "Fechar 1 a 15 dez". Antes de fechar a dona confere linha por linha, pode lançar **ajuste avulso** (soma ou desconto) e fecha. O fechamento é um retrato que não muda depois (um período fecha uma vez só; períodos seguem sem buraco nem sobreposição).
@@ -129,7 +128,7 @@ Aparecem apagados como "em breve" (sem interruptor): Link de agendamento, Sinal 
 
 ## 6. Gestão, Meus números e Exportar
 
-(só em claude/empresa, ainda não na main; #336)
+(na main; #336)
 
 - **Gestão** (dona e gerente; aparece com 2 ou mais ativas): período por chips; "A pagar à equipe" como número grande (com comissão ligada e só para a dona; senão "Ocupação do estabelecimento"); lista por profissional com atendimentos, ocupação, faltas, serviços mais feitos, clientes novas e, para a dona, recebido, parte e acerto; mapa dia x turno (manhã, tarde, noite) mostrando onde sobra horário, com dica e link para Vagas; folha de cada profissional com "Ver atendimentos" e "Vínculo e comissão".
 - **Ocupação** = minutos agendados sobre minutos de expediente aberto. **Faltas** = faltas sobre concluídos mais faltas.
@@ -139,7 +138,7 @@ Aparecem apagados como "em breve" (sem interruptor): Link de agendamento, Sinal 
 
 ## 7. Divulgação
 
-(só em claude/empresa, ainda não na main; #380) **Só a base, sem telas**: ainda não dá para a dona usar.
+(na main; #380) **Só a base, sem telas**: ainda não dá para a dona usar.
 - Só recebe quem autorizou. A autorização nasce desmarcada e guarda data e origem (dona marcou ou, no futuro, a própria cliente pelo link público).
 - Toda promoção termina com "Para não receber mais novidades, responda SAIR." (o sistema acrescenta). SAIR apaga a autorização; VOLTAR religa só os avisos da agenda.
 - A dona vê quanto da franquia do mês vai usar antes de enviar, nunca o custo por mensagem. A franquia proposta é por profissional ativa por mês e ainda é proposta, não está decidida.
@@ -148,7 +147,7 @@ Aparecem apagados como "em breve" (sem interruptor): Link de agendamento, Sinal 
 
 ## 8. Passo a passo de configuração
 
-(só em claude/empresa, ainda não na main) Cartão "Monte sua equipe" no Painel e no topo da Equipe, só para a dona, quando o estabelecimento é Empresa ou ela respondeu "com equipe". Some ao terminar ou em "Fazer depois". Cada passo marca sozinho:
+ Cartão "Monte sua equipe" no Painel e no topo da Equipe, só para a dona, quando o estabelecimento é Empresa ou ela respondeu "com equipe". Some ao terminar ou em "Fazer depois". Cada passo marca sozinho:
 
 1. Adicionar profissionais (2 ou mais).
 2. Enviar convites (cada uma com login ou convite).
@@ -162,14 +161,14 @@ Aparecem apagados como "em breve" (sem interruptor): Link de agendamento, Sinal 
 
 | | Individual | Empresa |
 |---|---|---|
-| Pessoas na conta | 1 | dona, gerente e profissionais (só em claude/empresa, ainda não na main) |
-| Agenda | uma | uma por profissional (só em claude/empresa, ainda não na main) |
-| Acesso | tudo é da própria pessoa | por papel, com o que cada um vê (só em claude/empresa, ainda não na main) |
-| Comissão, parceria, aluguel | não tem | tem (só em claude/empresa, ainda não na main) |
-| Gestão, Meus números, Exportar, fechamento | não tem | tem (só em claude/empresa, ainda não na main) |
-| Calendário do estabelecimento | só o da própria pessoa | dona recebe todos (só em claude/empresa, ainda não na main) |
+| Pessoas na conta | 1 | dona, gerente e profissionais |
+| Agenda | uma | uma por profissional |
+| Acesso | tudo é da própria pessoa | por papel, com o que cada um vê |
+| Comissão, parceria, aluguel | não tem | tem |
+| Gestão, Meus números, Exportar, fechamento | não tem | tem |
+| Calendário do estabelecimento | só o da própria pessoa | dona recebe todos |
 | WhatsApp | Evolution, número da própria pessoa | WhatsApp oficial do estabelecimento (planejado, não está no código); hoje o Empresa usa o mesmo caminho de mensagens da main |
-| Divulgação | não tem | base pronta, sem telas (só em claude/empresa, ainda não na main) |
+| Divulgação | não tem | base pronta, sem telas |
 | Agenda automática (IA que agenda sozinha) | adicional pago | adicional pago (planejado, não está no código) |
 
 O que continua igual nos dois: agenda, clientes, serviços, Financeiro, lembretes e avisos no WhatsApp, sinal e restante pelo Mercado Pago do estabelecimento, pacotes e créditos, Google Agenda e iPhone. (na main)
@@ -196,16 +195,16 @@ O que continua igual nos dois: agenda, clientes, serviços, Financeiro, lembrete
 - [avisos-push.md](avisos-push.md): avisos por pessoa, de fechamento e de pagamento.
 - [admin.md](admin.md): painel interno com a coluna de plano (só leitura).
 - [perfil-ajustes.md](perfil-ajustes.md): Ajustes ficou só para configurar; Equipe e Recursos saíram para o menu. "Baixar meus dados" inclui a planilha da equipe.
-- Documentos que só existem na `claude/empresa`: `equipe.md`, `gestao.md` e `fechamento.md` (fichas técnicas deste plano).
+- [equipe.md](equipe.md), [gestao.md](gestao.md) e [fechamento.md](fechamento.md): fichas técnicas deste plano.
 
 ## Pontos fortes para vídeo e texto
 
 Cada um com o estado, para não prometer o que não existe:
-1. A dona convida a equipe por link e cada pessoa entra só no que precisa. (só em claude/empresa, ainda não na main)
-2. A gerente toca a agenda sem ver dinheiro; a profissional vê só a própria agenda e os próprios números. (só em claude/empresa, ainda não na main)
-3. Três jeitos de pagar a equipe, CLT com comissão, parceria e aluguel de espaço, com o cálculo feito sozinho. (só em claude/empresa, ainda não na main)
-4. A Gestão mostra quanto a equipe vai receber, quem está ocupada e onde sobra horário. (só em claude/empresa, ainda não na main)
-5. Fechamento do período (semana, quinzena ou mês) com ajuste, "pago" com comprovante e recibo. (só em claude/empresa, ainda não na main)
-6. Exportar PDF e planilha para a contabilidade. (só em claude/empresa, ainda não na main)
-7. Passo a passo "Monte sua equipe" guia a configuração. (só em claude/empresa, ainda não na main)
-8. Divulgação só para quem autorizou, com SAIR. (só em claude/empresa, ainda não na main; sem telas ainda)
+1. A dona convida a equipe por link e cada pessoa entra só no que precisa.
+2. A gerente toca a agenda sem ver dinheiro; a profissional vê só a própria agenda e os próprios números.
+3. Três jeitos de pagar a equipe, CLT com comissão, parceria e aluguel de espaço, com o cálculo feito sozinho.
+4. A Gestão mostra quanto a equipe vai receber, quem está ocupada e onde sobra horário.
+5. Fechamento do período (semana, quinzena ou mês) com ajuste, "pago" com comprovante e recibo.
+6. Exportar PDF e planilha para a contabilidade.
+7. Passo a passo "Monte sua equipe" guia a configuração.
+8. Divulgação só para quem autorizou, com SAIR. (sem telas ainda)
