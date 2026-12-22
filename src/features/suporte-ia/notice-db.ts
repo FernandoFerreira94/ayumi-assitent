@@ -1,8 +1,7 @@
 import "server-only";
 import { sql } from "drizzle-orm";
 import { getDb } from "@/db/client";
-import { messagingForInstance } from "@/features/messaging/evolution";
-import { SUPPORT_INSTANCE } from "@/features/support/wa-instance";
+import { supportMessaging } from "@/features/support/messaging";
 import { phoneKey } from "./identify";
 import type { NoticeDeps } from "./notice";
 
@@ -24,7 +23,7 @@ export function dbNoticeDeps(
 ): NoticeDeps {
   return {
     enabled: env.SUPPORT_NOTICES_ENABLED === "true",
-    port: messagingForInstance(SUPPORT_INSTANCE),
+    port: supportMessaging(),
     now,
 
     async owner(tenantId) {

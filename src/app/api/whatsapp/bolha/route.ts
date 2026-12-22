@@ -2,12 +2,12 @@ import { notifyAdmins } from "@/features/admin/alerts";
 import { handleBolha } from "@/features/bolha/handle";
 import { anthropicBolha } from "@/features/bolha/reply";
 import { dbBolhaStore } from "@/features/bolha/store";
-import { messagingForInstance } from "@/features/messaging/evolution";
 import { parseUpsert } from "@/features/messaging/replies";
 import { isValidWebhookToken } from "@/features/messaging/webhook-url";
 import { pushFromEnv } from "@/features/push/webpush";
 import { dbSupportDeps } from "@/features/suporte-ia/store";
 import { getSupportAgentEnabled } from "@/features/support/contact";
+import { supportMessaging } from "@/features/support/messaging";
 import { SUPPORT_INSTANCE } from "@/features/support/wa-instance";
 import { errCode } from "@/lib/log";
 
@@ -29,7 +29,7 @@ export async function POST(req: Request) {
   const msg = parseUpsert(body, "");
   // Entrega/leitura, grupos e outros eventos: 200 para a Evolution não reenviar
   if (!msg) return Response.json({ ok: true, ignored: true });
-  const port = messagingForInstance(SUPPORT_INSTANCE);
+  const port = supportMessaging();
   if (!port) return Response.json({ ok: false }, { status: 503 });
   const push = pushFromEnv();
   try {
