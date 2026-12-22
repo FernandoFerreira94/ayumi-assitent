@@ -6,6 +6,9 @@ import { messagingForInstance } from "@/features/messaging/evolution";
 import { parseUpsert } from "@/features/messaging/replies";
 import { isValidWebhookToken } from "@/features/messaging/webhook-url";
 import { pushFromEnv } from "@/features/push/webpush";
+import { dbSupportDeps } from "@/features/suporte-ia/store";
+import { getSupportAgentEnabled } from "@/features/support/contact";
+import { SUPPORT_INSTANCE } from "@/features/support/wa-instance";
 import { errCode } from "@/lib/log";
 
 const ask = anthropicBolha();
@@ -14,24 +17,24 @@ const ask = anthropicBolha();
 const humanPause = () => new Promise<void>((r) => setTimeout(r, 1_000 + Math.random() * 2_000));
 
 /**
- * Webhook do número de WhatsApp da própria Bubbly (Bolha). Só aceita a instância `BOLHA_INSTANCE`: os salões
+ * Webhook do número de WhatsApp da própria Bubbly (Bolha). Só aceita a instância do suporte: os salões
  * seguem em /api/whatsapp/webhook e nunca chegam aqui.
  */
 export async function POST(req: Request) {
-  const bolha = process.env.BOLHA_INSTANCE;
-  if (!bolha) return new Response(null, { status: 404 });
   const token = new URL(req.url).searchParams.get("token");
   const body = (await req.json().catch(() => null)) as { instance?: unknown } | null;
   const instance = typeof body?.instance === "string" ? body.instance : null;
-  if (instance !== bolha || !isValidWebhookToken(token, instance)) return new Response(null, { status: 401 });
+  if (instance !== SUPPORT_INSTANCE || !isValidWebhookToken(token, instance)) return new Response(null, { status: 401 });
   // A Bolha não é um salão: o `tenantId` da mensagem não é usado por `handleBolha`
   const msg = parseUpsert(body, "");
   // Entrega/leitura, grupos e outros eventos: 200 para a Evolution não reenviar
   if (!msg) return Response.json({ ok: true, ignored: true });
-  const port = messagingForInstance(bolha);
+  const port = messagingForInstance(SUPPORT_INSTANCE);
   if (!port) return Response.json({ ok: false }, { status: 503 });
   const push = pushFromEnv();
   try {
+    // Chave ligada em Admin › Suporte; lida a cada mensagem para desligar na hora, sem deploy
+    const support = (await getSupportAgentEnabled()) ? dbSupportDeps() : undefined;
     const r = await handleBolha(msg, {
       store: dbBolhaStore(),
       port,
@@ -54,6 +57,7 @@ export async function POST(req: Request) {
       limits: { perPhone: 30, global: Number(process.env.BOLHA_DAILY_AI_CAP) || 2_000 },
       now: () => new Date(),
       pause: humanPause,
+      support,
     });
     return Response.json({ ok: true, handled: r.handled });
   } catch (e) {

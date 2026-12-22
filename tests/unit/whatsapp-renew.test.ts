@@ -1,6 +1,6 @@
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import { evolutionAdmin, WhatsAppAdminError, type WaState } from "@/features/messaging/evolution-admin";
-import { instanceName, renewOnce, renewPairing } from "@/features/whatsapp/core";
+import { instanceName, pairInstance, renewOnce, renewPairing } from "@/features/whatsapp/core";
 
 const A = "aaaaaaaa-1111-4111-8111-111111111111";
 const B = "bbbbbbbb-2222-4222-8222-222222222222";
@@ -24,7 +24,12 @@ function fakeEvolution(initial: Record<string, { state: WaState; code: string }>
     const [, , action, name] = pathname.split("/");
     calls.push(`${init.method} ${action} ${name ?? ""}`.trim());
     const inst = db[name];
-    if (action === "create") return json(inst ? 403 : 201);
+    if (action === "create") {
+      const created = (JSON.parse(String(init.body)) as { instanceName: string }).instanceName;
+      if (db[created]) return json(403);
+      db[created] = { state: "close", code: "INIT0000" };
+      return json(201);
+    }
     if (!inst) return json(404);
     if (action === "connectionState") {
       if (pendingClose.delete(name)) return json(200, { instance: { state: "connecting" } }); // ainda fechando
@@ -138,6 +143,14 @@ describe("Gerar novo código (renewPairing)", () => {
     });
     expect(admin.create).toHaveBeenCalledWith(instanceName(A));
     expect(admin.logout).not.toHaveBeenCalled();
+  });
+});
+
+describe("pairInstance (instância qualquer, ex.: a do suporte)", () => {
+  it("cria a instância que não existe e devolve o código para o nome dado", async () => {
+    const evo = fakeEvolution({});
+    const r = await pairInstance(evo.admin, "bolha-suporte", "(11) 98765-4321", { sleep: noSleep });
+    expect(r).toEqual({ ok: true, instance: "bolha-suporte", pairingCode: expect.any(String), qr: expect.anything() });
   });
 });
 

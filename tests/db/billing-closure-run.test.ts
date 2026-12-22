@@ -150,9 +150,9 @@ d("pós-cancelamento: entrada no só consulta (Postgres real)", () => {
     };
     expect(Object.keys(deps).sort()).toEqual(["purge", "pushTenant", "sendEmail"]); // sem canal de envio a cliente (push é do dono)
     const r1 = await run.runAccountClosure(deps, NOW);
-    expect(r1).toEqual({ enteredReadOnly: 1, trialEnded: 0, trialWarned: 0, warned: 0, purged: 0, failed: 0 });
+    expect(r1).toEqual({ enteredReadOnly: 1, trialEnded: 0, trialWarned: 0, trialNoticed: 0, warned: 0, purged: 0, failed: 0 });
     const r2 = await run.runAccountClosure(deps, new Date(NOW.getTime() + 3_600_000));
-    expect(r2).toEqual({ enteredReadOnly: 0, trialEnded: 0, trialWarned: 0, warned: 0, purged: 0, failed: 0 });
+    expect(r2).toEqual({ enteredReadOnly: 0, trialEnded: 0, trialWarned: 0, trialNoticed: 0, warned: 0, purged: 0, failed: 0 });
     expect(mails).toHaveLength(0);
   });
 
@@ -295,6 +295,31 @@ d("pós-cancelamento: entrada no só consulta (Postgres real)", () => {
       expect(t.trial_last_day_at).toBeNull();
       pushed = 1;
       expect((await run.runAccountClosure(deps, new Date(NOW.getTime() + 3_600_000))).trialWarned).toBe(1);
+    });
+
+    it("véspera do fim, de dia: avisa pelo WhatsApp da Bubbly; de madrugada ou no último dia, não", async () => {
+      const noticed: { tenantId: string; key: string }[] = [];
+      deps.notifyTrialEve = async (tenantId, key) => {
+        noticed.push({ tenantId, key });
+        return "enviado";
+      };
+      await owner("u-1", "dona@example.test", T);
+      await setTrial(T, new Date("2026-12-09T02:59:59.999Z")); // 08/12 em São Paulo
+      expect((await run.runAccountClosure(deps, new Date("2026-12-07T06:00:00Z"))).trialNoticed).toBe(0);
+      const r = await run.runAccountClosure(deps, NOW);
+      expect(r).toMatchObject({ trialNoticed: 1, failed: 0 });
+      expect(noticed).toEqual([{ tenantId: T, key: "2026-12-08" }]);
+      expect((await run.runAccountClosure(deps, new Date(NOW.getTime() + DAY))).trialNoticed).toBe(0);
+      expect(noticed).toHaveLength(1);
+    });
+
+    it("falha no aviso do WhatsApp conta como falha e não atrapalha push e e-mail", async () => {
+      deps.notifyTrialEve = async () => {
+        throw new Error("503");
+      };
+      await owner("u-1", "dona@example.test", T);
+      await setTrial(T, new Date("2026-12-09T02:59:59.999Z"));
+      expect(await run.runAccountClosure(deps, NOW)).toMatchObject({ trialWarned: 1, trialNoticed: 0, failed: 1 });
     });
 
     it("teste ativo com assinatura active: nenhum aviso; teste longe do fim também não", async () => {

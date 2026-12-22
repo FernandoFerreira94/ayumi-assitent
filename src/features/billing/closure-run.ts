@@ -12,8 +12,10 @@ import { isCourtesyEmail } from "./flags";
 import { purgeTenantData } from "./purge";
 import { sendToAll } from "@/features/push/core";
 import { pushFromEnv } from "@/features/push/webpush";
-import { trialInfo, TRIAL_WARN_DAYS } from "./trial";
+import { isTrialEveNoticeTime, spDate, trialInfo, TRIAL_WARN_DAYS } from "./trial";
 import { trialEmail, trialPush, type TrialNoticeKind } from "./trial-notice";
+import { sendSupportNotice, type NoticeResult } from "@/features/suporte-ia/notice";
+import { dbNoticeDeps } from "@/features/suporte-ia/notice-db";
 
 export type ClosureDeps = {
   sendEmail: typeof sendEmail;
@@ -21,12 +23,18 @@ export type ClosureDeps = {
   purge: (tenantId: string) => Promise<void>;
   /** Push do teste ao estabelecimento; devolve quantos aparelhos receberam (0 sem push configurado). */
   pushTenant: (tenantId: string, msg: ReturnType<typeof trialPush>) => Promise<number>;
+  /** "Seu teste acaba amanhã" pelo WhatsApp da Bubbly, uma vez por estabelecimento e dia do fim. Ausente = desligado. */
+  notifyTrialEve?: (tenantId: string, endDay: string) => Promise<NoticeResult>;
 };
+
+/** Avisos de WhatsApp por rodada: em lote grande, o resto sai na próxima hora (menos risco de bloqueio do número). */
+const NOTICES_PER_RUN = 40;
 
 export type ClosureRun = {
   enteredReadOnly: number;
   trialEnded: number;
   trialWarned: number;
+  trialNoticed: number;
   warned: number;
   purged: number;
   failed: number;
@@ -144,7 +152,7 @@ async function findToPurge(now: Date): Promise<string[]> {
  */
 export async function runAccountClosure(deps: ClosureDeps, now = new Date()): Promise<ClosureRun> {
   const db = getDb();
-  const out: ClosureRun = { enteredReadOnly: 0, trialEnded: 0, trialWarned: 0, warned: 0, purged: 0, failed: 0 };
+  const out: ClosureRun = { enteredReadOnly: 0, trialEnded: 0, trialWarned: 0, trialNoticed: 0, warned: 0, purged: 0, failed: 0 };
 
   for (const t of await findTrialEnded(now)) {
     try {
@@ -263,13 +271,38 @@ export async function runAccountClosure(deps: ClosureDeps, now = new Date()): Pr
       log("warn", "closure_purge_failed", { tenant: id, ...errCode(e) });
     }
   }
+
+  // Por último: a pausa entre envios não atrasa os passos acima
+  if (deps.notifyTrialEve) {
+    for (const t of await findTrialToWarn(now)) {
+      if (out.trialNoticed >= NOTICES_PER_RUN) break;
+      if (!isTrialEveNoticeTime(t.trial_ends_at, now) || t.everyone.some((e) => isCourtesyEmail(e))) continue;
+      try {
+        if ((await deps.notifyTrialEve(t.id, spDate(t.trial_ends_at))) === "enviado") out.trialNoticed++;
+      } catch (e) {
+        out.failed++;
+        log("warn", "trial_notice_failed", { tenant: t.id, ...errCode(e) });
+      }
+    }
+  }
   return out;
 }
 
+/** Pausa de 3 a 8 s depois de cada aviso enviado: ritmo de gente no número de suporte. */
+const noticePause = () => new Promise<void>((r) => setTimeout(r, 3_000 + Math.random() * 5_000));
+
 /** Dependências reais do worker. */
 export function realClosureDeps(): ClosureDeps {
+  const notice = dbNoticeDeps();
   return {
     sendEmail,
+    notifyTrialEve: notice.enabled
+      ? async (tenantId, endDay) => {
+          const r = await sendSupportNotice(tenantId, "teste_acaba_amanha", endDay, notice);
+          if (r === "enviado") await noticePause();
+          return r;
+        }
+      : undefined,
     pushTenant: async (tenantId, msg) => {
       const push = pushFromEnv();
       if (!push) return 0;

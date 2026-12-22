@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { LAUNCH_TRIAL_END, TRIAL_DAYS, TRIAL_WARN_DAYS, trialEndFor, trialInfo } from "@/features/billing/trial";
+import { LAUNCH_TRIAL_END, TRIAL_DAYS, TRIAL_WARN_DAYS, trialEndFor, trialInfo, isTrialEveNoticeTime } from "@/features/billing/trial";
 
 describe("trialEndFor", () => {
   it("cadastro em dezembro termina no corte de lançamento", () => {
@@ -39,5 +39,19 @@ describe("trialInfo", () => {
 
   it("longe do fim não mostra faixa", () => {
     expect(trialInfo(LAUNCH_TRIAL_END, new Date("2027-01-02T12:00:00Z")).lastDays).toBe(false);
+  });
+});
+
+describe("isTrialEveNoticeTime", () => {
+  const end = new Date("2027-01-08T02:59:59.999Z"); // 07/01 23:59 em SP
+  it.each([
+    ["véspera às 9h", "2027-01-06T12:00:00Z", true],
+    ["véspera às 19h", "2027-01-06T22:00:00Z", true],
+    ["véspera de madrugada", "2027-01-06T05:00:00Z", false],
+    ["véspera às 20h", "2027-01-06T23:00:00Z", false],
+    ["dois dias antes", "2027-01-05T15:00:00Z", false],
+    ["último dia", "2027-01-07T15:00:00Z", false],
+  ])("%s", (_, now, expected) => {
+    expect(isTrialEveNoticeTime(end, new Date(now))).toBe(expected);
   });
 });

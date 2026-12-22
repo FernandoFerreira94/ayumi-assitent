@@ -8,6 +8,8 @@ import { fmtDate } from "@/features/admin/ui/format";
 import { getConversation, listConversations } from "@/features/support/admin";
 import { getSupportPhone } from "@/features/support/contact";
 import { preview, sortConversations } from "@/features/support/rules";
+import { supportWhatsappStatus } from "@/features/suporte-ia/admin-actions";
+import { SupportWhatsAppCard, type SupportWaInitial } from "@/features/suporte-ia/ui/SupportWhatsAppCard";
 import { SupportPhoneForm } from "@/features/support/ui/SupportPhoneForm";
 import { SupportSheet } from "@/features/support/ui/SupportSheet";
 import { isUuid } from "@/lib/uuid";
@@ -19,11 +21,16 @@ export default async function AdminSupportPage({ searchParams }: PageProps<"/adm
   const { userId } = await requireAdmin();
   const sp = await searchParams;
   const salao = isUuid(sp.salao) ? sp.salao : null;
-  const [rows, open, supportPhone] = await Promise.all([
+  const [rows, open, supportPhone, waStatus] = await Promise.all([
     listConversations(),
     salao ? getConversation(salao) : null,
     getSupportPhone(),
+    supportWhatsappStatus(),
   ]);
+  // Evolution fora do ar: o cartão abre como "desconectado" em vez de derrubar a página
+  const wa: SupportWaInitial = waStatus.ok
+    ? waStatus.data
+    : { state: "none", agentEnabled: false, phone: supportPhone };
   await logAdminAccess({ userId, action: "view_support", target: open ? salao! : undefined });
   const list = sortConversations(rows);
   const waiting = list.filter((c) => c.lastAuthor === "salon").length;
@@ -91,7 +98,10 @@ export default async function AdminSupportPage({ searchParams }: PageProps<"/adm
         </ul>
       )}
       <section aria-label="Contato do suporte" className="mt-5 rounded-2xl bg-surface p-4">
-        <SupportPhoneForm key={supportPhone} current={supportPhone} />
+        <SupportWhatsAppCard key={JSON.stringify(wa)} initial={wa} />
+        <div className="pt-4">
+          <SupportPhoneForm key={supportPhone} current={supportPhone} />
+        </div>
       </section>
       <SupportSheet
         tenantId={open ? salao : null}

@@ -104,9 +104,9 @@ evolution-foundation/evolution-api#2778).
 
 Número de WhatsApp **da própria Bubbly**, separado dos salões, para quem chega interessado (vendas e suporte). Não lê nem escreve dado de salão. Ficha completa em [bolha.md](bolha.md). Aqui só o que encosta no WhatsApp:
 
-- Rota própria `api/whatsapp/bolha/route.ts` (só aceita `BOLHA_INSTANCE`; sem a env responde 404); o webhook dos salões (`api/whatsapp/webhook`) não muda. Reusa `parseUpsert`, `messagingForInstance` e `isValidWebhookToken` desta pasta.
+- Rota própria `api/whatsapp/bolha/route.ts` (só aceita a instância fixa `bubbly-suporte`); o webhook dos salões (`api/whatsapp/webhook`) não muda. Reusa `parseUpsert`, `messagingForInstance` e `isValidWebhookToken` desta pasta.
 - Dados: `bolha_contacts` e `bolha_messages` (migration `0111_bolha.sql`).
-- **Pendente (07/12):** instância/chip na Evolution (`BOLHA_INSTANCE`), valores dos planos no código (`PLANS_BOLHA.pending` segue `true`), gravar e subir os 3 vídeos.
+- **Pendente (07/12):** conectar o chip em Admin > Suporte, valores dos planos no código (`PLANS_BOLHA.pending` segue `true`), gravar e subir os 3 vídeos.
 
 ## Link de cadastro na mensagem de agendamento (07/12, onda 1, Task 6)
 - `booking-send.deliverBooking` pede `profile-link.profileUrlFor` (chave `tenants.profile_link_on`, cliente sem aniversário, 1º agendamento) e `composeBooking` acrescenta `profileLine(url)` antes do 1/2/3. Falha ao criar o link = mensagem sai sem a linha. A prévia usa "(link do cadastro)" e não cria link. Detalhes em [clientes.md](clientes.md).
