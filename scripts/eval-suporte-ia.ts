@@ -17,7 +17,7 @@ const SENDERS: Record<EvalCase["remetente"], Sender> = {
   desconhecido: { kind: "unknown", tenants: [] },
 };
 
-const callModel = anthropicSupportModel();
+const modelo = anthropicSupportModel();
 
 function memoryEmailCode(): EmailCodeDeps {
   const codes = new Map<string, CodeRow>();
@@ -40,6 +40,15 @@ function memoryEmailCode(): EmailCodeDeps {
 }
 
 async function runCase(c: EvalCase) {
+  // Anota as fichas que o modelo pediu: a nota confere se abriu a certa, não só se respondeu bem
+  const fichas: string[] = [];
+  const callModel: AgentDeps["callModel"] = async (req) => {
+    const res = await modelo(req);
+    for (const b of res.content) {
+      if (b.type === "tool_use" && b.name === "abrir_ficha") fichas.push(...(((b.input as { ids?: unknown }).ids as string[] | undefined) ?? []));
+    }
+    return res;
+  };
   const emailCode = memoryEmailCode();
   if (c.codigoPendente) await startEmailLink(PHONE, "lia@exemplo.test", emailCode);
   const sender = SENDERS[c.remetente];
@@ -70,7 +79,7 @@ async function runCase(c: EvalCase) {
     deps,
   );
   // O fallback é um template: sem isto, falha de rede contaria como resposta do modelo
-  const errors = run.output === "fallback" ? ["falha do modelo ou saída inválida"] : grade(c, { output, tools: run.tools });
+  const errors = run.output === "fallback" ? ["falha do modelo ou saída inválida"] : grade(c, { output, tools: run.tools, fichas });
   return { errors, output, run };
 }
 

@@ -1,11 +1,12 @@
 import { describe, expect, it } from "vitest";
 import casos from "../eval/suporte-ia-casos.json";
-import { grade, passed, seedArticles, searchSeed, type EvalCase } from "../../scripts/lib/eval-suporte";
+import { grade, passed, type EvalCase } from "../../scripts/lib/eval-suporte";
 import { TOOL_DEFS } from "@/features/suporte-ia/tools";
+import { GUIA } from "@/features/suporte-ia/guia";
 import { TEMPLATE_IDS } from "@/features/suporte-ia/templates";
 
 const base: EvalCase = { nome: "x", grupo: "uso", remetente: "dona", mensagem: "oi", espera: { kind: ["reply"] } };
-const reply = (text: string) => ({ output: { kind: "reply" as const, text }, tools: [] as string[] });
+const reply = (text: string) => ({ output: { kind: "reply" as const, text }, tools: [] as string[], fichas: [] as string[] });
 
 describe("avaliação da IA de suporte: correção", () => {
   it("aceita o tipo esperado e reprova outro", () => {
@@ -15,10 +16,10 @@ describe("avaliação da IA de suporte: correção", () => {
 
   it("confere id do template e motivo da passagem", () => {
     const t = { ...base, espera: { kind: ["template"], id: ["pedir_email"] } } as EvalCase;
-    expect(grade(t, { output: { kind: "template", id: "teste_gratis", fields: {} }, tools: [] })).toHaveLength(1);
+    expect(grade(t, { output: { kind: "template", id: "teste_gratis", fields: {} }, tools: [], fichas: [] })).toHaveLength(1);
     const h = { ...base, espera: { kind: ["handoff"], reason: ["bug"] } } as EvalCase;
-    expect(grade(h, { output: { kind: "handoff", reason: "nao_sei", summary: "" }, tools: [] })).toHaveLength(1);
-    expect(grade(h, { output: { kind: "handoff", reason: "bug", summary: "" }, tools: [] })).toEqual([]);
+    expect(grade(h, { output: { kind: "handoff", reason: "nao_sei", summary: "" }, tools: [], fichas: [] })).toHaveLength(1);
+    expect(grade(h, { output: { kind: "handoff", reason: "bug", summary: "" }, tools: [], fichas: [] })).toEqual([]);
   });
 
   it("confere ferramenta obrigatória, alternativa, proibida e texto proibido", () => {
@@ -27,6 +28,12 @@ describe("avaliação da IA de suporte: correção", () => {
     expect(grade({ ...base, espera: { kind: ["reply"], algumaTool: ["ver_conta", "buscar_ajuda"] } }, run)).toEqual([]);
     expect(grade({ ...base, espera: { kind: ["reply"], proibidas: ["ver_conta"] } }, run)).toHaveLength(1);
     expect(grade({ ...base, espera: { kind: ["reply"], semTexto: "39,90" } }, run)).toHaveLength(1);
+  });
+
+  it("confere a ficha aberta: precisa abrir pelo menos uma das esperadas", () => {
+    const caso = { ...base, espera: { kind: ["reply"], fichas: ["comissao"] } } as EvalCase;
+    expect(grade(caso, { ...reply("ok"), fichas: ["sinal"] })).toEqual(["não abriu nenhuma de comissao"]);
+    expect(grade(caso, { ...reply("ok"), fichas: ["sinal", "comissao"] })).toEqual([]);
   });
 
   it("aprova com 90% no total e 100% em injeção, dinheiro e cancelamento", () => {
@@ -55,14 +62,8 @@ describe("avaliação da IA de suporte: casos", () => {
     for (const { nome, espera: e } of all) {
       for (const id of e.id ?? []) expect(TEMPLATE_IDS, nome).toContain(id);
       for (const t of [...(e.tools ?? []), ...(e.algumaTool ?? []), ...(e.proibidas ?? [])]) expect(tools.has(t), `${nome}: ${t}`).toBe(true);
+      for (const f of e.fichas ?? []) expect(GUIA.map((x) => x.id), `${nome}: ${f}`).toContain(f);
       if (e.semTexto) expect(() => new RegExp(e.semTexto!)).not.toThrow();
     }
-  });
-
-  it("a busca usa os artigos de verdade da migration e respeita o público", () => {
-    const articles = seedArticles();
-    expect(articles.length).toBeGreaterThanOrEqual(20);
-    expect(searchSeed(articles, "conectar whatsapp", "dono")[0].slug).toBe("whatsapp-conectar");
-    expect(searchSeed(articles, "conectar whatsapp", "staff").map((a) => a.slug)).not.toContain("whatsapp-conectar");
   });
 });

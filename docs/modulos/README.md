@@ -61,6 +61,8 @@ Por fora ── Bubbly cobra o assinante (planos) · dono usa /admin · IA de su
 - **Empresa** (equipe, papéis, comissão, fechamento): [plano-empresa.md](plano-empresa.md).
 - **Bolha e IA do WhatsApp:** [bolha.md](bolha.md) (IA que lê respostas, bot da Bubbly e mascote), [whatsapp.md](whatsapp.md) e [lembretes.md](lembretes.md). Agenda automática e tela de regras da IA são só plano.
 
+**Mexeu em tela?** Confira a ficha em `src/features/suporte-ia/guia/` (é o que a IA de suporte ensina ao cliente).
+
 ## Mais
 
 - [Ligações, fluxos que cruzam módulos e jobs do worker](_ligacoes.md)
