@@ -7,7 +7,7 @@
 import { readFileSync, writeFileSync } from "node:fs";
 import { fileURLToPath } from "node:url";
 import { EQUIPES, FUNCOES, ORDEM, PROFISSOES } from "../site/src/conteudo.mjs";
-import { paginaEquipes, paginaFuncao, paginaProfissao } from "../site/src/modelo.mjs";
+import { menuBotoes, menuPaineis, paginaEquipes, paginaFuncao, paginaProfissao } from "../site/src/modelo.mjs";
 
 /** Páginas geradas por este script, na ordem em que entram. Cresce a cada tarefa. */
 export const PAGINAS = [
@@ -54,6 +54,16 @@ function cssMascotes() {
   return `/* Gerado por scripts/site-paginas.mjs a partir de src/components/brand/mascot-themes.css. Não edite. */\n${blocos.join("\n")}\n`;
 }
 
+/** Páginas escritas à mão que ganham o menu: o gerador só troca o que está entre as marcas. */
+const COM_MENU = [["index", "index"], ["barbearia", "barbearia"]];
+
+/** Troca o miolo de `<!--nome-->…<!--/nome-->`. Sem as marcas, falha alto: a página deixou de ter o menu. */
+function entreMarcas(html, nome, miolo, arquivo) {
+  const re = new RegExp(`<!--${nome}-->[\\s\\S]*?<!--/${nome}-->`);
+  if (!re.test(html)) throw new Error(`${arquivo}: faltam as marcas <!--${nome}-->…<!--/${nome}-->`);
+  return html.replace(re, () => miolo);
+}
+
 /** @returns {Map<string, string>} caminho no repositório → conteúdo */
 export function gerar() {
   const saida = new Map();
@@ -64,6 +74,13 @@ export function gerar() {
       : p.tipo === "funcao" ? paginaFuncao(FUNCOES[p.chave], outras)
       : paginaEquipes(EQUIPES, outras);
     saida.set(`site/public/${p.slug}.html`, html);
+  }
+  for (const [arq, atual] of COM_MENU) {
+    const f = `site/public/${arq}.html`;
+    let html = readFileSync(f, "utf8");
+    html = entreMarcas(html, "menu-botoes", menuBotoes(), f);
+    html = entreMarcas(html, "menu-paineis", menuPaineis(atual), f);
+    saida.set(f, html);
   }
   saida.set("site/public/sitemap.xml", sitemap());
   saida.set("site/public/css/mascotes.css", cssMascotes());

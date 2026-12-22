@@ -13,8 +13,8 @@ const INDEX = readFileSync("site/public/index.html", "utf8");
 
 const SITE = "https://bubbly.app.br";
 const LOGIN = "https://app.bubbly.app.br/login";
-const VERSAO_CSS = 2;
-const VERSAO_JS = 2;
+const VERSAO_CSS = 3;
+const VERSAO_JS = 3;
 
 /* ---------- peças pequenas ---------- */
 
@@ -136,7 +136,69 @@ function recorte(abre, fecha, nome) {
 
 const RODAPE = () => recorte('<footer class="ft"', "</footer>", "o rodapé");
 
-const TOPO = `<header class="top gut"><div class="top-in glass"><a class="word" style="font-size:26px" href="/" aria-label="Bubbly, início">bubbly</a><nav aria-label="Principal"><a href="/#dia">Um dia</a><a href="/#recursos">Recursos</a><a href="/#planos">Planos</a></nav><a class="btn btn-tint" href="${LOGIN}">Testar grátis</a></div></header>`;
+/* ---------- topo e menu ---------- */
+
+// Links de seção do topo de cada página. Nas páginas novas as seções são as do início.
+const SECOES = {
+  index: [["#dia", "Um dia"], ["#passos", "Como funciona"], ["#recursos", "Recursos"], ["#reels", "Vídeos"], ["#planos", "Planos"]],
+  barbearia: [["#passos", "Como funciona"], ["#recursos", "Recursos"], ["#reels", "Vídeos"], ["#planos", "Planos"], ["#duvidas", "Dúvidas"]],
+};
+SECOES.novas = SECOES.index.map(([h, n]) => ["/" + h, n]);
+
+const PARA_QUEM = () => [...ORDEM.map((k) => PROFISSOES[k]), EQUIPES];
+const O_QUE_FAZ = () => Object.values(FUNCOES);
+
+// O mascote do menu leva ids próprios (mn…): o início e a barbearia já têm SVGs com outros ids.
+let uidMenu = 0;
+const mascMenu = (k) => `<span class="masc" data-mascot="${k}" aria-hidden="true">${MASC[k].replace(/_R_0_/g, `mn${++uidMenu}_`)}</span>`;
+
+/** Marca o trecho para o gerador reescrever só o que está entre as marcas, sem tocar no resto da página. */
+const marcar = (nome, html) => `<!--${nome}-->${html}<!--/${nome}-->`;
+
+/** Botões que entram no .seg-nav, antes dos links de seção. São <button>: o script do topo trata todo `.seg-nav a` como âncora de seção. */
+export function menuBotoes() {
+  return marcar(
+    "menu-botoes",
+    ["pro", "res"]
+      .map((c, i) => `<button type="button" class="mn-b" data-p="${c}" aria-expanded="false" aria-haspopup="true" aria-controls="mn-${c}">${["Para quem", "O que faz"][i]}</button>`)
+      .join(""),
+  );
+}
+
+/**
+ * Painel do computador, tela cheia do celular e botão do celular. Vai logo depois do </header>.
+ * @param {string} [atual] "index", "barbearia" ou o slug da página nova (marca a página e escolhe os links de seção)
+ */
+export function menuPaineis(atual = "") {
+  const aqui = (slug) => (atual === slug ? ' aria-current="page"' : "");
+  const item = (o, d) => `<a class="mn-i" href="/${o.slug}"${aqui(o.slug)}>${mascMenu(o.mascote)}<span><b>${o.nome}</b>${d ? `<small>${d}</small>` : ""}</span></a>`;
+  const grande = (o) => `<a class="mn-big" href="/${o.slug}"${aqui(o.slug)}>${mascMenu(o.mascote)}<span>${o.nome}</span></a>`;
+  const secoes = SECOES[atual] ?? SECOES.novas;
+  const pro = PARA_QUEM();
+  const res = O_QUE_FAZ();
+  return marcar(
+    "menu-paineis",
+    `<div class="mn mn-pop" aria-label="Menu">
+<div class="mn-pane pro" id="mn-pro" data-p="pro" inert>${pro.map((o) => item(o)).join("")}</div>
+<div class="mn-pane res" id="mn-res" data-p="res" inert>${res.map((o) => item(o, o.s.split(". ")[0].replace(/\.$/, ""))).join("")}</div>
+</div>
+<button type="button" class="mn-burger" aria-label="Abrir o menu" aria-expanded="false"><i></i></button>
+<div class="mn mn-full" role="dialog" aria-modal="true" aria-label="Menu" inert>
+<button type="button" class="mn-x" aria-label="Fechar o menu">×</button>
+<h2>Para quem</h2>${pro.map(grande).join("")}
+<h2>O que faz</h2>${res.map(grande).join("")}
+<h2>Nesta página</h2>${secoes.map(([h, n]) => `<a class="mn-big sec" href="${h}">${n}</a>`).join("")}
+<a class="btn btn-tint" href="${LOGIN}">Testar grátis</a>
+</div>`,
+  );
+}
+
+const TOPO = (atual) => `<header class="top gut" id="top"><div class="seg">
+<div class="seg-logo seg-p"><a href="/" class="word" style="font-size:26px" aria-label="Bubbly, início">bubbly</a></div>
+<nav class="seg-nav seg-p glass" aria-label="Seções"><span class="seg-ind" aria-hidden="true"></span>${menuBotoes()}${SECOES.novas.map(([h, n]) => `<a href="${h}">${n}</a>`).join("")}</nav>
+<div class="seg-r seg-p"><a class="enter" href="${LOGIN}">Entrar</a><a class="btn btn-tint" href="${LOGIN}">Testar grátis</a></div>
+</div></header>
+${menuPaineis(atual)}`;
 
 function pagina({ p, corpo }) {
   const url = `${SITE}/${p.slug}`;
@@ -178,17 +240,19 @@ function pagina({ p, corpo }) {
 <link rel="stylesheet" href="/css/home.css?v=5">
 <link rel="stylesheet" href="/css/mascotes.css?v=${VERSAO_CSS}">
 <link rel="stylesheet" href="/css/paginas.css?v=${VERSAO_CSS}">
+<link rel="stylesheet" href="/css/menu.css?v=${VERSAO_CSS}">
 <script type="application/ld+json">${JSON.stringify(ld)}</script>
 </head>
 <body>
 <a class="skip" href="#conteudo">Pular para o conteúdo</a>
-${TOPO}
+${TOPO(p.slug)}
 <main id="conteudo" class="pgm">
 ${corpo}
 </main>
 ${RODAPE()}
 <script src="/js/lugar3d.js?v=${VERSAO_JS}" defer></script>
 <script src="/js/paginas.js?v=${VERSAO_JS}" defer></script>
+<script src="/js/menu.js?v=${VERSAO_JS}" defer></script>
 </body>
 </html>
 `;

@@ -1,0 +1,53 @@
+/*
+ * Menu do topo (Para quem, O que faz), tela cheia no celular e troca de página em círculo.
+ * Vale para o início, a barbearia e as páginas novas. Sem JavaScript nada aparece (os links de seção do topo seguem como antes):
+ * menu.js põe a classe mn-on na <html>. Cores vêm de site.css; as de cada mascote, de mascotes.css.
+ */
+.mn .masc{display:block}
+.mn .masc svg{width:100%;height:auto;overflow:visible;display:block}
+
+/* botões dentro do .seg-nav: iguais aos links de seção, só aparecem com JavaScript */
+.seg-nav .mn-b{display:none;position:relative;z-index:1;align-items:center;gap:6px;padding:10px 16px;border-radius:999px;color:var(--muted);font:inherit;font-weight:700;font-size:14px;transition:color .25s,background .25s;cursor:pointer;border:0;background:none}
+.seg-nav .mn-b:after{content:"";width:6px;height:6px;border-right:2px solid currentColor;border-bottom:2px solid currentColor;rotate:45deg;translate:0 -2px;transition:rotate .25s}
+.seg-nav .mn-b[aria-expanded=true]{background:var(--soft);color:var(--fg)}
+.seg-nav .mn-b[aria-expanded=true]:after{rotate:225deg;translate:0 1px}
+html.mn-on .seg-nav .mn-b{display:inline-flex}
+@media(min-width:981px) and (max-width:1180px){.seg-nav a,.seg-nav .mn-b{padding:10px 11px;font-size:13.5px}.seg-nav .mn-b{gap:4px}}
+
+/* painel que abre embaixo do topo (computador) */
+.mn-pop{position:fixed;left:50%;top:calc(88px + env(safe-area-inset-top,0px));translate:-50% 0;z-index:49;background:#fff;border-radius:28px;box-shadow:0 30px 70px rgba(40,24,110,.22);overflow:hidden;width:var(--pw,640px);height:var(--ph,300px);max-width:calc(100vw - 24px);opacity:0;visibility:hidden;transform:translateY(-8px) scale(.97);transform-origin:50% 0;transition:width .35s var(--ease),height .35s var(--ease),opacity .2s,transform .3s var(--ease),visibility 0s .2s}
+.mn-pop.on{opacity:1;visibility:visible;transform:none;transition-delay:0s}
+.mn-pane{position:absolute;inset:0 auto auto 0;padding:16px;display:grid;gap:6px;opacity:0;visibility:hidden;transition:opacity .2s}
+.mn-pane.on{opacity:1;visibility:visible}
+.mn-pane.pro{width:660px;grid-template-columns:repeat(3,1fr)}
+.mn-pane.res{width:520px;grid-template-columns:1fr 1fr}
+.mn-i{display:flex;gap:12px;align-items:center;padding:10px 12px;border-radius:18px;min-height:64px;transition:background .2s;color:var(--fg);text-decoration:none}
+.mn-i:hover,.mn-i[aria-current]{background:var(--soft)}
+.mn-i .masc{width:46px;flex:none}
+.mn-i b{display:block;line-height:1.2}
+.mn-i small{font-size:13.5px;line-height:1.3;color:var(--muted);display:block}
+
+/* botão e tela cheia (celular) */
+.mn-burger{display:none;position:fixed;z-index:51;right:max(20px,env(safe-area-inset-right,0px));top:calc(14px + env(safe-area-inset-top,0px));width:52px;height:52px;border-radius:50%;place-items:center;padding:0;border:0;color:var(--fg);cursor:pointer;background:linear-gradient(180deg,rgba(255,255,255,.86),rgba(255,255,255,.58));box-shadow:inset 0 1px 0 #fff,0 10px 24px rgba(40,24,110,.12);backdrop-filter:blur(18px);-webkit-backdrop-filter:blur(18px)}
+.mn-burger i{display:block;width:20px;height:2px;border-radius:2px;background:currentColor;box-shadow:0 -6px 0 currentColor,0 6px 0 currentColor}
+.mn-full{position:fixed;inset:0;z-index:60;background:var(--bg);padding:88px 20px 60px;overflow:auto;overscroll-behavior:contain;clip-path:circle(0 at calc(100% - 46px) 40px);visibility:hidden;transition:clip-path .5s var(--ease),visibility 0s .5s}
+.mn-full.on{clip-path:circle(150% at calc(100% - 46px) 40px);visibility:visible;transition-delay:0s}
+.mn-full h2{font-size:17px;color:var(--muted);margin:18px 0 6px;font-weight:700}
+.mn-big{display:flex;align-items:center;gap:14px;font-size:27px;font-weight:700;letter-spacing:-.03em;min-height:62px;border-bottom:1px solid var(--line);color:var(--fg);text-decoration:none}
+.mn-big[aria-current]{color:var(--primary-text)}
+.mn-big .masc{width:48px;flex:none}
+.mn-big.sec{font-size:21px;min-height:54px}
+.mn-x{position:absolute;right:20px;top:calc(18px + env(safe-area-inset-top,0px));width:48px;height:48px;border-radius:50%;background:var(--soft);font-size:26px;line-height:1;border:0;cursor:pointer;color:var(--fg)}
+.mn-full .btn{margin-top:22px;width:100%}
+@media(max-width:980px){
+  html.mn-on .mn-burger{display:grid}
+  html.mn-on .top .seg{padding-right:62px}
+  .mn-pop{display:none}
+}
+@media(max-width:520px){html.mn-on .top .enter{display:none}}
+@media(min-width:981px){.mn-full{display:none}}
+
+/* a página nova abre em círculo a partir do ponto tocado (menu.js guarda o ponto e lê em pagereveal) */
+@media(prefers-reduced-motion:no-preference){@view-transition{navigation:auto}}
+::view-transition-old(root),::view-transition-new(root){animation:none;mix-blend-mode:normal}
+html.mn-lock{overflow:hidden}

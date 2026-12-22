@@ -8,6 +8,8 @@
  *   - um lugar 3D passar pela tela sem desenhar (classe on3);
  *   - m3.js for pedido mais de uma vez.
  * Depois, com "reduzir movimento": a abertura não se mexe e todo texto das seções novas está visível.
+ * No fim, o menu: abre e fecha pelo teclado (computador) e por toque (celular); do início para /unhas e de volta, o menu
+ * está fechado, a página rola e os lugares 3D à vista desenham.
  */
 import { createServer } from "node:http";
 import { readFileSync, existsSync, statSync, mkdirSync } from "node:fs";
@@ -181,6 +183,59 @@ async function conferirMovimentoReduzido(browser, base, slug) {
   await contexto.close();
 }
 
+/** Menu do topo: teclado no computador, toque no celular, e a volta pelo histórico. */
+async function conferirMenu(browser, base) {
+  const ctx = "menu";
+  const ouvir = (page) => {
+    page.on("console", (m) => m.type() === "error" && falhar(ctx, `console: ${m.text()}`));
+    page.on("pageerror", (e) => falhar(ctx, `erro na página: ${e.message}`));
+  };
+  const n = (page, q) => page.locator(q).count();
+
+  const pc = await browser.newContext({ viewport: { width: 1440, height: 900 } });
+  let page = await pc.newPage();
+  ouvir(page);
+  await page.goto(`${base}/`, { waitUntil: "load" });
+  await page.locator('.seg-nav .mn-b[data-p="pro"]').focus();
+  await page.keyboard.press("Enter");
+  if (!(await n(page, ".mn-pop.on"))) falhar(ctx, "Enter no botão não abriu o painel");
+  if (!(await page.locator('.mn-pop a[href="/unhas"]').isVisible())) falhar(ctx, "o link de /unhas não aparece no painel aberto");
+  await page.keyboard.press("Escape");
+  if (await n(page, ".mn-pop.on")) falhar(ctx, "Esc não fechou o painel");
+  if (!(await page.evaluate(() => document.activeElement?.classList.contains("mn-b")))) falhar(ctx, "Esc não devolveu o foco ao botão");
+  await pc.close();
+
+  const cel = await browser.newContext({ viewport: { width: 390, height: 800 }, hasTouch: true, isMobile: true });
+  page = await cel.newPage();
+  ouvir(page);
+  await page.goto(`${base}/`, { waitUntil: "load" });
+  await page.tap(".mn-burger");
+  if (!(await n(page, ".mn-full.on"))) falhar(ctx, "o toque no botão não abriu a tela cheia");
+  if (!(await page.evaluate(() => document.documentElement.classList.contains("mn-lock")))) falhar(ctx, "a página continua rolando com o menu aberto");
+  await page.tap('.mn-full a[href="/unhas"]');
+  await page.waitForURL("**/unhas", { timeout: 20000 });
+  await page.goBack({ waitUntil: "load" });
+  await page.waitForURL(`${base}/`, { timeout: 20000 });
+  await page.waitForTimeout(800);
+  if (await n(page, ".mn-full.on")) falhar(ctx, "ao voltar, o menu continua aberto");
+  if (await page.evaluate(() => document.documentElement.classList.contains("mn-lock"))) falhar(ctx, "ao voltar, a página continua travada");
+  await page.evaluate(() => scrollTo(0, 400));
+  await page.waitForTimeout(400);
+  if ((await page.evaluate(() => scrollY)) < 100) falhar(ctx, "ao voltar, a página não rola");
+  const parados = await page.evaluate(async () => {
+    const ls = [...document.querySelectorAll("[data-p3],[data-s3],[data-r3]")].filter((e) => {
+      const r = e.getBoundingClientRect();
+      return r.width > 0 && r.bottom > 0 && r.top < innerHeight;
+    });
+    const fim = Date.now() + 20000;
+    while (Date.now() < fim && ls.some((e) => !e.classList.contains("on3"))) await new Promise((ok) => setTimeout(ok, 200));
+    return ls.filter((e) => !e.classList.contains("on3")).length;
+  });
+  if (parados) falhar(ctx, `ao voltar, ${parados} lugar(es) 3D à vista sem on3`);
+  console.log(`  ${ctx}: ok`);
+  await cel.close();
+}
+
 const servidor = urlBase ? null : await servir();
 const base = urlBase ?? servidor.base;
 if (pasta) mkdirSync(pasta, { recursive: true });
@@ -191,6 +246,8 @@ try {
     for (const l of LARGURAS) await conferirPagina(browser, base, slug, l, servidor?.contagem ?? new Map());
     await conferirMovimentoReduzido(browser, base, slug);
   }
+  console.log("menu");
+  await conferirMenu(browser, base);
 } finally {
   await browser.close();
   servidor?.srv.close();

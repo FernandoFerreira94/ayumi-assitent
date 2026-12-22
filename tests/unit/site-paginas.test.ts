@@ -80,7 +80,7 @@ it("as páginas de função têm o celular fixo com um passo por tela", () => {
 });
 
 it("nenhum texto promete o que o app não faz (ver promessas-conferidas.md)", () => {
-  const todo = [...saida].filter(([f]) => f.endsWith(".html")).map(([, h]) => h).join("\n");
+  const todo = [...saida].filter(([f]) => f.endsWith(".html") && !/\/(index|barbearia)\.html$/.test(f)).map(([, h]) => h).join("\n");
   for (const re of [/Nenhuma mensagem automática sai de madrugada/, /Das 21h às 6h, nada é enviado/, /Resumo da semana/, /Fibra só entra na agenda com sinal/, /avisa quem está/i, /<span>4<\/span><span>8<\/span><span>1<\/span><span class="on">7<\/span>/])
     expect(todo).not.toMatch(re);
 });
