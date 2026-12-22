@@ -65,7 +65,7 @@ describe("applyPlans", () => {
       };
 
       it("seção de planos sem carrossel nem mascote", () => {
-        expect(html).not.toMatch(/class="pgrid"|class="carnav"|class="dots"/);
+        expect(secao).not.toMatch(/class="pgrid"|class="carnav"|class="dots"/);
         expect(secao).not.toContain('<svg viewBox="0 0 100 90"');
       });
 

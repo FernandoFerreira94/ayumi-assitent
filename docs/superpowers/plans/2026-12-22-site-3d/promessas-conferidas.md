@@ -54,6 +54,7 @@ Resultado: OK = vale como está; REESCRITO = texto trocado; RETIRADO = frase tir
 | Equipes: comissão, parceria ou aluguel no período | `team/terms.ts:15,72` (`bond`, `shareOf`), ficha fechamento (semanal, quinzenal, mensal) | OK |
 | Equipes: produção, ocupação, onde sobra horário | `management/core.ts:73,90` (`occupancy`, `freeSlotsTip`), `management/load.ts:203` | OK |
 | Equipes "Em breve", plano não está à venda | `billing/plans.json`: todos os `empresa_*` com `available: false`; teste em `tests/unit/site-paginas.test.ts` | OK; WhatsApp no lugar de "Testar grátis", inclusive no fecho |
+| Início, texto que acende: "manda o lembrete, lê a resposta, mostra a vaga que abriu e o dinheiro do mês" | Lembrete e leitura da resposta: `reminders/core.ts`, `messaging/inbound.ts`. Vaga: horários livres e texto para divulgar (ficha vagas, `hours/share-text.ts`). Dinheiro do mês: `finance` (resumo do mês, `finance/goal.ts`) | OK, frase da prancha mantida (tarefa 7) |
 
 ## Ressalva que o código não responde
 

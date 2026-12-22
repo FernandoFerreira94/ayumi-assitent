@@ -142,6 +142,13 @@ export function parteFuncoes() {
   return secaoFuncoes();
 }
 
+/** Barbearia: cena da cadeira, o dia de sexta e a comparação com o caderno (antes de #passos). */
+export function parteBarbearia() {
+  uid = 0;
+  const p = PROFISSOES.barbearia;
+  return [secaoCena(p), secaoDia(p, "sexta"), secaoCaderno(p)].join("\n");
+}
+
 /* ---------- página ---------- */
 
 /** Recorta do index.html um bloco que as páginas novas repetem, apontando as âncoras para o início. */

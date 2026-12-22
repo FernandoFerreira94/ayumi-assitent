@@ -8,6 +8,9 @@
  *   - um lugar 3D passar pela tela sem desenhar (classe on3);
  *   - m3.js for pedido mais de uma vez.
  * Depois, com "reduzir movimento": a abertura não se mexe e todo texto das seções novas está visível.
+ * No início e na barbearia: cada link de `.seg-nav` leva o topo da seção a até 120 px do topo da janela, e (barbearia) o
+ * mascote do dia de sexta pula pelo menos 3 vezes enquanto `#sexta` rola (filmado pelo screencast do Chrome).
+ * `--so pulos` roda só essa última conferência. Foto (--fotos) que estoura o tempo é tentada de novo e, se falhar, vira aviso.
  * No fim, o menu: abre e fecha pelo teclado (computador) e por toque (celular); do início para /unhas e de volta, o menu
  * está fechado, a página rola e os lugares 3D à vista desenham.
  */
@@ -201,6 +204,86 @@ async function conferirMovimentoReduzido(browser, base, slug) {
   await contexto.close();
 }
 
+/**
+ * Linha mais baixa, entre y0 e y1 (em pixels da janela), que difere do fundo (canto 0,0 da região): a base do mascote,
+ * que sobe e desce quando ele pula. Região escolhida para não pegar o título nem os cartões do dia, que são claros.
+ */
+async function baseDoMascote(page, jpeg, y0, y1, larguraJanela) {
+  const folha = await page.context().newPage();
+  const y = await folha.evaluate(async ([b64, y0, y1, lj]) => {
+    const img = await createImageBitmap(await (await fetch(`data:image/jpeg;base64,${b64}`)).blob());
+    const k = img.width / lj;
+    const c = new OffscreenCanvas(img.width, img.height);
+    const g = c.getContext("2d");
+    g.drawImage(img, 0, 0);
+    const d = g.getImageData(0, 0, img.width, img.height).data;
+    const topo = Math.round(y0 * k), fim = Math.round(y1 * k);
+    const i0 = (topo * img.width + 2) * 4;
+    const [r, gg, bb] = [d[i0], d[i0 + 1], d[i0 + 2]];
+    for (let y = fim; y >= topo; y--)
+      for (let x = 0; x < img.width; x++) {
+        const i = (y * img.width + x) * 4;
+        if (Math.abs(d[i] - r) + Math.abs(d[i + 1] - gg) + Math.abs(d[i + 2] - bb) > 90) return Math.round((y - topo) / k);
+      }
+    return -1;
+  }, [jpeg.toString("base64"), y0, y1, larguraJanela]);
+  await folha.close();
+  return y;
+}
+
+/**
+ * Rola `#id` de ponta a ponta e filma a tela (screencast do Chrome: o WebGL por software leva mais de 1 s por foto, e o
+ * pulo dura menos que isso). A base do mascote precisa subir e descer `minimo` vezes ou mais.
+ */
+async function conferirPulos(browser, base, slug, id, minimo) {
+  const ctx = `${slug} #${id} pulos`;
+  const contexto = await browser.newContext({ viewport: { width: 1440, height: 900 } });
+  const page = await contexto.newPage();
+  page.on("pageerror", (e) => falhar(ctx, `erro na página: ${e.message}`));
+  await page.goto(`${base}/${slug === "index" ? "" : slug}`, { waitUntil: "load" });
+  await page.waitForTimeout(800);
+  const { ini, fim } = await page.evaluate((k) => {
+    const s = document.getElementById(k);
+    s.scrollIntoView();
+    const t = s.getBoundingClientRect().top + scrollY;
+    return { ini: t, fim: t + s.offsetHeight - innerHeight };
+  }, id);
+  await page.evaluate((y) => scrollTo(0, y), ini);
+  await page.waitForFunction((k) => document.querySelector(`#${k} [data-r3]`)?.classList.contains("on3"), id, { timeout: 30000 }).catch(() => {});
+  await page.waitForTimeout(1500);
+  // da base do título até o topo dos cartões: só o mascote passa ali
+  const { y0, y1 } = await page.evaluate((k) => ({
+    y0: Math.ceil(document.querySelector(`#${k} h2`).getBoundingClientRect().bottom) + 4,
+    y1: Math.floor(document.querySelector(`#${k} .track li`).getBoundingClientRect().top) - 3,
+  }), id);
+  const cdp = await contexto.newCDPSession(page);
+  const quadros = [];
+  cdp.on("Page.screencastFrame", (e) => {
+    quadros.push(Buffer.from(e.data, "base64"));
+    cdp.send("Page.screencastFrameAck", { sessionId: e.sessionId }).catch(() => {});
+  });
+  await cdp.send("Page.startScreencast", { format: "jpeg", quality: 85, everyNthFrame: 1, maxWidth: 1440, maxHeight: 900 });
+  const passos = 80;
+  for (let i = 0; i <= passos; i++) {
+    await page.evaluate((y) => scrollTo(0, y), ini + ((fim - ini) * i) / passos);
+    await page.waitForTimeout(100);
+  }
+  await page.waitForTimeout(500);
+  await cdp.send("Page.stopScreencast");
+  const serie = [];
+  for (const q of quadros) serie.push(await baseDoMascote(page, q, y0, y1, 1440));
+  // um pulo = a base sobe e volta a descer, com pelo menos 6 pontos de diferença
+  let pulos = 0, subiu = false, ref = serie[0];
+  for (const y of serie) {
+    if (y < ref - 6) { subiu = true; ref = y; }
+    else if (subiu && y > ref + 6) { pulos++; subiu = false; ref = y; }
+    else if (!subiu) ref = Math.max(ref, y);
+  }
+  if (pulos < minimo) falhar(ctx, `o mascote pulou ${pulos} vez(es), esperado ${minimo} ou mais (${quadros.length} quadros; base: ${serie.join(",")})`);
+  console.log(`  ${ctx}: ${pulos} pulos em ${quadros.length} quadros`);
+  await contexto.close();
+}
+
 /** Cada link de seção do topo, com a rolagem parada, deixa o topo da seção a até 120 px do topo da janela. */
 async function conferirAncoras(browser, base, slug) {
   const ctx = `${slug} âncoras`;
@@ -287,6 +370,7 @@ try {
       await conferirMovimentoReduzido(browser, base, slug);
       if (slug === "index" || slug === "barbearia") await conferirAncoras(browser, base, slug);
     }
+    if (slug === "barbearia") await conferirPulos(browser, base, slug, "sexta", 3);
   }
   if (so !== "pulos") {
     console.log("menu");
