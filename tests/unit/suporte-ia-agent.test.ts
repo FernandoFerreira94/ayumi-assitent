@@ -253,7 +253,7 @@ describe("runSupportAgent", () => {
   });
 
   it("corta reply em 900 caracteres", async () => {
-    const { deps } = setup([final({ kind: "reply", text: "a".repeat(900) })]);
+    const { deps } = setup([final({ kind: "reply", text: "a".repeat(1200) })]);
     const { output } = await runSupportAgent(input(owner), deps);
     expect(toText(output).length).toBeLessThanOrEqual(900);
   });
