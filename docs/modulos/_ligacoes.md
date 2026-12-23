@@ -18,6 +18,7 @@ Gerada por varredura dos imports de `@/features/*` (`api` = rotas em `app/api`).
 | broadcasts | messaging, team | reminders | appointments, broadcast_recipients, broadcasts, clients, messages, professionals, tenants |
 | calendar | appointments, hours, team | appointments, dashboard | blocks |
 | calendar-feed | appointments, install, salon, team | api, appointments, blocks, google, payments, settings, team | appointments, blocks, clients, icloud_calendars, professionals, services, tenants |
+| chamados | admin, push, suporte-ia, support, team | settings, support | — |
 | clients | appointments, fichas, fixed-slots, messaging, native, returns, salon, services, team, waitlist, wallet, whatsapp | api, appointments, contacts, dashboard, fixed-slots, management, messaging, native, owner-notices, wallet, worker | appointments, birthday_gifts, birthday_sends, client_ledger, client_packages, client_profile_links, clients, deposit_proofs, messages, professionals, profile_link_attempts, promotions, services, tenants, unclear_replies |
 | consumption | appointments, blocks, google, products, team | appointments, services | appointment_products, appointments, clients, products, service_products, services, stock_moves |
 | contacts | clients, google, install, native, onboarding, push, team | google, native, notifications, onboarding, team | clients, contact_shares, professionals |
@@ -49,10 +50,10 @@ Gerada por varredura dos imports de `@/features/*` (`api` = rotas em `app/api`).
 | salon | appointments, finance, google, messaging, native, payroll, team, welcome | billing, calendar-feed, clients, finance, google, management, messaging, onboarding, payments, payroll, products, reminders, settings, team | appointments, clients, expense_categories, expenses, professionals, services, tenant_features, tenants |
 | search | appointments | — | — |
 | services | appointments, blocks, consumption, messaging, team, wallet | appointments, clients, dashboard, finance, hours, team, wallet | appointment_services, appointments, clients, professionals, service_professionals, services, tenants |
-| settings | billing, calendar-feed, google, hours, owner-notices, public-booking, push, reminders, salon, shell, support, team, wallet, whatsapp | management, owner-notices, push | icloud_calendars, professionals, tenants |
+| settings | billing, calendar-feed, chamados, google, hours, owner-notices, public-booking, push, reminders, salon, shell, support, team, wallet, whatsapp | management, owner-notices, push | icloud_calendars, professionals, tenants |
 | shell | appointments, billing, google, messaging, team | messaging, public-booking, settings, team | — |
 | suporte-ia | admin, bolha, messaging, support, whatsapp | api, billing, bolha, worker | — |
-| support | admin, launch, push | admin, api, settings, suporte-ia, welcome, worker | — |
+| support | admin, chamados, launch, push | admin, api, settings, suporte-ia, welcome, worker | — |
 | team | appointments, billing, calendar-feed, contacts, finance, google, hours, install, management, messaging, onboarding, payroll, public-booking, push, salon, services, shell, wallet | api, appointments, billing, blocks, broadcasts, calendar, calendar-feed, clients, consumption, contacts, dashboard, finance, fixed-slots, google, hours, loose-requests, management, messaging, owner-notices, payments, payroll, products, public-booking, push, reminders, returns, salon, services, settings, shell, waitlist, wallet, whatsapp, widget | appointments, blocks, professionals, slot_lists, team_invites, tenants, working_hours |
 | tour | — | — | — |
 | update | — | — | — |
