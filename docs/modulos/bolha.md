@@ -143,7 +143,7 @@ Com a chave ligada, o passo 8 de "Como opera" troca o Haiku de vendas pelo agent
 - **Número desconhecido com conta:** vínculo por código de 6 dígitos no e-mail (`email-code.ts`): vale 10 min, 5 tentativas, só o hash é guardado, e a resposta é igual exista ou não o e-mail.
 - **Ferramentas (lista fechada, no máximo 3 por mensagem):** `abrir_ficha` (até 2 fichas do guia por tela, em `suporte-ia/guia/`; o índice vai no prompt em cache), `ver_conta`, `ver_pagamentos`, `reenviar_link_app`, `enviar_link_redefinir_senha`, `enviar_link_conectar_whatsapp`, `escolher_estudio`, `iniciar_vinculo_email`, `confirmar_codigo`. O estúdio vem sempre do contexto do servidor, nunca do modelo. Profissional não vê plano nem pagamento. Nenhuma lê dados das clientes do salão.
 - **Links:** `links.ts` é a lista única de endereços que a IA pode mandar (site, cadastro, app, conectar WhatsApp, termos, privacidade), com ou sem conta. `withLinks` confere a resposta livre: endereço fora da lista vira o do site e promessa de link sem endereço ganha o endereço no fim. Profissional só abre fichas de `quem: "todos"`.
-- **Três saídas:** `template` (texto fixo em `templates.ts`), `reply` (até 900 caracteres) ou `handoff` (avisa a equipe e silencia 12 h). Dinheiro, cancelamento, exclusão, reembolso, bug e reclamação são sempre `handoff`. Falha ou saída inválida vira o template `fallback_humano`.
+- **Três saídas:** `template` (texto fixo em `templates.ts`), `reply` (até 900 caracteres) ou `handoff` (avisa a equipe e espera a equipe por 30 min). Dinheiro, cancelamento, exclusão, reembolso, bug e reclamação são sempre `handoff`. Falha ou saída inválida vira o template `fallback_humano`.
 - **Valores em reais:** só os de `ver_conta`/`ver_pagamentos` naquela mensagem; preço de plano bloqueado com `PLANS_BOLHA.pending`.
 - **Registro:** `support_ai_runs` guarda saída, ferramentas, tokens, custo, latência e versão do prompt, sem texto da conversa.
 - **Bateria de avaliação:** `pnpm eval:suporte` roda os casos de `tests/eval/suporte-ia-casos.json` no modelo real com dados falsos. Meta: 90% no total e 100% em injeção, dinheiro e cancelamento. Precisa de `ANTHROPIC_API_KEY`; não roda no CI. Caso pode exigir ficha (`espera.fichas`). Rodar ao mudar `RULES`, ferramentas ou fichas.
@@ -187,11 +187,11 @@ Não existe tela de aprovação nem de liberação da dona para a Bolha da Bubbl
 | Situação | Quem decide |
 | --- | --- |
 | Responder dúvida, mandar menu, mandar vídeo pedido | Bot, sozinho, dentro dos limites abaixo |
-| Pedir uma pessoa (`ATENDENTE`, opção 6, ou o modelo marcar `handoff`) | Bot avisa a pessoa, **silencia por 12 h** (`HUMAN_HOURS`) e avisa o dono por push e ntfy com o motivo (`supportHumanAlert`, sem telefone, nome nem texto; abre `/admin/suporte`). Motivos: os do `handoff`, mais `complicou` (pessoa irritada, dúvida repetida ou orientação que não resolveu duas vezes), `esperando` e `falha` |
+| Pedir uma pessoa (`ATENDENTE`, opção 6, ou o modelo marcar `handoff`) | Bot avisa a pessoa, **espera a equipe por 30 min** (`TEAM_WAIT_MINUTES`; se ninguém escrever, volta a responder) e avisa o dono por push e ntfy com o motivo (`supportHumanAlert`, sem telefone, nome nem texto; abre `/admin/suporte`). Motivos: os do `handoff`, mais `complicou` (pessoa irritada, dúvida repetida ou orientação que não resolveu duas vezes), `esperando` e `falha` |
 | Parar de receber | A própria pessoa, com `PARAR`; volta com `VOLTAR` |
 | Mensagem durante o atendimento humano | Equipe responde direto na Evolution; o bot só grava e avisa |
 
-- **Assumir/pausar:** pausar o bot para um contato é o `human_until` (12 h após pedir pessoa). O dono assume só escrevendo pelo celular (ver "Como opera"). Para devolver antes do prazo, o `/admin/suporte` lista "Conversas com você" (`suporte-ia/human-conversations.ts`, telefone visível porque a tela é só do dono) com "Abrir no WhatsApp" e "Devolver para a Bubbly" (`releaseHumanConversation`, registro `support_human_release`). Não há histórico das conversas no Painel.
+- **Assumir/pausar:** pausar o bot para um contato é o `human_until` (30 min após pedir pessoa; 12 h após cada mensagem do dono, `HUMAN_HOURS`). O dono assume só escrevendo pelo celular (ver "Como opera"). Para devolver antes do prazo, o `/admin/suporte` lista "Conversas com você" (`suporte-ia/human-conversations.ts`, telefone visível porque a tela é só do dono) com "Abrir no WhatsApp" e "Devolver para a Bubbly" (`releaseHumanConversation`, registro `support_human_release`). Não há histórico das conversas no Painel.
 - **Mensagens editáveis:** os textos ficam no código (`menu.ts`, `knowledge.ts`, `RULES` em `reply.ts`). Mudar texto exige deploy. Não há editor na tela.
 - **Controle:** a base é fixa e versionada; o bot não tem ferramentas nem acesso a dados de salão (vazamento entre salões impossível por construção); o modelo não decide sozinho mandar mídia (checagem determinística de que a pessoa pediu vídeo); texto da pessoa é tratado como dado, nunca como ordem.
 
@@ -208,12 +208,12 @@ Não existe tela de aprovação nem de liberação da dona para a Bolha da Bubbl
 
 1. A pessoa escreve para o número da Bubbly; o sistema ignora grupo, eco e repetição.
 2. `PARAR` desliga as mensagens; `VOLTAR` religa.
-3. Se está em atendimento humano (12 h), a Bolha fica calada e o dono é avisado (uma vez, enquanto ele não tiver escrito).
+3. Se está em atendimento humano (12 h após mensagem do dono, 30 min se só passou para a equipe), a Bolha fica calada e o dono é avisado (uma vez, enquanto ele não tiver escrito).
 4. Comandos sem IA: `MENU`/número (1 a 6), `ATENDENTE`, pedido de vídeo.
 5. Áudio ou imagem: pede para escrever.
 6. Passou do limite por pessoa ou do dia, ou a IA falhou: menu numerado (reserva).
 7. Senão, o Haiku responde com a base fixa e as últimas 10 mensagens.
-8. Pediu pessoa ou o modelo não sabe: a Bolha diz que vai chamar alguém, fica calada por 12 h e a equipe recebe push.
+8. Pediu pessoa ou o modelo não sabe: a Bolha diz que vai chamar alguém, espera 30 min e a equipe recebe push.
 9. Vídeo só sai se a pessoa pediu; sem arquivo gravado, manda o link do site.
 
 ## Quais módulos lê e escreve

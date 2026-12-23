@@ -74,7 +74,12 @@ export function dbBolhaStore(): BolhaStore {
       await db().execute(sql`update bolha_contacts set opted_out_at = ${at?.toISOString() ?? null} where phone = ${phone}`);
     },
     async setHumanUntil(phone, until) {
-      await db().execute(sql`update bolha_contacts set human_until = ${until?.toISOString() ?? null} where phone = ${phone}`);
+      // Nunca encurta: o dono pode ter escrito (12 h) enquanto a IA ainda decidia passar a conversa (30 min)
+      await db().execute(
+        until
+          ? sql`update bolha_contacts set human_until = greatest(human_until, ${until.toISOString()}::timestamptz) where phone = ${phone}`
+          : sql`update bolha_contacts set human_until = null where phone = ${phone}`,
+      );
     },
     async aiCountToday(phone, now) {
       // Dia de São Paulo (UTC-3 fixo, sem horário de verão)

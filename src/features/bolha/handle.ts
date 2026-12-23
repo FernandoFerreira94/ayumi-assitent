@@ -21,8 +21,10 @@ import type { HumanAlertReason } from "@/features/admin/alerts-text";
 import { isSystemEcho } from "@/features/support/messaging";
 import { INTRO, brandName, cleanHistory } from "./voice";
 
-/** Quanto tempo a Bolha fica calada depois de chamar uma pessoa. */
+/** Quanto tempo a IA fica calada depois da última mensagem do dono na conversa. */
 export const HUMAN_HOURS = 12;
+/** Quanto a IA espera a equipe depois de passar a conversa. Se ninguém escrever, volta a responder: a pessoa não fica falando sozinha. */
+export const TEAM_WAIT_MINUTES = 30;
 /** Mensagens da conversa enviadas ao modelo. */
 export const HISTORY_LIMIT = 10;
 
@@ -117,7 +119,7 @@ export async function handleBolha(msg: InboundText, deps: BolhaDeps): Promise<Bo
   };
 
   const handoff = async (reason: HumanAlertReason) => {
-    await deps.store.setHumanUntil(phone, new Date(now.getTime() + HUMAN_HOURS * 3600_000));
+    await deps.store.setHumanUntil(phone, new Date(now.getTime() + TEAM_WAIT_MINUTES * 60_000));
     await deps.notifyHuman(phone, msg.text, reason);
   };
 
@@ -188,7 +190,7 @@ export async function handleBolha(msg: InboundText, deps: BolhaDeps): Promise<Bo
     // Toda saída do agente custou uma chamada ao modelo: grava como `ai` para contar no limite do dia
     await reply(toText(output), "ai", output.kind === "reply");
     if (output.kind === "handoff") {
-      await deps.store.setHumanUntil(phone, new Date(now.getTime() + HUMAN_HOURS * 3600_000));
+      await deps.store.setHumanUntil(phone, new Date(now.getTime() + TEAM_WAIT_MINUTES * 60_000));
       await deps.notifyHuman(phone, output.summary || msg.text, output.reason);
     } else if (output.kind === "template" && PROMISES_TEAM.has(output.id)) {
       // O texto diz que a equipe foi avisada. Sem silenciar: a próxima mensagem tenta de novo
