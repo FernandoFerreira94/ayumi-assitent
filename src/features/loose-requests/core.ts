@@ -3,6 +3,7 @@ import { and, eq, isNotNull, isNull, or, sql } from "drizzle-orm";
 import type { Tx } from "@/db/client";
 import { appointments } from "@/db/schema";
 import type { DatePref } from "@/features/messaging/date-pref";
+import { HANDLED_SILENCE } from "@/features/reminders/no-reply";
 import { slotLabel } from "@/features/reminders/text";
 import { linkRequestBody } from "./text";
 
@@ -76,10 +77,10 @@ export async function listLooseRequests(tx: Tx, now: Date, professionalId?: stri
 
 /**
  * "Manter o horário": volta a aguardar confirmação e o aviso sai normal. Só enquanto o pedido solto ou do link está
- * aberto. Lembrete já enviado: marca o "não respondeu" como tratado, senão o salão seria avisado logo em seguida de
- * que a cliente, que pediu pelo link, não respondeu. O 2º aviso não olha essa marca e continua por sair.
+ * aberto. Aviso já enviado: deixa a marca de silêncio tratado (`reminders/no-reply`), senão o sino e o push diriam que
+ * a cliente, que pediu pelo link, não respondeu. O 2º aviso não olha essa marca e continua por sair.
  */
-export async function keepLooseRequest(tx: Tx, id: string, now = new Date()): Promise<boolean> {
+export async function keepLooseRequest(tx: Tx, id: string): Promise<boolean> {
   const rows = await tx
     .update(appointments)
     .set({
@@ -87,7 +88,7 @@ export async function keepLooseRequest(tx: Tx, id: string, now = new Date()): Pr
       replyAt: null,
       linkRequestAt: null,
       cancelAskedAt: null,
-      noReplyAt: sql`case when ${appointments.reminderSentAt} is not null then ${now.toISOString()}::timestamptz end`,
+      noReplyAt: HANDLED_SILENCE,
     })
     .where(
       and(

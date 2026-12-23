@@ -13,6 +13,19 @@ export const AFTER_FIRST_MIN = 120;
 
 export type NoReply = { id: string; clientId: string; client: string; startsAt: Date; professionalId: string | null };
 
+/*
+ * `no_reply_at` IGUAL à hora de um aviso não é um "não respondeu": é a marca de "o salão já tratou o silêncio até esse
+ * aviso" ("Manter o horário"). Um "não respondeu" de verdade tem hora própria, depois dos avisos. Os fragmentos abaixo
+ * comparam dentro do banco: um Date do JS perderia os microssegundos.
+ */
+/** O valor da marca: o último aviso que saiu (nulo se nenhum saiu). */
+export const HANDLED_SILENCE = sql`coalesce(nudge_sent_at, reminder_sent_at)`;
+/** "Não respondeu" de verdade (nem vazio nem a marca). */
+const IS_NO_REPLY = sql`no_reply_at is not null and no_reply_at is distinct from reminder_sent_at
+  and no_reply_at is distinct from nudge_sent_at`;
+/** Ainda pode ser marcado: nunca foi, ou o salão tratou o 1º aviso e o 2º saiu depois. */
+const CAN_CLAIM = sql`(no_reply_at is null or (no_reply_at = reminder_sent_at and nudge_sent_at > no_reply_at))`;
+
 /**
  * Marca (uma vez por agendamento) quem não respondeu aos avisos: passou o tempo depois do último aviso que
  * ia sair, ou falta menos de 1 h para o horário. Só quem ainda espera confirmação e recebeu algum aviso.
@@ -31,7 +44,7 @@ export async function claimNoReplies(tx: Tx, now: Date, secondHours: number | nu
       update appointments set no_reply_at = ${iso}
       where id in (
         select id from appointments
-        where no_reply_at is null and reply_at is null and cancel_asked_at is null
+        where ${CAN_CLAIM} and reply_at is null and cancel_asked_at is null
           and awaiting_owner = false
           and public_hold_until is null
           and status = 'pending_confirmation'
@@ -98,7 +111,7 @@ export async function listNoReplies(
   const rows = await tx.execute<{ id: string; client_id: string; client: string; starts_at: Date }>(sql`
     select a.id, a.client_id, a.starts_at, cl.name as client
     from appointments a join clients cl on cl.id = a.client_id
-    where a.no_reply_at is not null and a.reply_at is null and a.status = 'pending_confirmation'
+    where ${IS_NO_REPLY} and a.reply_at is null and a.status = 'pending_confirmation'
       and a.awaiting_owner = false
       and a.public_hold_until is null
       and a.starts_at > ${now.toISOString()}
