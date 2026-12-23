@@ -463,7 +463,9 @@ d("link do cliente: remarcar, trocar serviço e pedir cancelamento (Postgres rea
     const { sendDueRescheduleNotices } = await import("@/features/messaging/reschedule-send");
     for (const ask of [() => resched("14:00", {}, DATE, LATE), () => cancel({}, LATE)]) {
       await admin`delete from appointments`;
-      const id = await insert("10:00", { reschedule_notice_at: LATE, notified_starts_at: at("09:00") });
+      // Os avisos gravados são do horário antigo: o zeramento ficava para o envio do aviso do salão
+      const old = { reminder_sent_at: NOW, nudge_sent_at: NOW, no_reply_at: NOW };
+      const id = await insert("10:00", { reschedule_notice_at: LATE, notified_starts_at: at("09:00"), ...old });
       expect((await ask()).ok).toBe(true);
       await withTenant(A, (tx) => sendDueRescheduleNotices(tx, A, port, new Date(LATE.getTime() + 3600_000)));
       expect(await row(id)).toMatchObject({
@@ -471,7 +473,16 @@ d("link do cliente: remarcar, trocar serviço e pedir cancelamento (Postgres rea
         link_request_at: LATE,
         reschedule_notice_at: null,
         notified_starts_at: at("10:00"),
+        reminder_sent_at: null,
+        nudge_sent_at: null,
+        no_reply_at: null,
       });
+      // Sem aviso na fila os avisos são deste horário e ficam
+      await admin`delete from appointments`;
+      await admin`delete from public_booking_attempts`;
+      const same = await insert("10:00", old);
+      expect((await ask()).ok).toBe(true);
+      expect(await row(same)).toMatchObject({ reminder_sent_at: NOW, nudge_sent_at: NOW, no_reply_at: NOW });
     }
     expect(sent).toHaveLength(0);
   });

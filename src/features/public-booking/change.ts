@@ -1,5 +1,5 @@
 import "server-only";
-import { and, eq, inArray } from "drizzle-orm";
+import { and, eq, inArray, sql, type AnyColumn } from "drizzle-orm";
 import { getDb, withTenant, type Tx } from "@/db/client";
 import { appointments } from "@/db/schema";
 import { editAppointment, moveAppointment } from "@/features/appointments/core";
@@ -265,6 +265,8 @@ function forClient(res: Extract<ActionResult, { ok: false }>): ActionResult<neve
 
 /** Grava o pedido por inteiro: o novo substitui o anterior, então cancelar não deixa dia preferido e vice-versa. */
 async function saveRequest(tx: Tx, row: NextRow, pref: { date: string; time: string } | null, now: Date) {
+  // Com aviso de remarcação na fila, os avisos gravados são do horário antigo (o zeramento ficava para o envio)
+  const unlessQueued = (column: AnyColumn) => sql`case when ${appointments.rescheduleNoticeAt} is null then ${column} end`;
   const rows = await tx
     .update(appointments)
     .set({
@@ -279,6 +281,9 @@ async function saveRequest(tx: Tx, row: NextRow, pref: { date: string; time: str
       // Aviso de remarcação do salão ainda na fila: ao sair, zeraria o pedido. A cliente acabou de ver este horário
       rescheduleNoticeAt: null,
       notifiedStartsAt: row.startsAt,
+      reminderSentAt: unlessQueued(appointments.reminderSentAt),
+      nudgeSentAt: unlessQueued(appointments.nudgeSentAt),
+      noReplyAt: unlessQueued(appointments.noReplyAt),
     })
     .where(stillSeen(row))
     .returning({ id: appointments.id });
