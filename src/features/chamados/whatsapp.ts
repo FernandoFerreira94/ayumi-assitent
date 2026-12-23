@@ -67,7 +67,7 @@ const at = (d: Date) => sql`${d.toISOString()}::timestamptz`;
 /** O banco recusa corpo vazio ou longo demais; no corte fica o fim, que é o mais recente. */
 const toBody = (text: string) => text.trim().slice(-BODY_MAX).trim() || NO_TEXT;
 
-type Ticket = PhoneTicket & { id: string; tenantId: string | null };
+type Ticket = PhoneTicket & { id: string; tenantId: string | null; confirmed: boolean };
 type Row = {
   id: string;
   tenant_id: string | null;
@@ -76,10 +76,11 @@ type Row = {
   status: TicketStatus;
   reason: TicketReason | null;
   resolved_at: string | Date | null;
+  confirmed_at: string | Date | null;
   created_at: string | Date;
 };
 
-const COLUMNS = sql`id, tenant_id, number, title, status, reason, resolved_at, created_at`;
+const COLUMNS = sql`id, tenant_id, number, title, status, reason, resolved_at, confirmed_at, created_at`;
 
 function toTicket(r: Row, now: Date): Ticket {
   const resolvedAt = r.resolved_at ? new Date(r.resolved_at) : null;
@@ -92,6 +93,7 @@ function toTicket(r: Row, now: Date): Ticket {
     reason: r.reason,
     resolvedAt,
     createdAt: new Date(r.created_at),
+    confirmed: r.confirmed_at !== null,
     canReopen: canReopen({ status: r.status, resolvedAt }, now),
   };
 }
@@ -217,7 +219,8 @@ async function ticketToJoin(tx: DbOrTx, key: string, input: OpenInput, now: Date
     where phone_key = ${key} and source = 'whatsapp' and created_at > ${at(new Date(now.getTime() - 86_400_000))}`);
   if ((day?.n ?? 0) < NEW_PER_DAY) return null;
   // Limite do dia: entra no mais recente. Sem nenhum deste salão, abre: perder o pedido seria pior
-  return unresolved[0] ?? tickets.find((t) => t.canReopen) ?? null;
+  // O que ela confirmou que deu certo está encerrado: outro assunto não o reabre
+  return unresolved[0] ?? tickets.find((t) => t.canReopen && !t.confirmed) ?? null;
 }
 
 export function dbTicketPort(): TicketPort {

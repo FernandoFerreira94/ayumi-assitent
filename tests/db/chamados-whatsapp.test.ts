@@ -118,6 +118,34 @@ d("chamados pelo WhatsApp: telefone, repetição e vínculo (Postgres real)", ()
     expect(await open(phone, { tenantId: casaA })).toMatchObject({ number: a.number, joined: true });
   });
 
+  it("depois do update, o id derivado abre o segundo assunto, sem duplicar", async () => {
+    const phone = newPhone();
+    const first = await open(phone);
+    await resolve(first.number);
+    const m = msg("deu certo! mas fui cobrada duas vezes");
+    expect(await port.update(phone, first.number, "confirmar", m, new Date())).toBe("ok");
+    const second = input(phone, { reason: "dinheiro", hinted: first.number, text: m.text, externalId: `${m.externalId}:handoff` });
+    const a = await port.open(second, new Date());
+    expect(a).toMatchObject({ joined: false });
+    expect(a.number).not.toBe(first.number);
+    expect(await port.open(second, new Date())).toEqual(a);
+    expect(await total(phone)).toBe(2);
+    expect(await messages(a.number)).toHaveLength(1);
+  });
+
+  it("no limite do dia, não reabre o chamado que a pessoa confirmou", async () => {
+    const phone = newPhone();
+    let last = 0;
+    for (let i = 0; i < 5; i++) {
+      last = (await open(phone)).number;
+      await resolve(last);
+    }
+    await db`update support_tickets set confirmed_at = now() where phone = ${phone}`;
+    const next = await open(phone, { reason: "dinheiro" });
+    expect(next).toMatchObject({ joined: false });
+    expect(next.number).not.toBe(last);
+  });
+
   it("com 3 abertos, o próximo assunto entra em vez de abrir o quarto", async () => {
     const phone = newPhone();
     for (const reason of ["bug", "dinheiro", "cancelamento"] as const) expect((await open(phone, { reason })).joined).toBe(false);

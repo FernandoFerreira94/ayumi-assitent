@@ -420,6 +420,38 @@ describe("chamados", () => {
     expect(output).toMatchObject({ title: null, ticket: null });
   });
 
+  it.each(["1042", "#1042"])("chamado mandado como texto (%s) vale", async (chamado) => {
+    const { deps } = setup([handoff({ chamado })]);
+    expect((await runSupportAgent(input(ctx), deps)).output).toMatchObject({ ticket: 1042 });
+  });
+
+  it.each(["1042", "#1042"])("numero mandado como texto (%s) vale", async (numero) => {
+    const { deps } = setup([tool("atualizar_chamado", { numero, acao: "responder" }), ok]);
+    expect((await runSupportAgent(input(ctx), deps)).updated).toEqual({ number: 1042, action: "responder" });
+  });
+
+  it.each(["Seu #1001 já foi resolvido.", "O chamado 1001 está em andamento.", "Vi o Chamado nº 1001.", "chamado número #1001"])(
+    "resposta com número que não é da pessoa é recusada: %s",
+    async (text) => {
+      const { deps } = setup([final({ kind: "reply", text })]);
+      expect((await runSupportAgent(input(ctx), deps)).output).toMatchObject({ id: "fallback_humano" });
+    },
+  );
+
+  it.each(["Seu #1042 está em andamento.", "O plano sai por 1500 reais em 2026, às 1400.", "Abra um chamado às 14:00 de 23/12/2026."])(
+    "resposta legítima passa: %s",
+    async (text) => {
+      const { deps } = setup([final({ kind: "reply", text })]);
+      expect((await runSupportAgent(input(ctx), deps)).output).toEqual({ kind: "reply", text });
+    },
+  );
+
+  it("número que a própria pessoa escreveu pode ser repetido na recusa", async () => {
+    const text = "Não encontrei o chamado 1001 aqui.";
+    const { deps } = setup([final({ kind: "reply", text })]);
+    expect((await runSupportAgent(input(ctx, "me fala do chamado 1001"), deps)).output).toEqual({ kind: "reply", text });
+  });
+
   it("grava o texto da pessoa, não o do modelo, e devolve o que mudou", async () => {
     const { deps } = setup([tool("atualizar_chamado", { numero: 1042, acao: "responder", texto: "texto inventado" }), ok]);
     const { updated } = await runSupportAgent(input(ctx, "foi na tela da agenda"), deps);

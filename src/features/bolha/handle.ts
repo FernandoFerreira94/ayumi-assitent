@@ -18,7 +18,7 @@ import {
 } from "./menu";
 import { toText, type AgentInput, type AgentOutput, type RunLog, type TicketUpdate } from "@/features/suporte-ia/agent";
 import type { Sender } from "@/features/suporte-ia/identify";
-import { renderTemplate } from "@/features/suporte-ia/templates";
+import { BLOCKED_TEXT, renderTemplate } from "@/features/suporte-ia/templates";
 import type { AskBolha } from "./reply";
 import type { BolhaStore, OutKind } from "./types";
 import type { HumanAlertReason } from "@/features/admin/alerts-text";
@@ -148,13 +148,22 @@ export async function handleBolha(msg: InboundText, deps: BolhaDeps): Promise<Bo
 
   type Draft = { reason: TicketReason; title: string | null; summary: string; ticket: number | null; tenantId?: string | null };
 
+  /** O aviso nunca impede a resposta. Vai antes dela: se o envio falhar, o reenvio cai como repetido e ninguém saberia. */
+  const alertTicket = async (...alert: Parameters<BolhaDeps["notifyTicket"]>) => {
+    try {
+      await deps.notifyTicket(...alert);
+    } catch (e) {
+      logTicketError(e);
+    }
+  };
+
   /** `null` = sem chamado (IA desligada ou banco fora): quem chama não pode citar número. */
-  const openTicket = async ({ reason, title, summary, ticket, tenantId }: Draft) => {
+  const openTicket = async ({ reason, title, summary, ticket, tenantId }: Draft, externalId: string) => {
     if (!deps.support || !deps.tickets) return null;
     try {
       const tenant = tenantId !== undefined ? tenantId : (await conversationContext(deps.support, phone)).tenantId;
       return await deps.tickets.open(
-        { phone, tenantId: tenant, reason, title, summary, hinted: ticket, text: incoming.text, externalId: incoming.externalId },
+        { phone, tenantId: tenant, reason, title, summary, hinted: ticket, text: incoming.text, externalId },
         now,
       );
     } catch (e) {
@@ -163,15 +172,32 @@ export async function handleBolha(msg: InboundText, deps: BolhaDeps): Promise<Bo
     }
   };
 
-  /** Único caminho para passar à equipe. `plain` é o texto de quando a IA está desligada. */
-  const handoff = async (draft: Draft, plain: string, kind: OutKind) => {
+  /** O que o agente já gravou num chamado nesta mensagem, e como avisar a equipe disso. */
+  type Written = TicketUpdate & { alert: () => Promise<void> };
+
+  /**
+   * Único caminho para passar à equipe. `plain` é o texto de quando a IA está desligada. `blocked`: o motivo dito
+   * antes do número e o texto de quando o chamado não abre.
+   */
+  const handoff = async (
+    draft: Draft,
+    plain: string,
+    kind: OutKind,
+    { written, blocked }: { written?: Written; blocked?: { lead: string; fallback: string } } = {},
+  ) => {
     const { reason, summary } = draft;
-    const opened = await openTicket(draft);
-    if (opened) await reply(opened.joined ? joinedText(opened.number) : openedText(opened.number, opened.title), kind);
-    else await reply(ticketing ? renderTemplate("passei_para_equipe", {}) : plain, kind);
+    // A mensagem já está no chamado atualizado. Sendo outro assunto, precisa de id próprio: com o mesmo, `open`
+    // a tomaria por webhook repetido e devolveria o primeiro chamado
+    const apart = !!written && (written.action === "confirmar" || draft.ticket !== written.number);
+    const opened = await openTicket(draft, apart ? `${incoming.externalId}:handoff` : incoming.externalId);
+    if (opened) await alertTicket(opened.number, opened.joined ? "resposta" : "novo", reason);
+    if (written && written.number !== opened?.number) await written.alert();
+    if (opened) {
+      const text = opened.joined ? joinedText(opened.number) : openedText(opened.number, opened.title);
+      await reply(blocked ? `${blocked.lead} ${text}` : text, kind);
+    } else await reply(ticketing ? (blocked?.fallback ?? renderTemplate("passei_para_equipe", {})) : plain, kind);
     if (!ticketing || WAITS_TEAM.has(reason)) await waitForTeam();
-    if (opened) await deps.notifyTicket(opened.number, opened.joined ? "resposta" : "novo", reason);
-    else await deps.notifyHuman(phone, summary || msg.text, reason);
+    if (!opened) await deps.notifyHuman(phone, summary || msg.text, reason);
   };
 
   /** Resposta a um "Esperando você" entra no chamado pelo código, sem depender do modelo. */
@@ -184,14 +210,14 @@ export async function handleBolha(msg: InboundText, deps: BolhaDeps): Promise<Bo
       logTicketError(e);
       return null;
     }
-    if (number !== null) await deps.notifyTicket(number, "resposta", null);
+    if (number !== null) await alertTicket(number, "resposta", null);
     return number;
   };
 
   /** O mesmo, fora do silêncio: a pessoa recebe a confirmação no lugar da resposta automática. */
-  const acknowledgeWaiting = async () => {
+  const acknowledgeWaiting = async (kind: OutKind = "fixed") => {
     const number = await answerWaiting();
-    if (number !== null) await reply(customerUpdateText(number, "respondeu"), "fixed");
+    if (number !== null) await reply(customerUpdateText(number, "respondeu"), kind);
     return number !== null;
   };
 
@@ -270,21 +296,30 @@ export async function handleBolha(msg: InboundText, deps: BolhaDeps): Promise<Bo
     const { output, updated, run } = await deps.support.run({ phone, text: msg.text, messageId: msg.externalId, history, ctx });
     // O agente pode ter descoberto o estúdio nesta mensagem (escolha ou código do e-mail)
     const tenantId = run?.tenantId ?? ctx.tenantId;
-    // O handoff já avisa. "Deu certo" não precisa de ninguém
-    if (updated && updated.action !== "confirmar" && output.kind !== "handoff") {
-      const before = tickets.find((t) => t.number === updated.number);
-      await deps.notifyTicket(updated.number, before?.status === "resolved" ? "reaberto" : "resposta", before?.reason ?? null);
-    }
+    // "Deu certo" não precisa de ninguém
+    const written = updated && {
+      ...updated,
+      alert: async () => {
+        if (updated.action === "confirmar") return;
+        const before = tickets.find((t) => t.number === updated.number);
+        await alertTicket(updated.number, before?.status === "resolved" ? "reaberto" : "resposta", before?.reason ?? null);
+      },
+    };
+    const template = output.kind === "template" ? output.id : null;
     // Toda saída do agente custou uma chamada ao modelo: grava como `ai` para contar no limite do dia
     if (output.kind === "handoff") {
       const { reason, title, summary, ticket } = output;
-      await handoff({ reason, title, summary, ticket, tenantId }, toText(output), "ai");
-    } else if (ticketing && output.kind === "template" && output.id === "codigo_bloqueado") {
-      await handoff({ reason: "nao_sei", title: "Confirmar a conta", summary: "", ticket: null, tenantId }, toText(output), "ai");
+      await handoff({ reason, title, summary, ticket, tenantId }, toText(output), "ai", { written });
+    } else if (ticketing && template === "codigo_bloqueado") {
+      const draft: Draft = { reason: "nao_sei", title: "Confirmar a conta", summary: "", ticket: null, tenantId };
+      await handoff(draft, toText(output), "ai", { written, blocked: { lead: BLOCKED_TEXT, fallback: toText(output) } });
     } else {
+      await written?.alert();
+      // Modelo fora do ar não pode perder a resposta a um "Esperando você". Já gravada pelo agente: nada a repetir
+      if (template === "fallback_humano" && !updated && (await acknowledgeWaiting("ai"))) return { handled: true, reason: "support" };
       await reply(toText(output), "ai", output.kind === "reply");
       // O texto diz que a equipe foi avisada. Sem silenciar: a próxima mensagem tenta de novo
-      if (output.kind === "template" && PROMISES_TEAM.has(output.id)) await deps.notifyHuman(phone, msg.text, "falha");
+      if (template && PROMISES_TEAM.has(template)) await deps.notifyHuman(phone, msg.text, "falha");
     }
     return { handled: true, reason: "support" };
   }

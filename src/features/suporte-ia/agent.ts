@@ -289,11 +289,30 @@ function amountsOf(tool: string, r: ToolResult): number[] {
   return Array.from(JSON.stringify(r.data).matchAll(/"amountCents":(\d+)/g), (m) => Number(m[1]));
 }
 
+/** O modelo às vezes manda o número como texto ("1042", "#1042"). */
+const asNumber = (v: unknown) => (typeof v === "string" ? Number(v.trim().replace(/^#/, "")) : v);
+
+/** Só o que tem cara de número de chamado: preço, hora e data ficam de fora. */
+const CITED_TICKET = /(?:#|chamado (?:(?:número|nº|n°) )?#?)(\d{4,})/gi;
+
+/** Número de chamado que não é da pessoa é invenção. Vale o que ela mesma escreveu: dá para dizer que não achou. */
+const citesUnknownTicket = (text: string, tickets: PhoneTicket[], asked: string) =>
+  Array.from(text.matchAll(CITED_TICKET), (m) => m[1]!).some(
+    (n) => !tickets.some((t) => t.number === Number(n)) && !asked.includes(n),
+  );
+
 /** Valida a saída final do modelo; qualquer coisa fora das três formas é `null`. */
-export function parseAgentOutput(raw: string, accountCents: ReadonlySet<number> = new Set(), tickets: PhoneTicket[] = []): AgentOutput | null {
+export function parseAgentOutput(
+  raw: string,
+  accountCents: ReadonlySet<number> = new Set(),
+  tickets: PhoneTicket[] = [],
+  asked = "",
+): AgentOutput | null {
+  const reply = (text: string): AgentOutput | null =>
+    citesUnknownTicket(text, tickets, asked) ? null : { kind: "reply", text: safeReply(text, accountCents) };
   const start = raw.indexOf("{");
   // Sem chave nenhuma, o modelo só respondeu em texto corrido: vale como `reply` (passa pelo mesmo filtro)
-  if (start < 0) return raw.trim() ? { kind: "reply", text: safeReply(raw, accountCents) } : null;
+  if (start < 0) return raw.trim() ? reply(raw) : null;
   const end = raw.lastIndexOf("}");
   if (start < 0 || end <= start) return null;
   let v: Record<string, unknown>;
@@ -308,14 +327,14 @@ export function parseAgentOutput(raw: string, accountCents: ReadonlySet<number> 
   }
   if (v.kind === "reply") {
     if (typeof v.text !== "string" || !v.text.trim()) return null;
-    return { kind: "reply", text: safeReply(v.text, accountCents) };
+    return reply(v.text);
   }
   if (v.kind === "handoff") {
     if (typeof v.reason !== "string" || !HANDOFF_REASONS.has(v.reason)) return null;
     const summary = typeof v.summary === "string" ? v.summary.trim().slice(0, SUMMARY_MAX) : "";
     const title = typeof v.title === "string" ? v.title.trim().slice(0, TITLE_MAX) : "";
     // Número fora da lista da pessoa é invenção ou de outra pessoa
-    const ticket = tickets.find((t) => t.number === v.chamado)?.number ?? null;
+    const ticket = tickets.find((t) => t.number === asNumber(v.chamado))?.number ?? null;
     return { kind: "handoff", reason: v.reason as HandoffReason, summary, title: title || null, ticket };
   }
   return null;
@@ -350,7 +369,7 @@ async function runAgentTool(
 ): Promise<ToolResult> {
   const args = (input ?? {}) as Record<string, unknown>;
   if (name === "atualizar_chamado") {
-    const ticket = ctx.tickets.find((t) => t.number === args.numero);
+    const ticket = ctx.tickets.find((t) => t.number === asNumber(args.numero));
     if (!ticket) return { ok: false, data: "nao_encontrado" };
     const action = TICKET_ACTIONS.find((a) => a === args.acao);
     if (!action) return { ok: false, data: "acao_invalida" };
@@ -430,7 +449,7 @@ export async function runSupportAgent(
       const calls = res.content.filter((b): b is Extract<ModelBlock, { type: "tool_use" }> => b.type === "tool_use");
       if (!calls.length) {
         const textOut = res.content.flatMap((b) => (b.type === "text" ? [b.text] : [])).join("");
-        output = parseAgentOutput(textOut, accountCents, ctx.tickets);
+        output = parseAgentOutput(textOut, accountCents, ctx.tickets, input.text);
         // Ferramenta de envio já mandou o endereço em outra mensagem: não repete
         if (output?.kind === "reply" && !used.some((t) => SENDS_LINK.has(t))) output = { kind: "reply", text: withLinks(output.text) };
         failed = !output;

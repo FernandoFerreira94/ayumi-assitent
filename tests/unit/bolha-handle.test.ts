@@ -698,4 +698,122 @@ describe("handleBolha com chamados", () => {
     expect(s.run.mock.calls.at(-1)![0].ctx.tickets).toEqual([ticket]);
     expect(s.notifyTicket.mock.calls).toEqual(what ? [[1042, what, "bug"]] : []);
   });
+
+  const mine = (status: PhoneTicket["status"]): PhoneTicket => ({
+    number: 1042,
+    title: "x",
+    status,
+    reason: "bug",
+    resolvedAt: null,
+    createdAt: NOW,
+    canReopen: true,
+  });
+  const money = (ticket: number | null): AgentOutput => ({ kind: "handoff", reason: "dinheiro", summary: "Cobrada duas vezes", title: "cobrança em dobro", ticket });
+
+  /** O agente gravou a mensagem no #1042 e, na mesma resposta, passou algo à equipe. */
+  async function updateAndHandoff(action: "confirmar" | "responder", ticket: number | null) {
+    const s = withTickets();
+    await warm(s);
+    s.tickets.forPhone.mockResolvedValue([mine(action === "confirmar" ? "resolved" : "in_progress")]);
+    s.run.mockResolvedValue({ output: money(ticket), updated: { number: 1042, action } });
+    // Como no banco: o id já gravado pelo `update` devolve o mesmo chamado
+    s.tickets.open.mockImplementation(async (i) =>
+      i.externalId === "M2" ? { number: 1042, title: "x", joined: true } : { number: 1043, title: "cobrança em dobro", joined: false },
+    );
+    s.notifyTicket.mockClear();
+    await handleBolha(inbound("deu certo! mas fui cobrada duas vezes"), s.deps);
+    return s;
+  }
+
+  it.each([null, 1042])("confirmar + handoff (chamado %s) abre outro chamado e mostra o número", async (hinted) => {
+    const s = await updateAndHandoff("confirmar", hinted);
+    expect(s.tickets.open.mock.calls[0]![0].externalId).toBe("M2:handoff");
+    expect(s.sent()).toEqual([openedText(1043, "cobrança em dobro")]);
+    expect(s.notifyTicket.mock.calls).toEqual([[1043, "novo", "dinheiro"]]);
+  });
+
+  it("responder num chamado + handoff de outro assunto: os dois avisos", async () => {
+    const s = await updateAndHandoff("responder", null);
+    expect(s.sent()).toEqual([openedText(1043, "cobrança em dobro")]);
+    expect(s.notifyTicket.mock.calls).toEqual([
+      [1043, "novo", "dinheiro"],
+      [1042, "resposta", "bug"],
+    ]);
+  });
+
+  it("responder + handoff do mesmo chamado: um registro e um aviso", async () => {
+    const s = await updateAndHandoff("responder", 1042);
+    expect(s.tickets.open.mock.calls[0]![0].externalId).toBe("M2");
+    expect(s.sent()).toEqual([joinedText(1042)]);
+    expect(s.notifyTicket.mock.calls).toEqual([[1042, "resposta", "dinheiro"]]);
+  });
+
+  it("o segundo assunto entrou no mesmo chamado: um aviso só", async () => {
+    const s = withTickets();
+    await warm(s);
+    s.tickets.forPhone.mockResolvedValue([mine("in_progress")]);
+    s.run.mockResolvedValue({ output: money(null), updated: { number: 1042, action: "responder" } });
+    s.tickets.open.mockResolvedValue({ number: 1042, title: "x", joined: true });
+    s.notifyTicket.mockClear();
+    await handleBolha(inbound("e tem mais"), s.deps);
+    expect(s.notifyTicket.mock.calls).toEqual([[1042, "resposta", "dinheiro"]]);
+  });
+
+  it("fallback_humano com chamado esperando: entra nele, avisa pelo número e confirma", async () => {
+    const s = withTickets();
+    await warm(s);
+    s.run.mockResolvedValue({ output: { kind: "template", id: "fallback_humano", fields: {} } });
+    s.tickets.answerWaiting.mockResolvedValue(1042);
+    s.notifyTicket.mockClear();
+    await handleBolha(inbound("é na agenda"), s.deps);
+    expect(s.tickets.answerWaiting).toHaveBeenCalledWith(PHONE, { text: "é na agenda", externalId: "M2" }, NOW);
+    expect(s.sent()).toEqual([customerUpdateText(1042, "respondeu")]);
+    expect(s.msgs.at(-1)).toMatchObject({ kind: "ai" });
+    expect(s.notifyTicket.mock.calls).toEqual([[1042, "resposta", null]]);
+    expect(s.notifyHuman).not.toHaveBeenCalled();
+    expect(s.tickets.open).not.toHaveBeenCalled();
+  });
+
+  it("fallback_humano depois de gravar no chamado: não grava nem avisa de novo", async () => {
+    const s = withTickets();
+    await warm(s);
+    s.run.mockResolvedValue({ output: { kind: "template", id: "fallback_humano", fields: {} }, updated: { number: 1042, action: "responder" } });
+    s.tickets.answerWaiting.mockResolvedValue(1042);
+    s.notifyTicket.mockClear();
+    await handleBolha(inbound("é na agenda"), s.deps);
+    expect(s.tickets.answerWaiting).not.toHaveBeenCalled();
+    expect(s.notifyTicket).toHaveBeenCalledTimes(1);
+  });
+
+  it("envio falhou depois de abrir: a equipe já foi avisada", async () => {
+    const s = withTickets(handoffOutput("bug"));
+    s.sendText.mockRejectedValue(new Error("evolution fora"));
+    await expect(handleBolha(inbound("o lembrete não sai"), s.deps)).rejects.toThrow("evolution fora");
+    expect(s.notifyTicket).toHaveBeenCalledWith(1042, "novo", "bug");
+  });
+
+  it("aviso falhou: a pessoa recebe o número mesmo assim", async () => {
+    const s = withTickets(handoffOutput("reclamacao"));
+    s.notifyTicket.mockRejectedValue(new Error("ntfy fora"));
+    await handleBolha(inbound("ninguém resolve"), s.deps);
+    expect(s.sent()[0]).toContain("#1042");
+    expect(s.contacts.get(PHONE)!.humanUntil).toEqual(HALF_HOUR);
+  });
+
+  it("código bloqueado com chamado diz por que antes do número", async () => {
+    const s = withTickets({ kind: "template", id: "codigo_bloqueado", fields: {} });
+    await warm(s);
+    s.sendText.mockClear();
+    await handleBolha(inbound("123456"), s.deps);
+    expect(s.sent()).toEqual([`Por segurança, bloqueei novas tentativas por enquanto. ${openedText(1042, "lembrete não está saindo")}`]);
+  });
+
+  it("código bloqueado sem chamado (banco fora) mantém o template", async () => {
+    const s = withTickets({ kind: "reply", text: "Oi!" });
+    await warm(s);
+    s.run.mockResolvedValue({ output: { kind: "template", id: "codigo_bloqueado", fields: {} } });
+    s.tickets.open.mockRejectedValue(new Error("db fora"));
+    await handleBolha(inbound("123456"), s.deps);
+    expect(s.sent()).toEqual([renderTemplate("codigo_bloqueado", {})]);
+  });
 });
