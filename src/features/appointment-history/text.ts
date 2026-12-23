@@ -26,6 +26,10 @@ export type HistoryEntry = { id: number; kind: EventKind; title: string; who: st
 /** "qui 24/12 · 14h" */
 export const slotText = (d: Date): string => openingLabel(todayStr(d), formatTime(d));
 
+/** Dentro de uma frase, mantém o que `slotText` escreveu (dia da semana, data e hora) na mesma linha. */
+export const keepSlotTogether = (text: string): string =>
+  text.replace(/(\S+) (\d{2}\/\d{2}) · /g, "$1\u00a0$2\u00a0·\u00a0");
+
 export const professionalName = (id: string | null, names: ReadonlyMap<string, string>) =>
   (id && names.get(id)) || "outra profissional";
 

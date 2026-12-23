@@ -3,13 +3,13 @@
 import { eq } from "drizzle-orm";
 import { z } from "zod";
 import { withTenant } from "@/db/client";
-import { appointments, professionals, tenants } from "@/db/schema";
+import { appointments, tenants } from "@/db/schema";
 import { mayEditAppointments } from "@/features/team/guard";
 import { todayStr } from "@/lib/dates";
 import { fail, ok, type ActionResult } from "@/lib/errors";
 import { errCode, log } from "@/lib/log";
 import { requireTenant } from "@/lib/tenant";
-import { listEvents } from "./store";
+import { listEvents, professionalNames } from "./store";
 import { historyEntry, type HistoryEntry } from "./text";
 
 export type HistoryView = { entries: HistoryEntry[]; noRecordBefore: string | null };
@@ -27,8 +27,7 @@ export async function loadAppointmentHistory(id: string): Promise<ActionResult<H
       if (!found) return fail("NOT_FOUND");
       if (!(await mayEditAppointments(tx, me, [id]))) return fail("FORBIDDEN");
       const rows = await listEvents(tx, id);
-      const pros = await tx.select({ id: professionals.id, name: professionals.displayName }).from(professionals);
-      const names = new Map(pros.map((p) => [p.id, p.name]));
+      const names = await professionalNames(tx);
       // Horário anterior ao histórico: o que há pode estar incompleto
       let noRecordBefore: string | null = null;
       if (!rows.some((r) => r.kind === "created")) {

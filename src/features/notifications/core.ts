@@ -386,6 +386,9 @@ const CHANGE_ICON = { added: "calendar", moved: "reschedule", removed: "userX" }
   IconName
 >;
 
+/** Para onde o aviso de mudança leva: o dia novo ou, para quem perdeu o horário, o dia em que ele estava. */
+export const agendaChangeUrl = (net: NetChange) => publicBookingUrl(net.to ?? net.from ?? net.last.toStartsAt);
+
 /** Teto de linhas de mudança de agenda no sino. */
 const MAX_AGENDA_CHANGES = 10;
 
@@ -404,7 +407,7 @@ export function agendaChangeAvisos(
       id: `agenda-${group.appointmentId}-${net.last.id}` as const,
       title,
       hint: body,
-      href: publicBookingUrl(net.to ?? net.from ?? net.last.toStartsAt),
+      href: agendaChangeUrl(net),
       icon: CHANGE_ICON[net.effect],
       tone: "info",
       client: group.client,

@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { historyEntry, slotText, type EventRow } from "@/features/appointment-history/text";
+import { historyEntry, keepSlotTogether, slotText, type EventRow } from "@/features/appointment-history/text";
 
 const at = (iso: string) => new Date(`${iso}:00-03:00`);
 const H14 = at("2026-12-24T14:00");
@@ -33,6 +33,14 @@ const who = (over: Partial<EventRow>) => historyEntry(row(over), names).who;
 describe("histórico do horário: frases", () => {
   it("horário com dia e hora", () => {
     expect(slotText(H14)).toBe("qui 24/12 · 14h");
+  });
+
+  it("o horário escrito por slotText não quebra de linha no meio; o resto da frase continua quebrando", () => {
+    const slot = slotText(H14);
+    expect(keepSlotTogether(slot)).toBe(slot.replaceAll(" ", "\u00a0"));
+    expect(keepSlotTogether(`De ${slot} para ${slotText(H10)}.`)).toBe(
+      `De ${keepSlotTogether(slot)} para ${keepSlotTogether(slotText(H10))}.`,
+    );
   });
 
   it("linha completa", () => {

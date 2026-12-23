@@ -15,25 +15,17 @@ import { matchWaitlist } from "./match";
 /** Estúdio da transação (RLS): evita passar o id por todo lado. */
 const TENANT = sql`nullif(current_setting('app.tenant_id', true), '')::uuid`;
 
-/**
- * Uma rodada de um estúdio: vence as entradas velhas, acha os horários que servem e avisa só o que ainda não foi
- * avisado. Vários horários novos viram um único push, para não encher a tela. A oferta só é gravada depois que o
- * push chegou a alguém: sem aparelho inscrito ou com falha de envio, a próxima rodada tenta de novo.
- * `only` limita os logins avisados (ausente = todos os aparelhos).
- */
-export async function notifyWaitlist(
-  tx: Tx,
-  port: PushPort,
-  now: Date,
-  only?: ReadonlySet<string>,
-): Promise<PushRun> {
+type Openings = Awaited<ReturnType<typeof matchWaitlist>>;
+
+/** Vence as entradas velhas e devolve os horários que servem e ainda não foram avisados. */
+async function findNewOpenings(tx: Tx, now: Date): Promise<Openings> {
   await tx
     .update(waitlistEntries)
     .set({ status: "expired" })
     .where(and(eq(waitlistEntries.status, "waiting"), lte(waitlistEntries.expiresAt, now)));
 
   const openings = await matchWaitlist(tx, now);
-  if (openings.length === 0) return { sent: 0, removed: 0, failed: 0 };
+  if (openings.length === 0) return [];
 
   const offered = await tx
     .select({ entryId: waitlistOffers.entryId, slotStart: waitlistOffers.slotStart })
@@ -45,11 +37,25 @@ export async function notifyWaitlist(
       ),
     );
   const seen = new Set(offered.map((r) => `${r.entryId}|${r.slotStart.getTime()}`));
-  const fresh: typeof openings = [];
+  const fresh: Openings = [];
   for (const o of openings) {
     const entries = o.entries.filter((e) => !seen.has(`${e.id}|${o.slotStart.getTime()}`));
     if (entries.length > 0) fresh.push({ ...o, entries });
   }
+  return fresh;
+}
+
+/**
+ * Vários horários novos viram um único push, para não encher a tela. A oferta só é gravada depois que o push chegou a
+ * alguém: sem aparelho inscrito ou com falha de envio, a próxima rodada tenta de novo.
+ * `only` limita os logins avisados (ausente = todos os aparelhos).
+ */
+async function sendOpenings(
+  tx: Tx,
+  port: PushPort,
+  fresh: Openings,
+  only?: ReadonlySet<string>,
+): Promise<PushRun> {
   if (fresh.length === 0) return { sent: 0, removed: 0, failed: 0 };
 
   const [first] = waitlistAvisos(fresh);
@@ -76,19 +82,32 @@ export async function notifyWaitlist(
   return result;
 }
 
+/** Uma rodada de um estúdio. */
+export async function notifyWaitlist(
+  tx: Tx,
+  port: PushPort,
+  now: Date,
+  only?: ReadonlySet<string>,
+): Promise<PushRun> {
+  return sendOpenings(tx, port, await findNewOpenings(tx, now), only);
+}
+
 /** Todos os estúdios. Erro de um não para os outros. */
 export async function runWaitlist(port: PushPort, now = new Date()): Promise<PushRun> {
   const all = await getDb().select({ id: tenants.id }).from(tenants);
   const total: PushRun = { sent: 0, removed: 0, failed: 0 };
   for (const t of all) {
     try {
+      // A equipe é lida fora de `withTenant` e só quando há o que avisar
+      const fresh = await withTenant(t.id, (tx) => findNewOpenings(tx, now));
+      if (fresh.length === 0) continue;
       const members = await membersOf(t.id).catch(() => null);
       // Os horários livres são os da profissional padrão (`loadFreeSlots`): o aviso vai a ela, dona e gerente
       const r = await withTenant(t.id, async (tx) =>
-        notifyWaitlist(
+        sendOpenings(
           tx,
           port,
-          now,
+          fresh,
           members?.length ? appointmentRecipients(members, await firstProfessionalId(tx)) : undefined,
         ),
       );

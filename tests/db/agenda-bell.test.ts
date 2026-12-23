@@ -14,8 +14,7 @@ d("mudanças da agenda no sino (Postgres real)", () => {
   let withTenant: typeof import("@/db/client").withTenant;
   let schema: typeof import("@/db/schema");
   let store: typeof import("@/features/appointment-history/store");
-  let rules: typeof import("@/features/appointment-history/changes");
-  let core: typeof import("@/features/notifications/core");
+  let loadBell: typeof import("@/features/appointment-history/bell").loadAgendaChangeAvisos;
   const sfx = Date.now();
   let day = 0;
 
@@ -66,16 +65,8 @@ d("mudanças da agenda no sino (Postgres real)", () => {
   };
   const ids = async (tenant = T) => (await list(tenant)).map((g) => g.appointmentId);
 
-  /** As linhas do sino como o NotificationBell monta. */
-  const bell = async (viewer: Member) => {
-    const groups = await list();
-    const names = await withTenant(T, (tx) => store.professionalNames(tx));
-    const items = groups.flatMap((group) => {
-      const net = rules.bellChangeFor(viewer, group.rows);
-      return net ? [{ group, net }] : [];
-    });
-    return core.agendaChangeAvisos(items, names);
-  };
+  /** As linhas do sino como o NotificationBell lê. */
+  const bell = (viewer: Member) => loadBell({ ...viewer, tenantId: T }, new Date(), new Set());
   const anaViewer = (): Member => ({ userId: "u-ana", role: "professional", professionalId: ana });
   const line = (id: string) => expect.stringContaining(`agenda-${id}-`);
 
@@ -83,8 +74,7 @@ d("mudanças da agenda no sino (Postgres real)", () => {
     ({ withTenant } = await import("@/db/client"));
     schema = await import("@/db/schema");
     store = await import("@/features/appointment-history/store");
-    rules = await import("@/features/appointment-history/changes");
-    core = await import("@/features/notifications/core");
+    ({ loadAgendaChangeAvisos: loadBell } = await import("@/features/appointment-history/bell"));
     admin = postgres(url!, { max: 1, onnotice: () => {} });
     const newSalon = async (name: string) => {
       const [{ id }] = await admin`insert into tenants (name) values (${name + " " + sfx}) returning id`;
@@ -164,7 +154,7 @@ d("mudanças da agenda no sino (Postgres real)", () => {
     expect(first).toMatchObject({
       id: line(id),
       title: "Horário de Lia mudou",
-      hint: expect.stringMatching(/^De .+ para seg 03\/06 · 14h\. Por Carla\.$/),
+      hint: expect.stringMatching(/^De .+ para seg\s03\/06\s·\s14h\. Por Carla\.$/),
       href: "/agenda?d=2030-06-03",
       icon: "reschedule",
       tone: "info",

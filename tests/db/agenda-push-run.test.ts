@@ -152,11 +152,11 @@ d("push da mudança que a equipe fez na agenda (Postgres real)", () => {
     ({ runAgendaChangePush: run } = await import("@/features/appointment-history/push-run"));
     admin = postgres(url!, { max: 1, onnotice: () => {} });
     await admin`truncate tenants cascade`;
-    salon = await newSalon("Salão Push", ["Ana", "Bia", "Duda", "Semlogin"]);
+    salon = await newSalon("Salão Push", ["Ana", "Bia", "Duda", "Semlogin", "Rita"]);
     other = await newSalon("Outro Push", ["Eva"]);
     await join(salon, "Dona", "owner", salon.pros.Duda!);
     await join(salon, "Gerente", "admin", null);
-    await join(salon, "Recep", "reception", null);
+    await join(salon, "Recep", "reception", salon.pros.Rita!);
     await join(salon, "Ana", "professional", salon.pros.Ana!);
     await join(salon, "Bia", "professional", salon.pros.Bia!);
     await join(other, "Eva", "professional", other.pros.Eva!);
@@ -338,6 +338,13 @@ d("push da mudança que a equipe fez na agenda (Postgres real)", () => {
     await run(port, NOW);
     expect(who()).toEqual(["dona"]);
     expect(await pending(nobody)).toBe(0);
+  });
+
+  it("recepção ligada a uma agenda não recebe; o horário fica resolvido", async () => {
+    const id = await book("Rita");
+    await run(port, NOW);
+    expect(sent).toEqual([]);
+    expect(await pending(id)).toBe(0);
   });
 
   it("aparelho que falha não impede o do lado nem repete na rodada seguinte", async () => {

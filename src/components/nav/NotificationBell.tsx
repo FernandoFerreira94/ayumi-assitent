@@ -1,10 +1,9 @@
 import { Suspense } from "react";
 import { withTenant } from "@/db/client";
-import { bellItems } from "@/features/appointment-history/changes";
-import { bellChangesSince, listAgendaChanges, professionalNames } from "@/features/appointment-history/store";
+import { loadAgendaChangeAvisos } from "@/features/appointment-history/bell";
 import { shareOf } from "@/features/contacts/share";
 import { listUnread } from "@/features/messaging/store";
-import { agendaChangeAvisos, birthdayFailAvisos, buildAvisos, joinedAvisos, messageAvisos, noReplyAvisos, publicBookingAvisos, shareAvisos, waitlistAvisos } from "@/features/notifications/core";
+import { birthdayFailAvisos, buildAvisos, joinedAvisos, messageAvisos, noReplyAvisos, publicBookingAvisos, shareAvisos, waitlistAvisos } from "@/features/notifications/core";
 import { NotificationsSheet } from "@/features/notifications/NotificationsSheet";
 import { listRecentPublicBookings } from "@/features/public-booking/bell";
 import { listFailedBirthdays } from "@/features/clients/birthday-run";
@@ -48,11 +47,7 @@ async function BellWithAvisos() {
     // Só quem cuida da equipe: quem entrou nas últimas 72 h
     canAs(me, "team.manage") ? withTenant(tenantId, (tx) => listRecentJoins(tx, now)) : [],
     // O que mudou na agenda de quem está olhando, feito por outra pessoa
-    publicRows.then((rows) => withTenant(tenantId, async (tx) => {
-      const groups = await listAgendaChanges(tx, now, bellChangesSince(now));
-      const items = bellItems(me, groups, new Set(rows.map((r) => r.id)));
-      return items.length ? agendaChangeAvisos(items, await professionalNames(tx)) : [];
-    })),
+    publicRows.then((rows) => loadAgendaChangeAvisos(me, now, new Set(rows.map((r) => r.id)))),
   ]);
   const avisos = [...shareAvisos(share), ...joinedAvisos(joins, now), ...messageAvisos(unread), ...noReplyAvisos(noReply), ...birthdayFailAvisos(birthdayFails), ...agendaChanges, ...waitlistAvisos(openings.found, openings.offers, now), ...publicBookingAvisos(linkBookings), ...buildAvisos({ whatsapp, google: true })];
   return <NotificationsSheet avisos={avisos} />;

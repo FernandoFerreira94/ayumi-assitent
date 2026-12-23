@@ -2,7 +2,7 @@ import "server-only";
 import { and, asc, eq, getTableColumns, inArray, isNull, lte, sql } from "drizzle-orm";
 import { getDb, withTenant, type Tx } from "@/db/client";
 import { appointmentEvents, appointments, clients } from "@/db/schema";
-import { publicBookingUrl } from "@/features/notifications/core";
+import { agendaChangeUrl } from "@/features/notifications/core";
 import { sendToAll, type PushRun } from "@/features/push/core";
 import type { PushPayload, PushPort } from "@/features/push/port";
 import type { Member } from "@/features/push/recipients";
@@ -77,8 +77,7 @@ function noticesFor(
     // Parte do que a pessoa já sabe; se a última mudança é dela, não sobra nada para avisar
     const net = netChangeFor(professionalId, sinceOwnChange(userId, changes));
     if (!net) return [];
-    const url = publicBookingUrl(net.to ?? net.from ?? net.last.toStartsAt);
-    return [[userId, { ...changeText(net, firstName(clientName), names), url }]];
+    return [[userId, { ...changeText(net, firstName(clientName), names), url: agendaChangeUrl(net) }]];
   });
 }
 

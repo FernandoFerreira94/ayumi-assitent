@@ -6,10 +6,7 @@ import { SHEET_SCROLL, SidePanelClose, sheetClass, useSheetSide } from "@/compon
 import { Icon } from "@/components/ui/Icon";
 import { messageFor, type ErrorCode } from "@/lib/errors";
 import { loadAppointmentHistory, type HistoryView } from "./actions";
-
-/** Dia da semana, data e hora não se separam na quebra de linha ("sex 25/12 · 9h"). */
-const keepSlotTogether = (title: string) =>
-  title.replace(/(\S+) (\d{2}\/\d{2}) · /g, "$1\u00a0$2\u00a0·\u00a0");
+import { keepSlotTogether } from "./text";
 
 /** Botão "Histórico" do cartão: quem marcou, mudou, confirmou ou cancelou o horário. Carrega ao abrir. */
 export function AppointmentHistorySheet({
