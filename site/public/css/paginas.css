@@ -534,11 +534,11 @@ main{overflow-x:clip}
 @keyframes luz-a{from{transform:translate3d(6%,-8%,0)}to{transform:translate3d(-34%,26%,0) scale(1.15)}}
 @keyframes luz-b{from{transform:translate3d(-4%,10%,0)}to{transform:translate3d(38%,-24%,0) scale(1.2)}}
 .roxo>h2{color:#fff}
-/* Vídeos do início: fica entre seções claras, por isso arredonda em cima também */
-#reels.roxo.roxo.roxo{border-radius:clamp(36px,5vw,72px)}
-#reels.roxo h2{color:#fff}
-#reels.roxo :is(.ey,h2 span){color:#e9e1ff}
-#reels.roxo .st-copy>p{color:#f4f0ff}
+/* Vídeos do início: o mesmo fundo do rodapé */
+#reels.escura{color:#fff;background:var(--fundo-rodape);border-radius:clamp(36px,5vw,72px)}
+#reels.escura h2{color:#fff}
+#reels.escura :is(.ey,h2 span){color:#e9e1ff}
+#reels.escura .st-copy>p{color:#f4f0ff}
 .pg.roxo .baloes{color:var(--fg)}
 .pg.roxo .carro-nav b{color:#fff}
 .pg.roxo .carro-nav button:before{background:rgba(255,255,255,.45)}
