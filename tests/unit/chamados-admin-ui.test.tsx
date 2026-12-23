@@ -5,7 +5,8 @@ import { beforeEach, describe, expect, it, vi } from "vitest";
 const router = vi.hoisted(() => ({ replace: vi.fn(), refresh: vi.fn(), push: vi.fn() }));
 vi.mock("next/navigation", () => ({ useRouter: () => router }));
 const answer = vi.hoisted(() => vi.fn());
-vi.mock("@/features/chamados/admin-actions", () => ({ answerTicket: answer }));
+vi.mock("@/features/chamados/admin-actions", () => ({ answerTicket: answer, retryTicketMessage: retry }));
+const retry = vi.hoisted(() => vi.fn());
 const toast = vi.hoisted(() => ({ success: vi.fn(), error: vi.fn(), problem: vi.fn() }));
 vi.mock("@/components/feedback/toast", () => ({ notify: toast }));
 
@@ -116,6 +117,45 @@ describe("folha do chamado no Admin", () => {
     open({ status: "resolved", waitingSince: null });
     expect(screen.queryByLabelText("Sua mensagem no chamado #1042")).not.toBeInTheDocument();
     expect(screen.queryByRole("button", { name: "Responder" })).not.toBeInTheDocument();
+  });
+});
+
+describe("situação do envio no WhatsApp", () => {
+  const sent = (waStatus: AdminTicketDetail["messages"][number]["waStatus"]) => ({
+    messages: [{ id: "m2", author: "team" as const, body: "Já voltou", createdAt: hoursAgo(1), waStatus }],
+  });
+
+  it.each([
+    ["sent", "Enviado no WhatsApp"],
+    ["pending", "Na fila do WhatsApp"],
+    ["sending", "Na fila do WhatsApp"],
+    ["failed", "Falhou no WhatsApp"],
+    ["skipped", "A pessoa pediu para parar"],
+  ] as const)("%s mostra o selo; só a falha oferece reenviar", (status, label) => {
+    open(sent(status));
+    expect(screen.getByText(label)).toBeInTheDocument();
+    expect(screen.queryByRole("button", { name: "Enviar de novo" }) !== null).toBe(status === "failed");
+  });
+
+  it("sem envio não há selo", () => {
+    open(sent("none"));
+    expect(screen.queryByText(/WhatsApp$/, { selector: "span" })).not.toBeInTheDocument();
+  });
+
+  it("Enviar de novo recoloca na fila e atualiza a tela", async () => {
+    retry.mockResolvedValue({ ok: true });
+    open(sent("failed"));
+    await userEvent.click(button("Enviar de novo"));
+    expect(retry).toHaveBeenCalledWith("m2");
+    await waitFor(() => expect(router.refresh).toHaveBeenCalled());
+    expect(toast.success).toHaveBeenCalledWith("Na fila para enviar");
+  });
+
+  it("se o reenvio falha, avisa o erro", async () => {
+    retry.mockResolvedValue({ ok: false, code: "UNKNOWN" });
+    open(sent("failed"));
+    await userEvent.click(button("Enviar de novo"));
+    await waitFor(() => expect(toast.error).toHaveBeenCalledWith("UNKNOWN"));
   });
 });
 

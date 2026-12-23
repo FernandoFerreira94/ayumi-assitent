@@ -7,7 +7,14 @@ import { messageFor, type ActionResult, type ErrorCode } from "@/lib/errors";
 import { SUPPORT_MAX_LEN } from "../rules";
 
 /** Mensagem pronta para o cliente (datas em ISO: vêm de um componente do servidor). */
-export type ThreadMessage = { id: string; author: "customer" | "team" | "system"; body: string; createdAt: string };
+export type ThreadMessage = {
+  id: string;
+  author: "customer" | "team" | "system";
+  body: string;
+  createdAt: string;
+  /** Linha sob o balão (no /admin, a situação do envio pelo WhatsApp). */
+  note?: React.ReactNode;
+};
 
 const AUTHOR_LABEL: Record<ThreadMessage["author"], string> = {
   customer: "Estabelecimento",
@@ -114,6 +121,7 @@ export function SupportThread({
                     {formatTime(new Date(m.createdAt))}
                   </span>
                 </p>
+                {m.note}
               </div>
             </div>
           );

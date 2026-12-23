@@ -127,7 +127,8 @@ export async function openTicket(
     values (${ticket!.id}, ${tenantId}, 'customer', ${v.userId}, ${body})`);
   await tx.execute(sql`
     insert into support_ticket_messages (ticket_id, tenant_id, author, body, wa_kind, wa_status)
-    values (${ticket!.id}, ${tenantId}, 'system', ${receivedText(number, title)}, 'received', 'none')`);
+    values (${ticket!.id}, ${tenantId}, 'system', ${receivedText(number, title)}, 'received',
+      ${phone ? "pending" : "none"})`);
   return { status: "opened", number };
 }
 

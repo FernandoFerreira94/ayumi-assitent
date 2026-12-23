@@ -10,7 +10,8 @@ import { pushFromEnv } from "@/features/push/webpush";
 import { supportBody } from "@/features/support/rules";
 import { fail, ok, type ActionResult } from "@/lib/errors";
 import { errCode, log } from "@/lib/log";
-import { pushTargets, teamWrite, type TeamKind } from "./admin-write";
+import { isUuid } from "@/lib/uuid";
+import { pushTargets, teamRetry, teamWrite, type TeamKind } from "./admin-write";
 import { ticketPush } from "./texts";
 
 const answerInput = z.object({ number: z.number().int().positive(), kind: z.enum(["reply", "ask", "resolve"]) });
@@ -44,6 +45,23 @@ export async function answerTicket(input: { number: number; kind: TeamKind; body
   if (tenantId) {
     void pushTicketNews(number, tenantId, openedBy).catch((e) => log("warn", "ticket_push_failed", errCode(e)));
   }
+  revalidatePath("/admin", "layout");
+  return ok();
+}
+
+/** Recoloca na fila do WhatsApp um aviso que falhou. */
+export async function retryTicketMessage(messageId: string): Promise<ActionResult> {
+  const { userId } = await requireAdmin();
+  if (!isUuid(messageId)) return fail("NOT_FOUND");
+  let done;
+  try {
+    done = await teamRetry(messageId, new Date());
+  } catch (e) {
+    log("error", "ticket_retry_failed", errCode(e));
+    return fail("UNKNOWN");
+  }
+  if (!done) return fail("NOT_FOUND");
+  await logAdminAccess({ userId, action: "ticket_retry", target: done.tenantId ?? undefined });
   revalidatePath("/admin", "layout");
   return ok();
 }

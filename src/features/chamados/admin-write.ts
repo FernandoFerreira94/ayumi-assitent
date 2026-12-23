@@ -19,20 +19,25 @@ export async function teamWrite(
 ): Promise<{ tenantId: string | null; openedBy: string | null } | null> {
   return getDb().transaction(async (tx) => {
     // Linha travada: se o cliente responder ao mesmo tempo, um espera o outro e a situação segue a tabela
-    const [t] = await tx.execute<{ id: string; tenant_id: string | null; opened_by: string | null; status: TicketStatus }>(
-      sql`select id, tenant_id, opened_by, status from support_tickets where number = ${number} for update`,
-    );
+    const [t] = await tx.execute<{
+      id: string;
+      tenant_id: string | null;
+      opened_by: string | null;
+      phone: string | null;
+      status: TicketStatus;
+    }>(sql`select id, tenant_id, opened_by, phone, status from support_tickets where number = ${number} for update`);
     if (!t) return null;
     const next = nextStatus(t.status, `team_${kind}`);
     if (!next) return null;
 
     const at = sql`${now.toISOString()}::timestamptz`;
     await tx.execute(sql`
-      insert into support_ticket_messages (ticket_id, tenant_id, author, user_id, body, wa_kind)
-      values (${t.id}, ${t.tenant_id}, 'team', ${userId}, ${body}, ${kind})`);
+      insert into support_ticket_messages (ticket_id, tenant_id, author, user_id, body, wa_kind, wa_status)
+      values (${t.id}, ${t.tenant_id}, 'team', ${userId}, ${body}, ${kind}, ${t.phone ? "pending" : "none"})`);
     await tx.execute(sql`
       update support_tickets set
-        status_changed_at = case when status = ${next} then status_changed_at else ${at} end,
+        -- Perguntar de novo reinicia o prazo do encerramento automático
+        status_changed_at = case when status = ${next} and ${next} <> 'waiting' then status_changed_at else ${at} end,
         status = ${next},
         waiting_since = null,
         resolved_at = ${next === "resolved" ? at : sql`null`},
@@ -40,6 +45,15 @@ export async function teamWrite(
       where id = ${t.id}`);
     return { tenantId: t.tenant_id, openedBy: t.opened_by };
   });
+}
+
+/** "Enviar de novo": só o que falhou volta para a fila, com as tentativas zeradas e as 24 h contando de agora. */
+export async function teamRetry(messageId: string, now: Date): Promise<{ tenantId: string | null } | null> {
+  const [m] = await getDb().execute<{ tenant_id: string | null }>(sql`
+    update support_ticket_messages set wa_status = 'pending', wa_attempts = 0, wa_claimed_at = ${now.toISOString()}::timestamptz
+    where id = ${messageId} and wa_status = 'failed'
+    returning tenant_id`);
+  return m ? { tenantId: m.tenant_id } : null;
 }
 
 /**

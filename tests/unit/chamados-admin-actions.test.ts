@@ -3,7 +3,8 @@ import { beforeEach, describe, expect, it, vi } from "vitest";
 
 const teamWrite = vi.fn();
 const pushTargets = vi.fn(async () => new Set(["dona"]));
-vi.mock("@/features/chamados/admin-write", () => ({ teamWrite, pushTargets }));
+const teamRetry = vi.fn();
+vi.mock("@/features/chamados/admin-write", () => ({ teamWrite, pushTargets, teamRetry }));
 const logAdminAccess = vi.fn<(input: unknown) => Promise<void>>(async () => {});
 vi.mock("@/features/admin/audit", () => ({ logAdminAccess }));
 vi.mock("@/features/admin/guard", () => ({ requireAdmin: async () => ({ userId: "admin" }) }));
@@ -14,7 +15,7 @@ vi.mock("@/features/push/webpush", () => ({ pushFromEnv: () => port }));
 vi.mock("@/db/client", () => ({ withTenant: async (_t: string, fn: (tx: object) => unknown) => fn({}) }));
 vi.mock("next/cache", () => ({ revalidatePath: () => {} }));
 
-const { answerTicket } = await import("@/features/chamados/admin-actions");
+const { answerTicket, retryTicketMessage } = await import("@/features/chamados/admin-actions");
 const answer = () => answerTicket({ number: 1042, kind: "reply", body: "Já voltou" });
 /** O push sai sem await: espera a fila de tarefas esvaziar. */
 const settle = () => new Promise((r) => setTimeout(r, 0));
@@ -53,5 +54,24 @@ describe("answerTicket", () => {
     expect(await answer()).toMatchObject({ ok: false, code: "UNKNOWN" });
     await settle();
     expect(sendToAll).not.toHaveBeenCalled();
+  });
+});
+
+describe("retryTicketMessage", () => {
+  const ID = "8f4e8a1c-1b2d-4c3e-9f10-123456789abc";
+
+  it("recoloca a falha na fila e registra", async () => {
+    teamRetry.mockResolvedValue({ tenantId: "salao" });
+    expect(await retryTicketMessage(ID)).toMatchObject({ ok: true });
+    expect(teamRetry).toHaveBeenCalledWith(ID, expect.any(Date));
+    expect(logAdminAccess).toHaveBeenCalledWith({ userId: "admin", action: "ticket_retry", target: "salao" });
+  });
+
+  it("id inválido ou mensagem que não está em falha: nada", async () => {
+    expect(await retryTicketMessage("x")).toMatchObject({ ok: false, code: "NOT_FOUND" });
+    expect(teamRetry).not.toHaveBeenCalled();
+    teamRetry.mockResolvedValue(null);
+    expect(await retryTicketMessage(ID)).toMatchObject({ ok: false, code: "NOT_FOUND" });
+    expect(logAdminAccess).not.toHaveBeenCalled();
   });
 });
