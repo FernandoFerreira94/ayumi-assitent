@@ -3,7 +3,7 @@ import { getDb, withTenant, type Tx } from "@/db/client";
 import { professionals, services, tenants } from "@/db/schema";
 import { payAmount, payOptions, type PublicPay } from "./pay-rules";
 import { payOnlineFor } from "./settings";
-import { getHours } from "@/features/hours/core";
+import { getHours, getHoursOfEach } from "@/features/hours/core";
 import { loadFreeSlots } from "@/features/hours/free";
 import { addDays, isDateStr, todayStr } from "@/lib/dates";
 import { hoursLines, mergeWeeks, todayText, type SalonInfo } from "./salon-info";
@@ -54,7 +54,6 @@ export async function tenantBySlug(slug: string) {
       city: tenants.addressCity,
       instagram: tenants.instagram,
       noticeHours: tenants.cancelNoticeHours,
-      keepsDeposit: tenants.lateCancelKeepsDeposit,
     })
     .from(tenants)
     .where(and(eq(tenants.publicSlug, slug), eq(tenants.publicBookingOn, true), isNull(tenants.readOnlySince), isNull(tenants.closedAt)));
@@ -65,10 +64,7 @@ export async function tenantBySlug(slug: string) {
 async function salonWeek(tx: Tx) {
   const active = await tx.select({ id: professionals.id }).from(professionals).where(eq(professionals.active, true));
   if (!active.length) return getHours(tx);
-  const weeks = [];
-  // uma de cada vez: a transação usa uma conexão só
-  for (const p of active) weeks.push(await getHours(tx, p.id));
-  return mergeWeeks(weeks);
+  return mergeWeeks(await getHoursOfEach(tx, active.map((p) => p.id)));
 }
 
 /** Página pública `/s/<nome>`: nome do estabelecimento, serviços visíveis e "Sobre o salão". Link desligado ou inexistente → null. */

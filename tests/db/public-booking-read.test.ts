@@ -110,9 +110,15 @@ d("agendamento online: leitura pública e ajustes (Postgres real)", () => {
       address_city = 'São José dos Campos', instagram = '@studio.ana' where id = ${A}`;
     const page = (await loadPublicPage("studio-ana", EARLY))!;
     expect(page.info).toMatchObject({ area: "Centro, São José dos Campos", instagram: "studio.ana" });
-    const json = JSON.stringify(page);
-    expect(json).not.toContain("Flores");
-    expect(json).not.toContain("430");
+    expect(JSON.stringify(page)).not.toContain("Flores");
+    // o número só se confere em `info`: nos ids da página "430" pode aparecer por acaso
+    expect(JSON.stringify(page.info)).not.toContain("430");
+  });
+
+  it("expediente soma as profissionais ativas; quem não salvou o seu vale o padrão", async () => {
+    const [{ id: bia }] = await admin`insert into professionals (tenant_id, display_name, position) values (${A},'Bia',9) returning id`;
+    expect((await loadPublicPage("studio-ana", EARLY))!.info.hours).toEqual([{ days: "Seg a sáb", time: "09:00 às 18:00" }]);
+    await admin`delete from professionals where id = ${bia}`;
   });
 
   it("serviço pausado mantém a visibilidade; id de outro estabelecimento não muda nada", async () => {

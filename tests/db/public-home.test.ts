@@ -117,7 +117,8 @@ d("agendamento online: início do cliente (Postgres real)", () => {
     ["pending", "status = 'pending_confirmation'"],
     ["awaiting", "status = 'pending_confirmation', awaiting_owner = true"],
     ["paying", "status = 'pending_confirmation', public_hold_until = '2030-05-13T12:30:00-03:00'"],
-    ["pending", "status = 'pending_confirmation', public_hold_until = '2030-05-13T11:30:00-03:00'"],
+    // vencida e ainda não liberada pelo worker: continua reservada, como no resto do app
+    ["paying", "status = 'pending_confirmation', public_hold_until = '2030-05-13T11:30:00-03:00'"],
     ["asked_reschedule", "status = 'reschedule_requested'"],
     ["asked_cancel", "status = 'reschedule_requested', cancel_asked_at = now()"],
     // perguntamos "cancelar ou remarcar?" e ainda não houve resposta: nada foi pedido
@@ -139,21 +140,69 @@ d("agendamento online: início do cliente (Postgres real)", () => {
     expect((await next()).asked).toBeNull();
   });
 
-  it("sinal em risco: só com valor pago, prazo vencido e salão que fica com o sinal", async () => {
-    const pay = () => admin`insert into client_ledger (tenant_id, client_id, appointment_id, kind, amount_cents)
-      select tenant_id, client_id, id, 'payment', 3000 from appointments`;
+  const ledger = (kind: string, cents: number) => admin`insert into client_ledger (tenant_id, client_id, appointment_id, kind, amount_cents)
+    select tenant_id, client_id, id, ${kind}, ${cents} from appointments`;
+  const tomorrow = "2030-05-14T09:00:00-03:00"; // 21 h de antecedência: prazo de 24 h vencido
+
+  it.each([
+    ["pacote cobre tudo e nada foi pago", [["session_reserve", 10000]], tomorrow, true, 0],
+    ["pago inteiro: só a parte do sinal (30%) fica", [["payment", 10000]], tomorrow, true, 3000],
+    ["pago menos que o sinal: fica o que foi pago", [["payment", 1000]], tomorrow, true, 1000],
+    ["pacote cobre parte: o sinal é sobre o restante", [["session_reserve", 6000], ["payment", 4000]], tomorrow, true, 1200],
+    ["dentro do prazo", [["payment", 10000]], soon, true, 0],
+    ["salão não fica com o sinal", [["payment", 10000]], tomorrow, false, 0],
+  ] as const)("sinal em risco: %s", async (_caso, moves, starts, keeps, expected) => {
+    await admin`update tenants set late_cancel_keeps_deposit = ${keeps}`;
+    await appt("confirmed", starts, svc1);
+    for (const [kind, cents] of moves) await ledger(kind, cents);
+    expect((await next()).depositAtRisk).toBe(expected);
+    await admin`update tenants set late_cancel_keeps_deposit = true`;
+  });
+
+  const free = { reschedule: "now", swap: "now", cancel: true };
+  const viaSalon = { reschedule: "now", swap: "whatsapp", cancel: true };
+  const asRequest = { reschedule: "request", swap: "whatsapp", cancel: true };
+
+  it.each<[string, () => Promise<unknown>, object]>([
+    ["sem nada combinado", async () => {}, free],
+    ["valor pago", () => ledger("payment", 100), viaSalon],
+    ["sinal pedido", () => admin`update appointments set deposit_requested_cents = 3000`, viaSalon],
+    [
+      "pacote",
+      async () => {
+        const [{ id }] = await admin`insert into client_packages (tenant_id, client_id, name, service_id, service_ids, sessions_total, price_cents, sold_on)
+          values (${A}, ${client}, 'Pacote', ${svc1}, ${[svc1]}::uuid[], 4, 30000, '2030-05-01') returning id`;
+        await admin`update appointments set client_package_id = ${id}`;
+      },
+      viaSalon,
+    ],
+    [
+      "dois serviços",
+      () => admin`insert into appointment_services (appointment_id, tenant_id, service_id, price_cents, duration_min, position)
+        select a.id, a.tenant_id, s.id, 5000, 30, row_number() over () from appointments a, services s where s.id in (${svc1}, ${svc2})`,
+      // com os dois no horário, o único "outro" seria o segundo: a troca continua com o salão
+      viaSalon,
+    ],
+    ["desconto", () => admin`update appointments set discount_kind = 'brl', discount_value = 100, discount_cents = 100`, viaSalon],
+    ["valor adicional", () => admin`update appointments set extra_cents = 100`, viaSalon],
+    ["link exige aprovação", () => admin`update tenants set public_needs_ok = true`, asRequest],
+    [
+      "antecedência do salão maior que o que falta",
+      async () => {
+        await admin`update tenants set cancel_notice_hours = 72`;
+        await admin`update appointments set starts_at = '2030-05-15T12:00:00-03:00', ends_at = '2030-05-15T13:00:00-03:00'`;
+      },
+      asRequest,
+    ],
+  ])("ações: %s", async (_caso, arrange, actions) => {
+    await admin`update tenants set business_phone = '+5511955554444'`;
     await appt("confirmed", soon, svc1);
-    await pay();
-    expect((await next()).depositAtRisk).toBe(0);
+    await arrange();
+    expect((await next()).actions).toEqual(actions);
+    await admin`update tenants set business_phone = null, public_needs_ok = false, cancel_notice_hours = 24`;
     await admin`delete from client_ledger`;
     await admin`delete from appointments`;
-    await appt("confirmed", "2030-05-14T09:00:00-03:00", svc1);
-    expect((await next()).depositAtRisk).toBe(0);
-    await pay();
-    expect((await next()).depositAtRisk).toBe(3000);
-    await admin`update tenants set late_cancel_keeps_deposit = false`;
-    expect((await next()).depositAtRisk).toBe(0);
-    await admin`update tenants set late_cancel_keeps_deposit = true`;
+    await admin`delete from client_packages`;
   });
 
   it("troca de serviço: só oferece outro visível, sem sinal e com o mesmo preço da tabela", async () => {
@@ -166,11 +215,14 @@ d("agendamento online: início do cliente (Postgres real)", () => {
     }
   });
 
-  it("troca de serviço: preço próprio de quem atende tira o serviço da lista", async () => {
+  it.each([
+    ["preço", "price_cents", 15000],
+    ["tempo", "duration_min", 90],
+  ])("troca de serviço: %s próprio de quem atende tira o serviço da lista", async (_campo, column, value) => {
     await appt("confirmed", soon, svc1);
     const [{ id: bia }] = await admin`insert into professionals (tenant_id, display_name, position) values (${A},'Bia',9) returning id`;
-    await admin`insert into service_professionals (tenant_id, service_id, professional_id, price_cents)
-      select ${A}, ${svc2}, professional_id, 15000 from appointments`;
+    await admin.unsafe(`insert into service_professionals (tenant_id, service_id, professional_id, ${column})
+      select '${A}', '${svc2}', professional_id, ${value} from appointments`);
     expect((await next()).actions.swap).toBeNull();
     await admin`delete from service_professionals`;
     await admin`delete from professionals where id = ${bia}`;

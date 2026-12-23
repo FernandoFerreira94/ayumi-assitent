@@ -5,7 +5,8 @@ import { appointmentServices, appointments, services, tenants } from "@/db/schem
 import { serviceLabel } from "@/features/appointments/core";
 import { listBookable } from "@/features/services/core";
 import { bookableFor } from "@/features/services/team-core";
-import { paidCentsSql } from "@/features/wallet/core";
+import { getWalletSettings, paidCentsSql, sessionCoverOf } from "@/features/wallet/core";
+import { cancelOutcome, type WalletPolicy } from "@/features/wallet/rules";
 import { formatTime, todayStr } from "@/lib/dates";
 import { clientActions, type ChangeFacts, type ClientActions } from "./change-rules";
 import { deviceIdentity } from "./identity";
@@ -21,7 +22,7 @@ export type NextAppointment = {
   state: "confirmed" | "pending" | "awaiting" | "paying" | "asked_reschedule" | "asked_cancel";
   asked: { date: string; time: string | null } | null;
   actions: ClientActions;
-  /** Centavos já pagos que podem ficar com o salão se cancelar agora; 0 = sem aviso */
+  /** Centavos que ficariam com o salão se cancelasse agora; 0 = sem aviso */
   depositAtRisk: number;
 };
 
@@ -51,6 +52,8 @@ export type NextRow = {
   prefDate: string | null;
   prefTime: string | null;
   cancelAskedAt: Date | null;
+  /** Quanto a sessão do pacote cobre: está em `facts.paidCents`, mas não é dinheiro */
+  coverCents: number;
   facts: ChangeFacts;
 };
 
@@ -59,8 +62,9 @@ export type NextRow = {
  * preço e tempo do catálogo. Assim a troca não muda o que foi combinado. Serve à tela e à gravação.
  */
 export async function swapCandidates(tx: Tx, row: Pick<NextRow, "professionalId" | "serviceId">) {
-  const base = new Map((await listBookable(tx)).map((s) => [s.id, s]));
-  return (await bookableFor(tx, row.professionalId)).filter(
+  const catalog = await listBookable(tx);
+  const base = new Map(catalog.map((s) => [s.id, s]));
+  return (await bookableFor(tx, row.professionalId, catalog)).filter(
     (s) =>
       s.id !== row.serviceId &&
       s.publicVisible &&
@@ -90,6 +94,7 @@ export async function findNext(tx: Tx, tenantId: string, clientId: string, now: 
       awaitingOwner: appointments.awaitingOwner,
       holdUntil: appointments.publicHoldUntil,
       paidCents: paidCentsSql,
+      coverCents: sql<number>`${sessionCoverOf(sql`${appointments.id}`)}`.mapWith(Number),
       depositRequestedCents: appointments.depositRequestedCents,
       clientPackageId: appointments.clientPackageId,
       discountCents: appointments.discountCents,
@@ -130,7 +135,8 @@ export async function findNext(tx: Tx, tenantId: string, clientId: string, now: 
     facts: {
       status,
       awaitingOwner,
-      onHold: holdUntil !== null && holdUntil > now,
+      // vencida ou não, só o worker libera a reserva: até lá o horário não é do cliente para mexer
+      onHold: holdUntil !== null,
       // `cancelAskedAt` sozinho é só a pergunta "cancelar ou remarcar?"; pedido é quando o status também mudou
       cancelAsked: status === "reschedule_requested" && next.cancelAskedAt !== null,
       startsAt: next.startsAt,
@@ -155,10 +161,20 @@ function stateOf({ facts }: NextRow): NextAppointment["state"] {
   return facts.status === "confirmed" ? "confirmed" : "pending";
 }
 
+/** A mesma conta do cancelamento de verdade (`settleStatusChange`), sem gravar: sobre o que é dinheiro, fora o pacote. */
+const depositAtRisk = (row: NextRow, policy: WalletPolicy, now: Date) =>
+  cancelOutcome({
+    policy,
+    status: "cancelled",
+    startsAt: row.startsAt,
+    at: now,
+    totalCents: Math.max(0, row.priceCents - row.coverCents),
+    paidCents: row.facts.paidCents - row.coverCents,
+  }).retained;
+
 /** O que do horário vai para o navegador: nenhum id e nenhum dos fatos usados nas regras. */
-function toNextAppointment(row: NextRow, keepsDeposit: boolean, now: Date): NextAppointment {
+function toNextAppointment(row: NextRow, policy: WalletPolicy, now: Date): NextAppointment {
   const state = stateOf(row);
-  const late = row.startsAt.getTime() - now.getTime() < row.facts.noticeHours * 3_600_000;
   return {
     date: todayStr(row.startsAt),
     time: formatTime(row.startsAt),
@@ -168,7 +184,7 @@ function toNextAppointment(row: NextRow, keepsDeposit: boolean, now: Date): Next
     state,
     asked: state === "asked_reschedule" && row.prefDate ? { date: row.prefDate, time: row.prefTime } : null,
     actions: clientActions(row.facts, now),
-    depositAtRisk: keepsDeposit && late ? Math.max(0, row.facts.paidCents) : 0,
+    depositAtRisk: depositAtRisk(row, policy, now),
   };
 }
 
@@ -201,7 +217,7 @@ export async function loadClientHome(
     const [{ n }] = await tx.select({ n: count() }).from(appointments).where(done);
     return {
       firstName: client.name.trim().split(/\s+/)[0] ?? client.name,
-      next: next ? toNextAppointment(next, t.keepsDeposit, now) : null,
+      next: next ? toNextAppointment(next, await getWalletSettings(tx), now) : null,
       address: t.address || null,
       visits: visits.map((v) => ({ date: todayStr(v.startsAt), service: v.service, serviceId: v.serviceId, priceCents: v.priceCents })),
       total: n,
