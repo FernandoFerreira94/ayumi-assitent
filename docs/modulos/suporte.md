@@ -1,15 +1,15 @@
 # Suporte e avisos do dono
 
-Atualizado em 07/12/2026 (main em #384).
+Atualizado em 23/12/2026 (chamados com número).
 
 **Em linguagem simples:** é o canal de ajuda dentro do app. A profissional abre um chamado com número, acompanha a situação e recebe a resposta no celular; o Bubbly também publica avisos que aparecem no Painel de todo mundo e pergunta, depois de uma semana, o que está achando.
 
-**Finalidade:** o salão fala com o dono do produto dentro do app (Ajustes > Ajuda e suporte) e o dono publica avisos que aparecem como cartão no Painel de todos os salões.
+**Finalidade:** o salão abre chamados com o dono do produto dentro do app (Ajustes > Ajuda e suporte) e o dono publica avisos que aparecem como cartão no Painel de todos os salões.
 
 ## Arquivos
-- Regras puras: `features/support/rules.ts` (`supportBody` limpa e limita a 2000; `noticeInput` com zod; `isNoticeLive`; `preview`; `sortConversations` = sem resposta primeiro; textos de push sem nome nem trecho da mensagem).
-- Lado do salão (dentro de `withTenant`, RLS): `features/support/core.ts` (`listSupportMessages`, `unreadSupportReplies`, `markSupportRepliesRead`, `sendSupportMessage` com trava por salão e limite de 10 por hora, `liveNoticesFor` no máximo 3 com importante na frente, `dismissNotice`). Actions: `features/support/actions.ts` (`dismissPlatformNotice`). As funções da conversa antiga não têm mais quem chame.
-- Lado do dono: `features/support/admin.ts` (leituras com `requireAdmin`, como dono do banco), `admin-write.ts` (escritas sem checagem, chamadas só pelas actions; separado para os testes), `admin-actions.ts` (`replySupport`, `markSupportSeen`, `createPlatformNotice`, `endPlatformNotice`, todas com `requireAdmin` e registro).
+- Regras puras: `features/support/rules.ts` (`supportBody` limpa e limita a 2000; `noticeInput` com zod; `isNoticeLive`; `preview`, usado no título do chamado).
+- Lado do salão (dentro de `withTenant`, RLS): `features/support/core.ts` (`liveNoticesFor` no máximo 3 com importante na frente, `dismissNotice`). Actions: `features/support/actions.ts` (`dismissPlatformNotice`).
+- Lado do dono: `features/support/admin.ts` (leituras dos avisos com `requireAdmin`, como dono do banco), `admin-write.ts` (escritas sem checagem, chamadas só pelas actions; separado para os testes), `admin-actions.ts` (`saveSupportPhone`, `createPlatformNotice`, `endPlatformNotice`, todas com `requireAdmin` e registro).
 - UI: `ui/SupportThread.tsx` (conversa do chamado nos dois lados, autor `customer|team|system`, balões no visual do chat da cliente, envio otimista com "Tentar de novo"), `ui/PlatformNotices.tsx` + `ui/NoticeCard.tsx` (topo do Painel só no dia de hoje; falha não derruba o Painel), `ui/NoticeComposer.tsx` (formulário com prévia), `ui/faq.ts`.
 - Entradas no app (30/11): o menu do avatar no menu lateral (`SideNavProfile`) tem "Ajuda e suporte" com o número de chamados com novidade (`getMenuData().supportUnread`); no celular, a linha Ajuda de Ajustes. Textos do FAQ em gênero neutro e "estabelecimento" desde 03/12 (#302, #305).
 - WhatsApp do suporte: `contact-rules.ts` (padrão (12) 99218-4940, validação, link), `contact.ts` (lê sem lançar, grava), `ui/SupportPhoneForm.tsx` em `/admin/suporte` (`saveSupportPhone`, registro `support_phone_changed` sem o telefone). Tabela `platform_support_contact` (linha única, sem GRANT para `app_user`, migration `0147`). O site (`site/public`) é estático e não acompanha o campo.
@@ -19,11 +19,11 @@ Atualizado em 07/12/2026 (main em #384).
 
 ## Fluxo
 - Cliente abre ou responde um chamado no app (seção "Chamados com número"): avisa o dono.
-- Dono responde, pede informação ou resolve em `/admin/suporte`: o salão recebe push e a novidade no app. A conversa antiga (`support_messages`) não é mais lida.
+- Dono responde, pede informação ou resolve em `/admin/suporte`: o salão recebe push e a novidade no app. A conversa única de antes não existe mais no app.
 - Aviso: dono publica (info ou importante, sai sozinho em 1/3/7/30 dias ou só ao encerrar). Cada pessoa fecha o seu; o dono vê quantas fecharam e pode encerrar.
 
 ## Tabelas (migration `0045_support.sql`)
-- `support_messages(tenant_id, author salon|admin, user_id, body, read_at, created_at)`. `app_user`: SELECT do próprio salão, INSERT só como `salon`, UPDATE só de `read_at` em mensagens `admin`. Sem DELETE. Resposta do dono é gravada pelo servidor como dono do banco.
+- `support_messages(tenant_id, author salon|admin, user_id, body, read_at, created_at)`: a conversa antiga. Sem código no app; a tabela e as mensagens ficam (saem em outra migration). RLS e GRANTs continuam os da `0045`.
 - `platform_notices(title, body, tone, ends_at, ended_at, created_by)`: `app_user` só lê.
 - `platform_notice_dismissals(notice_id, tenant_id, user_id)`: RLS por salão.
 - Registro do admin: `view_support`, `ticket_reply`, `ticket_ask`, `ticket_resolve` (target = salão), `view_notices`, `notice_created`, `notice_ended`.

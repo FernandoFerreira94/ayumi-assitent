@@ -1,6 +1,5 @@
 // Regras puras do suporte e dos avisos do dono (testáveis sem banco).
 import { z } from "zod";
-import type { PushPayload } from "@/features/push/port";
 
 /** Mensagens que um salão pode mandar por hora (protege o celular do dono de enxurrada). */
 export const SUPPORT_MAX_PER_HOUR = 10;
@@ -19,14 +18,6 @@ export const noticeInput = z.object({
   days: z.union([z.literal(""), z.coerce.number().int().min(1).max(60)]).optional(),
 });
 export type NoticeInput = z.infer<typeof noticeInput>;
-
-export type SupportMessage = {
-  id: string;
-  author: "salon" | "admin";
-  body: string;
-  createdAt: Date;
-  readAt: Date | null;
-};
 
 export type PlatformNotice = {
   id: string;
@@ -47,43 +38,11 @@ export function noticeEndsAt(days: number | "" | undefined, now: Date): Date | n
   return typeof days === "number" ? new Date(now.getTime() + days * 86_400_000) : null;
 }
 
-/** Linha da lista de conversas: uma frase só, cortada sem quebrar palavra no meio. */
+/** Uma linha só (título do chamado), cortada sem quebrar palavra no meio. */
 export function preview(body: string, max = 90): string {
   const one = body.replace(/\s+/g, " ").trim();
   if (one.length <= max) return one;
   const cut = one.slice(0, max);
   const space = cut.lastIndexOf(" ");
   return `${(space > max * 0.6 ? cut.slice(0, space) : cut).trimEnd()}…`;
-}
-
-export type Conversation = {
-  tenantId: string;
-  salonName: string;
-  lastBody: string;
-  lastAuthor: "salon" | "admin";
-  lastAt: Date;
-  unread: number;
-};
-
-/** Sem resposta primeiro (a mais antiga esperando no topo); depois as demais, da mais recente. */
-export function sortConversations(rows: Conversation[]): Conversation[] {
-  const waiting = (c: Conversation) => c.lastAuthor === "salon";
-  return [...rows].sort((a, b) => {
-    if (waiting(a) !== waiting(b)) return waiting(a) ? -1 : 1;
-    return waiting(a) ? a.lastAt.getTime() - b.lastAt.getTime() : b.lastAt.getTime() - a.lastAt.getTime();
-  });
-}
-
-// Push sem nome de salão nem trecho da mensagem: o texto passa pelos servidores da Apple/Google.
-export function newSupportAlert(tenantId: string): PushPayload {
-  return {
-    title: "Bubbly Admin",
-    body: "Nova mensagem no suporte. Toque para responder.",
-    url: `/admin/suporte?salao=${tenantId}`,
-    tag: "admin-support",
-  };
-}
-
-export function supportReplyAlert(): PushPayload {
-  return { title: "bubbly", body: "O suporte respondeu sua mensagem.", url: "/ajustes/suporte", tag: "support-reply" };
 }

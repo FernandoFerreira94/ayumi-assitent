@@ -1,14 +1,10 @@
 import { describe, expect, it } from "vitest";
 import {
   isNoticeLive,
-  newSupportAlert,
   noticeEndsAt,
   noticeInput,
   preview,
-  sortConversations,
   supportBody,
-  supportReplyAlert,
-  type Conversation,
 } from "@/features/support/rules";
 
 const now = new Date("2026-11-16T15:00:00Z");
@@ -23,26 +19,6 @@ describe("suporte: regras", () => {
   it("prévia em uma linha, cortada na palavra", () => {
     expect(preview("oi\n\ntudo  bem")).toBe("oi tudo bem");
     expect(preview("palavra ".repeat(20), 30)).toBe("palavra palavra palavra…");
-  });
-
-  it("conversas esperando resposta vêm primeiro, a mais antiga no topo", () => {
-    const c = (id: string, lastAuthor: "salon" | "admin", h: number): Conversation => ({
-      tenantId: id,
-      salonName: id,
-      lastBody: "x",
-      lastAuthor,
-      lastAt: new Date(now.getTime() - h * 3600_000),
-      unread: 0,
-    });
-    const r = sortConversations([c("resp-velha", "admin", 9), c("esp-nova", "salon", 1), c("resp-nova", "admin", 2), c("esp-velha", "salon", 5)]);
-    expect(r.map((x) => x.tenantId)).toEqual(["esp-velha", "esp-nova", "resp-nova", "resp-velha"]);
-  });
-
-  it("push sem nome nem trecho da mensagem", () => {
-    const a = newSupportAlert("00000000-0000-0000-0000-000000000001");
-    expect(a.url).toBe("/admin/suporte?salao=00000000-0000-0000-0000-000000000001");
-    expect(a.body).not.toMatch(/salão [A-Z]/);
-    expect(supportReplyAlert().url).toBe("/ajustes/suporte");
   });
 });
 
