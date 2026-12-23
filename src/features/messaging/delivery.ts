@@ -3,6 +3,7 @@ import { and, eq, sql } from "drizzle-orm";
 import { withTenant, type Tx } from "@/db/client";
 import { messages, teamInvites } from "@/db/schema";
 import { advances, deliveryFromEvolution, type Delivery } from "./delivery-state";
+import { releaseFailed } from "./usage";
 
 export type DeliveryUpdate = { tenantId: string; externalId: string; delivery: Delivery };
 
@@ -81,6 +82,8 @@ export async function applyDeliveries(
       r = await applyDelivery(u);
     }
     if (r === "saved") saved++;
+    // `kept` é falha depois de entregue ou aviso repetido: o saldo não volta
+    if (u.delivery === "failed" && r !== "kept") await releaseFailed(u.tenantId, u.externalId);
   }
   return saved;
 }
