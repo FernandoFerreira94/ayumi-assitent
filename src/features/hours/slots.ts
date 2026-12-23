@@ -19,6 +19,22 @@ export function dayBreak(date: string, day: Day): Busy | null {
 export const weekdayOf = (date: string) => new Date(`${date}T12:00:00Z`).getUTCDay();
 
 /**
+ * O atendimento de `durationMin` começando em `time` cabe no expediente sem cruzar pausa nem ocupado?
+ * Aceita início fora da grade (08:15): quem troca o serviço mantém o horário que já tem.
+ */
+export function fitsAt(a: { date: string; day: Day; time: string; durationMin: number; busy: Busy[] }): boolean {
+  const { date, day, time, durationMin } = a;
+  if (!day) return false;
+  const from = toMin(time);
+  if (from < toMin(day.opens) || from + durationMin > toMin(day.closes)) return false;
+  const start = toInstant(date, time);
+  const end = new Date(start.getTime() + durationMin * 60_000);
+  // A pausa do dia conta como horário ocupado
+  const pause = dayBreak(date, day);
+  return !(pause ? [...a.busy, pause] : a.busy).some((b) => start < b.endsAt && end > b.startsAt);
+}
+
+/**
  * Horários de início livres para um serviço de `durationMin` minutos.
  * Grade de `stepMin`; o atendimento inteiro precisa caber no expediente e não pode cruzar ocupados.
  * `notBefore` esconde horários que já passaram (hoje).
@@ -31,19 +47,13 @@ export function freeSlots(args: {
   stepMin?: number;
   notBefore?: Date;
 }): string[] {
-  const { date, day, durationMin, stepMin = 30, notBefore } = args;
-  let { busy } = args;
+  const { date, day, durationMin, busy, stepMin = 30, notBefore } = args;
   if (!day) return [];
   const out: string[] = [];
-  // A pausa do dia conta como horário ocupado
-  const pause = dayBreak(date, day);
-  if (pause) busy = [...busy, pause];
   for (let m = toMin(day.opens); m + durationMin <= toMin(day.closes); m += stepMin) {
-    const start = toInstant(date, toHHmm(m));
-    const end = new Date(start.getTime() + durationMin * 60_000);
-    if (notBefore && start < notBefore) continue;
-    if (busy.some((b) => start < b.endsAt && end > b.startsAt)) continue;
-    out.push(toHHmm(m));
+    const time = toHHmm(m);
+    if (notBefore && toInstant(date, time) < notBefore) continue;
+    if (fitsAt({ date, day, time, durationMin, busy })) out.push(time);
   }
   return out;
 }
