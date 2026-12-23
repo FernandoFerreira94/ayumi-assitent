@@ -9,7 +9,7 @@ import {
   type MessagingPort,
 } from "@/features/messaging/port";
 import { recordMessage } from "@/features/messaging/store";
-import { quotaLimit, usedThisMonth } from "./store";
+import { broadcastQuota } from "./store";
 import { BATCH_SIZE, exclusionReason, isSendWindow, renderPromo } from "./rules";
 
 export type BroadcastRun = { sent: number; failed: number; skipped: number; offline: boolean };
@@ -34,7 +34,8 @@ export async function sendDueBroadcasts(
     .limit(1);
   if (!promo) return run;
 
-  const room = (await quotaLimit(tx)) - (await usedThisMonth(tx, now));
+  const { limit, used, unitsEach } = await broadcastQuota(tx, tenantId, now);
+  const room = Math.floor((limit - used) / unitsEach);
   const rows = await tx
     .select({
       id: broadcastRecipients.id,
@@ -67,7 +68,8 @@ export async function sendDueBroadcasts(
     if (run.sent >= room) break; // franquia acabou: o resto espera (nada é cobrado por fora)
     const text = renderPromo(promo.body, r.name);
     try {
-      const res = await port.sendText(r.phoneE164!, text);
+      // Porta com saldo cobra a promoção como marketing
+      const res = await (port.sendPromo ? port.sendPromo(r.phoneE164!, text) : port.sendText(r.phoneE164!, text));
       await mark(r.id, "sent");
       run.sent++;
       // Já saiu: falha ao gravar na conversa não pode virar "não enviada"
