@@ -6,6 +6,9 @@ import type { WaTenant } from "@/features/messaging/provider";
 const withTenant = vi.fn();
 vi.mock("@/db/client", () => ({ getDb: () => ({}), withTenant: (...a: unknown[]) => withTenant(...a) }));
 
+const reserveUsage = vi.hoisted(() => vi.fn());
+vi.mock("@/features/messaging/usage", () => ({ reserveUsage, settleUsage: vi.fn() }));
+
 const { messagingForTenant, adminForTenant } = await import("@/features/messaging/provider");
 const { writeToken } = await import("@/features/google/token-crypto");
 
@@ -77,6 +80,8 @@ describe("messagingForTenant (Meta)", () => {
     );
     const port = (await messagingForTenant(tenant, envOn))!;
     expect(await port.sendText("+5511999990001", "oi")).toEqual({ id: "wamid.1" });
+    // O número da Meta é pago pelo próprio salão: não passa pelo saldo
+    expect(reserveUsage).not.toHaveBeenCalled();
     expect(seen[0].url).toBe("https://graph.facebook.com/v99.0/pn-1/messages");
     expect(seen[0].auth).toBe(`Bearer ${FAKE}`);
     expect(JSON.parse(seen[0].body).type).toBe("text");

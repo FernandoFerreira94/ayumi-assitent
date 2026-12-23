@@ -5,7 +5,7 @@ import { afterAll, beforeAll, beforeEach, describe, expect, it, vi } from "vites
 
 const sent = vi.hoisted(() => [] as string[]);
 const ids = vi.hoisted(() => ({ n: 0 }));
-const failWith = vi.hoisted(() => ({ kind: null as null | "transient" | "offline" | "rejected" }));
+const failWith = vi.hoisted(() => ({ kind: null as null | "transient" | "offline" | "rejected" | "no_balance" | "paused" }));
 vi.mock("@/features/messaging/evolution", () => ({
   messagingForInstance: () => ({
     sendText: async (_to: string, text: string) => {
@@ -13,6 +13,7 @@ vi.mock("@/features/messaging/evolution", () => ({
         const m = await import("@/features/messaging/port");
         if (failWith.kind === "transient") throw new m.MessagingTransientError("503");
         if (failWith.kind === "offline") throw new m.MessagingOfflineError("off");
+        if (failWith.kind === "no_balance" || failWith.kind === "paused") throw new m.MessagingQuotaError(failWith.kind);
         throw new m.MessagingRejectedError("no");
       }
       sent.push(text);
@@ -120,6 +121,21 @@ https://x/p/t`,
     failWith.kind = "offline";
     expect(await m.sendPackageLinkNow(T, id, NOW)).toBe("send_failed");
     expect(await charges(id)).toHaveLength(0);
+  });
+
+  it("sem saldo ou com envios pausados: o resultado diz o motivo, não a conexão", async () => {
+    const id = await pkg();
+    failWith.kind = "no_balance";
+    expect(await m.sendPackageLinkNow(T, id, NOW)).toBe("messages_exhausted");
+    failWith.kind = "paused";
+    expect(await m.sendPackageLinkNow(T, id, NOW)).toBe("messages_paused");
+    expect((await state(id)).link_sent_at).toBeNull();
+  });
+
+  it("salão gupshup não manda o link pela instância antiga da Evolution", async () => {
+    await admin`update tenants set whatsapp_provider = 'gupshup' where id = ${T}`;
+    expect(await m.sendPackageLinkNow(T, await pkg(), NOW)).toBe("send_failed");
+    expect(sent).toHaveLength(0);
   });
 
   it("não envia pacote pago, cancelado, sem telefone ou fora do Mercado Pago", async () => {

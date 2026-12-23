@@ -4,10 +4,10 @@ import { and, desc, eq, gt, inArray, isNull } from "drizzle-orm";
 import { revalidatePath } from "next/cache";
 import { z } from "zod";
 import { getDb, withTenant } from "@/db/client";
-import { appointments, clients, fixedSlotMisses, fixedSlots, services, tenants } from "@/db/schema";
+import { appointments, clients, fixedSlotMisses, fixedSlots, services } from "@/db/schema";
 import { allInScope } from "@/features/clients/all-in-scope";
 import { syncAppointmentSafe } from "@/features/google/server";
-import { messagingForInstance } from "@/features/messaging/evolution";
+import { isWhatsAppConnected, loadWaTenant, messagingForTenant } from "@/features/messaging/provider";
 import { sendDirect } from "@/features/messaging/send";
 import { recordMessage } from "@/features/messaging/store";
 import { ownAgendaId, type Actor } from "@/features/team/permissions";
@@ -125,7 +125,7 @@ async function tellClient(
 ): Promise<ScheduleMessage> {
   try {
     if (!a.dates.length) return "skipped";
-    const [t] = await getDb().select({ i: tenants.whatsappInstance }).from(tenants).where(eq(tenants.id, tenantId));
+    const wa = await loadWaTenant(getDb(), tenantId);
     const { client, names } = await withTenant(tenantId, async (tx) => ({
       client: (
         await tx
@@ -135,14 +135,14 @@ async function tellClient(
       )[0],
       names: await serviceNames(tx, a.serviceIds),
     }));
-    if (!t?.i || !client?.phone || client.phone.startsWith("anon:") || client.optedOut) return "skipped";
+    if (!wa || !isWhatsAppConnected(wa) || !client?.phone || client.phone.startsWith("anon:") || client.optedOut) return "skipped";
     const text = fixedScheduleText({
       clientFirstName: firstName(client.name),
       label: a.label,
       service: names,
       dates: [...new Set(a.dates)].sort(),
     });
-    const sent = await sendDirect(messagingForInstance(t.i), client.phone, text);
+    const sent = await sendDirect(await messagingForTenant(wa), client.phone, text);
     if (!sent.ok) {
       log("warn", "fixed_slot_message_failed", { code: sent.code });
       return "failed";

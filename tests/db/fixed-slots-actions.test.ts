@@ -118,6 +118,12 @@ d("ações do horário fixo (Postgres real)", () => {
     expect(sent).toEqual([]);
   });
 
+  it("salão gupshup não manda as datas pela instância antiga da Evolution", async () => {
+    await admin`update tenants set whatsapp_provider = 'gupshup' where id = ${T}`;
+    expect((await create()).message).toBe("skipped");
+    expect(sent).toEqual([]);
+  });
+
   it("criar marca, sincroniza o Google e manda uma mensagem só com as datas", async () => {
     const r = await create();
     expect(r).toMatchObject({ created: FRIDAYS, missed: [], message: "sent" });

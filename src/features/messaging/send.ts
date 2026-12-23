@@ -15,12 +15,15 @@ async function translate(send: () => Promise<{ id: string | null }>): Promise<Ac
   }
 }
 
+/** Código de tela de um envio barrado pelo saldo de mensagens. */
+export const quotaCode = (e: MessagingQuotaError) => (e.reason === "paused" ? "MESSAGES_PAUSED" : "MESSAGES_EXHAUSTED");
+
 /** Motivos de recusa da Meta que não são culpa do número: sem janela de 24h ou modelo ainda não aprovado. */
 const REJECTION_CODES = { window_closed: "WINDOW_CLOSED", "131047": "WINDOW_CLOSED", template_not_ready: "TEMPLATE_NOT_READY" } as const;
 
 function failureOf(e: unknown) {
   // Antes do "offline", que é a classe mãe: falta de saldo não se resolve reconectando
-  if (e instanceof MessagingQuotaError) return fail(e.reason === "paused" ? "MESSAGES_PAUSED" : "MESSAGES_EXHAUSTED");
+  if (e instanceof MessagingQuotaError) return fail(quotaCode(e));
   if (e instanceof MessagingOfflineError) return fail("WHATSAPP_OFFLINE");
   if (e instanceof MessagingRejectedError)
     return fail(REJECTION_CODES[e.message as keyof typeof REJECTION_CODES] ?? "WHATSAPP_INVALID_NUMBER");

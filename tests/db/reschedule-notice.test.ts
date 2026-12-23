@@ -1,7 +1,7 @@
 // @vitest-environment node
 import postgres from "postgres";
 import { afterAll, beforeAll, beforeEach, describe, expect, it, vi } from "vitest";
-import { MessagingOfflineError, MessagingTransientError, type MessagingPort } from "@/features/messaging/port";
+import { MessagingOfflineError, MessagingQuotaError, MessagingTransientError, type MessagingPort } from "@/features/messaging/port";
 import { fakePort } from "../fake-port";
 
 const url = process.env.DATABASE_URL;
@@ -184,6 +184,19 @@ d("aviso de remarcação no WhatsApp (Postgres real)", () => {
       sent: 1,
       failed: 0,
     });
+  });
+
+  it("sem saldo de mensagens: volta para a fila e, com o horário passado, é descartado", async () => {
+    const id = await insert("2030-03-27T13:00:00Z");
+    await edit(id, "2030-03-28", "10:00");
+    fail = new MessagingQuotaError("no_balance");
+    const now = new Date();
+    expect(await flush(id, port, now)).toBe("retry");
+    expect(new Date((await row(id)).reschedule_notice_at).getTime()).toBe(now.getTime() + send.RETRY_MS);
+    fail = null;
+    expect(await flush(id, port, new Date("2030-03-29T13:00:00Z"))).toBe("none");
+    expect((await row(id)).reschedule_notice_at).toBeNull();
+    expect(sent).toHaveLength(0);
   });
 
   it("horário novo já na janela do 1º aviso: vai com 1/2/3 e conta como o 1º aviso", async () => {

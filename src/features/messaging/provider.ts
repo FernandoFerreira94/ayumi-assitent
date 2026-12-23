@@ -6,8 +6,10 @@ import { adminFromEnv, type WaState } from "./evolution-admin";
 import { messagingForInstance } from "./evolution";
 import { metaMessaging } from "./meta";
 import { metaAdmin } from "./meta-admin";
+import { meteredPort } from "./metered";
 import { MessagingTransientError, type MessagingPort } from "./port";
 import { isSendable } from "./templates";
+import { reserveUsage, settleUsage } from "./usage";
 import { isWindowOpen, lastInboundAt } from "./window";
 
 type Db = ReturnType<typeof getDb>;
@@ -88,8 +90,23 @@ export const waConnectedSql: SQL = sql`(
   ))
 )`;
 
+/** Só no gupshup o envio é pago pela Bubbly; na Evolution e na Meta ele não gasta saldo. */
+export const paidByBubbly = (provider: WaTenant["provider"]) => provider === "gupshup";
+
+/** Põe a conferência de saldo na porta quando é a Bubbly que paga o envio. */
+export function chargedPort(t: Pick<WaTenant, "id" | "provider">, port: MessagingPort): MessagingPort {
+  if (!paidByBubbly(t.provider)) return port;
+  return meteredPort(port, { reserve: (kind) => reserveUsage(t.id, kind, new Date()), settle: settleUsage });
+}
+
 /** Porta do salão (só dele: nunca o WhatsApp de outro); null se não houver WhatsApp conectado ou configurado. */
 export async function messagingForTenant(t: WaTenant, env = process.env): Promise<MessagingPort | null> {
+  const port = await providerPort(t, env);
+  return port && chargedPort(t, port);
+}
+
+/** A porta do provedor do salão, sem a conferência de saldo. */
+async function providerPort(t: WaTenant, env: NodeJS.ProcessEnv): Promise<MessagingPort | null> {
   if (t.provider === "evolution") return t.instance ? messagingForInstance(t.instance, env) : null;
   // Gupshup ainda sem adaptador: sem porta, e a instância antiga da Evolution não vale
   if (t.provider === "gupshup") return null;

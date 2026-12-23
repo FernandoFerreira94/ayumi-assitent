@@ -6,10 +6,12 @@ import { lockTenant } from "@/features/blocks/core";
 import { loadFreeSlots } from "@/features/hours/free";
 import {
   MessagingOfflineError,
+  MessagingQuotaError,
   MessagingRejectedError,
   sendFailReason,
   type MessagingPort,
 } from "@/features/messaging/port";
+import { quotaCode } from "@/features/messaging/send";
 import { loadWaTenant, type WaTenant } from "@/features/messaging/provider";
 import { recordMessage } from "@/features/messaging/store";
 import { suggestedDeposit } from "@/features/wallet/rules";
@@ -201,6 +203,7 @@ export async function sendOffer(
         })
         .where(mine);
     });
+    if (e instanceof MessagingQuotaError) return fail(quotaCode(e));
     if (e instanceof MessagingOfflineError) return fail("WHATSAPP_OFFLINE");
     if (e instanceof MessagingRejectedError) return fail("WHATSAPP_INVALID_NUMBER");
     return fail("WHATSAPP_UNAVAILABLE");

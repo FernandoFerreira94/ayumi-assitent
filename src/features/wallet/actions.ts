@@ -329,6 +329,8 @@ const LINK_FAILURE: Record<Exclude<PackageLinkOutcome, "sent">, ErrorCode> = {
   no_phone: "NO_PHONE",
   no_mercadopago: "PAY_LINK_OFF",
   whatsapp_unavailable: "WHATSAPP_UNAVAILABLE",
+  messages_exhausted: "MESSAGES_EXHAUSTED",
+  messages_paused: "MESSAGES_PAUSED",
   send_failed: "PACKAGE_LINK_NOT_SENT",
 };
 

@@ -5,6 +5,8 @@ import { useRouter } from "next/navigation";
 import { notify } from "@/components/feedback/toast";
 import { Icon } from "@/components/ui/Icon";
 import { formatDatePref, type DatePref } from "@/features/messaging/date-pref";
+import type { OfferSendResult } from "@/features/reschedule-offers/send";
+import type { ErrorCode } from "@/lib/errors";
 import { loadRescheduleOptions, offerRescheduleSlots, rescheduleAppointment, type RescheduleOptionsData } from "./actions";
 import { notifyLinkCleared } from "@/features/payments/link-cleared";
 import { NotifyAsk } from "./NotifyAsk";
@@ -14,6 +16,16 @@ import { showRescheduleNotice } from "./reschedule-notice";
 import { warnSync } from "./sync-warning";
 
 type Loaded = RescheduleOptionsData;
+
+/** Erro de tela de cada motivo que impede o envio das opções. */
+const ASK_ERRORS: Record<Exclude<OfferSendResult, "sent" | "queued_6h">, ErrorCode> = {
+  no_whatsapp: "WHATSAPP_OFFLINE",
+  opted_out: "CLIENT_OPTED_OUT",
+  offline: "WHATSAPP_UNAVAILABLE",
+  no_balance: "MESSAGES_EXHAUSTED",
+  paused: "MESSAGES_PAUSED",
+  invalid: "VALIDATION",
+};
 
 const dayShort = (date: string) => {
   const d = new Date(`${date}T12:00:00-03:00`);
@@ -128,7 +140,7 @@ export function RescheduleOptions({
         const r = res.data.result;
         if (r === "sent") notify.success("Opções enviadas à cliente");
         else if (r === "queued_6h") notify.success("Opções guardadas: saem às 6h");
-        else notify.error(r === "no_whatsapp" ? "WHATSAPP_OFFLINE" : r === "opted_out" ? "CLIENT_OPTED_OUT" : r === "offline" ? "WHATSAPP_UNAVAILABLE" : "VALIDATION");
+        else notify.error(ASK_ERRORS[r]);
         if (r === "sent" || r === "queued_6h") {
           setSel([]);
           setData(null);

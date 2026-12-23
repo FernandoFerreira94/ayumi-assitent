@@ -5,7 +5,7 @@ import { SCHEDULE_RESET, serviceLabel, type RescheduleNotice } from "@/features/
 import { OPTIONS, noticeVars, rescheduleText } from "@/features/reminders/text";
 import { DEFAULT_REMINDER_HOURS } from "@/features/reminders/core";
 import { log, errCode } from "@/lib/log";
-import { MessagingOfflineError, MessagingRejectedError, sendFailReason, type MessagingPort } from "./port";
+import { MessagingOfflineError, MessagingQuotaError, MessagingRejectedError, sendFailReason, type MessagingPort } from "./port";
 import { buildNotice } from "./notice";
 import { recordMessage } from "./store";
 import { paidCentsSql } from "@/features/wallet/core";
@@ -125,9 +125,10 @@ export async function sendRescheduleNotice(
         return "sent";
       } catch (e) {
         log("warn", "reschedule_notice_send_failed", { appointment: appointmentId, reason: sendFailReason(e) });
-        if (e instanceof MessagingOfflineError) return "offline";
+        // Sem saldo estende "offline", mas o aviso não pode se perder: volta para a fila até o horário passar
+        if (e instanceof MessagingOfflineError && !(e instanceof MessagingQuotaError)) return "offline";
         if (e instanceof MessagingRejectedError) return "invalid_number";
-        // Temporária: volta para a fila; o worker tenta de novo (o horário novo continua valendo)
+        // Temporária ou sem saldo: volta para a fila; o worker tenta de novo (o horário novo continua valendo)
         await tx
           .update(appointments)
           .set({ rescheduleNoticeAt: new Date(now.getTime() + RETRY_MS) })
