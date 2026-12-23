@@ -1,9 +1,10 @@
 import { and, asc, eq, gt, inArray, isNull, lt, ne, or, sql } from "drizzle-orm";
 import type { Tx } from "@/db/client";
-import { appointments, blocks } from "@/db/schema";
-import { toInstant } from "@/lib/dates";
+import { appointments, blocks, clients, services } from "@/db/schema";
+import { serviceLabel } from "@/features/appointments/core";
+import { dayRange, toInstant } from "@/lib/dates";
 import { fail, ok, type ActionResult } from "@/lib/errors";
-import type { BlockInput } from "./schema";
+import type { BlockInput, DaysBlockInput } from "./schema";
 
 /** Serializa criação de agendamentos/bloqueios do mesmo estúdio (evita corrida entre as duas tabelas). */
 export const lockTenant = (tx: Tx, tenantId: string) =>
@@ -41,6 +42,58 @@ export async function insertBlock(
   const [row] = await tx
     .insert(blocks)
     .values({ tenantId, professionalId, startsAt, endsAt, reason: input.reason })
+    .returning({ id: blocks.id });
+  return ok({ id: row.id });
+}
+
+export type BlockClash = { id: string; clientName: string; serviceName: string; startsAt: Date };
+
+/** Quem ainda vai ser atendido no período: concluído, faltou, cancelado e o que já terminou não contam. */
+export function listClashes(
+  tx: Tx,
+  input: { date: string; endDate: string },
+  professionalId: string | null,
+  now: Date = new Date(),
+): Promise<BlockClash[]> {
+  return tx
+    .select({ id: appointments.id, clientName: clients.name, serviceName: serviceLabel, startsAt: appointments.startsAt })
+    .from(appointments)
+    .innerJoin(clients, eq(clients.id, appointments.clientId))
+    .innerJoin(services, eq(services.id, appointments.serviceId))
+    .where(
+      and(
+        inArray(appointments.status, ["pending_confirmation", "confirmed", "reschedule_requested"]),
+        lt(appointments.startsAt, dayRange(input.endDate)[1]),
+        gt(appointments.endsAt, dayRange(input.date)[0]),
+        gt(appointments.endsAt, now),
+        professionalId ? eq(appointments.professionalId, professionalId) : undefined,
+      ),
+    )
+    .orderBy(asc(appointments.startsAt));
+}
+
+/**
+ * Um registro só, de 00:00 do primeiro dia a 00:00 do seguinte ao último. Com cliente marcado, recusa; `force`
+ * grava mesmo assim (ninguém é cancelado nem avisado).
+ */
+export async function insertDaysBlock(
+  tx: Tx,
+  tenantId: string,
+  input: DaysBlockInput,
+  professionalId: string | null = null,
+  force = false,
+): Promise<ActionResult<{ id: string }>> {
+  await lockTenant(tx, tenantId);
+  if (!force && (await listClashes(tx, input, professionalId)).length) return fail("HAS_APPOINTMENTS");
+  const [row] = await tx
+    .insert(blocks)
+    .values({
+      tenantId,
+      professionalId,
+      startsAt: dayRange(input.date)[0],
+      endsAt: dayRange(input.endDate)[1],
+      reason: input.reason,
+    })
     .returning({ id: blocks.id });
   return ok({ id: row.id });
 }
