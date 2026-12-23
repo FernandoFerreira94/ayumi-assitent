@@ -51,6 +51,13 @@ describe("runTool", () => {
     expect(d.account).toHaveBeenCalledWith("t1");
     expect(d.account).not.toHaveBeenCalledWith("outro");
   });
+  it("mais de um estúdio e nenhum escolhido → manda perguntar qual, sem consultar a conta", async () => {
+    const d = deps();
+    const two = { ...owner, tenantId: null, sender: { ...owner.sender, tenants: [{ id: "t1", name: "A" }, { id: "t2", name: "B" }] } };
+    expect(await runTool("ver_conta", {}, two, d)).toEqual({ ok: false, data: "use_template_qual_estudio" });
+    expect(d.account).not.toHaveBeenCalled();
+  });
+
   it("tenantId do contexto fora dos estúdios da pessoa → sem_conta", async () => {
     const d = deps();
     expect(await runTool("ver_conta", {}, { ...owner, tenantId: "t9" }, d)).toEqual({ ok: false, data: "sem_conta" });

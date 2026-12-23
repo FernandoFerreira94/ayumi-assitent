@@ -92,6 +92,8 @@ export async function runTool(name: string, input: unknown, ctx: ToolContext, de
   if (name === "reenviar_link_app") return sent(await deps.sendAppLink(ctx.phone));
 
   const tenantId = accountTenant(ctx);
+  // "sem_conta" aqui faria o modelo dizer que a conta não existe; ela só não foi escolhida ainda
+  if (!ctx.tenantId && ctx.sender.tenants.length > 1) return { ok: false, data: "use_template_qual_estudio" };
   if (!tenantId) return { ok: false, data: "sem_conta" };
   if (ctx.sender.kind === "unknown" && !ctx.verified) return { ok: false, data: "nao_verificado" };
   if (ctx.sender.kind === "staff" && OWNER_ONLY.has(name)) return { ok: false, data: "so_dono" };
