@@ -71,6 +71,16 @@ d("Bolha: store e guarda de 90 dias (Postgres real)", () => {
     expect(r.contact.humanUntil?.toISOString()).toBe(until.toISOString());
   });
 
+  it("a espera curta da equipe não encurta o silêncio de quando o dono está na conversa", async () => {
+    const s = store.dbBolhaStore();
+    const t0 = new Date("2026-12-07T12:00:00Z");
+    const ownerUntil = new Date("2026-12-08T00:00:00Z");
+    await s.saveOwnerMessage({ id: "wa-own-1", phone: P, text: "já te ajudo" }, ownerUntil, t0);
+    await s.setHumanUntil(P, new Date("2026-12-07T12:30:00Z"));
+    const r = await s.saveIncoming({ id: "wa-2", phone: P, text: "obrigada", kind: "text" }, t0);
+    expect(r.contact.humanUntil?.toISOString()).toBe(ownerUntil.toISOString());
+  });
+
   it("mensagem do dono não tira quem mandou PARAR do PARAR", async () => {
     const s = store.dbBolhaStore();
     const t0 = new Date("2026-12-07T12:00:00Z");

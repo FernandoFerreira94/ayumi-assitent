@@ -254,12 +254,12 @@ describe("handleBolha", () => {
     expect(s.notifyHuman).toHaveBeenCalledWith(PHONE, "alguém aí?", "esperando");
   });
 
-  it.each(["atendente", "6"])("%s chama uma pessoa por 12 h", async (t) => {
+  it.each(["atendente", "6"])("%s chama uma pessoa e espera a equipe por 30 min", async (t) => {
     const s = setup();
     await warm(s);
     await handleBolha(inbound(t), s.deps);
     expect(s.sent()).toEqual([HANDOFF_TEXT]);
-    expect(s.contacts.get(PHONE)!.humanUntil).toEqual(new Date(NOW.getTime() + 12 * 3600_000));
+    expect(s.contacts.get(PHONE)!.humanUntil).toEqual(new Date(NOW.getTime() + 30 * 60_000));
     expect(s.notifyHuman).toHaveBeenCalled();
     expect(s.ask).not.toHaveBeenCalled();
   });
@@ -432,7 +432,19 @@ describe("handleBolha com a IA de suporte", () => {
     s.run.mockResolvedValue({ output: { kind: "handoff", reason: "complicou", summary: "Irritada" } });
     await handleBolha(inbound("já é a terceira vez!"), s.deps);
     expect(s.notifyHuman).toHaveBeenCalledWith(PHONE, "Irritada", "complicou");
-    expect(s.contacts.get(PHONE)!.humanUntil).toEqual(new Date(NOW.getTime() + 12 * 3600_000));
+    expect(s.contacts.get(PHONE)!.humanUntil).toEqual(new Date(NOW.getTime() + 30 * 60_000));
+  });
+
+  it("passou para a equipe e ninguém respondeu: calada por 30 min, depois volta a responder", async () => {
+    const s = withSupport({ kind: "handoff", reason: "nao_sei", summary: "Quer o link" });
+    await warm(s);
+    await handleBolha(inbound("quero"), s.deps);
+    s.run.mockResolvedValue({ output: { kind: "reply", text: "Boa noite! Como posso ajudar?" } });
+
+    const at = (min: number) => ({ ...s.deps, now: () => new Date(NOW.getTime() + min * 60_000) });
+    expect((await handleBolha(inbound("oi?"), at(29))).reason).toBe("human");
+    expect((await handleBolha(inbound("oie boa noite"), at(31))).reason).toBe("support");
+    expect(s.sent().at(-1)).toBe("Boa noite! Como posso ajudar?");
   });
 
   it("dois estúdios sem escolha salva: tenantId nulo; com escolha salva: usa a escolha", async () => {

@@ -3,7 +3,7 @@
 **Pedido (22/12):** quando a pessoa quiser falar com gente, ou a conversa complicar, a Bubbly avisa o dono para ele assumir pelo WhatsApp. Enquanto o dono conversa, a IA fica calada. Aprovado na thread em 22/12.
 
 ## Hoje
-- Pedir uma pessoa ou a IA passar a conversa: IA calada por 12 h (`bolha_contacts.human_until`) e push ao dono.
+- Pedir uma pessoa ou a IA passar a conversa: IA calada por 12 h (`bolha_contacts.human_until`) e push ao dono. **Mudou em 23/12:** só 30 min se ninguém da equipe escrever; as 12 h valem quando o dono entra na conversa.
 - `handleBolha` ignora `fromMe`: se o dono escreve por conta própria, a IA continua respondendo junto.
 
 ## O que muda
