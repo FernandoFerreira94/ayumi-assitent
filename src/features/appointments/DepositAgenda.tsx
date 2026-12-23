@@ -384,12 +384,14 @@ export function DepositAgenda({
       ) : null}
 
       {columns ? (
-        <ProfessionalColumns
-          columns={byProfessional(shown, pros)}
-          now={now}
-          hideMoney={hideMoney}
-          renderRow={(x) => <AgendaRow key={x.id} x={x} now={now} hideMoney={hideMoney} compact onOpen={setOpenId} />}
-        />
+        <div data-full-width className="min-w-0">
+          <ProfessionalColumns
+            columns={byProfessional(shown, pros)}
+            now={now}
+            hideMoney={hideMoney}
+            renderRow={(x) => <AgendaRow key={x.id} x={x} now={now} hideMoney={hideMoney} compact onOpen={setOpenId} />}
+          />
+        </div>
       ) : days.length === 0 ? (
         <EmptyState
           icon="calendar"

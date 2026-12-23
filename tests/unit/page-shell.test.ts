@@ -8,9 +8,10 @@ describe("pageMainClass", () => {
       expect(cls).toContain("pb-36");
     }
   });
-  it("tablet: coluna de 720 px; tela larga: sem limite", () => {
+  it("tablet: coluna de 720 px; tela larga: moldura de 1280 px", () => {
     expect(pageMainClass()).toContain("md:max-w-[720px]");
-    expect(pageMainClass(true)).toContain("md:max-w-none");
+    expect(pageMainClass(true)).toContain("md:max-w-[1280px]");
+    expect(pageMainClass(true)).not.toContain("md:max-w-none");
     expect(pageMainClass(true)).not.toContain("md:max-w-[720px]");
   });
 });
