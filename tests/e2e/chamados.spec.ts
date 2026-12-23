@@ -33,7 +33,7 @@ test("abrir chamado, ver o número, responder, fechar e reabrir a folha pelo lin
   await page.getByRole("link", { name: new RegExp(`#${number}`) }).click();
   await expect(sheet.getByText("Foi desde as 9h")).toBeVisible();
 
-  // Equipe resolve (o Admin dos chamados vem depois): o cliente diz que ainda precisa e o chamado reabre
+  // Equipe resolve (por SQL; o Admin está em admin.spec.ts): o cliente diz que ainda precisa e o chamado reabre
   const sql = postgres(process.env.DATABASE_URL!, { max: 1 });
   await sql`update support_tickets set status = 'resolved', waiting_since = null, resolved_at = now()
     where number = ${number}`;

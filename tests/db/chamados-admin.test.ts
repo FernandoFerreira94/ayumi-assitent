@@ -1,0 +1,134 @@
+// @vitest-environment node
+import { randomUUID } from "node:crypto";
+import postgres from "postgres";
+import { afterAll, beforeAll, describe, expect, it, vi } from "vitest";
+import type { Role } from "@/features/team/permissions";
+import { assertTestDatabase } from "../db-guard";
+
+vi.mock("@/features/admin/guard", () => ({ requireAdmin: async () => ({ userId: "u" }) }));
+
+const url = process.env.DATABASE_URL;
+const d = url ? describe : describe.skip;
+
+d("chamados no Admin: fila, envios da equipe e destino do push (Postgres real)", () => {
+  let db: ReturnType<typeof postgres>;
+  let read: typeof import("@/features/chamados/admin");
+  let write: typeof import("@/features/chamados/admin-write");
+  let push: typeof import("@/features/push/core");
+  let client: typeof import("@/db/client");
+  let tid = "";
+  const users: string[] = [];
+  const member = async (role: Role) => {
+    const id = `cham-adm-${randomUUID()}`;
+    users.push(id);
+    await db`insert into "user" (id, name, email) values (${id}, ${role}, ${id + "@t.test"})`;
+    await db`insert into memberships (user_id, tenant_id, role) values (${id}, ${tid}, ${role})`;
+    return id;
+  };
+  let owner = "";
+  let opener = "";
+  let colleague = "";
+  let team = "";
+
+  beforeAll(async () => {
+    assertTestDatabase();
+    db = postgres(url!, { max: 1, onnotice: () => {} });
+    read = await import("@/features/chamados/admin");
+    write = await import("@/features/chamados/admin-write");
+    push = await import("@/features/push/core");
+    client = await import("@/db/client");
+    [{ id: tid }] = await db`insert into tenants (name) values ('Salão Fila') returning id`;
+    owner = await member("owner");
+    opener = await member("professional");
+    colleague = await member("reception");
+    team = `cham-adm-team-${randomUUID()}`;
+    users.push(team);
+    await db`insert into "user" (id, name, email) values (${team}, 'Dono', ${team + "@t.test"})`;
+  });
+  afterAll(async () => {
+    await db`delete from tenants where id = ${tid}`;
+    await db`delete from "user" where id in ${db(users)}`;
+    await db.end();
+  });
+
+  /** Chamado esperando a equipe há `hours` horas. */
+  async function ticket(hours = 1) {
+    const [t] = await db`
+      insert into support_tickets (tenant_id, opened_by, source, reason, title, waiting_since)
+      values (${tid}, ${opener}, 'app', 'bug', 'Lembrete não sai', now() - make_interval(hours => ${hours}::int))
+      returning number`;
+    return Number(t!.number);
+  }
+  const row = async (n: number) => (await db`select * from support_tickets where number = ${n}`)[0]!;
+  const send = (n: number, kind: "reply" | "ask" | "resolve", body = "Já voltou") =>
+    write.teamWrite(n, kind, team, body, new Date());
+  const listed = async (tab: "voce" | "cliente" | "resolvidos", mine: number[]) =>
+    (await read.listAdminTickets(tab)).map((t) => t.number).filter((n) => mine.includes(n));
+
+  it("quem espera há mais tempo vem primeiro, com o nome do salão", async () => {
+    const recent = await ticket(1);
+    const old = await ticket(30);
+    const spoke = await ticket(50);
+    await send(spoke, "reply");
+    expect(await listed("voce", [recent, old, spoke])).toEqual([old, recent, spoke]);
+    const t = (await read.listAdminTickets("voce")).find((x) => x.number === old)!;
+    expect(t).toMatchObject({ salonName: "Salão Fila", reason: "bug", phone: null });
+  });
+
+  it("pedir informação põe em Esperando você e zera a espera", async () => {
+    const n = await ticket();
+    const before = await read.countNeedsTeam();
+    expect(await send(n, "ask", "Qual tela?")).toEqual({ tenantId: tid, openedBy: opener });
+    expect(await row(n)).toMatchObject({ status: "waiting", waiting_since: null, resolved_at: null });
+    expect(await read.countNeedsTeam()).toBe(before - 1);
+    expect(await listed("cliente", [n])).toEqual([n]);
+    const detail = await read.getAdminTicket(n);
+    expect(detail!.tenantId).toBe(tid);
+    expect(detail!.messages).toMatchObject([{ author: "team", body: "Qual tela?", waStatus: "none" }]);
+    const [m] = await db`select wa_kind, user_id from support_ticket_messages m
+      join support_tickets t on t.id = m.ticket_id where t.number = ${n}`;
+    expect(m).toEqual({ wa_kind: "ask", user_id: team });
+  });
+
+  it("resolver preenche resolved_at e limpa a confirmação; resolvido não aceita resposta", async () => {
+    const n = await ticket();
+    await db`update support_tickets set confirmed_at = now() where number = ${n}`;
+    await send(n, "resolve");
+    const t = await row(n);
+    expect(t).toMatchObject({ status: "resolved", waiting_since: null, confirmed_at: null });
+    expect(t.resolved_at).not.toBeNull();
+    expect(await send(n, "reply")).toBeNull();
+    const [c] = await db`select count(*)::int as n from support_ticket_messages m
+      join support_tickets t on t.id = m.ticket_id where t.number = ${n}`;
+    expect(c!.n).toBe(1);
+    expect(await listed("resolvidos", [n])).toEqual([n]);
+    expect(await send(999_999_999, "reply")).toBeNull();
+  });
+
+  it("chamado sem conta aceita resposta e mostra o telefone", async () => {
+    const [t] = await db`insert into support_tickets (phone, phone_key, source, title)
+      values ('+5512992180009', '1292180009', 'whatsapp', 'Sem conta') returning number`;
+    const n = Number(t!.number);
+    expect(await send(n, "reply")).toEqual({ tenantId: null, openedBy: null });
+    expect(await read.getAdminTicket(n)).toMatchObject({ salonName: null, tenantId: null, phone: "+5512992180009" });
+    await db`delete from support_tickets where number = ${n}`;
+  });
+
+  it("o push vai para a dona e quem abriu, não para a colega", async () => {
+    for (const u of [owner, opener, colleague]) {
+      await db`insert into push_subscriptions (tenant_id, user_id, endpoint, p256dh, auth)
+        values (${tid}, ${u}, ${"https://push.test/" + u}, 'k', 'a')`;
+    }
+    const got: string[] = [];
+    const port = { send: async (s: { endpoint: string }) => void got.push(s.endpoint) };
+    const only = await write.pushTargets(tid, opener);
+    await client.withTenant(tid, (tx) => push.sendToAll(tx, port, { title: "t", body: "b", url: "/" }, only));
+    expect(got.sort()).toEqual([owner, opener].map((u) => "https://push.test/" + u).sort());
+  });
+
+  it("o link antigo do salão leva ao chamado mais recente", async () => {
+    const n = await ticket();
+    expect(await read.latestTicketOfSalon(tid)).toBe(n);
+    expect(await read.latestTicketOfSalon(randomUUID())).toBeNull();
+  });
+});

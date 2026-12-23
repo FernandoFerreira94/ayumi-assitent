@@ -14,10 +14,15 @@ vi.mock("@/lib/tenant", () => {
 });
 vi.mock("next/cache", () => ({ revalidatePath: () => {} }));
 
-const getConversation = vi.fn(async () => null);
+const latestTicketOfSalon = vi.fn(async () => null);
 vi.mock("@/features/admin/guard", () => ({ requireAdmin: async () => ({ userId: "u" }) }));
 vi.mock("@/features/admin/audit", () => ({ logAdminAccess: async () => {} }));
-vi.mock("@/features/support/admin", () => ({ getConversation, listConversations: async () => [] }));
+vi.mock("@/features/chamados/admin", () => ({
+  latestTicketOfSalon,
+  listAdminTickets: async () => [],
+  countNeedsTeam: async () => 0,
+  getAdminTicket: async () => null,
+}));
 
 beforeEach(() => vi.clearAllMocks());
 
@@ -42,11 +47,11 @@ describe("uuid estrito nos pontos de entrada", () => {
     expect(decodeCursor("2026-10-01T12:00:00.000Z|00000000-0000-0000-0000-00000000000a")).not.toBeNull();
   });
 
-  it("admin/suporte: ?salao malformado não consulta a conversa", async () => {
+  it("admin/suporte: ?salao malformado não consulta o chamado", async () => {
     const { default: Page } = await import("@/app/admin/suporte/page");
     await Page({ searchParams: Promise.resolve({ salao: BAD }) } as never);
-    expect(getConversation).not.toHaveBeenCalled();
+    expect(latestTicketOfSalon).not.toHaveBeenCalled();
     await Page({ searchParams: Promise.resolve({ salao: "00000000-0000-0000-0000-00000000000a" }) } as never);
-    expect(getConversation).toHaveBeenCalledTimes(1);
+    expect(latestTicketOfSalon).toHaveBeenCalledTimes(1);
   });
 });

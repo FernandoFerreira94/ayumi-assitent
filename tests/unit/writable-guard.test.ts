@@ -17,8 +17,6 @@ const ALLOWED: Record<string, string> = {
   "salon/actions.ts:exportMyData": "exportar dados: liberado no só consulta",
   "salon/actions.ts:deleteAccount": "apagar dados agora: liberado no só consulta",
   // Suporte e sessão do aparelho
-  "support/actions.ts:sendSupport": "falar com o suporte",
-  "support/actions.ts:markSupportRead": "marca resposta do suporte como lida",
   "chamados/actions.ts:openTicketAction": "falar com o suporte",
   "chamados/actions.ts:writeTicketAction": "falar com o suporte",
   "chamados/actions.ts:confirmTicketAction": "responde ao suporte que deu certo",

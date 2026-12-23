@@ -8,7 +8,7 @@ Gerada por varredura dos imports de `@/features/*` (`api` = rotas em `app/api`).
 
 | Feature | Usa | Usado por | Tabelas |
 | --- | --- | --- | --- |
-| admin | billing, messaging, payments, push, support | api, billing, launch, messaging, suporte-ia, support, worker | billing_courtesy_grants, billing_subscriptions, tenants |
+| admin | billing, chamados, messaging, payments, push, support | api, billing, chamados, launch, messaging, suporte-ia, support, worker | billing_courtesy_grants, billing_subscriptions, tenants |
 | appointments | blocks, calendar, calendar-feed, clients, consumption, fichas, finance, fixed-slots, google, hours, management, messaging, owner-notices, payments, reminders, reschedule-offers, returns, services, team, waitlist, wallet, whatsapp | atalhos, blocks, calendar, calendar-feed, clients, consumption, dashboard, deposit-proofs, finance, fixed-slots, google, hours, messaging, notifications, payments, public-booking, push, reminders, reschedule-offers, returns, salon, search, services, shell, team, waitlist, wallet, worker | appointment_services, appointments, client_ledger, clients, fixed_slots, messages, payments_online, professionals, reschedule_offers, services, tenants |
 | atalhos | appointments | api, widget | api_tokens |
 | auth | welcome | welcome | — |
@@ -18,7 +18,7 @@ Gerada por varredura dos imports de `@/features/*` (`api` = rotas em `app/api`).
 | broadcasts | messaging, team | reminders | appointments, broadcast_recipients, broadcasts, clients, messages, professionals, tenants |
 | calendar | appointments, hours, team | appointments, dashboard | blocks |
 | calendar-feed | appointments, install, salon, team | api, appointments, blocks, google, payments, settings, team | appointments, blocks, clients, icloud_calendars, professionals, services, tenants |
-| chamados | admin, push, suporte-ia, support, team | settings, support | — |
+| chamados | admin, notifications, push, suporte-ia, support, team | admin, settings, support | — |
 | clients | appointments, fichas, fixed-slots, messaging, native, returns, salon, services, team, waitlist, wallet, whatsapp | api, appointments, contacts, dashboard, fixed-slots, management, messaging, native, owner-notices, wallet, worker | appointments, birthday_gifts, birthday_sends, client_ledger, client_packages, client_profile_links, clients, deposit_proofs, messages, professionals, profile_link_attempts, promotions, services, tenants, unclear_replies |
 | consumption | appointments, blocks, google, products, team | appointments, services | appointment_products, appointments, clients, products, service_products, services, stock_moves |
 | contacts | clients, google, install, native, onboarding, push, team | google, native, notifications, onboarding, team | clients, contact_shares, professionals |
@@ -35,7 +35,7 @@ Gerada por varredura dos imports de `@/features/*` (`api` = rotas em `app/api`).
 | management | clients, finance, hours, payroll, salon, settings, team | api, appointments, finance, team | — |
 | messaging | admin, appointments, clients, deposit-proofs, google, hours, payments, push, reminders, reschedule-offers, salon, shell, team, waitlist, wallet | admin, api, appointments, billing, bolha, broadcasts, clients, dashboard, deposit-proofs, fixed-slots, notifications, payments, public-booking, reminders, reschedule-offers, returns, salon, services, shell, suporte-ia, team, waitlist, wallet, welcome, whatsapp, worker | appointments, clients, messages, professionals, services, team_invites, tenants, unclear_replies, whatsapp_meta_accounts, whatsapp_meta_templates |
 | native | clients, contacts, install, push, widget | api, clients, contacts, google, onboarding, push, salon | — |
-| notifications | appointments, contacts, messaging, public-booking, waitlist | public-booking, waitlist | — |
+| notifications | appointments, contacts, messaging, public-booking, waitlist | chamados, public-booking, waitlist | — |
 | onboarding | contacts, hours, install, launch, native, owner-notices, push, reminders, salon | contacts, team | working_hours |
 | owner-notices | clients, hours, push, settings, team | appointments, fixed-slots, onboarding, settings, worker | appointments, blocks, clients, messages, owner_notices, push_subscriptions, tenants |
 | payments | appointments, calendar-feed, google, hours, messaging, push, reminders, salon, team, wallet | admin, api, appointments, billing, deposit-proofs, messaging, payroll, public-booking, reminders, wallet, worker | appointments, client_ledger, client_packages, clients, deposit_proofs, payment_accounts, payment_events, payments_online, professionals, services, tenants |
@@ -71,7 +71,7 @@ Gerada por varredura dos imports de `@/features/*` (`api` = rotas em `app/api`).
 - **Avisos do dia**: worker (5 min) → `owner-notices/run` → `plan.dueNotices` (regra pura) → `core.runTenantNotices` (textos/IA/clima) → `push/webpush`; `owner_notices` garante uma vez por dia.
 - **Vagas**: `hours/slots` (expediente − agendamentos − bloqueios − eventos Google) → `ShareSheet`/`CustomSheet` → texto `share-text`.
 - **Retorno da cliente**: Concluir → `appointments/core.setStatus` grava `return_due_on` → `returns/ReturnPrompt` sugere dias/horários (`freeSlots`) → agendar normal; "Para chamar" em Clientes lista quem está no prazo.
-- **Suporte**: salão escreve em Ajustes > Ajuda → `support/core.sendSupportMessage` → push ao dono (`notifyAdmins`) → resposta em `/admin/suporte` → push ao salão (`sendToAll`).
+- **Suporte**: salão abre chamado em Ajustes > Ajuda → `chamados/core.openTicket` → aviso ao dono (`notifyOwner`) → resposta em `/admin/suporte` (`chamados/admin-actions.answerTicket`) → push à dona e a quem abriu (`sendToAll`).
 - **Login no app da loja**: `api/native-auth/start` (challenge) → Google no navegador do sistema → `finish` (código de uso único, 2 min) → `br.app.bubbly://auth` → `exchange` confere o segredo e abre a sessão na WebView.
 - **Atualização do app**: `AutoUpdate` compara `api/version` ao abrir/voltar ao app; recarrega só sem sheet/diálogo/campo em foco; depois só o toast "App atualizado".
 

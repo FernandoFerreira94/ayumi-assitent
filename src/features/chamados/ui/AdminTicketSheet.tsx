@@ -1,0 +1,133 @@
+"use client";
+
+import { useRouter } from "next/navigation";
+import { useState, useTransition } from "react";
+import { Drawer } from "vaul";
+import { notify } from "@/components/feedback/toast";
+import { SHEET_SCROLL, sheetClass, SidePanelClose, useSheetSide } from "@/components/ui/AdaptiveSheet";
+import { SUPPORT_MAX_LEN } from "@/features/support/rules";
+import { SupportThread } from "@/features/support/ui/SupportThread";
+import type { AdminTicketDetail } from "../admin";
+import { answerTicket } from "../admin-actions";
+import type { TeamKind } from "../admin-write";
+import { STATUS_LABEL } from "../rules";
+import { ticketContext } from "./AdminTickets";
+
+const SENT: Record<TeamKind, string> = { reply: "Resposta enviada", ask: "Pergunta enviada", resolve: "Chamado resolvido" };
+
+/** Chamado no /admin (folha no celular, painel à direita no desktop). Abre pelo ?chamado=. */
+export function AdminTicketSheet({ ticket, closeHref }: { ticket: AdminTicketDetail | null; closeHref: string }) {
+  const side = useSheetSide();
+  const router = useRouter();
+  return (
+    <Drawer.Root
+      direction={side}
+      open={Boolean(ticket)}
+      onOpenChange={(open) => !open && router.replace(closeHref, { scroll: false })}
+      repositionInputs={false}
+    >
+      <Drawer.Portal>
+        <Drawer.Overlay className="fixed inset-0 z-40 bg-black/30" />
+        <Drawer.Content
+          className={sheetClass(side, "fixed inset-x-0 bottom-0 mx-auto h-[88dvh] max-w-[520px] rounded-t-3xl pt-4 outline-none", "sheet z-50 flex flex-col")}
+        >
+          <SidePanelClose />
+          {ticket ? <TicketBody key={ticket.number} ticket={ticket} /> : null}
+        </Drawer.Content>
+      </Drawer.Portal>
+    </Drawer.Root>
+  );
+}
+
+function TicketBody({ ticket }: { ticket: AdminTicketDetail }) {
+  return (
+    <>
+      <div className="px-5 pb-3 md:px-0">
+        <Drawer.Title className="pr-12 text-xl font-bold leading-tight">{ticket.title}</Drawer.Title>
+        <Drawer.Description className="text-sm font-semibold text-muted">
+          {ticketContext(ticket)} · {STATUS_LABEL[ticket.status]}
+        </Drawer.Description>
+      </div>
+      <div className={`${SHEET_SCROLL} flex flex-col gap-3`}>
+        {ticket.summary ? (
+          <div className="shrink-0 rounded-2xl bg-surface p-4">
+            <h3 className="font-bold">Resumo da Bubbly</h3>
+            <p className="text-sm font-semibold text-muted">{ticket.summary}</p>
+          </div>
+        ) : null}
+        <SupportThread
+          me="team"
+          label={`Conversa do chamado #${ticket.number}`}
+          empty="Sem mensagens."
+          messages={ticket.messages.map((m) => ({ ...m, createdAt: m.createdAt.toISOString() }))}
+          className="shrink-0"
+        />
+        {ticket.status === "resolved" ? null : <AnswerForm number={ticket.number} hasAccount={ticket.tenantId !== null} />}
+        {ticket.phone ? (
+          <a
+            href={`https://wa.me/${ticket.phone.replace(/\D/g, "")}`}
+            target="_blank"
+            rel="noreferrer"
+            className="flex min-h-11 shrink-0 items-center justify-center text-sm font-bold text-primary-text"
+          >
+            Abrir no WhatsApp
+          </a>
+        ) : null}
+      </div>
+    </>
+  );
+}
+
+/** Um campo e três envios. O texto só sai do campo quando o servidor confirma. */
+function AnswerForm({ number, hasAccount }: { number: number; hasAccount: boolean }) {
+  const router = useRouter();
+  const [text, setText] = useState("");
+  const [pending, start] = useTransition();
+  const blocked = pending || !text.trim();
+
+  function send(kind: TeamKind) {
+    const body = text.trim();
+    if (!body) return;
+    start(async () => {
+      const res = await answerTicket({ number, kind, body }).catch(() => null);
+      if (!res?.ok) {
+        const code = res ? res.code : "NETWORK";
+        notify.error(code, code === "NETWORK" || code === "UNKNOWN" ? () => send(kind) : undefined);
+        // Resolvido em outra aba: a tela atualiza e mostra a situação de agora
+        if (code === "TICKET_CLOSED") router.refresh();
+        return;
+      }
+      setText("");
+      notify.success(SENT[kind]);
+      router.refresh();
+    });
+  }
+
+  return (
+    <div className="grid shrink-0 gap-2">
+      <textarea
+        value={text}
+        onChange={(e) => setText(e.target.value)}
+        maxLength={SUPPORT_MAX_LEN}
+        rows={3}
+        aria-label={`Sua mensagem no chamado #${number}`}
+        placeholder="Escreva sua mensagem"
+        className="w-full resize-none rounded-2xl border border-line bg-bg px-3 py-2.5 text-base font-semibold"
+      />
+      <p className="px-1 text-xs font-semibold text-muted">
+        {hasAccount ? "Aparece no app do estabelecimento." : "Sem conta no app: responda também pelo WhatsApp."}
+      </p>
+      <button type="button" onClick={() => send("resolve")} disabled={blocked} className="btn-tint min-h-12 rounded-2xl px-4 font-bold disabled:opacity-60">
+        Resolver e avisar
+      </button>
+      <div className="grid grid-cols-2 gap-2">
+        <button type="button" onClick={() => send("reply")} disabled={blocked} className="btn-glass min-h-12 rounded-2xl px-3 font-bold disabled:opacity-60">
+          Responder
+        </button>
+        <button type="button" onClick={() => send("ask")} disabled={blocked} className="btn-glass min-h-12 rounded-2xl px-3 font-bold disabled:opacity-60">
+          Pedir informação
+        </button>
+      </div>
+    </div>
+  );
+}
