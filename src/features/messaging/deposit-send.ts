@@ -63,7 +63,8 @@ export async function sendDepositNotice(
     if (a.status === "pending_confirmation")
       await tx
         .update(appointments)
-        .set({ status: "confirmed" })
+        // Pedido do link que ainda esperava o ok: confirmar pelo sinal tira a marca (no histórico, "aprovado")
+        .set({ status: "confirmed", awaitingOwner: false })
         .where(and(eq(appointments.id, appointmentId), eq(appointments.status, "pending_confirmation")));
     if (a.optedOut) return "opted_out";
     // Cliente sem telefone: o sinal confirma o horário, mas não há para onde mandar o recibo

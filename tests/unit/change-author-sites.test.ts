@@ -9,6 +9,7 @@ const SRC = resolve(__dirname, "../../src");
 const WRITES: Record<string, string[]> = {
   "features/appointments/core": ["insertAppointment", "setStatus", "moveAppointment", "editAppointment", "editDetails", "autoConcludePast"],
   "features/team/core": ["deactivateProfessional"],
+  "features/deposit-proofs/core": ["acceptProof"],
   "features/public-booking/approval": ["approvePublicBooking", "refusePublicBooking"],
   "features/fixed-slots/core": ["bookAll", "createFixedSlot", "updateFixedSlot", "endFixedSlot", "resolveMiss"],
 };
@@ -36,7 +37,7 @@ describe("todo caminho que muda o horário diz quem fez", () => {
       return code.includes("withTenant(") && writes(f, code);
     });
     // Trava contra o teste passar por não achar nada
-    expect(callers.length).toBeGreaterThanOrEqual(9);
+    expect(callers.length).toBeGreaterThanOrEqual(10);
     const missing = callers
       .filter((f) => !AUTHOR.test(readFileSync(f, "utf8")))
       .map((f) => relative(SRC, f).replaceAll("\\", "/"));

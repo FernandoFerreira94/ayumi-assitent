@@ -216,6 +216,44 @@ d("cada caminho diz quem fez (Postgres real)", () => {
     expect(await trail(id)).toEqual(["created:system", "cancelled:system"]);
   });
 
+  it("aceitar comprovante registra quem aceitou; pedido do link vira aprovado, não confirmado", async () => {
+    const { acceptProofAction } = await import("@/features/deposit-proofs/actions");
+    // Com WhatsApp quem confirma é o envio do recibo; sem WhatsApp, o próprio registro do pagamento
+    for (const whatsapp of [true, false])
+      for (const awaiting of [false, true]) {
+        await studio();
+        if (!whatsapp) await admin`update tenants set whatsapp_instance = null where id = ${T}`;
+        const id = await booked("10:00");
+        await admin`update appointments set deposit_requested_cents = 3000, awaiting_owner = ${awaiting},
+          booked_via = ${awaiting ? "public" : null} where id = ${id}`;
+        const [proof] = await admin`insert into deposit_proofs (tenant_id, client_id, appointment_id, mime, image, status, reason)
+          values (${T}, ${C}, ${id}, 'image/png', ${Buffer.from("89504e47", "hex")}, 'unreadable', 'ai_failed') returning id`;
+        expect(await acceptProofAction(proof!.id)).toMatchObject({ ok: true });
+
+        expect(await trail(id)).toEqual(["created:system", awaiting ? "approved:staff" : "confirmed:staff"]);
+        expect((await events()).at(-1)).toMatchObject({ author_user_id: GI, author_name: "Gi" });
+        const [a] = await admin`select status, awaiting_owner from appointments where id = ${id}`;
+        expect(a).toMatchObject({ status: "confirmed", awaiting_owner: false });
+      }
+  });
+
+  it("desativar profissional: cancelar ou passar os horários registra quem desativou", async () => {
+    const { removeProfessional } = await import("@/features/team/actions");
+    for (const kind of ["cancel", "reassign"] as const) {
+      await studio();
+      const [ana] = await admin`insert into professionals (tenant_id, display_name, position) values (${T},'Ana',5) returning id`;
+      const [bia] = await admin`insert into professionals (tenant_id, display_name, position) values (${T},'Bia',6) returning id`;
+      const id = await booked("10:00");
+      await admin`update appointments set professional_id = ${ana!.id} where id = ${id}`;
+      const before = (await trail(id)).length;
+      const plan = kind === "cancel" ? { kind } : { kind, toProfessionalId: bia!.id as string };
+      expect(await removeProfessional(ana!.id, plan)).toMatchObject({ ok: true });
+
+      expect((await trail(id)).slice(before)).toEqual([kind === "cancel" ? "cancelled:staff" : "professional_changed:staff"]);
+      expect((await events()).at(-1)).toMatchObject({ author_user_id: GI, author_name: "Gi" });
+    }
+  });
+
   it("horário fixo criado na folha", async () => {
     await studio();
     const pk = await import("@/features/wallet/packages");
