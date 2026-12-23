@@ -231,6 +231,31 @@ describe("runSupportAgent", () => {
     expect(JSON.stringify(requests[1]!.messages.at(-1))).toContain("use_confirmar_codigo");
   });
 
+  describe("escolha do estúdio", () => {
+    const two: ToolContext = {
+      ...owner,
+      tenantId: null,
+      sender: { kind: "owner", tenants: [{ id: "t1", name: "Studio Lia" }, { id: "t2", name: "Espaço Bia" }] },
+    };
+    const run = async (text: string, history: { role: "in" | "out"; text: string }[] = []) => {
+      const { deps } = setup([tool("escolher_estudio", { opcao: 2 }), final({ kind: "reply", text: "ok" })]);
+      await runSupportAgent({ ...input(two, text), history }, deps);
+      return deps.setContactTenant;
+    };
+
+    it("a IA não escolhe sozinha quando a pessoa não disse qual", async () => {
+      expect(await run("quando vence meu plano?")).not.toHaveBeenCalled();
+    });
+
+    it("vale quando a pessoa já cita o estúdio na mensagem", async () => {
+      expect(await run("quando vence o plano do espaco bia?")).toHaveBeenCalledWith(two.phone, "t2");
+    });
+
+    it("vale quando responde à pergunta de qual estúdio", async () => {
+      expect(await run("o segundo", [{ role: "out", text: "Studio Lia, Espaço Bia. De qual deles?" }])).toHaveBeenCalledWith(two.phone, "t2");
+    });
+  });
+
   it("ferramentas de vínculo não servem para quem já foi identificado", async () => {
     const { deps } = setup([tool("iniciar_vinculo_email", { email: "x@y.com" }), final({ kind: "reply", text: "ok" })]);
     await runSupportAgent(input(owner), deps);

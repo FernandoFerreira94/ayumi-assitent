@@ -291,13 +291,23 @@ const PRICE = { input: 0.1, cacheRead: 0.01, cacheWrite: 0.125, output: 0.5 };
 
 type Usage = { input: number; output: number; cacheRead: number; cacheWrite: number };
 
+/** Compara sem acento nem maiúscula: a pessoa escreve "espaco bia" para "Espaço Bia". */
+function mentions(text: string, name: string): boolean {
+  const plain = (s: string) => s.normalize("NFD").replace(/\p{M}/gu, "").toLowerCase();
+  return plain(text).includes(plain(name));
+}
+
 /** Ferramentas internas: conferem no código quem pode usar e só mexem no contexto desta conversa. */
-async function runAgentTool(name: string, input: unknown, ctx: ToolContext, deps: AgentDeps, message: string): Promise<ToolResult> {
+async function runAgentTool(name: string, input: unknown, ctx: ToolContext, deps: AgentDeps, chat: Pick<AgentInput, "text" | "history">): Promise<ToolResult> {
   const args = (input ?? {}) as Record<string, unknown>;
   if (name === "escolher_estudio") {
     const n = Number(args.opcao);
     const chosen = ctx.tenantId ? undefined : ctx.sender.tenants[n - 1];
     if (!Number.isInteger(n) || !chosen || ctx.sender.tenants.length < 2) return { ok: false, data: "opcao_invalida" };
+    // A escolha é da pessoa: ou ela citou o estúdio agora, ou está respondendo à lista que mandamos
+    const lastOut = chat.history.findLast((h) => h.role === "out")?.text ?? "";
+    const asked = ctx.sender.tenants.every((t) => mentions(lastOut, t.name));
+    if (!asked && !mentions(chat.text, chosen.name)) return { ok: false, data: "use_template_qual_estudio" };
     await deps.setContactTenant(ctx.phone, chosen.id);
     ctx.tenantId = chosen.id;
     return { ok: true, data: { estudio: chosen.name } };
@@ -306,7 +316,7 @@ async function runAgentTool(name: string, input: unknown, ctx: ToolContext, deps
   if (name === "iniciar_vinculo_email") {
     if (!linking) return { ok: false, data: "nao_disponivel" };
     // A pessoa acabou de mandar o código: pedir outro invalidaria o que ela recebeu
-    if (/^\d{6}$/.test(message.replace(/\s/g, ""))) return { ok: false, data: "a_mensagem_e_o_codigo_use_confirmar_codigo" };
+    if (/^\d{6}$/.test(chat.text.replace(/\s/g, ""))) return { ok: false, data: "a_mensagem_e_o_codigo_use_confirmar_codigo" };
     const email = typeof args.email === "string" ? args.email.trim() : "";
     if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email)) return { ok: false, data: "email_invalido" };
     await startEmailLink(ctx.phone, email, deps.emailCode);
@@ -374,7 +384,7 @@ export async function runSupportAgent(
       const results: Anthropic.ToolResultBlockParam[] = [];
       for (const c of calls) {
         used.push(c.name);
-        const r = await runAgentTool(c.name, c.input, ctx, deps, input.text);
+        const r = await runAgentTool(c.name, c.input, ctx, deps, input);
         for (const cents of amountsOf(c.name, r)) accountCents.add(cents);
         results.push({ type: "tool_result", tool_use_id: c.id, content: JSON.stringify(r.data), is_error: !r.ok });
       }
