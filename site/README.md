@@ -36,3 +36,6 @@ HTML/CSS estático em `public/`, servido pelo Caddy (`Caddyfile`, `Dockerfile`).
 - Mudou algo em `css/` ou `js/`: suba `VERSAO_CSS`/`VERSAO_JS` em `site/src/modelo.mjs` e os `?v=` escritos à mão em `index.html` e `barbearia.html` (cache de 7 dias), depois `pnpm site:paginas`.
 - `pnpm site:conferir [slugs] [--fotos pasta] [--url endereço]` abre o site num navegador de verdade (320, 390, 820 e 1440 px): console limpo, sem rolagem lateral, 3D desenhando, reduzir movimento, âncoras do topo e menu. Depois de publicar: `node scripts/site-conferir.mjs --url https://bubbly.app.br`.
 - O topo tem sete itens mais Entrar e Testar grátis numa linha só de 981 a 1920 px (`css/menu.css`: `white-space:nowrap`, topo "colado" a 1180 px).
+
+- Troca de página em bolha: `js/transicao.js` no `<head>` sem `defer` (a bolha na cor do mascote de destino cobre a tela, a página nova abre em círculo); com reduzir movimento ou Ctrl/Cmd+clique o link é normal.
+- Superfície flutuante dos cartões (sombra só embaixo, luz em cima) é uma regra só em `css/paginas.css`: cartão novo entra na lista `.pg :is(...)`. `js/lugar3d.js` pede `m3.js?v=N`: suba junto com `VERSAO_JS`.

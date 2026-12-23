@@ -58,6 +58,9 @@
     var hero = $(".pg.hero", raiz);
     if (hero) hero.classList.add("go");
 
+    // Texto que acende: só apaga depois que o script chegou.
+    dentro(".litbox").forEach(function (l) { l.dataset.on = "1"; });
+
     // Cenas 3D (abertura e cena própria da página).
     dentro("[data-s3]").forEach(function (e) {
       var k = e.dataset.s3;

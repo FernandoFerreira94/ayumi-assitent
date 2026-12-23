@@ -26,12 +26,12 @@ export const PAGINAS = [
 ];
 
 /** Páginas que já existiam e continuam à mão: entram nas listas "Também tem Bubbly para". */
-const ANTIGAS = { barbearia: { href: "/barbearia", nome: "Barbearia" } };
+const ANTIGAS = { barbearia: { href: "/barbearia", nome: "Barbearia", mascote: "topete" } };
 
 /** "Também tem Bubbly para": as profissões na ordem do menu (a barbearia é a página de antes) e Equipes. */
 const profissoesEEquipes = () => [
-  ...ORDEM.map((k) => (ANTIGAS[k] ?? { href: `/${PROFISSOES[k].slug}`, nome: PROFISSOES[k].nome })),
-  { href: "/equipes", nome: EQUIPES.nome },
+  ...ORDEM.map((k) => (ANTIGAS[k] ?? { href: `/${PROFISSOES[k].slug}`, nome: PROFISSOES[k].nome, mascote: PROFISSOES[k].mascote })),
+  { href: "/equipes", nome: EQUIPES.nome, mascote: EQUIPES.mascote },
 ];
 
 const SITEMAP = [

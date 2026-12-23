@@ -14,7 +14,7 @@ const smin=(a,b,k)=>{const h=Math.max(k-Math.abs(a-b),0)/k;return Math.min(a,b)-
 const el=(p,cx,cy,rx,ry,rz)=>{const x=(p.x-cx)/rx,y=(p.y-cy)/ry,z=p.z/rz,l=Math.hypot(x,y,z);return (l-1)*Math.min(rx,ry,rz)};
 const SDF={
   ball:p=>p.length()-1,
-  bolha:p=>[[-.68,-.053,.68],[.68,-.11,.623],[0,.513,.85],[0,-.337,.68],[0,-.04,.83]].reduce((a,[x,y,r])=>smin(a,el(p,x,y,r,r,r*.94),.26),9),
+  bolha:p=>[[-.65,-.12,.66],[.65,-.14,.64],[0,.37,.82],[-.3,-.3,.74],[.3,-.3,.74]].reduce((a,[x,y,r])=>smin(a,el(p,x,y,r,r,r*.94),.32),9), /* nuvem fofa: três gomos de cima e base larga */
   barba:p=>smin(p.length()-1,el(p,0,-.42,.86,.62,.84),.3),
   polvo:p=>smin(Math.hypot(p.x,p.y-.12,p.z)-1,el(p,0,-.62,.98,.34,.98),.35)
 };

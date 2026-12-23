@@ -1,6 +1,6 @@
 /*
- * Menu do topo: botões "Para quem" e "O que faz" (painel no computador, tela cheia no celular)
- * e a troca de página em círculo a partir do ponto tocado.
+ * Menu do topo: botões "Para quem" e "O que faz" (painel no computador, tela cheia no celular).
+ * A troca de página em bolha mora em transicao.js.
  * Sem este arquivo o HTML continua inteiro e os links de seção do topo seguem funcionando.
  */
 (function () {
@@ -15,7 +15,6 @@
   var paineis = [].slice.call(pop.querySelectorAll(".mn-pane"));
   var fino = matchMedia("(hover:hover) and (pointer:fine)");
   var celular = matchMedia("(max-width:980px)");
-  var reduz = matchMedia("(prefers-reduced-motion: reduce)");
   var aberto = null; // "pro" | "res" | null
   var voltarPara = null;
   var fechaEm = 0;
@@ -156,49 +155,5 @@
     fecharPainel(false);
     fecharCheio(false);
     raiz.classList.remove("mn-lock");
-  });
-
-  /* ---------- troca de página em círculo ---------- */
-
-  var CHAVE = "bubbly-mn-ponto";
-  document.addEventListener(
-    "click",
-    function (e) {
-      var a = e.target.closest && e.target.closest("a[href]");
-      if (!a || e.defaultPrevented || e.button || e.metaKey || e.ctrlKey || e.shiftKey || e.altKey) return;
-      if (a.target && a.target !== "_self") return;
-      var u;
-      try {
-        u = new URL(a.href, location.href);
-      } catch (_) {
-        return;
-      }
-      if (u.origin !== location.origin || (u.pathname === location.pathname && u.search === location.search)) return;
-      try {
-        sessionStorage.setItem(CHAVE, e.clientX + "," + e.clientY);
-      } catch (_) {
-        /* navegação privada: abre sem o círculo */
-      }
-    },
-    true,
-  );
-
-  addEventListener("pagereveal", function (e) {
-    var ponto = null;
-    try {
-      ponto = sessionStorage.getItem(CHAVE);
-      sessionStorage.removeItem(CHAVE);
-    } catch (_) {
-      return;
-    }
-    if (!e.viewTransition || !ponto || reduz.matches) return;
-    var xy = ponto.split(",").map(Number);
-    var raio = Math.hypot(Math.max(xy[0], innerWidth - xy[0]), Math.max(xy[1], innerHeight - xy[1]));
-    e.viewTransition.ready.then(function () {
-      raiz.animate(
-        { clipPath: ["circle(0px at " + xy[0] + "px " + xy[1] + "px)", "circle(" + raio + "px at " + xy[0] + "px " + xy[1] + "px)"] },
-        { duration: 650, easing: "cubic-bezier(.22,.8,.3,1)", pseudoElement: "::view-transition-new(root)" },
-      );
-    });
   });
 })();

@@ -23,11 +23,11 @@
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
 <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Nunito:wght@900&family=Quicksand:wght@500;600;700&family=JetBrains+Mono:wght@500;700&display=swap">
-<link rel="stylesheet" href="/css/site.css?v=8">
-<link rel="stylesheet" href="/css/home.css?v=5">
-<link rel="stylesheet" href="/css/mascotes.css?v=5">
-<link rel="stylesheet" href="/css/paginas.css?v=5">
-<link rel="stylesheet" href="/css/menu.css?v=5">
+<link rel="stylesheet" href="/css/site.css?v=9">
+<link rel="stylesheet" href="/css/home.css?v=6">
+<link rel="stylesheet" href="/css/mascotes.css?v=6">
+<link rel="stylesheet" href="/css/paginas.css?v=6">
+<link rel="stylesheet" href="/css/menu.css?v=6">
 <style>
 /* Página de barbearia: mesmo sistema da página inicial, sem as cenas pesadas de scroll */
 [data-mascot="topete"]{--m-rim-0: #1e40af;--m-rim-1: #93c5fd;--m-rim-2: #38bdf8;--m-rim-3: #172554;--m-rim-4: #60a5fa;--m-body-0: #fafcff;--m-body-1: #d9e6ff;--m-eye: #0f1e4a;--m-paw: #93c5fd;--m-cheek: #8db8f2;--m-x: #16245a}
@@ -101,6 +101,7 @@ html:not(.anim) .tstage{display:none}
 .who small{margin-left:auto}
 @media (max-width:900px){.bhero-in{grid-template-columns:1fr}.crew{max-width:520px;margin:30px auto 0;width:100%}.nums{grid-template-columns:1fr}}
 </style>
+<script src="/js/transicao.js?v=6"></script>
 </head>
 <body>
 <header class="top gut" id="top"><div class="seg">
@@ -277,7 +278,7 @@ html:not(.anim) .tstage{display:none}
     <thead><tr><td></td><th scope="col"><span class="pn">INDIVIDUAL</span><span class="tn">1 barbeiro</span></th><th scope="col" class="hi"><span class="pn">EMPRESA</span><span class="tn">2 a 3 profissionais</span></th><th scope="col"><span class="pn">EMPRESA</span><span class="tn">4 a 6 profissionais</span></th><th scope="col"><span class="pn">EMPRESA</span><span class="tn">7 a 10 profissionais</span></th></tr></thead>
     <tbody>
       <tr><th scope="row">Preço</th><td><span class="pr"><span class="pm"><b data-price="individual.month">R$ 39,90</b><span>/mês</span></span><span class="pa"><b data-price="individual.year">R$ 399</b><span>/ano</span></span></span></td><td class="hi"><span class="pr"><span class="pm"><b data-price="empresa_2_3.month">R$ 129,90</b><span>/mês</span></span><span class="pa"><b data-price="empresa_2_3.year">R$ 1.299</b><span>/ano</span></span></span></td><td><span class="pr"><span class="pm"><b data-price="empresa_4_6.month">R$ 219,90</b><span>/mês</span></span><span class="pa"><b data-price="empresa_4_6.year">R$ 2.199</b><span>/ano</span></span></span></td><td><span class="pr"><span class="pm"><b data-price="empresa_7_10.month">R$ 359,90</b><span>/mês</span></span><span class="pa"><b data-price="empresa_7_10.year">R$ 3.599</b><span>/ano</span></span></span></td></tr>
-      <tr><th scope="row">Mensagens</th><td>Sem limite<small>pelo seu WhatsApp</small></td><td class="hi">1.200<small>por mês</small></td><td>2.400<small>por mês</small></td><td>4.000<small>por mês</small></td></tr>
+      <tr><th scope="row">Mensagens</th><td>600<small>por mês, pelo seu WhatsApp</small></td><td class="hi">1.200<small>por mês</small></td><td>2.400<small>por mês</small></td><td>4.000<small>por mês</small></td></tr>
       <tr><th scope="row">Agenda por barbeiro e comissão</th><td><span class="no"><span aria-hidden="true">·</span><span class="sr">Não incluso</span></span></td><td class="hi"><span class="yes"><span aria-hidden="true">✓</span><span class="sr">Incluso</span></span></td><td><span class="yes"><span aria-hidden="true">✓</span><span class="sr">Incluso</span></span></td><td><span class="yes"><span aria-hidden="true">✓</span><span class="sr">Incluso</span></span></td></tr>
       <tr><th scope="row">WhatsApp oficial do estabelecimento</th><td><span class="no"><span aria-hidden="true">·</span><span class="sr">Não incluso</span></span></td><td class="hi"><span class="yes"><span aria-hidden="true">✓</span><span class="sr">Incluso</span></span></td><td><span class="yes"><span aria-hidden="true">✓</span><span class="sr">Incluso</span></span></td><td><span class="yes"><span aria-hidden="true">✓</span><span class="sr">Incluso</span></span></td></tr>
       <tr><th scope="row">Agenda automática</th><td><span class="pm">+ <span data-price="individual.ia.month">R$ 39,90</span><span>/mês</span></span><span class="pa">+ <span data-price="individual.ia.year">R$ 399</span><span>/ano</span></span></td><td class="hi"><span class="pm">+ <span data-price="empresa_2_3.ia.month">R$ 84,90</span><span>/mês</span></span><span class="pa">+ <span data-price="empresa_2_3.ia.year">R$ 849</span><span>/ano</span></span></td><td><span class="pm">+ <span data-price="empresa_4_6.ia.month">R$ 179,90</span><span>/mês</span></span><span class="pa">+ <span data-price="empresa_4_6.ia.year">R$ 1.799</span><span>/ano</span></span></td><td><span class="pm">+ <span data-price="empresa_7_10.ia.month">R$ 304,90</span><span>/mês</span></span><span class="pa">+ <span data-price="empresa_7_10.ia.year">R$ 3.049</span><span>/ano</span></span></td></tr>
@@ -297,7 +298,7 @@ html:not(.anim) .tstage{display:none}
     <div class="alli">
       <ul class="ck"><li>Agenda com serviços, pausas e bloqueios</li><li>Lembretes automáticos pelo seu WhatsApp</li><li>IA que entende a resposta do cliente</li><li>Sinal e restante pelo seu Mercado Pago</li><li>Aviso de retorno do corte</li><li>Financeiro, crédito e pacotes</li><li>Google Agenda e Calendário do iPhone</li></ul>
       <div class="limg">
-        <div><b>Individual</b><span>Lembretes e avisos <em>sem limite</em>, pelo seu próprio WhatsApp.</span></div>
+        <div><b>Individual</b><span>Lembretes e avisos: <em>até 600 por mês</em>, pelo seu próprio WhatsApp.</span></div>
         <div><b>Empresa</b><span><em>400 mensagens por profissional</em> da faixa, somadas para o time todo. Na faixa 2 a 3: 1.200 por mês.</span></div>
         <div><b>Agenda automática</b><span><em>150 conversas</em> no Individual · <em>70 por profissional</em> no Empresa, somadas.</span></div>
         <div><b>Acabou antes do mês virar?</b><span>Aviso aos 80%. Ao chegar a 100%, os envios automáticos pausam até você comprar <em>+500 por <span data-price="pack.500">R$ 44,90</span></em> ou <em>+1.000 por <span data-price="pack.1000">R$ 84,90</span></em>, pago uma vez, ou até o mês virar.</span></div>
@@ -469,8 +470,8 @@ seg("barbearia");var s=document.querySelector('.segsw a[href="/"]');if(s)s.addEv
 </script>
 <script src="/js/planos.js?v=4" defer></script>
 <script src="/js/stories.js?v=2" defer></script>
-<script src="/js/menu.js?v=5" defer></script>
-<script src="/js/lugar3d.js?v=5" defer></script>
-<script src="/js/paginas.js?v=5" defer></script>
+<script src="/js/menu.js?v=6" defer></script>
+<script src="/js/lugar3d.js?v=6" defer></script>
+<script src="/js/paginas.js?v=6" defer></script>
 </body>
 </html>

@@ -13,8 +13,8 @@ const INDEX = readFileSync("site/public/index.html", "utf8");
 
 const SITE = "https://bubbly.app.br";
 const LOGIN = "https://app.bubbly.app.br/login";
-const VERSAO_CSS = 5;
-const VERSAO_JS = 5;
+const VERSAO_CSS = 6;
+const VERSAO_JS = 6;
 
 /* ---------- peças pequenas ---------- */
 
@@ -38,14 +38,16 @@ const kt = (t) =>
     .map((g) => `<span class="nb">${g.map(([w, i]) => `<span class="w"><i style="--i:${i}">${w}</i></span>`).join(" ")}</span>`)
     .join(" ")}</span>`;
 
-/** Frase que acende palavra por palavra. Sem JavaScript fica toda acesa. */
-const kar = (t) => `<span class="kar">${t.split(" ").map((w) => `<i>${w}</i>`).join(" ")}</span>`;
+/** Frase que acende palavra por palavra; a última sai na cor do tema. Sem JavaScript fica toda acesa. */
+const kar = (t) => `<span class="kar">${t.split(" ").map((w, i, a) => `<i${i === a.length - 1 ? ' class="cor"' : ""}>${w}</i>`).join(" ")}</span>`;
 
-const botaoTestar = (classe = "btn p") => `<a class="${classe}" href="${LOGIN}">Testar grátis</a>`;
+// Seta dos botões e dos cartões; só enfeite.
+const SETA = '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M5 12h13M13 6l6 6-6 6"/></svg>';
+const botaoTestar = () => `<a class="btn p" href="${LOGIN}">Testar grátis<span class="seta" aria-hidden="true">${SETA}</span></a>`;
 
 // O plano Empresa não está à venda (plans.json): a página de equipes leva ao WhatsApp, nunca ao cadastro.
 const WHATSAPP_EQUIPES = `https://wa.me/5512992184940?text=${encodeURIComponent("Oi! Quero saber do plano para equipes.")}`;
-const botaoWhatsApp = (classe = "btn p") => `<a class="${classe}" href="${WHATSAPP_EQUIPES}">Falar no WhatsApp</a>`;
+const botaoWhatsApp = () => `<a class="btn p" href="${WHATSAPP_EQUIPES}">Falar no WhatsApp<span class="seta" aria-hidden="true">${SETA}</span></a>`;
 
 /* ---------- seções ---------- */
 
@@ -59,10 +61,21 @@ function palco(p) {
   return `<div class="stagew"><div class="stage"></div><div class="m3 cena" data-s3="${p.chave}">${masc(p.mascote)}</div></div>`;
 }
 
-/** O texto que acende com a rolagem. */
+/** O texto que acende com a rolagem. Um trecho entre *asteriscos* ganha o marca-texto. */
 export function secaoTexto(texto) {
-  const w = texto.split(" ");
-  return `<section class="pg litbox" id="texto"><p class="lit">${w.map((x, i) => `<span style="--k:${Math.round((i / w.length) * 86)}">${x}</span>`).join(" ")}</p></section>`;
+  const partes = texto.split("*");
+  if (partes.length % 2 === 0) throw new Error(`secaoTexto: asterisco sem par em "${texto}"`);
+  const total = texto.replaceAll("*", "").split(" ").length;
+  let i = 0;
+  const palavra = (w) => `<span style="--k:${Math.round((i++ / total) * 86)}">${w}</span>`;
+  const html = partes
+    .map((parte, n) => {
+      const palavras = parte.trim().split(" ").filter(Boolean).map(palavra).join(" ");
+      return n % 2 ? `<mark>${palavras}</mark>` : palavras;
+    })
+    .filter(Boolean)
+    .join(" ");
+  return `<section class="pg litbox" id="texto"><p class="lit">${html}</p></section>`;
 }
 
 /** O dia que anda para o lado, com o mascote junto. Sem JavaScript rola com o dedo. */
@@ -95,20 +108,24 @@ function secaoCartoes(p) {
 }
 
 function secaoFecho(p, outras) {
-  const botao = p.chave === "equipes" ? botaoWhatsApp("btn") : botaoTestar("btn");
-  return `<section class="pg fecho"><div class="m3 fim3" data-p3="${p.mascote}" data-w="1">${masc(p.mascote)}</div><h2>${kar(p.end)}</h2>${botao}<nav class="others" aria-label="Outras páginas"><p>Também tem Bubbly para</p><div>${outras
-    .map((o) => `<a href="${o.href}">${o.nome}</a>`)
-    .join("")}</div></nav></section>`;
+  const botao = p.chave === "equipes" ? botaoWhatsApp() : botaoTestar();
+  const titulo = p.chave in PROFISSOES ? "Veja como fica em outra profissão" : "Veja como fica na sua profissão";
+  const cartoes = outras
+    .map((o) => `<a class="outra" href="${o.href}" data-mascot="${o.mascote}"><span class="palco">${masc(o.mascote)}</span><b>${o.nome}</b><em>Ver a página ${SETA}</em></a>`)
+    .join("");
+  // Cinco por linha; nas páginas com as seis opções, seis (uma linha só, sem cartão sobrando).
+  return `<section class="pg fecho"><div class="m3 fim3" data-p3="${p.mascote}" data-w="1">${masc(p.mascote)}</div><h2>${kar(p.end)}</h2>${botao}<nav class="others" aria-label="Outras páginas"><h3>${titulo}</h3><div class="outras" style="--col:${Math.max(5, outras.length)}">${cartoes}</div></nav></section>`;
 }
 
 /** Escolha da profissão em bolhas (início). */
 export function secaoProfissoes() {
-  const itens = [...ORDEM.map((k) => [PROFISSOES[k].slug, PROFISSOES[k].mascote, PROFISSOES[k].curto ?? PROFISSOES[k].nome]), ["equipes", "polvo", "Equipes"]];
-  const XY = [[14, 24], [86, 24], [9, 52], [90, 52], [15, 79], [85, 79]];
+  const itens = [...ORDEM.map((k) => PROFISSOES[k]), EQUIPES];
+  // Três de cada lado, em arco: os do meio um pouco mais para fora. Ímpares da lista ficam à direita.
+  const XY = [[15, 17], [85, 17], [9, 50], [91, 50], [15, 83], [85, 83]];
   return `<section class="pg home" id="profissoes"><div class="mid"><h2>Feito para quem faz unha, cabelo, cílios, estética e barba</h2><p class="lead">O Bubbly lembra seus clientes pelo WhatsApp, entende a resposta e cuida da agenda. Escolha a sua profissão e veja como fica no seu dia.</p></div><nav class="bubs" aria-label="Escolha a sua profissão">${itens
     .map(
-      ([slug, m, nome], i) =>
-        `<a class="bub" href="/${slug}" data-mascot="${m}" style="--x:${XY[i][0]}%;--y:${XY[i][1]}%;--t:${5 + i * 0.6}s"><span class="m3" data-p3="${m}" data-b="1">${masc(m)}</span><b>${nome}</b></a>`,
+      ({ slug, mascote: m, curto, nome, who, resumo }, i) =>
+        `<a class="bub${i % 2 ? " dir" : ""}" href="/${slug}" data-mascot="${m}" style="--x:${XY[i][0]}%;--y:${XY[i][1]}%;--t:${5 + i * 0.6}s" aria-labelledby="bn-${slug}" aria-describedby="bd-${slug}"><span class="m3" data-p3="${m}" data-b="1">${masc(m)}</span><b id="bn-${slug}">${curto ?? nome}</b><span class="peek" id="bd-${slug}"><small>${who}</small><span>${resumo}</span><em aria-hidden="true">Ver como fica ${SETA}</em></span></a>`,
     )
     .join("")}</nav></section>`;
 }
@@ -128,7 +145,7 @@ export function secaoFuncoes() {
 
 // Texto que acende no início. Frases conferidas com o app (lembrete, resposta lida, vaga, financeiro): promessas-conferidas.md.
 const TEXTO_INICIO =
-  "Você não abriu um negócio para passar a noite confirmando horário. O Bubbly manda o lembrete, lê a resposta, mostra a vaga que abriu e o dinheiro do mês. O seu trabalho volta a ser só o seu trabalho.";
+  "Você não abriu um negócio para passar a noite confirmando horário. O Bubbly manda o lembrete, lê a resposta, mostra a vaga que abriu e o dinheiro do mês. *O seu trabalho volta a ser só o seu trabalho.*";
 
 /** Início: escolha da profissão e texto que acende (entre #hero e #dia). */
 export function parteProfissoes() {
@@ -261,12 +278,13 @@ function pagina({ p, corpo }) {
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
 <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Nunito:wght@900&family=Quicksand:wght@500;600;700&family=JetBrains+Mono:wght@500;700&display=swap">
-<link rel="stylesheet" href="/css/site.css?v=8">
-<link rel="stylesheet" href="/css/home.css?v=5">
+<link rel="stylesheet" href="/css/site.css?v=9">
+<link rel="stylesheet" href="/css/home.css?v=6">
 <link rel="stylesheet" href="/css/mascotes.css?v=${VERSAO_CSS}">
 <link rel="stylesheet" href="/css/paginas.css?v=${VERSAO_CSS}">
 <link rel="stylesheet" href="/css/menu.css?v=${VERSAO_CSS}">
 <script type="application/ld+json">${JSON.stringify(ld)}</script>
+<script src="/js/transicao.js?v=${VERSAO_JS}"></script>
 </head>
 <body>
 <a class="skip" href="#conteudo">Pular para o conteúdo</a>

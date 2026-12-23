@@ -1,5 +1,5 @@
 /*
- * Menu do topo (Para quem, O que faz), tela cheia no celular e troca de página em círculo.
+ * Menu do topo (Para quem, O que faz), tela cheia no celular e a base da troca de página em bolha (js/transicao.js).
  * Vale para o início, a barbearia e as páginas novas. Sem JavaScript nada aparece (os links de seção do topo seguem como antes):
  * menu.js põe a classe mn-on na <html>. Cores vêm de site.css; as de cada mascote, de mascotes.css.
  */
@@ -51,7 +51,7 @@ html.mn-on .seg-nav .mn-b{display:inline-flex}
 @media(max-width:520px){html.mn-on .top .enter{display:none}}
 @media(min-width:981px){.mn-full{display:none}}
 
-/* a página nova abre em círculo a partir do ponto tocado (menu.js guarda o ponto e lê em pagereveal) */
+/* troca em bolha: a foto antiga (coberta pela bolha) fica parada e a página nova abre em círculo por cima (transicao.js) */
 @media(prefers-reduced-motion:no-preference){@view-transition{navigation:auto}}
 ::view-transition-old(root),::view-transition-new(root){animation:none;mix-blend-mode:normal}
 html.mn-lock{overflow:hidden}
