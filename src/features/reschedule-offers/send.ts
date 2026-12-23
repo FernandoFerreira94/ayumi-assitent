@@ -2,13 +2,21 @@ import { and, eq, isNull, lte } from "drizzle-orm";
 import type { Tx } from "@/db/client";
 import { appointments, clients, rescheduleOffers, services } from "@/db/schema";
 import { serviceLabel } from "@/features/appointments/core";
-import { MessagingOfflineError, MessagingRejectedError, sendFailReason, type MessagingPort } from "@/features/messaging/port";
+import { MessagingOfflineError, MessagingQuotaError, MessagingRejectedError, sendFailReason, type MessagingPort } from "@/features/messaging/port";
 import { recordMessage } from "@/features/messaging/store";
 import { isQuietHour, nextSendable } from "@/features/reminders/quiet";
 import { errCode, log } from "@/lib/log";
 import { offerText, validateSlots } from "./rules";
 
-export type OfferSendResult = "sent" | "queued_6h" | "no_whatsapp" | "opted_out" | "invalid" | "offline";
+export type OfferSendResult =
+  | "sent"
+  | "queued_6h"
+  | "no_whatsapp"
+  | "opted_out"
+  | "invalid"
+  | "offline"
+  | "no_balance"
+  | "paused";
 
 const OPEN_STATUS = ["pending_confirmation", "confirmed", "reschedule_requested"];
 
@@ -84,6 +92,7 @@ export async function sendRescheduleOffer(
     return "sent";
   } catch (e) {
     log("warn", "reschedule_offer_send_failed", { appointment: appointmentId, reason: sendFailReason(e) });
+    if (e instanceof MessagingQuotaError) return e.reason;
     return e instanceof MessagingOfflineError ? "offline" : e instanceof MessagingRejectedError ? "invalid" : "offline";
   }
 }

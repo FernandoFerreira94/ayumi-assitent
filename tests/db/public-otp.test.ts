@@ -1,7 +1,15 @@
 // @vitest-environment node
 import postgres from "postgres";
-import { afterAll, beforeAll, beforeEach, describe, expect, it } from "vitest";
+import { afterAll, beforeAll, beforeEach, describe, expect, it, vi } from "vitest";
 import { fakePort } from "../fake-port";
+
+// Só as portas reais (`realDeps.portFor`) passam por aqui; os outros testes injetam a porta
+const viaEvolution = vi.hoisted(() => [] as string[]);
+vi.mock("@/features/messaging/evolution", () => ({
+  messagingForInstance: (instance: string) => ({
+    sendText: async () => (viaEvolution.push(instance), { id: null }),
+  }),
+}));
 
 const url = process.env.DATABASE_URL;
 const d = url ? describe : describe.skip;
@@ -67,6 +75,21 @@ d("agendamento online: código pelo WhatsApp (Postgres real)", () => {
     expect(rows[0].code_hash).not.toContain(lastCode());
     expect(rows[0].code_hash).toMatch(/^[0-9a-f]{64}$/);
     expect(new Date(rows[0].expires_at).getTime()).toBe(later(10).getTime());
+  });
+
+  it("porta real: evolution sai pela instância; gupshup não sai por uma instância antiga", async () => {
+    const { realDeps } = await import("@/features/public-booking/otp");
+    const real = { portFor: realDeps.portFor, whatsappOpen: async () => true };
+    expect(await requestCode("studio-ana", "11 98765-4321", "7.7.7.7", NOW, real)).toMatchObject({ ok: true });
+    expect(viaEvolution).toEqual(["inst-a"]);
+    await admin`update tenants set whatsapp_provider = 'gupshup' where id = ${A}`;
+    try {
+      viaEvolution.length = 0;
+      expect(await requestCode("studio-ana", "11 98765-4321", "7.7.7.7", NOW, real)).toMatchObject({ code: "WHATSAPP_OFF" });
+      expect(viaEvolution).toEqual([]);
+    } finally {
+      await admin`update tenants set whatsapp_provider = 'evolution' where id = ${A}`;
+    }
   });
 
   it("telefone inválido, link desligado ou slug desconhecido não mandam nada", async () => {

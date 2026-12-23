@@ -4,7 +4,7 @@ import { and, eq, sql } from "drizzle-orm";
 import type { AnyPgColumn } from "drizzle-orm/pg-core";
 import { getDb, withTenant, type Tx } from "@/db/client";
 import { clientPackages, clients, paymentsOnline, tenants } from "@/db/schema";
-import { messagingForInstance } from "@/features/messaging/evolution";
+import { loadWaTenant, messagingForTenant } from "@/features/messaging/provider";
 import { sendDirect } from "@/features/messaging/send";
 import { recordMessage } from "@/features/messaging/store";
 import { sendToAll } from "@/features/push/core";
@@ -31,7 +31,16 @@ export type PackageLinkOutcome =
   | "no_phone"
   | "no_mercadopago"
   | "whatsapp_unavailable"
+  | "messages_exhausted"
+  | "messages_paused"
   | "send_failed";
+
+/** Falhas do envio com resultado próprio; o resto é `send_failed`. */
+const OUTCOME_OF: Partial<Record<ErrorCode, PackageLinkOutcome>> = {
+  WHATSAPP_UNAVAILABLE: "whatsapp_unavailable",
+  MESSAGES_EXHAUSTED: "messages_exhausted",
+  MESSAGES_PAUSED: "messages_paused",
+};
 
 /** "Pacote Limpeza" vira "limpeza": evita "pacote de pacote limpeza". */
 const plainPackageName = (name: string) => name.trim().toLowerCase().replace(/^pacote\s+/, "");
@@ -253,7 +262,7 @@ async function sendLinkNow(tenantId: string, clientPackageId: string, now: Date,
   let claim: { prev: Date | null } | undefined;
   try {
     const [t] = await getDb()
-      .select({ instance: tenants.whatsappInstance, mode: tenants.depositMode })
+      .select({ mode: tenants.depositMode })
       .from(tenants)
       .where(eq(tenants.id, tenantId));
     const [p] = await withTenant(tenantId, (tx) =>
@@ -275,7 +284,8 @@ async function sendLinkNow(tenantId: string, clientPackageId: string, now: Date,
     if (!p || p.cancelledAt || !v.ready(p)) return "not_pending";
     if (!p.phone || p.optedOut) return "no_phone";
     if (!t || t.mode !== "mercadopago" || !mpEnabled()) return "no_mercadopago";
-    const port = t.instance ? messagingForInstance(t.instance) : null;
+    const wa = await loadWaTenant(getDb(), tenantId);
+    const port = wa ? await messagingForTenant(wa) : null;
     if (!port) return "send_failed";
 
     claim = await claimSend(tenantId, clientPackageId, now, v);
@@ -293,7 +303,7 @@ async function sendLinkNow(tenantId: string, clientPackageId: string, now: Date,
           payLinkUrl(charge.linkToken),
         );
         const res = await sendDirect(port, phone, text);
-        if (!res.ok) throw new Refused(res.code === "WHATSAPP_UNAVAILABLE" ? "whatsapp_unavailable" : "send_failed", res.code);
+        if (!res.ok) throw new Refused(OUTCOME_OF[res.code] ?? "send_failed", res.code);
         return { text, id: res.data.id };
       });
     } catch (e) {

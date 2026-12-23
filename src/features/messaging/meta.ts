@@ -50,8 +50,9 @@ export function metaMessaging(cfg: Config, fetchImpl: typeof fetch = fetch): Mes
     if (res.ok) return reply;
     const code = reply?.error?.code;
     if (res.status === 401 || res.status === 403 || code === TOKEN_EXPIRED_CODE) throw new MessagingOfflineError(String(code ?? res.status));
-    if (res.status === 429 || res.status >= 500 || (code !== undefined && RATE_LIMIT_CODES.has(code)))
-      throw new MessagingTransientError(String(code ?? res.status));
+    // Limite de taxa é recusado antes de sair; no 5xx não dá para saber
+    const rateLimited = res.status === 429 || (code !== undefined && RATE_LIMIT_CODES.has(code));
+    if (rateLimited || res.status >= 500) throw new MessagingTransientError(String(code ?? res.status), rateLimited);
     // Demais 4xx (131026, 131047, 400 de número...): repetir o mesmo pedido não muda nada
     // Sem código (ou 100, parâmetro inválido) o status sozinho não diz o motivo: junta um trecho da explicação da Meta
     // (nunca contém o token: a Meta não o ecoa e ele só vai no cabeçalho).

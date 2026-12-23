@@ -1,7 +1,7 @@
 // @vitest-environment node
 import { sql } from "drizzle-orm";
 import postgres from "postgres";
-import { afterAll, beforeAll, beforeEach, describe, expect, it } from "vitest";
+import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it } from "vitest";
 import type { MessagingPort } from "@/features/messaging/port";
 import { MessagingOfflineError, MessagingRejectedError, MessagingTransientError } from "@/features/messaging/port";
 
@@ -82,7 +82,7 @@ d("Divulgação: autorização, fila e envio (Postgres real)", () => {
     const c = await client(T, "Cris", 3);
     await admin`update clients set opted_out_at = now() where id = ${c}`;
     await client(T2, "Outra", 4); // outro salão
-    const p = await withTenant(T, (tx) => store.previewBroadcast(tx, MON_10H));
+    const p = await withTenant(T, (tx) => store.previewBroadcast(tx, T, MON_10H));
     expect(p.recipients.map((r) => r.name)).toEqual(["Ana"]);
     expect(p.quota).toMatchObject({ limit: 400, used: 0, count: 1, fits: true });
   });
@@ -185,6 +185,53 @@ d("Divulgação: autorização, fila e envio (Postgres real)", () => {
     const p = port();
     expect((await run(p)).sent).toBe(1);
     expect((await admin`select status from broadcasts where tenant_id = ${T}`)[0].status).toBe("sending");
+  });
+
+  describe("salão pago pela Bubbly (saldo único)", () => {
+    let G: string;
+    const billing = process.env.BILLING_ENABLED;
+    const spend = (units: number) =>
+      admin`insert into wa_usage (tenant_id, kind, units, franchise, status, created_at)
+        values (${G}, 'notice', ${units}, 1200, 'sent', ${MON_10H})`;
+    const createIn = () => withTenant(G, (tx) => store.createBroadcast(tx, G, "Oi!", MON_10H));
+
+    beforeEach(async () => {
+      process.env.BILLING_ENABLED = "true";
+      [{ id: G }] = await admin`insert into tenants (name, plan, whatsapp_provider)
+        values ('Salão Oficial', 'empresa', 'gupshup') returning id`;
+      await admin`insert into billing_subscriptions (tenant_id, plan_id, interval, status, amount_cents)
+        values (${G}, 'empresa_2_3', 'month', 'active', 9990)`;
+      await spend(1180);
+    });
+    afterEach(async () => {
+      process.env.BILLING_ENABLED = billing;
+      await admin`delete from tenants where id = ${G}`;
+    });
+
+    it("cada cliente pesa 10: 3 não cabem em 20 e 2 cabem", async () => {
+      await client(G, "Ana", 1);
+      await client(G, "Bia", 2);
+      const third = await client(G, "Cris", 3);
+      expect(await createIn()).toMatchObject({ ok: false, reason: "over_quota", quota: { remaining: 20, count: 3 } });
+      await admin`delete from clients where id = ${third}`;
+      expect((await createIn()).ok).toBe(true);
+    });
+
+    it("saldo que cai para 10 manda uma como promoção e a outra continua na fila", async () => {
+      await client(G, "Ana", 1);
+      await client(G, "Bia", 2);
+      expect((await createIn()).ok).toBe(true);
+      await spend(10);
+      const p = port();
+      const promos: string[] = [];
+      p.sendPromo = async (_to, text) => (promos.push(text), { id: "promo-1" });
+      expect(await withTenant(G, (tx) => send.sendDueBroadcasts(tx, G, p, MON_10H))).toMatchObject({ sent: 1 });
+      expect(promos).toHaveLength(1);
+      expect(p.sent).toHaveLength(0);
+      const rows = await admin`select status from broadcast_recipients where tenant_id = ${G} order by position`;
+      expect(rows.map((r) => r.status)).toEqual(["sent", "pending"]);
+      expect((await admin`select status from broadcasts where tenant_id = ${G}`)[0].status).toBe("sending");
+    });
   });
 
   it("um salão não enxerga a divulgação do outro (RLS)", async () => {

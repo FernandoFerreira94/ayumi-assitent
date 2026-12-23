@@ -6,6 +6,9 @@ import type { WaTenant } from "@/features/messaging/provider";
 const withTenant = vi.fn();
 vi.mock("@/db/client", () => ({ getDb: () => ({}), withTenant: (...a: unknown[]) => withTenant(...a) }));
 
+const reserveUsage = vi.hoisted(() => vi.fn());
+vi.mock("@/features/messaging/usage", () => ({ reserveUsage, settleUsage: vi.fn() }));
+
 const { messagingForTenant, adminForTenant } = await import("@/features/messaging/provider");
 const { writeToken } = await import("@/features/google/token-crypto");
 
@@ -47,6 +50,7 @@ describe("messagingForTenant (Meta)", () => {
     vi.stubGlobal("fetch", fetchSpy);
     const port = (await messagingForTenant(tenant, envOn))!;
     await expect(port.sendText("+5511999990001", "oi")).rejects.toBeInstanceOf(MessagingTransientError);
+    await expect(port.sendText("+5511999990001", "oi")).rejects.toMatchObject({ message: "window_lookup", notSent: true });
     await expect(
       port.sendNotice("+5511999990001", { kind: "lembrete", text: "t", vars: {} } as never),
     ).rejects.toBeInstanceOf(MessagingTransientError);
@@ -58,9 +62,10 @@ describe("messagingForTenant (Meta)", () => {
     const fetchSpy = vi.fn();
     vi.stubGlobal("fetch", fetchSpy);
     const port = (await messagingForTenant(tenant, envOn))!;
-    await expect(port.sendNotice("+5511999990001", { kind: "aniversario", text: "t", vars: { nome: "Ana" } })).rejects.toThrow(
-      "template_lookup",
-    );
+    await expect(port.sendNotice("+5511999990001", { kind: "aniversario", text: "t", vars: { nome: "Ana" } })).rejects.toMatchObject({
+      message: "template_lookup",
+      notSent: true,
+    });
     expect(fetchSpy).not.toHaveBeenCalled();
   });
   it("janela aberta (recebida há 1h) manda texto livre com o token decifrado", async () => {
@@ -75,6 +80,8 @@ describe("messagingForTenant (Meta)", () => {
     );
     const port = (await messagingForTenant(tenant, envOn))!;
     expect(await port.sendText("+5511999990001", "oi")).toEqual({ id: "wamid.1" });
+    // O número da Meta é pago pelo próprio salão: não passa pelo saldo
+    expect(reserveUsage).not.toHaveBeenCalled();
     expect(seen[0].url).toBe("https://graph.facebook.com/v99.0/pn-1/messages");
     expect(seen[0].auth).toBe(`Bearer ${FAKE}`);
     expect(JSON.parse(seen[0].body).type).toBe("text");

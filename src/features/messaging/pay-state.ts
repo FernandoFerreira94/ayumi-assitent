@@ -3,7 +3,7 @@ import { eq } from "drizzle-orm";
 import { withTenant } from "@/db/client";
 import { appointments } from "@/db/schema";
 import { nextSendable } from "@/features/reminders/quiet";
-import type { ErrorCode } from "@/lib/errors";
+import { messageFor, type ErrorCode } from "@/lib/errors";
 import { errCode, log } from "@/lib/log";
 
 /** Nova tentativa de entregar o "como pagar": 5 min depois, no máximo 3 vezes, só com 2 h ou mais até o horário. */
@@ -50,6 +50,9 @@ export function payPush(code: ErrorCode | undefined, client: string, when: strin
         title: "WhatsApp desconectado",
         body: `Não consegui mandar como pagar para ${client} (${when}). Reconecte o WhatsApp em Ajustes e mande pelo cartão do horário.`,
       };
+    case "MESSAGES_EXHAUSTED":
+    case "MESSAGES_PAUSED":
+      return { title: "Suas mensagens pararam", body: messageFor(code) };
     case "WHATSAPP_INVALID_NUMBER":
       return {
         title: "Número recusado pelo WhatsApp",

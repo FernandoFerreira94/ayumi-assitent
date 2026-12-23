@@ -4,7 +4,7 @@ import { appointments, clients, services, tenants } from "@/db/schema";
 import { serviceLabel } from "@/features/appointments/core";
 import { cancelText, noticeVars } from "@/features/reminders/text";
 import { errCode, log } from "@/lib/log";
-import { MessagingOfflineError, MessagingRejectedError, sendFailReason, type MessagingPort } from "./port";
+import { MessagingOfflineError, MessagingQuotaError, MessagingRejectedError, sendFailReason, type MessagingPort } from "./port";
 import { buildNotice } from "./notice";
 import { recordMessage } from "./store";
 import { nextSendable } from "@/features/reminders/quiet";
@@ -98,7 +98,8 @@ export async function sendCancelNotice(
       return "sent";
     } catch (e) {
       log("warn", "cancel_notice_send_failed", { appointment: appointmentId, reason: sendFailReason(e) });
-      if (e instanceof MessagingOfflineError) return "offline";
+      // Sem saldo estende "offline", mas o aviso não pode se perder: volta para a fila até o horário passar
+      if (e instanceof MessagingOfflineError && !(e instanceof MessagingQuotaError)) return "offline";
       if (e instanceof MessagingRejectedError) return "invalid_number";
       await tx
         .update(appointments)
