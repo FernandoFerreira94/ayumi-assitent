@@ -69,7 +69,7 @@ export function TicketList({
             <ul className="glass divide-y divide-line overflow-hidden rounded-[1.4rem]">
               {shown.map((t) => (
                 <li key={t.number}>
-                  <Link href={`${pathname}?chamado=${t.number}`} scroll={false} className="grid min-h-16 gap-1 px-4 py-3 active:bg-soft">
+                  <Link href={`${pathname}?chamado=${t.number}`} scroll={false} className="grid min-h-16 grid-cols-[minmax(0,1fr)] gap-1 px-4 py-3 active:bg-soft">
                     <span className="flex items-center gap-2">
                       {t.unread ? (
                         <>

@@ -86,7 +86,7 @@ export function settingsGroups(f: SettingsFacts, role: Role): SettingsGroupData[
       lines: [
         {
           section: "suporte",
-          status: f.replies ? "O suporte respondeu" : "Fale com a gente e dúvidas comuns",
+          status: f.replies ? "Novidade no seu chamado" : "Fale com a gente e dúvidas comuns",
           todo: f.replies ? (f.replies === 1 ? "1 nova" : `${f.replies} novas`) : undefined,
         },
       ],

@@ -30,7 +30,7 @@ export function OpenTicketSheet({
           <div className="px-5 md:px-0">
             <Drawer.Title className="pr-12 text-xl font-bold">Abrir chamado</Drawer.Title>
             <Drawer.Description className="pb-3 text-sm font-semibold text-muted">
-              A resposta chega aqui e no seu celular.
+              A resposta aparece aqui. Com os avisos ligados, chega também no seu celular.
             </Drawer.Description>
           </div>
           <div className={SHEET_SCROLL}>
@@ -58,7 +58,7 @@ function TicketForm({ initialText, onOpened }: { initialText: string; onOpened: 
         notify.error(code, code === "NETWORK" || code === "UNKNOWN" ? submit : undefined);
         return;
       }
-      notify.success(`Chamado #${res.data.number} aberto`, "Te avisamos quando tiver novidade.");
+      notify.success(`Chamado #${res.data.number} aberto`, "A resposta aparece aqui.");
       onOpened(res.data.number);
     });
   }
