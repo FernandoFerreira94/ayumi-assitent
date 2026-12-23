@@ -1,6 +1,6 @@
 "use client";
 
-import { useState, type FormEvent, type InputHTMLAttributes, type ReactNode } from "react";
+import { useId, useState, type FormEvent, type InputHTMLAttributes, type ReactNode } from "react";
 import { Icon } from "@/components/ui/Icon";
 import { HoursForm } from "@/features/hours/HoursForm";
 import type { Day } from "@/features/hours/slots";
@@ -15,7 +15,10 @@ import { isoDate, maskDate, PROFESSIONS, setupModeOf } from "./profile";
 import { field, primary } from "./styles";
 import type { Bond } from "./terms";
 
-const OTHER = "+ Outra";
+const OTHER = "+ Outra profissão";
+const NAME_HELP = "É o nome curto que aparece na agenda e nas mensagens ao cliente. Ex.: Carla ou Carlinha.";
+const BOND_HELP =
+  "CLT: segue os horários e serviços do salão e ganha a comissão que você definir (opcional). Parceria: o salão fica com uma porcentagem de cada atendimento e o resto é dele. Aluguel: paga um valor fixo pelo espaço e o que recebe dos clientes é dele.";
 const BOND_CARDS: { id: Bond; title: string; hint: string }[] = [
   { id: "employee", title: "CLT", hint: "funcionário" },
   { id: "partner", title: "Parceria", hint: "salão-parceiro" },
@@ -42,6 +45,51 @@ function weekSummary(week: Day[]): string {
   return `${days}, ${first.opens} às ${first.closes}`;
 }
 
+/** Rótulo com "?": o texto abre na própria folha. O botão fica fora do <label> para não entrar no nome do campo. */
+function HelpLabel({
+  title,
+  help,
+  ask,
+  htmlFor,
+}: {
+  title: string;
+  help: string;
+  /** Nome do botão: não repete o título, para não ser confundido com o campo */
+  ask: string;
+  htmlFor?: string;
+}) {
+  const [open, setOpen] = useState(false);
+  const id = useId();
+  return (
+    <>
+      <div className="flex items-center gap-1">
+        {htmlFor ? (
+          <label htmlFor={htmlFor} className={label}>
+            {title}
+          </label>
+        ) : (
+          <span className={label}>{title}</span>
+        )}
+        <button
+          type="button"
+          aria-label={ask}
+          aria-expanded={open}
+          aria-controls={id}
+          onClick={() => setOpen((o) => !o)}
+          className="-my-3 grid size-11 shrink-0 place-items-center"
+        >
+          <span aria-hidden="true" className="grid size-5 place-items-center rounded-full bg-soft text-xs font-bold text-primary-text">
+            ?
+          </span>
+        </button>
+      </div>
+      <p id={id} hidden={!open} className="rounded-2xl bg-soft px-4 py-3 text-sm font-semibold text-muted">
+        {help}
+      </p>
+    </>
+  );
+}
+
 function Card({ icon, title, children }: { icon: "check" | "clock" | "plus"; title: string; children: ReactNode }) {
   return (
     <div className="flex gap-3 rounded-2xl bg-soft p-3">
@@ -61,19 +109,29 @@ function Choice({
   onPick,
   children,
   className,
+  green,
 }: {
   on: boolean;
   onPick: () => void;
   children: ReactNode;
   className: string;
+  /** WhatsApp: verde sempre; cheio quando escolhido */
+  green?: boolean;
 }) {
+  const tone = green
+    ? on
+      ? "border-ok bg-ok text-white"
+      : "border-ok bg-ok-bg text-ok"
+    : on
+      ? "border-primary bg-soft text-primary-text"
+      : "border-line bg-surface";
   return (
     <button
       type="button"
       role="radio"
       aria-checked={on}
       onClick={onPick}
-      className={`min-h-11 border-[1.5px] font-bold ${on ? "border-primary bg-soft text-primary-text" : "border-line bg-surface"} ${className}`}
+      className={`min-h-11 border-[1.5px] font-bold ${tone} ${className}`}
     >
       {children}
     </button>
@@ -105,6 +163,7 @@ export function NewProfessionalForm({
   rolePicker?: ReactNode;
 }) {
   const [v, setV] = useState(EMPTY);
+  const nameId = useId();
   const [profession, setProfession] = useState("");
   const [other, setOther] = useState("");
   const [bond, setBond] = useState<Bond>("employee");
@@ -217,14 +276,27 @@ export function NewProfessionalForm({
           </p>
         </div>
         {errorAt("photo")}
-        {text("name", "Como aparece na agenda", { maxLength: 60, autoComplete: "off" })}
-        {text("fullName", "Nome completo", { maxLength: 120, autoComplete: "off" })}
-        <div className="grid grid-cols-2 gap-3">
-          {text("birthDate", "Nascimento", { inputMode: "numeric", placeholder: "dd/mm/aaaa" }, maskDate)}
-          {text("instagram", "Instagram (opcional)", { placeholder: "@", autoCapitalize: "none" })}
+        <div className="grid content-start gap-1.5">
+          <HelpLabel title="Como aparece na agenda" ask="Explicar o nome na agenda" help={NAME_HELP} htmlFor={nameId} />
+          <input
+            id={nameId}
+            value={v.name}
+            onChange={(e) => setV((old) => ({ ...old, name: e.target.value }))}
+            maxLength={60}
+            autoComplete="off"
+            placeholder="Ex.: Carla"
+            aria-invalid={error?.field === "name" ? true : undefined}
+            className={input}
+          />
+          {errorAt("name")}
         </div>
-        {text("phone", "WhatsApp", { inputMode: "tel" }, maskPhone)}
-        {text("email", "E-mail de acesso", { type: "email", inputMode: "email", autoCapitalize: "none" })}
+        {text("fullName", "Nome completo", { maxLength: 120, autoComplete: "off", placeholder: "Ex.: Carla Souza Lima" })}
+        <div className="grid grid-cols-2 gap-3">
+          {text("birthDate", "Nascimento (opcional)", { inputMode: "numeric", placeholder: "dd/mm/aaaa" }, maskDate)}
+          {text("instagram", "Instagram (opcional)", { placeholder: "@carla.nails", autoCapitalize: "none" })}
+        </div>
+        {text("phone", "WhatsApp", { inputMode: "tel", placeholder: "(11) 91234-5678" }, maskPhone)}
+        {text("email", "E-mail de acesso", { type: "email", inputMode: "email", autoCapitalize: "none", placeholder: "carla@email.com" })}
       </div>
 
       <div className="grid gap-3">
@@ -247,6 +319,7 @@ export function NewProfessionalForm({
               aria-label="Qual profissão?"
               value={other}
               maxLength={40}
+              placeholder="Ex.: Lash designer"
               onChange={(e) => setOther(e.target.value)}
               className={input}
             />
@@ -255,7 +328,7 @@ export function NewProfessionalForm({
         </div>
 
         <div className="grid gap-1.5">
-          <span className={label}>Vínculo</span>
+          <HelpLabel title="Vínculo" ask="Explicar os tipos de contrato" help={BOND_HELP} />
           <div role="radiogroup" aria-label="Vínculo" className="grid grid-cols-3 gap-2">
             {BOND_CARDS.map((b) => (
               <Choice
@@ -297,7 +370,7 @@ export function NewProfessionalForm({
           <span className={label}>Enviar convite por</span>
           <div role="radiogroup" aria-label="Enviar convite por" className="grid grid-cols-3 gap-2">
             {CHANNELS.map((c) => (
-              <Choice key={c.id} on={channel === c.id} onPick={() => setChannel(c.id)} className="rounded-2xl px-1 py-2 text-sm">
+              <Choice key={c.id} green={c.id === "whatsapp"} on={channel === c.id} onPick={() => setChannel(c.id)} className="rounded-2xl px-1 py-2 text-sm">
                 {c.title}
               </Choice>
             ))}
