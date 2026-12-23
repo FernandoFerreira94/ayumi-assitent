@@ -77,6 +77,16 @@ d("chamados no Admin: fila, envios da equipe e destino do push (Postgres real)",
     expect(t).toMatchObject({ salonName: "Salão Fila", reason: "bug", phone: null });
   });
 
+  it("a fila marca o chamado com aviso que falhou, também nos resolvidos", async () => {
+    const [ok, bad] = [await ticket(), await ticket()];
+    await send(ok, "resolve");
+    await send(bad, "resolve");
+    await db`update support_ticket_messages set wa_status = 'failed'
+      where ticket_id = (select id from support_tickets where number = ${bad})`;
+    const rows = await read.listAdminTickets("resolvidos");
+    expect([ok, bad].map((n) => rows.find((t) => t.number === n)!.unsent)).toEqual([false, true]);
+  });
+
   it("pedir informação põe em Esperando você e zera a espera", async () => {
     const n = await ticket();
     const before = await read.countNeedsTeam();

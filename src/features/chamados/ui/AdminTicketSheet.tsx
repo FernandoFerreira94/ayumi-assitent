@@ -107,13 +107,14 @@ function WaNote({ id, status }: { id: string; status: Exclude<WaStatus, "none"> 
       router.refresh();
     });
   return (
-    <div className="flex items-center gap-2 px-1 text-xs font-semibold text-muted">
+    <div className="flex flex-wrap items-center gap-x-2 px-1 text-xs font-semibold text-muted">
       <span className={status === "failed" ? "text-fail" : undefined}>{WA_LABEL[status]}</span>
       {status === "failed" ? (
         <button type="button" onClick={retry} disabled={pending} className="min-h-11 font-bold underline disabled:opacity-60">
           {pending ? "Enviando…" : "Enviar de novo"}
         </button>
       ) : null}
+      {status === "failed" ? <p className="basis-full">Pode ter saído: confira no WhatsApp antes de reenviar.</p> : null}
     </div>
   );
 }

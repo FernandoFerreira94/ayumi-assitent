@@ -16,6 +16,8 @@ export type AdminTicket = {
   phone: string | null;
   waitingSince: Date | null;
   createdAt: Date;
+  /** Algum aviso pelo WhatsApp falhou e ainda não foi reenviado. */
+  unsent: boolean;
 };
 export type WaStatus = "none" | "pending" | "sending" | "sent" | "failed" | "skipped";
 export type AdminTicketMessage = TicketMessage & { waStatus: WaStatus };
@@ -31,6 +33,7 @@ type Row = {
   phone: string | null;
   waiting_since: string | Date | null;
   created_at: string | Date;
+  unsent: boolean;
 };
 const toTicket = (r: Row): AdminTicket => ({
   number: Number(r.number),
@@ -41,9 +44,11 @@ const toTicket = (r: Row): AdminTicket => ({
   phone: r.phone,
   waitingSince: r.waiting_since ? new Date(r.waiting_since) : null,
   createdAt: new Date(r.created_at),
+  unsent: r.unsent,
 });
 
-const ROW = sql`s.number, s.title, s.status, s.reason, t.name as salon_name, s.phone, s.waiting_since, s.created_at`;
+const ROW = sql`s.number, s.title, s.status, s.reason, t.name as salon_name, s.phone, s.waiting_since, s.created_at,
+  exists (select 1 from support_ticket_messages f where f.ticket_id = s.id and f.wa_status = 'failed') as unsent`;
 const FROM = sql`support_tickets s left join tenants t on t.id = s.tenant_id`;
 
 const TABS = {

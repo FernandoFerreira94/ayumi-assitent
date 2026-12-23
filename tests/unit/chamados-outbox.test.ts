@@ -34,7 +34,7 @@ const row = (o: Partial<Row> = {}): Row => ({
 
 /** Fila em memória: a ordem e a trava de verdade são do SQL, conferidas em tests/db/chamados-outbox. */
 function memory(rows: Row[]) {
-  const records: { phone: string; text: string; returnToAi: boolean }[] = [];
+  const records: { phone: string; text: string; answers: string | null }[] = [];
   const store: OutboxStore = {
     async expire({ stuckBefore, oldBefore }) {
       const gone = rows.filter(
@@ -61,8 +61,8 @@ function memory(rows: Row[]) {
     async settle(id, { status, attempts, claimedAt }) {
       Object.assign(rows.find((r) => r.id === id)!, { status, attempts, claimedAt });
     },
-    async record(phone, text, returnToAi) {
-      records.push({ phone, text, returnToAi });
+    async record(phone, text, answers) {
+      records.push({ phone, text, answers });
     },
   };
   return { store, records };
@@ -105,16 +105,16 @@ describe("fila de avisos do chamado", () => {
   });
 
   it.each([
-    ["received", "Recebemos o chamado #1042: Lembrete não sai. Te aviso por aqui quando tiver novidade 🫧", false],
-    ["reply", "Sobre o chamado #1042:\nJá voltou", true],
-    ["ask", "Sobre o chamado #1042:\nJá voltou\n\nMe responde por aqui que eu encaminho.", true],
-    ["resolve", "Chamado #1042 resolvido ✅\nJá voltou\n\nDeu certo por aí?", true],
-    ["auto_close", "Encerrei o chamado #1042 porque ficou sem resposta. Se ainda precisar, é só me escrever 🫧", false],
-  ] as const)("%s: texto certo, entra no histórico e só o envio do Admin devolve a conversa", async (kind, text, returnToAi) => {
+    ["received", "Recebemos o chamado #1042: Lembrete não sai. Te aviso por aqui quando tiver novidade 🫧", null],
+    ["reply", "Sobre o chamado #1042:\nJá voltou", "m1"],
+    ["ask", "Sobre o chamado #1042:\nJá voltou\n\nMe responde por aqui que eu encaminho.", "m1"],
+    ["resolve", "Chamado #1042 resolvido ✅\nJá voltou\n\nDeu certo por aí?", "m1"],
+    ["auto_close", "Encerrei o chamado #1042 porque ficou sem resposta. Se ainda precisar, é só me escrever 🫧", null],
+  ] as const)("%s: texto certo, entra no histórico e só o envio do Admin devolve a conversa", async (kind, text, answers) => {
     const { store, records } = memory([row({ kind })]);
     expect(await runTicketOutbox(deps(), store)).toEqual({ sent: 1, failed: 0, skipped: 0 });
     expect(sendText).toHaveBeenCalledWith(PHONE, text);
-    expect(records).toEqual([{ phone: PHONE, text, returnToAi }]);
+    expect(records).toEqual([{ phone: PHONE, text, answers }]);
   });
 
   it("falha ao gravar no histórico não volta para a fila", async () => {

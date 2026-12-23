@@ -31,6 +31,7 @@ const ticket = (o: Partial<AdminTicketDetail> = {}): AdminTicketDetail => ({
   phone: "+5512992180001",
   waitingSince: hoursAgo(3),
   createdAt: hoursAgo(5),
+  unsent: false,
   tenantId: "t",
   summary: "Lembrete de hoje não saiu.",
   messages: [{ id: "m1", author: "customer", body: "O lembrete não saiu", createdAt: hoursAgo(3), waStatus: "none" }],
@@ -137,6 +138,11 @@ describe("situação do envio no WhatsApp", () => {
     expect(screen.queryByRole("button", { name: "Enviar de novo" }) !== null).toBe(status === "failed");
   });
 
+  it("na falha, pede para conferir o WhatsApp antes de reenviar", () => {
+    open(sent("failed"));
+    expect(screen.getByText("Pode ter saído: confira no WhatsApp antes de reenviar.")).toBeInTheDocument();
+  });
+
   it("sem envio não há selo", () => {
     open(sent("none"));
     expect(screen.queryByText(/WhatsApp$/, { selector: "span" })).not.toBeInTheDocument();
@@ -178,6 +184,13 @@ describe("fila do Admin", () => {
     const row = screen.getByRole("link", { name: /Lembrete/ });
     expect(row).toHaveTextContent("#1042 · (12) 99218-0001 · aberto pelo app");
     expect(row).toHaveAttribute("href", "/admin/suporte?aba=cliente&chamado=1042");
+  });
+
+  it.each(["voce", "cliente", "resolvidos"] as const)("aviso que não saiu aparece na linha (%s)", (tab) => {
+    const { rerender } = render(<AdminTickets tab={tab} needsTeam={0} tickets={[ticket({ unsent: true })]} now={new Date()} />);
+    expect(screen.getByRole("link", { name: /Lembrete/ })).toHaveTextContent("aviso não saiu");
+    rerender(<AdminTickets tab={tab} needsTeam={0} tickets={[ticket()]} now={new Date()} />);
+    expect(screen.queryByText("aviso não saiu")).not.toBeInTheDocument();
   });
 
   it("aba vazia diz o que falta", () => {

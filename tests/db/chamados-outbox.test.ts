@@ -102,6 +102,17 @@ d("avisos dos chamados: fila, encerramento e retenção (Postgres real)", () => 
     expect((await db`select human_until from bolha_contacts where phone = ${jid}`)[0]!.human_until).toBeNull();
   });
 
+  it("o dono assumiu pelo celular depois de escrever no Admin: o silêncio continua", async () => {
+    const { number, phone } = await ticket();
+    await send(number);
+    await db`insert into bolha_contacts (phone, human_until) values (${phone}, now() + interval '12 hours')`;
+    await db`insert into bolha_messages (id, phone, role, kind, text, created_at)
+      values (${randomUUID()}, ${phone}, 'out', 'person', 'já te ligo', now() + interval '1 second')`;
+    await outbox.runTicketOutbox(deps());
+    expect(sent).toHaveLength(1);
+    expect((await db`select human_until from bolha_contacts where phone = ${phone}`)[0]!.human_until).not.toBeNull();
+  });
+
   it("cria o contato se faltar", async () => {
     const { number, phone } = await ticket();
     await send(number);
@@ -205,6 +216,49 @@ d("avisos dos chamados: fila, encerramento e retenção (Postgres real)", () => 
       ["system", "auto_close", "pending"],
     ]);
     expect((await messages(noPhone.number))[0]!.wa_status).toBe("none");
+  });
+
+  /** A pergunta do chamado, escrita há 8 dias. `sent` = dias desde que saiu (ou desde o toque que falhou). */
+  async function ask(ticketId: string, status: string, o: { sent?: number; read?: boolean } = {}) {
+    await db`insert into support_ticket_messages (ticket_id, tenant_id, author, body, wa_kind, wa_status,
+        wa_claimed_at, read_at, created_at)
+      select id, tenant_id, 'team', 'Qual tela?', 'ask', ${status},
+        ${o.sent === undefined ? null : db`now() - make_interval(days => ${o.sent}::int)`},
+        ${o.read ? db`now() - interval '8 days'` : null}, now() - interval '8 days'
+      from support_tickets where id = ${ticketId}`;
+  }
+
+  it("pergunta que saiu há mais de 7 dias, ou só no app: encerra", async () => {
+    const [wa, app] = [await waiting(8), await waiting(8, null)];
+    await ask(wa.id, "sent", { sent: 8 });
+    await ask(app.id, "none");
+    expect(await outbox.autoCloseTickets(new Date())).toBe(2);
+  });
+
+  it.each(["pending", "sending", "failed", "skipped"])("pergunta %s não encerra", async (status) => {
+    const t = await waiting(8);
+    await ask(t.id, status, { sent: 8 });
+    expect(await outbox.autoCloseTickets(new Date())).toBe(0);
+    expect((await row(t.number)).status).toBe("waiting");
+  });
+
+  it("com salão, pergunta que falhou mas foi lida no app encerra", async () => {
+    const [{ id: tid }] = await db`insert into tenants (name) values ('Salão Leu') returning id`;
+    tenants.push(tid);
+    const [read, unread] = [await waiting(8), await waiting(8)];
+    await db`update support_tickets set tenant_id = ${tid} where id in ${db([read.id, unread.id])}`;
+    await ask(read.id, "failed", { read: true });
+    await ask(unread.id, "failed");
+    expect(await outbox.autoCloseTickets(new Date())).toBe(1);
+    expect((await row(read.number)).status).toBe("resolved");
+    expect((await row(unread.number)).status).toBe("waiting");
+  });
+
+  it("pergunta reenviada no 6º dia: não encerra no 8º, encerra depois do 13º", async () => {
+    const t = await waiting(8);
+    await ask(t.id, "sent", { sent: 2 });
+    expect(await outbox.autoCloseTickets(new Date())).toBe(0);
+    expect(await outbox.autoCloseTickets(new Date(Date.now() + 5.5 * 86_400_000))).toBe(1);
   });
 
   it("pedir informação de novo recomeça os 7 dias", async () => {
